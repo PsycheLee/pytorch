@@ -689,17 +689,23 @@ namespace at {
 
   }
 
+  void ZeroStrideClear(Tensor& dst, Tensor& src) {
+    auto strides = dst.strides().vec();
+    auto position = std::find(strides.begin(), strides.end(), 0);
+    if (position != strides.end()) {
+      dst = dst.select(position - strides.begin(), 0);
+      src = src.select(position - strides.begin(), 0);
+    } else {
+      return;
+    }
+    ZeroStrideClear(dst, src);
+  }
+
   // when the stride of some dim is zero, the tensor may has been "expand", copy should only
   // process on any axis of that dim
   // To do: is this kind of copy matches other zero stride cases?
   void CopyMaybeWithZeroStride(Tensor dst, Tensor src) {
-    auto strides = dst.strides().vec();
-    for (int i = 0; i < strides.size(); i++) {
-      if (strides[i] == 0) {
-        dst = dst.select(i, 0);
-        src = src.select(i, 0);
-      }
-    }
+    ZeroStrideClear(dst, src);
     dst.copy_(src);
   }
 
