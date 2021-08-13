@@ -45,11 +45,6 @@ case "$1" in
     -v|--version)
         Version=$2;
     ;;
-
-    *)
-    echo "Usage: gen.sh {-v|--version}"
-    exit 1
-    ;;
 esac
 
 
