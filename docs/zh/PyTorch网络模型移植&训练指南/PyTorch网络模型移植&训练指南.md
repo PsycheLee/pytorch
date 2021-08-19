@@ -221,7 +221,7 @@
 
 <h2 id="准备运行环境">准备运行环境</h2>
 
-请参见[《PyTorch安装指南》](./docs/zh/PyTorch安装指南/PyTorch安装指南)进行PyTorch相关运行环境搭建。
+请参见[《PyTorch安装指南》](#./docs/zh/PyTorch安装指南/PyTorch安装指南)进行PyTorch相关运行环境搭建。
 
 <h2 id="配置环境变量">配置环境变量</h2>
 
@@ -912,7 +912,7 @@ def main():
           lr_scheduler)
 ```
 
-更多迁移细节请参见[分布式训练修改](#分布式训练修改.md)。
+更多迁移细节请参见[分布式训练修改](#分布式训练修改)。
 
 <h2 id="PyTorch接口替换">PyTorch接口替换</h2>
 
