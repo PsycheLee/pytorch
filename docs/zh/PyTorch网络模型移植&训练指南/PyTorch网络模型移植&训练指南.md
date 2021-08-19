@@ -206,7 +206,7 @@
 <h2 id="模型移植评估">模型移植评估</h2>
 
 1.  在选取模型时，尽可能选取权威Pytorch模型实现仓作为标杆，包括但不限于Pytorch\([example](https://github.com/pytorch/examples/tree/master/imagenet)/[vision](https://github.com/pytorch/vision)等\)、facebookresearch\([Detectron](https://github.com/facebookresearch/Detectron)/[detectron2](https://github.com/facebookresearch/detectron2)等\)和open-mmlab\([mmdetection](https://github.com/open-mmlab/mmdetection)/[mmpose](https://github.com/open-mmlab/mmpose)等\)。
-2.  查看算子适配情况。将原始模型及训练脚本迁移到昇腾AI处理器上之前，可以将原始模型及训练脚本在CPU上进行训练，使用dump op方法获取算子信息，与《PyTorch适配算子清单](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E9%80%82%E9%85%8D%E7%AE%97%E5%AD%90%E6%B8%85%E5%8D%95/PyTorch%E9%80%82%E9%85%8D%E7%AE%97%E5%AD%90%E6%B8%85%E5%8D%95.md)》算子进行比较，查看是否支持。dump op方法参见[dump op方法](#dump-op方法.md)，当有不支持算子时参见《PyTorch算子开发指南](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97.md)》进行算子开发。
+2.  查看算子适配情况。将原始模型及训练脚本迁移到昇腾AI处理器上之前，可以将原始模型及训练脚本在CPU上进行训练，使用dump op方法获取算子信息，与[《PyTorch适配算子清单》](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E9%80%82%E9%85%8D%E7%AE%97%E5%AD%90%E6%B8%85%E5%8D%95/PyTorch%E9%80%82%E9%85%8D%E7%AE%97%E5%AD%90%E6%B8%85%E5%8D%95.md)算子进行比较，查看是否支持。dump op方法参见[dump op方法](#dump-op方法.md)，当有不支持算子时参见[《PyTorch算子开发指南》](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97.md)进行算子开发。
 
     >![](public_sys-resources/icon-note.gif) **说明：** 
     >查看算子适配情况也可以先将模型及训练脚本迁移到昇腾AI处理器（迁移方法参见下文）进行训练来查看报错信息。一般会提示不能在昇腾AI处理器的backend下运行某个算子（第一个不支持的算子）。
@@ -214,14 +214,14 @@
 
 <h2 id="环境准备">环境准备</h2>
 
--   **[准备运行环境](#准备运行环境.md)**  
+-   **[准备运行环境](#准备运行环境)**  
 
--   **[配置环境变量](#配置环境变量.md)**  
+-   **[配置环境变量](#配置环境变量)**  
 
 
 <h2 id="准备运行环境">准备运行环境</h2>
 
-请参见《PyTorch安装指南](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97.md)》进行PyTorch相关运行环境搭建。
+请参见[《PyTorch安装指南》](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97.md)进行PyTorch相关运行环境搭建。
 
 <h2 id="配置环境变量">配置环境变量</h2>
 
@@ -349,24 +349,24 @@ export HCCL_IF_IP="1.1.1.1"  # “1.1.1.1”为示例使用的host网卡IP，请
 
 <h2 id="模型迁移">模型迁移</h2>
 
--   **[工具迁移](#工具迁移.md)**  
+-   **[工具迁移](#工具迁移)**  
 
--   **[手工迁移](#手工迁移.md)**  
+-   **[手工迁移](#手工迁移)**  
 
--   **[混合精度](#混合精度.md)**  
+-   **[混合精度](#混合精度)**  
 
--   **[性能优化](#性能优化.md)**  
+-   **[性能优化](#性能优化)**  
 
 
 <h2 id="工具迁移">工具迁移</h2>
 
-Ascend平台提供了脚本转换工具使用户能通过命令行方式将训练脚本迁移到昇腾AI处理器上进行训练，命令行方式工具详细使用说明参见下文。除命令行方式外，用户也可通过MindStudio中集成的PyTorch GPU2Ascend功能进行迁移，详情请参见《MindStudio 用户指南](https://support.huaweicloud.com/mindstudio302/)》。
+Ascend平台提供了脚本转换工具使用户能通过命令行方式将训练脚本迁移到昇腾AI处理器上进行训练，命令行方式工具详细使用说明参见下文。除命令行方式外，用户也可通过MindStudio中集成的PyTorch GPU2Ascend功能进行迁移，详情请参见[《MindStudio 用户指南》](https://support.huaweicloud.com/mindstudio302/)。
 
--   **[功能介绍](#功能介绍.md)**  
+-   **[功能介绍](#功能介绍)**  
 
--   **[操作指南](#操作指南.md)**  
+-   **[操作指南](#操作指南)**  
 
--   **[结果解析](#结果解析.md)**  
+-   **[结果解析](#结果解析)**  
 
 
 <h2 id="功能介绍">功能介绍</h2>
@@ -674,7 +674,7 @@ Ascend平台提供了脚本转换工具使用户能通过命令行方式将训�
 
 ## 环境准备<a name="zh-cn_topic_0000001133095885_section14907199142615"></a>
 
-详情请参考《CANN 软件安装指南](https://support.huawei.com/enterprise/zh/doc/EDOC1100206656?idPath=23710424%7C251366513%7C22892968%7C251168373)》安装开发环境。
+详情请参考[《CANN 软件安装指南》](https://support.huawei.com/enterprise/zh/doc/EDOC1100206656?idPath=23710424%7C251366513%7C22892968%7C251168373)安装开发环境。
 
 <h2 id="操作指南">操作指南</h2>
 
@@ -849,11 +849,11 @@ Ascend平台提供了脚本转换工具使用户能通过命令行方式将训�
 
 <h2 id="手工迁移">手工迁移</h2>
 
--   **[单P训练模型迁移](#单P训练模型迁移.md)**  
+-   **[单P训练模型迁移](#单P训练模型迁移)**  
 
--   **[多P训练模型迁移](#多P训练模型迁移.md)**  
+-   **[多P训练模型迁移](#多P训练模型迁移)**  
 
--   **[PyTorch接口替换](#PyTorch接口替换.md)**  
+-   **[PyTorch接口替换](#PyTorch接口替换)**  
 
 
 <h2 id="单P训练模型迁移">单P训练模型迁移</h2>
@@ -1111,7 +1111,7 @@ def main():
     </table>
 
 
-更多接口请参见《PyTorch API支持清单](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95.md)》。
+更多接口请参见[《PyTorch API支持清单》](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95.md)。
 
 <h2 id="混合精度">混合精度</h2>
 
@@ -1206,15 +1206,15 @@ def main():
 
 <h2 id="性能优化">性能优化</h2>
 
--   **[概述](#概述-0.md)**  
+-   **[概述](#概述-0)**  
 
--   **[修改CPU性能模式（X86服务器）](#修改CPU性能模式（X86服务器）.md)**  
+-   **[修改CPU性能模式（X86服务器）](#修改CPU性能模式（X86服务器）)**  
 
--   **[修改CPU性能模式（ARM服务器）](#修改CPU性能模式（ARM服务器）.md)**  
+-   **[修改CPU性能模式（ARM服务器）](#修改CPU性能模式（ARM服务器）)**  
 
--   **[安装高性能pillow库（X86服务器）](#安装高性能pillow库（X86服务器）.md)**  
+-   **[安装高性能pillow库（X86服务器）](#安装高性能pillow库（X86服务器）)**  
 
--   **[（可选）安装指定版本OpenCV库](#（可选）安装指定版本OpenCV库.md)**  
+-   **[（可选）安装指定版本OpenCV库](#（可选）安装指定版本OpenCV库)**  
 
 
 <h2 id="概述-0">概述</h2>
@@ -1424,26 +1424,26 @@ def main():
 
 <h2 id="性能调优和分析">性能调优和分析</h2>
 
--   **[前提条件](#前提条件.md)**  
+-   **[前提条件](#前提条件)**  
 
--   **[调测过程](#调测过程.md)**  
+-   **[调测过程](#调测过程)**  
 
--   **[亲和库](#亲和库.md)**  
+-   **[亲和库](#亲和库)**  
 
 
 <h2 id="前提条件">前提条件</h2>
 
 1.  参见[样例说明](#样例说明.md)改造开源代码，使模型能够正常运行，包括数据预处理，前向计算，loss计算，混合精度，反向计算，参数更新等。
-2.  模型迁移阶段优先关注模型是否能跑通，现有算子是否能满足，如果遇到不满足的算子需参见《PyTorch算子开发指南](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97.md)》进行算子适配开发。
+2.  模型迁移阶段优先关注模型是否能跑通，现有算子是否能满足，如果遇到不满足的算子需参见[《PyTorch算子开发指南》](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97.md)进行算子适配开发。
 3.  优先打通单卡功能，再打通多卡功能。
 
 <h2 id="调测过程">调测过程</h2>
 
--   **[总体思路](#总体思路.md)**  
+-   **[总体思路](#总体思路)**  
 
--   **[采集训练过程相关数据](#采集训练过程相关数据.md)**  
+-   **[采集训练过程相关数据](#采集训练过程相关数据)**  
 
--   **[性能优化](#性能优化-1.md)**  
+-   **[性能优化](#性能优化-1)**  
 
 
 <h2 id="总体思路">总体思路</h2>
@@ -1536,7 +1536,7 @@ def main():
     export ASCEND_SLOG_PRINT_TO_STDOUT=1
     ```
 
-3.  设置日志级别为info，参考《CANN 日志参考](https://support.huawei.com/enterprise/zh/doc/EDOC1100206691?idPath=23710424%7C251366513%7C22892968%7C251168373)》设置日志级别。
+3.  设置日志级别为info，参考[《CANN 日志参考》](https://support.huawei.com/enterprise/zh/doc/EDOC1100206691?idPath=23710424%7C251366513%7C22892968%7C251168373)设置日志级别。
 4.  执行训练脚本，进行模型训练，训练完成后获取host侧日志，默认位置为$HOME/ascend/log/plog目录下，$HOME表示Host侧用户根目录。
 5.  解析host侧日志会在当前目录下得到OPInfo信息ascend\_op\_info\_summary.txt。
 
@@ -1592,9 +1592,9 @@ def main():
 
 <h2 id="亲和库">亲和库</h2>
 
--   **[来源介绍](#来源介绍.md)**  
+-   **[来源介绍](#来源介绍)**  
 
--   **[功能介绍](#功能介绍-2.md)**  
+-   **[功能介绍](#功能介绍-2)**  
 
 
 <h2 id="来源介绍">来源介绍</h2>
@@ -1648,9 +1648,9 @@ def main():
 
 <h2 id="精度调测">精度调测</h2>
 
--   **[前提条件](#前提条件-3.md)**  
+-   **[前提条件](#前提条件-3)**  
 
--   **[调测过程](#调测过程-4.md)**  
+-   **[调测过程](#调测过程-4)**  
 
 
 <h2 id="前提条件-3">前提条件</h2>
@@ -1659,9 +1659,9 @@ def main():
 
 <h2 id="调测过程-4">调测过程</h2>
 
--   **[总体思路](#总体思路-5.md)**  
+-   **[总体思路](#总体思路-5)**  
 
--   **[精度调优方法](#精度调优方法.md)**  
+-   **[精度调优方法](#精度调优方法)**  
 
 
 <h2 id="总体思路-5">总体思路</h2>
@@ -1760,11 +1760,11 @@ def main():
 
 <h2 id="模型保存与转换">模型保存与转换</h2>
 
--   **[简介](#简介.md)**  
+-   **[简介](#简介)**  
 
--   **[模型保存](#模型保存.md)**  
+-   **[模型保存](#模型保存)**  
 
--   **[导出ONNX模型](#导出ONNX模型.md)**  
+-   **[导出ONNX模型](#导出ONNX模型)**  
 
 
 <h2 id="简介">简介</h2>
@@ -1775,7 +1775,7 @@ def main():
 
 如果想使用Auto Tune优化功能，请参考《CANN 开发辅助工具指南》手册中“Auto Tune工具使用指导”章节。
 
-离线推理应用构建请参考《CANN 应用软件开发指南\(C&C++, 推理\)](https://support.huawei.com/enterprise/zh/doc/EDOC1100206685?idPath=23710424%7C251366513%7C22892968%7C251168373)》。整体流程如下：
+离线推理应用构建请参考[《CANN 应用软件开发指南\(C&C++, 推理\)》](https://support.huawei.com/enterprise/zh/doc/EDOC1100206685?idPath=23710424%7C251366513%7C22892968%7C251168373)。整体流程如下：
 
 ![](figures/zh-cn_image_0000001106176222.png)
 
@@ -1799,7 +1799,7 @@ Pytorch在训练过程中，通常使用torch.save\(\)来保存Checkpoint文件�
         torch.save(net.state_dict(), PATH)
         ```
 
-    2.  加载模型以用于在线推理，示例如下，详情请参见《PyTorch在线推理指南](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E5%9C%A8%E7%BA%BF%E6%8E%A8%E7%90%86%E6%8C%87%E5%8D%97/PyTorch%E5%9C%A8%E7%BA%BF%E6%8E%A8%E7%90%86%E6%8C%87%E5%8D%97.md)》。
+    2.  加载模型以用于在线推理，示例如下，详情请参见[《PyTorch在线推理指南》](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E5%9C%A8%E7%BA%BF%E6%8E%A8%E7%90%86%E6%8C%87%E5%8D%97/PyTorch%E5%9C%A8%E7%BA%BF%E6%8E%A8%E7%90%86%E6%8C%87%E5%8D%97.md)。
 
         ```
         # 模型文件保存路径
@@ -1941,18 +1941,18 @@ if __name__ == "__main__":
 
 <h2 id="样例说明">样例说明</h2>
 
--   **[ResNet50模型迁移示例](#ResNet50模型迁移示例.md)**  
+-   **[ResNet50模型迁移示例](#ResNet50模型迁移示例)**  
 
--   **[ShuffleNet模型调优示例](#ShuffleNet模型调优示例.md)**  
+-   **[ShuffleNet模型调优示例](#ShuffleNet模型调优示例)**  
 
 
 <h2 id="ResNet50模型迁移示例">ResNet50模型迁移示例</h2>
 
--   **[样例获取](#样例获取.md)**  
+-   **[样例获取](#样例获取)**  
 
--   **[训练脚本迁移](#训练脚本迁移.md)**  
+-   **[训练脚本迁移](#训练脚本迁移)**  
 
--   **[脚本执行](#脚本执行.md)**  
+-   **[脚本执行](#脚本执行)**  
 
 
 <h2 id="样例获取">样例获取</h2>
@@ -2003,9 +2003,9 @@ if __name__ == "__main__":
 
 <h2 id="训练脚本迁移">训练脚本迁移</h2>
 
--   **[单P训练修改](#单P训练修改.md)**  
+-   **[单P训练修改](#单P训练修改)**  
 
--   **[分布式训练修改](#分布式训练修改.md)**  
+-   **[分布式训练修改](#分布式训练修改)**  
 
 
 <h2 id="单P训练修改">单P训练修改</h2>
@@ -2555,13 +2555,13 @@ python3.7 main.py /home/data/resnet50/imagenet --addr='1.1.1.1' \               
 
 <h2 id="ShuffleNet模型调优示例">ShuffleNet模型调优示例</h2>
 
--   **[样例获取](#样例获取-6.md)**  
+-   **[样例获取](#样例获取-6)**  
 
--   **[模型评估](#模型评估.md)**  
+-   **[模型评估](#模型评估)**  
 
--   **[网络迁移](#网络迁移.md)**  
+-   **[网络迁移](#网络迁移)**  
 
--   **[网络调测](#网络调测.md)**  
+-   **[网络调测](#网络调测)**  
 
 
 <h2 id="样例获取-6">样例获取</h2>
@@ -2589,7 +2589,7 @@ python3.7 main.py /home/data/resnet50/imagenet --addr='1.1.1.1' \               
 
 <h2 id="模型评估">模型评估</h2>
 
-模型评估主要关注算子适配情况，使用dump op方法获取ShuffleNet网络算子信息，与《PyTorch适配算子清单](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E9%80%82%E9%85%8D%E7%AE%97%E5%AD%90%E6%B8%85%E5%8D%95/PyTorch%E9%80%82%E9%85%8D%E7%AE%97%E5%AD%90%E6%B8%85%E5%8D%95.md)》算子进行对比，若是发现某个算子当前暂不支持，对于简单场景我们可以考虑先暂时替换成类似的算子或者把该算子单独放到cpu上执行两种方式规避，复杂场景不支持算子需要参见《PyTorch算子开发指南](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97.md)》进行算子开发。
+模型评估主要关注算子适配情况，使用dump op方法获取ShuffleNet网络算子信息，与[《PyTorch适配算子清单》](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E9%80%82%E9%85%8D%E7%AE%97%E5%AD%90%E6%B8%85%E5%8D%95/PyTorch%E9%80%82%E9%85%8D%E7%AE%97%E5%AD%90%E6%B8%85%E5%8D%95.md)算子进行对比，若是发现某个算子当前暂不支持，对于简单场景我们可以考虑先暂时替换成类似的算子或者把该算子单独放到cpu上执行两种方式规避，复杂场景不支持算子需要参见[《PyTorch算子开发指南》](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97.md)进行算子开发。
 
 <h2 id="网络迁移">网络迁移</h2>
 
@@ -3096,15 +3096,15 @@ for group in [2, 4, 8]:
 
 <h2 id="参考信息">参考信息</h2>
 
--   **[单算子样例编写说明](#单算子样例编写说明.md)**  
+-   **[单算子样例编写说明](#单算子样例编写说明)**  
 
--   **[单算子dump方法](#单算子dump方法.md)**  
+-   **[单算子dump方法](#单算子dump方法)**  
 
--   **[常用环境变量说明](#常用环境变量说明.md)**  
+-   **[常用环境变量说明](#常用环境变量说明)**  
 
--   **[dump op方法](#dump-op方法.md)**  
+-   **[dump op方法](#dump-op方法)**  
 
--   **[安装7.3.0版本gcc](#安装7-3-0版本gcc.md)**  
+-   **[安装7.3.0版本gcc](#安装7-3-0版本gcc)**  
 
 
 <h2 id="单算子样例编写说明">单算子样例编写说明</h2>
@@ -3320,7 +3320,7 @@ torch.npu.finalize_dump()
 
     **export ASCEND\_SLOG\_PRINT\_TO\_STDOUT=1**
 
-3.  设置日志级别，日志级别设置，信息从多到少分别是 debug --\> info --\> warning --\> error --\> null，一般设置为error，调试时使用info。请参考《CANN 日志参考](https://support.huawei.com/enterprise/zh/doc/EDOC1100206691?idPath=23710424%7C251366513%7C22892968%7C251168373)》设置日志级别。
+3.  设置日志级别，日志级别设置，信息从多到少分别是 debug --\> info --\> warning --\> error --\> null，一般设置为error，调试时使用info。请参考[《CANN 日志参考》](https://support.huawei.com/enterprise/zh/doc/EDOC1100206691?idPath=23710424%7C251366513%7C22892968%7C251168373)设置日志级别。
 4.  dump图，主要用于查看图结构。
 
     **export DUMP\_GE\_GRAPH=2**
@@ -3427,20 +3427,20 @@ torch.npu.finalize_dump()
 
 <h2 id="FAQ">FAQ</h2>
 
--   **[软件安装常见问题](#软件安装常见问题.md)**  
+-   **[软件安装常见问题](#软件安装常见问题)**  
 
--   **[模型和算子运行常见问题](#模型和算子运行常见问题.md)**  
+-   **[模型和算子运行常见问题](#模型和算子运行常见问题)**  
 
--   **[模型调测常见问题](#模型调测常见问题.md)**  
+-   **[模型调测常见问题](#模型调测常见问题)**  
 
--   **[其他操作相关问题](#其他操作相关问题.md)**  
+-   **[其他操作相关问题](#其他操作相关问题)**  
 
--   **[模型分布式训练常见问题](#模型分布式训练常见问题.md)**  
+-   **[模型分布式训练常见问题](#模型分布式训练常见问题)**  
 
 
 <h2 id="软件安装常见问题">软件安装常见问题</h2>
 
--   **[pip3.7 install Pillow==5.3.0安装失败](#pip3-7-install-Pillow-5-3-0安装失败.md)**  
+-   **[pip3.7 install Pillow==5.3.0安装失败](#pip3-7-install-Pillow-5-3-0安装失败)**  
 
 
 <h2 id="pip3-7-install-Pillow-5-3-0安装失败">pip3.7 install Pillow==5.3.0安装失败</h2>
@@ -3468,25 +3468,25 @@ pip3.7 install pillow==5.3.0安装失败。
 
 <h2 id="模型和算子运行常见问题">模型和算子运行常见问题</h2>
 
--   **[在模型运行或者算子运行时遇到报错“RuntimeError: ExchangeDevice:”](#在模型运行或者算子运行时遇到报错-RuntimeError-ExchangeDevice.md)**  
+-   **[在模型运行或者算子运行时遇到报错“RuntimeError: ExchangeDevice:”](#在模型运行或者算子运行时遇到报错-RuntimeError-ExchangeDevice)**  
 
--   **[在模型运行或者算子运行时遇到报错“Error in atexit.\_run\_exitfuncs:”](#在模型运行或者算子运行时遇到报错-Error-in-atexit-_run_exitfuncs.md)**  
+-   **[在模型运行或者算子运行时遇到报错“Error in atexit.\_run\_exitfuncs:”](#在模型运行或者算子运行时遇到报错-Error-in-atexit-_run_exitfuncs)**  
 
--   **[在模型运行时遇到报错“terminate called after throwing an instance of 'c10::Error' what\(\): HelpACLExecute:”](#在模型运行时遇到报错-terminate-called-after-throwing-an-instance-of-c10-Error-what()-HelpACLExecute.md)**  
+-   **[在模型运行时遇到报错“terminate called after throwing an instance of 'c10::Error' what\(\): HelpACLExecute:”](#在模型运行时遇到报错-terminate-called-after-throwing-an-instance-of-c10-Error-what()-HelpACLExecute)**  
 
--   **[在模型运行时遇到报错“ImportError: libhccl.so.”](#在模型运行时遇到报错-ImportError-libhccl-so.md)**  
+-   **[在模型运行时遇到报错“ImportError: libhccl.so.”](#在模型运行时遇到报错-ImportError-libhccl-so)**  
 
--   **[在模型运行时遇到报错“RuntimeError: Initialize.”](#在模型运行时遇到报错-RuntimeError-Initialize.md)**  
+-   **[在模型运行时遇到报错“RuntimeError: Initialize.”](#在模型运行时遇到报错-RuntimeError-Initialize)**  
 
--   **[在模型运行时遇到报错“TVM/te/cce error.”](#在模型运行时遇到报错-TVM-te-cce-error.md)**  
+-   **[在模型运行时遇到报错“TVM/te/cce error.”](#在模型运行时遇到报错-TVM-te-cce-error)**  
 
--   **[在模型运行时遇到报错“MemCopySync:drvMemcpy failed.”](#在模型运行时遇到报错-MemCopySync-drvMemcpy-failed.md)**  
+-   **[在模型运行时遇到报错“MemCopySync:drvMemcpy failed.”](#在模型运行时遇到报错-MemCopySync-drvMemcpy-failed)**  
 
--   **[在模型运行时遇到报错“MemCopySync:drvMemcpy failed.”](#在模型运行时遇到报错-MemCopySync-drvMemcpy-failed-7.md)**  
+-   **[在模型运行时遇到报错“MemCopySync:drvMemcpy failed.”](#在模型运行时遇到报错-MemCopySync-drvMemcpy-failed-7)**  
 
--   **[在模型运行时将多任务下发关闭\(export TASK\_QUEUE\_ENABLE=0\)后仍然遇到报错“HelpACLExecute.”](#在模型运行时将多任务下发关闭(export-TASK_QUEUE_ENABLE-0)后仍然遇到报错-HelpACLExecute.md)**  
+-   **[在模型运行时将多任务下发关闭\(export TASK\_QUEUE\_ENABLE=0\)后仍然遇到报错“HelpACLExecute.”](#在模型运行时将多任务下发关闭(export-TASK_QUEUE_ENABLE-0)后仍然遇到报错-HelpACLExecute)**  
 
--   **[在模型运行时遇到报错“55056 GetInputConstDataOut: ErrorNo: -1\(failed\)”](#在模型运行时遇到报错-55056-GetInputConstDataOut-ErrorNo--1(failed).md)**  
+-   **[在模型运行时遇到报错“55056 GetInputConstDataOut: ErrorNo: -1\(failed\)”](#在模型运行时遇到报错-55056-GetInputConstDataOut-ErrorNo--1(failed))**  
 
 
 <h2 id="在模型运行或者算子运行时遇到报错-RuntimeError-ExchangeDevice">在模型运行或者算子运行时遇到报错“RuntimeError: ExchangeDevice:”</h2>
@@ -3778,13 +3778,13 @@ pytorch算子在npu上运行，通过ACL接口调用底层经过优化的算子�
 
 <h2 id="模型调测常见问题">模型调测常见问题</h2>
 
--   **[在模型调测时遇到报错“RuntimeError: malloc:/..../pytorch/c10/npu/NPUCachingAllocator.cpp:293 NPU error, error code is 500000.”](#在模型调测时遇到报错-RuntimeError-malloc-pytorch-c10-npu-NPUCachingAllocator-cpp-293-NPU-error-error-code-is-5.md)**  
+-   **[在模型调测时遇到报错“RuntimeError: malloc:/..../pytorch/c10/npu/NPUCachingAllocator.cpp:293 NPU error, error code is 500000.”](#在模型调测时遇到报错-RuntimeError-malloc-pytorch-c10-npu-NPUCachingAllocator-cpp-293-NPU-error-error-code-is-5)**  
 
--   **[在模型调测时遇到报错“RuntimeError: Could not run 'aten::trunc.out' with arguments from the 'NPUTensorId' backend.”](#在模型调测时遇到报错-RuntimeError-Could-not-run-aten-trunc-out-with-arguments-from-the-NPUTensorId-backend.md)**  
+-   **[在模型调测时遇到报错“RuntimeError: Could not run 'aten::trunc.out' with arguments from the 'NPUTensorId' backend.”](#在模型调测时遇到报错-RuntimeError-Could-not-run-aten-trunc-out-with-arguments-from-the-NPUTensorId-backend)**  
 
--   **[在模型调测时遇到如MaxPoolGradWithArgmaxV1算子和max算子报错](#在模型调测时遇到如MaxPoolGradWithArgmaxV1算子和max算子报错.md)**  
+-   **[在模型调测时遇到如MaxPoolGradWithArgmaxV1算子和max算子报错](#在模型调测时遇到如MaxPoolGradWithArgmaxV1算子和max算子报错)**  
 
--   **[在调用torch时遇到报错“ModuleNotFoundError: No module named 'torch.\_C'”](#在调用torch时遇到报错-ModuleNotFoundError-No-module-named-torch-_C.md)**  
+-   **[在调用torch时遇到报错“ModuleNotFoundError: No module named 'torch.\_C'”](#在调用torch时遇到报错-ModuleNotFoundError-No-module-named-torch-_C)**  
 
 
 <h2 id="在模型调测时遇到报错-RuntimeError-malloc-pytorch-c10-npu-NPUCachingAllocator-cpp-293-NPU-error-error-code-is-5">在模型调测时遇到报错“RuntimeError: malloc:/..../pytorch/c10/npu/NPUCachingAllocator.cpp:293 NPU error, error code is 500000.”</h2>
@@ -3859,19 +3859,19 @@ pytorch算子在npu上运行，通过ACL接口调用底层经过优化的算子�
 
 <h2 id="其他操作相关问题">其他操作相关问题</h2>
 
--   **[cuda流同步操作报错](#cuda流同步操作报错.md)**  
+-   **[cuda流同步操作报错](#cuda流同步操作报错)**  
 
--   **[aicpu\_kernels/libpt\_kernels.so不存在](#aicpu_kernels-libpt_kernels-so不存在.md)**  
+-   **[aicpu\_kernels/libpt\_kernels.so不存在](#aicpu_kernels-libpt_kernels-so不存在)**  
 
--   **[使用npu-smi info查看显存时发现python进程残留](#使用npu-smi-info查看显存时发现python进程残留.md)**  
+-   **[使用npu-smi info查看显存时发现python进程残留](#使用npu-smi-info查看显存时发现python进程残留)**  
 
--   **[动态shape报错“match op inputs failed”](#动态shape报错-match-op-inputs-failed.md)**  
+-   **[动态shape报错“match op inputs failed”](#动态shape报错-match-op-inputs-failed)**  
 
--   **[Op type SigmoidCrossEntropyWithLogitsV2 of ops kernel AIcoreEngine is unsupported](#Op-type-SigmoidCrossEntropyWithLogitsV2-of-ops-kernel-AIcoreEngine-is-unsupported.md)**  
+-   **[Op type SigmoidCrossEntropyWithLogitsV2 of ops kernel AIcoreEngine is unsupported](#Op-type-SigmoidCrossEntropyWithLogitsV2-of-ops-kernel-AIcoreEngine-is-unsupported)**  
 
--   **[Hook失败](#Hook失败.md)**  
+-   **[Hook失败](#Hook失败)**  
 
--   **[加载权重时遇到报错“load state\_dict error.”](#加载权重时遇到报错-load-state_dict-error.md)**  
+-   **[加载权重时遇到报错“load state\_dict error.”](#加载权重时遇到报错-load-state_dict-error)**  
 
 
 <h2 id="cuda流同步操作报错">cuda流同步操作报错</h2>
@@ -4047,9 +4047,9 @@ return result
 
 <h2 id="模型分布式训练常见问题">模型分布式训练常见问题</h2>
 
--   **[在进行模型分布式训练时遇到报错“host not found.”](#在进行模型分布式训练时遇到报错-host-not-found.md)**  
+-   **[在进行模型分布式训练时遇到报错“host not found.”](#在进行模型分布式训练时遇到报错-host-not-found)**  
 
--   **[在进行模型分布式训练时遇到报错“RuntimeError：connect\(\) timed out.”](#在进行模型分布式训练时遇到报错-RuntimeError-connect()-timed-out.md)**  
+-   **[在进行模型分布式训练时遇到报错“RuntimeError：connect\(\) timed out.”](#在进行模型分布式训练时遇到报错-RuntimeError-connect()-timed-out)**  
 
 
 <h2 id="在进行模型分布式训练时遇到报错-host-not-found">在进行模型分布式训练时遇到报错“host not found.”</h2>

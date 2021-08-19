@@ -33,7 +33,7 @@
 
 <h2 id="前提条件">前提条件</h2>
 
-已完成PyTorch框架及混合精度模块的安装，详情请参见《PyTorch安装指南](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97.md)》进行PyTorch相关运行环境搭建。
+已完成PyTorch框架及混合精度模块的安装，详情请参见[《PyTorch安装指南》](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97.md)进行PyTorch相关运行环境搭建。
 
 <h2 id="在线推理流程">在线推理流程</h2>
 
@@ -131,7 +131,7 @@ export TASK_QUEUE_ENABLE=0
 </table>
 
 >![](public_sys-resources/icon-note.gif) **说明：** 
->更多日志信息，请参见《CANN 日志参考](https://support.huawei.com/enterprise/zh/doc/EDOC1100206691?idPath=23710424%7C251366513%7C22892968%7C251168373)》。
+>更多日志信息，请参见[《CANN 日志参考》](https://support.huawei.com/enterprise/zh/doc/EDOC1100206691?idPath=23710424%7C251366513%7C22892968%7C251168373)。
 
 <h2 id="样例参考">样例参考</h2>
 
