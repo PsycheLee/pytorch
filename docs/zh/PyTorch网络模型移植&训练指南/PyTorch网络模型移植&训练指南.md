@@ -18,10 +18,10 @@
     -   [混合精度](#混合精度)
     -   [性能优化](#性能优化)
         -   [概述](#概述-0)
-        -   [修改CPU性能模式（X86服务器）](#修改CPU性能模式（X86服务器）)
-        -   [修改CPU性能模式（ARM服务器）](#修改CPU性能模式（ARM服务器）)
-        -   [安装高性能pillow库（X86服务器）](#安装高性能pillow库（X86服务器）)
-        -   [（可选）安装指定版本OpenCV库](#（可选）安装指定版本OpenCV库)
+        -   [修改CPU性能模式（X86服务器）](#修改CPU性能模式X86服务器)
+        -   [修改CPU性能模式（ARM服务器）](#修改CPU性能模式ARM服务器)
+        -   [安装高性能pillow库（X86服务器）](#安装高性能pillow库X86服务器)
+        -   [（可选）安装指定版本OpenCV库](#可选安装指定版本OpenCV库)
 -   [模型训练](#模型训练)
 -   [性能调优和分析](#性能调优和分析)
     -   [前提条件](#前提条件)
@@ -206,7 +206,7 @@
 <h2 id="模型移植评估">模型移植评估</h2>
 
 1.  在选取模型时，尽可能选取权威Pytorch模型实现仓作为标杆，包括但不限于Pytorch\([example](https://github.com/pytorch/examples/tree/master/imagenet)/[vision](https://github.com/pytorch/vision)等\)、facebookresearch\([Detectron](https://github.com/facebookresearch/Detectron)/[detectron2](https://github.com/facebookresearch/detectron2)等\)和open-mmlab\([mmdetection](https://github.com/open-mmlab/mmdetection)/[mmpose](https://github.com/open-mmlab/mmpose)等\)。
-2.  查看算子适配情况。将原始模型及训练脚本迁移到昇腾AI处理器上之前，可以将原始模型及训练脚本在CPU上进行训练，使用dump op方法获取算子信息，与[《PyTorch适配算子清单》](https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E9%80%82%E9%85%8D%E7%AE%97%E5%AD%90%E6%B8%85%E5%8D%95/PyTorch%E9%80%82%E9%85%8D%E7%AE%97%E5%AD%90%E6%B8%85%E5%8D%95.md)算子进行比较，查看是否支持。dump op方法参见[dump op方法](#dump-op方法.md)，当有不支持算子时参见[《PyTorch算子开发指南》](https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch算子开发指南/PyTorch算子开发指南.md)进行算子开发。
+2.  查看算子适配情况。将原始模型及训练脚本迁移到昇腾AI处理器上之前，可以将原始模型及训练脚本在CPU上进行训练，使用dump op方法获取算子信息，与[《PyTorch适配算子清单》](https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E9%80%82%E9%85%8D%E7%AE%97%E5%AD%90%E6%B8%85%E5%8D%95/PyTorch%E9%80%82%E9%85%8D%E7%AE%97%E5%AD%90%E6%B8%85%E5%8D%95.md)算子进行比较，查看是否支持。dump op方法参见[dump op方法](#dump-op方法)，当有不支持算子时参见[《PyTorch算子开发指南》](https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch算子开发指南/PyTorch算子开发指南.md)进行算子开发。
 
     >![](public_sys-resources/icon-note.gif) **说明：** 
     >查看算子适配情况也可以先将模型及训练脚本迁移到昇腾AI处理器（迁移方法参见下文）进行训练来查看报错信息。一般会提示不能在昇腾AI处理器的backend下运行某个算子（第一个不支持的算子）。
@@ -221,7 +221,7 @@
 
 <h2 id="准备运行环境">准备运行环境</h2>
 
-请参见[《PyTorch安装指南》](https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch安装指南/PyTorch安装指南)进行PyTorch相关运行环境搭建。
+请参见[《PyTorch安装指南》](https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch安装指南/PyTorch安装指南.md)进行PyTorch相关运行环境搭建。
 
 <h2 id="配置环境变量">配置环境变量</h2>
 
@@ -1208,13 +1208,13 @@ def main():
 
 -   **[概述](#概述-0)**  
 
--   **[修改CPU性能模式（X86服务器）](#修改CPU性能模式（X86服务器）)**  
+-   **[修改CPU性能模式（X86服务器）](#修改CPU性能模式X86服务器)**  
 
--   **[修改CPU性能模式（ARM服务器）](#修改CPU性能模式（ARM服务器）)**  
+-   **[修改CPU性能模式（ARM服务器）](#修改CPU性能模式ARM服务器)**  
 
--   **[安装高性能pillow库（X86服务器）](#安装高性能pillow库（X86服务器）)**  
+-   **[安装高性能pillow库（X86服务器）](#安装高性能pillow库X86服务器)**  
 
--   **[（可选）安装指定版本OpenCV库](#（可选）安装指定版本OpenCV库)**  
+-   **[（可选）安装指定版本OpenCV库](#可选安装指定版本OpenCV库)**  
 
 
 <h2 id="概述-0">概述</h2>
@@ -1224,7 +1224,7 @@ def main():
 -   修改CPU性能模式。
 -   安装高性能pillow库。
 
-<h2 id="修改CPU性能模式（X86服务器）">修改CPU性能模式（X86服务器）</h2>
+<h2 id="修改CPU性能模式X86服务器">修改CPU性能模式（X86服务器）</h2>
 
 ## 设置电源策略为高性能模式<a name="section18832114453814"></a>
 
@@ -1331,7 +1331,7 @@ def main():
 
 4.  再次执行[步骤1](#li158435131344)查看当前CPU模式是否已设置为performance模式。
 
-<h2 id="修改CPU性能模式（ARM服务器）">修改CPU性能模式（ARM服务器）</h2>
+<h2 id="修改CPU性能模式ARM服务器">修改CPU性能模式（ARM服务器）</h2>
 
 ## 设置电源策略为高性能模式<a name="section18832114453814"></a>
 
@@ -1360,7 +1360,7 @@ def main():
 
 6.  按下“F10”保存配置并重启服务器。
 
-<h2 id="安装高性能pillow库（X86服务器）">安装高性能pillow库（X86服务器）</h2>
+<h2 id="安装高性能pillow库X86服务器">安装高性能pillow库（X86服务器）</h2>
 
 1.  安装高性能pillow库相关依赖，命令如下。
 
@@ -1411,7 +1411,7 @@ def main():
     ```
 
 
-<h2 id="（可选）安装指定版本OpenCV库">（可选）安装指定版本OpenCV库</h2>
+<h2 id="可选安装指定版本OpenCV库">（可选）安装指定版本OpenCV库</h2>
 
 如模型依赖OpenCV，基于训练性能考虑，建议安装OpenCV-3.4.10版本。
 
@@ -1420,7 +1420,7 @@ def main():
 
 <h2 id="模型训练">模型训练</h2>
 
-训练脚本迁移完成后，需要参见[配置环境变量](#配置环境变量.md)设置环境变量，然后执行**python3.7** _xxx_进行模型训练。具体样例请参考[脚本执行](#脚本执行.md)。
+训练脚本迁移完成后，需要参见[配置环境变量](#配置环境变量)设置环境变量，然后执行**python3.7** _xxx_进行模型训练。具体样例请参考[脚本执行](#脚本执行)。
 
 <h2 id="性能调优和分析">性能调优和分析</h2>
 
@@ -1433,7 +1433,7 @@ def main():
 
 <h2 id="前提条件">前提条件</h2>
 
-1.  参见[样例说明](#样例说明.md)改造开源代码，使模型能够正常运行，包括数据预处理，前向计算，loss计算，混合精度，反向计算，参数更新等。
+1.  参见[样例说明](#样例说明)改造开源代码，使模型能够正常运行，包括数据预处理，前向计算，loss计算，混合精度，反向计算，参数更新等。
 2.  模型迁移阶段优先关注模型是否能跑通，现有算子是否能满足，如果遇到不满足的算子需参见[《PyTorch算子开发指南》](https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97.md)进行算子适配开发。
 3.  优先打通单卡功能，再打通多卡功能。
 
@@ -3472,7 +3472,7 @@ pip3.7 install pillow==5.3.0安装失败。
 
 -   **[在模型运行或者算子运行时遇到报错“Error in atexit.\_run\_exitfuncs:”](#在模型运行或者算子运行时遇到报错-Error-in-atexit-_run_exitfuncs)**  
 
--   **[在模型运行时遇到报错“terminate called after throwing an instance of 'c10::Error' what\(\): HelpACLExecute:”](#在模型运行时遇到报错-terminate-called-after-throwing-an-instance-of-c10-Error-what()-HelpACLExecute)**  
+-   **[在模型运行时遇到报错“terminate called after throwing an instance of 'c10::Error' what\(\): HelpACLExecute:”](#在模型运行时遇到报错-terminate-called-after-throwing-an-instance-of-c10-Error-what&#40;&#41;-HelpACLExecute)**  
 
 -   **[在模型运行时遇到报错“ImportError: libhccl.so.”](#在模型运行时遇到报错-ImportError-libhccl-so)**  
 
@@ -3517,7 +3517,7 @@ pip3.7 install pillow==5.3.0安装失败。
 
 在调用NPU设备之前，通过torch.npu.set\_device\(device\)指定需要使用的NPU设备即可。
 
-<h2 id="在模型运行时遇到报错-terminate-called-after-throwing-an-instance-of-c10-Error-what()-HelpACLExecute">在模型运行时遇到报错“terminate called after throwing an instance of 'c10::Error' what\(\): HelpACLExecute:”</h2>
+<h2 id="在模型运行时遇到报错-terminate-called-after-throwing-an-instance-of-c10-Error-what&#40;&#41;-HelpACLExecute">在模型运行时遇到报错“terminate called after throwing an instance of 'c10::Error' what\(\): HelpACLExecute:”</h2>
 
 ## 现象描述<a name="section1785905019184"></a>
 
