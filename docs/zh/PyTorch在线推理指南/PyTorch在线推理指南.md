@@ -33,7 +33,7 @@
 
 <h2 id="前提条件">前提条件</h2>
 
-已完成PyTorch框架及混合精度模块的安装，详情请参见[《PyTorch安装指南》](#https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97.md)进行PyTorch相关运行环境搭建。
+已完成PyTorch框架及混合精度模块的安装，详情请参见[《PyTorch安装指南》](https://gitee.com/ascend/pytorch/blob/2.0.2.tr5/docs/zh/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97.md)进行PyTorch相关运行环境搭建。
 
 <h2 id="在线推理流程">在线推理流程</h2>
 
