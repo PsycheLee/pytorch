@@ -40,7 +40,6 @@ function main()
     fi     
 }
 
-
 case "$1" in
     -v|--version)
         Version=$2;
