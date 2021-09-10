@@ -187,7 +187,7 @@ pip3.7 install Pillow==5.3.0
 
 -   **[算子适配插件开发](#算子适配插件开发)**  
 
--   **[编译和安装PyTorch框架](#编译和安装PyTorch框架)**  
+-   **[编译和安装PyTorch框架](#编译和安装pytorch框架)**  
 
 
 ### 前提条件<a name="前提条件-1"></a>
@@ -917,7 +917,7 @@ PyTorch编译失败，提示“error: call of overload ....”。
 
 ## 附录<a name="附录"></a>
 
--   **[CMake安装方法](#CMake安装方法)**  
+-   **[CMake安装方法](#cmake安装方法)**  
 
 -   **[自定义算子导出方法](#自定义算子导出方法)**  
 
