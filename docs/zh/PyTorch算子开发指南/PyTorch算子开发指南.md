@@ -9,21 +9,21 @@
     -   [获取PyTorch源码](#获取pytorch源码)
     -   [注册算子开发](#注册算子开发)
     -   [算子适配插件开发](#算子适配插件开发)
-    -   [编译和安装PyTorch框架](#编译和安装PyTorch框架)
+    -   [编译和安装PyTorch框架](#编译和安装pytorch框架)
 -   [算子功能验证](#算子功能验证)
     -   [概述](#概述-2)
     -   [实现过程](#实现过程)
--   [FAQ](#FAQ)
-    -   [Pillow==5.3.0安装失败](#Pillow-5-3-0安装失败)
-    -   [pip3.7 install torchvision安装失败](#pip3-7-install-torchvision安装失败)
-    -   [安装“torch-\*.whl ”提示“torch 1.5.0xxxx”与“torchvision”所依赖的版本不匹配](#安装-torch--whl-提示-torch-1-5-0xxxx-与-torchvision-所依赖的版本不匹配)
+-   [FAQ](#faq)
+    -   [Pillow==5.3.0安装失败](#pillow530安装失败)
+    -   [pip3.7 install torchvision安装失败](#pip37-install-torchvision安装失败)
+    -   [安装“torch-\*.whl ”提示“torch 1.5.0xxxx”与“torchvision”所依赖的版本不匹配](#安装torch-whl-提示torch-150xxxx与torchvision所依赖的版本不匹配)
     -   [如何查看测试的运行日志](#如何查看测试的运行日志)
-    -   [为什么我实现的“自定义TBE算子”无法调用到？](#为什么我实现的-自定义TBE算子-无法调用到)
-    -   [如何确定“TBE算子”是否被“PyTorch适配”正确调用](#如何确定-TBE算子-是否被-PyTorch适配-正确调用)
-    -   [PyTorch编译失败，提示“error: ld returned 1 exit status”](#PyTorch编译失败-提示-error-ld-returned-1-exit-status)
-    -   [PyTorch编译失败，提示“error: call of overload ....”](#PyTorch编译失败-提示-error-call-of-overload)
+    -   [为什么我实现的“自定义TBE算子”无法调用到？](#为什么我实现的自定义tbe算子无法调用到)
+    -   [如何确定“TBE算子”是否被“PyTorch适配”正确调用](#如何确定tbe算子是否被pytorch适配正确调用)
+    -   [PyTorch编译失败，提示“error: ld returned 1 exit status”](#pytorch编译失败提示error-ld-returned-1-exit-status)
+    -   [PyTorch编译失败，提示“error: call of overload ....”](#pytorch编译失败提示error-call-of-overload-)
 -   [附录](#附录)
-    -   [CMake安装方法](#CMake安装方法)
+    -   [CMake安装方法](#cmake安装方法)
     -   [自定义算子导出方法](#自定义算子导出方法)
 ## 简介<a name="简介"></a>
 
@@ -675,21 +675,21 @@ git clone https://gitee.com/ascend/pytorch-develop.git --deepth=1
 
 ## FAQ<a name="faq"></a>
 
--   **[Pillow==5.3.0安装失败](#Pillow-5-3-0安装失败)**  
+-   **[Pillow==5.3.0安装失败](#pillow530安装失败)**  
 
--   **[pip3.7 install torchvision安装失败](#pip3-7-install-torchvision安装失败)**  
+-   **[pip3.7 install torchvision安装失败](#pip37-install-torchvision安装失败)**  
 
--   **[安装“torch-\*.whl ”提示“torch 1.5.0xxxx”与“torchvision”所依赖的版本不匹配](#安装-torch--whl-提示-torch-1-5-0xxxx-与-torchvision-所依赖的版本不匹配)**  
+-   **[安装“torch-\*.whl ”提示“torch 1.5.0xxxx”与“torchvision”所依赖的版本不匹配](#安装torch-whl-提示torch-150xxxx与torchvision所依赖的版本不匹配)**  
 
 -   **[如何查看测试的运行日志](#如何查看测试的运行日志)**  
 
--   **[为什么我实现的“自定义TBE算子”无法调用到？](#为什么我实现的-自定义TBE算子-无法调用到)**  
+-   **[为什么我实现的“自定义TBE算子”无法调用到？](#为什么我实现的自定义TBE算子无法调用到)**  
 
--   **[如何确定“TBE算子”是否被“PyTorch适配”正确调用](#如何确定-TBE算子-是否被-PyTorch适配-正确调用)**  
+-   **[如何确定“TBE算子”是否被“PyTorch适配”正确调用](#如何确定tbe算子是否被pytorch适配正确调用)**  
 
--   **[PyTorch编译失败，提示“error: ld returned 1 exit status”](#PyTorch编译失败-提示-error-ld-returned-1-exit-status)**  
+-   **[PyTorch编译失败，提示“error: ld returned 1 exit status”](#pytorch编译失败提示error-ld-returned-1-exit-status)**  
 
--   **[PyTorch编译失败，提示“error: call of overload ....”](#PyTorch编译失败-提示-error-call-of-overload)**  
+-   **[PyTorch编译失败，提示“error: call of overload ....”](#pytorch编译失败提示error-call-of-overload-)**  
 
 
 ### Pillow==5.3.0安装失败<a name="pillow530安装失败"></a>
@@ -821,7 +821,7 @@ pip3.7 install torchvision --no-deps
 
 
 
-### 如何确定“TBE算子”是否被“PyTorch适配”正确调用<a name="如何确定tbe算子是否被PyTorch适配正确调用"></a>
+### 如何确定“TBE算子”是否被“PyTorch适配”正确调用<a name="如何确定tbe算子是否被pytorch适配正确调用"></a>
 
 不管是“custom”算子，还是“built-in”算子，在安装后，都是以\*.py源码的方式存放在安装目录下，所以我们可以通过编辑源码，在API入口增加日志的方式，打印输出入参，确定输入的参数是否正确。
 
@@ -891,7 +891,7 @@ PyTorch编译失败，提示“ error: ld returned 1 exit status”。
 
 修改XxxxKernelNpu.cpp中实现的适配函数，在上面的例子中，修改“binary\_cross\_entropy\_npu”方法最后一个参数类型为“int64\_t”\(cpp中“long”的类型使用"int64\_t"\)。
 
-### PyTorch编译失败，提示“error: call of overload ....”<a name="PyTorch编译失败提示error-call-of-overload-"></a>
+### PyTorch编译失败，提示“error: call of overload ....”<a name="pytorch编译失败提示error-call-of-overload-"></a>
 
 #### 现象描述<a name="现象描述-5"></a>
 
