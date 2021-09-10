@@ -5,8 +5,8 @@
     -   [环境准备](#环境准备)
     -   [算子速查](#算子速查)
 -   [算子适配开发](#算子适配开发)
-    -   [前提条件](#前提条件)
-    -   [获取PyTorch源码](#获取PyTorch源码)
+    -   [前提条件](#前提条件-1)
+    -   [获取PyTorch源码](#获取pytorch源码)
     -   [注册算子开发](#注册算子开发)
     -   [算子适配插件开发](#算子适配插件开发)
     -   [编译和安装PyTorch框架](#编译和安装PyTorch框架)
@@ -179,9 +179,9 @@ pip3.7 install Pillow==5.3.0
 
 ## 算子适配开发<a name="算子适配开发"></a>
 
--   **[前提条件](#前提条件)**  
+-   **[前提条件](#前提条件-1)**  
 
--   **[获取PyTorch源码](#获取PyTorch源码)**  
+-   **[获取PyTorch源码](#获取pytorch源码)**  
 
 -   **[注册算子开发](#注册算子开发)**  
 
@@ -190,12 +190,12 @@ pip3.7 install Pillow==5.3.0
 -   **[编译和安装PyTorch框架](#编译和安装PyTorch框架)**  
 
 
-### 前提条件<a name="前提条件"></a>
+### 前提条件<a name="前提条件-1"></a>
 
 -   完成开发及运行环境准备及相关依赖的安装，详情请参见[环境准备](#环境准备)。
 -   完成相关的TBE算子开发及部署，详情请参见《CANN TBE自定义算子开发指南》。
 
-### 获取PyTorch源码<a name="获取PyTorch源码"></a>
+### 获取PyTorch源码<a name="获取pytorch源码"></a>
 
 从gitee上获取适配昇腾AI处理器的PyTorch源代码，获取地址为：  [https://gitee.com/ascend/pytorch-develop](https://gitee.com/ascend/pytorch-develop)  。用户可以通过执行下面git命令行下载源代码。
 
@@ -346,7 +346,7 @@ git clone https://gitee.com/ascend/pytorch-develop.git --deepth=1
 
 ### 算子适配插件开发<a name="算子适配插件开发"></a>
 
-#### 简介<a name="简介"></a>
+#### 简介<a name="简介-1"></a>
 
 用户通过开发算子适配插件，实现PyTorch原生算子的输入参数、输出参数和属性的格式转换，使转换后的格式与TBE算子的输入参数、输出参数和属性的格式相同。适配昇腾AI处理器的PyTorch源代码中提供了适配关联、类型转换和判别、处理动态shape等相关的方法供用户使用。
 
@@ -529,9 +529,9 @@ git clone https://gitee.com/ascend/pytorch-develop.git --deepth=1
 >![](public_sys-resources/icon-note.gif) **说明：** 
 >AddKernelNpu.cpp的详细实现代码请参见pytorch/aten/src/ATen/native/npu/AddKernelNpu.cpp文档。
 
-### 编译和安装PyTorch框架<a name="编译和安装PyTorch框架"></a>
+### 编译和安装PyTorch框架<a name="编译和安装pytorch框架"></a>
 
-#### 编译PyTorch框架<a name="编译PyTorch框架"></a>
+#### 编译PyTorch框架<a name="编译pytorch框架"></a>
 
 1.  进入PyTorch工作目录 ：“pytorch“。
 2.  给脚本文件赋权限：
@@ -547,7 +547,7 @@ git clone https://gitee.com/ascend/pytorch-develop.git --deepth=1
 
 4.  编译成功后，会在“**pytorch/dist**” 下生成 torch-\*.whl 包，例如：torch-1.5.0a0-cp37-cp37m-linux\_x86.whl。
 
-#### 安装PyTorch框架<a name="安装PyTorch框架"></a>
+#### 安装PyTorch框架<a name="安装pytorch框架"></a>
 
 1.  将[编译和安装PyTorch框架](#编译和安装PyTorch框架)生成的torch-\*.whl包上传到服务器任一路径。
 2.  进入torch-\*.whl 所在的目录，使用pip命令完成torch安装。
@@ -578,7 +578,7 @@ git clone https://gitee.com/ascend/pytorch-develop.git --deepth=1
 
 ### 概述<a name="概述-2"></a>
 
-#### 简介<a name="简介"></a>
+#### 简介<a name="简介-2"></a>
 
 完成算子适配开发后，可通过运行适配昇腾处理器的PyTorch算子，验证算子运行结果是否正确。
 
@@ -592,7 +592,7 @@ git clone https://gitee.com/ascend/pytorch-develop.git --deepth=1
 
 ### 实现过程<a name="实现过程"></a>
 
-#### 简介<a name="简介"></a>
+#### 简介<a name="简介-3"></a>
 
 本章通过具体例子，完成PyTorch算子的功能测试步骤。
 
@@ -673,7 +673,7 @@ git clone https://gitee.com/ascend/pytorch-develop.git --deepth=1
     ```
 
 
-## FAQ<a name="FAQ"></a>
+## FAQ<a name="faq"></a>
 
 -   **[Pillow==5.3.0安装失败](#Pillow-5-3-0安装失败)**  
 
@@ -692,13 +692,13 @@ git clone https://gitee.com/ascend/pytorch-develop.git --deepth=1
 -   **[PyTorch编译失败，提示“error: call of overload ....”](#PyTorch编译失败-提示-error-call-of-overload)**  
 
 
-### Pillow==5.3.0安装失败<a name="Pillow-5-3-0安装失败"></a>
+### Pillow==5.3.0安装失败<a name="pillow530安装失败"></a>
 
 #### 现象描述<a name="现象描述"></a>
 
 pillow==5.3.0安装失败。
 
-#### 可能原因<a name="可能原因<"></a>
+#### 可能原因<a name="可能原因"></a>
 
 缺少必要的依赖，如：libjpeg、python-devel、 zlib-devel 、libjpeg-turbo-devel等等。
 
@@ -710,17 +710,17 @@ pillow==5.3.0安装失败。
 apt-get install libjpeg python-devel  zlib-devel  libjpeg-turbo-devel
 ```
 
-### pip3.7 install torchvision安装失败<a name="pip3-7-install-torchvision安装失败"></a>
+### pip3.7 install torchvision安装失败<a name="pip37-install-torchvision安装失败"></a>
 
-#### 现象描述<a name="现象描述"></a>
+#### 现象描述<a name="现象描述-1"></a>
 
 pip3.7 install torchvision安装失败。
 
-#### 可能原因<a name="可能原因"></a>
+#### 可能原因<a name="可能原因-1"></a>
 
 torch与torchvision版本不匹配。
 
-#### 处理方法<a name="处理方法"></a>
+#### 处理方法<a name="处理方法-1"></a>
 
 执行以下命令。
 
@@ -728,9 +728,9 @@ torch与torchvision版本不匹配。
 pip3.7 install torchvision --no-deps
 ```
 
-### 安装“torch-\*.whl ”提示“torch 1.5.0xxxx”与“torchvision”所依赖的版本不匹配<a name="安装-torch--whl-提示-torch-1-5-0xxxx-与-torchvision-所依赖的版本不匹配"></a>
+### 安装“torch-\*.whl ”提示“torch 1.5.0xxxx”与“torchvision”所依赖的版本不匹配<a name="安装torch-whl-提示torch-150xxxx与torchvision所依赖的版本不匹配"></a>
 
-#### 现象描述<a name="现象描述"></a>
+#### 现象描述<a name="现象描述-2"></a>
 
 安装“torch-\*.whl”时，提示"ERROR：torchvision 0.6.0 has requirement torch==1.5.0, but you'll have torch 1.5.0a0+1977093 which is incompatible"。
 
@@ -738,11 +738,11 @@ pip3.7 install torchvision --no-deps
 
 但实际安装成功
 
-#### 可能原因<a name="可能原因"></a>
+#### 可能原因<a name="可能原因-2"></a>
 
 安装torch时，会自动触发torchvision进行依赖版本检查，环境中安装的torchvision版本为0.6.0，检查时发现我们安装的torch-\*.whl的版本号与要求的1.5.0不一致，所以提示了一条错误 。
 
-#### 处理方法<a name="处理方法"></a>
+#### 处理方法<a name="处理方法-2"></a>
 
 对实际结果无影响，无需处理。
 
@@ -767,19 +767,19 @@ pip3.7 install torchvision --no-deps
     ```
 
 
-### 为什么我实现的“自定义TBE算子”无法调用到？<a name="为什么我实现的-自定义TBE算子-无法调用到"></a>
+### 为什么我实现的“自定义TBE算子”无法调用到？<a name="为什么我实现的自定义tbe算子无法调用到"></a>
 
-#### 现象描述<a name="现象描述"></a>
+#### 现象描述<a name="现象描述-3"></a>
 
 完成“自定义TBE算子”开发，和“PyTorch”适配开发，但执行测试用例，发现无法调用到新开发的算子。
 
-#### 可能原因<a name="可能原因"></a>
+#### 可能原因<a name="可能原因-3"></a>
 
 -   环境变量没有正确设置。
 -   yaml存在错误，导致没有正确分发。
 -   自定义TBE算子实现存在问题，导致无法调用到。
 
-#### 处理方法<a name="处理方法"></a>
+#### 处理方法<a name="处理方法-3"></a>
 
 1.  参考“[算子功能验证](#算子功能验证)”章节，完成运行环境设置，特别注意：
 
@@ -821,7 +821,7 @@ pip3.7 install torchvision --no-deps
 
 
 
-### 如何确定“TBE算子”是否被“PyTorch适配”正确调用<a name="如何确定-TBE算子-是否被-PyTorch适配-正确调用"></a>
+### 如何确定“TBE算子”是否被“PyTorch适配”正确调用<a name="如何确定tbe算子是否被PyTorch适配正确调用"></a>
 
 不管是“custom”算子，还是“built-in”算子，在安装后，都是以\*.py源码的方式存放在安装目录下，所以我们可以通过编辑源码，在API入口增加日志的方式，打印输出入参，确定输入的参数是否正确。
 
@@ -871,15 +871,15 @@ pip3.7 install torchvision --no-deps
     ![](figures/zh-cn_image_0000001144082072.png)
 
 
-### PyTorch编译失败，提示“error: ld returned 1 exit status”<a name="PyTorch编译失败-提示-error-ld-returned-1-exit-status"></a>
+### PyTorch编译失败，提示“error: ld returned 1 exit status”<a name="PyTorch编译失败提示error-ld-returned-1-exit-status"></a>
 
-#### 现象描述<a name="现象描述"></a>
+#### 现象描述<a name="现象描述-4"></a>
 
 PyTorch编译失败，提示“ error: ld returned 1 exit status”。
 
 ![](figures/zh-cn_image_0000001190201973.png)
 
-#### 可能原因<a name="可能原因"></a>
+#### 可能原因<a name="可能原-4"></a>
 
 通过日志分析，大概原因为XxxxKernelNpu.cpp中实现的适配函数，与PyTorch框架算子要求的分发实现接口参数不匹配。在上面的例子中，是“binary\_cross\_entropy\_npu”，打开对应的XxxxKernelNpu.cpp文件，找到相应的适配函数。
 
@@ -887,13 +887,13 @@ PyTorch编译失败，提示“ error: ld returned 1 exit status”。
 
 可以看出实现中，最后一个参数是"int" ，与要求的“long”不匹配。
 
-#### 处理方法<a name="处理方法"></a>
+#### 处理方法<a name="处理方法-4"></a>
 
 修改XxxxKernelNpu.cpp中实现的适配函数，在上面的例子中，修改“binary\_cross\_entropy\_npu”方法最后一个参数类型为“int64\_t”\(cpp中“long”的类型使用"int64\_t"\)。
 
-### PyTorch编译失败，提示“error: call of overload ....”<a name="PyTorch编译失败-提示-error-call-of-overload"></a>
+### PyTorch编译失败，提示“error: call of overload ....”<a name="PyTorch编译失败提示error-call-of-overload-"></a>
 
-#### 现象描述<a name="现象描述"></a>
+#### 现象描述<a name="现象描述-5"></a>
 
 PyTorch编译失败，提示“error: call of overload ....”。
 
@@ -901,7 +901,7 @@ PyTorch编译失败，提示“error: call of overload ....”。
 
 ![](figures/zh-cn_image_0000001190201935.png)
 
-#### 可能原因<a name="可能原因"></a>
+#### 可能原因<a name="可能原因-5"></a>
 
 通过日志分析，错误出在XxxxKernelNpu.cpp中30行位置，NPUAttrDesc的参数不合法。在上面的例子中，是“binary\_cross\_entropy\_attr”，打开对应的XxxxKernelNpu.cpp文件，找到相应的适配函数。
 
@@ -909,7 +909,7 @@ PyTorch编译失败，提示“error: call of overload ....”。
 
 可以看出实现中，NPUAttrDesc的入参，第二个参数是"int" ，与NPUAttrDesc定义不匹配。
 
-#### 处理方法<a name="处理方法"></a>
+#### 处理方法<a name="处理方法-5"></a>
 
 1、将binary\_cross\_entropy\_attr\(\)中错误的行代码替换为上面的注释中的代码
 
@@ -922,7 +922,7 @@ PyTorch编译失败，提示“error: call of overload ....”。
 -   **[自定义算子导出方法](#自定义算子导出方法)**  
 
 
-### CMake安装方法<a name="CMake安装方法"></a>
+### CMake安装方法<a name="cmake安装方法"></a>
 
 以CMake版本升级为3.12.1为例说明。
 
@@ -963,15 +963,15 @@ PyTorch编译失败，提示“error: call of overload ....”。
 
 ### 自定义算子导出方法<a name="自定义算子导出方法"></a>
 
-#### 简介<a name="简介"></a>
+#### 简介<a name="简介-4"></a>
 
 PyTorch训练模型中包含自定义算子，将自定义算子导出成onnx单算子模型，方便转移到其他AI框架中使用。自定义算子导出有三种形式，适配NPU的TBE算子导出、C++算子导出、纯Python算子导出。
 
-#### 前提条件<a name="前提条件"></a>
+#### 前提条件<a name="前提条件-2"></a>
 
 安装PyTorch框架。
 
-#### TBE算子导出<a name="TBE算子导出"></a>
+#### TBE算子导出<a name="tbe算子导出"></a>
 
 TBE算子导出有两种方式。
 
@@ -1126,7 +1126,7 @@ TBE算子导出有两种方式。
 >![](public_sys-resources/icon-note.gif) **说明：** 
 >详细实现代码请参见[test\_custom\_ops\_npu\_demo.py](https://gitee.com/ascend/pytorch/blob/master/test/test_npu/test_onnx/torch.onnx/custom_ops_demo/test_custom_ops_npu_demo.py)，如无权限获取代码，请联系华为技术支持申请加入“Ascend”组织。
 
-#### C++算子导出<a name="C++算子导出"></a>
+#### C++算子导出<a name="c++算子导出"></a>
 
 1.  自定义算子
 
@@ -1192,7 +1192,7 @@ TBE算子导出有两种方式。
 >![](public_sys-resources/icon-note.gif) **说明：** 
 >详细实现代码请参见[test\_custom\_ops\_demo.py](https://gitee.com/ascend/pytorch/blob/master/test/test_npu/test_onnx/torch.onnx/custom_ops_demo/test_custom_ops_demo.py)，如无权限获取代码，请联系华为技术支持申请加入“Ascend”组织。
 
-#### 纯Python算子导出<a name="纯Python算子导出"></a>
+#### 纯Python算子导出<a name="纯python算子导出"></a>
 
 1.  自定义算子
 
