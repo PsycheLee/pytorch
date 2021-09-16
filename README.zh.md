@@ -35,10 +35,13 @@ apt-get install -y gcc g++ make build-essential libssl-dev zlib1g-dev libbz2-dev
 
 ## 获取原生PyTorch源代码和third_party代码
 
-在当前仓库根目录pytorch/下获取原生PyTorch的源代码
+当前支持pytorch 1.5.0和1.8.1的版本。根据需求，在当前仓库根目录pytorch/下获取原生PyTorch的源代码
 
 ```sh
+// 1.5.0 版本
 git clone -b v1.5.0 --depth=1 https://github.com/pytorch/pytorch.git
+// 1.8.1 版本
+git clone -b v1.8.1 --depth=1 https://github.com/pytorch/pytorch.git
 ```
 
 进入到pytorch/pytorch/目录下, 获取PyTorch被动依赖代码(获取时间较长，请耐心等待)。
@@ -52,10 +55,13 @@ git submodule update --init --recursive
 
 ## 生成适配昇腾AI处理器的PyTorch代码。
 
-进入到pytorch/scripts目录，执行
+进入到pytorch/scripts目录，根据选择的版本执行，执行脚本（注意：下载原生Pytorch源代码和下面版本要对应，否则可能出错）
 
 ```sh
+// 默认为1.5.0版本
 bash gen.sh
+// 对于1.8.1版本，则通过-v 参数指定
+bash gen.sh -v 1.8.1
 ```
 
 会在pytorch/pytorch/目录中生成npu适配全量代码
@@ -81,6 +87,8 @@ bash build.sh
 生成的二进制包在pytorch/pytorch/dist/目录下
 
 # 安装
+
+### （以1.5.0版本为例，1.8.1版本同理）
 
 **x86_64:**
 
@@ -109,7 +117,7 @@ pip3 install --upgrade torch-1.5.0+ascend-cp37-cp37m-linux_aarch64.whl
 在当前仓库根目录中执行设置环境变量脚本
 
 ```
-source src/env.sh
+source pytorch/env.sh
 ```
 
 
@@ -138,7 +146,10 @@ export DYNAMIC_OP="ADD#MUL" # 算子实现，ADD和MUL算子在不同场景下�
 验证运行, 输出结果OK
 
 ```python
-python3 test/test_npu/test_div.py
+// 根据前述版本，选择对应的测试脚本，以下为1.5.0版本
+python3 pytorch1.5.0/test/test_npu/test_div.py
+// 以下为1.8.1版本
+python3 pytorch1.8.1/test/test_npu/test_div.py
 ```
 
 # 路标
@@ -165,6 +176,23 @@ python3 test/test_npu/test_div.py
 
 热忱希望各位在用户社区加入讨论，并贡献您的建议。
 
+# 分支维护策略
+
+Ascend PyTorch的版本分支有以下几种维护阶段：
+
+| **状态**       | **持续时间**    | **说明**                                          |
+|-------------|---------------|--------------------------------------------------|
+| Planning    | 1 - 3 months  | 特性规划。                     |
+| Development | 3 months      | 特性开发。                  |
+| Maintained  | 6 - 12 months | 允许所有问题修复的合入，并发布版本。 |
+| Unmaintained| 0 - 3 months  | 允许所有问题修复的合入，无专人维护，不再发布版本。                                                 |
+| End Of Life (EOL) |  N/A |  不再接受修改合入该分支。    |
+
+# 现有分支维护状态
+
+| **分支名** | **当前状态**  | **上线时间**          | **后续状态**                           | **EOL 日期**|
+|------------|--------------|----------------------|----------------------------------------|------------|
+| **v2.0.2**   | Maintained   | 2021-07-29           | Unmaintained <br> 2022-07-29 estimated |            |
 
 
 # FAQ
