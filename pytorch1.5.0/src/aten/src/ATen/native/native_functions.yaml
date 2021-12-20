@@ -2672,6 +2672,8 @@
 - func: batch_norm_gather_stats_with_counts(Tensor input, Tensor mean, Tensor invstd, Tensor? running_mean, Tensor? running_var, float momentum, float eps, int[] counts) -> (Tensor, Tensor)
   dispatch:
     CUDA: batch_norm_gather_stats_with_counts_cuda
+  npu_dispatch:
+    NPU: batch_norm_gather_stats_with_counts_npu
 
 - func: native_batch_norm_backward(Tensor grad_out, Tensor input, Tensor? weight, Tensor? running_mean, Tensor? running_var, Tensor? save_mean, Tensor? save_invstd, bool train, float eps, bool[3] output_mask) -> (Tensor, Tensor, Tensor)
   dispatch:
@@ -8425,6 +8427,11 @@
   variants: function, method
   npu_dispatch_only:
     NPU: nms_v4_npu
+    
+- func: npu_nms_rotated(Tensor self, Tensor scores, float iou_threshold, float scores_threshold=0, int max_output_size=-1, int mode=0) -> (Tensor, Tensor)
+  variants: function, method
+  npu_dispatch_only:
+    NPU: nms_rotated_npu
 
 - func: npu_lstm(Tensor input, Tensor weight, Tensor bias, Tensor seqMask, Tensor h, Tensor c, bool has_biases, int num_layers, float dropout, bool train, bool bidirectional, bool batch_first, bool flagSeq, bool direction) -> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor, Tensor, Tensor)
   variants: function
@@ -8559,6 +8566,8 @@
     NPU: apply_adam_npu
 
 - func: npu_apply_adam(Scalar beta1_power, Scalar beta2_power, Scalar lr, Scalar beta1, Scalar beta2, Scalar epsilon, Tensor grad, bool? use_locking, bool? use_nesterov) -> (Tensor var, Tensor m, Tensor v)
+  npu_dispatch_only:
+    NPU: npu_apply_adam
 
 - func: npu_apply_adam.out(Scalar beta1_power, Scalar beta2_power, Scalar lr, Scalar beta1, Scalar beta2, Scalar epsilon, Tensor grad, bool? use_locking, bool? use_nesterov, *, Tensor(a!) var, Tensor(b!) m, Tensor(c!) v) -> (Tensor(a!), Tensor(b!), Tensor(c!))
   npu_dispatch_only:
@@ -8667,6 +8676,8 @@
     NPU: bert_apply_adam_npu
 
 - func: npu_bert_apply_adam(Scalar lr, Scalar beta1, Scalar beta2, Scalar epsilon, Tensor grad, Scalar max_grad_norm, Scalar global_grad_norm, Scalar weight_decay, Scalar? step_size=None, int adam_mode=0) -> (Tensor var, Tensor m, Tensor v)
+  npu_dispatch_only:
+    NPU: npu_bert_apply_adam
 
 - func: npu_bert_apply_adam.out(Scalar lr, Scalar beta1, Scalar beta2, Scalar epsilon, Tensor grad, Scalar max_grad_norm, Scalar global_grad_norm, Scalar weight_decay, Scalar? step_size=None, int adam_mode=0, *, Tensor(a!) var, Tensor(b!) m, Tensor(c!) v) -> (Tensor(a!), Tensor(b!), Tensor(c!))
   npu_dispatch_only:
@@ -8684,6 +8695,10 @@
   npu_dispatch_only:
     NPU: silu_npu
 
+- func: npu_silu_(Tensor(a!) self) -> Tensor(a!)
+  npu_dispatch_only:
+    NPU: silu_npu_
+
 - func: npu_silu_backward(Tensor grad_output, Tensor x0, Tensor x1) -> Tensor
   npu_dispatch_only:
     NPU: silu_backward_npu
@@ -8696,6 +8711,11 @@
 - func: npu_reshape.out(Tensor self, int[] shape, bool can_refresh=False, *, Tensor(a!) out) -> Tensor(a!)
   npu_dispatch_only:
     NPU: reshape_out_npu
+    
 - func: npu_rotated_overlaps(Tensor self, Tensor query_boxes, bool trans=False) -> Tensor
   npu_dispatch_only:
     NPU: rotated_overlaps_npu
+  
+- func: npu_rotated_iou(Tensor self, Tensor query_boxes, bool trans=False, int mode=0, bool is_cross=True) -> Tensor
+  npu_dispatch_only:
+    NPU: rotated_iou_npu 
