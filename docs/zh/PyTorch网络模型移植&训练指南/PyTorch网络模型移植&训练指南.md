@@ -13,9 +13,7 @@
 -   [性能调优和分析](#性能调优和分析md)
 -   [精度调测](#精度调测md)
 -   [模型保存与转换](#模型保存与转换md)
--   [样例说明](#样例说明md)
-    -   [ResNet50模型迁移示例](#ResNet50模型迁移示例md)
-    -   [ShuffleNet模型调优示例](#ShuffleNet模型调优示例md)
+-   [ShuffleNet模型调优示例](#ShuffleNet模型调优示例md)
 -   [参考信息](#参考信息md)
 -   [FAQ](#FAQmd)
     -   [软件安装常见问题](#软件安装常见问题md)
@@ -2050,8 +2048,34 @@ def main():
     -   解决方案：减少编译或不需要编译该算子。
     -   优化算子编译配置请参见[编译选项设置](#编译选项设置md)。
 
+### 端到端性能工具（E2E prof）使用说明
 
-<h3 id="亲和库md">亲和库</h3>
+#### E2E prof工具介绍
+
+E2E prof工具是一个将pytorch框架的profiling工具和cann prof工具获取到的框架层面数据和算子性能数据统一集成，实现端到端的模型和算子性能分析工具。
+
+#### E2E prof使用教程
+
+添加with语句使能E2E prof功能
+
+with torch.npu.profile(profiler_result_path="./result",use_e2e_profiler=Ture):
+
+​          model_train()
+
+- profiler_result_path表示prof结果保存路径，默认为当前路径。
+- use_e2e_profiler表示是否开启E2E prof功能，默认为False（仅开启CANN prof功能）。
+
+（因NUP算子需要编译后才能执行，为保证数据的准确性，建议先运行10个step，在第十个step后再进行E2E prof操作。）
+
+#### E2E prof结果解析
+
+通过E2E prof工具获得的结果为原始数据，需要通过解析后查看。以使用教程中路径为例，工具会在profiler_result_path路径下创建文件夹以保存原始数据。
+
+
+
+
+
+### 亲和库
 
 
 <h4 id="来源介绍md">来源介绍</h4>
