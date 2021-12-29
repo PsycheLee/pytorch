@@ -2058,9 +2058,11 @@ E2E prof工具是一个将pytorch框架的profiling工具和cann prof工具获�
 
 添加with语句使能E2E prof功能
 
+```
 with torch.npu.profile(profiler_result_path="./result",use_e2e_profiler=Ture):
 
-​          model_train()
+     model_train()
+```
 
 - profiler_result_path表示prof结果保存路径，默认为当前路径。
 - use_e2e_profiler表示是否开启E2E prof功能，默认为False（仅开启CANN prof功能）。
@@ -2071,9 +2073,70 @@ with torch.npu.profile(profiler_result_path="./result",use_e2e_profiler=Ture):
 
 通过E2E prof工具获得的结果为原始数据，需要通过解析后查看。以使用教程中路径为例，工具会在profiler_result_path路径下创建文件夹以保存原始数据。
 
+![](D:\projects\pzr\pytorch\docs\zh\PyTorch网络模型移植&训练指南\figures\1.png)
+
+切换至如上图路径后，执行脚本。
+
+```
+/usr/local/Ascend/ascend-toolkit/latest/toolkit/tools/profiler/bin/msprof --export=on --output=./
+```
+
+- output：原始数据路径。
+
+运行完成后，在原始数据路径下输出timeline目录。如下图：
+
+![](D:\projects\pzr\pytorch\docs\zh\PyTorch网络模型移植&训练指南\figures\2.png)
+
+timeline路径下为解析得到的性能数据，可以在chrome://tracing/中打开。
+
+内容示例如下图：
+
+<img src="D:\projects\pzr\pytorch\docs\zh\PyTorch网络模型移植&训练指南\figures\3.png" style="zoom:80%;" />
+
+该示例分为4个层次，由上到下，第一层（MsprofTx）为Pytorch框架数据，第二层（AscendCL）为ACL层面数据，第三层（Task Scheduler）为device数据，第四层（AI CPU）为AICPU数据。
+
+#### E2E prof高级设置
+
+E2E prof工具默认配置获取上述所有层面数据。获取数据过程亦会影响性能，若获取数据过多，会导致性能数据不具备参考价值。因此，E2E prof工具提供了可配置选项，用于精细化控制获取部分层面数据。
+
+```
+with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True，config=torch.npu. profileConfig(ACL_PROF_ACL_API=True, ACL_PROF_TASK_TIME=True, ACL_PROF_AICORE_METRICS=True,ACL_PROF_AICPU=True, ACL_PROF_L2CACHE=True, ACL_PROF_HCCL_TRACE=True, ACL_PROF_TRAINING_TRACE=True, aiCoreMetricsType=0)):
+```
+
+-   ACL_PROF_ACL_API：表示采集AscendCL接口的性能数据，默认True
 
 
+- ACL_PROF_TASK_TIME：采集AI Core算子的执行时间，默认True
 
+
+- ·ACL_PROF_AICORE_METRICS：表示采集AI Core性能指标数据，aicore_metrics入参处配置的性能指标采集项才有效，默认为True
+
+
+-  ACL_PROF_AICPU：0x0008，集AI CPU任务的开始、结束轨迹数据，默认为True 
+
+- · ACL_PROF_L2CACHE：表示采集L2 Cache数据，默认True
+
+-   ACL_PROF_HCCL_TRACE：表示采集HCCL数据，默认为True
+
+-   ACL_PROF_TRAINING_TRACE：未知，待解释，默认为True
+
+其中，aiCoreMetricsType的取值和定义如下，默认为0：
+
+```
+ACL_AICORE_ARITHMETIC_UTILIZATION = 0,  //各种计算类指标占比统计，包括采集项mac_fp16_ratio、mac_int8_ratio、vec_fp32_ratio、vec_fp16_ratio、vec_int32_ratio、vec_misc_ratio
+
+    ACL_AICORE_PIPE_UTILIZATION = 1,        //计算单元和搬运单元耗时占比，包括采集项vec_ratio、mac_ratio、scalar_ratio、mte1_ratio、mte2_ratio、mte3_ratio、icache_miss_rate
+
+    ACL_AICORE_MEMORY_BANDWIDTH = 2,        //外部内存读写类指令占比，包括采集项ub_read_bw、ub_write_bw、l1_read_bw、l1_write_bw、l2_read_bw、l2_write_bw、main_mem_read_bw、main_mem_write_bw
+
+    ACL_AICORE_L0B_AND_WIDTH = 3,           //内部内存读写类指令占比，包括采集项scalar_ld_ratio、scalar_st_ratio、l0a_read_bw、l0a_write_bw、l0b_read_bw、l0b_write_bw、l0c_read_bw、l0c_write_bw
+
+    ACL_AICORE_RESOURCE_CONFLICT_RATIO = 4, //流水线队列类指令占比，包括采集项vec_bankgroup_cflt_ratio、vec_bank_cflt_ratio、vec_resc_cflt_ratio、mte1_iq_full_ratio、mte2_iq_full_ratio、mte3_iq_full_ratio、cube_iq_full_ratio、vec_iq_full_ratio、iq_full_ratio
+
+    ACL_AICORE_NONE = 0xFF 不采集
+```
+
+​    
 
 ### 亲和库
 
