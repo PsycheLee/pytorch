@@ -2067,7 +2067,7 @@ with torch.npu.profile(profiler_result_path="./result",use_e2e_profiler=Ture):
 - profiler_result_path表示prof结果保存路径，默认为当前路径。
 - use_e2e_profiler表示是否开启E2E prof功能，默认为False（仅开启CANN prof功能）。
 
-（因NUP算子需要编译后才能执行，为保证数据的准确性，建议先运行10个step，在第十个step后再进行E2E prof操作。）
+（因NUP算子需要编译后才能执行，为保证数据的准确性，建议先运行10个step，在第十个step后再进行E2E prof操作，并且一般只需要profiling1个或者2个setp即可。）
 
 #### E2E prof结果解析
 
@@ -2124,7 +2124,7 @@ with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True�
 
 -   ACL_PROF_HCCL_TRACE：表示采集HCCL数据，默认为True
 
--   ACL_PROF_TRAINING_TRACE：未知，待解释，默认为True
+-   ACL_PROF_TRAINING_TRACE：表示迭代轨迹数据，记录模型正向和反向等步骤，默认为True
 
 其中，aiCoreMetricsType的取值和定义如下，默认为0：
 
