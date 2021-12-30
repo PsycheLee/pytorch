@@ -2071,29 +2071,35 @@ with torch.npu.profile(profiler_result_path="./result",use_e2e_profiler=Ture):
 
 #### E2E prof结果解析
 
-通过E2E prof工具获得的结果为原始数据，需要通过解析后查看。以使用教程中路径为例，工具会在profiler_result_path路径下创建文件夹以保存原始数据。
+通过E2E prof工具获得的结果为原始数据，需要通过解析后查看。
 
-![](D:\projects\pzr\pytorch\docs\zh\PyTorch网络模型移植&训练指南\figures\1.png)
+1. 以使用教程中路径为例，工具会在profiler_result_path路径下创建文件夹以保存原始数据。![](/figures/1.png)
 
-切换至如上图路径后，执行脚本。
+2. 切换至如上图./result路径后，执行脚本。
 
-```
-/usr/local/Ascend/ascend-toolkit/latest/toolkit/tools/profiler/bin/msprof --export=on --output=./
-```
+   ```
+   /usr/local/Ascend/ascend-toolkit/latest/toolkit/tools/profiler/bin/msprof --export=on --output=./
+   ```
 
-- output：原始数据路径。
+   - output：原始数据路径。
 
-运行完成后，在原始数据路径下输出timeline目录。如下图：
+3. 运行完成后，在原始数据路径下输出timeline目录。如下图：
 
-![](D:\projects\pzr\pytorch\docs\zh\PyTorch网络模型移植&训练指南\figures\2.png)
+   ![](/figures/2.png)
 
-timeline路径下为解析得到的性能数据，可以在chrome://tracing/中打开。
+4. timeline路径下为解析得到的性能数据，可以通过chrome://tracing/中打开。
 
-内容示例如下图：
+   1. 浏览器进入chrome://tracing/。
 
-<img src="D:\projects\pzr\pytorch\docs\zh\PyTorch网络模型移植&训练指南\figures\3.png" style="zoom:80%;" />
+   2. 点击load，上传文件查看。
 
-该示例分为4个层次，由上到下，第一层（MsprofTx）为Pytorch框架数据，第二层（AscendCL）为ACL层面数据，第三层（Task Scheduler）为device数据，第四层（AI CPU）为AICPU数据。
+      <img src="/figures/chrometracing.png" style="zoom:80%;" />
+
+   内容示例如下图：
+
+   <img src="/figures/3.png" style="zoom:80%;" />
+
+   该示例分为4个层次，由上到下，第一层（MsprofTx）为Pytorch框架数据，第二层（AscendCL）为ACL层面数据，第三层（Task Scheduler）为device数据，第四层（AI CPU）为AICPU数据。
 
 #### E2E prof高级设置
 
@@ -2122,19 +2128,17 @@ with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True�
 
 其中，aiCoreMetricsType的取值和定义如下，默认为0：
 
-```
-ACL_AICORE_ARITHMETIC_UTILIZATION = 0,  //各种计算类指标占比统计，包括采集项mac_fp16_ratio、mac_int8_ratio、vec_fp32_ratio、vec_fp16_ratio、vec_int32_ratio、vec_misc_ratio
+- ACL_AICORE_ARITHMETIC_UTILIZATION = 0：表示各种计算类指标占比统计，包括采集项mac_fp16_ratio、mac_int8_ratio、vec_fp32_ratio、vec_fp16_ratio、vec_int32_ratio、vec_misc_ratio
 
-    ACL_AICORE_PIPE_UTILIZATION = 1,        //计算单元和搬运单元耗时占比，包括采集项vec_ratio、mac_ratio、scalar_ratio、mte1_ratio、mte2_ratio、mte3_ratio、icache_miss_rate
+- ACL_AICORE_PIPE_UTILIZATION = 1：表示计算单元和搬运单元耗时占比，包括采集项vec_ratio、mac_ratio、scalar_ratio、mte1_ratio、mte2_ratio、mte3_ratio、icache_miss_rate
 
-    ACL_AICORE_MEMORY_BANDWIDTH = 2,        //外部内存读写类指令占比，包括采集项ub_read_bw、ub_write_bw、l1_read_bw、l1_write_bw、l2_read_bw、l2_write_bw、main_mem_read_bw、main_mem_write_bw
+- ACL_AICORE_MEMORY_BANDWIDTH = 2：表示外部内存读写类指令占比，包括采集项ub_read_bw、ub_write_bw、l1_read_bw、l1_write_bw、l2_read_bw、l2_write_bw、main_mem_read_bw、main_mem_write_bw
 
-    ACL_AICORE_L0B_AND_WIDTH = 3,           //内部内存读写类指令占比，包括采集项scalar_ld_ratio、scalar_st_ratio、l0a_read_bw、l0a_write_bw、l0b_read_bw、l0b_write_bw、l0c_read_bw、l0c_write_bw
+- ACL_AICORE_L0B_AND_WIDTH ：表示内部内存读写类指令占比，包括采集项scalar_ld_ratio、scalar_st_ratio、l0a_read_bw、l0a_write_bw、l0b_read_bw、l0b_write_bw、l0c_read_bw、l0c_write_bw
 
-    ACL_AICORE_RESOURCE_CONFLICT_RATIO = 4, //流水线队列类指令占比，包括采集项vec_bankgroup_cflt_ratio、vec_bank_cflt_ratio、vec_resc_cflt_ratio、mte1_iq_full_ratio、mte2_iq_full_ratio、mte3_iq_full_ratio、cube_iq_full_ratio、vec_iq_full_ratio、iq_full_ratio
+- ACL_AICORE_RESOURCE_CONFLICT_RATIO ：表示流水线队列类指令占比，包括采集项vec_bankgroup_cflt_ratio、vec_bank_cflt_ratio、vec_resc_cflt_ratio、mte1_iq_full_ratio、mte2_iq_full_ratio、mte3_iq_full_ratio、cube_iq_full_ratio、vec_iq_full_ratio、iq_full_ratio
 
-    ACL_AICORE_NONE = 0xFF 不采集
-```
+- ACL_AICORE_NONE = 0xFF：表示不采集
 
 ​    
 
