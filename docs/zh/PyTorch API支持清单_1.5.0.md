@@ -788,7 +788,7 @@
 | 121  | torch.nn.BatchNorm3d                                     | 是                           |
 | 122  | torch.nn.GroupNorm                                       | 是                           |
 | 123  | torch.nn.SyncBatchNorm                                   | 是                           |
-| 124  | torch.nn.SyncBatchNorm.convert_sync_batchnorm            | 否                           |
+| 124  | torch.nn.SyncBatchNorm.convert_sync_batchnorm            | 是                           |
 | 125  | torch.nn.InstanceNorm1d                                  | 是                           |
 | 126  | torch.nn.InstanceNorm2d                                  | 是                           |
 | 127  | torch.nn.InstanceNorm3d                                  | 是                           |
