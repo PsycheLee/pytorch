@@ -789,10 +789,14 @@
 | 122  | torch.nn.GroupNorm                                       | 是                           |
 | 123  | torch.nn.SyncBatchNorm                                   | 是                           |
 <<<<<<< HEAD
+<<<<<<< HEAD
 | 124  | torch.nn.SyncBatchNorm.convert_sync_batchnorm            | 是                           |
 =======
 | 124  | torch.nn.SyncBatchNorm.convert_sync_batchnorm            | 否                           |
 >>>>>>> 34d323c (new api support)
+=======
+| 124  | torch.nn.SyncBatchNorm.convert_sync_batchnorm            | 是                           |
+>>>>>>> 0585771 (new api support)
 | 125  | torch.nn.InstanceNorm1d                                  | 是                           |
 | 126  | torch.nn.InstanceNorm2d                                  | 是                           |
 | 127  | torch.nn.InstanceNorm3d                                  | 是                           |
