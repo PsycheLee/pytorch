@@ -2127,6 +2127,7 @@ with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True�
 -   ACL_PROF_HCCL_TRACE：表示采集HCCL数据，默认为True
 
 -   ACL_PROF_TRAINING_TRACE：表示迭代轨迹数据，记录模型正向和反向等步骤，默认为True
+<<<<<<< HEAD
 
 其中，aiCoreMetricsType的取值和定义如下，默认为0：
 
@@ -2203,6 +2204,8 @@ with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True�
 -   ACL_PROF_HCCL_TRACE：表示采集HCCL数据，默认为True
 
 -   ACL_PROF_TRAINING_TRACE：未知，待解释，默认为True
+=======
+>>>>>>> c4de28b (text update)
 
 其中，aiCoreMetricsType的取值和定义如下，默认为0：
 
