@@ -2074,6 +2074,7 @@ with torch.npu.profile(profiler_result_path="./result",use_e2e_profiler=Ture):
 通过E2E prof工具获得的结果为原始数据，需要通过解析后查看。
 
 <<<<<<< HEAD
+<<<<<<< HEAD
 1. 以使用教程中路径为例，工具会在profiler_result_path路径下创建文件夹以保存原始数据。![](figures/1.png)
 
 2. 切换至如上图./result路径后，执行脚本。
@@ -2144,6 +2145,9 @@ with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True�
 =======
 1. 以使用教程中路径为例，工具会在profiler_result_path路径下创建文件夹以保存原始数据。![](/figures/1.png)
 >>>>>>> 63c0136 (new pic)
+=======
+1. 以使用教程中路径为例，工具会在profiler_result_path路径下创建文件夹以保存原始数据。![](figures/1.png)
+>>>>>>> fd8cd8e (show pic)
 
 2. 切换至如上图./result路径后，执行脚本。
 
@@ -2155,7 +2159,7 @@ with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True�
 
 3. 运行完成后，在原始数据路径下输出timeline目录。如下图：
 
-   ![](/figures/2.png)
+   ![](figures/2.png)
 
 4. timeline路径下为解析得到的性能数据，可以通过chrome://tracing/中打开。
 
@@ -2163,11 +2167,11 @@ with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True�
 
    2. 点击load，上传文件查看。
 
-      <img src="/figures/chrometracing.png" style="zoom:80%;" />
+      <img src="figures/chrometracing.png" style="zoom:80%;" />
 
    内容示例如下图：
 
-   <img src="/figures/3.png" style="zoom:80%;" />
+   <img src="figures/3.png" style="zoom:80%;" />
 
    该示例分为4个层次，由上到下，第一层（MsprofTx）为Pytorch框架数据，第二层（AscendCL）为ACL层面数据，第三层（Task Scheduler）为device数据，第四层（AI CPU）为AICPU数据。
 
