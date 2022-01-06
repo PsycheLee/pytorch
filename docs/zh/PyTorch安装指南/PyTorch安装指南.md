@@ -33,7 +33,6 @@
 
 #### 前提条件<a name="zh-cn_topic_0000001105856382_zh-cn_topic_0275872734_section108914373254"></a>
 
-<<<<<<< HEAD
 - 需完成CANN开发或运行环境的安装，具体操作请参考《CANN 软件安装指南》。
 
 - 需安装3.12.0以上版本的CMake，安装方法请参考[CMake安装方法](#CMake安装方法md)。
@@ -44,12 +43,6 @@
 
 - 需注意torch1.5版本不支持python3.9编译安装（与官方保持一致），仅torch1.8.1版本支持python版本3.9进行编译安装。
 
-=======
--   需完成CANN开发或运行环境的安装，具体操作请参考《CANN 软件安装指南》。
--   需安装3.12.0以上版本的CMake，安装方法请参考[CMake安装方法](#CMake安装方法md)。
--   需确保已安装7.3.0以上版本的gcc，7.3.0版本gcc具体安装及使用方式请参考[安装7.3.0版本gcc](#安装7-3-0版本gccmd)。
--   需安装python版本为3.7.5、3.8、3.9。
->>>>>>> f99e45f95146342542aac848d7fc729967ae3080
 -   需确保环境中已安装patch、git工具，以Ubuntu和CentOS系统为例，命令如下：
     -   Ubuntu系统
 
@@ -159,11 +152,7 @@
         或
         bash build.sh --python=3.8
         或
-<<<<<<< HEAD
         bash build.sh --python=3.9    #torch1.5不支持使用python3.9编译安装
-=======
-        bash build.sh --python=3.9
->>>>>>> f99e45f95146342542aac848d7fc729967ae3080
         ```
         
         请指定环境中python版本进行编译。生成的二进制包在当前的dist目录下，即“pytorch/pytorch/dist”文件夹目录下。
