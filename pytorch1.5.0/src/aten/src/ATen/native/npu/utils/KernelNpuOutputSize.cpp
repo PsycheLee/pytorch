@@ -104,7 +104,6 @@ SmallVector<int64_t, SIZE> reduce_ops_npu_output_size(
       }
     }
   }
-
   return shape;
 }
 

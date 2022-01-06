@@ -1,5 +1,5 @@
 # Copyright (c) 2020 Huawei Technologies Co., Ltd
-# Copyright (c) 2019, Facebook CORPORATION. 
+# Copyright (c) 2019, Facebook CORPORATION.
 # All rights reserved.
 #
 # Licensed under the BSD 3-Clause License  (the "License");
@@ -13,7 +13,15 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import os
+import sys
+common_path = os.path.dirname(os.path.realpath(__file__)) + "/common/"
+if common_path not in sys.path:
+    sys.path.append(common_path)
+from util_test_new import create_common_tensor, test_2args_broadcast,\
+    create_dtype_tensor, create_common_tensor_for_broadcast
 
+<<<<<<< HEAD
 import torch
 import numpy as np
 
@@ -76,3 +84,5 @@ def create_common_tensor_for_broadcast(item, minValue, maxValue):
     if npu_format != -1:
         npu_input = npu_input.npu_format_cast(npu_format)
     return cpu_input, npu_input
+=======
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080

@@ -167,6 +167,869 @@ ResNet50模型用到的算子已经在昇腾AI处理器上支持。
 在main.py训练脚本的基础上进行修改，实现模型的单卡训练和单机多卡训练迁移。
 
 #### 单卡训练迁移
+<<<<<<< HEAD
+
+1. 在main.py脚本中导入torch.npu模块。
+
+   ```python
+   import torch.npu
+   ```
+
+2. 在main.py中定义训练设备。
+
+   ```python
+   CALCULATE_DEVICE = "npu:0"
+   ```
+
+3. 修改参数以及判断选项，使其只在昇腾910 AI处理器上进行训练。
+
+   代码位置：main.py文件中的main\_worker\(\)函数：
+
+   ```python
+   def main_worker(gpu, ngpus_per_node, args):
+       global best_acc1
+       # 原代码为使用GPU进行训练，原代码如下：
+       # args.gpu = gpu
+       ############## npu modify begin #############
+       args.gpu = None
+       ############## npu modify end #############
+       
+       if args.gpu is not None:
+           print("Use GPU: {} for training".format(args.gpu))
+           
+       if args.distributed:
+           if args.dist_url == "env://" and args.rank == -1:
+               args.rank = int(os.environ["RANK"])
+           if args.multiprocessing_distributed:
+               # For multiprocessing distributed training, rank needs to be the
+               # global rank among all the processes
+               args.rank = args.rank * ngpus_per_node + gpu
+           dist.init_process_group(backend=args.dist_backend, init_method=args.dist_url,
+                                   world_size=args.world_size, rank=args.rank)
+       # create model
+       if args.pretrained:
+           print("=> using pre-trained model '{}'".format(args.arch))
+           model = models.__dict__[args.arch](pretrained=True)
+       else:
+           print("=> creating model '{}'".format(args.arch))
+           model = models.__dict__[args.arch]()
+       # 原代码中需要判断是否在GPU上进行训练，原代码如下：
+       # if not torch.cuda.is_available():
+           # print('using CPU, this will be slow')
+       # elif args.distributed:
+       ############## npu modify begin #############
+       # 迁移后为直接判断是否进行分布式训练，去掉判断是否在GPU上进行训练
+       if args.distributed:
+       ############## npu modify end #############
+           # For multiprocessing distributed, DistributedDataParallel constructor
+           # should always set the single device scope, otherwise,
+           # DistributedDataParallel will use all available devices.
+           if args.gpu is not None:
+              ......
+   ```
+
+4. 将模型以及损失函数迁移到昇腾910 AI处理器上进行计算。
+
+   代码位置：main.py文件中的main\_worker\(\)函数：
+
+   ```python 
+   elif args.gpu is not None:
+           torch.cuda.set_device(args.gpu)
+           model = model.cuda(args.gpu)
+       else:
+           # DataParallel will divide and allocate batch_size to all available GPUs
+           if args.arch.startswith('alexnet') or args.arch.startswith('vgg'):
+               model.features = torch.nn.DataParallel(model.features)
+               model.cuda()
+           else:
+               # 原代码使用torch.nn.DataParallel()类来用多个GPU加速训练
+               # model = torch.nn.DataParallel(model).cuda()
+           ############## npu modify begin #############
+               # 将模型迁移到NPU上进行训练。
+              model = model.to(CALCULATE_DEVICE)
+          ############## npu modify end #############
+       # 原代码中损失函数是在GPU上进行计算
+       # # define loss function (criterion) and optimizer
+       # criterion = nn.CrossEntropyLoss().cuda(args.gpu)
+       ############## npu modify begin #############
+       # 将损失函数迁移到NPU上进行计算。
+       criterion = nn.CrossEntropyLoss().to(CALCULATE_DEVICE)   
+       ############## npu modify end #############
+   ```
+
+5. 将数据集目标结果target修改成int32类型解决算子报错问题；将数据集迁移到昇腾910 AI处理器上进行计算。
+
+   - 代码位置：main.py文件中的train\(\)函数：
+
+     ```python
+        for i, (images, target) in enumerate(train_loader):
+             # measure data loading time
+             data_time.update(time.time() - end)
+     
+             if args.gpu is not None:
+                 images = images.cuda(args.gpu, non_blocking=True)
+             # 原代码中训练数据集在GPU上进行加载计算，原代码如下：
+             # if torch.cuda.is_available():
+                 # target = target.cuda(args.gpu, non_blocking=True)
+             ############## npu modify begin #############
+             # 将数据集迁移到NPU上进行计算并修改target数据类型，以提升性能
+             if 'npu' in CALCULATE_DEVICE:     
+                 target = target.to(torch.int32)                      
+             images, target = images.to(CALCULATE_DEVICE, non_blocking=True), target.to(CALCULATE_DEVICE, non_blocking=True)
+             ############## npu modify end #############
+     ```
+
+   - 代码位置：main.py文件中的validate\(\)函数：
+
+     ```python
+         with torch.no_grad():
+             end = time.time()
+             for i, (images, target) in enumerate(val_loader):
+                 if args.gpu is not None:
+                     images = images.cuda(args.gpu, non_blocking=True)
+                 # 原代码中训练数据集在GPU上进行加载计算，原代码如下：
+                 # if torch.cuda.is_available():
+                     # target = target.cuda(args.gpu, non_blocking=True)
+                 ############## npu modify begin #############
+                 # 将数据集迁移到NPU上进行计算并修改target数据类型
+                 if 'npu' in CALCULATE_DEVICE:
+                     target = target.to(torch.int32)
+               images, target = images.to(CALCULATE_DEVICE, non_blocking=True), target.to(CALCULATE_DEVICE, non_blocking=True)
+                ############## npu modify end #############
+     ```
+
+6. 设置当前正在使用的device。
+
+   代码位置：main.py文件中的主函数入口：
+
+   ```python
+   if __name__ == '__main__':
+       ############## npu modify begin #############
+       if 'npu' in CALCULATE_DEVICE:
+          torch.npu.set_device(CALCULATE_DEVICE)
+       ############## npu modify begin #############
+       main()
+   ```
+
+#### 单机多卡训练修改
+
+1. main.py增加头文件以支持基于PyTorch框架的模型在昇腾910 AI处理器上训练及进行混合精度训练。
+
+   ```python
+   import torch.npu
+   from apex import amp
+   ```
+
+2. 参数设置增加以下参数，包括指定参与训练的昇腾910 AI处理器以及进行混合精度训练需要的参数。
+
+   ```python
+   parser.add_argument('--device', default='npu', type=str, help='npu or gpu')                        
+   parser.add_argument('--addr', default='10.136.181.115', type=str, help='master addr')                        
+   parser.add_argument('--device-list', default='0,1,2,3,4,5,6,7', type=str, help='device id list')
+   parser.add_argument('--amp', default=False, action='store_true', help='use amp to train the model')                    
+   parser.add_argument('--loss-scale', default=1024., type=float,
+                       help='loss scale using in amp, default -1 means dynamic')
+   parser.add_argument('--opt-level', default='O2', type=str,
+                       help='loss scale using in amp, default -1 means dynamic')
+   ```
+
+3. 创建由device\_id到process\_id的映射函数，指定device进行训练。在main.py函数中增加以下接口。
+
+   ```python
+   def device_id_to_process_device_map(device_list):
+       devices = device_list.split(",")
+       devices = [int(x) for x in devices]
+       devices.sort()
+   
+       process_device_map = dict()
+       for process_id, device_id in enumerate(devices):
+           process_device_map[process_id] = device_id
+   
+       return process_device_map
+   ```
+
+4. 指定训练服务器的ip和端口。
+
+   代码位置：main.py文件中的主函数main\(\)（修改部分为字体加粗部分）。
+
+   ```python
+   def main():
+       args = parser.parse_args()
+       ############## npu modify begin #############
+       os.environ['MASTER_ADDR'] = args.addr 
+       os.environ['MASTER_PORT'] = '29688'
+       ############## npu modify end #############
+   ```
+
+5. 创建由device\_id到process\_id的映射参数，获取单节点昇腾910 AI处理器数量。
+
+   代码位置：main.py文件中的主函数main\(\)。
+
+   ```python
+   args.distributed = args.world_size > 1 or args.multiprocessing_distributed
+   ############## npu modify begin #############
+   args.process_device_map = device_id_to_process_device_map(args.device_list)
+   if args.device == 'npu':
+       ngpus_per_node = len(args.process_device_map)
+   else:
+       ngpus_per_node = torch.cuda.device_count()
+   ############## npu modify end #############
+   # 原代码如下：
+   # ngpus_per_node = torch.cuda.device_count()
+   ```
+
+6. 获取进程process\_id对应的昇腾910 AI处理器编号，指定在对应的昇腾910 AI处理器上进行训练。
+
+   代码位置：main.py文件中的main\_worker\(\)。
+
+   ```python
+   def main_worker(gpu, ngpus_per_node, args):   
+       global best_acc1
+       ############## npu modify begin #############
+       args.gpu = args.process_device_map[gpu]
+       ############## npu modify end #############
+       # 原代码如下：
+       # args.gpu = gpu
+   ```
+
+7. 初始化进程组，屏蔽掉初始化方式。
+
+   代码位置：main.py文件中的main\_worker\(\)。
+
+   ```python
+         ############## npu modify begin #############  
+           if args.device == 'npu':
+               dist.init_process_group(backend=args.dist_backend, #init_method=args.dist_url,
+                                   world_size=args.world_size, rank=args.rank)
+           else:
+               dist.init_process_group(backend=args.dist_backend, init_method=args.dist_url,         
+                                   world_size=args.world_size, rank=args.rank)
+         ############## npu modify begin #############  
+         # 原代码如下：
+         # dist.init_process_group(backend=args.dist_backend, init_method=args.dist_url,
+         #                          world_size=args.world_size, rank=args.rank)
+   ```
+
+8. 要进行分布式训练且需要引入混合精度模块，并且需要将模型迁移到昇腾AI处理器上，因此需要屏蔽掉原始代码中判断是否为分布式训练以及模型是否在GPU上进行训练的代码部分。
+
+   代码位置：main.py文件中的main\_worker\(\)。
+
+   ```python
+       # create model
+       if args.pretrained:
+           print("=> using pre-trained model '{}'".format(args.arch))
+           model = models.__dict__[args.arch](pretrained=True)
+       else:
+           print("=> creating model '{}'".format(args.arch))
+           model = models.__dict__[args.arch]()
+   ############## npu modify begin #############
+       # 代码中添加如下内容
+       # 指定训练设备为昇腾AI处理器
+       loc = 'npu:{}'.format(args.gpu)
+       torch.npu.set_device(loc)
+       # 计算用于训练的batch_size和workers
+       args.batch_size = int(args.batch_size / ngpus_per_node)
+       args.workers = int((args.workers + ngpus_per_node - 1) / ngpus_per_node)
+   ############## npu modify end #############
+       # 原始代码如下，需屏蔽掉，已注释
+       # if not torch.cuda.is_available():
+       #     print('using CPU, this will be slow')
+       # elif args.distributed:
+       #     # For multiprocessing distributed, DistributedDataParallel constructor
+       #     # should always set the single device scope, otherwise,
+       #     # DistributedDataParallel will use all available devices.
+       #     if args.gpu is not None:
+       #         torch.cuda.set_device(args.gpu)
+       #         model.cuda(args.gpu)
+       #         # When using a single GPU per process and per
+       #         # DistributedDataParallel, we need to divide the batch size
+       #         # ourselves based on the total number of GPUs we have
+       #         args.batch_size = int(args.batch_size / ngpus_per_node)
+       #         args.workers = int((args.workers + ngpus_per_node - 1) / ngpus_per_node)
+       #         model = torch.nn.parallel.DistributedDataParallel(model, device_ids=[args.gpu])
+       #     else:
+       #         model.cuda()
+       #         # DistributedDataParallel will divide and allocate batch_size to all
+       #         # available GPUs if device_ids are not set
+       #         model = torch.nn.parallel.DistributedDataParallel(model)
+       # elif args.gpu is not None:
+       #     torch.cuda.set_device(args.gpu)
+       #     model = model.cuda(args.gpu)
+       # else:
+       #     # DataParallel will divide and allocate batch_size to all available GPUs
+       #     if args.arch.startswith('alexnet') or args.arch.startswith('vgg'):
+       #         model.features = torch.nn.DataParallel(model.features)
+       #         model.cuda()
+       #     else:
+       #         model = torch.nn.DataParallel(model).cuda()
+   ```
+
+9. 屏蔽掉损失函数、优化器和断点训练部分，将这部分在后面与混合精度训练结合起来。
+
+   代码位置：main.py文件中的main\_worker\(\)。
+
+   ```python
+       # 屏蔽掉原始代码，已注释
+       # # define loss function (criterion) and optimizer
+       # criterion = nn.CrossEntropyLoss().cuda(args.gpu)
+       #
+       # optimizer = torch.optim.SGD(model.parameters(), args.lr,
+       #                             momentum=args.momentum,
+       #                             weight_decay=args.weight_decay)
+       #
+       # # optionally resume from a checkpoint
+       # if args.resume:
+       #     if os.path.isfile(args.resume):
+       #         print("=> loading checkpoint '{}'".format(args.resume))
+       #         if args.gpu is None:
+       #             checkpoint = torch.load(args.resume)
+       #         else:
+       #             # Map model to be loaded to specified single gpu.
+       #             loc = 'cuda:{}'.format(args.gpu)
+       #             checkpoint = torch.load(args.resume, map_location=loc)
+       #         args.start_epoch = checkpoint['epoch']
+       #         best_acc1 = checkpoint['best_acc1']
+       #         if args.gpu is not None:
+       #             # best_acc1 may be from a checkpoint from a different GPU
+       #             best_acc1 = best_acc1.to(args.gpu)
+       #         model.load_state_dict(checkpoint['state_dict'])
+       #         optimizer.load_state_dict(checkpoint['optimizer'])
+       #         print("=> loaded checkpoint '{}' (epoch {})"
+       #               .format(args.resume, checkpoint['epoch']))
+       #     else:
+       #         print("=> no checkpoint found at '{}'".format(args.resume))
+       #
+       # cudnn.benchmark = True
+   ```
+
+10. 数据加载器，结合了数据集和取样器，并且可以提供多个线程处理数据集。使用昇腾AI处理器进行训练，需要将**pin\_memory**设置为**False**；由于当前仅支持固定shape下的训练，数据流中剩余的样本数可能小于batch大小，因此需要将**drop\_last**设置为**True**；另外需要将验证部分数据集**shuffle**设置为**True**。
+
+    代码位置：main.py文件中的main\_worker\(\)。
+
+    ```python
+        ############## npu modify begin #############
+        train_loader = torch.utils.data.DataLoader(
+            train_dataset, batch_size=args.batch_size, shuffle=(train_sampler is None),
+            num_workers=args.workers, pin_memory=False, sampler=train_sampler, drop_last=True)
+    
+        val_loader = torch.utils.data.DataLoader(
+            datasets.ImageFolder(valdir, transforms.Compose([
+                transforms.Resize(256),
+                transforms.CenterCrop(224),
+                transforms.ToTensor(),
+                normalize,
+            ])),
+            batch_size=args.batch_size, shuffle=True,
+            num_workers=args.workers, pin_memory=False, drop_last=True)
+            ############## npu modify end #############
+    ```
+
+11. 进行损失函数及优化器构建，将模型、损失函数迁移到昇腾AI处理器上；将优化器、模型与混合精度模块进行结合以支持混合精度训练；将断点训练部分与混合精度模块结合以支持混合精度训练。
+
+    代码位置：main.py文件中的main\_worker\(\)中验证数据加载后。
+
+    ```python
+        val_loader = torch.utils.data.DataLoader(
+            datasets.ImageFolder(valdir, transforms.Compose([
+                transforms.Resize(256),
+                transforms.CenterCrop(224),
+                transforms.ToTensor(),
+                normalize,
+            ])),
+            batch_size=args.batch_size, shuffle=True,
+            num_workers=args.workers, pin_memory=False, drop_last=True)
+    
+        ############## npu modify begin #############
+        model = model.to(loc)
+        # define loss function (criterion) and optimizer
+        criterion = nn.CrossEntropyLoss().to(loc)
+        optimizer = torch.optim.SGD(model.parameters(), args.lr,
+                                    momentum=args.momentum,
+                                    weight_decay=args.weight_decay)
+    
+        if args.amp:
+            model, optimizer = amp.initialize(model, optimizer, opt_level=args.opt_level, loss_scale=args.loss_scale)
+        model = torch.nn.parallel.DistributedDataParallel(model, device_ids=[args.gpu])
+    
+        # optionally resume from a checkpoint
+        if args.resume:
+            if os.path.isfile(args.resume):
+                print("=> loading checkpoint '{}'".format(args.resume))
+                checkpoint = torch.load(args.resume, map_location=loc)
+                args.start_epoch = checkpoint['epoch']
+                best_acc1 = checkpoint['best_acc1']
+                model.load_state_dict(checkpoint['state_dict'])
+                optimizer.load_state_dict(checkpoint['optimizer'])
+                if args.amp:
+                  amp.load_state_dict(checkpoint['amp'])
+                print("=> loaded checkpoint '{}' (epoch {})"
+                      .format(args.resume, checkpoint['epoch']))
+            else:
+                print("=> no checkpoint found at '{}'".format(args.resume))
+    
+        cudnn.benchmark = True
+        ############## npu modify end #############
+    ```
+
+12. 断点checkpoint保存需要与混合精度训练结合，修改如下。
+
+    代码位置：main.py文件中的main\_worker\(\)（修改部分为字体加粗部分）。
+
+    ```python
+            # remember best acc@1 and save checkpoint
+            is_best = acc1 > best_acc1
+            best_acc1 = max(acc1, best_acc1)
+    
+            if not args.multiprocessing_distributed or (args.multiprocessing_distributed
+                    and args.rank % ngpus_per_node == 0):
+            ############## npu modify begin #############
+                if args.amp:
+                    save_checkpoint({
+                        'epoch': epoch + 1,
+                        'arch': args.arch,
+                        'state_dict': model.state_dict(),
+                        'best_acc1': best_acc1,
+                        'optimizer' : optimizer.state_dict(),
+                        'amp': amp.state_dict(),
+                    }, is_best)
+                else:
+                    save_checkpoint({
+                        'epoch': epoch + 1,
+                        'arch': args.arch,
+                        'state_dict': model.state_dict(),
+                        'best_acc1': best_acc1,
+                        'optimizer' : optimizer.state_dict(),
+                    }, is_best)
+             ############## npu modify end #############
+    ```
+
+13. 训练时，需要将数据集迁移到昇腾AI处理器上，修改如下：
+
+    代码位置：main.py文件中的train\(\)（修改部分为字体加粗部分）。
+
+    ```python
+        for i, (images, target) in enumerate(train_loader):
+            # measure data loading time
+            data_time.update(time.time() - end)
+            ############## npu modify begin #############
+            loc = 'npu:{}'.format(args.gpu)
+            target = target.to(torch.int32)
+            images, target = images.to(loc, non_blocking=False), target.to(loc, non_blocking=False)
+            ############## npu modify end #############
+            # 原模型代码如下：
+            # if args.gpu is not None:
+            #     images = images.cuda(args.gpu, non_blocking=True)
+            # if torch.cuda.is_available():
+            #     target = target.cuda(args.gpu, non_blocking=True)
+    ```
+
+14. 标记反向传播.backward\(\)发生的位置，这样混合精度模块就可以进行Loss Scaling并清除每次迭代的状态，代码如下：
+
+    代码位置：main.py文件中的train\(\)（修改部分为字体加粗部分）。
+
+    ```python
+            optimizer.zero_grad()
+            ############## npu modify begin #############
+            if args.amp:
+                with amp.scale_loss(loss, optimizer) as scaled_loss:
+                    scaled_loss.backward()
+            else:
+                loss.backward()
+            ############## npu modify end #############
+            # 原代码如下注释部分：
+            # loss.backward()
+            optimizer.step()
+    ```
+
+15. 验证时，需要将验证数据集迁移到昇腾AI处理器上，修改如下：
+
+    代码位置：main.py文件中的validate\(\)。
+
+    ```python
+        with torch.no_grad():
+            end = time.time()
+            for i, (images, target) in enumerate(val_loader):
+            ############## npu modify begin #############
+                loc = 'npu:{}'.format(args.gpu)
+                target = target.to(torch.int32)
+                images, target = images.to(loc, non_blocking=False), target.to(loc, non_blocking=False)
+            ############## npu modify end #############
+            # 原模型代码如下注释部分：
+            # if args.gpu is not None:
+            #     images = images.cuda(args.gpu, non_blocking=True)
+            # if torch.cuda.is_available():
+            #     target = target.cuda(args.gpu, non_blocking=True)
+    ```
+
+### 模型训练
+
+**准备数据集**
+
+准备数据集并上传到运行环境的目录下，例如：/home/data/resnet50/imagenet。
+
+**执行命令**
+
+单卡训练:
+
+```shell
+python3 main.py /home/data/resnet50/imagenet --batch-size 128 \       # 训练批次大小
+                                               --lr 0.1 \               # 学习率
+                                               --epochs 90 \            # 训练迭代轮数
+                                               --arch resnet50 \        # 模型架构
+                                               --world-size 1 \
+                                               --rank 0 \         
+                                               --workers 40 \           # 加载数据进程数
+                                               --momentum 0.9 \         # 动量  
+                                               --weight-decay 1e-4      # 权重衰减
+```
+
+分布式训练：
+
+```shell
+python3 main.py /home/data/resnet50/imagenet --addr='1.1.1.1' \                # 示例IP地址，请根据实际修改
+                                               --seed 49  \                      # 随机种子
+                                               --workers 160 \                   # 加载数据进程数
+                                               --lr 0.8 \
+                                               --print-freq 1 \
+                                               --arch resnet50 \                 # 模型架构
+                                               --dist-url 'tcp://127.0.0.1:50000' \                   
+                                               --dist-backend 'hccl' \
+                                               --multiprocessing-distributed \   # 使用多卡训练
+                                               --world-size 1 \
+                                               --batch-size 2048 \               # 训练批次大小
+                                               --epochs 90 \                     # 训练迭代轮数
+                                               --rank 0 \
+                                               --device-list '0,1,2,3,4,5,6,7' \
+                                               --amp                             # 使用混合精度训练
+```
+
+>![](public_sys-resources/icon-note.gif) **说明：** 
+>dist-backend需配置成hccl以支持在昇腾AI设备上进行分布式训练。
+
+
+<h2 id="模型移植评估md">模型移植评估</h2>
+
+1.  在选取模型时，尽可能选取权威Pytorch模型实现仓作为标杆，包括但不限于Pytorch\([example](https://github.com/pytorch/examples/tree/master/imagenet)/[vision](https://github.com/pytorch/vision)等\)、facebookresearch\([Detectron](https://github.com/facebookresearch/Detectron)/[detectron2](https://github.com/facebookresearch/detectron2)等\)和open-mmlab\([mmdetection](https://github.com/open-mmlab/mmdetection)/[mmpose](https://github.com/open-mmlab/mmpose)等\)。
+2.  查看算子适配情况。将原始模型及训练脚本迁移到昇腾AI处理器上之前，可以将原始模型及训练脚本在CPU上进行训练，使用dump op方法获取算子信息，与《PyTorch适配算子清单》算子进行比较，查看是否支持。dump op方法参见[dump op方法](#dump-op方法md)，当有不支持算子时参见《PyTorch算子开发指南》进行算子开发。
+
+    >![](public_sys-resources/icon-note.gif) **说明：** 
+    >查看算子适配情况也可以先将模型及训练脚本迁移到昇腾AI处理器（迁移方法参见下文）进行训练来查看报错信息。一般会提示不能在昇腾AI处理器的backend下运行某个算子（第一个不支持的算子）。
+
+
+<h2 id="环境准备md">环境准备</h2>
+
+请参见《PyTorch安装指南》进行PyTorch及混合精度模块安装，并配置环境变量。
+
+<h2 id="模型迁移md">模型迁移</h2>
+
+
+<h3 id="工具迁移md">工具迁移</h3>
+
+Ascend平台提供了脚本转换工具使用户能通过命令行方式将训练脚本迁移到昇腾AI处理器上进行训练，命令行方式工具详细使用说明参见下文。除命令行方式外，用户也可通过MindStudio中集成的PyTorch GPU2Ascend功能进行迁移，详情请参见《MindStudio 用户指南》。
+
+<h4 id="功能介绍md">功能介绍</h4>
+
+**简介**<a name="zh-cn_topic_0000001133095885_section20874690446"></a>
+
+昇腾NPU是AI算力的后起之秀，但目前训练和在线推理脚本大多是基于GPU的。由于NPU与GPU的架构差异，基于GPU的训练和在线推理脚本不能直接在NPU上使用，脚本转换工具提供了将基于GPU的脚本转换为基于NPU的脚本的自动化方法，节省了人工手动进行脚本迁移的学习成本与工作量，大幅提升了迁移效率。
+
+>![](public_sys-resources/icon-note.gif) **说明：** 
+>-   脚本转换工具根据适配规则，对用户脚本给出修改建议并提供转换功能，大幅度提高了脚本迁移速度，降低了开发者的工作量。除使用[表1](#zh-cn_topic_0000001133095885_table4705239194613)里的脚本转换成功后可直接运行外，其他脚本的转换结果仅供参考，仍需用户根据实际情况做少量适配。
+>-   [表1](#zh-cn_topic_0000001133095885_table4705239194613)里的原脚本需要在GPU环境下且基于python3能够跑通。
+>-   [表1](#zh-cn_topic_0000001133095885_table4705239194613)里的脚本转换后的执行逻辑与转换前保持一致。
+>-   此脚本转换工具当前仅支持PyTorch训练脚本转换。
+
+**表 1**  模型支持列表
+
+<a name="zh-cn_topic_0000001133095885_table4705239194613"></a>
+<table><thead align="left"><tr id="zh-cn_topic_0000001133095885_row1270543910462"><th class="cellrowborder" valign="top" width="27.41%" id="mcps1.2.3.1.1"><p id="zh-cn_topic_0000001133095885_p670613914465"><a name="zh-cn_topic_0000001133095885_p670613914465"></a><a name="zh-cn_topic_0000001133095885_p670613914465"></a>序号</p>
+</th>
+<th class="cellrowborder" valign="top" width="72.59%" id="mcps1.2.3.1.2"><p id="zh-cn_topic_0000001133095885_p57061739124611"><a name="zh-cn_topic_0000001133095885_p57061739124611"></a><a name="zh-cn_topic_0000001133095885_p57061739124611"></a>模型名称</p>
+</th>
+</tr>
+</thead>
+<tbody><tr id="zh-cn_topic_0000001133095885_row11706239134617"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p18706163918464"><a name="zh-cn_topic_0000001133095885_p18706163918464"></a><a name="zh-cn_topic_0000001133095885_p18706163918464"></a>1</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p3573354194212"><a name="zh-cn_topic_0000001133095885_p3573354194212"></a><a name="zh-cn_topic_0000001133095885_p3573354194212"></a>3D AttentionNet</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row67061939194612"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p17706143917468"><a name="zh-cn_topic_0000001133095885_p17706143917468"></a><a name="zh-cn_topic_0000001133095885_p17706143917468"></a>2</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p1957314543423"><a name="zh-cn_topic_0000001133095885_p1957314543423"></a><a name="zh-cn_topic_0000001133095885_p1957314543423"></a>3D Nested_UNet</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row197069395460"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p207061639194612"><a name="zh-cn_topic_0000001133095885_p207061639194612"></a><a name="zh-cn_topic_0000001133095885_p207061639194612"></a>3</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p15573155434213"><a name="zh-cn_topic_0000001133095885_p15573155434213"></a><a name="zh-cn_topic_0000001133095885_p15573155434213"></a>Advanced East</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row1706103914467"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p2706163911464"><a name="zh-cn_topic_0000001133095885_p2706163911464"></a><a name="zh-cn_topic_0000001133095885_p2706163911464"></a>4</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p125731454144217"><a name="zh-cn_topic_0000001133095885_p125731454144217"></a><a name="zh-cn_topic_0000001133095885_p125731454144217"></a>AlexNet</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row9706739124610"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p5706739114611"><a name="zh-cn_topic_0000001133095885_p5706739114611"></a><a name="zh-cn_topic_0000001133095885_p5706739114611"></a>5</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p1357319544426"><a name="zh-cn_topic_0000001133095885_p1357319544426"></a><a name="zh-cn_topic_0000001133095885_p1357319544426"></a>DeeplabV3+(Xception-JFT)</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row177079399465"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p147072039184612"><a name="zh-cn_topic_0000001133095885_p147072039184612"></a><a name="zh-cn_topic_0000001133095885_p147072039184612"></a>6</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p657315454213"><a name="zh-cn_topic_0000001133095885_p657315454213"></a><a name="zh-cn_topic_0000001133095885_p657315454213"></a>DeepMar</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row15707173954611"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p13707103984614"><a name="zh-cn_topic_0000001133095885_p13707103984614"></a><a name="zh-cn_topic_0000001133095885_p13707103984614"></a>7</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p1057345444220"><a name="zh-cn_topic_0000001133095885_p1057345444220"></a><a name="zh-cn_topic_0000001133095885_p1057345444220"></a>Densenet121</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row2707739124612"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p18707839114617"><a name="zh-cn_topic_0000001133095885_p18707839114617"></a><a name="zh-cn_topic_0000001133095885_p18707839114617"></a>8</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p175731454114210"><a name="zh-cn_topic_0000001133095885_p175731454114210"></a><a name="zh-cn_topic_0000001133095885_p175731454114210"></a>DenseNet161</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row1270714392464"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p197072397468"><a name="zh-cn_topic_0000001133095885_p197072397468"></a><a name="zh-cn_topic_0000001133095885_p197072397468"></a>9</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p05731654204218"><a name="zh-cn_topic_0000001133095885_p05731654204218"></a><a name="zh-cn_topic_0000001133095885_p05731654204218"></a>DenseNet169</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row17707113914468"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p18707339144611"><a name="zh-cn_topic_0000001133095885_p18707339144611"></a><a name="zh-cn_topic_0000001133095885_p18707339144611"></a>10</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p125731254154212"><a name="zh-cn_topic_0000001133095885_p125731254154212"></a><a name="zh-cn_topic_0000001133095885_p125731254154212"></a>DenseNet201</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row1707439204614"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p2707153974611"><a name="zh-cn_topic_0000001133095885_p2707153974611"></a><a name="zh-cn_topic_0000001133095885_p2707153974611"></a>11</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p12573354164210"><a name="zh-cn_topic_0000001133095885_p12573354164210"></a><a name="zh-cn_topic_0000001133095885_p12573354164210"></a>EAST</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row67083391464"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p1070883911466"><a name="zh-cn_topic_0000001133095885_p1070883911466"></a><a name="zh-cn_topic_0000001133095885_p1070883911466"></a>12</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p1157312542426"><a name="zh-cn_topic_0000001133095885_p1157312542426"></a><a name="zh-cn_topic_0000001133095885_p1157312542426"></a>FCN</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row127085393465"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p4708133911464"><a name="zh-cn_topic_0000001133095885_p4708133911464"></a><a name="zh-cn_topic_0000001133095885_p4708133911464"></a>13</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p857395417429"><a name="zh-cn_topic_0000001133095885_p857395417429"></a><a name="zh-cn_topic_0000001133095885_p857395417429"></a>FD-GAN</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row570863914618"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p17708143904620"><a name="zh-cn_topic_0000001133095885_p17708143904620"></a><a name="zh-cn_topic_0000001133095885_p17708143904620"></a>14</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p14573185411425"><a name="zh-cn_topic_0000001133095885_p14573185411425"></a><a name="zh-cn_topic_0000001133095885_p14573185411425"></a>FOTS</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row11708839174619"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p1670883917466"><a name="zh-cn_topic_0000001133095885_p1670883917466"></a><a name="zh-cn_topic_0000001133095885_p1670883917466"></a>15</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p157355416428"><a name="zh-cn_topic_0000001133095885_p157355416428"></a><a name="zh-cn_topic_0000001133095885_p157355416428"></a>GENet</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row87085397467"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p16708439164618"><a name="zh-cn_topic_0000001133095885_p16708439164618"></a><a name="zh-cn_topic_0000001133095885_p16708439164618"></a>16</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p4574254164219"><a name="zh-cn_topic_0000001133095885_p4574254164219"></a><a name="zh-cn_topic_0000001133095885_p4574254164219"></a>GoogleNet</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row5708839174615"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p11708113914462"><a name="zh-cn_topic_0000001133095885_p11708113914462"></a><a name="zh-cn_topic_0000001133095885_p11708113914462"></a>17</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p105743542421"><a name="zh-cn_topic_0000001133095885_p105743542421"></a><a name="zh-cn_topic_0000001133095885_p105743542421"></a>GRU</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row170933914612"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p1170963974615"><a name="zh-cn_topic_0000001133095885_p1170963974615"></a><a name="zh-cn_topic_0000001133095885_p1170963974615"></a>18</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p20574054104214"><a name="zh-cn_topic_0000001133095885_p20574054104214"></a><a name="zh-cn_topic_0000001133095885_p20574054104214"></a>Inception V4</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row670913934612"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p270993924620"><a name="zh-cn_topic_0000001133095885_p270993924620"></a><a name="zh-cn_topic_0000001133095885_p270993924620"></a>19</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p11574135411427"><a name="zh-cn_topic_0000001133095885_p11574135411427"></a><a name="zh-cn_topic_0000001133095885_p11574135411427"></a>InceptionV2</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row15709939174615"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p2709133914614"><a name="zh-cn_topic_0000001133095885_p2709133914614"></a><a name="zh-cn_topic_0000001133095885_p2709133914614"></a>20</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p105741754124219"><a name="zh-cn_topic_0000001133095885_p105741754124219"></a><a name="zh-cn_topic_0000001133095885_p105741754124219"></a>LPRNet</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row3709143917462"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p0709193913461"><a name="zh-cn_topic_0000001133095885_p0709193913461"></a><a name="zh-cn_topic_0000001133095885_p0709193913461"></a>21</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p25745540427"><a name="zh-cn_topic_0000001133095885_p25745540427"></a><a name="zh-cn_topic_0000001133095885_p25745540427"></a>LSTM</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row177091639184618"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p157091239164617"><a name="zh-cn_topic_0000001133095885_p157091239164617"></a><a name="zh-cn_topic_0000001133095885_p157091239164617"></a>22</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p157485414422"><a name="zh-cn_topic_0000001133095885_p157485414422"></a><a name="zh-cn_topic_0000001133095885_p157485414422"></a>MNASNet0_5</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row18709173944613"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p177091739124615"><a name="zh-cn_topic_0000001133095885_p177091739124615"></a><a name="zh-cn_topic_0000001133095885_p177091739124615"></a>23</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p9574205454219"><a name="zh-cn_topic_0000001133095885_p9574205454219"></a><a name="zh-cn_topic_0000001133095885_p9574205454219"></a>MNASNet0_75</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row187101039144614"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p1371023914612"><a name="zh-cn_topic_0000001133095885_p1371023914612"></a><a name="zh-cn_topic_0000001133095885_p1371023914612"></a>24</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p357475415426"><a name="zh-cn_topic_0000001133095885_p357475415426"></a><a name="zh-cn_topic_0000001133095885_p357475415426"></a>MNASNet1_0</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row1471033917465"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p3710939164613"><a name="zh-cn_topic_0000001133095885_p3710939164613"></a><a name="zh-cn_topic_0000001133095885_p3710939164613"></a>25</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p15741754144213"><a name="zh-cn_topic_0000001133095885_p15741754144213"></a><a name="zh-cn_topic_0000001133095885_p15741754144213"></a>MNASNet1_3</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row8710163924614"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p8710143914614"><a name="zh-cn_topic_0000001133095885_p8710143914614"></a><a name="zh-cn_topic_0000001133095885_p8710143914614"></a>26</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p2574135464217"><a name="zh-cn_topic_0000001133095885_p2574135464217"></a><a name="zh-cn_topic_0000001133095885_p2574135464217"></a>MobileNetV1</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row1471063944618"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p11710203910465"><a name="zh-cn_topic_0000001133095885_p11710203910465"></a><a name="zh-cn_topic_0000001133095885_p11710203910465"></a>27</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p20574254104215"><a name="zh-cn_topic_0000001133095885_p20574254104215"></a><a name="zh-cn_topic_0000001133095885_p20574254104215"></a>MobileNetV2</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row171010393463"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p47101339154613"><a name="zh-cn_topic_0000001133095885_p47101339154613"></a><a name="zh-cn_topic_0000001133095885_p47101339154613"></a>28</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p1557415444214"><a name="zh-cn_topic_0000001133095885_p1557415444214"></a><a name="zh-cn_topic_0000001133095885_p1557415444214"></a>PNet</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row7611556191918"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p12611156171919"><a name="zh-cn_topic_0000001133095885_p12611156171919"></a><a name="zh-cn_topic_0000001133095885_p12611156171919"></a>29</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p1757435454213"><a name="zh-cn_topic_0000001133095885_p1757435454213"></a><a name="zh-cn_topic_0000001133095885_p1757435454213"></a>PSENet</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row5477004202"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p1847770182017"><a name="zh-cn_topic_0000001133095885_p1847770182017"></a><a name="zh-cn_topic_0000001133095885_p1847770182017"></a>30</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p165741254194213"><a name="zh-cn_topic_0000001133095885_p165741254194213"></a><a name="zh-cn_topic_0000001133095885_p165741254194213"></a>RAFT</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row67255202017"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p9725728202"><a name="zh-cn_topic_0000001133095885_p9725728202"></a><a name="zh-cn_topic_0000001133095885_p9725728202"></a>31</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p1757465464214"><a name="zh-cn_topic_0000001133095885_p1757465464214"></a><a name="zh-cn_topic_0000001133095885_p1757465464214"></a>RecVAE</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row83941035161019"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p173949354104"><a name="zh-cn_topic_0000001133095885_p173949354104"></a><a name="zh-cn_topic_0000001133095885_p173949354104"></a>32</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p2057435444220"><a name="zh-cn_topic_0000001133095885_p2057435444220"></a><a name="zh-cn_topic_0000001133095885_p2057435444220"></a>ResNet101</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row14021731181017"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p13402231171018"><a name="zh-cn_topic_0000001133095885_p13402231171018"></a><a name="zh-cn_topic_0000001133095885_p13402231171018"></a>33</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p05741554194217"><a name="zh-cn_topic_0000001133095885_p05741554194217"></a><a name="zh-cn_topic_0000001133095885_p05741554194217"></a>ResNet152</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row106426081116"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p06426017111"><a name="zh-cn_topic_0000001133095885_p06426017111"></a><a name="zh-cn_topic_0000001133095885_p06426017111"></a>34</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p19574145464214"><a name="zh-cn_topic_0000001133095885_p19574145464214"></a><a name="zh-cn_topic_0000001133095885_p19574145464214"></a>ResNet18</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row13947174191112"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p894715491110"><a name="zh-cn_topic_0000001133095885_p894715491110"></a><a name="zh-cn_topic_0000001133095885_p894715491110"></a>35</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p25741754204213"><a name="zh-cn_topic_0000001133095885_p25741754204213"></a><a name="zh-cn_topic_0000001133095885_p25741754204213"></a>ResNet34</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row1359519811113"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p059516861111"><a name="zh-cn_topic_0000001133095885_p059516861111"></a><a name="zh-cn_topic_0000001133095885_p059516861111"></a>36</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p957475454218"><a name="zh-cn_topic_0000001133095885_p957475454218"></a><a name="zh-cn_topic_0000001133095885_p957475454218"></a>ResNet50</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row10740141321119"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p27401713131114"><a name="zh-cn_topic_0000001133095885_p27401713131114"></a><a name="zh-cn_topic_0000001133095885_p27401713131114"></a>37</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p2574125415422"><a name="zh-cn_topic_0000001133095885_p2574125415422"></a><a name="zh-cn_topic_0000001133095885_p2574125415422"></a>Resnext101_32x8d</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row667112181118"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p146715124119"><a name="zh-cn_topic_0000001133095885_p146715124119"></a><a name="zh-cn_topic_0000001133095885_p146715124119"></a>38</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p15574135484218"><a name="zh-cn_topic_0000001133095885_p15574135484218"></a><a name="zh-cn_topic_0000001133095885_p15574135484218"></a>Resnext50</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row4738182913104"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p107383299102"><a name="zh-cn_topic_0000001133095885_p107383299102"></a><a name="zh-cn_topic_0000001133095885_p107383299102"></a>39</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p857445444218"><a name="zh-cn_topic_0000001133095885_p857445444218"></a><a name="zh-cn_topic_0000001133095885_p857445444218"></a>RNet</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row328451021115"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p928461019117"><a name="zh-cn_topic_0000001133095885_p928461019117"></a><a name="zh-cn_topic_0000001133095885_p928461019117"></a>40</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p6574175464211"><a name="zh-cn_topic_0000001133095885_p6574175464211"></a><a name="zh-cn_topic_0000001133095885_p6574175464211"></a>Shufflenetv2</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row128999641118"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p198995621117"><a name="zh-cn_topic_0000001133095885_p198995621117"></a><a name="zh-cn_topic_0000001133095885_p198995621117"></a>41</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p13575125419422"><a name="zh-cn_topic_0000001133095885_p13575125419422"></a><a name="zh-cn_topic_0000001133095885_p13575125419422"></a>SqueezeNet1_0</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row136314218119"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p53631028119"><a name="zh-cn_topic_0000001133095885_p53631028119"></a><a name="zh-cn_topic_0000001133095885_p53631028119"></a>42</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p757535410428"><a name="zh-cn_topic_0000001133095885_p757535410428"></a><a name="zh-cn_topic_0000001133095885_p757535410428"></a>SqueezeNet1_1</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row156190549108"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p106191454141012"><a name="zh-cn_topic_0000001133095885_p106191454141012"></a><a name="zh-cn_topic_0000001133095885_p106191454141012"></a>43</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p657545410427"><a name="zh-cn_topic_0000001133095885_p657545410427"></a><a name="zh-cn_topic_0000001133095885_p657545410427"></a>U-Net</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row9370164720106"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p9370144741015"><a name="zh-cn_topic_0000001133095885_p9370144741015"></a><a name="zh-cn_topic_0000001133095885_p9370144741015"></a>44</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p957585415426"><a name="zh-cn_topic_0000001133095885_p957585415426"></a><a name="zh-cn_topic_0000001133095885_p957585415426"></a>VAE+GAN</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row453116573102"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p95311557151018"><a name="zh-cn_topic_0000001133095885_p95311557151018"></a><a name="zh-cn_topic_0000001133095885_p95311557151018"></a>45</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p957525454210"><a name="zh-cn_topic_0000001133095885_p957525454210"></a><a name="zh-cn_topic_0000001133095885_p957525454210"></a>VGG11</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row1478625141010"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p3786195151010"><a name="zh-cn_topic_0000001133095885_p3786195151010"></a><a name="zh-cn_topic_0000001133095885_p3786195151010"></a>46</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p1557565434218"><a name="zh-cn_topic_0000001133095885_p1557565434218"></a><a name="zh-cn_topic_0000001133095885_p1557565434218"></a>VGG11_BN</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row129701341121014"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p199701641141016"><a name="zh-cn_topic_0000001133095885_p199701641141016"></a><a name="zh-cn_topic_0000001133095885_p199701641141016"></a>47</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p957517542420"><a name="zh-cn_topic_0000001133095885_p957517542420"></a><a name="zh-cn_topic_0000001133095885_p957517542420"></a>VGG13</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row1286634916106"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p5866124917105"><a name="zh-cn_topic_0000001133095885_p5866124917105"></a><a name="zh-cn_topic_0000001133095885_p5866124917105"></a>48</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p10575115416421"><a name="zh-cn_topic_0000001133095885_p10575115416421"></a><a name="zh-cn_topic_0000001133095885_p10575115416421"></a>VGG13_BN</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row269355152015"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p469385122011"><a name="zh-cn_topic_0000001133095885_p469385122011"></a><a name="zh-cn_topic_0000001133095885_p469385122011"></a>49</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p557519545422"><a name="zh-cn_topic_0000001133095885_p557519545422"></a><a name="zh-cn_topic_0000001133095885_p557519545422"></a>VGG16</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row1874673971014"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p674693981017"><a name="zh-cn_topic_0000001133095885_p674693981017"></a><a name="zh-cn_topic_0000001133095885_p674693981017"></a>50</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p11575454114215"><a name="zh-cn_topic_0000001133095885_p11575454114215"></a><a name="zh-cn_topic_0000001133095885_p11575454114215"></a>VGG16_BN</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row149883820103"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p9982038151018"><a name="zh-cn_topic_0000001133095885_p9982038151018"></a><a name="zh-cn_topic_0000001133095885_p9982038151018"></a>51</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p657585417429"><a name="zh-cn_topic_0000001133095885_p657585417429"></a><a name="zh-cn_topic_0000001133095885_p657585417429"></a>VGG19</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row154671633171013"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p114677333101"><a name="zh-cn_topic_0000001133095885_p114677333101"></a><a name="zh-cn_topic_0000001133095885_p114677333101"></a>52</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p557535415426"><a name="zh-cn_topic_0000001133095885_p557535415426"></a><a name="zh-cn_topic_0000001133095885_p557535415426"></a>VGG19_BN</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row054412715104"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p954482714105"><a name="zh-cn_topic_0000001133095885_p954482714105"></a><a name="zh-cn_topic_0000001133095885_p954482714105"></a>53</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p95752543424"><a name="zh-cn_topic_0000001133095885_p95752543424"></a><a name="zh-cn_topic_0000001133095885_p95752543424"></a>VIT-base</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row53891311191318"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p1438911115138"><a name="zh-cn_topic_0000001133095885_p1438911115138"></a><a name="zh-cn_topic_0000001133095885_p1438911115138"></a>54</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p3575654184213"><a name="zh-cn_topic_0000001133095885_p3575654184213"></a><a name="zh-cn_topic_0000001133095885_p3575654184213"></a>Wide_ResNet101_2</p>
+</td>
+</tr>
+<tr id="zh-cn_topic_0000001133095885_row1928912911311"><td class="cellrowborder" valign="top" width="27.41%" headers="mcps1.2.3.1.1 "><p id="zh-cn_topic_0000001133095885_p182893901310"><a name="zh-cn_topic_0000001133095885_p182893901310"></a><a name="zh-cn_topic_0000001133095885_p182893901310"></a>55</p>
+</td>
+<td class="cellrowborder" valign="top" width="72.59%" headers="mcps1.2.3.1.2 "><p id="zh-cn_topic_0000001133095885_p2057525424213"><a name="zh-cn_topic_0000001133095885_p2057525424213"></a><a name="zh-cn_topic_0000001133095885_p2057525424213"></a>Wide_ResNet50_2</p>
+</td>
+</tr>
+</tbody>
+</table>
+**系统要求**<a name="zh-cn_topic_0000001133095885_section1055723118446"></a>
+
+脚本转换工具支持Ubuntu 18.04、CentOS 7.6或EulerOS 2.8。
+=======
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
 
 1. 在main.py脚本中导入torch.npu模块。
 
@@ -1649,6 +2512,231 @@ def main():
 
   2.  运行成功后会打印出profiler结果信息。
 
+<<<<<<< HEAD
+### 端到端性能工具（E2E prof）使用说明
+
+#### E2E prof工具介绍
+
+E2E prof工具是一个将pytorch框架的profiling工具和cann prof工具获取到的框架层面数据和算子性能数据统一集成，实现端到端的模型和算子性能分析工具。
+
+#### E2E prof使用教程
+
+添加with语句使能E2E prof功能
+
+```
+with torch.npu.profile(profiler_result_path="./result",use_e2e_profiler=Ture):
+
+     model_train()
+```
+
+- profiler_result_path表示prof结果保存路径，默认为当前路径。
+- use_e2e_profiler表示是否开启E2E prof功能，默认为False（仅开启CANN prof功能）。
+
+（因NUP算子需要编译后才能执行，为保证数据的准确性，建议先运行10个step，在第十个step后再进行E2E prof操作，并且一般只需要profiling1个或者2个setp即可。）
+
+#### E2E prof结果解析
+
+通过E2E prof工具获得的结果为原始数据，需要通过解析后查看。
+
+1. 以使用教程中路径为例，工具会在profiler_result_path路径下创建文件夹以保存原始数据。![](figures/1.png)
+
+2. 切换至如上图./result路径后，执行脚本。
+
+   ```
+   /usr/local/Ascend/ascend-toolkit/latest/toolkit/tools/profiler/bin/msprof --export=on --output=./
+   ```
+
+   - output：原始数据路径。
+
+3. 运行完成后，在原始数据路径下输出timeline目录。如下图：
+
+   ![](figures/2.png)
+
+4. timeline路径下为解析得到的性能数据，可以通过chrome://tracing/中打开。
+
+   1. 浏览器进入chrome://tracing/。
+
+   2. 点击load，上传文件查看。
+
+      <img src="figures/chrometracing.png" style="zoom:80%;" />
+
+   内容示例如下图：
+
+   <img src="figures/3.png" style="zoom:80%;" />
+
+   该示例分为4个层次，由上到下，第一层（MsprofTx）为Pytorch框架数据，第二层（AscendCL）为ACL层面数据，第三层（Task Scheduler）为device数据，第四层（AI CPU）为AICPU数据。
+
+#### E2E prof高级设置
+
+E2E prof工具默认配置获取上述所有层面数据。获取数据过程亦会影响性能，若获取数据过多，会导致性能数据不具备参考价值。因此，E2E prof工具提供了可配置选项，用于精细化控制获取部分层面数据。
+
+```
+with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True，config=torch.npu. profileConfig(ACL_PROF_ACL_API=True, ACL_PROF_TASK_TIME=True, ACL_PROF_AICORE_METRICS=True,ACL_PROF_AICPU=True, ACL_PROF_L2CACHE=True, ACL_PROF_HCCL_TRACE=True, ACL_PROF_TRAINING_TRACE=True, aiCoreMetricsType=0)):
+```
+
+-   ACL_PROF_ACL_API：表示采集AscendCL接口的性能数据，默认True
+
+
+- ACL_PROF_TASK_TIME：采集AI Core算子的执行时间，默认True
+
+
+- ·ACL_PROF_AICORE_METRICS：表示采集AI Core性能指标数据，aicore_metrics入参处配置的性能指标采集项才有效，默认为True
+
+
+-  ACL_PROF_AICPU：0x0008，集AI CPU任务的开始、结束轨迹数据，默认为True 
+
+- · ACL_PROF_L2CACHE：表示采集L2 Cache数据，默认True
+
+-   ACL_PROF_HCCL_TRACE：表示采集HCCL数据，默认为True
+
+-   ACL_PROF_TRAINING_TRACE：表示迭代轨迹数据，记录模型正向和反向等步骤，默认为True
+
+其中，aiCoreMetricsType的取值和定义如下，默认为0：
+
+- ACL_AICORE_ARITHMETIC_UTILIZATION = 0：表示各种计算类指标占比统计，包括采集项mac_fp16_ratio、mac_int8_ratio、vec_fp32_ratio、vec_fp16_ratio、vec_int32_ratio、vec_misc_ratio
+
+- ACL_AICORE_PIPE_UTILIZATION = 1：表示计算单元和搬运单元耗时占比，包括采集项vec_ratio、mac_ratio、scalar_ratio、mte1_ratio、mte2_ratio、mte3_ratio、icache_miss_rate
+
+- ACL_AICORE_MEMORY_BANDWIDTH = 2：表示外部内存读写类指令占比，包括采集项ub_read_bw、ub_write_bw、l1_read_bw、l1_write_bw、l2_read_bw、l2_write_bw、main_mem_read_bw、main_mem_write_bw
+
+- ACL_AICORE_L0B_AND_WIDTH ：表示内部内存读写类指令占比，包括采集项scalar_ld_ratio、scalar_st_ratio、l0a_read_bw、l0a_write_bw、l0b_read_bw、l0b_write_bw、l0c_read_bw、l0c_write_bw
+
+- ACL_AICORE_RESOURCE_CONFLICT_RATIO ：表示流水线队列类指令占比，包括采集项vec_bankgroup_cflt_ratio、vec_bank_cflt_ratio、vec_resc_cflt_ratio、mte1_iq_full_ratio、mte2_iq_full_ratio、mte3_iq_full_ratio、cube_iq_full_ratio、vec_iq_full_ratio、iq_full_ratio
+
+- ACL_AICORE_NONE = 0xFF：表示不采集
+
+​    
+
+### 亲和库
+
+
+<h4 id="来源介绍md">来源介绍</h4>
+
+针对公版模型中常见的网络结构和函数，我们针对性地对其进行了优化，使得运算性能大幅度提升，同时，将其集成到Pytorch框架中，便于模型性能调优中使用。
+
+<h4 id="功能介绍-1md">功能介绍</h4>
+
+<a name="table348133010119"></a>
+<table><thead align="left"><tr id="row1348193013113"><th class="cellrowborder" valign="top" width="46.21462146214622%" id="mcps1.1.4.1.1"><p id="p98051838191114"><a name="p98051838191114"></a><a name="p98051838191114"></a>函数名</p>
+</th>
+<th class="cellrowborder" valign="top" width="25.292529252925295%" id="mcps1.1.4.1.2"><p id="p1080553881111"><a name="p1080553881111"></a><a name="p1080553881111"></a>位置</p>
+</th>
+<th class="cellrowborder" valign="top" width="28.49284928492849%" id="mcps1.1.4.1.3"><p id="p14805153841113"><a name="p14805153841113"></a><a name="p14805153841113"></a>功能说明</p>
+</th>
+</tr>
+</thead>
+<tbody><tr id="row1449163011112"><td class="cellrowborder" valign="top" width="46.21462146214622%" headers="mcps1.1.4.1.1 "><p id="p138051838121113"><a name="p138051838121113"></a><a name="p138051838121113"></a>pairwise_iou</p>
+</td>
+<td class="cellrowborder" valign="top" width="25.292529252925295%" headers="mcps1.1.4.1.2 "><p id="p1080514386118"><a name="p1080514386118"></a><a name="p1080514386118"></a>torch.contrib.npu.optimized_lib</p>
+</td>
+<td class="cellrowborder" valign="top" width="28.49284928492849%" headers="mcps1.1.4.1.3 "><p id="p1480593811116"><a name="p1480593811116"></a><a name="p1480593811116"></a>计算两个目标框的IOU。</p>
+</td>
+</tr>
+<tr id="row174933013118"><td class="cellrowborder" valign="top" width="46.21462146214622%" headers="mcps1.1.4.1.1 "><p id="p1280513819113"><a name="p1280513819113"></a><a name="p1280513819113"></a>fast_rcnn_inference_single_image</p>
+</td>
+<td class="cellrowborder" valign="top" width="25.292529252925295%" headers="mcps1.1.4.1.2 "><p id="p198057389119"><a name="p198057389119"></a><a name="p198057389119"></a>torch.contrib.npu.optimized_lib</p>
+</td>
+<td class="cellrowborder" valign="top" width="28.49284928492849%" headers="mcps1.1.4.1.3 "><p id="p118053381118"><a name="p118053381118"></a><a name="p118053381118"></a>Maskrcnn和Fasterrcnn模型的推理接口。</p>
+</td>
+</tr>
+<tr id="row349530141119"><td class="cellrowborder" valign="top" width="46.21462146214622%" headers="mcps1.1.4.1.1 "><p id="p2806538181110"><a name="p2806538181110"></a><a name="p2806538181110"></a>ChannelShuffle</p>
+</td>
+<td class="cellrowborder" valign="top" width="25.292529252925295%" headers="mcps1.1.4.1.2 "><p id="p48069388115"><a name="p48069388115"></a><a name="p48069388115"></a>torch.contrib.npu.optimized_lib</p>
+</td>
+<td class="cellrowborder" valign="top" width="28.49284928492849%" headers="mcps1.1.4.1.3 "><p id="p5806123817112"><a name="p5806123817112"></a><a name="p5806123817112"></a>提供NPU亲和的channelshuffle操作，适用于shufflenetv2等模型。</p>
+</td>
+</tr>
+<tr id="row849203018111"><td class="cellrowborder" valign="top" width="46.21462146214622%" headers="mcps1.1.4.1.1 "><p id="p188062384116"><a name="p188062384116"></a><a name="p188062384116"></a>PreLoader</p>
+</td>
+<td class="cellrowborder" valign="top" width="25.292529252925295%" headers="mcps1.1.4.1.2 "><p id="p6806938111113"><a name="p6806938111113"></a><a name="p6806938111113"></a>torch.contrib.npu.optimized_lib</p>
+</td>
+<td class="cellrowborder" valign="top" width="28.49284928492849%" headers="mcps1.1.4.1.3 "><p id="p14806103861118"><a name="p14806103861118"></a><a name="p14806103861118"></a>提供针对昇腾AI处理器加速的数据加载方法。</p>
+</td>
+</tr>
+</tbody>
+</table>
+
+>![](public_sys-resources/icon-note.gif) **说明：** 
+>该部分调优内容会随着版本不断增强和更新，请以实际PyTorch版本中对应路径下的内容为准。
+
+<h2 id="精度调测md">精度调测</h2>
+
+
+<h3 id="前提条件-2md">前提条件</h3>
+
+优先在同等语义和超参下，跑一定的epoch（推荐完整epoch数的20%），使精度，loss等对齐GPU相应水平，完成后再对齐最终精度。
+
+<h3 id="调测过程-3md">调测过程</h3>
+
+-   **[总体思路](#总体思路-4md)**  
+
+-   **[精度调优方法](#精度调优方法md)**  
+
+
+<h4 id="总体思路-4md">总体思路</h4>
+
+精度问题排查需要找出是哪一步出现的问题，主要以下几个方面：
+
+1.  <a name="li17755175510322"></a>模型网络计算错误。
+    -   定位思路：在网络中加入hook进行排查判断是哪个地方有较大嫌疑，然后构建[单算子用例](#单算子样例编写说明md)逐渐缩小错误范围，证明该算子在当前网络场景下计算有误，可以对比CPU或GPU结果证明。
+
+    -   规避方案：使用同等语义其他算子替代。
+
+    -   解决方案：改进算子精度或功能问题。
+
+2.  <a name="li25281726103316"></a>loss计算错误。
+    -   定位思路：由于Loss的特殊性和可以自定义，在判断Loss计算错误后建议dump网络中的loss的输入来测试而非随机同shape tensor，这样才能更好地复现证明。
+
+    -   规避方案：使用同等语义其他算子替代。
+
+    -   解决方案：改进算子精度或功能问题（loss也是由算子构成）。
+
+3.  参数更新错误。
+
+    -   定位思路：在每个optim.step\(\)前对网络中的参数逐个打印其grad进行排查判断是哪个地方有较大嫌疑，然后构建单算子用例逐渐缩小错误范围，证明该算子在当前网络场景下梯度计算有误，可以对比CPU或GPU结果证明。该项优先级应低于[1.](#li17755175510322)与[2.](#li25281726103316)，因为1与2的错误同样可以造成grad异常。
+
+    -   规避方案：使用同等语义其他算子替代。
+
+    -   解决方案：改进计算grad的算子精度或功能问题。
+
+4.  多卡计算错误。
+
+    -   定位思路：在保证单卡精度OK的前提下，稳定复现多卡不收敛。
+
+    -   解决方案：建议联系华为方支撑人员，提供稳定复现的单P和多P脚本。
+
+<h4 id="精度调优方法md">精度调优方法</h4>
+
+模型出现精度问题一般有：因算子溢出导致的训练loss不收敛或者精度不达标问题，整个网络训练引起的性能不达标问题。用户可通过单算子溢出检测和整网调测适度解决模型精度不达标问题。
+
+-   **[环境准备](#环境准备md)** 
+-   **[模型算子精度对比](模型算子精度对比)**
+-   **[单算子溢出检测](#单算子溢出检测md)**  
+-   **[IR与TBE算子映射](IR与TBE算子映射)**
+-   **[NPU与GPU算子映射](NPU与GPU算子映射)**
+-   **[整网调测](#整网调测md)**  
+
+##### 环境准备
+
+- 安装hdf5工具以支持算子dump功能，安装详情请参见[编译安装hdf5](#编译安装hdf5md)。
+
+  若使用模型算子精度对比功能，需要同时在NPU和GPU环境安装hdf5。否则，仅在NPU环境安装hdf5即可。
+
+- 安装支持dump功能的Ascend PyTorch框架，编译前请修改build.sh脚本，其余操作请参见《PyTorch安装指南》。
+
+  - 在NPU环境PyTorch安装
+
+    编译前修改build.sh脚本，在脚本中增加`USE_DUMP=1`字段。
+
+    ```bash
+    DEBUG=0 USE_DISTRIBUTED=1 USE_HCCL=1 USE_MKLDNN=0 USE_CUDA=0 USE_NPU=1 BUILD_TEST=0 USE_NNPACK=0 USE_DUMP=1 python"${PY_VERSION}" setup.py build bdist_wheel
+    ```
+
+  - （可选）在GPU环境PyTorch安装，若对模型算子精度对比，请执行此操作，否则请忽略。
+
+    编译前修改build.sh，在脚本中增加`USE_DUMP=1`、`USE_NCCL=0`字段，将 `USE_HCCL`、`USE_NPU`字段的值修改为0，将`USE_CUDA`字段的值修改为1。
+
+=======
       打印结果包含CPU和NPU的耗时等相关信息，详细信息参见表2 。
       
       <a name='表2 profiler结果字段表'>**表2** profiler结果字段表</a>
@@ -2048,101 +3136,8 @@ def main():
     -   解决方案：减少编译或不需要编译该算子。
     -   优化算子编译配置请参见[编译选项设置](#编译选项设置md)。
 
-### 端到端性能工具（E2E prof）使用说明
 
-#### E2E prof工具介绍
-
-E2E prof工具是一个将pytorch框架的profiling工具和cann prof工具获取到的框架层面数据和算子性能数据统一集成，实现端到端的模型和算子性能分析工具。
-
-#### E2E prof使用教程
-
-添加with语句使能E2E prof功能
-
-```
-with torch.npu.profile(profiler_result_path="./result",use_e2e_profiler=Ture):
-
-     model_train()
-```
-
-- profiler_result_path表示prof结果保存路径，默认为当前路径。
-- use_e2e_profiler表示是否开启E2E prof功能，默认为False（仅开启CANN prof功能）。
-
-（因NUP算子需要编译后才能执行，为保证数据的准确性，建议先运行10个step，在第十个step后再进行E2E prof操作，并且一般只需要profiling1个或者2个setp即可。）
-
-#### E2E prof结果解析
-
-通过E2E prof工具获得的结果为原始数据，需要通过解析后查看。
-
-1. 以使用教程中路径为例，工具会在profiler_result_path路径下创建文件夹以保存原始数据。![](figures/1.png)
-
-2. 切换至如上图./result路径后，执行脚本。
-
-   ```
-   /usr/local/Ascend/ascend-toolkit/latest/toolkit/tools/profiler/bin/msprof --export=on --output=./
-   ```
-
-   - output：原始数据路径。
-
-3. 运行完成后，在原始数据路径下输出timeline目录。如下图：
-
-   ![](figures/2.png)
-
-4. timeline路径下为解析得到的性能数据，可以通过chrome://tracing/中打开。
-
-   1. 浏览器进入chrome://tracing/。
-
-   2. 点击load，上传文件查看。
-
-      <img src="figures/chrometracing.png" style="zoom:80%;" />
-
-   内容示例如下图：
-
-   <img src="figures/3.png" style="zoom:80%;" />
-
-   该示例分为4个层次，由上到下，第一层（MsprofTx）为Pytorch框架数据，第二层（AscendCL）为ACL层面数据，第三层（Task Scheduler）为device数据，第四层（AI CPU）为AICPU数据。
-
-#### E2E prof高级设置
-
-E2E prof工具默认配置获取上述所有层面数据。获取数据过程亦会影响性能，若获取数据过多，会导致性能数据不具备参考价值。因此，E2E prof工具提供了可配置选项，用于精细化控制获取部分层面数据。
-
-```
-with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True，config=torch.npu. profileConfig(ACL_PROF_ACL_API=True, ACL_PROF_TASK_TIME=True, ACL_PROF_AICORE_METRICS=True,ACL_PROF_AICPU=True, ACL_PROF_L2CACHE=True, ACL_PROF_HCCL_TRACE=True, ACL_PROF_TRAINING_TRACE=True, aiCoreMetricsType=0)):
-```
-
--   ACL_PROF_ACL_API：表示采集AscendCL接口的性能数据，默认True
-
-
-- ACL_PROF_TASK_TIME：采集AI Core算子的执行时间，默认True
-
-
-- ·ACL_PROF_AICORE_METRICS：表示采集AI Core性能指标数据，aicore_metrics入参处配置的性能指标采集项才有效，默认为True
-
-
--  ACL_PROF_AICPU：0x0008，集AI CPU任务的开始、结束轨迹数据，默认为True 
-
-- · ACL_PROF_L2CACHE：表示采集L2 Cache数据，默认True
-
--   ACL_PROF_HCCL_TRACE：表示采集HCCL数据，默认为True
-
--   ACL_PROF_TRAINING_TRACE：表示迭代轨迹数据，记录模型正向和反向等步骤，默认为True
-
-其中，aiCoreMetricsType的取值和定义如下，默认为0：
-
-- ACL_AICORE_ARITHMETIC_UTILIZATION = 0：表示各种计算类指标占比统计，包括采集项mac_fp16_ratio、mac_int8_ratio、vec_fp32_ratio、vec_fp16_ratio、vec_int32_ratio、vec_misc_ratio
-
-- ACL_AICORE_PIPE_UTILIZATION = 1：表示计算单元和搬运单元耗时占比，包括采集项vec_ratio、mac_ratio、scalar_ratio、mte1_ratio、mte2_ratio、mte3_ratio、icache_miss_rate
-
-- ACL_AICORE_MEMORY_BANDWIDTH = 2：表示外部内存读写类指令占比，包括采集项ub_read_bw、ub_write_bw、l1_read_bw、l1_write_bw、l2_read_bw、l2_write_bw、main_mem_read_bw、main_mem_write_bw
-
-- ACL_AICORE_L0B_AND_WIDTH ：表示内部内存读写类指令占比，包括采集项scalar_ld_ratio、scalar_st_ratio、l0a_read_bw、l0a_write_bw、l0b_read_bw、l0b_write_bw、l0c_read_bw、l0c_write_bw
-
-- ACL_AICORE_RESOURCE_CONFLICT_RATIO ：表示流水线队列类指令占比，包括采集项vec_bankgroup_cflt_ratio、vec_bank_cflt_ratio、vec_resc_cflt_ratio、mte1_iq_full_ratio、mte2_iq_full_ratio、mte3_iq_full_ratio、cube_iq_full_ratio、vec_iq_full_ratio、iq_full_ratio
-
-- ACL_AICORE_NONE = 0xFF：表示不采集
-
-​    
-
-### 亲和库
+<h3 id="亲和库md">亲和库</h3>
 
 
 <h4 id="来源介绍md">来源介绍</h4>
@@ -2271,6 +3266,7 @@ with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True�
 
     编译前修改build.sh，在脚本中增加`USE_DUMP=1`、`USE_NCCL=0`字段，将 `USE_HCCL`、`USE_NPU`字段的值修改为0，将`USE_CUDA`字段的值修改为1。
 
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
     ```bash
     DEBUG=0 USE_DISTRIBUTED=1 USE_HCCL=0 USE_NCCL=0 USE_MKLDNN=0 USE_CUDA=1 USE_NPU=0 BUILD_TEST=0 USE_NNPACK=0 USE_DUMP=1 python"${PY_VERSION}" setup.py build bdist_wheel
     ```

@@ -229,7 +229,7 @@ int ExecFunc(QueueParas* in, aclrtStream stream) {
     }
     {
       if (at::native::npu::aoe::aoe_manager().IsAoeEnabled()) {
-        ret = at::native::npu::AclGenGraphAndDumpForOp(        
+        ret = at::native::npu::AclGenGraphAndDumpForOp(
             (cur_paras->opType).c_str(),
             cur_paras->paras.input_num,
             cur_paras->paras.input_desc,
@@ -279,6 +279,7 @@ int ExecFunc(QueueParas* in, aclrtStream stream) {
 
 int MemcopyAsyncFunc(QueueParas* in, aclrtStream stream) {
   auto cur_paras = static_cast<CopyParas* >(in->paramVal);
+  RECORD_HOST_FUNCTION("aclrtMemcpyAsync", std::vector<c10::IValue>({}));
   aclError ret = aclrtMemcpyAsync(cur_paras->dst, cur_paras->dstLen, cur_paras->src,
     cur_paras->srcLen, cur_paras->kind, stream);
   if (ret != ACL_ERROR_NONE) {
@@ -289,6 +290,7 @@ int MemcopyAsyncFunc(QueueParas* in, aclrtStream stream) {
 
 int RecordEventFunc(QueueParas* in, aclrtStream stream) {
   auto cur_paras = static_cast<EventParas* >(in->paramVal);
+  RECORD_HOST_FUNCTION("aclrtRecordEvent", std::vector<c10::IValue>({}));
   aclError ret = aclrtRecordEvent(cur_paras->event, stream);
   if (ret != ACL_ERROR_NONE) {
     C10_NPU_SHOW_ERR_MSG();
@@ -306,6 +308,10 @@ int RecordEventFunc(QueueParas* in, aclrtStream stream) {
 
 int WaitEventFunc(QueueParas* in, aclrtStream stream) {
   auto cur_paras = static_cast<EventParas* >(in->paramVal);
+<<<<<<< HEAD
+=======
+  RECORD_HOST_FUNCTION("aclrtStreamWaitEvent", std::vector<c10::IValue>({}));
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
   aclError ret = aclrtStreamWaitEvent(stream, cur_paras->event);
   if (ret != ACL_ERROR_NONE) {
     C10_NPU_SHOW_ERR_MSG();
@@ -315,6 +321,10 @@ int WaitEventFunc(QueueParas* in, aclrtStream stream) {
 
 int LazyDestroyEventFunc(QueueParas* in, aclrtStream stream) {
   auto cur_paras = static_cast<EventParas* >(in->paramVal);
+<<<<<<< HEAD
+=======
+  RECORD_HOST_FUNCTION("LazyDestroyEventFunc", std::vector<c10::IValue>({}));
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
   aclError ret = c10::npu::NPUEventManager::GetInstance().LazyDestroy(cur_paras->event);
   if (ret != ACL_ERROR_NONE) {
     C10_NPU_SHOW_ERR_MSG();
@@ -363,6 +373,7 @@ void* NewFunc(int caption, int& size) {
   size_t maxSize = GetMaxLen(sizeof(ExecuteParas), sizeof(CopyParas), sizeof(EventParas));
   size = sizeof(QueueParas) + maxSize;
   void *ptr = malloc(size * caption);
+  TORCH_CHECK(ptr != nullptr, "OpCommand new buffer must be not NULL");
   memset(ptr, 0, size * caption);
   return ptr;
 }

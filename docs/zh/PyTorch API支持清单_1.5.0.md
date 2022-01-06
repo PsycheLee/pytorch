@@ -787,6 +787,7 @@
 | 120  | torch.nn.BatchNorm2d                                     | 是                           |
 | 121  | torch.nn.BatchNorm3d                                     | 是                           |
 | 122  | torch.nn.GroupNorm                                       | 是                           |
+<<<<<<< HEAD
 | 123  | torch.nn.SyncBatchNorm                                   | 是                           |
 <<<<<<< HEAD
 <<<<<<< HEAD
@@ -801,6 +802,10 @@
 =======
 | 124  | torch.nn.SyncBatchNorm.convert_sync_batchnorm            | 是                           |
 >>>>>>> ba861db (new file)
+=======
+| 123  | torch.nn.SyncBatchNorm                                   | 否                           |
+| 124  | torch.nn.SyncBatchNorm.convert_sync_batchnorm            | 否                           |
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
 | 125  | torch.nn.InstanceNorm1d                                  | 是                           |
 | 126  | torch.nn.InstanceNorm2d                                  | 是                           |
 | 127  | torch.nn.InstanceNorm3d                                  | 是                           |
@@ -1301,7 +1306,13 @@ torch.npu.set_device()接口只支持在程序开始的位置通过set_device进
 
 详细算子接口说明：
 
+<<<<<<< HEAD
 > npu_apply_adam(beta1_power, beta2_power, lr, beta1, beta2, epsilon, grad, use_locking, use_nesterov, out = (var, m, v))
+=======
+> ```
+> npu_apply_adam(beta1_power, beta2_power, lr, beta1, beta2, epsilon, grad, use_locking, use_nesterov, out = (var, m, v))
+> ```
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
 
 count adam result.
 
@@ -1327,6 +1338,7 @@ count adam result.
 
   None
 
+<<<<<<< HEAD
 > npu_convolution_transpose(input, weight, bias, padding, output_padding, stride, dilation, groups) -> Tensor
 
 Applies a 2D or 3D transposed convolution operator over an input image composed of several input planes, sometimes also called “deconvolution”.
@@ -2992,12 +3004,31 @@ masked fill tensor along with one axis by range.boxes. It is a customized masked
   -  **input** (Tensor) - A matrix Tensor. 2D. Must be one of the following types: float32, float16, int32, int8. Has format [ND, NHWC, FRACTAL_NZ]. 
   -  **weight** (Tensor) - A matrix Tensor. 2D. Must be one of the following types: float32, float16, int32, int8. Has format [ND, NHWC, FRACTAL_NZ]. 
   -  **bias** (Tensor) - A 1D Tensor. Must be one of the following types: float32, float16, int32. Has format [ND, NHWC]. 
+=======
+> npu_bert_apply_adam(lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay, out = (var, m, v))
+
+count adam result in bert.
+
+- Parameters：
+  - **lr** (Number) - learning rate.
+  - **beta1** (Number) - exponential decay rate for the 1st moment estimates.
+  - **beta2** (Number) - exponential decay rate for the 2nd moment estimates.
+  - **epsilon** (Number) - term added to the denominator to improve numerical stability.
+  - **grad** (Tensor) - the gradient.
+  - **max_grad_norm** (Number) - maximum norm for the gradients.
+  - **global_grad_norm** (Number) - L2_norm for the gradients.
+  - **weight_decay** (Number) - weight decay
+  - **var** (Tensor) - variables to be optimized.
+  - **m** (Tensor) -mean value of variables.
+  - **v** (Tensor) - variance of variables.
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
 
 - constraints：
 
   None
 
 - Examples：
+<<<<<<< HEAD
   ```python
   >>> x=torch.rand(2,16).npu()
   >>> w=torch.rand(4,16).npu()
@@ -3036,15 +3067,34 @@ masked fill tensor along with one axis by range.boxes. It is a customized masked
   >>> m_in = torch.zeros(321538).npu()
   >>> v_in = torch.zeros(321538).npu()
   >>> grad = torch.rand(321538).uniform_(-0.05, 0.03).npu()
+=======
+
+  ```python
+  >>> var_in = torch.rand(321538).uniform_(-32.,21.).npu()
+  >>> var_in
+  tensor([  0.6119,   5.8193,   3.0683,  ..., -28.5832,  12.9402, -24.0488],
+         device='npu:0')
+  >>> m_in = torch.zeros(321538).npu()
+  >>> v_in = torchzeros(321538).npu()
+  >>> grad = torch.rand(321538).uniform_(-0.05,0.03).npu()
+  >>> grad
+  tensor([-0.0315, -0.0113, -0.0132,  ...,  0.0106, -0.0226, -0.0252],
+         device='npu:0')
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
   >>> max_grad_norm = -1.
   >>> beta1 = 0.9
   >>> beta2 = 0.99
   >>> weight_decay = 0.
+<<<<<<< HEAD
   >>> lr = 0.
+=======
+  >>> lr = 0.1
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
   >>> epsilon = 1e-06
   >>> global_grad_norm = 0.
   >>> var_out, m_out, v_out = torch.npu_bert_apply_adam(var_in, m_in, v_in, lr, beta1, beta2, epsilon, grad, max_grad_norm, global_grad_norm, weight_decay)
   >>> var_out
+<<<<<<< HEAD
   tensor([ 14.7733, -30.1218,  -1.3647,  ..., -16.6840,   7.1518,   8.4872],
         device='npu:0')
   ```
@@ -3292,4 +3342,17 @@ Rotate Bounding Box Encoding
               [ 17.2969],
               [-88.4375]]], device='npu:0', dtype=torch.float16)
   ```
+=======
+  tensor([  0.7118,   5.9192,   3.1682,  ..., -28.6831,  13.0402, -23.9489],
+         device='npu:0')
+  >>> m_out
+  tensor([-0.0032, -0.0011, -0.0013,  ...,  0.0011, -0.0023, -0.0025],
+         device='npu:0')
+  >>> v_out
+  tensor([9.9431e-06, 1.2659e-06, 1.7328e-06,  ..., 1.1206e-06, 5.0933e-06,
+          6.3495e-06], device='npu:0')
+  ```
+
+
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
 

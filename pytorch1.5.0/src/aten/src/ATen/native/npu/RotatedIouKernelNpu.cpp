@@ -26,7 +26,13 @@ Tensor& rotated_iou_npu_nocheck(
     const Tensor& query_boxes,
     bool trans,
     int64_t mode,
+<<<<<<< HEAD
     bool is_cross) {
+=======
+    bool is_cross,
+    double v_threshold,
+    double e_threshold) {
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
   string mode_str = (mode == 0) ? "iou" : "iof";   
 
   OpCommand cmd;
@@ -35,8 +41,15 @@ Tensor& rotated_iou_npu_nocheck(
       .Input(query_boxes)
       .Output(iou)
       .Attr("trans", trans)
+<<<<<<< HEAD
       .Attr("mode_str", mode_str)
       .Attr("is_cross", is_cross)
+=======
+      .Attr("mode", mode_str)
+      .Attr("is_cross", is_cross)
+      .Attr("value", static_cast<float>(v_threshold))
+      .Attr("value", static_cast<float>(e_threshold))
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
       .Run();
   return iou;
 }
@@ -46,28 +59,51 @@ Tensor rotated_iou_npu(
     const Tensor& query_boxes,
     bool trans,
     int64_t mode,
+<<<<<<< HEAD
     bool is_cross) {
+=======
+    bool is_cross,
+    double v_threshold,
+    double e_threshold) {
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
   TORCH_CHECK(boxes.ndimension() == 3 && query_boxes.ndimension() == 3);
       
   auto origin_dtype = boxes.scalar_type();
  
   Tensor boxesOk = boxes.permute({0, 2, 1});
   if (boxesOk.scalar_type() == at::kHalf){
+<<<<<<< HEAD
     Tensor boxesOk = boxesOk.npu_dtype_cast(at::kFloat).permute({0, 2, 1});
   }
   Tensor queryBoxesOk = query_boxes.permute({0, 2, 1});
   if (queryBoxesOk.scalar_type() == at::kHalf){
     Tensor queryBoxes = queryBoxesOk.npu_dtype_cast(at::kFloat).permute({0, 2, 1});
+=======
+    boxesOk = boxesOk.npu_dtype_cast(at::kFloat);
+  }
+  Tensor query_boxesOk = query_boxes.permute({0, 2, 1});
+  if (query_boxesOk.scalar_type() == at::kHalf){
+    query_boxesOk = query_boxesOk.npu_dtype_cast(at::kFloat);
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
   }
 
   int64_t B = boxesOk.size(0);
   int64_t N = boxesOk.size(-1);
+<<<<<<< HEAD
   int64_t K = queryBoxesOk.size(-1);
 
   SmallVector<int64_t, SIZE> output_size({B, N, K});
   Tensor iou = OpPreparation::ApplyTensor(boxesOk, output_size);
 
   rotated_iou_npu_nocheck(iou, boxesOk, queryBoxesOk, trans, mode, is_cross);
+=======
+  int64_t K = query_boxesOk.size(-1);
+ 
+  SmallVector<int64_t, SIZE> output_size({B, N, K});
+  Tensor iou = OpPreparation::ApplyTensor(boxesOk, output_size);
+ 
+  rotated_iou_npu_nocheck(iou, boxesOk, query_boxesOk, trans, mode, is_cross, v_threshold, e_threshold);
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
   iou = iou.npu_dtype_cast(origin_dtype);
   return iou;
 } 
