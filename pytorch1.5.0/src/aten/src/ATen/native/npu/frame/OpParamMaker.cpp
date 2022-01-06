@@ -308,7 +308,10 @@ int RecordEventFunc(QueueParas* in, aclrtStream stream) {
 
 int WaitEventFunc(QueueParas* in, aclrtStream stream) {
   auto cur_paras = static_cast<EventParas* >(in->paramVal);
+<<<<<<< HEAD
+=======
   RECORD_HOST_FUNCTION("aclrtStreamWaitEvent", std::vector<c10::IValue>({}));
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
   aclError ret = aclrtStreamWaitEvent(stream, cur_paras->event);
   if (ret != ACL_ERROR_NONE) {
     C10_NPU_SHOW_ERR_MSG();
@@ -318,7 +321,10 @@ int WaitEventFunc(QueueParas* in, aclrtStream stream) {
 
 int LazyDestroyEventFunc(QueueParas* in, aclrtStream stream) {
   auto cur_paras = static_cast<EventParas* >(in->paramVal);
+<<<<<<< HEAD
+=======
   RECORD_HOST_FUNCTION("LazyDestroyEventFunc", std::vector<c10::IValue>({}));
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
   aclError ret = c10::npu::NPUEventManager::GetInstance().LazyDestroy(cur_paras->event);
   if (ret != ACL_ERROR_NONE) {
     C10_NPU_SHOW_ERR_MSG();

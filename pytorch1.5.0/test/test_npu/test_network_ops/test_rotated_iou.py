@@ -1,3 +1,5 @@
+<<<<<<< HEAD
+=======
 # Copyright (c) 2020 Huawei Technologies Co., Ltd
 # Copyright (c) 2019, Facebook CORPORATION.
 # All rights reserved.
@@ -14,13 +16,18 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
 import math
 import sys
 import torch
 import numpy as np
 from common_utils import TestCase, run_tests
 from common_device_type import dtypes, instantiate_device_type_tests
+<<<<<<< HEAD
+
+=======
   
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
 class TestRotatedIou(TestCase):
     def generate_rto_data(self, item):
         minValue, maxValue = 20, 60 
@@ -60,7 +67,11 @@ class TestRotatedIou(TestCase):
         return output
 
     def npu_op_exec(self,  box1, box2, trans=False):
+<<<<<<< HEAD
+        output = torch.npu_rotated_iou(box1, box2, trans, 0, True)
+=======
         output = torch.npu_rotated_iou(box1, box2, trans, 0, True, 0.0, 0.0)
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
         output = output.detach().cpu().numpy()
         return output
 
@@ -81,4 +92,8 @@ class TestRotatedIou(TestCase):
         self.assertRtolEqual(cpu_output, npu_output)
 instantiate_device_type_tests(TestRotatedIou, globals(), except_for="cpu")
 if __name__ == "__main__":
+<<<<<<< HEAD
+    run_tests()  
+=======
     run_tests()
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080

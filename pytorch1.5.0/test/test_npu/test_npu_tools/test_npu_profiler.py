@@ -170,12 +170,20 @@ class TestE2EProfiler(TestCase):
             self._run_small_model()
 
     def test_with_ops(self):
+<<<<<<< HEAD
+        for events in TestCannProfiler.enevtTypeResults:
+=======
         for events in TestE2EProfiler.enevtTypeResults:
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
             for i in range(5):
                 self._test_e2e_ops(**events, aiCoreMetricsType=i)
 
     def test_with_small_model(self):
+<<<<<<< HEAD
+        for events in TestCannProfiler.enevtTypeResults:
+=======
         for events in TestE2EProfiler.enevtTypeResults:
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
             for i in range(5):
                 self._test_e2e_model(**events, aiCoreMetricsType=i)
 

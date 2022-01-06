@@ -1,3 +1,16 @@
+<<<<<<< HEAD
+import torch
+
+def graph_mode(func):
+    print("graph mode on")
+    def wrapper(*args, **kw):
+        print("runing: ", func.__name__)
+        torch.npu.enable_graph_mode()
+        func(*args, **kw)
+        print("graph mode off")
+        torch.npu.disable_graph_mode()
+    return wrapper
+=======
 # Copyright (c) 2020 Huawei Technologies Co., Ltd
 # Copyright (c) 2019, Facebook CORPORATION.
 # All rights reserved.
@@ -19,3 +32,4 @@ common_path = os.path.dirname(os.path.realpath(__file__)) + "/common/"
 if common_path not in sys.path:
     sys.path.append(common_path)
 from graph_utils_new import graph_mode
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080

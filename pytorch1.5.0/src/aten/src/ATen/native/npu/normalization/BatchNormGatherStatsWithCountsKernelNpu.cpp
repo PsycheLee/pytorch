@@ -34,6 +34,10 @@ std::tuple<Tensor&, Tensor&> batch_norm_gather_stats_with_counts_npu_impl(
   auto options = self.options();
   auto dimC = self.size(1);
 
+<<<<<<< HEAD
+  Tensor running_mean_ = running_mean.defined() ? running_mean.unsqueeze(0) : zeros_npu({1, dimC}, options);
+  Tensor running_var_ = running_var.defined() ? running_var.unsqueeze(0) : ones_npu({1, dimC}, options);
+=======
   Tensor meanCp = mean.npu_dtype_cast(at::kFloat);
   Tensor invstdCp = invstd.npu_dtype_cast(at::kFloat);
 
@@ -43,6 +47,7 @@ std::tuple<Tensor&, Tensor&> batch_norm_gather_stats_with_counts_npu_impl(
       zeros_npu({1, dimC}, options)).npu_format_cast(ACL_FORMAT_ND).npu_dtype_cast(at::kFloat);
   Tensor running_var_ = (running_var.defined() ? running_var.unsqueeze(0) :
       ones_npu({1, dimC}, options)).npu_format_cast(ACL_FORMAT_ND).npu_dtype_cast(at::kFloat);
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
   IntArrayRef axes({0});
   Tensor countsTensor;
   // create countsTensor
@@ -50,12 +55,20 @@ std::tuple<Tensor&, Tensor&> batch_norm_gather_stats_with_counts_npu_impl(
     SmallVector<int64_t, N> countList = array_to_small_vector(counts);
     auto cpuTensor = at::empty(countList.size(), TensorOptions(kCPU).dtype(at::kLong));
     std::memcpy(cpuTensor.data_ptr(), (void*)countList.data(), sizeof(int64_t) * cpuTensor.numel());
+<<<<<<< HEAD
+    countsTensor = cpuTensor.to(at::kNPU).npu_dtype_cast(mean.scalar_type());
+=======
     countsTensor = cpuTensor.to(at::kNPU).npu_dtype_cast(meanCp.scalar_type());
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
   }
   Tensor countsTensorT = transpose_npu(countsTensor.unsqueeze(-1), {0, 1});
   Tensor countsTensorBroadcast = npu_broadcast(countsTensorT, invstd.sizes());
 
+<<<<<<< HEAD
+  Tensor countsAllSum = OpPreparation::ApplyTensorWithSizes({1, dimC}, mean.options());
+=======
   Tensor countsAllSum = OpPreparation::ApplyTensorWithSizes({1, dimC}, meanCp.options());
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
   OpCommand cmd1;
   cmd1.Name("ReduceSum")
       .Input(countsTensorBroadcast)
@@ -67,7 +80,11 @@ std::tuple<Tensor&, Tensor&> batch_norm_gather_stats_with_counts_npu_impl(
   Tensor countsAllSumBroadcast = countsAllSum.expand(countsTensorBroadcast.sizes());
   OpCommand cmd2;
   cmd2.Name("ReduceMeanWithCount")
+<<<<<<< HEAD
+      .Input(mean)
+=======
       .Input(meanCp)
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
       .Input(countsTensorBroadcast)
       .Input(countsAllSumBroadcast)
       .Output(mean_all)
@@ -78,8 +95,13 @@ std::tuple<Tensor&, Tensor&> batch_norm_gather_stats_with_counts_npu_impl(
   Tensor meanBroadcast = mean_all.expand(mean.sizes());
   OpCommand cmd3;
   cmd3.Name("SyncBatchNormGatherStatsWithCounts")
+<<<<<<< HEAD
+      .Input(mean)
+      .Input(invstd)
+=======
       .Input(meanCp)
       .Input(invstdCp)
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
       .Input(countsTensorBroadcast)
       .Input(meanBroadcast)
       .Input(countsAllSum)
@@ -98,11 +120,14 @@ std::tuple<Tensor&, Tensor&> batch_norm_gather_stats_with_counts_npu_impl(
         .Output(running_mean_)
         .Attr("momentum", static_cast<float>(momentum))
         .Run();
+<<<<<<< HEAD
+=======
     // running_mean almost apply is the same as running_var
     if (running_mean_.scalar_type() != running_mean_dtype) {
       running_mean_ = running_mean_.npu_dtype_cast(running_mean_dtype);
       running_var_ = running_var_.npu_dtype_cast(running_mean_dtype);
     }
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
     running_mean.copy_(running_mean_.squeeze(0));
     running_var.copy_(running_var_.squeeze(0));
   }
@@ -119,6 +144,14 @@ std::tuple<Tensor, Tensor> batch_norm_gather_stats_with_counts_npu(
     double momentum,
     double eps,
     IntArrayRef counts) {
+<<<<<<< HEAD
+  Tensor mean_all = OpPreparation::ApplyTensor(self, {1, self.size(1)});
+  Tensor invstd_all = OpPreparation::ApplyTensor(self, {1, self.size(1)});
+  batch_norm_gather_stats_with_counts_npu_impl(mean_all, invstd_all, self,
+      mean, invstd, running_mean, running_var,
+      momentum, eps, counts);
+
+=======
   bool isFullyFp16 = false;
   if (self.scalar_type() == mean.scalar_type() && self.scalar_type() == at::kHalf) {
     isFullyFp16 = true;
@@ -135,6 +168,7 @@ std::tuple<Tensor, Tensor> batch_norm_gather_stats_with_counts_npu(
     mean_all = mean_all.npu_dtype_cast(at::kHalf);
     invstd_all = invstd_all.npu_dtype_cast(at::kHalf);
   }
+>>>>>>> f99e45f95146342542aac848d7fc729967ae3080
   return std::make_tuple(mean_all.squeeze(0), invstd_all.squeeze(0));
 }
 
