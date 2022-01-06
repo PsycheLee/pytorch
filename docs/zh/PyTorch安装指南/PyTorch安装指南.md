@@ -41,7 +41,7 @@
 
 - 需安装python版本为3.7.5、3.8、3.9。
 
-- 需注意torch1.5版本不再支持python3.9编译安装，仅torch1.8.1版本支持python版本3.9进行编译安装。
+- 需注意torch1.5版本不支持python3.9编译安装（与官方保持一致），仅torch1.8.1版本支持python版本3.9进行编译安装。
 
 -   需确保环境中已安装patch、git工具，以Ubuntu和CentOS系统为例，命令如下：
     -   Ubuntu系统
