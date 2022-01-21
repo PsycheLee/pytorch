@@ -22,7 +22,6 @@ namespace at_npu
 {
   namespace native
   {
-
     at::Tensor &div_scalar_out_npu(const at::Tensor &self, const at::Scalar other, at::Tensor &result)
     {
       auto unified_result = OpPreparation::binary_op_check(result, self, other, true);
