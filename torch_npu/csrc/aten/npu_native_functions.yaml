@@ -240,6 +240,7 @@ supported:
   - addcdiv
   - addcdiv_
   - addcdiv.out
+  - grid_sampler_2d
 
 custom:
   - func: npu_transpose_to_contiguous(Tensor self) -> Tensor
