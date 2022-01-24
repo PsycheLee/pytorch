@@ -13,7 +13,7 @@
 # limitations under the License.
 
 import torch
-import troch_npu
+import torch_npu
 import numpy as np
 from torch_npu.testing.common_utils import TestCase, run_tests
 from torch_npu.testing.common_device_type import instantiate_device_type_tests

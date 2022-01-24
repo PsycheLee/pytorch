@@ -21,7 +21,7 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor grid_sampler_2d_npu(
+at::Tensor NPUNativeFunctions::grid_sampler_2d(
     const at::Tensor& self, 
     const at::Tensor& grid,
     int64_t interpolation_mode,
@@ -34,40 +34,46 @@ at::Tensor grid_sampler_2d_npu(
       (0 <= padding_mode && padding_mode <= 2),
       "padding_mode must be in range [0~2].")
 
-  at::Tensor formatCastOfSelf = self;
-  at::Tensor formatCastOfGrid = grid;
-  if (formatCastOfSelf.scalar_type() == at::ScalarType::Half) {
-    NPUNativeFunctions::npu_dtype_cast_(formatCastOfSelf, at::ScalarType::Float);
+  at::Tensor dtypeCastOfSelf = self;
+  at::Tensor dtypeCastOfGrid = grid;
+  if (dtypeCastOfSelf.scalar_type() == c10::ScalarType::Half) {
+    dtypeCastOfSelf = NPUNativeFunctions::npu_dtype_cast(dtypeCastOfSelf, c10::ScalarType::Float);
   }
-  if (formatCastOfGrid.scalar_type() == at::ScalarType::Half) {
-    NPUNativeFunctions::npu_dtype_cast_(formatCastOfGrid, at::ScalarType::Float);
+  if (dtypeCastOfGrid.scalar_type() == c10::ScalarType::Half) {
+    dtypeCastOfGrid = NPUNativeFunctions::npu_dtype_cast(dtypeCastOfGrid, c10::ScalarType::Float);
   }
+  //  if (dtypeCastOfSelf.scalar_type() == ScalarType::Half) {
+  //   dtypeCastOfSelf = dtypeCastOfSelf.npu_dtype_cast(ScalarType::Float);
+  // }
+  // if (dtypeCastOfGrid.scalar_type() == ScalarType::Half) {
+  //   dtypeCastOfGrid = dtypeCastOfGrid.npu_dtype_cast(ScalarType::Float);
+  // }
 
   // calculate the output size
-  at::SmallVector<int64_t, SIZE> outputSize = {formatCastOfSelf.size(0),
-                                           formatCastOfSelf.size(1),
-                                           formatCastOfGrid.size(1),
-                                           formatCastOfGrid.size(2)};
+  c10::SmallVector<int64_t, SIZE> outputSize = {dtypeCastOfSelf.size(0),
+                                                dtypeCastOfSelf.size(1),
+                                                dtypeCastOfGrid.size(1),
+                                                dtypeCastOfGrid.size(2)};
   // construct the output tensor of the NPU
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(formatCastOfSelf, outputSize, ACL_FORMAT_ND);
+  at::Tensor result = OpPreparation::ApplyTensorWithFormat(dtypeCastOfSelf, outputSize, ACL_FORMAT_ND);
 
-  at::SmallVector<string, SIZE>interMode = {"bilinear", "nearest", "bicubic"};
-  at::SmallVector<string, SIZE>paddingMode = {"zeros", "border", "reflection"};
+  c10::SmallVector<string, SIZE>interMode = {"bilinear", "nearest", "bicubic"};
+  c10::SmallVector<string, SIZE>paddingMode = {"zeros", "border", "reflection"};
 
   // calculate the output result of the NPU
   OpCommand cmd;
   cmd.Name("GridSampler2D")
-      .Input(formatCastOfSelf)
-      .Input(formatCastOfGrid)
+      .Input(dtypeCastOfSelf)
+      .Input(dtypeCastOfGrid)
       .Output(result)
       .Attr("interpolation_mode", interMode[interpolation_mode])
       .Attr("padding_mode", paddingMode[padding_mode])
       .Attr("align_corners", align_corners)
       .Run();
 
-  at::ScalarType selfScalarType(self.scalar_type());
+  c10::ScalarType selfScalarType(self.scalar_type());
   if (result.scalar_type() != selfScalarType) {
-    NPUNativeFunctions::npu_dtype_cast_(result, self);
+    result= NPUNativeFunctions::npu_dtype_cast(result,selfScalarType);
   }
   return result;
 }
