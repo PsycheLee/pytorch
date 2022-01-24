@@ -12,15 +12,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import torch
+import torch_npu
 import numpy as np
-from torch_npu.testing.common_device_type import dtypes, instantiate_device_type_tests
+from torch_npu.testing.common_device_type import instantiate_device_type_tests
 from torch_npu.testing.util_test import create_common_tensor
 from torch_npu.testing.common_utils import TestCase, run_tests
 
 
 class TestScatterV1(TestCase):
     def npu_op_exec(self, input1, indices, updates, dim):
-        output = torch.npu_scatter(input1, indices, updates, dim)
+        output = torch_npu.npu_scatter(input1, indices, updates, dim)
         output = output.to("cpu")
         output = output.numpy()
         return output
