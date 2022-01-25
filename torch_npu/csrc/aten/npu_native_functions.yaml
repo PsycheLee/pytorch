@@ -240,6 +240,9 @@ supported:
   - addcdiv
   - addcdiv_
   - addcdiv.out
+  - logical_or
+  - logical_or_
+  - logical.out
 
 custom:
   - func: npu_transpose_to_contiguous(Tensor self) -> Tensor
