@@ -60,7 +60,6 @@ at::Tensor NPUNativeFunctions::logical_or(const at::Tensor& self, const at::Tens
   return result.toType(at::kBool);
 }
 
-
 at::Tensor& NPUNativeFunctions::logical_or_(at::Tensor& self, const at::Tensor& other) {
   OpPreparation::CheckMemory({self, other},{self});
   if (!NpuUtils::check_match(&self)) {
