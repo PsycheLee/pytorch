@@ -25,23 +25,28 @@ c10::SmallVector<int64_t, SIZE> logsumexp_npu_output_size(
     bool keepdim) {
   return reduce_ops_npu_output_size(self, dims, keepdim);
 }
+at::Tensor& NPUNativeFunctions::logsumexp_out_nocheck(const Tensor& self, at::IntArrayRef dims, bool keepdim, at::Tensor& result) {
+  return at::native::logsumexp_out(result, self, dims, keepdim);
+}
 
 at::Tensor& NPUNativeFunctions::logsumexp_out(const at::Tensor& self, at::DimnameList dims, bool keepdim, at::Tensor& result) {
   return logsumexp_out(self, dimnames_to_positions(self, dims), keepdim, result);
 }
 
 at::Tensor& NPUNativeFunctions::logsumexp_out(const Tensor& self, at::IntArrayRef dims, bool keepdim, at::Tensor& result) {
+  auto outputSize = logsumexp_npu_output_size(self, dims, keepdim);
   OpPreparation::CheckOut(
       {self},
       result,
-      self)
-  return at::native::logsumexp_out(result, self, dims, keepdim);
+      self,
+      outputSize)
+  return logsumexp_out_nocheck(result, self, dims, keepdim);
 }
 
 at::Tensor NPUNativeFunctions::logsumexp(const at::Tensor& self, at::IntArrayRef dims, bool keepdim) {
   auto outputSize = logsumexp_npu_output_size(self, dims, keepdim);
   at::Tensor result =  OpPreparation::ApplyTensorWithSizes(outputSize, self.options());
-  return logsumexp_out(self, dims, keepdim, result);
+  return logsumexp_out_nocheck(self, dims, keepdim, result);
 }
 
 at::Tensor NPUNativeFunctions::logsumexp(const at::Tensor& self, at::DimnameList dims, bool keepdim) {

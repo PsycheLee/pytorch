@@ -21,8 +21,8 @@ from torch_npu.testing.util_test import create_common_tensor, create_dtype_tenso
 
 class TestLogsumexp(TestCase):
 
-    def generate_data(self, min, max, shape, dtype):
-        x = np.random.uniform(min, max, shape).astype(dtype)
+    def generate_data(self, min1, max1, shape, dtype):
+        x = np.random.uniform(min1, max1, shape).astype(dtype)
         npu_x = torch.from_numpy(x)
         return npu_x
 
