@@ -18,7 +18,7 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor NPUNativeFunctions::flip(const at::Tensor& self, IntArrayRef dims){
+at::Tensor NPUNativeFunctions::flip(const at::Tensor& self, at::IntArrayRef dims){
     at::Tensor result = OpPreparation::ApplyTensor(self);
     at::SmallVector<int64_t,N> dimVec = array_to_small_vector(dims);
     OpCommand cmd;
