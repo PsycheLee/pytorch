@@ -240,6 +240,10 @@ supported:
   - addcdiv
   - addcdiv_
   - addcdiv.out
+  - logsumexp
+  - logsumexp.out
+  - logsumexp.names
+  - logsumexp.names_out
 
 custom:
   - func: npu_transpose_to_contiguous(Tensor self) -> Tensor
