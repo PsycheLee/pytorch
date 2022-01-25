@@ -21,7 +21,7 @@ namespace native {
 
 at::Tensor& cos_out_npu_nocheck(
     at::Tensor& result,
-    const Tensor& self) {
+    const at::Tensor& self) {
   OpCommand cmd;
   cmd.Name("Cos")
      .Input(self)
