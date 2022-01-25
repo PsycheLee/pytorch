@@ -29,7 +29,7 @@ class TestPrelu(TestCase):
         output = input1.prelu(input2)
         output = output.to("cpu")
         if output.dtype != torch.float32:
-          output = output.to(torch.float32)
+            output = output.to(torch.float32)
         return output.numpy()
 
     def test_prelu_shape_format(self, device):
