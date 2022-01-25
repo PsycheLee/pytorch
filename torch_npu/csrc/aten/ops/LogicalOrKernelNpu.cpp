@@ -75,4 +75,4 @@ at::Tensor& NPUNativeFunctions::logical_or_(at::Tensor& self, const at::Tensor& 
 }
 
 } // namespace native
-} // namespace at
+} // namespace at_npu
