@@ -241,6 +241,7 @@ supported:
   - addcdiv_
   - addcdiv.out
   - slogdet
+  - batch_norm_backward_elemt
 
 custom:
   - func: npu_transpose_to_contiguous(Tensor self) -> Tensor
