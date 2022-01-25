@@ -52,4 +52,4 @@ bool NPUNativeFunctions::equal(const at::Tensor& self, const at::Tensor& other) 
   return result.item().to<bool>();
 }
 } // namespace native
-} // namespace at
+} // namespace at_npu
