@@ -39,4 +39,4 @@ at::Tensor NPUNativeFunctions::adaptive_avg_pool1d(const at::Tensor& self, IntAr
 }
 
 } // namespace native
-} // namespace at
+} // namespace at_npu

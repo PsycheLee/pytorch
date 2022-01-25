@@ -47,7 +47,7 @@ at::Tensor NPUNativeFunctions::abs(const at::Tensor& self) {
 }
 
 at::Tensor& NPUNativeFunctions::abs_(at::Tensor& self) {
-  abs_out_npu(self, self);
+  abs_out(self, self);
   return self;
 }
 

@@ -48,9 +48,9 @@ at::Tensor NPUNativeFunctions::acos(const at::Tensor& self) {
 }
 
 at::Tensor& NPUNativeFunctions::acos_(at::Tensor& self) {
-  acos_out_npu(self, self);
+  acos_out(self, self);
   return self;
 }
 
 } // namespace native
-} // namespace at
+} // namespace at_npu
