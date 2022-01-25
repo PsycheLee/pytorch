@@ -104,9 +104,9 @@ class TestLogicalOr(TestCase):
 
     def logical_or_out_result(self, shape_format):
         for item in shape_format:
-            cpu_input1 = torch.randn(item[0])<0
-            cpu_input2 = torch.randn(item[0])<0
-            cpu_input3 = torch.randn(item[1])<0
+            cpu_input1 = torch.randn(item[0]) < 0
+            cpu_input2 = torch.randn(item[0]) < 0
+            cpu_input3 = torch.randn(item[1]) < 0
             cpu_output_out = self.cpu_op_exec_out(cpu_input1, cpu_input2, cpu_input3)
             npu_output_out = self.npu_op_exec_out(cpu_input1, cpu_input2, cpu_input3)
 
