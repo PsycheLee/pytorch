@@ -20,14 +20,14 @@ namespace native {
 static void check1d(
     const char* function_name,
     const char* argument_name,
-    IntArrayRef x) {
+    at::IntArrayRef x) {
   TORCH_CHECK(
       x.size() == 1,
       function_name, "() argument '", argument_name,
       "' should contain one int (got ", x.size(), ")");
 }
 
-at::Tensor NPUNativeFunctions::adaptive_avg_pool1d(const at::Tensor& self, IntArrayRef output_size) {
+at::Tensor NPUNativeFunctions::adaptive_avg_pool1d(const at::Tensor& self, at::IntArrayRef output_size) {
   checkDim("adaptive_avg_pool1d", TensorArg(self, "self", 1), 3);
   check1d("adaptive_avg_pool1d", "output_size", output_size);
 // construct the output tensor of the NPU
