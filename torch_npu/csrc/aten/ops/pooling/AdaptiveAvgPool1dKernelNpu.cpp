@@ -28,7 +28,7 @@ static void check1d(
 }
 
 at::Tensor NPUNativeFunctions::adaptive_avg_pool1d(const at::Tensor& self, at::IntArrayRef output_size) {
-  checkDim("adaptive_avg_pool1d", TensorArg(self, "self", 1), 3);
+  at::checkDim("adaptive_avg_pool1d", at::TensorArg(self, "self", 1), 3);
   check1d("adaptive_avg_pool1d", "output_size", output_size);
 // construct the output tensor of the NPU
   auto output = NPUNativeFunctions::adaptive_avg_pool2d(
