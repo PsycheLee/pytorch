@@ -49,12 +49,12 @@ void batch_norm_backward_elemt_npu_expand_tensor(
     int64_t input_ndim,
     at::IntArrayRef input_shape) {
   if (input_ndim >2) {
-    expand_tensor = at::npu_broadcast(expand_tensor, {1, dim_c}).t();
+    expand_tensor = NPUNativeFunctions::npu_broadcast(expand_tensor, {1, dim_c}).t();
     for (int64_t i = 0; i < input_ndim - 3; i++) {
       expand_tensor = expand_tensor.unsqueeze(1);
     }
   }
-  expand_tensor = at::npu_broadcast(expand_tensor, input_shape);
+  expand_tensor = NPUNativeFunctions::npu_broadcast(expand_tensor, input_shape);
 }
 
 at::Tensor NPUNativeFunctions::batch_norm_backward_elemt(
