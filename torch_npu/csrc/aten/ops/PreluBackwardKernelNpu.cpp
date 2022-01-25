@@ -50,8 +50,8 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::prelu_backward_npu(
     const at::Tensor& self, 
     const at::Tensor& weight) {
   // construct the output at::Tensor of the NPU
-  at::Tensor grad_input = OpPreparation::Applyat::Tensor(self);
-  at::Tensor grad_weight = OpPreparation::Applyat::Tensor(weight);
+  at::Tensor grad_input = OpPreparation::ApplyTensor(self);
+  at::Tensor grad_weight = OpPreparation::ApplyTensor(weight);
   // calculate the output result of the NPU
   prelu_backward_out_npu_nocheck(grad_input, grad_weight, grad_output, self, weight);
   return std::tie<at::Tensor, at::Tensor>(grad_input, grad_weight);
