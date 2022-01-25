@@ -35,7 +35,10 @@ at::Tensor& logical_or_out_npu_nocheck(
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::logical_or_out(at::Tensor& result, const at::Tensor& self, const at::Tensor& other) {
+at::Tensor& NPUNativeFunctions::logical_or_out(
+    const at::Tensor& self, 
+    const at::Tensor& other, 
+    at::Tensor& result) {
   auto outputSize = broadcast_ops_npu_output_size(self, other);
   OpPreparation::CheckOut(
       {self},
@@ -54,7 +57,7 @@ at::Tensor NPUNativeFunctions::logical_or(const at::Tensor& self, const at::Tens
   at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
   logical_or_out_npu_nocheck(self, other, result);
 
-  return result.toType(kBool);
+  return result.toType(at::kBool);
 }
 
 
