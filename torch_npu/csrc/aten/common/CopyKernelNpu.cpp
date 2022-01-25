@@ -68,8 +68,8 @@ void copy_kernel_npu(
   at::Tensor attrTensor = CalcuOpUtil::copy_tensor_host_to_device(
       at::from_blob(value.data(), {value.size()}, dtype(at::ScalarType::Long)));
 
-  auto src_desc_bp = src.storage().get_npu_desc();
-  auto self_desc_bp = self.storage().get_npu_desc();
+  auto* src_desc_bp =  torch_npu::NPUTensorImpl::GetStorageInfo(src);
+  auto* self_desc_bp = torch_npu::NPUTensorImpl::GetStorageInfo(self);
 
   // The action of PTcopy_ is defined by attrTensor, so the member of NPUStorageDesc
   // can not affect the result, but the PTcopy_ will check base_size and storage_size,
@@ -83,8 +83,8 @@ void copy_kernel_npu(
 
   CalcuOpUtil::execute_npu_operate("PTcopy_", inputs, outputs, {});
 
-  StorageDescHelper::CopyDesc(src, src_desc_bp);
-  StorageDescHelper::CopyDesc(self, self_desc_bp);
+  StorageDescHelper::CopyDesc(src, *src_desc_bp);
+  StorageDescHelper::CopyDesc(self, *self_desc_bp);
 }
 
 // the dst and src are same dtype

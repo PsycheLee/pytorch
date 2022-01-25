@@ -17,9 +17,8 @@
 #include <ATen/ATen.h>
 #include <ATen/NativeFunctions.h>
 #include <c10/npu/NPUStream.h>
-
-#include "third_party/acl/inc/acl/acl_base.h"
-#include "third_party/acl/inc/acl/acl_rt.h"
+#include <third_party/acl/inc/acl/acl_base.h>
+#include <third_party/acl/inc/acl/acl_rt.h>
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {

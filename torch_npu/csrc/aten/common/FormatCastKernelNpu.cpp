@@ -45,9 +45,9 @@ at::Tensor format_cast_impl_out_npu(at::Tensor& dst, const at::Tensor& src) {
 
 // convert src from src_format to dst_format, write the result into dst
 at::Tensor& NPUNativeFunctions::npu_format_cast_(at::Tensor& dst, const at::Tensor& src) {
-  c10::NPUStorageDesc src_desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
-  c10::NPUStorageDesc dst_desc = dst.storage().unsafeGetStorageImpl()->npu_desc_;
-  if (src_desc.npu_format_ == dst_desc.npu_format_) {
+  auto* src_desc = torch_npu::NPUTensorImpl::GetStorageInfo(src);
+  auto* dst_desc = torch_npu::NPUTensorImpl::GetStorageInfo(dst);
+  if (src_desc->npu_format_ == dst_desc->npu_format_) {
     dst.copy_(src);
     return dst;
   }
@@ -62,8 +62,9 @@ at::Tensor& NPUNativeFunctions::npu_format_cast_(at::Tensor& dst, const at::Tens
 at::Tensor NPUNativeFunctions::npu_format_cast(
     const at::Tensor& src,
     int64_t acl_format) {
-  c10::NPUStorageDesc src_desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
-  if (src_desc.npu_format_ == acl_format) {
+
+  auto* src_desc = torch_npu::NPUTensorImpl::GetStorageInfo(src);
+  if (src_desc->npu_format_ == acl_format) {
     NPU_LOGD("no need to do format cast");
     return src;
   }
@@ -77,7 +78,7 @@ at::Tensor NPUNativeFunctions::npu_format_cast(
       "can not cast format when src is not float32 or float16");
 
   at::Tensor dst = at::empty_with_format(
-      src_desc.base_sizes_, src.options(), acl_format);
+      src_desc->base_sizes_, src.options(), acl_format);
 
   // calculate the output result of the NPU
   format_cast_impl_out_npu(dst, src);
@@ -92,8 +93,8 @@ at::Tensor NPUNativeFunctions::npu_format_cast(
 at::Tensor& NPUNativeFunctions::npu_format_cast_(
     at::Tensor& src,
     int64_t acl_format) {
-  c10::NPUStorageDesc src_desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
-  if (src_desc.npu_format_ == acl_format) {
+  auto* src_desc = torch_npu::NPUTensorImpl::GetStorageInfo(src);
+  if (src_desc->npu_format_ == acl_format) {
     return src;
   }
   if (FormatHelper::IsBaseFormatType(src) &&
@@ -106,7 +107,7 @@ at::Tensor& NPUNativeFunctions::npu_format_cast_(
       "can not cast format when src is not float32 or float16");
 
   at::Tensor dst = at::empty_with_format(
-      src_desc.base_sizes_, src.options(), acl_format);
+      src_desc->base_sizes_, src.options(), acl_format);
 
   // calculate the output result of the NPU
   format_cast_impl_out_npu(dst, src);

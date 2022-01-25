@@ -22,7 +22,7 @@ namespace at_npu
 
     bool can_use_memecpy_for_NZ_format(const at::Tensor &tensor)
     {
-      auto base_size = tensor.storage().get_npu_desc().base_sizes_;
+      auto base_size = torch_npu::NPUTensorImpl::GetStorageInfo(tensor)->base_sizes_;
       // Make sure that sizes of last 2 dims don't change
       if (tensor.size(-1) != base_size[base_size.size() - 1] ||
           tensor.size(-2) != base_size[base_size.size() - 2])
@@ -39,8 +39,8 @@ namespace at_npu
       {
         return false;
       }
-      auto srcNpuDesc = src.storage().get_npu_desc();
-      switch (srcNpuDesc.npu_format_)
+      auto* srcNpuDesc = torch_npu::NPUTensorImpl::GetStorageInfo(src);
+      switch(srcNpuDesc->npu_format_)
       {
       case ACL_FORMAT_FRACTAL_NZ:
         return can_use_memecpy_for_NZ_format(src);
@@ -48,12 +48,12 @@ namespace at_npu
       default:
         // For other format, make sure that copy the whole memory.
         // Moreover, storage size expanding caused by padding could be avoided
-        if (!(srcNpuDesc.base_sizes_ == array_to_small_vector(src.sizes())))
+        if (!(srcNpuDesc->base_sizes_ == array_to_small_vector(src.sizes())))
         {
           return false;
         }
         // Make sure no pandding happens
-        if (src.numel() != at::prod_intlist(srcNpuDesc.storage_sizes_))
+        if (src.numel() != at::prod_intlist(srcNpuDesc->storage_sizes_))
         {
           return false;
         }

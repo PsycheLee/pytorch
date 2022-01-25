@@ -16,6 +16,7 @@
 #include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/core/tensor_impl.h"
 
 namespace at_npu
 {
@@ -37,13 +38,12 @@ namespace at_npu
           // create contiguous tensor for npu transpose
           at::Tensor temp_src = at::empty(sizes, src.options());
           temp_src.set_(src.storage(), temp_src.storage_offset(), temp_src.sizes(), temp_src.strides());
-          auto npu_desc = temp_src.storage().unsafeGetStorageImpl()->npu_desc_;
-          temp_src.storage().unsafeGetStorageImpl()->npu_desc_.base_sizes_ = temp_src.sizes();
-          temp_src.storage().unsafeGetStorageImpl()->npu_desc_.base_strides_ = temp_src.strides();
-          temp_src.storage().unsafeGetStorageImpl()->npu_desc_.storage_sizes_ = temp_src.sizes();
+
+          auto npu_desc = *torch_npu::NPUTensorImpl::GetStorageInfo(temp_src);
+          StorageDescHelper::ReflushDescBySelf(temp_src);
 
           NPUNativeFunctions::npu_transpose_out(temp_src, perm, self);
-          temp_src.storage().unsafeGetStorageImpl()->npu_desc_ = npu_desc;
+          *torch_npu::NPUTensorImpl::GetStorageInfo(temp_src) = npu_desc;
           return true;
         }
         return false;
@@ -67,8 +67,8 @@ namespace at_npu
           return false;
         }
 
-        auto base_sizes = src.storage().get_npu_desc().base_sizes_;
-        auto base_strides = src.storage().get_npu_desc().base_strides_;
+        auto base_sizes = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_sizes_;
+        auto base_strides = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_strides_;
         auto view_sizes = array_to_small_vector(src.sizes());
         auto view_strides = array_to_small_vector(src.strides());
         c10::SmallVector<int64_t, SHAPE_SIZE> indexes;

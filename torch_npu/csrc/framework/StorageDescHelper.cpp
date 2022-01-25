@@ -16,6 +16,7 @@
 #include "torch_npu/csrc/framework/StorageDescHelper.h"
 #include "torch_npu/csrc/framework/FormatHelper.h"
 #include "torch_npu/csrc/framework/InferFormat.h"
+#include "torch_npu/csrc/core/tensor_impl.h"
 
 namespace at_npu
 {
@@ -24,8 +25,8 @@ namespace at_npu
 
     bool StorageDescHelper::MetaDataAreMatch(const at::Tensor *tensor)
     {
-      auto &desc = tensor->storage().unsafeGetStorageImpl()->npu_desc_;
-      return IsSameSize(desc.base_sizes_, tensor->sizes()) && IsSameSize(desc.base_strides_, tensor->strides());
+      auto* desc = torch_npu::NPUTensorImpl::GetStorageInfo(*tensor);
+      return IsSameSize(desc->base_sizes_, tensor->sizes()) && IsSameSize(desc->base_strides_, tensor->strides());
     }
 
     bool StorageDescHelper::OffsetAreMatch(const at::Tensor *tensor)
@@ -34,7 +35,7 @@ namespace at_npu
     }
 
     // copy related
-    bool StorageDescHelper::IsSameDesc(const c10::NPUStorageDesc &a, const c10::NPUStorageDesc &b)
+    bool StorageDescHelper::IsSameDesc(const c10::npu::NPUCachingAllocator::NPUStorageInfo& a, const c10::npu::NPUCachingAllocator::NPUStorageInfo& b)
     {
       if ((a.origin_format_ != b.origin_format_) || (a.npu_format_ != b.npu_format_))
       {
@@ -48,9 +49,9 @@ namespace at_npu
 
     bool StorageDescHelper::IsSameDesc(const at::Tensor &a, const at::Tensor &b)
     {
-      auto descA = a.storage().unsafeGetStorageImpl()->npu_desc_;
-      auto descB = b.storage().unsafeGetStorageImpl()->npu_desc_;
-      return IsSameDesc(descA, descB);
+      auto* descA = torch_npu::NPUTensorImpl::GetStorageInfo(a);
+      auto* descB = torch_npu::NPUTensorImpl::GetStorageInfo(b);;
+      return IsSameDesc(*descA, *descB);
     }
 
     bool StorageDescHelper::IsSameSize(c10::SmallVector<int64_t, 5> a, c10::IntArrayRef b)
@@ -62,7 +63,7 @@ namespace at_npu
       return false;
     }
 
-    void StorageDescHelper::UpdateDesc(c10::NPUStorageDesc &npuDesc, c10::IntArrayRef &new_size)
+    void StorageDescHelper::UpdateDesc(c10::npu::NPUCachingAllocator::NPUStorageInfo& npuDesc, c10::IntArrayRef& new_size)
     {
       npuDesc.base_sizes_ = new_size;
 
@@ -98,17 +99,28 @@ namespace at_npu
 
     void StorageDescHelper::SetDesc(at::Tensor &dst)
     {
-      dst.storage().unsafeGetStorageImpl()->npu_desc_ = SetDesc();
+      if (dst.storage().unsafeGetStorageImpl()->data() == nullptr) {
+        return;
+      }
+      *torch_npu::NPUTensorImpl::GetStorageInfo(dst) = SetDesc();
     }
 
-    void StorageDescHelper::SetDesc(at::Tensor &dst, c10::IntArrayRef size, c10::IntArrayRef strides)
-    {
-      dst.storage().unsafeGetStorageImpl()->npu_desc_ = SetDesc(size, strides);
+    void StorageDescHelper::SetDesc(at::Tensor& dst, c10::IntArrayRef size, c10::IntArrayRef strides)
+	{
+      if (dst.storage().unsafeGetStorageImpl()->data() == nullptr) {
+        return;
+      }
+
+      *torch_npu::NPUTensorImpl::GetStorageInfo(dst) = SetDesc(size, strides);
     }
 
     void StorageDescHelper::SetDesc(at::Tensor &dst, c10::IntArrayRef size, c10::IntArrayRef strides, aclFormat format)
     {
-      dst.storage().unsafeGetStorageImpl()->npu_desc_ = SetDesc(size, strides, format);
+	  if (dst.storage().unsafeGetStorageImpl()->data() == nullptr) {
+        return;
+      }
+
+      *torch_npu::NPUTensorImpl::GetStorageInfo(dst) = SetDesc(size, strides, format);
     }
 
     void StorageDescHelper::CopyDesc(at::Tensor &dst, const at::Tensor &src)
@@ -118,36 +130,42 @@ namespace at_npu
 
     void StorageDescHelper::CopyDesc(at::Tensor &dst, const c10::Storage &src)
     {
-      CopyDesc(dst, src.unsafeGetStorageImpl()->npu_desc_);
+      CopyDesc(dst, *torch_npu::NPUTensorImpl::GetStorageInfo(*src.unsafeGetStorageImpl()));
     }
 
-    void StorageDescHelper::CopyDesc(const at::Tensor &dst, const c10::NPUStorageDesc &src_desc)
-    {
-      auto &dstDesc = dst.storage().unsafeGetStorageImpl()->npu_desc_;
-      dstDesc = src_desc;
+    void StorageDescHelper::CopyDesc(const at::Tensor& dst, const c10::npu::NPUCachingAllocator::NPUStorageInfo& src_desc) {
+      if (dst.storage().unsafeGetStorageImpl()->data() == nullptr) {
+        return;
+      }
+
+      auto* dstDesc = torch_npu::NPUTensorImpl::GetStorageInfo(dst);
+      *dstDesc = src_desc;
     }
 
-    void StorageDescHelper::ReflushDescBySelf(const at::Tensor &src)
-    {
-      auto &desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
-      desc.base_sizes_ = src.sizes();
-      desc.storage_sizes_ = src.sizes();
-      desc.base_strides_ = src.strides();
+    void StorageDescHelper::ReflushDescBySelf(const at::Tensor& src)
+	{
+      if (src.storage().unsafeGetStorageImpl()->data() == nullptr) {
+        return;
+      }
+      auto* desc = torch_npu::NPUTensorImpl::GetStorageInfo(src);
+      desc->base_sizes_ = src.sizes();
+      desc->storage_sizes_ = src.sizes();
+      desc->base_strides_ = src.strides();
     }
 
-    c10::NPUStorageDesc StorageDescHelper::SetDesc()
+    c10::npu::NPUCachingAllocator::NPUStorageInfo StorageDescHelper::SetDesc()
     {
       return SetDesc({0}, {});
     }
 
-    c10::NPUStorageDesc StorageDescHelper::SetDesc(c10::IntArrayRef size, c10::IntArrayRef strides)
-    {
+    c10::npu::NPUCachingAllocator::NPUStorageInfo StorageDescHelper::SetDesc(c10::IntArrayRef size, c10::IntArrayRef strides)
+	  {
       return SetDesc(size, strides, InferFormat::GuessBaseFormat(size));
     }
 
-    c10::NPUStorageDesc StorageDescHelper::SetDesc(c10::IntArrayRef size, c10::IntArrayRef strides, aclFormat format)
+    c10::npu::NPUCachingAllocator::NPUStorageInfo StorageDescHelper::SetDesc(c10::IntArrayRef size, c10::IntArrayRef strides, aclFormat format)
     {
-      struct c10::NPUStorageDesc npu_desc;
+      struct c10::npu::NPUCachingAllocator::NPUStorageInfo::NPUStorageInfo npu_desc;
       npu_desc.base_sizes_ = size;
       npu_desc.base_strides_ = strides;
       // guess ori format and npu format unit by size and dst format
@@ -162,7 +180,7 @@ namespace at_npu
       return npu_desc;
     }
 
-    int64_t StorageDescHelper::GetMemorySize(const c10::NPUStorageDesc &desc)
+    int64_t StorageDescHelper::GetMemorySize(const c10::npu::NPUCachingAllocator::NPUStorageInfo& desc)
     {
       auto physical_size = FormatHelper::GetStorageSizes(desc);
       return at::prod_intlist(physical_size);
@@ -170,8 +188,8 @@ namespace at_npu
 
     int64_t StorageDescHelper::GetMemorySize(const at::Tensor &dst)
     {
-      auto desc = dst.storage().unsafeGetStorageImpl()->npu_desc_;
-      return GetMemorySize(desc);
+      auto* desc = torch_npu::NPUTensorImpl::GetStorageInfo(dst);
+      return GetMemorySize(*desc);
     }
 
     int64_t StorageDescHelper::GetMemorySize(c10::IntArrayRef size, aclFormat format)

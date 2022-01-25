@@ -228,8 +228,7 @@ namespace at_npu
         }
         else
         {
-          auto npu_format =
-              self.storage().unsafeGetStorageImpl()->npu_desc_.npu_format_;
+          auto npu_format = torch_npu::NPUTensorImpl::GetStorageInfo(self)->npu_format_;
           result = at::empty_with_format(self.sizes(), self.options(), npu_format);
         }
       }
@@ -656,9 +655,9 @@ namespace at_npu
 
     at::Tensor NPUNativeFunctions::clone(const at::Tensor &src, c10::optional<c10::MemoryFormat> format)
     {
-      auto desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
+      auto* desc = torch_npu::NPUTensorImpl::GetStorageInfo(src);
       auto formatSelf = OpPreparation::ApplyTensorWithFormat(
-          src.sizes(), src.options(), desc.npu_format_);
+          src.sizes(), src.options(), desc->npu_format_);
       if (try_to_optimize_copy_with_any_format(formatSelf, src))
       {
         return formatSelf;

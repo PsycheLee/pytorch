@@ -83,4 +83,16 @@ namespace torch_npu
     return impl;
   }
 
+c10::npu::NPUCachingAllocator::NPUStorageInfo* NPUTensorImpl::GetStorageInfo(const at::Tensor& src) {
+  return c10::npu::NPUCachingAllocator::getStorageInfo(src.storage().unsafeGetStorageImpl()->data());
+}
+
+c10::npu::NPUCachingAllocator::NPUStorageInfo* NPUTensorImpl::GetStorageInfo(at::Tensor& src) {
+  return c10::npu::NPUCachingAllocator::getStorageInfo(src.storage().unsafeGetStorageImpl()->data());
+}
+
+c10::npu::NPUCachingAllocator::NPUStorageInfo* NPUTensorImpl::GetStorageInfo(at::StorageImpl& src) {
+  return c10::npu::NPUCachingAllocator::getStorageInfo(src.data());
+}
+
 }

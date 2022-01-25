@@ -38,27 +38,27 @@ at::Tensor& NPUNativeFunctions::copy_memory_(at::Tensor& self, const at::Tensor&
   AT_ASSERT(
       src.device().index() == self.device().index(),
       "input tensors of copy_memory_ should have same device index");
-  auto dst_desc = self.storage().unsafeGetStorageImpl()->npu_desc_;
-  auto src_desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
+  auto* dst_desc = torch_npu::NPUTensorImpl::GetStorageInfo(self);
+  auto* src_desc = torch_npu::NPUTensorImpl::GetStorageInfo(src);
 
   int dst_size = 0;
   int src_size = 0;
 
   if (FormatHelper::IsPadded(&self)) {
     AT_ASSERT(self.storage_offset() == 0);
-    dst_size = at::prod_intlist(dst_desc.storage_sizes_);
+    dst_size = at::prod_intlist(dst_desc->storage_sizes_);
   } else {
     auto dst_element = at::prod_intlist(self.sizes());
-    auto dst_storage = at::prod_intlist(dst_desc.storage_sizes_);
+    auto dst_storage = at::prod_intlist(dst_desc->storage_sizes_);
     dst_size = (dst_element > dst_storage) ? dst_storage : dst_element;
   }
 
   if (FormatHelper::IsPadded(&src)) {
     AT_ASSERT(src.storage_offset() == 0);
-    src_size = at::prod_intlist(src_desc.storage_sizes_);
+    src_size = at::prod_intlist(src_desc->storage_sizes_);
   } else {
     auto src_element = at::prod_intlist(src.sizes());
-    auto src_storage = at::prod_intlist(src_desc.storage_sizes_);
+    auto src_storage = at::prod_intlist(src_desc->storage_sizes_);
     src_size = (src_element > src_storage) ? src_storage : src_element;
   }
 

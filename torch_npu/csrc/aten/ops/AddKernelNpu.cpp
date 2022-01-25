@@ -21,6 +21,7 @@
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/core/tensor_impl.h"
 
 namespace at_npu
 {
@@ -169,9 +170,9 @@ namespace at_npu
       }
       else
       {
-        c10::NPUStorageDesc src_desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
+        auto* src_desc = torch_npu::NPUTensorImpl::GetStorageInfo(src);
         at::Tensor src_new = at::empty_with_format(
-            src_desc.base_sizes_, src.options(), ACL_FORMAT_NC1HWC0);
+            src_desc->base_sizes_, src.options(), ACL_FORMAT_NC1HWC0);
         src_new.set_(
             src.storage(),
             src_new.storage_offset(),

@@ -46,7 +46,7 @@ namespace at_npu
       }
 
       if (at::prod_intlist(tensor.sizes()) <
-          at::prod_intlist(tensor.storage().get_npu_desc().base_sizes_))
+          at::prod_intlist(torch_npu::NPUTensorImpl::GetStorageInfo(tensor)->base_sizes_))
       {
         return {"slice", "select", "indexing"};
       }
@@ -61,7 +61,7 @@ namespace at_npu
       // 2. full memory copy: size match between src and self
       if (StorageDescHelper::OffsetAreMatch(&self) && self.is_contiguous() &&
           src.sizes().equals(self.sizes()) &&
-          self.sizes().equals(self.storage().get_npu_desc().base_sizes_))
+          self.sizes().equals(torch_npu::NPUTensorImpl::GetStorageInfo(self)->base_sizes_))
       {
         return true;
       }
@@ -112,7 +112,7 @@ namespace at_npu
       auto self = at::empty_with_format(
           src.sizes(),
           src.options(),
-          src.storage().get_npu_desc().npu_format_);
+          torch_npu::NPUTensorImpl::GetStorageInfo(src)->npu_format_);
       if (ContiguousOptimizeWithAnyFormat(self, src, optimizations))
       {
         return self;

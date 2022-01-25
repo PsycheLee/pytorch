@@ -66,9 +66,9 @@ namespace at_npu
           outputSize, self.options(), CalcuOpUtil::get_tensor_npu_format(self));
 
       // use 5HD in Relu
-      if ((grad_output.storage().unsafeGetStorageImpl()->npu_desc_.npu_format_ ==
+  if ((torch_npu::NPUTensorImpl::GetStorageInfo(grad_output)->npu_format_ ==
            ACL_FORMAT_NCHW) &&
-          (self.storage().unsafeGetStorageImpl()->npu_desc_.npu_format_ ==
+      (torch_npu::NPUTensorImpl::GetStorageInfo(self)->npu_format_ ==
            ACL_FORMAT_NC1HWC0))
       {
         at::Tensor grad_output_5HD =

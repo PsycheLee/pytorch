@@ -15,6 +15,7 @@
 
 #include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/core/tensor_impl.h"
 
 namespace at_npu
 {
@@ -59,8 +60,8 @@ namespace at_npu
           return false;
         }
         // base info and src info
-        auto base_size = src.storage().get_npu_desc().base_sizes_;
-        auto base_stride = src.storage().get_npu_desc().base_strides_;
+        auto base_size = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_sizes_;
+        auto base_stride = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_strides_;
         auto select_size = src.sizes();
         auto select_stride = src.strides();
 
@@ -145,7 +146,7 @@ namespace at_npu
           c10::SmallVector<int64_t, SHAPE_SIZE> &start,
           c10::SmallVector<int64_t, SHAPE_SIZE> &length)
       {
-        auto base_size = src.storage().get_npu_desc().base_sizes_;
+        auto base_size = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_sizes_;
 
         // Recover base tensor(necessary) a = b.select(1, 1)
         at::Tensor temp_src = at::empty(base_size, src.options());
