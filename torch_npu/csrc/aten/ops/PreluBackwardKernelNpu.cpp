@@ -45,11 +45,11 @@ tuple<at::Tensor, at::Tensor> prelu_backward_out_npu(
   return tuple<at::Tensor, at::Tensor>(grad_input, grad_weight);
 }
 
-tuple<at::Tensor, at::Tensor> NPUNativeFunctions::prelu_backward_npu(
+tuple<at::Tensor, at::Tensor> NPUNativeFunctions::prelu_backward(
     const at::Tensor& grad_output, 
     const at::Tensor& self, 
     const at::Tensor& weight) {
-  // construct the output at::Tensor of the NPU
+  // construct the output Tensor of the NPU
   at::Tensor grad_input = OpPreparation::ApplyTensor(self);
   at::Tensor grad_weight = OpPreparation::ApplyTensor(weight);
   // calculate the output result of the NPU
