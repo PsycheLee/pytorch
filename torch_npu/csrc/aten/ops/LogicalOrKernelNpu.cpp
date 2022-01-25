@@ -59,7 +59,7 @@ at::Tensor NPUNativeFunctions::logical_or(const at::Tensor& self, const at::Tens
 
 
 at::Tensor& NPUNativeFunctions::logical_or_(at::Tensor& self, const at::Tensor& other) {
-  OpPreparation::CheckMemory({self, other},{self})
+  OpPreparation::CheckMemory({self, other},{self});
   if (!NpuUtils::check_match(&self)) {
     at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
     at::Tensor result = logical_or_out_npu_nocheck(contiguousSelf, other, contiguousSelf);
