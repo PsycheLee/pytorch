@@ -15,8 +15,9 @@
 // limitations under the License.
 
 #include <c10/npu/OptionsManager.h>
-#include "torch_npu/csrc/framework/utils/OpAdapter.h"
 
+#include "torch_npu/csrc/framework/utils/OpAdapter.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -42,25 +43,17 @@ at::Tensor NPUNativeFunctions::grid_sampler_2d(
   if (dtypeCastOfGrid.scalar_type() == c10::ScalarType::Half) {
     dtypeCastOfGrid = NPUNativeFunctions::npu_dtype_cast(dtypeCastOfGrid, c10::ScalarType::Float);
   }
-  //  if (dtypeCastOfSelf.scalar_type() == ScalarType::Half) {
-  //   dtypeCastOfSelf = dtypeCastOfSelf.npu_dtype_cast(ScalarType::Float);
-  // }
-  // if (dtypeCastOfGrid.scalar_type() == ScalarType::Half) {
-  //   dtypeCastOfGrid = dtypeCastOfGrid.npu_dtype_cast(ScalarType::Float);
-  // }
 
-  // calculate the output size
   c10::SmallVector<int64_t, SIZE> outputSize = {dtypeCastOfSelf.size(0),
                                                 dtypeCastOfSelf.size(1),
                                                 dtypeCastOfGrid.size(1),
                                                 dtypeCastOfGrid.size(2)};
-  // construct the output tensor of the NPU
+
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(dtypeCastOfSelf, outputSize, ACL_FORMAT_ND);
 
   c10::SmallVector<string, SIZE>interMode = {"bilinear", "nearest", "bicubic"};
   c10::SmallVector<string, SIZE>paddingMode = {"zeros", "border", "reflection"};
 
-  // calculate the output result of the NPU
   OpCommand cmd;
   cmd.Name("GridSampler2D")
       .Input(dtypeCastOfSelf)
@@ -73,10 +66,10 @@ at::Tensor NPUNativeFunctions::grid_sampler_2d(
 
   c10::ScalarType selfScalarType(self.scalar_type());
   if (result.scalar_type() != selfScalarType) {
-    result= NPUNativeFunctions::npu_dtype_cast(result,selfScalarType);
+    result = NPUNativeFunctions::npu_dtype_cast(result,selfScalarType);
   }
   return result;
 }
 
 } // namespace native
-} // namespace at
+} // namespace at_npu
