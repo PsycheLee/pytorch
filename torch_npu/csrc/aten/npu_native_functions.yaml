@@ -240,9 +240,6 @@ supported:
   - addcdiv
   - addcdiv_
   - addcdiv.out
-  - cos
-  - cos_
-  - cos.out
 
 custom:
   - func: npu_transpose_to_contiguous(Tensor self) -> Tensor
