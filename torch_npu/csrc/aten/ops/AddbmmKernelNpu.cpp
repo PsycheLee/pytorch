@@ -58,7 +58,7 @@ at::Tensor& NPUNativeFunctions::addbmm_(
   OpPreparation::CheckMemory({self, batch1, batch2}, {self});
   if (!NpuUtils::check_match(&self)) {
     at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
-    at::Tensor result = addbmm_out_npu(contiguousSelf, batch1, batch2, beta, alpha, contiguousSelf);
+    at::Tensor result = addbmm_out(contiguousSelf, batch1, batch2, beta, alpha, contiguousSelf);
     NpuUtils::format_fresh_view(self, result);
   } else {
     addbmm_out(self, batch1, batch2, beta, alpha, self);
