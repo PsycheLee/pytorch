@@ -39,7 +39,7 @@ at::Tensor& NPUNativeFunctions::logsumexp_out(const at::Tensor& self, at::IntArr
       {self},
       result,
       self,
-      outputSize)
+      outputSize);
   return logsumexp_out_nocheck(result, self, dims, keepdim);
 }
 
