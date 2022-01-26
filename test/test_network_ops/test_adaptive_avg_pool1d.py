@@ -21,14 +21,14 @@ from torch_npu.testing.common_device_type import Dtypes, instantiate_device_type
 from torch_npu.testing.util_test import create_common_tensor, test_2args_broadcast, create_dtype_tensor, UT_FAST_MODE
 
 class TestAdaptiveAvgPool1d(TestCase):
-    def cpu_op_exec(self, input, output_size):
+    def cpu_op_exec(self, input1, output_size):
         m = nn.AdaptiveAvgPool1d(output_size)
-        output= m(input)
+        output = m(input1)
         return output
 
-    def npu_op_exec(self, input, output_size):
+    def npu_op_exec(self, input1, output_size):
         m = nn.AdaptiveAvgPool1d(output_size).npu()
-        output = m(input)
+        output = m(input1)
         return output.cpu()
     
     def test_AdaptiveAvgPool1d_shape_format_fp16(self, device):
