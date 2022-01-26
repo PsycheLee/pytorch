@@ -37,7 +37,7 @@ at::Tensor& bitwise_or_out_npu_nocheck(
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::bitwise_or(
+at::Tensor& NPUNativeFunctions::bitwise_or_out(
     const at::Tensor& self,
     const at::Scalar other,
     at::Tensor& result) {
@@ -55,9 +55,9 @@ at::Tensor& bitwise_or_out_npu_nocheck(
     const at::Tensor& other) {
   auto unified_result = OpPreparation::binary_op_check(result, self, other, true);
   if (other.dim() == 0 && !other.is_npu()) {
-    NPUNativeFunctions::bitwise_or(self, other.item(), result);
+    NPUNativeFunctions::bitwise_or_out(self, other.item(), result);
   } else if (self.dim() == 0 && !self.is_npu()) {
-    NPUNativeFunctions::bitwise_or(other, self.item(), result);
+    NPUNativeFunctions::bitwise_or_out(other, self.item(), result);
   } else {
     // executing the NPU operator
     string real_op_name =
@@ -74,7 +74,7 @@ at::Tensor& bitwise_or_out_npu_nocheck(
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::bitwise_or(
+at::Tensor& NPUNativeFunctions::bitwise_or_out(
     const at::Tensor& self,
     const at::Tensor& other,
     at::Tensor& result) {
