@@ -37,7 +37,7 @@ at::Tensor& bitwise_or_out_npu_nocheck(
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::bitwise_or.Scalar_out(
+at::Tensor& NPUNativeFunctions::bitwise_or(
     const at::Tensor& self,
     const at::Scalar other,
     at::Tensor& result) {
@@ -55,9 +55,9 @@ at::Tensor& bitwise_or_out_npu_nocheck(
     const at::Tensor& other) {
   auto unified_result = OpPreparation::binary_op_check(result, self, other, true);
   if (other.dim() == 0 && !other.is_npu()) {
-    NPUNativeFunctions::bitwise_or.Tensor_out(self, other.item(), result);
+    NPUNativeFunctions::bitwise_or(self, other.item(), result);
   } else if (self.dim() == 0 && !self.is_npu()) {
-    NPUNativeFunctions::bitwise_or.Scalar_out(other, self.item(), result);
+    NPUNativeFunctions::bitwise_or(other, self.item(), result);
   } else {
     // executing the NPU operator
     string real_op_name =
@@ -74,7 +74,7 @@ at::Tensor& bitwise_or_out_npu_nocheck(
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::bitwise_or.Tensor_out(
+at::Tensor& NPUNativeFunctions::bitwise_or(
     const at::Tensor& self,
     const at::Tensor& other,
     at::Tensor& result) {
@@ -97,7 +97,7 @@ at::Tensor& NPUNativeFunctions::bitwise_or.Tensor_out(
   return result;
 }
 
-at::Tensor NPUNativeFunctions::bitwise_or.Tensor(const at::Tensor& self, const at::Tensor& other) {
+at::Tensor NPUNativeFunctions::bitwise_or(const at::Tensor& self, const at::Tensor& other) {
   // calculate the output size
   bool isSelfWrapped = CalcuOpUtil::is_scalar_wrapped_to_tensor(self);
 
@@ -118,7 +118,7 @@ at::Tensor NPUNativeFunctions::bitwise_or.Tensor(const at::Tensor& self, const a
   return result;
 }
 
-at::Tensor NPUNativeFunctions::bitwise_or.Scalar(const at::Tensor& self, at::Scalar other) {
+at::Tensor NPUNativeFunctions::bitwise_or(const at::Tensor& self, at::Scalar other) {
   at::Tensor result = OpPreparation::ApplyTensor(self);
 
   // calculate the output result of the NPU
@@ -126,7 +126,7 @@ at::Tensor NPUNativeFunctions::bitwise_or.Scalar(const at::Tensor& self, at::Sca
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::bitwise_or_.Tensor(at::Tensor& self, const at::Tensor& other) {
+at::Tensor& NPUNativeFunctions::bitwise_or_(at::Tensor& self, const at::Tensor& other) {
   OpPreparation::CheckMemory({self, other}, {self});
 
   if (!NpuUtils::check_match(&self)) {
@@ -139,7 +139,7 @@ at::Tensor& NPUNativeFunctions::bitwise_or_.Tensor(at::Tensor& self, const at::T
   return self;
 }
 
-at::Tensor& NPUNativeFunctions::bitwise_or_.Scalar(at::Tensor& self, at::Scalar other) {
+at::Tensor& NPUNativeFunctions::bitwise_or(at::Tensor& self, at::Scalar other) {
   if (!NpuUtils::check_match(&self)) {
     at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
     at::Tensor result = bitwise_or_out_npu_nocheck(contiguousSelf, contiguousSelf, other);
