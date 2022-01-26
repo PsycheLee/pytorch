@@ -43,7 +43,7 @@ at::Tensor NPUNativeFunctions::addbmm(
   // calculate the output size
   auto outputSize = addbmm_npu_output_size(self, batch1, batch2, beta, alpha);
   // construct the output tensor of the NPU
-  Tensor result = OpPreparation::ApplyTensor(self, outputSize);
+  at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
   // calculate the output result of the NPU
   addbmm_out(self, batch1, batch2, beta, alpha, result);
   return result;
