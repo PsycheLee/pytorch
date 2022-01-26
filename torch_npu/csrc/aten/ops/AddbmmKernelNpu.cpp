@@ -49,7 +49,7 @@ at::Tensor NPUNativeFunctions::addbmm(
   return result;
 }
 
-Tensor& NPUNativeFunctions::addbmm_(
+at::Tensor& NPUNativeFunctions::addbmm_(
     at::Tensor& self,
     const at::Tensor& batch1,
     const at::Tensor& batch2,
