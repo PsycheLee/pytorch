@@ -241,6 +241,12 @@ supported:
   - addcdiv_
   - addcdiv.out
   - slogdet
+  - bitwise_or_.Scalar
+  - bitwise_or_.Tensor
+  - bitwise_or.Scalar
+  - bitwise_or.Tensor
+  - bitwise_or.Tensor_out
+  - bitwise_or.Scalar_out
 
 custom:
   - func: npu_transpose_to_contiguous(Tensor self) -> Tensor
