@@ -24,12 +24,12 @@ class TestAdaptiveAvgPool1d(TestCase):
     def cpu_op_exec(self, input, output_size):
         m = nn.AdaptiveAvgPool1d(output_size)
         output= m(input)
-        return output.numpy()
+        return output
 
     def npu_op_exec(self, input, output_size):
         m = nn.AdaptiveAvgPool1d(output_size).npu()
         output = m(input)
-        return output.cpu().numpy()
+        return output.cpu()
     
     def test_AdaptiveAvgPool1d_shape_format_fp16(self, device):
         shape_format = [
