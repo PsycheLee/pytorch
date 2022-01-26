@@ -26,39 +26,29 @@ class TestLogicalOr(TestCase):
     def generate_single_data(self, min_d, max_d, shape, dtype):
         input1 = np.random.uniform(min_d, max_d, shape).astype(dtype)
         npu_input1 = torch.from_numpy(input1)
-
         return npu_input1
 
     def generate_data(self, min_d, max_d, shape, dtype):
         input1 = np.random.uniform(min_d, max_d, shape).astype(dtype)
         input2 = np.random.uniform(min_d, max_d, shape).astype(dtype)
-
-        #modify from numpy.ndarray to torch.tensor
         npu_input1 = torch.from_numpy(input1)
         npu_input2 = torch.from_numpy(input2)
-
         return npu_input1, npu_input2
     
     def generate_three_data(self, min_d, max_d, shape, dtype):
         input1 = np.random.uniform(min_d, max_d, shape).astype(dtype)
         input2 = np.random.uniform(min_d, max_d, shape).astype(dtype)
         input3 = np.random.uniform(min_d, max_d, shape).astype(dtype)
-
-        #modify from numpy.ndarray to torch.tensor
         npu_input1 = torch.from_numpy(input1)
         npu_input2 = torch.from_numpy(input2)
         npu_input3 = torch.from_numpy(input3)
-        
         return npu_input1, npu_input2, npu_input3
 
     def generate_bool_data(self, min_d, max_d, shape, dtype):
         input1 = np.random.randint(min_d, max_d, shape).astype(dtype)
         input2 = np.random.randint(min_d, max_d, shape).astype(dtype)
-
-        #modify from numpy.ndarray to torch.tensor
         npu_input1 = torch.from_numpy(input1)
         npu_input2 = torch.from_numpy(input2)
-
         return npu_input1, npu_input2
 
     def cpu_op_exec(self, input1, input2):
@@ -108,7 +98,6 @@ class TestLogicalOr(TestCase):
             cpu_input3 = torch.randn(item[1]) < 0
             cpu_output_out = self.cpu_op_exec_out(cpu_input1, cpu_input2, cpu_input3)
             npu_output_out = self.npu_op_exec_out(cpu_input1, cpu_input2, cpu_input3)
-
             self.assertRtolEqual(cpu_output_out, npu_output_out)
 
     def test_logical_or_out(self, device):
