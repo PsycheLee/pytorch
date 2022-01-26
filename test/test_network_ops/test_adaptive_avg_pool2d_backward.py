@@ -25,9 +25,12 @@ class TestAdaptiveAvgPool2dBackward(TestCase):
     def cpu_op_exec(self, input_x, input_grad):
         input_x.requires_grad_(True)
         m = torch.nn.AdaptiveAvgPool2d(input_grad)
-        output = m(input_x)
+        if input_x.dtype == torch.half:
+            output = m(input_x.float()).half()
+        else:
+            output = m(input_x)
         output.backward(output)
-        out = input_x.grad
+        out = output.detach(), input_x.grad
         return out
 
     def npu_op_exec(self, input_x, input_grad):
@@ -35,7 +38,7 @@ class TestAdaptiveAvgPool2dBackward(TestCase):
         m = torch.nn.AdaptiveAvgPool2d(input_grad)
         output = m(input_x)
         output.backward(output)
-        out = input_x.grad.cpu()
+        out = output.detach().cpu(), input_x.grad.cpu()
         return out
 
     def test_adaptiveAvgPool2d_backward_1(self, device):
@@ -44,7 +47,8 @@ class TestAdaptiveAvgPool2dBackward(TestCase):
         output_size = np.array((2, 3))
         cpu_output = self.cpu_op_exec(cpu_input, output_size)
         npu_output = self.npu_op_exec(npu_input, output_size)
-        self.assertRtolEqual(cpu_output.numpy(), npu_output.numpy())
+        self.assertRtolEqual(cpu_output[0], npu_output[0])
+        self.assertRtolEqual(cpu_output[1], npu_output[1])
         
     def test_adaptiveAvgPool2d_backward_2(self, device):
         cpu_input = torch.randn((1, 3, 3, 3), dtype=torch.float32)
@@ -52,8 +56,8 @@ class TestAdaptiveAvgPool2dBackward(TestCase):
         output_size = np.array((2, 2))
         cpu_output = self.cpu_op_exec(cpu_input, output_size)
         npu_output = self.npu_op_exec(npu_input, output_size)
-        
-        self.assertRtolEqual(cpu_output.numpy(), npu_output.numpy())
+        self.assertRtolEqual(cpu_output[0], npu_output[0])
+        self.assertRtolEqual(cpu_output[1], npu_output[1])
 
     def test_adaptiveAvgPool2d_backward_fp16(self, device):
         input_x = np.random.uniform(0, 1, (1, 3, 6, 6)).astype(np.float16)
@@ -64,7 +68,8 @@ class TestAdaptiveAvgPool2dBackward(TestCase):
         cpu_output = self.cpu_op_exec(cpu_input, output_size)
         npu_output = self.npu_op_exec(npu_input, output_size)
         cpu_output = cpu_output.to(torch.float16)
-        self.assertRtolEqual(cpu_output.numpy(), npu_output.numpy())
+        self.assertRtolEqual(cpu_output[0], npu_output[0])
+        self.assertRtolEqual(cpu_output[1], npu_output[1])
         
 instantiate_device_type_tests(TestAdaptiveAvgPool2dBackward, globals(), except_for="cpu")
 if __name__ == "__main__":

@@ -41,7 +41,7 @@ class TestAdaptiveAvgPool1d(TestCase):
         for item in shape_format:
             cpu_input, npu_input = create_common_tensor(item, 1, 10)
             for output_size in output_list:
-                cpu_output = self.cpu_op_exec(cpu_input, output_size)
+                cpu_output = self.cpu_op_exec(cpu_input.float(), output_size).half()
                 npu_output = self.npu_op_exec(npu_input, output_size)
                 self.assertRtolEqual(cpu_output, npu_output, prec16=0.002)
 

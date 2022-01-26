@@ -1,13 +1,6 @@
 backend: NPU
 cpp_namespace: at_npu::native
 supported:
-  - abs
-  - abs_
-  - abs.out
-  - acos
-  - acos_
-  - acos.out
-  - adaptive_avg_pool1d
   - add.Tensor
   - add.Scalar
   - add_.Tensor
