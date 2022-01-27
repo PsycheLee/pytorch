@@ -29,7 +29,6 @@ tuple<at::Tensor&, at::Tensor&> slogdet_out_nocheck_npu(
       .Output(sign)
       .Output(y)
       .Run();
-
   return std::tie(sign, y);
 }
 
@@ -47,7 +46,6 @@ tuple<at::Tensor, at::Tensor>NPUNativeFunctions::slogdet(const at::Tensor& self)
   
   // calculate the output result of the NPU
   slogdet_out_nocheck_npu(self, sign, y);
-
   return std::tie(sign, y);
 }
 
