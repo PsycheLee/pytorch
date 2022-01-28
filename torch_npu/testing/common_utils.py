@@ -589,6 +589,13 @@ class TestCase(expecttest.TestCase):
 
     def setUp(self):
 
+        npu_device = os.environ.get('SET_NPU_DEVICE')
+        if npu_device is None:
+            npu_device = "npu:0"
+        else:
+            npu_device = f"npu:{npu_device}"
+        torch.npu.set_device(npu_device)
+        print(f"Your device is {npu_device}")
 
         if TEST_SKIP_FAST:
             if not getattr(self, self._testMethodName).__dict__.get('slow_test', False):
