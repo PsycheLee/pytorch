@@ -34,20 +34,20 @@ std::tuple<at::Tensor&, at::Tensor&> batch_norm_gather_stats_with_counts_npu_imp
   auto options = self.options();
   auto dimC = self.size(1);
 
-  at::Tensor meanCp = NPUNativateFunctions::npu_dtype_cast(meanCp, at::kFloat);
-  at::Tensor invstdCp = NPUNativateFunctions::npu_dtype_cast(invstd, at::kFloat);
+  at::Tensor meanCp = NPUNativeFunctions::npu_dtype_cast(meanCp, at::kFloat);
+  at::Tensor invstdCp = NPUNativeFunctions::npu_dtype_cast(invstd, at::kFloat);
 
   auto running_mean_dtype = running_mean.scalar_type();
 
   at::Tensor running_mean_ = (running_mean.defined() ? running_mean.unsqueeze(0) :
-      NPUNativateFunctions::npu_dtype_cast(NPUNativateFunctions::npu_format_cast(at::native::zeros({1, dimC}, options),
+      NPUNativeFunctions::npu_dtype_cast(NPUNativeFunctions::npu_format_cast(at::native::zeros({1, dimC}, options),
       ACL_FORMAT_ND), at::kFloat));
   Tensor running_var_ = (running_var.defined() ? running_var.unsqueeze(0) :
-      NPUNativateFunctions::npu_dtype_cast(NPUNativateFunctions::npu_format_cast(at::native::ones({1, dimC}, options),
+      NPUNativeFunctions::npu_dtype_cast(NPUNativeFunctions::npu_format_cast(at::native::ones({1, dimC}, options),
       ACL_FORMAT_ND), at::kFloat));
   at::IntArrayRef axes({0});
-  at::Tensor countsT = NPUNativateFunctions::npu_transpose(counts.unsqueeze(-1), {0, 1});
-  at::Tensor countsBroadcast = NPUNativateFunctions::npu_broadcast(countsT, invstd.sizes());
+  at::Tensor countsT = NPUNativeFunctions::npu_transpose(counts.unsqueeze(-1), {0, 1});
+  at::Tensor countsBroadcast = NPUNativeFunctions::npu_broadcast(countsT, invstd.sizes());
 
   at::Tensor countsAllSum = OpPreparation::ApplyTensorWithSizes({1, dimC}, meanCp.options());
   OpCommand cmd1;
@@ -94,8 +94,8 @@ std::tuple<at::Tensor&, at::Tensor&> batch_norm_gather_stats_with_counts_npu_imp
         .Run();
     // running_mean almost apply is the same as running_var
     if (running_mean_.scalar_type() != running_mean_dtype) {
-      running_mean_ = NPUNativateFunctions::npu_dtype_cast(running_mean_, running_mean_dtype);
-      running_var_ = NPUNativateFunctions::npu_dtype_cast(running_var_, running_mean_dtype);
+      running_mean_ = NPUNativeFunctions::npu_dtype_cast(running_mean_, running_mean_dtype);
+      running_var_ = NPUNativeFunctions::npu_dtype_cast(running_var_, running_mean_dtype);
     }
     running_mean.copy_(running_mean_.squeeze(0));
     running_var.copy_(running_var_.squeeze(0));
@@ -104,7 +104,7 @@ std::tuple<at::Tensor&, at::Tensor&> batch_norm_gather_stats_with_counts_npu_imp
   return std::tie(mean_all, invstd_all);
 }
 
-std::tuple<at::Tensor, at::Tensor> NPUNativateFunctions::batch_norm_gather_stats_with_counts(
+std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::batch_norm_gather_stats_with_counts(
     const at::Tensor& self,
     const at::Tensor& mean,
     const at::Tensor& invstd,
@@ -128,8 +128,8 @@ std::tuple<at::Tensor, at::Tensor> NPUNativateFunctions::batch_norm_gather_stats
       momentum, eps, counts);
 
   if (isFullyFp16) {
-    mean_all = NPUNativateFunctions::npu_dtype_cast(mean_all, at::kHalf);
-    invstd_all = NPUNativateFunctions::npu_dtype_cast(invstd_all, at::kHalf);
+    mean_all = NPUNativeFunctions::npu_dtype_cast(mean_all, at::kHalf);
+    invstd_all = NPUNativeFunctions::npu_dtype_cast(invstd_all, at::kHalf);
   }
   return std::make_tuple(mean_all.squeeze(0), invstd_all.squeeze(0));
 }
