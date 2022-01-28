@@ -106,7 +106,7 @@ namespace at_npu
     }
 
     void StorageDescHelper::SetDesc(at::Tensor& dst, c10::IntArrayRef size, c10::IntArrayRef strides)
-	{
+    {
       if (dst.storage().unsafeGetStorageImpl()->data() == nullptr) {
         return;
       }
@@ -116,7 +116,7 @@ namespace at_npu
 
     void StorageDescHelper::SetDesc(at::Tensor &dst, c10::IntArrayRef size, c10::IntArrayRef strides, aclFormat format)
     {
-	  if (dst.storage().unsafeGetStorageImpl()->data() == nullptr) {
+	    if (dst.storage().unsafeGetStorageImpl()->data() == nullptr) {
         return;
       }
 
@@ -133,7 +133,8 @@ namespace at_npu
       CopyDesc(dst, *torch_npu::NPUTensorImpl::GetStorageInfo(*src.unsafeGetStorageImpl()));
     }
 
-    void StorageDescHelper::CopyDesc(const at::Tensor& dst, const c10::npu::NPUCachingAllocator::NPUStorageInfo& src_desc) {
+    void StorageDescHelper::CopyDesc(const at::Tensor& dst, const c10::npu::NPUCachingAllocator::NPUStorageInfo& src_desc)
+    {
       if (dst.storage().unsafeGetStorageImpl()->data() == nullptr) {
         return;
       }
@@ -143,7 +144,7 @@ namespace at_npu
     }
 
     void StorageDescHelper::ReflushDescBySelf(const at::Tensor& src)
-	{
+	  {
       if (src.storage().unsafeGetStorageImpl()->data() == nullptr) {
         return;
       }

@@ -17,13 +17,13 @@
 #define __PULGIN_NATIVE_UTILS_OP_PARAM_MAKER__
 
 #include <c10/npu/NPUStream.h>
+#include <c10/npu/NPUCachingAllocator.h>
 
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #include "torch_npu/csrc/framework/NPUDefine.h"
 #include "torch_npu/csrc/framework/interface/Graph.h"
 #include "torch_npu/csrc/core/tensor_impl.h"
-#include "c10/npu/NPUCachingAllocator.h"
 
 namespace at_npu
 {
