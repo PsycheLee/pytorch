@@ -19,7 +19,8 @@ import threading
 from functools import wraps
 import unittest
 import torch
-from torch.testing._internal.common_utils import TestCase, TEST_MKL
+from torch.testing._internal.common_utils import TEST_MKL
+from common_utils import TestCase
 
 # Note: Generic Device-Type Testing
 #
