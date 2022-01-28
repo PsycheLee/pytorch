@@ -17,7 +17,7 @@ import torch_npu
 import numpy as np
 from torch_npu.testing.common_utils import TestCase, run_tests
 from torch_npu.testing.common_device_type import Dtypes, instantiate_device_type_tests
-from torch_npu.testing.util_test import create_common_tensor, test_2args_broadcast, UT_FAST_MODE
+from torch_npu.testing.util_test import create_common_tensor
 
 class TestBatchNormGatherStatsWithCounts(TestCase):
     def expect_cuda_out_fp16(self):
@@ -41,41 +41,38 @@ class TestBatchNormGatherStatsWithCounts(TestCase):
     def test_batch_norm_gather_stats_with_counts(self, device):
         shape_format = [
             [[np.float16, -1, [2, 3, 12, 12]], [np.float32, -1, [4, 3]], [np.float32, -1, [4, 3]], \
-                    [np.float32, -1, [3]], [np.float32, -1, [3]], 1e-3, 1e-5, [4, 5, 6, 4]],
+                    [np.float32, -1, [3]], [np.float32, -1, [3]], 1e-3, 1e-5, [np.float32, -1, [4, 5, 6, 4]]],
             [[np.float16, -1, [16, 3, 12, 12]], [np.float16, -1, [4, 3]], [np.float16, -1, [4, 3]], \
-                    [np.float16, -1, [3]], [np.float16, -1, [3]], 1e-2, 1e-4, [4, 5, 3, 2]],
+                    [np.float16, -1, [3]], [np.float16, -1, [3]], 1e-2, 1e-4, [np.float16, -1, [4, 5, 3, 2]]],
         ]
         for item in shape_format:
             assert len(item[-1]) == item[1][-1][0]
-            # NB: mixup precision ut, benchmarking with fp32 standard
             cpu_input1, npu_input1fp16 = create_common_tensor(item[0], 1, 10)
-            # fp32 standard and mixup precision demand only
             if item[1][0] == np.float32:
                 npu_input1fp32 = npu_input1fp16.float()
             cpu_mean, npu_mean = create_common_tensor(item[1], 0, 1)
             cpu_invstd, npu_invstd = create_common_tensor(item[2], 0, 1)
             cpu_running_mean, npu_running_mean = create_common_tensor(item[3], 0, 1)
             cpu_running_invstd, npu_running_invstd = create_common_tensor(item[4], 0, 1)
+            cpu_counts, npu_counts = create_common_tensor(item[7], 0, 1)
 
             if item[1][0] == np.float16:
                 cuda_output = self.expect_cuda_out_fp16()
             else:
                 cuda_output = self.expect_cuda_out_fp32()
 
-            npu_outputfp16 = self.npu_op_exec(npu_input1fp16, npu_mean, npu_invstd, npu_running_mean, npu_running_invstd, item[-3], item[-2], item[-1])
+            npu_outputfp16 = self.npu_op_exec(npu_input1fp16, npu_mean, npu_invstd, npu_running_mean, npu_running_invstd, item[-3], item[-2], npu_counts)
             self.assertRtolEqual(npu_outputfp16[0], cuda_output[0])
             self.assertRtolEqual(npu_outputfp16[1], cuda_output[1])
             self.assertRtolEqual(npu_running_mean.cpu().numpy(), cuda_output[2])
             self.assertRtolEqual(npu_running_invstd.cpu().numpy(), cuda_output[3])
 
             if item[1][0] == np.float32:
-                npu_outputfp32 = self.npu_op_exec(npu_input1fp32, npu_mean, npu_invstd, npu_running_mean, npu_running_invstd, item[-3], item[-2], item[-1])
+                npu_outputfp32 = self.npu_op_exec(npu_input1fp32, npu_mean, npu_invstd, npu_running_mean, npu_running_invstd, item[-3], item[-2], npu_counts)
                 self.assertRtolEqual(npu_outputfp32[0], cuda_output[0])
-                self.assertRtolEqual(npu_outputfp32[1], cuda_output[1])
-                # note: here not valid running_mean, because of compute again will cause result error!
+                self.assertRtolEqual(npu_outputfp32[1], cuda_output[1]
 
 
 instantiate_device_type_tests(TestBatchNormGatherStatsWithCounts, globals(), except_for='cpu')
 if __name__ == "__main__":
-    # NB: Op support static && dynamic, but static is more faster, so use static ut here!
     run_tests()
