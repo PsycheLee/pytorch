@@ -240,7 +240,6 @@ supported:
   - addcdiv
   - addcdiv_
   - addcdiv.out
-  - batch_norm_gather_stats_with_counts
 
 custom:
   - func: npu_transpose_to_contiguous(Tensor self) -> Tensor

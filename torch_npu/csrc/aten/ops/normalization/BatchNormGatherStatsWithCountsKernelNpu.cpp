@@ -104,7 +104,7 @@ std::tuple<at::Tensor&, at::Tensor&> batch_norm_gather_stats_with_counts_npu_imp
   return std::tie(mean_all, invstd_all);
 }
 
-std::tuple<at::Tensor, at::Tensor> NPUNativateFunctions::batch_norm_gather_stats_with_counts_npu(
+std::tuple<at::Tensor, at::Tensor> NPUNativateFunctions::batch_norm_gather_stats_with_counts(
     const at::Tensor& self,
     const at::Tensor& mean,
     const at::Tensor& invstd,
