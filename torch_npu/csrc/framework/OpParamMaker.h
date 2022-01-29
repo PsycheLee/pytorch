@@ -21,8 +21,6 @@
 
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
-#include "torch_npu/csrc/framework/NPUDefine.h"
-#include "torch_npu/csrc/framework/interface/Graph.h"
 #include "torch_npu/csrc/core/tensor_impl.h"
 
 namespace at_npu
@@ -68,7 +66,7 @@ namespace at_npu
       AclTensorDescMaker() {}
       ~AclTensorDescMaker() = default;
 
-      AclTensorDescMaker& Create(aclDataType dataType, c10::npu::NPUCachingAllocator::NPUStorageInfo storageDesc)
+      AclTensorDescMaker &Create(aclDataType dataType, c10::NPUStorageDesc storageDesc)
       {
         auto dims = storageDesc.base_sizes_;
         auto format = storageDesc.origin_format_;
@@ -222,7 +220,6 @@ namespace at_npu
       void SetName(string &name)
       {
         opName = name;
-        execParam.graph.Name(name);
       }
 
       void AddInput(
@@ -232,7 +229,6 @@ namespace at_npu
           aclFormat format)
       {
         inputCounter += 1;
-        execParam.graph.Input(desc);
         execParam.inDesc.emplace_back(std::move(desc));
         execParam.inBuffer.emplace_back(std::move(buffer));
         execParam.inDims.emplace_back(dim);
@@ -248,7 +244,6 @@ namespace at_npu
       {
         AddInput(desc, buffer, dim, format);
         execParam.hostMem.emplace_back(hostTensor);
-        execParam.graph.SetConst(hostTensor.data_ptr(), hostTensor.nbytes());
       }
 
       void AddConst(c10::SmallVector<int64_t, N> dimList)
@@ -270,7 +265,6 @@ namespace at_npu
           int64_t dim,
           aclFormat format)
       {
-        execParam.graph.Output(desc);
         execParam.outDesc.emplace_back(std::move(desc));
         execParam.outBuffer.emplace_back(std::move(buffer));
         execParam.outDims.emplace_back(dim);
@@ -283,7 +277,6 @@ namespace at_npu
         InitAttr();
         AttrInfoMaker::Add(value, attrInfo);
         OpAttrMaker::Set(execParam.attr, attrName, value);
-        execParam.graph.AddAttr(attrName, value);
         execParam.hasAttr = true;
       }
 
@@ -449,7 +442,6 @@ namespace at_npu
 
         aclopAttr *attr = nullptr;
         bool hasAttr = false;
-        Graph graph;
       };
 
       void InitAttr()
@@ -457,7 +449,6 @@ namespace at_npu
         if (execParam.attr == nullptr)
         {
           execParam.attr = aclopCreateAttr();
-          execParam.graph.Make();
         }
       }
 
