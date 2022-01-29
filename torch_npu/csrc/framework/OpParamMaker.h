@@ -67,7 +67,7 @@ namespace at_npu
       AclTensorDescMaker() {}
       ~AclTensorDescMaker() = default;
 
-      AclTensorDescMaker &Create(aclDataType dataType, c10::npu::NPUCachingAllocator::NPUStorageDesc storageDesc)
+      AclTensorDescMaker &Create(aclDataType dataType, c10::npu::NPUCachingAllocator::NPUStorageInfo storageDesc)
       {
         auto dims = storageDesc.base_sizes_;
         auto format = storageDesc.origin_format_;
