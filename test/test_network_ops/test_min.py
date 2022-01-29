@@ -55,7 +55,7 @@ class TestMin(TestCase):
     def cpu_op_dim_exec(self, input1, dim, keepdim):
         output1, output2 = torch.min(input1, dim, keepdim)
         output1 = output1.numpy()
-        output2 = output2.int().numpy()  # 这里需要将索引从64位转32位 便于拿去与npu的对比
+        output2 = output2.int().numpy()
         return output1, output2
 
     def npu_op_dim_exec(self, input1, dim, keepdim):
@@ -210,14 +210,14 @@ class TestMin(TestCase):
 
     def test_min_out_result(self, device):
         shape_format = [
-            [[np.float16, 0, [128, 116, 14, 14]], [np.float16, 0, [256, 116, 1, 1]]],
-            [[np.float16, 0, [128, 58, 28, 28]],  [np.float16, 0, [58, 58, 1, 1]]],
-            [[np.float16, 0, [128, 3, 224, 224]], [np.float16, 0, [3, 3, 3]]],
-            [[np.float16, 0, [128, 116, 14, 14]], [np.float16, 0, [128, 116, 14, 14]]],
-            [[np.float32, 0, [256, 128, 7, 7]],   [np.float32, 0, [128, 256, 3, 3]]],
-            [[np.float32, 0, [256, 3, 224, 224]], [np.float32, 0, [3, 3, 7, 7]]],
+            [[np.float16, 0, [19, 16, 14, 14]], [np.float16, 0, [25, 16, 1, 1]]],
+            [[np.float16, 0, [19, 17, 28, 28]],  [np.float16, 0, [17, 17, 1, 1]]],
+            [[np.float16, 0, [19, 3, 22, 22]], [np.float16, 0, [3, 3, 3]]],
+            [[np.float16, 0, [19, 16, 14, 14]], [np.float16, 0, [19, 16, 14, 14]]],
+            [[np.float32, 0, [25, 19, 7, 7]],   [np.float32, 0, [19, 25, 3, 3]]],
+            [[np.float32, 0, [25, 3, 22, 22]], [np.float32, 0, [3, 3, 7, 7]]],
             [[np.float32, 0, [2, 3, 3, 3]],       [np.float32, 0, [3, 1, 3]]],
-            [[np.float32, 0, [128, 232, 7, 7]],   [np.float32, 0, [128, 232, 7, 7]]],
+            [[np.float32, 0, [19, 23, 7, 7]],   [np.float32, 0, [19, 23, 7, 7]]],
         ]
         self.min_out_result_other(shape_format)
 
@@ -239,7 +239,7 @@ class TestMin(TestCase):
     def test_min_shape_format_fp16_2d(self, device):
         format_list = [0, 3]
         keepdim_list = [True, False]
-        shape_format = [[[np.float16, i, [18, 256]], np.random.randint(0, 1), j] for i in format_list for j in
+        shape_format = [[[np.float16, i, [18, 25]], np.random.randint(0, 1), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.min_result(shape_format)
@@ -247,7 +247,7 @@ class TestMin(TestCase):
     def test_min_shape_format_fp32_2d(self, device):
         format_list = [0, 3]
         keepdim_list = [True, False]
-        shape_format = [[[np.float32, i, [18, 256]], np.random.randint(0, 1), j] for i in format_list for j in
+        shape_format = [[[np.float32, i, [18, 25]], np.random.randint(0, 1), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.min_result(shape_format)
@@ -255,7 +255,7 @@ class TestMin(TestCase):
     def test_min_shape_format_fp16_3d(self, device):
         format_list = [0, 3, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float16, i, [18, 256, 64]], np.random.randint(0, 1), j] for i in format_list for j in
+        shape_format = [[[np.float16, i, [18, 25, 15]], np.random.randint(0, 1), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.min_result(shape_format)
@@ -263,7 +263,7 @@ class TestMin(TestCase):
     def test_min_shape_format_fp32_3d(self, device):
         format_list = [0, 3, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float32, i, [18, 256, 64]], np.random.randint(0, 1), j] for i in format_list for j in
+        shape_format = [[[np.float32, i, [18, 25, 15]], np.random.randint(0, 1), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.min_result(shape_format)
@@ -271,7 +271,7 @@ class TestMin(TestCase):
     def test_min_shape_format_fp16_4d(self, device):
         format_list = [0, 4, 3, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float16, i, [18, 256, 64, 34]], np.random.randint(0, 1), j] for i in format_list for j in
+        shape_format = [[[np.float16, i, [18, 25, 15, 16]], np.random.randint(0, 1), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.min_result(shape_format)
@@ -279,7 +279,7 @@ class TestMin(TestCase):
     def test_min_shape_format_fp32_4d(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float32, i, [18, 256, 64, 34]], np.random.randint(0, 1), j] for i in format_list for j in
+        shape_format = [[[np.float32, i, [18, 25, 15, 16]], np.random.randint(0, 1), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.min_result(shape_format)
@@ -302,7 +302,7 @@ class TestMin(TestCase):
     def test_min_dim_shape_format_fp16_2d(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float16, i, [18, 256]], np.random.randint(0, 2), j] for i in format_list for j in
+        shape_format = [[[np.float16, i, [18, 25]], np.random.randint(0, 2), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.min_result_dim(shape_format)
@@ -310,7 +310,7 @@ class TestMin(TestCase):
     def test_min_dim_shape_format_fp32_2d(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float32, i, [18, 256]], np.random.randint(0, 2), j] for i in format_list for j in
+        shape_format = [[[np.float32, i, [18, 25]], np.random.randint(0, 2), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.min_result_dim(shape_format)
@@ -318,7 +318,7 @@ class TestMin(TestCase):
     def test_min_dim_shape_format_fp16_3d(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float16, i, [18, 256, 64]], np.random.randint(0, 3), j] for i in format_list for j in
+        shape_format = [[[np.float16, i, [18, 25, 15]], np.random.randint(0, 3), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.min_result_dim(shape_format)
@@ -326,7 +326,7 @@ class TestMin(TestCase):
     def test_min_dim_shape_format_fp32_3d(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float32, i, [18, 256, 64]], np.random.randint(0, 3), j] for i in format_list for j in
+        shape_format = [[[np.float32, i, [18, 25, 15]], np.random.randint(0, 3), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.min_result_dim(shape_format)
@@ -334,7 +334,7 @@ class TestMin(TestCase):
     def test_min_dim_shape_format_fp16_4d(self, device):
         format_list = [0, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float16, i, [18, 256, 64, 34]], np.random.randint(0, 4), j] for i in format_list for j
+        shape_format = [[[np.float16, i, [18, 25, 15, 16]], np.random.randint(0, 4), j] for i in format_list for j
                         in keepdim_list
                         ]
         self.min_result_dim(shape_format)
@@ -342,7 +342,7 @@ class TestMin(TestCase):
     def test_min_dim_shape_format_fp32_4d(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float32, i, [18, 256, 64, 34]], np.random.randint(0, 4), j] for i in format_list for j
+        shape_format = [[[np.float32, i, [18, 25, 15, 16]], np.random.randint(0, 4), j] for i in format_list for j
                         in keepdim_list
                         ]
         self.min_result_dim(shape_format)
@@ -365,7 +365,7 @@ class TestMin(TestCase):
     def test_min_other_shape_format_fp16_2d(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float16, i, [18, 256]], np.random.randint(0, 2), j] for i in format_list for j in
+        shape_format = [[[np.float16, i, [18, 25]], np.random.randint(0, 2), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.min_result_other(shape_format)
@@ -373,7 +373,7 @@ class TestMin(TestCase):
     def test_min_other_shape_format_fp32_2d(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float32, i, [18, 256]], np.random.randint(0, 2), j] for i in format_list for j in
+        shape_format = [[[np.float32, i, [18, 25]], np.random.randint(0, 2), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.min_result_other(shape_format)
@@ -381,7 +381,7 @@ class TestMin(TestCase):
     def test_min_other_shape_format_fp16_3d(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float16, i, [18, 256, 64]], np.random.randint(0, 3), j] for i in format_list for j in
+        shape_format = [[[np.float16, i, [18, 25, 15]], np.random.randint(0, 3), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.min_result_other(shape_format)
@@ -389,7 +389,7 @@ class TestMin(TestCase):
     def test_min_other_shape_format_fp32_3d(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float32, i, [18, 256, 64]], np.random.randint(0, 3), j] for i in format_list for j in
+        shape_format = [[[np.float32, i, [18, 25, 15]], np.random.randint(0, 3), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.min_result_other(shape_format)
@@ -397,7 +397,7 @@ class TestMin(TestCase):
     def test_min_other_shape_format_fp16_4d(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float16, i, [18, 256, 64, 34]], np.random.randint(0, 4), j] for i in format_list for j
+        shape_format = [[[np.float16, i, [18, 25, 15, 16]], np.random.randint(0, 4), j] for i in format_list for j
                         in keepdim_list
                         ]
         self.min_result_other(shape_format)
@@ -405,7 +405,7 @@ class TestMin(TestCase):
     def test_min_other_shape_format_fp32_4d(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float32, i, [18, 256, 64, 34]], np.random.randint(0, 4), j] for i in format_list for j
+        shape_format = [[[np.float32, i, [18, 25, 15, 16]], np.random.randint(0, 4), j] for i in format_list for j
                         in keepdim_list
                         ]
         self.min_result_other(shape_format)
@@ -413,7 +413,7 @@ class TestMin(TestCase):
     def test_min_dimname_shape_format(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float32, i, [18, 256, 64, 34], ('N', 'C', 'H', 'W')],
+        shape_format = [[[np.float32, i, [18, 25, 15, 16], ('N', 'C', 'H', 'W')],
          np.random.choice(['N', 'C', 'H', 'W']), j] for i in format_list for j
                         in
                         keepdim_list
@@ -423,7 +423,7 @@ class TestMin(TestCase):
     def test_min_dimname_shape_format_fp16(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float16, i, [18, 256, 64, 34], ('N', 'C', 'H', 'W')],
+        shape_format = [[[np.float16, i, [18, 25, 15, 16], ('N', 'C', 'H', 'W')],
          np.random.choice(['N', 'C', 'H', 'W']), j] for i in format_list for j
                         in
                         keepdim_list
@@ -433,7 +433,7 @@ class TestMin(TestCase):
     def test_min_dimname_out_shape_format(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float32, i, [18, 256, 64, 34], ('N', 'C', 'H', 'W')],
+        shape_format = [[[np.float32, i, [18, 25, 15, 16], ('N', 'C', 'H', 'W')],
          np.random.choice(['N', 'C', 'H', 'W']), j] for i in format_list for j
                         in
                         keepdim_list
@@ -443,7 +443,7 @@ class TestMin(TestCase):
     def test_min_dimname_out_shape_format_fp16(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float16, i, [18, 256, 64, 34], ('N', 'C', 'H', 'W')],
+        shape_format = [[[np.float16, i, [18, 25, 15, 16], ('N', 'C', 'H', 'W')],
          np.random.choice(['N', 'C', 'H', 'W']), j] for i in format_list for j
                         in
                         keepdim_list
@@ -468,7 +468,7 @@ class TestMin(TestCase):
     def test_amin_shape_format_fp16_2d(self, device):
         format_list = [0, 3, 4]
         keepdim_list = [True, False]
-        shape_format = [[[np.float16, i, [18, 256]], np.random.randint(0, 2), j] for i in format_list for j in
+        shape_format = [[[np.float16, i, [18, 25]], np.random.randint(0, 2), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.amin_result(shape_format)
@@ -476,7 +476,7 @@ class TestMin(TestCase):
     def test_amin_shape_format_fp32_2d(self, device):
         format_list = [0, 3, 4]
         keepdim_list = [True, False]
-        shape_format = [[[np.float32, i, [18, 256]], np.random.randint(0, 2), j] for i in format_list for j in
+        shape_format = [[[np.float32, i, [18, 25]], np.random.randint(0, 2), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.amin_result(shape_format)
@@ -484,7 +484,7 @@ class TestMin(TestCase):
     def test_amin_shape_format_fp16_3d(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float16, i, [18, 256, 64]], np.random.randint(0, 3), j] for i in format_list for j in
+        shape_format = [[[np.float16, i, [18, 25, 15]], np.random.randint(0, 3), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.amin_result(shape_format)
@@ -492,7 +492,7 @@ class TestMin(TestCase):
     def test_amin_shape_format_fp32_3d(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float32, i, [18, 256, 64]], np.random.randint(0, 3), j] for i in format_list for j in
+        shape_format = [[[np.float32, i, [18, 25, 15]], np.random.randint(0, 3), j] for i in format_list for j in
                         keepdim_list
                         ]
         self.amin_result(shape_format)
@@ -500,7 +500,7 @@ class TestMin(TestCase):
     def test_amin_shape_format_fp16_4d(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float16, i, [18, 256, 64, 34]], np.random.randint(0, 4), j] for i in format_list for j
+        shape_format = [[[np.float16, i, [18, 25, 15, 16]], np.random.randint(0, 4), j] for i in format_list for j
                         in keepdim_list
                         ]
         self.amin_result(shape_format)
@@ -508,7 +508,7 @@ class TestMin(TestCase):
     def test_amin_shape_format_fp32_4d(self, device):
         format_list = [0, 3, 4, 29]
         keepdim_list = [True, False]
-        shape_format = [[[np.float32, i, [18, 256, 64, 34]], np.random.randint(0, 4), j] for i in format_list for j
+        shape_format = [[[np.float32, i, [18, 25, 15, 16]], np.random.randint(0, 4), j] for i in format_list for j
                         in keepdim_list
                         ]
         self.amin_result(shape_format)
