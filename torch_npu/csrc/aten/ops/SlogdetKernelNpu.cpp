@@ -24,6 +24,7 @@ tuple<at::Tensor&, at::Tensor&> slogdet_out_nocheck_npu(
     at::Tensor& sign,
     at::Tensor& y) {
   OpCommand cmd;
+  
   cmd.Name("LogMatrixDeterminant")
       .Input(self)
       .Output(sign)
