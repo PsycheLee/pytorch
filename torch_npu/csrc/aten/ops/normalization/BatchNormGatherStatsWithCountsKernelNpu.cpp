@@ -33,7 +33,7 @@ std::tuple<at::Tensor&, at::Tensor&> batch_norm_gather_stats_with_counts_npu_imp
     const at::Tensor& counts) {
   auto options = self.options();
   auto dimC = self.size(1);
-  at::Tensor meanCp = NPUNativeFunctions::npu_dtype_cast(meanCp, at::kFloat);
+  at::Tensor meanCp = NPUNativeFunctions::npu_dtype_cast(mean, at::kFloat);
   at::Tensor invstdCp = NPUNativeFunctions::npu_dtype_cast(invstd, at::kFloat);
   auto running_mean_dtype = running_mean.scalar_type();
   at::Tensor running_mean_ = (running_mean.defined() ? running_mean.unsqueeze(0) :
