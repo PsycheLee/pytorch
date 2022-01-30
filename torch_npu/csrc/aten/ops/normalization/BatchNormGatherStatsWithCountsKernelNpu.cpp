@@ -39,12 +39,12 @@ std::tuple<at::Tensor&, at::Tensor&> batch_norm_gather_stats_with_counts_npu_imp
   at::Tensor running_mean_ = (running_mean.defined() ? running_mean.unsqueeze(0) :
       NPUNativeFunctions::npu_dtype_cast(NPUNativeFunctions::npu_format_cast(at::native::zeros({1, dimC}, options),
           ACL_FORMAT_ND), at::kFloat));
-  Tensor running_var_ = (running_var.defined() ? running_var.unsqueeze(0) :
+  at::Tensor running_var_ = (running_var.defined() ? running_var.unsqueeze(0) :
       NPUNativeFunctions::npu_dtype_cast(NPUNativeFunctions::npu_format_cast(at::native::ones({1, dimC}, options),
           ACL_FORMAT_ND), at::kFloat));
   at::IntArrayRef axes({0});
   at::Tensor countsTensor;
-  countsTensor = NPUNativeFunctions::npu_dtype_cast(cpuTensor.to(at::kNPU), meanCp.scalar_type());
+  countsTensor = NPUNativeFunctions::npu_dtype_cast(counts.to(at::kNPU), meanCp.scalar_type());
   at::Tensor countsTensorT = NPUNativeFunctions::npu_transpose(countsTensor.unsqueeze(-1), {0, 1});
   at::Tensor countsTensorBroadcast = NPUNativeFunctions::npu_broadcast(countsTensorT, invstd.sizes());
   at::Tensor countsAllSum = OpPreparation::ApplyTensorWithSizes({1, dimC}, meanCp.options());
