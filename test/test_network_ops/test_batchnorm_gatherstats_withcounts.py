@@ -77,10 +77,10 @@ class TestBatchNormGatherStatsWithCounts(TestCase):
             cpu_input1, npu_input1fp16 = create_common_tensor(item[0], 1, 10)
             if item[1][0] == np.float32:
                 npu_input1fp32 = npu_input1fp16.float()
-            npu_mean = create_common_tensor(item[1], 0, 1)
-            npu_invstd = create_common_tensor(item[2], 0, 1)
-            npu_running_mean = create_common_tensor(item[3], 0, 1)
-            npu_running_invstd = create_common_tensor(item[4], 0, 1)
+            cpu_mean, npu_mean = create_common_tensor(item[1], 0, 1)
+            cpu_invstd, npu_invstd = create_common_tensor(item[2], 0, 1)
+            cpu_running_mean, npu_running_mean = create_common_tensor(item[3], 0, 1)
+            cpu_running_invstd, npu_running_invstd = create_common_tensor(item[4], 0, 1)
 
             if item[1][0] == np.float16:
                 cuda_output = self.expect_cuda_out_fp16()
