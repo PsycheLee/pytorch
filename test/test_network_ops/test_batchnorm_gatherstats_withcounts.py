@@ -43,7 +43,7 @@ class TestBatchNormGatherStatsWithCounts(TestCase):
         npu_format = item[1]
         shape = item[2]
         data = [4, 5, 6, 4]
-        input1 = np.array(date).astype(dtype)
+        input1 = np.array(data).astype(dtype)
         npu_counts = torch.from_numpy(input1).to("npu:0")
         if npu_format != -1:
             npu_counts = npu_counts.npu_format_cast(npu_format)
@@ -54,7 +54,7 @@ class TestBatchNormGatherStatsWithCounts(TestCase):
         npu_format = item[1]
         shape = item[2]
         data = [4, 5, 3, 2]
-        input1 = np.array(date).astype(dtype)
+        input1 = np.array(data).astype(dtype)
         npu_counts = torch.from_numpy(input1).to("npu:0")
         if npu_format != -1:
             npu_counts = npu_counts.npu_format_cast(npu_format)
