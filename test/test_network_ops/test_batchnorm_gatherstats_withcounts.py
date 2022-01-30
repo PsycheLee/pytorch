@@ -38,15 +38,42 @@ class TestBatchNormGatherStatsWithCounts(TestCase):
         out_invstd = npu_invstd.cpu().numpy()
         return out_mean, out_invstd
 
+    def create_counts_tensor32(self, item):
+        dtype = item[0]
+        npu_format = item[1]
+        shape = item[2]
+        data = [4, 5, 6, 4]
+        input1 = np.array(date).astype(dtype)
+        npu_counts = torch.from_numpy(input1).to("npu:0")
+        if npu_format != -1:
+            npu_counts = npu_counts.npu_format_cast(npu_format)
+        return npu_counts
+
+    def create_counts_tensor16(self, item):
+        dtype = item[0]
+        npu_format = item[1]
+        shape = item[2]
+        data = [4, 5, 3, 2]
+        input1 = np.array(date).astype(dtype)
+        npu_counts = torch.from_numpy(input1).to("npu:0")
+        if npu_format != -1:
+            npu_counts = npu_counts.npu_format_cast(npu_format)
+        return npu_counts
+
     def test_batch_norm_gather_stats_with_counts(self, device):
         shape_format = [
             [[np.float16, -1, [2, 3, 12, 12]], [np.float32, -1, [4, 3]], [np.float32, -1, [4, 3]], \
-                    [np.float32, -1, [3]], [np.float32, -1, [3]], 1e-3, 1e-5, [np.float32, -1, [4, 5, 6, 4]]],
+                    [np.float32, -1, [3]], [np.float32, -1, [3]], 1e-3, 1e-5, [np.float32, -1, [4]], 0],
             [[np.float16, -1, [16, 3, 12, 12]], [np.float16, -1, [4, 3]], [np.float16, -1, [4, 3]], \
-                    [np.float16, -1, [3]], [np.float16, -1, [3]], 1e-2, 1e-4, [np.float16, -1, [4, 5, 3, 2]]],
+                    [np.float16, -1, [3]], [np.float16, -1, [3]], 1e-2, 1e-4, [np.float16, -1, [4]], 1],
         ]
+
         for item in shape_format:
-            assert len(item[-1]) == item[1][-1][0]
+            if item[8] == 0:
+                npu_counts = self.create_counts_tensor32(item[7])
+            else:
+                npu_counts = self.create_counts_tensor16(item[7])
+            assert len(item[-2][2][0]) == item[1][-1][0]
             cpu_input1, npu_input1fp16 = create_common_tensor(item[0], 1, 10)
             if item[1][0] == np.float32:
                 npu_input1fp32 = npu_input1fp16.float()
@@ -54,21 +81,20 @@ class TestBatchNormGatherStatsWithCounts(TestCase):
             cpu_invstd, npu_invstd = create_common_tensor(item[2], 0, 1)
             cpu_running_mean, npu_running_mean = create_common_tensor(item[3], 0, 1)
             cpu_running_invstd, npu_running_invstd = create_common_tensor(item[4], 0, 1)
-            cpu_counts, npu_counts = create_common_tensor(item[7], 0, 1)
 
             if item[1][0] == np.float16:
                 cuda_output = self.expect_cuda_out_fp16()
             else:
                 cuda_output = self.expect_cuda_out_fp32()
 
-            npu_outputfp16 = self.npu_op_exec(npu_input1fp16, npu_mean, npu_invstd, npu_running_mean, npu_running_invstd, item[-3], item[-2], npu_counts)
+            npu_outputfp16 = self.npu_op_exec(npu_input1fp16, npu_mean, npu_invstd, npu_running_mean, npu_running_invstd, item[-4], item[-3], npu_counts)
             self.assertRtolEqual(npu_outputfp16[0], cuda_output[0])
             self.assertRtolEqual(npu_outputfp16[1], cuda_output[1])
             self.assertRtolEqual(npu_running_mean.cpu().numpy(), cuda_output[2])
             self.assertRtolEqual(npu_running_invstd.cpu().numpy(), cuda_output[3])
 
             if item[1][0] == np.float32:
-                npu_outputfp32 = self.npu_op_exec(npu_input1fp32, npu_mean, npu_invstd, npu_running_mean, npu_running_invstd, item[-3], item[-2], npu_counts)
+                npu_outputfp32 = self.npu_op_exec(npu_input1fp32, npu_mean, npu_invstd, npu_running_mean, npu_running_invstd, item[-4], item[-3], npu_counts)
                 self.assertRtolEqual(npu_outputfp32[0], cuda_output[0])
                 self.assertRtolEqual(npu_outputfp32[1], cuda_output[1]
 

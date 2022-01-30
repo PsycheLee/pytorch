@@ -33,12 +33,9 @@ std::tuple<at::Tensor&, at::Tensor&> batch_norm_gather_stats_with_counts_npu_imp
     const at::Tensor& counts) {
   auto options = self.options();
   auto dimC = self.size(1);
-
   at::Tensor meanCp = NPUNativeFunctions::npu_dtype_cast(meanCp, at::kFloat);
   at::Tensor invstdCp = NPUNativeFunctions::npu_dtype_cast(invstd, at::kFloat);
-
   auto running_mean_dtype = running_mean.scalar_type();
-
   at::Tensor running_mean_ = (running_mean.defined() ? running_mean.unsqueeze(0) :
       NPUNativeFunctions::npu_dtype_cast(NPUNativeFunctions::npu_format_cast(at::native::zeros({1, dimC}, options),
       ACL_FORMAT_ND), at::kFloat));
@@ -46,23 +43,24 @@ std::tuple<at::Tensor&, at::Tensor&> batch_norm_gather_stats_with_counts_npu_imp
       NPUNativeFunctions::npu_dtype_cast(NPUNativeFunctions::npu_format_cast(at::native::ones({1, dimC}, options),
       ACL_FORMAT_ND), at::kFloat));
   at::IntArrayRef axes({0});
-  at::Tensor countsT = NPUNativeFunctions::npu_transpose(counts.unsqueeze(-1), {0, 1});
-  at::Tensor countsBroadcast = NPUNativeFunctions::npu_broadcast(countsT, invstd.sizes());
-
+  at::Tensor countsTensor;
+  countsTensor = NPUNativeFunctions::npu_dtype_cast(cpuTensor.to(at::kNPU), meanCp.scalar_type());
+  at::Tensor countsTensorT = NPUNativeFunctions::npu_transpose(countsTensor.unsqueeze(-1), {0, 1});
+  at::Tensor countsTensorBroadcast = NPUNativeFunctions::npu_broadcast(countsTensorT, invstd.sizes());
   at::Tensor countsAllSum = OpPreparation::ApplyTensorWithSizes({1, dimC}, meanCp.options());
   OpCommand cmd1;
   cmd1.Name("ReduceSum")
-      .Input(countsBroadcast)
+      .Input(countsTensorBroadcast)
       .Input(axes, at::kInt)
       .Attr("keep_dims", true)
       .Output(countsAllSum)
       .Run();
 
-  at::Tensor countsAllSumBroadcast = countsAllSum.expand(countsBroadcast.sizes());
+  at::Tensor countsAllSumBroadcast = countsAllSum.expand(countsTensorBroadcast.sizes());
   OpCommand cmd2;
   cmd2.Name("ReduceMeanWithCount")
       .Input(meanCp)
-      .Input(countsBroadcast)
+      .Input(countsTensorBroadcast)
       .Input(countsAllSumBroadcast)
       .Output(mean_all)
       .Attr("axes", axes)
@@ -74,7 +72,7 @@ std::tuple<at::Tensor&, at::Tensor&> batch_norm_gather_stats_with_counts_npu_imp
   cmd3.Name("SyncBatchNormGatherStatsWithCounts")
       .Input(meanCp)
       .Input(invstdCp)
-      .Input(countsBroadcast)
+      .Input(countsTensorBroadcast)
       .Input(meanBroadcast)
       .Input(countsAllSum)
       .Input(running_var_)
