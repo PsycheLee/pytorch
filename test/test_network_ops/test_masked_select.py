@@ -24,20 +24,20 @@ from torch_npu.testing.common_device_type import instantiate_device_type_tests
 from torch_npu.testing.util_test import create_common_tensor
 
 class TestMaskedSelect(TestCase):
-    def cpu_op_exec(self, input, mask):
-        output = torch.masked_select(input, mask)
+    def cpu_op_exec(self, input1, mask):
+        output = torch.masked_select(input1, mask)
         output = output.numpy()
         return output
 
-    def npu_op_exec(self, input, mask):
+    def npu_op_exec(self, input1, mask):
         mask = mask.to("npu")
-        output = torch.masked_select(input, mask)
+        output = torch.masked_select(input1, mask)
         output = output.to("cpu")
         output = output.numpy()
         return output
 
-    def npu_op_exec_out(self, input, mask, output):
-        output = torch.masked_select(input, mask, out=output)
+    def npu_op_exec_out(self, input1, mask, output):
+        output = torch.masked_select(input1, mask, out=output)
         return output.detach().to("cpu").numpy()
 
     def test_maskedselect_out_result(self, device):
@@ -57,8 +57,8 @@ class TestMaskedSelect(TestCase):
             cpu_input3, npu_input3 = create_common_tensor(item[1], -2, 2)
             if cpu_input1.dtype == torch.float16:
                 cpu_input1 = cpu_input1.to(torch.float32)
-            cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2.to(torch.int32)>0)
-            npu_output = self.npu_op_exec_out(npu_input1, npu_input2.to(torch.int32)>0, npu_input3)
+            cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2.to(torch.int32) > 0)
+            npu_output = self.npu_op_exec_out(npu_input1, npu_input2.to(torch.int32) > 0, npu_input3)
             cpu_output = cpu_output.astype(npu_output.dtype)
             self.assertRtolEqual(cpu_output, npu_output)
 
