@@ -75,7 +75,7 @@ at::Tensor& NPUNativeFunctions::masked_select_out(
       .Call(result);
 
   if (result.scalar_type() != self.scalar_type()) {
-    result = result.npu_dtype_cast(at::ScalarType::Half);
+    result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Half);
   }
   return result;
 }
