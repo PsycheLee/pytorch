@@ -12,11 +12,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
+#include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
-namespace at {
+namespace at_npu {
 namespace native {
 
 at::Tensor& bitwise_and_out_npu_nocheck(
@@ -36,10 +36,7 @@ at::Tensor& bitwise_and_out_npu_nocheck(
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::bitwise_and_out_npu(
-    at::Tensor& result,
-    const at::Tensor& self,
-    const at::Scalar other) {
+at::Tensor & NPUNativeFunctions::bitwise_and_out(const at::Tensor & self, at::Scalar other, at::Tensor & result) {
   OpPreparation::CheckOut(
       {self},
       result,
@@ -58,9 +55,9 @@ at::Tensor& bitwise_and_out_npu_nocheck(
     const at::Tensor& other) {
   auto unified_result = OpPreparation::binary_op_check(result, self, other, true);
   if (other.dim() == 0 && !other.is_npu()) {
-    bitwise_and_out_npu(result, self, other.item());
+    NPUNativeFunctions::bitwise_and_out(self, other.item(), result);
   } else if (self.dim() == 0 && !self.is_npu()) {
-    bitwise_and_out_npu(result, other, self.item());
+    NPUNativeFunctions::bitwise_and_out(other, self.item(), result);
   } else {
     // executing the NPU operator
     string real_op_name = (self.dtype() == at::ScalarType::Bool) ? "LogicalAnd" : "BitwiseAnd";
@@ -77,10 +74,7 @@ at::Tensor& bitwise_and_out_npu_nocheck(
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::bitwise_and_out_npu(
-    at::Tensor& result,
-    const at::Tensor& self,
-    const at::Tensor& other) {
+at::Tensor & NPUNativeFunctions::bitwise_and_out(const at::Tensor & self, const at::Tensor & other, at::Tensor & result) {
   bool isSelfWrapped = CalcuOpUtil::is_scalar_wrapped_to_tensor(self);
 
   at::Tensor outputTensor;
@@ -104,7 +98,7 @@ at::Tensor& NPUNativeFunctions::bitwise_and_out_npu(
   return result;
 }
 
-at::Tensor NPUNativeFunctions::bitwise_and_npu(const at::Tensor& self, const at::Tensor& other) {
+at::Tensor NPUNativeFunctions::bitwise_and(const at::Tensor& self, const at::Tensor& other) {
   // calculate the output size
   bool isSelfWrapped = CalcuOpUtil::is_scalar_wrapped_to_tensor(self);
 
@@ -129,7 +123,7 @@ at::Tensor NPUNativeFunctions::bitwise_and_npu(const at::Tensor& self, const at:
   return result;
 }
 
-at::Tensor NPUNativeFunctions::bitwise_and_npu(const at::Tensor& self, at::Scalar other) {
+at::Tensor NPUNativeFunctions::bitwise_and(const at::Tensor& self, at::Scalar other) {
   // calculate the output size
   auto outputSize = input_same_output_size(self);
 
@@ -143,7 +137,7 @@ at::Tensor NPUNativeFunctions::bitwise_and_npu(const at::Tensor& self, at::Scala
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::bitwise_and_npu_(at::Tensor& self, const at::Tensor& other) {
+at::Tensor& NPUNativeFunctions::bitwise_and_(at::Tensor& self, const at::Tensor& other) {
   c10::SmallVector<at::Tensor, N> inputs = {self, other};
   c10::SmallVector<at::Tensor, N> outputs = {self};
   CalcuOpUtil::check_memory_over_laps(inputs, outputs);
@@ -159,7 +153,7 @@ at::Tensor& NPUNativeFunctions::bitwise_and_npu_(at::Tensor& self, const at::Ten
   return self;
 }
 
-at::Tensor& NPUNativeFunctions::bitwise_and_npu_(at::Tensor& self, at::Scalar other) {
+at::Tensor& NPUNativeFunctions::bitwise_and_(at::Tensor& self, at::Scalar other) {
   if (!NpuUtils::check_match(&self)) {
     at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
     at::Tensor result = bitwise_and_out_npu_nocheck(contiguousSelf, contiguousSelf, other);
