@@ -34,7 +34,7 @@ at::Tensor& masked_select_out_npu_nocheck(
     const at::Tensor& mask) {
   at::Tensor maskBool = mask;
   if (!(mask.dtype() == at::kBool)) {
-    maskBool = mask.to(at::kBool);
+    maskBool = NPUNativeFunctions::npu_dtype_cast(mask, at::kBool);
   }
 
   OpCommand cmd;
@@ -56,9 +56,9 @@ at::Tensor& NPUNativeFunctions::masked_select_out(
   if (maskCast.sizes() != dtypeCastOfSelf.sizes()) {
     maskCast = NPUNativeFunctions::npu_broadcast(mask, dtypeCastOfSelf.sizes());
   }
-  if (dtypeCastOfSelf.scalar_type() == ScalarType::Half) {
+  if (dtypeCastOfSelf.scalar_type() == at::ScalarType::Half) {
     dtypeCastOfSelf = NPUNativeFunctions::npu_dtype_cast(dtypeCastOfSelf, at::ScalarType::Float);
-    result = result.to(ScalarType::Float);
+    result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Float);
   }
   auto outputSize = masked_select_npu_output_size(dtypeCastOfSelf, maskCast);
 
@@ -75,7 +75,7 @@ at::Tensor& NPUNativeFunctions::masked_select_out(
       .Call(result);
 
   if (result.scalar_type() != self.scalar_type()) {
-    result = result.npu_dtype_cast(ScalarType::Half);
+    result = result.npu_dtype_cast(at::ScalarType::Half);
   }
   return result;
 }
@@ -88,7 +88,7 @@ at::Tensor NPUNativeFunctions::masked_select(
   if (maskCast.sizes() != dtypeCastOfSelf.sizes()) {
     maskCast = NPUNativeFunctions::npu_broadcast(mask, dtypeCastOfSelf.sizes());
   }
-  if (dtypeCastOfSelf.scalar_type() == ScalarType::Half) {
+  if (dtypeCastOfSelf.scalar_type() == at::ScalarType::Half) {
     dtypeCastOfSelf = NPUNativeFunctions::npu_dtype_cast(dtypeCastOfSelf, at::ScalarType::Float);
   }
   auto outputSize = masked_select_npu_output_size(dtypeCastOfSelf, maskCast);
