@@ -108,9 +108,7 @@ class TestMaskedSelect(TestCase):
         dtype_list = [np.int32, np.int64]
         format_list = [0]
         shape_list = [[3, 4, 5]]
-        shape_format = [
-            [i, j, k] for i in dtype_list for j in format_list for k in shape_list
-        ]
+
         mask = torch.tensor([[
          [ True, False,  True,  True, False],
          [ True, False, False,  True, False],
@@ -127,6 +125,9 @@ class TestMaskedSelect(TestCase):
          [False,  True, False,  True, False],
          [False,  True,  True, False, False]]])
 
+        shape_format = [
+            [i, j, k] for i in dtype_list for j in format_list for k in shape_list
+        ]
         for item in shape_format:
             cpu_input, npu_input = create_common_tensor(item, 0, 100)
             cpu_output = self.cpu_op_exec(cpu_input, mask)
