@@ -18,21 +18,7 @@ import torch
 import numpy as np
 import os
 
-threshold = 1.e-4
-threshold2 = 1.e-3
-
-npu_device = os.environ.get('SET_NPU_DEVICE')
-if npu_device is None:
-    npu_device = "npu:0"
-else:
-    npu_device = f"npu:{npu_device}"
-torch.npu.set_device(npu_device)
-print(f"Your device is {npu_device}")
-
-threshold = 1.e-4
-threshold2 = 1.e-3
-
-UT_FAST_MODE = os.getenv('UT_FAST_MODE') == '1' 
+UT_FAST_MODE = os.getenv('UT_FAST_MODE') == '1'
 
 def create_common_tensor(item, minValue, maxValue):
     dtype = item[0]
@@ -40,7 +26,7 @@ def create_common_tensor(item, minValue, maxValue):
     shape = item[2]
     input1 = np.random.uniform(minValue, maxValue, shape).astype(dtype)
     cpu_input = torch.from_numpy(input1)
-    npu_input = torch.from_numpy(input1).to(npu_device)
+    npu_input = torch.from_numpy(input1).npu()
     if npu_format != -1:
         npu_input = npu_input.npu_format_cast(npu_format)
     return cpu_input, npu_input
@@ -77,10 +63,10 @@ def __generate_2args_broadcast_cases():
     Y = np.random.rand(1, 1, 1).astype(np.float32)
 
     cpu_x = torch.from_numpy(X)
-    npu_x = torch.from_numpy(X).to(npu_device)
+    npu_x = torch.from_numpy(X).npu()
 
     cpu_y = torch.from_numpy(Y)
-    npu_y = torch.from_numpy(Y).to(npu_device)
+    npu_y = torch.from_numpy(Y).npu()
 
     yield cpu_x, cpu_y, npu_x, npu_y
 
@@ -89,10 +75,10 @@ def __generate_2args_broadcast_cases():
     Y = np.random.rand(4, 5).astype(np.float32)
 
     cpu_x = torch.from_numpy(X)
-    npu_x = torch.from_numpy(X).to(npu_device)
+    npu_x = torch.from_numpy(X).npu()
 
     cpu_y = torch.from_numpy(Y)
-    npu_y = torch.from_numpy(Y).to(npu_device)
+    npu_y = torch.from_numpy(Y).npu()
 
     yield cpu_x, cpu_y, npu_x, npu_y
 
@@ -123,7 +109,7 @@ def create_dtype_tensor(shape, dtype, npu_format=-1, min_value=-5, max_value=5, 
         x = np.where(x != 0, x, ones)
 
     cpu_input = torch.from_numpy(x)
-    npu_input = torch.from_numpy(x).to(npu_device)
+    npu_input = torch.from_numpy(x).npu()
     if npu_format != -1 and (dtype in [torch.float, torch.half]):
         npu_input = npu_input.npu_format_cast(npu_format)
     return cpu_input, npu_input
