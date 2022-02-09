@@ -77,13 +77,7 @@ at::Tensor& NPUNativeFunctions::masked_select_out(
   if (result.scalar_type() != self.scalar_type()) {
     result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Half);
   }
-  /*if (!NpuUtils::check_match(&result)) {
-    at::Tensor contiguousResult = NpuUtils::format_contiguous(result);
-    masked_select_out_npu_nocheck(contiguousResult, self, mask);
-    NpuUtils::format_fresh_view(result, contiguousResult);
-  } else {
-    masked_select_out_npu_nocheck(result, self, mask);
-  }*/
+
   return result;
 }
 
