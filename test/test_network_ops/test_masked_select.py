@@ -111,21 +111,6 @@ class TestMaskedSelect(TestCase):
         shape_format = [
             [i, j, k] for i in dtype_list for j in format_list for k in shape_list
         ]
-        mask = torch.tensor([
-        [[ True, False,  True,  True, False],
-         [ True, False, False,  True, False],
-         [False, False, False, False, False],
-         [ True, False, False, False, False]],
-
-        [[ True, False, False, False,  True],
-         [False,  True, False,  True,  True],
-         [False,  True, False,  True,  True],
-         [False, False, False, False, False]],
-
-        [[False,  True,  True, False,  True],
-         [False,  True,  True,  True,  True],
-         [False,  True, False,  True, False],
-         [False,  True,  True, False, False]]])
 
         for item in shape_format:
             cpu_input, npu_input = create_common_tensor(item, 0, 100)
