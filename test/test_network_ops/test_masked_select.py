@@ -23,7 +23,7 @@ from torch_npu.testing.common_device_type import instantiate_device_type_tests
 from torch_npu.testing.util_test import create_common_tensor
 
 class TestMaskedSelect(TestCase):
-    mask = torch.tensor([[
+    Tensor mask = torch.tensor([[
          [ True, False,  True,  True, False],
          [ True, False, False,  True, False],
          [False, False, False, False, False],
