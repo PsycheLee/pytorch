@@ -30,12 +30,12 @@ at::Tensor& one_hot_out_npu(
     at::Scalar off_value) {
   at::Tensor on_tmp = OpPreparation::ApplyTensor(
       {1},
-      self.options().dtype(ScalarType::Float),
+      self.options().dtype(at::ScalarType::Float),
       self)
       .fill_(on_value);
   at::Tensor off_tmp = OpPreparation::ApplyTensor(
       {1},
-      self.options().dtype(ScalarType::Float),
+      self.options().dtype(at::ScalarType::Float),
       self)
       .fill_(off_value);
   OpCommand cmd;
@@ -61,7 +61,7 @@ at::Tensor NPUNativeFunctions::npu_one_hot(
 
   at::Tensor result = OpPreparation::ApplyTensor(
       outputSize,
-      self.options().dtype(ScalarType::Float),
+      self.options().dtype(at::ScalarType::Float),
       self);
   one_hot_out_npu(result, self, axis, depth, on_value, off_value);
 
