@@ -14,6 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from unittest import makeSuite
 import torch
 import torch_npu
 import numpy as np
@@ -23,7 +24,8 @@ from torch_npu.testing.common_device_type import instantiate_device_type_tests
 from torch_npu.testing.util_test import create_common_tensor
 
 class TestMaskedSelect(TestCase):
-    Tensor mask = torch.tensor([[
+    def get_mask(self):
+        mask = torch.tensor([[
          [ True, False,  True,  True, False],
          [ True, False, False,  True, False],
          [False, False, False, False, False],
@@ -38,6 +40,7 @@ class TestMaskedSelect(TestCase):
          [False,  True,  True,  True,  True],
          [False,  True, False,  True, False],
          [False,  True,  True, False, False]]])
+        return mask
 
     def cpu_op_exec(self, input1, mask):
         output = torch.masked_select(input1, mask)
@@ -97,6 +100,7 @@ class TestMaskedSelect(TestCase):
         shape_format = [
             [np.float32, i, j] for i in format_list for j in shape_list
         ]
+        mask = self.get_mask()
 
         for item in shape_format:
             cpu_input, npu_input = create_common_tensor(item, 0, 100)
@@ -111,7 +115,8 @@ class TestMaskedSelect(TestCase):
         shape_format = [
             [i, j, k] for i in dtype_list for j in format_list for k in shape_list
         ]
-
+        mask = self.get_mask()
+        
         for item in shape_format:
             cpu_input, npu_input = create_common_tensor(item, 0, 100)
             cpu_output = self.cpu_op_exec(cpu_input, mask)
