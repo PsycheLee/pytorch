@@ -660,12 +660,9 @@ namespace at_npu
       std::vector<string> opt_patterns{"reshape", "slice"};
       if (TransContiguous::CanOptimize(src, opt_patterns))
       {
-        if (try_to_optimize_copy_with_any_format(formatSelf, src))
-        {
-          auto formatTempTensor =
-              TransContiguous::ContiguousOptimizeWithAnyFormat(src, opt_patterns);
-          return formatTempTensor.value();
-        }
+        auto formatTempTensor =
+            TransContiguous::ContiguousOptimizeWithAnyFormat(src, opt_patterns);
+        return formatTempTensor.value();
       }
       else
       {
