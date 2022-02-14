@@ -14,9 +14,10 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <torch/csrc/autograd/custom_function.h>
+
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include <torch/csrc/autograd/custom_function.h>
 
 namespace at_npu {
 namespace native {
@@ -24,7 +25,7 @@ using torch::autograd::Function;
 using torch::autograd::AutogradContext;
 using tensor_list = std::vector<at::Tensor>;
 
-at::Tensor NPUNativeFunctions::npu_confusion_transpose(
+at::Tensor confusion_transpose_npu(
     const at::Tensor& self,
     at::IntArrayRef perm,
     at::IntArrayRef shape,
@@ -72,7 +73,7 @@ at::Tensor NPUNativeFunctions::npu_confusion_transpose_backward(
     temp_perm[perm[i]] = i;
   }
   vec_perm = std::vector<int64_t>(temp_perm, temp_perm+perm_len);
-  perm = IntArrayRef(vec_perm);
+  perm = at::IntArrayRef(vec_perm);
 
   at::Tensor result = OpPreparation::ApplyTensor(grad, shape);
 
@@ -99,7 +100,7 @@ public:
     ctx->saved_data["shape"] = self.sizes();
     ctx->saved_data["transpose_first"] = !transpose_first;
     at::AutoNonVariableTypeMode g;
-    return NPUNativeFunctions::npu_confusion_transpose(self, perm, shape, transpose_first);
+    return confusion_transpose_npu(self, perm, shape, transpose_first);
   }
 
   static tensor_list backward(AutogradContext *ctx,
@@ -117,7 +118,7 @@ public:
   }
 };
 
-at::Tensor npu_confusion_transpose_autograd(const at::Tensor& self,
+at::Tensor NPUNativeFunctions::npu_confusion_transpose(const at::Tensor& self,
     at::IntArrayRef perm,
     at::IntArrayRef shape,
     bool transpose_first) {
