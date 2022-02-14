@@ -26,7 +26,8 @@ import torch_npu._C
 
 from .version import __version__ as __version__
 
-__all__ = []
+__all__ = ["save", "load"]
+from .utils.serialization import (save, load)
 
 
 for name in dir(torch_npu._C._VariableFunctions):
