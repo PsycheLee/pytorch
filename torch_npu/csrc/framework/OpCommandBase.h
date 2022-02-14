@@ -72,6 +72,15 @@ namespace at_npu
         return static_cast<Derived &>(*this);
       }
 
+      Derived &InputWithoutContiguous(
+          const Tensor &input,
+          const string &descName = "",
+          const optional<aclFormat> &sensitive_format = nullopt,
+          const string &realData = "")
+      {
+        return AddTensorInput(const_cast<Tensor &>(input), ScalarType::Undefined, descName, realData);
+      }
+
       Derived &Input()
       {
         return AddNoneTensor();
