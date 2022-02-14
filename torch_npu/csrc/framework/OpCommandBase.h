@@ -78,7 +78,7 @@ namespace at_npu
           const optional<aclFormat> &sensitive_format = nullopt,
           const string &realData = "")
       {
-        return AddTensorInput(const_cast<Tensor &>(input), ScalarType::Undefined, descName, realData);
+        return AddTensorInput(const_cast<at::Tensor &>(input), at::ScalarType::Undefined, descName, realData);
       }
 
       Derived &Input()
