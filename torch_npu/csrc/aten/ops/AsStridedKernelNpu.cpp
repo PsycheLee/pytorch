@@ -38,11 +38,11 @@ at::Tensor& stride_copy_out_npu_nocheck(
 }
 
 at::Tensor& NPUNativeFunctions::npu_stride_copy_out(
-    at::Tensor& result,
     const at::Tensor& self,
     at::IntArrayRef shape,
     at::IntArrayRef stride,
-    at::Scalar storage_offset) {
+    at::Scalar storage_offset,
+    at::Tensor& result) {
   stride_copy_out_npu_nocheck(result, self, shape, stride, storage_offset);
   return result;
 }
