@@ -75,7 +75,7 @@ namespace at_npu
       Derived &InputWithoutContiguous(
           const at::Tensor &input,
           const string &descName = "",
-          const optional<aclFormat> &sensitive_format = nullopt,
+          const c10::optional<aclFormat> &sensitive_format = nullopt,
           const string &realData = "")
       {
         return AddTensorInput(const_cast<at::Tensor &>(input), at::ScalarType::Undefined, descName, realData);
