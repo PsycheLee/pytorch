@@ -17,10 +17,12 @@
 #define __PULGIN_NATIVE_UTILS_OP_PARAM_MAKER__
 
 #include <c10/npu/NPUStream.h>
+#include <c10/npu/NPUCachingAllocator.h>
 
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #include "torch_npu/csrc/framework/NPUDefine.h"
+#include "torch_npu/csrc/core/tensor_impl.h"
 
 namespace at_npu
 {
@@ -65,7 +67,7 @@ namespace at_npu
       AclTensorDescMaker() {}
       ~AclTensorDescMaker() = default;
 
-      AclTensorDescMaker &Create(aclDataType dataType, c10::NPUStorageDesc storageDesc)
+      AclTensorDescMaker &Create(aclDataType dataType, c10::npu::NPUCachingAllocator::NPUStorageInfo storageDesc)
       {
         auto dims = storageDesc.base_sizes_;
         auto format = storageDesc.origin_format_;

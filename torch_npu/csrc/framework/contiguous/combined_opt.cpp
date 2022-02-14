@@ -18,6 +18,7 @@
 #include <ATen/NamedTensorUtils.h>
 #include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
+#include "torch_npu/csrc/core/tensor_impl.h"
 
 namespace at_npu
 {
@@ -50,10 +51,10 @@ namespace at_npu
         {
           RECORD_FUNCTION("npuCombined", std::vector<c10::IValue>({src}));
           // Record src infos for recovering after trans-contiguous
-          const auto &src_npu_desc = src.storage().get_npu_desc();
+          const auto* src_npu_desc = torch_npu::NPUTensorImpl::GetStorageInfo(src);
 
           // Construct base tensor(contiguous)
-          at::Tensor base_tensor = at::empty(src_npu_desc.base_sizes_, src.options());
+          at::Tensor base_tensor = at::empty(src_npu_desc->base_sizes_, src.options());
           base_tensor.set_(src.storage());
 
           // Reconstruct combined discontiguous tensor ==trans==> contiguous tensor
@@ -61,7 +62,7 @@ namespace at_npu
               combined_to_contiguous(base_tensor, self, viewInfos, viewOffsets);
 
           // Recover modified tensor infos of src after trans-contiguous
-          StorageDescHelper::CopyDesc(base_tensor, src_npu_desc);
+          StorageDescHelper::CopyDesc(base_tensor, *src_npu_desc);
           return contiguousOrNot;
         }
         return false;
@@ -88,10 +89,10 @@ namespace at_npu
         {
           return false;
         }
-        auto npu_desc = tensor.storage().get_npu_desc();
+        auto* npu_desc = torch_npu::NPUTensorImpl::GetStorageInfo(tensor);
 
-        if ((at::prod_intlist(tensor.sizes()) != at::prod_intlist(npu_desc.base_sizes_)) ||
-            (tensor.storage_offset() != npu_desc.base_offset_))
+        if ((at::prod_intlist(tensor.sizes()) != at::prod_intlist(npu_desc->base_sizes_)) ||
+            (tensor.storage_offset() != npu_desc->base_offset_))
         {
           return false;
         }
@@ -153,7 +154,7 @@ namespace at_npu
               return false;
             }
             // Avoid combined-cases such as squeeze+indexing at the first axis.
-            if (tensor.strides()[0] != tensor.storage().get_npu_desc().base_strides_[0])
+            if(tensor.strides()[0] != torch_npu::NPUTensorImpl::GetStorageInfo(tensor)->base_strides_[0])
             {
               return false;
             }
@@ -166,7 +167,7 @@ namespace at_npu
       {
         // tensors with reduced numel will be taken into consideration.
         if (at::prod_intlist(tensor.sizes()) <
-            at::prod_intlist(tensor.storage().get_npu_desc().base_sizes_))
+            at::prod_intlist(torch_npu::NPUTensorImpl::GetStorageInfo(tensor)->base_sizes_))
         {
           for (auto i = 0; i < tensor.sizes().size() - 2; i++)
           {
@@ -192,8 +193,8 @@ namespace at_npu
           FormatShape &infer_stride,
           int64_t &infer_offset)
       {
-        auto base_sizes = src.storage().get_npu_desc().base_sizes_;
-        auto base_strides = src.storage().get_npu_desc().base_strides_;
+        auto base_sizes = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_sizes_;
+        auto base_strides = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_strides_;
         auto view_sizes = array_to_small_vector(src.sizes());
         auto view_strides = array_to_small_vector(src.strides());
 
@@ -343,7 +344,6 @@ namespace at_npu
         {
           return false;
         }
-        auto tensor_desc = tensor.storage().get_npu_desc();
         c10::SmallVector<FormatShape, 2> view_info_part;
         view_info_part.emplace_back(array_to_small_vector(tensor.sizes()));
         view_info_part.emplace_back(array_to_small_vector(tensor.strides()));
@@ -366,8 +366,8 @@ namespace at_npu
           return false;
         }
 
-        auto combined_base_sizes = src.storage().get_npu_desc().base_sizes_;
-        auto combined_base_strides = src.storage().get_npu_desc().base_strides_;
+        auto combined_base_sizes = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_sizes_;
+        auto combined_base_strides = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_strides_;
 
         // Key infos that should be inferred.
         FormatShape infer_size;
@@ -501,7 +501,7 @@ namespace at_npu
             auto contiguous_src = at::empty_with_format(
                 src.sizes(),
                 src.options(),
-                src.storage().get_npu_desc().npu_format_);
+                torch_npu::NPUTensorImpl::GetStorageInfo(src)->npu_format_);
             return (
                 copy_optimize_contiguous_by_given_cases(
                     src, contiguous_src, optimizations_first) &&

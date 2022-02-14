@@ -16,7 +16,7 @@
 #include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-
+#include "torch_npu/csrc/core/tensor_impl.h"
 namespace at_npu
 {
   namespace native
@@ -61,8 +61,8 @@ namespace at_npu
           return false;
         }
 
-        auto base_sizes = src.storage().get_npu_desc().base_sizes_;
-        auto base_strides = src.storage().get_npu_desc().base_strides_;
+        auto base_sizes = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_sizes_;
+        auto base_strides = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_strides_;
         auto view_sizes = array_to_small_vector(src.sizes());
         auto view_strides = array_to_small_vector(src.strides());
 
@@ -144,7 +144,7 @@ namespace at_npu
                                const c10::SmallVector<int64_t, SHAPE_SIZE> &size)
       {
         // create contiguous tensor for npu slice
-        auto temp_tensor_size = src.storage().unsafeGetStorageImpl()->npu_desc_.base_sizes_;
+        auto temp_tensor_size = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_sizes_;
         at::Tensor temp_src = at::empty(temp_tensor_size, src.options());
         temp_src.set_(src.storage(), temp_src.storage_offset(), temp_src.sizes(), temp_src.strides());
 

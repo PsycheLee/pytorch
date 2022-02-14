@@ -20,6 +20,8 @@
 #include <unordered_map>
 
 #include "torch_npu/csrc/framework/utils/NPUDefinition.h"
+#include "torch_npu/csrc/core/tensor_impl.h"
+#include "c10/npu/NPUCachingAllocator.h"
 
 namespace at_npu
 {
@@ -50,7 +52,7 @@ namespace at_npu
       template <typename sizeType>
       static FormatShape GetStorageSizes(aclFormat format, sizeType ori_size);
       // GetStorageSizes used to calculate the storage sizes of op at npu device at different format.
-      static FormatShape GetStorageSizes(c10::NPUStorageDesc desc);
+      static FormatShape GetStorageSizes(c10::npu::NPUCachingAllocator::NPUStorageInfo desc);
 
     private:
       static bool IsPadded(aclFormat format);

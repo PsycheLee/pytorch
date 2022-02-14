@@ -28,7 +28,7 @@ namespace at_npu
         if (check_reshape_match(src, self))
         {
           RECORD_FUNCTION("View_d2dCopyAsync", std::vector<c10::IValue>({src}));
-          copy_d2d_by_memcpy(self, src, at::prod_intlist(self.storage().get_npu_desc().storage_sizes_));
+          copy_d2d_by_memcpy(self, src, at::prod_intlist(torch_npu::NPUTensorImpl::GetStorageInfo(self)->storage_sizes_));
           return true;
         }
         return false;

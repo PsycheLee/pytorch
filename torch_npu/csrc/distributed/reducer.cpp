@@ -29,7 +29,7 @@
 #include <torch/csrc/autograd/utils/grad_layout_contract.h>
 #include <torch/csrc/autograd/utils/lambda_post_hook.h>
 #include <torch/csrc/utils/memory.h>
-
+#include "torch_npu/csrc/core/tensor_impl.h"
 #include "torch_npu/csrc/distributed/reducer.hpp"
 
 namespace c10d_npu {
@@ -37,7 +37,7 @@ namespace {
 
 
 int64_t physical_numel(at::Tensor self){
-  auto sizes = self.storage().unsafeGetStorageImpl()->npu_desc_.storage_sizes_;
+  auto sizes = torch_npu::NPUTensorImpl::GetStorageInfo(self)->storage_sizes_;
   int64_t n = 1;
   for (auto s : sizes) {
     n *= s;
@@ -439,10 +439,10 @@ void Reducer::mark_variable_ready_dense(VariableIndex index) {
       // previous iterations, no copy is needed.
       if (!grad.is_alias_of(bucket_view)) {
         // make sure grad has the same format as variable
-        if (grad.storage().unsafeGetStorageImpl()->npu_desc_.npu_format_ !=
-              variable.storage().unsafeGetStorageImpl()->npu_desc_.npu_format_) {
+        if (torch_npu::NPUTensorImpl::GetStorageInfo(grad)->npu_format_ !=
+              torch_npu::NPUTensorImpl::GetStorageInfo(variable)->npu_format_) {
           grad = grad.npu_format_cast(
-              variable.storage().unsafeGetStorageImpl()->npu_desc_.npu_format_);
+              torch_npu::NPUTensorImpl::GetStorageInfo(variable)->npu_format_);
         }
         this->copy_grad_to_bucket(grad, bucket_view);
         if (gradient_as_bucket_view_) {
@@ -1074,7 +1074,7 @@ void Reducer::copy_bucket_to_grad(
         // (see torch/csrc/grad/AccumulateGrad.h)
         grad = at::empty_with_format(variable.sizes(),
                                      bucket_view.options(),
-                                     variable.storage().unsafeGetStorageImpl()->npu_desc_.npu_format_);
+                                     torch_npu::NPUTensorImpl::GetStorageInfo(variable)->npu_format_);
         grad.copy_memory_(bucket_view, true);
       } else {
         grad.copy_memory_(bucket_view, true);

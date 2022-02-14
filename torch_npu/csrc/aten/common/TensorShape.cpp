@@ -33,6 +33,7 @@
 #include "torch_npu/csrc/framework/InferFormat.h"
 #include "torch_npu/csrc/aten/common/FormatCastHelper.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/core/tensor_impl.h"
 
 namespace at_npu {
 namespace native {
@@ -52,9 +53,8 @@ at::Tensor alias_with_sizes_and_strides_npu(
     impl->set_sizes_and_strides(sizes, strides);
     self_ = at::Tensor(std::move(impl));
   } else {
-    auto impl = c10::make_intrusive<at::TensorImpl>(
+    auto impl = c10::make_intrusive<torch_npu::NPUTensorImpl>(
         c10::Storage(self.storage()),
-        self.key_set(),
         self.dtype());
     impl->set_storage_offset(self.storage_offset());
     impl->set_sizes_and_strides(sizes, strides);
@@ -91,9 +91,8 @@ at::Tensor NPUNativeFunctions::as_strided(
     dst = FormatCastHelper::ApplyBaseFormatTensorBy(dst);
   }
   auto storage_offset = storage_offset_.value_or(dst.storage_offset());
-  auto result = at::detail::make_tensor<at::TensorImpl>(
+  auto result = at::detail::make_tensor<torch_npu::NPUTensorImpl>(
       c10::Storage(dst.storage()),
-      dst.key_set(),
       dst.dtype());
   at::native::setStrided(result, size, stride, storage_offset);
   return result;

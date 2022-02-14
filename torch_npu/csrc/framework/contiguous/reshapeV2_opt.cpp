@@ -36,7 +36,7 @@ namespace at_npu
           copy_d2d_by_memcpy(
               self,
               src,
-              at::prod_intlist(self.storage().get_npu_desc().storage_sizes_));
+              at::prod_intlist(torch_npu::NPUTensorImpl::GetStorageInfo(self)->storage_sizes_));
           return true;
         }
         return false;
@@ -100,13 +100,13 @@ namespace at_npu
 
       bool can_use_memory_repoint(const at::Tensor &tensor)
       {
-        auto tensorNpuDesc = tensor.storage().get_npu_desc();
+        auto* tensorNpuDesc = torch_npu::NPUTensorImpl::GetStorageInfo(tensor);
         if (FormatHelper::IsBaseFormatType(tensor))
         {
           return true;
         }
 
-        if (tensorNpuDesc.npu_format_ == ACL_FORMAT_FRACTAL_NZ)
+        if (tensorNpuDesc->npu_format_ == ACL_FORMAT_FRACTAL_NZ)
         {
           // No padding
           if ((tensor.size(-1) % 16 == 0) && (tensor.size(-2) % 16 == 0))

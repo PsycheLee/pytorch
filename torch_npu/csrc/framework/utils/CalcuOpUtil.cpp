@@ -27,6 +27,7 @@
 #include "torch_npu/csrc/framework/utils/NpuFuzzyBlacklist.h"
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
 #include "third_party/acl/inc/acl/acl_base.h"
+#include "torch_npu/csrc/core/tensor_impl.h"
 
 namespace at_npu
 {
@@ -191,8 +192,7 @@ namespace at_npu
     {
       if (NpuUtils::check_match(&tensor) || NpuUtils::check_5d_5d_match(tensor))
       {
-        auto tensor_desc = tensor.storage().unsafeGetStorageImpl()->npu_desc_;
-        return tensor_desc.npu_format_;
+        return torch_npu::NPUTensorImpl::GetStorageInfo(tensor)->npu_format_;;
       }
       else
       {
@@ -260,7 +260,7 @@ namespace at_npu
         return false;
       }
       int64_t numel = 1;
-      auto storageSize = tensor.storage().get_npu_desc().storage_sizes_;
+      auto storageSize = torch_npu::NPUTensorImpl::GetStorageInfo(tensor)->storage_sizes_;
 
       for (int i = 0; i < storageSize.size(); i++)
       {
@@ -270,12 +270,12 @@ namespace at_npu
       int64_t dim1 = tensor.dim() - 1;
       int64_t dim2 = tensor.dim() - 2;
 
-      auto tensor_desc = tensor.storage().get_npu_desc();
+      auto* tensor_desc = torch_npu::NPUTensorImpl::GetStorageInfo(tensor);
       if (tensor.stride(dim2) == 1 && tensor.stride(dim1) == tensor.size(dim2) &&
-          tensor.size(dim1) == tensor_desc.base_sizes_[dim2] &&
-          tensor.size(dim2) == tensor_desc.base_sizes_[dim1] &&
-          tensor.numel() == numel &&
-          tensor_desc.base_sizes_.size() == tensor.dim())
+        tensor.size(dim1) == tensor_desc->base_sizes_[dim2] &&
+        tensor.size(dim2) == tensor_desc->base_sizes_[dim1] &&
+        tensor.numel() == numel &&
+        tensor_desc->base_sizes_.size() == tensor.dim())
       {
         return true;
       }
@@ -416,8 +416,8 @@ namespace at_npu
         {
           at::Tensor *aclInput = &input[i].tensor;
           c10::SmallVector<int64_t, 5> dims;
-          dims = aclInput->storage().get_npu_desc().base_sizes_;
-          auto storageDims = aclInput->storage().get_npu_desc().storage_sizes_;
+          dims = torch_npu::NPUTensorImpl::GetStorageInfo(*aclInput)->base_sizes_;
+          auto storageDims = torch_npu::NPUTensorImpl::GetStorageInfo(*aclInput)->storage_sizes_;
           int64_t numel = 1;
           for (int j = 0; j < storageDims.size(); j++)
           {
@@ -428,9 +428,9 @@ namespace at_npu
               aclDataType,
               dims.size(),
               dims.data(),
-              aclInput->storage().get_npu_desc().origin_format_);
+              torch_npu::NPUTensorImpl::GetStorageInfo(*aclInput)->origin_format_);
           aclSetTensorFormat(
-              acl_tensor_desc, aclInput->storage().get_npu_desc().npu_format_);
+              acl_tensor_desc, torch_npu::NPUTensorImpl::GetStorageInfo(*aclInput)->npu_format_);
           aclSetTensorShape(
               acl_tensor_desc, storageDims.size(), storageDims.data());
           if (input[i].tensorDescName != "")
@@ -441,7 +441,7 @@ namespace at_npu
           aclDataInputBuffArr[i] = aclCreateDataBuffer(
               (void *)(aclInput->data_ptr()), aclInput->itemsize() * numel);
           inputDimsArr[i] = storageDims.size();
-          inputFormatsArr[i] = aclInput->storage().get_npu_desc().npu_format_;
+          inputFormatsArr[i] = torch_npu::NPUTensorImpl::GetStorageInfo(*aclInput)->npu_format_;
         }
         else if (
             input[i].tensorDescType ==
@@ -486,7 +486,7 @@ namespace at_npu
             aclOutput->scalar_type(), output[i].realDataType);
 
         auto dims = aclOutput->sizes();
-        auto storageDims = aclOutput->storage().get_npu_desc().storage_sizes_;
+        auto storageDims = torch_npu::NPUTensorImpl::GetStorageInfo(*aclOutput)->storage_sizes_;
         int64_t numel = 1;
         for (int j = 0; j < storageDims.size(); j++)
         {
@@ -497,16 +497,16 @@ namespace at_npu
             aclDataType,
             dims.size(),
             dims.data(),
-            aclOutput->storage().get_npu_desc().origin_format_);
+            torch_npu::NPUTensorImpl::GetStorageInfo(*aclOutput)->origin_format_);
         aclSetTensorFormat(
-            acl_tensor_desc, aclOutput->storage().get_npu_desc().npu_format_);
+            acl_tensor_desc, torch_npu::NPUTensorImpl::GetStorageInfo(*aclOutput)->npu_format_);
         aclSetTensorShape(
             acl_tensor_desc, storageDims.size(), storageDims.data());
         aclTensorOutputDescArr[i] = acl_tensor_desc;
         aclDataOutputBuffArr[i] = aclCreateDataBuffer(
             (void *)aclOutput->data_ptr(), aclOutput->itemsize() * numel);
         outputDimsArr[i] = storageDims.size();
-        outputFormatsArr[i] = aclOutput->storage().get_npu_desc().npu_format_;
+        outputFormatsArr[i] = torch_npu::NPUTensorImpl::GetStorageInfo(*aclOutput)->npu_format_;
       }
 
       params.input_num = inputNum;

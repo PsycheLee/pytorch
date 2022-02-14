@@ -33,11 +33,11 @@ namespace at_npu
       at::ScalarType scalarDataType = tensor.scalar_type();
       aclDataType aclDataType =
           CalcuOpUtil::convert_to_acl_data_type(scalarDataType, forceDataType);
-      const auto &npuDesc = tensor.storage().get_npu_desc();
-      auto &storageDims = npuDesc.storage_sizes_;
+      const auto* npuDesc = torch_npu::NPUTensorImpl::GetStorageInfo(tensor);
+      auto &storageDims = npuDesc->storage_sizes_;
       AclTensorDescMaker desc;
-      auto aclDesc = desc.Create(aclDataType, npuDesc)
-                         .SetFormat(npuDesc.npu_format_)
+      auto aclDesc = desc.Create(aclDataType, *npuDesc)
+                         .SetFormat(npuDesc->npu_format_)
                          .SetShape(storageDims)
                          .SetName(descName)
                          .SetConstAttr(cpu_tensor)
@@ -47,7 +47,7 @@ namespace at_npu
       AclTensorBufferMaker buffer(tensor, numel);
       auto aclBuff = buffer.Get();
       int64_t storageDim = storageDims.size();
-      return std::tie(aclDesc, aclBuff, storageDim, npuDesc.npu_format_);
+      return std::tie(aclDesc, aclBuff, storageDim, npuDesc->npu_format_);
     }
 
     std::tuple<aclTensorDesc *, aclDataBuffer *, int64_t, aclFormat> OpCmdHelper::CovertTensorWithZeroDimToAclInput(
@@ -127,19 +127,19 @@ namespace at_npu
     {
       aclDataType aclDataType = CalcuOpUtil::convert_to_acl_data_type(
           tensorPtr->scalar_type(), forceDataType);
-      const auto &npuDesc = tensorPtr->storage().get_npu_desc();
+      const auto* npuDesc = torch_npu::NPUTensorImpl::GetStorageInfo(*tensorPtr);
       const auto &dims = tensorPtr->sizes();
-      auto &storageDims = npuDesc.storage_sizes_;
+      auto &storageDims = npuDesc->storage_sizes_;
       AclTensorDescMaker desc;
-      auto aclDesc = desc.Create(aclDataType, dims, npuDesc.origin_format_)
-                         .SetFormat(npuDesc.npu_format_)
+      auto aclDesc = desc.Create(aclDataType, dims, npuDesc->origin_format_)
+                         .SetFormat(npuDesc->npu_format_)
                          .SetShape(storageDims)
                          .Get();
       auto numel = at::prod_intlist(storageDims);
       AclTensorBufferMaker aclBuffer(tensorPtr, numel);
       auto aclBuff = aclBuffer.Get();
       int64_t storageDim = storageDims.size();
-      return std::tie(aclDesc, aclBuff, storageDim, npuDesc.npu_format_);
+      return std::tie(aclDesc, aclBuff, storageDim, npuDesc->npu_format_);
     }
 
     std::tuple<aclTensorDesc *, aclDataBuffer *, int64_t, aclFormat> OpCmdHelper::CovertTransDataTensorToAcl(

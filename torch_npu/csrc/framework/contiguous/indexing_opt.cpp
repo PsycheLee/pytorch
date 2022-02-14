@@ -15,6 +15,7 @@
 
 #include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/core/tensor_impl.h"
 
 namespace at_npu
 {
@@ -50,20 +51,20 @@ namespace at_npu
         {
           return false;
         }
-        auto src_desc = src.storage().get_npu_desc();
-        if (src.numel() >= at::prod_intlist(src_desc.base_sizes_))
+        auto* src_desc = torch_npu::NPUTensorImpl::GetStorageInfo(src);
+        if (src.numel() >= at::prod_intlist(src_desc->base_sizes_))
         {
           return false;
         }
 
-        if (src.dim() != src_desc.base_sizes_.size() ||
-            src.strides().size() != src_desc.base_strides_.size())
+        if (src.dim() != src_desc->base_sizes_.size() ||
+            src.strides().size() != src_desc->base_strides_.size())
         {
           return false;
         }
 
-        auto base_size = src.storage().get_npu_desc().base_sizes_;
-        auto base_stride = src.storage().get_npu_desc().base_strides_;
+        auto base_size = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_sizes_;
+        auto base_stride = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_strides_;
 
         // indexing信息获取部分
         // Get step info(for indexing step at index aixs should > 1)
@@ -140,7 +141,7 @@ namespace at_npu
                                   c10::SmallVector<int64_t, SHAPE_SIZE> &step)
       {
 
-        auto base_size = src.storage().get_npu_desc().base_sizes_;
+        auto base_size = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_sizes_;
 
         // recover contiguous base tensor
         at::Tensor temp_src = at::empty(base_size, src.options());

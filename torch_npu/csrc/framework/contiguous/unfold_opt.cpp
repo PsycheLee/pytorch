@@ -15,6 +15,7 @@
 
 #include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
+#include "torch_npu/csrc/core/tensor_impl.h"
 
 namespace at_npu
 {
@@ -60,8 +61,8 @@ namespace at_npu
           return false;
         }
 
-        auto base_sizes = src.storage().get_npu_desc().base_sizes_;
-        auto base_strides = src.storage().get_npu_desc().base_strides_;
+        auto base_sizes = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_sizes_;
+        auto base_strides = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_strides_;
         auto view_sizes = array_to_small_vector(src.sizes());
         auto view_strides = array_to_small_vector(src.strides());
 
@@ -126,7 +127,7 @@ namespace at_npu
                                 int64_t &fold_step)
       {
 
-        auto base_sizes = src.storage().get_npu_desc().base_sizes_;
+        auto base_sizes = torch_npu::NPUTensorImpl::GetStorageInfo(src)->base_sizes_;
 
         TORCH_CHECK(fold_size != 0, "size should not be 0");
         int64_t split_nums = base_sizes[fold_dimension] / fold_size;

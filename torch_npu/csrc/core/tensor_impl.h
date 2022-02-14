@@ -19,6 +19,7 @@
 
 #include <ATen/Tensor.h>
 #include <c10/core/TensorImpl.h>
+#include "c10/npu/NPUCachingAllocator.h"
 
 namespace torch_npu {
 
@@ -44,6 +45,11 @@ public:
   c10::intrusive_ptr<c10::TensorImpl> shallow_copy_and_detach(
       c10::VariableVersion&& version_counter,
       bool allow_tensor_metadata_change) const final;
+
+
+  static c10::npu::NPUCachingAllocator::NPUStorageInfo* GetStorageInfo(at::Tensor& src);
+  static c10::npu::NPUCachingAllocator::NPUStorageInfo* GetStorageInfo(const at::Tensor& src);
+  static c10::npu::NPUCachingAllocator::NPUStorageInfo* GetStorageInfo(at::StorageImpl& src);
 
 public:
   NPUTensorImpl(const NPUTensorImpl&) = delete;

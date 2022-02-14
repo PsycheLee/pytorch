@@ -87,15 +87,14 @@ namespace at_npu
       // (2) 4d format situation, only uncontiguous in Channel size
       // (3) size and start point must be 16*, make sure the memory be contiguous
       // std::cout<<"step in check5d5d Match."<<std::endl;
-      const c10::Storage storage = tensor.storage();
-      const c10::NPUStorageDesc npuDesc = storage.get_npu_desc();
+      const auto* npuDesc = torch_npu::NPUTensorImpl::GetStorageInfo(tensor);
 
       if (tensor.is_contiguous())
       {
         return false;
       }
 
-      if (npuDesc.npu_format_ != ACL_FORMAT_NC1HWC0)
+      if (npuDesc->npu_format_ != ACL_FORMAT_NC1HWC0)
       {
         return false;
       }
@@ -129,9 +128,9 @@ namespace at_npu
 
       int64_t contiguous_len = 16;
       int64_t c0_len = 16;
-      for (int i = 2; i < npuDesc.base_sizes_.size(); i++)
+      for (int i = 2; i < npuDesc->base_sizes_.size(); i++)
       {
-        contiguous_len *= npuDesc.base_sizes_[i];
+        contiguous_len *= npuDesc->base_sizes_[i];
       }
       bool is_offset_match = (tensor.storage_offset() % contiguous_len == 0);
       bool is_length_match = (tensor.size(1) % c0_len == 0);
@@ -151,12 +150,12 @@ namespace at_npu
       int64_t dim = 1;
 
       // 2. recovery the src tensor desc
-      const c10::NPUStorageDesc src_npuDesc = src.storage().get_npu_desc();
-      src.set_(src.storage(), 0, src_npuDesc.base_sizes_, src_npuDesc.base_strides_);
-      at::Tensor src_tmp = src.reshape({src.size(0), src.size(1) / 16, src.size(2), src.size(3) * 16});
-      src_tmp.storage().unsafeGetStorageImpl()->npu_desc_.base_sizes_ = src_tmp.sizes();
-      src_tmp.storage().unsafeGetStorageImpl()->npu_desc_.base_strides_ = src_tmp.strides();
-      src_tmp.storage().unsafeGetStorageImpl()->npu_desc_.storage_sizes_ = src_tmp.sizes();
+      const auto* src_npuDesc = torch_npu::NPUTensorImpl::GetStorageInfo(src);
+
+      src.set_(src.storage(), 0, src_npuDesc->base_sizes_, src_npuDesc->base_strides_);
+      at::Tensor src_tmp = src.reshape({src.size(0),src.size(1)/16,src.size(2),src.size(3)*16});
+      StorageDescHelper::ReflushDescBySelf(src_tmp);
+
       // std::cout << "src_tmp storage_offset(): " << src_tmp.storage_offset() << std::endl;
       // std::cout << "src_tmp sizes(): " << src_tmp.sizes() << std::endl;
       // std::cout << "src_tmp strides(): " << src_tmp.strides() << std::endl;
@@ -192,23 +191,20 @@ namespace at_npu
     }
     void NpuUtils::RefreshFormat(const at::Tensor &tensor)
     {
-      auto &tensor_desc = tensor.storage().unsafeGetStorageImpl()->npu_desc_;
-      if (tensor_desc.storage_sizes_.size() == 4 && tensor_desc.npu_format_ == ACL_FORMAT_ND)
-      {
-        tensor_desc.npu_format_ = ACL_FORMAT_NCHW;
-        tensor_desc.origin_format_ = ACL_FORMAT_NCHW;
-      }
-      else if (tensor_desc.storage_sizes_.size() != 4 && tensor_desc.npu_format_ == ACL_FORMAT_NCHW)
-      {
-        tensor_desc.npu_format_ = ACL_FORMAT_ND;
-        tensor_desc.origin_format_ = ACL_FORMAT_ND;
+      auto* tensor_desc = torch_npu::NPUTensorImpl::GetStorageInfo(tensor);
+      if (tensor_desc->storage_sizes_.size() == 4 && tensor_desc->npu_format_ == ACL_FORMAT_ND) {
+        tensor_desc->npu_format_ = ACL_FORMAT_NCHW;
+        tensor_desc->origin_format_ = ACL_FORMAT_NCHW;
+      } else if (tensor_desc->storage_sizes_.size() != 4 && tensor_desc->npu_format_ == ACL_FORMAT_NCHW) {
+        tensor_desc->npu_format_ = ACL_FORMAT_ND;
+        tensor_desc->origin_format_ = ACL_FORMAT_ND;
       }
     }
 
     at::Tensor deal_with_5d_5d_match(const at::Tensor &src)
     {
-      auto src_desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
-      at::Tensor src_new = at::empty_with_format(src_desc.base_sizes_, src.options(), ACL_FORMAT_NC1HWC0);
+      auto* src_desc = torch_npu::NPUTensorImpl::GetStorageInfo(src);
+      at::Tensor src_new = at::empty_with_format(src_desc->base_sizes_, src.options(), ACL_FORMAT_NC1HWC0);
       c10::npu::NPUStream copy_stream = c10::npu::getCurrentNPUStream();
       int64_t numel = src_new.numel();
       aclError error = aclrtMemcpyAsync(
@@ -220,14 +216,15 @@ namespace at_npu
           copy_stream);
       src_new.set_(src_new.storage(), src.storage_offset(), src.sizes(), src.strides());
 
-      src_new.storage().unsafeGetStorageImpl()->npu_desc_.npu_format_ = ACL_FORMAT_NCHW;
+      torch_npu::NPUTensorImpl::GetStorageInfo(src_new)->npu_format_ = ACL_FORMAT_NCHW;
+
       at::Tensor ret = convert_continue_using_gatherv2_improve(src_new);
+
       // std::cout << "ret data_recovery: " << ret.to(at::kCPU) << std::endl;
-      at::Tensor ret_tmp = ret.reshape({ret.size(0), ret.size(1) * 16, ret.size(2), ret.size(3) / 16});
-      ret_tmp.storage().unsafeGetStorageImpl()->npu_desc_.base_sizes_ = ret_tmp.sizes();
-      ret_tmp.storage().unsafeGetStorageImpl()->npu_desc_.base_strides_ = ret_tmp.strides();
-      ret_tmp.storage().unsafeGetStorageImpl()->npu_desc_.storage_sizes_ = ret_tmp.sizes();
-      ret_tmp.storage().unsafeGetStorageImpl()->npu_desc_.npu_format_ = ACL_FORMAT_NC1HWC0;
+      at::Tensor ret_tmp = ret.reshape({ret.size(0),ret.size(1)*16,ret.size(2),ret.size(3)/16});
+
+      StorageDescHelper::ReflushDescBySelf(ret_tmp);
+      torch_npu::NPUTensorImpl::GetStorageInfo(ret_tmp)->npu_format_ = ACL_FORMAT_NC1HWC0;
       return ret_tmp;
     }
 
@@ -245,19 +242,14 @@ namespace at_npu
 
     at::Tensor metadata_convert_match(const at::Tensor &src)
     {
-      auto &src_desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
-      bool numelEq = (src.numel() == at::prod_intlist(src_desc.base_sizes_));
+      auto* src_desc = torch_npu::NPUTensorImpl::GetStorageInfo(src);
+      bool numelEq = (src.numel() == at::prod_intlist(src_desc->base_sizes_));
       // Only when a tensor monopolizes a storage can NpuStorageDesc be refreshed.
       // When the original format is not NCHW, the npu_format_cast to NCHW will generate
       // a temporary tensor, which always monopolizes its own storage.
-      if (numelEq && (!FormatHelper::IsBaseFormatType(src)))
-      {
+      if (numelEq && (!FormatHelper::IsBaseFormatType(src))) {
         at::Tensor tempTensor = at::npu_format_cast(src, FormatHelper::GetBaseFormat(src));
-        auto &temp_desc =
-            tempTensor.storage().unsafeGetStorageImpl()->npu_desc_;
-        temp_desc.base_sizes_ = tempTensor.sizes();
-        temp_desc.base_strides_ = tempTensor.strides();
-        temp_desc.storage_sizes_ = tempTensor.sizes();
+        StorageDescHelper::ReflushDescBySelf(tempTensor);
         NpuUtils::RefreshFormat(tempTensor);
         return tempTensor;
       }

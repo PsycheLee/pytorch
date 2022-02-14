@@ -25,16 +25,16 @@ namespace at_npu
 
     aclFormat InferFormat::GuessFormatWhenContiguous(const at::Tensor &tensor)
     {
-      auto desc = tensor.storage().unsafeGetStorageImpl()->npu_desc_;
+      auto* desc = torch_npu::NPUTensorImpl::GetStorageInfo(tensor);
       // fix: NCDHW -> default format
-      if ((desc.origin_format_ == ACL_FORMAT_NCDHW))
+      if ((desc->origin_format_ == ACL_FORMAT_NCDHW))
       {
-        if ((tensor.sizes().size() != desc.base_sizes_.size()) && (tensor.sizes().size() <= 4))
+        if ((tensor.sizes().size() != desc->base_sizes_.size()) && (tensor.sizes().size() <= 4))
         {
           return ACL_FORMAT_NCHW;
         }
       }
-      return desc.origin_format_;
+      return desc->origin_format_;
     }
 
     // NOTE: this method should cooperate with shape infer.
@@ -111,7 +111,7 @@ namespace at_npu
     FormatShape InferFormat::GuessStorageSizeWhenConvertFormat(const at::Tensor &tensor)
     {
       auto format = FormatHelper::GetFormat(tensor);
-      auto size = tensor.storage().unsafeGetStorageImpl()->npu_desc_.base_sizes_;
+      auto size = torch_npu::NPUTensorImpl::GetStorageInfo(tensor)->base_sizes_;
       // TransData: ND->NZ, ND size < 2, we can expand dimension to 2, the storage have no effect.
       // now, only ND->NZ and NZ->ND will call transdata， so we no need to check other format.
       if ((size.size() < 2) && format == ACL_FORMAT_ND)
