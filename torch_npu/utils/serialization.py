@@ -35,7 +35,7 @@ class DeviceContext(object):
         self.device = device
 
 def is_npu_tensor(tensor):
-  return tensor.device.type == 'npu'
+    return tensor.device.type == 'npu'
 
 
 class ToNpuTensorArena(object):
