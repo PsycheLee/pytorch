@@ -73,7 +73,7 @@ namespace at_npu
       }
 
       Derived &InputWithoutContiguous(
-          const Tensor &input,
+          const at::Tensor &input,
           const string &descName = "",
           const optional<aclFormat> &sensitive_format = nullopt,
           const string &realData = "")
