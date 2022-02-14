@@ -26,7 +26,7 @@ from torch_npu.testing.common_device_type import instantiate_device_type_tests
 class NpuMNIST(nn.Module):
 
   def __init__(self):
-    super(XlaMNIST, self).__init__()
+    super(NpuMNIST, self).__init__()
     self.conv1 = nn.Conv2d(1, 10, kernel_size=5)
     self.conv2 = nn.Conv2d(10, 20, kernel_size=5)
     self.fc1 = nn.Linear(320, 50)
@@ -41,7 +41,7 @@ class NpuMNIST(nn.Module):
     return F.log_softmax(x, dim=1)
 
 class TestSerialization(TestCase):
-    def test_save(self):
+    def test_save(self, device):
         x = torch.randn(5).npu()
         with tempfile.TemporaryDirectory() as tmpdir:
             path = os.path.join(tmpdir, 'data.pt')
@@ -49,7 +49,7 @@ class TestSerialization(TestCase):
             x_loaded = torch_npu.load(path)
             self.assertTrue(x.cpu().sum(), x_loaded.cpu().sum())
 
-    def test_save_tuple(self):
+    def test_save_tuple(self, device):
         x = torch.randn(5).npu()
         number = 3
         with tempfile.TemporaryDirectory() as tmpdir:
@@ -59,7 +59,7 @@ class TestSerialization(TestCase):
             self.assertTrue(x.cpu().sum(), x_loaded.cpu().sum())
             self.assertTrue(number, number_loaded)
 
-    def test_serialization_api(self):
+    def test_serialization_api(self, device):
         with tempfile.TemporaryDirectory() as tmpdir:
             path = os.path.join(tmpdir, 'data.pt')
             model = NpuMNIST().npu()
