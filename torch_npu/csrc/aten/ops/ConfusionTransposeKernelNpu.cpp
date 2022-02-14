@@ -99,7 +99,7 @@ public:
     ctx->saved_data["shape"] = self.sizes();
     ctx->saved_data["transpose_first"] = !transpose_first;
     at::AutoNonVariableTypeMode g;
-    return at::npu_confusion_transpose(self, perm, shape, transpose_first);
+    return NPUNativeFunctions::npu_confusion_transpose(self, perm, shape, transpose_first);
   }
 
   static tensor_list backward(AutogradContext *ctx,
@@ -107,7 +107,7 @@ public:
     auto perm = ctx->saved_data["perm"].toIntVector();
     auto shape = ctx->saved_data["shape"].toIntVector();
     auto transpose_first = ctx->saved_data["transpose_first"].toBool();
-    at::Tensor result = confusion_transpose_backward_npu(grad_outputs[0], perm, shape, transpose_first);
+    at::Tensor result = NPUNativeFunctions::npu_confusion_transpose_backward(grad_outputs[0], perm, shape, transpose_first);
 
     tensor_list output = {result,
                           at::Tensor(),
