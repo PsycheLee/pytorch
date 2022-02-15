@@ -47,6 +47,6 @@ class TestNpuOneHot(TestCase):
         npu_output = self.npu_op_exec(target.npu(), 10, 0.9, 0.1)
         self.assertRtolEqual(cpu_output, npu_output)
 
-instantiate_device_type_tests(TestOneHot, globals(), except_for='cpu')
+instantiate_device_type_tests(TestNpuOneHot, globals(), except_for='cpu')
 if __name__ == "__main__":
     run_tests()
