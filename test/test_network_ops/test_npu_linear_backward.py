@@ -29,7 +29,8 @@ class TestNpuLinearBackward(TestCase):
         output = torch.nn.functional.linear(x, weight, bias)
         loss = output.sum()
         loss.backward()
-        return output.detach().numpy(), x.grad.numpy(), weight.grad.numpy(), bias.grad.numpy()
+        list1 = [output.detach().numpy(), x.grad.numpy(), weight.grad.numpy(), bias.grad.numpy()]
+        return list1
 
     def npu_op_exec(self, x, weight, bias):
         x.requires_grad = True
@@ -38,7 +39,8 @@ class TestNpuLinearBackward(TestCase):
         output = torch_npu.npu_linear(x, weight, bias)
         loss = output.sum()
         loss.backward()
-        return output.cpu().detach().numpy(), x.grad.cpu().numpy(), weight.grad.cpu().numpy(), bias.grad.cpu().numpy()
+        list2 = [output.cpu().detach().numpy(), x.grad.cpu().numpy(), weight.grad.cpu().numpy(), bias.grad.cpu().numpy()]
+        return list2
 
     def test_npu_linear_backward_shape_format_fp32(self, device):
         shape_format = [
@@ -50,12 +52,12 @@ class TestNpuLinearBackward(TestCase):
             cpu_x, npu_x = create_common_tensor(item[0], -2, 2)
             cpu_w, npu_w = create_common_tensor(item[1], -2, 2)
             cpu_b, npu_b = create_common_tensor(item[2], -2, 2)
-            cpu_output, cpu_x_grad, cpu_w_grad, cpu_b_grad = self.cpu_op_exec(cpu_x, cpu_w, cpu_b)
-            npu_output, npu_x_grad, npu_w_grad, npu_b_grad = self.npu_op_exec(npu_x, npu_w, npu_b)
-            self.assertRtolEqual(cpu_output, npu_output, 0.0002)
-            self.assertRtolEqual(cpu_x_grad, npu_x_grad)
-            self.assertRtolEqual(cpu_w_grad, npu_w_grad)
-            self.assertRtolEqual(cpu_b_grad, npu_b_grad)
+            getlist1 = self.cpu_op_exec(cpu_x, cpu_w, cpu_b)
+            getlist2 = self.npu_op_exec(npu_x, npu_w, npu_b)
+            self.assertRtolEqual(getlist1[0], getlist2[0], 0.0002)
+            self.assertRtolEqual(getlist1[1], getlist2[1])
+            self.assertRtolEqual(getlist1[2], getlist2[2])
+            self.assertRtolEqual(getlist1[3], getlist2[3])
 
     def test_npu_linear_shape_format_fp16(self, device):
         shape_format = [
@@ -67,13 +69,12 @@ class TestNpuLinearBackward(TestCase):
             cpu_x, npu_x = create_common_tensor(item[0], -2, 2)
             cpu_w, npu_w = create_common_tensor(item[1], -2, 2)
             cpu_b, npu_b = create_common_tensor(item[2], -2, 2)
-            cpu_output, cpu_x_grad, cpu_w_grad, cpu_b_grad = self.cpu_op_exec(
-                cpu_x.float(), cpu_w.float(), cpu_b.float())
-            npu_output, npu_x_grad, npu_w_grad, npu_b_grad = self.npu_op_exec(npu_x, npu_w, npu_b)
-            self.assertRtolEqual(cpu_output.astype(np.float16), npu_output)
-            self.assertRtolEqual(cpu_x_grad.astype(np.float16), npu_x_grad)
-            self.assertRtolEqual(cpu_w_grad.astype(np.float16), npu_w_grad)
-            self.assertRtolEqual(cpu_b_grad.astype(np.float16), npu_b_grad)
+            getlist1 = self.cpu_op_exec(cpu_x.float(), cpu_w.float(), cpu_b.float())
+            getlist2 = self.npu_op_exec(npu_x, npu_w, npu_b)
+            self.assertRtolEqual(getlist1[0].astype(np.float16), getlist2[0])
+            self.assertRtolEqual(getlist1[1].astype(np.float16), getlist2[1])
+            self.assertRtolEqual(getlist1[2].astype(np.float16), getlist2[2])
+            self.assertRtolEqual(getlist1[3].astype(np.float16), getlist2[3])
 
 
 instantiate_device_type_tests(TestNpuLinearBackward, globals(), except_for="cpu")
