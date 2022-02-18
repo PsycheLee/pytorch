@@ -92,7 +92,7 @@ namespace at_npu
         }
         auto npu_desc = tensor.storage().get_npu_desc();
 
-        if ((at::prod_intlist(tensor.sizes()) != at::prod_intlist(npu_desc.base_sizes_)) ||
+        if ((c10::multiply_integers(tensor.sizes()) != c10::multiply_integers(npu_desc.base_sizes_)) ||
             (tensor.storage_offset() != npu_desc.base_offset_))
         {
           return false;
@@ -167,8 +167,8 @@ namespace at_npu
       bool maybe_slice(const at::Tensor &tensor)
       {
         // tensors with reduced numel will be taken into consideration.
-        if (at::prod_intlist(tensor.sizes()) <
-            at::prod_intlist(tensor.storage().get_npu_desc().base_sizes_))
+        if (c10::multiply_integers(tensor.sizes()) <
+            c10::multiply_integers(tensor.storage().get_npu_desc().base_sizes_))
         {
           for (auto i = 0; i < tensor.sizes().size() - 2; i++)
           {
@@ -322,7 +322,7 @@ namespace at_npu
             slice_size[i] = (view_strides[i - 1] / view_strides[i]);
           }
           slice_size[0] = 1;
-          slice_size[0] = (at::prod_intlist(base_sizes) / at::prod_intlist(slice_size));
+          slice_size[0] = (c10::multiply_integers(base_sizes) / c10::multiply_integers(slice_size));
 
           // Refresh tensor's base info and storage info to construct sliced tensor
           StorageDescHelper::SetDesc(tensor, slice_size, slice_stride);

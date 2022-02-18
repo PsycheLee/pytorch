@@ -43,7 +43,7 @@ namespace at_npu
                          .SetConstAttr(cpu_tensor)
                          .Get();
 
-      int64_t numel = at::prod_intlist(storageDims);
+      int64_t numel = c10::multiply_integers(storageDims);
       AclTensorBufferMaker buffer(tensor, numel);
       auto aclBuff = buffer.Get();
       int64_t storageDim = storageDims.size();
@@ -114,7 +114,7 @@ namespace at_npu
       auto aclDesc = desc.Create(aclDataType, dims, format)
                          .SetPlacement(static_cast<aclMemType>(compileType))
                          .Get();
-      int64_t numel = at::prod_intlist(dims);
+      int64_t numel = c10::multiply_integers(dims);
       AclTensorBufferMaker buffer(tensor, numel);
       auto aclBuff = buffer.Get();
       int64_t dim = dims.size();
@@ -135,7 +135,7 @@ namespace at_npu
                          .SetFormat(npuDesc.npu_format_)
                          .SetShape(storageDims)
                          .Get();
-      auto numel = at::prod_intlist(storageDims);
+      auto numel = c10::multiply_integers(storageDims);
       AclTensorBufferMaker aclBuffer(tensorPtr, numel);
       auto aclBuff = aclBuffer.Get();
       int64_t storageDim = storageDims.size();
@@ -153,7 +153,7 @@ namespace at_npu
       AclTensorDescMaker desc;
       auto aclDesc = desc.Create(aclDataType, dims, format).Get();
 
-      int nelements = at::prod_intlist(dims);
+      int nelements = c10::multiply_integers(dims);
       AclTensorBufferMaker buffer(
           tensorPtr, tensorPtr->storage_offset(), nelements);
       auto aclBuffer = buffer.Get();

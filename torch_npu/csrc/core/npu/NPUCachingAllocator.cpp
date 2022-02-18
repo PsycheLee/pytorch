@@ -403,8 +403,8 @@ struct THNCachingAllocator {
     *devPtr = block->ptr;
     stats.increaseAllocated(block->size);
 
-    c10::reportMemoryUsageToProfiler(
-        block, block->size, c10::Device(c10::DeviceType::NPU, device));
+    //c10::reportMemoryUsageToProfiler(
+        //block, block->size, c10::Device(c10::DeviceType::NPU, device));
 
     update_stat_array(stats_.allocation, 1, stat_types);
     update_stat_array(stats_.allocated_bytes, block->size, stat_types);
@@ -427,8 +427,8 @@ struct THNCachingAllocator {
     allocated_blocks.erase(it);
     block->allocated = false;
 
-    c10::reportMemoryUsageToProfiler(
-        block, -block->size, c10::Device(c10::DeviceType::NPU, block->device));
+    //c10::reportMemoryUsageToProfiler(
+      //  block, -block->size, c10::Device(c10::DeviceType::NPU, block->device));
 
     DeviceStats_& stats_ = get_stats_for_device_(block->device);
     StatTypes stat_types;

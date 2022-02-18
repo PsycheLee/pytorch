@@ -46,8 +46,8 @@ namespace at_npu
         }
       }
 
-      if (at::prod_intlist(tensor.sizes()) <
-          at::prod_intlist(tensor.storage().get_npu_desc().base_sizes_))
+      if (c10::multiply_integers(tensor.sizes()) <
+          c10::multiply_integers(tensor.storage().get_npu_desc().base_sizes_))
       {
         return {"slice", "select", "indexing"};
       }

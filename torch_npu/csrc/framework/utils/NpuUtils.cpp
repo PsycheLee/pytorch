@@ -235,7 +235,7 @@ namespace at_npu
     at::Tensor metadata_convert_match(const at::Tensor &src)
     {
       auto &src_desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
-      bool numelEq = (src.numel() == at::prod_intlist(src_desc.base_sizes_));
+      bool numelEq = (src.numel() == c10::multiply_integers(src_desc.base_sizes_));
       // Only when a tensor monopolizes a storage can NpuStorageDesc be refreshed.
       // When the original format is not NCHW, the npu_format_cast to NCHW will generate
       // a temporary tensor, which always monopolizes its own storage.

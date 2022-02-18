@@ -58,7 +58,7 @@ namespace at_npu
           return false;
         }
         // Make sure no pandding happens
-        if (src.numel() != at::prod_intlist(srcNpuDesc.storage_sizes_))
+        if (src.numel() != c10::multiply_integers(srcNpuDesc.storage_sizes_))
         {
           return false;
         }

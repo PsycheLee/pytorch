@@ -259,8 +259,9 @@ void ProfilerThreadLocalState::popRange(const at::RecordFunction& fn, const bool
   }
 }
 
+/*
 void ProfilerThreadLocalState::reportMemoryUsage(
-    void* /* unused */,
+    void*,
     int64_t alloc_size,
     c10::Device device) {
   if (config_.profile_memory && config_.state != ProfilerState::Disabled) {
@@ -274,7 +275,7 @@ void ProfilerThreadLocalState::reportMemoryUsage(
     evt.updateMemoryStats(alloc_size, device);
     getEventList(thread_id).record(std::move(evt));
   }
-}
+}*/
 
 bool ProfilerThreadLocalState::memoryProfilingEnabled() const {
   return config_.profile_memory;

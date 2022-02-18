@@ -566,10 +566,10 @@ struct  ProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
     return handle_ > 0;
   }
 
-  void reportMemoryUsage(
-      void* /* unused */,
-      int64_t alloc_size,
-      c10::Device device) override;
+  //void reportMemoryUsage(
+    //  void* /* unused */,
+     // int64_t alloc_size,
+    //  c10::Device device) override;
 
   bool memoryProfilingEnabled() const override;
 

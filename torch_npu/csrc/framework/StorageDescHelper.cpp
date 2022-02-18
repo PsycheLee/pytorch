@@ -165,7 +165,7 @@ namespace at_npu
     int64_t StorageDescHelper::GetMemorySize(const c10::NPUStorageDesc &desc)
     {
       auto physical_size = FormatHelper::GetStorageSizes(desc);
-      return at::prod_intlist(physical_size);
+      return c10::multiply_integers(physical_size);
     }
 
     int64_t StorageDescHelper::GetMemorySize(const at::Tensor &dst)
@@ -177,7 +177,7 @@ namespace at_npu
     int64_t StorageDescHelper::GetMemorySize(c10::IntArrayRef size, aclFormat format)
     {
       auto physical_size = FormatHelper::GetStorageSizes(format, size);
-      return at::prod_intlist(physical_size);
+      return c10::multiply_integers(physical_size);
     }
 
     int64_t StorageDescHelper::GetValidMemorySize(const at::Tensor &tensor)

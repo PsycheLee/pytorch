@@ -36,7 +36,7 @@ namespace at_npu
           copy_d2d_by_memcpy(
               self,
               src,
-              at::prod_intlist(self.storage().get_npu_desc().storage_sizes_));
+              c10::multiply_integers(self.storage().get_npu_desc().storage_sizes_));
           return true;
         }
         return false;
