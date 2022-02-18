@@ -103,8 +103,8 @@ void pushStartTime(at::RecordFunction& fn) {
 }
 
 void popEndTime(at::RecordFunction& fn) {
-  auto ret = at_npu::native::AclprofRangeStop(fn.local_rangeId_);
-  checkProfilerRet(ret, "In npu e2e profiling, AclprofRangeStop failed.");
+  //auto ret = at_npu::native::AclprofRangeStop(fn.local_rangeId_);
+ // checkProfilerRet(ret, "In npu e2e profiling, AclprofRangeStop failed.");
 
   //at_npu::native::AclprofDestroyStamp(fn.local_stamp_);
 }
@@ -113,14 +113,14 @@ void init_e2e_profiler(const std::string dump_path, uint64_t npu_event,
     uint64_t aicore_metrics) {
 
   initMsPorf(dump_path, npu_event, aicore_metrics);
-  auto handle = at::addThreadLocalCallback(at::RecordFunctionCallback(
+  /*auto handle = at::addThreadLocalCallback(at::RecordFunctionCallback(
       [](at::RecordFunction& fn) -> std::unique_ptr<at::ObserverContext> {
         torch_npu::profiler::pushStartTime(fn);
         return nullptr;
       },
       [](at::RecordFunction& fn, at::ObserverContext*) {
         torch_npu::profiler::popEndTime(fn);
-      }));
+      }));*/
 }
 
 void finalize_e2e_profiler() {
