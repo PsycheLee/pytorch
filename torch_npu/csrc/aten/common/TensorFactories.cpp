@@ -86,7 +86,7 @@ namespace at_npu
       TORCH_CHECK(!pinned_memory_or_default(pin_memory_opt), "Only dense CPU tensors can be pinned");
       check_size_nonnegative(size);
       c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
-      int64_t nelements = at::prod_intlist(size);
+      int64_t nelements = c10::multiply_integers(size);
       auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
       int64_t size_bytes = nelements * dtype.itemsize();
       auto storage_impl = c10::make_intrusive<c10::StorageImpl>(
@@ -230,9 +230,14 @@ namespace at_npu
         }
         else
         {
+<<<<<<< HEAD
+          auto npu_format = torch_npu::NPUTensorImpl::GetStorageInfo(self)->npu_format_;
+          result = at::empty_with_format(self.sizes(), self.options(), npu_format);
+=======
           auto npu_format =
               self.storage().unsafeGetStorageImpl()->npu_desc_.npu_format_;
           result = OpPreparation::ApplyTensorWithFormat(self.sizes(), self.options(), npu_format);
+>>>>>>> 2c360ec282ec4c7d452a0f5fa3f866fa015327cd
         }
       }
 
@@ -652,6 +657,27 @@ namespace at_npu
     AT_FORALL_SCALAR_TYPES_AND3(Bool, Half, BFloat16, TENSOR)
 #undef TENSOR
     // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ clone ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+<<<<<<< HEAD
+
+    at::Tensor NPUNativeFunctions::clone(const at::Tensor &src, c10::optional<c10::MemoryFormat> format)
+    {
+      auto* desc = torch_npu::NPUTensorImpl::GetStorageInfo(src);
+      auto formatSelf = OpPreparation::ApplyTensorWithFormat(
+          src.sizes(), src.options(), desc->npu_format_);
+      if (try_to_optimize_copy_with_any_format(formatSelf, src))
+      {
+        return formatSelf;
+      }
+      else if (can_use_memcpy(formatSelf, src))
+      {
+        RECORD_FUNCTION("d2dCopyAsync with format", std::vector<c10::IValue>({src}));
+        copy_d2d_by_memcpy(formatSelf, src);
+        return formatSelf;
+      }
+      else
+      {
+        auto baseSelf = OpPreparation::ApplyTensor(src);
+=======
     at::Tensor NPUNativeFunctions::clone(const at::Tensor &src,
                      c10::optional<c10::MemoryFormat> format) {
       std::vector<string> opt_cases{"reshape", "slice"};
@@ -662,6 +688,7 @@ namespace at_npu
       } else {
         auto baseSelf =
             OpPreparation::ApplyTensorWithSizes(src.sizes(), src.options());
+>>>>>>> 2c360ec282ec4c7d452a0f5fa3f866fa015327cd
         copy_d2d_dtype(baseSelf, src, false);
         return baseSelf;
       }
