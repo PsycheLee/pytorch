@@ -725,36 +725,12 @@ void Reducer::mark_bucket_ready(size_t bucket_index) {
   // - found a bucket that's not yet ready for reduction.
   for (; next_bucket_ < buckets_.size() && buckets_[next_bucket_].pending == 0;
        next_bucket_++) {
+    num_buckets_ready_++;
+    if (num_buckets_ready_ == 1 && should_collect_runtime_stats()) {
+      record_backward_comm_start_time();
+    }
     auto& bucket = buckets_[next_bucket_];
-    std::vector<at::Tensor> tensors;
-    tensors.reserve(bucket.replicas.size());
-    for (const auto& replica : bucket.replicas) {
-      // Ensure proper synchronization with the CUDA events
-      // that recorded copies into this contents tensor. If these copies are
-      // executed on non-default streams, the current stream for the device
-      // that holds the contents tensor must wait on these events.
-      //
-      // As long as autograd uses the default stream for every device,
-      // these operations are implicitly sequenced, and we don't need to
-      // do any extra synchronization here.
-      //
-      tensors.push_back(replica.contents);
-    }
-    // See Note [DDP Communication Hook]
-    // merge `work` and `future_work`. Related to GH Issue #41266.
-    if (comm_hook_ == nullptr) {
-      bucket.work = process_group_->allreduce(tensors);
-    } else {
-      c10d::GradBucket grad_bucket(
-          next_bucket_,
-          tensors,
-          // Since currently we do not support single-process multiple-device
-          // mode, we can assume only one replica in the bucket.
-          bucket.replicas[0].offsets,
-          bucket.replicas[0].lengths,
-          bucket.replicas[0].sizes_vec);
-      bucket.future_work = comm_hook_->runHook(grad_bucket);
-    }
+    all_reduce_bucket(bucket);
   }
 }
 
@@ -1198,43 +1174,30 @@ void Reducer::finalize_backward() {
   TORCH_INTERNAL_ASSERT(require_finalize_);
   require_finalize_ = false;
 
-  // Unset allreduce division factor, as it may change in next backwards pass
-  // when running with DDP join mode.
-  divFactor_ = kUnsetDivFactor;
-
-  // Check that all buckets were completed and had their work kicked off.
-  TORCH_INTERNAL_ASSERT(next_bucket_ == buckets_.size());
-
   // Wait for asynchronous reduction to complete and unflatten contents.
   for (auto& bucket : buckets_) {
     // See Note [DDP Communication Hook]
-    if (comm_hook_ == nullptr) {
-      TORCH_INTERNAL_ASSERT(
-          bucket.work,
-          "Expected bucket.work not to be null. "
-          "This may indicate that allreduce hooks were not properly installed.");
-      bucket.work->wait();
+    TORCH_INTERNAL_ASSERT(
+        bucket.future_work,
+        "Expected bucket.future_work not to be null. "
+        "This may indicate that communication hook was not properly installed.");
+    bucket.future_work->wait();
+    auto future_result = comm_hook_ == nullptr
+        ? detail::parseCppCommHookResult(bucket.future_work->value())
+        : comm_hook_->parseHookResult(bucket.future_work->value());
+    auto& replica = bucket.replicas[0];
+    if (bucket.expect_sparse_gradient) {
+      replica.contents.copy_(future_result);
     } else {
-      TORCH_INTERNAL_ASSERT(
-          bucket.future_work,
-          "Expected bucket.future_work not to be null. "
-          "This may indicate that communication hook was not properly installed.");
-      bucket.future_work->wait();
-
-      auto future_result =
-          comm_hook_->parseHookResult(bucket.future_work->value());
-
-      for (size_t i = 0; i < future_result.size(); i++) {
-        auto& replica = bucket.replicas[i];
-        if (bucket.expect_sparse_gradient) {
-          replica.contents.copy_(future_result[i]);
-        } else {
-          // Reinitialize only `bucket_views_out` with the future_result by
-          // following the same logic in `initialize_buckets`.
-          populate_bucket_views_out(replica, future_result[i]);
-        }
-      }
+      // Reinitialize only `bucket_views_out` with the future_result by
+      // following the same logic in `initialize_buckets`.
+      populate_bucket_views_out(replica, future_result);
     }
+
+    // Unset allreduce division factor, as it may change in next backwards pass
+    // when running with DDP join mode.
+    div_factor_ = kUnsetDivFactor;
+
     if (!bucket.expect_sparse_gradient) {
       // We don't need to finalize the sparse bucket since the sparse grad and
       // the bucket essentially point to the same storage. As a result, once
@@ -1482,7 +1445,7 @@ void Reducer::set_construction_logging_data(
     const std::vector<int>& device_ids,
     int output_device,
     bool broadcast_buffers) {
-  ddp_logging_data_->module_name = module_name;
+  /*ddp_logging_data_->module_name = module_name;
   ddp_logging_data_->device_ids = device_ids;
   ddp_logging_data_->output_device = output_device;
   ddp_logging_data_->broadcast_buffers = broadcast_buffers;
@@ -1493,7 +1456,7 @@ void Reducer::set_construction_logging_data(
   ddp_logging_data_->gradient_as_bucket_view = gradient_as_bucket_view_;
   ddp_logging_data_->backend_name = process_group_->getBackendName();
 
-  LogPyTorchDDPUsage(*ddp_logging_data_);
+  LogPyTorchDDPUsage(*ddp_logging_data_);*/
 }
 
 c10::DDPLoggingData Reducer::get_ddp_logging_data() {

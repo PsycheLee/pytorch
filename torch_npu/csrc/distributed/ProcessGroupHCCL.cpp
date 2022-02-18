@@ -604,11 +604,11 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather(
       });
 }
 
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather_base(
+c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::_allgather_base(
     at::Tensor& /* unused */,
     at::Tensor& /* unused */,
     const c10d::AllgatherOptions& /* unused */) {
-  throw std::runtime_error("ProcessGroupHCCL does not support allgather_base");
+  throw std::runtime_error("ProcessGroupHCCL does not support _allgather_base");
 }
 
 c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::reduce_scatter(

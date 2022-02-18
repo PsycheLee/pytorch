@@ -376,42 +376,37 @@ void pushProfilingCallbacksLegacy() {
   auto state_ptr = getProfilerTLSState();
   TORCH_INTERNAL_ASSERT(state_ptr, "Expected profiler state set");
   auto handle = at::addThreadLocalCallback(at::RecordFunctionCallback(
-      [](at::RecordFunction& fn) -> std::unique_ptr<at::ObserverContext> {
+      [](const at::RecordFunction& fn) -> std::unique_ptr<at::ObserverContext> {
         auto state_ptr = getProfilerTLSState();
         if (!state_ptr || state_ptr->config().state == ProfilerState::Disabled) {
           return nullptr;
         }
         bool record_cuda =
             state_ptr->config().state == ProfilerState::CUDA;
-        bool record_npu =
-            state_ptr->config().state == ProfilerState::NPU;
         if (record_cuda && disable_cuda_profiling.find(fn.name().str()) != disable_cuda_profiling.end()) {
           record_cuda = false;
         }
 
-        auto* msg = (fn.seqNr() >= 0) ? ", seq = " : "";
         if (state_ptr->config().report_input_shapes) {
           auto sizes = inputSizes(fn);
-          state_ptr->pushRange(fn, record_cuda || record_npu, msg, std::move(sizes));
+          state_ptr->pushRange(fn, record_cuda, std::move(sizes));
         } else {
-          state_ptr->pushRange(fn, record_cuda || record_npu, msg);
+          state_ptr->pushRange(fn, record_cuda);
         }
 
         return nullptr;
       },
-      [](at::RecordFunction& fn, at::ObserverContext*) {
+      [](const at::RecordFunction& fn, at::ObserverContext*) {
         auto state_ptr = getProfilerTLSState();
         if (!state_ptr || state_ptr->config().state == ProfilerState::Disabled) {
           return;
         }
         bool record_cuda =
             state_ptr->config().state == ProfilerState::CUDA;
-        bool record_npu =
-            state_ptr->config().state == ProfilerState::NPU;
         if (record_cuda && disable_cuda_profiling.find(fn.name().str()) != disable_cuda_profiling.end()) {
           record_cuda = false;
         }
-        state_ptr->popRange(fn, record_cuda || record_npu);
+        state_ptr->popRange(fn, record_cuda);
       })
     .needsInputs(state_ptr->config().report_input_shapes)
     .needsIds(true));
@@ -555,7 +550,7 @@ void LegacyEvent::record(bool record_device) {
   if (record_device && state_ == ProfilerState::CUDA) {
     device_stubs()->record(&device_, &cuda_event, &cpu_ns_);
     return;
-  } else if (c10::ObservedOperators::EnableNpuOp && record_device && state_ == ProfilerState::NPU) {
+  } else if (record_device && state_ == ProfilerState::NPU) {
     device_stubs()->record(&device_, &npu_event, &cpu_ns_);
     return;  
   }

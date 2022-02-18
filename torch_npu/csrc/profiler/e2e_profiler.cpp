@@ -89,7 +89,7 @@ void initMsPorf(const std::string dump_path, uint64_t npu_event,
 }
 
 void pushStartTime(at::RecordFunction& fn) {
-  fn.local_stamp_ = at_npu::native::AclprofCreateStamp();
+ /* fn.local_stamp_ = at_npu::native::AclprofCreateStamp();
   if (fn.local_stamp_  == nullptr) {
     NPU_LOGE("In npu e2e profiling, aclprofCreateStamp failed, created stamp is nullptr.");
     return;
@@ -99,14 +99,14 @@ void pushStartTime(at::RecordFunction& fn) {
   checkProfilerRet(ret, "In npu e2e profiling, AclprofSetStampTraceMessage set failed.");
 
   ret = at_npu::native::AclprofRangeStart(fn.local_stamp_, &fn.local_rangeId_);
-  checkProfilerRet(ret, "In npu e2e profiling, AclprofRangeStart failed.");
+  checkProfilerRet(ret, "In npu e2e profiling, AclprofRangeStart failed.");*/
 }
 
 void popEndTime(at::RecordFunction& fn) {
   auto ret = at_npu::native::AclprofRangeStop(fn.local_rangeId_);
   checkProfilerRet(ret, "In npu e2e profiling, AclprofRangeStop failed.");
 
-  at_npu::native::AclprofDestroyStamp(fn.local_stamp_);
+  //at_npu::native::AclprofDestroyStamp(fn.local_stamp_);
 }
 
 void init_e2e_profiler(const std::string dump_path, uint64_t npu_event,
