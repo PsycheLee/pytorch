@@ -31,7 +31,7 @@ typedef enum {
 namespace torch_npu {
 namespace profiler {
 
-class TORCH_NPU_API NpuProfiling
+class NpuProfiling
 {
 public:
   static NpuProfiling& Instance();
