@@ -85,53 +85,6 @@ static inline void maybe_resize_storage_npu(
   }
 }
 
-static inline void maybe_resize_storage_npu(TensorImpl* self, uint64_t new_size) {
-  // It does not make sense to try to resize a storage
-  // to hold 0 elements, and this can break
-  // if storage_offset is positive but
-  // new_size is 0, so just bail in that case
-  // (same comment is in Resize.cuh)
-  if (new_size == 0) {
-    return;
-  }
-
-  const auto new_size_bytes_i =
-      (new_size + self->storage_offset()) * self->dtype().itemsize();
-  TORCH_CHECK(!overflows<size_t>(new_size_bytes_i), "Requested storage size (",
-              new_size_bytes_i, ") cannot be represented as a size_t");
-  const auto new_size_bytes = static_cast<size_t>(new_size_bytes_i);
-
-  const Storage& storage = self->unsafe_storage();
-  if (!storage) {
-    c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
-    auto new_storage = c10::make_intrusive<StorageImpl>(
-        StorageImpl::use_byte_size_t(),
-        new_size_bytes,
-        allocator->allocator(new_size_bytes),
-        allocator,
-        true);
-    self->set_storage_keep_dtype(std::move(new_storage));
-  } else if (new_size_bytes > storage.nbytes()) {
-    resize_bytes_npu(storage.unsafeGetStorageImpl(), new_size_bytes);
-  }
-}
-
-void resize_bytes_npu(StorageImpl* storage, size_t size_bytes) {
-  TORCH_CHECK(storage->resizable(), "Trying to resize storage that is not resizable");
-
-  at::DataPtr new_data;
-  if (size_bytes != 0) {
-    new_data = storage->allocator()->allocate(size_bytes);
-  }
-  at::DataPtr old_data = storage->set_data_ptr(std::move(new_data));
-  const auto old_capacity = storage->nbytes();
-  storage->set_nbytes(size_bytes);
-  const auto copy_capacity = std::min(size_bytes, old_capacity);
-  if (old_data != nullptr && copy_capacity > 0) {
-    memcpy(storage->data(), old_data.get(), copy_capacity);
-  }
-}
-
 inline at::TensorImpl* resize_impl_npu_(
     at::TensorImpl* self,
     c10::IntArrayRef size,
