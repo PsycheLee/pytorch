@@ -147,10 +147,6 @@ at::Tensor& NPUNativeFunctions::set_(at::Tensor& self, const at::Tensor& src) {
         src_->dim(),
         THTensor_getSizePtr(src_),
         THTensor_getStridePtr(src_));
-
-      return self.set_(source.storage(), 
-      src.storage_offset(), src.sizes(), src.strides());
-
   }
   StorageDescHelper::CopyDesc(self, src);
   return self;

@@ -422,7 +422,7 @@ namespace at_npu
             int64_t srcIdx = new_indices.size() + j;
             if (index.size(j) != self.size(srcIdx))
             {
-              TORCH_CHECK_INDEX("The shape of boolTensorIndex does not match the self");
+              //TORCH_CHECK_INDEX("The shape of boolTensorIndex does not match the self");
             }
           }
           // Replace with nonzeros
@@ -528,7 +528,7 @@ namespace at_npu
       if (std::find(indexed_sizes.begin(), indexed_sizes.end(), 0) != indexed_sizes.end() &&
           std::find(replacement_shape.begin(), replacement_shape.end(), 0) == replacement_shape.end())
       {
-        TORCH_CHECK_INDEX(false, "index is out of bounds for dimension with size 0");
+        //TORCH_CHECK_INDEX(false, "index is out of bounds for dimension with size 0");
       }
       auto self_shape = at::DimVector(src.sizes());
       int64_t end = dims_before + dims_indexed;
