@@ -40,8 +40,8 @@
 
 #include "third_party/acl/inc/acl/acl.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
-#include "torch_npu/csrc/profiler/cann_profiling.h"
-#include "torch_npu/csrc/profiler/e2e_profiler.h"
+//#include "torch_npu/csrc/profiler/cann_profiling.h"
+//#include "torch_npu/csrc/profiler/e2e_profiler.h"
 
 static PyObject* THNPModule_initExtension(PyObject* self, PyObject* noargs) {
   HANDLE_TH_ERRORS
