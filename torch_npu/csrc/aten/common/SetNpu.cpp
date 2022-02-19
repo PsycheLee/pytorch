@@ -45,7 +45,7 @@ void set_storage_nd_npu(
     int nDimension,
     const int64_t* size,
     const int64_t* stride) {
-  if (THTensor_getStoragePtr(self) != storage) {
+ /* if (THTensor_getStoragePtr(self) != storage) {
     if (!THTensor_getStoragePtr(self)) {
       AT_ERROR("at::Tensor: invalid null storage");
     }
@@ -56,7 +56,9 @@ void set_storage_nd_npu(
     } else {
       THTensor_stealAndSetStoragePtr(self, storage_new_npu(data_type));
     }
-  }
+  }*/
+
+  checkSetStorage(result, storage, storage_offset, size, stride);
 
   if (storageOffset < 0) {
     AT_ERROR("at::Tensor: invalid storage offset");
@@ -145,6 +147,10 @@ at::Tensor& NPUNativeFunctions::set_(at::Tensor& self, const at::Tensor& src) {
         src_->dim(),
         THTensor_getSizePtr(src_),
         THTensor_getStridePtr(src_));
+
+      return self.set_(source.storage(), 
+      src.storage_offset(), src.sizes(), src.strides());
+
   }
   StorageDescHelper::CopyDesc(self, src);
   return self;
