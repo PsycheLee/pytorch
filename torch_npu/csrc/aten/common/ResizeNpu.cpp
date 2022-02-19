@@ -50,7 +50,8 @@ at::Tensor& NPUNativeFunctions::resize_as_(
 
   const at::Tensor& result = self.resize_(the_template.sizes());
   at::namedinference::propagate_names(result, the_template);
-  return result;
+  at::Tensor temp = result;
+  return temp;
 }
 
 } // namespace native
