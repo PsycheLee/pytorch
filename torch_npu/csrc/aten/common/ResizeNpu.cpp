@@ -39,7 +39,7 @@ at::Tensor& NPUNativeFunctions::resize_(
 }
 
 const at::Tensor& NPUNativeFunctions::resize_as_(
-    at::Tensor& self,
+    const at::Tensor& self,
     const at::Tensor& the_template,
     c10::optional<c10::MemoryFormat> format) {
   TORCH_CHECK(
