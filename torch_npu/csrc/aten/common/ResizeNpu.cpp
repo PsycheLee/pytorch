@@ -30,12 +30,13 @@ const at::Tensor& NPUNativeFunctions::resize_(
     c10::optional<c10::MemoryFormat> format) {
   // because of resize _impl_npu_ only support at base format, so
   // no need to reflush NpuStorageDesc here.
-  if (!FormatHelper::IsBaseFormatType(self)) {
-    NPUNativeFunctions::npu_format_cast_(self, FormatHelper::GetBaseFormat(self));
+  at::Tensor result = self;
+  if (!FormatHelper::IsBaseFormatType(result)) {
+    NPUNativeFunctions::npu_format_cast_(result, FormatHelper::GetBaseFormat(self));
   }
-  auto* self_ = self.unsafeGetTensorImpl();
+  auto* self_ = result.unsafeGetTensorImpl();
   resize_impl_npu_(self_, size, /*strides=*/c10::nullopt);
-  return self;
+  return result;
 }
 
 const at::Tensor& NPUNativeFunctions::resize_as_(

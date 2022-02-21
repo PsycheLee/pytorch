@@ -118,6 +118,8 @@ supported:
   - bartlett_window.periodic
   - blackman_window
   - blackman_window.periodic
+  - copy_
+
 custom:
   - func: npu_dtype_cast(Tensor self, ScalarType dtype) -> Tensor
     variants: function, method
