@@ -86,7 +86,6 @@ supported:
   - addmv
   - addmv_
   - addmv.out
-  - _addmv_impl_
   - addr
   - addr_
   - addr.out
