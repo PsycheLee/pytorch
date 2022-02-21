@@ -18,7 +18,7 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor embedding_backward_npu(
+at::Tensor NPUNativeFunctions::embedding_backward(
     const at::Tensor& grad, 
     const at::Tensor& indices, 
     int64_t num_weights, 
