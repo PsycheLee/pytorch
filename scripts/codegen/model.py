@@ -69,6 +69,7 @@ class DispatchKey(Enum):
     CatchAll = Undefined
 
     CPU = auto()
+    NPU = auto()
     CUDA = auto()
     Math = auto()
     HIP = auto()
@@ -79,7 +80,6 @@ class DispatchKey(Enum):
     Vulkan = auto()
     Metal = auto()
     XPU = auto()
-    NPU = auto()
     MKLDNN = auto()
     OpenGL = auto()
     OpenCL = auto()
