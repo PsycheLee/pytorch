@@ -20,8 +20,6 @@ import torch
 
 import torch_npu
 import torch_npu.npu
-import torch_npu.npu.amp
-import torch_npu.distributed
 import torch_npu._C
 
 from torch_npu.utils import apply_module_patch
