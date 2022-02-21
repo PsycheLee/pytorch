@@ -27,7 +27,7 @@ namespace at_npu
   namespace native
   {
 
-    inline void alpha_check_npu(const at::ScalarType dtype, at::Scalar alpha)
+    inline void alpha_check_npu(const at::ScalarType dtype, const at::Scalar& alpha)
     {
       TORCH_CHECK(
           !alpha.isBoolean() || dtype == at::ScalarType::Bool,
@@ -181,7 +181,7 @@ namespace at_npu
       }
     }
 
-    at::Tensor NPUNativeFunctions::add(const at::Tensor &self, const at::Tensor &other, at::Scalar alpha)
+    at::Tensor NPUNativeFunctions::add(const at::Tensor &self, const at::Tensor &other, const at::Scalar& alpha)
     {
       alpha_check_npu(self.scalar_type(), alpha);
       if ((!(self.is_contiguous() && other.is_contiguous())) &&
@@ -189,7 +189,7 @@ namespace at_npu
            NpuUtils::check_5d_5d_match(other)) &&
           check_size(self, other))
       {
-      /*  int64_t c0_len = 16;
+        int64_t c0_len = 16;
         at::Tensor self_use = stride_add_tensor_get(self);
         at::Scalar self_c1_offset(
             self.storage_offset() / (self.size(2) * self.size(3) * c0_len));
@@ -199,7 +199,7 @@ namespace at_npu
         at::Scalar stride_len(self.size(1) / c0_len);
         at::Tensor result = NPUNativeFunctions::npu_stride_add(
             self_use, other_use, self_c1_offset, other_c1_offset, stride_len);
-        return result;*/
+        return result;
       }
       // calculate the output size
       at::Tensor outputTensor = add_dest_output(self, other);
@@ -217,7 +217,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor NPUNativeFunctions::add(const at::Tensor &self, at::Scalar other, at::Scalar alpha)
+    at::Tensor NPUNativeFunctions::add(const at::Tensor &self, const at::Scalar& other, const at::Scalar& alpha)
     {
       alpha_check_npu(self.scalar_type(), alpha);
       // calculate the output size
@@ -232,7 +232,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor &NPUNativeFunctions::add_(at::Tensor &self, const at::Tensor &other, at::Scalar alpha)
+    at::Tensor &NPUNativeFunctions::add_(at::Tensor &self, const at::Tensor &other, const at::Scalar& alpha)
     {
       c10::SmallVector<at::Tensor, N> inputs = {self, other};
       c10::SmallVector<at::Tensor, N> outputs = {self};
@@ -252,7 +252,7 @@ namespace at_npu
       return self;
     }
 
-    at::Tensor &NPUNativeFunctions::add_(at::Tensor &self, at::Scalar other, at::Scalar alpha)
+    at::Tensor &NPUNativeFunctions::add_(at::Tensor &self, const at::Scalar& other, const at::Scalar& alpha)
     {
       if (!NpuUtils::check_match(&self))
       {
