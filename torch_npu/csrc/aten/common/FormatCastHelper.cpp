@@ -80,7 +80,7 @@ at::Tensor FormatCastHelper::ApplyBaseFormatTensorBy(const at::Tensor& src) {
 
 at::Tensor& FormatCastHelper::CovertSelfToBaseFormat(const at::Tensor& src) {
   auto format = FormatHelper::GetBaseFormat(src);
-  at::Tensor result = const_cast<at::Tensor>(src);
+  at::Tensor result = src;
   NPUNativeFunctions::npu_format_cast_(result, format);
   return result;
 }
