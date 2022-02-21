@@ -69,5 +69,6 @@ at::Tensor NPUNativeFunctions::npu_masked_fill_range(
       .Run();
   return result;
 }
-}
-}
+
+} // namespace native
+} // namespace at_npu
