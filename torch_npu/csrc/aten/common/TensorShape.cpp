@@ -99,8 +99,8 @@ at::Tensor NPUNativeFunctions::as_strided(
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::as_strided_(
-    at::Tensor& self,
+const at::Tensor& NPUNativeFunctions::as_strided_(
+    const at::Tensor& self,
     c10::IntArrayRef size,
     c10::IntArrayRef stride,
     c10::optional<int64_t> storage_offset_) {
