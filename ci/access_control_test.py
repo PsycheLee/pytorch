@@ -22,7 +22,7 @@ from abc import ABCMeta, abstractmethod
 
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-DEFAULT_UT_FILE = os.path.join(BASE_DIR, 'pytorch_resnet.py')
+DEFAULT_UT_FILE = os.path.join(BASE_DIR, 'ci/pytorch_resnet.py')
 
 
 class AccurateTest(metaclass=ABCMeta):
