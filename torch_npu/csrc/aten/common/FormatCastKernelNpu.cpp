@@ -44,7 +44,7 @@ at::Tensor format_cast_impl_out_npu(at::Tensor& dst, const at::Tensor& src) {
 }
 
 // convert src from src_format to dst_format, write the result into dst
-const at::Tensor& NPUNativeFunctions::npu_format_cast_(const at::Tensor& dst, const at::Tensor& src) {
+at::Tensor& NPUNativeFunctions::npu_format_cast_(at::Tensor& dst, const at::Tensor& src) {
   c10::NPUStorageDesc src_desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
   c10::NPUStorageDesc dst_desc = dst.storage().unsafeGetStorageImpl()->npu_desc_;
   if (src_desc.npu_format_ == dst_desc.npu_format_) {
@@ -89,8 +89,8 @@ at::Tensor NPUNativeFunctions::npu_format_cast(
 }
 
 // conver self to acl_format, write the result into self
-const at::Tensor& NPUNativeFunctions::npu_format_cast_(
-    const at::Tensor& src,
+at::Tensor& NPUNativeFunctions::npu_format_cast_(
+    at::Tensor& src,
     int64_t acl_format) {
   c10::NPUStorageDesc src_desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
   if (src_desc.npu_format_ == acl_format) {
