@@ -581,16 +581,18 @@
 - func: as_strided(Tensor(a) self, int[] size, int[] stride, int? storage_offset=None) -> Tensor(a)
   variants: function, method
   dispatch:
-    CPU, CUDA: as_strided_tensorimpl
+    CPU, CUDA, Meta: as_strided_tensorimpl
     QuantizedCPU, QuantizedCUDA: as_strided_qtensorimpl
+  device_check: NoCheck
   device_guard: False
 
 - func: as_strided_(Tensor(a!) self, int[] size, int[] stride, int? storage_offset=None) -> Tensor(a!)
-  use_c10_dispatcher: hacky_wrapper_for_legacy_signatures
+  use_const_ref_for_mutable_tensors: True
   variants: function, method
+  device_check: NoCheck
   device_guard: False
   dispatch:
-    DefaultBackend: as_strided_
+    CompositeExplicitAutograd: as_strided_
 
 - func: asin(Tensor self) -> Tensor
   variants: function, method
