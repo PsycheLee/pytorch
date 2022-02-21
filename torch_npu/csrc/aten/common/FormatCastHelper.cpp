@@ -80,7 +80,9 @@ at::Tensor FormatCastHelper::ApplyBaseFormatTensorBy(const at::Tensor& src) {
 
 at::Tensor& FormatCastHelper::CovertSelfToBaseFormat(const at::Tensor& src) {
   auto format = FormatHelper::GetBaseFormat(src);
-  return NPUNativeFunctions::npu_format_cast_(src, format);
+  at::Tensor result = const_cast<at::Tensor>(src);
+  NPUNativeFunctions::npu_format_cast_(result, format);
+  return result;
 }
 
 } // namespace native
