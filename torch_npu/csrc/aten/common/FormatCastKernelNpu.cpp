@@ -89,8 +89,8 @@ at::Tensor NPUNativeFunctions::npu_format_cast(
 }
 
 // conver self to acl_format, write the result into self
-at::Tensor& NPUNativeFunctions::npu_format_cast_(
-    at::Tensor& src,
+const at::Tensor& NPUNativeFunctions::npu_format_cast_(
+    const at::Tensor& src,
     int64_t acl_format) {
   c10::NPUStorageDesc src_desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
   if (src_desc.npu_format_ == acl_format) {
