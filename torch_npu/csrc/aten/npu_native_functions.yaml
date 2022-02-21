@@ -86,7 +86,42 @@ supported:
   - addmv
   - addmv_
   - addmv.out
-
+  - set_.source_Storage
+  - set_.source_Storage_storage_offset
+  - set_.source_Tensor
+  - set_
+  - _local_scalar_dense
+  - to.dtype_layout
+  - to.device
+  - to.dtype
+  - to.other
+  - view
+  - resize_
+  - as_strided
+  - as_strided_
+  - clone
+  - resize_as_
+  - empty_meta
+  - empty.memory_format
+  - new_empty
+  - new_empty_strided
+  - new_full
+  - new_zeros
+  - resize_
+  - empty_quantized
+  - empty.out
+  - empty_like
+  - empty_strided
+  - hann_window
+  - hann_window.periodic
+  - hamming_window
+  - hamming_window.periodic
+  - hamming_window.periodic_alpha
+  - hamming_window.periodic_alpha_beta
+  - bartlett_window
+  - bartlett_window.periodic
+  - blackman_window
+  - blackman_window.periodic
 custom:
   - func: npu_dtype_cast(Tensor self, ScalarType dtype) -> Tensor
     variants: function, method
