@@ -66,9 +66,6 @@ supported:
   - sgn.out
   - real
   - imag
-  - conj
-  - conj.out
-  - _conj
   - acos
   - acos_
   - acos.out
