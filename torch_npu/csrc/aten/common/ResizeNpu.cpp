@@ -24,7 +24,7 @@
 namespace at_npu {
 namespace native {
 
-const t::Tensor& NPUNativeFunctions::resize_(
+const at::Tensor& NPUNativeFunctions::resize_(
     const at::Tensor& self,
     c10::IntArrayRef size,
     c10::optional<c10::MemoryFormat> format) {
