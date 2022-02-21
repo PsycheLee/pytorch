@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -21,7 +21,7 @@
 #include <TH/TH.h>
 #include <c10/npu/NPUException.h>
 #include <c10/npu/NPUFunctions.h>
-#include <c10/npu/NPUCachingAllocator.h>
+#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include <c10/npu/NPUStream.h>
 #include <c10/npu/sys_ctrl/npu_sys_ctrl.h>
 #include <torch/csrc/Generator.h>
@@ -39,16 +39,20 @@
 #include <torch/csrc/utils/npu_lazy_init.h>
 
 #include "third_party/acl/inc/acl/acl.h"
-#include "torch_npu/csrc/register/OptionRegister.h"
+#include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/profiler/cann_profiling.h"
 #include "torch_npu/csrc/profiler/e2e_profiler.h"
 
 static PyObject* THNPModule_initExtension(PyObject* self, PyObject* noargs) {
   HANDLE_TH_ERRORS
-  c10::npu::NpuSysCtrl::SysStatus status =
-  c10::npu::NpuSysCtrl::GetInstance().Initialize(); if (status !=
-  c10::npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
-    throw python_error();
+  {
+    pybind11::gil_scoped_release no_gil;
+    c10::npu::NpuSysCtrl::SysStatus status =
+        c10::npu::NpuSysCtrl::GetInstance().Initialize();
+    if (status !=
+        c10::npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
+      throw python_error();
+    }
   }
   auto m = THPObjectPtr(PyImport_ImportModule("torch_npu.npu"));
   if (!m) throw python_error();
@@ -97,10 +101,13 @@ void THNPModule_setDevice(int device) {
 PyObject* THNPModule_setDevice_wrap(PyObject* self, PyObject* arg) {
   HANDLE_TH_ERRORS
   int device = THPUtils_unpackLong(arg);
-  c10::npu::NpuSysCtrl::SysStatus status =
-      c10::npu::NpuSysCtrl::GetInstance().Initialize(device);
-  if (status != c10::npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
+  {
+    pybind11::gil_scoped_release no_gil;
+    c10::npu::NpuSysCtrl::SysStatus status =
+        c10::npu::NpuSysCtrl::GetInstance().Initialize(device);
+    if (status != c10::npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
       NPU_LOGE("Npu init fail.");
+    }
   }
 
   int pre_device = 0;
@@ -171,7 +178,7 @@ PyObject * THNPModule_setStream_wrap(PyObject *self, PyObject *obj)
 PyObject * THNPModule_emptyCache(PyObject *_unused, PyObject *noargs)
 {
   HANDLE_TH_ERRORS
-  c10::npu::NPUCachingAllocator::emptyCache();
+  c10_npu::NPUCachingAllocator::emptyCache();
   END_HANDLE_TH_ERRORS
   Py_RETURN_NONE;
 }
@@ -182,10 +189,10 @@ PyObject * THNPModule_memoryStats(PyObject *_unused, PyObject *arg)
   THPUtils_assert(THPUtils_checkLong(arg), "invalid argument to memory_allocated");
   const int device = (int) THPUtils_unpackLong(arg);
 
-  using c10::npu::NPUCachingAllocator::StatType;
-  using c10::npu::NPUCachingAllocator::Stat;
-  using c10::npu::NPUCachingAllocator::StatArray;
-  using c10::npu::NPUCachingAllocator::DeviceStats_;
+  using c10_npu::NPUCachingAllocator::StatType;
+  using c10_npu::NPUCachingAllocator::Stat;
+  using c10_npu::NPUCachingAllocator::StatArray;
+  using c10_npu::NPUCachingAllocator::DeviceStats_;
 
   const auto statToDict = [](const Stat& stat) {
     py::dict dict;
@@ -208,7 +215,7 @@ PyObject * THNPModule_memoryStats(PyObject *_unused, PyObject *arg)
     return dict;
   };
 
-  const DeviceStats_ stats = c10::npu::NPUCachingAllocator::getDeviceStats(device);
+  const DeviceStats_ stats = c10_npu::NPUCachingAllocator::getDeviceStats(device);
 
   py::dict result;
   result["num_alloc_retries"] = stats.num_alloc_retries;
@@ -231,7 +238,7 @@ PyObject * THNPModule_resetAccumulatedMemoryStats(PyObject *_unused, PyObject *a
   HANDLE_TH_ERRORS
   THPUtils_assert(THPUtils_checkLong(arg), "invalid argument to reset_accumulated_memory_stats");
   const int device = (int) THPUtils_unpackLong(arg);
-  c10::npu::NPUCachingAllocator::resetAccumulatedStats(device);
+  c10_npu::NPUCachingAllocator::resetAccumulatedStats(device);
   END_HANDLE_TH_ERRORS
   Py_RETURN_NONE;
 }
@@ -241,7 +248,7 @@ PyObject * THNPModule_resetPeakMemoryStats(PyObject *_unused, PyObject *arg)
   HANDLE_TH_ERRORS
   THPUtils_assert(THPUtils_checkLong(arg), "invalid argument to reset_peak_memory_stats");
   const int device = (int) THPUtils_unpackLong(arg);
-  c10::npu::NPUCachingAllocator::resetPeakStats(device);
+  c10_npu::NPUCachingAllocator::resetPeakStats(device);
   END_HANDLE_TH_ERRORS
   Py_RETURN_NONE;
 }
@@ -250,8 +257,8 @@ PyObject * THNPModule_memorySnapshot(PyObject *_unused, PyObject *noargs)
 {
   HANDLE_TH_ERRORS
 
-  using c10::npu::NPUCachingAllocator::SegmentInfo;
-  using c10::npu::NPUCachingAllocator::BlockInfo;
+  using c10_npu::NPUCachingAllocator::SegmentInfo;
+  using c10_npu::NPUCachingAllocator::BlockInfo;
 
   const auto segmentInfoToDict = [](const SegmentInfo& segmentInfo) {
     py::dict segmentDict;
@@ -274,7 +281,7 @@ PyObject * THNPModule_memorySnapshot(PyObject *_unused, PyObject *noargs)
     return segmentDict;
   };
 
-  const std::vector<SegmentInfo>& snapshot = c10::npu::NPUCachingAllocator::snapshot();
+  const std::vector<SegmentInfo>& snapshot = c10_npu::NPUCachingAllocator::snapshot();
   py::list result;
 
   for (const auto& segmentInfo : snapshot) {
@@ -300,7 +307,7 @@ PyObject * THNPModule_npuCachingAllocator_raw_alloc(PyObject *_unused, PyObject 
   }
   ssize_t size = PyLong_AsSsize_t(size_o);
   aclrtStream stream = static_cast<aclrtStream>(PyLong_AsVoidPtr(stream_o));
-  void* mem = c10::npu::NPUCachingAllocator::raw_alloc_with_stream(size, stream);
+  void* mem = c10_npu::NPUCachingAllocator::raw_alloc_with_stream(size, stream);
   return PyLong_FromVoidPtr(mem);
   END_HANDLE_TH_ERRORS
 }
@@ -308,7 +315,7 @@ PyObject * THNPModule_npuCachingAllocator_raw_alloc(PyObject *_unused, PyObject 
 PyObject * THNPModule_npuCachingAllocator_raw_delete(PyObject *_unused, PyObject *obj){
   HANDLE_TH_ERRORS
   void* mem_ptr = PyLong_AsVoidPtr(obj);
-  c10::npu::NPUCachingAllocator::raw_delete(mem_ptr);
+  c10_npu::NPUCachingAllocator::raw_delete(mem_ptr);
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
@@ -322,7 +329,7 @@ static PyGILState_STATE npuMutexGILState;
 
 PyObject * THNPModule_npuLockMutex(PyObject *module, PyObject *noargs)
 {
-  auto mutex = c10::npu::NPUCachingAllocator::getFreeMutex();
+  auto mutex = c10_npu::NPUCachingAllocator::getFreeMutex();
   // This has to be a busy loop because we **absolutely need to** hold the GIL
   // or it's a recipe for a deadlock otherwise (if we let other Python threads
   // run while we have the cudaMutex, but not the GIL, they might try to e.g.
@@ -343,7 +350,7 @@ PyObject * THNPModule_npuLockMutex(PyObject *module, PyObject *noargs)
 
 PyObject * THNPModule_npuUnlockMutex(PyObject *module, PyObject *noargs)
 {
-  auto mutex = c10::npu::NPUCachingAllocator::getFreeMutex();
+  auto mutex = c10_npu::NPUCachingAllocator::getFreeMutex();
   PyGILState_Release(npuMutexGILState);
   mutex->unlock();
   Py_RETURN_NONE;
@@ -468,7 +475,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_getDeviceCount", (PyCFunction)THNPModule_getDeviceCount_wrap, METH_NOARGS, nullptr},
     {"_npu_getCurrentStream", (PyCFunction)THNPModule_getCurrentStream_wrap, METH_O, nullptr},
     {"_npu_getDefaultStream", (PyCFunction)THNPModule_getDefaultStream_wrap, METH_O, nullptr},
-    {"_npu_setStream", (PyCFunction)THNPModule_setStream_wrap,  METH_O, nullptr}, 
+    {"_npu_setStream", (PyCFunction)THNPModule_setStream_wrap,  METH_O, nullptr},
     {"_npu_setStream", (PyCFunction)THNPModule_setStream_wrap,  METH_O, nullptr},
     {"_npu_emptyCache", (PyCFunction) THNPModule_emptyCache, METH_NOARGS, nullptr},
     {"_npu_memoryStats", (PyCFunction) THNPModule_memoryStats, METH_O, nullptr},
