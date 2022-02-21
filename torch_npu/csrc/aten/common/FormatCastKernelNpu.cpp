@@ -44,7 +44,7 @@ at::Tensor format_cast_impl_out_npu(at::Tensor& dst, const at::Tensor& src) {
 }
 
 // convert src from src_format to dst_format, write the result into dst
-at::Tensor& NPUNativeFunctions::npu_format_cast_(at::Tensor& dst, const at::Tensor& src) {
+const at::Tensor& NPUNativeFunctions::npu_format_cast_(const at::Tensor& dst, const at::Tensor& src) {
   c10::NPUStorageDesc src_desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
   c10::NPUStorageDesc dst_desc = dst.storage().unsafeGetStorageImpl()->npu_desc_;
   if (src_desc.npu_format_ == dst_desc.npu_format_) {
