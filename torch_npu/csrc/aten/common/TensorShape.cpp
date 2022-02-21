@@ -104,12 +104,14 @@ const at::Tensor& NPUNativeFunctions::as_strided_(
     c10::IntArrayRef size,
     c10::IntArrayRef stride,
     c10::optional<int64_t> storage_offset_) {
+  
+  at::Tensor reuslt = self;
   if (InferFormat::IsDefiniteTensorWhenMetaDataChanges(self, size)) {
-    self = FormatCastHelper::CovertSelfToBaseFormat(self);
+    reuslt = FormatCastHelper::CovertSelfToBaseFormat(self);
   }
-  auto storage_offset = storage_offset_.value_or(self.storage_offset());
-  at::native::setStrided(self, size, stride, storage_offset);
-  return self;
+  auto storage_offset = storage_offset_.value_or(reuslt.storage_offset());
+  at::native::setStrided(reuslt, size, stride, storage_offset);
+  return reuslt;
 }
 
 } // namespace native
