@@ -24,8 +24,8 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor& NPUNativeFunctions::resize_(
-    at::Tensor& self,
+const t::Tensor& NPUNativeFunctions::resize_(
+    const at::Tensor& self,
     c10::IntArrayRef size,
     c10::optional<c10::MemoryFormat> format) {
   // because of resize _impl_npu_ only support at base format, so
@@ -38,8 +38,8 @@ at::Tensor& NPUNativeFunctions::resize_(
   return self;
 }
 
-at::Tensor& NPUNativeFunctions::resize_as_(
-    at::Tensor& self,
+const at::Tensor& NPUNativeFunctions::resize_as_(
+    const at::Tensor& self,
     const at::Tensor& the_template,
     c10::optional<c10::MemoryFormat> format) {
   TORCH_CHECK(
