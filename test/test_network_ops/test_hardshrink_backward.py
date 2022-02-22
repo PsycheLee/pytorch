@@ -19,24 +19,24 @@ import numpy as np
 from torch_npu.testing.common_utils import TestCase, run_tests
 from torch_npu.testing.common_device_type import instantiate_device_type_tests
 
-cpu_input_grad=None
-npu_input_grad=None
+cpu_input_grad1 = None
+npu_input_grad1 = None
 
 def cpu_input_grad_hook(grad):
-    global cpu_input_grad
-    cpu_input_grad = grad.numpy()
+    global cpu_input_grad1
+    cpu_input_grad1 = grad.numpy()
 
 def npu_input_grad_hook(grad):
-    global npu_input_grad
-    npu_input_grad = grad.cpu().numpy()
+    global npu_input_grad1
+    npu_input_grad1 = grad.cpu().numpy()
 
 class TestHardShrinkBackward(TestCase):
     def generate_data(self, min_d, max_d, shape, dtype):
         input_grad = np.random.uniform(min_d, max_d, shape).astype(dtype)
         input_x = np.random.uniform(min_d, max_d, shape).astype(dtype)
-        npu_input_grad = torch.from_numpy(input_grad)
+        npu_input_grad1 = torch.from_numpy(input_grad)
         npu_input_x = torch.from_numpy(input_x)
-        return npu_input_grad, npu_input_x
+        return npu_input_grad1, npu_input_x
 
     def cpu_op_exec(self, input_x, input_grad, lambd):
         input_x.requires_grad_(True)
@@ -58,19 +58,19 @@ class TestHardShrinkBackward(TestCase):
         input_grad, input_x = self.generate_data(-1, 1, (3, 3), np.float32)
         self.cpu_op_exec(input_x, input_grad, 0.5)
         self.npu_op_exec(input_x, input_grad, 0.5)
-        self.assertRtolEqual(cpu_input_grad, npu_input_grad)
+        self.assertRtolEqual(cpu_input_grad1, npu_input_grad1)
 
     def test_hardshrink_100_100_float32(self, device):
         input_grad, input_x = self.generate_data(-1, 1, (100, 100), np.float32)
         self.cpu_op_exec(input_x, input_grad, 0.5)
         self.npu_op_exec(input_x, input_grad, 0.5)
-        self.assertRtolEqual(cpu_input_grad, npu_input_grad)
+        self.assertRtolEqual(cpu_input_grad1, npu_input_grad1)
 
     def test_hardshrink_10_10_10_10_float32(self, device):
         input_grad, input_x = self.generate_data(-1, 1, (10, 10, 10, 10), np.float32)
         self.cpu_op_exec(input_x, input_grad, 0.5)
         self.npu_op_exec(input_x, input_grad, 0.5)
-        self.assertRtolEqual(cpu_input_grad, npu_input_grad)
+        self.assertRtolEqual(cpu_input_grad1, npu_input_grad1)
         
 instantiate_device_type_tests(TestHardShrinkBackward, globals(), except_for='cpu')
 if __name__ == "__main__":
