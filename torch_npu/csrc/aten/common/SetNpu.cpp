@@ -40,9 +40,10 @@ c10::StorageImpl* storage_new_npu(caffe2::TypeMeta data_type) {
 }
 
 void set_storage_nd_npu(
-    at::Tensor& self, 
-    c10::Storage storage, 
+    at::Tensor& self,
+    c10::Storage storage,
     int64_t storage_offset,
+    int nDimension,
     c10::IntArrayRef size, 
     c10::IntArrayRef stride) {
 
@@ -51,7 +52,7 @@ void set_storage_nd_npu(
   if (storage_offset < 0) {
     AT_ERROR("at::Tensor: invalid storage offset");
   }
-  self.set_storage_offset(storage_offset);
+  self.unsafeGetTensorImpl()->set_storage_offset(storage_offset);
   resize_nd_npu(self, nDimension, size, stride);
 }
 
@@ -67,8 +68,9 @@ void set_storage_npu_(
       self,
       storage,
       storageOffset_,
-      size_,
-      stride_);
+      size_.size(),
+      size_.data(),
+      stride_.data());
 }
 
 at::Tensor& NPUNativeFunctions::set_(at::Tensor& self, c10::Storage src) {
@@ -139,6 +141,7 @@ at::Tensor& NPUNativeFunctions::set_(at::Tensor& self, const at::Tensor& src) {
         self,
         src_.storage(),
         src_->storage_offset(),
+        src_->dim(),
         src_->size(),
         src_->strides());
   }
