@@ -71,7 +71,6 @@ class DispatchKey(Enum):
     CPU = auto()
     NPU = auto()
     CUDA = auto()
-    Math = auto()
     HIP = auto()
     FPGA = auto()
     ORT = auto()
@@ -149,10 +148,6 @@ class DispatchKey(Enum):
                 return v
         raise AssertionError(f'unknown dispatch key {value}')
 
-class UseC10Dispatcher(Enum):
-    full = 0
-    hacky_wrapper_for_legacy_signatures = 1
-
 STRUCTURED_DISPATCH_KEYS = {DispatchKey.CUDA, DispatchKey.CPU}
 
 # Dispatch keys that "support all backends".  These codegen slightly differently
@@ -200,10 +195,6 @@ class NativeFunction:
     # defined later in the file.  I opted for this ordering of the
     # classes for expository clarity.)
     func: 'FunctionSchema'
-
-    # Corresponds to the 'use_c10_dispatcher' field.  The default
-    # is 'full'
-    use_c10_dispatcher: UseC10Dispatcher
 
     # Whether or not to generate mutable tensor arguments like regular
     # ones
@@ -308,17 +299,6 @@ class NativeFunction:
         cpp_no_default_args_list = e.pop('cpp_no_default_args', [])
         assert isinstance(cpp_no_default_args_list, list)
         cpp_no_default_args = set(cpp_no_default_args_list)
-
-        use_c10_dispatcher_s = e.pop('use_c10_dispatcher', None)
-        assert use_c10_dispatcher_s != 'full', \
-            "There is no need to specify 'use_c10_dispatcher: full' anymore. This is the default now. Just remove the line."
-        if use_c10_dispatcher_s is None:
-            use_c10_dispatcher = UseC10Dispatcher.full
-        elif use_c10_dispatcher_s == 'hacky_wrapper_for_legacy_signatures':
-            use_c10_dispatcher = UseC10Dispatcher.hacky_wrapper_for_legacy_signatures
-        else:
-            raise AssertionError(
-                f'use_c10_dispatcher must be full or hacky_wrapper_for_legacy_signatures, got {use_c10_dispatcher_s}')
 
         use_const_ref_for_mutable_tensors = e.pop('use_const_ref_for_mutable_tensors', False)
         assert isinstance(use_const_ref_for_mutable_tensors, bool)
@@ -437,7 +417,6 @@ class NativeFunction:
 
         return NativeFunction(
             func=func,
-            use_c10_dispatcher=use_c10_dispatcher,
             use_const_ref_for_mutable_tensors=use_const_ref_for_mutable_tensors,
             variants=variants,
             structured=structured,
@@ -495,9 +474,6 @@ class NativeFunction:
                                if a.default is not None}
         invalid_args = set.difference(self.cpp_no_default_args, defaulted_arguments)
         assert len(invalid_args) == 0, f'Invalid cpp_no_default_args: {invalid_args}'
-        if self.structured or self.structured_delegate:
-            assert self.use_c10_dispatcher is UseC10Dispatcher.full, \
-                "Structured kernels MUST be use_c10_dispatcher: full; port your argument order"
         if self.structured_inherits is not None:
             assert self.structured, "structured_inherits must also imply structured: True"
         if str(self.func.name).startswith('_foreach'):
@@ -818,10 +794,13 @@ class FunctionSchema:
             assert len(self.arguments.out) == len(self.returns), \
                 "Must return as many arguments as there are out arguments"
         if self.name.name.inplace:
+            # TODO: fixme
             if not is_foreach_op(str(self.name)):
                 assert len(self.returns) == 1
 
     def is_out_fn(self) -> bool:
+        # Note [is_out_fn]
+        #
         # out functions are the variants which take an explicit out= argument
         # to populate into.  We need to know if a schema corresponds to an
         # out function for several reasons:
@@ -1115,10 +1094,10 @@ class Argument:
         else:
             type_s = type_and_annot
             annotation = None
-        func_type = Type.parse(type_s)
+        type = Type.parse(type_s)
         r = Argument(
             name=name,
-            type=func_type,
+            type=type,
             default=default,
             annotation=annotation,
         )
@@ -1130,17 +1109,17 @@ class Argument:
         return self.annotation is not None and self.annotation.is_write
 
     def __str__(self) -> str:
-        func_type = f'{self.type}'
+        type = f'{self.type}'
         if self.annotation:
-            assert func_type in ['Tensor', 'Tensor?', 'Tensor[]']
-            func_type = func_type.replace('Tensor', f'Tensor({self.annotation})')
+            assert type in ['Tensor', 'Tensor?', 'Tensor[]']
+            type = type.replace('Tensor', f'Tensor({self.annotation})')
         if self.name is None:
-            return func_type
+            return type
         else:
             mb_default = ''
             if self.default:
                 mb_default = f'={self.default}'
-            return f"{func_type} {self.name}{mb_default}"
+            return f"{type} {self.name}{mb_default}"
 
 
 @dataclass(frozen=True)
@@ -1167,10 +1146,10 @@ class Return:
         else:
             type_s = type_and_annot
             annotation = None
-        func_type = Type.parse(type_s)
+        type = Type.parse(type_s)
         r = Return(
             name=name,
-            type=func_type,
+            type=type,
             annotation=annotation,
         )
         assert str(r) == arg, f'{str(r)} != {arg}'
@@ -1181,14 +1160,14 @@ class Return:
         return self.annotation is not None and self.annotation.is_write
 
     def __str__(self) -> str:
-        func_type = f'{self.type}'
+        type = f'{self.type}'
         if self.annotation:
-            assert func_type in ['Tensor', 'Tensor?', 'Tensor[]']
-            func_type = func_type.replace('Tensor', f'Tensor({self.annotation})')
+            assert type in ['Tensor', 'Tensor?', 'Tensor[]']
+            type = type.replace('Tensor', f'Tensor({self.annotation})')
         if self.name is None:
-            return func_type
+            return type
         else:
-            return f"{func_type} {self.name}"
+            return f"{type} {self.name}"
 
 
 # Represents the self argument for functions that may be methods
@@ -1330,7 +1309,8 @@ class Arguments:
             # kwarg-only mutating arguments.  If you want to relax this,
             # we will need a more semantic way of matching that takes
             # into account return arguments.  In that case, you will have
-            # to manage out computation a level up, in FunctionSchema.
+            # to manage out computation a level up, in FunctionSchema.  See Note
+            # [is_out_fn]
             if parg.annotation is not None and parg.annotation.is_write:
                 if arguments_acc is positional:
                     pass  # do nothing
@@ -1447,7 +1427,7 @@ AUGMENTED_ASSIGNMENT_NAMES = ['add', 'sub', 'mul', 'div', 'mod', 'pow', 'lshift'
 # string; instead, we directly represent a few important semantic
 # bits of information we derive from the string: namely whether
 # or not it's inplace (add_) and whether or not it's a double-underscore
-# method (__add__).
+# method (__add__)
 @dataclass(frozen=True)
 class BaseOperatorName:
     base: str

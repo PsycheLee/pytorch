@@ -21,42 +21,93 @@ import yaml
 import re
 from collections import namedtuple, Counter, defaultdict
 from typing import List, Dict, Union, Sequence, Optional
-from codegen.gen import FileManager, get_grouped_native_functions, LineLoader, error_check_native_functions
-from codegen.model import (BackendIndex, BackendMetadata, DispatchKey, Location,
-                           NativeFunction, NativeFunctionsGroup, OperatorName)
+from codegen.gen import FileManager, get_grouped_native_functions, parse_native_yaml
+from codegen.model import (BackendIndex, BackendMetadata, DispatchKey,
+                                 NativeFunction, NativeFunctionsGroup, OperatorName)
 from codegen.selective_build.selector import SelectiveBuilder
-from codegen.utils import Target, concat_map, context, YamlLoader
+from codegen.utils import Target, concatMap, context, YamlLoader
 from codegen.context import native_function_manager
 import codegen.dest as dest
 import codegen.api.dispatcher as dispatcher
-from codegen.api.signature import DispatcherSignature
+from codegen.api.types import DispatcherSignature
 
 
-# Create backend_indices map for func retrieval with the key of each func we supported.
-def create_backend_index(backend_ops: List[str],
-                         dispatch_key: DispatchKey,
-                         native_funcs_map: Dict[OperatorName, NativeFunction]) -> BackendIndex:
-    metadata: Dict[OperatorName, BackendMetadata] = {}
-    for op in backend_ops:
-        op_name = OperatorName.parse(op)
-        assert op_name in native_funcs_map, f"Found an invalid operator name: {op_name}"
-        # See Note [External Backends Follow Dispatcher API]
-        kernel_name = dispatcher.name(native_funcs_map[op_name].func)
-        # TODO: allow structured external backends later.
-        m = BackendMetadata(kernel=kernel_name, structured=False)
-        metadata[op_name] = m
-    return BackendIndex(
-        dispatch_key=dispatch_key,
-        use_out_as_primary=False,
-        external=True,
-        index=metadata)
+# Parses the external backend's yaml, and adds a new BackendIndex for the backend's dispatch key.
+# Returns a Tuple of (backend_key, autograd_key, cpp_namespace, updated BackendIndex mapping)
+ParsedExternalYaml = namedtuple('ParsedExternalYaml', [
+    'backend_key', 'autograd_key', 'cpp_namespace', 'backend_indices'])
+def parse_backend_yaml(
+        backend_yaml_path: str,
+        grouped_native_functions: Sequence[Union[NativeFunction, NativeFunctionsGroup]],
+        backend_indices: Dict[DispatchKey, BackendIndex]
+) -> ParsedExternalYaml:
 
-# Check whether the function is placed at the wrong place.
-def check_grouped_native_functions(
-        backend_key: DispatchKey,
-        autograd_key: DispatchKey,
-        backend_indices: Dict[DispatchKey, BackendIndex],
-        grouped_native_functions: Sequence[Union[NativeFunction, NativeFunctionsGroup]]):
+    native_functions_map: Dict[OperatorName, NativeFunction] = {
+        f.func.name: f
+        for f in concatMap(lambda f: [f] if isinstance(f, NativeFunction) else list(f.functions()), grouped_native_functions)
+    }
+
+    with open(backend_yaml_path, 'r') as f:
+        yaml_values = yaml.load(f, Loader=YamlLoader)
+    assert isinstance(yaml_values, dict)
+
+    valid_keys = ['backend', 'cpp_namespace', 'extra_headers', 'supported', 'autograd']
+
+    backend = yaml_values.pop('backend', None)
+    assert backend is not None, 'You must provide a value for "backend"'
+
+    cpp_namespace = yaml_values.pop('cpp_namespace', None)
+    assert cpp_namespace is not None, 'You must provide a value for "cpp_namespace"'
+
+    supported = yaml_values.pop('supported', [])
+    if supported is None:
+        supported = []  # Allow an empty list of supported ops
+    assert isinstance(supported, list), f'expected "supported" to be a list, but got: {supported} (of type {type(supported)})'
+
+    supported_autograd = yaml_values.pop('autograd', [])
+    assert isinstance(supported, list), f'expected "autograd" to be a list, but got: {supported_autograd}'
+
+    assert len(yaml_values.keys()) == 0, \
+        f'{backend_yaml_path} contains unexpected keys: {", ".join(yaml_values.keys())}. \
+Only the following keys are supported: {", ".join(valid_keys)}'
+
+    def create_backend_index(backend_ops: List[str], dispatch_key: DispatchKey) -> BackendIndex:
+        metadata: Dict[OperatorName, BackendMetadata] = {}
+        for op in backend_ops:
+            op_name = OperatorName.parse(op)
+            assert op_name in native_functions_map, f"Found an invalid operator name: {op_name}"
+            # See Note [External Backends Follow Dispatcher API]
+            kernel_name = dispatcher.name(native_functions_map[op_name].func)
+            # TODO: allow structured external backends later.
+            m = BackendMetadata(kernel=kernel_name, structured=False)
+            metadata[op_name] = m
+        # TODO: currently hardcoding the fact that XLA implements out/inplace in terms of functional ops,
+        # this should eventually be toggleable per-backend.
+        return BackendIndex(
+            dispatch_key=dispatch_key,
+            use_out_as_primary=False,
+            external=True,
+            index=metadata)
+
+    backend_key: Optional[DispatchKey] = None
+    if len(supported) > 0:
+        with context(lambda: f'The provided value for "backend" must be a valid DispatchKey, but got {backend}.'):
+            backend_key = DispatchKey.parse(backend)
+
+        backend_idx = create_backend_index(supported, backend_key)
+        assert backend_key not in backend_indices
+        backend_indices[backend_key] = backend_idx
+
+    autograd_key: Optional[DispatchKey] = None
+    if len(supported_autograd) > 0:
+        with context(lambda: f'The "autograd" key was specified, which indicates that you would like to override \
+the behavior of autograd for some operators on your backend. However "Autograd{backend}" is not a valid DispatchKey.'):
+            autograd_key = DispatchKey.parse(f'Autograd{backend}')
+
+        autograd_idx = create_backend_index(supported_autograd, autograd_key)
+        assert autograd_key not in backend_indices
+        backend_indices[autograd_key] = autograd_idx
+
     for g in grouped_native_functions:
         if isinstance(g, NativeFunction):
             forward_kernels = [] if backend_key is None else \
@@ -214,8 +265,14 @@ def error_on_missing_kernels(
         backend_indices: Dict[DispatchKey, BackendIndex],
         backend_key: DispatchKey,
         autograd_key: DispatchKey,
-        kernel_def_file_path: str,
+        kernel_defn_file_path: str,
 ) -> None:
+    try:
+        with open(kernel_defn_file_path, 'r') as f:
+            backend_defns = f.read()
+    except IOError:
+        raise AssertionError(f'Unable to read from the specified impl_path file: {kernel_defn_file_path}')
+
     class_name: Optional[str] = backend_indices[backend_key].native_function_class_name()
     assert class_name is not None
 
@@ -301,7 +358,7 @@ def run(source_yaml: str, output_dir: str, dry_run: bool, impl_path: Optional[st
     backend_indices = parsed_backend_yaml.backend_indices
 
     selector = SelectiveBuilder.get_nop_selector()
-    if backend_key is not None:
+    if backend_key is not None and autograd_key is not None:
         backend_dispatch_key: DispatchKey = backend_key
         autograd_dispatch_key: DispatchKey = autograd_key
         class_name = backend_indices[backend_dispatch_key].native_function_class_name()
@@ -317,14 +374,11 @@ def run(source_yaml: str, output_dir: str, dry_run: bool, impl_path: Optional[st
             'class_name': class_name,
             # Convert to a set first to remove duplicate kernel names.
             # Backends are allowed to repeat kernel names; only generate the declaration once!
-            'dispatch_declarations': list(set(concat_map(
+            'dispatch_declarations': list(set(concatMap(
                 lambda f: dest.compute_native_function_declaration(f, backend_indices[backend_dispatch_key]),
                 grouped_native_functions
-            ))) + list(set(concat_map(
+            ))) + list(set(concatMap(
                 lambda f: dest.compute_native_function_declaration(f, backend_indices[autograd_dispatch_key]),
-                grouped_native_functions
-            ))) if autograd_dispatch_key else list(set(concat_map(
-                lambda f: dest.compute_native_function_declaration(f, backend_indices[backend_dispatch_key]),
                 grouped_native_functions
             ))),
         })
@@ -340,7 +394,7 @@ def run(source_yaml: str, output_dir: str, dry_run: bool, impl_path: Optional[st
                 'DispatchKey': dispatch_key,
                 'dispatch_namespace': dispatch_key.lower(),
                 'dispatch_helpers': dest.gen_registration_helpers(backend_indices[dispatch_key]),
-                'dispatch_namespaced_definitions': list(concat_map(
+                'dispatch_namespaced_definitions': list(concatMap(
                     dest.RegisterDispatchKey(
                         backend_indices[dispatch_key],
                         Target.NAMESPACED_DEFINITION,
@@ -350,7 +404,7 @@ def run(source_yaml: str, output_dir: str, dry_run: bool, impl_path: Optional[st
                         class_method_name=f'{backend_dispatch_key}NativeFunctions'),
                     grouped_native_functions
                 )),
-                'dispatch_anonymous_definitions': list(concat_map(
+                'dispatch_anonymous_definitions': list(concatMap(
                     dest.RegisterDispatchKey(
                         backend_indices[dispatch_key],
                         Target.ANONYMOUS_DEFINITION,
@@ -360,7 +414,7 @@ def run(source_yaml: str, output_dir: str, dry_run: bool, impl_path: Optional[st
                         class_method_name=f'{backend_dispatch_key}NativeFunctions'),
                     grouped_native_functions
                 )),
-                'dispatch_registrations': list(concat_map(
+                'dispatch_registrations': list(concatMap(
                     dest.RegisterDispatchKey(
                         backend_indices[dispatch_key],
                         Target.REGISTRATION,

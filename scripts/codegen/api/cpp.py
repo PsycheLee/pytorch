@@ -44,14 +44,14 @@ from typing import Optional, Sequence, Union, List, Set
 # collisions, but functions are fair game to collide
 
 def name(func: FunctionSchema, *, faithful_name_for_out_overloads: bool = False) -> str:
-    func_name = str(func.name.name)
+    name = str(func.name.name)
     if func.is_out_fn():
         if faithful_name_for_out_overloads:
-            func_name += '_outf'
+            name += '_outf'
         else:
-            func_name += '_out'
+            name += '_out'
 
-    return func_name
+    return name
 
 # Translation of "value types" in JIT schema to C++ API type.  Value
 # types look the same no matter if they are argument types or return
@@ -178,25 +178,25 @@ def return_names(f: NativeFunction, *, fallback_name: str = 'result') -> Sequenc
         # TODO: Consider incorporating this into the data model
         if f.func.name.name.inplace:
             assert i == 0, "illegal inplace function with multiple returns"
-            func_name = 'self'
-        # If we are out function, the func_name is the name of the
+            name = 'self'
+        # If we are out function, the name is the name of the
         # corresponding output function (r.name will get recorded
         # in field_name later.)
         elif f.func.is_out_fn():
-            func_name = f.func.arguments.out[i].name
+            name = f.func.arguments.out[i].name
         # If the return argument is explicitly named...
         elif r.name:
             name_conflict = any(r.name == a.name for a in f.func.schema_order_arguments())
             if name_conflict and not f.func.is_out_fn():
-                func_name = f'{r.name}_return'
+                name = f'{r.name}_return'
             else:
-                func_name = r.name
+                name = r.name
         # If there is no explicit name and no fallback name was passed in, we just name the output result,
         # unless it's a multi-return, in which case it's result0,
         # result1, etc (zero-indexed)
         else:
-            func_name = fallback_name if len(f.func.returns) == 1 else f'{fallback_name}{i}'
-        returns.append(func_name)
+            name = fallback_name if len(f.func.returns) == 1 else f'{fallback_name}{i}'
+        returns.append(name)
     return returns
 
 JIT_TO_CPP_DEFAULT = {
@@ -304,20 +304,20 @@ def argument(
         assert_never(a)
 
 def arguments(
-    func_arguments: Arguments,
+    arguments: Arguments,
     *, faithful: bool, method: bool, cpp_no_default_args: Set[str]
 ) -> List[Binding]:
     args: List[Union[Argument, TensorOptionsArguments, SelfArgument]] = []
     if faithful:
-        args.extend(func_arguments.non_out)
-        args.extend(func_arguments.out)
+        args.extend(arguments.non_out)
+        args.extend(arguments.out)
     else:
-        args.extend(func_arguments.out)
-        args.extend(func_arguments.non_out)
+        args.extend(arguments.out)
+        args.extend(arguments.non_out)
     return [
         r.no_default() if faithful else r for a in args
         for r in argument(
             a, faithful=faithful, method=method,
-            has_tensor_options=func_arguments.tensor_options is not None,
+            has_tensor_options=arguments.tensor_options is not None,
             cpp_no_default_args=cpp_no_default_args)
     ]

@@ -21,16 +21,18 @@ from dataclasses import dataclass
 import textwrap
 
 from codegen.context import method_with_native_function, native_function_manager
-from codegen.utils import Target, map_maybe
+from codegen.utils import Target, mapMaybe
 from codegen.model import (DispatchKey, NativeFunction,
-                           NativeFunctionsGroup, SchemaKind,
-                           TensorOptionsArguments,
-                           DeviceCheckType, Argument, assert_never,
-                           is_cuda_dispatch_key, BackendIndex)
+                                 NativeFunctionsGroup, SchemaKind,
+                                 TensorOptionsArguments,
+                                 DeviceCheckType, Argument, assert_never,
+                                 is_cuda_dispatch_key, BackendIndex,
+                                 gets_generated_out_inplace_wrapper)
 from codegen.api.types import (BaseCType, Binding, ConstRefCType,
-                               Expr, MutRefCType, tensorT, NamedCType)
-from codegen.api.signature import (CppSignature, CppSignatureGroup, kernel_signature,
-                                   NativeSignature, DispatcherSignature)
+                                     CppSignature, CppSignatureGroup,
+                                     Expr, MutRefCType, kernel_signature,
+                                     NativeSignature, tensorT, NamedCType,
+                                     DispatcherSignature)
 import codegen.api.meta as meta
 import codegen.api.cpp as cpp
 import codegen.api.structured as structured
@@ -102,32 +104,11 @@ void resize_out(const Tensor &out, IntArrayRef sizes, IntArrayRef strides, const
 }
 """]
 
-def gen_check_inplace_helper(backend_index: BackendIndex) -> List[str]:
-    return ["""
-void check_inplace(const Tensor &self, IntArrayRef sizes, const TensorOptions &options) {
-  // These checks are needed on those operators that:
-  //   1) don't use 'TensorIterator' (e.g. 'addmm' and 'baddbmm')
-  //   2) have particular typing rules (e.g. 'cumsum' and 'cumprod')
-  // For other operators (e.g. 'add'), 'TensorIterator' already checks
-  // these things separately.
-  TORCH_CHECK(options.dtype() == self.dtype(),
-      "Bad in-place call: ",
-      "input tensor dtype ", self.dtype(), " and output tensor dtype ", options.dtype(), " should match");
-  TORCH_CHECK(options.device() == self.device(),
-      "Bad in-place call: ",
-      "input tensor device ", self.device(), " and output tensor device ", options.device(), " should match");
-  TORCH_CHECK(sizes == self.sizes(),
-      "Bad in-place call: ",
-      "input tensor size ", self.sizes(), " and output tensor size ", sizes, " should match");
-}
-"""]
-
 
 def gen_registration_helpers(backend_index: BackendIndex) -> List[str]:
     return [
         *gen_create_out_helper(backend_index),
-        *gen_resize_out_helper(backend_index),
-        *gen_check_inplace_helper(backend_index)
+        *gen_resize_out_helper(backend_index)
     ]
 
 
@@ -179,8 +160,8 @@ class RegisterDispatchKey:
     class_method_name: Optional[str]
 
     @staticmethod
-    def gen_device_check(check_type: DeviceCheckType, args: List[Argument], method_name: str) -> str:
-        if check_type == DeviceCheckType.NoCheck:
+    def gen_device_check(type: DeviceCheckType, args: List[Argument], method_name: str) -> str:
+        if type == DeviceCheckType.NoCheck:
             return '  // No device check\n'
 
         device_check = 'c10::optional<Device> common_device = nullopt;\n'
@@ -201,7 +182,7 @@ class RegisterDispatchKey:
             if g.structured:
                 return self.gen_structured(g)
             else:
-                return list(map_maybe(lambda f: self.gen_unstructured(f, g), g.functions()))
+                return list(mapMaybe(lambda f: self.gen_unstructured(f, g), g.functions()))
         elif isinstance(f, NativeFunction):
             r = self.gen_unstructured(f)
             return [] if r is None else [r]
@@ -260,7 +241,7 @@ class RegisterDispatchKey:
                 "Do not explicitly specify CompositeExplicitAutograd dispatch key on structured " \
                 "functions, they will be automatically generated for you"
         elif metadata is None or not metadata.structured:
-            return list(map_maybe(lambda f: self.gen_unstructured(f, g), g.functions()))
+            return list(mapMaybe(lambda f: self.gen_unstructured(f, g), g.functions()))
 
         structured_gen = StructuredRegisterDispatchKey(
             self.backend_index,
@@ -271,15 +252,13 @@ class RegisterDispatchKey:
             self.class_method_name,
             g
         )
-        return list(map_maybe(structured_gen.gen_one, g.functions()))
+        return list(mapMaybe(structured_gen.gen_one, g.functions()))
 
     def gen_unstructured(self, f: NativeFunction, g: Optional[NativeFunctionsGroup] = None) -> Optional[str]:
         with native_function_manager(f):
             inplace_meta = False
             gets_out_inplace_wrapper = False
             if not self.backend_index.has_kernel(f):
-                return None
-                '''
                 if (self.backend_index.dispatch_key == DispatchKey.Meta and
                         f.func.kind() is SchemaKind.inplace and
                         # Defer to composites for meta implementation
@@ -294,7 +273,6 @@ class RegisterDispatchKey:
                     gets_out_inplace_wrapper = True
                 else:
                     return None
-                '''
             if f.manual_kernel_registration:
                 return None
 
@@ -461,9 +439,7 @@ if (C10_UNLIKELY(current_device.has_value())) {
             return f"""{maybe_set_guard_line}
 outputs_[output_idx] = create_out(sizes, strides, options);"""
         elif k is SchemaKind.inplace:
-            return f"""{maybe_set_guard_line}
-const auto& out = outputs_[output_idx].get();
-check_inplace(out, sizes, options);"""
+            return maybe_set_guard
         elif k is SchemaKind.out:
             return f"""{maybe_set_guard_line}
 const auto& out = outputs_[output_idx].get();

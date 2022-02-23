@@ -67,7 +67,7 @@ def jit_arguments(func: FunctionSchema) -> List[Argument]:
             return [a.dtype, a.layout, a.device, a.pin_memory]
         else:
             assert_never(a)
-    return list(concat_map(to_argument, itertools.chain(
+    return list(concatMap(to_argument, itertools.chain(
         func.arguments.positional,
         func.arguments.kwarg_only,
         func.arguments.out)))
