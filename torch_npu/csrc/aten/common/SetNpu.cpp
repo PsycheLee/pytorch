@@ -53,7 +53,7 @@ void set_storage_nd_npu(
     AT_ERROR("at::Tensor: invalid storage offset");
   }
   self.unsafeGetTensorImpl()->set_storage_offset(storage_offset);
-  resize_nd_npu(self, nDimension, size, stride);
+  resize_nd_npu(self.unsafeGetTensorImpl(), nDimension, size, stride);
 }
 
 void set_storage_npu_(
@@ -69,8 +69,8 @@ void set_storage_npu_(
       storage,
       storageOffset_,
       size_.size(),
-      size_.data(),
-      stride_.data());
+      size_,
+      stride_);
 }
 
 at::Tensor& NPUNativeFunctions::set_(at::Tensor& self, c10::Storage src) {
@@ -139,11 +139,11 @@ at::Tensor& NPUNativeFunctions::set_(at::Tensor& self, const at::Tensor& src) {
   if (self_ != src_) {
     set_storage_nd_npu(
         self,
-        src_.storage(),
-        src_->storage_offset(),
-        src_->dim(),
-        src_->size(),
-        src_->strides());
+        src.storage(),
+        src->storage_offset(),
+        src->dim(),
+        src->size(),
+        src->strides());
   }
   StorageDescHelper::CopyDesc(self, src);
   return self;
