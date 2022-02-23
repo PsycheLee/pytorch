@@ -53,7 +53,7 @@ void set_storage_nd_npu(
     AT_ERROR("at::Tensor: invalid storage offset");
   }
   self.unsafeGetTensorImpl()->set_storage_offset(storage_offset);
-  resize_nd_npu(self.unsafeGetTensorImpl(), nDimension, size, stride);
+  resize_nd_npu(self.unsafeGetTensorImpl(), nDimension, size.data(), stride.data());
 }
 
 void set_storage_npu_(
@@ -77,7 +77,7 @@ at::Tensor& NPUNativeFunctions::set_(at::Tensor& self, c10::Storage src) {
   int64_t new_size = static_cast<int64_t>(src.nbytes() / self.dtype().itemsize());
   set_storage_npu_(
       self,
-      src.storage(),
+      src,
       0,
       {new_size},
       {});
