@@ -48,7 +48,7 @@ void set_storage_nd_npu(
     const int64_t* stride) {
 
 
-  at::native::checkSetStorage(result, storage, storageOffset, size, stride);
+  at::native::checkSetStorage(self, storage, storageOffset, size, stride);
 
   if (storageOffset < 0) {
     AT_ERROR("at::Tensor: invalid storage offset");
