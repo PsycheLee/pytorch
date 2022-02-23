@@ -47,8 +47,6 @@
 
 #include <ATen/Config.h>
 #include <torch/library.h>
-
-$legacy_th_headers
 $external_backend_headers
 $namespaced_headers
 
