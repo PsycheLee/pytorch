@@ -19,7 +19,6 @@ from typing import Optional, Union, Sequence, Set, List, Dict, Tuple
 
 from codegen.api.types import Binding, CppSignature, CppSignatureGroup
 from codegen.api import cpp
-from codegen.gen import pythonify_default
 from codegen.model import (Argument, BaseTy, BaseType, ListType,
                                  NativeFunction, OptionalType, Return, Type,
                                  Variant)
@@ -199,6 +198,20 @@ from codegen.model import (Argument, BaseTy, BaseType, ListType,
 # These differences have been encapsulated in signature_str() vs. signature_str_pyi()
 # to display the full signatures, and argument_str() vs argument_str_pyi() to display arguments.
 # For examples, only pyi signatures include return types.
+
+def pythonify_default(s: str) -> object:
+    if s == 'true':
+        return True
+    elif s == 'false':
+        return False
+
+    try:
+        return int(s)
+    except ValueError:
+        try:
+            return float(s)
+        except ValueError:
+            return s
 
 @dataclass(frozen=True)
 class PythonReturns:
@@ -582,7 +595,11 @@ class DispatchLambdaArgumentExprs:
 #
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
 
-def _cpp_signature(f: NativeFunction, *, method: bool = False) -> CppSignature:
+def _cpp_signature(f: NativeFunction, *, method: bool = False, faithful: bool = False) -> CppSignature:
+    faithful_signature = CppSignatureGroup.from_native_function(f, method=method).faithful_signature
+    if faithful and faithful_signature:
+        return faithful_signature
+
     return CppSignatureGroup.from_native_function(f, method=method).signature
 
 def has_tensor_options(f: NativeFunction) -> bool:
@@ -881,9 +898,11 @@ def argument_type_str_pyi(t: Type) -> str:
 # For deprecated python signature, it should follow deprecated python arg order.
 # TODO: This is to keep same byte-for-byte result as the old codegen - maybe unnecessary?
 
-def dispatch_lambda_args(ps: PythonSignature, f: NativeFunction) -> Tuple[DispatchLambdaArgument, ...]:
+def dispatch_lambda_args(ps: PythonSignature,
+                         f: NativeFunction,
+                         faithful: bool = False) -> Tuple[DispatchLambdaArgument, ...]:
     # Start with cpp arguments - dispatch lambda signature always include 'self'
-    cpp_args: Sequence[Binding] = _cpp_signature(f, method=False).arguments()
+    cpp_args: Sequence[Binding] = _cpp_signature(f, method=False, faithful=faithful).arguments()
 
     # Special reorder logic for deprecated python signature
     if isinstance(ps, PythonSignatureDeprecated):
@@ -984,8 +1003,9 @@ def cpp_dispatch_target(f: NativeFunction, custom=False) -> str:
 
 def cpp_dispatch_exprs(f: NativeFunction, *,
                        python_signature: Optional[PythonSignature] = None,
+                       faithful: bool = False,
                        ) -> Tuple[str, ...]:
-    cpp_args: Sequence[Binding] = _cpp_signature(f, method=False).arguments()
+    cpp_args: Sequence[Binding] = _cpp_signature(f, method=False, faithful=faithful).arguments()
 
     exprs: Tuple[str, ...] = tuple()
     if not isinstance(python_signature, PythonSignatureDeprecated):
@@ -1120,20 +1140,20 @@ TENSOR_OPTIONS_FIELDS = {
 
 # bind arg parser outputs (python args) with dispatch lambda arguments (c++ args).
 def dispatch_lambda_exprs(
-    ps: PythonSignature, f: NativeFunction
+    ps: PythonSignature, f: NativeFunction, faithful: bool = False
 ) -> DispatchLambdaArgumentExprs:
     # This method is to bind 'arg_parser_outputs' and 'lambda_args' by producing
     # 'inits' and 'lambda_args_exprs' for each lambda argument using arg parser
     # outputs.
     arg_parser_outputs = arg_parser_output_exprs(ps, f)
-    lambda_args = dispatch_lambda_args(ps, f)
+    lambda_args = dispatch_lambda_args(ps, f, faithful=faithful)
     inits: List[str] = []
     lambda_args_exprs: Dict[str, str] = dict()
 
     has_toptions = has_tensor_options(f)
 
     # 1. special inits/unpacking to provide binding exprs for lambda arguments.
-    for a in ps.arguments(skip_tensor_options=True):
+    for a in ps.arguments(skip_tensor_options=not faithful):
         name = a.name
         arg_parser_expr = arg_parser_outputs[a.name].expr
 
@@ -1170,7 +1190,7 @@ def dispatch_lambda_exprs(
 
     # 2. special packing/checking for TensorOptions.
     tensor_options_args_names = list(map(lambda a: a.name, ps.tensor_options_args))
-    if has_toptions:
+    if has_toptions and not faithful:
         if f.func.is_out_fn():
             raise RuntimeError(f'{f.func}: tensor options with output arg')
         for a in ps.tensor_options_args:
