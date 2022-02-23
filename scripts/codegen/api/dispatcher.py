@@ -20,7 +20,7 @@ from codegen.model import (Argument, FunctionSchema, Return,
 
 from codegen.api.types import ArgName, Binding, NamedCType, CType
 from codegen.api import cpp
-from codegen.utils import concat_map
+from codegen.utils import concatMap
 
 import itertools
 from typing import Sequence, List, Union

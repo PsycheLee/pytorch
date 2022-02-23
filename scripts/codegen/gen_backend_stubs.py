@@ -197,7 +197,7 @@ def parse_backend_yaml(
 
     native_functions_map: Dict[OperatorName, NativeFunction] = {
         f.func.name: f
-        for f in concat_map(lambda f: [f] if isinstance(f, NativeFunction) else list(f.functions()), grouped_native_functions)
+        for f in concatMap(lambda f: [f] if isinstance(f, NativeFunction) else list(f.functions()), grouped_native_functions)
     }
 
     with open(backend_yaml_path, 'r') as f:
