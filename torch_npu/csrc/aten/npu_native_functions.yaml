@@ -242,6 +242,7 @@ supported:
   - max_pool3d_with_indices
   - max_pool3d_with_indices_backward.grad_input
   - max_pool3d_with_indices_backward
+  - ones_like
 
 custom:
   - func: npu_transpose_to_contiguous(Tensor self) -> Tensor

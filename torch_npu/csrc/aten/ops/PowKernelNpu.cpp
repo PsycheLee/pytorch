@@ -80,7 +80,7 @@ namespace at_npu
     }
 
     // pow.Tensor_Scalar_out
-    at::Tensor &NPUNativeFunctions::pow_out(const at::Tensor &self, at::Scalar exp, at::Tensor &result)
+    at::Tensor &NPUNativeFunctions::pow_out(const at::Tensor &self, const at::Scalar& exp, at::Tensor &result)
     {
       OpPreparation::CheckOut(
           {self},
@@ -118,7 +118,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor NPUNativeFunctions::pow(const at::Tensor &self, at::Scalar exp)
+    at::Tensor NPUNativeFunctions::pow(const at::Tensor &self, const at::Scalar &exp)
     {
       at::Tensor result = OpPreparation::ApplyTensor(self);
       pow_tensor_scalar_out_npu_nocheck(self, exp, result);
