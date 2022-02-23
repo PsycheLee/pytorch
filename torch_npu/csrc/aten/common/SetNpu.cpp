@@ -51,7 +51,7 @@ void set_storage_nd_npu(
   if (storage_offset < 0) {
     AT_ERROR("at::Tensor: invalid storage offset");
   }
-  self->set_storage_offset(storage_offset);
+  self.set_storage_offset(storage_offset);
   resize_nd_npu(self, nDimension, size, stride);
 }
 
@@ -75,7 +75,7 @@ at::Tensor& NPUNativeFunctions::set_(at::Tensor& self, c10::Storage src) {
   int64_t new_size = static_cast<int64_t>(src.nbytes() / self.dtype().itemsize());
   set_storage_npu_(
       self,
-      src.Storage(),
+      src.storage(),
       0,
       {new_size},
       {});
@@ -90,7 +90,7 @@ at::Tensor& NPUNativeFunctions::set_(
     c10::IntArrayRef size,
     c10::IntArrayRef stride) {
   set_storage_npu_(
-      selfs,
+      self,
       src,
       storage_offset,
       size,
@@ -107,7 +107,7 @@ at::Tensor& set_format_npu_(
     c10::IntArrayRef size,
     c10::IntArrayRef stride) {
   set_storage_npu_(
-      selfd,
+      self,
       src,
       storage_offset,
       size,
@@ -118,7 +118,7 @@ at::Tensor& set_format_npu_(
 }
 
 at::Tensor& NPUNativeFunctions::set_(at::Tensor& self) {
-  caffe2::TypeMeta dtype = result.dtype();
+  caffe2::TypeMeta dtype = self.dtype();
   c10::Storage storage(
       c10::Storage::use_byte_size_t(),
       0,
@@ -127,7 +127,7 @@ at::Tensor& NPUNativeFunctions::set_(at::Tensor& self) {
 
   set_storage_npu_(self, storage, 0, {0}, {});
   StorageDescHelper::SetDesc(self);
-  TORCH_INTERNAL_ASSERT(dtype == result.dtype());
+  TORCH_INTERNAL_ASSERT(dtype == self.dtype());
   return self;
 }
 
