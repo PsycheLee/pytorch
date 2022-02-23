@@ -21,7 +21,7 @@ import yaml
 import re
 from collections import namedtuple, Counter, defaultdict
 from typing import List, Dict, Union, Sequence, Optional
-from codegen.gen import FileManager, get_grouped_native_functions, parse_native_yaml, LineLoader, error_check_native_functions
+from codegen.gen import FileManager, get_grouped_native_functions, LineLoader, error_check_native_functions
 from codegen.model import (BackendIndex, BackendMetadata, DispatchKey, Location, 
                                  NativeFunction, NativeFunctionsGroup, OperatorName)
 from codegen.selective_build.selector import SelectiveBuilder
@@ -330,6 +330,9 @@ def run(source_yaml: str, output_dir: str, dry_run: bool, impl_path: Optional[st
                 grouped_native_functions
             ))) + list(set(concatMap(
                 lambda f: dest.compute_native_function_declaration(f, backend_indices[autograd_dispatch_key]),
+                grouped_native_functions
+            ))) if autograd_dispatch_key else list(set(concatMap(
+                lambda f: dest.compute_native_function_declaration(f, backend_indices[backend_dispatch_key]),
                 grouped_native_functions
             ))),
         })
