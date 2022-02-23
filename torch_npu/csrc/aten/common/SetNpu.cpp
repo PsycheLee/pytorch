@@ -40,11 +40,11 @@ c10::StorageImpl* storage_new_npu(caffe2::TypeMeta data_type) {
 }
 
 void set_storage_nd_npu(
-    Tensor& self, 
-    Storage storage, 
+    at::Tensor& self, 
+    c10::Storage storage, 
     int64_t storage_offset,
-    IntArrayRef size, 
-    IntArrayRef stride) {
+    c10::IntArrayRef size, 
+    c10::IntArrayRef stride) {
 
   at::native::checkSetStorage(self, storage, storage_offset, size, stride);
 
@@ -56,8 +56,8 @@ void set_storage_nd_npu(
 }
 
 void set_storage_npu_(
-    Tensor& self, 
-    Storage storage,
+    at::Tensor& self, 
+    c10::Storage storage,
     long storageOffset_,
     c10::IntArrayRef size_,
     c10::IntArrayRef stride_) {
@@ -120,7 +120,7 @@ at::Tensor& set_format_npu_(
 at::Tensor& NPUNativeFunctions::set_(at::Tensor& self) {
   caffe2::TypeMeta dtype = result.dtype();
   c10::Storage storage(
-      Storage::use_byte_size_t(),
+      c10::Storage::use_byte_size_t(),
       0,
       c10_npu::NPUCachingAllocator::get(),
       true);
