@@ -22,7 +22,7 @@ import re
 from collections import namedtuple, Counter, defaultdict
 from typing import List, Dict, Union, Sequence, Optional
 from codegen.gen import FileManager, get_grouped_native_functions, parse_native_yaml, LineLoader
-from codegen.model import (BackendIndex, BackendMetadata, DispatchKey,
+from codegen.model import (BackendIndex, BackendMetadata, DispatchKey, Location, 
                                  NativeFunction, NativeFunctionsGroup, OperatorName)
 from codegen.selective_build.selector import SelectiveBuilder
 from codegen.utils import Target, concatMap, context, YamlLoader
