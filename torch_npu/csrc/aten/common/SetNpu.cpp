@@ -40,26 +40,24 @@ c10::StorageImpl* storage_new_npu(caffe2::TypeMeta data_type) {
 }
 
 void set_storage_nd_npu(
-    at::TensorImpl* self,
-    c10::StorageImpl* storage,
-    long storageOffset,
-    int nDimension,
-    const int64_t* size,
-    const int64_t* stride) {
+    Tensor& self, 
+    Storage storage, 
+    int64_t storage_offset,
+    IntArrayRef size, 
+    IntArrayRef stride) {
 
+  at::native::checkSetStorage(self, storage, storage_offset, size, stride);
 
-  at::native::checkSetStorage(self, storage, storageOffset, size, stride);
-
-  if (storageOffset < 0) {
+  if (storage_offset < 0) {
     AT_ERROR("at::Tensor: invalid storage offset");
   }
-  self->set_storage_offset(storageOffset);
+  self->set_storage_offset(storage_offset);
   resize_nd_npu(self, nDimension, size, stride);
 }
 
 void set_storage_npu_(
-    at::TensorImpl* self,
-    c10::StorageImpl* storage_,
+    Tensor& self, 
+    Storage storage,
     long storageOffset_,
     c10::IntArrayRef size_,
     c10::IntArrayRef stride_) {
@@ -67,18 +65,17 @@ void set_storage_npu_(
   }
   set_storage_nd_npu(
       self,
-      storage_,
+      storage,
       storageOffset_,
-      size_.size(),
-      size_.data(),
-      stride_.data());
+      size_,
+      stride_);
 }
 
 at::Tensor& NPUNativeFunctions::set_(at::Tensor& self, c10::Storage src) {
   int64_t new_size = static_cast<int64_t>(src.nbytes() / self.dtype().itemsize());
   set_storage_npu_(
-      self.unsafeGetTensorImpl(),
-      src.unsafeGetStorageImpl(),
+      self,
+      src.Storage(),
       0,
       {new_size},
       {});
@@ -93,8 +90,8 @@ at::Tensor& NPUNativeFunctions::set_(
     c10::IntArrayRef size,
     c10::IntArrayRef stride) {
   set_storage_npu_(
-      self.unsafeGetTensorImpl(),
-      src.unsafeGetStorageImpl(),
+      selfs,
+      src,
       storage_offset,
       size,
       stride);
@@ -110,8 +107,8 @@ at::Tensor& set_format_npu_(
     c10::IntArrayRef size,
     c10::IntArrayRef stride) {
   set_storage_npu_(
-      self.unsafeGetTensorImpl(),
-      src.unsafeGetStorageImpl(),
+      selfd,
+      src,
       storage_offset,
       size,
       stride);
@@ -121,8 +118,16 @@ at::Tensor& set_format_npu_(
 }
 
 at::Tensor& NPUNativeFunctions::set_(at::Tensor& self) {
-  set_storage_npu_(self.unsafeGetTensorImpl(), NULL, 0, {0}, {});
+  caffe2::TypeMeta dtype = result.dtype();
+  c10::Storage storage(
+      Storage::use_byte_size_t(),
+      0,
+      c10_npu::NPUCachingAllocator::get(),
+      true);
+
+  set_storage_npu_(self, storage, 0, {0}, {});
   StorageDescHelper::SetDesc(self);
+  TORCH_INTERNAL_ASSERT(dtype == result.dtype());
   return self;
 }
 
@@ -131,12 +136,11 @@ at::Tensor& NPUNativeFunctions::set_(at::Tensor& self, const at::Tensor& src) {
   at::TensorImpl* src_ = src.unsafeGetTensorImpl();
   if (self_ != src_) {
     set_storage_nd_npu(
-        self_,
-        THTensor_getStoragePtr(src_),
+        self,
+        src_.storage(),
         src_->storage_offset(),
-        src_->dim(),
-        THTensor_getSizePtr(src_),
-        THTensor_getStridePtr(src_));
+        src_->size(),
+        src_->strides());
   }
   StorageDescHelper::CopyDesc(self, src);
   return self;
