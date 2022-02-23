@@ -138,6 +138,7 @@ supported:
   - bartlett_window
   - bartlett_window.periodic
   - blackman_window
+  - max
   - max.dim
   - max.dim_max
   - max.names_dim
