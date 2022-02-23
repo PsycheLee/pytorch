@@ -218,11 +218,17 @@ def error_on_missing_kernels(
         autograd_key: DispatchKey,
         kernel_defn_file_path: str,
 ) -> None:
+    try:
+        with open(kernel_defn_file_path, 'r') as f:
+            backend_defns = f.read()
+    except IOError:
+        raise AssertionError(f'Unable to read from the specified impl_path file: {kernel_defn_file_path}')
+
     class_name: Optional[str] = backend_indices[backend_key].native_function_class_name()
     assert class_name is not None
 
     actual_backend_kernel_name_counts = Counter()
-    for cur_dir, _, filenames in os.walk(kernel_def_file_path):
+    for cur_dir, _, filenames in os.walk(kernel_defn_file_path):
         for filename in filenames:
             if not filename.endswith('.cpp'):
                 continue
@@ -303,7 +309,7 @@ def run(source_yaml: str, output_dir: str, dry_run: bool, impl_path: Optional[st
     backend_indices = parsed_backend_yaml.backend_indices
 
     selector = SelectiveBuilder.get_nop_selector()
-    if backend_key is not None:
+    if backend_key is not None and autograd_key is not None:
         backend_dispatch_key: DispatchKey = backend_key
         autograd_dispatch_key: DispatchKey = autograd_key
         class_name = backend_indices[backend_dispatch_key].native_function_class_name()
