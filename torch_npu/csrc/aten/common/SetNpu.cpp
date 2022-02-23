@@ -17,6 +17,7 @@
 // #pragma once
 #include <ATen/ATen.h>
 #include <ATen/NativeFunctions.h>
+#include <ATen/native/Resize.h>
 #include <TH/THTensor.hpp>
 
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
@@ -45,20 +46,9 @@ void set_storage_nd_npu(
     int nDimension,
     const int64_t* size,
     const int64_t* stride) {
- /* if (THTensor_getStoragePtr(self) != storage) {
-    if (!THTensor_getStoragePtr(self)) {
-      AT_ERROR("at::Tensor: invalid null storage");
-    }
-    auto data_type = self->dtype();
-    if (storage != nullptr) {
-      c10::raw::intrusive_ptr::incref(storage);
-      THTensor_stealAndSetStoragePtr(self, storage);
-    } else {
-      THTensor_stealAndSetStoragePtr(self, storage_new_npu(data_type));
-    }
-  }*/
 
-  //checkSetStorage(result, storage, storage_offset, size, stride);
+
+  at::native::checkSetStorage(result, storage, storage_offset, size, stride);
 
   if (storageOffset < 0) {
     AT_ERROR("at::Tensor: invalid storage offset");
