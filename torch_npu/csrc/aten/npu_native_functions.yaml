@@ -138,11 +138,17 @@ supported:
   - bartlett_window
   - bartlett_window.periodic
   - blackman_window
+  - log_softmax.int
+  - log_softmax.Dimname
+  - _log_softmax
+  - _log_softmax_backward_data
   - max
   - max.dim
   - max.dim_max
   - max.names_dim
   - max.names_dim_max
+  - amax
+  - amax.out
   - mean
   - mean.dim
   - mean.out
