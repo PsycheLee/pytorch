@@ -144,7 +144,7 @@ namespace at_npu
       return self;
     }
 
-    at::Tensor &NPUNativeFunctions::pow_(at::Tensor &self, at::Scalar exp)
+    at::Tensor &NPUNativeFunctions::pow_(at::Tensor &self, const at::Scalar &exp)
     {
       NPUNativeFunctions::pow_out(self, exp, self);
       return self;
