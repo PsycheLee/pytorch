@@ -537,4 +537,4 @@ def kernel_signature(
         return NativeSignature(f.func, prefix)
 
 # Functions only, no types
-from tools.codegen.api import cpp, dispatcher, native, translate
+from codegen.api import cpp, dispatcher, native, translate

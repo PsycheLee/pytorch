@@ -132,7 +132,7 @@ When I failed, the following bindings were available in the context:
 
 {ctx_desc}
 
-This probably means there is a missing rule in the rules of tools.codegen.api.translate.
+This probably means there is a missing rule in the rules of codegen.api.translate.
 Check this module for more information.
 ''')
 
