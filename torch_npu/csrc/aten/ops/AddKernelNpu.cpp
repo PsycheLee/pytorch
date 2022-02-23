@@ -189,7 +189,7 @@ namespace at_npu
            NpuUtils::check_5d_5d_match(other)) &&
           check_size(self, other))
       {
-        /*int64_t c0_len = 16;
+        int64_t c0_len = 16;
         at::Tensor self_use = stride_add_tensor_get(self);
         at::Scalar self_c1_offset(
             self.storage_offset() / (self.size(2) * self.size(3) * c0_len));
@@ -199,7 +199,7 @@ namespace at_npu
         at::Scalar stride_len(self.size(1) / c0_len);
         at::Tensor result = NPUNativeFunctions::npu_stride_add(
             self_use, other_use, self_c1_offset, other_c1_offset, stride_len);
-        return result;*/
+        return result;
       }
       // calculate the output size
       at::Tensor outputTensor = add_dest_output(self, other);
