@@ -42,7 +42,7 @@ c10::StorageImpl* storage_new_npu(caffe2::TypeMeta data_type) {
 void set_storage_nd_npu(
     at::TensorImpl* self,
     c10::StorageImpl* storage,
-    ptrdiff_t storageOffset,
+    long storageOffset,
     int nDimension,
     const int64_t* size,
     const int64_t* stride) {
@@ -60,7 +60,7 @@ void set_storage_nd_npu(
 void set_storage_npu_(
     at::TensorImpl* self,
     c10::StorageImpl* storage_,
-    ptrdiff_t storageOffset_,
+    long storageOffset_,
     c10::IntArrayRef size_,
     c10::IntArrayRef stride_) {
   if (stride_.data()) {
