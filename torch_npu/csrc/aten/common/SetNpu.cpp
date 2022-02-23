@@ -142,7 +142,7 @@ at::Tensor& NPUNativeFunctions::set_(at::Tensor& self, const at::Tensor& src) {
         src.storage(),
         src.storage_offset(),
         src.dim(),
-        src.size(),
+        src.sizes(),
         src.strides());
   }
   StorageDescHelper::CopyDesc(self, src);
