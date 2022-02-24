@@ -278,10 +278,6 @@ supported:
   - avg_pool2d.out
   - _adaptive_avg_pool2d
   - _adaptive_avg_pool2d_backward
-  - all.out
-  - all.dim
-  - all.dimname
-  - all.dimname_out
   - all
   - all.all_out
 
