@@ -243,7 +243,14 @@ supported:
   - mm
   - mm.out
   - equal
-  - index
+  - index.Tensor
+  - index_copy_
+  - index_copy
+  - index_copy_.dimname
+  - index_copy.dimname
+  - index_put_
+  - index_put
+  - _index_put_impl_
 
 custom:
   - func: npu_transpose_to_contiguous(Tensor self) -> Tensor
