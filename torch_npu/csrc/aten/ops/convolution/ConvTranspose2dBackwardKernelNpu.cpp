@@ -177,7 +177,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_conv_transpose
   return std::tie(gradInput, gradWeight, gradBias);
 }
 
-
+/*
 c10::SmallVector<int64_t, SIZE> convolution_transpose3d_npu_output_size(
     const at::Tensor& input,
     const at::Tensor& weight,
@@ -242,8 +242,8 @@ at::Tensor& convolution_transpose3d_out_npu_nocheck(
       .Run();
 
   return result;
-}
-
+}*/
+/*
 at::Tensor convolution_transpose3d_npu(
     const at::Tensor& input,
     const at::Tensor& weight,
@@ -269,7 +269,7 @@ at::Tensor convolution_transpose3d_npu(
       result, input, weight, bias, padding, output_padding, stride, dilation, groups);
 
   return result;
-}
+}*/
 
 at::Tensor convolution_transpose_kernel_npu(
     const at::Tensor& input,
@@ -289,8 +289,8 @@ at::Tensor convolution_transpose_kernel_npu(
   }
 
   if (dim == 5) {
-    output = convolution_transpose3d_npu(
-        input, weight, bias, padding, output_padding, stride, dilation, groups);
+    //output = convolution_transpose3d_npu(
+       // input, weight, bias, padding, output_padding, stride, dilation, groups);
   }
 
   return output;
@@ -324,7 +324,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> convolution_transpose_backward_npu(
   }
 
   if (dim == 5) {
-    output = NPUNativeFunctions::npu_conv_transpose3d_backward(
+   /* output = NPUNativeFunctions::npu_conv_transpose3d_backward(
         input,
         grad,
         weight,
@@ -333,7 +333,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> convolution_transpose_backward_npu(
         stride,
         dilation,
         groups,
-        grad_input_mask);
+        grad_input_mask);*/
   }
   // Note:weight.grad should be equal weight
   if (std::get<1>(output).defined()) {
