@@ -216,8 +216,8 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::native_batch_norm(
     save_mean = OpPreparation::ApplyTensor(running_mean_tensor.sizes(), running_mean_tensor.options().dtype(at::kFloat), running_mean_tensor);
     save_invstd = OpPreparation::ApplyTensor(running_var_tensor.sizes(), running_var_tensor.options().dtype(at::kFloat), running_var_tensor);
   } else {
-    save_mean = {};
-    save_invstd = {};
+    //save_mean = {};
+    //save_invstd = {};
   }
 
   // calculate the output result of the NPU

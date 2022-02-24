@@ -278,6 +278,8 @@ supported:
   - avg_pool2d_backward.grad_input
   - avg_pool2d
   - avg_pool2d.out
+  - _adaptive_avg_pool2d
+  - _adaptive_avg_pool2d_backward
 
 custom:
   - func: npu_transpose_to_contiguous(Tensor self) -> Tensor
