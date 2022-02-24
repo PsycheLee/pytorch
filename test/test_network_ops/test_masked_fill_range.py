@@ -24,23 +24,17 @@ class TestMaskedFillRange(TestCase):
     def cpu_op_exec(self, input1, start, end, value, axis, dim):
         out = input1.clone()
         start_shape = start.shape
-        if dim == 1:
-            for i in range(0, start_shape[0]):
-                for j in range(0, start_shape[1]):
-                    for k in range(start[i, j], end[i, j]):
+        for i in range(0, start_shape[0]):
+            for j in range(0, start_shape[1]):
+                for k in range(start[i, j], end[i, j]):
+                    if dim == 1:
                         out[k] = value[i]
-        if dim == 2:
-            for i in range(0, start_shape[0]):
-                for j in range(0, start_shape[1]):
-                    for k in range(start[i, j], end[i, j]):
+                    elif dim == 2:
                         if axis == 0:
                             out[k, :] = value[i]
                         else:
                             out[j, k] = value[i]
-        if dim == 3:
-            for i in range(0, start_shape[0]):
-                for j in range(0, start_shape[1]):
-                    for k in range(start[i, j], end[i, j]):
+                    elif dim ==3:
                         if axis == 0:
                             out[k, :, :] = value[i]
                         elif axis == 1:
@@ -57,25 +51,17 @@ class TestMaskedFillRange(TestCase):
     def test_normalize_batch(self, device):
         shape_format = [
             [[np.float32, -1, [32, 64, 1688]], 
-                [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-                    14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]],
-                [[6, 7, 31, 9, 10, 11, 12, 19, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 
-                    26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37]], [[1], torch.float32], 2],
+                [list(range(0, 32))],
+                [list(range(6, 38))], [[1], torch.float32], 2],
             [[np.float16, -1, [32, 64, 1688]], 
-                [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-                    14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]],
-                [[6, 7, 31, 9, 10, 11, 12, 19, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 
-                    26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37]], [[1], torch.float16], 2],
+                [list(range(0, 32))],
+                [list(range(6, 38))], [[1], torch.float16], 2],
             [[np.int32, -1, [32, 64, 1688]], 
-                [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-                    14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]],
-                [[6, 7, 31, 9, 10, 11, 12, 19, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 
-                    26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37]], [[1], torch.int32], 2],
+                [list(range(0, 32))],
+                [list(range(6, 38))], [[1], torch.int32], 2],
             [[np.int8, -1, [32, 64, 1688]], 
-                [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13,
-                    14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31]],
-                [[6, 7, 31, 9, 10, 11, 12, 19, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 
-                    26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37]], [[1], torch.int8], 2],
+                [list(range(0, 32))],
+                [list(range(6, 38))], [[1], torch.int8], 2],
         ]
         for item in shape_format:
             axis = item[-1]
