@@ -34,7 +34,7 @@ class TestMaskedFillRange(TestCase):
                             out[k, :] = value[i]
                         else:
                             out[j, k] = value[i]
-                    elif dim ==3:
+                    elif dim == 3:
                         if axis == 0:
                             out[k, :, :] = value[i]
                         elif axis == 1:
