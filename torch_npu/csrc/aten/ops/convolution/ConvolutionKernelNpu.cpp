@@ -139,7 +139,7 @@ at::Tensor NPUNativeFunctions::conv2d(
   return at::convolution(
       input, weight, bias, stride, padding, dilation, false, {{0, 0}}, groups);
 }
-
+/*
 at::Tensor _conv3d_npu(
     const at::Tensor& input,
     const at::Tensor& weight,
@@ -160,7 +160,7 @@ at::Tensor _conv3d_npu(
       false,
       {{0, 0, 0}},
       groups);
-}
+}*/
 
 at::Tensor NPUNativeFunctions::conv_transpose2d(
     const at::Tensor& input,
@@ -330,11 +330,11 @@ at::Tensor convolution_kernel_npu(
       is_dilated |= (d != 1);
     }
     if (groups == 1 && !is_dilated) {
-      output = at::slow_conv3d(
-          input, weight, kernel_size, bias_opt, stride, padding);
+    //  output = at::slow_conv3d(
+       //   input, weight, kernel_size, bias_opt, stride, padding);
     } else {
-      output = NPUNativeFunctions::npu_conv3d(
-          input, weight, bias_opt, stride, padding, dilation, groups);
+     // output = NPUNativeFunctions::npu_conv3d(
+         // input, weight, bias_opt, stride, padding, dilation, groups);
     }
   }
 
@@ -366,7 +366,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_convolution_ba
   }
 
   if (dim == 5) {
-    output = NPUNativeFunctions::npu_conv3d_backward(
+   /* output = NPUNativeFunctions::npu_conv3d_backward(
         input,
         grad,
         weight,
@@ -374,7 +374,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_convolution_ba
         padding,
         dilation,
         groups,
-        grad_input_mask);
+        grad_input_mask);*/
   }
   // Note:weight.grad should be equal weight
   if (std::get<1>(output).defined()) {
