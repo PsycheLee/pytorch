@@ -195,13 +195,13 @@ namespace at_npu
       if (tensors_dim_check == true)
       {
         at::Tensor result = OpPreparation::ApplyTensor(tensors[0], outputSize);
-        NPUNativeFunctions::_cat_out(tensors, dim, result);
+        _cat_out(tensors, dim, result);
         return result;
       }
       else
       {
         at::Tensor result = OpPreparation::ApplyTensorWithFormat(tensors[0], outputSize, ACL_FORMAT_ND);
-        NPUNativeFunctions::_cat_out(tensors, dim, result);
+        _cat_out(tensors, dim, result);
         return result;
       }
     }

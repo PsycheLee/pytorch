@@ -51,7 +51,7 @@ namespace at_npu
           return false;
         }
         auto src_desc = src.storage().get_npu_desc();
-        if (src.numel() >= at::prod_intlist(src_desc.base_sizes_))
+        if (src.numel() >= c10::multiply_integers(src_desc.base_sizes_))
         {
           return false;
         }
@@ -100,7 +100,7 @@ namespace at_npu
         //                  (4) 对step!=1的轴，限制stride[i]=step[i]*size[i+1]*stride[i+1];(排除关键轴的reshape场景);
         //                  (5) 对step!=1的轴, size(i)不可以为1:主要排除潜在的unsqueeze(0)+select(1,x)等走入indexing分支
         // case 1 & 2
-        if (at::prod_intlist(step) == 1 || step[step.size() - 1] != 1)
+        if (c10::multiply_integers(step) == 1 || step[step.size() - 1] != 1)
         {
           return false;
         }

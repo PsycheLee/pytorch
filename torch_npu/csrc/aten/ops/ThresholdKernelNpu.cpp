@@ -35,13 +35,13 @@ at::Tensor& NPUNativeFunctions::threshold_out(
   return result;
 }
 
-at::Tensor NPUNativeFunctions::threshold(const at::Tensor& self, at::Scalar threshold, at::Scalar value) {
+at::Tensor NPUNativeFunctions::threshold(const at::Tensor& self, const at::Scalar& threshold, const at::Scalar& value) {
   at::Tensor result = OpPreparation::ApplyTensor(self);
   NPUNativeFunctions::threshold_out(self, threshold, value, result);
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::threshold_(at::Tensor& self, at::Scalar threshold, at::Scalar value) {
+at::Tensor& NPUNativeFunctions::threshold_(at::Tensor& self, const at::Scalar& threshold, const at::Scalar& value) {
   if (!NpuUtils::check_match(&self)) {
     at::Tensor selfContiguous = NpuUtils::format_contiguous(self);
     at::Tensor result =
