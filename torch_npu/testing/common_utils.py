@@ -54,7 +54,7 @@ import numpy as np
 import __main__
 import errno
 
-from torch.testing._internal import expecttest
+import expecttest
 
 import torch
 from torch._utils_internal import get_writable_path
