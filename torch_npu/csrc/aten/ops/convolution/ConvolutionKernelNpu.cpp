@@ -428,7 +428,7 @@ at::Tensor NPUNativeFunctions::thnn_conv2d(
     const c10::optional<at::Tensor>& bias,
     at::IntArrayRef stride,
     at::IntArrayRef padding) {
-  return std::get<0>(at::thnn_conv2d_forward(
+  return std::get<0>(thnn_conv2d_forward(
       self, weight, kernel_size, bias, stride, padding));
 }
 
@@ -442,7 +442,7 @@ at::Tensor& NPUNativeFunctions::thnn_conv2d_out(
     at::Tensor& output) {
   at::Tensor finput = at::empty({0}, self.options());
   at::Tensor fgrad_input = at::empty({0}, self.options());
-  return std::get<0>(at::thnn_conv2d_forward_out(
+  return std::get<0>(thnn_conv2d_forward_out(
       output,
       finput,
       fgrad_input,
@@ -454,7 +454,7 @@ at::Tensor& NPUNativeFunctions::thnn_conv2d_out(
       padding));
 }
 
-tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::thnn_conv2d_forward(
+tuple<at::Tensor, at::Tensor, at::Tensor> thnn_conv2d_forward(
     const at::Tensor& self,
     const at::Tensor& weight,
     at::IntArrayRef kernel_size,
@@ -468,7 +468,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::thnn_conv2d_forwar
   return tuple<at::Tensor, at::Tensor, at::Tensor>(output, finput, fgrad_input);
 }
 
-tuple<at::Tensor&, at::Tensor&, at::Tensor&> NPUNativeFunctions::thnn_conv2d_forward_out(
+tuple<at::Tensor&, at::Tensor&, at::Tensor&> thnn_conv2d_forward_out(
     const at::Tensor& self,
     const at::Tensor& weight,
     at::IntArrayRef kernel_size,
@@ -505,7 +505,7 @@ at::Tensor& NPUNativeFunctions::thnn_conv_depthwise2d_out(
     at::IntArrayRef padding,
     at::IntArrayRef dilation,
     at::Tensor& out) {
-  return at::thnn_conv_depthwise2d_forward_out(
+  return thnn_conv_depthwise2d_forward_out(
       out, self, weight, kernel_size, bias, stride, padding, dilation);
 }
 
@@ -517,7 +517,7 @@ at::Tensor NPUNativeFunctions::thnn_conv_depthwise2d(
     at::IntArrayRef stride,
     at::IntArrayRef padding,
     at::IntArrayRef dilation) {
-  return at::thnn_conv_depthwise2d_forward(
+  return thnn_conv_depthwise2d_forward(
       self, weight, kernel_size, bias, stride, padding, dilation);
 }
 
