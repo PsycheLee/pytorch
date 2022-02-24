@@ -421,6 +421,7 @@ at::Tensor NPUNativeFunctions::_convolution_nogroup(
   return output;
 }
 
+/*
 at::Tensor NPUNativeFunctions::thnn_conv2d(
     const at::Tensor& self,
     const at::Tensor& weight,
@@ -519,7 +520,7 @@ at::Tensor NPUNativeFunctions::thnn_conv_depthwise2d(
     at::IntArrayRef dilation) {
   return thnn_conv_depthwise2d_forward(
       self, weight, kernel_size, bias, stride, padding, dilation);
-}
+}*/
 
 at::Tensor NPUNativeFunctions::_convolution(
     const at::Tensor& input_,

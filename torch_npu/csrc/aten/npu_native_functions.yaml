@@ -113,6 +113,8 @@ supported:
   - cat.out
   - cat.names
   - cat.names_out
+  - _cat
+  - _cat.out
   - clone
   - contiguous
   - convolution
@@ -270,6 +272,8 @@ supported:
   - _index_put_impl_
   - matmul
   - matmul.out
+  - conv_transpose2d.input
+  - conv_transpose3d.input
 
 custom:
   - func: npu_transpose_to_contiguous(Tensor self) -> Tensor
