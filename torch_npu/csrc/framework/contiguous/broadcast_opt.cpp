@@ -14,7 +14,7 @@
 // limitations under the License.
 
 #include <c10/npu/NPUStream.h>
-
+#include <c10/npu/interface/AsyncTaskQueueInterface.h>
 #include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
@@ -82,17 +82,16 @@ namespace at_npu
         if (temp_src.is_contiguous())
         {
           auto temp_dst = NPUNativeFunctions::npu_broadcast(temp_src, self.sizes());
-          aclrtMemcpyAsync(
+      	  c10::npu::queue::LaunchAsyncCopyTask(
               self.data_ptr(),
               self.nbytes(),
               temp_dst.data_ptr(),
               self.nbytes(),
-              ACL_MEMCPY_DEVICE_TO_DEVICE,
-              copy_stream);
-          return true;
-        }
-        return false;
-      }
+          ACL_MEMCPY_DEVICE_TO_DEVICE);
+      return true;
+    }
+    return false;
+  }
 
     }; // class BroadcastContiguousOpt
 
