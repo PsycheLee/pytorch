@@ -91,7 +91,6 @@ supported:
   - set_.source_Tensor
   - set_
   - _local_scalar_dense
-  - viewhot
   - resize_
   - as_strided
   - as_strided_
