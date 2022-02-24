@@ -95,7 +95,7 @@ namespace at_npu
     }
 
     // pow.Scalar_out
-    at::Tensor &NPUNativeFunctions::pow_out(at::Scalar self, const at::Tensor &exp, at::Tensor &result)
+    at::Tensor &NPUNativeFunctions::pow_out(const at::Scalar &self, const at::Tensor &exp, at::Tensor &result)
     {
       OpPreparation::CheckOut(
           {exp},
@@ -125,7 +125,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor NPUNativeFunctions::pow(at::Scalar self, const at::Tensor &exp)
+    at::Tensor NPUNativeFunctions::pow(const at::Scalar& self, const at::Tensor &exp)
     {
       // calculate the output size
       auto outputSize = input_same_output_size(exp);
