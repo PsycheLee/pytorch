@@ -21,8 +21,8 @@ namespace at_npu {
 namespace native {
 at::Tensor& NPUNativeFunctions::threshold_out(
     const at::Tensor& self,
-    at::Scalar threshold,
-    at::Scalar value,
+    const at::Scalar&threshold,
+    const at::Scalar& value,
     at::Tensor& result) {
   OpCommand cmd;
   cmd.Name("ThresholdV2D")
