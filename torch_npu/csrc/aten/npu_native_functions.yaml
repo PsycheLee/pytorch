@@ -279,8 +279,7 @@ supported:
   - _adaptive_avg_pool2d
   - _adaptive_avg_pool2d_backward
   - all
-  - all.all_out
-
+  
 custom:
   - func: npu_transpose_to_contiguous(Tensor self) -> Tensor
     variants: function, method
