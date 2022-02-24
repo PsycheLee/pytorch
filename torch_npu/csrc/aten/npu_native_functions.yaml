@@ -75,6 +75,21 @@ supported:
   - avg_pool1d
   - adaptive_avg_pool1d
   - adaptive_max_pool1d
+  - adaptive_avg_pool2d.out
+  - adaptive_avg_pool2d
+  - batch_norm
+  - max_pool2d
+  - _batch_norm_impl_index
+  - _batch_norm_impl_index_backward
+  - native_batch_norm
+  - native_batch_norm.out
+  - native_batch_norm_backward
+  - slow_conv_transpose2d.out
+  - slow_conv_transpose2d
+  - slow_conv3d.out
+  - slow_conv3d
+  - slow_conv_transpose3d.out
+  - slow_conv_transpose3d
   - add.Tensor
   - add_.Tensor
   - add.out
