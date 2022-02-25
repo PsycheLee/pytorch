@@ -54,6 +54,14 @@ class TestSerialization(TestCase):
             x_loaded = x_loaded.npu()
             self.assertRtolEqual(x.cpu(), x_loaded.cpu())
 
+    def test_save_value(self, device):
+        x = 44
+        with tempfile.TemporaryDirectory() as tmpdir:
+            path = os.path.join(tmpdir, 'data.pt')
+            torch.save(x, path)
+            x_loaded = torch.load(path)
+            self.assertEqual(x, x_loaded)
+
     def test_save_tuple(self, device):
         x = torch.randn(5).npu()
         number = 3
@@ -64,11 +72,6 @@ class TestSerialization(TestCase):
             x_loaded = x_loaded.npu()
             self.assertRtolEqual(x.cpu(), x_loaded.cpu())
             self.assertTrue(number, number_loaded)
-    
-    def test_save_error(self, device):
-        a = 44
-        with self.assertRaisesRegex(RuntimeError, "torch.save received invalid input."):
-            out = torch.save(a, 'a.pth')
 
     def test_serialization_model(self, device):
         with tempfile.TemporaryDirectory() as tmpdir:
