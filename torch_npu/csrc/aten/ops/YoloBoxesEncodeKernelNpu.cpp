@@ -51,7 +51,7 @@ static inline void yolo_boxes_encode_check(
       "int32 strdie tensor expected but got a tensor with dtype: ",
       stride.scalar_type());
 }
-
+ 
 at::Tensor NPUNativeFunctions::npu_yolo_boxes_encode(
     const at::Tensor& anchor_boxes, 
     const at::Tensor& gt_bboxes, 
