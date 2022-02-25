@@ -1,0 +1,45 @@
+#include <ATen/detail/NPUHooksInterface.h>
+#include <ATen/Context.h>
+#include <ATen/Config.h>
+#include <ATen/TensorUtils.h>
+#include <c10/core/Storage.h>
+#include <ATen/ATen.h>
+#include <ATen/NativeFunctions.h>
+#include <ATen/CPUFunctions.h>
+
+#include <THC/THC.h>
+#include <THC/THCGeneral.hpp>
+
+#include <stdexcept>
+
+namespace at_npu {
+namespace native {
+
+bool NPUNativeFunctions::is_pinned(const at::Tensor& self, c10::optional<at::Device> device) {
+  // Only CPU tensors can be pinned
+  if (!self.is_cpu()) {
+    return false;
+  }
+
+  return false;
+}
+
+at::Tensor NPUNativeFunctions::_pin_memory(const at::Tensor& self, c10::optional<at::Device> device) {
+  TORCH_INTERNAL_ASSERT_DEBUG_ONLY(!device.has_value() || device->is_cuda() || device->is_npu());
+  allocator = detail::getNPUHooks().getPinnedMemoryAllocator();
+  auto storage = Storage(
+      Storage::use_byte_size_t(),
+      detail::computeStorageNbytes(
+          self.sizes(), 
+          self.strides(), 
+          self.dtype().itemsize()),
+      allocator,
+      /*resizable=*/false);
+  auto tensor = at::cpu::empty({0}, self.options()).set_(storage, 0, self.sizes(), self.strides());
+  tensor.copy_(self);
+  return tensor;
+}
+
+} // namespace native
+} // namespace namespace at_npu {
+
