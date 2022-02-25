@@ -278,9 +278,6 @@ supported:
   - avg_pool2d.out
   - _adaptive_avg_pool2d
   - _adaptive_avg_pool2d_backward
-  - all
-  - all.dim
-  - all.out
   - _pin_memory
   - is_pinned
 
