@@ -29,9 +29,10 @@
 #include <ATen/ATen.h>
 #include <ATen/NamedTensorUtils.h>
 #include <c10/util/Exception.h>
-#include <c10/npu/NPUCachingAllocator.h>
+#include <c10/npu/NPUGraphContextManager.h>
 #include <ATen/record_function.h>
 
+#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/aten/common/ResizeNpu.h"
 #include "torch_npu/csrc/framework/StorageDescHelper.h"
 #include "torch_npu/csrc/framework/InferFormat.h"
@@ -39,6 +40,7 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/core/tensor_impl.h"
+#include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
 
 namespace at_npu
 {
@@ -84,7 +86,7 @@ namespace at_npu
       AT_ASSERT(c10::device_or_default(device_opt).type() == at::DeviceType::NPU);
       TORCH_CHECK(!pinned_memory_or_default(pin_memory_opt), "Only dense CPU tensors can be pinned");
       check_size_nonnegative(size);
-      c10::Allocator *allocator = at::npu::NPUCachingAllocator::get();
+      c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
       int64_t nelements = at::prod_intlist(size);
       auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
       int64_t size_bytes = nelements * dtype.itemsize();
@@ -96,6 +98,15 @@ namespace at_npu
           true);
       auto tensor =
           at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
+
+      // NB
+      // Store weak intrusive ptr of storage impl in both graph mode and single op mode
+      // because we need to get all live tensor in context in mode change scene
+      // we want to manage all storage without affect their life cycle
+      // so in graph mode, we can get all live tensor storage
+      c10::npu::graph::NpuGraphContextManager::GetInstance().AddOutputStorage(
+          storage_impl);
+
       // Default at::TensorImpl has size [0]
       if (size.size() != 1 || size[0] != 0)
       {
@@ -272,12 +283,17 @@ namespace at_npu
       AT_ASSERT(c10::device_or_default(device_opt).type() == at::DeviceType::NPU);
       TORCH_CHECK(!pinned_memory_or_default(pin_memory_opt), "Only dense CPU tensors can be pinned");
       check_size_nonnegative(size);
-      c10::Allocator *allocator = at::npu::NPUCachingAllocator::get();
+      c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
       // when the shape and format are not match, fix format here.
       aclFormat format = InferFormat::GuessStorageFormat(size, (aclFormat)dst_format);
       int64_t nelements = StorageDescHelper::GetMemorySize(size, format);
       auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
-      int64_t size_bytes = nelements * dtype.itemsize();
+
+      // In graph mode, empty with format is used to make inner tensor,
+      // ASCEND-GE will take charge of the memory of them
+      int64_t size_bytes =
+          c10_npu::NpuRunMode::IsGraphMode() ? 0 : nelements * dtype.itemsize();
+
       auto storage_impl = c10::make_intrusive<c10::StorageImpl>(
           c10::StorageImpl::use_byte_size_t(),
           size_bytes,
@@ -286,6 +302,12 @@ namespace at_npu
           true);
       auto tensor =
           at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
+
+      // NB Store weak intrusive ptr of storage impl in graph mode
+      // see note above
+      c10::npu::graph::NpuGraphContextManager::GetInstance().AddOutputStorage(
+          storage_impl);
+
       // Default NPUTensorImpl has size [0]
       if (size.size() != 1 || size[0] != 0)
       {
@@ -306,12 +328,16 @@ namespace at_npu
       AT_ASSERT(options.backend() == at::Backend::NPU);
       TORCH_CHECK(!options.pinned_memory(), "Only dense CPU tensors can be pinned");
       check_size_nonnegative(size);
-      c10::Allocator *allocator = at::npu::NPUCachingAllocator::get();
+      c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
       // when the shape and format are not match, fix format here.
       aclFormat format = InferFormat::GuessStorageFormat(size, (aclFormat)dst_format);
       int64_t nelements = StorageDescHelper::GetMemorySize(size, format);
       auto dtype = options.dtype();
-      int64_t size_bytes = nelements * dtype.itemsize();
+      // In graph mode, empty with format is used to make inner tensor,
+      // ASCEND-GE will take charge of the memory of them
+      auto size_bytes =
+          c10_npu::NpuRunMode::IsGraphMode() ? 0 : nelements * dtype.itemsize();
+
       auto storage_impl = c10::make_intrusive<c10::StorageImpl>(
           c10::StorageImpl::use_byte_size_t(),
           size_bytes,
@@ -320,6 +346,12 @@ namespace at_npu
           true);
       auto tensor =
           at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
+
+      // NB Store weak intrusive ptr of storage impl in graph mode
+      // see note above
+      c10::npu::graph::NpuGraphContextManager::GetInstance().AddOutputStorage(
+          storage_impl);
+
       // Default at::TensorImpl has size [0]
       if (size.size() != 1 || size[0] != 0)
       {
@@ -347,8 +379,7 @@ namespace at_npu
       options.device(device);
       options.layout(layout_opt);
       options.pinned_memory(pin_memory_opt);
-      at::Tensor result =
-          OpPreparation::ApplyTensorWithFormat(size, options, dst_format);
+      at::Tensor result = OpPreparation::ApplyTensorWithFormat(size, options, dst_format);
       if (names.has_value())
       {
         internal_set_names_inplace(result, names);
@@ -361,8 +392,7 @@ namespace at_npu
                                      const c10::TensorOptions &options,
                                      int64_t dst_format)
     {
-      at::Tensor result =
-          OpPreparation::ApplyTensorWithFormat(size, options, dst_format);
+      at::Tensor result = OpPreparation::ApplyTensorWithFormat(size, options, dst_format);
       if (names.has_value())
       {
         internal_set_names_inplace(result, names);
@@ -376,8 +406,7 @@ namespace at_npu
                                           const c10::TensorOptions &options,
                                           int64_t dst_format)
     {
-      at::Tensor result =
-          OpPreparation::ApplyTensorWithFormat(size, options, dst_format);
+      at::Tensor result = OpPreparation::ApplyTensorWithFormat(size, options, dst_format);
       if (names.has_value())
       {
         internal_set_names_inplace(result, names);
@@ -654,35 +683,35 @@ namespace at_npu
     AT_FORALL_SCALAR_TYPES_AND3(Bool, Half, BFloat16, TENSOR)
 #undef TENSOR
     // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ clone ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-    at::Tensor NPUNativeFunctions::clone(const at::Tensor &src, c10::optional<c10::MemoryFormat> format)
-    {
-      auto desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
-      auto formatSelf = OpPreparation::ApplyTensorWithFormat(
-          src.sizes(), src.options(), desc.npu_format_);
-      if (try_to_optimize_copy_with_any_format(formatSelf, src))
-      {
-        return formatSelf;
-      }
-      else if (can_use_memcpy(formatSelf, src))
-      {
-        RECORD_FUNCTION("d2dCopyAsync with format", std::vector<c10::IValue>({src}));
-        copy_d2d_by_memcpy(formatSelf, src);
-        return formatSelf;
-      }
-      else
-      {
-        auto baseSelf = OpPreparation::ApplyTensor(src);
+    at::Tensor NPUNativeFunctions::clone(const at::Tensor &src,
+                     c10::optional<c10::MemoryFormat> format) {
+      std::vector<string> opt_cases{"reshape", "slice"};
+      if (TransContiguous::CanOptimize(src, opt_cases)) {
+        auto formatTempTensor =
+            TransContiguous::ContiguousOptimizeWithAnyFormat(src, opt_cases);
+        return formatTempTensor.value();
+      } else {
+        auto baseSelf =
+            OpPreparation::ApplyTensorWithSizes(src.sizes(), src.options());
         copy_d2d_dtype(baseSelf, src, false);
         return baseSelf;
       }
     }
 
-    at::Tensor full_npu(
+    at::Tensor NPUNativeFunctions::full(
         c10::IntArrayRef size,
         c10::Scalar fill_value,
-        const c10::TensorOptions &options)
+        c10::optional<at::ScalarType> dtype_opt,
+        c10::optional<at::Layout> layout_opt,
+        c10::optional<at::Device> device_opt,
+        c10::optional<bool> pin_memory_opt)
     {
+      c10::TensorOptions options;
+      auto device = device_or_default(device_opt);
+      options = options.dtype(dtype_opt)
+                       .device(device)
+                       .layout(layout_opt)
+                       .pinned_memory(pin_memory_opt);
       TORCH_CHECK(
           options.layout() != at::kSparse,
           "full(...) is not implemented for sparse layout");

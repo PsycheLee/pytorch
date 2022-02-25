@@ -18,7 +18,6 @@
 #define __PULGIN_NATIVE_NPU_UTILS_NUP_UTILS__
 
 #include <stdint.h>
-#include <c10/npu/NPUCachingAllocator.h>
 #include <string>
 #include <vector>
 #include <ATen/ATen.h>
@@ -26,9 +25,11 @@
 
 #include "third_party/acl/inc/acl/acl.h"
 #include "third_party/acl/inc/acl/acl_base.h"
-#include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #include "third_party/acl/inc/acl/acl_op.h"
 #include "third_party/acl/inc/ge/ge_error_codes.h"
+
+#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 
 using std::string;
 using std::vector;
@@ -47,11 +48,12 @@ namespace at_npu
     const int NPU_HALF_MIN = -65504;
     const int NPU_MAX_OP_EXEC_TRY_NUM = 2;
 
-    typedef enum MemoryType
+    typedef enum CompileType 
     {
-      MEMORY_DEVICE,
-      MEMORY_HOST,
-    } MemoryType;
+      MEMORY_DEVICE_COMPILE = 0,
+      MEMORY_HOST_COMPILE_DEPENDENT = 1,
+      MEMORY_HOST_COMPILE_INDEPENDENT = 2,
+    } CompileType;
 
     class NpuUtils
     {

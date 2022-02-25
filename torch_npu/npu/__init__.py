@@ -30,6 +30,7 @@ __all__ = [
     "prof_start", "prof_stop", "prof_finalize", "profileConfig"
 ]
 
+import torch
 
 from .utils import (is_initialized, _lazy_call, _lazy_init, init, set_dump,
                     synchronize, device_count, set_device, current_device,
@@ -44,6 +45,9 @@ from .memory import (_free_mutex, caching_allocator_alloc, caching_allocator_del
                      max_memory_allocated, memory_reserved, max_memory_reserved,
                      memory_cached, max_memory_cached, memory_snapshot, memory_summary)
 from .streams import Stream, Event
+from .graph import is_graph_mode, disable_graph_mode, enable_graph_mode, launch_graph
 from . import profiler
 from .npu_frontend_enhance import (set_option, set_aoe, profile, prof_init,
             prof_start, prof_stop, prof_finalize, profileConfig)
+
+torch.optim.Optimizer._hook_for_profile = profiler._hook_for_profile
