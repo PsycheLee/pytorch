@@ -16,9 +16,9 @@ import torch
 import torch_npu
 import numpy as np
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import instantiate_device_type_tests
-from torch_npu.testing.util_test import create_common_tensor
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor
+
 
 class TestLogsumexp(TestCase):
 
@@ -104,6 +104,6 @@ class TestLogsumexp(TestCase):
         npu_out = self.npu_op_exec(cpu_input.npu(), dim, keepdim)
         self.assertRtolEqual(cpu_out.numpy(), npu_out.numpy())
 
-instantiate_device_type_tests(TestLogsumexp, globals(), except_for="cpu")
+
 if __name__ == "__main__":
     run_tests()

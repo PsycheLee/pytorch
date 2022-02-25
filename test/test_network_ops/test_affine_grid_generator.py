@@ -19,9 +19,7 @@ import torch_npu
 import numpy as np
 from torch.nn import functional as F
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import instantiate_device_type_tests
-from torch_npu.testing.util_test import create_common_tensor
+from torch_npu.testing.testcase import TestCase, run_tests
 
 
 class TestAffineGridGenerator(TestCase):
@@ -79,6 +77,6 @@ class TestAffineGridGenerator(TestCase):
             cpu_output = cpu_output.astype(npu_output.dtype)
             self.assertRtolEqual(cpu_output, npu_output, 0.001)
 
-instantiate_device_type_tests(TestAffineGridGenerator, globals(), except_for='cpu')
+
 if __name__ == "__main__":
     run_tests()

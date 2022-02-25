@@ -13,10 +13,9 @@
 # limitations under the License.
 import torch
 import torch_npu
-import numpy as np
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import instantiate_device_type_tests
+from torch_npu.testing.testcase import TestCase, run_tests
+
 
 class TestGridAssignPositive(TestCase):
     def npu_op_exec(self, *args):
@@ -45,6 +44,6 @@ class TestGridAssignPositive(TestCase):
         npu_output = self.npu_op_exec(*params)
         self.assertRtolEqual(expect_cpu.numpy(), npu_output)
 
-instantiate_device_type_tests(TestGridAssignPositive, globals(), except_for='cpu')
+
 if __name__ == "__main__":
     run_tests()

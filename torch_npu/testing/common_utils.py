@@ -49,6 +49,13 @@ else:
             yield f.name
 
 
+@contextmanager
+def freeze_rng_state():
+    rng_state = torch.get_rng_state()
+    yield
+    torch.set_rng_state(rng_state)
+
+
 def iter_indices(tensor):
     if tensor.dim() == 0:
         return range(0)

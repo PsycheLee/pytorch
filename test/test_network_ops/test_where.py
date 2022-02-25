@@ -13,12 +13,11 @@
 # limitations under the License.
 import torch
 import torch_npu
-import torch.nn as nn
 import numpy as np
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import Dtypes, instantiate_device_type_tests
-from torch_npu.testing.util_test import create_common_tensor
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor
+
 
 class TestWhere(TestCase):
     def cpu_op_exec(self, input1):
@@ -122,6 +121,6 @@ class TestWhere(TestCase):
         shape_format = [[np.float16, i, [64, 112, 7, 7]] for i in format_list]
         self.where_result(shape_format)
 
-instantiate_device_type_tests(TestWhere, globals(), except_for="cpu")
+
 if __name__ == "__main__":
     run_tests()

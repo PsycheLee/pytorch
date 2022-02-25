@@ -15,9 +15,9 @@
 import torch
 import numpy as np
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import Dtypes, instantiate_device_type_tests
-from torch_npu.testing.util_test import create_common_tensor, test_2args_broadcast, create_dtype_tensor, UT_FAST_MODE
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor
+
 
 class TestAcos(TestCase):
     def cpu_op_exec(self, input_para):
@@ -62,7 +62,7 @@ class TestAcos(TestCase):
             npu_output = self.npu_op_exec(npu_input)
             self.assertRtolEqual(cpu_output, npu_output)  
 
-instantiate_device_type_tests(TestAcos, globals(), except_for="cpu")
+
 if __name__ == "__main__":
     run_tests()
         

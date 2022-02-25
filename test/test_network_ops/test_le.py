@@ -16,9 +16,9 @@ import torch
 import torch_npu
 import numpy as np
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import instantiate_device_type_tests
-from torch_npu.testing.util_test import create_common_tensor
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor
+
 
 class TestLe(TestCase):
     def generate_scalar(self, min1, max1):
@@ -313,6 +313,5 @@ class TestLe(TestCase):
         self.assertRtolEqual(cpu_output, npu_output)
 
 
-instantiate_device_type_tests(TestLe, globals(), except_for="cpu")
 if __name__ == '__main__':
     run_tests()

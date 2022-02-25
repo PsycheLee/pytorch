@@ -11,14 +11,12 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-import copy
 import torch
 import torch_npu
-import torch.nn as nn
 import numpy as np
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import instantiate_device_type_tests
+from torch_npu.testing.testcase import TestCase, run_tests
+
 
 class TestBinaryCrossEntropyWithLogits(TestCase):
 
@@ -204,6 +202,6 @@ class TestBinaryCrossEntropyWithLogits(TestCase):
             cpu_output = cpu_output.astype(np.float16)                                
             self.assertRtolEqual(cpu_output, npu_output)
 
-instantiate_device_type_tests(TestBinaryCrossEntropyWithLogits, globals(), except_for="cpu")
+
 if __name__ == "__main__":
     run_tests()

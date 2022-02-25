@@ -19,8 +19,7 @@ import torch_npu
 import torch.nn as nn
 import torch.nn.functional as F
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import instantiate_device_type_tests
+from torch_npu.testing.testcase import TestCase, run_tests
 
 
 class NpuMNIST(nn.Module):
@@ -100,6 +99,5 @@ class TestSerialization(TestCase):
             self.assertRtolEqual(before_save['fc2.bias'].cpu(), after_load['fc2.bias'].cpu())
             
 
-instantiate_device_type_tests(TestSerialization, globals(), except_for="cpu")
 if __name__ == "__main__":
     run_tests()

@@ -15,8 +15,8 @@
 import torch
 import torch_npu
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import instantiate_device_type_tests
+from torch_npu.testing.testcase import TestCase, run_tests
+
 
 class TestMaxunpool2dBackward(TestCase):
     def test_maxunpool2d_backward(self, device):
@@ -45,6 +45,6 @@ class TestMaxunpool2dBackward(TestCase):
         npu_grad = npu_upinput.grad
         self.assertRtolEqual(cpu_grad, npu_grad.cpu())
 
-instantiate_device_type_tests(TestMaxunpool2dBackward, globals(), except_for="cpu")
+
 if __name__ == "__main__":
     run_tests()

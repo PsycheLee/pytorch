@@ -15,9 +15,7 @@ import torch
 import torch_npu
 import numpy as np
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import instantiate_device_type_tests
-from torch_npu.testing.util_test import create_common_tensor
+from torch_npu.testing.testcase import TestCase, run_tests
 
 
 class TestAll(TestCase):
@@ -85,6 +83,5 @@ class TestAll(TestCase):
             self.assertRtolEqual(cpu_output.astype(np.int32), npu_out1.astype(np.int32))
 
 
-instantiate_device_type_tests(TestAll, globals(), except_for="cpu")
 if __name__ == "__main__":
     run_tests()

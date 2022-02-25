@@ -16,9 +16,9 @@ import torch
 import torch_npu
 import numpy as np
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import instantiate_device_type_tests
-from torch_npu.testing.util_test import create_common_tensor
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor
+
 
 class TestGridSampler2dBackward(TestCase):
     def get_attrs(self):
@@ -95,6 +95,6 @@ class TestGridSampler2dBackward(TestCase):
                 self.assertRtolEqual(cpu_output_dx, npu_output_dx)
                 self.assertRtolEqual(cpu_output_dgrid, npu_output_dgrid)
 
-instantiate_device_type_tests(TestGridSampler2dBackward, globals(), except_for="cpu")
+
 if __name__ == "__main__":
     run_tests()

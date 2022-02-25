@@ -17,8 +17,8 @@ import torch
 import torch_npu
 import numpy as np
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import instantiate_device_type_tests
+from torch_npu.testing.testcase import TestCase, run_tests
+
 
 class TestFormatCast(TestCase):
     def create_single_npu_tensor(self, item, minvalue, maxvalue):
@@ -204,6 +204,6 @@ class TestFormatCast(TestCase):
         b = b.to("cpu")
         self.assertRtolEqual(a, b)
 
-instantiate_device_type_tests(TestFormatCast, globals(), except_for="cpu")
+
 if __name__ == "__main__":
     run_tests()

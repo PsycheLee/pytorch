@@ -16,9 +16,8 @@ import torch
 import torch_npu
 import numpy as np
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import instantiate_device_type_tests
-from torch_npu.testing.util_test import create_common_tensor
+from torch_npu.testing.testcase import TestCase, run_tests
+
 
 class TestQuantizePerTensor(TestCase):
 
@@ -64,6 +63,6 @@ class TestQuantizePerTensor(TestCase):
         npu_output1 = self.npu_op_exec_per_tensor(input_x1, 0.01, 5, torch.quint8)
         self.assertRtolEqual(cpu_output1, npu_output1)
 
-instantiate_device_type_tests(TestQuantizePerTensor, globals(), except_for='cpu')
+
 if __name__ == "__main__":
     run_tests()

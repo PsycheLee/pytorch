@@ -14,8 +14,8 @@
 
 import torch
 import torch_npu
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import instantiate_device_type_tests
+from torch_npu.testing.testcase import TestCase, run_tests
+
 
 class TestBatchNormBackwardElemt(TestCase):
 
@@ -68,6 +68,6 @@ class TestBatchNormBackwardElemt(TestCase):
                                         [361.5542, 41.5013, 4467.4121]])
         self.assertRtolEqual(grad_input.cpu(), cuda_expect_out)
 
-instantiate_device_type_tests(TestBatchNormBackwardElemt, globals(), except_for='cpu')
+
 if __name__ == "__main__":
     run_tests()

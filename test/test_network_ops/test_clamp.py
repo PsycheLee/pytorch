@@ -18,9 +18,8 @@ import torch
 import torch_npu
 import numpy as np
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import instantiate_device_type_tests
-from torch_npu.testing.util_test import create_common_tensor
+from torch_npu.testing.testcase import TestCase, run_tests
+
 
 class TestClamp(TestCase):
     def generate_data(self, data):
@@ -154,6 +153,6 @@ class TestClamp(TestCase):
             self.assertRtolEqual(cpu_output, npu_out_output)
             self.assertRtolEqual(cpu_inp_uncon_output, npu_inp_uncon_output)
 
-instantiate_device_type_tests(TestClamp, globals(), except_for='cpu')
+
 if __name__ == "__main__":
     run_tests()

@@ -12,14 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import unittest
 import torch
 import torch_npu
 import numpy as np
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import Dtypes, instantiate_device_type_tests
-from torch_npu.testing.util_test import create_common_tensor, test_2args_broadcast, create_dtype_tensor, UT_FAST_MODE
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor
+
 
 class TestBitwiseAnd(TestCase):
     def generate_data(self, min_d, max_d, shape, dtype):
@@ -193,6 +192,6 @@ class TestBitwiseAnd(TestCase):
         npu_output = self.npu_mix_op_exec(npu_input1, npu_input3) 
         self.assertRtolEqual(cpu_output, npu_output)
 
-instantiate_device_type_tests(TestBitwiseAnd, globals(), except_for='cpu')     
+ 
 if __name__ == '__main__': 
     run_tests() 

@@ -12,16 +12,17 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import ddt
 import torch
 import torch_npu
 import numpy as np
 import unittest
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import Dtypes, instantiate_device_type_tests
-from torch_npu.testing.util_test import create_common_tensor, test_2args_broadcast, create_dtype_tensor, UT_FAST_MODE
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor, test_2args_broadcast, create_dtype_tensor, UT_FAST_MODE
 
 
+@ddt.ddt
 class TestDiv(TestCase):
     def get_outputs(self, cpu_args, npu_args, dtype):
         # cpu not support fp16 div
@@ -46,8 +47,8 @@ class TestDiv(TestCase):
             self.assertRtolEqual(item[0], item[1])
 
     # div not support bool
-    @Dtypes(torch.float, torch.half, torch.int)
-    def test_div_dtype(self, device, dtype):
+    @ddt.data(torch.float, torch.half, torch.int)
+    def test_div_dtype(self, dtype):
         cpu_input1, npu_input1 = create_dtype_tensor((2,3,4,5), dtype)
         # divisor can not be zero
         cpu_input2, npu_input2 = create_dtype_tensor((2,3,4,5), dtype, no_zero=True)
@@ -124,6 +125,6 @@ class TestDiv(TestCase):
             cpu_output, npu_output = self.get_outputs_chk([cpu_input1, cpu_input2], [npu_input1, npu_input2], torch.float)
             self.assertRtolEqual(cpu_output, npu_output)
 
-instantiate_device_type_tests(TestDiv, globals(), except_for="cpu")
+
 if __name__ == "__main__":
     run_tests()

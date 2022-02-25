@@ -18,10 +18,8 @@ import torch
 import torch_npu
 import numpy as np
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import instantiate_device_type_tests
-from torch_npu.testing.util_test import create_common_tensor
-#pylint: disable=unused-argument
+from torch_npu.testing.testcase import TestCase, run_tests
+
 
 class TestGelu(TestCase):
     def generate_data(self, min_d, max_d, shape, dtype):
@@ -92,6 +90,6 @@ class TestGelu(TestCase):
         npu_output = self.npu_op_exec_fp16(npu_input1)
         self.assertRtolEqual(cpu_output, npu_output)   
 
-instantiate_device_type_tests(TestGelu, globals(), except_for='cpu')
+
 if __name__ == "__main__":
     run_tests()

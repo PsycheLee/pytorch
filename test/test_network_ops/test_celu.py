@@ -15,9 +15,9 @@ import torch
 import torch_npu
 import numpy as np
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import Dtypes, instantiate_device_type_tests
-from torch_npu.testing.util_test import create_common_tensor
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor
+
 
 class TestCelu(TestCase):
     def generate_data(self, min_d, max_d, shape, dtype):
@@ -215,6 +215,6 @@ class TestCelu(TestCase):
                 cpu_output = self.cpu_op_exec(cpu_input1, alpha)
             self.assertRtolEqual(cpu_output, npu_output)
 
-instantiate_device_type_tests(TestCelu, globals(), except_for='cpu')
+
 if __name__ == "__main__":
     run_tests()

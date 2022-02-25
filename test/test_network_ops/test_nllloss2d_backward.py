@@ -17,8 +17,7 @@ import torch_npu
 import numpy as np
 from torch.autograd import Variable
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import instantiate_device_type_tests
+from torch_npu.testing.testcase import TestCase, run_tests
 
 
 class TestNllloss2dBackward(TestCase):
@@ -91,6 +90,6 @@ class TestNllloss2dBackward(TestCase):
 
         self.assertRtolEqual(cpu_output, npu_output)
 
-instantiate_device_type_tests(TestNllloss2dBackward, globals(), except_for="cpu")
+
 if __name__ == "__main__":
     run_tests()
