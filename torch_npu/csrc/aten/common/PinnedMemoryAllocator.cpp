@@ -25,7 +25,7 @@ bool NPUNativeFunctions::is_pinned(const at::Tensor& self, c10::optional<at::Dev
 
 at::Tensor NPUNativeFunctions::_pin_memory(const at::Tensor& self, c10::optional<at::Device> device) {
   TORCH_INTERNAL_ASSERT_DEBUG_ONLY(!device.has_value() || device->is_cuda() || device->is_npu());
-  allocator = detail::getNPUHooks().getPinnedMemoryAllocator();
+  auto allocator = detail::getNPUHooks().getPinnedMemoryAllocator();
   auto storage = Storage(
       c10::Storage::use_byte_size_t(),
       at::detail::computeStorageNbytes(
