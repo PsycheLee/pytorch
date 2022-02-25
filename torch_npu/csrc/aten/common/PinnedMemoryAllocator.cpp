@@ -9,6 +9,8 @@
 
 #include <stdexcept>
 
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+
 namespace at_npu {
 namespace native {
 
@@ -25,8 +27,8 @@ at::Tensor NPUNativeFunctions::_pin_memory(const at::Tensor& self, c10::optional
   TORCH_INTERNAL_ASSERT_DEBUG_ONLY(!device.has_value() || device->is_cuda() || device->is_npu());
   allocator = detail::getNPUHooks().getPinnedMemoryAllocator();
   auto storage = Storage(
-      Storage::use_byte_size_t(),
-      detail::computeStorageNbytes(
+      c10::Storage::use_byte_size_t(),
+      at::detail::computeStorageNbytes(
           self.sizes(), 
           self.strides(), 
           self.dtype().itemsize()),
