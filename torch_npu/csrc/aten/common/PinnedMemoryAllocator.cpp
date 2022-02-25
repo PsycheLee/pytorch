@@ -7,9 +7,6 @@
 #include <ATen/NativeFunctions.h>
 #include <ATen/CPUFunctions.h>
 
-#include <THC/THC.h>
-#include <THC/THCGeneral.hpp>
-
 #include <stdexcept>
 
 namespace at_npu {
