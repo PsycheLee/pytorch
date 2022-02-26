@@ -15,9 +15,8 @@ import torch
 import torch_npu
 import numpy as np
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import Dtypes, instantiate_device_type_tests
-from torch_npu.testing.util_test import create_common_tensor
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor
 
 class TestStack(TestCase):
     def cpu_op_exec(self, input1, input2, dim):
@@ -42,7 +41,7 @@ class TestStack(TestCase):
         output = output.numpy()
         return output
     
-    def npu_output_size(self, inputs = [], dim = 0):
+    def npu_output_size(self, inputs, dim = 0):
         shape = []
         for i in range(dim):
             shape.append(inputs[0].size(i))
@@ -73,67 +72,67 @@ class TestStack(TestCase):
             self.assertRtolEqual(cpu_output, npu_output)
             self.assertRtolEqual(cpu_output, npu_output_out)
 
-    def test_stack_shape_format_fp16_1d(self, device):
+    def test_stack_shape_format_fp16_1d(self, device="npu"):
         format_list = [0, 3]
         shape_format = [[[np.float16, i, [18]], np.random.randint(0, 1)] for i in format_list]
         self.stack_result(shape_format)
 
-    def test_stack_shape_format_fp16_2d(self, device):
+    def test_stack_shape_format_fp16_2d(self, device="npu"):
         format_list = [0, 3, 29]
         shape_format = [[[np.float16, i, [5, 256]], np.random.randint(0, 2)] for i in format_list]
         self.stack_result(shape_format)
 
-    def test_stack_shape_format_fp16_3d(self, device):
+    def test_stack_shape_format_fp16_3d(self, device="npu"):
         format_list = [0, 3, 29]
         shape_format = [[[np.float16, i, [32, 3, 3]], np.random.randint(0, 3)] for i in format_list]
         self.stack_result(shape_format)
     
-    def test_stack_shape_format_fp16_4d(self, device):
+    def test_stack_shape_format_fp16_4d(self, device="npu"):
         format_list = [0, 3, 29]
         shape_format = [[[np.float16, i, [32, 32, 3, 3]], np.random.randint(0, 4)] for i in format_list]
         self.stack_result(shape_format)
 
-    def test_stack_shape_format_fp32_1d(self, device):
+    def test_stack_shape_format_fp32_1d(self, device="npu"):
         format_list = [0, 3]
         shape_format = [[[np.float32, i, [18]], np.random.randint(0, 1)] for i in format_list]
         self.stack_result(shape_format)
 
-    def test_stack_shape_format_fp32_2d(self, device):
+    def test_stack_shape_format_fp32_2d(self, device="npu"):
         format_list = [0, 3, 29]
         shape_format = [[[np.float32, i, [5, 256]], np.random.randint(0, 2)] for i in format_list]
         self.stack_result(shape_format)
 
-    def test_stack_shape_format_fp32_3d(self, device):
+    def test_stack_shape_format_fp32_3d(self, device="npu"):
         format_list = [0, 3, 29]
         shape_format = [[[np.float32, i, [32, 3, 3]], np.random.randint(0, 3)] for i in format_list]
         self.stack_result(shape_format)
     
-    def test_stack_shape_format_fp32_4d(self, device):
+    def test_stack_shape_format_fp32_4d(self, device="npu"):
         format_list = [0, 3, 29]
         shape_format = [[[np.float32, i, [32, 32, 3, 3]], np.random.randint(0, 4)] for i in format_list]
         self.stack_result(shape_format)
 
-    def test_stack_shape_format_int32_1d(self, device):
+    def test_stack_shape_format_int32_1d(self, device="npu"):
         format_list = [0]
         shape_format = [[[np.int32, i, [18]], np.random.randint(0, 1)] for i in format_list]
         self.stack_result(shape_format)
 
-    def test_stack_shape_format_int32_2d(self, device):
+    def test_stack_shape_format_int32_2d(self, device="npu"):
         format_list = [0]
         shape_format = [[[np.int32, i, [5, 256]], np.random.randint(0, 2)] for i in format_list]
         self.stack_result(shape_format)
 
-    def test_stack_shape_format_int32_3d(self, device):
+    def test_stack_shape_format_int32_3d(self, device="npu"):
         format_list = [0]
         shape_format = [[[np.int32, i, [32, 3, 3]], np.random.randint(0, 3)] for i in format_list]
         self.stack_result(shape_format)
     
-    def test_stack_shape_format_int32_4d(self, device):
+    def test_stack_shape_format_int32_4d(self, device="npu"):
         format_list = [-1]
         shape_format = [[[np.int32, i, [32, 32, 3, 3]], np.random.randint(0, 4)] for i in format_list]
         self.stack_result(shape_format)
 
-    def test_stack_size_dim(self, device):
+    def test_stack_size_dim(self, device="npu"):
         def cpu_op_exec(input1):
             output = torch.stack((input1, input1, input1, input1, input1, input1, input1, input1, input1))
             return output.numpy()
@@ -153,7 +152,5 @@ class TestStack(TestCase):
             npu_output = npu_op_exec(npu_input1)
             self.assertRtolEqual(cpu_output, npu_output)
 
-
-instantiate_device_type_tests(TestStack, globals(), except_for="cpu")
 if __name__ == "__main__":
     run_tests()

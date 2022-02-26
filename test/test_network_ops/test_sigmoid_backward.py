@@ -11,15 +11,12 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
-import sys
-sys.path.append('..')
 import torch
+import torch_npu
 import numpy as np
-from common_utils import TestCase, run_tests
-from common_device_type import dtypes, instantiate_device_type_tests
-from util_test import create_common_tensor
 
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor
 
 def input_grad_hook(grad):
     global input_grad
@@ -34,27 +31,27 @@ def npu_input_grad_hook(grad):
 
 
 class TestSigmoidBackward(TestCase):
-    def cpu_op_exec(self, input, is_contiguous = True):
+    def cpu_op_exec(self, input1, is_contiguous = True):
         if is_contiguous is False :
-            input = input.as_strided([2,2], [1,2], 1)
-        input.requires_grad = True
-        input.register_hook(input_grad_hook)
-        output = torch.sigmoid(input)
+            input1 = input1.as_strided([2,2], [1,2], 1)
+        input1.requires_grad = True
+        input1.register_hook(input_grad_hook)
+        output = torch.sigmoid(input1)
         z = output.sum()
         z.backward()
 
-    def npu_op_exec(self, input, is_contiguous = True):
+    def npu_op_exec(self, input1, is_contiguous = True):
         if is_contiguous is False :
-            input = input.as_strided([2,2], [1,2], 1)
-        input.requires_grad = True
-        input.register_hook(npu_input_grad_hook)
+            input1 = input1.as_strided([2,2], [1,2], 1)
+        input1.requires_grad = True
+        input1.register_hook(npu_input_grad_hook)
 
-        output = torch.sigmoid(input)
+        output = torch.sigmoid(input1)
         z = output.sum()
         z.backward()
-        input = input.cpu()
+        input1 = input1.cpu()
 
-    def test_sigmoid_backward_shape_format_fp16(self, device):
+    def test_sigmoid_backward_shape_format_fp16(self, device="npu"):
         format_list = [0]
         shape_list = [5,(64, 10),(32, 3, 3),(256, 2048, 7, 7)]
         shape_format = [
@@ -76,7 +73,7 @@ class TestSigmoidBackward(TestCase):
             input_grad = input_grad.astype(np.float16)
             self.assertRtolEqual(input_grad, npu_input_grad)
 
-    def test_sigmoid_backward_shape_format_fp32(self, device):   
+    def test_sigmoid_backward_shape_format_fp32(self, device="npu"):   
         format_list = [0, 3, 4, 29]
         shape_list = [(256, 2048, 7, 7)]
         shape_format = [
@@ -93,7 +90,5 @@ class TestSigmoidBackward(TestCase):
             self.npu_op_exec(npu_input2, False)
             self.assertRtolEqual(input_grad, npu_input_grad)
 
-
-instantiate_device_type_tests(TestSigmoidBackward, globals(), except_for="cpu")
 if __name__ == "__main__":
     run_tests()

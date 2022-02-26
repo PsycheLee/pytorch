@@ -115,15 +115,15 @@ at::Tensor NPUNativeFunctions::floor_divide(const at::Tensor& self, at::Scalar o
 }
 
 at::Tensor& NPUNativeFunctions::floor_divide_(at::Tensor& self, const at::Tensor& other) {
-    Tensor otherCast = other;
+    at::Tensor otherCast = other;
     if (other.scalar_type() == at::ScalarType::Double) {
       otherCast = otherCast.to(at::ScalarType::Float);
     }
     if (other.scalar_type() == at::ScalarType::Long) {
       otherCast = otherCast.to(at::ScalarType::Int);
     }
-    SmallVector<at::Tensor, N> inputs = {self, otherCast};
-    SmallVector<at::Tensor, N> outputs = {self};
+    at::SmallVector<at::Tensor, N> inputs = {self, otherCast};
+    at::SmallVector<at::Tensor, N> outputs = {self};
     CalcuOpUtil::check_memory_over_laps(inputs, outputs);
 
     if (!NpuUtils::check_match(&self)) {

@@ -16,9 +16,8 @@ import torch
 import torch_npu
 import numpy as np
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import Dtypes, instantiate_device_type_tests
-from torch_npu.testing.util_test import create_common_tensor
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor
 
 class TestZeros(TestCase):
     def cpu_op_exec(self, input1, dtype):
@@ -54,7 +53,7 @@ class TestZeros(TestCase):
             self.assertRtolEqual(cpu_output, npu_output)
             self.assertRtolEqual(cpu_output, npu_output_out)
 
-    def test_zeros_shape_format_names(self, device):
+    def test_zeros_shape_format_names(self, device="npu"):
         format_list = [0, 3, 29]
         dtype_list = [torch.float16, torch.float32, torch.int32]
         shape_format = [[[np.float32, i, [18, 24, 8, 8]], j] for i in format_list for j in dtype_list]
@@ -73,79 +72,77 @@ class TestZeros(TestCase):
 
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_zeros_shape_format_fp16_1d(self, device):
+    def test_zeros_shape_format_fp16_1d(self, device="npu"):
         format_list = [0, 3, 29]
         dtype_list = [torch.float16, torch.float32, torch.int32]
         shape_format = [[[np.float16, i, [18]], j] for i in format_list for j in dtype_list]
         self.zeros_result(shape_format)
 
-    def test_zeros_shape_format_fp16_2d(self, device):
+    def test_zeros_shape_format_fp16_2d(self, device="npu"):
         format_list = [0, 3, 29]
         dtype_list = [torch.float16, torch.float32, torch.int32]
         shape_format = [[[np.float16, i, [5, 256]], j] for i in format_list for j in dtype_list]
         self.zeros_result(shape_format)
 
-    def test_zeros_shape_format_fp16_3d(self, device):
+    def test_zeros_shape_format_fp16_3d(self, device="npu"):
         format_list = [0, 3, 29]
         dtype_list = [torch.float16, torch.float32, torch.int32]
         shape_format = [[[np.float16, i, [32, 3, 3]], j] for i in format_list for j in dtype_list]
         self.zeros_result(shape_format)
 
-    def test_zeros_shape_format_fp16_4d(self, device):
+    def test_zeros_shape_format_fp16_4d(self, device="npu"):
         format_list = [0, 3, 29]
         dtype_list = [torch.float16, torch.float32, torch.int32]
         shape_format = [[[np.float16, i, [64, 112, 7, 7]], j] for i in format_list for j in dtype_list]
         self.zeros_result(shape_format)
 
-    def test_zeros_shape_format_fp32_1d(self, device):
+    def test_zeros_shape_format_fp32_1d(self, device="npu"):
         format_list = [0, 3, 29]
         dtype_list = [torch.float16, torch.float32, torch.int32]
         shape_format = [[[np.float32, i, [18]], j] for i in format_list for j in dtype_list]
         self.zeros_result(shape_format)
 
-    def test_zeros_shape_format_fp32_2d(self, device):
+    def test_zeros_shape_format_fp32_2d(self, device="npu"):
         format_list = [0, 3, 29]
         dtype_list = [torch.float16, torch.float32, torch.int32]
         shape_format = [[[np.float32, i, [5, 256]], j] for i in format_list for j in dtype_list]
         self.zeros_result(shape_format)
 
-    def test_zeros_shape_format_fp32_3d(self, device):
+    def test_zeros_shape_format_fp32_3d(self, device="npu"):
         format_list = [0, 3, 29]
         dtype_list = [torch.float16, torch.float32, torch.int32]
         shape_format = [[[np.float32, i, [32, 3, 3]], j] for i in format_list for j in dtype_list]
         self.zeros_result(shape_format)
 
-    def test_zeros_shape_format_fp32_4d(self, device):
+    def test_zeros_shape_format_fp32_4d(self, device="npu"):
         format_list = [0, 3, 29]
         dtype_list = [torch.float16, torch.float32, torch.int32]
         shape_format = [[[np.float32, i, [64, 112, 7, 7]], j] for i in format_list for j in dtype_list]
         self.zeros_result(shape_format)
 
-    def test_zeros_shape_format_int32_1d(self, device):
+    def test_zeros_shape_format_int32_1d(self, device="npu"):
         format_list = [-1, 0]
         dtype_list = [torch.float16, torch.float32, torch.int32]
         shape_format = [[[np.int32, i, [18]], j] for i in format_list for j in dtype_list]
         self.zeros_result(shape_format)
 
-    def test_zeros_shape_format_int32_2d(self, device):
+    def test_zeros_shape_format_int32_2d(self, device="npu"):
         format_list = [-1, 0]
         dtype_list = [torch.float16, torch.float32, torch.int32]
         shape_format = [[[np.int32, i, [5, 256]], j] for i in format_list for j in dtype_list]
         self.zeros_result(shape_format)
 
-    def test_zeros_shape_format_int32_3d(self, device):
+    def test_zeros_shape_format_int32_3d(self, device="npu"):
         format_list = [-1, 0]
         dtype_list = [torch.float16, torch.float32, torch.int32]
         shape_format = [[[np.int32, i, [32, 3, 3]], j] for i in format_list for j in dtype_list]
         self.zeros_result(shape_format)
 
-    def test_zeros_shape_format_int32_4d(self, device):
+    def test_zeros_shape_format_int32_4d(self, device="npu"):
         format_list = [-1, 0]
         dtype_list = [torch.float16, torch.float32, torch.int32]
         shape_format = [[[np.int32, i, [64, 112, 7, 7]], j] for i in format_list for j in dtype_list]
         self.zeros_result(shape_format)
 
-
-instantiate_device_type_tests(TestZeros, globals(), except_for="cpu")
 if __name__ == "__main__":
     run_tests()

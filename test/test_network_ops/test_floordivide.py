@@ -17,15 +17,14 @@ import torch
 import torch_npu
 import numpy as np
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import Dtypes, instantiate_device_type_tests
-from torch_npu.testing.util_test import create_common_tensor
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor
 
 class TestFloorDivide(TestCase):
 
-    def generate_data(self, min, max, shape, dtype): 
-        input1 = np.random.uniform(min, max, shape).astype(dtype) 
-        input2 = np.random.uniform(min, max, shape).astype(dtype) 
+    def generate_data(self, min1, max1, shape, dtype): 
+        input1 = np.random.uniform(min1, max1, shape).astype(dtype) 
+        input2 = np.random.uniform(min1, max1, shape).astype(dtype) 
      
         #modify from numpy.ndarray to torch.tensor 
         npu_input1 = torch.from_numpy(input1) 
@@ -33,10 +32,10 @@ class TestFloorDivide(TestCase):
          
         return npu_input1, npu_input2 
      
-    def generate_three_data(self, min, max, shape, dtype): 
-        input1 = np.random.uniform(min, max, shape).astype(dtype) 
-        input2 = np.random.uniform(min, max, shape).astype(dtype) 
-        input3 = np.random.uniform(min, max, shape).astype(dtype) 
+    def generate_three_data(self, min1, max1, shape, dtype): 
+        input1 = np.random.uniform(min1, max1, shape).astype(dtype) 
+        input2 = np.random.uniform(min1, max1, shape).astype(dtype) 
+        input3 = np.random.uniform(min1, max1, shape).astype(dtype) 
      
         #modify from numpy.ndarray to torch.tensor 
         npu_input1 = torch.from_numpy(input1) 
@@ -77,46 +76,46 @@ class TestFloorDivide(TestCase):
         return output 
  
 
-    def test_floor_divide_float32(self, device): 
+    def test_floor_divide_float32(self, device="npu"): 
         npu_input1, npu_input2 = self.generate_data(1, 100, (1, 2), np.float32) 
         cpu_output = self.cpu_op_exec(npu_input1, npu_input2) 
         npu_output = self.npu_op_exec(npu_input1, npu_input2) 
         self.assertRtolEqual(cpu_output, npu_output)
      
      
-    def test_floor_divide_float32_out(self, device): 
+    def test_floor_divide_float32_out(self, device="npu"): 
         npu_input1, npu_input2, npu_input3  = self.generate_three_data(1, 100, (1,2), np.float32) 
         cpu_output = self.cpu_op_exec(npu_input1, npu_input2) 
         npu_output = self.npu_op_exec_out(npu_input1, npu_input2, npu_input3) 
         self.assertRtolEqual(cpu_output, npu_output)
      
      
-    def test_floor_divide_int32(self, device): 
+    def test_floor_divide_int32(self, device="npu"): 
         npu_input1, npu_input2 = self.generate_data(1, 100, (1,2), np.int32) 
         cpu_output = self.cpu_op_exec(npu_input1, npu_input2) 
         npu_output = self.npu_op_exec(npu_input1, npu_input2) 
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_floor_divide_int8(self, device): 
+    def test_floor_divide_int8(self, device="npu"): 
         npu_input1, npu_input2 = self.generate_data(1, 100, (1,2), np.int8) 
         cpu_output = self.cpu_op_exec(npu_input1, npu_input2) 
         npu_output = self.npu_op_exec(npu_input1, npu_input2) 
         self.assertRtolEqual(cpu_output, npu_output)
      
-    def test_floor_divide_uint8(self, device): 
+    def test_floor_divide_uint8(self, device="npu"): 
         npu_input1, npu_input2 = self.generate_data(1, 100, (1,3), np.uint8) 
         cpu_output = self.cpu_op_exec(npu_input1, npu_input2) 
         npu_output = self.npu_op_exec(npu_input1, npu_input2) 
         self.assertRtolEqual(cpu_output, npu_output)
      
-    def test_floor_divide_scalar_float32(self, device): 
-        npu_input1, _= self.generate_data(1, 100, (1,3), np.float32) 
+    def test_floor_divide_scalar_float32(self, device="npu"): 
+        npu_input1, _ = self.generate_data(1, 100, (1,3), np.float32) 
         cpu_output = self.cpu_op_exec(npu_input1, 1) 
         npu_output = self.npu_op_exec_scalar(npu_input1, 1) 
         self.assertRtolEqual(cpu_output, npu_output)
      
-    def test_floor_divide_scalar_bool(self, device): 
-        npu_input1, _= self.generate_data(1, 10, (2, 5), np.float32) 
+    def test_floor_divide_scalar_bool(self, device="npu"): 
+        npu_input1, _ = self.generate_data(1, 10, (2, 5), np.float32) 
         cpu_output = self.cpu_op_exec(npu_input1 > 5, 1.0) 
         npu_output = self.npu_op_exec_scalar(npu_input1 > 5, 1.0) 
         self.assertRtolEqual(cpu_output, npu_output) 
@@ -135,14 +134,13 @@ class TestFloorDivide(TestCase):
         output = output.numpy() 
         return output 
          
-    def test_floor_divide_uncontiguous_float32_scalar(self, device): 
+    def test_floor_divide_uncontiguous_float32_scalar(self, device="npu"): 
         npu_input1, npu_input2 = self.generate_data(1, 100, (4,3), np.float32) 
         cpu_input1 = copy.deepcopy(npu_input1) 
         cpu_output = self.cpu_uncontiguous_op_exec_scalar(cpu_input1, 2) 
         npu_output = self.npu_uncontiguous_op_exec_scalar(npu_input1, 2) 
         self.assertRtolEqual(cpu_output, npu_output)
  
-instantiate_device_type_tests(TestFloorDivide, globals(), except_for='cpu')     
 if __name__ == '__main__': 
     run_tests()
 

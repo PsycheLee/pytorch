@@ -39,8 +39,8 @@ at::Tensor NPUNativeFunctions::zeros(at::IntArrayRef size,
 }
 
 at::Tensor NPUNativeFunctions::zeros(
-    IntArrayRef size,
-    optional<DimnameList> names,
+    at::IntArrayRef size,
+    c10::optional<at::DimnameList> names,
     c10::optional<at::ScalarType> dtype_opt,
     c10::optional<at::Layout> layout_opt,
     c10::optional<at::Device> device_opt,

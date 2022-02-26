@@ -11,18 +11,18 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
-import sys
-sys.path.append('..')
 import torch
+import torch_npu
 import numpy as np
-from common_utils import TestCase, run_tests
-from common_device_type import dtypes, instantiate_device_type_tests
-from util_test import create_common_tensor
 
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor
+from torch_npu.testing.decorator import Dtypes, instantiate_tests
+
+@instantiate_tests
 class TestSigmoid(TestCase):
-    @dtypes(torch.float)
-    def test_sigmoid(self, device, dtype):
+    @Dtypes(torch.float)
+    def test_sigmoid(self, dtype, device):
         # TODO: why not simulate math.sigmoid like with rsqrt?
         inputValues = [-1000, -1, 0, 0.5, 1, 2, 1000]
         expectedOutput = [0.0000, 0.2689, 0.5, 0.6225, 0.7311, 0.8808, 1.000]
@@ -35,23 +35,23 @@ class TestSigmoid(TestCase):
                 expectedOutput,
                 dtype=dtype, device=device).cpu(), precision_4dps)
 
-    def cpu_op_exec(self, input):
-        output = torch.sigmoid(input)
+    def cpu_op_exec(self, input1):
+        output = torch.sigmoid(input1)
         output = output.numpy()
         return output
 
-    def npu_op_exec(self, input):
-        output = torch.sigmoid(input)
+    def npu_op_exec(self, input1):
+        output = torch.sigmoid(input1)
         output = output.to("cpu")
         output = output.numpy()
         return output
 
-    def npu_op_out_exec(self, input, output):
-        torch.sigmoid(input, out = output)
+    def npu_op_out_exec(self, input1, output):
+        torch.sigmoid(input1, out = output)
         output = output.to("cpu").numpy()
         return output
 
-    def test_sigmoid_shape_format_fp16(self, device):
+    def test_sigmoid_shape_format_fp16(self, device="npu"):
         format_list = [0]
         shape_list = [1, (64, 10), (32, 3, 3), (256, 2048, 7, 7)]
         shape_format = [
@@ -65,7 +65,7 @@ class TestSigmoid(TestCase):
             cpu_output = cpu_output.astype(np.float16)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_sigmoid_shape_format_fp32(self, device):
+    def test_sigmoid_shape_format_fp32(self, device="npu"):
         format_list = [0, 3, 4, 29]
         shape_list = [1, (32, 32, 3, 3), (256, 2048, 7, 7)]
         shape_format = [
@@ -77,7 +77,7 @@ class TestSigmoid(TestCase):
             npu_output = self.npu_op_exec(npu_input)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_sigmoid_out_float32_shape_format(self, device):
+    def test_sigmoid_out_float32_shape_format(self, device="npu"):
         shape_format = [
             [[np.float32, 0, [1024, 32, 7, 7]], [np.float32, 0, [1024, 32, 7, 7]]],
             [[np.float32, 0, [1024, 32, 7]], [np.float32, 0, [128, 32, 8, 10]]],
@@ -95,7 +95,7 @@ class TestSigmoid(TestCase):
             npu_output = self.npu_op_out_exec(npu_input, npu_output)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_sigmoid_out_float16_shape_format(self, device):
+    def test_sigmoid_out_float16_shape_format(self, device="npu"):
         shape_format = [
             [[np.float16, 0, [1024, 32, 7, 7]], [np.float16, 0, [1024, 32, 7, 7]]],
             [[np.float16, 0, [1024, 32, 7]], [np.float16, 0, [128, 32, 8, 10]]],
@@ -118,7 +118,5 @@ class TestSigmoid(TestCase):
                 cpu_output = cpu_output.astype(np.float16)
             self.assertRtolEqual(cpu_output, npu_output)
 
-
-instantiate_device_type_tests(TestSigmoid, globals(), except_for="cpu")
 if __name__ == "__main__":
     run_tests()
