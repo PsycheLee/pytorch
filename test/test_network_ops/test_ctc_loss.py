@@ -71,7 +71,7 @@ class TestCtcLoss(TestCase):
 
         return neg_log_likelihood
 
-    def test_ctc_loss(self, device):
+    def test_ctc_loss(self, device="npu"):
         sizes_list = [[50, 20, 16, 30, 10], [26, 37, 256, 18, 10]]
         para_reduction = ["sum", "mean", "none"]
         dtype = [np.float32, np.float16]        

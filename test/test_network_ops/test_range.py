@@ -55,7 +55,7 @@ class TestRange(TestCase):
         output = output.numpy()
         return output
 
-    def test_range(self, device):
+    def test_range(self, device="npu"):
         shape_format = [
             [-10, 10, torch.float32],
             [50, 100, torch.int32],
@@ -68,7 +68,7 @@ class TestRange(TestCase):
             npu_output = self.npu_op_exec(item[0], item[1], item[2], 'npu')
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_range_step(self, device):
+    def test_range_step(self, device="npu"):
         shape_format = [
             [-10, 10, 0.5, torch.float32],
             [1, 100, 1, torch.int32],
@@ -81,7 +81,7 @@ class TestRange(TestCase):
             npu_output = self.npu_op_step_exec(item[0], item[1], item[2], item[3], 'npu')
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_range_out_step(self, device):
+    def test_range_out_step(self, device="npu"):
         shape_format = [
             [-10, 10, 0.5, torch.float32],
             [1, 100, 1, torch.int32],

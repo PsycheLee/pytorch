@@ -78,7 +78,7 @@ class TestAddbmm(TestCase):
         output = output.numpy()
         return output
 
-    def test_addbmm(self, device):
+    def test_addbmm(self, device="npu"):
         shape_format = [
             [[np.float32, 0, [3, 5]], [np.float32, 0, [10, 3, 4]], [np.float32, 0, [10, 4, 5]], "float32"],
             [[np.int32, 0, [3, 5]], [np.int32, 0, [10, 3, 4]], [np.int32, 0, [10, 4, 5]], "int32"]
@@ -103,7 +103,7 @@ class TestAddbmm(TestCase):
             self.assertRtolEqual(cpu_output, npu_output1)
             self.assertRtolEqual(cpu_output, npu_output2)
 
-        def test_addbmm_transpose(self, device):
+        def test_addbmm_transpose(self, device="npu"):
             shape_format = [
                 [[np.float32, 0, [4, 5]], [np.float32, 0, [10, 4, 7]], [np.float32, 0, [10, 5, 7]], "float32"],
                 [[np.int32, 0, [4, 5]], [np.int32, 0, [10, 4, 7]], [np.int32, 0, [10, 5, 7]], "int32"]

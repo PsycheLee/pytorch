@@ -66,7 +66,7 @@ class TestDropOutBackward(TestCase):
             else:
                 print(f'input = {item}, Successfully!')
 
-    def test_op_shape_format_fp16(self, device):
+    def test_op_shape_format_fp16(self, device="npu"):
         format_list = [-1]
         shape_list = [1, (32, 3, 3)]
         shape_format = [
@@ -74,7 +74,7 @@ class TestDropOutBackward(TestCase):
         ]
         self.dropout_list_exec(shape_format)
 
-    def test_op_shape_format_fp32(self, device):
+    def test_op_shape_format_fp32(self, device="npu"):
         format_list = [-1]
         shape_list = [1, (32, 3, 3)]
         shape_format = [

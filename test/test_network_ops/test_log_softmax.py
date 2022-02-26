@@ -45,42 +45,42 @@ class TestLogSoftmax(TestCase):
             cpu_output = cpu_output.astype(npu_output.dtype)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_logsoftmax_shape_format_fp16_2d(self, device):
+    def test_logsoftmax_shape_format_fp16_2d(self, device="npu"):
         format_list = [0, 3]
         shape_format = [
             [np.float16, i, [256, 1000]] for i in format_list 
         ]
         self.logsoftmax_result(shape_format)
         
-    def test_logsoftmax_shape_format_fp32_2d(self, device):
+    def test_logsoftmax_shape_format_fp32_2d(self, device="npu"):
         format_list = [0, 3]
         shape_format = [
             [np.float32, i, [256, 1000]] for i in format_list 
         ]
         self.logsoftmax_result(shape_format)
         
-    def test_logsoftmax_shape_format_fp16_3d(self, device):
+    def test_logsoftmax_shape_format_fp16_3d(self, device="npu"):
         format_list = [0, 3]
         shape_format = [
             [np.float16, i, [32, 48, 64]] for i in format_list 
         ]
         self.logsoftmax_result(shape_format)
         
-    def test_logsoftmax_shape_format_fp32_3d(self, device):
+    def test_logsoftmax_shape_format_fp32_3d(self, device="npu"):
         format_list = [0, 3]
         shape_format = [
             [np.float32, i, [32, 48, 1024]] for i in format_list
         ]
         self.logsoftmax_result(shape_format)
         
-    def test_logsoftmax_shape_format_fp16_4d(self, device):
+    def test_logsoftmax_shape_format_fp16_4d(self, device="npu"):
         format_list = [0, 3]
         shape_format = [
             [np.float16, i, [32, 24, 18, 1000]] for i in format_list
         ]
         self.logsoftmax_result(shape_format)
 
-    def test_logsoftmax_shape_format_fp32_4d(self, device):
+    def test_logsoftmax_shape_format_fp32_4d(self, device="npu"):
         format_list = [0, 3]
         shape_format = [
             [np.float32, i, [32, 24, 18, 1000]] for i in format_list

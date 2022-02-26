@@ -50,7 +50,7 @@ class TestLog1p(TestCase):
         output = output.astype(np.float16)
         return output
 
-    def test_log1p_common_shape_format(self, device):    
+    def test_log1p_common_shape_format(self, device="npu"):    
         shape_format = [
                 [[np.float32, 0, 1]],
                 [[np.float32, 0, (64, 10)]],
@@ -66,7 +66,7 @@ class TestLog1p(TestCase):
             self.assertRtolEqual(cpu_output, npu_output)
             self.assertRtolEqual(cpu_output1, npu_output1)
     
-    def test_log1p_float16_shape_format(self, device):
+    def test_log1p_float16_shape_format(self, device="npu"):
         shape_format = [
                 [[np.float16, -1, 1]], 
                 [[np.float16, -1, (64, 10)]],    

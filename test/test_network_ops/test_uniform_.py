@@ -18,7 +18,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 
 class TestUniform(TestCase):
-    def test_uniform(self, device):
+    def test_uniform(self, device="npu"):
         shape_format = [
            [(20,300), -100, 100, torch.float32],
            [(20,300), -100, 100, torch.float16]
@@ -30,7 +30,7 @@ class TestUniform(TestCase):
             self.assertTrue(item[1] <= input1.min())
             self.assertTrue(item[2] >= input1.max())
     
-    def test_uniform_trans(self, device):
+    def test_uniform_trans(self, device="npu"):
         shape_format = [
            [(20,300), -100, 100, torch.float32],
         ]

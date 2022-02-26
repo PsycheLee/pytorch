@@ -38,7 +38,7 @@ class TestEmbeddingDenseBackward(TestCase):
         grad_npu = grad_npu.to("cpu")
         return out_npu.detach().numpy(), grad_npu.detach().numpy()
 
-    def test_embedding_dense_backward_shape_format_fp32(self, device):
+    def test_embedding_dense_backward_shape_format_fp32(self, device="npu"):
         format_list = [0]
         shape_list1 = [[40, 32], [40, 1024], [40000, 1024], [33712, 1024]]
         shape_list2 = [[40], [40], [40000], [33712]]

@@ -31,7 +31,7 @@ class TestAcos(TestCase):
         output = output.numpy()
         return output  
         
-    def test_acos_common_shape_format(self, device):
+    def test_acos_common_shape_format(self, device="npu"):
         shape_format = [
                 [[np.float32, -1, 1]],
                 [[np.float32, -1, (64, 10)]], 
@@ -43,7 +43,7 @@ class TestAcos(TestCase):
             npu_output = self.npu_op_exec(npu_input)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_acos_float16_shape_format(self, device):
+    def test_acos_float16_shape_format(self, device="npu"):
         def cpu_op_exec_fp16(input_para):
             input_para = input_para.to(torch.float32)
             output = torch.acos(input_para)

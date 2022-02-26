@@ -51,7 +51,7 @@ class TestMseLoss(TestCase):
         output = output.numpy()
         return output
 
-    def test_mse_loss_shape_format(self, device):
+    def test_mse_loss_shape_format(self, device="npu"):
         shape_format = [
             [0, 100, (4,3), np.float32, ""],
             [0, 100, (4,3), np.float32, "mean"],
@@ -65,7 +65,7 @@ class TestMseLoss(TestCase):
             npu_output = self.npu_op_exec(npu_input1, npu_input2, item[4]) 
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_mse_mix_dtype(self, device):
+    def test_mse_mix_dtype(self, device="npu"):
         npu_input1, npu_input2 = create_common_tensor([np.int32, 0, (2, 3)], 1, 100)
         npu_input3, npu_input4 = create_common_tensor([np.float32, 0, (2, 3)], 1, 100)
         cpu_output = self.cpu_op_exec(npu_input1, npu_input3, "mean")

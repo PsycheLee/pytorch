@@ -48,7 +48,7 @@ class TestRepeatInterleave(TestCase):
         output = output.numpy()
         return output
 
-    def test_repeat_interleave_float16(self, device):
+    def test_repeat_interleave_float16(self, device="npu"):
         npu_input1 = self.generate_data(0, 100, (3, 3, 3), np.float16)
         npu_input2 = np.random.randint(1, 100)
         npu_input3 = np.random.randint(0, 2)
@@ -56,7 +56,7 @@ class TestRepeatInterleave(TestCase):
         npu_output = self.npu_op_exec(npu_input1, npu_input2, npu_input3)
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_repeat_interleave_float32(self, device):
+    def test_repeat_interleave_float32(self, device="npu"):
         npu_input1 = self.generate_data(0, 100, (3, 3, 3), np.float32)
         npu_input2 = np.random.randint(1, 100)
         npu_input3 = np.random.randint(0, 2)
@@ -64,7 +64,7 @@ class TestRepeatInterleave(TestCase):
         npu_output = self.npu_op_exec(npu_input1, npu_input2, npu_input3)
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_repeat_interleave_int32(self, device):
+    def test_repeat_interleave_int32(self, device="npu"):
         npu_input1 = self.generate_data(0, 100, (3, 3, 3), np.int32)
         npu_input2 = np.random.randint(1, 100)
         npu_input3 = np.random.randint(0, 2)
@@ -72,7 +72,7 @@ class TestRepeatInterleave(TestCase):
         npu_output = self.npu_op_exec(npu_input1, npu_input2, npu_input3)
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_repeat_interleave_int32_without_dim(self, device):
+    def test_repeat_interleave_int32_without_dim(self, device="npu"):
         npu_input1 = self.generate_data(0, 100, (3, 3, 3), np.int32)
         npu_input2 = np.random.randint(1, 100)
         cpu_output = self.cpu_op_exec_without_dim(npu_input1, npu_input2)

@@ -31,7 +31,7 @@ class TestArgmax(TestCase):
         output = output.numpy()
         return output
 
-    def test_argmax_shape_format_fp16(self, device):
+    def test_argmax_shape_format_fp16(self, device="npu"):
         format_list = [0]
         shape_list = [[5], [2, 4], [2, 2, 4], [2, 3, 3, 4]]
         shape_format = [
@@ -45,7 +45,7 @@ class TestArgmax(TestCase):
             cpu_output = cpu_output.astype(npu_output.dtype)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_argmax_shape_format_fp32(self, device):
+    def test_argmax_shape_format_fp32(self, device="npu"):
         format_list = [0]
         shape_list = [[5], [2, 4], [2, 2, 4], [2, 3, 3, 4]]
         shape_format = [
@@ -69,7 +69,7 @@ class TestArgmax(TestCase):
         output = output.numpy()
         return output
 
-    def test_argmaxd_shape_format_fp16(self, device):
+    def test_argmaxd_shape_format_fp16(self, device="npu"):
         format_list = [0]
         shape_list = [[5], [2, 4], [2, 2, 4], [2, 3, 3, 4]]
         shape_format = [
@@ -83,7 +83,7 @@ class TestArgmax(TestCase):
             cpu_output = cpu_output.astype(npu_output.dtype)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_argmaxd_shape_format_fp32(self, device):
+    def test_argmaxd_shape_format_fp32(self, device="npu"):
         format_list = [0]
         shape_list = [[5], [2, 4], [2, 2, 4], [2, 3, 3, 4]]
         shape_format = [

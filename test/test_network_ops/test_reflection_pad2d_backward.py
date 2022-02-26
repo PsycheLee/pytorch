@@ -42,7 +42,7 @@ class TestReflectionPad2dBackward(TestCase):
         input_grad = input_grad.cpu().numpy()
         return output, input_grad
 
-    def test_reflectionPad2d_backward_shape_format_fp16(self, device):
+    def test_reflectionPad2d_backward_shape_format_fp16(self, device="npu"):
         shape_format = [
             [[np.float16, 0, (1, 1, 37, 37)], [2, 2, 2, 2]],
             [[np.float16, 3, (1, 1, 4, 3)], 2],

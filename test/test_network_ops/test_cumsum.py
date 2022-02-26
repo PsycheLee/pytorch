@@ -44,7 +44,7 @@ class TestCumsum(TestCase):
         output = output.numpy()
         return output
 
-    def test_cumsum_common_shape_format(self, device):
+    def test_cumsum_common_shape_format(self, device="npu"):
         shape_format = [
             [[np.float32, 0, (1, 2, 3, 4)]],
             [[np.float32, 0, (2, 3, 4)]],
@@ -66,7 +66,7 @@ class TestCumsum(TestCase):
             cpu_output = cpu_output.astype(npu_output.dtype)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_cumsum_out_common_shape_format(self, device):
+    def test_cumsum_out_common_shape_format(self, device="npu"):
         shape_format = [
             [[[np.float32, 0, (1, 2, 3, 4)],    [np.float32, 0, (1, 2, 3, 4)]],
             [[np.float32, 0, (2, 3, 4)],    [np.float32, 0, (2, 3, 4)]],

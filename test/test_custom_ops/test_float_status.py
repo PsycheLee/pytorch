@@ -21,7 +21,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 class TestFloatStatus(TestCase):
 
-    def test_float_status(self, device):
+    def test_float_status(self, device="npu"):
         float_tensor = torch.tensor([40000.0], dtype=torch.float16).npu()
         float_tensor = float_tensor + float_tensor
 

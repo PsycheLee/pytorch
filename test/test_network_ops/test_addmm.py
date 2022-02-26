@@ -111,7 +111,7 @@ class TestAddmm(TestCase):
         output = output.numpy()
         return output
 
-    def test_addmm_shape_format_int(self, device):
+    def test_addmm_shape_format_int(self, device="npu"):
         format_list = [0]
         shape_list = [(3, 3), (3, 5), (5, 3)]
         shape_format1 = [
@@ -148,7 +148,7 @@ class TestAddmm(TestCase):
             self.assertRtolEqual(cpu_output, npu_output1)
             self.assertRtolEqual(cpu_output, npu_output2)
 
-    def test_addmm_shape_format_fp32(self, device):
+    def test_addmm_shape_format_fp32(self, device="npu"):
         format_list = [0]
         shape_list = [(3, 3), (3, 5), (5, 3)]
         shape_format1 = [
@@ -185,7 +185,7 @@ class TestAddmm(TestCase):
             self.assertRtolEqual(cpu_output, npu_output1)
             self.assertRtolEqual(cpu_output, npu_output2)
 
-    def test_addmm_shape_format_fp16(self, device):
+    def test_addmm_shape_format_fp16(self, device="npu"):
         format_list = [0]
         shape_list = [(3, 3), (3, 5), (5, 3)]
         shape_format1 = [
@@ -227,7 +227,7 @@ class TestAddmm(TestCase):
             self.assertRtolEqual(cpu_output, npu_output1)
             self.assertRtolEqual(cpu_output, npu_output2)
 
-    def test_addmm_transpose_shape_format_int(self, device):
+    def test_addmm_transpose_shape_format_int(self, device="npu"):
         format_list = [0]
         shape_list = [(4, 5), (4, 7), (5, 7)]
         shape_format1 = [
@@ -256,7 +256,7 @@ class TestAddmm(TestCase):
 
             self.assertRtolEqual(cpu_transpose_output, npu_transpose_output)
 
-    def test_addmm_transpose_shape_format_fp32(self, device):
+    def test_addmm_transpose_shape_format_fp32(self, device="npu"):
         format_list = [0]
         shape_list = [(4, 5), (4, 7), (5, 7)]
         shape_format1 = [
@@ -285,7 +285,7 @@ class TestAddmm(TestCase):
 
             self.assertRtolEqual(cpu_transpose_output, npu_transpose_output)
 
-    def test_addmm_transpose_shape_format_fp16(self, device):
+    def test_addmm_transpose_shape_format_fp16(self, device="npu"):
         format_list = [0]
         shape_list = [(4, 5), (4, 7), (5, 7)]
         shape_format1 = [

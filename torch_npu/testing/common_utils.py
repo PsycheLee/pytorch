@@ -14,6 +14,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from functools import wraps
+from itertools import product
+from contextlib import contextmanager
+
 import os
 import sys
 import unittest
@@ -22,9 +26,6 @@ import torch
 import torch_npu
 import numpy as np
 
-from functools import wraps
-from itertools import product
-from contextlib import contextmanager
 from torch.testing._internal.common_utils import TEST_MKL
 
 
@@ -231,7 +232,8 @@ class SkipIf(object):
         @wraps(fn)
         def dep_fn(slf, device, *args, **kwargs):
             if self.device_type is None or self.device_type == slf.device_type:
-                if (isinstance(self.dep, str) and getattr(slf, self.dep, True)) or (isinstance(self.dep, bool) and self.dep):
+                if ((isinstance(self.dep, str) and getattr(slf, self.dep, True))
+                    or (isinstance(self.dep, bool) and self.dep)):
                     raise unittest.SkipTest(self.reason)
 
             return fn(slf, device, *args, **kwargs)

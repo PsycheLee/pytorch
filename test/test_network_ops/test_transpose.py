@@ -21,7 +21,7 @@ from torch_npu.testing.common_utils import create_common_tensor
 
 
 class TestTransepose(TestCase):
-    def test_transepose(self, device):
+    def test_transepose(self, device="npu"):
         def cpu_op_exec(input1, perm):
             output = input1.permute(perm)
             output = output.numpy()

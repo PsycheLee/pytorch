@@ -56,7 +56,7 @@ class TestFillDiagonal(TestCase):
         output = input1.numpy()
         return output
 
-    def test_fill_diagonal_shape_format_fp32(self, device):
+    def test_fill_diagonal_shape_format_fp32(self, device="npu"):
         format_list = [0, 3]
         shape_list = ([7, 3], [3, 3, 3])
         shape_format = [
@@ -73,7 +73,7 @@ class TestFillDiagonal(TestCase):
             self.assertRtolEqual(cpu_output2, npu_output2)
             self.assertRtolEqual(cpu_output3, npu_output3)
 
-    def test_fill_diagonal_shape_format_fp16(self, device):
+    def test_fill_diagonal_shape_format_fp16(self, device="npu"):
         format_list = [0, 3]
         shape_list = ([7, 3], [3, 3, 3])
         shape_format = [
@@ -91,7 +91,7 @@ class TestFillDiagonal(TestCase):
             self.assertRtolEqual(cpu_output2, npu_output2)
 
 
-    def test_fill_diagonal_false_shape_format_fp32(self, device):
+    def test_fill_diagonal_false_shape_format_fp32(self, device="npu"):
         format_list1 = [0, 3]
         shape_list1 = ([7, 3], [3, 3, 3])
         shape_format = [
@@ -108,7 +108,7 @@ class TestFillDiagonal(TestCase):
             self.assertRtolEqual(cpu_output3, npu_output3)
             self.assertRtolEqual(cpu_output4, npu_output4)
 
-    def test_fill_diagonal_false_shape_format_fp16(self, device):
+    def test_fill_diagonal_false_shape_format_fp16(self, device="npu"):
         format_list1 = [0, 3]
         shape_list1 = ([7, 3], [3, 3, 3])
         shape_format = [

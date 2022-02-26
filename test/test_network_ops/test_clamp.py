@@ -104,7 +104,7 @@ class TestClamp(TestCase):
 
         return output
 
-    def test_clamp_common(self, device):
+    def test_clamp_common(self, device="npu"):
         shape_format = [
                 [1, 100, (4, 3), np.float32],
                 [1, 100, (4, 3), np.int32],
@@ -129,7 +129,7 @@ class TestClamp(TestCase):
             self.assertRtolEqual(cpu_output, npu_out_output)
             self.assertRtolEqual(cpu_inp_uncon_output, npu_inp_uncon_output)
 
-    def test_clamp_float16(self, device):
+    def test_clamp_float16(self, device="npu"):
         shape_format = [
                 [1, 100, (4, 3), np.float16],
         ]

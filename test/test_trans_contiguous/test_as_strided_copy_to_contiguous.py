@@ -36,7 +36,7 @@ class TestAsStridedCopyToContiguous(TestCase):
         output = output.cpu().numpy()
         return output
 
-    def test_as_strided(self, device):
+    def test_as_strided(self, device="npu"):
         dtype_list = [np.bool, np.int32, np.float16, np.float32, np.int8, np.uint8, np.int64]
         format_list = [-1]
         small_shape_list = [

@@ -61,7 +61,7 @@ class TestBatchNormGatherStatsWithCounts(TestCase):
             npu_counts = torch_npu.npu_format_cast(npu_counts, npu_format)
         return npu_counts
 
-    def test_batch_norm_gather_stats_with_counts(self, device):
+    def test_batch_norm_gather_stats_with_counts(self, device="npu"):
         shape_format = [
             [[np.float16, -1, [2, 3, 12, 12]], [np.float32, -1, [4, 3]], [np.float32, -1, [4, 3]], \
                     [np.float32, -1, [3]], [np.float32, -1, [3]], 1e-3, 1e-5, [np.float32, -1, [4]], 0],

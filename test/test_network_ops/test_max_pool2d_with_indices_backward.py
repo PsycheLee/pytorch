@@ -45,7 +45,7 @@ class TestMaxPool2dWithIndicesBackward(TestCase):
         output1 = dataNpu.to("cpu").detach()
         return output1, npu_grad
 
-    def test_max_pool2d_with_indices_backward_fp16(self, device):
+    def test_max_pool2d_with_indices_backward_fp16(self, device="npu"):
         shape_format = [
             [[np.float16, 3, [256, 64, 112, 112]], [3, 3], [2, 2], 1, 1, False],
             [[np.float16, 3, [1024, 24, 112, 112]], [3, 3], [2, 2], 1, 1, False],
@@ -66,7 +66,7 @@ class TestMaxPool2dWithIndicesBackward(TestCase):
             self.assertRtolEqual(cpu_grad.numpy(), npu_grad.numpy())
 
 
-    def test_max_pool2d_with_indices_backward_fp32(self, device):
+    def test_max_pool2d_with_indices_backward_fp32(self, device="npu"):
         shape_format = [
             [[np.float16, 3, [256, 64, 112, 112]], [3, 3], [2, 2], 1, 1, False],
             [[np.float16, 3, [1024, 24, 112, 112]], [3, 3], [2, 2], 1, 1, False],

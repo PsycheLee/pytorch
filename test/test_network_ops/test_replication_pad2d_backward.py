@@ -32,7 +32,7 @@ class TestReplicationPad2dBackward(TestCase):
         output = output.detach().numpy()
         return output, npu_grad.cpu().numpy()
 
-    def test_replicationPad2d_backward_shape_format_fp16(self, device):
+    def test_replicationPad2d_backward_shape_format_fp16(self, device="npu"):
         shape_format = [
             [[np.float16, 0, (1, 1, 27, 27)], [2, 2, 2, 2]],
             [[np.float16, 0, (1, 1, 27, 27)], 3]

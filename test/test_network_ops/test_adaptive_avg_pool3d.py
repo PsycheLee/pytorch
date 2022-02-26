@@ -32,7 +32,7 @@ class TestAdaptiveAvgPool3d(TestCase):
         output = m(input1).cpu()
         return output.numpy()
 
-    def test_adaptive_avg_pool3d_shape_format_fp16(self, device):
+    def test_adaptive_avg_pool3d_shape_format_fp16(self, device="npu"):
         shape_format = [
                 [np.float16, -1, (64, 10, 16, 32)],
                 [np.float16, -1, (4, 16, 8, 4, 2)],
@@ -49,7 +49,7 @@ class TestAdaptiveAvgPool3d(TestCase):
                 cpu_output = cpu_output.astype(npu_output.dtype)
                 self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_adaptive_avg_pool3d_shape_format_fp32(self, device):
+    def test_adaptive_avg_pool3d_shape_format_fp32(self, device="npu"):
         shape_format = [
                 [np.float32, -1, (64, 10, 16, 32)],
                 [np.float32, -1, (4, 2, 2, 4, 316)],

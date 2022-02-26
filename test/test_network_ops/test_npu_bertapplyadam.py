@@ -19,7 +19,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 
 class TestNpuBertApplyAdam(TestCase):
-    def test_npu_bert_apply_adam(self, device):
+    def test_npu_bert_apply_adam(self, device="npu"):
         seed = 3
         torch.manual_seed(seed)
         torch.npu.manual_seed(seed)

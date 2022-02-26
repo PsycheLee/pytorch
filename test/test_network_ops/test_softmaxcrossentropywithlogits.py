@@ -24,7 +24,7 @@ class TestSoftmaxCrossentropyWithLogits(TestCase):
         output = output.numpy()
         return output
 
-    def test_softmaxcross(self, device):
+    def test_softmaxcross(self, device="npu"):
         input1 = torch.tensor([[1.,2.,3.,4.]]).npu()
         label = torch.tensor([[1.,2.,3.,4.]]).npu()
         exresult = torch.tensor([14.4019])

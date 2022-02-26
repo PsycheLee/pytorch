@@ -32,7 +32,7 @@ class TestAdaptiveAvgPool1d(TestCase):
         output = m(input1)
         return output.cpu()
     
-    def test_AdaptiveAvgPool1d_shape_format_fp16(self, device):
+    def test_AdaptiveAvgPool1d_shape_format_fp16(self, device="npu"):
         shape_format = [
                 [np.float16, 0, (64, 10, 16)],
                 [np.float16, -1, (256, 2048, 8)],
@@ -46,7 +46,7 @@ class TestAdaptiveAvgPool1d(TestCase):
                 npu_output = self.npu_op_exec(npu_input, output_size)
                 self.assertRtolEqual(cpu_output, npu_output, prec16=0.002)
 
-    def test_AdaptiveAvgPool1d_shape_format_fp32(self, device):
+    def test_AdaptiveAvgPool1d_shape_format_fp32(self, device="npu"):
         shape_format = [
                 [np.float32, 0, (64, 10, 16)],
                 [np.float32, -1, (256, 2048, 8)],
@@ -60,6 +60,6 @@ class TestAdaptiveAvgPool1d(TestCase):
                 npu_output = self.npu_op_exec(npu_input, output_size)
                 self.assertRtolEqual(cpu_output, npu_output, 0.001)
 
-instantiate_device_type_tests(TestAdaptiveAvgPool1d, globals(), except_for="cpu")
+
 if __name__ == "__main__":
     run_tests()

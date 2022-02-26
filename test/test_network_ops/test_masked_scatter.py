@@ -45,7 +45,7 @@ class TestMaskedScatter(TestCase):
         npu_output = npu_output.to("cpu")
         return npu_output.numpy()
 
-    def test_masked_scatter_float(self, device):
+    def test_masked_scatter_float(self, device="npu"):
         dtype_list = [np.float32]
         format_list = [0, 3]
         shape_list = [[4, 5],[3, 4, 5], [2, 3, 4, 5]]
@@ -62,7 +62,7 @@ class TestMaskedScatter(TestCase):
             npu_output2 = self.npu_inp_op_exec(npu_input, maskbool, npu_source)
             self.assertRtolEqual(cpu_output2, npu_output2)
           
-    def test_masked_scatter_int(self, device):
+    def test_masked_scatter_int(self, device="npu"):
         dtype_list = [np.int32, np.int64]
         format_list = [0]
         shape_list = [[4, 5],[3, 4, 5], [2, 3, 4, 5]]

@@ -56,31 +56,31 @@ class Test_Bitwise_Not(TestCase):
         output = output.numpy()
         return output
 
-    def test_bitwise_not_bool(self, device):
+    def test_bitwise_not_bool(self, device="npu"):
         npu_input1 = self.generate_bool_data((2, 3))
         cpu_output = self.cpu_op_exec(npu_input1)
         npu_output = self.npu_op_exec(npu_input1)
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_bitwise_not_int16(self, device):
+    def test_bitwise_not_int16(self, device="npu"):
         npu_input1 = self.generate_data(0, 2342, (2, 3), np.int16)
         cpu_output = self.cpu_op_exec(npu_input1)
         npu_output = self.npu_op_exec(npu_input1)
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_bitwise_not_int32(self, device):
+    def test_bitwise_not_int32(self, device="npu"):
         npu_input1 = self.generate_data(0, 34222, (2, 3), np.int32)
         cpu_output = self.cpu_op_exec(npu_input1)
         npu_output = self.npu_op_exec(npu_input1)
         self.assertRtolEqual(cpu_output, npu_output)
         
-    def test_bitwise_not_int64(self, device):
+    def test_bitwise_not_int64(self, device="npu"):
         npu_input1 = self.generate_data(0, 355553, (2, 3), np.int64)
         cpu_output = self.cpu_op_exec(npu_input1)
         npu_output = self.npu_op_exec(npu_input1)
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_bitwise_not_out(self, device):
+    def test_bitwise_not_out(self, device="npu"):
         shape_format = [
             [[0, 2342, [2, 3], np.int16], [0, 2342, [10, 20], np.int16]],
             [[0, 34222, [2, 3], np.int32], [0, 34222, [10, 20], np.int32]],

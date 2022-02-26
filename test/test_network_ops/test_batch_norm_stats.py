@@ -36,7 +36,7 @@ class TestBatchNormStats(TestCase):
         out_invstd = npu_invstd.cpu().numpy()
         return out_mean, out_invstd
 
-    def test_batch_norm_stats(self, device):
+    def test_batch_norm_stats(self, device="npu"):
         shape_format = [
             [[np.float16, -1, [2, 3, 12, 12]], 1e-5],
         ]

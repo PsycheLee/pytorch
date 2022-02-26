@@ -57,7 +57,7 @@ class TestQr(TestCase):
         rout = input3.to("cpu").numpy()
         return qout, rout
 
-    def test_qr_shape_format(self, device):
+    def test_qr_shape_format(self, device="npu"):
         # TODO(ascend): 算子目前 暂不支持fp16, 后续开发中
         dtype_list = [np.float32]
         format_list = [-1]
@@ -92,7 +92,7 @@ class TestQr(TestCase):
             self.assertRtolEqual(npu_output1_out, npu_output1)
             self.assertRtolEqual(npu_output2_out, npu_output2)
 
-    def test_qr_common_shape_format(self, device):
+    def test_qr_common_shape_format(self, device="npu"):
         shape_format = [
             [np.float32, -1, (5, 3)],
             [np.float32, -1, (1, 64, 147, 147)],

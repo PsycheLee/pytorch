@@ -44,7 +44,7 @@ class TestTake(TestCase):
         output = output.to("cpu").numpy()
         return output
 
-    def test_take_shape_format(self, device):
+    def test_take_shape_format(self, device="npu"):
         shape_format = [
                 [[np.float32, 0, (5,3)], [np.int64, 0, (3)],8],
                 [[np.int8, 0, (64, 10)], [np.int64,0, (10)],74],
@@ -64,7 +64,7 @@ class TestTake(TestCase):
                 cpu_output = cpu_output.astype(np.float16)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_take_out_shape_format(self, device):
+    def test_take_out_shape_format(self, device="npu"):
         shape_format = [
                 [[np.float32, 0, (5,3)], [np.int64, 0, (3)],8, [np.float32, 0, (3)]],
                 [[np.int8, 0, (64, 10)], [np.int64,0, (10)],74, [np.int8, 0, (10)]],

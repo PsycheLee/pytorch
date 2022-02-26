@@ -34,7 +34,7 @@ class TestAffineGridGenerator(TestCase):
         output = output.cpu().numpy()
         return output
 
-    def test_affine_grid_generator_2D(self, device):
+    def test_affine_grid_generator_2D(self, device="npu"):
         theta_list = [[1, 0, 0],
                       [0, 1, 0],
                      ]
@@ -55,7 +55,7 @@ class TestAffineGridGenerator(TestCase):
             cpu_output = cpu_output.astype(npu_output.dtype)
             self.assertRtolEqual(cpu_output, npu_output, 0.001)
 
-    def test_affine_grid_generator_3D(self, device):
+    def test_affine_grid_generator_3D(self, device="npu"):
         theta_list = [[1, 0, 0, 0],
                       [0, 1, 0, 0],
                       [0, 0, 1, 0],

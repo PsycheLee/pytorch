@@ -36,7 +36,7 @@ class Test__Or__(TestCase):
             output = output.to(torch.int32)
         return output.numpy()
 
-    def test___Or___shape_format(self, device):
+    def test___Or___shape_format(self, device="npu"):
         shape_format = [
                 [[np.int32, 0, [256, 1000]], [1]],
                 [[np.int32, 0, [256, 1000]], [np.int32, 0, [256, 1000]]],

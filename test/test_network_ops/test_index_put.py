@@ -112,7 +112,7 @@ class TestIndexPut(TestCase):
             cpu_output = cpu_output.astype(np.float16)
             self.assertEqual(cpu_output, npu_output)
 
-    def test_index_put_shape_format_fp32(self, device):
+    def test_index_put_shape_format_fp32(self, device="npu"):
         format_list = [0]
         shape_list = [(5, 6)]
         shape_format = [[[np.float32, i, j], [np.int64, 0, [1, 2]], [
@@ -120,7 +120,7 @@ class TestIndexPut(TestCase):
         self.case_exec(shape_format)
         self.case_inp_exec(shape_format)
 
-    def test_index_put_shape_format_fp16(self, device):
+    def test_index_put_shape_format_fp16(self, device="npu"):
         format_list = [0]
         shape_list = [(5, 6)]
         shape_format = [[[np.float16, i, j], [np.int64, 0, [1, 2]], [
@@ -128,7 +128,7 @@ class TestIndexPut(TestCase):
         self.case_exec_fp16(shape_format)
         self.case_inp_exec_fp16(shape_format)
 
-    def test_index_put_null(self, device):
+    def test_index_put_null(self, device="npu"):
         cpu_input1 = torch.rand(2, 2)
         cpu_input2 = torch.rand(2, 2)
         cpu_mask_index = torch.tensor([[False, False], [False, False]])

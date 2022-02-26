@@ -103,23 +103,23 @@ class TestThnnConvDepthwise2d(TestCase):
         else:
             self.assertRtolEqual(cpu_output.detach().numpy(), npu_output.detach().numpy() )
 
-    def test_thnn_conv_depthwise2d_0(self, device):
+    def test_thnn_conv_depthwise2d_0(self, device="npu"):
         item = self.thnn_conv_depthwise2d_format(0)
         self.thnn_conv_depthwise2d_execute(item, 3)
 
-    def test_thnn_conv_depthwise2d_1(self, device):
+    def test_thnn_conv_depthwise2d_1(self, device="npu"):
         item = self.thnn_conv_depthwise2d_format(1)
         self.thnn_conv_depthwise2d_execute(item, 3)
 
-    def test_thnn_conv_depthwise2d_2(self, device):
+    def test_thnn_conv_depthwise2d_2(self, device="npu"):
         item = self.thnn_conv_depthwise2d_format(2)
         self.thnn_conv_depthwise2d_execute(item, 3)
 
-    def test_thnn_conv_depthwise2d_3(self, device):
+    def test_thnn_conv_depthwise2d_3(self, device="npu"):
         item = self.thnn_conv_depthwise2d_format(3)
         self.thnn_conv_depthwise2d_execute(item, 6)
 
-    def test_thnn_conv_depthwise2d_4(self, device):
+    def test_thnn_conv_depthwise2d_4(self, device="npu"):
         item = self.thnn_conv_depthwise2d_format(4)
         self.thnn_conv_depthwise2d_execute(item, 6)
 

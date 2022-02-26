@@ -25,7 +25,7 @@ class TestFastGelu(TestCase):
         output = output.numpy()
         return output
 
-    def test_fastgelu(self, device):
+    def test_fastgelu(self, device="npu"):
         input1    = torch.tensor([1.,2.,3.,4.]).npu()
         exoutput = torch.tensor([0.8458, 1.9357, 2.9819, 3.9956])
         output   = self.npu_op_exec(input1)

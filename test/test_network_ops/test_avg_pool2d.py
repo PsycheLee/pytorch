@@ -34,7 +34,7 @@ class TestAvgPool2d(TestCase):
         output = output.detach().numpy()
         return output
 
-    def test_avg_pool2d_backward_shape_format_fp16(self, device):
+    def test_avg_pool2d_backward_shape_format_fp16(self, device="npu"):
         shape_format = [
             [[np.float16, 0, (1, 3, 147, 147)], True],
             [[np.float16, 0, (1, 3, 147, 147)], True]
@@ -47,7 +47,7 @@ class TestAvgPool2d(TestCase):
             npu_output = self.npu_op_exec(npu_input, item[1])
             self.assertRtolEqual(cpu_output, npu_output, prec16=0.002)
 
-    def test_avg_pool2d_backward_shape_format_fp32(self, device):
+    def test_avg_pool2d_backward_shape_format_fp32(self, device="npu"):
         shape_format = [
             [[np.float32, 0, (1, 3, 147, 147)], True],
             [[np.float32, 0, (1, 3, 147, 147)], True]

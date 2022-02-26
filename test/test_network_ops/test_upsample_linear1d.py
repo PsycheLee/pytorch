@@ -36,7 +36,7 @@ class TestUpsampleLinear1D(TestCase):
         out_result = out_result.to("cpu")
         return output.numpy(), out_result.numpy()
         
-    def creat_shape_format1(self, device):
+    def creat_shape_format1(self, device="npu"):
         test_cases = [
             [[np.float16, 0, (1, 1, 1, 2)], [4, ], True],
             [[np.float16, 0, (2, 1, 1, 4)], [8, ], True],
@@ -80,7 +80,7 @@ class TestUpsampleLinear1D(TestCase):
         ]
         return test_cases
 
-    def test_upsample_linear1d(self, device):
+    def test_upsample_linear1d(self, device="npu"):
         for item in self.creat_shape_format1(device):
             cpu_input, npu_input = create_common_tensor(item[0], 0, 100)
 

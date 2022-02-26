@@ -32,7 +32,7 @@ class TestFlip(TestCase):
         output = output.numpy()
         return output
 
-    def test_flip_shape_format(self, device):
+    def test_flip_shape_format(self, device="npu"):
         shape_format = [
                 [[np.float32, 0, [2,2,2]], [0]],
                 [[np.float32, 0, [2,2,2,4]], [-2]],

@@ -69,56 +69,56 @@ class TestNnpackSpatialConvolution(TestCase):
         output = output.numpy()
         return output
 
-    def test__nnpack_spatial_convolution_float16_1(self, device):
+    def test__nnpack_spatial_convolution_float16_1(self, device="npu"):
         getlist1 = self.generate_data(
             -2, 2, 1, 3, 4, 4, 2, 2, 2, np.float16)
         cpu_output = self.cpu_op_exec(getlist1[0], getlist1[1], getlist1[2], getlist1[3])
         npu_output = self.npu_op_exec(getlist1[0], getlist1[1], getlist1[2], getlist1[3])
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test__nnpack_spatial_convolution_float16_2(self, device):
+    def test__nnpack_spatial_convolution_float16_2(self, device="npu"):
         getlist1 = self.generate_data(
             -50, 50, 1, 3, 5, 5, 5, 2, 2, np.float16)
         cpu_output = self.cpu_op_exec(getlist1[0], getlist1[1], getlist1[2], getlist1[3])
         npu_output = self.npu_op_exec(getlist1[0], getlist1[1], getlist1[2], getlist1[3])
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test__nnpack_spatial_convolution_float16_3(self, device):
+    def test__nnpack_spatial_convolution_float16_3(self, device="npu"):
         getlist1 = self.generate_data(
             -50, 50, 1, 5, 1024, 1024, 5, 8, 8, np.float16)
         cpu_output = self.cpu_op_exec(getlist1[0], getlist1[1], getlist1[2], getlist1[3])
         npu_output = self.npu_op_exec(getlist1[0], getlist1[1], getlist1[2], getlist1[3])
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test__nnpack_spatial_convolution_float16_4(self, device):
+    def test__nnpack_spatial_convolution_float16_4(self, device="npu"):
         getlist1 = self.generate_data(
             -100, 100, 1, 5, 1024, 1024, 5, 8, 8, np.float16)
         cpu_output = self.cpu_op_exec(getlist1[0], getlist1[1], getlist1[2], getlist1[3])
         npu_output = self.npu_op_exec(getlist1[0], getlist1[1], getlist1[2], getlist1[3])
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test__nnpack_spatial_convolution_float32_1(self, device):
+    def test__nnpack_spatial_convolution_float32_1(self, device="npu"):
         getlist1 = self.generate_data(
             -2, 2, 1, 3, 4, 4, 2, 2, 2, np.float32)
         cpu_output = self.cpu_op_exec(getlist1[0], getlist1[1], getlist1[2], getlist1[3])
         npu_output = self.npu_op_exec(getlist1[0], getlist1[1], getlist1[2], getlist1[3])
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test__nnpack_spatial_convolution_float32_2(self, device):
+    def test__nnpack_spatial_convolution_float32_2(self, device="npu"):
         getlist1 = self.generate_data(
             -50, 50, 1, 3, 4, 4, 2, 2, 2, np.float32)
         cpu_output = self.cpu_op_exec(getlist1[0], getlist1[1], getlist1[2], getlist1[3])
         npu_output = self.npu_op_exec(getlist1[0], getlist1[1], getlist1[2], getlist1[3])
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test__nnpack_spatial_convolution_float32_3(self, device):
+    def test__nnpack_spatial_convolution_float32_3(self, device="npu"):
         getlist1 = self.generate_data(
             -50, 50, 1, 5, 512, 512, 5, 8, 8, np.float32)
         cpu_output = self.cpu_op_exec(getlist1[0], getlist1[1], getlist1[2], getlist1[3])
         npu_output = self.npu_op_exec(getlist1[0], getlist1[1], getlist1[2], getlist1[3])
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test__nnpack_spatial_convolution_float32_4(self, device):
+    def test__nnpack_spatial_convolution_float32_4(self, device="npu"):
         getlist1 = self.generate_data(
             -100, 100, 1, 5, 512, 512, 5, 8, 8, np.float32)
         cpu_output = self.cpu_op_exec(getlist1[0], getlist1[1], getlist1[2], getlist1[3])

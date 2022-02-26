@@ -22,7 +22,7 @@ from torch_npu.testing.common_utils import create_common_tensor
 
 
 class TestAffineGridGeneratorBackward(TestCase):
-    def test_affine_grid_generator_backward_common_shape(self, device):
+    def test_affine_grid_generator_backward_common_shape(self, device="npu"):
         shape_list = [[100, 2, 3], [10, 2, 3]]
         shape_format = [
             [np.float32, -1, j] for j in shape_list
@@ -36,7 +36,7 @@ class TestAffineGridGeneratorBackward(TestCase):
             npu_output = self.npu_op_exec(npu_input1, size)
             self.assertRtolEqual(cpu_output, npu_output)
     
-    def test_affine_grid_generator_backward_fp16(self, device):
+    def test_affine_grid_generator_backward_fp16(self, device="npu"):
         shape_list = [[100, 2, 3], [10, 2, 3]]
         shape_format = [
             [np.float16, -1, j] for j in shape_list

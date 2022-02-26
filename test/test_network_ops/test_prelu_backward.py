@@ -43,7 +43,7 @@ class TestPreluBackward(TestCase):
         output = output.numpy()
         return output
 
-    def test_PreluBackward_shape_format_fp32(self, device):
+    def test_PreluBackward_shape_format_fp32(self, device="npu"):
         shape_format = [  
                 [np.float32, 0, (17, 12, 38, 15)],
                 [np.float32, 0, (1, 12, 38, 5)],
@@ -58,7 +58,7 @@ class TestPreluBackward(TestCase):
             npu_output = self.npu_op_back_exec_ext(npu_input, npu_weight)
             self.assertRtolEqual(cpu_output, npu_output)
     
-    def test_PreluBackward_shape_format_fp16(self, device):
+    def test_PreluBackward_shape_format_fp16(self, device="npu"):
         def cpu_op_back_exec_fp16_ext(input1,weight):            
             input1 = input1.to(torch.float32)            
             weight = weight.to(torch.float32)

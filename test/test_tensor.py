@@ -12,8 +12,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import ddt
 import itertools
+import ddt
 import torch
 import torch_npu
 
@@ -31,7 +31,7 @@ class TestTensor(TestCase):
             sz[d] = 0
             self.assertEqual(sz, y.size())
 
-    def test_tensor_set(self, device):
+    def test_tensor_set(self):
         t1 = torch.Tensor()
         t2 = torch.Tensor(3, 4, 9, 10).uniform_()
         t1.set_(t2)
@@ -93,9 +93,9 @@ class TestTensor(TestCase):
             z = torch.rand(19, SIZE, SIZE).to(device).transpose(0, pos_dim)
 
             res1 = torch.cat((x, y, z), dim)
-            self.assertEqual(res1.narrow(pos_dim, 0, 13).to('cpu'), x.to('cpu'), atol=0, rtol=0)
-            self.assertEqual(res1.narrow(pos_dim, 13, 17).to('cpu'), y.to('cpu'), atol=0, rtol=0)
-            self.assertEqual(res1.narrow(pos_dim, 30, 19).to('cpu'), z.to('cpu'), atol=0, rtol=0)
+            self.assertEqual(res1.narrow(pos_dim, 0, 13).to('cpu'), x.to('cpu'))
+            self.assertEqual(res1.narrow(pos_dim, 13, 17).to('cpu'), y.to('cpu'))
+            self.assertEqual(res1.narrow(pos_dim, 30, 19).to('cpu'), z.to('cpu'))
 
         x = torch.randn(20, SIZE, SIZE).to(device)
         self.assertEqual(torch.cat(torch.split(x, 7)).to('cpu'), x.to('cpu'))

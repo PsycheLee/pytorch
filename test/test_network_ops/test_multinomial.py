@@ -30,7 +30,7 @@ class TestMultinomial(TestCase):
             for index in sample:
                 self.assertNotEqual(weight[index], 0)
     
-    def test_multinomial_1d_shape_format(self, device):
+    def test_multinomial_1d_shape_format(self, device="npu"):
         shape_format = [
             [[np.float32, 0, (5,)], 0, 100, 5],
             [[np.float32, 0, (10,)], 0, 100, 10],
@@ -53,7 +53,7 @@ class TestMultinomial(TestCase):
                 for j in row:
                     self.assertNotEqual(weight[i][j], 0)
     
-    def test_multinomial_2d_shape_format(self, device):
+    def test_multinomial_2d_shape_format(self, device="npu"):
         shape_format = [
             [[np.float32, 0, (5,5)], 0, 100, 5],
             [[np.float32, 0, (5,10)], 0, 100, 10],

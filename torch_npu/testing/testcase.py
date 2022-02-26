@@ -20,6 +20,9 @@ no NPU calls shall be made, including torch.npu.device_count(), etc.
 
 torch.testing._internal.common_npu.py can freely initialize NPU context when imported.
 """
+from collections import OrderedDict
+from contextlib import contextmanager
+from numbers import Number
 
 import sys
 import os
@@ -28,15 +31,11 @@ import unittest
 import warnings
 import random
 import subprocess
-import numpy as np
 import __main__
-import errno
 import torch
 import expecttest
+import numpy as np
 
-from collections import OrderedDict
-from contextlib import contextmanager
-from numbers import Number
 from torch._six import string_classes, inf
 
 from torch_npu.testing.common_utils import set_npu_device, is_iterable, iter_indices, IS_WINDOWS
@@ -106,8 +105,7 @@ class TestCase(expecttest.TestCase):
             # FIXME: `x` is a sparse view of `v`. Currently rebase_history for
             #        sparse views is not implemented, so this workaround is
             #        needed for inplace operations done on `x`, e.g., copy_().
-            #        Remove after implementing something equivalent to CopySlice
-            #        for sparse views.
+            #        Remove after implementing something equivalent to CopySlice for sparse views.
             # NOTE: We do clone() after detach() here because we need to be able to change size/storage of x afterwards
             x = x.detach().clone()
         return x, x._indices().clone(), x._values().clone()
@@ -137,7 +135,7 @@ class TestCase(expecttest.TestCase):
                 value_map[idx_tup] = val.clone() if isinstance(val, torch.Tensor) else val
 
         new_indices = sorted(list(value_map.keys()))
-        new_values = [value_map[idx] for idx in new_indices]
+        new_values = [value_map.get(idx) for idx in new_indices]
         if t._values().ndimension() < 2:
             new_values = t._values().new(new_values)
         else:
@@ -161,8 +159,8 @@ class TestCase(expecttest.TestCase):
             deno = np.maximum(np.abs(x), np.abs(y))
             result_atol = np.less_equal(result, pre)
             result_rtol = np.less_equal(result / np.add(deno, minimum), pre)
-            if result_rtol.all() == False and result_atol.all() == False:
-                if np.sum(result_rtol == False) > size * pre and np.sum(result_atol == False) > size * pre:
+            if result_rtol.all() is False and result_atol.all() is False:
+                if np.sum(result_rtol is False) > size * pre and np.sum(result_atol is False) > size * pre:
                     self.fail("result error")
         threshold = 1.e-4
         threshold2 = 1.e-3
@@ -182,10 +180,11 @@ class TestCase(expecttest.TestCase):
             self.fail("dtype error")
         dtype_list = [np.bool, np.uint16, np.int16, np.int32, np.float16, np.float32, np.int8, np.uint8, np.int64]
         if x.dtype not in dtype_list:
-            self.fail("required dtype in [np.bool, np.uint16, np.int16, np.int32, np.float16, np.float32, np.int8, np.uint8, np.int64]")
+            self.fail("required dtype in [np.bool, np.uint16, np.int16, " +
+                      "np.int32, np.float16, np.float32, np.int8, np.uint8, np.int64]")
         if x.dtype == np.bool:
             result = np.equal(x, y)
-            if result.all() == False:
+            if result.all() is False:
                 self.fail("result error")
         elif (x.dtype == np.float16):
             compare_res(prec16, minimum16)
@@ -193,6 +192,114 @@ class TestCase(expecttest.TestCase):
             compare_res(prec, minimum)
         else:
             self.fail("required numpy object")
+
+    def _assert_tensor_equal(self, a, b, message, exact_dtype, allow_inf, prec):
+        super(TestCase, self).assertEqual(a.size(), b.size(), message)
+        if exact_dtype:
+            self.assertEqual(a.dtype, b.dtype)
+        if a.numel() > 0:
+            if (a.device.type == 'cpu' and (a.dtype == torch.float16 or a.dtype == torch.bfloat16)):
+                # CPU half and bfloat16 tensors don't have the methods we need below
+                a = a.to(torch.float32)
+            b = b.to(a)
+
+            if (a.dtype == torch.bool) != (b.dtype == torch.bool):
+                raise TypeError("Was expecting both tensors to be bool type.")
+            else:
+                if a.dtype == torch.bool and b.dtype == torch.bool:
+                    # we want to respect precision but as bool doesn't support subtraction,
+                    # boolean tensor has to be converted to int
+                    a = a.to(torch.int)
+                    b = b.to(torch.int)
+
+                diff = a - b
+                if a.dtype.is_complex or a.dtype.is_floating_point:
+                    # check that NaNs are in the same locations
+                    nan_mask = torch.isnan(a)
+                    self.assertTrue(torch.equal(nan_mask, torch.isnan(b)), message)
+                    diff[nan_mask] = 0
+                    # inf check if allow_inf=True
+                    if allow_inf:
+                        inf_mask = torch.isinf(a)
+                        inf_sign = inf_mask.sign()
+                        self.assertTrue(torch.equal(inf_sign, torch.isinf(b).sign()), message)
+                        diff[inf_mask] = 0
+                # TODO: implement abs on CharTensor (int8)
+                # TODO: modify abs to return float/double for ComplexFloat/ComplexDouble
+                if diff.is_signed() and diff.dtype != torch.int8:
+                    diff = diff.abs()
+                    # if diff is complex, the imaginary component for diff will be 0
+                    # from the previous step, hence converting it to float and double is fine.
+                    if diff.dtype == torch.complex64:
+                        diff = diff.to(torch.float)
+                    elif diff.dtype == torch.complex128:
+                        diff = diff.to(torch.double)
+                max_err = diff.max()
+                self.assertLessEqual(max_err, prec, message)
+
+    def _assertNumberEqual(self, x, y, prec=None, message='', allow_inf=False, exact_dtype=None):
+        if isinstance(x, torch.Tensor) and isinstance(y, Number):
+            self._assertNumberEqual(x.item(), y, prec=prec, message=message,
+                                    allow_inf=allow_inf, exact_dtype=exact_dtype)
+
+        elif isinstance(y, torch.Tensor) and isinstance(x, Number):
+            self._assertNumberEqual(x, y.item(), prec=prec, message=message,
+                                    allow_inf=allow_inf, exact_dtype=exact_dtype)
+
+        else:
+            if abs(x) == inf or abs(y) == inf:
+                if allow_inf:
+                    super(TestCase, self).assertEqual(x, y, message)
+                else:
+                    self.fail("Expected finite numeric values - x={}, y={}".format(x, y))
+                return
+            super(TestCase, self).assertLessEqual(abs(x - y), prec, message)
+
+    def _assertBoolEqual(self, x, y, prec=None, message='', allow_inf=False, exact_dtype=None):
+        if isinstance(x, torch.Tensor) and isinstance(y, np.bool_):
+            self._assertBoolEqual(x.item(), y, prec=prec, message=message,
+                                  allow_inf=allow_inf, exact_dtype=exact_dtype)
+        elif isinstance(y, torch.Tensor) and isinstance(x, np.bool_):
+            self._assertBoolEqual(x, y.item(), prec=prec, message=message,
+                                  allow_inf=allow_inf, exact_dtype=exact_dtype)
+        else:
+            super(TestCase, self).assertEqual(x, y, message)
+
+    def _assertTensorsEqual(self, x, y, prec=None, message='', allow_inf=False, exact_dtype=None):
+        super(TestCase, self).assertEqual(x.is_sparse, y.is_sparse, message)
+        super(TestCase, self).assertEqual(x.is_quantized, y.is_quantized, message)
+        if x.is_sparse:
+            x = self.safeCoalesce(x)
+            y = self.safeCoalesce(y)
+            self._assert_tensor_equal(x._indices(), y._indices(), message, exact_dtype, allow_inf, prec)
+            self._assert_tensor_equal(x._values(), y._values(), message, exact_dtype, allow_inf, prec)
+        elif x.is_quantized and y.is_quantized:
+            self.assertEqual(x.qscheme(), y.qscheme(), prec=prec,
+                                message=message, allow_inf=allow_inf,
+                                exact_dtype=exact_dtype)
+            if x.qscheme() == torch.per_tensor_affine:
+                self.assertEqual(x.q_scale(), y.q_scale(), prec=prec,
+                                    message=message, allow_inf=allow_inf,
+                                    exact_dtype=exact_dtype)
+                self.assertEqual(x.q_zero_point(), y.q_zero_point(),
+                                    prec=prec, message=message,
+                                    allow_inf=allow_inf, exact_dtype=exact_dtype)
+            elif x.qscheme() == torch.per_channel_affine:
+                self.assertEqual(x.q_per_channel_scales(), y.q_per_channel_scales(), prec=prec,
+                                    message=message, allow_inf=allow_inf,
+                                    exact_dtype=exact_dtype)
+                self.assertEqual(x.q_per_channel_zero_points(), y.q_per_channel_zero_points(),
+                                    prec=prec, message=message,
+                                    allow_inf=allow_inf, exact_dtype=exact_dtype)
+                self.assertEqual(x.q_per_channel_axis(), y.q_per_channel_axis(),
+                                    prec=prec, message=message)
+            self.assertEqual(x.dtype, y.dtype)
+            self.assertEqual(x.int_repr().to(torch.int32),
+                                y.int_repr().to(torch.int32), prec=prec,
+                                message=message, allow_inf=allow_inf,
+                                exact_dtype=exact_dtype)
+        else:
+            self._assert_tensor_equal(x, y, message, exact_dtype, allow_inf, prec)
 
     def assertEqual(self, x, y, prec=None, message='', allow_inf=False, exact_dtype=None):
         if exact_dtype is None:
@@ -204,131 +311,43 @@ class TestCase(expecttest.TestCase):
         if prec is None:
             prec = self.precision
 
-        if isinstance(x, torch.Tensor) and isinstance(y, Number):
-            self.assertEqual(x.item(), y, prec=prec, message=message,
-                             allow_inf=allow_inf, exact_dtype=exact_dtype)
-        elif isinstance(y, torch.Tensor) and isinstance(x, Number):
-            self.assertEqual(x, y.item(), prec=prec, message=message,
-                             allow_inf=allow_inf, exact_dtype=exact_dtype)
-        elif isinstance(x, torch.Tensor) and isinstance(y, np.bool_):
-            self.assertEqual(x.item(), y, prec=prec, message=message,
-                             allow_inf=allow_inf, exact_dtype=exact_dtype)
-        elif isinstance(y, torch.Tensor) and isinstance(x, np.bool_):
-            self.assertEqual(x, y.item(), prec=prec, message=message,
-                             allow_inf=allow_inf, exact_dtype=exact_dtype)
-        elif isinstance(x, torch.Tensor) and isinstance(y, torch.Tensor):
-            def assertTensorsEqual(a, b):
-                super(TestCase, self).assertEqual(a.size(), b.size(), message)
-                if exact_dtype:
-                    self.assertEqual(a.dtype, b.dtype)
-                if a.numel() > 0:
-                    if (a.device.type == 'cpu' and (a.dtype == torch.float16 or a.dtype == torch.bfloat16)):
-                        # CPU half and bfloat16 tensors don't have the methods we need below
-                        a = a.to(torch.float32)
-                    b = b.to(a)
-
-                    if (a.dtype == torch.bool) != (b.dtype == torch.bool):
-                        raise TypeError("Was expecting both tensors to be bool type.")
-                    else:
-                        if a.dtype == torch.bool and b.dtype == torch.bool:
-                            # we want to respect precision but as bool doesn't support subtraction,
-                            # boolean tensor has to be converted to int
-                            a = a.to(torch.int)
-                            b = b.to(torch.int)
-
-                        diff = a - b
-                        if a.dtype.is_complex or a.dtype.is_floating_point:
-                            # check that NaNs are in the same locations
-                            nan_mask = torch.isnan(a)
-                            self.assertTrue(torch.equal(nan_mask, torch.isnan(b)), message)
-                            diff[nan_mask] = 0
-                            # inf check if allow_inf=True
-                            if allow_inf:
-                                inf_mask = torch.isinf(a)
-                                inf_sign = inf_mask.sign()
-                                self.assertTrue(torch.equal(inf_sign, torch.isinf(b).sign()), message)
-                                diff[inf_mask] = 0
-                        # TODO: implement abs on CharTensor (int8)
-                        # TODO: modify abs to return float/double for ComplexFloat/ComplexDouble
-                        if diff.is_signed() and diff.dtype != torch.int8:
-                            diff = diff.abs()
-                            # if diff is complex, the imaginary component for diff will be 0
-                            # from the previous step, hence converting it to float and double is fine.
-                            if diff.dtype == torch.complex64:
-                                diff = diff.to(torch.float)
-                            elif diff.dtype == torch.complex128:
-                                diff = diff.to(torch.double)
-                        max_err = diff.max()
-                        self.assertLessEqual(max_err, prec, message)
-            super(TestCase, self).assertEqual(x.is_sparse, y.is_sparse, message)
-            super(TestCase, self).assertEqual(x.is_quantized, y.is_quantized, message)
-            if x.is_sparse:
-                x = self.safeCoalesce(x)
-                y = self.safeCoalesce(y)
-                assertTensorsEqual(x._indices(), y._indices())
-                assertTensorsEqual(x._values(), y._values())
-            elif x.is_quantized and y.is_quantized:
-                self.assertEqual(x.qscheme(), y.qscheme(), prec=prec,
+        def _assertEqual(x, y, prec=None, message='', allow_inf=False, exact_dtype=None):
+            if isinstance(x, Number) or isinstance(y, Number):
+                self._assertNumberEqual(x, y, prec=prec, message=message,
+                                        allow_inf=allow_inf, exact_dtype=exact_dtype)
+            elif isinstance(x, np.bool_) or isinstance(y, np.bool_):
+                self._assertBoolEqual(x, y, prec=prec, message=message,
+                                    allow_inf=allow_inf, exact_dtype=exact_dtype)
+            elif isinstance(x, torch.Tensor) and isinstance(y, torch.Tensor):
+                self._assertTensorsEqual(x, y, prec=prec, message=message,
+                                        allow_inf=allow_inf, exact_dtype=exact_dtype)
+            elif isinstance(x, string_classes) and isinstance(y, string_classes):
+                super(TestCase, self).assertEqual(x, y, message)
+            elif type(x) == set and type(y) == set:
+                super(TestCase, self).assertEqual(x, y, message)
+            elif isinstance(x, dict) and isinstance(y, dict):
+                if isinstance(x, OrderedDict) and isinstance(y, OrderedDict):
+                    _assertEqual(x.items(), y.items(), prec=prec,
                                  message=message, allow_inf=allow_inf,
                                  exact_dtype=exact_dtype)
-                if x.qscheme() == torch.per_tensor_affine:
-                    self.assertEqual(x.q_scale(), y.q_scale(), prec=prec,
-                                     message=message, allow_inf=allow_inf,
-                                     exact_dtype=exact_dtype)
-                    self.assertEqual(x.q_zero_point(), y.q_zero_point(),
-                                     prec=prec, message=message,
-                                     allow_inf=allow_inf, exact_dtype=exact_dtype)
-                elif x.qscheme() == torch.per_channel_affine:
-                    self.assertEqual(x.q_per_channel_scales(), y.q_per_channel_scales(), prec=prec,
-                                     message=message, allow_inf=allow_inf,
-                                     exact_dtype=exact_dtype)
-                    self.assertEqual(x.q_per_channel_zero_points(), y.q_per_channel_zero_points(),
-                                     prec=prec, message=message,
-                                     allow_inf=allow_inf, exact_dtype=exact_dtype)
-                    self.assertEqual(x.q_per_channel_axis(), y.q_per_channel_axis(),
-                                     prec=prec, message=message)
-                self.assertEqual(x.dtype, y.dtype)
-                self.assertEqual(x.int_repr().to(torch.int32),
-                                 y.int_repr().to(torch.int32), prec=prec,
+                else:
+                    _assertEqual(set(x.keys()), set(y.keys()), prec=prec,
                                  message=message, allow_inf=allow_inf,
                                  exact_dtype=exact_dtype)
-            else:
-                assertTensorsEqual(x, y)
-        elif isinstance(x, string_classes) and isinstance(y, string_classes):
-            super(TestCase, self).assertEqual(x, y, message)
-        elif type(x) == set and type(y) == set:
-            super(TestCase, self).assertEqual(x, y, message)
-        elif isinstance(x, dict) and isinstance(y, dict):
-            if isinstance(x, OrderedDict) and isinstance(y, OrderedDict):
-                self.assertEqual(x.items(), y.items(), prec=prec,
-                                 message=message, allow_inf=allow_inf,
-                                 exact_dtype=exact_dtype)
-            else:
-                self.assertEqual(set(x.keys()), set(y.keys()), prec=prec,
-                                 message=message, allow_inf=allow_inf,
-                                 exact_dtype=exact_dtype)
-                key_list = list(x.keys())
-                self.assertEqual([x[k] for k in key_list],
+                    key_list = list(x.keys())
+                    _assertEqual([x[k] for k in key_list],
                                  [y[k] for k in key_list],
                                  prec=prec, message=message,
                                  allow_inf=allow_inf, exact_dtype=exact_dtype)
-        elif is_iterable(x) and is_iterable(y):
-            super(TestCase, self).assertEqual(len(x), len(y), message)
-            for x_, y_ in zip(x, y):
-                self.assertEqual(x_, y_, prec=prec, message=message,
+            elif is_iterable(x) and is_iterable(y):
+                super(TestCase, self).assertEqual(len(x), len(y), message)
+                for x_, y_ in zip(x, y):
+                    _assertEqual(x_, y_, prec=prec, message=message,
                                  allow_inf=allow_inf, exact_dtype=exact_dtype)
-        elif isinstance(x, bool) and isinstance(y, bool):
-            super(TestCase, self).assertEqual(x, y, message)
-        elif isinstance(x, Number) and isinstance(y, Number):
-            if abs(x) == inf or abs(y) == inf:
-                if allow_inf:
-                    super(TestCase, self).assertEqual(x, y, message)
-                else:
-                    self.fail("Expected finite numeric values - x={}, y={}".format(x, y))
-                return
-            super(TestCase, self).assertLessEqual(abs(x - y), prec, message)
-        else:
-            super(TestCase, self).assertEqual(x, y, message)
+            else:
+                super(TestCase, self).assertEqual(x, y, message)
+
+        _assertEqual(x, y, prec=prec, message=message, allow_inf=allow_inf, exact_dtype=exact_dtype)
 
     def assertAlmostEqual(self, x, y, places=None, msg=None, delta=None, allow_inf=None):
         prec = delta
@@ -385,7 +404,7 @@ class TestCase(expecttest.TestCase):
     def assertExpectedRaises(self, exc_type, call_fn, *args, **kwargs):
         subname = None
         if 'subname' in kwargs:
-            subname = kwargs['subname']
+            subname = kwargs.get('subname')
             del kwargs['subname']
         try:
             call_fn(*args, **kwargs)
@@ -458,78 +477,6 @@ class TestCase(expecttest.TestCase):
         if sys.version_info >= (3,):
             yield
             return
-
-    def assertExpected(self, s, subname=None):
-        r"""
-        Test that a string matches the recorded contents of a file
-        derived from the name of this test and subname.  This file
-        is placed in the 'expect' directory in the same directory
-        as the test script. You can automatically update the recorded test
-        output using --accept.
-
-        If you call this multiple times in a single function, you must
-        give a unique subname each time.
-        """
-        if not (isinstance(s, str) or (sys.version_info[0] == 2 and isinstance(s, unicode))):
-            raise TypeError("assertExpected is strings only")
-
-        def remove_prefix(text, prefix):
-            if text.startswith(prefix):
-                return text[len(prefix):]
-            return text
-        # NB: we take __file__ from the module that defined the test
-        # class, so we place the expect directory where the test script
-        # lives, NOT where test/common_utils_new.py lives.  This doesn't matter in
-        # PyTorch where all test scripts are in the same directory as
-        # test/common_utils_new.py, but it matters in onnx-pytorch
-        module_id = self.__class__.__module__
-        munged_id = remove_prefix(self.id(), module_id + ".")
-        test_file = os.path.realpath(sys.modules[module_id].__file__)
-        expected_file = os.path.join(os.path.dirname(test_file),
-                                     "expect",
-                                     munged_id)
-
-        subname_output = ""
-        if subname:
-            expected_file += "-" + subname
-            subname_output = " ({})".format(subname)
-        expected_file += ".expect"
-        expected = None
-
-        def accept_output(update_type):
-            print("Accepting {} for {}{}:\n\n{}".format(update_type, munged_id, subname_output, s))
-            with open(expected_file, 'w') as f:
-                f.write(s)
-
-        try:
-            with open(expected_file) as f:
-                expected = f.read()
-        except IOError as e:
-            if e.errno != errno.ENOENT:
-                raise
-            elif expecttest.ACCEPT:
-                return accept_output("output")
-            else:
-                raise RuntimeError(
-                    ("I got this output for {}{}:\n\n{}\n\n"
-                     "No expect file exists; to accept the current output, run:\n"
-                     "python {} {} --accept").format(munged_id, subname_output, s, __main__.__file__, munged_id))
-
-        # a hack for JIT tests
-        if IS_WINDOWS:
-            expected = re.sub(r'CppOp\[(.+?)\]', 'CppOp[]', expected)
-            s = re.sub(r'CppOp\[(.+?)\]', 'CppOp[]', s)
-
-        if expecttest.ACCEPT:
-            if expected != s:
-                return accept_output("updated output")
-        else:
-            if hasattr(self, "assertMultiLineEqual"):
-                # Python 2.7 only
-                # NB: Python considers lhs "old" and rhs "new".
-                self.assertMultiLineEqual(expected, s)
-            else:
-                self.assertEqual(s, expected)
 
     def assertExpectedStripMangled(self, s, subname=None):
         s = re.sub(r'__torch__[^ ]+', '', s)

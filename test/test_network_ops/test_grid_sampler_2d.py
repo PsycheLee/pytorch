@@ -40,7 +40,7 @@ class TestGridSampler2D(TestCase):
         output = output.astype(np.float16)
         return output
 
-    def test_grid_sampler_2d_shape_format(self, device):
+    def test_grid_sampler_2d_shape_format(self, device="npu"):
         shape_format = [
                 [[np.float32, 0, (1,2,4,20)],[np.float32, 0, (1,10,8,2)]],
                 [[np.float32, 0, (1,4,64, 10)],[np.float32, 0, (1,2,32,2)]],
@@ -55,7 +55,7 @@ class TestGridSampler2D(TestCase):
             npu_output = self.npu_op_exec(npu_input, npu_grid)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_grid_sampler_2d_fp16_shape_format(self, device):
+    def test_grid_sampler_2d_fp16_shape_format(self, device="npu"):
         shape_format = [
                 [[np.float16, 0, (1,2,4,20)],[np.float16, 0, (1,10,8,2)]],
                 [[np.float16, 0, (1,4,64, 10)],[np.float16, 0, (1,2,32,2)]],

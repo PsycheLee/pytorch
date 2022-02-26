@@ -18,7 +18,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 
 class TestPsRoiPooling(TestCase):
-    def test_ps_roi_pooling_fp16(self, device):
+    def test_ps_roi_pooling_fp16(self, device="npu"):
         roi = torch.tensor([[[1], [2], [3], [4], [5]],
                             [[6], [7], [8], [9], [10]]
                            ], dtype = torch.float16).npu()

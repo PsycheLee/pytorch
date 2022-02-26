@@ -36,7 +36,7 @@ class TestKlDivBackward(TestCase):
         output = output.detach().numpy()
         return output, input1.grad
     
-    def test_kl_div_backward_shape_format_fp32(self, device):
+    def test_kl_div_backward_shape_format_fp32(self, device="npu"):
         shape_format = [
             [[torch.float16, 0, (192, 8)], [torch.float16, 0, (192, 8)], 1],
             [[torch.float16, 0, (192, 50000)], [torch.float16, 0, (192, 50000)], 1],
@@ -57,7 +57,7 @@ class TestKlDivBackward(TestCase):
             self.assertRtolEqual(cpu_output, npu_output)
             self.assertRtolEqual(cpu_input_grad, npu_input_grad.cpu())
 
-    def test_kl_div_backward_shape_format_fp16(self, device):
+    def test_kl_div_backward_shape_format_fp16(self, device="npu"):
         shape_format = [
             [[torch.float16, 0, (112, 8)], [torch.float16, 0, (112, 8)], 1],
             [[torch.float16, 0, (112, 50000)], [torch.float16, 0, (112, 50000)], 1],

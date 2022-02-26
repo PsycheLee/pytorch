@@ -41,7 +41,7 @@ class TestCeil(TestCase):
         output = output.to("cpu")
         return output
 
-    def test_ceil_shape_format(self, device):
+    def test_ceil_shape_format(self, device="npu"):
         shape_format = [
                 [np.float32, 0,  10               ],
                 [np.float32, 0,  (64, 10)         ],

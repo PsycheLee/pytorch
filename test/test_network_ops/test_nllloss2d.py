@@ -33,7 +33,7 @@ class TestNllloss2d(TestCase):
         output = output.detach().numpy()
         return output
 
-    def test_nll_loss2d_mean(self, device):
+    def test_nll_loss2d_mean(self, device="npu"):
         m = torch.nn.LogSoftmax(dim=1)
         dim_n, dim_c = 5, 4
         loss = torch.nn.NLLLoss()
@@ -50,7 +50,7 @@ class TestNllloss2d(TestCase):
 
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_nll_loss2d_none(self, device):
+    def test_nll_loss2d_none(self, device="npu"):
         exp = torch.nn.LogSoftmax(dim=1)
         dim_n, dim_c = 5, 4
         loss = torch.nn.NLLLoss()
@@ -67,7 +67,7 @@ class TestNllloss2d(TestCase):
 
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_nll_loss2d_sum(self, device):
+    def test_nll_loss2d_sum(self, device="npu"):
         exp = torch.nn.LogSoftmax(dim=1)
         dim_n, dim_c = 5, 4
         loss = torch.nn.NLLLoss()

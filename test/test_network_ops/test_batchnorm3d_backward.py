@@ -48,7 +48,7 @@ class TestBn2d(TestCase):
         output = output.detach().numpy()
         return output, input_npu
 
-    def test_batchnorm3d_shape_format_fp16(self, device):
+    def test_batchnorm3d_shape_format_fp16(self, device="npu"):
         format_list = [30]
         shape_list = [[256, 164, 7, 7, 7],[148, 16, 28, 28, 28]]
         shape_format = [
@@ -64,7 +64,7 @@ class TestBn2d(TestCase):
             cpu_input = cpu_input.astype(npu_input.dtype)
             self.assertRtolEqual(cpu_input, npu_input)
 
-    def test_batchnorm3d_shape_format_fp32(self, device):
+    def test_batchnorm3d_shape_format_fp32(self, device="npu"):
         format_list = [30]
         shape_list = [(256, 32, 7, 7, 7)]
         shape_format = [

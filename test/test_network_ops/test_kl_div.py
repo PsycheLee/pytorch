@@ -32,7 +32,7 @@ class TestKlDiv(TestCase):
         output = output.numpy()
         return output
     
-    def test_kl_div_shape_format_fp32(self, device):
+    def test_kl_div_shape_format_fp32(self, device="npu"):
         shape_format = [
             [[torch.float32, 0, (192, 8)], [torch.float32, 0, (192, 8)], 1],
             [[torch.float32, 0, (192, 500)], [torch.float32, 0, (192, 500)], 1],
@@ -52,7 +52,7 @@ class TestKlDiv(TestCase):
             npu_output = self.npu_op_exec(npu_input, npu_target, reduction)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_kl_div_shape_format_fp16(self, device):
+    def test_kl_div_shape_format_fp16(self, device="npu"):
         shape_format = [
             [[torch.float16, 0, (192, 8)], [torch.float16, 0, (192, 8)], 1],
             [[torch.float16, 0, (192, 200)], [torch.float16, 0, (192, 200)], 1],

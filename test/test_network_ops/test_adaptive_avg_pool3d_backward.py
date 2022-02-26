@@ -41,7 +41,7 @@ class TestAdaptiveAvgPool3dBackward(TestCase):
         out = input_x.grad.cpu()
         return out.numpy()
 
-    def test_adaptive_avg_pool3d_backward(self, device):
+    def test_adaptive_avg_pool3d_backward(self, device="npu"):
         dtype_list = [np.float16, np.float32]
         format_list = [-1]
         shape_list = [

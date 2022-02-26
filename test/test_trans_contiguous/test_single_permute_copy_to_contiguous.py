@@ -24,7 +24,7 @@ os.environ["COMBINED_ENABLE"] = "1"  # Open combined-view cases optimization
 
 # Optimized view Ops contains Transpose, permute, narrow, strideslice, select, unfold 
 class SingleViewCopyToContiguous(TestCase):    
-    def test_permute_copy_contiguous(self, device):
+    def test_permute_copy_contiguous(self, device="npu"):
         dtype_list = [np.float16, np.float32]
         format_list = [-1]
         shape_list = [[2, 6, 9, 4]]

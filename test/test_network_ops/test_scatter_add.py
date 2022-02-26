@@ -43,7 +43,7 @@ class TestScatterAdd(TestCase):
         output = output.numpy()
         return output
 
-    def test_scatter_add_common_shape_format(self, device):
+    def test_scatter_add_common_shape_format(self, device="npu"):
         shape_format = [
                 [0,     [np.int64, 0, [10, 20]],       [np.float32, 0, [10, 20]],         [np.float32, 0, [10, 20]]],
                 [1,     [np.int64, 0, [10, 20]],       [np.float32, 0, [10, 20]],         [np.float32, 0, [10, 20]]],
@@ -67,7 +67,7 @@ class TestScatterAdd(TestCase):
             npu_inp_output = self.npu_op_exec_inp(npu_input3, item[0], npu_input1, npu_input2)
             self.assertRtolEqual(cpu_inp_output, npu_inp_output)
     
-    def test_scatter_add_float16_shape_format(self, device):
+    def test_scatter_add_float16_shape_format(self, device="npu"):
         def cpu_op_exec_inp_fp16(input1, dim, index, src):
             input1 = input1.to(torch.float32)
             src = src.to(torch.float32)

@@ -78,7 +78,7 @@ class TestCtcLossBackward(TestCase):
 
         return grad
 
-    def test_ctc_loss_backward(self, device):
+    def test_ctc_loss_backward(self, device="npu"):
         sizes_list = [[50, 20, 16, 30, 10], [26, 37, 2560, 18, 10]]
         para_reduction = ["sum", "mean"]
         dtype = [np.float32]  # Insufficient accuracy when use fp16 data

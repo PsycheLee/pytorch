@@ -53,7 +53,7 @@ class TestMedian(TestCase):
         output2 = input3.to("cpu").numpy()
         return output1, output2
 
-    def test_median_shape_format(self, device):
+    def test_median_shape_format(self, device="npu"):
         shape_format = [
             [np.float16, -1, (10,)],
             [np.float16, 3, (4, 4, 4)],
@@ -65,7 +65,7 @@ class TestMedian(TestCase):
             npu_output = self.npu_op_exec(npu_input)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_median_dim_shape_format(self, device):
+    def test_median_dim_shape_format(self, device="npu"):
         shape_format = [
             [[np.float16, -1, (10,)], 0, False],
             [[np.float16, 0, (1, 2, 3, 4)], 1, False],

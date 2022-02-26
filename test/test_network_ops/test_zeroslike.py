@@ -34,7 +34,7 @@ class TestZerosLike(TestCase):
         output = output.numpy()
         return output
 
-    def test_zeroslike_fp32(self, device):
+    def test_zeroslike_fp32(self, device="npu"):
         format_list = [0, 3, 29]
         shape_list = [1, (1000, 1280), (32, 3, 3), (32, 144, 1, 1)]
         shape_format = [
@@ -46,7 +46,7 @@ class TestZerosLike(TestCase):
             npu_output = self.npu_op_exec(npu_input, torch.float32)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_zeroslike_fp16(self, device):
+    def test_zeroslike_fp16(self, device="npu"):
         format_list = [0, 3, 29]
         shape_list = [1, (1000, 1280), (32, 3, 3), (32, 144, 1, 1)]
         shape_format = [

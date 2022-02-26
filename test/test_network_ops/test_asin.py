@@ -36,7 +36,7 @@ class TestAsin(TestCase):
         output = output.numpy()
         return output
 
-    def test_asin_common_shape_format(self, device):
+    def test_asin_common_shape_format(self, device="npu"):
         shape_format = [
                 [[np.float32, 0, (5,3)]],
         ]
@@ -46,7 +46,7 @@ class TestAsin(TestCase):
             npu_output = self.npu_op_exec(npu_input1)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_asin_out_common_shape_format(self, device):
+    def test_asin_out_common_shape_format(self, device="npu"):
         shape_format = [
                 [[np.float32, 0, (4,3)],    [np.float32, 0, (4,3)]],
         ]

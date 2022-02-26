@@ -24,7 +24,7 @@ os.environ["COMBINED_ENABLE"] = "1"  # Open combined-view cases optimization
 
 # Note: NPU only support trans-contiguous with base format, so format_list uses -1
 class CombinedSqueezeXCopyToContiguous(TestCase):
-    def test_squeeze_permute_copy_contiguous(self, device):
+    def test_squeeze_permute_copy_contiguous(self, device="npu"):
         dtype_list1 = [np.float16, np.float32]
         format_list1 = [-1]
         shape_list1 = [
@@ -52,7 +52,7 @@ class CombinedSqueezeXCopyToContiguous(TestCase):
             cpu_out2 = cpu_input.permute(1,0,3,2).squeeze(0).contiguous()
             self.assertRtolEqual(npu_out2.to("cpu").numpy(), cpu_out2.numpy()) 
     
-    def test_squeeze_narrow_copy_contiguous(self, device):
+    def test_squeeze_narrow_copy_contiguous(self, device="npu"):
         dtype_list2 = [np.float16, np.float32]
         format_list2 = [-1]
         shape_list2 = [
@@ -80,7 +80,7 @@ class CombinedSqueezeXCopyToContiguous(TestCase):
             cpu_out2 = cpu_input[:,:,:,10:19].squeeze(1).contiguous()
             self.assertRtolEqual(npu_out2.to("cpu").numpy(), cpu_out2.numpy())
 
-    def test_squeeze_select_copy_contiguous(self, device):
+    def test_squeeze_select_copy_contiguous(self, device="npu"):
         dtype_list3 = [np.float16, np.float32]
         format_list3 = [-1]
         shape_list3 = [
@@ -107,7 +107,7 @@ class CombinedSqueezeXCopyToContiguous(TestCase):
             cpu_out2 = cpu_input.select(2,1).squeeze().contiguous()
             self.assertRtolEqual(npu_out2.to("cpu").numpy(), cpu_out2.numpy())
 
-    def test_squeeze_strideslice_copy_contiguous(self, device):
+    def test_squeeze_strideslice_copy_contiguous(self, device="npu"):
         dtype_list4 = [np.float16, np.float32]
         format_list4 = [-1]
         shape_list4 = [

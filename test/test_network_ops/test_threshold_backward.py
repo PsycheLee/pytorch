@@ -40,7 +40,7 @@ class TestThresholdBackward(TestCase):
         output = output.detach().to("cpu")
         return output.numpy(), out.numpy()
 
-    def test_threshold_backward_common_shape_format(self, device):
+    def test_threshold_backward_common_shape_format(self, device="npu"):
         shape_format = [
                 [[np.float32, 0, (1,5)], [1.0], [20.0]],
                 [[np.float32, 0, (2,3,5)], [2.0], [20.0]],

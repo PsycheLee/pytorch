@@ -33,7 +33,7 @@ class TestEmbedding(TestCase):
         out_npu = out.to("cpu")
         return out_npu.detach().numpy()
 
-    def test_shape_format(self, device):
+    def test_shape_format(self, device="npu"):
         shape_format = [
                         [[np.float32, 0, [40,32]], [np.int64, 0, [40]]],
                         [[np.float32, 0, [40,1024]], [np.int64, 0, [40]]],

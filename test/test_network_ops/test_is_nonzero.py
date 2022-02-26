@@ -28,7 +28,7 @@ class TestIsNonzero(TestCase):
         output = torch.is_nonzero(input1)
         return output
 
-    def test_isnonzero_shape_format(self, device):
+    def test_isnonzero_shape_format(self, device="npu"):
         dtype_list = [np.float16, np.float32, np.int32, np.bool_]
         format_list = [0]
         shape_list = [[1], [1, 1, 1], [1, 1, 1, 1]]

@@ -24,7 +24,7 @@ os.environ["COMBINED_ENABLE"] = "1"  # Open combined-view cases optimization
 
 # Note: NPU only support trans-contiguous with base format, so format_list uses -1
 class CombinedFlattenXCopyToContiguous(TestCase):
-    def test_flatten_select_copy_contiguous(self, device):
+    def test_flatten_select_copy_contiguous(self, device="npu"):
         dtype_list1 = [np.float16, np.float32]
         format_list1 = [-1]
         shape_list1 = [
@@ -51,7 +51,7 @@ class CombinedFlattenXCopyToContiguous(TestCase):
             cpu_out2 = cpu_input.select(2,1).flatten(1).contiguous()
             self.assertRtolEqual(npu_out2.to("cpu").numpy(), cpu_out2.numpy())
     
-    def test_flatten_strideslice_copy_contiguous(self, device):
+    def test_flatten_strideslice_copy_contiguous(self, device="npu"):
         dtype_list2 = [np.float16, np.float32]
         format_list2 = [-1]
         shape_list2 = [

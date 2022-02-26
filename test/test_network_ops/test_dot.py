@@ -62,31 +62,31 @@ class TestDot(TestCase):
         output = output.numpy() 
         return output        
 
-    def test_dot_float32(self, device): 
+    def test_dot_float32(self, device="npu"): 
         npu_input1, npu_input2 = self.generate_data(0, 10, (3) , np.float32) 
         cpu_output = self.cpu_op_exec(npu_input1, npu_input2) 
         npu_output = self.npu_op_exec(npu_input1, npu_input2) 
         self.assertRtolEqual(cpu_output, npu_output) 
 
-    def test_dot_float32_out(self, device): 
+    def test_dot_float32_out(self, device="npu"): 
         npu_input1, npu_input2, npu_input3 = self.generate_three_data(0, 10, (3) , np.float32) 
         cpu_output = self.cpu_op_exec(npu_input1, npu_input2) 
         npu_output = self.npu_op_exec_out(npu_input1, npu_input2, npu_input3) 
         self.assertRtolEqual(cpu_output, npu_output) 
         
-    def test_dot_float16(self, device): 
+    def test_dot_float16(self, device="npu"): 
         npu_input1, npu_input2 = self.generate_data(0, 10, (3) , np.float16) 
         cpu_output = self.cpu_op_exec(npu_input1.float(), npu_input2.float()).astype(np.float16)
         npu_output = self.npu_op_exec(npu_input1.float(), npu_input2.float()).astype(np.float16)
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_dot_float16_out(self, device): 
+    def test_dot_float16_out(self, device="npu"): 
         npu_input1, npu_input2, npu_input3 = self.generate_three_data(0, 10, (3) , np.float16) 
         cpu_output = self.cpu_op_exec(npu_input1.float(), npu_input2.float()).astype(np.float16)
         npu_output = self.npu_op_exec_out(npu_input1.float(), npu_input2.float(), npu_input3.float()).astype(np.float16)
         self.assertRtolEqual(cpu_output, npu_output) 
 
-    def test_big_scale_float32(self, device):
+    def test_big_scale_float32(self, device="npu"):
         npu_input1, npu_input2 = self.generate_data(0, 10, (10240) , np.float32) 
         cpu_output = self.cpu_op_exec(npu_input1, npu_input2) 
         npu_output = self.npu_op_exec(npu_input1, npu_input2) 

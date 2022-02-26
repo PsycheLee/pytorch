@@ -31,7 +31,7 @@ class TestRepeat(TestCase):
         output = output.numpy()
         return output
 
-    def test_repeat_common_shape_format(self, device):
+    def test_repeat_common_shape_format(self, device="npu"):
         shape_format = [
                 [[np.float32, -1, (1280, 4)], [2,3]],
                 [[np.float32, 0, (1, 6, 4)],  [2, 4, 8]],

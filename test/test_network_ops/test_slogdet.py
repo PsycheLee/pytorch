@@ -37,7 +37,7 @@ class TestSlogdet(TestCase):
         logabsdet = logabsdet.numpy()
         return sign, logabsdet
 
-    def test_slogdet_shape_format(self, device):
+    def test_slogdet_shape_format(self, device="npu"):
         shape_format = [
                 [np.float32, -1, (3, 3)],
                 [np.float32, -1, (4, 3, 3)],

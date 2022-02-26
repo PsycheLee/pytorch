@@ -47,7 +47,7 @@ class TestIndexSelect(TestCase):
         output = output.numpy()
         return output
 
-    def test_index_select(self, device):
+    def test_index_select(self, device="npu"):
         shape_format = [
             [[np.float32, 0, (3, )], torch.tensor(0, dtype=torch.int64), 0],
             [[np.float32, 0, (3, )], torch.tensor([0, 1], dtype=torch.int64), 0],
@@ -101,7 +101,7 @@ class TestIndexSelect(TestCase):
             self.assertRtolEqual(cpu_output, npu_output)
             self.assertRtolEqual(cpu_output, npu_output_out)
 
-    def test_index_select_fp16(self, device):
+    def test_index_select_fp16(self, device="npu"):
         shape_format = [
             [[np.float16, 0, (3,)], torch.tensor([0, 1], dtype=torch.int64), 0],
             [[np.float16, 0, (2, 4)], torch.tensor([0, 1, 2], dtype=torch.int64), 1],

@@ -41,7 +41,7 @@ class TestMaxUnpool3d(TestCase):
         unpooled_output = unpooled_output.cpu()
         return unpooled_output
 
-    def test_max_unpool3d_shape_format(self, device):
+    def test_max_unpool3d_shape_format(self, device="npu"):
         dtype_list = [np.float32, np.float16]
         format_list = [-1]
         shape_list = [(20, 16, 51, 33, 15)]

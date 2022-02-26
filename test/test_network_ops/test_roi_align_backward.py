@@ -19,7 +19,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 
 class TestRoiAlignBackward(TestCase):
-    def test_roi_align_backward_fp32(self, device):
+    def test_roi_align_backward_fp32(self, device="npu"):
         _input = torch.FloatTensor([[[[1, 2, 3 , 4, 5, 6],
                                       [7, 8, 9, 10, 11, 12],
                                       [13, 14, 15, 16, 17, 18],

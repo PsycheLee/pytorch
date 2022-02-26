@@ -53,7 +53,7 @@ class TestLayerNorm(TestCase):
         grad_weight = m.weight.grad.cpu().detach().numpy()
         return grad_output, grad_weight, grad_bias
 
-    def test_layernorm_shape_format(self, device):
+    def test_layernorm_shape_format(self, device="npu"):
         shape_format = [
                 [np.float32, 3, [256, 32, 112, 112]],
                 [np.float16, 3, [256, 672, 7, 7]],

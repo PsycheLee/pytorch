@@ -20,7 +20,7 @@ from torch_npu.testing.common_utils import create_common_tensor
 
 
 class TestLinspace(TestCase):
-    def test_linspace(self, device):
+    def test_linspace(self, device="npu"):
         shape_format = [
             [0, 100, 10, torch.float32, 
             torch.tensor([0.,11.111111, 22.222221, 33.333332, 44.444443, 
@@ -38,7 +38,7 @@ class TestLinspace(TestCase):
             benchmark15 = item[4]
             self.assertRtolEqual(benchmark15, npu_output)
 
-    def test_linspace_out(self, device):
+    def test_linspace_out(self, device="npu"):
         shape_format = [
             [0, 100, 10, torch.float32, [np.float32, 0, [10]],
             torch.tensor([0.,11.111111, 22.222221, 33.333332, 44.444443, 

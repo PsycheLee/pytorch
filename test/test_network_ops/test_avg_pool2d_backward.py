@@ -46,7 +46,7 @@ class TestAvgPool2dBackward(TestCase):
 
         return output_grad, output
 
-    def test_avg_pool2d_backward_shape_format_fp16(self, device):
+    def test_avg_pool2d_backward_shape_format_fp16(self, device="npu"):
         format_list = [0, 3]
         shape_list = [(5, 20, 8, 8)]
         shape_format = [
@@ -63,7 +63,7 @@ class TestAvgPool2dBackward(TestCase):
             self.assertRtolEqual(cpu_output, npu_output)
             self.assertRtolEqual(cpu_output_grad, npu_output_grad)
 
-    def test_avg_pool2d_backward_shape_format_fp32(self, device):
+    def test_avg_pool2d_backward_shape_format_fp32(self, device="npu"):
         format_list = [0, 3]
         shape_list = [(5, 20, 8, 8)]
         shape_format = [

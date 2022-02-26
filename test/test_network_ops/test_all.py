@@ -37,7 +37,7 @@ class TestAll(TestCase):
         output = output.numpy()
         return output
 
-    def test_all_shape_format(self, device):
+    def test_all_shape_format(self, device="npu"):
         shape_list = [[1024], [32, 1024], [32, 8, 1024], [128, 32, 8, 1024], [2, 0, 2]]
         for item in shape_list:
             cpu_input, npu_input = self.create_bool_tensor(item, 0, 1)
@@ -71,7 +71,7 @@ class TestAll(TestCase):
         output1 = output1.to("cpu").numpy()
         return output0, output1
 
-    def test_alld_shape_format(self, device):
+    def test_alld_shape_format(self, device="npu"):
         shape_list = [[1024], [32, 1024], [32, 8, 1024], [128, 32, 8, 1024]]
         for item in shape_list:
             cpu_input, npu_input = self.create_bool_tensor(item, 0, 1)

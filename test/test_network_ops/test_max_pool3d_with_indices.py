@@ -36,7 +36,7 @@ class TestMaxPool3dWithIndices(TestCase):
         output2 = argMaxNpu.to("cpu").detach()
         return output1, output2
 
-    def test_max_pool3d_with_indices(self, device):
+    def test_max_pool3d_with_indices(self, device="npu"):
         shape_format = [
             [np.float16, 30, [1, 3, 19, 19, 19], [3, 3, 3], [2, 2, 2], 1, 1, False],
             [np.float16, 30, [3, 3, 124, 112, 112], 3, [2, 2, 2], 1, 1, True],

@@ -37,7 +37,7 @@ class Model(nn.Module):
         return x
 
 class TestBn2dEval(TestCase):
-    def test_batchnorm_backward_eval(self, device):
+    def test_batchnorm_backward_eval(self, device="npu"):
         model = Model(in_channels=256)
         cpu_tensor = torch.randn(32,256,14,14)
         npu_tensor = cpu_tensor.npu()

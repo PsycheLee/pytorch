@@ -31,7 +31,7 @@ class TestAbs(TestCase):
         output = output.numpy()
         return output
 
-    def test_abs_shape_format_fp16(self, device):
+    def test_abs_shape_format_fp16(self, device="npu"):
         format_list = [0, 3]
         shape_list = [[5], [5, 10], [1, 3, 2], [52, 15, 15, 20]]
         shape_format = [
@@ -45,7 +45,7 @@ class TestAbs(TestCase):
             cpu_output = cpu_output.astype(np.float16)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_abs_shape_format_fp32(self, device):
+    def test_abs_shape_format_fp32(self, device="npu"):
         format_list = [0, 3]
         shape_list = [[5], [5, 10], [1, 3, 2], [52, 15, 15, 20]]
         shape_format = [

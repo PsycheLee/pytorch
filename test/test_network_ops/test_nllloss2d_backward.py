@@ -39,7 +39,7 @@ class TestNllloss2dBackward(TestCase):
         output = grads['x'].to("cpu").numpy()
         return output
     
-    def test_nll_loss2d_grad_mean(self, device):
+    def test_nll_loss2d_grad_mean(self, device="npu"):
         m = torch.nn.LogSoftmax(dim=1)
         N, C = 5, 4
         loss = torch.nn.NLLLoss()
@@ -56,7 +56,7 @@ class TestNllloss2dBackward(TestCase):
 
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_nll_loss2d_grad_none(self, device):
+    def test_nll_loss2d_grad_none(self, device="npu"):
         m = torch.nn.LogSoftmax(dim=1)
         N, C = 5, 4
         loss = torch.nn.NLLLoss()
@@ -73,7 +73,7 @@ class TestNllloss2dBackward(TestCase):
 
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_nll_loss2d_grad_sum(self, device):
+    def test_nll_loss2d_grad_sum(self, device="npu"):
         m = torch.nn.LogSoftmax(dim=1)
         N, C = 5, 4
         loss = torch.nn.NLLLoss()

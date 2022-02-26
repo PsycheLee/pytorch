@@ -33,7 +33,7 @@ class TestPrelu(TestCase):
             output = output.to(torch.float32)
         return output.numpy()
 
-    def test_prelu_shape_format(self, device):
+    def test_prelu_shape_format(self, device="npu"):
         shape_format = [
             [[np.float32, 0, [1, 1]], [np.float32, 0, 1]],
             [[np.float32, 0, [2, 2]], [np.float32, 0, 1]],

@@ -38,7 +38,7 @@ class TestNpuOneHot(TestCase):
         output = output.cpu().numpy()
         return output
 
-    def test_one_hot_1(self, device):
+    def test_one_hot_1(self, device="npu"):
         target = self.create_target_lable(10, (64, ))
         cpu_output = self.cpu_op_exec(target, 10, 0.9, 0.1)
         npu_output = self.npu_op_exec(target.npu(), 10, 0.9, 0.1)

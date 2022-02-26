@@ -33,7 +33,7 @@ class TestNonzero(TestCase):
         output = output.numpy().astype(np.int32)
         return output
 
-    def test_nonzero_shape_format(self, device):
+    def test_nonzero_shape_format(self, device="npu"):
         dtype_list = [np.float32, np.float16, np.int32, np.int64]
         format_list = [0]
         shape_list = [[256,10], [256,256,100],[5,256,256,100]]

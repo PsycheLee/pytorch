@@ -24,7 +24,7 @@ os.environ["COMBINED_ENABLE"] = "1"  # Open combined-view cases optimization
 
 # Optimized view Ops contains Transpose, permute, narrow, strideslice, select, unfold 
 class SingleViewCopyToContiguous(TestCase):
-    def test_view_copy(self, device):
+    def test_view_copy(self, device="npu"):
         dtype_list1 = [np.float16, np.float32]
         format_list1 = [0, 3, 29]
         shape_list1 = [
@@ -67,7 +67,7 @@ class SingleViewCopyToContiguous(TestCase):
             cpu_out2 = cpu_input.view(1, 6, cpu_input.size(2)*cpu_input.size(3), 1).clone()
             self.assertRtolEqual(npu_out2.to("cpu").numpy(), cpu_out2.numpy())        
 
-    def test_unsqueeze_copy(self, device):
+    def test_unsqueeze_copy(self, device="npu"):
         dtype_list2 = [np.float16, np.float32]
         format_list2 = [2, 3, 29]
         shape_list2 = [
@@ -97,7 +97,7 @@ class SingleViewCopyToContiguous(TestCase):
                 cpu_out = cpu_input.unsqueeze(i).clone()
                 self.assertRtolEqual(npu_out.to("cpu").numpy(), cpu_out.numpy()) 
     
-    def test_flatten_copy(self, device):
+    def test_flatten_copy(self, device="npu"):
         dtype_list3 = [np.float16, np.float32]
         format_list3 = [0, 3, 29]
         shape_list3 = [
@@ -124,7 +124,7 @@ class SingleViewCopyToContiguous(TestCase):
             cpu_out = torch.flatten(cpu_input, 0, 1).clone()
             self.assertRtolEqual(npu_out.to("cpu").numpy(), cpu_out.numpy())   
     
-    def test_narrow_at_first_axis_copy(self, device):
+    def test_narrow_at_first_axis_copy(self, device="npu"):
         # this case: slice at the first dim, tensor with offset remains contiguous
         dtype_list4 = [np.float16, np.float32]
         format_list4 = [2, 3, 29]
@@ -172,7 +172,7 @@ class SingleViewCopyToContiguous(TestCase):
             cpu_out2 = cpu_input[1:10,:,:].clone()
             self.assertRtolEqual(npu_out2.to("cpu").numpy(), cpu_out2.numpy())
     
-    def test_select_at_first_axis_to_single_element_tensor_copy(self, device):
+    def test_select_at_first_axis_to_single_element_tensor_copy(self, device="npu"):
         dtype_list5 = [torch.float32]
         format_list5 = [2, 3, 29]
         shape_format5 = [

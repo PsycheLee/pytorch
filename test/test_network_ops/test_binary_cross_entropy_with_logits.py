@@ -73,7 +73,7 @@ class TestBinaryCrossEntropyWithLogits(TestCase):
         res = res.to("cpu")
         return res.numpy()
 
-    def test_binary_cross_with_logits_float32(self, device):
+    def test_binary_cross_with_logits_float32(self, device="npu"):
         for shape, weight_shape, pos_weight_shape, reduction in [
            ((10, 64), None, None, "mean"),
            ((10, 64), (10, 1), None, "mean"),
@@ -100,7 +100,7 @@ class TestBinaryCrossEntropyWithLogits(TestCase):
             npu_output = self.npu_op_exec(input1, target, weight=weight, pos_weight=pos_weight, reduction=reduction)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_binary_cross_with_logits_float16(self, device):
+    def test_binary_cross_with_logits_float16(self, device="npu"):
         for shape, weight_shape, pos_weight_shape, reduction in [
            ((10, 64), None, None, "mean"),
            ((10, 64), (10, 1), None, "mean"),
@@ -137,7 +137,7 @@ class TestBinaryCrossEntropyWithLogits(TestCase):
             cpu_output = cpu_output.astype(np.float16)
             self.assertRtolEqual(cpu_output, npu_output)
     
-    def test_binary_cross_with_logits_function_float32(self, device):
+    def test_binary_cross_with_logits_function_float32(self, device="npu"):
         for shape, weight_shape, pos_weight_shape, reduction in [
             ((10, 64), None, None, "mean"),
            ((10, 64), (10, 1), None, "mean"),
@@ -164,7 +164,7 @@ class TestBinaryCrossEntropyWithLogits(TestCase):
             npu_output = self.npu_op_func_exec(input1, target, weight=weight, pos_weight=pos_weight, reduction=reduction)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_binary_cross_with_logits_function_float16(self, device):
+    def test_binary_cross_with_logits_function_float16(self, device="npu"):
         for shape, weight_shape, pos_weight_shape, reduction in [
              ((10, 64), None, None, "mean"),
            ((10, 64), (10, 1), None, "mean"),

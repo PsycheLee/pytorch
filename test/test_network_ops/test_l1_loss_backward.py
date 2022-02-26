@@ -45,7 +45,7 @@ class TestL1lossbackward(TestCase):
         output = input2.grad.to("cpu").numpy()
         return output
 
-    def test_l1lossbackward_common_shape_format(self, device):
+    def test_l1lossbackward_common_shape_format(self, device="npu"):
         shape_format = [
                 [[np.float32, -1, (4)], [np.float32, -1, (4)],
                  [np.float32, -1, (4)], "none"],
@@ -85,7 +85,7 @@ class TestL1lossbackward(TestCase):
             npu_output = self.npu_op_exec(npu_input1, npu_input2, npu_input3, item[3])
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_l1lossbackward_float16_shape_format(self, device):
+    def test_l1lossbackward_float16_shape_format(self, device="npu"):
         def cpu_op_exec_fp16(input1, input2, input3, reduction):
             input1 = input1.to(torch.float32)
             input2 = input2.to(torch.float32)

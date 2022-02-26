@@ -38,7 +38,7 @@ class TestArgSort(TestCase):
         output = torch.argsort(input1)
         return output.cpu().numpy()
 
-    def test_sort_shape_format_fp32(self, device):
+    def test_sort_shape_format_fp32(self, device="npu"):
         shape_format = [
                 [[np.float32, 0, (8, 4, 3, 9)], 2, False],
                 [[np.float32, 0, (2, 3)]],
@@ -56,7 +56,7 @@ class TestArgSort(TestCase):
                 npu_output = self.npu_default_op_exec(npu_input1)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_sort_shape_format_fp16(self, device):
+    def test_sort_shape_format_fp16(self, device="npu"):
         shape_format = [
                 [[np.float16, 0, (8, 4, 3, 9)], 2, False],
                 [[np.float16, 0, (2, 3)]],

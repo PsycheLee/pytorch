@@ -40,7 +40,7 @@ class TestAnchorResponseFlags(TestCase):
         out = out.to("cpu")
         return out.detach().numpy()
         
-    def test_anchor_response_flags(self, device):
+    def test_anchor_response_flags(self, device="npu"):
         shape_format = [
             [[np.float32, -1, [100, 4]], [60, 60], [2, 2], 9],
             [[np.float16, -1, [200, 4]], [10, 10], [32, 32], 3],

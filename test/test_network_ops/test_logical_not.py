@@ -38,7 +38,7 @@ class TestLogicalNot(TestCase):
         output = output.numpy()
         return output
 
-    def test_logical_not_common_shape_format(self, device):
+    def test_logical_not_common_shape_format(self, device="npu"):
         shape_format = [
                 [[np.int8, -1, 1]],
                 [[np.int8, -1, (64, 10)]],
@@ -65,7 +65,7 @@ class TestLogicalNot(TestCase):
             npu_output = self.npu_op_exec(npu_input)
             self.assertRtolEqual(cpu_output, npu_output)  
 
-    def test_logical_not_out_common_shape_format(self, device):
+    def test_logical_not_out_common_shape_format(self, device="npu"):
         shape_format = [
                 [[np.float16, -1, (64, 10)], [np.float16, -1, (64, 1)]],
                 [[np.float16, -1, (256, 2048, 7, 7)], [np.float16, -1, (256, 2048, 7)]],

@@ -48,7 +48,7 @@ class TestMaskedFillRange(TestCase):
         out = out.to("cpu")
         return out.detach().numpy()
 
-    def test_normalize_batch(self, device):
+    def test_normalize_batch(self, device="npu"):
         shape_format = [
             [[np.float32, -1, [32, 64, 1688]], 
                 [list(range(0, 32))],

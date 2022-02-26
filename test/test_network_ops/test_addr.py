@@ -38,7 +38,7 @@ class TestAddr(TestCase):
         output = output.numpy()
         return output
 
-    def test_addr_common_shape_format(self, device):
+    def test_addr_common_shape_format(self, device="npu"):
         shape_format = [
                 [[np.float32, 0, (5,3)], [np.float32, 0, (5)], [np.float32, 0, (3)]],
                 [[np.int32, 0, (5,3)], [np.int32, 0, (5)], [np.int32, 0, (3)]],
@@ -53,7 +53,7 @@ class TestAddr(TestCase):
             npu_output = self.npu_op_exec(npu_input1, npu_vec1, npu_vec2, beta, alpha)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_addr_out_common_shape_format(self, device):
+    def test_addr_out_common_shape_format(self, device="npu"):
         shape_format = [
                 [[np.float32, 0, (5,3)], [np.float32, 0, (5,3)], [np.float32, 0, (5)], [np.float32, 0, (3)]],
                 [[np.int32, 0, (5,3)], [np.int32, 0, (5,3)], [np.int32, 0, (5)], [np.int32, 0, (3)]],

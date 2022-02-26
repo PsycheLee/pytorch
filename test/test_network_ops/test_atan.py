@@ -31,7 +31,7 @@ class TestAtan(TestCase):
         output = output.to("cpu") 
         return output  
         
-    def test_atan_shape_format(self, device):
+    def test_atan_shape_format(self, device="npu"):
         shape_format = [
                 [[np.float32, 0, 1]],
                 [[np.float32, 0, (64, 10)]],

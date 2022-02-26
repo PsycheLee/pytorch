@@ -31,7 +31,7 @@ class TestAdaptiveMaxPool2d(TestCase):
         output = m(input1)
         return output.cpu().numpy()
 
-    def test_adaptive_max_pool2d_shape_format_fp32_6(self, device):
+    def test_adaptive_max_pool2d_shape_format_fp32_6(self, device="npu"):
         format_list = [-1]
         shape_list = [(1, 5, 9, 9)]
         shape_format = [

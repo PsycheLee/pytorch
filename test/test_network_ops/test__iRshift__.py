@@ -34,7 +34,7 @@ class TestiRshift(TestCase):
         output = output.numpy()
         return output
 
-    def test_iRshift_tensor(self, device):
+    def test_iRshift_tensor(self, device="npu"):
         format_list = [0]
         shape_list = [(256, 32, 56)]
         shape_format = [
@@ -49,7 +49,7 @@ class TestiRshift(TestCase):
             cpu_output = cpu_output.astype(npu_output.dtype)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_iRshift_scalar(self, device):
+    def test_iRshift_scalar(self, device="npu"):
         format_list = [0]
         shape_list = [(256, 32, 56)]
         shape_format = [

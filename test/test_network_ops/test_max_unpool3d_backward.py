@@ -52,7 +52,7 @@ class TestMaxUnpool3dBackward(TestCase):
         unpooled_output = unpooled_output.cpu().detach()
         return unpooled_output, unpool_input_grad
 
-    def test_max_unpool3d_backward_shape_format(self, device):
+    def test_max_unpool3d_backward_shape_format(self, device="npu"):
         dtype_list = [np.float32, np.float16]
         format_list = [-1]
         shape_list = [(20, 16, 51, 33, 15)]
@@ -71,6 +71,6 @@ class TestMaxUnpool3dBackward(TestCase):
             self.assertRtolEqual(cpu_output, npu_output)
             self.assertRtolEqual(cpu_unpool_input_grad, npu_unpool_input_grad)
 
-instantiate_device_type_tests(TestMaxUnpool3dBackward, globals(), except_for="cpu")
+
 if __name__ == "__main__":
     run_tests()

@@ -37,7 +37,7 @@ class TestConfusionTransposeD(TestCase):
         output = output.numpy()
         return output
 
-    def test_confusion_transpose(self, device):
+    def test_confusion_transpose(self, device="npu"):
         shape_format = [
             [[np.float32, 0, [1, 576, 2560]],[1, 576, 32, 80], (0, 2, 1, 3), False],
             [[np.float32, 0, [1, 32, 576, 80]],[1, 576, 2560], (0, 2, 1, 3), True],

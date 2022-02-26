@@ -42,7 +42,7 @@ class TestNpuLinearBackward(TestCase):
            bias.grad.cpu().numpy()]
         return list2
 
-    def test_npu_linear_backward_shape_format_fp32(self, device):
+    def test_npu_linear_backward_shape_format_fp32(self, device="npu"):
         shape_format = [
             [[np.float32, -1, (6144, 1024)], [np.float32, -1, (256, 1024)], [np.float32, -1, (256)]],
             [[np.float32, -1, (123, 456)], [np.float32, -1, (789, 456)], [np.float32, -1, (789)]],
@@ -59,7 +59,7 @@ class TestNpuLinearBackward(TestCase):
             self.assertRtolEqual(getlist1[2], getlist2[2])
             self.assertRtolEqual(getlist1[3], getlist2[3])
 
-    def test_npu_linear_shape_format_fp16(self, device):
+    def test_npu_linear_shape_format_fp16(self, device="npu"):
         shape_format = [
             [[np.float16, -1, (6144, 1024)], [np.float16, -1, (256, 1024)], [np.float16, -1, (256)]],
             [[np.float16, -1, (123, 456)], [np.float16, -1, (789, 456)], [np.float16, -1, (789)]],

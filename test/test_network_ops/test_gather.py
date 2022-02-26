@@ -34,7 +34,7 @@ class TestGather(TestCase):
         output = output.numpy()
         return output
 
-    def test_gather_shape_format(self, device):
+    def test_gather_shape_format(self, device="npu"):
         shape_format = [
             [[np.int32, 0, (4, 3)], 0, torch.LongTensor([[0, 1, 1], [2, 0, 1]])],
             [[np.int64, 0, (2, 3)], 1, torch.LongTensor([[0, 1, 1], [0, 0, 1]])],

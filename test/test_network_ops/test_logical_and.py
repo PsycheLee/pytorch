@@ -90,7 +90,7 @@ class TestLogicalAnd(TestCase):
             npu_output_out = self.npu_op_exec_out(cpu_input1, cpu_input2, cpu_input3)
             self.assertRtolEqual(cpu_output_out, npu_output_out)
 
-    def test_logical_and_out(self, device):
+    def test_logical_and_out(self, device="npu"):
         shape_format = [
             [[128, 116, 14, 14], [256, 116, 1, 1, 28]],
             [[128, 3, 224, 224], [3, 3, 3]],
@@ -101,13 +101,13 @@ class TestLogicalAnd(TestCase):
         ]
         self.logical_and_out_result(shape_format)
 
-    def test_logical_and_bool(self, device):
+    def test_logical_and_bool(self, device="npu"):
         npu_input1, npu_input2 = self.generate_data(0, 2, (2, 5), np.bool)
         cpu_output = self.cpu_op_exec(npu_input1, npu_input2).astype(np.float32)
         npu_output = self.npu_op_exec(npu_input1, npu_input2).astype(np.float32)
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_logical_and_inplace_bool(self, device):
+    def test_logical_and_inplace_bool(self, device="npu"):
         npu_input1, npu_input2 = self.generate_data(0, 2, (2, 5), np.bool)
         cpu_output = self.cpu_op_exec_(npu_input1, npu_input2).astype(np.float32)
         npu_output = self.npu_op_exec_(npu_input1, npu_input2).astype(np.float32)

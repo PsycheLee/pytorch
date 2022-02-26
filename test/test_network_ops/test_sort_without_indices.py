@@ -45,7 +45,7 @@ class TestSortWithoutIndices(TestCase):
         output = output.numpy()
         return output
     
-    def test_sort_v2_shape_format(self, device):
+    def test_sort_v2_shape_format(self, device="npu"):
         shape_format = [
                 [[np.float16, 0, (1, 5000)]],
                 [[np.float16, 0, (1, 50000)]],
@@ -63,7 +63,7 @@ class TestSortWithoutIndices(TestCase):
                 npu_output = self.npu_op_exec(npu_input1, item[1])
             self.assertRtolEqual(cpu_output, npu_output)
     
-    def test_sort_v2_shape_format_big_range(self, device):
+    def test_sort_v2_shape_format_big_range(self, device="npu"):
         shape_format = [
                 [[np.float16, 0, (1, 5000)]],
                 [[np.float16, 0, (1, 50000)]],
