@@ -20,11 +20,11 @@
 namespace at_npu {
 namespace native {
 
-SmallVector<int64_t, SIZE> stack_npu_output_size(
+at::SmallVector<int64_t, SIZE> stack_npu_output_size(
     at::TensorList tensors,
     int64_t dim) {
   dim = CalcuOpUtil::make_wrap_dim(dim, tensors[0].dim() + 1);
-  SmallVector<int64_t, SIZE> shape;
+  at::SmallVector<int64_t, SIZE> shape;
   for (int i = 0; i < dim; i++) {
     shape.emplace_back(tensors[0].size(i));
   }

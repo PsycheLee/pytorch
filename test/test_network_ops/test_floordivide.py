@@ -23,9 +23,9 @@ from torch_npu.testing.util_test import create_common_tensor
 
 class TestFloorDivide(TestCase):
 
-    def generate_data(self, min, max, shape, dtype): 
-        input1 = np.random.uniform(min, max, shape).astype(dtype) 
-        input2 = np.random.uniform(min, max, shape).astype(dtype) 
+    def generate_data(self, min1, max1, shape, dtype): 
+        input1 = np.random.uniform(min1, max1, shape).astype(dtype) 
+        input2 = np.random.uniform(min1, max1, shape).astype(dtype) 
      
         #modify from numpy.ndarray to torch.tensor 
         npu_input1 = torch.from_numpy(input1) 
@@ -33,10 +33,10 @@ class TestFloorDivide(TestCase):
          
         return npu_input1, npu_input2 
      
-    def generate_three_data(self, min, max, shape, dtype): 
-        input1 = np.random.uniform(min, max, shape).astype(dtype) 
-        input2 = np.random.uniform(min, max, shape).astype(dtype) 
-        input3 = np.random.uniform(min, max, shape).astype(dtype) 
+    def generate_three_data(self, min1, max1, shape, dtype): 
+        input1 = np.random.uniform(min1, max1, shape).astype(dtype) 
+        input2 = np.random.uniform(min1, max1, shape).astype(dtype) 
+        input3 = np.random.uniform(min1, max1, shape).astype(dtype) 
      
         #modify from numpy.ndarray to torch.tensor 
         npu_input1 = torch.from_numpy(input1) 
@@ -110,13 +110,13 @@ class TestFloorDivide(TestCase):
         self.assertRtolEqual(cpu_output, npu_output)
      
     def test_floor_divide_scalar_float32(self, device): 
-        npu_input1, _= self.generate_data(1, 100, (1,3), np.float32) 
+        npu_input1, _ = self.generate_data(1, 100, (1,3), np.float32) 
         cpu_output = self.cpu_op_exec(npu_input1, 1) 
         npu_output = self.npu_op_exec_scalar(npu_input1, 1) 
         self.assertRtolEqual(cpu_output, npu_output)
      
     def test_floor_divide_scalar_bool(self, device): 
-        npu_input1, _= self.generate_data(1, 10, (2, 5), np.float32) 
+        npu_input1, _ = self.generate_data(1, 10, (2, 5), np.float32) 
         cpu_output = self.cpu_op_exec(npu_input1 > 5, 1.0) 
         npu_output = self.npu_op_exec_scalar(npu_input1 > 5, 1.0) 
         self.assertRtolEqual(cpu_output, npu_output) 

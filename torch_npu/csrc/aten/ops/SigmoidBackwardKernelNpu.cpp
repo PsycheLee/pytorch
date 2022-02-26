@@ -24,11 +24,6 @@ at::Tensor& sigmoid_backward_out_npu_nocheck(
     at::Tensor& result,
     const at::Tensor& grad_output,
     const at::Tensor& output) {
-  // output'format must be same with grad_output
-  if (CalcuOpUtil::get_tensor_npu_format(output) != CalcuOpUtil::get_tensor_npu_format(grad_output)) {
-    output.npu_format_cast_(CalcuOpUtil::get_tensor_npu_format(grad_output));
-  }
-
   auto unified_result = OpPreparation::binary_op_check(result, output, grad_output, true);
   OpCommand cmd;
   cmd.Name("SigmoidGrad")

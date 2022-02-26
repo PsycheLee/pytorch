@@ -11,17 +11,16 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
-import sys
-sys.path.append('..')
 import torch
+import torch_npu
 import numpy as np
-from common_utils import TestCase, run_tests
-from common_device_type import dtypes, instantiate_device_type_tests
-from util_test import create_common_tensor
+
+from torch_npu.testing.common_utils import TestCase, run_tests
+from torch_npu.testing.common_device_type import Dtypes, instantiate_device_type_tests
+from torch_npu.testing.util_test import create_common_tensor
 
 class TestSigmoid(TestCase):
-    @dtypes(torch.float)
+    @Dtypes(torch.float)
     def test_sigmoid(self, device, dtype):
         # TODO: why not simulate math.sigmoid like with rsqrt?
         inputValues = [-1000, -1, 0, 0.5, 1, 2, 1000]
@@ -35,19 +34,19 @@ class TestSigmoid(TestCase):
                 expectedOutput,
                 dtype=dtype, device=device).cpu(), precision_4dps)
 
-    def cpu_op_exec(self, input):
-        output = torch.sigmoid(input)
+    def cpu_op_exec(self, input1):
+        output = torch.sigmoid(input1)
         output = output.numpy()
         return output
 
-    def npu_op_exec(self, input):
-        output = torch.sigmoid(input)
+    def npu_op_exec(self, input1):
+        output = torch.sigmoid(input1)
         output = output.to("cpu")
         output = output.numpy()
         return output
 
-    def npu_op_out_exec(self, input, output):
-        torch.sigmoid(input, out = output)
+    def npu_op_out_exec(self, input1, output):
+        torch.sigmoid(input1, out = output)
         output = output.to("cpu").numpy()
         return output
 
