@@ -80,8 +80,8 @@ static inline void maybe_resize_storage_npu(
     return;
   }
   auto new_size_bytes_i = (new_size + self->storage_offset()) * self->dtype().itemsize();
-  TORCH_CHECK(!overflows<size_t>(new_size_bytes_i), "Requested storage size (",
-              new_size_bytes_i, ") cannot be represented as a size_t");
+  //TORCH_CHECK(!overflows<size_t>(new_size_bytes_i), "Requested storage size (",
+           //   new_size_bytes_i, ") cannot be represented as a size_t");
   const auto new_size_bytes = static_cast<size_t>(new_size_bytes_i);
 
   const c10::Storage &storage = self->unsafe_storage();
