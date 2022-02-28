@@ -15,11 +15,10 @@
 import torch
 import torch_npu
 
-from torch_npu.testing.common_utils import TestCase, run_tests
-from torch_npu.testing.common_device_type import instantiate_device_type_tests
+from torch_npu.testing.testcase import TestCase, run_tests
 
 class TestPadPackedSequence(TestCase):
-    def test_pad_packed_sequence_fp32(self, device):
+    def test_pad_packed_sequence_fp32(self, device="npu"):
         data = torch.tensor([4, 1, 3, 5, 2, 6], dtype = torch.float32)
         batch_sizes = torch.tensor([3, 2, 1], dtype = torch.int64)
         cpu_out, cpu_lengths = torch._pad_packed_sequence(data, batch_sizes, False, 0, 6)
@@ -27,7 +26,7 @@ class TestPadPackedSequence(TestCase):
         self.assertRtolEqual(cpu_out, npu_out.cpu())
         self.assertRtolEqual(cpu_lengths, npu_lengths.cpu())
 
-    def test_pad_packed_sequence_fp16(self, device):
+    def test_pad_packed_sequence_fp16(self, device="npu"):
         data = torch.tensor([4, 1, 3, 5, 2, 6], dtype = torch.float16)
         batch_sizes = torch.tensor([3, 2, 1], dtype = torch.int64)
         cpu_out, cpu_lengths = torch._pad_packed_sequence(data, batch_sizes, False, 0, 6)
@@ -35,6 +34,5 @@ class TestPadPackedSequence(TestCase):
         self.assertRtolEqual(cpu_out, npu_out.cpu())
         self.assertRtolEqual(cpu_lengths, npu_lengths.cpu())
 
-instantiate_device_type_tests(TestPadPackedSequence, globals(), except_for="cpu")
 if __name__ == "__main__":
     run_tests()
