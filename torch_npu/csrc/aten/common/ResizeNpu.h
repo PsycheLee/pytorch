@@ -18,6 +18,7 @@
 
 #include <ATen/ATen.h>
 #include <c10/npu/NPUStream.h>
+#include <c10/core/Storage.h>
 
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/framework/StorageDescHelper.h"
@@ -83,7 +84,7 @@ static inline void maybe_resize_storage_npu(
               new_size_bytes_i, ") cannot be represented as a size_t");
   const auto new_size_bytes = static_cast<size_t>(new_size_bytes_i);
 
-  const Storage &storage = self->unsafe_storage();
+  const c10::Storage &storage = self->unsafe_storage();
   TORCH_CHECK(storage, "Tensor: invalid null storage");
   if (new_size_bytes > storage.nbytes()) {
      storage_resize_npu(
