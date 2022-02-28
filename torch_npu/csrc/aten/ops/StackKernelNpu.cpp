@@ -42,7 +42,7 @@ at::Tensor& stack_out_npu_nocheck(at::TensorList tensors, int64_t dim, at::Tenso
   OpCommand cmd;
   cmd.Name("Pack");
   for (int i = 0; i < inputTensors.size(); i++) {
-    string inputName = "x" + to_string(i);
+    string inputName = "x" + std::to_string(i);
     cmd.Input(inputTensors[i],inputName);
   }
   cmd.Output(result)
