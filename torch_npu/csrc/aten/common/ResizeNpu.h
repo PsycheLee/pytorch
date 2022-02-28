@@ -17,7 +17,6 @@
 #pragma once
 
 #include <ATen/ATen.h>
-#include <TH/THTensor.hpp>
 #include <c10/npu/NPUStream.h>
 
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
@@ -70,18 +69,27 @@ static inline void maybe_resize_storage_npu(
     at::TensorImpl* self,
     int64_t new_size,
     c10::IntArrayRef size) {
-  if (new_size > 0) {
-    if (!THTensor_getStoragePtr(self)) {
-      AT_ERROR("Try to resize a tensor with null storage");
-    }
-    int64_t new_size_bytes =
-        (new_size + self->storage_offset()) * self->dtype().itemsize();
-    if (new_size_bytes > self->storage().nbytes()) {
-      storage_resize_npu(
-          *(THTensor_getStoragePtr(self)),
+
+  // It does not make sense to try to resize a storage
+  // to hold 0 elements, and this can break
+  // if storage_offset is positive but
+  // new_size is 0, so just bail in that case
+  // (same comment is in Resize.h)
+  if (new_size == 0) {
+    return;
+  }
+  auto new_size_bytes_i = (new_size + self->storage_offset()) * self->dtype().itemsize();
+  TORCH_CHECK(!overflows<size_t>(new_size_bytes_i), "Requested storage size (",
+              new_size_bytes_i, ") cannot be represented as a size_t");
+  const auto new_size_bytes = static_cast<size_t>(new_size_bytes_i);
+
+  const Storage &storage = self->unsafe_storage();
+  TORCH_CHECK(storage, "Tensor: invalid null storage");
+  if (new_size_bytes > storage.nbytes()) {
+     storage_resize_npu(
+          *storage.unsafeGetStorageImpl(),
           new_size_bytes,
           size);
-    }
   }
 }
 
