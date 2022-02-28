@@ -393,12 +393,12 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_convolution_double_backward(
   at::Tensor gI;
   at::Tensor gW;
   if (dim == 4) {
-      std::tie(ggO, gI, gW) = at::_convolution_double_backward(ggI, ggW, ggb, gO_r, weight_r, input, stride_, padding_,
-          {{1, 1}}, false, {{0, 0}}, 1, false, false, false, false, grad_input_mask);
+      //std::tie(ggO, gI, gW) = at::_convolution_double_backward(ggI, ggW, ggb, gO_r, weight_r, input, stride_, padding_,
+        // {{1, 1}}, false, {{0, 0}}, 1, false, false, false, false, grad_input_mask);
   }
   if (dim == 5) {
-      std::tie(ggO, gI, gW) = at::_convolution_double_backward(ggI, ggW, ggb, gO_r, weight_r, input, stride_, padding_,
-          {{1, 1, 1}}, false, {{0, 0, 0}}, 1, false, false, false, false, grad_input_mask);
+     // std::tie(ggO, gI, gW) = at::_convolution_double_backward(ggI, ggW, ggb, gO_r, weight_r, input, stride_, padding_,
+        //  {{1, 1, 1}}, false, {{0, 0, 0}}, 1, false, false, false, false, grad_input_mask);
   }
   return std::tie(ggO, gI, gW);
 }
