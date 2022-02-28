@@ -53,7 +53,7 @@ class TestSerialization(TestCase):
             x_loaded = x_loaded.npu()
             self.assertRtolEqual(x.cpu(), x_loaded.cpu())
 
-    def test_save_value(self, device):
+    def test_save_value(self, device="npu"):
         x = 44
         with tempfile.TemporaryDirectory() as tmpdir:
             path = os.path.join(tmpdir, 'data.pt')
@@ -61,7 +61,7 @@ class TestSerialization(TestCase):
             x_loaded = torch.load(path)
             self.assertEqual(x, x_loaded)
 
-    def test_save_tuple(self, device):
+    def test_save_tuple(self, device="npu"):
         x = torch.randn(5).npu()
         number = 3
         with tempfile.TemporaryDirectory() as tmpdir:
