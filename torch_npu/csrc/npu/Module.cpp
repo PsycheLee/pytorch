@@ -18,7 +18,6 @@
 
 #include <ATen/ATen.h>
 #include <ATen/npu/NPUGeneratorImpl.h>
-#include <TH/TH.h>
 #include <c10/npu/NPUException.h>
 #include <c10/npu/NPUFunctions.h>
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
