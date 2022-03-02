@@ -697,7 +697,7 @@ namespace at_npu
         return baseSelf;
       }
     }
-
+/*
     at::Tensor NPUNativeFunctions::full(
         c10::IntArrayRef size,
         c10::Scalar fill_value,
@@ -718,7 +718,7 @@ namespace at_npu
 
       auto result = OpPreparation::ApplyTensorWithSizes(size, options);
       return result.fill_(fill_value);
-    }
+    }*/
 
   } // namespace native
 } // namespace at_npu
