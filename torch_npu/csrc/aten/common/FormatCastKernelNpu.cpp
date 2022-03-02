@@ -118,10 +118,5 @@ at::Tensor& NPUNativeFunctions::npu_format_cast_(
   return src;
 }
 
-int64_t NPUNativeFunctions::get_npu_format(const at::Tensor& src) {
-  c10::NPUStorageDesc src_desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
-  return src_desc.npu_format_;
-}
-
 } // namespace native
 } // namespace at_npu
