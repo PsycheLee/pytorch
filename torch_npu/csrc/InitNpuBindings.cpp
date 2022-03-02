@@ -92,8 +92,8 @@ PyObject* initModule(){
 
   AddPyMethodDefs(methods, TorchNpuMethods);
   AddPyMethodDefs(methods, THNPModule_get_methods());
-  AddPyMethodDefs(methods, torch_npu::profiler::profiler_functions());
-  AddPyMethodDefs(methods, torch_npu::distributed::python_functions());
+  //AddPyMethodDefs(methods, torch_npu::profiler::profiler_functions());
+  //AddPyMethodDefs(methods, torch_npu::distributed::python_functions());
   static struct PyModuleDef torchnpu_module = {
      PyModuleDef_HEAD_INIT,
      "torch_npu._C",
