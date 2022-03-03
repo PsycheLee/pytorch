@@ -170,7 +170,7 @@ def parse_backend_yaml(
         yaml_values = yaml.load(f, Loader=LineLoader)
     assert isinstance(yaml_values, dict)
 
-    valid_keys = ['backend', 'cpp_namespace', 'extra_headers', 'supported', 'autograd', 'custom', 'custom_autograd']
+    valid_keys = ['backend', 'cpp_namespace', 'extra_headers', 'supported', 'custom', 'custom_autograd']
 
     backend = yaml_values.pop('backend', None)
     assert backend is not None, 'You must provide a value for "backend"'
