@@ -47,56 +47,56 @@ class TestTopK(TestCase):
             #  目前只支持fp16,fp32降低阈值判断
             self.assertRtolEqual(cpu_output, npu_output, prec=1.e-1)
             
-    def test_topk_shape_format_fp16_1d(self, device="npu"):
+    def test_topk_shape_format_fp16_1d(self):
         format_list = [0, 3, 4, 29]
         shape_format = [
             [np.float16, i, [18]] for i in format_list
         ]        
         self.topk_result(shape_format)
         
-    def test_topk_shape_format_fp32_1d(self, device="npu"):
+    def test_topk_shape_format_fp32_1d(self):
         format_list = [0, 3, 4, 29]
         shape_format = [
             [np.float32, i, [18]] for i in format_list
         ]        
         self.topk_result(shape_format)
         
-    def test_topk_shape_format_fp16_2d(self, device="npu"):
+    def test_topk_shape_format_fp16_2d(self):
         format_list = [0, 3, 4, 29]
         shape_format = [
             [np.float16, i, [5, 256]] for i in format_list
         ]        
         self.topk_result(shape_format)
         
-    def test_topk_shape_format_fp32_2d(self, device="npu"):
+    def test_topk_shape_format_fp32_2d(self):
         format_list = [0, 3, 4, 29]
         shape_format = [
             [np.float32, i, [5, 256]] for i in format_list
         ]        
         self.topk_result(shape_format)
         
-    def test_topk_shape_format_fp16_3d(self, device="npu"):
+    def test_topk_shape_format_fp16_3d(self):
         format_list = [0, 3, 4, 29]
         shape_format = [
             [np.float16, i, [32, 8, 8]] for i in format_list
         ]        
         self.topk_result(shape_format)
         
-    def test_topk_shape_format_fp32_3d(self, device="npu"):
+    def test_topk_shape_format_fp32_3d(self):
         format_list = [0, 3, 4, 29]
         shape_format = [
             [np.float32, i, [32, 8, 8]] for i in format_list
         ]        
         self.topk_result(shape_format)
         
-    def test_topk_shape_format_fp16_4d(self, device="npu"):
+    def test_topk_shape_format_fp16_4d(self):
         format_list = [0, 3, 4, 29]
         shape_format = [
             [np.float16, i, [64, 112, 7, 7]] for i in format_list
         ]        
         self.topk_result(shape_format)
         
-    def test_topk_shape_format_fp32_4d(self, device="npu"):
+    def test_topk_shape_format_fp32_4d(self):
         format_list = [0, 3, 4, 29]
         shape_format = [
             [np.float32, i, [64, 112, 7, 7]] for i in format_list
