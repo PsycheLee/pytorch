@@ -78,7 +78,7 @@ class TestBatchNormBackwardReduce(TestCase):
                                 npu_invstd, npu_weight,
                                 *item[-3:])
 
-            for cpu_out, npu_out in zip(cpu_output, npu_output):
+            for cpu_out, npu_out in list(cpu_output, npu_output):
                 self.assertRtolEqual(cpu_out, npu_out)
 
 if __name__ == "__main__":

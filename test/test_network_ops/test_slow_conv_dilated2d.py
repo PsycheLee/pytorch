@@ -63,16 +63,15 @@ class TestSlowConvDilated2D(TestCase):
         if bias is not None:
             bias1 = True
 
+    def op_exec_cpu(self, input2, weight, bias_, in_channels, out_channels,
+                          kernel_size, padding=0, stride=1, dilation=2, bias=True):
+        self.op_exec_conv2d(input2, weight, bias_, in_channels, out_channels,
+                          kernel_size, padding, stride, dilation, bias)
         m1 = nn.Conv2d(in_channels, out_channels, kernel_size, stride, padding, dilation, bias=bias1, groups=1)
         m1.weight.data = weight1
         if bias1:
             m1.bias.data = bias_
         m1.weight.register_hook(lambda grad: self.getWeightGrad(grad))
-
-    def op_exec_cpu(self, input2, weight, bias_, in_channels, out_channels,
-                          kernel_size, padding=0, stride=1, dilation=2, bias=True):
-        self.op_exec_conv2d(input2, weight, bias_, in_channels, out_channels,
-                          kernel_size, padding, stride, dilation, bias)
         cpu_output = m1(input1)
         tmp = torch.ones_like(cpu_output)
         cpu_output.backward(tmp)
@@ -83,6 +82,11 @@ class TestSlowConvDilated2D(TestCase):
                           kernel_size, padding=0, stride=1, dilation=2, bias=True):
         self.op_exec_conv2d(input2, weight, bias_, in_channels, out_channels,
                           kernel_size, padding, stride, dilation, bias)
+        m1 = nn.Conv2d(in_channels, out_channels, kernel_size, stride, padding, dilation, bias=bias1, groups=1)
+        m1.weight.data = weight1
+        if bias1:
+            m1.bias.data = bias_
+        m1.weight.register_hook(lambda grad: self.getWeightGrad(grad))
         m1 = m1.to("npu")
         npu_output = m1(input1)
         npu_output = npu_output.to("cpu")
