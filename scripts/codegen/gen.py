@@ -24,7 +24,7 @@ import pathlib
 import json
 from dataclasses import dataclass
 
-from tools.codegen.model import (Argument, DispatchKey, FunctionSchema,
+from codegen.model import (Argument, DispatchKey, FunctionSchema,
                                  Location, NativeFunction,
                                  NativeFunctionsGroup, OperatorName,
                                  BackendIndex, BackendMetadata,

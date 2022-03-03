@@ -2,7 +2,7 @@ from typing import List, Union, Tuple
 from codegen.model import (Type, BaseTy, BaseType, OptionalType,
                                  ListType, OperatorName, FunctionSchema,
                                  Return)
-from tools.codegen.api.types import (BaseCppType, BaseCType, OptionalCType,
+from codegen.api.types import (BaseCppType, BaseCType, OptionalCType,
                                      ConstRefCType, NamedCType,
                                      MutRefCType,
                                      VectorCType, boolT, longT, doubleT, ListCType, stringT,
