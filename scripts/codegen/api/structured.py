@@ -16,8 +16,7 @@
 
 from codegen.model import (Argument, BaseTy, BaseType, ListType,
                            NativeFunctionsGroup, OptionalType,
-                           SelfArgument, TensorOptionsArguments, Type,
-                           assert_never)
+                           SelfArgument, TensorOptionsArguments, Type)
 
 from codegen.api.types import (ArgName, BaseCType, Binding, ArrayRefCType,
                                ConstRefCType, OptionalCType, NamedCType,
@@ -25,6 +24,7 @@ from codegen.api.types import (ArgName, BaseCType, Binding, ArrayRefCType,
                                optionalTensorRefT, optionalScalarRefT)
 
 from codegen.api import cpp
+from codegen.utils import assert_never
 
 from typing import Union, List
 
@@ -62,7 +62,7 @@ def argumenttype_type(t: Type, *, mutable: bool, binds: ArgName) -> NamedCType:
                 "resolve torch::List issue, see "
                 "https://fb.workplace.com/groups/894363187646754/permalink/1149276442155426"
             )
-        # TODO: delete these special cases; see codegen.api.cpp--these
+        # TODO: delete these special cases; see tools.codegen.api.cpp--these
         # must be changed in tandem, but there are problems; see
         # https://github.com/pytorch/pytorch/pull/51485
         elif str(t.elem) == 'int':
