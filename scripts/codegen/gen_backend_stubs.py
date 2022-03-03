@@ -38,6 +38,7 @@ from codegen.api.types import DispatcherSignature
 def create_backend_index(
             backend_ops: List[str],
             dispatch_key: DispatchKey,
+            native_functions_map: Dict[OperatorName, NativeFunction],
             *,
             use_out_as_primary: bool,
             use_device_guard: bool
@@ -222,7 +223,7 @@ Only the following keys are supported: {", ".join(valid_keys)}'
             backend_key = DispatchKey.parse(backend)
 
         backend_idx = create_backend_index(
-            supported, backend_key, use_out_as_primary=use_out_as_primary, use_device_guard=use_device_guard)
+            supported, backend_key, native_functions_map, use_out_as_primary=use_out_as_primary, use_device_guard=use_device_guard)
         assert backend_key not in backend_indices
         backend_indices[backend_key] = backend_idx
 
@@ -233,7 +234,7 @@ the behavior of autograd for some operators on your backend. However "Autograd{b
             autograd_key = DispatchKey.parse(f'Autograd{backend}')
 
         autograd_idx = create_backend_index(
-            supported_autograd, autograd_key, use_out_as_primary=use_out_as_primary, use_device_guard=use_device_guard)
+            supported_autograd, autograd_key, native_functions_map, use_out_as_primary=use_out_as_primary, use_device_guard=use_device_guard)
         assert autograd_key not in backend_indices
         backend_indices[autograd_key] = autograd_idx
 
