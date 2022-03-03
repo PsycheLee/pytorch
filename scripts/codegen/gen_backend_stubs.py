@@ -359,6 +359,7 @@ def gen_dispatcher_registrations(
         'extra_cuda_headers': '',
         'external_backend_headers': f'#include "{output_dir}/{backend_dispatch_key}NativeFunctions.h"',
         'ops_headers': '#include <ATen/Functions.h>',
+        'namespaced_headers': '',
         'DispatchKey': dispatch_key,
         'dispatch_namespace': dispatch_key.lower(),
         'dispatch_headers': dest.gen_registration_headers(backend_index, per_operator_headers=False),
