@@ -116,7 +116,7 @@ def parse_custom_yaml(custom_path: str) -> ParsedYaml:
             f_str.write(line)
 
     f_str.seek(0)
-    custom_es = yaml.load(f_str, Loader=YamlLoader)
+    custom_es = yaml.load(f_str, Loader=LineLoader)
     for e in custom_es:
         assert isinstance(e.get('__line__'), int), e
         loc = Location(custom_path, e['__line__'])

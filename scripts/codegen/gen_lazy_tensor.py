@@ -31,7 +31,7 @@ def parse_full_codegen_ops(
     }
 
     with open(backend_yaml_path, 'r') as f:
-        yaml_values = yaml.load(f, Loader=YamlLoader)
+        yaml_values = yaml.load(f, Loader=LineLoader)
     assert isinstance(yaml_values, dict)
 
     full_codegen = yaml_values.pop('full_codegen', [])
