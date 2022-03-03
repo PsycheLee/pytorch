@@ -22,7 +22,7 @@ import re
 from collections import namedtuple, Counter, defaultdict
 from typing import List, Dict, Union, Sequence, Optional
 from codegen.gen import get_grouped_native_functions, LineLoader, error_check_native_functions
-from codegen.model import (BackendIndex, BackendMetadata, DispatchKey, Location,
+from codegen.model import (BackendIndex, BackendMetadata, DispatchKey, Location, is_cuda_dispatch_key,
                                  NativeFunction, NativeFunctionsGroup, OperatorName)
 from codegen.selective_build.selector import SelectiveBuilder
 from codegen.utils import Target, concatMap, context, YamlLoader, FileManager
