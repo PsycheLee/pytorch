@@ -23,7 +23,7 @@ cd $NDIR/scripts
 
 cp -f codegen/native_functions.yaml codegen/native_functions.yaml_bk
 
-sed -i '/ _foreach/a\  device_check: NoCheck' codegen/native_functions.yaml   # Only for pytorch 1.8.1
+#sed -i '/ _foreach/a\  device_check: NoCheck' codegen/native_functions.yaml   # Only for pytorch 1.8.1
 
 python3 -m codegen.gen_backend_stubs  \
   --output_dir="$NDIR/torch_npu/csrc/aten/" \
