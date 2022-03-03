@@ -403,6 +403,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_convolution_double_backward(
   return std::tie(ggO, gI, gW);
 }
 
+/*
 at::Tensor NPUNativeFunctions::_convolution_nogroup(
     const at::Tensor& input,
     const at::Tensor& weight,
@@ -419,7 +420,7 @@ at::Tensor NPUNativeFunctions::_convolution_nogroup(
   }
 
   return output;
-}
+}*/
 
 /*
 at::Tensor NPUNativeFunctions::thnn_conv2d(
@@ -521,7 +522,7 @@ at::Tensor NPUNativeFunctions::thnn_conv_depthwise2d(
   return thnn_conv_depthwise2d_forward(
       self, weight, kernel_size, bias, stride, padding, dilation);
 }*/
-
+/*
 at::Tensor NPUNativeFunctions::_convolution(
     const at::Tensor& input_,
     const at::Tensor& weight_,
@@ -549,7 +550,7 @@ at::Tensor NPUNativeFunctions::_convolution(
         benchmark,
         deterministic,
         cudnn_enabled);
-}
+}*/
 
 class NPUConvlutionFunction : public torch::autograd::Function<NPUConvlutionFunction> {
 public:
