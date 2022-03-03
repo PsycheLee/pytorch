@@ -94,7 +94,7 @@ def parse_native_and_custom_yaml(path: str, custom_path: str) -> ParsedYaml:
     global _GLOBAL_PARSE_NATIVE_YAML_CACHE
     if path not in _GLOBAL_PARSE_NATIVE_YAML_CACHE:
         with open(path, 'r') as f:
-            es = yaml.load(f, Loader=LineLoader)
+            es = yaml.load(f, Loader=YamlLoader)
         assert isinstance(es, list)
         rs: List[NativeFunction] = []
         bs: Dict[DispatchKey, Dict[OperatorName, BackendMetadata]] = defaultdict(dict)
@@ -120,7 +120,7 @@ def parse_native_and_custom_yaml(path: str, custom_path: str) -> ParsedYaml:
                 f_str.write(line)
 
         f_str.seek(0)
-        custom_es = yaml.load(f_str, Loader=LineLoader)
+        custom_es = yaml.load(f_str, Loader=YamlLoader)
         for e in custom_es:
             assert isinstance(e.get('__line__'), int), e
             loc = Location(custom_path, e['__line__'])
@@ -167,7 +167,7 @@ def parse_backend_yaml(
     }
 
     with open(backend_yaml_path, 'r') as f:
-        yaml_values = yaml.load(f, Loader=LineLoader)
+        yaml_values = yaml.load(f, Loader=YamlLoader)
     assert isinstance(yaml_values, dict)
 
     valid_keys = ['backend', 'cpp_namespace', 'extra_headers', 'supported', 'autograd', 'custom', 'custom_autograd']
