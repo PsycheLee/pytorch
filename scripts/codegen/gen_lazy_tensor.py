@@ -4,7 +4,7 @@ import os
 import yaml
 from collections import namedtuple
 from typing import List, Dict, Union, Sequence, Optional, Callable, Iterable, Iterator, Tuple
-from codegen.gen import get_grouped_native_functions, parse_native_yaml, LineLoader
+from codegen.gen import get_grouped_native_functions, parse_native_yaml
 from codegen.model import (FunctionSchema,
                                  NativeFunction, NativeFunctionsGroup, OperatorName)
 from codegen.selective_build.selector import SelectiveBuilder
@@ -31,7 +31,7 @@ def parse_full_codegen_ops(
     }
 
     with open(backend_yaml_path, 'r') as f:
-        yaml_values = yaml.load(f, Loader=LineLoader)
+        yaml_values = yaml.load(f, Loader=YamlLoader)
     assert isinstance(yaml_values, dict)
 
     full_codegen = yaml_values.pop('full_codegen', [])
