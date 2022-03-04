@@ -278,6 +278,9 @@ supported:
   - ge.Tensor
   - ge_.Scalar
   - ge_.Tensor
+  - abs
+  - abs_
+  - abs.out
   #- full
 
 custom:
