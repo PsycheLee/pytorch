@@ -281,6 +281,24 @@ supported:
   - abs
   - abs_
   - abs.out
+  - ne.Scalar_out
+  - ne.Scalar
+  - ne.Tensor_out
+  - ne.Tensor
+  - ne_.Scalar
+  - ne_.Tensor
+  - not_equal.Scalar_out
+  - not_equal.Scalar
+  - not_equal.Tensor_out
+  - not_equal.Tensor
+  - not_equal_.Scalar
+  - not_equal_.Tensor
+  - gt.Scalar_out
+  - gt.Scalar
+  - gt.Tensor_out
+  - gt.Tensor
+  - gt_.Scalar
+  - gt_.Tensor
   #- full
 
 custom:
