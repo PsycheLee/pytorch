@@ -267,6 +267,7 @@ supported:
   - _adaptive_avg_pool2d_backward
   - _pin_memory
   - is_pinned
+  - _reshape_alias
   #- full
 
 custom:

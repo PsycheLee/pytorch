@@ -114,5 +114,13 @@ const at::Tensor& NPUNativeFunctions::as_strided_(
   return reuslt;
 }
 
+at:: Tensor NPUNativeFunctions::_reshape_alias(const at::Tensor& self, C10::IntArrayRef sizes, C10::IntArrayRef strides) {
+  // This is only used by `reshape` in cases where it would otherwise have dispatched
+  // to `view`. This removes the overhead of calling `view` which duplicates some of
+  // the work that's already been done (`infer_size_dv` and `computeStride`).
+
+  return alias_with_sizes_and_strides_npu(self, sizes, strides);
+}
+
 } // namespace native
 } // namespace at_npu
