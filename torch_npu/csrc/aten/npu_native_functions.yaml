@@ -298,7 +298,10 @@ supported:
   - gt.Tensor_out
   - gt.Tensor
   - gt_.Scalar
-  - gt_.Tensor
+  - gt_.
+  - masked_select.out
+  - masked_select
+  - masked_select_backward
   #- full
 
 custom:
