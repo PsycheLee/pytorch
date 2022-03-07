@@ -204,7 +204,7 @@ at::Tensor NPUNativeFunctions::conv_transpose3d(
       groups);
 }
 
-at::Tensor NPUNativeFunctions::convolution(
+at::Tensor NPUNativeFunctions::convolution_overrideable(
     const at::Tensor& input,
     const at::Tensor& weight,
     const c10::optional<at::Tensor>& bias,
@@ -341,7 +341,7 @@ at::Tensor convolution_kernel_npu(
   return output;
 }
 
-tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::convolution_overrideable_backward(
+tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_convolution_backward(
     const at::Tensor& input,
     const at::Tensor& grad,
     const at::Tensor& weight,
@@ -610,7 +610,7 @@ public:
   }
 };
 
-at::Tensor NPUNativeFunctions::convolution_overrideable(const at::Tensor& input,
+at::Tensor NPUNativeFunctions::npu_convolution(const at::Tensor& input,
     const at::Tensor& weight,
     const c10::optional<at::Tensor>& bias_opt,
     at::IntArrayRef stride,
