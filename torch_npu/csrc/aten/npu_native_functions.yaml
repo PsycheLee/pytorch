@@ -148,6 +148,8 @@ supported:
   - blackman_window
   - log_softmax.int
   - log_softmax.Dimname
+  - _log_softmax
+  - _log_softmax_backward_data
   - max
   - max.dim
   - max.dim_max
