@@ -198,6 +198,9 @@ supported:
   - sub_.Tensor
   - sub.Scalar
   - sub_.Scalar
+  - addmm.out
+  - addmm
+  - addmm_
   - to.dtype_layout
   - to.device
   - to.dtype
