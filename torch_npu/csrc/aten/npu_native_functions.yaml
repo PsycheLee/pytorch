@@ -149,7 +149,7 @@ supported:
   - log_softmax.int
   - log_softmax.Dimname
   - _log_softmax
-  - _log_softmax_backward_data
+  - _log_softmax_backward_data.out
   - max
   - max.dim
   - max.dim_max
