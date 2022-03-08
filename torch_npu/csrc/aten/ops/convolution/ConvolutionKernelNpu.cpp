@@ -204,30 +204,6 @@ at::Tensor NPUNativeFunctions::conv_transpose3d(
       groups);
 }
 
-at::Tensor NPUNativeFunctions::convolution_overrideable(
-    const at::Tensor& input,
-    const at::Tensor& weight,
-    const c10::optional<at::Tensor>& bias,
-    at::IntArrayRef stride,
-    at::IntArrayRef padding,
-    at::IntArrayRef dilation,
-    bool transposed,
-    at::IntArrayRef output_padding,
-    int64_t groups) {
-  return at::_convolution(
-      input,
-      weight,
-      bias,
-      stride,
-      padding,
-      dilation,
-      transposed,
-      output_padding,
-      groups,
-      false,
-      false,
-      false);
-}
 
 at::Tensor _convolution_npu(
     const at::Tensor& input_,
@@ -306,6 +282,32 @@ at::Tensor _convolution_npu(
 
   return output;
 }
+
+at::Tensor NPUNativeFunctions::convolution_overrideable(
+    const at::Tensor& input,
+    const at::Tensor& weight,
+    const c10::optional<at::Tensor>& bias,
+    at::IntArrayRef stride,
+    at::IntArrayRef padding,
+    at::IntArrayRef dilation,
+    bool transposed,
+    at::IntArrayRef output_padding,
+    int64_t groups) {
+  return _convolution_npu(
+      input,
+      weight,
+      bias,
+      stride,
+      padding,
+      dilation,
+      transposed,
+      output_padding,
+      groups,
+      false,
+      false,
+      false);
+}
+
 
 at::Tensor convolution_kernel_npu(
     const at::Tensor& input,
@@ -521,35 +523,6 @@ at::Tensor NPUNativeFunctions::thnn_conv_depthwise2d(
     at::IntArrayRef dilation) {
   return thnn_conv_depthwise2d_forward(
       self, weight, kernel_size, bias, stride, padding, dilation);
-}*/
-/*
-at::Tensor NPUNativeFunctions::_convolution(
-    const at::Tensor& input_,
-    const at::Tensor& weight_,
-    const c10::optional<at::Tensor>& bias_,
-    at::IntArrayRef stride_,
-    at::IntArrayRef padding_,
-    at::IntArrayRef dilation_,
-    bool transposed_,
-    at::IntArrayRef output_padding_,
-    int64_t groups_,
-    bool benchmark,
-    bool deterministic,
-    bool cudnn_enabled,
-    bool allow_tf32) {
-
-    return _convolution_npu(input_,
-        weight_,
-        bias_,
-        stride_,
-        padding_,
-        dilation_,
-        transposed_,
-        output_padding_,
-        groups_,
-        benchmark,
-        deterministic,
-        cudnn_enabled);
 }*/
 
 class NPUConvlutionFunction : public torch::autograd::Function<NPUConvlutionFunction> {
