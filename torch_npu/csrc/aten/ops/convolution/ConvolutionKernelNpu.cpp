@@ -308,6 +308,20 @@ at::Tensor NPUNativeFunctions::convolution_overrideable(
       false);
 }
 
+std::tuple<Tensor,Tensor,Tensor> NPUNativeFunctions::convolution_backward_overrideable(
+        const Tensor & grad_output,
+        const Tensor & input,
+        const Tensor & weight,
+        IntArrayRef stride,
+        IntArrayRef padding,
+        IntArrayRef dilation,
+        bool transposed,
+        IntArrayRef output_padding,
+        int64_t groups,
+        std::array<bool,3> output_mask) {
+
+  return NPUNativeFunctions::npu_convolution_backward(input, grad_output, weight, stride, padding, {1, 1}, 1, output_mask);
+}
 
 at::Tensor convolution_kernel_npu(
     const at::Tensor& input,
