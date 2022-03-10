@@ -46,7 +46,7 @@ class TestDataParallelLayers(TestCase):
         model = model.npu()
         net = torch.nn.parallel.DistributedDataParallel(model, device_ids = [0], broadcast_buffers=False)
         
-        assert net is not None
+        aself.assertEqual(net is not None, True)
 
 
 if __name__ == "__main__":

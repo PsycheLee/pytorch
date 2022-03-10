@@ -24,16 +24,14 @@ class TestDistanceFunctions(TestCase):
         input2 = torch.randn(100, 128).npu()
         cos = nn.CosineSimilarity(dim=1, eps=1e-6).npu()
         output = cos(input1, input2)
-        print(output.shape)
-        assert output is not None
+        self.assertEqual(output is not None, True)
 
     def test_PairwiseDistance(self):
         pdist = nn.PairwiseDistance(p=2).npu()
         input1 = torch.randn(100, 128).npu()
         input2 = torch.randn(100, 128).npu()
         output = pdist(input1, input2)
-        print(output.shape)
-        assert output is not None
+        self.assertEqual(output is not None, True)
 
 
 if __name__ == "__main__":

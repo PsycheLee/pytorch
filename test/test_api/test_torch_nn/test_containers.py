@@ -46,7 +46,7 @@ class TestContainers(TestCase):
         model = Model().npu()
         x = torch.randn(1, 1, 32, 32).npu()
         output = model(x)
-        assert output is not None
+        self.assertEqual(output is not None, True)
         
     def test_sequential(self):
        torch.nn.Sequential(torch.nn.Linear(8, 8), torch.nn.Linear(8, 8)).to(device=device)
@@ -67,7 +67,7 @@ class TestContainers(TestCase):
         model = MyModule().npu()
         x = torch.randn(1, 1, 10, 10).npu()
         output = model(x)
-        assert output is not None
+        self.assertEqual(output is not None, True)
         
     def test_ModuleDict(self):
         class ModuleDict(nn.Module):

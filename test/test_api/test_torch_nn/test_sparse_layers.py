@@ -23,8 +23,7 @@ class TestSparseLayers(TestCase):
         embedding = nn.Embedding(10, 3).npu()
         input1 = torch.LongTensor([[1,2,4,5],[4,3,2,9]]).npu()
         output = embedding(input1)
-        print(output.shape)
-        assert output is not None
+        self.assertEqual(output is not None, True) 
 
 
 if __name__ == "__main__":

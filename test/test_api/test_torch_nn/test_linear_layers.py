@@ -23,23 +23,20 @@ class TestLinearLayers(TestCase):
         m = nn.Identity(54, unused_argument1=0.1, unused_argument2=False).npu()
         input1 = torch.randn(128, 20).npu()
         output = m(input1)
-        print(output.shape)
-        assert output is not None
+        self.assertEqual(output is not None, True)
 
     def test_Linear(self):
         m = nn.Linear(20, 30).npu()
         input1 = torch.randn(128, 20).npu()
         output = m(input1)
-        print(output.shape)
-        assert output is not None
+        self.assertEqual(output is not None, True)
 
     def test_Bilinear(self):
         m = nn.Bilinear(20, 30, 40).npu()
         input1 = torch.randn(128, 20).npu()
         input2 = torch.randn(128, 30).npu()
         output = m(input1, input2)
-        print(output.shape)
-        assert output is not None
+        self.assertEqual(output is not None, True)
 
 
 if __name__ == "__main__":
