@@ -109,6 +109,7 @@ def CppExtension(name, sources, *args, **kwargs):
     temp_include_dirs = kwargs.get('include_dirs', [])
     temp_include_dirs.append(os.path.join(package_dir, 'torch/include'))
     temp_include_dirs.append(os.path.join(package_dir, 'torch/include/torch/csrc/api/include'))
+    temp_include_dirs.append(os.path.join(package_dir, 'third_party/ascend-mlir/build/ascend/tools/ascend-execute'))
     kwargs['include_dirs'] = temp_include_dirs
 
     temp_library_dirs = kwargs.get('library_dirs', [])
@@ -122,6 +123,7 @@ def CppExtension(name, sources, *args, **kwargs):
     libraries.append('torch_cpu')
     libraries.append('torch_python')
     libraries.append('hccl')
+    libraries.append('ascend_mlir_parser')
     kwargs['libraries'] = libraries
     kwargs['language'] = 'c++'
     return Extension(name, sources, *args, **kwargs)

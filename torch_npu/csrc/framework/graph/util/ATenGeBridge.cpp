@@ -14,10 +14,13 @@
 // limitations under the License.
 
 #include "ATenGeBridge.h"
-#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
-#include <third_party/acl/inc/graph/operator_factory.h>
 
+#include <torch/csrc/autograd/variable.h>
+#include <third_party/acl/inc/graph/operator_factory.h>
 #include <third_party/acl/inc/op_proto/array_ops.h>
+
+#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -32,6 +35,18 @@ std::map<at::ScalarType, ge::DataType> kScalarTypeToGeDType{
     {at::ScalarType::Short, ge::DataType::DT_INT16},
     {at::ScalarType::Int, ge::DataType::DT_INT32},
     {at::ScalarType::Long, ge::DataType::DT_INT64},
+};
+
+std::map<ge::DataType, at::ScalarType> kGeTypeToScalarType{
+    {ge::DataType::DT_UINT8, at::ScalarType::Byte},
+    {ge::DataType::DT_INT8, at::ScalarType::Char},
+    {ge::DataType::DT_BOOL, at::ScalarType::Bool},
+    {ge::DataType::DT_DOUBLE, at::ScalarType::Double},
+    {ge::DataType::DT_FLOAT, at::ScalarType::Float},
+    {ge::DataType::DT_FLOAT16, at::ScalarType::Half},
+    {ge::DataType::DT_INT16, at::ScalarType::Short},
+    {ge::DataType::DT_INT32, at::ScalarType::Int},
+    {ge::DataType::DT_INT64, at::ScalarType::Long},
 };
 
 std::map<std::string, ge::DataType> kRealDtypeToGeType {
@@ -55,6 +70,62 @@ at::Tensor ConstructCpuTenosr(
   return cpu_tensor;
 }
 } // namespace
+
+
+std::vector<ge::Tensor> ATenGeBridge::MakeGeTensorFromATenTensor(const std::vector<at::Tensor> &aten_tensors) {
+  vector<ge::Tensor> ge_tensors;
+  if (aten_tensors.empty()) {
+    TORCH_WARN("No ATen tensor need to be converted as Ge tensor");
+    return ge_tensors;
+  }
+  bool is_npu = aten_tensors.front().is_npu();
+  ge_tensors.reserve(aten_tensors.size());
+  for (auto &at_tensor : aten_tensors) {
+    TORCH_CHECK(at_tensor.is_npu() == is_npu, "All ATen tensors must have same backend.");
+    TORCH_CHECK(at_tensor.is_cpu() != is_npu, "Only support cpu or npu ATen tensors.");
+    TORCH_CHECK(at_tensor.is_contiguous(), "Only support contiguous ATen tensors.");
+    ge::TensorDesc desc;
+    desc.SetDataType(ATenGeBridge::GetGeDType(at_tensor.dtype()));
+    desc.SetShape(ATenGeBridge::GetGeShape(at_tensor.sizes()));
+    desc.SetPlacement(is_npu ? ge::kPlacementDevice : ge::kPlacementHost);
+    desc.SetFormat(ge::Format::FORMAT_ND);
+    ge::Tensor ge_tensor(desc);
+    ge_tensor.SetData(reinterpret_cast<uint8_t *>(at_tensor.storage().data()), at_tensor.nbytes(), [](uint8_t *addr) {
+      return;
+    });
+    ge_tensors.push_back(ge_tensor);
+  }
+  return ge_tensors;
+}
+
+std::vector<at::Tensor> ATenGeBridge::MakeATenTensorFromGeTensor(std::vector<ge::Tensor> &ge_tensors) {
+  vector<at::Tensor> at_tensors;
+  at_tensors.reserve(ge_tensors.size());
+  for (auto &ge_tensor: ge_tensors) {
+    auto ge_tensor_data_ptr = ge_tensor.ResetData().release();
+    auto at_cpu_tensor = at::from_blob(
+        const_cast<void *>(reinterpret_cast<const void *>(ge_tensor_data_ptr)),
+        ge_tensor.GetTensorDesc().GetShape().GetDims(),
+        c10::TensorOptions(at::kCPU).dtype(GetScalarType(ge_tensor.GetTensorDesc().GetDataType())));
+    at_tensors.push_back(torch::autograd::make_variable(at_cpu_tensor, /*requires_grad=*/false));
+  }
+  return at_tensors;
+}
+
+std::vector<at::Tensor> ATenGeBridge::MakeATenTensorFromGeTensorDesc(const std::vector<ge::TensorDesc> &ge_tensor_desc) {
+  std::vector<at::Tensor> at_tensors;
+  at_tensors.reserve(ge_tensor_desc.size());
+  for (auto &desc: ge_tensor_desc) {
+    auto at_tensor = NPUNativeFunctions::empty_with_format(desc.GetShape().GetDims(),
+                                                           GetScalarType(desc.GetDataType()),
+                                                           c10::nullopt,
+                                                           at::DeviceType::NPU,
+                                                           c10::nullopt,
+                                                           desc.GetFormat());
+    at_tensors.push_back(at_tensor);
+  }
+  return at_tensors;
+}
 
 template <>
 void ATenGeBridge::SetGeOpAttr<std::pair<std::string, std::string>>
@@ -86,6 +157,15 @@ ge::DataType ATenGeBridge::GetGeDType(const std::string& real_dtype) {
 
 ge::Shape ATenGeBridge::GetGeShape(c10::ArrayRef<int64_t> vec) {
   return ge::Shape(std::vector<int64_t>(vec.begin(), vec.end()));
+}
+
+
+at::ScalarType ATenGeBridge::GetScalarType(const ge::DataType &ge_dtype) {
+  auto iter = kGeTypeToScalarType.find(ge_dtype);
+  if (iter == kGeTypeToScalarType.end()) {
+    AT_ERROR("Unsupported convert this Ge DType: %s to ATen DType", ge_dtype);
+  }
+  return iter->second;
 }
 
 ge::TensorDesc ATenGeBridge::InferGeTenosrDesc(
