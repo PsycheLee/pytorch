@@ -557,12 +557,12 @@ namespace at_npu
         c10::optional<bool> pin_memory_opt)
     {
 
-      c10::TensorOptions options;
-      options.dtype(dtype_opt);
       auto device = c10::device_or_default(device_opt);
-      options.device(device);
-      options.layout(layout_opt);
-      options.pinned_memory(pin_memory_opt);
+      c10::TensorOptions options;
+      options = options.dtype(dtype_opt)
+                       .device(device)
+                       .layout(layout_opt)
+                       .pinned_memory(pin_memory_opt);
 
       window_function_checks("hann_window", options, window_length);
       return at::hamming_window(window_length, periodic, 0.5, 0.5, options);
@@ -589,12 +589,12 @@ namespace at_npu
         c10::optional<bool> pin_memory_opt)
     {
 
-      c10::TensorOptions options;
-      options.dtype(dtype_opt);
       auto device = c10::device_or_default(device_opt);
-      options.device(device);
-      options.layout(layout_opt);
-      options.pinned_memory(pin_memory_opt);
+      c10::TensorOptions options;
+      options = options.dtype(dtype_opt)
+                       .device(device)
+                       .layout(layout_opt)
+                       .pinned_memory(pin_memory_opt);
 
       window_function_checks("hamming_window", options, window_length);
       if (window_length == 0)
