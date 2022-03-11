@@ -12,7 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from .module import ChannelShuffle, LabelSmoothingCrossEntropy, ROIAlign, , Mish, BiLSTM, PSROIPool, SiLU, Swish
+from .module import ChannelShuffle, LabelSmoothingCrossEntropy, ROIAlign, Mish, BiLSTM, PSROIPool, SiLU, Swish
 
 __all__ = [
     # from module
