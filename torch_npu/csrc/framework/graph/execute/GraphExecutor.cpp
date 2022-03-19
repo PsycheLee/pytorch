@@ -68,10 +68,20 @@ std::vector<at::Tensor> GraphExecutor::RunGraphFromMHLO(std::vector<at::Tensor> 
     init_device_id_ = cur_device;
     Init();
   }
-  ge::Graph graph(kPytorchGraphName);
+  uint32_t cur_graph_id;
   std::vector<ge::TensorDesc> outputs_desc;
+  auto mlir_cache = cacher_.GetMlirProtoCacheItem(mlir_hlo);
+  if(mlir_cache.has_value()) {
+    cur_graph_id = mlir_cache.value().first;
+    outputs_desc = mlir_cache.value().second;
+  } else {
+    ge::Graph graph(kPytorchGraphName);
+    graph_id++;
+    cur_graph_id = graph_id;
 //  TORCH_CHECK(AscendMhloParser(mlir_hlo.c_str(), graph, outputs_desc) == 0, "Parse graph failed.");
-  TORCH_CHECK(session_->AddGraph(graph_id, graph) == 0, "Add graph failed.");
+    TORCH_CHECK(session_->AddGraph(cur_graph_id, graph) == 0, "Add graph failed.");
+    cacher_.AddMlirProtoCacheItem(mlir_hlo, cur_graph_id, outputs_desc);
+  }
 
   bool input_is_cpu = aten_inputs.front().is_cpu();
 
@@ -83,13 +93,13 @@ std::vector<at::Tensor> GraphExecutor::RunGraphFromMHLO(std::vector<at::Tensor> 
     ret = ATenGeBridge::MakeATenTensorFromGeTensorDesc(outputs_desc);
     graph_outputs = ATenGeBridge::MakeGeTensorFromATenTensor(ret);
     aclrtStream cal_stream = const_cast<aclrtStream>(c10::npu::getCurrentNPUStream().stream());
-    TORCH_CHECK(session_->RunGraphWithStreamAsync(graph_id, cal_stream, graph_inputs, graph_outputs) == 0,
+    TORCH_CHECK(session_->RunGraphWithStreamAsync(cur_graph_id, cal_stream, graph_inputs, graph_outputs) == 0,
                 "RunGraphWithStreamAsync failed")
   };
   if(!is_async) {
     if(input_is_cpu) {
       graph_inputs = ATenGeBridge::MakeGeTensorFromATenTensor(aten_inputs);
-      TORCH_CHECK(session_->RunGraph(graph_id, graph_inputs, graph_outputs) == 0, "RunGraph failed")
+      TORCH_CHECK(session_->RunGraph(cur_graph_id, graph_inputs, graph_outputs) == 0, "RunGraph failed")
       ret = ATenGeBridge::MakeATenTensorFromGeTensor(graph_outputs);
     } else {
       InnerRunAsync();
@@ -102,8 +112,6 @@ std::vector<at::Tensor> GraphExecutor::RunGraphFromMHLO(std::vector<at::Tensor> 
       InnerRunAsync();
     }
   }
-  // current has no graph cache
-  graph_id++;
   return ret;
 }
 

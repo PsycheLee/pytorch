@@ -28,6 +28,7 @@ namespace native {
 using c10::npu::graph::Value;
 using c10::npu::hash_utils::hash_t;
 using c10::npu::hash_utils::multi_hash;
+using MlirProtoCacheItem = std::pair<uint32_t, std::vector<ge::TensorDesc>>;
 
 class GraphCache {
 public:
@@ -37,6 +38,14 @@ public:
       const std::vector<hash_t>& outputs_topo_hash,
       const std::vector<hash_t>& outputs_shape_hash,
       uint32_t cur_graph_id);
+
+  c10::optional<MlirProtoCacheItem> GetMlirProtoCacheItem(const std::string &mlir_proto);
+
+  void AddMlirProtoCacheItem(const std::string &mlir_proto,
+                             const uint32_t graph_id,
+                             const std::vector<ge::TensorDesc> &output_desc) {
+    mlir_proto_cache_[mlir_proto] = std::make_pair(graph_id, output_desc);
+  }
 
   static hash_t GetTensorTopoHash(
       const Value& graph_value,
@@ -56,6 +65,8 @@ private:
       const std::vector<hash_t>& outputs_shape_hash);
 
   std::unordered_map<hash_t, std::unordered_map<hash_t, uint32_t>> graph_cache_;
+
+  std::unordered_map<std::string, std::pair<uint32_t, std::vector<ge::TensorDesc>>> mlir_proto_cache_;
 };
 } // namespace native
 } // namespace at_npu

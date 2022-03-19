@@ -74,5 +74,14 @@ c10::optional<uint32_t> GraphCache::GetCacheGraphId(
   }
   return c10::nullopt;
 }
+
+c10::optional<MlirProtoCacheItem> GraphCache::GetMlirProtoCacheItem(const std::string &mlir_proto) {
+  auto iter = mlir_proto_cache_.find(mlir_proto);
+  if (iter != mlir_proto_cache_.end()) {
+    return iter->second;
+  } else {
+    return c10::nullopt;
+  }
+}
 } // namespace native
 } // namespace at_npu
