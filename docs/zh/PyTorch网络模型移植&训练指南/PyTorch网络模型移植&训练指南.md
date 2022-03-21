@@ -1,5 +1,3 @@
-
-
 # PyTorch网络模型移植&训练指南
 
 -   [概述](#概述md)
@@ -305,7 +303,7 @@ ResNet50模型用到的算子已经在昇腾AI处理器上支持。
    if __name__ == '__main__':
        ############## npu modify begin #############
        if 'npu' in CALCULATE_DEVICE:
-          torch.npu.set_device(CALCULATE_DEVICE)
+          torch_npu.npu.set_device(CALCULATE_DEVICE)
        ############## npu modify begin #############
        main()
    ```
@@ -425,7 +423,7 @@ ResNet50模型用到的算子已经在昇腾AI处理器上支持。
        # 代码中添加如下内容
        # 指定训练设备为昇腾AI处理器
        loc = 'npu:{}'.format(args.gpu)
-       torch.npu.set_device(loc)
+       torch_npu.npu.set_device(loc)
        # 计算用于训练的batch_size和workers
        args.batch_size = int(args.batch_size / ngpus_per_node)
        args.workers = int((args.workers + ngpus_per_node - 1) / ngpus_per_node)
@@ -972,7 +970,7 @@ Ascend平台提供了脚本转换工具使用户能通过命令行方式将训�
 
 ```
     CALCULATE_DEVICE = “npu:0”   
-    torch.npu.set_device(CALCULATE_DEVICE)   
+    torch_npu.npu.set_device(CALCULATE_DEVICE)   
     # 放到device的两种方法   
     model = model.npu() # 写法1
     model = model.to(CALCULATE_DEVICE) # 写法2
@@ -991,6 +989,7 @@ PyTorch分布式训练代码示例（部分代码省略）：
 
 ```
 import torch
+import torch_npu
 import torch.distributed as dist
 import torch.nn.parallel
 def main():
@@ -1026,28 +1025,28 @@ def main():
     </thead>
     <tbody><tr id="row2022164516340"><td class="cellrowborder" valign="top" width="43.43434343434344%" headers="mcps1.2.4.1.1 "><p id="p172214454341"><a name="p172214454341"></a><a name="p172214454341"></a>torch.cuda.is_available()</p>
     </td>
-    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p1222144515342"><a name="p1222144515342"></a><a name="p1222144515342"></a>torch.npu.is_available()</p>
+    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p1222144515342"><a name="p1222144515342"></a><a name="p1222144515342"></a>torch_npu.npu.is_available()</p>
     </td>
     <td class="cellrowborder" valign="top" width="14.411441144114413%" headers="mcps1.2.4.1.3 "><p id="p1222144553413"><a name="p1222144553413"></a><a name="p1222144553413"></a>判断当前环境上设备是否可用（不代表最后结果）。</p>
     </td>
     </tr>
     <tr id="row19221245203420"><td class="cellrowborder" valign="top" width="43.43434343434344%" headers="mcps1.2.4.1.1 "><p id="p1722124593416"><a name="p1722124593416"></a><a name="p1722124593416"></a>torch.cuda.current_device()</p>
     </td>
-    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p622184515348"><a name="p622184515348"></a><a name="p622184515348"></a>torch.npu.current_device()</p>
+    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p622184515348"><a name="p622184515348"></a><a name="p622184515348"></a>torch_npu.npu.current_device()</p>
     </td>
     <td class="cellrowborder" valign="top" width="14.411441144114413%" headers="mcps1.2.4.1.3 "><p id="p192214455345"><a name="p192214455345"></a><a name="p192214455345"></a>获取当前正在使用的device。</p>
     </td>
     </tr>
     <tr id="row822114455346"><td class="cellrowborder" valign="top" width="43.43434343434344%" headers="mcps1.2.4.1.1 "><p id="p1522111454345"><a name="p1522111454345"></a><a name="p1522111454345"></a>torch.cuda.device_count()</p>
     </td>
-    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p9506132713377"><a name="p9506132713377"></a><a name="p9506132713377"></a>torch.npu.device_count()</p>
+    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p9506132713377"><a name="p9506132713377"></a><a name="p9506132713377"></a>torch_npu.npu.device_count()</p>
     </td>
     <td class="cellrowborder" valign="top" width="14.411441144114413%" headers="mcps1.2.4.1.3 "><p id="p52211345183414"><a name="p52211345183414"></a><a name="p52211345183414"></a>获取当前环境上的设备数量。</p>
     </td>
     </tr>
     <tr id="row422124520348"><td class="cellrowborder" valign="top" width="43.43434343434344%" headers="mcps1.2.4.1.1 "><p id="p1322134593411"><a name="p1322134593411"></a><a name="p1322134593411"></a>torch.cuda.set_device()</p>
     </td>
-    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p7221645123417"><a name="p7221645123417"></a><a name="p7221645123417"></a>torch.npu.set_device()</p>
+    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p7221645123417"><a name="p7221645123417"></a><a name="p7221645123417"></a>torch_npu.npu.set_device()</p>
     </td>
     <td class="cellrowborder" valign="top" width="14.411441144114413%" headers="mcps1.2.4.1.3 "><p id="p922164543419"><a name="p922164543419"></a><a name="p922164543419"></a>设置当前正在使用的device。</p>
     </td>
@@ -1075,7 +1074,7 @@ def main():
     </tr>
     <tr id="row722110451342"><td class="cellrowborder" valign="top" width="43.43434343434344%" headers="mcps1.2.4.1.1 "><p id="p1222112451349"><a name="p1222112451349"></a><a name="p1222112451349"></a>torch.cuda.synchronize()</p>
     </td>
-    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p16222124503411"><a name="p16222124503411"></a><a name="p16222124503411"></a>torch.npu.synchronize()</p>
+    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p16222124503411"><a name="p16222124503411"></a><a name="p16222124503411"></a>torch_npu.npu.synchronize()</p>
     </td>
     <td class="cellrowborder" valign="top" width="14.411441144114413%" headers="mcps1.2.4.1.3 "><p id="p922264516347"><a name="p922264516347"></a><a name="p922264516347"></a>同步等待事件完成。</p>
     </td>
@@ -1089,28 +1088,28 @@ def main():
     </tr>
     <tr id="row1222104543416"><td class="cellrowborder" valign="top" width="43.43434343434344%" headers="mcps1.2.4.1.1 "><p id="p922284573412"><a name="p922284573412"></a><a name="p922284573412"></a>torch.cuda.Stream(device)</p>
     </td>
-    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p16222124512343"><a name="p16222124512343"></a><a name="p16222124512343"></a>torch.npu.Stream(device)</p>
+    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p16222124512343"><a name="p16222124512343"></a><a name="p16222124512343"></a>torch_npu.npu.Stream(device)</p>
     </td>
     <td class="cellrowborder" valign="top" width="14.411441144114413%" headers="mcps1.2.4.1.3 "><p id="p8222144583419"><a name="p8222144583419"></a><a name="p8222144583419"></a>生成一个stream对象。</p>
     </td>
     </tr>
     <tr id="row11579712134013"><td class="cellrowborder" valign="top" width="43.43434343434344%" headers="mcps1.2.4.1.1 "><p id="p45791812154016"><a name="p45791812154016"></a><a name="p45791812154016"></a>torch.cuda.stream(Stream)</p>
     </td>
-    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p7580151217409"><a name="p7580151217409"></a><a name="p7580151217409"></a>torch.npu.stream(Stream)</p>
+    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p7580151217409"><a name="p7580151217409"></a><a name="p7580151217409"></a>torch_npu.npu.stream(Stream)</p>
     </td>
     <td class="cellrowborder" valign="top" width="14.411441144114413%" headers="mcps1.2.4.1.3 "><p id="p1058019125401"><a name="p1058019125401"></a><a name="p1058019125401"></a>多用于作用域限定。</p>
     </td>
     </tr>
     <tr id="row117072156404"><td class="cellrowborder" valign="top" width="43.43434343434344%" headers="mcps1.2.4.1.1 "><p id="p137074157405"><a name="p137074157405"></a><a name="p137074157405"></a>torch.cuda.current_stream()</p>
     </td>
-    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p170741544012"><a name="p170741544012"></a><a name="p170741544012"></a>torch.npu.current_stream()</p>
+    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p170741544012"><a name="p170741544012"></a><a name="p170741544012"></a>torch_npu.npu.current_stream()</p>
     </td>
     <td class="cellrowborder" valign="top" width="14.411441144114413%" headers="mcps1.2.4.1.3 "><p id="p56119267579"><a name="p56119267579"></a><a name="p56119267579"></a>获取当前stream。</p>
     </td>
     </tr>
     <tr id="row13397184409"><td class="cellrowborder" valign="top" width="43.43434343434344%" headers="mcps1.2.4.1.1 "><p id="p14339181815400"><a name="p14339181815400"></a><a name="p14339181815400"></a>torch.cuda.default_stream()</p>
     </td>
-    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p203391182401"><a name="p203391182401"></a><a name="p203391182401"></a>torch.npu.default_stream()</p>
+    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p203391182401"><a name="p203391182401"></a><a name="p203391182401"></a>torch_npu.npu.default_stream()</p>
     </td>
     <td class="cellrowborder" valign="top" width="14.411441144114413%" headers="mcps1.2.4.1.3 "><p id="p15339101814018"><a name="p15339101814018"></a><a name="p15339101814018"></a>获取默认stream。</p>
     </td>
@@ -1133,7 +1132,7 @@ def main():
     </tr>
     <tr id="row851311373404"><td class="cellrowborder" valign="top" width="43.43434343434344%" headers="mcps1.2.4.1.1 "><p id="p1513737104012"><a name="p1513737104012"></a><a name="p1513737104012"></a>torch.cuda.Event()</p>
     </td>
-    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p11513837184012"><a name="p11513837184012"></a><a name="p11513837184012"></a>torch.npu.Event()</p>
+    <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p11513837184012"><a name="p11513837184012"></a><a name="p11513837184012"></a>torch_npu.npu.Event()</p>
     </td>
     <td class="cellrowborder" valign="top" width="14.411441144114413%" headers="mcps1.2.4.1.3 "><p id="p14513133754017"><a name="p14513133754017"></a><a name="p14513133754017"></a>返回某个设备上的事件。</p>
     </td>
@@ -1319,7 +1318,7 @@ Pytorch1.8.1版本的AMP，类似于Apex AMP的O1模式（动态 loss scale）�
 
 <h4 id="NPU上AMP的使用方法md">NPU上AMP的使用方法</h4>
 
-1. 模型从GPU适配到NPU时，需要修改代码torch.cuda.amp修改为torch.npu.amp。
+1. 模型从GPU适配到NPU时，需要将代码torch.cuda.amp修改为torch.npu.amp。
 2. 当前Pytroch1.8.1 AMP工具中GradScaler增加了dynamic选项（默认为True）,设置为False时，AMP能支持静态Loss Scale。
 
 <h4 id="注意事项md">注意事项</h4>
@@ -1471,6 +1470,7 @@ Pytorch1.8.1版本的AMP，类似于Apex AMP的O1模式（动态 loss scale）�
 
 
   3. 高级用法
+
     pytorch框架是单算子运行方式，本身无法区分step信息，若在with语句内执行了多个step，那么profiling得到的数据则是的多个step连在一起，从prof图上无法区分某个step的数据，因此为了区分step信息，提供高级接口，使用示例如下：
     ```
     option={"PROFILING_MODE":"true"}
@@ -1791,17 +1791,22 @@ Pytorch1.8.1版本的AMP，类似于Apex AMP的O1模式（动态 loss scale）�
 
 **框架瓶颈优化**<a name="section1391981014420"></a>
 
-1.  获取训练过程中算子信息OP\_INFO，参见[获取算子信息OP\_INFO](#采集训练过程相关数据md)。
-2.  分析OP\_INFO中算子的规格和调用关系，定位是否插入了多余的算子，重点关注transdata是否合理。
-3.  优化方案：通过指定部分算子初始化格式，对多余的格式转换算子进行消除。
-4.  在pytorch/torch/nn/modules/module.py中，在cast\_weight中指定算子初始化格式，如下图。
+1. 获取训练过程中算子信息OP\_INFO，参见[获取算子信息OP\_INFO](#采集训练过程相关数据md)。
 
-    ![](figures/指定算子初始化方式.png)
+2. 分析OP\_INFO中算子的规格和调用关系，定位是否插入了多余的算子，重点关注transdata是否合理。
+
+3. 优化方案：通过指定部分算子初始化格式，对多余的格式转换算子进行消除。
+
+4.  在pytorch/torch_npu/utils/module.py中，在cast\_weight中指定算子初始化格式，如下图。
+
+    ![指定算子初始化方式](D:\project_330\pytorch_api_2\docs\zh\PyTorch网络模型移植&训练指南\figures\指定算子初始化方式.png)
+
+    
 
     格式设置原则可参考如下规则：
-
-    -   Conv2D相关：Weight 可设置为FZ格式，如第424行。
-    -   Linear相关的参数，可设置为NZ格式，如第409行。
+    
+    -   Conv2D相关：Weight 可设置为FZ格式，如第106行。
+    -   Linear相关的参数，可设置为NZ格式，如第89行。
 
 **编译瓶颈优化**<a name="section148361506506"></a>
 
@@ -1925,34 +1930,35 @@ with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True�
 </thead>
 <tbody><tr id="row1449163011112"><td class="cellrowborder" valign="top" width="46.21462146214622%" headers="mcps1.1.4.1.1 "><p id="p138051838121113"><a name="p138051838121113"></a><a name="p138051838121113"></a>pairwise_iou</p>
 </td>
-<td class="cellrowborder" valign="top" width="25.292529252925295%" headers="mcps1.1.4.1.2 "><p id="p1080514386118"><a name="p1080514386118"></a><a name="p1080514386118"></a>torch.contrib.npu.optimized_lib</p>
+<td class="cellrowborder" valign="top" width="25.292529252925295%" headers="mcps1.1.4.1.2 "><p id="p1080514386118"><a name="p1080514386118"></a><a name="p1080514386118"></a>torch_npu.contrib</p>
 </td>
 <td class="cellrowborder" valign="top" width="28.49284928492849%" headers="mcps1.1.4.1.3 "><p id="p1480593811116"><a name="p1480593811116"></a><a name="p1480593811116"></a>计算两个目标框的IOU。</p>
 </td>
 </tr>
 <tr id="row174933013118"><td class="cellrowborder" valign="top" width="46.21462146214622%" headers="mcps1.1.4.1.1 "><p id="p1280513819113"><a name="p1280513819113"></a><a name="p1280513819113"></a>fast_rcnn_inference_single_image</p>
 </td>
-<td class="cellrowborder" valign="top" width="25.292529252925295%" headers="mcps1.1.4.1.2 "><p id="p198057389119"><a name="p198057389119"></a><a name="p198057389119"></a>torch.contrib.npu.optimized_lib</p>
+<td class="cellrowborder" valign="top" width="25.292529252925295%" headers="mcps1.1.4.1.2 "><p id="p198057389119"><a name="p198057389119"></a><a name="p198057389119"></a>torch_npu.contrib</p>
 </td>
 <td class="cellrowborder" valign="top" width="28.49284928492849%" headers="mcps1.1.4.1.3 "><p id="p118053381118"><a name="p118053381118"></a><a name="p118053381118"></a>Maskrcnn和Fasterrcnn模型的推理接口。</p>
 </td>
 </tr>
 <tr id="row349530141119"><td class="cellrowborder" valign="top" width="46.21462146214622%" headers="mcps1.1.4.1.1 "><p id="p2806538181110"><a name="p2806538181110"></a><a name="p2806538181110"></a>ChannelShuffle</p>
 </td>
-<td class="cellrowborder" valign="top" width="25.292529252925295%" headers="mcps1.1.4.1.2 "><p id="p48069388115"><a name="p48069388115"></a><a name="p48069388115"></a>torch.contrib.npu.optimized_lib</p>
+<td class="cellrowborder" valign="top" width="25.292529252925295%" headers="mcps1.1.4.1.2 "><p id="p48069388115"><a name="p48069388115"></a><a name="p48069388115"></a>torch_npu.contrib</p>
 </td>
 <td class="cellrowborder" valign="top" width="28.49284928492849%" headers="mcps1.1.4.1.3 "><p id="p5806123817112"><a name="p5806123817112"></a><a name="p5806123817112"></a>提供NPU亲和的channelshuffle操作，适用于shufflenetv2等模型。</p>
 </td>
 </tr>
 <tr id="row849203018111"><td class="cellrowborder" valign="top" width="46.21462146214622%" headers="mcps1.1.4.1.1 "><p id="p188062384116"><a name="p188062384116"></a><a name="p188062384116"></a>PreLoader</p>
 </td>
-<td class="cellrowborder" valign="top" width="25.292529252925295%" headers="mcps1.1.4.1.2 "><p id="p6806938111113"><a name="p6806938111113"></a><a name="p6806938111113"></a>torch.contrib.npu.optimized_lib</p>
+<td class="cellrowborder" valign="top" width="25.292529252925295%" headers="mcps1.1.4.1.2 "><p id="p6806938111113"><a name="p6806938111113"></a><a name="p6806938111113"></a>torch_npu.contrib</p>
 </td>
 <td class="cellrowborder" valign="top" width="28.49284928492849%" headers="mcps1.1.4.1.3 "><p id="p14806103861118"><a name="p14806103861118"></a><a name="p14806103861118"></a>提供针对昇腾AI处理器加速的数据加载方法。</p>
 </td>
 </tr>
 </tbody>
 </table>
+
 
 >![](public_sys-resources/icon-note.gif) **说明：** 
 >该部分调优内容会随着版本不断增强和更新，请以实际PyTorch版本中对应路径下的内容为准。
@@ -3038,46 +3044,47 @@ Python侧优化主要是通过一些同等语义的修改，使网络在NPU上�
 
 在模型中遇到问题时，使用整网复现问题成本较大，可以构建测试用例来复现精度或性能问题，便于定位解决。构建测试用例一般有如下两种方式。单算子dump方法请参见[单算子dump方法](#单算子dump方法md)。
 
-1.  单算子测试用例构建，直接调用该算子即可复现错误场景。
+1. 单算子测试用例构建，直接调用该算子即可复现错误场景。
 
-    例如构建max算子的单算子样例如下：
+   例如构建max算子的单算子样例如下：
 
-    ```
-    import torch
-    import copy
-    from torch.testing._internal.common_utils import TestCase, run_tests 
-    class TestMax(TestCase):    
-        def cpu_op_exec(self, input1):
-            # 调用算子 
-            output = torch.max(input1)
-            output = output.to('cpu')
-            output = output.numpy()
-            return output
-    
-        def npu_op_exec(self, input1):
-            # 调用对应npu算子 
-            output = torch.max(input1)
-            return output
-    
-        def test_max(self):
-            input = torch.randn(10,20))
-            input = input.to(torch.int64)   # 数据dtype转换
-            input_cpu = copy.deepcopy(input)
-            input_npu = copy.deepcopy(input).npu()
-    
-            output_cpu = self.cpu_op_exec(input_cpu)
-            output_npu = self.npu_op_exec(input_npu)
-    
-            # 比较cpu和npu的计算结果，prec为允许误差
-            self.assertEqual(output_cpu, output_npu, prec = 1e-4) 
-    
-    if __name__ == '__main__':
-        run_tests()
-    ```
+   ```
+   import torch
+   import torch_npu
+   import copy
+   from torch.testing._internal.common_utils import TestCase, run_tests 
+   class TestMax(TestCase):    
+       def cpu_op_exec(self, input1):
+           # 调用算子 
+           output = torch.max(input1)
+           output = output.to('cpu')
+           output = output.numpy()
+           return output
+   
+       def npu_op_exec(self, input1):
+           # 调用对应npu算子 
+           output = torch.max(input1)
+           return output
+   
+       def test_max(self):
+           input = torch.randn(10,20))
+           input = input.to(torch.int64)   # 数据dtype转换
+           input_cpu = copy.deepcopy(input)
+           input_npu = copy.deepcopy(input).npu()
+   
+           output_cpu = self.cpu_op_exec(input_cpu)
+           output_npu = self.npu_op_exec(input_npu)
+   
+           # 比较cpu和npu的计算结果，prec为允许误差
+           self.assertEqual(output_cpu, output_npu, prec = 1e-4) 
+   
+   if __name__ == '__main__':
+       run_tests()
+   ```
 
-    >![](public_sys-resources/icon-note.gif) **说明：** 
-    >-   运行上述代码，如果发现报错信息与模型中的max算子报错信息相同，则说明单算子测试用例构建成功。
-    >-   假设注释掉输入数据dtype转换代码，发现测试用例无报错，则可以说明在输入参数为torch.int64时，max算子在npu上报错。
+   >![](public_sys-resources/icon-note.gif) **说明：** 
+   >-   运行上述代码，如果发现报错信息与模型中的max算子报错信息相同，则说明单算子测试用例构建成功。
+   >-   假设注释掉输入数据dtype转换代码，发现测试用例无报错，则可以说明在输入参数为torch.int64时，max算子在npu上报错。
 
 2.  基于上下文的单算子测试用例构建。
 
@@ -3085,6 +3092,7 @@ Python侧优化主要是通过一些同等语义的修改，使网络在NPU上�
 
     ```
     import torch
+    import torch_npu
     import copy
     from torch.testing._internal.common_utils import TestCase, run_tests 
     
@@ -3115,7 +3123,7 @@ Python侧优化主要是通过一些同等语义的修改，使网络在NPU上�
             cpuout = out
     
             # 3 to NPU 运行，将model和input_tensor放到NPU运行
-            torch.npu.set_device("npu:0") # 一般先set_device设定运行卡
+            torch_npu.npu.set_device("npu:0") # 一般先set_device设定运行卡
             model_npu = Model(in_channels=16).npu()
             input_tensor_npu= copy.deepcopy(input_tensor).npu()
             out = model_npu(input_tensor_npu)
@@ -3138,7 +3146,7 @@ Python侧优化主要是通过一些同等语义的修改，使网络在NPU上�
 
 ```
 import torch
-torch.npu.set_device("npu:0")
+torch_npu.npu.set_device("npu:0")
 torch.npu.init_dump()
 torch.npu.set_dump("/home/HwHiAiUser/dump.json")   # "/home/HwHiAiUser/dump.json"为配置文件路径，用户自行配置
 a = torch.tensor([2, 2]).to("npu:0")
@@ -3586,7 +3594,7 @@ def test_npu():
 
 if __name__ == "__main__":
     test_cpu()
-    torch.npu.set_device(f"{npu}:1")
+    torch_npu.npu.set_device(f"{npu}:1")
     test_npu()
 ```
 
@@ -3604,7 +3612,7 @@ if __name__ == "__main__":
 
 ```
 if __name__ == "__main__":
-    torch.npu.set_device(f"{npu}:1")
+    torch_npu.npu.set_device(f"{npu}:1")
     test_cpu()
     test_npu()
 ```
