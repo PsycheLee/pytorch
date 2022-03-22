@@ -40,9 +40,9 @@ at::Tensor& arange_out_npu_nocheck(
     at::Scalar step) {
   OpCommand cmd;
   cmd.Name("Range")
-     .Input(start, result.scalar_type())
-     .Input(end, result.scalar_type())
-     .Input(step, result.scalar_type())
+     .Input(start, result.scalar_type(), CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
+     .Input(end, result.scalar_type(), CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
+     .Input(step, result.scalar_type(), CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
      .Output(result)
      .Run();
 
@@ -58,13 +58,10 @@ at::Tensor NPUNativeFunctions::arange(
     c10::optional<at::Device> device_opt,
     c10::optional<bool> pin_memory_opt) {
 
-  auto device = device_or_default(device_opt);
-  at::TensorOptions option;
-  option = option.dtype(dtype_opt)
-                 .layout(layout_opt)
-                 .device(device)
-                 .pinned_memory(pin_memory_opt);
-
+  c10::TensorOptions option = c10::TensorOptions().dtype(dtype_opt)
+                                                       .device(device)
+                                                       .layout(layout_opt)
+                                                       .pinned_memory(pin_memory_opt);
   float start_value = CalcuOpUtil::get_scalar_float_value(start);
   float end_value = CalcuOpUtil::get_scalar_float_value(end);
   float step_value = CalcuOpUtil::get_scalar_float_value(step);
