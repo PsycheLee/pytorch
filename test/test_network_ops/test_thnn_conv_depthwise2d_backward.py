@@ -15,9 +15,9 @@
 # limitations under the License.
 
 import torch
-import torch_npu
 import numpy as np
 import torch.nn as nn
+import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
@@ -41,7 +41,7 @@ class TestThnnConvDepthwise2d(TestCase):
         input1.register_hook(lambda grad: self.get_input_grad(grad))
 
         bias1 = False
-        if bias != None:
+        if bias is not None:
             bias1 = True
 
         m1 = nn.Conv2d(in_channels, out_channels, kernel_size, stride, padding, dilation, bias=bias1,
@@ -54,22 +54,22 @@ class TestThnnConvDepthwise2d(TestCase):
 
         return cpuOutput
 
-    def op_exec_npu(self, input1, weight, in_channels, out_channels, kernel_size, padding=0, stride=1, dilation=1,
+    def op_exec_npu(self, input2, weight, in_channels, out_channels, kernel_size, padding=0, stride=1, dilation=1,
                     bias=True):
-        weight1 = weight
-        input1.requires_grad = True
-        input1.register_hook(lambda grad: self.get_input_grad(grad))
+        weight2 = weight
+        input2.requires_grad = True
+        input2.register_hook(lambda grad: self.get_input_grad(grad))
 
-        bias1 = False
-        if bias != None:
-            bias1 = True
+        bias2 = False
+        if bias is not None:
+            bias2 = True
 
-        m1 = nn.Conv2d(in_channels, out_channels, kernel_size, stride, padding, dilation, bias=bias1,
+        m2 = nn.Conv2d(in_channels, out_channels, kernel_size, stride, padding, dilation, bias=bias2,
                        groups=in_channels)
-        m1.weight.data = weight1
-        m1.weight.register_hook(lambda grad: self.get_weight_grad(grad))
-        m1 = m1.to("npu")
-        npuOutput = m1(input1)
+        m2.weight.data = weight2
+        m2.weight.register_hook(lambda grad: self.get_weight_grad(grad))
+        m2 = m2.to("npu")
+        npuOutput = m2(input2)
         npuOutput = npuOutput.to("cpu")
         tmp = torch.ones_like(npuOutput)
         npuOutput.backward(tmp)
