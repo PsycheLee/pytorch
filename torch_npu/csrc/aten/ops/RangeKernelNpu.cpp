@@ -55,13 +55,11 @@ at::Tensor NPUNativeFunctions::range(
     c10::optional<at::Layout> layout_opt,
     c10::optional<at::Device> device_opt,
     c10::optional<bool> pin_memory_opt) {
-  auto device = device_or_default(device_opt);
-  c10::TensorOptions option;
-  option = option.dtype(dtype_opt)
-                 .device(device)
-                 .layout(layout_opt)
-                 .pinned_memory(pin_memory_opt);
-  return at::range(start, end, 1, option);
+  c10::TensorOptions options = c10::TensorOptions().dtype(dtype_opt)
+                                                       .device(device_opt)
+                                                       .layout(layout_opt)
+                                                       .pinned_memory(pin_memory_opt);
+  return at::range(start, end, 1, options);
 }
 
 at::Tensor NPUNativeFunctions::range(
@@ -72,12 +70,10 @@ at::Tensor NPUNativeFunctions::range(
     c10::optional<at::Layout> layout_opt,
     c10::optional<at::Device> device_opt,
     c10::optional<bool> pin_memory_opt) {
-  auto device = device_or_default(device_opt);
-  c10::TensorOptions option;
-  option = option.dtype(dtype_opt)
-                 .device(device)
-                 .layout(layout_opt)
-                 .pinned_memory(pin_memory_opt);
+  c10::TensorOptions options = c10::TensorOptions().dtype(dtype_opt)
+                                                       .device(device)
+                                                       .layout(layout_opt)
+                                                       .pinned_memory(pin_memory_opt);
 
   float start_value = CalcuOpUtil::get_scalar_float_value(start);
   float end_value = CalcuOpUtil::get_scalar_float_value(end);
@@ -88,7 +84,7 @@ at::Tensor NPUNativeFunctions::range(
       "upper bound and larger bound inconsistent with step sign");
 
   auto outputSize = range_npu_output_size(start_value, end_value, step_value);
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(outputSize, option, ACL_FORMAT_NCHW);
+  at::Tensor result = OpPreparation::ApplyTensorWithFormat(outputSize, options, ACL_FORMAT_NCHW);
   return range_out_nocheck(start, end, step, result);
 }
 
