@@ -79,7 +79,6 @@ __all__ = [
 # We currently provide complex support to the distributed API by viewing
 # complex tensors as real (torch.view_as_real), meaning that calling
 # these unsupported ops will return garbage values rather than error out.
-# (e.g. max(2+3i, 3+2i) = 3+3i)
 # We'd like calls to unsupported ops to error out accordingly,
 # rather than returning garbage values.
 def supports_complex(reduceOp: ReduceOp) -> bool:
@@ -516,14 +515,8 @@ def init_process_group(backend,
                 "are ignored since they are assigned by the "
                 "MPI runtime.".format(world_size, rank))
 
-        _update_default_pg(_new_process_group_helper(
-            -1,
-            -1,
-            [],
-            Backend.MPI,
-            None,
-            group_name=group_name,
-            timeout=timeout))
+        _update_default_pg(_new_process_group_helper(-1, -1, [], Backend.MPI, None, group_name=group_name,
+                           timeout=timeout))
     else:
         # backward compatible API
         if store is None:
@@ -533,14 +526,8 @@ def init_process_group(backend,
             store, rank, world_size = next(rendezvous_iterator)
             store.set_timeout(timeout)
 
-        _update_default_pg(_new_process_group_helper(
-            world_size,
-            rank,
-            [],
-            backend,
-            store,
-            group_name=group_name,
-            timeout=timeout))
+        _update_default_pg(_new_process_group_helper(world_size, rank, [],
+                           backend, store, group_name=group_name, timeout=timeout))
 
     _pg_group_ranks[GroupMember.WORLD] = {i: i for i in range(GroupMember.WORLD.size())}  # type: ignore
     _backend = _pg_map[GroupMember.WORLD][0]  # type: ignore
@@ -557,13 +544,9 @@ def init_process_group(backend,
         # default devices and messes up NCCL internal state.
         _store_based_barrier(rank, store, timeout)
 
-def _new_process_group_helper(world_size,
-                              rank,
-                              group_ranks,
-                              backend,
-                              store,
-                              group_name=None,
-                              timeout=default_pg_timeout):
+
+def _new_process_group_helper(world_size, rank, group_ranks, backend,
+                              store, group_name=None, timeout=default_pg_timeout):
     """
     Create a new distributed process group.
 
@@ -618,40 +601,25 @@ def _new_process_group_helper(world_size,
         prefix_store = PrefixStore(group_name, store)
 
         if backend == Backend.GLOO:
-            pg = ProcessGroupGloo(
-                prefix_store,
-                rank,
-                world_size,
-                timeout=timeout)
+            pg = ProcessGroupGloo(prefix_store, rank, world_size, timeout=timeout)
             _pg_map[pg] = (Backend.GLOO, store)
             _pg_names[pg] = group_name
         elif backend == Backend.NCCL:
             if not is_nccl_available():
                 raise RuntimeError("Distributed package doesn't have NCCL "
                                    "built in")
-            pg = ProcessGroupNCCL(
-                prefix_store,
-                rank,
-                world_size,
-                timeout)
+            pg = ProcessGroupNCCL(prefix_store, rank, world_size, timeout)
             _pg_map[pg] = (Backend.NCCL, store)
             _pg_names[pg] = group_name
         elif backend == Backend.HCCL:
             if not is_hccl_available():
                 raise RuntimeError("Distributed package doesn't have HCCL "
                                    "built in")
-            pg = ProcessGroupHCCL(
-                prefix_store,
-                rank,
-                world_size)
+            pg = ProcessGroupHCCL(prefix_store, rank, world_size)
             _pg_map[pg] = (Backend.HCCL, store)
             _pg_names[pg] = group_name
         else:
-            pg = getattr(Backend, backend.upper())(
-                prefix_store,
-                rank,
-                world_size,
-                timeout)
+            pg = getattr(Backend, backend.upper())(prefix_store, rank, world_size, timeout)
             _pg_map[pg] = (backend, store)
             _pg_names[pg] = group_name
 
@@ -807,7 +775,7 @@ def irecv(tensor,
     """
     _check_single_tensor(tensor, "tensor")
     if _rank_not_in_group(group):
-        return
+        return None
 
     if group is None or group is GroupMember.WORLD:
         pg = _get_default_group()
@@ -841,7 +809,7 @@ def send(tensor,
     """
     _check_single_tensor(tensor, "tensor")
     if _rank_not_in_group(group):
-        return
+        return None
 
     if group is None or group is GroupMember.WORLD:
         default_pg = _get_default_group()
@@ -1015,7 +983,7 @@ def broadcast(tensor,
     """
     _check_single_tensor(tensor, "tensor")
     if _rank_not_in_group(group):
-        return
+        return None
 
     opts = BroadcastOptions()
     opts.rootRank = src
@@ -1086,7 +1054,7 @@ def all_reduce(tensor,
     """
     _check_single_tensor(tensor, "tensor")
     if _rank_not_in_group(group):
-        return
+        return None
 
     if tensor.is_complex():
         if not supports_complex(op):
@@ -1145,7 +1113,7 @@ def all_reduce_coalesced(tensors,
     """
     _check_tensor_list(tensors, "tensor")
     if _rank_not_in_group(group):
-        return
+        return None
 
     if any([t.is_complex() for t in tensors]) and not supports_complex(op):
         raise RuntimeError(f"all_reduce does not support {op} on complex tensors")
@@ -1194,7 +1162,7 @@ def reduce(tensor,
     """
     _check_single_tensor(tensor, "tensor")
     if _rank_not_in_group(group):
-        return
+        return None
 
     opts = ReduceOptions()
     opts.reduceOp = op
@@ -1268,7 +1236,7 @@ def all_gather(tensor_list,
     _check_tensor_list(tensor_list, "tensor_list")
     _check_single_tensor(tensor, "tensor")
     if _rank_not_in_group(group):
-        return
+        return None
 
     tensor_list = [t if not t.is_complex() else torch.view_as_real(t) for t in tensor_list]
     tensor = tensor if not tensor.is_complex() else torch.view_as_real(tensor)
@@ -1334,7 +1302,7 @@ def all_gather_coalesced(output_tensor_lists,
     # We only check basic compatibility with C++ params here, C++ code will
     # do shape and type checking.
     if _rank_not_in_group(group):
-        return
+        return None
     _check_tensor_list(input_tensor_list, "tensor_list")
     if not isinstance(output_tensor_lists, list):
         raise RuntimeError("Invalid function argument: "
@@ -1402,7 +1370,7 @@ def gather(tensor,
         gather_list = []
 
     if _rank_not_in_group(group):
-        return
+        return None
 
     my_rank = get_rank()
     _validate_output_list_for_rank(my_rank, dst, gather_list)
@@ -1460,7 +1428,7 @@ def scatter(tensor,
         scatter_list = []
 
     if _rank_not_in_group(group):
-        return
+        return None
 
     my_rank = get_rank()
     if src == my_rank:
@@ -1516,7 +1484,7 @@ def reduce_scatter(output,
     _check_single_tensor(output, "output")
     _check_tensor_list(input_list, "input_list")
     if _rank_not_in_group(group):
-        return
+        return None
 
     opts = ReduceScatterOptions()
     opts.reduceOp = op
@@ -1610,7 +1578,7 @@ def all_to_all_single(output_tensor,
         tensor([ 5, 17, 18, 24, 36])                                     # Rank 3
     """
     if _rank_not_in_group(group):
-        return
+        return None
 
     opts = AllToAllOptions()
     _check_single_tensor(output_tensor, "output")
@@ -1704,7 +1672,7 @@ def all_to_all(output_tensor_list,
         [tensor([5]), tensor([17, 18]), tensor([24]), tensor([36])]                  # Rank 3
     """
     if _rank_not_in_group(group):
-        return
+        return None
 
     opts = AllToAllOptions()
     _check_tensor_list(output_tensor_list, "output_tensor_list")
@@ -1745,7 +1713,7 @@ def barrier(group=GroupMember.WORLD,
         None, if not async_op or if not part of the group
     """
     if _rank_not_in_group(group):
-        return
+        return None
 
     opts = BarrierOptions()
     if device_ids is not None:
