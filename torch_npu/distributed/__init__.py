@@ -8,6 +8,7 @@ from torch_npu._C._distributed_c10d import (
     _set_construction_logging_data,
     _get_ddp_logging_data
 )
+import torch_npu
 from .distributed_c10d import Group as group
 from .distributed_c10d import (
     _backend, Backend, GroupMember, is_hccl_available, is_initialized, get_backend,
@@ -16,8 +17,6 @@ from .distributed_c10d import (
     reduce, all_gather, all_gather_coalesced, gather, scatter, reduce_scatter,
     all_to_all_single, all_to_all, barrier, new_group, ProcessGroupHCCL
 )
-
-import torch_npu
 
 
 __all__ = [
