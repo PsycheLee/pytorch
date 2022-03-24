@@ -775,7 +775,7 @@ def isend(tensor,
     """
     _check_single_tensor(tensor, "tensor")
     if _rank_not_in_group(group):
-        return
+        return None
 
     if group is None or group is GroupMember.WORLD:
         default_pg = _get_default_group()
