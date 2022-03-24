@@ -91,7 +91,6 @@ class TestNpu(TestCase):
                 return torch.npu.FloatTensor(*size)
 
         def assert_change(comp=1, empty_cache=False, reset_peak=False):
-            # comp > 0: increased, comp = 0: equal, comp < 0: decreased
             new_m = torch_npu.npu.memory_allocated(device)
             new_max_m = torch_npu.npu.max_memory_allocated(device)
             if comp > 0:
