@@ -561,12 +561,10 @@ def _new_process_group_helper(world_size, rank, group_ranks, backend, store, gro
         _group_count += 1
 
     if group_name in _pg_names.values():
-        raise RuntimeError("The specified group name has already been "
-                           "created, please use a different group name")
+        raise RuntimeError("The specified group name has already been created, please use a different group name")
 
     if not isinstance(timeout, timedelta):
-        raise RuntimeError("Expected timeout argument to be of type"
-                           "datetime.timedelta")
+        raise RuntimeError("Expected timeout argument to be of type datetime.timedelta")
 
     # The list of group ranks is empty if we're creating the default group.
     is_default_group = (len(group_ranks) == 0)
@@ -575,10 +573,9 @@ def _new_process_group_helper(world_size, rank, group_ranks, backend, store, gro
     pg: Union[ProcessGroupGloo, ProcessGroupMPI, ProcessGroupNCCL, ProcessGroupHCCL]
     if backend == Backend.MPI:
         if not is_mpi_available():
-            raise RuntimeError(
-                "Distributed package doesn't have MPI built in."
-                " MPI is only included if you build PyTorch from"
-                " source on a host that has MPI installed.")
+            raise RuntimeError("Distributed package doesn't have MPI built in."
+                               " MPI is only included if you build PyTorch from"
+                               " source on a host that has MPI installed.")
         pg = ProcessGroupMPI.create(group_ranks)
         if not pg:
             return GroupMember.NON_GROUP_MEMBER
@@ -602,19 +599,14 @@ def _new_process_group_helper(world_size, rank, group_ranks, backend, store, gro
             _pg_names[pg] = group_name
         elif backend == Backend.NCCL:
             if not is_nccl_available():
-                raise RuntimeError("Distributed package doesn't have NCCL "
-                                   "built in")
+                raise RuntimeError("Distributed package doesn't have NCCL built in")
             pg = ProcessGroupNCCL(prefix_store, rank, world_size, timeout)
             _pg_map[pg] = (Backend.NCCL, store)
             _pg_names[pg] = group_name
         elif backend == Backend.HCCL:
             if not is_hccl_available():
-                raise RuntimeError("Distributed package doesn't have HCCL "
-                                   "built in")
-            pg = ProcessGroupHCCL(
-                prefix_store,
-                rank,
-                world_size)
+                raise RuntimeError("Distributed package doesn't have HCCL built in")
+            pg = ProcessGroupHCCL(prefix_store, rank, world_size)
             _pg_map[pg] = (Backend.HCCL, store)
             _pg_names[pg] = group_name
         else:

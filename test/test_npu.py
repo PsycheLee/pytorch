@@ -200,7 +200,7 @@ class TestNpu(TestCase):
             self.assertEqual(torch_npu.npu.memory_allocated(device), m0)
 
         change_by_tensor()
-        
+
         # test empty_cache and reset_peak
         assert_change(0, empty_cache=True)
         assert_change(0, reset_peak=True)
