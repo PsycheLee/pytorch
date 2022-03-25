@@ -1,4 +1,22 @@
+from torch_npu._C._distributed_c10d import (
+    Reducer,
+    _DEFAULT_FIRST_BUCKET_BYTES,
+    _register_comm_hook,
+    _register_builtin_comm_hook,
+    _broadcast_coalesced,
+    _compute_bucket_assignment_by_size,
+    _set_construction_logging_data,
+    _get_ddp_logging_data
+)
 import torch_npu
+from .distributed_c10d import Group as group
+from .distributed_c10d import (
+    _backend, Backend, GroupMember, is_hccl_available, is_initialized, get_backend,
+    init_process_group, destroy_process_group, get_rank, get_world_size, isend,
+    irecv, send, recv, P2POp, batch_isend_irecv, broadcast, all_reduce, all_reduce_coalesced,
+    reduce, all_gather, all_gather_coalesced, gather, scatter, reduce_scatter,
+    all_to_all_single, all_to_all, barrier, new_group, ProcessGroupHCCL
+)
 
 
 __all__ = [
@@ -28,22 +46,3 @@ def is_available():
 if is_available() and not torch_npu._C._c10d_init():
     raise RuntimeError("Failed to initialize torch_npu.distributed")
 
-
-from torch_npu._C._distributed_c10d import (
-    Reducer,
-    _DEFAULT_FIRST_BUCKET_BYTES,
-    _register_comm_hook,
-    _register_builtin_comm_hook, 
-    _broadcast_coalesced,
-    _compute_bucket_assignment_by_size,
-    _set_construction_logging_data,
-    _get_ddp_logging_data
-)
-from .distributed_c10d import Group as group
-from .distributed_c10d import (
-    _backend, Backend, GroupMember, is_hccl_available, is_initialized, get_backend,
-    init_process_group, destroy_process_group, get_rank, get_world_size, isend,
-    irecv, send, recv, P2POp, batch_isend_irecv, broadcast, all_reduce, all_reduce_coalesced,
-    reduce, all_gather, all_gather_coalesced, gather, scatter, reduce_scatter,
-    all_to_all_single, all_to_all, barrier, new_group, ProcessGroupHCCL
-)
