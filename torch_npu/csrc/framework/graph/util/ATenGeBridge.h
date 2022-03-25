@@ -32,24 +32,54 @@ using c10::npu::graph::NodePtr;
 
 class ATenGeBridge {
 public:
-  static ge::DataType GetGeDType(c10::ScalarType type);
-
-  static ge::DataType GetGeDType(caffe2::TypeMeta type_meta);
-
-  static ge::DataType GetGeDType(const std::string& real_dtype);
-
-  static ge::Shape GetGeShape(c10::ArrayRef<int64_t> vec);
 
   static ge::TensorDesc InferGeTenosrDesc(
-      const c10::NPUStorageDesc& storage_desc,
-      const c10::optional<std::string>& real_dtype,
+      const c10::NPUStorageDesc &storage_desc,
+      const c10::optional<std::string> &real_dtype,
       bool is_op_desc = false);
 
   static void CheckAndBuildGeOpForNode(NodePtr node);
 
+  /**
+   * Used for Make Inputs For Ge Graph API
+   *
+   * @param aten_tensors
+   *    ALl aten tensors must have same backend
+   *    Only support cpu or npu backend
+   *    Only support contiguous tensor
+   * @return ge Tensor with at tensor shape, data type, storage address and FORMAT_ND
+   */
+  static std::vector<ge::Tensor> MakeGeTensorFromATenTensor(const std::vector<at::Tensor> &aten_tensors);
+
+  /**
+   * Used for Make the return value of Ge Graph API back to ATen tensor
+   *
+   * @param ge_tensors constructed by ge::session::RunGraph
+   * @return ATen tensors with cpu backend
+   */
+  static std::vector<at::Tensor> MakeATenTensorFromGeTensor(std::vector<ge::Tensor> &ge_tensors);
+
+  /**
+   * Make ATen Tensor with npu backend from given ge::TensorDesc
+   * @param ge_tensor_desc
+   * @return ATen Tensor with npu backend
+   */
+  static std::vector<at::Tensor> MakeATenTensorFromGeTensorDesc(const std::vector<ge::TensorDesc> &ge_tensor_desc);
+
 private:
-  template <typename T>
-  static T TryToGetAnyValue(const c10::any& any_val) {
+
+  static ge::DataType GetGeDType(c10::ScalarType type);
+
+  static ge::DataType GetGeDType(caffe2::TypeMeta type_meta);
+
+  static ge::DataType GetGeDType(const std::string &real_dtype);
+
+  static at::ScalarType GetScalarType(const ge::DataType &ge_dtype);
+
+  static ge::Shape GetGeShape(c10::ArrayRef<int64_t> vec);
+
+  template<typename T>
+  static T TryToGetAnyValue(const c10::any &any_val) {
     T val;
     try {
       val = c10::any_cast<T>(any_val);
@@ -59,23 +89,23 @@ private:
     return val;
   }
 
-  template <typename ConstType>
+  template<typename ConstType>
   static void SetGeOpConstInput(
-      const c10::any& const_input,
+      const c10::any &const_input,
       ge::OperatorPtr ge_op);
 
   static void SetSensitiveFormat(
-      const c10::any& sensitive_format,
+      const c10::any &sensitive_format,
       ge::OperatorPtr ge_op,
       NodeExtInfoType ext_type);
 
   static void PorcessDynamicInputReg(
       NodePtr node,
-      ge::OperatorPtr& ge_op,
+      ge::OperatorPtr &ge_op,
       std::string op_name);
 
-  template <typename AttrType>
-  static void SetGeOpAttr(const c10::any& attr_val, ge::OperatorPtr ge_op) {
+  template<typename AttrType>
+  static void SetGeOpAttr(const c10::any &attr_val, ge::OperatorPtr ge_op) {
     AttrType attr = TryToGetAnyValue<AttrType>(attr_val);
     ge_op->SetAttr(attr.first.c_str(), attr.second);
   }

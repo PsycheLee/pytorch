@@ -15,7 +15,8 @@
 // limitations under the License.
 
 #pragma once
-#include "torch_npu/csrc/framework/graph/cache/GraphCacher.h"
+
+#include <ATen/ATen.h>
 #include <c10/core/StorageImpl.h>
 #include <c10/macros/Export.h>
 #include <c10/npu/NPUGraph.h>
@@ -29,6 +30,9 @@
 #include <third_party/acl/inc/ge/ge_api.h>
 
 #include <vector>
+#include "torch_npu/csrc/framework/graph/cache/GraphCacher.h"
+
+void THNPGraph_init(PyObject *module);
 
 namespace at_npu {
 namespace native {
@@ -53,7 +57,19 @@ public:
   GraphExecutor& operator=(GraphExecutor&&) = delete;
   ~GraphExecutor() = default;
 
+ /**
+  *
+  * @param inputs cpu tensors or npu tensors
+  * @param mlir_hlo mhlo proto
+  * @param is_async
+  * @return cpu tensors or npu tensors depend on is_async
+  */
+  std::vector<at::Tensor> RunGraphFromMHLO(std::vector<at::Tensor> &inputs,
+                                           const std::string& mlir_hlo,
+                                           bool is_async);
+
   void ConstructAndExecuteGraph();
+
 
   static GraphExecutor& GetInstance() {
     static GraphExecutor instance;

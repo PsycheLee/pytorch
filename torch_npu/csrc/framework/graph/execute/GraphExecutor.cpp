@@ -26,6 +26,7 @@
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/framework/graph/scalar/ScalarMemoryOps.h"
 #include <third_party/acl/inc/op_proto/array_ops.h>
+//#include <third_party/ascend-mlir/ascend/tools/ascend-excute/ascend_parser.h>
 
 #include <stack>
 
@@ -52,6 +53,67 @@ static ge::Tensor MakeGeTensor(
 } // namespace
 
 uint32_t GraphExecutor::graph_id = 0;
+
+std::vector<at::Tensor> GraphExecutor::RunGraphFromMHLO(std::vector<at::Tensor> &aten_inputs,
+                                                        const std::string &mlir_hlo,
+                                                        bool is_async) {
+  std::vector<at::Tensor> ret;
+  if(aten_inputs.empty() || mlir_hlo.empty()) {
+    TORCH_WARN("RunGraphFromMHLO has no inputs or has empty mlir hlo proto");
+    return ret;
+  }
+  if(session_ == nullptr) {
+    int cur_device = 0;
+    C10_NPU_CHECK(aclrtGetDevice(&cur_device));
+    init_device_id_ = cur_device;
+    Init();
+  }
+  uint32_t cur_graph_id;
+  std::vector<ge::TensorDesc> outputs_desc;
+  auto mlir_cache = cacher_.GetMlirProtoCacheItem(mlir_hlo);
+  if(mlir_cache.has_value()) {
+    cur_graph_id = mlir_cache.value().first;
+    outputs_desc = mlir_cache.value().second;
+  } else {
+    ge::Graph graph(kPytorchGraphName);
+    graph_id++;
+    cur_graph_id = graph_id;
+//  TORCH_CHECK(AscendMhloParser(mlir_hlo.c_str(), graph, outputs_desc) == 0, "Parse graph failed.");
+    TORCH_CHECK(session_->AddGraph(cur_graph_id, graph) == 0, "Add graph failed.");
+    cacher_.AddMlirProtoCacheItem(mlir_hlo, cur_graph_id, outputs_desc);
+  }
+
+  bool input_is_cpu = aten_inputs.front().is_cpu();
+
+  std::vector<ge::Tensor> graph_inputs;
+  std::vector<ge::Tensor> graph_outputs;
+
+  auto InnerRunAsync = [&](){
+    graph_inputs = ATenGeBridge::MakeGeTensorFromATenTensor(aten_inputs);
+    ret = ATenGeBridge::MakeATenTensorFromGeTensorDesc(outputs_desc);
+    graph_outputs = ATenGeBridge::MakeGeTensorFromATenTensor(ret);
+    aclrtStream cal_stream = const_cast<aclrtStream>(c10::npu::getCurrentNPUStream().stream());
+    TORCH_CHECK(session_->RunGraphWithStreamAsync(cur_graph_id, cal_stream, graph_inputs, graph_outputs) == 0,
+                "RunGraphWithStreamAsync failed")
+  };
+  if(!is_async) {
+    if(input_is_cpu) {
+      graph_inputs = ATenGeBridge::MakeGeTensorFromATenTensor(aten_inputs);
+      TORCH_CHECK(session_->RunGraph(cur_graph_id, graph_inputs, graph_outputs) == 0, "RunGraph failed")
+      ret = ATenGeBridge::MakeATenTensorFromGeTensor(graph_outputs);
+    } else {
+      InnerRunAsync();
+      c10::npu::npuSynchronizeDevice();
+    }
+  } else {
+    if(input_is_cpu) {
+      AT_ERROR("Do not support Run input tensors with cpu backend async");
+    } else {
+      InnerRunAsync();
+    }
+  }
+  return ret;
+}
 
 void GraphExecutor::RunGraph(
     uint32_t graph_id,
@@ -156,7 +218,7 @@ void GraphExecutor::Init() {
 //  }
 
   config["ge.session_device_id"] = ge::AscendString(device_id.data());
-  config["ge.exec.reuseZeroCopyMemory"] = ge::AscendString("1");
+  config["ge.exec.reuseZeroCopyMemory"] = ge::AscendString("0");
   session_ = std::make_unique<ge::Session>(config);
   C10_NPU_CHECK(aclrtSetDevice(init_device_id_));
   if (session_ == nullptr) {
