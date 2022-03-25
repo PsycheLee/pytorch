@@ -39,38 +39,38 @@ class TestUpsampleBicubic2dBackward(TestCase):
         output_grad = input1.grad
         output_grad = output_grad.to("cpu").detach().numpy()
         return output_grad
-    
-    def backward_create_shape_format32(self):
-        dtype_list2 = [np.float32]
-        format_list2 = [-1]
-        shape_list2 = [(1, 1, 1, 1), (1, 31, 149, 2), (32, 32, 32, 32)]
-        size_list2 = [(2, 2), (4, 4)]
-        align_corners_list2 = [True, False]
-        scale_h2 = [0, 0.5]
-        scale_w2 = [0, 0.5]
 
-        shape_format = [[[i, j, k], h, f, e, g] for i in dtype_list2
-                        for j in format_list2 for k in shape_list2 
-                        for h in size_list2 for f in align_corners_list2
-                        for e in scale_h2 for g in scale_w2]
-        
+    def backward_create_shape_format32(self):
+        dtype_list = [np.float32]
+        format_list = [-1]
+        shape_list = [(1, 1, 1, 1), (1, 31, 149, 2), (32, 32, 32, 32)]
+        size_list = [(2, 2), (4, 4)]
+        align_corners_list = [True, False]
+        scale_h = [0, 0.5]
+        scale_w = [0, 0.5]
+
+        shape_format = [[[i, j, k], h, f, e, g] for i in dtype_list
+                        for j in format_list for k in shape_list
+                        for h in size_list for f in align_corners_list
+                        for e in scale_h for g in scale_w]
+
         return shape_format
 
     def backward_create_shape_format16(self):
-        dtype_list3 = [np.float16]
-        format_list3 = [-1]
-        shape_list3 = [(1, 1, 1, 1), (1, 31, 149, 2), (32, 32, 32, 32)]
-        size_list3 = [(2, 2), (4, 4)]
-        align_corners_list3 = [True, False]
-        scale_h3 = [0, 0.5]
-        scale_w3 = [0, 0.5]
+        dtype_list = [np.float16]
+        format_list = [-1]
+        shape_list = [(1, 1, 1, 1), (1, 31, 149, 2), (32, 32, 32, 32)]
+        size_list = [(2, 2), (4, 4)]
+        align_corners_list = [True, False]
+        scale_h = [0, 0.5]
+        scale_w = [0, 0.5]
 
-        shape_format1 = [[[i, j, k], h, f, e, g] for i in dtype_list3
-                        for j in format_list3 for k in shape_list3
-                        for h in size_list3 for f in align_corners_list3
-                        for e in scale_h3 for g in scale_w3]
-        
-        return shape_format1
+        shape_format = [[[i, j, k], h, f, e, g] for i in dtype_list
+                         for j in format_list for k in shape_list
+                         for h in size_list for f in align_corners_list
+                         for e in scale_h for g in scale_w]
+
+        return shape_format
 
     def test_upsample_bicubic2d_common_shape_format(self):
         for item in self.backward_create_shape_format32():
@@ -78,7 +78,6 @@ class TestUpsampleBicubic2dBackward(TestCase):
             cpu_output = self.cpu_op_exec(cpu_input1, item[1], item[2], item[3], item[4])
             npu_output = self.npu_op_exec(npu_input1, item[1], item[2], item[3], item[4])
             self.assertRtolEqual(cpu_output, npu_output)
-
 
     def test_upsample_bicubic2d_float16_shape_format(self):
         def cpu_op_exec_fp16(input1, output_size, align_corners, scale_h, scale_w):
@@ -90,7 +89,7 @@ class TestUpsampleBicubic2dBackward(TestCase):
             output_grad = output_grad.detach().numpy()
             output_grad = output_grad.astype(np.float16)
             return output_grad
-        
+
         for item in self.backward_create_shape_format16():
             cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 255)
             cpu_output = cpu_op_exec_fp16(cpu_input1, item[1], item[2], item[3], item[4])
