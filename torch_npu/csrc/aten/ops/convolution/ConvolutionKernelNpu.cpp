@@ -293,19 +293,17 @@ at::Tensor NPUNativeFunctions::convolution_overrideable(
     bool transposed,
     at::IntArrayRef output_padding,
     int64_t groups) {
-  return _convolution_npu(
-      input,
-      weight,
-      bias,
-      stride,
-      padding,
-      dilation,
-      transposed,
-      output_padding,
-      groups,
-      false,
-      false,
-      false);
+
+  at::Tensor output;
+  if (!transposed) {
+    output = NPUNativeFunctions::npu_convolution(
+        input, weight, bias, stride, padding, dilation, groups);
+  } else {
+    output = NPUNativeFunctions::npu_convolution_transpose(
+        input, weight, bias, padding, output_padding, stride, dilation, groups);
+  }
+
+  return output;
 }
 
 std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::convolution_backward_overrideable(
