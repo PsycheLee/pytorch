@@ -39,20 +39,29 @@ namespace at_npu
 
     at::Tensor &div_out_npu_nocheck(const at::Tensor &self, const at::Tensor &other, at::Tensor &result)
     {
+      at::Tensor selfTemp = self;
+      at::Tensor otherTemp = other;
+      if (self.scalar_type() == at::ScalarType::Int) {
+        selfTemp = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+      }
+
+      if (other.scalar_type() == at::ScalarType::Int) {
+        otherTemp = NPUNativeFunctions::npu_dtype_cast(other, at::ScalarType::Float);
+      }
 
       // executing the NPU operator
       if (other.dim() == 0)
       {
-        div_scalar_out_npu(self, other.item(), result);
+        div_scalar_out_npu(selfTemp, otherTemp.item(), result);
       }
       else
       {
-        auto unified_result = OpPreparation::binary_op_check(result, self, other, true);
+        auto unified_result = OpPreparation::binary_op_check(result, selfTemp, otherTemp, true);
         OpCommand cmd;
         cmd.Name("Div")
             .Expect(unified_result)
-            .Input(self)
-            .Input(other)
+            .Input(selfTemp)
+            .Input(otherTemp)
             .Output(result)
             .Run();
       }
