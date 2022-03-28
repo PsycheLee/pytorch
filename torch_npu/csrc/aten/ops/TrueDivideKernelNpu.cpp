@@ -1,6 +1,6 @@
 // Copyright (c) 2020, Huawei Technologies.All rights reserved.
 //
-// Licensed under the BSD 3-Clause License  (the "License");
+// Licensed under the BSD 3-Clause License (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
@@ -33,10 +33,10 @@ at::Tensor& true_divide_Tensor_out_npu_nocheck(
     at::Tensor& result) {
   OpCommand cmd;
   cmd.Name("Div")
-     .Input(self)
-     .Input(other)
-     .Output(result)
-     .Run();
+      .Input(self)
+      .Input(other)
+      .Output(result)
+      .Run();
 
   return result;
 }
@@ -47,20 +47,21 @@ at::Tensor& NPUNativeFunctions::true_divide_out(
     at::Tensor& result) {
   at::Tensor selfTemp = self;
   at::Tensor otherTemp = other;
-  if (self.scalar_type() == at::ScalarType::Int) {
+  if (self.scalar_type() == at::ScalarType::Int|| self.scalar_type() == at::ScalarType::Bool) {
     selfTemp = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+    result = result.to(at::ScalarType::Float);
   }
 
   if (other.scalar_type() == at::ScalarType::Int||other.scalar_type() == at::ScalarType::Bool) {
-    otherTemp = NPUNativeFunctions::npu_dtype_cast(other, at::ScalarType::Float);
+    otherTemp = other.to(at::ScalarType::Float);
   }
 
   bool isSelfWrapped = CalcuOpUtil::is_scalar_wrapped_to_tensor(selfTemp);
   bool isOtherWrapped = CalcuOpUtil::is_scalar_wrapped_to_tensor(otherTemp);
   if (isSelfWrapped && (!isOtherWrapped)) {
-    selfTemp = NPUNativeFunctions::npu_dtype_cast(selfTemp, otherTemp.scalar_type());
+      selfTemp = NPUNativeFunctions::npu_dtype_cast(selfTemp, otherTemp.scalar_type());
   } else if (isOtherWrapped && (!isSelfWrapped)) {
-    otherTemp = NPUNativeFunctions::npu_dtype_cast(otherTemp, selfTemp.scalar_type());
+      otherTemp = otherTemp.to(selfTemp.scalar_type());
   }
 
   at::Tensor outputTensor = true_divide_dest_output(selfTemp, otherTemp);
@@ -93,10 +94,10 @@ at::Tensor& true_divide_Scalar_out_npu_nocheck(at::Tensor& result, const at::Ten
 
   OpCommand cmd;
   cmd.Name("Div")
-     .Input(selfTemp)
-     .Input(other, selfTemp.scalar_type())
-     .Output(result)
-     .Run();
+      .Input(selfTemp)
+      .Input(other, selfTemp.scalar_type())
+      .Output(result)
+      .Run();
 
   if (self.scalar_type() == at::ScalarType::Int) {
     result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Int);
@@ -111,7 +112,7 @@ at::Tensor NPUNativeFunctions::true_divide(const at::Tensor& self, const at::Ten
     selfTemp = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
   }
   if (other.scalar_type() == at::ScalarType::Int || other.scalar_type() == at::ScalarType::Bool) {
-    otherTemp = NPUNativeFunctions::npu_dtype_cast(other, at::ScalarType::Float);
+    otherTemp = other.to(at::ScalarType::Float);
   }
 
   at::Tensor outputTensor = true_divide_dest_output(selfTemp, otherTemp);
