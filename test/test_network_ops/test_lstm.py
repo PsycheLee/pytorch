@@ -15,14 +15,14 @@
 # limitations under the License.
 import copy
 import torch
-import torch_npu
 import numpy as np
+import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 
 class TestLstm(TestCase):    
-    def test_lstm_single_direction(self, device="npu"):
+    def test_lstm_single_direction(self):
         # shape_format:[[dtype, (num_step, batch_size, input_size)], 
         # num_layers, input_size, hidden_size, is_training, batch_first]
         shape_format = [
@@ -63,7 +63,6 @@ class TestLstm(TestCase):
                 cpu_lstm.weight_hh_l1.data = hwt1
 
             input1 = np.random.uniform(0, 1, item[0][1]).astype(np.float32)
-
             cpu_input1 = torch.from_numpy(input1)
             cpu_output_y, (cpu_output_h, cpu_output_c) = cpu_lstm(cpu_input1)
 
@@ -77,7 +76,7 @@ class TestLstm(TestCase):
             self.assertRtolEqual(cpu_output_c.detach().numpy(), 
               npu_output_c.cpu().to(torch.float).detach().numpy(), prec=1.e-3)
 
-    def test_lstm_bidirection(self, device="npu"):
+    def test_lstm_bidirection(self):
         # shape_format:[[dtype, (num_step, batch_size, input_size)], 
         # num_layers, input_size, hidden_size, is_training]
         shape_format = [
@@ -133,7 +132,6 @@ class TestLstm(TestCase):
 
             cpu_input1 = torch.from_numpy(input1)
             cpu_output_y, (cpu_output_h, cpu_output_c) = cpu_lstm(cpu_input1)
-
             npu_input1 = torch.from_numpy(input1.astype(item[0][0])).npu()
             npu_output_y, (npu_output_h, npu_output_c) = npu_lstm(npu_input1)
 
@@ -144,7 +142,7 @@ class TestLstm(TestCase):
             self.assertRtolEqual(cpu_output_c.detach().numpy(), 
               npu_output_c.cpu().to(torch.float).detach().numpy(), prec=1.e-3)
     
-    def test_lstm_sequence(self, device="npu"):    
+    def test_lstm_sequence(self):    
         max_len = 6        
         embedding_size = 2 
         hidden_size = 16   
@@ -210,7 +208,7 @@ class TestLstm(TestCase):
         self.assertRtolEqual(pade_outputs.detach().numpy(), 
             pade_outputs_npu.cpu().to(torch.float).detach().numpy(), prec=1.e-4)
 
-    def test_lstm_sequence_bidirection(self, device="npu"):    
+    def test_lstm_sequence_bidirection(self):    
         max_len = 6        
         embedding_size = 2 
         hidden_size = 16   
@@ -276,7 +274,7 @@ class TestLstm(TestCase):
         self.assertRtolEqual(pade_outputs.detach().numpy(), 
             pade_outputs_npu.cpu().detach().numpy(), prec=1.e-4)
             
-    def test_lstm_sequence_double_layer(self, device="npu"): 
+    def test_lstm_sequence_double_layer(self): 
         direction = [True, False]
        
         for item in direction:
