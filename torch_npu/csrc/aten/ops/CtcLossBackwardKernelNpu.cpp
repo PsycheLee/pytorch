@@ -56,8 +56,8 @@ at::Tensor NPUNativeFunctions::_ctc_loss_backward(
     targetsCast = NPUNativeFunctions::npu_dtype_cast(targetsCast, at::ScalarType::Int);
   }
   
-  auto inputLengthsTensor = at::tensor(inputLengths, targetsCast.options().dtype(at::kInt));
-  auto targetLengthsTensor = at::tensor(targetLengths, targetsCast.options().dtype(at::kInt));
+  auto inputLengthsTensor = at::tensor(inputLengths, targetsCast.options());
+  auto targetLengthsTensor = at::tensor(targetLengths, targetsCast.options());
 
   auto outputSize = input_same_output_size(logProbs);
 

@@ -78,8 +78,8 @@ class TestCtcLossBackward(TestCase):
 
         return grad
 
-    def test_ctc_loss_backward(self, device="npu"):
-        sizes_list = [[50, 20, 16, 30, 10], [26, 37, 2560, 18, 10]]
+    def test_ctc_loss_backward(self):
+        sizes_list = [[50, 20, 16, 30, 10], [26, 37, 2560, 18, 10], [944, 29, 32, 280, 250]]
         para_reduction = ["sum", "mean"]
         dtype = [np.float32]  # Insufficient accuracy when use fp16 data
         shape_format = [
@@ -91,7 +91,7 @@ class TestCtcLossBackward(TestCase):
 
             grad_cpu = self.cpu_op_exec(getlist1[0], getlist1[1], getlist1[2], getlist1[3], getlist1[4])
             grad_npu = self.npu_op_exec(getlist1[0], getlist1[1], getlist1[2], getlist1[3], getlist1[4])
-            
+
             self.assertRtolEqual(grad_cpu, grad_npu, 1e-3)
 
 
