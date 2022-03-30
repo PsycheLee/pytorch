@@ -13,8 +13,8 @@
 # limitations under the License.
 import torch
 import numpy as np
-from torch_npu.contrib.module.npu_modules import DropoutWithByteMask
 from torch.nn import Module
+from torch_npu.contrib.module.npu_modules import DropoutWithByteMask
 from torch_npu.contrib.function import npu_functional as F
 import torch_npu
 
