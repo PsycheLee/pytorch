@@ -432,6 +432,25 @@ at::Tensor NPUNativeFunctions::_convolution(
         cudnn_enabled);
 }
 
+tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::convolution_backward(const at::Tensor& input,
+    const at::Tensor& grad,
+    const at::Tensor& weight,
+    at::IntArrayRef stride,
+    at::IntArrayRef padding,
+    at::IntArrayRef dilation,
+    int64_t groups,
+    std::array<bool, 3> grad_input_mask) {
+
+  return NPUNativeFunctions::npu_convolution_backward(input,
+     grad,
+     weight,
+     stride,
+     padding,
+     dilation,
+     groups,
+     grad_input_mask);
+}
+
 class NPUConvlutionFunction : public torch::autograd::Function<NPUConvlutionFunction> {
 public:
   static at::Tensor forward(AutogradContext *ctx,
