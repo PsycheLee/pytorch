@@ -121,7 +121,7 @@ supported:
   - convolution_overrideable
   - convolution_backward_overrideable
   - _convolution
-  - _convolution_nogroup
+
   - _convolution_double_backward
   - conv2d
   - copy_

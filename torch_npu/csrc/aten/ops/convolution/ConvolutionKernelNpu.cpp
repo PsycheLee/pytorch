@@ -403,23 +403,6 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_convolution_double_backward(
   return std::tie(ggO, gI, gW);
 }
 
-at::Tensor NPUNativeFunctions::_convolution_nogroup(
-    const at::Tensor& input,
-    const at::Tensor& weight,
-    const c10::optional<at::Tensor>& bias_opt,
-    at::IntArrayRef stride,
-    at::IntArrayRef padding,
-    at::IntArrayRef dilation,
-    bool transposed,
-    at::IntArrayRef output_padding) {
-  at::Tensor output;
-  if (!transposed) {
-    output =
-        NPUNativeFunctions::npu_convolution(input, weight, bias_opt, stride, padding, dilation, 1);
-  }
-
-  return output;
-}
 
 at::Tensor NPUNativeFunctions::thnn_conv2d(
     const at::Tensor& self,
