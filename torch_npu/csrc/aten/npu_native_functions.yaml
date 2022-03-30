@@ -316,8 +316,6 @@ supported:
   - masked_select_backward
   - _convolution_double_backward
   #- full
-  - thnn_conv2d.out
-  - thnn_conv2d
 
 custom:
   - func: npu_transpose_to_contiguous(Tensor self) -> Tensor

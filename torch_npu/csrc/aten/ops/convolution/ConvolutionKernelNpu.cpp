@@ -382,7 +382,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_convolution_ba
   }
   return output;
 }
-
+/*
 std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_convolution_double_backward(
     const c10::optional<at::Tensor>& ggI, const c10::optional<at::Tensor>& ggW, const c10::optional<at::Tensor>& ggb,
     const at::Tensor& input, const at::Tensor& gO_r, const at::Tensor& weight_r,
@@ -401,41 +401,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_convolution_double_backward(
           {{1, 1, 1}}, false, {{0, 0, 0}}, 1, false, false, false, false, grad_input_mask);
   }
   return std::tie(ggO, gI, gW);
-}
-
-
-at::Tensor NPUNativeFunctions::thnn_conv2d(
-    const at::Tensor& self,
-    const at::Tensor& weight,
-    at::IntArrayRef kernel_size,
-    const c10::optional<at::Tensor>& bias,
-    at::IntArrayRef stride,
-    at::IntArrayRef padding) {
-  return std::get<0>(at::thnn_conv2d_forward(
-      self, weight, kernel_size, bias, stride, padding));
-}
-
-at::Tensor& NPUNativeFunctions::thnn_conv2d_out(
-    const at::Tensor& self,
-    const at::Tensor& weight,
-    at::IntArrayRef kernel_size,
-    const c10::optional<at::Tensor>& bias,
-    at::IntArrayRef stride,
-    at::IntArrayRef padding,
-    at::Tensor& output) {
-  at::Tensor finput = at::empty({0}, self.options());
-  at::Tensor fgrad_input = at::empty({0}, self.options());
-  return std::get<0>(at::thnn_conv2d_forward_out(
-      output,
-      finput,
-      fgrad_input,
-      self,
-      weight,
-      kernel_size,
-      bias,
-      stride,
-      padding));
-}
+}*/
 
 at::Tensor NPUNativeFunctions::_convolution(
     const at::Tensor& input_,
