@@ -14,11 +14,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from typing import List, Optional, Union
+
 import itertools
-from typing_extensions import Literal
-from dataclasses import dataclass
 import textwrap
+
+from dataclasses import dataclass
+from typing import List, Optional, Union
+from typing_extensions import Literal
 
 from codegen.context import method_with_native_function, native_function_manager
 from codegen.utils import Target, map_maybe
@@ -605,7 +607,8 @@ return {sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), si
                     f.func.arguments.out,
                     f.func.arguments.flat_positional
                 )
-                sig_body.append(RegisterDispatchKey.gen_device_check(f.device_check, list(device_check_args), sig.name()))
+                sig_body.append(
+                    RegisterDispatchKey.gen_device_check(f.device_check, list(device_check_args), sig.name()))
 
             if k is SchemaKind.functional:
                 sig_body.append(f"{class_name} op;")
