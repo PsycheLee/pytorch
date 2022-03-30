@@ -204,6 +204,30 @@ at::Tensor NPUNativeFunctions::conv_transpose3d(
       groups);
 }
 
+at::Tensor NPUNativeFunctions::convolution(
+    const at::Tensor& input,
+    const at::Tensor& weight,
+    const c10::optional<at::Tensor>& bias,
+    at::IntArrayRef stride,
+    at::IntArrayRef padding,
+    at::IntArrayRef dilation,
+    bool transposed,
+    at::IntArrayRef output_padding,
+    int64_t groups) {
+  return at::_convolution(
+      input,
+      weight,
+      bias,
+      stride,
+      padding,
+      dilation,
+      transposed,
+      output_padding,
+      groups,
+      false,
+      false,
+      false);
+}
 
 at::Tensor _convolution_npu(
     const at::Tensor& input_,
@@ -281,44 +305,6 @@ at::Tensor _convolution_npu(
   }
 
   return output;
-}
-
-at::Tensor NPUNativeFunctions::convolution_overrideable(
-    const at::Tensor& input,
-    const at::Tensor& weight,
-    const c10::optional<at::Tensor>& bias,
-    at::IntArrayRef stride,
-    at::IntArrayRef padding,
-    at::IntArrayRef dilation,
-    bool transposed,
-    at::IntArrayRef output_padding,
-    int64_t groups) {
-
-  at::Tensor output;
-  if (!transposed) {
-    output = NPUNativeFunctions::npu_convolution(
-        input, weight, bias, stride, padding, dilation, groups);
-  } else {
-    output = NPUNativeFunctions::npu_convolution_transpose(
-        input, weight, bias, padding, output_padding, stride, dilation, groups);
-  }
-
-  return output;
-}
-
-std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::convolution_backward_overrideable(
-        const at::Tensor & grad_output,
-        const at::Tensor & input,
-        const at::Tensor & weight,
-        at::IntArrayRef stride,
-        at::IntArrayRef padding,
-        at::IntArrayRef dilation,
-        bool transposed,
-        at::IntArrayRef output_padding,
-        int64_t groups,
-        std::array<bool,3> output_mask) {
-
-  return NPUNativeFunctions::npu_convolution_backward(input, grad_output, weight, stride, padding, {1, 1}, 1, output_mask);
 }
 
 at::Tensor convolution_kernel_npu(
@@ -407,17 +393,16 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_convolution_double_backward(
   at::Tensor gI;
   at::Tensor gW;
   if (dim == 4) {
-      //std::tie(ggO, gI, gW) = at::_convolution_double_backward(ggI, ggW, ggb, gO_r, weight_r, input, stride_, padding_,
-        // {{1, 1}}, false, {{0, 0}}, 1, false, false, false, false, grad_input_mask);
+      std::tie(ggO, gI, gW) = at::_convolution_double_backward(ggI, ggW, ggb, gO_r, weight_r, input, stride_, padding_,
+          {{1, 1}}, false, {{0, 0}}, 1, false, false, false, false, grad_input_mask);
   }
   if (dim == 5) {
-     // std::tie(ggO, gI, gW) = at::_convolution_double_backward(ggI, ggW, ggb, gO_r, weight_r, input, stride_, padding_,
-        //  {{1, 1, 1}}, false, {{0, 0, 0}}, 1, false, false, false, false, grad_input_mask);
+      std::tie(ggO, gI, gW) = at::_convolution_double_backward(ggI, ggW, ggb, gO_r, weight_r, input, stride_, padding_,
+          {{1, 1, 1}}, false, {{0, 0, 0}}, 1, false, false, false, false, grad_input_mask);
   }
   return std::tie(ggO, gI, gW);
 }
 
-/*
 at::Tensor NPUNativeFunctions::_convolution_nogroup(
     const at::Tensor& input,
     const at::Tensor& weight,
@@ -434,9 +419,8 @@ at::Tensor NPUNativeFunctions::_convolution_nogroup(
   }
 
   return output;
-}*/
+}
 
-/*
 at::Tensor NPUNativeFunctions::thnn_conv2d(
     const at::Tensor& self,
     const at::Tensor& weight,
@@ -444,7 +428,7 @@ at::Tensor NPUNativeFunctions::thnn_conv2d(
     const c10::optional<at::Tensor>& bias,
     at::IntArrayRef stride,
     at::IntArrayRef padding) {
-  return std::get<0>(thnn_conv2d_forward(
+  return std::get<0>(at::thnn_conv2d_forward(
       self, weight, kernel_size, bias, stride, padding));
 }
 
@@ -458,7 +442,7 @@ at::Tensor& NPUNativeFunctions::thnn_conv2d_out(
     at::Tensor& output) {
   at::Tensor finput = at::empty({0}, self.options());
   at::Tensor fgrad_input = at::empty({0}, self.options());
-  return std::get<0>(thnn_conv2d_forward_out(
+  return std::get<0>(at::thnn_conv2d_forward_out(
       output,
       finput,
       fgrad_input,
@@ -470,7 +454,7 @@ at::Tensor& NPUNativeFunctions::thnn_conv2d_out(
       padding));
 }
 
-tuple<at::Tensor, at::Tensor, at::Tensor> thnn_conv2d_forward(
+tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::thnn_conv2d_forward(
     const at::Tensor& self,
     const at::Tensor& weight,
     at::IntArrayRef kernel_size,
@@ -484,7 +468,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> thnn_conv2d_forward(
   return tuple<at::Tensor, at::Tensor, at::Tensor>(output, finput, fgrad_input);
 }
 
-tuple<at::Tensor&, at::Tensor&, at::Tensor&> thnn_conv2d_forward_out(
+tuple<at::Tensor&, at::Tensor&, at::Tensor&> NPUNativeFunctions::thnn_conv2d_forward_out(
     const at::Tensor& self,
     const at::Tensor& weight,
     at::IntArrayRef kernel_size,
@@ -521,7 +505,7 @@ at::Tensor& NPUNativeFunctions::thnn_conv_depthwise2d_out(
     at::IntArrayRef padding,
     at::IntArrayRef dilation,
     at::Tensor& out) {
-  return thnn_conv_depthwise2d_forward_out(
+  return at::thnn_conv_depthwise2d_forward_out(
       out, self, weight, kernel_size, bias, stride, padding, dilation);
 }
 
@@ -533,9 +517,38 @@ at::Tensor NPUNativeFunctions::thnn_conv_depthwise2d(
     at::IntArrayRef stride,
     at::IntArrayRef padding,
     at::IntArrayRef dilation) {
-  return thnn_conv_depthwise2d_forward(
+  return at::thnn_conv_depthwise2d_forward(
       self, weight, kernel_size, bias, stride, padding, dilation);
-}*/
+}
+
+at::Tensor NPUNativeFunctions::_convolution(
+    const at::Tensor& input_,
+    const at::Tensor& weight_,
+    const c10::optional<at::Tensor>& bias_,
+    at::IntArrayRef stride_,
+    at::IntArrayRef padding_,
+    at::IntArrayRef dilation_,
+    bool transposed_,
+    at::IntArrayRef output_padding_,
+    int64_t groups_,
+    bool benchmark,
+    bool deterministic,
+    bool cudnn_enabled,
+    bool allow_tf32) {
+
+    return _convolution_npu(input_,
+        weight_,
+        bias_,
+        stride_,
+        padding_,
+        dilation_,
+        transposed_,
+        output_padding_,
+        groups_,
+        benchmark,
+        deterministic,
+        cudnn_enabled);
+}
 
 class NPUConvlutionFunction : public torch::autograd::Function<NPUConvlutionFunction> {
 public:
