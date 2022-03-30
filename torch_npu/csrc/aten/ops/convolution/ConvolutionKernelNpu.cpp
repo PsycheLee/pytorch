@@ -432,15 +432,15 @@ at::Tensor NPUNativeFunctions::_convolution(
         cudnn_enabled);
 }
 
-tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::convolution_backward(const Tensor& grad_output_,
-    const Tensor& input_,
-    const Tensor& weight_,
-    const c10::optional<IntArrayRef> bias_sizes_opt,
-    IntArrayRef stride,
-    IntArrayRef padding,
-    IntArrayRef dilation,
+tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::convolution_backward(const at::Tensor& grad_output_,
+    const at::Tensor& input_,
+    const at::Tensor& weight_,
+    const c10::optional<c10::IntArrayRef> bias_sizes_opt,
+    c10::IntArrayRef stride,
+    c10::IntArrayRef padding,
+    c10::IntArrayRef dilation,
     bool transposed,
-    IntArrayRef output_padding,
+    c10::IntArrayRef output_padding,
     int64_t groups,
     std::array<bool, 3> output_mask) {
 
