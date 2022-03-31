@@ -24,7 +24,7 @@ namespace at_npu
   {
 
     at::Tensor &div_scalar_out_npu(const at::Tensor &self, const at::Scalar other, at::Tensor &result)
-    {
+    {  
       auto unified_result = OpPreparation::binary_op_check(result, self, other, true);
       OpCommand cmd;
       cmd.Name("Div")
@@ -39,7 +39,6 @@ namespace at_npu
 
     at::Tensor &div_out_npu_nocheck(const at::Tensor &self, const at::Tensor &other, at::Tensor &result)
     {
-
       // executing the NPU operator
       if (other.dim() == 0)
       {
@@ -61,16 +60,18 @@ namespace at_npu
     }
 
     at::Tensor &NPUNativeFunctions::div_out(const at::Tensor &self, const at::Tensor &other, at::Tensor &result)
-    {  
+    {
       at::Tensor selfTemp = self;
       at::Tensor otherTemp = other;
-      if (self.scalar_type() == at::ScalarType::Int) {
-        selfTemp = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+      if (result.scalar_type() != at::ScalarType::Float && result.scalar_type() != at::ScalarType::Half) {
+        TORCH_CHECK(false, "result type Float can't be cast to the desired output type ", result.scalar_type());
       }
-
-      if (other.scalar_type() == at::ScalarType::Int||other.scalar_type() == at::ScalarType::Bool) {
-        otherTemp = NPUNativeFunctions::npu_dtype_cast(other, at::ScalarType::Float);
-      }
+      
+      if (self.scalar_type() != result.scalar_type())
+      {
+        selfTemp = NPUNativeFunctions::npu_dtype_cast(self, result.scalar_type());
+        otherTemp = other.to(result.scalar_type());
+      }    
       // calculate the output size
       at::Tensor outputTensor = CalcuOpUtil::is_scalar_wrapped_to_tensor(selfTemp) ? otherTemp : selfTemp;
       auto outputSize = broadcast_ops_npu_output_size(selfTemp, otherTemp);
@@ -78,9 +79,19 @@ namespace at_npu
           {selfTemp},
           result,
           CalcuOpUtil::get_tensor_npu_format(outputTensor),
-          selfTemp.scalar_type(),
+          outputTensor.scalar_type(),
           outputSize);
-      div_out_npu_nocheck(selfTemp, otherTemp, result);
+      
+      if (!NpuUtils::check_match(&result))
+      {
+        at::Tensor contiguousResult = NpuUtils::format_contiguous(selfTemp);
+        div_out_npu_nocheck(selfTemp, otherTemp, contiguousResult);
+        NpuUtils::format_fresh_view(result, contiguousResult);
+      }
+      else
+      {
+        div_out_npu_nocheck(selfTemp, otherTemp, result);
+      }
 
       return result;
     }
@@ -89,13 +100,14 @@ namespace at_npu
     {
       at::Tensor selfTemp = self;
       at::Tensor otherTemp = other;
-      if (self.scalar_type() == at::ScalarType::Int) {
+      if (self.scalar_type() == at::ScalarType::Int || self.scalar_type() == at::ScalarType::Bool) {
         selfTemp = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
       }
 
-      if (other.scalar_type() == at::ScalarType::Int||other.scalar_type() == at::ScalarType::Bool) {
-        otherTemp = NPUNativeFunctions::npu_dtype_cast(other, at::ScalarType::Float);
+      if (other.scalar_type() == at::ScalarType::Int) {
+        otherTemp = other.to(at::ScalarType::Float);
       }
+      
       // calculate the output size
       bool isSelfWrapped = CalcuOpUtil::is_scalar_wrapped_to_tensor(selfTemp);
       at::Tensor outputTensor = isSelfWrapped ? otherTemp : selfTemp;
@@ -133,20 +145,13 @@ namespace at_npu
 
     at::Tensor &NPUNativeFunctions::div_(at::Tensor &self, const at::Tensor &other)
     {
-      c10::SmallVector<at::Tensor, N> inputs = {self, other};
-      c10::SmallVector<at::Tensor, N> outputs = {self};
-      CalcuOpUtil::check_memory_over_laps(inputs, outputs);
-
-      if (!NpuUtils::check_match(&self))
+      at::Tensor otherTemp = other;
+      if (self.scalar_type() != other.scalar_type())
       {
-        at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
-        at::Tensor result = div_out_npu_nocheck(contiguousSelf, other, contiguousSelf);
-        NpuUtils::format_fresh_view(self, result);
+        otherTemp = other.to(self.scalar_type());
       }
-      else
-      {
-        div_out_npu_nocheck(self, other, self);
-      }
+      
+      NPUNativeFunctions::div_out(self, otherTemp, self);
 
       return self;
     }
