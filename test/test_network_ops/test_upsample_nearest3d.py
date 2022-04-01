@@ -19,69 +19,122 @@ import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 
+
+# 3d need input's dim is 5
 class TestUpsamleNearest3D(TestCase):
-    def get_shapeFormat(self):
-        shape_format3 = [
-            [[np.float32, -1, (5, 3, 2, 6, 4)], [10, 10, 10]],
-            [[np.float32, -1, (2, 3, 6, 2, 4)], [10, 10, 10]],
-        ]
-        return shape_format3
-
-    def cpu_op_exec(self, input1, size):
-        output = torch.nn.functional.interpolate(input1, size, mode="nearest")
+    def cpu_op_exec(self, input, size):
+        output = torch.nn.functional.interpolate(input, size, mode="nearest")
         output = output.numpy()
         return output
-
-    def npu_op_exec(self, input1, size):
-        output = torch.nn.functional.interpolate(input1, size, mode="nearest")
+    
+    def npu_op_exec(self, input, size):
+        output = torch.nn.functional.interpolate(input, size, mode="nearest")
         output = output.to("cpu")
         output = output.numpy()
         return output
 
-    def cpu_op_scale_exec(self, input1, size):
-        output = torch.nn.functional.interpolate(input1, scale_factor=size, mode="nearest")
+    def cpu_op_scale_exec(self, input, size):
+        output = torch.nn.functional.interpolate(input, scale_factor=size, mode="nearest")
         output = output.numpy()
         return output
 
-    def npu_op_scale_exec(self, input1, size):
-        output = torch.nn.functional.interpolate(input1, scale_factor=size, mode="nearest")
+    def npu_op_scale_exec(self, input, size):
+        output = torch.nn.functional.interpolate(input, scale_factor=size, mode="nearest")
         output = output.to("cpu")
         output = output.numpy()
         return output
 
-    def test_upsample_nearest3d_shape_format(self, device="npu"):
-        shape_format3 = self.get_shapeFormat()
-        for item in shape_format3:
-            cpu_input3, npu_input3 = create_common_tensor(item[0], 0, 50)
-            if cpu_input3 == torch.float16:
-                cpu_input3 = cpu_input3.to(torch.float32)
+    def test_upsample_nearest3d_shape_format(self):
+        shape_format = [
+                        [[np.float32, -1, (5, 3, 2, 6, 4)], [10, 10, 10]],
+                        [[np.float32, -1, (2, 3, 6, 2, 4)], [10, 10, 10]],
+                        ]
+
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item[0], 0, 50)
+            if cpu_input.dtype == torch.float16:
+                cpu_input = cpu_input.to(torch.float32)
 
             size = item[1]
-            cpu_output = self.cpu_op_exec(cpu_input3, size)
-            npu_output = self.npu_op_exec(npu_input3, size)
+            cpu_output = self.cpu_op_exec(cpu_input, size)
+            npu_output = self.npu_op_exec(npu_input, size)
             cpu_output = cpu_output.astype(npu_output.dtype)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_upsample_nearest3d_shape_format_scale(self, device="npu"):
-        shape_format3 = self.get_shapeFormat()
-        for item in shape_format3:
-            cpu_input3, npu_input3 = create_common_tensor(item[0], 0, 50)
-            if cpu_input3 == torch.float16:
-                cpu_input3 = cpu_input3.to(torch.float32)
+    def test_upsample_nearest3d_shape_format_scale(self):
+        shape_format = [
+                        [[np.float32, -1, (5, 3, 2, 6, 4)], [10, 10, 10]],
+                        [[np.float32, -1, (2, 3, 6, 2, 4)], [10, 10, 10]],
+                        ]
+
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item[0], 0, 50)
+            if cpu_input.dtype == torch.float16:
+                cpu_input = cpu_input.to(torch.float32)
 
             size = item[1]
-            cpu_output = self.cpu_op_scale_exec(cpu_input3, size)
-            npu_output = self.npu_op_scale_exec(npu_input3, size)
+            cpu_output = self.cpu_op_scale_exec(cpu_input, size)
+            npu_output = self.npu_op_scale_exec(npu_input, size)
             cpu_output = cpu_output.astype(npu_output.dtype)
             self.assertRtolEqual(cpu_output, npu_output)
     
-    def test_upsample_nearest3d_fp16(self, device="npu"):
-        cpu_x = torch.randn(10, 56, 56, 96, 11).half()
-        npu_x = cpu_x.npu()
-        size = (3, 4, 2)
-        cpu_out = torch.nn.functional.interpolate(cpu_x.float(), size, mode="nearest").half()
-        npu_out = torch.nn.functional.interpolate(npu_x, size, mode="nearest")
-        self.assertRtolEqual(cpu_out, npu_out.cpu())
+    def test_upsample_nearest3d_shape_format_fp16(self):
+        shape_format = [
+                        [[np.float16, -1, (5, 3, 2, 6, 4)], [10, 10, 10]],
+                        [[np.float16, -1, (2, 3, 6, 2, 4)], [10, 10, 10]],
+                        ]
+
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item[0], 0, 50)
+            if cpu_input.dtype == torch.float16:
+                cpu_input = cpu_input.to(torch.float32)
+
+            size = item[1]
+            cpu_output = self.cpu_op_exec(cpu_input, size)
+            npu_output = self.npu_op_exec(npu_input, size)
+            cpu_output = cpu_output.astype(npu_output.dtype)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_upsample_nearest3d_shape_format_scale_fp16(self):
+        shape_format = [
+                        [[np.float16, -1, (5, 3, 2, 6, 4)], [10, 10, 10]],
+                        [[np.float16, -1, (2, 3, 6, 2, 4)], [10, 10, 10]],
+                        ]
+
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item[0], 0, 50)
+            if cpu_input.dtype == torch.float16:
+                cpu_input = cpu_input.to(torch.float32)
+
+            size = item[1]
+            cpu_output = self.cpu_op_scale_exec(cpu_input, size)
+            npu_output = self.npu_op_scale_exec(npu_input, size)
+            cpu_output = cpu_output.astype(npu_output.dtype)
+            self.assertRtolEqual(cpu_output, npu_output)
+    
+    def test_upsample_nearest3d_6hd(self):
+        format_list = [2, 30, 32]
+        dtype_list = [np.float16, np.float32]
+        shape_list = [(5, 3, 2, 6, 4), (2, 3, 6, 2, 4)]
+        scalar_list = [[10, 10, 10]]
+        shape_format = [
+            [[d, f, s], sc] for d in dtype_list for f in format_list for s in shape_list for sc in scalar_list
+        ]
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item[0], 0, 50)
+            cpu_out, npu_out = create_common_tensor([item[0][0], -1, [1]], 0, 50)
+            if cpu_input.dtype == torch.float16:
+                cpu_input = cpu_input.to(torch.float32)
+            size = item[1]            
+            cpu_output = self.cpu_op_exec(cpu_input, size)
+            npu_output = self.npu_op_exec(npu_input, size)
+            cpu_output = cpu_output.astype(npu_output.dtype)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+            cpu_output = self.cpu_op_scale_exec(cpu_input, size)
+            npu_output = self.npu_op_scale_exec(npu_input, size)
+            cpu_output = cpu_output.astype(npu_output.dtype)
+            self.assertRtolEqual(cpu_output, npu_output)
 
 if __name__ == "__main__":
     run_tests()
