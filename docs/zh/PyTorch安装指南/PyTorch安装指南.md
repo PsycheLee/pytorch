@@ -102,6 +102,7 @@
         ```
 
     2.  在当前仓根目录“/pytorch“下获取原生PyTorch源代码。
+<<<<<<< HEAD
         -   若安装pytorch1.5.0版本，执行如下命令。
 
             ```
@@ -116,6 +117,16 @@
 
     3.  运行如下命令，进入原生pytorch代码目录“pytorch“，并获取PyTorch被动依赖代码。
 
+=======
+        - 若安装pytorch1.5.0版本，执行如下命令。
+    
+          ```
+      git clone -b v1.5.0 --depth=1 https://github.com/pytorch/pytorch.git
+          ```
+    
+3.  运行如下命令，进入原生pytorch代码目录“pytorch“，并获取PyTorch被动依赖代码。
+    
+>>>>>>> 12b7c83d (删除1.8.1相关)
         ```
         cd  pytorch
         git submodule sync
