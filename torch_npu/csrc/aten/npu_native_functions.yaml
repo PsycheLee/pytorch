@@ -77,7 +77,7 @@ supported:
   - adaptive_max_pool1d
   - adaptive_avg_pool2d.out
   - adaptive_avg_pool2d
-  - batch_norm
+  #- batch_norm
   - max_pool2d
   - _batch_norm_impl_index
   - _batch_norm_impl_index_backward
