@@ -25,7 +25,7 @@
 
 namespace at_npu {
 namespace native {
-
+/*
 at::Tensor NPUNativeFunctions::batch_norm(
     const at::Tensor& input,
     const c10::optional<at::Tensor>& weight_opt,
@@ -53,7 +53,7 @@ at::Tensor NPUNativeFunctions::batch_norm(
     }
 
     return out;
-  }
+  }*/
 
   return std::get<0>(at::_batch_norm_impl_index(
       input,
