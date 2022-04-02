@@ -53,7 +53,7 @@ at::Tensor NPUNativeFunctions::batch_norm(
     }
 
     return out;
-  }*/
+  }
 
   return std::get<0>(at::_batch_norm_impl_index(
       input,
@@ -65,7 +65,7 @@ at::Tensor NPUNativeFunctions::batch_norm(
       momentum,
       eps,
       cudnn_enabled));
-}
+}*/
 
 tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, int64_t> NPUNativeFunctions::_batch_norm_impl_index(
     const at::Tensor& input,
