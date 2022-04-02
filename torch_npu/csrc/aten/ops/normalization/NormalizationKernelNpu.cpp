@@ -66,7 +66,7 @@ at::Tensor NPUNativeFunctions::batch_norm(
       eps,
       cudnn_enabled));
 }*/
-
+/*
 tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, int64_t> NPUNativeFunctions::_batch_norm_impl_index(
     const at::Tensor& input,
     const c10::optional<at::Tensor>& weight,
@@ -116,7 +116,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::_batch_norm_impl_i
       train,
       epsilon,
       output_mask);
-}
+}*/
 
 } // namespace native
 } // namespace at_npu
