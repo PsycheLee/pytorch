@@ -35,6 +35,7 @@ class TestSvdHelper(TestCase):
         return output_u, output_s, output_v
 
     def test_svd_fp32(self):
+        np.random.seed(1234)
         shape_format = [
             [[np.float32, -1, [5, 3]]],
             [[np.float32, -1, [2, 3, 4]]],
