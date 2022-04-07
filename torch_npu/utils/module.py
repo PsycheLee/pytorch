@@ -266,6 +266,8 @@ def pad_packed_sequence(sequence, batch_first=False, padding_value=0.0, total_le
         return padded_output.index_select(batch_dim, unsorted_indices), lengths[unsorted_indices]
     return padded_output, lengths
 
+def silu_forward(self, input):
+    return torch_npu.npu_silu(input)
 
 def apply_module_patch():
     torch.nn.Module.npu = npu
@@ -275,3 +277,5 @@ def apply_module_patch():
     torch.nn.parallel.DistributedDataParallel.forward = ddp_forward
     torch.nn.modules.rnn.LSTM.forward = lstm_forward
     torch.nn.utils.rnn.pad_packed_sequence = pad_packed_sequence
+    torch.nn.modules.activation.SiLU.forward = silu_forward
+    
