@@ -30,7 +30,7 @@ public:
 
   static NPUTensorImpl* GetNpuTensorImpl(const at::Tensor& tensor);
 
-  void shallow_copy_from(const c10::intrusive_ptr<TensorImpl>& impl) final;
+  /*void shallow_copy_from(const c10::intrusive_ptr<TensorImpl>& impl) final;
 
   c10::intrusive_ptr<c10::TensorImpl> shallow_copy_and_detach(
       const c10::VariableVersion& version_counter,
@@ -41,10 +41,9 @@ public:
    * For usage of `version_counter` and `allow_tensor_metadata_change`,
    * see NOTE [ TensorImpl Shallow-Copying ].
    */
-  c10::intrusive_ptr<c10::TensorImpl> shallow_copy_and_detach(
+  /*c10::intrusive_ptr<c10::TensorImpl> shallow_copy_and_detach(
       c10::VariableVersion&& version_counter,
-      bool allow_tensor_metadata_change) const final;
-
+      bool allow_tensor_metadata_change) const final;*/
 public:
   NPUTensorImpl(const NPUTensorImpl&) = delete;
   NPUTensorImpl& operator=(const NPUTensorImpl&) = delete;

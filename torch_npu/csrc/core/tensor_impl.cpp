@@ -32,7 +32,6 @@ namespace torch_npu
                                             c10::DispatchKey::AutogradNPU},
                         data_type)
   {
-
     is_non_overlapping_and_dense_ = false;
   }
 
@@ -41,6 +40,7 @@ namespace torch_npu
     return static_cast<NPUTensorImpl *>(tensor.unsafeGetTensorImpl());
   }
 
+  /*
   void NPUTensorImpl::shallow_copy_from(const c10::intrusive_ptr<TensorImpl> &impl)
   {
     NPUTensorImpl *npu_impl = static_cast<NPUTensorImpl *>(impl.get());
@@ -81,6 +81,5 @@ namespace torch_npu
     impl->refresh_numel();
     impl->refresh_contiguous();
     return impl;
-  }
-
+  }*/
 }
