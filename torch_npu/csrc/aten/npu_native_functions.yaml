@@ -331,6 +331,12 @@ supported:
   - lt.Tensor
   - lt_.Scalar
   - lt_.Tensor
+  - stack
+  - stack.out
+  - where.self
+  - where
+  - _s_where
+
   #- full
 
 custom:
