@@ -543,9 +543,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::convolution_b
         c10::IntArrayRef dilation, bool transposed, c10::IntArrayRef output_padding,
         int64_t groups, std::array<bool,3> output_mask) {
 
-  return NPUNativeFunctions::npu_convolution_backward(input_,
-     grad_output_,
-     weight_,
+  return NPUNativeFunctions::npu_convolution_backward(input,
+     grad_output,
+     weight,
      stride,
      padding,
      dilation,
