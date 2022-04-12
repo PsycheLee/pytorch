@@ -127,7 +127,7 @@ at::Tensor view4d(const at::Tensor& tensor) {
 at::Tensor view3d(const at::Tensor& tensor) {
   return tensor.squeeze(2);
 }
-
+/*
 at::Tensor NPUNativeFunctions::conv2d(
     const at::Tensor& input,
     const at::Tensor& weight,
@@ -138,7 +138,7 @@ at::Tensor NPUNativeFunctions::conv2d(
     int64_t groups) {
   return at::convolution(
       input, weight, bias, stride, padding, dilation, false, {{0, 0}}, groups);
-}
+}*/
 /*
 at::Tensor _conv3d_npu(
     const at::Tensor& input,
@@ -203,7 +203,7 @@ at::Tensor NPUNativeFunctions::conv_transpose3d(
       output_padding,
       groups);
 }
-
+/*
 at::Tensor NPUNativeFunctions::convolution(
     const at::Tensor& input,
     const at::Tensor& weight,
@@ -305,7 +305,7 @@ at::Tensor _convolution_npu(
   }
 
   return output;
-}
+}*/
 
 at::Tensor convolution_kernel_npu(
     const at::Tensor& input,
@@ -402,7 +402,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_convolution_double_backward(
   }
   return std::tie(ggO, gI, gW);
 }*/
-
+/*
 at::Tensor NPUNativeFunctions::_convolution(
     const at::Tensor& input_,
     const at::Tensor& weight_,
@@ -452,7 +452,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::convolution_backwa
      dilation,
      groups,
      output_mask);
-}
+}*/
 
 class NPUConvlutionFunction : public torch::autograd::Function<NPUConvlutionFunction> {
 public:
@@ -527,6 +527,30 @@ at::Tensor NPUNativeFunctions::npu_convolution(const at::Tensor& input,
     }
 
   return NPUConvlutionFunction::apply(input, weight, bias, stride, padding, dilation, groups);
+}
+
+at::Tensor NPUNativeFunctions::convolution_overrideable(
+    const Tensor& input, const Tensor& weight, const c10::optional<Tensor>& bias_opt,
+    IntArrayRef stride, IntArrayRef padding, IntArrayRef dilation,
+    bool transposed, IntArrayRef output_padding, int64_t groups) {
+
+  return NPUNativeFunctions::npu_conv2d(input, weight, bias_opt, stride, padding, dilation, groups);
+}
+
+std::tuple<Tensor,Tensor,Tensor> NPUNativeFunctions::convolution_backward_overrideable(
+        const Tensor & grad_output, const Tensor & input, const Tensor & weight,
+        IntArrayRef stride, IntArrayRef padding,
+        IntArrayRef dilation, bool transposed, IntArrayRef output_padding,
+        int64_t groups, std::array<bool,3> output_mask) {
+
+  return NPUNativeFunctions::npu_convolution_backward(input_,
+     grad_output_,
+     weight_,
+     stride,
+     padding,
+     dilation,
+     groups,
+     output_mask);
 }
 
 } // namespace native

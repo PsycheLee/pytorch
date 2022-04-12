@@ -224,12 +224,12 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_conv2d_backwar
       gradWeight = OpPreparation::ApplyTensorWithFormat(
           std::get<1>(outputSizes),
           weight.options().dtype(at::kFloat),
-          ACL_FORMAT_NCHW);      
+          ACL_FORMAT_NCHW);
     } else {
       gradWeight = OpPreparation::ApplyTensorWithFormat(
           std::get<1>(outputSizes),
           weight.options().dtype(at::kFloat),
-          ACL_FORMAT_FRACTAL_Z);      
+          ACL_FORMAT_FRACTAL_Z);
     }
   }
 
