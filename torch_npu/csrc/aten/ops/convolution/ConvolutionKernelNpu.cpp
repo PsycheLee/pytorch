@@ -530,17 +530,17 @@ at::Tensor NPUNativeFunctions::npu_convolution(const at::Tensor& input,
 }
 
 at::Tensor NPUNativeFunctions::convolution_overrideable(
-    const Tensor& input, const Tensor& weight, const c10::optional<Tensor>& bias_opt,
-    IntArrayRef stride, IntArrayRef padding, IntArrayRef dilation,
-    bool transposed, IntArrayRef output_padding, int64_t groups) {
+    const at::Tensor& input, const at::Tensor& weight, const c10::optional<at::Tensor>& bias_opt,
+    c10::IntArrayRef stride, c10::IntArrayRef padding, c10::IntArrayRef dilation,
+    bool transposed, c10::IntArrayRef output_padding, int64_t groups) {
 
   return NPUNativeFunctions::npu_conv2d(input, weight, bias_opt, stride, padding, dilation, groups);
 }
 
-std::tuple<Tensor,Tensor,Tensor> NPUNativeFunctions::convolution_backward_overrideable(
-        const Tensor & grad_output, const Tensor & input, const Tensor & weight,
-        IntArrayRef stride, IntArrayRef padding,
-        IntArrayRef dilation, bool transposed, IntArrayRef output_padding,
+std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::convolution_backward_overrideable(
+        const at::Tensor & grad_output, const at::Tensor & input, const at::Tensor & weight,
+        c10::IntArrayRef stride, c10::IntArrayRef padding,
+        c10::IntArrayRef dilation, bool transposed, c10::IntArrayRef output_padding,
         int64_t groups, std::array<bool,3> output_mask) {
 
   return NPUNativeFunctions::npu_convolution_backward(input_,
