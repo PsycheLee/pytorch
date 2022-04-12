@@ -247,8 +247,6 @@ supported:
   - nll_loss2d_backward
   - ones_like
   - zeros_like
-  - mm
-  - mm.out
   - equal
   - index.Tensor
   - index_copy_
