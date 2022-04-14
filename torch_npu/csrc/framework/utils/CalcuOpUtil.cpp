@@ -15,8 +15,10 @@
 // limitations under the License.
 
 #include <Python.h>
+#include <c10/util/Exception.h>
 #include <ATen/record_function.h>
 
+#include "torch_npu/csrc/framework/graph/util/GraphModeGuard.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
@@ -28,6 +30,7 @@
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "c10/npu/interface/AsyncTaskQueueInterface.h"
+#include "torch_npu/csrc/framework/contiguous/ReshapeOpt.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 
 namespace at_npu
@@ -151,7 +154,7 @@ namespace at_npu
       else
       {
         NPU_LOGE("unsupport scalar type! ");
-        AT_NPU_CHECK(ACL_ERROR_UNSUPPORTED_DATA_TYPE);
+        C10_NPU_CHECK(ACL_ERROR_UNSUPPORTED_DATA_TYPE);
       }
 
       return expScalar;
@@ -169,7 +172,7 @@ namespace at_npu
     {
       at::Tensor cpuPinMemTensor = cpu_tensor.pin_memory();
       int deviceIndex = 0;
-      AT_NPU_CHECK(aclrtGetDevice(&deviceIndex));
+      C10_NPU_CHECK(aclrtGetDevice(&deviceIndex));
       return cpuPinMemTensor.to(
           c10::Device(c10::DeviceType::NPU, deviceIndex),
           cpuPinMemTensor.scalar_type(),
@@ -178,14 +181,19 @@ namespace at_npu
     }
 
     NPUStatus CalcuOpUtil::AclrtMemcpyAsync(
-        void *dst,
+        const std::pair<at::Tensor, int64_t>& dst,
         size_t dst_size,
-        const void *src,
+        const std::pair<at::Tensor, int64_t>& src,
         size_t src_size,
         aclrtMemcpyKind kind)
     {
-      AT_NPU_CHECK(c10::npu::queue::LaunchAsyncCopyTask(
-          dst, dst_size, const_cast<void *>(src), src_size, kind));
+      GraphModeGuard mode_guard(c10_npu::ModeKind::SINGLE_OP_MODE);
+      void* dst_ptr = reinterpret_cast<uint8_t*>(dst.first.data_ptr()) +
+            dst.second * dst.first.itemsize();
+      void* src_ptr = reinterpret_cast<uint8_t*>(src.first.data_ptr()) +
+            src.second * src.first.itemsize();
+      C10_NPU_CHECK(c10::npu::queue::LaunchAsyncCopyTask(
+          dst_ptr, dst_size, const_cast<void *>(src_ptr), src_size, kind));
 
       return SUCCESS;
     }

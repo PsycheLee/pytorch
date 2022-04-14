@@ -1473,10 +1473,9 @@ Pytorch1.8.1版本的AMP，类似于Apex AMP的O1模式（动态 loss scale）�
 
 
   3. 高级用法
+
     pytorch框架是单算子运行方式，本身无法区分step信息，若在with语句内执行了多个step，那么profiling得到的数据则是的多个step连在一起，从prof图上无法区分某个step的数据，因此为了区分step信息，提供高级接口，使用示例如下：
     ```
-    option={"PROFILING_MODE":"true"}
-    torch.npu.set_option(option)
     for i in range(steps):
         if i >=10 && i <= 100:  ## 表示获取第10到第100个step之间的性能数据
             if i == 10:  ## 在第10个step时，开始使能该功能
@@ -1873,25 +1872,30 @@ with torch.npu.profile(profiler_result_path="./result",use_e2e_profiler=True):
 E2E prof工具默认配置获取上述所有层面数据。获取数据过程亦会影响性能，若获取数据过多，会导致性能数据不具备参考价值。因此，E2E prof工具提供了可配置选项，用于精细化控制获取部分层面数据。
 
 ```
-with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True，config=torch.npu. profileConfig(ACL_PROF_ACL_API=True, ACL_PROF_TASK_TIME=True, ACL_PROF_AICORE_METRICS=True,ACL_PROF_AICPU=True, ACL_PROF_L2CACHE=False, ACL_PROF_HCCL_TRACE=True, ACL_PROF_TRAINING_TRACE=True, aiCoreMetricsType=0)):
+with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True, \
+                        config=torch.npu.profileConfig(ACL_PROF_ACL_API=True, \
+                        ACL_PROF_TASK_TIME=True, ACL_PROF_AICORE_METRICS=True, \
+                        ACL_PROF_AICPU=True, ACL_PROF_L2CACHE=False, \
+                        ACL_PROF_HCCL_TRACE=True, ACL_PROF_TRAINING_TRACE=False, \
+                        aiCoreMetricsType=0)):
 ```
 
--   ACL_PROF_ACL_API：表示采集AscendCL接口的性能数据，默认True
+- ACL_PROF_ACL_API：表示采集AscendCL接口的性能数据，默认True
 
 
 - ACL_PROF_TASK_TIME：采集AI Core算子的执行时间，默认True
 
 
-- ·ACL_PROF_AICORE_METRICS：表示采集AI Core性能指标数据，aicore_metrics入参处配置的性能指标采集项才有效，默认为True
+- ACL_PROF_AICORE_METRICS：表示采集AI Core性能指标数据，aicore_metrics入参处配置的性能指标采集项才有效，默认为True
 
 
--  ACL_PROF_AICPU：0x0008，集AI CPU任务的开始、结束轨迹数据，默认为True 
+- ACL_PROF_AICPU：0x0008，集AI CPU任务的开始、结束轨迹数据，默认为True 
 
-- · ACL_PROF_L2CACHE：表示采集L2 Cache数据，该数据会导致prof结果膨胀，默认False
+- ACL_PROF_L2CACHE：表示采集L2 Cache数据，该数据会导致prof结果膨胀，默认False
 
--   ACL_PROF_HCCL_TRACE：表示采集HCCL数据，默认为True
+- ACL_PROF_HCCL_TRACE：表示采集HCCL数据，默认为True
 
--   ACL_PROF_TRAINING_TRACE：表示迭代轨迹数据，记录模型正向和反向等步骤，默认为True
+- ACL_PROF_TRAINING_TRACE：表示迭代轨迹数据，记录模型正向和反向等步骤，默认为False
 
 其中，aiCoreMetricsType的取值和定义如下，默认为0：
 
@@ -1980,6 +1984,28 @@ with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True�
       train_model_one_step()       #模型训练过程样例，一般仅需执行一个step即可，请根据代码实际情况修改。
    ```
    
+   以resnet50模型为实际样例，修改如下。
+   
+   ```
+   #line 427~437
+   model.train()
+   optimizer.zero_grad()
+   end = time.time()
+   torch.npu.set_aoe(dump_path)    #使能接口
+   for i, (images, target) in enumerate(train_loader):
+       if i > 0:             #仅需要运行一个step
+           exit()
+       if i > 100:
+           pass
+       # measure data loading time
+       data_time.update(time.time() - end)
+   
+       if args.gpu is not None:
+           images = images.cuda(args.gpu, non_blocking=True)
+   ```
+   
+   参考链接：https://gitee.com/ascend/ModelZoo-PyTorch/blob/master/PyTorch/built-in/cv/classification/ResNet50_for_PyTorch/pytorch_resnet50_apex.py
+   
 2. 算子调优
 
    - 设置环境变量：
@@ -1991,14 +2017,14 @@ with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True�
    - 调优：
 
      ```
-     aoe --job_type=2 --model_path ./dump_path
+     aoe --job_type=2 --model_path=./dump_path
      ```
 
      调优过程中，目前仅支持部分算子调优，因此会出现算子调优失败或AI Core error，属于已知问题。
 
    - 调优结果：
 
-     调优完成后，结果会保存在TUNK_BANK_PATH环境变量中指定的/<soc_version>/目录，若不设置则默认保存在/${HOME}/ascend/latest/data/aoe/custom/op/${soc_version}目录下；root用户则保存在/root/ascend/latest/data/aoe/custom/op/${soc_version}。
+     调优完成后，结果会保存在TUNE_BANK_PATH环境变量中指定的/<soc_version>/目录，若不设置则默认保存在/{HOME}/ascend/latest/data/aoe/custom/op/<soc_version>目录下；root用户则保存在/root/ascend/latest/data/aoe/custom/op/<soc_version>。soc_version表示芯片类型，如Ascend910A。
 
 #### 注意事项
 
@@ -2183,6 +2209,7 @@ with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True�
 
 -   本功能只提供IR级别的算子溢出检测，且只支持AICORE，不支持Atomic。
 -   使用单算子溢出检测功能时，请不要同时开启apex的动态loss scale模式和使用tensor融合功能，使用单P对模型进行训练，不使用分布式。
+-   使用单算子溢出检测功能时，不支持把数据集加载部分包含进去。
 
 采集溢出算子数据：<a name="section121407268191"></a>
 
@@ -2190,7 +2217,10 @@ with torch.npu.profile(profiler_result_path="./results", use_e2e_profiler=True�
 # check_overflow为溢出检测控制开关
 # dump_path为dump文件保存路径
 with torch.utils.dumper(check_overflow=check_overflow, dump_path=dump_path, load_file_path='') as dump:   
-    # 需要检测算子溢出的代码片段
+    # 需要检测算子溢出的代码片段(不包含数据集加载部分)
+    xxx # forward code 
+    xxx # backward code
+    
 ```
 
 运行一个step，模型运行过程中，如果有算子溢出，会打印出相应IR的名字。

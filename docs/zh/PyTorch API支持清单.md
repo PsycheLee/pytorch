@@ -34,7 +34,7 @@
 | 30   | torch.full_like               |                   是                   |
 | 31   | torch.quantize_per_tensor     |                   是                   |
 | 32   | torch.quantize_per_channel    |                   是                   |
-| 33   | torch.dequantize              |                   是                   |
+| 33   | torch.dequantize              |                   否                   |
 | 34   | torch.complex                 |                   否                   |
 | 35   | torch.polar                   |                   否                   |
 | 36   | torch.heaviside               |                   否                   |
@@ -96,15 +96,16 @@
 | 15   | torch.randn                   | 是       |
 | 16   | torch.randn_like              | 是       |
 | 17   | torch.randperm                | 是       |
-| 18   | torch.Tensor.bernoulli_()     | 是       |
-| 19   | torch.Tensor.cauchy_()        | 是       |
-| 20   | torch.Tensor.exponential_()   | 否       |
-| 21   | torch.Tensor.geometric_()     | 否       |
-| 22   | torch.Tensor.log_normal_()    | 否       |
-| 23   | torch.Tensor.normal_()        | 是       |
-| 24   | torch.Tensor.random_()        | 是       |
-| 25   | torch.Tensor.uniform_()       | 是       |
-| 26   | torch.quasirandom.SobolEngine | 是       |
+| 18   | torch.Tensor.bernoulli        | 是       |
+| 19   | torch.Tensor.bernoulli_       | 是       |
+| 20   | torch.Tensor.cauchy_          | 是       |
+| 21   | torch.Tensor.exponential_     | 否       |
+| 22   | torch.Tensor.geometric_       | 否       |
+| 23   | torch.Tensor.log_normal_      | 否       |
+| 24   | torch.Tensor.normal_          | 是       |
+| 25   | torch.Tensor.random_          | 是       |
+| 26   | torch.Tensor.uniform_         | 是       |
+| 27   | torch.quasirandom.SobolEngine | 是       |
 
 ## Serialization
 
@@ -115,265 +116,265 @@
 
 ## Math operations
 
-| 序号 | API名称                                | 是否支持 |
-| ---- | -------------------------------------- | -------- |
-| 1    | torch.abs                              | 是       |
-| 2    | torch.absolute                         | 否       |
-| 3    | torch.acos                             | 是       |
-| 4    | torch.arccos                           | 否       |
-| 5    | torch.acosh                            | 否       |
-| 6    | torch.arccosh                          | 否       |
-| 7    | torch.add                              | 是       |
-| 8    | torch.addcdiv                          | 是       |
-| 9    | torch.addcmul                          | 是       |
-| 10   | torch.angle                            | 否       |
-| 11   | torch.asin                             | 是       |
-| 12   | torch.arcsin                           | 否       |
-| 13   | torch.asinh                            | 否       |
-| 14   | torch.arcsinh                          | 否       |
-| 15   | torch.atan                             | 是       |
-| 16   | torch.arctan                           | 否       |
-| 17   | torch.atanh                            | 否       |
-| 18   | torch.arctanh                          | 否       |
-| 19   | torch.atan2                            | 是       |
-| 20   | torch.bitwise_not                      | 是       |
-| 21   | torch.bitwise_and                      | 是       |
-| 22   | torch.bitwise_or                       | 是       |
-| 23   | torch.bitwise_xor                      | 是       |
-| 24   | torch.ceil                             | 是       |
-| 25   | torch.clamp                            | 是       |
-| 26   | torch.clip                             | 否       |
-| 27   | torch.conj                             | 否       |
-| 28   | torch.copysign                         | 否       |
-| 29   | torch.cos                              | 是       |
-| 30   | torch.cosh                             | 是       |
-| 31   | torch.deg2rad                          | 否       |
-| 32   | torch.div                              | 是       |
-| 33   | torch.divide                           | 否       |
-| 34   | torch.digamma                          | 否       |
-| 35   | torch.erf                              | 是       |
-| 36   | torch.erfc                             | 是       |
-| 37   | torch.erfinv                           | 是       |
-| 38   | torch.exp                              | 是       |
-| 39   | torch.exp2                             | 否       |
-| 40   | torch.expm1                            | 是       |
-| 41   | torch.fake_quantize_per_channel_affine | 否       |
-| 42   | torch.fake_quantize_per_tensor_affine  | 否       |
-| 43   | torch.fix                              | 否       |
-| 44   | torch.float_power                      | 否       |
-| 45   | torch.floor                            | 是       |
-| 46   | torch.floor_divide                     | 是       |
-| 47   | torch.fmod                             | 是       |
-| 48   | torch.frac                             | 是       |
-| 49   | torch.imag                             | 否       |
-| 50   | torch.ldexp                            | 否       |
-| 51   | torch.lerp                             | 是       |
-| 52   | torch.lgamma                           | 否       |
-| 53   | torch.log                              | 是       |
-| 54   | torch.log10                            | 是       |
-| 55   | torch.log1p                            | 是       |
-| 56   | torch.log2                             | 是       |
-| 57   | torch.logaddexp                        | 否       |
-| 58   | torch.logaddexp2                       | 否       |
-| 59   | torch.logical_and                      | 是       |
-| 60   | torch.logical_not                      | 是       |
-| 61   | torch.logical_or                       | 是       |
-| 62   | torch.logical_xor                      | 是       |
-| 63   | torch.logit                            | 否       |
-| 64   | torch.hypot                            | 否       |
-| 65   | torch.i0                               | 否       |
-| 66   | torch.igamma                           | 否       |
-| 67   | torch.igammac                          | 否       |
-| 68   | torch.mul                              | 是       |
-| 69   | torch.multiply                         | 否       |
-| 70   | torch.mvlgamma                         | 否       |
-| 71   | torch.nan_to_num                       | 否       |
-| 72   | torch.neg                              | 是       |
-| 73   | torch.negative                         | 否       |
-| 74   | torch.nextafter                        | 否       |
-| 75   | torch.polygamma                        | 否       |
-| 76   | torch.pow                              | 是       |
-| 77   | torch.rad2deg                          | 否       |
-| 78   | torch.real                             | 是       |
-| 79   | torch.reciprocal                       | 是       |
-| 80   | torch.remainder                        | 是       |
-| 81   | torch.round                            | 是       |
-| 82   | torch.rsqrt                            | 是       |
-| 83   | torch.sigmoid                          | 是       |
-| 84   | torch.sign                             | 是       |
-| 85   | torch.sgn                              | 否       |
-| 86   | torch.signbit                          | 否       |
-| 87   | torch.sin                              | 是       |
-| 88   | torch.sinc                             | 否       |
-| 89   | torch.sinh                             | 是       |
-| 90   | torch.sqrt                             | 是       |
-| 91   | torch.square                           | 是       |
-| 92   | torch.sub                              | 是       |
-| 93   | torch.subtract                         | 否       |
-| 94   | torch.tan                              | 是       |
-| 95   | torch.tanh                             | 是       |
-| 96   | torch.true_divide                      | 是       |
-| 97   | torch.trunc                            | 是       |
-| 98   | torch.xlogy                            | 否       |
-| 99   | torch.argmax                           | 是       |
-| 100  | torch.argmin                           | 是       |
-| 101  | torch.amax                             | 否       |
-| 102  | torch.amin                             | 否       |
-| 103  | torch.all                              | 是       |
-| 104  | torch.any                              | 是       |
-| 105  | torch.max                              | 是       |
-| 106  | torch.min                              | 是       |
-| 107  | torch.dist                             | 是       |
-| 108  | torch.logsumexp                        | 是       |
-| 109  | torch.mean                             | 是       |
-| 110  | torch.median                           | 是       |
-| 111  | torch.namedian                         | 否       |
-| 112  | torch.mode                             | 否       |
-| 113  | torch.norm                             | 是       |
-| 114  | torch.nansum                           | 否       |
-| 115  | torch.prod                             | 是       |
-| 116  | torch.quantile                         | 否       |
-| 117  | torch.nanquantile                      | 否       |
-| 118  | torch.std                              | 是       |
-| 119  | torch.std_mean                         | 是       |
-| 120  | torch.sum                              | 是       |
-| 121  | torch.unique                           | 是       |
-| 122  | torch.unique_consecutive               | 否       |
-| 123  | torch.var                              | 否       |
-| 124  | torch.var_mean                         | 否       |
-| 125  | torch.count_nonzero                    | 否       |
-| 126  | torch.allclose                         | 是       |
-| 127  | torch.argsort                          | 是       |
-| 128  | torch.eq                               | 是       |
-| 129  | torch.equal                            | 是       |
-| 130  | torch.ge                               | 是       |
-| 131  | torch.greater_qual                     | 否       |
-| 132  | torch.gt                               | 是       |
-| 133  | torch.greater                          | 否       |
-| 134  | torch.isclose                          | 否       |
-| 135  | torch.isfinite                         | 是       |
-| 136  | torch.isinf                            | 是       |
-| 137  | torch.isposinf                         | 否       |
-| 138  | torch.isneginf                         | 否       |
-| 139  | torch.isnan                            | 是       |
-| 140  | torch.isreal                           | 否       |
-| 141  | torch.kthvalue                         | 是       |
-| 142  | torch.le                               | 是       |
-| 143  | torch.less_qual                        | 否       |
-| 144  | torch.lt                               | 是       |
-| 145  | torch.less                             | 否       |
-| 146  | torch.maximum                          | 否       |
-| 147  | torch.minimum                          | 否       |
-| 148  | torch.fmax                             | 否       |
-| 149  | torch.fmin                             | 否       |
-| 150  | torch.ne                               | 是       |
-| 151  | torch.not_equal                        | 否       |
-| 152  | torch.sort                             | 是       |
-| 153  | torch.topk                             | 是       |
-| 154  | torch.msort                            | 否       |
-| 155  | torch.fft                              | 否       |
-| 156  | torch.ifft                             | 否       |
-| 157  | torch.rfft                             | 否       |
-| 158  | torch.irfft                            | 否       |
-| 159  | torch.stft                             | 否       |
-| 160  | torch.istft                            | 否       |
-| 161  | torch.bartlett_window                  | 是       |
-| 162  | torch.blackman_window                  | 是       |
-| 163  | torch.hamming_window                   | 是       |
-| 164  | torch.hann_window                      | 是       |
-| 165  | torch.kasier_window                    | 否       |
-| 166  | torch.atleast_1d                       | 否       |
-| 167  | torch.atleast_2d                       | 否       |
-| 168  | torch.atleast_3d                       | 否       |
-| 169  | torch.bincount                         | 是       |
-| 170  | torch.block_diag                       | 否       |
-| 171  | torch.broadcast_tensors                | 是       |
-| 172  | torch.broadcast_to                     | 否       |
-| 173  | torch.broadcast_shapes                 | 否       |
-| 174  | torch.bucketize                        | 否       |
-| 175  | torch.cartesian_prod                   | 是       |
-| 176  | torch.cdist                            | 是       |
-| 177  | torch.clone                            | 是       |
-| 178  | torch.combinations                     | 否       |
-| 179  | torch.cross                            | 是       |
-| 180  | torch.cummax                           | 是       |
-| 181  | torch.cummin                           | 是       |
-| 182  | torch.cumprod                          | 是       |
-| 183  | torch.cumsum                           | 是       |
-| 184  | torch.diag                             | 是       |
-| 185  | torch.diag_embed                       | 是       |
-| 186  | torch.diagflat                         | 是       |
-| 187  | torch.diagonal                         | 是       |
-| 188  | torch.diff                             | 否       |
-| 189  | torch.einsum                           | 是       |
-| 190  | torch.flatten                          | 是       |
-| 191  | torch.flip                             | 是       |
-| 192  | torch.fliplr                           | 否       |
-| 193  | torch.flipud                           | 否       |
-| 194  | torch.kron                             | 否       |
-| 195  | torch.rot90                            | 是       |
-| 196  | torch.gcd                              | 否       |
-| 197  | torch.histc                            | 否       |
-| 198  | torch.meshgrid                         | 是       |
-| 199  | torch.lcm                              | 否       |
-| 200  | torhc.logcumsumexp                     | 否       |
-| 201  | torch.ravel                            | 否       |
-| 202  | torch.renorm                           | 是       |
-| 203  | torch.repeat_interleave                | 是       |
-| 204  | torch.roll                             | 是       |
-| 205  | torch.searchsorted                     | 否       |
-| 206  | torch.tensordot                        | 是       |
-| 207  | torch.trace                            | 否       |
-| 208  | torch.tril                             | 是       |
-| 209  | torch.tril_indices                     | 是       |
-| 210  | torch.triu                             | 是       |
-| 211  | torch.triu_indices                     | 是       |
-| 212  | torch.vander                           | 否       |
-| 213  | torch.view_as_real                     | 否       |
-| 214  | torch.view_as_complex                  | 否       |
-| 215  | torch.addbmm                           | 是       |
-| 216  | torch.addmm                            | 是       |
-| 217  | torch.addmv                            | 是       |
-| 218  | torch.addr                             | 是       |
-| 219  | torch.baddbmm                          | 是       |
-| 220  | torch.bmm                              | 是       |
-| 221  | torch.chain_matmul                     | 是       |
-| 222  | torch.cholesky                         | 否       |
-| 223  | torch.cholesky_inverse                 | 否       |
-| 224  | torch.cholesky_solve                   | 否       |
-| 225  | torch.dot                              | 是       |
-| 226  | torch.eig                              | 否       |
-| 227  | torch.geqrf                            | 否       |
-| 228  | torch.ger                              | 是       |
-| 229  | torch.inner                            | 否       |
-| 230  | torch.inverse                          | 是       |
-| 231  | torch.det                              | 否       |
-| 232  | torch.logdet                           | 否       |
-| 233  | torch.slogdet                          | 是       |
-| 234  | torch.lstsq                            | 否       |
-| 235  | torch.lu                               | 否       |
-| 236  | torch.lu_solve                         | 否       |
-| 237  | torch.lu_unpack                        | 否       |
-| 238  | torch.matmul                           | 是       |
-| 239  | torch.matrix_power                     | 是       |
-| 240  | torch.matrix_rank                      | 是       |
-| 241  | torch.matrix_exp                       | 否       |
-| 242  | torch.mm                               | 是       |
-| 243  | torch.mv                               | 是       |
-| 244  | torch.orgqr                            | 否       |
-| 245  | torch.ormqr                            | 否       |
-| 246  | torch.outer                            | 否       |
-| 247  | torch.pinverse                         | 是       |
-| 248  | torch.qr                               | 是       |
-| 249  | torch.solve                            | 否       |
-| 250  | torch.svd                              | 是       |
-| 251  | torch.svd_lowrank                      | 是       |
-| 252  | torch.pca_lowrank                      | 是       |
-| 253  | torch.symeig                           | 是       |
-| 254  | torch.lobpcg                           | 否       |
-| 255  | torch.trapz                            | 是       |
-| 256  | torch.triangular_solve                 | 是       |
-| 257  | torch.vdot                             | 否       |
+| 序号 | API名称                                | 是否支持                 |
+| ---- | -------------------------------------- | ------------------------ |
+| 1    | torch.abs                              | 是                       |
+| 2    | torch.absolute                         | 否                       |
+| 3    | torch.acos                             | 是                       |
+| 4    | torch.arccos                           | 否                       |
+| 5    | torch.acosh                            | 否                       |
+| 6    | torch.arccosh                          | 否                       |
+| 7    | torch.add                              | 是                       |
+| 8    | torch.addcdiv                          | 是                       |
+| 9    | torch.addcmul                          | 是                       |
+| 10   | torch.angle                            | 否                       |
+| 11   | torch.asin                             | 是                       |
+| 12   | torch.arcsin                           | 否                       |
+| 13   | torch.asinh                            | 否                       |
+| 14   | torch.arcsinh                          | 否                       |
+| 15   | torch.atan                             | 是                       |
+| 16   | torch.arctan                           | 否                       |
+| 17   | torch.atanh                            | 否                       |
+| 18   | torch.arctanh                          | 否                       |
+| 19   | torch.atan2                            | 是                       |
+| 20   | torch.bitwise_not                      | 是                       |
+| 21   | torch.bitwise_and                      | 是                       |
+| 22   | torch.bitwise_or                       | 是                       |
+| 23   | torch.bitwise_xor                      | 是                       |
+| 24   | torch.ceil                             | 是                       |
+| 25   | torch.clamp                            | 是                       |
+| 26   | torch.clip                             | 否                       |
+| 27   | torch.conj                             | 否                       |
+| 28   | torch.copysign                         | 否                       |
+| 29   | torch.cos                              | 是                       |
+| 30   | torch.cosh                             | 是                       |
+| 31   | torch.deg2rad                          | 否                       |
+| 32   | torch.div                              | 是                       |
+| 33   | torch.divide                           | 否                       |
+| 34   | torch.digamma                          | 否                       |
+| 35   | torch.erf                              | 是                       |
+| 36   | torch.erfc                             | 是                       |
+| 37   | torch.erfinv                           | 是                       |
+| 38   | torch.exp                              | 是                       |
+| 39   | torch.exp2                             | 否                       |
+| 40   | torch.expm1                            | 是                       |
+| 41   | torch.fake_quantize_per_channel_affine | 否                       |
+| 42   | torch.fake_quantize_per_tensor_affine  | 否                       |
+| 43   | torch.fix                              | 否                       |
+| 44   | torch.float_power                      | 否                       |
+| 45   | torch.floor                            | 是                       |
+| 46   | torch.floor_divide                     | 是                       |
+| 47   | torch.fmod                             | 是                       |
+| 48   | torch.frac                             | 是                       |
+| 49   | torch.imag                             | 否                       |
+| 50   | torch.ldexp                            | 否                       |
+| 51   | torch.lerp                             | 是                       |
+| 52   | torch.lgamma                           | 否                       |
+| 53   | torch.log                              | 是                       |
+| 54   | torch.log10                            | 是                       |
+| 55   | torch.log1p                            | 是                       |
+| 56   | torch.log2                             | 是                       |
+| 57   | torch.logaddexp                        | 否                       |
+| 58   | torch.logaddexp2                       | 否                       |
+| 59   | torch.logical_and                      | 是                       |
+| 60   | torch.logical_not                      | 是                       |
+| 61   | torch.logical_or                       | 是                       |
+| 62   | torch.logical_xor                      | 是                       |
+| 63   | torch.logit                            | 否                       |
+| 64   | torch.hypot                            | 否                       |
+| 65   | torch.i0                               | 否                       |
+| 66   | torch.igamma                           | 否                       |
+| 67   | torch.igammac                          | 否                       |
+| 68   | torch.mul                              | 是                       |
+| 69   | torch.multiply                         | 否                       |
+| 70   | torch.mvlgamma                         | 否                       |
+| 71   | torch.nan_to_num                       | 否                       |
+| 72   | torch.neg                              | 是                       |
+| 73   | torch.negative                         | 否                       |
+| 74   | torch.nextafter                        | 否                       |
+| 75   | torch.polygamma                        | 否                       |
+| 76   | torch.pow                              | 是                       |
+| 77   | torch.rad2deg                          | 否                       |
+| 78   | torch.real                             | 是                       |
+| 79   | torch.reciprocal                       | 是                       |
+| 80   | torch.remainder                        | 是                       |
+| 81   | torch.round                            | 是                       |
+| 82   | torch.rsqrt                            | 是                       |
+| 83   | torch.sigmoid                          | 是                       |
+| 84   | torch.sign                             | 是                       |
+| 85   | torch.sgn                              | 否                       |
+| 86   | torch.signbit                          | 否                       |
+| 87   | torch.sin                              | 是                       |
+| 88   | torch.sinc                             | 否                       |
+| 89   | torch.sinh                             | 是                       |
+| 90   | torch.sqrt                             | 是                       |
+| 91   | torch.square                           | 是                       |
+| 92   | torch.sub                              | 是                       |
+| 93   | torch.subtract                         | 否                       |
+| 94   | torch.tan                              | 是                       |
+| 95   | torch.tanh                             | 是                       |
+| 96   | torch.true_divide                      | 是                       |
+| 97   | torch.trunc                            | 是                       |
+| 98   | torch.xlogy                            | 否                       |
+| 99   | torch.argmax                           | 是                       |
+| 100  | torch.argmin                           | 是                       |
+| 101  | torch.amax                             | 否                       |
+| 102  | torch.amin                             | 否                       |
+| 103  | torch.all                              | 是                       |
+| 104  | torch.any                              | 是                       |
+| 105  | torch.max                              | 是                       |
+| 106  | torch.min                              | 是                       |
+| 107  | torch.dist                             | 是                       |
+| 108  | torch.logsumexp                        | 是                       |
+| 109  | torch.mean                             | 是                       |
+| 110  | torch.median                           | 是                       |
+| 111  | torch.namedian                         | 否                       |
+| 112  | torch.mode                             | 否                       |
+| 113  | torch.norm                             | 是                       |
+| 114  | torch.nansum                           | 否                       |
+| 115  | torch.prod                             | 是                       |
+| 116  | torch.quantile                         | 否                       |
+| 117  | torch.nanquantile                      | 否                       |
+| 118  | torch.std                              | 是                       |
+| 119  | torch.std_mean                         | 是                       |
+| 120  | torch.sum                              | 是                       |
+| 121  | torch.unique                           | 是                       |
+| 122  | torch.unique_consecutive               | 否                       |
+| 123  | torch.var                              | 否                       |
+| 124  | torch.var_mean                         | 否                       |
+| 125  | torch.count_nonzero                    | 否                       |
+| 126  | torch.allclose                         | 是                       |
+| 127  | torch.argsort                          | 是                       |
+| 128  | torch.eq                               | 是                       |
+| 129  | torch.equal                            | 是                       |
+| 130  | torch.ge                               | 是                       |
+| 131  | torch.greater_qual                     | 否                       |
+| 132  | torch.gt                               | 是                       |
+| 133  | torch.greater                          | 否                       |
+| 134  | torch.isclose                          | 否                       |
+| 135  | torch.isfinite                         | 是                       |
+| 136  | torch.isinf                            | 是                       |
+| 137  | torch.isposinf                         | 否                       |
+| 138  | torch.isneginf                         | 否                       |
+| 139  | torch.isnan                            | 是                       |
+| 140  | torch.isreal                           | 否                       |
+| 141  | torch.kthvalue                         | 是                       |
+| 142  | torch.le                               | 是                       |
+| 143  | torch.less_qual                        | 否                       |
+| 144  | torch.lt                               | 是                       |
+| 145  | torch.less                             | 否                       |
+| 146  | torch.maximum                          | 否                       |
+| 147  | torch.minimum                          | 否                       |
+| 148  | torch.fmax                             | 否                       |
+| 149  | torch.fmin                             | 否                       |
+| 150  | torch.ne                               | 是                       |
+| 151  | torch.not_equal                        | 否                       |
+| 152  | torch.sort                             | 是                       |
+| 153  | torch.topk                             | 是                       |
+| 154  | torch.msort                            | 否                       |
+| 155  | torch.fft                              | 否                       |
+| 156  | torch.ifft                             | 否                       |
+| 157  | torch.rfft                             | 否                       |
+| 158  | torch.irfft                            | 否                       |
+| 159  | torch.stft                             | 否                       |
+| 160  | torch.istft                            | 否                       |
+| 161  | torch.bartlett_window                  | 是                       |
+| 162  | torch.blackman_window                  | 是                       |
+| 163  | torch.hamming_window                   | 是                       |
+| 164  | torch.hann_window                      | 是                       |
+| 165  | torch.kasier_window                    | 否                       |
+| 166  | torch.atleast_1d                       | 否                       |
+| 167  | torch.atleast_2d                       | 否                       |
+| 168  | torch.atleast_3d                       | 否                       |
+| 169  | torch.bincount                         | 是                       |
+| 170  | torch.block_diag                       | 否                       |
+| 171  | torch.broadcast_tensors                | 是                       |
+| 172  | torch.broadcast_to                     | 否                       |
+| 173  | torch.broadcast_shapes                 | 否                       |
+| 174  | torch.bucketize                        | 否                       |
+| 175  | torch.cartesian_prod                   | 是                       |
+| 176  | torch.cdist                            | 是                       |
+| 177  | torch.clone                            | 是                       |
+| 178  | torch.combinations                     | 否                       |
+| 179  | torch.cross                            | 是                       |
+| 180  | torch.cummax                           | 是                       |
+| 181  | torch.cummin                           | 是                       |
+| 182  | torch.cumprod                          | 是                       |
+| 183  | torch.cumsum                           | 是                       |
+| 184  | torch.diag                             | 是，仅支持diagonal=0场景 |
+| 185  | torch.diag_embed                       | 是                       |
+| 186  | torch.diagflat                         | 是                       |
+| 187  | torch.diagonal                         | 是                       |
+| 188  | torch.diff                             | 否                       |
+| 189  | torch.einsum                           | 是                       |
+| 190  | torch.flatten                          | 是                       |
+| 191  | torch.flip                             | 是                       |
+| 192  | torch.fliplr                           | 否                       |
+| 193  | torch.flipud                           | 否                       |
+| 194  | torch.kron                             | 否                       |
+| 195  | torch.rot90                            | 是                       |
+| 196  | torch.gcd                              | 否                       |
+| 197  | torch.histc                            | 否                       |
+| 198  | torch.meshgrid                         | 是                       |
+| 199  | torch.lcm                              | 否                       |
+| 200  | torhc.logcumsumexp                     | 否                       |
+| 201  | torch.ravel                            | 否                       |
+| 202  | torch.renorm                           | 是                       |
+| 203  | torch.repeat_interleave                | 是                       |
+| 204  | torch.roll                             | 是                       |
+| 205  | torch.searchsorted                     | 否                       |
+| 206  | torch.tensordot                        | 是                       |
+| 207  | torch.trace                            | 否                       |
+| 208  | torch.tril                             | 是                       |
+| 209  | torch.tril_indices                     | 是                       |
+| 210  | torch.triu                             | 是                       |
+| 211  | torch.triu_indices                     | 是                       |
+| 212  | torch.vander                           | 否                       |
+| 213  | torch.view_as_real                     | 否                       |
+| 214  | torch.view_as_complex                  | 否                       |
+| 215  | torch.addbmm                           | 是                       |
+| 216  | torch.addmm                            | 是                       |
+| 217  | torch.addmv                            | 是                       |
+| 218  | torch.addr                             | 是                       |
+| 219  | torch.baddbmm                          | 是                       |
+| 220  | torch.bmm                              | 是                       |
+| 221  | torch.chain_matmul                     | 是                       |
+| 222  | torch.cholesky                         | 否                       |
+| 223  | torch.cholesky_inverse                 | 否                       |
+| 224  | torch.cholesky_solve                   | 否                       |
+| 225  | torch.dot                              | 是                       |
+| 226  | torch.eig                              | 否                       |
+| 227  | torch.geqrf                            | 否                       |
+| 228  | torch.ger                              | 是                       |
+| 229  | torch.inner                            | 否                       |
+| 230  | torch.inverse                          | 是                       |
+| 231  | torch.det                              | 否                       |
+| 232  | torch.logdet                           | 否                       |
+| 233  | torch.slogdet                          | 是                       |
+| 234  | torch.lstsq                            | 否                       |
+| 235  | torch.lu                               | 否                       |
+| 236  | torch.lu_solve                         | 否                       |
+| 237  | torch.lu_unpack                        | 否                       |
+| 238  | torch.matmul                           | 是                       |
+| 239  | torch.matrix_power                     | 是                       |
+| 240  | torch.matrix_rank                      | 是                       |
+| 241  | torch.matrix_exp                       | 否                       |
+| 242  | torch.mm                               | 是                       |
+| 243  | torch.mv                               | 是                       |
+| 244  | torch.orgqr                            | 否                       |
+| 245  | torch.ormqr                            | 否                       |
+| 246  | torch.outer                            | 否                       |
+| 247  | torch.pinverse                         | 是                       |
+| 248  | torch.qr                               | 是                       |
+| 249  | torch.solve                            | 否                       |
+| 250  | torch.svd                              | 是                       |
+| 251  | torch.svd_lowrank                      | 是                       |
+| 252  | torch.pca_lowrank                      | 是                       |
+| 253  | torch.symeig                           | 是                       |
+| 254  | torch.lobpcg                           | 否                       |
+| 255  | torch.trapz                            | 是                       |
+| 256  | torch.triangular_solve                 | 是                       |
+| 257  | torch.vdot                             | 否                       |
 
 ## Utilities
 
@@ -1373,99 +1374,65 @@ torch_npu.npu.set_device()接口只支持在程序开始的位置通过set_devic
 
 ## NPU自定义算子
 
-| 序号 | 算子名称                                                 |
-| ---- | -------------------------------------------------------- |
-| 1    | torch_npu.npu_convolution_transpose                      |
-| 2    | torch_npu.npu_conv_transpose2d                           |
-| 3    | torch_npu.npu_convolution_transpose_backward             |
-| 4    | torch_npu.npu_conv_transpose2d_backward                  |
-| 5    | torch_npu.npu_conv_transpose3d_backward                  |
-| 6    | torch_npu.npu_convolution                                |
-| 7    | torch_npu.npu_convolution_backward                       |
-| 8    | torch_npu.npu_convolution_double_backward                |
-| 9    | torch_npu.npu_conv2d                                     |
-| 10   | torch_npu.npu_conv2d.out                                 |
-| 11   | torch_npu.npu_conv2d_backward                            |
-| 12   | torch_npu.npu_conv3d                                     |
-| 13   | torch_npu.npu_conv3d.out                                 |
-| 14   | torch_npu.npu_conv3d_backward                            |
-| 15   | torch_npu.one_                                           |
-| 16   | torch_npu.npu_sort_v2.out                                |
-| 17   | torch_npu.npu_sort_v2                                    |
-| 18   | torch_npu.npu_format_cast                                |
-| 19   | torch_npu.npu_format_cast_.acl_format                    |
-| 20   | torch_npu.npu_format_cast_.src                           |
-| 21   | torch_npu.npu_transpose_to_contiguous                    |
-| 22   | torch_npu.npu_transpose                                  |
-| 23   | torch_npu.npu_transpose.out                              |
-| 24   | torch_npu.npu_broadcast                                  |
-| 25   | torch_npu.npu_broadcast.out                              |
-| 26   | torch_npu.npu_dtype_cast                                 |
-| 27   | torch_npu.npu_dtype_cast_.Tensor                         |
-| 28   | torch_npu.npu_roi_alignbk                                |
-| 29   | torch_npu.empty_with_format                              |
-| 30   | torch_npu.empty_with_format.names                        |
-| 31   | torch_npu.copy_memory_                                   |
-| 32   | torch_npu.npu_one_hot                                    |
-| 33   | torch_npu.npu_stride_add                                 |
-| 34   | torch_npu.npu_softmax_cross_entropy_with_logits          |
-| 35   | torch_npu.npu_softmax_cross_entropy_with_logits_backward |
-| 36   | torch_npu.npu_ps_roi_pooling                             |
-| 37   | torch_npu.npu_ps_roi_pooling_backward                    |
-| 38   | torch_npu.npu_roi_align                                  |
-| 39   | torch_npu.npu_nms_v4                                     |
-| 40   | torch_npu.npu_lstm                                       |
-| 41   | torch_npu.npu_lstm_backward                              |
-| 42   | torch_npu.npu_iou                                        |
-| 43   | torch_npu.npu_ptiou                                      |
-| 44   | torch_npu.npu_nms_with_mask                              |
-| 45   | torch_npu.npu_pad                                        |
-| 46   | torch_npu.npu_bounding_box_encode                        |
-| 47   | torch_npu.npu_bounding_box_decode                        |
-| 48   | torch_npu.npu_gru                                        |
-| 49   | torch_npu.npu_gru_backward                               |
-| 50   | torch_npu.npu_set_.source_Storage_storage_offset_format  |
-| 51   | torch_npu.npu_random_choice_with_mask                    |
-| 52   | torch_npu.npu_batch_nms                                  |
-| 53   | torch_npu.npu_slice                                      |
-| 54   | torch_npu.npu_slice.out                                  |
-| 55   | torch_npu.npu_dropoutV2                                  |
-| 56   | torch_npu.npu_dropoutV2_backward                         |
-| 57   | torch_npu._npu_dropout                                   |
-| 58   | torch_npu._npu_dropout_inplace                           |
-| 59   | torch_npu.npu_dropout_backward                           |
-| 60   | torch_npu.npu_indexing                                   |
-| 61   | torch_npu.npu_indexing.out                               |
-| 62   | torch_npu.npu_ifmr                                       |
-| 63   | torch_npu.npu_max.dim                                    |
-| 64   | torch_npu.npu_max.names_dim                              |
-| 65   | torch_npu.npu_scatter                                    |
-| 66   | torch_npu.npu_max_backward                               |
-| 67   | torch_npu.npu_apply_adam                                 |
-| 68   | torch_npu.npu_layer_norm_eval                            |
-| 69   | torch_npu.npu_alloc_float_status                         |
-| 70   | torch_npu.npu_get_float_status                           |
-| 71   | torch_npu.npu_clear_float_status                         |
-| 72   | torch_npu.npu_confusion_transpose                        |
-| 73   | torch_npu.npu_confusion_transpose_backward               |
-| 74   | torch_npu.npu_bmmV2                                      |
-| 75   | torch_npu.fast_gelu                                      |
-| 76   | torch_npu.fast_gelu_backward                             |
-| 77   | torch_npu.npu_sub_sample                                 |
-| 78   | torch_npu.npu_deformable_conv2d                          |
-| 79   | torch_npu.npu_deformable_conv2dbk                        |
-| 80   | torch_npu.npu_mish                                       |
-| 81   | torch_npu.npu_anchor_response_flags                      |
-| 82   | torch_npu.npu_yolo_boxes_encode                          |
-| 83   | torch_npu.npu_grid_assign_positive                       |
-| 84   | torch_npu.npu_mish_backward                              |
-| 85   | torch_npu.npu_normalize_batch                            |
-| 86   | torch_npu.npu_masked_fill_range                          |
-| 87   | torch_npu.npu_linear                                     |
-| 88   | torch_npu.npu_linear_backward                            |
-| 89   | torch_npu.npu_bert_apply_adam                            |
-| 90   | torch_npu.npu_giou                                       |
-| 91   | torch_npu.npu_giou_backward                              |
+| 序号 | 算子名称                                        |
+| ---- | ----------------------------------------------- |
+| 1    | torch_npu.npu_convolution_transpose             |
+| 2    | torch_npu.npu_conv_transpose2d                  |
+| 3    | torch_npu.npu_convolution                       |
+| 4    | torch_npu.npu_conv2d                            |
+| 5    | torch_npu.npu_conv3d                            |
+| 6    | torch_npu.one_                                  |
+| 7    | torch_npu.npu_sort_v2                           |
+| 8    | torch_npu.npu_format_cast                       |
+| 9    | torch_npu.npu_format_cast_.src                  |
+| 10   | torch_npu.npu_transpose                         |
+| 11   | torch_npu.npu_broadcast                         |
+| 12   | torch_npu.npu_dtype_cast                        |
+| 13   | torch_npu.empty_with_format                     |
+| 14   | torch_npu.copy_memory_                          |
+| 15   | torch_npu.npu_one_hot                           |
+| 16   | torch_npu.npu_stride_add                        |
+| 17   | torch_npu.npu_softmax_cross_entropy_with_logits |
+| 18   | torch_npu.npu_ps_roi_pooling                    |
+| 19   | torch_npu.npu_roi_align                         |
+| 20   | torch_npu.npu_nms_v4                            |
+| 21   | torch_npu.npu_lstm                              |
+| 22   | torch_npu.npu_iou                               |
+| 23   | torch_npu.npu_ptiou                             |
+| 24   | torch_npu.npu_nms_with_mask                     |
+| 25   | torch_npu.npu_pad                               |
+| 26   | torch_npu.npu_bounding_box_encode               |
+| 27   | torch_npu.npu_bounding_box_decode               |
+| 28   | torch_npu.npu_gru                               |
+| 29   | torch_npu.npu_random_choice_with_mask           |
+| 30   | torch_npu.npu_batch_nms                         |
+| 31   | torch_npu.npu_slice                             |
+| 32   | torch_npu.npu_dropoutV2                         |
+| 33   | torch_npu._npu_dropout                          |
+| 34   | torch_npu._npu_dropout_inplace                  |
+| 35   | torch_npu.npu_indexing                          |
+| 36   | torch_npu.npu_ifmr                              |
+| 37   | torch_npu.npu_max.dim                           |
+| 38   | torch_npu.npu_scatter                           |
+| 39   | torch_npu.npu_apply_adam                        |
+| 40   | torch_npu.npu_layer_norm_eval                   |
+| 41   | torch_npu.npu_alloc_float_status                |
+| 42   | torch_npu.npu_get_float_status                  |
+| 43   | torch_npu.npu_clear_float_status                |
+| 44   | torch_npu.npu_confusion_transpose               |
+| 45   | torch_npu.npu_bmmV2                             |
+| 46   | torch_npu.fast_gelu                             |
+| 47   | torch_npu.npu_sub_sample                        |
+| 48   | torch_npu.npu_deformable_conv2d                 |
+| 49   | torch_npu.npu_mish                              |
+| 50   | torch_npu.npu_anchor_response_flags             |
+| 51   | torch_npu.npu_yolo_boxes_encode                 |
+| 52   | torch_npu.npu_grid_assign_positive              |
+| 53   | torch_npu.npu_normalize_batch                   |
+| 54   | torch_npu.npu_masked_fill_range                 |
+| 55   | torch_npu.npu_linear                            |
+| 56   | torch_npu.npu_bert_apply_adam                   |
+| 57   | torch_npu.npu_giou                              |
 
 详细算子接口说明：
 
@@ -1636,8 +1603,7 @@ If descending is True then the elements are sorted in descending order by value.
   - **self** (Tensor) - the input tensor
   - **dim** (int, optional) - the dimension to sort along
   - **descending** (bool, optional) - controls the sorting order (ascending or descending)
-  - **out** (Tensor, optional) - the output that can be optionally given to be used as output buffers
-
+  
 - constraints：
 
   At present only support the last dim(-1).
@@ -1681,10 +1647,6 @@ Change the format of a npu tensor.
   ```
 
 > torch_npu.npu_format_cast_
-
->   torch_npu.npu_format_cast_.acl_format(self, acl_format) -> Tensor
-
-  In-place version of npu_format_cast()
 
 >   torch_npu.npu_format_cast_.src(self, src) -> Tensor
 
@@ -1838,7 +1800,7 @@ Returns a one-hot tensor. The locations represented by index in "x" take value "
 
 - Parameters：
   - **input** (Tensor) - class values of any shape.
-  - **num_classes** (Tensor) - The axis to fill. Defaults to "-1". 
+  - **num_classes** (int) - The axis to fill. Defaults to "-1". 
   - **depth** (Number) - The depth of the one hot dimension. 
   - **on_value** (Number) - The value to fill in output when indices[j] = i.
   - **off_value** (Number) - The value to fill in output when indices[j] != i.
@@ -2946,7 +2908,7 @@ Randomly sample a subset of positive and negative examples,and overwrite the lab
         dtype=torch.int32)
   ```
 
-> torch_npu.npu_deformable_conv2d(input, weight, offset, bias, kernel_size, stride, padding, dilation=[1,1,1,1], groups=1, deformable_groups=1, modulated=True) -> (Tensor, Tensor)
+> torch_npu.npu_deformable_conv2d(self, weight, offset, bias, kernel_size, stride, padding, dilation=[1,1,1,1], groups=1, deformable_groups=1, modulated=True) -> (Tensor, Tensor)
 
 Computes the deformed convolution output with the expected input. 
 
@@ -3060,7 +3022,7 @@ Performs Position Sensitive PS ROI Pooling Grad.
   - **argmax_overlaps** (Tensor) -  A Tensor. Support int32. overlaps.argmax(axis=0). 
   - **gt_max_overlaps** (Tensor) -  A Tensor. Datatype is same as assigned_gt_inds. overlaps.max(axis=1). 
   - **gt_argmax_overlaps** (Tensor) -  A Tensor. Support int32. overlaps.argmax(axis=1). 
-  - **num_gts** (Number) -  A Tensor. Support int32. real k. shape (1, ) 
+  - **num_gts** (Tensor) -  A Tensor. Support int32. real k. shape (1, ) 
   - **pos_iou_thr** (Float) -  loat. IOU threshold for positive bboxes. 
   - **min_pos_iou** (Float) -  float. minimum iou for a bbox to be considered as a positive bbox 
   - **gt_max_assign_all** (bool) -  bool. whether to assign all bboxes with the same highest overlap with some gt to that gt. 

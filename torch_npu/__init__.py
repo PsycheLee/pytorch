@@ -45,6 +45,7 @@ all_monkey_patches = [
     ["npu.amp", torch_npu.npu.amp],
     ["autograd.profiler", torch_npu.npu.profiler],
     ["distributed", torch_npu.distributed],
+    ["nn.parallel.distributed._get_device_index", torch_npu.npu._get_device_index],
     ["distributed.distributed_c10d", torch_npu.distributed.distributed_c10d],
     ["nn.parallel.distributed._get_default_group", torch_npu.distributed.distributed_c10d._get_default_group],
     ["nn.functional", npu_functional],
@@ -98,6 +99,11 @@ apply_class_patches()
 
 # NPU exit, need to synchronize devices
 def _npu_shutdown():
+    if torch_npu.npu.is_available() and \
+            torch_npu.npu.is_initialized() and \
+            torch_npu.distributed.is_available() and \
+            torch_npu.distributed.is_initialized():
+        torch_npu.distributed.release_process_group()
     torch_npu._C._npu_shutdown()
 
 

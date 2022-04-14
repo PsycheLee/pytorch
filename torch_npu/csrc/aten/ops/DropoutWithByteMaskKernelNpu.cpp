@@ -12,6 +12,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+
 #include <torch/csrc/autograd/custom_function.h>
 
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
@@ -19,8 +20,9 @@
 #include "torch_npu/csrc/framework/utils/OpTemplate.h"
 #include "torch_npu/csrc/core/npu/SecondaryStreamGuard.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
-#include <ATen/npu/NPUGeneratorImpl.h>
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+
+#include <ATen/NPUGeneratorImpl.h>
 
 namespace at_npu {
 namespace native {
@@ -53,7 +55,7 @@ at::Tensor dropout_gen_byte_mask(const at::Tensor& self, at::Scalar prob) {
   // DropOutGenMaskV3 use seed and seed2 to generator a seed, like this:
   //  seed2   seed
   // 127~64   63~0
-  // so, we set seed2 = 0 to ensure the seed which user set is equal to the seed
+  // so, we set seed2 = 0 to ensure the seed which user set is equal to the seed 
   // used by the operator DropOutGenMaskV3
   const auto gen = at::npu::detail::getDefaultNPUGenerator();
   const int64_t seed = static_cast<int64_t>(gen.current_seed());
@@ -144,11 +146,9 @@ public:
     double p) {
     ctx->saved_data["p"] = p;
     at::AutoNonVariableTypeMode g;
-    ctx->save_for_backward({self});
     auto result = _dropout_with_byte_mask_new(self, p);
     auto result1 = std::get<1>(result);
-    ctx->saved_data["output"] = result1;
-
+    ctx->save_for_backward({result1});
     tensor_list result_list = {std::get<0>(result), result1};
     return result_list;
   }
@@ -156,9 +156,8 @@ public:
   static tensor_list backward(AutogradContext *ctx,
     tensor_list grad_outputs) {
     auto p = ctx->saved_data["p"].toDouble();
-    auto mask = ctx->saved_data["output"].toTensor();
     auto saved = ctx->get_saved_variables();
-
+    auto mask = saved[0];
     at::Tensor result = NPUNativeFunctions::_dropout_with_byte_mask_backward(grad_outputs[0], mask, p);
     tensor_list output = {result, at::Tensor()};
     return output;

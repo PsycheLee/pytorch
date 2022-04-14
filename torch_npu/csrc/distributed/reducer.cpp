@@ -1580,7 +1580,7 @@ std::vector<std::vector<size_t>> compute_bucket_assignment_by_size(
     auto key = BucketKey(tensor.scalar_type(), tensor.device());
     auto& bucket = buckets[key];
     bucket.indices.push_back(tensor_index);
-    bucket.size += tensor.numel() * tensor.element_size();
+    bucket.size += physical_numel(tensor) * tensor.element_size();
 
     // Initialize bucket size limit iterator if necessary.
     if (bucket_size_limit_iterators.count(key) == 0) {

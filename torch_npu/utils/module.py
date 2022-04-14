@@ -101,7 +101,8 @@ def cast_weight(self, device):
         if issubclass(class_name, torch.nn.Conv2d):
             if module.groups > 1:
                 return
-            if hasattr(module, "weight") and module.weight is not None:
+            if hasattr(module, "weight") and module.weight is not None and \
+                "weight" in dict(module.named_parameters()):
                 module.weight.data = module.weight.data.to(device)
                 module.weight.data = torch_npu.npu_format_cast(module.weight.data, 4)  # ACL_FORMAT_FRACTAL_Z
         if issubclass(class_name, torch.nn.Conv3d):
@@ -194,7 +195,7 @@ def ddp_forward(self, *inputs, **kwargs):
     return output
 
 
-def lstm_forward(self, input, hx=None):  # noqa: F811
+def lstm_forward(self, input, hx=None):
     orig_input = input
     # xxx: isinstance check needs to be in conditional for TorchScript to compile
     if isinstance(orig_input, torch.nn.utils.rnn.PackedSequence):
