@@ -1001,6 +1001,16 @@ static void NPUCachingDeleter(void* ptr) {
   caching_allocator.free(ptr);
 }
 
+bool forceUncachedAllocator() {
+  static bool force_uncached =
+      getenv("PYTORCH_NO_NPU_MEMORY_CACHING") != nullptr;
+  return force_uncached;
+}
+
+static void uncached_delete(void* ptr) {
+  C10_CUDA_CHECK(aclrtFree(ptr));
+}
+
 // NB: I decided not to fold this into THNCachingAllocator, because the latter
 // has a lot more methods and it wasn't altogether clear that they should
 // actually be publically exposed
@@ -1009,6 +1019,14 @@ struct NPUCachingAllocator : public c10::Allocator {
     int device = 0;
     C10_NPU_CHECK(aclrtGetDevice(&device));
     void* r = nullptr;
+
+    if (forceUncachedAllocator()) {
+      // Deliberately don't use cudaMallocMaybeCapturing here, to force an error
+      // if someone tries to use forceUncachedAllocator while capturing.
+      C10_CUDA_CHECK(aclrtMalloc(&r, size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
+      return {r, r, &uncached_delete, c10::Device(DeviceType::NPU, device)};
+    }
+
     if (size != 0) {
       caching_allocator.malloc(
           &r, size, c10::npu::getCurrentNPUStreamNoWait(device));
@@ -1016,7 +1034,12 @@ struct NPUCachingAllocator : public c10::Allocator {
     return {r, r, &NPUCachingDeleter, c10::Device(c10::DeviceType::NPU, device)};
   }
   c10::DeleterFnPtr raw_deleter() const override {
-    return &NPUCachingDeleter;
+
+    if (forceUncachedAllocator()) {
+      return &uncached_delete;
+    } else {
+      return &NPUCachingDeleter;
+    }
   }
 };
 
