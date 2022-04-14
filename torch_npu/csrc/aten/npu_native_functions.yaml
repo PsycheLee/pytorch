@@ -303,6 +303,28 @@ supported:
   - masked_select
   - masked_select_backward
   - _convolution_double_backward
+  - erf
+  - erf_
+  - erf.out
+  - exp
+  - exp_
+  - exp.out
+  - index_select.out
+  - index_select
+  - index_select.dimname_out
+  - index_select.dimname
+  - lt.Scalar_out
+  - lt.Scalar
+  - lt.Tensor_out
+  - lt.Tensor
+  - lt_.Scalar
+  - lt_.Tensor
+  - stack
+  - stack.out
+  - where.self
+  - where
+  - _s_where
+
   #- full
 
 custom:
