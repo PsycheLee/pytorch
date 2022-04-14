@@ -1008,7 +1008,7 @@ bool forceUncachedAllocator() {
 }
 
 static void uncached_delete(void* ptr) {
-  C10_CUDA_CHECK(aclrtFree(ptr));
+  C10_NPU_CHECK(aclrtFree(ptr));
 }
 
 // NB: I decided not to fold this into THNCachingAllocator, because the latter
@@ -1023,8 +1023,8 @@ struct NPUCachingAllocator : public c10::Allocator {
     if (forceUncachedAllocator()) {
       // Deliberately don't use cudaMallocMaybeCapturing here, to force an error
       // if someone tries to use forceUncachedAllocator while capturing.
-      C10_CUDA_CHECK(aclrtMalloc(&r, size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
-      return {r, r, &uncached_delete, c10::Device(DeviceType::NPU, device)};
+      C10_NPU_CHECK(aclrtMalloc(&r, size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
+      return {r, r, &uncached_delete, c10::Device(c10::DeviceType::NPU, device)};
     }
 
     if (size != 0) {
