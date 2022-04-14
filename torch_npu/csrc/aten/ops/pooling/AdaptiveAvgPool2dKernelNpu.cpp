@@ -38,11 +38,11 @@ at::Tensor& NPUNativeFunctions::adaptive_avg_pool2d_out(
 
   return result;
 }
-
+/*
 at::Tensor NPUNativeFunctions::adaptive_avg_pool2d(const at::Tensor& self, at::IntArrayRef output_size) {
   // The logic is a little different from CPU_impl
   return at::_adaptive_avg_pool2d(self, output_size);
-}
+}*/
 
 at::Tensor NPUNativeFunctions::_adaptive_avg_pool2d(const at::Tensor& self, at::IntArrayRef output_size) {
   for (int64_t i = 0; i < self.dim(); i++) {
