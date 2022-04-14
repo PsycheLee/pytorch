@@ -23,7 +23,7 @@ namespace at_npu
 {
   namespace native
   {
-
+    /*
     at::Tensor NPUNativeFunctions::max_pool2d(
         const at::Tensor &self,
         at::IntArrayRef kernel_size,
@@ -35,7 +35,7 @@ namespace at_npu
       auto output_and_indices = at::max_pool2d_with_indices(
           self, kernel_size, stride, padding, dilation, ceil_mode);
       return std::get<0>(output_and_indices);
-    }
+    }*/
 
   } // namespace native
 } // namespace at_npu
