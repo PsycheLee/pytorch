@@ -30,8 +30,8 @@ at::Tensor matmul_opt_npu(
   at::NoNamesGuard guard;
   auto has_out = out_opt.has_value();
   at::Tensor out = out_opt.value_or(at::Tensor());
-  //if (tensor1.is_npu() && tensor2.is_npu() && 
-    //tensor1.scalar_type() == at::kHalf && tensor2.scalar_type() == at::kHalf && 
+  //if (tensor1.is_npu() && tensor2.is_npu() &&
+    //tensor1.scalar_type() == at::kHalf && tensor2.scalar_type() == at::kHalf &&
     //at_npu::native::env::CheckBmmV2Enable()) {
     //  auto res = matmul_by_bmmV2(tensor1, tensor2);
     //  return has_out ? out.set_(res) : res;
@@ -139,7 +139,7 @@ at::Tensor matmul_opt_npu(
  AT_ERROR("both arguments to matmul need to be at least 1D, but they are ",
           dim_tensor1, "D and ", dim_tensor2, "D");
 }
-
+/*
 at::Tensor NPUNativeFunctions::matmul(const at::Tensor & tensor1, const at::Tensor & tensor2) {
   auto maybe_outnames = at::namedinference::compute_matmul_outnames(tensor1, tensor2);
   auto result = matmul_opt_npu(c10::nullopt, tensor1, tensor2);
@@ -152,6 +152,6 @@ at::Tensor& NPUNativeFunctions::matmul_out(const at::Tensor & tensor1, const at:
   matmul_opt_npu(c10::optional<at::Tensor>(result), tensor1, tensor2);
   at::namedinference::propagate_names_if_nonempty(result, maybe_outnames);
   return result;
-}
+}*/
 } // namespace native
 } // namespace at_npu

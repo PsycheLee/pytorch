@@ -90,7 +90,7 @@ Return:
           temp_transpose_Tensor.sizes(),
           temp_transpose_Tensor.strides());
     }
-    /*
+
     at::Tensor &NPUNativeFunctions::mm_out(const at::Tensor &self, const at::Tensor &mat2, at::Tensor &result)
     {
       at::Tensor contiguousResult = result.is_contiguous() ? result : result.contiguous();
@@ -194,7 +194,7 @@ Return:
       // calculate the output result of the NPU
       NPUNativeFunctions::mm_out(self, mat2, result);
       return result;
-    }*/
+    }
 
   } // namespace native
 } // namespace at_npu
