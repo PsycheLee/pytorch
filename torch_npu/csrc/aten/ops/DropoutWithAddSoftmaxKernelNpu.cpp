@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -115,11 +115,14 @@ public:
     at::Scalar alpha,
     double p,
     int64_t dim) {
+
     ctx->save_for_backward({self, x1});
     at::AutoNonVariableTypeMode g;
+
     auto result = npu_dropout_with_add_softmax_forward(self, x1, alpha, p, dim);
     auto result0 = std::get<0>(result);
     auto result1 = std::get<1>(result);
+
     ctx->saved_data["res0"] = result0;
     ctx->saved_data["res1"] = result1;
     ctx->saved_data["alpha"] = alpha;
@@ -141,10 +144,10 @@ public:
     auto x1 = saved[1];
 
     auto result = NPUNativeFunctions::npu_dropout_with_add_softmax_backward(
-        grad_outputs[2], 
+        grad_outputs[2],
         result0,
         result1,
-        alpha, 
+        alpha,
         p,
         dim);
     tensor_list output = {std::get<0>(result),
@@ -163,7 +166,10 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_dropout_w
     double p,
     int64_t dim){
   auto result = NPUdropoutwasFunction::apply(self, x1, alpha, p, dim);
-  std::tuple<at::Tensor, at::Tensor, at::Tensor> output(result[0], result[1], result[2]);
+  std::tuple<at::Tensor, at::Tensor, at::Tensor> output(
+      result[0],
+      result[1],
+      result[2]);
   return output;
 }
 

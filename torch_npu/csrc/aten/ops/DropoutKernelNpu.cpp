@@ -22,7 +22,7 @@
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/framework/utils/OpTemplate.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-   
+
 namespace at_npu {
 namespace native {
 using torch::autograd::AutogradContext;
@@ -46,7 +46,7 @@ at::Tensor dropout_do_mask(
 at::Tensor dropout_gen_mask(const at::Tensor& self, at::Scalar prob) {
   bool isFuzzyCompile = env::CheckFuzzyEnable();
   int64_t numels;
-  auto desc_ = self.storage().get_npu_desc();
+  auto desc_ = torch_npu::NPUBridge::GetNpuStorageImpl(self)->get_npu_desc();
   numels = isFuzzyCompile ? at::prod_intlist(desc_.storage_sizes_) : self.numel();
 
   uint32_t length = (numels + 128 - 1) / 128 * 128;
