@@ -324,6 +324,8 @@ supported:
   - where.self
   - where
   - _s_where
+  - mm.out
+  - mm
 
   #- full
 
