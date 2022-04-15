@@ -21,7 +21,7 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor& NPUNativeFunctions::expm1_out(const at::Tensor& self, at::Tensor& out) {
+at::Tensor& expm1_out_nocheck(at::Tensor& out, const at::Tensor& self) {
   OpCommand cmd;
   cmd.Name("Expm1")
       .Input(self)
@@ -30,21 +30,31 @@ at::Tensor& NPUNativeFunctions::expm1_out(const at::Tensor& self, at::Tensor& ou
   return out;
 }
 
+at::Tensor& NPUNativeFunctions::expm1_out(const at::Tensor& self, at::Tensor& out) {
+  OpPreparation::CheckOut(
+      {self},
+      out,
+      self);
+
+  if (!NpuUtils::check_match(&out)) {
+    at::Tensor contiguousOut = NpuUtils::format_contiguous(out);
+    expm1_out_nocheck(contiguousOut, self);
+    NpuUtils::format_fresh_view(out, contiguousOut);
+  } else {
+    expm1_out_nocheck(out, self);
+  }
+  return out;
+}
+
 at::Tensor NPUNativeFunctions::expm1(const at::Tensor& self) {
   auto outputSize = input_same_output_size(self); 
   at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
-  NPUNativeFunctions::expm1_out(self, result);
+  expm1_out_nocheck(result, self);
   return result;
 }
 
 at::Tensor& NPUNativeFunctions::expm1_(at::Tensor& self) {
-  if (!NpuUtils::check_match(&self)) {
-    at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
-    at::Tensor result = NPUNativeFunctions::expm1_out(contiguousSelf, contiguousSelf);
-    NpuUtils::format_fresh_view(self, result);
-  } else {
-    NPUNativeFunctions::expm1_out(self, self);
-  }
+  NPUNativeFunctions::expm1_out(self, self);
   return self;
 }
 }  // namespace native
