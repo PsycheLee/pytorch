@@ -1023,7 +1023,9 @@ struct NPUCachingAllocator : public c10::Allocator {
     if (forceUncachedAllocator()) {
       // Deliberately don't use cudaMallocMaybeCapturing here, to force an error
       // if someone tries to use forceUncachedAllocator while capturing.
-      C10_NPU_CHECK(aclrtMalloc(&r, size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
+      if (size != 0) {
+        C10_NPU_CHECK(aclrtMalloc(&r, size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
+      }
       return {r, r, &uncached_delete, c10::Device(c10::DeviceType::NPU, device)};
     }
 
