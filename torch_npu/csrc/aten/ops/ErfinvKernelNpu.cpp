@@ -21,37 +21,41 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor& NPUNativeFunctions::erfinv_out(const at::Tensor& self, at::Tensor& result)
-{
+at::Tensor& erfinv_out_nocheck(at::Tensor& result, const at::Tensor& self) {
     OpCommand cmd;
     cmd.Name("Erfinv")
        .Input(self)
        .Output(result)
        .Run();
+  return result;
+}
 
+at::Tensor& NPUNativeFunctions::erfinv_out(const at::Tensor& self, at::Tensor& result) {
+  OpPreparation::CheckOut(
+      {self},
+      result,
+      self);
+
+  if (!NpuUtils::check_match(&result)) {
+    at::Tensor contiguousResult = NpuUtils::format_contiguous(result);
+    erfinv_out_nocheck(contiguousResult, self);
+    NpuUtils::format_fresh_view(result, contiguousResult);
+  } else {
+    erfinv_out_nocheck(result, self);
+  }
   return result;
 }
 
 at::Tensor NPUNativeFunctions::erfinv(const at::Tensor &self) {
   auto output_size = self.sizes();
   auto output_t = OpPreparation::ApplyTensor(self, output_size);
-  NPUNativeFunctions::erfinv_out(self, output_t);
-
+  erfinv_out_nocheck(output_t, self);
   return output_t;
 }
 
-
-at::Tensor& NPUNativeFunctions::erfinv_(at::Tensor& self)
-{
-  if (!NpuUtils::check_match(&self)) {
-    at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
-    at::Tensor result = NPUNativeFunctions::erfinv_out(contiguousSelf, contiguousSelf);
-    NpuUtils::format_fresh_view(self, result);
-  } else {
-    NPUNativeFunctions::erfinv_out(self, self);
-  }
+at::Tensor& NPUNativeFunctions::erfinv_(at::Tensor& self) {
+  NPUNativeFunctions::erfinv_out(self, self);
   return self;
 }
-
 }  // namespace native
 }  // namespace at_npu
