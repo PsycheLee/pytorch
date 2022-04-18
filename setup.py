@@ -110,6 +110,15 @@ def generate_bindings_code(base_dir):
         sys.exit(1)
 
 
+def build_stub(base_dir):
+    build_stub_cmd = ["sh", os.path.join(base_dir, 'third_party/acl/libs/build_stub.sh')]
+    if subprocess.call(build_stub_cmd) != 0:
+        print(
+            'Failed to build stub: {}'.format(build_stub_cmd),
+            file=sys.stderr)
+        sys.exit(1)
+
+
 def CppExtension(name, sources, *args, **kwargs):
     r'''
     Creates a :class:`setuptools.Extension` for C++.
@@ -244,6 +253,7 @@ build_mode = _get_build_mode()
 if build_mode not in ['clean']:
     # Generate bindings code, including RegisterNPU.cpp & NPUNativeFunctions.h.
     generate_bindings_code(BASE_DIR)
+    build_stub(BASE_DIR)
 
 # Setup include directories folders.
 include_directories = [
@@ -283,9 +293,6 @@ setup(
         version=VERSION,
         description='NPU bridge for PyTorch',
         url='https://gitee.com/ascend/pytorch',
-        author='PyTorch/NPU Dev Team',
-        author_email='pytorch-npu@huawei.com',
-        # Exclude the build files.
         packages=["torch_npu"],
         libraries=[('torch_npu', {'sources': list()})],
         package_dir={'': os.path.relpath(os.path.join(BASE_DIR, f"build/{get_build_type()}/packages"))},
