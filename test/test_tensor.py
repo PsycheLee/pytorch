@@ -228,6 +228,15 @@ class TestTensor(TestCase):
         res1 = torch.zeros_like(expected)
         self.assertEqual(res1.to('cpu'), expected.to('cpu'))
 
+    def test_format_cast(self, device="npu"):
+        expected = torch.randn(10)
+        expected_2 = torch.randn(10)
+
+        expected_npu = torch.npu_format_cast(expected.to("npu"), 3)
+        expected_npu_2 = torch.npu_format_cast(expected_2.to("npu"), 3)
+        self.assertEqual(expected.to('cpu'), expected_npu.to('cpu'))
+        self.assertEqual(expected_2.to('cpu'), expected_npu_2.to('cpu'))
+
 
 if __name__ == '__main__':
     run_tests()
