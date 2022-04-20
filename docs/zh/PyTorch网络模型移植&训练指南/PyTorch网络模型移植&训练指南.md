@@ -171,7 +171,7 @@ ResNet50模型用到的算子已经在昇腾AI处理器上支持。
 1. 在main.py脚本中导入torch.npu模块。
 
    ```python
-   import torch.npu
+   import torch_npu.npu
    ```
 
 2. 在main.py中定义训练设备。
@@ -315,7 +315,7 @@ ResNet50模型用到的算子已经在昇腾AI处理器上支持。
 1. main.py增加头文件以支持基于PyTorch框架的模型在昇腾910 AI处理器上训练及进行混合精度训练。
 
    ```python
-   import torch.npu
+   import torch_npu.npu
    from apex import amp
    ```
 
@@ -2484,6 +2484,7 @@ Pytorch在训练过程中，通常使用torch.save\(\)来保存Checkpoint文件�
 
 ```
 import torch
+import torch_npu
 import torch.onnx
 import torchvision.models as models
 # 设置使用CPU导出模型
@@ -2528,6 +2529,7 @@ if __name__ == "__main__":
 from collections import OrderedDict
 import mobilenet
 import torch
+import torch_npu
 import torch.onnx
 
 
@@ -3227,6 +3229,7 @@ Python侧优化主要是通过一些同等语义的修改，使网络在NPU上�
 
 ```
 import torch
+import torch_npu
 torch_npu.npu.set_device("npu:0")
 torch.npu.init_dump()
 torch.npu.set_dump("/home/HwHiAiUser/dump.json")   # "/home/HwHiAiUser/dump.json"为配置文件路径，用户自行配置
@@ -3389,6 +3392,7 @@ torch.npu.finalize_dump()
 
 ```
 import torch
+import torch_npu
 option = {key: val}
 torch.npu.set_option(option) # 以dict方式进行设置
 
@@ -3660,7 +3664,7 @@ pip3.7 install pillow==5.3.0安装失败。
 
 ```
 import torch
-
+import torch_npu
 npu = "npu"
 
 def test_cpu():
@@ -3774,6 +3778,7 @@ pytorch内调用npu类型算子时，强依赖于te、cce、tvm组件，pytorch�
 
 ```
     import torch
+    import torch_npu
 
     def test_sum():
         xs_shape = [22400, 8]
@@ -3843,6 +3848,7 @@ shell报错是在同步操作中和AI CPU错误，而日志报错信息却是在
 
 ```
     import torch
+    import torch_npu
 
     def test_sum():
         xs_shape = [22400, 8]
