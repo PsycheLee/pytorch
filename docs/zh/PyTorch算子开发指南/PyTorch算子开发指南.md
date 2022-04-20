@@ -1155,6 +1155,7 @@ TBE算子导出有两种方式。
 
    ```
    import torch
+   import torch_npu
    import torch.utils.cpp_extension
    # 定义C++实现的算子
    def test_custom_add():    
@@ -1221,6 +1222,7 @@ TBE算子导出有两种方式。
 
    ```
    import torch
+   import torch_npu
    import torch.onnx.symbolic_registry as sym_registry
    
    import torch.utils.cpp_extension

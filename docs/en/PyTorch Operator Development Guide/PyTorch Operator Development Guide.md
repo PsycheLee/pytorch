@@ -705,59 +705,60 @@ This section describes how to test the functions of a PyTorch operator.
     . /home/HwHiAiUser/Ascend/ascend-toolkit/set_env.sh 
     ```
 
-2.  Compile test scripts. Take the add operator as an example. Compile the test script file  **test\_add.py**  in the  **pytorch/test/test\_npu/test\_network\_ops**  directory.
+2. Compile test scripts. Take the add operator as an example. Compile the test script file  **test\_add.py**  in the  **pytorch/test/test\_npu/test\_network\_ops**  directory.
 
-    The following is only a simple example. The implementation of a test case must be completely covered based on the operator definition to ensure that the function is basically correct.
+   The following is only a simple example. The implementation of a test case must be completely covered based on the operator definition to ensure that the function is basically correct.
 
-    ```
-    # Import the dependency library.
-    import sys
-    sys.path.append('..')
-    import torch
-    import numpy as np
-    from common_utils import TestCase, run_tests
-    from common_device_type import dtypes, instantiate_device_type_tests
-    from util_test import create_common_tensor
-    
-    # Define the add test case class.
-    class TestAdd(TestCase):
-    
-        # Define the functions to execute the add operator on the CPU and NPU.
-        def cpu_op_exec(self, input1, input2):
-            output = torch.add(input1, input2, alpha = 1)
-            output = output.numpy()
-            return output
-        def npu_op_exec_new(self, input1, input2):
-            output = torch.add(input1, input2, alpha = 1)
-            output = output.to("cpu")
-            output = output.numpy()
-            return output
-    
-        # Define a general function for the add scenario. This function is used to input data and compare the compute results of the CPU and NPU.
-        def add_result(self, shape_format):
-            for item in shape_format:
-                cpu_input1, npu_input1 = create_common_tensor(item, 0, 100)
-                cpu_input2, npu_input2 = create_common_tensor(item, 0, 100)
-                if cpu_input1.dtype == torch.float16:
-                    cpu_input1 = cpu_input1.to(torch.float32)
-                    cpu_input2 = cpu_input2.to(torch.float32)                
-                cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2)
-                npu_output = self.npu_op_exec_new(npu_input1, npu_input2)
-                cpu_output = cpu_output.astype(npu_output.dtype)            
-                self.assertRtolEqual(cpu_output, npu_output)
-    
-        # Define a test case for a specific add scenario. The test case function must start with test_.
-        def test_add_shape_format_fp32_2d(self, device):
-            format_list = [0, 3, 29]
-            shape_format = [
-                [np.float32, i, [5, 256]]  for i in format_list 
-            ]
-            self.add_result(shape_format)
-    
-    instantiate_device_type_tests(TestAdd, globals(), except_for="cpu")
-    if __name__ == "__main__":
-        run_tests()
-    ```
+   ```
+   # Import the dependency library.
+   import sys
+   sys.path.append('..')
+   import torch
+   import torch_npu
+   import numpy as np
+   from common_utils import TestCase, run_tests
+   from common_device_type import dtypes, instantiate_device_type_tests
+   from util_test import create_common_tensor
+   
+   # Define the add test case class.
+   class TestAdd(TestCase):
+   
+       # Define the functions to execute the add operator on the CPU and NPU.
+       def cpu_op_exec(self, input1, input2):
+           output = torch.add(input1, input2, alpha = 1)
+           output = output.numpy()
+           return output
+       def npu_op_exec_new(self, input1, input2):
+           output = torch.add(input1, input2, alpha = 1)
+           output = output.to("cpu")
+           output = output.numpy()
+           return output
+   
+       # Define a general function for the add scenario. This function is used to input data and compare the compute results of the CPU and NPU.
+       def add_result(self, shape_format):
+           for item in shape_format:
+               cpu_input1, npu_input1 = create_common_tensor(item, 0, 100)
+               cpu_input2, npu_input2 = create_common_tensor(item, 0, 100)
+               if cpu_input1.dtype == torch.float16:
+                   cpu_input1 = cpu_input1.to(torch.float32)
+                   cpu_input2 = cpu_input2.to(torch.float32)                
+               cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2)
+               npu_output = self.npu_op_exec_new(npu_input1, npu_input2)
+               cpu_output = cpu_output.astype(npu_output.dtype)            
+               self.assertRtolEqual(cpu_output, npu_output)
+   
+       # Define a test case for a specific add scenario. The test case function must start with test_.
+       def test_add_shape_format_fp32_2d(self, device):
+           format_list = [0, 3, 29]
+           shape_format = [
+               [np.float32, i, [5, 256]]  for i in format_list 
+           ]
+           self.add_result(shape_format)
+   
+   instantiate_device_type_tests(TestAdd, globals(), except_for="cpu")
+   if __name__ == "__main__":
+       run_tests()
+   ```
 
 3.  Execute the test case script.
 
@@ -1223,31 +1224,32 @@ Method 2:
 
 #### C++ Operator Export<a name="en-us_topic_0000001136292799_section1465619203319"></a>
 
-1.  Customize an operator.
+1. Customize an operator.
 
-    ```
-    import torch
-    import torch.utils.cpp_extension
-    # Define a C++ operator.
-    def test_custom_add():    
-        op_source = """    
-        #include <torch/script.h>    
-    
-        torch::Tensor custom_add(torch::Tensor self, torch::Tensor other) {
-            return self + other;    
-        }
-        static auto registry = 
-            torch::RegisterOperators("custom_namespace::custom_add",&custom_add);
-        """
-        torch.utils.cpp_extension.load_inline(
-            name="custom_add",
-            cpp_sources=op_source,
-            is_python_module=False,
-            verbose=True,
-        )
-    
-    test_custom_add()
-    ```
+   ```
+   import torch
+   import torch_npu
+   import torch.utils.cpp_extension
+   # Define a C++ operator.
+   def test_custom_add():    
+       op_source = """    
+       #include <torch/script.h>    
+   
+       torch::Tensor custom_add(torch::Tensor self, torch::Tensor other) {
+           return self + other;    
+       }
+       static auto registry = 
+           torch::RegisterOperators("custom_namespace::custom_add",&custom_add);
+       """
+       torch.utils.cpp_extension.load_inline(
+           name="custom_add",
+           cpp_sources=op_source,
+           is_python_module=False,
+           verbose=True,
+       )
+   
+   test_custom_add()
+   ```
 
 2.  Register the custom operator.
 
@@ -1289,38 +1291,39 @@ Method 2:
 
 #### Pure Python Operator Export<a name="en-us_topic_0000001136292799_section98044317326"></a>
 
-1.  Customize an operator.
+1. Customize an operator.
 
-    ```
-    import torch
-    import torch.onnx.symbolic_registry as sym_registry
-    
-    import torch.utils.cpp_extension
-    import torch.nn as nn
-    import torch.nn.modules as Module
-    from torch.autograd import Function
-    import numpy as np
-    
-    from torch.nn.parameter import Parameter
-    import math
-    from torch.nn  import init
-    
-    # Define an operator class method.
-    class CustomClassOp_Add_F(Function):
-        @staticmethod
-        def forward(ctx, input1,input2):
-            rtn = torch.add(input1,input2)
-            return torch.add(input1,rtn)
-    
-        @staticmethod
-        def symbolic(g,input1,input2):
-            rtn = g.op("Custom::CustomClassOp_Add", input1, input2,test_attr1_i=1,test_attr2_f=1.0)
-            rtn = g.op("ATen::CustomClassOp_Add", input1, rtn)
-            rtn = g.op("C10::CustomClassOp_Add", rtn, input2)
-            #erro doman: rtn = g.op("onnx::CustomClassOp_Add", input1, input2)
-    
-            return rtn
-    ```
+   ```
+   import torch
+   import torch_npu
+   import torch.onnx.symbolic_registry as sym_registry
+   
+   import torch.utils.cpp_extension
+   import torch.nn as nn
+   import torch.nn.modules as Module
+   from torch.autograd import Function
+   import numpy as np
+   
+   from torch.nn.parameter import Parameter
+   import math
+   from torch.nn  import init
+   
+   # Define an operator class method.
+   class CustomClassOp_Add_F(Function):
+       @staticmethod
+       def forward(ctx, input1,input2):
+           rtn = torch.add(input1,input2)
+           return torch.add(input1,rtn)
+   
+       @staticmethod
+       def symbolic(g,input1,input2):
+           rtn = g.op("Custom::CustomClassOp_Add", input1, input2,test_attr1_i=1,test_attr2_f=1.0)
+           rtn = g.op("ATen::CustomClassOp_Add", input1, rtn)
+           rtn = g.op("C10::CustomClassOp_Add", rtn, input2)
+           #erro doman: rtn = g.op("onnx::CustomClassOp_Add", input1, input2)
+   
+           return rtn
+   ```
 
 2.  Build a model.
 

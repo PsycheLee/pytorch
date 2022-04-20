@@ -256,10 +256,11 @@ Modify the **main.py** training script to implement single-device model training
 
 #### Single-Device Training Porting
 
-1. Import the **torch.npu** module to **main.py**.
+1. Import the **torch_npu** module to **main.py**.
 
    ```python
-   import torch.npu
+   import torch
+   import torch_npu
    ```
 
 2. Define the training device in **main.py**.
@@ -403,7 +404,8 @@ Modify the **main.py** training script to implement single-device model training
 1. Add a header file to **main.py** to support mixed precision training of PyTorch-based models on Ascend 910 AI Processors.
 
    ```python
-   import torch.npu
+   import torch
+   import torch_npu
    from apex import amp
    ```
 
@@ -1327,6 +1329,7 @@ PyTorch distributed training code example \(some code is omitted\):
 
 ```
 import torch
+import torch_npu
 import torch.distributed as dist
 import torch.nn.parallel
 def main():
@@ -2634,6 +2637,7 @@ The saved .pth or .pt file can be restored by building a model using PyTorch and
 
 ```
 import torch
+import torch_npu
 import torch.onnx
 import torchvision.models as models
 # Set the CPU to be used to export the model.
@@ -2676,6 +2680,7 @@ Before exporting the ONNX model using the .pth.tar file, you need to check the s
 
 ```
 import torch
+import torch_npu
 import torch.onnx
 from collections import OrderedDict
 import mobilenet
@@ -3246,46 +3251,47 @@ for group in [2, 4, 8]:
 
 When a problem occurs in a model, it is costly to reproduce the problem in the entire network. You can build a single-operator sample to reproduce the precision or performance problem to locate and solve the problem. A single-operator sample can be built in either of the following ways: For details about single-operator dump methods, see  [Single-Operator Dump Method](#single-operator-dump-method).
 
-1.  Build a single-operator sample test case. You can directly call the operator to reproduce the error scenario.
+1. Build a single-operator sample test case. You can directly call the operator to reproduce the error scenario.
 
-    The following is an example of building a single-operator sample of the max operator:
+   The following is an example of building a single-operator sample of the max operator:
 
-    ```
-    import torch
-    import copy
-    from torch.testing._internal.common_utils import TestCase, run_tests 
-    class TestMax(TestCase):    
-        def cpu_op_exec(self, input1):
-            # Call the operator.
-            output = torch.max(input1)
-            output = output.to('cpu')
-            output = output.numpy()
-            return output
-    
-        def npu_op_exec(self, input1):
-            # Call the corresponding NPU operator.
-            output = torch.max(input1)
-            return output
-    
-        def test_max(self):
-            input = torch.randn(10,20))
-            input = input.to(torch.int64) # Convert the data type.
-            input_cpu = copy.deepcopy(input)
-            input_npu = copy.deepcopy(input).npu()
-    
-            output_cpu = self.cpu_op_exec(input_cpu)
-            output_npu = self.npu_op_exec(input_npu)
-    
-            # Compare the calculation results of the CPU and NPU. prec is the allowed error.
-            self.assertEqual(output_cpu, output_npu, prec = 1e-4) 
-    
-    if __name__ == '__main__':
-        run_tests()
-    ```
+   ```
+   import torch
+   import torch_npu
+   import copy
+   from torch.testing._internal.common_utils import TestCase, run_tests 
+   class TestMax(TestCase):    
+       def cpu_op_exec(self, input1):
+           # Call the operator.
+           output = torch.max(input1)
+           output = output.to('cpu')
+           output = output.numpy()
+           return output
+   
+       def npu_op_exec(self, input1):
+           # Call the corresponding NPU operator.
+           output = torch.max(input1)
+           return output
+   
+       def test_max(self):
+           input = torch.randn(10,20))
+           input = input.to(torch.int64) # Convert the data type.
+           input_cpu = copy.deepcopy(input)
+           input_npu = copy.deepcopy(input).npu()
+   
+           output_cpu = self.cpu_op_exec(input_cpu)
+           output_npu = self.npu_op_exec(input_npu)
+   
+           # Compare the calculation results of the CPU and NPU. prec is the allowed error.
+           self.assertEqual(output_cpu, output_npu, prec = 1e-4) 
+   
+   if __name__ == '__main__':
+       run_tests()
+   ```
 
-    >![](public_sys-resources/icon-note.gif) **NOTE:** 
-    >-   Run the preceding code. If the reported error information is the same as that of the max operator in the model, the single-operator test case is successfully built.
-    >-   Assume that the data type conversion code is commented out. If no error is reported in the test case, an error of the max operator is reported on the NPU when the input parameter is  **torch.int64**.
+   >![](public_sys-resources/icon-note.gif) **NOTE:** 
+   >-   Run the preceding code. If the reported error information is the same as that of the max operator in the model, the single-operator test case is successfully built.
+   >-   Assume that the data type conversion code is commented out. If no error is reported in the test case, an error of the max operator is reported on the NPU when the input parameter is  **torch.int64**.
 
 2.  Build a single-operator test case based on the context.
 
@@ -3293,6 +3299,7 @@ When a problem occurs in a model, it is costly to reproduce the problem in the e
 
     ```
     import torch
+    import torch_npu
     import copy
     from torch.testing._internal.common_utils import TestCase, run_tests 
     
@@ -3345,6 +3352,7 @@ Currently, the PyTorch adapted to Ascend AI Processors uses the init\_dump\(\), 
 
 ```
 import torch
+import torch_npu
 torch.npu.set_device("npu:0")
 torch.npu.init_dump()
 torch.npu.set_dump("/home/HwHiAiUser/dump.json") # "/home/HwHiAiUser/dump.json" is the path of the configuration file. You can configure it as required.
@@ -3504,6 +3512,7 @@ Configure the attributes of an operator during compilation to improve performanc
 
 ```
 import torch
+import torch_npu
 option = {key: val}
 torch.npu.set_option(option) # Set in dict mode.
 
@@ -3777,6 +3786,7 @@ You can resolve this exception by using either of the following methods:
 
 ```
 import torch
+import torch_npu
 
 npu = "npu"
 
@@ -3891,6 +3901,7 @@ Scripts:
 
 ```
     import torch
+    import torch_npu
 
     def test_sum():
         xs_shape = [22400, 8]
@@ -3960,6 +3971,7 @@ Script:
 
 ```
     import torch
+    import torch_npu
 
     def test_sum():
         xs_shape = [22400, 8]
