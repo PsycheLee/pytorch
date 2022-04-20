@@ -157,7 +157,6 @@ import torchvision.transforms as transforms
 import torchvision.datasets as datasets
 import torchvision.models as models
 
-import torch_npu.npu
 from apex import amp
 
 model_names = sorted(name for name in models.__dict__

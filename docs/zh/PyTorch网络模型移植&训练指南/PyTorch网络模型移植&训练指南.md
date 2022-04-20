@@ -168,10 +168,11 @@ ResNet50模型用到的算子已经在昇腾AI处理器上支持。
 
 #### 单卡训练迁移
 
-1. 在main.py脚本中导入torch.npu模块。
+1. 在main.py脚本中导入torch_npu模块。
 
    ```python
-   import torch_npu.npu
+   import torch
+   import torch_npu
    ```
 
 2. 在main.py中定义训练设备。
@@ -315,7 +316,8 @@ ResNet50模型用到的算子已经在昇腾AI处理器上支持。
 1. main.py增加头文件以支持基于PyTorch框架的模型在昇腾910 AI处理器上训练及进行混合精度训练。
 
    ```python
-   import torch_npu.npu
+   import torch
+   import torch_npu
    from apex import amp
    ```
 
