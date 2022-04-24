@@ -18,5 +18,5 @@ __all__ = [
     "NpuAutocast", "NpuGradScaler"
 ]
 
-from .autocast_mode import NpuAutocast  # noqa: F401
+from .autocast_mode import NpuAutocast, custom_fwd, custom_bwd  # noqa: F401
 from .grad_scaler import NpuGradScaler  # noqa: F401

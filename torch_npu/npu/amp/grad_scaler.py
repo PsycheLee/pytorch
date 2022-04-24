@@ -16,14 +16,14 @@
 
 import warnings
 from collections import defaultdict
+import collections.abc as container_abcs
 from typing import Dict, List
 
 import torch
-import torch_npu
 import torch.distributed as dist
-from torch._six import container_abcs
 from torch.cuda.amp.grad_scaler import _MultiDeviceReplicator, OptState, \
     _refresh_per_optimizer_state, GradScaler
+import torch_npu
 from .common import amp_definitely_not_available
 
 
