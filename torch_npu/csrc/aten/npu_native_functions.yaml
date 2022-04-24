@@ -165,6 +165,16 @@ supported:
   - mul.out
   - mul.Scalar
   - mul_.Scalar
+  - neg
+  - neg_
+  - neg.out
+  - reciprocal
+  - reciprocal_
+  - reciprocal.out
+  - mse_loss.out
+  - mse_loss
+  - mse_loss_backward.grad_input
+  - mse_loss_backward
   - relu
   - relu_
   - slice.Tensor
@@ -339,6 +349,12 @@ custom:
     variants: function, method
   - func: npu_dtype_cast_(Tensor(a!) self, Tensor src) -> Tensor(a!)
     variants: method
+  - func: npu_alloc_float_status(Tensor self) -> Tensor
+    variants: function, method
+  - func: npu_get_float_status(Tensor self) -> Tensor
+    variants: function, method
+  - func: npu_clear_float_status(Tensor self) -> Tensor
+    variants: function, method
   - func: one_(Tensor(a!) self) -> Tensor(a!)
     variants: method, function
   - func: npu_conv_transpose2d_backward(Tensor input, Tensor grad_output, Tensor weight, int[] padding, int[] output_padding, int[] stride, int[] dilation, int groups, bool[3] output_mask) -> (Tensor, Tensor, Tensor)
