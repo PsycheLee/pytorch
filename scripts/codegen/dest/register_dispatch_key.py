@@ -38,7 +38,7 @@ import codegen.api.cpp as cpp
 import codegen.api.structured as structured
 from codegen.api.translate import translate
 from codegen.selective_build.selector import SelectiveBuilder
-
+from .utils import transfer_args_of_wrapper_func_to_cpu, transfer_ret_of_wrapper_func_to_npu
 
 def gen_create_out_helper(backend_index: BackendIndex) -> List[str]:
     if backend_index.dispatch_key == DispatchKey.Meta:
@@ -153,8 +153,11 @@ def gen_registration_helpers(backend_index: BackendIndex) -> List[str]:
 #     directly to kernels, but with user-friendly cpp-style API
 @dataclass(frozen=True)
 class RegisterDispatchKey:
+    cur_dispatch_key: DispatchKey
     backend_index: BackendIndex
-
+    cpu_index: BackendIndex
+    math_index: BackendIndex
+    composite_explict_autograd_index: BackendIndex
     target: Union[
         Literal[Target.ANONYMOUS_DEFINITION],
         Literal[Target.NAMESPACED_DEFINITION],
@@ -279,8 +282,23 @@ class RegisterDispatchKey:
         with native_function_manager(f):
             inplace_meta = False
             gets_out_inplace_wrapper = False
-            if not self.backend_index.has_kernel(f):
+            cur_backend_has_kernel = self.backend_index.has_kernel(f)
+            cur_alter_index = None
+            if self.cpu_index.has_kernel(f):
+                cur_alter_index = self.cpu_index
+            elif self.math_index.has_kernel(f):
+                cur_alter_index = self.math_index
+            elif self.composite_explict_autograd_index.has_kernel(f):
+                cur_alter_index = self.composite_explict_autograd_index
+
+            has_alter_kernel = cur_alter_index is not None
+
+            if self.cur_dispatch_key == DispatchKey.AutogradNPU and not cur_backend_has_kernel:
                 return None
+
+            if not cur_backend_has_kernel and not has_alter_kernel:
+                return None
+
                 '''
                 if (self.backend_index.dispatch_key == DispatchKey.Meta and
                         f.func.kind() is SchemaKind.inplace and
@@ -308,6 +326,21 @@ class RegisterDispatchKey:
             name = sig.name()
             returns_type = sig.returns_type().cpp_type()
             args = sig.arguments()
+
+            if has_alter_kernel and not cur_backend_has_kernel:
+                if True not in ['Tensor' in str(arg.type) for arg in args]:
+                    return None
+                if True in ['c10::optional<at::Tensor>' in str(arg.type) for arg in args]:
+                    return None
+                if True in ['c10::string_view' in str(arg.type) for arg in args]:
+                    return None
+                if '_th_' in cur_alter_index.get_kernel(f).kernel:
+                    return None
+                if 'quant' in cur_alter_index.get_kernel(f).kernel:
+                    return None
+                if 'foreach' in cur_alter_index.get_kernel(f).kernel:
+                    return None
+
             args_str = ', '.join(a.defn() for a in args)
 
             # See Note [Direct dispatch bindings]
@@ -347,17 +380,29 @@ return {sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), si
                 if gets_out_inplace_wrapper:
                     return self.gen_out_inplace_wrapper(f, g)
 
-                metadata = self.backend_index.get_kernel(f)
-                if metadata is None:
-                    return None
-                if self.class_method_name is None:
-                    impl_name = f"{self.cpp_namespace}::{metadata.kernel}"
-                else:
-                    impl_name = f"{self.cpp_namespace}::{self.class_method_name}::{metadata.kernel}"
-
                 args_exprs_str = ', '.join(a.name for a in args)
+                trans_to_cpu_code = ''
+                return_part = ''
+                if has_alter_kernel and not cur_backend_has_kernel:
+                    metadata = cur_alter_index.get_kernel(f)
+                    if metadata is None:
+                        return None
+                    impl_name = f"at::native::{metadata.kernel}"
+                    trans_to_cpu_code, args_name =  transfer_args_of_wrapper_func_to_cpu(sig, f)
+                    args_exprs_str = ', '.join(_ for _ in args_name)
+                    func_call_code = f"{impl_name}({args_exprs_str})"
+                    return_part = transfer_ret_of_wrapper_func_to_npu(sig, func_call_code)
+                else:
+                    metadata = self.backend_index.get_kernel(f)
+                    if metadata is None:
+                        return None
+                    if self.class_method_name is None:
+                        impl_name = f"{self.cpp_namespace}::{metadata.kernel}"
+                    else:
+                        impl_name = f"{self.cpp_namespace}::{self.class_method_name}::{metadata.kernel}"
+                    return_part = f"return {impl_name}({args_exprs_str});"
 
-                device_check = '  // No device check\n'
+                device_check = '// No device check\n'
                 if is_cuda_dispatch_key(self.backend_index.dispatch_key):
                     device_check_args = itertools.chain(
                         f.func.arguments.out,
@@ -394,9 +439,9 @@ namespace {{
 
 {returns_type} {name}({args_str}) {{
   {device_check}
-
   {device_guard}
-  return {impl_name}({args_exprs_str});
+  {trans_to_cpu_code}
+  {return_part}
 }}
 
 }} // anonymous namespace
