@@ -1,5 +1,5 @@
 # Copyright (c) 2020 Huawei Technologies Co., Ltd
-# Copyright (c) 2019, Facebook CORPORATION. 
+# Copyright (c) 2019, Facebook CORPORATION.
 # All rights reserved.
 #
 # Licensed under the BSD 3-Clause License  (the "License");
@@ -49,7 +49,7 @@ intT = BaseCppType('', 'int64_t')
 doubleT = BaseCppType('', 'double')
 boolT = BaseCppType('', 'bool')
 voidT = BaseCppType('', 'void')
-stringT = BaseCppType('c10', 'string_view')
+stringT = BaseCppType('std', 'string')
 generatorT = BaseCppType('at', 'Generator')
 scalarTypeT = BaseCppType('at', 'ScalarType')
 tensorT = BaseCppType('at', 'Tensor')
