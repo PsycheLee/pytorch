@@ -328,8 +328,8 @@ class RegisterDispatchKeyCPU:
                 return None
             if 'quant' in current_backend_index.get_kernel(f).kernel:
                 return None
-            #if 'foreach' in current_backend_index.get_kernel(f).kernel:
-                #return None
+            if '_th_' in current_backend_index.get_kernel(f).kernel:
+                return None
 
             args_str = ', '.join(a.defn() for a in args)
 
