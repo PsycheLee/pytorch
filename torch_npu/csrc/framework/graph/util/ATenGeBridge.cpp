@@ -85,12 +85,30 @@ std::vector<ge::Tensor> ATenGeBridge::MakeGeTensorFromATenTensor(const std::vect
     TORCH_CHECK(at_tensor.is_cpu() != is_npu, "Only support cpu or npu ATen tensors.");
     TORCH_CHECK(at_tensor.is_contiguous(), "Only support contiguous ATen tensors.");
     ge::TensorDesc desc;
+    size_t bytes = 0U;
+    if (!is_npu) {
+      desc.SetDataType(ATenGeBridge::GetGeDType(at_tensor.dtype()));
+      desc.SetShape(ATenGeBridge::GetGeShape(at_tensor.sizes()));
+      desc.SetPlacement(ge::kPlacementHost);
+      bytes = at_tensor.nbytes();
+    } else {
+      auto storage_desc = at_tensor.storage().unsafeGetStorageImpl()->npu_desc_;
+      desc.SetDataType(ATenGeBridge::GetGeDType(storage_desc.data_type_));
+      desc.SetPlacement(ge::kPlacementDevice);
+      desc.SetOriginShape(ATenGeBridge::GetGeShape(storage_desc.base_sizes_));
+      desc.SetOriginFormat(ge::Format(storage_desc.origin_format_));
+      desc.SetShape(ATenGeBridge::GetGeShape(storage_desc.storage_sizes_));
+      desc.SetFormat(ge::Format(storage_desc.npu_format_));
+      bytes = at_tensor.storage().unsafeGetStorageImpl()->nbytes();
+    }
+
+
     desc.SetDataType(ATenGeBridge::GetGeDType(at_tensor.dtype()));
     desc.SetShape(ATenGeBridge::GetGeShape(at_tensor.sizes()));
     desc.SetPlacement(is_npu ? ge::kPlacementDevice : ge::kPlacementHost);
     desc.SetFormat(ge::Format::FORMAT_ND);
     ge::Tensor ge_tensor(desc);
-    ge_tensor.SetData(reinterpret_cast<uint8_t *>(at_tensor.storage().data()), at_tensor.nbytes(), [](uint8_t *addr) {
+    ge_tensor.SetData(reinterpret_cast<uint8_t *>(at_tensor.storage().data()), bytes, [](uint8_t *addr) {
       return;
     });
     ge_tensors.push_back(ge_tensor);
@@ -112,17 +130,28 @@ std::vector<at::Tensor> ATenGeBridge::MakeATenTensorFromGeTensor(std::vector<ge:
   return at_tensors;
 }
 
-std::vector<at::Tensor> ATenGeBridge::MakeATenTensorFromGeTensorDesc(const std::vector<ge::TensorDesc> &ge_tensor_desc) {
+std::vector<at::Tensor> ATenGeBridge::MakeATenTensorFromGeTensorDesc(
+    const std::vector<ge::TensorDesc> &ge_tensor_desc,
+    const std::map<int64_t, int64_t> &input_output_relations,
+    const std::vector<at::Tensor> &aten_inputs) {
   std::vector<at::Tensor> at_tensors;
   at_tensors.reserve(ge_tensor_desc.size());
-  for (auto &desc: ge_tensor_desc) {
-    auto at_tensor = NPUNativeFunctions::empty_with_format(desc.GetShape().GetDims(),
-                                                           GetScalarType(desc.GetDataType()),
-                                                           c10::nullopt,
-                                                           at::DeviceType::NPU,
-                                                           c10::nullopt,
-                                                           desc.GetFormat());
-    at_tensors.push_back(at_tensor);
+  for (int64_t out_index = 0; out_index < ge_tensor_desc.size(); ++out_index) {
+    auto iter = input_output_relations.find(out_index);
+    if (iter != input_output_relations.end()) {
+      TORCH_CHECK(iter->second < aten_inputs.size() && iter->second >= 0,
+                  "Input size: ", aten_inputs.size(), ", but given index is: ", iter->second);
+      at_tensors.push_back(aten_inputs[iter->second]);
+    } else {
+      const auto& desc = ge_tensor_desc[out_index];
+      auto at_tensor = NPUNativeFunctions::empty_with_format(desc.GetShape().GetDims(),
+                                                             GetScalarType(desc.GetDataType()),
+                                                             c10::nullopt,
+                                                             at::DeviceType::NPU,
+                                                             c10::nullopt,
+                                                             desc.GetFormat());
+      at_tensors.push_back(at_tensor);
+    }
   }
   return at_tensors;
 }

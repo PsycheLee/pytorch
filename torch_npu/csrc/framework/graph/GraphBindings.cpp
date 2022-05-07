@@ -20,14 +20,26 @@
 
 void THNPGraph_init(PyObject *module) {
   auto py_module = py::reinterpret_borrow<py::module>(module);
-  py_module.def("_run_graph_from_mlir_hlo",
-                [](std::vector<at::Tensor> &inputs, const std::string &mlir_hlo, bool is_async) {
+  py_module.def("_make_ascend_graph_from_mhlo",
+                [](const std::string &mlir_hlo) {
+                  torch::utils::npu_lazy_init();
+                  uint32_t graph_id = 0;
+                  {
+                    pybind11::gil_scoped_release no_gil;
+                    graph_id = at_npu::native::GraphExecutor::GetInstance()
+                        .MakeAscendGraphFromMhlo(mlir_hlo);
+                  }
+                  return graph_id;
+                });
+
+  py_module.def("_run_ascend_graph_async",
+                [](const uint32_t graph_id, std::vector<at::Tensor> &inputs) {
                   torch::utils::npu_lazy_init();
                   std::vector<at::Tensor> ret;
                   {
                     pybind11::gil_scoped_release no_gil;
-                    ret =
-                        at_npu::native::GraphExecutor::GetInstance().RunGraphFromMHLO(inputs, mlir_hlo, is_async);
+                    ret = at_npu::native::GraphExecutor::GetInstance()
+                        .RunAscendGraphAsync(graph_id, inputs);
                   }
                   return ret;
                 });

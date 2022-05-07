@@ -28,7 +28,18 @@ namespace native {
 using c10::npu::graph::Value;
 using c10::npu::hash_utils::hash_t;
 using c10::npu::hash_utils::multi_hash;
-using MlirProtoCacheItem = std::pair<uint32_t, std::vector<ge::TensorDesc>>;
+
+
+struct GraphCachedInfo {
+  GraphCachedInfo() = default;
+  GraphCachedInfo(const std::vector<ge::TensorDesc> &desc,
+                  const std::map<std::int64_t, std::int64_t> &relations)
+      : outputs_desc(desc), input_output_relations(relations) {};
+
+public:
+  std::vector<ge::TensorDesc> outputs_desc;
+  std::map<std::int64_t, std::int64_t> input_output_relations;
+};
 
 class GraphCache {
 public:
@@ -39,13 +50,23 @@ public:
       const std::vector<hash_t>& outputs_shape_hash,
       uint32_t cur_graph_id);
 
-  c10::optional<MlirProtoCacheItem> GetMlirProtoCacheItem(const std::string &mlir_proto);
-
-  void AddMlirProtoCacheItem(const std::string &mlir_proto,
-                             const uint32_t graph_id,
-                             const std::vector<ge::TensorDesc> &output_desc) {
-    mlir_proto_cache_[mlir_proto] = std::make_pair(graph_id, output_desc);
+  void AddGraphCachedInfo(const uint32_t graph_id, GraphCachedInfo info) {
+    if (graph_info_cache_.find(graph_id) != graph_info_cache_.end()) {
+      TORCH_WARN("Cur graph id" + std::to_string(graph_id) + " has been cached");
+    }
+    graph_info_cache_[graph_id] = std::move(info);
   }
+
+  // reference wrapper to avoid copy
+  c10::optional<std::reference_wrapper<GraphCachedInfo>> GetGraphCachedInfo(uint32_t graph_id) {
+    auto iter = graph_info_cache_.find(graph_id);
+    if (iter == graph_info_cache_.end()) {
+      return c10::nullopt;
+    } else {
+      return std::ref(iter->second);
+    }
+  }
+
 
   static hash_t GetTensorTopoHash(
       const Value& graph_value,
@@ -66,7 +87,7 @@ private:
 
   std::unordered_map<hash_t, std::unordered_map<hash_t, uint32_t>> graph_cache_;
 
-  std::unordered_map<std::string, std::pair<uint32_t, std::vector<ge::TensorDesc>>> mlir_proto_cache_;
+  std::unordered_map<uint32_t, GraphCachedInfo> graph_info_cache_;
 };
 } // namespace native
 } // namespace at_npu

@@ -40,31 +40,13 @@ public:
 
   static void CheckAndBuildGeOpForNode(NodePtr node);
 
-  /**
-   * Used for Make Inputs For Ge Graph API
-   *
-   * @param aten_tensors
-   *    ALl aten tensors must have same backend
-   *    Only support cpu or npu backend
-   *    Only support contiguous tensor
-   * @return ge Tensor with at tensor shape, data type, storage address and FORMAT_ND
-   */
   static std::vector<ge::Tensor> MakeGeTensorFromATenTensor(const std::vector<at::Tensor> &aten_tensors);
 
-  /**
-   * Used for Make the return value of Ge Graph API back to ATen tensor
-   *
-   * @param ge_tensors constructed by ge::session::RunGraph
-   * @return ATen tensors with cpu backend
-   */
   static std::vector<at::Tensor> MakeATenTensorFromGeTensor(std::vector<ge::Tensor> &ge_tensors);
 
-  /**
-   * Make ATen Tensor with npu backend from given ge::TensorDesc
-   * @param ge_tensor_desc
-   * @return ATen Tensor with npu backend
-   */
-  static std::vector<at::Tensor> MakeATenTensorFromGeTensorDesc(const std::vector<ge::TensorDesc> &ge_tensor_desc);
+  static std::vector<at::Tensor> MakeATenTensorFromGeTensorDesc(const std::vector<ge::TensorDesc> &ge_tensor_desc,
+                                                                const std::map<int64_t, int64_t> &input_output_relations,
+                                                                const std::vector<at::Tensor> &aten_inputs);
 
 private:
 

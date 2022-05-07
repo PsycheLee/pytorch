@@ -57,16 +57,10 @@ public:
   GraphExecutor& operator=(GraphExecutor&&) = delete;
   ~GraphExecutor() = default;
 
- /**
-  *
-  * @param inputs cpu tensors or npu tensors
-  * @param mlir_hlo mhlo proto
-  * @param is_async
-  * @return cpu tensors or npu tensors depend on is_async
-  */
-  std::vector<at::Tensor> RunGraphFromMHLO(std::vector<at::Tensor> &inputs,
-                                           const std::string& mlir_hlo,
-                                           bool is_async);
+  uint32_t MakeAscendGraphFromMhlo(const std::string &mlir_hlo);
+
+  std::vector<at::Tensor> RunAscendGraphAsync(const uint32_t graph_id,
+                                              std::vector<at::Tensor> &inputs);
 
   void ConstructAndExecuteGraph();
 
