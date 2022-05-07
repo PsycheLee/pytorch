@@ -27,7 +27,7 @@
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/framework/graph/construct/GraphConstructor.h"
-#include "c10/npu/interface/AsyncTaskQueueInterface.h"
+#include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 
 #define IF_GRAPH_MODE_THEN_RUN(...)            \
   do {                                         \
@@ -184,21 +184,13 @@ public:
   }
 
   Derived &Input(const c10::Scalar &input, const at::ScalarType type,
-                 CompileType compileType = CompileType::MEMORY_DEVICE_COMPILE) {
-    if ((compileType == MEMORY_DEVICE_COMPILE) &&
-        (torch_npu::option::OptionsManager::CheckScalarToHostMemEnable())) {
-      compileType = MEMORY_HOST_COMPILE_INDEPENDENT;
-    }
+                 CompileType compileType = CompileType::MEMORY_HOST_COMPILE_INDEPENDENT) {
     IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
         auto true_type = commonType.has_value() ? commonType.value() : type;
         graphCmd.AddInput(input, true_type, compileType);
     )
-    if (compileType == CompileType::MEMORY_DEVICE_COMPILE) {
-      return AddScalarInput(input, type);
-    } else {
-      auto scalarTensor = CreateScalarTensor(input, type);
-      return AddHostTensorInput(scalarTensor, compileType);
-    }
+    auto scalarTensor = CreateScalarTensor(input, type);
+    return AddHostTensorInput(scalarTensor, compileType);
   }
 
   Derived &Output(
@@ -222,12 +214,12 @@ public:
 
   void Run() {
     IF_GRAPH_MODE_THEN_RUN(return;)
-    if (torch_npu::option::OptionsManager::CheckQueueEnable()) {
+    if (c10_npu::option::OptionsManager::CheckQueueEnable()) {
       ExecuteParas execParams;
       aclCmd->ExportParams(execParams);
-      c10::npu::queue::QueueParas params(c10::npu::queue::COMPILE_AND_EXECUTE, sizeof(ExecuteParas), &execParams);
+      c10_npu::queue::QueueParas params(c10_npu::queue::COMPILE_AND_EXECUTE, sizeof(ExecuteParas), &execParams);
       c10::SmallVector<c10::Storage, N> needClearVec;
-      c10::npu::enCurrentNPUStream(&params, needClearVec);
+      c10_npu::enCurrentNPUStream(&params, needClearVec);
       aclCmd->releaseSource(false);
       needClearVec.clear();
     } else {
