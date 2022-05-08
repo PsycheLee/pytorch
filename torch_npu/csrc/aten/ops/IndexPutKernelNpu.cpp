@@ -32,20 +32,6 @@ at::Tensor& index_put_nocheck(
     return result;
   }
 
-  at::SmallVector<int64_t, N> masks;
-  std::vector<at::Tensor> allDefinedIndices;
-  for (int64_t i = 0; i < indices.size(); i++) {
-    if (indices[i].defined()) {
-      masks.emplace_back(1);
-      allDefinedIndices.emplace_back(indices[i]);
-    } else {
-      masks.emplace_back(0);
-    }
-  }
-
-  auto masksTensor = CalcuOpUtil::copy_tensor_host_to_device(
-      at::from_blob(masks.data(), {masks.size()}, dtype(at::ScalarType::Long)));
-
   at::Tensor tempSelf = self;
   at::Tensor tempValue = value;
   if (self.scalar_type() == at::ScalarType::Half) {
@@ -58,8 +44,6 @@ at::Tensor& index_put_nocheck(
   cmd.Name("IndexPut")
       .Input(tempSelf)
       .Input(tempValue)
-      .Input(masksTensor)
-      .Inputs(allDefinedIndices)
       .Output(result)
       .Attr("accumulate", accumulate)
       .Run();

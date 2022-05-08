@@ -40,7 +40,7 @@
   do {                                            \
     if (c10_npu::NpuRunMode::IsGraphMode()) {    \
       __VA_ARGS__;                                \
-      return static_cast<Derived&>(*this);        \
+      return static_cast<OpCommand &>(*this);        \
     }                                             \
   } while (false);
 
@@ -56,59 +56,58 @@ struct UnifiedResult {
   bool result_type_defined = false;
 };
 
-template<class Derived>
-class OpCommandBase {
+class OpCommand {
 public:
-  OpCommandBase() {
+  OpCommand() {
     IF_GRAPH_MODE_THEN_RUN(return;)
     aclCmds = OpCommandImpls::GetInstance();
     aclCmds->Push(aclCmd);
   }
-  virtual ~OpCommandBase() {}
+  virtual ~OpCommand() {}
 
-  OpCommandBase(const OpCommandBase &other) = delete;
-  OpCommandBase(OpCommandBase &&other) = delete;
-  OpCommandBase &operator=(const OpCommandBase &) = delete;
-  OpCommandBase &operator=(OpCommandBase &&) = delete;
+  OpCommand(const OpCommand &other) = delete;
+  OpCommand(OpCommand &&other) = delete;
+  OpCommand &operator=(const OpCommand &) = delete;
+  OpCommand &operator=(OpCommand &&) = delete;
 
-  Derived &Name(const string &name) {
+  OpCommand &Name(const string &name) {
     IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(graphCmd.SetName(name);)
     aclCmd->SetName(name);
-    return static_cast<Derived &>(*this);
+    return *this;
   }
 
-  Derived &DynamicInputReg(
+  OpCommand &DynamicInputReg(
       DynamicInputRegFunc func,
       DyNumAndIndex num_and_index) {
     IF_GRAPH_MODE_THEN_RUN(
         graphCmd.AddDynamicInputRegFunc(func, num_and_index);)
-    return static_cast<Derived &>(*this);
+    return *this;
   }
 
-  Derived &Expect(UnifiedResult unified_result) {
+  OpCommand &Expect(UnifiedResult unified_result) {
     commonType = unified_result.common_type;
     resultTypeDefined = unified_result.result_type_defined;
     commonShape = unified_result.common_shape;
-    return static_cast<Derived &>(*this);
+    return *this;
   }
 
   template<typename dataType>
-  Derived &Attr(const string &name, dataType value) {
+  OpCommand &Attr(const string &name, dataType value) {
     IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
         graphCmd.AddAttr<dataType>(name, value);
     )
     aclCmd->AddAttr(name, value);
-    return static_cast<Derived &>(*this);
+    return *this;
   }
 
-  Derived &Input() {
+  OpCommand &Input() {
     IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
         graphCmd.AddInput();
     )
     return AddNoneTensor();
   }
 
-  Derived &Input(
+  OpCommand &Input(
       const at::Tensor &input,
       const string &descName = "",
       const c10::optional<aclFormat> &sensitive_format = c10::nullopt,
@@ -125,7 +124,7 @@ public:
         Contiguous(input), c10::ScalarType::Undefined, descName, realData);
   }
 
-  Derived &InputWithoutContiguousGeneral(
+  OpCommand &InputWithoutContiguousGeneral(
       const at::Tensor &input,
       const string &descName = "",
       const c10::optional<aclFormat> &sensitive_format = c10::nullopt,
@@ -133,7 +132,7 @@ public:
     return AddTensorInput(const_cast<at::Tensor &>(input), c10::ScalarType::Undefined, descName, realData);
   }
 
-  Derived &InputWithoutContiguous(const at::Tensor &input,
+  OpCommand &InputWithoutContiguous(const at::Tensor &input,
                                   const string &descName = "",
                                   const string &realData = "") {
     IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
@@ -147,31 +146,7 @@ public:
     return AddTensorInput(const_cast<at::Tensor &>(input));
   }
 
-  Derived &Input(
-      const at::Tensor &cpuTensor,
-      c10::SmallVector<int64_t, N> dimList,
-      const string &descName = "") {
-    IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
-        graphCmd.AddInput(dimList, cpuTensor.scalar_type());
-    )
-    at::Tensor npuTensor = CopyHostToDevice(cpuTensor);
-    aclCmd->AddConst(dimList);
-    return AddTensorInput(npuTensor, at::ScalarType::Undefined, descName, "", cpuTensor);
-  }
-
-  Derived &Input(c10::SmallVector<int64_t, N> &dimList,
-                 at::ScalarType toType = at::kLong) {
-    IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
-        graphCmd.AddInput(dimList, toType);
-    )
-    at::Tensor &cpuTensor = CreateHostTensor((void *) dimList.data(),
-                                             dimList.size(),
-                                             c10::TensorOptions(at::kCPU).dtype(at::kLong),
-                                             toType);
-    return AddHostTensorInput(cpuTensor);
-  }
-
-  Derived &Input(c10::IntArrayRef &dimListRef,
+  OpCommand &Input(const c10::IntArrayRef &dimListRef,
                  at::ScalarType toType = at::kLong) {
     IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
         graphCmd.AddInput(dimListRef, toType);
@@ -183,7 +158,7 @@ public:
     return AddHostTensorInput(cpuTensor);
   }
 
-  Derived &Input(const c10::Scalar &input, const at::ScalarType type,
+  OpCommand &Input(const c10::Scalar &input, const at::ScalarType type,
                  CompileType compileType = CompileType::MEMORY_HOST_COMPILE_INDEPENDENT) {
     IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
         auto true_type = commonType.has_value() ? commonType.value() : type;
@@ -193,7 +168,7 @@ public:
     return AddHostTensorInput(scalarTensor, compileType);
   }
 
-  Derived &Output(
+  OpCommand &Output(
       at::Tensor &output,
       const string &descName = "",
       const c10::optional<aclFormat> &sensitive_format = c10::nullopt,
@@ -218,10 +193,8 @@ public:
       ExecuteParas execParams;
       aclCmd->ExportParams(execParams);
       c10_npu::queue::QueueParas params(c10_npu::queue::COMPILE_AND_EXECUTE, sizeof(ExecuteParas), &execParams);
-      c10::SmallVector<c10::Storage, N> needClearVec;
-      c10_npu::enCurrentNPUStream(&params, needClearVec);
+      c10_npu::enCurrentNPUStream(&params);
       aclCmd->releaseSource(false);
-      needClearVec.clear();
     } else {
       aclCmd->Run();
       aclCmd->releaseSource();
@@ -229,12 +202,11 @@ public:
     aclCmds->Pop();
   }
 
-protected:
-  Derived &AddTensorInput(at::Tensor &tensor,
+private:
+  OpCommand &AddTensorInput(at::Tensor &tensor,
                           at::ScalarType forceScaleType = at::ScalarType::Undefined,
-                          const string &descName = "", const string &realData = "",
-                          c10::optional<at::Tensor> cpu_tensor = c10::nullopt) {
-    std::tuple < aclTensorDesc * , aclDataBuffer *, int64_t, aclFormat > res;
+                          const string &descName = "", const string &realData = "") {
+    std::tuple < aclTensorDesc * , aclDataBuffer *> res;
     if (commonType.has_value() && commonType.value() != tensor.scalar_type()) {
       tensor = NPUNativeFunctions::npu_dtype_cast(tensor, commonType.value());
     }
@@ -246,28 +218,29 @@ protected:
         res = OpCmdHelper::CovertTensorWithZeroDimToAclInput(tensor, forceScaleType);
       }
     } else {
-      res = OpCmdHelper::CovertTensorToAclInput(tensor, cpu_tensor, descName, realData);
+      res = OpCmdHelper::CovertTensorToAclInput(tensor, descName, realData);
     }
-    aclCmd->AddInput(
-        std::get<0>(res), std::get<1>(res), std::get<2>(res), std::get<3>(res));
-    return static_cast<Derived &>(*this);
+    aclCmd->AddInput(std::get<0>(res), std::get<1>(res));
+    return *this;
   }
-  Derived &AddHostTensorInput(const at::Tensor &tensor,
+
+  OpCommand &AddHostTensorInput(const at::Tensor &tensor,
                               CompileType compileType = CompileType::MEMORY_HOST_COMPILE_DEPENDENT) {
-    std::tuple < aclTensorDesc * , aclDataBuffer *, int64_t, aclFormat > res;
+    std::tuple < aclTensorDesc *, aclDataBuffer *> res;
     res = OpCmdHelper::CovertHostTensorToAclInput(tensor, tensor.scalar_type(), compileType);
-    aclCmd->AddInput(
-        std::get<0>(res), std::get<1>(res), std::get<2>(res), std::get<3>(res), tensor);
-    return static_cast<Derived &>(*this);
+    aclCmd->AddInput(std::get<0>(res), std::get<1>(res), tensor);
+    return *this;
   }
-  Derived &AddNoneTensor() {
+
+  OpCommand &AddNoneTensor() {
     AclTensorDescMaker desc;
     auto aclDesc = desc.Create(ACL_DT_UNDEFINED, ACL_FORMAT_UNDEFINED).Get();
     AclTensorBufferMaker buffer(nullptr, 0);
-    aclCmd->AddInput(aclDesc, buffer.Get(), 0, ACL_FORMAT_UNDEFINED);
-    return static_cast<Derived &>(*this);
+    aclCmd->AddInput(aclDesc, buffer.Get());
+    return *this;
   }
-  Derived &AddScalarInput(const c10::Scalar &input,
+
+  OpCommand &AddScalarInput(const c10::Scalar &input,
                           at::ScalarType type) {
     at::ScalarType type_bk = type;
     if (commonType.has_value()) {
@@ -275,32 +248,31 @@ protected:
     }
     at::Tensor aclInput = CopyHostToDevice(input, type_bk);
     auto res = OpCmdHelper::CovertScalarToAclInput(aclInput, type_bk);
-    aclCmd->AddInput(
-        std::get<0>(res), std::get<1>(res), std::get<2>(res), std::get<3>(res));
-    return static_cast<Derived &>(*this);
+    aclCmd->AddInput(std::get<0>(res), std::get<1>(res));
+    return *this;
   }
-  Derived &AddOutput(at::Tensor &output, const string &realType = "") {
+
+  OpCommand &AddOutput(at::Tensor &output, const string &realType = "") {
     if (resultTypeDefined == false && commonType.has_value() && commonType.value() != output.scalar_type()) {
       output = NPUNativeFunctions::npu_dtype_cast(output, commonType.value());
     }
-    const at::Tensor *tensor = &output;
-    auto res = OpCmdHelper::CovertToAclOutput(tensor, realType);
-    aclCmd->AddOutput(
-        std::get<0>(res), std::get<1>(res), std::get<2>(res), std::get<3>(res));
-    return static_cast<Derived &>(*this);
+    auto res = OpCmdHelper::CovertToAclOutput(output, realType);
+    aclCmd->AddOutput(std::get<0>(res), std::get<1>(res));
+    return *this;
   }
 
-protected:
   // 由于format_contiguous会生成新Tensor，为了保证其在生命周期内有效，故而放到对象中存储
   // 同下，CopyScalarToDevice也有同样问题
   at::Tensor &Contiguous(const at::Tensor &input) {
     storage.emplace_back(NpuUtils::format_contiguous_add_copy_optimize(input));
     return storage.back();
   }
+
   at::Tensor CopyHostToDevice(const c10::Scalar &scalar, at::ScalarType type) {
     auto tensor = scalar_to_tensor(scalar).to(type);
     return CopyHostToDevice(tensor);
   }
+
   at::Tensor CopyHostToDevice(const at::Tensor &cpuTensor) {
     at::Tensor cpuPinMemTensor = cpuTensor.pin_memory();
     int deviceIndex = 0;
@@ -337,17 +309,15 @@ protected:
   }
   c10::SmallVector<at::Tensor, N> storage; // tensor's life cycle should maintain when Run() is called
 
-protected:
   OpCommandImpls *aclCmds = nullptr; // owned
   OpCommandImpl *aclCmd = nullptr;
   GraphCommandImpl graphCmd;
 
-private:
   c10::optional<at::ScalarType> commonType = c10::nullopt;
   c10::optional<c10::IntArrayRef> commonShape = c10::nullopt;
   bool resultTypeDefined = false;
 
-}; // class OpCommandBase
+}; // class OpCommand
 } // namespace native
 } // namespace at_npu
 
