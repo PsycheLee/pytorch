@@ -34,7 +34,7 @@ namespace torch_npu
     is_non_overlapping_and_dense_ = false;
   }
 
-  ~NPUTensorImpl::NPUTensorImpl() {
+  NPUTensorImpl::~NPUTensorImpl() {
     NPUStorageImpl* npu_storage_impl = static_cast<NPUStorageImpl*>this->storage().unsafeGetStorageImpl();
     delete npu_storage_impl;
     npu_storage_impl = nullptr;
