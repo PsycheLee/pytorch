@@ -35,7 +35,7 @@ namespace torch_npu
   }
 
   NPUTensorImpl::~NPUTensorImpl() {
-    NPUStorageImpl* npu_storage_impl = static_cast<NPUStorageImpl*>this->storage().unsafeGetStorageImpl();
+    NPUStorageImpl* npu_storage_impl = static_cast<NPUStorageImpl*>(this->storage().unsafeGetStorageImpl());
     delete npu_storage_impl;
     npu_storage_impl = nullptr;
     TensorImpl::release_resources();
