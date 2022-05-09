@@ -27,6 +27,7 @@ namespace torch_npu {
 class NPUTensorImpl : public c10::TensorImpl {
 public:
   explicit NPUTensorImpl(c10::Storage&& storage, const caffe2::TypeMeta& data_type);
+  ~NPUTensorImpl();
 
   void shallow_copy_from(const c10::intrusive_ptr<TensorImpl>& impl) final;
 

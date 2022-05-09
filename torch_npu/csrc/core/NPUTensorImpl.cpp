@@ -34,9 +34,16 @@ namespace torch_npu
     is_non_overlapping_and_dense_ = false;
   }
 
+  ~NPUTensorImpl::NPUTensorImpl() {
+    NPUStorageImpl* npu_storage_impl = static_cast<NPUStorageImpl*>this->storage().unsafeGetStorageImpl();
+    delete npu_storage_impl;
+    npu_storage_impl = nullptr;
+    TensorImpl::release_resources();
+  }
+
   void NPUTensorImpl::shallow_copy_from(const c10::intrusive_ptr<TensorImpl> &impl)
   {
-    NPUTensorImpl *npu_impl = static_cast<NPUTensorImpl *>(impl.get());
+    NPUTensorImpl *npu_impl = static_cast<NPUTensorImpl*>(impl.get());
     copy_tensor_metadata(
         npu_impl,
         this,
