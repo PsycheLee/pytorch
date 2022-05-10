@@ -25,7 +25,7 @@ void NPUStorageImpl::release_resources() {
         this->device().index(), this->get_npu_graph_desc().unique_id);
   }
 
-  data_ptr_.clear();
+ // data_ptr_.clear();
 }
 
 }
