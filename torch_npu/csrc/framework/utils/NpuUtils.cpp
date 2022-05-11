@@ -17,7 +17,6 @@
 #include <mutex>
 #include <set>
 
-#include "c10/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
