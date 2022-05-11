@@ -54,7 +54,8 @@ static PyObject * THPVariable_npu(PyObject* self, PyObject* args, PyObject* kwar
   torch::ParsedArgs<4> parsed_args;
   auto r = parser.parse(args, kwargs, parsed_args);
   auto self_ = r.tensor(0);
-  auto device = r.isNone(1) ? c10::Device(at::DeviceType::NPU) : r.device(1);
+  auto local_device = r.isNone(1) ? c10::Device(at::DeviceType::NPU) : r.device(1);
+  auto device = c10::Device(at::DeviceType::NPU, local_device.index()); 
   auto opt_memory_format = r.memoryformatOptional(3);
   TORCH_CHECK(device.is_npu(), "Invalid device, must be npu device");
   torch_npu::utils::npu_lazy_init();
@@ -78,6 +79,9 @@ static PyObject * THPVariable_to(PyObject* self, PyObject* args, PyObject* kwarg
   auto parsed = torch_npu::utils::parse_to_conversion(r, true);
   auto self_ = std::get<0>(parsed);
   auto& device = std::get<1>(parsed);
+  if (device && device->is_cuda()) {
+    device = c10::Device(at::DeviceType::NPU, device->index()); 
+  }
   auto& scalarType = std::get<2>(parsed);
   auto non_blocking = std::get<3>(parsed);
   auto copy = std::get<4>(parsed);
