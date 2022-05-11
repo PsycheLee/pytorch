@@ -17,11 +17,10 @@
 
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
-#include "torch_npu/csrc/framework/utils/OpTemplate.h"
 #include "torch_npu/csrc/core/npu/SecondaryStreamGuard.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-
+#include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 
 namespace at_npu {
@@ -55,7 +54,7 @@ at::Tensor dropout_gen_byte_mask(const at::Tensor& self, at::Scalar prob) {
   // DropOutGenMaskV3 use seed and seed2 to generator a seed, like this:
   //  seed2   seed
   // 127~64   63~0
-  // so, we set seed2 = 0 to ensure the seed which user set is equal to the seed 
+  // so, we set seed2 = 0 to ensure the seed which user set is equal to the seed
   // used by the operator DropOutGenMaskV3
   const auto gen = at_npu::detail::getDefaultNPUGenerator();
   const int64_t seed = static_cast<int64_t>(gen.current_seed());
@@ -85,13 +84,13 @@ std::tuple<at::Tensor, at::Tensor> dropout_npu_impl(
   double retain = 1. - p;
   at::Scalar prob = at::Scalar(retain);
   at::Tensor mask;
-  auto original_stream = c10::npu::getCurrentNPUStream();
+  auto original_stream = c10_npu::getCurrentNPUStream();
   {
     // During the life cycle of this raii instance, the calcu stream is set as the
     // secondary stream, and tasks are distributed to the secondary stream. At the
     // same time, according to the one-stream-one-pool principle, memory is also
     // alloced from the pool of the secondary stream.
-    torch_npu::SecondaryStreamGuard guard(c10::npu::getCurrentSecondaryStream());
+    c10_npu::SecondaryStreamGuard guard(c10_npu::getCurrentSecondaryStream());
     mask = dropout_gen_byte_mask(selfCp, prob);
   }
   // When tasks on multiple streams read and write the same block of memory,

@@ -37,7 +37,7 @@ from setuptools.command.egg_info import egg_info
 
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-VERSION = '1.8.1rc1'
+VERSION = '1.8.1rc2'
 
 
 def which(thefile):
@@ -226,6 +226,25 @@ def get_src_py_and_dst():
     for src in generated_python_files:
         dst = os.path.join(
             os.path.join(BASE_DIR, f"build/{get_build_type()}/packages/torch_npu"),
+            os.path.relpath(src, os.path.join(BASE_DIR, "torch_npu")))
+        os.makedirs(os.path.dirname(dst), exist_ok=True)
+        ret.append((src, dst))
+
+    generated_head_files = glob.glob(
+        os.path.join(BASE_DIR, "torch_npu", 'csrc/core/npu/*.h'),
+        recursive=True)
+
+    generated_head_files += glob.glob(
+        os.path.join(BASE_DIR, "torch_npu", 'csrc/core/npu/*/*.h'),
+        recursive=True)
+
+    generated_head_files += glob.glob(
+        os.path.join(BASE_DIR, "third_party", 'acl/inc/*/*.h'),
+        recursive=True)
+
+    for src in generated_head_files:
+        dst = os.path.join(
+            os.path.join(BASE_DIR, f"build/{get_build_type()}/packages/torch_npu/include/torch_npu"),
             os.path.relpath(src, os.path.join(BASE_DIR, "torch_npu")))
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         ret.append((src, dst))

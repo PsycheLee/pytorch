@@ -124,6 +124,14 @@ namespace at_npu
       }
     } // namespace
 
+    at::Tensor NPUNativeFunctions::scalar_tensor(c10::Scalar s, c10::optional<at::ScalarType> dtype, c10::optional<at::Layout> layout,
+                                                 c10::optional<at::Device> device, c10::optional<bool> pin_memory) {
+      at::tracer::impl::NoTracerDispatchMode tracer_guard;
+      at::AutoNonVariableTypeMode non_var_type_mode(true);
+      auto result = at::native::empty_cpu({}, dtype, layout, c10::make_optional(c10::Device(at::kCPU)), pin_memory);
+      at::native::fill_(result, s);
+      return result.to("npu");
+    }
     // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ empty ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
     at::Tensor NPUNativeFunctions::empty(c10::IntArrayRef size,
                                          c10::optional<at::ScalarType> dtype_opt,
@@ -375,7 +383,7 @@ namespace at_npu
       AT_ASSERT(options.backend() == at::Backend::NPU);
       TORCH_CHECK(!options.pinned_memory(), "Only dense CPU tensors can be pinned");
       check_size_nonnegative(size);
-      c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
+      static c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
       // when the shape and format are not match, fix format here.
       aclFormat format = InferFormat::GuessStorageFormat(size, (aclFormat)dst_format);
       int64_t nelements = StorageDescHelper::GetMemorySize(size, format);

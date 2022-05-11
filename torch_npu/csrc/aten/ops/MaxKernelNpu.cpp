@@ -142,14 +142,12 @@ at::Tensor& NPUNativeFunctions::max_out(
   OpPreparation::CheckOut(
       {self},
       result,
-      ACL_FORMAT_ND,
-      self.scalar_type(),
-      self.sizes());
+      self);
   max_out_npu_nocheck(self, other, result);
   return result;
 }
 
-at::Tensor NPUNativeFunctions::max(
+at::Tensor NPUNativeFunctions::maximum(
     const at::Tensor& self, 
     const at::Tensor& other) {
   auto outputSize = broadcast_ops_npu_output_size(self, other);

@@ -162,6 +162,7 @@ set(DIST_SRCS)
 set(FRAMEWORK_SRCS)
 set(NPU_SRCS)
 set(PROF_SRCS)
+set(UTILS_SRCS)
 
 add_subdirectory(${TORCHNPU_ROOT}/aten)
 add_subdirectory(${TORCHNPU_ROOT}/core)
@@ -169,9 +170,10 @@ add_subdirectory(${TORCHNPU_ROOT}/distributed)
 add_subdirectory(${TORCHNPU_ROOT}/framework)
 add_subdirectory(${TORCHNPU_ROOT}/npu)
 add_subdirectory(${TORCHNPU_ROOT}/profiler)
+add_subdirectory(${TORCHNPU_ROOT}/utils)
 
 # Compile code with pybind11
-set(CPP_SRCS ${ATEN_SRCS} ${CORE_SRCS} ${DIST_SRCS} ${FRAMEWORK_SRCS} ${NPU_SRCS} ${PROF_SRCS})
+set(CPP_SRCS ${ATEN_SRCS} ${CORE_SRCS} ${DIST_SRCS} ${FRAMEWORK_SRCS} ${NPU_SRCS} ${PROF_SRCS} ${UTILS_SRCS})
 
 
 add_library(${PLUGIN_NAME} SHARED ${CPP_SRCS})
@@ -181,6 +183,11 @@ link_directories(${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs)
 
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libhccl.so)
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${PYTORCH_INSTALL_DIR}/lib/libtorch_python.so)
+
+target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libascendcl.so)
+target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libacl_op_compiler.so)
+target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libge_runner.so)
+target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libgraph.so)
 
 target_link_libraries(${PLUGIN_NAME} PUBLIC torch torch_cpu c10 python3.7m)
 
