@@ -279,6 +279,16 @@ def error_on_cpu_kernels(
     for native_f in expected_backend_native_funcs:
         expected_backend_kernel_name_counts[dispatcher.name(native_f.func)].append(native_f)
 
+    default_op_name = ['tan.out', 'tan', 'tan_','tanh.out', 'tanh', 'tanh_','trunc.out', 'trunc', 'trunc_', 'neg.out', 'neg', 'neg_',
+                       'exp2.out', 'exp2', 'exp2_', 'acos', 'acos.out','asin', 'asin.out','atan','atan.out', 'angle', 'exp', 'exp.out',
+                       'expm1', 'expm1.out','erf', 'erfc', 'erfinv', 'log','log.out', 'log10', 'log1p', 'log1p.out', 'log2', 'log2.out',
+                       'digamma', 'reciprocal', 'rsqrt', 'sin', 'cos', 'round.out', 'digamma.out', 'reciprocal.out', 'rsqrt.out', 'sin.out', 'cos.out',
+                       'sinc', 'sinh', 'cosh', 'acosh', 'asinh', 'atanh', 'sigmoid','tan', 'lgamma', 'sinc.out', 'sinh.out', 'cosh.out','acosh.out', 'asinh_out',
+                       'atanh.out', 'sqrt.out', 'sigmoid.out']
+    for index in list(backend_indices[DispatchKey.CompositeExplicitAutograd].index.keys()):
+        if str(index) not in default_op_name:
+            backend_indices[DispatchKey.CompositeExplicitAutograd].index.pop(index, None)
+
     for expected_name, funcs in expected_backend_kernel_name_counts.items():
         for func in funcs:
             backend_indices[DispatchKey.CPU].index.pop(func.func.name, None)
