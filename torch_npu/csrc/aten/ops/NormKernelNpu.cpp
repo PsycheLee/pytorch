@@ -52,24 +52,15 @@ at::Tensor &norm_out_npu_nocheck(
   if (outputSize.empty()){
     outputSize.push_back(1);
   }
-  at::Tensor resultTemp = OpPreparation::ApplyTensorWithSizes(outputSize, fp32Self.options());
   at::Tensor result = OpPreparation::ApplyTensorWithSizes(outputSize, fp32Self.options());
   auto pvalue = calculate_p(p);
   OpCommand cmd1;
-  cmd1.Name("LpNormReduce")
+  cmd1.Name("LpNorm")
       .Input(fp32Self)
-      .Output(resultTemp)
+      .Output(result)
       .Attr("p", pvalue)
       .Attr("axes", dim)
       .Attr("keepdim", keepdim)
-      .Attr("epsilon", static_cast<float>(0))
-      .Run();
-
-  OpCommand cmd2;
-  cmd2.Name("LpNormUpdate")
-      .Input(resultTemp)
-      .Output(result)
-      .Attr("p", pvalue)
       .Attr("epsilon", static_cast<float>(0))
       .Run();
   // trans dtype for output
@@ -119,6 +110,7 @@ at::Tensor &NPUNativeFunctions::norm_out(
   norm_out_npu_nocheck(out, self, p, dim, keepdim, dtype);
   return out;
 }
+
 // norm.ScalarOpt_dim_dtype
 at::Tensor NPUNativeFunctions::norm(
     const at::Tensor &self,
