@@ -23,7 +23,7 @@ namespace native {
 
 const int FLOAT_STATUS_OP_DIMS_SIZE = 8;
 
-void NPUNativeFunctions::_amp_foreach_non_finite_check_(at::TensorList scaled_grads,
+bool NPUNativeFunctions::_amp_foreach_non_finite_check_(at::Tensor& scaled_grad,
                                                         at::Tensor& found_inf) {
     TORCH_WARN_ONCE("Non finite check on NPU device!");
     TORCH_CHECK(found_inf.is_npu(), "found_inf must be NPU-Tensor");
@@ -54,7 +54,11 @@ void NPUNativeFunctions::_amp_foreach_non_finite_check_and_unscale_(at::TensorLi
     TORCH_CHECK(inv_scale.numel() == 1, "inv_scale must be a 1-element tensor");
     TORCH_CHECK(inv_scale.scalar_type() == at::ScalarType::Float, "inv_scale must be a float tensor");
 
-    if (NPUNativeFunctions::_amp_foreach_non_finite_check_(scaled_grads, found_inf) == 0) {
+    if (scaled_grads.size() == 0) {
+        return;
+    }
+
+    if (NPUNativeFunctions::_amp_foreach_non_finite_check_(scaled_grads[0], found_inf) == 0) {
         auto expected_device = scaled_grads[0].device();
         auto expected_dtype = scaled_grads[0].dtype();
         for (auto t : scaled_grads) {
@@ -66,6 +70,9 @@ void NPUNativeFunctions::_amp_foreach_non_finite_check_and_unscale_(at::TensorLi
             t.mul_(inv_scale);
         }
     }
+
+    at::Tensor float_status = at::zeros({FLOAT_STATUS_OP_DIMS_SIZE}, options);
+    at::Tensor result = NPUNativeFunctions::npu_clear_float_status(float_status);
 }
 }
 }
