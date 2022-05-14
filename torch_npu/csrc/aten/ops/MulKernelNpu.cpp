@@ -19,7 +19,7 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-
+#include "torch_npu/csrc/profiler/profiler_utils.h"
 namespace at_npu
 {
   namespace native
@@ -88,6 +88,7 @@ namespace at_npu
 
     at::Tensor NPUNativeFunctions::mul(const at::Tensor &self, const at::Tensor &other)
     {
+      torch_npu::profiler::NPURecordFunction guard;
       at::Tensor selfCast = self;
       at::Tensor otherCast = other;
       if (self.dtype() == c10::ScalarType::Bool && other.dtype() == c10::ScalarType::Bool)
