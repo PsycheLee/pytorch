@@ -324,7 +324,8 @@ ge::Tensor GraphExecutor::PrepareOutputTenosr(
   TORCH_CHECK(
       graph_desc.graph_value.HashNode(),
       "graph desc in storage must have node");
-  size_t nbytes = storage->nbytes();
+  auto npu_desc = torch_npu::NPUBridge::GetNpuStorageImpl(storage)->get_npu_desc();
+  size_t nbytes = at::prod_intlist(npu_desc.storage_sizes_) * npu_desc.data_type_.itemsize();
   c10::DataPtr data_ptr;
 
   // In the case of in-place operator

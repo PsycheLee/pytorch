@@ -346,7 +346,7 @@ namespace at_npu
 
       // In graph mode, empty with format is used to make inner tensor,
       // ASCEND-GE will take charge of the memory of them
-      int64_t size_bytes =
+      auto size_bytes =
           c10_npu::NpuRunMode::IsGraphMode() ? 0 : nelements * dtype.itemsize();
 
       c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
@@ -398,6 +398,7 @@ namespace at_npu
           allocator->allocate(size_bytes),
           allocator,
           true);
+
       auto tensor =
           at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
 
