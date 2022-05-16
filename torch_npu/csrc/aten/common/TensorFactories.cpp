@@ -351,7 +351,7 @@ namespace at_npu
 
       c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
           c10::StorageImpl::use_byte_size_t(),
-          size_bytes,
+          nelements * dtype.itemsize(),
           allocator->allocate(size_bytes),
           allocator,
           true);
@@ -394,7 +394,7 @@ namespace at_npu
 
       c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
           c10::StorageImpl::use_byte_size_t(),
-          size_bytes,
+          nelements * dtype.itemsize(),
           allocator->allocate(size_bytes),
           allocator,
           true);
