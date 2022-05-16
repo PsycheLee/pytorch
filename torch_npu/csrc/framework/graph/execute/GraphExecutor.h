@@ -60,6 +60,10 @@ public:
     return instance;
   }
 
+  void SetVerbose(bool verbose) {
+    verbose_ = verbose;
+  }
+
   void Finalize();
 
  private:
@@ -95,7 +99,8 @@ public:
 
   static ge::Tensor PrepareInputTensor(
       const c10::StorageImpl* const storage,
-      const ge::TensorDesc& desc);
+      const ge::TensorDesc& desc,
+      size_t capacity);
 
   static ge::Tensor PrepareOutputTenosr(
       c10::StorageImpl* storage,
@@ -110,6 +115,8 @@ public:
   static uint32_t graph_id;
 
   c10::DeviceIndex init_device_id_ = -1;
+
+  bool verbose_ = false;
 
   std::unique_ptr<ge::Session> session_ = nullptr;
 

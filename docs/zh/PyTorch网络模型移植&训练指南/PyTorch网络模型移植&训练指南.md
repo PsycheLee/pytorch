@@ -1226,6 +1226,7 @@ def main():
 
 -   Apex在混合精度运算过程中，会对模型的grad进行运算。开启combine\_grad开关，可以加速这些运算。具体为将amp.initialize\(\)接口参数combine\_grad设置为True；
 -   适配后的Apex针对adadelta/adam/sgd/lamb做了昇腾AI处理器亲和性优化，得到的NPU融合优化器与原生算法保持一致，但运算速度更快。使用时只需将原有优化器替换为apex.optimizers.\*（“\*”为优化器名称，例如NpuFusedSGD）。
+-   适配后的Apex针对数据并行场景做了昇腾AI处理器亲和性优化，支持利用融合grad进行加速，同时保持计算逻辑一致性。通过开启combine\_ddp开关，也就是将amp.initialize\(\)接口参数combine\_ddp设置为True并关闭DistributedDataParallel，即可开启该功能。
 
 **特性支持**<a name="section723462915303"></a>
 
@@ -1479,7 +1480,7 @@ Pytorch1.8.1版本的AMP，类似于Apex AMP的O1模式（动态 loss scale）�
     for i in range(steps):
         if i >=10 && i <= 100:  ## 表示获取第10到第100个step之间的性能数据
             if i == 10:  ## 在第10个step时，开始使能该功能
-                prof_init(profiler_result_path) ## profiler_result_path 与前述profiler_result_path参数作用一致
+                torch_npu.npu.prof_init(profiler_result_path) ## profiler_result_path 与前述profiler_result_path参数作用一致
                 torch_npu.npu.prof_start(config) ## config与前述config参数作用一致，可以默认
             torch_npu.npu.iteration_start()  ## 进入每个step时打上开始标记
             train_one_step()
@@ -1842,10 +1843,11 @@ with torch_npu.npu.profile(profiler_result_path="./result",use_e2e_profiler=True
 
 1. 以使用教程中路径为例，工具会在profiler_result_path路径下创建文件夹以保存原始数据。![](figures/1.png)
 
-2. 切换至如上图./result路径后，执行脚本。
+2. 切换至如上图./result/PROF_XXX路径后，执行脚本。
 
    ```
    /usr/local/Ascend/ascend-toolkit/latest/toolkit/tools/profiler/bin/msprof --export=on --output=./
+   ### 具体路径请根据实际安装路径修改，并设置环境变量
    ```
 
    - output：原始数据路径。

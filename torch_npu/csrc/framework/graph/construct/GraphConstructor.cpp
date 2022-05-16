@@ -35,13 +35,14 @@ void GraphCommandImpl::AddInput(
     const string& desc_name,
     const string& real_dtype,
     const c10::optional<aclFormat>& sensitive_format) {
-  if (input.dim() == 0 && !input.is_npu()) {
+  if (input.dim() == 0 && !at_npu::key::isDeviceTensor(input)) {
     return AddZeroDimInput(input, desc_name);
   }
   if (GraphUtils::IsTensorWithoutNode(input)) {
     if (!input.storage().data()) {
       auto storage_impl = input.storage().unsafeGetStorageImpl();
-      size_t n_bytes = storage_impl->nbytes();
+      auto npu_desc = torch_npu::NPUBridge::GetNpuStorageImpl(storage_impl)->get_npu_desc();
+      size_t n_bytes = at::prod_intlist(npu_desc.storage_sizes_) * npu_desc.data_type_.itemsize();
       auto data_ptr = c10_npu::NPUCachingAllocator::get()->allocate(n_bytes);
       storage_impl->set_data_ptr(std::move(data_ptr));
     }
@@ -74,7 +75,7 @@ void GraphCommandImpl::AddInput(
     ReduceScalarValue(input, type, offset);
     int deviceIndex = 0;
     C10_NPU_CHECK(aclrtGetDevice(&deviceIndex));
-    auto npu_scalar_tensor = at::empty({}, at::TensorOptions(at::kNPU, deviceIndex).dtype(type));
+    auto npu_scalar_tensor = at::empty({}, at::TensorOptions(at_npu::key::NativeDeviceType, deviceIndex).dtype(type));
     GraphUtils::SetDataOp(npu_scalar_tensor.storage().unsafeGetStorageImpl());
     GraphUtils::RetainGraphDataTensor(npu_scalar_tensor);
     auto& cur_ir_value = GraphUtils::GetTensorIrValue(npu_scalar_tensor);
@@ -164,6 +165,36 @@ void GraphCommandImpl::ReduceScalarValue(
     ScalarMemContext::GetContext().AppendToHostMem(
         reinterpret_cast<uint8_t*>(&value),
         sizeof(at::ScalarType::Half),
+        host_ptr_offset);
+  } else if (at::ScalarType::Byte == type) {
+    uint8_t value = input.toByte();
+    ScalarMemContext::GetContext().AppendToHostMem(
+        reinterpret_cast<uint8_t*>(&value),
+        sizeof(uint8_t),
+        host_ptr_offset);
+  } else if (at::ScalarType::Char == type) {
+    int8_t value = input.toChar();
+    ScalarMemContext::GetContext().AppendToHostMem(
+        reinterpret_cast<uint8_t*>(&value),
+        sizeof(int8_t),
+        host_ptr_offset);
+  } else if (at::ScalarType::Short == type) {
+    int16_t value = input.toShort();
+    ScalarMemContext::GetContext().AppendToHostMem(
+        reinterpret_cast<uint8_t*>(&value),
+        sizeof(int16_t),
+        host_ptr_offset);
+  } else if (at::ScalarType::Bool == type) {
+    bool value = input.toBool();
+    ScalarMemContext::GetContext().AppendToHostMem(
+        reinterpret_cast<uint8_t*>(&value),
+        sizeof(bool),
+        host_ptr_offset);
+  } else if (at::ScalarType::BFloat16 == type) {
+    at::BFloat16 value = input.toBFloat16();
+    ScalarMemContext::GetContext().AppendToHostMem(
+        reinterpret_cast<uint8_t*>(&value),
+        sizeof(at::BFloat16),
         host_ptr_offset);
   } else {
     AT_ERROR("scalar not support '", at::toString(type), "' type currently.");
