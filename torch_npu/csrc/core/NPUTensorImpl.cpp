@@ -26,14 +26,15 @@
 
 namespace torch_npu
 {
-  NPUTensorImpl::NPUTensorImpl(c10::Storage &&storage, torch_npu::NPUStorageImpl* _storage_impl, const caffe2::TypeMeta &data_type)
+  NPUTensorImpl::NPUTensorImpl(c10::Storage &&storage,
+    const c10::intrusive_ptr<c10::StorageImpl> storage_impl, const caffe2::TypeMeta &data_type)
       : c10::TensorImpl(std::move(storage),
                         c10::DispatchKeySet{c10::DispatchKey::NPU,
                                             c10::DispatchKey::AutogradNPU},
                         data_type)
   {
     is_non_overlapping_and_dense_ = false;
-    storage_impl = _storage_impl;
+    _storage_impl = storage_impl;
   }
 
   void NPUTensorImpl::shallow_copy_from(const c10::intrusive_ptr<TensorImpl> &impl)
@@ -52,7 +53,7 @@ namespace torch_npu
       const c10::VariableVersion &version_counter,
       bool allow_tensor_metadata_change) const
   {
-    auto impl = c10::make_intrusive<NPUTensorImpl>(c10::Storage(this->storage()), this.storage_impl, this->data_type_);
+    auto impl = c10::make_intrusive<NPUTensorImpl>(c10::Storage(this->storage()), this->_storage_impl, this->data_type_);
     copy_tensor_metadata(
         this,
         impl.get(),
@@ -67,7 +68,7 @@ namespace torch_npu
       c10::VariableVersion &&version_counter,
       bool allow_tensor_metadata_change) const
   {
-    auto impl = c10::make_intrusive<NPUTensorImpl>(c10::Storage(this->storage()), this.storage_impl, this->data_type_);
+    auto impl = c10::make_intrusive<NPUTensorImpl>(c10::Storage(this->storage()), this->_storage_impl, this->data_type_);
     copy_tensor_metadata(
         this,
         impl.get(),
@@ -78,7 +79,6 @@ namespace torch_npu
     return impl;
   }
   NPUTensorImpl::~NPUTensorImpl() {
-    NPUStorageImpl *npu_impl = static_cast<NPUStorageImpl *>(this.storage_impl.get());
-    delete npu_impl;
+    this._storage_impl.reset();
   }
 }
