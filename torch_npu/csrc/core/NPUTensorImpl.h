@@ -27,7 +27,7 @@ namespace torch_npu {
 // Its scope is just to handle an NPUTensor.
 class NPUTensorImpl : public c10::TensorImpl {
 public:
-  explicit NPUTensorImpl(c10::Storage&& storage, const c10::intrusive_ptr<c10::StorageImpl> storage_impl, caffe2::TypeMeta& data_type);
+  explicit NPUTensorImpl(c10::Storage&& storage, const c10::intrusive_ptr<c10::StorageImpl> storage_impl, const caffe2::TypeMeta& data_type);
 
   void shallow_copy_from(const c10::intrusive_ptr<TensorImpl>& impl) final;
 

@@ -79,6 +79,6 @@ namespace torch_npu
     return impl;
   }
   NPUTensorImpl::~NPUTensorImpl() {
-    this._storage_impl.reset();
+    this->_storage_impl.reset();
   }
 }
