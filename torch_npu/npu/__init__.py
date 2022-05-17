@@ -30,7 +30,7 @@ __all__ = [
     "prof_start", "prof_stop", "prof_finalize", "iteration_start", "iteration_end", 
     "profileConfig", "_in_bad_fork", "global_step_inc", "set_start_fuzz_compile_step",
     "FloatTensor", "IntTensor", "DoubleTensor", "LongTensor", "ShortTensor", "CharTensor",
-    "ByteTensor"
+    "ByteTensor", "HalfTensor", "set_mm_bmm_format_nd", "get_mm_bmm_format_nd"
 ]
 
 import torch
@@ -54,5 +54,8 @@ from .npu_frontend_enhance import (set_option, set_aoe, profile, prof_init,
             prof_start, prof_stop, prof_finalize, iteration_start, iteration_end, 
             profileConfig, global_step_inc, set_start_fuzz_compile_step)
 from .tensor import FloatTensor, IntTensor, DoubleTensor, LongTensor, ShortTensor, CharTensor, ByteTensor
+            prof_start, prof_stop, prof_finalize, profileConfig, set_dynamic_mode, get_current_dynamic_mode,
+            set_mm_bmm_format_nd, get_mm_bmm_format_nd)
+from .tensor import FloatTensor, IntTensor, DoubleTensor, LongTensor, ShortTensor, CharTensor, ByteTensor, HalfTensor
 
 torch.optim.Optimizer._hook_for_profile = profiler._hook_for_profile

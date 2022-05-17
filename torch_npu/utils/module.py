@@ -49,6 +49,9 @@ def npu(self, device=None):
 
 
 def to(self, *args, **kwargs):
+    if isinstance(args, tuple) and 'npu' in args[0]:
+        args = tuple([list(args)[0].replace('npu', 'xla')])
+
     device, dtype, non_blocking, convert_to_format = torch._C._nn._parse_to(*args, **kwargs)
 
     if dtype is not None:
@@ -84,7 +87,7 @@ def to(self, *args, **kwargs):
 def cast_weight(self, device):
 
     def _format_cast(module, class_name):
-        if issubclass(class_name, torch.nn.Linear):
+        if issubclass(class_name, torch.nn.Linear) and not torch.npu.get_mm_bmm_format_nd():
             module.weight.data = module.weight.data.to(device)
             module.weight.data = torch_npu.npu_format_cast(module.weight.data, 29) # ACL_FORMAT_FRACTAL_NZ
         if issubclass(class_name, (torch.nn.BatchNorm3d, torch.nn.BatchNorm2d, torch.nn.BatchNorm1d)):
@@ -166,8 +169,7 @@ def ddp_forward(self, *inputs, **kwargs):
     if self.ddp_uneven_inputs_config.ddp_join_enabled:
         # Notify joined ranks whether they should sync in backwards pass or not.
         self._check_global_requires_backward_grad_sync(is_joined_rank=False)
-
-    if self.device_ids and self.device_type != "npu":
+    if self.device_ids and self.device_type != "xla":
         if len(self.device_ids) == 1:
             inputs, kwargs = self.to_kwargs(inputs, kwargs, self.device_ids[0])
             output = self.module(*inputs[0], **kwargs[0])
