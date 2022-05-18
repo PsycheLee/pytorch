@@ -18,7 +18,7 @@ from typing import Union, Sequence, List, Optional
 
 from codegen.model import (Argument, FunctionSchema, Return,
                            SelfArgument, TensorOptionsArguments, Type,
-                           assert_never)
+                           assert_never, UseC10Dispatcher)
 
 from codegen.api.types import (ArgName, BaseCType, Binding,
                                ConstRefCType, NamedCType, CType, MutRefCType, ListCType,
@@ -124,4 +124,16 @@ def arguments(func: FunctionSchema) -> List[Binding]:
     args: List[Union[Argument, TensorOptionsArguments, SelfArgument]] = []
     args.extend(func.arguments.non_out)
     args.extend(func.arguments.out)
+    return [r for arg in args for r in argument(arg, is_out=func.is_out_fn())]
+
+
+def native_arguments(func: FunctionSchema, dispatch: UseC10Dispatcher) -> List[Binding]:
+    args: List[Union[Argument, TensorOptionsArguments, SelfArgument]] = []
+    if dispatch is UseC10Dispatcher.full:
+        args.extend(func.arguments.non_out)
+        args.extend(func.arguments.out)
+    else:
+        args.extend(func.arguments.out)
+        args.extend(func.arguments.non_out)
+
     return [r for arg in args for r in argument(arg, is_out=func.is_out_fn())]

@@ -300,6 +300,9 @@ def run(source_yaml: str, output_dir: str, dry_run: bool, impl_path: Optional[st
     autograd_key = parsed_backend_yaml.autograd_key
     cpp_namespace = parsed_backend_yaml.cpp_namespace
     backend_indices = parsed_backend_yaml.backend_indices
+    cpu_key = DispatchKey.CPU
+    math_key = DispatchKey.Math
+    composite_explict_autograd_key = DispatchKey.CompositeExplicitAutograd
 
     selector = SelectiveBuilder.get_nop_selector()
     if backend_key is not None:
@@ -343,7 +346,11 @@ def run(source_yaml: str, output_dir: str, dry_run: bool, impl_path: Optional[st
                 'dispatch_helpers': dest.gen_registration_helpers(backend_indices[dispatch_key]),
                 'dispatch_namespaced_definitions': list(concat_map(
                     dest.RegisterDispatchKey(
+                        dispatch_key,
                         backend_indices[dispatch_key],
+                        backend_indices[cpu_key],
+                        backend_indices[math_key],
+                        backend_indices[composite_explict_autograd_key],
                         Target.NAMESPACED_DEFINITION,
                         selector,
                         rocm=False,
@@ -353,7 +360,11 @@ def run(source_yaml: str, output_dir: str, dry_run: bool, impl_path: Optional[st
                 )),
                 'dispatch_anonymous_definitions': list(concat_map(
                     dest.RegisterDispatchKey(
+                        dispatch_key,
                         backend_indices[dispatch_key],
+                        backend_indices[cpu_key],
+                        backend_indices[math_key],
+                        backend_indices[composite_explict_autograd_key],
                         Target.ANONYMOUS_DEFINITION,
                         selector,
                         rocm=False,
@@ -363,7 +374,11 @@ def run(source_yaml: str, output_dir: str, dry_run: bool, impl_path: Optional[st
                 )),
                 'dispatch_registrations': list(concat_map(
                     dest.RegisterDispatchKey(
+                        dispatch_key,
                         backend_indices[dispatch_key],
+                        backend_indices[cpu_key],
+                        backend_indices[math_key],
+                        backend_indices[composite_explict_autograd_key],
                         Target.REGISTRATION,
                         selector,
                         rocm=False,
