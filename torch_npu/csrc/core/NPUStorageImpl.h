@@ -5,11 +5,11 @@
 #include <c10/core/Allocator.h>
 #include <c10/core/ScalarType.h>
 #include <c10/util/typeid.h>
-#include <torch_npu/csrc/framework/graph/util/NPUGraph.h>
 #include <c10/util/order_preserving_flat_hash_map.h>
 
 #include "third_party/acl/inc/acl/acl_rt.h"
 #include "third_party/acl/inc/acl/acl_base.h"
+#include <torch_npu/csrc/framework/graph/util/NPUGraph.h>
 
 namespace torch_npu {
 
