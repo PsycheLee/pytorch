@@ -20,7 +20,6 @@
 
 #include "torch_npu/csrc/npu/Event.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
-#include "torch_npu/csrc/framework/graph/execute/GraphExecutor.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 
 #include "torch_npu/csrc/core/npu/THNPUCachingHostAllocator.h"
@@ -28,6 +27,10 @@
 #include "torch_npu/csrc/profiler/init.h"
 #include "torch_npu/csrc/npu/Generator.h"
 #include "torch_npu/csrc/utils/TensorMethods.h"
+
+#ifdef USE_NPU_GRAPH
+#include "torch_npu/csrc/framework/graph/execute/GraphExecutor.h"
+#endif
 
 PyObject* module;
 
