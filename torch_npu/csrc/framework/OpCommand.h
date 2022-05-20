@@ -19,9 +19,12 @@
 #include "torch_npu/csrc/framework/FormatHelper.h"
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#ifdef USE_NPU_GRAPH
 #include "torch_npu/csrc/framework/graph/construct/GraphConstructor.h"
+#endif
 #include "torch_npu/csrc/aten/mirror/NPUTensorIterator.h"
 
+#ifdef USE_NPU_GRAPH
 #define IF_GRAPH_MODE_THEN_RUN(...)            \
   do {                                         \
     if (c10_npu::NpuRunMode::IsGraphMode()) { \
@@ -36,6 +39,7 @@
       return *this;                              \
     }                                             \
   } while (false);
+#endif
 
 namespace at_npu {
 namespace native {
