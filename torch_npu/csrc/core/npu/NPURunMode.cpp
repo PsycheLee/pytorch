@@ -27,7 +27,9 @@ ModeKind NpuRunMode::CurRunMode() {
   return cur_mode_;
 }
 
+#ifdef USE_GRAPH_MODE
 bool NpuRunMode::IsGraphMode() {
   return cur_mode_ == ModeKind::GRAPH_MODE;
 }
+#endif
 } // namespace c10_npu

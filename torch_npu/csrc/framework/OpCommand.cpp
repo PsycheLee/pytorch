@@ -24,7 +24,9 @@ namespace at_npu {
 namespace native {
 
 OpCommand& OpCommand::Name(const string &name) {
+    #ifdef USE_GRAPH_MODE
     IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(graphCmd.SetName(name);)
+    #endif
     aclCmd->SetName(name);
     return *this;
 }
@@ -32,8 +34,10 @@ OpCommand& OpCommand::Name(const string &name) {
 OpCommand& OpCommand::DynamicInputReg(
     DynamicInputRegFunc func,
     DyNumAndIndex num_and_index) {
+  #ifdef USE_GRAPH_MODE
   IF_GRAPH_MODE_THEN_RUN(
     graphCmd.AddDynamicInputRegFunc(func, num_and_index);)
+  #endif
 return *this;
 }
 
@@ -45,9 +49,11 @@ OpCommand& OpCommand::Expect(UnifiedResult unified_result) {
 }
 
 OpCommand& OpCommand::Input() {
+  #ifdef USE_GRAPH_MODE
   IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
       graphCmd.AddInput();
   )
+  #endif
   return AddNoneTensor();
 }
 
@@ -56,6 +62,7 @@ OpCommand& OpCommand::Input(
     const string &descName,
     const c10::optional<aclFormat> &sensitive_format,
     const string &realData) {
+  #ifdef USE_GRAPH_MODE
   IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
       auto contiguous_input = Contiguous(input);
       if (commonType.has_value() &&
@@ -64,6 +71,7 @@ OpCommand& OpCommand::Input(
       }
       graphCmd.AddInput(contiguous_input, descName, realData, sensitive_format);
   )
+  #endif
   return AddTensorInput(
       Contiguous(input), c10::ScalarType::Undefined, descName, realData);
 }
@@ -92,9 +100,11 @@ OpCommand& OpCommand::InputWithoutContiguous(
 }
 
 OpCommand& OpCommand::Input(const c10::IntArrayRef &dimListRef, at::ScalarType toType) {
+  #ifdef USE_GRAPH_MODE
   IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
       graphCmd.AddInput(dimListRef, toType);
   )
+  #endif
   at::Tensor &cpuTensor = CreateHostTensor((void *) dimListRef.data(),
                                            dimListRef.size(),
                                            c10::TensorOptions(at::kCPU).dtype(at::kLong),
@@ -104,10 +114,12 @@ OpCommand& OpCommand::Input(const c10::IntArrayRef &dimListRef, at::ScalarType t
 
 OpCommand& OpCommand::Input(const c10::Scalar &input, const at::ScalarType type,
     CompileType compileType) {
+  #ifdef USE_GRAPH_MODE
   IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
       auto true_type = commonType.has_value() ? commonType.value() : type;
       graphCmd.AddInput(input, true_type, compileType);
   )
+  #endif
   auto scalarTensor = CreateScalarTensor(input, type);
   return AddHostTensorInput(scalarTensor, compileType);
 }
@@ -126,6 +138,7 @@ OpCommand& OpCommand::Output(
     const string &descName,
     const c10::optional<aclFormat> &sensitive_format,
     const string &realType) {
+  #ifdef USE_GRAPH_MODE
   IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
       if (sensitive_format.has_value() &&
           FormatHelper::GetBaseFormat(output) != sensitive_format.value()) {
@@ -137,11 +150,14 @@ OpCommand& OpCommand::Output(
         output = NPUNativeFunctions::npu_dtype_cast(output, commonType.value());
       }
   )
+  #endif
   return AddOutput(output, realType);
 }
 
 void OpCommand::Run() {
+  #ifdef USE_GRAPH_MODE
   IF_GRAPH_MODE_THEN_RUN(return;)
+  #endif
   if (c10_npu::option::OptionsManager::CheckQueueEnable()) {
     ExecuteParas execParams;
     aclCmd->ExportParams(execParams);

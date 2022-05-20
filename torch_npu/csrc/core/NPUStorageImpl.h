@@ -5,12 +5,14 @@
 #include <c10/core/Allocator.h>
 #include <c10/core/ScalarType.h>
 #include <c10/util/typeid.h>
-#include <torch_npu/csrc/framework/graph/util/NPUGraph.h>
 #include <c10/util/order_preserving_flat_hash_map.h>
 
 #include "third_party/acl/inc/acl/acl_rt.h"
 #include "third_party/acl/inc/acl/acl_base.h"
 
+#ifdef USE_GRAPH_MODE
+#include <torch_npu/csrc/framework/graph/util/NPUGraph.h>
+#endif
 namespace torch_npu {
 
 struct NPUStorageDesc {
@@ -28,6 +30,7 @@ public:
   caffe2::TypeMeta data_type_;
 };
 
+#ifdef USE_GRAPH_MODE
 struct NpuGraphDesc {
 public:
   NpuGraphDesc() {
@@ -38,6 +41,7 @@ public:
   uint64_t unique_id = 0;
   at_npu::native::Value graph_value;
 };
+#endif
 
 struct NPUStorageImpl : public c10::StorageImpl {
   explicit NPUStorageImpl(use_byte_size_t use_byte_size,
@@ -52,12 +56,15 @@ struct NPUStorageImpl : public c10::StorageImpl {
   // not private
   NPUStorageDesc npu_desc_;
 
+  #ifdef USE_GRAPH_MODE
   std::unique_ptr<NpuGraphDesc> npu_graph_desc = nullptr;
+  #endif
 
   NPUStorageDesc get_npu_desc() const {
     return npu_desc_;
   }
 
+  #ifdef USE_GRAPH_MODE
   const NpuGraphDesc& get_npu_graph_desc() const {
     if (npu_graph_desc == nullptr) {
       AT_ERROR("npu graph desc has not been initialized");
@@ -71,6 +78,7 @@ struct NPUStorageImpl : public c10::StorageImpl {
     }
     return *npu_graph_desc;
   }
+  #endif
 };
 
 }
