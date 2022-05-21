@@ -29,7 +29,6 @@
 #include "torch_npu/csrc/utils/TensorMethods.h"
 
 #ifdef USE_GRAPH_MODE
-alksdhg
 #include "torch_npu/csrc/framework/graph/execute/GraphExecutor.h"
 #endif
 
