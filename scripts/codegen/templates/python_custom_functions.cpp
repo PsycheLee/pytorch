@@ -38,6 +38,7 @@
 #include <utility>
 
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/utils/LazyInit.h"
 
 using at::Tensor;
 using at::Device;
@@ -66,6 +67,8 @@ static PyObject* THPVariableFunctionsModule = NULL;
 
 ${py_forwards}
 
+${py_device_forwards}
+
 // Wrapper converts a raised TypeError into returning NotImplemented
 // Used to implement binary arithmetic operators
 template <PyObject* (*Func)(PyObject*, PyObject*, PyObject*)>
@@ -84,6 +87,7 @@ static PyObject * TypeError_to_NotImplemented_(PyObject* self, PyObject* args, P
 // being registered through native_functions.yaml, and be tagged cpp / JIT
 static PyMethodDef torch_functions[] = {
   ${py_method_defs}
+  ${py_device_method_defs}
   {NULL}
 };
 
@@ -150,5 +154,7 @@ void initTorchFunctions(PyObject* module) {
 // generated methods start here
 
 ${py_methods}
+
+${py_device_methods}
 
 }} // namespace torch_npu::autograd
