@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.5 FATAL_ERROR)
 
 project(TORCHNPU CXX C)
 
-option(USE_GRAPH_MODE "enable graph mode" ON)
+option(USE_GRAPH_MODE "enable graph mode" OFF)
 
 if(USE_GRAPH_MODE)
   add_definitions(-DUSE_GRAPH_MODE=1)

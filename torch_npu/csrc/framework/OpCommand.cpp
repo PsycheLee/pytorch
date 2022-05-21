@@ -13,12 +13,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 #include <c10/util/Exception.h>
-#include "torch_npu/csrc/framework/OpCommand.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/framework/OpCmdHelper.h"
 #include "torch_npu/csrc/core/npu/THNPUCachingHostAllocator.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
+#include "torch_npu/csrc/framework/OpCommand.h"
 
 namespace at_npu {
 namespace native {
@@ -88,9 +88,11 @@ OpCommand& OpCommand::InputWithoutContiguous(
     const at::Tensor &input,
     const string &descName,
     const string &realData) {
+  #ifdef USE_GRAPH_MODE
   IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
       graphCmd.AddInput(input, descName, realData);
   )
+  #endif
   if (input.storage_offset() != 0) {
     TORCH_WARN_ONCE(
         "[Check][offset] Check input storage_offset[%ld] = 0 failed, result is untrustworthy",

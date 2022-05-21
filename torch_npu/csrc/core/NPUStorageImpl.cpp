@@ -23,14 +23,13 @@ NPUStorageImpl::NPUStorageImpl(
     #endif
 }
 
-#ifdef USE_GRAPH_MODE
 void NPUStorageImpl::release_resources() {
   StorageImpl::release_resources();
+  #ifdef USE_GRAPH_MODE
   if (this->npu_graph_desc != nullptr) {
     at_npu::native::NpuGraphContextManager::GetInstance().EraseOutputStorage(
         this->device().index(), this->get_npu_graph_desc().unique_id);
   }
+  #endif
 }
-#endif
-
 }
