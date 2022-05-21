@@ -20,10 +20,8 @@
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/mirror/NPUTensorIterator.h"
-
-#ifdef USE_GRAPH_MODE
 #include "torch_npu/csrc/framework/graph/construct/GraphConstructor.h"
-#endif
+
 
 #ifdef USE_GRAPH_MODE
 #define IF_GRAPH_MODE_THEN_RUN(...)            \
