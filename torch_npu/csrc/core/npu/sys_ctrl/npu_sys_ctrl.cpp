@@ -61,7 +61,6 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
 
 // GE Environment Initialize, return Status: SUCCESS, FAILED
  NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id) {
-
     if (init_flag_) {
         return INIT_SUCC;
     }
