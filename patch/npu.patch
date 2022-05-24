@@ -127,6 +127,17 @@ diff -Nur '--exclude=.git*' '--exclude=OWNERS' '--exclude=access_control_test.py
 +
 +main "$@"
 \ No newline at end of file
+diff -Nur '--exclude=.git*' '--exclude=OWNERS' '--exclude=access_control_test.py' '--exclude=third_party' '--exclude=README*' -Nur pytorch-v1.8.1/c10/core/DispatchKey.cpp patch/c10/core/DispatchKey.cpp
+--- pytorch-v1.8.1/c10/core/DispatchKey.cpp	2022-03-05 10:10:10.000000000 +0800
++++ patch/c10/core/DispatchKey.cpp	2022-05-23 17:07:51.315875375 +0800
+@@ -6,7 +6,6 @@
+   switch (t) {
+     case DispatchKey::Undefined:
+       return "Undefined";
+-
+     case DispatchKey::CPU:
+       return "CPU";
+     case DispatchKey::CUDA:
 diff -Nur '--exclude=.git*' '--exclude=OWNERS' '--exclude=access_control_test.py' '--exclude=third_party' '--exclude=README*' -Nur pytorch-v1.8.1/c10/core/StorageImpl.h patch/c10/core/StorageImpl.h
 --- pytorch-v1.8.1/c10/core/StorageImpl.h	2022-03-05 10:10:10.000000000 +0800
 +++ patch/c10/core/StorageImpl.h	2022-04-28 18:51:47.202663489 +0800
@@ -158,19 +169,15 @@ diff -Nur '--exclude=.git*' '--exclude=OWNERS' '--exclude=access_control_test.py
              sha = get_sha(pytorch_root)
 diff -Nur '--exclude=.git*' '--exclude=OWNERS' '--exclude=access_control_test.py' '--exclude=third_party' '--exclude=README*' -Nur pytorch-v1.8.1/torch/csrc/DynamicTypes.cpp patch/torch/csrc/DynamicTypes.cpp
 --- pytorch-v1.8.1/torch/csrc/DynamicTypes.cpp	2022-03-05 10:10:10.000000000 +0800
-+++ patch/torch/csrc/DynamicTypes.cpp	2022-05-16 21:11:39.431429640 +0800
-@@ -61,9 +61,11 @@
-     const at::Storage& storage,
++++ patch/torch/csrc/DynamicTypes.cpp	2022-05-23 17:07:51.315875375 +0800
+@@ -62,8 +62,8 @@
      const caffe2::TypeMeta dtype) {
    at::ScalarType scalarType = at::typeMetaToScalarType(dtype);
--  auto attype = &at::getDeprecatedTypeProperties(
+   auto attype = &at::getDeprecatedTypeProperties(
 -      at::dispatchKeyToBackend(c10::computeDispatchKey(scalarType, c10::nullopt, storage.device_type())),
 -      scalarType);
-+  auto backend = at::dispatchKeyToBackend(c10::computeDispatchKey(scalarType, c10::nullopt, storage.device_type()));
-+  if (backend == c10::Backend::XLA) {
-+    backend = c10::Backend::CPU;
-+  }
-+  auto attype = &at::getDeprecatedTypeProperties(backend, scalarType);
++    at::dispatchKeyToBackend(c10::computeDispatchKey(scalarType, c10::nullopt, storage.device_type())),
++    scalarType);
    auto it = attype_to_py_storage_type.find(attype);
    if (it != attype_to_py_storage_type.end()) {
      return it->second;

@@ -63,103 +63,107 @@ def _npu(self, *args, **kwargs):
     return torch_npu._C.npu(self, *args, **kwargs)
 
 
-def _type(self, *args, **kwargs):
-    warnings.warn(warning_str.format("type"))
-    return torch_npu._C.type(self, *args, **kwargs)
-
-
-def _to(self, *args, **kwargs):
-    warnings.warn(warning_str.format("to"))
-    if args and isinstance(args[0], str) and 'npu' in args[0]:
-        args = tuple([list(args)[0].replace('npu', 'xla')])
-    if kwargs and ('device' in kwargs) and kwargs['device'] == 'npu':
-        kwargs['device'] = 'xla'
-    return torch_npu._C.to(self, *args, **kwargs)
-
-
 def _is_npu(self):
     warnings.warn(warning_str.format("is_npu"))
     return torch_npu._C.is_npu(self)
 
 
+def _type(self, *args, **kwargs):
+    return torch_npu._C.type(self, *args, **kwargs)
+
+
+def _to(self, *args, **kwargs):
+    if args and isinstance(args[0], str) and 'npu' in args[0]:
+        args = tuple([list(args)[0].replace('npu', torch_npu.npu.native_device)])
+    if kwargs and kwargs.get("device", None) == 'npu':
+        kwargs['device'] = torch_npu.npu.native_device
+    return torch_npu._C.to(self, *args, **kwargs)
+
+
 def _record_stream(self, *args, **kwargs):
-    warnings.warn(warning_str.format("_record_stream"))
     return torch_npu._C.record_stream(self, *args, **kwargs)
 
 
+class NpuStorage(object):
+
+    def __init__(self, size):
+        self._size = size
+
+    def size(self):
+        return self._size
+
+
+storage_impl = torch.Tensor.storage
+
+def _storage(self):
+    if torch_npu._C.is_npu(self):
+        return NpuStorage(torch_npu.get_storage_size(self))
+
+    return storage_impl(self)
+
 def empty(self, *args, **kwargs):
-    warnings.warn(warning_str.format("empty"))
-    if kwargs and ('device' in kwargs) and kwargs['device'] == 'npu':
-        kwargs['device'] = 'xla'
+    if kwargs and kwargs.get("device", None) == 'npu':
+        kwargs['device'] = torch_npu.npu.native_device
     return torch._C._VariableFunctions.empty(self, *args, **kwargs)
 
 
 def empty_with_format(self, *args, **kwargs):
-    warnings.warn(warning_str.format("empty_with_format"))
-    if kwargs and ('device' in kwargs) and kwargs['device'] == 'npu':
-        kwargs['device'] = 'xla'
+    if kwargs and kwargs.get("device", None) == 'npu':
+        kwargs['device'] = torch_npu.npu.native_device
     return torch_npu.empty_with_format(self, *args, **kwargs)
 
 
 def empty_strided(self, *args, **kwargs):
-    warnings.warn(warning_str.format("empty_strided"))
-    if kwargs and ('device' in kwargs) and kwargs['device'] == 'npu':
-        kwargs['device'] = 'xla'
+    if kwargs and kwargs.get("device", None) == 'npu':
+        kwargs['device'] = torch_npu.npu.native_device
     return torch._C._VariableFunctions.empty_strided(self, *args, **kwargs)
 
 
 def _new_empty(self, *args, **kwargs):
-    warnings.warn(warning_str.format("_new_empty"))
-    if kwargs and ('device' in kwargs) and kwargs['device'] == 'npu':
-        kwargs['device'] = 'xla'
+    if kwargs and kwargs.get("device", None) == 'npu':
+        kwargs['device'] = torch_npu.npu.native_device
     return torch_npu._C.new_empty(self, *args, **kwargs)
 
 
 def _new_empty_strided(self, *args, **kwargs):
-    warnings.warn(warning_str.format("_new_empty_strided"))
-    if kwargs and ('device' in kwargs) and kwargs['device'] == 'npu':
-        kwargs['device'] = 'xla'
+    if kwargs and kwargs.get("device", None) == 'npu':
+        kwargs['device'] = torch_npu.npu.native_device
     return torch_npu._C.new_empty_strided(self, *args, **kwargs)
 
 
 def device(self, *args, **kwargs):
     if isinstance(self, str) and 'npu' in self:
-        self = self.replace('npu', 'xla')
+        self = self.replace('npu', torch_npu.npu.native_device)
     return torch._C.device(self, *args, **kwargs)
 
 
 def logspace(*args, **kwargs):
-    warnings.warn(warning_str.format("logspace"))
-    if kwargs and ('device' in kwargs) and kwargs['device'] == 'npu':
-        kwargs['device'] = 'xla'
+    if kwargs and kwargs.get("device", None) == 'npu':
+        kwargs['device'] = torch_npu.npu.native_device
     return torch._C._VariableFunctions.logspace(*args, **kwargs)
 
 
 def tensor(*args, **kwargs):
-    warnings.warn(warning_str.format("tensor"))
-    if kwargs and ('device' in kwargs) and kwargs['device'] == 'npu':
-        kwargs['device'] = 'xla'
+    if kwargs and kwargs.get("device", None) == 'npu':
+        kwargs['device'] = torch_npu.npu.native_device
     return torch._C._VariableFunctions.tensor(*args, **kwargs)
 
 
 def ones_like(*args, **kwargs):
-    warnings.warn(warning_str.format("ones_like"))
-    if kwargs and ('device' in kwargs) and kwargs['device'] == 'npu':
-        kwargs['device'] = 'xla'
+    if kwargs and kwargs.get("device", None) == 'npu':
+        kwargs['device'] = torch_npu.npu.native_device
     return torch._C._VariableFunctions.ones_like(*args, **kwargs)
 
 
 def zeros(*args, **kwargs):
-    warnings.warn(warning_str.format("zeros"))
-    if kwargs and ('device' in kwargs) and kwargs['device'] == 'npu':
-        kwargs['device'] = 'xla'
+    if kwargs and kwargs.get("device", None) == 'npu':
+        kwargs['device'] = torch_npu.npu.native_device
     return torch._C._VariableFunctions.zeros(*args, **kwargs)
 
 
 def randn(*args, **kwargs):
-    warnings.warn(warning_str.format("randn"))
-    if kwargs and ('device' in kwargs) and kwargs['device'] == 'npu':
-        kwargs['device'] = 'xla'
+    if kwargs and kwargs.get("device", None) == 'npu':
+        kwargs['device'] = torch_npu.npu.native_device
     return torch._C._VariableFunctions.randn(*args, **kwargs)
 
 
@@ -176,6 +180,7 @@ def add_tensor_methods():
     torch.Tensor.to = _to
     torch.Tensor.is_npu = _is_npu
     torch.Tensor.record_stream = _record_stream
+    torch.Tensor.storage = _storage
     torch.empty = empty
     torch.empty_with_format = empty_with_format
     torch.empty_strided = empty_strided
