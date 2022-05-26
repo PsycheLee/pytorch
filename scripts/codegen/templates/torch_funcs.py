@@ -22,5 +22,6 @@ def add_torch_funcs():
     torch.randint = torch_npu.randint
     torch.range = torch_npu.range
     torch.arange = torch_npu.arange
+    torch.empty_with_format = torch_npu.empty_with_format
 
 ${device_methods_def_py}
