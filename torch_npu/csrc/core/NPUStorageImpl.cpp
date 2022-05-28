@@ -24,6 +24,8 @@ void NPUStorageImpl::release_resources() {
     at_npu::native::NpuGraphContextManager::GetInstance().EraseOutputStorage(
         this->device().index(), this->get_npu_graph_desc().unique_id);
   }
+
+ // data_ptr_.clear();
 }
 
 }
