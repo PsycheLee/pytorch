@@ -202,8 +202,8 @@ class SingleViewCopyToContiguous(TestCase):
                     True, "memory_repoint is not called!")
             else:
                 # refresh storage desc after transdata
-                self.assertEqual(check_operators_in_prof(['TransData'], prof), \
-                    True, "TransData is not called!")
+                self.assertEqual(check_operators_in_prof(['Identity'], prof), \
+                    True, "Identity is not called!")
             cpu_out2 = cpu_input[0] + 1
             self.assertRtolEqual(npu_out2.to("cpu").numpy(), cpu_out2.numpy())
 
