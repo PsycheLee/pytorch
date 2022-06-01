@@ -154,14 +154,13 @@ namespace at_npu
         const at::Tensor& self, 
         const at::Tensor& other,
         std::string rounding_mode) {
-      if (rounding_mode == "floor") {
-        return NPUNativeFunctions::floor_divide(self, other);
-      }
       at::Tensor true_div_res = NPUNativeFunctions::div(self, other);
       if (rounding_mode == "true") {
         return true_div_res;
       } else if (rounding_mode == "trunc") {
         return NPUNativeFunctions::trunc(true_div_res);
+      } else if (rounding_mode == "floor") {
+        return NPUNativeFunctions::floor(true_div_res);
       }
 
       TORCH_CHECK(false,
@@ -173,14 +172,13 @@ namespace at_npu
         at::Tensor& self, 
         const at::Tensor& other,
         std::string rounding_mode) {
-      if (rounding_mode == "floor") {
-        return NPUNativeFunctions::floor_divide_(self, other);
-      }
       NPUNativeFunctions::div_(self, other);
       if (rounding_mode == "true") {
         return self;
       } else if (rounding_mode == "trunc") {
         return NPUNativeFunctions::trunc_(self);
+      } else if (rounding_mode == "floor") {
+        return NPUNativeFunctions::floor_(self);
       }
 
       TORCH_CHECK(false,
@@ -197,13 +195,11 @@ namespace at_npu
           "div expected rounding_mode to be one of 'true', 'trunc', or 'floor' "
           "but found '", rounding_mode, "'");
 
-      if (rounding_mode == "floor") {
-        NPUNativeFunctions::floor_divide_out(self, other, result);
-        return result;
-      }
       NPUNativeFunctions::div_out(self, other, result);
       if (rounding_mode == "trunc") {
         NPUNativeFunctions::trunc_(result);
+      } else if (rounding_mode == "floor") {
+        NPUNativeFunctions::floor_(result);
       }
 
       return result;
@@ -217,14 +213,13 @@ namespace at_npu
           "div expected rounding_mode to be one of 'true', 'trunc', or 'floor' "
           "but found '", rounding_mode, "'");
 
-      if (rounding_mode == "floor") {
-        return NPUNativeFunctions::floor_divide(self, other);
-      }
       at::Tensor true_div_res = NPUNativeFunctions::div(self, other);
       if (rounding_mode == "true") {
         return true_div_res;
       } else if (rounding_mode == "trunc") {
         return NPUNativeFunctions::trunc(true_div_res);
+      } else if (rounding_mode == "floor") {
+        return NPUNativeFunctions::floor(true_div_res);
       }
     }
 
@@ -232,14 +227,13 @@ namespace at_npu
         at::Tensor& self, 
         at::Scalar other,
         std::string rounding_mode) {
-      if (rounding_mode == "floor") {
-        return NPUNativeFunctions::floor_divide_(self, other);
-      }
       NPUNativeFunctions::div_(self, other);
       if (rounding_mode == "true") {
         return self;
       } else if (rounding_mode == "trunc") {
         return NPUNativeFunctions::trunc_(self);
+      } else if (rounding_mode == "floor") {
+        return NPUNativeFunctions::floor_(self);
       }
 
       TORCH_CHECK(false,
