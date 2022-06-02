@@ -174,6 +174,22 @@ class TestDiv(TestCase):
             # div_
             npu_output_inp = self.npu_op_exec_mode_inp(npu_input, item[1], item[2])
             self.assertRtolEqual(cpu_output, npu_output_inp)
+    
+    def test_div_scalar_mode_int(self):
+        shape_format = [
+            [[np.int32, 0, (64)], 0.5, 'floor'],
+            [[np.int32, 0, (20, 16)], 17, 'trunc'],
+            [[np.int32, 0, (3, 20, 16)], -45.3, 'true'],
+        ]
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item[0], -2, 2)
+            # div
+            cpu_output = self.cpu_op_exec_mode(cpu_input, item[1], item[2])
+            npu_output = self.npu_op_exec_mode(npu_input, item[1], item[2])
+            self.assertRtolEqual(cpu_output, npu_output)
+            # div_
+            npu_output_inp = self.npu_op_exec_mode_inp(npu_input, item[1], item[2])
+            self.assertRtolEqual(cpu_output, npu_output_inp)
 
 
 if __name__ == "__main__":
