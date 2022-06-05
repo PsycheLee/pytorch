@@ -11,7 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
 import copy
 import torch
 import numpy as np
@@ -94,6 +93,37 @@ class TestLe(TestCase):
         output = output.numpy()
         return output
 
+    def cpu_op_inplace_stride_exec(self, input1, input2):
+        input1 = input1.as_strided([2, 2], [1, 2], 1)
+        input2 = input2.as_strided([2, 2], [1, 2], 1)
+        output = input1.le_(input2)
+        output = output.numpy()
+        return output
+
+    def npu_op_inplace_stride_exec(self, input1, input2):
+        input1 = input1.to("npu")
+        input2 = input2.to("npu")
+        input1 = input1.as_strided([2, 2], [1, 2], 1)
+        input2 = input2.as_strided([2, 2], [1, 2], 1)
+        output = input1.le_(input2)
+        output = output.to("cpu")
+        output = output.numpy()
+        return output
+
+    def cpu_op_inplace_stride_scalar_exec(self, input1, input2):
+        input1 = input1.as_strided([2, 2], [1, 2], 1)
+        output = input1.le_(input2)
+        output = output.numpy()
+        return output
+
+    def npu_op_inplace_stride_scalar_exec(self, input1, input2):
+        input1 = input1.to("npu")
+        input1 = input1.as_strided([2, 2], [1, 2], 1)
+        output = input1.le_(input2)
+        output = output.to("cpu")
+        output = output.numpy()
+        return output
+
     def le_tensor_out_result(self, shape_format):
         for item in shape_format:
             cpu_input1, npu_input1 = create_common_tensor(item[0], -100, 100)
@@ -110,6 +140,7 @@ class TestLe(TestCase):
             npu_output_out = self.npu_op_exec_out(npu_input1, npu_input2, npu_input3)
             if cpu_input1.dtype == torch.float16:
                 cpu_output_out = cpu_output_out.astype(np.float16)
+
             self.assertRtolEqual(cpu_output_out, npu_output_out)
 
     def test_le_tensor_out(self, device="npu"):
@@ -191,6 +222,77 @@ class TestLe(TestCase):
             npu_output = self.npu_op_exec_scalar(npu_input, scalar)
             self.assertRtolEqual(cpu_output, npu_output)
 
+
+    def test_le_scalar_int16(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [
+            [np.int16, i, j] for i in format_list for j in shape_list
+        ]
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item, 0, 100)
+            cpu_input = cpu_input.to(torch.int16)
+            scalar = self.generate_scalar(0, 100)
+            cpu_output = self.cpu_op_exec_scalar(cpu_input, scalar)
+            npu_output = self.npu_op_exec_scalar(npu_input, scalar)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_le_scalar_uint8(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [
+            [np.uint8, i, j] for i in format_list for j in shape_list
+        ]
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item, 0, 100)
+            cpu_input = cpu_input.to(torch.uint8)
+            scalar = self.generate_scalar(0, 100)
+            cpu_output = self.cpu_op_exec_scalar(cpu_input, scalar)
+            npu_output = self.npu_op_exec_scalar(npu_input, scalar)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_le_scalar_int8(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [
+            [np.int8, i, j] for i in format_list for j in shape_list
+        ]
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item, 0, 100)
+            cpu_input = cpu_input.to(torch.int8)
+            scalar = self.generate_scalar(0, 100)
+            cpu_output = self.cpu_op_exec_scalar(cpu_input, scalar)
+            npu_output = self.npu_op_exec_scalar(npu_input, scalar)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_le_scalar_int32(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [
+            [np.int32, i, j] for i in format_list for j in shape_list
+        ]
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item, 0, 100)
+            cpu_input = cpu_input.to(torch.int32)
+            scalar = self.generate_scalar(0, 100)
+            cpu_output = self.cpu_op_exec_scalar(cpu_input, scalar)
+            npu_output = self.npu_op_exec_scalar(npu_input, scalar)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_le_scalar_int64(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [
+            [np.int64, i, j] for i in format_list for j in shape_list
+        ]
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item, 0, 100)
+            cpu_input = cpu_input.to(torch.int64)
+            scalar = self.generate_scalar(0, 100)
+            cpu_output = self.cpu_op_exec_scalar(cpu_input, scalar)
+            npu_output = self.npu_op_exec_scalar(npu_input, scalar)
+            self.assertRtolEqual(cpu_output, npu_output)
+
     def test_le_tensor_float32(self, device="npu"):
         format_list = [0]
         shape_list = [(5, 3), (2, 3, 4)]
@@ -216,6 +318,79 @@ class TestLe(TestCase):
             cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2)
             npu_output = self.npu_op_exec(npu_input1, npu_input2)
             self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_le_tensor_uint8(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [[[np.uint8, i, j], [np.uint8, i, j]]
+                        for i in format_list for j in shape_list]
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
+            cpu_input2, npu_input2 = create_common_tensor(item[1], 0, 100)
+            cpu_input1 = cpu_input1.to(torch.uint8)
+            cpu_input2 = cpu_input2.to(torch.uint8)
+            cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2)
+            npu_output = self.npu_op_exec(npu_input1, npu_input2)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+
+    def test_le_tensor_int8(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [[[np.int8, i, j], [np.int8, i, j]]
+                        for i in format_list for j in shape_list]
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
+            cpu_input2, npu_input2 = create_common_tensor(item[1], 0, 100)
+            cpu_input1 = cpu_input1.to(torch.int8)
+            cpu_input2 = cpu_input2.to(torch.int8)
+            cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2)
+            npu_output = self.npu_op_exec(npu_input1, npu_input2)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_le_tensor_int16(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [[[np.int16, i, j], [np.int16, i, j]]
+                        for i in format_list for j in shape_list]
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
+            cpu_input2, npu_input2 = create_common_tensor(item[1], 0, 100)
+            cpu_input1 = cpu_input1.to(torch.int16)
+            cpu_input2 = cpu_input2.to(torch.int16)
+            cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2)
+            npu_output = self.npu_op_exec(npu_input1, npu_input2)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+
+    def test_le_tensor_int32(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [[[np.int32, i, j], [np.int32, i, j]]
+                        for i in format_list for j in shape_list]
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
+            cpu_input2, npu_input2 = create_common_tensor(item[1], 0, 100)
+            cpu_input1 = cpu_input1.to(torch.int32)
+            cpu_input2 = cpu_input2.to(torch.int32)
+            cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2)
+            npu_output = self.npu_op_exec(npu_input1, npu_input2)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_le_tensor_int64(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [[[np.int64, i, j], [np.int64, i, j]]
+                        for i in format_list for j in shape_list]
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
+            cpu_input2, npu_input2 = create_common_tensor(item[1], 0, 100)
+            cpu_input1 = cpu_input1.to(torch.int64)
+            cpu_input2 = cpu_input2.to(torch.int64)
+            cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2)
+            npu_output = self.npu_op_exec(npu_input1, npu_input2)
+            self.assertRtolEqual(cpu_output, npu_output)
+
 
     def test_le_inplace_float32(self, device="npu"):
         format_list = [0, 3]
@@ -243,6 +418,86 @@ class TestLe(TestCase):
             npu_output = self.npu_op_inplace_exec(npu_input1, npu_input2)
             cpu_output = cpu_output.astype(np.float16)
             self.assertRtolEqual(cpu_output, npu_output)
+
+    
+    def test_le_inplace_uint8(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [[[np.uint8, i, j], [np.uint8, i, j]]
+                        for i in format_list for j in shape_list]
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
+            cpu_input2, npu_input2 = create_common_tensor(item[1], 0, 100)
+            cpu_input1 = cpu_input1.to(torch.uint8)
+            cpu_input2 = cpu_input2.to(torch.uint8)
+            cpu_output = self.cpu_op_inplace_exec(cpu_input1, cpu_input2)
+            npu_output = self.npu_op_inplace_exec(npu_input1, npu_input2)
+            cpu_output = cpu_output.astype(np.uint8)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_le_inplace_int8(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [[[np.int8, i, j], [np.int8, i, j]]
+                        for i in format_list for j in shape_list]
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
+            cpu_input2, npu_input2 = create_common_tensor(item[1], 0, 100)
+            cpu_input1 = cpu_input1.to(torch.int8)
+            cpu_input2 = cpu_input2.to(torch.int8)
+            cpu_output = self.cpu_op_inplace_exec(cpu_input1, cpu_input2)
+            npu_output = self.npu_op_inplace_exec(npu_input1, npu_input2)
+            cpu_output = cpu_output.astype(np.int8)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+
+    def test_le_inplace_int16(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [[[np.int16, i, j], [np.int16, i, j]]
+                        for i in format_list for j in shape_list]
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
+            cpu_input2, npu_input2 = create_common_tensor(item[1], 0, 100)
+            cpu_input1 = cpu_input1.to(torch.int16)
+            cpu_input2 = cpu_input2.to(torch.int16)
+            cpu_output = self.cpu_op_inplace_exec(cpu_input1, cpu_input2)
+            npu_output = self.npu_op_inplace_exec(npu_input1, npu_input2)
+            cpu_output = cpu_output.astype(np.int16)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+
+    def test_le_inplace_int32(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [[[np.int32, i, j], [np.int32, i, j]]
+                        for i in format_list for j in shape_list]
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
+            cpu_input2, npu_input2 = create_common_tensor(item[1], 0, 100)
+            cpu_input1 = cpu_input1.to(torch.int32)
+            cpu_input2 = cpu_input2.to(torch.int32)
+            cpu_output = self.cpu_op_inplace_exec(cpu_input1, cpu_input2)
+            npu_output = self.npu_op_inplace_exec(npu_input1, npu_input2)
+            cpu_output = cpu_output.astype(np.int32)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+
+    def test_le_inplace_int64(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [[[np.int64, i, j], [np.int64, i, j]]
+                        for i in format_list for j in shape_list]
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
+            cpu_input2, npu_input2 = create_common_tensor(item[1], 0, 100)
+            cpu_input1 = cpu_input1.to(torch.int64)
+            cpu_input2 = cpu_input2.to(torch.int64)
+            cpu_output = self.cpu_op_inplace_exec(cpu_input1, cpu_input2)
+            npu_output = self.npu_op_inplace_exec(npu_input1, npu_input2)
+            cpu_output = cpu_output.astype(np.int64)
+            self.assertRtolEqual(cpu_output, npu_output)
+
 
     def test_le_inplace_scalar_float32(self, device="npu"):
         format_list = [0]
@@ -274,6 +529,87 @@ class TestLe(TestCase):
             cpu_output = cpu_output.astype(np.float16)
             self.assertRtolEqual(cpu_output, npu_output)
 
+    
+    def test_le_inplace_scalar_uint8(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [
+            [np.uint8, i, j] for i in format_list for j in shape_list
+        ]
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item, 0, 100)
+            cpu_input = cpu_input.to(torch.uint8)
+            scalar = self.generate_scalar(0, 100)
+            cpu_output = self.cpu_op_inplace_exec_scalar(cpu_input, scalar)
+            npu_output = self.npu_op_inplace_exec_scalar(npu_input, scalar)
+            cpu_output = cpu_output.astype(np.uint8)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+
+    def test_le_inplace_scalar_int8(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [
+            [np.int8, i, j] for i in format_list for j in shape_list
+        ]
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item, 0, 100)
+            cpu_input = cpu_input.to(torch.int8)
+            scalar = self.generate_scalar(0, 100)
+            cpu_output = self.cpu_op_inplace_exec_scalar(cpu_input, scalar)
+            npu_output = self.npu_op_inplace_exec_scalar(npu_input, scalar)
+            cpu_output = cpu_output.astype(np.int8)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+
+    def test_le_inplace_scalar_int16(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [
+            [np.int16, i, j] for i in format_list for j in shape_list
+        ]
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item, 0, 100)
+            cpu_input = cpu_input.to(torch.int16)
+            scalar = self.generate_scalar(0, 100)
+            cpu_output = self.cpu_op_inplace_exec_scalar(cpu_input, scalar)
+            npu_output = self.npu_op_inplace_exec_scalar(npu_input, scalar)
+            cpu_output = cpu_output.astype(np.int16)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+
+    def test_le_inplace_scalar_int32(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [
+            [np.int32, i, j] for i in format_list for j in shape_list
+        ]
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item, 0, 100)
+            cpu_input = cpu_input.to(torch.int32)
+            scalar = self.generate_scalar(0, 100)
+            cpu_output = self.cpu_op_inplace_exec_scalar(cpu_input, scalar)
+            npu_output = self.npu_op_inplace_exec_scalar(npu_input, scalar)
+            cpu_output = cpu_output.astype(np.int32)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+
+    def test_le_inplace_scalar_int64(self, device="npu"):
+        format_list = [0]
+        shape_list = [(5, 3), (2, 3, 4)]
+        shape_format = [
+            [np.int64, i, j] for i in format_list for j in shape_list
+        ]
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item, 0, 100)
+            cpu_input = cpu_input.to(torch.int64)
+            scalar = self.generate_scalar(0, 100)
+            cpu_output = self.cpu_op_inplace_exec_scalar(cpu_input, scalar)
+            npu_output = self.npu_op_inplace_exec_scalar(npu_input, scalar)
+            cpu_output = cpu_output.astype(np.int64)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+
     def test_le_mix_dtype(self, device="npu"):
         cpu_input1, npu_input1 = create_common_tensor([np.float16, 0, (2, 3)], 1, 100)
         cpu_input2, npu_input2 = create_common_tensor([np.float32, 0, (2, 3)], 1, 100)
@@ -281,6 +617,7 @@ class TestLe(TestCase):
         npu_output = self.npu_op_exec(npu_input1, npu_input2)
         self.assertRtolEqual(cpu_output, npu_output)
 
+    
 
 if __name__ == '__main__':
     run_tests()
