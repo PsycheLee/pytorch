@@ -23,10 +23,14 @@ namespace native {
 at::Tensor contiguous_npu(const at::Tensor& self, c10::MemoryFormat memory_format);
 
 at::Tensor contiguous_npu(const at::Tensor & self) {
-  return contiguous_npu(self, c10::MemoryFormat::Contiguous);
+  return NPUNativeFunctions::contiguous(self, c10::MemoryFormat::Contiguous);
 }
 
 at::Tensor contiguous_npu(const at::Tensor& self, c10::MemoryFormat memory_format) {
+  return NPUNativeFunctions::contiguous(self, memory_format);
+  }
+
+at::Tensor NPUNativeFunctions::contiguous(const at::Tensor& self, c10::MemoryFormat memory_format) {
   if (self.is_contiguous(memory_format)) {
     return self;
   }
