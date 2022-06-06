@@ -633,6 +633,12 @@ def emit_single_dispatch(
                                     dispatch_lambda_args(ps, f, custom)))
         lambda_return = dispatch_lambda_return_str(f)
 
+        # device init
+        if custom and ("Device" in str(f.func)):
+            init_npu_device = f"torch_npu::utils::maybe_initialize_npu(device);"
+        else:
+            init_npu_device = f"//"
+
         # dispatch lambda body
         record_func_define = cpp_record_func(f, custom=custom)
         dispatch_callee = cpp_dispatch_target(f, custom=custom)
@@ -654,6 +660,7 @@ def emit_single_dispatch(
 {schema_comment}
 {inits}
 auto dispatch_{name} = []({lambda_formals}) -> {lambda_return} {{
+  {init_npu_device}
   pybind11::gil_scoped_release no_gil;
   {record_func_define}
   {dispatch_callee}({dispatch_args});
@@ -668,6 +675,7 @@ Py_RETURN_NONE;
 {schema_comment}
 {inits}
 auto dispatch_{name} = []({lambda_formals}) -> {lambda_return} {{
+  {init_npu_device}
   pybind11::gil_scoped_release no_gil;
   {record_func_define}
   return {dispatch_callee}({dispatch_args});
@@ -688,12 +696,21 @@ def parse_native_yaml(path: str) -> List[NativeFunction]:
     es = yaml.safe_load(f_str)
     assert isinstance(es, list)
     rs: List[NativeFunction] = []
+    with_device_base_operator = set()
+
     for e in es:
         funcs = e.get('func')
-        if "Device" not in funcs:
-            continue
         with context(lambda: f'in {path}:\n  {funcs}'):
             func, m = NativeFunction.from_yaml(e)
+            if "Device" in funcs:
+                with_device_base_operator.add(func.func.name.name.base)
+
+    for e in es:
+        funcs = e.get('func')
+        with context(lambda: f'in {path}:\n  {funcs}'):
+            func, m = NativeFunction.from_yaml(e)
+            if func.func.name.name.base not in with_device_base_operator:
+                continue
             func.variants.discard(Variant.method)
             rs.append(func)
     return rs

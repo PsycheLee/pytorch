@@ -17,10 +17,19 @@
 import torch
 import torch_npu
 
+
+def jit_script(obj, optimize=None, _frames_up=0, _rcb=None):
+    # (Ascend) Disable extension of torch.jit.script
+    return obj
+
 def add_torch_funcs():
+    torch.device = torch_npu.new_device
+    torch.tensor = torch_npu.tensor
     torch.full = torch_npu.full
     torch.randint = torch_npu.randint
     torch.range = torch_npu.range
     torch.arange = torch_npu.arange
+    torch.empty_with_format = torch_npu.empty_with_format
+    torch.jit.script = jit_script
 
 ${device_methods_def_py}
