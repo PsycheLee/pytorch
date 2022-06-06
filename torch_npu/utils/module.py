@@ -271,8 +271,8 @@ def pad_packed_sequence(sequence, batch_first=False, padding_value=0.0, total_le
     return padded_output, lengths
 
 def syncbn_forward(self, input: torch.Tensor) -> torch.Tensor:
-    # currently only GPU input is supported
-    if not inputs.is_cuda and (not inputs.is_npu):
+    # currently only NPU or GPU input is supported
+    if (not input.is_cuda) and (not input.is_npu):
         raise ValueError('SyncBatchNorm expected input tensor to be on NPU or GPU')
 
     self._check_input_dim(input)
