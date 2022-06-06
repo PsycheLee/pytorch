@@ -15,7 +15,7 @@ import time
 import unittest
 
 import torch
-import torch
+import torch_npu
 import torch._six
 from torch.utils import cpp_extension
 from torch.testing._internal.common_utils import TEST_WITH_ROCM, shell
