@@ -458,13 +458,18 @@ class _DistTestBase(object):
             # save the model in the middle and reload
             if test_save and idx == 2 and INIT_METHOD.startswith("file://"):
                 with tempfile.NamedTemporaryFile() as tmp:
-                    torch.save(model_DDP, tmp.name)
-                    model_DDP = torch.load(tmp.name)
+                    state = {'net': model_DDP.state_dict()}
+                    torch.save(state, tmp.name)
+                    checkpoint = torch.load(tmp.name)
+                    model_DDP.load_state_dict(checkpoint['net'])
 
         with tempfile.TemporaryFile() as tmp_file:
-            torch.save(model_DDP, tmp_file)
+            state = {'net': model_DDP.state_dict()}
+            torch.save(state, tmp_file)
             tmp_file.seek(0)
-            saved_model = torch.load(tmp_file)
+            checkpoint = torch.load(tmp_file)
+            saved_model = copy.deepcopy(model_DDP)
+            saved_model.load_state_dict(checkpoint['net'])
         for k in model_DDP.state_dict():
             self.assertEqual(model_DDP.state_dict()[k],
                              saved_model.state_dict()[k])
@@ -490,8 +495,10 @@ class _DistTestBase(object):
 
         # test serializable/unserializable
         with tempfile.NamedTemporaryFile() as tmp:
-            torch.save(model_DDP, tmp.name)
-            model_DDP = torch.load(tmp.name)
+            state = {'net': model_DDP.state_dict()}
+            torch.save(state, tmp.name)
+            checkpoint = torch.load(tmp.name)
+            model_DDP.load_state_dict(checkpoint['net'])
 
         # dummy data initialization
         local_bs = len(npu_subset)
@@ -541,8 +548,10 @@ class _DistTestBase(object):
 
         # test serializable/unserializable
         with tempfile.NamedTemporaryFile() as tmp:
-            torch.save(model_DDP, tmp.name)
-            model_DDP = torch.load(tmp.name)
+            state = {'net': model_DDP.state_dict()}
+            torch.save(state, tmp.name)
+            checkpoint = torch.load(tmp.name)
+            model_DDP.load_state_dict(checkpoint['net'])
 
         # data initialization
         input_cpu = torch.randn(global_bs, 2)
