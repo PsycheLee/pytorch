@@ -270,12 +270,12 @@ def pad_packed_sequence(sequence, batch_first=False, padding_value=0.0, total_le
         return padded_output.index_select(batch_dim, unsorted_indices), lengths[unsorted_indices]
     return padded_output, lengths
 
-def syncbn_forward(self, input: torch.Tensor) -> torch.Tensor:
+def syncbn_forward(self, input1: torch.Tensor) -> torch.Tensor:
     # currently only NPU or GPU input is supported
-    if (not input.is_cuda) and (not input.is_npu):
+    if (not input1.is_cuda) and (not input1.is_npu):
         raise ValueError('SyncBatchNorm expected input tensor to be on NPU or GPU')
 
-    self._check_input_dim(input)
+    self._check_input_dim(input1)
 
     # exponential_average_factor is set to self.momentum
     # (when it is available) only so that it gets updated
@@ -324,7 +324,7 @@ def syncbn_forward(self, input: torch.Tensor) -> torch.Tensor:
     # fallback to framework BN when synchronization is not necessary
     if not need_sync:
         return F.batch_norm(
-            input, running_mean, running_var, self.weight, self.bias,
+            input1, running_mean, running_var, self.weight, self.bias,
             bn_training, exponential_average_factor, self.eps)
     else:
         if not self.ddp_gpu_size:
@@ -332,7 +332,7 @@ def syncbn_forward(self, input: torch.Tensor) -> torch.Tensor:
 
         assert bn_training
         return sync_batch_norm.apply(
-            input, self.weight, self.bias, running_mean, running_var,
+            input1, self.weight, self.bias, running_mean, running_var,
             self.eps, exponential_average_factor, process_group, world_size)
 
 def apply_module_patch():

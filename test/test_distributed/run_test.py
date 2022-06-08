@@ -236,7 +236,8 @@ def htmlReport_RunTests(suite):
     print('start pytorch HTML unittest testset...')
     import HTMLTestRunner
     with open(htmlFileName, "wb") as report_file:
-        runner = HTMLTestRunner.HTMLTestRunner(stream=report_file, title='AllTest', description='all npu test case', verbosity=2)
+        runner = HTMLTestRunner.HTMLTestRunner(
+            stream=report_file, title='AllTest', description='all npu test case', verbosity=2)
         result = runner.run(suite)
         new_failures, new_errors = htmlReport_analyse_failure_error_cases(result)
         if len(new_failures) + len(new_errors) > 0:
@@ -436,18 +437,6 @@ def main():
 
     if options.determine_from is not None and os.path.exists(options.determine_from):
         pass
-        # with open(options.determine_from, 'r') as fh:
-        #     touched_files = [
-        #         os.path.normpath(name.strip()) for name in fh.read().split('\n')
-        #         if len(name.strip()) > 0
-        #     ]
-        # # HACK: Ensure the 'test' paths can be traversed by Modulefinder
-        # sys.path.append('test')
-        # selected_tests = [
-        #     test for test in selected_tests
-        #     if determine_target(test, touched_files, options)
-        # ]
-        # sys.path.remove('test')
      
     htmlReport_suite = unittest.TestSuite()
     htmlReport_loader = unittest.TestLoader()
