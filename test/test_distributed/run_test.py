@@ -235,7 +235,6 @@ def htmlReport_RunTests(suite):
 
     print('start pytorch HTML unittest testset...')
     import HTMLTestRunner
-    with open(htmlFileName, "wb") as report_file:
     with os.fdopen(os.open(htmlFileName, os.O_WRONLY | os.O_CREAT | os.O_TRUNC), "wb") as report_file:
         runner = HTMLTestRunner.HTMLTestRunner(
             stream=report_file, title='AllTest', description='all npu test case', verbosity=2)
