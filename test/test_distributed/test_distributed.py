@@ -108,7 +108,7 @@ if not dist.is_available():
 @contextmanager
 def _lock():
     lockfile = os.path.join(TEMP_DIR, "lockfile")
-    with os.fdopen(os.open(lockfile, os.O_WRONLY | os.O_CREAT | os.O_TRUNC), "w") as lf:
+    with os.fdopen(os.open(lockfile, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode=0o600), "w") as lf:
         try:
             fcntl.flock(lf.fileno(), fcntl.LOCK_EX)
             yield
@@ -135,7 +135,7 @@ class Barrier(object):
         pid = str(os.getpid())
         barrier_file = os.path.join(barrier_dir, pid)
         with _lock():
-            with os.fdopen(os.open(barrier_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC), "w") as f:
+            with os.fdopen(os.open(barrier_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, mode=0o600), "w") as f:
                 f.write(str(cls.barrier_id))
 
         start_time = time.time()
