@@ -190,6 +190,16 @@ namespace at_npu
       }
 
       int64_t npu_format = CalcuOpUtil::get_tensor_npu_format(self);
+
+      if (self.scalar_type() == c10::ScalarType::Half && npu_format == ACL_FORMAT_FRACTAL_NZ)
+      {
+        at::Tensor formatCastself = NPUNativeFunctions::npu_format_cast(self, ACL_FORMAT_ND);
+        at::Tensor result = OpPreparation::ApplyTensorWithFormat(
+            outputSize, formatCastself.options().dtype(dstType), ACL_FORMAT_ND);
+        sum_out_npu_nocheck(result, formatCastself, dim, keepdim, dtype);
+        return result;
+      }
+
       // scalar scene no support nz
       if (outputSize.empty() || outputSize.size() < 4)
       {
