@@ -68,7 +68,6 @@ pip3 install --upgrade dist/torch_npu-1.8.1rc1-cp37-cp37m-linux_{arch}.whl
 在当前仓库根目录中执行设置环境变量脚本
 
 ```
-cd ../
 source env.sh
 ```
 
