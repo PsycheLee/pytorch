@@ -29,6 +29,8 @@
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
+#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace c10d_npu {
 namespace {
@@ -756,5 +758,90 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::recvAnysource(
     std::vector<at::Tensor>& /* unused */,
     int /* unused */) {
   throw std::runtime_error("ProcessGroupHCCL does not support recv");
+}
+
+c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall_base(
+    at::Tensor& outputTensor_,
+    at::Tensor& inputTensor_,
+    std::vector<int64_t>& outputSplitSizes,
+    std::vector<int64_t>& inputSplitSizes,
+    const c10d::AllToAllOptions& opts){
+  at::Tensor outputTensor;
+  at::Tensor inputTensor;
+  int64_t npu_format = at_npu::native::CalcuOpUtil::get_tensor_npu_format(inputTensor_);
+  if (npu_format != ACL_FORMAT_NCHW && npu_format != ACL_FORMAT_ND) {
+    inputTensor = inputTensor_.clone();
+    outputTensor = outputTensor_.clone();
+    inputTensor = at_npu::native::NPUNativeFunctions::npu_format_cast(inputTensor, ACL_FORMAT_ND);
+    outputTensor = at_npu::native::NPUNativeFunctions::npu_format_cast(outputTensor, ACL_FORMAT_ND);
+  } else {
+    outputTensor = outputTensor_;
+    inputTensor = inputTensor_;
+  }
+
+  std::vector<at::Tensor> inputTensors = {inputTensor};
+  std::vector<at::Tensor> outputTensors = {outputTensor};
+  int ranks = getSize();
+  uint64_t index = inputTensor.numel() / ranks;
+
+  if (outputSplitSizes.empty()) {
+    for (int i = 0; i < ranks; i++) {
+      inputSplitSizes.push_back(index);
+      outputSplitSizes.push_back(index);
+    }
+  }
+  
+  int inputSize = inputSplitSizes.size();
+  int outSize = outputSplitSizes.size();
+  uint64_t inputCounts[inputSize];
+  uint64_t inputSpl[inputSize];
+  uint64_t outputCounts[outSize];
+  uint64_t outputSpl[outSize];
+
+  inputSpl[0] = 0;
+  outputSpl[0] = 0;
+  for (int i = 0; i < outSize; i++) {
+    outputCounts[i] = outputSplitSizes[i];
+    if(i > 0){
+        outputSpl[i] = outputSpl[i-1] + outputCounts[i-1];
+    }
+  }
+  for (int i = 0; i < inputSize; i++) {
+    inputCounts[i] = inputSplitSizes[i];
+    if (i > 0) {
+        inputSpl[i] = inputSpl[i-1] + inputCounts[i-1];
+    }
+  }
+  for (int i = 0; i < outSize; i++) {
+ }
+  for (int i = 0; i < inputSize; i++) {
+ }
+
+  check_npu_tensors(inputTensors);
+  check_npu_tensors(outputTensors);
+  c10::intrusive_ptr<c10d::ProcessGroup::Work> res = collective(
+      inputTensors,
+      outputTensors,
+      [&](at::Tensor& input,
+          at::Tensor& output,
+          HcclComm comm,
+          c10_npu::NPUStream& stream) {
+        RECORD_FUNCTION("HcclAlltoAllV", std::vector<c10::IValue>({input}));
+        return HcclAlltoAllV(
+            input.data_ptr(),
+            inputCounts,
+            inputSpl,
+            getHcclDataType(input.scalar_type()),
+            output.data_ptr(),
+            outputCounts,
+            outputSpl,
+            getHcclDataType(output.scalar_type()),
+            comm,
+            stream.stream());
+        });
+  if (npu_format != ACL_FORMAT_NCHW && npu_format != ACL_FORMAT_ND) {
+    outputTensor_.copy_(outputTensors[0]);
+  }
+  return res;
 }
 } // namespace c10d_npu
