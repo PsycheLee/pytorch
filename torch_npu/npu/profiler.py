@@ -1325,9 +1325,9 @@ def build_table(
     """Prints a summary of events (which can be a list of FunctionEvent or FunctionEventAvg)."""
     if len(events) == 0:
         return ""
-    if use_cuda:
-        raise RuntimeError("not support for CUDA.")
-    has_cuda_time = False
+
+    has_cuda_time = any([event.self_cuda_time_total > 0 for event in events]) and use_cuda
+    has_cuda_mem = any([event.self_cuda_memory_usage > 0 for event in events]) and use_cuda
     has_npu_time = any([event.self_npu_time_total > 0 for event in events]) and use_npu
     has_npu_mem = any([event.self_npu_memory_usage > 0 for event in events]) and use_npu
     has_input_shapes = any(
@@ -1337,52 +1337,72 @@ def build_table(
         events = EventList(sorted(
             events, key=lambda evt: getattr(evt, sort_by), reverse=True
         ), use_cuda=has_cuda_time, use_npu=has_npu_time, profile_memory=profile_memory, with_flops=with_flops)
-    def get_column_width():
-        MAX_NAME_COLUMN_WIDTH = 55
-        name_column_width = max([len(evt.key) for evt in events]) + 4
-        name_column_width = min(name_column_width, MAX_NAME_COLUMN_WIDTH)
 
-        DEFAULT_COLUMN_WIDTH = 12
-        shapes_column_width = max([len(str(evt.input_shapes)) for evt in events]) + 4
-        shapes_column_width = min(shapes_column_width, 45)
-    MAX_NAME_COLUMN_WIDTH, DEFAULT_COLUMN_WIDTH, name_column_width, shapes_column_width = get_column_width()
+    MAX_NAME_COLUMN_WIDTH = 55
+    name_column_width = max([len(evt.key) for evt in events]) + 4
+    name_column_width = min(name_column_width, MAX_NAME_COLUMN_WIDTH)
+
+    DEFAULT_COLUMN_WIDTH = 12
+    shapes_column_width = max([len(str(evt.input_shapes)) for evt in events]) + 4
+    shapes_column_width = min(shapes_column_width, 45)
+
+    flops_column_width = DEFAULT_COLUMN_WIDTH
 
     src_column_width = None
-    def get_headers():
-        headers = [
-            'Name',
-            'Self CPU %',
-            'Self CPU',
-            'CPU total %',
-            'CPU total',
-            'CPU time avg',
-        ]
-        if has_npu_time:
+    stacks = []
+    for evt in events:
+        if evt.stack is not None and len(evt.stack) > 0:
+            stacks.append(evt.stack)
+    has_stack = len(stacks) > 0
+    if has_stack:
+        src_column_width = max([max([len(entry) for entry in stack]) for stack in stacks]) + 4
+        src_column_width = min(src_column_width, max_src_column_width)
+
+    headers = [
+        'Name',
+        'Self CPU %',
+        'Self CPU',
+        'CPU total %',
+        'CPU total',
+        'CPU time avg',
+    ]
+    if has_cuda_time:
+        headers.extend([
+            'Self CUDA',
+            'Self CUDA %',
+            'CUDA total',
+            'CUDA time avg',
+        ])
+    if has_npu_time:
+        headers.extend([
+            'Self NPU',
+            'Self NPU %',
+            'NPU total',
+            'NPU time avg',
+        ])
+    if profile_memory:
+        headers.extend([
+            'CPU Mem',
+            'Self CPU Mem',
+        ])
+        if has_cuda_mem:
             headers.extend([
-                'Self NPU',
-                'Self NPU %',
-                'NPU total',
-                'NPU time avg',
+                'CUDA Mem',
+                'Self CUDA Mem',
             ])
-        if profile_memory:
+        if has_npu_mem:
             headers.extend([
-                'CPU Mem',
-                'Self CPU Mem',
+                'NPU Mem',
+                'Self NPU Mem',
             ])
-            if has_npu_mem:
-                headers.extend([
-                    'NPU Mem',
-                    'Self NPU Mem',
-                ])
-        headers.append(
-            '# of Calls'
-        )
-        # Only append Node ID if any event has a valid (>= 0) Node ID
-        append_node_id = any([evt.node_id != -1 for evt in events])
-        if append_node_id:
-            headers.append('Node ID')
-        return headers, append_node_id
-    headers, append_node_id = get_headers()
+    headers.append(
+        '# of Calls'
+    )
+    # Only append Node ID if any event has a valid (>= 0) Node ID
+    append_node_id = any([evt.node_id != -1 for evt in events])
+    if append_node_id:
+        headers.append('Node ID')
+
     # Have to use a list because nonlocal is Py3 only...
     SPACING_SIZE = 2
     row_format_lst = [""]
@@ -1417,6 +1437,28 @@ def build_table(
         headers.append('Input Shapes')
         add_column(shapes_column_width)
 
+    if has_stack:
+        headers.append('Source Location')
+        add_column(src_column_width, text_dir='<')
+
+    if with_flops:
+        # Auto-scaling of flops header
+        US_IN_SECOND = 1000.0 * 1000.0  # cpu_time_total is in us
+        raw_flops = []
+        for evt in events:
+            if evt.flops > 0:
+                if evt.cuda_time_total != 0:
+                    evt.flops = float(evt.flops) / evt.cuda_time_total * US_IN_SECOND
+                else:
+                    evt.flops = float(evt.flops) / evt.cpu_time_total * US_IN_SECOND
+                raw_flops.append(evt.flops)
+        if len(raw_flops) != 0:
+            (flops_scale, flops_header) = auto_scale_flops(min(raw_flops))
+            headers.append(flops_header)
+            add_column(flops_column_width)
+        else:
+            with_flops = False  # can't find any valid flops
+
     row_format = row_format_lst[0]
     header_sep = header_sep_lst[0]
     line_length = line_length_lst[0]
@@ -1428,94 +1470,133 @@ def build_table(
     def append(s):
         result.append(s)
         result.append('\n')  # Yes, newline after the end as well
-    def get_time_total():
-        sum_self_cpu_time_total = sum([event.self_cpu_time_total for event in events])
-        sum_self_cuda_time_total = 0
-        sum_self_npu_time_total = 0
-        for evt in events:
-            if evt.device_type == DeviceType.CPU:
-                # in legacy profiler, kernel info is stored in cpu events
-                if evt.is_legacy:
-                    sum_self_cuda_time_total += evt.self_cuda_time_total
-                    sum_self_npu_time_total += evt.self_npu_time_total
-            elif evt.device_type == DeviceType.NPU:
-                # in kineto profiler, there're events with the correct device type (e.g. CUDA)
+
+    sum_self_cpu_time_total = sum([event.self_cpu_time_total for event in events])
+    sum_self_cuda_time_total = 0
+    sum_self_npu_time_total = 0
+    for evt in events:
+        if evt.device_type == DeviceType.CPU:
+            # in legacy profiler, kernel info is stored in cpu events
+            if evt.is_legacy:
+                sum_self_cuda_time_total += evt.self_cuda_time_total
                 sum_self_npu_time_total += evt.self_npu_time_total
-            else:
-                raise RuntimeError("only support for NPU or CPU")
-        return sum_self_cpu_time_total, sum_self_npu_time_total
-    sum_self_cpu_time_total, sum_self_npu_time_total = get_time_total()
+        elif evt.device_type == DeviceType.CUDA:
+            # in kineto profiler, there're events with the correct device type (e.g. CUDA)
+            sum_self_cuda_time_total += evt.self_cuda_time_total
+        elif evt.device_type == DeviceType.NPU:
+            # in kineto profiler, there're events with the correct device type (e.g. CUDA)
+            sum_self_npu_time_total += evt.self_npu_time_total
 
     # Actual printing
-    def process_print():
-        if header is not None:
-            append('=' * line_length)
-            append(header)
-        if top_level_events_only:
-            append('=' * line_length)
-            append('This report only display top-level ops statistics')
-        append(header_sep)
-        append(row_format.format(*headers))
+    if header is not None:
+        append('=' * line_length)
+        append(header)
+    if top_level_events_only:
+        append('=' * line_length)
+        append('This report only display top-level ops statistics')
+    append(header_sep)
+    append(row_format.format(*headers))
 
-        append(header_sep)
-    process_print()
-    
+    append(header_sep)
+
+    def trim_path(path, src_column_width):
+        if len(path) > src_column_width:
+            offset = len(path) - src_column_width
+            path = path[offset:]
+            if len(path) > 3:
+                path = "..." + path[3:]
+        return path
+
     event_limit = 0
-    def get_result():
-        for evt in events:
-            if event_limit == row_limit:
-                break
-            if top_level_events_only and evt.cpu_parent is not None:
-                continue
-            else:
-                event_limit += 1
-            name = evt.key
-            if len(name) >= MAX_NAME_COLUMN_WIDTH - 3:
-                name = name[:(MAX_NAME_COLUMN_WIDTH - 3)] + "..."
-            row_values = [
-                name,
-                # Self CPU total %, 0 for async events.
-                format_time_share(evt.self_cpu_time_total,
-                                sum_self_cpu_time_total),
-                evt.self_cpu_time_total_str,  # Self CPU total
-                # CPU total %, 0 for async events.
-                format_time_share(evt.cpu_time_total, sum_self_cpu_time_total) if not evt.is_async else 0,
-                evt.cpu_time_total_str,  # CPU total
-                evt.cpu_time_str,  # CPU time avg
-            ]
-            if has_npu_time:
+    for evt in events:
+        if event_limit == row_limit:
+            break
+        if top_level_events_only and evt.cpu_parent is not None:
+            continue
+        else:
+            event_limit += 1
+        name = evt.key
+        if len(name) >= MAX_NAME_COLUMN_WIDTH - 3:
+            name = name[:(MAX_NAME_COLUMN_WIDTH - 3)] + "..."
+        row_values = [
+            name,
+            # Self CPU total %, 0 for async events.
+            format_time_share(evt.self_cpu_time_total,
+                              sum_self_cpu_time_total),
+            evt.self_cpu_time_total_str,  # Self CPU total
+            # CPU total %, 0 for async events.
+            format_time_share(evt.cpu_time_total, sum_self_cpu_time_total) if not evt.is_async else 0,
+            evt.cpu_time_total_str,  # CPU total
+            evt.cpu_time_str,  # CPU time avg
+        ]
+        if has_cuda_time:
+            row_values.extend([
+                evt.self_cuda_time_total_str,
+                # CUDA time total %
+                format_time_share(evt.self_cuda_time_total, sum_self_cuda_time_total),
+                evt.cuda_time_total_str,
+                evt.cuda_time_str,  # Cuda time avg
+            ])
+        if has_npu_time:
+            row_values.extend([
+                evt.self_npu_time_total_str,
+                # NPU time total %
+                format_time_share(evt.self_npu_time_total, sum_self_npu_time_total),
+                evt.npu_time_total_str,
+                evt.npu_time_str,  # Npu time avg
+            ])
+        if profile_memory:
+            row_values.extend([
+                # CPU Mem Total
+                format_memory(evt.cpu_memory_usage),
+                # Self CPU Mem Total
+                format_memory(evt.self_cpu_memory_usage),
+            ])
+            if has_cuda_mem:
                 row_values.extend([
-                    evt.self_npu_time_total_str,
-                    # NPU time total %
-                    format_time_share(evt.self_npu_time_total, sum_self_npu_time_total),
-                    evt.npu_time_total_str,
-                    evt.npu_time_str,  # Npu time avg
+                    # CUDA Mem Total
+                    format_memory(evt.cuda_memory_usage),
+                    # Self CUDA Mem Total
+                    format_memory(evt.self_cuda_memory_usage),
                 ])
-            if profile_memory:
+            if has_npu_mem:
                 row_values.extend([
-                    # CPU Mem Total
-                    format_memory(evt.cpu_memory_usage),
-                    # Self CPU Mem Total
-                    format_memory(evt.self_cpu_memory_usage),
+                    # NPU Mem Total
+                    format_memory(evt.npu_memory_usage),
+                    # Self NPU Mem Total
+                    format_memory(evt.self_npu_memory_usage),
                 ])
-                if has_npu_mem:
-                    row_values.extend([
-                        # NPU Mem Total
-                        format_memory(evt.npu_memory_usage),
-                        # Self NPU Mem Total
-                        format_memory(evt.self_npu_memory_usage),
-                    ])
-            row_values.append(
-                evt.count,  # Number of calls
-            )
+        row_values.append(
+            evt.count,  # Number of calls
+        )
 
-            if append_node_id:
-                row_values.append(evt.node_id)
-            if has_input_shapes:
-                row_values.append(str(evt.input_shapes)[:shapes_column_width])
-    get_result()
+        if append_node_id:
+            row_values.append(evt.node_id)
+        if has_input_shapes:
+            row_values.append(str(evt.input_shapes)[:shapes_column_width])
+        if with_flops:
+            if evt.flops <= 0.0:
+                row_values.append("--")
+            else:
+                row_values.append('{0:8.3f}'.format(evt.flops * flops_scale))
+        if has_stack:
+            src_field = ""
+            if len(evt.stack) > 0:
+                src_field = trim_path(evt.stack[0], src_column_width)
+            row_values.append(src_field)
+        append(row_format.format(*row_values))
+
+        if has_stack:
+            empty_headers = [""] * (len(headers) - 1)
+            for entry in evt.stack[1:MAX_STACK_ENTRY]:
+                append(row_format.format(*(empty_headers + [trim_path(entry, src_column_width)])))
+            empty_headers.append("")
+            append(row_format.format(*empty_headers))
+
     append(header_sep)
     append("Self CPU time total: {}".format(format_time(sum_self_cpu_time_total)))
+    if has_cuda_time:
+        append("Self CUDA time total: {}".format(format_time(sum_self_cuda_time_total)))
     if has_npu_time:
         append("Self NPU time total: {}".format(format_time(sum_self_npu_time_total)))
     return ''.join(result)
