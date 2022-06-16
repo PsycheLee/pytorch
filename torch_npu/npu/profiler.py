@@ -1325,9 +1325,9 @@ def build_table(
     """Prints a summary of events (which can be a list of FunctionEvent or FunctionEventAvg)."""
     if len(events) == 0:
         return ""
-
-    has_cuda_time = any([event.self_cuda_time_total > 0 for event in events]) and use_cuda
-    has_cuda_mem = any([event.self_cuda_memory_usage > 0 for event in events]) and use_cuda
+    if use_cuda:
+        raise RuntimeError("not support for CUDA.")
+    has_cuda_time = False
     has_npu_time = any([event.self_npu_time_total > 0 for event in events]) and use_npu
     has_npu_mem = any([event.self_npu_memory_usage > 0 for event in events]) and use_npu
     has_input_shapes = any(
@@ -1337,67 +1337,51 @@ def build_table(
         events = EventList(sorted(
             events, key=lambda evt: getattr(evt, sort_by), reverse=True
         ), use_cuda=has_cuda_time, use_npu=has_npu_time, profile_memory=profile_memory, with_flops=with_flops)
+    def get_column_width(events):
+        MAX_NAME_COLUMN_WIDTH = 55
+        name_column_width = max([len(evt.key) for evt in events]) + 4
+        name_column_width = min(name_column_width, MAX_NAME_COLUMN_WIDTH)
 
-    MAX_NAME_COLUMN_WIDTH = 55
-    name_column_width = max([len(evt.key) for evt in events]) + 4
-    name_column_width = min(name_column_width, MAX_NAME_COLUMN_WIDTH)
-
-    DEFAULT_COLUMN_WIDTH = 12
-    shapes_column_width = max([len(str(evt.input_shapes)) for evt in events]) + 4
-    shapes_column_width = min(shapes_column_width, 45)
-
+        DEFAULT_COLUMN_WIDTH = 12
+        shapes_column_width = max([len(str(evt.input_shapes)) for evt in events]) + 4
+        shapes_column_width = min(shapes_column_width, 45)
+        return MAX_NAME_COLUMN_WIDTH, DEFAULT_COLUMN_WIDTH, name_column_width, shapes_column_width
+        
+    MAX_NAME_COLUMN_WIDTH, DEFAULT_COLUMN_WIDTH, name_column_width, shapes_column_width = get_column_width(events)
     flops_column_width = DEFAULT_COLUMN_WIDTH
-
     src_column_width = None
-    stacks = []
-    for evt in events:
-        if evt.stack is not None and len(evt.stack) > 0:
-            stacks.append(evt.stack)
-    has_stack = len(stacks) > 0
-    if has_stack:
-        src_column_width = max([max([len(entry) for entry in stack]) for stack in stacks]) + 4
-        src_column_width = min(src_column_width, max_src_column_width)
 
-    headers = [
-        'Name',
-        'Self CPU %',
-        'Self CPU',
-        'CPU total %',
-        'CPU total',
-        'CPU time avg',
-    ]
-    if has_cuda_time:
-        headers.extend([
-            'Self CUDA',
-            'Self CUDA %',
-            'CUDA total',
-            'CUDA time avg',
-        ])
-    if has_npu_time:
-        headers.extend([
-            'Self NPU',
-            'Self NPU %',
-            'NPU total',
-            'NPU time avg',
-        ])
-    if profile_memory:
-        headers.extend([
-            'CPU Mem',
-            'Self CPU Mem',
-        ])
-        if has_cuda_mem:
+    def get_headers(has_npu_time, profile_memory, has_npu_mem):
+        headers = [
+            'Name',
+            'Self CPU %',
+            'Self CPU',
+            'CPU total %',
+            'CPU total',
+            'CPU time avg',
+        ]
+        if has_npu_time:
             headers.extend([
-                'CUDA Mem',
-                'Self CUDA Mem',
+                'Self NPU',
+                'Self NPU %',
+                'NPU total',
+                'NPU time avg',
             ])
-        if has_npu_mem:
+        if profile_memory:
             headers.extend([
-                'NPU Mem',
-                'Self NPU Mem',
+                'CPU Mem',
+                'Self CPU Mem',
             ])
-    headers.append(
-        '# of Calls'
-    )
+            if has_npu_mem:
+                headers.extend([
+                    'NPU Mem',
+                    'Self NPU Mem',
+                ])
+        headers.append(
+            '# of Calls'
+        )
+        return headers
+    headers = get_headers(has_npu_time, profile_memory, has_npu_mem)
     # Only append Node ID if any event has a valid (>= 0) Node ID
     append_node_id = any([evt.node_id != -1 for evt in events])
     if append_node_id:
@@ -1436,10 +1420,6 @@ def build_table(
     if has_input_shapes:
         headers.append('Input Shapes')
         add_column(shapes_column_width)
-
-    if has_stack:
-        headers.append('Source Location')
-        add_column(src_column_width, text_dir='<')
 
     if with_flops:
         # Auto-scaling of flops header
@@ -1499,14 +1479,6 @@ def build_table(
 
     append(header_sep)
 
-    def trim_path(path, src_column_width):
-        if len(path) > src_column_width:
-            offset = len(path) - src_column_width
-            path = path[offset:]
-            if len(path) > 3:
-                path = "..." + path[3:]
-        return path
-
     event_limit = 0
     for evt in events:
         if event_limit == row_limit:
@@ -1529,14 +1501,6 @@ def build_table(
             evt.cpu_time_total_str,  # CPU total
             evt.cpu_time_str,  # CPU time avg
         ]
-        if has_cuda_time:
-            row_values.extend([
-                evt.self_cuda_time_total_str,
-                # CUDA time total %
-                format_time_share(evt.self_cuda_time_total, sum_self_cuda_time_total),
-                evt.cuda_time_total_str,
-                evt.cuda_time_str,  # Cuda time avg
-            ])
         if has_npu_time:
             row_values.extend([
                 evt.self_npu_time_total_str,
@@ -1552,13 +1516,6 @@ def build_table(
                 # Self CPU Mem Total
                 format_memory(evt.self_cpu_memory_usage),
             ])
-            if has_cuda_mem:
-                row_values.extend([
-                    # CUDA Mem Total
-                    format_memory(evt.cuda_memory_usage),
-                    # Self CUDA Mem Total
-                    format_memory(evt.self_cuda_memory_usage),
-                ])
             if has_npu_mem:
                 row_values.extend([
                     # NPU Mem Total
@@ -1579,24 +1536,9 @@ def build_table(
                 row_values.append("--")
             else:
                 row_values.append('{0:8.3f}'.format(evt.flops * flops_scale))
-        if has_stack:
-            src_field = ""
-            if len(evt.stack) > 0:
-                src_field = trim_path(evt.stack[0], src_column_width)
-            row_values.append(src_field)
-        append(row_format.format(*row_values))
-
-        if has_stack:
-            empty_headers = [""] * (len(headers) - 1)
-            for entry in evt.stack[1:MAX_STACK_ENTRY]:
-                append(row_format.format(*(empty_headers + [trim_path(entry, src_column_width)])))
-            empty_headers.append("")
-            append(row_format.format(*empty_headers))
 
     append(header_sep)
     append("Self CPU time total: {}".format(format_time(sum_self_cpu_time_total)))
-    if has_cuda_time:
-        append("Self CUDA time total: {}".format(format_time(sum_self_cuda_time_total)))
     if has_npu_time:
         append("Self NPU time total: {}".format(format_time(sum_self_npu_time_total)))
     return ''.join(result)
