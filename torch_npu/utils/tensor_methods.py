@@ -15,8 +15,25 @@
 
 
 import warnings
+import collections
 import torch
 import torch_npu
+
+
+def parse_args_for_torch_device(self, args, kwargs):
+    if args:
+        args_list = list(args)
+        for index, arg in enumerate(args_list):
+            if isinstance(arg, tuple) and "type='npu'" in str(arg):
+                args_list[index] = torch_npu.new_device(type='xla', index=self.device.index)
+                break
+        args = tuple(args_list)
+    if kwargs and isinstance(kwargs.get("device"), tuple):
+        namedtuple_device = kwargs.get("device")
+        if "type='npu'" in str(namedtuple_device):
+            kwargs['device'] = torch_npu.new_device(type='xla', index=namedtuple_device.index)
+    return args, kwargs
+
 
 warnings.filterwarnings(action="once")
 warning_str = "The tensor methods of custom operators would cause performance drop." + \
@@ -24,47 +41,38 @@ warning_str = "The tensor methods of custom operators would cause performance dr
 
 
 def npu_format_cast_(self, format_or_tensor):
-    warnings.warn(warning_str.format("npu_format_cast_"))
     return torch_npu.npu_format_cast_(self, format_or_tensor)
 
 
 def npu_format_cast(self, format_or_tensor):
-    warnings.warn(warning_str.format("npu_format_cast"))
     return torch_npu.npu_format_cast(self, format_or_tensor)
 
 
 def npu_dtype_cast(self, dtype):
-    warnings.warn(warning_str.format("npu_dtype_cast"))
     return torch_npu.npu_dtype_cast(self, dtype)
 
 
 def npu_dtype_cast_(self, other):
-    warnings.warn(warning_str.format("npu_dtype_cast_"))
     return torch_npu.npu_dtype_cast_(self, other)
 
 
 def copy_memory_(self, src, non_blocking=False):
-    warnings.warn(warning_str.format("copy_memory_"))
     return torch_npu.copy_memory_(self, src, non_blocking)
 
 
 def one_(self):
-    warnings.warn(warning_str.format("one_"))
     return torch_npu.one_(self)
 
 
 def npu_confusion_transpose(self, perm, shape, transpose_first):
-    warnings.warn(warning_str.format("npu_confusion_transpose"))
     return torch_npu.npu_confusion_transpose(self, perm, shape, transpose_first)
 
 
 def _npu(self, *args, **kwargs):
-    warnings.warn(warning_str.format("npu"))
     return torch_npu._C.npu(self, *args, **kwargs)
 
 @property
 def _is_npu(self):
-    warnings.warn(warning_str.format("is_npu"))
     return torch_npu._C.is_npu(self)
 
 
@@ -73,6 +81,7 @@ def _type(self, *args, **kwargs):
 
 
 def _to(self, *args, **kwargs):
+    args, kwargs = parse_args_for_torch_device(self, args, kwargs)
     return torch_npu._C.to(self, *args, **kwargs)
 
 
@@ -99,11 +108,21 @@ def _storage(self):
 
 
 def _new_empty(self, *args, **kwargs):
+    args, kwargs = parse_args_for_torch_device(self, args, kwargs)
     return torch_npu._C.new_empty(self, *args, **kwargs)
 
 
 def _new_empty_strided(self, *args, **kwargs):
+    args, kwargs = parse_args_for_torch_device(self, args, kwargs)
     return torch_npu._C.new_empty_strided(self, *args, **kwargs)
+
+
+@property
+def _device(self):
+    if torch_npu._C.is_npu(self):
+        device = collections.namedtuple('device', ['type', 'index'])
+        return device(type='npu', index=self.get_device())
+    return torch.device("cpu")
 
 
 def add_tensor_methods():
@@ -122,3 +141,4 @@ def add_tensor_methods():
     torch.Tensor.storage = _storage
     torch.Tensor.new_empty = _new_empty
     torch.Tensor.new_empty_strided = _new_empty_strided
+    torch.Tensor.device = _device
