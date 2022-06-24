@@ -144,7 +144,19 @@ at::Tensor NPUNativeFunctions::to(
     TORCH_WARN_ONCE("Unsupport Double dtype now, replace with float.");
   }
   dtype = (at::ScalarType::Double == dtype) ? at::ScalarType::Float : dtype;
-  return NPUNativeFunctions::npu_dtype_cast(self, dtype);
+
+  at::Tensor selfCopy = self;
+  auto format = torch_npu::NPUBridge::GetNpuStorageImpl(selfCopy)->npu_desc_.npu_format_;
+  auto base_format = FormatHelper::GetBaseFormat(format);
+
+  if( format != base_format && dtype == at::ScalarType::Byte){
+    selfCopy = NPUNativeFunctions::npu_format_cast(selfCopy, base_format);
+    at::Tensor result = NPUNativeFunctions::npu_dtype_cast(selfCopy,dtype);
+    result = NPUNativeFunctions::npu_format_cast(result, format);
+    return result;
+  } 
+
+  return NPUNativeFunctions::npu_dtype_cast(selfCopy, dtype);
 }
 
 at::Tensor NPUNativeFunctions::to(

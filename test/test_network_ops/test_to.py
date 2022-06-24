@@ -23,25 +23,68 @@ from torch_npu.testing.common_utils import create_common_tensor
 
 
 class TestTo(TestCase):
-    def cpu_op_exec(self, input1, target):
-        output = input1.to(target)
-        output = output.cpu().numpy()
-        return output
-
     def npu_op_exec(self,input1, target):
         output = input1.to(target)
         output = output.cpu().numpy()
         return output
 
-    def test_to(self, device="npu"):
+    def cpu_op_exec(self, input1, target):  
+        output = input1.to(target)
+        output = output.cpu().numpy()
+        return output
+
+
+    def test_to_int32(self, device="npu"):
+        format_list = [0, 2, 3, 29, 30]
+        shape_list = [[3], [4, 3], [3, 4, 5], [3, 4, 5, 6]]
         shape_format = [
-                [np.float32, 0, [3, 3]],
-                [np.float16, 0, [4, 3]],
-                [np.int32, 0, [3, 5]],
+            [np.int32, i ,j] for i in format_list for j in shape_list
         ]
-        targets = [torch.float16, torch.float32, torch.int32, 'cpu', 'npu']
+        targets = [torch.float16, torch.float32, torch.int32, torch.uint8,'cpu', 'npu']
         for item in shape_format:
-            cpu_input1, npu_input1 = create_common_tensor(item, -100, 100)
+            cpu_input1, npu_input1 = create_common_tensor(item, 0, 100)
+            for target in targets:
+                cpu_output = self.cpu_op_exec(cpu_input1, target)
+                npu_output = self.npu_op_exec(npu_input1, target)
+                self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_to_int16(self, device="npu"):
+        format_list = [0, 2, 3, 29, 30]
+        shape_list = [[3], [4, 3], [3, 4, 5], [3, 4, 5, 6]]
+        shape_format = [
+            [np.int16, i ,j] for i in format_list for j in shape_list
+        ]
+        targets = [torch.float16, torch.float32, torch.int32, torch.uint8, 'cpu', 'npu']
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item, 0, 100)
+            for target in targets:
+                cpu_output = self.cpu_op_exec(cpu_input1, target)
+                npu_output = self.npu_op_exec(npu_input1, target)
+                self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_to_fp32(self, device="npu"):
+        format_list = [0, 2, 3, 29, 30]
+        shape_list = [[3], [4, 3], [3, 4, 5], [3, 4, 5, 6]]
+        shape_format = [
+            [np.float32, i ,j] for i in format_list for j in shape_list
+        ]
+        targets = [torch.float16, torch.float32, torch.int32, torch.uint8, 'cpu', 'npu']
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item, 0, 100)
+            for target in targets:
+                cpu_output = self.cpu_op_exec(cpu_input1, target)
+                npu_output = self.npu_op_exec(npu_input1, target)
+                self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_to_fp16(self, device="npu"):
+        format_list = [0, 2, 3, 29, 30]
+        shape_list = [[3], [4, 3], [3, 4, 5], [3, 4, 5, 6]]
+        shape_format = [
+            [np.float16, i ,j] for i in format_list for j in shape_list
+        ]
+        targets = [torch.float16, torch.float32, torch.int32, torch.uint8, 'cpu', 'npu']
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item, 0, 100)
             for target in targets:
                 cpu_output = self.cpu_op_exec(cpu_input1, target)
                 npu_output = self.npu_op_exec(npu_input1, target)
