@@ -58,6 +58,12 @@ aclError AclGenGraphAndDumpForOp(const char *opType,
     const aclopAttr *attr, aclopEngineType engineType, const char *graphDumpPath,
     aclGraphDumpOption* graphdumpOpt);
 
+aclError AclopCompileAndExecuteV2(const char *opType,
+    int numInputs, aclTensorDesc *inputDesc[], aclDataBuffer *inputs[],
+    int numOutputs, aclTensorDesc *outputDesc[], aclDataBuffer *outputs[],
+    aclopAttr *attr, aclopEngineType engineType, aclopCompileType compileFlag,
+    const char *opPath, aclrtStream stream);
+
 /**
  * @brief create the dump option for AclGenGraphAndDumpForOp API, used for AOE
  * @retval created aclGraphDumpOption

@@ -177,7 +177,7 @@ namespace at_npu
               stream);
         } else {
           int64_t dimSize;
-          ret = aclopCompileAndExecuteV2(
+          ret = at_npu::native::AclopCompileAndExecuteV2(
               name.c_str(),
               inputSize,
               const_cast<aclTensorDesc**>(params.inDesc.data()),

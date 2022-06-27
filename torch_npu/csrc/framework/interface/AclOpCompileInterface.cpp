@@ -33,6 +33,7 @@ namespace at_npu
     REGISTER_LIBRARY(libacl_op_compiler)
     LOAD_FUNCTION(aclopSetCompileFlag)
     LOAD_FUNCTION(aclGenGraphAndDumpForOp)
+    LOAD_FUNCTION(aclopCompileAndExecuteV2)
     LOAD_FUNCTION(aclCreateGraphDumpOpt)
     LOAD_FUNCTION(aclDestroyGraphDumpOpt)
 
@@ -64,6 +65,26 @@ aclError AclGenGraphAndDumpForOp(const char *opType,
   TORCH_CHECK(func, "Failed to find function ", "aclGenGraphAndDumpForOp");
   auto ret = func(opType, numInputs, inputDesc, inputs, numOutputs,
       outputDesc, outputs, attr, engineType, graphDumpPath, graphdumpOpt);
+  return ret;
+}
+
+aclError AclopCompileAndExecuteV2(const char *opType,
+    int numInputs, aclTensorDesc *inputDesc[], aclDataBuffer *inputs[],
+    int numOutputs, aclTensorDesc *outputDesc[], aclDataBuffer *outputs[],
+    aclopAttr *attr, aclopEngineType engineType, aclopCompileType compileFlag,
+    const char *opPath, aclrtStream stream) {
+  typedef aclError(*AclopCompileAndExecuteV2Func)(const char *,
+    int, aclTensorDesc * [], aclDataBuffer * [],
+    int, aclTensorDesc * [], aclDataBuffer * [],
+    aclopAttr *, aclopEngineType, aclopCompileType,
+    const char *, aclrtStream);
+  static AclopCompileAndExecuteV2Func func = nullptr;
+  if (func == nullptr) {
+    func = (AclopCompileAndExecuteV2Func)GET_FUNC(aclGenGraphAndDumpForOp);
+  }
+  TORCH_CHECK(func, "Failed to find function ", "aclGenGraphAndDumpForOp");
+  auto ret = func(opType, numInputs, inputDesc, inputs, numOutputs,
+      outputDesc, outputs, attr, engineType, compileFlag, opPath, stream);
   return ret;
 }
 
