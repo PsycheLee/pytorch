@@ -57,7 +57,7 @@ namespace at_npu
     {
       at::Tensor selfs = NPUNativeFunctions::npu_dtype_cast(self, c10::ScalarType::Float);
       sum_out_npu_no_dtype(result, selfs, dim, keepdim);
-      result = NPUNativeFunctions::npu_dtype_cast(result, c10::ScalarType::Int);
+      result = NPUNativeFunctions::npu_dtype_cast(result, self.scalar_type());
       return result;
     }
 
@@ -71,9 +71,9 @@ namespace at_npu
       c10::ScalarType dstType;
       if (dtype.has_value())
       {
-        if (dtype.value() == c10::ScalarType::Int)
+        if (isIntegralType(dtype.value(), true))
         {
-          at::Tensor selfs = NPUNativeFunctions::npu_dtype_cast(self, c10::ScalarType::Int);
+          at::Tensor selfs = NPUNativeFunctions::npu_dtype_cast(self, dtype.value());
           return sum_out_npu_int_dtype(result, selfs, dim, keepdim);
         }
         else
@@ -159,7 +159,7 @@ namespace at_npu
       c10::ScalarType dstType;
       if (dtype.has_value())
       {
-        if (dtype.value() == c10::ScalarType::Int)
+        if (isIntegralType(dtype.value(), true))
         {
           dstType = c10::ScalarType::Float;
         }
