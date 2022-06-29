@@ -1301,7 +1301,7 @@ def main():
     optimizer.step()
     ```
 
-<h3 id="Pytorch1.8.1  AMP 在NPU上的使用说明md">Pytorch1.8.1  AMP 在NPU上的使用说明</h3>
+### Pytorch1.8.1  AMP 在NPU上的使用说明
 
 <h4 id=总体说明md">总体说明</h4>
 
@@ -1453,20 +1453,20 @@ Pytorch1.8.1版本的AMP，类似于Apex AMP的O1模式（动态 loss scale）�
 
 - CANN层面Profiling数据采集。
 
-  1.  获取性能数据文件。
+  1. 获取性能数据文件。
 
-      ```
-      profiler_result_path  = "/home/profiling_data"     # profiling 数据保存的文件夹，请根据实际指定。
-      with torch_npu.npu.profile(profiler_result_path, config):  # 一般只需要执行1个step即可，config可默认
-          out = model(input_tensor)
-          loss=loss_func(out,target)
-          loss.backward()
-          optimizer.zero_grad()
-          optimizer.step()
-      ```
-      其中config参数用于配置需要获取CANN的性能数据种类，设置方法见[E2E prof高级设置](#E2E prof高级设置)中的config参数说明。
-      >![](public_sys-resources/icon-note.gif) **说明：** 
-      >获取性能数据文件时，model、input\_tensor、target需要下发到npu上。
+     ```
+     profiler_result_path  = "/home/profiling_data"     # profiling 数据保存的文件夹，请根据实际指定。
+     with torch_npu.npu.profile(profiler_result_path, config):  # 一般只需要执行1个step即可，config可默认
+         out = model(input_tensor)
+         loss=loss_func(out,target)
+         loss.backward()
+         optimizer.zero_grad()
+         optimizer.step()
+     ```
+     其中config参数用于配置需要获取CANN的性能数据种类，设置方法见[E2E prof高级设置](#E2E)中的config参数说明。
+     >![](public_sys-resources/icon-note.gif) **说明：** 
+     >获取性能数据文件时，model、input\_tensor、target需要下发到npu上。
 
   2.  解析性能数据文件。
 
@@ -1869,7 +1869,7 @@ with torch_npu.npu.profile(profiler_result_path="./result",use_e2e_profiler=True
 
    该示例分为4个层次，由上到下，第一层（MsprofTx）为Pytorch框架数据，第二层（AscendCL）为ACL层面数据，第三层（Task Scheduler）为device数据，第四层（AI CPU）为AICPU数据。
 
-#### E2E prof高级设置
+#### E2E prof高级设置<a name="E2E"></a>
 E2E prof工具默认配置获取上述所有层面数据。获取数据过程亦会影响性能，若获取数据过多，会导致性能数据不具备参考价值。因此，E2E prof工具提供了可配置选项，用于精细化控制获取部分层面数据。
 
 ```
