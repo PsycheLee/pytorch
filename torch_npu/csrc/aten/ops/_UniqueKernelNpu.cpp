@@ -27,9 +27,9 @@ std::tuple<at::Tensor&, at::Tensor&, at::Tensor&>_unique_out_npu_nocheck(
 }
 
 tuple<at::Tensor, at::Tensor> NPUNativeFunctions::_unique(
-  const at::Tensor& self,
-  bool sorted,
-  bool return_inverse){  
+    const at::Tensor& self,
+    bool sorted,
+    bool return_inverse){  
   if (self.numel() == 0) {
     at::Tensor result= OpPreparation::ApplyTensor(self, {0});
     at::Tensor yInverse = OpPreparation::ApplyTensor({0}, self.options().dtype(at::kLong), self);
