@@ -66,6 +66,13 @@ def jit_script(obj, optimize=None, _frames_up=0, _rcb=None):
     return obj
 
 
+@torch_device_guard
+def _as_tensor(self, *args, **kwargs):
+    if kwargs and str(kwargs.get("device")).find("npu"):
+        return torch.from_numpy(self).to(kwargs.get("device"))
+    return torch._C._VariableFunctions(self, *args, **kwargs)
+
+
 ${device_methods_def_py_dispatch}
 
 def add_torch_funcs():
@@ -78,5 +85,6 @@ def add_torch_funcs():
     torch.empty_with_format = _empty_with_format
     torch.npu_dropout_gen_mask = _npu_dropout_gen_mask
     torch.jit.script = jit_script
+    torch.as_tensor = _as_tensor
 
 ${device_methods_def_py}
