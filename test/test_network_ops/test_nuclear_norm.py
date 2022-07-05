@@ -74,7 +74,46 @@ class TestNuclearNorm(TestCase):
         for item in shape_format:
             # nuclear_norm_test
             self.nuclear_norm_test(item)
+    
+    def nuclear_norm_output_size_without_dim(self, data, keepdimVal):
+        output_size = list(data.size())
+        if keepdimVal:
+            output_size = [1, 1]
+        if not keepdimVal:
+            output_size = [1]
+        return output_size
+    
+    def cpu_out_without_dim_exec(self, data, keepdimVal):
+        output_size = self.nuclear_norm_output_size_without_dim(data, keepdimVal)
+        cpu_output = torch.randn(output_size)
+        torch.norm(data, p='nuc', keepdim = keepdimVal, out=cpu_output)
+        return cpu_output.numpy()
+    
+    def npu_out_without_dim_exec(self, data, keepdimVal):
+        output_size = self.nuclear_norm_output_size_without_dim(data, keepdimVal)
+        npu_output = torch.randn(output_size).npu()
+        torch.norm(data, p='nuc', keepdim=keepdimVal, out=npu_output)
+        return npu_output.cpu().numpy()
+    
+    def nuclear_norm_without_dim_test(self, item):
+        cpu_input, npu_input = create_common_tensor(item[0], 0, 100)
+        cpu_out = self.cpu_out_without_dim_exec(cpu_input, True)
+        npu_out = self.npu_out_without_dim_exec(npu_input, True)
+        self.assertRtolEqual(cpu_out, npu_out)
         
+        cpu_input, npu_input = create_common_tensor(item[0], 0, 100)
+        cpu_out = self.cpu_out_without_dim_exec(cpu_input, False)
+        npu_out = self.npu_out_without_dim_exec(npu_input, False)
+        self.assertRtolEqual(cpu_out, npu_out)
+
+    def test_nuclear_norm_without_dim(self):
+        shape_format = [
+                        [[np.float32, 0, (6, 6)]],
+                        ]
+
+        for item in shape_format:
+            # nuclear_norm_without_dim_test
+            self.nuclear_norm_without_dim_test(item)
 
 
 if __name__ == "__main__":
