@@ -1585,17 +1585,32 @@ def all_to_all_single(output_tensor,
     _check_single_tensor(input_tensor, "input")
     output_split_sizes = [] if output_split_sizes is None else output_split_sizes
     input_split_sizes = [] if input_split_sizes is None else input_split_sizes
+    input_format = torch.get_npu_format(input_tensor)
+    output_format = torch.get_npu_format(output_tensor)
+
+    if input_format != output_format:
+        raise RuntimeError("Input and output formats should be the same!")
+    input_tensor1 = input_tensor
+    output_tensor1 = output_tensor
+    if (input_format != 0 and input_format != 2):
+        input_tensor1 = torch.npu_format_cast(input_tensor, 2)
+        output_tensor1 = torch.npu_format_cast(output_tensor1, 2)
 
     if group is None:
         default_pg = _get_default_group()
-        work = default_pg.alltoall_base(output_tensor, input_tensor, output_split_sizes, input_split_sizes, opts)
+        work = default_pg.alltoall_base(output_tensor1, input_tensor1, output_split_sizes, input_split_sizes, opts)
     else:
-        work = group.alltoall_base(output_tensor, input_tensor, output_split_sizes, input_split_sizes, opts)
-
+        work = group.alltoall_base(output_tensor1, input_tensor1, output_split_sizes, input_split_sizes, opts)
+    format_judge = input_format != 0 and  input_format != 2
     if async_op:
-        return work
+        if format_judge:
+            raise RuntimeError("This format can't be operated asynchronously, please convert to ND or NCHW!")
+        else:
+            return work
     else:
         work.wait()
+        if format_judge:
+            output_tensor.copy_(output_tensor1)
 
 def all_to_all(output_tensor_list,
                input_tensor_list,
