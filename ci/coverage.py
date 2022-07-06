@@ -16,7 +16,6 @@
 
 import os
 
-
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 SRC_CPP_DIR = os.path.join(BASE_DIR, 'torch_npu/csrc/aten/ops')
 SRC_TEST_DIR = os.path.join(BASE_DIR, 'test/test_network_ops')
@@ -50,7 +49,6 @@ if '__main__' == __name__ :
     num = 0
     for op in npu_oplist:
         if op not in test_cases:
-            # print(op)
             if op == 'neg' and 'negative' in test_cases:
                 continue
             if op == 'atan' and 'arctan' in test_cases:
