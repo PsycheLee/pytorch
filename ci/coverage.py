@@ -59,6 +59,6 @@ if '__main__' == __name__ :
             print("================== op without testcase: ", op)
     num = len(ops_no_cases)
     print("================== total ops without testcase num: ",num)
-    coverage_percent = (len(npu_oplist)-num)/ len(npu_oplist) * 100
+    coverage_percent = float(len(npu_oplist)-num)/ len(npu_oplist) * 100
     print("================== coverage:", '%.2f'%coverage_percent+'%')
 
