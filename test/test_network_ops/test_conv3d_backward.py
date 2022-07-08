@@ -14,11 +14,11 @@
 
 import sys
 import torch
+import torch_npu
 import numpy as np
 import torch.nn as nn
-from common_utils import TestCase, run_tests
-from common_device_type import dtypes, instantiate_device_type_tests
-from util_test import create_common_tensor
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor
 
 class TestConv3dBackward(TestCase):
     weight_grad = []
@@ -48,7 +48,7 @@ class TestConv3dBackward(TestCase):
             output = output.to("cpu")
         return output
 
-    def test_conv3d_backward_shape_format_fp32(self, device):
+    def test_conv3d_backward_shape_format_fp32(self, device='npu'):
         shape_format = [  # input, weight, padding, stride, dilation, bias, groups                      
             [[np.float32, 30, [128, 128, 4, 14, 14]], [np.float32, 30, [128, 128, 3, 3, 3]], [1,1,1], [1,1,1], 1, None, 1],
             [[np.float32, 30, [128, 64, 4, 14, 14]], [np.float32, 30, [128, 64, 3, 3, 3]], [1,1,1], [2,2,2], 1, None, 1],
@@ -82,6 +82,6 @@ class TestConv3dBackward(TestCase):
             self.assertRtolEqual(self.input_grad[0].numpy(), self.input_grad[1].cpu().numpy())
             self.assertRtolEqual(self.weight_grad[0].numpy(), self.weight_grad[1].cpu().numpy())
 
-instantiate_device_type_tests(TestConv3dBackward, globals(), except_for='cpu')
+
 if __name__ == "__main__":
     run_tests()

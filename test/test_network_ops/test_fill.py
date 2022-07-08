@@ -15,12 +15,9 @@
 # limitations under the License.
 
 import torch
+import torch_npu
 import numpy as np
-
-from common_utils import TestCase, run_tests
-from common_device_type import dtypes, instantiate_device_type_tests
-from util_test import create_common_tensor
-
+from torch_npu.testing.testcase import TestCase, run_tests
 
 class TestFill_(TestCase):
     def cpu_op_exec(self, input1, input2):
@@ -34,7 +31,7 @@ class TestFill_(TestCase):
         output = output.numpy()
         return output
 
-    def test_fills_shape_format_fp16(self, device):
+    def test_fills_shape_format_fp16(self, device='npu'):
         format_list = [0, 3]
         shape_list = [[1024], [32, 1024], [32, 8, 1024], [128, 32, 8, 1024]]
         value_list = [0.8, 1.25, torch.tensor(0.8), torch.tensor(1.25)]
@@ -47,7 +44,7 @@ class TestFill_(TestCase):
             npu_output = self.npu_op_exec(npu_input1, item[1])
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_fill_shape_format_fp32(self, device):
+    def test_fill_shape_format_fp32(self, device='npu'):
         format_list = [0, 3]
         shape_list = [[1024], [32, 1024], [32, 8, 1024], [128, 32, 8, 1024]]
         value_list = [0.8, 1.25, torch.tensor(0.8), torch.tensor(1.25)]
@@ -60,7 +57,7 @@ class TestFill_(TestCase):
             npu_output = self.npu_op_exec(npu_input1, item[1])
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_fill_zero_dim_shape_format(self, device):
+    def test_fill_zero_dim_shape_format(self, device='npu'):
         dtype_list = [torch.float16, torch.float32]
         init_list = [3, 73, 1000]
         value_list = [0.8, 1.25, torch.tensor(0.8), torch.tensor(1.25)]
@@ -74,6 +71,5 @@ class TestFill_(TestCase):
             npu_output = self.npu_op_exec(npu_input1, item[2])
             self.assertRtolEqual(cpu_output, npu_output)
 
-instantiate_device_type_tests(TestFill_, globals(), except_for="cpu")
 if __name__ == "__main__":
     run_tests()

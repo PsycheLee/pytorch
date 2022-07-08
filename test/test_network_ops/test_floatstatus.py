@@ -12,11 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 import torch
+import torch_npu
 import numpy as np
-from common_device_type import dtypes, instantiate_device_type_tests
-from util_test import create_common_tensor
-from common_utils import TestCase, run_tests
 
+from torch_npu.testing.testcase import TestCase, run_tests
 
 class TestFloatStatus(TestCase):
    def npu_op_exec(self, input1):
@@ -31,6 +30,6 @@ class TestFloatStatus(TestCase):
         output   = self.npu_op_exec(input)
         self.assertRtolEqual(exoutput.numpy(), output) 
 
-instantiate_device_type_tests(TestFloatStatus, globals(), except_for="cpu")
+
 if __name__ == "__main__":
     run_tests()

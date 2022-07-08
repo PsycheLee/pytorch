@@ -15,12 +15,11 @@
 import sys
 sys.path.append('..')
 import torch
+import torch_npu
 import numpy as np
 import torch.nn as nn
-from common_utils import TestCase, run_tests
-from common_device_type import dtypes, instantiate_device_type_tests
-from util_test import create_common_tensor
-
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor
 
 class TestConv2dBackward(TestCase):
     weight_grad = []
@@ -50,7 +49,7 @@ class TestConv2dBackward(TestCase):
             output = output.to("cpu")
         return output
 
-    def test_conv2d_backward_shape_format_fp16(self, device):
+    def test_conv2d_backward_shape_format_fp16(self, device='npu'):
         shape_format = [  # input, weight, padding, stride, dilation, bias, groups            
             # shuflenet
             [[np.float16, 3, [1024, 232, 7, 7]], [np.float16, 4, [232, 232, 1, 1]], 0, 1, 1, None, 1],
@@ -96,6 +95,6 @@ class TestConv2dBackward(TestCase):
             self.assertRtolEqual(self.input_grad[0].numpy(), self.input_grad[1].numpy())
             self.assertRtolEqual(self.weight_grad[0].numpy(), self.weight_grad[1].numpy())
 
-instantiate_device_type_tests(TestConv2dBackward, globals(), except_for='cpu')
+
 if __name__ == "__main__":
     run_tests()
