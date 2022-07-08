@@ -18,6 +18,7 @@ import torch
 import torch_npu
 import numpy as np
 from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import create_common_tensor
 
 class TestFill_(TestCase):
     def cpu_op_exec(self, input1, input2):

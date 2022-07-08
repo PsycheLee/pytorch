@@ -24,7 +24,7 @@ class TestFloatStatus(TestCase):
         output = output.numpy()
         return output
 
-   def test_floatstatus(self, device):
+   def test_floatstatus(self, device='npu'):
         input    = torch.randn([1,2,3]).npu()
         exoutput = torch.tensor([0., 0., 0., 0., 0., 0., 0., 0.])
         output   = self.npu_op_exec(input)
