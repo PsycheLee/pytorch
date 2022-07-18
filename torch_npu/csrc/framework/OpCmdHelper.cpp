@@ -65,7 +65,12 @@ namespace at_npu
           CalcuOpUtil::CopyScalarToDevice(expScalar, scalarDataType);
 
       AclTensorDescMaker desc;
-      auto aclDesc = desc.Create(aclDataType, ACL_FORMAT_ND).Get();
+      const auto &npuDesc = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor);
+      const auto &storageDims = npuDesc.storage_sizes_;
+      auto aclDesc = desc.Create(aclDataType, ACL_FORMAT_ND)
+                          .SetFormat(npuDesc.npu_format_)
+                          .SetShape(storageDims)
+                          .Get();
       AclTensorBufferMaker buffer(aclInput);
       auto aclBuff = buffer.Get();
       return std::tie(aclDesc, aclBuff);
@@ -77,8 +82,14 @@ namespace at_npu
       aclDataType aclDataType =
           CalcuOpUtil::convert_to_acl_data_type(tensor.scalar_type());
       AclTensorDescMaker desc;
+      const auto &npuDesc = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor);
+      const auto &storageDims = npuDesc.storage_sizes_;
       auto aclDesc =
-          desc.Create(aclDataType, ACL_FORMAT_ND).SetName(descName).Get();
+          desc.Create(aclDataType, ACL_FORMAT_ND)
+              .SetName(descName)
+              .SetFormat(npuDesc.npu_format_)
+              .SetShape(storageDims)
+              .Get();
       AclTensorBufferMaker buffer(tensor);
       auto aclBuff = buffer.Get();
       return std::tie(aclDesc, aclBuff);
@@ -90,7 +101,12 @@ namespace at_npu
       aclDataType aclDataType = CalcuOpUtil::convert_to_acl_data_type(type);
 
       AclTensorDescMaker desc;
-      auto aclDesc = desc.Create(aclDataType, ACL_FORMAT_ND).Get();
+      const auto &npuDesc = torch_npu::NPUBridge::GetNpuStorageImplDesc(aclInput);
+      const auto &storageDims = npuDesc.storage_sizes_;
+      auto aclDesc = desc.Create(aclDataType, ACL_FORMAT_ND)
+                          .SetFormat(npuDesc.npu_format_)
+                          .SetShape(storageDims)
+                          .Get();
       AclTensorBufferMaker aclBuffer(aclInput);
       auto aclBuff = aclBuffer.Get();
       return std::tie(aclDesc, aclBuff);
@@ -103,7 +119,11 @@ namespace at_npu
       const auto &dims = tensor.sizes();
       AclTensorDescMaker desc;
       aclFormat format = ACL_FORMAT_ND;
+      const auto &npuDesc = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor);
+      const auto &storageDims = npuDesc.storage_sizes_;
       auto aclDesc = desc.Create(aclDataType, dims, format)
+                         .SetFormat(npuDesc.npu_format_)
+                         .SetShape(storageDims)
                          .SetPlacement(static_cast<aclMemType>(compileType))
                          .Get();
       int64_t numel = at::prod_intlist(dims);
