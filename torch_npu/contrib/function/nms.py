@@ -14,6 +14,8 @@
 
 import torch
 import torch_npu
+from torch import Tensor
+from typing import Tuple
 
 def npu_multiclass_nms(multi_bboxes,
                        multi_scores,
@@ -117,6 +119,72 @@ def npu_batched_multiclass_nms(
 
     return torch.cat([nmsed_boxes, nmsed_scores[..., None]], -1), nmsed_classes
 
+def npu_batched_nms(boxes: Tensor,
+        scores: Tensor,
+        idxs: Tensor,
+        num_classes: int,
+        score_thr: float,
+        nms_thr: float,
+        max_num: int,
+        class_agnostic: bool = False) -> Tuple[Tensor, Tensor, Tensor, int]:
+    """NMS for batched multi-class bboxes using npu api.
+
+    Origin implement from mmdetection is
+    https://github.com/open-mmlab/mmcv/blob/master/mmcv/ops/nms.py#L264
+
+    This interface is similar to the original interface, but not exactly the same.
+    This interface implements the nms method under batch. Support class_agnostic.
+
+    Args:
+        boxes (torch.Tensor): boxes in shape (N, 4).
+        scores (torch.Tensor): scores in shape (N, ).
+        idxs (torch.Tensor): each index value correspond to a bbox cluster,
+            and NMS will not be applied between elements of different idxs,
+            shape (N, ).
+        score_thr (float): bbox threshold, bboxes with scores lower than it
+            will not be considered.
+        nms_thr (float): NMS IoU threshold. In the original implementation, a dictionary of {"iou_threshold": 0.45}
+            was passed, which is simplified here.
+        max_num (int): if there are more than max_num bboxes after NMS,
+            only top max_num will be kept; if there are less than max_num bboxes after NMS,
+            the output will zero pad to max_num. On the NPU, the memory needs to be requested in advance,
+            so the current max_num cannot be set to -1 at present
+        class_agnostic (bool): if true, nms is class agnostic,
+            i.e. IoU thresholding happens over all boxes,
+            regardless of the predicted class. Defaults to False.
+    Returns:
+        tuple: (nmsed_boxes, nmsed_scores, nmsed_classes, nmsed_num), tensors of shape (N, 4) (N, ) (N, ) and int.
+        Labels are 0-based.
+    """
+    k = scores.size(0)
+    multi_scores = scores.new_zeros([k, num_classes])
+    indices = torch.arange(0, k, dtype=torch.long)
+    multi_scores[indices, idxs] = scores
+
+    if not class_agnostic:
+        max_coordinate = boxes.max()
+        offsets = idxs.to(boxes) * (
+            max_coordinate + torch.tensor(1).to(boxes))
+        boxes = boxes + offsets[:, None]
+
+    multi_bboxes = boxes.reshape(1, k, 1, 4)
+    multi_scores = scores.reshape(1, k, num_classes)
+    nmsed_boxes, nmsed_scores, nmsed_classes, nmsed_num = \
+        torch.npu_batch_nms(multi_bboxes.half(), multi_scores.half(),
+        score_thr, nms_thr, max_num, max_num)
+
+    nmsed_boxes = nmsed_boxes.reshape(nmsed_boxes.shape[1:])
+    nmsed_scores = nmsed_scores.reshape(nmsed_scores.shape[1])
+    nmsed_classes = nmsed_classes.reshape(nmsed_classes.shape[1])
+    nmsed_num = nmsed_num.item()
+
+    if not class_agnostic:
+        offsets = nmsed_classes.to(boxes) * (
+                max_coordinate + torch.tensor(1).to(boxes))
+        nmsed_boxes = nmsed_boxes - offsets[:, None]
+
+    return nmsed_boxes, nmsed_scores, nmsed_classes, nmsed_num
+
 
 if __name__ == '__main__':
     print('test npu_multiclass_nms')
@@ -143,4 +211,3 @@ if __name__ == '__main__':
     det_bboxes, det_labels = npu_batched_multiclass_nms(boxes, scores)
     print(det_bboxes.shape)
     print(det_labels.shape)
-
