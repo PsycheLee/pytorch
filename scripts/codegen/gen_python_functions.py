@@ -264,6 +264,94 @@ def _${name}(*args, **kwargs):
         raise RuntimeError("In device methods file " + 
                     str(fm.install_dir + filename) + " has multi-definition function.")
 
+
+def create_python_onnx_ops_symbolics(
+    fm: FileManager,
+    pairs: Sequence[PythonSignatureNativeFunctionPair],
+    pred: Callable[[NativeFunction], bool],
+    module: Optional[str],
+    filename: str,
+    *,
+    method: bool,
+) -> List[str]:
+    """Generates Python bindings to ATen functions"""
+
+    PY_ONNX_OPS_SYMBOLIC_DECLARE = CodeTemplate("""\
+    torch_npu.${op_name} = Custom_${op_name}.apply
+""")
+    PY_ONNX_OPS_SYMBOLIC_DEFINE = CodeTemplate("""\
+class Custom_${op_name}(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, ${input_args_with_default}):
+        return torch_npu._C._VariableFunctionsClass.${op_name}(${op_run_args})
+
+    @staticmethod
+    def symbolic(g, ${input_args_with_default}):
+        return g.op("torch_npu::${op_name}", ${op_run_args})
+
+""")
+
+    onnx_ops_symbolics_define: List[str] = []
+    onnx_ops_symbolics_declare: List[str] = []
+    grouped = group_filter_overloads(pairs, pred)
+
+    def get_arg_str(arg):
+        if arg.default is not None:
+            return arg.name+": " + str(arg.type) + " = " + arg.default + ", "
+        else:
+            return arg.name+": " + str(arg.type) + ", "
+    
+    def get_args_str(args):
+        input_args_with_default = ""
+        for arg in args:
+            input_args_with_default += get_arg_str(arg)
+        return input_args_with_default
+
+    for name in sorted(grouped.keys(), key=lambda x: str(x)):
+        overloads = grouped[name]
+        if len(overloads) < 1:
+            continue
+        for overload in overloads:
+
+            if overload.function.func.name.overload_name is not None:
+                continue
+           
+            input_all_args_with_default = ""
+            input_args_with_default = ""
+            input_kwargs_with_default = ""
+            op_run_args = ""
+            has_input_kwargs = overload.signature.input_kwargs is not None
+            has_output_args = overload.signature.output_args is not None
+            has_tensoroption_args = overload.signature.tensor_options_args is not None
+
+            input_args_with_default += get_args_str(overload.signature.input_args)
+            for arg in overload.signature.input_args:
+                op_run_args += arg.name + ", "
+
+            if has_input_kwargs:
+                input_kwargs_with_default += get_args_str(overload.signature.input_kwargs)
+                for arg in overload.signature.input_kwargs:
+                    op_run_args += arg.name + " = " + arg.name + ", "
+
+            if has_tensoroption_args:
+                input_kwargs_with_default += get_args_str(overload.signature.tensor_options_args)
+                for arg in overload.signature.tensor_options_args:
+                    op_run_args += arg.name + " = " + arg.name + ", "
+
+            input_all_args_with_default = input_args_with_default + "* " + input_kwargs_with_default
+            input_all_args_with_default = input_all_args_with_default.replace("?", "")[::-1].replace(",", "", 1)[::-1].strip()
+            op_run_args = op_run_args.replace("?", "")[::-1].replace(",", "", 1)[::-1].strip()
+            onnx_ops_symbolics_define.append(PY_ONNX_OPS_SYMBOLIC_DEFINE.substitute(op_name=name, 
+                                            input_args_with_default=input_args_with_default, op_run_args=op_run_args))
+            onnx_ops_symbolics_declare.append(PY_ONNX_OPS_SYMBOLIC_DECLARE.substitute(op_name=name))
+
+    fm.write_with_template(filename, filename, lambda: {
+        'onnx_ops_symbolics_define': onnx_ops_symbolics_define,
+        'onnx_ops_symbolics_declare': onnx_ops_symbolics_declare
+    })
+
+
 def load_signatures(
     native_functions: List[NativeFunction],
     *,
@@ -760,3 +848,9 @@ if __name__ == "__main__":
                                     template_dir=options.template_path, dry_run=False)
     create_python_device_bindings(file_device_manager, device_native_functions, 
                             lambda f: Variant.function in f.variants, 'torch_npu', 'torch_funcs.py', method=False)
+
+
+    file_onnx_manager=FileManager(install_dir=options.output_dir +"../../utils/", 
+                                    template_dir=options.template_path, dry_run=False)
+    create_python_onnx_ops_symbolics(file_device_manager, functions, 
+                            lambda f: Variant.function in f.variants, 'torch_npu', 'warpper_onnx_ops.py', method=False)
