@@ -105,6 +105,8 @@ namespace at_npu
       aclFormat format = ACL_FORMAT_ND;
       auto aclDesc = desc.Create(aclDataType, dims, format)
                          .SetPlacement(static_cast<aclMemType>(compileType))
+                         .SetFormat(format)
+                         .SetShape(dims)
                          .Get();
       int64_t numel = at::prod_intlist(dims);
       AclTensorBufferMaker buffer(tensor, numel);

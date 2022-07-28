@@ -76,6 +76,8 @@ namespace at_npu
       inline AclTensorDescMaker &Create(aclDataType dataType, aclFormat format)
       {
         desc = aclCreateTensorDesc(dataType, 0, nullptr, format);
+        aclSetTensorShape(desc, 0, nullptr);
+        aclSetTensorFormat(desc, format);
         return *this;
       }
 
@@ -91,8 +93,7 @@ namespace at_npu
         return *this;
       }
 
-      template <unsigned int N>
-      inline AclTensorDescMaker &SetShape(const c10::SmallVector<int64_t, N> &dims)
+      inline AclTensorDescMaker &SetShape(const c10::IntArrayRef& dims)
       {
         aclSetTensorShape(desc, dims.size(), dims.data());
         return *this;
