@@ -27,7 +27,7 @@ __all__ = [
     "memory_allocated", "max_memory_allocated", "memory_reserved", "max_memory_reserved",
     "memory_cached", "max_memory_cached", "memory_snapshot", "memory_summary",
     "Stream", "Event", "profiler", "set_option", "set_aoe", "profile", "prof_init",
-    "prof_start", "prof_stop", "prof_finalize",  "iteration_start", "iteration_end",
+    "prof_start", "prof_stop", "prof_finalize", "iteration_start", "iteration_end",
     "profileConfig", "_in_bad_fork", "set_compile_mode",
     "FloatTensor", "IntTensor", "DoubleTensor", "LongTensor", "ShortTensor", 
     "CharTensor", "ByteTensor", "HalfTensor", "set_mm_bmm_format_nd", "get_mm_bmm_format_nd",
@@ -52,7 +52,9 @@ from .memory import (_free_mutex, caching_allocator_alloc, caching_allocator_del
                      max_memory_allocated, memory_reserved, max_memory_reserved,
                      memory_cached, max_memory_cached, memory_snapshot, memory_summary)
 from .streams import Stream, Event
-from .graph import is_graph_mode, disable_graph_mode, enable_graph_mode, launch_graph
+from .graph import (is_graph_mode, disable_graph_mode, enable_graph_mode,
+                    launch_graph, enable_replay_graph_mode, disable_replay_graph_mode)
+from .replay_graph import make_replay_graph
 from . import profiler
 from .npu_frontend_enhance import (set_option, set_aoe, profile, prof_init,
             prof_start, prof_stop, prof_finalize, iteration_start, iteration_end, 
