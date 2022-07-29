@@ -188,7 +188,10 @@ OpCommand& OpCommand::AddHostTensorInput(const at::Tensor &tensor, CompileType c
 
 OpCommand& OpCommand::AddNoneTensor() {
   AclTensorDescMaker desc;
-  auto aclDesc = desc.Create(ACL_DT_UNDEFINED, ACL_FORMAT_UNDEFINED).Get();
+  auto aclDesc = desc.Create(ACL_DT_UNDEFINED, ACL_FORMAT_UNDEFINED)
+                     .SetFormat(ACL_FORMAT_UNDEFINED)
+                     .SetShape({})
+                     .Get();
   AclTensorBufferMaker buffer(nullptr, 0);
   aclCmd->AddInput(aclDesc, buffer.Get());
   return *this;
