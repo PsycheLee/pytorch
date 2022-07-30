@@ -34,5 +34,14 @@ class TestPadPackedSequence(TestCase):
         self.assertRtolEqual(cpu_out, npu_out.cpu())
         self.assertRtolEqual(cpu_lengths, npu_lengths.cpu())
 
+    def test_pad_packed_sequence_true(self):
+        data = torch.randn(6, 3, 16, dtype = torch.float32)
+        batch_sizes = torch.tensor([3, 3, 3, 2, 2, 1], dtype=torch.int64)
+        cpu_out, cpu_lengths = torch._pad_packed_sequence(data, batch_sizes, True, 0, 161)
+        npu_out, npu_lengths = torch._pad_packed_sequence(data.npu(), batch_sizes.npu(), True, 0, 161)
+        self.assertRtolEqual(cpu_out, npu_out.cpu())
+        self.assertRtolEqual(cpu_lengths, npu_lengths.cpu())
+
+
 if __name__ == "__main__":
     run_tests()
