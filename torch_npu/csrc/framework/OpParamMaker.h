@@ -91,7 +91,6 @@ namespace at_npu
         return *this;
       }
 
-      template <unsigned int N>
       inline AclTensorDescMaker &SetShape(const IntArrayRef &dims)
       {
         aclSetTensorShape(desc, dims.size(), dims.data());
