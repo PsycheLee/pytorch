@@ -1295,7 +1295,7 @@
 | 8    | torch.cuda.device_of                          | torch_npu.npu.device_of                          | 是             |
 | 9    | torch.cuda.get_device_capability              | torch_npu.npu.get_device_capability              | 否             |
 | 10   | torch.cuda.get_device_name                    | torch_npu.npu.get_device_name                    | 否             |
-| 11   | torch.cuda.get_device_properties              | torch_npu.npu.get_device_properties              | 是             |
+| 11   | torch.cuda.get_device_properties              | torch_npu.npu.get_device_properties              | 否             |
 | 12   | torch.cuda.get_gencode_flags                  | torch_npu.npu.get_gencode_flags                  | 是             |
 | 13   | torch.cuda.init                               | torch_npu.npu.init                               | 是             |
 | 14   | torch.cuda.ipc_collect                        | torch_npu.npu.ipc_collect                        | 否             |
