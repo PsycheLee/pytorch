@@ -34,6 +34,7 @@ from setuptools.command.install import install
 from setuptools import setup, distutils, Extension
 from setuptools.command.build_clib import build_clib
 from setuptools.command.egg_info import egg_info
+from torch.utils.cpp_extension import BuildExtension, CppExtension
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 VERSION = '1.8.1rc2'
@@ -143,7 +144,7 @@ def CppExtension(name, sources, *args, **kwargs):
     libraries.append('hccl')
     kwargs['libraries'] = libraries
     kwargs['language'] = 'c++'
-    return Extension(name, sources, *args, **kwargs)
+    return CppExtension(name, sources, *args, **kwargs)
 
 
 class Clean(distutils.command.clean.clean):
@@ -204,7 +205,7 @@ class CPPLibBuild(build_clib, object):
         subprocess.check_call(['make'] + build_args, cwd=build_type_dir, env=os.environ)
 
 
-class Build(build_ext, object):
+class Build(BuildExtension, object):
 
     def run(self):
         self.run_command('build_clib')
@@ -238,7 +239,12 @@ def get_src_py_and_dst():
         "torch_npu/csrc/core/npu/*.h",
         "torch_npu/csrc/core/npu/*/*.h",
         "torch_npu/csrc/aten/*.h",
-        "third_party/acl/inc/*/*.h"
+        "third_party/acl/inc/*/*.h",
+        "torch_npu/csrc/*.h",
+        "torch_npu/csrc/*/*.h",
+        "torch_npu/csrc/*/*/*.h",
+        "torch_npu/csrc/*/*/*/*.h",
+        "torch_npu/csrc/*/*/*/*/*.h"
     ]
     glob_header_files = []
     for regex_pattern in header_files:
