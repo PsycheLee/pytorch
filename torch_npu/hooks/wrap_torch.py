@@ -15,19 +15,40 @@
 
 
 import torch
+from .module import HOOKModule
 
+__all__ = ["wrap_torch_dirs_and_bind"]
 
-def wrap_add(*args, **kwargs):
-    torch._C._VariableFunctions.add(*args, *kwargs)
+_torch_dirs = ['relu', 'add', 'sub', 'sin', 'conv2d', 'sum', 'batch_norm']
 
+class HOOKTorchOP(object):
+    pass
 
-def wrap_sub(*args, **kwargs):
-    torch._C._VariableFunctions.sub(*args, *kwargs)
+class TorchOPTemplate(HOOKModule):
+    
+    def __init__(self, op_name):
+        self.op_name_ = op_name
+        self.prefix_op_name_ = str("torch_") + str(op_name) + str("_")
+        super().__init__()
 
+    def forward(self, *args, **kwargs):
+        return getattr(torch._C._VariableFunctionsClass, str(self.op_name_))(*args, **kwargs)
 
-def wrap_div(*args, **kwargs):
-    torch._C._VariableFunctions.div(*args, *kwargs)
+def wrap_torch_op(op_name):
+    def torch_op_template(*args, **kwargs):
+        return TorchOPTemplate(op_name)(*args, **kwargs)
+    return torch_op_template
 
+def add_torch_dirs_hook(torch_dirs):
+    torch_dirs_dict = {}
+    for op_name in torch_dirs:
+        assert op_name not in torch_dirs_dict.keys()
+        torch_dirs_dict[op_name] = wrap_torch_op(op_name)
+    return torch_dirs_dict
 
-def wrap_mul(*args, **kwargs):
-    torch._C._VariableFunctions.mul(*args, *kwargs)
+def wrap_torch_dirs_and_bind():
+    global _torch_dirs
+    torch_dirs_dict_ = add_torch_dirs_hook(_torch_dirs)
+    for key, value in torch_dirs_dict_.items():
+        setattr(HOOKTorchOP, "wrap_" + str(key), value)
+
