@@ -77,6 +77,28 @@ void GraphExecutor::RunGraph(
   }
 }
 
+void GraphExecutor::RunGraph(
+    uint32_t graph_id,
+    const std::vector<ge::Tensor>& inputs,
+    std::vector<ge::Tensor>& outputs) {
+  RECORD_HOST_FUNCTION("RunGraph", std::vector<c10::IValue>({}));
+  aclrtStream cal_stream =
+      const_cast<aclrtStream>(c10_npu::getCurrentNPUStream().stream());
+
+  auto start_time = std::chrono::steady_clock::now();
+  C10_NPU_CHECK(session_->RunGraphWithStreamAsync(graph_id,
+                                                  cal_stream,
+                                                  inputs,
+                                                  outputs));
+  auto duration = std::chrono::duration_cast<std::chrono::microseconds>(
+      std::chrono::steady_clock::now() - start_time);
+  if (verbose_) {
+    NPU_LOGI("RunGraph Time: duration = %.3f ms",static_cast<double>(duration.count()) *
+                                                 std::chrono::microseconds::period::num /
+                                                 std::chrono::milliseconds::period::den);
+  }
+}
+
 void GraphExecutor::ConstructAndExecuteGraph() {
   RECORD_HOST_FUNCTION("ConstructAndExecuteGraph", std::vector<c10::IValue>({}));
   auto ret = CheckDeviceIdAndInit();
@@ -92,6 +114,41 @@ void GraphExecutor::ConstructAndExecuteGraph() {
     return;
   }
 
+  bool is_cache_hit = false;
+  auto cur_graph_id = GetGraphIdDependOnCompileTypeAndCache(inputs, outputs, is_cache_hit);
+
+  size_t input_number = inputs.tensors.size();
+  size_t output_number = outputs.tensors.size();
+  if (verbose_) {
+    string is_cache = is_cache_hit ? "true" : "false";
+    NPU_LOGI("Using Graph Mode: current graph id = %u, cache hit = %s, input number = %zu, output number = %zu",
+             cur_graph_id, is_cache.c_str(), input_number, output_number);
+  }
+
+  // Release GIL to avoid deadlocks.
+  if (PyGILState_Check()) {
+    Py_BEGIN_ALLOW_THREADS
+    RunGraph(cur_graph_id, inputs, outputs);
+    Py_END_ALLOW_THREADS
+  } else {
+    RunGraph(cur_graph_id, inputs, outputs);
+  }
+
+  ScalarMemContext::GetContext().Reset();
+  ResetGraphOutputs();
+  if (!is_cache_hit) {
+    // Data of new graph maybe inputs of old graphs,
+    // GE will change its attr
+    // so we need to refresh it
+    RefreshGraphInputs();
+  }
+  ClearDataStore();
+  return;
+}
+
+uint32_t GraphExecutor::GetGraphIdDependOnCompileTypeAndCache(const CombinedInfo& inputs,
+                                                              CombinedInfo& outputs,
+                                                              bool& is_cache_hit) {
   uint32_t cur_graph_id = graph_id + 1;
   auto cached_graph_id = cacher_.GetCacheGraphId(
       inputs.hash_of_topo_and_attr,
@@ -111,34 +168,8 @@ void GraphExecutor::ConstructAndExecuteGraph() {
   } else {
     cur_graph_id = cached_graph_id.value();
   }
-
-  size_t input_number = inputs.tensors.size();
-  size_t output_number = outputs.tensors.size();
-  if (verbose_) {
-    string is_cache = cached_graph_id.has_value() ? "true" : "false";
-    NPU_LOGI("Using Graph Mode: current graph id = %u, cache hit = %s, input number = %zu, output number = %zu",
-             cur_graph_id, is_cache.c_str(), input_number, output_number);
-  }
-
-  // Release GIL to avoid deadlocks.
-  if (PyGILState_Check()) {
-    Py_BEGIN_ALLOW_THREADS
-    RunGraph(cur_graph_id, inputs, outputs);
-    Py_END_ALLOW_THREADS
-  } else {
-    RunGraph(cur_graph_id, inputs, outputs);
-  }
-
-  ScalarMemContext::GetContext().Reset();
-  ResetGraphOutputs();
-  if (!cached_graph_id.has_value()) {
-    // Data of new graph maybe inputs of old graphs,
-    // GE will change its attr
-    // so we need to refresh it
-    RefreshGraphInputs();
-  }
-  ClearDataStore();
-  return;
+  is_cache_hit = cached_graph_id.has_value();
+  return cur_graph_id;
 }
 
 void GraphExecutor::Init() {
@@ -287,6 +318,17 @@ CombinedInfo GraphExecutor::GetInputCombinedInfo() {
     hash_t shape_hash = GraphCache::GetTensorShapeHash(topo_hash, tensor_desc);
     input_infos.hash_of_shape.push_back(shape_hash);
   }
+
+  if (replay_graph_mode) {
+    for (size_t index = 0; index < input_storages.size(); ++index) {
+      torch_npu::NpuGraphDesc& graph_desc = 
+          torch_npu::NPUBridge::GetNpuStorageImpl(input_storages[index])->get_mutable_npu_graph_desc();
+      auto data_node = graph_desc.graph_value.GetDataNode();
+      if (data_node.value()->GetOpType() == kDataNodeType) {
+        input_infos.unique_ids.emplace_back(graph_desc.unique_id);
+      }
+    }
+  }
   return input_infos;
 }
 
@@ -322,6 +364,18 @@ CombinedInfo GraphExecutor::GetOutputCombinedInfo() {
 
     hash_t shape_hash = GraphCache::GetTensorShapeHash(topo_hash, tensor_desc);
     output_infos.hash_of_shape.push_back(shape_hash);
+  }
+
+  if (replay_graph_mode) {
+    for (size_t index = 0; index < output_storages.size(); ++index) {
+      const auto& output_storage = output_storages[index];
+      if (!(GraphUtils::IsTensorWithoutNode(output_storage) ||
+            GraphUtils::IsDataTensor(output_storage))) {
+        torch_npu::NpuGraphDesc& graph_desc = 
+            torch_npu::NPUBridge::GetNpuStorageImpl(output_storage)->get_mutable_npu_graph_desc();
+        output_infos.unique_ids.emplace_back(graph_desc.unique_id);
+      }
+    }
   }
   return output_infos;
 }

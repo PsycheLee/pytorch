@@ -26,6 +26,15 @@ def disable_graph_mode():
     torch_npu._C._npu_disable_graph_mode()
 
 
+def enable_replay_graph_mode(verbose=False):
+    torch_npu._C._npu_enable_replay_graph_mode(verbose)
+
+
+def disable_replay_graph_mode():
+    _lazy_init()
+    torch_npu._C._npu_disable_replay_graph_mode()
+
+
 def is_graph_mode() -> bool:
     return torch_npu._C._npu_is_graph_mode()
 
