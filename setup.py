@@ -34,7 +34,6 @@ from setuptools.command.install import install
 from setuptools import setup, distutils, Extension, find_packages
 from setuptools.command.build_clib import build_clib
 from setuptools.command.egg_info import egg_info
-from torch.utils.cpp_extension import BuildExtension, CppExtension
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 VERSION = '1.8.1rc2'
@@ -121,7 +120,7 @@ def build_stub(base_dir):
         sys.exit(1)
 
 
-def NpuExtension(name, sources, *args, **kwargs):
+def CppExtension(name, sources, *args, **kwargs):
     r'''
     Creates a :class:`setuptools.Extension` for C++.
     '''
@@ -144,7 +143,7 @@ def NpuExtension(name, sources, *args, **kwargs):
     libraries.append('hccl')
     kwargs['libraries'] = libraries
     kwargs['language'] = 'c++'
-    return CppExtension(name, sources, *args, **kwargs)
+    return Extension(name, sources, *args, **kwargs)
 
 
 class Clean(distutils.command.clean.clean):
@@ -205,7 +204,7 @@ class CPPLibBuild(build_clib, object):
         subprocess.check_call(['make'] + build_args, cwd=build_type_dir, env=os.environ)
 
 
-class Build(BuildExtension, object):
+class Build(build_ext, object):
 
     def run(self):
         self.run_command('build_clib')
@@ -342,7 +341,7 @@ setup(
         libraries=[('torch_npu', {'sources': list()})],
         package_dir={'': os.path.relpath(os.path.join(BASE_DIR, f"build/{get_build_type()}/packages"))},
         ext_modules=[
-            NpuExtension(
+            CppExtension(
                 'torch_npu._C',
                 sources=["torch_npu/csrc/InitNpuBindings.cpp"],
                 libraries=["torch_npu"],
