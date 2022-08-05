@@ -31,7 +31,7 @@ from distutils.version import LooseVersion
 from distutils.command.build_py import build_py
 from setuptools.command.build_ext import build_ext
 from setuptools.command.install import install
-from setuptools import setup, distutils, Extension
+from setuptools import setup, distutils, Extension, find_packages
 from setuptools.command.build_clib import build_clib
 from setuptools.command.egg_info import egg_info
 
@@ -238,7 +238,12 @@ def get_src_py_and_dst():
         "torch_npu/csrc/core/npu/*.h",
         "torch_npu/csrc/core/npu/*/*.h",
         "torch_npu/csrc/aten/*.h",
-        "third_party/acl/inc/*/*.h"
+        "third_party/acl/inc/*/*.h",
+        "torch_npu/csrc/*.h",
+        "torch_npu/csrc/*/*.h",
+        "torch_npu/csrc/*/*/*.h",
+        "torch_npu/csrc/*/*/*/*.h",
+        "torch_npu/csrc/*/*/*/*/*.h"
     ]
     glob_header_files = []
     for regex_pattern in header_files:
@@ -332,7 +337,7 @@ setup(
         version=VERSION,
         description='NPU bridge for PyTorch',
         url='https://gitee.com/ascend/pytorch',
-        packages=["torch_npu"],
+        packages=find_packages(exclude=('tools', 'tools.*')),
         libraries=[('torch_npu', {'sources': list()})],
         package_dir={'': os.path.relpath(os.path.join(BASE_DIR, f"build/{get_build_type()}/packages"))},
         ext_modules=[
