@@ -235,15 +235,7 @@ def get_src_py_and_dst():
         ret.append((src, dst))
 
     header_files = [
-        "torch_npu/csrc/core/npu/*.h",
-        "torch_npu/csrc/core/npu/*/*.h",
-        "torch_npu/csrc/aten/*.h",
-        "third_party/acl/inc/*/*.h",
-        "torch_npu/csrc/*.h",
-        "torch_npu/csrc/*/*.h",
-        "torch_npu/csrc/*/*/*.h",
-        "torch_npu/csrc/*/*/*/*.h",
-        "torch_npu/csrc/*/*/*/*/*.h"
+        "torch_npu/csrc/*/*"
     ]
     glob_header_files = []
     for regex_pattern in header_files:

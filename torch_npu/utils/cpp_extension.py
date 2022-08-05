@@ -17,6 +17,7 @@ import os
 import setuptools
 import torch.utils.cpp_extension as TorchExtension
 
+
 def NpuExtension(name, sources, *args, **kwargs):
     r'''
     Creates a :class:`setuptools.Extension` for C++.

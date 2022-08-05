@@ -19,10 +19,8 @@
 #include <ATen/Tensor.h>
 #include <c10/util/SmallVector.h>
 
-#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
 
 #endif // __PULGIN_NATIVE_CSRC_TYPES_H__
