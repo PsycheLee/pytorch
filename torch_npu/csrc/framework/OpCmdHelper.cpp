@@ -77,8 +77,7 @@ namespace at_npu
       aclDataType aclDataType =
           CalcuOpUtil::convert_to_acl_data_type(tensor.scalar_type());
       AclTensorDescMaker desc;
-      auto aclDesc =
-          desc.Create(aclDataType, ACL_FORMAT_ND).SetName(descName).Get();
+      auto aclDesc = desc.Create(aclDataType, ACL_FORMAT_ND).SetName(descName).Get();
       AclTensorBufferMaker buffer(tensor);
       auto aclBuff = buffer.Get();
       return std::tie(aclDesc, aclBuff);
@@ -105,6 +104,8 @@ namespace at_npu
       aclFormat format = ACL_FORMAT_ND;
       auto aclDesc = desc.Create(aclDataType, dims, format)
                          .SetPlacement(static_cast<aclMemType>(compileType))
+                         .SetFormat(format)
+                         .SetShape(dims)
                          .Get();
       int64_t numel = at::prod_intlist(dims);
       AclTensorBufferMaker buffer(tensor, numel);
