@@ -17,6 +17,7 @@
 import os
 import setuptools
 import torch.utils.cpp_extension as TorchExtension
+import torch_npu
 
 
 def NpuExtension(name, sources, *args, **kwargs):
@@ -44,7 +45,7 @@ def NpuExtension(name, sources, *args, **kwargs):
                     'build_ext': BuildExtension
                 })
     '''
-    import torch_npu
+
     torch_npu_dir = os.path.dirname(os.path.abspath(torch_npu.__file__))
     include_dirs = kwargs.get('include_dirs', [])    
     include_dirs.append(os.path.join(torch_npu_dir, 'include'))
