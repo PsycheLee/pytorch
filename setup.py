@@ -235,6 +235,7 @@ def get_src_py_and_dst():
         ret.append((src, dst))
 
     header_files = [
+        "third_party/acl/inc/*/*.h",
         "torch_npu/csrc/*/*"
     ]
     glob_header_files = []
