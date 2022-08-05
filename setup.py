@@ -31,7 +31,7 @@ from distutils.version import LooseVersion
 from distutils.command.build_py import build_py
 from setuptools.command.build_ext import build_ext
 from setuptools.command.install import install
-from setuptools import setup, distutils, Extension, find_packages
+from setuptools import setup, distutils, Extension
 from setuptools.command.build_clib import build_clib
 from setuptools.command.egg_info import egg_info
 
@@ -337,7 +337,7 @@ setup(
         version=VERSION,
         description='NPU bridge for PyTorch',
         url='https://gitee.com/ascend/pytorch',
-        packages=find_packages(exclude=('tools', 'tools.*')),
+        packages=["torch_npu"],
         libraries=[('torch_npu', {'sources': list()})],
         package_dir={'': os.path.relpath(os.path.join(BASE_DIR, f"build/{get_build_type()}/packages"))},
         ext_modules=[
