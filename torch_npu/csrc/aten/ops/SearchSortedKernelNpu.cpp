@@ -36,9 +36,9 @@ at::Tensor search_sorted_tensor(const at::Tensor& sorted_sequence, const at::Ten
 //Tensor_out
 at::Tensor& search_sorted_tensor_out(const at::Tensor& sorted_sequence, const at::Tensor& self, c10::optional<c10::ScalarType> dtype, c10::optional<bool> right, at::Tensor& result) {
   OpPreparation::CheckOut(
-    {self},
-    result,
-    self);
+      {self},
+      result,
+      self);
   search_sorted_out_npu_nocheck(sorted_sequence, self, right, result);
 
   return result;
@@ -46,9 +46,9 @@ at::Tensor& search_sorted_tensor_out(const at::Tensor& sorted_sequence, const at
 
 //Scalar
 at::Tensor& search_sorted_out_npu_nocheck(const at::Tensor& sorted_sequence, 
-                                                 const at::Scalar& self,
-                                                 c10::optional<bool> right,
-                                                 at::Tensor& result) {
+                                          const at::Scalar& self,
+                                          c10::optional<bool> right,
+                                          at::Tensor& result) {
   OpCommand cmd;
   cmd.Name("SearchSorted")
       .Input(sorted_sequence)
