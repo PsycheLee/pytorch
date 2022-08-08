@@ -61,7 +61,7 @@ at::Tensor& upsample_nearest1d_out_nocheck(
   // at::Tensor sizeDimInfo = at::from_blob(tmp_vector.data(), {output_size.size()}, at::kInt);
   // at::Tensor sizeTensor = CalcuOpUtil::copy_tensor_host_to_device(sizeDimInfo);
   OpCommand cmd;
-  cmd.Name("ResizeD")
+  cmd.Name("Resize")
       .Input(selfcp)
       .Output(result)
       .Attr("sizes", output_size)

@@ -36,41 +36,13 @@ void cummin_out_npu_nocheck (
 
 void NPUNativeFunctions::_cummin_helper(const at::Tensor& self, at::Tensor& values, at::Tensor& indices, int64_t dim) {   
   // process aicpu
-  if(self.scalar_type() == at::ScalarType::Long){
-    at::Tensor valuesTemp = OpPreparation::ApplyTensor(self);
-    at::Tensor indicesTemp = OpPreparation::ApplyTensor(self, self.options().dtype(at::kLong)); 
-    cummin_out_npu_nocheck(valuesTemp, indicesTemp, self, dim);
-    values.copy_(valuesTemp);
-    indices.copy_(indicesTemp);
-  } else {
-    // process aicore
-    int64_t firstDim = CalcuOpUtil::make_wrap_dim(0, self.dim());
-    if (dim != firstDim) {
-      c10::SmallVector<int64_t, SHAPE_SIZE> perm;
-      for (int64_t i = 0; i < self.dim(); i++) {
-        perm.emplace_back(i);
-      }
-      std::swap(perm[dim], perm[firstDim]);
-      
-      at::Tensor transposeSelf = NPUNativeFunctions::npu_transpose(self, perm, true);      
-      auto outputSize = transpose_npu_output_size(values, perm);      
-      at::Tensor transposeValue = OpPreparation::ApplyTensor(self, outputSize);
-      at::Tensor transposeIndices = OpPreparation::ApplyTensor(outputSize, self.options().dtype(at::kInt), self); 
-
-      cummin_out_npu_nocheck(transposeValue, transposeIndices, transposeSelf, firstDim);
-      // Indices must to be long
-      transposeIndices = transposeIndices.to(at::kLong);
-      NPUNativeFunctions::npu_transpose_out(transposeValue, perm, true, values);
-      NPUNativeFunctions::npu_transpose_out(transposeIndices, perm, true, indices);
-    } else {
-      at::Tensor valuesTemp = OpPreparation::ApplyTensor(self);
-      at::Tensor indicesTemp = OpPreparation::ApplyTensor(self, self.options().dtype(at::kInt)); 
-      cummin_out_npu_nocheck(valuesTemp, indicesTemp, self, dim);
-      indicesTemp = indicesTemp.to(at::kLong);
-      values.copy_(valuesTemp);
-      indices.copy_(indicesTemp);
-    }  
-  }     
+  at::Tensor valuesTemp = OpPreparation::ApplyTensor(self);
+  at::Tensor indicesTemp = OpPreparation::ApplyTensor(self, self.options().dtype(at::kInt)); 
+  cummin_out_npu_nocheck(valuesTemp, indicesTemp, self, dim);
+  indicesTemp = indicesTemp.to(at::kLong);
+  values.copy_(valuesTemp);
+  indices.copy_(indicesTemp);
 }
 
-}}
+}
+}
