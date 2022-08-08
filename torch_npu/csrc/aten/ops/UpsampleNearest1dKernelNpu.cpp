@@ -45,16 +45,30 @@ at::Tensor& upsample_nearest1d_out_nocheck(
     at::IntArrayRef output_size,
     c10::optional<double> scales,
     at::Tensor& result) {
+  c10::SmallVector<float, N> sc = {};
+  if (scales.has_value()) {
+    sc.push_back(scales.value());
+  } else {
+    float temp = float(output_size[0]) / float(self.size(3));
+    sc.push_back(temp);
+  }
+
+  vector<int> tmp_vector = {};
+  for (int i = 0; i < output_size.size(); i++) {
+    tmp_vector.emplace_back(output_size[i]);
+  }
+  at::Tensor sizeDimInfo = at::from_blob(tmp_vector.data(), {output_size.size()}, at::kInt);
+  at::Tensor sizeTensor = CalcuOpUtil::copy_tensor_host_to_device(sizeDimInfo);
   OpCommand cmd;
-  cmd.Name("UpsampleNearest1d")
+  cmd.Name("ResizeD")
       .Input(self)
       .Output(result)
-      .Attr("output_size", output_size);
-      if (scales.has_value()) {
-        cmd.Attr("scales", static_cast<float>(scales.value()));
-      }
-      cmd.Run();
-
+      .Attr("sizes", output_size)
+      .Attr("coordinate_transformation_mode", (string)"align_corners")
+      .Attr("cubic_coeff_a", (float)-0.75)
+      .Attr("mode", (string)"linear")
+      .Attr("scales", sc)
+      .Run();
   return result;
 }
 

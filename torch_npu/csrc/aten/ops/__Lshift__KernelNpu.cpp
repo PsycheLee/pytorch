@@ -24,11 +24,10 @@ at::Tensor& lshift_out_npu_nocheck(
     const at::Tensor& self,
     at::Scalar other,
     at::Tensor& result) {
-  at::Tensor otherBroadcast = at::empty(self.sizes(), self.options()).fill_(other); 	
   OpCommand cmd;  
   cmd.Name("LeftShift")
      .Input(self)
-     .Input(otherBroadcast)
+     .Input(other, self.scalar_type())
      .Output(result)
      .Run();
   return result;
