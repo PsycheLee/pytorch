@@ -46,10 +46,11 @@ at::Tensor& upsample_nearest1d_out_nocheck(
     c10::optional<double> scales,
     at::Tensor& result) {
   c10::SmallVector<float, N> sc = {};
+  at::Tensor selfcp = self.unsqueeze(2);
   if (scales.has_value()) {
     sc.push_back(scales.value());
   } else {
-    float temp = float(output_size[0]) / float(self.size(3));
+    float temp = float(output_size[0]) / float(selfcp.size(3));
     sc.push_back(temp);
   }
 
@@ -57,16 +58,16 @@ at::Tensor& upsample_nearest1d_out_nocheck(
   for (int i = 0; i < output_size.size(); i++) {
     tmp_vector.emplace_back(output_size[i]);
   }
-  at::Tensor sizeDimInfo = at::from_blob(tmp_vector.data(), {output_size.size()}, at::kInt);
-  at::Tensor sizeTensor = CalcuOpUtil::copy_tensor_host_to_device(sizeDimInfo);
+  // at::Tensor sizeDimInfo = at::from_blob(tmp_vector.data(), {output_size.size()}, at::kInt);
+  // at::Tensor sizeTensor = CalcuOpUtil::copy_tensor_host_to_device(sizeDimInfo);
   OpCommand cmd;
   cmd.Name("ResizeD")
-      .Input(self)
+      .Input(selfcp)
       .Output(result)
       .Attr("sizes", output_size)
       .Attr("coordinate_transformation_mode", (string)"align_corners")
       .Attr("cubic_coeff_a", (float)-0.75)
-      .Attr("mode", (string)"linear")
+      .Attr("mode", (string)"nearest")
       .Attr("scales", sc)
       .Run();
   return result;
