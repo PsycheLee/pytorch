@@ -240,7 +240,8 @@ def get_src_py_and_dst():
         "torch_npu/csrc/*/*/*.h",
         "torch_npu/csrc/*/*/*/*.h",
         "torch_npu/csrc/*/*/*/*/*.h",
-        "third_party/acl/inc/*/*.h"
+        "third_party/acl/inc/*/*.h",
+        "third_party/acl/inc/*/*/*.h"
     ]
     glob_header_files = []
     for regex_pattern in header_files:
