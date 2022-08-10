@@ -20,67 +20,42 @@
 
 namespace at_npu {
 namespace native {
+c10::SmallVector<int64_t, SIZE> upsample_nearest1d_npu_output_size(
+    const at::Tensor& input,
+    at::IntArrayRef output_size,
+    c10::optional<double> scales) {
+  c10::SmallVector<int64_t, SIZE> outputSize;
+  int64_t N = input.size(0);
+  int64_t C = input.size(1);
+  int64_t W;
+  int64_t Z = input.size(2);
 
-static inline void upsample_nearest1d_check(
-    const at::Tensor& self,
-    at::IntArrayRef output_size) {
-  TORCH_CHECK(
-      output_size.size() == 1,
-      "It is expected output_size equals to 1, but got size ",
-      output_size.size());
-
-  TORCH_CHECK(
-      (self.size(1) != 0 && self.size(2) != 0) && self.dim() == 3,
-      "Non-empty 3D data tensor expected but got a tensor with sizes ",
-      self.sizes());
-  
-  int64_t input_width = self.size(2);
-  int64_t output_width = output_size[0];
-  
-  TORCH_CHECK(
-      input_width > 0 && output_width > 0,
-      "Input and output sizes should be greater than 0, but got input (W: ",
-      input_width,
-      ") and output (W: ",
-      output_width,
-      ")");
+  if (output_size.size() != 0) {
+    W = output_size[0];
+  } else {
+    float temp_scales = (float)scales.value();
+    W = temp_scales * Z;
+  }
+  outputSize = {N, C, W};
+  return outputSize;
 }
 
 at::Tensor& upsample_nearest1d_out_nocheck(
     const at::Tensor& self,
     at::IntArrayRef output_size,
-    bool align_corners,
     c10::optional<double> scales,
     at::Tensor& result) {
-  upsample_nearest1d_check(self, output_size);
-
-  // Since only NCHW format input is currently supported, first convert the
-  // input self (3 dimensions) to 4 dimensions as the input of npu
-  at::Tensor selfcp = self.unsqueeze(2);
-
-  // to calculate the value of scale
-  c10::SmallVector<float, N> sc = {};
-  if (scales.has_value()) {
-    sc.push_back(scales.value());
-  } else {
-    float temp = float(output_size[0]) / float(selfcp.size(3));
-    sc.push_back(temp);
-  }
-
-  string coordinate_transformation_mode =
-      align_corners ? "align_corners" : "half_pixel";
-  
-  string mode = "linear";
-
   OpCommand cmd;
   cmd.Name("ResizeD")
-      .Input(selfcp)
+      .Input(self)
       .Output(result)
       .Attr("sizes", output_size)
-      .Attr("coordinate_transformation_mode", coordinate_transformation_mode)
-      .Attr("mode", mode)
-      .Attr("scales", sc)
-      .Run();
+      .Attr("coordinate_transformation_mode", (string)"align_corners")
+      .Attr("mode", (string)"nearest");
+      if (scales.has_value()) {
+        cmd.Attr("scales", static_cast<float>(scales.value()));
+      }
+      cmd.Run();
 
   return result;
 }
@@ -88,28 +63,36 @@ at::Tensor& upsample_nearest1d_out_nocheck(
 at::Tensor& NPUNativeFunctions::upsample_nearest1d_out(
     const at::Tensor& self,
     at::IntArrayRef output_size,
-    bool align_corners,
     c10::optional<double> scales,
     at::Tensor& result) {
-
-  // calculate the output size
-  auto outputSize = upsample_nearest1d_npu_output_size(
-      self, output_size, align_corners, scales);
+  c10::SmallVector<int64_t, SIZE> outputSize = upsample_nearest1d_npu_output_size(self, output_size, scales);
 
   OpPreparation::CheckOut(
       {self},
       result,
-      CalcuOpUtil::get_tensor_npu_format(self),
-      self.scalar_type(),
+      self,
       outputSize);
-
+  
   if (!NpuUtils::check_match(&result)) {
     at::Tensor contiguousResult = NpuUtils::format_contiguous(result);
-    at::Tensor newResult = upsample_nearest1d_out_nocheck(self, output_size, align_corners, scales, contiguousResult);
-    NpuUtils::format_fresh_view(result, newResult);
+    upsample_nearest1d_out_nocheck(self, output_size, scales, contiguousResult);
+    NpuUtils::format_fresh_view(result, contiguousResult);
   } else {
-    upsample_nearest1d_out_nocheck(self, output_size, align_corners, scales, result);
+    upsample_nearest1d_out_nocheck(self, output_size, scales, result);
   }
+
+  return result;
+}
+
+at::Tensor NPUNativeFunctions::upsample_nearest1d(
+    const at::Tensor& input,
+    c10::optional<at::IntArrayRef> output_size,
+    c10::optional<at::ArrayRef<double>> scale_factors) {
+  auto osize = CalcuOpUtil::compute_output_size(input.sizes(), output_size, scale_factors);
+  auto scales_w = CalcuOpUtil::get_scale_value(scale_factors, 0);
+  c10::SmallVector<int64_t, SIZE> outputSize = upsample_nearest1d_npu_output_size(input, osize, scales_w);
+  at::Tensor result = OpPreparation::ApplyTensor(input, outputSize);
+  upsample_nearest1d_out_nocheck(input, osize, scales_w, result);
 
   return result;
 }
@@ -117,42 +100,12 @@ at::Tensor& NPUNativeFunctions::upsample_nearest1d_out(
 at::Tensor NPUNativeFunctions::upsample_nearest1d(
     const at::Tensor& self,
     at::IntArrayRef output_size,
-    bool align_corners,
     c10::optional<double> scales) {
-  // calculate the output size
-  auto outputSize = upsample_nearest1d_npu_output_size(
-      self, output_size, align_corners, scales);
-  
-  // construct the output tensor of the NPU
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-      outputSize, self.options(), CalcuOpUtil::get_tensor_npu_format(self));
+  c10::SmallVector<int64_t, SIZE> outputSize = upsample_nearest1d_npu_output_size(self, output_size, scales);
+  at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
 
-  // calculate the output result of the NPU
-  upsample_nearest1d_out_nocheck(self, output_size, align_corners, scales, result);
-
+  upsample_nearest1d_out_nocheck(self, output_size, scales, result);
   return result;
 }
-
-at::Tensor NPUNativeFunctions::upsample_nearest1d(
-    const at::Tensor& self,
-    c10::optional<at::IntArrayRef> output_size,
-    bool align_corners,
-    c10::optional<at::ArrayRef<double>> scale_factors) {
-  auto osize = CalcuOpUtil::compute_output_size(self.sizes(), output_size, scale_factors);
-  auto scales_w = CalcuOpUtil::get_scale_value(scale_factors, 0);
-  // calculate the output size
-  auto outputSize = upsample_nearest1d_npu_output_size(
-      self, osize, align_corners, scales_w);
-  
-  // construct the output tensor of the NPU
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-      outputSize, self.options(), CalcuOpUtil::get_tensor_npu_format(self));
-
-  // calculate the output result of the NPU
-  upsample_nearest1d_out_nocheck(self, osize, align_corners, scales_w, result);
-
-  return result;
-}
-
 } // namespace native
 } // namespace at_npu
