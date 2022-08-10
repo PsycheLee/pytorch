@@ -13,12 +13,12 @@
 // limitations under the License.
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 
 namespace at_npu {
 namespace native {
 
-at::Tensor NPUNativeFunctions::one_hot(const at::Tensor& self, int64_t num_classes) {
+at::Tensor XLANativeFunctions::one_hot(const at::Tensor& self, int64_t num_classes) {
   at::Scalar on_value = 1;
   at::Scalar off_value = 0;
   int64_t axis = -1;

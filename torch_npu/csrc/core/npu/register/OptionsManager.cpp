@@ -18,7 +18,7 @@
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 
-namespace torch_npu {
+namespace c10_npu {
 namespace option {
 
 using namespace std;
@@ -38,15 +38,6 @@ bool OptionsManager::CheckCombinedOptimizerEnable() {
   }
   return (combined_optimize == 1);
 }
-
-bool OptionsManager::CheckTriCombinedOptimizerEnable() {
-  static int32_t tri_combined_optimize = -1;
-  if (tri_combined_optimize == -1) {
-    tri_combined_optimize = GetBoolTypeOption("TRI_COMBINED_ENABLE");
-  }
-  return (tri_combined_optimize == 1);
-}
-
 
 bool OptionsManager::CheckAclDumpDateEnable() {
   static int aclDumpDataEnable = -1;
@@ -77,6 +68,17 @@ bool OptionsManager::CheckUseNpuLogEnable() {
   }
 
   return (useNpuLog == 1);
+}
+
+bool OptionsManager::CheckScalarToHostMemEnable()
+{
+  static int32_t scalarToHostMemFlag = -1;
+  if (scalarToHostMemFlag == -1) {
+    // this env will be deleted when cann sets scalar input to data input
+    // whether in fuzzy compile or no fuzzy compile
+    scalarToHostMemFlag = GetBoolTypeOption("SCALAR_TO_HOST_MEM");
+  }
+  return (scalarToHostMemFlag == 1);
 }
 
 bool OptionsManager::CheckDynamicOptimizer(const char* op) {
@@ -112,15 +114,5 @@ bool OptionsManager::CheckDynamicOptimizer(const char* op) {
   return op_map[op];
 }
 
-bool OptionsManager::CheckScalarToHostMemEnable()
-{
-  static int32_t scalarToHostMemFlag = -1;
-  if (scalarToHostMemFlag == -1) {
-    // this env will be deleted when cann sets scalar input to data input
-    // whether in fuzzy compile or no fuzzy compile
-    scalarToHostMemFlag = GetBoolTypeOption("SCALAR_TO_HOST_MEM");
-  }
-  return (scalarToHostMemFlag == 1);
-}
 } // namespace option
-} // namespace torch_npu
+} // namespace c10_npu

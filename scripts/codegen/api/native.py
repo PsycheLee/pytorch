@@ -14,9 +14,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from typing import Union, Sequence, List, Optional
+
 from codegen.model import (Argument, FunctionSchema, Return,
-                           SelfArgument, TensorOptionsArguments, Type,
-                           assert_never)
+                           SelfArgument, TensorOptionsArguments, Type)
 
 from codegen.api.types import (ArgName, BaseCType, Binding,
                                ConstRefCType, NamedCType, CType, MutRefCType, ListCType,
@@ -24,8 +25,7 @@ from codegen.api.types import (ArgName, BaseCType, Binding,
                                deviceT, boolT, scalarTypeT)
 from codegen.api import cpp
 from codegen import local
-
-from typing import Union, Sequence, List, Optional
+from codegen.utils import assert_never
 
 # This file describes the translation of JIT schema to the native functions API.
 # This looks a lot like the C++ API (which makes historical sense, because the
@@ -36,13 +36,13 @@ from typing import Union, Sequence, List, Optional
 # (no translation is needed from dispatcher API to native API).
 
 def name(func: FunctionSchema) -> str:
-    func_name = str(func.name.name)
+    name = str(func.name.name)
     # TODO: delete this!
     if func.is_out_fn():
-        func_name += '_out'
+        name += '_out'
     if func.name.overload_name:
-        func_name += f'_{func.name.overload_name}'
-    return func_name
+        name += f'_{func.name.overload_name}'
+    return name
 
 def argumenttype_type(t: Type, *, mutable: bool, binds: ArgName) -> NamedCType:
     if str(t) == 'Tensor?':

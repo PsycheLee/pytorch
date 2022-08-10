@@ -14,11 +14,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from typing import List, Optional, Union
+
 import itertools
-from typing_extensions import Literal
-from dataclasses import dataclass
 import textwrap
+
+from dataclasses import dataclass
+from typing import List, Optional, Union
+from typing_extensions import Literal
 
 from codegen.context import method_with_native_function, native_function_manager
 from codegen.utils import Target, map_maybe
@@ -37,6 +39,28 @@ import codegen.api.structured as structured
 from codegen.api.translate import translate
 from codegen.selective_build.selector import SelectiveBuilder
 
+
+def gen_registration_headers(
+        backend_index: BackendIndex,
+        per_operator_headers: bool,
+) -> List[str]:
+    if per_operator_headers:
+        headers = ["#include <ATen/ops/as_strided_native.h>"]
+    else:
+        headers = ["#include <ATen/NativeFunctions.h>"]
+
+    if backend_index.dispatch_key in (DispatchKey.CPU, DispatchKey.Meta):
+        headers.append("#include <ATen/EmptyTensor.h>")
+    elif backend_index.dispatch_key == DispatchKey.CUDA:
+        headers.append("#include <ATen/cuda/EmptyTensor.h>")
+    elif per_operator_headers:
+        headers += [
+            "#include <ATen/ops/empty.h>",
+            "#include <ATen/ops/empty_strided.h>"]
+    else:
+        headers.append("#include <ATen/Functions.h>")
+
+    return headers
 
 def gen_create_out_helper(backend_index: BackendIndex) -> List[str]:
     if backend_index.dispatch_key == DispatchKey.Meta:
@@ -364,6 +388,7 @@ return {sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), si
                     device_check = RegisterDispatchKey.gen_device_check(f.device_check, list(device_check_args), name)
 
                 device_guard = "// DeviceGuard omitted"  # default
+                # record_func_def = "torch_npu::profiler::NPURecordFunction guard;"
                 if f.device_guard and is_cuda_dispatch_key(self.backend_index.dispatch_key):
                     has_tensor_options = any(isinstance(a.argument, TensorOptionsArguments) for a in args)
                     if has_tensor_options:
@@ -605,7 +630,8 @@ return {sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), si
                     f.func.arguments.out,
                     f.func.arguments.flat_positional
                 )
-                sig_body.append(RegisterDispatchKey.gen_device_check(f.device_check, list(device_check_args), sig.name()))
+                sig_body.append(
+                    RegisterDispatchKey.gen_device_check(f.device_check, list(device_check_args), sig.name()))
 
             if k is SchemaKind.functional:
                 sig_body.append(f"{class_name} op;")

@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -19,8 +19,9 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
-
-#include <c10d/frontend.hpp>
+#include <c10d/ProcessGroup.hpp>
+#include <c10d/Store.hpp>
+// #include <c10d/frontend.hpp>
 #include <c10d/Utils.hpp>
 
 #include "third_party/hccl/inc/hccl/hccl.h"
@@ -68,6 +69,7 @@ constexpr const char* HCCL_BLOCKING_WAIT = "HCCL_BLOCKING_WAIT";
 //   work->wait()
 //
 //   // Now continue on other work in the current stream.
+
 class ProcessGroupHCCL : public c10d::ProcessGroup {
 public:
   class WorkHCCL : public c10d::ProcessGroup::Work {
@@ -102,7 +104,7 @@ public:
     std::vector<at::Device> devices_;
 
     // The NPU events tracking this work item on multiple NPU devices
-    std::vector<at::npu::NPUEvent> npuEvents_;
+    std::vector<c10_npu::NPUEvent> npuEvents_;
 
     // The HCCL communicators used for this work item.
     std::vector<std::shared_ptr<HCCLComm>> hcclComms_;
@@ -184,6 +186,9 @@ public:
 
   virtual ~ProcessGroupHCCL();
 
+  const std::string getBackendName() const {
+      return "undefined"
+  }
   c10::intrusive_ptr<c10d::ProcessGroup::Work> broadcast(
       std::vector<at::Tensor>& tensors,
       const c10d::BroadcastOptions& opts = c10d::BroadcastOptions()) override;
@@ -206,7 +211,7 @@ public:
       std::vector<at::Tensor>& inputTensors,
       const c10d::AllgatherOptions& opts = c10d::AllgatherOptions()) override;
 
-  c10::intrusive_ptr<c10d::ProcessGroup::Work> allgather_base(
+  c10::intrusive_ptr<c10d::ProcessGroup::Work> _allgather_base(
       at::Tensor& outputbuffer,
       at::Tensor& inputbuffer,
       const c10d::AllgatherOptions& opts = c10d::AllgatherOptions()) override;
@@ -312,14 +317,14 @@ protected:
   std::mutex watchdogCVMutex_;
 
   // The NPU steams used by NCCL kernels
-  std::unordered_map<std::string, std::vector<c10::npu::NPUStream>>
+  std::unordered_map<std::string, std::vector<c10_npu::NPUStream>>
       hcclStreams_;
 
   // The NPU events used to sync HCCL streams
-  std::unordered_map<std::string, std::vector<at::npu::NPUEvent>> hcclEvents_;
+  std::unordered_map<std::string, std::vector<c10_npu::NPUEvent>> hcclEvents_;
 
   // The NPU events used to control task rate to protect streams
-  std::unordered_map<std::string, std::vector<at::npu::NPUEvent>>
+  std::unordered_map<std::string, std::vector<c10_npu::NPUEvent>>
       rateCtrlEvents_;
   std::unordered_map<std::string, std::vector<uint64_t>> collectiveCnts_;
 
@@ -353,8 +358,7 @@ protected:
   // Timeout for operations. This is only used when blockingWait_ is enabled.
   std::chrono::milliseconds opTimeout_;
 
-  // Temporarily not implemented
-  // std::unordered_set<std::string> abortedComms_;
+  // Temporarily not implemented: std::unordered_set<std::string> abortedComms_;
 
 private:
   // Helper that encapsulates work shared across all collective communication

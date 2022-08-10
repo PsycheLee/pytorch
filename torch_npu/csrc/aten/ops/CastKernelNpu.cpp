@@ -16,7 +16,7 @@
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 
 namespace at_npu
 {
@@ -37,7 +37,7 @@ namespace at_npu
       }
     } // namespace
 
-    at::Tensor NPUNativeFunctions::npu_dtype_cast(const at::Tensor &self, at::ScalarType dtype)
+    at::Tensor XLANativeFunctions::npu_dtype_cast(const at::Tensor &self, at::ScalarType dtype)
     {
       if (self.dtype() == dtype)
       {
@@ -56,7 +56,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor &NPUNativeFunctions::npu_dtype_cast_(at::Tensor &self, const at::Tensor &src)
+    at::Tensor &XLANativeFunctions::npu_dtype_cast_(at::Tensor &self, const at::Tensor &src)
     {
       if (self.dtype() == src.dtype())
       {

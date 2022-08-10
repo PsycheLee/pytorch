@@ -15,14 +15,14 @@
 // limitations under the License.
 
 
-#include <c10/npu/NPUStream.h>
+#include "torch_npu/csrc/core/npu/NPUStream.h"
 #include <third_party/acl/inc/acl/acl_prof.h>
 #include <mutex>
 #include "torch_npu/csrc/profiler/e2e_profiler.h"
 #include "torch_npu/csrc/framework/interface/MsProfilerInterface.h"
 #include "torch_npu/csrc/framework/interface/AclInterface.h"
 
-namespace torch_npu { 
+namespace torch_npu {
 namespace profiler {
 
 aclprofConfig* local_profCfg = nullptr;
@@ -43,11 +43,11 @@ void checkProfilerRet(aclError ret, const std::string message) {
 void initMsPorf(const std::string dump_path, uint64_t npu_event,
     uint64_t aicore_metrics) {
   // to init MsProf, there are 4 steps:
-  // 1. create profile config, configure option, 
-  //    such as type of aicore metrics and 
+  // 1. create profile config, configure option,
+  //    such as type of aicore metrics and
   //    which modules(ACL, TASK, AICORE, AICORE, L2CACHE) need profiling
   // 2. set msprof switch to be true and set profiling result path.
-  // 3. create `stamp` used to record time info.  
+  // 3. create `stamp` used to record time info.
   // 4. configure the option of `stamp`.
 
   int deviceIndex = 0;
@@ -71,7 +71,7 @@ void initMsPorf(const std::string dump_path, uint64_t npu_event,
     (void)at_npu::native::AclProfilingFinalize();
     return;
   }
-  c10::npu::npuSynchronizeDevice();
+  c10_npu::npuSynchronizeDevice();
   ret  = at_npu::native::AclProfilingInit(dump_path.c_str(), dump_path.length());
   if (ret != ACL_ERROR_NONE) {
     NPU_LOGE("In npu e2e profiling, AclProfilingInit failed.");
@@ -89,24 +89,26 @@ void initMsPorf(const std::string dump_path, uint64_t npu_event,
 }
 
 void pushStartTime(at::RecordFunction& fn) {
-  fn.local_stamp_ = at_npu::native::AclprofCreateStamp();
-  if (fn.local_stamp_  == nullptr) {
+  auto local_stamp_ = at_npu::native::AclprofCreateStamp();
+  if (local_stamp_  == nullptr) {
     NPU_LOGE("In npu e2e profiling, aclprofCreateStamp failed, created stamp is nullptr.");
     return;
   }
   auto ret = at_npu::native::AclprofSetStampTraceMessage(
-      fn.local_stamp_, fn.name().str(), strlen(fn.name().str()));
+      local_stamp_, fn.name(), strlen(fn.name())));
   checkProfilerRet(ret, "In npu e2e profiling, AclprofSetStampTraceMessage set failed.");
-
-  ret = at_npu::native::AclprofRangeStart(fn.local_stamp_, &fn.local_rangeId_);
+  uint32_t range_id_ = 0;
+  ret = at_npu::native::AclprofRangeStart(local_stamp_, &range_id_);
   checkProfilerRet(ret, "In npu e2e profiling, AclprofRangeStart failed.");
+  fn.setHandle((uint64_t)range_id_);
+  fn.setForwardThreadId((uint64_t)local_stamp_);
 }
 
-void popEndTime(at::RecordFunction& fn) {
-  auto ret = at_npu::native::AclprofRangeStop(fn.local_rangeId_);
+void popEndTime(const at::RecordFunction& fn) {
+  auto ret = at_npu::native::AclprofRangeStop((uint32_t)fn.handle());
   checkProfilerRet(ret, "In npu e2e profiling, AclprofRangeStop failed.");
 
-  at_npu::native::AclprofDestroyStamp(fn.local_stamp_);
+  at_npu::native::AclprofDestroyStamp((void*)fn.forwardThreadId());
 }
 
 void init_e2e_profiler(const std::string dump_path, uint64_t npu_event,
@@ -114,17 +116,17 @@ void init_e2e_profiler(const std::string dump_path, uint64_t npu_event,
 
   initMsPorf(dump_path, npu_event, aicore_metrics);
   auto handle = at::addThreadLocalCallback(at::RecordFunctionCallback(
-      [](at::RecordFunction& fn) -> std::unique_ptr<at::ObserverContext> {
-        torch_npu::profiler::pushStartTime(fn);
+      [](const at::RecordFunction& fn) -> std::unique_ptr<at::ObserverContext> {
+        // torch_npu::profiler::pushStartTime(const_cast<at::RecordFunction&>(fn));
         return nullptr;
       },
-      [](at::RecordFunction& fn, at::ObserverContext*) {
-        torch_npu::profiler::popEndTime(fn);
+      [](const at::RecordFunction& fn, at::ObserverContext*) {
+        // torch_npu::profiler::popEndTime(fn);
       }));
 }
 
 void finalize_e2e_profiler() {
-  c10::npu::npuSynchronizeDevice();
+  c10_npu::npuSynchronizeDevice();
   auto ret = at_npu::native::AclProfilingStop(local_profCfg);
   if (ret) {
     NPU_LOGE("In npu e2e profiling, AclProfStop fail, error code: %d", ret);

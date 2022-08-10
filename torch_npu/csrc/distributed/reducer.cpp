@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -31,15 +31,17 @@
 #include <torch/csrc/utils/memory.h>
 
 #include "torch_npu/csrc/distributed/reducer.hpp"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
+#include "torch_npu/csrc/core/NPUBridge.h"
+#include "torch_npu/csrc/core/NPUStorageImpl.h"
 
 namespace c10d_npu {
 namespace {
 
 
 int64_t physical_numel(at::Tensor self){
-  auto sizes = self.storage().unsafeGetStorageImpl()->npu_desc_.storage_sizes_;
+  auto sizes = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_.storage_sizes_;
   int64_t n = 1;
   for (auto s : sizes) {
     n *= s;
@@ -204,10 +206,10 @@ Reducer::Reducer(
         at::TensorOptions options;
         options = options.dtype(at::kInt);
 
-        if (replicas_[i][0].is_npu()) {
+        if (at_npu::key::isDeviceTensor(replicas_[i][0])) {
           at::DeviceGuard g(replicas_[i][0].device());
           local_used_maps_[i] = at::zeros(
-              {static_cast<long>(variable_count)}, options.pinned_memory(true));
+              {static_cast<long>(variable_count)}, options).pin_memory();
         } else {
           local_used_maps_[i] =
               at::zeros({static_cast<long>(variable_count)}, options);
@@ -408,9 +410,9 @@ void Reducer::copy_grad_to_bucket(
   if (comm_hook_ == nullptr) {
     // imitates wrapped_scalar_tensor in ATen/native/BinaryOps.cpp
     // Divides while copying into the bucket view.
-    at_npu::native::NPUNativeFunctions::copy_memory_(bucket_view, grad.mul(float(1.) / divFactor_), true);
+    at_npu::native::XLANativeFunctions::copy_memory_(bucket_view, grad.mul(float(1.) / divFactor_), true);
   } else {
-    at_npu::native::NPUNativeFunctions::copy_memory_(bucket_view, grad, true);
+    at_npu::native::XLANativeFunctions::copy_memory_(bucket_view, grad, true);
   }
 }
 
@@ -441,10 +443,10 @@ void Reducer::mark_variable_ready_dense(VariableIndex index) {
       // previous iterations, no copy is needed.
       if (!grad.is_alias_of(bucket_view)) {
         // make sure grad has the same format as variable
-        if (grad.storage().unsafeGetStorageImpl()->npu_desc_.npu_format_ !=
-              variable.storage().unsafeGetStorageImpl()->npu_desc_.npu_format_) {
-          grad = at_npu::native::NPUNativeFunctions::npu_format_cast(grad,
-              variable.storage().unsafeGetStorageImpl()->npu_desc_.npu_format_);
+        if (torch_npu::NPUBridge::GetNpuStorageImpl(grad)->npu_desc_.npu_format_ !=
+              torch_npu::NPUBridge::GetNpuStorageImpl(variable)->npu_desc_.npu_format_) {
+          grad = at_npu::native::XLANativeFunctions::npu_format_cast(grad,
+              torch_npu::NPUBridge::GetNpuStorageImpl(variable)->npu_desc_.npu_format_);
         }
         this->copy_grad_to_bucket(grad, bucket_view);
         if (gradient_as_bucket_view_) {
@@ -1076,10 +1078,10 @@ void Reducer::copy_bucket_to_grad(
         // (see torch/csrc/grad/AccumulateGrad.h)
         grad = at_npu::native::OpPreparation::ApplyTensorWithFormat(
             variable.sizes(), bucket_view.options(),
-            variable.storage().unsafeGetStorageImpl()->npu_desc_.npu_format_);
-        at_npu::native::NPUNativeFunctions::copy_memory_(grad, bucket_view, true);
+            torch_npu::NPUBridge::GetNpuStorageImpl(variable)->npu_desc_.npu_format_);
+        at_npu::native::XLANativeFunctions::copy_memory_(grad, bucket_view, true);
       } else {
-        at_npu::native::NPUNativeFunctions::copy_memory_(grad, bucket_view, true);
+        at_npu::native::XLANativeFunctions::copy_memory_(grad, bucket_view, true);
       }
       // The grad is modified and needs to be written back.
       return true;
@@ -1578,7 +1580,7 @@ std::vector<std::vector<size_t>> compute_bucket_assignment_by_size(
     auto key = BucketKey(tensor.scalar_type(), tensor.device());
     auto& bucket = buckets[key];
     bucket.indices.push_back(tensor_index);
-    bucket.size += tensor.numel() * tensor.element_size();
+    bucket.size += physical_numel(tensor) * tensor.element_size();
 
     // Initialize bucket size limit iterator if necessary.
     if (bucket_size_limit_iterators.count(key) == 0) {

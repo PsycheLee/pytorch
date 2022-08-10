@@ -19,11 +19,13 @@ from collections import defaultdict
 from typing import Dict, List
 
 import torch
-import torch_npu
 import torch.distributed as dist
-from torch._six import container_abcs
-from torch.cuda.amp.grad_scaler import _MultiDeviceReplicator, OptState, \
-    _refresh_per_optimizer_state, GradScaler
+import collections.abc as container_abcs
+from torch.cuda.amp.grad_scaler import _MultiDeviceReplicator, OptState, _refresh_per_optimizer_state
+from torch.cuda.amp.grad_scaler import GradScaler as Cuda_GradScaler
+
+import torch_npu
+from torch_npu.npu import get_npu_overflow_flag, clear_npu_overflow_flag
 from .common import amp_definitely_not_available
 
 
@@ -37,9 +39,9 @@ class _NpuMultiDeviceReplicator(_MultiDeviceReplicator):
         self._per_device_tensors: Dict[torch.device, torch.Tensor] = {}
 
 
-class NpuGradScaler(GradScaler):
+class GradScaler(Cuda_GradScaler):
     """
-    An instance ``scaler`` of :class:`NpuGradScaler` helps perform the steps of gradient scaling
+    An instance ``scaler`` of :class:`GradScaler` helps perform the steps of gradient scaling
     conveniently.
 
     * ``scaler.scale(loss)`` multiplies a given loss by ``scaler``'s current scale factor.
@@ -48,8 +50,8 @@ class NpuGradScaler(GradScaler):
 
     Example::
 
-        # Creates a NpuGradScaler once at the beginning of training.
-        scaler = NpuGradScaler()
+        # Creates a GradScaler once at the beginning of training.
+        scaler = GradScaler()
 
         for epoch in epochs:
             for input, target in data:
@@ -110,7 +112,7 @@ class NpuGradScaler(GradScaler):
                  dynamic=True,
                  enabled=True):
         if enabled and amp_definitely_not_available():
-            warnings.warn("torch_npu.amp.NpuGradScaler is enabled, but NPU is not available.  Disabling.")
+            warnings.warn("torch_npu.amp.GradScaler is enabled, but NPU is not available.  Disabling.")
             self._enabled = False
         else:
             self._enabled = enabled
@@ -135,7 +137,7 @@ class NpuGradScaler(GradScaler):
             self._dist_initialized = False
             self._dist_overflow_count = None
 
-        print("NpuGradScaler options are:")
+        print("GradScaler options are:")
         print("{:22} : {}".format("init_scale", init_scale))
         print("{:22} : {}".format("growth_factor", growth_factor))
         print("{:22} : {}".format("backoff_factor", backoff_factor))
@@ -157,7 +159,7 @@ class NpuGradScaler(GradScaler):
         """
         Multiplies ('scales') a tensor or list of tensors by the scale factor.
 
-        Returns scaled outputs.  If this instance of :class:`NpuGradScaler` is not enabled, outputs are returned
+        Returns scaled outputs.  If this instance of :class:`GradScaler` is not enabled, outputs are returned
         unmodified.
 
         Args:
@@ -171,7 +173,7 @@ class NpuGradScaler(GradScaler):
             assert self._dist_overflow_count is not None
 
         if self._dynamic and not self._clear_overflow_flag:
-            NpuGradScaler.clear_npu_overflow_flag()
+            clear_npu_overflow_flag()
             self._clear_overflow_flag = True
 
         # Short-circuit for the common case.
@@ -214,31 +216,35 @@ class NpuGradScaler(GradScaler):
 
         # https://stackoverflow.com/questions/5029934/defaultdict-of-defaultdict
         # Google says mypy struggles with defaultdicts type annotations.
+        def unscale(group, inv_scale, allow_fp16):
+            for param in group["params"]:
+                if param.grad is None:
+                    continue
+                if (not allow_fp16) and param.grad.dtype == torch.float16:
+                    raise ValueError("Attempting to unscale FP16 gradients.")
+                if param.grad.is_sparse:
+                    # is_coalesced() == False means the sparse grad has values with duplicate indices.
+                    # coalesce() deduplicates indices and adds all values that have the same index.
+                    # For scaled fp16 values, there's a good chance coalescing will cause overflow,
+                    # so we should check the coalesced _values().
+                    if param.grad.dtype is torch.float16:
+                        param.grad = param.grad.coalesce()
+                    to_unscale = param.grad._values()
+                else:
+                    to_unscale = param.grad
+                to_unscale.mul_(inv_scale)
+
         with torch.no_grad():
             if self._dynamic:
-                self._has_overflow = NpuGradScaler.get_npu_overflow_flag()
+                self._has_overflow = get_npu_overflow_flag()
             self._sync_dist_overflow_count()
             per_device_found_inf_tensor = per_device_found_inf.get(found_inf.device)
-            if not self._has_overflow:
-                for group in optimizer.param_groups:
-                    for param in group["params"]:
-                        if param.grad is None:
-                            continue
-                        if (not allow_fp16) and param.grad.dtype == torch.float16:
-                            raise ValueError("Attempting to unscale FP16 gradients.")
-                        if param.grad.is_sparse:
-                            # is_coalesced() == False means the sparse grad has values with duplicate indices.
-                            # coalesce() deduplicates indices and adds all values that have the same index.
-                            # For scaled fp16 values, there's a good chance coalescing will cause overflow,
-                            # so we should check the coalesced _values().
-                            if param.grad.dtype is torch.float16:
-                                param.grad = param.grad.coalesce()
-                            to_unscale = param.grad._values()
-                        else:
-                            to_unscale = param.grad
-                        to_unscale.mul_(inv_scale)
-            else:
+            if self._has_overflow:
                 per_device_found_inf_tensor.add_(1)
+                return per_device_found_inf._per_device_tensors
+
+            for group in optimizer.param_groups:   
+                unscale(group, inv_scale, allow_fp16)
 
         return per_device_found_inf._per_device_tensors
 
@@ -343,7 +349,7 @@ class NpuGradScaler(GradScaler):
         self._clear_overflow_flag = False
 
     def state_dict(self):
-        state = super(NpuGradScaler, self).state_dict()
+        state = super(GradScaler, self).state_dict()
         if self._enabled:
             state["dynamic"] = self._dynamic
         return state
@@ -354,24 +360,10 @@ class NpuGradScaler(GradScaler):
 
         if len(state_dict) == 0:
             raise RuntimeError("The source state dict is empty, possibly because it was saved "
-                               "from a disabled instance of NpuGradScaler.")
+                               "from a disabled instance of GradScaler.")
 
-        super(NpuGradScaler, self).load_state_dict(state_dict)
+        super(GradScaler, self).load_state_dict(state_dict)
         self._dynamic = state_dict["dynamic"]
-
-    @staticmethod
-    def get_npu_overflow_flag():
-        float_status = torch.zeros(8).npu()
-        result = torch_npu.npu_get_float_status(float_status)
-        if (float_status.cpu()[0] != 0):
-            return True
-        else:
-            return False
-
-    @staticmethod
-    def clear_npu_overflow_flag():
-        float_status = torch.zeros(8).npu()
-        result = torch_npu.npu_clear_float_status(float_status)
 
     def _sync_dist_overflow_count(self):
         if self._dynamic and self._dist_initialized:

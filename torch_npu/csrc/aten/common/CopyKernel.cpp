@@ -15,20 +15,19 @@
 // limitations under the License.
 
 #include <ATen/ATen.h>
-#include <ATen/npu/Exceptions.h>
-#include <c10/npu/NPUGuard.h>
+#include <c10/util/Exception.h>
+#include "torch_npu/csrc/core/npu/NPUGuard.h"
 
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
 #include "torch_npu/csrc/framework/FormatHelper.h"
 #include "torch_npu/csrc/framework/StorageDescHelper.h"
-#include "torch_npu/csrc/framework/utils/OpTemplate.h"
 #include "torch_npu/csrc/framework/graph/util/GraphModeGuard.h"
 #include "torch_npu/csrc/aten/common/FormatCastHelper.h"
 #include "torch_npu/csrc/aten/common/InnerNpuNativeFunction.h"
 #include "torch_npu/csrc/core/npu/THNPUCachingHostAllocator.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
+#include "torch_npu/csrc/core/npu/NPURunMode.h"
 
 namespace at_npu {
 namespace native {
@@ -64,42 +63,7 @@ void copy_d2d_last_method(
     bool same_type,
     bool non_blocking) {
   // general copy method but Low performance
-  RECORD_FUNCTION("d2dCopyWithPTCopy", std::vector<c10::IValue>({src}));
   copy_kernel_npu(self, src, non_blocking);
-}
-
-// the dst and src are same format now
-// the dst and src are base format now
-// the dst and src maybe non-contiguous
-void copy_d2d_dtype_baseformat(
-    at::Tensor& self,
-    const at::Tensor& src,
-    bool non_blocking) {
-  if (!self.is_contiguous()) {
-    // Contiguous/discontiguous source tensor copy to discontiguous self tensor
-    return copy_d2d_last_method(self, src, true, non_blocking);
-  }
-
-  if (!src.is_contiguous()) {
-    // Discontiguous source tensor copy to contiguous self tensor
-    if (TransContiguous::ContiguousOptimizeWithBaseFormat(self, src)) {
-      // Optimized trans-contiguous method
-      return;
-    } else {
-      // General trans-contiguous method
-      NPUNativeFunctions::npu_stride_copy_out(src, src.sizes(), src.strides(), src.storage_offset(), self);
-      return;
-    }
-  } else {
-    // Contiguous source tensor copy to contiguous self tensor
-    int64_t numel = self.numel();
-    if (numel == src.numel()) {
-      RECORD_FUNCTION("d2dCopyAsync", std::vector<c10::IValue>({src}));
-      NPU_LOGD("copy contiguous tensor inside device");
-      return copy_d2d_by_memcpy(self, src, numel);
-    }
-  }
-  copy_d2d_last_method(self, src, true, non_blocking);
 }
 
 // the dst and src are same format now
@@ -121,7 +85,7 @@ void copy_d2d_dtype_format(at::Tensor& self, const at::Tensor& src, bool non_blo
     at::Tensor src_4D = FormatCastHelper::ApplyBaseFormatTensorBy(src);
     at::Tensor dst_4D = FormatCastHelper::ApplyBaseFormatTensorBy(self);
     copy_d2d_dtype_baseformat(dst_4D, src_4D, non_blocking);
-    NPUNativeFunctions::npu_format_cast_(self, dst_4D);
+    XLANativeFunctions::npu_format_cast_(self, dst_4D);
     return;
   }
   copy_d2d_dtype_baseformat(self, src, non_blocking);
@@ -129,7 +93,7 @@ void copy_d2d_dtype_format(at::Tensor& self, const at::Tensor& src, bool non_blo
 
 void copy_d2d(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
   if (self.dtype() != src.dtype()) {
-    NPUNativeFunctions::npu_dtype_cast_(self, src); // npu_dtype_cast_ will call copy function.
+    XLANativeFunctions::npu_dtype_cast_(self, src); // npu_dtype_cast_ will call copy function.
     return;
   }
   copy_d2d_dtype(self, src, non_blocking);
@@ -146,14 +110,13 @@ void copy_between_host_and_device(
   void* dst_ptr = dst.data_ptr();
   void* src_ptr = src.data_ptr();
   int64_t nbytes = dst.numel() * dst.element_size();
-  c10::npu::NPUStream stream = c10::npu::getCurrentNPUStream();
-  AT_NPU_CHECK(
-      aclrtMemcpyAsync(dst_ptr, nbytes, src_ptr, nbytes, kind, stream));
+  c10_npu::NPUStream stream = c10_npu::getCurrentNPUStream();
+  C10_NPU_CHECK(aclrtMemcpyAsync(dst_ptr, nbytes, src_ptr, nbytes, kind, stream));
 
   if (non_blocking) {
     NPU_LOGD("non_blocking copy without StreamSynchronize.");
-    void* ptr = dst.is_npu() ? src_ptr : dst_ptr;
-    AT_NPU_CHECK(THNPUCachingHostAllocator_recordEvent(ptr, stream));
+    void* ptr = at_npu::key::isDeviceTensor(dst) ? src_ptr : dst_ptr;
+    C10_NPU_CHECK(THNPUCachingHostAllocator_recordEvent(ptr, stream));
   } else {
     aclError error = aclrtSynchronizeStream(stream);
     if (error != ACL_ERROR_NONE) {
@@ -169,7 +132,7 @@ void copy_h2d_baseformat_dtype_contigous(
     at::Tensor& dst,
     const at::Tensor& src,
     bool non_blocking) {
-  c10::npu::OptionalNPUGuard device_guard;
+  c10_npu::OptionalNPUGuard device_guard;
   device_guard.set_device(dst.device());
   aclrtMemcpyKind kind = aclrtMemcpyKind::ACL_MEMCPY_HOST_TO_DEVICE;
   copy_between_host_and_device(dst, src, kind, non_blocking);
@@ -182,7 +145,7 @@ void copy_d2h_baseformat_dtype_contigous(
     at::Tensor& dst,
     const at::Tensor& src,
     bool non_blocking) {
-  c10::npu::OptionalNPUGuard device_guard;
+  c10_npu::OptionalNPUGuard device_guard;
   device_guard.set_device(src.device());
   aclrtMemcpyKind kind = aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST;
   copy_between_host_and_device(dst, src, kind, non_blocking);
@@ -243,9 +206,9 @@ void copy_d2h_baseformat(at::Tensor& dst, const at::Tensor& src, bool non_blocki
 
 void copy_h2d(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
   if (!FormatHelper::IsBaseFormatType(self)) {
-    at::Tensor dst = OpPreparation::ApplyTensor(self);
+    at::Tensor dst = OpPreparation::ApplyTensorWithSizes(self.sizes(), self.options());
     copy_h2d_baseformat(dst, src, non_blocking, true);
-    NPUNativeFunctions::npu_format_cast_(self, dst);
+    XLANativeFunctions::npu_format_cast_(self, dst);
     return;
   }
   copy_h2d_baseformat(self, src, non_blocking);
@@ -296,10 +259,45 @@ void copy_d2d_dtype(at::Tensor& self, const at::Tensor& src, bool non_blocking) 
     }
     at::Tensor dst_4D = FormatCastHelper::ApplyBaseFormatTensorBy(self);
     copy_d2d_dtype_baseformat(dst_4D, src_4D, non_blocking);
-    NPUNativeFunctions::npu_format_cast_(self, dst_4D);
+    XLANativeFunctions::npu_format_cast_(self, dst_4D);
     return;
   }
   copy_d2d_dtype_format(self, src, non_blocking);
+}
+
+// the dst and src are same format now
+// the dst and src are base format now
+// the dst and src maybe non-contiguous
+void copy_d2d_dtype_baseformat(
+    at::Tensor& self,
+    const at::Tensor& src,
+    bool non_blocking) {
+  if (!self.is_contiguous()) {
+    // Contiguous/discontiguous source tensor copy to discontiguous self tensor
+    return copy_d2d_last_method(self, src, true, non_blocking);
+  }
+
+  if (!src.is_contiguous()) {
+    // Discontiguous source tensor copy to contiguous self tensor
+    if (TransContiguous::ContiguousOptimizeWithBaseFormat(self, src)) {
+      // Optimized trans-contiguous method
+      return;
+    } else {
+      // General trans-contiguous method
+      XLANativeFunctions::npu_stride_copy_out(src, src.sizes(), src.strides(), src.storage_offset(), self);
+      return;
+    }
+  } else {
+    // Contiguous source tensor copy to contiguous self tensor
+    int64_t numel = self.numel();
+    if (numel == src.numel()) {
+      RECORD_FUNCTION("d2dCopyAsync", std::vector<c10::IValue>({src}));
+      NPU_LOGD("copy contiguous tensor inside device");
+      return copy_d2d_by_memcpy(self, src, numel);
+    }
+  }
+  // such as discontiguous tensor copy to unmatched tensor
+  copy_d2d_last_method(self, src, true, non_blocking);
 }
 
 bool try_to_optimize_copy_with_any_format(at::Tensor& self, const at::Tensor& src) {
@@ -309,7 +307,7 @@ bool try_to_optimize_copy_with_any_format(at::Tensor& self, const at::Tensor& sr
   return TransContiguous::ContiguousOptimizeWithAnyFormat(self, src);
 }
 
-at::Tensor& NPUNativeFunctions::copy_(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
+at::Tensor& XLANativeFunctions::copy_(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
   if (self.numel() == 0) {
     return self;
   }
@@ -319,14 +317,14 @@ at::Tensor& NPUNativeFunctions::copy_(at::Tensor& self, const at::Tensor& src, b
     internal_set_names_inplace(self, names);
   }
 
-  if (self.is_npu()) {
-    if (src.is_npu()) {
+  if (at_npu::key::isDeviceTensor(self)) {
+    if (at_npu::key::isDeviceTensor(src)) {
       copy_d2d(self, src, non_blocking);
     } else {
       copy_h2d(self, src, non_blocking);
     }
   } else {
-    if (src.is_npu()) {
+    if (at_npu::key::isDeviceTensor(src)) {
       GraphModeGuard mode_guard(c10_npu::ModeKind::SINGLE_OP_MODE);
       copy_d2h(self, src, non_blocking);
     }

@@ -13,30 +13,34 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+#include <torch/csrc/autograd/custom_function.h>
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 
 namespace at_npu {
 namespace native {
+using torch::autograd::Function;
+using torch::autograd::AutogradContext;
+using tensor_list = std::vector<at::Tensor>;
 
 bool is_transpose_last_two_dims_v2(const at::Tensor& Tensors) {
   if (Tensors.dim() < 2) {
     return false;
   }
-  auto storage_size = Tensors.storage().get_npu_desc().storage_sizes_;
-  int64_t numel = at::prod_intlist(storage_size);
+  auto storage_size = torch_npu::NPUBridge::GetNpuStorageImpl(Tensors)->get_npu_desc().storage_sizes_;
+  int64_t numel = c10::multiply_integers(storage_size);
 
   int64_t dim1 = Tensors.dim() - 1;
   int64_t dim2 = Tensors.dim() - 2;
 
   int64_t tensor_size = Tensors.storage().nbytes() / Tensors.element_size();
-  auto tensor_desc = Tensors.storage().get_npu_desc();
+  auto tensor_desc = torch_npu::NPUBridge::GetNpuStorageImpl(Tensors)->get_npu_desc();
   if (tensor_desc.base_sizes_.size() == Tensors.dim() &&
       Tensors.stride(dim2) == 1 && Tensors.stride(dim1) == Tensors.size(dim2) &&
       Tensors.size(dim1) == tensor_desc.base_sizes_[dim2] &&
-      Tensors.size(dim2) == tensor_desc.base_sizes_[dim1] && 
+      Tensors.size(dim2) == tensor_desc.base_sizes_[dim1] &&
       tensor_size == numel) {
     return true;
   } else {
@@ -100,20 +104,11 @@ at::Tensor pure_bmm_v2_npu(const at::Tensor& self, const at::Tensor& mat2, const
     contiguous_mat2 = NpuUtils::format_contiguous(tensor2);
   }
 
-  auto func1 = [&contiguous_self]() {
-      bool pass = false;
-      return std::tie(pass, contiguous_self);
-  };
-  auto func2 = [&contiguous_mat2]() {
-      bool pass = false;
-      return std::tie(pass, contiguous_mat2);
-  };
-
   // executing the NPU operator
   OpCommand cmd;
   cmd.Name("BatchMatMul")
-      .InputWithFunc(func1)
-      .InputWithFunc(func2)
+      .InputWithoutContiguous(contiguous_self)
+      .InputWithoutContiguous(contiguous_mat2)
       .Output(result)
       .Attr("adj_x1", is_self_t)
       .Attr("adj_x2", is_mat2_t)
@@ -227,7 +222,7 @@ void expand_tensor(at::Tensor& self, at::Tensor& mat2, c10::SmallVector<int64_t,
   mat2 = mat2.expand(mat2_expand_size).reshape(mat2_bmm_view);
 }
 
-at::Tensor NPUNativeFunctions::npu_bmmV2(const at::Tensor& self, const at::Tensor& mat2, at::IntArrayRef output_sizes) {
+at::Tensor npu_bmmV2_impl(const at::Tensor& self, const at::Tensor& mat2, at::IntArrayRef output_sizes) {
   auto expect_output_size = array_to_small_vector(output_sizes);
   auto infer_output_size = bmm_v2_output_size(self, mat2);
   at::Tensor tmp_self = self;
@@ -296,6 +291,65 @@ at::Tensor NPUNativeFunctions::npu_bmmV2(const at::Tensor& self, const at::Tenso
   expand_tensor(tmp_self, tmp_mat2, infer_output_size);
   infer_output_size = bmm_v2_output_size(tmp_self, tmp_mat2);
   return pure_bmm_v2_npu(tmp_self, tmp_mat2, infer_output_size).view(expect_output_size);
+}
+
+at::Tensor npu_bmm_v2_mat1_backward(const at::Tensor& grad, const at::Tensor& mat1, const at::Tensor& mat2, at::IntArrayRef sizes) {
+  // da = grad * b^T
+  auto grad_with_full_size = grad;
+
+  std::vector<int64_t> axis_reshape(grad.sizes().begin(), grad.sizes().end());
+  if (mat1.dim() == 1) {
+    axis_reshape.insert(axis_reshape.begin() + axis_reshape.size() - 1, 1);
+  } else if (mat2.dim() == 1) {
+    axis_reshape.insert(axis_reshape.end(), 1);
+  }
+
+  return npu_bmmV2_impl(grad.view(axis_reshape), mat2.dim() == 1 ? mat2.view({1, mat2.size(0)}) : mat2.transpose(-2, -1), sizes);
+}
+
+at::Tensor npu_bmm_v2_mat2_backward(const at::Tensor& grad, const at::Tensor& mat1, const at::Tensor& mat2, at::IntArrayRef sizes) {
+  // db = a^T * grad
+  auto grad_with_full_size = grad;
+
+  std::vector<int64_t> axis_reshape(grad.sizes().begin(), grad.sizes().end());
+  if (mat1.dim() == 1) {
+    axis_reshape.insert(axis_reshape.begin() + axis_reshape.size() - 1, 1);
+  } else if (mat2.dim() == 1) {
+    axis_reshape.insert(axis_reshape.end(), 1);
+  }
+
+  if (mat1.dim() == 1) {
+    return npu_bmmV2_impl(mat1.view({mat1.size(0), 1}), grad.view(axis_reshape), sizes);
+  }
+  return npu_bmmV2_impl(mat1.transpose(-2, -1), grad.view(axis_reshape), sizes);
+}
+
+class NPUBmmV2Function : public torch::autograd::Function<NPUBmmV2Function> {
+public:
+  static at::Tensor forward(AutogradContext *ctx,
+      const at::Tensor& self,
+      const at::Tensor& mat2,
+      at::IntArrayRef output_sizes) {
+    at::AutoNonVariableTypeMode g;
+    ctx->save_for_backward({self, mat2});
+    return npu_bmmV2_impl(self, mat2, output_sizes);
+  }
+
+  static tensor_list backward(AutogradContext *ctx,
+      tensor_list grad_outputs) {
+    auto saved = ctx->get_saved_variables();
+    auto self = saved[0];
+    auto mat2 = saved[1];
+
+    at::Tensor self_grad = npu_bmm_v2_mat1_backward(grad_outputs[0], self, mat2, self.sizes());
+    at::Tensor mat2_grad = npu_bmm_v2_mat2_backward(grad_outputs[0], self, mat2, mat2.sizes());
+    tensor_list output = {self_grad, mat2_grad, at::Tensor()};
+    return output;
+  }
+};
+
+at::Tensor XLANativeFunctions::npu_bmmV2(const at::Tensor& self, const at::Tensor& mat2, at::IntArrayRef output_sizes) {
+  return NPUBmmV2Function::apply(self, mat2, output_sizes);
 }
 
 } // namespace native

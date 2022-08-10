@@ -13,8 +13,8 @@
 # limitations under the License.
 
 import torch
-import torch_npu
 import numpy as np
+import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
@@ -37,6 +37,7 @@ class TestBatchNormStats(TestCase):
         return out_mean, out_invstd
 
     def test_batch_norm_stats(self, device="npu"):
+        np.random.seed(1234)
         shape_format = [
             [[np.float16, -1, [2, 3, 12, 12]], 1e-5],
         ]

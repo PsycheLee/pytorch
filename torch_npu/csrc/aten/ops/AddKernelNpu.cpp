@@ -20,7 +20,8 @@
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
+#include "torch_npu/csrc/core/NPUBridge.h"
 
 namespace at_npu
 {
@@ -69,7 +70,7 @@ namespace at_npu
       }
       cmd.Name("Add")
           .Input(self)
-          .Input(value, self.scalar_type())
+          .Input(at::Scalar(value), self.scalar_type())
           .Output(result, real_type)
           .Run();
 
@@ -83,11 +84,11 @@ namespace at_npu
         at::Scalar alpha)
     {
       auto unified_result = OpPreparation::binary_op_check(result, self, other, true);
-      if (other.dim() == 0 && !other.is_npu())
+      if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other))
       {
         adds_out_npu_nocheck(result, self, other.item(), alpha);
       }
-      else if (self.dim() == 0 && !self.is_npu())
+      else if (self.dim() == 0 && !at_npu::key::isDeviceTensor(self))
       {
         adds_out_npu_nocheck(result, other, self.item(), alpha);
       }
@@ -121,24 +122,12 @@ namespace at_npu
         }
         else
         {
-          if (torch_npu::option::OptionsManager::CheckDynamicOptimizer("ADD"))
-          {
-            cmd.Name("AxpyV2")
-                .Input(self)
-                .Input(other)
-                .Input(alpha, self.scalar_type())
-                .Output(result)
-                .Run();
-          }
-          else
-          {
-            cmd.Name("Axpy")
-                .Input(self)
-                .Input(other)
-                .Attr("alpha", alpha)
-                .Output(result)
-                .Run();
-          }
+          cmd.Name("AxpyV2")
+              .Input(self)
+              .Input(other)
+              .Input(alpha, self.scalar_type())
+              .Output(result)
+              .Run();
         }
       }
 
@@ -169,7 +158,7 @@ namespace at_npu
       }
       else
       {
-        c10::NPUStorageDesc src_desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
+        auto src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
         at::Tensor src_new = OpPreparation::ApplyTensorWithFormat(
             src_desc.base_sizes_, src.options(), ACL_FORMAT_NC1HWC0);
         src_new.set_(
@@ -181,7 +170,7 @@ namespace at_npu
       }
     }
 
-    at::Tensor NPUNativeFunctions::add(const at::Tensor &self, const at::Tensor &other, at::Scalar alpha)
+    at::Tensor XLANativeFunctions::add(const at::Tensor &self, const at::Tensor &other, const at::Scalar &alpha)
     {
       alpha_check_npu(self.scalar_type(), alpha);
       if ((!(self.is_contiguous() && other.is_contiguous())) &&
@@ -197,7 +186,7 @@ namespace at_npu
         at::Scalar other_c1_offset(
             other.storage_offset() / (other.size(2) * other.size(3) * c0_len));
         at::Scalar stride_len(self.size(1) / c0_len);
-        at::Tensor result = NPUNativeFunctions::npu_stride_add(
+        at::Tensor result = XLANativeFunctions::npu_stride_add(
             self_use, other_use, self_c1_offset, other_c1_offset, stride_len);
         return result;
       }
@@ -217,7 +206,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor NPUNativeFunctions::add(const at::Tensor &self, at::Scalar other, at::Scalar alpha)
+    at::Tensor XLANativeFunctions::add(const at::Tensor &self, const at::Scalar &other, const at::Scalar &alpha)
     {
       alpha_check_npu(self.scalar_type(), alpha);
       // calculate the output size
@@ -232,7 +221,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor &NPUNativeFunctions::add_(at::Tensor &self, const at::Tensor &other, at::Scalar alpha)
+    at::Tensor &XLANativeFunctions::add_(at::Tensor &self, const at::Tensor &other, const at::Scalar &alpha)
     {
       c10::SmallVector<at::Tensor, N> inputs = {self, other};
       c10::SmallVector<at::Tensor, N> outputs = {self};
@@ -252,7 +241,7 @@ namespace at_npu
       return self;
     }
 
-    at::Tensor &NPUNativeFunctions::add_(at::Tensor &self, at::Scalar other, at::Scalar alpha)
+    at::Tensor &XLANativeFunctions::add_(at::Tensor &self, const at::Scalar &other, const at::Scalar &alpha)
     {
       if (!NpuUtils::check_match(&self))
       {
@@ -268,10 +257,10 @@ namespace at_npu
       return self;
     }
 
-    at::Tensor &NPUNativeFunctions::add_out(
+    at::Tensor &XLANativeFunctions::add_out(
         const at::Tensor &self,
         const at::Tensor &other,
-        at::Scalar alpha,
+        const at::Scalar &alpha,
         at::Tensor &result)
     {
       bool isSelfWrapped = CalcuOpUtil::is_scalar_wrapped_to_tensor(self);

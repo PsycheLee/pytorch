@@ -18,13 +18,13 @@
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 
 namespace at_npu
 {
   namespace native
   {
-    at::Tensor &NPUNativeFunctions::npu_transpose_out(
+    at::Tensor &XLANativeFunctions::npu_transpose_out(
         const at::Tensor &self,
         at::IntArrayRef perm,
         at::Tensor &result)
@@ -32,18 +32,18 @@ namespace at_npu
       c10::SmallVector<int64_t, N> permVec = array_to_small_vector(perm);
       OpCommand cmd;
       cmd.Name("Transpose")
-          .Input(self)
+          .InputWithoutContiguous(self)
           .Input(perm)
           .Output(result)
           .Run();
       return result;
     }
 
-    at::Tensor NPUNativeFunctions::npu_transpose(const at::Tensor &self, at::IntArrayRef perm)
+    at::Tensor XLANativeFunctions::npu_transpose(const at::Tensor &self, at::IntArrayRef perm)
     {
       auto outputSize = transpose_npu_output_size(self, perm);
       at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
-      NPUNativeFunctions::npu_transpose_out(self, perm, result);
+      XLANativeFunctions::npu_transpose_out(self, perm, result);
 
       return result;
     }
@@ -72,7 +72,7 @@ namespace at_npu
       return CalcuOpUtil::create_npu_output_tensor_desc(result);
     }
 
-    at::Tensor NPUNativeFunctions::npu_transpose_to_contiguous(const at::Tensor &self)
+    at::Tensor XLANativeFunctions::npu_transpose_to_contiguous(const at::Tensor &self)
     {
       RECORD_FUNCTION("transpose_to_contiguous", vector<c10::IValue>({self}));
       int64_t self_format = CalcuOpUtil::get_tensor_npu_format(self);

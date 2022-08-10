@@ -18,7 +18,7 @@
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 
 namespace at_npu
 {
@@ -58,7 +58,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor NPUNativeFunctions::relu(const at::Tensor &self)
+    at::Tensor XLANativeFunctions::relu(const at::Tensor &self)
     {
       // return at::threshold(self, 0, 0);
       // calculate the output size
@@ -73,7 +73,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor &NPUNativeFunctions::relu_(at::Tensor &self)
+    at::Tensor &XLANativeFunctions::relu_(at::Tensor &self)
     {
       // return at::threshold_(self, 0, 0);
       if (!NpuUtils::check_match(&self))

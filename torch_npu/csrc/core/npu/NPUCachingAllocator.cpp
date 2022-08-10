@@ -14,6 +14,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+
 #include <algorithm>
 #include <bitset>
 #include <deque>
@@ -25,7 +26,7 @@
 #include <unordered_set>
 #include <vector>
 
-#include <c10/npu/NPUGuard.h>
+#include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include <c10/util/UniqueVoidPtr.h>
 #include <c10/core/Allocator.h>
 #include <c10/core/ScalarType.h>
@@ -67,7 +68,7 @@ C10_DEFINE_REGISTRY(FreeNPUMemoryCallbacksRegistry, FreeMemoryCallback);
 // work.
 //
 namespace {
-using stream_set = std::unordered_set<c10::npu::NPUStream>;
+using stream_set = std::unordered_set<c10_npu::NPUStream>;
 
 constexpr size_t kMinBlockSize =
     512; // all sizes are rounded to at least 512 bytes
@@ -80,7 +81,7 @@ constexpr size_t kMinLargeAlloc =
     10485760; // allocations between 1 and 10 MiB may use kLargeBuffer
 constexpr size_t kRoundLarge = 2097152; // round up large allocs to 2 MiB
 
-typedef std::bitset<static_cast<size_t>(StatType::NUM_TYPES)> StatTypes;
+using StatTypes = std::bitset<static_cast<size_t>(StatType::NUM_TYPES)>;
 
 void update_stat(Stat& stat, int64_t amount) {
   stat.current += amount;
@@ -268,149 +269,7 @@ struct THNCachingAllocator {
   }
 
   /** allocates a block which is safe to use from the provided stream */
-  void malloc(void** devPtr, size_t size, aclrtStream stream) {
-    std::lock_guard<std::recursive_mutex> lock(mutex);
-    int device = 0;
-    C10_NPU_CHECK(aclrtGetDevice(&device));
-    // process outstanding npuEvents
-    process_events();
-    size = round_size(size);
-    DeviceStats& stats = get_stats_for_device(device);
-
-    Block search_key(device, stream, size);
-    auto& pool = get_pool(size);
-
-    DeviceStats_& stats_ = get_stats_for_device_(device);
-    StatTypes stat_types;
-    stat_types[static_cast<size_t>(StatType::AGGREGATE)] = true;
-    stat_types[static_cast<size_t>(get_stat_type_for_pool(pool))] = true;
-
-    auto find_free_block = [&]() -> Block* {
-      auto it = pool.lower_bound(&search_key);
-      if (it != pool.end() && (*it)->device == device &&
-          (*it)->stream == stream) {
-        Block* block = *it;
-        pool.erase(it);
-        return block;
-      }
-      return nullptr;
-    };
-
-    Block* block = find_free_block();
-    if (block == nullptr) {
-      bool freed_memory = false;
-      for (const auto& name : FreeNPUMemoryCallbacksRegistry()->Keys()) {
-        freed_memory |=
-            FreeNPUMemoryCallbacksRegistry()->Create(name)->Execute();
-      }
-      if (freed_memory) {
-        block = find_free_block();
-      }
-    }
-    if (block == nullptr) {
-      void* ptr = nullptr;
-      size_t alloc_size = get_allocation_size(size);
-      aclError err = npu_malloc_retry(device, &ptr, alloc_size);
-
-      if (err != ACL_ERROR_NONE) {
-        if (err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
-          size_t device_free;
-          size_t device_total;
-          C10_NPU_CHECK(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
-
-          const auto& stats = get_stats_for_device(device);
-
-          stats_.num_ooms += 1;
-          // "total capacity": total global memory on NPU
-          // "already allocated": memory allocated by the program using the
-          //                      caching allocator
-          // "free": free memory as reported by the NPU API
-          // "cached": memory held by the allocator but not used by the program
-          //
-          // The "allocated" amount  does not include memory allocated outside
-          // of the caching allocator, such as memory allocated by other
-          // programs or memory held by the driver.
-          //
-          // The sum of "allocated" + "free" + "cached" may be less than the
-          // total capacity due to memory held by the driver and usage by other
-          // programs.
-          //
-          // Note that at this point npu_malloc_retry has already returned all
-          // possible "cached" memory to the driver. The only remaining "cached"
-          // memory is split from a larger block that is partially in-use.
-          AT_ERROR(
-              "NPU out of memory. Tried to allocate ",
-              format_size(alloc_size),
-              " (NPU ",
-              device,
-              "; ",
-              format_size(device_total),
-              " total capacity; ",
-              format_size(stats.amount_allocated),
-              " already allocated; ",
-              format_size(device_free),
-              " free; ",
-              format_size(stats.amount_cached - stats.amount_allocated),
-              " cached)");
-        } else {
-          C10_NPU_CHECK(err);
-        }
-      }
-      stats.increaseCached(alloc_size);
-      block = new Block(device, stream, alloc_size, &pool, ptr);
-
-      update_stat_array(stats_.segment, 1, stat_types);
-      update_stat_array(stats_.reserved_bytes, alloc_size, stat_types);
-    }
-
-    Block* remaining = nullptr;
-    AT_ASSERT(block);
-
-    const bool already_split = block->is_split();
-    if (should_split(block, size)) {
-      remaining = block;
-      block = new Block(device, stream, size, &pool, block->ptr);
-      block->prev = remaining->prev;
-      if (block->prev) {
-        block->prev->next = block;
-      }
-      block->next = remaining;
-
-      remaining->prev = block;
-      remaining->ptr = static_cast<char*>(remaining->ptr) + size;
-      remaining->size -= size;
-      pool.insert(remaining);
-
-      if (already_split) {
-        // An already-split inactive block is being shrunk by size bytes.
-        update_stat_array(
-            stats_.inactive_split_bytes, -block->size, stat_types);
-      } else {
-        // A new split inactive block is being created from a previously unsplit
-        // block, size remaining->size bytes.
-        update_stat_array(
-            stats_.inactive_split_bytes, remaining->size, stat_types);
-        update_stat_array(stats_.inactive_split, 1, stat_types);
-      }
-    } else if (already_split) {
-      // An already-split block is becoming active
-      update_stat_array(stats_.inactive_split_bytes, -block->size, stat_types);
-      update_stat_array(stats_.inactive_split, -1, stat_types);
-    }
-
-    block->allocated = true;
-    allocated_blocks[block->ptr] = block;
-    *devPtr = block->ptr;
-    stats.increaseAllocated(block->size);
-
-    c10::reportMemoryUsageToProfiler(
-        block, block->size, c10::Device(c10::DeviceType::NPU, device));
-
-    update_stat_array(stats_.allocation, 1, stat_types);
-    update_stat_array(stats_.allocated_bytes, block->size, stat_types);
-    update_stat_array(stats_.active, 1, stat_types);
-    update_stat_array(stats_.active_bytes, block->size, stat_types);
-  }
+  void malloc(void** devPtr, size_t size, aclrtStream stream, int device = -1);
 
   void free(void* ptr) {
     std::lock_guard<std::recursive_mutex> lock(mutex);
@@ -427,8 +286,8 @@ struct THNCachingAllocator {
     allocated_blocks.erase(it);
     block->allocated = false;
 
-    c10::reportMemoryUsageToProfiler(
-        block, -block->size, c10::Device(c10::DeviceType::NPU, block->device));
+    // c10::reportMemoryUsageToProfiler(
+    //     block, -block->size, c10::Device(at_npu::key::NativeDeviceType, block->device));
 
     DeviceStats_& stats_ = get_stats_for_device_(block->device);
     StatTypes stat_types;
@@ -450,7 +309,7 @@ struct THNCachingAllocator {
   void emptyCache() {
     std::lock_guard<std::recursive_mutex> lock(mutex);
     synchronize_and_free_events(c10::nullopt);
-    c10::npu::npuSynchronizeDevice();
+    c10_npu::npuSynchronizeDevice();
     free_blocks(large_blocks, large_blocks.begin(), large_blocks.end());
     free_blocks(small_blocks, small_blocks.begin(), small_blocks.end());
   }
@@ -608,7 +467,7 @@ struct THNCachingAllocator {
     return blocks;
   }
 
-  void recordStream(const c10::DataPtr& ptr, c10::npu::NPUStream stream) {
+  void recordStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream) {
     // Empty tensor's storage().data() might be a null ptr. As there is no
     // blocks associated with those tensors, it is fine to do nothing here.
     if (!ptr.get()) {
@@ -784,7 +643,7 @@ struct THNCachingAllocator {
     Block lower_bound(device, nullptr, 0);
     Block upper_bound(device + 1, nullptr, 0);
 
-    c10::npu::npuSynchronizeDevice();
+    c10_npu::npuSynchronizeDevice();
     free_blocks(
         large_blocks,
         large_blocks.lower_bound(&lower_bound),
@@ -841,7 +700,6 @@ struct THNCachingAllocator {
 
       C10_NPU_CHECK(aclrtSynchronizeEvent(event));
       C10_NPU_CHECK(aclrtDestroyEvent(event));
-
       block->event_count--;
       if (block->event_count == 0) {
         free_block(block);
@@ -901,6 +759,7 @@ struct THNCachingAllocator {
       auto& e = npu_events.front();
       aclrtEvent event = e.first;
       Block* block = e.second;
+
 
       aclrtEventStatus status = ACL_EVENT_STATUS_RESERVED;
       aclError err = aclrtQueryEvent(event, &status);
@@ -995,10 +854,165 @@ struct THNCachingAllocator {
   }
 };
 
+void THNCachingAllocator::malloc(void** devPtr, size_t size, aclrtStream stream, int device) {
+  std::lock_guard<std::recursive_mutex> lock(mutex);
+  if (device == -1) {
+    C10_NPU_CHECK(aclrtGetDevice(&device));
+  }
+  // process outstanding npuEvents
+  process_events();
+  size = round_size(size);
+  DeviceStats& stats = get_stats_for_device(device);
+
+  Block search_key(device, stream, size);
+  auto& pool = get_pool(size);
+
+  DeviceStats_& stats_ = get_stats_for_device_(device);
+  StatTypes stat_types;
+  stat_types[static_cast<size_t>(StatType::AGGREGATE)] = true;
+  stat_types[static_cast<size_t>(get_stat_type_for_pool(pool))] = true;
+
+  auto find_free_block = [&]() -> Block* {
+    auto it = pool.lower_bound(&search_key);
+    if (it != pool.end() && (*it)->device == device &&
+        (*it)->stream == stream) {
+      Block* block = *it;
+      pool.erase(it);
+      return block;
+    }
+    return nullptr;
+  };
+
+  Block* block = find_free_block();
+  if (block == nullptr) {
+    bool freed_memory = false;
+    for (const auto& name : FreeNPUMemoryCallbacksRegistry()->Keys()) {
+      freed_memory |=
+          FreeNPUMemoryCallbacksRegistry()->Create(name)->Execute();
+    }
+    if (freed_memory) {
+      block = find_free_block();
+    }
+  }
+  if (block == nullptr) {
+    void* ptr = nullptr;
+    size_t alloc_size = get_allocation_size(size);
+    aclError err = npu_malloc_retry(device, &ptr, alloc_size);
+
+    if (err != ACL_ERROR_NONE) {
+      if (err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
+        size_t device_free;
+        size_t device_total;
+        C10_NPU_CHECK(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+
+        const auto& stats = get_stats_for_device(device);
+
+        stats_.num_ooms += 1;
+        // "total capacity": total global memory on NPU
+        // "already allocated": memory allocated by the program using the
+        //                      caching allocator
+        // "free": free memory as reported by the NPU API
+        // "cached": memory held by the allocator but not used by the program
+        //
+        // The "allocated" amount  does not include memory allocated outside
+        // of the caching allocator, such as memory allocated by other
+        // programs or memory held by the driver.
+        //
+        // The sum of "allocated" + "free" + "cached" may be less than the
+        // total capacity due to memory held by the driver and usage by other
+        // programs.
+        //
+        // Note that at this point npu_malloc_retry has already returned all
+        // possible "cached" memory to the driver. The only remaining "cached"
+        // memory is split from a larger block that is partially in-use.
+        AT_ERROR(
+            "NPU out of memory. Tried to allocate ",
+            format_size(alloc_size),
+            " (NPU ",
+            device,
+            "; ",
+            format_size(device_total),
+            " total capacity; ",
+            format_size(stats.amount_allocated),
+            " already allocated; ",
+            format_size(device_free),
+            " free; ",
+            format_size(stats.amount_cached - stats.amount_allocated),
+            " cached)");
+      } else {
+        C10_NPU_CHECK(err);
+      }
+    }
+    stats.increaseCached(alloc_size);
+    block = new Block(device, stream, alloc_size, &pool, ptr);
+
+    update_stat_array(stats_.segment, 1, stat_types);
+    update_stat_array(stats_.reserved_bytes, alloc_size, stat_types);
+  }
+
+  Block* remaining = nullptr;
+  AT_ASSERT(block);
+
+  const bool already_split = block->is_split();
+  if (should_split(block, size)) {
+    remaining = block;
+    block = new Block(device, stream, size, &pool, block->ptr);
+    block->prev = remaining->prev;
+    if (block->prev) {
+      block->prev->next = block;
+    }
+    block->next = remaining;
+
+    remaining->prev = block;
+    remaining->ptr = static_cast<char*>(remaining->ptr) + size;
+    remaining->size -= size;
+    pool.insert(remaining);
+
+    if (already_split) {
+      // An already-split inactive block is being shrunk by size bytes.
+      update_stat_array(
+          stats_.inactive_split_bytes, -block->size, stat_types);
+    } else {
+      // A new split inactive block is being created from a previously unsplit
+      // block, size remaining->size bytes.
+      update_stat_array(
+          stats_.inactive_split_bytes, remaining->size, stat_types);
+      update_stat_array(stats_.inactive_split, 1, stat_types);
+    }
+  } else if (already_split) {
+    // An already-split block is becoming active
+    update_stat_array(stats_.inactive_split_bytes, -block->size, stat_types);
+    update_stat_array(stats_.inactive_split, -1, stat_types);
+  }
+
+  block->allocated = true;
+  allocated_blocks[block->ptr] = block;
+  *devPtr = block->ptr;
+  stats.increaseAllocated(block->size);
+
+  // c10::reportMemoryUsageToProfiler(
+  //     block, block->size, c10::Device(at_npu::key::NativeDeviceType, device));
+
+  update_stat_array(stats_.allocation, 1, stat_types);
+  update_stat_array(stats_.allocated_bytes, block->size, stat_types);
+  update_stat_array(stats_.active, 1, stat_types);
+  update_stat_array(stats_.active_bytes, block->size, stat_types);
+}
+
 THNCachingAllocator caching_allocator;
 
 static void NPUCachingDeleter(void* ptr) {
   caching_allocator.free(ptr);
+}
+
+bool forceUncachedAllocator() {
+  static bool force_uncached =
+      getenv("PYTORCH_NO_NPU_MEMORY_CACHING") != nullptr;
+  return force_uncached;
+}
+
+static void uncached_delete(void* ptr) {
+  C10_NPU_CHECK(aclrtFree(ptr));
 }
 
 // NB: I decided not to fold this into THNCachingAllocator, because the latter
@@ -1009,14 +1023,29 @@ struct NPUCachingAllocator : public c10::Allocator {
     int device = 0;
     C10_NPU_CHECK(aclrtGetDevice(&device));
     void* r = nullptr;
+
+    if (forceUncachedAllocator()) {
+      // Deliberately don't use cudaMallocMaybeCapturing here, to force an error
+      // if someone tries to use forceUncachedAllocator while capturing.
+      if (size != 0) {
+        C10_NPU_CHECK(aclrtMalloc(&r, size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
+      }
+      return {r, r, &uncached_delete, c10::Device(at_npu::key::NativeDeviceType, device)};
+    }
+
     if (size != 0) {
       caching_allocator.malloc(
-          &r, size, c10::npu::getCurrentNPUStreamNoWait(device));
+          &r, size, c10_npu::getCurrentNPUStreamNoWait(device), device);
     }
-    return {r, r, &NPUCachingDeleter, c10::Device(c10::DeviceType::NPU, device)};
+    return {r, r, &NPUCachingDeleter, c10::Device(at_npu::key::NativeDeviceType, device)};
   }
   c10::DeleterFnPtr raw_deleter() const override {
-    return &NPUCachingDeleter;
+
+    if (forceUncachedAllocator()) {
+      return &uncached_delete;
+    } else {
+      return &NPUCachingDeleter;
+    }
   }
 };
 
@@ -1030,12 +1059,12 @@ std::tuple<c10::DataPtr, c10::DataPtr> allocate_adjacent(size_t size1, size_t si
       size2,
       &ptr_pre,
       &ptr_next,
-      c10::npu::getCurrentNPUStreamNoWait(device));
+      c10_npu::getCurrentNPUStreamNoWait(device));
 
   c10::DataPtr data_pre = {
-      ptr_pre, ptr_pre, &NPUCachingDeleter, c10::Device(c10::DeviceType::NPU, device)};
+      ptr_pre, ptr_pre, &NPUCachingDeleter, c10::Device(at_npu::key::NativeDeviceType, device)};
   c10::DataPtr data_next = {
-      ptr_next, ptr_next, &NPUCachingDeleter, c10::Device(c10::DeviceType::NPU, device)};
+      ptr_next, ptr_next, &NPUCachingDeleter, c10::Device(at_npu::key::NativeDeviceType, device)};
   std::tuple<c10::DataPtr, c10::DataPtr> adjacent_dataptr =
       std::make_tuple(std::move(data_pre), std::move(data_next));
 
@@ -1060,7 +1089,7 @@ void* getBaseAllocation(void* ptr, size_t* size) {
   return caching_allocator.getBaseAllocation(ptr, size);
 }
 
-void recordStream(const c10::DataPtr& ptr, c10::npu::NPUStream stream) {
+void recordStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream) {
   caching_allocator.recordStream(ptr, stream);
 }
 
@@ -1069,7 +1098,7 @@ std::mutex* getFreeMutex() {
 }
 
 static inline void assertValidDevice(int device) {
-  int device_num = c10::npu::device_count();
+  int device_num = c10_npu::device_count();
   AT_ASSERTM(0 <= device && device < device_num, "Invalid device argument.");
 }
 
@@ -1153,7 +1182,7 @@ void* raw_alloc(size_t nbytes) {
   int device = 0;
   C10_NPU_CHECK(aclrtGetDevice(&device));
   void* r = nullptr;
-  caching_allocator.malloc(&r, nbytes, c10::npu::getCurrentNPUStreamNoWait(device));
+  caching_allocator.malloc(&r, nbytes, c10_npu::getCurrentNPUStreamNoWait(device), device);
   return r;
 }
 

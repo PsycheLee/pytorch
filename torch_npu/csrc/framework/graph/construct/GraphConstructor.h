@@ -17,15 +17,11 @@
 #pragma once
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
-
+#include "torch_npu/csrc/framework/graph/util/NPUGraph.h"
 #include <ATen/ATen.h>
-#include <c10/npu/NPUGraph.h>
+
 namespace at_npu {
 namespace native {
-using c10::npu::graph::DynamicInputRegFunc;
-using c10::npu::graph::DyNumAndIndex;
-using c10::npu::graph::NodeExtInfoType;
-using c10::npu::graph::NodePtr;
 
 class OperatorAttrMaker {
 public:
@@ -76,6 +72,21 @@ public:
         NodeExtInfoType::ATTR_TYPE_LIST_FLOAT,
         std::make_pair(attr_name, std::move(val)));
     node->UpdateNodeHash(val);
+  }
+
+  static void SetAttr(
+      const string& attr_name,
+      const c10::ArrayRef<uint8_t>& value,
+      NodePtr node) {
+    vector<bool> val;
+    val.reserve(value.size());
+    for (auto item : value) {
+      val.push_back(item != 0);
+    }
+    node->AddExtInfo(
+        NodeExtInfoType::ATTR_TYPE_LIST_BOOL,
+        std::make_pair(attr_name, std::move(val)));
+    node->UpdateNodeHash(value);
   }
 
   static void SetAttr(

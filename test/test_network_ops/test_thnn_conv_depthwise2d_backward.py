@@ -15,9 +15,9 @@
 # limitations under the License.
 
 import torch
-import torch_npu
 import numpy as np
 import torch.nn as nn
+import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
@@ -34,14 +34,13 @@ class TestThnnConvDepthwise2d(TestCase):
     def get_input_grad(self, grad):
         self.input_grad.append(grad.to("cpu"))
 
-    def op_exec_cpu(self, input1, weight, in_channels, out_channels, kernel_size, padding=0, stride=1, dilation=1,
+    def op_exec_cpu(self, input1, weight1, in_channels, out_channels, kernel_size, padding=0, stride=1, dilation=1,
                     bias=True):
-        weight1 = weight
         input1.requires_grad = True
         input1.register_hook(lambda grad: self.get_input_grad(grad))
 
         bias1 = False
-        if bias != None:
+        if bias is not None:
             bias1 = True
 
         m1 = nn.Conv2d(in_channels, out_channels, kernel_size, stride, padding, dilation, bias=bias1,
@@ -54,14 +53,13 @@ class TestThnnConvDepthwise2d(TestCase):
 
         return cpuOutput
 
-    def op_exec_npu(self, input1, weight, in_channels, out_channels, kernel_size, padding=0, stride=1, dilation=1,
-                    bias=True):
-        weight1 = weight
+    def op_exec_npu(self, input1, weight1, in_channels, out_channels, kernel_size, 
+                    padding=0, stride=1, dilation=1, bias=True):
         input1.requires_grad = True
         input1.register_hook(lambda grad: self.get_input_grad(grad))
 
         bias1 = False
-        if bias != None:
+        if bias is not None:
             bias1 = True
 
         m1 = nn.Conv2d(in_channels, out_channels, kernel_size, stride, padding, dilation, bias=bias1,

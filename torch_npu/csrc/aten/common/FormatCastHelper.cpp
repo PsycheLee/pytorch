@@ -13,30 +13,32 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+
 #include "torch_npu/csrc/framework/FormatHelper.h"
 #include "torch_npu/csrc/aten/common/FormatCastHelper.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
+#include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
 
 namespace at_npu {
 namespace native {
 
 bool FormatCastHelper::IsSameGroupType(const at::Tensor& src, const at::Tensor& dst) {
-  auto src_format = src.storage().get_npu_desc().npu_format_;
-  auto dst_format = dst.storage().get_npu_desc().npu_format_;
+  auto src_format = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_.npu_format_;
+  auto dst_format = torch_npu::NPUBridge::GetNpuStorageImpl(dst)->npu_desc_.npu_format_;
   return FormatHelper::GetBaseFormat(src_format) == FormatHelper::GetBaseFormat(dst_format);
 }
 
 void FormatCastHelper::base_format_cast_nocheck(at::Tensor& dst, const at::Tensor& src) {
   dst.set_(dst.storage(), src.storage_offset(), src.sizes(), src.strides());
-  NPUNativeFunctions::copy_memory_(dst, src, true);
+  XLANativeFunctions::copy_memory_(dst, src, true);
 }
 
 void FormatCastHelper::format_cast_as_base_format(const at::Tensor& src, aclFormat format) {
   AT_ASSERT(FormatHelper::IsBaseFormatType(format), "dst format must be base format");
   AT_ASSERT(FormatHelper::IsBaseFormatType(src), "src format must be base format");
 
-  auto& src_desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
+  auto& src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
   // due to CANN principle : if the ori format of a tensor is the
   // same as the npu format, then its base shape must be same as storage shape
   // so we should not change the storage shape when format cast between base format
@@ -57,13 +59,6 @@ bool FormatCastHelper::format_cast_between_group(at::Tensor& dst, const at::Tens
       auto src_base_format = FormatHelper::GetBaseFormat(src);
       format_cast_as_base_format(src, FormatHelper::GetBaseFormat(dst)); // prepare: covert src to dst base format
       format_cast_inside_group(dst, src); // src base format (src format) -> dst base format
-
-      // NB
-      // In Graph Mode
-      // a = torch.empty([2,3]).npu()
-      // a.npu_format_cast(nc1hwc0);
-      // a.npu_format_cast(nz);
-      // torch.npu.launch_graph()
 
       // a base format change: ND-> NCHW -> ND
       // when we run graph,
@@ -95,12 +90,14 @@ bool FormatCastHelper::format_cast_between_group(at::Tensor& dst, const at::Tens
 
 at::Tensor FormatCastHelper::ApplyBaseFormatTensorBy(const at::Tensor& src) {
   auto format = FormatHelper::GetBaseFormat(src);
-  return NPUNativeFunctions::npu_format_cast(src, format);
+  return XLANativeFunctions::npu_format_cast(src, format);
 }
 
-at::Tensor& FormatCastHelper::CovertSelfToBaseFormat(at::Tensor& src) {
+at::Tensor& FormatCastHelper::CovertSelfToBaseFormat(const at::Tensor& src) {
   auto format = FormatHelper::GetBaseFormat(src);
-  return NPUNativeFunctions::npu_format_cast_(src, format);
+  at::Tensor result = src;
+  XLANativeFunctions::npu_format_cast_(result, format);
+  return result;
 }
 
 } // namespace native

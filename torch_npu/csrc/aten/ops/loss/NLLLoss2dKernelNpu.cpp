@@ -14,7 +14,7 @@
 
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -38,7 +38,7 @@ tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>> nll_loss
 }
 } // namespace
 
-tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::nll_loss2d_forward_out(
+tuple<at::Tensor&, at::Tensor&> XLANativeFunctions::nll_loss2d_forward_out(
     const at::Tensor& self,
     const at::Tensor& target,
     const c10::optional<at::Tensor>& weight_opt,
@@ -75,6 +75,7 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::nll_loss2d_forward_out(
       .Input(target)
       .Input(weight_tensor)
       .Attr("reduction", reductionStr)
+      .Attr("ignore_index", ignore_index)
       .Output(result)
       .Output(total_weight)
       .Run();
@@ -82,18 +83,25 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::nll_loss2d_forward_out(
   return tuple<at::Tensor&, at::Tensor&>(result, total_weight);
 }
 
-tuple<at::Tensor, at::Tensor> NPUNativeFunctions::nll_loss2d_forward(
+tuple<at::Tensor, at::Tensor> XLANativeFunctions::nll_loss2d_forward(
     const at::Tensor& self,
     const at::Tensor& target,
     const c10::optional<at::Tensor>& weight_opt,
     int64_t reduction,
     int64_t ignore_index) {
+  // Check Target Dtype
+  auto scalar_type = target.scalar_type();
+  TORCH_CHECK(scalar_type == at::kLong || scalar_type == at::kInt, 
+      "Expected object of scalar type ", at::kLong, " or ", at::kInt, " but got scalar type ", scalar_type,
+      " for argument 'target'  in call to nll_loss2d_forward");
+  at::Tensor targetCast = target.to(at::kInt);
+
   auto self_input = self.contiguous();
   self_input = self_input.permute({0, 2, 3, 1});
   self_input = self_input.reshape({-1, self.size(1)});
 
-  auto target_input = target.contiguous();
-  target_input = target.reshape({-1});
+  auto target_input = targetCast.contiguous();
+  target_input = targetCast.reshape({-1});
 
   // calculate the output size
   auto outputSizes =
@@ -106,7 +114,7 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::nll_loss2d_forward(
       OpPreparation::ApplyTensor(self_input, std::get<1>(outputSizes));
 
   // calculate the output result of the NPU
-  NPUNativeFunctions::nll_loss2d_forward_out(
+  XLANativeFunctions::nll_loss2d_forward_out(
       self_input,
       target_input,
       weight_opt,

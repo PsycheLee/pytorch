@@ -19,7 +19,7 @@
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 
 
 namespace at_npu {
@@ -168,7 +168,7 @@ tuple<at::Tensor&, at::Tensor&, at::Tensor&> batch_norm_impl(
 }
 } // namespace
 
-tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::native_batch_norm(
+tuple<at::Tensor, at::Tensor, at::Tensor> XLANativeFunctions::native_batch_norm(
     const at::Tensor& self,
     const c10::optional<at::Tensor>& weight_opt,
     const c10::optional<at::Tensor>& bias_opt,
@@ -216,8 +216,8 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::native_batch_norm(
     save_mean = OpPreparation::ApplyTensor(running_mean_tensor.sizes(), running_mean_tensor.options().dtype(at::kFloat), running_mean_tensor);
     save_invstd = OpPreparation::ApplyTensor(running_var_tensor.sizes(), running_var_tensor.options().dtype(at::kFloat), running_var_tensor);
   } else {
-    save_mean = {};
-    save_invstd = {};
+    //save_mean = {};
+    //save_invstd = {};
   }
 
   // calculate the output result of the NPU

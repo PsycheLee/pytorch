@@ -19,12 +19,16 @@ import os
 import torch_npu._C
 # this file is used to enhance the npu frontend API by set_option or other.
 
-__all__ = ["set_option", "global_step_inc", "set_start_fuzz_compile_step", "set_aoe", "profile", "prof_init",  
-            "prof_start", "prof_stop", "prof_finalize", "profileConfig"]
+__all__ = ["set_option", "set_compile_mode", "set_aoe", "profile", "prof_init",
+            "prof_start", "prof_stop", "iteration_start", "iteration_end", "prof_finalize", "profileConfig",
+            "set_mm_bmm_format_nd"]
 
 def set_option(option):
     if not isinstance(option, dict):
         raise TypeError("npu option must be a dict.")
+    
+    if option.get("MM_BMM_ND_ENABLE") is "enable":
+        set_mm_bmm_format_nd()
 
     for option_name, option_value in option.items():
         option[option_name] = str(option_value)
@@ -45,52 +49,39 @@ def finalize_dump():
     option = {"mdldumpswitch": "disable"}
     torch_npu._C._npu_setOption(option)
 
-_GLOBAL_STEP = 0
-_START_FUZZ_COMPILE_STEP = 1
-def global_step_inc():
-    global _GLOBAL_STEP
-    _GLOBAL_STEP += 1
-
-    option = {"fuzzycompileswitch": "enable" if _GLOBAL_STEP >= _START_FUZZ_COMPILE_STEP \
-        else "disable"}
-    torch_npu._C._npu_setOption(option)
-
-def set_start_fuzz_compile_step(step):
-    if not isinstance(step, int):
-        raise TypeError("step must be a int, but got ", type(step))
-    
-    global _START_FUZZ_COMPILE_STEP
-    _START_FUZZ_COMPILE_STEP = step
-    option = {"fuzzycompileswitch": "disable"}
+def set_compile_mode(jit_compile=True):
+    option = {"dynamicCompileswitch": "enable" if jit_compile is False else "disable"}
     torch_npu._C._npu_setOption(option)
 
 def set_aoe(dump_path):
-    if os.path.exists(dump_path):
-        option = {"autotune": "enable", "autotunegraphdumppath": dump_path}
-        torch_npu._C._npu_setOption(option)
-    else:
+    if not os.path.exists(dump_path):
         try:
             os.makedirs(dump_path)
         except Exception:
             raise ValueError("the path of '%s' is invaild."%(dump_path))
-
-def prof_init(path):
-    if not os.path.exists(path):
-        raise AssertionError("profiler_result_path: %s not exists."%(path))
-    profiler_result_path = os.path.abspath(path)
-    option = {"profilerResultPath": profiler_result_path}
+    option = {"autotune": "enable", "autotunegraphdumppath": dump_path}
     torch_npu._C._npu_setOption(option)
 
-def prof_start(npu_event, aicore_metrics):
-    torch_npu._C._prof_start(npu_event, aicore_metrics)
+"""
+This global flag control mm and bmm use ND format to compute, if the flag is True,
+we use ND format for mm and bmm in Linear module
 
-def prof_stop():
-    option = {"profiling": "stop"}
-    torch_npu._C._npu_setOption(option)
+useage:
+```
+option = {}
+option["MM_BMM_ND_ENABLE"] = "enable"
+torch.npu.set_option(option)
+```
 
-def prof_finalize():
-    option = {"profiling": "finalize"}
-    torch_npu._C._npu_setOption(option)
+Default: False
+"""
+_MM_BMM_ND_ENABLE = False
+def set_mm_bmm_format_nd():
+    global _MM_BMM_ND_ENABLE
+    _MM_BMM_ND_ENABLE = True
+
+def get_mm_bmm_format_nd():
+    return _MM_BMM_ND_ENABLE
 
 class npuEvent(object):
     def __init__(self):    
@@ -107,7 +98,7 @@ class npuEvent(object):
     def update(self, ACL_PROF_ACL_API=True, ACL_PROF_TASK_TIME=True,
                 ACL_PROF_AICORE_METRICS=True, ACL_PROF_AICPU=True,
                 ACL_PROF_L2CACHE=False, ACL_PROF_HCCL_TRACE=True,
-                ACL_PROF_TRAINING_TRACE=True):
+                ACL_PROF_TRAINING_TRACE=False):
         if not ACL_PROF_ACL_API:
             self.ACL_PROF_ACL_API = 0x00
         if not ACL_PROF_TASK_TIME:
@@ -140,7 +131,7 @@ class aiCoreMetrics(object):
 class profileConfig(object):
     def __init__(self, ACL_PROF_ACL_API=True, ACL_PROF_TASK_TIME=True, ACL_PROF_AICORE_METRICS=True,
                 ACL_PROF_AICPU=True, ACL_PROF_L2CACHE=False, ACL_PROF_HCCL_TRACE=True,
-                ACL_PROF_TRAINING_TRACE=True, aiCoreMetricsType=0):                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 
+                ACL_PROF_TRAINING_TRACE=False, aiCoreMetricsType=0):                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                 
         self.NpuEventConfig = npuEvent().update(ACL_PROF_ACL_API, ACL_PROF_TASK_TIME, ACL_PROF_AICORE_METRICS,
                                                 ACL_PROF_AICPU, ACL_PROF_L2CACHE, ACL_PROF_HCCL_TRACE,
                                                 ACL_PROF_TRAINING_TRACE)
@@ -152,25 +143,25 @@ class profile(object):
         config=profileConfig()):
         self.result_path = profiler_result_path
         self.use_e2e_profiler = use_e2e_profiler
-        self.npu_event = config.NpuEventConfig
-        self.aicore_metrics = config.AiCoreMetricsConfig
+        self.config = config
         self.entered = False
-        if not os.path.exists(self.result_path):
-            try:
-                os.makedirs(self.result_path)
-            except Exception:
-                raise ValueError("the path of '%s' is invaild."%(self.result_path))   
+        # if not os.path.exists(self.result_path):
+        #     try:
+        #         os.makedirs(self.result_path)
+        #     except Exception:
+        #         raise ValueError("the path of '%s' is invaild."%(self.result_path))   
 
     def __enter__(self):
         if self.entered:
             raise RuntimeError("npu profiler traces are not reentrant")
         self.entered = True
         if self.use_e2e_profiler:
-            torch_npu._C._enable_e2e_profiler(self.result_path, self.npu_event | npuEvent().ACL_PROF_MSPROFTX,
-                                          self.aicore_metrics)
+            torch_npu._C._enable_e2e_profiler(self.result_path, 
+                                            self.config.NpuEventConfig | npuEvent().ACL_PROF_MSPROFTX,
+                                            self.config.AiCoreMetricsConfig)
         else:
             prof_init(self.result_path)
-            prof_start(self.npu_event, self.aicore_metrics)
+            prof_start(self.config)
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
@@ -181,4 +172,28 @@ class profile(object):
             prof_finalize()
         return False
   
-  
+def prof_init(path):
+    if not os.path.exists(path):
+        raise AssertionError("profiler_result_path: %s not exists."%(path))
+    profiler_result_path = os.path.abspath(path)
+    option = {"profilerResultPath": profiler_result_path}
+    torch_npu._C._npu_setOption(option)
+
+def prof_start(config=profileConfig()):
+    torch_npu._C._prof_start(config.NpuEventConfig, config.AiCoreMetricsConfig)
+
+def prof_stop():
+    option = {"profiling": "stop"}
+    torch_npu._C._npu_setOption(option)
+
+def prof_finalize():
+    option = {"profiling": "finalize"}
+    torch_npu._C._npu_setOption(option)
+
+def iteration_start():
+    option = {"deliverswitch": "enable"}
+    torch_npu._C._npu_setOption(option)
+
+def iteration_end():
+    option = {"deliverswitch": "disable"}
+    torch_npu._C._npu_setOption(option)

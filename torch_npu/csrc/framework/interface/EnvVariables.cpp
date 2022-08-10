@@ -59,14 +59,14 @@ REGISTER_OPTION_HOOK(mdldumpconfigpath, [](const std::string &val) {
   aclmdlSetDump(val.c_str()); 
 })
 
-REGISTER_OPTION_HOOK(fuzzycompileswitch, [](const std::string &val) {
+REGISTER_OPTION_HOOK(dynamicCompileswitch, [](const std::string &val) {
   if (val == "enable") {
     AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_FUZZ);
   } else {
     AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_DEFAULT);
   }
 })
-REGISTER_OPTION_BOOL_FUNCTION(CheckFuzzyEnable, fuzzycompileswitch, "disable", "enable")
+REGISTER_OPTION_BOOL_FUNCTION(CheckFuzzyEnable, dynamicCompileswitch, "disable", "enable")
 
 REGISTER_OPTION_HOOK(ACL_OP_DEBUG_LEVEL, [](const std::string &val) {
   aclSetCompileopt(aclCompileOpt::ACL_OP_DEBUG_LEVEL, val.c_str());
@@ -97,33 +97,30 @@ REGISTER_OPTION_HOOK(ACL_OPTYPELIST_FOR_IMPLMODE, [](const std::string &val)
 REGISTER_OPTION_HOOK(NPU_FUZZY_COMPILE_BLACKLIST, [](const std::string &val)
                       { FuzzyCompileBlacklist::GetInstance().RegisterBlacklist(val); })
 
-REGISTER_OPTION_INIT_BY_ENV(PROFILING_MODE)
-REGISTER_OPTION_BOOL_FUNCTION(CheckProfilingEnable, PROFILING_MODE, "false", "true");
-
 REGISTER_OPTION_HOOK(deliverswitch, [](const std::string &val) {
-  TORCH_CHECK(CheckProfilingEnable(),
-      "before you prepare to deliver op, ",
-      "you should be enture profiling mode is on correctly!");
-  if (val == "enable") {
-    torch_npu::profiler::NpuProfilingDispatch::Instance().start();
-  } else {
-    torch_npu::profiler::NpuProfilingDispatch::Instance().stop();
-  }
+  // if (val == "enable") {
+  //   torch_npu::profiler::NpuProfilingDispatch::Instance().start();
+  // } else {
+  //   torch_npu::profiler::NpuProfilingDispatch::Instance().stop();
+  // }
 })
 
 REGISTER_OPTION_HOOK(profilerResultPath, [](const std::string &val) {
-  torch_npu::profiler::NpuProfiling::Instance().Init(val); 
+  // torch_npu::profiler::NpuProfiling::Instance().Init(val); 
 })
 
 REGISTER_OPTION_HOOK(profiling, [](const std::string &val) {
   if (val.compare("stop") == 0) {
-    torch_npu::profiler::NpuProfiling::NpuProfiling::Instance().Stop();
+    // torch_npu::profiler::NpuProfiling::NpuProfiling::Instance().Stop();
   } else if (val.compare("finalize") == 0) {
-    torch_npu::profiler::NpuProfiling::NpuProfiling::Instance().Finalize();
+    // torch_npu::profiler::NpuProfiling::NpuProfiling::Instance().Finalize();
   } else {
     TORCH_CHECK(false, "profiling input: (", val, " ) error!")
   }
 })
+
+REGISTER_OPTION(MM_BMM_ND_ENABLE)
+REGISTER_OPTION_BOOL_FUNCTION_UNIQ(CheckMmBmmNDEnable, MM_BMM_ND_ENABLE, "disable", "enable")
 
 } // namespace env
 } // namespace native

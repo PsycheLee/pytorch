@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -33,7 +33,7 @@ C10_DEFINE_bool(
     false,
     "If set, fill memory with deterministic junk when allocating on NPU");
 
-namespace torch_npu {
+namespace c10_npu {
 void memset_junk_npu(void* data, size_t num) {
   // This garbage pattern is NaN when interpreted as floating point values,
   // or as very large integer values.
@@ -114,7 +114,7 @@ struct DefaultNPUAllocator final : at::Allocator {
   ~DefaultNPUAllocator() override {}
   at::DataPtr allocate(size_t nbytes) const override {
     void* data = alloc_npu(nbytes);
-    return {data, data, &free_npu, at::Device(c10::DeviceType::NPU)};
+    return {data, data, &free_npu, at::Device(at_npu::key::NativeDeviceType)};
   }
 
   at::DeleterFnPtr raw_deleter() const override {
@@ -123,11 +123,11 @@ struct DefaultNPUAllocator final : at::Allocator {
 };
 
 at::Allocator* GetNPUAllocator() {
-  return GetAllocator(c10::DeviceType::NPU);
+  return GetAllocator(at_npu::key::NativeDeviceType);
 }
 
 void SetNPUAllocator(at::Allocator* alloc) {
-  SetAllocator(c10::DeviceType::NPU, alloc);
+  SetAllocator(at_npu::key::NativeDeviceType, alloc);
 }
 
 // Global default NPU Allocator
