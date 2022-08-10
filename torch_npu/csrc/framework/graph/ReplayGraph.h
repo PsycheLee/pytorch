@@ -4,17 +4,16 @@
 
 namespace at_npu {
 namespace native {
-using TensorVec = std::vector<at::Tensor>;
 
 struct TensorInfo {
-    TensorInfo(std::vector<int64_t> size, std::vector<int64_t> stride, int64_t offset,
-               caffe2::TypeMeta type, torch_npu::NPUStorageDesc desc):
+    TensorInfo(const std::vector<int64_t>& size, const std::vector<int64_t>& stride, const int64_t& offset,
+               const caffe2::TypeMeta& type, const torch_npu::NPUStorageDesc& desc):
                sizes(size), strides(stride), storage_offset(offset), dtype(type),
                tensor_desc(desc) {}
 
     std::vector<int64_t> sizes;
     std::vector<int64_t> strides;
-    int64_t storage_offset;
+    int64_t storage_offset = 0;
     caffe2::TypeMeta dtype;
     torch_npu::NPUStorageDesc tensor_desc;
 };
@@ -37,63 +36,9 @@ struct ReplayGraphOutputs {
 };
 
 struct ReplayGraphInfo {
-    uint32_t graph_id_;
+    uint32_t graph_id_ = 0;
     ReplayGraphInputs inputs;
     ReplayGraphOutputs outputs;
-};
-
-class ReplayGraphCache {
-public:
-    ReplayGraphCache() = default;
-    ReplayGraphCache(const ReplayGraphCache& other) = delete;
-    ReplayGraphCache& operator=(const ReplayGraphCache& other) = delete;
-    ReplayGraphCache(ReplayGraphCache&& other) = delete;
-    ReplayGraphCache& operator=(ReplayGraphCache&& other) = delete;
-
-    template <typename T, typename L>
-    int64_t AddGraphCache(T hash_key_input, L& graph_list) {
-        if (!replay_cache_flag_) {
-            return 0;
-        }
-        int64_t index = 0;
-        auto key = multi_hash(hash_key_input);
-        auto cache_index = graph_cache_.find(key);
-        if (cache_index == graph_cache_.end()) {
-            index = graph_list.size();
-            graph_cache_.emplace(key, index);
-            ReplayGraphInfo info;
-            graph_list.emplace_back(info);
-        } else {
-            index = cache_index->second;
-            ReplayGraphInfo info;
-            graph_list[index] = info;
-        }
-        return index;
-    }
-
-    template <typename T>
-    int64_t ReturnGraphCache(T hash_key_input) {
-        if (!replay_cache_flag_) {
-            return 0;
-        }
-        auto cache_index = graph_cache_.find(multi_hash(hash_key_input));
-        TORCH_CHECK(cache_index != graph_cache_.end(), "The graph is not generated when replay.");
-        return cache_index->second;
-    }
-
-    template <typename T>
-    bool FindGraphCache(T hash_key_input) {
-        if (!replay_cache_flag_) {
-            return true;
-        }
-        if (graph_cache_.empty() || (graph_cache_.find(multi_hash(hash_key_input)) == graph_cache_.end())) {
-            return false;
-        }
-        return true;
-    }
-private:
-    std::unordered_map<hash_t, std::size_t> graph_cache_;
-    bool replay_cache_flag_ = true;
 };
 
 class ReplayGraphImpl {
@@ -106,18 +51,30 @@ public:
 
     void GenerateGraph(const at::TensorList& inputs, at::TensorList assigned_outputs,
                         at::TensorList returnable_outputs, bool retain_inner_output);
-    TensorVec Replay(const at::TensorList& inputs, at::TensorList assigned_outputs);
-    TensorVec GetInnerOutputs(const at::TensorList& inputs);
+    std::vector<at::Tensor> Replay(const at::TensorList& inputs, at::TensorList assigned_outputs);
+    std::vector<at::Tensor> GetInnerOutputs(const at::TensorList& inputs);
     bool ReplayCacheHit(const at::TensorList& inputs);
 
 private:
     bool retain_inner_output_ = false;
     std::vector<ReplayGraphInfo> graph_infolist_;
-    ReplayGraphCache replay_graph_cache_;
+    std::unordered_map<hash_t, size_t> replay_graph_cache_;
     int64_t FindMapping(const std::vector<int64_t>& graph_uid, const torch_npu::NpuGraphDesc& desc);
     void BuildReplayGraphInfo(const at::TensorList& tensors, std::vector<TensorInfo>& tensorinfo,
                                 CombinedInfo& combinedinfo, std::vector<int64_t>& map);
     void SetInnerOutput(CombinedInfo& outputcombinedinfo, ReplayGraphInfo& graphinfo);
+    void GetInputUniqueId(CombinedInfo& input_infos);
+    void GetOutputUniqueId(CombinedInfo& output_infos);
+    void BuildReplayGraphInfoAll(const at::TensorList& inputs, at::TensorList assigned_outputs,
+                                at::TensorList returnable_outputs, CombinedInfo& input_infos,
+                                CombinedInfo& output_infos, ReplayGraphInfo& graphinfo);
+    void ClearGraphExecutor();
+    void SetInputGeTensor(ReplayGraphInfo& graphinfo, const at::TensorList& inputs);
+    std::vector<at::Tensor> SetOutputGeTensor(ReplayGraphInfo& graphinfo,
+                                              at::TensorList assigned_outputs);
+    std::vector<at::Tensor> SetOutputGeTensorAndSetReturnable(ReplayGraphInfo& graphinfo,
+                                                            std::vector<TensorInfo>& info,
+                                                            std::vector<int64_t>& map);
 };
 
 class ReplayGraph {
@@ -133,8 +90,8 @@ public:
 
     void GenerateGraph(const at::TensorList& inputs, at::TensorList assigned_outputs,
                         at::TensorList returnable_outputs, bool retain_inner_output = false);
-    TensorVec Replay(const at::TensorList& inputs, at::TensorList assigned_outputs);
-    TensorVec GetInnerOutputs(const at::TensorList& inputs);
+    std::vector<at::Tensor> Replay(const at::TensorList& inputs, at::TensorList assigned_outputs);
+    std::vector<at::Tensor> GetInnerOutputs(const at::TensorList& inputs);
     bool ReplayCacheHit(const at::TensorList& inputs);
 
 private:
