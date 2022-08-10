@@ -21,11 +21,11 @@ namespace at_npu {
 namespace native {
 
 at::Tensor& narrow_copy_npu_nocheck(
-   at::Tensor& result,
-   const at::Tensor& self,
-   int64_t dim,
-   int64_t start,
-   int64_t length){
+    at::Tensor& result,
+    const at::Tensor& self,
+    int64_t dim,
+    int64_t start,
+    int64_t length){
  OpCommand cmd;
  cmd.Name("NarrowCopy")
       .Input(self)
@@ -43,11 +43,11 @@ at::Tensor at_npu::native::NPUNativeFunctions::narrow_copy(at::Tensor& result,co
   return result;
 }
 
-at::Tensor& at_npu::native::NPUNativeFunctions::narrow_copy_out(at::Tensor& result,const at::Tensor& self,int64_t dim,int64_t start,int64_t length){
+static at::Tensor& at_npu::native::NPUNativeFunctions::narrow_copy_out(at::Tensor& result,const at::Tensor& self,int64_t dim,int64_t start,int64_t length){
 OpPreparation::CheckOut(
-      {self},
-      result,
-      self);
+    {self},
+    result,
+    self);
   narrow_copy_npu_nocheck(result,self,dim,start,length);
   return result;
 }
