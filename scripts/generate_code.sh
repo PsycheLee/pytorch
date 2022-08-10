@@ -23,7 +23,6 @@ cd $NDIR/scripts
 
 cp -f codegen/native_functions.yaml codegen/native_functions.yaml_bk
 
-sed -i '/ _foreach/a\  device_check: NoCheck' codegen/native_functions.yaml   # Only for pytorch 1.8.1
 
 python3 -m codegen.gen_backend_stubs  \
   --output_dir="$NDIR/torch_npu/csrc/aten/" \
@@ -36,14 +35,15 @@ if [ $? -ne 0 ]; then
   exit 1
 fi
 
-mv -f codegen/native_functions.yaml_bk codegen/native_functions.yaml
-
 python3 -m codegen.gen_python_functions  \
-  --output_dir="$NDIR/torch_npu/csrc/" \
+  --output_dir="$NDIR/torch_npu/csrc/aten/" \
   --source_yaml="$NDIR/torch_npu/csrc/aten/npu_native_functions.yaml" \
   --template_path="$NDIR/scripts/codegen/templates"
 
 if [ $? -ne 0 ]; then
   echo "Failed to generate python bindings."
+  mv -f codegen/native_functions.yaml_bk codegen/native_functions.yaml
   exit 1
 fi
+
+mv -f codegen/native_functions.yaml_bk codegen/native_functions.yaml

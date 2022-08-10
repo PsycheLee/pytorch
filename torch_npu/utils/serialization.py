@@ -15,44 +15,61 @@
 # limitations under the License.
 
 import pickle
+import argparse
+import copy
 import torch
-import torch_npu
 import torch.nn as nn
 import torch.serialization as se
-from torch._six import container_abcs, string_classes
+import collections.abc as container_abcs
+from torch._six import string_classes
+import torch_npu
 
 DEFAULT_PROTOCOL = 2
 
 def to_cpu(data):
     if isinstance(data, container_abcs.Sequence):
+        copy_data = type(data)([None] * len(data))
         for i, value in enumerate(data):
             if isinstance(value, tuple):
                 list_value = list(value)
-                to_cpu(list_value)
-                data[i] = tuple(list_value)
-
+                cpu_list_value = to_cpu(list_value)
+                copy_data[i] = tuple(cpu_list_value)
             elif isinstance(value, string_classes):
                 continue
-
             elif isinstance(value, (container_abcs.Sequence, container_abcs.Mapping)):
-                to_cpu(value)
-            
-            elif hasattr(value, "cpu"):
-                data[i] = value.cpu()
+                copy_data[i] = to_cpu(value)
+            elif isinstance(value, torch.Tensor):
+                copy_data[i] = value.cpu()
+            elif isinstance(value, nn.Module):
+                copy_data[i] = copy.deepcopy(value).cpu()
+            else:
+                copy_data[i] = value
+        return copy_data
 
     if isinstance(data, container_abcs.Mapping):
+        copy_data = type(data)()
         for key, value in data.items():
             if isinstance(value, tuple):
                 list_value = list(value)
-                to_cpu(list_value)
-                data[key] = tuple(list_value)
-
+                cpu_list_value = to_cpu(list_value)
+                copy_data[key] = tuple(cpu_list_value)
             elif isinstance(value, (container_abcs.Sequence, container_abcs.Mapping)):
-                to_cpu(value)
+                copy_data[key] = to_cpu(value)
+            elif isinstance(value, torch.Tensor):
+                copy_data[key] = value.cpu()
+            elif isinstance(value, nn.Module):
+                copy_data[key] = copy.deepcopy(value).cpu()
+            else:
+                copy_data[key] = value
+        return copy_data
 
-            elif hasattr(value, "cpu"):
-                data[key] = value.cpu()
+    if isinstance(value, torch.Tensor):
+        return data.cpu()
 
+    if isinstance(value, nn.Module):
+        return copy.deepcopy(value).cpu()
+
+    return data
 
 def save(obj, f, pickle_module=pickle, pickle_protocol=DEFAULT_PROTOCOL, _use_new_zipfile_serialization=False):
     """Saves the input data into a file.
@@ -71,22 +88,25 @@ def save(obj, f, pickle_module=pickle, pickle_protocol=DEFAULT_PROTOCOL, _use_ne
     """
 
     if isinstance(obj, torch.Tensor):
-        obj = obj.cpu()
-        se.save(obj, f, pickle_module, pickle_protocol, _use_new_zipfile_serialization)
+        cpu_obj = obj.cpu()
+        se.save(cpu_obj, f, pickle_module, pickle_protocol, _use_new_zipfile_serialization)
 
     elif isinstance(obj, tuple):
         list_obj = list(obj)
-        to_cpu(list_obj)
-        obj = tuple(list_obj)
-        se.save(obj, f, pickle_module, pickle_protocol, _use_new_zipfile_serialization)
+        cpu_obj = tuple(to_cpu(list_obj))
+        se.save(cpu_obj, f, pickle_module, pickle_protocol, _use_new_zipfile_serialization)
 
     elif isinstance(obj, (container_abcs.Sequence, container_abcs.Mapping)):
-        to_cpu(obj)
-        se.save(obj, f, pickle_module, pickle_protocol, _use_new_zipfile_serialization)
+        cpu_obj = to_cpu(obj)
+        se.save(cpu_obj, f, pickle_module, pickle_protocol, _use_new_zipfile_serialization)
     
     elif isinstance(obj, nn.Module):
-        obj = obj.cpu()
-        se.save(obj, f, pickle_module, pickle_protocol, _use_new_zipfile_serialization)
+        se.save(copy.deepcopy(obj).cpu(), f, pickle_module, pickle_protocol, _use_new_zipfile_serialization)
+    
+    elif isinstance(obj, argparse.Namespace):
+        dict_obj = vars(obj)
+        cpu_obj = argparse.Namespace(**to_cpu(dict_obj))
+        se.save(cpu_obj, f, pickle_module, pickle_protocol, _use_new_zipfile_serialization)
         
     else:
         se.save(obj, f, pickle_module, pickle_protocol, _use_new_zipfile_serialization)
@@ -99,4 +119,4 @@ def load(f, map_location=None, pickle_module=pickle, **pickle_load_args):
     Returns:
     The loaded data.
     """
-    return se.load(f, map_location, pickle_module, **pickle_load_args)
+    return se.load(f, 'cpu', pickle_module, **pickle_load_args)

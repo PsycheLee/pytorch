@@ -15,7 +15,7 @@
 // limitations under the License.
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -43,7 +43,7 @@ at::Tensor& ne_out_npu_nocheck(at::Tensor& result, const at::Tensor& self, const
   return result;
 }
 
-at::Tensor& ne_out_npu_nocheck(at::Tensor& result, const at::Tensor& self, at::Scalar other) {
+at::Tensor& ne_out_npu_nocheck(at::Tensor& result, const at::Tensor& self, const at::Scalar& other) {
   at::Tensor selfCast = self;
   if(self.dtype() == at::ScalarType::Int){
     selfCast = self.to(at::ScalarType::Float);
@@ -62,7 +62,7 @@ at::Tensor& ne_out_npu_nocheck(at::Tensor& result, const at::Tensor& self, at::S
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::ne_out(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
+at::Tensor& XLANativeFunctions::ne_out(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
   at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
   at::Tensor formatCastOfOther = OpPreparation::CastBackToOriFormat(other);
   auto outputSize = broadcast_ops_npu_output_size(self, other);
@@ -76,7 +76,7 @@ at::Tensor& NPUNativeFunctions::ne_out(const at::Tensor& self, const at::Tensor&
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::ne_out(const at::Tensor& self, at::Scalar other, at::Tensor& result) {
+at::Tensor& XLANativeFunctions::ne_out(const at::Tensor& self, const at::Scalar& other, at::Tensor& result) {
   at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
   OpPreparation::CheckOut(
       {self},
@@ -88,7 +88,7 @@ at::Tensor& NPUNativeFunctions::ne_out(const at::Tensor& self, at::Scalar other,
   return result;
 }
 
-at::Tensor NPUNativeFunctions::ne(const at::Tensor& self, const at::Tensor& other) {
+at::Tensor XLANativeFunctions::ne(const at::Tensor& self, const at::Tensor& other) {
   at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
   at::Tensor formatCastOfOther = OpPreparation::CastBackToOriFormat(other);
 
@@ -102,7 +102,7 @@ at::Tensor NPUNativeFunctions::ne(const at::Tensor& self, const at::Tensor& othe
   return result;
 }
 
-at::Tensor NPUNativeFunctions::ne(const at::Tensor& self, at::Scalar other) {
+at::Tensor XLANativeFunctions::ne(const at::Tensor& self, const at::Scalar& other) {
   at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
 
   at::Tensor result = OpPreparation::ApplyTensor(
@@ -113,7 +113,7 @@ at::Tensor NPUNativeFunctions::ne(const at::Tensor& self, at::Scalar other) {
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::ne_(at::Tensor& self, const at::Tensor& other) {
+at::Tensor& XLANativeFunctions::ne_(at::Tensor& self, const at::Tensor& other) {
   OpPreparation::CastBackToOriFormat(self);
   OpPreparation::CastBackToOriFormat(other);
   OpPreparation::CheckMemory({self, other}, {self});
@@ -134,7 +134,7 @@ at::Tensor& NPUNativeFunctions::ne_(at::Tensor& self, const at::Tensor& other) {
   return self;
 }
 
-at::Tensor& NPUNativeFunctions::ne_(at::Tensor& self, at::Scalar other) {
+at::Tensor& XLANativeFunctions::ne_(at::Tensor& self, const at::Scalar& other) {
   OpPreparation::CastBackToOriFormat(self);
   OpPreparation::CheckMemory({self}, {self});
   at::Tensor result = OpPreparation::ApplyTensor(

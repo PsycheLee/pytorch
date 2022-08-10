@@ -28,8 +28,9 @@
 
 #include <ATen/ATen.h>
 #include <ATen/NamedTensorUtils.h>
+#include <c10/util/irange.h>
 #include <c10/util/Exception.h>
-#include <c10/npu/NPUGraphContextManager.h>
+#include <torch_npu/csrc/framework/graph/util/NPUGraphContextManager.h>
 #include <ATen/record_function.h>
 
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
@@ -38,9 +39,12 @@
 #include "torch_npu/csrc/framework/InferFormat.h"
 #include "torch_npu/csrc/aten/common/InnerNpuNativeFunction.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include "torch_npu/csrc/core/tensor_impl.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
+#include "torch_npu/csrc/core/NPUTensorImpl.h"
 #include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
+#include "torch_npu/csrc/core/NPUBridge.h"
+#include "torch_npu/csrc/core/NPUStorageImpl.h"
+#include "torch_npu/csrc/aten/common/FormatCastHelper.h"
 
 namespace at_npu
 {
@@ -72,39 +76,93 @@ namespace at_npu
             window_length);
       }
 
+      size_t computeStorageNbytes(
+          c10::IntArrayRef sizes,
+          c10::IntArrayRef strides,
+          size_t itemsize_bytes)
+      {
+        // size of the underlying storage is 1 bigger than the offset
+        // of the last element according to stride
+        size_t size = 1;
+        for (const auto i : c10::irange(sizes.size())) {
+          if (sizes[i] == 0) {
+            return 0;
+          }
+          size += strides[i]*(sizes[i]-1);
+        }
+        return size * itemsize_bytes;
+      }
+
+      void checkInBoundsForStorage(
+          c10::IntArrayRef size,
+          c10::IntArrayRef stride,
+          c10::optional<at::ScalarType> dtype_opt)
+      {
+        auto data_type = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
+        int64_t storage_size_bytes = computeStorageNbytes(size, stride, data_type.itemsize());
+        if (storage_size_bytes == 0) {
+          // NB: (a tensor with arbitrary 0 dims)'s storage can have any numel.
+          return;
+        }
+
+        int64_t new_storage_size_bytes = c10::multiply_integers(size) * data_type.itemsize();
+        TORCH_CHECK(
+            storage_size_bytes <= new_storage_size_bytes,
+            "setStorage: sizes ",
+            size,
+            ", strides ",
+            stride,
+            ","
+            " storage offset ",
+            0,
+            ", and itemsize ",
+            data_type.itemsize(),
+            " requiring a storage size of ",
+            storage_size_bytes,
+            " are out of bounds for storage of size ",
+            new_storage_size_bytes);
+      }
     } // namespace
 
+    // at::Tensor XLANativeFunctions::scalar_tensor(c10::Scalar s, c10::optional<at::ScalarType> dtype, c10::optional<at::Layout> layout,
+    //                                              c10::optional<at::Device> device, c10::optional<bool> pin_memory) {
+    //   at::tracer::impl::NoTracerDispatchMode tracer_guard;
+    //   at::AutoNonVariableTypeMode non_var_type_mode(true);
+    //   auto result = at::native::empty_cpu({}, dtype, layout, c10::make_optional(c10::Device(at::kCPU)), pin_memory);
+    //   at::native::fill_(result, s);
+    //   return result.to(at::device(at_npu::key::NativeDeviceType));
+    // }
     // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ empty ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-    at::Tensor NPUNativeFunctions::empty(c10::IntArrayRef size,
+    at::Tensor XLANativeFunctions::empty(c10::IntArrayRef size,
                                          c10::optional<at::ScalarType> dtype_opt,
                                          c10::optional<c10::Layout> layout_opt,
                                          c10::optional<c10::Device> device_opt,
                                          c10::optional<bool> pin_memory_opt,
                                          c10::optional<c10::MemoryFormat> memory_format_opt)
     {
-      AT_ASSERT(c10::device_or_default(device_opt).type() == at::DeviceType::NPU);
+      AT_ASSERT(c10::device_or_default(device_opt).type() == at_npu::key::NativeDeviceType);
       TORCH_CHECK(!pinned_memory_or_default(pin_memory_opt), "Only dense CPU tensors can be pinned");
       check_size_nonnegative(size);
       c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
-      int64_t nelements = at::prod_intlist(size);
+      int64_t nelements = c10::multiply_integers(size);
       auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
       int64_t size_bytes = nelements * dtype.itemsize();
-      auto storage_impl = c10::make_intrusive<c10::StorageImpl>(
+      c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
           c10::StorageImpl::use_byte_size_t(),
           size_bytes,
           allocator->allocate(size_bytes),
           allocator,
           true);
+
       auto tensor =
-          at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
+          at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, storage_impl, dtype);
 
       // NB
       // Store weak intrusive ptr of storage impl in both graph mode and single op mode
       // because we need to get all live tensor in context in mode change scene
       // we want to manage all storage without affect their life cycle
       // so in graph mode, we can get all live tensor storage
-      c10::npu::graph::NpuGraphContextManager::GetInstance().AddOutputStorage(
+      NpuGraphContextManager::GetInstance().AddOutputStorage(
           storage_impl);
 
       // Default at::TensorImpl has size [0]
@@ -233,7 +291,7 @@ namespace at_npu
       else
       {
         // See Note [Explicit nullopt c10::MemoryFormat argument]
-        if (!options.device().is_npu())
+        if (options.backend() == at_npu::key::NativeBackend)
         {
           result = at::empty(
               self.sizes(), options.memory_format(memory_format), c10::nullopt);
@@ -241,7 +299,7 @@ namespace at_npu
         else
         {
           auto npu_format =
-              self.storage().unsafeGetStorageImpl()->npu_desc_.npu_format_;
+              torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_.npu_format_;
           result = OpPreparation::ApplyTensorWithFormat(self.sizes(), self.options(), npu_format);
         }
       }
@@ -254,7 +312,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor NPUNativeFunctions::empty_like(
+    at::Tensor XLANativeFunctions::empty_like(
         const at::Tensor &self,
         c10::optional<at::ScalarType> dtype_opt,
         c10::optional<c10::Layout> layout_opt,
@@ -263,24 +321,22 @@ namespace at_npu
         c10::optional<c10::MemoryFormat> optional_memory_format)
     {
 
-      c10::TensorOptions options;
-      options.dtype(dtype_opt);
-      auto device = c10::device_or_default(device_opt);
-      options.device(device);
-      options.layout(layout_opt);
-      options.pinned_memory(pin_memory_opt);
+      c10::TensorOptions options = c10::TensorOptions().dtype(dtype_opt)
+                                          .device(device_opt)
+                                          .layout(layout_opt)
+                                          .pinned_memory(pin_memory_opt);
 
       return at_npu::native::empty_like_npu(self, options, optional_memory_format);
     }
 
-    at::Tensor NPUNativeFunctions::empty_with_format(c10::IntArrayRef size,
+    at::Tensor XLANativeFunctions::empty_with_format(c10::IntArrayRef size,
                                                      c10::optional<at::ScalarType> dtype_opt,
                                                      c10::optional<c10::Layout> layout_opt,
                                                      c10::optional<c10::Device> device_opt,
                                                      c10::optional<bool> pin_memory_opt,
                                                      int64_t dst_format)
     {
-      AT_ASSERT(c10::device_or_default(device_opt).type() == at::DeviceType::NPU);
+      AT_ASSERT(c10::device_or_default(device_opt).type() == at_npu::key::NativeDeviceType);
       TORCH_CHECK(!pinned_memory_or_default(pin_memory_opt), "Only dense CPU tensors can be pinned");
       check_size_nonnegative(size);
       c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
@@ -294,18 +350,19 @@ namespace at_npu
       int64_t size_bytes =
           c10_npu::NpuRunMode::IsGraphMode() ? 0 : nelements * dtype.itemsize();
 
-      auto storage_impl = c10::make_intrusive<c10::StorageImpl>(
+      c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
           c10::StorageImpl::use_byte_size_t(),
           size_bytes,
           allocator->allocate(size_bytes),
           allocator,
           true);
+
       auto tensor =
-          at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
+          at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, storage_impl, dtype);
 
       // NB Store weak intrusive ptr of storage impl in graph mode
       // see note above
-      c10::npu::graph::NpuGraphContextManager::GetInstance().AddOutputStorage(
+      NpuGraphContextManager::GetInstance().AddOutputStorage(
           storage_impl);
 
       // Default NPUTensorImpl has size [0]
@@ -313,10 +370,8 @@ namespace at_npu
       {
         tensor.unsafeGetTensorImpl()->set_sizes_contiguous(size);
       }
-      auto memory_format = c10::MemoryFormat::Contiguous;
-      tensor.unsafeGetTensorImpl()->empty_tensor_restride(memory_format);
+      tensor.unsafeGetTensorImpl()->empty_tensor_restride(c10::MemoryFormat::Contiguous);
       StorageDescHelper::SetDesc(tensor, size, tensor.strides(), format);
-
       return tensor;
     }
 
@@ -324,11 +379,11 @@ namespace at_npu
                                      const c10::TensorOptions &options,
                                      int64_t dst_format)
     {
-      AT_ASSERT(options.device().type() == at::DeviceType::NPU);
-      AT_ASSERT(options.backend() == at::Backend::NPU);
+      AT_ASSERT(options.device().type() == at_npu::key::NativeDeviceType);
+      AT_ASSERT(options.backend() == at_npu::key::NativeBackend);
       TORCH_CHECK(!options.pinned_memory(), "Only dense CPU tensors can be pinned");
       check_size_nonnegative(size);
-      c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
+      static c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
       // when the shape and format are not match, fix format here.
       aclFormat format = InferFormat::GuessStorageFormat(size, (aclFormat)dst_format);
       int64_t nelements = StorageDescHelper::GetMemorySize(size, format);
@@ -338,18 +393,18 @@ namespace at_npu
       auto size_bytes =
           c10_npu::NpuRunMode::IsGraphMode() ? 0 : nelements * dtype.itemsize();
 
-      auto storage_impl = c10::make_intrusive<c10::StorageImpl>(
+      c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
           c10::StorageImpl::use_byte_size_t(),
           size_bytes,
           allocator->allocate(size_bytes),
           allocator,
           true);
       auto tensor =
-          at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
+          at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, storage_impl, dtype);
 
       // NB Store weak intrusive ptr of storage impl in graph mode
       // see note above
-      c10::npu::graph::NpuGraphContextManager::GetInstance().AddOutputStorage(
+      NpuGraphContextManager::GetInstance().AddOutputStorage(
           storage_impl);
 
       // Default at::TensorImpl has size [0]
@@ -364,7 +419,7 @@ namespace at_npu
       return tensor;
     }
 
-    at::Tensor NPUNativeFunctions::empty_with_format(c10::IntArrayRef size,
+    at::Tensor XLANativeFunctions::empty_with_format(c10::IntArrayRef size,
                                                      c10::optional<at::DimnameList> names,
                                                      c10::optional<at::ScalarType> dtype_opt,
                                                      c10::optional<c10::Layout> layout_opt,
@@ -373,12 +428,10 @@ namespace at_npu
                                                      int64_t dst_format)
     {
       caffe2::TypeMeta dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
-      c10::TensorOptions options;
-      options.dtype(dtype);
-      auto device = c10::device_or_default(device_opt);
-      options.device(device);
-      options.layout(layout_opt);
-      options.pinned_memory(pin_memory_opt);
+      c10::TensorOptions options = c10::TensorOptions().dtype(dtype_opt)
+                                          .device(device_opt)
+                                          .layout(layout_opt)
+                                          .pinned_memory(pin_memory_opt);
       at::Tensor result = OpPreparation::ApplyTensorWithFormat(size, options, dst_format);
       if (names.has_value())
       {
@@ -415,7 +468,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor NPUNativeFunctions::empty_strided(
+    at::Tensor XLANativeFunctions::empty_strided(
         c10::IntArrayRef size,
         c10::IntArrayRef stride,
         c10::optional<at::ScalarType> dtype_opt,
@@ -424,8 +477,9 @@ namespace at_npu
         c10::optional<bool> pin_memory_opt)
     {
       check_size_nonnegative(size);
+      checkInBoundsForStorage(size, stride, dtype_opt);
       c10::optional<c10::MemoryFormat> optional_memory_format = c10::nullopt;
-      auto t = NPUNativeFunctions::empty({0},
+      auto t = XLANativeFunctions::empty({0},
                                          dtype_opt,
                                          layout_opt,
                                          device_opt,
@@ -459,7 +513,7 @@ namespace at_npu
     }
 
     // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~ blackman_window ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    at::Tensor NPUNativeFunctions::blackman_window(int64_t window_length,
+    at::Tensor XLANativeFunctions::blackman_window(int64_t window_length,
                                                    bool periodic,
                                                    c10::optional<at::ScalarType> dtype_opt,
                                                    c10::optional<c10::Layout> layout_opt,
@@ -467,12 +521,10 @@ namespace at_npu
                                                    c10::optional<bool> pin_memory_opt)
     {
 
-      c10::TensorOptions options;
-      options.dtype(dtype_opt);
-      auto device = c10::device_or_default(device_opt);
-      options.device(device);
-      options.layout(layout_opt);
-      options.pinned_memory(pin_memory_opt);
+      c10::TensorOptions options = c10::TensorOptions().dtype(dtype_opt)
+                                          .device(device_opt)
+                                          .layout(layout_opt)
+                                          .pinned_memory(pin_memory_opt);
 
       window_function_checks("blackman_window", options, window_length);
       if (window_length == 0)
@@ -492,17 +544,17 @@ namespace at_npu
       return periodic ? window.narrow(0, 0, window_length - 1) : window;
     }
 
-    at::Tensor NPUNativeFunctions::blackman_window(int64_t window_length,
+    at::Tensor XLANativeFunctions::blackman_window(int64_t window_length,
                                                    c10::optional<at::ScalarType> dtype_opt,
                                                    c10::optional<c10::Layout> layout_opt,
                                                    c10::optional<c10::Device> device_opt,
                                                    c10::optional<bool> pin_memory_opt)
     {
-      return blackman_window(window_length, /*periodic=*/true, dtype_opt, layout_opt, device_opt, pin_memory_opt);
+      return blackman_window(window_length, true, dtype_opt, layout_opt, device_opt, pin_memory_opt);
     }
 
     // ~~~~~~~~~~~~~~~~~~~~~~~~~~~ bartlett_window ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    at::Tensor NPUNativeFunctions::bartlett_window(
+    at::Tensor XLANativeFunctions::bartlett_window(
         int64_t window_length,
         bool periodic,
         c10::optional<at::ScalarType> dtype_opt,
@@ -511,12 +563,10 @@ namespace at_npu
         c10::optional<bool> pin_memory_opt)
     {
 
-      c10::TensorOptions options;
-      options.dtype(dtype_opt);
-      auto device = c10::device_or_default(device_opt);
-      options.device(device);
-      options.layout(layout_opt);
-      options.pinned_memory(pin_memory_opt);
+      c10::TensorOptions options = c10::TensorOptions().dtype(dtype_opt)
+                                          .device(device_opt)
+                                          .layout(layout_opt)
+                                          .pinned_memory(pin_memory_opt);
 
       window_function_checks("bartlett_window", options, window_length);
       if (window_length == 0)
@@ -537,18 +587,18 @@ namespace at_npu
       return periodic ? window.narrow(0, 0, window_length - 1) : window;
     }
 
-    at::Tensor NPUNativeFunctions::bartlett_window(int64_t window_length,
+    at::Tensor XLANativeFunctions::bartlett_window(int64_t window_length,
                                                    c10::optional<at::ScalarType> dtype_opt,
                                                    c10::optional<c10::Layout> layout_opt,
                                                    c10::optional<c10::Device> device_opt,
                                                    c10::optional<bool> pin_memory_opt)
     {
 
-      return bartlett_window(window_length, /*periodic=*/true, dtype_opt, layout_opt, device_opt, pin_memory_opt);
+      return bartlett_window(window_length, true, dtype_opt, layout_opt, device_opt, pin_memory_opt);
     }
 
     // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ hann_window ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    at::Tensor NPUNativeFunctions::hann_window(
+    at::Tensor XLANativeFunctions::hann_window(
         int64_t window_length,
         bool periodic,
         c10::optional<at::ScalarType> dtype_opt,
@@ -557,18 +607,16 @@ namespace at_npu
         c10::optional<bool> pin_memory_opt)
     {
 
-      c10::TensorOptions options;
-      options.dtype(dtype_opt);
-      auto device = c10::device_or_default(device_opt);
-      options.device(device);
-      options.layout(layout_opt);
-      options.pinned_memory(pin_memory_opt);
+      c10::TensorOptions options = c10::TensorOptions().dtype(dtype_opt)
+                                          .device(device_opt)
+                                          .layout(layout_opt)
+                                          .pinned_memory(pin_memory_opt);
 
       window_function_checks("hann_window", options, window_length);
       return at::hamming_window(window_length, periodic, 0.5, 0.5, options);
     }
 
-    at::Tensor NPUNativeFunctions::hann_window(int64_t window_length,
+    at::Tensor XLANativeFunctions::hann_window(int64_t window_length,
                                                c10::optional<at::ScalarType> dtype_opt,
                                                c10::optional<c10::Layout> layout_opt,
                                                c10::optional<c10::Device> device_opt,
@@ -578,7 +626,7 @@ namespace at_npu
     }
 
     // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~ hamming_window ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    at::Tensor NPUNativeFunctions::hamming_window(
+    at::Tensor XLANativeFunctions::hamming_window(
         int64_t window_length,
         bool periodic,
         double alpha,
@@ -589,12 +637,10 @@ namespace at_npu
         c10::optional<bool> pin_memory_opt)
     {
 
-      c10::TensorOptions options;
-      options.dtype(dtype_opt);
-      auto device = c10::device_or_default(device_opt);
-      options.device(device);
-      options.layout(layout_opt);
-      options.pinned_memory(pin_memory_opt);
+      c10::TensorOptions options = c10::TensorOptions().dtype(dtype_opt)
+                                          .device(device_opt)
+                                          .layout(layout_opt)
+                                          .pinned_memory(pin_memory_opt);
 
       window_function_checks("hamming_window", options, window_length);
       if (window_length == 0)
@@ -617,7 +663,7 @@ namespace at_npu
       return periodic ? window.narrow(0, 0, window_length - 1) : window;
     }
 
-    at::Tensor NPUNativeFunctions::hamming_window(
+    at::Tensor XLANativeFunctions::hamming_window(
         int64_t window_length,
         bool periodic,
         double alpha,
@@ -626,10 +672,10 @@ namespace at_npu
         c10::optional<c10::Device> device_opt,
         c10::optional<bool> pin_memory_opt)
     {
-      return hamming_window(window_length, periodic, alpha, /*beta=*/0.46, dtype_opt, layout_opt, device_opt, pin_memory_opt);
+      return hamming_window(window_length, periodic, alpha, 0.46, dtype_opt, layout_opt, device_opt, pin_memory_opt);
     }
 
-    at::Tensor NPUNativeFunctions::hamming_window(
+    at::Tensor XLANativeFunctions::hamming_window(
         int64_t window_length,
         bool periodic,
         c10::optional<at::ScalarType> dtype_opt,
@@ -637,16 +683,16 @@ namespace at_npu
         c10::optional<c10::Device> device_opt,
         c10::optional<bool> pin_memory_opt)
     {
-      return hamming_window(window_length, periodic, /*alpha=*/0.54, dtype_opt, layout_opt, device_opt, pin_memory_opt);
+      return hamming_window(window_length, periodic, 0.54, dtype_opt, layout_opt, device_opt, pin_memory_opt);
     }
 
-    at::Tensor NPUNativeFunctions::hamming_window(int64_t window_length,
+    at::Tensor XLANativeFunctions::hamming_window(int64_t window_length,
                                                   c10::optional<at::ScalarType> dtype_opt,
                                                   c10::optional<c10::Layout> layout_opt,
                                                   c10::optional<c10::Device> device_opt,
                                                   c10::optional<bool> pin_memory_opt)
     {
-      return hamming_window(window_length, /*periodic=*/true, dtype_opt, layout_opt, device_opt, pin_memory_opt);
+      return hamming_window(window_length, true, dtype_opt, layout_opt, device_opt, pin_memory_opt);
     }
     // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ tensor ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 
@@ -664,14 +710,14 @@ namespace at_npu
     template <typename T>
     at::Tensor tensor_backend_npu(c10::ArrayRef<T> values, const c10::TensorOptions &options)
     {
-      auto npu_tensor = tensor_npu(values, options.device(at::DeviceType::NPU));
+      auto npu_tensor = tensor_npu(values, options.device(at_npu::key::NativeDeviceType));
       return npu_tensor.to(options.device());
     }
 
 #define TENSOR(T, _1)                                                               \
   at::Tensor tensor_npu(c10::ArrayRef<T> values, const c10::TensorOptions &options) \
   {                                                                                 \
-    if (options.device().type() != at::DeviceType::NPU)                             \
+    if (options.device().type() != at_npu::key::NativeDeviceType)                             \
     {                                                                               \
       return tensor_backend_npu(values, options);                                   \
     }                                                                               \
@@ -682,43 +728,53 @@ namespace at_npu
   }
     AT_FORALL_SCALAR_TYPES_AND3(Bool, Half, BFloat16, TENSOR)
 #undef TENSOR
+
     // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ clone ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
-    at::Tensor NPUNativeFunctions::clone(const at::Tensor &src,
-                     c10::optional<c10::MemoryFormat> format) {
-      std::vector<string> opt_cases{"reshape", "slice"};
-      if (TransContiguous::CanOptimize(src, opt_cases)) {
+    at::Tensor XLANativeFunctions::clone(const at::Tensor &src,
+                                         c10::optional<c10::MemoryFormat> format)
+    {
+      OptimizationCases opt_cases{"reshape", "slice"};
+      if (TransContiguous::CanOptimize(src, opt_cases))
+      {
+        // clone with any npu formats
         auto formatTempTensor =
             TransContiguous::ContiguousOptimizeWithAnyFormat(src, opt_cases);
         return formatTempTensor.value();
-      } else {
+      }
+      else
+      {
+        // clone with base formats
         auto baseSelf =
             OpPreparation::ApplyTensorWithSizes(src.sizes(), src.options());
-        copy_d2d_dtype(baseSelf, src, false);
+        at::Tensor baseSrc = src;
+        if (!FormatHelper::IsBaseFormatType(src))
+        {
+          baseSrc = FormatCastHelper::ApplyBaseFormatTensorBy(src);
+        }
+        copy_d2d_dtype_baseformat(baseSelf, baseSrc, false);
         return baseSelf;
       }
     }
 
-    at::Tensor NPUNativeFunctions::full(
-        c10::IntArrayRef size,
-        c10::Scalar fill_value,
-        c10::optional<at::ScalarType> dtype_opt,
-        c10::optional<at::Layout> layout_opt,
-        c10::optional<at::Device> device_opt,
-        c10::optional<bool> pin_memory_opt)
-    {
-      c10::TensorOptions options;
-      auto device = device_or_default(device_opt);
-      options = options.dtype(dtype_opt)
-                       .device(device)
-                       .layout(layout_opt)
-                       .pinned_memory(pin_memory_opt);
-      TORCH_CHECK(
-          options.layout() != at::kSparse,
-          "full(...) is not implemented for sparse layout");
+    // at::Tensor XLANativeFunctions::full(
+    //     c10::IntArrayRef size,
+    //     c10::Scalar fill_value,
+    //     c10::optional<at::ScalarType> dtype_opt,
+    //     c10::optional<at::Layout> layout_opt,
+    //     c10::optional<at::Device> device_opt,
+    //     c10::optional<bool> pin_memory_opt)
+    // {
+    //   c10::TensorOptions options = c10::TensorOptions().dtype(dtype_opt)
+    //                                       .device(device_opt)
+    //                                       .layout(layout_opt)
+    //                                       .pinned_memory(pin_memory_opt);
+    //   TORCH_CHECK(
+    //       options.layout() != at::kSparse,
+    //       "full(...) is not implemented for sparse layout");
 
-      auto result = OpPreparation::ApplyTensorWithSizes(size, options);
-      return result.fill_(fill_value);
-    }
+    //   auto result = OpPreparation::ApplyTensorWithSizes(size, options);
+    //   return result.fill_(fill_value);
+    // }
 
   } // namespace native
 } // namespace at_npu

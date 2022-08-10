@@ -13,8 +13,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <c10/npu/npu_log.h>
+#include "torch_npu/csrc/core/npu/npu_log.h"
 
+#include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/framework/FormatHelper.h"
 
 namespace at_npu
@@ -63,7 +64,7 @@ namespace at_npu
 
     bool FormatHelper::IsPadded(const at::Tensor *tensor)
     {
-      auto format = tensor->storage().unsafeGetStorageImpl()->npu_desc_.npu_format_;
+      auto format = torch_npu::NPUBridge::GetNpuStorageImplDesc(*tensor).npu_format_;
       return IsPadded(format);
     }
 
@@ -80,7 +81,7 @@ namespace at_npu
 
     char *FormatHelper::GetFormatName(aclFormat format)
     {
-      auto itr = info.find(format);
+      const auto& itr = info.find(format);
       if (itr == info.end())
       {
         AT_ERROR("unknown format type:", format);
@@ -91,7 +92,7 @@ namespace at_npu
 
     char *FormatHelper::GetFormatName(const at::Tensor &tensor)
     {
-      auto format = tensor.storage().get_npu_desc().npu_format_;
+      auto format = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor).npu_format_;
       return GetFormatName(format);
     }
 
@@ -103,7 +104,7 @@ namespace at_npu
 
     aclFormat FormatHelper::GetBaseFormat(aclFormat format)
     {
-      auto itr = info.find(format);
+      const auto& itr = info.find(format);
       if (itr == info.end())
       {
         AT_ERROR("unknown format type:", format);
@@ -114,7 +115,7 @@ namespace at_npu
 
     aclFormat FormatHelper::GetFormat(const at::Tensor &tensor)
     {
-      return tensor.storage().get_npu_desc().npu_format_;
+      return torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor).npu_format_;
     }
 
     bool FormatHelper::IsBaseFormatType(aclFormat format)
@@ -124,11 +125,11 @@ namespace at_npu
 
     bool FormatHelper::IsBaseFormatType(const at::Tensor &tensor)
     {
-      auto format = tensor.storage().get_npu_desc().npu_format_;
+      auto format = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor).npu_format_;
       return IsBaseFormatType(format);
     }
 
-    FormatShape FormatHelper::GetStorageSizes(c10::NPUStorageDesc desc)
+    FormatShape FormatHelper::GetStorageSizes(const torch_npu::NPUStorageDesc &desc)
     {
       auto ori_size = desc.base_sizes_;
       auto format = desc.npu_format_;

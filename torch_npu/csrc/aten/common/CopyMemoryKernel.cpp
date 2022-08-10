@@ -14,21 +14,20 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 #include <ATen/ATen.h>
-#include <ATen/npu/Exceptions.h>
-#include <c10/npu/NPUStream.h>
+#include <c10/util/Exception.h>
+#include "torch_npu/csrc/core/npu/NPUStream.h"
 
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/FormatHelper.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
+#include "torch_npu/csrc/core/NPUBridge.h"
 #include "third_party/acl/inc/acl/acl.h"
-
 
 namespace at_npu {
 namespace native {
 
-
-at::Tensor& NPUNativeFunctions::copy_memory_(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
-  AT_ASSERT(src.is_npu(), "copy_memory_ only support npu tensor");
+at::Tensor& XLANativeFunctions::copy_memory_(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
+  AT_ASSERT(at_npu::key::isDeviceTensor(src), "copy_memory_ only support npu tensor");
   AT_ASSERT(
       src.dtype() == self.dtype(),
       "input tensors of copy_memory_ should have same dtype");
@@ -38,35 +37,35 @@ at::Tensor& NPUNativeFunctions::copy_memory_(at::Tensor& self, const at::Tensor&
   AT_ASSERT(
       src.device().index() == self.device().index(),
       "input tensors of copy_memory_ should have same device index");
-  auto dst_desc = self.storage().unsafeGetStorageImpl()->npu_desc_;
-  auto src_desc = src.storage().unsafeGetStorageImpl()->npu_desc_;
+  auto dst_desc = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_;
+  auto src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
 
   int dst_size = 0;
   int src_size = 0;
 
   if (FormatHelper::IsPadded(&self)) {
     AT_ASSERT(self.storage_offset() == 0);
-    dst_size = at::prod_intlist(dst_desc.storage_sizes_);
+    dst_size = c10::multiply_integers(dst_desc.storage_sizes_);
   } else {
-    auto dst_element = at::prod_intlist(self.sizes());
-    auto dst_storage = at::prod_intlist(dst_desc.storage_sizes_);
+    auto dst_element = c10::multiply_integers(self.sizes());
+    auto dst_storage = c10::multiply_integers(dst_desc.storage_sizes_);
     dst_size = (dst_element > dst_storage) ? dst_storage : dst_element;
   }
 
   if (FormatHelper::IsPadded(&src)) {
     AT_ASSERT(src.storage_offset() == 0);
-    src_size = at::prod_intlist(src_desc.storage_sizes_);
+    src_size = c10::multiply_integers(src_desc.storage_sizes_);
   } else {
-    auto src_element = at::prod_intlist(src.sizes());
-    auto src_storage = at::prod_intlist(src_desc.storage_sizes_);
+    auto src_element = c10::multiply_integers(src.sizes());
+    auto src_storage = c10::multiply_integers(src_desc.storage_sizes_);
     src_size = (src_element > src_storage) ? src_storage : src_element;
   }
 
-  c10::npu::NPUStream stream = c10::npu::getCurrentNPUStream();
+  c10_npu::NPUStream stream = c10_npu::getCurrentNPUStream();
 
   // Designed for the gather of tensors, ignoring npu_format_ and
   // copying continuous memory between npu tensors.
-  AT_NPU_CHECK(aclrtMemcpyAsync(
+  C10_NPU_CHECK(aclrtMemcpyAsync(
       self.data_ptr(),
       dst_size * self.itemsize(),
       src.data_ptr(),
@@ -74,7 +73,7 @@ at::Tensor& NPUNativeFunctions::copy_memory_(at::Tensor& self, const at::Tensor&
       ACL_MEMCPY_DEVICE_TO_DEVICE,
       stream));
   if (!non_blocking) {
-    AT_NPU_CHECK(aclrtSynchronizeStream(stream));
+    C10_NPU_CHECK(aclrtSynchronizeStream(stream));
   }
   return self;
 }

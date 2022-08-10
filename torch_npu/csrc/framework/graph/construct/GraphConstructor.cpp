@@ -12,6 +12,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+#include <c10/util/Exception.h>
 
 #include "GraphConstructor.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
@@ -20,9 +21,9 @@
 
 namespace at_npu {
 namespace native {
-using c10::npu::graph::NodeExtInfoType;
+
 void GraphCommandImpl::SetName(const std::string& name) {
-  ir_node_ = std::make_shared<c10::npu::graph::Node>(name);
+  ir_node_ = std::make_shared<Node>(name);
 }
 
 void GraphCommandImpl::AddInput() {
@@ -34,13 +35,13 @@ void GraphCommandImpl::AddInput(
     const string& desc_name,
     const string& real_dtype,
     const c10::optional<aclFormat>& sensitive_format) {
-  if (input.dim() == 0 && !input.is_npu()) {
+  if (input.dim() == 0 && !at_npu::key::isDeviceTensor(input)) {
     return AddZeroDimInput(input, desc_name);
   }
   if (GraphUtils::IsTensorWithoutNode(input)) {
     if (!input.storage().data()) {
       auto storage_impl = input.storage().unsafeGetStorageImpl();
-      size_t n_bytes = storage_impl->nbytes();
+      size_t n_bytes = GraphUtils::GetTensorCapacity(storage_impl);
       auto data_ptr = c10_npu::NPUCachingAllocator::get()->allocate(n_bytes);
       storage_impl->set_data_ptr(std::move(data_ptr));
     }
@@ -72,8 +73,8 @@ void GraphCommandImpl::AddInput(
     uint32_t offset;
     ReduceScalarValue(input, type, offset);
     int deviceIndex = 0;
-    AT_NPU_CHECK(aclrtGetDevice(&deviceIndex));
-    auto npu_scalar_tensor = at::empty({}, at::TensorOptions(at::kNPU, deviceIndex).dtype(type));
+    C10_NPU_CHECK(aclrtGetDevice(&deviceIndex));
+    auto npu_scalar_tensor = at::empty({}, at::TensorOptions(at_npu::key::NativeDeviceType, deviceIndex).dtype(type));
     GraphUtils::SetDataOp(npu_scalar_tensor.storage().unsafeGetStorageImpl());
     GraphUtils::RetainGraphDataTensor(npu_scalar_tensor);
     auto& cur_ir_value = GraphUtils::GetTensorIrValue(npu_scalar_tensor);

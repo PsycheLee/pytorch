@@ -13,15 +13,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef __TORCH_NPU_OPTIONSMANAGER_H__
-#define __TORCH_NPU_OPTIONSMANAGER_H__
+#pragma once
 
-#include <ATen/npu/Exceptions.h>
 #include <map>
 #include <string>
 #include <unordered_map>
+#include <c10/util/Exception.h>
 
-namespace torch_npu {
+namespace c10_npu {
 namespace option {
 
 class OptionsManager {
@@ -31,8 +30,8 @@ public:
   static bool CheckTriCombinedOptimizerEnable();
   static bool CheckAclDumpDateEnable();
   static bool CheckSwitchMMOutputEnable();
-  static bool CheckDynamicOptimizer(const char* op);
   static bool CheckScalarToHostMemEnable();
+  static bool CheckDynamicOptimizer(const char* op);
   static bool CheckUseNpuLogEnable();
   static std::string CheckDisableDynamicPath();
 private:
@@ -40,6 +39,4 @@ private:
 };
 
 } // namespace option
-} // namespace torch_npu
-
-#endif // __TORCH_NPU_OPTIONSMANAGER_H__
+} // namespace c10_npu

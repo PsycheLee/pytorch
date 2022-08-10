@@ -13,8 +13,8 @@
 # limitations under the License.
 
 import torch
-import torch_npu
 import numpy as np
+import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
@@ -517,6 +517,15 @@ class TestMax(TestCase):
                         in keepdim_list
                         ]
         self.amax_result(shape_format)
+
+    def test_max_out_5d_ncdhw(self):
+        a_cpu = torch.rand(2, 2, 2, 2, 2)
+        b_cpu = torch.rand(2, 2, 2, 2, 2)
+        a_npu = a_cpu.clone().npu()
+        b_npu = b_cpu.clone().npu()
+        cpu_output = self.cpu_op_other_exec(a_cpu, b_cpu)
+        npu_output_out2 = self.npu_op_exec_out(a_npu, b_npu, a_npu)
+        self.assertRtolEqual(cpu_output, npu_output_out2)
 
 
 if __name__ == "__main__":

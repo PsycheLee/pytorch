@@ -13,16 +13,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <c10/npu/NPUQueue.h>
+#include "torch_npu/csrc/core/npu/NPUQueue.h"
 #include <ATen/record_function.h>
+#include <Python.h>
 
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
-#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/framework/aoe/AoeUtils.h"
-#include "torch_npu/csrc/framework/utils/NpuFuzzyBlacklist.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
-#include "torch_npu/csrc/framework/interface/EnvVariables.h"
 #include "torch_npu/csrc/framework/OpParamMaker.h"
 
 namespace at_npu
@@ -171,7 +169,7 @@ namespace at_npu
 
     aclError OpCommandImpl::InnerRun(string name, AclExecParam &params)
     {
-      auto stream = c10::npu::getCurrentNPUStream();
+      auto stream = c10_npu::getCurrentNPUStream();
       auto inputSize = params.inBuffer.size();
       auto outputSize = params.outBuffer.size();
       bool reset_flag = false;

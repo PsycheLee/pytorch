@@ -16,36 +16,28 @@
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 
 namespace at_npu
 {
   namespace native
   {
-    at::Tensor &NPUNativeFunctions::npu_broadcast_out(
+    at::Tensor &XLANativeFunctions::npu_broadcast_out(
         const at::Tensor &self,
         at::IntArrayRef size,
         at::Tensor &result)
     {
       // executing the NPU operator
-      int value = size.size();
-      vector<int> tmp_vector = {};
-      for (int i = 0; i < value; i++)
-      {
-        tmp_vector.emplace_back(size[i]);
-      }
-      at::Tensor shapeCpuTensor = at::from_blob((void *)tmp_vector.data(), {value}, at::kInt);
-      at::Tensor shapeNpuTensor = CalcuOpUtil::copy_tensor_host_to_device(shapeCpuTensor);
       OpCommand cmd;
       cmd.Name("BroadcastTo")
           .Input(self)
-          .InputPair(shapeNpuTensor, shapeCpuTensor)
+          .Input(size, at::kInt)
           .Output(result)
           .Run();
       return result;
     }
 
-    at::Tensor NPUNativeFunctions::npu_broadcast(const at::Tensor &self, at::IntArrayRef size)
+    at::Tensor XLANativeFunctions::npu_broadcast(const at::Tensor &self, at::IntArrayRef size)
     {
       at::Tensor input = self;
       if (self.dtype() == at::kBool)
@@ -58,7 +50,7 @@ namespace at_npu
           input.options(),
           CalcuOpUtil::get_tensor_npu_format(self));
 
-      NPUNativeFunctions::npu_broadcast_out(input, size, result);
+      XLANativeFunctions::npu_broadcast_out(input, size, result);
 
       if (self.dtype() == at::kBool)
       {

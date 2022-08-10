@@ -15,10 +15,9 @@
 // limitations under the License.
 
 #include <c10/core/DeviceGuard.h>
-#include <c10/npu/npu_log.h>
+#include "torch_npu/csrc/core/npu/npu_log.h"
 #include <c10/util/Logging.h>
-#include <c10/npu/sys_ctrl/npu_sys_ctrl.h>
-
+#include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include <Python.h>
 
 #include <cstdint>
@@ -44,7 +43,7 @@ struct BlockSize {
 struct Block : public BlockSize {
   bool allocated; // true if the block is currently allocated
   int event_count; // number of outstanding npu events
-  std::unordered_set<at::npu::NPUStream> streams;
+  std::unordered_set<c10_npu::NPUStream> streams;
   Block(size_t size, void* ptr, bool allocated)
       : BlockSize(size, ptr), allocated(allocated), event_count(0), streams() {}
 };
@@ -109,7 +108,6 @@ struct HostAllocator {
 
   aclError free(void* ptr) {
     std::lock_guard<std::mutex> lock(mutex);
-
     if (!ptr) {
       return ACL_ERROR_NONE;
     }
@@ -143,7 +141,7 @@ struct HostAllocator {
     return ACL_ERROR_NONE;
   }
 
-  aclError recordEvent(void* ptr, at::npu::NPUStream stream) {
+  aclError recordEvent(void* ptr, c10_npu::NPUStream stream) {
     std::lock_guard<std::mutex> lock(mutex);
 
     auto it = blocks.find(ptr);
@@ -239,7 +237,7 @@ struct HostAllocator {
     if (err != ACL_ERROR_NONE)
       return err;
 
-    std::unordered_set<at::npu::NPUStream> streams(std::move(block.streams));
+    std::unordered_set<c10_npu::NPUStream> streams(std::move(block.streams));
     for (auto it = streams.begin(); it != streams.end(); ++it) {
       int pre_device = 0;
       aclError ret = aclrtGetDevice(&pre_device);
@@ -258,7 +256,7 @@ struct HostAllocator {
       aclrtEvent event = nullptr;
       err = aclrtCreateEvent(&event);
       if (err != ACL_ERROR_NONE)
-        break;
+       break;
 
       err = aclrtRecordEvent(event, it->stream());
       if (err != ACL_ERROR_NONE)
@@ -284,7 +282,7 @@ static HostAllocator allocator;
 
 aclError THNPUCachingHostAllocator_recordEvent(
     void* ptr,
-    at::npu::NPUStream stream) {
+    c10_npu::NPUStream stream) {
   return allocator.recordEvent(ptr, stream);
 }
 
@@ -325,9 +323,9 @@ at::Allocator* getTHNPUCachingHostAllocator() {
 
 c10::Allocator* getPinnedMemoryAllocator(){
   C10_LOG_API_USAGE_ONCE("aten.init.npu");
-  c10::npu::NpuSysCtrl::SysStatus status =
-      c10::npu::NpuSysCtrl::GetInstance().Initialize();
-  if (status != c10::npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
+  c10_npu::NpuSysCtrl::SysStatus status =
+      c10_npu::NpuSysCtrl::GetInstance().Initialize();
+  if (status != c10_npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
     NPU_LOGE("Npu init fail.");
   }
   return getTHNPUCachingHostAllocator();

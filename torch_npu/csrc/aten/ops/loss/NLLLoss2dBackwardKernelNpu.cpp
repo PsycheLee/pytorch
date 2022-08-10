@@ -14,12 +14,12 @@
 
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 
 namespace at_npu {
 namespace native {
 
-at::Tensor& NPUNativeFunctions::nll_loss2d_backward_out(
+at::Tensor& XLANativeFunctions::nll_loss2d_backward_out(
     const at::Tensor& grad_output,
     const at::Tensor& self,
     const at::Tensor& target,
@@ -64,7 +64,7 @@ at::Tensor& NPUNativeFunctions::nll_loss2d_backward_out(
   return grad_input;
 }
 
-at::Tensor NPUNativeFunctions::nll_loss2d_backward(
+at::Tensor XLANativeFunctions::nll_loss2d_backward(
     const at::Tensor& grad_output,
     const at::Tensor& self,
     const at::Tensor& target,
@@ -91,9 +91,11 @@ at::Tensor NPUNativeFunctions::nll_loss2d_backward(
     grad_output_reshape = grad_output_reshape.reshape({-1});
   }
 
-  at::Tensor grad_input = OpPreparation::ApplyTensor(self_input);
+  auto outputSize = input_same_output_size(self_input);
+  at::Tensor grad_input = OpPreparation::ApplyTensorWithFormat(
+      outputSize, self_input.options(), CalcuOpUtil::get_tensor_npu_format(self_input));
   // calculate the output result of the NPU
-  NPUNativeFunctions::nll_loss2d_backward_out(
+  XLANativeFunctions::nll_loss2d_backward_out(
       grad_output_reshape,
       self_input,
       target_input,

@@ -16,11 +16,15 @@
 #ifndef __PULGIN_NATIVE_UTILS_OP_PARAM_MAKER__
 #define __PULGIN_NATIVE_UTILS_OP_PARAM_MAKER__
 
-#include <c10/npu/NPUStream.h>
+#include "torch_npu/csrc/core/npu/NPUStream.h"
 
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #include "torch_npu/csrc/framework/NPUDefine.h"
+#include "torch_npu/csrc/framework/utils/NpuFuzzyBlacklist.h"
+#include "torch_npu/csrc/framework/interface/EnvVariables.h"
+#include "torch_npu/csrc/core/NPUStorageImpl.h"
+#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 
 namespace at_npu
 {
@@ -65,7 +69,7 @@ namespace at_npu
       AclTensorDescMaker() {}
       ~AclTensorDescMaker() = default;
 
-      AclTensorDescMaker &Create(aclDataType dataType, c10::NPUStorageDesc storageDesc)
+      AclTensorDescMaker &Create(aclDataType dataType, torch_npu::NPUStorageDesc storageDesc)
       {
         auto dims = storageDesc.base_sizes_;
         auto format = storageDesc.origin_format_;
@@ -223,60 +227,34 @@ namespace at_npu
 
       void AddInput(
           const aclTensorDesc *desc,
-          const aclDataBuffer *buffer,
-          int64_t dim,
-          aclFormat format)
+          const aclDataBuffer *buffer)
       {
-        inputCounter += 1;
         execParam.inDesc.emplace_back(std::move(desc));
         execParam.inBuffer.emplace_back(std::move(buffer));
-        execParam.inDims.emplace_back(dim);
-        execParam.inFormats.emplace_back(format);
       }
 
       void AddInput(
           const aclTensorDesc *desc,
           const aclDataBuffer *buffer,
-          int64_t dim,
-          aclFormat format,
           const at::Tensor &hostTensor)
       {
-        AddInput(desc, buffer, dim, format);
+        AddInput(desc, buffer);
         execParam.hostMem.emplace_back(hostTensor);
-      }
-
-      void AddConst(c10::SmallVector<int64_t, N> dimList)
-      {
-        int64_t dimNum = dimList.size();
-        int64_t *constList = new int64_t[dimNum];
-        for (int i = 0; i < dimNum; ++i)
-        {
-          constList[i] = dimList[i];
-        }
-
-        execParam.constIdxs.emplace_back(inputCounter);
-        execParam.constLists.emplace_back(constList);
       }
 
       void AddOutput(
           const aclTensorDesc *desc,
-          aclDataBuffer *buffer,
-          int64_t dim,
-          aclFormat format)
+          aclDataBuffer *buffer)
       {
         execParam.outDesc.emplace_back(std::move(desc));
         execParam.outBuffer.emplace_back(std::move(buffer));
-        execParam.outDims.emplace_back(dim);
-        execParam.outFormats.emplace_back(format);
       }
 
       template <typename dataType>
-      void AddAttr(string attrName, dataType value)
+      void AddAttr(const string& attrName, dataType value)
       {
         InitAttr();
-        AttrInfoMaker::Add(value, attrInfo);
         OpAttrMaker::Set(execParam.attr, attrName, value);
-        execParam.hasAttr = true;
       }
 
       // export op execute params

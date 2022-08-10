@@ -15,7 +15,7 @@
 // limitations under the License.
 
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 
 namespace at_npu
 {
@@ -342,7 +342,8 @@ namespace at_npu
     tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>> ctc_loss_npu_output_size(
         const at::Tensor &logProbs,
         const at::Tensor &targets,
-        c10::IntArrayRef targetLengths)
+        c10::IntArrayRef targetLengths,
+        int64_t maxLength)
     {
       int64_t maxInputLength = logProbs.size(0);
       int64_t batchSize = logProbs.size(1);
@@ -350,7 +351,6 @@ namespace at_npu
 
       c10::SmallVector<int64_t, SIZE> negLogLikelihoodSize = {batchSize};
 
-      int64_t maxLength = targets.size(1);
       int64_t tSize = 2 * maxLength + 1;
       c10::SmallVector<int64_t, SIZE> logAlphaSize = {batchSize, maxInputLength, tSize};
 
@@ -422,7 +422,7 @@ namespace at_npu
             int64_t srcIdx = new_indices.size() + j;
             if (index.size(j) != self.size(srcIdx))
             {
-              TORCH_CHECK_INDEX("The shape of boolTensorIndex does not match the self");
+              TORCH_CHECK_INDEX(false, "The shape of boolTensorIndex does not match the self");
             }
           }
           // Replace with nonzeros
@@ -616,13 +616,6 @@ namespace at_npu
       return outputSize;
     }
 
-    c10::SmallVector<int64_t, SIZE> mm_npu_output_size(
-        const at::Tensor &self,
-        const at::Tensor &mat2)
-    {
-      return {self.size(0), mat2.size(1)};
-    }
-
     c10::SmallVector<int64_t, SIZE> nnpack_spatial_convolution_npu_output_size(
         const at::Tensor &input,
         const at::Tensor &weight,
@@ -688,8 +681,8 @@ namespace at_npu
     c10::SmallVector<int64_t, SIZE> nonzero_npu_output_size(const at::Tensor &self)
     {
       int64_t dim = self.dim();
-      at::Tensor boolSelf = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Bool);
-      at::Tensor intSelf = NPUNativeFunctions::npu_dtype_cast(boolSelf, at::ScalarType::Int);
+      at::Tensor boolSelf = XLANativeFunctions::npu_dtype_cast(self, at::ScalarType::Bool);
+      at::Tensor intSelf = XLANativeFunctions::npu_dtype_cast(boolSelf, at::ScalarType::Int);
 
       at::Tensor coutNonzeroSelf = intSelf;
       if (self.numel() > 10000000)

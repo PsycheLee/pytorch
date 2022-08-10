@@ -14,8 +14,8 @@
 # limitations under the License.
 import copy
 import torch
-import torch_npu
 import numpy as np
+import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
@@ -118,6 +118,12 @@ class TestFloorDivide(TestCase):
         npu_input1, _ = self.generate_data(1, 10, (2, 5), np.float32) 
         cpu_output = self.cpu_op_exec(npu_input1 > 5, 1.0) 
         npu_output = self.npu_op_exec_scalar(npu_input1 > 5, 1.0) 
+        self.assertRtolEqual(cpu_output, npu_output) 
+
+    def test_floor_divide_scalar_int32(self, device="npu"): 
+        npu_input1, _ = self.generate_data(1, 10, (4, 6), np.int32) 
+        cpu_output = self.cpu_op_exec(npu_input1, 1.5) 
+        npu_output = self.npu_op_exec_scalar(npu_input1, 1.5) 
         self.assertRtolEqual(cpu_output, npu_output) 
 
     def npu_uncontiguous_op_exec_scalar(self, input1, input2): #

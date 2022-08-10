@@ -13,7 +13,7 @@
 // limitations under the License.
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 #include <ATen/record_function.h>
 
 namespace at_npu {
@@ -24,7 +24,7 @@ at::Tensor& stride_copy_out_npu_nocheck(
     const at::Tensor& self,
     at::IntArrayRef shape,
     at::IntArrayRef stride,
-    at::Scalar storage_offset) {
+    const at::Scalar& storage_offset) {
   RECORD_FUNCTION("npuAsStrided", std::vector<c10::IValue>({self}));
   OpCommand cmd;
   cmd.Name("AsStrided")
@@ -37,21 +37,21 @@ at::Tensor& stride_copy_out_npu_nocheck(
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::npu_stride_copy_out(
+at::Tensor& XLANativeFunctions::npu_stride_copy_out(
     const at::Tensor& self,
     c10::IntArrayRef shape,
     c10::IntArrayRef stride,
-    c10::Scalar storage_offset,
+    const c10::Scalar& storage_offset,
     at::Tensor& result) {
   stride_copy_out_npu_nocheck(result, self, shape, stride, storage_offset);
   return result;
 }
 
-at::Tensor NPUNativeFunctions::npu_stride_copy(
+at::Tensor XLANativeFunctions::npu_stride_copy(
     const at::Tensor& self,
     c10::IntArrayRef shape,
     c10::IntArrayRef stride,
-    c10::Scalar storage_offset) {
+    const c10::Scalar& storage_offset) {
   // AsStrided OP only supports ND input
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(
       shape, self.options(), ACL_FORMAT_ND);

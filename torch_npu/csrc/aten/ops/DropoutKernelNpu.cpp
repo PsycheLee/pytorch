@@ -20,9 +20,10 @@
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
-#include "torch_npu/csrc/framework/utils/OpTemplate.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-   
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
+#include "torch_npu/csrc/framework/utils/OpAdapter.h"
+#include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
+
 namespace at_npu {
 namespace native {
 using torch::autograd::AutogradContext;
@@ -43,11 +44,28 @@ at::Tensor dropout_do_mask(
   return result;
 }
 
+std::tuple<at::Tensor, at::Tensor> dropout_do_mask_npu(
+    const at::Tensor& self,
+    const at::Tensor& mask,
+    double p) {
+  at::Scalar prob = at::Scalar(1. - p);
+  at::Tensor result = OpPreparation::ApplyTensor(self);
+  OpCommand cmd;
+  cmd.Name("DropOutDoMask")
+      .Input(self)
+      .Input(mask)
+      .Input(prob, self.scalar_type(), CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
+      .Output(result)
+      .Run();
+
+  return std::tie(result, mask);
+}
+
 at::Tensor dropout_gen_mask(const at::Tensor& self, at::Scalar prob) {
   bool isFuzzyCompile = env::CheckFuzzyEnable();
   int64_t numels;
-  auto desc_ = self.storage().get_npu_desc();
-  numels = isFuzzyCompile ? at::prod_intlist(desc_.storage_sizes_) : self.numel();
+  auto desc_ = torch_npu::NPUBridge::GetNpuStorageImpl(self)->get_npu_desc();
+  numels = isFuzzyCompile ? c10::multiply_integers(desc_.storage_sizes_) : self.numel();
 
   uint32_t length = (numels + 128 - 1) / 128 * 128;
   at::Tensor mask = OpPreparation::ApplyTensorWithFormat(
@@ -58,13 +76,50 @@ at::Tensor dropout_gen_mask(const at::Tensor& self, at::Scalar prob) {
   at::IntArrayRef selfShape = isFuzzyCompile ? desc_.storage_sizes_ : self.sizes();
 
   OpCommand cmd;
+  // DropOutGenMask use seed and seed2 to generator a seed, like this:
+  //  seed2   seed
+  // 127~64   63~0
+  // so, we set seed2 = 0 to ensure the seed which user set is equal to the seed
+  // used by the operator DropOutGenMask
+  const auto &gen = at_npu::detail::getDefaultNPUGenerator();
+  const int64_t seed = static_cast<int64_t>(gen.current_seed());
+  const int64_t seed2 = 0;
+  cmd.Name("DropOutGenMask")
+      .Input(selfShape)
+      .Input(prob, self.scalar_type(), CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
+      .Output(mask)
+      .Attr("seed", seed)
+      .Attr("seed2", seed2)
+      .Run();
+  return mask;
+}
+
+at::Tensor XLANativeFunctions::npu_dropout_gen_mask(
+    at::IntArrayRef size, double p,
+    c10::optional<at::ScalarType> dtype_opt,
+    c10::optional<c10::Layout> layout_opt,
+    c10::optional<c10::Device> device_opt,
+    c10::optional<bool> pin_memory_opt) {
+  c10::TensorOptions options = c10::TensorOptions().dtype(dtype_opt)
+                                          .device(device_opt)
+                                          .layout(layout_opt)
+                                          .pinned_memory(pin_memory_opt);
+
+  at::Scalar prob = at::Scalar(1. - p);
+  int64_t numels = c10::multiply_integers(size);
+
+  uint32_t length = (numels + 128 - 1) / 128 * 128;
+  at::Tensor mask = OpPreparation::ApplyTensorWithFormat(at::IntArrayRef{length / 8}, options.dtype(at::kByte),
+                                                         ACL_FORMAT_ND);
+
+  OpCommand cmd;
   // If either seed or seed2 are set to be non-zero, the random number generator
   // is seeded by the given seed. Otherwise, it is seeded by a random seed.
   int64_t seed = 0;
   int64_t seed2 = 0;
   cmd.Name("DropOutGenMask")
-      .Input(selfShape)
-      .Input(prob, self.scalar_type(), CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
+      .Input(size)
+      .Input(prob, c10::typeMetaToScalarType(options.dtype()), CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
       .Output(mask)
       .Attr("seed", seed)
       .Attr("seed2", seed2)
@@ -88,13 +143,13 @@ std::tuple<at::Tensor, at::Tensor> dropout_v1_npu_impl(
   double retain = 1. - p;
   at::Scalar prob = at::Scalar(retain);
   at::Tensor mask;
-  auto original_stream = c10::npu::getCurrentNPUStream();
+  auto original_stream = c10_npu::getCurrentNPUStream();
   {
     // During the life cycle of this raii instance, the calcu stream is set as the
     // secondary stream, and tasks are distributed to the secondary stream. At the
     // same time, according to the one-stream-one-pool principle, memory is also
     // alloced from the pool of the secondary stream.
-    torch_npu::SecondaryStreamGuard guard(c10::npu::getCurrentSecondaryStream());
+    c10_npu::SecondaryStreamGuard guard(c10_npu::getCurrentSecondaryStream());
     mask = dropout_gen_mask(selfCp, prob);
   }
   // When tasks on multiple streams read and write the same block of memory,
@@ -105,7 +160,7 @@ std::tuple<at::Tensor, at::Tensor> dropout_v1_npu_impl(
   return std::tie(result, mask);
 }
 
-at::Tensor NPUNativeFunctions::npu_dropout_backward(
+at::Tensor XLANativeFunctions::npu_dropout_backward(
     const at::Tensor& grad_output,
     const at::Tensor& mask,
     double scale) {
@@ -143,10 +198,9 @@ public:
     double p) {
     ctx->saved_data["p"] = p;
     at::AutoNonVariableTypeMode g;
-    ctx->save_for_backward({self});
     auto result = _dropout_npu_com(self, p);
     auto result1 = std::get<1>(result);
-    ctx->saved_data["output"] = result1;
+    ctx->save_for_backward({result1});
     tensor_list result_list = {std::get<0>(result), result1};
     return result_list;
   }
@@ -154,16 +208,15 @@ public:
   static tensor_list backward(AutogradContext *ctx,
     tensor_list grad_outputs) {
     auto p = ctx->saved_data["p"].toDouble();
-    auto mask = ctx->saved_data["output"].toTensor();
     auto saved = ctx->get_saved_variables();
-
-    at::Tensor result = NPUNativeFunctions::npu_dropout_backward(grad_outputs[0], mask, p);
+    auto mask = saved[0];
+    at::Tensor result = XLANativeFunctions::npu_dropout_backward(grad_outputs[0], mask, p);
     tensor_list output = {result, at::Tensor()};
     return output;
   }
 };
 
-std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::_npu_dropout(
+std::tuple<at::Tensor, at::Tensor> XLANativeFunctions::_npu_dropout(
     const at::Tensor& self,
     double p) {
     auto result = NPUdropoutFunction::apply(self, p);
@@ -171,14 +224,49 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::_npu_dropout(
   return output;
 }
 
-at::Tensor NPUNativeFunctions::dropout(const at::Tensor& self, double p, bool train) {
+class NPUDropoutDoMaskFunction: public torch::autograd::Function<NPUDropoutDoMaskFunction> {
+public:
+  static tensor_list forward(AutogradContext *ctx,
+    const at::Tensor& self,
+    const at::Tensor& mask,
+    double p) {
+    ctx->saved_data["p"] = p;
+    at::AutoNonVariableTypeMode g;
+    auto result = dropout_do_mask_npu(self, mask, p);
+    auto result1 = std::get<1>(result);
+    ctx->save_for_backward({result1});
+    tensor_list result_list = {std::get<0>(result), result1};
+    return result_list;
+  }
+
+  static tensor_list backward(AutogradContext *ctx,
+    tensor_list grad_outputs) {
+    auto p = ctx->saved_data["p"].toDouble();
+    auto saved = ctx->get_saved_variables();
+    auto mask = saved[0];
+    at::Tensor result = XLANativeFunctions::npu_dropout_backward(grad_outputs[0], mask, p);
+    tensor_list output = {result, at::Tensor(), at::Tensor()};
+    return output;
+  }
+};
+
+std::tuple<at::Tensor, at::Tensor> XLANativeFunctions::npu_dropout_do_mask(
+    const at::Tensor& self,
+    const at::Tensor& mask,
+    double p) {
+    auto result = NPUDropoutDoMaskFunction::apply(self, mask, p);
+    std::tuple<at::Tensor, at::Tensor> output(result[0], result[1]);
+  return output;
+}
+
+at::Tensor XLANativeFunctions::dropout(const at::Tensor& self, double p, bool train) {
   if (p == 0 || !train || self.numel() == 0) {
     return self;
   }
   if (p == 1) {
     return self.mul(at::zeros(self.sizes(), self.options()));
   }
-  at::Tensor result = std::get<0>(NPUNativeFunctions::_npu_dropout(self, p));
+  at::Tensor result = std::get<0>(XLANativeFunctions::_npu_dropout(self, p));
   return result;
 }
 

@@ -14,12 +14,15 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
+#include <unordered_map>
 #include <Python.h>
+#include <c10/util/Exception.h>
 #include <ATen/record_function.h>
 
+#include "torch_npu/csrc/framework/graph/util/GraphModeGuard.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
-#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #include "torch_npu/csrc/framework/InferFormat.h"
 #include "torch_npu/csrc/aten/mirror/NPUMemoryOverlap.h"
@@ -27,6 +30,9 @@
 #include "torch_npu/csrc/framework/utils/NpuFuzzyBlacklist.h"
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
 #include "third_party/acl/inc/acl/acl_base.h"
+#include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
+#include "torch_npu/csrc/framework/contiguous/ReshapeOpt.h"
+#include "torch_npu/csrc/core/NPUBridge.h"
 
 namespace at_npu
 {
@@ -40,7 +46,7 @@ namespace at_npu
       const static string kUnknownDataTypeName = "UNKNOWN";
       constexpr float EPSILON = 1e-6;
 
-      static std::map<at::ScalarType, aclDataType> AT_SCALAR_TYPE_TO_ACL_TYPE_MAP = {
+      static std::unordered_map<at::ScalarType, aclDataType> AT_SCALAR_TYPE_TO_ACL_TYPE_MAP = {
           {at::ScalarType::Byte, ACL_UINT8},
           {at::ScalarType::Char, ACL_INT8},
           {at::ScalarType::Short, ACL_INT16},
@@ -52,7 +58,7 @@ namespace at_npu
           {at::ScalarType::Double, ACL_DOUBLE},
       };
 
-      static std::map<const at::ScalarType, const string> AT_SCALAR_TYPE_NAME_MAP = {
+      static std::unordered_map<const at::ScalarType, const std::string> AT_SCALAR_TYPE_NAME_MAP = {
           {at::ScalarType::Byte, "at::ScalarType::Byte"},
           {at::ScalarType::Char, "at::ScalarType::Char"},
           {at::ScalarType::Short, "at::ScalarType::Short"},
@@ -104,7 +110,7 @@ namespace at_npu
             "Unsupport data type: %s.", GetAtScalarTypeName(data_type).c_str());
         return kUnknownAclDataType;
       }
-      if (realDataType != "")
+      if (!realDataType.empty())
       {
         return STRING_SCALAR_TYPE_TO_ACL_TYPE_MAP[realDataType];
       }
@@ -149,7 +155,7 @@ namespace at_npu
       else
       {
         NPU_LOGE("unsupport scalar type! ");
-        AT_NPU_CHECK(ACL_ERROR_UNSUPPORTED_DATA_TYPE);
+        C10_NPU_CHECK(ACL_ERROR_UNSUPPORTED_DATA_TYPE);
       }
 
       return expScalar;
@@ -167,9 +173,9 @@ namespace at_npu
     {
       at::Tensor cpuPinMemTensor = cpu_tensor.pin_memory();
       int deviceIndex = 0;
-      AT_NPU_CHECK(aclrtGetDevice(&deviceIndex));
+      C10_NPU_CHECK(aclrtGetDevice(&deviceIndex));
       return cpuPinMemTensor.to(
-          c10::Device(c10::DeviceType::NPU, deviceIndex),
+          c10::Device(at_npu::key::NativeDeviceType, deviceIndex),
           cpuPinMemTensor.scalar_type(),
           true,
           true);
@@ -182,21 +188,44 @@ namespace at_npu
         size_t src_size,
         aclrtMemcpyKind kind)
     {
-      AT_NPU_CHECK(aclrtMemcpyAsync(
-          dst, dst_size, src, src_size, kind, c10::npu::getCurrentNPUStream()));
+      C10_NPU_CHECK(aclrtMemcpyAsync(
+          dst, dst_size, src, src_size, kind, c10_npu::getCurrentNPUStream()));
 
-      return SUCCESS;
+      return "SUCCESS";
     }
 
-    int64_t CalcuOpUtil::get_tensor_npu_format(const at::Tensor &tensor)
-    {
-      if (NpuUtils::check_match(&tensor) || NpuUtils::check_5d_5d_match(tensor))
-      {
-        auto tensor_desc = tensor.storage().unsafeGetStorageImpl()->npu_desc_;
-        return tensor_desc.npu_format_;
+    bool check_npu_format_unchanged_in_format_contiguous(
+        const at::Tensor &tensor,
+        const torch_npu::NPUStorageDesc &tensor_desc) {
+      // There are 2 cases that we need apply new tensors with native formats.
+      if (!tensor.is_contiguous()) {
+        // case1-discontiguous & slice case(op supports inputs with native
+        // formats)
+        return TransContiguous::CanOptimize(tensor, {"slice"});
       }
-      else
-      {
+
+      if (!StorageDescHelper::MetaDataAreMatch(&tensor)) {
+        if (tensor_desc.npu_format_ == ACL_FORMAT_FRACTAL_NZ) {
+          // case2-unmatched & memory copy without transdata
+          return CanUseMemcpyForOtherFormat(tensor);
+        }
+        return false;
+      }
+
+      bool isPadding = FormatHelper::IsPadded(&tensor);
+      if (isPadding && (!StorageDescHelper::OffsetAreMatch(&tensor))) {
+        return false;
+      }
+      return true;
+    }
+
+    int64_t CalcuOpUtil::get_tensor_npu_format(const at::Tensor &tensor) {
+      const torch_npu::NPUStorageDesc &tensor_desc =
+          torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
+      if (check_npu_format_unchanged_in_format_contiguous(tensor,
+                                                          tensor_desc)) {
+        return tensor_desc.npu_format_;
+      } else {
         return InferFormat::GuessFormatWhenContiguous(tensor);
       }
     }
@@ -261,7 +290,7 @@ namespace at_npu
         return false;
       }
       int64_t numel = 1;
-      auto storageSize = tensor.storage().get_npu_desc().storage_sizes_;
+      auto storageSize = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->get_npu_desc().storage_sizes_;
 
       for (int i = 0; i < storageSize.size(); i++)
       {
@@ -271,7 +300,7 @@ namespace at_npu
       int64_t dim1 = tensor.dim() - 1;
       int64_t dim2 = tensor.dim() - 2;
 
-      auto tensor_desc = tensor.storage().get_npu_desc();
+      auto tensor_desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->get_npu_desc();
       if (tensor.stride(dim2) == 1 && tensor.stride(dim1) == tensor.size(dim2) &&
           tensor.size(dim1) == tensor_desc.base_sizes_[dim2] &&
           tensor.size(dim2) == tensor_desc.base_sizes_[dim1] &&
@@ -289,7 +318,7 @@ namespace at_npu
     bool CalcuOpUtil::is_scalar_wrapped_to_tensor(const at::Tensor &tensor)
     {
       return tensor.unsafeGetTensorImpl()->is_wrapped_number() &&
-             (!tensor.is_npu());
+             (!at_npu::key::isDeviceTensor(tensor));
     }
 
     bool CalcuOpUtil::is_scalar_one(const c10::Scalar &scalar)
@@ -331,7 +360,7 @@ namespace at_npu
       if (npuTensorDesc.tensorDescType == NPUTensorDesc::TensorDescType::SCALAR ||
           (npuTensorDesc.tensorDescType ==
                NPUTensorDesc::TensorDescType::TENSOR_SCALAR &&
-           (!npuTensorDesc.tensor.is_npu()) &&
+           (!at_npu::key::isDeviceTensor(npuTensorDesc.tensor)) &&
            is_scalar_wrapped_to_tensor(npuTensorDesc.tensor)))
       {
         scalarDataType = npuTensorDesc.scalarType;
@@ -416,9 +445,8 @@ namespace at_npu
             input[i].tensorDescType == NPUTensorDesc::TensorDescType::TENSOR)
         {
           at::Tensor *aclInput = &input[i].tensor;
-          c10::SmallVector<int64_t, 5> dims;
-          dims = aclInput->storage().get_npu_desc().base_sizes_;
-          auto storageDims = aclInput->storage().get_npu_desc().storage_sizes_;
+          const auto& dims = torch_npu::NPUBridge::GetNpuStorageImpl(*aclInput)->get_npu_desc().base_sizes_;
+          const auto& storageDims = torch_npu::NPUBridge::GetNpuStorageImpl(*aclInput)->get_npu_desc().storage_sizes_;
           int64_t numel = 1;
           for (int j = 0; j < storageDims.size(); j++)
           {
@@ -429,9 +457,9 @@ namespace at_npu
               aclDataType,
               dims.size(),
               dims.data(),
-              aclInput->storage().get_npu_desc().origin_format_);
+              torch_npu::NPUBridge::GetNpuStorageImpl(*aclInput)->get_npu_desc().origin_format_);
           aclSetTensorFormat(
-              acl_tensor_desc, aclInput->storage().get_npu_desc().npu_format_);
+              acl_tensor_desc, torch_npu::NPUBridge::GetNpuStorageImpl(*aclInput)->get_npu_desc().npu_format_);
           aclSetTensorShape(
               acl_tensor_desc, storageDims.size(), storageDims.data());
           if (input[i].tensorDescName != "")
@@ -441,21 +469,17 @@ namespace at_npu
           aclTensorInputDescArr[i] = acl_tensor_desc;
           aclDataInputBuffArr[i] = aclCreateDataBuffer(
               (void *)(aclInput->data_ptr()), aclInput->itemsize() * numel);
-          inputDimsArr[i] = storageDims.size();
-          inputFormatsArr[i] = aclInput->storage().get_npu_desc().npu_format_;
         }
         else if (
             input[i].tensorDescType ==
                 NPUTensorDesc::TensorDescType::TENSOR_SCALAR &&
-            input[i].tensor.is_npu())
+            at_npu::key::isDeviceTensor(input[i].tensor))
         {
           at::Tensor *aclInput = &input[i].tensor;
           aclTensorInputDescArr[i] =
               aclCreateTensorDesc(aclDataType, dimCnt, shape, ACL_FORMAT_ND);
           aclDataInputBuffArr[i] = aclCreateDataBuffer(
               (void *)aclInput->data_ptr(), aclInput->itemsize());
-          inputDimsArr[i] = 0;
-          inputFormatsArr[i] = ACL_FORMAT_ND;
         }
         else
         {
@@ -475,8 +499,6 @@ namespace at_npu
               aclCreateTensorDesc(aclDataType, dimCnt, shape, ACL_FORMAT_ND);
           aclDataInputBuffArr[i] =
               aclCreateDataBuffer((void *)aclInput.data_ptr(), aclInput.itemsize());
-          inputDimsArr[i] = 0;
-          inputFormatsArr[i] = ACL_FORMAT_ND;
         }
       }
 
@@ -487,7 +509,7 @@ namespace at_npu
             aclOutput->scalar_type(), output[i].realDataType);
 
         auto dims = aclOutput->sizes();
-        auto storageDims = aclOutput->storage().get_npu_desc().storage_sizes_;
+        auto storageDims = torch_npu::NPUBridge::GetNpuStorageImpl(*aclOutput)->get_npu_desc().storage_sizes_;
         int64_t numel = 1;
         for (int j = 0; j < storageDims.size(); j++)
         {
@@ -498,16 +520,14 @@ namespace at_npu
             aclDataType,
             dims.size(),
             dims.data(),
-            aclOutput->storage().get_npu_desc().origin_format_);
+            torch_npu::NPUBridge::GetNpuStorageImpl(*aclOutput)->get_npu_desc().origin_format_);
         aclSetTensorFormat(
-            acl_tensor_desc, aclOutput->storage().get_npu_desc().npu_format_);
+            acl_tensor_desc, torch_npu::NPUBridge::GetNpuStorageImpl(*aclOutput)->get_npu_desc().npu_format_);
         aclSetTensorShape(
             acl_tensor_desc, storageDims.size(), storageDims.data());
         aclTensorOutputDescArr[i] = acl_tensor_desc;
         aclDataOutputBuffArr[i] = aclCreateDataBuffer(
             (void *)aclOutput->data_ptr(), aclOutput->itemsize() * numel);
-        outputDimsArr[i] = storageDims.size();
-        outputFormatsArr[i] = aclOutput->storage().get_npu_desc().npu_format_;
       }
 
       params.input_num = inputNum;
@@ -523,7 +543,7 @@ namespace at_npu
       params.inputFormats = inputFormatsArr;
       params.outputFormats = outputFormatsArr;
 
-      return SUCCESS;
+      return "SUCCESS";
     }
 
     c10::SmallVector<NPUTensorDesc, N> CalcuOpUtil::create_npu_input_tensor_desc(
@@ -687,7 +707,7 @@ namespace at_npu
         c10::SmallVector<NPUTensorDesc, N> &outputs,
         const c10::SmallVector<NPUAttrDesc, N> &attrs)
     {
-      if (torch_npu::option::OptionsManager::CheckQueueEnable())
+      if (c10_npu::option::OptionsManager::CheckQueueEnable())
       {
         ExecuteParas cur_paras;
         cur_paras.opType = opName;
@@ -697,7 +717,7 @@ namespace at_npu
         auto attrRes = CalcuOpUtil::CreateNpuAttrDesc(attrs);
         cur_paras.attr = std::get<0>(attrRes);
         cur_paras.attrInfo = std::get<1>(attrRes);
-        c10::npu::enCurrentNPUStream(&cur_paras);
+        c10_npu::enCurrentNPUStream(&cur_paras);
         return;
       }
 
@@ -706,7 +726,7 @@ namespace at_npu
       CalcuOpUtil::CreateAclTensorDescInfo(inputs, outputs, params, opName, attrs);
       aclopAttr *attr = std::get<0>(CalcuOpUtil::CreateNpuAttrDesc(attrs));
 
-      auto stream = c10::npu::getCurrentNPUStream();
+      auto stream = c10_npu::getCurrentNPUStream();
       RECORD_FUNCTION(opName, std::vector<c10::IValue>({}));
       bool reset_flag = false;
       if (env::CheckFuzzyEnable() &&
@@ -771,7 +791,7 @@ namespace at_npu
       aclopDestroyAttr(attr);
       NPUStatus ret = DestroyAclParams(params);
 
-      if (ret != SUCCESS)
+      if (ret != "SUCCESS")
       {
         NPU_LOGE("DestroyAclParams fail, ret: %s", ret.c_str());
       }

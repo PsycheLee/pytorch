@@ -26,13 +26,13 @@ enum class ModeKind : uint8_t {
   GRAPH_MODE,
 };
 
-class TORCH_API NpuRunMode{
+class  NpuRunMode{
 public:
   static void SetNpuRunMode(const ModeKind& mode);
   static ModeKind CurRunMode();
-  static bool IsGraphMode();
+  static inline bool IsGraphMode() {return cur_mode_ == ModeKind::GRAPH_MODE;};
 
 private:
   static ModeKind cur_mode_;
 };
-} // namespace c10
+} // namespace c10_npu

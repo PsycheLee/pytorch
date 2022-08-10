@@ -16,7 +16,7 @@
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 
 namespace at_npu
 {
@@ -99,7 +99,7 @@ namespace at_npu
       return size;
     }
 
-    at::Tensor &NPUNativeFunctions::_cat_out(at::TensorList tensors, int64_t dim, at::Tensor &result)
+    at::Tensor &XLANativeFunctions::_cat_out(at::TensorList tensors, int64_t dim, at::Tensor &result)
     {
       if (tensors.size() == 1)
       {
@@ -136,7 +136,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor &NPUNativeFunctions::cat_out(at::TensorList tensors, int64_t dim, at::Tensor &result)
+    at::Tensor &XLANativeFunctions::cat_out(at::TensorList tensors, int64_t dim, at::Tensor &result)
     {
       c10::SmallVector<at::Tensor, N> inputTensors = cat_dest_tensor_list(tensors);
 
@@ -156,12 +156,12 @@ namespace at_npu
       return at::_cat_out(result, tensors, dim);
     }
 
-    at::Tensor &NPUNativeFunctions::cat_out(at::TensorList tensors, at::Dimname dim, at::Tensor &result)
+    at::Tensor &XLANativeFunctions::cat_out(at::TensorList tensors, at::Dimname dim, at::Tensor &result)
     {
       return at::cat_out(result, tensors, dimname_to_position(tensors[0], dim));
     }
 
-    at::Tensor NPUNativeFunctions::_cat(at::TensorList tensors, int64_t dim)
+    at::Tensor XLANativeFunctions::_cat(at::TensorList tensors, int64_t dim)
     {
       c10::SmallVector<at::Tensor, N> inputTensors = cat_dest_tensor_list(tensors);
 
@@ -195,23 +195,23 @@ namespace at_npu
       if (tensors_dim_check == true)
       {
         at::Tensor result = OpPreparation::ApplyTensor(tensors[0], outputSize);
-        NPUNativeFunctions::_cat_out(tensors, dim, result);
+        XLANativeFunctions::_cat_out(tensors, dim, result);
         return result;
       }
       else
       {
         at::Tensor result = OpPreparation::ApplyTensorWithFormat(tensors[0], outputSize, ACL_FORMAT_ND);
-        NPUNativeFunctions::_cat_out(tensors, dim, result);
+        XLANativeFunctions::_cat_out(tensors, dim, result);
         return result;
       }
     }
 
-    at::Tensor NPUNativeFunctions::cat(at::TensorList tensors, int64_t dim)
+    at::Tensor XLANativeFunctions::cat(at::TensorList tensors, int64_t dim)
     {
       return at::_cat(tensors, dim);
     }
 
-    at::Tensor NPUNativeFunctions::cat(at::TensorList tensors, at::Dimname dim)
+    at::Tensor XLANativeFunctions::cat(at::TensorList tensors, at::Dimname dim)
     {
       return at::cat(tensors, dimname_to_position(tensors[0], dim));
     }

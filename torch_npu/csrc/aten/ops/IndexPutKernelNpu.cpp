@@ -17,7 +17,7 @@
 
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -42,16 +42,16 @@ at::Tensor& index_put_nocheck(
       masks.emplace_back(0);
     }
   }
-
+  
   auto masksTensor = CalcuOpUtil::copy_tensor_host_to_device(
       at::from_blob(masks.data(), {masks.size()}, dtype(at::ScalarType::Long)));
 
   at::Tensor tempSelf = self;
   at::Tensor tempValue = value;
   if (self.scalar_type() == at::ScalarType::Half) {
-    tempSelf = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
-    tempValue = NPUNativeFunctions::npu_dtype_cast(value, at::ScalarType::Float);
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Float);
+    tempSelf = XLANativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+    tempValue = XLANativeFunctions::npu_dtype_cast(value, at::ScalarType::Float);
+    result = XLANativeFunctions::npu_dtype_cast(result, at::ScalarType::Float);
   }
 
   OpCommand cmd;
@@ -65,12 +65,12 @@ at::Tensor& index_put_nocheck(
       .Run();
 
   if (self.scalar_type() == at::ScalarType::Half) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Half);
+    result = XLANativeFunctions::npu_dtype_cast(result, at::ScalarType::Half);
   }
   return result;
 }
 
-at::Tensor NPUNativeFunctions::index_put(
+at::Tensor XLANativeFunctions::index_put(
     const at::Tensor& self,
     const c10::List<c10::optional<at::Tensor>> & indices,
     const at::Tensor& value,
@@ -79,7 +79,7 @@ at::Tensor NPUNativeFunctions::index_put(
       .index_put_(indices, value, accumulate);
 }
 
-at::Tensor& NPUNativeFunctions::index_put_(
+at::Tensor& XLANativeFunctions::index_put_(
     at::Tensor& self,
     const c10::List<c10::optional<at::Tensor>> & indices,
     const at::Tensor& value,
@@ -88,7 +88,7 @@ at::Tensor& NPUNativeFunctions::index_put_(
       self, indices, value, accumulate, false);
 }
 
-at::Tensor& NPUNativeFunctions::_index_put_impl_(
+at::Tensor& XLANativeFunctions::_index_put_impl_(
     at::Tensor& self,
     const c10::List<c10::optional<at::Tensor>> & indices,
     const at::Tensor& value,

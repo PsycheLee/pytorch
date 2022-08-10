@@ -17,7 +17,7 @@
 #define __PLUGIN_NATIVE_NPU_COMMON_FORMAT_CAST_HELPER__
 
 #include <ATen/ATen.h>
-
+#include "third_party/acl/inc/acl/acl_base.h"
 namespace at_npu {
 namespace native {
 
@@ -30,7 +30,7 @@ public:
   static bool format_cast_between_group(at::Tensor& dst, const at::Tensor& src, FormatCastFunc format_cast_inside_group);
   // this interface is similar to CastBackToOriFormat, but CastBackToOriFormat may have overload problem.
   static at::Tensor ApplyBaseFormatTensorBy(const at::Tensor& src);
-  static at::Tensor& CovertSelfToBaseFormat(at::Tensor& src);
+  static at::Tensor& CovertSelfToBaseFormat(const at::Tensor& src);
 private:
   // help function of format_cast_between_group
   static void base_format_cast_nocheck(at::Tensor& dst, const at::Tensor& src);

@@ -26,7 +26,6 @@ from collections import defaultdict, namedtuple
 from typing import Dict, Optional, List, Tuple, Set, Sequence, Callable
 
 import yaml
-
 from codegen.code_template import CodeTemplate
 from codegen.api import cpp
 from codegen.api.python import (PythonSignature,
@@ -130,10 +129,10 @@ def parse_custom_yaml(custom_path: str) -> ParsedYaml:
     error_check_native_functions(rs)
     # Default dict is to prevent the codegen from barfing when we have a dispatch key that has no kernels yet.
     indices: Dict[DispatchKey, BackendIndex] = defaultdict(lambda: BackendIndex(
-        dispatch_key=DispatchKey.Undefined, use_out_as_primary=True, external=False, index={}))
+        dispatch_key=DispatchKey.Undefined, use_out_as_primary=True, external=False, device_guard=False, index={}))
     for k, v in bs.items():
         # All structured in-tree operators are implemented in terms of their out operator.
-        indices[k] = BackendIndex(dispatch_key=k, use_out_as_primary=True, external=False, index=v)
+        indices[k] = BackendIndex(dispatch_key=k, use_out_as_primary=True, external=False, device_guard=False, index=v)
     return ParsedYaml(rs, indices)
 
 
@@ -555,6 +554,47 @@ def sort_overloads(
 
     return list(map(lambda x: grouped_overloads[x], sorted_ids))
 
+def create_python_device_bindings(
+    fm: FileManager,
+    pairs: Sequence[PythonSignatureNativeFunctionPair],
+    pred: Callable[[NativeFunction], bool],
+    module: Optional[str],
+    filename: str,
+    *,
+    method: bool,
+) -> None:
+    """Generates Python bindings to ATen functions"""
+    py_device_method_defs: List[str] = []
+
+    grouped = group_filter_overloads(pairs, pred)
+
+    PY_DEVICE_METHOD_DEF = CodeTemplate("""\
+    torch.${name} = torch_npu.${name}
+""")
+
+    def method_device_def(name):
+        return PY_DEVICE_METHOD_DEF.substitute(name=name)
+
+    for name in sorted(grouped.keys(), key=lambda x: str(x)):
+        py_device_method_defs.append(method_device_def(name))
+
+    fm.write_with_template(filename, filename, lambda: {
+        'device_methods_def_py': py_device_method_defs,
+    })
+
+    def query_methods(filepath):
+        with open(filepath, 'r', encoding='UTF-8') as f:
+            read_lines = f.readlines()
+        def_methods = []
+        for read_line in read_lines:
+            if read_line.startswith("def"):
+                def_methods.append((read_line[4:read_line.index("(")]).strip())
+        return def_methods
+
+    device_methods = query_methods(fm.install_dir + filename)
+    if len(device_methods) != len(set(device_methods)):
+        raise RuntimeError("In device methods file " + 
+                    str(fm.install_dir + filename) + " has multi-definition function.")
 
 def emit_single_dispatch(
     ps: PythonSignature, f: NativeFunction, namedtuple_typenames: Dict[str, str]
@@ -614,6 +654,37 @@ return wrap({namedtuple_typeref}dispatch_{name}({lambda_args}){set_requires_grad
 
     return go(f)
 
+# Parse native_functions.yaml into a sequence of NativeFunctions
+def parse_native_yaml(path: str) -> List[NativeFunction]:
+    from io import StringIO
+    f_str = StringIO()
+    with open(path, 'r') as f:
+        for line in f:
+            f_str.write(line)
+    f_str.seek(0)
+    es = yaml.safe_load(f_str)
+    assert isinstance(es, list)
+    rs: List[NativeFunction] = []
+    with_device_base_operator = set()
+
+    for e in es:
+        assert isinstance(e.get('__line__'), int), e
+        loc = Location(path, e['__line__'])
+        funcs = e.get('func')
+        with context(lambda: f'in {path}:\n  {funcs}'):
+            func, m = NativeFunction.from_yaml(e, loc)
+            if "Device" in funcs:
+                with_device_base_operator.add(func.func.name.name.base)
+
+    for e in es:
+        funcs = e.get('func')
+        with context(lambda: f'in {path}:\n  {funcs}'):
+            func, m = NativeFunction.from_yaml(e)
+            if func.func.name.name.base not in with_device_base_operator:
+                continue
+            func.variants.discard(Variant.method)
+            rs.append(func)
+    return rs
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Generate functions binding files')
@@ -621,6 +692,10 @@ if __name__ == "__main__":
         '-s',
         '--source_yaml',
         help='path to source yaml file containing operator external definitions')
+    parser.add_argument(
+        '-n',
+        '--native_yaml',
+        help='path to native yaml file containing operator external definitions with device arugment')
     parser.add_argument(
         '-o', '--output_dir', help='output directory')
     parser.add_argument(

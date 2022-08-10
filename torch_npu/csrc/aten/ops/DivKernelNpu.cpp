@@ -16,7 +16,7 @@
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 
 namespace at_npu
 {
@@ -60,7 +60,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor &NPUNativeFunctions::div_out(const at::Tensor &self, const at::Tensor &other, at::Tensor &result)
+    at::Tensor &XLANativeFunctions::div_out(const at::Tensor &self, const at::Tensor &other, at::Tensor &result)
     {
       // calculate the output size
       at::Tensor outputTensor = CalcuOpUtil::is_scalar_wrapped_to_tensor(self) ? other : self;
@@ -76,7 +76,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor NPUNativeFunctions::div(const at::Tensor &self, const at::Tensor &other)
+    at::Tensor XLANativeFunctions::div(const at::Tensor &self, const at::Tensor &other)
     {
       // calculate the output size
       bool isSelfWrapped = CalcuOpUtil::is_scalar_wrapped_to_tensor(self);
@@ -96,7 +96,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor NPUNativeFunctions::div(const at::Tensor &self, at::Scalar other)
+    at::Tensor XLANativeFunctions::div(const at::Tensor &self, const at::Scalar& other)
     {
       // calculate the output size
       auto outputSize = input_same_output_size(self);
@@ -113,7 +113,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor &NPUNativeFunctions::div_(at::Tensor &self, const at::Tensor &other)
+    at::Tensor &XLANativeFunctions::div_(at::Tensor &self, const at::Tensor &other)
     {
       c10::SmallVector<at::Tensor, N> inputs = {self, other};
       c10::SmallVector<at::Tensor, N> outputs = {self};
@@ -133,7 +133,7 @@ namespace at_npu
       return self;
     }
 
-    at::Tensor &NPUNativeFunctions::div_(at::Tensor &self, at::Scalar other)
+    at::Tensor &XLANativeFunctions::div_(at::Tensor &self, const at::Scalar& other)
     {
       if (!NpuUtils::check_match(&self))
       {

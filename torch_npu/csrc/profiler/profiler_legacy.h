@@ -29,6 +29,7 @@
 #include <ATen/ATen.h>
 #include <torch/csrc/WindowsTorchApiMacro.h>
 #include <torch/csrc/autograd/profiler_utils.h>
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 #ifndef _WIN32
 #include <ctime>
 #endif
@@ -39,6 +40,7 @@
 #include <third_party/acl/inc/acl/acl.h>
 #include <ATen/record_function.h>
 #include <torch/csrc/jit/frontend/source_range.h>
+#include "torch_npu/csrc/profiler/utils.h"
 #include "torch_npu/csrc/profiler/utils.h"
 
 namespace torch_npu {
@@ -249,7 +251,7 @@ struct  LegacyEvent {
         device.type() == c10::DeviceType::MKLDNN ||
         device.type() == c10::DeviceType::IDEEP) {
       cpu_memory_usage_ = alloc_size;
-    } else if (device.type() == c10::DeviceType::NPU) {
+    } else if (device.type() == at_npu::key::NativeDeviceType) {
         npu_memory_usage_ = alloc_size;
     }else {
       LOG(WARNING) << "Unsupported memory profiling device: " << device;
@@ -442,8 +444,7 @@ struct  ProfilerConfig {
 
   void init_npu_simple() {
     if (state == ProfilerState::NPU) {
-      // at::DisableRecordFunction::use_npu_simple = use_npu_simple;
-      return;
+      torch_npu::profiler::NPURecordFunction::use_npu_simple = use_npu_simple;
     }
   }
   // Returns IValues corresponding to ProfilerConfig struct, to be used for

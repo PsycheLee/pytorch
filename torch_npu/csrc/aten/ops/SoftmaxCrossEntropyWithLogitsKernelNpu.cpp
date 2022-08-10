@@ -15,7 +15,7 @@
 // limitations under the License.
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 #include <torch/csrc/autograd/custom_function.h>
 
 namespace at_npu {
@@ -56,11 +56,11 @@ tuple<at::Tensor, at::Tensor> softmax_cross_entropy_with_logits_impl_npu(
 at::Tensor softmax_cross_entropy_with_logits_npu(
     const at::Tensor& self,
     const at::Tensor& labels) {
-  TORCH_CHECK(self.device().type() == c10::DeviceType::NPU);
+  TORCH_CHECK(self.device().type() == at_npu::key::NativeDeviceType);
   return std::get<0>(softmax_cross_entropy_with_logits_impl_npu(self, labels));
 }
 
-at::Tensor NPUNativeFunctions::npu_softmax_cross_entropy_with_logits_backward(
+at::Tensor XLANativeFunctions::npu_softmax_cross_entropy_with_logits_backward(
     const at::Tensor& grad,
     const at::Tensor& self,
     const at::Tensor& labels) {
@@ -73,28 +73,26 @@ public:
   static at::Tensor forward(AutogradContext *ctx,
     const at::Tensor& self,
     const at::Tensor& labels) {
-    ctx->saved_data["labels"] = labels;
     at::AutoNonVariableTypeMode g;
-    ctx->save_for_backward({self});
+    ctx->save_for_backward({self, labels});
     return softmax_cross_entropy_with_logits_npu(self, labels);
   }
 
   static tensor_list backward(AutogradContext *ctx,
     tensor_list grad_outputs) {
-    auto labels = ctx->saved_data["labels"].toTensor();
     auto saved = ctx->get_saved_variables();
     auto self = saved[0];
+    auto labels = saved[1];
 
-    at::Tensor result = NPUNativeFunctions::npu_softmax_cross_entropy_with_logits_backward(grad_outputs[0],
+    at::Tensor result = XLANativeFunctions::npu_softmax_cross_entropy_with_logits_backward(grad_outputs[0],
         self,
         labels);
-    tensor_list output = {result,
-        at::Tensor()};
+    tensor_list output = {result, at::Tensor()};
     return output;
   }
 };
 
-at::Tensor NPUNativeFunctions::npu_softmax_cross_entropy_with_logits(const at::Tensor& self,
+at::Tensor XLANativeFunctions::npu_softmax_cross_entropy_with_logits(const at::Tensor& self,
     const at::Tensor& labels) {
     return NPUSoftmaxCrossEntropyWithLogitsFunction::apply(self, labels);
 }

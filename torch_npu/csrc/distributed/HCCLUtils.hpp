@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -16,7 +16,8 @@
 
 #pragma once
 
-#include <c10/npu/npu_log.h>
+#include "torch_npu/csrc/core/npu/npu_log.h"
+#include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include <memory>
 
 #include "hccl/hccl.h"
@@ -41,11 +42,7 @@ public:
 
   HCCLComm() : HCCLComm(nullptr) {}
 
-  ~HCCLComm() noexcept {
-    if (hcclComm_) {
-      HcclCommDestroy(hcclComm_);
-    }
-  }
+  ~HCCLComm() = default;
 
   static std::shared_ptr<HCCLComm> create(
       int numRanks,
@@ -54,6 +51,9 @@ public:
     auto comm = std::make_shared<HCCLComm>();
     C10D_HCCL_CHECK(
         HcclCommInitRootInfo(numRanks, &rootInfo, rank, &(comm->hcclComm_)));
+    c10_npu::NpuSysCtrl::GetInstance().RegisterReleaseFn([=]() ->void {
+      HcclCommDestroy(comm->hcclComm_);
+    }, c10_npu::ReleasePriority::PriorityMiddle);
     return comm;
   }
 

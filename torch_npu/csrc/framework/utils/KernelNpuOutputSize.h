@@ -161,7 +161,8 @@ c10::SmallVector<int64_t, SIZE> det_npu_output_size(const at::Tensor& self);
 tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>> ctc_loss_npu_output_size(
     const at::Tensor& logProbs,
     const at::Tensor& targets,
-    c10::IntArrayRef targetLengths);
+    c10::IntArrayRef targetLengths,
+    int64_t maxLength);
 
 c10::SmallVector<int64_t, SIZE> dot_npu_output_size(const at::Tensor& self, const at::Tensor& other);
 
@@ -211,10 +212,6 @@ c10::SmallVector<int64_t, SIZE> lstm_npu_output_size(
     bool train,
     bool bidirectional,
     bool batch_first);
-
-c10::SmallVector<int64_t, SIZE> mm_npu_output_size(
-    const at::Tensor& self,
-    const at::Tensor& mat2);
 
 c10::SmallVector<int64_t, SIZE> nnpack_spatial_convolution_npu_output_size(
     const at::Tensor& input,

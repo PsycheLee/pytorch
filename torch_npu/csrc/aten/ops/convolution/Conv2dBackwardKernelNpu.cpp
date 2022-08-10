@@ -18,7 +18,7 @@
 #include <c10/util/SmallVector.h>
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/XLANativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -195,7 +195,7 @@ tuple<at::Tensor&, at::Tensor&, at::Tensor&> conv2d_backward_out_npu(
   return tuple<at::Tensor&, at::Tensor&, at::Tensor&>(gradInput, gradWeight, gradBias);
 }
 
-tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_conv2d_backward(
+tuple<at::Tensor, at::Tensor, at::Tensor> XLANativeFunctions::npu_conv2d_backward(
     const at::Tensor& input,
     const at::Tensor& grad,
     const at::Tensor& weight,

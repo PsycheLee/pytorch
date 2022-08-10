@@ -14,8 +14,8 @@
 
 import os
 import torch
-import torch_npu
 import numpy as np
+import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor, check_operators_in_prof
@@ -154,8 +154,8 @@ class SingleViewCopyToContiguous(TestCase):
                 self.assertEqual(check_operators_in_prof(['View_d2dCopyAsync'], prof), \
                     True, "View_d2dCopyAsync is not called!")
             else:
-                self.assertEqual(check_operators_in_prof(['d2dCopyAsync'], prof), \
-                    True, "d2dCopyAsync is not called!")
+                self.assertEqual(check_operators_in_prof(['narrow_npuSlice'], prof), \
+                    True, "narrow_npuSlice is not called!")
             cpu_out1 = cpu_input[:10,:,:].clone()
             self.assertRtolEqual(npu_out1.to("cpu").numpy(), cpu_out1.numpy())  
             
@@ -167,8 +167,8 @@ class SingleViewCopyToContiguous(TestCase):
                 self.assertEqual(check_operators_in_prof(['View_d2dCopyAsync'], prof), \
                     True, "View_d2dCopyAsync is not called!")
             else:
-                self.assertEqual(check_operators_in_prof(['d2dCopyAsync'], prof), \
-                    True, "d2dCopyAsync is not called!")
+                self.assertEqual(check_operators_in_prof(['narrow_npuSlice'], prof), \
+                    True, "narrow_npuSlice is not called!")
             cpu_out2 = cpu_input[1:10,:,:].clone()
             self.assertRtolEqual(npu_out2.to("cpu").numpy(), cpu_out2.numpy())
     
@@ -183,15 +183,15 @@ class SingleViewCopyToContiguous(TestCase):
             cpu_input = torch.tensor([1.0]).to(item[0])
             npu_input = torch_npu.npu_format_cast(cpu_input.npu(), item[1])
 
-            match_case = (item[1] == 2)
+            match_case = (item[1] == 2 or item[1] == 29)
             with torch.autograd.profiler.profile(use_npu=True) as prof:
                 npu_out1 = npu_input[0].clone()
             if match_case:
                 self.assertEqual(check_operators_in_prof(['View_d2dCopyAsync'], prof), \
                     True, "View_d2dCopyAsync is not called!")
             else:
-                self.assertEqual(check_operators_in_prof(['d2dCopyAsync'], prof), \
-                    True, "d2dCopyAsync is not called!")
+                self.assertEqual(check_operators_in_prof(['narrow_npuSlice'], prof), \
+                    True, "narrow_npuSlice is not called!")
             cpu_out1 = cpu_input[0].clone()
             self.assertRtolEqual(npu_out1.to("cpu").numpy(), cpu_out1.numpy())
 
@@ -202,8 +202,8 @@ class SingleViewCopyToContiguous(TestCase):
                     True, "memory_repoint is not called!")
             else:
                 # refresh storage desc after transdata
-                self.assertEqual(check_operators_in_prof(['TransData'], prof), \
-                    True, "TransData is not called!")
+                self.assertEqual(check_operators_in_prof(['Identity'], prof), \
+                    True, "Identity is not called!")
             cpu_out2 = cpu_input[0] + 1
             self.assertRtolEqual(npu_out2.to("cpu").numpy(), cpu_out2.numpy())
 

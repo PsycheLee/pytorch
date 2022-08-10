@@ -18,6 +18,7 @@
 
 #include <ATen/ATen.h>
 
+#include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/framework/utils/NPUDefinition.h"
 
 namespace at_npu
@@ -32,29 +33,29 @@ namespace at_npu
       // sizes, strides in StorageDesc are same as those in MetaData
       static bool MetaDataAreMatch(const at::Tensor *tensor);
       // storage offset are match, the npu only support offset == 0
-      static bool OffsetAreMatch(const at::Tensor *tensor);
+      static inline bool OffsetAreMatch(const at::Tensor *tensor) {return tensor->storage_offset() == 0;};
 
       // helper function of transdata op.
-      static bool IsSameDesc(const c10::NPUStorageDesc &a, const c10::NPUStorageDesc &b);
+      static bool IsSameDesc(const torch_npu::NPUStorageDesc &a, const torch_npu::NPUStorageDesc &b);
       static bool IsSameDesc(const at::Tensor &a, const at::Tensor &b);
 
       // calculate storage size need by npu memory
       static int64_t GetMemorySize(const at::Tensor &dst);
-      static int64_t GetMemorySize(c10::IntArrayRef size, aclFormat format);
+      static int64_t GetMemorySize(const c10::IntArrayRef& size, aclFormat format);
       // Calculate the valid memory size of the tensor, because of view operator and so on.
       static int64_t GetValidMemorySize(const at::Tensor &tensor);
 
       // Set Part
       // StorageDesc Init/Set
       static void SetDesc(at::Tensor &dst);
-      static void SetDesc(at::Tensor &dst, c10::IntArrayRef size, c10::IntArrayRef strides);
-      static void SetDesc(at::Tensor &dst, c10::IntArrayRef size, c10::IntArrayRef strides, aclFormat format);
+      static void SetDesc(at::Tensor &dst, const c10::IntArrayRef& size, const c10::IntArrayRef& strides);
+      static void SetDesc(at::Tensor &dst, const c10::IntArrayRef& size, const c10::IntArrayRef& strides, aclFormat format);
 
       static void CopyDesc(at::Tensor &dst, const at::Tensor &src);
       static void CopyDesc(at::Tensor &dst, const c10::Storage &src);
-      static void CopyDesc(const at::Tensor &dst, const c10::NPUStorageDesc &src_desc);
+      static void CopyDesc(const at::Tensor &dst, const torch_npu::NPUStorageDesc &src_desc);
 
-      static void UpdateDesc(c10::NPUStorageDesc &npuDesc, c10::IntArrayRef &new_size);
+      static void UpdateDesc(torch_npu::NPUStorageDesc &npuDesc, c10::IntArrayRef &new_size);
 
       static FormatShape ComputeStrideFromShape(const FormatShape &shape);
 
@@ -63,14 +64,14 @@ namespace at_npu
 
     private:
       // Get Part
-      static bool IsSameSize(c10::SmallVector<int64_t, 5> a, c10::IntArrayRef b);
-      static int64_t GetMemorySize(const c10::NPUStorageDesc &dst);
+      static bool IsSameSize(const c10::SmallVector<int64_t, 5> &a, const c10::IntArrayRef &b);
+      static int64_t GetMemorySize(const torch_npu::NPUStorageDesc &dst);
       // Set Part
-      static c10::NPUStorageDesc SetDesc(const caffe2::TypeMeta &dtype);
-      static c10::NPUStorageDesc SetDesc(const caffe2::TypeMeta &dtype, c10::IntArrayRef size,
-                                         c10::IntArrayRef strides);
-      static c10::NPUStorageDesc SetDesc(const caffe2::TypeMeta &dtype, c10::IntArrayRef size,
-                                         c10::IntArrayRef strides, aclFormat format);
+      static torch_npu::NPUStorageDesc SetDesc(const caffe2::TypeMeta &dtype);
+      static torch_npu::NPUStorageDesc SetDesc(const caffe2::TypeMeta &dtype, const c10::IntArrayRef& size,
+                                               const c10::IntArrayRef& strides);
+      static torch_npu::NPUStorageDesc SetDesc(const caffe2::TypeMeta &dtype, const c10::IntArrayRef& size,
+                                               const c10::IntArrayRef& strides, aclFormat format);
     };
 
   } // namespace native
