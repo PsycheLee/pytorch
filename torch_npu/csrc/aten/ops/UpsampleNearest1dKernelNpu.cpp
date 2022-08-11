@@ -45,17 +45,22 @@ at::Tensor& upsample_nearest1d_out_nocheck(
     at::IntArrayRef output_size,
     c10::optional<double> scales,
     at::Tensor& result) {
+  c10::SmallVector<float, N> sc = {};
+  if (scales.has_value()) {
+    sc.push_back(scales.value());
+  } else {
+    float temp = float(output_size[0]) / float(selfcp.size(3));
+    sc.push_back(temp);
+  }
   OpCommand cmd;
   cmd.Name("ResizeD")
       .Input(self)
       .Output(result)
       .Attr("sizes", output_size)
       .Attr("coordinate_transformation_mode", (string)"align_corners")
-      .Attr("mode", (string)"nearest");
-      if (scales.has_value()) {
-        cmd.Attr("scales", static_cast<float>(scales.value()));
-      }
-      cmd.Run();
+      .Attr("mode", (string)"nearest")
+      // .Attr("scales", sc)
+      .Run();
 
   return result;
 }
@@ -71,7 +76,7 @@ at::Tensor& NPUNativeFunctions::upsample_nearest1d_out(
       {self},
       result,
       self,
-      output_size);
+      outputSize);
   
   if (!NpuUtils::check_match(&result)) {
     at::Tensor contiguousResult = NpuUtils::format_contiguous(result);
@@ -91,7 +96,7 @@ at::Tensor NPUNativeFunctions::upsample_nearest1d(
   auto osize = CalcuOpUtil::compute_output_size(input.sizes(), output_size, scale_factors);
   auto scales_w = CalcuOpUtil::get_scale_value(scale_factors, 0);
   c10::SmallVector<int64_t, SIZE> outputSize = upsample_nearest1d_npu_output_size(input, osize, scales_w);
-  at::Tensor result = OpPreparation::ApplyTensor(input, osize);
+  at::Tensor result = OpPreparation::ApplyTensor(input, outputSize);
   upsample_nearest1d_out_nocheck(input, osize, scales_w, result);
 
   return result;
@@ -102,10 +107,11 @@ at::Tensor NPUNativeFunctions::upsample_nearest1d(
     at::IntArrayRef output_size,
     c10::optional<double> scales) {
   c10::SmallVector<int64_t, SIZE> outputSize = upsample_nearest1d_npu_output_size(self, output_size, scales);
-  at::Tensor result = OpPreparation::ApplyTensor(self, output_size);
+  at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
 
   upsample_nearest1d_out_nocheck(self, output_size, scales, result);
   return result;
 }
+
 } // namespace native
 } // namespace at_npu
