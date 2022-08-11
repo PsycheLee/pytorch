@@ -319,16 +319,6 @@ CombinedInfo GraphExecutor::GetInputCombinedInfo() {
     input_infos.hash_of_shape.push_back(shape_hash);
   }
 
-  if (replay_graph_mode) {
-    for (size_t index = 0; index < input_storages.size(); ++index) {
-      torch_npu::NpuGraphDesc& graph_desc = 
-          torch_npu::NPUBridge::GetNpuStorageImpl(input_storages[index])->get_mutable_npu_graph_desc();
-      auto data_node = graph_desc.graph_value.GetDataNode();
-      if (data_node.value()->GetOpType() == kDataNodeType) {
-        input_infos.unique_ids.emplace_back(graph_desc.unique_id);
-      }
-    }
-  }
   return input_infos;
 }
 
@@ -366,17 +356,6 @@ CombinedInfo GraphExecutor::GetOutputCombinedInfo() {
     output_infos.hash_of_shape.push_back(shape_hash);
   }
 
-  if (replay_graph_mode) {
-    for (size_t index = 0; index < output_storages.size(); ++index) {
-      const auto& output_storage = output_storages[index];
-      if (!(GraphUtils::IsTensorWithoutNode(output_storage) ||
-            GraphUtils::IsDataTensor(output_storage))) {
-        torch_npu::NpuGraphDesc& graph_desc = 
-            torch_npu::NPUBridge::GetNpuStorageImpl(output_storage)->get_mutable_npu_graph_desc();
-        output_infos.unique_ids.emplace_back(graph_desc.unique_id);
-      }
-    }
-  }
   return output_infos;
 }
 
