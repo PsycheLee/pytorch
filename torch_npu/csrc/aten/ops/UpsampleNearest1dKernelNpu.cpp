@@ -45,13 +45,13 @@ at::Tensor& upsample_nearest1d_out_nocheck(
     at::IntArrayRef output_size,
     c10::optional<double> scales,
     at::Tensor& result) {
-  c10::SmallVector<float, N> sc = {};
-  if (scales.has_value()) {
-    sc.push_back(scales.value());
-  } else {
-    float temp = float(output_size[0]) / float(selfcp.size(3));
-    sc.push_back(temp);
-  }
+  // c10::SmallVector<float, N> sc = {};
+  // if (scales.has_value()) {
+  //   sc.push_back(scales.value());
+  // } else {
+  //   float temp = float(output_size[0]) / float(selfcp.size(3));
+  //   sc.push_back(temp);
+  // }
   OpCommand cmd;
   cmd.Name("ResizeD")
       .Input(self)
