@@ -139,7 +139,7 @@ class WrapModule(object):
                 fwd_inputs_full.extend(self.module.buffers())
                 fwd_assigned_outputs = []
                 fwd_output = self.fwd_graph.replay(inputs=fwd_inputs_full, assigned_outputs=fwd_assigned_outputs)
-                save_var = self.fwd_graph.get_inner_outputs(inputs=origin_inputs)
+                save_var = self.fwd_graph.get_inner_outputs(inputs=fwd_inputs)
                 ctx.fwd_input = fwd_inputs
                 ctx.saved_var = save_var
                 ctx.output = fwd_output[0]
