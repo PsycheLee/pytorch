@@ -71,7 +71,7 @@ at::Tensor& NPUNativeFunctions::upsample_nearest1d_out(
       {self},
       result,
       self,
-      outputSize);
+      output_size);
   
   if (!NpuUtils::check_match(&result)) {
     at::Tensor contiguousResult = NpuUtils::format_contiguous(result);
@@ -91,7 +91,7 @@ at::Tensor NPUNativeFunctions::upsample_nearest1d(
   auto osize = CalcuOpUtil::compute_output_size(input.sizes(), output_size, scale_factors);
   auto scales_w = CalcuOpUtil::get_scale_value(scale_factors, 0);
   c10::SmallVector<int64_t, SIZE> outputSize = upsample_nearest1d_npu_output_size(input, osize, scales_w);
-  at::Tensor result = OpPreparation::ApplyTensor(input, outputSize);
+  at::Tensor result = OpPreparation::ApplyTensor(input, osize);
   upsample_nearest1d_out_nocheck(input, osize, scales_w, result);
 
   return result;
@@ -102,7 +102,7 @@ at::Tensor NPUNativeFunctions::upsample_nearest1d(
     at::IntArrayRef output_size,
     c10::optional<double> scales) {
   c10::SmallVector<int64_t, SIZE> outputSize = upsample_nearest1d_npu_output_size(self, output_size, scales);
-  at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
+  at::Tensor result = OpPreparation::ApplyTensor(self, output_size);
 
   upsample_nearest1d_out_nocheck(self, output_size, scales, result);
   return result;
