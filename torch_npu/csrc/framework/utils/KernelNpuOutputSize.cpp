@@ -1087,5 +1087,19 @@ namespace at_npu
       return shape;
     }
 
+    c10::SmallVector<int64_t, SIZE> crop_and_resize_npu_output_size(
+        const at::Tensor &self,
+        const at::Tensor &boxes,
+        const at::Tensor &crop_size)
+    {
+      int64_t N = boxes.size(0);
+      int64_t H = crop_size.size(0);
+      int64_t W = crop_size.size(1);
+      int64_t C = self.size(3);
+
+      c10::SmallVector<int64_t, SIZE> outputSize = {N, H, W, C};
+      return outputSize;
+    }
+
   } // namespace native
 } // namespace at_npu
