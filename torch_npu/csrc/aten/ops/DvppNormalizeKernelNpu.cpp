@@ -50,16 +50,18 @@ namespace at_npu
       auto outputSize = input_same_output_size(self);
 
       // construct the output tensor of the NPU
-      auto type;
+      at::Tensor result;
       if (dtype == 0) {
-        type = at::kFloat;
+        result = OpPreparation::ApplyTensorWithFormat(
+            outputSize,
+            self.options().dtype(at::kFloat),
+            CalcuOpUtil::get_tensor_npu_format(self));
       } else {
-        type = at::kHalf;
+        result = OpPreparation::ApplyTensorWithFormat(
+            outputSize,
+            self.options().dtype(at::kHalf),
+            CalcuOpUtil::get_tensor_npu_format(self));
       }
-      at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-          outputSize,
-          self.options().dtype(type),
-          CalcuOpUtil::get_tensor_npu_format(self));
 
       // calculate the output result of the NPU
       dvpp_normalize_out(self, mean, std, dtype, result);
