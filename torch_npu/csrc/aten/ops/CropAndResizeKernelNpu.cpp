@@ -26,7 +26,7 @@ namespace at_npu
         const at::Tensor &boxes,
         const at::Tensor &box_index,
         const at::Tensor &crop_size,
-        float extrapolation_value,
+        double extrapolation_value,
         std::string method,
         at::Tensor &result)
     {
@@ -37,7 +37,7 @@ namespace at_npu
           .Input(box_index)
           .Input(crop_size)
           .Output(result)
-          .Attr("extrapolation_value", extrapolation_value)
+          .Attr("extrapolation_value", (float)extrapolation_value)
           .Attr("method", method)
           .Run();
 
@@ -49,7 +49,7 @@ namespace at_npu
         const at::Tensor &boxes,
         const at::Tensor &box_index,
         const at::Tensor &crop_size,
-        float extrapolation_value,
+        double extrapolation_value,
         std::string method)
     {
       // calculate the output size
@@ -62,8 +62,11 @@ namespace at_npu
           CalcuOpUtil::get_tensor_npu_format(self));
 
       // calculate the output result of the NPU
-      crop_and_resize_out(self, boxes, box_index,
-          crop_size, extrapolation_value, method, result);
+      crop_and_resize_out(
+          self,
+          boxes, box_index, crop_size,
+          extrapolation_value, method,
+          result);
 
       return result;
     }

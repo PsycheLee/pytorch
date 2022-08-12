@@ -28,7 +28,7 @@ namespace at_npu
         int64_t ratio,
         bool fancy_upscaling,
         bool try_recover_truncated,
-        float acceptable_fraction,
+        double acceptable_fraction,
         std::string dct_method,
         at::Tensor &result)
     {
@@ -40,7 +40,7 @@ namespace at_npu
           .Attr("ratio", ratio)
           .Attr("fancy_upscaling", fancy_upscaling)
           .Attr("try_recover_truncated", try_recover_truncated)
-          .Attr("acceptable_fraction", acceptable_fraction)
+          .Attr("acceptable_fraction", (float)acceptable_fraction)
           .Attr("dct_method", dct_method)  
           .Run();
 
@@ -54,7 +54,7 @@ namespace at_npu
         int64_t ratio,
         bool fancy_upscaling,
         bool try_recover_truncated,
-        float acceptable_fraction,
+        double acceptable_fraction,
         std::string dct_method)
     {
       // calculate the output size
@@ -66,8 +66,11 @@ namespace at_npu
           ACL_FORMAT_NHWC);
 
       // calculate the output result of the NPU
-      decode_jpeg_out(self, outputSize, channels,
-          ratio, fancy_upscaling, try_recover_truncated, acceptable_fraction, dct_method);
+      decode_jpeg_out(
+          self,
+          outputSize, channels,
+          ratio, fancy_upscaling, try_recover_truncated, acceptable_fraction, dct_method,
+          result);
 
       return result;
     }

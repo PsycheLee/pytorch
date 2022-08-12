@@ -25,14 +25,16 @@ namespace at_npu
         const at::Tensor &self,
         const at::Tensor &mean,
         const at::Tensor &std,
+        int32_t dtype,
         at::Tensor &result)
     {
       OpCommand cmd;
-      cmd.Name("Normalize")
+      cmd.Name("NormalizeV2")
           .Input(self)
           .Input(mean)
           .Input(std)
           .Output(result)
+          .Attr("dtype", dtype)
           .Run();
 
       return result;
@@ -41,16 +43,26 @@ namespace at_npu
     at::Tensor NPUNativeFunctions::dvpp_normalize(
         const at::Tensor &self,
         const at::Tensor &mean,
-        const at::Tensor &std)
+        const at::Tensor &std,
+        int32_t dtype)
     {
       // calculate the output size
       auto outputSize = input_same_output_size(self);
 
       // construct the output tensor of the NPU
-      at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
+      auto type;
+      if (dtype == 0) {
+        type = at::kFloat;
+      } else {
+        type = at::kHalf;
+      }
+      at::Tensor result = OpPreparation::ApplyTensorWithFormat(
+          outputSize,
+          self.options().dtype(type),
+          CalcuOpUtil::get_tensor_npu_format(self));
 
       // calculate the output result of the NPU
-      dvpp_normalize_out(self, mean, std, result);
+      dvpp_normalize_out(self, mean, std, dtype, result);
 
       return result;
     }
@@ -58,14 +70,15 @@ namespace at_npu
     at::Tensor& NPUNativeFunctions::dvpp_normalize_(
         at::Tensor &self,
         const at::Tensor &mean,
-        const at::Tensor &std)
+        const at::Tensor &std,
+        int32_t dtype)
     {
       if (!NpuUtils::check_match(&self)) {
         at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
-        at::Tensor result = dvpp_normalize_out(contiguousSelf, mean, std, contiguousSelf);
+        at::Tensor result = dvpp_normalize_out(contiguousSelf, mean, std, dtype, contiguousSelf);
         NpuUtils::format_fresh_view(self, result);
       } else {
-        dvpp_normalize_out(self, mean, std, self);
+        dvpp_normalize_out(self, mean, std, dtype, self);
       }
 
       return self;
