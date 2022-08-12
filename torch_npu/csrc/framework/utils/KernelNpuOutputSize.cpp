@@ -1101,5 +1101,22 @@ namespace at_npu
       return outputSize;
     }
 
+    c10::SmallVector<int64_t, SIZE> decode_jpeg_npu_output_size(
+        at::IntArrayRef image_shape,
+        int64_t channels)
+    {
+      int64_t H = image_shape[0];
+      int64_t W = image_shape[1];
+      int64_t C = image_shape[2];
+
+      if (channels == 0) {
+        c10::SmallVector<int64_t, SIZE> outputSize = {H, W, C};
+      } else {
+        c10::SmallVector<int64_t, SIZE> outputSize = {H, W, channels};
+      }
+      
+      return outputSize;
+    }
+
   } // namespace native
 } // namespace at_npu

@@ -365,6 +365,10 @@ c10::SmallVector<int64_t, SIZE> crop_and_resize_npu_output_size(
     const at::Tensor &boxes,
     const at::Tensor &crop_size);
 
+c10::SmallVector<int64_t, SIZE> decode_jpeg_npu_output_size(
+    at::IntArrayRef image_shape,
+    int64_t channels);
+
 } // namespace native
 } // namespace at_npu
 
