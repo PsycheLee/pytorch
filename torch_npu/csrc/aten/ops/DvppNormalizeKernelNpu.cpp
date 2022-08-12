@@ -55,7 +55,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor NPUNativeFunctions::dvpp_normalize_(
+    at::Tensor& NPUNativeFunctions::dvpp_normalize_(
         at::Tensor &self,
         const at::Tensor &mean,
         const at::Tensor &std)

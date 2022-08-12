@@ -1969,7 +1969,7 @@ custom:
   - func: crop_and_resize(Tensor self, Tensor boxes, Tensor box_index, Tensor crop_size, float extrapolation_value=0, str method="bilinear") -> Tensor
   - func: reverse(Tensor self, Tensor axis) -> Tensor
   - func: dvpp_normalize(Tensor self, Tensor mean, Tensor std) -> Tensor
-  - func: dvpp_normalize_(Tensor self, Tensor mean, Tensor std) -> Tensor
+  - func: dvpp_normalize_(Tensor(a!) self, Tensor mean, Tensor std) -> Tensor(a!)
 custom_autograd:
   - func: npu_convolution(Tensor input, Tensor weight, Tensor? bias, int[] stride, int[] padding, int[] dilation, int groups) -> Tensor
   - func: npu_convolution_transpose(Tensor input, Tensor weight, Tensor? bias, int[] padding, int[] output_padding, int[] stride, int[] dilation, int groups) -> Tensor
