@@ -23,7 +23,7 @@ namespace at_npu
 
     at::Tensor &decode_jpeg_out(
         const at::Tensor &self,
-        c10::SmallVector<int64_t, N> outputSize,
+        c10::SmallVector<int64_t, SIZE> outputSize,
         int64_t channels,
         int64_t ratio,
         bool fancy_upscaling,

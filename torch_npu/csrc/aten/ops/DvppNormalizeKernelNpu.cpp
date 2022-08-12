@@ -25,7 +25,7 @@ namespace at_npu
         const at::Tensor &self,
         const at::Tensor &mean,
         const at::Tensor &std,
-        int32_t dtype,
+        int64_t dtype,
         at::Tensor &result)
     {
       OpCommand cmd;
@@ -34,7 +34,7 @@ namespace at_npu
           .Input(mean)
           .Input(std)
           .Output(result)
-          .Attr("dtype", dtype)
+          .Attr("dtype", (int32_t)dtype)
           .Run();
 
       return result;
@@ -44,7 +44,7 @@ namespace at_npu
         const at::Tensor &self,
         const at::Tensor &mean,
         const at::Tensor &std,
-        int32_t dtype)
+        int64_t dtype)
     {
       // calculate the output size
       auto outputSize = input_same_output_size(self);
@@ -71,7 +71,7 @@ namespace at_npu
         at::Tensor &self,
         const at::Tensor &mean,
         const at::Tensor &std,
-        int32_t dtype)
+        int64_t dtype)
     {
       if (!NpuUtils::check_match(&self)) {
         at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);

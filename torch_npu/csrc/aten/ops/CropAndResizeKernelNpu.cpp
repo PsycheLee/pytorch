@@ -58,7 +58,7 @@ namespace at_npu
       // construct the output tensor of the NPU
       at::Tensor result = OpPreparation::ApplyTensorWithFormat(
           outputSize,
-          self.options().dtype(boxes.dtype())
+          self.options().dtype(boxes.dtype()),
           CalcuOpUtil::get_tensor_npu_format(self));
 
       // calculate the output result of the NPU
