@@ -57,28 +57,6 @@ uint32_t GraphExecutor::graph_id = 0;
 
 void GraphExecutor::RunGraph(
     uint32_t graph_id,
-    CombinedInfo& inputs,
-    CombinedInfo& outputs) {
-  RECORD_HOST_FUNCTION("RunGraph", std::vector<c10::IValue>({}));
-  aclrtStream cal_stream =
-      const_cast<aclrtStream>(c10_npu::getCurrentNPUStream().stream());
-
-  auto start_time = std::chrono::steady_clock::now();
-  C10_NPU_CHECK(session_->RunGraphWithStreamAsync(graph_id,
-                                                  cal_stream,
-                                                  inputs.tensors,
-                                                  outputs.tensors));
-  auto duration = std::chrono::duration_cast<std::chrono::microseconds>(
-      std::chrono::steady_clock::now() - start_time);
-  if (verbose_) {
-    NPU_LOGI("RunGraph Time: duration = %.3f ms",static_cast<double>(duration.count()) *
-                                                 std::chrono::microseconds::period::num /
-                                                 std::chrono::milliseconds::period::den);
-  }
-}
-
-void GraphExecutor::RunGraph(
-    uint32_t graph_id,
     const std::vector<ge::Tensor>& inputs,
     std::vector<ge::Tensor>& outputs) {
   RECORD_HOST_FUNCTION("RunGraph", std::vector<c10::IValue>({}));
@@ -128,10 +106,10 @@ void GraphExecutor::ConstructAndExecuteGraph() {
   // Release GIL to avoid deadlocks.
   if (PyGILState_Check()) {
     Py_BEGIN_ALLOW_THREADS
-    RunGraph(cur_graph_id, inputs, outputs);
+    RunGraph(cur_graph_id, inputs.tensors, outputs.tensors);
     Py_END_ALLOW_THREADS
   } else {
-    RunGraph(cur_graph_id, inputs, outputs);
+    RunGraph(cur_graph_id, inputs.tensors, outputs.tensors);
   }
 
   ScalarMemContext::GetContext().Reset();
