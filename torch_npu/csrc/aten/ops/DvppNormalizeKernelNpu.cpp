@@ -34,7 +34,7 @@ namespace at_npu
           .Input(mean)
           .Input(std)
           .Output(result)
-          .Attr("dtype", (int32_t)dtype)
+          .Attr("dtype", dtype)
           .Run();
 
       return result;
