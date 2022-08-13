@@ -35,23 +35,6 @@
 #define RECORD_HOST_FUNCTION(a, b) ;
 namespace at_npu {
 namespace native {
-namespace {
-const char* kPytorchGraphName = "PytorchGraph";
-const std::string kDataNodeType = "Data";
-const char* kDataAttrIndex = "index";
-
-static ge::Tensor MakeGeTensor(
-    const ge::TensorDesc& tensor_desc,
-    void* device_ptr,
-    const size_t nbytes) {
-  ge::Tensor ge_tensor{tensor_desc};
-  ge_tensor.SetData(
-      reinterpret_cast<uint8_t*>(device_ptr), nbytes, [](uint8_t* device_ptr) {
-        return;
-      });
-  return ge_tensor;
-}
-} // namespace
 
 uint32_t GraphExecutor::graph_id = 0;
 
@@ -138,7 +121,7 @@ uint32_t GraphExecutor::GetGraphIdDependOnCompileTypeAndCache(const CombinedInfo
   if (!cached_graph_id.has_value()) {
     RECORD_HOST_FUNCTION("ConstructGraph", std::vector<c10::IValue>({}));
     ConstructOps(outputs);
-    ge::Graph graph(kPytorchGraphName);
+    ge::Graph graph("PytorchGraph");
     graph.SetInputs(GetInputOps()).SetOutputs(GetOutputOps());
 
     C10_NPU_CHECK(session_->AddGraph(cur_graph_id, graph));
@@ -233,7 +216,7 @@ std::vector<ge::Operator> GraphExecutor::GetInputOps() {
     auto &graph_desc = torch_npu::NPUBridge::GetNpuStorageImpl(input_storages[index])->get_mutable_npu_graph_desc();
     auto data_node = graph_desc.graph_value.GetDataNode();
     auto op_ptr = data_node.value()->GetGeOp();
-    if (data_node.value()->GetOpType() == kDataNodeType) {
+    if (data_node.value()->GetOpType() == "Data") {
       if (op_ptr == nullptr) {
         data_node.value()->SetGeOp(std::make_shared<ge::op::Data>());
         op_ptr = data_node.value()->GetGeOp();
@@ -245,7 +228,7 @@ std::vector<ge::Operator> GraphExecutor::GetInputOps() {
       // x and y are the input and output names of Data IR
       op_ptr->UpdateInputDesc("x", op_desc);
       op_ptr->UpdateOutputDesc("y", op_desc);
-      op_ptr->SetAttr(kDataAttrIndex, static_cast<uint32_t>(index));
+      op_ptr->SetAttr("index", static_cast<uint32_t>(index));
     }
     ops.push_back(*op_ptr);
   }
@@ -284,7 +267,7 @@ CombinedInfo GraphExecutor::GetInputCombinedInfo() {
         torch_npu::NPUBridge::GetNpuStorageImpl(input_storages[index])->get_npu_desc(),
         graph_desc.graph_value.GetRealDtype());
 
-    if (data_node.value()->GetOpType() == kDataNodeType) {
+    if (data_node.value()->GetOpType() == "Data") {
       size_t tensor_capacity = GraphUtils::GetTensorCapacity(input_storages[index]);
       ge::Tensor ge_tensor =
           PrepareInputTensor(input_storages[index], tensor_desc, tensor_capacity);
@@ -348,7 +331,7 @@ ge::Tensor GraphExecutor::PrepareInputTensor(
   if (addr_offset.has_value()) {
     device_ptr = ScalarMemContext::GetContext().GetDeviceMemBuffer() + addr_offset.value();
   }
-  return MakeGeTensor(desc, device_ptr, nbytes);
+  return ATenGeBridge::MakeGeTensor(desc, device_ptr, nbytes);
 }
 
 ge::Tensor GraphExecutor::PrepareOutputTenosr(
@@ -371,7 +354,7 @@ ge::Tensor GraphExecutor::PrepareOutputTenosr(
         storage->data() != nullptr)) {
     GraphUtils::SetDataPtrAndNbytes(storage, nbytes);
   }
-  return MakeGeTensor(desc, storage->data(), nbytes);
+  return ATenGeBridge::MakeGeTensor(desc, storage->data(), nbytes);
 }
 
 void GraphExecutor::ResetGraphOutputs() {

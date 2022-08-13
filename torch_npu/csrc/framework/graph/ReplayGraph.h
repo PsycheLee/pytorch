@@ -9,45 +9,37 @@ struct TensorInfo {
     TensorInfo(const std::vector<int64_t>& size, const std::vector<int64_t>& stride, const int64_t& offset,
                const caffe2::TypeMeta& type, const torch_npu::NPUStorageDesc& desc):
                sizes(size), strides(stride), storage_offset(offset), dtype(type),
-               tensor_desc(desc) {}
+               storage_desc(desc) {}
 
     std::vector<int64_t> sizes;
     std::vector<int64_t> strides;
     int64_t storage_offset = 0;
     caffe2::TypeMeta dtype;
-    torch_npu::NPUStorageDesc tensor_desc;
+    torch_npu::NPUStorageDesc storage_desc;
 };
 
-struct ReplayGraphInputs {
-    std::vector<TensorInfo> python_inputs_info;
-    std::vector<ge::Tensor> graph_inputs_ge_tensors;
-    std::vector<int64_t> inputs_mapping;
-};
-
-struct ReplayGraphOutputs {
-    std::vector<TensorInfo> python_assigned_outputs_info;
-    std::vector<TensorInfo> python_returnable_outputs_info;
-    std::vector<TensorInfo> inner_outputs_info;
-    std::vector<ge::Tensor> graph_outputs_ge_tensors;
-    std::vector<at::Tensor> inner_outputs_tensors;
-    std::vector<int64_t> assigned_outputs_mapping;
-    std::vector<int64_t> returnable_outputs_mapping;
-    std::vector<int64_t> inner_outputs_mapping;
+struct AtTensorInfoAndMap {
+    std::vector<TensorInfo> at_tensor_info;
+    std::vector<int64_t> mapping;
+    std::vector<torch_npu::NpuGraphDesc> graph_desc_info;
 };
 
 struct ReplayGraphInfo {
     uint32_t graph_id_ = 0;
-    ReplayGraphInputs inputs;
-    ReplayGraphOutputs outputs;
+    /* input struct */
+    AtTensorInfoAndMap inputs;
+    std::vector<ge::Tensor> graph_inputs_ge_tensors;
+    /* output struct */
+    AtTensorInfoAndMap assigned_outputs;
+    AtTensorInfoAndMap returnable_outputs;
+    AtTensorInfoAndMap inner_outputs;
+    std::vector<ge::Tensor> graph_outputs_ge_tensors;
+    std::vector<at::Tensor> inner_outputs_tensors;
 };
 
 class ReplayGraphImpl {
 public:
     ReplayGraphImpl() = default;
-    ReplayGraphImpl(const ReplayGraphImpl& other) = delete;
-    ReplayGraphImpl& operator=(const ReplayGraphImpl& other) = delete;
-    ReplayGraphImpl(ReplayGraphImpl&& other) = delete;
-    ReplayGraphImpl& operator=(ReplayGraphImpl&& other) = delete;
 
     void GenerateGraph(const at::TensorList& inputs, at::TensorList assigned_outputs,
                         at::TensorList returnable_outputs, bool retain_inner_output);
@@ -57,24 +49,22 @@ public:
 
 private:
     bool retain_inner_output_ = false;
-    std::vector<ReplayGraphInfo> graph_infolist_;
-    std::unordered_map<hash_t, size_t> replay_graph_cache_;
+    std::unordered_map<hash_t, ReplayGraphInfo> replay_graph_cache_;
     int64_t FindMapping(const std::vector<int64_t>& graph_uid, const torch_npu::NpuGraphDesc& desc);
-    void BuildReplayGraphInfo(const at::TensorList& tensors, std::vector<TensorInfo>& tensorinfo,
-                                CombinedInfo& combinedinfo, std::vector<int64_t>& map);
+    void BuildReplayGraphInfo(const at::TensorList& tensors, AtTensorInfoAndMap& build_tensor_struct,
+                              CombinedInfo& combinedinfo);
     void SetInnerOutput(CombinedInfo& outputcombinedinfo, ReplayGraphInfo& graphinfo);
     void GetInputUniqueId(CombinedInfo& input_infos);
     void GetOutputUniqueId(CombinedInfo& output_infos);
     void BuildReplayGraphInfoAll(const at::TensorList& inputs, at::TensorList assigned_outputs,
-                                at::TensorList returnable_outputs, CombinedInfo& input_infos,
-                                CombinedInfo& output_infos, ReplayGraphInfo& graphinfo);
+                                 at::TensorList returnable_outputs, CombinedInfo& input_infos,
+                                 CombinedInfo& output_infos, ReplayGraphInfo& graphinfo);
     void ClearGraphExecutor();
     void SetInputGeTensor(ReplayGraphInfo& graphinfo, const at::TensorList& inputs);
     std::vector<at::Tensor> SetOutputGeTensor(ReplayGraphInfo& graphinfo,
                                               at::TensorList assigned_outputs);
     std::vector<at::Tensor> SetOutputGeTensorAndSetReturnable(ReplayGraphInfo& graphinfo,
-                                                            std::vector<TensorInfo>& info,
-                                                            std::vector<int64_t>& map);
+                                                              AtTensorInfoAndMap& build_tensor_struct);
 };
 
 class ReplayGraph {
@@ -83,10 +73,6 @@ public:
     ~ReplayGraph() {
         replay_graph_ = nullptr;
     }
-    ReplayGraph(const ReplayGraph& other) = default;
-    ReplayGraph& operator=(const ReplayGraph& other) = default;
-    ReplayGraph(ReplayGraph&& other) = default;
-    ReplayGraph& operator=(ReplayGraph&& other) = default;
 
     void GenerateGraph(const at::TensorList& inputs, at::TensorList assigned_outputs,
                         at::TensorList returnable_outputs, bool retain_inner_output = false);
