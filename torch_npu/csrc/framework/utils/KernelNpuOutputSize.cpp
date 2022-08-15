@@ -1109,10 +1109,11 @@ namespace at_npu
       int64_t W = image_shape[1];
       int64_t C = image_shape[2];
 
+      c10::SmallVector<int64_t, SIZE> outputSize;
       if (channels == 0) {
-        c10::SmallVector<int64_t, SIZE> outputSize = {H, W, C};
+        outputSize = {H, W, C};
       } else {
-        c10::SmallVector<int64_t, SIZE> outputSize = {H, W, channels};
+        outputSize = {H, W, channels};
       }
       
       return outputSize;
