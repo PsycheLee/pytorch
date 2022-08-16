@@ -37,13 +37,13 @@ at::Tensor& narrow_copy_npu_nocheck(
   return result;
 }
 
-static at::Tensor at_npu::native::NPUNativeFunctions::narrow_copy(const at::Tensor& self,int64_t dim,int64_t start,int64_t length){
+at::Tensor at_npu::native::NPUNativeFunctions::narrow_copy(const at::Tensor& self,int64_t dim,int64_t start,int64_t length){
   at::Tensor result = OpPreparation::ApplyTensor(self);
   narrow_copy_npu_nocheck(result,self,dim,start,length);
   return result;
 }
 
-static at::Tensor& at_npu::native::NPUNativeFunctions::narrow_copy_out(const at::Tensor& self,int64_t dim,int64_t start,int64_t length,at::Tensor& result){
+at::Tensor& at_npu::native::NPUNativeFunctions::narrow_copy_out(const at::Tensor& self,int64_t dim,int64_t start,int64_t length,at::Tensor& result){
 OpPreparation::CheckOut(
     {self},
     result,
