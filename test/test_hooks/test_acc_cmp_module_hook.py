@@ -38,7 +38,7 @@ class TestModuleOP(nn.Module):
         return r1
 
 
-class TestModuleAccCmpHook(TestCase):
+class TestAccCmpModuleHook(TestCase):
 
     def test_module_op(self):
         module = TestModuleOP()
