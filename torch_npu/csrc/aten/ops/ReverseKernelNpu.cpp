@@ -23,7 +23,7 @@ namespace at_npu
 
     at::Tensor &reverse_out(
         const at::Tensor &self,
-        const at::Tensor &axis,
+        at::IntArrayRef axis,
         at::Tensor &result)
     {
       OpCommand cmd;
@@ -38,7 +38,7 @@ namespace at_npu
 
     at::Tensor NPUNativeFunctions::reverse(
         const at::Tensor &self,
-        const at::Tensor &axis)
+        at::IntArrayRef axis)
     {
       // calculate the output size
       auto outputSize = input_same_output_size(self);

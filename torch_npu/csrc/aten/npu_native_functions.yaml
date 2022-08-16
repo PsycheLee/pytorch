@@ -1967,7 +1967,7 @@ custom:
   - func: npu_sign_bits_unpack(Tensor input, int size, ScalarType dtype) -> Tensor
   - func: decode_jpeg(Tensor self, int[] image_shape, int channels=3, int ratio=1, bool fancy_upscaling=True, bool try_recover_truncated=False, float acceptable_fraction=1.0, str dct_method="") -> Tensor
   - func: crop_and_resize(Tensor self, Tensor boxes, Tensor box_index, Tensor crop_size, float extrapolation_value=0, str method="bilinear") -> Tensor
-  - func: reverse(Tensor self, Tensor axis) -> Tensor
+  - func: reverse(Tensor self, int[] axis) -> Tensor
   - func: dvpp_normalize(Tensor self, Tensor mean, Tensor std, int dtype=0) -> Tensor
   - func: dvpp_normalize_(Tensor(a!) self, Tensor mean, Tensor std, int dtype=0) -> Tensor(a!)
 custom_autograd:
