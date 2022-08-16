@@ -86,10 +86,6 @@ public:
     verbose_ = verbose;
   }
 
-  void SetReplayGraphMode(bool is_replay_graph_mode) {
-    replay_graph_mode = is_replay_graph_mode;
-  }
-
   void Finalize();
 
 private:
@@ -131,8 +127,6 @@ private:
   c10::DeviceIndex init_device_id_ = -1;
 
   bool verbose_ = false;
-
-  bool replay_graph_mode = false;
 
   std::unique_ptr<ge::Session> session_ = nullptr;
 
