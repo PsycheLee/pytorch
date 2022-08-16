@@ -24,19 +24,19 @@ namespace at_npu
     at::Tensor &crop_and_resize_out(
         const at::Tensor &self,
         const at::Tensor &boxes,
-        const at::Tensor &box_index,
-        const at::Tensor &crop_size,
+        at::IntArrayRef box_index,
+        at::IntArrayRef crop_size,
         double extrapolation_value,
         std::string method,
         at::Tensor &result)
     {
       OpCommand cmd;
       cmd.Name("CropAndResize")
-          .Input(self)
+          .Input(self, "x", ACL_FORMAT_NCHW)
           .Input(boxes)
           .Input(box_index)
           .Input(crop_size)
-          .Output(result)
+          .Output(result, "y", ACL_FORMAT_NCHW)
           .Attr("extrapolation_value", (float)extrapolation_value)
           .Attr("method", method)
           .Run();
@@ -47,8 +47,8 @@ namespace at_npu
     at::Tensor NPUNativeFunctions::crop_and_resize(
         const at::Tensor &self,
         const at::Tensor &boxes,
-        const at::Tensor &box_index,
-        const at::Tensor &crop_size,
+        at::IntArrayRef box_index,
+        at::IntArrayRef crop_size,
         double extrapolation_value,
         std::string method)
     {

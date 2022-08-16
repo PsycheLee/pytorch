@@ -63,7 +63,7 @@ namespace at_npu
       at::Tensor result = OpPreparation::ApplyTensorWithFormat(
           outputSize,
           self.options().dtype(at::kByte),
-          ACL_FORMAT_NHWC);
+          ACL_FORMAT_NCHW);
 
       // calculate the output result of the NPU
       decode_jpeg_out(

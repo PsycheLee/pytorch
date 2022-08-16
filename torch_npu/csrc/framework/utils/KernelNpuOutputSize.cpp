@@ -1090,14 +1090,14 @@ namespace at_npu
     c10::SmallVector<int64_t, SIZE> crop_and_resize_npu_output_size(
         const at::Tensor &self,
         const at::Tensor &boxes,
-        const at::Tensor &crop_size)
+        at::IntArrayRef crop_size)
     {
       int64_t N = boxes.size(0);
-      int64_t H = crop_size.size(0);
-      int64_t W = crop_size.size(1);
-      int64_t C = self.size(3);
+      int64_t H = crop_size[0];
+      int64_t W = crop_size[1];
+      int64_t C = self.size(1);
 
-      c10::SmallVector<int64_t, SIZE> outputSize = {N, H, W, C};
+      c10::SmallVector<int64_t, SIZE> outputSize = {N, C, H, W};
       return outputSize;
     }
 
@@ -1111,9 +1111,9 @@ namespace at_npu
 
       c10::SmallVector<int64_t, SIZE> outputSize;
       if (channels == 0) {
-        outputSize = {H, W, C};
+        outputSize = {C, H, W};
       } else {
-        outputSize = {H, W, channels};
+        outputSize = {channels, H, W};
       }
       
       return outputSize;

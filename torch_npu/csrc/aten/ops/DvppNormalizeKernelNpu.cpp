@@ -30,10 +30,10 @@ namespace at_npu
     {
       OpCommand cmd;
       cmd.Name("NormalizeV2")
-          .Input(self)
+          .Input(self, "x", ACL_FORMAT_NCHW)
           .Input(mean)
           .Input(std)
-          .Output(result)
+          .Output(result, "y", ACL_FORMAT_NCHW)
           .Attr("dtype", dtype)
           .Run();
 
