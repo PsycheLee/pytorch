@@ -40,12 +40,14 @@ bool ReplayGraphImpl::ReplayCacheHit(const at::TensorList& inputs) {
 }
 
 void ReplayGraphImpl::SetInputGeTensor(ReplayGraphInfo& graphinfo, const at::TensorList& inputs) {
-    for (size_t i = 0; i < inputs.size(); i++) {
+    for (size_t i = 0; i < inputs.size(); ++i) {
         int64_t idx = graphinfo.inputs.mapping[i];
         if (idx >= 0) {
             ge::TensorDesc tensor_desc = ATenGeBridge::InferGeTenosrDesc(
                                             graphinfo.inputs.at_tensor_info[i].storage_desc,
                                             graphinfo.inputs.graph_desc_info[i].graph_value.GetRealDtype());
+            TORCH_CHECK(idx < graphinfo.graph_inputs_ge_tensors.size(),
+                        "replay model internal error, please feedback bug.");
             if (NpuUtils::check_match(&inputs[i])) {
                 auto data_ptr = inputs[i].data_ptr();
                 TORCH_CHECK(data_ptr != nullptr, "Input for replay graph must have data ptr");
@@ -80,6 +82,8 @@ std::vector<at::Tensor> ReplayGraphImpl::SetOutputGeTensorAndSetReturnable(Repla
         ge::TensorDesc tensor_desc = ATenGeBridge::InferGeTenosrDesc(
                                      build_tensor_struct.at_tensor_info[i].storage_desc,
                                      build_tensor_struct.graph_desc_info[i].graph_value.GetRealDtype());
+        TORCH_CHECK(idx < graphinfo.graph_outputs_ge_tensors.size(),
+                    "replay model internal error, please feedback bug.");
         graphinfo.graph_outputs_ge_tensors[idx] = ATenGeBridge::MakeGeTensor(tensor_desc,
                                                             tensor.data_ptr(), numel * tensor.itemsize());
         tmp_outputs.emplace_back(tensor);
@@ -90,7 +94,7 @@ std::vector<at::Tensor> ReplayGraphImpl::SetOutputGeTensorAndSetReturnable(Repla
 std::vector<at::Tensor> ReplayGraphImpl::SetOutputGeTensor(ReplayGraphInfo& graphinfo,
                                                            at::TensorList assigned_outputs) {
     TORCH_CHECK(assigned_outputs.size() == graphinfo.assigned_outputs.at_tensor_info.size(),
-                "assigned_outputs.size() should equal to graphinfo.assigned_outputs.at_tensor_info.size()");
+                "replay model internal error, please feedback bug.");
     for (size_t i = 0; i < assigned_outputs.size(); i++) {
         int64_t idx = graphinfo.assigned_outputs.mapping[i];
         size_t numel = NPUNativeFunctions::get_storage_size(assigned_outputs[i]);
@@ -98,6 +102,8 @@ std::vector<at::Tensor> ReplayGraphImpl::SetOutputGeTensor(ReplayGraphInfo& grap
         ge::TensorDesc tensor_desc = ATenGeBridge::InferGeTenosrDesc(
             graphinfo.assigned_outputs.at_tensor_info[i].storage_desc,
             graphinfo.assigned_outputs.graph_desc_info[i].graph_value.GetRealDtype());
+        TORCH_CHECK(idx < graphinfo.graph_outputs_ge_tensors.size(),
+                    "replay model internal error, please feedback bug.");
         graphinfo.graph_outputs_ge_tensors[idx] = ATenGeBridge::MakeGeTensor(tensor_desc,
                                                           data_ptr, numel * assigned_outputs[i].itemsize());
     }
@@ -168,7 +174,7 @@ void ReplayGraphImpl::BuildReplayGraphInfoAll(const at::TensorList& inputs, at::
 }
 
 void ReplayGraphImpl::SetInnerOutput(CombinedInfo& outputcombinedinfo, ReplayGraphInfo& graphinfo) {
-    std::vector<int64_t> id_mask = {0};
+    std::vector<int64_t> id_mask;
     const auto& out_ids = outputcombinedinfo.unique_ids;
     id_mask.resize(out_ids.size());
     for (auto map_id : graphinfo.returnable_outputs.mapping) {
@@ -217,7 +223,8 @@ void ReplayGraphImpl::SetInnerOutput(CombinedInfo& outputcombinedinfo, ReplayGra
 
     graphinfo.inner_outputs_tensors.clear();
     for (size_t i = 0; i < graphinfo.inner_outputs.at_tensor_info.size(); i++) {
-        const int64_t& idx = graphinfo.inner_outputs.mapping[i];
+        int64_t idx = graphinfo.inner_outputs.mapping[i];
+        TORCH_CHECK(idx < output_storages.size(), "replay model internal error, please feedback bug.");
         c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::intrusive_ptr<c10::StorageImpl>::
                                                 unsafe_reclaim_from_nonowning(output_storages[idx]);
         auto tensor = at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, storage_impl,
@@ -287,9 +294,9 @@ void ReplayGraphImpl::GenerateGraph(const at::TensorList& inputs, at::TensorList
     graphinfo.graph_outputs_ge_tensors = output_info.tensors;
 
     TORCH_CHECK(input_info.unique_ids.size() == graphinfo.graph_inputs_ge_tensors.size(),
-                "input_info.unique_ids.size() must equal graphinfo.graph_inputs_ge_tensors.size()");
+                "replay model internal error, please feedback bug.");
     TORCH_CHECK(output_info.unique_ids.size() == graphinfo.graph_outputs_ge_tensors.size(),
-                "output_info.unique_ids.size() must equal graphinfo.graph_outputs_ge_tensors.size()");
+                "replay model internal error, please feedback bug.");
 
     BuildReplayGraphInfoAll(inputs, assigned_outputs, returnable_outputs, input_info, output_info, graphinfo);
 
@@ -306,8 +313,8 @@ void ReplayGraphImpl::GenerateGraph(const at::TensorList& inputs, at::TensorList
 }
 
 std::vector<at::Tensor> ReplayGraphImpl::GetInnerOutputs(const at::TensorList& inputs) {
-    TORCH_CHECK(inputs.size() >= 1, "Input tensorlist must have one tensor at least");
-    auto input_tensor_shape = inputs[0].sizes();
+    TORCH_CHECK(!inputs.empty(), "Input tensorlist must have one tensor at least");
+    auto input_tensor_shape = inputs.front().sizes();
     auto cache = replay_graph_cache_.find(multi_hash(input_tensor_shape));
     TORCH_CHECK(cache != replay_graph_cache_.end(), "The graph is not captured when replay");
     auto& graphinfo = cache->second;

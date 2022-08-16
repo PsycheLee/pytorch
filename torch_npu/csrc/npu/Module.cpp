@@ -233,8 +233,7 @@ PyObject* THNPModule_enable_replay_graph_mode_wrap(PyObject* self, PyObject* arg
   pybind11::gil_scoped_release no_gil;
   bool verbose = THPUtils_unpackBool(arg);
   at_npu::native::GraphExecutor::GetInstance().SetVerbose(verbose);
-  at_npu::native::GraphExecutor::GetInstance().SetReplayGraphMode(true);
-  c10_npu::NpuRunMode::SetNpuRunMode(c10_npu::ModeKind::GRAPH_MODE);
+  c10_npu::NpuRunMode::SetNpuRunMode(c10_npu::ModeKind::REPLAY_MODE);
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
@@ -243,7 +242,6 @@ PyObject* THNPModule_disable_replay_graph_mode_wrap(PyObject* self, PyObject* no
   HANDLE_TH_ERRORS
   pybind11::gil_scoped_release no_gil;
   at_npu::native::GraphExecutor::GetInstance().ConstructAndExecuteGraph();
-  at_npu::native::GraphExecutor::GetInstance().SetReplayGraphMode(false);
   c10_npu::NpuRunMode::SetNpuRunMode(c10_npu::ModeKind::SINGLE_OP_MODE);
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
