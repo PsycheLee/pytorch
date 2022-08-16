@@ -188,4 +188,4 @@ def generate_replay_graph(replay_graph: ReplayGraph, inputs: list, assigned_outp
 def enable_replay_graph_mode(verbose: bool=False):
     torch_npu._C._npu_enable_replay_graph_mode(verbose)
     yield 1
-    torch_npu._C_._npu_disable_replay_graph_mode()
+    torch_npu._C._npu_disable_replay_graph_mode()
