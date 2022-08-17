@@ -319,9 +319,7 @@ std::vector<at::Tensor> ReplayGraphImpl::GetInnerOutputs(const at::TensorList& i
     TORCH_CHECK(cache != replay_graph_cache_.end(), "The graph is not captured when replay");
     auto& graphinfo = cache->second;
     TORCH_CHECK(this->retain_inner_output_ , "Get inner outputs should set retain_inner_output as true");
-    std::vector<at::Tensor> tmp = graphinfo.inner_outputs_tensors;
-    graphinfo.inner_outputs_tensors.clear();
-    return tmp;
+    return graphinfo.inner_outputs_tensors;
 }
 
 std::vector<at::Tensor> ReplayGraph::Replay(const at::TensorList& inputs, at::TensorList assigned_outputs) {
