@@ -27,21 +27,12 @@ class TestCropAndResize(TestCase):
             self.fail(error_name)
         if npu_output.shape[0] != boxes.shape[0]:
             self.fail(error_name)
-        if npu_output.shape[2] != crop_size[0] or npu_output.shape[3] != crop_size[1]:
+        if npu_output.shape[1] != crop_size[0] or npu_output.shape[2] != crop_size[1]:
             self.fail(error_name)
 
     def test_crop_and_resize(self, device="npu"):
-        def create_npu_tensor(item, minValue, maxValue):
-            dtype = item[0]
-            npu_format = item[1]
-            shape = item[2]
-            input1 = np.random.uniform(minValue, maxValue, shape).astype(dtype)
-            npu_input = torch.from_numpy(input1).npu()
-            if npu_format != -1:
-                npu_input = torch_npu.npu_format_cast(npu_input, npu_format)
-            return npu_input
-
-        npu_input1 = create_npu_tensor([np.uint8, 0, (1, 3, 224, 224)], 0, 255)
+        input1 = np.random.uniform(0, 255, (1, 224, 224, 3)).astype(np.uint8)
+        npu_input1 = torch.from_numpy(input1).npu()
         boxes = torch.tensor([[0.3,0,1,1],[0.2,0.6,1.3,0.9]], dtype=torch.float32)
         box_index = [0, 0]
         crop_size = [200, 100]

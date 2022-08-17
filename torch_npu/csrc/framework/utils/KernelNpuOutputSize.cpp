@@ -1095,9 +1095,9 @@ namespace at_npu
       int64_t N = boxes.size(0);
       int64_t H = crop_size[0];
       int64_t W = crop_size[1];
-      int64_t C = self.size(1);
+      int64_t C = self.size(3);
 
-      c10::SmallVector<int64_t, SIZE> outputSize = {N, C, H, W};
+      c10::SmallVector<int64_t, SIZE> outputSize = {N, H, W, C};
       return outputSize;
     }
 

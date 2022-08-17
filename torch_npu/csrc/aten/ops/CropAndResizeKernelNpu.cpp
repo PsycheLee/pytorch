@@ -32,11 +32,11 @@ namespace at_npu
     {
       OpCommand cmd;
       cmd.Name("CropAndResize")
-          .Input(self, "x", ACL_FORMAT_NCHW)
+          .Input(self) // .Input(self, "x", ACL_FORMAT_NCHW)
           .Input(boxes)
           .Input(box_index)
           .Input(crop_size)
-          .Output(result, "y", ACL_FORMAT_NCHW)
+          .Output(result) // .Output(result, "y", ACL_FORMAT_NCHW)
           .Attr("extrapolation_value", (float)extrapolation_value)
           .Attr("method", method)
           .Run();

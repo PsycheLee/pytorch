@@ -24,7 +24,7 @@ namespace at_npu
     at::Tensor &dvpp_normalize_out(
         const at::Tensor &self,
         const at::Tensor &mean,
-        const at::Tensor &std,
+        const at::Tensor &variance,
         int64_t dtype,
         at::Tensor &result)
     {
@@ -32,7 +32,7 @@ namespace at_npu
       cmd.Name("NormalizeV2")
           .Input(self, "x", ACL_FORMAT_NCHW)
           .Input(mean)
-          .Input(std)
+          .Input(variance)
           .Output(result, "y", ACL_FORMAT_NCHW)
           .Attr("dtype", dtype)
           .Run();
@@ -43,7 +43,7 @@ namespace at_npu
     at::Tensor NPUNativeFunctions::dvpp_normalize(
         const at::Tensor &self,
         const at::Tensor &mean,
-        const at::Tensor &std,
+        const at::Tensor &variance,
         int64_t dtype)
     {
       // calculate the output size
@@ -64,7 +64,7 @@ namespace at_npu
       }
 
       // calculate the output result of the NPU
-      dvpp_normalize_out(self, mean, std, dtype, result);
+      dvpp_normalize_out(self, mean, variance, dtype, result);
 
       return result;
     }
@@ -72,15 +72,15 @@ namespace at_npu
     at::Tensor& NPUNativeFunctions::dvpp_normalize_(
         at::Tensor &self,
         const at::Tensor &mean,
-        const at::Tensor &std,
+        const at::Tensor &variance,
         int64_t dtype)
     {
       if (!NpuUtils::check_match(&self)) {
         at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
-        at::Tensor result = dvpp_normalize_out(contiguousSelf, mean, std, dtype, contiguousSelf);
+        at::Tensor result = dvpp_normalize_out(contiguousSelf, mean, variance, dtype, contiguousSelf);
         NpuUtils::format_fresh_view(self, result);
       } else {
-        dvpp_normalize_out(self, mean, std, dtype, self);
+        dvpp_normalize_out(self, mean, variance, dtype, self);
       }
 
       return self;
