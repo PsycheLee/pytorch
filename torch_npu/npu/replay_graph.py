@@ -62,7 +62,7 @@ class WrapModule(object):
         if self.fwd_graph is not None:
             origin_inputs = [arg for arg in args if isinstance(arg, torch.Tensor)]
             replay_cache = self.fwd_graph._ReplayGraph__is_replay_cache_hit(origin_inputs)
-            del origin_inputs
+            origin_inputs = []
 
         if self.cur_step < self.warm_up_step or not replay_cache:
             self.cur_step = self.cur_step + 1
@@ -110,8 +110,10 @@ class WrapModule(object):
                                                        assigned_outputs=self.param_grad,
                                                        returnable_outputs=grad_output)
 
-            del saved_var, fwd_graph_inputs, bwd_graph_inputs, grad_input, grad_output, shallow_fwd_output,\
-                fwd_inputs, shallow_input
+            saved_var, fwd_graph_inputs, bwd_graph_inputs, grad_input = [], [], [], []
+            grad_output, shallow_fwd_output, fwd_inputs, shallow_input = [], [], [], []
+            fwd_graph_info, bwd_graph_info = [], []
+
 
         class ReplayFunction(torch.autograd.Function):
             @staticmethod
