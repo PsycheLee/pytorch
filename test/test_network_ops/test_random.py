@@ -1,5 +1,5 @@
-# Copyright (c) 2020 Huawei Technologies Co., Ltd
-# Copyright (c) 2019, Facebook CORPORATION. 
+# Copyright (c) 2022 Huawei Technologies Co., Ltd
+# Copyright (c) 2022, Facebook CORPORATION. 
 # All rights reserved.
 #
 # Licensed under the BSD 3-Clause License  (the "License");
@@ -26,107 +26,8 @@ from torch_npu.testing.decorator import Dtypes, instantiate_tests
 class TestRandom(TestCase):
 
     @Dtypes(torch.int32, torch.int64, torch.float, torch.float16)
-    def test_random_from_to(self, dtype):
-        size = 2000
-        alpha = 0.1
-
-        int64_min_val = torch.iinfo(torch.int64).min
-        int64_max_val = torch.iinfo(torch.int64).max
-
-        if dtype in [torch.float, torch.float16]:
-            min_val = int(max(torch.finfo(dtype).min, int64_min_val))
-            max_val = int(min(torch.finfo(dtype).max, int64_max_val))
-            froms = [min_val, -42, 0]
-            tos = [42, max_val >> 1, max_val]
-        elif dtype == torch.int64:
-            min_val = int64_min_val
-            max_val = int64_max_val
-            froms = [min_val, -42, 0]
-            tos = [42, max_val]
-        else:
-            min_val = torch.iinfo(dtype).min
-            max_val = torch.iinfo(dtype).max
-            froms = [min_val, -42, 0]
-            tos = [42, max_val]
-
-        iter_list = itertools.product(froms, tos)
-        for from_, to_ in iter_list:
-            t = torch.empty(size, dtype=dtype, device="cpu").to("npu")
-            if to_ <= from_:
-                self.assertRaisesRegex(
-                    RuntimeError,
-                    "random_ expects 'from' to be less than 'to', but got from=" \
-                    + str(from_) + " >= to=" + str(to_),
-                    lambda: t.random_(from_, to_)
-                )
-                continue
-
-            if not (min_val <= from_ <= max_val) or not (min_val <= (to_ - 1) <= max_val):
-                if not (min_val <= from_ <= max_val):
-                    self.assertWarnsRegex(
-                        lambda: t.random_(from_, to_),
-                        "from is out of bounds"
-                    )
-                if not (min_val <= (to_ - 1) <= max_val):
-                    self.assertWarnsRegex(
-                        lambda: t.random_(from_, to_),
-                        "to - 1 is out of bounds"
-                    )
-            else:
-                t.random_(from_, to_)
-                range_ = to_ - from_
-                delta = max(1, alpha * range_)
-                self.assertTrue(from_ <= t.to(torch.double).min() < (from_ + delta))
-                self.assertTrue((to_ - delta) <= t.to(torch.double).max() < to_)
-
-    @Dtypes(torch.int32, torch.int64, torch.float, torch.float16)
-    def test_random_to(self, dtype):
-        size = 2000
-        alpha = 0.1
-
-        int64_min_val = torch.iinfo(torch.int64).min
-        int64_max_val = torch.iinfo(torch.int64).max
-
-        if dtype in [torch.float, torch.float16]:
-            min_val = int(max(torch.finfo(dtype).min, int64_min_val))
-            max_val = int(min(torch.finfo(dtype).max, int64_max_val))
-            tos = [42, max_val >> 1]
-        elif dtype == torch.int64:
-            min_val = int64_min_val
-            max_val = int64_max_val
-            tos = [42, max_val]
-        else:
-            min_val = torch.iinfo(dtype).min
-            max_val = torch.iinfo(dtype).max
-            tos = [42, max_val]
-
-        from_ = 0
-        for to_ in tos:
-            t = torch.empty(size, dtype=dtype, device="cpu").to("npu")
-            if to_ > from_:
-                if not (min_val <= (to_ - 1) <= max_val):
-                    self.assertWarnsRegex(
-                        lambda: t.random_(to_),
-                        "to - 1 is out of bounds"
-                    )
-                else:
-                    t.random_(to_)
-                    range_ = to_ - from_
-                    delta = max(1, alpha * range_)
-                    self.assertTrue(from_ <= t.to(torch.double).min() < (from_ + delta))
-                    self.assertTrue((to_ - delta) <= t.to(torch.double).max() < to_)
-            else:
-                self.assertRaisesRegex(
-                    RuntimeError,
-                    "random_ expects 'from' to be less than 'to', but got from=" + str(from_) + " >= to=" + str(to_),
-                    lambda: t.random_(from_, to_)
-                )
-
-    @Dtypes(torch.int32, torch.int64, torch.float, torch.float16)
-    def test_random_default(self, dtype):
-        size = 2000
-        alpha = 0.1
-
+    def test_random_1D(self, dtype):
+        size = 20
         # the dtype of 'to' is int, so its max value is the max of int64
         if dtype == torch.float:
             to_inc = torch.iinfo(torch.int64).max
@@ -137,9 +38,48 @@ class TestRandom(TestCase):
 
         t = torch.empty(size, dtype=dtype, device="cpu").to("npu")
         t.random_()
-        self.assertTrue(0 <= t.to(torch.double).min() < alpha * to_inc)
-        self.assertTrue((to_inc - alpha * to_inc) < t.to(torch.double).max() <= to_inc)
+        self.assertTrue(0 <= t.to(torch.double).min() <= to_inc)
+        self.assertTrue(0 <= t.to(torch.double).max() <= to_inc)
 
+    @Dtypes(torch.int32, torch.int64, torch.float, torch.float16)
+    def test_random_2D(self, dtype):
+        size = [10,8]
+        t = torch.empty(size, dtype=dtype, device="cpu").to("npu")
+        from_ = 0
+        to_ = 999
+        t.random_(to_)
+        self.assertTrue(from_ <= t.to(torch.double).min() <= to_)
+        self.assertTrue(from_ <= t.to(torch.double).max() <= to_)
+
+    @Dtypes(torch.int32, torch.int64, torch.float, torch.float16)
+    def test_random_3D(self, dtype):
+        size = [10,8,7]
+        t = torch.empty(size, dtype=dtype, device="cpu").to("npu")
+        from_ = -200
+        to_ = 80
+        t.random_(from_, to_)
+        self.assertTrue(from_ <= t.to(torch.double).min() <= to_)
+        self.assertTrue(from_ <= t.to(torch.double).max() <= to_)
+
+    @Dtypes(torch.int32, torch.int64, torch.float, torch.float16)
+    def test_random_4D(self, dtype):
+        size = [10,8,7,5]
+        t = torch.empty(size, dtype=dtype, device="cpu").to("npu")
+        from_ = 850
+        to_ = 999
+        t.random_(from_, to_)
+        self.assertTrue(from_ <= t.to(torch.double).min() <= to_)
+        self.assertTrue(from_ <= t.to(torch.double).max() <= to_)
+
+    @Dtypes(torch.int32, torch.int64, torch.float, torch.float16)
+    def test_random_5D(self, dtype):
+        size = [10,8,7,5,2]
+        t = torch.empty(size, dtype=dtype, device="cpu").to("npu")
+        from_ = -700
+        to_ = -400
+        t.random_(from_, to_)
+        self.assertTrue(from_ <= t.to(torch.double).min() <= to_)
+        self.assertTrue(from_ <= t.to(torch.double).max() <= to_)
 
 if __name__ == "__main__":
     run_tests()
