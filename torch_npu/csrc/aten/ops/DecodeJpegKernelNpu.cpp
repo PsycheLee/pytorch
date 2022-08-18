@@ -22,7 +22,7 @@ namespace at_npu
   {
 
     at::Tensor &decode_jpeg_out(
-        const at::Tensor &self,
+        at::Tensor &self,
         c10::SmallVector<int64_t, SIZE> outputSize,
         int64_t channels,
         int64_t ratio,
@@ -48,7 +48,7 @@ namespace at_npu
     }
 
     at::Tensor NPUNativeFunctions::decode_jpeg(
-        const at::Tensor &self,
+        at::Tensor &self,
         at::IntArrayRef image_shape,
         int64_t channels,
         int64_t ratio,
@@ -63,7 +63,7 @@ namespace at_npu
       at::Tensor result = OpPreparation::ApplyTensorWithFormat(
           outputSize,
           self.options().dtype(at::kByte),
-          ACL_FORMAT_NCHW);
+          ACL_FORMAT_ND);
 
       // calculate the output result of the NPU
       decode_jpeg_out(

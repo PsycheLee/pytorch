@@ -1111,9 +1111,9 @@ namespace at_npu
 
       c10::SmallVector<int64_t, SIZE> outputSize;
       if (channels == 0) {
-        outputSize = {C, H, W};
+        outputSize = {H, W, C};
       } else {
-        outputSize = {channels, H, W};
+        outputSize = {H, W, channels};
       }
       
       return outputSize;
