@@ -13,9 +13,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from contextlib import contextmanager
 import torch
 import torch_npu
-from contextlib import contextmanager
 
 class ReplayGraph(torch_npu._C._NPUReplayGraphBase):
     def __new__(cls, **kwargs):

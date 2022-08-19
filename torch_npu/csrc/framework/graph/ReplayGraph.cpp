@@ -44,8 +44,8 @@ void ReplayGraphImpl::SetInputGeTensor(ReplayGraphInfo& graphinfo, const at::Ten
         int64_t idx = graphinfo.inputs.mapping[i];
         if (idx >= 0) {
             ge::TensorDesc tensor_desc = ATenGeBridge::InferGeTenosrDesc(
-                                            graphinfo.inputs.at_tensor_info[i].storage_desc,
-                                            graphinfo.inputs.graph_desc_info[i].graph_value.GetRealDtype());
+                graphinfo.inputs.at_tensor_info[i].storage_desc,
+                graphinfo.inputs.graph_desc_info[i].graph_value.GetRealDtype());
             TORCH_CHECK(idx < graphinfo.graph_inputs_ge_tensors.size(),
                         "replay model internal error, please feedback bug.");
             if (NpuUtils::check_match(&inputs[i])) {
@@ -53,14 +53,14 @@ void ReplayGraphImpl::SetInputGeTensor(ReplayGraphInfo& graphinfo, const at::Ten
                 TORCH_CHECK(data_ptr != nullptr, "Input for replay graph must have data ptr");
                 size_t numel = NPUNativeFunctions::get_storage_size(inputs[i]);
                 graphinfo.graph_inputs_ge_tensors[idx] = ATenGeBridge::MakeGeTensor(tensor_desc,
-                                                        data_ptr, numel * inputs[i].itemsize());
+                    data_ptr, numel * inputs[i].itemsize());
             } else {
                 auto contiguous_input = NpuUtils::format_contiguous(inputs[i]);
                 auto data_ptr = contiguous_input.data_ptr();
                 TORCH_CHECK(data_ptr != nullptr, "Input for replay graph must have data ptr");
                 size_t numel = NPUNativeFunctions::get_storage_size(contiguous_input);
                 graphinfo.graph_inputs_ge_tensors[idx] = ATenGeBridge::MakeGeTensor(tensor_desc,
-                                                        data_ptr, numel * inputs[i].itemsize());
+                    data_ptr, numel * inputs[i].itemsize());
             }
         }
     }    
@@ -73,10 +73,8 @@ std::vector<at::Tensor> ReplayGraphImpl::SetOutputGeTensorAndSetReturnable(Repla
         auto options = at::TensorOptions().dtype(build_tensor_struct.at_tensor_info[i].dtype)
                         .device(at_npu::key::NativeDeviceType);
         auto tensor = NPUNativeFunctions::empty_with_format(build_tensor_struct.at_tensor_info[i].sizes,
-                        optTypeMetaToScalarType(options.dtype_opt()),
-                        options.layout_opt(), options.device_opt(),
-                        options.pinned_memory_opt(),
-                        build_tensor_struct.at_tensor_info[i].storage_desc.npu_format_);
+            optTypeMetaToScalarType(options.dtype_opt()), options.layout_opt(), options.device_opt(),
+            options.pinned_memory_opt(), build_tensor_struct.at_tensor_info[i].storage_desc.npu_format_);
         int64_t idx = build_tensor_struct.mapping[i];
         size_t numel = NPUNativeFunctions::get_storage_size(tensor);
         ge::TensorDesc tensor_desc = ATenGeBridge::InferGeTenosrDesc(
@@ -84,8 +82,8 @@ std::vector<at::Tensor> ReplayGraphImpl::SetOutputGeTensorAndSetReturnable(Repla
                                      build_tensor_struct.graph_desc_info[i].graph_value.GetRealDtype());
         TORCH_CHECK(idx < graphinfo.graph_outputs_ge_tensors.size(),
                     "replay model internal error, please feedback bug.");
-        graphinfo.graph_outputs_ge_tensors[idx] = ATenGeBridge::MakeGeTensor(tensor_desc,
-                                                            tensor.data_ptr(), numel * tensor.itemsize());
+        graphinfo.graph_outputs_ge_tensors[idx] = ATenGeBridge::MakeGeTensor(tensor_desc, tensor.data_ptr(),
+                                                                             numel * tensor.itemsize());
         tmp_outputs.emplace_back(tensor);
     }
     return tmp_outputs;
@@ -104,8 +102,8 @@ std::vector<at::Tensor> ReplayGraphImpl::SetOutputGeTensor(ReplayGraphInfo& grap
             graphinfo.assigned_outputs.graph_desc_info[i].graph_value.GetRealDtype());
         TORCH_CHECK(idx < graphinfo.graph_outputs_ge_tensors.size(),
                     "replay model internal error, please feedback bug.");
-        graphinfo.graph_outputs_ge_tensors[idx] = ATenGeBridge::MakeGeTensor(tensor_desc,
-                                                          data_ptr, numel * assigned_outputs[i].itemsize());
+        graphinfo.graph_outputs_ge_tensors[idx] = ATenGeBridge::MakeGeTensor(tensor_desc, data_ptr,
+                                                                             numel * assigned_outputs[i].itemsize());
     }
 
     std::vector<at::Tensor> returnable_outputs = SetOutputGeTensorAndSetReturnable(graphinfo,
@@ -156,8 +154,8 @@ void ReplayGraphImpl::BuildReplayGraphInfo(const at::TensorList& tensors, AtTens
     for (const auto& tensor : tensors) {
         torch_npu::NPUStorageDesc& storage_desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
         build_tensor_struct.at_tensor_info.emplace_back(TensorInfo(tensor.sizes().vec(),
-                                           tensor.strides().vec(), tensor.storage_offset(),
-                                           tensor.dtype(), storage_desc));
+                                                        tensor.strides().vec(), tensor.storage_offset(),
+                                                        tensor.dtype(), storage_desc));
         torch_npu::NpuGraphDesc& graph_desc = torch_npu::NPUBridge::
                                     GetNpuStorageImpl(tensor)->get_mutable_npu_graph_desc();
         build_tensor_struct.graph_desc_info.emplace_back(graph_desc);
@@ -215,7 +213,7 @@ void ReplayGraphImpl::SetInnerOutput(CombinedInfo& outputcombinedinfo, ReplayGra
                 graphinfo.inner_outputs.mapping.emplace_back(i);
                 graphinfo.inner_outputs.graph_desc_info.emplace_back(graph_desc);
                 graphinfo.inner_outputs.at_tensor_info.emplace_back(TensorInfo(sizes, strides,
-                                                    storage_desc.base_offset_, storage_desc.data_type_, storage_desc));
+                    storage_desc.base_offset_, storage_desc.data_type_, storage_desc));
                 break;
             }
         }
@@ -302,7 +300,7 @@ void ReplayGraphImpl::GenerateGraph(const at::TensorList& inputs, at::TensorList
 
     bool is_cache_hit = false;
     graphinfo.graph_id_ = GraphExecutor::GetInstance().GetGraphIdDependOnCompileTypeAndCache(
-                                                        input_info, output_info, is_cache_hit);
+        input_info, output_info, is_cache_hit);
     if (retain_inner_output) {
         this->retain_inner_output_ = retain_inner_output;
         SetInnerOutput(output_info, graphinfo);
