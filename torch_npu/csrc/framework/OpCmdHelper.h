@@ -38,6 +38,11 @@ namespace at_npu
           const string &forceDataType = "");
 
       static std::tuple<aclTensorDesc *, aclDataBuffer *>
+      CovertStringToAclInput(
+          const at::Tensor &tensor,
+          const string &descName);
+
+      static std::tuple<aclTensorDesc *, aclDataBuffer *>
       CovertTensorWithZeroDimToAclInput(const at::Tensor &tensor, at::ScalarType type);
 
       static std::tuple<aclTensorDesc *, aclDataBuffer *>

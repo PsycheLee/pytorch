@@ -49,6 +49,27 @@ namespace at_npu
       return std::tie(aclDesc, aclBuff);
     }
 
+    std::tuple<aclTensorDesc *, aclDataBuffer *> OpCmdHelper::CovertStringToAclInput(
+        const at::Tensor &tensor,
+        const string &descName)
+    {
+      aclDataType aclDataType = ACL_STRING;
+      const auto &npuDesc = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor);
+      // String input is scalar, so does not have dim.
+      c10::SmallVector<int64_t,5> storageDims;
+      AclTensorDescMaker desc;
+      auto aclDesc = desc.Create(aclDataType, npuDesc)
+                         .SetFormat(npuDesc.npu_format_)
+                         .SetShape(storageDims)
+                         .SetName(descName)
+                         .Get();
+
+      int64_t numel = at::prod_intlist(npuDesc.storage_sizes_);
+      AclTensorBufferMaker buffer(tensor, numel);
+      auto aclBuff = buffer.Get();
+      return std::tie(aclDesc, aclBuff);
+    }
+
     std::tuple<aclTensorDesc *, aclDataBuffer *> OpCmdHelper::CovertTensorWithZeroDimToAclInput(
         const at::Tensor &tensor, at::ScalarType type)
     {
