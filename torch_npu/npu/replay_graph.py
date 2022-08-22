@@ -83,7 +83,9 @@ class WrapModule(object):
 
             with enable_replay_graph_mode(self.verbose):
                 shallow_fwd_output = self.fwd_func(*shallow_args, **kwargs)
-
+                if not isinstance(shallow_fwd_output, torch.Tensor):
+                    raise TypeError("shallow_fwd_output shoule be one tensor.")
+                    
                 fwd_graph_info = [fwd_inputs, self.module.parameters(), self.module.buffers()]
                 fwd_graph_inputs = []
                 for fwd_info in fwd_graph_info:
@@ -130,7 +132,7 @@ class WrapModule(object):
                 save_var = self.fwd_graph._ReplayGraph__get_inner_outputs(inputs=fwd_inputs)
                 ctx.fwd_input = fwd_inputs
                 ctx.saved_var = save_var
-                if fwd_output[0] is not None:
+                if fwd_output is not None and fwd_output[0] is not None:
                     ctx.output = fwd_output[0]
                     fwd_output[0].requires_grad_(True)
                 else:

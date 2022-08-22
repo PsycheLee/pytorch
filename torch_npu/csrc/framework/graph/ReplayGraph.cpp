@@ -78,8 +78,8 @@ std::vector<at::Tensor> ReplayGraphImpl::SetOutputGeTensorAndSetReturnable(Repla
         int64_t idx = build_tensor_struct.mapping[i];
         size_t numel = NPUNativeFunctions::get_storage_size(tensor);
         ge::TensorDesc tensor_desc = ATenGeBridge::InferGeTenosrDesc(
-                                     build_tensor_struct.at_tensor_info[i].storage_desc,
-                                     build_tensor_struct.graph_desc_info[i].graph_value.GetRealDtype());
+            build_tensor_struct.at_tensor_info[i].storage_desc,
+            build_tensor_struct.graph_desc_info[i].graph_value.GetRealDtype());
         TORCH_CHECK(idx < graphinfo.graph_outputs_ge_tensors.size(),
                     "replay model internal error, please feedback bug.");
         graphinfo.graph_outputs_ge_tensors[idx] = ATenGeBridge::MakeGeTensor(tensor_desc, tensor.data_ptr(),
@@ -154,8 +154,7 @@ void ReplayGraphImpl::BuildReplayGraphInfo(const at::TensorList& tensors, AtTens
     for (const auto& tensor : tensors) {
         torch_npu::NPUStorageDesc& storage_desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
         build_tensor_struct.at_tensor_info.emplace_back(TensorInfo(tensor.sizes().vec(),
-                                                        tensor.strides().vec(), tensor.storage_offset(),
-                                                        tensor.dtype(), storage_desc));
+            tensor.strides().vec(), tensor.storage_offset(), tensor.dtype(), storage_desc));
         torch_npu::NpuGraphDesc& graph_desc = torch_npu::NPUBridge::
                                     GetNpuStorageImpl(tensor)->get_mutable_npu_graph_desc();
         build_tensor_struct.graph_desc_info.emplace_back(graph_desc);
