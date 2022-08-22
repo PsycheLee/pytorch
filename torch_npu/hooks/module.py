@@ -16,21 +16,31 @@
 
 import torch.nn as nn
 
-from .hooks import warp_acc_cmp_hook
+from .hooks import warp_acc_cmp_hook, set_dump_path
 
 
 class HOOKModule(nn.Module):
 
     def __init__(self) -> None:
         super(HOOKModule, self).__init__()
-        self.register_forward_hook(warp_acc_cmp_hook("forward"))
-        self.register_backward_hook(warp_acc_cmp_hook("backward"))
+        prefix = ""
+        if hasattr(self, "prefix_op_name_"):
+            prefix = self.prefix_op_name_
+ 
+        self.register_forward_hook(warp_acc_cmp_hook(prefix + "forward"))
+        self.register_backward_hook(warp_acc_cmp_hook(prefix + "backward"))
 
 
-def register_acc_cmp_hook(model):
+def register_acc_cmp_hook(model, dump_path=None):
+    assert hasattr(model, "named_modules"), "Please register hooks to nn.Module."
+    set_dump_path(dump_path)
     for _, module in model.named_modules():
         if not hasattr(module, "named_modules") or len(list(module.named_modules())) > 1:
             continue
 
-        module.register_forward_hook(warp_acc_cmp_hook("forward"))
-        module.register_backward_hook(warp_acc_cmp_hook("backward"))
+        prefix = "Module_" + module.__class__.__name__ + "_"
+        if hasattr(module, "prefix_op_name_"):
+            prefix = module.prefix_op_name_
+
+        module.register_forward_hook(warp_acc_cmp_hook(prefix + "forward"))
+        module.register_backward_hook(warp_acc_cmp_hook(prefix + "backward"))
