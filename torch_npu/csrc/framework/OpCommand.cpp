@@ -69,6 +69,23 @@ OpCommand& OpCommand::Input(
       Contiguous(input), c10::ScalarType::Undefined, descName, realData);
 }
 
+OpCommand& OpCommand::StringInput(
+    const at::Tensor &input,
+    const string &descName,
+    const c10::optional<aclFormat> &sensitive_format,
+    const string &realData) {
+  IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
+      auto contiguous_input = Contiguous(input);
+      if (commonType.has_value() &&
+          commonType.value() != contiguous_input.scalar_type()) {
+        contiguous_input = NPUNativeFunctions::npu_dtype_cast(contiguous_input, commonType.value());
+      }
+      graphCmd.AddInput(contiguous_input, descName, realData, sensitive_format);
+  )
+  return AddStringInput(
+      Contiguous(input), descName);
+}
+
 OpCommand& OpCommand::InputWithoutContiguous(
     const at::Tensor &input,
     const string &descName,
@@ -175,6 +192,17 @@ OpCommand& OpCommand::AddTensorInput(at::Tensor &tensor,
   } else {
     res = OpCmdHelper::CovertTensorToAclInput(tensor, descName, realData);
   }
+  aclCmd->AddInput(std::get<0>(res), std::get<1>(res));
+  return *this;
+}
+
+OpCommand& OpCommand::AddStringInput(at::Tensor &tensor,
+                                     const string &descName) {
+  std::tuple < aclTensorDesc * , aclDataBuffer *> res;
+  if (commonType.has_value() && commonType.value() != tensor.scalar_type()) {
+    tensor = NPUNativeFunctions::npu_dtype_cast(tensor, commonType.value());
+  }
+  res = OpCmdHelper::CovertStringToAclInput(tensor, descName);
   aclCmd->AddInput(std::get<0>(res), std::get<1>(res));
   return *this;
 }

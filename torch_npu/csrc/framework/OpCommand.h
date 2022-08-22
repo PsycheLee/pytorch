@@ -81,6 +81,13 @@ public:
       const c10::optional<aclFormat> &sensitive_format = c10::nullopt,
       const string &realData = "");
 
+  // String Input
+  OpCommand& StringInput(
+      const at::Tensor &input,
+      const string &descName = "",
+      const c10::optional<aclFormat> &sensitive_format = c10::nullopt,
+      const string &realData = "");
+
   // Tensor Input which no need contiguous
   OpCommand& InputWithoutContiguous(const at::Tensor &input,
                                     const string &descName = "",
@@ -122,7 +129,9 @@ public:
 private:
   OpCommand& AddTensorInput(at::Tensor &tensor,
                           at::ScalarType forceScaleType = at::ScalarType::Undefined,
-                          const string &descName = "", const string &realData = "") ;
+                          const string &descName = "", const string &realData = "");
+
+  OpCommand& AddStringInput(at::Tensor &tensor, const string &descName = "");
 
   OpCommand& AddHostTensorInput(const at::Tensor &tensor,
                               CompileType compileType = CompileType::MEMORY_HOST_COMPILE_DEPENDENT);
