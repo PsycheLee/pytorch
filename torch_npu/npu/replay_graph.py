@@ -13,9 +13,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from contextlib import contextmanager
 import torch
 import torch_npu
-from contextlib import contextmanager
 
 class ReplayGraph(torch_npu._C._NPUReplayGraphBase):
     def __new__(cls, **kwargs):
@@ -62,7 +62,7 @@ class WrapModule(object):
         if self.fwd_graph is not None:
             origin_inputs = [arg for arg in args if isinstance(arg, torch.Tensor)]
             replay_cache = self.fwd_graph._ReplayGraph__is_replay_cache_hit(origin_inputs)
-            del origin_inputs
+            origin_inputs = []
 
         if self.cur_step < self.warm_up_step or not replay_cache:
             self.cur_step = self.cur_step + 1
@@ -110,8 +110,10 @@ class WrapModule(object):
                                                        assigned_outputs=self.param_grad,
                                                        returnable_outputs=grad_output)
 
-            del saved_var, fwd_graph_inputs, bwd_graph_inputs, grad_input, grad_output, shallow_fwd_output,\
-                fwd_inputs, shallow_input
+            saved_var, fwd_graph_inputs, bwd_graph_inputs, grad_input = [], [], [], []
+            grad_output, shallow_fwd_output, fwd_inputs, shallow_input = [], [], [], []
+            fwd_graph_info, bwd_graph_info = [], []
+
 
         class ReplayFunction(torch.autograd.Function):
             @staticmethod
@@ -188,4 +190,4 @@ def generate_replay_graph(replay_graph: ReplayGraph, inputs: list, assigned_outp
 def enable_replay_graph_mode(verbose: bool=False):
     torch_npu._C._npu_enable_replay_graph_mode(verbose)
     yield 1
-    torch_npu._C_._npu_disable_replay_graph_mode()
+    torch_npu._C._npu_disable_replay_graph_mode()
