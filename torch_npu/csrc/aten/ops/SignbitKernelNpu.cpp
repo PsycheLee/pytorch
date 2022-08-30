@@ -21,10 +21,7 @@ namespace native {
 at::Tensor& signbit_out_npu_nocheck(at::Tensor& result, const at::Tensor& self) {
   OpCommand cmd;
   // construct the input2 tensor of the NPU
-  //at::Tensor input2 = OpPreparation::ApplyTensor(self);
-  //at::Tensor mask = at::zeros({}, input.options().dtype(at::kByte));
   at::Tensor input2 = at::zeros(self.sizes(), self.options());
-  //input2 = at::zeros_out(input2,self.sizes());
   cmd.Name("Less")
      .Input(self)
      .Input(input2)
@@ -46,7 +43,6 @@ at::Tensor NPUNativeFunctions::signbit(const at::Tensor& self) {
   // construct the output tensor of the NPU
   auto outputSize = input_same_output_size(self);
   at::Tensor result = OpPreparation::ApplyTensor(outputSize, self.options().dtype(at::kBool), self);
-  //at::Tensor result = OpPreparation::ApplyTensor(self);
   // calculate the output result of the NPU
   signbit_out_npu_nocheck(result, self);
   return result;
