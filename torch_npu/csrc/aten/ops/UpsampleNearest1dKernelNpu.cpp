@@ -36,7 +36,7 @@ c10::SmallVector<int64_t, SIZE> upsample_nearest1d_npu_output_size(
     float temp_scales = (float)scales.value();
     W = temp_scales * Z;
   }
-  outputSize = {N, C, W};
+  outputSize = {N, C, 1, W};
   return outputSize;
 }
 
@@ -45,16 +45,24 @@ at::Tensor& upsample_nearest1d_out_nocheck(
     at::IntArrayRef output_size,
     c10::optional<double> scales,
     at::Tensor& result) {
-  OpCommand cmd;
-  cmd.Name("UpsampleNearest1d")
-      .Input(self)
-      .Output(result)
-      .Attr("output_size", output_size);
-      if (scales.has_value()) {
-        cmd.Attr("scales", static_cast<float>(scales.value()));
-      }
-      cmd.Run();
+  TORCH_CHECK(
+      (self.size(1) != 0 && self.size(2) != 0) && self.dim() == 3,
+      "Non-empty 3D data tensor expected but got a tensor with sizes ",
+      self.sizes());
 
+  at::Tensor selfOp = self.unsqueeze(2);
+  OpCommand cmd;
+  cmd.Name("Resize")
+      .Input(selfOp)
+      .Input(output_size, at::kFloat)
+      .Input(output_size, at::kFloat)
+      .Input(output_size, at::kLong)
+      .Output(result)
+      .Attr("mode", (string)"nearest")
+      .Attr("nearest_mode", (string)"floor")
+      .Attr("coordinate_transformation_mode", (string)"pytorch_half_pixel")
+      .Run();
+  result = result.squeeze(2);
   return result;
 }
 
