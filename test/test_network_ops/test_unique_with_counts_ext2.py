@@ -1,4 +1,6 @@
-# Copyright (c) 2022, Huawei Technologies.All rights reserved.
+# Copyright (c) 2020 Huawei Technologies Co., Ltd
+# Copyright (c) 2019, Facebook CORPORATION. 
+# All rights reserved.
 #
 # Licensed under the BSD 3-Clause License  (the "License");
 # you may not use this file except in compliance with the License.
@@ -11,6 +13,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+
 import torch
 import numpy as np
 import torch_npu
@@ -29,16 +32,15 @@ class TestUniqueWithCountsExt2(TestCase):
                         [[torch.float32, (2, 3)], None],
                         [[torch.float16, (2, 3)], None]
         ]
-
         for item in shape_format:
             cpu_input = torch.rand(item[0][1]).random_(0, 3).to(item[0][0])
             npu_input = cpu_input.npu()
             if item[0][0] == torch.float16:
                 cpu_input = cpu_input.float()
             cpu_output, cpu_idx,cpu_residx, cpu_counts = torch.unique_WithCountsExt2(cpu_input, sorted=True,
-                                                                       return_inverse=True, dim=item[1])
+                                                                     out_idx=int,return_inverse=True, dim=item[1])
             npu_output, npu_idx,cpu_residx, npu_counts = torch.unique_WithCountsExt2(npu_input, sorted=True,
-                                                                       return_inverse=True, dim=item[1])
+                                                                     out_idx=int,return_inverse=True, dim=item[1])
             if item[0][0] == torch.float16:
                 cpu_output = cpu_output.half()
             self.assertRtolEqual(cpu_output.numpy(), npu_output.cpu().numpy())
