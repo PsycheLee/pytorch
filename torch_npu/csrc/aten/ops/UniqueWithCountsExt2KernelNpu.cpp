@@ -37,21 +37,21 @@ std::tuple<at::Tensor&, at::Tensor&, at::Tensor&,at::Tensor&> unique_with_counts
     selfCopy = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
     output = NPUNativeFunctions::npu_dtype_cast(output, at::ScalarType::Float);
   }
-  c10::SmallVector<int64_t, N> output_sync_idx = {0, 2};
+  c10::SmallVector<int64_t, N> output_sync_idx = {0, 3};
   OpCommand cmd;
   cmd.Sync(output_sync_idx)
      .Name("UniqueWithCountsExt2")
-     .Input(selfCopy)
-     .Output(output)
+     .Input(selfCopy);
+  if (dim.has_value()) {
+    cmd.Input(dim);
+  }
+     cmd.Output(output)
      .Output(idx)
      .Output(inverse_indices)
      .Output(counts)
      .Attr("return_idx", out_idx)
      .Attr("sorted", sorted)
      .Attr("return_inverse", return_inverse);
-  if (dim.has_value()) {
-    cmd.Input(dim);
-  }
   cmd.Run();
   if (self.scalar_type() == at::ScalarType::Half) {
     output = NPUNativeFunctions::npu_dtype_cast(output, at::ScalarType::Half);
