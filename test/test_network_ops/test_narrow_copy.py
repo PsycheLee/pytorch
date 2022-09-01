@@ -1,4 +1,4 @@
-# Copyright (c) 2020, Huawei Technologies.All rights reserved.
+# Copyright (c) 2022, Huawei Technologies.All rights reserved.
 #
 # Licensed under the BSD 3-Clause License  (the "License");
 # you may not use this file except in compliance with the License.
@@ -11,7 +11,6 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
 import torch
 import numpy as np
 import torch_npu
@@ -127,8 +126,6 @@ class TestNarrowCopy(TestCase):
         npu_output = self.npu_op_exec(npu_input,dim,start,length)
         self.assertRtolEqual(cpu_output, npu_output)
         
-
- 
 
 
 if __name__ == "__main__":
