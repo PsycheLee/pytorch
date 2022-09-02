@@ -495,6 +495,8 @@ protected:
   int64_t backward_compute_start_time_ = -1;
   std::unique_ptr<Timer> timer_;
 
+  std::vector<int64_t> backward_stats_;
+
   bool should_collect_runtime_stats();
   void record_forward_compute_start_time();
   void record_backward_compute_start_time();
@@ -506,11 +508,6 @@ protected:
   int ddp_runtime_logging_sample_rate_ = kDDPRuntimeLoggingSampleRate;
 
   bool is_multi_device_module_ = false;
-
-  // We collect the relative timestamp of every gradient being ready
-  // when executing autograd. This can be used to derive a timeline of
-  // the point in time buckets were ready, or ideal bucket assignment/ordering.
-  int64_t backward_stats_base_;
 
   // Following variables are to help build dynamic bucket order
   bool has_rebuilt_bucket_;
