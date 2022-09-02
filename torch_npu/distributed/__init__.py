@@ -4,6 +4,7 @@ from enum import Enum
 
 import torch_npu
 
+
 __all__ = [
     "Backend", "_backend", "group", "GroupMember", "is_hccl_available", "is_initialized",
     "get_backend", "init_process_group", "destroy_process_group", "get_rank", "get_world_size",
@@ -31,6 +32,7 @@ def is_available() -> bool:
 
 if is_available() and not torch_npu._C._c10d_init():
     raise RuntimeError("Failed to initialize torch_npu.distributed")
+
 
 from torch_npu._C._distributed_c10d import (
     Reducer,

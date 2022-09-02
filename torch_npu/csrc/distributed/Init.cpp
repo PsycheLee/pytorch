@@ -45,11 +45,12 @@
 namespace {
 
 // Wrapper to ensure GIL is released before destructing ProcessGroupGloo
+// TODO: move this somewhere more generally useful
 template <typename T>
 class IntrusivePtrNoGilDestructor {
   c10::intrusive_ptr<T> impl_;
 
-public:
+ public:
   IntrusivePtrNoGilDestructor() = default;
   IntrusivePtrNoGilDestructor(const IntrusivePtrNoGilDestructor&) = default;
   IntrusivePtrNoGilDestructor(IntrusivePtrNoGilDestructor&&) = default;
@@ -57,7 +58,7 @@ public:
       default;
   IntrusivePtrNoGilDestructor& operator=(IntrusivePtrNoGilDestructor&&) =
       default;
-  IntrusivePtrNoGilDestructor(c10::intrusive_ptr<T> impl)
+  /* implicit */ IntrusivePtrNoGilDestructor(c10::intrusive_ptr<T> impl)
       : impl_(std::move(impl)) {}
   // This ctor is very important; see
   // https://github.com/pybind/pybind11/issues/2957
@@ -300,6 +301,79 @@ PyObject* c10d_init(PyObject* _unused, PyObject* noargs) {
            py::arg("reducer"),
            py::arg("comm_hook_type"));
 
+//     shared_ptr_class_<::c10d::GradBucket>(
+//       module,
+//       "GradBucket",
+//       R"(
+// This class mainly passes a flattened gradient tensor
+// (returned by :meth:`~torch.distributed.GradBucket.buffer`)
+// to DDP communication hook.
+// This tensor can be further decomposed into a list of per-parameter tensors within this bucket
+// (returned by :meth:`~torch.distributed.GradBucket.get_per_parameter_tensors`)
+// to apply layer-wise operations.
+// )")
+//       .def(
+//           "index",
+//           &::c10d::GradBucket::getIndex,
+//           py::call_guard<py::gil_scoped_release>(),
+//           R"(
+// .. warning::
+//     Since the buckets are rebuilt after the first iteration, should not rely on the indices at the beginning of training.
+
+// Returns:
+//     The index of a bucket that stores gradients of a few contiguous layers.
+//     All the gradients are bucketized.
+// )")
+//       .def(
+//           "buffer",
+//           &::c10d::GradBucket::getBuffer,
+//           py::call_guard<py::gil_scoped_release>(),
+//           R"(
+// Returns:
+//     A flattened 1D ``torch.Tensor`` buffer,
+//     which can be further decomposed into a list of per-parameter tensors within this bucket.
+// )")
+//       .def(
+//           "gradients",
+//           &::c10d::GradBucket::getGradients,
+//           py::call_guard<py::gil_scoped_release>(),
+//           R"(
+// Returns:
+//     A list of ``torch.Tensor``. Each tensor in the list corresponds to a gradient.
+// )")
+//       .def(
+//           "parameters",
+//           &::c10d::GradBucket::getParameters,
+//           py::call_guard<py::gil_scoped_release>(),
+//                     R"(
+// Returns:
+//     A list of ``torch.Tensor``. Each tensor in the list corresponds to a model
+//     parameter.
+// )")
+//       .def(
+//           "is_last",
+//           &::c10d::GradBucket::isLast,
+//           py::call_guard<py::gil_scoped_release>(),
+//           R"(
+// Returns:
+//     Whether this bucket is the last bucket to allreduce in an iteration.
+//     This also means that this bucket corresponds to the first few layers in the forward pass.
+// )")
+//       .def(
+//           "set_buffer",
+//           &::c10d::GradBucket::setBuffer,
+//           py::arg("buffer"),
+//           py::call_guard<py::gil_scoped_release>(),
+//           R"(
+// Replaces the tensor in the bucket with the input tensor buffer.
+// )");
+
+//   py::enum_<::c10d::BuiltinCommHookType>(module, "BuiltinCommHookType", R"(
+// An enum-like class for built-in communication hooks: ``ALLREDUCE`` and ``FP16_COMPRESS``.)")
+//       .value("ALLREDUCE", ::c10d::BuiltinCommHookType::ALLREDUCE)
+//       .value("FP16_COMPRESS", ::c10d::BuiltinCommHookType::FP16_COMPRESS);
+
+
   shared_ptr_class_<c10d_npu::Reducer>(module, "Reducer")
       .def(py::init<
                std::vector<at::Tensor>,
@@ -312,17 +386,17 @@ PyObject* c10d_init(PyObject* _unused, PyObject* noargs) {
                bool,
                std::unordered_map<size_t, std::string>,
                int64_t>(),
-           py::arg("params"),
-           py::arg("bucket_indices"),
-           py::arg("per_bucket_size_limits"),
-           py::arg("process_group"),
-           py::arg("expect_sparse_gradients") = std::vector<bool>(),
-           py::arg("bucket_bytes_cap") = ::c10d::kDefaultBucketBytesCap,
-           py::arg("find_unused_parameters") = false,
-           py::arg("gradient_as_bucket_view") = false,
-           py::arg("param_to_name_mapping") =
+          py::arg("params"),
+          py::arg("bucket_indices"),
+          py::arg("per_bucket_size_limits"),
+          py::arg("process_group"),
+          py::arg("expect_sparse_gradients") = std::vector<bool>(),
+          py::arg("bucket_bytes_cap") = ::c10d::kDefaultBucketBytesCap,
+          py::arg("find_unused_parameters") = false,
+          py::arg("gradient_as_bucket_view") = false,
+          py::arg("param_to_name_mapping") =
               std::unordered_map<size_t, std::string>(),
-           py::arg("first_bucket_bytes_cap") = ::c10d::kDefaultFirstBucketBytes,
+          py::arg("first_bucket_bytes_cap") = ::c10d::kDefaultFirstBucketBytes,
            py::call_guard<py::gil_scoped_release>())
       .def("prepare_for_forward",
            &c10d_npu::Reducer::prepare_for_forward,
@@ -342,50 +416,104 @@ PyObject* c10d_init(PyObject* _unused, PyObject* noargs) {
               }
               reducer.install_futures(std::move(futures));
           },
-           py::call_guard<py::gil_scoped_release>())
-      .def("_rebuild_buckets",
-           &::c10d_npu::Reducer::rebuild_buckets,
-           py::call_guard<py::gil_scoped_release>())
-      .def("_get_zeros_like_grad_buckets",
-           [](::c10d_npu::Reducer& reducer) {
-            return reducer.get_grad_buckets(true);
-           },
-           py::call_guard<py::gil_scoped_release>())
-      .def("_push_all_rebuilt_params",
-           &::c10d_npu::Reducer::push_rebuilt_params_for_all_indices,
-           py::call_guard<py::gil_scoped_release>())
-      .def("_set_forward_pass_work_handle",
-           &::c10d_npu::Reducer::set_forward_pass_work_handle,
-           py::call_guard<py::gil_scoped_release>())
-      .def("_get_local_used_map",
-           &::c10d_npu::Reducer::get_local_used_map_on_device)
-      .def("_set_ddp_runtime_logging_sample_rate",
-           &::c10d_npu::Reducer::set_ddp_runtime_logging_sample_rate,
-           py::arg("sample_rate"),
-           py::call_guard<py::gil_scoped_release>())
-      .def("_set_static_graph",
-           &::c10d_npu::Reducer::set_static_graph,
-           py::call_guard<py::gil_scoped_release>())
-      .def("_ddp_graph_static",
-           &::c10d_npu::Reducer::ddp_graph_static,
-           py::call_guard<py::gil_scoped_release>())
-      .def("_delay_all_reduce",
-           &::c10d_npu::Reducer::delay_all_reduce,
-           py::call_guard<py::gil_scoped_release>())
-      .def("_run_comm_hook",
-           [](::c10d_npu::Reducer& reducer, ::c10d::GradBucket& bucket)
+          py::call_guard<py::gil_scoped_release>())
+      .def(
+          "_rebuild_buckets",
+          &::c10d_npu::Reducer::rebuild_buckets,
+          py::call_guard<py::gil_scoped_release>())
+      .def(
+          "_get_zeros_like_grad_buckets",
+          [](::c10d_npu::Reducer& reducer) {
+            return reducer.get_grad_buckets(/* return_zero_tensors */ true);
+          },
+          py::call_guard<py::gil_scoped_release>())
+      .def(
+          "_push_all_rebuilt_params",
+          &::c10d_npu::Reducer::push_rebuilt_params_for_all_indices,
+          py::call_guard<py::gil_scoped_release>())
+      .def(
+          "_set_forward_pass_work_handle",
+          &::c10d_npu::Reducer::set_forward_pass_work_handle,
+          py::call_guard<py::gil_scoped_release>())
+      .def(
+          "_get_local_used_map",
+          &::c10d_npu::Reducer::get_local_used_map_on_device)
+      .def(
+          "_set_ddp_runtime_logging_sample_rate",
+          &::c10d_npu::Reducer::set_ddp_runtime_logging_sample_rate,
+          py::arg("sample_rate"),
+          py::call_guard<py::gil_scoped_release>())
+      .def(
+          "_set_static_graph",
+          &::c10d_npu::Reducer::set_static_graph,
+          py::call_guard<py::gil_scoped_release>())
+      .def(
+      "_ddp_graph_static",
+      &::c10d_npu::Reducer::ddp_graph_static,
+      py::call_guard<py::gil_scoped_release>())
+      .def(
+          "_delay_all_reduce",
+          &::c10d_npu::Reducer::delay_all_reduce,
+          py::call_guard<py::gil_scoped_release>())
+      .def(
+          "_run_comm_hook",
+          [](::c10d_npu::Reducer& reducer, ::c10d::GradBucket& bucket)
               -> std::shared_ptr<torch::jit::PythonFutureWrapper> {
-           c10::intrusive_ptr<c10::ivalue::Future> fut =
+            c10::intrusive_ptr<c10::ivalue::Future> fut =
                 reducer.run_comm_hook(bucket);
             return std::make_shared<torch::jit::PythonFutureWrapper>(fut);
           },
-           py::call_guard<py::gil_scoped_release>())
-      .def("set_logger",
-           [](::c10d_npu::Reducer& reducer,
+          py::call_guard<py::gil_scoped_release>())
+      .def(
+          "set_logger",
+          [](::c10d_npu::Reducer& reducer,
              const std::shared_ptr<::c10d::Logger> logger) {
             std::weak_ptr<::c10d::Logger> logger_weakref = logger;
             reducer.set_logger(logger_weakref);
           });
+
+  // shared_ptr_class_<::c10d_npu::Logger>(module, "Logger")
+  //     .def(
+  //         py::init<std::shared_ptr<::c10d_npu::Reducer>>(),
+  //         py::arg("reducer"),
+  //         py::call_guard<py::gil_scoped_release>())
+  //     .def(
+  //         "set_construction_data_and_log",
+  //         &::c10d_npu::Logger::set_construction_data_and_log,
+  //         py::arg("module_name"),
+  //         py::arg("device_ids"),
+  //         py::arg("output_device"),
+  //         py::arg("broadcast_buffers"),
+  //         py::arg("has_sync_bn"),
+  //         py::call_guard<py::gil_scoped_release>())
+  //     .def(
+  //         "set_runtime_stats_and_log",
+  //         &::c10d_npu::Logger::set_runtime_stats_and_log,
+  //         py::call_guard<py::gil_scoped_release>())
+  //     .def(
+  //         "set_error_and_log",
+  //         [](::c10d_npu::Logger& logger, const std::string& error) {
+  //           logger.set_error_and_log(error);
+  //         },
+  //         py::call_guard<py::gil_scoped_release>())
+  //     .def(
+  //         "_get_ddp_logging_data",
+  //         &::c10d_npu::Logger::get_ddp_logging_data,
+  //         py::call_guard<py::gil_scoped_release>())
+  //     .def(
+  //         "_set_comm_hook_name",
+  //         &::c10d_npu::Logger::set_comm_hook,
+  //         py::arg("comm_hook"),
+  //         py::call_guard<py::gil_scoped_release>())
+  //     .def(
+  //         "_set_uneven_input_join",
+  //         &::c10d_npu::Logger::set_uneven_input_join,
+  //         py::call_guard<py::gil_scoped_release>())
+  //     .def(
+  //         "_set_static_graph",
+  //         &::c10d_npu::Logger::set_static_graph,
+  //         py::call_guard<py::gil_scoped_release>());
+
 
   py::module_ dist = py::module_::import("torch.distributed");
   auto processGroupHCCL = intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupHCCL>(
@@ -411,7 +539,8 @@ PyObject* c10d_init(PyObject* _unused, PyObject* noargs) {
            py::arg("size"),
            py::arg("timeout") = kProcessGroupDefaultTimeout,
            py::call_guard<py::gil_scoped_release>())
-      .def_property_readonly("options", &::c10d_npu::ProcessGroupHCCL::getOptions);
+          .def_property_readonly(
+              "options", &::c10d_npu::ProcessGroupHCCL::getOptions);
 
   intrusive_ptr_class_<::c10d_npu::ProcessGroupHCCL::Options>(
       processGroupHCCL, "Options")

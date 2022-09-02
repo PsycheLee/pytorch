@@ -303,12 +303,12 @@ void ProcessGroupHCCL::broadcastMasterID(HcclRootInfo* hcclID) {
       std::memcpy(hcclID, vec.data(), vec.size());
     } catch (const std::exception& e) {
       throw std::runtime_error(
-          "store->get() got error: " +
-          std::string(HCCL_BLOCKING_WAIT));
+        "store->get() got error: " +
+        std::string(HCCL_BLOCKING_WAIT));
     } catch (...) {
       throw std::runtime_error(
-          "Unknown exception: " +
-          std::string(HCCL_BLOCKING_WAIT));
+        "Unknown exception: " +
+        std::string(HCCL_BLOCKING_WAIT));
     }
   }
 }
