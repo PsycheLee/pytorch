@@ -331,7 +331,7 @@ PyObject* c10d_init(PyObject* _unused, PyObject* noargs) {
            &c10d_npu::Reducer::prepare_for_backward,
            py::call_guard<py::gil_scoped_release>())
       .def("prepare_for_backward",
-           [](c10d_npu::Reducer& reducer, const torch::autograd::Variable& output)
+           [](c10d_npu::Reducer& reducer, const at::Tensor& output)
                -> void { reducer.prepare_for_backward({output}); },
            py::call_guard<py::gil_scoped_release>())
       .def("get_backward_stats", &c10d_npu::Reducer::get_backward_stats)

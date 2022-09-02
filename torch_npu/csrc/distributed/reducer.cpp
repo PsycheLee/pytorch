@@ -1297,68 +1297,33 @@ void Reducer::search_unused_parameters(
 void Reducer::prepare_for_backward(
     const std::vector<torch::autograd::Variable>& outputs) {
   std::lock_guard<std::mutex> lock(mutex_);
-  std::unordered_set<torch::autograd::Node*> seen;
-  std::vector<torch::autograd::Node*> queue;
+
+  backward_compute_start_time_ = current_time_in_nanos();
+  if (should_collect_runtime_stats()) {
+    record_backward_compute_start_time();
+  }
+
   // Reset accounting.
   expect_autograd_hooks_ = true;
-  next_bucket_ = 0;
-  backward_stats_base_ = current_time_in_nanos();
-  for (auto& bucket : buckets_) {
-    for (auto& replica : bucket.replicas) {
-      replica.pending = replica.variables.size();
-    }
-    bucket.pending = bucket.replicas.size();
-  }
+  // Clear gradient ready order as it can be different in the next iteration.
+  grad_ready_order_indices_.clear();
+
+  reset_bucket_counting();
+
   // Reset unused parameter accounting.
   has_marked_unused_parameters_ = false;
-  unused_parameters_.clear();
-  // If find_unused_parameters_ is false, we assume that autograd hooks for ALL
-  // variables will be called, and we don't have to search the autograd graph
-  // for presence of these hooks.
-  if (!find_unused_parameters_) {
-    return;
-  }
-  // Seed queue with the grad functions of all outputs.
-  for (const auto& output : outputs) {
-    const auto& grad_fn = output.grad_fn();
-    if (grad_fn) {
-      queue.push_back(grad_fn.get());
-    }
-  }
-  // Traverse the autograd graph starting at the specified output.
-  while (!queue.empty()) {
-    auto fn = queue.back();
-    queue.pop_back();
-    for (const auto& edge : fn->next_edges()) {
-      if (auto next_ptr = edge.function.get()) {
-        const bool was_inserted = seen.insert(next_ptr).second;
-        if (was_inserted) {
-          queue.push_back(next_ptr);
-        }
-      }
-    }
-  }
-  // Find accumulator functions that don't show up in this graph.
-    for (const auto& it : gradAccToVariablesMap_) {
-    // If the accumulator function is present in the graph, we know
-    // a gradient will be computed for the corresponding parameter.
-    if (seen.count(it.first) == 0) {
-      auto& indices = it.second;
-      unused_parameters_.reserve(unused_parameters_.size() + indices.size());
-      unused_parameters_.insert(
-          unused_parameters_.end(), indices.begin(), indices.end());
-    }
-  }
-  // Warn user about unnecessary perf hit if all parameters were used.
-  if (unused_parameters_.empty()) {
-    TORCH_WARN_ONCE(
-        "find_unused_parameters=True was specified in DDP constructor, "
-        "but did not find any unused parameters. This flag results in an extra "
-        "traversal of the autograd graph every iteration, which can adversely "
-        "affect performance. If your model indeed never has any unused "
-        "parameters, consider turning this flag off. Note that this warning may "
-        "be a false positive your model has flow control causing later iterations "
-        "to have unused parameters.");
+  // Reset per iteration marked ready parameters.
+  perIterationReadyParams_.clear();
+
+  // If static graph is not set, search graph to detect unused parameters.
+  // When static graph is set, unused_parameters_ will be detected and will
+  // not change after 1st iteration.
+  // If static_graph_ = false and find_unused_parameters_ is false,
+  // we assume that autograd hooks for ALL variables will be called,
+  // and we don't have to search the autograd graph for presence of these hooks.
+  if (dynamic_graph_find_unused()) {
+    unused_parameters_.clear();
+    search_unused_parameters(outputs);
   }
 }
 

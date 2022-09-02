@@ -158,8 +158,7 @@ public:
   // and the user wishes to reduce gradients in the backwards pass.
   // If they don't, and wish to accumulate gradients before reducing them,
   // a call to this function can simply be omitted.
-  void prepare_for_backward(
-      const std::vector<torch::autograd::Variable>& outputs);
+  void prepare_for_backward(const std::vector<at::Tensor>& outputs);
   // Called at the begginning of forward() inside DistributedDataParallel,
   // right now it caputures the starting time of forward in each iteration.
   void prepare_for_forward();
@@ -278,9 +277,6 @@ protected:
   // NOLINTNEXTLINE(cppcoreguidelines-non-private-member-variables-in-classes)
   bool require_finalize_;
 
-  std::unordered_map<torch::autograd::Node*, std::vector<size_t>>
-      gradAccToVariablesMap_;
-      
   // NOLINTNEXTLINE(cppcoreguidelines-non-private-member-variables-in-classes)
   size_t next_bucket_;
 
@@ -498,11 +494,6 @@ protected:
   // Timing information.
   int64_t backward_compute_start_time_ = -1;
   std::unique_ptr<Timer> timer_;
-
-  // We collect the relative timestamp of every gradient being ready
-  // when executing autograd. This can be used to derive a timeline of
-  // the point in time buckets were ready, or ideal bucket assignment/ordering.
-  std::vector<int64_t> backward_stats_;
 
   bool should_collect_runtime_stats();
   void record_forward_compute_start_time();

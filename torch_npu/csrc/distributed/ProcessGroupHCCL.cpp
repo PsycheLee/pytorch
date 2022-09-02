@@ -460,14 +460,6 @@ c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL> ProcessGroupHCCL::initWork(
   return c10::make_intrusive<ProcessGroupHCCL::WorkHCCL>(devices);
 }
 
-std::vector<at::Tensor> ProcessGroupHCCL::WorkHCCL::result() {
-  return *outputs_;
-}
-
-c10::intrusive_ptr<c10::ivalue::Future> ProcessGroupHCCL::WorkHCCL::getFuture() {
-  return future_;
-}
-
 ProcessGroupHCCL::Options::Options(bool is_high_priority_stream)
     : opTimeout(kProcessGroupHCCLOpTimeoutMillis),
     is_high_priority_stream(is_high_priority_stream){}
