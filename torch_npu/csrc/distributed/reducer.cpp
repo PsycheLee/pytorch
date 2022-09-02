@@ -31,6 +31,7 @@
 #include <torch/csrc/utils/memory.h>
 
 #include "torch_npu/csrc/distributed/reducer.hpp"
+// #include "patch/include/c10d/comm.hpp"
 #include "torch_npu/csrc/aten/XLANativeFunctions.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
@@ -291,7 +292,7 @@ void Reducer::initialize_local_used_map() {
 
   // This tensor needs to be on the same device as the replica params because
   // backend such as NCCL may not support CPU tensors, and hence it might not
-  // work if we always put it on CPU.
+// work if we always put it on CPU.
   options = options.device(params_[0].device());
   local_used_map_dev_ =
       at::empty({static_cast<long>(variable_count)}, options);
@@ -815,6 +816,12 @@ void Reducer::mark_variable_ready(size_t variable_index) {
     mark_variable_ready_dense(variable_index);
   }
 
+  // TODO(@pietern): Make this work for both CPU/CUDA tensors.
+  // When using CPU tensors we don't need to do this.
+  // Record event so that we can wait for all of them.
+  // auto& event = replica.events[bucket_index.intra_bucket_index];
+  // event.record();
+
   // Check if this was the final gradient for this bucket.
   if (--replica.pending == 0) {
     // Kick off reduction if all replicas for this bucket are ready.
@@ -861,6 +868,15 @@ void Reducer::all_reduce_bucket(Bucket& bucket) {
   std::vector<at::Tensor> tensors;
   tensors.reserve(bucket.replicas.size());
   for (const auto& replica : bucket.replicas) {
+    // TODO(@pietern): Ensure proper synchronization with the CUDA events
+    // that recorded copies into this contents tensor. If these copies are
+    // executed on non-default streams, the current stream for the device
+    // that holds the contents tensor must wait on these events.
+    //
+    // As long as autograd uses the default stream for every device,
+    // these operations are implicitly sequenced, and we don't need to
+    // do any extra synchronization here.
+    
     tensors.push_back(replica.contents);
   }
 
@@ -987,6 +1003,7 @@ void Reducer::initialize_buckets(
     Bucket bucket;
     bucket.bucket_size_limit = per_bucket_sizes[bucket_index];
 
+    // TODO(@pietern): Validate indices.
     // Must be non-empty, unique, and unique across buckets.
     REDUCER_CHECK(
         bucket_indices[bucket_index].size() > 0,
@@ -1288,12 +1305,6 @@ void Reducer::search_unused_parameters(
   }
 }
 
-// Traverse the autograd graph starting at the specified output.
-// All parameters for which we have a pointer to their gradient accumulation
-// functions, but don't show up in the autograd graph will be marked ready for
-// for reduction as soon as the first autograd hook is called. This is not
-// done immediately because the model output may be ignored, and we only
-// want to start performing reductions on `torch.autograd.backward()`.
 void Reducer::prepare_for_backward(
     const std::vector<torch::autograd::Variable>& outputs) {
   std::lock_guard<std::mutex> lock(mutex_);
@@ -1947,7 +1958,8 @@ inline bool operator==(const BucketKey& lhs, const BucketKey& rhs) {
 
 } // namespace
 
-std::tuple<std::vector<std::vector<size_t>>, std::vector<size_t>> compute_bucket_assignment_by_size(
+std::tuple<std::vector<std::vector<size_t>>, std::vector<size_t>>
+compute_bucket_assignment_by_size(
     const std::vector<at::Tensor>& tensors,
     const std::vector<size_t>& bucket_size_limits,
     const std::vector<bool>& expect_sparse_gradient,
@@ -2105,7 +2117,7 @@ void verify_params_across_processes(
   // Technically, process 0 doesn't need to double-check metadata, because it
   // was the source.  But no harm keeping work aligned.
   auto control = at::empty({static_cast<long>(i)}, options);
-  control.copy_(metadata_dev, false);
+  control.copy_(metadata_dev, /*non_blocking=*/false);
   auto control_accessor = control.accessor<int64_t, 1>();
   i = 0;
   for (const auto p : c10::irange(params.size())) {
@@ -2114,9 +2126,9 @@ void verify_params_across_processes(
     // but ProcessGroup::getRank is not public!
     for (const auto& sz : t.sizes()) {
       auto msg = c10::str("params[", p, "] in this process",
-                          " with sizes ",
-                          t.sizes(),
-                          " appears not to match sizes of the same param in process 0.");
+                        " with sizes ",
+                        t.sizes(),
+                        " appears not to match sizes of the same param in process 0.");
       if (logger.has_value()) {
         REDUCER_CHECK(sz == control_accessor[i++], logger.value(), msg)
       } else {
@@ -2126,9 +2138,9 @@ void verify_params_across_processes(
     }
     for (const auto& str : t.strides()) {
       auto msg = c10::str("params[", p, "] in this process",
-                          " with sizes ",
-                          t.sizes(),
-                          " appears not to match strides of the same param in process 0.");
+                        " with sizes ",
+                        t.sizes(),
+                        " appears not to match strides of the same param in process 0.");
       if (logger.has_value()) {
         REDUCER_CHECK(str == control_accessor[i++], logger.value(), msg)
       } else {

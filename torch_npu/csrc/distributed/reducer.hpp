@@ -29,6 +29,7 @@
 #include <c10d/ProcessGroup.hpp>
 #include <c10d/Utils.hpp>
 #include <c10d/comm.hpp>
+// #include <c10d/debug.h>
 #include <c10d/default_comm_hooks.hpp>
 #include <torch/csrc/autograd/function.h>
 #include <torch/csrc/autograd/profiler.h>
@@ -38,8 +39,9 @@
 #endif
 #include "patch/include/c10d/comm.hpp"
 #include "patch/include/c10d/logger.hpp"
+// #include "torch_npu/csrc/distributed/logger.hpp"
 #include "patch/include/c10d/debug.h"
-
+// #include "torch_npu/csrc/distributed/default_comm_hooks.hpp"
 namespace c10d_npu {
 
 constexpr int kDefaultFirstBucketBytes = int(1024 * 1024);
@@ -127,7 +129,7 @@ struct BucketAccumulator {
 C10_DECLARE_TYPED_REGISTRY(TimerRegistry, c10::DeviceType, Timer, std::unique_ptr, c10::Device);
 
 class Reducer {
-public:
+ public:
   // The constructor takes a list of variables for every model replica.
   // The bucket assignment for this reducer is specified as a list of
   // buckets, each of which is specified as a list of indices into the
@@ -159,6 +161,7 @@ public:
   // If they don't, and wish to accumulate gradients before reducing them,
   // a call to this function can simply be omitted.
   void prepare_for_backward(const std::vector<at::Tensor>& outputs);
+
   // Called at the begginning of forward() inside DistributedDataParallel,
   // right now it caputures the starting time of forward in each iteration.
   void prepare_for_forward();
@@ -184,7 +187,7 @@ public:
   // Runs allreduce or installed communication hook given GradBucket instance.
   c10::intrusive_ptr<c10::ivalue::Future> run_comm_hook(
       c10d::GradBucket& grad_bucket);
-
+  
   // Returns gradient buckets in sequential order of buckets_. This is the order
   // in which buckets are reduced across processes. If return_zero_tensors=true,
   // will return zero tensors of the same shape instead of the true tensors.
@@ -193,7 +196,7 @@ public:
 
   // Rebuild buckets based on rebuilt_params_ and rebuilt_param_indices_
   // according to when tensors received grads in the backward pass.
-  // this function makes broadcast communication call and
+  // TODO this function makes broadcast communication call and
   // could be overlapped with next forward() call, thus
   // it could be async. Will make it async when rebuilding buckets for
   // find_unused_parameters = true case, as we could rebuild buckets more than
@@ -250,7 +253,7 @@ public:
   // current iteration, which means unused params set has not changed.
   bool ddp_graph_static();
 
-protected:
+ protected:
   // Forward declaration.
   struct Bucket;
 
@@ -276,7 +279,6 @@ protected:
   bool expect_autograd_hooks_;
   // NOLINTNEXTLINE(cppcoreguidelines-non-private-member-variables-in-classes)
   bool require_finalize_;
-
   // NOLINTNEXTLINE(cppcoreguidelines-non-private-member-variables-in-classes)
   size_t next_bucket_;
 
@@ -408,6 +410,11 @@ protected:
     // This is reset to `variables.size()` every iteration.
     size_t pending;
 
+    // TODO(@pietern)
+    // Memory copies from gradient tensors into the bucket are potentially
+    // done on different CUDA streams. We record an event for every copy
+    // so that we can synchronize with them prior to kicking off the reduction.
+    // std::vector<at::cuda::CUDAEvent> events;
   };
 
   // This function is called inside `initialize_buckets`, it initializes both
@@ -447,7 +454,9 @@ protected:
     // Number of replicas to be marked done before this bucket is ready.
     size_t pending;
 
+    // Keep work handle around when this set of buckets is being reduced.
     c10::intrusive_ptr<c10d::ProcessGroup::Work> work;
+
     // Keep future work handle around DDP comm hook.
     // If no hook is registered, a temporary vanilla allreduce hook will be
     // used.
@@ -495,6 +504,9 @@ protected:
   int64_t backward_compute_start_time_ = -1;
   std::unique_ptr<Timer> timer_;
 
+  // We collect the relative timestamp of every gradient being ready
+  // when executing autograd. This can be used to derive a timeline of
+  // the point in time buckets were ready, or ideal bucket assignment/ordering.
   std::vector<int64_t> backward_stats_;
 
   bool should_collect_runtime_stats();
@@ -558,7 +570,7 @@ protected:
   // track a grad is ready for communication or not.
   std::unordered_map<size_t, int> numGradHooksTriggeredMapPerIteration_;
 
-private:
+ private:
   // reset counting for buckets before backward starts
   void reset_bucket_counting();
   // search unused parameters beore backward starts
@@ -618,7 +630,8 @@ private:
 // The index of tensors[i] assigned to bucket is tensor_indices[i],
 // when tensor_indices is empty, the index of tensors[i] assigned to
 // bucket is i.
-std::tuple<std::vector<std::vector<size_t>>, std::vector<size_t>> compute_bucket_assignment_by_size(
+std::tuple<std::vector<std::vector<size_t>>, std::vector<size_t>>
+compute_bucket_assignment_by_size(
     const std::vector<at::Tensor>& tensors,
     const std::vector<size_t>& bucket_size,
     const std::vector<bool>& expect_sparse_gradient = {},

@@ -80,7 +80,7 @@ public:
     explicit WorkHCCL(const std::vector<at::Device>& devices);
     virtual ~WorkHCCL();
 
-    // Checks if request has completed. In this specific case of HCCL, it checks
+// Checks if request has completed. In this specific case of HCCL, it checks
     // if the HCCL operation has completed on the NPU in its own HCCL stream.
     // Non-blocking operation.
     bool isCompleted() override;
@@ -172,6 +172,7 @@ public:
     // Schedule NCCL operations on high priority CUDA streams
     bool is_high_priority_stream;
   };
+
   // If you wish to create multiple process groups, each with a potentially
   // different rank and size, you can do so by passing a new store instance
   // to each one. If you have only a single store object, you can
@@ -243,8 +244,14 @@ public:
       std::vector<std::vector<at::Tensor>>& inputTensors,
       const c10d::ReduceScatterOptions& opts = c10d::ReduceScatterOptions()) override;
 
+//   c10::intrusive_ptr<c10d::ProcessGroup::Work> _reduce_scatter_base(
+//       at::Tensor& outputTensor,
+//       at::Tensor& inputTensor,
+//       const c10d::ReduceScatterOptions& opts = c10d::ReduceScatterOptions()) override;
+
   c10::intrusive_ptr<c10d::ProcessGroup::Work> barrier(
       const c10d::BarrierOptions& opts = c10d::BarrierOptions()) override;
+
 
   // Unsupported Ops
   c10::intrusive_ptr<c10d::ProcessGroup::Work> gather(
@@ -273,7 +280,7 @@ public:
 
   static const int64_t kProcessGroupHCCLOpTimeoutMillis;
 
-  // Agrees on an initial sequence number for the whole group by having rank 0
+   // Agrees on an initial sequence number for the whole group by having rank 0
   // create it and broadcast it to other ranks using the store.
   void setSequenceNumberForGroup() override;
 
@@ -421,3 +428,4 @@ private:
 
 };
 } // namespace c10d_npu
+  
