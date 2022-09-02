@@ -19,7 +19,7 @@
 
 namespace at_npu {
 namespace native {
-void cummax_out_npu_nocheck (   
+void cummax_out_npu_nocheck(
     at::Tensor& values,
     at::Tensor& indices,
     const at::Tensor& self,
@@ -30,17 +30,16 @@ void cummax_out_npu_nocheck (
     .Output(values)
     .Output(indices)
     .Attr("dim", dim)
-    .Run();      
+    .Run();
 }
 
 void NPUNativeFunctions::_cummax_helper(const at::Tensor& self, at::Tensor& values, at::Tensor& indices, int64_t dim) {
   at::Tensor valuesTemp = OpPreparation::ApplyTensor(self);
   at::Tensor indicesTemp = OpPreparation::ApplyTensor(self, self.options().dtype(at::kLong));
-    
   cummax_out_npu_nocheck(valuesTemp, indicesTemp, self, dim);
-
   values.copy_(valuesTemp);
-  indices.copy_(indicesTemp);       
+  indices.copy_(indicesTemp);
 }
 
-}}
+} // namespace native
+} // namespace at_npu

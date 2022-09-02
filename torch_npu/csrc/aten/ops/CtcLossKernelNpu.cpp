@@ -28,25 +28,19 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::_ctc_loss(
     at::IntArrayRef targetLengths,
     int64_t blank,
     bool zeroInfinity) {
-  at::Tensor logProbsNeed = logProbs;
-  if (logProbs.scalar_type() == at::ScalarType::Half) {
-    logProbsNeed = NPUNativeFunctions::npu_dtype_cast(logProbsNeed, at::ScalarType::Float);
-  }
-  
-  // Aicore supports only the int type
-  at::Tensor targetsCast = targets;
-  if(targets.scalar_type() == at::ScalarType::Long){
-    targetsCast = NPUNativeFunctions::npu_dtype_cast(targetsCast, at::ScalarType::Int);
-  }
+  // at::Tensor logProbs = logProbs;
+  // if (logProbs.scalar_type() == at::ScalarType::Half) {
+  //   logProbs = NPUNativeFunctions::npu_dtype_cast(logProbs, at::ScalarType::Float);
+  // }
   
   // IntArrayRef to Tensor
-  auto inputLengthsTensor = at::tensor(inputLengths, targetsCast.options());
-  auto targetLengthsTensor = at::tensor(targetLengths, targetsCast.options());
+  auto inputLengthsTensor = at::tensor(inputLengths, targets.options());
+  auto targetLengthsTensor = at::tensor(targetLengths, targets.options());
   
   int64_t maxLength = 0;
-  if (targetsCast.dim() == 2) {
-    maxLength = targetsCast.size(1);  
-  } else if (targetsCast.dim() == 1) {
+  if (targets.dim() == 2) {
+    maxLength = targets.size(1);  
+  } else if (targets.dim() == 1) {
     for (auto &i : targetLengths) {
       if (i > maxLength) {
         maxLength = i;
@@ -59,25 +53,25 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::_ctc_loss(
   auto blankNew = blank + maxLength * shape[2];
   
   // calculate the output size
-  auto outputSizes = ctc_loss_npu_output_size(logProbs, targetsCast, targetLengths, maxLength);
+  auto outputSizes = ctc_loss_npu_output_size(logProbs, targets, targetLengths, maxLength);
 
   // construct the output tensor of the NPU
   at::Tensor negLogLikelihood = OpPreparation::ApplyTensorWithFormat(
       std::get<0>(outputSizes),
-      logProbsNeed.options(),
-      CalcuOpUtil::get_tensor_npu_format(logProbsNeed));
+      logProbs.options(),
+      CalcuOpUtil::get_tensor_npu_format(logProbs));
   
   at::Tensor logAlpha = OpPreparation::ApplyTensorWithFormat(
       std::get<1>(outputSizes),
-      logProbsNeed.options(),
-      CalcuOpUtil::get_tensor_npu_format(logProbsNeed));
+      logProbs.options(),
+      CalcuOpUtil::get_tensor_npu_format(logProbs));
 
   // calculate the output result of the NPU 
   OpCommand cmd;
-  if (targetsCast.dim() == 2) {
+  if (targets.dim() == 2) {
     cmd.Name("CTCLossV2")
-      .Input(logProbsNeed)
-      .Input(targetsCast)
+      .Input(logProbs)
+      .Input(targets)
       .Input(inputLengthsTensor)
       .Input(targetLengthsTensor)
       .Output(negLogLikelihood)
@@ -85,10 +79,10 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::_ctc_loss(
       .Attr("blank", blank)
       .Attr("zero_infinity", zeroInfinity)
       .Run();
-  } else if (targetsCast.dim() == 1) {
+  } else if (targets.dim() == 1) {
     cmd.Name("CTCLossV2")
-      .Input(logProbsNeed)
-      .Input(targetsCast)
+      .Input(logProbs)
+      .Input(targets)
       .Input(inputLengthsTensor)
       .Input(targetLengthsTensor)
       .Output(negLogLikelihood)
@@ -98,12 +92,10 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::_ctc_loss(
       .Run();  
   }
 
-  
-  if (logProbs.scalar_type() == at::ScalarType::Half) {
-    negLogLikelihood = NPUNativeFunctions::npu_dtype_cast(negLogLikelihood, at::ScalarType::Half);
-    logAlpha = NPUNativeFunctions::npu_dtype_cast(logAlpha, at::ScalarType::Half);
-  }  
-
+  // if (logProbs.scalar_type() == at::ScalarType::Half) {
+  //   negLogLikelihood = NPUNativeFunctions::npu_dtype_cast(negLogLikelihood, at::ScalarType::Half);
+  //   logAlpha = NPUNativeFunctions::npu_dtype_cast(logAlpha, at::ScalarType::Half);
+  // }  
   return std::tuple<at::Tensor, at::Tensor>(negLogLikelihood, logAlpha);
 }
 
