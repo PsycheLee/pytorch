@@ -16,6 +16,9 @@
 #ifndef __PULGIN_NATIVE_NPU_UTILS_OP_PREPARATION__
 #define __PULGIN_NATIVE_NPU_UTILS_OP_PREPARATION__
 
+#include <ATen/native/IndexingUtils.h>
+#include <ATen/ExpandUtils.h>
+
 #include "torch_npu/csrc/framework/utils/NPUDefinition.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
 
@@ -79,6 +82,95 @@ namespace at_npu
             static void CheckMemory(const std::initializer_list<at::Tensor> &inputs, const std::initializer_list<at::Tensor> &outputs);
         }; // namespace OpPreparation
 
+        namespace advanced_index {
+
+            static bool all_strides_match(at::TensorList tensors) {
+                TORCH_CHECK(tensors.size() >= 1);
+                auto strides = tensors[0].strides();
+                for (auto& tensor : tensors.slice(1)) {
+                    if (!strides.equals(tensor.strides())) {
+                    return false;
+                    }
+                }
+                return true;
+            }
+
+            static at::Tensor reshape_indexer(const at::Tensor& index, int64_t dims_before, int64_t dims_after) {
+                auto orig_shape = index.sizes();
+                auto shape = at::DimVector();
+                shape.append(dims_before, 1);
+                shape.append(orig_shape.begin(), orig_shape.end());
+                shape.append(dims_after, 1);
+                return index.reshape(shape);
+            }
+
+            static at::Tensor restride_src(const at::Tensor& src, int64_t dims_before, int64_t dims_indexed,
+                                        at::IntArrayRef replacement_shape) {
+                auto shape = at::DimVector(src.sizes());
+                auto strides = at::DimVector(src.strides());
+                int64_t end = dims_before + dims_indexed;
+                shape.erase(shape.begin() + dims_before, shape.begin() + end);
+                strides.erase(strides.begin() + dims_before, strides.begin() + end);
+                shape.insert(shape.begin() + dims_before, replacement_shape.begin(), replacement_shape.end());
+                strides.insert(strides.begin() + dims_before, replacement_shape.size(), 0);
+                return src.as_strided(shape, strides);
+            }
+
+            struct AdvancedIndex {
+                AdvancedIndex(const at::Tensor& src, at::TensorList indices);
+
+                at::Tensor src;
+                std::vector<at::Tensor> indices;
+                at::DimVector indexed_sizes;
+                at::DimVector indexed_strides;
+                int64_t dims_before;
+                int64_t dims_after;
+            };
+
+            static std::string shapes_as_str(at::TensorList tensors) {
+                std::ostringstream os;
+                bool first = true;
+                for (auto& tensor : tensors) {
+                    if (tensor.defined()) {
+                    if (!first) {
+                        os << ", ";
+                    }
+                    os << tensor.sizes();
+                    first = false;
+                    }
+                }
+                return os.str();
+            }
+
+            static AdvancedIndex make_info(at::Tensor self, const torch::List<c10::optional<at::Tensor>>& orig) {
+                at::native::checkIndexTensorTypes(orig);
+                // first expand BoolTensor (masks) or ByteTensor (masks) into 1 or more LongTensors
+                auto indices = at::native::expandTensors(self, orig);
+                // next broadcast all index tensors together
+                try {
+                    indices = at::expand_outplace(indices);
+                } catch (std::exception& e) {
+                    TORCH_CHECK_INDEX(false, "shape mismatch: indexing tensors could not be broadcast together"
+                                " with shapes ", shapes_as_str(indices));
+                }
+                // add missing null Tensors so that it matches self.dim()
+                while (indices.size() < (size_t)self.dim()) {
+                    indices.emplace_back();
+                }
+                // if the non-null indices are not all adjacent, transpose self and indices
+                // together so that they're adjacent at the front
+                if (!at::native::hasContiguousSubspace(indices)) {
+                    std::tie(self, indices) = at::native::transposeToFront(self, indices);
+                }
+                // Ensure indices are on the same device as self
+                for (size_t i = 0; i < indices.size(); i++) {
+                    if (indices[i].defined() && indices[i].device() != self.device()) {
+                    indices[i] = indices[i].to(self.device());
+                    }
+                }
+                return AdvancedIndex(self, indices);
+            }
+        }
     } // namespace native
 } // namespace at_npu
 
