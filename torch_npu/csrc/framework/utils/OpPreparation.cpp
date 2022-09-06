@@ -251,7 +251,6 @@ namespace at_npu
     namespace advanced_index {
       AdvancedIndex::AdvancedIndex(const at::Tensor& src, at::TensorList indices_list)
       {
-        int64_t element_size_bytes = src.element_size();
         int64_t dims_before = 0, dims_after = 0, dims_indexed = 0;
         at::IntArrayRef replacement_shape;
         for (size_t dim = 0; dim < indices_list.size(); dim++) {
@@ -265,7 +264,7 @@ namespace at_npu
             dims_indexed++;
             replacement_shape = indices_list[dim].sizes();
             indexed_sizes.push_back(src.size(dim));
-            indexed_strides.push_back(src.stride(dim) * element_size_bytes);
+            indexed_strides.push_back(src.stride(dim));
           }
         }
 
