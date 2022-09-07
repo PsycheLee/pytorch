@@ -51,7 +51,7 @@ at::Tensor& upsample_nearest1d_out_nocheck(
       self.sizes());
 
   at::Tensor selfOp = self.unsqueeze(2);
-  c10::SmallVector<int64_t, N> outsize = {1, 1, 1, output_size[1]};
+  c10::SmallVector<int64_t, N> outsize = {1, 1, 1, output_size[0]};
   OpCommand cmd;
   cmd.Name("Resize")
       .Input(selfOp)
