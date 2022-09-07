@@ -1,20 +1,16 @@
-/**
- * Copyright (C)  2022-2022. Huawei Technologies Co., Ltd. All rights reserved.
-
- * This program is free software; you can redistribute it and/or modify
- * it under the terms of the Apache License Version 2.0.You may not use this file except in compliance with the License.
-
- * This program is distributed in the hope that it will be useful,
- * but WITHOUT ANY WARRANTY; without even the implied warranty of
- * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the
- * Apache License for more details at
- * http://www.apache.org/licenses/LICENSE-2.0
- *
- * @brief
- *
- * @version 1.0
- *
- */
+// Copyright (c) 2022, Huawei Technologies.All rights reserved.
+//
+// Licensed under the BSD 3-Clause License  (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// https://opensource.org/licenses/BSD-3-Clause
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
@@ -30,29 +26,25 @@ std::tuple<at::Tensor&, at::Tensor&, at::Tensor&,at::Tensor&> unique_with_counts
     at::ScalarType out_idx,
     const bool sorted, 
     const bool return_inverse, 
-    c10::optional<int64_t> dim) {
+    c10::optional<int> dim) {
   at::Tensor selfCopy = self;
   // do half check
   if (self.scalar_type() == at::ScalarType::Half) {
     selfCopy = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
     output = NPUNativeFunctions::npu_dtype_cast(output, at::ScalarType::Float);
   }
-  c10::SmallVector<int64_t, N> output_sync_idx = {0, 3};
   OpCommand cmd;
-  cmd.Sync(output_sync_idx)
-     .Name("UniqueWithCountsExt2")
-     .Input(selfCopy);
-  if (dim.has_value()) {
-    cmd.Input(dim);
-  }
-     cmd.Output(output)
+  cmd.Name("UniqueWithCountsExt2")
+     .Input(selfCopy)
+     .Input(dim)
+     .Output(output)
      .Output(idx)
      .Output(inverse_indices)
      .Output(counts)
      .Attr("return_idx", out_idx)
      .Attr("sorted", sorted)
-     .Attr("return_inverse", return_inverse);
-  cmd.Run();
+     .Attr("return_inverse", return_inverse)
+     .Run();
   if (self.scalar_type() == at::ScalarType::Half) {
     output = NPUNativeFunctions::npu_dtype_cast(output, at::ScalarType::Half);
   }
@@ -64,7 +56,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor,at::Tensor> NPUNativeFunctions::un
     const bool sorted, 
     at::ScalarType out_idx,
     const bool return_inverse, 
-    c10::optional<int64_t> dim) {
+    c10::optional<int> dim) {
   at::Tensor output = (dim.has_value()) ? 
       OpPreparation::ApplyTensor(self) : OpPreparation::ApplyTensor(self, {self.numel()});
   at::Tensor inverse_indices = (dim.has_value()) ? 
@@ -76,7 +68,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor,at::Tensor> NPUNativeFunctions::un
   at::Tensor idx = (dim.has_value()) ? 
       OpPreparation::ApplyTensorWithFormat(self.size(dim.value()), self.options().dtype(at::kLong), ACL_FORMAT_ND) :
       OpPreparation::ApplyTensorWithFormat({self.numel()}, self.options().dtype(at::kLong), ACL_FORMAT_ND);
-  unique_with_counts_ext2_consecutive_out_npu(output, idx,inverse_indices, counts, self, out_idx,sorted,return_inverse, dim);
+  int realDim = dim.has_value() ? dim.value() : 0;
+  unique_with_counts_ext2_consecutive_out_npu(output, idx,inverse_indices, counts, self, out_idx,sorted,return_inverse,realDim);
   return std::tie(output, idx,inverse_indices, counts);
 }
 } // namespace native
