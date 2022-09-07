@@ -26,7 +26,7 @@ std::tuple<at::Tensor&, at::Tensor&, at::Tensor&,at::Tensor&> unique_with_counts
     at::ScalarType out_idx,
     const bool sorted, 
     const bool return_inverse, 
-    c10::optional<int> dim) {
+    const int dim) {
   at::Tensor selfCopy = self;
   // do half check
   if (self.scalar_type() == at::ScalarType::Half) {
