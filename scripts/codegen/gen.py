@@ -109,11 +109,9 @@ def parse_native_yaml(path: str) -> ParsedYaml:
         rs: List[NativeFunction] = []
         bs: Dict[DispatchKey, Dict[OperatorName, BackendMetadata]] = defaultdict(dict)
         for e in es:
-            assert isinstance(e.get('__line__'), int), e
-            loc = Location(path, e['__line__'])
             funcs = e.get('func')
-            with context(lambda: f'in {loc}:\n  {funcs}'):
-                func, m = NativeFunction.from_yaml(e, loc)
+            with context(lambda: f'in {path}:\n  {funcs}'):
+                func, m = NativeFunction.from_yaml(e)
                 rs.append(func)
                 BackendIndex.grow_index(bs, m)
         error_check_native_functions(rs)

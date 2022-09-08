@@ -17,12 +17,10 @@ from statistics import mode
 import warnings
 import logging
 import torch
-from torch.distributed.algorithms.join import Join
-import torch_npu
 from torch.nn.modules._functions import SyncBatchNorm as sync_batch_norm
 from torch_npu.utils.tensor_methods import torch_device_guard
 
-import torch_npu.distributed as dist
+import torch_npu
 
 def npu(self, device=None):
     r"""Moves all model parameters and buffers to the npu.
@@ -127,7 +125,9 @@ def cast_weight(self, device):
             module.v_proj_weight.data = module.v_proj_weight.data.to(device)
             module.v_proj_weight.data = torch_npu.npu_format_cast(module.v_proj_weight.data, 29)
 
-    if device is None or torch_npu.npu.native_device not in str(device):
+    # supported devices list: "npu"(from module.npu), "xla"(from module.to)
+    support_cast_devices = [torch_npu.npu.native_device, torch_npu.npu.npu_device]
+    if device is None or not any(support_cast_device in str(device) for support_cast_device in support_cast_devices):
         return
 
     current_class = self.__class__
