@@ -18,42 +18,41 @@ import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 
-class TestUniqueWithCountsExt2(TestCase):
-    def test_unique_with_counts_ext2(self, device="npu"):
+class TestUniqueDim(TestCase):
+    def test_unique_dim(self, device="npu"):
         shape_format = [
                         [[torch.int32, (2, 3)], 0],
                         [[torch.long, (2, 3)], 1],
                         [[torch.float32, (2, 3)], 0],
                         [[torch.float16, (2, 3)], 1],
-                        [[torch.int32, (2, 3)], None],
-                        [[torch.long, (2, 3)], None],
-                        [[torch.float32, (2, 3)], None],
-                        [[torch.float16, (2, 3)], None]
+                        [[torch.int32, (2, 3)], 0],
+                        [[torch.long, (2, 3)], 0],
+                        [[torch.float32, (2, 3)], 0],
+                        [[torch.float16, (2, 3)], 0]
         ]
         for item in shape_format:
             cpu_input = torch.rand(item[0][1]).random_(0, 3).to(item[0][0])
             npu_input = cpu_input.npu()
             if item[0][0] == torch.float16:
                 cpu_input = cpu_input.float()
-            cpu_output, cpu_idx,cpu_residx, cpu_counts = torch.unique_WithCountsExt2(cpu_input, sorted=True,
-                                                                     out_idx=int,return_inverse=True, dim=item[1])
-            npu_output, npu_idx,cpu_residx, npu_counts = torch.unique_WithCountsExt2(npu_input, sorted=True,
-                                                                     out_idx=int,return_inverse=True, dim=item[1])
+            cpu_output, cpu_residx, cpu_counts = torch.unique_dim(cpu_input,dim=item[1], sorted=True,
+                                                                     return_inverse=True,return_counts=True)
+            npu_output, cpu_residx, npu_counts = torch.unique_dim(npu_input,dim=item[1], sorted=True,
+                                                                     return_inverse=True,return_counts=True)
             if item[0][0] == torch.float16:
                 cpu_output = cpu_output.half()
             self.assertRtolEqual(cpu_output.numpy(), npu_output.cpu().numpy())
-            self.assertRtolEqual(cpu_idx.numpy(), npu_idx.cpu().numpy())
             self.assertRtolEqual(cpu_residx.numpy(), cpu_residx.cpu().numpy())
             self.assertRtolEqual(cpu_counts.numpy(), npu_counts.cpu().numpy())
 
-    def test_unique_with_counts_ext2_case_in_dino(self, device="npu"):
+    def test_unique_dim_case_in_dino(self, device="npu"):
         input_list = [
             torch.tensor([224, 224, 96, 96, 96, 96, 96, 96, 96, 96]),
             torch.tensor([224, 224])
         ]
         for i in input_list:
-            cpu_output, cpu_counts = torch.unique_WithCountsExt2(i, sorted=True, return_inverse=True)
-            npu_output, npu_counts = torch.unique_WithCountsExt2(i.npu(), sorted=True, return_inverse=True)
+            cpu_output, cpu_counts = torch.unique_dim(i, dim=0, sorted=True,return_counts=True)
+            npu_output, npu_counts = torch.unique_dim(i.npu(), dim=0, sorted=True,return_counts=True)
             self.assertRtolEqual(cpu_output.numpy(), npu_output.cpu().numpy())
             self.assertRtolEqual(cpu_counts.numpy(), npu_counts.cpu().numpy())
 
