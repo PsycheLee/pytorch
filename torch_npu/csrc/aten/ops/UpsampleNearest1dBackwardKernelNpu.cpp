@@ -26,17 +26,29 @@ at::Tensor& upsample_nearest1d_backward_out_nocheck(
     at::IntArrayRef input_size,
     c10::optional<double> scales,
     at::Tensor& y) {
+  at::Tensor gradOp = grads.unsqueeze(2);
+  c10::SmallVector<int64_t, 4> origin_size = {input_size[0], input_size[1], 1, input_size[2]};
+  at::Scalar scalesOp;
+  if (scales.has_value()) {
+    scalesOp = scales.value();
+  } else {
+    scalesOp = input_size[0] / output_size[0];
+  }
   OpCommand cmd;
-  cmd.Name("UpsampleNearest1dGrad")
-      .Input(grads)
+  cmd.Name("ResizeGrad")
+      .Input(gradOp)
+      .Input(scalesOp, at::kFloat)
+      .Input(scalesOp, at::kFloat)
+      .Input(origin_size, at::kLong)
       .Output(y)
-      .Attr("output_size", output_size)
-      .Attr("input_size", input_size);
-      if (scales.has_value()) {
-        cmd.Attr("scales", static_cast<float>(scales.value()));
-      }
-      cmd.Run();
-
+      .Attr("coordinate_transformation_mode", (string)"pytorch_half_pixel")
+      .Attr("cubic_coeff_a", (float)-0.75)
+      .Attr("exclude_outside", (int64_t)0)
+      .Attr("cubic_coeff_a", (float)-0.75)
+      .Attr("extrapolation_value", (float)0.0)
+      .Attr("mode", (string)"nearest")
+      .Attr("nearest_mode", (string)"floor")
+      .Run();
    return y;
 }
 
