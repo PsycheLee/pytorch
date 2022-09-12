@@ -18,7 +18,7 @@ namespace at_npu{
 namespace native {
 
  at::Tensor& narrow_copy_out_npu_nocheck(
-     at::Tensor& result,
+         at::Tensor& result,
      const at::Tensor& self,
      int64_t dim,
      int64_t start,
