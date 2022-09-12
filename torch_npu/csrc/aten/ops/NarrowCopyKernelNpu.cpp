@@ -18,11 +18,11 @@ namespace at_npu{
 namespace native {
 
  at::Tensor& narrow_copy_out_npu_nocheck(
-    at::Tensor& result,
-    const at::Tensor& self,
-    int64_t dim,
-    int64_t start,
-    int64_t length) {
+     at::Tensor& result,
+     const at::Tensor& self,
+     int64_t dim,
+     int64_t start,
+     int64_t length) {
   int64_t dim_len = self.dim();
 
   TORCH_CHECK(dim_len > 0, "narrow() cannot be applied to a 0-dim tensor.");
@@ -30,8 +30,7 @@ namespace native {
   int64_t min = -dim_len;
   int64_t max = dim_len - 1;
  
-  TORCH_CHECK(dim>=min&&dim<=max,
-  "Dimension out of range (expected to be in range)");     
+  TORCH_CHECK(dim>=min&&dim<=max, "Dimension out of range (expected to be in range)");     
   
   if (dim < 0) {
     dim += dim_len;
@@ -69,25 +68,25 @@ namespace native {
   return result;
 }
  at::Tensor NPUNativeFunctions::narrow_copy(
-    const at::Tensor& self,
-    int64_t dim,
-    int64_t start,
-    int64_t length){
+     const at::Tensor& self,
+     int64_t dim,
+     int64_t start,
+     int64_t length){
     at::Tensor result=OpPreparation::ApplyTensor(self);
     narrow_copy_out_npu_nocheck(result,self,dim,start,length);
     return result.clone(at::MemoryFormat::Contiguous);
 }
 
  at::Tensor& NPUNativeFunctions::narrow_copy_out(
-    const at::Tensor& self,
-    int64_t dim,
-    int64_t start,
-    int64_t length,
-    at::Tensor& result){
+     const at::Tensor& self,
+     int64_t dim,
+     int64_t start,
+     int64_t length,
+     at::Tensor& result){
     OpPreparation::CheckOut(
-      {self},
-      result,
-      self);
+        {self},
+        result,
+        self);
     narrow_copy_out_npu_nocheck(result,self,dim,start,length);
     return result;
 }
