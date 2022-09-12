@@ -14,12 +14,12 @@
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-namespace at {
+namespace at_npu{
 namespace native {
-using namespace at::native::npu;
 
-Tensor narrow_copy_npu(
-    const Tensor& self,
+ at::Tensor& narrow_copy_out_npu_nocheck(
+    at::Tensor& result,
+    const at::Tensor& self,
     int64_t dim,
     int64_t start,
     int64_t length) {
@@ -29,32 +29,34 @@ Tensor narrow_copy_npu(
 
   int64_t min = -dim_len;
   int64_t max = dim_len - 1;
-  if (dim < min || dim > max) {
-    AT_INDEX_ERROR(
-        "Dimension out of range (expected to be in range of [",
-        min, ", ", max, "], but got ", dim, ")");
-  }
+ 
+  TORCH_CHECK(dim>=min&&dim<=max,
+  "Dimension out of range (expected to be in range)");     
+  
   if (dim < 0) {
     dim += dim_len;
   }
 
   auto cur_size = self.size(dim);
   if (start != cur_size) {  // start being the end is valid, but not a valid dim specification.
-    start = maybe_wrap_dim(start, cur_size);
+    start = c10::maybe_wrap_dim(start, cur_size);
   }
   TORCH_CHECK(length >= 0 && start <= cur_size - length,
       "start (", start, ") + length (", length, ") exceeds dimension size (", cur_size, ").");
-
-  SmallVector<int64_t, SIZE> outputSize;
+   
+  const int SIZE = 8;
+  const int N=32;
+  
+  c10::SmallVector<int64_t, SIZE> outputSize;
   outputSize = input_same_output_size(self);
   outputSize[dim] = length;
 
-  Tensor result = OpPreparation::ApplyTensor(self, outputSize);
+  result = OpPreparation::ApplyTensor(self, outputSize);
 
-  SmallVector<int64_t, N> offsetList(self.dim(), 0);
+  c10::SmallVector<int64_t, N> offsetList(self.dim(), 0);
   offsetList[dim] = start;
 
-  SmallVector<int64_t, N> sizeList(self.dim(), -1);
+  c10::SmallVector<int64_t, N> sizeList(self.dim(), -1);
   sizeList[dim] = length;
 
   OpCommand cmd;
@@ -64,7 +66,30 @@ Tensor narrow_copy_npu(
       .Input(sizeList)
       .Output(result)
       .Run();
-  return result.clone(at::MemoryFormat::Contiguous);
+  return result;
+}
+ at::Tensor NPUNativeFunctions::narrow_copy(
+    const at::Tensor& self,
+    int64_t dim,
+    int64_t start,
+    int64_t length){
+    at::Tensor result=OpPreparation::ApplyTensor(self);
+    narrow_copy_out_npu_nocheck(result,self,dim,start,length);
+    return result.clone(at::MemoryFormat::Contiguous);
+}
+
+ at::Tensor& NPUNativeFunctions::narrow_copy_out(
+    const at::Tensor& self,
+    int64_t dim,
+    int64_t start,
+    int64_t length,
+    at::Tensor& result){
+    OpPreparation::CheckOut(
+      {self},
+      result,
+      self);
+    narrow_copy_out_npu_nocheck(result,self,dim,start,length);
+    return result;
 }
 
 } // namespace native
