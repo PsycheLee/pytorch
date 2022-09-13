@@ -37,6 +37,7 @@ namespace at_npu
         selfCopy = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
         y = NPUNativeFunctions::npu_dtype_cast(y, at::ScalarType::Float);
       }
+      int a=0;
       OpCommand cmd;
       cmd.Name("UniqueWithCountsExt2")
           .Input(selfCopy)
@@ -45,7 +46,6 @@ namespace at_npu
           .Output(yOutputSize)
           .Output(yInverse)
           .Output(yCounts)
-          .Attr("return_idx", "DT_INT64")
           .Attr("sorted", sorted)
           .Attr("return_inverse", return_inverse)
           .Run();
@@ -80,7 +80,7 @@ namespace at_npu
         selfCopy = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
       }
       at::Tensor y = OpPreparation::ApplyTensor(selfCopy, std::get<0>(outputSizes));
-      at::Tensor yOutputSize = OpPreparation::ApplyTensorWithFormat(std::get<1>(outputSizes), self.options().dtype(at::kLong), ACL_FORMAT_ND);
+      at::Tensor yOutputSize = OpPreparation::ApplyTensorWithFormat(std::get<1>(outputSizes), self.options().dtype(at::kInt), ACL_FORMAT_ND);
       at::Tensor yInverse = OpPreparation::ApplyTensorWithFormat(std::get<2>(outputSizes), self.options().dtype(at::kLong), ACL_FORMAT_ND);
       at::Tensor yCounts = OpPreparation::ApplyTensorWithFormat(std::get<0>(outputSizes), self.options().dtype(at::kLong), ACL_FORMAT_ND);
       unique_dim_out_npu(y, dim, yOutputSize, yInverse, yCounts, selfCopy, sorted, return_inverse, return_counts);
