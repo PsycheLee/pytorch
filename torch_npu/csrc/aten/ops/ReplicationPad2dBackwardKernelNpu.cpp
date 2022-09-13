@@ -23,7 +23,7 @@ at::Tensor& replication_pad2d_backward_out_npu_nocheck(
     const at::Tensor& gradOutput,
     const at::Tensor& input,
     at::IntArrayRef padding) {
-  if (input.scalar_type() == at::ScalarType::Half) {
+  if (input.dtype() == at::ScalarType::Half) {
     c10::SmallVector<int64_t, N> vectorInt;
     c10::SmallVector<int64_t, N> paddingsVector = array_to_small_vector(padding);
     paddingsVector.resize(2 * input.dim(), 0);
