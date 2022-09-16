@@ -21,22 +21,35 @@
 namespace at_npu {
 namespace native {
 at::Tensor& upsample_nearest1d_backward_out_nocheck(
-    const at::Tensor& grads,
+    const at::Tensor& grad_output,
     at::IntArrayRef output_size,
     at::IntArrayRef input_size,
     c10::optional<double> scales,
     at::Tensor& y) {
-  OpCommand cmd;
-  cmd.Name("UpsampleNearest1dGrad")
-      .Input(grads)
-      .Output(y)
-      .Attr("output_size", output_size)
-      .Attr("input_size", input_size);
-      if (scales.has_value()) {
-        cmd.Attr("scales", static_cast<float>(scales.value()));
-      }
-      cmd.Run();
+  at::Tensor gradOp = grad_output.unsqueeze(2);
+  c10::SmallVector<int64_t, 4> origin_size = {input_size[0], input_size[1], 1, input_size[2]};
+  at::Scalar scalesOp;
+  if (scales.has_value()) {
+    scalesOp = scales.value();
+  } else {
+    scalesOp = input_size[0] / output_size[0];
+  }
 
+  OpCommand cmd;
+  cmd.Name("ResizeGrad")
+      .Input(gradOp)
+      .Input(scalesOp, at::kFloat)
+      .Input(scalesOp, at::kFloat)
+      .Input(origin_size, at::kLong)
+      .Output(y)
+      .Attr("coordinate_transformation_mode", (string)"pytorch_half_pixel")
+      .Attr("cubic_coeff_a", (float)-0.75)
+      .Attr("exclude_outside", (int64_t)0)
+      .Attr("cubic_coeff_a", (float)-0.75)
+      .Attr("extrapolation_value", (float)0.0)
+      .Attr("mode", (string)"nearest")
+      .Attr("nearest_mode", (string)"floor")
+      .Run();
    return y;
 }
 
@@ -46,26 +59,20 @@ at::Tensor& NPUNativeFunctions::upsample_nearest1d_backward_out(
     at::IntArrayRef input_size,
     c10::optional<double> scales,
     at::Tensor& y) {
-  at::Tensor grads = grad_output;
-  if (grad_output.scalar_type() != at::ScalarType::Float) {
-    grads = grad_output.to(at::kFloat);
-  }
-
   OpPreparation::CheckOut(
       {grad_output},
       y,
       CalcuOpUtil::get_tensor_npu_format(grad_output),
-      grads.scalar_type(),
+      grad_output.scalar_type(),
       input_size);
 
   if (!NpuUtils::check_match(&y)) {
     at::Tensor contiguousResult = NpuUtils::format_contiguous(y);
-    upsample_nearest1d_backward_out_nocheck(grads, output_size, input_size, scales, contiguousResult);
+    upsample_nearest1d_backward_out_nocheck(grad_output, output_size, input_size, scales, contiguousResult);
     NpuUtils::format_fresh_view(y, contiguousResult);
   } else {
-    upsample_nearest1d_backward_out_nocheck(grads, output_size, input_size, scales, y);
+    upsample_nearest1d_backward_out_nocheck(grad_output, output_size, input_size, scales, y);
   }
-
    return y;
 }
 
@@ -76,12 +83,9 @@ at::Tensor NPUNativeFunctions::upsample_nearest1d_backward(
     c10::optional<at::ArrayRef<double>> scale_factors) {
   auto osize = CalcuOpUtil::compute_output_size(input_size, output_size, scale_factors);
   auto scales_w = CalcuOpUtil::get_scale_value(scale_factors, 0);
-  at::Tensor grads = grad_output;
-  if (grad_output.scalar_type() != at::ScalarType::Float) {
-    grads = grad_output.to(at::kFloat);
-  }
-  at::Tensor grad_input = OpPreparation::ApplyTensor(input_size, grads.options(), grad_output);
-  upsample_nearest1d_backward_out_nocheck(grads, osize, input_size, scales_w, grad_input);
+  at::Tensor grad_input = OpPreparation::ApplyTensor(input_size, grad_output.options(), grad_output);
+
+  upsample_nearest1d_backward_out_nocheck(grad_output, osize, input_size, scales_w, grad_input);
   return grad_input;
 }
 
@@ -90,15 +94,9 @@ at::Tensor NPUNativeFunctions::upsample_nearest1d_backward(
     at::IntArrayRef output_size,
     at::IntArrayRef input_size,
     c10::optional<double> scales) {
-  at::Tensor grads = grad_output;
-  if (grad_output.scalar_type() != at::ScalarType::Float) {
-    grads = grad_output.to(at::kFloat);
-  }
-
-  at::Tensor grad_input = OpPreparation::ApplyTensor(input_size, grads.options(), grad_output);
-
+  at::Tensor grad_input = OpPreparation::ApplyTensor(input_size, grad_output.options(), grad_output);
   upsample_nearest1d_backward_out_nocheck(
-      grads, output_size, input_size, scales, grad_input);
+      grad_output, output_size, input_size, scales, grad_input);
   return grad_input;
 }
 } // namespace native
