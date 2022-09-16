@@ -672,7 +672,14 @@ X86_64架构推荐使用：Atlas800-9010+Intel Platinum8260+Ascend910+NVMe 3.2T+
 
 准备数据集并上传到运行环境的目录下，例如：/home/data/resnet50/imagenet。
 
-**执行命令 ** <a name="命令"></a>
+**执行命令** <a name="命令"></a>
+
+配置环境变量
+
+```
+source Ascend-cann-toolkit安装目录/Ascend-toolkit/set_env.sh  #CANN软件环境变量
+source Pytorch安装目录/env.sh                                 #PyTorch环境变量
+```
 
 单卡训练:
 
@@ -918,12 +925,14 @@ Ascend平台提供了脚本转换工具使用户能通过命令行方式将训�
 </tr>
 </tbody>
 </table>
+
+
 **执行转换**<a name="zh-cn_topic_0000001086713630_section163061458103913"></a>
 
 1.  进入脚本转换工具所在路径。
 
     ```
-    cd Ascend-cann-toolkit安装目录/ascend-toolkit/{version}/{arch}-linux/toolkit/tools/ms_fmk_transplt
+    cd Ascend-cann-toolkit安装目录/ascend-toolkit/{version}/tools/ms_fmk_transplt
     ```
 
 2.  执行脚本转换工具。
@@ -1334,21 +1343,20 @@ Pytorch1.8.1版本的AMP，类似于Apex AMP的O1模式（动态 loss scale）�
 
 ### 模型训练
 
-训练脚本迁移完成后，需要参见[《PyTorch安装指南》](https://gitee.com/ascend/pytorch/blob/v1.8.1-3.0.rc2/docs/zh/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97.md)设置环境变量，然后执行**python3** _xxx_进行模型训练。具体样例请参考[命令执行](#命令)。
+训练脚本迁移完成后，然后执行**python3** _xxx_进行模型训练。具体样例请参考[命令执行](#命令)。
 
 >![](public_sys-resources/icon-note.gif) **说明：** 
 >执行“python3 xxx“命令时，须将python3软链接到与当前pytorch适配版本的python安装路径。
 
-### 性能调优和分析
+## 性能调优和分析
 
-
-<h3 id="前提条件md">前提条件</h3>
+### 前提条件
 
 1.  参见[模型调优样例](#模型调优样例)改造开源代码，使模型能够正常运行，包括数据预处理，前向计算，loss计算，混合精度，反向计算，参数更新等。
 2.  模型迁移阶段优先关注模型是否能跑通，现有算子是否能满足，如果遇到不满足的算子需参见[《PyTorch算子开发指南》](https://gitee.com/ascend/pytorch/blob/v1.8.1-3.0.rc2/docs/zh/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97.md)进行算子适配开发。
 3.  优先打通单卡功能，再打通多卡功能。
 
-<h3 id="调测过程md">调测过程</h3>
+### 调测过程
 
 -   ### [总体思路](#总体思路)
 
@@ -1356,9 +1364,9 @@ Pytorch1.8.1版本的AMP，类似于Apex AMP的O1模式（动态 loss scale）�
 
 -   ### [训练过程性能优化](#训练过程性能优化)  
 
-#### 总体思路<a name="总体思路"></a>
+### 总体思路<a name="总体思路"></a>
 
-1.  通过训练执行结果，判断吞吐量指标是否达到预期要求。
+1.  通过训练执行结果，判断吞吐量（系统在单位时间内处理请求的数量）指标是否达到预期要求。
 2.  当性能指标不达标时，需要找出制约性能瓶颈的原因，主要为以下几个方面：
     -   算子瓶颈，模型中某些算子（包括拷贝/格式转换原因）执行慢。
     -   编译瓶颈，由于shape或属性不断变化造成反复编译。
@@ -1370,15 +1378,27 @@ Pytorch1.8.1版本的AMP，类似于Apex AMP的O1模式（动态 loss scale）�
 对于上述最后一项因数据集加载或者预处理流程带来的性能瓶颈，一般通过修改服务器的配置、对于数据集为视频图像类可以安装高性能Pillow和OpenCV库进行优化，详细步骤查看[host侧性能优化](#host侧性能优化)；
 而对于算子和编译造成瓶颈，请参考[Profiling数据采集](#Profiling数据采集)。同时，也可以采集算子OP_INFO，查看模型中所有调用的算子信息，通过调用顺序和调用关系可以定位是否因格式导致插入了多余的transdata导致的性能瓶颈，transdata主要用于数据类型和格式转换。
 
-#### Profiling数据采集<a name="Profiling数据采集"></a>
+### Profiling数据采集<a name="Profiling数据采集"></a>
 
-当模型训练过程中吞吐量指标不达标时，可以通过采集训练过程中的profiling数据，分析哪个环节、哪个算子导致的性能消耗。基于NPU的pytorch在模型训练时，算子典型的执行流程是，算子通过pytorch框架多次分发后，调用ACL接口，然后在CANN层经过编译、GE/FE等模块的处理后，最终在NPU上计算执行，整个流程和调用栈较深。在ACL接口之前，调用栈和流程都是pytorch框架内，而在ACL接口之后，所有的流程全部在CANN内（基础软件包，通过so方式调用）。因此针对这一系列的流程，我们提供了三种不同层次的profiling方式，可以侧重记录不同层面的性能数据，分别是pytorch profiling、cann profiling和E2E profling。pytorch profiling功能是继承自原生pytorch的功能，主要记录了pytorch框架层面的算子在多次分发中调用栈的耗时信息，而对于算子在CANN内的流程，只能作为一整块展示，无法详细展示内部流程。cann profiling则是仅针对cann层内算子执行流程来记录性能信息，主要功能是分析算子在NPU设备上的执行性能，可以清晰看出算子在不同shape/format下耗时信息；而E2E profiling则将pytorch层面和CANN层面的性能数据结合起来，可以端到端地分析模型性能瓶颈所在，其展示的性能数据分模块展示，其在pytorch层面的数据与pytorch profiling的数据基本一致，而在CANN 层面展示的数据分为GE/ACL/RunTime/AI CPU/Device等多个模块，可以从整体上分析模型性能瓶颈。三种profiling的关系如下图所示，注意E2E profiling并不完全为pytorch和cann profiling的叠加。采集算子OP_INFO则是通过日志信息，获取模型中所有调用到的算子信息，一般用于确认模型中是否有插入多余的transdata（主要用于数据类型和格式转换）。
+​		当模型训练过程中吞吐量指标不达标时，可以通过采集训练过程中的profiling数据，分析哪个环节、哪个算子导致的性能消耗。基于NPU的pytorch在模型训练时，算子典型的执行流程是，算子通过pytorch框架多次分发后，调用ACL接口，然后在CANN层经过编译、GE/FE等模块的处理后，最终在NPU上计算执行，整个流程和调用栈较深。在ACL接口之前，调用栈和流程都是pytorch框架内，而在ACL接口之后，所有的流程全部在CANN内（基础软件包，通过so方式调用）。
+
+​		因此针对这一系列的流程，我们提供了三种不同层次的profiling方式，可以侧重记录不同层面的性能数据，分别是pytorch profiling、cann profiling和E2E profling：
+
+- pytorch profiling功能是继承自原生pytorch的功能，主要记录了pytorch框架层面的算子在多次分发中调用栈的耗时信息，而对于算子在CANN内的流程，只能作为一整块展示，无法详细展示内部流程。
+
+- cann profiling则是仅针对cann层内算子执行流程来记录性能信息，主要功能是分析算子在NPU设备上的执行性能，可以清晰看出算子在不同shape/format下耗时信息；
+
+- E2E profiling则将pytorch层面和CANN层面的性能数据结合起来，可以端到端地分析模型性能瓶颈所在，其展示的性能数据分模块展示，其在pytorch层面的数据与pytorch profiling的数据基本一致，而在CANN 层面展示的数据分为GE/ACL/RunTime/AI CPU/Device等多个模块，可以从整体上分析模型性能瓶颈。
+
+​		三种profiling的关系如下图所示，注意E2E profiling并不完全为pytorch和cann profiling的叠加。
 
 ![](figures/profiler.png)
 
+采集算子OP_INFO则是通过日志信息，获取模型中所有调用到的算子信息，一般用于确认模型中是否有插入多余的transdata（主要用于数据类型和格式转换）。
+
 下面介绍如何在模型中采集三种profiling类型的数据和采集算子OP_INFO。
 
-**PyTorch Profiling数据采集**
+###### PyTorch Profiling数据采集
 
   1. 获取chrome\_trace文件。
 
@@ -1388,7 +1408,7 @@ Pytorch1.8.1版本的AMP，类似于Apex AMP的O1模式（动态 loss scale）�
      # 使用ascend-pytorch适配的profile接口，即可获得，推荐只运行一个step
      with torch.autograd.profiler.profile(use_npu=True) as prof:
          out = model(input_tensor)
-     	     loss=loss_func(out)
+     	loss=loss_func(out)
          loss.backward()
          optimizer.zero_grad()
          optimizer.step()
@@ -1454,7 +1474,7 @@ Pytorch1.8.1版本的AMP，类似于Apex AMP的O1模式（动态 loss scale）�
 
         在Chrome浏览器中打开chrome\_trace结果文件，可查看简洁的算子性能信息。
 
-**CANN Profiling数据采集**
+###### CANN Profiling数据采集
 
   1.  获取性能数据文件。
 
@@ -1473,7 +1493,7 @@ Pytorch1.8.1版本的AMP，类似于Apex AMP的O1模式（动态 loss scale）�
 
   2.  解析性能数据文件。
 
-      请参见[《开发工具》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/devtools/auxiliarydevtool/atlasprofiling_16_0003.html)中“Profiling工具>高级功能（所有性能调优方式和采集项）>数据解析与导出”章节。
+      请参见[《开发工具》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/devtools/auxiliarydevtool/atlasprofiling_16_0003.html)中“Profiling工具>高级功能>数据解析与导出”章节。
 
 
   3. 高级用法
@@ -1495,7 +1515,7 @@ Pytorch1.8.1版本的AMP，类似于Apex AMP的O1模式（动态 loss scale）�
                  torch_npu.npu.prof_finalize()
      ```
 
- **E2E profiling数据采集**
+######  E2E profiling数据采集
 
 1. 获取性能数据文件
 
@@ -1566,7 +1586,7 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
 # ACL_PROF_AICORE_METRICS：表示采集AI Core性能指标数据，aicore_metrics入参处配置的性能指标采集项才有效，默认为True
 
 
-# ACL_PROF_AICPU：0x0008，集AI CPU任务的开始、结束轨迹数据，默认为True 
+# ACL_PROF_AICPU：0x0008，采集AI CPU任务的开始、结束轨迹数据，默认为True 
 
 # ACL_PROF_L2CACHE：表示采集L2 Cache数据，该数据会导致prof结果膨胀，默认False
 
@@ -1590,74 +1610,82 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
 
 ```
 
-获取算子信息OP\_INFO
+
+
+###### 获取算子信息OP\_INFO
 
 网络模型最终是以OP执行的，通过OPInfo日志，我们可以获取实际执行时的算子及其属性。通过get\_ascend\_op\_info.py脚本获取。
 
-1.  编写get\_ascend\_op\_info.py脚本获取算子信息，脚本内容如下。
+1. 编写get\_ascend\_op\_info.py脚本获取算子信息，脚本内容如下。
 
-    ```
-    # -*- coding: utf-8 -*-
-    """用于导出OPINFO
-    """
-    import os
-    import sys
-    import argparse
-    
-    def func(host_log_folder):
-        """
-        :param host_log_folder: where host_log_folder addr is.
-        :return:
-        """
-        host_log_files = os.listdir(host_log_folder)
-        result = {}
-    
-        for host_log in host_log_files:
-            if not host_log.endswith('.log') or host_log.endswith('.out'):
-                continue
-            with open(os.path.join(host_log_folder, host_log), 'r')as f:
-                host_log_lines = f.readlines()
-                for line in host_log_lines:
-                    if line.startswith('[INFO] ASCENDCL') and "aclopCompile::aclOp" in line:
-                        op_info = line.split('OpType: ')[1][:-2]
-                        op_type = op_info.split(',')[0]
-                        op_param = op_info[len(op_type) + 2:]
-                        if op_type not in result.keys():
-                            result[op_type] = [op_param]
-                        else:
-                            result[op_type].append(op_param)
-    
-        with open('ascend_op_info_summary.txt', 'w')as f:
-            for k, v in result.items():
-                v_set = set(v)
-                for info in v_set:
-                    f.write(k + " " + info + "\n")
-    
-    if __name__ == "__main__":
-        parser = argparse.ArgumentParser(description='trans the log')
-        parser.add_argument('--host_log_folder', default="./",
-                            help="input the dir name, trans the current dir with default")
-        ags = parser.parse_args()
-        func(ags.host_log_folder)
-    ```
+   ```
+   # -*- coding: utf-8 -*-
+   """用于导出OPINFO
+   """
+   import os
+   import sys
+   import argparse
+   
+   def func(host_log_folder):
+       """
+       :param host_log_folder: where host_log_folder addr is.
+       :return:
+       """
+       host_log_files = os.listdir(host_log_folder)
+       result = {}
+   
+       for host_log in host_log_files:
+           if not host_log.endswith('.log') or host_log.endswith('.out'):
+               continue
+           with open(os.path.join(host_log_folder, host_log), 'r')as f:
+               host_log_lines = f.readlines()
+               for line in host_log_lines:
+                   if line.startswith('[INFO] ASCENDCL') and "aclopCompile::aclOp" in line:
+                       op_info = line.split('OpType: ')[1][:-2]
+                       op_type = op_info.split(',')[0]
+                       op_param = op_info[len(op_type) + 2:]
+                       if op_type not in result.keys():
+                           result[op_type] = [op_param]
+                       else:
+                           result[op_type].append(op_param)
+   
+       with open('ascend_op_info_summary.txt', 'w')as f:
+           for k, v in result.items():
+               v_set = set(v)
+               for info in v_set:
+                   f.write(k + " " + info + "\n")
+   
+   if __name__ == "__main__":
+       parser = argparse.ArgumentParser(description='trans the log')
+       parser.add_argument('--host_log_folder', default="./",
+                           help="input the dir name, trans the current dir with default")
+       ags = parser.parse_args()
+       func(ags.host_log_folder)
+   ```
 
-2.  设置环境变量，将host日志打屏。
+2. 设置环境变量，将host日志打屏。
 
-    ```
-    export ASCEND_SLOG_PRINT_TO_STDOUT=1
-    ```
+   ```
+   export ASCEND_SLOG_PRINT_TO_STDOUT=1
+   ```
 
-3.  设置日志级别为info，参考[《故障管理》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/troublemanagement/logreference/logreference_0001.html)中“日志参考>日志操作”章节设置日志级别。
-4.  执行训练脚本，进行模型训练，训练完成后获取host侧日志，默认位置为$HOME/ascend/log/plog目录下，$HOME表示Host侧用户根目录。
-5.  解析host侧日志会在当前目录下得到OPInfo信息ascend\_op\_info\_summary.txt。
+3. 设置日志级别为info，详细日志内容修改参考[《故障管理》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/troublemanagement/logreference/logreference_0001.html)中“日志参考>日志操作”章节设置日志级别。
 
-    ```
-    python3 get_ascend_op_info.py --host_log_folder $HOME/ascend/log/plog
-    ```
+   ```
+   export ASCEND_GLOBAL_LOG_LEVEL=1
+   ```
 
-6.  分析TaskInfo中额外的task，尤其关注transdata。
+4. 执行训练脚本，进行模型训练，训练完成后获取host侧日志，默认位置为$HOME/ascend/log/plog目录下，$HOME表示Host侧用户根目录。
 
-#### host侧性能优化
+5. 解析host侧日志会在当前目录下得到OPInfo信息ascend\_op\_info\_summary.txt。
+
+   ```
+   python3 get_ascend_op_info.py --host_log_folder $HOME/ascend/log/plog
+   ```
+
+6. 分析TaskInfo中额外的task，尤其关注transdata。
+
+### host侧性能优化
 
 -   [修改CPU性能模式（X86服务器）](#修改CPU性能模式X86服务器)
 
@@ -1867,7 +1895,7 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
 1.  获取源码：[获取地址](https://opencv.org/releases/)。
 2.  安装指导：[获取地址](https://docs.opencv.org/3.4.10/d7/d9f/tutorial_linux_install.html)。
 
-#### 训练过程性能优化<a name="训练过程性能优化"></a>
+### 训练过程性能优化<a name="训练过程性能优化"></a>
 
 **算子瓶颈优化**<a name="section8727652134111"></a>
 
@@ -1911,26 +1939,14 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
     -   优化算子编译配置请参见[编译选项设置](#编译选项设置)。
 
 
-## 亲和库
 
+### AOE调优工具使用说明
 
-<h4 id="来源介绍md">来源介绍</h4>
-
-针对公版模型中常见的网络结构和函数，我们针对性地对其进行了优化，使得运算性能大幅度提升，同时，将其集成到Pytorch框架中，便于模型性能调优中使用。
-
-<h4 id="功能介绍-1md">功能介绍</h4>
-
-亲和库详细说明请参见[《PyTorch API 支持清单》](https://gitee.com/ascend/pytorch/blob/v1.8.1-3.0.rc2/docs/zh/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95.md)中”亲和库“章节。
->![](public_sys-resources/icon-note.gif) **说明：** 
->该部分调优内容会随着版本不断增强和更新，请以实际PyTorch版本中对应路径下的内容为准。
-
-## AOE调优工具使用说明
-
-### AOE调优工具介绍
+#### AOE调优工具介绍
 
 对于NPU设备，算子输入参数的信息（shape/format等）会影响算子的性能，进而影响模型整体性能。为了使模型获得更良好的性能，可以将模型中所有的算子的输入参数信息获取至本地进行分析（dump），然后将每个算子在NPU上运行，调整算子运行时的策略，确定性能最佳的策略。以上这个过程称为调优，AOE工具则实现了这样的调优功能，可以用于提升模型的性能。
 
-### AOE调优工具使用
+#### AOE调优工具使用
 
 1. dump算子信息至本地。
 
@@ -1984,16 +2000,30 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
 
      调优完成后，结果会保存在TUNE_BANK_PATH环境变量中指定的/<soc_version>/目录，若不设置则默认保存在/{HOME}/Ascend/latest/data/aoe/custom/op/<soc_version>目录下；root用户则保存在/root/Ascend/latest/data/aoe/custom/op/<soc_version>。soc_version表示芯片类型，如Ascend910A。
 
-### 注意事项
+#### 注意事项
 
 1. 目前仅支持静态算子，动态算子暂不支持。
 2. dump算子信息时，目前无法对算子信息去重，且仅需执行一个step，否则会导致调优时间过长。
 3. 建议使用1P脚本进行dump图，多P会存在dump覆盖的问题。
 4. 使用前需关闭profiling工具，否则会影响模型性能。
 
-### 性能验证
+#### 性能验证
 
 调优完成后，还原代码修改，运行模型，验证模型/算子性能是否提高。
+
+## 亲和库
+
+
+<h4 id="来源介绍md">来源介绍</h4>
+
+针对公版模型中常见的网络结构和函数，我们针对性地对其进行了优化，使得运算性能大幅度提升，同时，将其集成到Pytorch框架中，便于模型性能调优中使用。
+
+<h4 id="功能介绍-1md">功能介绍</h4>
+
+亲和库详细说明请参见[《PyTorch API 支持清单》](https://gitee.com/ascend/pytorch/blob/v1.8.1-3.0.rc2/docs/zh/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95.md)中”亲和库“章节。
+
+>![](public_sys-resources/icon-note.gif) **说明：** 
+>该部分调优内容会随着版本不断增强和更新，请以实际PyTorch版本中对应路径下的内容为准。
 
 ## 精度调测
 
@@ -2009,7 +2039,7 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
 
 -   **[精度调优方法](#精度调优方法)**  
 
-#### 总体思路
+### 总体思路
 
 精度问题排查需要找出是哪一步出现的问题，主要以下几个方面：
 
@@ -2041,7 +2071,7 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
 
     -   解决方案：建议联系华为方支撑人员，提供稳定复现的单P和多P脚本。
 
-#### 精度调优方法
+### 精度调优方法
 
 模型出现精度问题一般有：因算子溢出导致的训练loss不收敛或者精度不达标问题，整个网络训练引起的性能不达标问题。用户可通过单算子溢出检测和整网调测适度解决模型精度不达标问题。
 
@@ -3298,19 +3328,19 @@ torch_npu.npu.finalize_dump()
 
     **export ASCEND\_GLOBAL\_EVENT\_ENABLE=0**
 
-6.  设置是否开启PTCopy。
+6.  设置是否开启PTCopy算子模式，加速转连续及copy过程。
 
     **export PTCOPY\_ENABLE=1**
 
-7.  设置是否开启combined标志。
+7.  设置是否开启combined标志，用于优化非连续两个算子组合类场景。
 
     **export COMBINED\_ENABLE=1**
 
-8.  设置特殊场景是否需要重新编译,不需要修改。
+8.  设置特殊场景是否需要重新编译，不需要修改。
 
     **export DYNAMIC\_OP="ADD\#MUL"**
 
-9.  HCCL白名单开关。
+9.  HCCL白名单开关，配置在使用HCCL时是否关闭通信白名单，1关闭，0开启，缺省值为0。
 
     **export HCCL\_WHITELIST\_DISABLE=1**
 
@@ -3655,7 +3685,11 @@ if __name__ == "__main__":
 
 **处理方法**<a name="section8970834202112"></a>
 
-将hccl模块的路径添加到环境变量中，一般情况下hccl库文件路径为安装包下的.../fwkacllib/python/site-packages/hccl。
+执行以下命令
+
+```
+source Ascend-cann-toolkit安装目录/Ascend-toolkit/set_env.sh  
+```
 
 <h4 id="在模型运行时遇到报错-RuntimeError-Initializemd">在模型运行时遇到报错“RuntimeError: Initialize.”</h4>
 
