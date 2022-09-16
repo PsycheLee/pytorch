@@ -40,33 +40,33 @@ at::Tensor& NPUNativeFunctions::nll_loss_backward_out(
 
   if (ignore_index >= 0 && ignore_index < self.size(-1)) {
     at::Tensor zero = at::zeros(1, self.options());
-    if (c10_npu::NpuRunMode::IsGraphMode()) {
-      auto ignore_tensor = weight_tensor
-          .view({-1})
-          .slice(0, ignore_index, ignore_index + 1, 1);
-      ignore_tensor.copy_(zero);
-    } else {
-      CalcuOpUtil::AclrtMemcpyAsync(
-          {weight_tensor, ignore_index},
-          weight_tensor.itemsize(),
-          {zero, 0},
-          weight_tensor.itemsize(),
-          ACL_MEMCPY_DEVICE_TO_DEVICE);
-    }
+    CalcuOpUtil::AclrtMemcpyAsync(
+        {weight_tensor, ignore_index},
+        weight_tensor.itemsize(),
+        {zero, 0},
+        weight_tensor.itemsize(),
+        ACL_MEMCPY_DEVICE_TO_DEVICE);
   }
 
   string reductionStr = CalcuOpUtil::get_reduction_str(reduction);
 
+  at::Tensor targetCast = target;
   auto scalar_type = target.scalar_type();
-  TORCH_CHECK(scalar_type == at::kLong || scalar_type == at::kInt, 
-      "Expected object of scalar type ", at::kLong, " or ", at::kInt, " but got scalar type ", scalar_type,
-      " for argument 'target'  in call to nll_loss_backward");
+  if (scalar_type == at::kLong) {
+    targetCast = target.to(at::kInt);
+  }  else if (scalar_type == at::kInt) {
+    ;
+  }
+  else {
+    AT_ERROR("Expected object of scalar type ", at::kLong, " or ", at::kInt, " but got scalar type ", scalar_type,
+        " for argument 'target'  in call to nll_loss_backward");
+  }
 
   OpCommand cmd;
   cmd.Name("NLLLossGrad")
       .Input(self)
       .Input(grad_output)
-      .Input(target)
+      .Input(targetCast)
       .Input(weight_tensor)
       .Input(total_weight)
       .Output(grad_input)
