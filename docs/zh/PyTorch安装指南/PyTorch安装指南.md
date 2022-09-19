@@ -28,12 +28,12 @@
 
 yum install -y  patch zlib-devel libffi-devel openssl-devel libjpeg-turbo-devel gcc-c++ sqlite-devel dos2unix openblas git dos2unix
 
-yum install -y gcc==7.3.0 cmake==3.12.0
+yum install -y gcc==7.5.0 cmake==3.12.0
 
 ## Ubuntu
 
 apt-get install -y patch g++ make build-essential libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev wget curl llvm libncurses5-dev libncursesw5-dev xz-utils tk-dev libffi-dev liblzma-dev m4 dos2unix libopenblas-dev git dos2unix
-apt-get install -y gcc==7.3.0 cmake==3.12.0
+apt-get install -y gcc==7.5.0 cmake==3.12.0
 
 
 
@@ -305,7 +305,7 @@ pip3 install --upgrade te-0.4.0-py3-none-any.whl
 
 以下步骤请在root用户下执行。
 
-1. 下载gcc-7.3.0.tar.gz，下载地址为[https://mirrors.tuna.tsinghua.edu.cn/gnu/gcc/gcc-7.3.0/gcc-7.3.0.tar.gz](https://mirrors.tuna.tsinghua.edu.cn/gnu/gcc/gcc-7.3.0/gcc-7.3.0.tar.gz)。
+1. 下载gcc-7.5.0.tar.gz，下载地址为[https://mirrors.tuna.tsinghua.edu.cn/gnu/gcc/gcc-7.5.0/gcc-7.5.0.tar.gz](https://mirrors.tuna.tsinghua.edu.cn/gnu/gcc/gcc-7.5.0/gcc-7.5.0.tar.gz)。
 
 2. 安装gcc时候会占用大量临时空间，所以先执行下面的命令清空/tmp目录：
 
@@ -329,20 +329,20 @@ pip3 install --upgrade te-0.4.0-py3-none-any.whl
 
 4. 编译安装gcc。
 
-   1. 进入gcc-7.3.0.tar.gz源码包所在目录，解压源码包，命令为：
+   1. 进入gcc-7.5.0.tar.gz源码包所在目录，解压源码包，命令为：
 
       ```
-      tar -zxvf gcc-7.3.0.tar.gz
+      tar -zxvf gcc-7.5.0.tar.gz
       ```
 
    2. 进入解压后的文件夹，执行如下命令下载gcc依赖包：
 
       ```
-      cd gcc-7.3.0
+      cd gcc-7.5.0
       ./contrib/download_prerequisites
       ```
 
-      如果执行上述命令报错，需要执行如下命令在“gcc-7.3.0/“文件夹下下载依赖包：
+      如果执行上述命令报错，需要执行如下命令在“gcc-7.5.0/“文件夹下下载依赖包：
 
       ```
       wget http://gcc.gnu.org/pub/gcc/infrastructure/gmp-6.1.0.tar.bz2
@@ -362,20 +362,20 @@ pip3 install --upgrade te-0.4.0-py3-none-any.whl
    3. <a name="zh-cn_topic_0000001135347812_zh-cn_topic_0000001173199577_zh-cn_topic_0000001172534867_zh-cn_topic_0276688294_li1649343041310"></a>执行配置、编译和安装命令：
 
       ```
-      ./configure --enable-languages=c,c++ --disable-multilib --with-system-zlib --prefix=/usr/local/linux_gcc7.3.0
+      ./configure --enable-languages=c,c++ --disable-multilib --with-system-zlib --prefix=/usr/local/linux_gcc7.5.0
       make -j15    # 通过grep -w processor /proc/cpuinfo|wc -l查看cpu数，示例为15，用户可自行设置相应参数。
       make install    
       ```
 
       >![](public_sys-resources/icon-notice.gif) **须知：** 
-      >其中“--prefix“参数用于指定linux\_gcc7.3.0安装路径，用户可自行配置，但注意不要配置为“/usr/local“及“/usr“，因为会与系统使用软件源默认安装的gcc相冲突，导致系统原始gcc编译环境被破坏。示例指定为“/usr/local/linux\_gcc7.3.0“。
+      >其中“--prefix“参数用于指定linux\_gcc7.5.0安装路径，用户可自行配置，但注意不要配置为“/usr/local“及“/usr“，因为会与系统使用软件源默认安装的gcc相冲突，导致系统原始gcc编译环境被破坏。示例指定为“/usr/local/linux\_gcc7.5.0“。
 
    4. 修改软连接。
 
          ```
-      ln -s ${install_path}/gcc-7.3.0/bin/gcc /usr/bin/gcc
-      ln -s ${install_path}/gcc-7.3.0/bin/g++ /usr/bin/g++
-      ln -s ${install_path}/gcc-7.3.0/bin/c++ /usr/bin/c++
+      ln -s ${install_path}/gcc-7.5.0/bin/gcc /usr/bin/gcc
+      ln -s ${install_path}/gcc-7.5.0/bin/g++ /usr/bin/g++
+      ln -s ${install_path}/gcc-7.5.0/bin/c++ /usr/bin/c++
       ```
 
    5.配置环境变量。
@@ -386,7 +386,7 @@ pip3 install --upgrade te-0.4.0-py3-none-any.whl
    export LD_LIBRARY_PATH=${install_path}/lib64:${LD_LIBRARY_PATH}
    ```
 
-   其中$\{install\_path\}为[3.](#zh-cn_topic_0000001135347812_zh-cn_topic_0000001173199577_zh-cn_topic_0000001172534867_zh-cn_topic_0276688294_li1649343041310)中配置的gcc7.3.0安装路径，本示例为“/usr/local/gcc7.3.0/“。
+   其中$\{install\_path\}为[3.](#zh-cn_topic_0000001135347812_zh-cn_topic_0000001173199577_zh-cn_topic_0000001172534867_zh-cn_topic_0276688294_li1649343041310)中配置的gcc7.5.0安装路径，本示例为“/usr/local/gcc7.5.0/“。
 
    >![](public_sys-resources/icon-note.gif) **说明：** 
    >本步骤为用户在需要用到gcc升级后的编译环境时才配置环境变量。
@@ -394,7 +394,7 @@ pip3 install --upgrade te-0.4.0-py3-none-any.whl
 若存在pytorch编译不过，请检查软连接的库是否正确。
 
 
-libstdc++->libstdc++.so.6.0.24(7.3.0)
+libstdc++->libstdc++.so.6.0.24(7.5.0)
 
 ## 找不到libblas.so问题
 
@@ -475,7 +475,47 @@ warning如下图所示，由Tensor.set_data浅拷贝操作触发。主要原因�
 
 <img src="figures/FAQ torch_npu.png" style="zoom:150%;" />
 
+## 在执行import torch_npu时出现ModuleNotFooundError: NO module named '_lzma'报错问题
 
+在python命令行下，执行import torch_npu测试时，出现ModuleNotFooundError: NO module named '_lzma'问题，可能由于Python环境失效，重装Python即可。<img src="figures/QA.png"  />
+
+## 编译过程中出现XNNPACK相关的Make Error报错
+
+编译原生pytorch时，未配置相关环境变量，导致编译不成功。
+
+![](figures/QA1.png)
+
+1. 执行命令设置环境变量
+
+   ```
+   export USE_XNNPACK=0
+   ```
+
+2. 执行命令清除当前编译内容
+
+   ```
+   make clean
+   ```
+
+3. 重新编译
+
+## 编译时出现Breakpad error: field 'regs' has incomplete type 'google_breakpad::user_regs_struct'报错
+
+编译原生pytorch时，未配置相关环境变量，导致编译不成功。
+
+1. 执行命令配置环境变量
+
+   ```
+   export BUILD_BREAKPAD=0
+   ```
+
+2. 执行命令清除当前编译内容
+
+   ```
+   make clean
+   ```
+
+3. 重新编译
 
 # 版本说明<a name='版本说明'></a>
 
