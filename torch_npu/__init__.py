@@ -119,7 +119,6 @@ def apply_class_patches():
     apply_module_patch()
     add_tensor_methods()
     add_torch_funcs()
-    add_storage_methods()
     add_str_methods()
     add_dataloader_method()
 

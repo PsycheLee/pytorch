@@ -22,7 +22,7 @@ from collections import namedtuple, Counter, defaultdict
 from typing import List, Dict, Union, Sequence, Optional
 import yaml
 
-from codegen.gen import FileManager, get_grouped_native_functions, error_check_native_functions
+from codegen.gen import FileManager, get_grouped_native_functions, error_check_native_functions, LineLoader
 from codegen.model import (BackendIndex, BackendMetadata, DispatchKey,
                            NativeFunction, NativeFunctionsGroup, OperatorName)
 from codegen.selective_build.selector import SelectiveBuilder
@@ -88,7 +88,7 @@ def parse_native_and_custom_yaml(path: str, custom_path: str) -> ParsedYaml:
     global _GLOBAL_PARSE_NATIVE_YAML_CACHE
     if path not in _GLOBAL_PARSE_NATIVE_YAML_CACHE:
         with open(path, 'r') as f:
-            es = yaml.safe_load(f)
+            es = yaml.load(f, Loader=LineLoader)
         assert isinstance(es, list)
         rs: List[NativeFunction] = []
         bs: Dict[DispatchKey, Dict[OperatorName, BackendMetadata]] = defaultdict(dict)
@@ -286,7 +286,7 @@ def error_on_cpu_kernels(
 def main() -> None:
     parser = argparse.ArgumentParser(description='Generate backend stub files')
     parser.add_argument(
-        '--to_cpu', type=str, default="TRUE", help='move op which npu does not support to cpu')
+        '--to_cpu', type=str, default="FALSE", help='move op which npu does not support to cpu')
     parser.add_argument(
         '-s',
         '--source_yaml',

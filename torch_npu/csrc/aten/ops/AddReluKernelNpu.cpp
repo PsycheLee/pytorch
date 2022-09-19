@@ -36,7 +36,7 @@ at::Tensor &add_relu_out_nocheck(
 at::Tensor& NPUNativeFunctions::_add_relu_out(
     const at::Tensor& self,
     const at::Tensor& other,
-    at::Scalar alpha,
+    const at::Scalar& alpha,
     at::Tensor& result) {
   if (!NpuUtils::check_match(&result))
   {

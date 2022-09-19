@@ -48,9 +48,10 @@ at::Tensor& NPUNativeFunctions::resize_as_(
   TORCH_CHECK(
       !format.has_value(), "NPU does not support specify memory_format.");
 
-  at::Tensor& result = self.resize_(the_template.sizes());
+  const at::Tensor& result = self.resize_(the_template.sizes());
   at::namedinference::propagate_names(result, the_template);
-  return result;
+  at::Tensor temp = result;
+  return temp;
 }
 
 } // namespace native
