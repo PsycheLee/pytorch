@@ -123,20 +123,21 @@ at::Tensor NPUNativeFunctions::as_strided(
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::as_strided_(
-    at::Tensor& self,
+const at::Tensor& NPUNativeFunctions::as_strided_(
+    const at::Tensor& self,
     c10::IntArrayRef size,
     c10::IntArrayRef stride,
     c10::optional<int64_t> storage_offset_) {
-  if (InferFormat::IsDefiniteTensorWhenMetaDataChanges(self, size)) {
-    self = FormatCastHelper::CovertSelfToBaseFormat(self);
+  at::Tensor result = self;
+  if (InferFormat::IsDefiniteTensorWhenMetaDataChanges(result, size)) {
+    result = FormatCastHelper::CovertSelfToBaseFormat(result);
   }
-  auto storage_offset = storage_offset_.value_or(self.storage_offset());
-  at::native::setStrided(self, size, stride, storage_offset);
-  return self;
+  auto storage_offset = storage_offset_.value_or(result.storage_offset());
+  at::native::setStrided(result, size, stride, storage_offset);
+  return result;
 }
 
-at::Tensor XLANativeFunctions::unsqueeze(const at::Tensor& self, int64_t dim) {
+at::Tensor NPUNativeFunctions::unsqueeze(const at::Tensor& self, int64_t dim) {
     dim = at::maybe_wrap_dim(dim, self.dim() + 1);
     auto g = inferUnsqueezeGeometry(self, dim);
     return self.as_strided(g.sizes, g.strides);

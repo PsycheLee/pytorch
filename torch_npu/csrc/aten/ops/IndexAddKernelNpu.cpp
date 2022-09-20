@@ -46,28 +46,13 @@ at::Tensor& index_add_out_npu(
       .Run();
   return result;
 }
- 
-at::Tensor& NPUNativeFunctions::index_add_(
-    at::Tensor& self,
-    int64_t dim,
-    const at::Tensor& index,
-    const at::Tensor& source) {
-  OpPreparation::CheckMemory({self, index, source}, {self});
-  if (!NpuUtils::check_match(&self)) {
-      at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
-      at::Tensor result = index_add_out_npu(contiguousSelf, contiguousSelf, dim, index, source);
-      NpuUtils::format_fresh_view(self, result);
-  } else {
-      index_add_out_npu(self, self, dim, index, source);
-  }
-  return self;
-}
 
 at::Tensor NPUNativeFunctions::index_add(
     const at::Tensor& self,
     int64_t dim,
     const at::Tensor& index,
-    const at::Tensor& source) {
+    const at::Tensor& source,
+    const at::Scalar& alpha) {
   return self.clone().index_add_(dim, index, source);
 }
 
@@ -75,8 +60,9 @@ at::Tensor NPUNativeFunctions::index_add(
     const at::Tensor& self,
     at::Dimname dim, 
     const at::Tensor& index,
-    const at::Tensor& source)  {
-  return NPUNativeFunctions::index_add(self, dimname_to_position(self, dim), index, source);
+    const at::Tensor& source,
+    const at::Scalar& alpha)  {
+  return NPUNativeFunctions::index_add(self, dimname_to_position(self, dim), index, source, alpha);
 }
 } // namespace native
 } // namespace at_npu

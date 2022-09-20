@@ -206,7 +206,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor NPUNativeFunctions::add(const at::Tensor &self, at::Scalar other, const at::Scalar& alpha)
+    at::Tensor NPUNativeFunctions::add(const at::Tensor &self, const at::Scalar &other, const at::Scalar &alpha)
     {
       alpha_check_npu(self.scalar_type(), alpha);
       // calculate the output size
@@ -241,7 +241,7 @@ namespace at_npu
       return self;
     }
 
-    at::Tensor &NPUNativeFunctions::add_(at::Tensor &self, at::Scalar other, const at::Scalar& alpha)
+    at::Tensor &NPUNativeFunctions::add_(at::Tensor &self, const at::Scalar &other, const at::Scalar &alpha)
     {
       if (!NpuUtils::check_match(&self))
       {

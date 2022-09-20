@@ -47,7 +47,7 @@ namespace at_npu
                          .SetName(descName)
                          .Get();
 
-      int64_t numel = at::prod_intlist(storageDims);
+      int64_t numel = c10::multiply_integers(storageDims);
       AclTensorBufferMaker buffer(tensor, numel);
       auto aclBuff = buffer.Get();
       return std::tie(aclDesc, aclBuff);
@@ -110,7 +110,7 @@ namespace at_npu
       auto aclDesc = desc.Create(aclDataType, dims, format)
                          .SetPlacement(static_cast<aclMemType>(compileType))
                          .Get();
-      int64_t numel = at::prod_intlist(dims);
+      int64_t numel = c10::multiply_integers(dims);
       AclTensorBufferMaker buffer(tensor, numel);
       auto aclBuff = buffer.Get();
       return std::tie(aclDesc, aclBuff);
@@ -129,7 +129,7 @@ namespace at_npu
                          .SetFormat(npuDesc.npu_format_)
                          .SetShape(storageDims)
                          .Get();
-      auto numel = at::prod_intlist(storageDims);
+      auto numel = c10::multiply_integers(storageDims);
       AclTensorBufferMaker aclBuffer(tensor, numel);
       auto aclBuff = aclBuffer.Get();
       return std::tie(aclDesc, aclBuff);

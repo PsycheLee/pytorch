@@ -432,7 +432,7 @@ namespace at_npu
             int64_t srcIdx = new_indices.size() + j;
             if (index.size(j) != self.size(srcIdx))
             {
-              TORCH_CHECK_INDEX("The shape of boolTensorIndex does not match the self");
+              TORCH_CHECK_INDEX(false, "The shape of boolTensorIndex does not match the self");
             }
           }
           // Replace with nonzeros

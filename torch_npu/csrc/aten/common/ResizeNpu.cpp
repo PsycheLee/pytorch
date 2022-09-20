@@ -24,22 +24,23 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor& NPUNativeFunctions::resize_(
-    at::Tensor& self,
+const at::Tensor& NPUNativeFunctions::resize_(
+    const at::Tensor& self,
     c10::IntArrayRef size,
     c10::optional<c10::MemoryFormat> format) {
   // because of resize _impl_npu_ only support at base format, so
   // no need to reflush NpuStorageDesc here.
-  if (!FormatHelper::IsBaseFormatType(self)) {
-    NPUNativeFunctions::npu_format_cast_(self, FormatHelper::GetBaseFormat(self));
+  at::Tensor result = self;
+  if (!FormatHelper::IsBaseFormatType(result)) {
+    NPUNativeFunctions::npu_format_cast_(result, FormatHelper::GetBaseFormat(self));
   }
-  auto* self_ = self.unsafeGetTensorImpl();
-  resize_impl_npu_(self_, size, c10::nullopt);
-  return self;
+  auto* self_ = result.unsafeGetTensorImpl();
+  resize_impl_npu_(self_, size, /*strides=*/c10::nullopt);
+  return result;
 }
 
-at::Tensor& NPUNativeFunctions::resize_as_(
-    at::Tensor& self,
+const at::Tensor& NPUNativeFunctions::resize_as_(
+    const at::Tensor& self,
     const at::Tensor& the_template,
     c10::optional<c10::MemoryFormat> format) {
   TORCH_CHECK(
@@ -53,6 +54,7 @@ at::Tensor& NPUNativeFunctions::resize_as_(
   at::Tensor temp = result;
   return temp;
 }
+
 
 } // namespace native
 } // namespace at_npu

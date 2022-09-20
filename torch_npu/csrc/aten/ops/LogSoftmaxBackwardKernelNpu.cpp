@@ -23,24 +23,30 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor NPUNativeFunctions::_log_softmax_backward_data(
-    const at::Tensor& grad_output,
-    const at::Tensor& output,
-    int64_t dim,
-    const at::Tensor& self) {
-  c10::SmallVector<int64_t, N> dimList = {dim};
-  at::Tensor grad_input = OpPreparation::ApplyTensor(grad_output);
+// at::Tensor NPUNativeFunctions::_log_softmax_backward_data_out(
+//     at::Tensor result,
+//     const at::Tensor& grad_output,
+//     const at::Tensor& output,
+//     int64_t dim,
+//     at::ScalarType input_dtype,
+//     const at::Tensor& self) {
+  // OpPreparation::CheckOut(
+  //     {grad_output,},
+  //     result,
+  //     grad_output);
+  // c10::SmallVector<int64_t, N> dimList = {dim};
+  // at::Tensor grad_input = OpPreparation::ApplyTensor(grad_output);
 
-  OpCommand cmd;
-  cmd.Name("LogSoftmaxGrad")
-      .Input(grad_output)
-      .Input(output)
-      .Output(grad_input)
-      .Attr("axis", dimList)
-      .Run();
+  // OpCommand cmd;
+  // cmd.Name("LogSoftmaxGrad")
+  //     .Input(grad_output)
+  //     .Input(output)
+  //     .Output(grad_input)
+  //     .Attr("axis", dimList)
+  //     .Run();
 
-  return grad_input;
-}
+//   return result;
+// }
 
 } // namespace native
 } // namespace at_npu

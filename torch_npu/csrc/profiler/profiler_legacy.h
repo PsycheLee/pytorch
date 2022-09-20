@@ -27,7 +27,7 @@
 #include <forward_list>
 #include <tuple>
 #include <ATen/ATen.h>
-#include <torch/csrc/WindowsTorchApiMacro.h>
+// #include <torch/csrc/WindowsTorchApiMacro.h>
 #include <torch/csrc/autograd/profiler_utils.h>
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #ifndef _WIN32

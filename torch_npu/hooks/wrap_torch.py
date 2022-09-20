@@ -20,7 +20,7 @@ from .module import HOOKModule
 
 
 WrapTorchOps = [
-    '_adaptive_avg_pool2d', '_add_relu', '_add_relu_', '_addmv_impl_', '_aminmax',
+    '_adaptive_avg_pool2d', '_add_relu', '_add_relu_', '_aminmax',
     '_batch_norm_impl_index', '_convolution', 'abs', 'abs_', 'absolute', 'acos',
     'acos_', 'acosh', 'acosh_', 'adaptive_avg_pool1d', 'adaptive_max_pool1d', 'add',
     'addbmm', 'addcdiv', 'addcmul', 'addmm', 'addmv', 'addmv_', 'addr', 'amax',

@@ -23,7 +23,7 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::_pad_packed_sequence(
     const at::Tensor& data,
     const at::Tensor& _batchSizes,
     bool batchFirst,
-    at::Scalar paddingValue,
+    const at::Scalar& paddingValue,
     int64_t totalLength) {
   at::Tensor output = data;
   auto batchSizesT = _batchSizes.contiguous().to("cpu");
