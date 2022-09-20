@@ -20,7 +20,8 @@ import copy
 import torch
 import torch.nn as nn
 import torch.serialization as se
-from torch._six import container_abcs, string_classes
+import collections.abc as container_abcs
+from torch._six import string_classes
 
 import torch_npu
 

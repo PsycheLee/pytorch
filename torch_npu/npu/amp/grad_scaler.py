@@ -20,7 +20,7 @@ from typing import Dict, List
 
 import torch
 import torch.distributed as dist
-from torch._six import container_abcs
+import collections.abc as container_abcs
 from torch.cuda.amp.grad_scaler import _MultiDeviceReplicator, OptState, _refresh_per_optimizer_state
 from torch.cuda.amp.grad_scaler import GradScaler as Cuda_GradScaler
 

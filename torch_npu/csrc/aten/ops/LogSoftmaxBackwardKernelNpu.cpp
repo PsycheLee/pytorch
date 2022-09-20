@@ -23,30 +23,38 @@
 namespace at_npu {
 namespace native {
 
-// at::Tensor NPUNativeFunctions::_log_softmax_backward_data_out(
-//     at::Tensor result,
-//     const at::Tensor& grad_output,
-//     const at::Tensor& output,
-//     int64_t dim,
-//     at::ScalarType input_dtype,
-//     const at::Tensor& self) {
-  // OpPreparation::CheckOut(
-  //     {grad_output,},
-  //     result,
-  //     grad_output);
-  // c10::SmallVector<int64_t, N> dimList = {dim};
-  // at::Tensor grad_input = OpPreparation::ApplyTensor(grad_output);
+at::Tensor& log_softmax_backward_data_out_npu_nocheck(
+    at::Tensor& result,
+    const at::Tensor& grad_output,
+    const at::Tensor& output,
+    int64_t dim,
+    at::ScalarType input_dtype) {
+  c10::SmallVector<int64_t, N> dimList = {dim};
+  OpCommand cmd;
+  cmd.Name("LogSoftmaxGrad")
+      .Input(grad_output)
+      .Input(output)
+      .Output(result)
+      .Attr("axis", dimList)
+      .Run();
+  return result;
+}
 
-  // OpCommand cmd;
-  // cmd.Name("LogSoftmaxGrad")
-  //     .Input(grad_output)
-  //     .Input(output)
-  //     .Output(grad_input)
-  //     .Attr("axis", dimList)
-  //     .Run();
+at::Tensor& NPUNativeFunctions::_log_softmax_backward_data_out(
+    const at::Tensor& grad_output,
+    const at::Tensor& output,
+    int64_t dim,
+    c10::ScalarType input_dtype,
+    at::Tensor& result) {
+  OpPreparation::CheckOut(
+      {grad_output, output},
+      result,
+      grad_output);
 
-//   return result;
-// }
+  log_softmax_backward_data_out_npu_nocheck(result, grad_output, output, dim, input_dtype);
+
+  return result;
+}
 
 } // namespace native
 } // namespace at_npu

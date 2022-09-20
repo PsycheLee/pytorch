@@ -23,7 +23,8 @@ from torch.utils.data.dataloader import DataLoader as SrcDataLoader
 from torch.utils.data.dataloader import _DatasetKind
 from torch._utils import ExceptionWrapper
 import torch.multiprocessing as multiprocessing
-from torch._six import queue, string_classes
+from torch._six import string_classes
+import queue
 import torch_npu
 
 MP_STATUS_CHECK_INTERVAL = 5.0
