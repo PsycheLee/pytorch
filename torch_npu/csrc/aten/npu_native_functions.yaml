@@ -649,7 +649,7 @@ supported:
   - pixel_unshuffle
   - channel_shuffle
   - is_pinned
-  - pin_memory
+  - _pin_memory
   - pinverse
   - poisson_nll_loss
   - rad2deg
