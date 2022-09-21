@@ -46,6 +46,12 @@ at::Tensor& stride_copy_out_npu_nocheck(
       .Input(storage_offset, at::kLong, CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
       .Output(result)
       .Run();
+  std::cout << "[AsStrided]:\n"
+            << "self size:" << self.sizes() << "\n"
+            << "shape:" << shape << "\n"
+            << "stride:" << stride << "\n"
+            << "storage offset:" << storage_offset.to<uint64_t>()
+            << std::endl;
   return result;
 }
 
