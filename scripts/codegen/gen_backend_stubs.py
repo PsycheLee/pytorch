@@ -22,11 +22,11 @@ from collections import namedtuple, Counter, defaultdict
 from typing import List, Dict, Union, Sequence, Optional
 import yaml
 
-from codegen.gen import FileManager, get_grouped_native_functions, error_check_native_functions, LineLoader, parse_native_yaml
-from codegen.model import (BackendIndex, BackendMetadata, DispatchKey, Location, is_cuda_dispatch_key,
-                           NativeFunction, NativeFunctionsGroup, OperatorName)
+from codegen.gen import FileManager, get_grouped_native_functions, error_check_native_functions
+from codegen.model import (BackendIndex, BackendMetadata, NativeFunctionsGroup,
+                           NativeFunction, DispatchKey, OperatorName)
 from codegen.selective_build.selector import SelectiveBuilder
-from codegen.utils import Target, concat_map, context, YamlLoader
+from codegen.utils import Target, concat_map, context
 from codegen.context import native_function_manager
 import codegen.dest as dest
 import codegen.api.dispatcher as dispatcher
@@ -292,57 +292,6 @@ def gen_dispatchkey_nativefunc_headers(
         'dispatch_declarations': backend_declarations + autograd_declarations,
     })
 
-def gen_dispatcher_registrations(
-        fm: FileManager,
-        output_dir: str,
-        cpp_namespace: str,
-        backend_indices: Dict[DispatchKey, BackendIndex],
-        grouped_native_functions: Sequence[Union[NativeFunction, NativeFunctionsGroup]],
-        backend_dispatch_key: DispatchKey,
-        dispatch_key: DispatchKey,
-        selector: 'SelectiveBuilder') -> None:
-    backend_index = backend_indices[dispatch_key]
-    fm.write_with_template(f'Register{dispatch_key}.cpp', 'RegisterDispatchKey.cpp', lambda: {
-        'extra_cuda_headers': '',
-        'external_backend_headers': f'#include "{output_dir}/{backend_dispatch_key}NativeFunctions.h"',
-        'ops_headers': '#include <ATen/Functions.h>',
-        'namespaced_headers': '',
-        'DispatchKey': dispatch_key,
-        'dispatch_namespace': dispatch_key.lower(),
-        'dispatch_headers': dest.gen_registration_headers(backend_index, per_operator_headers=False),
-        'dispatch_helpers': dest.gen_registration_helpers(backend_index),
-        'dispatch_namespaced_definitions': list(concat_map(
-            dest.RegisterDispatchKey(
-                backend_index,
-                Target.NAMESPACED_DEFINITION,
-                selector,
-                rocm=False,
-                cpp_namespace=cpp_namespace,
-                class_method_name=f'{backend_dispatch_key}NativeFunctions'),
-            grouped_native_functions
-        )),
-        'dispatch_anonymous_definitions': list(concat_map(
-            dest.RegisterDispatchKey(
-                backend_index,
-                Target.ANONYMOUS_DEFINITION,
-                selector,
-                rocm=False,
-                cpp_namespace=cpp_namespace,
-                class_method_name=f'{backend_dispatch_key}NativeFunctions'),
-            grouped_native_functions
-        )),
-        'dispatch_registrations': list(concat_map(
-            dest.RegisterDispatchKey(
-                backend_index,
-                Target.REGISTRATION,
-                selector,
-                rocm=False,
-                cpp_namespace=cpp_namespace,
-                class_method_name=f'{dispatch_key}NativeFunctions'),
-            grouped_native_functions
-        )),
-    })
-    
 def main() -> None:
     parser = argparse.ArgumentParser(description='Generate backend stub files')
     parser.add_argument(
