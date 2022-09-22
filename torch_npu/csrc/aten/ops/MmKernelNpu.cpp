@@ -146,11 +146,22 @@ at::Tensor &NPUNativeFunctions::mm_out(const at::Tensor &self,
 
 at::Tensor NPUNativeFunctions::mm(const at::Tensor &self,
                                   const at::Tensor &mat2) {
+  const static int kSplitKMulti = 8;
   // calculate the output size
   auto outputSize = {self.size(0), mat2.size(1)};
+  auto k_dim = self.size(1);
+  bool split_k_dtype_correct =
+      (self.scalar_type() == at::ScalarType::Half) && (mat2.scalar_type() == at::ScalarType::Half);
+  bool split_k_format_correct =
+      (FormatHelper::GetFormat(self) == ACL_FORMAT_ND) &&
+      (FormatHelper::GetFormat(mat2) == ACL_FORMAT_ND);
+  bool split_k_condition = k_dim >= kSplitKMulti * std::max(self.size(0), mat2.size(1));
+  bool split_k = split_k_dtype_correct && split_k_format_correct && split_k_condition;
 
   // construct the output tensor of the NPU
   at::Tensor result;
+  at::Tensor result_tmp;
+  at::Tensor mat2_tmp = mat2;
 
   const auto &options = self.options();
 
@@ -168,25 +179,41 @@ at::Tensor NPUNativeFunctions::mm(const at::Tensor &self,
     static auto mm_bmm_nd = env::CheckMmBmmNDEnable();
     if (FormatHelper::IsBaseFormatType(self) && FormatHelper::IsBaseFormatType(mat2)
         && mm_bmm_nd && isAligin()) {
-      result = NPUNativeFunctions::empty_with_format(
-          outputSize, optTypeMetaToScalarType(options.dtype_opt()),
-          options.layout_opt(), options.device_opt(),
-          options.pinned_memory_opt(), ACL_FORMAT_ND);
+      if (split_k) {
+        result_tmp = NPUNativeFunctions::empty_with_format(
+            outputSize, at::ScalarType::Float,
+            options.layout_opt(), options.device_opt(),
+            options.pinned_memory_opt(), ACL_FORMAT_FRACTAL_NZ);
+      } else {
+        result_tmp = NPUNativeFunctions::empty_with_format(
+            outputSize, optTypeMetaToScalarType(options.dtype_opt()),
+            options.layout_opt(), options.device_opt(),
+            options.pinned_memory_opt(), ACL_FORMAT_ND);
+      }
     } else {
-      result = NPUNativeFunctions::empty_with_format(
-          outputSize, optTypeMetaToScalarType(options.dtype_opt()),
-          options.layout_opt(), options.device_opt(),
-          options.pinned_memory_opt(), ACL_FORMAT_FRACTAL_NZ);
+      if (split_k) {
+        mat2_tmp = NPUNativeFunctions::npu_format_cast(mat2, ACL_FORMAT_FRACTAL_NZ);
+        result_tmp = NPUNativeFunctions::empty_with_format(
+            outputSize, at::ScalarType::Float,
+            options.layout_opt(), options.device_opt(),
+            options.pinned_memory_opt(), ACL_FORMAT_FRACTAL_NZ);
+      } else {
+        result_tmp = NPUNativeFunctions::empty_with_format(
+            outputSize, optTypeMetaToScalarType(options.dtype_opt()),
+            options.layout_opt(), options.device_opt(),
+            options.pinned_memory_opt(), ACL_FORMAT_FRACTAL_NZ);
+      }
     }
   } else {
-    result = NPUNativeFunctions::empty_with_format(
+    result_tmp = NPUNativeFunctions::empty_with_format(
         outputSize, optTypeMetaToScalarType(options.dtype_opt()),
         options.layout_opt(), options.device_opt(), options.pinned_memory_opt(),
         ACL_FORMAT_ND);
   }
 
   // calculate the output result of the NPU
-  NPUNativeFunctions::mm_out(self, mat2, result);
+  NPUNativeFunctions::mm_out(self, mat2_tmp, result_tmp);
+  result = split_k ? NPUNativeFunctions::npu_dtype_cast(result_tmp, at::kHalf) : result_tmp;
   return result;
 }
 

@@ -15,6 +15,8 @@
 // limitations under the License.
 
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/framework/FormatHelper.h"
+#include "torch_npu/csrc/framework/StorageDescHelper.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
@@ -24,28 +26,67 @@ namespace native {
 
 at::Tensor& NPUNativeFunctions::bmm_out(const at::Tensor& self, const at::Tensor& mat2, at::Tensor& result) {
   at::Tensor contiguousResult = result.is_contiguous() ? result : result.contiguous();
+  auto isNdOut = (FormatHelper::GetFormat(result) == ACL_FORMAT_ND);
 
   at::Tensor contiguousSelf = self;
   at::Tensor contiguousMat2 = mat2;
   bool isSelfT = CalcuOpUtil::is_transpose_last_two_dims(self);
   bool isMat2T = CalcuOpUtil::is_transpose_last_two_dims(mat2);
+  c10::SmallVector<int64_t, 3> permX1 = {0, 1, 2};
+  c10::SmallVector<int64_t, 3> permX2 = {0, 1, 2};
+  c10::SmallVector<int64_t, 3> permY = {0, 1, 2};
+  bool reshapeSelf = false;
+  bool reshapeMat2 = false;
+  bool isSelfFlexTranspose = CalcuOpUtil::is_supported_by_transpose_batch_matmul(self, isNdOut, permX1, reshapeSelf);
+  bool isMat2FlexTranspose = CalcuOpUtil::is_supported_by_transpose_batch_matmul(mat2, isNdOut, permX2, reshapeMat2);
 
-  if(!isSelfT){
+  if (!isSelfT && !isSelfFlexTranspose) {
     contiguousSelf = NpuUtils::format_contiguous_add_copy_optimize(self);
+  } else if (reshapeSelf) {
+    auto reversePermX1 = CalcuOpUtil::reverse_permute({0, 1, 2}, permX1);
+    at::Tensor tempTransposeTensor = contiguousSelf.permute(reversePermX1);
+    StorageDescHelper::SetDesc(
+        contiguousSelf,
+        tempTransposeTensor.sizes(),
+        tempTransposeTensor.strides());
   }
-  if(!isMat2T){
+  if (!isMat2T && !isMat2FlexTranspose) {
     contiguousMat2 = NpuUtils::format_contiguous_add_copy_optimize(mat2);
+  } else if (reshapeMat2) {
+    auto reversePermX2 = CalcuOpUtil::reverse_permute({0, 1, 2}, permX2);
+    at::Tensor tempTransposeTensor = contiguousMat2.permute(reversePermX2);
+    StorageDescHelper::SetDesc(
+        contiguousMat2,
+        tempTransposeTensor.sizes(),
+        tempTransposeTensor.strides());
   }
 
   // executing the NPU operator
   OpCommand cmd;
-  cmd.Name("BatchMatMul")
-      .InputWithoutContiguous(contiguousSelf)
-      .InputWithoutContiguous(contiguousMat2)
-      .Output(contiguousResult)
-      .Attr("adj_x1", isSelfT)
-      .Attr("adj_x2", isMat2T)
-      .Run();
+  if (isSelfFlexTranspose || isMat2FlexTranspose) {
+    if (isSelfT) {
+      permX1 = {0, 2, 1};
+    }
+    if (isMat2T) {
+      permX2 = {0, 2, 1};
+    }
+    cmd.Name("TransposeBatchMatMul")
+        .InputWithoutContiguous(contiguousSelf)
+        .InputWithoutContiguous(contiguousMat2)
+        .Output(contiguousResult)
+        .Attr("perm_x1", permX1)
+        .Attr("perm_x2", permX2)
+        .Attr("perm_y", permY)
+        .Run();
+  } else {
+    cmd.Name("BatchMatMul")
+        .InputWithoutContiguous(contiguousSelf)
+        .InputWithoutContiguous(contiguousMat2)
+        .Output(contiguousResult)
+        .Attr("adj_x1", isSelfT)
+        .Attr("adj_x2", isMat2T)
+        .Run();
+  }
 
   if (!result.is_contiguous()) {
     result.copy_(contiguousResult);
