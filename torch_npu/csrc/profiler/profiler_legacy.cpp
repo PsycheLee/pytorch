@@ -238,7 +238,7 @@ void ProfilerThreadLocalState::pushRange(
   } else {
     LegacyEvent evt(
         EventKind::PushRange,
-        at::StringView(std::string(fn.name()))
+        at::StringView(std::string(fn.name())),
         at::RecordFunction::currentThreadId(),
         record_device,
         config_.state,
