@@ -56,7 +56,14 @@ void copy_kernel_npu(
         .Input(c10::Scalar(src.storage_offset()), at::kLong)
         .Output(self)
         .Run();
-
+    std::cout << "[viewcopy]:\n"
+              << "self size:" << self_size << "\n"
+              << "self stride:" << self_stride << "\n"
+              << "self storage offset:" << self.storage_offset() << "\n"
+              << "src size:" << src_size << "\n"
+              << "src stride:" << src_stride << "\n"
+              << "src storage offset:" << src.storage_offset()
+              << std::endl;
     return;
   };
 
