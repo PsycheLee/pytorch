@@ -1,25 +1,26 @@
 # PyTorch网络模型移植&训练指南
 
--   [概述](#概述md)
--   [约束与限制](#约束与限制md)
--   [迁移流程](#迁移流程md)
+-   [概述](#概述)
+-   [约束与限制](#约束与限制)
+-   [迁移流程](#迁移流程)
 -   [快速上手](#快速上手)
 -   [模型移植评估](#模型移植评估md)
 -   [环境准备](#环境准备md)
 -   [模型迁移](#模型迁移md)
--   [模型训练](#模型训练md)
--   [性能调优和分析](#性能调优和分析md)
--   [精度调测](#精度调测md)
--   [模型保存与转换](#模型保存与转换md)
--   [ShuffleNet模型调优示例](#ShuffleNet模型调优示例md)
--   [参考信息](#参考信息md)
--   [FAQ](#FAQmd)
-    -   [软件安装常见问题](#软件安装常见问题md)
-    -   [模型和算子运行常见问题](#模型和算子运行常见问题md)
-    -   [模型调测常见问题](#模型调测常见问题md)
-    -   [其他操作相关问题](#其他操作相关问题md)
-    -   [模型分布式训练常见问题](#模型分布式训练常见问题md)
-<h2 id="概述md">概述</h2>
+-   [模型训练](#模型训练)
+-   [性能调优和分析](#性能调优和分析)
+-   [精度调测](#精度调测)
+-   [模型保存与转换](#模型保存与转换)
+-   [ShuffleNet模型调优示例](#ShuffleNet模型调优示例)
+-   [参考信息](#参考信息)
+-   [FAQ](#FAQ)
+    -   [软件安装常见问题](#软件安装常见问题)
+    -   [模型和算子运行常见问题](#模型和算子运行常见问题)
+    -   [模型调测常见问题](#模型调测常见问题)
+    -   [其他操作相关问题](#其他操作相关问题)
+    -   [模型分布式训练常见问题](#模型分布式训练常见问题)
+
+## 概述
 
 当前阶段针对PyTorch框架实现的对接适配昇腾AI处理器的方案为在线对接方案。
 
@@ -40,7 +41,7 @@
 4.  扩展性好。在打通流程的通路之上，对于新增的网络类型或结构，只需涉及相关计算类算子的开发和实现。框架类算子，反向图建立和实现机制等结构可保持复用。
 5.  与GPU的使用方式和风格保持一致。用户在使用在线对接方案时，只需在Python侧和Device相关操作中，指定device为昇腾AI处理器，即可完成用昇腾AI处理器在PyTorch对网络的开发、训练以及调试，用户无需进一步关注昇腾AI处理器具体的底层细节。这样可以确保用户的最小化修改，迁移成本较低。
 
-<h2 id="约束与限制md">约束与限制</h2>
+## 约束与限制
 
 -   infershape阶段算子不支持unknowshape的推导。
 -   cube计算的算子只支持float16。
@@ -53,8 +54,7 @@
     -   只支持1/2/4/8P粒度的分配。
     -   只支持int8，int32，float16和float32数据类型。
 
-
-<h2 id="迁移流程md">迁移流程</h2>
+## 迁移流程
 
 模型迁移主要指将开源社区中实现过的模型迁移到昇腾AI处理器上，主要流程如[图1](#fig759451810422)所示。
 
@@ -152,7 +152,7 @@
 - 模型迁移前，使用dump op方法获取算子信息，与[《PyTorch API 支持清单》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95.md)中自定义算子进行比较，确定是否支持。
 - 模型迁移后，在昇腾设备上进行运行训练脚本，若存在不支持昇腾AI设备的算子，会提示报错信息。
 
-若存在不支持算子，可以采用改模型用等价支持的算子替换或者参考[《PyTorch算子开发指南》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97.md)进行算子开发。
+若存在不支持算子，可以采用修改模型用等价支持的算子替换或者参考[《PyTorch算子开发指南》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97.md)进行算子开发。
 
 ResNet50模型用到的算子已经在昇腾AI处理器上支持。
 
@@ -332,11 +332,11 @@ X86_64架构推荐使用：Atlas800-9010+Intel Platinum8260+Ascend910+NVMe 3.2T+
    ```python
    parser.add_argument('--device', default='npu', type=str, help='npu or gpu')                        
    parser.add_argument('--addr', default='10.136.181.115', type=str, help='master addr')                        
-   parser.add_argument('--device-list', default='0,1,2,3,4,5,6,7', type=str, help='device id list')
+   parser.add_argument('--device_list', default='0,1,2,3,4,5,6,7', type=str, help='device id list')
    parser.add_argument('--amp', default=False, action='store_true', help='use amp to train the model')                    
-   parser.add_argument('--loss-scale', default=1024., type=float,
+   parser.add_argument('--loss_scale', default=1024., type=float,
                        help='loss scale using in amp, default -1 means dynamic')
-   parser.add_argument('--opt-level', default='O2', type=str,
+   parser.add_argument('--opt_level', default='O2', type=str,
                        help='loss scale using in amp, default -1 means dynamic')
    ```
 
@@ -1261,13 +1261,20 @@ X86_64架构推荐使用：Atlas800-9010+Intel Platinum8260+Ascend910+NVMe 3.2T+
 
 
 
-### 模型训练<a name="模型训练md"></a>
+### 模型训练
 
 **准备数据集**
 
 准备数据集并上传到运行环境的目录下，例如：/home/data/resnet50/imagenet。
 
-**执行命令**
+**执行命令** <a name="命令"></a>
+
+配置环境变量
+
+```
+source Ascend-cann-toolkit安装目录/Ascend-toolkit/set_env.sh  #CANN软件环境变量
+source Pytorch安装目录/env.sh                                 #PyTorch环境变量
+```
 
 单卡训练:
 
@@ -1306,8 +1313,7 @@ python3 main.py /home/data/resnet50/imagenet --addr='1.1.1.1' \                #
 >![](public_sys-resources/icon-note.gif) **说明：** 
 >dist-backend需配置成hccl以支持在昇腾AI设备上进行分布式训练。
 
-
-<h2 id="模型移植评估md">模型移植评估</h2>
+## 模型移植评估
 
 1. 在选取模型时，尽可能选取权威Pytorch模型实现仓作为标杆，包括但不限于Pytorch\([example](https://github.com/pytorch/examples/tree/master/imagenet)/[vision](https://github.com/pytorch/vision)等\)、facebookresearch\([Detectron](https://github.com/facebookresearch/Detectron)/[detectron2](https://github.com/facebookresearch/detectron2)等\)和open-mmlab\([mmdetection](https://github.com/open-mmlab/mmdetection)/[mmpose](https://github.com/open-mmlab/mmpose)等\)。
 
@@ -1316,31 +1322,27 @@ python3 main.py /home/data/resnet50/imagenet --addr='1.1.1.1' \                #
    >![](public_sys-resources/icon-note.gif) **说明：** 
    >查看算子适配情况也可以先将模型及训练脚本迁移到昇腾AI处理器（迁移方法参见下文）进行训练来查看报错信息。一般会提示不能在昇腾AI处理器的backend下运行某个算子（第一个不支持的算子）。
 
-
-<h2 id="环境准备md">环境准备</h2>
+## 环境准备
 
 请参见[《PyTorch安装指南》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97.md) 进行PyTorch及混合精度模块安装，并配置环境变量。
 
-<h2 id="模型迁移md">模型迁移</h2>
+## 模型迁移
 
-
-<h3 id="工具迁移md">工具迁移</h3>
+### 工具迁移
 
 Ascend平台提供了脚本转换工具使用户能通过命令行方式将训练脚本迁移到昇腾AI处理器上进行训练，命令行方式工具详细使用说明参见下文。除命令行方式外，用户也可通过MindStudio中集成的PyTorch GPU2Ascend功能进行迁移，详情请参见[《MindStudio 用户指南》](https://www.hiascend.com/document/detail/zh/mindstudio/304/msug)。
 
-<h4 id="功能介绍md">功能介绍</h4>
+#### 功能介绍
 
 **简介**<a name="zh-cn_topic_0000001133095885_section20874690446"></a>
 
 昇腾NPU是AI算力的后起之秀，但目前训练和在线推理脚本大多是基于GPU的。由于NPU与GPU的架构差异，基于GPU的训练和在线推理脚本不能直接在NPU上使用，脚本转换工具提供了将基于GPU的脚本转换为基于NPU的脚本的自动化方法，节省了人工手动进行脚本迁移的学习成本与工作量，大幅提升了迁移效率。
 
 >![](public_sys-resources/icon-note.gif) **说明：** 
->-   脚本转换工具根据适配规则，对用户脚本给出修改建议并提供转换功能，大幅度提高了脚本迁移速度，降低了开发者的工作量。除使用[表1](#zh-cn_topic_0000001133095885_table4705239194613)里的脚本转换成功后可直接运行外，其他脚本的转换结果仅供参考，仍需用户根据实际情况做少量适配。
->-   [表1](#zh-cn_topic_0000001133095885_table4705239194613)里的原脚本需要在GPU环境下且基于python3能够跑通。
->-   [表1](#zh-cn_topic_0000001133095885_table4705239194613)里的脚本转换后的执行逻辑与转换前保持一致。
+>-   脚本转换工具根据适配规则，对用户脚本给出修改建议并提供转换功能，大幅度提高了脚本迁移速度，降低了开发者的工作量。
 >-   此脚本转换工具当前仅支持PyTorch训练脚本转换。
 
-##### 模型支持
+**模型支持**
 
 目前支持模型请参考[《昇腾Modelzoo社区》](https://www.hiascend.com/software/modelzoo) ，筛选类型分类：“训练”、框架分类：“Pytorch”的Pytorch训练模型。
 
@@ -1352,7 +1354,7 @@ Ascend平台提供了脚本转换工具使用户能通过命令行方式将训�
 
 详情请参考[《CANN 软件安装指南》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/envdeployment/instg) 安装开发环境。
 
-<h4 id="操作指南md">操作指南</h4>
+#### 操作指南
 
 **参数说明**<a name="zh-cn_topic_0000001086713630_section21951346163910"></a>
 
@@ -1425,7 +1427,7 @@ Ascend平台提供了脚本转换工具使用户能通过命令行方式将训�
 </tr>
 </tbody>
 </table>
-**自定义规则文件**<a name="zh-cn_topic_0000001086713630_section1879318256392"></a>
+**自定义规则文件** <a name="zh-cn_topic_0000001086713630_section1879318256392"></a>
 
 自定义转换规则样例如下：
 
@@ -1518,12 +1520,14 @@ Ascend平台提供了脚本转换工具使用户能通过命令行方式将训�
 </tr>
 </tbody>
 </table>
+
+
 **执行转换**<a name="zh-cn_topic_0000001086713630_section163061458103913"></a>
 
 1.  进入脚本转换工具所在路径。
 
     ```
-    cd Ascend-cann-toolkit安装目录/ascend-toolkit/{version}/{arch}-linux/toolkit/tools/ms_fmk_transplt
+    cd Ascend-cann-toolkit安装目录/ascend-toolkit/{version}/tools/ms_fmk_transplt
     ```
 
 2.  执行脚本转换工具。
@@ -1537,7 +1541,7 @@ Ascend平台提供了脚本转换工具使用户能通过命令行方式将训�
 
 3.  完成脚本转换。
 
-<h4 id="结果解析md">结果解析</h4>
+#### 结果解析
 
 脚本转换完成后，进入脚本转换结果输出路径查看结果文件，以GPU单卡脚本转换为NPU多卡脚本为例。
 
@@ -1550,10 +1554,9 @@ Ascend平台提供了脚本转换工具使用户能通过命令行方式将训�
 │   ├── run_distributed_npu.sh            // 多卡启动shell脚本。
 ```
 
-<h3 id="手工迁移md">手工迁移</h3>
+### 手工迁移
 
-
-<h4 id="单P训练模型迁移md">单P训练模型迁移</h4>
+#### 单P训练模型迁移
 
 当前在线对接方案优点在于保证在昇腾AI处理器上训练与GPU的使用方式和风格保持一致。用户在使用在线对接方案时，**只需在Python侧和Device相关操作中，指定device为昇腾AI处理器**，即可完成用昇腾AI处理器在PyTorch对网络的开发、训练以及调试。针对单P模型训练，主要迁移改动如下。
 
@@ -1585,7 +1588,7 @@ Ascend平台提供了脚本转换工具使用户能通过命令行方式将训�
 
 更多迁移细节请参见[单卡训练修改](#单卡训练)。
 
-<h4 id="多P训练模型迁移md">多P训练模型迁移</h4>
+#### 多P训练模型迁移
 
 多P训练模型迁移除了需在**Python侧和Device相关操作中，指定device为昇腾AI处理器**外，依然通过PyTorch的DistributedDataParallel方式来进行分布式训练，即在模型初始化阶段执行init\_process\_group，再将模型初始化为DistributedDataParallel模型。但须注意的是在初始化init\_process\_group时需要将**backend**配置为**hccl**并屏蔽掉初始化方式。
 
@@ -1612,7 +1615,7 @@ def main():
 
 更多迁移细节请参见[单机多卡训练修改](#分布式训练)。
 
-<h4 id="PyTorch接口替换md">PyTorch接口替换</h4>
+#### PyTorch接口替换
 
 1. 为了使昇腾AI处理器使用PyTorch框架的能力，需要对原生的PyTorch框架进行一定Device层面的适配，对外呈现是需要将跟cpu和cuda相关的接口进行切换；在进行网络迁移时，需要将某些设备相关的接口转换成跟昇腾AI处理器相关的接口，当前适配的设备相关接口请参见[表1](#table1922064517344)：
 
@@ -1729,7 +1732,7 @@ def main():
    <tr id="row11692173414015"><td class="cellrowborder" valign="top" width="43.43434343434344%" headers="mcps1.2.4.1.1 "><p id="p91981312105112"><a name="p91981312105112"></a><a name="p91981312105112"></a>torch.autograd.profiler.profile</p>
    <p id="p9692103434015"><a name="p9692103434015"></a><a name="p9692103434015"></a>(use_cuda=True)</p>
    </td>
-   <td class="cellrowborder" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p143251615120"><a name="p143251615120"></a><a name="p143251615120"></a>torch.autograd.profiler.profile</p>
+   <td class="cellrowb+order" valign="top" width="42.154215421542155%" headers="mcps1.2.4.1.2 "><p id="p143251615120"><a name="p143251615120"></a><a name="p143251615120"></a>torch.autograd.profiler.profile</p>
    <p id="p46924341402"><a name="p46924341402"></a><a name="p46924341402"></a>(use_npu=True)</p>
    </td>
    <td class="cellrowborder" valign="top" width="14.411441144114413%" headers="mcps1.2.4.1.3 "><p id="p111818451031"><a name="p111818451031"></a><a name="p111818451031"></a>指定执行profiler过程中使用cuda/npu。</p>
@@ -1812,9 +1815,9 @@ def main():
 
 更多接口请参见[《PyTorch API 支持清单》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95.md)。
 
-<h3 id="混合精度md">混合精度</h3>
+### 混合精度
 
-**概述**<a name="section166113311599"></a>
+#### **概述**<a name="section166113311599"></a>
 
 基于NPU芯片的架构特性，会涉及到混合精度训练，即混合使用float16和float32数据类型的应用场景。使用float16代替float32有如下好处：
 
@@ -1830,9 +1833,13 @@ def main():
 -   适配后的Apex针对adadelta/adam/sgd/lamb做了昇腾AI处理器亲和性优化，得到的NPU融合优化器与原生算法保持一致，但运算速度更快。使用时只需将原有优化器替换为apex.optimizers.\*（“\*”为优化器名称，例如NpuFusedSGD）。
 -   适配后的Apex针对数据并行场景做了昇腾AI处理器亲和性优化，支持利用融合grad进行加速，同时保持计算逻辑一致性。通过开启combine\_ddp开关，也就是将amp.initialize\(\)接口参数combine\_ddp设置为True并关闭DistributedDataParallel，即可开启该功能。
 
-**特性支持**<a name="section723462915303"></a>
+#### **特性支持**<a name="section723462915303"></a>
 
-混合精度模块功能和优化描述如[表1](#table10717173813332)所示。
+混合精度模式开启需配置amp.initialize函数的opt_level参数，混合精度模块功能和优化描述如[表1](#table10717173813332)所示。
+
+```
+model, optimizer = amp.initialize(model, optimizer, opt_level="O2") #配置功能模块参数opt_level
+```
 
 **表 1**  混合精度模块功能
 
@@ -1851,7 +1858,7 @@ def main():
 </tr>
 <tr id="row3717173817336"><td class="cellrowborder" valign="top" width="32.269999999999996%" headers="mcps1.2.3.1.1 "><p id="p11503103210344"><a name="p11503103210344"></a><a name="p11503103210344"></a>O2配置模式</p>
 </td>
-<td class="cellrowborder" valign="top" width="67.73%" headers="mcps1.2.3.1.2 "><p id="p164001639143419"><a name="p164001639143419"></a><a name="p164001639143419"></a>除了BN使用float32外，其他绝大部分使用float16。</p>
+<td class="cellrowborder" valign="top" width="67.73%" headers="mcps1.2.3.1.2 "><p id="p164001639143419"><a name="p164001639143419"></a><a name="p164001639143419"></a>存在BN等部分算子使用float32外，其他绝大部分使用float16。</p>
 </td>
 </tr>
 <tr id="row14717193815334"><td class="cellrowborder" valign="top" width="32.269999999999996%" headers="mcps1.2.3.1.1 "><p id="p1950318328349"><a name="p1950318328349"></a><a name="p1950318328349"></a>静态Loss Scale功能</p>
@@ -1867,101 +1874,178 @@ def main():
 </tbody>
 </table>
 
+
 >![](public_sys-resources/icon-note.gif) **说明：** 
 >-   当前版本的实现方式主要为python实现，不支持AscendCL或者CUDA优化。
 >-   当前昇腾AI设备暂不支持原始Apex的FusedLayerNorm接口模块，如果模型原始脚本文件使用了FusedLayerNorm接口模块，需要在模型迁移过程中将脚本头文件“from apex.normalization import FusedLayerNorm“替换为“from torch.nn import LayerNorm“。
 
-**将混合精度模块集成到PyTorch模型中**<a name="section18578112873911"></a>
+#### **将混合精度模块集成到PyTorch模型中**<a name="section18578112873911"></a>
 
-1.  使用apex混合精度模块需要首先从apex库中导入amp，代码如下：
+1. 使用apex混合精度模块需要首先从apex库中导入amp，代码如下：
 
-    ```
-    from apex import amp
-    ```
+   ```
+   from apex import amp
+   ```
 
-2.  导入amp模块后，需要初始化amp，使其能对模型、优化器以及PyTorch内部函数进行必要的改动，初始化代码如下：
+2. 导入amp模块后，需要初始化amp，使其能对模型、优化器以及PyTorch内部函数进行必要的改动，初始化代码如下：
 
-    ```
-    model, optimizer = amp.initialize(model, optimizer, combine_grad=True)
-    ```
+   ```
+   model, optimizer = amp.initialize(model, optimizer, combine_grad=True)
+   ```
 
-3.  标记反向传播.backward\(\)发生的位置，这样Amp就可以进行Loss Scaling并清除每次迭代的状态，代码如下：
+3. 标记反向传播.backward\(\)发生的位置，这样Amp就可以进行Loss Scaling并清除每次迭代的状态，代码如下：
 
-    原始代码：
+   原始代码：
 
-    ```
-    loss = criterion(…) 
-    loss.backward() 
-    optimizer.step()
-    ```
+   ```
+   loss = criterion(…) 
+   loss.backward() 
+   optimizer.step()
+   ```
 
-    修改以支持loss scaling后的代码：
+   修改以支持loss scaling后的代码：
 
-    ```
-    loss = criterion(…) 
-    with amp.scale_loss(loss, optimizer) as scaled_loss:     
-        scaled_loss.backward() 
-    optimizer.step()
-    ```
+   ```
+   loss = criterion(…) 
+   with amp.scale_loss(loss, optimizer) as scaled_loss:     
+       scaled_loss.backward() 
+   optimizer.step()
+   ```
 
-<h3 id="Pytorch1.8.1  AMP 在NPU上的使用说明md">Pytorch1.8.1  AMP 在NPU上的使用说明</h3>
+4. 更多混合精度模块的使用可参见[原生混合精度模块](https://nvidia.github.io/apex/amp.html)
+
+#### 注意事项
+
+1. 推荐优先使用 `opt_level='O2', loss_scale=128.0` 的配置进行amp.initialize
+2. 若无法收敛推荐使用 `opt_level='O1', loss_scale=128.0` 的配置进行amp.initialize
+3. 若依然无法收敛推荐使用 `opt_level='O1', loss_scale=None` 的配置进行amp.initialize
+4. 混合精度开启可能会提升性能，但不针对所有模型，需要做进一步调优修改。
+
+### Pytorch1.8.1  AMP 在NPU上的使用说明
 
 <h4 id=总体说明md">总体说明</h4>
 
 Pytorch1.8.1版本的AMP，类似于Apex AMP的O1模式（动态 loss scale），也是通过将部分算子的输入转换为fp16类型来实现混合精度的训练。
 
-<h4 id="AMP使用场景md">AMP使用场景</h4>
+#### AMP使用场景
 
-1. 典型场景。
+- 典型场景。
 
-2. 梯度累加场景。
+  ```
+  # 以默认精度创建创建模型和优化器
+  model = Net().cuda()
+  optimizer = optim.SGD(model.parameters(), ...)
+  
+  # 在训练开始前进行一次梯度缩放
+  scaler = GradScaler()
+  
+  for epoch in epochs:
+      for input, target in data:
+          optimizer.zero_grad()
+  
+          # 正向进行自动精度转换
+          with autocast():
+              output = model(input)
+              loss = loss_fn(output, target)
+  
+          # GradScaler对loss进行scale处理后进行反向计算，得到scaled的梯度值
+          scaler.scale(loss).backward()
+  
+          #自动对梯度值进行unscale，如果反向过程无溢出，则使用优化器将梯度更新到params，反之则跳过梯度更新
+          scaler.step(optimizer)
+  
+          # 根据配置及之前step的溢出情况，调整scale的值
+          scaler.update()
+  ```
 
-3. 多Models,Losses,and Optimizers场景。
+  
 
-4. DDP场景（one NPU per process）。
+- 梯度累加场景。
+
+  ```
+  scaler = GradScaler()
+  
+  for epoch in epochs:
+      for i, (input, target) in enumerate(data):
+          with autocast():
+              output = model(input)
+              loss = loss_fn(output, target)
+              loss = loss / iters_to_accumulate  #将loss除以N，每次对loss做backward时会自动累计梯度值
+  
+          # 累计缩放梯度
+          scaler.scale(loss).backward()
+  
+          if (i + 1) % iters_to_accumulate == 0:
+              # 每N次将梯度更新至模型。如果过程存在溢出，则梯度不更新。注意:梯度更新完成后，要将梯度清零
+  
+              scaler.step(optimizer)
+              scaler.update()
+              optimizer.zero_grad()
+  ```
+
+  
+
+- 多Models,Losses,and Optimizers场景。
+
+  ```
+  scaler = torch.cuda.amp.GradScaler()
+  
+  for epoch in epochs:
+      for input, target in data:
+          optimizer0.zero_grad()
+          optimizer1.zero_grad()
+          #各model分别计算各自的output和loss
+          with autocast():
+              output0 = model0(input)
+              output1 = model1(input)
+              loss0 = loss_fn(2 * output0 + 3 * output1, target)
+              loss1 = loss_fn(3 * output0 - 5 * output1, target)
+  
+          # 使用scaler.scale()对各loss进行反向计算
+          scaler.scale(loss0).backward(retain_graph=True)
+          scaler.scale(loss1).backward()
+  
+          
+          scaler.unscale_(optimizer0)
+          # 使用scaler.step()将梯度更新到各优化器。在NPU中，是否溢出是按照整个device来检测，无法按优化器区分，因此溢出时，       
+          # 所有优化器都不会更新梯度
+          scaler.step(optimizer0)
+          scaler.step(optimizer1)
+          # 更新scaler的scale值。这里各loss共享同一个scale值
+          scaler.update()
+  ```
+
+  
+
+- DDP场景（one NPU per process）。
+
+  该场景无需对autocast()与GradScaler的使用做特殊处理。
 
 
-目前针对pytorch1.8.1框架仅支持以上4种场景，更多场景使用请参考pytorch官方操作指南。
+目前针对pytorch1.8.1框架仅支持以上4种场景，更多场景使用请参考[pytorch官方操作指南](https://pytorch.org/docs/1.8.1/notes/amp_examples.html)。
 
-<h4 id="NPU上AMP的使用方法md">NPU上AMP的使用方法</h4>
+#### NPU上AMP的使用方法
 
 1. 模型从GPU适配到NPU时，需要将代码torch.cuda.amp修改为torch_npu.npu.amp。
 2. 当前Pytroch1.8.1 AMP工具中GradScaler增加了dynamic选项（默认为True）,设置为False时，AMP能支持静态Loss Scale。
 
-<h4 id="注意事项md">注意事项</h4>
+#### 注意事项
 
 1. 1.8.1中AMP使用装饰器的方式实现。在train与test时需要通过添加with Autocast()将模型的入参转换为FP16，如果不添加，模型入参仍为FP32，在极限batchsize下，会出现内存不足的问题。
-4. 当前1.8.1AMP不支持tensor融合功能。
+2. 当前1.8.1AMP不支持tensor融合功能。
 
-<h2 id="模型训练md">模型训练</h2>
+## 模型训练
 
-训练脚本迁移完成后，需要参见[配置环境变量](#zh-cn_topic_0000001144082004md)设置环境变量，然后执行**python3** _xxx_进行模型训练。具体样例请参考[脚本执行](#脚本执行md)。
+训练脚本迁移完成后，然后执行**python3** _xxx_进行模型训练。具体样例请参考[命令执行](#命令)。
 
 >![](public_sys-resources/icon-note.gif) **说明：** 
 >执行“python3 xxx“命令时，须将python3软链接到与当前pytorch适配版本的python安装路径。
 
-<h2 id="性能调优和分析">性能调优和分析</h2>
+## 性能调优和分析
 
+### 总体思路
 
-<h3 id="前提条件md">前提条件</h3>
-
-1.  参见[样例说明](#样例说明md)改造开源代码，使模型能够正常运行，包括数据预处理，前向计算，loss计算，混合精度，反向计算，参数更新等。
-2.  模型迁移阶段优先关注模型是否能跑通，现有算子是否能满足，如果遇到不满足的算子需参见[《PyTorch算子开发指南》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97.md)进行算子适配开发。
-3.  优先打通单卡功能，再打通多卡功能。
-
-<h3 id="调测过程md">调测过程</h3>
-
--   ### [总体思路](#总体思路)
-
--   ### [Profiling数据采集](#Profiling数据采集)
-
--   ### [训练过程性能优化](#训练过程性能优化)  
-
-
-总体思路
-<div id="1总体思路"> </div>
-
-1.  通过训练执行结果，判断吞吐量指标是否达到预期要求。
+1.  通过训练执行结果，判断吞吐量（系统在单位时间内处理请求的数量）指标是否达到预期要求。
 2.  当性能指标不达标时，需要找出制约性能瓶颈的原因，主要为以下几个方面：
     -   算子瓶颈，模型中某些算子（包括拷贝/格式转换原因）执行慢。
     -   编译瓶颈，由于shape或属性不断变化造成反复编译。
@@ -1970,19 +2054,226 @@ Pytorch1.8.1版本的AMP，类似于Apex AMP的O1模式（动态 loss scale）�
 
 3.  针对以上制约性能瓶颈的原因进行分析与优化。
 
-对于上述最后一项因数据集加载或者预处理流程带来的性能瓶颈，一般通过修改服务器的配置、对于数据集为视频图像类可以安装高性能Pillow和OpenCV库进行优化，详细步骤查看[host侧性能优化](#host侧性能优化md)；
-而对于算子和编译造成瓶颈，请参考[采集训练过程相关数据](#采集训练过程相关数据)。同时，也可以采集算子OP_INFO，查看模型中所有调用的算子信息，通过调用顺序和调用关系可以定位是否因格式导致插入了多余的transdata导致的性能瓶颈，transdata主要用于数据类型和格式转换。
+对于上述最后一项因数据集加载或者预处理流程带来的性能瓶颈，一般通过修改服务器的配置、对于数据集为视频图像类可以安装高性能Pillow和OpenCV库进行优化，详细步骤查看[host侧性能优化](#host侧性能优化)；
+而对于算子和编译造成瓶颈，请参考[Profiling数据采集](#Profiling数据采集)。同时，也可以采集算子OP_INFO，查看模型中所有调用的算子信息，通过调用顺序和调用关系可以定位是否因格式导致插入了多余的transdata导致的性能瓶颈，transdata主要用于数据类型和格式转换。
 
-Profiling数据采集
-<div id="Profiling数据采集"> </div>
+### 前提条件
 
-当模型训练过程中吞吐量指标不达标时，可以通过采集训练过程中的profiling数据，分析哪个环节、哪个算子导致的性能消耗。基于NPU的pytorch在模型训练时，算子典型的执行流程是，算子通过pytorch框架多次分发后，调用ACL接口，然后在CANN层经过编译、GE/FE等模块的处理后，最终在NPU上计算执行，整个流程和调用栈较深。在ACL接口之前，调用栈和流程都是pytorch框架内，而在ACL接口之后，所有的流程全部在CANN内（基础软件包，通过so方式调用）。因此针对这一系列的流程，我们提供了三种不同层次的profiling方式，可以侧重记录不同层面的性能数据，分别是pytorch profiling、cann profiling和E2E profling。pytorch profiling功能是继承自原生pytorch的功能，主要记录了pytorch框架层面的算子在多次分发中调用栈的耗时信息，而对于算子在CANN内的流程，只能作为一整块展示，无法详细展示内部流程。cann profiling则是仅针对cann层内算子执行流程来记录性能信息，主要功能是分析算子在NPU设备上的执行性能，可以清晰看出算子在不同shape/format下耗时信息；而E2E profiling则将pytorch层面和CANN层面的性能数据结合起来，可以端到端地分析模型性能瓶颈所在，其展示的性能数据分模块展示，其在pytorch层面的数据与pytorch profiling的数据基本一致，而在CANN 层面展示的数据分为GE/ACL/RunTime/AI CPU/Device等多个模块，可以从整体上分析模型性能瓶颈。三种profiling的关系如下图所示，注意E2E profiling并不完全为pytorch和cann profiling的叠加。采集算子OP_INFO则是通过日志信息，获取模型中所有调用到的算子信息，一般用于确认模型中是否有插入多余的transdata（主要用于数据类型和格式转换）。
+1.  参见[模型调优样例](#模型调优样例)改造开源代码，使模型能够正常运行，包括数据预处理，前向计算，loss计算，混合精度，反向计算，参数更新等。
+2.  模型迁移阶段优先关注模型是否能跑通，现有算子是否能满足，如果遇到不满足的算子需参见[《PyTorch算子开发指南》](https://gitee.com/ascend/pytorch/blob/v1.8.1-3.0.rc2/docs/zh/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97.md)进行算子适配开发。
+3.  优先打通单卡功能，再打通多卡功能。
+
+### 基本提升手段
+
+#### Tensor融合
+
+##### 案例一
+
+目的：小算子融合，提升单算子性能
+
+优化项：combine_grad融合优化
+
+适用场景：loss scale在梯度更新引入大量Add mul小算子
+
+优化原理：降低精度提升性能，由FP32降至FP16
+
+使能方法：
+
+1. 模型定义后，插入AMP初始化接口，开启combine_grad，融合小算子。
+
+   ```
+   model, optimizer = amp.initialize(model,optimizer,opt_levle=args.apex_opt_levle,loss_scale=args.loss_scale_value,combine_grad=True)
+   ```
+
+2. 插入backward接口
+
+   ```
+   loss = criterion(…) 
+   with amp.scale_loss(loss, optimizer) as scaled_loss:     
+       scaled_loss.backward() 
+   ```
+
+##### 案例二
+
+目的：小算子融合，提升单算子性能
+
+优化项：模型参数分组合并、亲和API替换
+
+适用场景：optimizer有多组可更新的不同策略的参数组
+
+优化原理：
+
+- 替换亲和优化器（NpuFusedAdam/NpuFusedSGD）
+- 当优化器参数相同时，合并分组，可以优化梯度更新部分add mul小算子。但是当优化器分组时，只能优化掉第一个分组的算子，所以此时需要尽量减少分组。
+
+使能方法：
+
+```
+#替换NpuFusedSGD亲和性优化器
+#替换前
+optimizer = apex.optimizers.SGD([model.parmeters()},lr=args.lr,momentum=args.momentum)
+#替换后
+optimizer = apex.optimizers.NpuFusedSGD(model.parmeters()},lr=args.lr,momentum=args.momentum))
+
+#替换NpuFusedAdam亲和性优化器，但是不合并参数
+#替换前
+optimizer = apex.optimizers.Adam([{'params':model.conv1.parmeters()},
+                                          {'params':model.conv1.parmeters()},
+                                          {'params':model.conv1.parmeters(),'lr': args.lr*0.1}],lr=args.lr)
+#替换后
+optimizer = apex.optimizers.NpuFusedAdam([{'params':model.conv1.parmeters()},
+                                          {'params':model.conv1.parmeters()},
+                                          {'params':model.conv1.parmeters(),'lr': args.lr*0.1}],lr=args.lr)
+                                          
+optimizer = apex.optimizers.NpuFusedAdam([{'params':model.conv1.parmeters()},
+                                          {'params':model.conv1.parmeters()},
+                                          {'params':model.conv1.parmeters(),'lr': args.lr*0.1}],lr=args.lr)
+                                      
+                                          
+#替换亲和优化器并合并参数，1、2组参数相同可合并，第3组使用了不同的学习率无法合并
+optimizer = apex.optimizers.NpuFusedAdam([{'params':list(model.conv1.parmeters()) + list('params':model.conv1.parmeters())},
+                                          {'params':model.conv1.parmeters(),'lr': args.lr*0.1}],lr=args.lr)
+```
+
+#### 通过绑核提升ARM性能
+
+##### 案例一
+
+目的：提升训练效率
+
+优化项：设定与处理器核的亲和力
+
+适用场景：ARM架构多核处理器
+
+优化原理：设定某个线程/进程与某个处理器核的亲和力，让该线程/进程只在所绑定的核运行。
+
+使能方法：
+
+```
+RANK_ID_START=0
+RANK_SIZE=0
+KERNEL_NUM=$(($(nproc)/8)）
+
+for((RANK_ID=$RANK_ID_START;RANK_ID<$((RANK_SIZE+RANK_ID_START));RANK_ID++));
+do
+
+PID_START=$((KERNEL_NUM * RANK_ID))
+PID_END=$((PID_START + KERNEL_NUM - 1))
+
+nohup taskset -c $PID_START-$PID_END python3.7 xxx.py -j ${KERNEL_NUM} --local_rank $RANK_ID &  #绑核
+done
+```
+
+[模型训练](https://gitee.com/ascend/ModelZoo-PyTorch/blob/master/PyTorch/contrib/cv/classification/GhostNet/scripts/train_8p.sh)请参考链接脚本。
+
+#### 提升NPU资源利用
+
+##### 案例一
+
+目的：提升算力
+
+优化项：Batchsize/LearningRates
+
+适用场景：小batchsize模型训练
+
+优化原理：同比例增大Batchsize与LearningRates，能够更有效充分的利用NPU的算例资源
+
+使能方法：
+
+在模型脚本中，依据原始batchsize修改增大模型batchsize。
+
+#### AOE自动调优
+
+##### AOE调优工具介绍
+
+对于NPU设备，算子输入参数的信息（shape/format等）会影响算子的性能，进而影响模型整体性能。为了使模型获得更良好的性能，可以将模型中所有的算子的输入参数信息获取至本地进行分析（dump），然后将每个算子在NPU上运行，调整算子运行时的策略，确定性能最佳的策略。以上这个过程称为调优，AOE工具则实现了这样的调优功能，可以用于提升模型的性能。
+
+##### AOE调优工具使用
+
+1. dump算子信息至本地。
+
+   在模型脚本中添加使能代码，将算子信息dump至本地。
+
+   ```
+   def train_model():
+      torch_npu.npu.set_aoe(dump_path) #使能接口,dump_path为设置保存dump出算子信息的路径，为必须项，不能为空；当设置的路径不存在时，会尝试创建，且支持多级目录创建。
+      train_model_one_step()       #模型训练过程样例，一般仅需执行一个step即可，请根据代码实际情况修改。
+   ```
+
+   以resnet50模型为实际样例，修改如下。
+
+   ```
+   #line 427~437
+   model.train()
+   optimizer.zero_grad()
+   end = time.time()
+   torch_npu.npu.set_aoe(dump_path)    #使能接口
+   for i, (images, target) in enumerate(train_loader):
+       if i > 0:             #仅需要运行一个step
+           exit()
+       if i > 100:
+           pass
+       # measure data loading time
+       data_time.update(time.time() - end)
+   
+       if args.gpu is not None:
+           images = images.cuda(args.gpu, non_blocking=True)
+   ```
+
+   参考链接：https://gitee.com/ascend/ModelZoo-PyTorch/blob/master/PyTorch/built-in/cv/classification/ResNet50_for_PyTorch/pytorch_resnet50_apex.py
+
+2. 算子调优
+
+   - 设置环境变量：
+
+     ```
+     source /usr/local/Ascend/ascend-toolkit/set_env.sh  #该环境变量默认不设置TUNE_BANK_PATH
+     ```
+
+   - 调优：
+
+     ```
+     aoe --job_type=2 --model_path=./dump_path
+     ```
+
+     调优过程中，目前仅支持部分算子调优，因此会出现算子调优失败或AI Core error，属于已知问题。
+
+   - 调优结果：
+
+     调优完成后，结果会保存在TUNE_BANK_PATH环境变量中指定的/<soc_version>/目录，若不设置则默认保存在/{HOME}/Ascend/latest/data/aoe/custom/op/<soc_version>目录下；root用户则保存在/root/Ascend/latest/data/aoe/custom/op/<soc_version>。soc_version表示芯片类型，如Ascend910A。
+
+##### 注意事项
+
+1. 目前仅支持静态算子，动态算子暂不支持。
+2. dump算子信息时，目前无法对算子信息去重，且仅需执行一个step，否则会导致调优时间过长。
+3. 建议使用1P脚本进行dump图，多P会存在dump覆盖的问题。
+4. 使用前需关闭profiling工具，否则会影响模型性能。
+
+##### 性能验证
+
+调优完成后，还原代码修改，运行模型，验证模型/算子性能是否提高。
+
+### Profiling数据采集<a name="Profiling数据采集"></a>
+
+​		当模型训练过程中吞吐量指标不达标时，可以通过采集训练过程中的profiling数据，分析哪个环节、哪个算子导致的性能消耗。基于NPU的pytorch在模型训练时，算子典型的执行流程是，算子通过pytorch框架多次分发后，调用ACL接口，然后在CANN层经过编译、GE/FE等模块的处理后，最终在NPU上计算执行，整个流程和调用栈较深。在ACL接口之前，调用栈和流程都是pytorch框架内，而在ACL接口之后，所有的流程全部在CANN内（基础软件包，通过so方式调用）。
+
+​		因此针对这一系列的流程，我们提供了三种不同层次的profiling方式，可以侧重记录不同层面的性能数据，分别是pytorch profiling、cann profiling和E2E profling：
+
+- pytorch profiling功能是继承自原生pytorch的功能，主要记录了pytorch框架层面的算子在多次分发中调用栈的耗时信息，而对于算子在CANN内的流程，只能作为一整块展示，无法详细展示内部流程。
+
+- cann profiling则是仅针对cann层内算子执行流程来记录性能信息，主要功能是分析算子在NPU设备上的执行性能，可以清晰看出算子在不同shape/format下耗时信息；
+
+- E2E profiling则将pytorch层面和CANN层面的性能数据结合起来，可以端到端地分析模型性能瓶颈所在，其展示的性能数据分模块展示，其在pytorch层面的数据与pytorch profiling的数据基本一致，而在CANN 层面展示的数据分为GE/ACL/RunTime/AI CPU/Device等多个模块，可以从整体上分析模型性能瓶颈。
+
+​		三种profiling的关系如下图所示，注意E2E profiling并不完全为pytorch和cann profiling的叠加。
 
 ![](figures/profiler.png)
 
+采集算子OP_INFO则是通过日志信息，获取模型中所有调用到的算子信息，一般用于确认模型中是否有插入多余的transdata（主要用于数据类型和格式转换）。
+
 下面介绍如何在模型中采集三种profiling类型的数据和采集算子OP_INFO。
 
-PyTorch Profiling数据采集
+#### PyTorch Profiling数据采集
 
   1. 获取chrome\_trace文件。
 
@@ -1992,7 +2283,7 @@ PyTorch Profiling数据采集
      # 使用ascend-pytorch适配的profile接口，即可获得，推荐只运行一个step
      with torch.autograd.profiler.profile(use_npu=True) as prof:
          out = model(input_tensor)
-     	     loss=loss_func(out)
+     	loss=loss_func(out)
          loss.backward()
          optimizer.zero_grad()
          optimizer.step()
@@ -2003,77 +2294,82 @@ PyTorch Profiling数据采集
      prof.export_chrome_trace(output_path)
      ```
 
-  2.  运行成功后会打印出profiler结果信息。
+  2. 运行成功后会打印出profiler结果信息。
 
-      打印结果包含CPU和NPU的耗时等相关信息，详细信息参见表2 。
-      
-      <a name='表2 profiler结果字段表'>**表2** profiler结果字段表</a>
-      
-      | Name | Self CPU % | Self CPU | CPU total % | CPU total | CPU time avg | Self NPU % | Self NPU | NPU total | NPU time avg | # of Calls |
-      | ---- | ---------- | -------- | ----------- | --------- | ------------ | ---------- | -------- | --------- | ------------ | :--------: |
-      
+     打印结果包含CPU和NPU的耗时等相关信息，详细信息参见表2 。
+
+     （因NPU算子需要编译后才能执行，为保证数据的准确性，建议先运行10个step，在第十个step后再进行prof操作，并且一般只需要profiling1个或者2个setp即可。）
+
+     <a name='表2 profiler结果字段表'> 表2 profiler结果字段表</a>
+
+     | Name | Self CPU % | Self CPU | CPU total % | CPU total | CPU time avg | Self NPU % | Self NPU | NPU total | NPU time avg | # of Calls |
+     | ---- | ---------- | -------- | ----------- | --------- | ------------ | ---------- | -------- | --------- | ------------ | :--------: |
+
   3. 查看chrome\_trace文件。
 
      chrome\_trace文件可以通过以下方式打开查看：在Chrome浏览器 中输入“chrome://tracing“地址，然后将落盘文件拖到空白处即可打开文件内容，通过键盘W、A、S、D键，可以对profiler的结果进行缩放和移动。
 
-  4.  profiler其他功能。
-      - 获取算子输入tensor的shape信息。
+  4. profiler其他功能。
+     - 获取算子输入tensor的shape信息。
 
-        ```python
-        # 添加record_shapes参数，获取算子输入tensor的shape信息
-        with torch.autograd.profiler.profile(use_npu=True, record_shapes=True) as prof:
-            # 添加模型计算过程
-        print(prof)
-        ```
+       ```python
+       # 添加record_shapes参数，获取算子输入tensor的shape信息
+       with torch.autograd.profiler.profile(use_npu=True, record_shapes=True) as prof:
+           # 添加模型计算过程
+       print(prof)
+       ```
 
-        打印结果中增加了每个算子的`Input Shape`信息。
+       打印结果中增加了每个算子的`Input Shape`信息。
 
-      - 获取使用NPU的内存信息。
+     - 获取使用NPU的内存信息。
 
-        ```python
-        # 添加profile参数，获取算子内存占用信息
-        with torch.autograd.profiler.profile(use_npu=True, profile_memory=True) as prof:
-            # 添加模型计算过程
-        print(prof)
-        ```
+       ```python
+       # 添加profile参数，获取算子内存占用信息
+       with torch.autograd.profiler.profile(use_npu=True, profile_memory=True) as prof:
+           # 添加模型计算过程
+       print(prof)
+       ```
 
-        打印结果中增加了每个算子的`CPU Mem`、`Self CPU Mem`、`NPU Mem`、`Self NPU Mem`信息。
+       打印结果中增加了每个算子的`CPU Mem`、`Self CPU Mem`、`NPU Mem`、`Self NPU Mem`信息。
 
-        >![](public_sys-resources/icon-note.gif) **说明：** 
-        >
-        >该功能仅支持PyTorch1.8版本以上。
+       >![](public_sys-resources/icon-note.gif) **说明：** 
+       >
+       >该功能仅支持PyTorch1.8版本以上。
 
-      - 获取简洁的算子性能信息。
+     - 获取简洁的算子性能信息。
 
-        该功能只打印每个算子栈最底层的算子信息，使分析结果更简洁。
+       该功能只打印每个算子栈最底层的算子信息，使分析结果更简洁。
 
-        ```python
-        # 添加use_npu_simple参数，获取简洁的算子信息
-        with torch.autograd.profiler.profile(use_npu=True, use_npu_simple=True) as prof:
-            # 添加模型计算过程
-        # 导出chrome_trace文件到指定路径
-        output_path = '/home/HwHiAiUser/profile_data.json'
-        prof.export_chrome_trace(output_path)
-        ```
+       ```python
+       # 添加use_npu_simple参数，获取简洁的算子信息
+       with torch.autograd.profiler.profile(use_npu=True, use_npu_simple=True) as prof:
+           # 添加模型计算过程
+       # 导出chrome_trace文件到指定路径
+       output_path = '/home/HwHiAiUser/profile_data.json'
+       prof.export_chrome_trace(output_path)
+       ```
 
-        在Chrome浏览器中打开chrome\_trace结果文件，可查看简洁的算子性能信息。
+       在Chrome浏览器中打开chrome\_trace结果文件，可查看简洁的算子性能信息。
 
-CANN Profiling数据采集
+#### CANN Profiling数据采集
 
-  1.  获取性能数据文件。
+  1. 获取性能数据文件。
 
-      ```
-      profiler_result_path  = "/home/profiling_data"     # profiling 数据保存的文件夹，请根据实际指定。
-      with torch_npu.npu.profile(profiler_result_path, config):  # 一般只需要执行1个step即可，config可默认
-          out = model(input_tensor)
-          loss=loss_func(out,target)
-          loss.backward()
-          optimizer.zero_grad()
-          optimizer.step()
-      ```
-      其中config参数用于配置需要获取CANN的性能数据种类，设置方法见[E2E prof高级设置](#E2E)中的config参数说明。
-      >![](public_sys-resources/icon-note.gif) **说明：** 
-      >获取性能数据文件时，model、input\_tensor、target需要下发到npu上。
+     ```
+     profiler_result_path  = "/home/profiling_data"     # profiling 数据保存的文件夹，请根据实际指定。
+     with torch_npu.npu.profile(profiler_result_path, config):  # 一般只需要执行1个step即可，config可默认
+         out = model(input_tensor)
+         loss=loss_func(out,target)
+         loss.backward()
+         optimizer.zero_grad()
+         optimizer.step()
+     ```
+     其中config参数用于配置需要获取CANN的性能数据种类，设置方法见[E2E prof高级设置](#E2E)中的config参数说明。
+
+     （因NPU算子需要编译后才能执行，为保证数据的准确性，建议先运行10个step，在第十个step后再进行prof操作，并且一般只需要profiling1个或者2个setp即可。）
+
+     >![](public_sys-resources/icon-note.gif) **说明：** 
+     >获取性能数据文件时，model、input\_tensor、target需要下发到npu上。
 
   2. 高级用法
 
@@ -2091,35 +2387,36 @@ CANN Profiling数据采集
                 torch_npu.npu.prof_stop()
                 torch_npu.npu.prof_finalize()
     ```
-  3.  解析性能数据文件。
+  3. 解析性能数据文件。
 
-      详细内容请参见《CANN 开发辅助工具指南》中“Profiling工具使用指南>高级功能（所有性能调优方式和采集项）>数据解析与导出”章节。
+     详细内容请参见[《开发工具》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/devtools/auxiliarydevtool/atlasprofiling_16_0003.html)中“Profiling工具>高级功能>数据解析与导出”章节。
 
-      前述方法会产生如下数据：
-
-         <img src="figures/cann_prof_result.png" />
-
-        解析该数据需要使用的msprof工具，一般默认路径在 /usr/local/Ascend/ascend-toolkit/latest/toolkit/tools/profiler/profiler_tool/analysis/msprof/msprof.py
-        第一步，执行
-        ```
-        python3 /usr/local/Ascend/ascend-toolkit/latest/toolkit/tools/profiler/profiler_tool/analysis/msprof/msprof.py import -dir ./results/
-        ```
-        第二步，导出数据（可以导出timeline和summary数据，timeline类型数据可以导出至chrome://tracing/查看，而summary数据以excel形式展示）。
-
-        ```
-        # 导出timeline数据
-        python3 /usr/local/Ascend/ascend-toolkit/latest/toolkit/tools/profiler/profiler_tool/analysis/msprof/msprof.py export  timeline -dir ./results/
-        # 导出summary数据
-        python3 /usr/local/Ascend/ascend-toolkit/latest/toolkit/tools/profiler/profiler_tool/analysis/msprof/msprof.py export  summary -dir ./results/
-        ```
-
-        解析结果如下：
+     前述方法会产生如下数据：
 
         <img src="figures/cann_result.png" />
 
-    
+       解析该数据需要使用的msprof工具，默认路径在 /usr/local/Ascend/ascend-toolkit/latest/toolkit/tools/profiler/profiler_tool/analysis/msprof/msprof.py
+       第一步，执行
 
- E2E profiling数据采集
+       ```
+       python3 /usr/local/Ascend/ascend-toolkit/latest/toolkit/tools/profiler/profiler_tool/analysis/msprof/msprof.py import -dir ./results/
+       ```
+       第二步，导出数据（可以导出timeline和summary数据，timeline类型数据可以导出至chrome://tracing/查看， 而summary数据以excel形式展示），可参考summary数据查看性能数据，如有需要可使用chrome://tracing/验证耗时，浏览器进入chrome://tracing/，点击load，上传文件查看timeline类型数据。
+
+       ```
+       # 导出timeline数据
+       python3 /usr/local/Ascend/ascend-toolkit/latest/toolkit/tools/profiler/profiler_tool/analysis/msprof/msprof.py export  timeline -dir ./results/
+       # 导出summary数据
+       python3 /usr/local/Ascend/ascend-toolkit/latest/toolkit/tools/profiler/profiler_tool/analysis/msprof/msprof.py export  summary -dir ./results/
+       ```
+
+       解析结果如下：![](figures/cann_prof_result.png)
+
+  4. 采集的Summary数据参考请参见[AI Core和AI CPU算子数据参考](#AI Core和AI CPU算子数据参考)。
+
+​    
+
+####  E2E profiling数据采集
 
 1. 获取性能数据文件
 
@@ -2140,9 +2437,9 @@ with torch_npu.npu.profile(profiler_result_path="./result",use_e2e_profiler=True
 
 通过E2E prof工具获得的结果为原始数据，需要通过解析后查看。
 
-a. 以使用教程中路径为例，工具会在profiler_result_path路径下创建文件夹以保存原始数据。![](figures/1.png)
+​		a. 以使用教程中路径为例，工具会在profiler_result_path路径下创建文件夹以保存原始数据。![](figures/1.png)
 
-b. 切换至如上图./result/PROF_XXX路径后，执行脚本。
+​		b. 切换至如上图./result/PROF_XXX路径后，执行脚本。
 
    ```
    /usr/local/Ascend/ascend-toolkit/latest/toolkit/tools/profiler/bin/msprof --export=on --output=./
@@ -2151,11 +2448,11 @@ b. 切换至如上图./result/PROF_XXX路径后，执行脚本。
 
    - output：原始数据路径。
 
-c. 运行完成后，在原始数据路径下输出timeline目录。如下图：
+​		c. 运行完成后，在原始数据路径下输出timeline目录。如下图：
 
    ![](figures/2.png)
 
-d. timeline路径下为解析得到的性能数据，可以通过chrome://tracing/中打开。
+​		d. timeline路径下为解析得到的性能数据，可以通过chrome://tracing/中打开。
 
    浏览器进入chrome://tracing/。
 
@@ -2188,7 +2485,7 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
 # ACL_PROF_AICORE_METRICS：表示采集AI Core性能指标数据，aicore_metrics入参处配置的性能指标采集项才有效，默认为True
 
 
-# ACL_PROF_AICPU：0x0008，集AI CPU任务的开始、结束轨迹数据，默认为True 
+# ACL_PROF_AICPU：0x0008，采集AI CPU任务的开始、结束轨迹数据，默认为True 
 
 # ACL_PROF_L2CACHE：表示采集L2 Cache数据，该数据会导致prof结果膨胀，默认False
 
@@ -2212,7 +2509,9 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
 
 ```
 
-获取算子信息OP\_INFO
+
+
+#### 获取算子信息OP\_INFO
 
 网络模型最终是以OP执行的，通过OPInfo日志，我们可以获取实际执行时的算子及其属性。通过get\_ascend\_op\_info.py脚本获取。
 
@@ -2220,8 +2519,7 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
 
     ```
     # -*- coding: utf-8 -*-
-    """用于导出OPINFO
-    """
+    """用于导出OPINFO"""
     import os
     import sys
     import argparse
@@ -2262,32 +2560,48 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
         ags = parser.parse_args()
         func(ags.host_log_folder)
     ```
-
-2.  设置环境变量，将host日志打屏。
-
-    ```
-    export ASCEND_SLOG_PRINT_TO_STDOUT=1
-    ```
-
-3.  设置日志级别为info，参考[《CANN 软件安装指南》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/troublemanagement/logreference/logreference_0001.html)中“日志参考>日志操作”章节设置日志级别。
-4.  执行训练脚本，进行模型训练，训练完成后获取host侧日志，默认位置为$HOME/ascend/log/plog目录下，$HOME表示Host侧用户根目录。
-5.  解析host侧日志会在当前目录下得到OPInfo信息ascend\_op\_info\_summary.txt。
+    
+2. 设置环境变量，用户可自定义将host日志打屏或写入文件中。
 
     ```
-    python3 get_ascend_op_info.py --host_log_folder $HOME/ascend/log/plog
+    export ASCEND_SLOG_PRINT_TO_STDOUT=0
     ```
 
-6.  分析TaskInfo中额外的task，尤其关注transdata。
+    开启后，日志将不会保存在log文件中，而是将产生的日志直接打屏显示。
 
-<h4 id="host侧性能优化md">host侧性能优化</h4>
+    - 0：关闭日志打屏，即日志采用默认输出方式，将日志保存在log文件中。
+    - 1：开启日志打屏。
+    - 其他值为非法值
 
--   ### [修改CPU性能模式（X86服务器）](#修改CPU性能模式X86服务器md)
+3. 设置日志级别为info，详细日志内容修改参考[《故障管理》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/troublemanagement/logreference/logreference_0001.html)中“日志参考>日志操作”章节设置日志级别。
 
--   ### [修改CPU性能模式（ARM服务器）](#修改CPU性能模式ARM服务器md)
+   ```
+   export ASCEND_GLOBAL_LOG_LEVEL=1
+   ```
 
--   ### [安装高性能pillow库（X86服务器）](#安装高性能pillow库X86服务器md)
+4. 执行训练脚本，进行模型训练，训练模型一个epoch完成后，若未设置日志打屏，可获取host侧日志，默认位置为HOME/ascend/log/debug/plog目录下，该命目录用户可根据自身需要自定义日志保存路径，HOME表示Host侧用户根目录。
 
--   ### [（可选）安装指定版本OpenCV库](#可选安装指定版本OpenCV库md)
+5. 解析host侧日志会在当前目录下得到OPInfo信息ascend\_op\_info\_summary.txt。
+
+    ```
+    python3 get_ascend_op_info.py --host_log_folder $HOME/ascend/log/debug/plog
+    ```
+
+    --host_log_folder：日志保存路径，用户可自定义。
+
+6. 分析TaskInfo中额外的task，尤其关注transdata。
+
+### 性能优化
+
+#### host侧性能优化
+
+-   [修改CPU性能模式（X86服务器）](#修改CPU性能模式X86服务器)
+
+-   [修改CPU性能模式（ARM服务器）](#修改CPU性能模式ARM服务器)
+
+-   [安装高性能pillow库（X86服务器）](#安装高性能pillow库X86服务器)
+
+-   [（可选）安装指定版本OpenCV库](#可选安装指定版本OpenCV库)
 
 
 在进行PyTorch模型迁移训练时，部分网络模型会出现FPS较低、性能不达标的情况。可以考虑对服务器进行以下优化尝试提高训练性能。
@@ -2296,10 +2610,9 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
 -   安装高性能pillow库。
 -   （可选）安装指定版本OpenCV库。
 
-修改CPU性能模式（X86服务器）
-<div id="修改CPU性能模式X86服务器md"> </div>
+##### **修改CPU性能模式（X86服务器）**<a name="修改CPU性能模式X86服务器"></a>
 
-***设置电源策略为高性能模式***
+**设置电源策略为高性能模式**
 
 提升网络性能需要在X86服务器BIOS设置中将电源策略设为高性能模式，具体操作如下。
 
@@ -2404,8 +2717,7 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
 
 4.  再次执行[步骤1](#li158435131344)查看当前CPU模式是否已设置为performance模式。
 
-修改CPU性能模式ARM服务器
- <div id="修改CPU性能模式ARM服务器md"> </div>
+##### **修改CPU性能模式（ARM服务器） ** <a name="修改CPU性能模式ARM服务器"></a>
 
 **设置电源策略为高性能模式**<a name="section18832114453814"></a>
 
@@ -2434,7 +2746,7 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
 
 6.  按下“F10”保存配置并重启服务器。
 
-<h5 id="安装高性能pillow库（X86服务器）md">安装高性能pillow库（X86服务器）</h5>
+##### 安装高性能pillow库（X86服务器）<a name="修改CPU性能模式ARM服务器"></a>
 
 1.  安装高性能pillow库相关依赖，命令如下。
 
@@ -2472,7 +2784,7 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
         >```
 
 
-3.  修改torchvision代码解决pillow-simd缺少PILLOW\_VERSION问题。torchvision安装参见[样例获取](#样例获取md)。
+3.  修改torchvision代码解决pillow-simd缺少PILLOW\_VERSION问题。
 
     将/usr/local/python3.x.x/lib/python3.x/site-packages/torchvision/transforms/functional.py第5行代码修改如下：
 
@@ -2484,36 +2796,50 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
         PILLOW_VERSION="7.0.0"
     ```
 
+##### （可选）安装指定版本OpenCV库  <a name="可选安装指定版本OpenCV库"></a>
 
-（可选）安装指定版本OpenCV库md <div id="可选安装指定版本OpenCV库md"> </div>
 如模型依赖OpenCV，基于训练性能考虑，建议安装OpenCV-3.4.10版本。
 
 1.  获取源码：[获取地址](https://opencv.org/releases/)。
 2.  安装指导：[获取地址](https://docs.opencv.org/3.4.10/d7/d9f/tutorial_linux_install.html)。
 
-训练过程性能优化
- <div id="训练过程性能优化"> </div>
+#### 训练过程性能优化<a name="训练过程性能优化"></a>
 
+##### 算子瓶颈优化<a name="section8727652134111"></a>
 
-**算子瓶颈优化**<a name="section8727652134111"></a>
-
-1.  获取训练过程中的Profiling数据，参见[Profiling数据采集](#采集训练过程相关数据md)。
+1.  获取训练过程中的Profiling数据，参见[Profiling数据采集](#Profiling数据采集)。
 2.  分析Profiling数据，得到耗时较大的算子。
-3.  参见[单算子样例编写说明](#单算子样例编写说明md)构建耗时较大算子的单算子样例，通过与CPU或GPU运行单算子样例时间进行对比，若发现性能不足，则有以下两种方案解决。
+3.  参见[单算子样例编写说明](#单算子样例编写说明)构建耗时较大算子的单算子样例，通过与CPU或GPU运行单算子样例时间进行对比，若发现性能不足，则有以下两种方案解决。
     -   规避方案：使用同等语义其他高效算子替代。
     -   解决方案：改进算子性能。
+4.  参考样例
 
-**copy瓶颈优化**<a name="section219718193717"></a>
+##### copy瓶颈优化<a name="section219718193717"></a>
 
-1.  获取训练过程中的Profiling数据，参见[Profiling数据采集](#采集训练过程相关数据md)。
-2.  分析Profiling数据分析整网中的format\_contiguous/AsStrided/PTCopy的耗时。
+1. 获取训练过程中的Profiling数据，参见[Profiling数据采集](#Profiling数据采集)。
+
+2. 分析Profiling数据分析整网中的format\_contiguous/AsStrided/PTCopy的耗时。
+
 3.  若发现耗时较大，则需参照以下两种方案解决。
-    -   方案一：（规避方案）PyTorch中View类型框架类算子会导致非连续转连续操作。优化思路为尽量使用计算类算子代替View类框架算子，常见的View类框架算子如View、Permute、Transpose等。更多View类框架算子可参考[https://pytorch.org/docs/stable/tensor\_view.html](https://pytorch.org/docs/stable/tensor_view.html)。
-    -   方案二：（解决方案）加速转连续操作。
+    - 案例一：（规避方案）PyTorch中View类型框架类算子会导致非连续转连续操作。优化思路为尽量使用计算类算子代替View类框架算子，常见的View类框架算子如View、Permute、Transpose等。更多View类框架算子可参考[Tensor Views](https://pytorch.org/docs/stable/tensor_view.html)。
+    
+    - 案例二：bert-squad_ID0470_for_PyTorch模型调用许多matmul算子时，引入了很多转连续算子，如：reshape、transpose、view等，并伴随了多余Transdata算子。
+    
+      解决方案：配置BMMV2_ENABLE环境变量，消除适配层的reshape、transpose等造成的非连续转连续。
+    
+      ```
+      export BMMV2_ENABLE=1
+      ```
+    
+      
+    
+      
+    
+      
 
-**框架瓶颈优化**<a name="section1391981014420"></a>
+##### 框架瓶颈优化<a name="section1391981014420"></a>
 
-1. 获取训练过程中算子信息OP\_INFO，参见[获取算子信息OP\_INFO](#采集训练过程相关数据md)。
+1. 获取训练过程中算子信息OP\_INFO，参见[Profiling数据采集](#Profiling数据采集)。
 
 2. 分析OP\_INFO中算子的规格和调用关系，定位是否插入了多余的算子，重点关注transdata是否合理。
 
@@ -2528,120 +2854,46 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
 - Conv2D相关：Weight 可设置为FZ格式，如第**106**行。
 - Linear相关的参数，可设置为NZ格式，如第**89**行。
 
-**编译瓶颈优化**<a name="section148361506506"></a>
+##### 编译瓶颈优化<a name="section148361506506"></a>
 
-2.  查看INFO日志，观察第一个step以后的aclopCompile::aclOp关键字，如果后续接了Match op inputs/type failed或To compile op则说明该算子存在动态编译，需要优化。
-3.  需参照以下两种方案解决。
+1. 查看INFO日志，观察第一个step以后的aclopCompile::aclOp关键字，如果后续接了Match op inputs/type failed或To compile op则说明该算子存在动态编译，需要优化。
+
+2.  需参照以下两种方案解决。
     -   规避方案：在理解模型语义和相关API基础上，使用固定Shape的方式代替动态Shape。
     -   解决方案：减少编译或不需要编译该算子。
-    -   优化算子编译配置请参见[编译选项设置](#编译选项设置md)。
-
+    -   优化算子编译配置请参见[编译选项设置](#编译选项设置)。
 
 ### 亲和库
 
-
-<h4 id="来源介绍md">来源介绍</h4>
+#### 来源介绍
 
 针对公版模型中常见的网络结构和函数，我们针对性地对其进行了优化，使得运算性能大幅度提升，同时，将其集成到Pytorch框架中，便于模型性能调优中使用。
 
-<h4 id="功能介绍-1md">功能介绍</h4>
+#### 功能介绍
 
-亲和库详细说明请参见[《PyTorch API 支持清单》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95.md)中”亲和库“章节。
+亲和库详细说明请参见[《PyTorch API 支持清单》](https://gitee.com/ascend/pytorch/blob/v1.8.1-3.0.rc2/docs/zh/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95.md)中”亲和库“章节。
+
 >![](public_sys-resources/icon-note.gif) **说明：** 
 >该部分调优内容会随着版本不断增强和更新，请以实际PyTorch版本中对应路径下的内容为准。
 
-### AOE调优工具使用说明
+## 精度调测
 
-#### AOE调优工具介绍
-
-对于NPU设备，算子输入参数的信息（shape/format等）会影响算子的性能，进而影响模型整体性能。为了使模型获得更良好的性能，可以将模型中所有的算子的输入参数信息获取至本地进行分析（dump），然后将每个算子在NPU上运行，调整算子运行时的策略，确定性能最佳的策略。以上这个过程称为调优，AOE工具则实现了这样的调优功能，可以用于提升模型的性能。
-
-#### AOE调优工具使用
-
-1. dump算子信息至本地。
-
-   在模型脚本中添加使能代码，将算子信息dump至本地。
-
-   ```
-   def train_model():
-      torch_npu.npu.set_aoe(dump_path) #使能接口,dump_path为设置保存dump出算子信息的路径，为必须项，不能为空；当设置的路径不存在时，会尝试创建，且支持多级目录创建。
-      train_model_one_step()       #模型训练过程样例，一般仅需执行一个step即可，请根据代码实际情况修改。
-   ```
-   
-   以resnet50模型为实际样例，修改如下。
-   
-   ```
-   #line 427~437
-   model.train()
-   optimizer.zero_grad()
-   end = time.time()
-   torch_npu.npu.set_aoe(dump_path)    #使能接口
-   for i, (images, target) in enumerate(train_loader):
-       if i > 0:             #仅需要运行一个step
-           exit()
-       if i > 100:
-           pass
-       # measure data loading time
-       data_time.update(time.time() - end)
-   
-       if args.gpu is not None:
-           images = images.cuda(args.gpu, non_blocking=True)
-   ```
-   
-   参考链接：https://gitee.com/ascend/ModelZoo-PyTorch/blob/master/PyTorch/built-in/cv/classification/ResNet50_for_PyTorch/pytorch_resnet50_apex.py
-   
-2. 算子调优
-
-   - 设置环境变量：
-
-     ```
-     source /usr/local/Ascend/ascend-toolkit/set_env.sh  #该环境变量默认不设置TUNE_BANK_PATH
-     ```
-
-   - 调优：
-
-     ```
-     aoe --job_type=2 --model_path=./dump_path
-     ```
-
-     调优过程中，目前仅支持部分算子调优，因此会出现算子调优失败或AI Core error，属于已知问题。
-
-   - 调优结果：
-
-     调优完成后，结果会保存在TUNE_BANK_PATH环境变量中指定的/<soc_version>/目录，若不设置则默认保存在/{HOME}/Ascend/latest/data/aoe/custom/op/<soc_version>目录下；root用户则保存在/root/Ascend/latest/data/aoe/custom/op/<soc_version>。soc_version表示芯片类型，如Ascend910A。
-
-#### 注意事项
-
-1. 目前仅支持静态算子，动态算子暂不支持。
-2. dump算子信息时，目前无法对算子信息去重，且仅需执行一个step，否则会导致调优时间过长。
-3. 建议使用1P脚本进行dump图，多P会存在dump覆盖的问题。
-4. 使用前需关闭profiling工具，否则会影响模型性能。
-
-#### 性能验证
-
-调优完成后，还原代码修改，运行模型，验证模型/算子性能是否提高。
-
-<h2 id="精度调测">精度调测</h2>
-
-
-<h3 id="前提条件-2md">前提条件</h3>
-
-目前pytorch1.8.1暂不支持。
+### 前提条件
 
 优先在同等语义和超参下，跑一定的epoch（推荐完整epoch数的20%），使精度，loss等对齐GPU相应水平，完成后再对齐最终精度。
 
-<h3 id="调测过程-3md">调测过程</h3>
+### 调测过程
 
 -   **[总体思路](#总体)**  
 
 -   **[精度调优方法](#精度调优方法)**  
 
-<h4 name="总体">总体思路</h4>
+### 总体思路
 
 精度问题排查需要找出是哪一步出现的问题，主要以下几个方面：
 
 1.  <a name="li17755175510322"></a>模型网络计算错误。
-    -   定位思路：在网络中加入hook进行排查判断是哪个地方有较大嫌疑，然后构建[单算子用例](#单算子样例编写说明md)逐渐缩小错误范围，证明该算子在当前网络场景下计算有误，可以对比CPU或GPU结果证明。
+    -   定位思路：在网络中加入hook进行排查判断是哪个地方有较大嫌疑，然后构建[单算子用例](#单算子样例编写说明)逐渐缩小错误范围，证明该算子在当前网络场景下计算有误，可以对比CPU或GPU结果证明。
 
     -   规避方案：使用同等语义其他算子替代。
 
@@ -2668,299 +2920,11 @@ with torch_npu.npu.profile(profiler_result_path="./results", use_e2e_profiler=Tr
 
     -   解决方案：建议联系华为方支撑人员，提供稳定复现的单P和多P脚本。
 
-<h4 id="精度调优方法">精度调优方法</h4>
+### 精度比对工具
 
-模型出现精度问题一般有：因算子溢出导致的训练loss不收敛或者精度不达标问题，整个网络训练引起的性能不达标问题。用户可通过单算子溢出检测和整网调测适度解决模型精度不达标问题。
+Pytorch提供精度比对工具用于对比模型精度，具体参考[《精度比对工具使用指南》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%E7%B2%BE%E5%BA%A6%E6%AF%94%E5%AF%B9%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/PyTorch%E7%B2%BE%E5%BA%A6%E6%AF%94%E5%AF%B9%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97.md)与[《精度比对工具需求背景》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%E7%B2%BE%E5%BA%A6%E6%AF%94%E5%AF%B9%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/%E7%B2%BE%E5%BA%A6%E5%AF%B9%E6%AF%94%E5%B7%A5%E5%85%B7%E9%9C%80%E6%B1%82%E8%83%8C%E6%99%AF.md)。
 
--   **[环境准备](#环境准备md)** 
--   **[模型算子精度对比](模型算子精度对比)**
--   **[单算子溢出检测](#单算子溢出检测md)**  
--   **[IR与TBE算子映射](IR与TBE算子映射)**
--   **[NPU与GPU算子映射](NPU与GPU算子映射)**
--   **[整网调测](#整网调测md)**  
-
-##### 环境准备
-
-- 安装hdf5工具以支持算子dump功能，安装详情请参见[编译安装hdf5](#编译安装hdf5md)。
-
-  若使用模型算子精度对比功能，需要同时在NPU和GPU环境安装hdf5。否则，仅在NPU环境安装hdf5即可。
-
-- 安装支持dump功能的Ascend PyTorch框架，编译前请修改build.sh脚本，其余操作请参见[《PyTorch安装指南》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97/PyTorch%E5%AE%89%E8%A3%85%E6%8C%87%E5%8D%97.md) 。
-
-  - 在NPU环境PyTorch安装
-
-    编译前修改build.sh脚本，在脚本中增加`USE_DUMP=1`字段。
-
-    ```bash
-    DEBUG=0 USE_DISTRIBUTED=1 USE_HCCL=1 USE_MKLDNN=0 USE_CUDA=0 USE_NPU=1 BUILD_TEST=0 USE_NNPACK=0 USE_DUMP=1 python"${PY_VERSION}" setup.py build bdist_wheel
-    ```
-
-  - （可选）在GPU环境PyTorch安装，若对模型算子精度对比，请执行此操作，否则请忽略。
-
-    编译前修改build.sh，在脚本中增加`USE_DUMP=1`、`USE_NCCL=0`字段，将 `USE_HCCL`、`USE_NPU`字段的值修改为0，将`USE_CUDA`字段的值修改为1。
-
-    ```bash
-    DEBUG=0 USE_DISTRIBUTED=1 USE_HCCL=0 USE_NCCL=0 USE_MKLDNN=0 USE_CUDA=1 USE_NPU=0 BUILD_TEST=0 USE_NNPACK=0 USE_DUMP=1 python"${PY_VERSION}" setup.py build bdist_wheel
-    ```
-
-##### 模型算子精度对比
-
-用户使用精度对比工具，在相同输入的情况下，获取模型在GPU和NPU进行训练时模型内算子输出的精度差异，从而帮助开发者实现算子精度问题定位。
-
-约束说明：
-
-- 建议使用小batchsize，一般设置为8及以下。
-
-  由于每个算子输入、输出数据会存储在硬盘中，会占用较大空间，故建议使用小batchsize节省硬盘空间。
-
-- 建议仅dump一个step的数据进行精度对比。
-
-- 目前支持精度为fp32、O1或O2训练过程的算子精度对比。
-
-对比模式： 
-
-- GPU的输入和输出为已知数据，将GPU的输入数据加载到NPU上执行得到输出数据，NPU与GPU输出数据对比。
-- NPU的输入和输出为已知数据，将NPU的输入数据加载到GPU上执行得到输出数据，NPU与GPU输出数据对比。
-
-操作步骤：
-
-1. 在GPU或NPU环境，使用dumper工具获取GPU或NPU的模型输入和算子输出数据。
-
-   修改训练代码，增加数据dump功能。在模型训练代码的正向、反向计算位置使用`with`语句增加`torch.utils.dumper()`方法dump数据。例如，在GPU环境下修改示例：
-
-   ```python
-   for i, data in enumerate(dataloader):
-       with torch.utils.dumper(use_dump=True, dump_path="./model_gpu.h5") as dump:
-           # 模型训练代码
-           xxx # forward code 
-           xxx # backward code
-       exit()
-       xxx # optimizer code 
-   ```
-
-   dump_path参数为dump数据保存文件路径及名称。建议仅dump一个step的数据用于精度对比，同时参数更新代码放在with语句外。
-
-2. 将在GPU(NPU)环境dump的数据model_gpu.h5拷贝到NPU(GPU)环境。
-
-3. 在NPU或NPU环境，使用dumper工具加载已经dump出的数据，并获取算子输出数据。
-
-   修改训练代码，增加数据load、dump功能。在模型训练代码的正向、反向计算位置使用`with`语句增加`torch.utils.dumper()`方法load、dump数据。例如，在NPU环境下修改示例：
-
-   ```python
-   for i, data in enumerate(dataloader):
-       with torch.utils.dumper(use_dump=True, load_file_path="./model_gpu.h5", dump_path="./model_npu.h5") as dump:
-           # 模型训练代码
-           xxx # forward code 
-           xxx # backward code
-       exit()
-       xxx # optimizer code
-   ```
-
-   load_file_path参数为从GPU或NPU获取的dump数据路径，dump_path参数为dump数据保存文件路径及名称。建议仅dump一个step的数据用于精度对比，同时参数更新代码放在with语句外。
-
-4. 使用msaccucmp.py对算子输出数据对比。
-
-   1. ascend-toolkit提供了msaccucmp.py工具脚本用具精度对比。
-
-      - 该脚本路径为："/user/local/Ascend/ascend-toolkit/latest/tools/operator_cmp/compare/msaccucmp.py"，
-
-        路径仅供参考，请以ascend-toolkit实际安装路径为准。
-
-      - 也可以使用如下命令查找msaccucmp.py路径。
-
-        ```linux
-        find / -name msaccucmp.py
-        ```
-
-   2. 执行msaccucmp.py脚本，进行精度对比。
-
-      ```
-      python3 /user/local/Ascend/ascend-toolkit/latest/tools/operator_cmp/compare/msaccucmp.py compare -m ./model_npu.h5 -g ./model_gpu.h5
-      ```
-
-      参数说明：
-
-      `-g`参数传入使用GPU获得的dump数据文件路径。
-
-      `-m`参数传入使用NPU获得的dump数据文件路径。
-
-
-<h5 id="单算子溢出检测md">单算子溢出检测</h5>
-
-用户通过算子溢出检测功能检测算子是否有溢出，然后采集溢出算子的数据，从而帮助开发人员快速定位并解决算子精度问题。
-
-约束说明：<a name="section52762019181510"></a>
-
--   本功能只提供IR级别的算子溢出检测，且只支持AICORE，不支持Atomic。
--   使用单算子溢出检测功能时，请不要同时开启apex的动态loss scale模式和使用tensor融合功能，使用单P对模型进行训练，不使用分布式。
--   使用单算子溢出检测功能时，不支持把数据集加载部分包含进去。
-
-采集溢出算子数据：<a name="section121407268191"></a>
-
-```
-# check_overflow为溢出检测控制开关
-# dump_path为dump文件保存路径
-with torch.utils.dumper(check_overflow=check_overflow, dump_path=dump_path, load_file_path='') as dump:   
-    # 需要检测算子溢出的代码片段(不包含数据集加载部分)
-    xxx # forward code 
-    xxx # backward code
-    
-```
-
-运行一个step，模型运行过程中，如果有算子溢出，会打印出相应IR的名字。
-
-查看Dump数据：<a name="section155351957142017"></a>
-
-如果训练过程中采集到了Dump数据，则会在\{dump\_path\}路径下生成dump数据的.h5文件，用户可进入路径自行查看。
-
-解决方法：<a name="section1729763162019"></a>
-
-1. 将采集到的.h5文件映射到TBE算子，映射方法请参见[IR与TBE算子映射](#IR与TBE算子映射)。
-
-2. 请将算子溢出的打印截图及映射后的TBE算子输入输出文件通过Issue附件形式反馈给华为开发人员。
-
-##### IR与TBE算子映射
-
-前提条件：
-
-- 设置环境变量`export ACL_DUMP_DATA=0`。
-- 在脚本中避免使用`torch_npu.npu.init.dump()`和`torch_npu.npu.set.dump()`接口。
-
-操作步骤：
-
-1. 准备好需要映射的算子.h5文件。
-
-   - 算子溢出检测场景下，单算子溢出检测已生成需要映射的算子.h5文件。
-
-   - 精度对比场景下，需根据精度对比结果，参照下面命令提取需要映射的算子.h5文件。
-
-     ```
-     h5copy -pv -i "./input.h5" -o "./output.h5" -s "/op1/seqid/" -d "/op1/seqid/"
-     ```
-
-     -i 为输入精度对比文件
-
-     -o 为输出需要映射的算子.h5文件路径
-
-     -s 为需要提取的源算子名称及seqid
-
-     -d 为需要提取的目的算子名称及seqid
-
-     若需要提取多个算子，则修改-s、-d参数，多次执行该命令，可以把多算子追加提取到output.h5中。
-
-     该命令需-s和-d参数相同。
-
-     示例：
-
-     ```
-     h5copy -pv -i "./dump_npu.h5" -o "./output.h5" -s "/numpy_T/1/" -d "/numpy_T/1/"
-     ```
-
-     该示例表示从“./dump_npu.h5”中抽取seqid为1的numpy_T算子的输入、输出数据到"./output.h5"文件中。
-
-2. 配置acl.json文件。
-
-   在模型目录下创建acl dump功能所需的的配置文件acl.json
-
-   ```
-   {
-       "dump":
-   	    {
-               "dump_list":[]
-               "dump_path":"./output_IR2TBE"# 映射结果输出路径
-               "dump_mode":"all"
-               "dump_op_switch":"on"
-   	    }
-   
-   }
-   ```
-
-   需将`dump_path`修改为结果输出路径，其他字段不需要修改。
-
-3. 修改训练脚本。
-
-   在训练脚本中添加`with`语句开启IR映射TBE功能。
-
-   ```python
-   with torch.utils.dumper(use_load=True, dump_path="./",load_file_path="./output.h5", load_with_acl_dump=True) as dump:
-       # 模型计算代码，需用户自己添加
-       # x = model(input_data)
-   ```
-
-4. 模型运行。
-
-   运行一步完整的模型计算过程，在计算过程中load遇到output.h5中的数据后，自动开启acl dump功能，执行IR，并dump出IR相对应的TBE算子的输入输出数据，IR执行结束，acl dump结束。
-
-5. 获得映射文件。
-
-   运行成功后，在acl.json配置文件中的`dump_path`路径下查看输出结果文件。
-
-##### NPU与GPU算子映射
-
-请参见[《CANN 软件安装指南》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/inferapplicationdev/aclcppdevg/aclcppdevg_000000.html)中 ”开发工具>精度比对工具> 比对数据准备>训练场景数据准备>准备以PyTorch为原始训练网络的精度比对数据文件” 章节 。
-
-<h5 id="整网调测md">整网调测</h5>
-
-用户也可通过分析整个网络的方式来进行网络模型的精度调测。
-
-1.  通过对比CPU和昇腾AI处理器的结果，判断在昇腾AI处理器上计算是否正确。
-
-    代码样例（本样例只体现基本方法，禁止直接复制）如下：
-
-    ```
-    # 固定入参，保证模型与输入数据在CPU和昇腾AI处理器上相同
-    input_tensor_cpu = torch.Tensor()
-    model_cpu = build_model()
-    # 将输入数据迁移到昇腾AI处理器上
-    input_tensor_npu = input_tensor_cpu.npu()
-    # 将模型迁移到昇腾AI处理器上
-    model_npu = model_cpu.npu()
-    
-    # 运算结果对比
-    output_cpu = model_cpu(input_tensor_cpu)
-    output_npu = model_npu(input_tensor_npu)
-    compute_result = (output_cpu - output_npu).abs().mean())
-    print(compute_result)
-    ```
-
-    因昇腾AI处理器硬件架构与cpu不同，计算结果会略有不同。若运算结果较为接近（一般不高于1e-4），则认为运算结果正常。
-
-2.  通过Pytorch的hook机制来打印正向反向传播中module的输入和输出来分析。
-
-    代码样例（本样例只体现基本方法，禁止直接复制）如下：
-
-    ```
-    # 设置hook func
-    def hook_func(name, module):
-        def hook_function(module, inputs, outputs):
-            print(name+' inputs', inputs)
-            print(name+' outputs', outputs)
-        return hook_function
-    
-    # 注册正反向hook
-    for name, module in model.named_modules():
-        module.register_forward_hook(hook_func('[forward]: '+name, module))
-        module.register_backward_hook(hook_func('[backward]: '+name, module))
-    
-    # 运行
-    model(input_tensor)
-    ```
-
-    通过分析打印正向反向传播中的inputs, outputs来确定。
-
-3.  通过直接获取module的grad, running\_mean, running\_var等参数来分析更新量。
-
-    代码样例（本样例只体现基本方法，禁止直接复制）如下：
-
-    ```
-    # 例如获取梯度和BN的均值方法来排查
-    for name, module in model.named_modules():
-        if isinstance(module, nn._BatchNorm):
-            print("[BN_buffer]: "+name, module.running_mean, module.running_var)
-        print("[grad]: "+name, module.grad)
-    ```
-
-<h2 id="模型保存与转换">模型保存与转换</h2>
+## 模型保存与转换
 
 -   **[简介](#简介md)**  
 
@@ -2968,20 +2932,19 @@ with torch.utils.dumper(check_overflow=check_overflow, dump_path=dump_path, load
 
 -   **[导出ONNX模型](#导出ONNX模型md)**  
 
-
-<h3 id="简介md">简介</h3>
+### 简介
 
 模型训练完成后，通过Pytorch提供的接口保存模型文件并导出ONNX模型，然后通过ATC工具将其转换为适配昇腾AI处理器的.om文件用于离线推理。
 
-本章主要介绍如何将训练好的pth文件pth.tar文件转换为ONNX模型，将ONNX模型转换为适配昇腾AI处理器的.om文件流程请参考[《CANN 软件安装指南》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/inferapplicationdev/atctool/atctool_0001.html)手册中“ATC模型转换”章节。
+本章主要介绍如何将训练好的pth文件pth.tar文件转换为ONNX模型，将ONNX模型转换为适配昇腾AI处理器的.om文件流程请参考[《推理应用开发》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/inferapplicationdev/atctool/atctool_0001.html)手册中“ATC模型转换”章节。
 
-如果想使用Auto Tune优化功能，请参考[《CANN 软件安装指南》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/troublemanagement/logreference/logreference_0001.html)手册中“开发工具>Auto Tune工具”章节。
+如果想使用Auto Tune优化功能，请参考[《开发工具》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/troublemanagement/logreference/logreference_0001.html)手册中“Auto Tune工具”章节。
 
-离线推理应用构建请参考[《CANN 软件安装指南》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/inferapplicationdev/aclcppdevg/aclcppdevg_000000.html)手册中“应用开发（c++）“章节。整体流程如下：
+离线推理应用构建请参考[《推理应用开发》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/inferapplicationdev/aclcppdevg/aclcppdevg_000000.html)手册中“应用开发（c++）“章节。整体流程如下：
 
 ![](figures/zh-cn_image_0000001144082132.png)
 
-<h3 id="模型保存md">模型保存</h3>
+### 模型保存
 
 Pytorch在训练过程中，通常使用torch.save\(\)来保存Checkpoint文件，根据模型文件的后续用途会保存为两种格式的模型文件：
 
@@ -3054,7 +3017,7 @@ Pytorch在训练过程中，通常使用torch.save\(\)来保存Checkpoint文件�
 >![](public_sys-resources/icon-notice.gif) **须知：** 
 >通常情况下，训练图和推理图中对同一个算子处理方式不同（例如BatchNorm和dropout等算子），在输入格式上也有差别，因此在运行推理或导出ONNX模型之前，必须调用model.eval\(\) 来将dropout和batch normalization层设置为推理模式。
 
-<h3 id="导出ONNX模型md">导出ONNX模型</h3>
+### 导出ONNX模型
 
 **简介**<a name="section5385151615714"></a>
 
@@ -3144,9 +3107,9 @@ if __name__ == "__main__":
     convert()
 ```
 
-<h2 id="样例说明md">模型调优样例</h2>
+## 模型调优样例
 
-<h3 id="ShuffleNet模型调优示例md">ShuffleNet模型调优示例</h3>
+### ShuffleNet模型调优示例
 
 -   **[样例获取](#样例获取-5md)**  
 
@@ -3156,10 +3119,7 @@ if __name__ == "__main__":
 
 -   **[网络调测](#网络调测md)**  
 
-
-<h4 id="样例获取-5md">样例获取</h4>
-
-**样例获取**<a name="section1155115015182"></a>
+#### 样例获取<a name="section1155115015182"></a>
 
 1.  本样例基于PyTorch官网提供的Imagenet数据集训练模型进行适配昇腾910 AI处理器的迁移改造，样例获取路径为[https://github.com/pytorch/examples/tree/master/imagenet](https://github.com/pytorch/examples/tree/master/imagenet)。
 2.  ShuffleNet模型参考PyTorch官网模型[ShuffleNet V2](https://pytorch.org/hub/pytorch_vision_shufflenet_v2/)，实际使用在脚本执行中直接指定参数arch为shufflenet\_v2\_x1\_0。
@@ -3179,17 +3139,17 @@ if __name__ == "__main__":
 ├──main.py 
 ```
 
-<h4 id="模型评估md">模型评估</h4>
+#### 模型评估
 
 模型评估主要关注算子适配情况，使用dump op方法获取ShuffleNet网络算子信息，与[《PyTorch API 支持清单》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95.md)算子进行对比，若是发现某个算子当前暂不支持，对于简单场景我们可以考虑先暂时替换成类似的算子或者把该算子单独放到cpu上执行两种方式规避，复杂场景不支持算子需要参见[《PyTorch算子开发指南》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97.md)进行算子开发。
 
-<h4 id="网络迁移md">网络迁移</h4>
+#### 网络迁移
 
-训练脚本迁移请参见[单卡训练修改](#单卡训练)和[单机多卡训练修改](#分布式训练)。脚本执行时注意选择参数--arch shufflenet\_v2\_x1\_0。
+训练脚本迁移请参见[单卡训练修改](#单卡训练修改)和[单机多卡训练修改](#单机多卡训练修改)。脚本执行时注意选择参数--arch shufflenet\_v2\_x1\_0。
 
-<h4 id="网络调测md">网络调测</h4>
+#### 网络调测
 
-网络调测具体方法请参见[调测过程](#调测过程md)。经排查ShuffleNet运行时相关算子耗时过大，以下给出耗时数据及解决方法。
+网络调测具体方法请参见[调测过程](#调测过程)。经排查ShuffleNet运行时相关算子耗时过大，以下给出耗时数据及解决方法。
 
 **前向排查**<a name="section7544311140"></a>
 
@@ -3258,10 +3218,10 @@ if __name__ == "__main__":
 
 详细说明如下：
 
--   由于原生实现的torch.transpose\(x, 1, 2\).contiguous\(\)是使用了View类框架算子transpose，造成了非连续场景，如[copy瓶颈优化](#训练过程性能优化md)所描述Copy瓶颈，使用channel\_shuffle\_index\_select，在语义相同的情况下使用计算类算子替换框架类算子，从而减少耗时。
--   由于shufflenetv2中含有大量的chunk操作，而chunk操作在Pytorch中为框架类算子，其结果会将一个tensor分割为几个等长的非连续的tensor，而非连续转连续这个操作目前耗时较长，故使用计算类算子消除非连续，如[copy瓶颈优化](#训练过程性能优化md)所描述Copy瓶颈。
+-   由于原生实现的torch.transpose\(x, 1, 2\).contiguous\(\)是使用了View类框架算子transpose，造成了非连续场景，如[copy瓶颈优化](#训练过程性能优化)所描述Copy瓶颈，使用channel\_shuffle\_index\_select，在语义相同的情况下使用计算类算子替换框架类算子，从而减少耗时。
+-   由于shufflenetv2中含有大量的chunk操作，而chunk操作在Pytorch中为框架类算子，其结果会将一个tensor分割为几个等长的非连续的tensor，而非连续转连续这个操作目前耗时较长，故使用计算类算子消除非连续，如[copy瓶颈优化](#训练过程性能优化)所描述Copy瓶颈。
 -   适配层在适配算子时默认指定输出格式为输入格式，但是concat不支持C轴非16整数倍的5HD的格式，会转为4D进行处理，又由于concat后面接的是gatherv2算子，也是仅支持4D格式的算子，所以导致数据格式转换过程为5HD-\>4D-\>concat-\>5HD-\>4D-\>gatherv2-\>5HD，解决方法是修改concat输出格式，当非16整数倍时指定输出格式为4D，优化后数据格式转换过程为5HD-\>4D-\>concat-\>gatherv2-\>5HD，当前针对ShuffleNet的做法具体可参考pytorch/aten/src/ATen/native/npu/CatKernelNpu.cpp 第121行。
--   设置weight初始化格式避免计算过程中反复的transdata，如[copy瓶颈优化](#训练过程性能优化md)所描述框架瓶颈。
+-   设置weight初始化格式避免计算过程中反复的transdata，如[copy瓶颈优化](#训练过程性能优化)所描述框架瓶颈。
 -   修复了DWCONV weight输出格式指定，避免一些不必要5HD-\>4D。
 
 **整网排查**<a name="section1261194410241"></a>
@@ -3685,8 +3645,7 @@ Python侧优化主要是通过一些同等语义的修改，使网络在NPU上�
             return out
     ```
 
-
-<h2 id="参考信息md">参考信息</h2>
+## 参考信息
 
 -   **[单算子样例编写说明](#单算子样例编写说明md)**  
 
@@ -3702,10 +3661,11 @@ Python侧优化主要是通过一些同等语义的修改，使网络在NPU上�
 
 -   **[编译安装hdf5](#编译安装hdf5md)**  
 
+-   **[Summary数据参数参考](#Summary数据参数参考)**  
 
-<h3 id="单算子样例编写说明md">单算子样例编写说明</h3>
+### 单算子样例编写说明
 
-在模型中遇到问题时，使用整网复现问题成本较大，可以构建测试用例来复现精度或性能问题，便于定位解决。构建测试用例一般有如下两种方式。单算子dump方法请参见[单算子dump方法](#单算子dump方法md)。
+在模型中遇到问题时，使用整网复现问题成本较大，可以构建测试用例来复现精度或性能问题，便于定位解决。构建测试用例一般有如下两种方式。单算子dump方法请参见[单算子dump方法](#单算子dump方法)。
 
 1. 单算子测试用例构建，直接调用该算子即可复现错误场景。
 
@@ -3802,8 +3762,7 @@ Python侧优化主要是通过一些同等语义的修改，使网络在NPU上�
         run_tests()
     ```
 
-
-<h3 id="单算子dump方法md">单算子dump方法</h3>
+### 单算子dump方法
 
 #### 采集Dump数据<a name="zh-cn_topic_0235790166_section1470293916167"></a>
 
@@ -3911,8 +3870,7 @@ torch_npu.npu.finalize_dump()
 
     转换为.txt格式文件后，维度信息、Dtype均不存在。详细的使用方法请参考numpy官网介绍。
 
-
-<h3 id="常用环境变量说明md">常用环境变量说明</h3>
+### 常用环境变量说明
 
 1.  开启TASK多线程下发，绝大多数情况下，打开该功能会进一步提升整网训练性能。
 
@@ -3922,7 +3880,7 @@ torch_npu.npu.finalize_dump()
 
     **export ASCEND\_SLOG\_PRINT\_TO\_STDOUT=0**
 
-3.  设置日志级别，日志级别设置，信息从多到少分别是 debug --\> info --\> warning --\> error --\> null，一般设置为error，调试时使用info。请参考[《CANN [《CANN 软件安装指南》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/troublemanagement/logreference/logreference_0001.html)中“日志参考>日志操作”章节设置日志级别设置日志级别。
+3.  设置日志级别，日志级别设置，信息从多到少分别是 debug --\> info --\> warning --\> error --\> null，一般设置为error，调试时使用info。请参考[《故障管理》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/troublemanagement/logreference/logreference_0001.html)中“日志参考>日志操作”章节设置日志级别设置日志级别。
 
     **export ASCEND\_GLOBAL\_LOG\_LEVEL=3**
 
@@ -3936,24 +3894,23 @@ torch_npu.npu.finalize_dump()
 
     **export ASCEND\_GLOBAL\_EVENT\_ENABLE=0**
 
-6.  设置是否开启PTCopy。
+6.  设置是否开启PTCopy算子模式，加速转连续及copy过程。
 
     **export PTCOPY\_ENABLE=1**
 
-7.  设置是否开启combined标志。
+7.  设置是否开启combined标志，用于优化非连续两个算子组合类场景。
 
     **export COMBINED\_ENABLE=1**
 
-8.  设置特殊场景是否需要重新编译,不需要修改。
+8.  设置特殊场景是否需要重新编译，不需要修改。
 
     **export DYNAMIC\_OP="ADD\#MUL"**
 
-9.  HCCL白名单开关。
+9.  HCCL白名单开关，配置在使用HCCL时是否关闭通信白名单，1关闭，0开启，缺省值为0。
 
     **export HCCL\_WHITELIST\_DISABLE=1**
 
-
-<h3 id="dump-op方法md">dump op方法</h3>
+### dump op方法
 
 1.  使用profile接口对原始代码训练脚本的loss计算和优化过程进行改造，打印算子信息。代码样例如下：
 
@@ -3968,7 +3925,7 @@ torch_npu.npu.finalize_dump()
 
 2.  将改造后的训练脚本在CPU上进行训练，屏幕会打印相关算子信息。
 
-<h3 id="编译选项设置md">编译选项设置</h3>
+### 编译选项设置
 
 用于配置算子编译过程中的属性，可用于提升性能，通过ACL接口实现。用法及解释如下：
 
@@ -4010,7 +3967,7 @@ ACL_OP_COMPILER_CACHE_MODE：用于配置算子编译磁盘缓存模式。该编
 ACL_OP_COMPILER_CACHE_DIR：用于配置算子编译磁盘缓存的目录。该编译选项需要与ACL_OP_COMPILER_CACHE_MODE配合使用。
 ```
 
-<h3 id="安装7-3-0版本gccmd">安装7.3.0版本gcc</h3>
+### 安装7.3.0版本gcc
 
 以下步骤请在root用户下执行。
 
@@ -4091,8 +4048,7 @@ ACL_OP_COMPILER_CACHE_DIR：用于配置算子编译磁盘缓存的目录。该�
     >![](public_sys-resources/icon-note.gif) **说明：** 
     >本步骤为用户在需要用到gcc升级后的编译环境时才配置环境变量。
 
-
-<h3 id="编译安装hdf5md">编译安装hdf5</h3>
+### 编译安装hdf5
 
 以下步骤请在root用户下执行。
 
@@ -4128,22 +4084,58 @@ ACL_OP_COMPILER_CACHE_DIR：用于配置算子编译磁盘缓存的目录。该�
     export CPATH=/usr/local/hdf5/include:$CPATH 
     ```
 
-<h2 id="FAQ">FAQ</h2>
+### AI Core和AI CPU算子数据参考
 
--   **[软件安装常见问题](#软件安装常见问题md)**  
+| 参数名称           | 参数说明                                                     |
+| :----------------- | ------------------------------------------------------------ |
+| Model ID           | 模型的ID号                                                   |
+| Task ID            | Task任务的ID号                                               |
+| Stream ID          | Stream任务的ID号                                             |
+| OP Name            | 算子名称                                                     |
+| OP Type            | 算子类型                                                     |
+| Task Type          | Task类型                                                     |
+| Task Start Time    | Task开始时间，单位us。                                       |
+| Task Duration(us)  | Task耗时。包含调度时间，第一个核上最先开始时间到核上最晚结束时间，单位us。 |
+| Task Wait time(us) | 上一个Task的结束时间与当前Task的开始时间间隔，单位us。       |
+| Block Dim          | Task运行切分数量，对应Task运行时核数。                       |
+| Input Shapes       | 算子的输入维度。                                             |
+| Input Data Type    | 算子输入数据类型。                                           |
+| Input Formats      | 算子输入数据格式。                                           |
+| Output Shapes      | 算子的输出维度。                                             |
+| Output Data Type   | 算子输出数据类型。                                           |
+| Output Formats     | 算子输出数据格式。                                           |
+| aicore_time(us)    | aicore上task执行耗时平均值，根据total_cycles与block dim计算，单位us。 |
+| aicore_cycles      | 该Task的aicore指令的cycle总数。                              |
+| total_cycles       | 该Task的所有指令的cycle总数。                                |
+| mac_fp16_ratio     | 代表cube fp16类型指令的cycle数在所有指令的cycle数中的占用比。 |
+| mac_int8_ratio     | 代表cube int8类型指令的cycle数在所有指令的cycle数中的占用比。 |
+| vec_fp32_ratio     | 代表vec fp32类型指令的cycle数在所有指令的cycle数中的占用比。 |
+| vec_fp16_ratio     | 代表vec fp16类型指令的cycle数在所有指令的cycle数中的占用比。 |
+| vec_int32_ratio    | 代表vec int32类型指令的cycle数在所有指令的cycle数中的占用比。 |
+| vec_misc_ratio     | 代表vec misc类型指令的cycle数在所有指令的cycle数中的占用比。 |
+| cube_fops          | 代表cube类型的浮点运算数，即计算量，可用于衡量算法/模型的复杂度，其中fops表示floating point operations，缩写为FLOPs。 |
+| vector_fops        | 代表vector类型浮点运算数，即计算量，可用于衡量算法/模型的复杂度，其中fops表示floating point operations，缩写为FLOPs。 |
 
--   **[模型和算子运行常见问题](#模型和算子运行常见问题md)**  
-
--   **[模型调测常见问题](#模型调测常见问题md)**  
-
--   **[其他操作相关问题](#其他操作相关问题md)**  
-
--   **[模型分布式训练常见问题](#模型分布式训练常见问题md)**  
+更多csv文件参数解释请参见[《开发工具》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/devtools/auxiliarydevtool/atlasprofiling_16_0127.html)中“Profiling工具>Profiling数据说明”章节。
 
 
-<h3 id="软件安装常见问题md">软件安装常见问题</h3>
 
--   **[pip3.7 install Pillow==5.3.0安装失败](#pip3-7-install-Pillow-5-3-0安装失败md)**  
+## FAQ
+
+-   **[软件安装常见问题](#软件安装常见问题)**  
+
+-   **[模型和算子运行常见问题](#模型和算子运行常见问题)**  
+
+-   **[模型调测常见问题](#模型调测常见问题)**  
+
+-   **[其他操作相关问题](#其他操作相关问题)**  
+
+-   **[模型分布式训练常见问题](#模型分布式训练常见问题)**  
+
+### 软件安装常见问题
+
+-   **[pip3.7 install Pillow==5.3.0安装失败](#pip3-7-install-Pillow-5-3-0安装失败)**  
+-   **[No module named 'tensorboard'](#No module named  tensorboard)**  
 
 
 <h4 id="pip3-7-install-Pillow-5-3-0安装失败md">pip3.7 install Pillow==5.3.0安装失败</h4>
@@ -4168,8 +4160,27 @@ pip3.7 install pillow==5.3.0安装失败。
 
     **apt-get install libjpeg python-devel  zlib-devel  libjpeg-turbo-devel**
 
+<h4 id="No module named tensorboard">No module named 'tensorboard'</h4>
 
-<h3 id="模型和算子运行常见问题md">模型和算子运行常见问题</h3>
+**现象描述**<a name="zh-cn_topic_0175549220_section197270431505"></a>
+
+ModuleNotFoundError:No module named 'tensorboard' 
+
+**可能原因**<a name="zh-cn_topic_0175549220_section169499490501"></a>
+
+缺少python依赖tensorboard。
+
+**处理方法**<a name="section108142031907"></a>
+
+安装相关依赖，通过如下命令安装：
+
+```
+pip3 install tensorboard
+```
+
+
+
+### 模型运行常见问题
 
 -   **[在模型运行或者算子运行时遇到报错“RuntimeError: ExchangeDevice:”](#在模型运行或者算子运行时遇到报错-RuntimeError-ExchangeDevicemd)**  
 
@@ -4295,7 +4306,11 @@ if __name__ == "__main__":
 
 **处理方法**<a name="section8970834202112"></a>
 
-将hccl模块的路径添加到环境变量中，一般情况下hccl库文件路径为安装包下的.../fwkacllib/python/site-packages/hccl。
+执行以下命令
+
+```
+source Ascend-cann-toolkit安装目录/Ascend-toolkit/set_env.sh  
+```
 
 <h4 id="在模型运行时遇到报错-RuntimeError-Initializemd">在模型运行时遇到报错“RuntimeError: Initialize.”</h4>
 
@@ -4516,7 +4531,7 @@ pytorch算子在npu上运行，通过ACL接口调用底层经过优化的算子�
 
 模型训练过程中，查看host训练日志（路径：“/root/ascend/log/plog/“），可能出现如下报错信息。
 
-![](figures/20210720-102720(WeLinkPC).png)
+![](figures/FAQ9-2.png)
 
 **可能原因**<a name="zh-cn_topic_0175549220_section169499490501"></a>
 
@@ -4526,7 +4541,7 @@ pytorch算子在npu上运行，通过ACL接口调用底层经过优化的算子�
 
 该报错信息不影响训练功能与性能，可忽略该报错信息。
 
-<h3 id="模型调测常见问题md">模型调测常见问题</h3>
+### 模型调测常见问题
 
 -   **[在模型调测时遇到报错“RuntimeError: malloc:/..../pytorch/c10/npu/NPUCachingAllocator.cpp:293 NPU error, error code is 500000.”](#在模型调测时遇到报错-RuntimeError-malloc-pytorch-c10-npu-NPUCachingAllocator-cpp-293-NPU-error-error-code-is-5md)**  
 
@@ -4607,7 +4622,25 @@ pytorch算子在npu上运行，通过ACL接口调用底层经过优化的算子�
 
 切换到其他目录执行脚本。
 
-<h3 id="其他操作相关问题md">其他操作相关问题</h3>
+<h4 id="在开启混合精度后，部分算子性能变差，如Reduce类算子">在开启混合精度后，部分算子性能变差，如Reduce类算子</h4>
+
+**现象描述**<a name="section1785905019184"></a>
+
+开启混合精度后，Reduce类算子性能变差，block dim变小，性能降低。
+
+**可能原因**<a name="zh-cn_topic_0175549220_section169499490501"></a>
+
+
+
+**处理方法**<a name="section8970834202112"></a>
+
+在AMP初始化之前添加代码
+
+```
+amp.register_float_function(torch,'relu') #relu为算子名称，按实际情况替换
+```
+
+### 其他操作相关问题
 
 -   **[cuda流同步操作报错](#cuda流同步操作报错md)**  
 
@@ -4795,7 +4828,7 @@ return result
    model.load_state_dict(state_dict)
 ```
 
-<h3 id="模型分布式训练常见问题md">模型分布式训练常见问题</h3>
+### 模型分布式训练常见问题
 
 -   **[在进行模型分布式训练时遇到报错“host not found.”](#在进行模型分布式训练时遇到报错-host-not-foundmd)**  
 
