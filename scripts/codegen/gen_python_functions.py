@@ -33,7 +33,7 @@ from codegen.api.python import (PythonSignature,
                                 PythonSignatureNativeFunctionPair,
                                 arg_parser_output_exprs,
                                 cpp_dispatch_exprs,
-                                # cpp_record_func,
+                                cpp_record_func,
                                 cpp_dispatch_target,
                                 dispatch_lambda_args,
                                 dispatch_lambda_exprs,
@@ -654,6 +654,7 @@ def emit_single_dispatch(
             init_npu_device = f"//"
 
         # dispatch lambda body
+        record_func_define = cpp_record_func(f, custom=custom)
         dispatch_callee = cpp_dispatch_target(f, custom=custom)
         dispatch_args = ', '.join(cpp_dispatch_exprs(f, python_signature=ps, faithful=custom))
 
@@ -675,6 +676,7 @@ def emit_single_dispatch(
 auto dispatch_{name} = []({lambda_formals}) -> {lambda_return} {{
   {init_npu_device}
   pybind11::gil_scoped_release no_gil;
+  {record_func_define}
   {dispatch_callee}({dispatch_args});
 }};
 dispatch_{name}({lambda_args}){set_requires_grad};
@@ -689,6 +691,7 @@ Py_RETURN_NONE;
 auto dispatch_{name} = []({lambda_formals}) -> {lambda_return} {{
   {init_npu_device}
   pybind11::gil_scoped_release no_gil;
+  {record_func_define}
   return {dispatch_callee}({dispatch_args});
 }};
 return wrap({namedtuple_typeref}dispatch_{name}({lambda_args}){set_requires_grad});
