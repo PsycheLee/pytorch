@@ -70,7 +70,7 @@ for name in dir(torch_npu._C._VariableFunctions):
 all_monkey_patches = [
     ["npu", torch_npu.npu],
     ["npu.amp", torch_npu.npu.amp],
-    # ["autograd.profiler", torch_npu.npu.profiler],
+    ["autograd.profiler", torch_npu.npu.profiler],
     ["distributed", torch_npu.distributed],
     ["nn.parallel.distributed._get_device_index", torch_npu.npu._get_device_index],
     ["distributed.distributed_c10d", torch_npu.distributed.distributed_c10d],

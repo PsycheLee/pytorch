@@ -522,7 +522,7 @@ PyObject* THNPModule_prof_start(PyObject* self, PyObject* args) {
   uint64_t npu_event = THPUtils_unpackLong(value_1);
   uint64_t aicore_metrics = THPUtils_unpackLong(value_2);
   pybind11::gil_scoped_release no_gil;
-  // torch_npu::profiler::NpuProfiling::Instance().Start(npu_event, aicore_metrics);
+  torch_npu::profiler::NpuProfiling::Instance().Start(npu_event, aicore_metrics);
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
@@ -543,7 +543,7 @@ PyObject* THNPModule_enable_e2eProfiler(PyObject* self, PyObject* args) {
   uint64_t npu_event = THPUtils_unpackLong(value_2);
   uint64_t aicore_metrics = THPUtils_unpackLong(value_3);
   pybind11::gil_scoped_release no_gil;
-  // torch_npu::profiler::InitE2eProfiler(dump_path, npu_event, aicore_metrics);
+  torch_npu::profiler::InitE2eProfiler(dump_path, npu_event, aicore_metrics);
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
@@ -551,7 +551,7 @@ PyObject* THNPModule_enable_e2eProfiler(PyObject* self, PyObject* args) {
 PyObject* THNPModule_disable_e2eProfiler(PyObject* _unused, PyObject* noargs) {
   HANDLE_TH_ERRORS
   pybind11::gil_scoped_release no_gil;
-  // torch_npu::profiler::FinalizeE2eProfiler();
+  torch_npu::profiler::FinalizeE2eProfiler();
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
