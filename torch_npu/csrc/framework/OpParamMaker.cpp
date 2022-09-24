@@ -137,8 +137,9 @@ namespace at_npu
         c10::SmallVector<at::Tensor, N> &outputTensor) {
       auto stream = c10_npu::getCurrentNPUStream();
       if (stream.isDataPreprocessStream()) {
-        OpAttrMaker::Set(params.attr, "_performance_prior", "true");
-        OpAttrMaker::Set(params.attr, "_exclude_engines", "AICORE");
+        InitAttr();
+        OpAttrMaker::Set(params.attr, "_performance_prior", static_cast<string>("true"));
+        OpAttrMaker::Set(params.attr, "_exclude_engines", static_cast<string>("AICORE"));
       }
       auto inputSize = params.inBuffer.size();
       auto outputSize = params.outBuffer.size();
@@ -222,11 +223,14 @@ namespace at_npu
     int ExecFunc(c10_npu::queue::QueueParas* in, aclrtStream stream)
     {
       auto cur_paras = static_cast<ExecuteParas* >(in->paramVal);
+      if (cur_paras->attr == nullptr) {
+        cur_paras->attr = aclopCreateAttr();
+      }
       NPU_LOGD("Op %s Run.", cur_paras->opType.c_str());
 
       if (cur_paras->isDataPreprocessOp) {
-        OpAttrMaker::Set(const_cast<aclopAttr*>(cur_paras->attr), "_performance_prior", "true");
-        OpAttrMaker::Set(const_cast<aclopAttr*>(cur_paras->attr), "_exclude_engines", "AICORE");
+        OpAttrMaker::Set(const_cast<aclopAttr*>(cur_paras->attr), "_performance_prior", static_cast<string>("true"));
+        OpAttrMaker::Set(const_cast<aclopAttr*>(cur_paras->attr), "_exclude_engines", static_cast<string>("AICORE"));
       }
       aclError ret;
       bool reset_flag = false;
