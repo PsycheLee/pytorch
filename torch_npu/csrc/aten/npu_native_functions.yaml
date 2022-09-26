@@ -301,12 +301,12 @@ supported:
   - div.Tensor
   - div_.Tensor
   - div.out
+  - div.out_mode
   - div.Scalar
+  - div.Scalar_mode
   - div_.Scalar
   # - div.Tensor_mode
   # - div_.Tensor_mode
-  # - div.out_mode
-  # - div.Scalar_mode
   # - div_.Scalar_mode
   - divide.Tensor
   - divide_.Tensor
@@ -763,7 +763,7 @@ supported:
   - split_with_sizes
   - squeeze
   - squeeze.dim
-  - squeeze.dimname
+  # - squeeze.dimname
   - squeeze_
   - squeeze_.dim
   - squeeze_.dimname

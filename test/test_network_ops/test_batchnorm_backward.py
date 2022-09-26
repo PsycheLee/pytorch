@@ -329,7 +329,7 @@ class TestBatchNorm(TestCase):
             self.assertRtolEqual(cpu_running_mean, npu_running_mean)
             self.assertRtolEqual(cpu_running_var, npu_running_var)
             self.assertRtolEqual(cpu_input_grad, npu_input_grad)
-            self.assertRtolEqual(cpu_weight_grad, npu_weight_grad, 1e-2)
+            self.assertRtolEqual(cpu_weight_grad, npu_weight_grad, 1e-1)
             self.assertRtolEqual(cpu_bias_grad, npu_bias_grad)
 
 
