@@ -49,7 +49,6 @@ at::Tensor& replication_pad2d_backward_out_npu_nocheck(
         .Attr("paddings_contiguous", true)
         .Run();
   }
-
   return gradInput;
 }
 
