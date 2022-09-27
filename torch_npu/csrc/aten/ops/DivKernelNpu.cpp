@@ -37,7 +37,6 @@ at::Tensor &div_scalar_out_npu(const at::Tensor &self, const at::Scalar other, a
 
 at::Tensor &div_out_npu_nocheck(const at::Tensor &self, const at::Tensor &other, at::Tensor &result)
 {
-
   // executing the NPU operator
   if (other.dim() == 0)
   {
@@ -76,7 +75,6 @@ at::Tensor &NPUNativeFunctions::div_out(const at::Tensor &self, const at::Tensor
 
 at::Tensor &NPUNativeFunctions::div_out(const at::Tensor &self, const at::Tensor &other, c10::optional<c10::string_view> rounding_mode, at::Tensor &result)
 {
-
   TORCH_CHECK((*rounding_mode == "true" || *rounding_mode == "trunc" || *rounding_mode == "floor"),
       "div expected rounding_mode to be one of None, 'trunc', or 'floor' "
       "but found '", *rounding_mode, "'");
@@ -93,8 +91,18 @@ at::Tensor &NPUNativeFunctions::div_out(const at::Tensor &self, const at::Tensor
   return result;
 }
 
-at::Tensor NPUNativeFunctions::div(const at::Tensor &self, const at::Tensor &other)
+at::Tensor NPUNativeFunctions::div(const at::Tensor &selfTemp, const at::Tensor &otherTemp)
 {
+  at::Tensor self = selfTemp;
+  at::Tensor other = otherTemp;
+  if (self.scalar_type() == at::ScalarType::Int ) {
+    self = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+  }
+
+  if (other.scalar_type() == at::ScalarType::Int) {
+    other = other.to(at::ScalarType::Float);
+  }
+
   // calculate the output size
   bool isSelfWrapped = CalcuOpUtil::is_scalar_wrapped_to_tensor(self);
   at::Tensor outputTensor = isSelfWrapped ? other : self;
@@ -110,6 +118,9 @@ at::Tensor NPUNativeFunctions::div(const at::Tensor &self, const at::Tensor &oth
   // calculate the output result of the NPU
   div_out_npu_nocheck(self, other, result);
 
+  if (selfTemp.scalar_type() == at::ScalarType::Float ) {
+    result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Int);
+  }
   return result;
 }
 
@@ -149,42 +160,63 @@ at::Tensor NPUNativeFunctions::div(
   }
 }
 
-at::Tensor &NPUNativeFunctions::div_(at::Tensor &self, const at::Tensor &other)
-{
-  c10::SmallVector<at::Tensor, N> inputs = {self, other};
-  c10::SmallVector<at::Tensor, N> outputs = {self};
-  CalcuOpUtil::check_memory_over_laps(inputs, outputs);
-
-  if (!NpuUtils::check_match(&self))
-  {
-    at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
-    at::Tensor result = div_out_npu_nocheck(contiguousSelf, other, contiguousSelf);
-    NpuUtils::format_fresh_view(self, result);
+at::Tensor NPUNativeFunctions::div(
+    const at::Tensor& self, 
+    const at::Tensor& other,
+    c10::optional<c10::string_view> rounding_mode) {
+  if (*rounding_mode == "floor") {
+    return NPUNativeFunctions::floor_divide(self, other);
   }
-  else
-  {
-    div_out_npu_nocheck(self, other, self);
+  at::Tensor true_div_res = NPUNativeFunctions::div(self, other);
+  if (!rounding_mode.has_value()) {
+    return true_div_res;
+  } else if (*rounding_mode == "trunc") {
+    return NPUNativeFunctions::trunc(true_div_res);
   }
 
-  return self;
+  TORCH_CHECK(false,
+      "div expected rounding_mode to be one of None, 'trunc', or 'floor' "
+      "but found '", *rounding_mode, "'");
 }
 
-at::Tensor &NPUNativeFunctions::div_(at::Tensor &self, const at::Scalar& other)
-{
-  if (!NpuUtils::check_match(&self))
-  {
-    at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
+// at::Tensor &NPUNativeFunctions::div_(at::Tensor &self, const at::Tensor &other)
+// {
+//   std::cout<<"9999999999"<<std::endl;
+//   c10::SmallVector<at::Tensor, N> inputs = {self, other};
+//   c10::SmallVector<at::Tensor, N> outputs = {self};
+//   CalcuOpUtil::check_memory_over_laps(inputs, outputs);
 
-    div_scalar_out_npu(contiguousSelf, other, contiguousSelf);
+//   if (!NpuUtils::check_match(&self))
+//   {
+//     at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
+//     at::Tensor result = div_out_npu_nocheck(contiguousSelf, other, contiguousSelf);
+//     NpuUtils::format_fresh_view(self, result);
+//   }
+//   else
+//   {
+//     div_out_npu_nocheck(self, other, self);
+//   }
 
-    NpuUtils::format_fresh_view(self, contiguousSelf);
-  }
-  else
-  {
-    div_scalar_out_npu(self, other, self);
-  }
-  return self;
-}
+//   return self;
+// }
+
+// at::Tensor &NPUNativeFunctions::div_(at::Tensor &self, const at::Scalar& other)
+// {
+//   std::cout<<"101010101"<<std::endl;
+//   if (!NpuUtils::check_match(&self))
+//   {
+//     at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
+
+//     div_scalar_out_npu(contiguousSelf, other, contiguousSelf);
+
+//     NpuUtils::format_fresh_view(self, contiguousSelf);
+//   }
+//   else
+//   {
+//     div_scalar_out_npu(self, other, self);
+//   }
+//   return self;
+// }
 
 } // namespace native
 } // namespace at_npu

@@ -305,7 +305,7 @@ supported:
   - div.Scalar
   - div.Scalar_mode
   - div_.Scalar
-  # - div.Tensor_mode
+  - div.Tensor_mode
   # - div_.Tensor_mode
   # - div_.Scalar_mode
   - divide.Tensor
@@ -544,6 +544,8 @@ supported:
   - _compute_linear_combination.out
   - max.dim
   - max.dim_max
+  - maximum
+  - maximum.out
   - max.names_dim
   - max.names_dim_max
   - value_selecting_reduction_backward

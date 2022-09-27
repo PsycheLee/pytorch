@@ -147,11 +147,20 @@ at::Tensor& NPUNativeFunctions::max_out(
   return result;
 }
 
-at::Tensor NPUNativeFunctions::maximum(
+at::Tensor NPUNativeFunctions::max(
     const at::Tensor& self, 
     const at::Tensor& other) {
-  auto outputSize = broadcast_ops_npu_output_size(self, other);
-  at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
+  return at::maximum(self, other);
+}
+
+at::Tensor& NPUNativeFunctions::maximum_out(
+    const at::Tensor& self, 
+    const at::Tensor& other,
+    at::Tensor& result) {
+  OpPreparation::CheckOut(
+      {self},
+      result,
+      self);
   max_out_npu_nocheck(self, other, result);
   return result;
 }
