@@ -147,12 +147,6 @@ at::Tensor& NPUNativeFunctions::max_out(
   return result;
 }
 
-at::Tensor NPUNativeFunctions::max(
-    const at::Tensor& self, 
-    const at::Tensor& other) {
-  return at::maximum(self, other);
-}
-
 at::Tensor& NPUNativeFunctions::maximum_out(
     const at::Tensor& self, 
     const at::Tensor& other,
