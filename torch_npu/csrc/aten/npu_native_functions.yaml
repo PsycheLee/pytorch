@@ -306,8 +306,8 @@ supported:
   - div.Scalar_mode
   - div_.Scalar
   - div.Tensor_mode
-  # - div_.Tensor_mode
-  # - div_.Scalar_mode
+  - div_.Tensor_mode
+  - div_.Scalar_mode
   - divide.Tensor
   - divide_.Tensor
   - divide.out
