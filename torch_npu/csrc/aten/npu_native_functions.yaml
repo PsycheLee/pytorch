@@ -1051,6 +1051,7 @@ supported:
   - index_add_
   - index_add
   - index_add.dimname
+  - index_add.out
   - index_fill_.int_Scalar
   - index_fill.int_Scalar
   - index_fill_.int_Tensor
