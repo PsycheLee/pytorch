@@ -118,7 +118,7 @@ at::Tensor NPUNativeFunctions::div(const at::Tensor &selfTemp, const at::Tensor 
   // calculate the output result of the NPU
   div_out_npu_nocheck(self, other, result);
 
-  if (selfTemp.scalar_type() == at::ScalarType::Float ) {
+  if (selfTemp.scalar_type() == at::ScalarType::Int && otherTemp.scalar_type() == at::ScalarType::Int) {
     result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Int);
   }
   return result;
