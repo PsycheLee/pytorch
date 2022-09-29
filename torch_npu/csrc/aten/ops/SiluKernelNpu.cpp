@@ -58,11 +58,6 @@ at::Tensor silu_kerner_npu(const at::Tensor& self) {
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::npu_silu_(at::Tensor& self) {
-  silu_out_npu(self, self);
-  return self;
-}
-
 at::Tensor& silu_backward_out_npu_nocheck(
     at::Tensor& result,
     const at::Tensor& grad_output,
@@ -118,6 +113,12 @@ at::Tensor NPUNativeFunctions::npu_silu(const at::Tensor& self) {
   return NPUSiluFunction::apply(self);
 }
 
+at::Tensor& NPUNativeFunctions::npu_silu_(at::Tensor& self) {
+  at::Tensor result = NPUSiluFunction::apply(self);
+  self.copy_(result);
+  return self;
+}
+
 at::Tensor& NPUNativeFunctions::silu_out(const at::Tensor& self, at::Tensor& result) {
   silu_out_npu(self, result);
   return result;
@@ -128,7 +129,8 @@ at::Tensor NPUNativeFunctions::silu(const at::Tensor& self) {
 }
 
 at::Tensor& NPUNativeFunctions::silu_(at::Tensor& self) {
-  silu_out_npu(self, self);
+  at::Tensor result = NPUSiluFunction::apply(self);
+  self.copy_(result);
   return self;
 }
 
