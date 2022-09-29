@@ -1243,6 +1243,7 @@ supported:
   - eig
   - svd.U
   - svd
+  - _linalg_svd.U
   - swapaxes
   - swapaxes_
   - swapdims
