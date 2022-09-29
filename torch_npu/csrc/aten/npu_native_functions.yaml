@@ -759,6 +759,7 @@ supported:
   - softmax.Dimname
   - _softmax
   - _softmax_backward_data
+  - _softmax_backward_data.out
   - unsafe_split.Tensor
   - split.Tensor
   - unsafe_split_with_sizes
