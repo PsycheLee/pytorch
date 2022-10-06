@@ -67,7 +67,7 @@ at::Tensor& NPUNativeFunctions::npu_format_cast_(at::Tensor& dst, const at::Tens
 }
 
 // conver self to acl_format, write the result into new result tensor
-at::Tensor npu_format_cast_impl(
+at::Tensor NPUNativeFunctions::npu_format_cast(
     const at::Tensor& src,
     int64_t acl_format) {
   auto src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
@@ -132,30 +132,6 @@ at::Tensor& NPUNativeFunctions::npu_format_cast_(
 int64_t NPUNativeFunctions::get_npu_format(const at::Tensor& src) {
   auto src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
   return src_desc.npu_format_;
-}
-
-class NPUFormatCastFunction : public torch::autograd::Function<NPUFormatCastFunction> {
-public:
-  static at::Tensor forward(AutogradContext *ctx,
-      const at::Tensor& self,
-      int64_t acl_format) {
-  ctx->saved_data["acl_format"] = acl_format;
-  at::AutoNonVariableTypeMode g;
-  return npu_format_cast_impl(self, acl_format);
-  }
-
-  static tensor_list backward(AutogradContext *ctx,
-      tensor_list grad_outputs) {
-    auto acl_format = ctx->saved_data["acl_format"].toInt();
-    at::Tensor result = grad_outputs[0];
-    tensor_list output = {result, at::Tensor()};
-    return output;
-  }
-};
-
-at::Tensor NPUNativeFunctions::npu_format_cast(const at::Tensor& self,
-    int64_t acl_format) {
-  return NPUFormatCastFunction::apply(self, acl_format);
 }
 
 } // namespace native
