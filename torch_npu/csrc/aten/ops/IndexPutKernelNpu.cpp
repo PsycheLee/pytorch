@@ -67,31 +67,20 @@ at::Tensor& NPUNativeFunctions::_index_put_impl_(
     const bool accumulate,
     const bool unsafe) {
   // Index demands self contiguous and matchs info.indexed_sizes, info.indexed_strides
+  at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
   auto info = AdvanceIndex::make_info(contiguousSelf, orig);
   auto indices = at::native::expandTensors(contiguousSelf, orig);
   auto broadcastSize = index_npu_output_size(contiguousSelf, indices);
   at::Tensor broadcastValue = NPUNativeFunctions::npu_broadcast(value, broadcastSize);
-  if (!NpuUtils::check_match(&self)) {
-    at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
-    index_put_nocheck(
-        contiguousSelf,
-        broadcastValue,
-        info.indexed_sizes,
-        info.indexed_strides,
-        info.indices,
-        accumulate,
-        contiguousSelf);
-    NpuUtils::format_fresh_view(self, contiguousSelf);
-  } else {
-    index_put_nocheck(
-        self,
-        broadcastValue,
-        info.indexed_sizes,
-        info.indexed_strides,
-        info.indices,
-        accumulate,
-        self);
-  }
+  index_put_nocheck(
+      contiguousSelf,
+      broadcastValue,
+      info.indexed_sizes,
+      info.indexed_strides,
+      info.indices,
+      accumulate,
+      contiguousSelf);
+  NpuUtils::format_fresh_view(self, contiguousSelf);
   return self;
 }
 } // namespace native
