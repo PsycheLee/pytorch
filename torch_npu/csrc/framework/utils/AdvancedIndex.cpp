@@ -131,9 +131,9 @@ std::vector<at::Tensor> npu_expand_outplace(at::TensorList to_expand) {
       result[i] = to_expand[i];
     } else {
       if (to_expand[i].dtype() == at::kLong) {
-        result[i] = to_expand[i].to(at::kInt).expand(sizes, /*implicit=*/true); // see [expand implicit]
+        result[i] = to_expand[i].to(at::kInt).expand(sizes, true);
       } else {
-        result[i] = to_expand[i].expand(sizes, /*implicit=*/true); // see [expand implicit]
+        result[i] = to_expand[i].expand(sizes, true);
       }
     }
   }
