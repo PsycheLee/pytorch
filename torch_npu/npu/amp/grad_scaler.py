@@ -314,7 +314,7 @@ class GradScaler(Cuda_GradScaler):
         if not sum(v.item() for v in optimizer_state["found_inf_per_device"].values()) and not self._has_overflow:
             retval = optimizer.step(*args, **kwargs)
         else:
-            print("Gradient overflow. Skipping step")
+            print("Gradient overflow. Skipping step", flush=True)
         return retval
 
     def update(self, new_scale=None):
@@ -391,7 +391,7 @@ class GradScaler(Cuda_GradScaler):
             self._scale.mul_(self._backoff_factor)
             self._growth_tracker.zero_()
             print(("Loss scaler reducing loss scale "
-                   "to {}").format(self._scale.item()))
+                   "to {}").format(self._scale.item()), flush=True)
         else:
             # Entering this branch means we just carried out a successful step,
             # so growth_tracker is incremented before comparing to growth_interval.
@@ -400,4 +400,4 @@ class GradScaler(Cuda_GradScaler):
                 self._scale.mul_(self._growth_factor)
                 self._growth_tracker.zero_()
                 print(("Loss scaler increasing loss scale "
-                       "to {}").format(self._scale.item()))
+                       "to {}").format(self._scale.item()), flush=True)
