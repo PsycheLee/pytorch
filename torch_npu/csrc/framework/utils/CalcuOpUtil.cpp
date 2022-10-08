@@ -439,6 +439,10 @@ namespace at_npu
              (!at_npu::key::isDeviceTensor(tensor));
     }
 
+
+
+
+
     bool CalcuOpUtil::is_scalar_one(const c10::Scalar &scalar)
     {
       if (scalar.isIntegral(false))
