@@ -154,6 +154,20 @@ class TestIndexPut(TestCase):
         ninput[:, :, [0, 1, 2, 3], [0, 1, 2, 3]] = value.npu()
         self.assertRtolEqual(cinput.numpy(), ninput.cpu().numpy())
 
+    def test_index_put_transpose_fp32(self):
+        cinput = np.ones((128, 3, 85, 20, 20), dtype = np.float32)
+        cinput = torch.from_numpy(cinput)
+        ninput = cinput.npu()
+        cinput2 = np.random.uniform(0, 2, (61440)).astype(np.int64)
+        cinput2 = torch.from_numpy(cinput2)
+        ninput2 = cinput2.npu()
+        cinput3 = np.random.uniform(0, 2, (61440, 85)).astype(np.float32)
+        cinput3 = torch.from_numpy(cinput3)
+        ninput3 = cinput3.npu()
+        cinput[cinput2, cinput2, :, cinput2, cinput2] = cinput3
+        ninput[ninput2, ninput2, :, ninput2, ninput2] = ninput3
+        self.assertRtolEqual(cinput.numpy(), ninput.cpu().numpy())
+
 
 if __name__ == "__main__":
     run_tests()
