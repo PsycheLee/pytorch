@@ -39,6 +39,11 @@ class TestSilu(TestCase):
         output = output.numpy()
         return output
 
+    def npu_op_nn_inplace_exec(self, input1):
+        F.silu(input1, inplace=True)
+        output = input1.cpu().numpy()
+        return output
+
     def test_silu_shape_format_fp16(self):
         format_list = [0]
         shape_list = [1, (64, 10), (32, 3, 3), (256, 2048, 7, 7)]
@@ -89,6 +94,23 @@ class TestSilu(TestCase):
             cpu_input, npu_input = create_common_tensor(item, 1, 100)
             cpu_output = self.cpu_op_exec(cpu_input)
             npu_output = self.npu_op_exec_inplace(npu_input)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_silu_inplace_nn_inplace(self):
+        format_list = [0, 3, 4, 29]
+        shape_list = [1, (32, 32, 3, 3), (256, 2048, 7, 7)]
+        dtype_list = [np.float16, np.float32]
+        shape_format = [
+            [k, i, j] for i in format_list for j in shape_list for k in dtype_list
+        ]
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item, 1, 100)
+            if item[0] == np.float16:
+                cpu_input = cpu_input.float()
+            cpu_output = self.cpu_op_exec(cpu_input)
+            npu_output = self.npu_op_nn_inplace_exec(npu_input)
+            if item[0] == np.float16:
+                cpu_output = cpu_output.astype(np.float16)
             self.assertRtolEqual(cpu_output, npu_output)
 
 
