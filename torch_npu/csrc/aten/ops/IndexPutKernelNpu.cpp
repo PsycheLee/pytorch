@@ -43,12 +43,15 @@ tuple<int64_t, int64_t, int64_t> get_definedTensor_num(const at::TensorList& ind
   return std::tuple<int64_t, int64_t, int64_t>(definedMaxNum, lastdefinedTensor, firstdefinedTensor);
 }
 
-tuple<c10::SmallVector<at::Tensor, N>, c10::SmallVector<int64_t, N>> get_indices_list(const at::Tensor& self,
-                                                                                      const at::TensorList& indices,
-                                                                                      int64_t definedMaxNum) {
+tuple<c10::SmallVector<at::Tensor, N>, c10::SmallVector<int64_t, N>, int64_t, int64_t> get_indices_list(
+    const at::Tensor& self,
+    const at::TensorList& indices,
+    int64_t definedMaxNum) {
   at::Tensor indexFlatten;
   c10::SmallVector<int64_t, N> isDefinedTensor;
   c10::SmallVector<at::Tensor, N> indicesTensorList;
+  int64_t unDefinedNum = 0;
+  int64_t lastUndefinedIndex = 0;
   for (int64_t i = 0; i < indices.size(); i++) {
     if (indices[i].defined()) {
       if (indices[i].numel() != definedMaxNum) {
@@ -61,6 +64,8 @@ tuple<c10::SmallVector<at::Tensor, N>, c10::SmallVector<int64_t, N>> get_indices
     } else {
       indexFlatten = at::arange(self.size(i), self.options().dtype(at::kLong));
       isDefinedTensor.emplace_back(0);
+      unDefinedNum++;
+      lastUndefinedIndex = i;
     }
     indicesTensorList.emplace_back(indexFlatten);
   }
@@ -69,9 +74,11 @@ tuple<c10::SmallVector<at::Tensor, N>, c10::SmallVector<int64_t, N>> get_indices
       indexFlatten = at::arange(self.size(i), self.options().dtype(at::kLong));
       indicesTensorList.emplace_back(indexFlatten);
       isDefinedTensor.emplace_back(0);
+      unDefinedNum++;
+      lastUndefinedIndex = i;
     }
   }
-  return std::tuple<c10::SmallVector<at::Tensor, N>, c10::SmallVector<int64_t, N>>(indicesTensorList, isDefinedTensor);
+  return std::tie(indicesTensorList, isDefinedTensor, unDefinedNum, lastUndefinedIndex);
 }
 
 c10::SmallVector<at::Tensor, N> contiguous_indices_repeat(c10::SmallVector<at::Tensor, N> indicesTensorList,
@@ -183,6 +190,8 @@ at::Tensor& index_put_nocheck(
   auto indicesList = get_indices_list(self, indices, definedMaxNum);
   c10::SmallVector<at::Tensor, N> indicesTensorList = std::get<0>(indicesList);
   c10::SmallVector<int64_t, N> isDefinedTensor = std::get<1>(indicesList);
+  int64_t unDefinedNum = std::get<2>(indicesList);
+  int64_t lastUndefinedIndex = std::get<3>(indicesList);
 
   int64_t undefinedMaxNum = 1;
   for (int64_t i = 0; i < indicesTensorList.size(); i++) {
@@ -202,36 +211,84 @@ at::Tensor& index_put_nocheck(
 
   c10::SmallVector<at::Tensor, N> indicesTensorList1;
   c10::SmallVector<at::Tensor, N> indicesTensorList2;
+  c10::SmallVector<at::Tensor, N> indicesTensorList3;
 
-  if (isContiguous) {
-    indicesTensorList1 = contiguous_indices_repeat(indicesTensorList, isDefinedTensor, lastdefinedTensor, broadNum);
-  } else {
-    indicesTensorList1 = discontiguous_indices_repeat(indicesTensorList, isDefinedTensor, broadNum);
-  }
-
-  for (int64_t i = indicesTensorList1.size() - 1; i >= 0; i--) {
-    indicesTensorList2.emplace_back(indicesTensorList1[i]);
-  }
-  at::Tensor stacklist1 = at::stack(indicesTensorList2, 1);
-
-  at::Tensor lastIndex;
-  at::Tensor valueReshapelast = value.reshape(value.numel());
-  at::Tensor valuecast = NPUNativeFunctions::repeat(valueReshapelast, {broadNum / valueReshapelast.numel()});
-
-  if (self.dim() > 5) {
-    selfCp = result.reshape(-1);
-    lastIndex = check_indices_dim(self, stacklist1);
-    return NPUNativeFunctions::put_(selfCp, lastIndex, valuecast, accumulate);
-  } else {
+  if (unDefinedNum == 1 && isContiguous == true && lastUndefinedIndex == indicesTensorList.size() - 1) {
+    at::Tensor valueCast;
+    at::Tensor valueReshapelast;
+    if (value.numel() == 1) {
+      at::Tensor valueReshape = value.reshape(value.numel());
+      valueCast = NPUNativeFunctions::repeat(valueReshapelast, {definedMaxNum * self.size(lastUndefinedIndex)});
+      valueReshapelast = valueCast.reshape({definedMaxNum, self.size(lastUndefinedIndex)});
+    }
+    for (int64_t i = 0; i < indicesTensorList.size() - 1; i++) {
+      indicesTensorList3.emplace_back(indicesTensorList[i]);
+    }
+    at::Tensor stacklist = at::stack(indicesTensorList3, 1);
     OpCommand cmd;
     accumulate ? cmd.Name("ScatterNdAdd") : cmd.Name("ScatterNdUpdate");
     cmd.Input(self)
-        .Input(stacklist1)
-        .Input(valuecast)
-        .Output(result)
+        .Input(stacklist);
+    if (value.numel() == 1) {
+      cmd.Input(valueReshapelast);
+    } else {
+      cmd.Input(value);
+    }
+    cmd.Output(result)
         .Attr("use_locking", false)
         .Run();
     return result;
+  } else if (unDefinedNum == 1 && isContiguous == false && self.dim() == 5 && lastUndefinedIndex == 2) {
+    at::IntArrayRef perm = {0, 1, 3, 4, 2};
+    selfCp = NPUNativeFunctions::npu_transpose(self, perm, true);
+    for (int64_t i = 0; i < indicesTensorList.size(); i++) {
+      if (isDefinedTensor[i] == 1) {
+        indicesTensorList3.emplace_back(indicesTensorList[i]);
+      }
+    }
+    at::Tensor stacklist = at::stack(indicesTensorList3, 1);
+    OpCommand cmd;
+    accumulate ? cmd.Name("ScatterNdAdd") : cmd.Name("ScatterNdUpdate");
+    cmd.Input(selfCp)
+        .Input(stacklist)
+        .Input(value)
+        .Output(selfCp)
+        .Attr("use_locking", false)
+        .Run();
+    at::IntArrayRef perm1 = {0, 1, 4, 2, 3};
+    selfCp = NPUNativeFunctions::npu_transpose(selfCp, perm1, true);
+    result.copy_(selfCp);
+    return result;
+  } else {
+    if (isContiguous) {
+      indicesTensorList1 = contiguous_indices_repeat(indicesTensorList, isDefinedTensor, lastdefinedTensor, broadNum);
+    } else {
+      indicesTensorList1 = discontiguous_indices_repeat(indicesTensorList, isDefinedTensor, broadNum);
+    }
+    for (int64_t i = indicesTensorList1.size() - 1; i >= 0 ; i--) {
+      indicesTensorList2.emplace_back(indicesTensorList1[i]);
+    }
+    at::Tensor stacklist = at::stack(indicesTensorList2, 1);
+
+    at::Tensor lastIndex;
+    at::Tensor valueReshapelast = value.reshape(value.numel());
+    at::Tensor valuecast = NPUNativeFunctions::repeat(valueReshapelast, {broadNum / valueReshapelast.numel()});
+
+    if (self.dim() > 5) {
+      selfCp = result.reshape(-1);
+      lastIndex = check_indices_dim(self, stacklist);
+      return NPUNativeFunctions::put_(selfCp, lastIndex, valuecast, accumulate);
+    } else {
+      OpCommand cmd;
+      accumulate ? cmd.Name("ScatterNdAdd") : cmd.Name("ScatterNdUpdate");
+      cmd.Input(self)
+          .Input(stacklist)
+          .Input(valuecast)
+          .Output(result)
+          .Attr("use_locking", false)
+          .Run();
+      return result;
+    }
   }
 }
 
