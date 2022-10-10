@@ -748,8 +748,6 @@ at::native::ConvBackend select_conv_backend(
         } else { 
           return at::native::ConvBackend::Slow2d;
         }
-      } else if (input.ndimension() == 5 || params.is_dilated()) {
-        AT_ERROR("unsupport slow_conv_dilated3d");
       } else if (input.ndimension() == 5) { 
         return at::native::ConvBackend::Slow3d;
       } else {
