@@ -66,12 +66,18 @@ at::Tensor& NPUNativeFunctions::_index_put_impl_(
     const at::Tensor& value,
     const bool accumulate,
     const bool unsafe) {
+  at::Tensor selfCast = self;
+  at::Tensor valueCast = value;
+  if (accumulate && self.dtype() == at::kHalf) {
+    selfCast = NPUNativeFunctions::npu_dtype_cast(self, at::kFloat);
+    valueCast = NPUNativeFunctions::npu_dtype_cast(value, at::kFloat);
+  }
   // Index demands self contiguous and matchs info.indexed_sizes, info.indexed_strides
-  at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
+  at::Tensor contiguousSelf = NpuUtils::format_contiguous(selfCast);
   auto info = AdvanceIndex::make_info(contiguousSelf, orig);
   auto indices = at::native::expandTensors(contiguousSelf, orig);
   auto broadcastSize = index_npu_output_size(contiguousSelf, indices);
-  at::Tensor broadcastValue = NPUNativeFunctions::npu_broadcast(value, broadcastSize);
+  at::Tensor broadcastValue = NPUNativeFunctions::npu_broadcast(valueCast, broadcastSize);
   index_put_nocheck(
       contiguousSelf,
       broadcastValue,
@@ -80,7 +86,11 @@ at::Tensor& NPUNativeFunctions::_index_put_impl_(
       info.indices,
       accumulate,
       contiguousSelf);
-  NpuUtils::format_fresh_view(self, contiguousSelf);
+  NpuUtils::format_fresh_view(selfCast, contiguousSelf);
+  if (accumulate && self.dtype() == at::kHalf) {
+    selfCast = NPUNativeFunctions::npu_dtype_cast(selfCast, at::kHalf);
+  }
+  self.copy_(selfCast);
   return self;
 }
 } // namespace native
