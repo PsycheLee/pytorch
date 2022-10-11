@@ -38,7 +38,8 @@ class TestUnique2(TestCase):
             [[np.float32, (2, 3)], True, False, False],
             [[np.bool, (2, 3)], True, True, True],
             [[np.float16, (2, 3)], True, True, True],
-            [[np.float16, (208, 3136, 19, 5)], False, False, True]
+            [[np.float16, (208, 3136, 19, 5)], False, False, True],
+            [[np.float32, (108, 336, 19, 5)], False, False, False]
         ]
 
         for item in shape_format:
