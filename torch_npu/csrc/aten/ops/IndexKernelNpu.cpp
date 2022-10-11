@@ -46,7 +46,16 @@ at::Tensor NPUNativeFunctions::index(const at::Tensor& self, const torch::List<c
   auto indices = at::native::expandTensors(contiguousSelf, orig);
   auto outputSize = index_npu_output_size(contiguousSelf, indices);
   at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
-  index_out_nocheck_npu(contiguousSelf, info.indexed_sizes, info.indexed_strides, info.indices, result);
+  std::vector<at::Tensor> allDefinedIndices;
+  for (c10::optional<at::Tensor> index_opt : indices) {
+    if (index_opt.has_value()) {
+      at::Tensor index = std::move(*index_opt);
+      if (index.defined()) {
+        allDefinedIndices.emplace_back(index);
+      }
+    }
+  }
+  index_out_nocheck_npu(contiguousSelf, info.indexed_sizes, info.indexed_strides, allDefinedIndices, result);
   return result;
 }
 
