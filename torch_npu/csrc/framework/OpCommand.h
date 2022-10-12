@@ -99,6 +99,9 @@ public:
   // A list of Tensor
   OpCommand& Inputs(const at::TensorList &inputs);
 
+  // String Input Node in graph mode
+  OpCommand& Inputs(const string &str);
+
   OpCommand& InputScalarToNPUTensor(const c10::Scalar& input, const at::ScalarType type);
 
   // Output Tensor
