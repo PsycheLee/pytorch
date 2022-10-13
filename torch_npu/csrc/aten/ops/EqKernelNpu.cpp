@@ -22,9 +22,45 @@ namespace at_npu
 {
   namespace native
   {
+    static inline bool eq_inf_check(at::Tensor &result, const at::Tensor &self, const at::Tensor &other) {
+      auto other_isneginf = other.isneginf().item().to<bool>();
+      if (other_isneginf) {
+        auto self_isneginf = self.isneginf().item().to<bool>();
+        result.fill_(self_isneginf);
+        return true;
+      }
+
+      auto other_isposinf = other.isposinf().item().to<bool>();
+      if (other_isposinf) {
+        auto self_isposinf = self.isposinf().item().to<bool>();
+        result.fill_(self_isposinf);
+        return true;
+      }
+      return false;
+    }
+
+    static inline bool eq_inf_check(at::Tensor &result, const at::Tensor &self, at::Scalar other) {
+      auto val = other.to<double>();
+      if (val == -INFINITY) {
+        auto self_isneginf = self.isneginf().item().to<bool>();
+        result.fill_(self_isneginf);
+        return true;
+      }
+
+      if (val == INFINITY) {
+        auto self_isposinf = self.isposinf().item().to<bool>();
+        result.fill_(self_isposinf);
+        return true;
+      }
+      return false;
+    }
 
     at::Tensor &eq_out_npu_nocheck(at::Tensor &result, const at::Tensor &self, const at::Tensor &other)
     {
+      if (eq_inf_check(result, self, other)) {
+        return result;
+      }
+
       at::Tensor selfCast = self;
       at::Tensor otherCast = other;
       if (self.dtype() == c10::ScalarType::Int || other.dtype() == c10::ScalarType::Int)
@@ -46,6 +82,10 @@ namespace at_npu
 
     at::Tensor &eq_out_npu_nocheck(at::Tensor &result, const at::Tensor &self, at::Scalar other)
     {
+      if (eq_inf_check(result, self, other)) {
+        return result;
+      }
+      
       at::Tensor selfCast = self;
       if (self.dtype() == c10::ScalarType::Int)
       {

@@ -111,5 +111,20 @@ class TestEqual(TestCase):
         npu_output = self.npu_op_exec(npu_input2, npu_input4)
         self.assertRtolEqual(cpu_output, npu_output)
 
+    @graph_mode
+    def test_equal_inf(self):
+        inf_list = [['inf', 'inf'],
+                    ['-inf', '-inf'],
+                    ['inf', '-inf'],
+                    ['-inf', 'inf']]
+        for item in inf_list:
+            cpu_input1 = torch.tensor(float(item[0]))
+            cpu_input2 = torch.tensor(float(item[1]))
+            npu_input1 = torch.tensor(float(item[0]))
+            npu_input2 = torch.tensor(float(item[1]))
+            cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2)
+            npu_output = self.npu_op_exec(npu_input1, npu_input2)
+            self.assertRtolEqual(cpu_output, npu_output)
+
 if __name__ == "__main__":
     run_tests()
