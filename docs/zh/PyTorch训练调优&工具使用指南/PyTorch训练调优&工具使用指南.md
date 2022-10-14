@@ -17,8 +17,8 @@
 
 ## 调优前准备
 
-1.  开启混合精度，保证性能不降低，如何开启混合精度请参考[《PyTorch网络模型移植&训练指南》](https://gitee.com/ascend/pytorch/blob/v1.11.0/docs/zh/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97.md)。
-2.  优先打通单卡迁移训练功能，再打通多卡迁移训练功能，训练迁移详细内容请参考[《PyTorch网络模型移植&训练指南》](https://gitee.com/ascend/pytorch/blob/v1.11.0/docs/zh/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97.md)。
+1.  开启混合精度，保证性能不降低，如何开启混合精度请参考[《PyTorch网络模型移植&训练指南》](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.rc3/docs/zh/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97.md)。
+2.  优先打通单卡迁移训练功能，再打通多卡迁移训练功能，训练迁移详细内容请参考[《PyTorch网络模型移植&训练指南》](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.rc3/docs/zh/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97.md)。
 3.  分布式训练建议使用DDP功能（开启框架DistributedDataParallel模式或启用混合模块combine_ddp参数）。
 
 ## Profiling数据采集<a name="Profiling数据采集"></a>
@@ -837,7 +837,6 @@ if __name__ == "__main__":
 </pre>
 </details>
 
-
 <details><summary>通信耗时过长----使用DDP功能</summary>
     <pre style="background-color:Gray">
 <h3>场景解析</h3>分布式训练场景
@@ -847,7 +846,7 @@ if __name__ == "__main__":
 1.环境准备
   dist.init_process_group(backend=args.dist_backend, world_size=args.world_size, rank=args.rank)
   #init_process_group有3种初始化方式：TCP、共享文件、环境变量启动
-  #分布式的调用方式请参考<a href="https://gitee.com/ascend/pytorch/tree/master/docs/zh/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97">《PyTorch网络模型移植与训练指南》>快速上手>模型迁移</a>章节
+  #分布式的调用方式请参考<a href="https://gitee.com/ascend/pytorch/tree/v1.11.0-3.0.rc3/docs/zh/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97">《PyTorch网络模型移植与训练指南》>快速上手>模型迁移</a>章节
 2.添加ddp
   model = torch.nn.parallel.DistributedDataParallel(model, device_ids=[args.npu])
 3.数据并行
@@ -1003,7 +1002,7 @@ torch.multiprocessing.spawn(train, nprocs=ngpus_per_node, args=(ngpus_per_node, 
 
 ### 精度比对工具
 
-Pytorch提供精度比对工具用于对比模型精度，具体参考[《精度比对工具使用指南》](https://gitee.com/ascend/pytorch/blob/v1.11.0/docs/zh/PyTorch%E7%B2%BE%E5%BA%A6%E6%AF%94%E5%AF%B9%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/PyTorch%E7%B2%BE%E5%BA%A6%E6%AF%94%E5%AF%B9%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97.md)与[《精度比对工具需求背景》](https://gitee.com/ascend/pytorch/blob/v1.11.0/docs/zh/PyTorch%E7%B2%BE%E5%BA%A6%E6%AF%94%E5%AF%B9%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/%E7%B2%BE%E5%BA%A6%E5%AF%B9%E6%AF%94%E5%B7%A5%E5%85%B7%E9%9C%80%E6%B1%82%E8%83%8C%E6%99%AF.md)。
+Pytorch提供精度比对工具用于对比模型精度，具体参考[《精度比对工具使用指南》](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.rc3/docs/zh/PyTorch%E7%B2%BE%E5%BA%A6%E6%AF%94%E5%AF%B9%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/PyTorch%E7%B2%BE%E5%BA%A6%E6%AF%94%E5%AF%B9%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97.md)与[《精度比对工具需求背景》](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.rc3/docs/zh/PyTorch%E7%B2%BE%E5%BA%A6%E6%AF%94%E5%AF%B9%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/%E7%B2%BE%E5%BA%A6%E5%AF%B9%E6%AF%94%E5%B7%A5%E5%85%B7%E9%9C%80%E6%B1%82%E8%83%8C%E6%99%AF.md)。
 
 ## 模型调优样例
 
@@ -1039,11 +1038,11 @@ Pytorch提供精度比对工具用于对比模型精度，具体参考[《精度
 
 #### 模型评估
 
-模型评估主要关注算子适配情况，使用dump op方法获取ShuffleNet网络算子信息，与[《PyTorch API 支持清单》](https://gitee.com/ascend/pytorch/blob/v1.11.0/docs/zh/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95.md)算子进行对比，若是发现某个算子当前暂不支持，对于简单场景我们可以考虑先暂时替换成类似的算子或者把该算子单独放到cpu上执行两种方式规避，复杂场景不支持算子需要参见[《PyTorch算子开发指南》](https://gitee.com/ascend/pytorch/blob/v1.11.0/docs/zh/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97.md)进行算子开发。
+模型评估主要关注算子适配情况，使用dump op方法获取ShuffleNet网络算子信息，与[《PyTorch API 支持清单》](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.rc3/docs/zh/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95.md)算子进行对比，若是发现某个算子当前暂不支持，对于简单场景我们可以考虑先暂时替换成类似的算子或者把该算子单独放到cpu上执行两种方式规避，复杂场景不支持算子需要参见[《PyTorch算子开发指南》](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.rc3/docs/zh/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97.md)进行算子开发。
 
 #### 网络迁移
 
-训练脚本迁移请参见[《PyTorch网络模型移植&训练指南》](https://gitee.com/ascend/pytorch/blob/v1.11.0/docs/zh/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97.md)。脚本执行时注意选择参数--arch shufflenet\_v2\_x1\_0。
+训练脚本迁移请参见[《PyTorch网络模型移植&训练指南》](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.rc3/docs/zh/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97.md)。脚本执行时注意选择参数--arch shufflenet\_v2\_x1\_0。
 
 #### 网络调测
 
@@ -1562,7 +1561,7 @@ Python侧优化主要是通过一些同等语义的修改，使网络在NPU上�
 
 #### 功能介绍
 
-亲和库详细说明请参见[《PyTorch API 支持清单》](https://gitee.com/ascend/pytorch/blob/v1.8.1-3.0.rc2/docs/zh/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95.md)中”亲和库“章节。
+亲和库详细说明请参见[《PyTorch API 支持清单》](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.rc3/docs/zh/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95.md)中”亲和库“章节。
 
 >![](public_sys-resources/icon-note.gif) **说明：** 
 >该部分调优内容会随着版本不断增强和更新，请以实际PyTorch版本中对应路径下的内容为准。
