@@ -182,6 +182,13 @@ class TestCat(TestCase):
             npu_output = self.npu_op_exec([npu_input1], [npu_input2], dim)
             self.assertRtolEqual(cpu_output, npu_output)
 
+    @graph_mode
+    def test_cat_null(self):
+        x1 = torch.tensor([])
+        x2 = torch.tensor([])
+        cpu_output = self.cpu_op_exec([x1], [x2], 0)
+        npu_output = self.npu_op_exec([x1.npu()], [x2.npu()], 0)
+        self.assertRtolEqual(cpu_output, npu_output)
 
 if __name__ == "__main__":
     run_tests()
