@@ -93,37 +93,6 @@ class TestLe(TestCase):
         output = output.numpy()
         return output
 
-    def cpu_op_inplace_stride_exec(self, input1, input2):
-        input1 = input1.as_strided([2, 2], [1, 2], 1)
-        input2 = input2.as_strided([2, 2], [1, 2], 1)
-        output = input1.le_(input2)
-        output = output.numpy()
-        return output
-
-    def npu_op_inplace_stride_exec(self, input1, input2):
-        input1 = input1.to("npu")
-        input2 = input2.to("npu")
-        input1 = input1.as_strided([2, 2], [1, 2], 1)
-        input2 = input2.as_strided([2, 2], [1, 2], 1)
-        output = input1.le_(input2)
-        output = output.to("cpu")
-        output = output.numpy()
-        return output
-
-    def cpu_op_inplace_stride_scalar_exec(self, input1, input2):
-        input1 = input1.as_strided([2, 2], [1, 2], 1)
-        output = input1.le_(input2)
-        output = output.numpy()
-        return output
-
-    def npu_op_inplace_stride_scalar_exec(self, input1, input2):
-        input1 = input1.to("npu")
-        input1 = input1.as_strided([2, 2], [1, 2], 1)
-        output = input1.le_(input2)
-        output = output.to("cpu")
-        output = output.numpy()
-        return output
-
     def le_tensor_out_result(self, shape_format):
         for item in shape_format:
             cpu_input1, npu_input1 = create_common_tensor(item[0], -100, 100)
@@ -265,7 +234,7 @@ class TestLe(TestCase):
             npu_output = self.npu_op_exec_scalar(npu_input, scalar)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_le_scalar_int32(self, device="npu"):
+    def test_le_scalar_int32_int64(self, device="npu"):
         format_list = [0]
         shape_list = [(5, 3), (2, 3, 4)]
         shape_format = [
@@ -273,25 +242,14 @@ class TestLe(TestCase):
         ]
         for item in shape_format:
             cpu_input, npu_input = create_common_tensor(item, 0, 100)
-            cpu_input = cpu_input.to(torch.int32)
+            cpu_input_32 = cpu_input.to(torch.int32)
+            cpu_input_64 = cpu_input.to(torch.int64)
             scalar = self.generate_scalar(0, 100)
-            cpu_output = self.cpu_op_exec_scalar(cpu_input, scalar)
+            cpu_output_32 = self.cpu_op_exec_scalar(cpu_input_32, scalar)
+            cpu_output_64 = self.cpu_op_exec_scalar(cpu_input_64, scalar)
             npu_output = self.npu_op_exec_scalar(npu_input, scalar)
-            self.assertRtolEqual(cpu_output, npu_output)
-
-    def test_le_scalar_int64(self, device="npu"):
-        format_list = [0]
-        shape_list = [(5, 3), (2, 3, 4)]
-        shape_format = [
-            [np.int64, i, j] for i in format_list for j in shape_list
-        ]
-        for item in shape_format:
-            cpu_input, npu_input = create_common_tensor(item, 0, 100)
-            cpu_input = cpu_input.to(torch.int64)
-            scalar = self.generate_scalar(0, 100)
-            cpu_output = self.cpu_op_exec_scalar(cpu_input, scalar)
-            npu_output = self.npu_op_exec_scalar(npu_input, scalar)
-            self.assertRtolEqual(cpu_output, npu_output)
+            self.assertRtolEqual(cpu_output_32, npu_output)
+            self.assertRtolEqual(cpu_output_64, npu_output)
 
     def test_le_tensor_float32(self, device="npu"):
         format_list = [0]
