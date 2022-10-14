@@ -17,8 +17,8 @@
 
 ## 调优前准备
 
-1.  开启混合精度，保证性能不降低，如何开启混合精度请参考[《PyTorch网络模型移植&训练指南》](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.rc3/docs/zh/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97.md)。
-2.  优先打通单卡迁移训练功能，再打通多卡迁移训练功能，训练迁移详细内容请参考[《PyTorch网络模型移植&训练指南》](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.rc3/docs/zh/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97.md)。
+1.  开启混合精度，保证性能不降低，如何开启混合精度请参考[《PyTorch网络模型移植&训练指南》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97.md)。
+2.  优先打通单卡迁移训练功能，再打通多卡迁移训练功能，训练迁移详细内容请参考[《PyTorch网络模型移植&训练指南》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97.md)。
 3.  分布式训练建议使用DDP功能（开启框架DistributedDataParallel模式或启用混合模块combine_ddp参数）。
 
 ## Profiling数据采集<a name="Profiling数据采集"></a>
@@ -756,24 +756,7 @@ _,idx_rank = loss_idx.to(torch.float32).sort(1)</div>
 </pre>
 </details>
 
-<details><summary>出现大量reshape、transpose等非连续转连续算子----配置BMMV2_ENABLE环境变量</summary>
-<pre style="background-color:Gray">
-<h3>场景解析</h3>整网profiling时，存在大量非连续转连续算子
-<h3>调优思路</h3>消除引入的转连续算子
-<h3>优化方法</h3>配置BMMV2_ENABLE环境变量，消除适配层的reshape、transpose等造成的非连续转连续。
-<h3>样例参考</h3>
-bert-squad_ID0470_for_PyTorch模型调用许多matmul算子时，引入了很多转连续算子，如：reshape、transpose、view等，并伴随了多余Transdata算子。
-<div>配置环境变量</div>
-<div>---------------------</div>
-<div>export BMMV2_ENABLE=1</div>
-<div>---------------------</div>
-<div>使能环境变量后，transpose算子完全消失，transdata算子大量减少，性能有提升。</div>
-使能前：
-<div><img src="figures/使能前.png"></div>
-使能后:
-<div><img src="figures/使能后.png"></div>
-</pre>
-</details>
+
 
 
 <details><summary>存在动态shape----开启模糊编译</summary>
@@ -804,6 +787,7 @@ bert-squad_ID0470_for_PyTorch模型调用许多matmul算子时，引入了很多
 		# 输出recompile_op_list.txt
 		python3.7.5  recompiled_op.py
 	3.重点关注recompile_op_list.txt中step3以后的compile的算子，视为动态shape引起的重编译算子。
+	4.固定动态shape,参考<a href="https://gitee.com/wangjiangben_hw/ascend-pytorch-crowdintelligence-doc/blob/master/pytorch-train-guide/%E5%9B%BA%E5%AE%9A%E5%8A%A8%E6%80%81shape%E8%8C%83%E4%BE%8B%E6%96%87%E6%A1%A3.md#%E5%9B%BA%E5%AE%9A%E5%8A%A8%E6%80%81shape%E8%8C%83%E4%BE%8B%E6%96%87%E6%A1%A3">固定动态shape范例</a>
 </pre>
 <h3>样例参考</h3>
 <pre>
@@ -852,6 +836,7 @@ if __name__ == "__main__":
 </div>
 </pre>
 </details>
+
 
 <details><summary>通信耗时过长----使用DDP功能</summary>
     <pre style="background-color:Gray">
@@ -982,7 +967,7 @@ torch.multiprocessing.spawn(train, nprocs=ngpus_per_node, args=(ngpus_per_node, 
 
 -   **[总体思路](#总体)**  
 
--   **[精度调优方法](#精度调优方法)**  
+-   **[精度比对工具](#精度比对工具)**  
 
 ### 总体思路
 
@@ -1018,7 +1003,7 @@ torch.multiprocessing.spawn(train, nprocs=ngpus_per_node, args=(ngpus_per_node, 
 
 ### 精度比对工具
 
-Pytorch提供精度比对工具用于对比模型精度，具体参考[《精度比对工具使用指南》](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.rc3/docs/zh/PyTorch%E7%B2%BE%E5%BA%A6%E6%AF%94%E5%AF%B9%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/PyTorch%E7%B2%BE%E5%BA%A6%E6%AF%94%E5%AF%B9%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97.md)与[《精度比对工具需求背景》](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.rc3/docs/zh/PyTorch%E7%B2%BE%E5%BA%A6%E6%AF%94%E5%AF%B9%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/%E7%B2%BE%E5%BA%A6%E5%AF%B9%E6%AF%94%E5%B7%A5%E5%85%B7%E9%9C%80%E6%B1%82%E8%83%8C%E6%99%AF.md)。
+Pytorch提供精度比对工具用于对比模型精度，具体参考[《精度比对工具使用指南》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%E7%B2%BE%E5%BA%A6%E6%AF%94%E5%AF%B9%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/PyTorch%E7%B2%BE%E5%BA%A6%E6%AF%94%E5%AF%B9%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97.md)与[《精度比对工具需求背景》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%E7%B2%BE%E5%BA%A6%E6%AF%94%E5%AF%B9%E5%B7%A5%E5%85%B7%E4%BD%BF%E7%94%A8%E6%8C%87%E5%8D%97/%E7%B2%BE%E5%BA%A6%E5%AF%B9%E6%AF%94%E5%B7%A5%E5%85%B7%E9%9C%80%E6%B1%82%E8%83%8C%E6%99%AF.md)。
 
 ## 模型调优样例
 
@@ -1054,11 +1039,11 @@ Pytorch提供精度比对工具用于对比模型精度，具体参考[《精度
 
 #### 模型评估
 
-模型评估主要关注算子适配情况，使用dump op方法获取ShuffleNet网络算子信息，与[《PyTorch API 支持清单》](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.rc3/docs/zh/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95.md)算子进行对比，若是发现某个算子当前暂不支持，对于简单场景我们可以考虑先暂时替换成类似的算子或者把该算子单独放到cpu上执行两种方式规避，复杂场景不支持算子需要参见[《PyTorch算子开发指南》](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.rc3/docs/zh/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97.md)进行算子开发。
+模型评估主要关注算子适配情况，使用dump op方法获取ShuffleNet网络算子信息，与[《PyTorch API 支持清单》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95.md)算子进行对比，若是发现某个算子当前暂不支持，对于简单场景我们可以考虑先暂时替换成类似的算子或者把该算子单独放到cpu上执行两种方式规避，复杂场景不支持算子需要参见[《PyTorch算子开发指南》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97/PyTorch%E7%AE%97%E5%AD%90%E5%BC%80%E5%8F%91%E6%8C%87%E5%8D%97.md)进行算子开发。
 
 #### 网络迁移
 
-训练脚本迁移请参见[《PyTorch网络模型移植&训练指南》](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.rc3/docs/zh/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97.md)。脚本执行时注意选择参数--arch shufflenet\_v2\_x1\_0。
+训练脚本迁移请参见[《PyTorch网络模型移植&训练指南》](https://gitee.com/ascend/pytorch/blob/master/docs/zh/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97/PyTorch%E7%BD%91%E7%BB%9C%E6%A8%A1%E5%9E%8B%E7%A7%BB%E6%A4%8D&%E8%AE%AD%E7%BB%83%E6%8C%87%E5%8D%97.md)。脚本执行时注意选择参数--arch shufflenet\_v2\_x1\_0。
 
 #### 网络调测
 
@@ -1567,17 +1552,17 @@ Python侧优化主要是通过一些同等语义的修改，使网络在NPU上�
 -   **[编译选项设置](#编译选项设置)**  
 -   **[算子数据参考](#算子数据参考)**  
 
-## 亲和库
+### 亲和库
 
-### 来源介绍
+#### 来源介绍
 
 针对公版模型中常见的网络结构和函数，我们针对性地对其进行了优化，使得运算性能大幅度提升，同时，将其集成到Pytorch框架中，便于模型性能调优中使用。
 
 
 
-### 功能介绍
+#### 功能介绍
 
-亲和库详细说明请参见[《PyTorch API 支持清单》](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.rc3/docs/zh/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95.md)中”亲和库“章节。
+亲和库详细说明请参见[《PyTorch API 支持清单》](https://gitee.com/ascend/pytorch/blob/v1.8.1-3.0.rc2/docs/zh/PyTorch%20API%E6%94%AF%E6%8C%81%E6%B8%85%E5%8D%95.md)中”亲和库“章节。
 
 >![](public_sys-resources/icon-note.gif) **说明：** 
 >该部分调优内容会随着版本不断增强和更新，请以实际PyTorch版本中对应路径下的内容为准。
