@@ -80,27 +80,23 @@ at::Tensor& NPUNativeFunctions::index_put_(
 
 at::Tensor& NPUNativeFunctions::_index_put_impl_(
     at::Tensor& self,
-    const c10::List<c10::optional<at::Tensor>> & indices,
+    const c10::List<c10::optional<at::Tensor>> & orig,
     const at::Tensor& value,
     const bool accumulate,
     const bool unsafe) {
-  at::native::checkIndexTensorTypes(indices);
+  at::native::checkIndexTensorTypes(orig);
+  auto indices = at::native::expandTensors(self, orig);
   at::SmallVector<int64_t, N> masks;
   std::vector<at::Tensor> allDefinedIndices;
-  for (c10::optional<at::Tensor> index_opt : indices) {
-    if (index_opt.has_value()) {
-      at::Tensor index = std::move(*index_opt);
-      if (index.defined()) {
-        allDefinedIndices.emplace_back(index);
-        masks.emplace_back(1);
-      } else {
-        masks.emplace_back(0);
-      }
+  for (int64_t i = 0; i < indices.size(); i++) {
+    if (indices[i].defined()) {
+      masks.emplace_back(1);
+      allDefinedIndices.emplace_back(indices[i]);
     } else {
       masks.emplace_back(0);
     }
   }
-  
+
   OpPreparation::CastBackToOriFormat(self);
   at::Tensor valueCopy = value;
   at::Tensor selfCopy = self;
