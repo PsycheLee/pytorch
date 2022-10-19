@@ -24,46 +24,6 @@ namespace at_npu
 {
   namespace native
   {
-
-    // 将要废弃，当前仅针对strid_add特殊算子使用该逻辑
-    c10::SmallVector<int64_t, SIZE> deprecated_broadcast_ops_npu_output_size(
-        c10::IntArrayRef shape1_,
-        c10::IntArrayRef shape2_)
-    {
-      auto shape1 = array_to_small_vector(shape1_);
-      auto shape2 = array_to_small_vector(shape2_);
-
-      c10::SmallVector<int64_t, SIZE> output_shape;
-
-      if (shape1.size() < shape2.size())
-      {
-        c10::SmallVector<int64_t, SIZE> shapeTemp = shape1;
-        shape1 = shape2;
-        shape2 = shapeTemp;
-      }
-
-      int64_t shape1_size = shape1.size();
-      int64_t shape2_size = shape2.size();
-      for (int i = 0; i < shape1_size - shape2_size; i++)
-      {
-        shape2.insert(shape2.begin(), 1);
-      }
-
-      for (int i = 0; i < shape1_size; i++)
-      {
-        if (shape1[i] == 0 || shape2[i] == 0)
-        {
-          output_shape.emplace_back((int64_t)0);
-        }
-        else
-        {
-          output_shape.emplace_back((shape1[i] > shape2[i]) ? shape1[i] : shape2[i]);
-        }
-      }
-
-      return output_shape;
-    }
-
     at::Tensor &stride_add_out_npu_nocheck(
         at::Tensor &result,
         const at::Tensor &self,
@@ -92,8 +52,12 @@ namespace at_npu
         c10::Scalar c1_len)
     {
       // calculate the output size
-      auto outputSize = deprecated_broadcast_ops_npu_output_size(self.sizes(), other.sizes());
-      outputSize[1] = c1_len.toInt() * 16;
+      auto outputSize = array_to_small_vector(self.sizes());
+      if (CalcuOpUtil::get_tensor_npu_format(self) == ACL_FORMAT_NC1HWC0) {
+        outputSize[1] = c1_len.toInt();
+      } else {
+        outputSize[1] = c1_len.toInt() * 16;
+      }
 
       // construct the output at::Tensor of the NPU
       at::Tensor result = OpPreparation::ApplyTensorWithFormat(
