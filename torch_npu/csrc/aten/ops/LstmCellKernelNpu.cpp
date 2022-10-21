@@ -267,7 +267,7 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::lstm_cell(
     const c10::optional<at::Tensor>& b_ih_opt,
     const c10::optional<at::Tensor>& b_hh_opt) {
   auto result = NPUNativeFunctions::npu_lstm_cell(input, hx, w_ih, w_hh, b_ih_opt, b_hh_opt);
-  std::tuple<at::Tensor, at::Tensor> output(result[0], result[1]);
+  std::tuple<at::Tensor, at::Tensor> output(result[1], result[2]);
   return output;
 }
 
