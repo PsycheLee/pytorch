@@ -30,8 +30,7 @@ std::vector<at::Tensor> lstm_cell_npu_impl(
     const at::Tensor& w_hh,
     const at::Tensor& _h,
     const at::Tensor& _c,
-    const c10::optional<at::Tensor>& bias_opt) {
-  const at::Tensor& bias = c10::value_or_else(bias_opt, [] {return at::Tensor();});
+    const at::Tensor& bias) {
   at::Tensor input = _input.reshape({1, _input.size(0), _input.size(1)});
   at::Tensor h = _h.reshape({1, _h.size(0), _h.size(1)});
   at::Tensor c = _c.reshape({1, _c.size(0), _c.size(1)});
@@ -207,9 +206,9 @@ public:
       const at::Tensor& w_hh,
       const at::Tensor& h,
       const at::Tensor& c,
-      const c10::optional<at::Tensor>& bias_opt) {
+      const at::Tensor& bias) {
     at::AutoNonVariableTypeMode g;
-    auto results = lstm_cell_npu_impl(input, w_ih, w_hh, h, c, bias_opt);
+    auto results = lstm_cell_npu_impl(input, w_ih, w_hh, h, c, bias);
     ctx->save_for_backward({input, w_ih, w_hh, h, c,
         results[0], results[1], results[2], results[3], results[4], results[5], results[6], results[7]});
     return results;
@@ -247,7 +246,7 @@ std::vector<at::Tensor> NPUNativeFunctions::npu_lstm_cell(
     const at::Tensor& w_hh,
     const at::Tensor& h,
     const at::Tensor& c,
-    const c10::optional<at::Tensor>& bias) {
+    const at::Tensor& bias) {
   return NPULstmCellFunction::apply(input, w_ih, w_hh, h, c, bias);
 }
 
