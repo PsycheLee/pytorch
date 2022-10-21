@@ -209,7 +209,7 @@ public:
       const at::Tensor& c,
       const c10::optional<at::Tensor>& bias_opt) {
     at::AutoNonVariableTypeMode g;
-    auto results = lstm_cell_npu_impl(input, w_ih, w_hh, h, c, bias);
+    auto results = lstm_cell_npu_impl(input, w_ih, w_hh, h, c, bias_opt);
     ctx->save_for_backward({input, w_ih, w_hh, h, c,
         results[0], results[1], results[2], results[3], results[4], results[5], results[6], results[7]});
     return results;
