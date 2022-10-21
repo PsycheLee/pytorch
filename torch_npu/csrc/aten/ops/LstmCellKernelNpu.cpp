@@ -268,7 +268,7 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::lstm_cell(
   if (b_ih.defined()) {
     bias = at::add(b_ih, b_hh).to(input.dtype());
   }
-  auto result = NPUNativeFunctions::npu_lstm_cell(input, w_ih, w_hh, h, c, bias);
+  auto result = NPUNativeFunctions::npu_lstm_cell(input, weight_ih, weight_hh, h, c, bias);
   std::tuple<at::Tensor, at::Tensor> output(result[1], result[2]);
   return output;
 }
