@@ -233,7 +233,9 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::lstm_cell(
     const at::Tensor& w_hh,
     const c10::optional<at::Tensor>& b_ih_opt,
     const c10::optional<at::Tensor>& b_hh_opt) {
-  return NPULstmCellFunction::apply(input, hx, w_ih, w_hh, b_ih_opt, b_hh_opt);
+  auto result = NPULstmCellFunction::apply(input, hx, w_ih, w_hh, b_ih_opt, b_hh_opt);
+  std::tuple<at::Tensor, at::Tensor> output(result[0], result[1]);
+  return output;
 }
 
 } // namespace native
