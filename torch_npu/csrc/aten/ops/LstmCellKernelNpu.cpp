@@ -24,8 +24,7 @@ using torch::autograd::Function;
 using torch::autograd::AutogradContext;
 using tensor_list = std::vector<at::Tensor>;
 
-tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor>
-    lstm_cell_npu_impl(
+std::vector<at::Tensor> lstm_cell_npu_impl(
     const at::Tensor& _input,
     const at::Tensor& w_ih,
     const at::Tensor& w_hh,
@@ -84,8 +83,8 @@ tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at
       .Run();
   at::Tensor hOut = hOutput[0];
   at::Tensor cOut = cOutput[0];
-  return std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor>(
-      yOutput, hOut, cOut, iOutput, jOutput, fOutput, oOutput, tanhc);
+  tensor_list results = {yOutput, hOut, cOut, iOutput, jOutput, fOutput, oOutput, tanhc};
+  return results;
 }
 
 std::tuple<at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&> lstm_cell_backward_npu_impl(
@@ -219,11 +218,9 @@ public:
       bias = at::add(b_ih, b_hh).to(input.dtype());
     }
     auto results = lstm_cell_npu_impl(input, weight_ih, weight_hh, h, c, bias);
-    tensor_list result_list = {std::get<1>(results), std::get<2>(results)};
     ctx->save_for_backward({input, w_ih, w_hh, h, c,
-        std::get<0>(results), std::get<1>(results), std::get<2>(results), std::get<3>(results),
-        std::get<4>(results), std::get<5>(results), std::get<6>(results), std::get<7>(results)});
-    return result_list;
+        results[0], results[1], results[2], results[3], results[4], results[5], results[6], results[7]});
+    return results;
   }
 
   static tensor_list backward(AutogradContext *ctx,
@@ -252,16 +249,14 @@ public:
   }
 };
 
-tuple<at::Tensor, at::Tensor> NPUNativeFunctions::npu_lstm_cell(
+std::vector<at::Tensor> NPUNativeFunctions::npu_lstm_cell(
     const at::Tensor& input,
     at::TensorList hx,
     const at::Tensor& w_ih,
     const at::Tensor& w_hh,
     const c10::optional<at::Tensor>& b_ih_opt,
     const c10::optional<at::Tensor>& b_hh_opt) {
-  auto result = NPULstmCellFunction::apply(input, hx, w_ih, w_hh, b_ih_opt, b_hh_opt);
-  std::tuple<at::Tensor, at::Tensor> output(result[0], result[1]);
-  return output;
+  return NPULstmCellFunction::apply(input, hx, w_ih, w_hh, b_ih_opt, b_hh_opt);
 }
 
 tuple<at::Tensor, at::Tensor> NPUNativeFunctions::lstm_cell(
@@ -271,7 +266,9 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::lstm_cell(
     const at::Tensor& w_hh,
     const c10::optional<at::Tensor>& b_ih_opt,
     const c10::optional<at::Tensor>& b_hh_opt) {
-  return NPUNativeFunctions::npu_lstm_cell(input, hx, w_ih, w_hh, b_ih_opt, b_hh_opt);
+  auto result = NPUNativeFunctions::npu_lstm_cell(input, hx, w_ih, w_hh, b_ih_opt, b_hh_opt);
+  std::tuple<at::Tensor, at::Tensor> output(result[0], result[1]);
+  return output;
 }
 
 } // namespace native
