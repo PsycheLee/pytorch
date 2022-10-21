@@ -169,9 +169,11 @@ public:
       at::TensorList hx,
       const at::Tensor& w_ih,
       const at::Tensor& w_hh,
-      const at::Tensor& b_ih,
-      const at::Tensor& b_hh) {
+      const c10::optional<at::Tensor>& b_ih_opt,
+      const c10::optional<at::Tensor>& b_hh_opt) {
     at::AutoNonVariableTypeMode g;
+    const at::Tensor& b_ih = c10::value_or_else(b_ih_opt, [] {return at::Tensor();});
+    const at::Tensor& b_hh = c10::value_or_else(b_hh_opt, [] {return at::Tensor();});
     at::Tensor weight_ih = w_ih.t().to(input.dtype());
     at::Tensor weight_hh = w_hh.t().to(input.dtype());
     at::Tensor h = hx[0];
@@ -225,13 +227,13 @@ public:
 };
 
 tuple<at::Tensor, at::Tensor> NPUNativeFunctions::lstm_cell(
-    const at::Tensor &input,
+    const at::Tensor& input,
     at::TensorList hx,
-    const at::Tensor &w_ih,
-    const at::Tensor &w_hh,
-    const at::Tensor &b_ih,
-    const at::Tensor &b_hh) {
-  return NPULstmCellFunction::apply(self);
+    const at::Tensor& w_ih,
+    const at::Tensor& w_hh,
+    const c10::optional<at::Tensor>& b_ih_opt,
+    const c10::optional<at::Tensor>& b_hh_opt) {
+  return NPULstmCellFunction::apply(input, hx, w_ih, w_hh, b_ih_opt, b_hh_opt);
 }
 
 } // namespace native
