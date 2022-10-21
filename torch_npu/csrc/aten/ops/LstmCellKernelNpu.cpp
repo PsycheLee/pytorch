@@ -242,7 +242,7 @@ public:
         grad_outputs[0], grad_outputs[1], grad_outputs[2], 
         input, w_ih, w_hh, h, c, y_output, h_output, c_output, i, j, f, o, tanhc);
 
-    tensor_list outputlist = {std::get<0>(results), std::get<1>(results), std::get<2>(results), std::get<4>(results), std::get<5>(results), std::get<3>(results)};
+    tensor_list outputlist = {std::get<0>(results), std::get<1>(results), std::get<2>(results), std::get<4>(results), std::get<5>(results), std::get<3>(results), at::Tensor()};
     return outputlist;
   }
 };
