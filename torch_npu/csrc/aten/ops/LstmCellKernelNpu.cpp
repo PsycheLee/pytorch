@@ -164,9 +164,9 @@ std::tuple<at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&, at::
 
 std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor>
     NPUNativeFunctions::npu_lstm_cell_backward(
-    const c10::optional<at::Tensor>& grad_y_opt,
-    const c10::optional<at::Tensor>& grad_h_opt,
-    const c10::optional<at::Tensor>& grad_c_opt,
+    const c10::optional<at::Tensor>& grad_y_opt_,
+    const c10::optional<at::Tensor>& grad_h_opt_,
+    const c10::optional<at::Tensor>& grad_c_opt_,
     const at::Tensor& input,
     const at::Tensor& w_ih,
     const at::Tensor& w_hh,
@@ -180,6 +180,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tenso
     const at::Tensor& f,
     const at::Tensor& o,
     const at::Tensor& tanhc) {
+  const at::Tensor& grad_y_opt = c10::value_or_else(grad_y_opt_, [] {return at::Tensor();});
+  const at::Tensor& grad_h_opt = c10::value_or_else(grad_h_opt_, [] {return at::Tensor();});
+  const at::Tensor& grad_c_opt = c10::value_or_else(grad_c_opt_, [] {return at::Tensor();});
   auto grad_y = grad_y_opt.defined() ? grad_y_opt : at::zeros(h.sizes(), h.options());
   auto grad_h = grad_h_opt.defined() ? grad_h_opt : at::zeros(h.sizes(), h_output.options());
   auto grad_c = grad_c_opt.defined() ? grad_c_opt : at::zeros(c.sizes(), c_output.options());
