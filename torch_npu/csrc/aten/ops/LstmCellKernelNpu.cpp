@@ -164,22 +164,22 @@ std::tuple<at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&, at::
 
 std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor>
     NPUNativeFunctions::npu_lstm_cell_backward(
-    const Tensor& grad_y,
-    const Tensor& grad_h,
-    const Tensor& grad_c,
-    const Tensor& input,
-    const Tensor& w_ih,
-    const Tensor& w_hh,
-    const Tensor& h,
-    const Tensor& c,
-    const Tensor& y_output,
-    const Tensor& h_output,
-    const Tensor& c_output,
-    const Tensor& i,
-    const Tensor& j,
-    const Tensor& f,
-    const Tensor& o,
-    const Tensor& tanhc) {
+    const at::Tensor& grad_y,
+    const at::Tensor& grad_h,
+    const at::Tensor& grad_c,
+    const at::Tensor& input,
+    const at::Tensor& w_ih,
+    const at::Tensor& w_hh,
+    const at::Tensor& h,
+    const at::Tensor& c,
+    const at::Tensor& y_output,
+    const at::Tensor& h_output,
+    const at::Tensor& c_output,
+    const at::Tensor& i,
+    const at::Tensor& j,
+    const at::Tensor& f,
+    const at::Tensor& o,
+    const at::Tensor& tanhc) {
   int64_t hiddenSize = y_output.size(2);
   at::SmallVector<int64_t, SIZE> outputSize = {4 * hiddenSize};
   at::Tensor grad_input = OpPreparation::ApplyTensor(input);
