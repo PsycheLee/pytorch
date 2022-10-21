@@ -206,8 +206,15 @@ public:
       const at::Tensor& w_hh,
       const at::Tensor& h,
       const at::Tensor& c,
-      const at::Tensor& bias) {
+      const c10::optional<at::Tensor>& b_ih_opt,
+      const c10::optional<at::Tensor>& b_hh_opt) {
     at::AutoNonVariableTypeMode g;
+    const at::Tensor& b_ih = c10::value_or_else(b_ih_opt, [] {return at::Tensor();});
+    const at::Tensor& b_hh = c10::value_or_else(b_hh_opt, [] {return at::Tensor();});
+    at::Tensor bias;
+    if (b_ih.defined()) {
+      bias = at::add(b_ih, b_hh).to(input.dtype());
+    }
     auto results = lstm_cell_npu_impl(input, w_ih, w_hh, h, c, bias);
     ctx->save_for_backward({input, w_ih, w_hh, h, c,
         results[0], results[1], results[2], results[3], results[4], results[5], results[6], results[7]});
@@ -246,8 +253,9 @@ std::vector<at::Tensor> NPUNativeFunctions::npu_lstm_cell(
     const at::Tensor& w_hh,
     const at::Tensor& h,
     const at::Tensor& c,
-    const at::Tensor& bias) {
-  return NPULstmCellFunction::apply(input, w_ih, w_hh, h, c, bias);
+    const c10::optional<at::Tensor>& b_ih_opt,
+    const c10::optional<at::Tensor>& b_hh_opt) {
+  return NPULstmCellFunction::apply(input, w_ih, w_hh, h, c, b_ih_opt, b_hh_opt);
 }
 
 tuple<at::Tensor, at::Tensor> NPUNativeFunctions::lstm_cell(
@@ -257,17 +265,11 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::lstm_cell(
     const at::Tensor& w_hh,
     const c10::optional<at::Tensor>& b_ih_opt,
     const c10::optional<at::Tensor>& b_hh_opt) {
-  const at::Tensor& b_ih = c10::value_or_else(b_ih_opt, [] {return at::Tensor();});
-  const at::Tensor& b_hh = c10::value_or_else(b_hh_opt, [] {return at::Tensor();});
   at::Tensor weight_ih = w_ih.t().to(input.dtype());
   at::Tensor weight_hh = w_hh.t().to(input.dtype());
   at::Tensor h = hx[0];
   at::Tensor c = hx[1];
-  at::Tensor bias;
-  if (b_ih.defined()) {
-    bias = at::add(b_ih, b_hh).to(input.dtype());
-  }
-  auto result = NPUNativeFunctions::npu_lstm_cell(input, weight_ih, weight_hh, h, c, bias);
+  auto result = NPUNativeFunctions::npu_lstm_cell(input, weight_ih, weight_hh, h, c, b_ih_opt, b_hh_opt);
   std::tuple<at::Tensor, at::Tensor> output(result[1], result[2]);
   return output;
 }
