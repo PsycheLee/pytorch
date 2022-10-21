@@ -197,27 +197,18 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tenso
       grad_y, grad_h, grad_c, input, w_ih, w_hh, h, c, y_output, h_output, c_output, i, j, f, o, tanhc);
   return std::tie(grad_input, grad_wih, grad_whh, grad_bias, grad_ht, grad_ct);
 }
+
 class NPULstmCellFunction : public torch::autograd::Function<NPULstmCellFunction> {
 public:
   static tensor_list forward(AutogradContext *ctx,
       const at::Tensor& input,
-      at::TensorList hx,
       const at::Tensor& w_ih,
       const at::Tensor& w_hh,
-      const c10::optional<at::Tensor>& b_ih_opt,
-      const c10::optional<at::Tensor>& b_hh_opt) {
+      const at::Tensor& h,
+      const at::Tensor& c,
+      const at::Tensor& bias) {
     at::AutoNonVariableTypeMode g;
-    const at::Tensor& b_ih = c10::value_or_else(b_ih_opt, [] {return at::Tensor();});
-    const at::Tensor& b_hh = c10::value_or_else(b_hh_opt, [] {return at::Tensor();});
-    at::Tensor weight_ih = w_ih.t().to(input.dtype());
-    at::Tensor weight_hh = w_hh.t().to(input.dtype());
-    at::Tensor h = hx[0];
-    at::Tensor c = hx[1];
-    at::Tensor bias;
-    if (b_ih.defined()) {
-      bias = at::add(b_ih, b_hh).to(input.dtype());
-    }
-    auto results = lstm_cell_npu_impl(input, weight_ih, weight_hh, h, c, bias);
+    auto results = lstm_cell_npu_impl(input, w_ih, w_hh, h, c, bias);
     ctx->save_for_backward({input, w_ih, w_hh, h, c,
         results[0], results[1], results[2], results[3], results[4], results[5], results[6], results[7]});
     return results;
@@ -251,12 +242,12 @@ public:
 
 std::vector<at::Tensor> NPUNativeFunctions::npu_lstm_cell(
     const at::Tensor& input,
-    at::TensorList hx,
     const at::Tensor& w_ih,
     const at::Tensor& w_hh,
-    const c10::optional<at::Tensor>& b_ih_opt,
-    const c10::optional<at::Tensor>& b_hh_opt) {
-  return NPULstmCellFunction::apply(input, hx, w_ih, w_hh, b_ih_opt, b_hh_opt);
+    const at::Tensor& h,
+    const at::Tensor& c,
+    const at::Tensor& bias) {
+  return NPULstmCellFunction::apply(input, w_ih, w_hh, h, c, bias);
 }
 
 tuple<at::Tensor, at::Tensor> NPUNativeFunctions::lstm_cell(
@@ -266,7 +257,17 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::lstm_cell(
     const at::Tensor& w_hh,
     const c10::optional<at::Tensor>& b_ih_opt,
     const c10::optional<at::Tensor>& b_hh_opt) {
-  auto result = NPUNativeFunctions::npu_lstm_cell(input, hx, w_ih, w_hh, b_ih_opt, b_hh_opt);
+  const at::Tensor& b_ih = c10::value_or_else(b_ih_opt, [] {return at::Tensor();});
+  const at::Tensor& b_hh = c10::value_or_else(b_hh_opt, [] {return at::Tensor();});
+  at::Tensor weight_ih = w_ih.t().to(input.dtype());
+  at::Tensor weight_hh = w_hh.t().to(input.dtype());
+  at::Tensor h = hx[0];
+  at::Tensor c = hx[1];
+  at::Tensor bias;
+  if (b_ih.defined()) {
+    bias = at::add(b_ih, b_hh).to(input.dtype());
+  }
+  auto result = NPUNativeFunctions::npu_lstm_cell(input, w_ih, w_hh, h, c, bias);
   std::tuple<at::Tensor, at::Tensor> output(result[1], result[2]);
   return output;
 }
