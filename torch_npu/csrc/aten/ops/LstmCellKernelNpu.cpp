@@ -181,10 +181,11 @@ public:
       bias = at::add(b_ih, b_hh).to(input.dtype());
     }
     auto results = lstm_cell_npu_impl(input, weight_ih, weight_hh, h, c, bias);
+    tensor_list result_list = {std::get<1>(results), std::get<2>(results)};
     ctx->save_for_backward({input, w_ih, w_hh, h, c,
-        std::get<0>results, std::get<1>results, std::get<2>results, std::get<3>results,
-        std::get<4>results, std::get<5>results, std::get<6>results, std::get<7>results});
-    return std::tie(std::get<1>(results), std::get<2>(results));
+        std::get<0>(results), std::get<1>(results), std::get<2>(results), std::get<3>(results),
+        std::get<4>(results), std::get<5>(results), std::get<6>(results), std::get<7>(results)});
+    return result_list
   }
 
   static tensor_list backward(AutogradContext *ctx,
