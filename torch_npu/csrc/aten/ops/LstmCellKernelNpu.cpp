@@ -185,7 +185,7 @@ public:
     ctx->save_for_backward({input, w_ih, w_hh, h, c,
         std::get<0>(results), std::get<1>(results), std::get<2>(results), std::get<3>(results),
         std::get<4>(results), std::get<5>(results), std::get<6>(results), std::get<7>(results)});
-    return result_list
+    return result_list;
   }
 
   static tensor_list backward(AutogradContext *ctx,
