@@ -164,9 +164,9 @@ std::tuple<at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&, at::
 
 std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor>
     NPUNativeFunctions::npu_lstm_cell_backward(
-    const at::Tensor& grad_y,
-    const at::Tensor& grad_h,
-    const at::Tensor& grad_c,
+    const c10::optional<at::Tensor>& grad_y_opt,
+    const c10::optional<at::Tensor>& grad_h_opt,
+    const c10::optional<at::Tensor>& grad_c_opt,
     const at::Tensor& input,
     const at::Tensor& w_ih,
     const at::Tensor& w_hh,
@@ -180,6 +180,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tenso
     const at::Tensor& f,
     const at::Tensor& o,
     const at::Tensor& tanhc) {
+  auto grad_y = grad_y_opt.defined() ? grad_y_opt : at::zeros(h.sizes(), h.options());
+  auto grad_h = grad_h_opt.defined() ? grad_h_opt : at::zeros(h.sizes(), h_output.options());
+  auto grad_c = grad_c_opt.defined() ? grad_c_opt : at::zeros(c.sizes(), c_output.options());
   int64_t hiddenSize = y_output.size(2);
   at::SmallVector<int64_t, SIZE> outputSize = {4 * hiddenSize};
   at::Tensor grad_input = OpPreparation::ApplyTensor(input);
@@ -190,6 +193,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tenso
   at::Tensor grad_ct = OpPreparation::ApplyTensor(c);
   lstm_cell_backward_npu_impl(grad_input, grad_wih, grad_whh, grad_bias, grad_ht, grad_ct,
       grad_y, grad_h, grad_c, input, w_ih, w_hh, h, c, y_output, h_output, c_output, i, j, f, o, tanhc);
+  return std::tie(grad_input, grad_wih, grad_whh, grad_bias, grad_ht, grad_ct);
 }
 class NPULstmCellFunction : public torch::autograd::Function<NPULstmCellFunction> {
 public:
@@ -236,12 +240,9 @@ public:
     auto o = saved[11];
     auto tanhc = saved[12];
 
-    auto grad_y = grad_outputs[0].defined() ? grad_outputs[0] : at::zeros(h.sizes(), h.options());
-    auto grad_h = grad_outputs[1].defined() ? grad_outputs[1] : at::zeros(h.sizes(), h_output.options());
-    auto grad_c = grad_outputs[2].defined() ? grad_outputs[2] : at::zeros(c.sizes(), c_output.options());
-
     auto results = NPUNativeFunctions::npu_lstm_cell_backward(
-        grad_y, grad_h, grad_c, input, w_ih, w_hh, h, c, y_output, h_output, c_output, i, j, f, o, tanhc);
+        grad_outputs[0], grad_outputs[1], grad_outputs[2], 
+        input, w_ih, w_hh, h, c, y_output, h_output, c_output, i, j, f, o, tanhc);
 
     tensor_list outputlist = {std::get<0>(results), std::get<1>(results), std::get<2>(results), std::get<3>(results), std::get<4>(results), std::get<5>(results)};
     return outputlist;
