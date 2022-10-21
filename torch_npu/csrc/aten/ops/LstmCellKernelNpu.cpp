@@ -109,7 +109,7 @@ std::tuple<at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&, at::
     const at::Tensor& o,
     const at::Tensor& tanhc) {
   at::Tensor seq_length = at::zeros({}, input.options());
-  at::Tensor mask = at::zeros({}, input.options().dtype(kByte));
+  at::Tensor mask = at::zeros({}, input.options().dtype(at::kByte));
   at::Tensor wci = at::zeros({}, input.options());
   at::Tensor wcf = at::zeros({}, input.options());
   at::Tensor wco = at::zeros({}, input.options());
