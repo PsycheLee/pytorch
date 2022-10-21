@@ -182,7 +182,8 @@ public:
     }
     auto results = lstm_cell_npu_impl(input, weight_ih, weight_hh, h, c, bias);
     ctx->save_for_backward({input, w_ih, w_hh, h, c,
-        results[0], results[1], results[2], results[3], results[4], results[5], results[6], results[7]});
+        std::get<0>results, std::get<1>results, std::get<2>results, std::get<3>results,
+        std::get<4>results, std::get<5>results, std::get<6>results, std::get<7>results});
     return std::tie(std::get<1>(results), std::get<2>(results));
   }
 
