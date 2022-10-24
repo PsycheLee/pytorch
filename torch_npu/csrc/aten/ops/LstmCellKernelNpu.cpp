@@ -161,8 +161,8 @@ std::tuple<at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&, at::
   return std::tie(grad_input, grad_wih, grad_whh, grad_bias, grad_ht, grad_ct);
 }
 
-std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor>
-    NPUNativeFunctions::npu_lstm_cell_backward(
+std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor,
+    at::Tensor> NPUNativeFunctions::npu_lstm_cell_backward(
     const c10::optional<at::Tensor>& grad_y_opt_,
     const c10::optional<at::Tensor>& grad_h_opt_,
     const c10::optional<at::Tensor>& grad_c_opt_,
