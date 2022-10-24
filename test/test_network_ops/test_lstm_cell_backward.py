@@ -83,8 +83,8 @@ class TestLstmCellBackward(TestCase):
         npu_dh = npu_h0.grad
         npu_dc = npu_c0.grad
         npu_dx = npu_input1.grad
-        cpu_out = [cpu_dx, cpu_dh, cpu_dx]
-        npu_out = [npu_dx, npu_dh, npu_dx]
+        cpu_out = [cpu_dx, cpu_dh, cpu_dc]
+        npu_out = [npu_dx, npu_dh, npu_dc]
 
         return cpu_out, npu_out, cpu_lstm, npu_lstm
 
