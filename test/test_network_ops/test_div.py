@@ -185,7 +185,14 @@ class TestDiv(TestCase):
             # div_
             npu_output_inp = self.npu_op_exec_mode_inp(npu_input, item[1], item[2])
             self.assertRtolEqual(cpu_output, npu_output_inp)
-
+    
+    @graph_mode
+    def test_div_scalar_byte(self):
+        cpu_input = torch.tensor([246]).byte()
+        npu_input = cpu_input.npu()
+        cpu_output = cpu_input / 255
+        npu_output = npu_input / 255
+        self.assertRtolEqual(cpu_output.numpy(), npu_output.cpu().numpy)
 
 if __name__ == "__main__":
     run_tests()
