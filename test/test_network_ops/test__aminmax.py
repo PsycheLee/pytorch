@@ -61,7 +61,7 @@ class Test__Aminmax(TestCase):
 
         for item in shape_format:
             cpu_input = create_common_tensor(item[0], 0, 100)
-            npu_input =cpu_input.npu()
+            npu_input = cpu_input.npu()
             cpu_output = self.cpu_op_exec(cpu_input, item[1], item[2])
             npu_output = self.npu_op_exec(npu_input, item[1], item[2])
             self.assertRtolEqual(cpu_output, npu_output)
