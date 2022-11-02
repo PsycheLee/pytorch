@@ -331,14 +331,15 @@ class Custom_${op_name}(torch.autograd.Function):
                 res_str += arg.name + "_s=" + arg.name + ", "
             elif str(arg.type) == "float" or str(arg.type) == "Scalar":
                 res_str += arg.name + "_f=" + arg.name + ", "
-            else:
+            elif str(arg.type).startswith("int["):
+                res_str += arg.name + "_is=" + arg.name + ", "
                 raise TypeError 
 
         return res_str
 
     for name in sorted(grouped.keys(), key=lambda x: str(x)):
         overloads = grouped[name]
-        if (not name.startswith("npu")) or name.endswith("backward"):
+        if (not name.base.startswith("npu")) or name.base.endswith("backward"):
             continue
         if len(overloads) < 1:
             continue
@@ -367,8 +368,9 @@ class Custom_${op_name}(torch.autograd.Function):
                 input_kwargs_with_default += get_args_str(overload.signature.tensor_options_args)
                 for arg in overload.signature.tensor_options_args:
                     op_run_args += arg.name + " = " + arg.name + ", "
-
-            input_all_args_with_default = input_args_with_default + "* " + input_kwargs_with_default
+            input_all_args_with_default = input_args_with_default 
+            if input_all_args_with_default:
+                input_all_args_with_default = input_args_with_default + "*, " + input_kwargs_with_default
             input_all_args_with_default = input_all_args_with_default.replace("?", "")[::-1].replace(",", "", 1)[::-1].strip()
             op_run_args = op_run_args.replace("?", "")[::-1].replace(",", "", 1)[::-1].strip()
             op_run_forward_args, op_run_symbolic_args = op_run_args, get_op_run_symbolic_args(overload)
@@ -379,7 +381,7 @@ class Custom_${op_name}(torch.autograd.Function):
                 symbolic_return_info = PY_ONNX_SYMBOLIC_RETURN.substitute(op_name=name,
                                                                     op_run_symbolic_args=op_run_symbolic_args)
             onnx_ops_symbolics_define.append(PY_ONNX_OPS_SYMBOLIC_DEFINE.substitute(op_name=name, 
-                                            input_args_with_default=input_args_with_default, 
+                                            input_args_with_default=input_all_args_with_default, 
                                             op_run_forward_args=op_run_forward_args,
                                             symbolic_return_info=symbolic_return_info))
             onnx_ops_symbolics_declare.append(PY_ONNX_OPS_SYMBOLIC_DECLARE.substitute(op_name=name))
