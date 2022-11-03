@@ -75,10 +75,12 @@ class TestFusedAttentionScore(TestCase):
             cpu_mask, npu_mask = create_common_tensor(item[1], -10000, 0)
             cpu_mask = cpu_mask.half()
             npu_mask = npu_mask.half()
+            scale = 0.125
+            keep_prob = 0.8
             cpu_attention_score, cpu_softmax_output, cpu_query_dx, cpu_key_dw, cpu_value_dw = self.cpu_op_exec(
-                cpu_q, cpu_k, cpu_v, cpu_mask)
+                cpu_q, cpu_k, cpu_v, cpu_mask, scale, keep_prob)
             npu_attention_score, npu_softmax_output, npu_query_dx, npu_key_dw, npu_value_dw = self.npu_op_exec(
-                npu_q, npu_k, npu_v, npu_mask)
+                npu_q, npu_k, npu_v, npu_mask, scale, keep_prob)
             self.assertRtolEqual(cpu_attention_score, npu_attention_score)
             self.assertRtolEqual(cpu_softmax_output, npu_softmax_output)
             self.assertRtolEqual(cpu_query_dx, npu_query_dx)
