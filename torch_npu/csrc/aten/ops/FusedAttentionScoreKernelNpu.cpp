@@ -44,7 +44,7 @@ c10::SmallVector<int64_t, SIZE> fused_attention_score_backward_infer_shape(
   return output_shape;
 }
 
-at::Tensor dropout_gen_byte_mask(const at::Tensor& self, at::Scalar prob) {
+at::Tensor dropout_gen_mask(const at::Tensor& self, at::Scalar prob) {
   at::IntArrayRef selfShape = self.sizes();
   at::Tensor mask = OpPreparation::ApplyTensorWithFormat(
       selfShape,
