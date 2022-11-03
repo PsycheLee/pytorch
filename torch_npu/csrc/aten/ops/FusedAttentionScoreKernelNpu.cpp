@@ -44,7 +44,7 @@ c10::SmallVector<int64_t, SIZE> fused_attention_score_backward_infer_shape(
   return output_shape;
 }
 
-at::Tensor dropout_gen_mask(const at::Tensor& self, at::Scalar prob) {
+at::Tensor dropout_gen_mask_v3(const at::Tensor& self, at::Scalar prob) {
   at::IntArrayRef selfShape = self.sizes();
   at::Tensor mask = OpPreparation::ApplyTensorWithFormat(
       selfShape,
@@ -154,7 +154,7 @@ public:
     auto outputSizes = fused_attention_score_infer_shape(query_layer, attention_mask);
     at::Tensor attention_score = OpPreparation::ApplyTensor(query_layer, std::get<0>(outputSizes));
     at::Tensor softmax_output = OpPreparation::ApplyTensor(query_layer, std::get<1>(outputSizes));
-    at::Tensor drop_mask = dropout_gen_mask(attention_score, at::Scalar(keep_prob));
+    at::Tensor drop_mask = dropout_gen_mask_v3(attention_score, at::Scalar(keep_prob));
     npu_fused_attention_score_impl(query_layer, key_layer, value_layer, attention_mask, drop_mask, scale, keep_prob,
         query_transpose, key_transpose, bmm_score_transpose_a, bmm_score_transpose_b, attention_score, softmax_output);
     tensor_list result_list = {attention_score, softmax_output};
