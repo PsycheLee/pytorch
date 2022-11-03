@@ -16,7 +16,6 @@
 import sys
 import copy
 from functools import wraps
-from numpy import WRAP
 
 import torch
 from torch import distributed as dist
@@ -44,7 +43,7 @@ def fn_replace(src, tar, prefix=''):
                     setattr(sys.modules[k], tar, src)
 
 
-def wrapper_dist_long2int(fn):
+def wrapper_dist_dtype(fn):
 
     @wraps(fn)
     def wrapper(*args, **kwargs):
@@ -64,5 +63,5 @@ def wrapper_dist_long2int(fn):
 def wrap_dtype_for_hccl():
     for fn_name in WRAP_DTYPE_FNNAME_LIST:
         fn_replace(
-            wrapper_dist_long2int(getattr(dist, fn_name)), fn_name,
+            wrapper_dist_dtype(getattr(dist, fn_name)), fn_name,
             'torch.distributed')
