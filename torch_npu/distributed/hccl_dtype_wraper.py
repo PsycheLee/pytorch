@@ -28,7 +28,7 @@ WRAP_DTYPE_DICT = {
     'torch.float64': torch.float,
 }
 
-WRAP_DTYPE_FNNAME_LIST = ['all_reduce', 'reduce', 'reduce_gather']
+WRAP_DTYPE_FNNAME_LIST = ['all_reduce', 'reduce']
 
 
 def fn_replace(src, tar, prefix=''):
