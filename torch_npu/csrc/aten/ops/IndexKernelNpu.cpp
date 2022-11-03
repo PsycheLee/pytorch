@@ -24,6 +24,17 @@ at::Tensor& index_out_nocheck_npu(
     const at::IntArrayRef masks,
     const at::TensorList& indices,
     at::Tensor& result) {
+
+  std::cout <<"------index_out_nocheck_npu self----------" <<std::endl;
+  auto res_desc = torch_npu::NPUBridge::GetNpuStorageImpl(self.storage().unsafeGetStorageImpl())->get_npu_desc();
+  std::cout <<"-self.sizes(): " <<self.sizes()<<std::endl;
+  std::cout <<"-self.strides(): " <<self.strides()<<std::endl;
+  std::cout <<"-self.strorage_offset(): " <<self.storage_offset()<<std::endl;
+  std::cout <<"-self.format: " <<res_desc.npu_format_<<std::endl;
+  std::cout <<"-self.base_sizes_: " <<res_desc.base_sizes_<<std::endl;
+  std::cout <<"-self.base_strides_: " <<res_desc.base_strides_<<std::endl;
+  std::cout <<"-self.storage_sizes_: " <<res_desc.storage_sizes_<<std::endl;
+
   OpCommand cmd;
   cmd.Name("Index")
       .Input(self)
@@ -39,6 +50,16 @@ at::Tensor& index_out_nocheck_npu(
 }
 
 at::Tensor NPUNativeFunctions::index(const at::Tensor& self, const torch::List<c10::optional<at::Tensor>>& orig) {  
+  std::cout <<"------NPUNativeFunctions::index self----------" <<std::endl;
+  auto res_desc = torch_npu::NPUBridge::GetNpuStorageImpl(self.storage().unsafeGetStorageImpl())->get_npu_desc();
+  std::cout <<"-self.sizes(): " <<self.sizes()<<std::endl;
+  std::cout <<"-self.strides(): " <<self.strides()<<std::endl;
+  std::cout <<"-self.strorage_offset(): " <<self.storage_offset()<<std::endl;
+  std::cout <<"-self.format: " <<res_desc.npu_format_<<std::endl;
+  std::cout <<"-self.base_sizes_: " <<res_desc.base_sizes_<<std::endl;
+  std::cout <<"-self.base_strides_: " <<res_desc.base_strides_<<std::endl;
+  std::cout <<"-self.storage_sizes_: " <<res_desc.storage_sizes_<<std::endl;
+
   at::native::checkIndexTensorTypes(orig);
   // first expand BoolTensor (masks) or ByteTensor (masks) into 1 or more LongTensors
   auto indices = at::native::expandTensors(self, orig);

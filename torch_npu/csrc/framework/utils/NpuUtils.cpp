@@ -163,6 +163,17 @@ at::Tensor metadata_convert_match_without_copy_optimize(const at::Tensor &src) {
 }
 
 at::Tensor metadata_convert_match_with_copy_optimize(const at::Tensor &src) {
+  
+  std::cout <<"------metadata_convert_match_with_copy_optimize src----------" <<std::endl;
+  auto res_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src.storage().unsafeGetStorageImpl())->get_npu_desc();
+  std::cout <<"-src.sizes(): " <<src.sizes()<<std::endl;
+  std::cout <<"-src.strides(): " <<src.strides()<<std::endl;
+  std::cout <<"-src.strorage_offset(): " <<src.storage_offset()<<std::endl;
+  std::cout <<"-src.format: " <<res_desc.npu_format_<<std::endl;
+  std::cout <<"-src.base_sizes_: " <<res_desc.base_sizes_<<std::endl;
+  std::cout <<"-src.base_strides_: " <<res_desc.base_strides_<<std::endl;
+  std::cout <<"-src.storage_sizes_: " <<res_desc.storage_sizes_<<std::endl;
+
   auto &src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
   bool numelEq = (src.numel() == c10::multiply_integers(src_desc.base_sizes_));
 
@@ -172,6 +183,7 @@ at::Tensor metadata_convert_match_with_copy_optimize(const at::Tensor &src) {
       src_desc.npu_format_ == ACL_FORMAT_ND &&
       src_desc.origin_format_ == ACL_FORMAT_ND && (src.dim() != 0) &&
       !src_desc.base_sizes_.empty()) {
+    std::cout <<"directly rewrite their storage description to get matched tensors."<<std::endl;
     // 1. directly rewrite their storage description to get matched tensors.
     src_desc.base_sizes_ = array_to_small_vector(src.sizes());
     src_desc.base_strides_ = array_to_small_vector(src.strides());
@@ -179,6 +191,7 @@ at::Tensor metadata_convert_match_with_copy_optimize(const at::Tensor &src) {
     NpuUtils::RefreshFormat(src);
     return src;
   } else if (TransContiguous::CanOptimize(src, optimizations_reshape)) {
+    std::cout <<"using memory-repoint/DMA for other cases."<<std::endl;
     // 2. using memory-repoint/DMA for other cases.
     auto reshapeTensor = TransContiguous::ContiguousOptimizeWithAnyFormat(
         src, optimizations_reshape);
@@ -188,6 +201,7 @@ at::Tensor metadata_convert_match_with_copy_optimize(const at::Tensor &src) {
   }
   // 3. common method using transdata and copy_, just the same as:
   // metadata_convert_match_without_copy_optimize
+  std::cout <<" common method using transdata and copy_."<<std::endl;
   return metadata_convert_match(src, numelEq);
 }
 
