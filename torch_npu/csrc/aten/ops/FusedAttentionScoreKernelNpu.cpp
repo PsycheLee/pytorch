@@ -18,6 +18,7 @@
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 
 namespace at_npu {
 namespace native {
@@ -97,12 +98,12 @@ tuple<at::Tensor, at::Tensor> npu_fused_attention_score_impl(
 }
 
 tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_fused_attention_score_backward(
-    at::Tensor grad_output,
-    at::Tensor softmax_output,
-    at::Tensor query_layer,
-    at::Tensor key_layer,
-    at::Tensor value_layer,
-    at::Tensor drop_mask,
+    const at::Tensor grad_output,
+    const at::Tensor softmax_output,
+    const at::Tensor query_layer,
+    const at::Tensor key_layer,
+    const at::Tensor value_layer,
+    const at::Tensor drop_mask,
     at::Scalar scale,
     double keep_prob,
     bool query_transpose,
