@@ -28,7 +28,7 @@ class TestFusedAttentionScore(TestCase):
         value_layer.requires_grad = True
 
         # attention_score ori forward
-        attention_scores = torch.matmul(query_layer, key_layer,transpose(-1, -2))
+        attention_scores = torch.matmul(query_layer, key_layer.transpose(-1, -2))
         attn_scores = torch.add(attention_mask, attention_scores, alpha=scale)
         attn_probs_softmax = torch.nn.functional.softmax(attn_scores, dim=-1)
         p = 1 - keep_prob
