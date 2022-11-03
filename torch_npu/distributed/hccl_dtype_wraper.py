@@ -22,10 +22,12 @@ from torch import distributed as dist
 
 WRAP_DTYPE_DICT = {
     'torch.uint8': torch.int,
-    'torch.long': torch.int,
+    'torch.uint16': torch.int,
+    'torch.uint32': torch.int,
+    'torch.uint64': torch.int,
+    'torch.int16': torch.int,
     'torch.int64': torch.int,
     'torch.double': torch.float,
-    'torch.float64': torch.float,
 }
 
 WRAP_DTYPE_FNNAME_LIST = ['all_reduce', 'reduce']
