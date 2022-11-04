@@ -30,7 +30,7 @@ tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>> fused_at
     const at::Tensor& query_layer,
     const at::Tensor& attention_mask) {
   c10::SmallVector<int64_t, SIZE> attention_score_output_shape = {
-      query_layer.size(0) * query_layer.size(2), query_layer.size(3) * query_layer.size(1)};
+      query_layer.size(0), query_layer.size(2), query_layer.size(3) * query_layer.size(1)};
   c10::SmallVector<int64_t, SIZE> softmax_output_shape = {
       query_layer.size(0), query_layer.size(1), query_layer.size(2), attention_mask.size(3)};
   return tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>>(

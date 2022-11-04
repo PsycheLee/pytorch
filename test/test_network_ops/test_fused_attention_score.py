@@ -30,10 +30,10 @@ class TestFusedAttentionScore(TestCase):
         # attention_score ori forward
         attention_scores = torch.matmul(query_layer, key_layer.transpose(-1, -2))
         attn_scores = torch.add(attention_mask, attention_scores, alpha=scale)
-        attn_probs_softmax = torch.nn.functional.softmax(attn_scores, dim=-1)
+        attn_probs_softmax = torch.nn.functional.softmax(attn_scores.float(), dim=-1).half()
         p = 1 - keep_prob
         drop = torch.nn.DropoutWithByteMask(p=p).npu()
-        attn_probs = drop(attn_probs_softmax)
+        attn_probs = drop(attn_probs_softmax.npu()).cpu()
         context_layer = torch.matmul(attn_probs, value_layer)
         context_layer = context_layer.permute(0, 2, 1, 3).contiguous()
         new_context_layer_shape = context_layer.size()[:-2] + (768,)
