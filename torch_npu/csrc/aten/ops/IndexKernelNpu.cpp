@@ -17,6 +17,9 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 
+namespace at_npu {
+namespace native {
+
 void print_tensor_list(at::TensorList indices) {
   std::cout<<"cur indices length: "<<indices.size()<<std::endl;
   for (int64_t i = 0; i < indices.size(); i++) {
@@ -31,9 +34,6 @@ void print_tensor_list(at::TensorList indices) {
     }
   }
 }
-
-namespace at_npu {
-namespace native {
 
 at::Tensor& index_out_nocheck_npu(
     const at::Tensor& self,
