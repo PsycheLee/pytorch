@@ -67,7 +67,7 @@ OpCommand& OpCommand::Input(
   std::cout <<"-input.base_strides_: " <<res_desc2.base_strides_<<std::endl;
   std::cout <<"-input.storage_sizes_: " <<res_desc2.storage_sizes_<<std::endl;
 
-  auto contiguousTensor = Contiguous(input)
+  auto contiguousTensor = Contiguous(input);
   std::cout <<"------OpCommand& OpCommand::Input contiguousTensor----------" <<std::endl;
   auto res_desc3 = torch_npu::NPUBridge::GetNpuStorageImpl(contiguousTensor.storage().unsafeGetStorageImpl())->get_npu_desc();
   std::cout <<"-contiguousTensor.sizes(): " <<contiguousTensor.sizes()<<std::endl;
