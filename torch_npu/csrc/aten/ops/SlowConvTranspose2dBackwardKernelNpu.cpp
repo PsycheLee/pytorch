@@ -174,14 +174,10 @@ tuple<at::Tensor&, at::Tensor&, at::Tensor&> NPUNativeFunctions::slow_conv_trans
     at::Tensor& grad_bias) {
   auto outputSizes = slow_conv_transpose2d_backward_npu_output_size(
       grad_output, self, weight, kernel_size, stride, padding, output_padding, dilation, columns, ones);
-  auto result_format = CalcuOpUtil::judge_and_get_format_from_input(
-      CalcuOpUtil::get_tensor_npu_format(weight) == ACL_FORMAT_FRACTAL_Z,
-      self,
-      ACL_FORMAT_NC1HWC0);
   OpPreparation::CheckOut(
       {grad_output, self, weight},
       grad_input,
-      result_format,
+      ACL_FORMAT_NC1HWC0,
       self.scalar_type(),
       std::get<0>(outputSizes));
   OpPreparation::CheckOut(
@@ -233,7 +229,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::slow_conv_transpos
   at::Tensor grad_bias;
   
   if (output_mask[0]) {
-    grad_input = OpPreparation::ApplyTensor(self, std::get<0>(outputSizes));
+    grad_input = OpPreparation::ApplyTensorWithFormat(self, std::get<0>(outputSizes), ACL_FORMAT_NC1HWC0);
   }
 
   if (output_mask[1]) {
