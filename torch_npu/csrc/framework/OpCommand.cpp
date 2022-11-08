@@ -57,6 +57,27 @@ OpCommand& OpCommand::Input(
     const string &descName,
     const c10::optional<aclFormat> &sensitive_format,
     const string &realData) {
+  std::cout <<"------OpCommand& OpCommand::Input input----------" <<std::endl;
+  auto res_desc2 = torch_npu::NPUBridge::GetNpuStorageImpl(input.storage().unsafeGetStorageImpl())->get_npu_desc();
+  std::cout <<"-input.sizes(): " <<input.sizes()<<std::endl;
+  std::cout <<"-input.strides(): " <<input.strides()<<std::endl;
+  std::cout <<"-input.strorage_offset(): " <<input.storage_offset()<<std::endl;
+  std::cout <<"-input.format: " <<res_desc2.npu_format_<<std::endl;
+  std::cout <<"-input.base_sizes_: " <<res_desc2.base_sizes_<<std::endl;
+  std::cout <<"-input.base_strides_: " <<res_desc2.base_strides_<<std::endl;
+  std::cout <<"-input.storage_sizes_: " <<res_desc2.storage_sizes_<<std::endl;
+
+  auto contiguousTensor = Contiguous(input);
+  std::cout <<"------OpCommand& OpCommand::Input contiguousTensor----------" <<std::endl;
+  auto res_desc3 = torch_npu::NPUBridge::GetNpuStorageImpl(contiguousTensor.storage().unsafeGetStorageImpl())->get_npu_desc();
+  std::cout <<"-contiguousTensor.sizes(): " <<contiguousTensor.sizes()<<std::endl;
+  std::cout <<"-contiguousTensor.strides(): " <<contiguousTensor.strides()<<std::endl;
+  std::cout <<"-contiguousTensor.strorage_offset(): " <<contiguousTensor.storage_offset()<<std::endl;
+  std::cout <<"-contiguousTensor.format: " <<res_desc3.npu_format_<<std::endl;
+  std::cout <<"-contiguousTensor.base_sizes_: " <<res_desc3.base_sizes_<<std::endl;
+  std::cout <<"-contiguousTensor.base_strides_: " <<res_desc3.base_strides_<<std::endl;
+  std::cout <<"-contiguousTensor.storage_sizes_: " <<res_desc3.storage_sizes_<<std::endl;
+
   IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
       auto contiguous_input = Contiguous(input);
       if (commonType.has_value() &&

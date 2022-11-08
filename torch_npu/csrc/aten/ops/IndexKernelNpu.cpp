@@ -15,15 +15,45 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/AdvancedIndex.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/framework/utils/NpuUtils.h"
 
 namespace at_npu {
 namespace native {
+
+void print_tensor_list(at::TensorList indices) {
+  std::cout<<"cur indices length: "<<indices.size()<<std::endl;
+  for (int64_t i = 0; i < indices.size(); i++) {
+    if (indices[i].defined()) {
+      std::cout<<"indices[i] dtype: "<<indices[i].dtype()<<std::endl;
+      std::cout<<"indices[i] shape: "<<indices[i].sizes()<<std::endl;
+      std::cout<<"indices[i] strides: "<<indices[i].strides()<<std::endl;
+      bool is_index_contgs = NpuUtils::check_match(&indices[i]);
+      std::cout<<"indices[i] is_index_contgs: "<<is_index_contgs<<std::endl;
+    } else {
+      std::cout<<"index "<<i<<"there is a undefinded index."<<std::endl;
+    }
+  }
+}
 
 at::Tensor& index_out_nocheck_npu(
     const at::Tensor& self,
     const at::IntArrayRef masks,
     const at::TensorList& indices,
     at::Tensor& result) {
+
+  std::cout <<"------index_out_nocheck_npu self----------" <<std::endl;
+  auto res_desc1 = torch_npu::NPUBridge::GetNpuStorageImpl(self.storage().unsafeGetStorageImpl())->get_npu_desc();
+  std::cout <<"-self.sizes(): " <<self.sizes()<<std::endl;
+  std::cout <<"-self.strides(): " <<self.strides()<<std::endl;
+  std::cout <<"-self.strorage_offset(): " <<self.storage_offset()<<std::endl;
+  std::cout <<"-self.format: " <<res_desc1.npu_format_<<std::endl;
+  std::cout <<"-self.base_sizes_: " <<res_desc1.base_sizes_<<std::endl;
+  std::cout <<"-self.base_strides_: " <<res_desc1.base_strides_<<std::endl;
+  std::cout <<"-self.storage_sizes_: " <<res_desc1.storage_sizes_<<std::endl;
+
+  std::cout<<"indices info: "<<std::endl;
+  print_tensor_list(indices);
+
   OpCommand cmd;
   cmd.Name("Index")
       .Input(self)
@@ -38,29 +68,31 @@ at::Tensor& index_out_nocheck_npu(
   return result;
 }
 
-at::Tensor NPUNativeFunctions::index(const at::Tensor& self, const torch::List<c10::optional<at::Tensor>>& orig) {  
+at::Tensor NPUNativeFunctions::index(const at::Tensor& self, const torch::List<c10::optional<at::Tensor>>& orig) {
+
   at::native::checkIndexTensorTypes(orig);
-  // first expand BoolTensor (masks) or ByteTensor (masks) into 1 or more LongTensors
-  auto indices = at::native::expandTensors(self, orig);
-  at::Tensor formatCastOfSelf = NPUNativeFunctions::npu_format_cast(self, ACL_FORMAT_ND);
-
-  // calculate the output size
-  auto outputSize = index_npu_output_size(formatCastOfSelf, indices);
-
-  // construct the output tensor of the NPU
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(formatCastOfSelf,  outputSize, ACL_FORMAT_ND);
-
   // masks corresponds to indices. 0 indicates undefined tensor.
   at::SmallVector<int64_t, N> masks;
   std::vector<at::Tensor> allDefinedIndices;
-  for (int64_t i = 0; i < indices.size(); i++) {
-    if (indices[i].defined()) {
-      masks.emplace_back(1);
-      allDefinedIndices.emplace_back(indices[i]);
+  std::vector<at::Tensor> allValuedIndices;
+  for (c10::optional<at::Tensor> index_opt : orig) {
+    if (index_opt.has_value()) {
+      at::Tensor index = std::move(*index_opt);
+      allValuedIndices.emplace_back(index);
+      if (index.defined()) {
+        allDefinedIndices.emplace_back(index);
+        masks.emplace_back(1);
+      } else {
+        masks.emplace_back(0);
+      }
     } else {
       masks.emplace_back(0);
     }
   }
+  at::Tensor formatCastOfSelf = NPUNativeFunctions::npu_format_cast(self, ACL_FORMAT_ND);
+  auto outputSize = index_npu_output_size(formatCastOfSelf, allValuedIndices);
+  at::Tensor result = OpPreparation::ApplyTensorWithFormat(formatCastOfSelf,  outputSize, ACL_FORMAT_ND);
+
   // calculate the output result of the NPU
   index_out_nocheck_npu(formatCastOfSelf, masks, allDefinedIndices, result);
 

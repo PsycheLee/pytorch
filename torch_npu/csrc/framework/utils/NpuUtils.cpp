@@ -163,6 +163,16 @@ at::Tensor metadata_convert_match_without_copy_optimize(const at::Tensor &src) {
 }
 
 at::Tensor metadata_convert_match_with_copy_optimize(const at::Tensor &src) {
+  std::cout <<"------metadata_convert_match_with_copy_optimize src----------" <<std::endl;
+  auto res_desc4 = torch_npu::NPUBridge::GetNpuStorageImpl(src.storage().unsafeGetStorageImpl())->get_npu_desc();
+  std::cout <<"-src.sizes(): " <<src.sizes()<<std::endl;
+  std::cout <<"-src.strides(): " <<src.strides()<<std::endl;
+  std::cout <<"-src.strorage_offset(): " <<src.storage_offset()<<std::endl;
+  std::cout <<"-src.format: " <<res_desc4.npu_format_<<std::endl;
+  std::cout <<"-src.base_sizes_: " <<res_desc4.base_sizes_<<std::endl;
+  std::cout <<"-src.base_strides_: " <<res_desc4.base_strides_<<std::endl;
+  std::cout <<"-src.storage_sizes_: " <<res_desc4.storage_sizes_<<std::endl;
+
   auto &src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
   bool numelEq = (src.numel() == c10::multiply_integers(src_desc.base_sizes_));
 
@@ -173,6 +183,7 @@ at::Tensor metadata_convert_match_with_copy_optimize(const at::Tensor &src) {
       src_desc.origin_format_ == ACL_FORMAT_ND && (src.dim() != 0) &&
       !src_desc.base_sizes_.empty()) {
     // 1. directly rewrite their storage description to get matched tensors.
+    std::cout <<"1. directly rewrite their storage description to get matched tensors."<<std::endl;
     src_desc.base_sizes_ = array_to_small_vector(src.sizes());
     src_desc.base_strides_ = array_to_small_vector(src.strides());
     src_desc.storage_sizes_ = array_to_small_vector(src.sizes());
@@ -180,6 +191,7 @@ at::Tensor metadata_convert_match_with_copy_optimize(const at::Tensor &src) {
     return src;
   } else if (TransContiguous::CanOptimize(src, optimizations_reshape)) {
     // 2. using memory-repoint/DMA for other cases.
+    std::cout <<"2. using memory-repoint/DMA for other cases."<<std::endl;
     auto reshapeTensor = TransContiguous::ContiguousOptimizeWithAnyFormat(
         src, optimizations_reshape);
     if (reshapeTensor.has_value()) {
@@ -188,6 +200,7 @@ at::Tensor metadata_convert_match_with_copy_optimize(const at::Tensor &src) {
   }
   // 3. common method using transdata and copy_, just the same as:
   // metadata_convert_match_without_copy_optimize
+  std::cout <<"3. common method using transdata and copy_."<<std::endl;
   return metadata_convert_match(src, numelEq);
 }
 
@@ -226,6 +239,16 @@ at::Tensor NpuUtils::format_contiguous(const at::Tensor &src) {
 }
 
 at::Tensor NpuUtils::format_contiguous_add_copy_optimize(const at::Tensor &src) {
+  std::cout <<"------format_contiguous_add_copy_optimize self----------" <<std::endl;
+  auto res_desc4 = torch_npu::NPUBridge::GetNpuStorageImpl(src.storage().unsafeGetStorageImpl())->get_npu_desc();
+  std::cout <<"-src.sizes(): " <<src.sizes()<<std::endl;
+  std::cout <<"-src.strides(): " <<src.strides()<<std::endl;
+  std::cout <<"-src.strorage_offset(): " <<src.storage_offset()<<std::endl;
+  std::cout <<"-src.format: " <<res_desc4.npu_format_<<std::endl;
+  std::cout <<"-src.base_sizes_: " <<res_desc4.base_sizes_<<std::endl;
+  std::cout <<"-src.base_strides_: " <<res_desc4.base_strides_<<std::endl;
+  std::cout <<"-src.storage_sizes_: " <<res_desc4.storage_sizes_<<std::endl;
+
   // case1:tensor src is not contiguous
   if (!src.is_contiguous()) {
     RECORD_FUNCTION("format_contiguousV2", vector<c10::IValue>({src}));
