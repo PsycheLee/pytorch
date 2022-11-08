@@ -85,13 +85,23 @@ namespace at_npu
       auto outputSize = broadcast_ops_npu_output_size(self, other);
 
       // construct the output tensor of the NPU
+      auto outputTensorCopy = outputTensor;
+      if (outputTensor.scalar_type() == at::kByte) {
+        outputTensorCopy = outputTensor.to(at::kFloat);
+      }
+
       at::Tensor result = OpPreparation::ApplyTensorWithFormat(
           outputSize,
-          outputTensor.options(),
+          outputTensorCopy.options(),
           CalcuOpUtil::get_tensor_npu_format(outputTensor));
 
       // calculate the output result of the NPU
-      div_out_npu_nocheck(self, other, result);
+      if (outputTensor.scalar_type() == at::kByte) {
+        auto dtype = result.scalar_type();
+        div_out_npu_nocheck(self.to(dtype), other.to(dtype), result);
+      } else {
+        div_out_npu_nocheck(self, other, result);
+      }
 
       return result;
     }
