@@ -1,4 +1,4 @@
-# Copyright (c) 2020, Huawei Technologies.All rights reserved.
+# Copyright (c) 2020-2022, Huawei Technologies.All rights reserved.
 #
 # Licensed under the BSD 3-Clause License  (the "License");
 # you may not use this file except in compliance with the License.
@@ -19,30 +19,34 @@ import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
-from torch_npu.testing.decorator import graph_mode
 
 
-class Testcdist(TestCase):
-    def generate_data(self, min_n, max_n, shape_predict, shape_label, src_type):
+class TestSmoothL1lossbackward(TestCase):
+    def generate_data(self, min_n, max_n, shape_predict, shape_label, shape_grad_out, src_type):
         np.random.seed(10086)
         predict = np.random.uniform(min_n, max_n, shape_predict).astype(src_type)
         label = np.random.uniform(min_n, max_n, shape_label).astype(src_type)
         label[label < 0] = -1
         label[label >= 0] = 1
-        return predict, label
+        grad_out = np.random.uniform(min_n, max_n, shape_grad_out).astype(src_type)
+        return predict, label, grad_out
 
-    def op_exec(self, predict, label, reduction, device='cpu'):
+
+    def op_exec(self, predict, label, grad_out, reduction='mean', beta=float(1.0), device='cpu'):
         is_fp16 = predict.dtype == np.float16
         if device == 'cpu' and is_fp16:
             predict = predict.astype(np.float32)
             label = label.astype(np.float32)
+            grad_out = grad_out.astype(np.float32)
         predict = torch.from_numpy(predict)
         label = torch.from_numpy(label)
+        grad_out = torch.from_numpy(grad_out)
         predict = predict.to(device)
         label = label.to(device)
+        grad_out = grad_out.to(device)
 
         predict.requires_grad = True
-        output_forward = F.smooth_l1_loss(predict, label, reduction=reduction)
+        output_forward = F.smooth_l1_loss(predict, label, reduction=reduction, beta=beta)
         output_forward = output_forward.sum()
         output_forward.backward()
 
@@ -51,50 +55,54 @@ class Testcdist(TestCase):
             gradient = gradient.astype(np.float16)
         return gradient
 
-    @graph_mode
-    def test_smooth_l1_loss_backward_float16_3(self):
-        shape_format1 = [
-            [-1, 1, [100], [100], np.float16],
-            [-0.1, 0.1, [100, 200], [100, 200], np.float16],
-            [-10, 10, [100, 20, 30], [100, 20, 1], np.float16],
-            [-0.01, 0.01, [100, 20, 30], [100, 20, 30], np.float16],
-            [-0.001, 0.001, [10,20,30,4], [10,20,30,4], np.float16],
-            [-0.001, 0.001, [10,20,3,4,5], [10,20,3,4,5], np.float16],
-        ]
-        for item in shape_format1:
-            input1, input2 = self.generate_data(item[0], item[1], item[2], item[3], item[4])
-            cpu_output = self.op_exec(input1, input2, 'none','cpu')
-            npu_output = self.op_exec(input1, input2, 'none','npu')
-            cpu_output0 = self.op_exec(input1, input2, 'mean','cpu')
-            npu_output0 = self.op_exec(input1, input2, 'mean','npu')
-            cpu_output1 = self.op_exec(input1, input2, 'sum','cpu')
-            npu_output1 = self.op_exec(input1, input2, 'sum','npu')
-            self.assertRtolEqual(cpu_output, npu_output)
-            self.assertRtolEqual(cpu_output0, npu_output0)
-            self.assertRtolEqual(cpu_output1, npu_output1)
 
-    @graph_mode
-    def test_smooth_l1_loss_backward_float32_3(self):
+    def test_smooth_l1_loss_backward_float16(self):
         shape_format = [
-            [-1, 1, [100], [100], np.float32],
-            [-0.1, 0.1, [100, 200], [100, 200], np.float32],
-            [-10, 10, [100, 20, 30], [100, 20, 1], np.float32],
-            [-0.01, 0.01, [100, 20, 30], [100, 20, 30], np.float32],
-            [-0.001, 0.001, [10,20,30,4], [10,20,30,4], np.float32],
-            [-0.001, 0.001, [10,20,3,4,5], [10,20,3,4,5], np.float32],
+            [-1, 1, [100], [100], [100], np.float16],
+            [-0.1, 0.1, [100, 200], [100, 200], [100, 200], np.float16],
+            [-10, 10, [100, 20, 30], [100, 20, 1], [100, 20, 1], np.float16],
+            [-0.01, 0.01, [100, 20, 30], [100, 20, 30], [100, 20, 30], np.float16],
+            [-0.001, 0.001, [10,20,30,4], [10,20,30,4], [10,20,30,4], np.float16],
+            [-0.001, 0.001, [10,20,3,4,5], [10,20,3,4,5], [10,20,3,4,5], np.float16],
         ]
+        beta = [1, 2, 3]
+        reduction = ['none', 'sum', 'mean']
+        number1 = [0, 1, 2]
+        number2 = list(range(9))
+        cpu_output = {}
+        npu_output = {}
         for item in shape_format:
-            input1, input2 = self.generate_data(item[0], item[1], item[2], item[3], item[4])
-            cpu_output1 = self.op_exec(input1, input2, 'none','cpu')
-            npu_output1 = self.op_exec(input1, input2, 'none','npu')
-            cpu_output2 = self.op_exec(input1, input2, 'mean','cpu')
-            npu_output2 = self.op_exec(input1, input2, 'mean','npu')
-            cpu_output3 = self.op_exec(input1, input2, 'sum','cpu')
-            npu_output3 = self.op_exec(input1, input2, 'sum','npu')
-            self.assertRtolEqual(cpu_output1, npu_output1)
-            self.assertRtolEqual(cpu_output2, npu_output2)
-            self.assertRtolEqual(cpu_output3, npu_output3)
+            input1, input2, input3 = self.generate_data(item[0], item[1], item[2], item[3], item[4], item[5])
+            for i in number1:
+                for j in number2:
+                    cpu_output[j]=self.op_exec(input1, input2, input3, reduction[i], beta[i], 'cpu')
+                    npu_output[j]=self.op_exec(input1, input2, input3, reduction[i], beta[i], 'npu')
+                    self.assertRtolEqual(cpu_output[j], npu_output[j])
 
+
+    def test_smooth_l1_loss_backward_float32(self):
+        shape_format = [
+            [-1, 1, [100], [100], [100], np.float32],
+            [-0.1, 0.1, [100, 200], [100, 200], [100, 200], np.float32],
+            [-10, 10, [100, 20, 30], [100, 20, 1], [100, 20, 1], np.float32],
+            [-0.01, 0.01, [100, 20, 30], [100, 20, 30], [100, 20, 30], np.float32],
+            [-0.001, 0.001, [10,20,30,4], [10,20,30,4], [10,20,30,4], np.float32],
+            [-0.001, 0.001, [10,20,3,4,5], [10,20,3,4,5], [10,20,3,4,5], np.float32],
+        ]
+        beta = [1, 2, 3]
+        reduction = ['none', 'sum', 'mean']
+        number1 = [0, 1, 2]
+        number2 = list(range(9))
+        cpu_output = {}
+        npu_output = {}
+        for item in shape_format:
+            input1, input2, input3 = self.generate_data(item[0], item[1], item[2], item[3], item[4], item[5])
+            for i in number1:
+                for j in number2:
+                    cpu_output[j]=self.op_exec(input1, input2, input3, reduction[i], beta[i], 'cpu')
+                    npu_output[j]=self.op_exec(input1, input2, input3, reduction[i], beta[i], 'npu')
+                    self.assertRtolEqual(cpu_output[j], npu_output[j])
+ 
 
 if __name__ == "__main__":
     run_tests()

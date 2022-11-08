@@ -1,0 +1,54 @@
+# Copyright (c) 2022, Huawei Technologies.All rights reserved.
+#
+# Licensed under the BSD 3-Clause License  (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# https://opensource.org/licenses/BSD-3-Clause
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+import torch
+import numpy as np
+import torch_npu
+
+from torch_npu.testing.testcase import TestCase, run_tests
+
+class TestUnique(TestCase):
+
+    # def cpu_op_exec()
+    def test_unique(self, device="npu"):
+        shape_format = [
+                        [[np.uint8, (2, 3)], True, True],
+                        [[np.int8, (2, 3)], True, True],
+                        [[np.int16, (2, 3)], True, True],
+                        [[np.int32, (2, 3)], True, True],
+                        [[np.long, (2, 3)], True, True],
+                        [[np.long, (5, 3)], True, False],
+                        [[np.long, (2, 3, 4)], True, False],
+                        [[np.long, (3, 3)], False, True],
+                        [[np.long, (2, 3)], False, False],
+                        [[np.float32, (2, 3)], True, False],
+                        [[np.bool, (2, 3)], True, True],
+                        [[np.float16, (2, 3)], True, True]
+        ]
+
+        for item in shape_format:
+            input1 = np.random.uniform(-10, 10, item[0][1]).astype(item[0][0])
+            cpu_input1 = torch.from_numpy(input1)
+            if item[0][0] == np.float16:
+                cpu_input1 = torch.from_numpy(input1.astype(np.float32))
+            npu_input1 = torch.from_numpy(input1).npu()
+
+            cpu_output_y, cpu_yInverse = torch._unique(cpu_input1, item[1], item[2])
+            npu_output_y, npu_yInverse = torch._unique(npu_input1, item[1], item[2])
+          
+            self.assertRtolEqual(cpu_output_y.numpy().astype(np.float32), npu_output_y.cpu().numpy().astype(np.float32))
+            self.assertRtolEqual(cpu_yInverse.numpy().astype(np.float32), npu_yInverse.cpu().numpy().astype(np.float32))
+
+if __name__ == "__main__":
+    run_tests() 
