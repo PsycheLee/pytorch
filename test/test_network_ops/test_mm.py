@@ -29,7 +29,8 @@ class TestMM(TestCase):
                       [8, 16],
                       [8, 15],
                       [7, 16],
-                      [7, 15]
+                      [7, 15],
+                      [7, 0],
                       ]
         shape_format = [
             [i, j, k] for i in dtype_list for j in format_list for k in shape_list

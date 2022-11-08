@@ -119,15 +119,19 @@ at::Tensor &NPUNativeFunctions::mm_out(const at::Tensor &self,
     contiguousMat2 = NpuUtils::format_contiguous_add_copy_optimize(mat2);
   }
 
-  // executing the NPU operator
-  OpCommand cmd;
-  cmd.Name("MatMul")
-      .InputWithoutContiguous(contiguousSelf)
-      .InputWithoutContiguous(contiguousMat2)
-      .Output(contiguousResult)
-      .Attr("transpose_x1", isSelfT_flex)
-      .Attr("transpose_x2", isMat2T_flex)
-      .Run();
+  if (contiguousSelf.size(-1) == 0) {
+    result.fill_(0);
+  } else {
+    // executing the NPU operator
+    OpCommand cmd;
+    cmd.Name("MatMul")
+        .InputWithoutContiguous(contiguousSelf)
+        .InputWithoutContiguous(contiguousMat2)
+        .Output(contiguousResult)
+        .Attr("transpose_x1", isSelfT_flex)
+        .Attr("transpose_x2", isMat2T_flex)
+        .Run();
+  }
 
   // Recover storage desc of view-transpose tensors, i.e. the inverse process of
   // set_transposed_npu_desc
@@ -138,7 +142,7 @@ at::Tensor &NPUNativeFunctions::mm_out(const at::Tensor &self,
     torch_npu::NPUBridge::GetNpuStorageImpl(mat2)->npu_desc_ = mat2_desc;
   }
 
-  if (!result.is_contiguous()) {
+  if (!result.is_contiguous() && (contiguousSelf.size(-1) != 0)) {
     result.copy_(contiguousResult);
   }
   return result;
