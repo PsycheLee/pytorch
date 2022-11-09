@@ -1,4 +1,4 @@
-// Copyright (c) 2020-2022 Huawei Technologies Co., Ltd
+// Copyright (c) 2020 Huawei Technologies Co., Ltd
 //
 // Licensed under the BSD 3-Clause License  (the "License");
 // you may not use this file except in compliance with the License.
@@ -36,7 +36,7 @@ at::Tensor& NPUNativeFunctions::smooth_l1_loss_backward_out(
       .Input(grad_out)
       .Output(grad_input)
       .Attr("reduction", reductionStr)
-      .Attr("sigma", static_cast<float>(beta))
+      .Attr("sigma", static_cast<float>(1.0))
       .Run();
   return grad_input;
 }
