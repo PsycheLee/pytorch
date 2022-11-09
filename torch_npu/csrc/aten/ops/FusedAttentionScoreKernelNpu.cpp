@@ -64,7 +64,9 @@ at::Tensor dropout_gen_mask_v3(const at::Tensor& self, at::Scalar prob) {
   return mask;
 }
 
-tuple<at::Tensor, at::Tensor> npu_fused_attention_score_impl(
+tuple<at::Tensor&, at::Tensor&> npu_fused_attention_score_impl(
+    at::Tensor& attention_score,
+    at::Tensor& softmax_output,
     const at::Tensor& query_layer,
     const at::Tensor& key_layer,
     const at::Tensor& value_layer,
@@ -75,9 +77,7 @@ tuple<at::Tensor, at::Tensor> npu_fused_attention_score_impl(
     bool query_transpose,
     bool key_transpose,
     bool bmm_score_transpose_a,
-    bool bmm_score_transpose_b,
-    at::Tensor& attention_score,
-    at::Tensor& softmax_output) {
+    bool bmm_score_transpose_b) {
   OpCommand cmd;
   cmd.Name("AttentionScore")
       .Input(query_layer)
@@ -155,8 +155,8 @@ public:
     at::Tensor attention_score = OpPreparation::ApplyTensor(query_layer, std::get<0>(outputSizes));
     at::Tensor softmax_output = OpPreparation::ApplyTensor(query_layer, std::get<1>(outputSizes));
     at::Tensor drop_mask = dropout_gen_mask_v3(attention_score, at::Scalar(keep_prob));
-    npu_fused_attention_score_impl(query_layer, key_layer, value_layer, attention_mask, drop_mask, scale, keep_prob,
-        query_transpose, key_transpose, bmm_score_transpose_a, bmm_score_transpose_b, attention_score, softmax_output);
+    npu_fused_attention_score_impl(attention_score, softmax_output, query_layer, key_layer, value_layer, attention_mask, drop_mask, scale, keep_prob,
+        query_transpose, key_transpose, bmm_score_transpose_a, bmm_score_transpose_b);
     tensor_list result_list = {attention_score, softmax_output};
     ctx->save_for_backward({softmax_output, query_layer, key_layer, value_layer, drop_mask});
     ctx->saved_data["scale"] = scale;
