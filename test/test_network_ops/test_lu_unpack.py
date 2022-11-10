@@ -27,6 +27,7 @@ class TestLuUnpack(TestCase):
     def cpu_op_exec(self, LU_data, LU_pivots, unpack_data, unpack_pivots):
         P, L, U = torch.lu_unpack(LU_data, LU_pivots, unpack_data, unpack_pivots)
         return P,L,U
+
     def npu_op_exec(self, LU_data, LU_pivots, unpack_data, unpack_pivots):
         P, L, U = torch.lu_unpack(LU_data, LU_pivots, unpack_data, unpack_pivots)
         return P,L,U

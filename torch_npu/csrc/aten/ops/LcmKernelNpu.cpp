@@ -112,11 +112,8 @@ at::Tensor &NPUNativeFunctions::lcm_(at::Tensor &self,
 
   if (!NpuUtils::check_match(&self)) {
     at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
-    // contiguousSelf = contiguousSelf.to(output_dtype);
     lcm_out_npu_nocheck(result, contiguousSelf, other);
-    // NpuUtils::format_fresh_view(self, result);
   } else {
-
     lcm_out_npu_nocheck(result, self, other);
   }
   result = result.to(self.scalar_type());

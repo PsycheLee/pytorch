@@ -32,8 +32,7 @@ at::Tensor& orgqr_out_npu_nocheck(const at::Tensor& self, const at::Tensor& inpu
  
 at::Tensor& NPUNativeFunctions::orgqr_out(const at::Tensor& self, const at::Tensor& input2, at::Tensor& result) {
   OpPreparation::CheckOut(
-      {self,
-       input2},
+      {self, input2},
       result,
       self);
   orgqr_out_npu_nocheck(self, input2, result);
