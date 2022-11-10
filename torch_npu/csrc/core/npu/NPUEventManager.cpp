@@ -21,7 +21,7 @@ aclError NPUEventManager::QueryAndDestroyEvent() {
   while (!npu_events_.empty())
   {
     aclrtEvent event = npu_events_.front();
-    c10_npu::acl::aclrtEventRecoredStatus recordStatus = c10_npu::acl::ACL_EVENT_RECORDED_STATUS_NOT_READY;
+    c10_npu::acl::aclrtEventRecordedStatus recordStatus = c10_npu::acl::ACL_EVENT_RECORDED_STATUS_NOT_READY;
     aclError err = c10_npu::acl::AclQueryEventRecordedStatus(event, &recordStatus);
     if (err != ACL_ERROR_NONE) {
       C10_NPU_SHOW_ERR_MSG();
