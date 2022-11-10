@@ -92,7 +92,7 @@ class TestFusedAttentionScore(TestCase):
             self.assertRtolEqual(cpu_attention_score, npu_attention_score)
             self.assertRtolEqual(cpu_softmax_output, npu_softmax_output)
 
-    def test_fused_attention_score_bacward(self):
+    def test_fused_attention_score_backward(self):
         shape_format = [
             [[np.float16, 0, [1, 1, 384, 64]], [np.int64, 0, [1, 1, 384, 384]], 0.125],
             [[np.float16, 29, [1, 1, 384, 64]], [np.int64, 29, [1, 1, 384, 384]], 0.125],
