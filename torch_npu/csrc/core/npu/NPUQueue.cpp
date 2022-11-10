@@ -357,6 +357,7 @@ void Repository::Enqueue(void* cur_paras) {
   EnableInterrupt(RepoRole::WRITER);
 }
 
+
 void Repository::Dequeue() {
   if (initialized == false) {
     NPU_LOGE("Task queue is not initialized, shouldn't call Dequeue(). !!");
@@ -372,13 +373,13 @@ void Repository::Dequeue() {
   while (ret == false && GetStatus() != RepoStatus::CAN_EXIT) {
     ret = ReadQueue();
     if (ret == false) {
-      if (GetStatus() == RepoStatus::NEED_EXIT) {
-        ChangeStatus(NEED_EXIT, CAN_EXIT);
-        break;
-      }
       // reduce system wait time
       bool emptyFlag = true;
-      for (int i = 0; i < MAX_JUDGE_NUM; ++i) {
+      while(true) {
+        if (GetStatus() == RepoStatus::NEED_EXIT) {
+          ChangeStatus(NEED_EXIT, CAN_EXIT);
+          break;
+        }
         if (IsEmptyQueue()) {
           continue;
         } else {
@@ -493,10 +494,31 @@ bool Repository::CheckInit() const {
   return initialized;
 }
 
+int GetCoreIdFromEnv() {
+  char* env_val = std::getenv("ACL_THREAD_CORE_ID");
+  int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 0;
+  return envFlag;
+}
+
+void BindToCore(){
+      //sleep(2);
+    cpu_set_t mask;// cpu核的集合
+    CPU_ZERO(&mask);// 将集合置为空集
+    int core_id = GetCoreIdFromEnv();
+    std::cout << "get bind core id form env : " << core_id << std::endl;
+    CPU_SET(core_id, &mask);// 设置亲和力值
+    
+    if(sched_setaffinity(0, sizeof(cpu_set_t), &mask)==-1)// 设置线程cpu亲和力
+    {
+       std::cout << "bind acl thread to core id : " << core_id << std::endl;
+    }
+}
+
 void StartConsume(Repository* repo, c10::DeviceIndex device_id) {
   if (prctl(PR_SET_NAME, ("ACL_thread")) != 0) {
     std::cout << "set thread name failed!" << std::endl;
   }
+  BindToCore();
 
   aclError ret = aclrtSetDevice(device_id);
   if (ret != 0) {
