@@ -33,7 +33,13 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::_aminmax(
   auto min = NPUNativeFunctions::min(self, {dim}, true);
   auto max = NPUNativeFunctions::max(self, {dim}, keepdim);
 
-  return std::tie(std::get<0>(min), std::get<0>(max));
+  auto amin = std::get<0>(min);
+  auto amax = std::get<0>(max);
+  if (keepdim == false) {
+    amin.squeeze_(dim);
+  }
+
+  return std::tie(amin, amax);
 }
 
 } // namespace native
