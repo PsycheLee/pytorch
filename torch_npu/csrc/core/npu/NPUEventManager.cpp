@@ -31,7 +31,7 @@ aclError NPUEventManager::QueryAndDestroyEvent() {
 		break;
 	} else {
 		acl::aclrtEventWaitStatus waitStatus = acl::ACL_EVENT_WAIT_STATUS_RESERVED;
-		aclError err_wait = acl::AclQueryEventWaitStatus(event, &waitStatus)
+		aclError err_wait = acl::AclQueryEventWaitStatus(event, &waitStatus);
 		if (err_wait != ACL_ERROR_NONE) {
 			C10_NPU_SHOW_ERR_MSG();
 			return err_wait;
