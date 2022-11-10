@@ -183,7 +183,7 @@ public:
     auto value_layer = saved[3];
     auto drop_mask = saved[4];
     tuple<at::Tensor, at::Tensor, at::Tensor> result = NPUNativeFunctions::npu_fused_attention_score_backward(
-        grad_outputs[0], softmax_output, query_layer, key_layer, value_layer, drop_mask, scale,
+        grad_outputs[1], softmax_output, query_layer, key_layer, value_layer, drop_mask, scale,
         keep_prob, query_transpose, key_transpose, value_transpose, dx_transpose);
     tensor_list output = {
         std::get<0>(result),

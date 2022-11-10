@@ -22,7 +22,7 @@ from torch_npu.testing.common_utils import create_common_tensor
 
 
 class TestFusedAttentionScore(TestCase):
-    def cpu_op_exec(self, query_layer, key_layer, value_layer, attention_mask, scale, keep_prob):
+    def cpu_op_exec(self, query_layer, key_layer, value_layer, attention_mask, scale, keep_prob, cw):
         query_layer.requires_grad = True
         key_layer.requires_grad = True
         value_layer.requires_grad = True
@@ -36,7 +36,7 @@ class TestFusedAttentionScore(TestCase):
         attn_probs = drop(attn_probs_softmax.npu()).cpu()
         context_layer = torch.matmul(attn_probs, value_layer)
         context_layer = context_layer.permute(0, 2, 1, 3).contiguous()
-        new_context_layer_shape = context_layer.size()[:-2] + (768,)
+        new_context_layer_shape = context_layer.size()[:-2] + (cw,)
         context_layer = context_layer.view(new_context_layer_shape)
 
         # loss
@@ -65,6 +65,8 @@ class TestFusedAttentionScore(TestCase):
 
     def test_fused_attention_score(self):
         shape_format = [
+            [[np.float16, 0, [1, 1, 384, 64]], [np.int64, 0, [1, 1, 384, 384]], 0.125],
+            [[np.float16, 29, [1, 1, 384, 64]], [np.int64, 29, [1, 1, 384, 384]], 0.125],
             [[np.float16, 0, [32, 12, 512, 64]], [np.int64, 0, [32, 12, 512, 512]], 0.125],
             [[np.float16, 29, [32, 12, 512, 64]], [np.int64, 29, [32, 12, 512, 512]], 0.125],
         ]
@@ -77,8 +79,9 @@ class TestFusedAttentionScore(TestCase):
             npu_mask = npu_mask.half()
             scale = 0.125
             keep_prob = 0.8
+            cw = item[0][2][1] * item[0][2][3]
             cpu_attention_score, cpu_softmax_output, cpu_query_dx, cpu_key_dw, cpu_value_dw = self.cpu_op_exec(
-                cpu_q, cpu_k, cpu_v, cpu_mask, scale, keep_prob)
+                cpu_q, cpu_k, cpu_v, cpu_mask, scale, keep_prob, cw)
             npu_attention_score, npu_softmax_output, npu_query_dx, npu_key_dw, npu_value_dw = self.npu_op_exec(
                 npu_q, npu_k, npu_v, npu_mask, scale, keep_prob)
             self.assertRtolEqual(cpu_attention_score, npu_attention_score)
