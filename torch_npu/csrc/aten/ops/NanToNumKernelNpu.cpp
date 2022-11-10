@@ -26,9 +26,9 @@ at::Tensor& nan_to_num_out_npu_nocheck(
     c10::optional<double> posinf,
     c10::optional<double> neginf,
     at::Tensor& result) {
-  float nan1 = nan.has_value()? nan.value():0.0;
-  float posinf1 = posinf.has_value()? posinf.value():std::numeric_limits<float>::max();
-  float neginf1 = neginf.has_value()? neginf.value():std::numeric_limits<float>::lowest();
+  float nan1 = nan.has_value()? nan.value(): 0.0;
+  float posinf1 = posinf.has_value()? posinf.value(): std::numeric_limits<float>::max();
+  float neginf1 = neginf.has_value()? neginf.value(): std::numeric_limits<float>::lowest();
   OpCommand cmd;
   cmd.Name("NanToNum")
       .Input(self)
@@ -60,7 +60,7 @@ at::Tensor NPUNativeFunctions::nan_to_num(
     c10::optional<double> nan,
     c10::optional<double> posinf,
     c10::optional<double> neginf) {
-  at::Tensor result =  OpPreparation::ApplyTensor(self);
+  at::Tensor result = OpPreparation::ApplyTensor(self);
   nan_to_num_out_npu_nocheck(self, nan, posinf, neginf, result);
   return result;
 }
@@ -72,8 +72,7 @@ at::Tensor& NPUNativeFunctions::nan_to_num_(
     c10::optional<double> neginf) {
   if (!NpuUtils::check_match(&self)) {
     at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
-    at::Tensor result = nan_to_num_out_npu_nocheck(contiguousSelf, nan, posinf, neginf, contiguousSelf);
-    NpuUtils::format_fresh_view(self, result);
+    NpuUtils::format_fresh_view(self, contiguousSelf);
   } else {
     nan_to_num_out_npu_nocheck(self, nan, posinf, neginf, self);
   }

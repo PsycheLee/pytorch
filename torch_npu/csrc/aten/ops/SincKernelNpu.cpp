@@ -35,8 +35,7 @@ at::Tensor& NPUNativeFunctions::sinc_out(const at::Tensor& self, at::Tensor& res
 
   if (!NpuUtils::check_match(&result)) {
       at::Tensor contiguousResult = NpuUtils::format_contiguous(result);
-      at::Tensor newResult = sinc_out_npu_nocheck(self, contiguousResult);
-      NpuUtils::format_fresh_view(result, newResult);
+      NpuUtils::format_fresh_view(result, contiguousResult);
   } else {
       sinc_out_npu_nocheck(self, result);
   }
