@@ -46,7 +46,12 @@ class TestFusedAttentionScore(TestCase):
 
         return context_layer.detach(), attn_probs_softmax.detach(), query_layer.grad, key_layer.grad, value_layer.grad
 
-    def npu_op_exec(self, query_layer, key_layer, value_layer, attention_mask, scale, keep_prob):
+    def npu_op_exec_forward(self, query_layer, key_layer, value_layer, attention_mask, scale, keep_prob):
+        context_layer, attn_probs_softmax = torch_npu.npu_fused_attention_score(
+            query_layer, key_layer, value_layer, attention_mask, scale, keep_prob)
+        return context_layer.cpu(), attn_probs_softmax.cpu()
+
+    def npu_op_exec_backward(self, query_layer, key_layer, value_layer, attention_mask, scale, keep_prob):
         query_layer.requires_grad = True
         key_layer.requires_grad = True
         value_layer.requires_grad = True
@@ -54,7 +59,7 @@ class TestFusedAttentionScore(TestCase):
         # npu_attention_score forward
         context_layer, attn_probs_softmax = torch_npu.npu_fused_attention_score(
             query_layer, key_layer, value_layer, attention_mask, scale, keep_prob)
-        
+
         # loss
         loss = context_layer.mean()
         # backward
@@ -67,8 +72,32 @@ class TestFusedAttentionScore(TestCase):
         shape_format = [
             [[np.float16, 0, [1, 1, 384, 64]], [np.int64, 0, [1, 1, 384, 384]], 0.125],
             [[np.float16, 29, [1, 1, 384, 64]], [np.int64, 29, [1, 1, 384, 384]], 0.125],
-            [[np.float16, 0, [32, 12, 512, 64]], [np.int64, 0, [32, 12, 512, 512]], 0.125],
-            [[np.float16, 29, [32, 12, 512, 64]], [np.int64, 29, [32, 12, 512, 512]], 0.125],
+            [[np.float16, 0, [1, 1, 512, 64]], [np.int64, 0, [1, 1, 512, 512]], 0.125],
+            [[np.float16, 29, [1, 1, 512, 64]], [np.int64, 29, [1, 1, 512, 512]], 0.125],
+        ]
+        for item in shape_format:
+            cpu_q, npu_q = create_common_tensor(item[0], -4, 4)
+            cpu_k, npu_k = create_common_tensor(item[0], -4, 4)
+            cpu_v, npu_v = create_common_tensor(item[0], -4, 4)
+            cpu_mask, npu_mask = create_common_tensor(item[1], -10000, 0)
+            cpu_mask = cpu_mask.half()
+            npu_mask = npu_mask.half()
+            scale = 0.125
+            keep_prob = 0.8
+            cw = item[0][2][1] * item[0][2][3]
+            cpu_attention_score, cpu_softmax_output, _, _, _ = self.cpu_op_exec(
+                cpu_q, cpu_k, cpu_v, cpu_mask, scale, keep_prob, cw)
+            npu_attention_score, npu_softmax_output = self.npu_op_exec_forward(
+                npu_q, npu_k, npu_v, npu_mask, scale, keep_prob)
+            self.assertRtolEqual(cpu_attention_score, npu_attention_score)
+            self.assertRtolEqual(cpu_softmax_output, npu_softmax_output)
+
+    def test_fused_attention_score_bacward(self):
+        shape_format = [
+            [[np.float16, 0, [1, 1, 384, 64]], [np.int64, 0, [1, 1, 384, 384]], 0.125],
+            [[np.float16, 29, [1, 1, 384, 64]], [np.int64, 29, [1, 1, 384, 384]], 0.125],
+            [[np.float16, 0, [1, 1, 512, 64]], [np.int64, 0, [1, 1, 512, 512]], 0.125],
+            [[np.float16, 29, [1, 1, 512, 64]], [np.int64, 29, [1, 1, 512, 512]], 0.125],
         ]
         for item in shape_format:
             cpu_q, npu_q = create_common_tensor(item[0], -4, 4)
@@ -82,7 +111,7 @@ class TestFusedAttentionScore(TestCase):
             cw = item[0][2][1] * item[0][2][3]
             cpu_attention_score, cpu_softmax_output, cpu_query_dx, cpu_key_dw, cpu_value_dw = self.cpu_op_exec(
                 cpu_q, cpu_k, cpu_v, cpu_mask, scale, keep_prob, cw)
-            npu_attention_score, npu_softmax_output, npu_query_dx, npu_key_dw, npu_value_dw = self.npu_op_exec(
+            npu_attention_score, npu_softmax_output, npu_query_dx, npu_key_dw, npu_value_dw = self.npu_op_exec_backward(
                 npu_q, npu_k, npu_v, npu_mask, scale, keep_prob)
             self.assertRtolEqual(cpu_attention_score, npu_attention_score)
             self.assertRtolEqual(cpu_softmax_output, npu_softmax_output)
