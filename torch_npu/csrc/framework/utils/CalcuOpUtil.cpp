@@ -464,6 +464,74 @@ namespace at_npu
       }
     }
 
+    bool CalcuOpUtil::is_supported_by_transpose_batch_matmul(const at::Tensor &tensor,
+                                                             bool isNdOut,
+                                                             c10::SmallVector<int64_t, 3> &perm,
+                                                             bool &hasReshape) {
+      if (!isNdOut) {
+        return false;
+      }
+      if (tensor.scalar_type() != at::ScalarType::Half) {
+        return false;
+      }
+
+      if (FuzzyCompileBlacklist::GetInstance().IsInBlacklist("BatchMatMul") || !env::CheckFuzzyEnable()) {
+        return false;
+      }
+      if (perm.size() != 3 || tensor.dim() != 3) {
+        return false;
+      }
+
+      auto isAlign = [&]() {
+        return (!(static_cast<uint64_t>(tensor.size(1)) & 0x0000000F)) &&
+               (!(static_cast<uint64_t>(tensor.size(2)) & 0x0000000F));
+      };
+      if (!isAlign()) {
+        return false;
+      }
+
+      auto tensorDesc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->get_npu_desc();
+      auto storageSize = tensorDesc.storage_sizes_;
+      int64_t numel = 1;
+      for (int i = 0; i < storageSize.size(); i++) {
+        numel *= storageSize[i];
+      }
+      if (tensor.numel() != numel) {
+        return false;
+      }
+
+      if (tensor.stride(2) == 1 && tensor.stride(0) == tensor.size(2) &&
+          tensor.stride(1) == tensor.size(0) * tensor.size(2)) {
+        perm = {1, 0, 2};
+        hasReshape = tensor.dim() != tensorDesc.base_sizes_.size() ||
+                     reverse_permute(tensor.sizes(), perm) !=
+                         vector<int64_t>(tensorDesc.base_sizes_.begin(),
+                                         tensorDesc.base_sizes_.end());
+        return true;
+      } else if (tensor.stride(1) == 1 && tensor.stride(0) == tensor.size(1) &&
+                 tensor.stride(2) == tensor.size(0) * tensor.size(1)) {
+        perm = {1, 2, 0};
+        hasReshape = tensor.dim() != tensorDesc.base_sizes_.size() ||
+                     reverse_permute(tensor.sizes(), perm) !=
+                         vector<int64_t>(tensorDesc.base_sizes_.begin(),
+                                         tensorDesc.base_sizes_.end());
+        return true;
+      }
+
+      return false;
+    }
+
+    vector<int64_t> CalcuOpUtil::reverse_permute(c10::IntArrayRef dst, c10::IntArrayRef perm) {
+      if (dst.size() != perm.size()) {
+        AT_ERROR("size of dst and perm must be same");
+      }
+      vector<int64_t> src(dst.size(), -1);
+      for (int i = 0; i < src.size(); ++i) {
+        src[perm[i]] = dst[i];
+      }
+      return src;
+    }
+
     bool CalcuOpUtil::is_scalar_wrapped_to_tensor(const at::Tensor &tensor)
     {
       return tensor.unsafeGetTensorImpl()->is_wrapped_number() &&

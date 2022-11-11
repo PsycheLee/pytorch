@@ -271,6 +271,10 @@ namespace at_npu
           c10::SmallVector<at::Tensor, N> &outputs);
       static int64_t make_wrap_dim(int64_t dim, int64_t dim_post_expr);
       static bool is_transpose_last_two_dims(const at::Tensor &tensor);
+      static bool is_supported_by_transpose_batch_matmul(const at::Tensor &tensor,
+          bool isNdOut,
+          c10::SmallVector<int64_t, 3> &perm,
+          bool &hasReshape);
       static bool is_scalar_wrapped_to_tensor(const at::Tensor &tensor);
       static bool is_scalar_one(const c10::Scalar &scalar);
       static float get_scalar_float_value(const c10::Scalar &scalar);
@@ -307,6 +311,8 @@ namespace at_npu
           c10::SmallVector<NPUTensorDesc, N> &inputs,
           c10::SmallVector<NPUTensorDesc, N> &outputs,
           const c10::SmallVector<NPUAttrDesc, N> &attrs);
+
+      static vector<int64_t> reverse_permute(c10::IntArrayRef dst, c10::IntArrayRef perm);
 
       static c10::SmallVector<int64_t, N> get_dimlist_for_tensor(const at::Tensor &self);
       static int64_t completePad(int64_t s_size, int64_t p_size, int64_t k_size, int64_t stride);
