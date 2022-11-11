@@ -35,8 +35,8 @@ namespace at_npu
       OpCommand cmd;
       cmd.Name("Slice")
           .Input(self)
-          .Input(offsetVec)
-          .Input(sizeVec)
+          .Input(offsetVec, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
+          .Input(sizeVec, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
           .Output(result)
           .Run();
       return result;

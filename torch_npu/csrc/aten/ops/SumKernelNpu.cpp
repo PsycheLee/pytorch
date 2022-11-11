@@ -30,7 +30,7 @@ at::Tensor &sum_out_npu_nocheck(
   OpCommand cmd;
   cmd.Name("ReduceSum")
       .Input(self)
-      .Input(dimList, at::kLong)
+      .Input(dimList, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
       .Output(result)
       .Attr("keep_dims", keepdim)
       .Run();
