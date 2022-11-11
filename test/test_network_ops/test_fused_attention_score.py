@@ -70,10 +70,10 @@ class TestFusedAttentionScore(TestCase):
 
     def test_fused_attention_score(self):
         shape_format = [
-            [[np.float16, 0, [1, 1, 384, 64]], [np.int64, 0, [1, 1, 384, 384]], 0.125],
-            [[np.float16, 29, [1, 1, 384, 64]], [np.int64, 29, [1, 1, 384, 384]], 0.125],
-            [[np.float16, 0, [1, 1, 512, 64]], [np.int64, 0, [1, 1, 512, 512]], 0.125],
-            [[np.float16, 29, [1, 1, 512, 64]], [np.int64, 29, [1, 1, 512, 512]], 0.125],
+            [[np.float16, 0, [32, 1, 384, 64]], [np.int64, 0, [32, 1, 384, 384]], 0.125],
+            [[np.float16, 29, [32, 1, 384, 64]], [np.int64, 29, [32, 1, 384, 384]], 0.125],
+            [[np.float16, 0, [32, 1, 512, 64]], [np.int64, 0, [32, 1, 512, 512]], 0.125],
+            [[np.float16, 29, [32, 1, 512, 64]], [np.int64, 29, [32, 1, 512, 512]], 0.125],
         ]
         for item in shape_format:
             cpu_q, npu_q = create_common_tensor(item[0], -4, 4)
@@ -94,10 +94,10 @@ class TestFusedAttentionScore(TestCase):
 
     def test_fused_attention_score_backward(self):
         shape_format = [
-            [[np.float16, 0, [1, 1, 384, 64]], [np.int64, 0, [1, 1, 384, 384]], 0.125],
-            [[np.float16, 29, [1, 1, 384, 64]], [np.int64, 29, [1, 1, 384, 384]], 0.125],
-            [[np.float16, 0, [1, 1, 512, 64]], [np.int64, 0, [1, 1, 512, 512]], 0.125],
-            [[np.float16, 29, [1, 1, 512, 64]], [np.int64, 29, [1, 1, 512, 512]], 0.125],
+            [[np.float16, 0, [32, 1, 384, 64]], [np.int64, 0, [32, 1, 384, 384]], 0.125],
+            [[np.float16, 29, [32, 1, 384, 64]], [np.int64, 29, [32, 1, 384, 384]], 0.125],
+            [[np.float16, 0, [32, 1, 512, 64]], [np.int64, 0, [32, 1, 512, 512]], 0.125],
+            [[np.float16, 29, [32, 1, 512, 64]], [np.int64, 29, [32, 1, 512, 512]], 0.125],
         ]
         for item in shape_format:
             cpu_q, npu_q = create_common_tensor(item[0], -4, 4)
