@@ -32,6 +32,7 @@ namespace at_npu
 
     REGISTER_LIBRARY(libacl_op_compiler)
     LOAD_FUNCTION(aclopSetCompileFlag)
+    LOAD_FUNCTION(aclSetCompileopt)
     LOAD_FUNCTION(aclGenGraphAndDumpForOp)
     LOAD_FUNCTION(aclCreateGraphDumpOpt)
     LOAD_FUNCTION(aclDestroyGraphDumpOpt)
@@ -46,6 +47,18 @@ aclError AclopSetCompileFlag(aclOpCompileFlag flag) {
   }
   TORCH_CHECK(func, "Failed to find function ", "aclopSetCompileFlag");
   auto ret = func(flag);
+  return ret;
+}
+
+aclError AclSetCompileopt(aclCompileOpt opt, const char *value) {
+  typedef aclError (*aclSetCompileoptFunc)(aclSetCompileopt);
+  static aclSetCompileoptFunc func = nullptr;
+  if (func == nullptr)
+  {
+    func = (aclSetCompileoptFunc)GET_FUNC(aclSetCompileopt);
+  }
+  TORCH_CHECK(func, "Failed to find function ", "aclSetCompileopt");
+  auto ret = func(opt, value);
   return ret;
 }
 
