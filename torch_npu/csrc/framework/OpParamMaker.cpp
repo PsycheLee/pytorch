@@ -149,7 +149,7 @@ namespace at_npu
       bool reset_flag = false;
       if (FuzzyCompileBlacklist::GetInstance().IsInBlacklist(name) && env::CheckFuzzyEnable())
       {
-        AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_DEFAULT);
+        AclSetCompileopt(aclOpCompileFlag::ACL_OP_JIT_COMPILE, "enable");
         reset_flag = true;
       }
       aclError ret;
@@ -218,7 +218,7 @@ namespace at_npu
       } while (NpuUtils::IsOomError(ret, index) && (index < NPU_MAX_OP_EXEC_TRY_NUM));
       if (reset_flag)
       {
-        AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_FUZZ);
+        AclSetCompileopt(aclOpCompileFlag::ACL_OP_JIT_COMPILE, "disable");
       }
       return ret;
     }
@@ -232,7 +232,7 @@ namespace at_npu
       bool reset_flag = false;
       if (!cur_paras->isFuzzy)
       {
-        AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_DEFAULT);
+        AclSetCompileopt(aclOpCompileFlag::ACL_OP_JIT_COMPILE, "enable");
         reset_flag = true;
       }
       if (at_npu::native::aoe::aoe_manager().IsAoeEnabled() &&
@@ -269,7 +269,7 @@ namespace at_npu
           stream);
       if (reset_flag)
       {
-        AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_FUZZ);
+        AclSetCompileopt(aclOpCompileFlag::ACL_OP_JIT_COMPILE, "disable");
       }
 
       if (ret != ACL_ERROR_NONE)
