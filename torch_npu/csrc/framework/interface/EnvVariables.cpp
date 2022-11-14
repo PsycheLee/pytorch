@@ -61,9 +61,9 @@ REGISTER_OPTION_HOOK(mdldumpconfigpath, [](const std::string &val) {
 
 REGISTER_OPTION_HOOK(dynamicCompileswitch, [](const std::string &val) {
   if (val == "enable") {
-    AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_FUZZ);
+    AclSetCompileopt(aclOpCompileFlag::ACL_OP_JIT_COMPILE, "disable");
   } else {
-    AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_DEFAULT);
+    AclSetCompileopt(aclOpCompileFlag::ACL_OP_JIT_COMPILE, "enable");
   }
 })
 REGISTER_OPTION_BOOL_FUNCTION(CheckFuzzyEnable, dynamicCompileswitch, "disable", "enable")
