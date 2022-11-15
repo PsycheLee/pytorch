@@ -81,22 +81,22 @@ class HOOKFunctionalOP(object):
 
 class FunctionalOPTemplate(HOOKModule):
     
-    def __init__(self, op_name):
+    def __init__(self, op_name,toolNo):
         self.op_name_ = op_name
         self.prefix_op_name_ = "Functional_" + str(op_name) + "_"
-        super().__init__()
+        super().__init__(toolNo)
 
     def forward(self, *args, **kwargs):
         return eval(self.op_name_)(*args, **kwargs)
 
 
-def wrap_functional_op(op_name):
+def wrap_functional_op(op_name,toolNo):
     def functional_op_template(*args, **kwargs):
-        return FunctionalOPTemplate(op_name)(*args, **kwargs)
+        return FunctionalOPTemplate(op_name,toolNo)(*args, **kwargs)
     return functional_op_template
 
 
-def wrap_functional_ops_and_bind():
+def wrap_functional_ops_and_bind(toolNo):
     _functional_ops = get_functional_ops()
     for op_name in _functional_ops:
-        setattr(HOOKFunctionalOP, "wrap_" + op_name, wrap_functional_op(op_name))
+        setattr(HOOKFunctionalOP, "wrap_" + op_name, wrap_functional_op(op_name,toolNo))

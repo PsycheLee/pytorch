@@ -106,22 +106,22 @@ class HOOKTorchOP(object):
 
 class TorchOPTemplate(HOOKModule):
     
-    def __init__(self, op_name):
+    def __init__(self, op_name,toolNo):
         self.op_name_ = op_name
         self.prefix_op_name_ = "Torch_" + str(op_name) + "_"
-        super().__init__()
+        super().__init__(toolNo)
 
     def forward(self, *args, **kwargs):
         return getattr(torch._C._VariableFunctionsClass, str(self.op_name_))(*args, **kwargs)
 
 
-def wrap_torch_op(op_name):
+def wrap_torch_op(op_name,toolNo):
     def torch_op_template(*args, **kwargs):
-        return TorchOPTemplate(op_name)(*args, **kwargs)
+        return TorchOPTemplate(op_name,toolNo)(*args, **kwargs)
     return torch_op_template
 
 
-def wrap_torch_ops_and_bind():
+def wrap_torch_ops_and_bind(toolNo):
     _torch_ops = get_torch_ops()
     for op_name in _torch_ops:
-        setattr(HOOKTorchOP, "wrap_" + op_name, wrap_torch_op(op_name))
+        setattr(HOOKTorchOP, "wrap_" + op_name, wrap_torch_op(op_name,toolNo))

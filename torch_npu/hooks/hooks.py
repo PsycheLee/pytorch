@@ -18,11 +18,14 @@ import os
 import json
 import stat
 import torch
+import torch_npu
 
 
 def set_dump_path(fpath=None):
     if fpath is None:
         return
+    if os.path.exists(fpath):
+        os.remove(fpath)
     os.environ["DUMP_PATH"] = fpath
 
 
@@ -54,3 +57,11 @@ def warp_acc_cmp_hook(name):
         dump_tensor(out_feat, name_template.format("output"))
 
     return acc_cmp_hook
+
+def warp_checkoverflow_hook(name):
+    def checkoverflow_hook(module,in_feat,out_feat):
+        module_name = name
+        has_overflow = False
+        has_overflow = torch_npu._C._check_overflow_npu()
+        assert not has_overflow,"[check overflow]:module name :{} is overflow!".format(module_name)
+    return checkoverflow_hook
