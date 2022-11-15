@@ -587,11 +587,11 @@ PyObject* THNPModule_check_overflow_npu(
   auto has_overflow=torch_npu::utils::OverflowUtil::GetInstance()->CheckOverflowNpu();
   if (has_overflow)
   {
-    Py_RETURN_TRUE
+    Py_RETURN_TRUE;
   }
   else
   {
-    Py_RETURN_FALSE
+    Py_RETURN_FALSE;
   }
   END_HANDLE_TH_ERRORS
 }
@@ -600,7 +600,7 @@ PyObject* THNPModule_clear_overflow_npu(
     PyObject* self,
     PyObject* noargs) {
   HANDLE_TH_ERRORS
-  torch_npu::utils::OverflowUtil::GetInstance()-?ClearOverflowNpu();
+  torch_npu::utils::OverflowUtil::GetInstance()->ClearOverflowNpu();
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
