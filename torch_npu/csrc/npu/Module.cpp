@@ -44,6 +44,7 @@
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 #include "torch_npu/csrc/utils/LazyInit.h"
 #include "torch_npu/csrc/npu/Module.h"
+#include "torch_npu/csrc/utils/OverflowUtil.h"
 
 struct NPUDeviceProp {
   std::string name;
@@ -260,6 +261,19 @@ PyObject* THNPModule_is_graph_mode_wrap(PyObject* self, PyObject* noargs) {
   pybind11::gil_scoped_release no_gil;
   auto is_graph_mode = c10_npu::NpuRunMode::IsGraphMode();
   if (is_graph_mode) {
+    Py_RETURN_TRUE;
+  } else {
+    Py_RETURN_FALSE;
+  }
+  END_HANDLE_TH_ERRORS
+}
+
+PyObject *THNPModule_is_jit_compile_false_wrap(PyObject *self, PyObject *noargs) {
+  HANDLE_TH_ERRORS
+  pybind11::gil_scoped_release no_gil;
+  static const std::string jit_compile_option_name = "dynamicCompileswitch";
+  auto option_value = c10_npu::option::GetOption(jit_compile_option_name);
+  if (option_value.has_value() && (option_value.value() == "enable")) {
     Py_RETURN_TRUE;
   } else {
     Py_RETURN_FALSE;
@@ -566,6 +580,32 @@ PyObject* THNPModule_set_run_yet_variable_to_false_wrap(
   END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_check_overflow_npu(
+    PyObject* self,
+    PyObject* noargs) {
+  HANDLE_TH_ERRORS
+  auto has_overflow=torch_npu::utils::OverflowUtil::GetInstance()->CheckOverflowNpu();
+  if (has_overflow)
+  {
+    Py_RETURN_TRUE
+  }
+  else
+  {
+    Py_RETURN_FALSE
+  }
+  END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_clear_overflow_npu(
+    PyObject* self,
+    PyObject* noargs) {
+  HANDLE_TH_ERRORS
+  torch_npu::utils::OverflowUtil::GetInstance()-?ClearOverflowNpu();
+  Py_RETURN_NONE;
+  END_HANDLE_TH_ERRORS
+}
+
+
 static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
     {"_npu_set_run_yet_variable_to_false", (PyCFunction)THNPModule_set_run_yet_variable_to_false_wrap, METH_NOARGS, nullptr},
@@ -582,6 +622,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_disable_replay_graph_mode", (PyCFunction)THNPModule_disable_replay_graph_mode_wrap, METH_NOARGS, nullptr},
     {"_npu_launch_graph", (PyCFunction)THNPModule_launch_graph_wrap, METH_NOARGS, nullptr},
     {"_npu_is_graph_mode", (PyCFunction)THNPModule_is_graph_mode_wrap, METH_NOARGS, nullptr},
+    {"_npu_is_jit_compile_false", (PyCFunction)THNPModule_is_jit_compile_false_wrap, METH_NOARGS, nullptr},
     {"_npu_emptyCache", (PyCFunction) THNPModule_emptyCache, METH_NOARGS, nullptr},
     {"_npu_memoryStats", (PyCFunction) THNPModule_memoryStats, METH_O, nullptr},
     {"_npu_resetAccumulatedMemoryStats", (PyCFunction) THNPModule_resetAccumulatedMemoryStats, METH_O, nullptr},
@@ -598,6 +639,8 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_prof_start", (PyCFunction)THNPModule_prof_start, METH_VARARGS, nullptr},
     {"_enable_e2e_profiler", (PyCFunction)THNPModule_enable_e2eProfiler, METH_VARARGS, nullptr},
     {"_disable_e2e_profiler", (PyCFunction)THNPModule_disable_e2eProfiler, METH_NOARGS, nullptr},
+    {"_check_overflow_npu",   (PyCFunction)THNPModule_check_overflow_npu,   METH_NOARGS,  nullptr},
+    {"_clear_overflow_npu",   (PyCFunction)THNPModule_clear_overflow_npu,   METH_NOARGS,  nullptr},
     {nullptr}};
 
 PyMethodDef* THNPModule_get_methods() {
