@@ -23,8 +23,8 @@ class TestNanToNum(TestCase):
 
     def generate_data(self, min_d, max_d, shape, dtype):
         rand_data = np.random.uniform(min_d, max_d, size=shape)
-        np.place(rand_data,rand_data>max_d*0.8,float('inf'))
-        np.place(rand_data,rand_data<min_d*0.8,float('-inf'))
+        np.place(rand_data, rand_data>max_d * 0.8, float('inf'))
+        np.place(rand_data, rand_data<min_d * 0.8, float('-inf'))
         mask = (rand_data > min_d * 0.1) == (rand_data < max_d * 0.1)
         rand_data[mask] = np.nan
         input_x = np.array(rand_data, dtype=dtype)
