@@ -1994,6 +1994,7 @@ custom_autograd:
   - func: npu_silu(Tensor self) -> Tensor
   - func: npu_silu_(Tensor(a!) self) -> Tensor(a!)
   - func: npu_gru(Tensor input, Tensor hx, Tensor weight_input, Tensor weight_hidden, Tensor bias_input, Tensor bias_hidden, Tensor seq_length, bool has_biases, int num_layers, float dropout, bool train, bool bidirectional, bool batch_first) -> Tensor[]
+  - func: npu_lu_unpack(Tensor LU_data, Tensor LU_pivots, bool unpack_data=True, bool unpack_pivots=True) -> (Tensor, Tensor, Tensor)
   - func: npu_mish(Tensor self) -> Tensor
     variants: function, method
   - func: npu_min.dim(Tensor self, int dim, bool keepdim=False) -> (Tensor values, Tensor indices)
