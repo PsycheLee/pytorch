@@ -13,7 +13,6 @@
 # limitations under the License.
 
 
-import copy
 import torch
 import numpy as np
 import torch_npu
@@ -43,15 +42,15 @@ class TestDirichletGrad(TestCase):
             [[np.float32, -1, [16]], [np.float32, -1, [16]], [np.float32, -1, [16]]],
             [[np.float32, -1, [4, 4]], [np.float32, -1, [4, 4]], [np.float32, -1, [4, 4]]],
             [[np.float32, -1, [2, 2, 4]], [np.float32, -1, [2, 2, 4]], [np.float32, -1, [2, 2, 4]]],
-            [[np.float32, -1, [2, 2, 2, 2]],[np.float32, -1, [2, 2, 2, 2]],[np.float32, -1, [2, 2, 2, 2]]],
-            [[np.float32, -1, [2, 2, 2, 2, 2]],[np.float32, -1, [2, 2, 2, 2, 2]],[np.float32, -1, [2, 2, 2, 2, 2]]],
+            [[np.float32, -1, [2, 2, 2, 2]],[np.float32, -1, [2, 2, 2, 2]], [np.float32, -1, [2, 2, 2, 2]]],
+            [[np.float32, -1, [2, 2, 2, 2, 2]],[np.float32, -1, [2, 2, 2, 2, 2]], [np.float32, -1, [2, 2, 2, 2, 2]]],
         ]
         for item in shape_format:
             cpu_x, npu_x = create_common_tensor(item[0], 0, 10)
             cpu_alpha, npu_alpha = create_common_tensor(item[1], 0, 10)
             cpu_total, npu_total = create_common_tensor(item[2], 0, 10)
-            cpu_output = self.cpu_op_exec(cpu_x,cpu_alpha,cpu_total)
-            npu_output = self.npu_op_exec(cpu_x,cpu_alpha,cpu_total)
+            cpu_output = self.cpu_op_exec(cpu_x, cpu_alpha,cpu_total)
+            npu_output = self.npu_op_exec(cpu_x, cpu_alpha,cpu_total)
             self.assertRtolEqual(cpu_output, npu_output)
 
     def test_dirichlet_grad_double(self):
@@ -59,15 +58,15 @@ class TestDirichletGrad(TestCase):
             [[np.double, -1, [16]], [np.double, -1, [16]], [np.double, -1, [16]]],
             [[np.double, -1, [4, 4]], [np.double, -1, [4, 4]], [np.double, -1, [4, 4]]],
             [[np.double, -1, [2, 2, 4]], [np.double, -1, [2, 2, 4]], [np.double, -1, [2, 2, 4]]],
-            [[np.double, -1, [2, 2, 2, 2]],[np.double, -1, [2, 2, 2, 2]],[np.double, -1, [2, 2, 2, 2]]],
-            [[np.double, -1, [2, 2, 2, 2, 2]],[np.double, -1, [2, 2, 2, 2, 2]],[np.double, -1, [2, 2, 2, 2, 2]]],
+            [[np.double, -1, [2, 2, 2, 2]],[np.double, -1, [2, 2, 2, 2]], [np.double, -1, [2, 2, 2, 2]]],
+            [[np.double, -1, [2, 2, 2, 2, 2]],[np.double, -1, [2, 2, 2, 2, 2]], [np.double, -1, [2, 2, 2, 2, 2]]],
         ]
         for item in shape_format:
             cpu_x, npu_x = create_common_tensor(item[0], 0, 10)
             cpu_alpha, npu_alpha = create_common_tensor(item[1], 0, 10)
             cpu_total, npu_total = create_common_tensor(item[2], 0, 10)
-            cpu_output = self.cpu_op_exec(cpu_x,cpu_alpha,cpu_total)
-            npu_output = self.npu_op_exec(cpu_x,cpu_alpha,cpu_total)
+            cpu_output = self.cpu_op_exec(cpu_x, cpu_alpha,cpu_total)
+            npu_output = self.npu_op_exec(cpu_x, cpu_alpha,cpu_total)
             self.assertRtolEqual(cpu_output, npu_output)
 
 

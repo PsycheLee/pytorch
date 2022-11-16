@@ -22,7 +22,6 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 class TestUnique(TestCase):
 
-    # def cpu_op_exec()
     def test_unique(self):
         shape_format = [
                         [[np.uint8, (2, 3)], True, True],
