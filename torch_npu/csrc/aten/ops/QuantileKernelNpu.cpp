@@ -1,0 +1,85 @@
+// Copyright (c) 2022 Huawei Technologies Co., Ltd
+// Copyright (c) 2022, Facebook CORPORATION.
+// All rights reserved.
+//
+// Licensed under the BSD 3-Clause License  (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// https://opensource.org/licenses/BSD-3-Clause
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/framework/utils/OpAdapter.h"
+
+namespace at_npu {
+namespace native {
+
+at::Tensor &quantile_out_npu_nocheck(const at::Tensor &self,
+    const at::Tensor &q, int64_t dim, bool keepdim,
+    at::Tensor &result) {
+  OpCommand cmd;
+  cmd.Name("Quantile")
+      .Input(self)
+      .Input(q)
+      .Output(result)
+      .Attr("dim", dim)
+      .Attr("keep_dims", keepdim)
+      .Run();
+  return result;
+}
+
+at::Tensor &quantile_out_double_npu_nocheck(const at::Tensor &self,
+    double q, int64_t dim, bool keepdim,
+    at::Tensor &result) {
+  OpCommand cmd;
+  cmd.Name("Quantile")
+      .Input(self)
+      .Input(q)
+      .Output(result)
+      .Attr("dim", dim)
+      .Attr("keep_dims", keepdim)
+      .Run();
+  return result;
+}
+
+at::Tensor quantile(const at::Tensor & self, double q, c10::optional<int64_t> dim, bool keepdim) {
+  auto outputSize = input_same_output_size(self);
+  int64_t dim_val = dim.value_or(0);
+  at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
+  quantile_out_double_npu_nocheck(self, q, dim_val, keepdim, result);
+  return result;
+}
+
+at::Tensor quantile(const at::Tensor & self, const at::Tensor & q, c10::optional<int64_t> dim, bool keepdim) {
+  auto outputSize = input_same_output_size(self);
+  int64_t dim_val = dim.value_or(0);
+  at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
+  quantile_out_npu_nocheck(self, q, dim_val, keepdim, result);
+  return result;
+}
+
+at::Tensor & quantile_out(const at::Tensor & self, double q, c10::optional<int64_t> dim, bool keepdim, at::Tensor & result) {
+  // calculate the output size
+  int64_t dim_val = dim.value_or(0);
+  auto outputSize = input_same_output_size(self);
+  OpPreparation::CheckOut({self}, result, self);
+  quantile_out_double_npu_nocheck(self, q, dim_val, keepdim, result);
+  return result;
+}
+
+at::Tensor & quantile_out(const at::Tensor & self, const at::Tensor & q, c10::optional<int64_t> dim, bool keepdim, at::Tensor & result) {
+  // calculate the output size
+  auto outputSize = input_same_output_size(self);
+  int64_t dim_val = dim.value_or(0);
+  OpPreparation::CheckOut({self}, result, self);
+  quantile_out_npu_nocheck(self, q, dim_val, keepdim, result);
+  return result;
+}
+} // namespace native
+} // namespace at_npu
