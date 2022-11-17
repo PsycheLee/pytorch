@@ -54,7 +54,6 @@ at::Tensor NPUNativeFunctions::binomial(
     const at::Tensor& count,
     const at::Tensor& prob,
     c10::optional<at::Generator> generator){
-  auto shape = array_to_small_vector(count.sizes());
   at::Tensor result = OpPreparation::ApplyTensor(count));
   binomial_out_npu_nocheck(result, count, prob, generator);
   return result;
