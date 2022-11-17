@@ -72,6 +72,7 @@ at::Tensor& NPUNativeFunctions::nan_to_num_(
     c10::optional<double> neginf) {
   if (!NpuUtils::check_match(&self)) {
     at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
+    nan_to_num_out_npu_nocheck(contiguousSelf, nan, posinf, neginf, self);
     NpuUtils::format_fresh_view(self, contiguousSelf);
   } else {
     nan_to_num_out_npu_nocheck(self, nan, posinf, neginf, self);
