@@ -50,10 +50,10 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::_unique(
     return std::tie(result, yInverse);
   }
 
-  at::Tensor y = OpPreparation::ApplyTensor(self, std::get<0>(outputSizes));
-  at::Tensor yOutputSize = OpPreparation::ApplyTensorWithSizes(std::get<1>(outputSizes), self.options().dtype(at::kLong));
-  at::Tensor yInverse = OpPreparation::ApplyTensorWithSizes(std::get<2>(outputSizes), self.options().dtype(at::kLong));
-  at::Tensor yCounts = OpPreparation::ApplyTensorWithSizes(std::get<0>(outputSizes), self.options().dtype(at::kLong));
+  at::Tensor y = OpPreparation::ApplyTensor(self, {self.numel()});
+  at::Tensor yOutputSize = OpPreparation::ApplyTensorWithSizes({1}, self.options().dtype(at::kLong));
+  at::Tensor yInverse = OpPreparation::ApplyTensorWithSizes({self.sizes()}, self.options().dtype(at::kLong));
+  at::Tensor yCounts = OpPreparation::ApplyTensorWithSizes({self.numel()}, self.options().dtype(at::kLong));
   
   _unique_out_npu_nocheck(y, yOutputSize, yInverse, yCounts, self, sorted);
   
