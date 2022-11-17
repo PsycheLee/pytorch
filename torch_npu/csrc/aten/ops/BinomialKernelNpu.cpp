@@ -24,8 +24,11 @@ at::Tensor& binomial_out_npu_nocheck(
     const at::Tensor& prob,
     c10::optional<at::Generator> generator) {
 
+  auto gen = at::get_generator_or_default<NPUGeneratorImpl>(gen_, at_npu::detail::getDefaultNPUGenerator());
+  auto pair = gen->philox_engine_inputs(10);
+  const int64_t seed = pair.first;
+  const int64_t offset = pair.second;
   auto shape = count.sizes();
-  auto seed = at::empty({2}, count.options());
   int64_t dtype = 0; 
 
   TORCH_CHECK(count.scalar_type() == at::ScalarType::Float || count.scalar_type() == at::ScalarType::Double,
@@ -52,8 +55,7 @@ at::Tensor NPUNativeFunctions::binomial(
     const at::Tensor& prob,
     c10::optional<at::Generator> generator){
   auto shape = array_to_small_vector(count.sizes());
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-      shape, count.options(), CalcuOpUtil::get_tensor_npu_format(count));
+  at::Tensor result = OpPreparation::ApplyTensor(count));
   binomial_out_npu_nocheck(result, count, prob, generator);
   return result;
 }
