@@ -1,0 +1,70 @@
+// Copyright (c) 2022, Huawei Technologies.All rights reserved.
+//
+// Licensed under the BSD 3-Clause License  (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// https://opensource.org/licenses/BSD-3-Clause
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
+#include "torch_npu/csrc/framework/utils/OpAdapter.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+
+namespace at_npu {
+namespace native {
+
+std::tuple<at::Tensor&, at::Tensor&, at::Tensor&>_unique_out_npu_nocheck(
+    at::Tensor& y,
+    at::Tensor& yOutputSize,
+    at::Tensor& yInverse,
+    at::Tensor& yCounts,
+    const at::Tensor& self,
+    bool sorted) {
+  OpCommand cmd;
+  cmd.Name("UniqueWithCountsAndSorting")
+      .Input(self)
+      .Output(y)
+      .Output(yOutputSize)
+      .Output(yInverse)
+      .Output(yCounts)
+      .Attr("sorted", sorted)
+      .Attr("return_inverse", true) 
+      .Attr("return_counts", true)
+      .Run();
+
+  return std::tuple<at::Tensor&, at::Tensor&, at::Tensor&>(y, yOutputSize, yInverse);
+}
+
+tuple<at::Tensor, at::Tensor> NPUNativeFunctions::_unique(
+    const at::Tensor& self,
+    bool sorted,
+    bool return_inverse) {  
+  if (self.numel() == 0) {
+    at::Tensor result= OpPreparation::ApplyTensor(self, {0});
+    at::Tensor yInverse = OpPreparation::ApplyTensor({0}, self.options().dtype(at::kLong), self);
+    return std::tie(result, yInverse);
+  }
+
+  at::Tensor y = OpPreparation::ApplyTensor(self, {self.numel()});
+  at::Tensor yOutputSize = OpPreparation::ApplyTensorWithSizes({1}, self.options().dtype(at::kLong));
+  at::Tensor yInverse = OpPreparation::ApplyTensorWithSizes({self.sizes()}, self.options().dtype(at::kLong));
+  at::Tensor yCounts = OpPreparation::ApplyTensorWithSizes({self.numel()}, self.options().dtype(at::kLong));
+  
+  _unique_out_npu_nocheck(y, yOutputSize, yInverse, yCounts, self, sorted);
+  
+  int64_t count = yOutputSize[0].item().toLong();
+  at::Tensor result = y.slice(0, 0, count, 1);
+
+  if (!(return_inverse)) {
+    yInverse = at::empty({0}, self.options().dtype(at::kLong));
+  }
+  
+  return std::tuple<at::Tensor, at::Tensor>(result, yInverse);
+}
+} // namespace native 
+} // namespace at_npu
