@@ -50,24 +50,15 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::_unique(
     return std::tie(result, yInverse);
   }
 
-  auto yInverseSize = input_same_output_size(self);
-  auto outputSizes = tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>, at::IntArrayRef>(
-      {self.numel()}, {1}, yInverseSize);
-
-  at::Tensor y = OpPreparation::ApplyTensor(selfCopy, std::get<0>(outputSizes));
+  at::Tensor y = OpPreparation::ApplyTensor(self, std::get<0>(outputSizes));
   at::Tensor yOutputSize = OpPreparation::ApplyTensorWithSizes(std::get<1>(outputSizes), self.options().dtype(at::kLong));
   at::Tensor yInverse = OpPreparation::ApplyTensorWithSizes(std::get<2>(outputSizes), self.options().dtype(at::kLong));
   at::Tensor yCounts = OpPreparation::ApplyTensorWithSizes(std::get<0>(outputSizes), self.options().dtype(at::kLong));
   
-  _unique_out_npu_nocheck(y, yOutputSize, yInverse, yCounts, selfCopy, sorted);
+  _unique_out_npu_nocheck(y, yOutputSize, yInverse, yCounts, self, sorted);
   
   int64_t count = yOutputSize[0].item().toLong();
   at::Tensor result = y.slice(0, 0, count, 1);
-  result = NpuUtils::format_contiguous(result);
-
-  if (self.scalar_type() == at::ScalarType::Half) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Half);
-  }
 
   if (!(return_inverse)) {
     yInverse = at::empty({0}, self.options().dtype(at::kLong));
