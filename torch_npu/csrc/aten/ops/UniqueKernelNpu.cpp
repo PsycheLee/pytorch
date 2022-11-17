@@ -55,9 +55,6 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::_unique(
       {self.numel()}, {1}, yInverseSize);
 
   at::Tensor selfCopy = self;
-  if (self.scalar_type() == at::ScalarType::Half) {
-    selfCopy = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
-  }
 
   at::Tensor y = OpPreparation::ApplyTensor(selfCopy, std::get<0>(outputSizes));
   at::Tensor yOutputSize = OpPreparation::ApplyTensorWithSizes(std::get<1>(outputSizes), self.options().dtype(at::kLong));

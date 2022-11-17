@@ -20,7 +20,7 @@ namespace native {
 
  at::Tensor NPUNativeFunctions::_dirichlet_grad(const at::Tensor &x, const at::Tensor &alpha, const at::Tensor &total) {
     auto outputSize = input_same_output_size(x);
-    at::Tensor result = OpPreparation::ApplyTensor(x, outputSize);
+    at::Tensor result = OpPreparation::ApplyTensor(x);
     OpCommand cmd;
     cmd.Name("DirichletGrad")
         .Input(x)
