@@ -38,7 +38,7 @@ at::Tensor& NPUNativeFunctions::polar_out(const at::Tensor& abs, const at::Tenso
     outType= at::ScalarType::ComplexDouble;
   }
   OpPreparation::CheckOut(
-      {abs,angle}, 
+      {abs, angle},
       result,
       CalcuOpUtil::get_tensor_npu_format(abs),
       outType,
@@ -60,7 +60,6 @@ at::Tensor NPUNativeFunctions::polar(const at::Tensor& abs, const at::Tensor& an
   option = option.dtype(outType);
   at::Tensor result = OpPreparation::ApplyTensor(abs, option);
   polar_out_npu_nocheck(abs, angle, result);
-  
   return result;
 }
 

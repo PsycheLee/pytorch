@@ -34,11 +34,6 @@ class TestPolar(TestCase):
         output = output.numpy()
         return output
 
-    def cpu_op_exec_out(self, abs, angle, output):
-        torch.polar(abs, angle, out = output)
-        output = output.numpy()
-        return output
-
     def npu_op_exec_out(self, abs, angle, output):
         torch.polar(abs, angle, out = output)
         output = output.to("cpu")
