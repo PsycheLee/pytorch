@@ -46,7 +46,6 @@ at::Tensor NPUNativeFunctions::digamma(const at::Tensor& self) {
 }
 
 at::Tensor &NPUNativeFunctions::digamma_(at::Tensor& self) {
-  OpPreparation::CheckMemory({self}, {self});
   if (!NpuUtils::check_match(&self)) {
     at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
     at::Tensor result = digamma_out_npu_nocheck(contiguousSelf, contiguousSelf);
