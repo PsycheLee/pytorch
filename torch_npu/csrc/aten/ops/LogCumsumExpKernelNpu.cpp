@@ -21,7 +21,6 @@ at::Tensor& logcumsumexp_out_npu_nocheck(const at::Tensor& self,
     int64_t dim,
     at::Tensor& result) {
   OpCommand cmd;
-  at::Scalar dimScalar(dim);
   cmd.Name("CumulativeLogsumexpD")
       .Input(self)
       .Output(result)
