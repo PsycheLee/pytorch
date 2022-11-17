@@ -54,8 +54,6 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::_unique(
   auto outputSizes = tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>, at::IntArrayRef>(
       {self.numel()}, {1}, yInverseSize);
 
-  at::Tensor selfCopy = self;
-
   at::Tensor y = OpPreparation::ApplyTensor(selfCopy, std::get<0>(outputSizes));
   at::Tensor yOutputSize = OpPreparation::ApplyTensorWithSizes(std::get<1>(outputSizes), self.options().dtype(at::kLong));
   at::Tensor yInverse = OpPreparation::ApplyTensorWithSizes(std::get<2>(outputSizes), self.options().dtype(at::kLong));
