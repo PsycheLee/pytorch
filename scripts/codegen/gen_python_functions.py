@@ -23,6 +23,7 @@
 import argparse
 import re
 from collections import defaultdict, namedtuple
+from turtle import pos
 from typing import Dict, Optional, List, Tuple, Set, Sequence, Callable
 
 import yaml
@@ -43,7 +44,7 @@ from codegen.api.python import (PythonSignature,
 from codegen.gen import cpp_string, FileManager, error_check_native_functions
 from codegen.context import with_native_function
 from codegen.model import (BaseOperatorName, NativeFunction,
-                           Type, Variant, BackendIndex,
+                           Type, BaseTy, Variant, BackendIndex,
                            BackendMetadata, DispatchKey, OperatorName)
 from codegen.utils import context
 
@@ -263,6 +264,133 @@ def _${name}(*args, **kwargs):
     if len(device_methods) != len(set(device_methods)):
         raise RuntimeError("In device methods file " + 
                     str(fm.install_dir + filename) + " has multi-definition function.")
+
+
+def create_python_onnx_ops_symbolics(
+    fm: FileManager,
+    pairs: Sequence[PythonSignatureNativeFunctionPair],
+    pred: Callable[[NativeFunction], bool],
+    module: Optional[str],
+    filename: str,
+    *,
+    method: bool,
+) -> List[str]:
+    """Generates Python bindings to ATen functions"""
+
+    PY_ONNX_OPS_SYMBOLIC_DECLARE = CodeTemplate("""\
+torch_npu.${op_name} = Custom_${op_name}.apply
+""")
+
+    PY_ONNX_SYMBOLIC_RETURN = CodeTemplate("""\
+return g.op("${op_name}", ${op_run_symbolic_args})
+""")
+    PY_ONNX_SYMBOLIC_RAISE_ERROR = CodeTemplate("""\
+return torch.onnx.symbolic._unimplemented(${op_name}, ${error_msg})
+""")
+    PY_ONNX_OPS_SYMBOLIC_DEFINE = CodeTemplate("""\
+class Custom_${op_name}(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, ${input_args_with_default}):
+        return torch_npu._C._VariableFunctionsClass.${op_name}(${op_run_forward_args})
+
+    @staticmethod
+    def symbolic(g, ${input_args_with_default}):
+        ${symbolic_return_info}
+
+""")
+
+    onnx_ops_symbolics_define: List[str] = []
+    onnx_ops_symbolics_declare: List[str] = []
+    grouped = group_filter_overloads(pairs, pred)
+
+    def get_arg_str(arg):
+        if arg.default is not None:
+            return arg.name+": " + str(arg.type) + " = " + arg.default + ", "
+        else:
+            return arg.name+": " + str(arg.type) + ", "
+    
+    def get_args_str(args):
+        input_args_with_default = ""
+        for arg in args:
+            input_args_with_default += get_arg_str(arg)
+        return input_args_with_default
+
+    def get_op_run_symbolic_args(overload: PythonSignatureNativeFunctionPair):
+        input_args = overload.signature.input_args
+        input_kwargs  = overload.signature.input_kwargs
+        tensor_options_args = overload.signature.tensor_options_args
+        res_str = ""
+        for arg in input_args + input_kwargs:
+            post_type = ""
+            if str(arg.type) == "Tensor":
+                res_str += arg.name +", "
+            elif str(arg.type) == "int" or str(arg.type) == "bool":
+                res_str += arg.name + "_i=" + arg.name + ", "
+            elif str(arg.type) == "str":
+                res_str += arg.name + "_s=" + arg.name + ", "
+            elif str(arg.type) == "float" or str(arg.type) == "Scalar":
+                res_str += arg.name + "_f=" + arg.name + ", "
+            elif str(arg.type).startswith("int["):
+                res_str += arg.name + "_is=" + arg.name + ", "
+                raise TypeError 
+
+        return res_str
+
+    for name in sorted(grouped.keys(), key=lambda x: str(x)):
+        overloads = grouped[name]
+        if (not name.base.startswith("npu")) or name.base.endswith("backward"):
+            continue
+        if len(overloads) < 1:
+            continue
+        for overload in overloads:
+
+            overload_name = overload.function.func.name.overload_name
+
+            input_all_args_with_default = ""
+            input_args_with_default = ""
+            input_kwargs_with_default = ""
+            op_run_args = ""
+            has_input_kwargs = overload.signature.input_kwargs is not None
+            has_output_args = overload.signature.output_args is not None
+            has_tensoroption_args = overload.signature.tensor_options_args is not None
+
+            input_args_with_default += get_args_str(overload.signature.input_args)
+            for arg in overload.signature.input_args:
+                op_run_args += arg.name + ", "
+
+            if has_input_kwargs:
+                input_kwargs_with_default += get_args_str(overload.signature.input_kwargs)
+                for arg in overload.signature.input_kwargs:
+                    op_run_args += arg.name + " = " + arg.name + ", "
+
+            if has_tensoroption_args:
+                input_kwargs_with_default += get_args_str(overload.signature.tensor_options_args)
+                for arg in overload.signature.tensor_options_args:
+                    op_run_args += arg.name + " = " + arg.name + ", "
+            input_all_args_with_default = input_args_with_default 
+            if input_all_args_with_default:
+                input_all_args_with_default = input_args_with_default + "*, " + input_kwargs_with_default
+            input_all_args_with_default = input_all_args_with_default.replace("?", "")[::-1].replace(",", "", 1)[::-1].strip()
+            op_run_args = op_run_args.replace("?", "")[::-1].replace(",", "", 1)[::-1].strip()
+            op_run_forward_args, op_run_symbolic_args = op_run_args, get_op_run_symbolic_args(overload)
+            if overload_name:# == "out":
+                symbolic_return_info = PY_ONNX_SYMBOLIC_RAISE_ERROR.substitute(
+                                        op_name=name, error_msg=overload_name)
+            else:
+                symbolic_return_info = PY_ONNX_SYMBOLIC_RETURN.substitute(op_name=name,
+                                                                    op_run_symbolic_args=op_run_symbolic_args)
+            onnx_ops_symbolics_define.append(PY_ONNX_OPS_SYMBOLIC_DEFINE.substitute(op_name=name, 
+                                            input_args_with_default=input_all_args_with_default, 
+                                            op_run_forward_args=op_run_forward_args,
+                                            symbolic_return_info=symbolic_return_info))
+            onnx_ops_symbolics_declare.append(PY_ONNX_OPS_SYMBOLIC_DECLARE.substitute(op_name=name))
+
+    fm.write_with_template(filename, filename, lambda: {
+        'onnx_ops_symbolics_define': onnx_ops_symbolics_define,
+        'onnx_ops_symbolics_declare': onnx_ops_symbolics_declare
+    })
+
 
 def load_signatures(
     native_functions: List[NativeFunction],
@@ -766,3 +894,9 @@ if __name__ == "__main__":
                                     template_dir=options.template_path, dry_run=False)
     create_python_device_bindings(file_device_manager, device_native_functions, 
                             lambda f: Variant.function in f.variants, 'torch_npu', 'torch_funcs.py', method=False)
+
+
+    file_onnx_manager=FileManager(install_dir=options.output_dir +"../../utils/", 
+                                    template_dir=options.template_path, dry_run=False)
+    create_python_onnx_ops_symbolics(file_device_manager, functions, 
+                            lambda f: Variant.function in f.variants, 'torch_npu', 'warpper_onnx_ops.py', method=False)
