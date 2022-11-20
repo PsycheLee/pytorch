@@ -58,6 +58,7 @@ std::vector<at::Tensor> npu_lstm_npu(
   at::Tensor tanhc = OpPreparation::ApplyTensorWithFormat(input, outputSize, ACL_FORMAT_FRACTAL_NZ); 
  
   string direction = flagDirection? "REDIRECTIONAL" : "UNIDIRECTIONAL";
+  string gateOrder = "ifjo";
   OpCommand cmd;
   cmd.Name("DynamicRNN")
     .Input(input, "x")
@@ -91,6 +92,7 @@ std::vector<at::Tensor> npu_lstm_npu(
     .Attr("activation", (string)"tanh")
     .Attr("forget_bias", (float)0.0)
     .Attr("is_training", train)
+    .Attr("gate_order", gateOrder)
     .Run();
   tensor_list results = {yOutput, hOutput, cOutput, iOutput, jOutput, fOutput, oOutput, tanhc};
   return results;
