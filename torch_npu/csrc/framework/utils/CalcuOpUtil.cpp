@@ -868,7 +868,7 @@ namespace at_npu
       if (env::CheckFuzzyEnable() &&
           FuzzyCompileBlacklist::GetInstance().IsInBlacklist(opName))
       {
-        AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_DEFAULT);
+        AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "enable");
         reset_flag = true;
       }
       NPU_LOGD("Op %s aclopCompileAndExecute Run.", opName.c_str());
@@ -922,7 +922,7 @@ namespace at_npu
       }
       if (reset_flag)
       {
-        AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_FUZZ);
+        AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "disable");
       }
       aclopDestroyAttr(attr);
       NPUStatus ret = DestroyAclParams(params);

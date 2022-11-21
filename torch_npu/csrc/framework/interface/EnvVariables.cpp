@@ -59,14 +59,10 @@ REGISTER_OPTION_HOOK(mdldumpconfigpath, [](const std::string &val) {
   aclmdlSetDump(val.c_str()); 
 })
 
-REGISTER_OPTION_HOOK(dynamicCompileswitch, [](const std::string &val) {
-  if (val == "enable") {
-    AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_FUZZ);
-  } else {
-    AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_DEFAULT);
-  }
+REGISTER_OPTION_HOOK(jitCompileswitch, [](const std::string &val) {
+  AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, val.c_str());
 })
-REGISTER_OPTION_BOOL_FUNCTION(CheckFuzzyEnable, dynamicCompileswitch, "disable", "enable")
+REGISTER_OPTION_BOOL_FUNCTION(CheckFuzzyEnable, jitCompileswitch, "enable", "disable")
 
 REGISTER_OPTION_HOOK(ACL_OP_DEBUG_LEVEL, [](const std::string &val) {
   aclSetCompileopt(aclCompileOpt::ACL_OP_DEBUG_LEVEL, val.c_str());
