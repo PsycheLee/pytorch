@@ -13,46 +13,42 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import numpy as np
 import os
 import random
-import torch
-import numpy as np
 
-from . import wrap_tensor, wrap_torch, wrap_functional
-from enum import Enum,unique
+import torch
 import torch_npu
 
-@unique
-class ToolSelect(Enum):
-  acc_cmp = 0
-  check_overflow = 1
+from enum import Enum, unique
 
-def hook_initialize(use_acccmp = False,use_checkoverflow = False):
-  toolNo=""
-  if use_acccmp:
-    toolNo=ToolSelect.acc_cmp.value
-  elif use_checkoverflow:
-    toolNo=ToolSelect.check_overflow.value
-    torch_npu._C._clear_overflow_npu()
-  else:
-    assert False,"Please select a tool (Precision Comparision or Check Overflow) to use."
-
-  wrap_tensor.wrap_tensor_ops_and_bind(toolNo)
-  for attr_name in dir(wrap_tensor.HOOKTensor):
-      if attr_name.startswith("wrap_"):
-          setattr(torch.Tensor, attr_name[5:], getattr(wrap_tensor.HOOKTensor, attr_name))
+from . import wrap_tensor, wrap_torch, wrap_functional
 
 
-  wrap_torch.wrap_torch_ops_and_bind(toolNo)
-  for attr_name in dir(wrap_torch.HOOKTorchOP):
-      if attr_name.startswith("wrap_"):
-          setattr(torch, attr_name[5:], getattr(wrap_torch.HOOKTorchOP, attr_name))
+def initialize_hook(use_acccmp=False, use_checkoverflow=False):
+    toolNo = ""
+    if use_acccmp:
+        toolNo = "0"
+    elif use_checkoverflow:
+        toolNo = "1"
+        torch_npu._C._clear_overflow_npu()
+    else:
+        assert False, "Please select a tool (Precision Comparision or Check Overflow) to use."
 
+    wrap_tensor.wrap_tensor_ops_and_bind(toolNo)
+    for attr_name in dir(wrap_tensor.HOOKTensor):
+        if attr_name.startswith("wrap_"):
+            setattr(torch.Tensor, attr_name[5:], getattr(wrap_tensor.HOOKTensor, attr_name))
 
-  wrap_functional.wrap_functional_ops_and_bind(toolNo)
-  for attr_name in dir(wrap_functional.HOOKFunctionalOP):
-      if attr_name.startswith("wrap_"):
-          setattr(torch.nn.functional, attr_name[5:], getattr(wrap_functional.HOOKFunctionalOP, attr_name))
+    wrap_torch.wrap_torch_ops_and_bind(toolNo)
+    for attr_name in dir(wrap_torch.HOOKTorchOP):
+        if attr_name.startswith("wrap_"):
+            setattr(torch, attr_name[5:], getattr(wrap_torch.HOOKTorchOP, attr_name))
+
+    wrap_functional.wrap_functional_ops_and_bind(toolNo)
+    for attr_name in dir(wrap_functional.HOOKFunctionalOP):
+        if attr_name.startswith("wrap_"):
+            setattr(torch.nn.functional, attr_name[5:], getattr(wrap_functional.HOOKFunctionalOP, attr_name))
 
 
 def seed_all(seed=1234):

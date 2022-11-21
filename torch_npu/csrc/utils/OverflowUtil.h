@@ -16,67 +16,78 @@
 
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
-namespace torch_npu{
+namespace torch_npu
+{
 
-namespace utils {
+  namespace utils
+  {
 
+    class OverflowUtil
+    {
 
-class OverflowUtil {
+    public:
+      ~OverflowUtil();
 
- public:
-  ~OverflowUtil();
+      static OverflowUtil *GetInstance()
+      {
+        static OverflowUtil instance;
+        return &instance;
+      }
 
-  static OverflowUtil* GetInstance() {
-    static OverflowUtil instance;
-    return &instance;
-  }
+      void SetCheckSwitch(bool flag)
+      {
+        isCheckSwitchOn = flag;
+        return;
+      }
 
-  void SetCheckSwitch(bool flag) {
-    isCheckSwitchOn = flag;
-    return;
-  }
+      bool IsCheckSwitchOn()
+      {
+        return isCheckSwitchOn;
+      }
 
-  bool IsCheckSwitchOn() {
-    return isCheckSwitchOn;
-  }
+      void SetCheckFlag(bool flag)
+      {
+        isChecking = flag;
+        return;
+      }
 
-  void SetCheckFlag(bool flag) {
-    isChecking = flag;
-    return;
-  }
+      bool GetCheckFlag()
+      {
+        return isChecking;
+      }
 
-  bool GetCheckFlag() {
-    return isChecking;
-  }
+      void SetOverflowFlag(bool flag)
+      {
+        hasOverflow = flag;
+        return;
+      }
 
-  void SetOverflowFlag(bool flag) {
-    hasOverflow = flag;
-    return;
-  }
+      bool GetOverflowFlag()
+      {
+        return hasOverflow;
+      }
 
-  bool GetOverflowFlag() {
-    return hasOverflow;
-  }
+      void Lock()
+      {
+        mu_.lock();
+      }
 
-  void Lock() {
-    mu_.lock();
-  }
+      void Unlock()
+      {
+        mu_.unlock();
+      }
 
-  void Unlock() {
-    mu_.unlock();
-  }
+      bool CheckOverflowNpu();
+      void ClearOverflowNpu();
 
-  bool CheckOverflowNpu();
-  void ClearOverflowNpu();
+    private:
+      OverflowUtil();
+      bool isChecking = false;
+      bool isCheckSwitchOn = false;
+      bool hasOverflow = false;
+      std::recursive_mutex mu_;
+    };
 
- private:
-  OverflowUtil();
-  bool isChecking = false;
-  bool isCheckSwitchOn = false;
-  bool hasOverflow = false;
-  std::recursive_mutex mu_;
-};
+  } // namespace utils
 
-} // namespace utils
-
-}  //namespace torch_npu
+} // namespace torch_npu

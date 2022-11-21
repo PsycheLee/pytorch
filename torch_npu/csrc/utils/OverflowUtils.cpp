@@ -16,36 +16,42 @@
 #include "torch_npu/csrc/utils/OverflowUtil.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
-namespace torch_npu {
+namespace torch_npu
+{
 
-namespace utils{
+  namespace utils
+  {
 
+    OverflowUtil::OverflowUtil()
+    {
+    }
 
-OverflowUtil::OverflowUtil() {
-}
+    OverflowUtil::~OverflowUtil()
+    {
+    }
 
-OverflowUtil::~OverflowUtil() {
-}
+    bool OverflowUtil::CheckOverflowNpu()
+    {
+      auto options = at::TensorOptions(at_npu::key::NativeDeviceType).dtype(at::kFloat);
+      at::Tensor tmp = at::empty({8}, options);
+      auto floatStatus = at_npu::native::NPUNativeFunctions::npu_alloc_float_status(tmp);
 
-bool OverflowUtil::CheckOverflowNpu() {
-  auto options = at::TensorOptions(at_npu::key::NativeDeviceType).dtype(at::kFloat);
-  at::Tensor tmp = at::empty({8}, options);
-  auto floatStatus = at_npu::native::NPUNativeFunctions::npu_alloc_float_status(tmp);
+      auto result = at_npu::native::NPUNativeFunctions::npu_get_float_status(floatStatus);
+      if (floatStatus.cpu()[0].item().toInt() != 0)
+      {
+        return true;
+      }
+      return false;
+    }
 
-  auto result = at_npu::native::NPUNativeFunctions::npu_get_float_status(floatStatus);
-  if (floatStatus.cpu()[0].item().toInt() != 0) {
-    return true;
-  }
-  return false;
-}
+    void OverflowUtil::ClearOverflowNpu()
+    {
+      auto options = at::TensorOptions(at_npu::key::NativeDeviceType).dtype(at::kFloat);
+      at::Tensor tmp = at::empty({8}, options);
+      auto floatStatus = at_npu::native::NPUNativeFunctions::npu_alloc_float_status(tmp);
+      auto result = at_npu::native::NPUNativeFunctions::npu_clear_float_status(floatStatus);
+      return;
+    }
+  } // end namespace utils
 
-void OverflowUtil::ClearOverflowNpu() {
-  auto options = at::TensorOptions(at_npu::key::NativeDeviceType).dtype(at::kFloat);
-  at::Tensor tmp = at::empty({8}, options);
-  auto floatStatus = at_npu::native::NPUNativeFunctions::npu_alloc_float_status(tmp);
-  auto result = at_npu::native::NPUNativeFunctions::npu_clear_float_status(floatStatus);
-  return;
-}
-}  //end namespace utils
-
-} //end namespace torch_npu
+} // end namespace torch_npu

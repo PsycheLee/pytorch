@@ -13,14 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-
-
-
-
-from .module import register_acc_cmp_hook,register_overflow_hook
 from .hooks import set_dump_path
-from .initialize import hook_initialize,seed_all
+from .initialize import initialize_hook, seed_all
+from .module import register_acc_cmp_hook, register_overflow_hook
 
-__all__ = ["register_acc_cmp_hook", "set_dump_path", "seed_all","register_overflow_hook","hook_initialize"]
-
-
+__all__ = ["register_acc_cmp_hook", "set_dump_path", "seed_all", "register_overflow_hook", "initialize_hook"]
