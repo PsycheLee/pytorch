@@ -152,7 +152,7 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
 
   auto precision_mode = c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1 ?
       "must_keep_origin_dtype" : "allow_fp32_to_fp16";
-  aclSetCompileopt(aclCompileOpt::ACL_PRECISION_MODE, precision_mode);
+  AclSetCompileopt(aclCompileOpt::ACL_PRECISION_MODE, precision_mode);
 
   // set default compile cache mode and dir for users to improve op compile time
   MakeCompileCacheDirAndSetOption();
