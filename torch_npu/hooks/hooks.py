@@ -13,7 +13,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import logging
 import json
 import os
 import stat
@@ -80,6 +79,6 @@ def warp_checkoverflow_hook(name):
         has_overflow = False
         has_overflow = torch_npu._C._check_overflow_npu()
         if has_overflow:
-            logging.error("[check overflow]:module name :%s is overflow!", module_name)
+            raise ValueError("[check overflow]:module name :'{}' is overflow!".format(module_name))
 
     return checkoverflow_hook
