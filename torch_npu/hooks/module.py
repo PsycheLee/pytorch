@@ -79,9 +79,8 @@ class HOOKModule(nn.Module):
         return result
 
 
-def register_acc_cmp_hook(model, dump_path=None):
+def register_acc_cmp_hook(model):
     assert hasattr(model, "named_modules"), "Please register hooks to nn.Module."
-    set_dump_path(dump_path)
     for _, module in model.named_modules():
         if not hasattr(module, "named_modules") or len(list(module.named_modules())) > 1:
             continue
@@ -94,7 +93,7 @@ def register_acc_cmp_hook(model, dump_path=None):
         module.register_backward_hook(warp_acc_cmp_hook(prefix + "backward"))
 
 
-def register_overflow_hook(model, dump_path=None):
+def register_overflow_hook(model):
     assert hasattr(model, "named_modules"), "Please register hooks to nn.Module."
     for _, module in model.named_modules():
         if not hasattr(module, "named_modules") or len(list(module.named_modules())) > 1:

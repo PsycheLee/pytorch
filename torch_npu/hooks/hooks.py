@@ -13,7 +13,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import datetime
 import logging
 import json
 import os
@@ -23,30 +22,25 @@ import torch
 import torch_npu
 
 
-def get_time_stamp():
-    time_stamp = datetime.datetime.now().strftime("%Y%m%d_%H%M%S.%f")
-    return time_stamp
-
-
 def set_dump_path(fpath=None):
     if fpath is not None:
         dump_path = os.path.realpath(fpath)
         if os.path.isdir(dump_path):
-            dirname = dump_path
-            filename = get_time_stamp() + '.pkl'
+            raise RuntimeError(
+                "set_dump_path '{}' error, please enter a valid filename ending with .pkl".format(dump_path))
         else:
             dirname = os.path.dirname(dump_path)
             if not dirname and not os.path.isdir(dirname):
-                raise RuntimeError("dump path error , the directory '{}' does not exist.".format(dirname))
+                raise RuntimeError("set_dump_path error , the directory '{}' does not exist.".format(dirname))
             filename = os.path.basename(dump_path)
-            if not filename.endswitch(".pkl"):
-                raise RuntimeError("dump path error,filename '{}' shoule be end with .pkl".format(filename))
+            if not filename.endswith(".pkl"):
+                raise RuntimeError("set_dump_path error,filename '{}' shoule be end with .pkl".format(filename))
             if os.path.exists(dump_path):
                 os.remove(dump_path)
         new_dump_path = os.path.join(dirname, filename)
         os.environ["DUMP_PATH"] = new_dump_path
     else:
-        os.environ["DUMP_PATH"] = get_time_stamp() + '.pkl'
+        raise RuntimeError("set_dump_path '{}' error, please enter a valid filename ending with .pkl".format(fpath))
 
 
 def get_dump_path():
