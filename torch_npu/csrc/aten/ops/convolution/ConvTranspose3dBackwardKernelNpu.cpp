@@ -107,7 +107,7 @@ at::Tensor conv_transpose3d_backward_bias_out_npu(
       grad_output.size(1),
       grad_output.size(2),
       -1});
-  at::sum_out(gradBias, gradView, c10::SmallVector<int64_t, N>{0, 2, 3});
+  NPUNativeFunctions::sum_out(gradView, c10::SmallVector<int64_t, N>{0, 2, 3}, false, gradView.scalar_type(), gradBias);
 
   return gradBias;
 }
@@ -189,7 +189,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_conv_transpose
 
   if (output_mask[1]) {
     gradWeight = OpPreparation::ApplyTensorWithFormat(
-        weight.sizes(), weight.options().dtype(at::kFloat), ACL_FRACTAL_Z_3D);
+        weight.sizes(), weight.options().dtype(at::kFloat), CalcuOpUtil::get_tensor_npu_format(weight));
   }
 
   if (output_mask[2]) {
