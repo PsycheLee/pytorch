@@ -34,58 +34,12 @@ namespace torch_npu
         return &instance;
       }
 
-      void SetCheckSwitch(bool flag)
-      {
-        isCheckSwitchOn = flag;
-        return;
-      }
-
-      bool IsCheckSwitchOn()
-      {
-        return isCheckSwitchOn;
-      }
-
-      void SetCheckFlag(bool flag)
-      {
-        isChecking = flag;
-        return;
-      }
-
-      bool GetCheckFlag()
-      {
-        return isChecking;
-      }
-
-      void SetOverflowFlag(bool flag)
-      {
-        hasOverflow = flag;
-        return;
-      }
-
-      bool GetOverflowFlag()
-      {
-        return hasOverflow;
-      }
-
-      void Lock()
-      {
-        mu_.lock();
-      }
-
-      void Unlock()
-      {
-        mu_.unlock();
-      }
-
       bool CheckOverflowNpu();
       void ClearOverflowNpu();
 
     private:
       OverflowUtil();
-      bool isChecking = false;
-      bool isCheckSwitchOn = false;
       bool hasOverflow = false;
-      std::recursive_mutex mu_;
     };
 
   } // namespace utils
