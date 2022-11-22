@@ -33,7 +33,7 @@ def initialize_hook(use_acccmp=False, use_checkoverflow=False):
         toolNo = "1"
         torch_npu._C._clear_overflow_npu()
     else:
-        assert False, "Please select a tool (Precision Comparision or Check Overflow) to use."
+        raise ValueError("Please select a tool (Precision Comparision or Check Overflow) to use.")
 
     wrap_tensor.wrap_tensor_ops_and_bind(toolNo)
     for attr_name in dir(wrap_tensor.HOOKTensor):
