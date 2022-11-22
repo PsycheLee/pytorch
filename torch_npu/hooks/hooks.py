@@ -13,17 +13,33 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-
-import os
 import json
+import os
 import stat
+
 import torch
+import torch_npu
 
 
 def set_dump_path(fpath=None):
-    if fpath is None:
-        return
-    os.environ["DUMP_PATH"] = fpath
+    if fpath is not None:
+        dump_path = os.path.realpath(fpath)
+        if os.path.isdir(dump_path):
+            raise RuntimeError(
+                "set_dump_path '{}' error, please enter a valid filename ending with .pkl".format(dump_path))
+        else:
+            dirname = os.path.dirname(dump_path)
+            if not dirname and not os.path.isdir(dirname):
+                raise RuntimeError("set_dump_path error , the directory '{}' does not exist.".format(dirname))
+            filename = os.path.basename(dump_path)
+            if not filename.endswith(".pkl"):
+                raise RuntimeError("set_dump_path error,filename '{}' shoule be end with .pkl".format(filename))
+            if os.path.exists(dump_path):
+                os.remove(dump_path)
+        new_dump_path = os.path.join(dirname, filename)
+        os.environ["DUMP_PATH"] = new_dump_path
+    else:
+        raise RuntimeError("set_dump_path '{}' error, please enter a valid filename ending with .pkl".format(fpath))
 
 
 def get_dump_path():
@@ -35,7 +51,7 @@ def dump_tensor(x, prefix=""):
     if "DUMP_PATH" not in os.environ:
         return
 
-    f = os.fdopen(os.open(get_dump_path(), os.O_RDWR|os.O_CREAT, stat.S_IWUSR|stat.S_IRUSR), "a")
+    f = os.fdopen(os.open(get_dump_path(), os.O_RDWR | os.O_CREAT, stat.S_IWUSR | stat.S_IRUSR), "a")
     if isinstance(x, (tuple, list)) and x:
         for i, item in enumerate(x):
             dump_tensor(item, prefix="{}.{}".format(prefix, i))
@@ -43,14 +59,26 @@ def dump_tensor(x, prefix=""):
         list_tensor = x.contiguous().view(-1).cpu().detach().float().numpy().tolist()
         json.dump([prefix, list_tensor, str(x.dtype), tuple(x.shape)], f)
         f.write('\n')
-    
     f.close()
 
 
 def warp_acc_cmp_hook(name):
+
     def acc_cmp_hook(module, in_feat, out_feat):
-        name_template = f"{name}"+ "_{}"
+        name_template = f"{name}" + "_{}"
         dump_tensor(in_feat, name_template.format("input"))
         dump_tensor(out_feat, name_template.format("output"))
 
     return acc_cmp_hook
+
+
+def warp_checkoverflow_hook(name):
+
+    def checkoverflow_hook(module, in_feat, out_feat):
+        module_name = name
+        has_overflow = False
+        has_overflow = torch_npu._C._check_overflow_npu()
+        if has_overflow:
+            raise ValueError("[check overflow]:module name :'{}' is overflow!".format(module_name))
+
+    return checkoverflow_hook
