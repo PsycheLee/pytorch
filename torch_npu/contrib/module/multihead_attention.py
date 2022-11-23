@@ -21,9 +21,9 @@ from torch import Tensor
 import torch.nn as nn
 import torch.nn.functional as F
 import torch_npu
-from torch_npu.contrib.module.ensemble_dropout import NpuFairseqDropout, DropOutTask
+from torch_npu.contrib.module.ensemble_dropout import NpuCachedDropout, DropOutTask
 
-dropout_class = NpuFairseqDropout
+dropout_class = NpuCachedDropout
 
 def quant_noise(module, p, block_size):
     """
@@ -219,7 +219,7 @@ class MultiheadAttention(nn.Module):
         )
         self.dropout_prob = dropout
 
-        self.use_dropout_optim = (dropout_class is NpuFairseqDropout)
+        self.use_dropout_optim = (dropout_class is NpuCachedDropout)
 
         self.head_dim = embed_dim // num_heads
         assert (
