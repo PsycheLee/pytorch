@@ -3014,7 +3014,7 @@ Taking into account the distance between the targets,the overlap rate of the dis
 | 1    | [self.dropout()/nn.functional.softmax()/torch.add]( https://github.com/huggingface/transformers/blob/7999ec125fc31428ed6879bf01bb013483daf704/src/transformers/models/bert/modeling_bert.py#L346) | def fuse_add_softmax_dropout()           | https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.0/test/test_contrib/test_fuse_add_softmax_dropout.py |
 | 2    | [def bboexs_diou()]( https://arxiv.org/abs/1902.09630)       | def npu_diou()                           | https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.0/test/test_contrib/test_iou.py |
 | 3    | [def bboexs_giou()]( https://arxiv.org/abs/1902.09630)       | def npu_ciou()                           | https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.0/test/test_contrib/test_iou.py |
-| 4    | [class FairseqDropout()](https://github.com/facebookresearch/fairseq/blob/e0884db9a7ce83670e21af39bf785b616ce5e3e3/fairseq/modules/fairseq_dropout.py#L16) | class NpuFairseqDropout()                | https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.0/test/test_contrib/test_ensemble_dropout.py |
+| 4    | [class FairseqDropout()](https://github.com/facebookresearch/fairseq/blob/e0884db9a7ce83670e21af39bf785b616ce5e3e3/fairseq/modules/fairseq_dropout.py#L16) | class NpuCachedDropout()                | https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.0/test/test_contrib/test_ensemble_dropout.py |
 | 5    | [class MultiheadAttention()](    https://github.com/facebookresearch/fairseq/blob/e0884db9a7ce83670e21af39bf785b616ce5e3e3/fairseq/modules/multihead_attention.py#L64) | class MultiheadAttention()               | https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.0/test/test_contrib/test_multihead_attention.py |
 | 6    | [def single_level_responsible_flags()](https://github.com/open-mmlab/mmdetection/blob/master/mmdet/core/anchor/anchor_generator.py#L821) | def npu_single_level_responsible_flags() | https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.0/test/test_contrib/test_anchor_generator.py |
 | 7    | [def encode()](https://github.com/open-mmlab/mmdetection/blob/master/mmdet/core/bbox/coder/yolo_bbox_coder.py#L26) | def npu_bbox_coder_encode_xyxy2xywh()    | https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.0/test/test_contrib/test_bbox_coder.py |
@@ -3148,7 +3148,7 @@ Applies an NPU based CIOU operation.
   
   
 
->   **class** **NpuFairseqDropout**(torch.nn.Dropout):
+>   **class** **NpuCachedDropout**(torch.nn.Dropout):
 
 FairseqDropout using on npu device
 
@@ -3808,7 +3808,7 @@ Using NPU affinity writing method to replace the native Drop paths in swin_trans
 
 
 
->   **class** **NpuFairseqDropout**(torch.nn.Dropout):
+>   **class** **NpuCachedDropout**(torch.nn.Dropout):
 
 FairseqDropout using on npu device
 
@@ -3821,7 +3821,7 @@ FairseqDropout using on npu device
   ```
     >>> model = NpuMNIST().to("npu")
     >>> x = torch.randn(2,10,16,16).to("npu")
-    >>> NpuFairseqDropout.enable_dropout_ensemble(model)
+    >>> NpuCachedDropout.enable_dropout_ensemble(model)
     >>> output = model(x)
   ```
 
