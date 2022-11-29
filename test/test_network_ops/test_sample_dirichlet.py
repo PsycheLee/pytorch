@@ -85,8 +85,10 @@ class TestSampleDirichlet(TestCase):
             cpu_input, npu_input = create_common_tensor(item[0], 1, 100)
             cpu_input = cpu_input.to(torch.float32)
             npu_input = npu_input.to(torch.float32)
-            cpu_output = self.cpu_op_exec(cpu_input)
-            npu_output = self.npu_op_exec(npu_input)
+            cpu_output = self.cpu_op_seed_exec(cpu_input, 2)
+            npu_output = self.npu_op_seed_exec(npu_input, 2)
+            print("cput result is", cpu_output)
+            print("nput result is", npu_output)
             self.assertRtolEqual(cpu_output, cpu_output)
         
 
