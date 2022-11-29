@@ -32,6 +32,7 @@
 #include "torch_npu/csrc/distributed/HcclCompile.h"
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/framework/utils/OpPreparation.h"
 
 namespace c10d_npu {
 namespace {
@@ -411,6 +412,30 @@ void check_npu_tensors(const std::vector<at::Tensor>& tensors) {
   }
 }
 
+inline at::Tensor npuNewLikeFlat(
+    std::vector<std::vector<at::Tensor>>& tensors,
+    size_t deviceIdx) {
+  if (tensors.size() == 0 || tensors[0].size() == 0) {
+    TORCH_CHECK(false, "Received an empty list");
+  }
+  if (deviceIdx >= tensors.size()) {
+    TORCH_CHECK(false, "Invalid device index");
+  }
+  auto& t = tensors[deviceIdx][0];
+  auto device = t.device();
+  for (const auto i : c10::irange(1, tensors[deviceIdx].size())) {
+    if (tensors[deviceIdx][i].device() != device) {
+      TORCH_CHECK(false, "Expecting all tensors on the same device");
+    }
+  }
+  at::DeviceGuard gpuGuard(device);
+  std::vector<int64_t> sizes{static_cast<int64_t>(tensors[deviceIdx].size())};
+  sizes.insert(sizes.end(), t.sizes().begin(), t.sizes().end());
+  aclFormat format = torch_npu::NPUBridge::GetNpuStorageImpl(t)->npu_desc_.npu_format_;
+
+  return at_npu::native::OpPreparation::ApplyTensorWithFormat(sizes, t.options(), format);
+}
+
 // Flatten each list in `tensor_lists' for a gather or scatter operation, and
 // ensure compatibility with the corresponding tensor in `other'.
 std::vector<at::Tensor> flatten_for_scatter_gather(
@@ -448,7 +473,7 @@ std::vector<at::Tensor> flatten_for_scatter_gather(
       }
     }
     // Flatten the tensors (from all ranks) into a single big tensor.
-    flattened[i] = c10d::newLikeFlat(tensor_lists, i);
+    flattened[i] = npuNewLikeFlat(tensor_lists, i);
   }
   return flattened;
 }
