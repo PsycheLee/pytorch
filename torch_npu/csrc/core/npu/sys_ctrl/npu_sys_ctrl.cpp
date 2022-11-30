@@ -18,8 +18,10 @@
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
-#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
+#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #ifdef SUCCESS
 #undef SUCCESS
 #endif
@@ -112,6 +114,9 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
       {ge::AscendString(ge::VARIABLE_MEMORY_MAX_SIZE), "1048576"},
       {ge::AscendString(ge::OP_SELECT_IMPL_MODE.data()), "high_precision"}
   };
+  auto precision_mode = c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1 ?
+      "must_keep_origin_dtype" : "allow_fp32_to_fp16";
+  config[ge::AscendString(ge::PRECISION_MODE.data())] = precision_mode;
 
   config["ge.session_device_id"] = ge::AscendString(npu_device_id.data());
   config["ge.exec.reuseZeroCopyMemory"] = ge::AscendString("1");
@@ -137,6 +142,9 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
   if (soc_name != nullptr) {
     config.emplace(ge::AscendString(ge::SOC_VERSION.data()), soc_name);
   }
+
+  // set global soc name
+  c10_npu::SetSocVersion(soc_name);
 
   if (c10_npu::acl::IsExistQueryEventRecordedStatus()) {
     static const std::string HCOM_OPTIONS = "ge.exec.isUseHcom";
