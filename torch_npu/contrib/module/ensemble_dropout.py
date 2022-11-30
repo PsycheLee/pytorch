@@ -110,3 +110,75 @@ class NpuFairseqDropout(torch.nn.Dropout):
             return hook_function
 
         model.register_forward_hook(mask_gen_hook_func())
+
+
+class NpuOneTimeDropout(torch.nn.Dropout):
+    r"""NpuOneTimeDropout using on npu device
+    Args:
+        p (float): probability of an element to be zeroed.
+        module_name (string): the name of the model
+    """
+
+    idx = 0
+    max_mb = 16
+    mask_tensor = None
+    dropout_stream = None
+
+    def __init__(self, p, module_name=None):
+        super().__init__(p)
+        self.module_name = module_name
+
+    def forward(self, x):
+        if isinstance(x, torch.Tensor):
+            do_mask_flag = True
+            return_obj = x
+        elif isinstance(x, list):
+            do_mask_flag = False
+            return_obj = None
+        else:
+            raise RuntimeError("input type error!")
+
+        if self.p == 0:
+            return return_obj
+
+        tmp_len = reduce(lambda a, b: a * b, x.shape)
+        mask_len = int(((tmp_len + 128 - 1) // 128 * 128) / 8)
+        end_idx = NpuOneTimeDropout.idx + mask_len
+        mask = NpuOneTimeDropout.mask_tensor[NpuOneTimeDropout.idx:end_idx]
+
+        if do_mask_flag:
+            NpuOneTimeDropout.idx = end_idx
+            if NpuOneTimeDropout.idx > len(NpuOneTimeDropout.mask_tensor):
+                NpuOneTimeDropout.max_mb = max((NpuOneTimeDropout.idx * 8 // 1048576) + 1, NpuOneTimeDropout.max_mb)
+                mask = NpuOneTimeDropout.mask_tensor[0:mask_len]
+
+            return torch.npu_dropout_do_mask(x, mask, self.p)[0]
+        else:
+            return mask
+
+    @classmethod
+    def enable_dropout_ensemble(cls, model):
+        NpuOneTimeDropout.mask_tensor = torch.npu_dropout_gen_mask([NpuOneTimeDropout.max_mb, 1024, 1024]
+                                                                           , p=0.1, dtype=torch.float32,
+                                                                           device='npu')
+        if cls.dropout_stream is None:
+            cls.dropout_stream = torch.npu.Stream()
+
+        def wait_stream_hook_func():
+            def hook_function(module, inputs):
+                torch.npu.current_stream().wait_stream(cls.dropout_stream)
+
+            return hook_function
+
+        model.register_forward_pre_hook(wait_stream_hook_func())
+
+        def mask_gen_hook_func():
+            def hook_function(module, inputs, outputs):
+                NpuOneTimeDropout.mask_tensor = torch.npu_dropout_gen_mask([NpuOneTimeDropout.max_mb, 1024, 1024]
+                                                                           , p=0.1, dtype=torch.float32,
+                                                                           device='npu')
+                NpuOneTimeDropout.idx = 0
+
+            return hook_function
+
+        model.register_forward_hook(mask_gen_hook_func())
