@@ -26,7 +26,15 @@ c10::SmallVector<int64_t, SIZE> logsumexp_npu_output_size(
 }
 
 at::Tensor& logsumexp_out_nocheck(const at::Tensor& self, at::IntArrayRef dims, bool keepdim, at::Tensor& result) {
-  return at::native::logsumexp_out(result, self, dims, keepdim);
+  OpCommand cmd;
+  cmd.Name("ReduceLogSumExp")
+      .Input(self.sub(self.mean()))
+      .Input(dims)
+      .Output(result)
+      .Attr("keep_dims", keepdim)
+      .Run();
+  result = result.add_(self.mean());
+  return result;
 }
 
 at::Tensor& NPUNativeFunctions::logsumexp_out(const at::Tensor& self, at::DimnameList dims, bool keepdim, at::Tensor& result) {
