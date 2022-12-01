@@ -41,7 +41,7 @@ at::Tensor& tensordot_out(
 
 at::Tensor NPUNativeFunctions::tensordot(
     const at::Tensor& self, 
-    at::Tensor& other,
+    const at::Tensor& other,
     at::IntArrayRef dims_self,
     at::IntArrayRef dims_other) {
   at::Tensor result = OpPreparation::ApplyTensor(self);
