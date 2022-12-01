@@ -19,7 +19,7 @@ namespace at_npu {
 namespace native {
 at::Tensor& _standard_gamma(
     const at::Tensor& input) {
-  auto result = OpPreparation::ApplyTensor(x);
+  auto result = OpPreparation::ApplyTensor(input);
   OpCommand cmd;
   cmd.Name("RandomGamma")
       .Input(input)
