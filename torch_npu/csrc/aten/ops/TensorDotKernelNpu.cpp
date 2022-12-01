@@ -20,7 +20,7 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor& NPUNativeFunctions::tensordot_out(
+at::Tensor& tensordot_out(
     const at::Tensor& self, 
     at::Tensor& other,
     at::IntArrayRef dims_self,
@@ -39,13 +39,13 @@ at::Tensor& NPUNativeFunctions::tensordot_out(
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::tensordot(
+at::Tensor NPUNativeFunctions::tensordot(
     const at::Tensor& self, 
     at::Tensor& other,
     at::IntArrayRef dims_self,
     at::IntArrayRef dims_other) {
   at::Tensor result = OpPreparation::ApplyTensor(self);
-  NPUNativeFunctions::tensordot_out(self, other, dims_self, dims_other, result);
+  tensordot_out(self, other, dims_self, dims_other, result);
   return result;
 }
 
