@@ -20,7 +20,7 @@ namespace native {
 at::Tensor& _standard_gamma_grad(
     const at::Tensor& alpha,
     const at::Tensor& sample) {
-  auto result = OpPreparation::ApplyTensor(x);
+  auto result = OpPreparation::ApplyTensor(alpha);
   OpCommand cmd;
   cmd.Name("RandomGammaGrad")
       .Input(alpha)
