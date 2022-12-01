@@ -20,9 +20,11 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor& tensordot_out(
+ 
+
+at::Tensor& tensordot_out_npu_nocheck(
     const at::Tensor& self, 
-    at::Tensor& other,
+    const at::Tensor& other,
     at::IntArrayRef dims_self,
     at::IntArrayRef dims_other,
     at::Tensor& result) {
@@ -39,13 +41,27 @@ at::Tensor& tensordot_out(
   return result;
 }
 
+at::Tensor& NPUNativeFunctions::tensordot_out(
+    const at::Tensor& self, 
+    const at::Tensor& other,
+    at::IntArrayRef dims_self,
+    at::IntArrayRef dims_other,
+    at::Tensor& result) {
+  OpPreparation::CheckOut(
+    {self, other},
+    result,
+    self
+  );
+  tensordot_out_npu_nocheck(self, other, dims_self, dims_other, result);
+}
+
 at::Tensor NPUNativeFunctions::tensordot(
     const at::Tensor& self, 
     const at::Tensor& other,
     at::IntArrayRef dims_self,
     at::IntArrayRef dims_other) {
   at::Tensor result = OpPreparation::ApplyTensor(self);
-  tensordot_out(self, other, dims_self, dims_other, result);
+  tensordot_out_npu_nocheck(self, other, dims_self, dims_other, result);
   return result;
 }
 
