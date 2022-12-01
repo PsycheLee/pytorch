@@ -32,8 +32,8 @@ at::Tensor& tensordot_out(
       .Input(self)
       .Input(other)
       .Output(result)
-      .Attr(x1_indices, dims_self)
-      .Attr(x2_indices, dims_other)
+      .Attr("x1_indices", dims_self)
+      .Attr("x2_indices", dims_other)
       .Run();
 
   return result;
