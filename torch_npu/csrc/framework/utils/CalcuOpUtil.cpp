@@ -1059,10 +1059,11 @@ namespace at_npu
       auto self_format = CalcuOpUtil::get_tensor_npu_format(self);
       if (self_format == ACL_FORMAT_ND && acl_format == ACL_FORMAT_NC1HWC0) {
         self_desc.storage_sizes_ = InferShape4To5(self.sizes());
+        self_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
       } else if (self_format == ACL_FORMAT_ND && acl_format == ACL_FORMAT_NCHW) {
         self_desc.storage_sizes_ = InferShapeNDToNCHW(self_desc.storage_sizes_, self_desc.base_sizes_);
+        self_desc.npu_format_ = ACL_FORMAT_NCHW;
       }
-      self_desc.npu_format_ = acl_format;
       return self;
     }
 
