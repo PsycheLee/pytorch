@@ -230,7 +230,7 @@ tuple<at::Tensor&, at::Tensor&, at::Tensor&> batch_norm_impl(
   at::Tensor bias_cp = bias;
   auto self_format = CalcuOpUtil::get_tensor_npu_format(self);
   if (CalcuOpUtil::get_tensor_npu_format(weight_fp32) != self_format) {
-    std::cout << "------------------self_format is " << self_format << std::endl;
+    std::cout << "------------------self_format is " << self_format << "---------weigth.format is "<< CalcuOpUtil::get_tensor_npu_format(weight_fp32) << std::endl;
     
     // torch_npu::NPUStorageDesc &weight_desc = torch_npu::NPUBridge::GetNpuStorageImpl(weight_fp32)->npu_desc_;
     // torch_npu::NPUStorageDesc &bias_desc = torch_npu::NPUBridge::GetNpuStorageImpl(bias_cp)->npu_desc_;
