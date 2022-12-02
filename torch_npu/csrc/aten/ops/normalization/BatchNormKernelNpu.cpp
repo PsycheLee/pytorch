@@ -228,8 +228,9 @@ tuple<at::Tensor&, at::Tensor&, at::Tensor&> batch_norm_impl(
     weight_fp32 = NPUNativeFunctions::npu_dtype_cast(weight, at::kFloat);
   }
   at::Tensor bias_cp = bias;
-  if (CalcuOpUtil::get_tensor_npu_format(self) == ACL_FORMAT_NC1HWC0) {
-    std::cout << "++++++++is 5hd" << std::endl;
+  auto self_format = CalcuOpUtil::get_tensor_npu_format(self);
+  if (CalcuOpUtil::get_tensor_npu_format(weight_fp32) != self_format) {
+    std::cout << "------------------self_format is " << self_format << std::endl;
     
     // torch_npu::NPUStorageDesc &weight_desc = torch_npu::NPUBridge::GetNpuStorageImpl(weight_fp32)->npu_desc_;
     // torch_npu::NPUStorageDesc &bias_desc = torch_npu::NPUBridge::GetNpuStorageImpl(bias_cp)->npu_desc_;
@@ -244,11 +245,10 @@ tuple<at::Tensor&, at::Tensor&, at::Tensor&> batch_norm_impl(
     // bias_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
     // running_mean_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
     // running_var_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
-    CalcuOpUtil::unsafe_format_cast(weight_fp32);
-    CalcuOpUtil::unsafe_format_cast(bias_cp);
-    CalcuOpUtil::unsafe_format_cast(running_mean_fp32);
-    CalcuOpUtil::unsafe_format_cast(running_var_fp32);
-
+    CalcuOpUtil::unsafe_format_cast(weight_fp32, self_format);
+    CalcuOpUtil::unsafe_format_cast(bias_cp, self_format);
+    CalcuOpUtil::unsafe_format_cast(running_mean_fp32, self_format);
+    CalcuOpUtil::unsafe_format_cast(running_var_fp32, self_format);
   }
 
   batch_norm_training_update_nocheck(
