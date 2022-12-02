@@ -285,11 +285,11 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::native_batch_norm_
     grad_bias = undefine_grad_bias;
   }
 
-  auto weight_format = CalcuOpUtil::get_tensor_npu_format(weight);
-  if (CalcuOpUtil::get_tensor_npu_format(grad_weight) != weight_format) {
-      grad_weight = NPUNativeFunctions::npu_format_cast(grad_weight, weight_format);
-      grad_bias = NPUNativeFunctions::npu_format_cast(grad_bias, weight_format);
-  }
+  // auto weight_format = CalcuOpUtil::get_tensor_npu_format(weight);
+  // if (CalcuOpUtil::get_tensor_npu_format(grad_weight) != weight_format) {
+  //     grad_weight = NPUNativeFunctions::npu_format_cast(grad_weight, weight_format);
+  //     grad_bias = NPUNativeFunctions::npu_format_cast(grad_bias, weight_format);
+  // }
 
   return std::make_tuple(grad_input, grad_weight, grad_bias);
 }
