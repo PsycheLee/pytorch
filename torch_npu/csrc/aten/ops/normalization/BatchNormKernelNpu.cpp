@@ -110,63 +110,63 @@ tuple<at::Tensor&, at::Tensor&, at::Tensor&> batch_norm_training_update_nocheck(
   return tuple<at::Tensor&, at::Tensor&, at::Tensor&>(result, save_mean, save_invstd);
 }
 
-FormatShape InferShapeLessTo4(c10::IntArrayRef dims) {
-  FormatShape res;
-  res.resize(4);
-  AT_ASSERT(dims.size() <= 4, "input dim > 4 when InferShapeLessTo4");
-  switch (dims.size()) {
-    case 0:
-      res[0] = 1;
-      res[1] = 1;
-      res[2] = 1;
-      res[3] = 1;
-      break;
-    case 1: // RESHAPE_TYPE_C
-      res[0] = 1;
-      res[1] = dims[0];
-      res[2] = 1;
-      res[3] = 1;
-      break;
-    case 2: // RESHAPE_TYPE_CH
-      res[0] = 1;
-      res[1] = dims[0];
-      res[2] = dims[1];
-      res[3] = 1;
-      break;
-    case 3: // RESHAPE_TYPE_CHW
-      res[0] = 1;
-      res[1] = dims[0];
-      res[2] = dims[1];
-      res[3] = dims[2];
-      break;
-    case 4:
-      res[0] = dims[0];
-      res[1] = dims[1];
-      res[2] = dims[2];
-      res[3] = dims[3];
-      break;
-    default:
-      AT_ERROR("dims of NCHW shape should not be greater than 4, which is ", dims.size());
-  }
-  return res;
-}
+// FormatShape InferShapeLessTo4(c10::IntArrayRef dims) {
+//   FormatShape res;
+//   res.resize(4);
+//   AT_ASSERT(dims.size() <= 4, "input dim > 4 when InferShapeLessTo4");
+//   switch (dims.size()) {
+//     case 0:
+//       res[0] = 1;
+//       res[1] = 1;
+//       res[2] = 1;
+//       res[3] = 1;
+//       break;
+//     case 1: // RESHAPE_TYPE_C
+//       res[0] = 1;
+//       res[1] = dims[0];
+//       res[2] = 1;
+//       res[3] = 1;
+//       break;
+//     case 2: // RESHAPE_TYPE_CH
+//       res[0] = 1;
+//       res[1] = dims[0];
+//       res[2] = dims[1];
+//       res[3] = 1;
+//       break;
+//     case 3: // RESHAPE_TYPE_CHW
+//       res[0] = 1;
+//       res[1] = dims[0];
+//       res[2] = dims[1];
+//       res[3] = dims[2];
+//       break;
+//     case 4:
+//       res[0] = dims[0];
+//       res[1] = dims[1];
+//       res[2] = dims[2];
+//       res[3] = dims[3];
+//       break;
+//     default:
+//       AT_ERROR("dims of NCHW shape should not be greater than 4, which is ", dims.size());
+//   }
+//   return res;
+// }
 
-FormatShape InferShape4To5(c10::IntArrayRef dims) {
-  FormatShape res;
-  res.resize(5);
-  if (dims.size() < 4) {
-    NPU_LOGD("infershape4to5 but input dim < 4");
-    return InferShape4To5(InferShapeLessTo4(dims));
-  } else if (dims.size() > 4) {
-    NPU_LOGE("infershape4to5 but input dim > 4");
-  }
-  res[0] = dims[0];
-  res[1] = (dims[1] + 15) / 16;
-  res[2] = dims[2];
-  res[3] = dims[3];
-  res[4] = 16;
-  return res;
-}
+// FormatShape InferShape4To5(c10::IntArrayRef dims) {
+//   FormatShape res;
+//   res.resize(5);
+//   if (dims.size() < 4) {
+//     NPU_LOGD("infershape4to5 but input dim < 4");
+//     return InferShape4To5(InferShapeLessTo4(dims));
+//   } else if (dims.size() > 4) {
+//     NPU_LOGE("infershape4to5 but input dim > 4");
+//   }
+//   res[0] = dims[0];
+//   res[1] = (dims[1] + 15) / 16;
+//   res[2] = dims[2];
+//   res[3] = dims[3];
+//   res[4] = 16;
+//   return res;
+// }
 
 tuple<at::Tensor&, at::Tensor&, at::Tensor&> batch_norm_impl(
     at::Tensor& result,
@@ -231,19 +231,24 @@ tuple<at::Tensor&, at::Tensor&, at::Tensor&> batch_norm_impl(
   if (CalcuOpUtil::get_tensor_npu_format(self) == ACL_FORMAT_NC1HWC0) {
     std::cout << "++++++++is 5hd" << std::endl;
     
-    torch_npu::NPUStorageDesc &weight_desc = torch_npu::NPUBridge::GetNpuStorageImpl(weight_fp32)->npu_desc_;
-    torch_npu::NPUStorageDesc &bias_desc = torch_npu::NPUBridge::GetNpuStorageImpl(bias_cp)->npu_desc_;
-    torch_npu::NPUStorageDesc &running_mean_desc = torch_npu::NPUBridge::GetNpuStorageImpl(running_mean_fp32)->npu_desc_;
-    torch_npu::NPUStorageDesc &running_var_desc = torch_npu::NPUBridge::GetNpuStorageImpl(running_var_fp32)->npu_desc_;
-    weight_desc.storage_sizes_ = InferShape4To5(weight_fp32.sizes());
-    bias_desc.storage_sizes_ = InferShape4To5(bias_cp.sizes());
-    running_mean_desc.storage_sizes_ = InferShape4To5(running_mean_fp32.sizes());
-    running_var_desc.storage_sizes_ = InferShape4To5(running_var_fp32.sizes());
+    // torch_npu::NPUStorageDesc &weight_desc = torch_npu::NPUBridge::GetNpuStorageImpl(weight_fp32)->npu_desc_;
+    // torch_npu::NPUStorageDesc &bias_desc = torch_npu::NPUBridge::GetNpuStorageImpl(bias_cp)->npu_desc_;
+    // torch_npu::NPUStorageDesc &running_mean_desc = torch_npu::NPUBridge::GetNpuStorageImpl(running_mean_fp32)->npu_desc_;
+    // torch_npu::NPUStorageDesc &running_var_desc = torch_npu::NPUBridge::GetNpuStorageImpl(running_var_fp32)->npu_desc_;
+    // weight_desc.storage_sizes_ = InferShape4To5(weight_fp32.sizes());
+    // bias_desc.storage_sizes_ = InferShape4To5(bias_cp.sizes());
+    // running_mean_desc.storage_sizes_ = InferShape4To5(running_mean_fp32.sizes());
+    // running_var_desc.storage_sizes_ = InferShape4To5(running_var_fp32.sizes());
 
-    weight_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
-    bias_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
-    running_mean_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
-    running_var_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
+    // weight_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
+    // bias_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
+    // running_mean_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
+    // running_var_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
+    CalcuOpUtil::unsafe_format_cast(weight_fp32);
+    CalcuOpUtil::unsafe_format_cast(bias_cp);
+    CalcuOpUtil::unsafe_format_cast(running_mean_fp32);
+    CalcuOpUtil::unsafe_format_cast(running_var_fp32);
+
   }
 
   batch_norm_training_update_nocheck(
