@@ -47,7 +47,6 @@ class TestStandardGamma(TestCase):
             cpu_output = self.cpu_op_exec(cpu_input)
             npu_output = self.npu_op_exec(npu_input)
             cpu_output = cpu_output.astype(npu_output.dtype)
-            # self.assertRtolEqual(cpu_output, npu_output)
 
     def test_standard_gamma_shape_format_fp32(self):
         test_cases = [
@@ -65,7 +64,6 @@ class TestStandardGamma(TestCase):
             cpu_output = self.cpu_op_exec(cpu_input)
             npu_output = self.npu_op_exec(npu_input)
             cpu_output = cpu_output.astype(npu_output.dtype)
-            # self.assertRtolEqual(cpu_output, npu_output)
 
 
 if __name__ == "__main__":
