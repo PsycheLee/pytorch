@@ -32,7 +32,9 @@ class TestUnique(TestCase):
                         [[np.long, (2, 3, 4)], True, False],
                         [[np.long, (3, 3)], False, True],
                         [[np.long, (2, 3)], False, False],
+                        [[np.float32, (2, 3)], True, False],
                         [[np.bool, (2, 3)], True, True],
+                        [[np.float16, (2, 3)], True, True]
         ]
 
         for item in shape_format:
@@ -45,7 +47,11 @@ class TestUnique(TestCase):
             cpu_output_y, cpu_yInverse = torch._unique(cpu_input1, item[1], item[2])
             npu_output_y, npu_yInverse = torch._unique(npu_input1, item[1], item[2])
 
-            self.assertRtolEqual(cpu_output_y.numpy(), npu_output_y.cpu().numpy())
+            cpu_output_y = cpu_output_y.numpy()
+            if item[0][0] == np.float16:
+                cpu_output_y = cpu_output_y.astype(np.float16)
+
+            self.assertRtolEqual(cpu_output_y, npu_output_y.cpu().numpy())
             self.assertRtolEqual(cpu_yInverse.numpy(), npu_yInverse.cpu().numpy())
 
 if __name__ == "__main__":
