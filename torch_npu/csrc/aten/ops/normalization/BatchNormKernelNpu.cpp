@@ -249,6 +249,7 @@ tuple<at::Tensor&, at::Tensor&, at::Tensor&> batch_norm_impl(
     CalcuOpUtil::unsafe_format_cast(bias_cp, self_format);
     CalcuOpUtil::unsafe_format_cast(running_mean_fp32, self_format);
     CalcuOpUtil::unsafe_format_cast(running_var_fp32, self_format);
+    std::cout << "------------------self_format after unsafe_format_cast is " << self_format << "---------weigth.format after unsafe_format_cast is "<< CalcuOpUtil::get_tensor_npu_format(weight_fp32) << std::endl;
   }
 
   batch_norm_training_update_nocheck(
