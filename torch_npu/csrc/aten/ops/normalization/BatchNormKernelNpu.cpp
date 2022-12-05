@@ -171,7 +171,7 @@ tuple<at::Tensor&, at::Tensor&, at::Tensor&> batch_norm_impl(
   }
   at::Tensor bias_cp = bias;
   auto self_format = CalcuOpUtil::get_tensor_npu_format(self);
-  if (self_format == ACL_FORMAT_NC1HWC0) {
+  if (self_format == ACL_FORMAT_NC1HWC0 && CalcuOpUtil::get_tensor_npu_format(weight_fp32) == ACL_FORMAT_ND) {
     CalcuOpUtil::unsafe_format_cast(weight_fp32, self_format);
     CalcuOpUtil::unsafe_format_cast(bias_cp, self_format);
     CalcuOpUtil::unsafe_format_cast(running_mean_fp32, self_format);
