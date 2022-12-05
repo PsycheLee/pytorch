@@ -186,7 +186,7 @@ tuple<at::Tensor&, at::Tensor&, at::Tensor&> batch_norm_impl(
       sum,
       square_sum,
       weight_fp32,
-      bias,
+      bias_cp,
       running_mean_fp32,
       running_var_fp32,
       train,
