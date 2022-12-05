@@ -989,7 +989,7 @@ namespace at_npu
       return scales->at(idx);
     }
 
-    FormatShape InferShapeLessTo4(c10::IntArrayRef dims) {
+    static FormatShape InferShapeLessTo4(c10::IntArrayRef dims) {
       FormatShape res;
       res.resize(4);
       AT_ASSERT(dims.size() <= 4, "input dim > 4 when InferShapeLessTo4");
@@ -1047,23 +1047,13 @@ namespace at_npu
       return res;
     }
 
-    static FormatShape InferShapeNDToNCHW(c10::IntArrayRef storage_dims, c10::IntArrayRef base_dims)
-      {
-        AT_ASSERT(storage_dims.size() <= 4, "input storage dim not less than 4");
-        AT_ASSERT(base_dims.size() <= 4, "input storage dim not less than 4");
-        return InferShapeLessTo4(base_dims);
-      }
-
     at::Tensor& CalcuOpUtil::unsafe_format_cast(at::Tensor& self, int64_t acl_format) {
       torch_npu::NPUStorageDesc &self_desc = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_;
       auto self_format = CalcuOpUtil::get_tensor_npu_format(self);
-      if (self_format == ACL_FORMAT_ND && acl_format == ACL_FORMAT_NC1HWC0) {
-        self_desc.storage_sizes_ = InferShape4To5(self.sizes());
-        self_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
-      } else if (self_format == ACL_FORMAT_ND && acl_format == ACL_FORMAT_NCHW) {
-        self_desc.storage_sizes_ = InferShapeNDToNCHW(self_desc.storage_sizes_, self_desc.base_sizes_);
-        self_desc.npu_format_ = ACL_FORMAT_NCHW;
-      }
+      TORCH_CHECK(self_format == ACL_FORMAT_ND && acl_format == ACL_FORMAT_NC1HWC0,
+          "Only ND to NC1HWC0 is supported");
+      self_desc.storage_sizes_ = InferShape4To5(self.sizes());
+      self_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
       return self;
     }
 
