@@ -1051,7 +1051,7 @@ namespace at_npu
       torch_npu::NPUStorageDesc &self_desc = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_;
       auto self_format = CalcuOpUtil::get_tensor_npu_format(self);
       TORCH_CHECK(self_format == ACL_FORMAT_ND && acl_format == ACL_FORMAT_NC1HWC0,
-          "Only ND to NC1HWC0 is supported");
+          "Only ND to NC1HWC0 is supported, but get", self_format, "to", acl_format);
       self_desc.storage_sizes_ = InferShape4To5(self.sizes());
       self_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
       return self;
