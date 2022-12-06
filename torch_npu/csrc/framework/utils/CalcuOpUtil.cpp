@@ -1054,7 +1054,7 @@ namespace at_npu
         self_desc.storage_sizes_ = InferShape4To5(self.sizes());
         self_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
       } else if (self_format == ACL_FORMAT_NC1HWC0 && acl_format == ACL_FORMAT_ND) {
-        self_desc.storage_sizes_ = self_desc.base_sizes_);
+        self_desc.storage_sizes_ = self_desc.base_sizes_;
         self_desc.npu_format_ = ACL_FORMAT_ND;
       }
       return self;
