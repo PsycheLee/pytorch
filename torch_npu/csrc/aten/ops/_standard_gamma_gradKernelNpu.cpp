@@ -17,7 +17,7 @@
 
 namespace at_npu {
 namespace native {
-NPUNativeFunctions::_standard_gamma_grad(
+at::Tensor& NPUNativeFunctions::_standard_gamma_grad(
     const at::Tensor& alpha,
     const at::Tensor& sample) {
   auto result = OpPreparation::ApplyTensor(alpha);
