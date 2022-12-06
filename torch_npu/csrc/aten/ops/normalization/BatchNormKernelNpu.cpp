@@ -175,10 +175,10 @@ tuple<at::Tensor&, at::Tensor&, at::Tensor&> batch_norm_impl(
   auto weight_format = CalcuOpUtil::get_tensor_npu_format(weight_fp32);
 
   if (self_format == ACL_FORMAT_NC1HWC0 && weight_format == ACL_FORMAT_ND) {
-    FormatHelper::unsafe_format_cast(weight_fp32, self_format);
-    FormatHelper::unsafe_format_cast(bias_cp, self_format);
-    FormatHelper::unsafe_format_cast(running_mean_fp32, self_format);
-    FormatHelper::unsafe_format_cast(running_var_fp32, self_format);
+    FormatHelper::unsafe_format_cast(weight_fp32, ACL_FORMAT_ND, ACL_FORMAT_NC1HWC0);
+    FormatHelper::unsafe_format_cast(bias_cp, ACL_FORMAT_ND, ACL_FORMAT_NC1HWC0);
+    FormatHelper::unsafe_format_cast(running_mean_fp32, ACL_FORMAT_ND, ACL_FORMAT_NC1HWC0);
+    FormatHelper::unsafe_format_cast(running_var_fp32, ACL_FORMAT_ND, ACL_FORMAT_NC1HWC0);
   }
 
   batch_norm_training_update_nocheck(
@@ -197,10 +197,10 @@ tuple<at::Tensor&, at::Tensor&, at::Tensor&> batch_norm_impl(
       eps);
 
   if (self_format == ACL_FORMAT_NC1HWC0 && weight_format == ACL_FORMAT_ND) {
-    FormatHelper::unsafe_format_cast(weight_fp32, weight_format);
-    FormatHelper::unsafe_format_cast(bias_cp, weight_format);
-    FormatHelper::unsafe_format_cast(running_mean_fp32, weight_format);
-    FormatHelper::unsafe_format_cast(running_var_fp32, weight_format);
+    FormatHelper::unsafe_format_cast(weight_fp32, ACL_FORMAT_NC1HWC0, ACL_FORMAT_ND);
+    FormatHelper::unsafe_format_cast(bias_cp, ACL_FORMAT_NC1HWC0, ACL_FORMAT_ND);
+    FormatHelper::unsafe_format_cast(running_mean_fp32, ACL_FORMAT_NC1HWC0, ACL_FORMAT_ND);
+    FormatHelper::unsafe_format_cast(running_var_fp32, ACL_FORMAT_NC1HWC0, ACL_FORMAT_ND);
   }
 
   return tuple<at::Tensor&, at::Tensor&, at::Tensor&>(result, save_mean, save_invstd);
