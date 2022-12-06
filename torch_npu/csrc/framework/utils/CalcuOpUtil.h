@@ -315,7 +315,6 @@ namespace at_npu
           c10::optional<c10::IntArrayRef> output_size,
           c10::optional<c10::ArrayRef<double>> scale_factors);
       static c10::optional<double> get_scale_value(c10::optional<c10::ArrayRef<double>> scales, int idx);
-      static at::Tensor& unsafe_format_cast(at::Tensor& self, int64_t acl_format);
     };
 
   } // namespace native

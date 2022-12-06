@@ -435,5 +435,18 @@ namespace at_npu
       }
 
     } // namespace
+
+    at::Tensor& unsafe_format_cast(at::Tensor& self, int64_t acl_format) {
+      torch_npu::NPUStorageDesc &self_desc = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_;
+      auto self_format = CalcuOpUtil::get_tensor_npu_format(self);
+      if (self_format == ACL_FORMAT_ND && acl_format == ACL_FORMAT_NC1HWC0) {
+        self_desc.storage_sizes_ = InferShape4To5(self.sizes());
+        self_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
+      } else if (self_format == ACL_FORMAT_NC1HWC0 && acl_format == ACL_FORMAT_ND) {
+        self_desc.storage_sizes_ = self_desc.base_sizes_;
+        self_desc.npu_format_ = ACL_FORMAT_ND;
+      }
+      return self;
+    }
   }   // namespace native
 } // namespace at_npu

@@ -18,6 +18,7 @@
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/framework/FormatHelper.h"
 
 namespace at_npu {
 namespace native {
@@ -174,10 +175,10 @@ tuple<at::Tensor&, at::Tensor&, at::Tensor&> batch_norm_impl(
   auto weight_format = CalcuOpUtil::get_tensor_npu_format(weight_fp32);
 
   if (self_format == ACL_FORMAT_NC1HWC0 && weight_format == ACL_FORMAT_ND) {
-    CalcuOpUtil::unsafe_format_cast(weight_fp32, self_format);
-    CalcuOpUtil::unsafe_format_cast(bias_cp, self_format);
-    CalcuOpUtil::unsafe_format_cast(running_mean_fp32, self_format);
-    CalcuOpUtil::unsafe_format_cast(running_var_fp32, self_format);
+    FormatHelper::unsafe_format_cast(weight_fp32, self_format);
+    FormatHelper::unsafe_format_cast(bias_cp, self_format);
+    FormatHelper::unsafe_format_cast(running_mean_fp32, self_format);
+    FormatHelper::unsafe_format_cast(running_var_fp32, self_format);
   }
 
   batch_norm_training_update_nocheck(
@@ -196,10 +197,10 @@ tuple<at::Tensor&, at::Tensor&, at::Tensor&> batch_norm_impl(
       eps);
 
   if (self_format == ACL_FORMAT_NC1HWC0 && weight_format == ACL_FORMAT_ND) {
-    CalcuOpUtil::unsafe_format_cast(weight_fp32, weight_format);
-    CalcuOpUtil::unsafe_format_cast(bias_cp, weight_format);
-    CalcuOpUtil::unsafe_format_cast(running_mean_fp32, weight_format);
-    CalcuOpUtil::unsafe_format_cast(running_var_fp32, weight_format);
+    FormatHelper::unsafe_format_cast(weight_fp32, weight_format);
+    FormatHelper::unsafe_format_cast(bias_cp, weight_format);
+    FormatHelper::unsafe_format_cast(running_mean_fp32, weight_format);
+    FormatHelper::unsafe_format_cast(running_var_fp32, weight_format);
   }
 
   return tuple<at::Tensor&, at::Tensor&, at::Tensor&>(result, save_mean, save_invstd);

@@ -18,6 +18,7 @@
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/framework/FormatHelper.h"
 
 namespace at_npu {
 namespace native {
@@ -71,6 +72,12 @@ at::Tensor& batch_norm_backward_training_reduce_nocheck(
   string name = (self.dim() == 5) ? "BN3DTrainingReduceGrad" : "BNTrainingReduceGrad";
   auto format = (self.dim() == 5) ? ACL_FORMAT_NCDHW : ACL_FORMAT_NCHW;
 
+  auto self_format = CalcuOpUtil::get_tensor_npu_format(self);
+  auto weight_format = CalcuOpUtil::get_tensor_npu_format(weight);
+
+  if (self_format == ACL_FORMAT_NC1HWC0 && weight_format == ACL_FORMAT_ND) {
+    FormatHelper::unsafe_format_cast(weight, self_format);
+  }
   cmd.Name(name)
       .Input(grad_out, "grads", format)
       .Input(self, "x", format)
@@ -82,7 +89,9 @@ at::Tensor& batch_norm_backward_training_reduce_nocheck(
       .Output(grad_input, "y", format)
       .Attr("epsilon", static_cast<float>(eps))
       .Run();
-
+  if (self_format == ACL_FORMAT_NC1HWC0 && weight_format == ACL_FORMAT_ND) {
+    FormatHelper::unsafe_format_cast(weight, weight_format);
+  }
   return grad_input;
 }
 
@@ -286,9 +295,11 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::native_batch_norm_
   }
 
   auto weight_format = CalcuOpUtil::get_tensor_npu_format(weight);
-  if (CalcuOpUtil::get_tensor_npu_format(grad_weight) != weight_format) {
-      grad_weight = NPUNativeFunctions::npu_format_cast(grad_weight, weight_format);
-      grad_bias = NPUNativeFunctions::npu_format_cast(grad_bias, weight_format);
+  auto grad_weight_format = CalcuOpUtil::get_tensor_npu_format(grad_weight);
+
+  if (grad_weight_format == ACL_FORMAT_NC1HWC0 && weight_format == ACL_FORMAT_ND) {
+    FormatHelper::unsafe_format_cast(grad_weight, weight_format);
+    FormatHelper::unsafe_format_cast(grad_bias, weight_format);
   }
 
   return std::make_tuple(grad_input, grad_weight, grad_bias);
