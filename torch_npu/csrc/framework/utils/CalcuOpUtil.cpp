@@ -1047,63 +1047,6 @@ namespace at_npu
       return res;
     }
 
-    static FormatShape InferShape5To4(c10::IntArrayRef dims) {
-      FormatShape res;
-      res.emplace_back(dims[0]);
-      res.emplace_back(((dims[1] + 15) / 16) * 16);
-      res.emplace_back(dims[2]);
-      res.emplace_back(dims[3]);
-      return res;
-    }
-
-    static FormatShape InferShapeNCHWToND(c10::IntArrayRef storage_dims, c10::IntArrayRef base_dims) {
-      FormatShape res;
-      res.resize(4);
-      auto cur_storage_dims = storage_dims;
-      if (storage_dims.size() != 4)
-      {
-        cur_storage_dims = InferShapeLessTo4(storage_dims);
-      }
-      AT_ASSERT(cur_storage_dims.size() == 4, "input dim num not equal 4 when InferShapeNCHWToND");
-
-      if (base_dims.size() == 0)
-      {
-        FormatShape temp_dims;
-        temp_dims.emplace_back(1);
-        return InferShapeLessTo4(temp_dims);
-      }
-      switch (base_dims.size())
-      {
-      case 1:
-        res.resize(1);
-        res[0] = cur_storage_dims[1];
-        AT_ASSERT(cur_storage_dims[0] == 1, "reshape type RESHAPE_TYPE_C erase dim N must be 1");
-        AT_ASSERT(cur_storage_dims[2] == 1, "reshape type RESHAPE_TYPE_C erase dim H must be 1");
-        AT_ASSERT(cur_storage_dims[3] == 1, "reshape type RESHAPE_TYPE_C erase dim W must be 1");
-        break;
-      case 2:
-        res.resize(2);
-        res[0] = cur_storage_dims[1];
-        res[1] = cur_storage_dims[2];
-        AT_ASSERT(cur_storage_dims[0] == 1, "reshape type RESHAPE_TYPE_CH erase dim N must be 1");
-        AT_ASSERT(cur_storage_dims[3] == 1, "reshape type RESHAPE_TYPE_CH erase dim W must be 1");
-        break;
-      case 3:
-        res.resize(3);
-        res[0] = cur_storage_dims[1];
-        res[1] = cur_storage_dims[2];
-        res[2] = cur_storage_dims[3];
-        AT_ASSERT(cur_storage_dims[0] == 1, "reshape type RESHAPE_TYPE_CHW erase dim N must be 1");
-        break;
-      case 4:
-        res = cur_storage_dims;
-        return res;
-      default:
-        AT_ERROR("unknown reshape type:");
-      }
-      return res;
-    }
-    
     at::Tensor& CalcuOpUtil::unsafe_format_cast(at::Tensor& self, int64_t acl_format) {
       torch_npu::NPUStorageDesc &self_desc = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_;
       auto self_format = CalcuOpUtil::get_tensor_npu_format(self);
@@ -1111,8 +1054,7 @@ namespace at_npu
         self_desc.storage_sizes_ = InferShape4To5(self.sizes());
         self_desc.npu_format_ = ACL_FORMAT_NC1HWC0;
       } else if (self_format == ACL_FORMAT_NC1HWC0 && acl_format == ACL_FORMAT_ND) {
-        self_desc.storage_sizes_ = InferShape5To4(self.sizes());
-        self_desc.storage_sizes_ = InferShapeNCHWToND(self_desc.storage_sizes_.size(), self_desc.base_sizes_.size());
+        self_desc.storage_sizes_ = self_desc.base_sizes_);
         self_desc.npu_format_ = ACL_FORMAT_ND;
       }
       return self;
