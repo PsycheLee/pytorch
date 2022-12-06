@@ -18,7 +18,7 @@
 
 namespace at_npu {
 namespace native {
-at::Tensor& NPUNativeFunctions::_standard_gamma(at::Tensor& shape, const at::Tensor& alpha, c10::optional<at::Generator> gen_) {
+at::Tensor NPUNativeFunctions::_standard_gamma(at::Tensor& shape, const at::Tensor& alpha, c10::optional<at::Generator> gen_) {
   auto result = OpPreparation::ApplyTensor(alpha);
   auto gen = at::get_generator_or_default<NPUGeneratorImpl>(gen_, at_npu::detail::getDefaultNPUGenerator());
   auto pair = gen->philox_engine_inputs(10);
