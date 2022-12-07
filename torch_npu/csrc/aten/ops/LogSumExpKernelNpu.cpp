@@ -55,13 +55,8 @@ at::Tensor& logsumexp_out_nocheck(const at::Tensor& self, at::IntArrayRef dims, 
         .Run();
     result.add_(maxes_squeezed);
   } else {
-    OpCommand cmd;
-    cmd.Name("ReduceLogSumExp")
-        .Input(self)
-        .Input(dims)
-        .Output(result)
-        .Attr("keep_dims", keepdim)
-        .Run();
+    at::sum_out(result, at::exp(self), dims, keepdim);
+    result.log_();
   }
   at::namedinference::propagate_names_for_reduction(result, self, dims, keepdim);
   return result;
