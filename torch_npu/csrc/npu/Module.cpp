@@ -658,7 +658,6 @@ PyObject* THNPModule_allowHF32Matmul(PyObject* _unused, PyObject* noargs) {
   }
   Py_RETURN_FALSE;
 }
-}
 
 PyObject* THNPModule_setAllowHF32Matmul(PyObject* _unused, PyObject* arg) {
   THPUtils_assert(
