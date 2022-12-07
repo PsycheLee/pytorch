@@ -1060,6 +1060,5 @@ namespace at_npu
       }
       return scales->at(idx);
     }
-
   } // namespace native
 } // namespace at_npu
