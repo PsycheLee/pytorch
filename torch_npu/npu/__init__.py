@@ -36,6 +36,7 @@ __all__ = [
 ]
 
 import torch
+import torch_npu
 
 from .device import __device__ as native_device
 from .device import __npu_device__ as npu_device
@@ -63,3 +64,6 @@ from .npu_frontend_enhance import (set_option, set_aoe, profile, prof_init,
             profileConfig, set_compile_mode, set_mm_bmm_format_nd, get_mm_bmm_format_nd, is_jit_compile_false)
 
 torch.optim.Optimizer._hook_for_profile = profiler._hook_for_profile
+
+matmul = npu_frontend_enhance.allowHF32Matmul()
+conv = npu_frontend_enhance.allowHF32Conv()

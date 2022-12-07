@@ -204,3 +204,29 @@ def iteration_start():
 def iteration_end():
     option = {"deliverswitch": "disable"}
     torch_npu._C._npu_setOption(option)
+
+class allowHF32Matmul:
+    @classmethod
+    def __getattr__(self, name):
+        if name == "allow_hf32":
+            return torch_npu._C._get_matmul_allow_hf32()
+        raise AssertionError("Unknow attribute " + name)
+
+    @classmethod
+    def __setattr__(self, name, value):
+        if name == "allow_hf32":
+            return torch_npu._C._set_matmul_allow_hf32(value)
+        raise AssertionError("Unknow attribute " + name)
+
+class allowHF32Conv:
+    @classmethod
+    def __getattr__(self, name):
+        if name == "allow_hf32":
+            return torch_npu._C._get_conv_allow_hf32()
+        raise AssertionError("Unknow attribute " + name)
+
+    @classmethod
+    def __setattr__(self, name, value):
+        if name == "allow_hf32":
+            return torch_npu._C._set_conv_allow_hf32(value)
+        raise AssertionError("Unknow attribute " + name)

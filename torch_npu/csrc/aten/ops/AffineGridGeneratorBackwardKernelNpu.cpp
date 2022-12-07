@@ -50,8 +50,11 @@ at::Tensor& affine_grid_generator_backward_nocheck(
       .Output(result)
       .Attr("bias", (int64_t)0)
       .Attr("adj_x1", (bool)false)
-      .Attr("adj_x2", (bool)false)
-      .Run();
+      .Attr("adj_x2", (bool)false);
+  if (at_npu::native::env::allowHF32Matmul()) {
+    cmd.Attr("_allow_hf32", true);
+  }
+  cmd.Run();
 
   return result;
 }

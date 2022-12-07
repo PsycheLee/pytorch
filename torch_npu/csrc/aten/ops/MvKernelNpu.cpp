@@ -36,9 +36,12 @@ namespace at_npu
           .InputWithoutContiguous(contiguousSelf)
           .Input(vecT)
           .Attr("transpose_x1", isSelfT)
-          .Attr("transpose_x2", false)
-          .Output(result)
-          .Run();
+          .Attr("transpose_x2", false);
+      if (at_npu::native::env::allowHF32Matmul()) {
+        cmd.Attr("_allow_hf32", true);
+      }
+      cmd.Output(result);
+      cmd.Run();
 
       result = at::squeeze(result, 1);
       npu_fast_reshape_(result);
