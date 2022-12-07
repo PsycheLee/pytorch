@@ -1030,6 +1030,7 @@
 | 61   | torch_npu.npu_diou_backward                     |
 | 62   | torch_npu.npu_sign_bits_pack                    |
 | 63   | torch_npu.npu_sign_bits_unpack                  |
+| 64   | torch_npu.contrib.module.NpuPreGenDropout       |
 
 详细算子接口说明：
 
@@ -3092,7 +3093,45 @@ Taking into account the distance between the targets,the overlap rate of the dis
         >>>[1., 1., 1., 1., -1., -1., -1., -1.]], device='npu:0')
     (binary form of 159 is ob00001111)
     ```
+    
+  >    torch_npu.torch_npu.contrib.module.NpuPreGenDropout(p) -> torch.nn.Dropout
+  
+  pre-generate Dropout mask, all masks are generated once with a big tensor. 
+  nn.dropout can be replace with the class to merge all StatelessDropOutGenMask ops.
+  - Args：
 
+    - p (float) – probability of an element to be zeroed. Default: 0.5
+
+  - constraints：
+
+    Before relace nn.dropout with NpuPreGenDropout, invoke NpuPreGenDropout.enable_dropout_ensemble(model) 
+    This API may decrease randomness of generated mask, but be harmless to acc.
+
+  - Examples：
+
+    ```
+        class NpuMNIST(nn.Module):
+          def __init__(self):
+              super(NpuMNIST, self).__init__()
+              self.conv1 = nn.Conv2d(1, 10, kernel_size=5)
+              self.conv2 = nn.Conv2d(10, 20, kernel_size=5)
+              self.fc1 = nn.Linear(320, 50)
+              self.fc2 = nn.Linear(50, 10)
+        
+          def forward(self, x, dropout):
+              x = F.relu(F.max_pool2d(self.conv1(x), 2))
+              x = F.relu(F.max_pool2d(self.conv2(x), 2))
+              x = dropout(x)
+              x = x.view(-1, 40)
+              return x
+    
+        >>>from torch_npu.contrib.module import NpuPreGenDropout
+        >>>model = NpuMNIST().to("npu")
+        >>>x = torch.randn(2,10,16,16).to("npu")
+        >>>NpuPreGenDropout.enable_dropout_ensemble(model)
+        >>>dropout = NpuFairseqDropout(p=0.1)
+        >>>output = model(x, dropout)
+    ```
     
 
 ## 亲和库
