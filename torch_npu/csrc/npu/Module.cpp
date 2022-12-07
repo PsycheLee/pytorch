@@ -47,7 +47,11 @@
 #include "torch_npu/csrc/utils/LazyInit.h"
 #include "torch_npu/csrc/npu/Module.h"
 #include "torch_npu/csrc/framework/graph/util/TdtChannelForPrint.h"
+<<<<<<< HEAD
 #include "torch_npu/csrc/utils/OverflowUtils.h"
+=======
+#include "torch_npu/csrc/framework/interface/EnvVariables.h"
+>>>>>>> 384827fa (pytorch set the HF32)
 
 struct NPUDeviceProp {
   std::string name;
@@ -648,6 +652,39 @@ PyObject* THNPModule_clear_overflow_npu(
   torch_npu::utils::OverflowUtil::GetInstance()->ClearOverflowNpu();
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
+PyObject* THNPModule_allowHF32Matmul(PyObject* _unused, PyObject* noargs) {
+  if (at_npu::native::env::allowHF32Matmul()) {
+    Py_RETURN_TRUE;
+  }
+  Py_RETURN_FALSE;
+}
+}
+
+PyObject* THNPModule_setAllowHF32Matmul(PyObject* _unused, PyObject* arg) {
+  THPUtils_assert(
+    PyBool_Check(arg),
+    "set_allow_hf32_matmul expects a bool, "
+    "but got %s",
+    THPUtils_typename(arg));
+  at_npu::native::env::setAllowHF32Matmul(arg == Py_True);
+  Py_RETURN_NONE;
+}
+
+PyObject* THNPModule_allowHF32Conv(PyObject* _unused, PyObject* noargs) {
+  if (at_npu::native::env::allowHF32Conv()) {
+    Py_RETURN_TRUE;
+  }
+  Py_RETURN_FALSE;
+}
+
+PyObject* THNPModule_setAllowHF32Conv(PyObject* _unused, PyObject* arg) {
+  THPUtils_assert(
+    PyBool_Check(arg),
+    "set_allow_hf32_conv expects a bool, "
+    "but got %s",
+    THPUtils_typename(arg));
+  at_npu::native::env::setAllowHF32Conv(arg == Py_True);
+  Py_RETURN_NONE;
 }
 
 static struct PyMethodDef THNPModule_methods[] = {
@@ -684,9 +721,16 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_enable_e2e_profiler", (PyCFunction)THNPModule_enable_e2eProfiler, METH_VARARGS, nullptr},
     {"_disable_e2e_profiler", (PyCFunction)THNPModule_disable_e2eProfiler, METH_NOARGS, nullptr},
     {"_npu_deque_tensor", (PyCFunction)THNPModule_npu_deque_tensor, METH_VARARGS, nullptr},
+<<<<<<< HEAD
     {"_npu_get_soc_version", (PyCFunction)THNPModule_npu_get_soc_version, METH_NOARGS, nullptr},
 	  {"_check_overflow_npu", (PyCFunction)THNPModule_check_overflow_npu, METH_NOARGS, nullptr},
     {"_clear_overflow_npu", (PyCFunction)THNPModule_clear_overflow_npu, METH_NOARGS, nullptr},
+=======
+    {"_get_matmul_allow_hf32", (PyCFunction)THNPModule_allowHF32Matmul, METH_VARARGS, nullptr},
+    {"_set_matmul_allow_hf32", (PyCFunction)THNPModule_setAllowHF32Matmul, METH_O, nullptr},
+    {"_get_conv_allow_hf32", (PyCFunction)THNPModule_allowHF32Conv, METH_VARARGS, nullptr},
+    {"_set_conv_allow_hf32", (PyCFunction)THNPModule_setAllowHF32Conv, METH_O, nullptr},
+>>>>>>> 384827fa (pytorch set the HF32)
     {nullptr}};
 
 PyMethodDef* THNPModule_get_methods() {

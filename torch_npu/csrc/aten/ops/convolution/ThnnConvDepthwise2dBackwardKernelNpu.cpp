@@ -46,8 +46,11 @@ void thnn_conv_depthwise2d_backward_input_out_npu(
     .Attr("strides", stridesSize)
     .Attr("pads", paddings)
     .Attr("dilations", dilations)
-    .Attr("data_format", (string)"NCHW")
-    .Run();
+    .Attr("data_format", (string)"NCHW");
+  if (at_npu::native::env::allowHF32Conv()) {
+    cmd.Attr("_allow_hf32", true);
+  }
+  cmd.Run();
 }
 
 void thnn_conv_depthwise2d_backward_weight_out_npu(
@@ -72,8 +75,11 @@ void thnn_conv_depthwise2d_backward_weight_out_npu(
       .Attr("strides", stridesSize)
       .Attr("pads", paddings)
       .Attr("dilations", dilations)
-      .Attr("data_format", (string)"NCHW")
-      .Run();
+      .Attr("data_format", (string)"NCHW");
+  if (at_npu::native::env::allowHF32Conv()) {
+    cmd.Attr("_allow_hf32", true);
+  }
+  cmd.Run();
 }
 
 tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::thnn_conv_depthwise2d_backward_out(

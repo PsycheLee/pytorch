@@ -126,8 +126,11 @@ at::Tensor &NPUNativeFunctions::mm_out(const at::Tensor &self,
       .InputWithoutContiguous(contiguousMat2)
       .Output(contiguousResult)
       .Attr("transpose_x1", isSelfT_flex)
-      .Attr("transpose_x2", isMat2T_flex)
-      .Run();
+      .Attr("transpose_x2", isMat2T_flex);
+  if (at_npu::native::env::allowHF32Matmul()) {
+    cmd.Attr("_allow_hf32", true);
+  }
+  cmd.Run();
 
   // Recover storage desc of view-transpose tensors, i.e. the inverse process of
   // set_transposed_npu_desc

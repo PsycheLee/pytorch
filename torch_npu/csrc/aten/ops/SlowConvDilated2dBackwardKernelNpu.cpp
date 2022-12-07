@@ -43,8 +43,11 @@ at::Tensor slow_conv_dilated2d_backward_input_out_npu(
       .Attr("pads", paddings)
       .Attr("dilations", dilations)
       .Attr("groups", groups)
-      .Attr("data_format", dataFormat)
-      .Run();
+      .Attr("data_format", dataFormat);
+  if (at_npu::native::env::allowHF32Conv()) {
+    cmd.Attr("_allow_hf32", true);
+  }
+  cmd.Run();
       
   return grad_input;
 }
@@ -75,8 +78,11 @@ at::Tensor slow_conv_dilated2d_backward_weight_out_npu(
       .Attr("pads", paddings)
       .Attr("dilations", dilations)
       .Attr("groups", groups)
-      .Attr("data_format", dataFormat)
-      .Run();
+      .Attr("data_format", dataFormat);
+  if (at_npu::native::env::allowHF32Conv()) {
+    cmd.Attr("_allow_hf32", true);
+  }
+  cmd.Run();
 
   return grad_weight;
 }
