@@ -90,7 +90,7 @@ at::Tensor conv2d_backward_input_out_npu(
   if (at_npu::native::env::allowHF32Conv()) {
     cmd.Attr("_allow_hf32", true);
   }
-   cmd.Run();
+  cmd.Run();
 
   return gradInput;
 }
