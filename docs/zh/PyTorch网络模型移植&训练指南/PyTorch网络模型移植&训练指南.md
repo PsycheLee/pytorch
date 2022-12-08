@@ -2085,7 +2085,9 @@ AMP功能在昇腾Pytorch1.8.1版本及以上可用，类似于Apex AMP的O1模�
 
 模型训练完成后，通过Pytorch提供的接口保存模型文件并导出ONNX模型，然后通过ATC工具将其转换为适配昇腾AI处理器的.om文件用于离线推理。
 
-本章主要介绍如何将训练好的pth文件pth.tar文件转换为ONNX模型，将ONNX模型转换为适配昇腾AI处理器的.om文件流程请参考[《推理应用开发》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/inferapplicationdev/atctool/atctool_0001.html)手册中“ATC模型转换”章节。
+本章主要介绍如何将训练好的pth文件pth.tar文件转换为ONNX模型，将ONNX模型转换为适配昇腾AI处理器的.om文件流程请参考[《推理应用开发》](https://www.hiascend.com/document/detail/zh/canncommercial/60RC1/inferapplicationdev/atctool/atctool_0001.html)手册中“ATC模型转换”章节。
+
+> ![](public_sys-resources/icon-notice.gif)在昇腾pytorch1.8及更新的版本中，npu模型在使用torch.save\(\)进行存储的时候会保存npu特有的设备信息和数据格式，以便于更好的支持断点训练，同时带来了保存的pth、pt和pth.tar扩展名文件跨平台兼容性问题，在模型固化文件用于非npu设备时需要存储成cpu格式，详情参见[《跨平台模型存储》](#跨平台保存)
 
 如果想使用Auto Tune优化功能，请参考[《开发工具》](https://www.hiascend.com/document/detail/zh/canncommercial/51RC2/troublemanagement/logreference/logreference_0001.html)手册中“Auto Tune工具”章节。
 
@@ -2097,69 +2099,69 @@ AMP功能在昇腾Pytorch1.8.1版本及以上可用，类似于Apex AMP的O1模�
 
 Pytorch在训练过程中，通常使用torch.save\(\)来保存Checkpoint文件，根据模型文件的后续用途会保存为两种格式的模型文件：
 
--   .pth或.pt扩展名的文件：用于在线推理或导出ONNX格式模型，仅保存模型参数，不保存模型结构，以便压缩文件的体积，可以用Netron等可视化工具打开，一般如[图1 .pth文件](#fig315704722610)所示。
+- .pth或.pt扩展名的文件：用于在线推理或导出ONNX格式模型，仅保存模型参数，不保存模型结构，以便压缩文件的体积，可以用Netron等可视化工具打开，一般如[图1 .pth文件](#fig315704722610)所示。
 
-    **图 1**  .pth文件<a name="fig315704722610"></a>  
-    ![](figures/pth文件.jpg "pth文件")
+  **图 1**  .pth文件<a name="fig315704722610"></a>  
+  ![](figures/pth文件.jpg "pth文件")
 
-    通过**state\_dict**来保存和加载模型，示例如下：
+  通过**state\_dict**来保存和加载模型，示例如下：
 
-    1.  保存模型。
+  1. 保存模型。
 
-        ```
-        # 创建保存路径
-        PATH = "state_dict_model.pt"
-        # 保存模型
-        torch.save(net.state_dict(), PATH)
-        ```
+     ```
+     # 创建保存路径
+     PATH = "state_dict_model.pt"
+     # 保存模型
+     torch.save(net.state_dict(), PATH)
+     ```
 
-    2.  加载模型以用于在线推理，示例如下，详情请参见[《PyTorch在线推理指南》](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.rc3/docs/zh/PyTorch%E5%9C%A8%E7%BA%BF%E6%8E%A8%E7%90%86%E6%8C%87%E5%8D%97/PyTorch%E5%9C%A8%E7%BA%BF%E6%8E%A8%E7%90%86%E6%8C%87%E5%8D%97.md)。
+  2. 加载模型以用于在线推理，示例如下，详情请参见[《PyTorch在线推理指南》](https://gitee.com/ascend/pytorch/blob/v1.8.1-3.0.rc3/docs/zh/PyTorch%E5%9C%A8%E7%BA%BF%E6%8E%A8%E7%90%86%E6%8C%87%E5%8D%97/PyTorch%E5%9C%A8%E7%BA%BF%E6%8E%A8%E7%90%86%E6%8C%87%E5%8D%97.md)。
 
-        ```
-        # 模型文件保存路径
-        PATH = "state_dict_model.pt"
-        model = TheModelClass(*args, **kwargs)
-        # 加载模型
-        model.load_state_dict(torch.load(PATH))
-        model.eval()
-        ```
+     ```
+     # 模型文件保存路径
+     PATH = "state_dict_model.pt"
+     model = TheModelClass(*args, **kwargs)
+     # 加载模型
+     model.load_state_dict(torch.load(PATH))
+     model.eval()
+     ```
 
-    >![](public_sys-resources/icon-notice.gif) **须知：** 
-    >保存.pth或.pt文件扩展名的文件时要提供模型定义文件，否则无法部署。
+  >![](public_sys-resources/icon-notice.gif) **须知：** 
+  >保存.pth或.pt文件扩展名的文件时要提供模型定义文件，否则无法部署。
 
--   .pth.tar扩展名的文件：可用于在线推理或重新加载后继续训练。保存多个组件，以字典形式保存，常见的组件包括模型和优化器的state\_dict、停止时的epoch、最新记录的训练损失以及外部的torch.nn.Embedding层等。如果仅用于部署推理模型，推荐只在.pth.tar扩展名的文件中保存权重信息即模型的state\_dict。
+- .pth.tar扩展名的文件：可用于在线推理或重新加载后继续训练。保存多个组件，以字典形式保存，常见的组件包括模型和优化器的state\_dict、停止时的epoch、最新记录的训练损失以及外部的torch.nn.Embedding层等。如果仅用于部署推理模型，推荐只在.pth.tar扩展名的文件中保存权重信息即模型的state\_dict。
 
-    保存和加载模型示例如下：
+  保存和加载模型示例如下：
 
-    1.  保存模型。
+  1. 保存模型。
 
-        ```
-        PATH = "checkpoint.pth.tar"
-        torch.save({
-            'epoch': epoch,
-            'loss': loss,
-            'state_dict': model.state_dict(),
-            'optimizer' : optimizer.state_dict(),
-            ...
-        }, PATH)
-        ```
+     ```
+     PATH = "checkpoint.pth.tar"
+     torch.save({
+         'epoch': epoch,
+         'loss': loss,
+         'state_dict': model.state_dict(),
+         'optimizer' : optimizer.state_dict(),
+         ...
+     }, PATH)
+     ```
 
-    2.  加载模型用于推理或恢复训练。
+  2. 加载模型用于推理或恢复训练。
 
-        ```
-        model = TheModelClass(*args, **kwargs)
-        optimizer = TheOptimizerClass(*args, **kwargs)
-        
-        checkpoint = torch.load(PATH)
-        model.load_state_dict(checkpoint['model_state_dict'])
-        optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
-        epoch = checkpoint['epoch']
-        loss = checkpoint['loss']
-        
-        model.eval()
-        # - or -
-        model.train()
-        ```
+     ```
+     model = TheModelClass(*args, **kwargs)
+     optimizer = TheOptimizerClass(*args, **kwargs)
+     
+     checkpoint = torch.load(PATH)
+     model.load_state_dict(checkpoint['model_state_dict'])
+     optimizer.load_state_dict(checkpoint['optimizer_state_dict'])
+     epoch = checkpoint['epoch']
+     loss = checkpoint['loss']
+     
+     model.eval()
+     # - or -
+     model.train()
+     ```
 
 
 
@@ -2211,6 +2213,7 @@ if __name__ == "__main__":
 ```
 
 >![](public_sys-resources/icon-note.gif) **说明：** 
+>
 >-   在导出ONNX模型之前，必须调用model.eval\(\) 来将dropout和batch normalization层设置为推理模式。
 >-   样例脚本中的model来自于torchvision模块中的定义，用户使用自己的模型时需自行指定。
 >-   构造输入输出需要对应训练时的输入输出，否则无法正常推理。
@@ -2255,6 +2258,17 @@ def convert():
 if __name__ == "__main__":
     convert()
 ```
+
+**跨平台模型保存**<a name =跨平台保存></a>
+
+Pytorch在训练过程中，通常使用torch.save\(\)来保存Checkpoint文件，为了支持npu训练出的模型权重或模型可以跨平台使用，需要在模型存储前将模型或tensor放在cpu上进行存储，示例如下：
+
+        # 将模型放置在cpu上
+        net = net.cpu()
+        # 创建保存路径
+        PATH = "state_dict_model.pt"
+        # 保存模型
+        torch.save(net.state_dict(), PATH)  
 
 ## 参考信息
 
@@ -2939,6 +2953,8 @@ pytorch算子在npu上运行，通过ACL接口调用底层经过优化的算子�
 
 -   **[加载权重时遇到报错“load state\_dict error.”](#加载权重时遇到报错-load-state_dict-errormd)**  
 
+-   [**在进行跨平台模型分加载时遇到报错“ModuleNotFoundError: No module name 'torch_npu'**](#在进行跨平台模型分加载时遇到报错) 
+
 
 <h4 id="cuda流同步操作报错md">cuda流同步操作报错</h4>
 
@@ -3110,6 +3126,35 @@ return result
        state_dict[key] = value
    model.load_state_dict(state_dict)
 ```
+
+<h4 id="在进行跨平台模型分加载时遇到报错">在进行跨平台模型分加载时遇到报错“ModuleNotFoundError: No module name 'torch_npu'”</h4> 
+
+**现象描述**
+
+在进行跨平台模型分加载时，调用torch.load()，遇到报错“ModuleNotFoundError: No module name 'torch_npu'
+
+**可能原因**
+
+在保存模型时，没有将模型转换为cpu模型或者保存了npu optimizer的信息。
+
+**处理方法**
+
+在npu环境中执行加载模型的代码，加载模型权重文件中的参数，后续把模型放到cpu上再进行存储，存储后的文件将不依赖torch_npu包进行解析加载
+
+        ```
+        # 模型文件保存路径
+        PATH = "state_dict_model.pt"
+        model = TheModelClass(*args, **kwargs)
+        # 加载模型
+        model.load_state_dict(torch.load(PATH))
+        
+        # 将模型放在cpu上
+        model = model.cpu()
+        # 新模型文件保存路径
+        NEW_PATH = "state_dict_model_cpu.pt"
+        # 保存可以跨平台的模型
+        torch.save(model.state_dict(), "NEW_PATH")
+        ```
 
 ### 模型分布式训练常见问题
 
