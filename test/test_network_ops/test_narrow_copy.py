@@ -45,8 +45,11 @@ class TestNarrowCopy(TestCase):
             cpu_input, npu_input = create_common_tensor(item, 1, 100)
             cpu_input = cpu_input.to(torch.float32)
             npu_input = npu_input.to(torch.float32)
-            cpu_output = self.cpu_op_exec(cpu_input,0,0,1)
-            npu_output = self.npu_op_exec(npu_input,0,0,1)
+            dim = 0
+            start = 0
+            length = 1
+            cpu_output = self.cpu_op_exec(cpu_input,dim,start,length)
+            npu_output = self.npu_op_exec(npu_input,dim,start,length)
             self.assertRtolEqual(cpu_output,npu_output)
             
     def test_narrow_copy_shape_format_fp32(self,device="npu"):
@@ -63,13 +66,13 @@ class TestNarrowCopy(TestCase):
             dim=0
             start=0
             length=1
-            cpu_output = self.cpu_op_exec(cpu_input,0,0,1)
-            npu_output = self.npu_op_exec(npu_input,0,0,1)
+            cpu_output = self.cpu_op_exec(cpu_input,dim,start,length)
+            npu_output = self.npu_op_exec(npu_input,dim,start,length)
             self.assertRtolEqual(cpu_output,npu_output)
 
     def test_narrow_copy_2d(self,device="npu"):
         cpu_input = torch.randn(2,3)
-        npu_input = cpu_input
+        npu_input = cpu_input.to("npu")
         dim = 0
         start=1
         length=1
@@ -79,7 +82,7 @@ class TestNarrowCopy(TestCase):
          
     def test_narrow_copy_3d(self,device="npu"):
         cpu_input = torch.randn(2,3,4)
-        npu_input = cpu_input
+        npu_input = cpu_input.to("npu")
         dim = 0
         start=1
         length=1
@@ -89,7 +92,7 @@ class TestNarrowCopy(TestCase):
         
     def test_narrow_copy_4d(self,device="npu"):
         cpu_input = torch.randn(2,3,4,5)
-        npu_input = cpu_input
+        npu_input = cpu_input.to("npu")
         dim = 1
         start=1
         length=1
@@ -99,7 +102,7 @@ class TestNarrowCopy(TestCase):
         
     def test_narrow_copy_5d(self,device="npu"):
         cpu_input = torch.randn(2,2,5,6,3)
-        npu_input = cpu_input
+        npu_input = cpu_input.to("npu")
         dim = 1
         start=1
         length=1
