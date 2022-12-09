@@ -18,7 +18,7 @@
 
 namespace at_npu {
 namespace native {
-at::Tensor NPUNativeFunctions::_standard_gamma(const at::Tensor self, c10::optional<at::Generator> gen_) {
+at::Tensor NPUNativeFunctions::_standard_gamma(at::Tensor self, c10::optional<at::Generator> gen_) {
   auto shape = self.size();
   auto result = OpPreparation::ApplyTensor(self);
   auto gen = at::get_generator_or_default<NPUGeneratorImpl>(gen_, at_npu::detail::getDefaultNPUGenerator());
