@@ -70,17 +70,20 @@ class TestStandardGamma(TestCase):
             torch.manual_seed(123)
             out2 = torch.multinomial(weight, num_samples, replacement)
 
-    def test_multinomial_seed(self):
+    def test_seed(self):
+        seed = torch.manual_seed(123)
         shape_format = [
-            [[np.float32, 0, 20], 0, 100, 10],
-            [[np.float32, 0, 50], 0, 100, 5],
-            [[np.float32, 0, (5, 20)], 0, 100, 10],
-            [[np.float32, 0, (5, 50)], 0, 100, 5]
+            [[np.float32, 0, 20], seed],
+            [[np.float32, 0, 50], seed],
+            [[np.float32, 0, (5, 20)], seed],
+            [[np.float32, 0, (5, 50)], seed]
         ]
 
         for item in shape_format:
             cpu_input1, npu_input1 = create_common_tensor(item[0], 0.1, 100)
-            self.sample_seed(npu_input1, item[3])
+            out1 = torch._standard_gamma(cpu_input1, item[1])
+            out2 = torch._standard_gamma(npu_input1, item[1])
+            self.assertRtolEqual(out1.cpu(), out2.cpu())
 
 
 if __name__ == "__main__":
