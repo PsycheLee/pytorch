@@ -18,8 +18,8 @@
 namespace at_npu {
 namespace native {
 at::Tensor NPUNativeFunctions::_standard_gamma_grad(
-    const at::Tensor& self,
-    const at::Tensor& output) {
+    at::Tensor& self,
+    at::Tensor& output) {
   auto result = OpPreparation::ApplyTensor(self);
   OpCommand cmd;
   cmd.Name("RandomGammaGrad")
