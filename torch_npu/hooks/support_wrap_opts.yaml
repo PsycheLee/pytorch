@@ -328,7 +328,6 @@ tensor:
   - geometric_
   - geqrf
   - ger
-  - get_device
   - greater
   - greater_
   - gt
@@ -887,7 +886,6 @@ torch:
   - nuclear_norm
   - ones_like
   - pairwise_distance
-  - ones
   - pdist
   - pinverse
   - pixel_shuffle
