@@ -131,6 +131,7 @@ def apply_class_patches():
     add_dataloader_method()
     wrap_dtype_for_hccl()
     add_fx_methods()
+    add_checkpoint_methods()
 
 
 # Apply monkey-patches.
