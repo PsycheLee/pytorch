@@ -21,7 +21,7 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor& _sample_dirichlet_npu(const at::Tensor& self, at::Tensor& result, c10::optional<at::Generator> gen) {
+at::Tensor& _sample_dirichlet_npu(const at::Tensor& self, c10::optional<at::Generator> gen, at::Tensor& result) {
   auto gen_ = at::get_generator_or_default<NPUGeneratorImpl>(gen, at_npu::detail::getDefaultNPUGenerator());
   auto seed = gen_->current_seed();
   OpCommand cmd;
@@ -36,7 +36,7 @@ at::Tensor& _sample_dirichlet_npu(const at::Tensor& self, at::Tensor& result, c1
 
 at::Tensor NPUNativeFunctions::_sample_dirichlet(const at::Tensor& self, c10::optional<at::Generator> gen) {
   at::Tensor result =  OpPreparation::ApplyTensor(self);
-  _sample_dirichlet_npu(self, result, gen);
+  _sample_dirichlet_npu(self, gen, result);
 
   return result;
 }
