@@ -42,12 +42,12 @@
 #include "torch_npu/csrc/profiler/e2e_profiler.h"
 #include "torch_npu/csrc/framework/graph/execute/GraphExecutor.h"
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 #include "torch_npu/csrc/utils/LazyInit.h"
 #include "torch_npu/csrc/npu/Module.h"
 #include "torch_npu/csrc/framework/graph/util/TdtChannelForPrint.h"
 #include "torch_npu/csrc/utils/OverflowUtil.h"
-
 
 struct NPUDeviceProp {
   std::string name;
@@ -112,7 +112,7 @@ static PyObject* THNPModule_initExtension(PyObject* self, PyObject* noargs) {
   };
   auto num_npus = c10_npu::device_count();
   auto default_npu_generators = PyTuple_New(static_cast<Py_ssize_t>(num_npus));
-  for(int i = 0; i < num_npus; i++) {
+  for (int i = 0; i < num_npus; i++) {
     auto gen = at_npu::detail::getDefaultNPUGenerator(i);
     auto cast_gen = (THPGenerator*)THPGenerator_initDefaultGenerator(gen);
     // This reference is meant to be given away, so no need to incref here.
@@ -150,8 +150,8 @@ PyObject* THNPModule_setDevice_wrap(PyObject* self, PyObject* arg) {
 
   int pre_device = 0;
   auto ret = aclrtGetDevice(&pre_device);
-  if (ret != ACL_ERROR_NONE){
-      C10_NPU_CHECK(aclrtSetDevice(device));
+  if (ret != ACL_ERROR_NONE) {
+    C10_NPU_CHECK(aclrtSetDevice(device));
   } else if (pre_device != device) {
       c10_npu::NpuSysCtrl::GetInstance().ExchangeDevice(pre_device, device);
   }
@@ -271,16 +271,14 @@ PyObject* THNPModule_is_graph_mode_wrap(PyObject* self, PyObject* noargs) {
   END_HANDLE_TH_ERRORS
 }
 
-PyObject * THNPModule_emptyCache(PyObject *_unused, PyObject *noargs)
-{
+PyObject * THNPModule_emptyCache(PyObject *_unused, PyObject *noargs) {
   HANDLE_TH_ERRORS
   c10_npu::NPUCachingAllocator::emptyCache();
   END_HANDLE_TH_ERRORS
   Py_RETURN_NONE;
 }
 
-PyObject * THNPModule_memoryStats(PyObject *_unused, PyObject *arg)
-{
+PyObject * THNPModule_memoryStats(PyObject *_unused, PyObject *arg) {
   HANDLE_TH_ERRORS
   THPUtils_assert(THPUtils_checkLong(arg), "invalid argument to memory_allocated");
   const int device = (int) THPUtils_unpackLong(arg);
@@ -329,8 +327,7 @@ PyObject * THNPModule_memoryStats(PyObject *_unused, PyObject *arg)
   END_HANDLE_TH_ERRORS
 }
 
-PyObject * THNPModule_resetAccumulatedMemoryStats(PyObject *_unused, PyObject *arg)
-{
+PyObject * THNPModule_resetAccumulatedMemoryStats(PyObject *_unused, PyObject *arg) {
   HANDLE_TH_ERRORS
   THPUtils_assert(THPUtils_checkLong(arg), "invalid argument to reset_accumulated_memory_stats");
   const int device = (int) THPUtils_unpackLong(arg);
@@ -339,8 +336,7 @@ PyObject * THNPModule_resetAccumulatedMemoryStats(PyObject *_unused, PyObject *a
   Py_RETURN_NONE;
 }
 
-PyObject * THNPModule_resetPeakMemoryStats(PyObject *_unused, PyObject *arg)
-{
+PyObject * THNPModule_resetPeakMemoryStats(PyObject *_unused, PyObject *arg) {
   HANDLE_TH_ERRORS
   THPUtils_assert(THPUtils_checkLong(arg), "invalid argument to reset_peak_memory_stats");
   const int device = (int) THPUtils_unpackLong(arg);
@@ -349,8 +345,7 @@ PyObject * THNPModule_resetPeakMemoryStats(PyObject *_unused, PyObject *arg)
   Py_RETURN_NONE;
 }
 
-PyObject * THNPModule_memorySnapshot(PyObject *_unused, PyObject *noargs)
-{
+PyObject * THNPModule_memorySnapshot(PyObject *_unused, PyObject *noargs) {
   HANDLE_TH_ERRORS
 
   using c10_npu::NPUCachingAllocator::SegmentInfo;
@@ -416,15 +411,15 @@ PyObject * THNPModule_npuCachingAllocator_raw_delete(PyObject *_unused, PyObject
   END_HANDLE_TH_ERRORS
 }
 
-// We need to ensure that as long as a thread will NEVER loose the GIL as long as
-// it holds the NPU mutex. Otherwise another thread might be scheduled and try to
-// e.g. allocate a new tensor which will cause a deadlock. It's enough to have a
-// single global, because it can be only set once (npuMutex is not recursive)
-// by the thread that owns the mutex (obviously there can be only one such thread).
+// We need to ensure that as long as a thread will NEVER loose the GIL as long
+// as it holds the NPU mutex. Otherwise another thread might be scheduled and
+// try to e.g. allocate a new tensor which will cause a deadlock. It's enough to
+// have a single global, because it can be only set once (npuMutex is not
+// recursive) by the thread that owns the mutex (obviously there can be only one
+// such thread).
 static PyGILState_STATE npuMutexGILState;
 
-PyObject * THNPModule_npuLockMutex(PyObject *module, PyObject *noargs)
-{
+PyObject * THNPModule_npuLockMutex(PyObject *module, PyObject *noargs) {
   auto mutex = c10_npu::NPUCachingAllocator::getFreeMutex();
   // This has to be a busy loop because we **absolutely need to** hold the GIL
   // or it's a recipe for a deadlock otherwise (if we let other Python threads
@@ -444,8 +439,7 @@ PyObject * THNPModule_npuLockMutex(PyObject *module, PyObject *noargs)
   Py_RETURN_NONE;
 }
 
-PyObject * THNPModule_npuUnlockMutex(PyObject *module, PyObject *noargs)
-{
+PyObject * THNPModule_npuUnlockMutex(PyObject *module, PyObject *noargs) {
   auto mutex = c10_npu::NPUCachingAllocator::getFreeMutex();
   PyGILState_Release(npuMutexGILState);
   mutex->unlock();
@@ -521,7 +515,7 @@ PyObject* THNPModule_prof_start(PyObject* self, PyObject* args) {
 
   PyObject *value_1 = nullptr;
   PyObject *value_2 = nullptr;
-  if(!PyArg_ParseTuple(args, "OO", &value_1, &value_2)) {
+  if (!PyArg_ParseTuple(args, "OO", &value_1, &value_2)) {
     throw torch::TypeError("prof_start npu_event type or aicore_metrics set error.");
   }
   uint64_t npu_event = THPUtils_unpackLong(value_1);
@@ -606,25 +600,25 @@ PyObject* THNPModule_set_run_yet_variable_to_false_wrap(
   END_HANDLE_TH_ERRORS
 }
 
-PyObject* THNPModule_check_overflow_npu(
-    PyObject* self,
-    PyObject* noargs) {
+PyObject* THNPModule_npu_get_soc_version(PyObject* self, PyObject* noargs) {
   HANDLE_TH_ERRORS
-  auto has_overflow=torch_npu::utils::OverflowUtil::GetInstance()->CheckOverflowNpu();
-  if (has_overflow)
-  {
+  return PyLong_FromLong(static_cast<long>(c10_npu::GetSocVersion()));
+  END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_check_overflow_npu(PyObject* self, PyObject* noargs) {
+  HANDLE_TH_ERRORS
+  auto has_overflow =
+      torch_npu::utils::OverflowUtil::GetInstance()->CheckOverflowNpu();
+  if (has_overflow) {
     Py_RETURN_TRUE;
-  }
-  else
-  {
+  } else {
     Py_RETURN_FALSE;
   }
   END_HANDLE_TH_ERRORS
 }
 
-PyObject* THNPModule_clear_overflow_npu(
-    PyObject* self,
-    PyObject* noargs) {
+PyObject* THNPModule_clear_overflow_npu(PyObject* self, PyObject* noargs) {
   HANDLE_TH_ERRORS
   torch_npu::utils::OverflowUtil::GetInstance()->ClearOverflowNpu();
   Py_RETURN_NONE;
@@ -664,6 +658,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_enable_e2e_profiler", (PyCFunction)THNPModule_enable_e2eProfiler, METH_VARARGS, nullptr},
     {"_disable_e2e_profiler", (PyCFunction)THNPModule_disable_e2eProfiler, METH_NOARGS, nullptr},
     {"_npu_deque_tensor", (PyCFunction)THNPModule_npu_deque_tensor, METH_VARARGS, nullptr},
+    {"_npu_get_soc_version", (PyCFunction)THNPModule_npu_get_soc_version, METH_NOARGS, nullptr},
     {"_check_overflow_npu", (PyCFunction)THNPModule_check_overflow_npu, METH_NOARGS, nullptr},
     {"_clear_overflow_npu", (PyCFunction)THNPModule_clear_overflow_npu, METH_NOARGS, nullptr},
     {nullptr}};
