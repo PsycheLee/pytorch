@@ -39,8 +39,11 @@ at::Tensor& baddbmm_nocheck(
      .Input(tensor2) 
      .Output(BatchMatMulTensor)
      .Attr("adj_x1", isSelfT)
-     .Attr("adj_x2", isMat2T)
-     .Run();
+     .Attr("adj_x2", isMat2T);
+  if (at_npu::native::env::allowHF32Matmul()) {
+    cmd.Attr("_allow_hf32", true);
+  }
+  cmd.Run();
 
   at::Tensor alphaMulTensor = NPUNativeFunctions::mul(BatchMatMulTensor, alpha);
   at::Tensor betaMulTensor = NPUNativeFunctions::mul(self, beta);

@@ -57,8 +57,11 @@ at::Tensor& conv_transpose2d_out_npu(
       .Attr("strides", stridesSize)
       .Attr("dilations", dilations)
       .Attr("groups", groups)
-      .Attr("data_format", dataFormat)
-      .Run();
+      .Attr("data_format", dataFormat);
+  if (at_npu::native::env::allowHF32Conv()) {
+    cmd.Attr("_allow_hf32", true);
+  }
+  cmd.Run();
 
   return result;
 }

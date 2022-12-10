@@ -36,6 +36,7 @@ __all__ = [
 ]
 
 import torch
+import torch_npu
 
 from .device import __device__ as native_device
 from .device import __npu_device__ as npu_device
@@ -63,3 +64,28 @@ from .npu_frontend_enhance import (set_option, set_aoe, profile, prof_init,
             profileConfig, set_compile_mode, set_mm_bmm_format_nd, get_mm_bmm_format_nd, is_jit_compile_false)
 
 torch.optim.Optimizer._hook_for_profile = profiler._hook_for_profile
+
+class allowHF32Matmul:
+    def __getattr__(self, name):
+        if name == "allow_hf32":
+            return torch_npu._C._get_matmul_allow_hf32()
+        raise AssertionError("Unknow attribute " + name)
+
+    def __setattr__(self, name, value):
+        if name == "allow_hf32":
+            return torch_npu._C._set_matmul_allow_hf32(value)
+        raise AssertionError("Unknow attribute " + name)
+
+class allowHF32Conv:
+    def __getattr__(self, name):
+        if name == "allow_hf32":
+            return torch_npu._C._get_conv_allow_hf32()
+        raise AssertionError("Unknow attribute " + name)
+
+    def __setattr__(self, name, value):
+        if name == "allow_hf32":
+            return torch_npu._C._set_conv_allow_hf32(value)
+        raise AssertionError("Unknow attribute " + name)
+
+matmul = allowHF32Matmul()
+conv = allowHF32Conv()
