@@ -27,8 +27,8 @@ namespace at_npu {
 namespace native {
 namespace env {
 
-bool allow_hf32_matmul = true;
-bool allow_hf32_conv = true;
+static bool allow_hf32_matmul = true;
+static bool allow_hf32_conv = true;
 
 void ValidPathCheck(const std::string& file_path) {
   char abs_path[PATH_MAX] = {'\0'};
@@ -125,7 +125,7 @@ REGISTER_OPTION_HOOK(profiling, [](const std::string &val) {
 REGISTER_OPTION(MM_BMM_ND_ENABLE)
 REGISTER_OPTION_BOOL_FUNCTION_UNIQ(CheckMmBmmNDDisable, MM_BMM_ND_ENABLE, "enable", "disable")
 
-bool allowHF32Matmul() {
+const bool allowHF32Matmul() {
   return allow_hf32_matmul;
 }
 
@@ -133,7 +133,7 @@ void setAllowHF32Matmul(bool b) {
   allow_hf32_matmul = b;
 }
 
-bool allowHF32Conv() {
+const bool allowHF32Conv() {
   return allow_hf32_conv;
 }
 
