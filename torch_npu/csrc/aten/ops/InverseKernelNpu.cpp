@@ -26,10 +26,10 @@ at::Tensor& inverse_out_npu_nocheck(
   at::Tensor selfCast = self;
   at::Tensor resultCast = result;
   if(self.scalar_type() == at::kHalf) {
-    selfCast = NPUNativeFunctions::npu_dtype_cast(self, at::kFloat);
+    selfCast = self.to(at::kFloat);
   }
   if(result.scalar_type() == at::kHalf) {
-    resultCast = NPUNativeFunctions::npu_dtype_cast(resultCast, at::kFloat);
+    resultCast = resultCast.to(at::kFloat);
   }
   OpCommand cmd;
   cmd.Name("MatrixInverse")
