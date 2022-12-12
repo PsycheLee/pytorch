@@ -89,20 +89,10 @@ $$
 ## **快速上手样例参考**
 相关函数导入
 ```python
-from torch_npu.hooks import set_dump_path, seed_all, register_hook, wrap_acc_cmp_hook
+from torch_npu.hooks import set_dump_path, register_hook, wrap_acc_cmp_hook
 from torch_npu.hooks.tools import compare
 ```
 相关函数说明：
-```python
-seed_all(seed=1234)->None
-功能:
-    设置随机数种子, 固定网络初始化中的随机数
-参数:
-    seed: 随机数种子
-例子:
-    >>>seed_all()
-    >>>seed_all(1234)
-```
 ```python
 set_dump_path(fpath=None)->None
 功能:
@@ -121,9 +111,10 @@ register_hook(model, hook, **kwargs)->None
     model: 需要dump数据的网络模型
     hook: 需要注册的函数, 精度比对工具使用wrap_acc_cmp_hook函数
     sample:是否使用数据采样方式dump数据, 默认为True
+    seed: 设置随机数种子, 固定网络初始化中的随机数, 默认为1234
 例子:
     >>>register_hook(model, wrap_acc_cmp_hook)
-    >>>register_hook(model, wrap_acc_cmp_hook, sample=False)
+    >>>register_hook(model, wrap_acc_cmp_hook, sample=False, seed=12343)
     >>>register_hook(model, wrap_acc_cmp_hook, sample=True)
 ```
 ```python
@@ -147,7 +138,7 @@ import os
 import torch
 import torch.nn as nn
 
-from torch_npu.hooks import set_dump_path, seed_all, register_hook, wrap_acc_cmp_hook
+from torch_npu.hooks import set_dump_path, register_hook, wrap_acc_cmp_hook
 from torch_npu.hooks.tools import compare
 
 
@@ -169,7 +160,6 @@ class ModuleOP(nn.Module):
 module = ModuleOP()
 # 对模型注入forwar和backward的hooks，采样功能默认开启，如需关闭，请使用register_hook(model_cpu, wrap_acc_cmp_hook, sample=False)
 register_hook(model_cpu, wrap_acc_cmp_hook) 
-seed_all()
 x = torch.randn(2, 2)
 
 # cpu上计算，dump数据
@@ -200,7 +190,7 @@ import torch
 import torch.nn as nn
 from torchvision import models, datasets, transforms
 
-from torch_npu.hooks import set_dump_path, seed_all, register_hook, wrap_acc_cmp_hook
+from torch_npu.hooks import set_dump_path, register_hook, wrap_acc_cmp_hook
 from torch_npu.hooks.tools import compare
 
 
@@ -210,7 +200,6 @@ model_cpu.eval()
 model_npu = copy.deepcopy(model_cpu)
 model_npu.eval()
 
-seed_all()
 # 对该计算进行hook注入和数据dump，采样功能默认开启，如需关闭，请使用register_hook(model_cpu, wrap_acc_cmp_hook, sample=False)
 register_hook(model_cpu, wrap_acc_cmp_hook)
 register_hook(model_npu, wrap_acc_cmp_hook)

@@ -21,6 +21,7 @@ import numpy as np
 import torch
 
 from . import wrap_tensor, wrap_torch, wrap_functional
+from .module import HOOKModule
 
 
 def initialize_hook(hook):
@@ -43,12 +44,15 @@ def initialize_hook(hook):
 
 def register_hook(model, hook, **kwargs):
     assert hasattr(model, "named_modules"), "Please register hooks to nn.Module."
-
+    
+    seed = kwargs.get('seed', 1234)
     sample = kwargs.get('sample', True)
+    seed_all(seed)
     hook = functools.partial(hook, sample=sample)
     initialize_hook(hook)
+
     for _, module in model.named_modules():
-        if not hasattr(module, "named_modules") or len(list(module.named_modules())) > 1:
+        if not isinstance(module, HOOKModule):
             continue
 
         prefix = "Module_" + module.__class__.__name__ + "_"
