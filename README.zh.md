@@ -1,31 +1,25 @@
-# AscendPyTorch
+
+
+<h1>AscendPyTorch导航栏</h1>
+<nav><a href="https://www.hiascend.com/document/detail/zh/canncommercial/60RC1/overview/index.html">CANN 商用版</a> |
+<a href="https://www.hiascend.com/document/detail/zh/CANNCommunityEdition/600alpha005/overview/index.html">CANN 社区版</a> |
+<a href="https://www.hiascend.com/zh/software/modelzoo">Modelzoo 模型</a><br></nav><br>
+
+<div id="install" >PyTorch安装指导 <a href="https://www.hiascend.com/document/detail/zh/canncommercial/60RC1/envdeployment/instg/instg_000035.html"><button>点击跳转</button></a><br></div>
+
+<div id="train" >PyTorch迁移训练与调优指导 <a href="https://www.hiascend.com/document/detail/zh/canncommercial/60RC1/modeldevpt/ptmigr/ptmigr_0001.html"><button>点击跳转</button></a><br></div>
+
+<div id="infer" >PyTorch在线推理指导 <a href="https://www.hiascend.com/document/detail/zh/canncommercial/60RC1/modeldevpt/ptonlineinfer/ptonlineinfer_000001.html"><button>点击跳转</button></a><br></div>
+
+<div id="op" >PyTorch算子适配指导 <a href="https://www.hiascend.com/document/detail/zh/canncommercial/60RC1/operatordev/operatordevg/atlasopdev_10_0081.html"><button>点击跳转</button></a><br></div>
+
+<div id="api" >PyTorch API接口参考 <a href="https://www.hiascend.com/document/detail/zh/canncommercial/60RC1/oplist/fwoperator/fwoperatorlist_0301.html"><button>点击跳转</button></a></div>
+
+
+
 <h2 id="简介md">简介</h2>
 
 本项目开发了PyTorch Adapter插件，用于昇腾适配PyTorch框架，为使用PyTorch框架的开发者提供昇腾AI处理器的超强算力。用户在准备相关环境进行基于PyTorch框架模型的开发、运行时，可以选择在服务器中手动编译相关模块。
-
-<h2 id="md">前提条件</h2>
-
-- 需完成CANN开发或运行环境的安装，具体操作请参考《CANN 软件安装指南》。
-- Python支持版本为3.7.5、3.8、3.9。
-
-# 系统依赖库
-
-## CentOS & EulerOS
-
-yum install -y  patch zlib-devel libffi-devel openssl-devel libjpeg-turbo-devel gcc-c++ sqlite-devel dos2unix openblas git dos2unix
-
-yum install -y gcc==7.3.0 cmake==3.12.0
-
-## Ubuntu
-
-apt-get install -y patch g++ make build-essential libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev wget curl llvm libncurses5-dev libncursesw5-dev xz-utils tk-dev libffi-dev liblzma-dev m4 dos2unix libopenblas-dev git dos2unix
-
-apt-get install -y gcc==7.3.0 cmake==3.12.0
-
-
-
->![](figures/icon-note.gif) **说明：** 
->若安装gcc与cmake依赖命令报错，请参考FAQ使用源码安装。
 
 
 
@@ -43,123 +37,7 @@ apt-get install -y gcc==7.3.0 cmake==3.12.0
 | 3.0.rc3 | CANN 6.0.RC1 | 1.8.1.rc3 | v1.8.1-3.0.rc3 | 22.0.RC3-1.8.1 |
 | 3.0.rc3 | CANN 6.0.RC1 | 1.11.0.rc1 | v1.11.0-3.0.rc3 | \ |
 
-# 安装方式
 
-## 安装PyTorch依赖环境
-
-如果使用非root用户安装，用户需要在本步骤的每句命令后加**--user**，示例如：pip3 install pyyaml --user。
-
-```sh
-pip3 install pyyaml
-pip3 install wheel
-```
-
-## 编译安装PyTorch和昇腾插件
-
-首先安装官方torch包，然后编译安装插件。
-
-```sh
-#x86_64
-pip3 install torch==1.8.1+cpu #若使用pip命令安装cpu版本PyTorch报错，请手动下载whl包安装，下载地址：（https://download.pytorch.org/whl/torch）
-
-#aarch64（推荐使用镜像）
-可在docker中使用AscendHub镜像仓库提供的基于PyTorch版本制作的基础镜像，包含训练、转换和推理等功能。
-#镜像仓库地址：（https://ascendhub.huawei.com/#/detail/pytorch-modelzoo）
-#社区未提供arm架构cpu安装包，如需尝试编译安装PyTorch框架，可参见FAQ第一条，使用源码编译安装pytorch。
-```
-
-编译生成pytorch插件的二进制安装包。
-
-```
-# 下载master分支代码，进入插件根目录
-git clone -b master https://gitee.com/ascend/pytorch.git 
-cd pytorch    
-# 指定python版本编包方式：
-bash ci/build.sh --python=3.7
-# 或
-bash ci/build.sh --python=3.8
-# 或
-bash ci/build.sh --python=3.9
-```
-
-然后安装pytorch/dist下生成的插件torch_npu包，{arch}为架构名称。
-
-```
-pip3 install --upgrade dist/torch_npu-1.8.1rc2-cp37-cp37m-linux_{arch}.whl
-```
-
-下载torchvision。
-```
-pip3 install torchvision==0.9.1
-```
-
-# 运行
-
-## 运行环境变量
-
-在当前仓库根目录中执行设置环境变量脚本
-
-```
-source env.sh
-```
-
-
-## 自定义环境变量
-
-可选的环境变量可能会对运行的模型产生影响:
-
-```
-export COMBINED_ENABLE=1 # 非连续转连续二级推导优化，可选，开启设置为1。当模型中有大量AsStrided高耗时算子被调用时，可以尝试开启此优化以获得潜在的device执行效率的提升。
-export ACL_DUMP_DATA=1 # 算子数据dump功能，调试时使用，可选，开启设置为1
-```
-
-**表 1**  环境变量说明
-<a name="zh-cn_topic_0000001152616261_table42017516135"></a>
-
-<table><thead align="left"><tr id="zh-cn_topic_0000001152616261_row16198951191317"><th class="cellrowborder" valign="top" width="55.48%" id="mcps1.2.3.1.1"><p id="zh-cn_topic_0000001152616261_p51981251161315"><a name="zh-cn_topic_0000001152616261_p51981251161315"></a><a name="zh-cn_topic_0000001152616261_p51981251161315"></a>配置项</p>
-</th>
-<th class="cellrowborder" valign="top" width="44.519999999999996%" id="mcps1.2.3.1.2"><p id="zh-cn_topic_0000001152616261_p9198135114133"><a name="zh-cn_topic_0000001152616261_p9198135114133"></a><a name="zh-cn_topic_0000001152616261_p9198135114133"></a>说明</p>
-<tr id="row78312162301"><td class="cellrowborder" valign="top" width="55.48%" headers="mcps1.2.3.1.1 "><p id="p1832171673019"><a name="p1832171673019"></a><a name="p1832171673019"></a>COMBINED_ENABLE</p>
-</td>
-<td class="cellrowborder" valign="top" width="44.519999999999996%" headers="mcps1.2.3.1.2 "><p id="p583261643014"><a name="p583261643014"></a><a name="p583261643014"></a>（可选）非连续转连续二级推导优化，开启设置为1。当模型中有大量AsStrided高耗时算子被调用时，可以尝试开启此优化以获得潜在的device执行效率的提升。但是Host下发性能存在下降风险。</p>
-</td>
-</tr>
-<tr id="row183041355123411"><td class="cellrowborder" valign="top" width="55.48%" headers="mcps1.2.3.1.1 "><p id="p730435533415"><a name="p730435533415"></a><a name="p730435533415"></a>ACL_DUMP_DATA</p>
-</td>
-<td class="cellrowborder" valign="top" width="44.519999999999996%" headers="mcps1.2.3.1.2 "><p id="p16304105533412"><a name="p16304105533412"></a><a name="p16304105533412"></a>（可选）算子数据dump功能，调试时使用，开启设置为1。</p>
-</td>
-</tr>
-</tbody>
-</table>
-
-
-
-
-## 执行单元测试脚本
-
-验证运行, 输出结果OK
-
-```shell
-cd test/test_network_ops/
-python3 test_div.py
-```
-
-# 安装混合精度模块（可选）
-
-AscendPyTorch1.8.1集成了AMP模块，也可用于混合精度训练等应用场景，与Apex模块的区别如下，请用户根据功能需要选择使用，若需安装Apex模块请参考相关[README文档](https://gitee.com/ascend/apex)进行编译安装Apex模块。
-
-- AMP
-  - 动态loss scale：动态计算loss scale的值并判断是否溢出。
-  - 不支持tensor融合功能。
-
-- APEX
-
-  - O1配置模式：Conv，Matmul等使用float16精度计算，其他如softmax、BN使用float32精度。
-  - O2配置模式：除BN使用float32精度外，其他部分使用float16精度。
-  - 静态loss scale：静态设置参数确保混合精度训练收敛。
-  - 动态loss scale：动态计算loss scale的值并判断是否溢出。
-
-  
 
 
 # 文档
