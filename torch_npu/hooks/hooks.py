@@ -13,8 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import json
 import os
+import json
 import stat
 
 import torch
@@ -45,37 +45,57 @@ def get_dump_path():
     return os.environ.get("DUMP_PATH")
 
 
-def dump_tensor(x, prefix=""):
+def dump_tensor(x, prefix="", sample=True):
     if "DUMP_PATH" not in os.environ:
         return
 
-    f = os.fdopen(os.open(get_dump_path(), os.O_RDWR|os.O_CREAT, stat.S_IWUSR|stat.S_IRUSR), "a")
     if isinstance(x, (tuple, list)) and x:
         for i, item in enumerate(x):
-            dump_tensor(item, prefix="{}.{}".format(prefix, i))
+            dump_tensor(item, prefix="{}.{}".format(prefix, i), sample=sample)
     elif isinstance(x, torch.Tensor):
-        list_tensor = x.contiguous().view(-1).cpu().detach().float().numpy().tolist()
-        json.dump([prefix, list_tensor, str(x.dtype), tuple(x.shape)], f)
-        f.write('\n')
-    f.close()
+        if len(x.shape) == 0 or not x.is_floating_point():
+            return
+
+        if hasattr(dump_tensor, "call_number"):
+            dump_tensor.call_number = dump_tensor.call_number + 1
+        else:
+            dump_tensor.call_number = 0
+        prefix = f"{dump_tensor.call_number}_{prefix}"
+        with os.fdopen(os.open(get_dump_path(), os.O_RDWR|os.O_CREAT, stat.S_IWUSR|stat.S_IRUSR), "a") as f:
+            if sample:
+                tensor_max = torch._C._VariableFunctionsClass.max(x).cpu().detach().float().numpy().tolist()
+                tensor_min = torch._C._VariableFunctionsClass.min(x).cpu().detach().float().numpy().tolist()
+                tensor_mean = torch._C._VariableFunctionsClass.mean(x).cpu().detach().float().numpy().tolist()
+                save_tensor = x.contiguous().view(-1)[:10].cpu().detach().float().numpy().tolist() + [
+                    tensor_max, tensor_min, tensor_mean
+                ]
+            else:
+                save_tensor = x.contiguous().view(-1).cpu().detach().float().numpy().tolist()
+            json.dump([prefix, save_tensor, str(x.dtype), tuple(x.shape)], f)
+            f.write('\n')
 
 
-def wrap_acc_cmp_hook(name):
+def wrap_acc_cmp_hook(name, **kwargs):
+
+    sample = kwargs.get('sample', True)
 
     def acc_cmp_hook(module, in_feat, out_feat):
         name_template = f"{name}" + "_{}"
-        dump_tensor(in_feat, name_template.format("input"))
-        dump_tensor(out_feat, name_template.format("output"))
+        dump_tensor(in_feat, name_template.format("input"), sample)
+        dump_tensor(out_feat, name_template.format("output"), sample)
 
     return acc_cmp_hook
 
 
-def wrap_checkoverflow_hook(name):
+def wrap_checkoverflow_hook(name, **kwargs):
 
     def checkoverflow_hook(module, in_feat, out_feat):
         module_name = name
         module.has_overflow = torch_npu._C._check_overflow_npu()
         if module.has_overflow:
+            name_template = f"{name}" + "_{}"
+            dump_tensor(in_feat, name_template.format("input"), False)
+            dump_tensor(out_feat, name_template.format("output"), False)
             raise ValueError("[check overflow]:module name :'{}' is overflow!".format(module_name))
 
     return checkoverflow_hook
