@@ -33,8 +33,8 @@ bool CheckMmBmmNDDisable();
   set the HF32 for Matmul and Conv.
   */
 const bool allowHF32Matmul();
-void setAllowHF32Matmul(bool);
 const bool allowHF32Conv();
+void setAllowHF32Matmul(bool);
 void setAllowHF32Conv(bool);
 } // namespace env
 } // namespace native
