@@ -14,8 +14,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef __PLUGIN_NATIVE_UTILS_fUZZY_BLACKLIST__
-#define __PLUGIN_NATIVE_UTILS_fUZZY_BLACKLIST__
+#ifndef __PLUGIN_NATIVE_UTILS_JITCOMPILE_BLACKLIST__
+#define __PLUGIN_NATIVE_UTILS_JITCOMPILE_BLACKLIST__
 
 #include <string>
 #include <set>
@@ -26,15 +26,15 @@ using std::vector;
 namespace at_npu {
 namespace native {
 
-class FuzzyCompileBlacklist {
+class jitCompileBlacklist {
 public:
-  static FuzzyCompileBlacklist& GetInstance();
+  static jitCompileBlacklist& GetInstance();
   void RegisterBlacklist(const std::string& blacklist);
   bool IsInBlacklist(const std::string& opName) const;
   void DisplayBlacklist() const;
-  ~FuzzyCompileBlacklist() = default;
+  ~jitCompileBlacklist() = default;
 private:
-  FuzzyCompileBlacklist() {}
+  jitCompileBlacklist() {}
   std::set<std::string> black_list_;
 };
 

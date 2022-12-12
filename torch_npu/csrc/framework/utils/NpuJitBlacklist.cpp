@@ -20,7 +20,7 @@
 #include "torch_npu/csrc/core/npu/npu_log.h"
 
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
-#include "torch_npu/csrc/framework/utils/NpuFuzzyBlacklist.h"
+#include "torch_npu/csrc/framework/utils/NpuJitBlacklist.h"
 
 using std::string;
 using std::vector;
@@ -30,13 +30,13 @@ namespace at_npu
   namespace native
   {
 
-    FuzzyCompileBlacklist &FuzzyCompileBlacklist::GetInstance()
+    jitCompileBlacklist &jitCompileBlacklist::GetInstance()
     {
-      static FuzzyCompileBlacklist fuzzy_black_list;
-      return fuzzy_black_list;
+      static jitCompileBlacklist jit_black_list;
+      return jit_black_list;
     }
 
-    void FuzzyCompileBlacklist::RegisterBlacklist(const std::string &blacklist)
+    void jitCompileBlacklist::RegisterBlacklist(const std::string &blacklist)
     {
       if (blacklist.size() <= 0)
       {
@@ -64,7 +64,7 @@ namespace at_npu
       return;
     }
 
-    bool FuzzyCompileBlacklist::IsInBlacklist(const std::string &opName) const
+    bool jitCompileBlacklist::IsInBlacklist(const std::string &opName) const
     {
       if (black_list_.find(opName) != black_list_.end())
       {
@@ -73,13 +73,13 @@ namespace at_npu
       return false;
     }
 
-    void FuzzyCompileBlacklist::DisplayBlacklist() const
+    void jitCompileBlacklist::DisplayBlacklist() const
     {
       if (black_list_.size() > 0)
       {
         for (auto &iter : black_list_)
         {
-          NPU_LOGI("check op [%s] is in fuzzy compile blacklist, use default compile", iter.c_str());
+          NPU_LOGI("check op [%s] is in jitcompile blacklist, use default compile", iter.c_str());
         }
       }
       return;
