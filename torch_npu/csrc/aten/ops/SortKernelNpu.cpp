@@ -70,7 +70,7 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::sort_out(
   }
   
   // indices dtype transform Int64
-  indices = NPUNativeFunctions::npu_dtype_cast(indices, at::kLong);
+  indices = indices.to(at::kLong);
   
   return std::tie(values, indices);
 }

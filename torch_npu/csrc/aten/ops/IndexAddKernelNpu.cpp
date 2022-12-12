@@ -31,7 +31,7 @@ at::Tensor& index_add_out_npu(
     const at::Scalar& alpha) {
   at::Tensor indices = index;
   if (index.scalar_type() != at::ScalarType::Int) {
-    indices = NPUNativeFunctions::npu_dtype_cast(index, at::kInt);
+    indices = index.to(at::kInt);
   }
   if (index.dim() == 0) {
     indices.unsqueeze_(0);
