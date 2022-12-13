@@ -17,6 +17,7 @@
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 
 namespace at_npu {
 namespace native {
@@ -25,6 +26,18 @@ const int FLOAT_STATUS_OP_DIMS_SIZE = 8;
 
 bool NPUNativeFunctions::_amp_foreach_non_finite_check_(at::TensorList scaled_grads) {
     TORCH_WARN_ONCE("Non finite check on NPU device!");
+
+    if (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1) {
+      for (at::Tensor scaled_grad : scaled_grads){
+          auto res = NPUNativeFunctions::isfinite(scaled_grad);
+          auto res_soc = NPUNativeFunctions::any(res);
+          auto result_soc = res_soc.item().to<bool>();
+          if (result_soc == false) {
+            return true;
+          }
+      }
+      return false;
+    }
 
     auto options = at::TensorOptions(at_npu::key::NativeDeviceType).dtype(at::kFloat);
     at::Tensor float_status = at::zeros({FLOAT_STATUS_OP_DIMS_SIZE}, options);
