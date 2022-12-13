@@ -65,9 +65,9 @@ namespace at_npu
     {
       if (self.numel() == 0)
       {
-        at::Tensor result = OpPreparation::ApplyTensor(self, {0});
-        at::Tensor yInverse = OpPreparation::ApplyTensor({0}, self.options().dtype(at::kLong), self);
-        at::Tensor yCounts = OpPreparation::ApplyTensor({0}, self.options().dtype(at::kLong), self);
+        at::Tensor result = OpPreparation::ApplyTensor(self, {1});
+        at::Tensor yInverse = OpPreparation::ApplyTensor({1}, self.options().dtype(at::kLong), self);
+        at::Tensor yCounts = OpPreparation::ApplyTensor({1}, self.options().dtype(at::kLong), self);
         return std::tie(result, yInverse, yCounts);
       }
       auto yInverseSize = input_same_output_size(self);
