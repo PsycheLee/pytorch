@@ -26,7 +26,7 @@ std::tuple<at::Tensor&, at::Tensor&, at::Tensor&> _unique_out_npu(
     bool sorted,
     bool return_inverse) {
   OpCommand cmd;
-  c10::SmallVector<int64_t, N> output_sync_idx = {0, 2};
+  c10::SmallVector<int64_t, N> output_sync_idx = {0, 1, 2};
   cmd .Sync(output_sync_idx)
       .Name("UniqueWithCountsAndSorting")
       .Input(self)
@@ -57,9 +57,9 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::_unique(
 
   at::Tensor y = OpPreparation::ApplyTensor(self, self.numel());
   at::Tensor yInverse = !(return_inverse) ?
-      OpPreparation::ApplyTensorWithFormat({0}, self.options().dtype(at::kLong), ACL_FORMAT_ND) :
+      OpPreparation::ApplyTensorWithFormat({1}, self.options().dtype(at::kLong), ACL_FORMAT_ND) :
       OpPreparation::ApplyTensorWithFormat(self.sizes(), self.options().dtype(at::kLong), ACL_FORMAT_ND);
-  at::Tensor yCounts = OpPreparation::ApplyTensorWithFormat({0}, self.options().dtype(at::kLong), ACL_FORMAT_ND);
+  at::Tensor yCounts = OpPreparation::ApplyTensorWithFormat({1}, self.options().dtype(at::kLong), ACL_FORMAT_ND);
 
 
   _unique_out_npu(y, yInverse, yCounts, self, sorted, return_inverse);
