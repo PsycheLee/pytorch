@@ -106,6 +106,11 @@ at::Tensor& index_put_aicore_nocheck(
   }
   at::Tensor tempSelf = self;
   at::Tensor tempValue = value;
+  if (self.scalar_type() == at::ScalarType::Half) {
+    tempSelf = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+    tempValue = NPUNativeFunctions::npu_dtype_cast(value, at::ScalarType::Float);
+    result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Float);
+  }
   auto masks_tensors = at::tensor(masks, self.options().dtype(at::kLong));
   OpCommand cmd;
   cmd.Name("IndexPutV2")
@@ -121,6 +126,9 @@ at::Tensor& index_put_aicore_nocheck(
       .Output(tempSelf, (string)"x")
       .Attr("accumulate", accumulate)
       .Run();
+  if (self.scalar_type() == at::ScalarType::Half) {
+    tempSelf = NPUNativeFunctions::npu_dtype_cast(tempSelf, at::ScalarType::Half);
+  }
   return tempSelf;
 }
 
