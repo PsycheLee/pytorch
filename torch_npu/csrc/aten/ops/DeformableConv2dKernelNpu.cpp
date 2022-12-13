@@ -102,6 +102,8 @@ tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_de
     nhwc_grad_offset_desc.npu_format_ = ACL_FORMAT_NHWC;
     nhwc_grad_offset_desc.origin_format_ = ACL_FORMAT_NHWC;
 
+    c10::SmallVector<int64_t, SHAPE_SIZE> nhwc_strides = {stride[0], stride[2], stride[3], stride[1]};
+    c10::SmallVector<int64_t, SHAPE_SIZE> nhwc_dilations = {dilation[0], dilation[2], dilation[3], dilation[1]};
     string dataFormat = "NHWC";
     OpCommand cmd;
     cmd.Name("DeformableOffsetsGrad")
@@ -110,10 +112,10 @@ tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_de
         .Input(nhwc_offset, "offsets")
         .Output(nhwc_grad_input, "grad_X")
         .Output(nhwc_grad_offset, "grad_offsets")
-        .Attr("strides", stride)
+        .Attr("strides", nhwc_strides)
         .Attr("pads", padding)
         .Attr("ksize", kernel_size)
-        .Attr("dilations", dilation)
+        .Attr("dilations", nhwc_dilations)
         .Attr("data_format", dataFormat)
         .Attr("deformable_groups", deformable_groups)
         .Attr("modulated", modulated)
@@ -190,6 +192,8 @@ tuple<at::Tensor, at::Tensor> deformable_conv2d_npu(
     nhwc_deformableOffsetsOutput_desc.npu_format_ = ACL_FORMAT_NHWC;
     nhwc_deformableOffsetsOutput_desc.origin_format_ = ACL_FORMAT_NHWC;
 
+    c10::SmallVector<int64_t, SHAPE_SIZE> nhwc_strides = {stride[0], stride[2], stride[3], stride[1]};
+    c10::SmallVector<int64_t, SHAPE_SIZE> nhwc_dilations = {dilation[0], dilation[2], dilation[3], dilation[1]};
     string dataFormat = "NHWC";
     OpCommand cmd;
     cmd.Name("DeformableOffsets")
@@ -197,9 +201,9 @@ tuple<at::Tensor, at::Tensor> deformable_conv2d_npu(
         .Input(nhwc_offset, "offsets")
         .Output(nhwc_deformableOffsetsOutput, "y")
         .Attr("ksize", kernel_size)
-        .Attr("strides", stride)
+        .Attr("strides", nhwc_strides)
         .Attr("pads", padding)
-        .Attr("dilations", dilation)
+        .Attr("dilations", nhwc_dilations)
         .Attr("deformable_groups", deformable_groups)
         .Attr("data_format", dataFormat)
         .Attr("modulated", modulated)
