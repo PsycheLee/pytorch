@@ -29,6 +29,10 @@ at::Tensor& NPUNativeFunctions::smooth_l1_loss_backward_out(
   string reductionStr(CalcuOpUtil::get_reduction_str(reduction));
 
   OpPreparation::CheckMemory({self, grad_out, target}, {grad_input});
+  OpPreparation::CheckOut(
+      {self, grad_out, target},
+      grad_input,
+      self);
   OpCommand cmd;
   cmd.Name("SmoothL1LossGradV2")
       .Input(self)
