@@ -1,4 +1,4 @@
-// Copyright (c) 2022 Huawei Technologies Co., Ltd
+// Copyright (c) 2020 Huawei Technologies Co., Ltd
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -18,6 +18,11 @@
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include <ATen/native/TypeProperties.h>
+#include "torch_npu/csrc/framework/utils/AdvancedIndex.h"
+#include "torch_npu/csrc/framework/graph/util/GraphModeGuard.h"
+#include "torch_npu/csrc/framework/graph/construct/GraphConstructor.h"
+#include <third_party/acl/inc/op_proto/experiment_ops.h>
 
 namespace at_npu {
 namespace native {
@@ -104,7 +109,6 @@ at::Tensor& index_put_aicore_nocheck(
   if (self.scalar_type() == at::ScalarType::Half) {
     tempSelf = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
     tempValue = NPUNativeFunctions::npu_dtype_cast(value, at::ScalarType::Float);
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Float);
   }
   auto masks_tensors = at::tensor(masks, self.options().dtype(at::kLong));
   OpCommand cmd;
@@ -207,15 +211,26 @@ at::Tensor& NPUNativeFunctions::_index_put_impl_(
   at::Tensor valueCopy = value;
   at::Tensor selfCopy = self;
   OpPreparation::CastBackToOriFormat(valueCopy);
-
+  bool aicpu_true = is_aicpu_valid(self, allDefinedIndices, masks, value);
   if (!NpuUtils::check_match(&self)) {
     at::Tensor contiguousSelf = NpuUtils::format_contiguous(selfCopy);
-    at::Tensor result = index_put_nocheck(
-        contiguousSelf, contiguousSelf, allDefinedIndices, masks, valueCopy, accumulate);
-    self.copy_(result);
+    if (aicpu_true) {
+      at::Tensor result = index_put_aicpu_nocheck(
+          contiguousSelf, contiguousSelf, allDefinedIndices, masks, valueCopy, accumulate);
+      self.copy_(result);
+    } else {
+      index_put_aicore_nocheck(contiguousSelf, allDefinedIndices, masks, valueCopy, accumulate);
+      self.copy_(contiguousSelf);
+    }
+    
   } else {
-    index_put_nocheck(selfCopy, selfCopy, allDefinedIndices, masks, valueCopy, accumulate);
-    self.copy_(selfCopy);
+    if (aicpu_true) {
+      index_put_aicpu_nocheck(selfCopy, selfCopy, allDefinedIndices, masks, valueCopy, accumulate);
+      self.copy_(selfCopy);
+    } else {
+      index_put_aicore_nocheck(selfCopy, allDefinedIndices, masks, valueCopy, accumulate);
+      self.copy_(selfCopy);
+    } 
   }
   return self;
 }
