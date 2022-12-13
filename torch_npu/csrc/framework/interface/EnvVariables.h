@@ -29,6 +29,13 @@ bool CheckJitDisable();
 bool CheckProfilingEnable();
 bool CheckMmBmmNDDisable();
 
+/**
+  set the HF32 for Matmul and Conv.
+  */
+const bool allowHF32Matmul();
+const bool allowHF32Conv();
+void setAllowHF32Matmul(bool);
+void setAllowHF32Conv(bool);
 } // namespace env
 } // namespace native
 } // namespace at_npu

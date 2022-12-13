@@ -48,6 +48,7 @@
 #include "torch_npu/csrc/npu/Module.h"
 #include "torch_npu/csrc/framework/graph/util/TdtChannelForPrint.h"
 #include "torch_npu/csrc/utils/OverflowUtils.h"
+#include "torch_npu/csrc/framework/interface/EnvVariables.h"
 
 struct NPUDeviceProp {
   std::string name;
@@ -650,6 +651,40 @@ PyObject* THNPModule_clear_overflow_npu(
   END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_allowHF32Matmul(PyObject* _unused, PyObject* noargs) {
+  if (at_npu::native::env::allowHF32Matmul()) {
+    Py_RETURN_TRUE;
+  }
+  Py_RETURN_FALSE;
+}
+
+PyObject* THNPModule_setAllowHF32Matmul(PyObject* _unused, PyObject* arg) {
+  THPUtils_assert(
+      PyBool_Check(arg),
+      "set_allow_hf32_matmul expects a bool, "
+      "but got %s",
+      THPUtils_typename(arg));
+  at_npu::native::env::setAllowHF32Matmul(arg == Py_True);
+  Py_RETURN_NONE;
+}
+
+PyObject* THNPModule_allowHF32Conv(PyObject* _unused, PyObject* noargs) {
+  if (at_npu::native::env::allowHF32Conv()) {
+    Py_RETURN_TRUE;
+  }
+  Py_RETURN_FALSE;
+}
+
+PyObject* THNPModule_setAllowHF32Conv(PyObject* _unused, PyObject* arg) {
+  THPUtils_assert(
+      PyBool_Check(arg),
+      "set_allow_hf32_conv expects a bool, "
+      "but got %s",
+      THPUtils_typename(arg));
+  at_npu::native::env::setAllowHF32Conv(arg == Py_True);
+  Py_RETURN_NONE;
+}
+
 static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
     {"_npu_set_run_yet_variable_to_false", (PyCFunction)THNPModule_set_run_yet_variable_to_false_wrap, METH_NOARGS, nullptr},
@@ -687,6 +722,10 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_get_soc_version", (PyCFunction)THNPModule_npu_get_soc_version, METH_NOARGS, nullptr},
 	  {"_check_overflow_npu", (PyCFunction)THNPModule_check_overflow_npu, METH_NOARGS, nullptr},
     {"_clear_overflow_npu", (PyCFunction)THNPModule_clear_overflow_npu, METH_NOARGS, nullptr},
+    {"_get_matmul_allow_hf32", (PyCFunction)THNPModule_allowHF32Matmul, METH_VARARGS, nullptr},
+    {"_set_matmul_allow_hf32", (PyCFunction)THNPModule_setAllowHF32Matmul, METH_O, nullptr},
+    {"_get_conv_allow_hf32", (PyCFunction)THNPModule_allowHF32Conv, METH_VARARGS, nullptr},
+    {"_set_conv_allow_hf32", (PyCFunction)THNPModule_setAllowHF32Conv, METH_O, nullptr},
     {nullptr}};
 
 PyMethodDef* THNPModule_get_methods() {
