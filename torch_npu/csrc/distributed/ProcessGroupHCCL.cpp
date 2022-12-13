@@ -38,6 +38,7 @@
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
+#include "torch_npu/csrc/framework/FormatHelper.h"
 
 namespace c10d_npu {
 namespace {
@@ -446,28 +447,20 @@ void check_npu_tensors_different_devices(const std::vector<at::Tensor>& tensors)
   }
 }
 
-inline at::Tensor npuNewLikeFlat(
-    std::vector<std::vector<at::Tensor>>& tensors,
-    size_t deviceIdx) {
-  if (tensors.size() == 0 || tensors[0].size() == 0) {
-    TORCH_CHECK(false, "Received an empty list");
-  }
-  if (deviceIdx >= tensors.size()) {
-    TORCH_CHECK(false, "Invalid device index");
-  }
-  auto& t = tensors[deviceIdx][0];
-  auto device = t.device();
-  for (const auto i : c10::irange(1, tensors[deviceIdx].size())) {
-    if (tensors[deviceIdx][i].device() != device) {
-      TORCH_CHECK(false, "Expecting all tensors on the same device");
+std::vector<at::Tensor> cast_to_origin_format(const std::vector<at::Tensor>& inputTensors) {
+  std::vector<at::Tensor> inputTensors_;
+  inputTensors_.resize(inputTensors.size());
+  size_t index = 0;
+  for (auto& tensor: inputTensors) {
+    if (at_npu::native::FormatHelper::IsBaseFormatType(tensor)) {
+      auto origin_format = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_.origin_format_;
+      inputTensors_[index] = at_npu::native::NPUNativeFunctions::npu_format_cast(tensor, origin_format);
+    } else {
+      inputTensors_[index] = tensor;
     }
+    index++;
   }
-  at::DeviceGuard gpuGuard(device);
-  std::vector<int64_t> sizes{static_cast<int64_t>(tensors[deviceIdx].size())};
-  sizes.insert(sizes.end(), t.sizes().begin(), t.sizes().end());
-  aclFormat format = torch_npu::NPUBridge::GetNpuStorageImpl(t)->npu_desc_.npu_format_;
-
-  return at_npu::native::OpPreparation::ApplyTensorWithFormat(sizes, t.options(), format);
+  return inputTensors_;
 }
 
 // Flatten each list in `tensor_lists' for a gather or scatter operation, and
@@ -507,7 +500,7 @@ std::vector<at::Tensor> flatten_for_scatter_gather(
       }
     }
     // Flatten the tensors (from all ranks) into a single big tensor.
-    flattened[i] = npuNewLikeFlat(tensor_lists, i);
+    flattened[i] = c10d::newLikeFlat(tensor_lists, i);
   }
   return flattened;
 }
@@ -722,12 +715,13 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather(
     std::vector<at::Tensor>& inputTensors,
     const c10d::AllgatherOptions& opts) {
   check_npu_tensors_different_devices(inputTensors);
+  auto inputTensors_ = cast_to_origin_format(inputTensors);
   auto outputFlattened =
       flatten_for_scatter_gather(outputTensors, inputTensors, size_);
   check_npu_tensors_different_devices(outputFlattened);
 
   return collective(
-      inputTensors,
+      inputTensors_,
       outputFlattened,
       [&](at::Tensor& input,
           at::Tensor& output,
