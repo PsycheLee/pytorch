@@ -332,6 +332,32 @@ class TestBatchNorm(TestCase):
             self.assertRtolEqual(cpu_weight_grad, npu_weight_grad, 1e-2)
             self.assertRtolEqual(cpu_bias_grad, npu_bias_grad)
 
+    @graph_mode
+    def test_batchnorm2d_functional(self):
+        cpu_input, npu_input = create_common_tensor(np.float32, -1, [96, 736, 5, 14], 0, 2)
+        cpu_weight, npu_weight = create_common_tensor(np.float32, -1, 736, 0, 2)
+        cpu_running_mean, npu_running_mean = create_common_tensor(np.float32, -1, 736, 0, 2)
+        cpu_running_var, npu_running_var = create_common_tensor(np.float32, -1, 736, 0, 2)
+
+        cpu_input.requires_grad = True
+        npu_input.requires_grad = True
+        cpu_weight.requires_grad = True
+        npu_weight.requires_grad = True
+
+        cpu_output = torch.nn.functional.batch_norm(cpu_input, cpu_running_mean,
+                                                    cpu_running_var, cpu_weight, training=True)
+        npu_output = torch.nn.functional.batch_norm(npu_input, npu_running_mean,
+                                                    npu_running_var, npu_weight, training=True)
+        cpu_output.backward(torch.ones_like(cpu_output))
+        npu_output.backward(torch.ones_like(npu_output))
+
+        cpu_input_grad = cpu_input.grad
+        npu_input_grad = npu_input.grad.cpu()
+        cpu_weight_grad = cpu_weight.grad
+        npu_weight_grad = npu_weight.grad.cpu()
+        self.assertRtolEqual(cpu_input_grad, npu_input_grad)
+        self.assertRtolEqual(cpu_weight_grad, npu_weight_grad, 1e-2)
+
 
 if __name__ == "__main__":
     run_tests()
