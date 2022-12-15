@@ -36,7 +36,7 @@ def check_compatibility_once(hidden_states, attention_mask, query_kernel, key_ke
         raise RuntimeError('fused attention check compatibility failed, shape of kernel not matches')
 
 
-def transpose_new(x, new_shape):
+def permute_with_reshape(x, new_shape):
     return x.npu_confusion_transpose((0, 2, 1, 3), new_shape, False).npu_format_cast(29)
 
 
@@ -109,12 +109,12 @@ class FusedAttention(torch.autograd.Function):
                     hidden_states.shape[1] // 64, 64]
 
         with torch.no_grad():
-            query_layer = transpose_new(torch.npu_linear(hidden_states, query_kernel.t(), query_bias),
-                                        (ctx.bsnc[0], ctx.bsnc[1], ctx.bsnc[2], ctx.bsnc[3]))
-            key_layer = transpose_new(torch.npu_linear(hidden_states, key_kernel.t(), key_bias),
-                                      (ctx.bsnc[0], ctx.bsnc[1], ctx.bsnc[2], ctx.bsnc[3]))
-            value_layer = transpose_new(torch.npu_linear(hidden_states, value_kernel.t(), value_bias),
-                                        (ctx.bsnc[0], ctx.bsnc[1], ctx.bsnc[2], ctx.bsnc[3]))
+            query_layer = permute_with_reshape(torch.npu_linear(hidden_states, query_kernel.t(), query_bias),
+                                               (ctx.bsnc[0], ctx.bsnc[1], ctx.bsnc[2], ctx.bsnc[3]))
+            key_layer = permute_with_reshape(torch.npu_linear(hidden_states, key_kernel.t(), key_bias),
+                                             (ctx.bsnc[0], ctx.bsnc[1], ctx.bsnc[2], ctx.bsnc[3]))
+            value_layer = permute_with_reshape(torch.npu_linear(hidden_states, value_kernel.t(), value_bias),
+                                               (ctx.bsnc[0], ctx.bsnc[1], ctx.bsnc[2], ctx.bsnc[3]))
 
         context_layer, softmax_output, dropout_mask = torch_npu.npu_fused_attention_score_fwd(query_layer, key_layer,
                                                                                               value_layer,
