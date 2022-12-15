@@ -19,13 +19,11 @@
 namespace torch_npu {
 namespace utils {
 
-OverflowUtil::OverflowUtil(){
-}
+OverflowUtil::OverflowUtil() {}
 
-OverflowUtil::~OverflowUtil(){
-}
+OverflowUtil::~OverflowUtil() {}
 
-bool OverflowUtil::CheckOverflowNpu(){
+bool OverflowUtil::CheckOverflowNpu() {
   auto options = at::TensorOptions(at_npu::key::NativeDeviceType).dtype(at::kFloat);
   at::Tensor tmp = at::empty({8}, options);
   auto floatStatus = at_npu::native::NPUNativeFunctions::npu_alloc_float_status(tmp);
@@ -36,7 +34,7 @@ bool OverflowUtil::CheckOverflowNpu(){
   return false;
 }
 
-void OverflowUtil::ClearOverflowNpu(){
+void OverflowUtil::ClearOverflowNpu() {
   auto options = at::TensorOptions(at_npu::key::NativeDeviceType).dtype(at::kFloat);
   at::Tensor tmp = at::empty({8}, options);
   auto floatStatus = at_npu::native::NPUNativeFunctions::npu_alloc_float_status(tmp);

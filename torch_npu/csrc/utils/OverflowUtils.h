@@ -12,6 +12,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+
 #pragma once
 
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
@@ -19,10 +20,8 @@
 namespace torch_npu {
 namespace utils {
 
-class OverflowUtil
-{
-
- public:
+class OverflowUtil {
+public:
   ~OverflowUtil();
 
   static OverflowUtil *GetInstance(){
@@ -33,7 +32,7 @@ class OverflowUtil
   bool CheckOverflowNpu();
   void ClearOverflowNpu();
 
- private:
+private:
   OverflowUtil();
   bool hasOverflow = false;
 };
