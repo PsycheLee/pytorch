@@ -249,11 +249,11 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::native_batch_norm_
 
   // construct the output tensor of the NPU
   at::Tensor grad_input = OpPreparation::ApplyTensor(self_reshape.sizes(), self_reshape.options(), self_reshape);
-  at::Tensor grad_weight = self.dim() == 5 ?
+  at::Tensor grad_weight = grad_out.dim() == 5 ?
       OpPreparation::ApplyTensor(weight_tensor, weight_tensor.options().dtype(at::ScalarType::Float)) :
       OpPreparation::ApplyTensor(weight_tensor.sizes(),
           weight_tensor.options().dtype(at::ScalarType::Float), grad_out);
-  at::Tensor grad_bias = self.dim() == 5 ?
+  at::Tensor grad_bias = grad_out.dim() == 5 ?
       OpPreparation::ApplyTensor(weight_tensor, weight_tensor.options().dtype(at::ScalarType::Float)) :
       OpPreparation::ApplyTensor(weight_tensor.sizes(),
           weight_tensor.options().dtype(at::ScalarType::Float), grad_out);
