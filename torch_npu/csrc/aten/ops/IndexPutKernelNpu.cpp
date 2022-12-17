@@ -48,7 +48,7 @@ bool is_aicpu_valid(const at::Tensor& self,
   // allDefinedIndices size is more than two or the type of self tensor is double, implemented by AICPU
   // Indices tensors are at the discontinuous axis position, implemented by AICPU, otherwise AICORE
   if (allDefinedIndices.size() == 0 || allDefinedIndices.size() > 2 ||
-      self.dim() > 4 || self.scalar_type() == at::kDouble || masks.size() > allDefinedIndices.size()) {
+      self.dim() >= 4 || self.scalar_type() == at::kDouble || masks.size() > allDefinedIndices.size()) {
     return true;
   }
   // allDefinedIndices has only one tensor and is a bool type, implemented by AICore.
