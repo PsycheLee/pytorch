@@ -54,11 +54,11 @@ bool is_aicpu_valid(const at::Tensor& self,
   // allDefinedIndices has only one tensor and is a bool type, implemented by AICore.
   if (allDefinedIndices.size() == 1 && allDefinedIndices[0].scalar_type() == at::kBool) {
     // indices is bool and dim equal to self dim
-    if (allDefinedIndices[0].sizes() == self.sizes() && value.sizes()[0] != 1) {
+    if (allDefinedIndices[0].sizes() == self.sizes() && value.sizes()[0] != 1 && value.sizes()[0] != 0) {
         return false;
     }
     // value may need broadcast, implemented by AICPU
-    if (value.sizes()[0] == 1 || value.dim() != self.dim()) {
+    if (value.sizes()[0] == 1 || value.sizes()[0] == 0 || value.dim() != self.dim()) {
       return true;
     }
     for (int32_t i = self.dim() - 1; i >= allDefinedIndices.size(); i--) {
@@ -88,8 +88,13 @@ bool is_aicpu_valid(const at::Tensor& self,
       }
     }
   }
-  if (reserver_dim > 100 || 
-      allDefinedIndices[0].sizes()[0] != value.sizes()[0]) {
+  if (reserver_dim > 100) {
+    return true;
+  }
+  if (allDefinedIndices[0].sizes()[0] == 1 && value.sizes()[0] == 0) {
+    return false;
+  }
+  if (allDefinedIndices[0].sizes()[0] != value.sizes()[0]) {
     return true;
   }
   return false;
