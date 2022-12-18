@@ -34,7 +34,7 @@ DynamicInputRegFunc index_func =
 // Limitations of the aicore branch
 bool check_index_aicore(const at::Tensor& self, const at::TensorList& indices, const at::IntArrayRef masks) {
   // support limit is 2D when idx is int64, support limit is 3D when idx is bool,
-  if ((self.dim() > 2 && indices[0].scalar_type() == at::kLong) ||
+  if ((self.dim() == 1) || (self.dim() > 2 && indices[0].scalar_type() == at::kLong) ||
       (self.dim() > 3 && indices[0].scalar_type() == at::kBool)) {
     return false;
   }
