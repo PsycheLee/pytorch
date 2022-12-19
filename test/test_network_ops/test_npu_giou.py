@@ -86,8 +86,6 @@ class TestNpuGiou(TestCase):
             res = giou_res.reshape(1, n)
         else:
             res = giou_res.reshape(n, m)
-            res = np.transpose(res)
-        res = np.transpose(res)
         return res
 
     def npu_op_exec(self,  box1, box2, trans=False, is_cross=False, mode=0):
