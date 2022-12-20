@@ -23,7 +23,7 @@ from torch_npu.testing.common_utils import create_common_tensor
 
 class TestTensorDot(TestCase):
 
-    def generate_data(self, min1, max1, shape, dtype): 
+    def creat_commom_tensor(self, min1, max1, shape, dtype): 
         input1 = np.random.uniform(min1, max1, shape).astype(dtype)
         npu_input1 = torch.from_numpy(input1) 
         
@@ -55,16 +55,16 @@ class TestTensorDot(TestCase):
             [[1, 0, 2], [0, 1, 3]],
             [[1, 0, 2], [0, 1, 3]]
         ]
-        for i, _ in enumerate(shapes):
-            input1 = self.generate_data(1, 100, shapes[i][0], np.int32)
-            input2 = self.generate_data(1, 100, shapes[i][1], np.int32)
+        for i in range(len(shapes)):
+            input1 = self.creat_commom_tensor(1, 100, shapes[i][0], np.int32)
+            input2 = self.creat_commom_tensor(1, 100, shapes[i][1], np.int32)
             cpu_output = self.cpu_op_exec(input1, input2, dims[i][0], dims[i][1])
             npu_output = self.npu_op_exec(input1, input2, dims[i][0], dims[i][1])
             self.assertRtolEqual(cpu_output, npu_output)
         
-        for i, _ in enumerate(shapes):
-            input1 = self.generate_data(1, 100, shapes[i][0], np.float32)
-            input2 = self.generate_data(1, 100, shapes[i][1], np.float32)
+        for i in range(len(shapes)):
+            input1 = self.creat_commom_tensor(1, 100, shapes[i][0], np.float32)
+            input2 = self.creat_commom_tensor(1, 100, shapes[i][1], np.float32)
             cpu_output = self.cpu_op_exec(input1, input2, dims[i][0], dims[i][1])
             npu_output = self.npu_op_exec(input1, input2, dims[i][0], dims[i][1])
             self.assertRtolEqual(cpu_output, npu_output)
