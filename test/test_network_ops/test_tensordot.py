@@ -26,7 +26,6 @@ class TestTensorDot(TestCase):
     def creat_commom_tensor(self, min1, max1, shape, dtype): 
         input1 = np.random.uniform(min1, max1, shape).astype(dtype)
         npu_input1 = torch.from_numpy(input1) 
-        
         return npu_input1
 
     def cpu_op_exec(self, input1, input2, x1_indices, x2_indices):
@@ -35,40 +34,31 @@ class TestTensorDot(TestCase):
         return output
 
     def npu_op_exec(self, input1, input2, x1_indices, x2_indices):
-        input1 = input1.to("npu") 
-        input2 = input2.to("npu") 
         output = torch.tensordot(input1, input2, [x1_indices, x2_indices])
         output = output.to("cpu")
         output = output.numpy()
         return output
 
     def test_tensordot_common_shape_format(self):
-        shapes = [
-            [[3, 4], [4, 5]],
-            [[3, 4, 5], [4, 3, 2]],
-            [[3, 4, 5, 5], [4, 3, 2, 5]],
-            [[3, 4, 5, 5, 2], [4, 3, 2, 5, 4]]
-        ]
         dims = [
             [[1], [0]],
             [[1, 0], [0, 1]],
             [[1, 0, 2], [0, 1, 3]],
             [[1, 0, 2], [0, 1, 3]]
         ]
-        for i in range(len(shapes)):
-            input1 = self.creat_commom_tensor(1, 100, shapes[i][0], np.int32)
-            input2 = self.creat_commom_tensor(1, 100, shapes[i][1], np.int32)
-            cpu_output = self.cpu_op_exec(input1, input2, dims[i][0], dims[i][1])
-            npu_output = self.npu_op_exec(input1, input2, dims[i][0], dims[i][1])
+        shape_format = [
+                [[np.float32, 0, [3, 4]], [np.float32, 0, [4, 5]]],
+                [[np.float32, 0, [3, 4, 5]], [np.float32, 0, [4, 3, 2]]],
+                [[np.float32, 0, [3, 4, 5, 5]], [np.float32, 0, [4, 3, 2, 5]]],
+                [[np.float32, 0, [3, 4, 5, 5, 2]], [np.float32, 0, [4, 3, 2, 5, 4]]]
+        ]
+        for i, item in enumerate(shape_format):
+            cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
+            cpu_input2, npu_input2 = create_common_tensor(item[1], 0, 100)
+            cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2, dims[i][0], dims[i][1])
+            npu_output = self.npu_op_exec(npu_input1, npu_input2, dims[i][0], dims[i][1])
             self.assertRtolEqual(cpu_output, npu_output)
         
-        for i in range(len(shapes)):
-            input1 = self.creat_commom_tensor(1, 100, shapes[i][0], np.float32)
-            input2 = self.creat_commom_tensor(1, 100, shapes[i][1], np.float32)
-            cpu_output = self.cpu_op_exec(input1, input2, dims[i][0], dims[i][1])
-            npu_output = self.npu_op_exec(input1, input2, dims[i][0], dims[i][1])
-            self.assertRtolEqual(cpu_output, npu_output)
-
 
 if __name__ == "__main__":
     run_tests()
