@@ -113,12 +113,12 @@ void copy_between_host_and_device(
 
   if (non_blocking) {
     auto ret = CalcuOpUtil::AclrtMemcpyAsyncWithModeSwitch(
-      std::make_pair(dst.storage().unsafeGetStorageImpl(), dst.storage_offset() * dst.itemsize()),
-      nbytes,
-      std::make_pair(src.storage().unsafeGetStorageImpl(), src.storage_offset() * src.itemsize()),
-      nbytes,
-      kind,
-      stream);
+        std::make_pair(dst.storage().unsafeGetStorageImpl(), dst.storage_offset() * dst.itemsize()),
+        nbytes,
+        std::make_pair(src.storage().unsafeGetStorageImpl(), src.storage_offset() * src.itemsize()),
+        nbytes,
+        kind,
+        stream);
     C10_NPU_CHECK(ret);
     NPU_LOGD("non_blocking copy without StreamSynchronize.");
     void* ptr = at_npu::key::isDeviceTensor(dst) ? src.data_ptr() : dst.data_ptr();
@@ -126,11 +126,11 @@ void copy_between_host_and_device(
   } else {
     aclError error = aclrtSynchronizeStream(stream);
     auto ret = CalcuOpUtil::AclrtMemcpyWithModeSwitch(
-      std::make_pair(dst.storage().unsafeGetStorageImpl(), dst.storage_offset() * dst.itemsize()),
-      nbytes,
-      std::make_pair(src.storage().unsafeGetStorageImpl(), src.storage_offset() * src.itemsize()),
-      nbytes,
-      kind);
+        std::make_pair(dst.storage().unsafeGetStorageImpl(), dst.storage_offset() * dst.itemsize()),
+        nbytes,
+        std::make_pair(src.storage().unsafeGetStorageImpl(), src.storage_offset() * src.itemsize()),
+        nbytes,
+        kind);
     C10_NPU_CHECK(ret);
     if (error != ACL_ERROR_NONE) {
       C10_NPU_SHOW_ERR_MSG();
