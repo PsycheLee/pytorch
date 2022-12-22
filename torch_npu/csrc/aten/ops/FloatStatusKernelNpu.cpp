@@ -49,7 +49,7 @@ at::Tensor NPUNativeFunctions::npu_get_float_status(const at::Tensor& self) {
   cmd.Name("NPUGetFloatStatus")
       .Input(self)
       .Output(result)
-      .Run();''
+      .Run();
 
   return result;
 }
