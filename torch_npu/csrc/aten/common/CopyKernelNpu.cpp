@@ -39,6 +39,15 @@ bool AicoreValid(at::Tensor& self, const at::Tensor& src) {
   auto dst_storage_size_len = dst_storage_sizes.size();
   auto self_size_len = self_size.size();
 
+  // ub_max_size is aicore's ub size.
+  int64_t ub_max_size = 196000;
+  if (self.dtype() == at::ScalarType::Half || self.dtype() == at::ScalarType::Short) {
+    ub_max_size = ub_max_size / 2;
+  }
+  else if (self.dtype() == at::ScalarType::Float || self.dtype() == at::ScalarType::Int) {
+    ub_max_size = ub_max_size / 4;
+  }
+
   // count the difference between dst_storage and dst_size.
   int diff = dst_storage_size_len - self_size_len;
   if (diff < 0 || diff > 1) {
@@ -62,6 +71,18 @@ bool AicoreValid(at::Tensor& self, const at::Tensor& src) {
   if (diff == 0) {
     return false;
   } 
+
+  // multiplies every axis to get column's size after reduce axis.
+  const int64_t reduce_sum = std::accumulate(
+      self_size.begin() + diff_index,
+      self_size.end(),
+      1LL,
+      std::multiplies<int64_t>());
+
+  // if reduce_sum > UB_MAX_SIZE, UB cannot store the reduced axis's element.
+  if (reduce_sum > ub_max_size) {
+    return false;
+  }
 
   const auto& dst_base_stride = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_.base_strides_;
   // dst_base_stride should be equal to dst_storage_stride except for diff_index
