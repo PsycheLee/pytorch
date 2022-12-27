@@ -78,15 +78,6 @@ std::tuple<at::Tensor&, at::Tensor&> nanmedian_out_value_nocheck(
   return tuple<at::Tensor&, at::Tensor&>(values, indices);
 }
 
-std::tuple<at::Tensor&, at::Tensor&> nanmedian_out_npu_nocheck(
-    at::Tensor& values,
-    at::Tensor& indices,
-    const at::Tensor& self,
-    at::Dimname dim,
-    bool keepdim) {
-  return nanmedian_out_value_nocheck(values, indices, self, dimname_to_position(self, dim), keepdim);
-}
-
 std::tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::nanmedian_out(
     const at::Tensor& self,
     int64_t dim,
@@ -118,7 +109,7 @@ std::tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::nanmedian_out(
     bool keepdim,
     at::Tensor& values,
     at::Tensor& indices) {
-    return at::nanmedian_out(values, indices, self, dimname_to_position(self, dim), keepdim);
+    return NPUNativeFunctions::nanmedian_out(self, dim, keepdim, values, indices);
 }
 
 at::Tensor NPUNativeFunctions::nanmedian(const at::Tensor& self) {
@@ -134,8 +125,7 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::nanmedian(
     int64_t dim,
     bool keepdim) {
   auto outputSize = nanmedian_npu_output_size(self, dim, keepdim);
-  at::Tensor values = OpPreparation::ApplyTensorWithFormat(
-      outputSize, self.options(), CalcuOpUtil::get_tensor_npu_format(self));
+  at::Tensor values = OpPreparation::ApplyTensor(self, outputSize);
   //NCHW -> reflush base format
   at::Tensor indices = OpPreparation::ApplyTensorWithFormat(
       outputSize, self.options().dtype(at::kLong), ACL_FORMAT_NCHW);
