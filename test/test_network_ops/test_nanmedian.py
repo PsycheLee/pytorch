@@ -57,21 +57,22 @@ class TestNanMedian(TestCase):
 
     def test_nanmedian_shape_format(self):
         shape_format = [
-            [np.float16, -1, (10,)],
-            [np.float16, 3, (4, 4, 4)],
-            [np.float16, 2, (64, 63)],
+            [np.float32, -1, (10,)],
+            [np.float32, 3, (4, 4, 4)],
+            [np.float32, 2, (64, 63)],
         ]
         for item in shape_format:
             cpu_input, npu_input = create_common_tensor(item, 0, 100)
             cpu_output = self.cpu_op_exec(cpu_input)
             npu_output = self.npu_op_exec(npu_input)
+            npu_output = npu_output.astype(np.float16)
             self.assertRtolEqual(cpu_output, npu_output)
 
     def test_nanmedian_dim_shape_format(self):
         shape_format = [
-            [[np.float16, -1, (10,)], 0, False],
-            [[np.float16, 0, (1, 2, 3, 4)], 1, False],
-            [[np.float16, -1, (64, 63)], -1, True],
+            [[np.float32, -1, (10,)], 0, False],
+            [[np.float32, 0, (1, 2, 3, 4)], 1, False],
+            [[np.float32, -1, (64, 63)], -1, True],
         ]
         for item in shape_format:
             cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
@@ -81,8 +82,13 @@ class TestNanMedian(TestCase):
             npu_output1, npu_output2 = self.npu_op_exec_dim(npu_input1, item[1], item[2])
             npu_output1_out, npu_output2_out = self.npu_op_exec_dim_out(npu_input1, item[1], item[2], npu_input2,
                                                                         npu_input3)
+            self.assertRtolEqual(npu_output1_out, npu_output1)
+            npu_output1 = npu_output1.astype(np.float16)
             self.assertRtolEqual(cpu_output1, npu_output1)
             self.assertRtolEqual(cpu_output2, npu_output2)
+            npu_output1 = npu_output1.astype(np.float32)
+            npu_output1_out = npu_output1_out.astype(np.float16)
+            npu_output1_out = npu_output1_out.astype(np.float32)
             self.assertRtolEqual(npu_output1_out, npu_output1)
             self.assertRtolEqual(npu_output2_out, npu_output2)
 

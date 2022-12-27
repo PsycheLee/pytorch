@@ -532,6 +532,11 @@ supported:
  - median.dim_values
  - median.names_dim
  - median.names_dim_values
+ - nanmedian
+ - nanmedian.dim
+ - nanmedian.dim_values
+ - nanmedian.names_dim
+ - nanmedian.names_dim_values
  - min
  - min.dim
  - min.dim_min

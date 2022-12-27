@@ -25,7 +25,7 @@ c10::SmallVector<int64_t, SIZE> nanmedian_npu_output_size(
     const at::Tensor& self,
     int64_t dim,
     bool keepdim) {
-  dim = CalcuOpUtil::make_wrap_dim(dim, self.dim());
+  dim = CalcuOpUtil::MakeWrapDim(dim, self.dim());
   at::IntArrayRef dims(dim);
   return reduce_ops_npu_output_size(self, dims, keepdim);
 }
@@ -33,17 +33,16 @@ c10::SmallVector<int64_t, SIZE> nanmedian_npu_output_size(
 at::Tensor& nanmedian_out_nocheck(
     at::Tensor& result,
     const at::Tensor& self) {
-  int64_t half = 2;
-  int64_t input_start = 0;
-  at::Tensor input = self.has_names() ?
-      self.rename(c10::nullopt).reshape({-1}) : self.reshape({-1});
-  int64_t k = input.size(input_start) / half;
+  OpCommand cmd;
+  cmd.Name("Median")
+      .Input(self)
+      .Output(result)
+      .Attr("global_median", true)
+      .Attr("axis", (int64_t)0)
+      .Attr("keepdim", false)
+      .Attr("ignore_nan", true)
+      .Run();
 
-  auto ret = topk(input, k + 1);
-  at::Tensor topkValues = std::get<0>(ret);
-  at::Tensor value = topkValues[k];
-
-  result.fill_(value);
   return result;
 }
 
@@ -53,28 +52,18 @@ std::tuple<at::Tensor&, at::Tensor&> nanmedian_out_value_nocheck(
     const at::Tensor& self,
     int64_t dim,
     bool keepdim) {
-  dim = CalcuOpUtil::make_wrap_dim(dim, self.dim());
-  int64_t k = self.dim() > 0 ? (self.size(dim) + 1) / 2 : 1;
+  
+  OpCommand cmd;
+  cmd.Name("Median")
+      .Input(self)
+      .Output(values)
+      .Output(indices)
+      .Attr("global_median", false)
+      .Attr("axis", dim)
+      .Attr("keepdim", keepdim)
+      .Attr("ignore_nan", true)
+      .Run();
 
-  at::Tensor _self = self.has_names() ? self.rename(c10::nullopt) : self;
-  auto ret = topk(_self, k, dim, false, true);
-  at::Tensor topkValues = std::get<0>(ret);
-  at::Tensor topkIndices = std::get<1>(ret);
-
-  //NCHW -> reflush base format
-  at::Tensor index = OpPreparation::ApplyTensorWithFormat(
-      {1}, _self.options().dtype(at::kLong), ACL_FORMAT_NCHW);
-  index.fill_(k - 1);
-  at::Tensor _values = index_select(topkValues, dim, index);
-  at::Tensor _indices = index_select(topkIndices, dim, index);
-  if (!keepdim) {
-    _values.squeeze_(dim);
-    _indices.squeeze_(dim);
-  }
-  at::namedinference::propagate_names_for_reduction(_values, self, dim, keepdim);
-  at::namedinference::propagate_names_for_reduction(_indices, self, dim, keepdim);
-  values.copy_(_values);
-  indices.copy_(_indices);
   return tuple<at::Tensor&, at::Tensor&>(values, indices);
 }
 
@@ -114,7 +103,7 @@ std::tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::nanmedian_out(
 
 at::Tensor NPUNativeFunctions::nanmedian(const at::Tensor& self) {
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-      {}, self.options(), CalcuOpUtil::get_tensor_npu_format(self));
+      {}, self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
 
   nanmedian_out_nocheck(result, self);
   return result;
@@ -138,7 +127,7 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::nanmedian(
     const at::Tensor& self,
     at::Dimname dim,
     bool keepdim) {
-  return nanmedian(self, dimname_to_position(self, dim), keepdim);
+  return NPUNativeFunctions::nanmedian(self, dimname_to_position(self, dim), keepdim);
 }
 
 } // namespace native
