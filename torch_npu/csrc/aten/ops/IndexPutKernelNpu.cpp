@@ -123,9 +123,14 @@ at::Tensor& index_put_aicore_nocheck(
       .Input(tempValue, (string)"value")
       .Input(masks_tensors, (string)"indexed_sizes")
       .Input(masks_tensors, (string)"indexed_strides");
+  at::Tensor tempIndices;
   for (int i = 0; i < allDefinedIndices.size(); i++) {
     string inputName = "indices" +std::to_string(i);
-    cmd.Input(allDefinedIndices[i], inputName);
+    tempIndices = allDefinedIndices[i];
+    if (allDefinedIndices[i].scalar_type() == at::ScalarType::Long) {
+      tempIndices = NPUNativeFunctions::npu_dtype_cast(allDefinedIndices[i], at::ScalarType::Int);
+    }
+    cmd.Input(tempIndices, inputName);
   }
   cmd.DynamicInputReg(indexput_func<ge::op::IndexPutV2>, {{allDefinedIndices.size(), 4}})
       .Output(tempSelf, (string)"x")
