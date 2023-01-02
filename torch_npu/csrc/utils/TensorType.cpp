@@ -98,15 +98,16 @@ static PyObject * Tensor_new(PyTypeObject *type, PyObject *args, PyObject *kwarg
 
 static PyObject * Tensor_instancecheck(PyObject* _self, PyObject* arg) {
   HANDLE_TH_ERRORS
-  auto self = (PyTensorType*)_self;
-  if (THPVariable_Check(arg)) {
-    auto& var = ((THPVariable*)arg)->cdata;
+  // TODO after making compilation success, we need to fix this.
+  // auto self = (PyTensorType*)_self;
+  // if (THPVariable_Check(arg)) {
+  //   auto& var = ((THPVariable*)arg)->cdata;
 
-    if (legacyExtractDispatchKey(var.key_set()) == self->get_dispatch_key() &&
-        var.scalar_type() == static_cast<ScalarType>(self->scalar_type)) {
-      Py_RETURN_TRUE;
-    }
-  }
+  //   if (legacyExtractDispatchKey(var.key_set()) == self->get_dispatch_key() &&
+  //       var.scalar_type() == static_cast<ScalarType>(self->scalar_type)) {
+  //     Py_RETURN_TRUE;
+  //   }
+  // }
   Py_RETURN_FALSE;
   END_HANDLE_TH_ERRORS
 }
