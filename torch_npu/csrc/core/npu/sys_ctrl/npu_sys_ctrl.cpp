@@ -150,6 +150,10 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
     c10_npu::acl::AclrtSetDeviceSatMode(init_mode);
   }
 
+  // overflow_flag: 1 enable, 0 disable
+  uint32_t overflow_flag = 1;
+  c10_npu::acl::AclrtSetStreamOverflowSwitch(c10_npu::getCurrentNPUStream(), overflow_flag);
+
   if (c10_npu::acl::IsExistQueryEventRecordedStatus()) {
     static const std::string HCOM_OPTIONS = "ge.exec.isUseHcom";
     config.emplace(HCOM_OPTIONS.data(), "1");
