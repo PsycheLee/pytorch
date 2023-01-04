@@ -68,7 +68,8 @@ bool is_aicpu_valid(const at::Tensor& self,
         return true;
       }
     }
-    return false;
+    // Using AICPU when dim not equal to self dim.
+    return true;
   } else {
     for (int32_t i = 0; i < allDefinedIndices.size(); i++) {
       // Using AICore when all Indices tensor is int64, they are implemented, otherwise AICPU.
@@ -123,9 +124,14 @@ at::Tensor& index_put_aicore_nocheck(
       .Input(tempValue, (string)"value")
       .Input(masks_tensors, (string)"indexed_sizes")
       .Input(masks_tensors, (string)"indexed_strides");
+  at::Tensor tempIndices;
   for (int i = 0; i < allDefinedIndices.size(); i++) {
     string inputName = "indices" +std::to_string(i);
-    cmd.Input(allDefinedIndices[i], inputName);
+    tempIndices = allDefinedIndices[i];
+    if (allDefinedIndices[i].scalar_type() == at::ScalarType::Long) {
+      tempIndices = NPUNativeFunctions::npu_dtype_cast(allDefinedIndices[i], at::ScalarType::Int);
+    }
+    cmd.Input(tempIndices, inputName);
   }
   cmd.DynamicInputReg(indexput_func<ge::op::IndexPutV2>, {{allDefinedIndices.size(), 4}})
       .Output(tempSelf, (string)"x")
