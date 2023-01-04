@@ -59,7 +59,7 @@ bool AicoreValid(at::Tensor& self, const at::Tensor& src) {
   }
 
   // if diff equals 0, no need viewcopy.
-  if (diff == 0) {
+  if (diff == 0 || diff_index == 0) {
     return false;
   } 
 
@@ -89,10 +89,15 @@ void copy_kernel_npu(
     bool non_blocking) {
   RECORD_FUNCTION("contiguous_d_ViewCopy", std::vector<c10::IValue>({src}));
 
+  at::Tensor contiguous_src(src);
+  if (!NpuUtils::check_match(&src)) {
+    contiguous_src = NpuUtils::format_contiguous(src);
+  }
+
   auto self_size = self.sizes();
   auto self_stride = self.strides();
-  auto src_size = src.sizes();
-  auto src_stride = src.strides();
+  auto src_size = contiguous_src.sizes();
+  auto src_stride = contiguous_src.strides();
 
   if (c10_npu::NpuRunMode::IsGraphMode()) {
     OpCommand cmd;
@@ -101,7 +106,7 @@ void copy_kernel_npu(
         .Input(self_size)
         .Input(self_stride)
         .Input(c10::Scalar(self.storage_offset()), at::kLong)
-        .InputWithoutContiguous(src)
+        .Input(contiguous_src)
         .Input(src_size)
         .Input(src_stride)
         .Input(c10::Scalar(src.storage_offset()), at::kLong)
@@ -118,7 +123,7 @@ void copy_kernel_npu(
       .Input(self_size, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
       .Input(self_stride, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
       .Input(at::Scalar(0), at::kLong)
-      .Input(src)
+      .Input(contiguous_src)
       .Input(src_size, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
       .Input(src_stride, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
       .Input(at::Scalar(0), at::kLong)
@@ -132,7 +137,7 @@ void copy_kernel_npu(
       .Input(self_size, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
       .Input(self_stride, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
       .Input(at::Scalar(0), at::kLong)
-      .InputWithoutContiguous(src)
+      .Input(contiguous_src)
       .Input(src_size, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
       .Input(src_stride, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
       .Input(at::Scalar(0), at::kLong)
