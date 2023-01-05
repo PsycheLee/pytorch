@@ -15,6 +15,7 @@
 
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/utils/OverflowUtils.h"
+#include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 
 namespace torch_npu {
 namespace utils {
@@ -28,8 +29,12 @@ OverflowUtil::~OverflowUtil(){
 bool OverflowUtil::CheckOverflowNpu(){
   auto options = at::TensorOptions(at_npu::key::NativeDeviceType).dtype(at::kFloat);
   at::Tensor tmp = at::empty({8}, options);
+  // overflow_flag: 1 enable, 0 disable
+  uint32_t overflow_flag = nullptr;
+  c10_npu::acl::AclrtGetStreamOverflowSwitch(c10_npu::getCurrentNPUStream(), &overflow_flag);
+  
   auto floatStatus = at_npu::native::NPUNativeFunctions::npu_alloc_float_status(tmp);
-  auto result = at_npu::native::NPUNativeFunctions::npu_get_float_status(floatStatus);
+  at_npu::native::NPUNativeFunctions::npu_get_float_status(floatStatus);
   if (floatStatus.cpu()[0].item().toInt() != 0){
     return true;
   }
@@ -40,7 +45,7 @@ void OverflowUtil::ClearOverflowNpu(){
   auto options = at::TensorOptions(at_npu::key::NativeDeviceType).dtype(at::kFloat);
   at::Tensor tmp = at::empty({8}, options);
   auto floatStatus = at_npu::native::NPUNativeFunctions::npu_alloc_float_status(tmp);
-  auto result = at_npu::native::NPUNativeFunctions::npu_clear_float_status(floatStatus);
+  at_npu::native::NPUNativeFunctions::npu_clear_float_status(floatStatus);
   return;
 }
 
