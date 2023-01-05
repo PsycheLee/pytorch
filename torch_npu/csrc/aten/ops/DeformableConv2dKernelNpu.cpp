@@ -39,9 +39,6 @@ tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_de
     int64_t groups,
     int64_t deformable_groups,
     bool modulated) {
-  at::Tensor grad_input = OpPreparation::ApplyTensorWithFormat(input, ACL_FORMAT_NCHW);
-  at::Tensor grad_offset = OpPreparation::ApplyTensorWithFormat(offset, ACL_FORMAT_NCHW);
-
   // deformable_conv2d_backward includes conv2d_backward and DeformableOffsetsGrad
   c10::SmallVector<int64_t, SIZE> conv2dStride = array_to_small_vector(kernel_size);
   c10::SmallVector<int64_t, SIZE> conv2dPadding = {0, 0, 0, 0};
@@ -55,6 +52,8 @@ tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_de
   at::Tensor grad_bias = std::get<2>(conv2dBackwardOutput);
 
   if (c10_npu::NpuRunMode::IsGraphMode()) {
+    at::Tensor grad_input = OpPreparation::ApplyTensorWithFormat(input, ACL_FORMAT_NCHW);
+    at::Tensor grad_offset = OpPreparation::ApplyTensorWithFormat(offset, ACL_FORMAT_NCHW);
     string dataFormat = "NCHW";
     OpCommand cmd;
     cmd.Name("DeformableOffsetsGrad")
@@ -74,47 +73,47 @@ tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_de
     return std::tie(grad_input, grad_weight, grad_offset, grad_bias);
   } else {
     c10::SmallVector<int64_t, SHAPE_SIZE> in_perm = {0, 2, 3, 1};
+    auto nhwc_grad_input_shape = transpose_npu_output_size(input, in_perm);
+    auto nhwc_grad_offset_shape = transpose_npu_output_size(offset, in_perm);
+    at::Tensor nhwc_grad_input = OpPreparation::ApplyTensorWithFormat(input, nhwc_grad_input_shape, ACL_FORMAT_NHWC);
+    at::Tensor nhwc_grad_offset = OpPreparation::ApplyTensorWithFormat(
+        offset, nhwc_grad_offset_shape, ACL_FORMAT_NHWC);
+
     auto trans_shape = transpose_npu_output_size(deformableOffsetsBackwardInput, in_perm);
 
-    at::Tensor ori_deformableOffsetsBackwardInput = OpPreparation::CastBackToOriFormat(deformableOffsetsBackwardInput);
-    at::Tensor ori_input = OpPreparation::CastBackToOriFormat(input);
-    at::Tensor ori_offset = OpPreparation::CastBackToOriFormat(offset);
-    at::Tensor ori_grad_input = OpPreparation::CastBackToOriFormat(grad_input);
-    at::Tensor ori_grad_offset = OpPreparation::CastBackToOriFormat(grad_offset);
+    at::Tensor op_deformableOffsetsBackwardInput = FormatHelper::IsBaseFormatType(deformableOffsetsBackwardInput) ?
+        NPUNativeFunctions::npu_transpose(deformableOffsetsBackwardInput, in_perm, true) :
+        deformableOffsetsBackwardInput;
+    at::Tensor op_input = FormatHelper::IsBaseFormatType(input) ?
+        NPUNativeFunctions::npu_transpose(input, in_perm, true) : input;
+    at::Tensor op_offset = FormatHelper::IsBaseFormatType(input) ?
+        NPUNativeFunctions::npu_transpose(offset, in_perm, true) : offset;
 
-    at::Tensor nhwc_deformableOffsetsBackwardInput = NPUNativeFunctions::npu_transpose(
-        ori_deformableOffsetsBackwardInput, in_perm, true);
-    at::Tensor nhwc_input = NPUNativeFunctions::npu_transpose(ori_input, in_perm, true);
-    at::Tensor nhwc_offset = NPUNativeFunctions::npu_transpose(ori_offset, in_perm, true);
-    at::Tensor nhwc_grad_input = NPUNativeFunctions::npu_transpose(ori_grad_input, in_perm, true);
-    at::Tensor nhwc_grad_offset = NPUNativeFunctions::npu_transpose(ori_grad_offset, in_perm, true);
-
-    auto& nhwc_deformableOffsetsBackwardInput_desc = torch_npu::NPUBridge::GetNpuStorageImpl(
-        nhwc_deformableOffsetsBackwardInput)->npu_desc_;
-    auto& nhwc_input_desc = torch_npu::NPUBridge::GetNpuStorageImpl(nhwc_input)->npu_desc_;
-    auto& nhwc_offset_desc = torch_npu::NPUBridge::GetNpuStorageImpl(nhwc_offset)->npu_desc_;
-    auto& nhwc_grad_input_desc = torch_npu::NPUBridge::GetNpuStorageImpl(nhwc_grad_input)->npu_desc_;
-    auto& nhwc_grad_offset_desc = torch_npu::NPUBridge::GetNpuStorageImpl(nhwc_grad_offset)->npu_desc_;
-
-    nhwc_deformableOffsetsBackwardInput_desc.npu_format_ = ACL_FORMAT_NHWC;
-    nhwc_deformableOffsetsBackwardInput_desc.origin_format_ = ACL_FORMAT_NHWC;
-    nhwc_input_desc.npu_format_ = ACL_FORMAT_NHWC;
-    nhwc_input_desc.origin_format_ = ACL_FORMAT_NHWC;
-    nhwc_offset_desc.npu_format_ = ACL_FORMAT_NHWC;
-    nhwc_offset_desc.origin_format_ = ACL_FORMAT_NHWC;
-    nhwc_grad_input_desc.npu_format_ = ACL_FORMAT_NHWC;
-    nhwc_grad_input_desc.origin_format_ = ACL_FORMAT_NHWC;
-    nhwc_grad_offset_desc.npu_format_ = ACL_FORMAT_NHWC;
-    nhwc_grad_offset_desc.origin_format_ = ACL_FORMAT_NHWC;
+    if (FormatHelper::IsBaseFormatType(deformableOffsetsBackwardInput)) {
+      auto& op_deformableOffsetsBackwardInput_desc = torch_npu::NPUBridge::GetNpuStorageImpl(
+          op_deformableOffsetsBackwardInput)->npu_desc_;
+      op_deformableOffsetsBackwardInput_desc.npu_format_ = ACL_FORMAT_NHWC;
+      op_deformableOffsetsBackwardInput_desc.origin_format_ = ACL_FORMAT_NHWC;
+    }
+    if (FormatHelper::IsBaseFormatType(input)) {
+      auto& op_input_desc = torch_npu::NPUBridge::GetNpuStorageImpl(op_input)->npu_desc_;
+      op_input_desc.npu_format_ = ACL_FORMAT_NHWC;
+      op_input_desc.origin_format_ = ACL_FORMAT_NHWC;
+    }
+    if (FormatHelper::IsBaseFormatType(offset)) {
+      auto& op_offset_desc = torch_npu::NPUBridge::GetNpuStorageImpl(op_offset)->npu_desc_;
+      op_offset_desc.npu_format_ = ACL_FORMAT_NHWC;
+      op_offset_desc.origin_format_ = ACL_FORMAT_NHWC;
+    }
 
     c10::SmallVector<int64_t, SHAPE_SIZE> nhwc_strides = {stride[0], stride[2], stride[3], stride[1]};
     c10::SmallVector<int64_t, SHAPE_SIZE> nhwc_dilations = {dilation[0], dilation[2], dilation[3], dilation[1]};
     string dataFormat = "NHWC";
     OpCommand cmd;
     cmd.Name("DeformableOffsetsGrad")
-        .Input(nhwc_deformableOffsetsBackwardInput, "grad")
-        .Input(nhwc_input, "X")
-        .Input(nhwc_offset, "offsets")
+        .Input(op_deformableOffsetsBackwardInput, "grad")
+        .Input(op_input, "X")
+        .Input(op_offset, "offsets")
         .Output(nhwc_grad_input, "grad_X")
         .Output(nhwc_grad_offset, "grad_offsets")
         .Attr("strides", nhwc_strides)
@@ -125,19 +124,32 @@ tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_de
         .Attr("deformable_groups", deformable_groups)
         .Attr("modulated", modulated)
         .Run();
+
+    if (FormatHelper::IsBaseFormatType(deformableOffsetsBackwardInput)) {
+      auto& op_deformableOffsetsBackwardInput_desc = torch_npu::NPUBridge::GetNpuStorageImpl(
+          op_deformableOffsetsBackwardInput)->npu_desc_;
+      op_deformableOffsetsBackwardInput_desc.npu_format_ = ACL_FORMAT_NCHW;
+      op_deformableOffsetsBackwardInput_desc.origin_format_ = ACL_FORMAT_NCHW;
+    }
+    if (FormatHelper::IsBaseFormatType(input)) {
+      auto& op_input_desc = torch_npu::NPUBridge::GetNpuStorageImpl(op_input)->npu_desc_;
+      op_input_desc.npu_format_ = ACL_FORMAT_NCHW;
+      op_input_desc.origin_format_ = ACL_FORMAT_NCHW;
+    }
+    if (FormatHelper::IsBaseFormatType(offset)) {
+      auto& op_offset_desc = torch_npu::NPUBridge::GetNpuStorageImpl(op_offset)->npu_desc_;
+      op_offset_desc.npu_format_ = ACL_FORMAT_NCHW;
+      op_offset_desc.origin_format_ = ACL_FORMAT_NCHW;
+    }
     c10::SmallVector<int64_t, SHAPE_SIZE> out_perm = {0, 3, 1, 2};
-    nhwc_deformableOffsetsBackwardInput_desc.npu_format_ = ACL_FORMAT_NCHW;
-    nhwc_deformableOffsetsBackwardInput_desc.origin_format_ = ACL_FORMAT_NCHW;
-    nhwc_input_desc.npu_format_ = ACL_FORMAT_NCHW;
-    nhwc_input_desc.origin_format_ = ACL_FORMAT_NCHW;
-    nhwc_offset_desc.npu_format_ = ACL_FORMAT_NCHW;
-    nhwc_offset_desc.origin_format_ = ACL_FORMAT_NCHW;
+    auto& nhwc_grad_input_desc = torch_npu::NPUBridge::GetNpuStorageImpl(nhwc_grad_input)->npu_desc_;
+    auto& nhwc_grad_offset_desc = torch_npu::NPUBridge::GetNpuStorageImpl(nhwc_grad_offset)->npu_desc_;
     nhwc_grad_input_desc.npu_format_ = ACL_FORMAT_NCHW;
     nhwc_grad_input_desc.origin_format_ = ACL_FORMAT_NCHW;
     nhwc_grad_offset_desc.npu_format_ = ACL_FORMAT_NCHW;
     nhwc_grad_offset_desc.origin_format_ = ACL_FORMAT_NCHW;
-    grad_input = NPUNativeFunctions::npu_transpose(nhwc_grad_input, out_perm, true);
-    grad_offset = NPUNativeFunctions::npu_transpose(nhwc_grad_offset, out_perm, true);
+    at::Tensor grad_input = NPUNativeFunctions::npu_transpose(nhwc_grad_input, out_perm, true);
+    at::Tensor grad_offset = NPUNativeFunctions::npu_transpose(nhwc_grad_offset, out_perm, true);
 
     return std::tie(grad_input, grad_weight, grad_offset, grad_bias);
   }
@@ -159,9 +171,9 @@ tuple<at::Tensor, at::Tensor> deformable_conv2d_npu(
   auto outputSize = deformable_conv2d_npu_output_size(
       input, weight, offset, bias, kernel_size, stride, padding, dilation, groups, deformable_groups, modulated);
 
-  at::Tensor deformableOffsetsOutput = OpPreparation::ApplyTensorWithFormat(outputSize, input.options(), ACL_FORMAT_NCHW);
-
   if (c10_npu::NpuRunMode::IsGraphMode()) {
+    at::Tensor deformableOffsetsOutput = OpPreparation::ApplyTensorWithFormat(
+        outputSize, input.options(), ACL_FORMAT_NCHW);
     string dataFormat = "NCHW";
     OpCommand cmd;
     cmd.Name("DeformableOffsets")
@@ -190,34 +202,35 @@ tuple<at::Tensor, at::Tensor> deformable_conv2d_npu(
     * In order to allow Transpose into binary,
     * Transpose is called explicitly in adapter.
     */
+    c10::SmallVector<int64_t, SIZE> nhwc_deformableOffsetsOutput_shape = {
+        outputSize[0], outputSize[2], outputSize[3], outputSize[1]};
+    at::Tensor nhwc_deformableOffsetsOutput = OpPreparation::ApplyTensorWithFormat(
+        nhwc_deformableOffsetsOutput_shape, input.options(), ACL_FORMAT_NHWC);
     c10::SmallVector<int64_t, SHAPE_SIZE> in_perm = {0, 2, 3, 1};
-    at::Tensor ori_input = OpPreparation::CastBackToOriFormat(input);
-    at::Tensor ori_offset = OpPreparation::CastBackToOriFormat(offset);
-    at::Tensor ori_deformableOffsetsOutput = OpPreparation::CastBackToOriFormat(deformableOffsetsOutput);
-    at::Tensor nhwc_input = NPUNativeFunctions::npu_transpose(ori_input, in_perm, true);
-    at::Tensor nhwc_offset = NPUNativeFunctions::npu_transpose(ori_offset, in_perm, true);
-    at::Tensor nhwc_deformableOffsetsOutput = NPUNativeFunctions::npu_transpose(
-        ori_deformableOffsetsOutput, in_perm, true);
 
-    auto& nhwc_input_desc = torch_npu::NPUBridge::GetNpuStorageImpl(nhwc_input)->npu_desc_;
-    auto& nhwc_offset_desc = torch_npu::NPUBridge::GetNpuStorageImpl(nhwc_offset)->npu_desc_;
-    auto& nhwc_deformableOffsetsOutput_desc = torch_npu::NPUBridge::GetNpuStorageImpl(
-        nhwc_deformableOffsetsOutput)->npu_desc_;
+    at::Tensor op_input = FormatHelper::IsBaseFormatType(input) ?
+        NPUNativeFunctions::npu_transpose(input, in_perm, true) : input;
+    at::Tensor op_offset = FormatHelper::IsBaseFormatType(input) ?
+        NPUNativeFunctions::npu_transpose(offset, in_perm, true) : offset;
 
-    nhwc_input_desc.npu_format_ = ACL_FORMAT_NHWC;
-    nhwc_input_desc.origin_format_ = ACL_FORMAT_NHWC;
-    nhwc_offset_desc.npu_format_ = ACL_FORMAT_NHWC;
-    nhwc_offset_desc.origin_format_ = ACL_FORMAT_NHWC;
-    nhwc_deformableOffsetsOutput_desc.npu_format_ = ACL_FORMAT_NHWC;
-    nhwc_deformableOffsetsOutput_desc.origin_format_ = ACL_FORMAT_NHWC;
+    if (FormatHelper::IsBaseFormatType(input)) {
+      auto& op_input_desc = torch_npu::NPUBridge::GetNpuStorageImpl(op_input)->npu_desc_;
+      op_input_desc.npu_format_ = ACL_FORMAT_NHWC;
+      op_input_desc.origin_format_ = ACL_FORMAT_NHWC;
+    }
+    if (FormatHelper::IsBaseFormatType(offset)) {
+      auto& op_offset_desc = torch_npu::NPUBridge::GetNpuStorageImpl(op_offset)->npu_desc_;
+      op_offset_desc.npu_format_ = ACL_FORMAT_NHWC;
+      op_offset_desc.origin_format_ = ACL_FORMAT_NHWC;
+    }
 
     c10::SmallVector<int64_t, SHAPE_SIZE> nhwc_strides = {stride[0], stride[2], stride[3], stride[1]};
     c10::SmallVector<int64_t, SHAPE_SIZE> nhwc_dilations = {dilation[0], dilation[2], dilation[3], dilation[1]};
     string dataFormat = "NHWC";
     OpCommand cmd;
     cmd.Name("DeformableOffsets")
-        .Input(nhwc_input, "X")
-        .Input(nhwc_offset, "offsets")
+        .Input(op_input, "X")
+        .Input(op_offset, "offsets")
         .Output(nhwc_deformableOffsetsOutput, "y")
         .Attr("ksize", kernel_size)
         .Attr("strides", nhwc_strides)
@@ -229,13 +242,21 @@ tuple<at::Tensor, at::Tensor> deformable_conv2d_npu(
         .Run();
 
     c10::SmallVector<int64_t, SHAPE_SIZE> out_perm = {0, 3, 1, 2};
-    nhwc_input_desc.npu_format_ = ACL_FORMAT_NCHW;
-    nhwc_input_desc.origin_format_ = ACL_FORMAT_NCHW;
-    nhwc_offset_desc.npu_format_ = ACL_FORMAT_NCHW;
-    nhwc_offset_desc.origin_format_ = ACL_FORMAT_NCHW;
+    if (FormatHelper::IsBaseFormatType(input)) {
+      auto& op_input_desc = torch_npu::NPUBridge::GetNpuStorageImpl(op_input)->npu_desc_;
+      op_input_desc.npu_format_ = ACL_FORMAT_NCHW;
+      op_input_desc.origin_format_ = ACL_FORMAT_NCHW;
+    }
+    if (FormatHelper::IsBaseFormatType(offset)) {
+      auto& op_offset_desc = torch_npu::NPUBridge::GetNpuStorageImpl(op_offset)->npu_desc_;
+      op_offset_desc.npu_format_ = ACL_FORMAT_NCHW;
+      op_offset_desc.origin_format_ = ACL_FORMAT_NCHW;
+    }
+
+    auto& nhwc_deformableOffsetsOutput_desc = torch_npu::NPUBridge::GetNpuStorageImpl(nhwc_deformableOffsetsOutput)->npu_desc_;
     nhwc_deformableOffsetsOutput_desc.npu_format_ = ACL_FORMAT_NCHW;
     nhwc_deformableOffsetsOutput_desc.origin_format_ = ACL_FORMAT_NCHW;
-    deformableOffsetsOutput = NPUNativeFunctions::npu_transpose(nhwc_deformableOffsetsOutput, out_perm, true);
+    at::Tensor deformableOffsetsOutput = NPUNativeFunctions::npu_transpose(nhwc_deformableOffsetsOutput, out_perm, true);
 
     c10::SmallVector<int64_t, SIZE> conv2dStride = array_to_small_vector(kernel_size);
     c10::SmallVector<int64_t, SIZE> conv2dPadding = {0, 0, 0, 0};
