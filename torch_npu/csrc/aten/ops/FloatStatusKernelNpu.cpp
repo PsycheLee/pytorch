@@ -51,7 +51,7 @@ at::Tensor NPUNativeFunctions::npu_get_float_status(const at::Tensor& self) {
       .Output(result)
       .Run();
 
-  return result;
+  return self;
 }
 
 at::Tensor NPUNativeFunctions::npu_clear_float_status(const at::Tensor& self) {

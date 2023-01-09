@@ -29,13 +29,10 @@ OverflowUtil::~OverflowUtil(){
 bool OverflowUtil::CheckOverflowNpu(){
   auto options = at::TensorOptions(at_npu::key::NativeDeviceType).dtype(at::kFloat);
   at::Tensor tmp = at::empty({8}, options);
-  // overflow_flag: 1 enable, 0 disable
-  uint32_t overflow_flag = nullptr;
-  c10_npu::acl::AclrtGetStreamOverflowSwitch(c10_npu::getCurrentNPUStream(), &overflow_flag);
   
   auto floatStatus = at_npu::native::NPUNativeFunctions::npu_alloc_float_status(tmp);
-  at_npu::native::NPUNativeFunctions::npu_get_float_status(floatStatus);
-  if (floatStatus.cpu()[0].item().toInt() != 0){
+  auto result = at_npu::native::NPUNativeFunctions::npu_get_float_status(floatStatus);
+  if (result.cpu()[0].item().toInt() != 0){
     return true;
   }
   return false;
