@@ -39,8 +39,8 @@ private:
                         c10::SmallVector<int64_t, MAX_DIM> &start,
                         c10::SmallVector<int64_t, MAX_DIM> &end,
                         c10::SmallVector<int64_t, MAX_DIM> &step) {
-    if (at::prod_intlist(src_desc.sizes_) >=
-        at::prod_intlist(src_desc.base_sizes_)) {
+    if (c10::multiply_integers(src_desc.sizes_) >=
+        c10::multiply_integers(src_desc.base_sizes_)) {
       return false;
     }
 
@@ -55,6 +55,12 @@ private:
     const auto &base_stride = src_desc.base_strides_;
     const auto &indexing_size = src_desc.sizes_;
     const auto &indexing_stride = src_desc.strides_;
+
+    for (int64_t i = 0; i < indexing_size.size(); i++) {
+      if ((indexing_stride[i] < base_stride[i]) || ((indexing_stride[i] % base_stride[i]) != 0)) {
+        return false;
+      }
+    } 
 
     // indexing信息获取部分
     // Get step info(for indexing step at index aixs should > 1)
@@ -90,7 +96,7 @@ private:
     //                  (5) 对step!=1的轴,
     //                  size(i)不可以为1:主要排除潜在的unsqueeze(0)+select(1,x)等走入indexing分支
     // case 1 & 2
-    if (at::prod_intlist(step) == 1 || step[step.size() - 1] != 1) {
+    if (c10::multiply_integers(step) == 1 || step[step.size() - 1] != 1) {
       return false;
     }
     // case 3

@@ -100,7 +100,7 @@ static PyObject * Tensor_instancecheck(PyObject* _self, PyObject* arg) {
   HANDLE_TH_ERRORS
   auto self = (PyTensorType*)_self;
   if (THPVariable_Check(arg)) {
-    auto& var = ((THPVariable*)arg)->cdata;
+    const auto& var = THPVariable_Unpack(arg);
 
     if (legacyExtractDispatchKey(var.key_set()) == self->get_dispatch_key() &&
         var.scalar_type() == static_cast<ScalarType>(self->scalar_type)) {
@@ -303,6 +303,24 @@ static void py_bind_tensor_types(const std::vector<PyTensorType>& tensor_types) 
       throw python_error();
     }
   }
+}
+
+// Callback for python part. Used for additional initialization of python classes
+static PyObject * THPModule_initExtension(PyObject *_unused, PyObject *noargs) {
+  HANDLE_TH_ERRORS
+  _initialize_python_bindings();
+  Py_RETURN_NONE;
+  END_HANDLE_TH_ERRORS
+}
+
+// autograd methods on torch._C
+static PyMethodDef TorchNpuExtensionMethods[] = {
+  {"_initExtension", (PyCFunction)THPModule_initExtension, METH_NOARGS, nullptr},
+  {nullptr, nullptr, 0, nullptr}
+};
+
+PyMethodDef* npu_extension_functions() {
+  return TorchNpuExtensionMethods;
 }
 
 }

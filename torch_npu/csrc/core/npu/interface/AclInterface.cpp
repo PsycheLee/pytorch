@@ -1,4 +1,5 @@
 #include "AclInterface.h"
+#include "third_party/acl/inc/acl/acl_rt.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 #include "c10/util/Exception.h"
 
@@ -27,6 +28,9 @@ LOAD_FUNCTION(aclprofFinalize)
 LOAD_FUNCTION(aclprofCreateConfig)
 LOAD_FUNCTION(aclprofDestroyConfig)
 LOAD_FUNCTION(aclrtGetSocName)
+LOAD_FUNCTION(aclrtCreateStream)
+LOAD_FUNCTION(aclrtCreateStreamWithConfig)
+LOAD_FUNCTION(aclrtSetDeviceSatMode)
 
 aclprofStepInfoPtr init_stepinfo(){
   typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -83,6 +87,19 @@ const char *AclGetErrMsg()
     return func();
   }
   return "";
+}
+
+aclError AclrtCreateStreamWithConfig(aclrtStream *stream, uint32_t priority, uint32_t flag) {
+  typedef aclError(*aclrtCreateStreamWithConfigFunc)(aclrtStream*, uint32_t, uint32_t);
+  static aclrtCreateStreamWithConfigFunc func = nullptr;
+  if (func == nullptr) {
+    func = (aclrtCreateStreamWithConfigFunc)GET_FUNC(aclrtCreateStreamWithConfig);
+  }
+
+  if (func != nullptr) {
+    return func(stream, priority, flag);
+  }
+  return aclrtCreateStream(stream);
 }
 
 aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag) {
@@ -216,6 +233,16 @@ const char *AclGetSocName() {
     return nullptr;
   }
   return func();
+}
+
+aclError AclrtSetDeviceSatMode(aclrtFloatOverflowMode mode) {
+  typedef aclError (*AclrtSetDeviceSatMode)(aclrtFloatOverflowMode mode);
+  static AclrtSetDeviceSatMode func = nullptr;
+  if (func == nullptr) {
+    func = (AclrtSetDeviceSatMode)GET_FUNC(aclrtSetDeviceSatMode);
+  }
+  TORCH_CHECK(func, "Failed to find function ", "aclrtSetDeviceSatMode");
+  return func(mode);
 }
 } // namespace acl
 } // namespace c10

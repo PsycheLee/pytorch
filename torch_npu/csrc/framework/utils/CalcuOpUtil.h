@@ -232,27 +232,24 @@ namespace at_npu
 
       // Add some public interfaces for aclrtmemcpy process,
       // to launch graph in graph mode automatically.
-      static aclError AclrtMemcpyAsyncWithModeSwitch(
+      static aclError AclrtMemcpyWithModeSwitch(
           const StorageAndOffsetMemSizePair& dst,
           size_t dstMax,
           const StorageAndOffsetMemSizePair& src,
           size_t count,
-          aclrtMemcpyKind kind,
-          aclrtStream stream);
-      static aclError AclrtMemcpyAsyncWithModeSwitch(
+          aclrtMemcpyKind kind);
+      static aclError AclrtMemcpyWithModeSwitch(
           const StorageAndOffsetMemSizePair& dst,
           size_t dstMax,
           const void* src,
           size_t count,
-          aclrtMemcpyKind kind,
-          aclrtStream stream);
-      static aclError AclrtMemcpyAsyncWithModeSwitch(
+          aclrtMemcpyKind kind);
+      static aclError AclrtMemcpyWithModeSwitch(
           void* dst,
           size_t dstMax,
           const StorageAndOffsetMemSizePair& src,
           size_t count,
-          aclrtMemcpyKind kind,
-          aclrtStream stream);
+          aclrtMemcpyKind kind);
       static aclError LaunchAsyncCopyTaskWithModeSwitch(
           const at::Tensor& dst,
           size_t dstMax,

@@ -19,7 +19,11 @@
 extern "C" {
 #endif
 
+#define ACL_EVENT_SYNC      0x00000001u
 #define ACL_EVENT_TIME_LINE 0x00000008u
+
+#define ACL_STREAM_FAST_LAUNCH 0x00000001u
+#define ACL_STREAM_FAST_SYNC   0x00000002u
 
 typedef enum aclrtRunMode {
     ACL_DEVICE,
@@ -91,6 +95,12 @@ typedef enum aclrtGroupAttr {
     ACL_GROUP_ASQNUM_INT,
     ACL_GROUP_GROUPID_INT
 } aclrtGroupAttr;
+
+typedef enum aclrtFloatOverflowMode {
+  ACL_RT_OVERFLOW_MODE_SATURATION = 0,
+  ACL_RT_OVERFLOW_MODE_INFNAN,
+  ACL_RT_OVERFLOW_MODE_UNDEF,
+} aclrtFloatOverflowMode;
 
 typedef struct tagRtGroupInfo aclrtGroupInfo;
 
@@ -853,6 +863,22 @@ ACL_FUNC_VISIBILITY aclError aclrtCreateStream(aclrtStream *stream);
 
 /**
  * @ingroup AscendCL
+ * @brief  create stream instance with param
+ *
+ * @par Function
+ * Can create fast streams through the aclrtCreateStreamWithConfig interface
+ *
+ * @param  stream [OUT]   the created stream
+ * @param  priority [IN]   the priority of stream, reserved param, must be 0
+ * @param  flag [IN]   indicate the function for stream
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtCreateStreamWithConfig(aclrtStream *stream, uint32_t priority, uint32_t flag);
+
+/**
+ * @ingroup AscendCL
  * @brief destroy stream instance
  *
  * @par Function
@@ -1056,6 +1082,16 @@ ACL_FUNC_VISIBILITY aclError aclrtGetMemInfo(aclrtMemAttr attr, size_t *free, si
  * @retval OtherValues Failure
  */
 ACL_FUNC_VISIBILITY aclError aclrtSetOpWaitTimeout(uint32_t timeout);
+
+/**
+ * @ingroup AscendCL
+ * @brief set saturation mode
+ * @param mode [IN]   target saturation mode
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtSetDeviceSatMode(aclrtFloatOverflowMode mode);
 
 #ifdef __cplusplus
 }

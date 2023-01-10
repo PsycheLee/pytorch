@@ -27,7 +27,7 @@
 #include "torch_npu/csrc/framework/InferFormat.h"
 #include "torch_npu/csrc/aten/mirror/NPUMemoryOverlap.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
-#include "torch_npu/csrc/framework/utils/NpuFuzzyBlacklist.h"
+#include "torch_npu/csrc/framework/utils/ForceJitCompileList.h"
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
@@ -126,8 +126,30 @@ namespace at_npu
         auto ret = aclrtMemcpyAsync(dst, destMax, src, count, kind, stream);
         return ret;
       }
-    } // namespace
+    
+      aclError AclrtMemcpyParamCheck(
+          void *dst,
+          size_t destMax,
+          const void *src,
+          size_t count,
+          aclrtMemcpyKind kind)
+      {
+        if (c10_npu::NpuRunMode::IsGraphMode())
+        {
+          if (dst == nullptr || src == nullptr)
+          {
+            AT_ERROR(
+                "Dst ptr or Src ptr of aclrtMemcpy is nullptr!",
+                "Current run mode is graph mode, "
+                "try to use torch.npu.disable_graph_mode() to fix this error.");
+          }
+        }
 
+        auto ret = aclrtMemcpy(dst, destMax, src, count, kind);
+        return ret;
+      }
+    } // namespace
+ 
     aclDataType CalcuOpUtil::convert_to_acl_data_type(const at::ScalarType data_type)
     {
       const auto &iter = AT_SCALAR_TYPE_TO_ACL_TYPE_MAP.find(data_type);
@@ -252,13 +274,12 @@ namespace at_npu
       return "SUCCESS";
     }
 
-    aclError CalcuOpUtil::AclrtMemcpyAsyncWithModeSwitch(
+    aclError CalcuOpUtil::AclrtMemcpyWithModeSwitch(
         const StorageAndOffsetMemSizePair& dst,
         size_t dstMax,
         const StorageAndOffsetMemSizePair& src,
         size_t count,
-        aclrtMemcpyKind kind,
-        aclrtStream stream) {
+        aclrtMemcpyKind kind) {
       if (c10_npu::NpuRunMode::IsGraphMode()) {
         GraphExecutor::GetInstance().ConstructAndExecuteGraph();
       }
@@ -267,42 +288,40 @@ namespace at_npu
           static_cast<uint8_t*>(dst.first->data()) + dst.second);
       void* src_ptr = static_cast<void*>(
           static_cast<uint8_t*>(src.first->data()) + src.second);
-      return AclrtMemcpyAsyncParamCheck(
-          dst_ptr, dstMax, const_cast<void*>(src_ptr), count, kind, stream);
+      return AclrtMemcpyParamCheck(
+          dst_ptr, dstMax, const_cast<void*>(src_ptr), count, kind);
     }
 
-    aclError CalcuOpUtil::AclrtMemcpyAsyncWithModeSwitch(
+    aclError CalcuOpUtil::AclrtMemcpyWithModeSwitch(
         const StorageAndOffsetMemSizePair& dst,
         size_t dstMax,
         const void* src,
         size_t count,
-        aclrtMemcpyKind kind,
-        aclrtStream stream) {
+        aclrtMemcpyKind kind) {
       if (c10_npu::NpuRunMode::IsGraphMode()) {
         GraphExecutor::GetInstance().ConstructAndExecuteGraph();
       }
 
       void* dst_ptr = static_cast<void*>(
           static_cast<uint8_t*>(dst.first->data()) + dst.second);
-      return AclrtMemcpyAsyncParamCheck(
-          dst_ptr, dstMax, src, count, kind, stream);
+      return AclrtMemcpyParamCheck(
+          dst_ptr, dstMax, src, count, kind);
     }
 
-    aclError CalcuOpUtil::AclrtMemcpyAsyncWithModeSwitch(
+    aclError CalcuOpUtil::AclrtMemcpyWithModeSwitch(
         void* dst,
         size_t dstMax,
         const StorageAndOffsetMemSizePair& src,
         size_t count,
-        aclrtMemcpyKind kind,
-        aclrtStream stream) {
+        aclrtMemcpyKind kind) {
       if (c10_npu::NpuRunMode::IsGraphMode()) {
         GraphExecutor::GetInstance().ConstructAndExecuteGraph();
       }
 
       void* src_ptr = static_cast<void*>(
           static_cast<uint8_t*>(src.first->data()) + src.second);
-      return AclrtMemcpyAsyncParamCheck(
-          dst, dstMax, const_cast<void*>(src_ptr), count, kind, stream);
+      return AclrtMemcpyParamCheck(
+          dst, dstMax, const_cast<void*>(src_ptr), count, kind);
     }
 
     aclError CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(
@@ -361,6 +380,9 @@ namespace at_npu
     }
 
     int64_t CalcuOpUtil::get_tensor_npu_format(const at::Tensor &tensor) {
+      TORCH_CHECK(tensor.device().type() == at_npu::key::NativeDeviceType,
+          "Expected all tensors to be on the same device. "
+          "Expected NPU tensor, please check whether the input tensor device is correct.");
       if (NpuUtils::check_match(&tensor) || NpuUtils::check_5d_5d_match(tensor))
       {
         const torch_npu::NPUStorageDesc &tensor_desc =
@@ -841,16 +863,24 @@ namespace at_npu
         c10::SmallVector<NPUTensorDesc, N> &outputs,
         const c10::SmallVector<NPUAttrDesc, N> &attrs)
     {
+      if (c10_npu::NpuRunMode::IsGraphMode()) {
+        AT_ERROR(
+            "In graph mode, can not use CalcuOpUtil::execute_npu_operate to execute op.",
+            "Try to use eager mode, or fix operator ",
+            opName,
+            " with 'OpCommand' to solve this problem.");
+      }
+
       if (c10_npu::option::OptionsManager::CheckQueueEnable())
       {
         ExecuteParas cur_paras;
-        cur_paras.opType = opName;
+        opName.copy(cur_paras.opType, opName.length() + 1);
         CalcuOpUtil::CreateAclTensorDescInfo(
             inputs, outputs, cur_paras.paras, opName, attrs);
         auto attrRes = CalcuOpUtil::CreateNpuAttrDesc(attrs);
         cur_paras.attr = attrRes;
-        if (!FuzzyCompileBlacklist::GetInstance().IsInBlacklist(cur_paras.opType) && env::CheckFuzzyEnable()) {
-          cur_paras.isFuzzy = true;
+        if (!ForceJitCompileList::GetInstance().Inlist(cur_paras.opType) && env::CheckJitDisable()) {
+          cur_paras.isJitDisable = true;
         }
         c10_npu::queue::QueueParas params(c10_npu::queue::COMPILE_AND_EXECUTE, sizeof(ExecuteParas), &cur_paras);
         c10_npu::enCurrentNPUStream(&params);
@@ -865,10 +895,10 @@ namespace at_npu
       auto stream = c10_npu::getCurrentNPUStream();
       RECORD_FUNCTION(opName, std::vector<c10::IValue>({}));
       bool reset_flag = false;
-      if (env::CheckFuzzyEnable() &&
-          FuzzyCompileBlacklist::GetInstance().IsInBlacklist(opName))
+      if (env::CheckJitDisable() &&
+          ForceJitCompileList::GetInstance().Inlist(opName))
       {
-        AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_DEFAULT);
+        AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "enable");
         reset_flag = true;
       }
       NPU_LOGD("Op %s aclopCompileAndExecute Run.", opName.c_str());
@@ -922,7 +952,7 @@ namespace at_npu
       }
       if (reset_flag)
       {
-        AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_FUZZ);
+        AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "disable");
       }
       aclopDestroyAttr(attr);
       NPUStatus ret = DestroyAclParams(params);

@@ -432,7 +432,7 @@ namespace at_npu
             int64_t srcIdx = new_indices.size() + j;
             if (index.size(j) != self.size(srcIdx))
             {
-              TORCH_CHECK_INDEX("The shape of boolTensorIndex does not match the self");
+              TORCH_CHECK_INDEX(false, "The shape of boolTensorIndex does not match the self");
             }
           }
           // Replace with nonzeros
@@ -844,6 +844,26 @@ namespace at_npu
       return shape;
     }
 
+    c10::SmallVector<int64_t, SIZE> repeat_interleave_npu_output_size(
+        const at::Tensor &self,
+        const at::Tensor &repeats,
+        int64_t dim)
+    {
+      c10::SmallVector<int64_t, SIZE> shape;
+      for (int64_t i = 0; i < self.dim(); i++)
+      {
+        if (i == dim)
+        {
+          shape.emplace_back(repeats.sum().item().toLong());
+        }
+        else
+        {
+          shape.emplace_back(self.size(i));
+        }
+      }
+      return shape;
+    }
+
     c10::SmallVector<int64_t, SIZE> replication_pad2d_npu_output_size(const at::Tensor &self, c10::IntArrayRef padding)
     {
       int64_t N = self.size(0);
@@ -963,9 +983,7 @@ namespace at_npu
         c10::IntArrayRef stride,
         c10::IntArrayRef padding,
         c10::IntArrayRef output_padding,
-        c10::IntArrayRef dilation,
-        const at::Tensor &columns,
-        const at::Tensor &ones)
+        c10::IntArrayRef dilation)
     {
       return tuple<c10::IntArrayRef, c10::IntArrayRef, c10::IntArrayRef>(self.sizes(), weight.sizes(), grad_output.sizes());
     }

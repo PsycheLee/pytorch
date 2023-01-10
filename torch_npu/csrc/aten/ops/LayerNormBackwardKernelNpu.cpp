@@ -90,9 +90,24 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> layer_norm_backward_npu_support(
   auto outputSizes = layer_norm_backward_npu_output_size(dY, X, mean, variance, gammaTemp, M, N);
   
   if (M <= 0) {
-    dX = at::native::empty_like(X, LEGACY_CONTIGUOUS_MEMORY_FORMAT);
-    dgamma = at::native::zeros_like(gammaTemp, LEGACY_CONTIGUOUS_MEMORY_FORMAT);
-    dbeta = at::native::zeros_like(gammaTemp, LEGACY_CONTIGUOUS_MEMORY_FORMAT);
+    dX = at::native::empty_like(X,
+        c10::nullopt /* dtype */,
+        c10::nullopt /* layout */,
+        c10::nullopt /* device */,
+        c10::nullopt /* pin_memory */,
+        LEGACY_CONTIGUOUS_MEMORY_FORMAT);
+    dgamma = at::native::zeros_like(gammaTemp,
+        c10::nullopt /* dtype */,
+        c10::nullopt /* layout */,
+        c10::nullopt /* device */,
+        c10::nullopt /* pin_memory */,
+        LEGACY_CONTIGUOUS_MEMORY_FORMAT);
+    dbeta = at::native::zeros_like(gammaTemp,
+        c10::nullopt /* dtype */,
+        c10::nullopt /* layout */,
+        c10::nullopt /* device */,
+        c10::nullopt /* pin_memory */,
+        LEGACY_CONTIGUOUS_MEMORY_FORMAT);
     return std::make_tuple(std::move(dX), std::move(dgamma), std::move(dbeta));
   }  
 
@@ -144,6 +159,18 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::native_layer_
       std::multiplies<int64_t>());
   
   return layer_norm_backward_npu_support(dY, X, mean, variance, gamma, M, N, output_mask);
+}
+
+std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_layernorm_grad(
+    const at::Tensor& dY,
+    const at::Tensor& X,
+    at::IntArrayRef normalized_shape,
+    const at::Tensor& mean,
+    const at::Tensor& variance,
+    const c10::optional<at::Tensor>& gamma,
+    const c10::optional<at::Tensor>& beta) {
+  std::array<bool, 3> output_mask = {true, true, true};
+  return NPUNativeFunctions::native_layer_norm_backward(dY, X, normalized_shape, mean, variance, gamma, beta, output_mask);
 }
 
 }}  // namespace at_npu::native

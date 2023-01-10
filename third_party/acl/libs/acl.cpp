@@ -32,7 +32,8 @@ aclError aclmdlInitDump(){return 0;}
 aclError aclmdlFinalizeDump(){return 0;}
 
 // Stream
-aclError aclrtCreateStream(aclrtStream *stream){return 0;}
+aclError aclrtCreateStream(aclrtStream *stream) { return 0; }
+aclError aclrtCreateStreamWithConfig(aclrtStream *stream, uint32_t priority, uint32_t flag) { return 0; }
 aclError aclrtDestroyStream(aclrtStream stream){return 0;}
 aclError aclrtSynchronizeStream(aclrtStream stream){return 0;}
 
@@ -84,4 +85,5 @@ aclFormat aclGetTensorDescFormat(const aclTensorDesc *desc) {return ACL_FORMAT_N
 const char *aclGetTensorDescName(aclTensorDesc *desc) {return NULL;}
 
 aclError aclSetTensorPlaceMent(aclTensorDesc *desc, aclMemType type) {return 0;};
+aclError aclrtSetDeviceSatMode(aclrtFloatOverflowMode mode) {return 0;};
 }

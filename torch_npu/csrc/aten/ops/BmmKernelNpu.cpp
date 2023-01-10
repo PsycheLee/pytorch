@@ -45,6 +45,7 @@ at::Tensor& NPUNativeFunctions::bmm_out(const at::Tensor& self, const at::Tensor
       .Output(contiguousResult)
       .Attr("adj_x1", isSelfT)
       .Attr("adj_x2", isMat2T)
+      .Attr("_allow_hf32", true, at_npu::native::env::allowHF32Matmul())
       .Run();
 
   if (!result.is_contiguous()) {
@@ -76,7 +77,7 @@ at::Tensor NPUNativeFunctions::bmm(const at::Tensor& self, const at::Tensor& mat
       result = OpPreparation::ApplyTensorWithFormat(outputSize, self.options(), ACL_FORMAT_ND);
     } else {
       result = OpPreparation::ApplyTensorWithFormat(outputSize, self.options(), ACL_FORMAT_FRACTAL_NZ);
-      is_nz_out = true;
+      is_nz_out = (!mm_bmm_nd);
     }
   } else {
     result = OpPreparation::ApplyTensorWithFormat(outputSize, self.options(), ACL_FORMAT_ND);
@@ -88,14 +89,6 @@ at::Tensor NPUNativeFunctions::bmm(const at::Tensor& self, const at::Tensor& mat
     result = NPUNativeFunctions::npu_format_cast(result, ACL_FORMAT_ND);
   }
   return result;
-}
-
-at::Tensor NPUNativeFunctions::_bmm(const at::Tensor& self, const at::Tensor& mat2, bool deterministic) {
-  return NPUNativeFunctions::bmm(self, mat2);
-}
-
-at::Tensor& NPUNativeFunctions::_bmm_out(const at::Tensor& self, const at::Tensor& mat2, bool deterministic, at::Tensor& result) {
-  return NPUNativeFunctions::bmm_out(self, mat2, result);
 }
 
 } // namespace native

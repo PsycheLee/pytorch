@@ -15,6 +15,7 @@
 // limitations under the License.
 
 #include <ATen/WrapDimUtilsMulti.h>
+
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
@@ -56,7 +57,16 @@ at::Tensor &NPUNativeFunctions::sum_out(
       res_type,
       outputSize);
 
-  at::Tensor self_cp = self.scalar_type() == at::kBool ?
+  auto selfSize = self.sizes();
+  for (int64_t i = 0; i < selfSize.size(); i++) {
+    if (selfSize[i] == 0) {
+      at::Tensor result_cast = at::empty(outputSize);
+      result.copy_(result_cast);
+      return result;
+    }
+  }
+
+  at::Tensor self_cp = isIntegralType(self.scalar_type(), true) ?
       NPUNativeFunctions::npu_dtype_cast(self, at::kFloat) : self;
   at::Tensor result_cp = result.scalar_type() == self_cp.scalar_type() ? result :
       NPUNativeFunctions::npu_dtype_cast(result, self_cp.scalar_type());
@@ -85,7 +95,7 @@ at::Tensor NPUNativeFunctions::sum(
     at::IntArrayRef dim,
     bool keepdim,
     c10::optional<c10::ScalarType> dtype) {
-  at::Tensor self_cp = self.scalar_type() == at::kBool ?
+  at::Tensor self_cp = isIntegralType(self.scalar_type(), true) ?
       NPUNativeFunctions::npu_dtype_cast(self, at::kFloat) : self;
   auto outputSize = reduce_ops_npu_output_size(self_cp, dim, keepdim);
   auto selfSize = self_cp.sizes();

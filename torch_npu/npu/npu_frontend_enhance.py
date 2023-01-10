@@ -51,8 +51,8 @@ def finalize_dump():
     option = {"mdldumpswitch": "disable"}
     torch_npu._C._npu_setOption(option)
 
-def set_compile_mode(jit_compile=True):
-    option = {"dynamicCompileswitch": "enable" if jit_compile is False else "disable"}
+def set_compile_mode(jit_compile=False):
+    option = {"jitCompile": "enable" if jit_compile else "disable"}
     torch_npu._C._npu_setOption(option)
 
 def set_aoe(dump_path):
@@ -204,3 +204,17 @@ def iteration_start():
 def iteration_end():
     option = {"deliverswitch": "disable"}
     torch_npu._C._npu_setOption(option)
+
+class allowHF32Matmul:
+    @classmethod
+    def __setattr__(self, name, value):
+        if name == "allow_hf32":
+            option = {"ALLOW_MATMUL_HF32": "enable" if value else "disable"}
+            torch_npu._C._npu_setOption(option)
+
+class allowHF32Conv:
+    @classmethod
+    def __setattr__(self, name, value):
+        if name == "allow_hf32":
+            option = {"ALLOW_CONV_HF32": "enable" if value else "disable"}
+            torch_npu._C._npu_setOption(option)

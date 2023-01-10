@@ -265,6 +265,11 @@ c10::SmallVector<int64_t, SIZE> repeat_interleave_npu_output_size(
     int64_t repeats,
     int64_t dim);
 
+c10::SmallVector<int64_t, SIZE> repeat_interleave_npu_output_size(
+    const at::Tensor& self,
+    const at::Tensor& repeats,
+    int64_t dim);
+
 c10::SmallVector<int64_t, SIZE> replication_pad2d_npu_output_size(const at::Tensor& self,c10::IntArrayRef padding);
 
 c10::SmallVector<int64_t, SIZE> roi_align_backward_npu_output_size(
@@ -304,9 +309,7 @@ tuple<c10::IntArrayRef, c10::IntArrayRef,c10::IntArrayRef> slow_conv_transpose2d
     c10::IntArrayRef stride,
     c10::IntArrayRef padding,
     c10::IntArrayRef output_padding,
-    c10::IntArrayRef dilation,
-    const at::Tensor& columns,
-    const at::Tensor& ones);
+    c10::IntArrayRef dilation);
 
 c10::IntArrayRef smooth_l1_loss_npu_output_size(
     const at::Tensor& self,
