@@ -26,10 +26,42 @@ namespace torch_npu {
 namespace profiler {
 
 aclprofConfig* local_profCfg = nullptr;
+bool global_call_trace = false;
+
+std::vector<FileLineFunc> prepareCallstack(const std::vector<torch::jit::StackEntry> &cs) {
+  std::vector<FileLineFunc> entries;
+  entries.reserve(cs.size());
+  for (const auto& entry : cs) {
+    auto& range = entry.range;
+    if (range.source()) {
+      auto& src = range.source();
+      if (src && src->filename()) {
+        auto line = src->starting_line_no() + src->lineno_for_offset(range.start());
+        entries.emplace_back(FileLineFunc{*(src->filename()), line, entry.filename});
+      }
+    }
+  }
+  return entries;
+}
+
+std::vector<std::string> callstack2Str(const std::vector<FileLineFunc> &cs) {
+  std::vector<std::string> cs_str;
+  cs_str.reserve(cs.size());
+  for (const auto& entry : cs) {
+    std::stringstream loc;
+    loc << entry.filename << "(" << entry.line << "):" << entry.funcname;
+    cs_str.push_back(loc.str());
+  }
+  return cs_str;
+}
 
 void CheckProfilerRet(aclError ret, const char* message) {
   if (ret != ACL_ERROR_NONE) {
-    NPU_LOGE(message);
+    if (ret == ACL_ERROR_PROF_MODULES_UNSUPPORTED) {
+      NPU_LOGW("%s", message);
+      return;
+    }
+    NPU_LOGE("%s", message);
     C10_NPU_SHOW_ERR_MSG();
     (void)at_npu::native::AclProfilingFinalize();
     return;
@@ -38,6 +70,14 @@ void CheckProfilerRet(aclError ret, const char* message) {
 
 void CheckProfilerRet(aclError ret, const std::string message) {
   CheckProfilerRet(ret, message.c_str());
+}
+
+void CheckProfilerRetOnce(aclError ret, const std::string message) {
+  static bool checkFlag = false;
+  if (!checkFlag) {
+    CheckProfilerRet(ret, message.c_str());
+    checkFlag = true;
+  }
 }
 
 void InitMsPorf(const std::string dump_path, uint64_t npu_event,
@@ -94,9 +134,35 @@ void PushStartTime(at::RecordFunction& fn) {
     NPU_LOGE("In npu e2e profiling, aclprofCreateStamp failed, created stamp is nullptr.");
     return;
   }
-  auto ret = at_npu::native::AclprofSetStampTraceMessage(
+  static const std::string stamp_name = "torch";
+  auto ret = at_npu::native::AclprofSetStampTagName(local_stamp_, stamp_name.c_str(), stamp_name.size());
+  CheckProfilerRetOnce(ret, "In npu e2e profiling, AclprofSetStampTagName set warning."
+    " Try to install the matching Ascend Profiler.");
+
+  ret = at_npu::native::AclprofSetStampTraceMessage(
       local_stamp_, fn.name().str(), strlen(fn.name().str()));
   CheckProfilerRet(ret, "In npu e2e profiling, AclprofSetStampTraceMessage set failed.");
+
+  if (global_call_trace == true) {
+    std::vector<std::string> py_stack;
+    if (fn.scope() != at::RecordScope::BACKWARD_FUNCTION) {
+      auto cs = prepareCallstack(torch::jit::currentCallstack());
+      if (cs.empty()) {
+        cs = prepareCallstack(torch::jit::tracer::pythonCallstack());
+      }
+      py_stack = callstack2Str(cs);
+    }
+    std::string call_trace;
+    for (size_t i = 0; i < py_stack.size(); i++) {
+      call_trace += py_stack[i];
+      call_trace += ((i == py_stack.size() - 1) ? "" : ";");
+    }
+    if (!call_trace.empty()) {
+      ret = at_npu::native::AclprofSetStampCallTrace(local_stamp_, call_trace.c_str(), call_trace.size());
+      CheckProfilerRetOnce(ret, "In npu e2e profiling, AclprofSetStampCallTrace set warning."
+        " Try to install the matching Ascend Profiler.");
+    }
+  }
   uint32_t range_id_ = 0;
   ret = at_npu::native::AclprofRangeStart(local_stamp_, &range_id_);
   CheckProfilerRet(ret, "In npu e2e profiling, AclprofRangeStart failed.");
@@ -112,8 +178,8 @@ void PopEndTime(const at::RecordFunction& fn) {
 }
 
 void InitE2eProfiler(const std::string dump_path, uint64_t npu_event,
-    uint64_t aicore_metrics) {
-
+    uint64_t aicore_metrics, bool call_trace) {
+  global_call_trace = call_trace;
   InitMsPorf(dump_path, npu_event, aicore_metrics);
   auto handle = at::addThreadLocalCallback(at::RecordFunctionCallback(
       [](const at::RecordFunction& fn) -> std::unique_ptr<at::ObserverContext> {

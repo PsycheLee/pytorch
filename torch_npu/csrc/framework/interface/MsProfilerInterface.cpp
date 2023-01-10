@@ -34,6 +34,8 @@ LOAD_FUNCTION(aclprofDestroyStamp)
 LOAD_FUNCTION(aclprofSetCategoryName)
 LOAD_FUNCTION(aclprofSetStampCategory)
 LOAD_FUNCTION(aclprofSetStampPayload)
+LOAD_FUNCTION(aclprofSetStampCallTrace)
+LOAD_FUNCTION(aclprofSetStampTagName)
 LOAD_FUNCTION(aclprofSetStampTraceMessage)
 LOAD_FUNCTION(aclprofMsproftxSwitch)
 LOAD_FUNCTION(aclprofMark)
@@ -90,6 +92,32 @@ aclError AclprofSetStampPayload(void *stamp, const int32_t type, void *value) {
     }
     TORCH_CHECK(func, "Failed to find function ", "aclprofSetStampPayload");
     return func(stamp, type, value);
+}
+
+aclError AclprofSetStampCallTrace(void *stamp, const char *callTrace, uint32_t len) {
+    typedef aclError(*AclprofSetStampCallTraceFunc)(void *, const char *, uint32_t);
+    static AclprofSetStampCallTraceFunc func = nullptr;
+    if (func == nullptr) {
+        func = (AclprofSetStampCallTraceFunc)GET_FUNC(aclprofSetStampCallTrace);
+        if (func == nullptr) {
+            return ACL_ERROR_PROF_MODULES_UNSUPPORTED;
+        }
+    }
+    TORCH_CHECK(func, "Failed to find function ", "aclprofSetStampCallTrace");
+    return func(stamp, callTrace, len);
+}
+
+aclError AclprofSetStampTagName(void *stamp, const char *tagName, uint16_t len) {
+    typedef aclError(*AclprofSetStampTagNameFunc)(void *, const char *, uint16_t);
+    static AclprofSetStampTagNameFunc func = nullptr;
+    if (func == nullptr) {
+        func = (AclprofSetStampTagNameFunc)GET_FUNC(aclprofSetStampTagName);
+        if (func == nullptr) {
+            return ACL_ERROR_PROF_MODULES_UNSUPPORTED;
+        }
+    }
+    TORCH_CHECK(func, "Failed to find function ", "aclprofSetStampTagName");
+    return func(stamp, tagName, len);
 }
 
 aclError AclprofSetStampTraceMessage(void *stamp, const char *msg, uint32_t msgLen) {
