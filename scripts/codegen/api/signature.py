@@ -236,7 +236,7 @@ def kernel_signature(
     # so we'd like to keep the differences as small as possible.
     # With external backends, we'd like to enforce that they write their kernels with schemas
     # that match the Dispatcher API directly, if they can.
-    if backend_index.external:
-        return DispatcherSignature.from_schema(f.func, prefix=prefix)
-    else:
-        return NativeSignature(f.func, prefix)
+    # if backend_index.external:
+    #     return DispatcherSignature.from_schema(f.func, prefix=prefix)
+    # else:
+    return NativeSignature(f.func, prefix)
