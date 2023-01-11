@@ -75,10 +75,10 @@ def jit_arguments(a: Union[Argument, SelfArgument, TensorOptionsArguments], *, i
         return jit_arguments(a.argument, is_out=is_out)
     elif isinstance(a, TensorOptionsArguments):
         return (
-            jit_arguments(a.argument, is_out=is_out)+
-            jit_arguments(a.argument, is_out=is_out)+
-            jit_arguments(a.argument, is_out=is_out)+
-            jit_arguments(a.argument, is_out=is_out)
+            jit_arguments(a.dtype, is_out=is_out)+
+            jit_arguments(a.layout, is_out=is_out)+
+            jit_arguments(a.device, is_out=is_out)+
+            jit_arguments(a.pin_memory, is_out=is_out)
             )
 
 def arguments(func: FunctionSchema) -> List[Binding]:
