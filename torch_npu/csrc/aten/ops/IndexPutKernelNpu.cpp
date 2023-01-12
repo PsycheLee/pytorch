@@ -23,6 +23,7 @@
 #include "torch_npu/csrc/framework/graph/util/GraphModeGuard.h"
 #include "torch_npu/csrc/framework/graph/construct/GraphConstructor.h"
 #include <third_party/acl/inc/op_proto/experiment_ops.h>
+#include "torch_npu/csrc/framework/interface/EnvVariables.h"
 
 namespace at_npu {
 namespace native {
@@ -44,6 +45,10 @@ bool is_aicpu_valid(const at::Tensor& self,
     const std::vector<at::Tensor>& allDefinedIndices,
     const at::SmallVector<int64_t, N> masks,
     const at::Tensor& value) {
+  // Unsupport scene: jit != False.
+  if(!env::CheckJitDisable()) {
+    return true;
+  }
   int32_t reserver_dim = 1;
   /**
    * Using AICPU when allDefinedIndices size is more than two or the type of self tensor is double.

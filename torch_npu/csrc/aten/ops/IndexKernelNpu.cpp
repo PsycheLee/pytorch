@@ -18,6 +18,7 @@
 #include "torch_npu/csrc/framework/utils/AdvancedIndex.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/framework/graph/util/GraphModeGuard.h"
+#include "torch_npu/csrc/framework/interface/EnvVariables.h"
 
 namespace at_npu {
 namespace native {
@@ -33,6 +34,10 @@ DynamicInputRegFunc index_func =
 
 // Limitations of the aicore branch
 bool check_index_aicore(const at::Tensor& self, const at::TensorList& indices, const at::IntArrayRef masks, const at::Tensor& result) {
+  // Unsupport scene: jit != False.
+  if(!env::CheckJitDisable()) {
+    return false;
+  }
   // The bool index only supports the input of 2D and 3D.
   // The Int64 index only supports the input of 1D and 2D.
   if ((self.dim() == 1 && indices[0].scalar_type() == at::kBool) ||
