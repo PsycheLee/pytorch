@@ -26,7 +26,9 @@
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUEventManager.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
+#include "torch_npu/csrc/framework/interface/MsProfilerInterface.h"
 
+extern bool global_enable_profiling;
 namespace at_npu
 {
   namespace native
@@ -148,6 +150,30 @@ namespace at_npu
         AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_DEFAULT);
         reset_flag = true;
       }
+      void *local_stamp = nullptr;
+      if (global_enable_profiling) {
+        local_stamp = at_npu::native::AclprofCreateStamp();
+        if (local_stamp == nullptr) {
+          NPU_LOGE("Create Stamp failed in Profiling.");
+          return ACL_ERROR_PROFILING_FAILURE;
+        }
+        static const std::string tag_name = "cann_op";
+        auto ret = at_npu::native::AclprofSetStampTagName(local_stamp, tag_name.c_str(), tag_name.size());
+        if (ret != ACL_ERROR_NONE) {
+          NPU_LOGE("Set Stamp tag name failed in Profiling.");
+          return ACL_ERROR_PROFILING_FAILURE;
+        }
+        ret = at_npu::native::AclprofSetStampTraceMessage(local_stamp, name.c_str(), name.size());
+        if (ret != ACL_ERROR_NONE) {
+          NPU_LOGE("Set Stamp trace message failed in Profiling.");
+          return ACL_ERROR_PROFILING_FAILURE;
+        }
+        ret = at_npu::native::AclprofMark(local_stamp);
+        if (ret != ACL_ERROR_NONE) {
+          NPU_LOGE("Mark failed in Profiling.");
+          return ACL_ERROR_PROFILING_FAILURE;
+        }
+      }
       aclError ret;
       int index = 0;
       do
@@ -212,6 +238,9 @@ namespace at_npu
         }
         ++index;
       } while (NpuUtils::IsOomError(ret, index) && (index < NPU_MAX_OP_EXEC_TRY_NUM));
+      if (global_enable_profiling) {
+        at_npu::native::AclprofDestroyStamp(local_stamp);
+      }
       if (reset_flag)
       {
         AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_FUZZ);

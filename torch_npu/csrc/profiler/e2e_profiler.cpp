@@ -22,6 +22,7 @@
 #include "torch_npu/csrc/framework/interface/MsProfilerInterface.h"
 #include "torch_npu/csrc/framework/interface/AclInterface.h"
 
+bool global_enable_profiling = false;
 namespace torch_npu {
 namespace profiler {
 
@@ -89,7 +90,6 @@ void InitMsPorf(const std::string dump_path, uint64_t npu_event,
   // 2. set msprof switch to be true and set profiling result path.
   // 3. create `stamp` used to record time info.
   // 4. configure the option of `stamp`.
-
   int deviceIndex = 0;
   aclError ret = aclrtGetDevice(&deviceIndex);
   if(ret){
@@ -126,6 +126,7 @@ void InitMsPorf(const std::string dump_path, uint64_t npu_event,
     (void)at_npu::native::AclProfilingFinalize();
     return;
   }
+  global_enable_profiling = true;
 }
 
 void PushStartTime(at::RecordFunction& fn) {
@@ -200,6 +201,7 @@ void FinalizeE2eProfiler() {
   }
   at_npu::native::AclProfilingFinalize();
   at::clearThreadLocalCallbacks();
+  global_enable_profiling = false;
 }
 
 }
