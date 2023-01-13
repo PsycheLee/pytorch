@@ -19,11 +19,13 @@ import sys
 import platform
 import subprocess
 import setuptools
+import importlib
+from typing import List, Optional, Union
+
 import torch
 import torch.utils.cpp_extension as TorchExtension
 import torch_npu
-import importlib
-from typing import List, Optional, Union
+
 
 BISHENGCPP_ROOT = os.environ.get('BISHENGCPP_ROOT', '/opt/BiShengCPP')
 BUILD_ROOT_DIR = "/root/.cache/torch_extensions"
