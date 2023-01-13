@@ -14,8 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import itertools
-from typing import Sequence, List, Union
+from typing import Optional, Sequence, List, Union
 
 from codegen.model import (Argument, FunctionSchema, Return,
                            SelfArgument, TensorOptionsArguments, Type,
@@ -58,25 +57,33 @@ def returns_type(rs: Sequence[Return]) -> CType:
     # At present, there is no difference. But there could be!
     return cpp.returns_type(rs)
 
-def jit_arguments(func: FunctionSchema) -> List[Argument]:
-    def to_argument(a: Union[Argument, TensorOptionsArguments, SelfArgument]) -> List[Argument]:
-        if isinstance(a, Argument):
-            return [a]
-        elif isinstance(a, SelfArgument):
-            return [a.argument]
-        elif isinstance(a, TensorOptionsArguments):
-            return [a.dtype, a.layout, a.device, a.pin_memory]
-        else:
-            assert_never(a)
-    return list(concat_map(to_argument, itertools.chain(
-        func.arguments.positional,
-        func.arguments.kwarg_only,
-        func.arguments.out)))
-
-def arguments(func: FunctionSchema) -> List[Binding]:
-    return [
-        Binding(
+def jit_arguments(a: Union[Argument, SelfArgument, TensorOptionsArguments], *, is_out: bool) -> List[Argument]:
+    
+    should_default = not is_out
+    if isinstance(a, Argument):
+        default: Optional[str] = None
+        if should_default and a.default is not None:
+            default = cpp.default_expr(a.default, a.type)
+        return [Binding(
             nctype=argument_type(a, binds=a.name),
             name=a.name,
+            default=default,
             argument=a,
-        ) for a in jit_arguments(func)]
+        )]
+    elif isinstance(a, SelfArgument):
+        # Erase SelfArgument from the distinction
+        return jit_arguments(a.argument, is_out=is_out)
+    elif isinstance(a, TensorOptionsArguments):
+        return (
+            jit_arguments(a.dtype, is_out=is_out)+
+            jit_arguments(a.layout, is_out=is_out)+
+            jit_arguments(a.device, is_out=is_out)+
+            jit_arguments(a.pin_memory, is_out=is_out)
+            )
+
+def arguments(func: FunctionSchema) -> List[Binding]:
+    args: List[Union[Argument, TensorOptionsArguments, SelfArgument]] = []
+    args.extend(func.arguments.positional)
+    args.extend(func.arguments.kwarg_only)
+    args.extend(func.arguments.out)
+    return [r for arg in args for r in jit_arguments(arg, is_out=func.is_out_fn())]
