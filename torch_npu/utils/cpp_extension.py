@@ -128,7 +128,6 @@ def BiShengExtension(name, sources, *args, **kwargs):
                 cmdclass={
                     'build_ext': BuildExtension
                 })
-        /root/anaconda3/envs/denglian181/lib/python3.7/site-packages/extension-0.0.0-py3.7-linux-x86_64.egg
     '''
 
     torch_npu_dir = os.path.dirname(os.path.abspath(torch_npu.__file__))
