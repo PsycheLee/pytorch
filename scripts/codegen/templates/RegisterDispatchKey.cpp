@@ -46,7 +46,11 @@
 
 #include <ATen/Config.h>
 #include <torch/library.h>
+#include <torch/csrc/autograd/function.h>
+
 #include "torch_npu/csrc/profiler/utils.h"
+#include "torch_npu/csrc/aten/RegisterNPU.h"
+#include "torch_npu/csrc/aten/RegisterAutogradNPU.h"
 
 $external_backend_headers
 $namespaced_headers
@@ -56,20 +60,15 @@ namespace at {
 // NB: TORCH_LIBRARY_IMPL must be in an anonymous namespace to avoid
 // ambiguity with conflicting identifiers that may have been defined in
 // at namespace already.
-namespace {
+namespace npu {
 
-${dispatch_anonymous_definitions}
+${dispatch_anonymous_definitions} 
+
 
 TORCH_LIBRARY_IMPL(aten, ${DispatchKey}, m) {
   ${dispatch_registrations}
 }
 
-} // anonymous namespace
-
-namespace ${dispatch_namespace} {
-
-${dispatch_namespaced_definitions}
-
-} // namespace ${dispatch_namespace}
+} // npu namespace
 
 } // namespace at

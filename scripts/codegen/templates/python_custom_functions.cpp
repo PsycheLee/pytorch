@@ -39,6 +39,8 @@
 #include <utility>
 
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/RegisterNPU.h"
+#include "torch_npu/csrc/aten/RegisterAutogradNPU.h"
 #include "torch_npu/csrc/utils/LazyInit.h"
 
 using at::Tensor;

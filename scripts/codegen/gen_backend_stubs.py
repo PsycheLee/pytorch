@@ -115,7 +115,7 @@ def parse_native_and_custom_yaml(path: str, custom_path: str) -> ParsedYaml:
         for e in custom_es:
             funcs = e.get('func')
             with context(lambda: f'in {custom_path}:\n  {funcs}'):
-                func, m = NativeFunction.from_yaml(e)
+                func, m = NativeFunction.from_yaml(e, True)
                 rs.append(func)
                 BackendIndex.grow_index(bs, m)
 
@@ -324,6 +324,19 @@ def run(source_yaml: str, output_dir: str, dry_run: bool, impl_path: Optional[st
             ))),
         })
 
+        fm.write_with_template(f'RegisterSymbol.cpp', 'RegisterSymbol.cpp', lambda: {
+            'symbol_registrations': list(concat_map(
+                dest.RegisterDispatchKey(
+                    backend_indices[backend_dispatch_key],
+                    Target.SYMBOL_REGISTRATION,
+                    selector,
+                    rocm=False,
+                    cpp_namespace=f'',
+                    class_method_name=f''),
+                grouped_native_functions
+                )),
+            })
+   
         for dispatch_key in [backend_dispatch_key, autograd_dispatch_key]:
             if not dispatch_key:
                 continue
@@ -333,7 +346,6 @@ def run(source_yaml: str, output_dir: str, dry_run: bool, impl_path: Optional[st
                 'external_backend_headers': native_func_header,
                 'namespaced_headers': '',
                 'DispatchKey': dispatch_key.name.replace("NPU", true_backend),
-                'dispatch_namespace': dispatch_key.lower(),
                 'dispatch_helpers': dest.gen_registration_helpers(backend_indices[dispatch_key]),
                 'dispatch_namespaced_definitions': list(concat_map(
                     dest.RegisterDispatchKey(
@@ -365,6 +377,24 @@ def run(source_yaml: str, output_dir: str, dry_run: bool, impl_path: Optional[st
                         class_method_name=f'{backend_dispatch_key}NativeFunctions'),
                     grouped_native_functions
                 )),
+
+            })
+
+            fm.write_with_template(f'Register{dispatch_key}.h', 'RegisterDispatchKey.h', lambda: {
+                'external_backend_headers': native_func_header,
+                'namespaced_headers': '',
+                'dispatch_namespace': dispatch_key.lower(),
+                'dispatch_helpers': dest.gen_registration_helpers(backend_indices[dispatch_key]),
+                'dispatch_anonymous_declarations': list(concat_map(
+                    dest.RegisterDispatchKey(
+                        backend_indices[dispatch_key],
+                        Target.ANONYMOUS_DECLARATION,
+                        selector,
+                        rocm=False,
+                        cpp_namespace=cpp_namespace,
+                        class_method_name=f'{backend_dispatch_key}NativeFunctions'),
+                    grouped_native_functions
+                ))
             })
 
 if __name__ == '__main__':
