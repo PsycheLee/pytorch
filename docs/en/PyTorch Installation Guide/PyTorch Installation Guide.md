@@ -11,7 +11,7 @@
 - [Running](#runninga-namerunninga)
 - [(Optional) Installing the Mixed Precision Module](#optional-installing-the-mixed-precision-modulea-nameoptional-installing-the-mixed-precision-modulea)
 - [FAQs](#faqsa-namefaqsa)
-- [Version Descriptio](#version-descriptiona-nameversion-descriptiona)
+- [Version Description](#version-descriptiona-nameversion-descriptiona)
 
 # Overview<a name="Overview"></a>
 
@@ -43,13 +43,16 @@ apt-get install -y gcc==7.3.0 cmake==3.12.0
 
 | AscendPyTorch Version| CANN Version| Supported PyTorch Version| Gitee Branch|
 | :------------ | :----------- | :----------- | ------------- |
-| 2.0.2 | CANN 5.0.2 | 1.5.0.post2 | 2.0.2.tr5 |
-| 2.0.3 | CANN 5.0.3 | 1.5.0.post3 | 2.0.3.tr5 |
-| 2.0.4 | CANN 5.0.4 | 1.5.0.post4 | 2.0.4.tr5 |
-| 3.0.rc1 | CANN 5.1.RC1 | 1.5.0.post5 | v1.5.0-3.0.rc1 |
-| 3.0.rc1 | CANN 5.1.RC1 | 1.8.1.rc1 | v1.8.1-3.0.rc1 |
-| 3.0.rc2 | CANN 5.1.RC2 | 1.5.0.post6 | v1.5.0-3.0.rc2 |
-| 3.0.rc2 | CANN 5.1.RC2 | 1.8.1.rc2 | v1.8.1-3.0.rc2 |
+| 2.0.2             | CANN 5.0.2   | 1.5.0.post2     | 2.0.2.tr5      |
+| 2.0.3             | CANN 5.0.3   | 1.5.0.post3     | 2.0.3.tr5      |
+| 2.0.4             | CANN 5.0.4   | 1.5.0.post4     | 2.0.4.tr5      |
+| 3.0.rc1           | CANN 5.1.RC1 | 1.5.0.post5     | v1.5.0-3.0.rc1 |
+| 3.0.rc1           | CANN 5.1.RC1 | 1.8.1.rc1       | v1.8.1-3.0.rc1 |
+| 3.0.rc2           | CANN 5.1.RC2 | 1.5.0.post6     | v1.5.0-3.0.rc2 |
+| 3.0.rc2           | CANN 5.1.RC2 | 1.8.1.rc2       | v1.8.1-3.0.rc2 |
+| 3.0.rc3  | CANN 6.0.RC1 | 1.5.0.post7     | v1.5.0-3.0.rc3  |
+| 3.0.rc3           | CANN 6.0.RC1 | 1.8.1.rc3       | v1.8.1-3.0.rc3  |
+| 3.0.rc3           | CANN 6.0.RC1 | 1.11.0.rc1      | v1.11.0-3.0.rc3 |
 
 # Installation Methods<a name="Installation-Methods"></a>
 
@@ -68,7 +71,7 @@ Install the official torch package, and then compile and install the plugin.
 
 ```sh
 #x86_64
-pip3 install torch==1.8.1+cpu # If an error is reported when you run the pip command to install PyTorch of the CPU version, manually download the .whl package from https://download.pytorch.org/whl/torch.
+pip3 install torch==1.11.0+cpu # If an error is reported when you run the pip command to install PyTorch of the CPU version, manually download the .whl package from https://download.pytorch.org/whl/torch.
 
 #AArch64
 #The community does not provide the CPU installation package of the ARM architecture. For details, see the first FAQ to compile and install PyTorch using the source code.
@@ -79,7 +82,7 @@ Compile and generate the binary installation package of the PyTorch plugin.
 
 ```
 # Download code of the corresponding branch and go to the root directory of the plugin.
-git clone -b v1.8.1-3.0.rc2 https://gitee.com/ascend/pytorch.git 
+git clone -b v1.11.0-3.0.rc3 https://gitee.com/ascend/pytorch.git 
 cd pytorch    
 # Specify the Python version packaging mode:
 bash ci/build.sh --python=3.7
@@ -92,7 +95,7 @@ bash ci/build.sh --python=3.9
 Install the **torch_npu** package generated in the **pytorch/dist** directory. *{arch}* indicates the architecture name.
 
 ```
-pip3 install --upgrade dist/torch_npu-1.8.1rc2-cp37-cp37m-linux_{arch}.whl
+pip3 install --upgrade dist/torch_npu-1.11.0rc3-cp37-cp37m-linux_{arch}.whl
 ```
 Download TorchVision.
 ```
@@ -153,7 +156,7 @@ python3 test_div.py
 
 # (Optional) Installing the Mixed Precision Module<a name="(Optional) Installing the Mixed Precision Module"></a>
 
-AscendPyTorch 1.8.1 integrates the AMP module and can be used for training with mixed precision. The differences between the AMP module and the Apex module are as follows. You can select a desired module. For details about how to compile and install the Apex module, see the related [**README.en**](https://gitee.com/ascend/apex) file.
+AscendPyTorch 1.11.0 integrates the AMP module and can be used for training with mixed precision. The differences between the AMP module and the Apex module are as follows. You can select a desired module. For details about how to compile and install the Apex module, see the related [**README.en**](https://gitee.com/ascend/apex) file.
 
 - AMP
 
@@ -170,23 +173,23 @@ AscendPyTorch 1.8.1 integrates the AMP module and can be used for training with 
 
 # FAQs<a name="FAQs"></a>
 
-## When the CPU architecture is ARM, PyTorch 1.8.1 cannot be installed using the PIP3 command because the community does not provide the torch package for the ARM CPU architecture. In this case, use the source code to compile and install PyTorch 1.8.1.
+## When the CPU architecture is ARM, PyTorch 1.11.0 cannot be installed using the PIP3 command because the community does not provide the torch package for the ARM CPU architecture. In this case, use the source code to compile and install PyTorch 1.11.0.
 
-Download the PyTorch 1.8.1 source package.
+Download the PyTorch 1.11.0 source package.
 
 ```
-git clone -b v1.8.1 https://github.com/pytorch/pytorch.git --depth=1 pytorch_v1.8.1
+git clone -b v1.11.0 https://github.com/pytorch/pytorch.git --depth=1 pytorch_v1.11.0
 ```
 
 Access the source package to obtain the passive dependency code.
 
 ```
-cd pytorch_v1.8.1
+cd pytorch_v1.11.0
 git submodule sync
 git submodule update --init --recursive 
 ```
 
-Compile and install PyTorch 1.8.1.
+Compile and install PyTorch 1.11.0.
 
 ```
 python3 setup.py install
@@ -470,6 +473,52 @@ To verify the torch_npu reference, switch to another directory. If you perform t
 
 <img src="figures/FAQ torch_npu.png" style="zoom:150%;" />
 
+## The "ModuleNotFooundError: NO module named '_lzma'" error is reported during the execution of the import torch_npu command.
+
+When you run the **import torch_npu** command on the Python CLI, the "ModuleNotFooundError: NO module named '_lzma'" error occurs. The possible cause is that the Python environment is invalid. In this case, reinstall Python.  
+<img src="figures/QA.png"  />
+
+## The XNNPACK-related Make Error occurs during compilation.
+
+During compilation of the native PyTorch, the related environment variable is not configured. As a result, the compilation fails.
+
+![](figures/QA1.png)  
+
+1. Run the following command to configure the required environment variable:
+
+   ```
+   export USE_XNNPACK=0
+   ```
+
+2. Run the following command to clear the current compilation content:
+
+   ```
+   make clean
+   ```
+
+3. Recompile the native PyTorch.
+
+## The "Breakpad error: field 'regs' has incomplete type 'google_breakpad::user_regs_struct'" error is reported during compilation.
+
+During compilation of the native PyTorch, the related environment variable is not configured. As a result, the compilation fails.
+
+1. Run the following command to configure the required environment variable:
+
+   ```
+   export BUILD_BREAKPAD=0
+   ```
+
+2. Run the following command to clear the current compilation content:
+
+   ```
+   make clean
+   ```
+
+3. Recompile the native PyTorch.
+
+## The initialization phase of multi-device training freezes and times out.
+
+The **init_process_group** function uses an IPv6 address, for example, ::1. Note that localhost may point to an IPv6 address. Using an IPv4 address can avoid this error.
 # Version Description<a name='Version Description'></a>
 
-For details, see [Release Notes](https://gitee.com/ascend/pytorch/tree/master/docs/en/RELEASENOTE).
+For details, see [Release Notes](https://gitee.com/ascend/pytorch/blob/v1.11.0-3.0.0/docs/en/RELEASENOTE/RELEASENOTE.md).

@@ -191,7 +191,7 @@ For details about how to obtain the PyTorch source code of PyTorch 1.8.1, perfor
 
 #### Overview
 
-Currently, the NPU adaptation dispatch principle is as follows: The NPU operator is directly dispatched as the NPU adaptation function without being processed by the common function of the framework. That is, the operator execution call stack contains only the function call of the NPU adaptation and does not contain the common function of the framework. During compilation, the PyTorch framework generates the calling description of the middle layer of the new operator based on the definition in **native\_functions.yaml** and the type and device dispatch principle defined in the framework. For NPUs, the description is generated in **build/aten/src/ATen/NPUType.cpp**.
+Currently, the NPU adaptation dispatch principle is as follows: The NPU operator is directly dispatched as the NPU adaptation function without being processed by the common function of the framework. That is, the operator execution call stack contains only the function call of the NPU adaptation and does not contain the common function of the framework. During compilation, the PyTorch framework generates the calling description of the middle layer of the new operator based on the definition in **native\_functions.yaml** and the type and device dispatch principle defined in the framework. For NPUs, the description is generated in **torch_npu/csrc/aten/RegisterNPU.cpp**.
 
 
 #### Registering an Operator for PyTorch 1.8.1
@@ -200,7 +200,7 @@ Currently, the NPU adaptation dispatch principle is as follows: The NPU operator
 
 1.  Open the **native\_functions.yaml** file.
 
-    The **native\_functions.yaml** file defines all operator function prototypes, including function names and parameters. Each operator function supports dispatch information of different hardware platforms. The file is in the **pytorch/aten/src/ATen/native/native\_functions.yaml** directory.
+    The **native\_functions.yaml** file defines all operator function prototypes, including function names and parameters. Each operator function supports dispatch information of different hardware platforms. The file is in the **scripts/codegen/native_functions.yaml** directory.
 
 2.  Determine the functions to be dispatched.
     -   Existing operator in the YAML file
@@ -670,7 +670,7 @@ This section describes how to test the functions of a PyTorch operator.
 
 3.  Execute the test case script.
 
-    Go to the directory where **test\_add.py** is located, and run the following command:
+    Go to the **/test/test_network_ops** directory where **test\_add.py** is located, and run the following command:
 
     ```
     python3.7 test_add.py
@@ -796,18 +796,18 @@ The custom TBE operator has been developed and adapted to PyTorch. However, the 
         There should be no error in this step. The log added in **add** should be displayed. If an error occurs, check the code to ensure that no newly developed code affects the test.
 
     3.  Combine the newly developed custom TBE operator into CANN. Add logs to the operator entry as the running identifier.
-    4.  After the compilation and installation of CANN are complete, call **python3.7.5 test\_add.py** to perform the test.
+    4.  After the compilation and installation of CANN are complete, call **python3.7 test\_add.py** to perform the test.
 
         >![](public_sys-resources/icon-note.gif) **NOTE:** 
         >According to the design logic of Ascend, the priority of the custom operator package is higher than that of the built-in operator package. During operator loading, the system preferentially loads the operators in the custom operator package. During the process, if the operator information file in the custom operator package fails to be parsed, the custom operator package is skipped and no operator in the custom operator package is loaded or scheduled.
         >-   If an error occurs in this step or the log added in **add** is not displayed, the newly developed custom TBE operator is incorrect, which affects the loading of the custom operator package. You are advised to **check whether the operator information library definition in the newly developed custom TBE operator is correct**.
         >-   If this step is correct, **the operator information library definition in the newly developed custom TBE operator does not affect the running**.
 
-    5.  Call  **python3.7.5** _xxx_**\_testcase.py**  to perform the test.
+    5.  Call  **python3.7 xxx_testcase.py**  to perform the test. *xxx* indicates the name of the new operator.
 
         >![](public_sys-resources/icon-note.gif) **NOTE:** 
         >-   If the logs added to the newly developed custom TBE operator are displayed on the screen, the newly developed operator is scheduled.
-        >-   If the logs added to the newly developed custom TBE operator are not displayed on the screen, the problem may occur in PyTorch adaptation. In this case, you need to check the implementation code of PyTorch adaptation. Most of the problems are due to the incorrect adaptation of input and output of  _xxxx_**KernelNpu.cpp**.
+        >-   If the logs added to the newly developed custom TBE operator are not displayed on the screen, the problem may occur in PyTorch adaptation. In this case, you need to check the implementation code of PyTorch adaptation. Most of the problems are due to the incorrect adaptation of input and output of  _xxxx_**KernelNpu.cpp**, which is the information file of the new operator.
 
 
 
@@ -823,7 +823,7 @@ The following uses the **zn\_2\_nchw** operator in the built-in operator package
 1.  Open the installation directory of the operator package in the user directory.
 
     ```
-    cd ~/.local/Ascend/opp/op_impl/built-in/ai_core/tbe/impl
+    cd /usr/local/Ascend/ascend-toolkit/op_impl/build-in/ai_core/tbe/config/ascend910/
     ll
     ```
 
