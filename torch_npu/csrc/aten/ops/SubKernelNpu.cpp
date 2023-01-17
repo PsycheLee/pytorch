@@ -77,15 +77,20 @@ namespace at_npu
         const at::Scalar &alpha,
         at::Tensor &result)
     {
-      at::Tensor outputTensor = CalcuOpUtil::is_scalar_wrapped_to_tensor(self) ? other : self;
-      auto outputSize = broadcast_ops_npu_output_size(self, other);
+      at::Tensor output_tensor = CalcuOpUtil::is_scalar_wrapped_to_tensor(self) ? other : self;
+      auto output_size = broadcast_ops_npu_output_size(self, other);
+      at::ScalarType result_type = at::native::result_type(self, other);
+      at::Tensor self_cp = (self.scalar_type() != result_type && !CalcuOpUtil::is_scalar_wrapped_to_tensor(self)) ?
+          NPUNativeFunctions::npu_dtype_cast(self, result_type) : self;
+      at::Tensor other_cp = (other.scalar_type() != result_type && !CalcuOpUtil::is_scalar_wrapped_to_tensor(other)) ?
+          NPUNativeFunctions::npu_dtype_cast(other, result_type) : other;
       OpPreparation::CheckOut(
-          {self},
+          {self_cp},
           result,
-          CalcuOpUtil::get_tensor_npu_format(outputTensor),
-          self.scalar_type(),
-          outputSize);
-      sub_out_npu_nocheck(result, self, other, alpha);
+          CalcuOpUtil::get_tensor_npu_format(output_tensor),
+          result_type,
+          output_size);
+      sub_out_npu_nocheck(result, self_cp, other_cp, alpha);
 
       return result;
     }
@@ -93,19 +98,25 @@ namespace at_npu
     at::Tensor NPUNativeFunctions::sub(const at::Tensor &self, const at::Tensor &other, const at::Scalar &alpha)
     {
       bool isSelfWrapped = CalcuOpUtil::is_scalar_wrapped_to_tensor(self);
-      at::Tensor outputTensor = isSelfWrapped ? other : self;
+      at::Tensor output_tensor = isSelfWrapped ? other : self;
 
       // calculate the output size
-      auto outputSize = broadcast_ops_npu_output_size(self, other);
+      auto output_size = broadcast_ops_npu_output_size(self, other);
+
+      at::ScalarType result_type = at::native::result_type(self, other);
+      at::Tensor self_cp = (self.scalar_type() != result_type && !CalcuOpUtil::is_scalar_wrapped_to_tensor(self)) ?
+          NPUNativeFunctions::npu_dtype_cast(self, result_type) : self;
+      at::Tensor other_cp = (other.scalar_type() != result_type && !CalcuOpUtil::is_scalar_wrapped_to_tensor(other)) ?
+          NPUNativeFunctions::npu_dtype_cast(other, result_type) : other;
 
       // construct the output tensor of the NPU
       at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-          outputSize,
-          outputTensor.options(),
-          CalcuOpUtil::get_tensor_npu_format(outputTensor));
+          output_size,
+          output_tensor.options().dtype(result_type),
+          CalcuOpUtil::get_tensor_npu_format(output_tensor));
 
       // calculate the output result of the NPU
-      sub_out_npu_nocheck(result, self, other, alpha);
+      sub_out_npu_nocheck(result, self_cp, other_cp, alpha);
 
       return result;
     }
@@ -113,11 +124,11 @@ namespace at_npu
     at::Tensor NPUNativeFunctions::sub(const at::Tensor &self, const at::Scalar &other, const at::Scalar &alpha)
     {
       // calculate the output size
-      auto outputSize = input_same_output_size(self);
+      auto output_size = input_same_output_size(self);
 
       // construct the output tensor of the NPU
       at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-          outputSize, self.options(), CalcuOpUtil::get_tensor_npu_format(self));
+          output_size, self.options(), CalcuOpUtil::get_tensor_npu_format(self));
 
       // calculate the output result of the NPU
       sub_scalar_out_npu(result, self, other, alpha);
@@ -127,21 +138,38 @@ namespace at_npu
 
     at::Tensor &NPUNativeFunctions::sub_(at::Tensor &self, const at::Tensor &other, const at::Scalar &alpha)
     {
-      c10::SmallVector<at::Tensor, N> inputs = {self, other};
-      c10::SmallVector<at::Tensor, N> outputs = {self};
-      CalcuOpUtil::check_memory_over_laps(inputs, outputs);
+      at::ScalarType result_type = at::native::result_type(self, other);
+      at::ScalarType self_type = self.scalar_type();
+      TORCH_CHECK(canCast(result_type, self_type), "result type ", result_type,
+          " can't be cast to the desired output type ", self_type);
+      at::Tensor self_cp = (self_type != result_type && !CalcuOpUtil::is_scalar_wrapped_to_tensor(self)) ?
+          NPUNativeFunctions::npu_dtype_cast(self, result_type) : self;
+      at::Tensor other_cp = (other.scalar_type() != result_type && !CalcuOpUtil::is_scalar_wrapped_to_tensor(other)) ?
+          NPUNativeFunctions::npu_dtype_cast(other, result_type) : other;
 
-      if (!NpuUtils::check_match(&self))
+      c10::SmallVector<at::Tensor, N> inputs = {self_cp, other_cp};
+      c10::SmallVector<at::Tensor, N> outputs = {self_cp};
+      CalcuOpUtil::check_memory_over_laps(inputs, outputs);
+      if (!NpuUtils::check_match(&self_cp))
       {
-        at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
-        at::Tensor result = sub_out_npu_nocheck(contiguousSelf, contiguousSelf, other, alpha);
-        NpuUtils::format_fresh_view(self, result);
+        at::Tensor contiguous_self = NpuUtils::format_contiguous(self_cp);
+        at::Tensor result = sub_out_npu_nocheck(contiguous_self, contiguous_self, other_cp, alpha);
+        NpuUtils::format_fresh_view(self_cp, result);
       }
       else
       {
-        sub_out_npu_nocheck(self, self, other, alpha);
+        sub_out_npu_nocheck(self_cp, self_cp, other_cp, alpha);
       }
 
+
+      if (self_type == result_type)
+      {
+        self = self_cp;
+      }
+      else
+      {
+        self.copy_(self_cp);
+      }
       return self;
     }
 
@@ -149,8 +177,8 @@ namespace at_npu
     {
       if (!NpuUtils::check_match(&self))
       {
-        at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
-        at::Tensor result = sub_scalar_out_npu(contiguousSelf, contiguousSelf, other, alpha);
+        at::Tensor contiguous_self = NpuUtils::format_contiguous(self);
+        at::Tensor result = sub_scalar_out_npu(contiguous_self, contiguous_self, other, alpha);
         NpuUtils::format_fresh_view(self, result);
       }
       else
