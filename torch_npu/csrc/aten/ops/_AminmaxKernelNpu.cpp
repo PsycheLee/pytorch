@@ -36,5 +36,24 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::_aminmax(
   return std::tie(std::get<0>(min), std::get<0>(max));
 }
 
+std::tuple<at::Tensor &, at::Tensor &> NPUNativeFunctions::aminmax_out(
+    const at::Tensor & self,
+    c10::optional<int64_t> dim,
+    bool keepdim,
+    at::Tensor & min,
+    at::Tensor & max) {
+  auto has_dim = dim.has_value();
+  if (!has_dim){
+    at::SmallVector<int64_t, SIZE> dims = CalcuOpUtil::get_dimlist_for_tensor(self);
+    max = NPUNativeFunctions::amax_out(self, dims, keepdim, max);
+    min = NPUNativeFunctions::amin_out(self, dims, keepdim, min);
+  }
+  else{
+    max = NPUNativeFunctions::amax_out(self, dim.value(), keepdim, max);
+    min = NPUNativeFunctions::amin_out(self, dim.value(), keepdim, min);
+  }
+  return std::tie(max,min);
+}
+
 } // namespace native
 } // namespace at_npu
