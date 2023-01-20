@@ -160,8 +160,7 @@ class RegisterDispatchKey:
         Literal[Target.NAMESPACED_DEFINITION],
         Literal[Target.NAMESPACED_DECLARATION],
         Literal[Target.REGISTRATION],
-        Literal[Target.ANONYMOUS_DECLARATION],
-        Literal[Target.SYMBOL_REGISTRATION]
+        Literal[Target.ANONYMOUS_DECLARATION]
     ]
 
     # Selector object to determine which operators to generate
@@ -283,22 +282,6 @@ class RegisterDispatchKey:
             gets_out_inplace_wrapper = False
             if not self.backend_index.has_kernel(f):
                 return None
-                '''
-                if (self.backend_index.dispatch_key == DispatchKey.Meta and
-                        f.func.kind() is SchemaKind.inplace and
-                        # Defer to composites for meta implementation
-                        not f.has_composite_kernel and
-                        # Inplace list operations are not supported
-                        len(f.func.returns) == 1):
-                    inplace_meta = True
-                elif (not self.backend_index.use_out_as_primary and
-                        g is not None
-                        and gets_generated_out_inplace_wrapper(f, g, self.backend_index)):
-                    # We want to generate inplace/out wrappers, that don't have a kernel for the backend.
-                    gets_out_inplace_wrapper = True
-                else:
-                    return None
-                '''
             if f.manual_kernel_registration:
                 return None
 
@@ -315,7 +298,7 @@ class RegisterDispatchKey:
             # See Note [Direct dispatch bindings]
             cpp_sig_group = CppSignatureGroup.from_native_function(f, method=False, fallback_binding=False)
 
-            if self.target is Target.NAMESPACED_DECLARATION:  # without wrapper
+            if self.target is Target.NAMESPACED_DECLARATION:
                 if not f.is_custom:
                     return f""
                 result = f" TORCH_API {cpp_sig_group.signature.decl()};\n"
@@ -340,9 +323,9 @@ return {namespace}::{sig.name()}({', '.join(e.expr for e in translate(cpp_sig.ar
                     result += generate_defn(cpp_sig_group.faithful_signature)
                 return result
             elif self.target is Target.ANONYMOUS_DEFINITION:
-                is_trace = True
-                if is_trace and f.is_custom:
-                    return compute_trace_method_definition(f, self.cpp_namespace, self.class_method_name, self.backend_index)
+                if f.is_custom:
+                    return compute_trace_method_definition(f, self.cpp_namespace,
+                                                    self.class_method_name, self.backend_index)
                 # short circuit for inplace_meta
                 if inplace_meta:
                     assert f.func.arguments.self_arg is not None
@@ -421,12 +404,6 @@ return {namespace}::{sig.name()}({', '.join(e.expr for e in translate(cpp_sig.ar
                 else:
                     payload = f"TORCH_FN({name})"
                     return f'm.impl("{f.func.name}",\n{payload});\n'
-            elif self.target is Target.SYMBOL_REGISTRATION:
-                if not f.is_custom:
-                        return None
-                else:
-                    payload = f"{name}"
-                    return f'm.def("{f.func.name}", at::npu::{payload});\n'
             else:
                 assert_never(self.target)
 
@@ -597,7 +574,9 @@ return {sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), si
             return result
 
         elif self.target is Target.ANONYMOUS_DEFINITION:
-
+            if f.is_custom:
+                return compute_trace_method_definition(f, self.cpp_namespace,
+                                                self.class_method_name, self.backend_index)
             k = f.func.kind()
 
             # Construct the body of the wrapper function with signature sig
@@ -756,6 +735,8 @@ generate_super=self.g.out.structured_inherits is not None
 """
 
         elif self.target is Target.REGISTRATION:
+            if f.is_custom:
+                return None
             return f'm.impl("{f.func.name}", TORCH_FN({sig.name()}));'
         else:
             assert_never(self.target)

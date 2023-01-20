@@ -31,6 +31,7 @@ from codegen.context import native_function_manager
 import codegen.dest as dest
 import codegen.api.dispatcher as dispatcher
 from codegen.api.signature import DispatcherSignature
+from codegen.dest.trace_functions import compute_register_symbol
 
 # Create backend_indices map for func retrieval with the key of each func we supported.
 def create_backend_index(backend_ops: List[str],
@@ -326,14 +327,8 @@ def run(source_yaml: str, output_dir: str, dry_run: bool, impl_path: Optional[st
 
         fm.write_with_template(f'RegisterSymbol.cpp', 'RegisterSymbol.cpp', lambda: {
             'symbol_registrations': list(concat_map(
-                dest.RegisterDispatchKey(
-                    backend_indices[backend_dispatch_key],
-                    Target.SYMBOL_REGISTRATION,
-                    selector,
-                    rocm=False,
-                    cpp_namespace=f'',
-                    class_method_name=f''),
-                grouped_native_functions
+                lambda f: compute_register_symbol(f),
+                native_functions
                 )),
             })
    
@@ -346,6 +341,7 @@ def run(source_yaml: str, output_dir: str, dry_run: bool, impl_path: Optional[st
                 'external_backend_headers': native_func_header,
                 'namespaced_headers': '',
                 'DispatchKey': dispatch_key.name.replace("NPU", true_backend),
+                'dispatch_namespace': dispatch_key.lower(),
                 'dispatch_helpers': dest.gen_registration_helpers(backend_indices[dispatch_key]),
                 'dispatch_namespaced_definitions': list(concat_map(
                     dest.RegisterDispatchKey(

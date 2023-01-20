@@ -1,12 +1,12 @@
 import itertools
-from typing import List, Sequence, Union, Dict
+from typing import List, Sequence, Union
 
 from codegen.code_template import CodeTemplate
 from codegen.api import cpp
-from codegen.gen import FileManager
 from codegen.context import with_native_function
 from codegen.model import Argument, NativeFunction, SchemaKind, TensorOptionsArguments
 from codegen.api.signature import DispatcherSignature, kernel_signature
+from codegen.model import BackendIndex
 
 # Note [Manual Backend kernels]
 # For these ops, we want to manually register to dispatch key Backend and
@@ -29,8 +29,6 @@ MANUAL_AUTOGRAD_AND_TRACER = set([
     'resize_', 'resize_as_', 'detach', 'detach_', 'copy_', '_fw_primal', '_make_dual',
 ])
 
-# Currently MANUAL_AUTOGRAD and MANUAL_TRACER share the same set of ops:
-#   union(MANUAL_BACKEND, MANUAL_AUTOGRAD_AND_TRACER)
 # You can find the manual registration in torch/csrc/autograd/VariableTypeManual.cpp
 MANUAL_AUTOGRAD = MANUAL_TRACER = MANUAL_BACKEND | MANUAL_AUTOGRAD_AND_TRACER
 
@@ -332,7 +330,8 @@ def emit_trace_body(f: NativeFunction, cpp_namespace, class_method_name, backend
                            if f.func.kind() == SchemaKind.functional and f.func.returns else ''
 
     # Note that this calls the slow, dispatching variants of manual_cpp_binding ops.
-    # We could probably work harder to ensure that the fast variants are called instead, but the perf benefit would be minimal.
+    # We could probably work harder to ensure that the fast variants are called instead,
+    # but the perf benefit would be minimal.
     trace_body.append(TRACE_DISPATCH.substitute(
         assign_return_values=assign_return_values,
         impl_name=impl_name,
@@ -358,7 +357,8 @@ def type_wrapper_name(f: NativeFunction) -> str:
         return cpp.name(f.func)
 
 
-def compute_trace_method_definition(f: NativeFunction, cpp_namespace, class_method_name, backend_index) -> str:
+def compute_trace_method_definition(f: NativeFunction, cpp_namespace: str,
+                                    class_method_name: str, backend_index: BackendIndex) -> str:
     assert cpp.name(f.func) not in MANUAL_TRACER
 
     sig = kernel_signature(f, backend_index, prefix=f'wrapper_{f.func.name.overload_name}_')
@@ -372,3 +372,12 @@ def compute_trace_method_definition(f: NativeFunction, cpp_namespace, class_meth
         args_str=args_str,
         type_definition_body=emit_trace_body(f, cpp_namespace, class_method_name, backend_index),
     )
+
+
+@with_native_function
+def compute_register_symbol(f: NativeFunction):
+    name = DispatcherSignature.from_schema(f.func, prefix=f'wrapper_{f.func.name.overload_name}_').name()
+    if f.is_custom:
+        return [f'm.def("{f.func.name}", at::npu::{name});\n']
+    else:
+        return []

@@ -49,8 +49,7 @@
 #include <torch/csrc/autograd/function.h>
 
 #include "torch_npu/csrc/profiler/utils.h"
-#include "torch_npu/csrc/aten/RegisterNPU.h"
-#include "torch_npu/csrc/aten/RegisterAutogradNPU.h"
+#include "torch_npu/csrc/aten/RegisterFunctions.h"
 
 $external_backend_headers
 $namespaced_headers

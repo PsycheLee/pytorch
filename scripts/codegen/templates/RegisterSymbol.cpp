@@ -20,34 +20,9 @@
 
 // ${generated_comment}
 
-#include <c10/core/TensorImpl.h>
-#include <c10/core/Allocator.h>
-#include <ATen/DeviceGuard.h>
-#include <ATen/NativeFunctions.h>
-#include <ATen/MetaFunctions.h>
-#include <ATen/NamedTensorUtils.h>
-#include <ATen/Utils.h>
-#include <ATen/WrapDimUtils.h>
-#include <ATen/Dispatch.h>
-#include <c10/util/Half.h>
-#include <c10/core/UndefinedTensorImpl.h>
-#include <c10/util/Optional.h>
-#include <ATen/Tensor.h>
-#include <ATen/Functions.h>
-#include <ATen/native/Resize.h>
-
-#include <cstddef>
-#include <functional>
-#include <memory>
-#include <utility>
-
-#include <ATen/Config.h>
 #include <torch/library.h>
-#include <torch/csrc/autograd/function.h>
 
-#include "torch_npu/csrc/profiler/utils.h"
-#include "torch_npu/csrc/aten/RegisterNPU.h"
-#include "torch_npu/csrc/aten/RegisterAutogradNPU.h"
+#include "torch_npu/csrc/aten/RegisterFunctions.h"
 
 
 namespace at {

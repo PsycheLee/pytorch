@@ -452,7 +452,8 @@ class NativeFunction:
             python_module=python_module, category_override=category_override, device_guard=device_guard,
             device_check=device_check, cpp_no_default_args=cpp_no_default_args, is_abstract=is_abstract,
             has_composite_implicit_autograd_kernel=has_composite_implicit_autograd_kernel,
-            has_composite_explicit_autograd_kernel=has_composite_explicit_autograd_kernel, tag=tag, is_custom=is_custom), backend_metadata
+            has_composite_explicit_autograd_kernel=has_composite_explicit_autograd_kernel, tag=tag,
+            is_custom=is_custom), backend_metadata
 
 
     def validate_unstructured(self) -> None:
