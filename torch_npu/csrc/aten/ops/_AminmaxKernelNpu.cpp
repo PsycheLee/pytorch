@@ -46,7 +46,6 @@ std::tuple<at::Tensor &, at::Tensor &> NPUNativeFunctions::aminmax_out(
   if (has_dim){
     max = NPUNativeFunctions::amax_out(self, dim.value(), keepdim, max);
     min = NPUNativeFunctions::amin_out(self, dim.value(), keepdim, min);
-
   }
   else{
     at::SmallVector<int64_t, SIZE> dims = CalcuOpUtil::get_dimlist_for_tensor(self);
