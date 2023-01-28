@@ -27,6 +27,8 @@
 #include "torch_npu/csrc/core/npu/NPUEventManager.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 
+extern std::atomic<bool> global_enable_profiling;
+
 namespace at_npu
 {
   namespace native
@@ -135,6 +137,10 @@ namespace at_npu
         bool sync, 
         c10::SmallVector<int64_t, N> &sync_index, 
         c10::SmallVector<at::Tensor, N> &outputTensor) {
+      bool enable_profiling = global_enable_profiling.load(std::memory_order_relaxed);
+      if (enable_profiling) {
+        NpuUtils::ReportCannOpToMsProfiler(name);
+      }
       auto stream = c10_npu::getCurrentNPUStream();
       if (stream.isDataPreprocessStream()) {
         OpAttrMaker::Set(params.attr, "_performance_prior", "true");
