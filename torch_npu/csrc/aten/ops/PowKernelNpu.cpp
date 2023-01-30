@@ -120,8 +120,10 @@ namespace at_npu
 
     at::Tensor NPUNativeFunctions::pow(const at::Tensor &self, const at::Scalar& exp)
     {
-      at::Tensor result = OpPreparation::ApplyTensor(self);
-      pow_tensor_scalar_out_npu_nocheck(self, exp, result);
+      auto dtype = at::result_type(self, exp);
+      at::Tensor result = OpPreparation::ApplyTensor(self, self.options().dtype(dtype));
+      at::Tensor self_copy = (self.dtype() != dtype) ? NPUNativeFunctions::npu_dtype_cast(self, dtype) : self;
+      pow_tensor_scalar_out_npu_nocheck(self_copy, exp, result);
       return result;
     }
 

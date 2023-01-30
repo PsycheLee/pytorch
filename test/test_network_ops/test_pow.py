@@ -242,7 +242,13 @@ class TestPow(TestCase):
             
             self.assertRtolEqual(cpu_output, npu_output)
             self.assertRtolEqual(cpu_output, npu_output_out)
-        
+    @graph_mode
+    def test_pow_int32_float_format(self):
+        a = torch.randn(64).to(torch.int32)
+        na = a.npu()
+        cpu_out = self.cpu_op_exec(a, 1.0)
+        npu_out = self.npu_op_exec(na, 1.0)
+        self.assertRtolEqual(cpu_out, npu_out)
 
 if __name__ == "__main__":
     run_tests()
