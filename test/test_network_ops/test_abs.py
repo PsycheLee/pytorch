@@ -55,7 +55,7 @@ class TestAbs(TestCase):
             cpu_input, npu_input = create_common_tensor(item, -10, 10)
             cpu_output = self.cpu_op_exec(cpu_input)
             npu_output = self.npu_op_exec(npu_input)
-            self.assertRtolEqual(cpu_output, npu_output)
+            self.assertRtolEqual(cpu_output, npu_output+90)
 
 
 if __name__ == "__main__":
