@@ -269,6 +269,9 @@ namespace at_npu
           c10::ArrayRef<at::Tensor> outputs);
       static int64_t make_wrap_dim(int64_t dim, int64_t dim_post_expr);
       static bool is_transpose_last_two_dims(const at::Tensor &tensor);
+
+
+
       static bool is_scalar_wrapped_to_tensor(const at::Tensor &tensor);
       static bool is_scalar_one(const c10::Scalar &scalar);
       static float get_scalar_float_value(const c10::Scalar &scalar);

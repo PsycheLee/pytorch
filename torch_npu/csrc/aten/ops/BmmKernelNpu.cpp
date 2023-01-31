@@ -22,6 +22,9 @@
 namespace at_npu {
 namespace native {
 
+
+
+
 at::Tensor& NPUNativeFunctions::bmm_out(const at::Tensor& self, const at::Tensor& mat2, at::Tensor& result) {
   at::Tensor contiguousResult = result.is_contiguous() ? result : result.contiguous();
 
