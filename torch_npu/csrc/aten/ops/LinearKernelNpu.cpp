@@ -85,12 +85,12 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::npu_linear_backward(
   at::Tensor inputGrad = OpPreparation::ApplyTensor(input, inputGradOutputSize);
   at::Tensor weightGrad = OpPreparation::ApplyTensor(weight, weightGradOutputSize);
 
-  if (CalcuOpUtil::get_tensor_npu_format(grad) == CalcuOpUtil::get_tensor_npu_format(weight)) {
+  if (CalcuOpUtil::GetTensorNpuFormat(grad) == CalcuOpUtil::GetTensorNpuFormat(weight)) {
     linear_backward_out_npu(inputGrad, grad, weight, false, false);
     linear_backward_out_npu(weightGrad, grad, input, true, false);
   } else {
     at::Tensor gradFormatcast = OpPreparation::ApplyTensor(grad, grad.sizes());
-    gradFormatcast = NPUNativeFunctions::npu_format_cast(grad, CalcuOpUtil::get_tensor_npu_format(weight));
+    gradFormatcast = NPUNativeFunctions::npu_format_cast(grad, CalcuOpUtil::GetTensorNpuFormat(weight));
     linear_backward_out_npu(inputGrad, gradFormatcast, weight, false, false);
     linear_backward_out_npu(weightGrad, gradFormatcast, input, true, false);
   }
@@ -137,7 +137,16 @@ public:
 at::Tensor NPUNativeFunctions::npu_linear(const at::Tensor& input,
     const at::Tensor& weight,
     const c10::optional<at::Tensor>& bias_opt) {
-  return NPULinearFunction::apply(input, weight, bias_opt);
+  auto isAligin = [&]() {
+    return (!(static_cast<uint64_t>(input.size(0)) & 0x0000000F)) &&
+           (!(static_cast<uint64_t>(input.size(1)) & 0x0000000F)) &&
+           (!(static_cast<uint64_t>(weight.size(0)) & 0x0000000F)) &&
+           (!(static_cast<uint64_t>(weight.size(1)) & 0x0000000F));
+  };
+  static auto mm_bmm_nd = !env::CheckMmBmmNDDisable();
+  at::Tensor input_cast = (FormatHelper::IsBaseFormatType(input) && mm_bmm_nd && isAligin()) ?
+      input : NPUNativeFunctions::npu_format_cast(input, ACL_FORMAT_FRACTAL_NZ);
+  return NPULinearFunction::apply(input_cast, weight, bias_opt);
 }
 
 } // namespace native

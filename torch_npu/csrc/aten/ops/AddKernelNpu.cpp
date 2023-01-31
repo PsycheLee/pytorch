@@ -40,7 +40,7 @@ namespace at_npu
 
     at::Tensor add_dest_output(const at::Tensor &self, const at::Tensor &other)
     {
-      bool isSelfWrapped = CalcuOpUtil::is_scalar_wrapped_to_tensor(self);
+      bool isSelfWrapped = CalcuOpUtil::IsScalarWrappedToTensor(self);
       return isSelfWrapped ? other : self;
     }
 
@@ -52,8 +52,8 @@ namespace at_npu
     {
       // constructs the input and output NPUTensorDesc
       alpha_check_npu(self.scalar_type(), alpha);
-      float otherValue = CalcuOpUtil::get_scalar_float_value(other);
-      float alphaValue = CalcuOpUtil::get_scalar_float_value(alpha);
+      float otherValue = CalcuOpUtil::GetScalarFloatValue(other);
+      float alphaValue = CalcuOpUtil::GetScalarFloatValue(alpha);
       float value = otherValue * alphaValue;
       OpCommand cmd;
       std::string real_type = "";
@@ -98,7 +98,7 @@ namespace at_npu
         OpCommand cmd;
         cmd.Expect(unified_result);
         // executing the NPU operator
-        if (CalcuOpUtil::is_scalar_one(alpha))
+        if (CalcuOpUtil::IsScalarOne(alpha))
         {
           if (self.scalar_type() == at::kLong)
           {
@@ -217,7 +217,7 @@ namespace at_npu
       auto output_size = input_same_output_size(self);
       // construct the output tensor of the NPU
       at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-          output_size, self.options(), CalcuOpUtil::get_tensor_npu_format(self));
+          output_size, self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
 
       // calculate the output result of the NPU
       adds_out_npu_nocheck(result, self, other, alpha);
@@ -238,7 +238,7 @@ namespace at_npu
 
       c10::SmallVector<at::Tensor, N> inputs = {self_cp, other_cp};
       c10::SmallVector<at::Tensor, N> outputs = {self_cp};
-      CalcuOpUtil::check_memory_over_laps(inputs, outputs);
+      CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);
       if (!NpuUtils::check_match(&self_cp))
       {
         at::Tensor contiguous_self = NpuUtils::format_contiguous(self_cp);
@@ -283,7 +283,7 @@ namespace at_npu
         at::Scalar alpha,
         at::Tensor &result)
     {
-      bool isSelfWrapped = CalcuOpUtil::is_scalar_wrapped_to_tensor(self);
+      bool isSelfWrapped = CalcuOpUtil::IsScalarWrappedToTensor(self);
 
       at::Tensor output_tensor;
       if (not isSelfWrapped)
@@ -296,14 +296,14 @@ namespace at_npu
       }
       auto output_size = broadcast_ops_npu_output_size(self, other);
       at::ScalarType result_type = at::native::result_type(self, other);
-      at::Tensor self_cp = (self.scalar_type() != result_type && !CalcuOpUtil::is_scalar_wrapped_to_tensor(self)) ?
+      at::Tensor self_cp = (self.scalar_type() != result_type && !CalcuOpUtil::IsScalarWrappedToTensor(self)) ?
           NPUNativeFunctions::npu_dtype_cast(self, result_type) : self;
-      at::Tensor other_cp = (other.scalar_type() != result_type && !CalcuOpUtil::is_scalar_wrapped_to_tensor(other)) ?
+      at::Tensor other_cp = (other.scalar_type() != result_type && !CalcuOpUtil::IsScalarWrappedToTensor(other)) ?
           NPUNativeFunctions::npu_dtype_cast(other, result_type) : other;
       OpPreparation::CheckOut(
           {self_cp},
           result,
-          CalcuOpUtil::get_tensor_npu_format(output_tensor),
+          CalcuOpUtil::GetTensorNpuFormat(output_tensor),
           result_type,
           output_size);
 
