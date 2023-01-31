@@ -273,6 +273,9 @@ class NativeFunction:
     has_composite_implicit_autograd_kernel: bool
     has_composite_explicit_autograd_kernel: bool
 
+    # Whether or not the NativeFunction is bishengcpp kernel
+    bscpp_op: bool
+
     # NB: The benefit of defining a dataclass is that we automatically get
     # a constructor defined for all the fields we specify.  No need
     # to explicitly write it out.
@@ -373,6 +376,8 @@ class NativeFunction:
             return precomputed
 
         precomputed = parse_precomputed(e, structured)
+        
+        bscpp_op = e.pop("bscpp_op", False)
 
         from codegen.api import cpp
 
@@ -441,7 +446,7 @@ class NativeFunction:
             python_module=python_module, category_override=category_override, device_guard=device_guard,
             device_check=device_check, cpp_no_default_args=cpp_no_default_args, is_abstract=is_abstract,
             has_composite_implicit_autograd_kernel=has_composite_implicit_autograd_kernel,
-            has_composite_explicit_autograd_kernel=has_composite_explicit_autograd_kernel), backend_metadata
+            bscpp_op=bscpp_op), backend_metadata
 
 
     def validate_unstructured(self) -> None:
