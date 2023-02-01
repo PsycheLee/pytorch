@@ -92,5 +92,7 @@ def add_torch_funcs():
     torch.npu_dropout_gen_mask = _npu_dropout_gen_mask
     torch.jit.script = jit_script
     torch.as_tensor = _as_tensor
+    torch._amp_foreach_non_finite_check_ = \
+        torch_npu._amp_foreach_non_finite_check_ = torch_npu._amp_foreach_non_finite_check
 
 ${device_methods_def_py}

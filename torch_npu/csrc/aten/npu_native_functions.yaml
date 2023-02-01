@@ -26,7 +26,6 @@ supported:
  - _add_relu_.Tensor
  - _aminmax
  - _aminmax.dim
- - _amp_foreach_non_finite_check_
  - _amp_foreach_non_finite_check_and_unscale_
  - _batch_norm_impl_index
  - _batch_norm_impl_index_backward
@@ -895,9 +894,9 @@ custom:
   - func: npu_get_float_status(Tensor self) -> Tensor
   - func: npu_clear_float_status(Tensor self) -> Tensor
   - func: one_(Tensor(a!) self) -> Tensor(a!)
+  - func: _amp_foreach_non_finite_check(Tensor[] scaled_grads) -> bool
   - func: npu_fast_gelu(Tensor self) -> Tensor
   - func: npu_fast_gelu_backward(Tensor grad, Tensor self) -> Tensor
-  - func: _amp_foreach_non_finite_check_(Tensor[] scaled_grads) -> bool
   - func: npu_sign_bits_pack(Tensor self, int size) -> Tensor
   - func: npu_bert_apply_adam(Scalar lr, Scalar beta1, Scalar beta2, Scalar epsilon, Tensor grad, Scalar max_grad_norm, Scalar global_grad_norm, Scalar weight_decay, Scalar? step_size=None, int adam_mode=0) -> (Tensor var, Tensor m, Tensor v)
   - func: npu_bert_apply_adam.out(Scalar lr, Scalar beta1, Scalar beta2, Scalar epsilon, Tensor grad, Scalar max_grad_norm, Scalar global_grad_norm, Scalar weight_decay, Scalar? step_size=None, int adam_mode=0, *, Tensor(a!) var, Tensor(b!) m, Tensor(c!) v) -> (Tensor(a!), Tensor(b!), Tensor(c!))

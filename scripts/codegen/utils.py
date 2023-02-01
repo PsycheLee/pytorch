@@ -45,6 +45,8 @@ Target = Enum('Target', (
     # namespace cpu { ... }
     'NAMESPACED_DEFINITION',
     'NAMESPACED_DECLARATION',
+    'ANONYMOUS_DECLARATION',
+    'SYMBOL_REGISTRATION'
 ))
 
 # Matches "foo" in "foo, bar" but not "foobar". Used to search for the

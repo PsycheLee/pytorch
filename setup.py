@@ -183,9 +183,10 @@ class Clean(distutils.command.clean.clean):
         # It's an old-style class in Python 2.7...
         distutils.command.clean.clean.run(self)
 
-        os.remove('torch_npu/csrc/aten/RegisterCPU.cpp')
         os.remove('torch_npu/csrc/aten/RegisterNPU.cpp')
         os.remove('torch_npu/csrc/aten/RegisterAutogradNPU.cpp')
+        os.remove('torch_npu/csrc/aten/RegisterNPU.h')
+        os.remove('torch_npu/csrc/aten/RegisterAutogradNPU.h')
 
 class CPPLibBuild(build_clib, object):
     def run(self):

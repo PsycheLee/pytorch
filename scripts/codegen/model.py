@@ -288,6 +288,8 @@ class NativeFunction:
     # For now operators have at most one tag.
     tag: Optional['Tag']
 
+    is_custom: bool
+
     # NB: The benefit of defining a dataclass is that we automatically get
     # a constructor defined for all the fields we specify.  No need
     # to explicitly write it out.
@@ -295,7 +297,7 @@ class NativeFunction:
     # We parse both the NativeFunction + backend-specific information about it, which it stored
     # in a corresponding BackendIndex.
     @staticmethod
-    def from_yaml(ei: Dict[str, object]) -> Tuple['NativeFunction',
+    def from_yaml(ei: Dict[str, object], is_custom=False) -> Tuple['NativeFunction',
                                                   Dict[DispatchKey, Dict['OperatorName', 'BackendMetadata']]]:
         e = ei.copy()
         def parse_func(e):
@@ -450,7 +452,8 @@ class NativeFunction:
             python_module=python_module, category_override=category_override, device_guard=device_guard,
             device_check=device_check, cpp_no_default_args=cpp_no_default_args, is_abstract=is_abstract,
             has_composite_implicit_autograd_kernel=has_composite_implicit_autograd_kernel,
-            has_composite_explicit_autograd_kernel=has_composite_explicit_autograd_kernel, tag=tag), backend_metadata
+            has_composite_explicit_autograd_kernel=has_composite_explicit_autograd_kernel, tag=tag,
+            is_custom=is_custom), backend_metadata
 
 
     def validate_unstructured(self) -> None:
