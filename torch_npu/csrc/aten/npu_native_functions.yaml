@@ -25,6 +25,7 @@ supported:
  - _add_relu.out
  - _add_relu_.Tensor
  - _aminmax
+ - aminmax
  - _aminmax.dim
  - _amp_foreach_non_finite_check_
  - _amp_foreach_non_finite_check_and_unscale_
