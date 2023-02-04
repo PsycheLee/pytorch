@@ -100,7 +100,7 @@ public:
 
       return result;
     }
-    
+
   static tensor_list backward(AutogradContext *ctx,
     tensor_list grad_outputs) {
       auto saved = ctx->get_saved_variables();
@@ -109,7 +109,7 @@ public:
 
       at::Tensor output = NPUNativeFunctions::npu_silu_backward(grad_outputs[0], input, result);
       tensor_list outputlist = {output};
-
+    
       return outputlist;
     }
 };
