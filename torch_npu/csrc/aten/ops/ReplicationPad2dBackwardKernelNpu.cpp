@@ -33,12 +33,12 @@ at::Tensor& replication_pad2d_backward_out_npu_nocheck(
 
   OpCommand cmd;
   cmd.Name("PadV3Grad")
-    .Input(gradOutput)
-    .Input(vectorInt, at::kInt)
-    .Output(gradInput)
-    .Attr("mode", (string)"edge")
-    .Attr("paddings_contiguous", true)
-    .Run();
+      .Input(gradOutput)
+      .Input(vectorInt, at::kInt)
+      .Output(gradInput)
+      .Attr("mode", (string)"edge")
+      .Attr("paddings_contiguous", true)
+      .Run();
 
   return gradInput;
 }

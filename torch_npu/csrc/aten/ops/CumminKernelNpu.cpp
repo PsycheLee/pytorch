@@ -30,7 +30,7 @@ void cummin_out_npu_nocheck (
     .Input(self)
     .Output(values)
     .Output(indices)
-    .Attr("dim", dim)
+    .Attr("axis", dim)
     .Run();      
 }
 
@@ -44,7 +44,7 @@ void NPUNativeFunctions::_cummin_helper(const at::Tensor& self, at::Tensor& valu
     indices.copy_(indicesTemp);
   } else {
     // process aicore
-    int64_t firstDim = CalcuOpUtil::make_wrap_dim(0, self.dim());
+    int64_t firstDim = CalcuOpUtil::MakeWrapDim(0, self.dim());
     if (dim != firstDim) {
       c10::SmallVector<int64_t, SHAPE_SIZE> perm;
       for (int64_t i = 0; i < self.dim(); i++) {
@@ -59,14 +59,14 @@ void NPUNativeFunctions::_cummin_helper(const at::Tensor& self, at::Tensor& valu
 
       cummin_out_npu_nocheck(transposeValue, transposeIndices, transposeSelf, firstDim);
       // Indices must to be long
-      transposeIndices = transposeIndices.to(at::kLong);
+      transposeIndices = NPUNativeFunctions::npu_dtype_cast(transposeIndices, at::kLong);
       NPUNativeFunctions::npu_transpose_out(transposeValue, perm, true, values);
       NPUNativeFunctions::npu_transpose_out(transposeIndices, perm, true, indices);
     } else {
       at::Tensor valuesTemp = OpPreparation::ApplyTensor(self);
       at::Tensor indicesTemp = OpPreparation::ApplyTensor(self, self.options().dtype(at::kInt)); 
       cummin_out_npu_nocheck(valuesTemp, indicesTemp, self, dim);
-      indicesTemp = indicesTemp.to(at::kLong);
+      indicesTemp = NPUNativeFunctions::npu_dtype_cast(indicesTemp, at::kLong);
       values.copy_(valuesTemp);
       indices.copy_(indicesTemp);
     }  

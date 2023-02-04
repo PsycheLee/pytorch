@@ -31,13 +31,13 @@ at::Tensor& replication_pad2d_out_npu_nocheck(at::Tensor& out, const at::Tensor&
   c10::SmallVector<int64_t, N> value_tensor = {(int64_t)0};
   OpCommand cmd;
   cmd.Name("PadV3")
-    .Input(self)
-    .Input(vectorInt, at::kInt)
-    .Input(value_tensor, self.scalar_type())
-    .Output(out)
-    .Attr("mode", (string)"edge")
-    .Attr("paddings_contiguous", true)
-    .Run();
+      .Input(self)
+      .Input(vectorInt, at::kInt)
+      .Input(value_tensor, self.scalar_type())
+      .Output(out)
+      .Attr("mode", (string)"edge")
+      .Attr("paddings_contiguous", true)
+      .Run();
 
   return out;
 }

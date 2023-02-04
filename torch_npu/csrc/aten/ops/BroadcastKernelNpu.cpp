@@ -42,19 +42,19 @@ namespace at_npu
       at::Tensor input = self;
       if (self.dtype() == at::kBool)
       {
-        input = input.to(at::kInt);
+        input = NPUNativeFunctions::npu_dtype_cast(input, at::kInt);
       }
 
       at::Tensor result = OpPreparation::ApplyTensorWithFormat(
           size,
           input.options(),
-          CalcuOpUtil::get_tensor_npu_format(self));
+          CalcuOpUtil::GetTensorNpuFormat(self));
 
       NPUNativeFunctions::npu_broadcast_out(input, size, result);
 
       if (self.dtype() == at::kBool)
       {
-        result = result.to(at::kBool);
+        result = NPUNativeFunctions::npu_dtype_cast(result, at::kBool);
       }
 
       return result;

@@ -29,15 +29,15 @@ c10::SmallVector<int64_t, SIZE> reflection_pad2d_npu_output_size(const at::Tenso
   int64_t padding_r = padding[1];
   int64_t padding_t = padding[2];
   int64_t padding_b = padding[3];
-  int64_t Ho = H +  padding_t + padding_b;
-  int64_t Wo = W +  padding_l + padding_r;
+  int64_t Ho = H + padding_t + padding_b;
+  int64_t Wo = W + padding_l + padding_r;
   c10::SmallVector<int64_t, SIZE> outputSize = {N, C, Ho, Wo};
   return outputSize;
 }
 
-at::Tensor& reflection_pad2d_out_npu_nocheck( 
-    const at::Tensor& self, 
-    at::IntArrayRef padding, 
+at::Tensor& reflection_pad2d_out_npu_nocheck(
+    const at::Tensor& self,
+    at::IntArrayRef padding,
     at::Tensor& out) {
   TORCH_CHECK(padding.size() == 4, "padding size is expected to be 4");
   c10::SmallVector<int64_t, N> vectorInt;
@@ -51,26 +51,26 @@ at::Tensor& reflection_pad2d_out_npu_nocheck(
   OpCommand cmd;
   if(self.dtype() == at::kHalf) {
     cmd.Name("PadV3")
-    .Input(self)
-    .Input(vectorInt, at::kInt)
-    .Input(value_tensor, self.scalar_type())
-    .Output(out)
-    .Attr("mode", (string)"reflect")
-    .Attr("paddings_contiguous", true)
-    .Run();
+        .Input(self)
+        .Input(vectorInt, at::kInt)
+        .Input(value_tensor, self.scalar_type())
+        .Output(out)
+        .Attr("mode", (string)"reflect")
+        .Attr("paddings_contiguous", true)
+        .Run();
   } else {
     cmd.Name("MirrorPad")
-    .Input(self)
-    .Input(vectorInt, at::kInt)
-    .Output(out)
-    .Attr("mode", (string)"REFLECT")
-    .Run();
+        .Input(self)
+        .Input(vectorInt, at::kInt)
+        .Output(out)
+        .Attr("mode", (string)"REFLECT")
+        .Run();
   }
   return out;
 }
 
 at::Tensor& NPUNativeFunctions::reflection_pad2d_out(
-    const at::Tensor& self, 
+    const at::Tensor& self,
     at::IntArrayRef padding,
     at::Tensor& result){
   auto outputSize = reflection_pad2d_npu_output_size(self, padding);

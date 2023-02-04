@@ -54,7 +54,7 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::nll_loss2d_forward_out(
     weight_tensor = at::ones(self.size(1), self.options());
   }
 
-  if (ignore_index >= 0) {
+  if (ignore_index >= 0 && ignore_index < self.size(-1)) {
     at::Tensor zero = at::zeros(1, self.options());
     CalcuOpUtil::AclrtMemcpyAsync(
         {weight_tensor, ignore_index},
@@ -66,7 +66,7 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::nll_loss2d_forward_out(
 
   OpPreparation::CheckMemory({self, target, weight_tensor}, {result, total_weight});
 
-  auto reductionStr = CalcuOpUtil::get_reduction_str(reduction) ;
+  auto reductionStr = CalcuOpUtil::GetReductionStr(reduction);
   OpCommand cmd;
   cmd.Name("NLLLoss")
       .Input(self)
@@ -78,6 +78,7 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::nll_loss2d_forward_out(
       .Output(total_weight)
       .Run();
 
+  NPUNativeFunctions::npu_reshape_out(result, result.sizes(), true, result);
   return tuple<at::Tensor&, at::Tensor&>(result, total_weight);
 }
 
@@ -92,9 +93,11 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::nll_loss2d_forward(
   TORCH_CHECK(scalar_type == at::kLong || scalar_type == at::kInt, 
       "Expected object of scalar type ", at::kLong, " or ", at::kInt, " but got scalar type ", scalar_type,
       " for argument 'target'  in call to nll_loss2d_forward");
-  at::Tensor targetCast = target.to(at::kInt);
+  at::Tensor targetCast = (scalar_type == at::kLong) ?
+      NPUNativeFunctions::npu_dtype_cast(target, at::kInt) : target;
 
   auto self_input = self.contiguous();
+  self_input = NPUNativeFunctions::npu_format_cast(self_input, ACL_FORMAT_ND);
   self_input = self_input.permute({0, 2, 3, 1});
   self_input = self_input.reshape({-1, self.size(1)});
 

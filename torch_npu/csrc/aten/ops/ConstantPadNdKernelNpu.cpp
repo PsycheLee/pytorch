@@ -29,19 +29,19 @@ at::Tensor constant_pad_nd_out_npu_nocheck(at::Tensor& result, const at::Tensor&
     vectorInt.emplace_back(paddingsVector[i - 1]);
   }
 
-  float val = CalcuOpUtil::get_scalar_float_value(value);
+  float val = CalcuOpUtil::GetScalarFloatValue(value);
 
   at::Tensor value_tensor = at::empty({1}, self.options()).fill_(val);
 
   OpCommand cmd;
   cmd.Name("PadV3")
-    .Input(self)
-    .Input(vectorInt, at::kInt)
-    .Input(value_tensor)
-    .Output(result)
-    .Attr("mode", (string)"constant")
-    .Attr("paddings_contiguous", true)
-    .Run();
+      .Input(self)
+      .Input(vectorInt, at::kInt)
+      .Input(value_tensor)
+      .Output(result)
+      .Attr("mode", (string)"constant")
+      .Attr("paddings_contiguous", true)
+      .Run();
 
   return result;
 }
@@ -55,7 +55,7 @@ bool is_backward(at::IntArrayRef pad) {
   return false;
 }
 
-at::Tensor NPUNativeFunctions::constant_pad_nd(const at::Tensor& self, at::IntArrayRef pad, at::Scalar value) {
+at::Tensor NPUNativeFunctions::constant_pad_nd(const at::Tensor& self, at::IntArrayRef pad, const at::Scalar& value) {
   TORCH_CHECK(pad.size() % 2 == 0, "Length of pad must be even but instead it equals ", pad.size());
 
   auto input_sizes = self.sizes();
@@ -99,7 +99,7 @@ at::Tensor NPUNativeFunctions::constant_pad_nd(const at::Tensor& self, at::IntAr
       end_list.push_back(i);
     }
     c10::SmallVector<int64_t, SIZE> strides(self.dim(), 1);
-    
+
     at::Tensor result = self;
     for (int64_t i = 0; i < self.dim(); i++) {
       if (pad_vec[max_pad_size - 2 * (i + 1)] == 0 && pad_vec[max_pad_size - 1 - 2 * i] == 0) {

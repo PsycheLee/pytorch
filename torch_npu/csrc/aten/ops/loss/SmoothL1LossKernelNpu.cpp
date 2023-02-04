@@ -28,12 +28,12 @@ at::Tensor& smooth_l1_loss_out_npu_nocheck(
     double beta) {
   if (self.numel()==0) {
     // In this scenario, needs to return nan. And the nan of the NPU can only be fp32.
-    result = result.to(at::kFloat).fill_(0);
+    result = NPUNativeFunctions::npu_dtype_cast(result, at::kFloat).fill_(0);
     result = result / 0;
     return result;
   }
 
-  string reductionStr(CalcuOpUtil::get_reduction_str(reduction));
+  string reductionStr(CalcuOpUtil::GetReductionStr(reduction));
   OpCommand cmd;
   cmd.Name("SmoothL1LossV2")
     .Input(self)
@@ -56,7 +56,7 @@ at::Tensor& NPUNativeFunctions::smooth_l1_loss_out(
   OpPreparation::CheckOut(
       {self, target},
       result,
-      CalcuOpUtil::get_tensor_npu_format(self),
+      CalcuOpUtil::GetTensorNpuFormat(self),
       self.scalar_type(),
       outputSize);
 

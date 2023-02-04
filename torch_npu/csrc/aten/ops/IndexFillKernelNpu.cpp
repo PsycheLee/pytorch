@@ -28,7 +28,7 @@ void index_fill_d_check_index(at::IntArrayRef shape, const at::Tensor &index, in
   int index_temp = INT_MAX;
   for (int i = 0; i < index.sizes()[0]; i++)
   {
-    index_temp = static_cast<int>(CalcuOpUtil::get_scalar_float_value(index[i].item()));
+    index_temp = static_cast<int>(CalcuOpUtil::GetScalarFloatValue(index[i].item()));
     TORCH_CHECK(shape[dim] > index_temp,
                 "Index out of range, it should be in [0,", shape[dim], ")");  
   }
@@ -95,13 +95,13 @@ at::Tensor index_fill_d_assist_help(
   vector<int> index_vector;
   for (int i = 0; i < index.sizes()[0]; i++)
   {
-    int index_temp = static_cast<int>(CalcuOpUtil::get_scalar_float_value(index[i].item()));
+    int index_temp = static_cast<int>(CalcuOpUtil::GetScalarFloatValue(index[i].item()));
     index_vector.push_back(index_temp);
   }
   // input
   // index is a 1-D tensor
   // value is a tensor which has only one item
-  float value_float = CalcuOpUtil::get_scalar_float_value(value);
+  float value_float = CalcuOpUtil::GetScalarFloatValue(value);
   assist = index_fill_d_assist_help_init(dim, size, index_vector, flag, value_float);
   at::Tensor assistHelp = at::from_blob(assist.data(), size, dtype(at::ScalarType::Float));
   return assistHelp.to(at::device(at_npu::key::NativeDeviceType));
@@ -128,12 +128,12 @@ at::Tensor& index_fill_d_nocheck(
   at::Tensor assistHelp2 = index_fill_d_assist_help(self, index, dim, value, false);
   if (aclInput->scalar_type() == at::ScalarType::Int) 
   {
-    assistHelp1 = assistHelp1.to(at::ScalarType::Int);
-    assistHelp2 = assistHelp2.to(at::ScalarType::Int);
+    assistHelp1 = NPUNativeFunctions::npu_dtype_cast(assistHelp1, at::ScalarType::Int);
+    assistHelp2 = NPUNativeFunctions::npu_dtype_cast(assistHelp2, at::ScalarType::Int);
   } else if (aclInput->scalar_type() == at::ScalarType::Half)
   {
-    assistHelp1 = assistHelp1.to(at::ScalarType::Half);
-    assistHelp2 = assistHelp2.to(at::ScalarType::Half);
+    assistHelp1 = NPUNativeFunctions::npu_dtype_cast(assistHelp1, at::ScalarType::Half);
+    assistHelp2 = NPUNativeFunctions::npu_dtype_cast(assistHelp2, at::ScalarType::Half);
   }
 
   OpCommand cmd;
@@ -152,7 +152,7 @@ at::Tensor NPUNativeFunctions::index_fill(
     const at::Tensor& self,
     int64_t dim,
     const at::Tensor& index,
-    at::Scalar value) {
+    const at::Scalar& value) {
   at::Tensor result = OpPreparation::ApplyTensor(self);
   index_fill_d_nocheck(result, self, dim, index, value);
 
@@ -163,7 +163,7 @@ at::Tensor& NPUNativeFunctions::index_fill_(
     at::Tensor& self,
     int64_t dim,
     const at::Tensor& index,
-    at::Scalar value) {
+    const at::Scalar& value) {
 
   // In-Place-Scalar
   at::IntArrayRef shape_self = self.sizes();

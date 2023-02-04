@@ -31,12 +31,14 @@ at::Tensor& index_select_out_npu_nocheck(
       "Please Do Some Cast at Python Functions with 32-bit for Better Performance!");
   }
   c10::SmallVector<int64_t, N> dimVec = {dim};
+  int64_t batch_dims = 0;
   OpCommand cmd;
   cmd.Name("GatherV2")
       .Input(self)
       .Input(index)
       .Input(dimVec)
       .Output(result)
+      .Attr("batch_dims", batch_dims)
       .Run();
   return result;
 }
@@ -51,7 +53,7 @@ at::Tensor& NPUNativeFunctions::index_select_out(
     indexTmp = index.unsqueeze(0);
   }
   auto outputSize = index_select_npu_output_size(self, dim, indexTmp);
-  int64_t npu_format = CalcuOpUtil::get_tensor_npu_format(self);
+  int64_t npu_format = CalcuOpUtil::GetTensorNpuFormat(self);
   if (outputSize.empty()) {
     npu_format = ACL_FORMAT_ND;
   }
@@ -71,7 +73,7 @@ at::Tensor& NPUNativeFunctions::index_select_out(
       {index_select_out_npu_nocheck(input, dim, indexTmp, result);})
       .Call(result);
   if (self.dtype() == at::kBool) {
-    result = result.to(at::kBool);
+    result = NPUNativeFunctions::npu_dtype_cast(result, at::kBool);
   }
   return result;
 }
@@ -85,7 +87,7 @@ at::Tensor NPUNativeFunctions::index_select(
     indexTmp = index.unsqueeze(0);
   }
   auto outputSize = index_select_npu_output_size(self, dim, indexTmp);
-  int64_t npu_format = CalcuOpUtil::get_tensor_npu_format(self);
+  int64_t npu_format = CalcuOpUtil::GetTensorNpuFormat(self);
   if (outputSize.empty()) {
     npu_format = ACL_FORMAT_ND;
   }

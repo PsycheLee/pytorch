@@ -28,17 +28,14 @@ at::Tensor& range_out_nocheck(
     at::Tensor& result) {
   // generate x assistant tensor
   int value = result.size(0);
-  vector<int> tmp_vector = {};
+  c10::SmallVector<int64_t, N> tmp_vector = {};
   for (int i = 0; i < value; i++) {
     tmp_vector.emplace_back(i);
   }
-  at::Tensor assistDimInfo = at::from_blob(tmp_vector.data(), {value}, at::kInt);
-  at::Tensor assistTensor = CalcuOpUtil::copy_tensor_host_to_device(assistDimInfo);
-  assistTensor = NPUNativeFunctions::npu_dtype_cast(assistTensor, result.scalar_type());
 
   OpCommand cmd;
   cmd.Name("RangeD")
-     .Input(assistTensor)
+     .Input(tmp_vector, result.scalar_type())
      .Output(result)
      .Attr("start", start)
      .Attr("limit", end)
@@ -49,8 +46,8 @@ at::Tensor& range_out_nocheck(
 }
 
 at::Tensor NPUNativeFunctions::range(
-    at::Scalar start,
-    at::Scalar end,
+    const at::Scalar& start,
+    const at::Scalar& end,
     c10::optional<at::ScalarType> dtype_opt,
     c10::optional<at::Layout> layout_opt,
     c10::optional<at::Device> device_opt,
@@ -63,9 +60,9 @@ at::Tensor NPUNativeFunctions::range(
 }
 
 at::Tensor NPUNativeFunctions::range(
-    at::Scalar start,
-    at::Scalar end,
-    at::Scalar step,
+    const at::Scalar& start,
+    const at::Scalar& end,
+    const at::Scalar& step,
     c10::optional<at::ScalarType> dtype_opt,
     c10::optional<at::Layout> layout_opt,
     c10::optional<at::Device> device_opt,
@@ -75,9 +72,9 @@ at::Tensor NPUNativeFunctions::range(
                                           .layout(layout_opt)
                                           .pinned_memory(pin_memory_opt);
 
-  float start_value = CalcuOpUtil::get_scalar_float_value(start);
-  float end_value = CalcuOpUtil::get_scalar_float_value(end);
-  float step_value = CalcuOpUtil::get_scalar_float_value(step);
+  float start_value = CalcuOpUtil::GetScalarFloatValue(start);
+  float end_value = CalcuOpUtil::GetScalarFloatValue(end);
+  float step_value = CalcuOpUtil::GetScalarFloatValue(step);
 
   TORCH_CHECK(step_value > 0 || step_value < 0, "step must be nonzero");
   TORCH_CHECK(((step_value > 0) && (end_value >= start_value)) || ((step_value < 0) && (end_value <= start_value)),
@@ -89,13 +86,13 @@ at::Tensor NPUNativeFunctions::range(
 }
 
 at::Tensor& NPUNativeFunctions::range_out(
-    at::Scalar start,
-    at::Scalar end,
-    at::Scalar step,
+    const at::Scalar& start,
+    const at::Scalar& end,
+    const at::Scalar& step,
     at::Tensor& result) {
-  float start_value = CalcuOpUtil::get_scalar_float_value(start);
-  float end_value = CalcuOpUtil::get_scalar_float_value(end);
-  float step_value = CalcuOpUtil::get_scalar_float_value(step);
+  float start_value = CalcuOpUtil::GetScalarFloatValue(start);
+  float end_value = CalcuOpUtil::GetScalarFloatValue(end);
+  float step_value = CalcuOpUtil::GetScalarFloatValue(step);
 
   TORCH_CHECK(step_value > 0 || step_value < 0, "step must be nonzero");
   TORCH_CHECK(((step_value > 0) && (end_value >= start_value)) || ((step_value < 0) && (end_value <= start_value)),

@@ -15,6 +15,7 @@
 
 import threading
 import itertools
+import queue
 import torch
 from torch.utils.data import _utils
 from torch.utils.data.dataloader import _SingleProcessDataLoaderIter as SrcSingleProcessDataLoaderIter
@@ -23,7 +24,7 @@ from torch.utils.data.dataloader import DataLoader as SrcDataLoader
 from torch.utils.data.dataloader import _DatasetKind
 from torch._utils import ExceptionWrapper
 import torch.multiprocessing as multiprocessing
-from torch._six import queue, string_classes
+from torch._six import string_classes
 import torch_npu
 
 MP_STATUS_CHECK_INTERVAL = 5.0
@@ -60,6 +61,16 @@ def _pin_memory_loop(in_queue, out_queue, device_id, done_event):
             except queue.Full:
                 continue
         del r  # save memory
+
+def npu_worker_loop(dataset_kind, dataset, index_queue, data_queue, done_event,
+                  auto_collation, collate_fn, drop_last, base_seed, init_fn, worker_id,
+                  num_workers, persistent_workers):
+    torch_npu.npu.set_device(dataset.device)
+    torch_npu.npu.current_stream().set_data_preprocess_stream(True)
+    torch.npu.set_compile_mode(jit_compile=False)
+    _utils.worker._worker_loop(dataset_kind, dataset, index_queue, data_queue, done_event,
+                               auto_collation, collate_fn, drop_last, base_seed, init_fn, worker_id,
+                               num_workers, persistent_workers)
 
 class DataLoader(SrcDataLoader):
     def _get_iterator(self) -> '_BaseDataLoaderIter':
@@ -103,8 +114,15 @@ class _MultiProcessingDataLoaderIter(SrcMultiProcessingDataLoaderIter):
         assert self._num_workers > 0
         assert self._prefetch_factor > 0
 
+        worker_loop = _utils.worker._worker_loop
+        daemon = True
         if loader.multiprocessing_context is None:
             multiprocessing_context = multiprocessing
+            # if enable dvpp, worker process start method should be spawn and cannot be daemonic
+            if hasattr(self._dataset, 'accelerate_enable') and self._dataset.accelerate_enable:
+                multiprocessing_context = multiprocessing.get_context('spawn')
+                worker_loop = npu_worker_loop # set device and priority
+                daemon = False
         else:
             multiprocessing_context = loader.multiprocessing_context
 
@@ -120,13 +138,13 @@ class _MultiProcessingDataLoaderIter(SrcMultiProcessingDataLoaderIter):
             index_queue = multiprocessing_context.Queue()  # type: ignore
             index_queue.cancel_join_thread()
             w = multiprocessing_context.Process(
-                target=_utils.worker._worker_loop,
+                target=worker_loop,
                 args=(self._dataset_kind, self._dataset, index_queue,
                       self._worker_result_queue, self._workers_done_event,
                       self._auto_collation, self._collate_fn, self._drop_last,
-                      self._base_seed + i, self._worker_init_fn, i, self._num_workers,
+                      self._base_seed, self._worker_init_fn, i, self._num_workers,
                       self._persistent_workers))
-            w.daemon = True
+            w.daemon = daemon
             w.start()
             self._index_queues.append(index_queue)
             self._workers.append(w)
@@ -151,11 +169,35 @@ class _MultiProcessingDataLoaderIter(SrcMultiProcessingDataLoaderIter):
         else:
             self._data_queue = self._worker_result_queue
 
+        # In some rare cases, persistent workers (daemonic processes)
+        # would be terminated before `__del__` of iterator is invoked
+        # when main process exits
+        # It would cause failure when pin_memory_thread tries to read
+        # corrupted data from worker_result_queue
+        # atexit is used to shutdown thread and child processes in the
+        # right sequence before main process exits
+        if self._persistent_workers and self._pin_memory:
+            import atexit
+            for w in self._workers:
+                atexit.register(_MultiProcessingDataLoaderIter._clean_up_worker, w)
+
         # .pid can be None only before process is spawned (not the case, so ignore)
         _utils.signal_handling._set_worker_pids(id(self), tuple(w.pid for w in self._workers))  # type: ignore
         _utils.signal_handling._set_SIGCHLD_handler()
         self._worker_pids_set = True
         self._reset(loader, first_iter=True)
 
+    # staticmethod is used to remove reference to `_MultiProcessingDataLoaderIter`
+    @staticmethod
+    def _clean_up_worker(w):
+        try:
+            w.join(timeout=_utils.MP_STATUS_CHECK_INTERVAL)
+        finally:
+            if w.is_alive():
+                w.terminate()
+
+    def __del__(self):
+        self._shutdown_workers()
+        
 def add_dataloader_method():
     torch.utils.data.DataLoader = DataLoader

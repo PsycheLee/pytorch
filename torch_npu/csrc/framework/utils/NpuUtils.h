@@ -23,10 +23,10 @@
 #include <ATen/ATen.h>
 #include "torch_npu/csrc/core/npu/npu_log.h"
 
+#include "third_party/acl/inc/ge/ge_error_codes.h"
 #include "third_party/acl/inc/acl/acl.h"
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "third_party/acl/inc/acl/acl_op.h"
-#include "third_party/acl/inc/ge/ge_error_codes.h"
 
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
@@ -69,6 +69,8 @@ namespace at_npu
       static bool IsOomError(aclError ret, int index);
       static void check_1d(const at::Tensor &t, const char *arg, const char *fn);
     };
+    const std::string AclDateTypeToString(aclDataType descDType);
+    const std::string AclFormatToString(aclFormat descFormat);
   } // namespace native
 } // namespace at_npu
 

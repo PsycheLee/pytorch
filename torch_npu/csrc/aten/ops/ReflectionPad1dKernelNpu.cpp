@@ -26,17 +26,10 @@ c10::SmallVector<int64_t, SIZE> reflection_pad1d_npu_output_size(const at::Tenso
   int64_t C = self.size(1);
   int64_t H = self.size(2);
   int64_t W = self.size(3);
-  int64_t padding_l = 0;
-  int64_t padding_r = 0;
-  int64_t padding_t = 0;
-  int64_t padding_b = 0;
+  int64_t padding_l = padding[0];
+  int64_t padding_r = padding[1];
 
-  padding_l = padding[0];
-  padding_r = padding[1];
-  padding_t = padding[2];
-  padding_b = padding[3];
-
-  int64_t Wo = W +  padding_l + padding_r;
+  int64_t Wo = W + padding_l + padding_r;
 
   c10::SmallVector<int64_t, SIZE> outputSize = {N, C, H, Wo};
   return outputSize;
@@ -50,26 +43,26 @@ at::Tensor& reflection_pad1d_out_npu_nocheck(at::Tensor& out, const at::Tensor& 
   for (int64_t i = paddingsVector.size(); i > 1; i -= 2) {
     vectorInt.emplace_back(paddingsVector[i - 2]);
     vectorInt.emplace_back(paddingsVector[i - 1]);
- }
+  }
 
   c10::SmallVector<int64_t, N> value_tensor = {(int64_t)0};
   OpCommand cmd;
   if(self.dtype() == at::kHalf) {
     cmd.Name("PadV3")
-    .Input(self)
-    .Input(vectorInt, at::kInt)
-    .Input(value_tensor, self.scalar_type())
-    .Output(out)
-    .Attr("mode", (string)"reflect")
-    .Attr("paddings_contiguous", true)
-    .Run();
+        .Input(self)
+        .Input(vectorInt, at::kInt)
+        .Input(value_tensor, self.scalar_type())
+        .Output(out)
+        .Attr("mode", (string)"reflect")
+        .Attr("paddings_contiguous", true)
+        .Run();
   } else {
     cmd.Name("MirrorPad")
-    .Input(self)
-    .Input(vectorInt, at::kInt)
-    .Output(out)
-    .Attr("mode", (string)"REFLECT")
-    .Run();
+        .Input(self)
+        .Input(vectorInt, at::kInt)
+        .Output(out)
+        .Attr("mode", (string)"REFLECT")
+        .Run();
   }
   return out;
 }
@@ -79,8 +72,7 @@ at::Tensor& NPUNativeFunctions::reflection_pad1d_out(
     at::IntArrayRef padding,
     at::Tensor& result){
   c10::SmallVector<int64_t, N> paddings = {padding[0], padding[1], 0, 0};
-  at::Tensor selfCopy = self;
-  selfCopy = selfCopy.unsqueeze(0);
+  at::Tensor selfCopy = self.unsqueeze(0);
 
   auto outputSize = reflection_pad1d_npu_output_size(selfCopy, paddings);
   OpPreparation::CheckOut(
@@ -95,8 +87,7 @@ at::Tensor& NPUNativeFunctions::reflection_pad1d_out(
 
 at::Tensor NPUNativeFunctions::reflection_pad1d(const at::Tensor& self, at::IntArrayRef padding) {
   c10::SmallVector<int64_t, N> paddings = {padding[0], padding[1], 0, 0};
-  at::Tensor selfCopy = self;
-  selfCopy = selfCopy.unsqueeze(0);
+  at::Tensor selfCopy = self.unsqueeze(0);
 
   auto outputSize = reflection_pad1d_npu_output_size(selfCopy, paddings);
   at::Tensor out = OpPreparation::ApplyTensor(selfCopy, outputSize);

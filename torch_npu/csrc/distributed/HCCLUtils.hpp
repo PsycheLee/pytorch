@@ -28,7 +28,8 @@
     HcclResult error = cmd;                                         \
     if (error != HCCL_SUCCESS) {                                    \
       std::string err = "HCCL error in: " + std::string(__FILE__) + \
-          std::to_string(__LINE__) + ", " + std::to_string(error);  \
+          ":" + std::to_string(__LINE__) + "\n" +                   \
+          c10_npu::acl::AclGetErrMsg();                             \
       throw std::runtime_error(err);                                \
     }                                                               \
   } while (0)
@@ -42,7 +43,9 @@ public:
 
   HCCLComm() : HCCLComm(nullptr) {}
 
-  ~HCCLComm() = default;
+  ~HCCLComm() {
+    destropyHcclComm();
+  }
 
   static std::shared_ptr<HCCLComm> create(
       int numRanks,
@@ -52,7 +55,7 @@ public:
     C10D_HCCL_CHECK(
         HcclCommInitRootInfo(numRanks, &rootInfo, rank, &(comm->hcclComm_)));
     c10_npu::NpuSysCtrl::GetInstance().RegisterReleaseFn([=]() ->void {
-          HcclCommDestroy(comm->hcclComm_);
+          comm->destropyHcclComm();
         }, c10_npu::ReleasePriority::PriorityMiddle);
     return comm;
   }
@@ -76,7 +79,16 @@ public:
     return hcclComm_;
   }
 
+  void destropyHcclComm() {
+    std::unique_lock<std::mutex> lock(mutex_);
+    if (hcclComm_) {
+      HcclCommDestroy(hcclComm_);
+      hcclComm_ = nullptr;
+    }
+  }
+
 protected:
   HcclComm hcclComm_;
+  mutable std::mutex mutex_;
 };
 } // namespace c10d_npu

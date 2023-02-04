@@ -15,8 +15,10 @@
 #include <c10/util/Exception.h>
 
 #include "GraphConstructor.h"
+#include "torch_npu/csrc/core/npu/NPURunMode.h"
 #include "torch_npu/csrc/framework/graph/util/GraphUtils.h"
 #include "torch_npu/csrc/framework/graph/scalar/ScalarMemoryOps.h"
+#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 
 namespace at_npu {
 namespace native {
@@ -67,7 +69,11 @@ void GraphCommandImpl::AddInput(
     const at::Scalar& input,
     const at::ScalarType type,
     CompileType compile_type) {
-  if (compile_type == CompileType::MEMORY_HOST_COMPILE_INDEPENDENT) {
+  bool is_replay_graph_mode = false;
+  if (c10_npu::NpuRunMode::CurRunMode() == c10_npu::ModeKind::REPLAY_MODE) {
+    is_replay_graph_mode = true;
+  }
+  if (is_replay_graph_mode == false && compile_type == CompileType::MEMORY_HOST_COMPILE_INDEPENDENT) {
     uint32_t offset;
     ReduceScalarValue(input, type, offset);
     int deviceIndex = 0;
@@ -84,7 +90,7 @@ void GraphCommandImpl::AddInput(
     ir_node_->AddExtInfo(
         NodeExtInfoType::INPUT_TYPE_SCALAR,
         std::make_tuple(input_index_++, input, type));
-    ir_node_->UpdateNodeHash(CalcuOpUtil::get_scalar_float_value(input), type);
+    ir_node_->UpdateNodeHash(CalcuOpUtil::GetScalarFloatValue(input), type);
   }
 }
 
@@ -108,18 +114,13 @@ void GraphCommandImpl::AddOutput(
         NodeExtInfoType::SENSITIVE_FORMAT_OF_OUTPUT,
         std::make_pair(desc_name, sensitive_format.value()));
   }
-  if (!ir_node_->GetInputs().empty() || output_index_ != 0) {
-    Value value{ir_node_, output_index_++};
-    if (!real_type.empty()) {
-      value.SetRealType(real_type);
-    }
-    GraphUtils::SetTensorIrValue(output, value);
-  } else {
-    // op without input and has outputs should be treated as graph input
-    GraphUtils::SetTensorIrValue(
-        output, Value(ir_node_, ir_node_, output_index_++));
-    GraphUtils::RetainGraphDataTensor(output);
+
+  // op without input and has outputs no longer need to be treated as graph input
+  Value value{ir_node_, output_index_++};
+  if (!real_type.empty()) {
+    value.SetRealType(real_type);
   }
+  GraphUtils::SetTensorIrValue(output, value);
 }
 
 void GraphCommandImpl::AddDynamicInputRegFunc(
@@ -214,9 +215,13 @@ void GraphCommandImpl::AddZeroDimInput(
   ir_node_->AddExtInfo(
       NodeExtInfoType::INPUT_TYPE_SCALAR,
       std::make_tuple(input_index_++, expect_scalar, dtype));
-  ir_node_->UpdateNodeHash(
-      CalcuOpUtil::get_scalar_float_value(expect_scalar), dtype);
+  ir_node_->UpdateNodeHash(CalcuOpUtil::GetScalarFloatValue(expect_scalar), dtype);
 }
 
+void GraphCommandImpl::Run() {
+  if (output_index_ == 0) {
+    GraphUtils::RetainNoneOutputNode(ir_node_);
+  }
+}
 } // namespace native
 } // namespace at_npu

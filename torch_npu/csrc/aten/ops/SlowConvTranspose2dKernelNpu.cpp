@@ -170,18 +170,19 @@ at::Tensor& slow_conv_transpose2d_npu_nocheck(
   OpCommand cmd;
   cmd.Name("Conv2DTranspose")
       .Input(sizeVec, at::kInt)
-      .Input(self)
-      .Input(weight);
+      .Input(self, "x", ACL_FORMAT_NCHW)
+      .Input(weight, "filter", ACL_FORMAT_NCHW);
   if (bias.defined()) {
     cmd.Input(bias);
   }
-  cmd.Output(out)
+  cmd.Output(out, "y", ACL_FORMAT_NCHW)
       .Attr("pads", paddings)
       .Attr("output_padding", outputpadding)
       .Attr("strides", stridesSize)
       .Attr("dilations", dilations)
       .Attr("groups", groups)
       .Attr("data_format", dataFormat)
+      .Attr("_allow_hf32", true, at_npu::native::env::allowHF32Conv())
       .Run();
   return out;
 }
@@ -199,7 +200,7 @@ at::Tensor& NPUNativeFunctions::slow_conv_transpose2d_out(
   const at::Tensor& bias = c10::value_or_else(bias_opt, [] {return at::Tensor();});
   auto outputSize = slow_conv_transpose2d_npu_output_size(
       self, weight, kernel_size, bias, stride, padding, output_padding, dilation);
-  
+
   if (bias.defined()) {
     OpPreparation::CheckOut(
         {self, weight, bias},

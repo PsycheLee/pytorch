@@ -18,8 +18,13 @@
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
-#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
+#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
+#include "third_party/acl/inc/acl/acl_op_compiler.h"
+#include "third_party/acl/inc/acl/acl_rt.h"
+#include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #ifdef SUCCESS
 #undef SUCCESS
 #endif
@@ -108,7 +113,6 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
       {ge::AscendString(ge::OPTION_EXEC_DEVICE_ID),
        ge::AscendString(npu_device_id.data())},
       {ge::AscendString(ge::OPTION_GRAPH_RUN_MODE), "0"},
-      {ge::AscendString(ge::PRECISION_MODE.data()), "allow_fp32_to_fp16"},
       {ge::AscendString(ge::VARIABLE_MEMORY_MAX_SIZE), "1048576"},
       {ge::AscendString(ge::OP_SELECT_IMPL_MODE.data()), "high_precision"}
   };
@@ -133,7 +137,33 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
     }
   }
 
+  auto soc_name = c10_npu::acl::AclGetSocName();
+  if (soc_name != nullptr) {
+    config.emplace(ge::AscendString(ge::SOC_VERSION.data()), soc_name);
+  }
+
+  // set global soc name
+  c10_npu::SetSocVersion(soc_name);
+
+  if (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1){
+    auto init_mode = aclrtFloatOverflowMode::ACL_RT_OVERFLOW_MODE_SATURATION;
+    c10_npu::acl::AclrtSetDeviceSatMode(init_mode);
+    // overflow_flag: 1 enable, 0 disable
+    uint32_t overflow_flag = 1;
+    c10_npu::acl::AclrtSetStreamOverflowSwitch(c10_npu::getCurrentNPUStream(), overflow_flag);
+  }
+
+  if (c10_npu::acl::IsExistQueryEventRecordedStatus()) {
+    static const std::string HCOM_OPTIONS = "ge.exec.isUseHcom";
+    config.emplace(HCOM_OPTIONS.data(), "1");
+  }
+
   C10_NPU_CHECK(ge::GEInitialize(config));
+
+  // set ACL_PRECISION_MODE by SocVersion("allow_fp32_to_fp16" or "must_keep_origin_dtype").
+  auto precision_mode = c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1 ?
+      "allow_fp32_to_fp16" : "allow_fp32_to_fp16";
+  at_npu::native::AclSetCompileopt(aclCompileOpt::ACL_PRECISION_MODE, precision_mode);
 
   // set default compile cache mode and dir for users to improve op compile time
   MakeCompileCacheDirAndSetOption();

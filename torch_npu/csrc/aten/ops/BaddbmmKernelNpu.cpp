@@ -29,8 +29,8 @@ at::Tensor& baddbmm_nocheck(
   auto outputSize = baddbmm_npu_output_size(tensor1, tensor2);
   at::Tensor BatchMatMulTensor = OpPreparation::ApplyTensor(self, outputSize);
   
-  bool isSelfT = CalcuOpUtil::is_transpose_last_two_dims(tensor1);
-  bool isMat2T = CalcuOpUtil::is_transpose_last_two_dims(tensor2);
+  bool isSelfT = CalcuOpUtil::IsTransposeLastTwoDims(tensor1);
+  bool isMat2T = CalcuOpUtil::IsTransposeLastTwoDims(tensor2);
 
 
   OpCommand cmd;
@@ -40,6 +40,7 @@ at::Tensor& baddbmm_nocheck(
      .Output(BatchMatMulTensor)
      .Attr("adj_x1", isSelfT)
      .Attr("adj_x2", isMat2T)
+     .Attr("_allow_hf32", true, at_npu::native::env::allowHF32Matmul())
      .Run();
 
   at::Tensor alphaMulTensor = NPUNativeFunctions::mul(BatchMatMulTensor, alpha);
@@ -53,8 +54,8 @@ at::Tensor& NPUNativeFunctions::baddbmm_out(
     const at::Tensor& self,	
     const at::Tensor& tensor1,
     const at::Tensor& tensor2,
-    at::Scalar beta,
-    at::Scalar alpha,
+    const at::Scalar& beta,
+    const at::Scalar& alpha,
     at::Tensor& result){
       
   OpPreparation::CheckOut(
@@ -70,8 +71,8 @@ at::Tensor NPUNativeFunctions::baddbmm(
     const at::Tensor& self, 
     const at::Tensor& tensor1, 
     const at::Tensor& tensor2, 
-    at::Scalar beta,
-    at::Scalar alpha) {
+    const at::Scalar& beta,
+    const at::Scalar& alpha) {
   at::Tensor outputTensor = self;
   auto outputSize = baddbmm_npu_output_size(tensor1, tensor2);
   at::Tensor result = OpPreparation::ApplyTensor(
@@ -85,11 +86,11 @@ at::Tensor& NPUNativeFunctions::baddbmm_(
     at::Tensor& self, 
     const at::Tensor& tensor1, 
     const at::Tensor& tensor2, 
-    at::Scalar beta,
-    at::Scalar alpha) {
+    const at::Scalar& beta,
+    const at::Scalar& alpha) {
   c10::SmallVector<at::Tensor, N> inputs = {self, tensor1, tensor2};
   c10::SmallVector<at::Tensor, N> outputs = {self};
-  CalcuOpUtil::check_memory_over_laps(inputs, outputs);
+  CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);
     
   if (!NpuUtils::check_match(&self)) {
       at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);

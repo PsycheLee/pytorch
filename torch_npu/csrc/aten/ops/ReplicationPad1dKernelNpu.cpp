@@ -23,17 +23,10 @@ c10::SmallVector<int64_t, SIZE> replication_pad1d_npu_output_size(const at::Tens
   int64_t C = self.size(1);
   int64_t H = self.size(2);
   int64_t W = self.size(3);
-  int64_t padding_l = 0;
-  int64_t padding_r = 0;
-  int64_t padding_t = 0;
-  int64_t padding_b = 0;
+  int64_t padding_l = padding[0];
+  int64_t padding_r = padding[1];
 
-  padding_l = padding[0];
-  padding_r = padding[1];
-  padding_t = padding[2];
-  padding_b = padding[3];
-
-  int64_t Wo = W +  padding_l + padding_r;
+  int64_t Wo = W + padding_l + padding_r;
 
   c10::SmallVector<int64_t, SIZE> outputSize = {N, C, H, Wo};
   return outputSize;
@@ -51,13 +44,13 @@ at::Tensor& replication_pad1d_out_npu_nocheck(at::Tensor& out, const at::Tensor&
   c10::SmallVector<int64_t, N> value_tensor = {(int64_t)0};
   OpCommand cmd;
   cmd.Name("PadV3")
-    .Input(self)
-    .Input(vectorInt, at::kInt)
-    .Input(value_tensor, self.scalar_type())
-    .Output(out)
-    .Attr("mode", (string)"edge")
-    .Attr("paddings_contiguous", true)
-    .Run();
+      .Input(self)
+      .Input(vectorInt, at::kInt)
+      .Input(value_tensor, self.scalar_type())
+      .Output(out)
+      .Attr("mode", (string)"edge")
+      .Attr("paddings_contiguous", true)
+      .Run();
   return out;
 }
 
@@ -66,10 +59,7 @@ at::Tensor& NPUNativeFunctions::replication_pad1d_out(
     at::IntArrayRef padding,
     at::Tensor& out) {
   c10::SmallVector<int64_t, N> paddings = {padding[0], padding[1], 0, 0};
-  at::Tensor selfCopy = self;
-  int diff = 4 - selfCopy.dim();
-  int n = diff;
-  selfCopy = selfCopy.unsqueeze(0);
+  at::Tensor selfCopy = self.unsqueeze(0);
   auto outputSize = replication_pad1d_npu_output_size(selfCopy, paddings);
   OpPreparation::CheckOut(
       {selfCopy},
@@ -83,10 +73,7 @@ at::Tensor& NPUNativeFunctions::replication_pad1d_out(
 
 at::Tensor NPUNativeFunctions::replication_pad1d(const at::Tensor& self, at::IntArrayRef padding) {
   c10::SmallVector<int64_t, N> paddings = {padding[0], padding[1], 0, 0};
-  at::Tensor selfCopy = self;
-  int diff = 4 - selfCopy.dim();
-  int n = diff;
-  selfCopy = selfCopy.unsqueeze(0);
+  at::Tensor selfCopy = self.unsqueeze(0);
 
   auto outputSize = replication_pad1d_npu_output_size(selfCopy, paddings);
   at::Tensor out = OpPreparation::ApplyTensor(selfCopy, outputSize);

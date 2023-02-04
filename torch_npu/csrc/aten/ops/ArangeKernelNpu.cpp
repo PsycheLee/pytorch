@@ -50,9 +50,9 @@ at::Tensor& arange_out_npu_nocheck(
 }
 
 at::Tensor NPUNativeFunctions::arange(
-    at::Scalar start,
-    at::Scalar end,
-    at::Scalar step,
+    const at::Scalar& start,
+    const at::Scalar& end,
+    const at::Scalar& step,
     c10::optional<at::ScalarType> dtype_opt,
     c10::optional<at::Layout> layout_opt,
     c10::optional<at::Device> device_opt,
@@ -63,17 +63,19 @@ at::Tensor NPUNativeFunctions::arange(
                                           .layout(layout_opt)
                                           .pinned_memory(pin_memory_opt);
 
-  float start_value = CalcuOpUtil::get_scalar_float_value(start);
-  float end_value = CalcuOpUtil::get_scalar_float_value(end);
-  float step_value = CalcuOpUtil::get_scalar_float_value(step);
+  float start_value = CalcuOpUtil::GetScalarFloatValue(start);
+  float end_value = CalcuOpUtil::GetScalarFloatValue(end);
+  float step_value = CalcuOpUtil::GetScalarFloatValue(step);
 
   // Check step start end
   TORCH_CHECK(step_value != 0, "step must be nonzero");
   TORCH_CHECK(((step_value > 0) && (end_value >= start_value)) || ((step_value < 0) && (end_value <= start_value)),
       "upper bound and larger bound inconsistent with step sign");
-
+  at::Scalar start_opt = start;
+  at::Scalar end_opt = end;
+  at::Scalar step_opt = step;
   bool set_to_integral_dtype =
-      !option.has_dtype() && allIntegral({start, end, step});
+      !option.has_dtype() && allIntegral({start_opt, end_opt, step_opt});
 
   // check start == end
   if (set_to_integral_dtype) {
@@ -93,21 +95,21 @@ at::Tensor NPUNativeFunctions::arange(
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(outputSize, option, ACL_FORMAT_ND);
 
   if(option.dtype() == at::kHalf) {
-    result = result.to(at::kFloat);
+    result = NPUNativeFunctions::npu_dtype_cast(result, at::kFloat);
   }
 
   arange_out_npu_nocheck(result, start, end, step);
 
   if(option.dtype() == at::kHalf) {
-    result = result.to(at::kHalf);
+    result = NPUNativeFunctions::npu_dtype_cast(result, at::kHalf);
   }
 
   return result;
 }
 
 at::Tensor NPUNativeFunctions::arange(
-    at::Scalar start, 
-    at::Scalar end, 
+    const at::Scalar& start,
+    const at::Scalar& end,
     c10::optional<at::ScalarType> dtype_opt,
     c10::optional<at::Layout> layout_opt,
     c10::optional<at::Device> device_opt,
@@ -118,7 +120,7 @@ at::Tensor NPUNativeFunctions::arange(
 
 
 at::Tensor NPUNativeFunctions::arange(
-    at::Scalar end, 
+    const at::Scalar& end,
     c10::optional<at::ScalarType> dtype_opt,
     c10::optional<at::Layout> layout_opt,
     c10::optional<at::Device> device_opt,
@@ -128,13 +130,13 @@ at::Tensor NPUNativeFunctions::arange(
 }
 
 at::Tensor& NPUNativeFunctions::arange_out(
-    at::Scalar start,
-    at::Scalar end,
-    at::Scalar step,
+    const at::Scalar& start,
+    const at::Scalar& end,
+    const at::Scalar& step,
     at::Tensor& result) {
-  float start_value = CalcuOpUtil::get_scalar_float_value(start);
-  float end_value = CalcuOpUtil::get_scalar_float_value(end);
-  float step_value = CalcuOpUtil::get_scalar_float_value(step);
+  float start_value = CalcuOpUtil::GetScalarFloatValue(start);
+  float end_value = CalcuOpUtil::GetScalarFloatValue(end);
+  float step_value = CalcuOpUtil::GetScalarFloatValue(step);
 
   // Check step start end
   TORCH_CHECK(step_value != 0, "step must be nonzero");
@@ -158,7 +160,7 @@ at::Tensor& arange_other_out_npu(at::Scalar start, at::Scalar end, at::Tensor& r
   return NPUNativeFunctions::arange_out(start, end, step, result);
 }
 
-at::Tensor& NPUNativeFunctions::arange_out(at::Scalar end, at::Tensor& result) {
+at::Tensor& NPUNativeFunctions::arange_out(const at::Scalar& end, at::Tensor& result) {
   return arange_other_out_npu(0, end, result);
 }
 

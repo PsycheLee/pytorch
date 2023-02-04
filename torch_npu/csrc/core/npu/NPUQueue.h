@@ -16,11 +16,6 @@ struct sring_idx {
   volatile unsigned int idx = 0;
 };
 
-enum RepoRole {
-  WRITER = 0,
-  READER = 1,
-};
-
 enum RepoStatus {
   INIT = 0,
   RUN = 1,
@@ -95,9 +90,10 @@ private:
   void ReleaseResource();
   inline bool IsEmptyQueue() {return read_idx.idx == write_idx.idx;};
   bool IsFullQueue() const;
-  void EnableInterrupt(RepoRole role);
-  void DisableInterrupt(RepoRole role);
-  bool NeedNotify(RepoRole role) const;
+  void SetWriteWorking(bool isWorking) {write_idx.working = isWorking;};
+  void SetReadWorking(bool isWorking) {read_idx.working = isWorking;};
+  bool IsWriteWorking() const {return write_idx.working;};
+  bool IsReadWorking() const {return read_idx.working;};
   bool WriteQueue(void* cur_paras);
   bool ReadQueue();
 

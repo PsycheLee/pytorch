@@ -50,8 +50,8 @@ void avg_pool3d_backward_out_npu_nocheck(
   OpCommand cmd;
   cmd.Name("AvgPool3DGrad")
       .Input(dimList)
-      .Input(grads)
-      .Output(grad_output)
+      .Input(grads, "grads", ACL_FORMAT_NCDHW)
+      .Output(grad_output, "output", ACL_FORMAT_NCDHW)
       .Attr("ksize", kernel_sizess)
       .Attr("strides", stridess)
       .Attr("pads", pads)
@@ -132,7 +132,8 @@ at::Tensor& NPUNativeFunctions::avg_pool3d_backward_out(
       dT, dH, dW,
       padT, padH, padW,
       itime, iheight, iwidth,
-      otime_for_shape_check, oheight_for_shape_check, owidth_for_shape_check);
+      otime_for_shape_check, oheight_for_shape_check, owidth_for_shape_check,
+      "avg_pool3d_backward_out()");
 
   avg_pool3d_backward_out_npu_nocheck(
       grad_output,

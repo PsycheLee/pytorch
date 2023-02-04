@@ -25,7 +25,7 @@ c10::SmallVector<int64_t, SIZE> median_npu_output_size(
     const at::Tensor& self,
     int64_t dim,
     bool keepdim) {
-  dim = CalcuOpUtil::make_wrap_dim(dim, self.dim());
+  dim = CalcuOpUtil::MakeWrapDim(dim, self.dim());
   at::IntArrayRef dims(dim);
   return reduce_ops_npu_output_size(self, dims, keepdim);
 }
@@ -51,7 +51,7 @@ std::tuple<at::Tensor&, at::Tensor&> median_out_value_nocheck(
     const at::Tensor& self,
     int64_t dim,
     bool keepdim) {
-  dim = CalcuOpUtil::make_wrap_dim(dim, self.dim());
+  dim = CalcuOpUtil::MakeWrapDim(dim, self.dim());
   int64_t k = self.dim() > 0 ? (self.size(dim) + 1) / 2 : 1;
 
   at::Tensor _self = self.has_names() ? self.rename(c10::nullopt) : self;
@@ -59,13 +59,9 @@ std::tuple<at::Tensor&, at::Tensor&> median_out_value_nocheck(
   at::Tensor topkValues = std::get<0>(ret);
   at::Tensor topkIndices = std::get<1>(ret);
 
-  if (topkIndices.dtype() == at::ScalarType::Long) {
-    topkIndices = topkIndices.to(at::kInt);
-  }
-
   //NCHW -> reflush base format
   at::Tensor index = OpPreparation::ApplyTensorWithFormat(
-      {1}, _self.options().dtype(at::kInt), ACL_FORMAT_NCHW);
+      {1}, _self.options().dtype(at::kLong), ACL_FORMAT_NCHW);
   index.fill_(k - 1);
   at::Tensor _values = index_select(topkValues, dim, index);
   at::Tensor _indices = index_select(topkIndices, dim, index);
@@ -107,7 +103,7 @@ std::tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::median_out(
       {self},
       indices,
       ACL_FORMAT_ND,
-      at::ScalarType::Int,
+      at::ScalarType::Long,
       outputSize);
 
   median_out_value_nocheck(values, indices, self, dim, keepdim);
@@ -125,7 +121,7 @@ std::tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::median_out(
 
 at::Tensor NPUNativeFunctions::median(const at::Tensor& self) {
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-      {}, self.options(), CalcuOpUtil::get_tensor_npu_format(self));
+      {}, self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
 
   median_out_nocheck(result, self);
   return result;
@@ -137,10 +133,10 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::median(
     bool keepdim) {
   auto outputSize = median_npu_output_size(self, dim, keepdim);
   at::Tensor values = OpPreparation::ApplyTensorWithFormat(
-      outputSize, self.options(), CalcuOpUtil::get_tensor_npu_format(self));
+      outputSize, self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
   //NCHW -> reflush base format
   at::Tensor indices = OpPreparation::ApplyTensorWithFormat(
-      outputSize, self.options().dtype(at::kInt), ACL_FORMAT_NCHW);
+      outputSize, self.options().dtype(at::kLong), ACL_FORMAT_NCHW);
 
   median_out_value_nocheck(values, indices, self, dim, keepdim);
   return tuple<at::Tensor&, at::Tensor&>(values, indices);

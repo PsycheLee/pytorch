@@ -74,7 +74,12 @@ def wrapper_hccl(fn):
 
 
 def patch_cuda():
-    patchs = [['cuda', torch_npu.npu], ['cuda.amp', torch_npu.npu.amp]]
+    patchs = [
+        ['cuda', torch_npu.npu], ['cuda.amp', torch_npu.npu.amp],
+        ['cuda.amp.autocast_mode', torch_npu.npu.amp.autocast_mode],
+        ['cuda.amp.common', torch_npu.npu.amp.common],
+        ['cuda.amp.grad_scaler', torch_npu.npu.amp.grad_scaler]
+    ]
     torch_npu._apply_patches(patchs)
 
 
@@ -118,6 +123,7 @@ def init():
     # torch.Tensor.*
     device_wrapper(torch.Tensor, torch_tensor_fn_white_list)
     torch.Tensor.cuda = torch.Tensor.npu
+    torch.Tensor.is_cuda = torch.Tensor.is_npu
     torch.cuda.DoubleTensor = torch.npu.FloatTensor
 
     # torch.nn.Module.*

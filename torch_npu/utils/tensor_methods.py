@@ -15,10 +15,12 @@
 
 
 import warnings
+import numpy
 import torch
+
 import torch_npu
 from torch_npu.utils.device_guard import torch_device_guard, device
-
+from .storage import _reduce_ex
 
 warnings.filterwarnings(action="once")
 warning_str = "The tensor methods of custom operators would cause performance drop." + \
@@ -64,6 +66,7 @@ def npu_confusion_transpose(self, perm, shape, transpose_first):
 def _npu(self, *args, **kwargs):
     return torch_npu._C.npu(self, *args, **kwargs)
 
+
 @property
 def _is_npu(self):
     return torch_npu._C.is_npu(self)
@@ -102,7 +105,7 @@ def _storage(self):
 
 @torch_device_guard
 def _new_empty(self, *args, **kwargs):
-    if isinstance(args[0], int):
+    if args and isinstance(args[0], int):
         list_args = list(args)
         sizes = []
         for item in list_args:
@@ -125,6 +128,34 @@ def _device(self):
     return torch.device("cpu")
 
 
+@torch_device_guard
+def _new_full(self, *args, **kwargs):
+    return torch_npu._C.new_full(self, *args, **kwargs)
+
+
+@torch_device_guard
+def _new_ones(self, *args, **kwargs):
+    return torch._C._TensorBase.new_ones(self, *args, **kwargs)
+
+
+@torch_device_guard
+def _new_tensor(self, *args, **kwargs):
+    return torch._C._TensorBase.new_tensor(self, *args, **kwargs)
+
+
+@torch_device_guard
+def _new_zeros(self, *args, **kwargs):
+    if args and isinstance(args[0], int):
+        list_args = list(args)
+        sizes = []
+        for item in list_args:
+            if not isinstance(item, int):
+                break
+            sizes.append(item)
+        args = tuple([tuple(sizes)] + list_args[len(sizes):])
+    return torch_npu._C.new_zeros(self, *args, **kwargs)
+
+
 def add_tensor_methods():
     torch.Tensor.npu_format_cast_ = npu_format_cast_
     torch.Tensor.npu_format_cast = npu_format_cast
@@ -142,3 +173,8 @@ def add_tensor_methods():
     torch.Tensor.new_empty = _new_empty
     torch.Tensor.new_empty_strided = _new_empty_strided
     torch.Tensor.device = _device
+    torch.Tensor.new_full = _new_full
+    torch.Tensor.new_ones = _new_ones
+    torch.Tensor.new_tensor = _new_tensor
+    torch.Tensor.new_zeros = _new_zeros
+    torch.Tensor.__reduce_ex__ = _reduce_ex

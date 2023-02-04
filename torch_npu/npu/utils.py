@@ -26,7 +26,6 @@ import torch._six
 import torch_npu
 import torch_npu._C
 
-
 _initialized = False
 _tls = threading.local()
 _initialization_lock = threading.Lock()
@@ -331,6 +330,10 @@ if not hasattr(torch_npu._C, '_NPUStreamBase'):
     torch_npu._C.__dict__['_NPUStreamBase'] = _dummy_type('NPUStreamBase')
     torch_npu._C.__dict__['_NPUEventBase'] = _dummy_type('NPUEventBase')
 
+if not hasattr(torch_npu._C, '_NPUReplayGraphBase'):
+    # Define dummy base classes
+    torch_npu._C.__dict__['_NPUReplayGraphBase'] = _dummy_type('NPUReplayGraphBase')
+
 
 def init_dump():
     torch_npu.npu._lazy_init()
@@ -344,6 +347,10 @@ def finalize_dump():
     torch_npu.npu._lazy_init()
     return torch_npu._C._npu_finalizeDump()
 
+def get_soc_version():
+    soc_version = torch_npu._C._npu_get_soc_version()
+    return soc_version
+
 def get_npu_overflow_flag():
     float_status = torch.zeros(8).npu()
     result = torch_npu.npu_get_float_status(float_status)
@@ -352,6 +359,22 @@ def get_npu_overflow_flag():
     else:
         return False
 
+def npu_check_over_flow(grad):
+    soc_version = get_soc_version()
+
+    if (soc_version >= 220):
+        cpu_sum = float(grad.float().sum())
+        if cpu_sum == float('inf') or cpu_sum == -float('inf') or cpu_sum != cpu_sum:
+            return True
+        else:
+            return False
+    else:
+        return get_npu_overflow_flag()
+
 def clear_npu_overflow_flag():
+    soc_version = get_soc_version()
+    if (soc_version >= 220):
+        print("Unnessary operate when soc_version >= Ascend910B1 !")
+        return
     float_status = torch.zeros(8).npu()
     result = torch_npu.npu_clear_float_status(float_status)

@@ -19,7 +19,6 @@ namespace at_npu {
 namespace native {
 
 at::Tensor& replication_pad1d_backward_out_npu_nocheck(at::Tensor& gradInput, const at::Tensor& gradOutput, const at::Tensor& input, at::IntArrayRef padding) {
-  TORCH_CHECK(input.scalar_type() != at::ScalarType::Float, "PadV3Grad don't supports torch.float!");
   c10::SmallVector<int64_t, N> vectorInt;
   c10::SmallVector<int64_t, N> paddingsVector = array_to_small_vector(padding);
   paddingsVector.resize(2 * input.dim(), 0);
@@ -30,12 +29,12 @@ at::Tensor& replication_pad1d_backward_out_npu_nocheck(at::Tensor& gradInput, co
 
   OpCommand cmd;
   cmd.Name("PadV3Grad")
-    .Input(gradOutput)
-    .Input(vectorInt, at::kInt)
-    .Output(gradInput)
-    .Attr("mode", (string)"edge")
-    .Attr("paddings_contiguous", true)
-    .Run();
+      .Input(gradOutput)
+      .Input(vectorInt, at::kInt)
+      .Output(gradInput)
+      .Attr("mode", (string)"edge")
+      .Attr("paddings_contiguous", true)
+      .Run();
 
   return gradInput;
  }
@@ -46,13 +45,13 @@ at::Tensor& NPUNativeFunctions::replication_pad1d_backward_out(const at::Tensor&
   int dim_diff = 4 - inputCopy.dim();
   for (; dim_diff > 0; dim_diff--) {
     inputCopy = inputCopy.unsqueeze(0);
-  } 
+  }
 
   at::Tensor gradOutputCopy = gradOutput;
   int dim_diff1 = 4 - gradOutputCopy.dim();
   for (; dim_diff1 > 0; dim_diff1--) {
     gradOutputCopy = gradOutputCopy.unsqueeze(0);
-  } 
+  }
 
   OpPreparation::CheckOut(
       {input, gradOutput},
@@ -71,20 +70,20 @@ at::Tensor NPUNativeFunctions::replication_pad1d_backward(const at::Tensor& grad
   int dim_diff = 4 - inputCopy.dim();
   for (; dim_diff > 0; dim_diff--) {
     inputCopy = inputCopy.unsqueeze(0);
-  } 
+  }
 
   at::Tensor gradOutputCopy = gradOutput;
   int dim_diff1 = 4 - gradOutputCopy.dim();
   for (; dim_diff1 > 0; dim_diff1--) {
     gradOutputCopy = gradOutputCopy.unsqueeze(0);
-  } 
+  }
 
   at::Tensor gradInput = OpPreparation::ApplyTensor(inputCopy);
 
   replication_pad1d_backward_out_npu_nocheck(gradInput, gradOutputCopy, inputCopy, paddings);
   for (; dim_diff > 0; dim_diff--) {
     gradInput = gradInput.squeeze(0);
- }
+  }
   return gradInput;
  }
  } // namespace native

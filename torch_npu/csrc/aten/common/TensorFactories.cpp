@@ -92,39 +92,9 @@ namespace at_npu
         }
         return size * itemsize_bytes;
       }
-
-      void checkInBoundsForStorage(
-          c10::IntArrayRef size,
-          c10::IntArrayRef stride,
-          c10::optional<at::ScalarType> dtype_opt)
-      {
-        auto data_type = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
-        int64_t storage_size_bytes = computeStorageNbytes(size, stride, data_type.itemsize());
-        if (storage_size_bytes == 0) {
-          // NB: (a tensor with arbitrary 0 dims)'s storage can have any numel.
-          return;
-        }
-
-        int64_t new_storage_size_bytes = at::prod_intlist(size) * data_type.itemsize();
-        TORCH_CHECK(
-            storage_size_bytes <= new_storage_size_bytes,
-            "setStorage: sizes ",
-            size,
-            ", strides ",
-            stride,
-            ","
-            " storage offset ",
-            0,
-            ", and itemsize ",
-            data_type.itemsize(),
-            " requiring a storage size of ",
-            storage_size_bytes,
-            " are out of bounds for storage of size ",
-            new_storage_size_bytes);
-      }
     } // namespace
 
-    at::Tensor NPUNativeFunctions::scalar_tensor(c10::Scalar s, c10::optional<at::ScalarType> dtype, c10::optional<at::Layout> layout,
+    at::Tensor NPUNativeFunctions::scalar_tensor(const c10::Scalar& s, c10::optional<at::ScalarType> dtype, c10::optional<at::Layout> layout,
                                                  c10::optional<at::Device> device, c10::optional<bool> pin_memory) {
       at::tracer::impl::NoTracerDispatchMode tracer_guard;
       at::AutoNonVariableTypeMode non_var_type_mode(true);
@@ -144,7 +114,7 @@ namespace at_npu
       TORCH_CHECK(!pinned_memory_or_default(pin_memory_opt), "Only dense CPU tensors can be pinned");
       check_size_nonnegative(size);
       c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
-      int64_t nelements = at::prod_intlist(size);
+      int64_t nelements = c10::multiply_integers(size);
       auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
       int64_t size_bytes = nelements * dtype.itemsize();
       c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
@@ -291,7 +261,7 @@ namespace at_npu
       else
       {
         // See Note [Explicit nullopt c10::MemoryFormat argument]
-        if (options.backend() == at_npu::key::NativeBackend)
+        if (!(options.backend() == at_npu::key::NativeBackend))
         {
           result = at::empty(
               self.sizes(), options.memory_format(memory_format), c10::nullopt);
@@ -427,6 +397,9 @@ namespace at_npu
                                                      c10::optional<bool> pin_memory_opt,
                                                      int64_t dst_format)
     {
+      TORCH_CHECK(c10::device_or_default(device_opt).type() == at_npu::key::NativeDeviceType,
+          "Expected all tensors to be on the same device. "
+          "Expected NPU tensor, please check whether the input tensor device is correct.");
       caffe2::TypeMeta dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
       c10::TensorOptions options = c10::TensorOptions().dtype(dtype_opt)
                                           .device(device_opt)
@@ -477,7 +450,6 @@ namespace at_npu
         c10::optional<bool> pin_memory_opt)
     {
       check_size_nonnegative(size);
-      checkInBoundsForStorage(size, stride, dtype_opt);
       c10::optional<c10::MemoryFormat> optional_memory_format = c10::nullopt;
       auto t = NPUNativeFunctions::empty({0},
                                          dtype_opt,
@@ -758,7 +730,7 @@ namespace at_npu
 
     at::Tensor NPUNativeFunctions::full(
         c10::IntArrayRef size,
-        c10::Scalar fill_value,
+        const c10::Scalar& fill_value,
         c10::optional<at::ScalarType> dtype_opt,
         c10::optional<at::Layout> layout_opt,
         c10::optional<at::Device> device_opt,
@@ -774,6 +746,100 @@ namespace at_npu
 
       auto result = OpPreparation::ApplyTensorWithSizes(size, options);
       return result.fill_(fill_value);
+    }
+
+    at::Tensor NPUNativeFunctions::tril_indices(
+        int64_t row,
+        int64_t col,
+        int64_t offset,
+        c10::optional<at::ScalarType> dtype_opt,
+        c10::optional<at::Layout> layout_opt,
+        c10::optional<at::Device> device_opt,
+        c10::optional<bool> pin_memory_opt) {
+      c10::TensorOptions options = c10::TensorOptions().dtype(dtype_opt)
+                                                       .device(device_opt)
+                                                       .layout(layout_opt)
+                                                       .pinned_memory(pin_memory_opt);
+      check_args(row, col, options);
+
+      auto tril_size = get_tril_size(row, col, offset);
+
+      // create an empty Tensor with correct size
+      auto result = at::empty({2 * tril_size}, options);
+
+      // The following three approaches result in very little performance
+      // differences. Hence, the 2nd option is taken for simpler code, and to return
+      // contiguous tensors. Refer to #14904 for more details.
+      //
+      // 1. sequential RAM access: fill row coordinates first, then columns. This
+      //    results in two for-loop and more arithmetic operations.
+      //
+      // 2. interleaved RAM access: fill in index coordinates one by one, which
+      //    jumps between the two output Tensor rows in every iteration.
+      //
+      // 3. sequential RAM + transpose: create an n X 2 Tensor, fill the Tensor
+      //    sequentially, and then transpose it.
+      // fill the Tensor with correct values
+      int64_t i = 0;
+      int64_t r = std::max<int64_t>(0, -offset), c = 0;
+
+      while (i < tril_size) {
+        result[i] = r;
+        result[tril_size + i++] = c;
+
+        // move to the next column and check if (r, c) is still in bound
+        c += 1;
+        if (c > r + offset || c >= col) {
+          r += 1;
+          c = 0;
+          // NOTE: not necessary to check if r is less than row here, because i
+          // and tril_size provide the guarantee
+        }
+      }
+
+      return result.reshape({2, tril_size});
+    }
+
+    at::Tensor NPUNativeFunctions::triu_indices(
+        int64_t row,
+        int64_t col,
+        int64_t offset,
+        c10::optional<at::ScalarType> dtype_opt,
+        c10::optional<at::Layout> layout_opt,
+        c10::optional<at::Device> device_opt,
+        c10::optional<bool> pin_memory_opt) {
+      c10::TensorOptions options = c10::TensorOptions().dtype(dtype_opt)
+                                                       .device(device_opt)
+                                                       .layout(layout_opt)
+                                                       .pinned_memory(pin_memory_opt);
+      check_args(row, col, options);
+
+      auto triu_size = row * col - get_tril_size(row, col, offset - 1);
+
+      // create an empty Tensor with correct size
+      auto result = at::empty({2 * triu_size}, options);
+
+      // fill the Tensor with correct values
+      int64_t i = 0;
+      // not typing std::max with scalar_t as it could be an unsigned type
+      // NOTE: no need to check if the returned value of std::max overflows
+      // scalar_t, as i and triu_size act as a guard.
+      int64_t c = std::max<int64_t>(0, offset), r = 0;
+      while (i < triu_size) {
+        result[i] = r;
+        result[triu_size + i++] = c;
+
+        // move to the next column and check if (r, c) is still in bound
+        c += 1;
+        if (c >= col) {
+          r += 1;
+          // not typing std::max with scalar_t as it could be an unsigned type
+          // NOTE: not necessary to check if c is less than col or overflows here,
+          // because i and triu_size act as a guard.
+          c = std::max<int64_t>(0, r + offset);
+        }
+      }
+      return result.reshape({2, triu_size});
     }
 
   } // namespace native

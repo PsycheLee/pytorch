@@ -33,9 +33,13 @@ namespace at_npu
     {
       at::ScalarType scalarDataType = tensor.scalar_type();
       aclDataType aclDataType =
-          CalcuOpUtil::convert_to_acl_data_type(scalarDataType, forceDataType);
+          CalcuOpUtil::ConvertToAclDataType(scalarDataType, forceDataType);
       const auto &npuDesc = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor);
-      const auto &storageDims = npuDesc.storage_sizes_;
+      c10::SmallVector<int64_t, 5> storageDims;
+      // if aclDataType is ACL_STRING, storageDims is empty.
+      if (aclDataType != ACL_STRING) {
+         storageDims = npuDesc.storage_sizes_;
+      }
       AclTensorDescMaker desc;
       auto aclDesc = desc.Create(aclDataType, npuDesc)
                          .SetFormat(npuDesc.npu_format_)
@@ -43,7 +47,10 @@ namespace at_npu
                          .SetName(descName)
                          .Get();
 
-      int64_t numel = at::prod_intlist(storageDims);
+      // if aclDataType != ACL_STRING, we use storageDims to calculate nums and use nums * tensor element size to
+      // calculate buffer size. But if aclDataType = ACL_STRING, STRING tensor size = 1 and storageDims = 0, we can not
+      // use it to calculate size, we need from storage_sizes_ to calculate STRING element real size.
+      int64_t numel = c10::multiply_integers(npuDesc.storage_sizes_);
       AclTensorBufferMaker buffer(tensor, numel);
       auto aclBuff = buffer.Get();
       return std::tie(aclDesc, aclBuff);
@@ -59,7 +66,7 @@ namespace at_npu
         scalarDataType = tensor.scalar_type();
       }
       aclDataType aclDataType =
-          CalcuOpUtil::convert_to_acl_data_type(scalarDataType);
+          CalcuOpUtil::ConvertToAclDataType(scalarDataType);
       c10::Scalar expScalar = CalcuOpUtil::ConvertTensorToScalar(tensor);
       at::Tensor aclInput =
           CalcuOpUtil::CopyScalarToDevice(expScalar, scalarDataType);
@@ -75,7 +82,7 @@ namespace at_npu
         const at::Tensor &tensor, const string &descName)
     {
       aclDataType aclDataType =
-          CalcuOpUtil::convert_to_acl_data_type(tensor.scalar_type());
+          CalcuOpUtil::ConvertToAclDataType(tensor.scalar_type());
       AclTensorDescMaker desc;
       auto aclDesc =
           desc.Create(aclDataType, ACL_FORMAT_ND).SetName(descName).Get();
@@ -87,7 +94,7 @@ namespace at_npu
     std::tuple<aclTensorDesc *, aclDataBuffer *> OpCmdHelper::CovertScalarToAclInput(
         const at::Tensor &aclInput, at::ScalarType type)
     {
-      aclDataType aclDataType = CalcuOpUtil::convert_to_acl_data_type(type);
+      aclDataType aclDataType = CalcuOpUtil::ConvertToAclDataType(type);
 
       AclTensorDescMaker desc;
       auto aclDesc = desc.Create(aclDataType, ACL_FORMAT_ND).Get();
@@ -97,16 +104,18 @@ namespace at_npu
     }
 
     std::tuple<aclTensorDesc *, aclDataBuffer *> OpCmdHelper::CovertHostTensorToAclInput(
-        const at::Tensor &tensor, at::ScalarType type, CompileType compileType)
+        const at::Tensor &tensor, at::ScalarType type, CompileType compileType,
+        const string &forceDataType, const string &descName)
     {
-      aclDataType aclDataType = CalcuOpUtil::convert_to_acl_data_type(type);
+      aclDataType aclDataType = CalcuOpUtil::ConvertToAclDataType(type, forceDataType);
       const auto &dims = tensor.sizes();
       AclTensorDescMaker desc;
       aclFormat format = ACL_FORMAT_ND;
       auto aclDesc = desc.Create(aclDataType, dims, format)
                          .SetPlacement(static_cast<aclMemType>(compileType))
+                         .SetName(descName)
                          .Get();
-      int64_t numel = at::prod_intlist(dims);
+      int64_t numel = c10::multiply_integers(dims);
       AclTensorBufferMaker buffer(tensor, numel);
       auto aclBuff = buffer.Get();
       return std::tie(aclDesc, aclBuff);
@@ -115,7 +124,7 @@ namespace at_npu
     std::tuple<aclTensorDesc *, aclDataBuffer *> OpCmdHelper::CovertToAclOutput(
         const at::Tensor &tensor, const string &forceDataType)
     {
-      aclDataType aclDataType = CalcuOpUtil::convert_to_acl_data_type(
+      aclDataType aclDataType = CalcuOpUtil::ConvertToAclDataType(
           tensor.scalar_type(), forceDataType);
       const auto &npuDesc = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor);
       const auto &dims = tensor.sizes();
@@ -125,7 +134,7 @@ namespace at_npu
                          .SetFormat(npuDesc.npu_format_)
                          .SetShape(storageDims)
                          .Get();
-      auto numel = at::prod_intlist(storageDims);
+      auto numel = c10::multiply_integers(storageDims);
       AclTensorBufferMaker aclBuffer(tensor, numel);
       auto aclBuff = aclBuffer.Get();
       return std::tie(aclDesc, aclBuff);

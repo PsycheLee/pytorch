@@ -22,7 +22,7 @@ namespace at_npu {
 namespace native {
 
 at::Tensor and_dest_output(const at::Tensor& self, const at::Tensor& other) {
-  bool isSelfWrapped = CalcuOpUtil::is_scalar_wrapped_to_tensor(self);
+  bool isSelfWrapped = CalcuOpUtil::IsScalarWrappedToTensor(self);
 
   if (not isSelfWrapped) {
     return self;
@@ -77,7 +77,7 @@ at::Tensor NPUNativeFunctions::__and__(const at::Tensor& self, const at::Tensor&
   return result;
 }
 
-at::Tensor NPUNativeFunctions::__and__(const at::Tensor& self, at::Scalar other) {
+at::Tensor NPUNativeFunctions::__and__(const at::Tensor& self, const at::Scalar& other) {
   at::Tensor result = OpPreparation::ApplyTensor(self);
   and_out_npu_nocheck(self, other,result);
 

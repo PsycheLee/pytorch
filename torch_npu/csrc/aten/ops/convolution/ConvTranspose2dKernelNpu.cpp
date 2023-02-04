@@ -46,18 +46,19 @@ at::Tensor& conv_transpose2d_out_npu(
   OpCommand cmd;
   cmd.Name("Conv2DTranspose")
       .Input(sizeVec, at::kInt)
-      .Input(input)
-      .Input(weight);
+      .Input(input, "x", ACL_FORMAT_NCHW)
+      .Input(weight, "filter", ACL_FORMAT_NCHW);
   if (bias.defined()){
     cmd.Input(bias);
   }
-  cmd.Output(result)
+  cmd.Output(result, "y", ACL_FORMAT_NCHW)
       .Attr("pads", paddings)
       .Attr("output_padding", outputpadding)
       .Attr("strides", stridesSize)
       .Attr("dilations", dilations)
       .Attr("groups", groups)
       .Attr("data_format", dataFormat)
+      .Attr("_allow_hf32", true, at_npu::native::env::allowHF32Conv())
       .Run();
 
   return result;

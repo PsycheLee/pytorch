@@ -12,6 +12,11 @@ typedef enum aclrtEventWaitStatus {
     ACL_EVENT_WAIT_STATUS_RESERVED  = 0xffff,
 } aclrtEventWaitStatus;
 
+typedef enum aclrtEventRecordedStatus {
+    ACL_EVENT_RECORDED_STATUS_NOT_READY  = 0,
+    ACL_EVENT_RECORDED_STATUS_COMPLETE = 1,
+} aclrtEventRecordedStatus;
+
 /**
   aclprofStepInfo is provide by acl, it used to be store dispatch op info.
  */
@@ -44,6 +49,11 @@ NpdStatus stop_deliver_op(aclprofStepInfoPtr stepInfo, aclprofStepTag stepTag, a
 const char *AclGetErrMsg();
 
 /**
+ * This API is used to create fast streams through the param flag
+ */
+aclError AclrtCreateStreamWithConfig(aclrtStream *stream, uint32_t priority, uint32_t flag);
+
+/**
  * @ingroup AscendCL
  * @brief create event instance
  *
@@ -55,9 +65,19 @@ const char *AclGetErrMsg();
 aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag);
 
 /**
-  This API is used to query status of event task
+  This API is used to query wait status of event task
   */
-aclError AclQueryEventStatus(aclrtEvent event, aclrtEventWaitStatus *waitStatus, aclrtEventStatus *recordStatus);
+aclError AclQueryEventWaitStatus(aclrtEvent event, aclrtEventWaitStatus *waitStatus);
+
+/**
+  This API is used to check whether aclrtQueryEventStatus exist
+  */
+bool IsExistQueryEventRecordedStatus();
+
+/**
+  This API is used to query recorded status of event task
+  */
+aclError AclQueryEventRecordedStatus(aclrtEvent event, aclrtEventRecordedStatus *status);
 
 aclError AclProfilingInit(const char *profilerResultPath, size_t length);
 aclError AclProfilingStart(const aclprofConfig *profilerConfig);
@@ -71,5 +91,12 @@ aclprofConfig * AclProfilingCreateConfig(
     uint64_t dataTypeConfig);
 aclError AclProfilingDestroyConfig(const aclprofConfig *profilerConfig);
 const char *AclrtGetSocName();
+const char *AclGetSocName();
+aclError AclrtSetDeviceSatMode(aclrtFloatOverflowMode mode);
+
+aclError AclrtSetStreamOverflowSwitch(aclrtStream stream, uint32_t flag);
+
+aclError AclrtGetStreamOverflowSwitch(aclrtStream stream, uint32_t *flag);
+  
 } // namespace acl
 } // namespace c10_npu

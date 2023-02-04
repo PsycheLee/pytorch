@@ -27,8 +27,6 @@
 #include <forward_list>
 #include <tuple>
 #include <ATen/ATen.h>
-#include <torch/csrc/WindowsTorchApiMacro.h>
-#include <torch/csrc/autograd/profiler_utils.h>
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #ifndef _WIN32
 #include <ctime>
@@ -61,7 +59,7 @@ void record_function_exit(const at::Tensor& handle);
 
 struct  DeviceStubs {
 
-  virtual void record(int* device, aclrtEvent* event, int64_t* cpu_ns) const {
+  virtual void record(int& device, aclrtEvent* event, int64_t* cpu_ns) const {
     fail();
   }
   virtual float elapsed(const aclrtEvent& event1, const aclrtEvent& event2) const {
@@ -244,14 +242,7 @@ struct  LegacyEvent {
   }
 
   void updateMemoryStats(int64_t alloc_size, c10::Device device) {
-    if (device.type() == c10::DeviceType::CUDA ||
-        device.type() == c10::DeviceType::HIP) {
-      cuda_memory_usage_ = alloc_size;
-    } else if (device.type() == c10::DeviceType::CPU ||
-        device.type() == c10::DeviceType::MKLDNN ||
-        device.type() == c10::DeviceType::IDEEP) {
-      cpu_memory_usage_ = alloc_size;
-    } else if (device.type() == at_npu::key::NativeDeviceType) {
+    if (device.type() == at_npu::key::NativeDeviceType) {
         npu_memory_usage_ = alloc_size;
     }else {
       LOG(WARNING) << "Unsupported memory profiling device: " << device;
@@ -553,7 +544,6 @@ struct  ProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
   void pushRange(
       const at::RecordFunction& fn,
       const bool record_cuda,
-      const char* msg = "",
       std::vector<std::vector<int64_t>>&& shapes = {});
 
   void popRange(const at::RecordFunction& fn, const bool record_cuda);
@@ -573,14 +563,15 @@ struct  ProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
   void reportMemoryUsage(
       void* /* unused */,
       int64_t alloc_size,
+      int64_t /* total_allocated, unused for legacy */,
+      int64_t /* total_reserved, unused for legacy */,
       c10::Device device) override;
 
   bool memoryProfilingEnabled() const override;
 
 protected:
   std::string getNvtxStr(
-      const at::StringView& name,
-      const char* msg,
+      const char* name,
       int64_t sequence_nr,
       const std::vector<std::vector<int64_t>>& shapes) const;
 

@@ -44,6 +44,13 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::max_out(
     bool keepdim,
     at::Tensor& output,
     at::Tensor& indices) {
+  if (!output.is_contiguous() || !indices.is_contiguous()) {
+      auto out = NPUNativeFunctions::max(self, dim, keepdim);
+      output.copy_(std::get<0>(out));
+      indices.copy_(std::get<1>(out));
+      return std::tie(output, indices);
+  }
+
   at::SmallVector<int64_t, SIZE> dims = {dim};
   auto outputSize = reduce_ops_npu_output_size(self, dims, keepdim);
   at::SmallVector<int64_t, SIZE> indicesSize = outputSize;
@@ -51,7 +58,7 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::max_out(
   OpPreparation::CheckOut(
       {self},
       output,
-      CalcuOpUtil::get_tensor_npu_format(self),
+      CalcuOpUtil::GetTensorNpuFormat(self),
       self.scalar_type(),
       outputSize);
   OpPreparation::CheckOut(
@@ -93,7 +100,7 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::max(
     bool keepdim) {
   at::Tensor selfCast = self;
   if(self.dtype() == at::ScalarType::Bool || self.dtype() == at::ScalarType::Int){
-    selfCast = self.to(at::ScalarType::Float);
+    selfCast = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
   }
   at::SmallVector<int64_t, SIZE> dims = {dim};
   auto outputSize = reduce_ops_npu_output_size(selfCast, dims, keepdim);
@@ -139,20 +146,46 @@ at::Tensor& NPUNativeFunctions::max_out(
     const at::Tensor& self, 
     const at::Tensor& other,
     at::Tensor& result) {
+  if (!result.is_contiguous()) {
+      auto out = NPUNativeFunctions::maximum(self, other);
+      result.copy_(out);
+      return result;
+  }
+
+  at::ScalarType high_type = at::native::result_type(self, other);
+  at::Tensor self_copy = (self.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(self)) ?
+      NPUNativeFunctions::npu_dtype_cast(self, high_type) : self;
+  at::Tensor other_copy = (other.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(other)) ?
+      NPUNativeFunctions::npu_dtype_cast(other, high_type) : other;
   OpPreparation::CheckOut(
-      {self},
+      {self_copy, other_copy},
       result,
-      self);
+      self_copy);
+  max_out_npu_nocheck(self_copy, other_copy, result);
+  return result;
+}
+
+at::Tensor& NPUNativeFunctions::maximum_out(
+    const at::Tensor& self,
+    const at::Tensor& other,
+    at::Tensor& result) {
+  auto outputSize = broadcast_ops_npu_output_size(self, other);
+  OpPreparation::CheckOut({self, other}, result, self, outputSize);
   max_out_npu_nocheck(self, other, result);
   return result;
 }
 
 at::Tensor NPUNativeFunctions::maximum(
-    const at::Tensor& self, 
+    const at::Tensor& self,
     const at::Tensor& other) {
   auto outputSize = broadcast_ops_npu_output_size(self, other);
-  at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
-  max_out_npu_nocheck(self, other, result);
+  at::ScalarType high_type = at::native::result_type(self, other);
+  at::Tensor self_copy = (self.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(self)) ?
+      NPUNativeFunctions::npu_dtype_cast(self, high_type) : self;
+  at::Tensor other_copy = (other.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(other)) ?
+      NPUNativeFunctions::npu_dtype_cast(other, high_type) : other;
+  at::Tensor result = OpPreparation::ApplyTensor(self_copy, outputSize);
+  max_out_npu_nocheck(self_copy, other_copy, result);
   return result;
 }
 
@@ -176,7 +209,7 @@ at::Tensor NPUNativeFunctions::amax(
     at::IntArrayRef dims, 
     bool keepdim) {
   auto outputSize = reduce_ops_npu_output_size(self, dims, keepdim);
-  int64_t npu_format = CalcuOpUtil::get_tensor_npu_format(self);
+  int64_t npu_format = CalcuOpUtil::GetTensorNpuFormat(self);
   if (outputSize.empty()) {
     npu_format = ACL_FORMAT_ND;
   }
@@ -187,7 +220,7 @@ at::Tensor NPUNativeFunctions::amax(
 
 at::Tensor NPUNativeFunctions::max(
     const at::Tensor& self) {
-  at::SmallVector<int64_t, SIZE> dims = CalcuOpUtil::get_dimlist_for_tensor(self);
+  at::SmallVector<int64_t, SIZE> dims = CalcuOpUtil::GetDimlistForTensor(self);
   return amax(self, dims, false);
 }
 
@@ -196,6 +229,12 @@ at::Tensor& NPUNativeFunctions::amax_out(
     at::IntArrayRef dims, 
     bool keepdim,
     at::Tensor& result) {
+  if (!result.is_contiguous()) {
+      auto out = NPUNativeFunctions::amax(self, dims, keepdim);
+      result.copy_(out);
+      return result;
+  }
+
   auto outputSize = reduce_ops_npu_output_size(self, dims, keepdim);
   OpPreparation::CheckOut(
       {self},

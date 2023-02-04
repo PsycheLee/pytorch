@@ -27,13 +27,20 @@ namespace at_npu
 
     at::Tensor mul_dest_output(const at::Tensor &self, const at::Tensor &other)
     {
-      bool isSelfWrapped = CalcuOpUtil::is_scalar_wrapped_to_tensor(self);
+      bool isSelfWrapped = CalcuOpUtil::IsScalarWrappedToTensor(self);
       return isSelfWrapped ? other : self;
     }
 
     at::Tensor &muls_out_npu(at::Tensor &result, const at::Tensor &self, const at::Scalar other)
     {
       auto unified_result = OpPreparation::binary_op_check(result, self, other, true);
+      if (!other.isFloatingPoint()) {
+        unified_result.common_type = self.scalar_type();
+        if (self.scalar_type() == at::kBool) {
+          unified_result.common_type = other.type();
+        }
+      }
+
       OpCommand cmd;
       cmd.Name("Mul")
           .Expect(unified_result)
@@ -78,7 +85,7 @@ namespace at_npu
       OpPreparation::CheckOut(
           {self},
           result,
-          CalcuOpUtil::get_tensor_npu_format(outputTensor),
+          CalcuOpUtil::GetTensorNpuFormat(outputTensor),
           self.scalar_type(),
           outputSize);
       mul_out_npu_nocheck(result, self, other);
@@ -92,8 +99,8 @@ namespace at_npu
       at::Tensor otherCast = other;
       if (self.dtype() == c10::ScalarType::Bool && other.dtype() == c10::ScalarType::Bool)
       {
-        selfCast = self.to(c10::ScalarType::Float);
-        otherCast = other.to(c10::ScalarType::Float);
+        selfCast = NPUNativeFunctions::npu_dtype_cast(self, at::kFloat);
+        otherCast = NPUNativeFunctions::npu_dtype_cast(other, at::kFloat);
       }
 
       // calculate the output size
@@ -104,27 +111,22 @@ namespace at_npu
       at::Tensor result = OpPreparation::ApplyTensorWithFormat(
           outputSize,
           outputTensor.options(),
-          CalcuOpUtil::get_tensor_npu_format(outputTensor));
+          CalcuOpUtil::GetTensorNpuFormat(outputTensor));
 
       // calculate the output result of the NPU
       mul_out_npu_nocheck(result, selfCast, otherCast);
 
       if (self.dtype() == c10::ScalarType::Bool && other.dtype() == c10::ScalarType::Bool)
       {
-        result = result.to(c10::ScalarType::Bool);
+        result = NPUNativeFunctions::npu_dtype_cast(result, at::kBool);
       }
 
       return result;
     }
 
-    at::Tensor NPUNativeFunctions::mul(const at::Tensor &self, at::Scalar other)
+    at::Tensor NPUNativeFunctions::mul(const at::Tensor &self, const at::Scalar& other)
     {
-      // calculate the output size
-      auto outputSize = input_same_output_size(self);
-
-      // construct the output tensor of the NPU
-      at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-          outputSize, self.options(), CalcuOpUtil::get_tensor_npu_format(self));
+      at::Tensor result = OpPreparation::ApplyTensor(self);
 
       // calculate the output result of the NPU
       muls_out_npu(result, self, other);
@@ -138,7 +140,7 @@ namespace at_npu
 
       c10::SmallVector<at::Tensor, N> inputs = {self, other};
       c10::SmallVector<at::Tensor, N> outputs = {self};
-      CalcuOpUtil::check_memory_over_laps(inputs, outputs);
+      CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);
 
       at::Tensor selfDtypeCast = 
           (self.scalar_type() == at::kBool) ? NPUNativeFunctions::npu_dtype_cast(self, at::kFloat) : self;
@@ -153,13 +155,15 @@ namespace at_npu
       }
       if (self.scalar_type() == at::kBool) {
         selfDtypeCast = NPUNativeFunctions::npu_dtype_cast(selfDtypeCast, at::kBool);
+        self.copy_(selfDtypeCast);
+      } else {
+        self = selfDtypeCast;
       }
-      self.copy_(selfDtypeCast);
 
       return self;
     }
 
-    at::Tensor &NPUNativeFunctions::mul_(at::Tensor &self, at::Scalar other)
+    at::Tensor &NPUNativeFunctions::mul_(at::Tensor &self, const at::Scalar& other)
     {
       if (!NpuUtils::check_match(&self))
       {
