@@ -58,21 +58,16 @@ NPU_TENSOR = set([
     "LongTensor", "ShortTensor", "CharTensor", "ByteTensor", "HalfTensor"])
 
 def _isinstance(obj, class_or_tuple):
-    try:
-        return builtin_isinstance(obj, class_or_tuple)
-    except TypeError as e:
-        class_tuple = (class_or_tuple, ) if type(class_or_tuple) != tuple else class_or_tuple
-        if hasattr(obj, "type") and callable(obj.type) and inspect.getfullargspec(obj.type).args == ['self']:
-            type_str = str(obj.type())
-            tensor_type = type_str.split('.')[-1]
-            if f"npu.{tensor_type}" in type_str and tensor_type in NPU_TENSOR:
-                return eval(type_str) in class_tuple
-
-        if torch._C.device in class_tuple or torch_npu._C.device in class_tuple:
-            return builtin_isinstance(obj, class_tuple + (torch._C.device, torch_npu._C.device))
-        raise e
-
-builtins.isinstance = _isinstance
+    builtin_isinstance(obj, class_or_tuple)
+    class_tuple = (class_or_tuple, ) if type(class_or_tuple) != tuple else class_or_tuple
+    if hasattr(obj, "type") and callable(obj.type) and inspect.getfullargspec(obj.type).args == ['self']:
+        type_str = str(obj.type())
+        tensor_type = type_str.split('.')[-1]
+        if f"npu.{tensor_type}" in type_str and tensor_type in NPU_TENSOR:
+            return eval(type_str) in class_tuple
+    if torch.device in class_tuple or torch._C.device in class_tuple or torch_npu._C.device in class_tuple:
+        return builtin_isinstance(obj, class_tuple + (torch._C.device, torch_npu._C.device, torch.device))
+    return builtin_isinstance(obj, class_or_tuple)
 
 
 __all__ = []
@@ -156,6 +151,6 @@ torch_npu._C._initExtension()
 def _npu_shutdown():
     torch_npu._C._npu_shutdown()
 
-
+builtins.isinstance = _isinstance
 #register npu shutdown hook on exit
 atexit.register(_npu_shutdown)
