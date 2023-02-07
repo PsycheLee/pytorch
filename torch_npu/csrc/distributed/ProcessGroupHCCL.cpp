@@ -646,6 +646,26 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allreduce(
         auto hcclType = getHcclDataType(input.scalar_type());
         checkSupportedDataTypeOfAllReduce(hcclType);
         RECORD_FUNCTION("HcclAllreduce", std::vector<c10::IValue>({input}));
+
+        // allreduce_out is used in hook func by reducer, so fusion id can be specified correctly.
+        // allreduce may be directly called by external users, so fusion id cannot be specified.
+        // If the default fusion rule is used, it may not be a Direct Acyclic Graph after fusion.
+        // To sum up, this pr adopts fusion parameter: no fusion.
+        if (c10_npu::NpuRunMode::IsGraphMode()) {
+          int64_t hccl_comm = static_cast<int64_t>(reinterpret_cast<intptr_t>(comm));
+          at_npu::native::NPUNativeFunctions::npu_hcom_allreduce_out(
+              input,
+              "sum",
+              "hccl_world_group",
+              0,
+              -1,
+              1,
+              0,
+              hccl_comm,
+              output);
+          return HCCL_SUCCESS;
+        }
+
         return HcclAllReduce(
             input.data_ptr(),
             output.data_ptr(),
@@ -767,6 +787,20 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather(
           HcclComm comm,
           c10_npu::NPUStream& stream) {
         RECORD_FUNCTION("HcclAllgather", std::vector<c10::IValue>({input}));
+
+        if (c10_npu::NpuRunMode::IsGraphMode()) {
+          int64_t hccl_comm = static_cast<int64_t>(reinterpret_cast<intptr_t>(comm));
+          at_npu::native::NPUNativeFunctions::npu_hcom_allgather_out(
+              input,
+              size_,
+              "hccl_world_group",
+              1,
+              0,
+              hccl_comm,
+              output);
+          return HCCL_SUCCESS;
+        }
+
         c10_npu::NPUCachingAllocator::recordStream(
             output.storage().data_ptr(), stream);
         return HcclAllGather(
@@ -791,6 +825,37 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather(
           }
         }
       });
+}
+
+c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather_togather(
+    std::vector<at::Tensor>& outputTensors,
+    std::vector<at::Tensor>& inputTensors,
+    const c10d::AllgatherOptions& opts) {
+  check_npu_tensors_different_devices(inputTensors);
+  check_npu_tensors_different_devices(outputTensors);
+  auto inputTensors_ = cast_to_origin_format(inputTensors);
+
+  return collective(
+      inputTensors_,
+      outputTensors,
+      [&](at::Tensor& input,
+          at::Tensor& output,
+          HcclComm comm,
+          c10_npu::NPUStream& stream) {
+        RECORD_FUNCTION("HcclAllgatherTogather", std::vector<c10::IValue>({input}));
+        c10_npu::NPUCachingAllocator::recordStream(
+            output.storage().data_ptr(), stream);
+        return HcclAllGather(
+            input.data_ptr(),
+            output.data_ptr(),
+            getNumelForHCCL(input),
+            getHcclDataType(input.scalar_type()),
+            comm,
+            stream.stream());
+      },
+      [&](std::vector<c10_npu::NPUStream>& hcclStreams) {},
+      [&](std::vector<c10_npu::NPUStream>& hcclStreams) {}
+      );
 }
 
 c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::_allgather_base(
@@ -946,4 +1011,67 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::recvAnysource(
     int /* unused */) {
   TORCH_CHECK(false, "ProcessGroupHCCL does not support recv");
 }
+
+c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall_base(
+    at::Tensor& outputTensor,
+    at::Tensor& inputTensor,
+    std::vector<int64_t>& outputSplitSizes,
+    std::vector<int64_t>& inputSplitSizes,
+    const c10d::AllToAllOptions& opts) {
+  std::vector<at::Tensor> inputTensors = {inputTensor};
+  std::vector<at::Tensor> outputTensors = {outputTensor};
+  int ranks = getSize();
+  uint64_t index = inputTensor.numel() / ranks;
+  if (outputSplitSizes.empty()) {
+    for (int i = 0; i < ranks; i++) {
+      inputSplitSizes.push_back(index);
+      outputSplitSizes.push_back(index);
+    }
+  }
+
+  int inputSize = inputSplitSizes.size();
+  int outSize = outputSplitSizes.size();
+  uint64_t inputCounts[inputSize];
+  uint64_t inputSpl[inputSize];
+  uint64_t outputCounts[outSize];
+  uint64_t outputSpl[outSize];
+  inputSpl[0] = 0;
+  outputSpl[0] = 0;
+  for (int i = 0; i < outSize; i++) {
+    outputCounts[i] = outputSplitSizes[i];
+    if(i > 0){
+        outputSpl[i] = outputSpl[i-1] + outputCounts[i-1];
+    }
+  }
+  for (int i = 0; i < inputSize; i++) {
+    inputCounts[i] = inputSplitSizes[i];
+    if (i > 0) {
+        inputSpl[i] = inputSpl[i-1] + inputCounts[i-1];
+    }
+  }
+
+  check_npu_tensors_different_devices(inputTensors);
+  check_npu_tensors_different_devices(outputTensors);
+  return collective(
+      inputTensors,
+      outputTensors,
+      [&](at::Tensor& input,
+          at::Tensor& output,
+          HcclComm comm,
+          c10_npu::NPUStream& stream) {
+        RECORD_FUNCTION("HcclAlltoAllV", std::vector<c10::IValue>({input}));
+        return hcclAlltoAllV(
+            input.data_ptr(),
+            inputCounts,
+            inputSpl,
+            getHcclDataType(input.scalar_type()),
+            output.data_ptr(),
+            outputCounts,
+            outputSpl,
+            getHcclDataType(output.scalar_type()),
+            comm,
+            stream.stream());
+      });
+}
+
 } // namespace c10d_npu

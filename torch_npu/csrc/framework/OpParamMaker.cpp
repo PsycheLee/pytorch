@@ -28,6 +28,8 @@
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/framework/OpCmdHelper.h"
 
+extern std::atomic<bool> global_enable_profiling;
+
 namespace at_npu
 {
   namespace native
@@ -74,13 +76,13 @@ namespace at_npu
 
     void OpAttrMaker::Set(aclopAttr *attr, const string &name, c10::Scalar value)
     {
-      float val = CalcuOpUtil::get_scalar_float_value(value);
+      float val = CalcuOpUtil::GetScalarFloatValue(value);
       aclopSetAttrFloat(attr, name.c_str(), val);
     }
 
     void OpAttrMaker::Set(aclopAttr* attr, const string& name, at::ScalarType value) 
     {
-      aclDataType val = CalcuOpUtil::convert_to_acl_data_type(value);
+      aclDataType val = CalcuOpUtil::ConvertToAclDataType(value);
       aclopSetAttrDataType(attr, name.c_str(), val);
     }
 
@@ -144,6 +146,10 @@ namespace at_npu
         bool sync, 
         c10::SmallVector<int64_t, N> &sync_index, 
         c10::SmallVector<at::Tensor, N> &outputTensor) {
+      bool enable_profiling = global_enable_profiling.load(std::memory_order_relaxed);
+      if (enable_profiling) {
+        NpuUtils::ReportCannOpToMsProfiler(name);
+      }
       auto stream = c10_npu::getCurrentNPUStream();
       auto inputSize = params.inBuffer.size();
       auto outputSize = params.outBuffer.size();

@@ -238,6 +238,11 @@ public:
       std::vector<at::Tensor>& inputTensors,
       const c10d::AllgatherOptions& opts = c10d::AllgatherOptions()) override;
 
+  c10::intrusive_ptr<c10d::ProcessGroup::Work> allgather_togather(
+      std::vector<at::Tensor>& outputTensors,
+      std::vector<at::Tensor>& inputTensors,
+      const c10d::AllgatherOptions& opts = c10d::AllgatherOptions());
+
   c10::intrusive_ptr<c10d::ProcessGroup::Work> _allgather_base(
       at::Tensor& outputbuffer,
       at::Tensor& inputbuffer,
@@ -276,6 +281,13 @@ public:
   c10::intrusive_ptr<c10d::ProcessGroup::Work> recvAnysource(
       std::vector<at::Tensor>& tensors,
       int tag) override;
+
+  c10::intrusive_ptr<c10d::ProcessGroup::Work> alltoall_base(
+      at::Tensor& outputTensor,
+      at::Tensor& inputTensor,
+      std::vector<int64_t>& outputSplitSizes,
+      std::vector<int64_t>& inputSplitSizes,
+      const c10d::AllToAllOptions& opts = c10d::AllToAllOptions()) override;
 
   static const int64_t kProcessGroupHCCLOpTimeoutMillis;
 

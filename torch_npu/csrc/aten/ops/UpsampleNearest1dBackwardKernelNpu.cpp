@@ -35,25 +35,35 @@ at::Tensor& upsample_nearest1d_backward_out_nocheck(
     at::IntArrayRef input_size,
     c10::optional<double> scales,
     at::Tensor& grad_input) {
-  at::Tensor gradOp = grad_output.unsqueeze(2);
-  c10::SmallVector<int64_t, SIZE> origin_size = upsample_nearest1d_backward_output_size(input_size);
-  at::Scalar scalesOp = scales.has_value() ? scales.value() : input_size[0] / output_size[0];
-
+  at::Tensor grad_cp = grad_output.unsqueeze(2);
   OpCommand cmd;
-  cmd.Name("ResizeGrad")
-      .Input(gradOp)
-      .Input(scalesOp, at::kFloat)
-      .Input(scalesOp, at::kFloat)
-      .Input(origin_size, at::kLong)
-      .Output(grad_input)
-      // Default value of Resize
-      .Attr("coordinate_transformation_mode", (string)"pytorch_half_pixel")
-      .Attr("cubic_coeff_a", (float)-0.75)
-      .Attr("exclude_outside", (int64_t)0)
-      .Attr("extrapolation_value", (float)0.0)
-      .Attr("mode", (string)"nearest")
-      .Attr("nearest_mode", (string)"floor")
-      .Run();
+  if (grad_output.scalar_type() == at::kFloat || grad_output.scalar_type() == at::kHalf) {
+    c10::SmallVector<int64_t, SIZE> result_size = {1, input_size[2]};
+    cmd.Name("ResizeNearestNeighborV2Grad")
+        .Input(grad_cp)
+        .Input(result_size, at::kInt)
+        .Output(grad_input)
+        .Attr("align_corners", false)
+        .Attr("half_pixel_centers", false)
+        .Run();
+  } else {
+    c10::SmallVector<int64_t, SIZE> origin_size = upsample_nearest1d_backward_output_size(input_size);
+    at::Scalar scales_cp = scales.has_value() ? scales.value() : input_size[0] / output_size[0];
+    cmd.Name("ResizeGrad")
+        .Input(grad_cp)
+        .Input(scales_cp, at::kFloat)
+        .Input(scales_cp, at::kFloat)
+        .Input(origin_size, at::kLong)
+        .Output(grad_input)
+        // Default value of Resize
+        .Attr("coordinate_transformation_mode", (string)"pytorch_half_pixel")
+        .Attr("cubic_coeff_a", (float)-0.75)
+        .Attr("exclude_outside", (int64_t)0)
+        .Attr("extrapolation_value", (float)0.0)
+        .Attr("mode", (string)"nearest")
+        .Attr("nearest_mode", (string)"floor")
+        .Run();
+  }
   grad_input = grad_input.squeeze(2);
   return grad_input;
 }
@@ -68,7 +78,7 @@ at::Tensor& NPUNativeFunctions::upsample_nearest1d_backward_out(
   OpPreparation::CheckOut(
       {grad_output},
       grad_input,
-      CalcuOpUtil::get_tensor_npu_format(grad_output),
+      CalcuOpUtil::GetTensorNpuFormat(grad_output),
       grad_output.scalar_type(),
       outputSize);
 
@@ -88,8 +98,8 @@ at::Tensor NPUNativeFunctions::upsample_nearest1d_backward(
     c10::optional<at::IntArrayRef> output_size,
     at::IntArrayRef input_size,
     c10::optional<at::ArrayRef<double>> scale_factors) {
-  auto osize = CalcuOpUtil::compute_output_size(input_size, output_size, scale_factors);
-  auto scales_w = CalcuOpUtil::get_scale_value(scale_factors, 0);
+  auto osize = CalcuOpUtil::ComputeOutputSize(input_size, output_size, scale_factors);
+  auto scales_w = CalcuOpUtil::GetScaleValue(scale_factors, 0);
   c10::SmallVector<int64_t, SIZE> outputSize = upsample_nearest1d_backward_output_size(input_size);
   at::Tensor grad_input = OpPreparation::ApplyTensor(grad_output, outputSize);
 
