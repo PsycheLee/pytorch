@@ -50,9 +50,10 @@ at::Tensor NPUNativeFunctions::npu_iou(
   bboxesFP16 = aligned ? bboxesFP16.transpose(0, 1) : bboxesFP16;
   gtboxesFP16 = aligned ? gtboxesFP16.transpose(0, 1) : gtboxesFP16;
   auto outputSize = iou_output_size(bboxes, gtboxes, aligned);
-  at::Tensor overlap = OpPreparation::ApplyTensor(
+  at::Tensor overlap = OpPreparation::ApplyTensorWithFormat(
       bboxesFP16,
-      outputSize);
+      outputSize,
+      CalcuOpUtil::GetTensorNpuFormat(bboxes));
   string modeStr = "iou";
   if (mode == 1) {
     modeStr = "iof";
