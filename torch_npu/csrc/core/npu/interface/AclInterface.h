@@ -54,6 +54,11 @@ const char *AclGetErrMsg();
 aclError AclrtCreateStreamWithConfig(aclrtStream *stream, uint32_t priority, uint32_t flag);
 
 /**
+ * This API is used to set stream mode
+ */
+aclError AclrtSetStreamFailureMode(aclrtStream stream, uint64_t mode);
+
+/**
  * @ingroup AscendCL
  * @brief create event instance
  *
