@@ -50,6 +50,7 @@ at::Tensor NPUNativeFunctions::npu_iou(
       .Output(overlap)
       .Attr("mode", modeStr)
       .Attr("eps", static_cast<float>(0.01))
+      .Attr("aligned", false)
       .Run();
   if (overlap.scalar_type() != bboxes.scalar_type()) {
     overlap = NPUNativeFunctions::npu_dtype_cast(overlap, bboxes.scalar_type());
