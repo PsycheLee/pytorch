@@ -53,7 +53,7 @@ at::Tensor NPUNativeFunctions::npu_iou(
   at::Tensor overlap = OpPreparation::ApplyTensorWithFormat(
       bboxesFP16,
       outputSize,
-      CalcuOpUtil::GetTensorNpuFormat(bboxes));
+      CalcuOpUtil::get_tensor_npu_format(bboxes));
   string modeStr = "iou";
   if (mode == 1) {
     modeStr = "iof";
