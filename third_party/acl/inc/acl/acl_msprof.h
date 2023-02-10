@@ -33,6 +33,10 @@ ACL_FUNC_VISIBILITY aclError aclprofSetStampCategory(void *stamp, uint32_t categ
 
 ACL_FUNC_VISIBILITY aclError aclprofSetStampPayload(void *stamp, const int32_t type, void *value);
 
+ACL_FUNC_VISIBILITY aclError aclprofSetStampCallTrace(void *stamp, const char *callTrace, uint32_t len);
+
+ACL_FUNC_VISIBILITY aclError aclprofSetStampTagName(void *stamp, const char *TagName, uint16_t len);
+
 ACL_FUNC_VISIBILITY aclError aclprofSetStampTraceMessage(void *stamp, const char *msg, uint32_t msgLen);
 
 ACL_FUNC_VISIBILITY aclError aclprofMsproftxSwitch(bool isOpen);
