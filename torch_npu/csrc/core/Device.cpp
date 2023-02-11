@@ -91,7 +91,7 @@ PyObject *TNPDevice_pynew(PyTypeObject *type, PyObject *args, PyObject *kwargs)
   auto r = parser.parse(args, kwargs, parsed_args);
 
   if (r.idx == 0) {
-    auto as_device = at_npu::key::parse_npu_device(r.pyobject(0));
+    auto as_device = at_npu::key::parse_npu_device_only_Device(r.pyobject(0));
     return TNPDevice_New(as_device); 
   } else {
     auto as_device = at_npu::key::parse_npu_device(r.args[0]);  // this works, because device can take strings
