@@ -40,12 +40,6 @@ bool check_index_aicore(const at::Tensor& self, const at::TensorList& indices, c
       (self.dim() > 3 && indices[0].scalar_type() == at::kBool)) {
     return false;
   }
-  // Relax the scene : the dtype of indices is bool, x'shape is (n, m) and indices's shape is (m,).
-  // When the dtype of indices is bool, if the number of outputs exceeds 5000, go to AICPU.
-  if (self.dim() == 2 && indices[0].scalar_type() == at::kBool && masks.size() == 2 && indices.size() == 1 &&
-      result.numel() < 5000) {
-    return true;
-  }
 
   // The input of the aicore does not support float64.
   // Indices should start from dimension 0 of x and continuous.
@@ -129,14 +123,7 @@ at::Tensor& index_out_nocheck_npu(
           .Input(self)
           .Input(masks, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
           .Input(result.sizes(), at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT);
-      if (indices[0].scalar_type() == at::kBool && masks.size() == 2 && indices.size() == 1) {
-        // For the scene : x'shape is (n, m) and indices's shape is (m,),
-        // and turn indices's shape to be (n, m).
-        at::Tensor tmp_tensor = indices[0].unsqueeze(0);
-        c10::SmallVector<int64_t, N> self_size = array_to_small_vector(self.sizes());
-        at::Tensor full_indices = NPUNativeFunctions::npu_broadcast(tmp_tensor, self_size);
-        cmd.Input(full_indices, "indices0");
-      } else if (indices[0].scalar_type() == at::kBool && indices[0].sizes() != self.sizes()) {
+      if (indices[0].scalar_type() == at::kBool && indices[0].sizes() != self.sizes()) {
         // For the scene : x'shape is (n, m) and indices's shape is (n,),
         // and turn indices's shape to be (n, m).
         at::Tensor tmp_tensor = indices[0].unsqueeze(1);
