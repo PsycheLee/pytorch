@@ -62,6 +62,7 @@ class DispatchKey(Enum):
 
     CPU = auto()
     CUDA = auto()
+    MPS = auto()
     Math = auto()
     HIP = auto()
     FPGA = auto()
@@ -88,6 +89,8 @@ class DispatchKey(Enum):
     SparseCsrCUDA = auto()
     SparseHIP = auto()
     SparseXPU = auto()
+    NestedTensorCPU = auto()
+    NestedTensorCUDA = auto()
     SparseNPU = auto()
     NestedTensor = auto()
     PrivateUse1 = auto()
@@ -104,6 +107,7 @@ class DispatchKey(Enum):
     AutogradCUDA = auto()
     AutogradXLA = auto()
     AutogradLazy = auto()
+    AutogradMPS = auto()
     AutogradNestedTensor = auto()
     AutogradXPU = auto()
     AutogradNPU = auto()
@@ -146,7 +150,7 @@ class UseC10Dispatcher(Enum):
     full = 0
     hacky_wrapper_for_legacy_signatures = 1
 
-STRUCTURED_DISPATCH_KEYS = {DispatchKey.CUDA, DispatchKey.CPU}
+STRUCTURED_DISPATCH_KEYS = {DispatchKey.MPS, DispatchKey.CUDA, DispatchKey.CPU}
 
 # Dispatch keys that "support all backends".  These codegen slightly differently
 # then backend specific keys.
@@ -160,6 +164,7 @@ def is_cuda_dispatch_key(dk: DispatchKey) -> bool:
         DispatchKey.QuantizedCUDA,
         DispatchKey.SparseCUDA,
         DispatchKey.SparseCsrCUDA,
+        DispatchKey.NestedTensorCUDA,
         DispatchKey.AutogradCUDA,
         DispatchKey.CUDATensorId,
     }
