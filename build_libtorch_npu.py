@@ -174,6 +174,7 @@ def copy_hpp():
             "torch_npu/csrc/aten/*/*.h",
             "torch_npu/csrc/aten/*/*/*.h",
             "torch_npu/csrc/core/*.h",
+            "torch_npu/csrc/cpp/*.h",
             "torch_npu/csrc/core/*/*.h",
             "torch_npu/csrc/core/*/*/*.h",
             "torch_npu/csrc/framework/*.h",
