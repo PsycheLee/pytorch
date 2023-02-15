@@ -18,6 +18,7 @@ from typing import Optional
 from statistics import mode
 import warnings
 import logging
+import sys
 
 import torch
 import torch.nn.functional as F
@@ -386,7 +387,8 @@ def DDPJoinHook__init__(self, ddp, divide_by_initial_world_size):
 
 
 def ddp_ddp_init_helper(
-    self, parameters, expect_sparse_gradient, param_to_name_mapping):
+    self, parameters, expect_sparse_gradient, param_to_name_mapping,
+    static_graph):
     """
     Initialization helper function that does the following:
     (1) bucketing the parameters for reductions
