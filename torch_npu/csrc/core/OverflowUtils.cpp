@@ -15,6 +15,7 @@
 
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/core/OverflowUtils.h"
+#include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 
 namespace torch_npu {
 namespace utils {
@@ -22,6 +23,13 @@ namespace utils {
 OverflowUtil::OverflowUtil() {}
 
 OverflowUtil::~OverflowUtil() {}
+
+void OverflowUtil::EnableOverflowNpu() {
+  // overflow_flag: 1 enable, 0 disable
+  uint32_t switch_status = 1;
+  auto result = c10_npu::NpuSysCtrl::GetInstance().OverflowSwitchInit(switch_status);
+  return;
+}
 
 bool OverflowUtil::CheckOverflowNpu() {
   auto options = at::TensorOptions(at_npu::key::NativeDeviceType).dtype(at::kFloat);

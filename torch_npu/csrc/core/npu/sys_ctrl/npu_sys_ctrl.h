@@ -48,6 +48,9 @@ public:
     // Init backwards thread
      SysStatus BackwardsInit();
 
+    // Init overflow_check switch
+     SysStatus OverflowSwitchInit();
+
     // GE Environment Finalize, return SysStatus
      SysStatus Finalize();
 
