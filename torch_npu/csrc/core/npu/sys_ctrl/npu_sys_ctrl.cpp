@@ -181,6 +181,7 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
 
  NpuSysCtrl::SysStatus NpuSysCtrl::OverflowSwitchInit(uint32_t switch_status) {
     c10_npu::acl::AclrtSetStreamOverflowSwitch(c10_npu::getCurrentNPUStream(), switch_status);
+    NPU_LOGD("Npu overflow check switch set successfully.");
     return INIT_SUCC;
 }
 
