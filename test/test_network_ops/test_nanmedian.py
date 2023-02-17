@@ -39,7 +39,7 @@ class TestNanMedian(TestCase):
     def cpu_op_exec_dim(self, input1, dim, keepdim):
         input1 = input1.float()
         output1, output2 = torch.nanmedian(input1, dim, keepdim)
-        output1 = output1.half().numpy()
+        output1 = output1.numpy()
         output2 = output2.numpy()
         return output1, output2
 
@@ -83,12 +83,8 @@ class TestNanMedian(TestCase):
             npu_output1_out, npu_output2_out = self.npu_op_exec_dim_out(npu_input1, item[1], item[2], npu_input2,
                                                                         npu_input3)
             self.assertRtolEqual(npu_output1_out, npu_output1)
-            npu_output1 = npu_output1.astype(np.float16)
             self.assertRtolEqual(cpu_output1, npu_output1)
             self.assertRtolEqual(cpu_output2, npu_output2)
-            npu_output1 = npu_output1.astype(np.float32)
-            npu_output1_out = npu_output1_out.astype(np.float16)
-            npu_output1_out = npu_output1_out.astype(np.float32)
             self.assertRtolEqual(npu_output1_out, npu_output1)
             self.assertRtolEqual(npu_output2_out, npu_output2)
 
