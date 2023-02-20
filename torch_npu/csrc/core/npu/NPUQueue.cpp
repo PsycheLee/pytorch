@@ -222,8 +222,8 @@ NPUStatus Repository::MakeSureQueueEmpty() {
         }
         QUEUE_DEBUG("waiting ok, queue is empty now");
       }
+      need_empty = false;
     }
-    need_empty = false;
     QUEUE_DEBUG(
         "MakeSureQueueEmpty success, now write_idx=%d, read_idx=%d",
         write_idx.idx,
