@@ -166,17 +166,16 @@ at::Tensor NPUNativeFunctions::index(const at::Tensor& self, const torch::List<c
   GraphModeGuard mode_guard(c10_npu::ModeKind::SINGLE_OP_MODE);
 
   at::native::checkIndexTensorTypes(orig);
+  auto indices = AdvanceIndex::npu_expand_tensors(self, orig);
+
   // masks corresponds to indices. 0 indicates undefined tensor.
   at::SmallVector<int64_t, N> masks;
   std::vector<at::Tensor> allDefinedIndices;
-  for (c10::optional<at::Tensor> index_opt : orig) {
-    if (index_opt.has_value()) {
-      at::Tensor index = std::move(*index_opt);
-      if (index.defined()) {
-        allDefinedIndices.emplace_back(index);
-        masks.emplace_back(1);
-        continue;
-      }
+  for (at::Tensor index : indices) {
+    if (index.defined()) {
+      allDefinedIndices.emplace_back(index);
+      masks.emplace_back(1);
+      continue;
     }
     masks.emplace_back(0);
   }
@@ -195,7 +194,6 @@ at::Tensor NPUNativeFunctions::index(const at::Tensor& self, const torch::List<c
 
   at::Tensor formatCastOfSelf = NPUNativeFunctions::npu_format_cast(self, ACL_FORMAT_ND);
 
-  auto indices = at::native::expandTensors(self, orig);
   auto outputSize = index_npu_output_size(formatCastOfSelf, indices);
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(formatCastOfSelf,  outputSize, ACL_FORMAT_ND);
 
