@@ -25,6 +25,7 @@
 #include "torch_npu/csrc/framework/interface/AclInterface.h"
 
 std::atomic<bool> global_enable_profiling(false);
+
 namespace torch_npu {
 namespace profiler {
 
