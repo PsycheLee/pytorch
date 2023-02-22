@@ -66,9 +66,33 @@ static at::Device parse_npu_device(PyObject* obj) {
     const auto device = reinterpret_cast<THPDevice*>(obj);
     return device->device;
   }
+}
+
+static at::Device parse_npu_device_only_Device(PyObject* obj) {
+  if (!obj || obj == Py_None) {
+    return at::Device(c10::backendToDeviceType(c10::dispatchKeyToBackend(torch::tensors::get_default_dispatch_key())));
+  }
+  if (THPUtils_checkLong(obj)) {
+    const auto device_index = THPUtils_unpackLong(obj);
+    TORCH_CHECK(device_index >= 0, "Device index must not be negative");
+    return at::Device(at_npu::key::NativeDeviceType, device_index);
+  }
+  if (THPUtils_checkString(obj)) {
+    std::string device_str = THPUtils_unpackString(obj);
+    if (device_str.find(npu_device_str) != std::string::npos) {
+      device_str = device_str.replace(device_str.find(npu_device_str), npu_device_str.length(), default_device_str);
+    }
+    return at::Device(device_str);
+  }
+
+  if (THPDevice_Check(obj)) {
+    const auto device = reinterpret_cast<THPDevice*>(obj);
+    return device->device;
+  }
   const auto device = reinterpret_cast<TNPDevice*>(obj);
   return device->device;
 }
+
 
 static c10::optional<at::Device>  parse_npu_device_optional(PyObject* obj) {
   if (!obj) {
