@@ -28,16 +28,23 @@ import torch.utils.cpp_extension as TorchExtension
 import torch_npu
 
 
-BSCPP_ROOT = os.environ.get('BSCPP_ROOT', '/opt/BiShengCPP')
-if not os.path.exists(BSCPP_ROOT):
-    raise RuntimeError(f"Dir {BSCPP_ROOT} not exists, please export BSCPP_ROOT.")
+def _find_bisheng_cpp_home() -> Optional[str]:
+    r'''Finds the BISHENG_CPP install path.'''
+    bisheng_cpp_home = os.environ.get('BISHENG_CPP_HOME')
+    return bisheng_cpp_home
+
+BISHENG_CPP_HOME = _find_bisheng_cpp_home()
+
+def _find_cann_home() -> Optional[str]:
+    cann_home = os.environ.get('ASCEND_HOME_PATH', '/usr/local/Ascend/ascend-toolkit/latest')
+    return cann_home
+ASCEND_HOME_PATH = _find_cann_home()
+
 PYTORCH_INSTALL_PATH = os.path.dirname(os.path.abspath(torch.__file__))
 PYTORCH_NPU_INSTALL_PATH = os.path.dirname(os.path.abspath(torch_npu.__file__))
 PYTHON_INCLUES = subprocess.getoutput("python3-config --includes")
-ASCEND_HOME_PATH = os.environ.get('ASCEND_HOME_PATH', '/usr/local/Ascend/ascend-toolkit/latest')
-if not os.path.exists(ASCEND_HOME_PATH):
-    raise RuntimeError(f"Dir {ASCEND_HOME_PATH} not exist, please run 'source set_env.sh' in the CANN install path.")
 CANN_ARCH = platform.machine() + "-linux"
+
 SOC_VERSION_SYCL_TARGET_DICT = {
     100 : "ascend_910-cce",
     101 : "ascend_910-cce",
@@ -61,17 +68,18 @@ SOC_VERSION_SYCL_TARGET_DICT = {
     253 : "ascend_910-cce"
 }
 
-npu_device = os.environ.get('SET_NPU_DEVICE')
-if npu_device is None:
-    torch.npu.set_device("npu:0")
-else:
-    torch.npu.set_device(f"npu:{npu_device}")
-soc_version = torch_npu.npu.utils.get_soc_version()
-if soc_version in SOC_VERSION_SYCL_TARGET_DICT:
-    SYCL_TARGET = SOC_VERSION_SYCL_TARGET_DICT[soc_version]
-else:
-    SYCL_TARGET = "ascend_920-cce"
+def _get_sycl_target():
+    npu_device = os.environ.get('SET_NPU_DEVICE')
+    if npu_device is None:
+        torch.npu.set_device("npu:0")
+    else:
+        torch.npu.set_device(f"npu:{npu_device}")
 
+    soc_version = torch_npu.npu.utils.get_soc_version()
+    sycl_target = SOC_VERSION_SYCL_TARGET_DICT.get(soc_version, "ascend_920-cce")
+    return sycl_target
+
+SYCL_TARGET = _get_sycl_target()
 
 def NpuExtension(name, sources, *args, **kwargs):
     r'''
@@ -124,7 +132,7 @@ def NpuExtension(name, sources, *args, **kwargs):
 
 def BiShengExtension(name, sources, *args, **kwargs):
     r'''
-    Creates a :class:`setuptools.Extension` for C++.
+    Creates a :class:`setuptools.Extension` for BISHENGCPP.
 
     Convenience method that creates a :class:`setuptools.Extension` with the
     bare minimum (but often sufficient) arguments to build a C++ extension.
@@ -147,13 +155,19 @@ def BiShengExtension(name, sources, *args, **kwargs):
                     'build_ext': BuildExtension
                 })
     '''
+    if ASCEND_HOME_PATH is None:
+        raise RuntimeError(f"ASCEND_HOME_PATH not exist, please run 'source set_env.sh' in the CANN install path.")
+
+    if BISHENG_CPP_HOME is None:
+        raise RuntimeError("BISHENG_CPP_HOME not exist, \
+            Place make sure that you have installed BiShengCpp and run 'source set_env.sh' in the install path.")
 
     torch_npu_dir = os.path.dirname(os.path.abspath(torch_npu.__file__))
     include_dirs = kwargs.get('include_dirs', [])    
     include_dirs.append(os.path.join(torch_npu_dir, 'include'))
     include_dirs.append(f"{ASCEND_HOME_PATH}/{CANN_ARCH}/include")
     include_dirs += TorchExtension.include_paths()
-    
+
     kwargs['include_dirs'] = include_dirs
 
     library_dirs = kwargs.get('library_dirs', [])    
@@ -185,106 +199,64 @@ def BiShengExtension(name, sources, *args, **kwargs):
     kwargs['extra_link_args'] = extra_link_args
 
     kwargs['language'] = 'c++'
-    os.environ["CC"] = f"{BSCPP_ROOT}/bin/clang"
-    os.environ["CXX"] = f"{BSCPP_ROOT}/bin/clang++"
+    os.environ["CC"] = f"{BISHENG_CPP_HOME}/bin/clang"
+    os.environ["CXX"] = f"{BISHENG_CPP_HOME}/bin/clang++"
     return setuptools.Extension(name, sources, *args, **kwargs)
 
 
-def _build_source_file(name, source, build_directory, extra_cflags, extra_include_paths, verbose):
-    extra_include_paths_str = ""
-    if extra_include_paths is not None:
-        extra_include_paths_str = " ".join(extra_include_paths)
-
-    extra_cflags_str = ""
-    if extra_cflags is not None:
-        extra_cflags_str = " ".join(extra_cflags)
-
-    obj_name = source.replace(".cpp", ".o")
-
-    cmd = f"{BSCPP_ROOT}/bin/clang++  \
-    -I{PYTORCH_NPU_INSTALL_PATH}/include \
-    -I{PYTORCH_INSTALL_PATH}/include \
-    -I{PYTORCH_INSTALL_PATH}/include/torch/csrc/api/include \
-    -I{ASCEND_HOME_PATH}/{CANN_ARCH}/include \
-    {PYTHON_INCLUES} \
-    {extra_include_paths_str} \
-    -D_GLIBCXX_USE_CXX11_ABI=1 -fPIC -std=c++17 -fsycl -fsycl-targets={SYCL_TARGET} \
-    {extra_cflags_str} \
-    -c {source} -o {build_directory}/{obj_name}"
-
-    if verbose:
-        print(cmd)
-    os.system(cmd)
-
-
-def _link_target(name, sources, build_directory, extra_ldflags, verbose):
-    obj_name_list = []
-    for source in sources:
-        obj_name_list.append(os.path.join(
-            build_directory, source.replace(".cpp", ".o")))
-    obj_str = " ".join(obj_name_list)
-
-    extra_ldflags_str = ""
-    if extra_ldflags is not None:
-        extra_ldflags_str = " ".join(extra_ldflags)
-
-    cmd = f"{BSCPP_ROOT}/bin/clang++ {obj_str} -o {build_directory}/{name}.so \
-    -L{PYTORCH_INSTALL_PATH}/lib \
-    -L{PYTORCH_NPU_INSTALL_PATH}/lib \
-    -L{ASCEND_HOME_PATH}/{CANN_ARCH}/lib64 \
-    -lc10 -ltorch_cpu -ltorch -ltorch_python -lsycl -lascendcl -ltorch_npu\
-    -v -shared -fsycl -fsycl-targets={SYCL_TARGET} {extra_ldflags_str}"
-
-    if verbose:
-        print(cmd)
-    os.system(cmd)
-
-
-def _import_module_from_library(module_name, path, is_python_module, verbose):
-    file_path = os.path.join(path, f"{module_name}.so")
-    if verbose:
-        print("module file path:", file_path)
-    if is_python_module:
-        spec = importlib.util.spec_from_file_location(module_name, file_path)
-        assert spec is not None
-        module = importlib.util.module_from_spec(spec)
-        assert isinstance(spec.loader, importlib.abc.Loader)
-        spec.loader.exec_module(module)
-        return module
-    else:
-        torch.ops.load_library(file_path)
-
-
-def _get_build_directory(name: str, verbose: bool) -> str:
-    root_extensions_directory = os.environ.get('TORCH_EXTENSIONS_DIR')
-    if root_extensions_directory is None:
-        root_extensions_directory = torch.utils.cpp_extension.get_default_build_root()
-    build_directory = os.path.join(root_extensions_directory, name)
-    if verbose:
-        print("build dir:", build_directory)
-    if not os.path.exists(build_directory):
-        if verbose:
-            print(f'Creating extension directory {build_directory}...', file=sys.stderr)
-        os.makedirs(build_directory, exist_ok=True)
-
-    return build_directory
-
-
-# is_standalone and keep_intermediates may be used in future
 def load(name,
          sources: Union[str, List[str]],
          extra_cflags=None,
+         extra_bishengcpp_cflags=None,
          extra_ldflags=None,
          extra_include_paths=None,
          build_directory=None,
          verbose=False,
+         with_bishengcpp: Optional[bool] = None,
          is_python_module=True,
          is_standalone=False,
          keep_intermediates=True):
-    build_directory = build_directory or _get_build_directory(name, verbose)
-    for source in sources:
-        _build_source_file(name, source, build_directory, extra_cflags, extra_include_paths, verbose)
 
-    _link_target(name, sources, build_directory, extra_ldflags, verbose)
+    if with_bishengcpp and (BISHENG_CPP_HOME is None or ASCEND_HOME_PATH is None):
+        raise RuntimeError("BISHENG_CPP_HOME or ASCEND_HOME_PATH not exist, \
+            Place make sure that you have installed BiShengCpp and run 'source set_env.sh' in the install path.")
 
-    return _import_module_from_library(name, build_directory, is_python_module, verbose)
+    if BISHENG_CPP_HOME:
+        os.environ["CC"] = f"clang"
+        os.environ["CXX"] = f"clang++"
+
+        extra_cflags = extra_cflags or []
+        if not isinstance(extra_cflags, list):
+            raise RuntimeError(f"arg extra_cflags should be None or List[str], not {type(extra_cflags)}")
+        extra_cflags.append("-fsycl")
+        extra_cflags.append(f'-fsycl-targets={SYCL_TARGET}')
+        extra_cflags.append('-std=c++17')
+        if extra_bishengcpp_cflags:
+            extra_cflags.extend(extra_bishengcpp_cflags)
+
+    extra_ldflags = extra_ldflags or []
+    if not isinstance(extra_ldflags, list):
+        raise RuntimeError(f"arg extra_ldflags should be None or List[str], not {type(extra_ldflags)}")
+    if BISHENG_CPP_HOME:
+        extra_ldflags.append("-lsycl")
+        extra_ldflags.append("-lascendcl")
+        extra_ldflags.append("-fsycl")
+        extra_ldflags.append(f'-fsycl-targets={SYCL_TARGET}')
+        extra_ldflags.append(f"-L{ASCEND_HOME_PATH}/{CANN_ARCH}/lib64")
+    extra_ldflags.append("-ltorch_npu")
+    extra_ldflags.append(f"-L{PYTORCH_NPU_INSTALL_PATH}/lib")
+
+    extra_include_paths = [f"{PYTORCH_NPU_INSTALL_PATH}/include", f"{ASCEND_HOME_PATH}/{CANN_ARCH}/include"]
+
+    return TorchExtension.load(name,
+                        sources,
+                        extra_cflags,
+                        None,
+                        extra_ldflags,
+                        extra_include_paths,
+                        build_directory,
+                        verbose,
+                        False,
+                        is_python_module,
+                        is_standalone,
+                        keep_intermediates)
