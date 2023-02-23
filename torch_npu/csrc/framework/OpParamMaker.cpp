@@ -30,6 +30,7 @@
 #include "torch_npu/csrc/profiler/e2e_profiler.h"
 #ifndef BUILD_LIBTORCH
 #include <Python.h>
+#include "torch_npu/csrc/profiler/e2e_profiler.h"
 extern std::atomic<bool> global_enable_profiling;
 #endif
 
