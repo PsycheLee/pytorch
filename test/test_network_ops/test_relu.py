@@ -25,7 +25,7 @@ from torch_npu.testing.common_utils import create_common_tensor
 
 class TestRelu(TestCase):
     def cpu_op_back_exec(self, input1):
-        w = torch.ones_like(input1)
+        w = torch.ones_like(input1) * 2
         input1.requires_grad_(True)
         output = torch.relu(input1)
         output.backward(w)
@@ -34,7 +34,7 @@ class TestRelu(TestCase):
         return output.detach().numpy(), res
 
     def npu_op_back_exec(self, input1):
-        w = torch.ones_like(input1)
+        w = torch.ones_like(input1) * 2
         input1.requires_grad_(True)
         output = torch.relu(input1)
         output.backward(w)
@@ -61,7 +61,7 @@ class TestRelu(TestCase):
             [np.float32, i, j] for i in format_list for j in shape_list
         ]
         for item in shape_format:
-            cpu_input1, npu_input1 = create_common_tensor(item, 0, 100)
+            cpu_input1, npu_input1 = create_common_tensor(item, -100, 100)
             if cpu_input1.dtype == torch.float16:
                 cpu_input1 = cpu_input1.to(torch.float32)
             cpu_output, cpu_res = self.cpu_op_back_exec(cpu_input1)
@@ -78,7 +78,7 @@ class TestRelu(TestCase):
             [np.float16, i, j] for i in format_list for j in shape_list
         ]
         for item in shape_format:
-            cpu_input1, npu_input1 = create_common_tensor(item, 0, 100)
+            cpu_input1, npu_input1 = create_common_tensor(item, -100, 100)
             if cpu_input1.dtype == torch.float16:
                 cpu_input1 = cpu_input1.to(torch.float32)
             cpu_output, cpu_res = self.cpu_op_back_exec(cpu_input1)
@@ -95,7 +95,7 @@ class TestRelu(TestCase):
             [np.float16, i, j] for i in format_list for j in shape_list
         ]
         for item in shape_format:
-            cpu_input1, npu_input1 = create_common_tensor(item, 0, 100)
+            cpu_input1, npu_input1 = create_common_tensor(item, -100, 100)
             if cpu_input1.dtype == torch.float16:
                 cpu_input1 = cpu_input1.to(torch.float32)
             cpu_output = self.cpu_inp_op_exec(cpu_input1)
