@@ -67,17 +67,27 @@ Tensor bscpp_add_launch(const Tensor &self, const Tensor &other) {
 }
 
 at::Tensor NPUNativeFunctions::bscpp_add(const at::Tensor &self, const at::Tensor &other) {
-  at::Tensor fortmat_self = at_npu::native::NPUNativeFunctions::npu_format_cast(self, ACL_FORMAT_ND);
-  at::Tensor fortmat_other = at_npu::native::NPUNativeFunctions::npu_format_cast(other, ACL_FORMAT_ND);
+  static auto warn_once = [](){ 
+      std::cout << "Warning: kernel [bscpp_add] is written by BiShengCPP." << std::endl;
+      return true;
+  }();
+  TORCH_CHECK(self.sizes() == other.sizes());
+  TORCH_CHECK(self.device().type() == at_npu::key::NativeDeviceType, "x must be a NPU tensor");
+  TORCH_CHECK(other.device().type() == at_npu::key::NativeDeviceType, "x must be a NPU tensor");
+
+  at::Tensor fortmat_self = NPUNativeFunctions::npu_format_cast(self, ACL_FORMAT_ND);
+  at::Tensor fortmat_other = NPUNativeFunctions::npu_format_cast(other, ACL_FORMAT_ND);
 
   if (fortmat_self.scalar_type() == at::kHalf) {
     return bscpp_add_launch<half, class bscpp_add_launch_half>(fortmat_self, fortmat_other);
   } else if (fortmat_self.scalar_type() == at::kFloat) {
     return bscpp_add_launch<float, class bscpp_add_launch_float>(fortmat_self, fortmat_other);
+  } else if (fortmat_self.scalar_type() == at::kInt) {
+    return bscpp_add_launch<int32_t, class bscpp_add_launch_int>(fortmat_self, fortmat_other);
   } else {
-    return bscpp_add_launch<int64_t, class bscpp_add_launch_int>(fortmat_self, fortmat_other);
+    AT_ERROR("bscpp_add not implemented for '", toString(fortmat_self.scalar_type()), "'");
   }
 }
 
-}
+} // namespace native
 } // namespace at_npu
