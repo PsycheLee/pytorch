@@ -164,12 +164,7 @@ at::Tensor NPUNativeFunctions::index(const at::Tensor& self, const torch::List<c
   if (self.device().type() == at::kCPU) {
     return at::native::index(self, orig);
   }
-  auto indices = at::native::expandTensors(self, orig);
-  for (auto & indice : indices) {
-    if (indice.defined() && indice.device() != self.device()) {
-      indice = indice.to(self.device());
-    }
-  }
+  auto indices = AdvanceIndex::npu_expand_tensors(self, orig);
 
   GraphModeGuard mode_guard(c10_npu::ModeKind::SINGLE_OP_MODE);
 
@@ -177,14 +172,11 @@ at::Tensor NPUNativeFunctions::index(const at::Tensor& self, const torch::List<c
   // masks corresponds to indices. 0 indicates undefined tensor.
   at::SmallVector<int64_t, N> masks;
   std::vector<at::Tensor> allDefinedIndices;
-  for (c10::optional<at::Tensor> index_opt : orig) {
-    if (index_opt.has_value()) {
-      at::Tensor index = std::move(*index_opt);
-      if (index.defined()) {
-        allDefinedIndices.emplace_back(index);
-        masks.emplace_back(1);
-        continue;
-      }
+  for (at::Tensor index : indices) {
+    if (index.defined()) {
+      allDefinedIndices.emplace_back(index);
+      masks.emplace_back(1);
+      continue;
     }
     masks.emplace_back(0);
   }
