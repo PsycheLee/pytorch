@@ -29,19 +29,19 @@ class TestSilu(TestCase):
         output = F.silu(input1)
         output = output.numpy()
         return output
-    
+
     def npu_op_exec(self, input1):
         output = F.silu(input1)
         output = output.to("cpu")
         output = output.numpy()
         return output
-    
+
     def npu_op_exec_inplace(self, input1):
         torch_npu.npu_silu_(input1)
         output = input1.to("cpu")
         output = output.numpy()
         return output
-    
+
     def test_silu_shape_format_fp16(self):
         format_list = [0]
         shape_list = [1, (64, 10), (32, 3, 3), (256, 2048, 7, 7)]
@@ -55,7 +55,7 @@ class TestSilu(TestCase):
             npu_output = self.npu_op_exec(npu_input)
             cpu_output = cpu_output.astype(np.float16)
             self.assertRtolEqual(cpu_output, npu_output)
-    
+
     def test_silu_shape_format_fp32(self):
         format_list = [0, 3, 4, 29]
         shape_list = [1, (32, 32, 3, 3), (256, 2048, 7, 7)]
@@ -67,7 +67,7 @@ class TestSilu(TestCase):
             cpu_output = self.cpu_op_exec(cpu_input)
             npu_output = self.npu_op_exec(npu_input)
             self.assertRtolEqual(cpu_output, npu_output)
-    
+
     def test_silu_inplace_shape_format_fp16(self):
         format_list = [0]
         shape_list = [1, (64, 10), (32, 3, 3), (256, 2048, 7, 7)]
@@ -81,7 +81,7 @@ class TestSilu(TestCase):
             npu_output = self.npu_op_exec_inplace(npu_input)
             cpu_output = cpu_output.astype(np.float16)
             self.assertRtolEqual(cpu_output, npu_output)
-    
+
     def test_silu_inplace_shape_format_fp32(self):
         format_list = [0, 3, 4, 29]
         shape_list = [1, (32, 32, 3, 3), (256, 2048, 7, 7)]
