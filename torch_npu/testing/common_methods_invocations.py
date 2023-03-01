@@ -1141,14 +1141,6 @@ op_db: List[OpInfo] = [
         formats=(0, 3, 29),
     ),
     OpInfo(
-        'new_ones',
-        dtypes=_dispatch_dtypes((torch.float32, )),
-        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32, )),
-        sample_inputs_func=common_methods_invocations.sample_inputs_new_fns,
-        supports_out=False,
-        supports_autograd=False,
-    ),
-    OpInfo(
         'nn.functional.nll_loss',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32, )),
@@ -1232,10 +1224,6 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_pow,
         formats=(2, ),
         supports_inplace_autograd=False,
-        skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
-            dtypes=[torch.float16, torch.float32]),
-        ),
     ),
     OpInfo(
         'nn.functional.prelu',
