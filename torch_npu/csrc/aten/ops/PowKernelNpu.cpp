@@ -40,8 +40,8 @@ namespace at_npu
     at::Tensor &pow_tensor_scalar_out_npu_nocheck(const at::Tensor &self, at::Scalar exp, at::Tensor &result)
     {
       OpCommand cmd;
-      if ((exp.isIntegral(false) && (exp.toInt() == 2)) || (exp.isFloatingPoint() && (exp.toFloat() == 2.0))) {
-        result = NPUNativeFunctions::mul(self, self);
+      if (exp.toFloat() == 2.0) {
+        result = NPUNativeFunctions::mul_out(self, self, result);
       } else {
         cmd.Name("Pow")
             .Input(self)
