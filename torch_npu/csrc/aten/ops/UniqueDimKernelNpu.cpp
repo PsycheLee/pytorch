@@ -103,10 +103,9 @@ namespace at_npu
       else
       {
         yCounts = at::empty({0}, self.options().dtype(at::kLong));
-      }
-      if (!(return_counts || return_inverse))
-      {
-        yInverse = at::empty({0}, self.options().dtype(at::kLong));
+        if (!return_inverse) {
+          yInverse = at::empty({0}, self.options().dtype(at::kLong));
+        }
       }
       return std::tie(result, yInverse, yCounts);
     }
