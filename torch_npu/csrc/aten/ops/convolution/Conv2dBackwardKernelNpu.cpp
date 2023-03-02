@@ -87,6 +87,7 @@ at::Tensor conv2d_backward_input_out_npu(
       .Attr("dilations", dilations)
       .Attr("groups", groups)
       .Attr("data_format", dataFormat)
+      .Attr("_allow_hf32", true, at_npu::native::env::allowHF32Conv())
       .Run();
 
   return gradInput;
@@ -138,6 +139,7 @@ at::Tensor conv2d_backward_weight_out_npu(
       .Attr("dilations", dilations)
       .Attr("groups", groups)
       .Attr("data_format", dataFormat)
+      .Attr("_allow_hf32", true, at_npu::native::env::allowHF32Conv())
       .Run();
 
   return gradWeight;
@@ -155,10 +157,10 @@ at::Tensor conv2d_backward_bias_out_npu(
   // constructs the input and output NPUTensorDesc
   if (grad.numel() == grad.size(0)*grad.size(1)) {
     at::Tensor gradView = grad.contiguous().view({grad.size(0), grad.size(1)});
-    at::sum_out(gradBias, gradView, c10::SmallVector<int64_t, N>{0});
+    NPUNativeFunctions::sum_out(gradView, c10::SmallVector<int64_t, N>{0}, false, gradView.scalar_type(), gradBias);
   } else {
     at::Tensor gradView = grad.contiguous().view({grad.size(0), grad.size(1), -1});
-    at::sum_out(gradBias, gradView, c10::SmallVector<int64_t, N>{0, 2});
+    NPUNativeFunctions::sum_out(gradView, c10::SmallVector<int64_t, N>{0, 2}, false, gradView.scalar_type(), gradBias);
   }
 
   return gradBias;
@@ -229,7 +231,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_conv2d_backwar
       gradWeight = OpPreparation::ApplyTensorWithFormat(
           std::get<1>(outputSizes),
           weight.options().dtype(at::kFloat),
-          ACL_FORMAT_FRACTAL_Z);      
+          CalcuOpUtil::GetTensorNpuFormat(weight));
     }
   }
 

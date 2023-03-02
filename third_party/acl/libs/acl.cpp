@@ -32,12 +32,16 @@ aclError aclmdlInitDump(){return 0;}
 aclError aclmdlFinalizeDump(){return 0;}
 
 // Stream
-aclError aclrtCreateStream(aclrtStream *stream){return 0;}
+aclError aclrtCreateStream(aclrtStream *stream) { return 0; }
+aclError aclrtSetStreamFailureMode(aclrtStream stream, uint64_t mode) { return 0; }
+aclError aclrtSetOpWaitTimeout(uint32_t timeout) { return 0; }
+aclError aclrtCreateStreamWithConfig(aclrtStream *stream, uint32_t priority, uint32_t flag) { return 0; }
 aclError aclrtDestroyStream(aclrtStream stream){return 0;}
 aclError aclrtSynchronizeStream(aclrtStream stream){return 0;}
 
 // Event
 aclError aclrtQueryEvent(aclrtEvent event, aclrtEventStatus *status){return 0;}
+aclError aclrtQueryEventStatus(aclrtEvent event, aclrtEventRecordedStatus *status){return 0;}
 aclError aclrtCreateEvent(aclrtEvent *event){return 0;}
 aclError aclrtDestroyEvent(aclrtEvent event){return 0;}
 aclError aclrtRecordEvent(aclrtEvent event, aclrtStream stream){return 0;}
@@ -64,6 +68,7 @@ aclError aclopSetAttrString(aclopAttr *attr, const char *attrName, const char *a
 aclError aclopSetAttrListInt(aclopAttr *attr, const char *attrName, int numValues, const int64_t *values){return 0;}
 aclError aclopSetAttrListFloat(aclopAttr *attr, const char *attrName, int numValues, const float *values){return 0;}
 aclError aclopSetAttrListBool(aclopAttr *attr, const char *attrName, int numValues, const uint8_t *values){return 0;}
+aclError aclopSetAttrDataType(aclopAttr *attr, const char *attrName, aclDataType values){return 0;}
 // Tensor相关
 aclTensorDesc *aclCreateTensorDesc(aclDataType dataType, int numDims, const int64_t *dims, aclFormat format){return NULL;}
 void aclDestroyTensorDesc(const aclTensorDesc *desc){return;}
@@ -82,4 +87,5 @@ aclFormat aclGetTensorDescFormat(const aclTensorDesc *desc) {return ACL_FORMAT_N
 const char *aclGetTensorDescName(aclTensorDesc *desc) {return NULL;}
 
 aclError aclSetTensorPlaceMent(aclTensorDesc *desc, aclMemType type) {return 0;};
+aclError aclrtSetDeviceSatMode(aclrtFloatOverflowMode mode) {return 0;};
 }

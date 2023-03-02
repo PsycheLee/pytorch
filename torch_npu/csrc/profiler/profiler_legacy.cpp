@@ -16,7 +16,6 @@
 
 #include "torch_npu/csrc/profiler/profiler.h"
 #include <torch/csrc/autograd/function.h>
-#include <torch/csrc/jit/frontend/code_template.h>
 
 #include <torch/csrc/jit/frontend/tracer.h>
 #include <torch/csrc/jit/runtime/operator.h>
@@ -201,18 +200,14 @@ void ProfilerThreadLocalState::mark(std::string name, bool include_device) {
   if (config_.state == ProfilerState::Disabled) {
     return;
   }
-  if (config_.state == ProfilerState::NVTX) {
-    device_stubs()->nvtxMarkA(name.c_str());
-  } else {
-    LegacyEvent evt(
-        EventKind::Mark,
-        at::StringView(std::move(name)),
-        at::RecordFunction::currentThreadId(),
-        include_device && (config_.state == ProfilerState::CUDA || config_.state == ProfilerState::NPU),
-        config_.state);
-    evt.setNodeId(at::RecordFunction::getDefaultNodeId());
-    getEventList().record(std::move(evt));
-  }
+  LegacyEvent evt(
+      EventKind::Mark,
+      at::StringView(std::move(name)),
+      at::RecordFunction::currentThreadId(),
+      include_device && config_.state == ProfilerState::NPU,
+      config_.state);
+  evt.setNodeId(at::RecordFunction::getDefaultNodeId());
+  getEventList().record(std::move(evt));
 }
 
 void ProfilerThreadLocalState::setOrAddRemoteProfiledEvents(
@@ -229,61 +224,53 @@ void ProfilerThreadLocalState::setOrAddRemoteProfiledEvents(
 void ProfilerThreadLocalState::pushRange(
     const at::RecordFunction& fn,
     const bool record_device,
-    const char* msg,
     std::vector<std::vector<int64_t>>&& shapes) {
   if (config_.state == ProfilerState::Disabled) {
     return;
   }
-  if (config_.state == ProfilerState::NVTX) {
-    device_stubs()->nvtxRangePushA(getNvtxStr(
-        fn.name(), msg, fn.seqNr(), shapes).c_str());
-  } else {
-    LegacyEvent evt(
-        EventKind::PushRange,
-        fn.name(),
-        at::RecordFunction::currentThreadId(),
-        record_device,
-        config_.state,
-        fn.handle(),
-        std::move(shapes),
-        at::RecordFunction::getDefaultNodeId());
-    evt.setSequenceNr(fn.seqNr());
-    evt.setFwdThreadId(fn.forwardThreadId());
-    evt.setScope((uint8_t)fn.scope());
-    if (config_.with_flops) {
-      evt.setExtraArgs(saveExtraArgs(fn));
-      evt.setFlops(computeFlops(std::string(fn.name().str()), evt.extraArgs()));
-    }
-    getEventList().record(std::move(evt));
+  LegacyEvent evt(
+      EventKind::PushRange,
+      at::StringView(std::string(fn.name())),
+      at::RecordFunction::currentThreadId(),
+      record_device,
+      config_.state,
+      fn.handle(),
+      std::move(shapes),
+      at::RecordFunction::getDefaultNodeId());
+  evt.setSequenceNr(fn.seqNr());
+  evt.setFwdThreadId(fn.forwardThreadId());
+  evt.setScope((uint8_t)fn.scope());
+  if (config_.with_flops) {
+    evt.setExtraArgs(saveExtraArgs(fn));
+    evt.setFlops(computeFlops(std::string(fn.name()), evt.extraArgs()));
   }
+  getEventList().record(std::move(evt));
 }
 
 void ProfilerThreadLocalState::popRange(const at::RecordFunction& fn, const bool record_device) {
   if (config_.state == ProfilerState::Disabled) {
     return;
   }
-  if (config_.state == ProfilerState::NVTX) {
-    device_stubs()->nvtxRangePop();
-  } else {
-    // In some cases RecordFunction (and popRange) may be
-    // called on a different thread than pushRange
-    // As a convention, we put the async pop on the original
-    // thread and save current thread id in pop event
-    LegacyEvent evt(
-        EventKind::PopRange,
-        at::StringView(""),
-        at::RecordFunction::currentThreadId(),
-        record_device,
-        config_.state,
-        fn.handle());
-    evt.setNodeId(at::RecordFunction::getDefaultNodeId());
-    getEventList(fn.threadId()).record(std::move(evt));
-  }
+  // In some cases RecordFunction (and popRange) may be
+  // called on a different thread than pushRange
+  // As a convention, we put the async pop on the original
+  // thread and save current thread id in pop event
+  LegacyEvent evt(
+      EventKind::PopRange,
+      at::StringView(""),
+      at::RecordFunction::currentThreadId(),
+      record_device,
+      config_.state,
+      fn.handle());
+  evt.setNodeId(at::RecordFunction::getDefaultNodeId());
+  getEventList(fn.threadId()).record(std::move(evt));
 }
 
 void ProfilerThreadLocalState::reportMemoryUsage(
     void* /* unused */,
     int64_t alloc_size,
+    int64_t /* total_allocated, unused for legacy */,
+    int64_t /* total_reserved, unused for legacy */,
     c10::Device device) {
   if (config_.profile_memory && config_.state != ProfilerState::Disabled) {
     uint64_t thread_id = at::RecordFunction::currentThreadId();
@@ -291,7 +278,7 @@ void ProfilerThreadLocalState::reportMemoryUsage(
         EventKind::MemoryAlloc,
         at::StringView(""),
         thread_id,
-        config_.state == ProfilerState::CUDA || config_.state == ProfilerState::NPU,
+        config_.state == ProfilerState::NPU,
         config_.state);
     evt.updateMemoryStats(alloc_size, device);
     getEventList(thread_id).record(std::move(evt));
@@ -303,11 +290,10 @@ bool ProfilerThreadLocalState::memoryProfilingEnabled() const {
 }
 
 std::string ProfilerThreadLocalState::getNvtxStr(
-    const at::StringView& name,
-    const char* msg,
+    const char* name,
     int64_t sequence_nr,
     const std::vector<std::vector<int64_t>>& shapes) const {
-    return name.str();
+    return name;
 }
 
 RangeEventList& ProfilerThreadLocalState::getEventList(int64_t thread_id) {
@@ -385,7 +371,9 @@ const std::unordered_set<std::string> disable_cuda_profiling = {
   "aten::unsqueeze",
   "aten::slice",
   "aten::_unsafe_view",
-  "aten::size"
+  "aten::size",
+  "StatelessDropOutGenMask",
+  "DropOutGenMaskV3"
 };
 
 ProfilerThreadLocalState* getProfilerTLSState() {
@@ -402,20 +390,16 @@ void pushProfilingCallbacksLegacy() {
         if (!state_ptr || state_ptr->config().state == ProfilerState::Disabled) {
           return nullptr;
         }
-        bool record_cuda =
-            state_ptr->config().state == ProfilerState::CUDA;
         bool record_npu =
             state_ptr->config().state == ProfilerState::NPU;
-        if (record_cuda && disable_cuda_profiling.find(fn.name().str()) != disable_cuda_profiling.end()) {
-          record_cuda = false;
+        if (record_npu && disable_cuda_profiling.find(fn.name()) != disable_cuda_profiling.end()) {
+          record_npu = false;
         }
-
-        auto* msg = (fn.seqNr() >= 0) ? ", seq = " : "";
         if (state_ptr->config().report_input_shapes) {
           auto sizes = inputSizes(fn);
-          state_ptr->pushRange(fn, record_cuda || record_npu, msg, std::move(sizes));
+          state_ptr->pushRange(fn, record_npu, std::move(sizes));
         } else {
-          state_ptr->pushRange(fn, record_cuda || record_npu, msg);
+          state_ptr->pushRange(fn, record_npu);
         }
 
         return nullptr;
@@ -425,14 +409,12 @@ void pushProfilingCallbacksLegacy() {
         if (!state_ptr || state_ptr->config().state == ProfilerState::Disabled) {
           return;
         }
-        bool record_cuda =
-            state_ptr->config().state == ProfilerState::CUDA;
         bool record_npu =
             state_ptr->config().state == ProfilerState::NPU;
-        if (record_cuda && disable_cuda_profiling.find(fn.name().str()) != disable_cuda_profiling.end()) {
-          record_cuda = false;
+        if (record_npu && disable_cuda_profiling.find(fn.name()) != disable_cuda_profiling.end()) {
+          record_npu = false;
         }
-        state_ptr->popRange(fn, record_cuda || record_npu);
+        state_ptr->popRange(fn, record_npu);
       })
     .needsInputs(state_ptr->config().report_input_shapes)
     .needsIds(true));
@@ -489,10 +471,6 @@ bool profilerEnabled() {
 }
 
 void enableProfilerLegacy(const ProfilerConfig& new_config) {
-  TORCH_CHECK(new_config.state != ProfilerState::NVTX || device_stubs()->enabled(),
-      "Can't use NVTX profiler - PyTorch was compiled without CUDA");
-
-  TORCH_CHECK(new_config.state != ProfilerState::KINETO);
 
   auto state_ptr = getProfilerTLSState();
   TORCH_CHECK(!state_ptr, "Profiler is already enabled on this thread");
@@ -501,24 +479,7 @@ void enableProfilerLegacy(const ProfilerConfig& new_config) {
 
   pushProfilingCallbacksLegacy();
 
-  if (new_config.state == ProfilerState::CUDA) {
-    // event recording appears to have some startup overhead, so we need to
-    // to generate some dummy events first before recording synchronization events
-    for (int idx = 0; idx < kCUDAWarmupStart; ++idx) {
-      device_stubs()->onEachDevice([state](int /* unused */) {
-          state->mark("__cuda_startup");
-          device_stubs()->synchronize();
-      });
-    }
-
-    // cuda events must be on the same device, so we need a start event recorded
-    // for each gpu. we then use this event to synchronize time on the GPU
-    // with the CPU clock.
-    device_stubs()->onEachDevice([state](int d) {
-        state->mark("__cuda_start_event");
-    });
-  }
-  else if (new_config.state == ProfilerState::NPU) {
+  if (new_config.state == ProfilerState::NPU) {
     // event recording appears to have some startup overhead, so we need to
     // to generate some dummy events first before recording synchronization events
     for (int idx = 0; idx < kNPUWarmupStart; ++idx) {
@@ -573,11 +534,8 @@ void addEventList(std::vector<LegacyEvent>&& profiledEvents) {
 }
 
 void LegacyEvent::record(bool record_device) {
-  if (record_device && state_ == ProfilerState::CUDA) {
-    device_stubs()->record(&device_, &cuda_event, &cpu_ns_);
-    return;
-  } else if (record_device && state_ == ProfilerState::NPU) {
-    device_stubs()->record(&device_, &npu_event, &cpu_ns_);
+  if (record_device && state_ == ProfilerState::NPU) {
+    device_stubs()->record(device_, &npu_event, &cpu_ns_);
     return;  
   }
   cpu_ns_ = getTime();

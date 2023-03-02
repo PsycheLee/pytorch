@@ -27,8 +27,8 @@ at::Tensor& NPUNativeFunctions::bmm_out(const at::Tensor& self, const at::Tensor
 
   at::Tensor contiguousSelf = self;
   at::Tensor contiguousMat2 = mat2;
-  bool isSelfT = CalcuOpUtil::is_transpose_last_two_dims(self);
-  bool isMat2T = CalcuOpUtil::is_transpose_last_two_dims(mat2);
+  bool isSelfT = CalcuOpUtil::IsTransposeLastTwoDims(self);
+  bool isMat2T = CalcuOpUtil::IsTransposeLastTwoDims(mat2);
 
   if(!isSelfT){
     contiguousSelf = NpuUtils::format_contiguous_add_copy_optimize(self);
@@ -45,6 +45,7 @@ at::Tensor& NPUNativeFunctions::bmm_out(const at::Tensor& self, const at::Tensor
       .Output(contiguousResult)
       .Attr("adj_x1", isSelfT)
       .Attr("adj_x2", isMat2T)
+      .Attr("_allow_hf32", true, at_npu::native::env::allowHF32Matmul())
       .Run();
 
   if (!result.is_contiguous()) {
@@ -59,8 +60,7 @@ at::Tensor NPUNativeFunctions::bmm(const at::Tensor& self, const at::Tensor& mat
 
   // construct the output tensor of the NPU
   at::Tensor result;
-  const auto &options = self.options();
-
+  bool is_nz_out = false;
   // 检查是否指定mm输出为NCHW。待NLP模型总体策略制定后删去
   if ((self.scalar_type() == at::ScalarType::Half)) {
     // check is 16-algined with high-performance
@@ -70,36 +70,25 @@ at::Tensor NPUNativeFunctions::bmm(const at::Tensor& self, const at::Tensor& mat
              (!(static_cast<uint64_t>(mat2.size(1)) & 0x0000000F)) &&
              (!(static_cast<uint64_t>(mat2.size(2)) & 0x0000000F));
     };
-    static auto mm_bmm_nd = env::CheckMmBmmNDEnable();
+    static auto mm_bmm_nd = !env::CheckMmBmmNDDisable();
     // There is a data trampling problem in non-aligned scenes. For the time being, only aligned scenes are supported.
-    if (FormatHelper::IsBaseFormatType(self) && FormatHelper::IsBaseFormatType(mat2) && 
+    if (FormatHelper::IsBaseFormatType(self) && FormatHelper::IsBaseFormatType(mat2) &&
         mm_bmm_nd && isAligin()) {
-      result = NPUNativeFunctions::empty_with_format(
-          outputSize, optTypeMetaToScalarType(options.dtype_opt()), options.layout_opt(),
-          options.device_opt(), options.pinned_memory_opt(), ACL_FORMAT_ND);
+      result = OpPreparation::ApplyTensorWithFormat(outputSize, self.options(), ACL_FORMAT_ND);
     } else {
-      result = NPUNativeFunctions::empty_with_format(
-          outputSize, optTypeMetaToScalarType(options.dtype_opt()), options.layout_opt(),
-          options.device_opt(), options.pinned_memory_opt(), ACL_FORMAT_FRACTAL_NZ);
+      result = OpPreparation::ApplyTensorWithFormat(outputSize, self.options(), ACL_FORMAT_FRACTAL_NZ, true);
+      is_nz_out = (!mm_bmm_nd);
     }
   } else {
-    result = NPUNativeFunctions::empty_with_format(
-        outputSize, optTypeMetaToScalarType(options.dtype_opt()), options.layout_opt(),
-        options.device_opt(), options.pinned_memory_opt(), ACL_FORMAT_ND);
+    result = OpPreparation::ApplyTensorWithFormat(outputSize, self.options(), ACL_FORMAT_ND);
   }
 
   // calculate the output result of the NPU
   NPUNativeFunctions::bmm_out(self, mat2, result);
-
+  if (is_nz_out) {
+    result = NPUNativeFunctions::npu_format_cast(result, ACL_FORMAT_ND);
+  }
   return result;
-}
-
-at::Tensor NPUNativeFunctions::_bmm(const at::Tensor& self, const at::Tensor& mat2, bool deterministic) {
-  return NPUNativeFunctions::bmm(self, mat2);
-}
-
-at::Tensor& NPUNativeFunctions::_bmm_out(const at::Tensor& self, const at::Tensor& mat2, bool deterministic, at::Tensor& result) {
-  return NPUNativeFunctions::bmm_out(self, mat2, result);
 }
 
 } // namespace native

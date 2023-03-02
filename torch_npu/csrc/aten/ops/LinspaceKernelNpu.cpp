@@ -20,27 +20,14 @@
 
 namespace at_npu {
 namespace native {
-at::Tensor linspace_assist(int64_t steps) {
-  c10::SmallVector<float, N> assist;
-  assist.resize(steps);
-
-  for (int64_t i = 0; i < steps; i++) {
-    assist[i] = (float)(i);
-  }
-  at::Tensor assistTensor =
-      at::from_blob(assist.data(), {steps}, dtype(at::ScalarType::Float));
-  return CalcuOpUtil::copy_tensor_host_to_device(assistTensor);
-}
-
-at::Tensor& NPUNativeFunctions::linspace_out(at::Scalar start, at::Scalar end, c10::optional<int64_t> step, at::Tensor& result) {
-  int64_t steps = step.has_value()? step.value():-65530;
+at::Tensor& NPUNativeFunctions::linspace_out(const at::Scalar& start, const at::Scalar& end, int64_t steps, at::Tensor& result) {
   TORCH_CHECK(steps >= 0, "number of steps must be non-negative");
 
   if (result.numel() != steps) {
     result.resize_({steps});
   }
   at::Tensor r = result.is_contiguous() ? result : result.contiguous();
-  r = r.to(at::kFloat);
+  r = NPUNativeFunctions::npu_dtype_cast(r, at::kFloat);
   if(steps == 0){
     // skip
   } else if (steps == 1) {
@@ -63,14 +50,13 @@ at::Tensor& NPUNativeFunctions::linspace_out(at::Scalar start, at::Scalar end, c
   return result.copy_(r);
 }
 
-at::Tensor NPUNativeFunctions::linspace(at::Scalar start, at::Scalar end, 
-    c10::optional<int64_t> step, 
+at::Tensor NPUNativeFunctions::linspace(const at::Scalar& start,const at::Scalar& end,
+    int64_t steps,
     c10::optional<at::ScalarType> dtype_opt,
     c10::optional<at::Layout> layout_opt,
     c10::optional<at::Device> device_opt,
     c10::optional<bool> pin_memory_opt
 ) {
-  int64_t steps = step.has_value()? step.value():-65530;
   TORCH_CHECK(steps >= 0, "number of steps must be non-negative");
 
   auto device =  device_or_default(device_opt);
@@ -82,7 +68,7 @@ at::Tensor NPUNativeFunctions::linspace(at::Scalar start, at::Scalar end,
 
   // construct the output tensor of the NPU
   at::Tensor result = OpPreparation::ApplyTensorWithFormat({steps}, option, ACL_FORMAT_ND);
-  at::Tensor resultCast = result.to(at::kFloat);
+  at::Tensor resultCast = NPUNativeFunctions::npu_dtype_cast(result, at::kFloat);
 
   // calculate the output result of the NPU
   NPUNativeFunctions::linspace_out(start, end, steps, resultCast);

@@ -49,7 +49,7 @@ public:
 
     if (can_use_combined(shape_stride_stacks, offset_stack, src_desc,
                          combined_cases_num)) {
-      RECORD_FUNCTION("npuCombined", std::vector<c10::IValue>({src}));
+      RECORD_FUNCTION("contiguous_h_combined", std::vector<c10::IValue>({src}));
       // Record src infos for recovering after trans-contiguous
       auto src_storage_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->get_npu_desc();
 
@@ -86,12 +86,12 @@ private:
     }
     auto npu_desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->get_npu_desc();
 
-    if ((at::prod_intlist(tensor.sizes()) !=
-         at::prod_intlist(npu_desc.base_sizes_)) ||
+    if ((c10::multiply_integers(tensor.sizes()) !=
+         c10::multiply_integers(npu_desc.base_sizes_)) ||
         (tensor.storage_offset() != npu_desc.base_offset_)) {
       return false;
     }
-    RECORD_FUNCTION("npuMatch", std::vector<c10::IValue>({tensor}));
+    RECORD_FUNCTION("contiguous_h_match", std::vector<c10::IValue>({tensor}));
     StorageDescHelper::SetDesc(tensor, array_to_small_vector(tensor.sizes()),
                                array_to_small_vector(tensor.strides()));
     return true;
@@ -154,8 +154,8 @@ private:
   // Weak constrains for slice cases
   bool maybe_slice(const ContiguousTensorDesc &tensor_desc) {
     // tensors with reduced numel will be taken into consideration.
-    if (at::prod_intlist(tensor_desc.sizes_) <
-        at::prod_intlist(tensor_desc.base_sizes_)) {
+    if (c10::multiply_integers(tensor_desc.sizes_) <
+        c10::multiply_integers(tensor_desc.base_sizes_)) {
       for (auto i = 0; i < tensor_desc.sizes_.size() - 2; i++) {
         if (tensor_desc.strides_[i] % tensor_desc.strides_[i + 1] != 0) {
           return false;
@@ -280,8 +280,8 @@ Inference order: permute, select, slice.
         slice_size[i] = (view_strides[i - 1] / view_strides[i]);
       }
       slice_size[0] = 1;
-      slice_size[0] = (at::prod_intlist(tensor_desc.base_sizes_) /
-                       at::prod_intlist(slice_size));
+      slice_size[0] = (c10::multiply_integers(tensor_desc.base_sizes_) /
+                       c10::multiply_integers(slice_size));
       infer_offset = tensor_desc.offset_;
       // Refresh tensor's base info and storage info to construct sliced tensor
       tensor_desc.base_sizes_ = slice_size;

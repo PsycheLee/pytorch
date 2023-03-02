@@ -18,23 +18,42 @@ import builtins
 import inspect
 import types
 import atexit
+import traceback
 
 from builtins import isinstance as builtin_isinstance
+from typing import Set, Type
 
 import torch
 import torch_npu
-import torch_npu.npu
+try:
+    import torch_npu.npu
+except ImportError as e:
+    if "libhccl.so" in str(e):
+        ei = sys.exc_info()
+        newErr = ImportError(str(ei[1]) + ". Please run 'source set_env.sh' in the CANN installation path.")
+        traceback.print_exception(ei[0], newErr, ei[2])
+        sys.exit()
+    else:
+        traceback.print_exc()
 import torch_npu.npu.amp
 import torch_npu.distributed
+import torch_npu.optim
 import torch_npu._C
 
+import torch_npu.npu.npu_print as _npu_print
 from torch_npu.contrib.function import npu_functional
 from torch_npu.contrib.module import npu_modules
 from torch_npu.utils import apply_module_patch, add_tensor_methods, add_torch_funcs, \
-     serialization_patches, add_storage_methods, add_str_methods, add_dataloader_method
+     serialization_patches, add_storage_methods, add_str_methods, add_dataloader_method, \
+     add_fx_methods, add_checkpoint_methods
+from torch_npu.distributed.hccl_dtype_wraper import wrap_dtype_for_hccl
+from torch_npu.npu.amp.autocast_mode import apply_autocast_patch
 
 from .version import __version__ as __version__
 
+graph_printer = _npu_print.GraphPrinter()
+
+_tensor_classes: Set[Type] = set()
 
 NPU_TENSOR = set([
     "FloatTensor", "IntTensor", "DoubleTensor",
@@ -44,14 +63,15 @@ def _isinstance(obj, class_or_tuple):
     try:
         return builtin_isinstance(obj, class_or_tuple)
     except TypeError as e:
+        class_tuple = (class_or_tuple, ) if type(class_or_tuple) != tuple else class_or_tuple
         if hasattr(obj, "type") and callable(obj.type) and inspect.getfullargspec(obj.type).args == ['self']:
             type_str = str(obj.type())
             tensor_type = type_str.split('.')[-1]
-            class_tuple = (class_or_tuple, ) if type(class_or_tuple) != tuple else class_or_tuple
             if f"npu.{tensor_type}" in type_str and tensor_type in NPU_TENSOR:
                 return eval(type_str) in class_tuple
-        if eval("torch.device") == class_or_tuple:
-            return builtin_isinstance(obj, torch._C.device)
+
+        if torch._C.device in class_tuple or torch_npu._C.device in class_tuple:
+            return builtin_isinstance(obj, class_tuple + (torch._C.device, torch_npu._C.device))
         raise e
 
 builtins.isinstance = _isinstance
@@ -77,7 +97,9 @@ all_monkey_patches = [
     ["nn.parallel.distributed._get_default_group", torch_npu.distributed.distributed_c10d._get_default_group],
     ["nn.functional", npu_functional],
     ["nn", npu_modules],
-    ["_C.Generator", torch_npu._C.Generator]
+    ["_C.Generator", torch_npu._C.Generator],
+    ["device", torch_npu._C.device],
+    ["optim", torch_npu.optim]
 ]
 
 all_monkey_patches += serialization_patches
@@ -116,17 +138,22 @@ def _apply_patches(monkey_patches):
 
 
 def apply_class_patches():
+    add_storage_methods()
     apply_module_patch()
     add_tensor_methods()
     add_torch_funcs()
-    add_storage_methods()
     add_str_methods()
     add_dataloader_method()
+    wrap_dtype_for_hccl()
+    add_fx_methods()
+    add_checkpoint_methods()
+    apply_autocast_patch()
 
 
 # Apply monkey-patches.
 _apply_patches(all_monkey_patches)
 apply_class_patches()
+torch_npu._C._initExtension()
 
 
 # NPU exit, need to synchronize devices

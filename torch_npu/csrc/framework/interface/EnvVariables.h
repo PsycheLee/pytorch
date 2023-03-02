@@ -25,10 +25,16 @@ namespace env {
   */
 bool AutoTuneEnabled();
 bool CheckBmmV2Enable();
-bool CheckFuzzyEnable();
+bool CheckJitDisable();
 bool CheckProfilingEnable();
-bool CheckMmBmmNDEnable();
+bool CheckMmBmmNDDisable();
+bool CheckForbidInternalFormat();
 
+/**
+  get the HF32 for Matmul and Conv.
+  */
+bool allowHF32Matmul();
+bool allowHF32Conv();
 } // namespace env
 } // namespace native
 } // namespace at_npu

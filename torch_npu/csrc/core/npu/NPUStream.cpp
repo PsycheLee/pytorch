@@ -1,3 +1,19 @@
+// Copyright (c) 2020 Huawei Technologies Co., Ltd
+// Copyright (c) 2019, Facebook CORPORATION.
+// All rights reserved.
+//
+// Licensed under the BSD 3-Clause License  (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+// https://opensource.org/licenses/BSD-3-Clause
+//
+// Unless required by applicable law or agreed to in writing, software
+// distributed under the License is distributed on an "AS IS" BASIS,
+// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+// See the License for the specific language governing permissions and
+// limitations under the License.
+
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
@@ -5,8 +21,8 @@
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include <c10/util/Exception.h>
+#include "third_party/acl/inc/acl/acl_rt.h"
 
-#include <Python.h>
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -37,7 +53,10 @@ struct LeakyStreamInternals {
   int32_t stream_id = -1;
   aclrtStream stream = nullptr;
   ::std::unique_ptr<NPUQueueBase> repo = nullptr;
+  bool is_data_preprocess_stream = false;
 };
+
+static constexpr uint32_t kOpWaitTimeout = 1800U; // second
 
 // Global stream state and constants
 static c10::DeviceIndex num_npus = -1;
@@ -147,14 +166,17 @@ static void initGlobalStreamState() {
   default_streams[device_id].device_index = device_id;
   npu_counters[device_id] = 0;
   auto& default_streamsi = default_streams[device_id];
-  C10_NPU_CHECK(aclrtCreateStream(&default_streamsi.stream));
+  NPU_CHECK_SUPPORTED_OR_ERROR(
+      acl::AclrtCreateStreamWithConfig(&default_streamsi.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
   if (c10_npu::option::OptionsManager::CheckQueueEnable()) {
     default_streamsi.repo->InitRepo(device_id);
   }
   // Initializes secondary streams
   secondary_streams[device_id].device_index = device_id;
   auto& secondary_streamsi = secondary_streams[device_id];
-  C10_NPU_CHECK(aclrtCreateStream(&secondary_streamsi.stream));
+  NPU_CHECK_SUPPORTED_OR_ERROR(
+      acl::AclrtCreateStreamWithConfig(&secondary_streamsi.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
+  NPU_CHECK_SUPPORTED_OR_ERROR(acl::AclrtSetOpWaitTimeout(kOpWaitTimeout));
 }
 
 static void initDeviceStreamState(c10::DeviceIndex device_index) {
@@ -166,7 +188,8 @@ static void initDeviceStreamState(c10::DeviceIndex device_index) {
 
     npu_streami.device_index = device_index;
 
-    C10_NPU_CHECK(aclrtCreateStream(&npu_streami.stream));
+    NPU_CHECK_SUPPORTED_OR_ERROR(
+        acl::AclrtCreateStreamWithConfig(&npu_streami.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
   }
 }
 
@@ -382,6 +405,18 @@ void setCurrentNPUStream(NPUStream stream) {
 
 std::ostream& operator<<(std::ostream& stream, const NPUStream& s) {
   return stream << s.unwrap();
+}
+
+void NPUStream::setDataPreprocessStream(bool is_data_preprocess_stream) {
+  auto ptr = NPUStream_internals(getCurrentNPUStream());
+  AT_ASSERT(ptr);
+  ptr->is_data_preprocess_stream = is_data_preprocess_stream;
+}
+
+bool NPUStream::isDataPreprocessStream() {
+  auto ptr = NPUStream_internals(getCurrentNPUStream());
+  AT_ASSERT(ptr);
+  return ptr->is_data_preprocess_stream;
 }
 
 } // namespace c10_npu

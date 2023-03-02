@@ -17,7 +17,7 @@
 #include <torch/csrc/python_headers.h>
 
 #include <ATen/ATen.h>
-#include <TH/TH.h>
+#include <torch/csrc/autograd/utils/wrap_outputs.h>
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
@@ -41,9 +41,13 @@
 #include "torch_npu/csrc/profiler/e2e_profiler.h"
 #include "torch_npu/csrc/framework/graph/execute/GraphExecutor.h"
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 #include "torch_npu/csrc/utils/LazyInit.h"
 #include "torch_npu/csrc/npu/Module.h"
+#include "torch_npu/csrc/framework/graph/util/TdtChannelForPrint.h"
+#include "torch_npu/csrc/core/OverflowUtils.h"
+#include "torch_npu/csrc/framework/utils/NpuDataDumpMgr.h"
 
 struct NPUDeviceProp {
   std::string name;
@@ -228,6 +232,25 @@ PyObject* THNPModule_disable_graph_mode_wrap(PyObject* self, PyObject* noargs) {
   END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_enable_replay_graph_mode_wrap(PyObject* self, PyObject* arg) {
+  HANDLE_TH_ERRORS
+  pybind11::gil_scoped_release no_gil;
+  bool verbose = THPUtils_unpackBool(arg);
+  at_npu::native::GraphExecutor::GetInstance().SetVerbose(verbose);
+  c10_npu::NpuRunMode::SetNpuRunMode(c10_npu::ModeKind::REPLAY_MODE);
+  Py_RETURN_NONE;
+  END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_disable_replay_graph_mode_wrap(PyObject* self, PyObject* noargs) {
+  HANDLE_TH_ERRORS
+  pybind11::gil_scoped_release no_gil;
+  at_npu::native::GraphExecutor::GetInstance().ConstructAndExecuteGraph();
+  c10_npu::NpuRunMode::SetNpuRunMode(c10_npu::ModeKind::SINGLE_OP_MODE);
+  Py_RETURN_NONE;
+  END_HANDLE_TH_ERRORS
+}
+
 PyObject* THNPModule_launch_graph_wrap(PyObject* self, PyObject* noargs) {
   HANDLE_TH_ERRORS
   pybind11::gil_scoped_release no_gil;
@@ -248,6 +271,49 @@ PyObject* THNPModule_is_graph_mode_wrap(PyObject* self, PyObject* noargs) {
   END_HANDLE_TH_ERRORS
 }
 
+PyObject *THNPModule_is_jit_compile_false_wrap(PyObject *self, PyObject *noargs) {
+  HANDLE_TH_ERRORS
+  pybind11::gil_scoped_release no_gil;
+  static const std::string jit_compile_option_name = "jitCompile";
+  auto option_value = c10_npu::option::GetOption(jit_compile_option_name);
+  if (option_value.has_value() && (option_value.value() == "disable")) {
+    Py_RETURN_TRUE;
+  } else {
+    Py_RETURN_FALSE;
+  }
+  END_HANDLE_TH_ERRORS
+}
+
+PyObject * THNPModule_cacheInit(PyObject *_unused, PyObject *noargs)
+{
+  HANDLE_TH_ERRORS
+  c10_npu::NPUCachingAllocator::init();
+  END_HANDLE_TH_ERRORS
+  Py_RETURN_NONE;
+}
+
+PyObject * THNPModule_setMemoryFraction(PyObject *_unused, PyObject *args)
+{
+  HANDLE_TH_ERRORS
+  PyObject* fraction_o = nullptr;
+  PyObject* device_o = nullptr;
+  if(!PyArg_ParseTuple(args, "OO", &fraction_o, &device_o)) {
+    THPUtils_invalidArguments(
+        args,
+        nullptr,
+        "set_memory_fraction",
+        1,
+        "(double fraction, int device);");
+    return nullptr;
+  }
+  double fraction = PyFloat_AsDouble(fraction_o);
+  int64_t device = PyLong_AsLongLong(device_o);
+
+  c10_npu::NPUCachingAllocator::setMemoryFraction(fraction, device);
+  END_HANDLE_TH_ERRORS
+  Py_RETURN_NONE;
+}
+
 PyObject * THNPModule_emptyCache(PyObject *_unused, PyObject *noargs)
 {
   HANDLE_TH_ERRORS
@@ -265,7 +331,7 @@ PyObject * THNPModule_memoryStats(PyObject *_unused, PyObject *arg)
   using c10_npu::NPUCachingAllocator::StatType;
   using c10_npu::NPUCachingAllocator::Stat;
   using c10_npu::NPUCachingAllocator::StatArray;
-  using c10_npu::NPUCachingAllocator::DeviceStats_;
+  using c10_npu::NPUCachingAllocator::DeviceStats;
 
   const auto statToDict = [](const Stat& stat) {
     py::dict dict;
@@ -288,7 +354,7 @@ PyObject * THNPModule_memoryStats(PyObject *_unused, PyObject *arg)
     return dict;
   };
 
-  const DeviceStats_ stats = c10_npu::NPUCachingAllocator::getDeviceStats(device);
+  const DeviceStats stats = c10_npu::NPUCachingAllocator::getDeviceStats(device);
 
   py::dict result;
   result["num_alloc_retries"] = stats.num_alloc_retries;
@@ -509,13 +575,53 @@ PyObject* THNPModule_prof_start(PyObject* self, PyObject* args) {
   END_HANDLE_TH_ERRORS
 }
 
+PyObject* wrap_tuple_to_print(at_npu::native::TupleToPrint& tuple_to_print) {
+  std::vector<at::Tensor>& tensors = std::get<0>(tuple_to_print);
+  auto tensor_num = tensors.size();
+  if (tensor_num == 0) {
+    auto ret = THPObjectPtr{PyTuple_New(0)};
+    return ret.release();
+  }
+  auto ret = THPObjectPtr{PyTuple_New(tensor_num + 1)};
+  if (!ret) {
+    throw python_error();
+  }
+  for (size_t i = 0UL; i < tensor_num; i++) {
+    at::Tensor tensor = tensors[i];
+    PyTuple_SET_ITEM(ret.get(), i, torch::autograd::utils::wrap(tensor));
+  }
+  std::string& format_string = std::get<1>(tuple_to_print);
+  PyTuple_SET_ITEM(ret.get(), tensor_num, PYBIND11_BYTES_FROM_STRING(format_string.c_str()));
+  return ret.release();
+}
+
+PyObject* THNPModule_npu_deque_tensor(PyObject* self, PyObject* args) {
+  HANDLE_TH_ERRORS
+  at_npu::native::TupleToPrint tuple_to_print;
+  {
+    pybind11::gil_scoped_release no_gil;
+    do {
+      tuple_to_print =
+          at_npu::native::TdtChannelForPrint::GetInstance().GetTupleToPrint();
+      if (std::get<0>(tuple_to_print).size() == 0) {
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      } else {
+        break;
+      }
+    } while (true);
+  }
+  return wrap_tuple_to_print(tuple_to_print);
+  END_HANDLE_TH_ERRORS
+}
+
 PyObject* THNPModule_enable_e2eProfiler(PyObject* self, PyObject* args) {
   HANDLE_TH_ERRORS
 
   PyObject *value_1 = nullptr;
   PyObject *value_2 = nullptr;
   PyObject *value_3 = nullptr;
-  if(!PyArg_ParseTuple(args, "OOO", &value_1, &value_2, &value_3)) {
+  PyObject *value_4 = nullptr;
+  if(!PyArg_ParseTuple(args, "OOOO", &value_1, &value_2, &value_3, &value_4)) {
     throw torch::TypeError("e2eProfiler set path or option error.");
   }
   const char *dump_path = PyUnicode_AsUTF8(value_1);
@@ -525,7 +631,8 @@ PyObject* THNPModule_enable_e2eProfiler(PyObject* self, PyObject* args) {
   uint64_t npu_event = THPUtils_unpackLong(value_2);
   uint64_t aicore_metrics = THPUtils_unpackLong(value_3);
   pybind11::gil_scoped_release no_gil;
-  torch_npu::profiler::init_e2e_profiler(dump_path, npu_event, aicore_metrics);
+  bool call_stack = THPUtils_unpackBool(value_4);
+  torch_npu::profiler::InitE2eProfiler(dump_path, npu_event, aicore_metrics, call_stack);
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
@@ -533,7 +640,7 @@ PyObject* THNPModule_enable_e2eProfiler(PyObject* self, PyObject* args) {
 PyObject* THNPModule_disable_e2eProfiler(PyObject* _unused, PyObject* noargs) {
   HANDLE_TH_ERRORS
   pybind11::gil_scoped_release no_gil;
-  torch_npu::profiler::finalize_e2e_profiler();
+  torch_npu::profiler::FinalizeE2eProfiler();
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
@@ -543,6 +650,74 @@ PyObject* THNPModule_set_run_yet_variable_to_false_wrap(
     PyObject* noargs) {
   HANDLE_TH_ERRORS
   torch_npu::utils::npu_set_run_yet_variable_to_false();
+  Py_RETURN_NONE;
+  END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_npu_get_soc_version(PyObject* self, PyObject* noargs) {
+  HANDLE_TH_ERRORS
+  return PyLong_FromLong(static_cast<long>(c10_npu::GetSocVersion()));
+    END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_enable_overflow_npu(
+    PyObject* self,
+    PyObject* noargs) {
+  HANDLE_TH_ERRORS
+  torch_npu::utils::OverflowUtil::GetInstance()->EnableOverflowNpu();
+  Py_RETURN_NONE;
+  END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_check_overflow_npu(
+    PyObject* self,
+    PyObject* noargs) {
+  HANDLE_TH_ERRORS
+  auto has_overflow=torch_npu::utils::OverflowUtil::GetInstance()->CheckOverflowNpu();
+  if (has_overflow)
+  {
+    Py_RETURN_TRUE;
+  }
+  else
+  {
+    Py_RETURN_FALSE;
+  }
+  END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_clear_overflow_npu(
+    PyObject* self,
+    PyObject* noargs) {
+  HANDLE_TH_ERRORS
+  torch_npu::utils::OverflowUtil::GetInstance()->ClearOverflowNpu();
+  Py_RETURN_NONE;
+  END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_npu_datadump_enable(PyObject* self, PyObject* args) {
+  HANDLE_TH_ERRORS
+  if (!PyList_Check(args)) {
+    throw torch::TypeError("ops must be a list.");
+  }
+  c10::SmallVector<std::string, at_npu::native::N> opWhiteList;
+  Py_ssize_t size = PyList_Size(args);
+  PyObject* item = nullptr;
+  for (Py_ssize_t i = 0; i < size; i++) {
+    item = PyList_GetItem(args, i);
+    if (item == nullptr || !PyUnicode_Check(item)) {
+      throw torch::TypeError("op name is nullptr or is not string.");
+    }
+    const char* pItem = PyUnicode_AsUTF8(item);
+    opWhiteList.push_back(pItem);
+  }
+  at_npu::native::NpuDataDumpMgr::GetInstance().EnableDatadump(opWhiteList);
+  Py_RETURN_NONE;
+  END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_npu_datadump_disable(PyObject* self, PyObject* noargs) {
+  HANDLE_TH_ERRORS
+  at_npu::native::NpuDataDumpMgr::GetInstance().DisableDatadump();
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
@@ -559,8 +734,13 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_setStream", (PyCFunction)THNPModule_setStream_wrap,  METH_O, nullptr},
     {"_npu_enable_graph_mode", (PyCFunction)THNPModule_enable_graph_mode_wrap, METH_O, nullptr},
     {"_npu_disable_graph_mode", (PyCFunction)THNPModule_disable_graph_mode_wrap, METH_NOARGS, nullptr},
+    {"_npu_enable_replay_graph_mode", (PyCFunction)THNPModule_enable_replay_graph_mode_wrap, METH_O, nullptr},
+    {"_npu_disable_replay_graph_mode", (PyCFunction)THNPModule_disable_replay_graph_mode_wrap, METH_NOARGS, nullptr},
     {"_npu_launch_graph", (PyCFunction)THNPModule_launch_graph_wrap, METH_NOARGS, nullptr},
     {"_npu_is_graph_mode", (PyCFunction)THNPModule_is_graph_mode_wrap, METH_NOARGS, nullptr},
+    {"_npu_is_jit_compile_false", (PyCFunction)THNPModule_is_jit_compile_false_wrap, METH_NOARGS, nullptr},
+    {"_npu_cacheInit", (PyCFunction) THNPModule_cacheInit, METH_NOARGS, nullptr},
+    {"_npu_setMemoryFraction", (PyCFunction) THNPModule_setMemoryFraction, METH_VARARGS, nullptr},
     {"_npu_emptyCache", (PyCFunction) THNPModule_emptyCache, METH_NOARGS, nullptr},
     {"_npu_memoryStats", (PyCFunction) THNPModule_memoryStats, METH_O, nullptr},
     {"_npu_resetAccumulatedMemoryStats", (PyCFunction) THNPModule_resetAccumulatedMemoryStats, METH_O, nullptr},
@@ -577,6 +757,13 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_prof_start", (PyCFunction)THNPModule_prof_start, METH_VARARGS, nullptr},
     {"_enable_e2e_profiler", (PyCFunction)THNPModule_enable_e2eProfiler, METH_VARARGS, nullptr},
     {"_disable_e2e_profiler", (PyCFunction)THNPModule_disable_e2eProfiler, METH_NOARGS, nullptr},
+    {"_npu_deque_tensor", (PyCFunction)THNPModule_npu_deque_tensor, METH_VARARGS, nullptr},
+    {"_npu_get_soc_version", (PyCFunction)THNPModule_npu_get_soc_version, METH_NOARGS, nullptr},
+    {"_enable_overflow_npu", (PyCFunction)THNPModule_enable_overflow_npu, METH_NOARGS, nullptr},
+    {"_check_overflow_npu", (PyCFunction)THNPModule_check_overflow_npu, METH_NOARGS, nullptr},
+    {"_clear_overflow_npu", (PyCFunction)THNPModule_clear_overflow_npu, METH_NOARGS, nullptr},
+    {"_npu_datadump_enable", (PyCFunction)THNPModule_npu_datadump_enable, METH_O, nullptr},
+    {"_npu_datadump_disable", (PyCFunction)THNPModule_npu_datadump_disable, METH_NOARGS, nullptr},
     {nullptr}};
 
 PyMethodDef* THNPModule_get_methods() {

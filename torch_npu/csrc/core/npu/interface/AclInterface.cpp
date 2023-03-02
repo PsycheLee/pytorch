@@ -1,4 +1,5 @@
 #include "AclInterface.h"
+#include "third_party/acl/inc/acl/acl_rt.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 #include "c10/util/Exception.h"
 
@@ -16,6 +17,7 @@ REGISTER_LIBRARY(libascendcl)
 LOAD_FUNCTION(aclGetRecentErrMsg)
 LOAD_FUNCTION(aclrtCreateEventWithFlag)
 LOAD_FUNCTION(aclrtQueryEventWaitStatus)
+LOAD_FUNCTION(aclrtQueryEventStatus)
 LOAD_FUNCTION(aclprofCreateStepInfo)
 LOAD_FUNCTION(aclprofGetStepTimestamp)
 LOAD_FUNCTION(aclprofDestroyStepInfo)
@@ -26,6 +28,13 @@ LOAD_FUNCTION(aclprofFinalize)
 LOAD_FUNCTION(aclprofCreateConfig)
 LOAD_FUNCTION(aclprofDestroyConfig)
 LOAD_FUNCTION(aclrtGetSocName)
+LOAD_FUNCTION(aclrtCreateStream)
+LOAD_FUNCTION(aclrtSetStreamFailureMode)
+LOAD_FUNCTION(aclrtSetOpWaitTimeout)
+LOAD_FUNCTION(aclrtCreateStreamWithConfig)
+LOAD_FUNCTION(aclrtSetDeviceSatMode)
+LOAD_FUNCTION(aclrtSetStreamOverflowSwitch)
+LOAD_FUNCTION(aclrtGetStreamOverflowSwitch)
 
 aclprofStepInfoPtr init_stepinfo(){
   typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -84,6 +93,48 @@ const char *AclGetErrMsg()
   return "";
 }
 
+aclError AclrtCreateStreamWithConfig(aclrtStream *stream, uint32_t priority, uint32_t flag) {
+  typedef aclError(*aclrtCreateStreamWithConfigFunc)(aclrtStream*, uint32_t, uint32_t);
+  static aclrtCreateStreamWithConfigFunc func = nullptr;
+  if (func == nullptr) {
+    func = (aclrtCreateStreamWithConfigFunc)GET_FUNC(aclrtCreateStreamWithConfig);
+  }
+
+  aclError ret;
+  if (func != nullptr) {
+    ret = func(stream, priority, flag);
+  } else {
+    ret = aclrtCreateStream(stream);
+  }
+  if (ret == ACL_SUCCESS && stream != nullptr) {
+    return AclrtSetStreamFailureMode(*stream, ACL_STOP_ON_FAILURE);
+  } else {
+    return ret;
+  }
+}
+
+aclError AclrtSetStreamFailureMode(aclrtStream stream, uint64_t mode) {
+  if (stream == nullptr) { // default stream
+    return ACL_ERROR_INVALID_PARAM;
+  }
+  typedef aclError(*aclrtSetStreamFailureModeFunc)(aclrtStream, uint64_t);
+  static aclrtSetStreamFailureModeFunc func = (aclrtSetStreamFailureModeFunc)GET_FUNC(aclrtSetStreamFailureMode);
+  if (func == nullptr) {
+    return ACL_SUCCESS;
+  }
+  return func(stream, mode);
+}
+
+aclError AclrtSetOpWaitTimeout(uint32_t timeout) {
+  typedef aclError(*aclrtSetOpWaitTimeoutFunc)(uint32_t);
+  static aclrtSetOpWaitTimeoutFunc func = nullptr;
+  if (func == nullptr) {
+    func = (aclrtSetOpWaitTimeoutFunc)GET_FUNC(aclrtSetOpWaitTimeout);
+  }
+  TORCH_CHECK(func, "Failed to find function aclrtSetOpWaitTimeout");
+  return func(timeout);
+}
+
 aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag) {
   typedef aclError(*AclrtCreateEventWithFlagFunc)(aclrtEvent*, uint32_t);
   static AclrtCreateEventWithFlagFunc func = nullptr;
@@ -94,17 +145,38 @@ aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag) {
   return func(event, flag);
 }
 
-aclError AclQueryEventStatus(aclrtEvent event, aclrtEventWaitStatus *waitStatus, aclrtEventStatus *recordStatus)
+aclError AclQueryEventWaitStatus(aclrtEvent event, aclrtEventWaitStatus *waitStatus)
 {
-  typedef aclError (*aclQueryEventWaitStatus)(aclrtEvent event, aclrtEventWaitStatus *status);
+  typedef aclError (*aclQueryEventWaitStatus)(aclrtEvent event, aclrtEventWaitStatus *waitStatus);
   static aclQueryEventWaitStatus func = nullptr;
   if (func == nullptr) {
     func = (aclQueryEventWaitStatus)GET_FUNC(aclrtQueryEventWaitStatus);
   }
+  TORCH_CHECK(func, "Failed to find function ", "aclrtQueryEventWaitStatus");
+  return func(event, waitStatus);
+  }
+
+aclError AclQueryEventRecordedStatus(aclrtEvent event, aclrtEventRecordedStatus *status) {
+  typedef aclError (*aclQueryEventStatus)(aclrtEvent event, aclrtEventRecordedStatus *status);
+  static aclQueryEventStatus func = nullptr;
+  if (func == nullptr) {
+    func = (aclQueryEventStatus)GET_FUNC(aclrtQueryEventStatus);
+  }
+  TORCH_CHECK(func, "Failed to find function ", "aclrtQueryEventStatus");
+  return func(event, status);
+}
+
+bool IsExistQueryEventRecordedStatus()
+{
+  typedef aclError (*aclQueryEventStatus)(aclrtEvent event, aclrtEventRecordedStatus *status);
+  static aclQueryEventStatus func = nullptr;
+  if (func == nullptr) {
+    func = (aclQueryEventStatus)GET_FUNC(aclrtQueryEventStatus);
+  }
   if (func != nullptr) {
-    return func(event, waitStatus);
+    return true;
   } else {
-    return aclrtQueryEvent(event, recordStatus);
+    return false;
   }
 }
 
@@ -183,5 +255,48 @@ const char *AclrtGetSocName() {
   TORCH_CHECK(func, "Failed to find function ", "aclrtGetSocName");
   return func();
 }
+
+const char *AclGetSocName() {
+  typedef const char * (*AclGetSoc) ();
+  static AclGetSoc func = nullptr;
+  if (func == nullptr) {
+    func = (AclGetSoc)GET_FUNC(aclrtGetSocName);
+  }
+  if (func == nullptr) {
+    return nullptr;
+  }
+  return func();
+}
+
+aclError AclrtSetDeviceSatMode(aclrtFloatOverflowMode mode) {
+  typedef aclError (*AclrtSetDeviceSatMode)(aclrtFloatOverflowMode mode);
+  static AclrtSetDeviceSatMode func = nullptr;
+  if (func == nullptr) {
+    func = (AclrtSetDeviceSatMode)GET_FUNC(aclrtSetDeviceSatMode);
+  }
+  TORCH_CHECK(func, "Failed to find function ", "aclrtSetDeviceSatMode");
+  return func(mode);
+}
+
+aclError AclrtSetStreamOverflowSwitch(aclrtStream stream, uint32_t flag) {
+  typedef aclError (*AclrtSetStreamOverflowSwitch)(aclrtStream, uint32_t);
+  static AclrtSetStreamOverflowSwitch func = nullptr;
+  if (func == nullptr) {
+    func = (AclrtSetStreamOverflowSwitch)GET_FUNC(aclrtSetStreamOverflowSwitch);
+  }
+  TORCH_CHECK(func, "Failed to find function ", "aclrtSetStreamOverflowSwitch");
+  return func(stream, flag);
+}
+
+aclError AclrtGetStreamOverflowSwitch(aclrtStream stream, uint32_t *flag) {
+  typedef aclError (*AclrtGetStreamOverflowSwitch)(aclrtStream, uint32_t*);
+  static AclrtGetStreamOverflowSwitch func = nullptr;
+  if (func == nullptr) {
+    func = (AclrtGetStreamOverflowSwitch)GET_FUNC(aclrtGetStreamOverflowSwitch);
+  }
+  TORCH_CHECK(func, "Failed to find function ", "aclrtGetStreamOverflowSwitch");
+  return func(stream, flag);
+}
+
 } // namespace acl
 } // namespace c10

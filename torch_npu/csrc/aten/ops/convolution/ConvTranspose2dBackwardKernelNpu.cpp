@@ -45,9 +45,9 @@ at::Tensor conv_transpose2d_backward_input_out_npu(
 
   OpCommand cmd;
   cmd.Name("Conv2D")
-      .Input(grad_output)
-      .Input(weight)
-      .Output(gradInput)
+      .Input(grad_output, "x", ACL_FORMAT_NCHW)
+      .Input(weight, "filter", ACL_FORMAT_NCHW)
+      .Output(gradInput, "y", ACL_FORMAT_NCHW)
       .Attr("strides", stridesSize)
       .Attr("pads", paddings)
       .Attr("dilations", dilations)
@@ -79,15 +79,16 @@ at::Tensor conv_transpose2d_backward_weight_out_npu(
   // executing the NPU operator
   OpCommand cmd;
   cmd.Name("Conv2DBackpropFilter")
-      .Input(grad_output)
+      .Input(grad_output, "x", ACL_FORMAT_NCHW)
       .Input(dimList, at::kInt)
-      .Input(input)
-      .Output(gradWeight)
+      .Input(input, "out_backprop", ACL_FORMAT_NCHW)
+      .Output(gradWeight, "y", ACL_FORMAT_NCHW)
       .Attr("strides", stridesSize)
       .Attr("pads", paddings)
       .Attr("dilations", dilations)
       .Attr("groups", groups)
       .Attr("data_format", dataFormat)
+      .Attr("_allow_hf32", true, at_npu::native::env::allowHF32Conv())
       .Run();
 
   return gradWeight;
@@ -104,7 +105,7 @@ at::Tensor conv_transpose2d_backward_bias_out_npu(
     at::IntArrayRef dilation,
     int64_t groups) {
   at::Tensor gradView = grad_output.contiguous().view({grad_output.size(0), grad_output.size(1), -1});
-  at::sum_out(gradBias, gradView, c10::SmallVector<int64_t, N>{0, 2});
+  NPUNativeFunctions::sum_out(gradView, c10::SmallVector<int64_t, N>{0, 2}, false, gradView.scalar_type(), gradBias);
 
   return gradBias;
 }
@@ -162,7 +163,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_conv_transpose
 
   if (output_mask[1]) {
     gradWeight = OpPreparation::ApplyTensorWithFormat(
-        weight.sizes(), weight.options().dtype(at::kFloat), ACL_FORMAT_FRACTAL_Z);
+        weight.sizes(), weight.options().dtype(at::kFloat), CalcuOpUtil::GetTensorNpuFormat(weight));
   }
 
   if (output_mask[2]) {
@@ -263,7 +264,6 @@ at::Tensor convolution_transpose3d_npu(
   // construct the output tensor of the NPU
   at::Tensor result =
       OpPreparation::ApplyTensorWithFormat(input, outputSize, ACL_FORMAT_NDC1HWC0);
-
   // calculate the output result of the NPU
   convolution_transpose3d_out_npu_nocheck(
       result, input, weight, bias, padding, output_padding, stride, dilation, groups);

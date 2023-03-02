@@ -61,8 +61,8 @@ at::Tensor& upsample_bicubic2d_backward_out_nocheck(
 
   OpCommand cmd;
   cmd.Name("ResizeGradD")
-      .Input(grad_output)
-      .Output(grad_input)
+      .Input(grad_output, "grads", ACL_FORMAT_NCHW)
+      .Output(grad_input, "y", ACL_FORMAT_NCHW)
       .Attr("scales", scales)
       .Attr("roi", roi)
       .Attr("original_size", input_size)
@@ -91,7 +91,7 @@ at::Tensor& NPUNativeFunctions::upsample_bicubic2d_backward_out(
   OpPreparation::CheckOut(
       {grad_output},
       grad_input,
-      CalcuOpUtil::get_tensor_npu_format(grad_output),
+      CalcuOpUtil::GetTensorNpuFormat(grad_output),
       grad_output.scalar_type(),
       outputSize);
   
@@ -116,7 +116,7 @@ at::Tensor NPUNativeFunctions::upsample_bicubic2d_backward(
   // construct the output tensor of the NPU
   auto outputSize = upsample_bicubic2d_backward_npu_output_size(input_size);
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-      outputSize, grad_output.options(), CalcuOpUtil::get_tensor_npu_format(grad_output));
+      outputSize, grad_output.options(), CalcuOpUtil::GetTensorNpuFormat(grad_output));
   // calculate the output result of the NPU
   return upsample_bicubic2d_backward_out_nocheck(grad_output, output_size, input_size, align_corners, scales_h, scales_w, result);
 }
@@ -127,13 +127,13 @@ at::Tensor NPUNativeFunctions::upsample_bicubic2d_backward(
     at::IntArrayRef input_size, 
     bool align_corners, 
     c10::optional<at::ArrayRef<double>> scale_factors) {
-  auto osize = CalcuOpUtil::compute_output_size(input_size, output_size, scale_factors);
-  auto scales_h = CalcuOpUtil::get_scale_value(scale_factors, 0);
-  auto scales_w = CalcuOpUtil::get_scale_value(scale_factors, 1);
+  auto osize = CalcuOpUtil::ComputeOutputSize(input_size, output_size, scale_factors);
+  auto scales_h = CalcuOpUtil::GetScaleValue(scale_factors, 0);
+  auto scales_w = CalcuOpUtil::GetScaleValue(scale_factors, 1);
   // construct the output tensor of the NPU
   auto outputSize = upsample_bicubic2d_backward_npu_output_size(input_size);
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-      outputSize, grad_output.options(), CalcuOpUtil::get_tensor_npu_format(grad_output));
+      outputSize, grad_output.options(), CalcuOpUtil::GetTensorNpuFormat(grad_output));
   // calculate the output result of the NPU
   return upsample_bicubic2d_backward_out_nocheck(grad_output, osize, input_size, align_corners, scales_h, scales_w, result);
 }

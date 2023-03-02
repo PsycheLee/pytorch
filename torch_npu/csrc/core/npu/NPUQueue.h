@@ -16,11 +16,6 @@ struct sring_idx {
   volatile unsigned int idx = 0;
 };
 
-enum RepoRole {
-  WRITER = 0,
-  READER = 1,
-};
-
 enum RepoStatus {
   INIT = 0,
   RUN = 1,
@@ -95,9 +90,10 @@ private:
   void ReleaseResource();
   inline bool IsEmptyQueue() {return read_idx.idx == write_idx.idx;};
   bool IsFullQueue() const;
-  void EnableInterrupt(RepoRole role);
-  void DisableInterrupt(RepoRole role);
-  bool NeedNotify(RepoRole role) const;
+  void SetWriteWorking(bool isWorking) {write_idx.working = isWorking;};
+  void SetReadWorking(bool isWorking) {read_idx.working = isWorking;};
+  bool IsWriteWorking() const {return write_idx.working;};
+  bool IsReadWorking() const {return read_idx.working;};
   bool WriteQueue(void* cur_paras);
   bool ReadQueue();
 
@@ -123,8 +119,8 @@ private:
   ReleaseQueue releaseQueue;
 };
 
-using ACL_EXEC_FUNC     = std::function<int(void*, uint32_t)>;
-using ACL_COPY_FUNC     = std::function<void(void*, void*, uint32_t)>;
+using ACL_EXEC_FUNC     = std::function<int(void*)>;
+using ACL_COPY_FUNC     = std::function<void(void*, void*)>;
 using ACL_RELEASE_FUNC  = std::function<void(void*, ReleaseQueue&)>;
 using ACL_NEW_FUNC      = std::function<void*(int, int&)>;
 using ACL_DELETE_FUNC   = std::function<void(void*)>;

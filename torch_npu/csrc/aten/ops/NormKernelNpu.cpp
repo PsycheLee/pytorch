@@ -23,7 +23,7 @@ namespace native {
 
 int64_t calculate_p(c10::optional<at::Scalar> p) {
   if (p.has_value()) {
-    float val = CalcuOpUtil::get_scalar_float_value(p.value());
+    float val = CalcuOpUtil::GetScalarFloatValue(p.value());
     if (val == INFINITY) {
       return static_cast<int64_t>(INT_MAX); // p = inf
     } else if (val == -INFINITY) {
@@ -46,7 +46,7 @@ at::Tensor &norm_out_npu_nocheck(
     at::ScalarType dtype) {
   at::Tensor fp32Self(self);
   if (self.scalar_type() != at::ScalarType::Float) {
-    fp32Self = fp32Self.to(at::ScalarType::Float);
+    fp32Self = NPUNativeFunctions::npu_dtype_cast(fp32Self, at::ScalarType::Float);
   }
   auto outputSize = reduce_ops_npu_output_size(fp32Self, dim, keepdim);
   if (outputSize.empty()){
@@ -74,7 +74,7 @@ at::Tensor &norm_out_npu_nocheck(
       .Run();
   // trans dtype for output
   if (result.scalar_type() != dtype) {
-    result = result.to(dtype);
+    result = NPUNativeFunctions::npu_dtype_cast(result, dtype);
   }
   // until now, can not support resize shape of out correctly,
   // so the shape of out must be equal to outputSize
@@ -85,7 +85,7 @@ at::Tensor &norm_out_npu_nocheck(
 // norm.out
 at::Tensor &NPUNativeFunctions::norm_out(
     const at::Tensor &self,
-    c10::optional<at::Scalar> p,
+    const c10::optional<at::Scalar>& p,
     at::IntArrayRef dim,
     bool keepdim,
     at::Tensor &out) {
@@ -103,7 +103,7 @@ at::Tensor &NPUNativeFunctions::norm_out(
 // norm.dtype_out
 at::Tensor &NPUNativeFunctions::norm_out(
     const at::Tensor &self,
-    c10::optional<at::Scalar> p,
+    const c10::optional<at::Scalar> &p,
     at::IntArrayRef dim,
     bool keepdim,
     at::ScalarType dtype,
@@ -122,7 +122,7 @@ at::Tensor &NPUNativeFunctions::norm_out(
 // norm.ScalarOpt_dim_dtype
 at::Tensor NPUNativeFunctions::norm(
     const at::Tensor &self,
-    c10::optional<at::Scalar> p,
+    const c10::optional<at::Scalar>& p,
     at::IntArrayRef dim,
     bool keepdim,
     at::ScalarType dtype)
@@ -136,7 +136,7 @@ at::Tensor NPUNativeFunctions::norm(
 // norm.ScalarOpt_dtype
 at::Tensor NPUNativeFunctions::norm(
     const at::Tensor &self,
-    c10::optional<at::Scalar> p,
+    const c10::optional<at::Scalar>& p,
     at::ScalarType dtype)
 {
   return NPUNativeFunctions::norm(self, p, {}, false, dtype);
@@ -145,7 +145,7 @@ at::Tensor NPUNativeFunctions::norm(
 // norm.Scalar
 at::Tensor NPUNativeFunctions::norm(
     const at::Tensor &self,
-    at::Scalar p)
+    const at::Scalar &p)
 {
   return NPUNativeFunctions::norm(self, p, {}, false, self.scalar_type());
 }
@@ -153,7 +153,7 @@ at::Tensor NPUNativeFunctions::norm(
 // norm.ScalarOpt_dim
 at::Tensor NPUNativeFunctions::norm(
     const at::Tensor &self,
-    c10::optional<at::Scalar> p,
+    const c10::optional<at::Scalar>& p,
     at::IntArrayRef dim,
     bool keepdim)
 {

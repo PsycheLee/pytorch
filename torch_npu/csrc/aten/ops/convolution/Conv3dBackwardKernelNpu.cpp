@@ -38,9 +38,9 @@ at::Tensor conv3d_backward_inputmask(at::Tensor &gradInput, const at::Tensor &in
   OpCommand cmd;
   cmd.Name("Conv3DBackpropInput")
     .Input(inputSize, at::kInt)
-    .Input(weightCast)
-    .Input(grad)
-    .Output(gradInput)
+    .Input(weightCast, "filter", ACL_FORMAT_NCDHW)
+    .Input(grad, "out_backprop", ACL_FORMAT_NCDHW)
+    .Output(gradInput, "y", ACL_FORMAT_NCDHW)
     .Attr("strides", stridesSize)
     .Attr("pads", paddings)
     .Attr("dilations", dilations)
@@ -62,10 +62,10 @@ at::Tensor conv3d_backward_weightmask(at::Tensor &gradWeight, const at::Tensor &
 
   OpCommand cmd;
   cmd.Name("Conv3DBackpropFilter")
-    .Input(input)
+    .Input(input, "x", ACL_FORMAT_NCDHW)
     .Input(inputSize, at::kInt)
-    .Input(grad)
-    .Output(gradWeight)
+    .Input(grad, "out_backprop", ACL_FORMAT_NCDHW)
+    .Output(gradWeight, "y", ACL_FORMAT_NCDHW)
     .Attr("strides", stridesSize)
     .Attr("pads", paddings)
     .Attr("dilations", dilations)
@@ -82,13 +82,11 @@ at::Tensor conv3d_backward_biasmask(at::Tensor &gradBias, const at::Tensor &inpu
     at::IntArrayRef dilation, int64_t groups) {
   // constructs the input and output NPUTensorDesc
   if (input.numel() == input.size(0) * input.size(1) * input.size(2)) {
-    at::Tensor gradView =
-        grad.contiguous().view({grad.size(0), grad.size(1), grad.size(2)});
-    at::sum_out(gradBias, gradView, c10::SmallVector<int64_t, N>{0});
+    at::Tensor gradView = grad.contiguous().view({grad.size(0), grad.size(1), grad.size(2)});
+    NPUNativeFunctions::sum_out(gradView, c10::SmallVector<int64_t, N>{0}, false, gradView.scalar_type(), gradBias);
   } else {
-    at::Tensor gradView =
-        grad.contiguous().view({grad.size(0), grad.size(1), grad.size(2), -1});
-    at::sum_out(gradBias, gradView, c10::SmallVector<int64_t, N>{0, 2, 3});
+    at::Tensor gradView = grad.contiguous().view({grad.size(0), grad.size(1), grad.size(2), -1});
+    NPUNativeFunctions::sum_out(gradView, c10::SmallVector<int64_t, N>{0, 2, 3}, false, gradView.scalar_type(), gradBias);
   }
 
   return gradBias;
@@ -117,7 +115,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_conv3d_backwar
   if (grad_input_mask[1]) {
     // format should be FRACTAL_Z_3D
     gradWeight = OpPreparation::ApplyTensorWithFormat(
-        weight.sizes(), weight.options().dtype(at::kFloat), ACL_FRACTAL_Z_3D);
+        weight.sizes(), weight.options().dtype(at::kFloat), CalcuOpUtil::GetTensorNpuFormat(weight));
 
     conv3d_backward_weightmask(
         gradWeight, input, grad, weight, stride, padding, dilation, groups);

@@ -2,33 +2,19 @@
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
 
+#ifndef BUILD_LIBTORCH
 #include <Python.h>
+#endif
 
+#include <unistd.h>
+#include <sys/time.h>
 #include <sys/eventfd.h>
 #include <sys/prctl.h>
 #include <third_party/acl/inc/acl/acl_rt.h>
 
-#ifdef OPEN_QUEUE_DEBUG
-#define QUEUE_DEBUG(fmt, ...)                                      \
-  do {                                                             \
-    printf("[%s:%d]" fmt "\n", __func__, __LINE__, ##__VA_ARGS__); \
-  } while (0)
-#else
-#define QUEUE_DEBUG(fmt, ...)
-#endif
-
-#ifdef OPEN_QUEUE_COUT
-#define QUEUE_COUT(fmt, ...)                                       \
-  do {                                                             \
-    printf("[%s:%d]" fmt "\n", __func__, __LINE__, ##__VA_ARGS__); \
-  } while (0)
-#else
-#define QUEUE_COUT(fmt, ...)
-#endif
-
 namespace c10_npu {
 
-constexpr int32_t MAX_JUDGE_NUM = 1000000;
+struct timeval delay = {0, 1};
 
 namespace {
 
@@ -64,16 +50,16 @@ public:
     this->deleteFunc = func;
   }
 
-  int Call(void* head, int offset, uint32_t queueLen) {
+  int Call(void* head, int offset) {
     TORCH_CHECK(this->execFunc, "Failed to find execution function.");
     auto dstPtr = (uint8_t*)head + sizePerParams * offset;
-    return this->execFunc(dstPtr, queueLen);
+    return this->execFunc(dstPtr);
   }
 
-  void Copy(void* dstHead, int offset, void* src, uint32_t queueLen) {
+  void Copy(void* dstHead, int offset, void* src) {
     TORCH_CHECK(this->copyFunc, "Failed to find copy function.");
     auto dstPtr = (uint8_t*)dstHead + sizePerParams * offset;
-    return this->copyFunc(dstPtr, src, queueLen);
+    return this->copyFunc(dstPtr, src);
   }
 
   void Release(void* head, int offset, ReleaseQueue& releaseQueue) {
@@ -155,7 +141,7 @@ static constexpr size_t kQueueCapacity = 4096;
 
 RepoStatus Repository::GetStatus() const {
   if (initialized == false) {
-    NPU_LOGE("Task queue is not initialized, shouldn't call GetStatus(). !!");
+    ASCEND_LOGE("Task queue is not initialized, shouldn't call GetStatus(). !!");
   }
 
   return repo_status.load();
@@ -163,7 +149,7 @@ RepoStatus Repository::GetStatus() const {
 
 void Repository::SetStatus(RepoStatus desired) {
   if (initialized == false) {
-    NPU_LOGE("Task queue is not initialized, shouldn't call SetStatus(). !!");
+    ASCEND_LOGE("Task queue is not initialized, shouldn't call SetStatus(). !!");
     return;
   }
 
@@ -172,8 +158,7 @@ void Repository::SetStatus(RepoStatus desired) {
 
 void Repository::ChangeStatus(RepoStatus expected, RepoStatus desired) {
   if (initialized == false) {
-    NPU_LOGE(
-        "Task queue is not initialized, shouldn't call ChangeStatus(). !!");
+    ASCEND_LOGE("Task queue is not initialized, shouldn't call ChangeStatus(). !!");
     return;
   }
 
@@ -182,10 +167,22 @@ void Repository::ChangeStatus(RepoStatus expected, RepoStatus desired) {
 
 NPUStatus Repository::MakeSureQueueEmpty() {
   if (initialized == false) {
-    NPU_LOGE(
-        "Task queue is not initialized, shouldn't call MakeSureQueueEmpty(). !!");
+    ASCEND_LOGE("Task queue is not initialized, shouldn't call MakeSureQueueEmpty(). !!");
     return FAILED;
   }
+
+  // While waiting for ACL thread to launch tasks,
+  // the current thread should not hold GIL.
+  // When the operator compilation is triggered in the ACL thread,
+  // the TE module attempts to obtain the GIL.
+  // If the current thread does not release the GIL, a deadlock will
+  // occur.
+#ifndef BUILD_LIBTORCH
+  PyThreadState *gilState = nullptr;
+  if(PyGILState_Check()) {
+    gilState = PyEval_SaveThread();
+  }
+#endif
 
   if (consumer.joinable()) {
     ssize_t s;
@@ -195,94 +192,63 @@ NPUStatus Repository::MakeSureQueueEmpty() {
       need_empty = true;
       __sync_synchronize();
       if (!IsEmptyQueue()) { // double-check, very important idea
-        // While waiting for ACL thread to launch tasks,
-        // the current thread should not hold GIL.
-        // When the operator compilation is triggered in the ACL thread,
-        // the TE module attempts to obtain the GIL.
-        // If the current thread does not release the GIL, a deadlock will
-        // occur.
-        if (PyGILState_Check()) {
-          Py_BEGIN_ALLOW_THREADS s = eventfd_read(efd_empty, &u);
-          Py_END_ALLOW_THREADS
-        } else {
-          s = eventfd_read(efd_empty, &u);
-        }
+        s = eventfd_read(efd_empty, &u);
         if (s != 0) {
           if (errno == EINTR) {
-            QUEUE_DEBUG("EINTR occurs on the eventfd_read");
             continue;
           }
-          NPU_LOGE("eventfd_read failed. s=%zd, errno=%s.", s, strerror(errno));
+          ASCEND_LOGE("eventfd_read failed. s=%zd, errno=%s.", s, strerror(errno));
+#ifndef BUILD_LIBTORCH
+          // Get the GIL
+          if(gilState) {
+            PyEval_RestoreThread(gilState);
+          }
+#endif
           return INTERNEL_ERROR;
         }
-        QUEUE_DEBUG("waiting ok, queue is empty now");
       }
     }
     need_empty = false;
-    QUEUE_DEBUG(
-        "MakeSureQueueEmpty success, now write_idx=%d, read_idx=%d",
-        write_idx.idx,
-        read_idx.idx);
   }
+
+#ifndef BUILD_LIBTORCH
+  // Get the GIL
+  if(gilState) {
+    PyEval_RestoreThread(gilState);
+  }
+#endif
+
   return SUCCESS;
-}
-
-void Repository::EnableInterrupt(RepoRole role) {
-  if (role == RepoRole::READER) {
-    read_idx.working = false;
-  } else {
-    write_idx.working = false;
-  }
-}
-
-void Repository::DisableInterrupt(RepoRole role) {
-  if (role == RepoRole::READER) {
-    read_idx.working = true;
-  } else {
-    write_idx.working = true;
-  }
-}
-
-bool Repository::NeedNotify(RepoRole role) const {
-  bool working =
-      (role == RepoRole::READER) ? read_idx.working : write_idx.working;
-  return !working;
 }
 
 bool Repository::WriteQueue(void* cur_paras) {
   std::lock_guard<std::mutex> lock(mu_enqueue);
-  QUEUE_DEBUG("write_idx=%d, read_idx=%d", write_idx.idx, read_idx.idx);
   if (IsFullQueue()) {
-    QUEUE_DEBUG("queue is full");
     return false;
   }
 
-  uint32_t queueLen = (write_idx.idx - read_idx.idx + kQueueCapacity) % kQueueCapacity;
-  manager().Copy(datas, write_idx.idx, cur_paras, queueLen);
+  __sync_synchronize();
+  manager().Copy(datas, write_idx.idx, cur_paras);
   __sync_synchronize();
 
-  write_idx.idx = (write_idx.idx + 1) % kQueueCapacity;
+  write_idx.idx = (write_idx.idx + 1) & (kQueueCapacity - 1);
   return true;
 }
 
 bool Repository::ReadQueue() {
-  QUEUE_DEBUG("write_idx=%d, read_idx=%d", write_idx.idx, read_idx.idx);
   if (IsEmptyQueue()) {
-    QUEUE_DEBUG("queue is empty");
     return false;
   }
 
-  uint32_t queueLen = (write_idx.idx - read_idx.idx + kQueueCapacity) % kQueueCapacity;
-  auto ret = manager().Call(datas, read_idx.idx, queueLen);
+  __sync_synchronize();
+  auto ret = manager().Call(datas, read_idx.idx);
 
   if (ret != 0) {
+    ASCEND_LOGE("---Thread---%llu: device = %d, write_idx = %u, read_idx = %u, status = %d, ret = %d",
+                std::this_thread::get_id(), device_idx, write_idx.idx, read_idx.idx, GetStatus(), ret);
     while (!IsEmptyQueue()) { // ignore other tasks
-      std::cout << "---Thread---" << std::this_thread::get_id()
-              << ": device=" << device_idx << ", write_idx=" << write_idx.idx
-              << ", read_idx=" << read_idx.idx << ", status=" << GetStatus()
-              << ", ret = " << ret << std::endl;
       manager().Release(datas, read_idx.idx, releaseQueue);
-      read_idx.idx = (read_idx.idx + 1) % kQueueCapacity;
+      read_idx.idx = (read_idx.idx + 1) & (kQueueCapacity - 1);
     }
     ReleaseResource();
     std::stringstream msg;
@@ -293,32 +259,32 @@ bool Repository::ReadQueue() {
   manager().Release(datas, read_idx.idx, releaseQueue);
   __sync_synchronize();
 
-  read_idx.idx = (read_idx.idx + 1) % kQueueCapacity;
-  QUEUE_DEBUG("read success, now read of repo is %d", read_idx.idx);
+  read_idx.idx = (read_idx.idx + 1) & (kQueueCapacity - 1);
 
   return true;
 }
 
 void Repository::Enqueue(void* cur_paras) {
   if (initialized == false) {
-    NPU_LOGE("Task queue is not initialized, shouldn't call Enqueue(). !!");
+    ASCEND_LOGE("Task queue is not initialized, shouldn't call Enqueue(). !!");
     return;
   }
   if (GetStatus() != RUN && GetStatus() != INIT) {
-    NPU_LOGE("Task queue thread is exit, cann't call Enqueue(). !!");
+    ASCEND_LOGE("Task queue thread is exit, cann't call Enqueue(). !!");
     return;
   }
   bool ret = false;
   ssize_t s;
   uint64_t u = 1;
 
-  DisableInterrupt(RepoRole::WRITER);
+  SetWriteWorking(true);
   while (ret == false) {
     ret = WriteQueue(cur_paras);
     if (ret == false) {
-      EnableInterrupt(RepoRole::WRITER);
+      SetWriteWorking(false);
       __sync_synchronize();
       if (IsFullQueue()) {
+#ifndef BUILD_LIBTORCH
         // double check the current thread hold a Gil lock
         if (PyGILState_Check()) {
           Py_BEGIN_ALLOW_THREADS s = eventfd_read(efd_write, &u);
@@ -326,40 +292,39 @@ void Repository::Enqueue(void* cur_paras) {
         } else {
           s = eventfd_read(efd_write, &u);
         }
+#else
+        s = eventfd_read(efd_write, &u);
+#endif
         if (s != 0) {
           if (errno == EINTR) {
-            QUEUE_DEBUG("EINTR occurs on the eventfd_read");
             continue;
           }
-          NPU_LOGE("waiting queue not full failed. s=%zd, errno=%s.", s, strerror(errno));
+          ASCEND_LOGE("waiting dequeue failed. s=%zd, errno=%s.", s, strerror(errno));
           return;
         }
-        DisableInterrupt(RepoRole::WRITER);
-        QUEUE_DEBUG("waiting ok, queue isn't full now");
+        SetWriteWorking(true);
       }
       continue;
     }
     __sync_synchronize();
-    while (NeedNotify(RepoRole::READER)) {
-      QUEUE_DEBUG("need notify consumer");
+    while (!IsReadWorking()) {
       s = eventfd_write(efd_read, u);
       if (s != 0) {
         if (errno == EINTR) {
-          QUEUE_DEBUG("EINTR occurs on the eventfd_write");
           continue;
         }
-        NPU_LOGE("notify consumer failed!! s=%zd, errno=%s", s, strerror(errno));
+        ASCEND_LOGE("notify consumer failed!! s=%zd, errno=%s", s, strerror(errno));
         return;
       }
       break;
     }
   }
-  EnableInterrupt(RepoRole::WRITER);
+  SetWriteWorking(false);
 }
 
 void Repository::Dequeue() {
   if (initialized == false) {
-    NPU_LOGE("Task queue is not initialized, shouldn't call Dequeue(). !!");
+    ASCEND_LOGE("Task queue is not initialized, shouldn't call Dequeue(). !!");
     return;
   }
 
@@ -368,7 +333,7 @@ void Repository::Dequeue() {
   ssize_t s;
   uint64_t u = 1;
 
-  DisableInterrupt(RepoRole::READER);
+  SetReadWorking(true);
   while (ret == false && GetStatus() != RepoStatus::CAN_EXIT) {
     ret = ReadQueue();
     if (ret == false) {
@@ -376,33 +341,19 @@ void Repository::Dequeue() {
         ChangeStatus(NEED_EXIT, CAN_EXIT);
         break;
       }
-      // reduce system wait time
-      bool emptyFlag = true;
-      for (int i = 0; i < MAX_JUDGE_NUM; ++i) {
-        if (IsEmptyQueue()) {
-          continue;
-        } else {
-          emptyFlag = false;
-          break;
-        }
-      }
 
-      if (emptyFlag) {
-        EnableInterrupt(RepoRole::READER);
-        __sync_synchronize();
-        if (IsEmptyQueue()) {
-          s = eventfd_read(efd_read, &u);
-          if (s != 0) {
-            if (errno == EINTR) {
-              QUEUE_DEBUG("EINTR occurs on the eventfd_read");
-              continue;
-            }
-            NPU_LOGE("waiting queue not empty failed. s=%zd, errno=%s.", s, strerror(errno));
-            return;
+      SetReadWorking(false);
+      __sync_synchronize();
+      if (IsEmptyQueue()) {
+        s = eventfd_read(efd_read, &u);
+        if (s != 0) {
+          if (errno == EINTR) {
+            continue;
           }
-          DisableInterrupt(RepoRole::READER);
-          QUEUE_DEBUG("waiting ok, queue isn't empty now");
+          ASCEND_LOGE("waiting enqueue failed. s=%zd, errno=%s.", s, strerror(errno));
+          return;
         }
+        SetReadWorking(true);
       }
       continue;
     }
@@ -410,34 +361,30 @@ void Repository::Dequeue() {
     notify_empty = need_empty &&
         IsEmptyQueue(); // need_empty && (ret == false || IsEmptyQueue());
     while (notify_empty) {
-      QUEUE_DEBUG("need notify make_sure");
       s = eventfd_write(efd_empty, u);
       if (s != 0) {
         if (errno == EINTR) {
-          QUEUE_DEBUG("EINTR occurs on the eventfd_write");
           continue;
         }
-        NPU_LOGE("notify make_sure failed. s=%zd, errno=%s.", s, strerror(errno));
+        ASCEND_LOGE("notify make_sure failed. s=%zd, errno=%s.", s, strerror(errno));
         return;
       }
       break;
     }
     __sync_synchronize();
-    while (NeedNotify(RepoRole::WRITER)) {
-      QUEUE_DEBUG("need notify producer");
+    while (!IsWriteWorking()) {
       s = eventfd_write(efd_write, u);
       if (s != 0) {
         if (errno == EINTR) {
-          QUEUE_DEBUG("EINTR occurs on the eventfd_write");
           continue;
         }
-        NPU_LOGE("notify producer failed. s=%zd, errno=%s.", s, strerror(errno));
+        ASCEND_LOGE("notify producer failed. s=%zd, errno=%s.", s, strerror(errno));
         return;
       }
       break;
     }
   }
-  EnableInterrupt(RepoRole::READER);
+  SetReadWorking(false);
 }
 
 void Repository::ReleaseResource() {
@@ -458,35 +405,18 @@ void Repository::ReleaseResource() {
 
 Repository::~Repository() {
   if (initialized) {
-    struct timeval tv;
-    gettimeofday(&tv, NULL);
-    QUEUE_COUT(
-        "%ds %dms %dus <-- device %d FinishRepo start.",
-        (int)(tv.tv_sec),
-        (int)(tv.tv_usec / 1000),
-        (int)(tv.tv_usec % 1000),
-        (int)device_idx);
     if (consumer.joinable()) {
       SetStatus(NEED_EXIT);
       (void)eventfd_write(efd_read, 1); // escape wait
-      QUEUE_DEBUG("acl escape wait.");
       consumer.join();
-      QUEUE_DEBUG("acl end, now we destruct.");
     }
-    gettimeofday(&tv, NULL);
-    QUEUE_COUT(
-        "%ds %dms %dus <-- device %d FinishRepo start.",
-        (int)(tv.tv_sec),
-        (int)(tv.tv_usec / 1000),
-        (int)(tv.tv_usec % 1000),
-        (int)device_idx);
     eventfd_write(efd_empty, 1);
     ReleaseResource();
   }
 }
 
 bool Repository::IsFullQueue() const {
-  return ((write_idx.idx + 1) % kQueueCapacity) == read_idx.idx;
+  return ((write_idx.idx + 1) & (kQueueCapacity - 1)) == read_idx.idx;
 }
 
 bool Repository::CheckInit() const {
@@ -495,14 +425,13 @@ bool Repository::CheckInit() const {
 
 void StartConsume(Repository* repo, c10::DeviceIndex device_id) {
   if (prctl(PR_SET_NAME, ("ACL_thread")) != 0) {
-    std::cout << "set thread name failed!" << std::endl;
+    ASCEND_LOGE("set thread name failed!");
   }
 
   aclError ret = aclrtSetDevice(device_id);
   if (ret != 0) {
     C10_NPU_SHOW_ERR_MSG();
-    std::cout << "***Thread*" << std::this_thread::get_id() << ": set device ("
-              << device_id << "): ret = " << ret << std::endl;
+    ASCEND_LOGE("***Thread*%d: set device (%d): ret = %d", std::this_thread::get_id(), device_id, ret);
   }
 
   while (repo->GetStatus() != RepoStatus::CAN_EXIT) {
@@ -512,16 +441,9 @@ void StartConsume(Repository* repo, c10::DeviceIndex device_id) {
 }
 
 void Repository::InitRepo(c10::DeviceIndex device_id) {
-  struct timeval tv;
-  gettimeofday(&tv, NULL);
-  QUEUE_COUT(
-      "%ds %dms %dus <--InitRepo start.",
-      (int)(tv.tv_sec),
-      (int)(tv.tv_usec / 1000),
-      (int)(tv.tv_usec % 1000));
-
   if (datas == nullptr) {
     datas = manager().Init(kQueueCapacity);
+    ASCEND_LOGI("TaskQueue is enable");
   }
 
   efd_read = eventfd(0, 0);
@@ -541,20 +463,19 @@ static constexpr size_t kReleaseQueueCapacity = 8192;
 bool ReleaseQueue::WriteToReleaseQueue(void* cur_paras)
 {
   if (IsFullQueue()) {
-    QUEUE_DEBUG("Release queue is full");
     return false;
   }
-
+  __sync_synchronize();
   releaseManager().CopyRealseParam(datas, write_idx.idx, cur_paras);
 
   __sync_synchronize();
-  write_idx.idx = (write_idx.idx + 1) % kReleaseQueueCapacity;
+  write_idx.idx = (write_idx.idx + 1) & (kReleaseQueueCapacity - 1);
   return true;
 }
 
 void ReleaseQueue::PushToReleaseQueue(void* cur_paras) {
   if (initialized == false) {
-    NPU_LOGE("Release queue is not initialized, shouldn't call PushToReleaseQueue(). !!");
+    ASCEND_LOGE("Release queue is not initialized, shouldn't call PushToReleaseQueue(). !!");
     return;
   }
 
@@ -569,21 +490,21 @@ void ReleaseQueue::PushToReleaseQueue(void* cur_paras) {
 
 bool ReleaseQueue::ReadFromReleaseQueue() {
   if (IsEmptyQueue()) {
-    QUEUE_DEBUG("Release queue is empty");
     return false;
   }
 
+  __sync_synchronize();
   releaseManager().ReleaseParam(datas, read_idx.idx);
 
   __sync_synchronize();
-  read_idx.idx = (read_idx.idx + 1) % kReleaseQueueCapacity;
+  read_idx.idx = (read_idx.idx + 1) & (kReleaseQueueCapacity - 1);
 
   return true;
 }
 
 void ReleaseQueue::PopFromReleaseQueue() {
   if (initialized == false) {
-    NPU_LOGE("Release queue is not initialized, shouldn't call PopFromReleaseQueue(). !!");
+    ASCEND_LOGE("Release queue is not initialized, shouldn't call PopFromReleaseQueue(). !!");
     return;
   }
 
@@ -595,14 +516,15 @@ void ReleaseQueue::PopFromReleaseQueue() {
         ChangeStatus(NEED_EXIT, CAN_EXIT);
         break;
       }
-      usleep(2);
+      delay.tv_usec = 1;
+      select(0, nullptr, nullptr, nullptr, &delay);
     }
   }
 }
 
 void StartRelease(ReleaseQueue* releaseQue) {
   if (prctl(PR_SET_NAME, ("Release_thread")) != 0) {
-    std::cout << "set thread name failed!" << std::endl;
+    ASCEND_LOGE("set thread name failed!");
   }
 
   while (releaseQue->GetStatus() != RepoStatus::CAN_EXIT) {
@@ -638,7 +560,7 @@ bool ReleaseQueue::IsFullQueue() const {
 
 RepoStatus ReleaseQueue::GetStatus() const {
   if (initialized == false) {
-    NPU_LOGE("Release queue is not initialized, shouldn't call GetStatus(). !!");
+    ASCEND_LOGE("Release queue is not initialized, shouldn't call GetStatus(). !!");
   }
 
   return repo_status.load();
@@ -646,7 +568,7 @@ RepoStatus ReleaseQueue::GetStatus() const {
 
 void ReleaseQueue::SetStatus(RepoStatus desired) {
   if (initialized == false) {
-    NPU_LOGE("Release queue is not initialized, shouldn't call SetStatus(). !!");
+    ASCEND_LOGE("Release queue is not initialized, shouldn't call SetStatus(). !!");
     return;
   }
 
@@ -655,7 +577,7 @@ void ReleaseQueue::SetStatus(RepoStatus desired) {
 
 void ReleaseQueue::ChangeStatus(RepoStatus expected, RepoStatus desired) {
   if (initialized == false) {
-    NPU_LOGE("Release queue is not initialized, shouldn't call ChangeStatus(). !!");
+    ASCEND_LOGE("Release queue is not initialized, shouldn't call ChangeStatus(). !!");
     return;
   }
 

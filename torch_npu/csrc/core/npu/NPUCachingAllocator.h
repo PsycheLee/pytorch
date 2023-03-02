@@ -70,7 +70,7 @@ enum struct StatType : uint64_t {
 
 typedef std::array<Stat, static_cast<size_t>(StatType::NUM_TYPES)> StatArray;
 // Struct containing memory allocator summary statistics for a device.
-struct DeviceStats_ {
+struct DeviceStats {
   // COUNT: allocations requested by client code
   StatArray allocation;
   // COUNT: number of allocated segments from npuMalloc().
@@ -119,24 +119,17 @@ void* raw_alloc(size_t nbytes);
 void* raw_alloc_with_stream(size_t nbytes, aclrtStream stream);
 void raw_delete(void* ptr);
 
-std::tuple<c10::DataPtr, c10::DataPtr> allocate_adjacent(size_t size1, size_t size2);
-
 c10::Allocator* get();
+void init();
+void setMemoryFraction(double fraction, int device);
 void emptyCache();
 void cacheInfo(int dev_id, size_t* cachedAndFree, size_t* largestBlock);
 void* getBaseAllocation(void* ptr, size_t* size);
 void recordStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream);
-DeviceStats_ getDeviceStats(int device);
+DeviceStats getDeviceStats(int device);
 void resetAccumulatedStats(int device);
 void resetPeakStats(int device);
 std::vector<SegmentInfo> snapshot();
-
-uint64_t currentMemoryAllocated(int device);
-uint64_t maxMemoryAllocated(int device);
-void resetMaxMemoryAllocated(int device);
-uint64_t currentMemoryCached(int device);
-uint64_t maxMemoryCached(int device);
-void resetMaxMemoryCached(int device);
 
 std::mutex* getFreeMutex();
 

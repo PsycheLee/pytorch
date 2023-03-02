@@ -23,8 +23,8 @@ at::Tensor& bitwise_xor_out_npu_nocheck(
     const at::Tensor& self,
     const at::Scalar other) {
   // executing the NPU operator
-  at::Tensor selfInput = (self.dtype() == at::ScalarType::Bool) ? self.to(at::ScalarType::Int) : self;
-  result = (result.dtype() == at::ScalarType::Bool) ? result.to(at::ScalarType::Int) : result;
+  at::Tensor selfInput = (self.dtype() == at::ScalarType::Bool) ? NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Int) : self;
+  result = (result.dtype() == at::ScalarType::Bool) ? NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Int) : result;
 
   OpCommand cmd;
   cmd.Name("BitwiseXor")
@@ -33,12 +33,12 @@ at::Tensor& bitwise_xor_out_npu_nocheck(
       .Output(result)
       .Run();
 
-  return (result = (self.dtype() == at::ScalarType::Bool) ? result.to(at::ScalarType::Bool) : result);
+  return (result = (self.dtype() == at::ScalarType::Bool) ? NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Bool) : result);
 }
 
 at::Tensor& NPUNativeFunctions::bitwise_xor_out(
     const at::Tensor& self,
-    const at::Scalar other,
+    const at::Scalar& other,
     at::Tensor& result) {
   OpPreparation::CheckOut(
       {self},
@@ -56,9 +56,9 @@ at::Tensor& bitwise_xor_out_npu_nocheck(
     const at::Tensor& other) {
   auto unified_result = OpPreparation::binary_op_check(result, self, other, true);
 
-  at::Tensor selfInput  = (self.dtype() == at::ScalarType::Bool) ? self.to(at::ScalarType::Int) : self;
-  at::Tensor otherInput = (other.dtype() == at::ScalarType::Bool) ? other.to(at::ScalarType::Int) : other;
-  result = (result.dtype() == at::ScalarType::Bool) ? result.to(at::ScalarType::Int) : result;
+  at::Tensor selfInput  = (self.dtype() == at::ScalarType::Bool) ? NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Int) : self;
+  at::Tensor otherInput = (other.dtype() == at::ScalarType::Bool) ? NPUNativeFunctions::npu_dtype_cast(other, at::ScalarType::Int) : other;
+  result = (result.dtype() == at::ScalarType::Bool) ? NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Int) : result;
 
   if (otherInput.dim() == 0 && !at_npu::key::isDeviceTensor(otherInput)) {
     NPUNativeFunctions::bitwise_xor_out(selfInput, otherInput.item(), result);
@@ -75,14 +75,14 @@ at::Tensor& bitwise_xor_out_npu_nocheck(
         .Run();
   }
 
-  return (result = (self.dtype() == at::ScalarType::Bool) ? result.to(at::ScalarType::Bool) : result);
+  return (result = (self.dtype() == at::ScalarType::Bool) ? NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Bool) : result);
 }
 
 at::Tensor& NPUNativeFunctions::bitwise_xor_out(
     const at::Tensor& self,
     const at::Tensor& other,
     at::Tensor& result) {
-  bool isSelfWrapped = CalcuOpUtil::is_scalar_wrapped_to_tensor(self);
+  bool isSelfWrapped = CalcuOpUtil::IsScalarWrappedToTensor(self);
 
   at::Tensor outputTensor;
   if (not isSelfWrapped) {
@@ -96,7 +96,7 @@ at::Tensor& NPUNativeFunctions::bitwise_xor_out(
   OpPreparation::CheckOut(
       {self},
       result,
-      CalcuOpUtil::get_tensor_npu_format(outputTensor),
+      CalcuOpUtil::GetTensorNpuFormat(outputTensor),
       outputTensor.scalar_type(),
       outputSize);
 
@@ -107,7 +107,7 @@ at::Tensor& NPUNativeFunctions::bitwise_xor_out(
 
 at::Tensor NPUNativeFunctions::bitwise_xor(const at::Tensor& self, const at::Tensor& other) {
   // calculate the output size
-  bool isSelfWrapped = CalcuOpUtil::is_scalar_wrapped_to_tensor(self);
+  bool isSelfWrapped = CalcuOpUtil::IsScalarWrappedToTensor(self);
 
   at::Tensor outputTensor;
   if (not isSelfWrapped) {
@@ -126,7 +126,7 @@ at::Tensor NPUNativeFunctions::bitwise_xor(const at::Tensor& self, const at::Ten
   return result;
 }
 
-at::Tensor NPUNativeFunctions::bitwise_xor(const at::Tensor& self, at::Scalar other) {
+at::Tensor NPUNativeFunctions::bitwise_xor(const at::Tensor& self, const at::Scalar& other) {
   at::Tensor result = OpPreparation::ApplyTensor(self);
   // calculate the output result of the NPU
   bitwise_xor_out_npu_nocheck(result, self, other);
@@ -147,7 +147,7 @@ at::Tensor& NPUNativeFunctions::bitwise_xor_(at::Tensor& self, const at::Tensor&
   return self;
 }
 
-at::Tensor& NPUNativeFunctions::bitwise_xor_(at::Tensor& self, at::Scalar other) {
+at::Tensor& NPUNativeFunctions::bitwise_xor_(at::Tensor& self, const at::Scalar& other) {
   if (!NpuUtils::check_match(&self)) {
     at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
     at::Tensor result = bitwise_xor_out_npu_nocheck(contiguousSelf, contiguousSelf, other);

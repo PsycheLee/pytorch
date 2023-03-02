@@ -30,8 +30,8 @@ at::Tensor &lt_out_npu_nocheck(at::Tensor &result, const at::Tensor &self, const
       self.dtype() == at::ScalarType::Bool || other.dtype() == at::ScalarType::Bool ||
       self.dtype() == at::ScalarType::Long || other.dtype() == at::ScalarType::Long)
   {
-    selfCast = self.to(at::ScalarType::Float);
-    otherCast = other.to(at::ScalarType::Float);
+    selfCast = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+    otherCast = NPUNativeFunctions::npu_dtype_cast(other, at::ScalarType::Float);
   }
   auto unified_result = OpPreparation::comparison_op_check(result, selfCast, otherCast, true);
   OpCommand cmd;
@@ -68,7 +68,7 @@ at::Tensor &lt_out_npu_nocheck(at::Tensor &result, const at::Tensor &self, at::S
   if (self.dtype() == at::ScalarType::Int ||
       self.dtype() == at::ScalarType::Long || self.dtype() == at::ScalarType::Bool)
   {
-    selfCast = self.to(at::ScalarType::Float);
+    selfCast = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
   }
   OpCommand cmd;
   cmd.Name("Less")
@@ -80,7 +80,7 @@ at::Tensor &lt_out_npu_nocheck(at::Tensor &result, const at::Tensor &self, at::S
   return result;
 }
 
-at::Tensor &NPUNativeFunctions::lt_out(const at::Tensor &self, at::Scalar other, at::Tensor &result)
+at::Tensor &NPUNativeFunctions::lt_out(const at::Tensor &self, const at::Scalar& other, at::Tensor &result)
 {
   at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
   auto outputSize = formatCastOfSelf.sizes();
@@ -112,7 +112,7 @@ at::Tensor NPUNativeFunctions::lt(const at::Tensor &self, const at::Tensor &othe
   return result;
 }
 
-at::Tensor NPUNativeFunctions::lt(const at::Tensor &self, at::Scalar other)
+at::Tensor NPUNativeFunctions::lt(const at::Tensor &self, const at::Scalar& other)
 {
   at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
   // calculate the output size
@@ -134,12 +134,12 @@ at::Tensor &NPUNativeFunctions::lt_(at::Tensor &self, const at::Tensor &other)
   OpPreparation::CastBackToOriFormat(other);
   c10::SmallVector<at::Tensor, N> inputs = {self, other};
   c10::SmallVector<at::Tensor, N> outputs = {self};
-  CalcuOpUtil::check_memory_over_laps(inputs, outputs);
+  CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);
 
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(
       self.sizes(),
       self.options().dtype(at::ScalarType::Byte),
-      CalcuOpUtil::get_tensor_npu_format(self));
+      CalcuOpUtil::GetTensorNpuFormat(self));
 
   if (!NpuUtils::check_match(&self))
   {
@@ -157,17 +157,17 @@ at::Tensor &NPUNativeFunctions::lt_(at::Tensor &self, const at::Tensor &other)
   return self;
 }
 
-at::Tensor &NPUNativeFunctions::lt_(at::Tensor &self, at::Scalar other)
+at::Tensor &NPUNativeFunctions::lt_(at::Tensor &self, const at::Scalar& other)
 {
   OpPreparation::CastBackToOriFormat(self);
   c10::SmallVector<at::Tensor, N> inputs = {self};
   c10::SmallVector<at::Tensor, N> outputs = {self};
-  CalcuOpUtil::check_memory_over_laps(inputs, outputs);
+  CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);
 
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(
       self.sizes(),
       self.options().dtype(at::ScalarType::Byte),
-      CalcuOpUtil::get_tensor_npu_format(self));
+      CalcuOpUtil::GetTensorNpuFormat(self));
 
   if (!NpuUtils::check_match(&self))
   {

@@ -14,13 +14,13 @@
 
 yum install -y  patch zlib-devel libffi-devel openssl-devel libjpeg-turbo-devel gcc-c++ sqlite-devel dos2unix openblas git dos2unix
 
-yum install -y gcc==7.3.0 cmake==3.12.0
+yum install -y gcc==7.5.0 cmake==3.12.0
 
 ## Ubuntu
 
 apt-get install -y patch g++ make build-essential libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev wget curl llvm libncurses5-dev libncursesw5-dev xz-utils tk-dev libffi-dev liblzma-dev m4 dos2unix libopenblas-dev git dos2unix
 
-apt-get install -y gcc==7.3.0 cmake==3.12.0
+apt-get install -y gcc==7.5.0 cmake==3.12.0
 
 
 
@@ -30,19 +30,25 @@ apt-get install -y gcc==7.3.0 cmake==3.12.0
 
 
 # Ascend配套软件
-| AscendPyTorch版本 | CANN版本 | 支持PyTorch版本 | Gitee分支名称 |
-| :------------ | :----------- | :----------- | ------------- |
-| 2.0.2 | CANN 5.0.2 | 1.5.0.post2 | 2.0.2.tr5 |
-| 2.0.3 | CANN 5.0.3 | 1.5.0.post3 | 2.0.3.tr5 |
-| 2.0.4 | CANN 5.0.4 | 1.5.0.post4 | 2.0.4.tr5 |
-| 3.0.rc1 | CANN 5.1.RC1 | 1.5.0.post5 | v1.5.0-3.0.rc1 |
-| 3.0.rc1 | CANN 5.1.RC1 | 1.8.1.rc1 | v1.8.1-3.0.rc1 |
-| 3.0.rc2 | CANN 5.1.RC2 | 1.5.0.post6 | v1.5.0-3.0.rc2 |
-| 3.0.rc2 | CANN 5.1.RC2 | 1.8.1.rc2 | v1.8.1-3.0.rc2 |
+| AscendPyTorch版本 | CANN版本 | 支持PyTorch版本 | Gitee分支名称 | AscendHub镜像版本 |
+| :------------ | :----------- | :----------- | ------------- | ------------- |
+| 2.0.2 | CANN 5.0.2 | 1.5.0.post2 | 2.0.2.tr5 | 21.0.2 |
+| 2.0.3 | CANN 5.0.3 | 1.5.0.post3 | 2.0.3.tr5 | 21.0.3 |
+| 2.0.4 | CANN 5.0.4 | 1.5.0.post4 | 2.0.4.tr5 | 21.0.4 |
+| 3.0.rc1 | CANN 5.1.RC1 | 1.5.0.post5 | v1.5.0-3.0.rc1 | 22.0.RC1 |
+| 3.0.rc1 | CANN 5.1.RC1 | 1.8.1.rc1 | v1.8.1-3.0.rc1 | \ |
+| 3.0.rc2 | CANN 5.1.RC2 | 1.5.0.post6 | v1.5.0-3.0.rc2 | 22.0.RC2 |
+| 3.0.rc2 | CANN 5.1.RC2 | 1.8.1.rc2 | v1.8.1-3.0.rc2 | 22.0.RC2-1.8.1 |
+| 3.0.rc3 | CANN 6.0.RC1 | 1.5.0.post7 | v1.5.0-3.0.rc3 | \ |
+| 3.0.rc3 | CANN 6.0.RC1 | 1.8.1.rc3 | v1.8.1-3.0.rc3 | 22.0.RC3-1.8.1 |
+| 3.0.rc3 | CANN 6.0.RC1 | 1.11.0.rc1（beta） | v1.11.0-3.0.rc3 | \ |
+| 3.0.0 | CANN 6.0.1 | 1.5.0.post8 | v1.5.0-3.0.0 | \ |
+| 3.0.0 | CANN 6.0.1 | 1.8.1 | v1.8.1-3.0.0 | \ |
+| 3.0.0 | CANN 6.0.1 | 1.11.0.rc2（beta） | v1.11.0-3.0.0 | \ |
 
 # 安装方式
 
-## 安装Pytorch依赖环境
+## 安装PyTorch依赖环境
 
 如果使用非root用户安装，用户需要在本步骤的每句命令后加**--user**，示例如：pip3 install pyyaml --user。
 
@@ -57,10 +63,14 @@ pip3 install wheel
 
 ```sh
 #x86_64
-pip3 install torch==1.8.1+cpu #若使用pip命令安装cpu版本PyTorch报错，请手动下载whl包安装，下载地址：（https://download.pytorch.org/whl/torch）
+pip3 install torch==1.11.0+cpu #若使用pip命令安装cpu版本PyTorch报错，请手动下载whl包安装，下载地址：（https://download.pytorch.org/whl/torch）
 
-#aarch64
-#社区未提供arm架构cpu安装包，请参见FAQ第一条，使用源码编译安装pytorch
+#aarch64（推荐使用镜像）
+1.可在docker中使用AscendHub镜像仓库提供的基于PyTorch版本制作的基础镜像，包含训练、转换和推理等功能。
+#镜像仓库地址：（https://ascendhub.huawei.com/#/detail/pytorch-modelzoo）
+2.鲲鹏arm服务器可在鲲鹏开源软件文件共享中心获取编译好的PyTorch二进制安装包。
+#鲲鹏文件共享中心地址：（https://mirrors.huaweicloud.com/kunpeng/archive/Ascend/PyTorch/）
+3.社区未提供的arm架构cpu安装包，可参见FAQ第一条，使用源码编译安装pytorch。
 ```
 
 编译生成pytorch插件的二进制安装包。
@@ -80,12 +90,12 @@ bash ci/build.sh --python=3.9
 然后安装pytorch/dist下生成的插件torch_npu包，{arch}为架构名称。
 
 ```
-pip3 install --upgrade dist/torch_npu-1.8.1rc2-cp37-cp37m-linux_{arch}.whl
+pip3 install --upgrade dist/torch_npu-1.11.0-cp37-cp37m-linux_{arch}.whl
 ```
 
 下载torchvision。
 ```
-pip3 install torchvision==0.9.1
+pip3 install torchvision==0.12.0
 ```
 
 # 运行
@@ -141,7 +151,7 @@ python3 test_div.py
 
 # 安装混合精度模块（可选）
 
-AscendPyTorch1.8.1集成了AMP模块，也可用于混合精度训练等应用场景，与Apex模块的区别如下，请用户根据功能需要选择使用，若需安装Apex模块请参考相关[README文档](https://gitee.com/ascend/apex)进行编译安装Apex模块。
+AscendPyTorch1.11.0集成了AMP模块，也可用于混合精度训练等应用场景，与Apex模块的区别如下，请用户根据功能需要选择使用，若需安装Apex模块请参考相关[README文档](https://gitee.com/ascend/apex)进行编译安装Apex模块。
 
 - AMP
   - 动态loss scale：动态计算loss scale的值并判断是否溢出。
@@ -181,28 +191,36 @@ Ascend PyTorch的版本分支有以下几种维护阶段：
 
 | **分支名** | **当前状态**  | **上线时间**          | **后续状态**                           | **EOL 日期**|
 |------------|--------------|----------------------|----------------------------------------|------------|
-| **v2.0.2**   | Maintained   | 2021-07-29           | Unmaintained <br> 2022-07-29 estimated |            |
-| **v2.0.3**   | Maintained   | 2021-10-15           | Unmaintained <br> 2022-10-15 estimated |            |
-| **v2.0.4**   | Maintained   | 2022-01-15           | Unmaintained <br> 2023-01-15 estimated |            |
+| **v2.0.2**   | EOL   | 2021-07-29           | N/A |            |
+| **v2.0.3**   | EOL  | 2021-10-15           | N/A |            |
+| **v2.0.4**   | Unmaintained   | 2022-01-15           | EOL <br> 2023-04-15 estimated |            |
 | **v3.0.rc1**   | Maintained   | 2022-04-10           | Unmaintained <br> 2023-04-10 estimated |            |
 | **v3.0.rc2**   | Maintained   | 2022-07-15           | Unmaintained <br> 2023-07-15 estimated |            |
+| **v3.0.rc3**   | Maintained   | 2022-10-20           | Unmaintained <br> 2023-10-20 estimated |            |
+| **v3.0.0**   | Maintained   | 2023-1-18           | Unmaintained <br> 2024-1-18 estimated |            |
 
 # FAQ
 
-## CPU架构为ARM架构时，由于社区未提供ARM架构CPU版本的torch包，无法使用PIP3命令安装PyTorch1.8.1，需要使用源码编译安装。
+## CPU架构为ARM架构时，由于社区未提供ARM架构CPU版本的torch包，无法使用PIP3命令安装PyTorch，需要使用源码编译安装。
 
-下载PyTorch v1.8.1源码包。
+下载PyTorch v1.11.0源码包。
 
 ```
-git clone -b v1.8.1 https://github.com/pytorch/pytorch.git --depth=1 pytorch_v1.8.1
+git clone -b v1.11.0 https://github.com/pytorch/pytorch.git --depth=1 pytorch_v1.11.0
 ```
 
 进入源码包获取被动依赖代码。
 
 ```
-cd pytorch_v1.8.1
+cd pytorch_v1.11.0
 git submodule sync
 git submodule update --init --recursive 
+```
+
+配置环境变量
+
+```
+export USE_XNNPACK=0
 ```
 
 执行编译安装。
@@ -324,7 +342,7 @@ pip3 install --upgrade te-0.4.0-py3-none-any.whl
 
 以下步骤请在root用户下执行。
 
-1. 下载gcc-7.3.0.tar.gz，下载地址为[https://mirrors.tuna.tsinghua.edu.cn/gnu/gcc/gcc-7.3.0/gcc-7.3.0.tar.gz](https://mirrors.tuna.tsinghua.edu.cn/gnu/gcc/gcc-7.3.0/gcc-7.3.0.tar.gz)。
+1. 下载gcc-7.5.0.tar.gz，下载地址为[https://mirrors.tuna.tsinghua.edu.cn/gnu/gcc/gcc-7.5.0/gcc-7.5.0.tar.gz](https://mirrors.tuna.tsinghua.edu.cn/gnu/gcc/gcc-7.5.0/gcc-7.5.0.tar.gz)。
 
 2. 安装gcc时候会占用大量临时空间，所以先执行下面的命令清空/tmp目录：
 
@@ -348,20 +366,20 @@ pip3 install --upgrade te-0.4.0-py3-none-any.whl
 
 4. 编译安装gcc。
 
-   1. 进入gcc-7.3.0.tar.gz源码包所在目录，解压源码包，命令为：
+   1. 进入gcc-7.5.0.tar.gz源码包所在目录，解压源码包，命令为：
 
       ```
-      tar -zxvf gcc-7.3.0.tar.gz
+      tar -zxvf gcc-7.5.0.tar.gz
       ```
 
    2. 进入解压后的文件夹，执行如下命令下载gcc依赖包：
 
       ```
-      cd gcc-7.3.0
+      cd gcc-7.5.0
       ./contrib/download_prerequisites
       ```
 
-      如果执行上述命令报错，需要执行如下命令在“gcc-7.3.0/“文件夹下下载依赖包：
+      如果执行上述命令报错，需要执行如下命令在“gcc-7.5.0/“文件夹下下载依赖包：
 
       ```
       wget http://gcc.gnu.org/pub/gcc/infrastructure/gmp-6.1.0.tar.bz2
@@ -381,20 +399,20 @@ pip3 install --upgrade te-0.4.0-py3-none-any.whl
    3. <a name="zh-cn_topic_0000001135347812_zh-cn_topic_0000001173199577_zh-cn_topic_0000001172534867_zh-cn_topic_0276688294_li1649343041310"></a>执行配置、编译和安装命令：
 
       ```
-      ./configure --enable-languages=c,c++ --disable-multilib --with-system-zlib --prefix=/usr/local/linux_gcc7.3.0
+      ./configure --enable-languages=c,c++ --disable-multilib --with-system-zlib --prefix=/usr/local/linux_gcc7.5.0
       make -j15    # 通过grep -w processor /proc/cpuinfo|wc -l查看cpu数，示例为15，用户可自行设置相应参数。
       make install    
       ```
 
       >![](figures/icon-notice.gif) **须知：** 
-      >其中“--prefix“参数用于指定linux\_gcc7.3.0安装路径，用户可自行配置，但注意不要配置为“/usr/local“及“/usr“，因为会与系统使用软件源默认安装的gcc相冲突，导致系统原始gcc编译环境被破坏。示例指定为“/usr/local/linux\_gcc7.3.0“。
+      >其中“--prefix“参数用于指定linux\_gcc7.5.0安装路径，用户可自行配置，但注意不要配置为“/usr/local“及“/usr“，因为会与系统使用软件源默认安装的gcc相冲突，导致系统原始gcc编译环境被破坏。示例指定为“/usr/local/linux\_gcc7.5.0“。
 
    4. 修改软连接。
 
          ```
-      ln -s ${install_path}/gcc-7.3.0/bin/gcc /usr/bin/gcc
-      ln -s ${install_path}/gcc-7.3.0/bin/g++ /usr/bin/g++
-      ln -s ${install_path}/gcc-7.3.0/bin/c++ /usr/bin/c++
+      ln -s ${install_path}/gcc-7.5.0/bin/gcc /usr/bin/gcc
+      ln -s ${install_path}/gcc-7.5.0/bin/g++ /usr/bin/g++
+      ln -s ${install_path}/gcc-7.5.0/bin/c++ /usr/bin/c++
       ```
 
    5.配置环境变量。
@@ -405,7 +423,7 @@ pip3 install --upgrade te-0.4.0-py3-none-any.whl
    export LD_LIBRARY_PATH=${install_path}/lib64:${LD_LIBRARY_PATH}
    ```
 
-   其中$\{install\_path\}为[3.](#zh-cn_topic_0000001135347812_zh-cn_topic_0000001173199577_zh-cn_topic_0000001172534867_zh-cn_topic_0276688294_li1649343041310)中配置的gcc7.3.0安装路径，本示例为“/usr/local/gcc7.3.0/“。
+   其中$\{install\_path\}为[3.](#zh-cn_topic_0000001135347812_zh-cn_topic_0000001173199577_zh-cn_topic_0000001172534867_zh-cn_topic_0276688294_li1649343041310)中配置的gcc7.5.0安装路径，本示例为“/usr/local/gcc7.5.0/“。
 
    >![](figures/icon-note.gif) **说明：** 
    >本步骤为用户在需要用到gcc升级后的编译环境时才配置环境变量。
@@ -413,7 +431,7 @@ pip3 install --upgrade te-0.4.0-py3-none-any.whl
 若存在pytorch编译不过，请检查软连接的库是否正确。
 
 
-libstdc++->libstdc++.so.6.0.24(7.3.0)
+libstdc++->libstdc++.so.6.0.24(7.5.0)
 
 ## 找不到libblas.so问题
 
@@ -485,7 +503,7 @@ warning如下图所示，由Tensor.set_data浅拷贝操作触发。主要原因�
 
 该warning不影响模型的精度和性能，可以忽略。
 
-待NPU 设备号合入社区或者后续Pytorch版本`_has_compatible_shallow_copy_type`注册方式发生变动，该warning会被解决。
+待NPU 设备号合入社区或者后续PyTorch版本`_has_compatible_shallow_copy_type`注册方式发生变动，该warning会被解决。
 
 ![输入图片说明](https://images.gitee.com/uploads/images/2022/0701/153621_2b5080c4_7902902.png)
 
@@ -493,9 +511,53 @@ warning如下图所示，由Tensor.set_data浅拷贝操作触发。主要原因�
 
 验证torch_npu的引入，请切换至其他目录进行，在编译目录执行会提示如下错误。
 
-
 <img src="figures/FAQ torch_npu.png" style="zoom:150%;" />
 
+## 在执行import torch_npu时出现ModuleNotFooundError: NO module named '_lzma'报错问题
+
+在python命令行下，执行import torch_npu测试时，出现ModuleNotFooundError: NO module named '_lzma'问题，可能由于Python环境失效，重装Python即可。<img src="figures/QA.png"  />
+
+## 编译过程中出现XNNPACK相关的Make Error报错
+
+编译原生pytorch时，未配置相关环境变量，导致编译不成功。
+
+![](figures/QA1.png)
+
+1. 执行命令设置环境变量
+
+   ```
+   export USE_XNNPACK=0
+   ```
+
+2. 执行命令清除当前编译内容
+
+   ```
+   make clean
+   ```
+
+3. 重新编译
+
+## 编译时出现Breakpad error: field 'regs' has incomplete type 'google_breakpad::user_regs_struct'报错
+
+编译原生pytorch时，未配置相关环境变量，导致编译不成功。
+
+1. 执行命令配置环境变量
+
+   ```
+   export BUILD_BREAKPAD=0
+   ```
+
+2. 执行命令清除当前编译内容
+
+   ```
+   make clean
+   ```
+
+3. 重新编译
+
+## 多卡训练初始化阶段卡顿至超时
+
+init_process_group 函数中使用了IPV6地址，例如::1(注意localhost 可能指向IPv6的地址)，使用IPv4可以避免这个问题
 # 版本说明
 
 版本说明请参阅[ReleseNote](docs/zh/RELEASENOTE)

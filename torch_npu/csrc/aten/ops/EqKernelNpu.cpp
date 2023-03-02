@@ -29,8 +29,8 @@ namespace at_npu
       at::Tensor otherCast = other;
       if (self.dtype() == c10::ScalarType::Int || other.dtype() == c10::ScalarType::Int)
       {
-        selfCast = self.to(c10::ScalarType::Float);
-        otherCast = other.to(c10::ScalarType::Float);
+        selfCast = NPUNativeFunctions::npu_dtype_cast(self, c10::ScalarType::Float);
+        otherCast = NPUNativeFunctions::npu_dtype_cast(other, c10::ScalarType::Float);
       }
       auto unified_result = OpPreparation::comparison_op_check(result, selfCast, otherCast, true);
       OpCommand cmd;
@@ -49,7 +49,7 @@ namespace at_npu
       at::Tensor selfCast = self;
       if (self.dtype() == c10::ScalarType::Int)
       {
-        selfCast = self.to(c10::ScalarType::Float);
+        selfCast = NPUNativeFunctions::npu_dtype_cast(self, c10::ScalarType::Float);
       }
       OpCommand cmd;
       cmd.Name("Equal")
@@ -74,7 +74,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor &NPUNativeFunctions::eq_out(const at::Tensor &self, at::Scalar other, at::Tensor &result)
+    at::Tensor &NPUNativeFunctions::eq_out(const at::Tensor &self, const at::Scalar& other, at::Tensor &result)
     {
       OpPreparation::CheckOut(
           {self},
@@ -105,7 +105,7 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor NPUNativeFunctions::eq(const at::Tensor &self, at::Scalar other)
+    at::Tensor NPUNativeFunctions::eq(const at::Tensor &self, const at::Scalar& other)
     {
       at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
 
@@ -129,12 +129,12 @@ namespace at_npu
       at::Tensor formatCastOfOther = OpPreparation::CastBackToOriFormat(other);
       c10::SmallVector<at::Tensor, N> inputs = {self, formatCastOfOther};
       c10::SmallVector<at::Tensor, N> outputs = {self};
-      CalcuOpUtil::check_memory_over_laps(inputs, outputs);
+      CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);
 
       at::Tensor result = OpPreparation::ApplyTensorWithFormat(
           self.sizes(),
           self.options().dtype(c10::ScalarType::Byte),
-          CalcuOpUtil::get_tensor_npu_format(self));
+          CalcuOpUtil::GetTensorNpuFormat(self));
 
       if (!NpuUtils::check_match(&self))
       {
@@ -152,17 +152,17 @@ namespace at_npu
       return self;
     }
 
-    at::Tensor& NPUNativeFunctions::eq_(at::Tensor &self, at::Scalar other)
+    at::Tensor& NPUNativeFunctions::eq_(at::Tensor &self, const at::Scalar& other)
     {
       OpPreparation::CastBackToOriFormat(self);
       c10::SmallVector<at::Tensor, N> inputs = {self};
       c10::SmallVector<at::Tensor, N> outputs = {self};
-      CalcuOpUtil::check_memory_over_laps(inputs, outputs);
+      CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);
 
       at::Tensor result = OpPreparation::ApplyTensorWithFormat(
           self.sizes(),
           self.options().dtype(c10::ScalarType::Byte),
-          CalcuOpUtil::get_tensor_npu_format(self));
+          CalcuOpUtil::GetTensorNpuFormat(self));
 
       if (!NpuUtils::check_match(&self))
       {

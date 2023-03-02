@@ -22,19 +22,19 @@ namespace at_npu {
 namespace native {
 
 at::Tensor& fill_out_npu(at::Tensor& result, at::Tensor& self, const at::Tensor& other) {
-    c10::SmallVector<int64_t, N> dims;
-    if (self.dim() != 0){
-      dims = array_to_small_vector(self.sizes());
-    } else {
-      dims = {1};
-    }
-    OpCommand cmd;
-    cmd.Name("Fill")
-        .Input(dims, at::kLong)
-        .Input(other)
-        .Output(result)
-        .Run();
-	return result;
+  c10::SmallVector<int64_t, N> dims;
+  if (self.dim() != 0) {
+    dims = array_to_small_vector(self.sizes());
+  } else {
+    dims = {1};
+  }
+  OpCommand cmd;
+  cmd.Name("Fill")
+      .Input(dims, at::kLong)
+      .Input(other)
+      .Output(result)
+      .Run();
+  return result;
 }
 
 at::Tensor& fills_out_npu(at::Tensor& result, at::Tensor& self, at::Scalar value) {
@@ -51,16 +51,18 @@ at::Tensor& fills_out_npu(at::Tensor& result, at::Tensor& self, at::Scalar value
 }
 
 at::Tensor& NPUNativeFunctions::fill_(at::Tensor& self, const at::Tensor& other) {
-  if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
+  auto other_dim = other.dim();
+  TORCH_CHECK(other_dim <= 1, "fill_ only supports 0 or 1 dimension value tensor but got tensor with ",
+      other_dim, " dimension.");
+  if (other_dim == 0 && !at_npu::key::isDeviceTensor(other) || self.dim() == 0) {
     fills_out_npu(self, self, other.item());
   } else {
     fill_out_npu(self, self, other);
   }
-
   return self;
 }
 
-at::Tensor& NPUNativeFunctions::fill_(at::Tensor& self, at::Scalar value) {
+at::Tensor& NPUNativeFunctions::fill_(at::Tensor& self, const at::Scalar& value) {
   if (!NpuUtils::check_match(&self)) {
     at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
     at::Tensor result = fills_out_npu(contiguousSelf, contiguousSelf, value);

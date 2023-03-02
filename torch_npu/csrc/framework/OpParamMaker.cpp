@@ -13,9 +13,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <unistd.h>
 #include "torch_npu/csrc/core/npu/NPUQueue.h"
 #include <ATen/record_function.h>
-#include <Python.h>
 
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/framework/aoe/AoeUtils.h"
@@ -26,6 +26,13 @@
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUEventManager.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
+#include "torch_npu/csrc/framework/OpCmdHelper.h"
+
+#ifndef BUILD_LIBTORCH
+#include "torch_npu/csrc/profiler/e2e_profiler.h"
+#include <Python.h>
+extern std::atomic<bool> global_enable_profiling;
+#endif
 
 namespace at_npu
 {
@@ -73,8 +80,14 @@ namespace at_npu
 
     void OpAttrMaker::Set(aclopAttr *attr, const string &name, c10::Scalar value)
     {
-      float val = CalcuOpUtil::get_scalar_float_value(value);
+      float val = CalcuOpUtil::GetScalarFloatValue(value);
       aclopSetAttrFloat(attr, name.c_str(), val);
+    }
+
+    void OpAttrMaker::Set(aclopAttr* attr, const string& name, at::ScalarType value)
+    {
+      aclDataType val = CalcuOpUtil::ConvertToAclDataType(value);
+      aclopSetAttrDataType(attr, name.c_str(), val);
     }
 
     void OpAttrMaker::Set(
@@ -107,12 +120,21 @@ namespace at_npu
           attrValue.data());
     }
 
+    void OpCommandImpl::SetEnginePriority() {
+      auto stream = c10_npu::getCurrentNPUStream();
+      if (stream.isDataPreprocessStream()) {
+        AddAttr("_performance_prior", true);
+        AddAttr<std::string>("_exclude_engines", "AiCore");
+      }
+    }
+
     void OpCommandImpl::Run(
-        bool sync, 
-        c10::SmallVector<int64_t, N> &sync_index, 
+        bool sync,
+        c10::SmallVector<int64_t, N> &sync_index,
         c10::SmallVector<at::Tensor, N> &outputTensor) {
       NPU_LOGD("Op %s Run.", opName.c_str());
       RECORD_FUNCTION(opName, std::vector<c10::IValue>({}));
+#ifndef BUILD_LIBTORCH
       if (PyGILState_Check()) {
         // we need to release GIL for NPU to compile op.
         Py_BEGIN_ALLOW_THREADS
@@ -121,29 +143,37 @@ namespace at_npu
       } else {
         ACL_REQUIRE_OK_OP(InnerRun(opName, execParam, sync, sync_index, outputTensor), opName.c_str());
       }
-    }
+#else
+        ACL_REQUIRE_OK_OP(InnerRun(opName, execParam, sync, sync_index, outputTensor), opName.c_str());
+#endif
+      }
 
     aclError OpCommandImpl::InnerRun(
-        string name, 
-        AclExecParam &params, 
-        bool sync, 
-        c10::SmallVector<int64_t, N> &sync_index, 
+        const string &name,
+        AclExecParam &params,
+        bool sync,
+        c10::SmallVector<int64_t, N> &sync_index,
         c10::SmallVector<at::Tensor, N> &outputTensor) {
+      aclError ret;
+#ifndef BUILD_LIBTORCH
+      if (global_enable_profiling.load(std::memory_order_relaxed)) {
+        torch_npu::profiler::PutMarkStamp(name);
+      }
+#endif
       auto stream = c10_npu::getCurrentNPUStream();
       auto inputSize = params.inBuffer.size();
       auto outputSize = params.outBuffer.size();
       bool reset_flag = false;
-      if (FuzzyCompileBlacklist::GetInstance().IsInBlacklist(name) && env::CheckFuzzyEnable())
+      if (ForceJitCompileList::GetInstance().Inlist(name) && env::CheckJitDisable())
       {
-        AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_DEFAULT);
+        AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "enable");
         reset_flag = true;
       }
-      aclError ret;
       int index = 0;
       do
       {
         if (at_npu::native::aoe::aoe_manager().IsAoeEnabled() &&
-            at_npu::native::aoe::aoe_manager().IsInWhiltelist(name)) {
+            at_npu::native::aoe::aoe_manager().IsInWhitelist(name)) {
           ret = at_npu::native::AclGenGraphAndDumpForOp(
               name.c_str(),
               inputSize,
@@ -204,27 +234,58 @@ namespace at_npu
       } while (NpuUtils::IsOomError(ret, index) && (index < NPU_MAX_OP_EXEC_TRY_NUM));
       if (reset_flag)
       {
-        AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_FUZZ);
+        AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "disable");
       }
       return ret;
+    }
+
+    void printErrorLog(ExecuteParas* cur_paras)
+    {
+      ASCEND_LOGE("---OpName---%s", cur_paras->opType);
+      for (int i = 0; i < cur_paras->paras.input_num; i++) {
+        const aclTensorDesc *tensorDesc = cur_paras->paras.input_desc[i];
+        aclDataType dataType = aclGetTensorDescType(tensorDesc);
+        aclFormat descformat = aclGetTensorDescFormat(tensorDesc);
+
+        int descNumDims = aclGetTensorDescNumDims(tensorDesc);
+        std::string descShape = "[";
+        for (int j = 0; j < descNumDims; j++) {
+          int64_t dimSize = 0;
+          aclGetTensorDescDimV2(tensorDesc, j, &dimSize);
+          descShape = descShape + std::to_string(dimSize);
+          if (j < descNumDims - 1) {
+            descShape += ", ";
+          }
+        }
+        descShape += "]";
+
+        ASCEND_LOGE("InputDesc[%d]: DescType = %s, DescFormat = %s, DescShape = %s", i,
+                    (AclDateTypeToString(dataType)).c_str(),
+                    (AclFormatToString(descformat)).c_str(),
+                    descShape.c_str());
+      }
     }
 
     int ExecFunc(c10_npu::queue::QueueParas* in, aclrtStream stream)
     {
       auto cur_paras = static_cast<ExecuteParas* >(in->paramVal);
-      NPU_LOGD("Op %s Run.", cur_paras->opType.c_str());
-
+      NPU_LOGD("Op %s Run.", cur_paras->opType);
       aclError ret;
+#ifndef BUILD_LIBTORCH
+      if (global_enable_profiling.load(std::memory_order_relaxed)) {
+        torch_npu::profiler::PutMarkStamp(std::string(cur_paras->opType));
+      }
+#endif
       bool reset_flag = false;
-      if (!cur_paras->isFuzzy)
+      if (!cur_paras->isJitDisable)
       {
-        AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_DEFAULT);
+        AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "enable");
         reset_flag = true;
       }
       if (at_npu::native::aoe::aoe_manager().IsAoeEnabled() &&
-          at_npu::native::aoe::aoe_manager().IsInWhiltelist(cur_paras->opType)) {
+          at_npu::native::aoe::aoe_manager().IsInWhitelist(cur_paras->opType)) {
         ret = at_npu::native::AclGenGraphAndDumpForOp(
-            (cur_paras->opType).c_str(),
+            cur_paras->opType,
             cur_paras->paras.input_num,
             cur_paras->paras.input_desc,
             cur_paras->paras.input_data_buf,
@@ -241,7 +302,7 @@ namespace at_npu
         }
       }
       ret = aclopCompileAndExecute(
-          (cur_paras->opType).c_str(),
+          cur_paras->opType,
           cur_paras->paras.input_num,
           cur_paras->paras.input_desc,
           cur_paras->paras.input_data_buf,
@@ -255,18 +316,15 @@ namespace at_npu
           stream);
       if (reset_flag)
       {
-        AclopSetCompileFlag(aclOpCompileFlag::ACL_OP_COMPILE_FUZZ);
+        AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "disable");
       }
 
       if (ret != ACL_ERROR_NONE)
       {
+        printErrorLog(cur_paras);
         C10_NPU_SHOW_ERR_MSG();
       }
 
-      if (ret != 0)
-      {
-        std::cout << "---OpName--- " << cur_paras->opType << std::endl;
-      }
       return ret;
     }
 
@@ -276,7 +334,8 @@ namespace at_npu
       aclError ret = aclrtMemcpyAsync(cur_paras->dst, cur_paras->dstLen, cur_paras->src,
         cur_paras->srcLen, cur_paras->kind, stream);
       if (ret != ACL_ERROR_NONE) {
-        C10_NPU_SHOW_ERR_MSG();
+        ASCEND_LOGE("aclrtMemcpyAsync error! ret = %d, dst = %p, dstLen = %zu, src = %p, srcLen = %zu, kind = %d",
+                    ret, cur_paras->dst, cur_paras->dstLen, cur_paras->src, cur_paras->srcLen, cur_paras->kind);        C10_NPU_SHOW_ERR_MSG();
       }
       return ret;
     }
@@ -286,6 +345,8 @@ namespace at_npu
       auto cur_paras = static_cast<c10_npu::queue::EventParas* >(in->paramVal);
       aclError ret = aclrtRecordEvent(cur_paras->event, stream);
       if (ret != ACL_ERROR_NONE) {
+        ASCEND_LOGE("aclrtRecordEvent error! ret = %d, event = %p, eventAllocatorType = %d",
+                    ret, cur_paras->event, cur_paras->eventAllocatorType);
         C10_NPU_SHOW_ERR_MSG();
       }
 
@@ -304,6 +365,8 @@ namespace at_npu
       auto cur_paras = static_cast<c10_npu::queue::EventParas* >(in->paramVal);
       aclError ret = aclrtStreamWaitEvent(stream, cur_paras->event);
       if (ret != ACL_ERROR_NONE) {
+        ASCEND_LOGE("aclrtStreamWaitEvent error! ret = %d, event = %p, eventAllocatorType = %d",
+                    ret, cur_paras->event, cur_paras->eventAllocatorType);
         C10_NPU_SHOW_ERR_MSG();
       }
       return ret;
@@ -313,12 +376,14 @@ namespace at_npu
       auto cur_paras = static_cast<c10_npu::queue::EventParas* >(in->paramVal);
       aclError ret = c10_npu::NPUEventManager::GetInstance().LazyDestroy(cur_paras->event);
       if (ret != ACL_ERROR_NONE) {
+        ASCEND_LOGE("LazyDestroy error! ret = %d, event = %p, eventAllocatorType = %d",
+                    ret, cur_paras->event, cur_paras->eventAllocatorType);
         C10_NPU_SHOW_ERR_MSG();
       }
       return ret;
     }
 
-    void CopyFunc(void* dst, void* src, uint32_t queueLen)
+    void CopyFunc(void* dst, void* src)
     {
       auto dstPtr = static_cast<c10_npu::queue::QueueParas* >(dst);
       auto srcPtr = static_cast<c10_npu::queue::QueueParas* >(src);
@@ -330,13 +395,15 @@ namespace at_npu
       dstPtr->paramStream = srcPtr->paramStream;
       dstPtr->paramType = srcPtr->paramType;
       dstPtr->paramLen = srcPtr->paramLen;
-      memset(dstPtr->paramVal, 0, MAX_VAL_SIZE);
       if (srcPtr->paramType == c10_npu::queue::COMPILE_AND_EXECUTE) {
+        new(dstPtr->paramVal) ExecuteParas();
         (static_cast<ExecuteParas* >(dstPtr->paramVal))->Copy(*(static_cast<ExecuteParas* >(srcPtr->paramVal)));
       } else if ((srcPtr->paramType == c10_npu::queue::ASYNC_MEMCPY)) {
+        new(dstPtr->paramVal) CopyParas();
         (static_cast<c10_npu::queue::CopyParas* >(dstPtr->paramVal))->
             Copy(*(static_cast<c10_npu::queue::CopyParas* >(srcPtr->paramVal)));
       } else {
+        new(dstPtr->paramVal) EventParas();
         (static_cast<c10_npu::queue::EventParas* >(dstPtr->paramVal))->
             Copy(*(static_cast<c10_npu::queue::EventParas* >(srcPtr->paramVal)));
       }
@@ -371,7 +438,7 @@ namespace at_npu
       {c10_npu::queue::LAZY_DESTROY_EVENT, LazyDestroyEventFunc},
     };
 
-    int AsncExecFunc(void* data, uint32_t queueLen) {
+    int AsncExecFunc(void* data) {
       auto queueParam = static_cast<c10_npu::queue::QueueParas* >(data);
       auto type = queueParam->paramType;
       aclrtStream stream = queueParam->paramStream;

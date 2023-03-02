@@ -19,10 +19,12 @@ import multiprocessing.pool
 import os
 import re
 import shutil
+import stat 
 import subprocess
 import sys
 import traceback
 import platform
+from pathlib import Path
 
 import distutils.ccompiler
 import distutils.command.clean
@@ -36,7 +38,21 @@ from setuptools.command.build_clib import build_clib
 from setuptools.command.egg_info import egg_info
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-VERSION = '1.8.1rc2'
+VERSION = '1.11.0'
+
+
+def generate_torch_npu_version():
+    torch_npu_root = Path(__file__).parent
+    version_path = torch_npu_root / "torch_npu" / "version.py"
+    if version_path.exists():
+        version_path.unlink()
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
+    modes = stat.S_IWUSR | stat.S_IRUSR
+    with os.fdopen(os.open(version_path, flags, modes), 'w') as f: 
+        f.write("__version__ = '{version}'\n".format(version=VERSION))
+
+
+generate_torch_npu_version()
 
 
 def which(thefile):
@@ -103,7 +119,7 @@ def get_pytorch_dir():
 
 
 def generate_bindings_code(base_dir, verbose):
-    generate_code_cmd = ["sh", os.path.join(base_dir, 'scripts', 'generate_code.sh'), verbose]
+    generate_code_cmd = ["bash", os.path.join(base_dir, 'generate_code.sh'), verbose]
     if subprocess.call(generate_code_cmd) != 0:
         print(
             'Failed to generate ATEN bindings: {}'.format(generate_code_cmd),
@@ -167,9 +183,20 @@ class Clean(distutils.command.clean.clean):
         # It's an old-style class in Python 2.7...
         distutils.command.clean.clean.run(self)
 
-        os.remove('torch_npu/csrc/aten/RegisterCPU.cpp')
-        os.remove('torch_npu/csrc/aten/RegisterNPU.cpp')
-        os.remove('torch_npu/csrc/aten/RegisterAutogradNPU.cpp')
+        remove_files = [
+            'torch_npu/csrc/aten/RegisterCPU.cpp',
+            'torch_npu/csrc/aten/RegisterNPU.cpp',
+            'torch_npu/csrc/aten/RegisterAutogradNPU.cpp',
+            'torch_npu/csrc/aten/NPUNativeFunctions.h',
+            'torch_npu/csrc/aten/python_custom_functions.cpp',
+            'torch_npu/utils/torch_funcs.py',
+            'torch_npu/version.py',
+        ]
+        for remove_file in remove_files:
+            file_path = os.path.join(BASE_DIR, remove_file)
+            if os.path.exists(file_path):
+                os.remove(file_path)
+
 
 class CPPLibBuild(build_clib, object):
     def run(self):
@@ -226,6 +253,8 @@ def get_src_py_and_dst():
     ret = []
     generated_python_files = glob.glob(
         os.path.join(BASE_DIR, "torch_npu", '**/*.py'),
+        recursive=True) + glob.glob(
+        os.path.join(BASE_DIR, "torch_npu", '**/*.yaml'),
         recursive=True)
     for src in generated_python_files:
         dst = os.path.join(
@@ -235,10 +264,13 @@ def get_src_py_and_dst():
         ret.append((src, dst))
 
     header_files = [
-        "torch_npu/csrc/core/npu/*.h",
-        "torch_npu/csrc/core/npu/*/*.h",
-        "torch_npu/csrc/aten/*.h",
-        "third_party/acl/inc/*/*.h"
+        "torch_npu/csrc/*.h",
+        "torch_npu/csrc/*/*.h",
+        "torch_npu/csrc/*/*/*.h",
+        "torch_npu/csrc/*/*/*/*.h",
+        "torch_npu/csrc/*/*/*/*/*.h",
+        "third_party/acl/inc/*/*.h",
+        "third_party/acl/inc/*/*/*.h"
     ]
     glob_header_files = []
     for regex_pattern in header_files:

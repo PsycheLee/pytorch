@@ -31,10 +31,13 @@ namespace native {
 REGISTER_LIBRARY(libmsprofiler)
 LOAD_FUNCTION(aclprofCreateStamp)
 LOAD_FUNCTION(aclprofDestroyStamp)
+LOAD_FUNCTION(aclprofReportStamp)
+LOAD_FUNCTION(aclprofSetStampTagName)
 LOAD_FUNCTION(aclprofSetCategoryName)
 LOAD_FUNCTION(aclprofSetStampCategory)
 LOAD_FUNCTION(aclprofSetStampPayload)
 LOAD_FUNCTION(aclprofSetStampTraceMessage)
+LOAD_FUNCTION(aclprofSetStampCallStack)
 LOAD_FUNCTION(aclprofMsproftxSwitch)
 LOAD_FUNCTION(aclprofMark)
 LOAD_FUNCTION(aclprofPush)
@@ -62,6 +65,20 @@ void AclprofDestroyStamp(void *stamp) {
     TORCH_CHECK(func, "Failed to find function ", "aclprofDestroyStamp");
     func(stamp);
 }
+
+aclError AclprofSetStampTagName(void *stamp, const char *tagName, uint16_t len) {
+    typedef aclError(*AclprofSetStampTagNameFunc)(void *, const char *, uint16_t);
+    static AclprofSetStampTagNameFunc func = nullptr;
+    if (func == nullptr) {
+        func = (AclprofSetStampTagNameFunc)GET_FUNC(aclprofSetStampTagName);
+        if (func == nullptr) {
+            return ACL_ERROR_PROF_MODULES_UNSUPPORTED;
+        }
+    }
+    TORCH_CHECK(func, "Failed to find function ", "aclprofSetStampTagName");
+    return func(stamp, tagName, len);
+}
+
 aclError AclprofSetCategoryName(uint32_t category, const char *categoryName) {
     typedef aclError(*AclprofSetCategoryNameFunc)(uint32_t, const char *);
     static AclprofSetCategoryNameFunc func = nullptr;
@@ -100,6 +117,19 @@ aclError AclprofSetStampTraceMessage(void *stamp, const char *msg, uint32_t msgL
     }
     TORCH_CHECK(func, "Failed to find function ", "aclprofSetStampTraceMessage");
     return func(stamp, msg, msgLen);
+}
+
+aclError AclprofSetStampCallStack(void *stamp, const char *callStack, uint32_t len) {
+    typedef aclError(*AclprofSetStampCallStackFunc)(void *, const char *, uint32_t);
+    static AclprofSetStampCallStackFunc func = nullptr;
+    if (func == nullptr) {
+        func = (AclprofSetStampCallStackFunc)GET_FUNC(aclprofSetStampCallStack);
+        if (func == nullptr) {
+            return ACL_ERROR_PROF_MODULES_UNSUPPORTED;
+        }
+    }
+    TORCH_CHECK(func, "Failed to find function ", "aclprofSetStampCallStack");
+    return func(stamp, callStack, len);
 }
 
 aclError AclprofMsproftxSwitch(bool isOpen) {
@@ -162,5 +192,18 @@ aclError AclprofRangeStop(uint32_t rangeId) {
     return func(rangeId);
 }
 
+aclError AclprofReportStamp(const char *tag, unsigned int tagLen,
+                            unsigned char *data, unsigned int dataLen) {
+    typedef aclError(*AclprofReportStampFunc)(const char *, unsigned int, unsigned char *, unsigned int);
+    static AclprofReportStampFunc func = (AclprofReportStampFunc)GET_FUNC(aclprofReportStamp);
+    TORCH_CHECK(func, "Failed to find function ", "aclprofReportStamp");
+    return func(tag, tagLen, data, dataLen);
+}
+
+bool CheckInterfaceReportStamp() {
+    typedef aclError(*AclprofReportStampFunc)(const char *, unsigned int, unsigned char *, unsigned int);
+    static AclprofReportStampFunc func = (AclprofReportStampFunc)GET_FUNC(aclprofReportStamp);
+    return (func == nullptr) ? false : true;
+}
 }
 }

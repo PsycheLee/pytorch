@@ -1,12 +1,6 @@
-cmake_minimum_required(VERSION 3.5 FATAL_ERROR)
+cmake_minimum_required(VERSION 3.12 FATAL_ERROR)
 
 project(TORCHNPU CXX C)
-
-option(USE_GRAPH_MODE "enable graph mode" OFF)
-
-if(USE_GRAPH_MODE)
-  add_definitions(-DUSE_GRAPH_MODE=1)
-endif()
 
 set(LINUX TRUE)
 set(CMAKE_INSTALL_MESSAGE NEVER)
@@ -84,6 +78,7 @@ endif()
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-error=pedantic")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-error=redundant-decls")
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-error=old-style-cast")
+set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -D__FILENAME__='\"$(notdir $(abspath $<))\"'")
 
 set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fopenmp")
 # These flags are not available in GCC-4.8.5. Set only when using clang.
@@ -140,16 +135,26 @@ else()
   set(CXXFLAGS "-fstack-protector-all -Wl,-z,relro,-z,now,-s,-z,noexecstack -fPIE -pie ${CXXFLAGS}")
 endif()
 
+
+if (DEFINED BUILD_LIBTORCH)
+  add_compile_definitions(BUILD_LIBTORCH)
+endif()
+
+
 include_directories(${PROJECT_SOURCE_DIR})
 include_directories(${PROJECT_SOURCE_DIR}/torch_npu/csrc/aten)
 include_directories(${PROJECT_SOURCE_DIR}/third_party/hccl/inc)
 include_directories(${PROJECT_SOURCE_DIR}/third_party/acl/inc)
+
+if (NOT DEFINED BUILD_LIBTORCH)
 include_directories(${PROJECT_SOURCE_DIR}/patch/include)
+include_directories(${PROJECT_SOURCE_DIR}/patch/include/torch/csrc/distributed)
+endif()
 
 # Set installed PyTorch dir
 if(DEFINED PYTORCH_INSTALL_DIR)
   include_directories(${PYTORCH_INSTALL_DIR}/include)
-  include_directories(${PYTORCH_INSTALL_DIR}/include/torch/csrc/api/include/)
+  include_directories(${PYTORCH_INSTALL_DIR}/include/torch/csrc/api/include)
 else()
   message(FATAL_ERROR, "Cannot find installed PyTorch directory")
 endif()
@@ -164,23 +169,33 @@ endif()
 # sources
 set(ATEN_SRCS)
 set(CORE_SRCS)
-set(DIST_SRCS)
 set(FRAMEWORK_SRCS)
-set(NPU_SRCS)
-set(PROF_SRCS)
-set(UTILS_SRCS)
+
+if (NOT DEFINED BUILD_LIBTORCH)
+  set(DIST_SRCS)
+  set(NPU_SRCS)
+  set(PROF_SRCS)
+  set(UTILS_SRCS)
+endif()
+
 
 add_subdirectory(${TORCHNPU_ROOT}/aten)
 add_subdirectory(${TORCHNPU_ROOT}/core)
-add_subdirectory(${TORCHNPU_ROOT}/distributed)
 add_subdirectory(${TORCHNPU_ROOT}/framework)
-add_subdirectory(${TORCHNPU_ROOT}/npu)
-add_subdirectory(${TORCHNPU_ROOT}/profiler)
-add_subdirectory(${TORCHNPU_ROOT}/utils)
 
+if (NOT DEFINED BUILD_LIBTORCH)
+  add_subdirectory(${TORCHNPU_ROOT}/distributed)
+  add_subdirectory(${TORCHNPU_ROOT}/npu)
+  add_subdirectory(${TORCHNPU_ROOT}/profiler)
+  add_subdirectory(${TORCHNPU_ROOT}/utils)
+endif()
+
+if (DEFINED BUILD_LIBTORCH)
+  set(CPP_SRCS ${ATEN_SRCS} ${CORE_SRCS} ${FRAMEWORK_SRCS})
+else()
 # Compile code with pybind11
-set(CPP_SRCS ${ATEN_SRCS} ${CORE_SRCS} ${DIST_SRCS} ${FRAMEWORK_SRCS} ${NPU_SRCS} ${PROF_SRCS} ${UTILS_SRCS})
-
+  set(CPP_SRCS ${ATEN_SRCS} ${CORE_SRCS} ${DIST_SRCS} ${FRAMEWORK_SRCS} ${NPU_SRCS} ${PROF_SRCS} ${UTILS_SRCS})
+endif()
 
 add_library(${PLUGIN_NAME} SHARED ${CPP_SRCS})
 
@@ -188,27 +203,42 @@ link_directories(${PYTORCH_INSTALL_DIR}/lib)
 link_directories(${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs)
 
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libhccl.so)
-target_link_libraries(${PLUGIN_NAME} PUBLIC ${PYTORCH_INSTALL_DIR}/lib/libtorch_python.so)
+
+if (NOT DEFINED BUILD_LIBTORCH)
+  target_link_libraries(${PLUGIN_NAME} PUBLIC ${PYTORCH_INSTALL_DIR}/lib/libtorch_python.so)
+endif()
 
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libascendcl.so)
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libacl_op_compiler.so)
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libge_runner.so)
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libgraph.so)
+target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libacl_tdt_channel.so)
 
-target_link_libraries(${PLUGIN_NAME} PUBLIC torch torch_cpu c10 python3.7m)
-
-set(ATEN_THREADING "OMP" CACHE STRING "ATen parallel backend")
-message(STATUS "Using ATen parallel backend: ${ATEN_THREADING}")
-if ("${ATEN_THREADING}" STREQUAL "OMP")
-  target_compile_definitions(${PLUGIN_NAME} PUBLIC "-DAT_PARALLEL_OPENMP=1")
-elseif ("${ATEN_THREADING}" STREQUAL "NATIVE")
-  target_compile_definitions(${PLUGIN_NAME} PUBLIC "-DAT_PARALLEL_NATIVE=1")
-elseif ("${ATEN_THREADING}" STREQUAL "TBB")
-  target_compile_definitions(${PLUGIN_NAME} PUBLIC "-DAT_PARALLEL_NATIVE_TBB=1")
+if (DEFINED BUILD_LIBTORCH)
+  target_link_libraries(${PLUGIN_NAME} PUBLIC torch torch_cpu c10)
 else()
-  message(FATAL_ERROR "Unknown ATen parallel backend: ${ATEN_THREADING}")
+  target_link_libraries(${PLUGIN_NAME} PUBLIC torch torch_cpu c10 python3.7m)
 endif()
 
-include(GNUInstallDirs)
-target_compile_options(${PLUGIN_NAME} PRIVATE "-DC10_BUILD_MAIN_LIB")
-install(TARGETS ${PLUGIN_NAME} LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
+if(DEFINED ENV{BSCPP_OPS_ENABLE})
+  message(STATUS "env BSCPP_OPS_ENABLE exists")
+  target_link_libraries(${PLUGIN_NAME} PUBLIC bscpp_ops)
+endif()
+
+if (NOT DEFINED BUILD_LIBTORCH)
+  set(ATEN_THREADING "OMP" CACHE STRING "ATen parallel backend")
+  message(STATUS "Using ATen parallel backend: ${ATEN_THREADING}")
+  if ("${ATEN_THREADING}" STREQUAL "OMP")
+    target_compile_definitions(${PLUGIN_NAME} PUBLIC "-DAT_PARALLEL_OPENMP=1")
+  elseif ("${ATEN_THREADING}" STREQUAL "NATIVE")
+    target_compile_definitions(${PLUGIN_NAME} PUBLIC "-DAT_PARALLEL_NATIVE=1")
+  elseif ("${ATEN_THREADING}" STREQUAL "TBB")
+    target_compile_definitions(${PLUGIN_NAME} PUBLIC "-DAT_PARALLEL_NATIVE_TBB=1")
+  else()
+    message(FATAL_ERROR "Unknown ATen parallel backend: ${ATEN_THREADING}")
+  endif()
+
+  include(GNUInstallDirs)
+  target_compile_options(${PLUGIN_NAME} PRIVATE "-DC10_BUILD_MAIN_LIB")
+  install(TARGETS ${PLUGIN_NAME} LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
+endif()

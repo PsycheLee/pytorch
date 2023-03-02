@@ -12,6 +12,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+
 #include <torch/csrc/autograd/custom_function.h>
 
 #include "torch_npu/csrc/core/npu/SecondaryStreamGuard.h"
@@ -23,6 +24,7 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
+#include "torch_npu/csrc/core/npu/NPURunMode.h"
 
 namespace at_npu {
 namespace native {
@@ -62,10 +64,10 @@ std::tuple<at::Tensor, at::Tensor> dropout_do_mask_npu(
 }
 
 at::Tensor dropout_gen_mask(const at::Tensor& self, at::Scalar prob) {
-  bool isFuzzyCompile = env::CheckFuzzyEnable();
+  bool isNotJitCompile = env::CheckJitDisable();
   int64_t numels;
   auto desc_ = torch_npu::NPUBridge::GetNpuStorageImpl(self)->get_npu_desc();
-  numels = isFuzzyCompile ? at::prod_intlist(desc_.storage_sizes_) : self.numel();
+  numels = isNotJitCompile ? c10::multiply_integers(desc_.storage_sizes_) : self.numel();
 
   uint32_t length = (numels + 128 - 1) / 128 * 128;
   at::Tensor mask = OpPreparation::ApplyTensorWithFormat(
@@ -73,23 +75,34 @@ at::Tensor dropout_gen_mask(const at::Tensor& self, at::Scalar prob) {
       self.options().dtype(at::kByte),
       ACL_FORMAT_ND);
 
-  at::IntArrayRef selfShape = isFuzzyCompile ? desc_.storage_sizes_ : self.sizes();
+  at::IntArrayRef selfShape = isNotJitCompile ? desc_.storage_sizes_ : self.sizes();
 
   OpCommand cmd;
-  // DropOutGenMask use seed and seed2 to generator a seed, like this:
-  //  seed2   seed
+  // DropOutGenMask use seed and seed1 to generator a seed, like this:
+  //  seed1   seed
   // 127~64   63~0
-  // so, we set seed2 = 0 to ensure the seed which user set is equal to the seed
+  // so, we set seed1 = 0 to ensure the seed which user set is equal to the seed
   // used by the operator DropOutGenMask
-  const auto &gen = at_npu::detail::getDefaultNPUGenerator();
-  const int64_t seed = static_cast<int64_t>(gen.current_seed());
-  const int64_t seed2 = 0;
-  cmd.Name("DropOutGenMask")
+  const auto gen = at_npu::detail::getDefaultNPUGenerator();
+  auto pair = at::check_generator<NPUGeneratorImpl>(gen)->philox_engine_inputs(10);
+  // At present, the default value of random number may be very large,
+  // which will cause overflow in graph mode, so we set seed = 0 to avoid it.
+  const int64_t seed = c10_npu::NpuRunMode::IsGraphMode() ? 0 : pair.first;
+  const int64_t offset = pair.second;
+  at::SmallVector<int64_t, N> offsetList;
+  if (c10_npu::NpuRunMode::IsGraphMode()) {
+    offsetList = {0, 0};
+  } else {
+    offsetList = {0, offset};
+  }
+  const int64_t seed1 = 0;
+  cmd.Name("StatelessDropOutGenMask")
       .Input(selfShape)
       .Input(prob, self.scalar_type(), CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
+      .Input(at::Scalar(seed), at::ScalarType::Int)
+      .Input(at::Scalar(seed1), at::ScalarType::Int)
+      .Input(offsetList, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
       .Output(mask)
-      .Attr("seed", seed)
-      .Attr("seed2", seed2)
       .Run();
   return mask;
 }
@@ -106,23 +119,35 @@ at::Tensor NPUNativeFunctions::npu_dropout_gen_mask(
                                           .pinned_memory(pin_memory_opt);
 
   at::Scalar prob = at::Scalar(1. - p);
-  int64_t numels = at::prod_intlist(size);
+  int64_t numels = c10::multiply_integers(size);
 
   uint32_t length = (numels + 128 - 1) / 128 * 128;
   at::Tensor mask = OpPreparation::ApplyTensorWithFormat(at::IntArrayRef{length / 8}, options.dtype(at::kByte),
                                                          ACL_FORMAT_ND);
 
   OpCommand cmd;
-  // If either seed or seed2 are set to be non-zero, the random number generator
+  // If either seed or seed1 are set to be non-zero, the random number generator
   // is seeded by the given seed. Otherwise, it is seeded by a random seed.
-  int64_t seed = 0;
-  int64_t seed2 = 0;
-  cmd.Name("DropOutGenMask")
+  const auto gen = at_npu::detail::getDefaultNPUGenerator();
+  auto pair = at::check_generator<NPUGeneratorImpl>(gen)->philox_engine_inputs(10);
+  // At present, the default value of random number may be very large,
+  // which will cause overflow in graph mode, so we set seed = 0 to avoid it.
+  const int64_t seed = c10_npu::NpuRunMode::IsGraphMode() ? 0 : pair.first;
+  const int64_t offset = pair.second;
+  at::SmallVector<int64_t, N> offsetList;
+  if (c10_npu::NpuRunMode::IsGraphMode()) {
+    offsetList = {0, 0};
+  } else {
+    offsetList = {0, offset};
+  }
+  const int64_t seed1 = 0;
+  cmd.Name("StatelessDropOutGenMask")
       .Input(size)
       .Input(prob, c10::typeMetaToScalarType(options.dtype()), CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
+      .Input(at::Scalar(seed), at::ScalarType::Int)
+      .Input(at::Scalar(seed1), at::ScalarType::Int)
+      .Input(offsetList, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
       .Output(mask)
-      .Attr("seed", seed)
-      .Attr("seed2", seed2)
       .Run();
   return mask;
 }
@@ -177,7 +202,7 @@ at::Tensor NPUNativeFunctions::npu_dropout_backward(
   cmd.Name("DropOutDoMask")
       .Input(grad_output)
       .Input(mask)
-      .Input(retain, grad_output.scalar_type(), CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
+      .Input(at::Scalar(retain), grad_output.scalar_type(), CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
       .Output(result)
       .Run();
 

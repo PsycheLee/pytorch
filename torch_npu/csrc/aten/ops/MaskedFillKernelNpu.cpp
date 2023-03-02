@@ -30,7 +30,7 @@ at::Tensor& masked_fill_out_npu_nocheck(const at::Tensor& self, const at::Tensor
   }
 
   if ((mask.dtype() != at::kBool)) {
-    maskBool = mask.to(at::kBool);
+    maskBool = NPUNativeFunctions::npu_dtype_cast(mask, at::kBool);
   }
   at::Tensor valueTensor = value;
   if (value.dtype() != self.dtype()) {
@@ -62,7 +62,7 @@ at::Tensor& masked_fill_out_npu_nocheck(const at::Tensor& self, const at::Tensor
   }
 
   if (!(mask.dtype() == at::kBool)) {
-    maskBool = mask.to(at::kBool);
+    maskBool = NPUNativeFunctions::npu_dtype_cast(mask, at::kBool);
   }
 
   OpCommand cmd;
@@ -91,7 +91,7 @@ at::Tensor& NPUNativeFunctions::masked_fill_(at::Tensor& self, const at::Tensor&
   return self;
 }
 
-at::Tensor& NPUNativeFunctions::masked_fill_(at::Tensor& self, const at::Tensor& mask, at::Scalar value) {
+at::Tensor& NPUNativeFunctions::masked_fill_(at::Tensor& self, const at::Tensor& mask, const at::Scalar& value) {
   if (!NpuUtils::check_match(&self)) {
     at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
     at::Tensor result = masked_fill_out_npu_nocheck(contiguousSelf, mask, value, contiguousSelf);

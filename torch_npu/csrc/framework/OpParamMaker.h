@@ -21,7 +21,7 @@
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #include "torch_npu/csrc/framework/NPUDefine.h"
-#include "torch_npu/csrc/framework/utils/NpuFuzzyBlacklist.h"
+#include "torch_npu/csrc/framework/utils/ForceJitCompileList.h"
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
@@ -44,6 +44,7 @@ namespace at_npu
       static void Set(aclopAttr *attr, const string &name, at::ArrayRef<float> value);
       static void Set(aclopAttr* attr, const string& name, at::ArrayRef<uint8_t> value);
       static void Set(aclopAttr *attr, const string &name, c10::Scalar value);
+      static void Set(aclopAttr* attr, const string& name, at::ScalarType value);
       static void Set(
           aclopAttr *attr,
           const string &name,
@@ -58,7 +59,11 @@ namespace at_npu
 
       AclTensorDescMaker &Create(aclDataType dataType, torch_npu::NPUStorageDesc storageDesc)
       {
-        auto& dims = storageDesc.base_sizes_;
+        c10::SmallVector<int64_t, 5> dims;
+        // if aclDataType is ACL_STRING, storageDims is empty.
+        if (dataType != ACL_STRING) {
+          dims = storageDesc.base_sizes_;
+        }
         auto format = storageDesc.origin_format_;
         desc = aclCreateTensorDesc(dataType, dims.size(), dims.data(), format);
         return *this;
@@ -211,6 +216,8 @@ namespace at_npu
         opName = name;
       }
 
+      const string &GetName() const { return opName; }
+
       void AddInput(
           const aclTensorDesc *desc,
           const aclDataBuffer *buffer)
@@ -227,6 +234,8 @@ namespace at_npu
         AddInput(desc, buffer);
         execParam.hostMem.emplace_back(hostTensor);
       }
+
+      void AddInput(const string &str);
 
       void AddOutput(
           const aclTensorDesc *desc,
@@ -246,9 +255,10 @@ namespace at_npu
       // export op execute params
       void ExportParams(ExecuteParas &params)
       {
-        params.opType = opName;
+        TORCH_CHECK(sizeof(ExecuteParas::opType) >= opName.length() + 1, "Too long Ascend IR Name: ", opName);
+        memset(params.opType, '\0', sizeof(params.opType));
+        opName.copy(params.opType, opName.length() + 1);
         params.attr = execParam.attr;
-
         // make params
         int inputNum = execParam.inDesc.size();
         int outputNum = execParam.outDesc.size();
@@ -298,10 +308,13 @@ namespace at_npu
         params.paras.output_data_buf = aclDataOutputBuffArr;
         params.hostMemory = execParam.hostMem;
 
-        if (!FuzzyCompileBlacklist::GetInstance().IsInBlacklist(opName) && env::CheckFuzzyEnable()) {
-          params.isFuzzy = true;
+        if (!ForceJitCompileList::GetInstance().Inlist(opName) && env::CheckJitDisable()) {
+          params.isJitDisable = true;
         }
   }
+
+      // Set engine priority for op on data preprocessing stream
+      void SetEnginePriority();
 
       void Run(bool sync, c10::SmallVector<int64_t, N> &sync_index, c10::SmallVector<at::Tensor, N> &outputTensor);
 
@@ -365,7 +378,7 @@ namespace at_npu
       }
 
       aclError InnerRun(
-        string name, 
+        const string &name, 
         AclExecParam &params, 
         bool sync, 
         c10::SmallVector<int64_t, N> &sync_index, 

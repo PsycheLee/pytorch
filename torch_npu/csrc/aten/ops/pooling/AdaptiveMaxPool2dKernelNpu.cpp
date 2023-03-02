@@ -55,9 +55,9 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::adaptive_max_pool2d_out(
 
       OpCommand cmd;
       cmd.Name("MaxPoolWithArgmaxV1")
-          .Input(self)
-          .Output(output)
-          .Output(indices, "", c10::nullopt, "uint16")
+          .Input(self, "x", ACL_FORMAT_NCHW)
+          .Output(output, "y", ACL_FORMAT_NCHW)
+          .Output(indices, "argmax", ACL_FORMAT_NCHW, "uint16")
           .Attr("ksize", kernelSize)
           .Attr("strides", stridesSize)
           .Attr("pads", paddings)
@@ -107,7 +107,7 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::adaptive_max_pool2d(
   int64_t maskH = kernel_sizeH * kernel_sizeW;
   int64_t maskW = (CeilDiv(Ho * Wo, BLOCKSIZE) + 1);
   c10::SmallVector<int64_t, SIZE> indicesSize = {n, c, maskH, maskW};
-  at::Tensor output = OpPreparation::ApplyTensorWithFormat(self, outputSize, ACL_FORMAT_NC1HWC0);
+  at::Tensor output = OpPreparation::ApplyTensor(self, outputSize);
   at::Tensor indices = OpPreparation::ApplyTensorWithFormat(indicesSize, self.options().dtype(at::kLong), ACL_FORMAT_NC1HWC0);
 
   NPUNativeFunctions::adaptive_max_pool2d_out(self, output_size, output, indices);

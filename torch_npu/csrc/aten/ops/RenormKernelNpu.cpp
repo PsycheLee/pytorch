@@ -39,8 +39,8 @@ at::Tensor& renorm_compute(
     at::Scalar p,
     int64_t dim,
     at::Scalar maxnorm) {
-  float p_value = CalcuOpUtil::get_scalar_float_value(p);
-  float maxnorm_value = CalcuOpUtil::get_scalar_float_value(maxnorm);
+  float p_value = CalcuOpUtil::GetScalarFloatValue(p);
+  float maxnorm_value = CalcuOpUtil::GetScalarFloatValue(maxnorm);
 
   OpCommand cmd;
   cmd.Name("Renorm")
@@ -66,12 +66,12 @@ at::Tensor& renorm_out_nocheck(
   if(result.scalar_type() != ori_type) {
     AT_ERROR("result's type must be equal to input's.");
   }
-  dim = CalcuOpUtil::make_wrap_dim(dim, self.dim());
+  dim = CalcuOpUtil::MakeWrapDim(dim, self.dim());
   auto outputSize = renorm_npu_output_size(self, dim);
   at::Tensor result_bak = OpPreparation::ApplyTensorWithFormat(
       outputSize,
       self.options().dtype(at::kFloat),
-      CalcuOpUtil::get_tensor_npu_format(self));
+      CalcuOpUtil::GetTensorNpuFormat(self));
   if(ori_type == c10::ScalarType::Half) {
     at::Tensor self_no_name = self.rename(c10::nullopt);
     at::Tensor result_no_name = result.rename(c10::nullopt);
@@ -103,9 +103,9 @@ at::Tensor& renorm_out_nocheck(
 
 at::Tensor& NPUNativeFunctions::renorm_out(
     const at::Tensor& self,
-    at::Scalar p,
+    const at::Scalar& p,
     int64_t dim,
-    at::Scalar maxnorm,
+    const at::Scalar& maxnorm,
     at::Tensor& result) {
   auto outputSize = input_same_output_size(self);
   OpPreparation::CheckOut(
@@ -116,7 +116,7 @@ at::Tensor& NPUNativeFunctions::renorm_out(
 
   c10::SmallVector<at::Tensor, N> inputs = {self};
   c10::SmallVector<at::Tensor, N> outputs = {self};
-  CalcuOpUtil::check_memory_over_laps(inputs, outputs);
+  CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);
 
   if (!NpuUtils::check_match(&self)) {
     at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
@@ -129,7 +129,7 @@ at::Tensor& NPUNativeFunctions::renorm_out(
   return result;
 }
 
-at::Tensor NPUNativeFunctions::renorm(const at::Tensor& self, at::Scalar p, int64_t dim, at::Scalar maxnorm) {
+at::Tensor NPUNativeFunctions::renorm(const at::Tensor& self, const at::Scalar& p, int64_t dim, const at::Scalar& maxnorm) {
   // calculate the output size
   auto outputSize = input_same_output_size(self);
   at::Tensor result = OpPreparation::ApplyTensor(self);
@@ -137,7 +137,7 @@ at::Tensor NPUNativeFunctions::renorm(const at::Tensor& self, at::Scalar p, int6
   return renorm_out_nocheck(result, self, p, dim, maxnorm);
 }
 
-at::Tensor& NPUNativeFunctions::renorm_(at::Tensor& self, at::Scalar p, int64_t dim, at::Scalar maxnorm) {
+at::Tensor& NPUNativeFunctions::renorm_(at::Tensor& self, const at::Scalar& p, int64_t dim, const at::Scalar& maxnorm) {
 
     return renorm_out(self, p, dim, maxnorm, self);
 }
