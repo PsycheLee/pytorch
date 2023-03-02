@@ -811,6 +811,7 @@ supported:
  - unfold
  - uniform_
  - unique_consecutive
+ - unique_dim
  - unsqueeze
  - upsample_bicubic2d
  - upsample_bicubic2d.out
