@@ -34,8 +34,8 @@ class TestBSCPPAdd(TestCase):
 
     def add_result(self, shape_format):
         for item in shape_format:
-            cpu_input1, npu_input1 = create_common_tensor(item, 0, 100)
-            cpu_input2, npu_input2 = create_common_tensor(item, 0, 100)
+            cpu_input1, npu_input1 = create_common_tensor(item, -100, 100)
+            cpu_input2, npu_input2 = create_common_tensor(item, -100, 100)
             if cpu_input1.dtype == torch.float16:
                 cpu_input1 = cpu_input1.to(torch.float32)
                 cpu_input2 = cpu_input2.to(torch.float32)
@@ -48,105 +48,112 @@ class TestBSCPPAdd(TestCase):
         format_list = [0, 2, 3, 29]
         shape_format = [
             [np.float16, i, [64]]  for i in format_list
-        ]        
+        ]
         self.add_result(shape_format)
 
     def test_add_shape_format_fp32_1d(self):
         format_list = [0, 2, 3, 29]
         shape_format = [
             [np.float32, i, [64]]  for i in format_list 
-        ]        
+        ]
         self.add_result(shape_format)
   
     def test_add_shape_format_fp16_2d(self):
         format_list = [0, 2, 3, 29]
         shape_format = [
             [np.float16, i, [5, 256]]  for i in format_list
-        ]        
+        ]
         self.add_result(shape_format)
 
     def test_add_shape_format_fp32_2d(self):
         format_list = [0, 2, 3, 29]
         shape_format = [
             [np.float32, i, [5, 256]]  for i in format_list 
-        ]        
+        ]
         self.add_result(shape_format)
   
     def test_add_shape_format_fp16_3d(self):
         format_list = [0, 2, 3, 29]
         shape_format = [
             [np.float16, i, [32, 3, 3]]  for i in format_list
-        ]        
+        ]
         self.add_result(shape_format)
 
     def test_add_shape_format_fp32_3d(self):
         format_list = [0, 2, 3, 29]
         shape_format = [
             [np.float32, i, [32, 3, 3]]  for i in format_list 
-        ]        
+        ]
         self.add_result(shape_format)
       
     def test_add_shape_format_fp16_4d(self):
         format_list = [0, 2, 3, 29]
         shape_format = [
             [np.float16, i, [64, 112, 7, 7]]  for i in format_list
-        ]        
+        ]
         self.add_result(shape_format)
     
     def test_add_shape_format_fp32_4d(self):
         format_list = [0, 2, 3, 29]
         shape_format = [
             [np.float32, i, [64, 112, 7, 7]]  for i in format_list 
-        ]        
+        ]
         self.add_result(shape_format)
 
     def test_add_shape_format_fp32_1d(self):
         format_list = [0, 2, 3, 29]
         shape_format = [
             [np.float32, i, [64]]  for i in format_list 
-        ]        
+        ]
         self.add_result(shape_format)
  
     def test_add_shape_format_fp16_2d(self):
         format_list = [0, 2, 3, 29]
         shape_format = [
             [np.float16, i, [5, 256]]  for i in format_list
-        ]        
+        ]
         self.add_result(shape_format)
 
     def test_add_shape_format_fp32_2d(self):
         format_list = [0, 2, 3, 29]
         shape_format = [
             [np.float32, i, [5, 256]]  for i in format_list 
-        ]        
+        ]
         self.add_result(shape_format)
 
     def test_add_shape_format_fp16_3d(self):
         format_list = [0, 2, 3, 29]
         shape_format = [
             [np.float16, i, [32, 3, 3]]  for i in format_list
-        ]        
+        ]
         self.add_result(shape_format)
     
     def test_add_shape_format_fp32_3d(self):
         format_list = [0, 2, 3, 29]
         shape_format = [
             [np.float32, i, [32, 3, 3]]  for i in format_list 
-        ]        
+        ]
         self.add_result(shape_format)
 
     def test_add_shape_format_fp16_4d(self):
         format_list = [0, 2, 3, 29]
         shape_format = [
             [np.float16, i, [64, 112, 7, 7]]  for i in format_list
-        ]        
+        ]
         self.add_result(shape_format)
 
     def test_add_shape_format_fp32_4d(self):
         format_list = [0, 2, 3, 29]
         shape_format = [
             [np.float32, i, [64, 112, 7, 7]]  for i in format_list 
-        ]        
+        ]
+        self.add_result(shape_format)
+
+    def test_add_shape_format_int32_4d(self):
+        format_list = [0, 2, 3, 29]
+        shape_format = [
+            [np.int32, i, [64, 112, 7, 7]]  for i in format_list 
+        ]
         self.add_result(shape_format)
 
 

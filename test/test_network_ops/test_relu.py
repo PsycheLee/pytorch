@@ -25,7 +25,7 @@ from torch_npu.testing.common_utils import create_common_tensor
 
 class TestRelu(TestCase):
     def cpu_op_back_exec(self, input1):
-        w = torch.ones_like(input1)
+        w = torch.ones_like(input1) * 2
         input1.requires_grad_(True)
         output = torch.relu(input1)
         output.backward(w)
@@ -34,7 +34,7 @@ class TestRelu(TestCase):
         return output.detach().numpy(), res
 
     def npu_op_back_exec(self, input1):
-        w = torch.ones_like(input1)
+        w = torch.ones_like(input1) * 2
         input1.requires_grad_(True)
         output = torch.relu(input1)
         output.backward(w)
@@ -54,14 +54,16 @@ class TestRelu(TestCase):
         output = output.numpy()
         return output
 
-    def test_relu_shape_format_fp32(self, device='npu'):
-        format_list = [-1]
+    def test_relu_shape_format_fp32(self):
+        format_list = [-1, 3, 29]
         shape_list = [(1000, 1280), (32, 3, 3), (1024, 464, 7, 7)]
         shape_format = [
-            [np.float32, i, j] for i in format_list for j in shape_list
+            [np.float32, i, j]
+            for i in format_list
+            for j in shape_list
         ]
         for item in shape_format:
-            cpu_input1, npu_input1 = create_common_tensor(item, 0, 100)
+            cpu_input1, npu_input1 = create_common_tensor(item, -100, 100)
             if cpu_input1.dtype == torch.float16:
                 cpu_input1 = cpu_input1.to(torch.float32)
             cpu_output, cpu_res = self.cpu_op_back_exec(cpu_input1)
@@ -71,14 +73,16 @@ class TestRelu(TestCase):
             self.assertRtolEqual(cpu_output, npu_output)
             self.assertRtolEqual(cpu_res, npu_res)
 
-    def test_relu_shape_format_fp16(self, device='npu'):
-        format_list = [-1]
+    def test_relu_shape_format_fp16(self):
+        format_list = [-1, 3, 29]
         shape_list = [(1000, 1280), (32, 3, 3), (1024, 464, 7, 7)]
         shape_format = [
-            [np.float16, i, j] for i in format_list for j in shape_list
+            [np.float16, i, j]
+            for i in format_list
+            for j in shape_list
         ]
         for item in shape_format:
-            cpu_input1, npu_input1 = create_common_tensor(item, 0, 100)
+            cpu_input1, npu_input1 = create_common_tensor(item, -100, 100)
             if cpu_input1.dtype == torch.float16:
                 cpu_input1 = cpu_input1.to(torch.float32)
             cpu_output, cpu_res = self.cpu_op_back_exec(cpu_input1)
@@ -88,16 +92,33 @@ class TestRelu(TestCase):
             self.assertRtolEqual(cpu_output, npu_output)
             self.assertRtolEqual(cpu_res, npu_res)
 
-    def test_relu_shape_format_fp16_inp(self, device='npu'):
-        format_list = [-1]
+    def test_relu_shape_format_fp16_inp(self):
+        format_list = [-1, 3, 29]
         shape_list = [(1000, 1280), (32, 3, 3), (1024, 464, 7, 7)]
         shape_format = [
-            [np.float16, i, j] for i in format_list for j in shape_list
+            [np.float16, i, j]
+            for i in format_list
+            for j in shape_list
         ]
         for item in shape_format:
             cpu_input1, npu_input1 = create_common_tensor(item, 0, 100)
             if cpu_input1.dtype == torch.float16:
                 cpu_input1 = cpu_input1.to(torch.float32)
+            cpu_output = self.cpu_inp_op_exec(cpu_input1)
+            npu_output = self.npu_inp_op_exec(npu_input1)
+            cpu_output = cpu_output.astype(npu_output.dtype)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_relu_shape_format_int32(self):
+        format_list = [-1, 3, 29]
+        shape_list = [(1000, 1280), (32, 3, 3), (1024, 464, 7, 7)]
+        shape_format = [
+            [np.int32, i, j]
+            for i in format_list
+            for j in shape_list
+        ]
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item, -100, 100)
             cpu_output = self.cpu_inp_op_exec(cpu_input1)
             npu_output = self.npu_inp_op_exec(npu_input1)
             cpu_output = cpu_output.astype(npu_output.dtype)
