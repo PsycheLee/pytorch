@@ -607,6 +607,8 @@ def init_process_group(backend, init_method=None, timeout=default_pg_timeout,
         if get_backend(default_pg) in [Backend.GLOO, Backend.HCCL]:
             default_pg._set_sequence_number_for_group()
 
+    # set env variable "RANK ID" for cluster communication profiling
+    os.environ["RANK_ID"] = str(torch.distributed.get_rank())
 
 def _new_process_group_helper(world_size, rank, group_ranks, backend, store, pg_options=None, group_name=None,
                               timeout=default_pg_timeout):
