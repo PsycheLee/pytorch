@@ -26,20 +26,21 @@ class NpuFusedOptimizerBase(Optimizer):
         super().__init__(params, default)
         self.combined_params_indexed_by_group = None
         self.combined_grads_indexed_by_group = None
+        self.combined_masks_indexed_by_group = None
         self.combined_param_states_indexed_by_group = None
         self.params_lists_indexed_by_group = []
         self.params_all_group_combined = 2 * [None]
         self.grads_all_group_combined = 2 * [None]
         self.is_params_grads_combined = False
         self.is_states_combined = False
-        self.is_grads_masks_combined = False
 
     def _maybe_init_combined_params_and_grads(self):
         if self.is_params_grads_combined:
             return
 
         self.combined_params_indexed_by_group = len(self.param_groups) * [[]]
-        self.combined_grads_indexed_by_group = len(self.param_groups) * [[]]        
+        self.combined_grads_indexed_by_group = len(self.param_groups) * [[]]
+        self.combined_masks_indexed_by_group = len(self.param_groups) * [[]]
 
         params_list_each_group = []
         params_size_each_group = []
@@ -87,7 +88,7 @@ class NpuFusedOptimizerBase(Optimizer):
             grads_size_each_group.append(group_grads_size)
 
         self.params_lists_indexed_by_group = params_list_each_group
-        self.params_all_group = params_all_group
+        self._maybe_init_combined_grads_masks(params_all_group)
 
         for dtype_index, _ in enumerate(params_all_group):
             self.params_all_group_combined[dtype_index] = npu_combine_tensors(params_all_group[dtype_index])
@@ -97,13 +98,19 @@ class NpuFusedOptimizerBase(Optimizer):
         grads_offset = len(self.grads_all_group_combined) * [0]
         for group_index, _ in enumerate(params_list_each_group):
             group_combined_params, group_combined_grads = [], []
+            group_combined_masks = []
             for dtype_index, _ in enumerate(params_list_each_group[group_index]):
                 combined_params_one_dtype = get_part_combined_tensor(
                     self.params_all_group_combined[dtype_index], params_offset[dtype_index],
                     params_size_each_group[group_index][dtype_index])
+                combined_mask_one_dtype = get_part_combined_tensor(
+                    self.masks_all_group_combined[dtype_index], params_offset[dtype_index],
+                    params_size_each_group[group_index][dtype_index]
+                )
                 params_offset[dtype_index] += params_size_each_group[group_index][
                     dtype_index]
                 group_combined_params.append(combined_params_one_dtype)
+                group_combined_masks.append(combined_mask_one_dtype)
 
                 combined_grads_one_dtype = get_part_combined_tensor(
                     self.grads_all_group_combined[dtype_index], grads_offset[dtype_index],
@@ -113,6 +120,7 @@ class NpuFusedOptimizerBase(Optimizer):
 
             self.combined_params_indexed_by_group[group_index] = group_combined_params
             self.combined_grads_indexed_by_group[group_index] = group_combined_grads
+            self.combined_masks_indexed_by_group[group_index] = group_combined_masks
         
         if not all(value is None for value in self.params_all_group_combined):
             self.is_params_grads_combined = True        
@@ -197,33 +205,30 @@ class NpuFusedOptimizerBase(Optimizer):
             if param.requires_grad:
                 grad_size = param.grad.size()
                 grad_format = torch.get_npu_format(param)
-                list_of_grads_masks.append(torch.npu_format_cast(torch.ones(grad_size).npu(), grad_format))
+                grad_dtype = param.dtype
+                list_of_grads_masks.append(torch.npu_format_cast(
+                    torch.ones(grad_size).to(grad_dtype).npu(), grad_format))
         grad_mask_combined = npu_combine_tensors(list_of_grads_masks)
 
         return grad_mask_combined
 
-    def _maybe_init_combined_grads_masks(self):
+    def _maybe_init_combined_grads_masks(self, params_all_group):
         # Create a mask to ensure the padded data to be zero in case of combining tensors with NPU-private format.
-        assert self.is_params_grads_combined
 
         combined_grads_masks = []
-        for params_group_one_dtype in self.params_all_group:
+        for params_group_one_dtype in params_all_group:
             combined_grads_mask = self._combine_grads_mask(params_group_one_dtype)
             combined_grads_masks.append(combined_grads_mask)
 
-        self.combined_grads_masks = combined_grads_masks
-        self.is_grads_masks_combined = True
+        self.masks_all_group_combined = combined_grads_masks
 
     def _get_combined_grad_masks(self):
-        return self.combined_grads_masks
+        return self.masks_all_group_combined
 
     def clip_grad_norm_fused_(self, max_norm, norm_type=2):
         if not self.is_params_grads_combined:
             with torch.no_grad():
                 self._maybe_init_combined_params_and_grads()
-
-        if not self.is_grads_masks_combined:
-            self._maybe_init_combined_grads_masks()
 
         combined_grads = self.get_combined_grads()
         combined_grads_masks = self._get_combined_grad_masks()

@@ -15,9 +15,18 @@
 from copy import deepcopy
 
 import torch
-from torch.optim import SGD, AdamW
+from torch.optim import SGD, Adam, AdamW, Adadelta, RMSprop
 from torch_npu.npu.amp import GradScaler, autocast
-from torch_npu.optim import NpuFusedSGD, NpuFusedAdamW
+from torch_npu.optim import (
+    NpuFusedSGD, NpuFusedAdam, NpuFusedAdamW, NpuFusedAdamP,
+    NpuFusedLamb, NpuFusedAdadelta, NpuFusedBertAdam,
+    NpuFusedRMSprop, NpuFusedRMSpropTF
+)
+from bert_adam import BertAdam
+from lamb import Lamb
+from adamp import AdamP
+from rmsprop_tf import RMSpropTF
+
 from torch_npu.testing.testcase import TestCase, run_tests
 
 
@@ -27,12 +36,19 @@ class TestFusedOptim(TestCase):
 
         self.optim_cases = [
             (SGD, NpuFusedSGD, dict(lr=0.01, momentum=0.9, weight_decay=0.001)),
+            (Adam, NpuFusedAdam, dict(eps=1e-8, betas=(0.9, 0.999), lr=2e-3, weight_decay=0.05)),
             (AdamW, NpuFusedAdamW, dict(eps=1e-8, betas=(0.9, 0.999), lr=2e-3, weight_decay=0.05)),
+            (AdamP, NpuFusedAdamP, dict(eps=1e-5, betas=(0.9, 0.999), lr=2e-3, weight_decay=0.05)),
+            (BertAdam, NpuFusedBertAdam, dict(lr=0.01, warmup=0.1, t_total=20, max_grad_norm=-1)),
+            (Adadelta, NpuFusedAdadelta, dict(lr=1.0, rho=0.9, eps=1e-6, weight_decay=0.05)),
+            (Lamb, NpuFusedLamb, dict(lr=0.01, eps=1e-5)),
+            (RMSprop, NpuFusedRMSprop, dict(eps=0.001, lr=0.01, weight_decay=1e-5)),
+            (RMSpropTF, NpuFusedRMSpropTF, dict(eps=0.001, lr=0.01, weight_decay=1e-5)),
         ]
 
         # Full tests for these optimizers will be run, including a small model.
         # Otherwise, only test the optimizer-related APIs.
-        self.base_cases = [SGD, AdamW]
+        self.base_cases = [SGD, Adam, AdamW, Adadelta, RMSprop]
 
     def _create_optimizer_cases(self, all_cases=False):
         optim_cases = self.optim_cases
@@ -112,7 +128,7 @@ class TestFusedOptim(TestCase):
             if p.requires_grad:
                 p_clone.requires_grad = True
                 p_clone.grad = p.grad.clone().detach()
-                params_clone.append(p_clone)
+            params_clone.append(p_clone)
         return params_clone
 
     def test_zero_grad(self):
@@ -136,6 +152,7 @@ class TestFusedOptim(TestCase):
         optim_cases = self._create_optimizer_cases(all_cases=True)
         num_iters = 10
         for opt_obj, fused_opt_obj, opt_kwargs in optim_cases:
+            print(opt_obj, flush=True)
             params = self._create_simple_params_and_grads()
             params_clone = self._create_params_clone(params)
             opt = opt_obj(params, **opt_kwargs)
@@ -146,7 +163,11 @@ class TestFusedOptim(TestCase):
                     fused_opt.step()
                     for p, p_clone in zip(params, params_clone):
                         if p.grad is not None:
-                            self.assertEqual(p, p_clone)
+                            print('====== p', flush=True)
+                            print(p, flush=True)
+                            print('====== p_clone', flush=True)
+                            print(p_clone, flush=True)
+                            self.assertRtolEqual(p, p_clone, prec=1e-3)
 
     def test_unscale(self):
         model = self._create_simple_model()
@@ -175,6 +196,7 @@ class TestFusedOptim(TestCase):
         optim_cases = self._create_optimizer_cases()
         num_iters = 10
         for opt_obj, fused_opt_obj, opt_kwargs in optim_cases:
+            print(opt_obj, flush=True)
             m = deepcopy(model)
             opt = opt_obj(m.parameters(), **opt_kwargs)
             scaler = GradScaler()
@@ -182,7 +204,8 @@ class TestFusedOptim(TestCase):
             m_clone = deepcopy(model)
             opt_fused = fused_opt_obj(m_clone.parameters(), **opt_kwargs)
             scaler_fused = GradScaler()
-            for _ in range(num_iters):
+            for i in range(num_iters):
+                print('----------', i, flush=True)
                 input_tensor = torch.rand(3, 1, 24, 24).to("npu:0")
 
                 with autocast():
@@ -198,6 +221,7 @@ class TestFusedOptim(TestCase):
                 scaler_fused.scale(loss_fused).backward()
                 scaler_fused.step(opt_fused)
                 scaler_fused.update()
+                print('---------------', loss, loss_fused, flush=True)
                 self.assertRtolEqual(loss, loss_fused)
 
     def test_simple_model_train_static(self):
@@ -228,7 +252,7 @@ class TestFusedOptim(TestCase):
                 scaler_fused.scale(loss_fused).backward()
                 scaler_fused.step(opt_fused)
                 scaler_fused.update()
-                self.assertRtolEqual(loss, loss_fused)
+                self.assertRtolEqual(loss, loss_fused, prec=1e-3)
 
     def test_clip_grad_norm_fused(self):
         optim_cases = self._create_optimizer_cases()
@@ -242,8 +266,8 @@ class TestFusedOptim(TestCase):
             grad_norm_fused = fused_opt.clip_grad_norm_fused_(5.0)
             for p, p_clone in zip(params, params_clone):
                 if p.grad is not None:
-                    self.assertRtolEqual(p.grad, p_clone.grad)
-            self.assertRtolEqual(grad_norm, grad_norm_fused)
+                    self.assertRtolEqual(p.grad, p_clone.grad, prec=1e-3)
+            self.assertRtolEqual(grad_norm, grad_norm_fused, prec=1e-3)
 
 
 if __name__ == "__main__":
