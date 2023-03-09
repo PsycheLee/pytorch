@@ -20,3 +20,4 @@ from .register_dispatch_key import (
     gen_registration_headers as gen_registration_headers,
 )
 from .native_functions import compute_native_function_declaration as compute_native_function_declaration
+from .register_dispatch_key_cpu import RegisterDispatchKeyCPU as RegisterDispatchKeyCPU
