@@ -18,8 +18,6 @@ import math
 from collections import defaultdict
 
 import torch
-from torch.optim.optimizer import Optimizer
-
 from torch_npu.utils import npu_combine_tensors
 from .npu_fused_optim_base import NpuFusedOptimizerBase
 
