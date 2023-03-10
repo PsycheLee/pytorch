@@ -1074,8 +1074,8 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::recv(
     if (at_npu::native::FormatHelper::IsBaseFormatType(tensors[i])) {
       tensors_[i] = tensors[i];
     } else {
-      tensors_[i] = at::empty(
-        tensors[i].sizes(), at::TensorOptions().device(tensors[i].device()).dtype(tensors[i].dtype()));
+      tensors_[i] = 
+        at::empty(tensors[i].sizes(), at::TensorOptions().device(tensors[i].device()).dtype(tensors[i].dtype()));
     }
   }
   return collective(
