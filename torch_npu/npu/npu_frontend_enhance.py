@@ -91,13 +91,6 @@ def get_mm_bmm_format_nd():
 def is_jit_compile_false() -> bool:
     return torch_npu._C._npu_is_jit_compile_false()
 
-class npuConfig:
-    @classmethod
-    def __setattr__(self, name, value):
-        if name == "allow_internal_format":
-            option = {"ALLOW_INTERNAL_FORMAT": "enable" if value else "disable"}
-            torch_npu._C._npu_setOption(option)
-
 class npuEvent(object):
     def __init__(self):
         self.ACL_PROF_ACL_API            = 0x0001
@@ -146,13 +139,11 @@ class aiCoreMetrics(object):
 class profileConfig(object):
     def __init__(self, ACL_PROF_ACL_API=True, ACL_PROF_TASK_TIME=True, ACL_PROF_AICORE_METRICS=True,
                 ACL_PROF_AICPU=True, ACL_PROF_L2CACHE=False, ACL_PROF_HCCL_TRACE=True,
-                ACL_PROF_TRAINING_TRACE=False, TORCH_CALL_STACK=False,
-                aiCoreMetricsType=aiCoreMetrics.ACL_AICORE_PIPE_UTILIZATION):
+                ACL_PROF_TRAINING_TRACE=False, aiCoreMetricsType=0):
         self.NpuEventConfig = npuEvent().update(ACL_PROF_ACL_API, ACL_PROF_TASK_TIME, ACL_PROF_AICORE_METRICS,
                                                 ACL_PROF_AICPU, ACL_PROF_L2CACHE, ACL_PROF_HCCL_TRACE,
                                                 ACL_PROF_TRAINING_TRACE)
         self.AiCoreMetricsConfig = aiCoreMetricsType
-        self.TorchCallStack=TORCH_CALL_STACK
 
 
 class profile(object):
@@ -174,7 +165,7 @@ class profile(object):
         if self.use_e2e_profiler:
             torch_npu._C._enable_e2e_profiler(self.result_path,
                                             self.config.NpuEventConfig | npuEvent().ACL_PROF_MSPROFTX,
-                                            self.config.AiCoreMetricsConfig, self.config.TorchCallStack)
+                                            self.config.AiCoreMetricsConfig)
         else:
             prof_init(self.result_path)
             prof_start(self.config)

@@ -72,9 +72,9 @@ static void storage_resize_npu(
     if (copy_size > 0) {
       aclError error = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(
           storage,
-          copy_size,
+          itemsize * copy_size,
           old_data.get(),
-          copy_size,
+          itemsize * copy_size,
           ACL_MEMCPY_DEVICE_TO_DEVICE);
       if (error != ACL_ERROR_NONE) {
         AT_ERROR("ACL_Memcpy device to device error.");

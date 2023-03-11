@@ -38,7 +38,7 @@ from setuptools.command.build_clib import build_clib
 from setuptools.command.egg_info import egg_info
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-VERSION = '1.11.0'
+VERSION = '2.0.0'
 
 
 def generate_torch_npu_version():
@@ -95,7 +95,7 @@ def get_build_type():
     if os.getenv('DEBUG', default='0').upper() in ['ON', '1', 'YES', 'TRUE', 'Y']:
         build_type = 'Debug'
 
-    if os.getenv('REL_WITH_DEB_INFO', default='0').upper() in ['ON', '1', 'YES', 'TRUE', 'Y']:
+    if  os.getenv('REL_WITH_DEB_INFO', default='0').upper() in ['ON', '1', 'YES', 'TRUE', 'Y']:
         build_type = 'RelWithDebInfo'
 
     return build_type
@@ -108,7 +108,6 @@ def _get_build_mode():
 
     raise RuntimeError("Run setup.py without build mode.")
 
-
 def get_pytorch_dir():
     try:
         import torch
@@ -120,7 +119,7 @@ def get_pytorch_dir():
 
 
 def generate_bindings_code(base_dir, verbose):
-    generate_code_cmd = ["bash", os.path.join(base_dir, 'generate_code.sh'), verbose]
+    generate_code_cmd = ["sh", os.path.join(base_dir, 'scripts', 'generate_code.sh'), verbose]
     if subprocess.call(generate_code_cmd) != 0:
         print(
             'Failed to generate ATEN bindings: {}'.format(generate_code_cmd),
@@ -145,6 +144,7 @@ def CppExtension(name, sources, *args, **kwargs):
     temp_include_dirs = kwargs.get('include_dirs', [])
     temp_include_dirs.append(os.path.join(pytorch_dir, 'include'))
     temp_include_dirs.append(os.path.join(pytorch_dir, 'include/torch/csrc/api/include'))
+    temp_include_dirs.append(os.path.join(pytorch_dir, 'include/torch/csrc/distributed/c10d'))
     kwargs['include_dirs'] = temp_include_dirs
 
     temp_library_dirs = kwargs.get('library_dirs', [])
@@ -184,21 +184,9 @@ class Clean(distutils.command.clean.clean):
         # It's an old-style class in Python 2.7...
         distutils.command.clean.clean.run(self)
 
-        remove_files = [
-            'torch_npu/csrc/aten/RegisterCPU.cpp',
-            'torch_npu/csrc/aten/RegisterNPU.cpp',
-            'torch_npu/csrc/aten/RegisterAutogradNPU.cpp',
-            'torch_npu/csrc/aten/NPUNativeFunctions.h',
-            'torch_npu/csrc/aten/python_custom_functions.cpp',
-            'torch_npu/utils/torch_funcs.py',
-            'torch_npu/version.py',
-        ]
-        for remove_file in remove_files:
-            file_path = os.path.join(BASE_DIR, remove_file)
-            if os.path.exists(file_path):
-                os.remove(file_path)
-
-
+        os.remove('torch_npu/csrc/aten/RegisterCPU.cpp')
+        os.remove('torch_npu/csrc/aten/RegisterNPU.cpp')
+        os.remove('torch_npu/csrc/aten/RegisterAutogradNPU.cpp')
 
 class CPPLibBuild(build_clib, object):
     def run(self):
@@ -215,8 +203,8 @@ class CPPLibBuild(build_clib, object):
         output_lib_path = os.path.join(build_type_dir, "packages/torch_npu/lib")
         os.makedirs(build_type_dir, exist_ok=True)
         os.makedirs(output_lib_path, exist_ok=True)
-        self.build_lib = os.path.relpath(os.path.join(build_dir, "packages/torch_npu"))
-        self.build_temp = os.path.relpath(build_type_dir)
+        self.build_lib =  os.path.relpath(os.path.join(build_dir, "packages/torch_npu"))
+        self.build_temp =  os.path.relpath(build_type_dir)
 
         cmake_args = [
             '-DCMAKE_BUILD_TYPE=' + get_build_type(),
@@ -237,8 +225,8 @@ class Build(build_ext, object):
 
     def run(self):
         self.run_command('build_clib')
-        self.build_lib = os.path.relpath(os.path.join(BASE_DIR, f"build/{get_build_type()}/packages"))
-        self.build_temp = os.path.relpath(os.path.join(BASE_DIR, f"build/{get_build_type()}"))
+        self.build_lib =  os.path.relpath(os.path.join(BASE_DIR, f"build/{get_build_type()}/packages"))
+        self.build_temp =  os.path.relpath(os.path.join(BASE_DIR, f"build/{get_build_type()}"))
         self.library_dirs.append(
             os.path.relpath(os.path.join(BASE_DIR, f"build/{get_build_type()}/packages/torch_npu/lib")))
         super(Build, self).run()
@@ -247,7 +235,7 @@ class Build(build_ext, object):
 class InstallCmd(install):
 
     def finalize_options(self) -> None:
-        self.build_lib = os.path.relpath(os.path.join(BASE_DIR, f"build/{get_build_type()}/packages"))
+        self.build_lib =  os.path.relpath(os.path.join(BASE_DIR, f"build/{get_build_type()}/packages"))
         return super(InstallCmd, self).finalize_options()
 
 
@@ -320,7 +308,6 @@ class PythonPackageBuild(build_py, object):
         for src, dst in ret:
             self.copy_file(src, dst)
         super(PythonPackageBuild, self).finalize_options()
-
 
 to_cpu = os.getenv('NPU_TOCPU', default='TRUE')
 build_mode = _get_build_mode()

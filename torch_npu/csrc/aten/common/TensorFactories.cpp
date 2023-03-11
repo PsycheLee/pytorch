@@ -345,26 +345,6 @@ namespace at_npu
       return tensor;
     }
 
-    at::Tensor NPUNativeFunctions::unsafe_empty_with_format(c10::IntArrayRef size,
-                                                            c10::optional <at::ScalarType> dtype_opt,
-                                                            c10::optional <c10::Layout> layout_opt,
-                                                            c10::optional <c10::Device> device_opt,
-                                                            c10::optional<bool> pin_memory_opt,
-                                                            int64_t dst_format,
-                                                            bool keep_format)
-    {
-      // This is a special interface that can adjust the memory application results. Check before use.
-
-      // Some ops cannot operate directly based on ND format, such as MatMul, BatchMatMul, MaxPoolWithArgmaxV1.
-      // For these ops, specify the parameter keep_format to ensure that
-      // the specified internal format is preserved.
-      if ((!keep_format) && at_npu::native::env::CheckForbidInternalFormat()) {
-        dst_format = static_cast<int64_t>(FormatHelper::GetBaseFormat(static_cast<aclFormat>(dst_format)));
-      }
-
-      return NPUNativeFunctions::empty_with_format(size, dtype_opt, layout_opt, device_opt, pin_memory_opt, dst_format);
-    }
-
     at::Tensor empty_with_format_npu(c10::IntArrayRef size,
                                      const c10::TensorOptions &options,
                                      int64_t dst_format)
@@ -480,6 +460,27 @@ namespace at_npu
       StorageDescHelper::SetDesc(t, size, stride);
       at_npu::native::resize_impl_npu_(t.unsafeGetTensorImpl(), size, stride);
       return t;
+    }
+
+    at::Tensor NPUNativeFunctions::new_empty_strided(
+      const at::Tensor & self, 
+      c10::SymIntArrayRef size, 
+      c10::SymIntArrayRef stride,
+      c10::optional<at::ScalarType> dtype, 
+      c10::optional<at::Layout> layout, 
+      c10::optional<at::Device> device, 
+      c10::optional<bool> pin_memory
+    ) {
+      return at::native::new_empty_strided_symint(self, size, stride, dtype, layout,
+                                              device, pin_memory);
+    }
+
+    at::Tensor NPUNativeFunctions::select_backward(
+      const at::Tensor& grad_output, 
+      c10::SymIntArrayRef input_sizes, 
+      int64_t dim,
+      c10::SymInt index) {
+      return at::native::select_backward_symint(grad_output, input_sizes, dim, index);
     }
 
     at::Tensor &empty_out_npu(
@@ -763,16 +764,6 @@ namespace at_npu
       TORCH_CHECK(
           options.layout() != at::kSparse,
           "full(...) is not implemented for sparse layout");
-
-      if (!dtype_opt.has_value()) {
-        if (fill_value.isBoolean()) {
-          options = options.dtype(at::kBool);
-        } else if (fill_value.isIntegral(false)) {
-          options = options.dtype(at::kLong);
-        } else {
-          options = options.dtype(c10::get_default_dtype());
-        }
-      }
 
       auto result = OpPreparation::ApplyTensorWithSizes(size, options);
       return result.fill_(fill_value);

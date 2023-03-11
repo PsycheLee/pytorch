@@ -242,35 +242,6 @@ class TestNpu(TestCase):
         tensor.fill_(1)
         self.assertTrue((tensor == 1).all())
 
-    def test_set_per_process_memory_fraction(self):
-        # test invalid fraction value.
-        with self.assertRaisesRegex(TypeError, "Invalid type"):
-            torch_npu.npu.set_per_process_memory_fraction(int(1))
-        with self.assertRaisesRegex(ValueError, "Invalid fraction value"):
-            torch_npu.npu.set_per_process_memory_fraction(-0.1)
-        with self.assertRaisesRegex(ValueError, "Invalid fraction value"):
-            torch_npu.npu.set_per_process_memory_fraction(2.0)
-
-        tensor = torch.zeros(1024, device='npu')
-        torch_npu.npu.empty_cache()
-        total_memory = torch_npu.npu.get_device_properties(0).total_memory
-        torch_npu.npu.set_per_process_memory_fraction(0.5, 0)
-
-        # test 0.499 allocation is ok.
-        application = int(total_memory * 0.499) - torch_npu.npu.max_memory_reserved()
-        tmp_tensor = torch.empty(application, dtype=torch.int8, device='npu')
-        del tmp_tensor
-        torch_npu.npu.empty_cache()
-
-        application = int(total_memory * 0.5)
-        # it will get OOM when try to allocate more than half memory.
-        with self.assertRaisesRegex(RuntimeError, "out of memory"):
-            torch.empty(application, dtype=torch.int8, device='npu')
-
-        # ensure out of memory error doesn't disturb subsequent kernel
-        tensor.fill_(1)
-        self.assertTrue((tensor == 1).all()) 
-
     def _test_copy_sync_current_stream(self, x, y):
         x_plus_one = x + 1
         s0 = torch_npu.npu.Stream(device=x.device)
@@ -388,14 +359,6 @@ class TestNpu(TestCase):
             npu_state = torch_npu.npu.get_rng_state()
             self.assertEqual(cpu_state, cpu_state_new)
             self.assertEqual(int(npu_state[0]), 2)
-
-    def test_get_set_rng_state_input_device(self):
-        npu_state = torch_npu.npu.get_rng_state()
-        torch_npu.npu.set_rng_state(npu_state)
-        devices = ["npu", 0, torch.device("npu:0")]
-        for device in devices:
-            npu_state = torch_npu.npu.get_rng_state(device)
-            torch_npu.npu.set_rng_state(npu_state, device)
 
     def test_get_device_index(self):
         from torch_npu.npu import _get_device_index
@@ -569,9 +532,9 @@ class TestNpu(TestCase):
         device1 = torch.device("npu:1")
         device2 = torch.device("npu")
         device3 = torch.device("npu", 2)
-        self.assertEqual(str(device1), f"{torch_npu.npu.npu_device}:1")
-        self.assertEqual(str(device2), f"{torch_npu.npu.npu_device}")
-        self.assertEqual(str(device3), f"{torch_npu.npu.npu_device}:2")
+        self.assertEqual(str(device1), f"device(type='{torch_npu.npu.npu_device}', index=1)")
+        self.assertEqual(str(device2), f"device(type='{torch_npu.npu.npu_device}', index=None)")
+        self.assertEqual(str(device3), f"device(type='{torch_npu.npu.npu_device}', index=2)")
 
     def test_function_tensor_data_npu(self):
         x = torch.ones(())

@@ -70,7 +70,7 @@ enum struct StatType : uint64_t {
 
 typedef std::array<Stat, static_cast<size_t>(StatType::NUM_TYPES)> StatArray;
 // Struct containing memory allocator summary statistics for a device.
-struct DeviceStats {
+struct DeviceStats_ {
   // COUNT: allocations requested by client code
   StatArray allocation;
   // COUNT: number of allocated segments from npuMalloc().
@@ -94,15 +94,6 @@ struct DeviceStats {
 
   // COUNT: total number of OOMs (i.e. failed calls to NPU after cache flush)
   int64_t num_ooms = 0;
-
-  // COUNT: total number of oversize blocks allocated from pool
-  Stat oversize_allocations;
-
-  // COUNT: total number of oversize blocks requiring malloc
-  Stat oversize_segments;
-
-  // SIZE: maximum block size that is allowed to be split.
-  int64_t max_split_size = 0;
 };
 
 // Struct containing info of an allocation block (i.e. a fractional part of a cudaMalloc)..
@@ -129,13 +120,11 @@ void* raw_alloc_with_stream(size_t nbytes, aclrtStream stream);
 void raw_delete(void* ptr);
 
 c10::Allocator* get();
-void init();
-void setMemoryFraction(double fraction, int device);
 void emptyCache();
 void cacheInfo(int dev_id, size_t* cachedAndFree, size_t* largestBlock);
 void* getBaseAllocation(void* ptr, size_t* size);
 void recordStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream);
-DeviceStats getDeviceStats(int device);
+DeviceStats_ getDeviceStats(int device);
 void resetAccumulatedStats(int device);
 void resetPeakStats(int device);
 std::vector<SegmentInfo> snapshot();

@@ -66,8 +66,7 @@ class SyncBatchNorm(Function):
 
     @staticmethod
     def backward(self, grad_output):
-        if not grad_output.is_contiguous(memory_format=torch.channels_last):
-            grad_output = grad_output.contiguous()
+        grad_output = grad_output.contiguous()
         saved_input, weight, mean, invstd, count_tensor = self.saved_tensors
         grad_input = grad_weight = grad_bias = None
         process_group = self.process_group
@@ -90,15 +89,17 @@ class SyncBatchNorm(Function):
                 combined, torch.distributed.ReduceOp.SUM, process_group, async_op=False)
             sum_dy, sum_dy_xmu = torch.split(combined, num_channels)
 
+            divisor = count_tensor.sum()
+            mean_dy = sum_dy / divisor
+            mean_dy_xmu = sum_dy_xmu / divisor
             # backward pass for gradient calculation
             grad_input = torch.batch_norm_backward_elemt(grad_output,
                                                          saved_input,
                                                          mean,
                                                          invstd,
                                                          weight,
-                                                         sum_dy,
-                                                         sum_dy_xmu,
-                                                         count_tensor)
+                                                         mean_dy,
+                                                         mean_dy_xmu)
 
         # synchronizing of grad_weight / grad_bias is not needed as distributed
         # training would handle all reduce.

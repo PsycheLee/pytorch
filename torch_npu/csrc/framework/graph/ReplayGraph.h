@@ -55,14 +55,13 @@ private:
                               CombinedInfo& combinedinfo);
     void SetInnerOutput(CombinedInfo& outputcombinedinfo, ReplayGraphInfo& graphinfo);
     void GetInputUniqueId(CombinedInfo& input_infos);
-    void GetOutputUniqueId(CombinedInfo& output_infos);
+    void GetOutputUniqueId(CombinedInfo& output_infos, at::TensorList returnable_outputs);
     void BuildReplayGraphInfoAll(const at::TensorList& inputs, at::TensorList assigned_outputs,
                                  at::TensorList returnable_outputs, CombinedInfo& input_infos,
                                  CombinedInfo& output_infos, ReplayGraphInfo& graphinfo);
     void ClearGraphExecutor();
     void SetInputGeTensor(ReplayGraphInfo& graphinfo, const at::TensorList& inputs);
-    std::vector<at::Tensor> SetOutputGeTensor(ReplayGraphInfo& graphinfo,
-                                              at::TensorList assigned_outputs);
+    std::vector<at::Tensor> SetOutputGeTensor(ReplayGraphInfo& graphinfo);
     std::vector<at::Tensor> SetOutputGeTensorAndSetReturnable(ReplayGraphInfo& graphinfo,
                                                               AtTensorInfoAndMap& build_tensor_struct);
 };

@@ -23,8 +23,7 @@ class ReplayGraph(torch_npu._C._NPUReplayGraphBase):
 
     def __generate_replay_graph(self, inputs: list, assigned_outputs: list,
                               returnable_outputs: list, retain_inner_outputs: bool=False):
-        super(ReplayGraph, self).generate_replay_graph(inputs, assigned_outputs,
-                                                       returnable_outputs, retain_inner_outputs)
+        super(ReplayGraph, self).generate_replay_graph(inputs, assigned_outputs, returnable_outputs, retain_inner_outputs)
 
     def __replay(self, inputs: list, assigned_outputs: list) -> tuple:
         return super(ReplayGraph, self).replay(inputs, assigned_outputs)
@@ -46,6 +45,7 @@ class WrapModule(object):
         self.param_grad = []
         self.verbose = verbose
         self.requires_grad = requires_grad
+        self.none_output_idx = []
         self.warm_up_step = warm_up_step if self.requires_grad else 1
 
     def __wrap_forward(self, *args, **kwargs):
@@ -83,6 +83,7 @@ class WrapModule(object):
 
             with enable_replay_graph_mode(self.verbose):
                 shallow_fwd_output = self.fwd_func(*shallow_args, **kwargs)
+                
                 if self.requires_grad and not isinstance(shallow_fwd_output, torch.Tensor):
                     raise TypeError("shallow_fwd_output shoule be one tensor.")
 
@@ -91,34 +92,33 @@ class WrapModule(object):
                     shallow_fwd_output = [shallow_fwd_output]
                 if isinstance(shallow_fwd_output, tuple):
                     shallow_fwd_output = list(shallow_fwd_output)
+                
+                shallow_fwd_output_tmp = shallow_fwd_output
+                shallow_fwd_output = []
+                iid = 0;
+                for it in (shallow_fwd_output_tmp):
+                  if (it is None):
+                    print("shallow_fwd_output----", type(it), iid)
+                    self.none_output_idx.append(iid)
+                  else:
+                    print("shallow_fwd_output----", type(it), it.size())
+                    shallow_fwd_output.append(it)
+                  iid = iid + 1
 
                 fwd_graph_info = [fwd_inputs, self.module.parameters(), self.module.buffers()]
                 fwd_graph_inputs = []
                 for fwd_info in fwd_graph_info:
                     fwd_graph_inputs.extend(fwd_info)
+                for it in (fwd_graph_inputs):
+                  print("fwd_graph_inputs----", type(it), it.size())
                 fwd_assigned_outputs = []
+
                 self.fwd_graph = generate_replay_graph(replay_graph=self.fwd_graph,
                                                        inputs=fwd_graph_inputs,
                                                        assigned_outputs=fwd_assigned_outputs,
                                                        returnable_outputs=shallow_fwd_output,
-                                                       retain_inner_outputs=True)
+                                                       retain_inner_outputs=self.requires_grad)
 
-                # Inner_outputs is only required in the requires_grad case.
-                if self.requires_grad:
-                    saved_var = self.fwd_graph._ReplayGraph__get_inner_outputs(inputs=fwd_inputs)
-                    grad_input = torch.empty_like(shallow_fwd_output)
-                    torch.autograd.backward(shallow_fwd_output, grad_input)
-
-                    self.param_grad = [p.grad for p in self.module.parameters() if p.grad is not None]
-                    grad_output = [fwd_input.grad for fwd_input in fwd_inputs]
-                    bwd_graph_info = [fwd_graph_inputs, saved_var, [grad_input], self.param_grad, [shallow_fwd_output]]
-                    bwd_graph_inputs = []
-                    for bwd_info in bwd_graph_info:
-                        bwd_graph_inputs.extend(bwd_info)
-                    self.bwd_graph = generate_replay_graph(replay_graph=self.bwd_graph,
-                                                           inputs=bwd_graph_inputs,
-                                                           assigned_outputs=self.param_grad,
-                                                           returnable_outputs=grad_output)
 
             saved_var, fwd_graph_inputs, bwd_graph_inputs, grad_input = [], [], [], []
             grad_output, shallow_fwd_output, fwd_inputs, shallow_input = [], [], [], []
@@ -134,56 +134,45 @@ class WrapModule(object):
                 for info in fwd_inputs_full_info:
                     fwd_inputs_full.extend(info)
                 fwd_assigned_outputs = []
-
+                
+                iid = 0
+                for iter in fwd_inputs_full:
+                    if iter is None:
+                        continue
+                    print("--------------ins cpu {} {}".format(iid, iter.cpu()[0][:4]))
+                    iid = iid + 1
+                    
                 fwd_output = self.fwd_graph._ReplayGraph__replay(inputs=fwd_inputs_full,
                                                                  assigned_outputs=fwd_assigned_outputs)
 
-                if self.requires_grad:
-                    save_var = self.fwd_graph._ReplayGraph__get_inner_outputs(inputs=fwd_inputs)
-                    ctx.fwd_input = fwd_inputs
-                    ctx.saved_var = save_var
-                    if fwd_output is not None and fwd_output[0] is not None:
-                        ctx.output = fwd_output[0]
-                        fwd_output[0].requires_grad_(True)
-                    else:
-                        raise ValueError("Forward output has no value")
-                return fwd_output
+                all_outputs = []
+                none_output_idx_tmp = self.none_output_idx
+                none_output_idx = 0
+                for i in range(len(fwd_output) + len(none_output_idx_tmp)):
+                    if none_output_idx < len(none_output_idx_tmp):
+                        if (i == none_output_idx_tmp[none_output_idx]):
+                            all_outputs.append(None)
+                            none_output_idx = none_output_idx + 1
+                            continue
+                    all_outputs.append(fwd_output[i - none_output_idx])
+                return all_outputs
 
             @staticmethod
             @torch.autograd.function.once_differentiable
             def backward(ctx, *grad_outputs):
-                if not self.requires_grad:
-                    raise ValueError("Backward should be used when input tensor set requires_grad True.")
+                raise ValueError("Backward is not supported.")
 
-                need_init_grad = False
-                for p in self.module.parameters():
-                    if p.grad is None:
-                        need_init_grad = True
-                        break
-
-                if need_init_grad:
-                    self.param_grad = []
-                    for p in self.module.parameters():
-                        if p.grad is None:
-                            p.grad = torch.zeros_like(p)
-                        self.param_grad.append(p.grad)
-
-                bwd_inputs_full_info = [ctx.fwd_input, self.module.parameters(), self.module.buffers(),
-                                        ctx.saved_var, grad_outputs, self.param_grad, [ctx.output]]
-                bwd_inputs_full = []
-                for info in bwd_inputs_full_info:
-                    bwd_inputs_full.extend(info)
-
-                bwd_output = self.bwd_graph._ReplayGraph__replay(inputs=bwd_inputs_full,
-                                                                 assigned_outputs=self.param_grad)
-                if bwd_output is None:
-                    raise ValueError("Backward output has no value")
-                ctx.saved_var, ctx.output = [], []
-                return bwd_output
 
         ret = ReplayFunction.apply(*args, **kwargs)
         if ret[0] is None:
             raise ValueError("ReplayFunction return has no value")
+        iid=0
+        for iter in ret:
+            if iter is None:
+                continue
+            print("--------------out cpu {} {}".format(iid, iter.cpu()[0][:4]))
+            iid = iid + 1
+
         return ret
 
 

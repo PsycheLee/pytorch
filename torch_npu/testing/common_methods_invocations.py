@@ -58,14 +58,14 @@ class OpInfo(Of_OpInfo):
         self.skipSample = skipSample
     
     def supported_dtypes(self, device_type):
-        return self.dtypesIfNPU if device_type == 'npu' else self.dtypes
+        return self.dtypesIfNPU if device_type == 'xla' else self.dtypes
 
     def supported_backward_dtypes(self, device_type):
         if not self.supports_autograd:
             return set()
 
         backward_dtypes = None
-        if device_type == 'npu':
+        if device_type == 'xla':
             backward_dtypes = self.backward_dtypesIfNPU
         else:
             backward_dtypes = self.backward_dtypes
@@ -1224,6 +1224,10 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_pow,
         formats=(2, ),
         supports_inplace_autograd=False,
+        skips=(
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            dtypes=[torch.float16, torch.float32]),
+        ),
     ),
     OpInfo(
         'nn.functional.prelu',

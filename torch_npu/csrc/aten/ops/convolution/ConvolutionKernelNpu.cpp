@@ -733,151 +733,151 @@ tuple<at::Tensor, at::Tensor, at::Tensor> npu_convolution_transpose_backward(
   return output;
 }
 
-std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::convolution_backward(
-    const at::Tensor& grad_output_,
-    const at::Tensor& input_,
-    const at::Tensor& weight_,
-    const c10::optional<at::IntArrayRef> bias_sizes_opt,
-    at::IntArrayRef stride,
-    at::IntArrayRef padding,
-    at::IntArrayRef dilation,
-    bool transposed,
-    at::IntArrayRef output_padding,
-    int64_t groups,
-    std::array<bool, 3> output_mask) {
-  auto grad_output = grad_output_;
-  auto input = input_;
-  auto weight = weight_;
+// std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::convolution_backward(
+//     const at::Tensor& grad_output_,
+//     const at::Tensor& input_,
+//     const at::Tensor& weight_,
+//     const c10::optional<at::IntArrayRef> bias_sizes_opt,
+//     at::IntArrayRef stride,
+//     at::IntArrayRef padding,
+//     at::IntArrayRef dilation,
+//     bool transposed,
+//     at::IntArrayRef output_padding,
+//     int64_t groups,
+//     std::array<bool, 3> output_mask) {
+//   auto grad_output = grad_output_;
+//   auto input = input_;
+//   auto weight = weight_;
 
-  auto k = weight.ndimension();
-  int64_t dim = k - 2;
+//   auto k = weight.ndimension();
+//   int64_t dim = k - 2;
 
-  TORCH_CHECK(dim > 0, "weight should have at least three dimensions");
+//   TORCH_CHECK(dim > 0, "weight should have at least three dimensions");
 
-  auto& ctx = at::globalContext();
-  ConvParams params;
-  params.stride = expand_param_if_needed(stride, "stride", dim);
-  params.padding = expand_param_if_needed(padding, "padding", dim);
-  params.dilation = expand_param_if_needed(dilation, "dilation", dim);
-  params.transposed = transposed;
-  params.output_padding = expand_param_if_needed(output_padding, "output_padding", dim);
-  params.groups = groups;
+//   auto& ctx = at::globalContext();
+//   ConvParams params;
+//   params.stride = expand_param_if_needed(stride, "stride", dim);
+//   params.padding = expand_param_if_needed(padding, "padding", dim);
+//   params.dilation = expand_param_if_needed(dilation, "dilation", dim);
+//   params.transposed = transposed;
+//   params.output_padding = expand_param_if_needed(output_padding, "output_padding", dim);
+//   params.groups = groups;
 
-  // Validate inputs.
-  check_shape_backward(input, weight.sizes(), params);
-  TORCH_CHECK(input.dim() == grad_output.dim(),
-      "Expected input and grad_output to have the same number of dimensions, but got: ",
-      input.dim(), " and ", grad_output.dim());
+//   // Validate inputs.
+//   check_shape_backward(input, weight.sizes(), params);
+//   TORCH_CHECK(input.dim() == grad_output.dim(),
+//       "Expected input and grad_output to have the same number of dimensions, but got: ",
+//       input.dim(), " and ", grad_output.dim());
 
-  // output_padding is only supported for transposed convolutions
-  if (!params.transposed) {
-    for (auto pad : params.output_padding) {
-      TORCH_CHECK(pad == 0, "output_padding is not supported for non-transposed convolutions; got: ",
-          params.output_padding);
-    }
-  }
+//   // output_padding is only supported for transposed convolutions
+//   if (!params.transposed) {
+//     for (auto pad : params.output_padding) {
+//       TORCH_CHECK(pad == 0, "output_padding is not supported for non-transposed convolutions; got: ",
+//           params.output_padding);
+//     }
+//   }
 
-  // Expand 1d -> 2d.
-  // This is only done for backends that don't natively support 1d spatial input.
-  if (k == 3) {
-    // avoid accidentally going through NHWC for permuted 3d input.
-    params.view1d_as_2d();
-    grad_output = view4d(grad_output);
-    input = view4d(input);
-    weight = view4d(weight);
-  }
+//   // Expand 1d -> 2d.
+//   // This is only done for backends that don't natively support 1d spatial input.
+//   if (k == 3) {
+//     // avoid accidentally going through NHWC for permuted 3d input.
+//     params.view1d_as_2d();
+//     grad_output = view4d(grad_output);
+//     input = view4d(input);
+//     weight = view4d(weight);
+//   }
 
-  // Select appropriate backend to use.
-  at::native::ConvBackend backend = select_conv_backend(input, weight, bias_sizes_opt, true, params);
+//   // Select appropriate backend to use.
+//   at::native::ConvBackend backend = select_conv_backend(input, weight, bias_sizes_opt, true, params);
 
-  // Call the backend.
-  at::Tensor backend_grad_input, backend_grad_weight, backend_grad_bias;
-  auto kernel_size = weight.sizes().slice(2);
+//   // Call the backend.
+//   at::Tensor backend_grad_input, backend_grad_weight, backend_grad_bias;
+//   auto kernel_size = weight.sizes().slice(2);
 
-  switch(backend) {
-    case at::native::ConvBackend::Empty:
-      if (output_mask[0]) {
-        backend_grad_input = at::zeros_like(input);
-      }
-      if (output_mask[1]) {
-        backend_grad_weight = at::zeros_like(weight);
-      }
-      if (output_mask[2]) {
-        backend_grad_bias = at::zeros(*bias_sizes_opt, weight.options());
-      }
-      break;
-    case at::native::ConvBackend::Overrideable:
-      // Only reach here when input is backend with out-of-source implementation.
-      std::tie(backend_grad_input, backend_grad_weight, backend_grad_bias) =
-        at::convolution_backward_overrideable(grad_output, input, weight, params.stride, params.padding,
-            params.dilation, params.transposed, params.output_padding, params.groups, output_mask);
-      break;
-    case at::native::ConvBackend::Slow3d:
-      std::tie(backend_grad_input, backend_grad_weight, backend_grad_bias) =
-        NPUNativeFunctions::npu_conv3d_backward(
-            input, grad_output, weight, params.stride,
-            params.padding, params.dilation, params.groups, output_mask);
-      break;
-    // Handle backends that don't natively support groups > 1.
-    case at::native::ConvBackend::NnpackSpatial:
-    case at::native::ConvBackend::Slow2d:
-    case at::native::ConvBackend::SlowDilated2d:
-    case at::native::ConvBackend::SlowDilated3d:
-    case at::native::ConvBackend::SlowTranspose2d:
-    case at::native::ConvBackend::SlowTranspose3d:
-    {
-      if (!params.transposed) {
-        std::tie(backend_grad_input, backend_grad_weight, backend_grad_bias) = NPUNativeFunctions::npu_convolution_backward(input,
-          grad_output,
-          weight,
-          params.stride,
-          params.padding,
-          params.dilation,
-          params.groups,
-          output_mask);
-      } else {
-        std::tie(backend_grad_input, backend_grad_weight, backend_grad_bias) = npu_convolution_transpose_backward(input,
-          grad_output,
-          weight,
-          params.padding,
-          params.output_padding,
-          params.stride,
-          params.dilation,
-          params.groups,
-          output_mask);
-      }
-      break;
-    }
-    // Backward is not supported for these backends.
-    case at::native::ConvBackend::Winograd3x3Depthwise:
-      TORCH_CHECK(false, "Backward is not supported for depthwise 3x3 winograd");
-      break;
-    case at::native::ConvBackend::Xnnpack2d:
-      TORCH_CHECK(false, "Backward is not supported for xnnpack");
-      break;
-  }
+//   switch(backend) {
+//     case at::native::ConvBackend::Empty:
+//       if (output_mask[0]) {
+//         backend_grad_input = at::zeros_like(input);
+//       }
+//       if (output_mask[1]) {
+//         backend_grad_weight = at::zeros_like(weight);
+//       }
+//       if (output_mask[2]) {
+//         backend_grad_bias = at::zeros(*bias_sizes_opt, weight.options());
+//       }
+//       break;
+//     case at::native::ConvBackend::Overrideable:
+//       // Only reach here when input is backend with out-of-source implementation.
+//       std::tie(backend_grad_input, backend_grad_weight, backend_grad_bias) =
+//         at::convolution_backward_overrideable(grad_output, input, weight, params.stride, params.padding,
+//             params.dilation, params.transposed, params.output_padding, params.groups, output_mask);
+//       break;
+//     case at::native::ConvBackend::Slow3d:
+//       std::tie(backend_grad_input, backend_grad_weight, backend_grad_bias) =
+//         NPUNativeFunctions::npu_conv3d_backward(
+//             input, grad_output, weight, params.stride,
+//             params.padding, params.dilation, params.groups, output_mask);
+//       break;
+//     // Handle backends that don't natively support groups > 1.
+//     case at::native::ConvBackend::NnpackSpatial:
+//     case at::native::ConvBackend::Slow2d:
+//     case at::native::ConvBackend::SlowDilated2d:
+//     case at::native::ConvBackend::SlowDilated3d:
+//     case at::native::ConvBackend::SlowTranspose2d:
+//     case at::native::ConvBackend::SlowTranspose3d:
+//     {
+//       if (!params.transposed) {
+//         std::tie(backend_grad_input, backend_grad_weight, backend_grad_bias) = NPUNativeFunctions::npu_convolution_backward(input,
+//           grad_output,
+//           weight,
+//           params.stride,
+//           params.padding,
+//           params.dilation,
+//           params.groups,
+//           output_mask);
+//       } else {
+//         std::tie(backend_grad_input, backend_grad_weight, backend_grad_bias) = npu_convolution_transpose_backward(input,
+//           grad_output,
+//           weight,
+//           params.padding,
+//           params.output_padding,
+//           params.stride,
+//           params.dilation,
+//           params.groups,
+//           output_mask);
+//       }
+//       break;
+//     }
+//     // Backward is not supported for these backends.
+//     case at::native::ConvBackend::Winograd3x3Depthwise:
+//       TORCH_CHECK(false, "Backward is not supported for depthwise 3x3 winograd");
+//       break;
+//     case at::native::ConvBackend::Xnnpack2d:
+//       TORCH_CHECK(false, "Backward is not supported for xnnpack");
+//       break;
+//   }
 
-  // Convert 2D inputs back to 1D for backends that don't natively support 1D
-  // spatial inputs.
-  if (output_mask[0]) {
-    if (k == 3) {
-      backend_grad_input = view3d(backend_grad_input);
-    }
-  }
-  if (output_mask[1]) {
-    if (k == 3) {
-      backend_grad_weight = view3d(backend_grad_weight);
-    }
-  }
-  if (output_mask[2]) {
-    if (!backend_grad_bias.defined()) {
-      // Calculate bias gradients outside of the backend for those that don't support it.
-      backend_grad_bias = grad_output.sum((dim == 3) ? at::IntArrayRef{0, 2, 3, 4} : at::IntArrayRef{0, 2, 3});
-    }
-  }
+//   // Convert 2D inputs back to 1D for backends that don't natively support 1D
+//   // spatial inputs.
+//   if (output_mask[0]) {
+//     if (k == 3) {
+//       backend_grad_input = view3d(backend_grad_input);
+//     }
+//   }
+//   if (output_mask[1]) {
+//     if (k == 3) {
+//       backend_grad_weight = view3d(backend_grad_weight);
+//     }
+//   }
+//   if (output_mask[2]) {
+//     if (!backend_grad_bias.defined()) {
+//       // Calculate bias gradients outside of the backend for those that don't support it.
+//       backend_grad_bias = grad_output.sum((dim == 3) ? at::IntArrayRef{0, 2, 3, 4} : at::IntArrayRef{0, 2, 3});
+//     }
+//   }
 
-  return std::make_tuple(backend_grad_input, backend_grad_weight, backend_grad_bias);
-}
+//   return std::make_tuple(backend_grad_input, backend_grad_weight, backend_grad_bias);
+// }
 
 at::Tensor NPUNativeFunctions::_slow_conv2d_forward(
     const at::Tensor& self,

@@ -62,10 +62,10 @@ def npu(self, device=None):
 
 @torch_device_guard
 def to(self, *args, **kwargs):
-    if args and isinstance(args[0], str) and 'npu' in args[0]:
-        args = tuple([list(args)[0].replace('npu', torch_npu.npu.native_device)])
-    if kwargs and 'npu' in str(kwargs.get("device", "")):
-        kwargs['device'] = kwargs['device'].replace("npu", torch_npu.npu.native_device)
+    # if args and isinstance(args[0], str) and 'npu' in args[0]:
+    #     args = tuple([list(args)[0].replace('npu', torch_npu.npu.native_device)])
+    # if kwargs and 'npu' in str(kwargs.get("device", "")):
+    #     kwargs['device'] = kwargs['device'].replace("npu", torch_npu.npu.native_device)
     device, dtype, non_blocking, convert_to_format = torch._C._nn._parse_to(*args, **kwargs)
 
     if dtype is not None:
@@ -143,8 +143,9 @@ def cast_weight(self, device):
             module.weight.data = torch_npu.npu_format_cast(module.weight.data.half(), 33).float()  # ACL_FRACTAL_Z_3D
 
     # supported devices list: "npu"(from module.npu), "xla"(from module.to)
-    support_cast_devices = [torch_npu.npu.native_device, torch_npu.npu.npu_device]
-    if device is None or not any(support_cast_device in str(device) for support_cast_device in support_cast_devices):
+    # support_cast_devices = [torch_npu.npu.native_device, torch_npu.npu.npu_device]
+    # if device is None or not any(support_cast_device in str(device) for support_cast_device in support_cast_devices):
+    if device is None or torch_npu.npu.native_device not in str(device):
         return
 
     current_class = self.__class__
@@ -312,7 +313,6 @@ def syncbn_forward(self, input1: torch.Tensor) -> torch.Tensor:
         raise ValueError('SyncBatchNorm expected input tensor to be on NPU or GPU')
 
     self._check_input_dim(input1)
-    self._check_non_zero_input_channels(input1)
 
     # exponential_average_factor is set to self.momentum
     # (when it is available) only so that it gets updated
@@ -324,7 +324,7 @@ def syncbn_forward(self, input1: torch.Tensor) -> torch.Tensor:
 
     if self.training and self.track_running_stats:
         assert self.num_batches_tracked is not None
-        self.num_batches_tracked.add_(1)
+        self.num_batches_tracked = self.num_batches_tracked + 1
         if self.momentum is None:  # use cumulative moving average
             exponential_average_factor = 1.0 / self.num_batches_tracked.item()
         else:  # use exponential moving average
@@ -345,15 +345,12 @@ def syncbn_forward(self, input1: torch.Tensor) -> torch.Tensor:
     used for normalization (i.e. in eval mode when buffers are not None).
     """
     # If buffers are not to be tracked, ensure that they won't be updated
-    running_mean = (
-        self.running_mean if not self.training or self.track_running_stats else None
-    )
-    running_var = (
-        self.running_var if not self.training or self.track_running_stats else None
-    )
+    assert self.running_mean is None or isinstance(self.running_mean, torch.Tensor)
+    assert self.running_var is None or isinstance(self.running_var, torch.Tensor)
+    running_mean = self.running_mean if not self.training or self.track_running_stats else None
+    running_var = self.running_var if not self.training or self.track_running_stats else None
 
-    # Don't sync batchnorm stats in inference mode (model.eval()).
-    need_sync = (bn_training and self.training)
+    need_sync = bn_training
     if need_sync:
         process_group = torch.distributed.group.WORLD
         if self.process_group:
@@ -367,6 +364,9 @@ def syncbn_forward(self, input1: torch.Tensor) -> torch.Tensor:
             input1, running_mean, running_var, self.weight, self.bias,
             bn_training, exponential_average_factor, self.eps)
     else:
+        if not self.ddp_gpu_size:
+            raise AttributeError('SyncBatchNorm is only supported within torch.nn.parallel.DistributedDataParallel')
+
         assert bn_training
         return sync_batch_norm.apply(
             input1, self.weight, self.bias, running_mean, running_var,
@@ -387,7 +387,7 @@ def DDPJoinHook__init__(self, ddp, divide_by_initial_world_size):
 
 
 def ddp_ddp_init_helper(
-    self, parameters, expect_sparse_gradient, param_to_name_mapping):
+    self, parameters, expect_sparse_gradient, param_to_name_mapping, static_graph=None):
     """
     Initialization helper function that does the following:
     (1) bucketing the parameters for reductions

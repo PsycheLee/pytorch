@@ -23,6 +23,7 @@
 #include <c10/util/Exception.h>
 #include "third_party/acl/inc/acl/acl_rt.h"
 
+#include <Python.h>
 #include <array>
 #include <atomic>
 #include <cstdint>
@@ -55,8 +56,6 @@ struct LeakyStreamInternals {
   ::std::unique_ptr<NPUQueueBase> repo = nullptr;
   bool is_data_preprocess_stream = false;
 };
-
-static constexpr uint32_t kOpWaitTimeout = 1800U; // second
 
 // Global stream state and constants
 static c10::DeviceIndex num_npus = -1;
@@ -166,7 +165,7 @@ static void initGlobalStreamState() {
   default_streams[device_id].device_index = device_id;
   npu_counters[device_id] = 0;
   auto& default_streamsi = default_streams[device_id];
-  NPU_CHECK_SUPPORTED_OR_ERROR(
+  C10_NPU_CHECK(
       acl::AclrtCreateStreamWithConfig(&default_streamsi.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
   if (c10_npu::option::OptionsManager::CheckQueueEnable()) {
     default_streamsi.repo->InitRepo(device_id);
@@ -174,9 +173,8 @@ static void initGlobalStreamState() {
   // Initializes secondary streams
   secondary_streams[device_id].device_index = device_id;
   auto& secondary_streamsi = secondary_streams[device_id];
-  NPU_CHECK_SUPPORTED_OR_ERROR(
+  C10_NPU_CHECK(
       acl::AclrtCreateStreamWithConfig(&secondary_streamsi.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
-  NPU_CHECK_SUPPORTED_OR_ERROR(acl::AclrtSetOpWaitTimeout(kOpWaitTimeout));
 }
 
 static void initDeviceStreamState(c10::DeviceIndex device_index) {
@@ -188,7 +186,7 @@ static void initDeviceStreamState(c10::DeviceIndex device_index) {
 
     npu_streami.device_index = device_index;
 
-    NPU_CHECK_SUPPORTED_OR_ERROR(
+    C10_NPU_CHECK(
         acl::AclrtCreateStreamWithConfig(&npu_streami.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
   }
 }

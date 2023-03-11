@@ -28,8 +28,7 @@
     HcclResult error = cmd;                                         \
     if (error != HCCL_SUCCESS) {                                    \
       std::string err = "HCCL error in: " + std::string(__FILE__) + \
-          ":" + std::to_string(__LINE__) + ".\n" +                  \
-          "And see details in Ascend logs.\n" +                     \
+          ":" + std::to_string(__LINE__) + "\n" +                   \
           c10_npu::acl::AclGetErrMsg();                             \
       throw std::runtime_error(err);                                \
     }                                                               \
