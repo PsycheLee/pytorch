@@ -27,7 +27,7 @@ __all__ = ['get_rng_state', 'set_rng_state',
            'seed', 'seed_all', 'initial_seed']
 
 
-def get_rng_state(device='npu'):
+def get_rng_state(device='xla'):
     r"""Returns the random number generator state of the specified NPU as a ByteTensor.
 
     Args:
@@ -41,7 +41,7 @@ def get_rng_state(device='npu'):
     if isinstance(device, str):
         device = torch.device(device)
     elif isinstance(device, int):
-        device = torch.device('npu', device)
+        device = torch.device('xla', device)
     idx = device.index
     if idx is None:
         idx = current_device()
@@ -58,7 +58,7 @@ def get_rng_state_all():
     return results
 
 
-def set_rng_state(new_state, device='npu'):
+def set_rng_state(new_state, device='xla'):
     r"""Sets the random number generator state of the specified NPU.
 
     Args:
@@ -70,7 +70,7 @@ def set_rng_state(new_state, device='npu'):
     if isinstance(device, str):
         device = torch.device(device)
     elif isinstance(device, int):
-        device = torch.device('npu', device)
+        device = torch.device('xla', device)
 
     def cb():
         idx = device.index

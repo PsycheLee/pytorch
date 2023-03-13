@@ -198,13 +198,15 @@ class _reduce_op(object):
 
     def __init__(self):
         # __members__ is a dict storing key-value pairs for enum classes
-        for k, v in ReduceOp.__members__.items():
+        for k, v in ReduceOp.RedOpType.__members__.items():
             setattr(self, k, v)
-        self.__members__ = ReduceOp.__members__
+        self.__members__ = ReduceOp.RedOpType.__members__
 
     def __getattribute__(self, key):
-        warnings.warn("torch.distributed.reduce_op is deprecated, please use "
-                      "torch.distributed.ReduceOp instead")
+        warnings.warn(
+            "torch.distributed.reduce_op is deprecated, please use "
+            "torch.distributed.ReduceOp instead"
+        )
         return object.__getattribute__(self, key)
 
 reduce_op = _reduce_op()
@@ -1359,7 +1361,7 @@ def all_gather_togather(tensor_ouput,
         tensor([[0.+0.j, 0.+0.j], [0.+0.j, 0.+0.j]]) # Rank 0 and 1
         >>> tensor = torch.tensor([1+1j, 2+2j], dtype=torch.cfloat) + 2 * rank * (1+1j)
         >>> tensor
-        tensor([1.+1.j, 2.+2.j]) # Rank 0
+         tensor([1.+1.j, 2.+2.j]) # Rank 0
         tensor([3.+3.j, 4.+4.j]) # Rank 1
         >>> dist.all_gather_togather(tensor_ouput, tensor)
         >>> tensor_ouput

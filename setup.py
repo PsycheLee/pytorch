@@ -145,7 +145,6 @@ def CppExtension(name, sources, *args, **kwargs):
     temp_include_dirs = kwargs.get('include_dirs', [])
     temp_include_dirs.append(os.path.join(pytorch_dir, 'include'))
     temp_include_dirs.append(os.path.join(pytorch_dir, 'include/torch/csrc/api/include'))
-    temp_include_dirs.append(os.path.join(pytorch_dir, 'include/torch/csrc/distributed/c10d'))
     kwargs['include_dirs'] = temp_include_dirs
 
     temp_library_dirs = kwargs.get('library_dirs', [])

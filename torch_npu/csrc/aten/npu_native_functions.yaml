@@ -1,4 +1,4 @@
-backend: NPU
+backend: XLA
 cpp_namespace: at_npu::native
 supported:
  - __and__.Scalar
@@ -26,13 +26,10 @@ supported:
  - _add_relu_.Tensor
  - _aminmax
  - _aminmax.dim
- - aminmax.out
  - _amp_foreach_non_finite_check_
  - _amp_foreach_non_finite_check_and_unscale_
  - _batch_norm_impl_index
  - _batch_norm_impl_index_backward
- - _cat
- - _cat.out
  - _cdist_backward
  - _cdist_forward
  - _conv_depthwise2d
@@ -53,6 +50,7 @@ supported:
  - _linalg_svd.U
  - _local_scalar_dense
  - _log_softmax
+ - _log_softmax_backward_data
  - _log_softmax_backward_data.out
  - _nnpack_spatial_convolution
  - _pack_padded_sequence
@@ -237,7 +235,7 @@ supported:
  - conv_transpose2d.input
  - conv_transpose3d.input
  - convolution
- - convolution_backward
+#  - convolution_backward
  - convolution_backward_overrideable
  - convolution_overrideable
  - copy_
@@ -559,6 +557,7 @@ supported:
  - multinomial.out
  - mv
  - mv.out
+ - _native_batch_norm_legit
  - native_batch_norm
  - native_batch_norm_backward
  - native_layer_norm
@@ -572,6 +571,7 @@ supported:
  - neg
  - neg.out
  - neg_
+ - new_empty_strided
  - nll_loss
  - nll_loss.out
  - nll_loss2d
@@ -700,6 +700,8 @@ supported:
  - set_.source_Storage
  - set_.source_Storage_storage_offset
  - set_.source_Tensor
+ - select_backward
+ - sgn
  - sgn.out
  - sigmoid
  - sigmoid.out
@@ -758,6 +760,7 @@ supported:
  - std.names_dim
  - std.names_out
  - std.out
+ - std.correction
  - std_mean
  - std_mean.dim
  - std_mean.names_dim
@@ -812,47 +815,47 @@ supported:
  - uniform_
  - unique_consecutive
  - unsqueeze
- - upsample_bicubic2d
- - upsample_bicubic2d.out
- - upsample_bicubic2d.vec
- - upsample_bicubic2d_backward
- - upsample_bicubic2d_backward.grad_input
- - upsample_bicubic2d_backward.vec
- - upsample_bilinear2d
- - upsample_bilinear2d.out
- - upsample_bilinear2d.vec
- - upsample_bilinear2d_backward
- - upsample_bilinear2d_backward.grad_input
- - upsample_bilinear2d_backward.vec
- - upsample_linear1d
- - upsample_linear1d.out
- - upsample_linear1d.vec
- - upsample_linear1d_backward
- - upsample_linear1d_backward.vec
- - upsample_nearest1d
- - upsample_nearest1d.out
- - upsample_nearest1d.vec
- - upsample_nearest1d_backward
- - upsample_nearest1d_backward.grad_input
- - upsample_nearest1d_backward.vec
- - upsample_nearest2d
- - upsample_nearest2d.out
- - upsample_nearest2d.vec
- - upsample_nearest2d_backward
- - upsample_nearest2d_backward.grad_input
- - upsample_nearest2d_backward.vec
- - upsample_nearest3d
- - upsample_nearest3d.out
- - upsample_nearest3d.vec
- - upsample_nearest3d_backward
- - upsample_nearest3d_backward.grad_input
- - upsample_nearest3d_backward.vec
- - upsample_trilinear3d
- - upsample_trilinear3d.out
- - upsample_trilinear3d.vec
- - upsample_trilinear3d_backward
- - upsample_trilinear3d_backward.grad_input
- - upsample_trilinear3d_backward.vec
+#  - upsample_bicubic2d
+#  - upsample_bicubic2d.out
+#  - upsample_bicubic2d.vec
+#  - upsample_bicubic2d_backward
+#  - upsample_bicubic2d_backward.grad_input
+#  - upsample_bicubic2d_backward.vec
+#  - upsample_bilinear2d
+#  - upsample_bilinear2d.out
+#  - upsample_bilinear2d.vec
+#  - upsample_bilinear2d_backward
+#  - upsample_bilinear2d_backward.grad_input
+#  - upsample_bilinear2d_backward.vec
+#  - upsample_linear1d
+#  - upsample_linear1d.out
+#  - upsample_linear1d.vec
+#  - upsample_linear1d_backward
+#  - upsample_linear1d_backward.vec
+#  - upsample_nearest1d
+#  - upsample_nearest1d.out
+#  - upsample_nearest1d.vec
+#  - upsample_nearest1d_backward
+#  - upsample_nearest1d_backward.grad_input
+#  - upsample_nearest1d_backward.vec
+#  - upsample_nearest2d
+#  - upsample_nearest2d.out
+#  - upsample_nearest2d.vec
+#  - upsample_nearest2d_backward
+#  - upsample_nearest2d_backward.grad_input
+#  - upsample_nearest2d_backward.vec
+#  - upsample_nearest3d
+#  - upsample_nearest3d.out
+#  - upsample_nearest3d.vec
+#  - upsample_nearest3d_backward
+#  - upsample_nearest3d_backward.grad_input
+#  - upsample_nearest3d_backward.vec
+#  - upsample_trilinear3d
+#  - upsample_trilinear3d.out
+#  - upsample_trilinear3d.vec
+#  - upsample_trilinear3d_backward
+#  - upsample_trilinear3d_backward.grad_input
+#  - upsample_trilinear3d_backward.vec
  - var
  - var.dim
  - var.names_dim
@@ -885,10 +888,7 @@ autograd:
   - silu
   - silu_
   - silu.out
-
-tocpu:
-  - angle
-  - mode
+  - matmul_backward
 
 custom:
   - func: npu_change_data_ptr(Tensor dst, Tensor src, int index) -> int
@@ -922,8 +922,14 @@ custom:
   - func: npu_format_cast_.acl_format(Tensor(a!) self, int acl_format) -> Tensor(a!)
   - func: npu_format_cast_(Tensor(a!) self, Tensor src) -> Tensor(a!)
   - func: empty_with_format(int[] size, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None, int acl_format=2) -> Tensor
+    dispatch:
+      CompositeExplicitAutograd: empty_with_format
   - func: unsafe_empty_with_format(int[] size, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None, int acl_format=2, bool keep_format=False) -> Tensor
+    dispatch:
+      CompositeExplicitAutograd: unsafe_empty_with_format
   - func: empty_with_format.names(int[] size, Dimname[]? names, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None, int acl_format=2) -> Tensor
+    dispatch:
+      CompositeExplicitAutograd: empty_with_format.names
   - func: copy_memory_(Tensor(a!) self, Tensor src, bool non_blocking=False) -> Tensor(a!)
   - func: npu_stride_add(Tensor self, Tensor other, Scalar offset1, Scalar offset2, Scalar c1_len) -> Tensor
   - func: npu_slice(Tensor self, int[] offsets, int[] size) -> Tensor
@@ -975,14 +981,19 @@ custom:
   - func: npu_nms_v4(Tensor self, Tensor scores, Scalar max_output_size, Tensor iou_threshold, Tensor scores_threshold, bool pad_to_max_output_size=False) -> (Tensor, Tensor)
   - func: npu_pad(Tensor input, int[] paddings) -> Tensor
   - func: npu_random_choice_with_mask(Tensor x, int count=256, int seed=0, int seed2=0) -> (Tensor, Tensor)
+    tags: nondeterministic_seeded
   - func: npu_normalize_batch(Tensor self, Tensor seq_len, int normalize_type=0) -> Tensor
   - func: npu_ptiou(Tensor bboxes, Tensor gtboxes, int mode=0) -> Tensor
   - func: npu_lstm_backward(Tensor? grady, Tensor? gradh, Tensor? gradc, Tensor input, Tensor weight, Tensor bias, Tensor hx, Tensor cx, Tensor y_output, Tensor h_output, Tensor c_output, Tensor i, Tensor j, Tensor f, Tensor o, Tensor tanhc) -> (Tensor, Tensor, Tensor, Tensor, Tensor)
   - func: _dropout_with_byte_mask_backward(Tensor grad_output, Tensor mask, float p) -> Tensor
   - func: dropout_with_byte_mask(Tensor self, float p, bool train) -> Tensor
+    tags: nondeterministic_seeded
   - func: npu_dropout_with_add_softmax_backward(Tensor grad, Tensor mask, Tensor softmax_out, Scalar alpha, float prob, int dim) -> (Tensor, Tensor)
   - func: npu_multi_head_attention_backward(Tensor query, Tensor key, Tensor value, Tensor query_weight, Tensor key_weight, Tensor value_weight, Tensor out_proj_weight, Tensor? query_bias, Tensor? key_bias, Tensor? value_bias, Tensor? out_proj_bias, Tensor query_res, Tensor key_res, Tensor value_res, Tensor attn_scores, Tensor attn_res, Tensor context, Tensor y_grad, Tensor dropout_mask, int attn_head_num, int attn_dim_per_head, int src_len, int tgt_len, float dropout_prob, bool softmax_use_float) -> Tensor[]
   - func: npu_dropout_gen_mask(int[] size, float p, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None) -> Tensor
+    dispatch:
+      CompositeExplicitAutograd: npu_dropout_gen_mask
+    tags: nondeterministic_seeded
   - func: npu_ciou_backward(Tensor grad, Tensor bboxes, Tensor gtboxes, Tensor? atan_sub, bool trans=False, bool is_cross=True, int mode=0) -> (Tensor, Tensor)
   - func: npu_sign_bits_unpack(Tensor input, int size, ScalarType dtype) -> Tensor
   - func: decode_jpeg(Tensor self, int[] image_shape, int channels=3) -> Tensor
@@ -1025,6 +1036,7 @@ custom_autograd:
   - func: npu_ps_roi_pooling(Tensor self, Tensor rois, float spatial_scale, int group_size, int output_dim) -> Tensor
   - func: npu_linear(Tensor input, Tensor weight, Tensor? bias=None) -> Tensor
   - func: _npu_dropout(Tensor self, float p) -> (Tensor, Tensor)
+    tags: nondeterministic_seeded
   - func: npu_softmax_cross_entropy_with_logits(Tensor self, Tensor labels) -> Tensor
   - func: npu_max.dim(Tensor self, int dim, bool keepdim=False) -> (Tensor values, Tensor indices)
   - func: npu_max.names_dim(Tensor self, Dimname dim, bool keepdim=False) -> (Tensor values, Tensor indices)
@@ -1042,10 +1054,13 @@ custom_autograd:
   - func: npu_diou(Tensor self, Tensor gtboxes, bool trans=False, bool is_cross=False, int mode=0) -> Tensor
   - func: npu_lstm(Tensor input, Tensor weight, Tensor bias, Tensor seqMask, Tensor h, Tensor c, bool has_biases, int num_layers, float dropout, bool train, bool bidirectional, bool batch_first, bool flagSeq, bool direction) -> Tensor[]
   - func: _dropout_with_byte_mask(Tensor self, float p) -> (Tensor, Tensor)
+    tags: nondeterministic_seeded
   - func: npu_dropout_with_add_softmax(Tensor self, Tensor x1, Scalar alpha, float prob, int dim) -> (Tensor, Tensor, Tensor)
+    tags: nondeterministic_seeded
   - func: npu_scaled_masked_softmax(Tensor x, Tensor mask, Scalar scale=1, bool fixed_triu_mask=False) -> Tensor
   - func: npu_multi_head_attention(Tensor query, Tensor key, Tensor value, Tensor query_weight, Tensor key_weight, Tensor value_weight, Tensor attn_mask, Tensor out_proj_weight, Tensor? query_bias, Tensor? key_bias, Tensor? value_bias, Tensor? out_proj_bias, Tensor? dropout_mask, int attn_head_num, int attn_dim_per_head, int src_len, int tgt_len, float dropout_prob, bool softmax_use_float) -> Tensor[]
   - func: npu_dropout_do_mask(Tensor self, Tensor mask, float p) -> (Tensor, Tensor)
+    tags: nondeterministic_seeded
   - func: npu_ciou(Tensor self, Tensor gtboxes, bool trans=False, bool is_cross=True, int mode=0, bool atan_sub_flag=False) -> Tensor
   - func: npu_lstm_cell(Tensor input, Tensor w_ih, Tensor w_hh, Tensor h, Tensor c, Tensor? b_ih=None, Tensor? b_hh=None) -> Tensor[]
   - func: npu_fused_attention_score(Tensor query_layer, Tensor key_layer, Tensor value_layer, Tensor attention_mask, Scalar scale, float keep_prob, bool query_transpose=False, bool key_transpose=False, bool bmm_score_transpose_a=False, bool bmm_score_transpose_b=False, bool value_transpose=False, bool dx_transpose=False) -> Tensor

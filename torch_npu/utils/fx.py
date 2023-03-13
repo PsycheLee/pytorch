@@ -22,7 +22,7 @@ import torch
 import torch.nn as nn
 from torch.nn.modules.module import _addindent
 from torch.fx import Node, map_arg
-from torch.fx.graph import _type_repr, _format_target, _format_args, _get_qualified_name, magic_methods
+from torch.fx.graph import _type_repr, _format_target, CodeGen, _get_qualified_name, magic_methods
 
 import torch_npu
 
@@ -109,7 +109,7 @@ def python_code(self, root_module: str) -> str:
             assert isinstance(node.target, str)
             body.append(
                 f'{node.name} = {_format_target(repr(node.args[0]), node.target)}'
-                f'({_format_args(node.args[1:], node.kwargs)})')
+                f'({CodeGen._gen_python_code._format_args(node.args[1:], node.kwargs)})')
             return
         elif node.op == 'call_function':
             assert callable(node.target)
@@ -128,12 +128,12 @@ def python_code(self, root_module: str) -> str:
                 # pretty print attribute access
                 body.append(f'{node.name} = {_format_target(repr(node.args[0]), node.args[1])}')
                 return
-            body.append(f'{node.name} = {qualified_name}({_format_args(node.args, node.kwargs)})')
+            body.append(f'{node.name} = {qualified_name}({CodeGen._gen_python_code._format_args(node.args, node.kwargs)})')
             return
         elif node.op == 'call_module':
             assert isinstance(node.target, str)
             body.append(f'{node.name} = \
-                {_format_target(root_module, node.target)}({_format_args(node.args, node.kwargs)})')
+                {_format_target(root_module, node.target)}({CodeGen._gen_python_code._format_args(node.args, node.kwargs)})')
             return
         elif node.op == 'get_attr':
             assert isinstance(node.target, str)
@@ -233,5 +233,4 @@ class {module_name}(torch.nn.Module):
 
 
 def add_fx_methods():
-    torch.fx.Graph.python_code = python_code
     torch.fx.GraphModule.to_folder = to_folder

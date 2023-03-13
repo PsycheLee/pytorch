@@ -14,9 +14,8 @@
 // limitations under the License.
 
 #include "GraphExecutor.h"
-#ifndef BUILD_LIBTORCH
+
 #include <Python.h>
-#endif
 #include <ATen/ATen.h>
 #include <ATen/record_function.h>
 #include "torch_npu/csrc/framework/graph/util/ATenGeBridge.h"
@@ -29,7 +28,7 @@
 #include <third_party/acl/inc/op_proto/array_ops.h>
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
-
+#include <third_party/acl/inc/ge/ge_ir_build.h>
 #include <stack>
 
 // wait RECORD_HOST_FUNCTION to be added into plugin
@@ -104,7 +103,7 @@ void GraphExecutor::ConstructAndExecuteGraph() {
     NPU_LOGI("Using Graph Mode: current graph id = %u, cache hit = %s, input number = %zu, output number = %zu",
              cur_graph_id, is_cache.c_str(), input_number, output_number);
   }
-#ifndef BUILD_LIBTORCH
+
   // Release GIL to avoid deadlocks.
   if (PyGILState_Check()) {
     Py_BEGIN_ALLOW_THREADS
@@ -113,9 +112,7 @@ void GraphExecutor::ConstructAndExecuteGraph() {
   } else {
     RunGraph(cur_graph_id, inputs.tensors, outputs.tensors);
   }
-#else
-  RunGraph(cur_graph_id, inputs.tensors, outputs.tensors);
-#endif
+
   ScalarMemContext::GetContext().Reset();
   ResetGraphOutputs();
   if (!is_cache_hit) {
@@ -130,7 +127,8 @@ void GraphExecutor::ConstructAndExecuteGraph() {
 
 uint32_t GraphExecutor::GetGraphIdDependOnCompileTypeAndCache(const CombinedInfo& inputs,
                                                               CombinedInfo& outputs,
-                                                              bool& is_cache_hit) {
+                                                              bool& is_cache_hit,
+                                                              c10::optional<TensorList> returnable_outputs) {
   uint32_t cur_graph_id = graph_id + 1;
   auto cached_graph_id = cacher_.GetCacheGraphId(
       inputs.hash_of_topo_and_attr,
@@ -148,9 +146,18 @@ uint32_t GraphExecutor::GetGraphIdDependOnCompileTypeAndCache(const CombinedInfo
     input_ops.insert(input_ops.end(),
                      const_input_ops.begin(),
                      const_input_ops.end());
-    graph.SetInputs(input_ops).SetOutputs(GetOutputOps());
+    graph.SetInputs(input_ops).SetOutputs(GetCompileOutputOps(returnable_outputs.value()));
 
     C10_NPU_CHECK(session_->AddGraph(cur_graph_id, graph));
+    
+    std::cout << "air pt ConstructGraph: " << std::endl;
+    std::string graph_name = "pt_compile_graph_" + std::to_string(cur_graph_id);
+    auto status = aclgrphDumpGraph (graph, graph_name.c_str(), graph_name.length());
+    if (status != 0) {
+        std::cout << "Dump Graph failed:" << graph_name << std::endl;
+        return -1;
+    } 
+    
     graph_id = cur_graph_id;
   } else {
     cur_graph_id = cached_graph_id.value();
@@ -334,6 +341,24 @@ GeOutPutOpType GraphExecutor::GetOutputOps() {
   return ops_and_idx;
 }
 
+GeOutPutOpType GraphExecutor::GetCompileOutputOps(at::TensorList returnable_outputs) {
+  GeOutPutOpType ops_and_idx;
+  for (auto& output_tensor : returnable_outputs) {
+    auto output_storage = output_tensor.storage().unsafeGetStorageImpl();
+    const auto& graph_value =
+        torch_npu::NPUBridge::GetNpuStorageImpl(output_storage)->get_mutable_npu_graph_desc().graph_value;
+    auto op_ptr = graph_value.GetCurNode()->GetGeOp();
+    ops_and_idx.emplace_back(
+        *op_ptr, std::vector<size_t>{graph_value.GetValueIndex()});
+    // std::cout<<"----make out ops, op type: "<< op_ptr->GetOpType() <<" op name: "<<op_ptr->GetName()<<" idx: ";
+    for (auto it: std::vector<size_t>{graph_value.GetValueIndex()}){
+      std::cout<<" "<<it;
+    }
+    std::cout<<std::endl;
+  }
+  return ops_and_idx;
+}
+
 CombinedInfo GraphExecutor::GetInputCombinedInfo() {
   RECORD_FUNCTION("GetInputCombinedInfo", std::vector<c10::IValue>({}));
   CombinedInfo input_infos;
@@ -353,6 +378,11 @@ CombinedInfo GraphExecutor::GetInputCombinedInfo() {
       ge::Tensor ge_tensor =
           PrepareInputTensor(input_storages[index], tensor_desc, tensor_capacity);
       input_infos.tensors.push_back(std::move(ge_tensor));
+      std::cout<<"----ins "<<index<<",  emplace: shape";
+      for (auto it: tensor_desc.GetShape().GetDims()){
+        std::cout<<" "<<it;
+      }
+      std::cout<<", at::tensor data ptr: "<<(void *) input_storages[index]->data()<<std::endl;
     }
     hash_t topo_hash =
         GraphCache::GetTensorTopoHash(graph_desc.graph_value, tensor_desc);
@@ -404,6 +434,39 @@ CombinedInfo GraphExecutor::GetOutputCombinedInfo() {
   for (auto& node_ptr : none_output_nodes) {
     output_infos.none_output_nodes.emplace_back(node_ptr);
     output_infos.hash_of_topo_and_attr.emplace_back(node_ptr->GetNodeHash());
+  }
+  return output_infos;
+}
+
+
+CombinedInfo GraphExecutor::GetCompileOutputCombinedInfo(at::TensorList returnable_outputs) {
+  CombinedInfo output_infos;
+  // std::cout<<"------Output info size "<<returnable_outputs.size()<<std::endl;
+  int i = 0;
+  for (auto& output_tensor : returnable_outputs) {
+    auto output_storage = output_tensor.storage().unsafeGetStorageImpl();
+    auto& graph_value =
+        torch_npu::NPUBridge::GetNpuStorageImpl(output_storage)->get_mutable_npu_graph_desc().graph_value;
+    TORCH_CHECK(graph_value.HashNode(), "output must have node!");
+    output_infos.nodes.push_back(graph_value.GetCurNode());
+    ge::TensorDesc tensor_desc = ATenGeBridge::InferGeTenosrDesc(
+        torch_npu::NPUBridge::GetNpuStorageImpl(output_storage)->get_npu_desc(),
+        graph_value.GetRealDtype());
+    auto ge_tensor = PrepareOutputTenosr(output_storage, tensor_desc);
+    output_infos.tensors.push_back(std::move(ge_tensor));
+    hash_t topo_hash = GraphCache::GetTensorTopoHash(graph_value, tensor_desc);
+    output_infos.hash_of_topo_and_attr.emplace_back(topo_hash);
+
+    hash_t shape_hash = GraphCache::GetTensorShapeHash(topo_hash, tensor_desc);
+    output_infos.hash_of_shape.push_back(shape_hash);
+    
+    std::cout<<"----out "<<i<<",  emplace: shape";
+    for (auto it: tensor_desc.GetShape().GetDims()){
+      std::cout<<" "<<it;
+    }
+    // std::cout<<",  emplace: node type  "<<graph_value.GetCurNode()->GetOpType();
+    std::cout<<", at::tensor data ptr: "<<(void *) (output_tensor.data_ptr())<<std::endl;
+    i++;
   }
   return output_infos;
 }
