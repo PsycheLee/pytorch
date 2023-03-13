@@ -16,7 +16,6 @@
 
 
 #include "torch_npu/csrc/utils/TensorMethods.h"
-#include "torch_npu/csrc/utils/DeviceParser.h"
 
 namespace torch_npu {
 namespace utils {
@@ -293,49 +292,94 @@ static PyObject * THPVariable_new_empty(PyObject* self, PyObject* args, PyObject
   END_HANDLE_TH_ERRORS
 }
 
+// static PyObject * THPVariable_new_empty_strided(PyObject* self_, PyObject* args, PyObject* kwargs)
+// {
+//   HANDLE_TH_ERRORS
+//   static torch::PythonArgParser parser(
+//       {
+//           "new_empty_strided(Tensor self, IntArrayRef size, IntArrayRef "
+//           "stride, *, ScalarType dtype=None, Layout layout=torch.strided, "
+//           "Device device=None, bool pin_memory=False, bool "
+//           "requires_grad=False)",
+//       },
+//       true);
+//   torch::ParsedArgs<8> parsed_args;
+//   auto r = parser.parse(args, kwargs, parsed_args);
+//   auto self_ = r.tensor(0);
+//   if (r.has_torch_function()) {
+//     return torch::handle_torch_function(r, args, kwargs, THPVariableClass, "torch.Tensor");
+//   }
+//   auto device = at_npu::key::parse_npu_device_with_default(r.args[5], self_.device());
+//   maybe_initialize_npu(device);
+//   const auto options = at::TensorOptions()
+//       .dtype(r.scalartypeWithDefault(3, self_.scalar_type()))
+//       .device(device)
+//       .layout(r.layoutWithDefault(4, c10::layout_from_backend(self_.options().backend())))
+//       .requires_grad(r.toBool(7))
+//       .pinned_memory(r.toBool(6));
+//   auto dispatch_new_empty_strided = [](at::Tensor & self, c10::IntArrayRef size, c10::IntArrayRef stride, at::TensorOptions options) -> at::Tensor {
+//     pybind11::gil_scoped_release no_gil;
+//     return self.new_empty_strided(size, stride, options);
+//   };
+//   return torch::autograd::utils::wrap(dispatch_new_empty_strided(self_, r.intlist(1), r.intlist(2), options).set_requires_grad(r.toBool(7)));
+//   Py_RETURN_NONE;
+//   END_HANDLE_TH_ERRORS
+// }
+
 static PyObject * THPVariable_new_empty_strided(PyObject* self_, PyObject* args, PyObject* kwargs)
 {
   HANDLE_TH_ERRORS
-  static torch::PythonArgParser parser(
-      {
-          "new_empty_strided(Tensor self, IntArrayRef size, IntArrayRef "
-          "stride, *, ScalarType dtype=None, Layout layout=torch.strided, "
-          "Device device=None, bool pin_memory=False, bool "
-          "requires_grad=False)",
-      },
-      true);
-  torch::ParsedArgs<8> parsed_args;
-  auto r = parser.parse(args, kwargs, parsed_args);
-  auto self_ = r.tensor(0);
-  if (r.has_torch_function()) {
-    return torch::handle_torch_function(r, args, kwargs, THPVariableClass, "torch.Tensor");
+  const at::Tensor& self = THPVariable_Unpack(self_);
+  static torch::PythonArgParser parser({
+    "new_empty_strided(SymIntArrayRef size, SymIntArrayRef stride, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=False, bool? requires_grad=False)",
+  }, /*traceable=*/true);
+
+  torch::ParsedArgs<7> parsed_args;
+  auto _r = parser.parse(self_, args, kwargs, parsed_args);
+  if(_r.has_torch_function()) {
+    return torch::handle_torch_function(_r, self_, args, kwargs, THPVariableClass, "torch.Tensor");
   }
-  auto device = at_npu::key::parse_npu_device_with_default(r.args[5], self_.device());
+
+  auto device = at_npu::key::parse_npu_device_with_default(_r.args[5], self.device());
   maybe_initialize_npu(device);
+
+  // aten::new_empty_strided(Tensor self, SymInt[] size, SymInt[] stride, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None) -> Tensor
   const auto options = at::TensorOptions()
-      .dtype(r.scalartypeWithDefault(3, self_.scalar_type()))
+      .dtype(_r.scalartypeWithDefault(2, self.scalar_type()))
       .device(device)
-      .layout(r.layoutWithDefault(4, c10::layout_from_backend(self_.options().backend())))
-      .requires_grad(r.toBool(7))
-      .pinned_memory(r.toBool(6));
-  auto dispatch_new_empty_strided = [](at::Tensor & self, c10::IntArrayRef size, c10::IntArrayRef stride, at::TensorOptions options) -> at::Tensor {
+      .layout(_r.layoutWithDefault(3, self.layout()))
+      .requires_grad(_r.toBool(6))
+      .pinned_memory(_r.toBool(5));
+  
+  auto dispatch_new_empty_strided = [](const at::Tensor & self, c10::SymIntArrayRef size, c10::SymIntArrayRef stride, at::TensorOptions options) -> at::Tensor {
     pybind11::gil_scoped_release no_gil;
-    return self.new_empty_strided(size, stride, options);
+    return self.new_empty_strided_symint(size, stride, options);
   };
-  return torch::autograd::utils::wrap(dispatch_new_empty_strided(self_, r.intlist(1), r.intlist(2), options).set_requires_grad(r.toBool(7)));
+  return torch::autograd::utils::wrap(dispatch_new_empty_strided(self, _r.symintlist(0), _r.symintlist(1), options).set_requires_grad(_r.toBool(6)));
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
 
-static PyObject * THPVariable_record_stream(PyObject* self, PyObject* args)
+static PyObject * THPVariable_record_stream(PyObject* self_, PyObject* args, PyObject* kwargs)
 {
   HANDLE_TH_ERRORS
-  PyObject *_tensor, *_stream;
-  if (!PyArg_ParseTuple(args, "OO", &_tensor, &_stream)) {
-    throw torch::TypeError("record_stream useage: tensor.record_stream(stream)");
+  const at::Tensor& self = THPVariable_Unpack(self_);
+  static torch::PythonArgParser parser({
+    "record_stream(Stream s)",
+  }, /*tranceable=*/false);
+
+  torch::ParsedArgs<1> parsed_args;
+  auto _r = parser.parse(self_, args, kwargs, parsed_args);
+  if (_r.has_torch_function()) {
+    return torch::handle_torch_function(_r, self_, args, kwargs, THPVariableClass, "torch.Tensor");
   }
-  auto& self_ = THPVariable_Unpack(_tensor);
-  c10_npu::NPUCachingAllocator::recordStream(self_.storage().data_ptr(), c10_npu::NPUStream::unpack(((THNPStream*)_stream)->cdata));
+
+  auto dispath_recode_stream = [](const at::Tensor & self, at::Stream s) -> void {
+    pybind11::gil_scoped_release no_gil;
+    self.record_stream(s);
+  };
+
+  dispath_recode_stream(self, _r.stream(0));
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }

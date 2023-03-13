@@ -34,7 +34,9 @@ DynamicInputRegFunc index_func =
 // Limitations of the aicore branch
 bool check_index_aicore(const at::Tensor& self, const at::TensorList& indices, const at::IntArrayRef masks, const at::Tensor& result) {
   // The bool index only supports the input of 2D and 3D.
+  // The Int64 index only supports the input of 1D and 2D.
   if ((self.dim() == 1 && indices[0].scalar_type() == at::kBool) ||
+      (self.dim() > 2 && indices[0].scalar_type() == at::kLong) ||
       (self.dim() > 3 && indices[0].scalar_type() == at::kBool)) {
     return false;
   }
@@ -70,14 +72,10 @@ bool check_index_aicore(const at::Tensor& self, const at::TensorList& indices, c
     }
     // When the dtype of indices is bool, if the number of outputs exceeds 5000, go to AICPU.
     if (indices[0].scalar_type() == at::kBool && result.numel() < 5000) {
-      // when x'shape is (n, 1), there exist abnormal execution in the model.
-      if (self.dim() == 2 && self.size(1) == 1) {
-        return false;
-      }
       // Relax the scene : the dtype of indices is bool, and x'shape is equal to indices's shape.
       // Relax the scene : the dtype of indices is bool, and x'shape is (n, m) and indices's shape is (n,) and m > 1.
       if (indices[0].sizes() == self.sizes() ||
-          (self.dim() == 2 && indices[0].size(0) == self.size(0) && indices[0].dim() == 1)) {
+          (self.dim() == 2 && indices[0].size(0) == self.size(0) && indices[0].dim() == 1 && self.size(1) > 1)) {
         return true;
       }
     } else if (indices[0].scalar_type() == at::kLong && indices[0].dim() == 1) {
@@ -161,16 +159,6 @@ at::Tensor NPUNativeFunctions::index(const at::Tensor& self, const torch::List<c
    * Therefore, when the fourth type of operator is encountered in graph
    * mode, the single op mode is switched to execute by default.
    */
-  if (self.device().type() == at::kCPU) {
-    return at::native::index(self, orig);
-  }
-  auto indices = at::native::expandTensors(self, orig);
-  for (auto & indice : indices) {
-    if (indice.defined() && indice.device() != self.device()) {
-      indice = indice.to(self.device());
-    }
-  }
-
   GraphModeGuard mode_guard(c10_npu::ModeKind::SINGLE_OP_MODE);
 
   at::native::checkIndexTensorTypes(orig);
@@ -189,12 +177,6 @@ at::Tensor NPUNativeFunctions::index(const at::Tensor& self, const torch::List<c
     masks.emplace_back(0);
   }
 
-  for (auto &allDefinedIndice : allDefinedIndices) {
-    if (allDefinedIndice.device() != self.device()) {
-      allDefinedIndice = allDefinedIndice.to(self.device());
-    }
-  }
-
   /**
    * When input.size(0) = 1, if the dtype of indices is int64,
    * and indices only for 0 dimension, can broadcast to output.
@@ -209,6 +191,7 @@ at::Tensor NPUNativeFunctions::index(const at::Tensor& self, const torch::List<c
 
   at::Tensor formatCastOfSelf = NPUNativeFunctions::npu_format_cast(self, ACL_FORMAT_ND);
 
+  auto indices = at::native::expandTensors(self, orig);
   auto outputSize = index_npu_output_size(formatCastOfSelf, indices);
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(formatCastOfSelf,  outputSize, ACL_FORMAT_ND);
 

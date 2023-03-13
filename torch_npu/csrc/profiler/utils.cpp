@@ -43,7 +43,7 @@ static constexpr auto kMat2Size = "mat2_size";
 bool NPURecordFunction::use_npu_simple = false;
 
 static bool validateInput(const std::string &op_name, size_t min_size,
-    const std::vector<c10::IValue>& inputs,
+    const c10::ArrayRef<const c10::IValue> inputs,
     const std::vector<int>& should_be_tensor) {
   std::stringstream ss;
   if (inputs.size() < min_size) {
@@ -70,7 +70,7 @@ static bool validateInput(const std::string &op_name, size_t min_size,
 std::unordered_map<std::string, c10::IValue> saveExtraArgs(const at::RecordFunction& fn) {
   // for specific types of fn, return the saved extra args for computing flops
   std::unordered_map<std::string, c10::IValue> map;
-  std::vector<c10::IValue> inputs = fn.inputs();
+  auto inputs = fn.inputs();
   std::string fname(fn.name());
 
   if (inputs.empty()) {

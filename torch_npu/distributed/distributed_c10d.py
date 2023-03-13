@@ -94,8 +94,7 @@ __all__ = [
     "isend", "irecv", "send", "recv", "P2POp", "batch_isend_irecv", "broadcast", "all_reduce",
     "all_reduce_coalesced", "reduce", "all_gather", "all_gather_coalesced", "gather", "scatter",
     "reduce_scatter", "all_to_all_single", "all_to_all", "barrier", "new_group", "ProcessGroupHCCL",
-    "_get_default_group", "_get_global_rank", "all_gather_object", "all_gather_togather",
-    "_reduce_scatter_base", "_all_gather_base"
+    "_get_default_group", "_get_global_rank", "all_gather_object"
 ]
 
 # Some reduce ops are not supported by complex numbers and will result in an error.
@@ -198,13 +197,15 @@ class _reduce_op(object):
 
     def __init__(self):
         # __members__ is a dict storing key-value pairs for enum classes
-        for k, v in ReduceOp.__members__.items():
+        for k, v in ReduceOp.RedOpType.__members__.items():
             setattr(self, k, v)
-        self.__members__ = ReduceOp.__members__
+        self.__members__ = ReduceOp.RedOpType.__members__
 
     def __getattribute__(self, key):
-        warnings.warn("torch.distributed.reduce_op is deprecated, please use "
-                      "torch.distributed.ReduceOp instead")
+        warnings.warn(
+            "torch.distributed.reduce_op is deprecated, please use "
+            "torch.distributed.ReduceOp instead"
+        )
         return object.__getattribute__(self, key)
 
 reduce_op = _reduce_op()
@@ -673,7 +674,7 @@ def _new_process_group_helper(world_size, rank, group_ranks, backend, store, pg_
         elif backend == Backend.HCCL:
             if not is_hccl_available():
                 raise RuntimeError("Distributed package doesn't have HCCL built in")
-            pg = ProcessGroupHCCL(prefix_store, rank, world_size, timeout)
+            pg = ProcessGroupHCCL(prefix_store, rank, world_size)
             _pg_map[pg] = (Backend.HCCL, store)
             _pg_names[pg] = group_name
         else:
@@ -1294,6 +1295,20 @@ def all_gather(tensor_list,
         [tensor([1, 2]), tensor([3, 4])] # Rank 0
         [tensor([1, 2]), tensor([3, 4])] # Rank 1
 
+        >>> # All tensors below are of torch.cfloat dtype.
+        >>> # We have 2 process groups, 2 ranks.
+        >>> tensor_list = [torch.zeros(2, dtype=torch.cfloat) for _ in range(2)]
+        >>> tensor_list
+        [tensor([0.+0.j, 0.+0.j]), tensor([0.+0.j, 0.+0.j])] # Rank 0 and 1
+        >>> tensor = torch.tensor([1+1j, 2+2j], dtype=torch.cfloat) + 2 * rank * (1+1j)
+        >>> tensor
+        tensor([1.+1.j, 2.+2.j]) # Rank 0
+        tensor([3.+3.j, 4.+4.j]) # Rank 1
+        >>> dist.all_gather(tensor_list, tensor)
+        >>> tensor_list
+        [tensor([1.+1.j, 2.+2.j]), tensor([3.+3.j, 4.+4.j])] # Rank 0
+        [tensor([1.+1.j, 2.+2.j]), tensor([3.+3.j, 4.+4.j])] # Rank 1
+
     """
     _check_tensor_list(tensor_list, "tensor_list")
     _check_single_tensor(tensor, "tensor")
@@ -1309,134 +1324,6 @@ def all_gather(tensor_list,
         work = default_pg.allgather([tensor_list], [tensor])
     else:
         work = group.allgather([tensor_list], [tensor])
-
-    if async_op:
-        return work
-    else:
-        work.wait()
-
-def all_gather_togather(tensor_ouput,
-               tensor,
-               group=None,
-               async_op=False):
-    """
-    Gathers tensors from the whole group to a whole tensor.
-    This API is only used for `syncbn`, so use with caution.
-
-    Complex tensors are supported.
-
-    Args:
-        tensor_ouput (Tensor): Output tensor. It should contain 
-            correctly-sized tensors to be used for output of the collective.
-        tensor (Tensor): Tensor to be broadcast from current process.
-        group (ProcessGroup, optional): The process group to work on. If None,
-            the default process group will be used.
-        async_op (bool, optional): Whether this op should be an async op
-
-    Returns:
-        Async work handle, if async_op is set to True.
-        None, if not async_op or if not part of the group
-
-    Examples:
-        >>> # All tensors below are of torch.int64 dtype.
-        >>> # We have 2 process groups, 2 ranks.
-        >>> tensor_ouput = torch.zeros((rank, 2), dtype=torch.int64)
-        >>> tensor_ouput
-        tensor([[0, 0], [0, 0]]) # Rank 0, Rank 1
-        >>> tensor = torch.arange(2, dtype=torch.int64) + 1 + 2 * rank
-        >>> tensor
-        tensor([1, 2]) # Rank 0
-        tensor([3, 4]) # Rank 1
-        >>> dist.all_gather_togather(tensor_ouput, tensor)
-        >>> tensor_ouput
-        tensor([[1, 2], [3, 4]]) # Rank 0
-        tensor([[1, 2], [3, 4]]) # Rank 1
-
-        >>> # All tensors below are of torch.cfloat dtype.
-        >>> # We have 2 process groups, 2 ranks.
-        >>> tensor_ouput = torch.zero((2,2), dtype=torch.cfloat)
-        >>> tensor_ouput
-        tensor([[0.+0.j, 0.+0.j], [0.+0.j, 0.+0.j]]) # Rank 0 and 1
-        >>> tensor = torch.tensor([1+1j, 2+2j], dtype=torch.cfloat) + 2 * rank * (1+1j)
-        >>> tensor
-        tensor([1.+1.j, 2.+2.j]) # Rank 0
-        tensor([3.+3.j, 4.+4.j]) # Rank 1
-        >>> dist.all_gather_togather(tensor_ouput, tensor)
-        >>> tensor_ouput
-        tensor([[1.+1.j, 2.+2.j], [3.+3.j, 4.+4.j]]) # Rank 0
-        tensor([[1.+1.j, 2.+2.j], [3.+3.j, 4.+4.j]]) # Rank 1
-
-    """
-    _check_single_tensor(tensor_ouput, "tensor_ouput")
-    _check_single_tensor(tensor, "tensor")
-    if _rank_not_in_group(group):
-        return
-
-    tensor_ouput = tensor_ouput if not tensor_ouput.is_complex() else torch.view_as_real(tensor_ouput)
-    tensor = tensor if not tensor.is_complex() else torch.view_as_real(tensor)
-
-    if group is None:
-        default_pg = _get_default_group()
-        work = default_pg.allgather_togather([tensor_ouput], [tensor])
-    else:
-        work = group.allgather_togather([tensor_ouput], [tensor])
-
-    if async_op:
-        return work
-    else:
-        work.wait()
-
-def _all_gather_base(output_tensor,
-               input_tensor,
-               group=None,
-               async_op=False):
-    """
-    Gathers tensors from the whole group to a whole tensor.
-    This API is only used for `syncbn`, so use with caution.
-
-    Complex tensors are supported.
-
-    Args:
-        output_tensor (Tensor): Output tensor. It should contain 
-            correctly-sized tensors to be used for output of the collective.
-        input_tensor (Tensor): Tensor to be broadcast from current process.
-        group (ProcessGroup, optional): The process group to work on. If None,
-            the default process group will be used.
-        async_op (bool, optional): Whether this op should be an async op
-
-    Returns:
-        Async work handle, if async_op is set to True.
-        None, if not async_op or if not part of the group
-
-    Examples:
-        >>> # All tensors below are of torch.int64 dtype.
-        >>> # We have 2 process groups, 2 ranks.
-        >>> output_tensor = torch.zeros((rank, 2), dtype=torch.int64)
-        >>> output_tensor
-        tensor([0, 0]) # Rank 0, Rank 1
-        >>> input_tensor = torch.arange(1, dtype=torch.int64) + 1 + rank
-        >>> input_tensor
-        tensor([1]) # Rank 0
-        tensor([2]) # Rank 1
-        >>> dist._all_gather_base(output_tensor, input_tensor)
-        >>> output_tensor
-        tensor([1, 2]) # Rank 0
-        tensor([1, 2]) # Rank 1
-    """
-    _check_single_tensor(output_tensor, "output_tensor")
-    _check_single_tensor(input_tensor, "input_tensor")
-    if _rank_not_in_group(group):
-        _warn_not_in_group("_all_gather_base")
-        return
-
-    output_tensor = output_tensor if not output_tensor.is_complex() else torch.view_as_real(output_tensor)
-    input_tensor = input_tensor if not input_tensor.is_complex() else torch.view_as_real(input_tensor)
-
-    if group is None:
-        default_pg = _get_default_group()
-        work = default_pg._allgather_base(output_tensor, input_tensor)
-    else:
-        work = group._allgather_base(output_tensor, input_tensor)
 
     if async_op:
         return work
@@ -1692,41 +1579,6 @@ def reduce_scatter(output,
         work = default_pg.reduce_scatter([output], [input_list], opts)
     else:
         work = group.reduce_scatter([output], [input_list], opts)
-
-    if async_op:
-        return work
-    else:
-        work.wait()
-
-
-def _reduce_scatter_base(output, input, op=ReduceOp.SUM, group=None, async_op=False):
-    """
-    Reduces, then scatters a flattened tensor to all processes in a group.
-    Args:
-        output (Tensor): Output tensor.
-        input (Tensor): Input tensor that is of size output tensor size times world size
-        group (ProcessGroup, optional): The process group to work on. If None,
-            the default process group will be used.
-        async_op (bool, optional): Whether this op should be an async op.
-    Returns:
-        Async work handle, if async_op is set to True.
-        None, if not async_op or if not part of the group.
-    """
-    _check_single_tensor(output, "output")
-    _check_single_tensor(input, "input")
-
-    if _rank_not_in_group(group):
-        _warn_not_in_group("_reduce_scatter_base")
-        return
-
-    opts = ReduceScatterOptions()
-    opts.reduceOp = op
-
-    if group is None:
-        default_pg = _get_default_group()
-        work = default_pg._reduce_scatter_base(output, input, opts)
-    else:
-        work = group._reduce_scatter_base(output, input, opts)
 
     if async_op:
         return work

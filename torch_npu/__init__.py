@@ -37,7 +37,6 @@ except ImportError as e:
         traceback.print_exc()
 import torch_npu.npu.amp
 import torch_npu.distributed
-import torch_npu.optim
 import torch_npu._C
 
 import torch_npu.npu.npu_print as _npu_print
@@ -63,18 +62,19 @@ def _isinstance(obj, class_or_tuple):
     try:
         return builtin_isinstance(obj, class_or_tuple)
     except TypeError as e:
-        class_tuple = (class_or_tuple, ) if type(class_or_tuple) != tuple else class_or_tuple
         if hasattr(obj, "type") and callable(obj.type) and inspect.getfullargspec(obj.type).args == ['self']:
             type_str = str(obj.type())
             tensor_type = type_str.split('.')[-1]
+            class_tuple = (class_or_tuple, ) if type(class_or_tuple) != tuple else class_or_tuple
             if f"npu.{tensor_type}" in type_str and tensor_type in NPU_TENSOR:
                 return eval(type_str) in class_tuple
-
-        if torch._C.device in class_tuple or torch_npu._C.device in class_tuple:
-            return builtin_isinstance(obj, class_tuple + (torch._C.device, torch_npu._C.device))
+        if eval("torch.device") == class_or_tuple:
+            # if isinstance(obj, tuple) and "type='npu'" in str(obj):
+            #     obj = torch_npu.new_device(type=torch_npu.npu.native_device, index=obj.index)
+            return builtin_isinstance(obj, torch._C.device)
         raise e
 
-builtins.isinstance = _isinstance
+# builtins.isinstance = _isinstance
 
 
 __all__ = []
@@ -85,7 +85,7 @@ for name in dir(torch_npu._C._VariableFunctions):
         continue
     globals()[name] = getattr(torch_npu._C._VariableFunctions, name)
     __all__.append(name)
-    setattr(torch, name, getattr(torch_npu._C._VariableFunctions, name))
+    # setattr(torch, name, getattr(torch_npu._C._VariableFunctions, name))
 
 all_monkey_patches = [
     ["npu", torch_npu.npu],
@@ -97,9 +97,7 @@ all_monkey_patches = [
     ["nn.parallel.distributed._get_default_group", torch_npu.distributed.distributed_c10d._get_default_group],
     ["nn.functional", npu_functional],
     ["nn", npu_modules],
-    ["_C.Generator", torch_npu._C.Generator],
-    ["device", torch_npu._C.device],
-    ["optim", torch_npu.optim]
+    ["_C.Generator", torch_npu._C.Generator]
 ]
 
 all_monkey_patches += serialization_patches
@@ -141,7 +139,7 @@ def apply_class_patches():
     add_storage_methods()
     apply_module_patch()
     add_tensor_methods()
-    add_torch_funcs()
+    # add_torch_funcs()
     add_str_methods()
     add_dataloader_method()
     wrap_dtype_for_hccl()

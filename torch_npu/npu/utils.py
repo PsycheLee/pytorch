@@ -141,14 +141,12 @@ def device_count():
 
 
 def set_device(device):
-    if isinstance(device, str) and 'npu' in device:
-        device = device.replace('npu', torch_npu.npu.native_device)
-    if isinstance(device, (torch_npu._C.device, torch._C.device)):
+    # if isinstance(device, str) and 'npu' in device:
+    #     device = device.replace('npu', torch_npu.npu.native_device)
+    if isinstance(device, torch._C.device):
         torch_npu._C._npu_setDevice(device.index)
-    elif isinstance(device, int):
-        torch_npu._C._npu_setDevice(device)
-    elif torch.device(str(device)):
-        torch_npu._C._npu_setDevice(torch.device(str(device)).index)
+    elif torch.device(device) :
+        torch_npu._C._npu_setDevice(torch.device(device).index)
     else :
         raise AssertionError("input can not convert to torch.device")
 
@@ -157,16 +155,14 @@ def current_device():
     torch_npu.npu._lazy_init()
     return torch_npu._C._npu_getDevice()
 
-def get_device_name(device_name=None):
-    device_id = _get_device_index(device_name, optional=True)
+def get_device_name(device_id: int):
     if device_id < 0 or device_id >= device_count():
         raise AssertionError("Invalid device id")
     torch_npu.npu._lazy_init()
     device_prop = torch_npu._C._npu_getDeviceProperties(device_id)
     return device_prop.name
 
-def get_device_properties(device_name=None):
-    device_id = _get_device_index(device_name, optional=True)
+def get_device_properties(device_id: int):
     if device_id < 0 or device_id >= device_count():
         raise AssertionError("Invalid device id")
     torch_npu.npu._lazy_init()
@@ -192,11 +188,11 @@ def _get_device_index(device, optional=False):
         else:
             device = torch.device(device)
     device_idx = None
-    if isinstance(device, (torch.device, torch._C.device)):
+    if isinstance(device, torch._C.device):
         # _get_device_index could be called from usrs(device="npu") or inner funcs(device="xla").
         # APIs like torch_npu.npu.synchronize would call torch.device, 
         # which has already changed the key from npu to xla.
-        if device.type not in ['npu', torch_npu.npu.native_device]:
+        if device.type not in ['xla', torch_npu.npu.native_device]:
             raise ValueError('Expected a npu device, but got: {}'.format(device))
         device_idx = device.index
     if isinstance(device, int):

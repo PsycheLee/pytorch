@@ -43,10 +43,11 @@ at::Tensor &sum_out_npu_nocheck(
 
 at::Tensor &NPUNativeFunctions::sum_out(
     const at::Tensor &self,
-    at::IntArrayRef dim,
+    at::OptionalIntArrayRef opt_dim,
     bool keepdim,
     c10::optional<c10::ScalarType> dtype,
     at::Tensor &result) {
+  at::IntArrayRef dim = opt_dim.has_value()? opt_dim.value() : at::IntArrayRef();
   auto outputSize = sum_npu_output_size(self, dim, keepdim);
   auto res_type = dtype.has_value() ? dtype.value() : result.scalar_type();
 
@@ -92,11 +93,12 @@ at::Tensor &NPUNativeFunctions::sum_out(
 
 at::Tensor NPUNativeFunctions::sum(
     const at::Tensor &self,
-    at::IntArrayRef dim,
+    at::OptionalIntArrayRef opt_dim,
     bool keepdim,
     c10::optional<c10::ScalarType> dtype) {
   at::Tensor self_cp = isIntegralType(self.scalar_type(), true) ?
       NPUNativeFunctions::npu_dtype_cast(self, at::kFloat) : self;
+  at::IntArrayRef dim = opt_dim.has_value()? opt_dim.value() : at::IntArrayRef();
   auto outputSize = reduce_ops_npu_output_size(self_cp, dim, keepdim);
   auto selfSize = self_cp.sizes();
   auto out_type = self.scalar_type();

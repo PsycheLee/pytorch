@@ -65,17 +65,18 @@ at::Tensor NPUNativeFunctions::where(
     const at::Tensor& condition,
     const at::Tensor& self,
     const at::Tensor& other) {
-  TORCH_CHECK(condition.device() == self.device() && self.device() == other.device(),
-              "expected condition, x and y to be on the same device, but condition is on ",
-              condition.device(), " and x and y are on ", self.device(), " and ", other.device(),
-              " respectively");
-  if (condition.scalar_type() != at::ScalarType::Byte && condition.scalar_type() != at::ScalarType::Bool) {
-    AT_ERROR("Expected condition to have ScalarType Byte, but got ScalarType ",
-        toString(condition.scalar_type()));
-  }
-  at::Tensor b_condition, b_self, b_other;
-  std::tie(b_condition, b_self, b_other) = npu_expand_outplace(condition, self, other, "where_npu");
-  return at::_s_where(b_condition, b_self, b_other);
+  // TORCH_CHECK(condition.device() == self.device() && self.device() == other.device(),
+  //             "expected condition, x and y to be on the same device, but condition is on ",
+  //             condition.device(), " and x and y are on ", self.device(), " and ", other.device(),
+  //             " respectively");
+  // if (condition.scalar_type() != at::ScalarType::Byte && condition.scalar_type() != at::ScalarType::Bool) {
+  //   AT_ERROR("Expected condition to have ScalarType Byte, but got ScalarType ",
+  //       toString(condition.scalar_type()));
+  // }
+  // at::Tensor b_condition, b_self, b_other;
+  // std::tie(b_condition, b_self, b_other) = npu_expand_outplace(condition, self, other, "where_npu");
+  // return at::_s_where(b_condition, b_self, b_other);
+  return self;
 }
 
 at::SmallVector<int64_t, SIZE> where_npu_output_size(const at::Tensor& condition){

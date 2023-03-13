@@ -60,10 +60,11 @@ tuple<at::Tensor&, at::Tensor&> std_mean_out_npu_nocheck(
 
 at::Tensor& NPUNativeFunctions::std_out(
     const at::Tensor& self, 
-    at::IntArrayRef dim, 
+    at::OptionalIntArrayRef opt_dim,
     bool unbiased, 
     bool keepdim,
     at::Tensor& result) {
+  at::IntArrayRef dim = opt_dim.has_value()? opt_dim.value() : at::IntArrayRef();
   auto outputSize = reduce_ops_npu_output_size(self, dim, keepdim);
   at::Tensor meanResult = OpPreparation::ApplyTensor(self, outputSize);
 
@@ -90,9 +91,10 @@ at::Tensor& NPUNativeFunctions::std_out(
 
 at::Tensor NPUNativeFunctions::std(
     const at::Tensor & self, 
-    at::IntArrayRef dim, 
+    at::OptionalIntArrayRef opt_dim,
     bool unbiased, 
     bool keepdim) {
+  at::IntArrayRef dim = opt_dim.has_value()? opt_dim.value() : at::IntArrayRef();
   auto outputSize = reduce_ops_npu_output_size(self, dim, keepdim);
 
   at::Tensor result1 = OpPreparation::ApplyTensor(self, outputSize);
@@ -100,6 +102,11 @@ at::Tensor NPUNativeFunctions::std(
 
   std_mean_out_npu_nocheck(result1, result2, self, dim, unbiased, keepdim);
   return result1;
+}
+
+at::Tensor NPUNativeFunctions::std(const at::Tensor& self, at::OptionalIntArrayRef dim,
+           c10::optional<int64_t> correction, bool keepdim) {
+  return NPUNativeFunctions::std(self, dim, correction.value() > 0, keepdim);
 }
 
 at::Tensor NPUNativeFunctions::std(
@@ -111,9 +118,10 @@ at::Tensor NPUNativeFunctions::std(
 
 tuple <at::Tensor, at::Tensor> NPUNativeFunctions::std_mean(
     const at::Tensor & self, 
-    at::IntArrayRef dim, 
+    at::OptionalIntArrayRef opt_dim,
     bool unbiased, 
     bool keepdim) {
+  at::IntArrayRef dim = opt_dim.has_value()? opt_dim.value() : at::IntArrayRef();
   auto outputSize = reduce_ops_npu_output_size(self, dim, keepdim);
 
   at::Tensor result1 = OpPreparation::ApplyTensor(self, outputSize);
