@@ -886,6 +886,10 @@ autograd:
   - silu_
   - silu.out
 
+tocpu:
+  - angle
+  - mode
+
 custom:
   - func: npu_change_data_ptr(Tensor dst, Tensor src, int index) -> int
   - func: npu_transpose(Tensor self, int[] perm, bool require_contiguous=True) -> Tensor

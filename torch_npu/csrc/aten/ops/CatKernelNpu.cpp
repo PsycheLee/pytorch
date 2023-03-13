@@ -193,7 +193,7 @@ namespace at_npu
           ACL_FORMAT_ND,
           tensors[0].scalar_type(),
           outputSize);
-      return at::_cat_out(result, tensors, dim);
+      return at::cat_out(result, tensors, dim);
     }
 
     at::Tensor &NPUNativeFunctions::cat_out(at::TensorList tensors, at::Dimname dim, at::Tensor &result)
@@ -251,7 +251,7 @@ namespace at_npu
 
     at::Tensor NPUNativeFunctions::cat(at::TensorList tensors, int64_t dim)
     {
-      return at::_cat(tensors, dim);
+      return at::cat(tensors, dim);
     }
 
     at::Tensor NPUNativeFunctions::cat(at::TensorList tensors, at::Dimname dim)

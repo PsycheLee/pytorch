@@ -38,7 +38,7 @@ from setuptools.command.build_clib import build_clib
 from setuptools.command.egg_info import egg_info
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-VERSION = '1.11.0'
+VERSION = '2.0.0'
 
 
 def generate_torch_npu_version():
@@ -145,6 +145,7 @@ def CppExtension(name, sources, *args, **kwargs):
     temp_include_dirs = kwargs.get('include_dirs', [])
     temp_include_dirs.append(os.path.join(pytorch_dir, 'include'))
     temp_include_dirs.append(os.path.join(pytorch_dir, 'include/torch/csrc/api/include'))
+    temp_include_dirs.append(os.path.join(pytorch_dir, 'include/torch/csrc/distributed/c10d'))
     kwargs['include_dirs'] = temp_include_dirs
 
     temp_library_dirs = kwargs.get('library_dirs', [])

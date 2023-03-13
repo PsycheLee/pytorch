@@ -220,11 +220,16 @@
   dispatch:
     CPU: native_dropout_cpu
     CUDA: native_dropout_cuda
+    # NestedTensorCPU, NestedTensorCUDA: native_dropout_nested
+  # tags: [nondeterministic_seeded, core]
+  # autogen: native_dropout.out
 
 - func: native_dropout_backward(Tensor grad_output, Tensor mask, float scale) -> Tensor
   dispatch:
-    CPU: native_dropout_backward_cpu
+    CPU: native_dropout_backward
     CUDA: native_dropout_backward_cuda
+  # autogen: native_dropout_backward.out
+  # tags: pointwise
 
 - func: _sobol_engine_draw(Tensor quasi, int n, Tensor sobolstate, int dimension, int num_generated, ScalarType? dtype) -> (Tensor, Tensor)
 

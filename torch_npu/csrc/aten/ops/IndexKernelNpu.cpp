@@ -161,9 +161,6 @@ at::Tensor NPUNativeFunctions::index(const at::Tensor& self, const torch::List<c
    * Therefore, when the fourth type of operator is encountered in graph
    * mode, the single op mode is switched to execute by default.
    */
-  if (self.device().type() == at::kCPU) {
-    return at::native::index(self, orig);
-  }
   auto indices = at::native::expandTensors(self, orig);
   for (auto & indice : indices) {
     if (indice.defined() && indice.device() != self.device()) {
