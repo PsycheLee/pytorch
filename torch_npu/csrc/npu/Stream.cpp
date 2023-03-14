@@ -102,6 +102,19 @@ static PyObject * THNPStream_get_npu_stream(THNPStream *self, void *unused) {
   END_HANDLE_TH_ERRORS
 }
 
+static PyObject * THNPStream_get_stream_data(THNPStream *self, void *unused) {
+  HANDLE_TH_ERRORS
+  PyObject * result = PyDict_New();
+  PyObject * device_type = PyLong_FromLongLong(static_cast<int64_t>(self->npu_stream.device_type()));
+  PyObject * device_index = PyLong_FromLongLong(static_cast<int64_t>(self->npu_stream.device_index()));
+  PyObject * stream_id = PyLong_FromLongLong(self->npu_stream.id());
+  PyDict_SetItemString(result, "device_type", device_type);
+  PyDict_SetItemString(result, "device_index", device_index);
+  PyDict_SetItemString(result, "stream_id", stream_id);
+  return result;
+  END_HANDLE_TH_ERRORS
+}
+
 static PyObject * THNPStream_get_priority(THNPStream *self, void *unused) {
   std::cout<<__FILE__<<":"<<__LINE__<<":not support\r\n";
   return nullptr;
@@ -150,6 +163,7 @@ static struct PyGetSetDef THNPStream_properties[] = {
   {"device", (getter)THNPStream_get_device, nullptr, nullptr, nullptr},
   {"npu_stream", (getter)THNPStream_get_npu_stream, nullptr, nullptr, nullptr},
   {"priority", (getter)THNPStream_get_priority, nullptr, nullptr, nullptr},
+  {"stream_data", (getter)THNPStream_get_stream_data, nullptr, nullptr, nullptr},
   {nullptr}
 };
 

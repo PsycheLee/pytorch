@@ -201,7 +201,7 @@ def ddp_forward(self, *inputs, **kwargs):
             # Notify joined ranks whether they should sync in backwards pass or not.
             self._check_global_requires_backward_grad_sync(is_joined_rank=False)
 
-        output = self.module(*inputs, **kwargs)
+        output = self._run_ddp_forward(*inputs, **kwargs)
 
         # sync params according to location (before/after forward) user
         # specified as part of hook, if hook was specified.
