@@ -15,28 +15,35 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
-namespace at_npu
-{
-  namespace native
-  {
-
+namespace at_npu {
+  namespace native {
     at::Tensor &histc_out_nocheck(
         const at::Tensor &self,
         int64_t bins,
         const at::Scalar &min,
         const at::Scalar &max,
-        at::Tensor &result)
-    {
-      OpPreparation::CheckMemory({self}, {result});
+        at::Tensor &result) {
+
+      if (bins <= 0) {
+        AT_ERROR("bins must be > 0.");
+      }
+      auto float_min = min.toFloat();
+      auto float_max = max.toFloat();
+      if (float_min > float_max) {
+        AT_ERROR("max must be larger than min.");
+      }
+
+      at::Tensor self_cp = self.scalar_type() != at::kInt ? 
+	      self : NPUNativeFunctions::npu_dtype_cast(self, at::kFloat);
+
       OpCommand cmd;
       cmd.Name("Histogram")
-          .Input(self)
+          .Input(self_cp)
           .Output(result)
           .Attr("bins", (int64_t)bins)
           .Attr("min", min)
           .Attr("max", max)
           .Run();
-
       return result;
     }
 
@@ -45,32 +52,21 @@ namespace at_npu
         int64_t bins,
         const at::Scalar &min,
         const at::Scalar &max,
-        at::Tensor &result)
-    {
-      if (bins <= 0)
-      {
-        AT_ERROR("bins must be > 0.");
-      }
-      auto float_min = min.toFloat();
-      auto float_max = max.toFloat();
-      if (float_min > float_max)
-      {
-        AT_ERROR("max must be larger than min.");
-      }
+        at::Tensor &result) {
 
-      c10::SmallVector<int64_t, SIZE> outputSize;
-      outputSize = {bins};
+      c10::SmallVector<int64_t, SIZE> output_size;
+      output_size = {bins};
 
       OpPreparation::CheckOut(
           {self},
           result,
           self,
-          outputSize);
+          output_size);
 
       OpPipeWithDefinedOut pipe;
       return pipe.CheckMemory({self}, {result})
           .Func([&self, &bins, &min, &max](at::Tensor &result)
-                { histc_out_nocheck(self, bins, min, max, result); })
+                {histc_out_nocheck(self, bins, min, max, result);})
           .Call(result);
       return result;
     }
@@ -79,18 +75,8 @@ namespace at_npu
         const at::Tensor &self,
         int64_t bins,
         const at::Scalar &min,
-        const at::Scalar &max)
-    {
-      if (bins <= 0)
-      {
-        AT_ERROR("bins must be > 0.");
-      }
-      auto float_min = min.toFloat();
-      auto float_max = max.toFloat();
-      if (float_min > float_max)
-      {
-        AT_ERROR("max must be larger than min.");
-      }
+        const at::Scalar &max) {
+
       at::Tensor result = OpPreparation::ApplyTensor(self, {bins});
       histc_out_nocheck(self, bins, min, max, result);
       return result;
