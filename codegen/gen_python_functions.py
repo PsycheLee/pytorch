@@ -819,7 +819,8 @@ if __name__ == "__main__":
     valid_native_functions = list(filter(should_generate_py_binding, parsed_native_functions))
 
     functions = load_signatures(valid_native_functions, method=False)
-    torch_native_functions = list(filter(should_generate_py_binding, parse_native_yaml(options.native_yaml, tags_yaml_path)))
+    torch_native_functions = list(filter(should_generate_py_binding,
+                                         parse_native_yaml(options.native_yaml, tags_yaml_path)))
     device_native_functions = load_signatures(torch_native_functions, method=False)
 
     create_python_bindings(file_manager, functions, device_native_functions, lambda f: Variant.function in f.variants,

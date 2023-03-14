@@ -17,7 +17,7 @@ TORCH_API void broadcast_coalesced(
 
 // This class passes bucket contents tensor to DDP communication hook.
 class TORCH_API GradBucket {
- public:
+public:
   explicit GradBucket(
       size_t index,
       size_t bucket_count,
@@ -70,7 +70,7 @@ class TORCH_API GradBucket {
     return index_ == bucket_count_ - 1;
   }
 
- private:
+private:
   size_t index_;
   size_t bucket_count_;
   at::Tensor buffer_;
@@ -88,7 +88,7 @@ class TORCH_API GradBucket {
 // asynchronously, and 2) `parseHookResult` method that converts the hook
 // result into a tensor.
 class TORCH_API CommHookInterface {
- public:
+public:
   virtual ~CommHookInterface() = default;
 
   // Passes the input grad bucket to the registered communication hook.
@@ -114,7 +114,7 @@ namespace detail {
 // potentially uses a state.
 template <typename T>
 class CppCommHookInterface : public CommHookInterface {
- public:
+public:
   explicit CppCommHookInterface(T state) : state_(std::move(state)) {}
 
   ~CppCommHookInterface() override = default;
@@ -123,7 +123,7 @@ class CppCommHookInterface : public CommHookInterface {
     return detail::parseCppCommHookResult(result);
   }
 
- protected:
+protected:
   T state_;
 };
 

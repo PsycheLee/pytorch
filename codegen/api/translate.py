@@ -212,8 +212,6 @@ def translate(
         ctx[
             NamedCType("self", ConstRefCType(BaseCType(tensorT)))
         ] = "const_cast<Tensor&>(*this)"
-        # This is better!  Byte-for-byte compat
-        # ctx[NamedCType("self", ConstRefCType(BaseCType(tensorT)))] = "*this"
 
     def unsat(goal: NamedCType) -> NoReturn:
         ctx_desc = "\n".join(

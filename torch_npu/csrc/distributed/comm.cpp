@@ -11,7 +11,7 @@ namespace c10d {
 namespace {
 
 class BroadcastWork {
- public:
+public:
   BroadcastWork(
       const c10::intrusive_ptr<c10d::ProcessGroup>& process_group,
       std::vector<at::Tensor> bucket_tensors,
@@ -36,12 +36,12 @@ class BroadcastWork {
       // are empty, but they have different shapes, see
       // https://github.com/pytorch/pytorch/issues/87280
       if (output_tensors[i].numel() != 0) {
-        bucket_tensors_[i].copy_(output_tensors[i], /*non_blocking=*/true);
+        bucket_tensors_[i].copy_(output_tensors[i], true);
       }
     }
   }
 
- protected:
+protected:
   // The list of tensors to broadcast. They are guaranteed to be
   // placed on the same device and have the same dtype.
   std::vector<at::Tensor> bucket_tensors_;
@@ -51,7 +51,7 @@ class BroadcastWork {
   // because c10d::ProcessGroup::broadcast takes a vector argument.
   std::vector<at::Tensor> flat_tensor_;
 
- private:
+private:
   // The broadcast work that is kicked off upon construction.
   c10::intrusive_ptr<c10d::Work> work_;
 };

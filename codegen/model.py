@@ -373,11 +373,6 @@ class NativeFunction:
     has_composite_explicit_autograd_kernel: bool
     has_composite_explicit_autograd_non_functional_kernel: bool
 
-    # # Tags are used to describe semantic information about (groups of) operators,
-    # # That aren't easily inferrable directly from the operator's schema.
-    # # For now operators have at most one tag.
-    # tag: Optional['Tag']
-
     # Tags are used to describe semantic information about (groups of) operators,
     # That aren't easily inferrable directly from the operator's schema.
     tags: Set[str]
@@ -389,7 +384,8 @@ class NativeFunction:
     # a constructor defined for all the fields we specify.  No need
     # to explicitly write it out.
 
-    # We parse both the NativeFunction + backend-specific information about it, which it stored in a corresponding BackendIndex.
+    # We parse both the NativeFunction + backend-specific information about it,
+    # which it stored in a corresponding BackendIndex.
     @staticmethod
     def from_yaml(
         ei: Dict[str, object],
@@ -573,8 +569,10 @@ class NativeFunction:
                 or dispatch.keys() != {DispatchKey.CompositeImplicitAutograd}
                 or dispatch[DispatchKey.CompositeImplicitAutograd].supports_symint()
             ), (
-                f"unexpected name for singleton CompositeImplicitAutograd dispatch entry: expected {cpp.name(func)} "
-                f"but got {dispatch[DispatchKey.CompositeImplicitAutograd]}.  Rename your implementation to the expected "
+                f"unexpected name for singleton CompositeImplicitAutograd"
+                "dispatch entry: expected {cpp.name(func)} "
+                f"but got {dispatch[DispatchKey.CompositeImplicitAutograd]}."
+                "Rename your implementation to the expected "
                 "name, then delete the dispatch table"
             )
         elif not structured and structured_delegate is None:
@@ -699,11 +697,6 @@ class NativeFunction:
         # add more dispatch entries after the fact).  Reindex the individual
         # metadata by OperatorName!
         backend_metadata = {k: {func.name: v} for k, v in dispatch.items()}
-
-        # # don't care if it exists or not; make it easier to use this function
-        # # with other yaml parsers that aren't setting __line__ in the dict
-        # e.pop("__line__", None)
-        # assert not e, f"leftover entries: {e}"
 
         # Asserts that we can't do in post_init, because they rely on backend-specific info
         if structured_delegate is not None:
@@ -2099,7 +2092,6 @@ class Arguments:
             # we will need a more semantic way of matching that takes
             # into account return arguments.  In that case, you will have
             # to manage out computation a level up, in FunctionSchema.  See Note
-            # [is_out_fn]
             if parg.annotation is not None and parg.annotation.is_write:
                 if arguments_acc is positional:
                     pass  # do nothing
@@ -2500,9 +2492,9 @@ class NativeFunctionsViewGroup:
                 strip_view_copy_name=True
             )
             assert "view_copy" in self.view_copy.tags, (
-                f"{str(self.view_copy.func.name), str(self.view.tags)} appears to be a view_copy operator. The codegen expects"
-                " view_copy operators to be annotated with the 'view_copy' tag in native_functions.yaml."
-                " See Note [view_copy NativeFunction] for details."
+                f"{str(self.view_copy.func.name), str(self.view.tags)} appears to be a view_copy operator."
+                " The codegen expects view_copy operators to be annotated with the 'view_copy' tag"
+                " in native_functions.yaml. See Note [view_copy NativeFunction] for details."
             )
         if self.view_inplace is not None:
             assert self.view.func.signature() == self.view_inplace.func.signature()

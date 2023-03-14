@@ -16,7 +16,6 @@
 
 
 #include "torch_npu/csrc/utils/TensorMethods.h"
-// #include "torch_npu/csrc/utils/DeviceParser.h"
 
 namespace torch_npu {
 namespace utils {
@@ -333,7 +332,7 @@ static PyObject * THPVariable_record_stream(PyObject* self_, PyObject* args, PyO
   const at::Tensor& self = THPVariable_Unpack(self_);
   static torch::PythonArgParser parser({
     "record_stream(Stream s)",
-  }, /*tranceable=*/false);
+  }, false);
 
   torch::ParsedArgs<1> parsed_args;
   auto _r = parser.parse(self_, args, kwargs, parsed_args);

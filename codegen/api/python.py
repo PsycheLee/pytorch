@@ -645,7 +645,8 @@ class DispatchLambdaArgumentExprs:
 #
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
 
-def _cpp_signature(f: NativeFunction, *, method: bool = False, faithful: bool = False, symint: bool = False) -> CppSignature:
+def _cpp_signature(f: NativeFunction, *, method: bool = False, 
+                   faithful: bool = False, symint: bool = False) -> CppSignature:
     faithful_signature = CppSignatureGroup.from_native_function(f, method=method).faithful_signature
     if faithful and faithful_signature:
         return faithful_signature
@@ -1025,26 +1026,6 @@ def dispatch_lambda_args(ps: PythonSignature,
         cpp_args = list(map(lambda n: m[n], ordered_args))
 
     out_args: Set[str] = set(a.name for a in f.func.arguments.out)
-    
-# def dispatch_lambda_args(
-#     ps: PythonSignature, f: NativeFunction, faithful: bool = False, symint: bool = True
-# ) -> Tuple[DispatchLambdaArgument, ...]:
-#     # Start with cpp arguments - dispatch lambda signature always include 'self'
-#     cpp_args: Sequence[Binding] = _cpp_signature(f, method=False, faithful=faithful).arguments()
-#     if isinstance(ps, PythonSignatureDeprecated):
-#         schema = ps.deprecated_schema
-#     else:
-#         schema = f.func
-
-    # # Start with cpp arguments - dispatch lambda signature always include 'self'
-    # cpp_args = cpp.arguments(
-    #     arguments=schema.arguments,
-    #     faithful=False,
-    #     symint=symint,
-    #     method=False,
-    #     cpp_no_default_args=f.cpp_no_default_args,
-    # )
-    # out_args: Set[str] = set(a.name for a in schema.arguments.out)
 
     # Convert from cpp argument to lambda argument
     def dispatch_lambda_arg(cpp_arg: Binding) -> DispatchLambdaArgument:

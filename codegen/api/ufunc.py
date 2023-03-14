@@ -142,18 +142,6 @@ class UfunctorBindings:
 # ufunctors are a CUDA-only concept representing functors that take some of
 # their arguments on a host-side constructor, and the rest in the device-side
 # apply.  E.g.,
-#
-# template <typename scalar_t>
-# struct CUDAFunctorOnSelf_add {
-#   using opmath_t = at::opmath_type<scalar_t>;
-#   opmath_t other_;
-#   opmath_t alpha_;
-#   CUDAFunctorOnSelf_add(opmath_t other, opmath_t alpha) : other_(other), alpha_(alpha) {}
-#   __device__ scalar_t operator()(scalar_t self) {
-#     return ufunc::add(static_cast<opmath_t>(self), other_, alpha_);
-#   }
-# };
-#
 # The ctor refers to the constructor CUDAFunctorOnSelf_add, while apply refers
 # to the operator() definition
 def ufunctor_arguments(

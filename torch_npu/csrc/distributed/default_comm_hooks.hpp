@@ -11,7 +11,7 @@ enum class BuiltinCommHookType {
 };
 
 class AllReduceCommHook : public CppCommHookInterface<c10::intrusive_ptr<ProcessGroup>> {
- public:
+public:
   explicit AllReduceCommHook(const c10::intrusive_ptr<ProcessGroup>& state)
       : CppCommHookInterface<c10::intrusive_ptr<ProcessGroup>>(state) {}
 
@@ -21,7 +21,7 @@ class AllReduceCommHook : public CppCommHookInterface<c10::intrusive_ptr<Process
 };
 
 class FP16CompressCommHook : public CppCommHookInterface<c10::intrusive_ptr<ProcessGroup>> {
- public:
+public:
   explicit FP16CompressCommHook(const c10::intrusive_ptr<ProcessGroup>& state)
       : CppCommHookInterface<c10::intrusive_ptr<ProcessGroup>>(state) {}
 
@@ -36,7 +36,7 @@ class FP16CompressCommHook : public CppCommHookInterface<c10::intrusive_ptr<Proc
 // Only used internally and not released as a public built-in communication hook.
 class _AllReduceBySumCommHook
     : public CppCommHookInterface<c10::intrusive_ptr<ProcessGroup>> {
- public:
+public:
   explicit _AllReduceBySumCommHook(const c10::intrusive_ptr<ProcessGroup>& state)
       : CppCommHookInterface<c10::intrusive_ptr<ProcessGroup>>(state) {}
 

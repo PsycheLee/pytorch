@@ -153,7 +153,8 @@ def parse_native_and_custom_yaml(
             dispatch_key=DispatchKey.Undefined, use_out_as_primary=True, external=False, index={}))
         for k, v in bs.items():
             # All structured in-tree operators are implemented in terms of their out operator.
-            indices[k] = BackendIndex(dispatch_key=k, use_out_as_primary=True, external=False, device_guard=False, index=v)
+            indices[k] = BackendIndex(dispatch_key=k, use_out_as_primary=True, external=False,
+                                      device_guard=False, index=v)
         _GLOBAL_PARSE_NATIVE_YAML_CACHE[path] = ParsedYaml(rs, indices)
 
     return _GLOBAL_PARSE_NATIVE_YAML_CACHE[path]
@@ -178,7 +179,8 @@ def parse_backend_yaml(
         yaml_values = yaml.safe_load(f)
     assert isinstance(yaml_values, dict)
 
-    valid_keys = ['backend', "class_name", 'cpp_namespace', 'extra_headers', 'supported', 'autograd', 'custom', 'custom_autograd', "symint",]
+    valid_keys = ['backend', "class_name", 'cpp_namespace', 'extra_headers',
+                  'supported', 'autograd', 'custom', 'custom_autograd', "symint",]
 
     true_backend = yaml_values.pop('backend', None)
     assert true_backend is not None, 'You must provide a value for "backend"'
@@ -264,7 +266,8 @@ Only the following keys are supported: {", ".join(valid_keys)}'
         with context(lambda: f'The provided value for "backend" must be a valid DispatchKey, but got {backend}.'):
             backend_key = DispatchKey.parse(backend)
 
-        backend_idx = create_backend_index(supported, symint_set, backend_key, use_out_as_primary, use_device_guard, native_functions_map)
+        backend_idx = create_backend_index(supported, symint_set, backend_key, 
+                                           use_out_as_primary, use_device_guard, native_functions_map)
         assert backend_key not in backend_indices
         backend_indices[backend_key] = backend_idx
 
@@ -274,7 +277,8 @@ Only the following keys are supported: {", ".join(valid_keys)}'
 the behavior of autograd for some operators on your backend. However "Autograd{backend}" is not a valid DispatchKey.'):
             autograd_key = DispatchKey.parse(f'Autograd{backend}')
 
-        autograd_idx = create_backend_index(supported_autograd, symint_set, autograd_key, use_out_as_primary, use_device_guard, native_functions_map)
+        autograd_idx = create_backend_index(supported_autograd, symint_set, autograd_key,
+                                            use_out_as_primary, use_device_guard, native_functions_map)
         assert autograd_key not in backend_indices
         backend_indices[autograd_key] = autograd_idx
 
