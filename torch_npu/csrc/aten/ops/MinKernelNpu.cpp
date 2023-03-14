@@ -129,10 +129,17 @@ at::Tensor& NPUNativeFunctions::min_out(
 }
 
 at::Tensor NPUNativeFunctions::minimum(const at::Tensor& self, const at::Tensor& other) {
-  auto outputSize = broadcast_ops_npu_output_size(self, other);
-  at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
-  min_out_npu_nocheck(self, other, result);
+  auto result_type = at::result_type(self, other);
+  at::Tensor self_copy = (self.scalar_type() != result_type) ? NPUNativeFunctions::npu_dtype_cast(self, result_type) : self;
+  at::Tensor other_copy = (other.scalar_type() != result_type) ? NPUNativeFunctions::npu_dtype_cast(other, result_type) : other;
+  auto outputSize = broadcast_ops_npu_output_size(self_copy, other);
+  at::Tensor result = OpPreparation::ApplyTensor(self_copy, outputSize);
+  min_out_npu_nocheck(self_copy, other_copy, result);
   return result;
+}
+
+at::Tensor NPUNativeFunctions::minimum_out(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
+  return NPUNativeFunctions::min_out(self, other, result);
 }
 
 at::Tensor& min_out_npu_nocheck(
