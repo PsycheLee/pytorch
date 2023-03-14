@@ -120,7 +120,7 @@ def clean_generated_files():
                 shutil.rmtree(filename, ignore_errors=True)
     f_ignore.close()
     clean_files = ['torch_npu/csrc/aten/RegisterCPU.cpp', 'torch_npu/csrc/aten/RegisterNPU.cpp',
-                   'torch_npu/csrc/aten/RegisterAutogradNPU.cpp', 'torch_npu/csrc/aten/NpuNativeFunctions.h']
+                   'torch_npu/csrc/aten/RegisterAutogradNPU.cpp', 'torch_npu/csrc/aten/NPUNativeFunctions.h']
     for file in clean_files:
         if os.path.exists(os.path.join(BASE_DIR, file)):
             os.remove(os.path.join(BASE_DIR, file))
@@ -178,6 +178,7 @@ def copy_hpp():
             "torch_npu/csrc/framework/*.h",
             "torch_npu/csrc/framework/*/*.h",
             "torch_npu/csrc/framework/*/*/*.h",
+            "torch_npu/csrc/api/*.h",
             "third_party/acl/inc/*/*.h",
             "third_party/acl/inc/*/*/*.h"
         ]
@@ -187,7 +188,7 @@ def copy_hpp():
 
         for src in glob_header_files:
             dst = os.path.join(
-                os.path.join(BASE_DIR, f"libtorch/include/torch_npu"),
+                os.path.join(BASE_DIR, f"libtorch_npu/include/torch_npu"),
                 os.path.relpath(src, os.path.join(BASE_DIR, "torch_npu")))
             os.makedirs(os.path.dirname(dst), exist_ok=True)
             ret.append((src, dst))
@@ -204,7 +205,7 @@ def copy_lib():
 
     for regex_pattern in lib_file:
         glob_lib_files += glob.glob(os.path.join(BASE_DIR, regex_pattern), recursive=True)
-    dst_path = os.path.join(BASE_DIR, f"libtorch/lib")
+    dst_path = os.path.join(BASE_DIR, f"libtorch_npu/lib")
     os.makedirs(dst_path, exist_ok=True)
 
     for src in glob_lib_files:
