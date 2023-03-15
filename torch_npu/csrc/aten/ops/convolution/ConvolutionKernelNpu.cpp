@@ -733,7 +733,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> npu_convolution_transpose_backward(
   return output;
 }
 
-std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::convolution_backward(
+std::tuple<at::Tensor, at::Tensor, at::Tensor> convolution_backward(
     const at::Tensor& grad_output_,
     const at::Tensor& input_,
     const at::Tensor& weight_,

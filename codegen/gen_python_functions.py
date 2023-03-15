@@ -20,9 +20,11 @@
 # torch_npu._C._nn. torch_npu._C._fft, or torch_npu._C._linalg objects.
 
 
+import pathlib
 import argparse
 import os
 import re
+import functools
 from collections import defaultdict, namedtuple
 from typing import Dict, Optional, List, Tuple, Set, Sequence, Callable
 
@@ -42,11 +44,13 @@ from codegen.api.python import (PythonSignature,
                                 has_tensor_options,
                                 namedtuple_fieldnames, signature)
 from codegen.gen import cpp_string, FileManager, error_check_native_functions
+from codegen.gen import LineLoader
 from codegen.context import with_native_function
 from codegen.model import (BaseOperatorName, NativeFunction,
                            Type, Variant, BackendIndex,
                            BackendMetadata, DispatchKey, OperatorName)
 from codegen.utils import context
+from codegen.model import Location
 
 
 # These functions require manual Python bindings or are not exposed to Python
@@ -98,7 +102,7 @@ def should_trace(f: NativeFunction) -> bool:
 
 # Parse native_functions.yaml into a sequence of NativeFunctions and Backend Indices.
 ParsedYaml = namedtuple('ParsedYaml', ['native_functions', 'backend_indices'])
-def parse_custom_yaml(custom_path: str) -> ParsedYaml:
+def parse_custom_yaml(custom_path: str, tags_yaml: str,) -> ParsedYaml:
     rs: List[NativeFunction] = []
     bs: Dict[DispatchKey, Dict[OperatorName, BackendMetadata]] = defaultdict(dict)
     # Filter the custom native yaml file, and extract the functions we defined.
@@ -117,12 +121,13 @@ def parse_custom_yaml(custom_path: str) -> ParsedYaml:
                 continue
             f_str.write(line)
 
+    valid_tags = parse_tags_yaml(tags_yaml)
     f_str.seek(0)
     custom_es = yaml.safe_load(f_str)
     for e_with_vars in custom_es:
         funcs = e_with_vars.get('func')
         with context(lambda: f'in {custom_path}:\n  {funcs}'):
-            func, m = NativeFunction.from_yaml(e_with_vars)
+            func, m = NativeFunction.from_yaml(e_with_vars, valid_tags)
             func.variants.discard(Variant.method)
             rs.append(func)
             BackendIndex.grow_index(bs, m)
@@ -133,7 +138,7 @@ def parse_custom_yaml(custom_path: str) -> ParsedYaml:
         dispatch_key=DispatchKey.Undefined, use_out_as_primary=True, external=False, index={}))
     for k, v in bs.items():
         # All structured in-tree operators are implemented in terms of their out operator.
-        indices[k] = BackendIndex(dispatch_key=k, use_out_as_primary=True, external=False, index=v)
+        indices[k] = BackendIndex(dispatch_key=k, use_out_as_primary=True, external=False, device_guard=False, index=v)
     return ParsedYaml(rs, indices)
 
 
@@ -176,6 +181,7 @@ def create_python_bindings(
     filename: str,
     *,
     method: bool,
+    symint: bool = True,
 ) -> None:
     """Generates Python bindings to ATen functions"""
     py_methods: List[str] = []
@@ -190,13 +196,13 @@ def create_python_bindings(
 
     for name in sorted(grouped.keys(), key=lambda x: str(x)):
         overloads = grouped[name]
-        py_methods.append(method_impl(name, module, overloads, method=method))
+        py_methods.append(method_impl(name, module, overloads, method=method, symint=symint))
         py_method_defs.append(method_def(name, module, overloads, method=method))
         py_forwards.extend(forward_decls(name, overloads, method=method))
 
     for name in sorted(grouped_device.keys(), key=lambda x: str(x)):
         overloads = grouped_device[name]
-        py_device_methods.append(method_impl(name, module, overloads, method=method, custom=False))
+        py_device_methods.append(method_impl(name, module, overloads, method=method, custom=False, symint=symint))
         py_device_method_defs.append(method_def(name, module, overloads, method=method))
         py_device_forwards.extend(forward_decls(name, overloads, method=method))
 
@@ -403,7 +409,8 @@ def method_impl(
     overloads: Sequence[PythonSignatureNativeFunctionPair],
     *,
     method: bool,
-    custom: bool = True
+    custom: bool = True,
+    symint: bool = True,
 ) -> str:
     """
     Generate a python binding for all overloads of an op.
@@ -421,14 +428,14 @@ def method_impl(
 
     traceable = 'true' if all(should_trace(o.function) for o in overloads) else 'false'
 
-    grouped_overloads: Sequence[PythonSignatureGroup] = group_overloads(overloads)
+    grouped_overloads: Sequence[PythonSignatureGroup] = group_overloads(overloads, symint=symint)
     is_singleton = len(grouped_overloads) == 1
     signatures: List[str] = []
     dispatch: List[str] = []
     for overload_index, overload in enumerate(grouped_overloads):
-        overload_signature = overload.signature.signature_str()
+        overload_signature = overload.signature.signature_str(symint=symint)
         signatures.append(f'{cpp_string(str(overload_signature))},')
-        dispatch_body = emit_dispatch_case(overload, namedtuple_typenames, custom)
+        dispatch_body = emit_dispatch_case(overload, namedtuple_typenames, custom, symint=symint)
         dispatch.append(
             PY_VARIABLE_CASE.substitute(overload_index=overload_index, body=dispatch_body)
             if not is_singleton else dispatch_body)
@@ -464,7 +471,8 @@ if (_r.isNone(${out_idx})) {
 def emit_dispatch_case(
     overload: PythonSignatureGroup,
     namedtuple_typenames: Dict[str, str],
-    custom: bool = True
+    custom: bool = True,
+    symint: bool = True
 ) -> str:
     """
     Emit dispatching code for a single parsed signature. This corresponds to either
@@ -477,14 +485,14 @@ def emit_dispatch_case(
         return PY_VARIABLE_OUT.substitute(
             out_idx=overload.signature.output_idx(),
             call_dispatch=emit_single_dispatch(
-                overload.signature, overload.base, namedtuple_typenames, custom),
+                overload.signature, overload.base, namedtuple_typenames, custom, symint=symint),
             call_dispatch_out=emit_single_dispatch(
-                overload.signature, overload.outplace, namedtuple_typenames, custom),
+                overload.signature, overload.outplace, namedtuple_typenames, custom, symint=symint),
         )
     else:
         # no-output version only
         return emit_single_dispatch(
-            overload.signature, overload.base, namedtuple_typenames, custom)
+            overload.signature, overload.base, namedtuple_typenames, custom, symint=symint)
 
 
 def forward_decls(
@@ -531,14 +539,14 @@ def method_def(
 
 
 def group_overloads(
-    overloads: Sequence[PythonSignatureNativeFunctionPair],
+    overloads: Sequence[PythonSignatureNativeFunctionPair], *, symint: bool = True
 ) -> Sequence[PythonSignatureGroup]:
     bases: Dict[str, PythonSignatureNativeFunctionPair] = {}
     outplaces: Dict[str, PythonSignatureNativeFunctionPair] = {}
 
     # first group by signature ignoring out arguments
     for overload in overloads:
-        sig = overload.signature.signature_str(skip_outputs=True)
+        sig = overload.signature.signature_str(skip_outputs=True, symint=symint)
         if overload.function.func.is_out_fn():
             if sig in outplaces:
                 raise RuntimeError(
@@ -562,8 +570,8 @@ def group_overloads(
         for overload in overloads:
             if str(overload.function.func.name.name) == str(out.function.func.name.name) \
                     and not overload.function.func.is_out_fn():
-                candidates.append(overload.signature.signature_str(skip_outputs=True))
-        out_sig = out.signature.signature_str()
+                candidates.append(overload.signature.signature_str(skip_outputs=True, symint=symint))
+        out_sig = out.signature.signature_str(symint=symint)
         raise RuntimeError(
             f'While identifying overloads, we found an out schema {out_sig} without a corresponding non-out '
             f'variant. We expected the non-out variant to have schema: \n- {sig}\nPlease check that you '
@@ -581,22 +589,41 @@ def group_overloads(
             outplace=outplace.function if outplace is not None else None,
         ))
 
-    return sort_overloads(grouped)
+    return sort_overloads(grouped, symint=symint)
 
 
 def sort_overloads(
-    grouped_overloads: Sequence[PythonSignatureGroup]
+    grouped_overloads: Sequence[PythonSignatureGroup], *, symint: bool = True
 ) -> Sequence[PythonSignatureGroup]:
 
     def is_arg_smaller(t1: Type, t2: Type) -> bool:
-        return (str(t1) == 'Scalar' and str(t2) == 'Tensor' or
-                'Dimname' in str(t1) and 'Dimname' not in str(t2) or
-                # In the discussion https://github.com/pytorch/pytorch/issues/54555 it has been
-                # discussed why it is important to prioritize int/int? over int[]
-                str(t1) == 'int[]' and (str(t2) == 'int' or str(t2) == 'int?') or
-                # TensorList currently throws an error during argument parsing, that's why it needs to be
-                # last in signature ordering. See discussion: https://github.com/pytorch/pytorch/issues/58087
-                str(t1) == 'Tensor[]' and str(t2).find("[]") != -1)
+        return (
+            str(t1) == "Scalar"
+            and str(t2) == "Tensor"
+            or str(t1) == "Scalar?"
+            and str(t2) == "Tensor?"
+            or "Dimname" in str(t1)
+            and "Dimname" not in str(t2)
+            or
+            # In the discussion https://github.com/pytorch/pytorch/issues/54555 it has been
+            # discussed why it is important to prioritize int/int? over int[]
+            str(t1) == "int[]"
+            and (str(t2) == "int" or str(t2) == "int?")
+            or
+            # TensorList currently throws an error during argument parsing, that's why it needs to be
+            # last in signature ordering. See discussion: https://github.com/pytorch/pytorch/issues/58087
+            str(t1) == "Tensor[]"
+            and str(t2).find("[]") != -1
+            or
+            # Prioritize IntArrayRef overload over SymIntArrayRef
+            str(t1) == "SymInt[]"
+            and str(t2) == "int[]"
+            or
+            # Make sure both in, SymInt are sorted consistently w.r.t. Tensor since Tensor can be implicitly
+            # converted to either int or SymInt.  Prioritize the Tensor overload since it otherwise gets shadowed.
+            (str(t1) == "SymInt" or str(t1) == "int")
+            and str(t2) == "Tensor"
+        )
 
 
     def is_smaller(s1: PythonSignature, s2: PythonSignature) -> bool:
@@ -611,7 +638,7 @@ def sort_overloads(
         return smaller_or_equal and not equal
 
     # First sort by signature
-    grouped_overloads = sorted(grouped_overloads, key=lambda x: x.signature.signature_str())
+    grouped_overloads = sorted(grouped_overloads, key=lambda x: x.signature.signature_str(symint=symint))
 
     # Construct the relation graph
     larger_than: Dict[int, Set[int]] = defaultdict(set)
@@ -641,7 +668,8 @@ def sort_overloads(
 
 
 def emit_single_dispatch(
-    ps: PythonSignature, f: NativeFunction, namedtuple_typenames: Dict[str, str], custom = True
+    ps: PythonSignature, f: NativeFunction, namedtuple_typenames: Dict[str, str], 
+    custom = True, symint: bool = True
 ) -> str:
     """
     Emit dispatch code for a single native function.
@@ -654,7 +682,7 @@ def emit_single_dispatch(
         # dispatch lambda signature
         name = cpp.name(f.func)
         lambda_formals = ', '.join(map(lambda a: f"{a.type_str} {a.name}",
-                                    dispatch_lambda_args(ps, f, custom)))
+                                    dispatch_lambda_args(ps, f, custom, symint=symint)))
         lambda_return = dispatch_lambda_return_str(f)
 
         # device init
@@ -669,8 +697,8 @@ def emit_single_dispatch(
         dispatch_args = ', '.join(cpp_dispatch_exprs(f, python_signature=ps, faithful=custom))
 
         # from arg parser outputs to dispatch lambda arguments
-        parser_outputs = arg_parser_output_exprs(ps, f)
-        lambda_arg_exprs = dispatch_lambda_exprs(ps, f, custom)
+        parser_outputs = arg_parser_output_exprs(ps, f, symint=symint)
+        lambda_arg_exprs = dispatch_lambda_exprs(ps, f, faithful=custom, symint=symint)
         inits = '\n'.join(lambda_arg_exprs.inits)
         lambda_args = ', '.join(lambda_arg_exprs.exprs)
 
@@ -709,8 +737,37 @@ return wrap({namedtuple_typeref}dispatch_{name}({lambda_args}){set_requires_grad
 
     return go(f)
 
+def parse_tags_yaml_struct(es: object, path: str = "<stdin>") -> Set[str]:
+    assert isinstance(es, list)
+    rs: Set[str] = set()
+    for e in es:
+        assert isinstance(e.get("__line__"), int), e
+        loc = Location(path, e["__line__"])
+        tags = e.get("tag")
+        with context(lambda: f"in {loc}:\n  {tags}"):
+            e_i = e.copy()
+            name = e_i.pop("tag")
+            desc = e_i.pop("desc", "")
+            # ensure that each tag has a non-empty description
+            assert desc != ""
+            rs.add(name)
+    return rs
+
+_GLOBAL_PARSE_TAGS_YAML_CACHE = {}
+
+@functools.lru_cache(maxsize=None)
+def parse_tags_yaml(path: str) -> Set[str]:
+    global _GLOBAL_PARSE_TAGS_YAML_CACHE
+    if path not in _GLOBAL_PARSE_TAGS_YAML_CACHE:
+        with open(path, "r") as f:
+            es = yaml.load(f, Loader=LineLoader)
+            _GLOBAL_PARSE_TAGS_YAML_CACHE[path] = parse_tags_yaml_struct(es, path=path)
+
+    return _GLOBAL_PARSE_TAGS_YAML_CACHE[path]
+
 # Parse native_functions.yaml into a sequence of NativeFunctions
-def parse_native_yaml(path: str) -> List[NativeFunction]:
+def parse_native_yaml(path: str,
+                      tags_yaml: str,) -> List[NativeFunction]:
     from io import StringIO
     f_str = StringIO()
     with open(path, 'r') as f:
@@ -721,18 +778,19 @@ def parse_native_yaml(path: str) -> List[NativeFunction]:
     assert isinstance(es, list)
     rs: List[NativeFunction] = []
     with_device_base_operator = set()
+    valid_tags = parse_tags_yaml(tags_yaml)
 
     for e in es:
         funcs = e.get('func')
         with context(lambda: f'in {path}:\n  {funcs}'):
-            func, m = NativeFunction.from_yaml(e)
+            func, m = NativeFunction.from_yaml(e, valid_tags)
             if "Device" in funcs:
                 with_device_base_operator.add(func.func.name.name.base)
 
     for e in es:
         funcs = e.get('func')
         with context(lambda: f'in {path}:\n  {funcs}'):
-            func, m = NativeFunction.from_yaml(e)
+            func, m = NativeFunction.from_yaml(e, valid_tags)
             if func.func.name.name.base not in with_device_base_operator:
                 continue
             func.variants.discard(Variant.method)
@@ -755,16 +813,18 @@ if __name__ == "__main__":
         '-t', '--template_path', type=str, default=None, help='path of the templates')
     options = parser.parse_args()
 
+    tags_yaml_path = os.path.join(pathlib.Path(__file__).parent.absolute(), "tags.yaml")
     file_manager = FileManager(install_dir=options.output_dir, template_dir=options.template_path, dry_run=False)
-    parsed_native_functions = parse_custom_yaml(options.source_yaml).native_functions
+    parsed_native_functions = parse_custom_yaml(options.source_yaml, tags_yaml_path).native_functions
     valid_native_functions = list(filter(should_generate_py_binding, parsed_native_functions))
 
     functions = load_signatures(valid_native_functions, method=False)
-    torch_native_functions = list(filter(should_generate_py_binding, parse_native_yaml(options.native_yaml)))
+    torch_native_functions = list(filter(should_generate_py_binding,
+                                         parse_native_yaml(options.native_yaml, tags_yaml_path)))
     device_native_functions = load_signatures(torch_native_functions, method=False)
 
     create_python_bindings(file_manager, functions, device_native_functions, lambda f: Variant.function in f.variants,
-                           'torch_npu', 'python_custom_functions.cpp', method=False)
+                           'torch_npu', 'python_custom_functions.cpp', method=False, symint=True)
     
     file_device_manager=FileManager(install_dir=options.output_dir +"../../utils/", 
                                     template_dir=options.template_path, dry_run=False)

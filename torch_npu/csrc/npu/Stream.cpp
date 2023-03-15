@@ -38,11 +38,29 @@ static PyObject * THNPStream_pynew(
   C10_NPU_CHECK(aclrtGetDevice(&current_device));
 
   int priority = 0;
-  uint64_t cdata = 0;
+  int64_t stream_id = 0;
+  int64_t device_index = 0;
+  int64_t device_type = 0;
+  uint64_t stream_ptr = 0;
 
-  static char *kwlist[] = {"priority", "_cdata", nullptr};
+  // NOLINTNEXTLINE(modernize-avoid-c-arrays,cppcoreguidelines-avoid-c-arrays)
+  constexpr char* kwlist[] = {
+      "priority",
+      "stream_id",
+      "device_index",
+      "device_type",
+      "stream_ptr",
+      nullptr};
   if (!PyArg_ParseTupleAndKeywords(
-      args, kwargs, "|iK", kwlist, &priority, &cdata)) {
+      args,
+      kwargs,
+      "|iLLLK",
+      const_cast<char**>(kwlist),
+      &priority,
+      &stream_id,
+      &device_index,
+      &device_type,
+      &stream_ptr)) {
     return nullptr;
   }
 
@@ -52,12 +70,15 @@ static PyObject * THNPStream_pynew(
   }
 
   c10_npu::NPUStream stream =
-    cdata ?
-    c10_npu::NPUStream::unpack(cdata) :
+    (stream_id || device_index || device_type) ?
+    c10_npu::NPUStream::unpack3(
+        stream_id, device_index, device_type) :
     c10_npu::getNPUStreamFromPool();
 
   THNPStream* self = (THNPStream *)ptr.get();
-  self->cdata = stream.pack();
+  self->stream_id = static_cast<int64_t>(stream.id());
+  self->device_index = static_cast<int64_t>(stream.device_index());
+  self->device_type = static_cast<int64_t>(stream.device_type());
   new (&self->npu_stream) c10_npu::NPUStream(stream);
 
   return (PyObject *)ptr.release();
@@ -78,6 +99,19 @@ static PyObject * THNPStream_get_device(THNPStream *self, void *unused) {
 static PyObject * THNPStream_get_npu_stream(THNPStream *self, void *unused) {
   HANDLE_TH_ERRORS
   return PyLong_FromVoidPtr(self->npu_stream.stream());
+  END_HANDLE_TH_ERRORS
+}
+
+static PyObject * THNPStream_get_stream_data(THNPStream *self, void *unused) {
+  HANDLE_TH_ERRORS
+  PyObject * result = PyDict_New();
+  PyObject * device_type = PyLong_FromLongLong(static_cast<int64_t>(self->npu_stream.device_type()));
+  PyObject * device_index = PyLong_FromLongLong(static_cast<int64_t>(self->npu_stream.device_index()));
+  PyObject * stream_id = PyLong_FromLongLong(self->npu_stream.id());
+  PyDict_SetItemString(result, "device_type", device_type);
+  PyDict_SetItemString(result, "device_index", device_index);
+  PyDict_SetItemString(result, "stream_id", stream_id);
+  return result;
   END_HANDLE_TH_ERRORS
 }
 
@@ -123,15 +157,13 @@ static PyObject * THNPStream_eq(THNPStream *self, THNPStream *other) {
   END_HANDLE_TH_ERRORS
 }
 
-static struct PyMemberDef THNPStream_members[] = {
-  {(char*)"_cdata", T_ULONGLONG, offsetof(THNPStream, cdata), READONLY, nullptr},
-  {nullptr}
-};
+static struct PyMemberDef THNPStream_members[] = {{nullptr}};
 
 static struct PyGetSetDef THNPStream_properties[] = {
   {"device", (getter)THNPStream_get_device, nullptr, nullptr, nullptr},
   {"npu_stream", (getter)THNPStream_get_npu_stream, nullptr, nullptr, nullptr},
   {"priority", (getter)THNPStream_get_priority, nullptr, nullptr, nullptr},
+  {"stream_data", (getter)THNPStream_get_stream_data, nullptr, nullptr, nullptr},
   {nullptr}
 };
 

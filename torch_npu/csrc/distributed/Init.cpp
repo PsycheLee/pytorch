@@ -16,12 +16,13 @@
 
 #include <deque>
 
-#include <torch/custom_class.h>
 #include <torch/csrc/python_headers.h>
 #include <c10/util/intrusive_ptr.h>
 #include <c10/util/irange.h>
-#include <c10d/ProcessGroup.hpp>
-#include <c10d/PyProcessGroup.hpp>
+#include <torch/csrc/distributed/c10d/ProcessGroup.hpp>
+#include <torch/csrc/distributed/c10d/PyProcessGroup.hpp>
+#include <torch/csrc/distributed/c10d/comm.hpp>
+#include <torch/csrc/distributed/c10d/Work.hpp>
 #include <pybind11/chrono.h>
 
 #include <torch/csrc/Exceptions.h>
@@ -31,13 +32,15 @@
 #include <torch/csrc/utils/pybind.h>
 #include <torch/csrc/utils/tensor_flatten.h>
 #include <torch/csrc/distributed/c10d/python_comm_hook.h>
-#include <torch/csrc/distributed/c10d/comm.hpp>
+
+#include <torch/custom_class.h>
 
 #include "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
 #include "torch_npu/csrc/distributed/Init.h"
 #include "torch_npu/csrc/distributed/reducer.hpp"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
+
 
 
 namespace {
@@ -154,7 +157,7 @@ protected:
 private:
 
   // The broadcast work that is kicked off upon construction.
-  c10::intrusive_ptr<c10d::ProcessGroup::Work> work_;
+  c10::intrusive_ptr<c10d::Work> work_;
 };
 
 // Broadcast many tensors to all processes in the process group.
@@ -409,21 +412,13 @@ PyObject* c10d_init(PyObject* _unused, PyObject* noargs) {
            py::arg("timeout") = kProcessGroupDefaultTimeout,
            py::call_guard<py::gil_scoped_release>())
           .def_property_readonly("options", &::c10d_npu::ProcessGroupHCCL::getOptions)
-      .def("allgather_togather",
-           [](const c10::intrusive_ptr<::c10d_npu::ProcessGroupHCCL>& self,
-              std::vector<at::Tensor>& output_tensors,
-              std::vector<at::Tensor>& input_tensor) -> c10::intrusive_ptr<c10d::ProcessGroup::Work> {
-              return self->allgather_togather(
-                  output_tensors, input_tensor);
-           },
-           py::call_guard<py::gil_scoped_release>())
       .def("allreduce_out",
            [](
                ::c10d_npu::ProcessGroupHCCL& pg,
                std::vector<at::Tensor>& inputs,
                std::vector<at::Tensor>& outputs,
                int64_t fusion_id,
-               const c10d::AllreduceOptions& opts) -> c10::intrusive_ptr<c10d::ProcessGroup::Work> {
+               const c10d::AllreduceOptions& opts) -> c10::intrusive_ptr<c10d::Work> {
                  return pg.allreduce_out(inputs, outputs, fusion_id, opts);
            },
            py::call_guard<py::gil_scoped_release>());

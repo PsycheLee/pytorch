@@ -19,9 +19,9 @@ import contextlib
 from typing import TypeVar, Union, Iterator, Callable, Dict
 
 from codegen.utils import S, T, context
-from codegen.model import (NativeFunction, NativeFunctionsGroup, BackendIndex, DispatchKey)
 import codegen.local as local
-
+from codegen.model import (NativeFunction, NativeFunctionsGroup, BackendIndex, DispatchKey)
+from codegen.model import NativeFunctionsViewGroup
 
 
 # Helper functions for defining generators on things in the model
@@ -41,10 +41,16 @@ def native_function_manager(g: Union[NativeFunctionsGroup, NativeFunction]) -> I
         # a more specific place to hang things; if so, use
         # native_function_manager again on the inside
         f = g.out
+    elif isinstance(g, NativeFunctionsViewGroup):
+        # We associate errors with the view operator
+        f = g.view
     else:
         f = g
     with context(lambda: f'in native_functions.yaml func:\n  {f.func}'):
-        with local.parametrize(new_use_const_ref_for_mutable_tensors=f.use_const_ref_for_mutable_tensors):
+        with local.parametrize(
+            use_const_ref_for_mutable_tensors=f.use_const_ref_for_mutable_tensors,
+            use_ilistref_for_tensor_lists=f.part_of_structured_group,
+        ):
             yield
 
 # Given a function that operates on NativeFunction, wrap it into a new function

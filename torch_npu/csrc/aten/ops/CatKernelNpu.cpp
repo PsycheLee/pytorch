@@ -14,6 +14,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include <ATen/core/IListRef.h>
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
@@ -39,13 +40,14 @@ namespace at_npu
           };
     }
     
-    c10::SmallVector<at::Tensor, N> cat_dest_tensor_list(at::TensorList tensors)
+    c10::SmallVector<at::Tensor, N> cat_dest_tensor_list(const at::MaterializedITensorListRef& tensors)
     {
-      at::ScalarType high_type = at::native::result_type(tensors);
+      auto high_type = at::native::result_type(tensors);
       c10::SmallVector<at::Tensor, N> dstTensorList;
       // pytorch supports empty tensors, which needs to be removed from the NPU.
-      for (at::Tensor tensor : tensors)
+      for (const at::Tensor& t : tensors)
       {
+        at::Tensor tensor = t;
         if (tensor.dim() == 1 && tensor.sizes()[0] == 0)
         {
           continue;
@@ -120,11 +122,11 @@ namespace at_npu
       return size;
     }
 
-    at::Tensor &NPUNativeFunctions::_cat_out(at::TensorList tensors, int64_t dim, at::Tensor &result)
+    at::Tensor &_cat_out(const at::MaterializedITensorListRef& tensors, int64_t dim, at::Tensor &result)
     {
       if (tensors.size() == 1)
       {
-        return result.copy_(tensors[0]);
+        return result.copy_(tensors[0].get());
       }
 
       c10::SmallVector<at::Tensor, N> inputTensors = cat_dest_tensor_list(tensors);
@@ -174,9 +176,10 @@ namespace at_npu
       return result;
     }
 
-    at::Tensor &NPUNativeFunctions::cat_out(at::TensorList tensors, int64_t dim, at::Tensor &result)
+    at::Tensor &NPUNativeFunctions::cat_out(const at::ITensorListRef& tensors, int64_t dim, at::Tensor &result)
     {
-      c10::SmallVector<at::Tensor, N> inputTensors = cat_dest_tensor_list(tensors);
+      auto materialized = tensors.materialize();
+      c10::SmallVector<at::Tensor, N> inputTensors = cat_dest_tensor_list(materialized);
 
       int64_t dim_post_expr = 0;
       if (inputTensors.size() > 0)
@@ -188,12 +191,12 @@ namespace at_npu
       dim = CalcuOpUtil::MakeWrapDim(dim, dim_post_expr);
       auto outputSize = cat_npu_output_size(inputTensors, dim);
       OpPreparation::CheckOut(
-          {tensors[0]},
+          {materialized[0].get()},
           result,
           ACL_FORMAT_ND,
-          tensors[0].scalar_type(),
+          materialized[0].get().scalar_type(),
           outputSize);
-      return at::_cat_out(result, tensors, dim);
+      return _cat_out(materialized, dim, result);
     }
 
     at::Tensor &NPUNativeFunctions::cat_out(at::TensorList tensors, at::Dimname dim, at::Tensor &result)
@@ -201,7 +204,7 @@ namespace at_npu
       return at::cat_out(result, tensors, dimname_to_position(tensors[0], dim));
     }
 
-    at::Tensor NPUNativeFunctions::_cat(at::TensorList tensors, int64_t dim)
+    at::Tensor _cat(const at::MaterializedITensorListRef& tensors, int64_t dim)
     {
       c10::SmallVector<at::Tensor, N> inputTensors = cat_dest_tensor_list(tensors);
 
@@ -238,20 +241,21 @@ namespace at_npu
       if (tensors_dim_check == true)
       {
         at::Tensor result = OpPreparation::ApplyTensor(inputTensors[0], outputSize);
-        NPUNativeFunctions::_cat_out(tensors, dim, result);
+        _cat_out(tensors, dim, result);
         return result;
       }
       else
       {
         at::Tensor result = OpPreparation::ApplyTensorWithFormat(inputTensors[0], outputSize, ACL_FORMAT_ND);
-        NPUNativeFunctions::_cat_out(tensors, dim, result);
+        _cat_out(tensors, dim, result);
         return result;
       }
     }
 
-    at::Tensor NPUNativeFunctions::cat(at::TensorList tensors, int64_t dim)
+    at::Tensor NPUNativeFunctions::cat(const at::ITensorListRef& tensors, int64_t dim)
     {
-      return at::_cat(tensors, dim);
+      auto materialized = tensors.materialize();
+      return _cat(materialized, dim);
     }
 
     at::Tensor NPUNativeFunctions::cat(at::TensorList tensors, at::Dimname dim)

@@ -21,7 +21,7 @@ from codegen.api.types import Binding
 from codegen.api.signature import CppSignature, CppSignatureGroup
 from codegen.api import cpp
 from codegen.model import (Argument, BaseTy, BaseType, ListType,
-                           NativeFunction, OptionalType, Return, Type,
+                           NativeFunction, FunctionSchema, OptionalType, Return, Type,
                            Variant)
 
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
@@ -258,15 +258,19 @@ class PythonArgument:
 
     # Compute argument formal for python argument parsing.
     # Needs to be consistent with torch/csrc/utils/python_arg_parser.h.
-    def argument_str(self, *, method: bool = False) -> str:
-        type_str = argument_type_str(self.type).replace('const ', '').replace(' &', '')
+    def argument_str(self, *, method: bool = False, symint: bool = True) -> str:
+        type_str = (
+            argument_type_str(self.type, symint=symint)
+            .replace("const ", "")
+            .replace(" &", "")
+        )
 
         name = self.name
         # s/self/input/ outside method bindings
         # [old codegen] TODO: remove this? doesn't rename in codegen, it's just
         # for the parse string
-        if name == 'self' and type_str == 'Tensor' and not method:
-            name = 'input'
+        if name == "self" and type_str in ["Tensor", "Number"] and not method:
+            name = "input"
 
         # add default
         if self.default is not None:
@@ -279,7 +283,9 @@ class PythonArgument:
         else:
             return f'{type_str} {name}'
 
-    def argument_str_pyi(self, *, method: bool = False, deprecated: bool = False) -> str:
+    def argument_str_pyi(
+        self, *, method: bool = False, deprecated: bool = False
+    ) -> str:
         type_str = argument_type_str_pyi(self.type)
 
         name = self.name
@@ -412,9 +418,9 @@ class PythonSignature:
     #
     # For a translation to mypy-valid type signatures, see
     # signature_str_pyi().
-    def signature_str(self, *, skip_outputs: bool = False) -> str:
+    def signature_str(self, *, skip_outputs: bool = False, symint: bool = True) -> str:
         args = self.arguments(skip_outputs=skip_outputs)
-        schema_formals: List[str] = list(map(lambda a: a.argument_str(method=self.method), args))
+        schema_formals: List[str] = list(map(lambda a: a.argument_str(method=self.method, symint=symint), args))
         positional_argc = len(self.input_args)
         if len(schema_formals) > positional_argc:
             schema_formals.insert(positional_argc, '*')
@@ -446,7 +452,8 @@ class PythonSignature:
         have_vararg_version = False
         if num_args > 0:
             vararg_type = args[0].type
-            if isinstance(vararg_type, ListType) and str(vararg_type.elem) == 'int' and num_positionalargs == 1:
+            if isinstance(vararg_type, ListType) and str(vararg_type.elem) in ["int", "SymInt"] and \
+               num_positionalargs == 1:
                 have_vararg_version = True
 
         if not have_vararg_version:
@@ -455,7 +462,7 @@ class PythonSignature:
         # vararg signatures also omit the asterix
         schema_formals[0] = '*' + args[0].name + ': _int'
 
-        returns_str = self.returns.returns_str_pyi()
+        returns_str = returns_str_pyi(self)
         # pyi also includes self (with no typing/defaults) for methods
         if self.method:
             schema_formals.insert(0, "self")
@@ -470,23 +477,14 @@ class PythonSignatureDeprecated(PythonSignature):
     #   addmm(Scalar beta, Tensor self, Tensor mat1, Tensor mat2)
     # When generating lambda function signature we need follow the exact order (even for method=True):
     #   [](Scalar beta, const Tensor & self, const Tensor & mat1, const Tensor & mat2) -> Tensor
-    deprecated_args_names: Tuple[str, ...]
-
-    # The deprecated signature might miss some arguments that the corresponding
-    # C++ signature expects. We need store the constant default values to pass in.
-    # For example:
-    #   [deprecate signature]: addmm(Scalar beta, Tensor self, Tensor mat1, Tensor mat2)
-    #   [func schema]: aten::addmm(Tensor self, Tensor mat1, Tensor mat2, *, Scalar beta=1, Scalar alpha=1) -> Tensor
-    #   [func call]: self.addmm(mat1, mat2, beta, 1)
-    # We store ['self', 'mat1', 'mat2', 'beta', '1'] in this case.
     deprecated_args_exprs: Tuple[str, ...]
 
     @property
     def deprecated(self) -> bool:
         return True
 
-    def signature_str(self, *, skip_outputs: bool = False) -> str:
-        return PythonSignature.signature_str(self, skip_outputs=skip_outputs) + '|deprecated'
+    def signature_str(self, *, skip_outputs: bool = False, symint: bool = True) -> str:
+        return PythonSignature.signature_str(self, skip_outputs=skip_outputs, symint=symint) + "|deprecated"
 
     def signature_str_pyi(self, *, skip_outputs: bool = False) -> str:
         args = self.arguments(skip_outputs=skip_outputs)
@@ -495,7 +493,7 @@ class PythonSignatureDeprecated(PythonSignature):
         if len(schema_formals) > positional_argc:
             schema_formals.insert(positional_argc, '*')
 
-        returns_str = self.returns.returns_str_pyi()
+        returns_str = returns_str_pyi(self)
         return f'def {self.name}({", ".join(schema_formals)}) -> {returns_str}: ...'
 
     def signature_str_pyi_vararg(self, *, skip_outputs: bool = False) -> Optional[str]:
@@ -531,6 +529,35 @@ class PythonSignatureGroup:
 
     # The out variant (e.g. conv2d_out)
     outplace: Optional[NativeFunction]
+
+    @classmethod
+    def from_pairs(
+        cls,
+        functional: PythonSignatureNativeFunctionPair,
+        out: Optional[PythonSignatureNativeFunctionPair],
+    ) -> "PythonSignatureGroup":
+        if out is None:
+            return PythonSignatureGroup(
+                signature=functional.signature,
+                base=functional.function,
+                outplace=None,
+            )
+
+        # prefer the signature with optional out=... arguments because it's the
+        # superset that can be used to parse input for both base and outplace.
+        signature_kwargs = out.signature.__dict__.copy()
+
+        # Out overloads in C++ don't have TensorOptions arguments,
+        # so take these from the functional variant
+        signature_kwargs[
+            "tensor_options_args"
+        ] = functional.signature.tensor_options_args
+
+        return PythonSignatureGroup(
+            signature=type(out.signature)(**signature_kwargs),
+            base=functional.function,
+            outplace=out.function,
+        )
 
 # C++ function dispatch is wrapped in a lambda function. The lambda function
 # has almost the same signature as the C++ function, only with some small
@@ -596,7 +623,8 @@ class DispatchLambdaArgumentExprs:
 #
 # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ #
 
-def _cpp_signature(f: NativeFunction, *, method: bool = False, faithful: bool = False) -> CppSignature:
+def _cpp_signature(f: NativeFunction, *, method: bool = False, 
+                   faithful: bool = False, symint: bool = False) -> CppSignature:
     faithful_signature = CppSignatureGroup.from_native_function(f, method=method).faithful_signature
     if faithful and faithful_signature:
         return faithful_signature
@@ -615,56 +643,67 @@ def has_tensor_options(f: NativeFunction) -> bool:
 # 'simple_type' was introduced by the old codegen, which is slightly
 # different from the python schema type, e.g.: doesn't have '?' suffix
 # for optional Tensor/TensorList; doesn't have '[size]' suffix for list type.
-def argument_type_str(t: Type, *, simple_type: bool = False) -> str:
-    def list_type_str(t, simple_type):
-        size = t.size if not simple_type else None
-        list_dict = {
-            'int': f'IntArrayRef[{size}]' if size is not None else 'IntArrayRef',
-            'Tensor': f'TensorList[{size}]' if size is not None else 'TensorList',
-            'Scalar': f'ScalarList[{size}]' if size is not None else 'ScalarList',
-            'Dimname': f'DimnameList[{size}]' if size is not None else 'DimnameList'
-        }
-        if str(t.elem) == 'bool':
-            assert t.size is not None
-            return f'::std::array<bool,{t.size}>'
-        elif str(t.elem) in list_dict:
-            return list_dict[str(t.elem)]
-        elif str(t.elem) == 'Tensor?':
-            if simple_type:
-                return 'c10::List<c10::optional<Tensor>>'
-            else:
-                return 'const c10::List<c10::optional<Tensor>> &'
-        return None
-
+def argument_type_str(t: Type, *, simple_type: bool = False, symint: bool = True) -> str:
     if isinstance(t, BaseType):
-        base_dict = {
-            BaseTy.Tensor: 'Tensor',
-            BaseTy.int: 'int64_t',
-            BaseTy.float: 'double',
-            BaseTy.str: 'c10::string_view'
-        }
-        if t.name in base_dict:
-            return base_dict[t.name]
-        elif t.name in [BaseTy.bool, BaseTy.QScheme, BaseTy.Scalar,
-                        BaseTy.ScalarType, BaseTy.Generator, BaseTy.Storage,
-                        BaseTy.Layout, BaseTy.Device, BaseTy.MemoryFormat,
-                        BaseTy.Dimname, BaseTy.Stream, BaseTy.ConstQuantizerPtr]:
+        if t.name == BaseTy.Tensor:
+            return "Tensor"
+        elif t.name == BaseTy.int:
+            return "int64_t"
+        elif t.name == BaseTy.float:
+            return "double"
+        elif t.name == BaseTy.str:
+            return "c10::string_view"
+        elif t.name in [
+            BaseTy.bool,
+            BaseTy.QScheme,
+            BaseTy.Scalar,
+            BaseTy.ScalarType,
+            BaseTy.Generator,
+            BaseTy.Storage,
+            BaseTy.Layout,
+            BaseTy.Device,
+            BaseTy.MemoryFormat,
+            BaseTy.Dimname,
+            BaseTy.Stream,
+            BaseTy.ConstQuantizerPtr,
+            BaseTy.SymInt,
+        ]:
             # These python schema type names line up with their function schema names
             return t.name.name
 
     elif isinstance(t, OptionalType):
         if str(t.elem) == 'Tensor':
             # Is it desired to keep '?' for simple_type with new style dispatcher?
-            return 'Tensor?'
-        elem = argument_type_str(t.elem, simple_type=simple_type)
-        return 'Layout' if elem == 'Layout' else f'{elem}?'
-
+                return 'Tensor?'
+        elem = argument_type_str(t.elem, simple_type=simple_type, symint=symint)
+        return f"{elem}?"
     elif isinstance(t, ListType):
-        ret = list_type_str(t, simple_type)
-        if ret is not None:
-            return ret
-        elem = argument_type_str(t.elem, simple_type=simple_type)
-        return f'ArrayRef<{elem}>'
+        size = t.size if not simple_type else None
+        if str(t.elem) == "bool":
+            assert t.size is not None
+            return f"::std::array<bool,{t.size}>"
+        elif str(t.elem) == "int":
+            return f"IntArrayRef[{size}]" if size is not None else "IntArrayRef"
+        elif str(t.elem) == "SymInt":
+            if symint:
+                return (
+                    f"SymIntArrayRef[{size}]" if size is not None else "SymIntArrayRef"
+                )
+            else:
+                return f"IntArrayRef[{size}]" if size is not None else "IntArrayRef"
+        elif str(t.elem) == "Tensor":
+            return f"TensorList[{size}]" if size is not None else "TensorList"
+        elif str(t.elem) == "Scalar":
+            return f"ScalarList[{size}]" if size is not None else "ScalarList"
+        elif str(t.elem) == "Tensor?":
+            if simple_type:
+                return "c10::List<c10::optional<Tensor>>"
+            else:
+                return "const c10::List<c10::optional<Tensor>> &"
+        elif str(t.elem) == "Dimname":
+            return f"DimnameList[{size}]" if size is not None else "DimnameList"
+        elem = argument_type_str(t.elem, simple_type=simple_type, symint=symint)
+        return f"ArrayRef<{elem}>"
 
     raise RuntimeError(f'unrecognized type {repr(t)}')
 
@@ -680,36 +719,46 @@ def argument(a: Argument) -> PythonArgument:
         name=a.name,
         type=a.type,
         # TODO: directly translate a.default to python default
-        default=str(pythonify_default(cpp.default_expr(a.default, a.type)))
+        default=str(pythonify_default(cpp.default_expr(a.default, a.type, symint=False)))
         if a.default is not None else None,
         default_init=None,
     )
 
 # Generates a PythonSignature that can be used for either .pyi or PythonArgParser codegen
 def signature(f: NativeFunction, *, method: bool = False, pyi: bool = False) -> PythonSignature:
-    def get_args(f, method):
-        args: List[Argument] = []
-        args.extend(f.func.arguments.pre_self_positional)
-        # Skip SelfArgument if this is method.
-        if not method and f.func.arguments.self_arg is not None:
-            args.append(f.func.arguments.self_arg.argument)
-        args.extend(f.func.arguments.post_self_positional)
-        args.extend(f.func.arguments.pre_tensor_options_kwarg_only)
-        # Skip TensorOptionsArguments. Python side TensorOptions
-        # arguments are created based on different rules - see below.
-        args.extend(f.func.arguments.post_tensor_options_kwarg_only)
-        args.extend(f.func.arguments.out)
+    return signature_from_schema(
+        f.func, category_override=f.category_override, method=method, pyi=pyi)
 
-        input_arg_set = set(a.name for a in f.func.arguments.flat_positional)
-        kwarg_only_set = set(a.name for a in f.func.arguments.flat_kwarg_only)
-        out_arg_set = set(a.name for a in f.func.arguments.out)
 
-        _input_args = tuple(map(argument, filter(lambda a: a.name in input_arg_set, args)))
-        _input_kwargs = tuple(map(argument, filter(lambda a: a.name in kwarg_only_set, args)))
-        _outputs = tuple(map(argument, filter(lambda a: a.name in out_arg_set, args)))
-        return _input_args, _input_kwargs, _outputs
+def signature_from_schema(
+    func: FunctionSchema,
+    *,
+    category_override: Optional[str],
+    method: bool = False,
+    pyi: bool = False,
+) -> PythonSignature:
+    args: List[Argument] = []
+    args.extend(func.arguments.pre_self_positional)
+    # Skip SelfArgument if this is method.
+    if not method and func.arguments.self_arg is not None:
+        args.append(func.arguments.self_arg.argument)
+    args.extend(func.arguments.post_self_positional)
+    args.extend(func.arguments.pre_tensor_options_kwarg_only)
+    # Skip TensorOptionsArguments. Python side TensorOptions
+    # arguments are created based on different rules - see below.
+    args.extend(func.arguments.post_tensor_options_kwarg_only)
+    args.extend(func.arguments.out)
 
-    input_args, input_kwargs, outputs = get_args(f, method)
+    input_arg_set = set(a.name for a in func.arguments.flat_positional)
+    kwarg_only_set = set(a.name for a in func.arguments.flat_kwarg_only)
+    out_arg_set = set(a.name for a in func.arguments.out)
+
+    input_args = tuple(map(argument, filter(lambda a: a.name in input_arg_set, args)))
+    input_kwargs = tuple(
+        map(argument, filter(lambda a: a.name in kwarg_only_set, args))
+    )
+    outputs = tuple(map(argument, filter(lambda a: a.name in out_arg_set, args)))
+
     # Reintroduce the scattered fields of TensorOptions for Python.
     # Compared to the cpp counterpart, the python arguments have new property
     # (default_init) and a new argument 'requires_grad', which require some
@@ -718,20 +767,30 @@ def signature(f: NativeFunction, *, method: bool = False, pyi: bool = False) -> 
     # to the original versions in the yaml, this recreation is a potential
     # source of drift between eager and JIT. Pull this logic out to a shared place.
 
-    has_tensor_input_arg = any(a.type.is_tensor_like() for a in f.func.arguments.flat_non_out)
-    if any(a.name == 'requires_grad' for a in f.func.schema_order_arguments()):
+    has_tensor_input_arg = any(a.type.is_tensor_like() for a in func.arguments.flat_non_out)
+    if any(a.name == 'requires_grad' for a in func.schema_order_arguments()):
         raise ValueError('argument named requires_grad is reserved, should not explicitly add it in the schema')
 
     # [old codegen] this probably won't work if one of the returns is not a tensor,
     # but it will produce a compile-time error that is obvious.
-    has_tensor_return = any(r.type.is_tensor_like() for r in f.func.returns)
+    has_tensor_return = any(r.type.is_tensor_like() for r in func.returns)
 
-    name: str = cpp.name(f.func)
-    is_factory_function = f.category_override == 'factory' or (has_tensor_return and not has_tensor_input_arg)
-    is_like_or_new_func = f.category_override in ('new', 'like') or name.startswith('new_') or name.endswith('_like')
+    name: str = cpp.name(func)
+    is_factory_function = category_override == 'factory' or (has_tensor_return and not has_tensor_input_arg)
+    is_like_or_new_func = category_override in ('new', 'like') or name.startswith('new_') or name.endswith('_like')
 
     tensor_options_args: List[PythonArgument] = []
     if is_factory_function or is_like_or_new_func:
+
+        def topt_default_init(name: str) -> Optional[str]:
+            topt_args = func.arguments.tensor_options
+            if topt_args is None:
+                return None
+            a = getattr(topt_args, name)
+            if a.default is None or a.default == "None":
+                return None
+            return cpp.default_expr(a.default, a.type, symint=False)
+
         tensor_options_args.append(PythonArgument(
             name='dtype',
             type=BaseType(BaseTy.ScalarType),
@@ -763,10 +822,9 @@ def signature(f: NativeFunction, *, method: bool = False, pyi: bool = False) -> 
             default_init=None,
         ))
 
-    returns = PythonReturns(returns=f.func.returns)
+    returns = PythonReturns(returns=func.returns)
 
-    return PythonSignature(
-        name=str(f.func.name.name), input_args=input_args, input_kwargs=input_kwargs,
+    return PythonSignature(name=str(func.name.name), input_args=input_args, input_kwargs=input_kwargs,
         output_args=PythonOutArgument.from_outputs(outputs),
         tensor_options_args=tuple(tensor_options_args),
         returns=returns, method=method,
@@ -822,7 +880,8 @@ def argument_type_str_pyi(t: Type) -> str:
             BaseTy.Layout: '_layout',
             BaseTy.Device: 'Union[_device, str, None]',
             BaseTy.MemoryFormat: 'memory_format',
-            BaseTy.Dimname: 'Union[str, ellipsis, None]'
+            BaseTy.Dimname: 'Union[str, ellipsis, None]',
+            BaseTy.SymInt: 'Union[_int, SymInt]',
         }
         if t.name in base_dict:
             ret = base_dict[t.name]
@@ -894,9 +953,10 @@ def argument_type_str_pyi(t: Type) -> str:
 
 def dispatch_lambda_args(ps: PythonSignature,
                          f: NativeFunction,
-                         faithful: bool = False) -> Tuple[DispatchLambdaArgument, ...]:
+                         faithful: bool = False,
+                         symint: bool = True) -> Tuple[DispatchLambdaArgument, ...]:
     # Start with cpp arguments - dispatch lambda signature always include 'self'
-    cpp_args: Sequence[Binding] = _cpp_signature(f, method=False, faithful=faithful).arguments()
+    cpp_args: Sequence[Binding] = _cpp_signature(f, method=False, faithful=faithful, symint=symint).arguments()
 
     # Special reorder logic for deprecated python signature
     if isinstance(ps, PythonSignatureDeprecated):
@@ -934,6 +994,7 @@ def dispatch_lambda_args(ps: PythonSignature,
 
     return tuple(map(dispatch_lambda_arg, cpp_args))
 
+
 # [old codegen] XXX: if you got here because of an assertion failure, it doesn't mean
 # it's enough to just extend the list here. Before you do this, make sure
 # to add an appropriate wrap() overload in torch/csrc/autograd/utils/wrap_outputs.h.
@@ -948,6 +1009,7 @@ SUPPORTED_RETURN_TYPES = {
     '::std::tuple<at::Tensor,at::Tensor,at::Tensor,at::Tensor,int64_t>',
     '::std::tuple<at::Tensor,at::Tensor,double,at::Tensor,int64_t>',
     '::std::tuple<double,int64_t>',
+    '::std::tuple<at::Tensor,::std::vector<at::Tensor>>',
     '::std::vector<at::Tensor>',
     'at::Scalar', 'bool', 'int64_t', 'void*', 'void',
     'at::QScheme', 'double',
@@ -993,6 +1055,7 @@ def cpp_record_func(f: NativeFunction, custom=False) -> str:
     raise RuntimeError(f'could not dispatch, neither function nor method: {f.func}')
 
 def cpp_dispatch_target(f: NativeFunction, custom=False) -> str:
+    symint = f.func.has_symint()
     name = cpp.name(f.func)
     if Variant.method in f.variants and not custom:
         return f'self.{name}'
@@ -1039,100 +1102,110 @@ def cpp_dispatch_exprs(f: NativeFunction, *,
 # unexpected and/or unsupported cases which the old codegen rejects.
 # For certain cases it is intentionally more restrictive than necessary,
 # e.g.: it doesn't accepts doublelist with definite size.
-def arg_parser_unpack_method(t: Type, has_default: bool) -> str:
-    def unpack_base(t, has_default):
-        base_dict = {
-            BaseTy.ScalarType: 'scalartypeWithDefault' if has_default else 'scalartype',
-            BaseTy.Device: 'at_npu::key::parse_npu_device_with_default' if has_default 
-                            else 'at_npu::key::parse_npu_device',
-            BaseTy.int: 'toInt64',
-            BaseTy.bool: 'toBool',
-            BaseTy.float: 'toDouble',
-            BaseTy.str: 'stringView'
-        }
-        if t.name in [BaseTy.Tensor, BaseTy.Stream, BaseTy.Storage,
-                      BaseTy.Scalar, BaseTy.Dimname]:
-            # These unpack methods line up with their schema names
-            return t.name.name.lower()
-        elif t.name in base_dict:
-            return base_dict[t.name]
-        else:
-            return None
-
-    def unpack_list(t):
-        list_dict = {
-            'Tensor?': 'list_of_optional_tensors',
-            'Dimname': 'dimnamelist',
-            'int': 'intlist',
-            'float[]': 'doublelist',
-            'Scalar[]': 'scalarlist'
-        }
-        if str(t.elem) == 'Tensor':
-            # accept and use definite size
-            if t.size is not None:
-                return f'tensorlist_n<{t.size}>'
-            else:
-                return 'tensorlist'
-        elif str(t.elem) in list_dict:
-            return list_dict[str(t.elem)]
-        else:
-            return None
-
-    if has_default and str(t) not in ('ScalarType', 'Device', 'Layout?'):
-        raise RuntimeError(f'type \'{t}\' does not supported unpacking with default')
+def arg_parser_unpack_method(
+    t: Type, default: Optional[str], default_init: Optional[str], *, symint: bool = True
+) -> str:
+    has_default_init = default_init is not None
+    if has_default_init and str(t) not in (
+        "ScalarType?",
+        "ScalarType",
+        "Device",
+        "Device?",
+        "Layout",
+        "Layout?",
+        "bool",
+        "bool?",
+    ):
+        raise RuntimeError(f"type '{t}' does not supported unpacking with default")
 
     if isinstance(t, BaseType):
-        ret = unpack_base(t, has_default)
-        if ret is not None:
-            return ret
+        if t.name in [
+            BaseTy.Tensor,
+            BaseTy.Stream,
+            BaseTy.Storage,
+            BaseTy.Scalar,
+            BaseTy.Dimname,
+        ]:
+            # These unpack methods line up with their schema names
+            return t.name.name.lower()
+        elif t.name == BaseTy.ScalarType:
+            return "scalartypeWithDefault" if has_default_init else "scalartype"
+        elif t.name == BaseTy.Device:
+            return "deviceWithDefault" if has_default_init else "device"
+        elif t.name == BaseTy.int:
+            return "toInt64"
+        elif t.name == BaseTy.SymInt:
+            if symint:
+                return "toSymInt"
+            else:
+                return "toInt64"
+        elif t.name == BaseTy.bool:
+            return "toBoolWithDefault" if has_default_init else "toBool"
+        elif t.name == BaseTy.float:
+            return "toDouble"
+        elif t.name == BaseTy.str:
+            return "stringView"
+        elif t.name == BaseTy.Layout:
+            return "layoutWithDefault" if has_default_init else "layout"
+        elif t.name == BaseTy.MemoryFormat:
+            return "memoryformat"
 
     elif isinstance(t, OptionalType):
-        if str(t.elem) == 'Tensor':
-            return 'optionalTensor'
-
-        elif isinstance(t.elem, BaseType):
-            opt_dict = {
-                BaseTy.MemoryFormat: 'memoryformatOptional',
-                BaseTy.Generator: 'generator',
-                BaseTy.Layout: 'layoutWithDefault' if has_default else 'layoutOptional',
-                BaseTy.Device: 'deviceWithDefault' if has_default else 'deviceOptional'
-            }
-            if t.elem.name in [BaseTy.ScalarType, BaseTy.Scalar,
-                               BaseTy.int, BaseTy.bool,
-                               BaseTy.float, BaseTy.str]:
-                # Regular cases: append 'Optional' to elem's unpacking method
-                return arg_parser_unpack_method(t.elem, False) + 'Optional'
-            elif t.elem.name in opt_dict:
-                return opt_dict[t.elem.name]
-
-        elif isinstance(t.elem, ListType):
-            if str(t.elem.elem) == 'int':
-                # accept definite size
-                return 'intlistOptional'
-            elif str(t.elem) == 'float[]':
-                return 'doublelistOptional'
-            elif str(t.elem) == 'Dimname[]':
-                return 'toDimnameListOptional'
+        if str(t.elem) == "Tensor":
+            return "optionalTensor"
+        elif str(t.elem) == "Generator":
+            return "generator"
+        elif str(t.elem) == "Dimname[]":
+            return "toDimnameListOptional"
+        elif not has_default_init and default in (None, "None", "c10::nullopt"):
+            # If default is None: append 'Optional' to elem's unpacking method
+            return (
+                arg_parser_unpack_method(t.elem, None, None, symint=symint) + "Optional"
+            )
+        else:
+            # Otherwise, load as underlying type with default
+            return arg_parser_unpack_method(
+                t.elem, default, default_init, symint=symint
+            )
 
     elif isinstance(t, ListType):
-        ret = unpack_list(t)
-        if ret is not None:
-            return ret
-
-    raise RuntimeError(f'type \'{t}\' is not supported by PythonArgParser')
+        if str(t.elem) == "Tensor":
+            # accept and use definite size
+            if t.size is not None:
+                return f"tensorlist_n<{t.size}>"
+            else:
+                return "tensorlist"
+        elif str(t.elem) == "Tensor?":
+            return "list_of_optional_tensors"
+        elif str(t.elem) == "Dimname":
+            # accept definite size
+            return "dimnamelist"
+        elif str(t.elem) == "int":
+            # accept definite size
+            return "intlist"
+        elif str(t) == "float[]":
+            return "doublelist"
+        elif str(t.elem) == "SymInt":
+            # accept definite size
+            if symint:
+                return "symintlist"
+            else:
+                return "intlist"
+        elif str(t) == "Scalar[]":
+            return "scalarlist"
+    raise RuntimeError(f"type '{t}' is not supported by PythonArgParser")
 
 # Return RHS expression for python argument using PythonArgParser output.
 # e.g. for arg name 'foo', arg type 'bool', arg_index = 2, returns '_r.toBool(2)'
 def arg_parser_output_expr(
-    arg_index: int, a: PythonArgument
+    arg_index: int, a: PythonArgument, *, symint: bool = True
 ) -> PythonArgParserOutputExpr:
     has_default = a.default_init is not None
-    unpack_method = arg_parser_unpack_method(a.type, has_default)
-    default = f', {a.default_init}' if has_default else ''
-    if a.name == "device":
-        expr = f'{unpack_method}(_r.args[{arg_index}]{default})'
-    else:
-        expr = f'_r.{unpack_method}({arg_index}{default})'
+    unpack_method = arg_parser_unpack_method(
+        t=a.type, default=a.default, default_init=a.default_init, symint=symint
+    )
+    default = f", {a.default_init}" if has_default else ""
+    expr = f"_r.{unpack_method}({arg_index}{default})"
 
     return PythonArgParserOutputExpr(
         name=a.name,
@@ -1143,10 +1216,14 @@ def arg_parser_output_expr(
 
 # Returns a map with key = arg_name and value = PythonArgParserOutputExpr.
 def arg_parser_output_exprs(
-    ps: PythonSignature, f: NativeFunction
+    ps: PythonSignature, f: NativeFunction, *, symint: bool = True
 ) -> Dict[str, PythonArgParserOutputExpr]:
-    return {e.name: e for i, a in enumerate(ps.arguments())
-            for e in (arg_parser_output_expr(i, a), )}
+    return {
+        e.name: e
+        for i, a in enumerate(ps.arguments())
+        for e in (arg_parser_output_expr(i, a, symint=symint),)
+    }
+
 
 # argument name to type for scattered tensor options fields
 TENSOR_OPTIONS_FIELDS = {
@@ -1159,15 +1236,15 @@ TENSOR_OPTIONS_FIELDS = {
 
 # bind arg parser outputs (python args) with dispatch lambda arguments (c++ args).
 def dispatch_lambda_exprs(
-    ps: PythonSignature, f: NativeFunction, faithful: bool = False
+    ps: PythonSignature, f: NativeFunction, faithful: bool = False, symint: bool = True
 ) -> DispatchLambdaArgumentExprs:
     # This method is to bind 'arg_parser_outputs' and 'lambda_args' by producing
     # 'inits' and 'lambda_args_exprs' for each lambda argument using arg parser
     # outputs.
-    arg_parser_outputs = arg_parser_output_exprs(ps, f)
-    lambda_args = dispatch_lambda_args(ps, f, faithful=faithful)
+    arg_parser_outputs = arg_parser_output_exprs(ps, f, symint=symint)
+    lambda_args = dispatch_lambda_args(ps, f, faithful=faithful, symint=symint)
     inits: List[str] = []
-    lambda_args_exprs: Dict[str, str] = dict()
+    lambda_args_exprs: Dict[str, str] = {}
 
     has_toptions = has_tensor_options(f)
 
