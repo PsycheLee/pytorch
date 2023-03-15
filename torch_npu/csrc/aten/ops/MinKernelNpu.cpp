@@ -118,20 +118,46 @@ at::Tensor& NPUNativeFunctions::min_out(
     const at::Tensor& self,
     const at::Tensor& other,
     at::Tensor& result) {
+  if (!result.is_contiguous()) {
+      auto out = NPUNativeFunctions::minimum(self, other);
+      result.copy_(out);
+      return result;
+  }
+
+  at::ScalarType high_type = at::native::result_type(self, other);
+  at::Tensor self_copy = (self.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(self)) ?
+      NPUNativeFunctions::npu_dtype_cast(self, high_type) : self;
+  at::Tensor other_copy = (other.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(other)) ?
+      NPUNativeFunctions::npu_dtype_cast(other, high_type) : other;
   OpPreparation::CheckOut(
-      {self}, 
-      result, 
-      ACL_FORMAT_ND,
-      self.scalar_type(), 
-      self.sizes());
+      {self_copy, other_copy},
+      result,
+      self_copy);
+  min_out_npu_nocheck(self_copy, other_copy, result);
+  return result;
+}
+
+at::Tensor& NPUNativeFunctions::minimum_out(
+    const at::Tensor& self,
+    const at::Tensor& other,
+    at::Tensor& result) {
+  auto outputSize = broadcast_ops_npu_output_size(self, other);
+  OpPreparation::CheckOut({self, other}, result, self, outputSize);
   min_out_npu_nocheck(self, other, result);
   return result;
 }
 
-at::Tensor NPUNativeFunctions::minimum(const at::Tensor& self, const at::Tensor& other) {
+at::Tensor NPUNativeFunctions::minimum(
+    const at::Tensor& self,
+    const at::Tensor& other) {
   auto outputSize = broadcast_ops_npu_output_size(self, other);
-  at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
-  min_out_npu_nocheck(self, other, result);
+  at::ScalarType high_type = at::native::result_type(self, other);
+  at::Tensor self_copy = (self.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(self)) ?
+      NPUNativeFunctions::npu_dtype_cast(self, high_type) : self;
+  at::Tensor other_copy = (other.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(other)) ?
+      NPUNativeFunctions::npu_dtype_cast(other, high_type) : other;
+  at::Tensor result = OpPreparation::ApplyTensor(self_copy, outputSize);
+  min_out_npu_nocheck(self_copy, other_copy, result);
   return result;
 }
 
