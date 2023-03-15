@@ -87,9 +87,9 @@ def set_npu_device():
 def get_npu_device():
     npu_device = os.environ.get('SET_NPU_DEVICE')
     if npu_device is None:
-        npu_device = "npu:0"
+        npu_device = "xla:0"
     else:
-        npu_device = f"npu:{npu_device}"
+        npu_device = f"xla:{npu_device}"
     return npu_device
 
 

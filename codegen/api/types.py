@@ -66,9 +66,19 @@ qschemeT = BaseCppType('at', 'QScheme')
 storageT = BaseCppType('at', 'Storage')
 streamT = BaseCppType('at', 'Stream')
 intArrayRefT = BaseCppType('at', 'IntArrayRef')
+optionalIntArrayRefT = BaseCppType("at", "OptionalIntArrayRef")
+optionalSymIntArrayRefT = BaseCppType("at", "OptionalSymIntArrayRef")
+iOptTensorListRefT = BaseCppType("at", "IOptTensorListRef")
 tensorOptionsT = BaseCppType('at', 'TensorOptions')
 typeAndSizeT = BaseCppType('torch::autograd::generated', 'TypeAndSize')
 tensorGeometryT = BaseCppType('at', 'TensorGeometry')
+SymIntT = BaseCppType("c10", "SymInt")
+symIntArrayRefT = BaseCppType("c10", "SymIntArrayRef")
+iTensorListRefT = BaseCppType("at", "ITensorListRef")
+
+scalar_t = BaseCppType("", "scalar_t")
+longT = BaseCppType("", "int64_t")
+opmath_t = BaseCppType("", "opmath_t")
 
 BaseTypeToCppMapping: Dict[BaseTy, BaseCppType] = {
     BaseTy.int: intT,
@@ -86,6 +96,7 @@ BaseTypeToCppMapping: Dict[BaseTy, BaseCppType] = {
     BaseTy.QScheme: qschemeT,
     BaseTy.Storage: storageT,
     BaseTy.Stream: streamT,
+    BaseTy.SymInt: SymIntT,
 }
 
 # CTypes encode C++ type structure as needed for translation.
@@ -272,6 +283,14 @@ class Binding:
     # TODO: maybe don't represent default here
     default: Optional[str] = None
 
+    def rename(self, name: str) -> "Binding":
+        return Binding(
+            name=name,
+            nctype=self.nctype,
+            argument=self.argument,
+            default=self.default,
+        )
+
     @property
     def type(self) -> str:
         return self.nctype.cpp_type()
@@ -306,6 +325,11 @@ class Binding:
 
     def defn(self) -> str:
         return f"{self.type} {self.name}"
+
+    def with_name(self, name: str) -> "Binding":
+        return Binding(
+            name=name, nctype=self.nctype, argument=self.argument, default=self.default
+        )
 
 # An Expr is a C++ expression.  It has a C++ string representing its syntax,
 # as well as a CType saying what it provides.

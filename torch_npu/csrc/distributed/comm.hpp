@@ -2,8 +2,9 @@
 
 #include <ATen/ATen.h>
 #include <ATen/core/ivalue.h>
-#include <c10d/ProcessGroup.hpp>
 #include <torch/csrc/Export.h>
+#include <torch/csrc/distributed/c10d/ProcessGroup.hpp>
+#include <utility>
 
 namespace c10d {
 
@@ -16,22 +17,22 @@ TORCH_API void broadcast_coalesced(
 
 // This class passes bucket contents tensor to DDP communication hook.
 class TORCH_API GradBucket {
- public:
+public:
   explicit GradBucket(
       size_t index,
       size_t bucket_count,
-      const at::Tensor& tensor,
-      const std::vector<size_t>& offsets,
-      const std::vector<size_t>& lengths,
-      const std::vector<c10::IntArrayRef>& sizes_vec,
-      const std::vector<at::Tensor>& parameters)
+      at::Tensor tensor,
+      std::vector<size_t> offsets,
+      std::vector<size_t> lengths,
+      std::vector<c10::IntArrayRef> sizes_vec,
+      std::vector<at::Tensor> parameters)
       : index_(index),
         bucket_count_(bucket_count),
-        buffer_(tensor),
-        offsets_(offsets),
-        lengths_(lengths),
-        sizes_vec_(sizes_vec),
-        parameters_(parameters) {}
+        buffer_(std::move(tensor)),
+        offsets_(std::move(offsets)),
+        lengths_(std::move(lengths)),
+        sizes_vec_(std::move(sizes_vec)),
+        parameters_(std::move(parameters)) {}
 
   // Returns the index of the bucket, which is unique across all the buckets.
   size_t getIndex() const {
@@ -69,7 +70,7 @@ class TORCH_API GradBucket {
     return index_ == bucket_count_ - 1;
   }
 
- private:
+private:
   size_t index_;
   size_t bucket_count_;
   at::Tensor buffer_;
@@ -87,7 +88,7 @@ class TORCH_API GradBucket {
 // asynchronously, and 2) `parseHookResult` method that converts the hook
 // result into a tensor.
 class TORCH_API CommHookInterface {
- public:
+public:
   virtual ~CommHookInterface() = default;
 
   // Passes the input grad bucket to the registered communication hook.
@@ -106,26 +107,15 @@ class TORCH_API CommHookInterface {
 namespace detail {
 // This helper function is called both by CppCommHookInterface below and inside
 // reducer.
-inline at::Tensor parseCppCommHookResult(
-    const c10::IValue& result) {
-  TORCH_INTERNAL_ASSERT(
-      result.isTensor() || result.isTensorList(),
-      "expected the hook result is either a Tensor or a TensorList");
-
-  if (result.isTensor()) {
-    return result.toTensor();
-  }
-
-  return result.toTensorVector()[0];
-}
+ at::Tensor parseCppCommHookResult(const c10::IValue& result);
 } // namespace detail
 
 // This CppCommHook interface only requires implementing runHook method that
 // potentially uses a state.
 template <typename T>
 class CppCommHookInterface : public CommHookInterface {
- public:
-  explicit CppCommHookInterface(T& state) : state_(state) {}
+public:
+  explicit CppCommHookInterface(T state) : state_(std::move(state)) {}
 
   ~CppCommHookInterface() override = default;
 

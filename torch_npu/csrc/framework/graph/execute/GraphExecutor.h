@@ -19,6 +19,7 @@
 #include "torch_npu/csrc/framework/graph/util/NPUGraph.h"
 #include <c10/core/StorageImpl.h>
 #include <c10/macros/Export.h>
+#include <ATen/ATen.h>
 
 #ifdef SUCCESS
 #undef SUCCESS
@@ -32,7 +33,7 @@
 
 namespace at_npu {
 namespace native {
-
+using at::TensorList;
 using namespace at_npu::native::hash_utils;
 
 using GeOutPutOpType =
@@ -69,13 +70,15 @@ public:
 
   uint32_t GetGraphIdDependOnCompileTypeAndCache(const CombinedInfo& inputs,
                                                  CombinedInfo& outputs,
-                                                 bool& is_cache_hit);
+                                                 bool& is_cache_hit,
+                                                 c10::optional<TensorList> returnable_outputs=c10::nullopt);
 
   bool CheckDeviceIdAndInit();
 
   CombinedInfo GetInputCombinedInfo();
 
   CombinedInfo GetOutputCombinedInfo();
+  CombinedInfo GetCompileOutputCombinedInfo(at::TensorList returnable_outputs);
 
   void ResetGraphOutputs();
 
@@ -115,7 +118,8 @@ private:
   std::vector<ge::Operator> GetInputOps();
 
   GeOutPutOpType GetOutputOps();
-
+  GeOutPutOpType GetCompileOutputOps(at::TensorList returnable_outputs);
+  
   static ge::Tensor PrepareInputTensor(
       const c10::StorageImpl* const storage,
       const ge::TensorDesc& desc,

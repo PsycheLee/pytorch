@@ -141,8 +141,6 @@ def device_count():
 
 
 def set_device(device):
-    if isinstance(device, str) and 'npu' in device:
-        device = device.replace('npu', torch_npu.npu.native_device)
     if isinstance(device, (torch_npu._C.device, torch._C.device)):
         torch_npu._C._npu_setDevice(device.index)
     elif isinstance(device, int):
@@ -196,7 +194,7 @@ def _get_device_index(device, optional=False):
         # _get_device_index could be called from usrs(device="npu") or inner funcs(device="xla").
         # APIs like torch_npu.npu.synchronize would call torch.device, 
         # which has already changed the key from npu to xla.
-        if device.type not in ['npu', torch_npu.npu.native_device]:
+        if device.type not in ['xla', torch_npu.npu.native_device]:
             raise ValueError('Expected a npu device, but got: {}'.format(device))
         device_idx = device.index
     if isinstance(device, int):
@@ -284,13 +282,13 @@ def stream(stream):
         with device(stream.device):
             dst_prev_stream = current_stream()
 
-    torch_npu._C._npu_setStream(stream._cdata)
+    torch_npu._C._npu_setStream(**stream.stream_data)
     try:
         yield
     finally:
         if src_prev_stream.device != stream.device:
-            torch_npu._C._npu_setStream(dst_prev_stream._cdata)
-        torch_npu._C._npu_setStream(src_prev_stream._cdata)
+            torch_npu._C._npu_setStream(**dst_prev_stream.stream_data)
+        torch_npu._C._npu_setStream(**src_prev_stream.stream_data)
 
 
 def current_stream(device=None):
@@ -303,7 +301,7 @@ def current_stream(device=None):
             (default).
     """
     torch_npu.npu._lazy_init()
-    return torch_npu.npu.Stream(_cdata=torch_npu._C._npu_getCurrentStream(
+    return torch_npu.npu.Stream(**torch_npu._C._npu_getCurrentStream(
         _get_device_index(device, optional=True)))
 
 
@@ -317,7 +315,7 @@ def default_stream(device=None):
             (default).
     """
     torch_npu.npu._lazy_init()
-    return torch_npu.npu.Stream(_cdata=torch_npu._C._npu_getDefaultStream(
+    return torch_npu.npu.Stream(**torch_npu._C._npu_getDefaultStream(
         _get_device_index(device, optional=True)))
 
 

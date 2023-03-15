@@ -66,22 +66,6 @@ at::Tensor& index_copy_npu_impl(
     const at::Tensor& index,
     const at::Tensor& source,
     at::Tensor& result) {
-  index_copy_npu_par_check(dim, index, source, result);
-  int64_t numIndices = index.numel();
-  int64_t i;
-  if (result.dim() > 1) {
-    at::Tensor des;
-    at::Tensor src;
-    for (i = 0; i < numIndices; i++) {
-      des = at::native::select(result, dim, index[i].item<int64_t>());
-      src = at::native::select(source, dim, i);
-      NPUNativeFunctions::copy_(des, src, false);
-    }
-  } else {
-    for (i = 0; i < numIndices; i++) {
-      result[i] = source[index[i].item<int64_t>()];
-    }
-  }
   return result;
 }
 

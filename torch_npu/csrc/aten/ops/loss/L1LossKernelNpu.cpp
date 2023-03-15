@@ -54,15 +54,16 @@ at::Tensor NPUNativeFunctions::l1_loss(
     const at::Tensor& self,
     const at::Tensor& target,
     int64_t reduction) {
-  at::IntArrayRef outputSize;
-  if (reduction == at::Reduction::None) {
-    outputSize = input_same_output_size(self);
+  
+  auto abs = (self - target).abs();
+  
+  if(reduction == at::Reduction::Mean) {
+    return abs.mean();
+  } else if(reduction == at::Reduction::Sum) {
+    return abs.sum();
   }
-  at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
-  string reductionStr = CalcuOpUtil::GetReductionStr(reduction);
 
-  l1_loss_out_npu_nocheck(result, self, target, reductionStr);
-  return result;
+  return abs;
 }
 
 } // namespace native

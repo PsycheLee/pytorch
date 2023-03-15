@@ -21,6 +21,8 @@ from typing import List, Dict, Optional, Iterator, Tuple, Set, NoReturn, Sequenc
 from enum import Enum, auto
 import itertools
 
+from codegen.utils import NamespaceHelper
+
 
 # A little trick from https://github.com/python/mypy/issues/6366
 # for getting mypy to do exhaustiveness checking
@@ -52,6 +54,9 @@ def assert_never(x: NoReturn) -> NoReturn:
 #   and you're expected to populate information once during
 #   construction.
 
+# Default kernel namespace
+DEFAULT_KERNEL_NAMESPACE = "at::native"
+
 # Valid values of the 'variants' field in native_functions.yaml
 Variant = Enum('Variant', ('function', 'method'))
 
@@ -67,6 +72,7 @@ class DispatchKey(Enum):
     FPGA = auto()
     ORT = auto()
     XLA = auto()
+    MPS = auto()
     Lazy = auto()
     Vulkan = auto()
     Metal = auto()
@@ -80,6 +86,7 @@ class DispatchKey(Enum):
     QuantizedCUDA = auto()
     QuantizedXPU = auto()
     QuantizedNPU = auto()
+    QuantizedMeta = auto()
     CustomRNGKeyId = auto()
     MkldnnCPU = auto()
     SparseCPU = auto()
@@ -89,12 +96,16 @@ class DispatchKey(Enum):
     SparseHIP = auto()
     SparseXPU = auto()
     SparseNPU = auto()
+    SparseMeta = auto()
     NestedTensor = auto()
     PrivateUse1 = auto()
     PrivateUse2 = auto()
     PrivateUse3 = auto()
     EndOfBackendKeys = PrivateUse3
 
+    NestedTensorCPU = auto()
+    NestedTensorCUDA = auto()
+    NestedTensorMeta = auto()
     ZeroTensor = auto()
     Meta = auto()
     BackendSelect = auto()
@@ -119,7 +130,9 @@ class DispatchKey(Enum):
     NumDispatchKeys = auto()
     Autograd = auto()
     CompositeImplicitAutograd = auto()
+    CompositeImplicitAutogradNestedTensor = auto()
     CompositeExplicitAutograd = auto()
+    CompositeExplicitAutogradNonFunctional = auto()
     EndOfAliasKeys = CompositeExplicitAutograd
     DefaultBackend = CompositeExplicitAutograd
 
@@ -148,6 +161,41 @@ class UseC10Dispatcher(Enum):
 
 STRUCTURED_DISPATCH_KEYS = {DispatchKey.CUDA, DispatchKey.CPU}
 
+# Set of supported dispatch keys
+dispatch_keys = [
+    DispatchKey.CPU,
+    DispatchKey.SparseCPU,
+    DispatchKey.SparseCsrCPU,
+    DispatchKey.MkldnnCPU,
+    DispatchKey.CUDA,
+    DispatchKey.MPS,
+    DispatchKey.SparseCUDA,
+    DispatchKey.SparseCsrCUDA,
+    DispatchKey.QuantizedCPU,
+    DispatchKey.QuantizedCUDA,
+    DispatchKey.CompositeImplicitAutograd,
+    DispatchKey.CompositeImplicitAutogradNestedTensor,
+    DispatchKey.CompositeExplicitAutograd,
+    DispatchKey.CompositeExplicitAutogradNonFunctional,
+    DispatchKey.NestedTensorCPU,
+    DispatchKey.NestedTensorCUDA,
+    # Meta is a magic key: it is automatically generated for structured
+    # kernels
+    DispatchKey.Meta,
+    DispatchKey.SparseMeta,
+    DispatchKey.QuantizedMeta,
+    DispatchKey.NestedTensorMeta,
+    DispatchKey.ZeroTensor,
+]
+
+@dataclass(frozen=True)
+class Location:
+    file: str
+    line: int
+
+    def __str__(self) -> str:
+        return "{}:{}".format(self.file, self.line)
+
 # Dispatch keys that "support all backends".  These codegen slightly differently
 # then backend specific keys.
 def is_generic_dispatch_key(dk: DispatchKey) -> bool:
@@ -169,22 +217,44 @@ def is_cuda_dispatch_key(dk: DispatchKey) -> bool:
 def is_structured_dispatch_key(dk: DispatchKey) -> bool:
     return dk in STRUCTURED_DISPATCH_KEYS
 
-class DeviceCheckType(Enum):
-    NoCheck = 0
-    ExactSame = 1
+# Represents the valid entries for ufunc_inner_loop in native_functions.yaml.
+# NB: if you add a new UfuncKey, you will teach torchgen.dest.ufunc how
+# to process it.  Most logic will ignore keys they don't understand, so your
+# new key will get silently ignored until you hook in logic to deal with it.
+class UfuncKey(Enum):
+    # These are low level keys that represent exactly one particular
+    # instantiation of the kernel produced by codegen
+    CUDAFunctor = auto()
+    CUDAFunctorOnOther = auto()
+    CUDAFunctorOnSelf = auto()
 
-class Tag(Enum):
-    inplace_view = 0
+    CPUScalar = auto()
+    CPUVector = auto()
+
+    # These are the ones users will usually specify, and
+    # implicitly "fill in" the low level keys
+    ScalarOnly = auto()  # CUDA*, CPUScalar
+    Generic = auto()  # CUDA*, CPU*
 
     def __str__(self) -> str:
         return self.name
 
     @staticmethod
-    def parse(value: str) -> 'Tag':
-        for k, v in Tag.__members__.items():
+    def parse(value: str) -> "UfuncKey":
+        for k, v in UfuncKey.__members__.items():
             if k == value:
                 return v
-        raise AssertionError(f'unknown tag {value}')
+        raise AssertionError(f"unknown ufunc key {value}")
+
+class DeviceCheckType(Enum):
+    NoCheck = 0
+    ExactSame = 1
+
+
+class ViewSchemaKind(Enum):
+    aliasing = auto()
+    aliasing_inplace = auto()
+    non_aliasing = auto()
 
 # The basic input to the code generation is native_functions.yaml.
 # The name "native", BTW, comes from the distinction between native
@@ -200,6 +270,12 @@ class Tag(Enum):
 # of this at FunctionSchema.
 @dataclass(frozen=True)
 class NativeFunction:
+    # The namespace for this operator. For example, if we have "at::add"
+    # then the namespace would be "at". This enables ops to be registered
+    # through the same DSL with a custom namespace. If not specified, the
+    # default namespace would be "at".
+    namespace: str
+
     # The function schema of the operator in question.  This schema
     # has been parsed; see FunctionSchema for more about its structure.
     # (This type is quoted as we are forward referencing a type
@@ -237,6 +313,18 @@ class NativeFunction:
     # the binding; instead, the binding gets generated to __dispatch_{funcname}
     # so you can make use of the normal binding if you need it.
     manual_cpp_binding: bool
+
+    # A list of operators that are expected to be auto-generated for this NativeFunction.
+    # Note: This list isn't actually directly used by the codegen to generate anything.
+    # Instead, the codegen figures out what operators to generate purely based off of
+    # function schema, and uses the autogen declarations to error check.
+    # We expect every NativeFunction that gets auto-generated be explicitly called out
+    # in native_functions.yaml
+    autogen: List["OperatorName"]
+
+    # If non-empty, this kernel is subject to ufunc codegen.
+    # Sorted by ufunc_key
+    ufunc_inner_loop: Dict[UfuncKey, "UfuncInnerLoop"]
 
     # Whether or not this out functions is a "structured kernel".  Structured
     # kernels are defined a little differently from normal kernels; in
@@ -281,12 +369,13 @@ class NativeFunction:
 
     # Whether or not the NativeFunction contains a backend-agnostic kernel
     has_composite_implicit_autograd_kernel: bool
+    has_composite_implicit_autograd_nested_tensor_kernel: bool
     has_composite_explicit_autograd_kernel: bool
+    has_composite_explicit_autograd_non_functional_kernel: bool
 
     # Tags are used to describe semantic information about (groups of) operators,
     # That aren't easily inferrable directly from the operator's schema.
-    # For now operators have at most one tag.
-    tag: Optional['Tag']
+    tags: Set[str]
 
     # Whether or not the NativeFunction is bishengcpp kernel
     bscpp_op: bool
@@ -295,176 +384,372 @@ class NativeFunction:
     # a constructor defined for all the fields we specify.  No need
     # to explicitly write it out.
 
-    # We parse both the NativeFunction + backend-specific information about it, which it stored
-    # in a corresponding BackendIndex.
+    # We parse both the NativeFunction + backend-specific information about it,
+    # which it stored in a corresponding BackendIndex.
     @staticmethod
-    def from_yaml(ei: Dict[str, object]) -> Tuple['NativeFunction',
-                                                  Dict[DispatchKey, Dict['OperatorName', 'BackendMetadata']]]:
+    def from_yaml(
+        ei: Dict[str, object],
+        valid_tags: Set[str],
+        ignore_keys: Optional[Set[DispatchKey]] = None,
+    ) -> Tuple[
+        "NativeFunction", Dict[DispatchKey, Dict["OperatorName", "BackendMetadata"]]
+    ]:
+        """
+        Parse a NativeFunction from a dictionary as directly parsed
+        from native_functions.yaml
+        """
         e = ei.copy()
-        def parse_func(e):
-            funcs = e.pop('func')
-            assert isinstance(funcs, str), f'not a str: {funcs}'
-            func = FunctionSchema.parse(funcs)
-            return func
 
-        def parse_cpp_no_default_args(e):
-            cpp_no_default_args_list = e.pop('cpp_no_default_args', [])
-            assert isinstance(cpp_no_default_args_list, list)
-            cpp_no_default_args = set(cpp_no_default_args_list)
-            return cpp_no_default_args
+        funcs = e.pop("func")
+        assert isinstance(funcs, str), f"not a str: {funcs}"
+        # only support one level of namespace. E.g., aten::add
+        namespace_helper = NamespaceHelper.from_namespaced_entity(
+            namespaced_entity=funcs, max_level=1
+        )
+        namespace = namespace_helper.get_cpp_namespace(default="aten")
+        func = FunctionSchema.parse(namespace_helper.entity_name)
 
-        def parse_variants(e):
-            variants_s = e.pop('variants', 'function')
-            assert isinstance(variants_s, str)
-            variants: Set[Variant] = set()
-            for v in variants_s.split(', '):
-                if v == 'function':
-                    variants.add(Variant.function)
-                elif v == 'method':
-                    variants.add(Variant.method)
-                else:
-                    raise AssertionError(f'illegal variant {v}')
-            return variants
+        cpp_no_default_args_list = e.pop("cpp_no_default_args", [])
+        assert isinstance(cpp_no_default_args_list, list)
+        cpp_no_default_args = set(cpp_no_default_args_list)
 
-        func = parse_func(e)
-        cpp_no_default_args = parse_cpp_no_default_args(e)
-        variants = parse_variants(e)
+        use_const_ref_for_mutable_tensors = e.pop(
+            "use_const_ref_for_mutable_tensors", False
+        )
+        assert isinstance(use_const_ref_for_mutable_tensors, bool)
 
-        use_const_ref_for_mutable_tensors = e.pop('use_const_ref_for_mutable_tensors', False)
-        manual_kernel_registration = e.pop('manual_kernel_registration', False)
-        manual_cpp_binding = e.pop('manual_cpp_binding', False)
-        device_guard = e.pop('device_guard', True)
-        assert isinstance(use_const_ref_for_mutable_tensors, bool) and isinstance(manual_kernel_registration, bool) \
-            and isinstance(manual_cpp_binding, bool) and isinstance(device_guard, bool), f'exists non-bool value.'
-
-        def parse_device_check(e):
-            device_check_s = e.pop('device_check', None)
-            assert device_check_s is None or isinstance(device_check_s, str), f'not a str: {device_check_s}'
-            device_check: DeviceCheckType
-            if device_check_s is None:
-                device_check = DeviceCheckType.ExactSame
+        variants_s = e.pop("variants", "function")
+        assert isinstance(variants_s, str)
+        variants: Set[Variant] = set()
+        for v in variants_s.split(", "):
+            if v == "function":
+                variants.add(Variant.function)
+            elif v == "method":
+                variants.add(Variant.method)
             else:
-                device_check = DeviceCheckType[device_check_s]
-            return device_check
+                raise AssertionError(f"illegal variant {v}")
 
-        device_check = parse_device_check(e)
-        structured = e.pop('structured', False)
-        assert isinstance(structured, bool), f'not a bool: {structured}'
+        manual_kernel_registration = e.pop("manual_kernel_registration", False)
+        assert isinstance(
+            manual_kernel_registration, bool
+        ), f"not a bool: {manual_kernel_registration}"
 
-        def parse_structured_delegate(e):
-            structured_delegate_s = e.pop('structured_delegate', None)
-            assert structured_delegate_s is None or isinstance(structured_delegate_s, str), \
-                f'not a str: {structured_delegate_s}'
-            structured_delegate: Optional[OperatorName] = None
-            if structured_delegate_s is not None:
-                structured_delegate = OperatorName.parse(structured_delegate_s)
-            return structured_delegate
+        manual_cpp_binding = e.pop("manual_cpp_binding", False)
+        assert isinstance(manual_cpp_binding, bool), f"not a bool: {manual_cpp_binding}"
 
-        structured_delegate = parse_structured_delegate(e)
-        structured_inherits = e.pop('structured_inherits', None)
-        assert structured_inherits is None or isinstance(structured_inherits, str), f'not a str: {structured_inherits}'
+        device_guard = e.pop("device_guard", True)
+        assert isinstance(device_guard, bool), f"not a bool: {device_guard}"
 
-        python_module = e.pop('python_module', None)
-        assert python_module is None or isinstance(python_module, str), f'not a str: {python_module}'
+        device_check_s = e.pop("device_check", None)
+        assert device_check_s is None or isinstance(
+            device_check_s, str
+        ), f"not a str: {device_check_s}"
+        device_check: DeviceCheckType
+        if device_check_s is None:
+            device_check = DeviceCheckType.ExactSame
+        else:
+            device_check = DeviceCheckType[device_check_s]
 
-        category_override = e.pop('category_override', None)
-        assert category_override is None or isinstance(category_override, str), f'not a str: {category_override}'
+        structured = e.pop("structured", False)
+        assert isinstance(structured, bool), f"not a bool: {structured}"
 
-        def parse_precomputed(e, structured):
-            precomputed_dict = e.pop('precomputed', None)
-            assert precomputed_dict is None or structured is True
-            precomputed = Precompute.parse(precomputed_dict) if precomputed_dict else None
-            return precomputed
+        structured_delegate_s = e.pop("structured_delegate", None)
+        assert structured_delegate_s is None or isinstance(
+            structured_delegate_s, str
+        ), f"not a str: {structured_delegate_s}"
+        assert structured_delegate_s is None or "::" not in structured_delegate_s, (
+            "namespace is not supported in structured delegate,"
+            " using the same namespace as the native function"
+        )
+        structured_delegate: Optional[OperatorName] = None
+        if structured_delegate_s is not None:
+            structured_delegate = OperatorName.parse(structured_delegate_s)
 
-        precomputed = parse_precomputed(e, structured)
+        structured_inherits = e.pop("structured_inherits", None)
+        assert structured_inherits is None or isinstance(
+            structured_inherits, str
+        ), f"not a str: {structured_inherits}"
+        assert structured_inherits is None or "::" not in structured_inherits, (
+            "namespace is not supported in structured inherits,"
+            " using the same namespace as the native function"
+        )
+
+        python_module = e.pop("python_module", None)
+        assert python_module is None or isinstance(
+            python_module, str
+        ), f"not a str: {python_module}"
+        assert (
+            python_module is None or Variant.method not in variants
+        ), "functions in modules cannot be methods"
+
+        category_override = e.pop("category_override", None)
+        assert category_override is None or isinstance(
+            category_override, str
+        ), f"not a str: {category_override}"
+
+        precomputed_dict = e.pop("precomputed", None)
+        assert precomputed_dict is None or structured is True
+        precomputed = Precompute.parse(precomputed_dict) if precomputed_dict else None
+
+        tags_inp = e.pop("tags", [])
+        if isinstance(tags_inp, str):
+            tags_inp = [tags_inp]
+        assert isinstance(tags_inp, list)
+
+        tags: Set[str] = set()
+        for t in tags_inp:
+            assert len(valid_tags) > 0
+            # TODO: verify that the tag is valid and has an entry in tags.yaml
+            if t in valid_tags:
+                tags.add(t)
+            else:
+                raise AssertionError(f"illegal tag {t}")
 
         def parse_tag(e, structured):
             tag_str = e.pop('tags', None)
             assert tag_str is None or isinstance(tag_str, str), f'not a str: {tag_str}'
             tag = Tag.parse(tag_str) if tag_str else None
             return tag
-        
         tag = parse_tag(e, structured)
         bscpp_op = e.pop("bscpp_op", False)
 
         from codegen.api import cpp
 
-        def parse_dispatch(e, func, manual_kernel_registration, structured_delegate, structured):
-            raw_dispatch = e.pop('dispatch', None)
-            assert raw_dispatch is None or isinstance(raw_dispatch, dict), e
-            dispatch: Dict[DispatchKey, str] = {}
-            if raw_dispatch is not None:
-                assert not manual_kernel_registration, \
-                    "cannot specify both manual_kernel_registration and dispatch; with " \
-                    "manual registration, dispatch has no effect!"
-                for ks, v in raw_dispatch.items():
-                    if ks == '__line__':
-                        continue  # not worth tracking line numbers for dispatch entries
-                    assert isinstance(ks, str), e
-                    assert isinstance(v, str), e
-                    for k in ks.split(","):
-                        dispatch_key = DispatchKey.parse(k.strip())
-                        dispatch[dispatch_key] = v
-                assert dispatch != {DispatchKey.CompositeImplicitAutograd: cpp.name(func)}, \
-                    "unnecessary dispatch table for this function; just delete the dispatch " \
-                    "key entirely"
-                # if a function is a structured delegate, deleting the dispatch
-                # table is NOT semantics preserving
-                assert structured_delegate or dispatch.keys() != {DispatchKey.CompositeImplicitAutograd}, \
-                    f"unexpected name for singleton CompositeImplicitAutograd dispatch entry:" \
-                    f" expected {cpp.name(func)} but got {dispatch[DispatchKey.CompositeImplicitAutograd]}." \
-                    f" Rename your implementation to the expected name, then delete the dispatch table"
-            elif not structured and structured_delegate is None:
-                dispatch[DispatchKey.CompositeImplicitAutograd] = cpp.name(func)
+        raw_dispatch = e.pop("dispatch", None)
+        assert raw_dispatch is None or isinstance(raw_dispatch, dict), e
+        dispatch: Dict[DispatchKey, BackendMetadata] = {}
+        if raw_dispatch is not None:
+            assert not manual_kernel_registration, (
+                "cannot specify both manual_kernel_registration and dispatch; with "
+                "manual registration, dispatch has no effect!"
+            )
+            redundant_composite_implicit_autograd = False
+            for ks, v in raw_dispatch.items():
+                if ks == "__line__":
+                    continue  # not worth tracking line numbers for dispatch entries
+                assert isinstance(ks, str), e
+                import codegen.api.ufunc as ufunc
+                for k in ks.split(","):
+                    dispatch_key = DispatchKey.parse(k.strip())
+                    if ignore_keys and dispatch_key in ignore_keys:
+                        continue
+                    assert dispatch_key in dispatch_keys, (
+                        f"Dispatch key {dispatch_key} of kernel {v} "
+                        "is not a supported dispatch key."
+                    )
+                    # We only allow at most 2 levels of namespace for kernels.
+                    # We will append "native" to a custom kernel namespace.
+                    namespace_helper = NamespaceHelper.from_namespaced_entity(
+                        v, max_level=2
+                    )
+                    kernel_namespace = namespace_helper.get_cpp_namespace(default="at")
+                    # Why is 'structured' included? External backends (e.g.
+                    # XLA) opt into which ops are structured independently
+                    # of which in-tree ops are structured
+                    dispatch[dispatch_key] = BackendMetadata(
+                        kernel=namespace_helper.entity_name,
+                        structured=structured
+                        and is_structured_dispatch_key(dispatch_key),
+                        cpp_namespace=(kernel_namespace + "::native"),
+                    )
+                    if (
+                        dispatch_key is DispatchKey.CompositeImplicitAutograd
+                        and v == cpp.name(func)
+                    ):
+                        redundant_composite_implicit_autograd = True
 
-            assert not (DispatchKey.CompositeExplicitAutograd in dispatch and
-                        DispatchKey.CompositeImplicitAutograd in dispatch), \
-                "cannot specify both CompositeExplicitAutograd and CompositeImplicitAutograd on a single kernel;" \
-                " each strictly subsumes the other.  If you wanted to provide an explicit autograd " \
-                "implementation, specify CompositeExplicitAutograd; otherwise specify CompositeImplicitAutograd only"
-            return dispatch
+            assert not (len(dispatch) == 1 and redundant_composite_implicit_autograd), (
+                "unnecessary dispatch table for this function; just delete the dispatch "
+                "key entirely"
+            )
+            # if a function is a structured delegate, deleting the dispatch
+            # table is NOT semantics preserving
+            assert (
+                structured_delegate
+                or dispatch.keys() != {DispatchKey.CompositeImplicitAutograd}
+                or dispatch[DispatchKey.CompositeImplicitAutograd].supports_symint()
+            ), (
+                f"unexpected name for singleton CompositeImplicitAutograd"
+                "dispatch entry: expected {cpp.name(func)} "
+                f"but got {dispatch[DispatchKey.CompositeImplicitAutograd]}."
+                "Rename your implementation to the expected "
+                "name, then delete the dispatch table"
+            )
+        elif not structured and structured_delegate is None:
+            name = str(func.name.name)
+            assert not (
+                name.startswith("new_")
+                or name.endswith("_like")
+                # TODO: maybe it's better to test the return
+                or (
+                    func.arguments.tensor_options
+                    and not func.arguments.has_tensor_arg()
+                )
+            ), (
+                f"expected {name} to have a CompositeExplicitAutograd "
+                "dispatch entry, but there was no dispatch table.  Factory functions "
+                "should not have implicit dispatch as they should not be decomposed "
+                "for __torch_dispatch__"
+            )
+            dispatch[DispatchKey.CompositeImplicitAutograd] = BackendMetadata(
+                cpp.name(func), structured=False, cpp_namespace=DEFAULT_KERNEL_NAMESPACE
+            )
 
-        dispatch = parse_dispatch(e, func, manual_kernel_registration, structured_delegate, structured)
-        is_abstract = True if structured_delegate else dispatch.keys() != {DispatchKey.CompositeImplicitAutograd}
+        composites_in_dispatch = [
+            d
+            for d in dispatch
+            if d == DispatchKey.CompositeExplicitAutograd
+            or d == DispatchKey.CompositeExplicitAutogradNonFunctional
+            or d == DispatchKey.CompositeImplicitAutograd
+            or d == DispatchKey.CompositeImplicitAutogradNestedTensor
+        ]
 
-        has_composite_implicit_autograd_kernel = DispatchKey.CompositeImplicitAutograd in dispatch.keys()
-        has_composite_explicit_autograd_kernel = DispatchKey.CompositeExplicitAutograd in dispatch.keys()
+        assert len(composites_in_dispatch) <= 1 or (
+            len(composites_in_dispatch) == 2
+            and (
+                DispatchKey.CompositeExplicitAutogradNonFunctional
+                not in composites_in_dispatch
+            )
+            and (
+                DispatchKey.CompositeImplicitAutogradNestedTensor
+                in composites_in_dispatch
+            )
+        ), (
+            "cannot specify more than one of CompositeExplicitAutograd, CompositeExplicitAutogradNonFunctional, "
+            "or CompositeImplicitAutograd on a single kernel; each "
+            "strictly subsumes the other.  If you wanted to provide an explicit autograd "
+            "implementation, specify CompositeExplicitAutograd; otherwise specify CompositeImplicitAutograd only"
+        )
 
-        backend_metadata = {k: {func.name: BackendMetadata(
-            kernel=v, structured=structured and is_structured_dispatch_key(k))} for k, v in dispatch.items()}
+        autogen_str = e.pop("autogen", "")
+        assert isinstance(autogen_str, str)
+        autogen = (
+            []
+            if autogen_str == ""
+            else [OperatorName.parse(x) for x in autogen_str.split(", ")]
+        )
 
-        def assert_last(e, structured_delegate, dispatch):
-            # don't care if it exists or not; make it easier to use this function
-            # with other yaml parsers that aren't setting __line__ in the dict
-            e.pop('__line__', None)
-            assert not e, f"leftover entries: {e}"
+        raw_ufunc_inner_loop = e.pop("ufunc_inner_loop", {})
+        ufunc_inner_loop = {}
+        if isinstance(raw_ufunc_inner_loop, str):
+            ufunc_inner_loop[UfuncKey.Generic] = UfuncInnerLoop.parse(
+                raw_ufunc_inner_loop, UfuncKey.Generic
+            )
+        elif isinstance(raw_ufunc_inner_loop, dict):
+            for k, vo in raw_ufunc_inner_loop.items():
+                if k == "__line__":
+                    continue
+                assert isinstance(k, str), f"ufunc_inner_loop key is not a str: {k}"
+                assert isinstance(vo, str), f"ufunc_inner_loop value is not a str: {v}"
+                ufunc_key = UfuncKey.parse(k)
+                ufunc_inner_loop[ufunc_key] = UfuncInnerLoop.parse(vo, ufunc_key)
+        else:
+            raise AssertionError(
+                f"ufunc_inner_loop not str or dict: {raw_ufunc_inner_loop}"
+            )
+        # Program the BackendIndex for the implicit dispatch entry from ufunc
+        if ufunc_inner_loop:
+            assert structured, "ufunc must be structured"
 
-            # Asserts that we can't do in post_init, because they rely on backend-specific info
-            if structured_delegate is not None:
-                for key in STRUCTURED_DISPATCH_KEYS:
-                    assert key not in dispatch, \
-                        f"if structured_delegate, then must not have {key} in dispatch dictionary " \
-                        "(it is delegated!)"
-        assert_last(e, structured_delegate, dispatch)
-        return NativeFunction(func=func,
-            use_const_ref_for_mutable_tensors=use_const_ref_for_mutable_tensors,
-            variants=variants, structured=structured, structured_delegate=structured_delegate,
-            structured_inherits=structured_inherits, precomputed=precomputed,
-            manual_kernel_registration=manual_kernel_registration, manual_cpp_binding=manual_cpp_binding,
-            python_module=python_module, category_override=category_override, device_guard=device_guard,
-            device_check=device_check, cpp_no_default_args=cpp_no_default_args, is_abstract=is_abstract,
-            has_composite_implicit_autograd_kernel=has_composite_implicit_autograd_kernel,
-            has_composite_explicit_autograd_kernel=has_composite_explicit_autograd_kernel, tag=tag,
-            bscpp_op=bscpp_op), backend_metadata
+            # Delay import ufunc here to avoid circular import issue
+            # See: https://github.com/pytorch/pytorch/issues/81294
+            import codegen.api.ufunc as ufunc
+
+            for dispatch_key in UFUNC_DISPATCH_KEYS:
+                assert (
+                    dispatch_key not in dispatch
+                ), f"ufunc should not have explicit dispatch entry for {dispatch_key}"
+                dispatch[dispatch_key] = BackendMetadata(
+                    kernel=ufunc.schema_kernel_name(func, dispatch_key),
+                    structured=True,
+                )
+
+        if structured_delegate:
+            # Structured functions MUST have a dispatch table
+            is_abstract = True
+        else:
+            is_abstract = (
+                dispatch.keys() != {DispatchKey.CompositeImplicitAutograd}
+                and dispatch.keys()
+                != {DispatchKey.CompositeImplicitAutogradNestedTensor}
+                and dispatch.keys()
+                != {
+                    DispatchKey.CompositeImplicitAutograd,
+                    DispatchKey.CompositeImplicitAutogradNestedTensor,
+                }
+            )
+
+        has_composite_implicit_autograd_kernel = (
+            DispatchKey.CompositeImplicitAutograd in dispatch.keys()
+        )
+        has_composite_implicit_autograd_nested_tensor_kernel = (
+            DispatchKey.CompositeImplicitAutogradNestedTensor in dispatch.keys()
+        )
+        has_composite_explicit_autograd_kernel = (
+            DispatchKey.CompositeExplicitAutograd in dispatch.keys()
+        )
+        has_composite_explicit_autograd_non_functional_kernel = (
+            DispatchKey.CompositeExplicitAutogradNonFunctional in dispatch.keys()
+        )
+
+        # We aren't going to store dispatch metadata inline in NativeFunctions;
+        # instead it is separately indexed by backend (so other backends can
+        # add more dispatch entries after the fact).  Reindex the individual
+        # metadata by OperatorName!
+        backend_metadata = {k: {func.name: v} for k, v in dispatch.items()}
+
+        # Asserts that we can't do in post_init, because they rely on backend-specific info
+        if structured_delegate is not None:
+            for key in STRUCTURED_DISPATCH_KEYS:
+                assert key not in dispatch, (
+                    f"if structured_delegate, then must not have {key} in dispatch dictionary "
+                    "(it is delegated!)"
+                )
+
+        return (
+            NativeFunction(
+                func=func,
+                use_const_ref_for_mutable_tensors=use_const_ref_for_mutable_tensors,
+                variants=variants,
+                structured=structured,
+                structured_delegate=structured_delegate,
+                structured_inherits=structured_inherits,
+                precomputed=precomputed,
+                autogen=autogen,
+                ufunc_inner_loop=ufunc_inner_loop,
+                manual_kernel_registration=manual_kernel_registration,
+                manual_cpp_binding=manual_cpp_binding,
+                python_module=python_module,
+                category_override=category_override,
+                device_guard=device_guard,
+                device_check=device_check,
+                cpp_no_default_args=cpp_no_default_args,
+                is_abstract=is_abstract,
+                has_composite_implicit_autograd_kernel=has_composite_implicit_autograd_kernel,
+                has_composite_implicit_autograd_nested_tensor_kernel= \
+                    has_composite_implicit_autograd_nested_tensor_kernel,
+                has_composite_explicit_autograd_kernel=has_composite_explicit_autograd_kernel,
+                has_composite_explicit_autograd_non_functional_kernel= \
+                    has_composite_explicit_autograd_non_functional_kernel,
+                tags=tags,
+                namespace=namespace,
+                bscpp_op=bscpp_op
+            ),
+            backend_metadata,
+        )
 
 
     def validate_unstructured(self) -> None:
         # TODO: probably better to accumulate these errors and report them all
         # at once
-        assert not self.structured, "This function is structured, but there was " \
+        assert not self.structured, (
+            "This function is structured, but there was "
             "no valid functional variant of it."
-        assert self.structured_delegate, "This function delegates to another structured out function, " \
+        )
+        assert self.structured_delegate, (
+            "This function delegates to another structured out function, "
             "but no valid function was found (the delegate may not exist, or it has the wrong type)"
+        )
 
     # __post_init__ functions in dataclasses can be used to do extra
     # validation after construction.
@@ -475,38 +760,106 @@ class NativeFunction:
     # encoded in the type system.
     def __post_init__(self) -> None:
         if self.func.arguments.out:
-            assert self.variants == {Variant.function}, "Native functions with out arguments MUST " \
-                "be declared with only function variant; e.g., variants: function; " \
-                "otherwise you will tickle a Python argument binding bug " \
+            assert self.variants == {Variant.function}, (
+                "Native functions with out arguments MUST "
+                "be declared with only function variant; e.g., variants: function; "
+                "otherwise you will tickle a Python argument binding bug "
                 "(which usually manifests itself as the result variable being undefined.)"
+            )
         if self.structured:
-            assert self.func.kind() == SchemaKind.out, "Put structured field on the out= " \
+            assert self.func.kind() == SchemaKind.out, (
+                "Put structured field on the out= "
                 "variant of a function; did you mean structured_delegate?"
-            assert self.device_guard, "device_guard: False is not respected by structured kernels"
+            )
+            assert (
+                self.device_guard
+            ), "device_guard: False is not respected by structured kernels"
         if self.structured_delegate:
-            assert self.func.kind() != SchemaKind.out, "structured_delegate field not allowed " \
+            assert self.func.kind() != SchemaKind.out, (
+                "structured_delegate field not allowed "
                 "on out= functions; did you mean structured?"
-            assert self.device_guard, "device_guard: False is not respected by structured kernels"
+            )
+            assert (
+                self.device_guard
+            ), "device_guard: False is not respected by structured kernels"
         # Technically, with the asserts above, this assert is impossible to
         # happen
-        assert not (self.structured and self.structured_delegate), \
-            "Cannot have both structured and structured_delegate on function"
-        defaulted_arguments = {a.name for a in self.func.schema_order_arguments()
-                               if a.default is not None}
+        assert not (
+            self.structured and self.structured_delegate
+        ), "Cannot have both structured and structured_delegate on function"
+        defaulted_arguments = {
+            a.name for a in self.func.schema_order_arguments() if a.default is not None
+        }
         invalid_args = set.difference(self.cpp_no_default_args, defaulted_arguments)
-        assert len(invalid_args) == 0, f'Invalid cpp_no_default_args: {invalid_args}'
+        assert len(invalid_args) == 0, f"Invalid cpp_no_default_args: {invalid_args}"
         if self.structured_inherits is not None:
-            assert self.structured, "structured_inherits must also imply structured: True"
-        if str(self.func.name).startswith('_foreach'):
-            assert self.device_check == DeviceCheckType.NoCheck, \
-                "foreach kernels fall back to slow path when tensor are on different devices, " \
+            assert (
+                self.structured
+            ), "structured_inherits must also imply structured: True"
+        if str(self.func.name).startswith("_foreach"):
+            assert self.device_check == DeviceCheckType.NoCheck, (
+                "foreach kernels fall back to slow path when tensor are on different devices, "
                 "device_check not allowed to be enabled"
+            )
+
+        # NB: if your function accidentally has rand/dropout/... in its name
+        # but is not actually random, feel free to amend this to special case
+        if (
+            "rand" in str(self.func.name)
+            or (
+                "dropout" in str(self.func.name)
+                # Backwards of dropout is typically deterministic
+                and "backward" not in str(self.func.name)
+                and str(self.func.name.name) not in ["_cudnn_init_dropout_state"]
+            )
+            or self.func.arguments.has_generator_arg()
+        ):
+            assert "nondeterministic_seeded" in self.tags, str(self.func.name)
 
     @property
     def has_composite_kernel(self) -> bool:
         return self.has_composite_implicit_autograd_kernel or self.has_composite_explicit_autograd_kernel
 
-SchemaKind = Enum('SchemaKind', ('functional', 'inplace', 'out'))
+    @property
+    def is_view_op(self) -> bool:
+        rets = self.func.returns
+        is_non_mutating_view = len(rets) > 0 and any(
+            r.annotation is not None and not r.annotation.is_write for r in rets
+        )
+        # See Note [resize_ in Functionalization] for more dtails
+        is_inplace_view = (
+            "inplace_view" in self.tags and str(self.func.name) != "resize_"
+        )
+        is_wildcard_view = any(
+            inp.annotation is not None and "*" in inp.annotation.alias_set_after
+            for inp in self.func.schema_order_arguments()
+        )
+        return is_non_mutating_view or is_inplace_view or is_wildcard_view
+
+    @property
+    def view_schema_kind(self) -> ViewSchemaKind:
+        if self.is_view_op and self.func.name.name.inplace:
+            assert "inplace_view" in self.tags
+            return ViewSchemaKind.aliasing_inplace
+        if self.is_view_op:
+            return ViewSchemaKind.aliasing
+        else:
+            return ViewSchemaKind.non_aliasing
+
+    @property
+    def root_name(self) -> str:
+        return self.func.name.name.base
+
+    @property
+    def part_of_structured_group(self) -> bool:
+        return self.structured or self.structured_delegate is not None
+
+class SchemaKind(Enum):
+    functional = auto()
+    inplace = auto()
+    out = auto()
+    mutable = auto()
+    scratch = auto()
 
 # A structured kernel is guaranteed to have a functional and out variant, and
 # optionally an inplace variant.
@@ -518,6 +871,7 @@ SchemaKind = Enum('SchemaKind', ('functional', 'inplace', 'out'))
 class NativeFunctionsGroup:
     functional: NativeFunction
     inplace: Optional[NativeFunction]
+    mutable: Optional[NativeFunction]
     out: NativeFunction
 
     @property
@@ -532,6 +886,12 @@ class NativeFunctionsGroup:
                 raise AssertionError(
                     "NativeFunctionsGroup constructed from two NativeFunctions "
                     f"that don't have matching signatures: {test_sig} != {f.func.signature()}"
+                )
+
+            if self.structured != f.part_of_structured_group:
+                raise AssertionError(
+                    "NativeFunctionsGroup constructed from structured and unstructured "
+                    f"functions: {self.out.func.name} and {f.func.name}"
                 )
         assert self.functional.func.kind() == SchemaKind.functional
         assert self.out.func.kind() == SchemaKind.out
@@ -548,6 +908,44 @@ class NativeFunctionsGroup:
                 f"but its actual delegate is {self.out.func.name}"
             if self.inplace is not None:
                 assert self.inplace.structured_delegate == self.out.func.name
+
+        expected_generated_fns: Set[str] = set()
+        for f in self.functions():
+            expected_generated_fns.update(str(op) for op in f.autogen)
+        expected_generated_fns_str = ", ".join(
+            str(x) for x in sorted(list(expected_generated_fns))
+        )
+        generated_fns = sorted(
+            [str(f.func.name) for f in self.functions() if "generated" in f.tags]
+        )
+        generated_fns_str = ", ".join(str(x) for x in generated_fns)
+        expected_generated_fns: Set[str] = set()
+        for f in self.functions():
+            expected_generated_fns.update(str(op) for op in f.autogen)
+        expected_generated_fns_str = ", ".join(
+            str(x) for x in sorted(list(expected_generated_fns))
+        )
+        if len(expected_generated_fns) == 0 and len(generated_fns) > 0:
+            raise RuntimeError(
+                f"The codegen expects to be able to generate '{generated_fns_str}'."
+                " In order to generate them however, we expect them to be called out explicitly in the yaml."
+                f" Please add an 'autogen: {generated_fns_str}' line to the entry for {str(f.func.name)}"
+            )
+        if expected_generated_fns_str != generated_fns_str:
+            raise RuntimeError(
+                f"The codegen expects to be able to generate '{generated_fns_str}'."
+                f" To do so, it expects a line: 'autogen: {generated_fns_str}'."
+                f" Instead, it found 'autogen: {expected_generated_fns_str}'"
+            )
+
+    def signature(self) -> 'FunctionSchema':
+        return self.out.func.signature()
+
+    def functions(self) -> Iterator[NativeFunction]:
+        yield self.functional
+        yield self.out
+        if self.inplace is not None:
+            yield self.inplace
 
     def signature(self) -> 'FunctionSchema':
         return self.out.func.signature()
@@ -566,6 +964,7 @@ class NativeFunctionsGroup:
         d = dict(d)  # non-destructive updates please
         functional = d.pop(SchemaKind.functional, None)
         inplace = d.pop(SchemaKind.inplace, None)
+        mutable = d.pop(SchemaKind.mutable, None)
         out = d.pop(SchemaKind.out, None)
         assert not d
         assert functional is not None
@@ -573,10 +972,11 @@ class NativeFunctionsGroup:
         # these don't count as structured for our purposes here
         if out is None:
             return None
-
+        # assuming all variants have the same namespace
         return NativeFunctionsGroup(
             functional=functional,
             inplace=inplace,
+            mutable=mutable,
             out=out,
         )
 
@@ -644,7 +1044,16 @@ class BackendMetadata:
     # in native_functions.yaml.
     # However, external backends like XLA can indendently toggle which ops are structured.
     structured: bool
-    #
+
+    # The namespace for kernels, default value: DEFAULT_KERNEL_NAMESPACE
+    cpp_namespace: str
+
+    def supports_symint(self) -> bool:
+        return ("_symint" in self.kernel 
+                or self.kernel in (
+                    "new_empty_strided", 
+                    "select_backward"
+                ))
 
 
 # BackendIndex represents a backend.
@@ -657,23 +1066,29 @@ class BackendMetadata:
 @dataclass(frozen=True)
 class BackendIndex:
     dispatch_key: DispatchKey
-    # Mainly important for structured kernels, this determines which variant in the operator group
-    # is used to implement the others.
+    # Mainly important for structured kernels, this determines which variant
+    # in the operator group is used to implement the others.
     # All in-tree ops use out kernels, while XLA uses functional kernels.
     use_out_as_primary: bool
+    # Whether the backend requires a device guard, and device checks.
+    # For in-tree backends, this is currently just CUDA/HIP
+    # For out-of-tree backends, this is currently just Intel XPU
+    device_guard: bool
     # Whether the backend is in-tree (CPU/CUDA) or out-of-tree (XLA)
     external: bool
     # Other backend-specific information that is on a per-operator basis
-    index: Dict['OperatorName', BackendMetadata]
+    index: Dict["OperatorName", BackendMetadata]
 
     @staticmethod
     def grow_index(
-            parent_index: Dict[DispatchKey, Dict['OperatorName', BackendMetadata]],
-            child_index: Dict[DispatchKey, Dict['OperatorName', BackendMetadata]]
+        parent_index: Dict[DispatchKey, Dict["OperatorName", BackendMetadata]],
+        child_index: Dict[DispatchKey, Dict["OperatorName", BackendMetadata]],
     ) -> None:
         for k, v in child_index.items():
             for op_name, metadata in v.items():
-                assert op_name not in parent_index[k], f'duplicate operator {op_name} for dispatch key {k}'
+                assert (
+                    op_name not in parent_index[k]
+                ), f"duplicate operator {op_name} for dispatch key {k}"
                 parent_index[k][op_name] = metadata
 
     def primary(self, g: NativeFunctionsGroup) -> NativeFunction:
@@ -686,8 +1101,9 @@ class BackendIndex:
         m = self.get_kernel(g)
         return m is not None
 
-
-    def get_kernel(self, g: Union[NativeFunction, NativeFunctionsGroup]) -> Optional[BackendMetadata]:
+    def get_kernel(
+        self, g: Union[NativeFunction, NativeFunctionsGroup]
+    ) -> Optional[BackendMetadata]:
         if isinstance(g, NativeFunction):
             f = g
         elif isinstance(g, NativeFunctionsGroup):
@@ -700,7 +1116,7 @@ class BackendIndex:
 
     def native_function_class_name(self) -> Optional[str]:
         if self.external:
-            return f'{str(self.dispatch_key)}NativeFunctions'
+            return f"{str(self.dispatch_key)}NativeFunctions"
         else:
             # TODO: This discrepancy isn't required; we could also generated
             # a class for in-tree kernels. It'll just require carefully
@@ -764,62 +1180,126 @@ class BackendIndex:
 @dataclass(frozen=True)
 class FunctionSchema:
     # The name of the operator this function schema describes.
-    name: 'OperatorName'
+    name: "OperatorName"
 
-    arguments: 'Arguments'
+    arguments: "Arguments"
 
     # TODO: Need to handle collisions with argument names at some point
-    returns: Tuple['Return', ...]
+    returns: Tuple["Return", ...]
 
-    def schema_order_arguments(self) -> Iterator['Argument']:
+    def schema_order_arguments(self) -> Iterator["Argument"]:
         return itertools.chain(
             self.arguments.flat_positional,
             self.arguments.flat_kwarg_only,
-            self.arguments.out
+            self.arguments.out,
         )
 
+    decl_re = re.compile(r"(?P<name>[^\(]+)\((?P<args>.*)\) -> (?P<returns>.*)")
+
     @staticmethod
-    def parse(func: str) -> 'FunctionSchema':
+    def parse(func: str) -> "FunctionSchema":
         # We should probably get a proper parser here
-        assert ' -> ' in func, "function schema missing return type (spaces are mandatory)"
-        last_index = func.rfind(" -> ")
-        func_decl = func[:last_index]
-        return_decl = func[last_index + len(" -> "):]
-        ops, args = func_decl.split('(', 1)
-        assert args[-1] == ")", "Expecting closing )"
-        args = args[:-1]
+        decls = FunctionSchema.decl_re.findall(func)
+        assert len(decls) == 1, f"Invalid function schema: {func}"
+        ops, args, return_decl = decls[0]
         name = OperatorName.parse(ops)
         arguments = Arguments.parse(args)
         returns = parse_returns(return_decl)
-        r = FunctionSchema(
-            name=name,
-            arguments=arguments,
-            returns=returns
-        )
-        assert str(r) == func, f'{str(r)} != {func}'
+        r = FunctionSchema(name=name, arguments=arguments, returns=returns)
+        assert str(r) == func, f"{str(r)} != {func}"
         return r
+
+    def returns_are_aliased(self) -> bool:
+        # We assert earlier that schemas can't have a mix of aliased and non-aliased returns
+        return any(
+            r
+            for r in self.returns
+            if r.annotation is not None and r.annotation.is_write
+        )
 
     def __post_init__(self) -> None:
         for arg, ret in zip(self.arguments.out, self.returns):
-            assert arg.annotation == ret.annotation, \
-                "Out arguments must have matching return Tensor; furthermore, " \
+            assert arg.annotation == ret.annotation, (
+                "Out arguments must have matching return Tensor; furthermore, "
                 "the ith-argument needs to correspond to the ith return"
+            )
+        # We also enforce that if you have any mutable, positional args, then they are not returned.
+        # This makes it easier to group these functions properly with their functional/out= counterparts.
+        for a in self.arguments.post_self_positional_mutable:
+            assert not any(
+                a.annotation == r.annotation for r in self.returns
+            ), f"If you have a schema with mutable positional args," \
+               f"we expect them to not be returned. schema: {str(self)}"
         # Invariant: we expect out arguments to appear as keyword arguments in the schema.
         # This means that all mutable returns should be aliased to a keyword argument
         # (except for "self", which we explicitly don't treat as an out argument because of its use in methods)
         # See Note [is_out_fn]
-        out_and_self = list(self.arguments.out) + [arg for arg in self.arguments.flat_positional if arg.name == "self"]
-        mutable_returns = [ret for ret in self.returns if ret.annotation is not None and ret.annotation.is_write]
+        out_and_self = list(self.arguments.out) + [
+            arg for arg in self.arguments.flat_positional if arg.name == "self"
+        ]
+        mutable_returns = [
+            ret
+            for ret in self.returns
+            if ret.annotation is not None and ret.annotation.is_write
+        ]
+        immutable_returns = [
+            ret
+            for ret in self.returns
+            if ret.annotation is None or not ret.annotation.is_write
+        ]
+        # Some assertions: We don't want any functions with a return type of "-> (Tensor(a!), Tensor)",
+        # because:
+        # (1) It's more annoying to handle properly
+        # (2) It's unnecessary - you can't method-chain on the first (mutated) output because it's part of a tuple.
+        # Instead, we expect the (a!) argument to not be returned.
+        assert (
+            len(mutable_returns) == 0 or len(immutable_returns) == 0
+        ), f"NativeFunctions must have either only mutable returns, or only immutable returns. Found: {str(self)}"
         for ret in mutable_returns:
-            assert any([ret.annotation == arg.annotation for arg in out_and_self]), \
-                "All mutable returns must be aliased either to a keyword argument, or to \"self\". " \
+            assert any([ret.annotation == arg.annotation for arg in out_and_self]), (
+                'All mutable returns must be aliased either to a keyword argument, or to "self". '
                 "Did you forget to mark an out argument as keyword-only?"
+            )
         if self.arguments.out:
-            assert len(self.arguments.out) == len(self.returns), \
-                "Must return as many arguments as there are out arguments"
-        if self.name.name.inplace:
-            if not is_foreach_op(str(self.name)):
-                assert len(self.returns) == 1
+            # out= ops that return their mutable inputs are only really useful for method chaining.
+            # And method chaining is only really useful if the thing you're returning is a plain Tensor.
+            # So ideally, we'd enforce that out= ops with a single plain mutable tensor should return the tensor,
+            # and all other types of out= op schemas should return void.
+            # There are a bunch of existing out= ops that return tuples of tensors though,
+            # so we're stuck with allowing that.
+            if any(a.type != BaseType(BaseTy.Tensor) for a in self.arguments.out):
+                assert (
+                    len(self.returns) == 0
+                ), "out= ops that accept tensor lists as out arguments "
+                "are expected to have no return type (since you can't do method chaining on them)"
+            else:
+                # mutable keyward arguments whose name has _scratch_ prefix are
+                # scratch tensors for memory planning and should not be returned
+                assert len(
+                    [
+                        arg
+                        for arg in self.arguments.out
+                        if not arg.name.startswith("_scratch_")
+                    ]
+                ) == len(
+                    self.returns
+                ), "Must return as many arguments as there are out arguments, or no return at all"
+
+        if self.arguments.tensor_options is not None:
+            assert self.kind() == SchemaKind.functional, (
+                "Found an operator that is not functional or out varuabt, but has tensor options arguments."
+                "This is not allowed- tensor options arguments are only allowed for factory functions."
+                f"schema: {str(self)}"
+            )
+        if self.is_functional_fn():
+            assert self.kind() == SchemaKind.functional, (
+                "Found an operator that is not functional, but its overload contains the string 'functional'."
+                "This is a special keyword in the codegen, please use a different overload name."
+                f"schema: {str(self)}"
+            )
+
+    def is_functional_fn(self) -> bool:
+        return "functional" in self.name.overload_name
 
     def is_out_fn(self) -> bool:
         # out functions are the variants which take an explicit out= argument
@@ -855,53 +1335,193 @@ class FunctionSchema:
         modifies the self argument inplace; an out schema writes
         the result into an explicitly provided out argument.
         """
-        is_inplace = self.name.name.inplace
         is_out = bool(self.arguments.out)
-        assert not (is_inplace and is_out)
+        is_scratch = bool(
+            [arg for arg in self.arguments.out if arg.name.startswith("_scratch_")]
+        )
+        is_inplace = self.name.name.inplace
+        is_mutable = any(
+            a.annotation is not None and a.annotation.is_write
+            for a in self.arguments.post_self_positional
+        )
+        assert not (is_out and is_inplace)
+        # out= and inplace schemas can also have post_self_positional mutable args,
+        # but we give precedence to out= and inplace when deciding the schema kind.
+        # Tradeoff: we probably don't want to have to teach codegen that looks at inplace ops
+        # to also worry about mutable post_self_positional arguments,
+        # but it seems like a much bigger lift to classify them has having a new schema kind.
+        # The number of ops that fit in this strange category is small enough that
+        # we can probably manually write code for them instead of forcing the codegen to handle them.
         if is_inplace:
             return SchemaKind.inplace
+        elif is_scratch:
+            assert (
+                is_out
+            ), "invariant: all scratch operators are expected to be out= operators too"
+            return SchemaKind.scratch
         elif is_out:
+            assert (
+                not is_scratch
+            ), "We should not categorize a scratch op as an out variant. Check if the order of if statements are expected!"
             return SchemaKind.out
+        elif is_mutable:
+            return SchemaKind.mutable
         else:
             return SchemaKind.functional
 
-    def signature(self, *, strip_default: bool = False) -> 'FunctionSchema':
-        """
-        Certain schemas are 'related', in that they are simply
-        inplace/out/functional versions of the same function.  This method
-        factors these schemas into the "core" functional signature which
-        is equal across all versions.
+    # For every return:
+    # - If the return aliases an input, we return the input name
+    # - Otherwise, we return None.
+    # If return names were enforced to be consistent with aliasing information, then we wouldn't need this.
+    def aliased_return_names(self) -> List[Optional[str]]:
+        outs: List[Optional[str]] = []
+        for r in self.returns:
+            aliased_args = [
+                a
+                for a in self.arguments.flat_all
+                if a.annotation is not None and a.annotation == r.annotation
+            ]
+            if len(aliased_args) == 0:
+                outs.append(None)
+            elif len(aliased_args) == 1:
+                outs.append(aliased_args[0].name)
+            else:
+                aliased_names = ", ".join(a.name for a in aliased_args)
+                raise AssertionError(
+                    f"Found a return ({r.name})that aliases multiple inputs ({aliased_names})"
+                )
+        return outs
 
-        Here is what normalization happens to the schema to convert
-        it to a signature:
-        - The overload name is stripped (name is retained, since
-          it expresses semantic content about what the function does)
-        - Inplace is set False
-        - Out arguments are stripped
-        - Mutability annotations are stripped  (this is sound
-          because you cannot overload on mutability annotation)
-        - Return names are stripped since they are not overloadable and
-          some variants have return names but some not
+    def signature(
+        self,
+        *,
+        strip_default: bool = False,
+        strip_view_copy_name: bool = False,
+        keep_return_names: bool = False,
+    ) -> "FunctionSchema":
+        """
+                Certain schemas are 'related', in that they are simply
+                inplace/out/functional versions of the same function.  This method
+                factors these schemas into the "core" functional signature which
+                is equal across all versions.
+
+                Here is what normalization happens to the schema to convert
+                it to a signature:
+                - The overload name is stripped (name is retained, since
+                  it expresses semantic content about what the function does)
+                - Inplace is set False
+                - Out arguments are stripped
+                - Mutable post_self_positional args are converted to returns
+                - Mutability annotations are stripped  (this is sound
+                  because you cannot overload on mutability annotation)
+                - Return names are stripped since they are not overloadable and
+                  some variants have return names but some not
+                - TensorOptions are dropped
+                  because out= variants of factory functions don't include them
+                  (and we want to be able to pair up factory functions with their out variants)
+
+                Finally, we want to be able to pair up related "view" and their
+                corresponding "view_copy" operators. We do this by optionally
+                stripping the trailing "_copy" from the base name.
+
+                Example of a mutable op before and after:
+
+                f.func (Mutable operator):
+        _fused_moving_avg_obs_fq_helper(Tensor self, Tensor observer_on, Tensor fake_quant_on,
+                                        Tensor(a!) running_min, Tensor(b!) running_max, Tensor(c!) scale,
+                                        Tensor(d!) zero_point, float averaging_const, int quant_min,
+                                        int quant_max, int ch_axis, bool per_row_fake_quant=False,
+                                        bool symmetric_quant=False) -> (Tensor output, Tensor mask)  # noqa: B950
+
+                f.func (Corresponding functional operator):
+        _fused_moving_avg_obs_fq_helper.functional(Tensor self, Tensor observer_on, Tensor fake_quant_on,
+                                                   Tensor running_min, Tensor running_max, Tensor scale,
+                                                   Tensor zero_point, float averaging_const, int quant_min,
+                                                   int quant_max, int ch_axis, bool per_row_fake_quant=False,
+                                                   bool symmetric_quant=False) -> (Tensor output, Tensor mask,
+                                                   Tensor running_min_out, Tensor running_max_out, Tensor scale_out, 
+                                                   Tensor zero_point_out)  # noqa: B950
+
+                f.func.signature() output:
+        _fused_moving_avg_obs_fq_helper(Tensor self, Tensor observer_on, Tensor fake_quant_on, Tensor running_min,
+                                        Tensor running_max, Tensor scale, Tensor zero_point, float averaging_const,
+                                        int quant_min, int quant_max, int ch_axis, bool per_row_fake_quant=False,
+                                        bool symmetric_quant=False) -> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor)  # noqa: B950
         """
 
         def strip_ret_annotation(r: Return) -> Return:
             return Return(
-                name=None,
+                name=r.name if keep_return_names else None,
                 type=r.type,
                 annotation=None,
             )
 
+        base_name = self.name.name.base
+        if strip_view_copy_name and base_name.endswith("_copy"):
+            base_name = base_name.replace("_copy", "")
+
+        # find mutable inputs that are not originally returned, and convert them to returns
+        returns_from_mutable_inputs = tuple(
+            # When we're grouping functions we strip the return names,
+            # but when we're generating the actual functional variants then we follow
+            # a convention for what to name the returns
+            Return(
+                name=f"{a.name}_out" if keep_return_names else None,
+                type=a.type,
+                annotation=None,
+            )
+            for a in itertools.chain(
+                # Order is important here (otherwise e.g. inplace with mutable args
+                # and out= with mutable args won't have the same signature)
+                [self.arguments.self_arg.argument]
+                if self.arguments.self_arg is not None
+                else [],
+                self.arguments.out,
+                self.arguments.post_self_positional,
+            )
+            if a.annotation is not None
+            and a.annotation.is_write
+            and not any(a.annotation == r.annotation for r in self.returns)
+        )
+        original_returns = tuple(map(strip_ret_annotation, self.returns))
+        # Ordering is important here. We expect the "mutable input" returns to come last.
+        returns = original_returns + returns_from_mutable_inputs
+
+        args_sig = self.arguments.signature(strip_default=strip_default)
+        # See Note [bernoulli.p schema]
+        if str(self.name) == "bernoulli.p":
+            args_sig = Arguments.parse(str(args_sig).replace("float p", "float p=0.5"))
+
         return FunctionSchema(
             name=OperatorName(
                 name=BaseOperatorName(
-                    base=self.name.name.base,
+                    base=base_name,
                     inplace=False,
                     dunder_method=self.name.name.dunder_method,
                 ),
                 overload_name="",  # stripped
             ),
-            arguments=self.arguments.signature(strip_default=strip_default),
-            returns=tuple(map(strip_ret_annotation, self.returns)),
+            arguments=args_sig,
+            returns=returns,
+        )
+
+    def view_signature(self) -> "FunctionSchema":
+        return self.signature(strip_view_copy_name=True)
+
+    def with_name(self, name: "OperatorName") -> "FunctionSchema":
+        return FunctionSchema(
+            name=name,
+            arguments=self.arguments,
+            returns=self.returns,
+        )
+
+    @property
+    def modifies_arguments(self) -> bool:
+        return self.kind() in [SchemaKind.inplace, SchemaKind.out, SchemaKind.mutable]
+
+    def has_symint(self) -> bool:
+        return self.arguments.has_symint_arg() or any(
+            r.type.is_symint_like() for r in self.returns
         )
 
     def __str__(self) -> str:
@@ -909,8 +1529,9 @@ class FunctionSchema:
         if len(self.returns) == 1:
             returns = str(self.returns[0])  # omit parentheses
         else:
-            returns = '(' + ', '.join(map(str, self.returns)) + ')'
-        return f'{self.name}({all_arguments_str}) -> {returns}'
+            returns = "(" + ", ".join(map(str, self.returns)) + ")"
+        return f"{self.name}({all_arguments_str}) -> {returns}"
+
 
 # Here is the rest of the data model, described more briefly.
 
@@ -962,24 +1583,29 @@ class Annotation:
 @dataclass(frozen=True)
 class Type:
     @staticmethod
-    def parse(t: str) -> 'Type':
+    def parse(t: str) -> "Type":
         r = Type._parse(t)
-        assert str(r) == t, f'{r} != {t}'
+        assert str(r) == t, f"{r} != {t}"
         return r
 
     @staticmethod
-    def _parse(t: str) -> 'Type':
-        m = re.match(r'^(.+)\?$', t)
+    def _parse(t: str) -> "Type":
+        m = re.match(r"^(.+)\?$", t)
         if m is not None:
             return OptionalType(Type.parse(m.group(1)))
-        m = re.match(r'^(.+)\[([0-9]+)?\]$', t)
+        m = re.match(r"^(.+)\[([0-9]+)?\]$", t)
         if m is not None:
             size = int(m.group(2)) if m.group(2) is not None else None
             return ListType(elem=Type.parse(m.group(1)), size=size)
+
+        # '__torch__.torch.classes.' is the prefix for custom class
+        m = re.match(r"^__torch__\.torch\.classes\.([a-zA-Z0-9_.]+)$", t)
+        if m is not None:
+            return CustomClassType(m.group(1))
         try:
             return BaseType(BaseTy[t])
-        except KeyError:
-            raise RuntimeError(f"unrecognized type {t}")
+        except KeyError as e:
+            raise RuntimeError(f"unrecognized type {t}") from e
 
     def __str__(self) -> str:
         raise NotImplementedError
@@ -989,50 +1615,63 @@ class Type:
     # so we can conveniently generate legacy Declarations.yaml but
     # really we should probably just remove these at some point
 
-    def is_tensor_like(self) -> bool:
+    def is_base_ty_like(self, base_ty: "BaseTy") -> bool:
         raise NotImplementedError
+
+    def is_tensor_like(self) -> bool:
+        return self.is_base_ty_like(BaseTy.Tensor)
+
+    def is_generator_like(self) -> bool:
+        return self.is_base_ty_like(BaseTy.Generator)
+
+    def is_symint_like(self) -> bool:
+        return self.is_base_ty_like(BaseTy.SymInt)
 
     def is_nullable(self) -> bool:
         raise NotImplementedError
 
-    def is_list_like(self) -> Optional['ListType']:
+    def is_list_like(self) -> Optional["ListType"]:
         raise NotImplementedError
 
 # Base types are simple, atomic types with no further structure
-BaseTy = Enum('BaseTy', (
-    'Generator',
-    'ScalarType',
-    'Tensor',
-    'int',
-    'Dimname',
-    'float',
-    'str',
-    'bool',
-    'Layout',
-    'Device',
-    'Scalar',
-    'MemoryFormat',
-    'QScheme',
-    'Storage',
-    'Stream',
-    'ConstQuantizerPtr',  # TODO: rename
-))
+class BaseTy(Enum):
+    Generator = auto()
+    ScalarType = auto()
+    Tensor = auto()
+    int = auto()
+    Dimname = auto()
+    DimVector = auto()
+    float = auto()
+    str = auto()
+    bool = auto()
+    Layout = auto()
+    Device = auto()
+    Scalar = auto()
+    MemoryFormat = auto()
+    QScheme = auto()
+    Storage = auto()
+    Stream = auto()
+    SymInt = auto()
+    ConstQuantizerPtr = auto()  # TODO: rename
 
 @dataclass(frozen=True)
 class BaseType(Type):
     name: BaseTy
 
     def __str__(self) -> str:
-        return f'{self.name.name}'
+        return f"{self.name.name}"
 
-    def is_tensor_like(self) -> bool:
-        return self.name == BaseTy.Tensor
+    def is_base_ty_like(self, base_ty: BaseTy) -> bool:
+        return self.name == base_ty
 
     def is_nullable(self) -> bool:
         return False
 
-    def is_list_like(self) -> Optional['ListType']:
+    def is_list_like(self) -> Optional["ListType"]:
         return None
+
+    def is_symint_like(self) -> bool:
+        return self.name == BaseTy.SymInt
 
 # Optional types may be specified, or may also be validly given None
 @dataclass(frozen=True)
@@ -1040,16 +1679,47 @@ class OptionalType(Type):
     elem: Type
 
     def __str__(self) -> str:
-        return f'{self.elem}?'
+        return f"{self.elem}?"
 
-    def is_tensor_like(self) -> bool:
-        return self.elem.is_tensor_like()
+    def is_base_ty_like(self, base_ty: BaseTy) -> bool:
+        return self.elem.is_base_ty_like(base_ty)
+
+    def is_symint_like(self) -> bool:
+        return self.elem.is_symint_like()
 
     def is_nullable(self) -> bool:
         return True
 
-    def is_list_like(self) -> Optional['ListType']:
+    def is_list_like(self) -> Optional["ListType"]:
         return self.elem.is_list_like()
+
+
+# A type representing a PyTorch custom class
+@dataclass(frozen=True)
+class CustomClassType(Type):
+    class_name: str
+
+    def __str__(self) -> str:
+        """
+        Return the class name will prefix __torch__.torch.classes
+        """
+        return f"__torch__.torch.classes.{self.class_name}"
+
+    def is_base_ty_like(self, base_ty: BaseTy) -> bool:
+        return False
+
+    def is_symint_like(self) -> bool:
+        return False
+
+    def is_nullable(self) -> bool:
+        """
+        Assume a custom class is not nullable.
+        """
+        return False
+
+    def is_list_like(self) -> Optional["ListType"]:
+        return None
+
 
 # List types specify that we may have multiples of an element.  We
 # also support explicit sizes on list types, but these have
@@ -1064,16 +1734,19 @@ class ListType(Type):
     size: Optional[int]
 
     def __str__(self) -> str:
-        size = f'{self.size}' if self.size else ''
-        return f'{self.elem}[{size}]'
+        size = f"{self.size}" if self.size else ""
+        return f"{self.elem}[{size}]"
 
-    def is_tensor_like(self) -> bool:
-        return self.elem.is_tensor_like()
+    def is_base_ty_like(self, base_ty: BaseTy) -> bool:
+        return self.elem.is_base_ty_like(base_ty)
+
+    def is_symint_like(self) -> bool:
+        return self.elem.is_symint_like()
 
     def is_nullable(self) -> bool:
         return self.elem.is_nullable()
 
-    def is_list_like(self) -> Optional['ListType']:
+    def is_list_like(self) -> Optional["ListType"]:
         return self
 
 @dataclass(frozen=True)
@@ -1107,34 +1780,38 @@ class Argument:
     annotation: Optional[Annotation]
 
     @staticmethod
-    def parse(arg: str) -> 'Argument':
+    def parse(arg: str) -> "Argument":
         name: str
         default: Optional[str]
-        type_and_annot, name_and_default = arg.rsplit(' ', 1)
-        if '=' in name_and_default:
-            name, default = name_and_default.split('=')
+        type_and_annot, name_and_default = arg.rsplit(" ", 1)
+        if "=" in name_and_default:
+            name, default = name_and_default.split("=")
         else:
             name = name_and_default
             default = None
         # TODO: deduplicate annotation matching with Return
-        match = re.match(r'Tensor\((.+)\)(.*)', type_and_annot)
+        match = re.match(r"Tensor\((.+)\)(.*)", type_and_annot)
         annotation: Optional[Annotation]
         if match:
             # If you update this, make sure the __str__ still works too
-            assert match.group(2) in ['', '?', '[]'], 'unrecognized alias analysis form with Tensor'
-            type_s = 'Tensor' + match.group(2)
+            assert match.group(2) in [
+                "",
+                "?",
+                "[]",
+            ], "unrecognized alias analysis form with Tensor"
+            type_s = "Tensor" + match.group(2)
             annotation = Annotation.parse(match.group(1))
         else:
             type_s = type_and_annot
             annotation = None
-        func_type = Type.parse(type_s)
+        type = Type.parse(type_s)
         r = Argument(
             name=name,
-            type=func_type,
+            type=type,
             default=default,
             annotation=annotation,
         )
-        assert str(r) == arg, f'{str(r)} != {arg}'
+        assert str(r) == arg, f"{str(r)} != {arg}"
         return r
 
     @property
@@ -1142,17 +1819,17 @@ class Argument:
         return self.annotation is not None and self.annotation.is_write
 
     def __str__(self) -> str:
-        func_type = f'{self.type}'
+        type = f"{self.type}"
         if self.annotation:
-            assert func_type in ['Tensor', 'Tensor?', 'Tensor[]']
-            func_type = func_type.replace('Tensor', f'Tensor({self.annotation})')
+            assert type in ["Tensor", "Tensor?", "Tensor[]"]
+            type = type.replace("Tensor", f"Tensor({self.annotation})")
         if self.name is None:
-            return func_type
+            return type
         else:
-            mb_default = ''
+            mb_default = ""
             if self.default:
-                mb_default = f'={self.default}'
-            return f"{func_type} {self.name}{mb_default}"
+                mb_default = f"={self.default}"
+            return f"{type} {self.name}{mb_default}"
 
 
 @dataclass(frozen=True)
@@ -1162,30 +1839,34 @@ class Return:
     annotation: Optional[Annotation]
 
     @staticmethod
-    def parse(arg: str) -> 'Return':
+    def parse(arg: str) -> "Return":
         name: Optional[str]
-        if ' ' in arg:
-            type_and_annot, name = arg.rsplit(' ', 1)
+        if " " in arg:
+            type_and_annot, name = arg.rsplit(" ", 1)
         else:
             type_and_annot = arg
             name = None
-        match = re.match(r'Tensor\((.+)\)(.*)', type_and_annot)
+        match = re.match(r"Tensor\((.+)\)(.*)", type_and_annot)
         annotation: Optional[Annotation]
         if match:
             # If you update this, make sure the __str__ still works too
-            assert match.group(2) in ['', '?', '[]'], 'unrecognized alias analysis form with Tensor'
-            type_s = 'Tensor' + match.group(2)
+            assert match.group(2) in [
+                "",
+                "?",
+                "[]",
+            ], "unrecognized alias analysis form with Tensor"
+            type_s = "Tensor" + match.group(2)
             annotation = Annotation.parse(match.group(1))
         else:
             type_s = type_and_annot
             annotation = None
-        func_type = Type.parse(type_s)
+        type = Type.parse(type_s)
         r = Return(
             name=name,
-            type=func_type,
+            type=type,
             annotation=annotation,
         )
-        assert str(r) == arg, f'{str(r)} != {arg}'
+        assert str(r) == arg, f"{str(r)} != {arg}"
         return r
 
     @property
@@ -1193,14 +1874,14 @@ class Return:
         return self.annotation is not None and self.annotation.is_write
 
     def __str__(self) -> str:
-        func_type = f'{self.type}'
+        type = f"{self.type}"
         if self.annotation:
-            assert func_type in ['Tensor', 'Tensor?', 'Tensor[]']
-            func_type = func_type.replace('Tensor', f'Tensor({self.annotation})')
+            assert type in ["Tensor", "Tensor?", "Tensor[]"]
+            type = type.replace("Tensor", f"Tensor({self.annotation})")
         if self.name is None:
-            return func_type
+            return type
         else:
-            return f"{func_type} {self.name}"
+            return f"{type} {self.name}"
 
 
 # Represents the self argument for functions that may be methods
@@ -1260,6 +1941,10 @@ class Arguments:
         ret.extend(self.post_self_positional)
         return ret
 
+    @property
+    def post_self_positional_mutable(self) -> Sequence[Argument]:
+        return [a for a in self.post_self_positional if a.is_write]
+
     # NB: doesn't contain out arguments
     @property
     def flat_kwarg_only(self) -> Sequence[Argument]:
@@ -1271,7 +1956,17 @@ class Arguments:
         return ret
 
     @property
-    def non_out(self) -> Sequence[Union[Argument, SelfArgument, TensorOptionsArguments]]:
+    def flat_all(self) -> Sequence[Argument]:
+        ret: List[Argument] = []
+        ret.extend(self.flat_positional)
+        ret.extend(self.flat_kwarg_only)
+        ret.extend(self.out)
+        return ret
+
+    @property
+    def non_out(
+        self,
+    ) -> Sequence[Union[Argument, SelfArgument, TensorOptionsArguments]]:
         ret: List[Union[Argument, SelfArgument, TensorOptionsArguments]] = []
         ret.extend(self.positional)
         ret.extend(self.kwarg_only)
@@ -1295,7 +1990,31 @@ class Arguments:
         ret.extend(self.post_tensor_options_kwarg_only)
         return ret
 
-    def signature(self, *, strip_default: bool = False) -> 'Arguments':
+    @property
+    def all(self) -> Sequence[Union[Argument, SelfArgument, TensorOptionsArguments]]:
+        ret: List[Union[Argument, SelfArgument, TensorOptionsArguments]] = []
+        ret.extend(self.positional)
+        ret.extend(self.kwarg_only)
+        ret.extend(self.out)
+        return ret
+
+    def mutable_arg_names(self) -> List[str]:
+        return [
+            a.name
+            for a in self.flat_all
+            if a.annotation is not None and a.annotation.is_write
+        ]
+
+    def has_tensor_arg(self) -> bool:
+        return any(a.type.is_tensor_like() for a in self.flat_non_out)
+
+    def has_symint_arg(self) -> bool:
+        return any(a.type.is_symint_like() for a in self.flat_non_out)
+
+    def has_generator_arg(self) -> bool:
+        return any(a.type.is_generator_like() for a in self.flat_non_out)
+
+    def signature(self, *, strip_default: bool = False) -> "Arguments":
         # dataclasses.replace could be used here, but it is less
         # type safe so for now I've opted to type everything out
         def strip_arg_annotation(a: Argument) -> Argument:
@@ -1307,19 +2026,44 @@ class Arguments:
             )
 
         return Arguments(
-            pre_self_positional=tuple(map(strip_arg_annotation, self.pre_self_positional)),
-            self_arg=SelfArgument(
-                strip_arg_annotation(self.self_arg.argument)
-            ) if self.self_arg is not None else None,
-            post_self_positional=tuple(map(strip_arg_annotation, self.post_self_positional)),
-            pre_tensor_options_kwarg_only=tuple(map(strip_arg_annotation, self.pre_tensor_options_kwarg_only)),
-            # NB: tensor_options guaranteed to not have any alias annotations
-            tensor_options=self.tensor_options,
-            post_tensor_options_kwarg_only=tuple(map(strip_arg_annotation, self.post_tensor_options_kwarg_only)),
+            pre_self_positional=tuple(
+                map(strip_arg_annotation, self.pre_self_positional)
+            ),
+            self_arg=SelfArgument(strip_arg_annotation(self.self_arg.argument))
+            if self.self_arg is not None
+            else None,
+            post_self_positional=tuple(
+                map(strip_arg_annotation, self.post_self_positional)
+            ),
+            # Since TensorOptions are droped, the post_tensor_options_kwargs are
+            # converted to pre_tensor_options_kwargs
+            pre_tensor_options_kwarg_only=tuple(
+                map(strip_arg_annotation, self.pre_tensor_options_kwarg_only)
+            )
+            + tuple(map(strip_arg_annotation, self.post_tensor_options_kwarg_only)),
+            # TensorOptions are dropped in signature,
+            # so we can pair factory functions with their out= variants.
+            tensor_options=None,
+            post_tensor_options_kwarg_only=tuple(),
             # out arguments are dropped in signature
             out=(),
         )
 
+    def remove_self_annotation(self) -> "Arguments":
+        assert self.self_arg is not None
+        return dataclasses.replace(
+            self,
+            self_arg=SelfArgument(
+                dataclasses.replace(self.self_arg.argument, annotation=None)
+            ),
+        )
+
+    def with_out_args(self, outs: List[Argument]) -> "Arguments":
+        assert len(self.out) == 0
+        return dataclasses.replace(
+            self,
+            out=tuple(outs),
+        )
 
     @staticmethod
     def _preparse(args: str) -> Tuple[List[Argument], List[Argument], List[Argument]]:
@@ -1330,11 +2074,13 @@ class Arguments:
 
         # TODO: Use a real parser here; this will get bamboozled
         # by signatures that contain things like std::array<bool, 2> (note the space)
-        for arg in args.split(', '):
+        for arg in args.split(", "):
             if not arg:
                 continue
-            if arg == '*':
-                assert arguments_acc is positional, "invalid syntax: kwarg-only specifier * can only occur once"
+            if arg == "*":
+                assert (
+                    arguments_acc is positional
+                ), "invalid syntax: kwarg-only specifier * can only occur once"
                 arguments_acc = kwarg_only
                 continue
             parg = Argument.parse(arg)
@@ -1342,7 +2088,7 @@ class Arguments:
             # kwarg-only mutating arguments.  If you want to relax this,
             # we will need a more semantic way of matching that takes
             # into account return arguments.  In that case, you will have
-            # to manage out computation a level up, in FunctionSchema.
+            # to manage out computation a level up, in FunctionSchema.  See Note
             if parg.annotation is not None and parg.annotation.is_write:
                 if arguments_acc is positional:
                     pass  # do nothing
@@ -1355,12 +2101,18 @@ class Arguments:
         return positional, kwarg_only, out
 
     @staticmethod
-    def parse(args: str) -> 'Arguments':
+    def parse(args: str) -> "Arguments":
+        """
+        Input: 'int x, int y, int z'
+        """
+
         # We do this in two phases.  First we parse into three
         # main categories: positional, kwarg_only, out.
         # Then, we reparse positional and kwarg_only to separate
         # out the self argument and tensor options arguments.
+
         positional, kwarg_only, out = Arguments._preparse(args)
+
         # Split self argument
         self_ix = None
         for i, a in enumerate(positional):
@@ -1373,28 +2125,37 @@ class Arguments:
         if self_ix is not None:
             pre_self_positional = positional[:self_ix]
             self_arg = SelfArgument(positional[self_ix])
-            post_self_positional = positional[self_ix + 1:]
+            post_self_positional = positional[self_ix + 1 :]
         else:
-            pre_self_positional, self_arg, post_self_positional = [], None, positional
+            pre_self_positional = []
+            self_arg = None
+            post_self_positional = positional
 
         # Group tensor options arguments
         pre_tensor_options_kwarg_only: List[Argument] = []
         tensor_options: Optional[TensorOptionsArguments] = None
         post_tensor_options_kwarg_only: List[Argument] = []
         kwarg_only_acc = pre_tensor_options_kwarg_only
+
         def pred(name: str, ty: Type) -> Callable[[Argument], bool]:
             return lambda a: a.name == name and a.type in [ty, OptionalType(ty)]
 
-        predicates = [
-            pred('dtype', Type.parse('ScalarType')), pred('layout', Type.parse('Layout')),
-            pred('device', Type.parse('Device')), pred('pin_memory', Type.parse('bool')),
+        predicates = [  # order matters
+            pred("dtype", Type.parse("ScalarType")),
+            pred("layout", Type.parse("Layout")),
+            pred("device", Type.parse("Device")),
+            pred("pin_memory", Type.parse("bool")),
         ]
+
         i = 0
         while i < len(kwarg_only):
             # If there is enough space...
             if i <= len(kwarg_only) - len(predicates):
                 # And the next len(predicates) arguments look like TensorOptions arguments
-                if all(p(a) for p, a in zip(predicates, kwarg_only[i : i + len(predicates)])):
+                if all(
+                    p(a)
+                    for p, a in zip(predicates, kwarg_only[i : i + len(predicates)])
+                ):
                     assert kwarg_only_acc is pre_tensor_options_kwarg_only
                     # Group them together as one argument
                     tensor_options = TensorOptionsArguments(
@@ -1408,6 +2169,7 @@ class Arguments:
                     continue
             kwarg_only_acc.append(kwarg_only[i])
             i += 1
+
         return Arguments(
             pre_self_positional=tuple(pre_self_positional),
             self_arg=self_arg,
@@ -1418,15 +2180,14 @@ class Arguments:
             out=tuple(out),
         )
 
-
     def __str__(self) -> str:
         all_arguments: List[str] = []
         all_arguments.extend(map(str, self.flat_positional))
         if self.flat_kwarg_only or self.out:
-            all_arguments.append('*')
+            all_arguments.append("*")
         all_arguments.extend(map(str, self.flat_kwarg_only))
         all_arguments.extend(map(str, self.out))
-        return ', '.join(all_arguments)
+        return ", ".join(all_arguments)
 
     def __post_init__(self) -> None:
         # TODO: These invariants are weirdly asymmetric?
@@ -1435,6 +2196,18 @@ class Arguments:
             assert not self.pre_self_positional
         if self.tensor_options is None:
             assert not self.post_tensor_options_kwarg_only
+
+        # We don't allow any of the following to have argument annotations,
+        # to keep things simple.
+        mutable_pre_self_positionals = [
+            a
+            for a in self.pre_self_positional
+            if a.annotation is not None and a.annotation.is_write
+        ]
+        assert (
+            len(mutable_pre_self_positionals) == 0
+        ), "mutable pre_self_positional arguments are not currently supported in the schema"
+
 
 
 # Names that validly are __iXXX__ indicating inplace operations.
@@ -1453,18 +2226,39 @@ class BaseOperatorName:
     base: str
     inplace: bool
     dunder_method: bool
+    # Note [Overload Ambiguity With Functional Variants]
+    # A handful of operators have both a "mutable" and a "functional" variant.
+    # (native_batch_norm is a good example, although this isn't the case today).
+    # For those operators, the mutable and functional variant take in the same set of
+    # arguments, but have different alias annotations.
+    # this makes it ambiguous when you try to resolve an OverloadPacket into an overload,
+    # given a set of input arguments.
+    #
+    # So instead of making the "functional" variant in this case a real overload, e.g:
+    #   native_batch_norm (mutable variant)
+    #   native_batch_norm.functional (functional variant)
+    # we make it a new base operator,
+    #   native_batch_norm_functional (functional variant)
+    #
+    # In an ideal world, we would probably invert this so the operators were:
+    #   native_batch_norm.mutable (mutable variant)
+    #   native_batch_norm (functional variant)
+    #
+    # Doing that is BC-breaking though, so we're stuck with the above modeling.
+    functional_overload: bool = False
 
     @staticmethod
-    def parse(op: str) -> 'BaseOperatorName':
-        assert op != ''
-        assert not op.endswith('_out'), \
-            "_out suffix is reserved and not permitted for operator names; " \
+    def parse(op: str) -> "BaseOperatorName":
+        assert op != ""
+        assert not op.endswith("_out"), (
+            "_out suffix is reserved and not permitted for operator names; "
             "did you mean to specify an out overload name instead?"
-        m = re.match(r'^__([^_]+)__$', op)
+        )
+        m = re.match(r"^__([^_]+)__$", op)
         if m is not None:
             dunder_method = True
             base = m.group(1)
-            if any(base == f'i{n}' for n in AUGMENTED_ASSIGNMENT_NAMES):
+            if any(base == f"i{n}" for n in AUGMENTED_ASSIGNMENT_NAMES):
                 inplace = True
                 base = base[1:]
             else:
@@ -1473,26 +2267,49 @@ class BaseOperatorName:
                 # has been historically true for dunder methods
                 # we support  (but, if we ever got, say, __int__, this would
                 # be wrong!)
-                assert base[0] != 'i'
+                assert base[0] != "i"
         else:
             dunder_method = False
             base = op
-            if base[-1] == '_':
+            if base[-1] == "_":
                 inplace = True
                 base = base[:-1]
             else:
                 inplace = False
-        r = BaseOperatorName(base=base, inplace=inplace, dunder_method=dunder_method)
-        assert str(r) == op, f'{str(r)} != {op}'
+
+        # See Note [Overload Ambiguity With Functional Variants]
+        functional_suffix = "_functional"
+        if base.endswith(functional_suffix):
+            functional_overload = True
+            base = base[: -len(functional_suffix)]
+            # This seems complicated and unnecessary, so banning dunder methods
+            # for now on ops that have a functional + mutable variant (like native_batch_norm).
+            assert not dunder_method and not inplace
+        else:
+            functional_overload = False
+
+        r = BaseOperatorName(
+            base=base,
+            inplace=inplace,
+            dunder_method=dunder_method,
+            functional_overload=functional_overload,
+        )
+        assert str(r) == op, f"{str(r)} != {op}"
         return r
 
     def __str__(self) -> str:
         if self.dunder_method:
-            i = 'i' if self.inplace else ''
-            return f'__{i}{self.base}__'
+            i = "i" if self.inplace else ""
+            return f"__{i}{self.base}__"
         else:
-            i = '_' if self.inplace else ''
-            return f'{self.base}{i}'
+            i = (
+                "_"
+                if self.inplace
+                else "_functional"
+                if self.functional_overload
+                else ""
+            )
+            return f"{self.base}{i}"
 
 # Operator name is the base operator name along with the (typically not
 # user visible) overload string.
@@ -1531,6 +2348,26 @@ class OperatorName:
             return f"{self.name}_{self.overload_name}"
         else:
             return f"{self.name}"
+
+    def remove_inplace(self) -> "OperatorName":
+        return OperatorName(
+            name=BaseOperatorName(
+                base=self.name.base,
+                inplace=False,
+                dunder_method=self.name.dunder_method,
+            ),
+            overload_name=self.overload_name,
+        )
+
+    def with_overload(self, overload: str) -> "OperatorName":
+        return OperatorName(
+            name=BaseOperatorName(
+                base=self.name.base,
+                inplace=False,
+                dunder_method=self.name.dunder_method,
+            ),
+            overload_name=overload,
+        )
 
 
 def gets_generated_out_inplace_wrapper(f: NativeFunction, g: NativeFunctionsGroup, b: BackendIndex) -> bool:
@@ -1589,3 +2426,104 @@ class Precompute:
             replace_list.append(f'{kernel_param} -> {replacements}')
 
         return replace_list
+
+def gets_generated_view_copy(f: NativeFunction) -> bool:
+    # Only aliasing (view) operators get a copy variant.
+    if not f.is_view_op:
+        return False
+    # We don't need to bother generating copy variants for CompositeImplicitAutograd ops,
+    # because we can let them decompose into base view ops.
+    if f.has_composite_implicit_autograd_kernel:
+        return False
+    # We also don't need to generate copy variants for inplace views.
+    if "inplace_view" in f.tags:
+        return False
+    return True
+
+
+# Given a NativeFunction that corresponds to a view op,
+# returns the OperatorName of the corresponding "copy" variant of the op.
+def get_view_copy_name(f: NativeFunction) -> "OperatorName":
+    # Right now, when asking for a view op's corresponding "view_copy" name
+    # we assert for sanity that the op is allowed to have a generated view_copy variant.
+    # (We can do this because "gets_generated_view_copy()" tell us which ops get a generated view_copy op).
+    # However, narrow_copy() already exists as an op directly in native_functions.yaml.
+    # I'm hardcoding narrow_copy here for now to maintain the assert,
+    # But we could also just get rid of the assert.
+    list_of_ops_with_explicit_view_copy_operators = ["narrow"]
+    if str(f.func.name) not in list_of_ops_with_explicit_view_copy_operators:
+        assert gets_generated_view_copy(f)
+
+    base_name = f"{f.func.name.name.base}_copy"
+    view_copy_name = OperatorName(
+        name=BaseOperatorName(
+            base=base_name, inplace=False, dunder_method=f.func.name.name.dunder_method
+        ),
+        overload_name=f.func.name.overload_name,
+    )
+    return view_copy_name
+
+
+@dataclass(frozen=True)
+class NativeFunctionsViewGroup:
+    view: NativeFunction
+    # Note: the {view}_copy operator is optional because we currently don't generate copy variants
+    # for all view ops. Notably, we don't generate them for CompositeImplicitAutograd views
+    # (we already get them "for free" through decomposition)
+    view_copy: Optional[NativeFunction]
+    # view_inplace ops are also optional, but every view_inplace op should have out-of-place variant.
+    view_inplace: Optional[NativeFunction]
+
+    def __post_init__(self) -> None:
+        assert self.view.is_view_op
+        if self.view_copy is None:
+            assert not gets_generated_view_copy(self.view), (
+                f"{str(self.view.func.name)} appears to be a new operator that aliases its inputs."
+                " The codegen expects you to add a corresponding operator to native_functions.yaml:"
+                f" {get_view_copy_name(self.view)!s}."
+                " See Note [view_copy NativeFunctions] for details."
+            )
+        else:
+            assert self.view_copy.func.name.name.base.endswith("_copy")
+            assert self.view.func.signature() == self.view_copy.func.signature(
+                strip_view_copy_name=True
+            )
+            assert "view_copy" in self.view_copy.tags, (
+                f"{str(self.view_copy.func.name), str(self.view.tags)} appears to be a view_copy operator."
+                " The codegen expects view_copy operators to be annotated with the 'view_copy' tag"
+                " in native_functions.yaml. See Note [view_copy NativeFunction] for details."
+            )
+        if self.view_inplace is not None:
+            assert self.view.func.signature() == self.view_inplace.func.signature()
+
+        if self.view.has_composite_implicit_autograd_kernel:
+            if self.view_inplace is not None:
+                assert self.view_inplace.has_composite_implicit_autograd_kernel, (
+                    f"{str(self.view.func.name)} and {str(self.view_inplace.func.name)} must either"
+                    " both have CompositeImplicitAutograd kernels, or both not have composite kernels."
+                )
+        if self.view.has_composite_implicit_autograd_nested_tensor_kernel:
+            if self.view_inplace is not None:
+                assert (
+                    self.view_inplace.has_composite_implicit_autograd_nested_tensor_kernel
+                ), (
+                    f"{str(self.view.func.name)} and {str(self.view_inplace.func.name)} must either"
+                    " both have CompositeImplicitAutogradNestedTensor kernels, or both not have composite kernels."
+                )
+
+    def functions(self, *, include_copy: bool = True) -> Iterator[NativeFunction]:
+        yield self.view
+        if self.view_inplace is not None:
+            yield self.view_inplace
+        if self.view_copy is not None and include_copy:
+            yield self.view_copy
+
+    @property
+    def root_name(self) -> str:
+        return self.view.root_name
+
+    @property
+    def composite(self) -> bool:
+        # We currently assert that the "group" is consistent.
+        # If the view op is composite, then its view_inplace op is too.
+        return self.view.has_composite_implicit_autograd_kernel
