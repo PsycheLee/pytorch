@@ -23,7 +23,8 @@ class ReplayGraph(torch_npu._C._NPUReplayGraphBase):
 
     def __generate_replay_graph(self, inputs: list, assigned_outputs: list,
                               returnable_outputs: list, retain_inner_outputs: bool=False):
-        super(ReplayGraph, self).generate_replay_graph(inputs, assigned_outputs, returnable_outputs, retain_inner_outputs)
+        super(ReplayGraph, self).generate_replay_graph(inputs, assigned_outputs,
+                                                       returnable_outputs, retain_inner_outputs)
 
     def __replay(self, inputs: list, assigned_outputs: list) -> tuple:
         return super(ReplayGraph, self).replay(inputs, assigned_outputs)

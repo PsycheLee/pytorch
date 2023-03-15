@@ -726,9 +726,11 @@ class NativeFunction:
                 cpp_no_default_args=cpp_no_default_args,
                 is_abstract=is_abstract,
                 has_composite_implicit_autograd_kernel=has_composite_implicit_autograd_kernel,
-                has_composite_implicit_autograd_nested_tensor_kernel=has_composite_implicit_autograd_nested_tensor_kernel,
+                has_composite_implicit_autograd_nested_tensor_kernel= \
+                    has_composite_implicit_autograd_nested_tensor_kernel,
                 has_composite_explicit_autograd_kernel=has_composite_explicit_autograd_kernel,
-                has_composite_explicit_autograd_non_functional_kernel=has_composite_explicit_autograd_non_functional_kernel,
+                has_composite_explicit_autograd_non_functional_kernel= \
+                    has_composite_explicit_autograd_non_functional_kernel,
                 tags=tags,
                 namespace=namespace,
                 bscpp_op=bscpp_op
@@ -1064,7 +1066,8 @@ class BackendMetadata:
 @dataclass(frozen=True)
 class BackendIndex:
     dispatch_key: DispatchKey
-    # Mainly important for structured kernels, this determines which variant in the operator group is used to implement the others.
+    # Mainly important for structured kernels, this determines which variant
+    # in the operator group is used to implement the others.
     # All in-tree ops use out kernels, while XLA uses functional kernels.
     use_out_as_primary: bool
     # Whether the backend requires a device guard, and device checks.
@@ -1225,7 +1228,8 @@ class FunctionSchema:
         for a in self.arguments.post_self_positional_mutable:
             assert not any(
                 a.annotation == r.annotation for r in self.returns
-            ), f"If you have a schema with mutable positional args, we expect them to not be returned. schema: {str(self)}"
+            ), f"If you have a schema with mutable positional args," \
+               f"we expect them to not be returned. schema: {str(self)}"
         # Invariant: we expect out arguments to appear as keyword arguments in the schema.
         # This means that all mutable returns should be aliased to a keyword argument
         # (except for "self", which we explicitly don't treat as an out argument because of its use in methods)
@@ -1261,7 +1265,8 @@ class FunctionSchema:
             # And method chaining is only really useful if the thing you're returning is a plain Tensor.
             # So ideally, we'd enforce that out= ops with a single plain mutable tensor should return the tensor,
             # and all other types of out= op schemas should return void.
-            # There are a bunch of existing out= ops that return tuples of tensors though, so we're stuck with allowing that.
+            # There are a bunch of existing out= ops that return tuples of tensors though,
+            # so we're stuck with allowing that.
             if any(a.type != BaseType(BaseTy.Tensor) for a in self.arguments.out):
                 assert (
                     len(self.returns) == 0
@@ -1280,25 +1285,6 @@ class FunctionSchema:
                     self.returns
                 ), "Must return as many arguments as there are out arguments, or no return at all"
 
-        # if self.name.name.inplace:
-        #     self_a = self.arguments.self_arg
-        #     assert (
-        #         self_a
-        #         and self_a.argument.annotation
-        #         and self_a.argument.annotation.is_write
-        #     )
-        #     if self_a.argument.type == BaseType(BaseTy.Tensor):
-        #         # All inplace ops with an ordinary `Tensor self` argument should return self,
-        #         # to allow for method chaining.
-        #         assert (
-        #             len(self.returns) == 1
-        #             and self.returns[0].annotation == self_a.argument.annotation
-        #         )
-        #     else:
-        #         # You can't method chain on non-tensor self arguments though (like a List[Tensor])
-        #         # so in all other cases we expect the return type to be none.
-        #         assert len(self.returns) == 0
-
         if self.arguments.tensor_options is not None:
             assert self.kind() == SchemaKind.functional, (
                 "Found an operator that is not functional or out varuabt, but has tensor options arguments."
@@ -1316,8 +1302,6 @@ class FunctionSchema:
         return "functional" in self.name.overload_name
 
     def is_out_fn(self) -> bool:
-        # Note [is_out_fn]
-        #
         # out functions are the variants which take an explicit out= argument
         # to populate into.  We need to know if a schema corresponds to an
         # out function for several reasons:
@@ -1378,7 +1362,8 @@ class FunctionSchema:
         elif is_out:
             assert (
                 not is_scratch
-            ), "We should not categorize a scratch op as an out variant. Check if the order of if statements are expected!"
+            ), "We should not categorize a scratch op as an out variant."
+               "Check if the order of if statements are expected!"
             return SchemaKind.out
         elif is_mutable:
             return SchemaKind.mutable
@@ -1443,13 +1428,26 @@ class FunctionSchema:
                 Example of a mutable op before and after:
 
                 f.func (Mutable operator):
-        _fused_moving_avg_obs_fq_helper(Tensor self, Tensor observer_on, Tensor fake_quant_on, Tensor(a!) running_min, Tensor(b!) running_max, Tensor(c!) scale, Tensor(d!) zero_point, float averaging_const, int quant_min, int quant_max, int ch_axis, bool per_row_fake_quant=False, bool symmetric_quant=False) -> (Tensor output, Tensor mask)  # noqa: B950
+        _fused_moving_avg_obs_fq_helper(Tensor self, Tensor observer_on, Tensor fake_quant_on,
+                                        Tensor(a!) running_min, Tensor(b!) running_max, Tensor(c!) scale,
+                                        Tensor(d!) zero_point, float averaging_const, int quant_min,
+                                        int quant_max, int ch_axis, bool per_row_fake_quant=False,
+                                        bool symmetric_quant=False) -> (Tensor output, Tensor mask)  # noqa: B950
 
                 f.func (Corresponding functional operator):
-        _fused_moving_avg_obs_fq_helper.functional(Tensor self, Tensor observer_on, Tensor fake_quant_on, Tensor running_min, Tensor running_max, Tensor scale, Tensor zero_point, float averaging_const, int quant_min, int quant_max, int ch_axis, bool per_row_fake_quant=False, bool symmetric_quant=False) -> (Tensor output, Tensor mask, Tensor running_min_out, Tensor running_max_out, Tensor scale_out, Tensor zero_point_out)  # noqa: B950
+        _fused_moving_avg_obs_fq_helper.functional(Tensor self, Tensor observer_on, Tensor fake_quant_on,
+                                                   Tensor running_min, Tensor running_max, Tensor scale,
+                                                   Tensor zero_point, float averaging_const, int quant_min,
+                                                   int quant_max, int ch_axis, bool per_row_fake_quant=False,
+                                                   bool symmetric_quant=False) -> (Tensor output, Tensor mask,
+                                                   Tensor running_min_out, Tensor running_max_out, Tensor scale_out, 
+                                                   Tensor zero_point_out)  # noqa: B950
 
                 f.func.signature() output:
-        _fused_moving_avg_obs_fq_helper(Tensor self, Tensor observer_on, Tensor fake_quant_on, Tensor running_min, Tensor running_max, Tensor scale, Tensor zero_point, float averaging_const, int quant_min, int quant_max, int ch_axis, bool per_row_fake_quant=False, bool symmetric_quant=False) -> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor)  # noqa: B950
+        _fused_moving_avg_obs_fq_helper(Tensor self, Tensor observer_on, Tensor fake_quant_on, Tensor running_min,
+                                        Tensor running_max, Tensor scale, Tensor zero_point, float averaging_const,
+                                        int quant_min, int quant_max, int ch_axis, bool per_row_fake_quant=False,
+                                        bool symmetric_quant=False) -> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor)  # noqa: B950
         """
 
         def strip_ret_annotation(r: Return) -> Return:

@@ -164,22 +164,12 @@ def ufunctor_arguments(
     assert scalar_tensor_idx is None
     return UfunctorBindings(ctor=ctor, apply=apply)
 
-
-# ufuncs are the inner loop template functions that you wrote in ufunc/add.h
-# which do the actual computation in question.  E.g.,
-#
-# template <typename T>
-# C10_HOST_DEVICE T add(T self, T other, T alpha) __ubsan_ignore_undefined__ {
-#   return self + alpha * other;
-# }
-#
 # In this file, we refer to T as compute_t which is bound by caller
 def ufunc_arguments(g: NativeFunctionsGroup, *, compute_t: CType) -> List[Binding]:
     return [
         ufunc_argument(a, compute_t=compute_t)
         for a in g.functional.func.arguments.flat_non_out
     ]
-
 
 # Stubs are the DispatchStub trampolines that CPU kernels use to get to their
 # vectorized versions.  E.g.,
