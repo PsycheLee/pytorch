@@ -1362,8 +1362,7 @@ class FunctionSchema:
         elif is_out:
             assert (
                 not is_scratch
-            ), "We should not categorize a scratch op as an out variant."
-               "Check if the order of if statements are expected!"
+            ), "We should not categorize a scratch op as an out variant. Check if the order of if statements are expected!"
             return SchemaKind.out
         elif is_mutable:
             return SchemaKind.mutable
