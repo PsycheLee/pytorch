@@ -326,8 +326,8 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::_native_batch_norm
     const at::Tensor& self,
     const c10::optional<at::Tensor>& weight_opt,
     const c10::optional<at::Tensor>& bias_opt,
-    const at::Tensor& running_mean_opt,
-    const at::Tensor& running_var_opt,
+    at::Tensor& running_mean_opt,
+    at::Tensor& running_var_opt,
     bool train,
     double momentum,
     double eps) {
