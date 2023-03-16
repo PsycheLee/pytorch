@@ -23,7 +23,6 @@ namespace at_npu {
         const at::Scalar &min,
         const at::Scalar &max,
         at::Tensor &result) {
-
       if (bins <= 0) {
         AT_ERROR("bins must be > 0.");
       }
@@ -53,7 +52,6 @@ namespace at_npu {
         const at::Scalar &min,
         const at::Scalar &max,
         at::Tensor &result) {
-
       c10::SmallVector<int64_t, SIZE> output_size;
       output_size = {bins};
 
@@ -76,7 +74,6 @@ namespace at_npu {
         int64_t bins,
         const at::Scalar &min,
         const at::Scalar &max) {
-
       at::Tensor result = OpPreparation::ApplyTensor(self, {bins});
       histc_out_nocheck(self, bins, min, max, result);
       return result;
