@@ -548,7 +548,7 @@ class TestMin(TestCase):
         for item in shape_format:
             cpuinput1, npuinput1 = create_common_tensor(item[0], -10, 10)
             cpuinput2, npuinput2 = create_common_tensor(item[1], 0, 10)
-            cpu_outp    ut, npu_output = create_common_tensor(item[0], 0, 10)
+            cpu_output, npu_output = create_common_tensor(item[0], 0, 10)
             cpu_output = self.cpu_op_exec_minimum(cpuinput1, cpuinput2)
             npu_output = self.npu_op_exec_minimum(npuinput1, npuinput2)
             self.assertRtolEqual(cpu_output, npu_output)
@@ -565,8 +565,8 @@ class TestMin(TestCase):
             cpuinput2, npuinput2 = create_common_tensor(item[1], 0, 10)
             cpu_output, npu_output = create_common_tensor(item[0], 0, 10)
             cpu_result, npu_result = create_common_tensor(item[0], 0, 10)
-            cpu_result = self.cpu_op_other_exec_out_minimum(cpuinput1, cpuinput2, out = cpu_output)
-            npu_result = self.npu_op_other_exec_out_minimum(npuinput1, npuinput2, out = npu_output)
+            cpu_result = self.cpu_op_other_exec_out_minimum(cpuinput1, cpuinput2, out=cpu_output)
+            npu_result = self.npu_op_other_exec_out_minimum(npuinput1, npuinput2, out=npu_output)
             self.assertRtolEqual(cpu_output, npu_output)
 
     def test_minimum_result_out_int(self):
