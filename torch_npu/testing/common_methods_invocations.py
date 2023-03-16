@@ -1047,7 +1047,7 @@ op_db: List[OpInfo] = [
         'min',
         aliases=('minimum',),
         dtypes=_dispatch_dtypes((torch.float32, )),
-        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
+        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32, torch.uint8, torch.int32)),
         supports_out=False,
         formats=(0, 3, 4, 29),
     ),
