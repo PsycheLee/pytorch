@@ -184,11 +184,17 @@ PyObject * THNPModule_getCurrentStream_wrap(
   int64_t device = THPUtils_unpackLong(device_index);
   auto stream = c10_npu::getCurrentNPUStream(device);
 
-  py::dict result;
-  result["stream_id"] = static_cast<int64_t>(stream.id());
-  result["device_index"] = static_cast<int64_t>(stream.device_index());
-  result["device_type"] = static_cast<int64_t>(stream.device_type());
-  return result.release().ptr();
+  PyTuple_SetItem(
+      output_tuple, 0, THPUtils_packInt64(static_cast<int64_t>(stream.id())));
+  PyTuple_SetItem(
+      output_tuple,
+      1,
+      THPUtils_packInt64(static_cast<int64_t>(stream.device_index())));
+  PyTuple_SetItem(
+      output_tuple,
+      2,
+      THPUtils_packInt64(static_cast<int64_t>(stream.device_type())));
+  return output_tuple;
   END_HANDLE_TH_ERRORS
 }
 
@@ -198,11 +204,17 @@ PyObject * THNPModule_getDefaultStream_wrap(PyObject *self /* unused */, PyObjec
   int64_t device = THPUtils_unpackLong(device_index);
   auto stream = c10_npu::getDefaultNPUStream(device);
 
-  py::dict result;
-  result["stream_id"] = static_cast<int64_t>(stream.id());
-  result["device_index"] = static_cast<int64_t>(stream.device_index());
-  result["device_type"] = static_cast<int64_t>(stream.device_type());
-  return result.release().ptr();
+  PyTuple_SetItem(
+      output_tuple, 0, THPUtils_packInt64(static_cast<int64_t>(stream.id())));
+  PyTuple_SetItem(
+      output_tuple,
+      1,
+      THPUtils_packInt64(static_cast<int64_t>(stream.device_index())));
+  PyTuple_SetItem(
+      output_tuple,
+      2,
+      THPUtils_packInt64(static_cast<int64_t>(stream.device_type())));
+  return output_tuple;
   END_HANDLE_TH_ERRORS
 }
 
@@ -229,7 +241,7 @@ PyObject* THNPModule_setStream_wrap(
   }
 
   auto stream = c10_npu::NPUStream::unpack3(
-      stream_id, device_index, device_type);
+      stream_id, device_index, static_cast<c10::DeviceType>(device_type));
 
   int device;
   C10_NPU_CHECK(aclrtGetDevice(&device));

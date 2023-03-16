@@ -72,7 +72,7 @@ static PyObject * THNPStream_pynew(
   c10_npu::NPUStream stream =
     (stream_id || device_index || device_type) ?
     c10_npu::NPUStream::unpack3(
-        stream_id, device_index, device_type) :
+        stream_id, device_index, static_cast<c10::DeviceType>(device_type)) :
     c10_npu::getNPUStreamFromPool();
 
   THNPStream* self = (THNPStream *)ptr.get();
@@ -102,18 +102,6 @@ static PyObject * THNPStream_get_npu_stream(THNPStream *self, void *unused) {
   END_HANDLE_TH_ERRORS
 }
 
-static PyObject * THNPStream_get_stream_data(THNPStream *self, void *unused) {
-  HANDLE_TH_ERRORS
-  PyObject * result = PyDict_New();
-  PyObject * device_type = PyLong_FromLongLong(static_cast<int64_t>(self->npu_stream.device_type()));
-  PyObject * device_index = PyLong_FromLongLong(static_cast<int64_t>(self->npu_stream.device_index()));
-  PyObject * stream_id = PyLong_FromLongLong(self->npu_stream.id());
-  PyDict_SetItemString(result, "device_type", device_type);
-  PyDict_SetItemString(result, "device_index", device_index);
-  PyDict_SetItemString(result, "stream_id", stream_id);
-  return result;
-  END_HANDLE_TH_ERRORS
-}
 
 static PyObject * THNPStream_get_priority(THNPStream *self, void *unused) {
   std::cout<<__FILE__<<":"<<__LINE__<<":not support\r\n";
@@ -157,13 +145,17 @@ static PyObject * THNPStream_eq(THNPStream *self, THNPStream *other) {
   END_HANDLE_TH_ERRORS
 }
 
-static struct PyMemberDef THNPStream_members[] = {{nullptr}};
+static struct PyMemberDef THNPStream_members[] = {
+  {(char*)"stream_id", T_ULONGLONG, offsetoff(THNPStream, stream_id), READONLY, nullptr},
+  {(char*)"device_type", T_ULONGLONG, offsetoff(THNPStream, device_type), READONLY, nullptr},
+  {(char*)"device_index", T_ULONGLONG, offsetoff(THNPStream, device_index), READONLY, nullptr},
+  {nullptr}
+  };
 
 static struct PyGetSetDef THNPStream_properties[] = {
   {"device", (getter)THNPStream_get_device, nullptr, nullptr, nullptr},
   {"npu_stream", (getter)THNPStream_get_npu_stream, nullptr, nullptr, nullptr},
   {"priority", (getter)THNPStream_get_priority, nullptr, nullptr, nullptr},
-  {"stream_data", (getter)THNPStream_get_stream_data, nullptr, nullptr, nullptr},
   {nullptr}
 };
 
@@ -220,6 +212,8 @@ PyTypeObject THNPStreamType = {
 
 void THNPStream_init(PyObject *module)
 {
+  Py_INCREF(THPStreamClass);
+  THNPStreamType.tp_base = THPStreamClass;
   THNPStreamClass = (PyObject*)&THNPStreamType;
   if (PyType_Ready(&THNPStreamType) < 0) {
     throw python_error();
