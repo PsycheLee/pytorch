@@ -32,6 +32,28 @@ class TestMin(TestCase):
         output = output.numpy()
         return output
 
+    def cpu_op_exec_minimum(self, input1, input2):
+        output = torch.minimum(input1, input2)
+        output = output.numpy()
+        return output
+
+    def npu_op_exec_minimum(self, input1, input2):
+        output = torch.minimum(input1, input2)
+        output = output.to("cpu")
+        output = output.numpy()
+        return output
+
+    def cpu_op_other_exec_out_minimum(self, input1, input2, out):
+        torch.minimum(input1, input2, out=out)
+        output = out.numpy()
+        return output
+
+    def npu_op_other_exec_out_minimum(self, input1, input2, out):
+        torch.minimum(input1, input2, out=out)
+        output = out.to("cpu")
+        output = output.numpy()
+        return output
+
     def cpu_op_other_exec(self, input1, input2):
         output = torch.min(input1, input2)
         output = output.numpy()
