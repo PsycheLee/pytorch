@@ -56,14 +56,14 @@ at::Tensor& NPUNativeFunctions::_log_softmax_backward_data_out(
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::_log_softmax_backward_data(
+at::Tensor NPUNativeFunctions::_log_softmax_backward_data(
     const at::Tensor& grad_output,
     const at::Tensor& output,
     int64_t dim,
     c10::ScalarType input_dtype) {
   c10::SmallVector<int64_t, N> dimList = {dim};
   at::Tensor grad_input = OpPreparation::ApplyTensor(grad_output);
-  
+
   OpCommand cmd;
   cmd.Name("LogSoftmaxGrad")
       .Input(grad_output)
