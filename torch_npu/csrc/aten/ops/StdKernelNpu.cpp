@@ -155,7 +155,7 @@ at::Tensor NPUNativeFunctions::std(
     at::OptionalIntArrayRef dim,
     c10::optional<int64_t> correction, 
     bool keepdim) {
-      return NPUNativeFunctions::std(self, dims, correction.value() > 0, keepdim);
+      return NPUNativeFunctions::std(self, dim, correction.value() > 0, keepdim);
     }
 } // namespace native
 } // namespace at_npu
