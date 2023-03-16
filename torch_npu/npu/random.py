@@ -27,7 +27,7 @@ __all__ = ['get_rng_state', 'set_rng_state',
            'seed', 'seed_all', 'initial_seed']
 
 
-def get_rng_state(device='npu'):
+def get_rng_state(device='xla'):
     r"""Returns the random number generator state of the specified NPU as a ByteTensor.
 
     Args:
