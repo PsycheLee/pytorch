@@ -201,7 +201,7 @@ def ddp_forward(self, *inputs, **kwargs):
             # Notify joined ranks whether they should sync in backwards pass or not.
             self._check_global_requires_backward_grad_sync(is_joined_rank=False)
 
-        output = self.module(*inputs, **kwargs)
+        output = self._run_ddp_forward(*inputs, **kwargs)
 
         # sync params according to location (before/after forward) user
         # specified as part of hook, if hook was specified.
@@ -388,7 +388,7 @@ def DDPJoinHook__init__(self, ddp, divide_by_initial_world_size):
 
 
 def ddp_ddp_init_helper(
-    self, parameters, expect_sparse_gradient, param_to_name_mapping):
+    self, parameters, expect_sparse_gradient, param_to_name_mapping, static_graph=None):
     """
     Initialization helper function that does the following:
     (1) bucketing the parameters for reductions
