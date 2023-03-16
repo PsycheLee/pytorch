@@ -140,7 +140,8 @@ namespace at_npu
       // executing the NPU operator
       int64_t input_number = 0;
       OpCommand cmd;
-      cmd.Name("ConcatD");
+      cmd.Name("Concat")
+          .Input(at::Scalar(dim), at::kLong);
 
       // In graph mode, if all of input tensors are null numel,
       // these null tensors should be passed to ConcatD as inputs.
@@ -165,10 +166,9 @@ namespace at_npu
         }
       }
 
-      cmd.DynamicInputReg(concat_func<ge::op::ConcatD>, {{input_number, 0}})
+      cmd.DynamicInputReg(concat_func<ge::op::Concat>, {{input_number, 1}})
           .Output(result)
           .Attr("N", input_number)
-          .Attr("concat_dim", dim)
           .Run();
 
       return result;

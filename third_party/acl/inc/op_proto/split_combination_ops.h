@@ -56,13 +56,15 @@ REG_OP(Pack)
 *@brief Concatenates tensors along one dimension . \n
 
 *@par Inputs:
-* One input:
-*x:Dynamic input. An NC1HWC0 or ND Tensor.
-*Must be one of the following types: float16, float32, int32, int8, int16, int64, uint8, uint16, uint32, uint64
+* Two inputs, including:
+*@li x: Dynamic input.A ND Tensor.
+*Must be one of the following types: float16, float32, double, int32,
+*     uint8, int16, int8, complex64, int64, qint8, quint8, qint32, uint16,
+*     complex128, uint32, uint64, qint16, quint16.
+*@li concat_dim: An int32, or int64. Specifies the dimension along which to concatenate . \n
 
 *@par Attributes:
-*@li concat_dim: A required int8, int16, int32, or int64. Specifies the dimension along which to concatenate. No default value.
-*@li N:  An optional int8, int16, int32, or int64. Specifies the number of elements in "x". No default value . \n
+*N: An optional int8, int16, int32, or int64. Specifies the number of elements in "x" . \n
 
 *@par Outputs:
 *y: A Tensor. Has the same type and format as "x" . \n
@@ -73,14 +75,12 @@ REG_OP(Pack)
 
 *@par Third-party framework compatibility
 * Compatible with the TensorFlow operator Concat.
-*@par Restrictions:
-*Warning: THIS FUNCTION IS DEPRECATED. Please use Concat instead.
 */
-REG_OP(ConcatD)
-    .DYNAMIC_INPUT(x, TensorType({DT_FLOAT,DT_FLOAT16,DT_INT8,DT_INT16,DT_INT32,DT_INT64,DT_UINT8,DT_UINT16,DT_UINT32,DT_UINT64}))
-    .OUTPUT(y, TensorType({DT_FLOAT,DT_FLOAT16,DT_INT8,DT_INT16,DT_INT32,DT_INT64,DT_UINT8,DT_UINT16,DT_UINT32,DT_UINT64}))
-    .REQUIRED_ATTR(concat_dim, Int)
+REG_OP(Concat)
+    .INPUT(concat_dim, TensorType::IndexNumberType())
+    .DYNAMIC_INPUT(x, TensorType::BasicType())
+    .OUTPUT(y, TensorType::BasicType())
     .ATTR(N, Int, 1)
-    .OP_END_FACTORY_REG(ConcatD)
+    .OP_END_FACTORY_REG(Concat)
 } // namespace ge
 #endif  // OPS_BUILT_IN_OP_PROTO_INC_SPLIT_COMBINATION_OPS_H_
