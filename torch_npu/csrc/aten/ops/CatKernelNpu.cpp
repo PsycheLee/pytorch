@@ -141,7 +141,7 @@ namespace at_npu
       int64_t input_number = 0;
       OpCommand cmd;
       cmd.Name("Concat")
-          .Input(at::Scalar(dim), at::kLong);
+          .Input(at::Scalar(dim), at::kInt);
 
       // In graph mode, if all of input tensors are null numel,
       // these null tensors should be passed to ConcatD as inputs.
