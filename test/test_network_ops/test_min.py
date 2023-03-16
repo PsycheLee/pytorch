@@ -508,6 +508,99 @@ class TestMin(TestCase):
                         ]
         self.amin_result(shape_format)
 
+    def test_minimum_result_float(self):
+        shape_format = [
+            [[np.float32, 2, [3]], [np.float64, 2, [3 ]]],
+            [[np.float32, 2, [3, 4]], [np.float64, 2, [3, 4]]],
+            [[np.float32, 2, [3, 4, 5]], [np.float64, 2, [3, 4, 5]]],
+            [[np.float32, 2, [3, 4, 5, 6]], [np.float64, 2, [3, 4, 5, 6]]],
+        ]
+        for item in shape_format:
+            cpuinput1, npuinput1 = create_common_tensor(item[0], -10, 10)
+            cpuinput2, npuinput2 = create_common_tensor(item[1], 0, 10)
+            cpu_output, npu_output = create_common_tensor(item[1], 0, 10)
+            cpu_output = self.cpu_op_exec_minimum(cpuinput1, cpuinput2)
+            npu_output = self.npu_op_exec_minimum(npuinput1, npuinput2)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+
+    def test_minimum_result_int(self):
+        shape_format = [
+            [[np.int32, 2, [3]], [np.int64, 2, [3 ]]],
+            [[np.int32, 2, [3, 4]], [np.int64, 2, [3, 4]]],
+            [[np.int32, 2, [3, 4, 5]], [np.int64, 2, [3, 4, 5]]],
+            [[np.int32, 2, [3, 4, 5, 6]], [np.int64, 2, [3, 4, 5, 6]]],
+        ]    
+        for item in shape_format:
+            cpuinput1, npuinput1 = create_common_tensor(item[0], -10, 10)
+            cpuinput2, npuinput2 = create_common_tensor(item[1], 0, 10)
+            cpu_output, npu_output = create_common_tensor(item[1], 0, 10)
+            cpu_output = self.cpu_op_exec_minimum(cpuinput1, cpuinput2)
+            npu_output = self.npu_op_exec_minimum(npuinput1, npuinput2)
+            self.assertRtolEqual(cpu_output, npu_output)
+    def test_minimum_result_float_int(self):
+        shape_format = [
+            [[np.int32, 2, [3]], [np.float64, 2, [3 ]]],
+            [[np.int32, 2, [3, 4]], [np.float64, 2, [3, 4]]],
+            [[np.int32, 2, [3, 4, 5]], [np.float64, 2, [3, 4, 5]]],
+            [[np.int32, 2, [3, 4, 5, 6]], [np.float64, 2, [3, 4, 5, 6]]],
+        ]
+        for item in shape_format:
+            cpuinput1, npuinput1 = create_common_tensor(item[0], -10, 10)
+            cpuinput2, npuinput2 = create_common_tensor(item[1], 0, 10)
+            cpu_outp    ut, npu_output = create_common_tensor(item[0], 0, 10)
+            cpu_output = self.cpu_op_exec_minimum(cpuinput1, cpuinput2)
+            npu_output = self.npu_op_exec_minimum(npuinput1, npuinput2)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_minimum_result_out_float(self):
+        shape_format = [
+            [[np.float32, 2, [3]], [np.float64, 2, [3 ]]],
+            [[np.float32, 2, [3, 4]], [np.float64, 2, [3, 4]]],
+            [[np.float32, 2, [3, 4, 5]], [np.float64, 2, [3, 4, 5]]],
+            [[np.float32, 2, [3, 4, 5, 6]], [np.float64, 2, [3, 4, 5, 6]]],
+        ]
+        for item in shape_format:
+            cpuinput1, npuinput1 = create_common_tensor(item[0], -10, 10)
+            cpuinput2, npuinput2 = create_common_tensor(item[1], 0, 10)
+            cpu_output, npu_output = create_common_tensor(item[0], 0, 10)
+            cpu_result, npu_result = create_common_tensor(item[0], 0, 10)
+            cpu_result = self.cpu_op_other_exec_out_minimum(cpuinput1, cpuinput2, out = cpu_output)
+            npu_result = self.npu_op_other_exec_out_minimum(npuinput1, npuinput2, out = npu_output)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_minimum_result_out_int(self):
+        shape_format = [
+            [[np.int32, 2, [3]], [np.int64, 2, [3 ]]],
+            [[np.int32, 2, [3, 4]], [np.int64, 2, [3, 4]]],
+            [[np.int32, 2, [3, 4, 5]], [np.int64, 2, [3, 4, 5]]],
+            [[np.int32, 2, [3, 4, 5, 6]], [np.int64, 2, [3, 4, 5, 6]]],
+        ]    
+        for item in shape_format:
+            cpuinput1, npuinput1 = create_common_tensor(item[0], -10, 10)
+            cpuinput2, npuinput2 = create_common_tensor(item[1], 0, 10)
+            cpu_output, npu_output = create_common_tensor(item[1], 0, 10)
+            cpu_result, npu_result = create_common_tensor(item[1], 0, 10)
+            cpu_result = self.cpu_op_other_exec_out_minimum(cpuinput1, cpuinput2, out=cpu_output)
+            npu_result = self.npu_op_other_exec_out_minimum(npuinput1, npuinput2, out=npu_output)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_minimum_result_out_float_int(self):
+        shape_format = [
+            [[np.int32, 2, [3]], [np.float64, 2, [3 ]]],
+            [[np.int32, 2, [3, 4]], [np.float64, 2, [3, 4]]],
+            [[np.int32, 2, [3, 4, 5]], [np.float64, 2, [3, 4, 5]]],
+            [[np.int32, 2, [3, 4, 5, 6]], [np.float64, 2, [3, 4, 5, 6]]],
+        ]
+        for item in shape_format:
+            cpuinput1, npuinput1 = create_common_tensor(item[0], -10, 10)
+            cpuinput2, npuinput2 = create_common_tensor(item[1], 0, 10)
+            cpu_output, npu_output = create_common_tensor(item[1], 0, 10)
+            cpu_result, npu_result = create_common_tensor(item[1], 0, 10)
+            cpu_result = self.cpu_op_other_exec_out_minimum(cpuinput1, cpuinput2, out=cpu_output)
+            npu_result = self.npu_op_other_exec_out_minimum(npuinput1, npuinput2, out=npu_output)
+            self.assertRtolEqual(cpu_output, npu_output)
+
 
 if __name__ == "__main__":
     run_tests()
