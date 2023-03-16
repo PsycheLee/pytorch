@@ -149,5 +149,13 @@ at::Tensor NPUNativeFunctions::std(
     bool keepdim) {
   return NPUNativeFunctions::std(self, dimnames_to_positions(self, dim), unbiased, keepdim);
 }
+
+at::Tensor NPUNativeFunctions::std(
+    const at::Tensor & self, 
+    at::OptionalIntArrayRef dim,
+    c10::optional<int64_t> correction, 
+    bool keepdim) {
+      return NPUNativeFunctions::std(self, dims, correction.value() > 0, keepdim);
+    }
 } // namespace native
 } // namespace at_npu
