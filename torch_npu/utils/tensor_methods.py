@@ -61,12 +61,12 @@ def npu_confusion_transpose(self, perm, shape, transpose_first):
     return torch_npu.npu_confusion_transpose(self, perm, shape, transpose_first)
 
 
-@torch_device_guard
+# @torch_device_guard
 def _npu(self, *args, **kwargs):
     return torch_npu._C.npu(self, *args, **kwargs)
 
 
-@property
+# @property
 def _is_npu(self):
     return torch_npu._C.is_npu(self)
 
@@ -75,7 +75,7 @@ def _type(self, *args, **kwargs):
     return torch_npu._C.type(self, *args, **kwargs)
 
 
-@torch_device_guard
+# @torch_device_guard
 def _to(self, *args, **kwargs):
     return torch_npu._C.to(self, *args, **kwargs)
 
