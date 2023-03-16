@@ -141,6 +141,10 @@ at::Tensor NPUNativeFunctions::minimum(const at::Tensor& self, const at::Tensor&
 }
 
 at::Tensor& NPUNativeFunctions::minimum_out(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
+  auto result_type = at::result_type(self, other);
+  if (result.isIntegral(false)) {
+    TORCH_CHECK(!isFloatingType(result_type), "result type ", result_type, "can't be cast to the desired output type", result.scalar_type());
+  }
   at::Tensor self_copy = (self.scalar_type() != result.scalar_type()) ?
       NPUNativeFunctions::npu_dtype_cast(self, result.scalar_type()) : self;
   at::Tensor other_copy = (other.scalar_type() != result.scalar_type()) ?
