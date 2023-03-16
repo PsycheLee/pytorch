@@ -872,9 +872,30 @@ namespace at_npu
       return result.reshape({2, triu_size});
     }
 
+   at::Tensor NPUNativeFunctions::new_empty_strided(
+    const at::Tensor & self,
+    c10::SymIntArrayRef size,
+    c10::SymIntArrayRef stride,
+    c10::optional<at::ScalarType> dtype,
+    c10::optional<at::Layout> layout,
+    c10::optional<at::Device> device,
+    c10::optional<bool> pin_memory
+   ) {
+    return at::native::new_empty_strided_symint(self, size, stride, dtype, layout, device, pin_memory);
+   }
+
+  at::Tensor NPUNativeFunctions::select_backward(
+    const at::Tensor& grad_output,
+    c10::SymIntArrayRef input_sizes,
+    int64_t dim,
+    c10::SymInt index) {
+      return at::native::select_backward_symint(grad_output, input_sizes, dim, index);
+    }
+
+
   void NPUNativeFunctions::record_stream(at::Tensor & self, at::Stream s) {
     struct c10::StreamData3 data = s.pack3();
-    c10_npu::NPUCachingAllocator::readStream(self.storage().data_ptr(),
+    c10_npu::NPUCachingAllocator::recordStream(self.storage().data_ptr(),
         c10_npu::NPUStream::unpack3(data.stream_id, data.device_index, data.device_type));
   }
 

@@ -74,7 +74,7 @@ def _isinstance(obj, class_or_tuple):
             return builtin_isinstance(obj, class_tuple + (torch._C.device, torch_npu._C.device))
         raise e
 
-builtins.isinstance = _isinstance
+# builtins.isinstance = _isinstance
 
 
 __all__ = []
@@ -85,7 +85,7 @@ for name in dir(torch_npu._C._VariableFunctions):
         continue
     globals()[name] = getattr(torch_npu._C._VariableFunctions, name)
     __all__.append(name)
-    setattr(torch, name, getattr(torch_npu._C._VariableFunctions, name))
+    # setattr(torch, name, getattr(torch_npu._C._VariableFunctions, name))
 
 all_monkey_patches = [
     ["npu", torch_npu.npu],
@@ -141,7 +141,7 @@ def apply_class_patches():
     add_storage_methods()
     apply_module_patch()
     add_tensor_methods()
-    add_torch_funcs()
+    # add_torch_funcs()
     add_str_methods()
     add_dataloader_method()
     wrap_dtype_for_hccl()

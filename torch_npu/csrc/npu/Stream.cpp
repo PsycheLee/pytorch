@@ -146,9 +146,9 @@ static PyObject * THNPStream_eq(THNPStream *self, THNPStream *other) {
 }
 
 static struct PyMemberDef THNPStream_members[] = {
-  {(char*)"stream_id", T_ULONGLONG, offsetoff(THNPStream, stream_id), READONLY, nullptr},
-  {(char*)"device_type", T_ULONGLONG, offsetoff(THNPStream, device_type), READONLY, nullptr},
-  {(char*)"device_index", T_ULONGLONG, offsetoff(THNPStream, device_index), READONLY, nullptr},
+  {(char*)"stream_id", T_ULONGLONG, offsetof(THNPStream, stream_id), READONLY, nullptr},
+  {(char*)"device_type", T_ULONGLONG, offsetof(THNPStream, device_type), READONLY, nullptr},
+  {(char*)"device_index", T_ULONGLONG, offsetof(THNPStream, device_index), READONLY, nullptr},
   {nullptr}
   };
 

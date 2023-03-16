@@ -50,7 +50,9 @@ supported:
  - _linalg_svd.U
  - _local_scalar_dense
  - _log_softmax
+ - _log_softmax_backward_data
  - _log_softmax_backward_data.out
+ - _native_batch_norm_legit
  - _nnpack_spatial_convolution
  - _pack_padded_sequence
  - _pad_packed_sequence
@@ -566,6 +568,7 @@ supported:
  - ne.Tensor_out
  - ne_.Scalar
  - ne_.Tensor
+ - new_empty_strided
  - neg
  - neg.out
  - neg_
@@ -692,12 +695,14 @@ supported:
  - searchsorted.Scalar
  - searchsorted.Tensor
  - searchsorted.Tensor_out
+ - select_backward
  - selu
  - selu_
  - set_
  - set_.source_Storage
  - set_.source_Storage_storage_offset
  - set_.source_Tensor
+ - sgn
  - sgn.out
  - sigmoid
  - sigmoid.out
@@ -752,6 +757,7 @@ supported:
  - stack
  - stack.out
  - std
+ - std.correction
  - std.dim
  - std.names_dim
  - std.names_out
@@ -883,6 +889,7 @@ autograd:
   - silu
   - silu_
   - silu.out
+  - matmul_backward
 
 custom:
   - func: npu_change_data_ptr(Tensor dst, Tensor src, int index) -> int
