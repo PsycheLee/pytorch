@@ -218,7 +218,7 @@ class Tensor(torch.Tensor):
         return self
 
 def add_str_methods():
-    torch._tensor_str._str = _str
+    # torch._tensor_str._str = _str
     torch.Tensor.__deepcopy__ = Tensor.__deepcopy__
-    torch.Tensor.__repr__ = Tensor.__repr__
+    # torch.Tensor.__repr__ = Tensor.__repr__
     torch.Tensor.share_memory_ = Tensor.share_memory_
