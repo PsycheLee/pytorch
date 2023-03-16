@@ -872,5 +872,11 @@ namespace at_npu
       return result.reshape({2, triu_size});
     }
 
+  void NPUNativeFunctions::record_stream(at::Tensor & self, at::Stream s) {
+    struct c10::StreamData3 data = s.pack3();
+    c10_npu::NPUCachingAllocator::readStream(self.storage().data_ptr(),
+        c10_npu::NPUStream::unpack3(data.stream_id, data.device_index, data.device_type));
+  }
+
   } // namespace native
 } // namespace at_npu
