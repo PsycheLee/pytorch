@@ -25,6 +25,7 @@ namespace native {
 // TensorImpl can be copied to `self`.
 bool _has_compatible_shallow_copy_type(const at::Tensor &self,
                                        const at::Tensor &from) {
+  std::cout << "_has_compatible_shallow_copy_type" << std::endl;
   c10::DispatchKeySet self_key = self.key_set();
   c10::DispatchKeySet from_key = from.key_set();
   auto is_dense = [](c10::DispatchKeySet ts) {
