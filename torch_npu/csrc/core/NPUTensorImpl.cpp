@@ -53,6 +53,7 @@ namespace torch_npu
       const c10::VariableVersion &version_counter,
       bool allow_tensor_metadata_change) const
   {
+    std::cout << "shallow_copy_and_detach 1" << std::endl;
     auto impl = c10::make_intrusive<NPUTensorImpl>(c10::Storage(this->storage()), this->_storage_impl, this->data_type_);
     copy_tensor_metadata(
         this,
@@ -68,6 +69,7 @@ namespace torch_npu
       c10::VariableVersion &&version_counter,
       bool allow_tensor_metadata_change) const
   {
+    std::cout << "shallow_copy_and_detach 2" << std::endl;
     auto impl = c10::make_intrusive<NPUTensorImpl>(c10::Storage(this->storage()), this->_storage_impl, this->data_type_);
     copy_tensor_metadata(
         this,
