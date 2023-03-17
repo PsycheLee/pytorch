@@ -899,5 +899,9 @@ namespace at_npu
         c10_npu::NPUStream::unpack3(data.stream_id, data.device_index, data.device_type));
   }
 
+  at::Tensor NPUNativeFunctions::lift_fresh_copy(const at::Tensor & self) {
+    return self.clone();
+  }
+
   } // namespace native
 } // namespace at_npu

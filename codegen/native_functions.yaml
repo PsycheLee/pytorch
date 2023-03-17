@@ -2722,6 +2722,12 @@
     CPU, CUDA: nan_to_num_out
     SparseCPU, SparseCUDA: nan_to_num_sparse_out
 
+- func: lift_fresh_copy(Tensor self) -> Tensor
+  tags: view_copy
+  dispatch:
+    CompositeExplicitAutogradNonFunctional: lift_fresh_copy
+  autogen: lift_fresh_copy.out
+
 - func: linear(Tensor input, Tensor weight, Tensor? bias=None) -> Tensor
   python_module: nn
 

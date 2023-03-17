@@ -438,6 +438,7 @@ supported:
  - lerp.Tensor_out
  - lerp_.Scalar
  - lerp_.Tensor
+ - lift_fresh_copy
  - linalg_cross
  - linalg_cross.out
  - linspace
