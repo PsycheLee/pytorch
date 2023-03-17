@@ -26,12 +26,12 @@ class TestMishV2(TestCase):
     def npu_op_exec(self, input1):
         input1 = input1.npu()
         mish = torch.nn.Mish()
-        output = mish(input).cpu().numpy()
+        output = mish(input1).cpu().numpy()
         return output
 
     def cpu_op_exec(self, input1):
         mish = torch.nn.Mish()
-        output = mish(input).numpy()
+        output = mish(input1).numpy()
         return output
 
     def test_mish_fp32(self, device="npu"):
