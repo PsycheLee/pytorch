@@ -46,22 +46,20 @@ class TestMishBackward(TestCase):
 
     @graph_mode
     def test_mish_fp32(self):
-        npu_input = torch.tensor([1., 2., 3., 4., 5., 6., 7., 8., 9., 10.]).npu()
-        cpu_input = torch.tensor([1., 2., 3., 4., 5., 6., 7., 8., 9., 10.])
+        npu_input = torch.tensor([2., 3., 4., 5., 6., 7., 8., 9., 10., 11.]).npu()
+        cpu_input = torch.tensor([2., 3., 4., 5., 6., 7., 8., 9., 10.])
         output_grad, npu_output = self.npu_op_exec(npu_input)
         ep_output_grad, ep_npu_output = self.cpu_op_exec(cpu_input)
         self.assertRtolEqual(ep_output_grad, output_grad)
         self.assertRtolEqual(ep_npu_output, npu_output)
     
     def test_mish_fp16(self):
-        npu_input = torch.tensor([1., 2., 3., 4., 5., 6., 7., 8., 9., 10.]).npu()
-        cpu_input = torch.tensor([1., 2., 3., 4., 5., 6., 7., 8., 9., 10.])
+        npu_input = torch.tensor([2., 3., 4., 5., 6., 7., 8., 9., 10., 11.]).npu()
+        cpu_input = torch.tensor([2., 3., 4., 5., 6., 7., 8., 9., 10., 11.])
         output_grad, npu_output = self.npu_op_exec(npu_input)
         ep_output_grad, ep_npu_output = self.cpu_op_exec(cpu_input)
         self.assertRtolEqual(ep_output_grad, output_grad)
         self.assertRtolEqual(ep_npu_output, npu_output)
-    
-    
 
 if __name__ == "__main__":
     run_tests()
