@@ -21,6 +21,7 @@ namespace at_npu {
 namespace native {
 
 at::Tensor& NPUNativeFunctions::zeros_out(at::IntArrayRef size, at::Tensor& result) {
+  // test pr
   result.resize_(size);
   return result.zero_();
 }
