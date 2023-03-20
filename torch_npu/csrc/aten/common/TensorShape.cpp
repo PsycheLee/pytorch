@@ -94,22 +94,20 @@ at::Tensor alias_with_sizes_and_strides_npu(
     const c10::IntArrayRef strides) {
   at::Tensor self_;
   if (self.is_quantized()) {
-    auto impl = c10::make_intrusive<at::QTensorImpl>(
-        c10::Storage(self.storage()),
-        self.key_set(),
-        self.dtype(),
-        get_qtensorimpl(self)->quantizer());
-    impl->set_storage_offset(self.storage_offset());
-    impl->set_sizes_and_strides(sizes, strides);
-    self_ = at::Tensor(std::move(impl));
+    self_ = at::detail::make_tensor<at::QTensorImpl>(
+      c10::TensorImpl::VIEW,
+      c10::Storage(self.storage()),
+      self.key_set(),
+      self.dtype(),
+      get_qtensorimpl(self)->quantizer());
+    setStrided(self_, sizes, strides, self.storage_offset());
   } else {
-    auto impl = c10::make_intrusive<at::TensorImpl>(
-        c10::Storage(self.storage()),
-        self.key_set(),
-        self.dtype());
-    impl->set_storage_offset(self.storage_offset());
-    impl->set_sizes_and_strides(sizes, strides);
-    self_ = at::Tensor(std::move(impl));
+    self_ = at::detail::make_tensor<at::TensorImpl>(
+      c10::TensorImpl::VIEW,
+      c10::Storage(self.storage()),
+      self.key_set(),
+      self.dtype());
+    setStrided(self_, sizes, strides, self.storage_offset());
   }
   at::namedinference::propagate_names(self_, self);
   return self_;
