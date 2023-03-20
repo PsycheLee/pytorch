@@ -750,9 +750,11 @@ supported:
  - softshrink_backward
  - softshrink_backward.grad_input
  - sort
+ - sort.stable
  - sort.dimname
  - sort.dimname_values
  - sort.values
+ - sort.values_stable
  - sqrt
  - sqrt.out
  - sqrt_
