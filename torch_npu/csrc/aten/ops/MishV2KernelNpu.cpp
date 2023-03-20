@@ -47,5 +47,19 @@ at::Tensor& NPUNativeFunctions::mish_(at::Tensor& self) {
   return self;
 }
 
+at::Tensor NPUNativeFunctions::mish_backward(
+    const at::Tensor& grad_output,
+    const at::Tensor& self) {
+  at::Tensor grad_input = OpPreparation::ApplyTensor(self);
+  OpPreparation::CheckMemory({grad_output, self}, {grad_input});
+  OpCommand cmd;
+  cmd.Name("MishGrad")
+      .Input(grad_output)
+      .Input(self)
+      .Output(grad_input)    
+      .Run();
+  return grad_input;
+}
+
 } // namespace native
 } // namespace at_npu
