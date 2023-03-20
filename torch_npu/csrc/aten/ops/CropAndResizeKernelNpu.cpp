@@ -57,7 +57,7 @@ at::Tensor NPUNativeFunctions::crop_and_resize(
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(
       outputSize,
       self.options().dtype(boxes.dtype()),
-      CalcuOpUtil::get_tensor_npu_format(self));
+      CalcuOpUtil::GetTensorNpuFormat(self));
 
   // calculate the output result of the NPU
   crop_and_resize_out(
