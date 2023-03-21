@@ -442,6 +442,18 @@ op_db: List[OpInfo] = [
             dtypes=[torch.float32]),
         ),
     ),
+    OpInfo(
+        'histc',
+        dtypes=_dispatch_dtypes((torch.float32)),
+        dtypesIfNPU=_dispatch_dtypes((torch.float32)),
+        sample_inputs_func=common_methods_invocations.sample_inputs_histc,
+        supports_autograd=False,
+        supports_out=True,
+        skips=(
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            dtypes=[torch.float32]),
+        ),
+    ),
     UnaryUfuncInfo(
         'isnan',
         dtypes=_dispatch_dtypes((torch.float32, )),
