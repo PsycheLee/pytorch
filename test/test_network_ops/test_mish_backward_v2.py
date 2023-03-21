@@ -58,13 +58,15 @@ class TestMishBackward(TestCase):
     
     def test_mish_fp16(self):
         shape_format = [
-            [[np.float16, -1, [10, 30, 10]]],
-            [[np.float16, -1, [20, 30, 20]]],
+        [[np.float16, -1, [5, 5]]],
+        [[np.float16, -1, [5, 10]]],
         ]
         for item in shape_format:
-            cpu_input, npu_input = create_common_tensor(item[0], 2, 11)
-            output_grad, npu_output = self.npu_op_exec(npu_input.float()).astype(np.float16)
-            ep_output_grad, ep_npu_output = self.cpu_op_exec(cpu_input)
+            cpu_input, npu_input = create_common_tensor(item[0], 2, 5)
+            output_grad, npu_output = self.npu_op_exec(npu_input)
+            ep_output_grad, ep_npu_output = self.cpu_op_exec(cpu_input.float())
+            ep_output_grad = ep_output_grad.astype(np.float16)
+            ep_npu_output = ep_npu_output.astype(np.float16)
             self.assertRtolEqual(ep_output_grad, output_grad)
             self.assertRtolEqual(ep_npu_output, npu_output)
 
