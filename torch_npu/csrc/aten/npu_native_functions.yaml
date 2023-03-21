@@ -169,7 +169,6 @@ supported:
   - binary_cross_entropy_backward
   - binary_cross_entropy_backward.grad_input
   - binary_cross_entropy_with_logits
-  - binary_cross_entropy_with_logits_backward
   - bincount
   - bitwise_not
   - bitwise_not_
@@ -1808,6 +1807,7 @@ autograd:
   - silu
   - silu_
   - silu.out
+  - binary_cross_entropy_with_logits_backward
 
 custom:
   - func: npu_transpose(Tensor self, int[] perm, bool require_contiguous=True) -> Tensor
