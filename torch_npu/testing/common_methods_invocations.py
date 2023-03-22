@@ -1047,9 +1047,8 @@ op_db: List[OpInfo] = [
         'min',
         aliases=('minimum',),
         dtypes=_dispatch_dtypes((torch.float32, )),
-        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
-        supports_out=False,
-        formats=(0, 3, 4, 29),
+        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32, torch.int8, torch.int32)),
+        formats=(0, 2),
     ),
     UnaryUfuncInfo(
         'nn.functional.mish',
@@ -1330,7 +1329,22 @@ op_db: List[OpInfo] = [
         'round',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
-    ), 
+    ),
+    UnaryUfuncInfo(
+        'nn.functional.celu',
+        dtypes=_dispatch_dtypes((torch.float32, )),
+        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
+        supports_forward_ad=True,
+        supports_fwgrad_bwgrad=False,
+        supports_autograd=True,
+        assert_autodiffed=False,
+        supports_gradgrad=True,
+        supports_out=False,
+        sample_kwargs=lambda device, dtype, input:
+            ({'alpha': 0.8}, {'alpha': 0.8}),
+        inplace_variant=lambda x, alpha=1.0:
+            torch.nn.functional.celu(x, alpha, inplace=True),
+    ),
     UnaryUfuncInfo(
         'nn.functional.rrelu',
         dtypes=_dispatch_dtypes((torch.float32, )),

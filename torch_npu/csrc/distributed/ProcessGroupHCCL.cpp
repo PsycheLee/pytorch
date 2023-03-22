@@ -496,12 +496,28 @@ std::vector<at::Tensor> cast_to_origin_format(const std::vector<at::Tensor>& inp
   size_t index = 0;
   for (auto& tensor: inputTensors) {
     if (at_npu::native::FormatHelper::IsBaseFormatType(tensor)) {
+      inputTensors_[index] = tensor;
+    } else {
       auto origin_format = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_.origin_format_;
       inputTensors_[index] = at_npu::native::NPUNativeFunctions::npu_format_cast(tensor, origin_format);
-    } else {
-      inputTensors_[index] = tensor;
     }
     index++;
+  }
+  return inputTensors_;
+}
+
+std::vector<at::Tensor> create_base_format_tensors(const std::vector<at::Tensor>& inputTensors) {
+  std::vector<at::Tensor> inputTensors_;
+  inputTensors_.resize(inputTensors.size());
+  for (size_t i = 0; i < inputTensors.size(); ++i) {
+    if (at_npu::native::FormatHelper::IsBaseFormatType(inputTensors[i])) {
+      inputTensors_[i] = inputTensors[i];
+    } else {
+      auto options = at::TensorOptions().dtype(inputTensors[i].dtype()).device(inputTensors[i].device());
+      inputTensors_[i] = at_npu::native::NPUNativeFunctions::empty(
+          inputTensors[i].sizes(), options.dtype().toScalarType(), options.layout_opt(), 
+          options.device_opt(), options.pinned_memory_opt(), options.memory_format_opt());
+    }
   }
   return inputTensors_;
 }
@@ -564,7 +580,7 @@ ProcessGroupHCCL::Options::Options(bool is_high_priority_stream)
     is_high_priority_stream(is_high_priority_stream){}
 
 template <typename Fn, typename PreProcess, typename PostProcess>
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::collective(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     std::vector<at::Tensor>& inputs,
     std::vector<at::Tensor>& outputs,
     Fn fn,
@@ -629,7 +645,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::collective(
 }
 
 template <typename Fn>
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::collective(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     std::vector<at::Tensor>& inputs,
     std::vector<at::Tensor>& outputs,
     Fn fn) {
@@ -642,7 +658,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::collective(
 }
 
 int g_allreduceID = 0;
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allreduce(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
     std::vector<at::Tensor>& tensors,
     const c10d::AllreduceOptions& opts) {
   check_npu_tensors_different_devices(tensors);
@@ -689,7 +705,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allreduce(
       });
 }
 
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allreduce_out(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce_out(
     std::vector<at::Tensor>& inputs,
     std::vector<at::Tensor>& outputs,
     int64_t fusion_id,
@@ -724,7 +740,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allreduce_out(
 }
 
 int g_broadcastID = 100000;
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::broadcast(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::broadcast(
     std::vector<at::Tensor>& tensors,
     const c10d::BroadcastOptions& opts) {
   check_npu_tensors_different_devices(tensors);
@@ -747,14 +763,14 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::broadcast(
       });
 }
 
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allreduce_coalesced(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce_coalesced(
     std::vector<at::Tensor>& /* unused */,
     const c10d::AllreduceCoalescedOptions& /* unused */) {
   throw std::runtime_error(
       "ProcessGroupHCCL does not support allreduce_coalesced");
 }
 
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::reduce(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce(
     std::vector<at::Tensor>& tensors,
     const c10d::ReduceOptions& opts) {
   check_npu_tensors_different_devices(tensors);
@@ -781,7 +797,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::reduce(
       });
 }
 
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
     std::vector<std::vector<at::Tensor>>& outputTensors,
     std::vector<at::Tensor>& inputTensors,
     const c10d::AllgatherOptions& opts) {
@@ -839,7 +855,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather(
       });
 }
 
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather_togather(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_togather(
     std::vector<at::Tensor>& outputTensors,
     std::vector<at::Tensor>& inputTensors,
     const c10d::AllgatherOptions& opts) {
@@ -870,7 +886,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather_togathe
       );
 }
 
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::_allgather_base(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base(
     at::Tensor& outputTensor,
     at::Tensor& inputTensor,
     const c10d::AllgatherOptions& opts) {
@@ -903,7 +919,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::_allgather_base(
       );
 }
 
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::reduce_scatter(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
     std::vector<at::Tensor>& outputTensors,
     std::vector<std::vector<at::Tensor>>& inputTensors,
     const c10d::ReduceScatterOptions& opts) {
@@ -950,7 +966,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::reduce_scatter(
       [&](std::vector<c10_npu::NPUStream>& hcclStreams) {});
 }
 
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::_reduce_scatter_base(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base(
     at::Tensor& outputTensor,
     at::Tensor& inputTensor,
     const c10d::ReduceScatterOptions& opts) {
@@ -991,7 +1007,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::_reduce_scatter_b
       [&](std::vector<c10_npu::NPUStream>&) {});
 }
 
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::barrier(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::barrier(
     const c10d::BarrierOptions& opts) {
   std::vector<at::Device> devices;
   if (usedDeviceIdxs_.empty()) {
@@ -1025,28 +1041,29 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::barrier(
   return work;
 }
 
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::gather(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::gather(
     std::vector<std::vector<at::Tensor>>& /* unused */,
     std::vector<at::Tensor>& /* unused */,
     const c10d::GatherOptions& /* unused */) {
   throw std::runtime_error("ProcessGroupHCCL does not support gather");
 }
 
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::scatter(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
     std::vector<at::Tensor>& /* unused */,
     std::vector<std::vector<at::Tensor>>& /* unused */,
     const c10d::ScatterOptions& /* unused */) {
   throw std::runtime_error("ProcessGroupHCCL does not support scatter");
 }
 
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::send(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::send(
     std::vector<at::Tensor>& tensors,
     int dstRank,
     int tag) {
   check_npu_tensors_different_devices(tensors);
+  auto tensors_ = cast_to_origin_format(tensors);
   return collective(
-      tensors,
-      tensors,
+      tensors_,
+      tensors_,
       [&](at::Tensor& input,
           at::Tensor& output,
           HcclComm comm,
@@ -1062,36 +1079,47 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::send(
       });
 }
 
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::recv(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::recv(
     std::vector<at::Tensor>& tensors,
     int srcRank,
     int tag) {
   check_npu_tensors_different_devices(tensors);
+  auto tensors_ = create_base_format_tensors(tensors);
   return collective(
       tensors,
-      tensors,
+      tensors_,
       [&](at::Tensor& input,
           at::Tensor& output,
           HcclComm comm,
           c10_npu::NPUStream& stream) {
         RECORD_FUNCTION("HcclRecv", std::vector<c10::IValue>({input}));
+        c10_npu::NPUCachingAllocator::recordStream(output.storage().data_ptr(), stream);
         return HcclRecv(
-            input.data_ptr(),
-            getNumelForHCCL(input),
-            getHcclDataType(input.scalar_type()),
+            output.data_ptr(),
+            getNumelForHCCL(output),
+            getHcclDataType(output.scalar_type()),
             srcRank,
             comm,
             stream.stream());
+      },
+      [&](std::vector<c10_npu::NPUStream>& hcclStreams) {},
+      [&](std::vector<c10_npu::NPUStream>& hcclStreams) {
+        for (size_t i = 0; i < tensors_.size(); ++i) {
+          c10_npu::NPUCachingAllocator::recordStream(tensors_[i].storage().data_ptr(), hcclStreams[i]);
+          if (!at_npu::native::FormatHelper::IsBaseFormatType(tensors[i])) {
+            tensors[i].copy_(tensors_[i], true);
+          }
+        }
       });
 }
 
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::recvAnysource(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::recvAnysource(
     std::vector<at::Tensor>& /* unused */,
     int /* unused */) {
   TORCH_CHECK(false, "ProcessGroupHCCL does not support recv");
 }
 
-c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall_base(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
     at::Tensor& outputTensor,
     at::Tensor& inputTensor,
     std::vector<int64_t>& outputSplitSizes,

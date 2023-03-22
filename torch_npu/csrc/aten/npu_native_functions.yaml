@@ -51,6 +51,7 @@ supported:
  - _linalg_svd.U
  - _local_scalar_dense
  - _log_softmax
+ - _log_softmax_backward_data
  - _log_softmax_backward_data.out
  - _nnpack_spatial_convolution
  - _pack_padded_sequence
@@ -177,7 +178,6 @@ supported:
  - binary_cross_entropy_backward
  - binary_cross_entropy_backward.grad_input
  - binary_cross_entropy_with_logits
- - binary_cross_entropy_with_logits_backward
  - bincount
  - bitwise_and.Scalar
  - bitwise_and.Scalar_out
@@ -210,8 +210,6 @@ supported:
  - ceil
  - ceil.out
  - ceil_
- - celu
- - celu_
  - channel_shuffle
  - clamp
  - clamp.out
@@ -222,6 +220,15 @@ supported:
  - clamp_min
  - clamp_min.out
  - clamp_min_
+ - clamp.Tensor
+ - clamp.Tensor_out
+ - clamp_.Tensor
+ - clamp_max.Tensor
+ - clamp_max.Tensor_out
+ - clamp_max_.Tensor
+ - clamp_min.Tensor
+ - clamp_min.Tensor_out
+ - clamp_min_.Tensor
  - clone
  - col2im
  - col2im.out
@@ -494,6 +501,7 @@ supported:
  - masked_select
  - masked_select.out
  - matmul
+ - matmul_backward
  - matmul.out
  - max
  - max.dim
@@ -537,6 +545,7 @@ supported:
  - min.names_dim_min
  - min.out
  - minimum
+ - minimum.out
  - mm
  - mm.out
  - mse_loss
@@ -569,6 +578,7 @@ supported:
  - neg
  - neg.out
  - neg_
+ - new_empty_strided
  - nll_loss
  - nll_loss.out
  - nll_loss2d
@@ -877,12 +887,15 @@ supported:
  - zeros_like
 
 autograd:
+  - celu
+  - celu_
   - elu.out
   - elu
   - elu_
   - silu
   - silu_
   - silu.out
+  - binary_cross_entropy_with_logits_backward
 
 tocpu:
   - angle

@@ -177,9 +177,9 @@ class NPUGiouOP(torch.autograd.Function):
         return torch_npu._C._VariableFunctionsClass.npu_giou(*args, **kwargs)
 
     @staticmethod
-    def symbolic(g, self: Tensor, gtboxes: Tensor, tran: bool = False, is_cross: bool = False,
+    def symbolic(g, self: Tensor, gtboxes: Tensor, trans: bool = False, is_cross: bool = False,
                  mode: int = 0):
-        return g.op("npu::NPUGiou", self, gtboxes, tran_i=tran, is_cross_i=is_cross, mode_i=mode)
+        return g.op("npu::NPUGiou", self, gtboxes, trans_i=trans, is_cross_i=is_cross, mode_i=mode)
 
 
 class NPUDeformableConv2dOP(torch.autograd.Function):
@@ -589,6 +589,17 @@ class NPUDropoutWithAddSoftmaxOP(torch.autograd.Function):
                     dim_i=dim, outputs=3)
 
 
+class NPUScaledMaskedSoftmaxOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch_npu._C._VariableFunctionsClass.npu_scaled_masked_softmax(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, x: Tensor, mask: Tensor, scale: float = 1, fixed_triu_mask: bool = False):
+        return g.op("npu::NPUScaledMaskedSoftmax", x, mask, scale_f=scale, fixed_triu_mask_i=fixed_triu_mask)
+
+
 def wrapper_npu_one_hot(self, num_classses=-1, depth=1, on_value=1, off_value=0):
     return NPUOneHotOP.apply(self, num_classses, depth, on_value, off_value)
 
@@ -800,8 +811,13 @@ def wrapper_npu_gru(input, hx, weight_input, weight_hidden, bias_input, bias_hid
     return NPUGruOP.apply(input, hx, weight_input, weight_hidden, bias_input, bias_hidden,
                           seq_length, has_biases, num_layers, dropout, train, bidirectional, batch_first)
 
+
 def wrapper_npu_dropout_with_add_softmax(self, x1, alpha, prob, dim):
     return NPUDropoutWithAddSoftmaxOP.apply(self, x1, alpha, prob, dim)
+
+
+def wrapper_npu_scaled_masked_softmax(x, mask, scale=1, fixed_triu_mask=False):
+    return NPUScaledMaskedSoftmaxOP.apply(x, mask, scale, fixed_triu_mask)
 
 
 def add_onnx_ops():
@@ -847,3 +863,4 @@ def add_onnx_ops():
     torch_npu.npu_lstm_cell = wrapper_npu_lstm_cell
     torch_npu.npu_gru = wrapper_npu_gru
     torch_npu.npu_dropout_with_add_softmax = wrapper_npu_dropout_with_add_softmax
+    torch_npu.npu_scaled_masked_softmax = wrapper_npu_scaled_masked_softmax
