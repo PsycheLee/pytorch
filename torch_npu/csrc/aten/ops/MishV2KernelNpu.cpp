@@ -47,9 +47,7 @@ at::Tensor& NPUNativeFunctions::mish_(at::Tensor& self) {
   return self;
 }
 
-at::Tensor NPUNativeFunctions::mish_backward(
-    const at::Tensor& grad_output,
-    const at::Tensor& self) {
+at::Tensor NPUNativeFunctions::mish_backward(const at::Tensor& grad_output, const at::Tensor& self) {
   at::Tensor grad_input = OpPreparation::ApplyTensor(self);
   OpCommand cmd;
   cmd.Name("MishGrad")
