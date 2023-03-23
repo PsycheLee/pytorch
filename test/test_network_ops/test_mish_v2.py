@@ -35,7 +35,7 @@ class TestMishV2(TestCase):
         output = mish(input1).numpy()
         return output
 
-    def test_mish_fp32(self, device="npu"):
+    def test_mish_fp32(self):
         shape_format = [
             [[np.float32, -1, [2, 3, 5]]],
             [[np.float32, -1, [20, 30, 20]]],
@@ -46,10 +46,11 @@ class TestMishV2(TestCase):
             npu_output = self.npu_op_exec(npu_input)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_mish_fp16(self, device="npu"):
+    def test_mish_fp16(self):
         shape_format = [
             [[np.float16, -1, [10, 30, 10]]],
-            [[np.float16, -1, [20, 30, 20]]],
+            [[np.float16, 2, [20, 30, 20]]],
+            [[np.float16, 29, [20, 40, 30]]]
         ]
         for item in shape_format:
             cpu_input, npu_input = create_common_tensor(item[0], 0, 100)

@@ -43,32 +43,33 @@ class TestMishBackward(TestCase):
         output = output.detach().numpy()
         return output_grad, output
 
-    @graph_mode
     def test_mish_fp32(self):
         shape_format = [
-            [[np.float32, -1, [2, 3, 5]]],
-            [[np.float32, -1, [20, 30, 20]]],
+            [[np.float32, -1, [10, 30, 10]]],
+            [[np.float32, 2, [20, 30, 20]]],
+            [[np.float32, 29, [20, 40, 30]]]
         ]
         for item in shape_format:
             cpu_input, npu_input = create_common_tensor(item[0], 2, 11)
-            output_grad, npu_output = self.npu_op_exec(npu_input)
-            ep_output_grad, ep_npu_output = self.cpu_op_exec(cpu_input)
-            self.assertRtolEqual(ep_output_grad, output_grad)
-            self.assertRtolEqual(ep_npu_output, npu_output)
-    
+            npu_output_grad, npu_output = self.npu_op_exec(npu_input)
+            cpu_output_grad, cpu_output = self.cpu_op_exec(cpu_input)
+            self.assertRtolEqual(cpu_output_grad, npu_output_grad)
+            self.assertRtolEqual(cpu_output, npu_output)
+
     def test_mish_fp16(self):
         shape_format = [
-            [[np.float16, -1, [5, 5]]],
-            [[np.float16, -1, [5, 10]]],
+            [[np.float16, -1, [10, 30, 10]]],
+            [[np.float16, 2, [20, 30, 20]]],
+            [[np.float16, 29, [20, 40, 30]]]
         ]
         for item in shape_format:
             cpu_input, npu_input = create_common_tensor(item[0], 2, 5)
-            output_grad, npu_output = self.npu_op_exec(npu_input)
-            ep_output_grad, ep_npu_output = self.cpu_op_exec(cpu_input.float())
-            ep_output_grad = ep_output_grad.astype(np.float16)
-            ep_npu_output = ep_npu_output.astype(np.float16)
-            self.assertRtolEqual(ep_output_grad, output_grad)
-            self.assertRtolEqual(ep_npu_output, npu_output)
+            npu_output_grad, npu_output = self.npu_op_exec(npu_input)
+            cpu_output_grad, cpu_output = self.cpu_op_exec(cpu_input.float())
+            cpu_output_grad = cpu_output_grad.astype(np.float16)
+            cpu_output = cpu_output.astype(np.float16)
+            self.assertRtolEqual(cpu_output_grad, npu_output_grad)
+            self.assertRtolEqual(cpu_output, npu_output)
 
 if __name__ == "__main__":
     run_tests()
