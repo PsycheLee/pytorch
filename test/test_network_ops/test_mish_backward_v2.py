@@ -22,6 +22,9 @@ from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.decorator import graph_mode
 from torch_npu.testing.common_utils import create_common_tensor
 
+option = {"ACL_OP_SELECT_IMPL_MODE": "high_precision", "ACL_OPTYPESELECT_FOR_IMPLMODE": "MishGrad, Mish"}
+torch.npu.set_option(option)
+
 class TestMishBackward(TestCase):
     def npu_op_exec(self, input1):
         w = torch.ones_like(input1)
