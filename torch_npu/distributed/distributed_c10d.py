@@ -25,7 +25,6 @@ from datetime import timedelta
 from typing import Callable, Dict, Optional, Tuple, Union
 
 import torch
-from torch._six import string_classes
 from torch.distributed.constants import default_pg_timeout
 from torch.distributed.rendezvous import rendezvous  # noqa: F401
 from torch._C._distributed_c10d import (
@@ -138,7 +137,7 @@ class Backend(object):
     _plugins: Dict[str, Callable] = {}
 
     def __new__(cls, name: str):
-        if not isinstance(name, string_classes):
+        if not isinstance(name, (str, bytes)):
             raise ValueError("Backend name must be a string, but got: {}".format(name))
         value = getattr(Backend, name.upper(), Backend.UNDEFINED)
 
@@ -198,9 +197,9 @@ class _reduce_op(object):
 
     def __init__(self):
         # __members__ is a dict storing key-value pairs for enum classes
-        for k, v in ReduceOp.__members__.items():
+        for k, v in ReduceOp.RedOpType.__members__.items():
             setattr(self, k, v)
-        self.__members__ = ReduceOp.__members__
+        self.__members__ = ReduceOp.RedOpType.__members__
 
     def __getattribute__(self, key):
         warnings.warn("torch.distributed.reduce_op is deprecated, please use "

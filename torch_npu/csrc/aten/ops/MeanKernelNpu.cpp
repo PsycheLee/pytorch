@@ -26,10 +26,10 @@ namespace at_npu
     at::Tensor &mean_out_npu_no_dtype_nocheck(
         at::Tensor &result,
         const at::Tensor &self,
-        at::IntArrayRef dim,
+        at::OptionalIntArrayRef opt_dim,
         bool keepdim)
     {
-
+      auto dim = opt_dim.value();
       if (self.numel() == 0 && dim.size() == 0)
       {
         // In this scenario, needs to return nan. And the nan of the NPU can only be fp32.
@@ -61,10 +61,11 @@ namespace at_npu
     at::Tensor &mean_out_npu_no_dtype(
         at::Tensor &result,
         const at::Tensor &self,
-        at::IntArrayRef dim,
+        at::OptionalIntArrayRef dim,
         bool keepdim)
     {
-      auto outputSize = reduce_ops_npu_output_size(self, dim, keepdim);
+      at::IntArrayRef opt_dim = dim.has_value()? dim.value() : at::IntArrayRef();
+      auto outputSize = reduce_ops_npu_output_size(self, opt_dim, keepdim);
       int64_t npu_format = CalcuOpUtil::GetTensorNpuFormat(result);
       // scalar scene and rank=1 scene do not support NZ
       if (outputSize.size() < 2) {
@@ -83,7 +84,7 @@ namespace at_npu
 
     at::Tensor &NPUNativeFunctions::mean_out(
         const at::Tensor &self,
-        at::IntArrayRef dim,
+        at::OptionalIntArrayRef dim,
         bool keepdim,
         c10::optional<c10::ScalarType> dtype,
         at::Tensor &result)
@@ -125,14 +126,14 @@ namespace at_npu
 
     at::Tensor NPUNativeFunctions::mean(
         const at::Tensor &self,
-        at::IntArrayRef dim,
+        at::OptionalIntArrayRef dim,
         bool keepdim,
         c10::optional<c10::ScalarType> dtype)
     {
       c10::ScalarType dstType = dtype.has_value() ? dtype.value() : self.scalar_type();
-
+      at::IntArrayRef opt_dim = dim.has_value()? dim.value() : at::IntArrayRef();
       // calculate the output size
-      auto outputSize = reduce_ops_npu_output_size(self, dim, keepdim);
+      auto outputSize = reduce_ops_npu_output_size(self, opt_dim, keepdim);
 
       int64_t npu_format = CalcuOpUtil::GetTensorNpuFormat(self);
       // scalar scene no support nz

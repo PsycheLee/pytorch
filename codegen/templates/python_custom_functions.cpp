@@ -56,7 +56,6 @@
 
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/utils/LazyInit.h"
-#include "torch_npu/csrc/utils/DeviceParser.h"
 
 using at::Tensor;
 using at::Device;
@@ -411,13 +410,26 @@ static PyObject * THPVariable_randint(PyObject* self_, PyObject* args, PyObject*
 static PyObject * THPVariable_tensor(PyObject* self, PyObject* args, PyObject* kwargs)
 {
   HANDLE_TH_ERRORS
-  if (kwargs && PyDict_Check(kwargs) && PyDict_Contains(kwargs, THPUtils_internString("device"))) {
-    PyObject* obj = PyDict_GetItem(kwargs, THPUtils_internString("device"));
-    auto device = at_npu::key::parse_npu_device(obj);
-    torch_npu::utils::maybe_initialize_npu(device);
-    PyDict_SetItem(kwargs, THPUtils_internString("device"), THPDevice_New(device));
+  static torch::PythonArgParser parser({
+      "tensor(PyObject* data, *, ScalarType dtype=None, Device? device=None, bool pin_memory=False, bool requires_grad=False, DimnameList? names=None)",
+  });
+
+  constexpr int ctor_num_args = 6;
+  torch::ParsedArgs<ctor_num_args> parsed_args;
+  auto r = parser.parse(args, kwargs, parsed_args);
+  if (r.has_torch_function()) {
+    return torch::handle_torch_function(
+        r, nullptr, args, kwargs, THPVariableFunctionsModule, "torch");
   }
-  return THPVariable_Wrap(torch::utils::tensor_ctor(torch::tensors::get_default_dispatch_key(), torch::tensors::get_default_scalar_type(), args, kwargs));
+
+  auto device  = at_npu::key::parse_npu_device(r.args[2]);
+  torch_npu::utils::maybe_initialize_npu(device);
+  // jit::tracer::warn("torch.tensor", jit::tracer::WARN_CONSTRUCTOR);
+  return THPVariable_Wrap(torch::utils::tensor_ctor(
+      torch::tensors::get_default_dispatch_key(),
+      torch::tensors::get_default_scalar_type(),
+      r));
+
   END_HANDLE_TH_ERRORS
 }
 

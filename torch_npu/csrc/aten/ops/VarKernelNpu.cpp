@@ -120,10 +120,11 @@ tuple<at::Tensor&, at::Tensor&> var_mean_out_npu(
 
 at::Tensor& NPUNativeFunctions::var_out(
     const at::Tensor& self,
-    at::IntArrayRef dim,
+    at::OptionalIntArrayRef opt_dim,
     bool unbiased,
     bool keepdim,
     at::Tensor& var) {
+  at::IntArrayRef dim = opt_dim.has_value()? opt_dim.value() : at::IntArrayRef();
   // check and trans dim
   auto dim_now = check_and_trans_dim(self, dim);
   auto outputSize = var_npu_output_size(self, dim_now, keepdim);
@@ -160,9 +161,10 @@ at::Tensor NPUNativeFunctions::var(const at::Tensor& self, bool unbiased) {
 
 at::Tensor NPUNativeFunctions::var(
     const at::Tensor& self,
-    at::IntArrayRef dim,
+    at::OptionalIntArrayRef opt_dim,
     bool unbiased,
     bool keepdim) {
+  at::IntArrayRef dim = opt_dim.has_value()? opt_dim.value() : at::IntArrayRef();
   auto dim_now = check_and_trans_dim(self, dim);
   // calculate the output size
   auto outputSize = var_npu_output_size(self, dim_now, keepdim);
@@ -198,9 +200,10 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::var_mean(
 
 tuple<at::Tensor, at::Tensor> NPUNativeFunctions::var_mean(
     const at::Tensor& self,
-    at::IntArrayRef dim,
+    at::OptionalIntArrayRef opt_dim,
     bool unbiased,
     bool keepdim) {
+  at::IntArrayRef dim = opt_dim.has_value()? opt_dim.value() : at::IntArrayRef();
   auto dim_now = check_and_trans_dim(self, dim);
   // calculate the output size
   auto outputSize = var_npu_output_size(self, dim_now, keepdim);

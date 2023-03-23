@@ -72,7 +72,7 @@ def _str_intern(inp):
 
     if self.device.type != torch._C._get_default_device()\
             or (self.device.type == torch_npu.npu.native_device and torch.npu.current_device() != self.device.index):
-        suffixes.append('device=\'' + str(torch_npu.npu.npu_device) + ':'+ str(torch.npu.current_device())+'\'')
+        suffixes.append('device=\'' + str(self.device) + '\'')
 
     _default_complex_dtype = torch.cdouble if torch.get_default_dtype() == torch.double else torch.cfloat
     has_default_dtype = self.dtype in (torch.get_default_dtype(), _default_complex_dtype, torch.int64, torch.bool)
@@ -164,7 +164,7 @@ class Tensor(torch.Tensor):
         with torch.no_grad():
             if self.is_sparse or self.device.type == 'xla':
                 new_tensor = self.clone()
-            elif self.device.type == 'npu':
+            elif self.device.type == 'xla':
                 new_tensor = self.clone().detach().requires_grad_(self.requires_grad)
             else:
                 new_storage = self.storage().__deepcopy__(memo)
@@ -211,14 +211,14 @@ class Tensor(torch.Tensor):
         if has_torch_function_unary(self):
             return handle_torch_function(Tensor.share_memory_, (self,), self)
         
-        if self.device.type == 'npu':
+        if self.device.type == 'xla':
             self.storage()
         else:
             self.storage().share_memory_()
         return self
 
 def add_str_methods():
-    torch._tensor_str._str = _str
+    # torch._tensor_str._str = _str
     torch.Tensor.__deepcopy__ = Tensor.__deepcopy__
-    torch.Tensor.__repr__ = Tensor.__repr__
+    # torch.Tensor.__repr__ = Tensor.__repr__
     torch.Tensor.share_memory_ = Tensor.share_memory_
