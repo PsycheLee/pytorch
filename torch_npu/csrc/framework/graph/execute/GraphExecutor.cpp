@@ -176,7 +176,7 @@ uint32_t GraphExecutor::GetGraphIdWithoutCache(const CombinedInfo &inputs,
                    const_input_ops.end());
   graph.SetInputs(input_ops).SetOutputs(GetAllOutputOps(returnable_outputs));
 
-  C10_NPU_CHECK(session_->AddGraph(cur_graph_id, graph));
+  NPU_CHECK_ERROR(session_->AddGraph(cur_graph_id, graph));
 
   std::string graph_name = "pt_compile_graph_" + std::to_string(cur_graph_id);
   auto status = aclgrphDumpGraph(graph, graph_name.c_str(), graph_name.length());
