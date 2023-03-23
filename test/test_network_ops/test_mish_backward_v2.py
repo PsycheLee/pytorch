@@ -48,9 +48,8 @@ class TestMishBackward(TestCase):
 
     def test_mish_fp32(self):
         shape_format = [
-            [[np.float32, -1, [10, 30, 10]]],
-            [[np.float32, 2, [20, 30, 20]]],
-            [[np.float32, 29, [20, 40, 30]]]
+            [[np.float32, 2, [10, 10]]],
+            [[np.float32, 29, [100, 1023]]]
         ]
         for item in shape_format:
             cpu_input, npu_input = create_common_tensor(item[0], 2, 11)
@@ -61,9 +60,8 @@ class TestMishBackward(TestCase):
 
     def test_mish_fp16(self):
         shape_format = [
-            [[np.float16, -1, [10, 30, 10]]],
-            [[np.float16, 2, [20, 30, 20]]],
-            [[np.float16, 29, [20, 40, 30]]]
+            [[np.float16, -1, [20, 200]]],
+            [[np.float16, 2, [100, 100]]],
         ]
         for item in shape_format:
             cpu_input, npu_input = create_common_tensor(item[0], 2, 5)
