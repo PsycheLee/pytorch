@@ -381,6 +381,26 @@ bool CalcuOpUtil::IsTransposeLastTwoDims(const at::Tensor &tensor) {
   }
 }
 
+bool CalcuOpUtil::is_nd2nz_on_the_fly(const at::Tensor &self, const at::Tensor &mat2) {
+  const static size_t INNER_AXIS_MIN_LIMIT = 128;
+  const static size_t INNER_AXIS_MAX_LIMIT = 65535;
+  if (self.dim() < 2 || mat2.dim() < 2) {
+    return false;
+  }
+  int64_t self_dim_k = self.dim() - 1;
+  int64_t self_dim_m = self.dim() - 2;
+  int64_t mat2_dim_n = mat2.dim() - 1;
+  int64_t mat2_dim_k = mat2.dim() - 2;
+  bool isSelfT = CalcuOpUtil::IsTransposeLastTwoDims(self);
+  bool isMat2T = CalcuOpUtil::IsTransposeLastTwoDims(mat2);
+  // get inner axis of input after transpose.
+  auto self_inner_axis = isSelfT ? self.size(self_dim_m) : self.size(self_dim_k);
+  auto mat2_inner_axis = isMat2T ? mat2.size(mat2_dim_k) : mat2.size(mat2_dim_n);
+  bool self_nd2nz_on_the_fly = self_inner_axis >= INNER_AXIS_MIN_LIMIT && self_inner_axis <= INNER_AXIS_MAX_LIMIT;
+  bool mat2_nd2nz_on_the_fly = mat2_inner_axis >= INNER_AXIS_MIN_LIMIT && mat2_inner_axis <= INNER_AXIS_MAX_LIMIT;
+  return (self_nd2nz_on_the_fly && mat2_nd2nz_on_the_fly);
+}
+
 bool CalcuOpUtil::IsScalarWrappedToTensor(const at::Tensor &tensor) {
   return tensor.unsafeGetTensorImpl()->is_wrapped_number() &&
          (!at_npu::key::isDeviceTensor(tensor));

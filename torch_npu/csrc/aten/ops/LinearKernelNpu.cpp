@@ -143,6 +143,7 @@ at::Tensor NPUNativeFunctions::npu_linear(const at::Tensor& input,
            (!(static_cast<uint64_t>(weight.size(0)) & 0x0000000F)) &&
            (!(static_cast<uint64_t>(weight.size(1)) & 0x0000000F));
   };
+
   static auto mm_bmm_nd = !env::CheckMmBmmNDDisable();
   static bool is_support_nd_out = c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1;
   at::Tensor input_cast = (FormatHelper::IsBaseFormatType(input) && mm_bmm_nd && (is_support_nd_out || isAligin())) ?

@@ -174,6 +174,7 @@ at::Tensor NPUNativeFunctions::mm(const at::Tensor &self,
     // There is a data trampling problem in non-aligned scenes. For the time
     // being, only aligned scenes are supported.
     static auto mm_bmm_nd = !env::CheckMmBmmNDDisable();
+
     if (FormatHelper::IsBaseFormatType(self) && FormatHelper::IsBaseFormatType(mat2)
         && mm_bmm_nd && (is_support_nd_out || isAligin())) {
       if (split_k) {
