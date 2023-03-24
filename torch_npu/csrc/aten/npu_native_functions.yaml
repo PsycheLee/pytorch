@@ -701,8 +701,6 @@ supported:
  - searchsorted.Scalar
  - searchsorted.Tensor
  - searchsorted.Tensor_out
- - selu
- - selu_
  - set_
  - set_.source_Storage
  - set_.source_Storage_storage_offset
@@ -895,9 +893,14 @@ autograd:
   - silu_
   - silu.out
   - binary_cross_entropy_with_logits_backward
+  - selu
+  - selu_
 
 tocpu:
   - angle
+  - count_nonzero.dim_IntList
+  - linalg_vector_norm
+  - linalg_vector_norm.out
   - mode
   - nanmedian.dim_values
   - nansum
@@ -907,6 +910,7 @@ tocpu:
   - vdot
   - view_as_complex
   - view_as_real
+  - _fft_r2c
 
 custom:
   - func: npu_change_data_ptr(Tensor dst, Tensor src, int index) -> int

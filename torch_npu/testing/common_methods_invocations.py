@@ -20,12 +20,15 @@ import unittest
 
 import torch
 from torch.testing._internal import common_methods_invocations
-from torch.testing._internal.common_dtype import _dispatch_dtypes, floating_and_complex_types_and
+from torch.testing._internal.common_dtype import (_dispatch_dtypes, floating_and_complex_types_and,
+                                                  floating_types, floating_types_and, complex_types)
 from torch.testing._internal.common_methods_invocations import (OpInfo as Of_OpInfo,
                                                                 UnaryUfuncInfo as Of_UnaryUfuncInfo,
                                                                 BinaryUfuncInfo as Of_BinaryUfuncInfo,
+                                                                ReductionOpInfo as Of_ReductionOpInfo,
                                                                 DecorateInfo,
-                                                                wrapper_set_seed)
+                                                                wrapper_set_seed,
+                                                                sample_inputs_normal_common)
 
 
 class OpInfo(Of_OpInfo):
@@ -92,6 +95,21 @@ class UnaryUfuncInfo(OpInfo, Of_UnaryUfuncInfo):
 class BinaryUfuncInfo(OpInfo, Of_BinaryUfuncInfo):
     def __init__(self, name, **kwargs):
         super().__init__(name, **kwargs)
+
+
+class ReductionOpInfo(OpInfo, Of_ReductionOpInfo):
+    def __init__(self, name, **kwargs):
+        super().__init__(name, **kwargs)
+
+
+def sample_inputs_normal_tensor_second(self, device, dtype, requires_grad, **kwargs):
+    cases = [
+        ([3, 4], 0.3, {}),
+        ([3, 55], 0, {}),
+        ([5, 6, 7, 8], [5, 6, 7, 8], {})
+    ]
+    return sample_inputs_normal_common(self, device, dtype, requires_grad, cases, **kwargs)
+
 
 op_db: List[OpInfo] = [
     UnaryUfuncInfo(
@@ -1182,12 +1200,12 @@ op_db: List[OpInfo] = [
         'normal',
         dtypes=_dispatch_dtypes((torch.float16, torch.float32)),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
-        sample_inputs_func=common_methods_invocations.sample_inputs_normal_tensor_second,
+        sample_inputs_func=sample_inputs_normal_tensor_second,
         supports_autograd=False,
         formats=(2, ),
         inplace_variant=None,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -1262,12 +1280,8 @@ op_db: List[OpInfo] = [
     UnaryUfuncInfo(
         'reciprocal',
         dtypes=_dispatch_dtypes((torch.float32, )),
-        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
-        formats=(0, 3, 4, 29),
-        skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
-            dtypes=[torch.float16, torch.float32]),
-        ),
+        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32, torch.int32, torch.int64)),
+        formats=(2,),
     ),  
     OpInfo(
         'nn.functional.relu',
@@ -1417,7 +1431,19 @@ op_db: List[OpInfo] = [
         'sign',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
-    ), 
+    ),
+    UnaryUfuncInfo(
+        'nn.functional.selu',
+        dtypes=_dispatch_dtypes((torch.float32, )),
+        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
+        supports_forward_ad=True,  # depends on 'elu'
+        supports_fwgrad_bwgrad=False,  # Needs: elu_backward
+        supports_autograd=True,
+        assert_autodiffed=False,
+        supports_gradgrad=True,
+        supports_out=False,
+        inplace_variant=lambda x: torch.nn.functional.selu(x, inplace=True),
+    ),
     UnaryUfuncInfo(
         'nn.functional.silu',
         dtypes=_dispatch_dtypes((torch.float32, )),
@@ -1663,4 +1689,19 @@ op_db: List[OpInfo] = [
             dtypes=[torch.float32]),
         ),
     ), 
+]
+
+
+tocpu_db: List[OpInfo] = [
+    OpInfo(
+        'linalg.vector_norm',
+        op=torch.linalg.vector_norm,
+        dtypes=floating_and_complex_types_and(torch.float16, torch.bfloat16),
+        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
+        sample_inputs_func=common_methods_invocations.sample_inputs_linalg_vector_norm,
+        aten_name='linalg_vector_norm',
+        skipSample={
+            'test_correctness' : (16, ),
+        },
+    ),
 ]
