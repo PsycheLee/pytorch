@@ -27,6 +27,7 @@ from torch.testing._internal.common_methods_invocations import (OpInfo as Of_OpI
                                                                 DecorateInfo,
                                                                 wrapper_set_seed,
                                                                 sample_inputs_binary_cross_entropy_with_logits)
+                                                                sample_inputs_normal_common)
 
 
 class OpInfo(Of_OpInfo):
@@ -96,6 +97,16 @@ class BinaryUfuncInfo(OpInfo, Of_BinaryUfuncInfo):
                  sample_inputs_func=common_methods_invocations.sample_inputs_elementwise_binary,
                  **kwargs):
         super().__init__(name,sample_inputs_func=sample_inputs_func, **kwargs)
+
+
+def sample_inputs_normal_tensor_second(self, device, dtype, requires_grad, **kwargs):
+    cases = [
+        ([3, 4], 0.3, {}),
+        ([3, 55], 0, {}),
+        ([5, 6, 7, 8], [5, 6, 7, 8], {})
+    ]
+    return sample_inputs_normal_common(self, device, dtype, requires_grad, cases, **kwargs)
+
 
 op_db: List[OpInfo] = [
     UnaryUfuncInfo(
@@ -390,17 +401,6 @@ op_db: List[OpInfo] = [
         ),
     ),
     UnaryUfuncInfo(
-        'clamp',
-        aliases=('clip',),
-        dtypes=_dispatch_dtypes((torch.float32, )),
-        dtypesIfNPU=_dispatch_dtypes((torch.int32, torch.float16, torch.float32)),
-        sample_inputs_func=common_methods_invocations.sample_inputs_clamp_scalar,
-        skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
-            dtypes=[torch.int32]),
-        ),
-    ),
-    UnaryUfuncInfo(
         'ceil',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float32, )),
@@ -671,7 +671,7 @@ op_db: List[OpInfo] = [
         'nn.functional.hardshrink',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
-        sample_inputs_func=common_methods_invocations.sample_inputs_softshrink_hardshrink_hardtanh,
+        sample_inputs_func=common_methods_invocations.sample_inputs_hardshrink,
         formats=(2, ),
         supports_out=False,
     ),
@@ -697,7 +697,7 @@ op_db: List[OpInfo] = [
         'nn.functional.hardtanh',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
-        sample_inputs_func=common_methods_invocations.sample_inputs_softshrink_hardshrink_hardtanh,
+        sample_inputs_func=common_methods_invocations.sample_inputs_hardtanh,
         formats=(0, 3, 4, 29),
         supports_out=False,
     ),
@@ -1176,12 +1176,12 @@ op_db: List[OpInfo] = [
         'normal',
         dtypes=_dispatch_dtypes((torch.float16, torch.float32)),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
-        sample_inputs_func=common_methods_invocations.sample_inputs_normal_tensor_second,
+        sample_inputs_func=sample_inputs_normal_tensor_second,
         supports_autograd=False,
         formats=(2, ),
         inplace_variant=None,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -1224,7 +1224,7 @@ op_db: List[OpInfo] = [
         'nn.functional.prelu',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
-        sample_inputs_func=common_methods_invocations.sample_inputs_nn_functional_prelu,
+        sample_inputs_func=common_methods_invocations.sample_inputs_prelu,
         supports_out=False,
         skips=(
             DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
@@ -1259,12 +1259,8 @@ op_db: List[OpInfo] = [
     UnaryUfuncInfo(
         'reciprocal',
         dtypes=_dispatch_dtypes((torch.float32, )),
-        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
-        formats=(0, 3, 4, 29),
-        skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
-            dtypes=[torch.float16, torch.float32]),
-        ),
+        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32, torch.int32, torch.int64)),
+        formats=(2,),
     ),  
     OpInfo(
         'nn.functional.relu',
@@ -1424,7 +1420,19 @@ op_db: List[OpInfo] = [
         'sign',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
-    ), 
+    ),
+    UnaryUfuncInfo(
+        'nn.functional.selu',
+        dtypes=_dispatch_dtypes((torch.float32, )),
+        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
+        supports_forward_ad=True,  # depends on 'elu'
+        supports_fwgrad_bwgrad=False,  # Needs: elu_backward
+        supports_autograd=True,
+        assert_autodiffed=False,
+        supports_gradgrad=True,
+        supports_out=False,
+        inplace_variant=lambda x: torch.nn.functional.selu(x, inplace=True),
+    ),
     UnaryUfuncInfo(
         'nn.functional.silu',
         dtypes=_dispatch_dtypes((torch.float32, )),
@@ -1462,7 +1470,7 @@ op_db: List[OpInfo] = [
         'nn.functional.softshrink',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
-        sample_inputs_func=common_methods_invocations.sample_inputs_softshrink_hardshrink_hardtanh,
+        sample_inputs_func=common_methods_invocations.sample_inputs_softshrink,
         supports_out=False,
     ), 
     OpInfo(
