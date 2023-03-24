@@ -93,7 +93,6 @@ class BinaryUfuncInfo(OpInfo, Of_BinaryUfuncInfo):
     def __init__(self, name, **kwargs):
         super().__init__(name, **kwargs)
 
-
 op_db: List[OpInfo] = [
     UnaryUfuncInfo(
         'abs',
