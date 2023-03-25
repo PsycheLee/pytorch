@@ -22,6 +22,7 @@ namespace native {
 
 tuple<at::Tensor&, at::Tensor&> sort_out_npu_no_transpose(
     const at::Tensor& self,
+    c10::optional<bool> stable,
     int64_t dim,
     bool descending,
     at::Tensor& values,
@@ -32,14 +33,26 @@ tuple<at::Tensor&, at::Tensor&> sort_out_npu_no_transpose(
      .Output(values)
      .Output(indices)
      .Attr("axis", dim)
-     .Attr("descending", descending)
-     .Run();
-
+     .Attr("descending", descending);
+  if (stable != c10::nullopt){
+    cmd.Attr("stable", bool(stable));
+  }
+  cmd.Run();
   return std::tie(values, indices);
 }
 
 tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::sort_out(
     const at::Tensor& self,
+    int64_t dim,
+    bool descending,
+    at::Tensor& values,
+    at::Tensor& indices) {
+  return NPUNativeFunctions::sort_out(self, c10::nullopt, dim, descending, values, indices);
+}
+
+tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::sort_out(
+    const at::Tensor& self,
+    c10::optional<bool> stable,
     int64_t dim,
     bool descending,
     at::Tensor& values,
@@ -60,13 +73,13 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::sort_out(
     at::Tensor transposeIndices =OpPreparation::ApplyTensor(indices, outputSize);
 
     sort_out_npu_no_transpose(
-        transposeSelf, lastDim, descending, transposeValues, transposeIndices);
+        transposeSelf, stable, lastDim, descending, transposeValues, transposeIndices);
     
     NPUNativeFunctions::npu_transpose_out(transposeValues, perm, true, values);
     NPUNativeFunctions::npu_transpose_out(transposeIndices, perm, true, indices);
   } else {
     sort_out_npu_no_transpose(
-        self, lastDim, descending, values, indices);
+        self, stable, lastDim, descending, values, indices);
   }
   
   // indices dtype transform Int64
@@ -81,11 +94,20 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::sort_out(
     bool descending,
     at::Tensor& values,
     at::Tensor& indices) {
-  return NPUNativeFunctions::sort_out(self, dimname_to_position(self, dim), descending, values, indices);
+  return NPUNativeFunctions::sort_out(
+      self, c10::nullopt, dimname_to_position(self, dim), descending, values, indices);
 }
 
 tuple<at::Tensor, at::Tensor> NPUNativeFunctions::sort(
     const at::Tensor& self,
+    int64_t dim,
+    bool descending) {
+  return NPUNativeFunctions::sort(self, c10::nullopt, dim, descending);
+}
+
+tuple<at::Tensor, at::Tensor> NPUNativeFunctions::sort(
+    const at::Tensor& self,
+    c10::optional<bool> stable,
     int64_t dim,
     bool descending) {
   auto outputSize = input_same_output_size(self);
@@ -94,7 +116,7 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::sort(
   at::Tensor indices = OpPreparation::ApplyTensorWithFormat(
       outputSize, self.options().dtype(at::kInt), ACL_FORMAT_NCHW);
 
-  NPUNativeFunctions::sort_out(self, dim, descending, values, indices);
+  NPUNativeFunctions::sort_out(self, stable, dim, descending, values, indices);
 
   return std::tie(values, indices);
 }
@@ -103,7 +125,7 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::sort(
     const at::Tensor& self,
     at::Dimname dim,
     bool descending) {
-  return NPUNativeFunctions::sort(self, dimname_to_position(self, dim), descending);
+  return NPUNativeFunctions::sort(self, c10::nullopt, dimname_to_position(self, dim), descending);
 }
 
 } // namespace native
