@@ -61,6 +61,7 @@ class TestRange(TestCase):
             [50, 100, torch.int32],
             [1, 100, torch.float32],
             [0, 100, torch.float32],
+            [1, 1, torch.float32]
         ]
 
         for item in shape_format:
@@ -74,6 +75,7 @@ class TestRange(TestCase):
             [1, 100, 1, torch.int32],
             [100, 0, -2, torch.float32],
             [0, -100, -2, torch.float32],
+            [1, 1, 2, torch.float32]
         ]
 
         for item in shape_format:
@@ -87,6 +89,7 @@ class TestRange(TestCase):
             [1, 100, 1, torch.int32],
             [100, 0, -2, torch.float32],
             [0, -100, -2, torch.float32],
+            [1, 1, 2, torch.float32]
         ]
 
         for item in shape_format:
