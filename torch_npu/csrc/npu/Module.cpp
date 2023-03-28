@@ -34,6 +34,7 @@
 #include <sstream>
 #include <thread>
 #include <unordered_map>
+#include <iostream>
 
 #include "third_party/acl/inc/acl/acl.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
@@ -190,7 +191,10 @@ PyObject * THNPModule_getDefaultStream_wrap(PyObject *self /* unused */, PyObjec
   HANDLE_TH_ERRORS
   THPUtils_assert(THPUtils_checkLong(device_index), "invalid argument to getDefaultStream");
   int64_t device = THPUtils_unpackLong(device_index);
-  return PyLong_FromUnsignedLongLong(c10_npu::getDefaultNPUStream(device).pack());
+  std::cout << "device: " << device << std::endl;
+  auto dstream = c10_npu::getDefaultNPUStream(device);
+//   return PyLong_FromUnsignedLongLong(c10_npu::getDefaultNPUStream(device).pack());
+  return PyLong_FromUnsignedLongLong(dstream.pack());
   END_HANDLE_TH_ERRORS
 }
 

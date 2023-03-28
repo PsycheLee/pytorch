@@ -203,10 +203,12 @@ static void initDeviceStreamState(c10::DeviceIndex device_index) {
 }
 
 static void initNPUStreamsOnce() {
+  std::cout << "initNPUStreamsOnce()" << std::endl;
   // Inits default and secondary streams (once, globally)
   std::call_once(init_flag, initGlobalStreamState);
 
   if (current_streams) {
+    std::cout << "finish initNPUStreamsOnce() 1" << std::endl;
     return;
   }
 
@@ -215,11 +217,13 @@ static void initNPUStreamsOnce() {
       (LeakyStreamInternals**)malloc(num_npus * sizeof(LeakyStreamInternals*));
   if (current_streams == NULL){
     NPU_LOGE("current_streams malloc failed.");
+    std::cout << "finish initNPUStreamsOnce() 2" << std::endl;
     return;
   }
   for (auto i = decltype(num_npus){0}; i < num_npus; ++i) {
     current_streams[i] = &default_streams[i];
   }
+  std::cout << "finish initNPUStreamsOnce() 3" << std::endl;
 }
 
 static inline void check_npu(c10::DeviceIndex device_index) {
@@ -323,10 +327,12 @@ NPUStream getStreamFromPool(
 }
 
 NPUStream getDefaultNPUStream(c10::DeviceIndex device_index) {
+  std::cout << "getDefaultNPUStream" << std::endl;
   initNPUStreamsOnce();
   if (device_index == -1) {
     device_index = current_device();
   }
+  std::cout << "finish getDefaultNPUStream" << std::endl;
   return NPUStream_fromInternals(&default_streams[device_index]);
 }
 
