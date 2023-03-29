@@ -1647,7 +1647,14 @@ op_db: List[OpInfo] = [
         aliases=('fix', ),
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
-    ), 
+    ),
+    OpInfo(
+        'trapezoid',
+        dtypes=_dispatch_dtypes((torch.int64, torch.int32, torch.int16, torch.float32)),
+        dtypesIfNPU=_dispatch_dtypes((torch.int64, torch.int32, torch.int16, torch.float32)),
+        supports_out=False,
+        sample_inputs_func=common_methods_invocations.sample_trapezoid,
+    ),
     OpInfo(
         'where',
         dtypes=_dispatch_dtypes((torch.float32, )),
