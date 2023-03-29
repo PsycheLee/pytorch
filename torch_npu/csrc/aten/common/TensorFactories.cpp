@@ -172,9 +172,19 @@ namespace at_npu
       }
       auto memory_format =
           memory_format_opt.value_or(c10::MemoryFormat::Contiguous);
-      TORCH_CHECK(
-          memory_format == c10::MemoryFormat::Contiguous,
-          "Only c10::MemoryFormat::Contiguous is supported for creating a npu tensor");
+      if (memory_format != c10::MemoryFormat::Contiguous) {
+        static auto warn_once = [memory_format](){ 
+            std::cout << "Warning: Trying to create npu tensor with memory_format: "
+                      << memory_format
+                      << ". Only c10::MemoryFormat::Contiguous is supported for "
+                      << "creating a npu tensor. "
+                      << memory_format
+                      << " will be convert to Contiguous."
+                      << std::endl;
+            return true;
+        }();
+        memory_format = c10::MemoryFormat::Contiguous;
+      }
       tensor.unsafeGetTensorImpl()->empty_tensor_restride(memory_format);
       StorageDescHelper::SetDesc(tensor, size, tensor.strides());
 
