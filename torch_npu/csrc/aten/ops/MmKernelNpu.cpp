@@ -161,6 +161,7 @@ at::Tensor NPUNativeFunctions::mm(const at::Tensor &self,
              (!(static_cast<uint64_t>(self.size(1)) & 0x0000000F)) &&
              (!(static_cast<uint64_t>(mat2.size(0)) & 0x0000000F)) &&
              (!(static_cast<uint64_t>(mat2.size(1)) & 0x0000000F));
+
     };
     // There is a data trampling problem in non-aligned scenes. For the time
     // being, only aligned scenes are supported.
