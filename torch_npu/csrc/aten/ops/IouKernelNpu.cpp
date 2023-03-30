@@ -1,4 +1,4 @@
-// Copyright (c) 2020 Huawei Technologies Co., Ltd
+// Copyright (c) 2020-2023 Huawei Technologies Co., Ltd
 // Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
@@ -21,10 +21,24 @@
 namespace at_npu {
 namespace native {
 
+c10::SmallVector<int64_t, N> iou_output_size(
+    const at::Tensor& bboxes,
+    const at::Tensor& gtboxes,
+    bool aligned) {
+  c10::SmallVector<int64_t, N> output_size;
+  if (aligned) {
+    output_size = {gtboxes.size(0), 1};
+  } else {
+    output_size = {gtboxes.size(0), bboxes.size(0)};
+  }
+  return output_size;
+}
+
 at::Tensor NPUNativeFunctions::npu_iou(
     const at::Tensor& bboxes,
     const at::Tensor& gtboxes,
-    int64_t mode) {
+    int64_t mode,
+    bool aligned) {
   at::Tensor bboxesFP16 = bboxes;
   if (bboxes.scalar_type() != at::ScalarType::Half) {
     bboxesFP16 = NPUNativeFunctions::npu_dtype_cast(bboxes, at::kHalf);
@@ -33,8 +47,9 @@ at::Tensor NPUNativeFunctions::npu_iou(
   if (gtboxes.scalar_type() != at::ScalarType::Half) {
     gtboxesFP16 = NPUNativeFunctions::npu_dtype_cast(gtboxes, at::kHalf);
   }
-
-  auto outputSize = {gtboxes.size(0), bboxes.size(0)};
+  bboxesFP16 = aligned ? bboxesFP16.transpose(0, 1) : bboxesFP16;
+  gtboxesFP16 = aligned ? gtboxesFP16.transpose(0, 1) : gtboxesFP16;
+  auto outputSize = iou_output_size(bboxes, gtboxes, aligned);
   at::Tensor overlap = OpPreparation::ApplyTensorWithFormat(
       bboxesFP16,
       outputSize,
@@ -50,6 +65,7 @@ at::Tensor NPUNativeFunctions::npu_iou(
       .Output(overlap)
       .Attr("mode", modeStr)
       .Attr("eps", static_cast<float>(0.01))
+      .Attr("aligned", aligned)
       .Run();
   if (overlap.scalar_type() != bboxes.scalar_type()) {
     overlap = NPUNativeFunctions::npu_dtype_cast(overlap, bboxes.scalar_type());
@@ -61,7 +77,8 @@ at::Tensor NPUNativeFunctions::npu_ptiou(
     const at::Tensor& bboxes,
     const at::Tensor& gtboxes,
     int64_t mode) {
-  return NPUNativeFunctions::npu_iou(bboxes, gtboxes, mode);
+  bool aligned = false;
+  return NPUNativeFunctions::npu_iou(bboxes, gtboxes, mode, aligned);
 }
 
 } // namespace native
