@@ -1,0 +1,52 @@
+from prof_common_func.constant import print_info
+from .profiler_action_controller import ActionController
+from .profiler_action_controller import NpuProfCreator
+from .msprofiler_c_interface import MsProfilerInterface, supported_ms_activities
+from .scheduler import CLOSE_STEP
+
+
+def tensorboard_trace_handler(dir_name: str, worker_name=None, use_gzip: bool = False):
+    return NpuProfCreator(worker_name, dir_name)
+
+
+class profile:
+    def __init__(
+            self,
+            activities=None,
+            schedule=None,
+            on_trace_ready=tensorboard_trace_handler("./"),
+            record_shapes=False,
+            profile_memory=False,
+            with_stack=False,
+            with_flops=False,
+            with_modules=False,
+            use_cuda=None):
+        self._activities = set(activities)
+        self._schedule = schedule
+        self._record_shapes = record_shapes
+        self._with_flops = with_flops
+        self._record_shapes |= self._with_flops
+        self._msprofiler_interface = MsProfilerInterface([None, self._record_shapes, profile_memory,
+                                                          with_stack, self._with_flops, with_modules],
+                                                         self._activities)
+        self._action_controller = ActionController(self._msprofiler_interface, schedule, self, on_trace_ready)
+        self._use_cuda = use_cuda
+        self._check_params()
+
+    def _check_params(self: any):
+        self._activities = self._activities if self._activities else supported_ms_activities()
+
+        if self._use_cuda is not None:
+            print_info("This is npu enviroment, use_cuda is invalid.")
+
+    def step(self):
+        if self._schedule:
+            self._action_controller.transit_action(self.step_id)
+
+    def __enter__(self):
+        self._action_controller.transit_action(self.step_id)
+        return self
+
+    def __exit__(self, exe_type, exe_val, exc_tb):
+        self._action_controller.next_step = CLOSE_STEP
+        self._action_controller.transit_action(self.step_id)
