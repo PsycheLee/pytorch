@@ -256,6 +256,16 @@ namespace at_npu
           true);
     }
 
+    at::Tensor CalcuOpUtil::CopyTensorHostToDevice(
+        const at::Tensor &cpu_tensor) {
+      at::Tensor cpuPinMemTensor = cpu_tensor.pin_memory();
+      int deviceIndex = 0;
+      C10_NPU_CHECK(aclrtGetDevice(&deviceIndex));
+      return cpuPinMemTensor.to(
+          c10::Device(at_npu::key::NativeDeviceType, deviceIndex),
+          cpuPinMemTensor.scalar_type(), true, true);
+    }
+
     NPUStatus CalcuOpUtil::AclrtMemcpyAsync(
         const std::pair<at::Tensor, int64_t>& dst,
         size_t dst_size,

@@ -223,6 +223,7 @@ namespace at_npu
           const c10::Scalar &cpu_scalar,
           at::ScalarType scalar_data_type);
       static at::Tensor copy_tensor_host_to_device(const at::Tensor &cpu_tensor);
+      static at::Tensor CopyTensorHostToDevice(const at::Tensor &cpu_tensor);
       static NPUStatus AclrtMemcpyAsync(
           const std::pair<at::Tensor, int64_t>& dst,
           size_t dst_size,
