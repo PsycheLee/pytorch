@@ -651,6 +651,14 @@ op_db: List[OpInfo] = [
         supports_autograd=False,
     ),
     OpInfo(
+        "nn.functional.gaussian_nll_loss",
+        dtypes=_dispatch_dtypes((torch.float32,)),
+
+        dtypesIfNPU=_dispatch_dtypes((torch.float32,)),
+        supports_out=False,
+        sample_inputs_func=common_methods_invocations.sample_inputs_gaussian_nll_loss,
+    ),
+    OpInfo(
         'nn.functional.gelu',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
@@ -1647,7 +1655,22 @@ op_db: List[OpInfo] = [
         aliases=('fix', ),
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
-    ), 
+    ),
+    OpInfo(
+        'trapezoid',
+        dtypes=_dispatch_dtypes((torch.int64, torch.int32, torch.int16, torch.float32)),
+        dtypesIfNPU=_dispatch_dtypes((torch.int64, torch.int32, torch.int16, torch.float32)),
+        supports_out=False,
+        sample_inputs_func=common_methods_invocations.sample_trapezoid,
+    ),
+    OpInfo(
+        'vsplit',
+        dtypes=_dispatch_dtypes((torch.int16, torch.int32, torch.float64, torch.float32)),
+        dtypesIfNPU=_dispatch_dtypes((torch.int16, torch.int32, torch.float64, torch.float32)),
+        supports_out=False,
+        sample_inputs_func=common_methods_invocations.sample_inputs_vsplit,
+        skips=(DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',))
+    ),
     OpInfo(
         'where',
         dtypes=_dispatch_dtypes((torch.float32, )),
