@@ -34,8 +34,8 @@ at::Tensor &image_normalize_out(
   OpCommand cmd;
   cmd.Name("NormalizeV2")
       .Input(self)
-      .Input(mean.value(), para_shape, at::kFloat)
-      .Input(variance.value(), para_shape, at::kFloat)
+      .Input(mean.value(), para_shape, at::kFloat, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
+      .Input(variance.value(), para_shape, at::kFloat, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
       .Output(result)
       .Attr("dtype", dtype)
       .Run();

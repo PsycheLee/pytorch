@@ -27,7 +27,7 @@ at::Tensor &reverse_out(
   OpCommand cmd;
   cmd.Name("ReverseV2")
       .Input(self)
-      .Input(axis, at::kInt)
+      .Input(axis, at::kInt, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
       .Output(result)
       .Run();
 
