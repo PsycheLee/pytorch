@@ -1718,12 +1718,11 @@ op_db: List[OpInfo] = [
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
     ),
     OpInfo(
-        'vsplit',
-        dtypes=_dispatch_dtypes((torch.int16, torch.int32, torch.float64, torch.float32)),
-        dtypesIfNPU=_dispatch_dtypes((torch.int16, torch.int32, torch.float64, torch.float32)),
+        'trapezoid',
+        dtypes=_dispatch_dtypes((torch.int64, torch.int32, torch.int16, torch.float32)),
+        dtypesIfNPU=_dispatch_dtypes((torch.int64, torch.int32, torch.int16, torch.float32)),
         supports_out=False,
-        sample_inputs_func=common_methods_invocations.sample_inputs_vsplit,
-        skips=(DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',))
+        sample_inputs_func=common_methods_invocations.sample_trapezoid,
     ),
     OpInfo(
         'where',
