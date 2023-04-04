@@ -7,6 +7,7 @@ option(USE_GRAPH_MODE "enable graph mode" OFF)
 if(USE_GRAPH_MODE)
   add_definitions(-DUSE_GRAPH_MODE=1)
 endif()
+add_definitions(-DPYTORCH_NPU_VERSION="1.8.1.post1")
 
 set(LINUX TRUE)
 set(CMAKE_INSTALL_MESSAGE NEVER)
