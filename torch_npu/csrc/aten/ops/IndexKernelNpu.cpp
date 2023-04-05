@@ -247,7 +247,7 @@ at::Tensor NPUNativeFunctions::index(const at::Tensor& self, const torch::List<c
       indices_flag = 1;
     }
   }
-  if (indices_flag == 3) {
+  if (indices_flag == 3 || indices_flag == 0) {
     return index_high_dims(self, indices);
   }
 
