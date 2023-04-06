@@ -19,6 +19,7 @@
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NPUQueue.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include <c10/util/Exception.h>
 #include "third_party/acl/inc/acl/acl_rt.h"
@@ -147,6 +148,13 @@ static c10::StreamId NPUStream_getStreamId(const LeakyStreamInternals* ptr) {
 
 static thread_local LeakyStreamInternals** current_streams = nullptr;
 
+static void OverflowSwitchEnable() {
+   if (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1){
+     c10_npu::acl::AclrtSetStreamOverflowSwitch(c10_npu::getCurrentNPUStream(), 1);
+     NPU_LOGI("Npu overflow check switch set successfully.");
+   }
+}
+
 static void initGlobalStreamState() {
   // TODO device_count(), set to 1 temporarily.
   num_npus = c10_npu::device_count();
@@ -186,6 +194,7 @@ static void initGlobalStreamState() {
     }
   }
   NPU_CHECK_SUPPORTED_OR_ERROR(acl::AclrtSetOpWaitTimeout(kOpWaitTimeout));
+  OverflowSwitchEnable();
 }
 
 static void initDeviceStreamState(c10::DeviceIndex device_index) {
@@ -199,6 +208,7 @@ static void initDeviceStreamState(c10::DeviceIndex device_index) {
 
     NPU_CHECK_SUPPORTED_OR_ERROR(
         acl::AclrtCreateStreamWithConfig(&npu_streami.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
+    OverflowSwitchEnable();
   }
 }
 
