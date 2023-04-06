@@ -655,15 +655,6 @@ PyObject* THNPModule_npu_get_soc_version(PyObject* self, PyObject* noargs) {
     END_HANDLE_TH_ERRORS
 }
 
-PyObject* THNPModule_enable_overflow_npu(
-    PyObject* self,
-    PyObject* noargs) {
-  HANDLE_TH_ERRORS
-  torch_npu::utils::OverflowUtil::GetInstance()->EnableOverflowNpu();
-  Py_RETURN_NONE;
-  END_HANDLE_TH_ERRORS
-}
-
 PyObject* THNPModule_check_overflow_npu(
     PyObject* self,
     PyObject* noargs) {
@@ -759,7 +750,6 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_disable_e2e_profiler", (PyCFunction)THNPModule_disable_e2eProfiler, METH_NOARGS, nullptr},
     {"_npu_deque_tensor", (PyCFunction)THNPModule_npu_deque_tensor, METH_VARARGS, nullptr},
     {"_npu_get_soc_version", (PyCFunction)THNPModule_npu_get_soc_version, METH_NOARGS, nullptr},
-    {"_enable_overflow_npu", (PyCFunction)THNPModule_enable_overflow_npu, METH_NOARGS, nullptr},
     {"_check_overflow_npu", (PyCFunction)THNPModule_check_overflow_npu, METH_NOARGS, nullptr},
     {"_clear_overflow_npu", (PyCFunction)THNPModule_clear_overflow_npu, METH_NOARGS, nullptr},
     {"_npu_datadump_enable", (PyCFunction)THNPModule_npu_datadump_enable, METH_VARARGS, nullptr},
