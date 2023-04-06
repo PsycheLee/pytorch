@@ -34,9 +34,9 @@ at::Tensor &crop_and_resize_out(
   OpCommand cmd;
   cmd.Name("CropAndResizeV2")
       .Input(self)
-      .Input(boxes.value(), boxes_shape, at::kFloat)
-      .Input(box_index, at::kInt)
-      .Input(crop_size, at::kInt)
+      .Input(boxes.value(), boxes_shape, at::kFloat, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
+      .Input(box_index, at::kInt, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
+      .Input(crop_size, at::kInt, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
       .Output(result)
       .Attr<float>("extrapolation_value", extrapolation_value)
       .Attr<std::string>("method", std::string(method).data())
