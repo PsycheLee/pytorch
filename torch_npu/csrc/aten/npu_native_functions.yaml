@@ -65,6 +65,7 @@ supported:
  - _softmax_backward_data.out
  - _symeig_helper
  - _unique2
+ - _reshape_alias
  - abs
  - abs.out
  - abs_
@@ -763,7 +764,7 @@ supported:
  - std
  - std.dim
  - std.names_dim
- - std.correction
+# - std.correction
  - std.names_out
  - std.out
  - std_mean
