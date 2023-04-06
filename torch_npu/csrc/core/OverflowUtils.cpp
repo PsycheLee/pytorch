@@ -24,11 +24,6 @@ OverflowUtil::OverflowUtil() {}
 
 OverflowUtil::~OverflowUtil() {}
 
-void OverflowUtil::EnableOverflowNpu() {
-  auto result = c10_npu::NpuSysCtrl::GetInstance().OverflowSwitchEnable();
-  return;
-}
-
 bool OverflowUtil::CheckOverflowNpu() {
   auto options = at::TensorOptions(at_npu::key::NativeDeviceType).dtype(at::kFloat);
   at::Tensor tmp = at::empty({8}, options);
