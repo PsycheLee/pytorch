@@ -82,7 +82,7 @@ public:
   void destropyHcclComm() {
     std::unique_lock<std::mutex> lock(mutex_);
     if (hcclComm_) {
-      HcclCommDestroy(hcclComm_);
+      C10D_HCCL_CHECK(HcclCommDestroy(hcclComm_));
       hcclComm_ = nullptr;
     }
   }
