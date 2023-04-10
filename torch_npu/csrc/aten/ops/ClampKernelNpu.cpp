@@ -26,7 +26,7 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor& clamp_kernel_impl(
+at::Tensor& clamp_out_npu_nocheck(
     const at::Tensor& self,
     at::Scalar min,
     at::Scalar max,
@@ -54,7 +54,7 @@ at::Tensor& clamp_min_out_npu_nocheck(
   } else {
     max = NPU_HALF_MAX;
   }
-  clamp_kernel_impl(self, min, max, result);
+  clamp_out_npu_nocheck(self, min, max, result);
   return result;
 }
 
@@ -71,17 +71,7 @@ at::Tensor& clamp_max_out_npu_nocheck(
   } else {
     min = NPU_HALF_MIN;
   }
-  clamp_kernel_impl(self, min, max, result);
-  return result;
-}
-
-at::Tensor& clamp_out_npu_nocheck(
-    const at::Tensor& self,
-    at::Scalar min,
-    at::Scalar max,
-    at::Tensor& result) {
-  at::Tensor& clamp_min_result = clamp_min_out_npu_nocheck(self, min, result);
-  clamp_max_out_npu_nocheck(clamp_min_result, max, result);
+  clamp_out_npu_nocheck(self, min, max, result);
   return result;
 }
 
@@ -173,7 +163,7 @@ at::Tensor& NPUNativeFunctions::clamp_(
   return NPUNativeFunctions::clamp_out(self, min, max, self);
 }
 
-at::Tensor& clamp_kernel_impl(
+at::Tensor& clamp_out_npu_nocheck(
     const at::Tensor& self,
     const at::Tensor& min,
     const at::Tensor& max,
@@ -202,7 +192,7 @@ at::Tensor& clamp_min_out_npu_nocheck(
   } else {
     max = ones_tensor * NPU_HALF_MAX;
   }
-  return clamp_kernel_impl(self, min, max, result);
+  return clamp_out_npu_nocheck(self, min, max, result);
 }
 
 at::Tensor& clamp_max_out_npu_nocheck(
@@ -219,17 +209,7 @@ at::Tensor& clamp_max_out_npu_nocheck(
   } else {
     min = ones_tensor * NPU_HALF_MIN;
   }
-  return clamp_kernel_impl(self, min, max, result);
-}
-
-at::Tensor& clamp_out_npu_nocheck(
-    const at::Tensor& self,
-    at::Tensor& min,
-    at::Tensor& max,
-    at::Tensor& result) {
-  at::Tensor& clamp_min_result = clamp_min_out_npu_nocheck(self, min, result);
-  clamp_max_out_npu_nocheck(clamp_min_result, max, result);
-  return result;
+  return clamp_out_npu_nocheck(self, min, max, result);
 }
 
 at::Tensor& NPUNativeFunctions::clamp_min_out(
