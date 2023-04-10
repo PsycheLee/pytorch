@@ -14,9 +14,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import torch
-import numpy as np
 import torch_npu
+import numpy as np
+import torch
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
@@ -58,7 +58,7 @@ class TestQr(TestCase):
         return qout, rout
 
     def test_qr_shape_format(self, device="npu"):
-        # TODO(ascend): 绠楀瓙鐩墠 鏆備笉鏀寔fp16, 鍚庣画寮�鍙戜腑
+        # TODO(ascend): 算子目前 暂不支持fp16, 后续开发中
         dtype_list = [np.float32]
         format_list = [-1]
         # Note:

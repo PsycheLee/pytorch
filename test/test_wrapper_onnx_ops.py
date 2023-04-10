@@ -16,10 +16,10 @@
 import os
 import shutil
 
-import torch
+import torch_npu.onnx
 
 from torch_npu.testing.testcase import TestCase, run_tests
-import torch_npu.onnx
+import torch
 
 #acl format
 FORMAT_ND = 2

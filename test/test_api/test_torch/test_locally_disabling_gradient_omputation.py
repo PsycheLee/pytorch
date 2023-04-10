@@ -12,10 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import torch
+import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 
-import torch_npu
+import torch
 
 device = 'npu:0'
 torch.npu.set_device(device)

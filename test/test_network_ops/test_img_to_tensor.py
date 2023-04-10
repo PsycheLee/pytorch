@@ -12,11 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import torch
+import torch_npu.npu.utils as utils
 import numpy as np
 import torch_npu
 
-import torch_npu.npu.utils as utils
+import torch
 
 from torch_npu.testing.testcase import TestCase, run_tests
 

@@ -15,8 +15,8 @@
 
 import unittest
 import numpy as np
-import torch
 import torch_npu
+import torch
 from torch_npu.contrib.module import MultiheadAttention
 from torch_npu.contrib.module.multihead_attention import MHAConfig
 from torch_npu.testing.testcase import TestCase, run_tests
