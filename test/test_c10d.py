@@ -19,8 +19,8 @@ import unittest
 import torch
 import torch.distributed as c10d
 import torch.distributed as dist
-import torch.multiprocessing as mp
 import torch_npu
+import torch.multiprocessing as mp
 
 from torch_npu.testing.testcase import TestCase, run_tests
 

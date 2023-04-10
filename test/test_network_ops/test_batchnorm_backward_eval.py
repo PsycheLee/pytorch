@@ -14,8 +14,8 @@
 # limitations under the License.
 
 import torch
-import torch.nn as nn
 import torch_npu
+import torch.nn as nn
 
 from torch_npu.testing.testcase import TestCase, run_tests
 
@@ -65,12 +65,12 @@ class TestBn2dEval(TestCase):
             cpu_grad = cpu_tensor.grad
             npu_grad = npu_tensor.grad            
             # TODO(ascend): Insufficient precision
-            #ç²¾åº¦æœªæ»¡è¶³ self.assertRtolEqual(cpu_grad.numpy(), npu_grad.cpu().numpy())
+            #¾«¶ÈÎ´Âú×ã self.assertRtolEqual(cpu_grad.numpy(), npu_grad.cpu().numpy())
             self.assertRtolEqual(cpu_grad.numpy(), npu_grad.cpu().numpy(), 0.01)
 
             for cpu_grad, npu_grad in zip(cpu_grad_list, npu_grad_list):
                 # TODO(ascend): Insufficient precision
-                #ç²¾åº¦æœªæ»¡è¶³ self.assertRtolEqual(cpu_grad.numpy(), npu_grad.numpy())
+                #¾«¶ÈÎ´Âú×ã self.assertRtolEqual(cpu_grad.numpy(), npu_grad.numpy())
                 self.assertRtolEqual(cpu_grad.numpy(), npu_grad.numpy(), 0.1)
 
 

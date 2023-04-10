@@ -14,9 +14,9 @@
 
 import unittest
 
-import torch
-
 import torch_npu
+
+import torch
 from torch_npu.utils.cpp_extension import BISHENG_CPP_HOME
 from torch_npu.testing.testcase import TestCase, run_tests
 

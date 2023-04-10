@@ -16,10 +16,10 @@
 
 
 import copy
-import torch
+import torch_npu
 import numpy as np
 
-import torch_npu
+import torch
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 
@@ -27,7 +27,7 @@ from torch_npu.testing.common_utils import create_common_tensor
 class TestLstmBackward(TestCase):
 
     def test_lstm_backward(self, device="npu"):
-        # æ³¨ï¼šshape_format:[[dtype, (num_step, batch_size, input_size)], input_size, hidden_size, is_training]
+        # ×¢£ºshape_format:[[dtype, (num_step, batch_size, input_size)], input_size, hidden_size, is_training]
         shape_format = [
                         [[np.float16, (16, 32, 64)], 64, 32, True], 
                         [[np.float16, (5, 32, 64)], 64, 32, False],
@@ -68,7 +68,7 @@ class TestLstmBackward(TestCase):
             self.assertRtolEqual(cpu_dx.numpy(), npu_dx.cpu().to(torch.float).numpy(), prec=1.e-3)
             
     def test_lstm_bidirection_backward(self, device="npu"):
-        # æ³¨ï¼šshape_format:[[dtype, (num_step, batch_size, input_size)], input_size, hidden_size, is_training]
+        # ×¢£ºshape_format:[[dtype, (num_step, batch_size, input_size)], input_size, hidden_size, is_training]
         shape_format = [
                         [[np.float16, (16, 32, 64)], 64, 32, True], 
                         [[np.float16, (5, 32, 64)], 64, 32, False],

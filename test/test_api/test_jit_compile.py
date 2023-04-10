@@ -14,9 +14,9 @@
 
 import expecttest
 
-import torch
-import torch_npu
 import torch_npu._C
+import torch_npu
+import torch
 
 from torch_npu.testing.testcase import TestCase, run_tests
 

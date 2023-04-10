@@ -16,10 +16,10 @@ import os
 import shutil
 import unittest
 
-import torch
+import torch_npu.utils.cpp_extension as TorchNpuExtension
 
 import torch_npu
-import torch_npu.utils.cpp_extension as TorchNpuExtension
+import torch
 from torch_npu.utils.cpp_extension import  BISHENG_CPP_HOME
 from torch_npu.testing.testcase import TestCase, run_tests
 

@@ -11,9 +11,9 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-import torch
-import numpy as np
 import torch_npu
+import numpy as np
+import torch
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
@@ -82,7 +82,7 @@ class TestLayerNorm(TestCase):
 
             self.assertRtolEqual(cpu_grad_output, npu_grad_output)
             # TODO(ascend): Insufficient precision
-            #npu_grad_weightç²¾åº¦æœªæ»¡è¶³è¦æ±‚
+            #npu_grad_weight¾«¶ÈÎ´Âú×ãÒªÇó
             self.assertRtolEqual(cpu_grad_weight, npu_grad_weight)
             self.assertRtolEqual(cpu_grad_bias, npu_grad_bias)
 

@@ -13,11 +13,11 @@ import unittest
 
 import torch
 import torch._six
-import torch.distributed as dist
+import torch_npu
 
 from torch.testing._internal.common_utils import TEST_WITH_ROCM, shell
 
-import torch_npu
+import torch.distributed as dist
 
 
 PY2 = sys.version_info <= (3,)

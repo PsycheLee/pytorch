@@ -14,9 +14,9 @@
 
 import numpy as np
 import torch
-import torch.nn.functional as F
-
 import torch_npu
+
+import torch.nn.functional as F
 from torch_npu.testing.testcase import TestCase, run_tests
 
 

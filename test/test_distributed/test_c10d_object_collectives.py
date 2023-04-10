@@ -16,9 +16,9 @@ import os
 import types
 
 import torch
-import torch.distributed as dist
-
 import torch_npu
+
+import torch.distributed as dist
 from torch_npu.testing.testcase import TestCase, run_tests
 
 
