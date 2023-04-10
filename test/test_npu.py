@@ -18,9 +18,9 @@ import collections
 import gc
 import numpy as np
 
-import torch
-from torch.autograd import Variable
 import torch_npu
+from torch.autograd import Variable
+import torch
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import freeze_rng_state

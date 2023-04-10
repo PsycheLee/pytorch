@@ -14,8 +14,8 @@
 
 import os
 import shutil
-import torch
 import torch_npu
+import torch
 
 from torch_npu.testing.testcase import TestCase, run_tests
 

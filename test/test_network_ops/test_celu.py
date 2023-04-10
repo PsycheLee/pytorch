@@ -11,9 +11,9 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-import torch
-import numpy as np
 import torch_npu
+import numpy as np
+import torch
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
@@ -166,7 +166,7 @@ class TestCelu(TestCase):
     
     def test_celu_inplace_shape_format_alpha_range(self, device="npu"):
         shape_format_alpha_range = [
-            # æ³¨ï¼š[[dtype, format, shape], alpha, min, max]
+            # ×¢£º[[dtype, format, shape], alpha, min, max]
             [[np.float16, 2, (16, 5, 7, 11)], 5.6, -2, 2],
             [[np.float32, 2, (16, 5, 7, 11)], 0.5, -2, 2],
             [[np.float32, 2, (16, 5, 7, 11)], 0.7, -2, 2],
@@ -192,7 +192,7 @@ class TestCelu(TestCase):
     
     def test_celu_inplace_shape_format_alpha_range(self, device="npu"):
         shape_format_alpha_range = [
-            # æ³¨ï¼š[[dtype, format, shape], alpha, min, max]
+            # ×¢£º[[dtype, format, shape], alpha, min, max]
             [[np.float32, 2, (16, 5, 7, 11)], 0.5, -2, 2],
             [[np.float32, 2, (16, 5, 7, 11)], 0.7, -2, 2],
             [[np.float32, 2, (16, 5, 7, 11)], 2.6, -2, 2],

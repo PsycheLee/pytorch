@@ -14,10 +14,10 @@
 
 import copy
 import numpy as np
-import torch
+import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 
-import torch_npu
+import torch
 
 device = 'npu:0'
 torch.npu.set_device(device)

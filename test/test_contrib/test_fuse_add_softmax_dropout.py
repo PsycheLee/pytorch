@@ -18,8 +18,8 @@ import math
 import numpy as np
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
 import torch_npu
+import torch.nn.functional as F
 from torch_npu.contrib.function import fuse_add_softmax_dropout
 
 from torch_npu.testing.testcase import TestCase, run_tests

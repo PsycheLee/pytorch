@@ -14,8 +14,8 @@
 
 import os
 import torch
-import torch.distributed as dist
 import torch_npu
+import torch.distributed as dist
 from torch_npu.testing.testcase import TestCase, run_tests
 
 os.environ["MASTER_ADDR"] = '127.0.0.1'

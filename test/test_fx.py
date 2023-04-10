@@ -19,14 +19,14 @@ from operator import mod
 from typing import Any, Callable, Dict, NamedTuple, List, Optional, Tuple, Union
 import unittest
 
-import torch
+import torch_npu
 from torch.fx import Proxy, Node, GraphModule, Interpreter, Tracer, Graph, wrap
 from torch.fx.node import Target, Argument
 from torch.fx.proxy import TraceError
 
 from torch_npu.fx import symbolic_trace
 from torch_npu.testing.testcase import TestCase, run_tests
-import torch_npu
+import torch
 
 try:
     from torchvision.models import resnet18

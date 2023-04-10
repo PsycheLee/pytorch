@@ -14,8 +14,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import torch
 import torch_npu
+import torch
 
 from torch import _VF
 from torch_npu.testing.common_utils import create_common_tensor
