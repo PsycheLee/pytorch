@@ -14,12 +14,12 @@
 
 import expecttest
 
-import torch
+import torch_npu.npu.utils as utils
 import numpy as np
 
 import torch_npu
 import torch_npu._C
-import torch_npu.npu.utils as utils
+import torch
 from torch_npu.testing.testcase import TestCase, run_tests
 
 

@@ -12,10 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import torch
+import torch_npu
 import numpy as np
 
-import torch_npu
+import torch
 
 from torch_npu.contrib.module.npu_modules import DropoutWithByteMask
 from torch_npu.contrib.function import npu_functional as F

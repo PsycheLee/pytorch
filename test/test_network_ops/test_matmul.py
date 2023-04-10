@@ -14,8 +14,8 @@
 
 import torch
 import numpy as np
-import torch.nn as nn
 import torch_npu
+import torch.nn as nn
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
@@ -90,8 +90,8 @@ class TestMatMul(TestCase):
         shape_format = [
             # mat1 1dim, mat2 2dim       
             [[np.float16, 2, [4,5,10]], [np.float16, 2, [10]]],
-            #[[np.float16, 2, [5,10,20,30]], [np.float16, 2, [30]]],  # è¯¥shapeæ— æ³•é€šè¿‡
-            #[[np.float16, 2, [20,30,40,50,60]], [np.float16, 2, [60]]], batch ä¸‰ç»´ ç²¾åº¦ä¸è¡Œ
+            #[[np.float16, 2, [5,10,20,30]], [np.float16, 2, [30]]],  # ¸ÃshapeÎŞ·¨Í¨¹ı
+            #[[np.float16, 2, [20,30,40,50,60]], [np.float16, 2, [60]]], batch ÈıÎ¬ ¾«¶È²»ĞĞ
             [[np.float16, 2, [2,3,4,5,6,8]], [np.float16, 2, [8]]],
         ]
         self.matmul_backward_result(shape_format)
@@ -100,7 +100,7 @@ class TestMatMul(TestCase):
         shape_format = [
             # mat1 >2dim, mat2 2dim       
             [[np.float16, 2, [5,7,10]], [np.float16, 2, [10,16]]],
-            #[[np.float16, 2, [5,10,20,30]], [np.float16, 2, [30,25]]], # è¯¥shapeæ— æ³•è¿‡
+            #[[np.float16, 2, [5,10,20,30]], [np.float16, 2, [30,25]]], # ¸ÃshapeÎŞ·¨¹ı
             [[np.float16, 2, [2,5,7,8,9,10]], [np.float16, 2, [10,16]]],
         ]
         self.matmul_backward_result(shape_format)
@@ -109,7 +109,7 @@ class TestMatMul(TestCase):
         shape_format = [
             # mat1 1dim, mat2 >2dim       
             [[np.float16, 2, [3,]], [np.float16, 2, [2,3,2]]],
-            # [[np.float16, 2, [20]], [np.float16, 2, [5,10,20,30]]], # è¯¥shapeæ— æ³•è¿‡
+            # [[np.float16, 2, [20]], [np.float16, 2, [5,10,20,30]]], # ¸ÃshapeÎŞ·¨¹ı
         ]
         self.matmul_backward_result(shape_format)
         
@@ -117,8 +117,8 @@ class TestMatMul(TestCase):
         shape_format = [
             # mat1 2dim, mat2 >2dim       
             [[np.float16, 2, [2,3]], [np.float16, 2, [2,3,2]]],
-            # [[np.float16, 2, [44,20]], [np.float16, 2, [5,10,20,30]]], # è¯¥shapeæ— æ³•è¿‡
-            # [[np.float16, 2, [75,50]], [np.float16, 2, [2,3,40,50,60]]], # è¯¥shapeæ— æ³•è¿‡
+            # [[np.float16, 2, [44,20]], [np.float16, 2, [5,10,20,30]]], # ¸ÃshapeÎŞ·¨¹ı
+            # [[np.float16, 2, [75,50]], [np.float16, 2, [2,3,40,50,60]]], # ¸ÃshapeÎŞ·¨¹ı
         ]
         self.matmul_backward_result(shape_format)
         
@@ -127,8 +127,8 @@ class TestMatMul(TestCase):
             [[np.float16, 2, [5,7,10]], [np.float16, 2, [5,10,15]]],
             [[np.float16, 2, [68,75,16]], [np.float16, 2, [68,16,43]]],
             # TODO(ascend): Insufficient precision
-            # åœ¨ä¸¤ä¸ªè¾“å…¥shapeä¸ä¸€è‡´çš„æƒ…å†µä¸‹,ä¼šé€šè¿‡expandå°†ä¸¤ä¸ªtensor shapeå¯¹é½ã€‚åå‘æ—¶expandçš„åå‘ä¼šè°ƒç”¨sum(dim)ï¼Œåœ¨fp16ä¸‹ä¸CPUæ¯”è¾ƒä¸è¿‡ã€‚
-            # ä½†æ˜¯ç»“æœä¸CUDAæ¯”å¯¹é€šè¿‡ã€‚æ‰€ä»¥åªæ”¾å¼€ä¸¤ä¸ªtensor batchéƒ¨åˆ†ä¸€è‡´çš„ç”¨ä¾‹
+            # ÔÚÁ½¸öÊäÈëshape²»Ò»ÖÂµÄÇé¿öÏÂ,»áÍ¨¹ıexpand½«Á½¸ötensor shape¶ÔÆë¡£·´ÏòÊ±expandµÄ·´Ïò»áµ÷ÓÃsum(dim)£¬ÔÚfp16ÏÂÓëCPU±È½Ï²»¹ı¡£
+            # µ«ÊÇ½á¹ûÓëCUDA±È¶ÔÍ¨¹ı¡£ËùÒÔÖ»·Å¿ªÁ½¸ötensor batch²¿·ÖÒ»ÖÂµÄÓÃÀı
         ]
         self.matmul_backward_result(shape_format)        
 

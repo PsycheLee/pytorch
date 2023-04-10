@@ -15,9 +15,9 @@
 # limitations under the License.
 
 import numpy as np
-import torch
-
 import torch_npu
+
+import torch
 from torch_npu.testing.testcase import TestCase, run_tests
 
 

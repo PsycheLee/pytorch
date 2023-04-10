@@ -14,8 +14,8 @@
 
 import torch
 import numpy as np
-import torch.nn as nn
 import torch_npu
+import torch.nn as nn
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
@@ -106,7 +106,7 @@ class TestConvDepthwise2d(TestCase):
             [[np.float32, 3, [256, 32, 112, 112]], [np.float32, 0, [32, 1, 3, 3]], 1, 1, 1, None],
             [[np.float32, 3, [256, 96, 112, 112]], [np.float32, 0, [96, 1, 3, 3]], 1, 2, 1, None],
         ]
-        #convç±»ç®—å­ä¸æ”¯æŒfp32æ•°æ®çš„ç²¾åº¦è¦æ±‚
+        #convÀàËã×Ó²»Ö§³Öfp32Êı¾İµÄ¾«¶ÈÒªÇó
 
 
 if __name__ == "__main__":
