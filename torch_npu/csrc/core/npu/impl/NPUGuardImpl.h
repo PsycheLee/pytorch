@@ -107,7 +107,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
 
     // Creates the event (lazily)
     if (!npu_event)
-      aclrtCreateEvent(&npu_event);
+      C10_NPU_CHECK(aclrtCreateEvent(&npu_event));
     C10_NPU_CHECK(aclrtRecordEvent(npu_event, npu_stream));
     // Makes the void* point to the (possibly just allocated) NPU event
     *event = npu_event;
@@ -134,10 +134,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
     aclrtEvent npu_event = static_cast<aclrtEvent>(event);
     acl::aclrtEventRecordedStatus status =
         acl::ACL_EVENT_RECORDED_STATUS_NOT_READY;
-    aclError err = acl::AclQueryEventRecordedStatus(npu_event, &status);
-    if (err != ACL_ERROR_NONE) {
-      C10_NPU_CHECK(err);
-    }
+    C10_NPU_CHECK(acl::AclQueryEventRecordedStatus(npu_event, &status));
     return (status == acl::ACL_EVENT_RECORDED_STATUS_COMPLETE);
   }
 };

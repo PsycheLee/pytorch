@@ -39,49 +39,49 @@ namespace at_npu
   {
     void OpAttrMaker::Set(aclopAttr *attr, const string &name, bool value)
     {
-      aclopSetAttrBool(attr, name.c_str(), value);
+      C10_NPU_CHECK(aclopSetAttrBool(attr, name.c_str(), value));
     }
 
     void OpAttrMaker::Set(aclopAttr *attr, const string &name, int64_t value)
     {
-      aclopSetAttrInt(attr, name.c_str(), value);
+      C10_NPU_CHECK(aclopSetAttrInt(attr, name.c_str(), value));
     }
 
     void OpAttrMaker::Set(aclopAttr *attr, const string &name, float value)
     {
-      aclopSetAttrFloat(attr, name.c_str(), value);
+      C10_NPU_CHECK(aclopSetAttrFloat(attr, name.c_str(), value));
     }
 
     void OpAttrMaker::Set(aclopAttr *attr, const string &name, string value)
     {
-      aclopSetAttrString(attr, name.c_str(), value.c_str());
+      C10_NPU_CHECK(aclopSetAttrString(attr, name.c_str(), value.c_str()));
     }
 
     void OpAttrMaker::Set(aclopAttr *attr, const string &name, c10::IntArrayRef value)
     {
-      aclopSetAttrListInt(attr, name.c_str(), value.size(), value.data());
+      C10_NPU_CHECK(aclopSetAttrListInt(attr, name.c_str(), value.size(), value.data()));
     }
 
     void OpAttrMaker::Set(aclopAttr *attr, const string &name, at::ArrayRef<float> value)
     {
-      aclopSetAttrListFloat(attr, name.c_str(), value.size(), value.data());
+      C10_NPU_CHECK(aclopSetAttrListFloat(attr, name.c_str(), value.size(), value.data()));
     }
 
     void OpAttrMaker::Set(aclopAttr* attr, const string& name, at::ArrayRef<uint8_t> value)
     {
-      aclopSetAttrListBool(attr, name.c_str(), value.size(), value.data());
+      C10_NPU_CHECK(aclopSetAttrListBool(attr, name.c_str(), value.size(), value.data()));
     }
 
     void OpAttrMaker::Set(aclopAttr *attr, const string &name, c10::Scalar value)
     {
       float val = CalcuOpUtil::GetScalarFloatValue(value);
-      aclopSetAttrFloat(attr, name.c_str(), val);
+      C10_NPU_CHECK(aclopSetAttrFloat(attr, name.c_str(), val));
     }
 
     void OpAttrMaker::Set(aclopAttr* attr, const string& name, at::ScalarType value)
     {
       aclDataType val = CalcuOpUtil::ConvertToAclDataType(value);
-      aclopSetAttrDataType(attr, name.c_str(), val);
+      C10_NPU_CHECK(aclopSetAttrDataType(attr, name.c_str(), val));
     }
 
     void OpAttrMaker::Set(
@@ -106,12 +106,12 @@ namespace at_npu
         eachListIntNum.emplace_back(valueSize);
       }
 
-      aclopSetAttrListListInt(
+      C10_NPU_CHECK(aclopSetAttrListListInt(
           attr,
           name.c_str(),
           attrValue.size(),
           eachListIntNum.data(),
-          attrValue.data());
+          attrValue.data()));
     }
 
     void OpCommandImpl::SetEnginePriority() {
@@ -245,7 +245,7 @@ namespace at_npu
         std::string descShape = "[";
         for (int j = 0; j < descNumDims; j++) {
           int64_t dimSize = 0;
-          aclGetTensorDescDimV2(tensorDesc, j, &dimSize);
+          C10_NPU_CHECK(aclGetTensorDescDimV2(tensorDesc, j, &dimSize));
           descShape = descShape + std::to_string(dimSize);
           if (j < descNumDims - 1) {
             descShape += ", ";

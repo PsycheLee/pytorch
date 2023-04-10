@@ -81,7 +81,7 @@ void finalize_npu() {
 c10::DeviceIndex current_device() {
   if (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
     int device;
-    aclrtGetDevice(&device);
+    C10_NPU_CHECK(aclrtGetDevice(&device));
     return (c10::DeviceIndex)device;
   } else {
     TORCH_WARN("Please init npu device first!");

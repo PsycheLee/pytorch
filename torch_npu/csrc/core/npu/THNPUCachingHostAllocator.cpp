@@ -325,9 +325,9 @@ struct HostAllocator {
     int cur_device = 0;
     aclError ret = aclrtGetDevice(&cur_device);
     if (ret != ACL_ERROR_NONE) {
-      aclrtSetDevice(prev_device);
+      C10_NPU_CHECK(aclrtSetDevice(prev_device));
     } else if (cur_device != prev_device) {
-      aclrtSetDevice(prev_device);
+      C10_NPU_CHECK(aclrtSetDevice(prev_device));
     }
 
     return err;

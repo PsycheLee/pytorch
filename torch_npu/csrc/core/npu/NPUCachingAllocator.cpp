@@ -997,7 +997,7 @@ class DeviceCachingAllocator {
       }
 
       aclrtEvent event = create_event_internal();
-      c10_npu::queue::NpuAllocatorLaunchRecordEventTask(event, *it);
+      C10_NPU_CHECK(c10_npu::queue::NpuAllocatorLaunchRecordEventTask(event, *it));
 
       block->event_count++;
       npu_events.emplace_back(event, block);
@@ -1033,11 +1033,7 @@ class DeviceCachingAllocator {
       }
 
       c10_npu::acl::aclrtEventRecordedStatus status = c10_npu::acl::ACL_EVENT_RECORDED_STATUS_NOT_READY;
-      aclError err = c10_npu::acl::AclQueryEventRecordedStatus(event, &status);
-
-      if (err != ACL_ERROR_NONE) {
-        C10_NPU_CHECK(err);
-      }
+      C10_NPU_CHECK(c10_npu::acl::AclQueryEventRecordedStatus(event, &status));
       if (status != c10_npu::acl::ACL_EVENT_RECORDED_STATUS_COMPLETE) {
         break;
       }
@@ -1150,9 +1146,9 @@ class THNCachingAllocator {
         fraction,
         ". Please set within (0, 1).");
     int activated_device;
-    aclrtGetDevice(&activated_device);
+    C10_NPU_CHECK(aclrtGetDevice(&activated_device));
     if (activated_device != device) {
-        aclrtSetDevice(device);
+        C10_NPU_CHECK(aclrtSetDevice(device));
     }
     device_allocator[device]->setMemoryFraction(fraction);
   }

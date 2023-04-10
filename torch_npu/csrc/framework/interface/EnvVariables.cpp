@@ -49,13 +49,13 @@ REGISTER_OPTION_BOOL_FUNCTION(CheckBmmV2Enable, bmmv2_enable, "0", "1")
 
 REGISTER_OPTION_HOOK(mdldumpswitch, [](const std::string &val){
   if (val == "enable") {
-    aclmdlInitDump();
+    C10_NPU_CHECK(aclmdlInitDump());
   } else {
-    aclmdlFinalizeDump();
+    C10_NPU_CHECK(aclmdlFinalizeDump());
   }
 })
 REGISTER_OPTION_HOOK(mdldumpconfigpath, [](const std::string &val) {
-  aclmdlSetDump(val.c_str());
+  C10_NPU_CHECK(aclmdlSetDump(val.c_str()));
 })
 
 REGISTER_OPTION_HOOK(jitCompile, [](const std::string &val) {
