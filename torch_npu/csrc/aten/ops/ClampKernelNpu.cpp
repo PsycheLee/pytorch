@@ -78,8 +78,8 @@ at::Tensor& clamp_out_npu_nocheck(
     at::Scalar min,
     at::Scalar max,
     at::Tensor& result) {
-  at::Tensor& clamp_min_result = clamp_min_out_npu_nocheck(self, min, result);
-  clamp_max_out_npu_nocheck(clamp_min_result, max, result);
+  clamp_min_out_npu_nocheck(self, min, result);
+  clamp_max_out_npu_nocheck(result, max, result);
   return result;
 }
 
@@ -225,8 +225,8 @@ at::Tensor& clamp_out_npu_nocheck(
     at::Tensor& min,
     at::Tensor& max,
     at::Tensor& result) {
-  at::Tensor& clamp_min_result = clamp_min_out_npu_nocheck(self, min, result);
-  clamp_max_out_npu_nocheck(clamp_min_result, max, result);
+  clamp_min_out_npu_nocheck(self, min, result);
+  clamp_max_out_npu_nocheck(result, max, result);
   return result;
 }
 
