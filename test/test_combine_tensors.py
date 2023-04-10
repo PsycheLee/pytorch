@@ -14,8 +14,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import torch
 import torch_npu
+import torch
 from torch_npu.utils import npu_combine_tensors, get_part_combined_tensor, is_combined_tensor_valid
 
 from torch_npu.testing.testcase import TestCase, run_tests

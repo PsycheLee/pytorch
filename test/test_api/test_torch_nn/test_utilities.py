@@ -15,9 +15,9 @@
 from collections import OrderedDict
 
 import torch
-import torch.nn as nn
-from torch.nn.utils import prune
 import torch_npu
+from torch.nn.utils import prune
+import torch.nn as nn
 
 from torch_npu.testing.testcase import TestCase, run_tests
 
@@ -232,47 +232,47 @@ class TestUtilities(TestCase):
 
 class TestUtilityFunction(TestCase):
     def test_rnn_pack_padded_sequence(self):
-        batch_size = 3   # è¿™ä¸ªbatchæœ‰3ä¸ªåºåˆ—
-        max_len = 6       # æœ€é•¿åºåˆ—çš„é•¿åº¦æ˜¯6
-        embedding_size = 8 # åµŒå…¥å‘é‡å¤§å°8
-        hidden_size = 16   # éšè—å‘é‡å¤§å°16
-        vocab_size = 20    # è¯æ±‡è¡¨å¤§å°20
+        batch_size = 3   # Õâ¸öbatchÓĞ3¸öĞòÁĞ
+        max_len = 6       # ×î³¤ĞòÁĞµÄ³¤¶ÈÊÇ6
+        embedding_size = 8 # Ç¶ÈëÏòÁ¿´óĞ¡8
+        hidden_size = 16   # Òş²ØÏòÁ¿´óĞ¡16
+        vocab_size = 20    # ´Ê»ã±í´óĞ¡20
 
         input_seq = [[3, 5, 12, 7, 2, ], [4, 11, 14, ], [18, 7, 3, 8, 5, 4]]
-        lengths = [5, 3, 6]   # batchä¸­æ¯ä¸ªseqçš„æœ‰æ•ˆé•¿åº¦ã€‚
+        lengths = [5, 3, 6]   # batchÖĞÃ¿¸öseqµÄÓĞĞ§³¤¶È¡£
         # embedding
         embedding = torch.nn.Embedding(vocab_size, embedding_size, padding_idx=0)
-        # LSTMçš„RNNå¾ªç¯ç¥ç»ç½‘ç»œ
+        # LSTMµÄRNNÑ­»·Éñ¾­ÍøÂç
         lstm = torch.nn.LSTM(embedding_size, hidden_size)
 
         embedding = embedding.npu()
         lstm = lstm.npu()
 
-        #ç”±å¤§åˆ°å°æ’åº
+        #ÓÉ´óµ½Ğ¡ÅÅĞò
         input_seq = sorted(input_seq, key = lambda tp: len(tp), reverse=True)
         lengths = sorted(lengths, key = lambda tp: tp, reverse=True)
 
-        PAD_token = 0 # å¡«å……ä¸‹æ ‡æ˜¯0
+        PAD_token = 0 # Ìî³äÏÂ±êÊÇ0
         def pad_seq(seq, seq_len, max_length):
             seq = seq
             seq += [PAD_token for _ in range(max_length - seq_len)]
             return seq
 
-        pad_seqs = []  # å¡«å……åçš„æ•°æ®
+        pad_seqs = []  # Ìî³äºóµÄÊı¾İ
         for i,j in zip(input_seq, lengths):
             pad_seqs.append(pad_seq(i, j, max_len))
 
         pad_seqs = torch.tensor(pad_seqs).npu()
         embeded = embedding(pad_seqs)
 
-        # å‹ç¼©ï¼Œè®¾ç½®batch_firstä¸ºtrue
+        # Ñ¹Ëõ£¬ÉèÖÃbatch_firstÎªtrue
         pack = torch.nn.utils.rnn.pack_padded_sequence(embeded, lengths, batch_first=True)
-        #è¿™é‡Œå¦‚æœä¸å†™batch_first,ä½ çš„æ•°æ®å¿…é¡»æ˜¯[s,b,e]ï¼Œä¸ç„¶ä¼šæŠ¥é”™lenghthé”™è¯¯
+        #ÕâÀïÈç¹û²»Ğ´batch_first,ÄãµÄÊı¾İ±ØĞëÊÇ[s,b,e]£¬²»È»»á±¨´ílenghth´íÎó
 
-        #ã€€åˆ©ç”¨lstmå¾ªç¯ç¥ç»ç½‘ç»œæµ‹è¯•ç»“æœ
+        #¡¡ÀûÓÃlstmÑ­»·Éñ¾­ÍøÂç²âÊÔ½á¹û
         state = None
         pade_outputs, _ = lstm(pack, state)
-        # è®¾ç½®batch_firstä¸ºtrue;ä½ å¯ä»¥ä¸è®¾ç½®ä¸ºtrue,ä¸ºfalseæ—¶å€™åªå½±å“ç»“æ„ä¸å½±å“ç»“æœ
+        # ÉèÖÃbatch_firstÎªtrue;Äã¿ÉÒÔ²»ÉèÖÃÎªtrue,ÎªfalseÊ±ºòÖ»Ó°Ïì½á¹¹²»Ó°Ïì½á¹û
         pade_outputs, others = torch.nn.utils.rnn.pad_packed_sequence(pade_outputs, batch_first=True)
         self.assertExpectedInline(str(others), '''tensor([6, 5, 3])''')
 

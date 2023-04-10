@@ -13,9 +13,9 @@
 # limitations under the License.
 
 
-import torch
-import numpy as np
 import torch_npu
+import numpy as np
+import torch
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
@@ -200,7 +200,7 @@ class TestSum(TestCase):
 
     def test_sum_dim_shape_format_fp16_3d(self):
         # TODO(ascend): Insufficient precision
-        # format=29ç²¾åº¦ä¸æ»¡è¶³ format_list = [0, 3,  29]
+        # format=29¾«¶È²»Âú×ã format_list = [0, 3,  29]
         format_list = [0, 3]
         shape_format = [
             [np.float16, i, [32, 48, 64]] for i in format_list

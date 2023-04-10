@@ -17,9 +17,9 @@ import itertools
 
 import numpy as np
 import torch
-import torch.nn.functional as F
-
 import torch_npu
+
+import torch.nn.functional as F
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.decorator import graph_mode
 

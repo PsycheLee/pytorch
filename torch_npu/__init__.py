@@ -14,6 +14,8 @@
 # limitations under the License.
 
 import sys
+if 'torch' in sys.modules:
+    raise ImportError("Import torch_npu before torch.")
 import types
 import atexit
 import traceback

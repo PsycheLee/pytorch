@@ -13,8 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import torch
 import torch_npu
+import torch
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 from torch_npu.contrib.module import ChannelShuffle
@@ -22,7 +22,7 @@ from torch_npu.contrib.module import ChannelShuffle
 class TestChannelShuffle(TestCase):
     def cpu_channel_shuffle(self, x, groups, split_shuffle):
 
-        #split_shuffle cpu浠呮敮鎸丗alse鍦烘櫙
+        #split_shuffle cpu仅支持False场景
         batchsize, num_channels, height, width = x.size()
         channels_per_group = num_channels // groups
         x.requires_grad_(True)

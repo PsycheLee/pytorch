@@ -22,11 +22,11 @@ import argparse
 from datetime import datetime
 from distutils.util import strtobool
 
-import torch
+import torch_npu
 from torch.utils import cpp_extension
 from torch.testing._internal.common_utils import shell
 
-import torch_npu
+import torch
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent
 

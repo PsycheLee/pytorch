@@ -13,9 +13,9 @@
 # limitations under the License.
 import torch
 import torch.nn as nn
-import torch.nn.functional as F
-from torch.utils.data import DataLoader, TensorDataset
 import torch_npu
+from torch.utils.data import DataLoader, TensorDataset
+import torch.nn.functional as F
 
 from torch_npu.testing.testcase import TestCase, run_tests
 

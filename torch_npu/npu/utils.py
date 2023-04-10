@@ -15,6 +15,7 @@
 # limitations under the License.
 
 import os
+import sys
 import traceback
 import contextlib
 import threading
@@ -23,7 +24,13 @@ from multiprocessing.util import register_after_fork as _register_after_fork
 import torch
 
 import torch_npu
-import torch_npu._C
+try:
+    import torch_npu._C
+except ImportError as e:
+    ei = sys.exc_info()
+    newErr = ImportError(str(ei[1]) + ". Please import torch_npu outside the compilation directory.")
+    traceback.print_exception(ei[0], newErr, ei[2])
+    sys.exit()
 
 _initialized = False
 _tls = threading.local()

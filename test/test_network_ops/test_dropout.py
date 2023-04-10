@@ -68,7 +68,7 @@ class TestDropOutDoMask(TestCase):
             cpu_output = self.cpu_op_exec(cpu_input1)
             npu_output = self.npu_op_exec(npu_input1)
             cpu_output = cpu_output.astype(npu_output.dtype)
-            # 璇ョ畻瀛愰殢鏈虹粨鏋滅殑姣旇緝鏂瑰紡
+            # 该算子随机结果的比较方式
             for a, b in zip(cpu_output.flatten(), npu_output.flatten()):
                 if abs(a) > 0 and abs(b) > 0 and abs(a - b) > epsilon:
                     print(f'input = {item}, ERROR!')

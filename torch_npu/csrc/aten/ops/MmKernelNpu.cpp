@@ -81,6 +81,17 @@ void set_transposed_npu_desc(at::Tensor &tensor) {
 at::Tensor &NPUNativeFunctions::mm_out(const at::Tensor &self,
                                        const at::Tensor &mat2,
                                        at::Tensor &result) {
+  TORCH_CHECK(self.sizes()[1] == mat2.sizes()[0],
+              "mat1 and mat2 shapes cannot be multiplied(",
+              self.sizes()[0],
+              "x",
+              self.sizes()[1],
+              "and",
+              mat2.sizes()[0],
+              "x",
+              mat2.sizes()[1],
+              ")"
+  );
   at::Tensor contiguousResult =
       result.is_contiguous() ? result : result.contiguous();
 
@@ -147,6 +158,17 @@ at::Tensor &NPUNativeFunctions::mm_out(const at::Tensor &self,
 
 at::Tensor NPUNativeFunctions::mm(const at::Tensor &self,
                                   const at::Tensor &mat2) {
+  TORCH_CHECK(self.sizes()[1] == mat2.sizes()[0],
+              "mat1 and mat2 shapes cannot be multiplied(",
+              self.sizes()[0],
+              "x",
+              self.sizes()[1],
+              "and",
+              mat2.sizes()[0],
+              "x",
+              mat2.sizes()[1],
+              ")"
+  );
   // calculate the output size
   auto outputSize = {self.size(0), mat2.size(1)};
 
