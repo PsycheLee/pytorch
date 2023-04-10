@@ -15,9 +15,9 @@
 from struct import pack, unpack_from
 from PIL.ImageFile import _safe_read
 
-import torch
-import numpy as np
 import torch_npu
+import numpy as np
+import torch
 
 from torch_npu.testing.testcase import TestCase, run_tests
 

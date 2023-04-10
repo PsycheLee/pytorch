@@ -13,8 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import torch
 import torch_npu
+import torch
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.contrib.function import npu_bbox_coder_encode_yolo, \
      npu_bbox_coder_encode_xyxy2xywh, npu_bbox_coder_decode_xywh2xyxy

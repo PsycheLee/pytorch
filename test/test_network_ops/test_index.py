@@ -13,9 +13,9 @@
 # limitations under the License.
 
 
-import torch
-import numpy as np
 import torch_npu
+import numpy as np
+import torch
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.decorator import graph_mode
@@ -111,7 +111,7 @@ class TestIndex(TestCase):
 
     @graph_mode
     def test_index_shape_format_tensor_x(self):
-        # æ³¨ï¼štest index is [tensor, x] , (x=1,bool,range)
+        # ×¢£ºtest index is [tensor, x] , (x=1,bool,range)
         dtype_list = [np.float32, np.float16, np.int32]
         format_list = [0]
         shape_list = [[256, 10], [256, 256, 100], [5, 256, 256, 100]]
@@ -163,7 +163,7 @@ class TestIndex(TestCase):
 
     @graph_mode
     def test_index_shape_format_list_x(self):
-        # æ³¨ï¼štest index is [list, x],  (x=1,bool,range)
+        # ×¢£ºtest index is [list, x],  (x=1,bool,range)
         dtype_list = [np.float32, np.float16, np.int32]
         format_list = [0]
         shape_list = [[256, 10], [256, 256, 100], [5, 256, 256, 100]]
@@ -180,7 +180,7 @@ class TestIndex(TestCase):
 
     @graph_mode
     def test_index_shape_format_tensor_bool(self):
-        # æ³¨ï¼štest index is bool tensor
+        # ×¢£ºtest index is bool tensor
         dtype_list = [np.float32, np.float16, np.int32]
         format_list = [0]
         shape_list = [[256, 10], [256, 256, 100], [5, 256, 256, 100]]
@@ -197,7 +197,7 @@ class TestIndex(TestCase):
 
     @graph_mode
     def test_index_shape_format_bool_x(self):
-        # æ³¨ï¼štest index is [bool, x] , (x=1,bool,range)
+        # ×¢£ºtest index is [bool, x] , (x=1,bool,range)
         dtype_list = [np.float32, np.float16, np.int32]
         format_list = [0]
         shape_list = [[256, 10], [256, 256, 100], [5, 256, 256, 100]]

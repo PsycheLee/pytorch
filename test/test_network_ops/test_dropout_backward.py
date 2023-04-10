@@ -12,10 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import torch
+import torch_npu
 import numpy as np
 from torch.nn import functional as F
-import torch_npu
+import torch
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
@@ -51,7 +51,7 @@ class TestDropOutBackward(TestCase):
             cpu_output_grad, cpu_output = self.cpu_op_exec(cpu_input1)
             npu_output_grad, npu_output = self.npu_op_exec(npu_input1)
             cpu_output = cpu_output.astype(npu_output.dtype)
-            # 璇ョ畻瀛愰殢鏈虹粨鏋滅殑姣旇緝鏂瑰紡
+            # 该算子随机结果的比较方式
             for a, b in zip(cpu_output.flatten(), npu_output.flatten()):
                 if abs(a) > 0 and abs(b) > 0 and abs(a - b) > epsilon:
                     print(f'input = {item}, ERROR!')

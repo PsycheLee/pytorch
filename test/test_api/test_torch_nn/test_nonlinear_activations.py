@@ -13,8 +13,8 @@
 # limitations under the License.
 
 import torch
-import torch.nn as nn
 import torch_npu
+import torch.nn as nn
 
 from torch_npu.testing.testcase import TestCase, run_tests
 

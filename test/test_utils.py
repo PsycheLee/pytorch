@@ -15,10 +15,10 @@
 import random
 
 import torch
-import torch.nn as nn
+import torch_npu
 from torch.testing._internal.common_utils import TestCase, run_tests
 
-import torch_npu
+import torch.nn as nn
 from torch.utils.checkpoint import checkpoint, checkpoint_sequential
 
 

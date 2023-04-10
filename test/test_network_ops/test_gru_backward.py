@@ -16,10 +16,10 @@
 
 
 import copy
-import torch
+import torch_npu
 import numpy as np
 
-import torch_npu
+import torch
 from torch_npu.testing.testcase import TestCase, run_tests
 
 class TestGruBackward(TestCase):

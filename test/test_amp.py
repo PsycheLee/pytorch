@@ -15,8 +15,8 @@
 from itertools import chain
 import pickle
 
-import torch
 import torch_npu
+import torch
 from torch_npu.npu.amp import GradScaler, autocast
 
 from torch_npu.testing.testcase import TestCase, run_tests
