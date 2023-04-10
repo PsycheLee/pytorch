@@ -103,7 +103,11 @@ class TestRange(TestCase):
         nout = torch.range(a.npu()[0][0], a[0][1], step, dtype=torch.float, device="npu")
         print("cout.shape:", cout.shape)
         print("nout.shape:", nout.shape)
-
+    
+    def test_range_same_start_and_end(self):
+        cpu_output = torch.range(1, 1)
+        npu_output = torch.range(1, 1, device="npu")
+        self.assertRtolEqual(cpu_output, npu_output)
 
 if __name__ == "__main__":
     run_tests()
