@@ -592,13 +592,6 @@ def apply_module_patch():
     torch.nn.Module.to = to
     torch.nn.Module.cast_weight = cast_weight
     torch.nn.LayerNorm.forward = layernorm_forward
-    torch.nn.parallel.distributed._DDPJoinHook.__init__ = DDPJoinHook__init__
-    torch.nn.parallel.DistributedDataParallel.__setstate__ = ddp__setstate__
-    torch.nn.parallel.DistributedDataParallel._ddp_init_helper = npu_ddp_init_helper
-    torch.nn.parallel.DistributedDataParallel._get_ddp_logging_data = ddp_get_ddp_logging_data
-    torch.nn.parallel.DistributedDataParallel._register_builtin_comm_hook = ddp_register_builtin_comm_hook
-    torch.nn.parallel.DistributedDataParallel._set_static_graph = ddp_set_static_graph
-    torch.nn.parallel.DistributedDataParallel.forward = ddp_forward
     torch.nn.modules.rnn.LSTM.forward = lstm_forward
     torch.nn.utils.rnn.pad_packed_sequence = pad_packed_sequence
     torch.nn.modules.batchnorm.SyncBatchNorm.forward = syncbn_forward

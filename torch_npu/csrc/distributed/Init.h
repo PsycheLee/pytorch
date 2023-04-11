@@ -21,7 +21,7 @@
 namespace torch_npu {
 namespace distributed {
 
-PyMethodDef* python_functions();
+PyMethodDef* python_dist_functions();
 
 } // namespace distributed
 } // namespace torch_npu
