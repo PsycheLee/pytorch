@@ -189,10 +189,10 @@ void syncStreams(
     hcclEvent.block(hcclStream);
   }
 }
-std::string buildHcclUniqueIdStr(const hcclUniqueId& hcclID) {
+std::string buildHcclUniqueIdStr(const HcclRootInfo& hcclID) {
   const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&hcclID);
   std::ostringstream oss;
-  for (const auto i : c10::irange(HCCL_UNIQUE_ID_BYTES)) {
+  for (const auto i : c10::irange(HCCL_ROOT_INFO_BYTES)) {
     oss << std::hex << static_cast<int>(bytes[i]);
   }
   return oss.str();
@@ -514,8 +514,8 @@ ProcessGroupHCCL::ProcessGroupHCCL(
       store_(store),
       options_(options),
       hcclCommCounter_(0),
-      traceKeyStart_(getTraceStartKey("HCCL", rank)),
-      traceKeyEnd_(getTraceEndKey("HCCL", rank)),
+      traceKeyStart_(c10d::getTraceStartKey("HCCL", rank)),
+      traceKeyEnd_(c10d::getTraceEndKey("HCCL", rank)),
       terminateProcessGroup_(false) {
   blockingWait_ = c10d::parseEnvVarFlag(HCCL_BLOCKING_WAIT);
   asyncErrorHandling_ = static_cast<ErrorHandlingMode>(1);
@@ -632,7 +632,7 @@ std::exception_ptr ProcessGroupHCCL::checkForHCCLErrorsInternal(
 }
 
 void ProcessGroupHCCL::broadcastUniqueHCCLID(
-    hcclUniqueId* hcclID,
+    HcclRootInfo* hcclID,
     bool isSingleP2POp,
     const std::string& p2pKey,
     int p2pRank) {
@@ -699,7 +699,7 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
   std::vector<std::shared_ptr<HCCLComm>> hcclComms;
   hcclComms.resize(devices.size());
 
-  hcclUniqueId hcclID;
+  HcclRootInfo hcclID;
 
   // For batch_isend_irecv, ncclGroupStart() would be called upfront
   bool batchP2P = hcclActiveGroupCounter_ > 0;

@@ -367,7 +367,7 @@ public:
 protected:
   // Helper that broadcasts HCCL Master ID to all ranks through the store
   void broadcastUniqueHCCLID(
-      hcclUniqueId* hcclID,
+      HcclRootInfo* hcclID,
       bool isSingleP2POp,
       const std::string& devicesKey,
       int p2pRank);

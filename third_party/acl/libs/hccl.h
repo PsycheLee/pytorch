@@ -26,9 +26,9 @@ typedef unsigned short u16;
 typedef unsigned int u32;
 typedef unsigned long long u64;
 
-constexpr u32 HCCL_UNIQUE_ID_BYTES =2060; // 2060: unique id length
-using hcclUniqueId = struct hcclUniqueIdDef {
-    char internel[HCCL_UNIQUE_ID_BYTES];
+constexpr u32 HCCL_ROOT_INFO_BYTES =2060; // 2060: unique id length
+using HcclRootInfo = struct hcclUniqueIdDef {
+    char internel[HCCL_ROOT_INFO_BYTES];
 };
 
 
@@ -56,8 +56,8 @@ typedef enum tagHcclResult {
 typedef void *hcclComm_t;
 typedef void *rtStream_t;
 
-hcclResult_t HcclCommInitUniqueId(hcclComm_t* comm, u32 nranks, hcclUniqueId commId, u32 myrank);
-hcclResult_t HcclGetUniqueId(hcclUniqueId* id);
+hcclResult_t HcclCommInitUniqueId(hcclComm_t* comm, u32 nranks, HcclRootInfo commId, u32 myrank);
+hcclResult_t HcclGetUniqueId(HcclRootInfo* id);
 hcclResult_t HcclAllReduce(void *inputPtr, void *outputPtr, u64 count, hcclDataType_t dataType,
                                   hcclRedOp_t op, hcclComm_t comm, rtStream_t stream);
 hcclResult_t HcclBroadcast(void *ptr, u64 count, hcclDataType_t dataType, u32 root, hcclComm_t comm,
