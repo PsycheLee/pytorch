@@ -119,6 +119,9 @@ private:
 
 NPUStream getNPUStreamFromPool(c10::DeviceIndex device = -1);
 
+NPUStream getStreamFromPool(
+    const bool isHighPriority,
+    c10::DeviceIndex device_index);
 NPUStream getDefaultNPUStream(c10::DeviceIndex device_index = -1);
 
 NPUStream getCurrentNPUStream(c10::DeviceIndex device_index = -1);

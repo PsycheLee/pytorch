@@ -1,16 +1,13 @@
-
+#include "third_party/hccl/inc/hccl/hccl_types.h"
 namespace c10d_npu {
-#define HCCL_UNIQUE_ID_BYTES 128
-// NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays)
-typedef struct {
-  char internal[HCCL_UNIQUE_ID_BYTES];
-} hcclUniqueId;
 
-struct AutoNcclGroup {
-  AutoNcclGroup() {
+using hcclUniqueId = HcclRootInfo;
+using HCCL_UNIQUE_ID_BYTES = HCCL_ROOT_INFO_BYTES;
+struct AutoHcclGroup {
+  AutoHcclGroup() {
     ;
   };
-  ~AutoNcclGroup() noexcept(false) {
+  ~AutoHcclGroup() noexcept(false) {
     ;
   };
 };

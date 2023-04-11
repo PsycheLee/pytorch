@@ -338,7 +338,7 @@ bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecutionInternal() const {
     // Checking Event completed by Eventquery
     c10_npu::acl::aclrtEventRecordedStatus status =
         c10_npu::acl::ACL_EVENT_RECORDED_STATUS_NOT_READY;
-    aclError ret = c10_npu::acl::AclQueryEventRecordedStatus(npuEvents_[i], &status);
+    aclError ret = c10_npu::acl::AclQueryEventRecordedStatus(hcclEndEvents_[i], &status);
     if (ret != ACL_ERROR_NONE ||
         status == c10_npu::acl::ACL_EVENT_RECORDED_STATUS_NOT_READY) {
       return false;
@@ -506,11 +506,11 @@ bool ProcessGroupHCCL::CoalescedWorkHCCL::wait(
 }
 
 ProcessGroupHCCL::ProcessGroupHCCL(
-    const c10::intrusive_ptr<Store>& store,
+    const c10::intrusive_ptr<c10d::Store>& store,
     int rank,
     int size,
     c10::intrusive_ptr<Options> options)
-    : Backend(rank, size),
+    : c10d::Backend(rank, size),
       store_(store),
       options_(options),
       hcclCommCounter_(0),
@@ -541,7 +541,7 @@ void ProcessGroupHCCL::abort(c10::optional<std::string> abortReason) {
     auto& hcclComms = it.second;
 
     for (const auto& hcclComm : hcclComms) {
-      hcclComm->destropyHcclComm(abortReason);
+      hcclComm->destropyHcclComm();
     }
     // Note that we don't remove the aborted communicators from the
     // cache. The reason is that if we do remove the communicator
@@ -688,7 +688,7 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
   }
 
   {
-    std::lock_guard<std::mutex> lock(devHCCLCommMapLock_);
+    std::lock_guard<std::mutex> lock(mutex_);
     if (devHCCLCommMap_.find(devicesKey) != devHCCLCommMap_.end()) {
       // Reuse the cached communicator if there is one.
       return devHCCLCommMap_[devicesKey];
@@ -893,7 +893,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
   const auto devices = getDeviceList(inputs);
   const bool inputs_same_dev = (devices.size() == 1);
   const auto key = getKeyFromDevices(devices);
-  auto& hcclComms = getHCCLComm(key, devices);
+  auto& hcclComms = getHCCLComm(key, devices, opType);
   if (coalescing_active_) {
     coalescedDevices_.push_back(devices);
   } 
@@ -984,6 +984,18 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
   return work;
 }
 
+template <typename Fn, typename PreProcess, typename PostProcess>
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
+    std::vector<at::Tensor>& tensors,
+    Fn fn,
+    int peer,
+    c10d::OpType opType,
+    PreProcess pre,
+    PostProcess post,
+    const char* profilingTitle) {
+    ;
+    }
+
 template <typename Fn>
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     std::vector<at::Tensor>& inputs,
@@ -1007,7 +1019,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
     std::vector<at::Tensor>& tensor,
     Fn fn,
     int peer,
-    OpType opType,
+    c10d::OpType opType,
     const char* profilingTitle) {
   return pointToPoint(
       tensor,
@@ -1055,14 +1067,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
               output);
           return HCCL_SUCCESS;
         }
-        auto hcclReduceOp = getHcclReduceOp(
-            opts.reduceOp, input, hcclType, comm, dev_in_group++);
         return HcclAllReduce(
             input.data_ptr(),
             output.data_ptr(),
             getNumelForHCCL(input),
             hcclType,
-            hcclReduceOp,
+            hcclOp[opts.reduceOp],
             comm,
             stream.stream());
       },
@@ -1117,14 +1127,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce(
         auto hcclType = getHcclDataType(input.scalar_type());
         checkSupportedDataTypeOfAllReduce(hcclType);
         RECORD_FUNCTION("HcclReduce", std::vector<c10::IValue>({input}));
-        auto hcclReduceOp = getHcclReduceOp(
-            opts.reduceOp, input, hcclType, comm, dev_in_group++);
         return hcclReduce(
             input.data_ptr(),
             output.data_ptr(),
             getNumelForHCCL(input),
             hcclType,
-            hcclReduceOp,
+            hcclOp[opts.reduceOp],
             rank,
             comm,
             stream.stream());
@@ -1208,7 +1216,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
     std::vector<std::vector<at::Tensor>>& inputTensors,
     const c10d::ReduceScatterOptions& opts) {
   check_npu_tensors_different_devices(outputTensors);
-
   auto inputFlattened =
       flatten_for_scatter_gather(inputTensors, outputTensors, size_);
   check_npu_tensors_different_devices(inputFlattened);
@@ -1225,14 +1232,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
         RECORD_FUNCTION("HcclReduceScatter", std::vector<c10::IValue>({input}));
         c10_npu::NPUCachingAllocator::recordStream(
             output.storage().data_ptr(), stream);
-const auto hcclReduceOp = getHcclReduceOp(
-              opts.reduceOp, input, hcclType, comm, dev_in_group++);
         return HcclReduceScatter(
             input.data_ptr(),
             output.data_ptr(),
             getNumelForHCCL(output),
             hcclType,
-            hcclReduceOp,
+            hcclOp[opts.reduceOp],
             comm,
             stream.stream());
       },
