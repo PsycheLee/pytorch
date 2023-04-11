@@ -331,7 +331,19 @@ bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecution() {
   checkAndSetException();
   return finishedNPUExecutionInternal();
 }
-
+bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal() const {
+  for (const auto i : c10::irange(devices_.size())) {
+    // Checking the work's corresponding CUDA events' status
+    c10_npu::acl::aclrtEventRecordedStatus status =
+        c10_npu::acl::ACL_EVENT_RECORDED_STATUS_NOT_READY;
+    aclError ret = c10_npu::acl::AclQueryEventRecordedStatus((*hcclStartEvents_)[i], &status);
+    if (ret != ACL_ERROR_NONE ||
+        status == c10_npu::acl::ACL_EVENT_RECORDED_STATUS_NOT_READY) {
+      return false;
+    }
+  }
+  return true;
+}
 // check if HCCL task is finished
 bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecutionInternal() const {
   for (size_t i = 0; i < devices_.size(); ++i) {
@@ -1346,12 +1358,4 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
     const c10d::AllToAllOptions& opts) {
     TORCH_CHECK(false, "ProcessGroupHCCL does not support alltoall_base");
   }
-
-void ProcessGroupHCCL::groupStart() {
-
-  ++hcclActiveGroupCounter_;
-}
-
-
-
 } // namespace c10d_npu
