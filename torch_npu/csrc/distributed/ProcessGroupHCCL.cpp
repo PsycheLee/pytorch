@@ -338,7 +338,7 @@ bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecutionInternal() const {
     // Checking Event completed by Eventquery
     c10_npu::acl::aclrtEventRecordedStatus status =
         c10_npu::acl::ACL_EVENT_RECORDED_STATUS_NOT_READY;
-    aclError ret = c10_npu::acl::AclQueryEventRecordedStatus(hcclEndEvents_[i], &status);
+    aclError ret = c10_npu::acl::AclQueryEventRecordedStatus((*hcclEndEvents_)[i], &status);
     if (ret != ACL_ERROR_NONE ||
         status == c10_npu::acl::ACL_EVENT_RECORDED_STATUS_NOT_READY) {
       return false;
@@ -1031,7 +1031,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
       [](std::vector<c10_npu::NPUStream>&) {},
       profilingTitle);
 }
+void ProcessGroupHCCL::groupStart() {
+  ++hcclActiveGroupCounter_;
+}
 
+void ProcessGroupHCCL::groupEnd() {
+  --hcclActiveGroupCounter_;
+}
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
     std::vector<at::Tensor>& tensors,
     const c10d::AllreduceOptions& opts) {
