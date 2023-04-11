@@ -197,8 +197,8 @@ std::string buildHcclUniqueIdStr(const hcclUniqueId& hcclID) {
   }
   return oss.str();
 }
-std::string getHcclAbortedCommStoreKey(const std::string ncclIdStr) {
-  return std::string(kHCCLAbortedCommStoreKey) + ":" + ncclIdStr;
+std::string getHcclAbortedCommStoreKey(const std::string hcclIdStr) {
+  return std::string(kHCCLAbortedCommStoreKey) + ":" + hcclIdStr;
 }
 std::string getExceptionMsgFromExceptionPtr(
     const std::exception_ptr& exceptionPtr) {
@@ -260,7 +260,7 @@ ProcessGroupHCCL::WorkHCCL::WorkHCCL(
     const char* profilingTitle,
     const c10::optional<std::vector<at::Tensor>>& inputs,
     bool desyncDebug)
-    : Work(rank, opType, profilingTitle, inputs),
+    : c10d::Work(rank, opType, profilingTitle, inputs),
       devices_(devices),
       workStartTime_(std::chrono::steady_clock::now()),
       seq_(seq) {
@@ -268,17 +268,17 @@ ProcessGroupHCCL::WorkHCCL::WorkHCCL(
   // Note: The actual events are lazily created when first recorded to with
   // DEFAULT_FLAGS = npuEventDisableTiming.
   hcclEndEvents_ =
-      std::make_shared<std::vector<c10d_npu::NPUEvent>>(devices.size());
+      std::make_shared<std::vector<c10_npu::NPUEvent>>(devices.size());
   hcclComms_.resize(devices.size());
 }
 
 ProcessGroupHCCL::WorkHCCL::WorkHCCL(const WorkHCCL& w)
-    : Work(w.rank_, w.opType_),
+    : c10d::Work(w.rank_, w.opType_),
       std::enable_shared_from_this<WorkHCCL>(w),
       devices_(w.devices_),
-      ncclStartEvents_(w.ncclStartEvents_),
-      ncclEndEvents_(w.ncclEndEvents_),
-      ncclComms_(w.ncclComms_),
+      hcclStartEvents_(w.hcclStartEvents_),
+      hcclEndEvents_(w.hcclEndEvents_),
+      hcclComms_(w.hcclComms_),
       blockingWait_(w.blockingWait_),
       opTimeout_(w.opTimeout_),
       workStartTime_(w.workStartTime_),
@@ -300,7 +300,7 @@ bool ProcessGroupHCCL::WorkHCCL::isStarted() {
   return exception() || startedNPUExecutionInternal();
 }
 
-bool ProcessGroupHCCL::WorkNCCL::isSuccess() const {
+bool ProcessGroupHCCL::WorkHCCL::isSuccess() const {
   if (exception()) {
     // Already detected an exception.
     return false;
@@ -477,13 +477,13 @@ ProcessGroupHCCL::CoalescedWorkHCCL::CoalescedWorkHCCL(
     std::vector<ProcessGroupHCCL::WorkHCCL> works,
     int rank,
     c10d::OpType opType)
-    : Work(rank, opType, nullptr), works_(std::move(works)) {}
+    : c10d::Work(rank, opType, nullptr), works_(std::move(works)) {}
 
 ProcessGroupHCCL::CoalescedWorkHCCL::~CoalescedWorkHCCL() = default;
 
 c10::intrusive_ptr<ProcessGroupHCCL::CoalescedWorkHCCL> ProcessGroupHCCL::
     initCoalescedWork(
-        const std::vector<c10::intrusive_ptr<Work>>& works,
+        const std::vector<c10::intrusive_ptr<c10d::Work>>& works,
         int rank,
         c10d::OpType opType) {
   std::vector<ProcessGroupHCCL::WorkHCCL> hcclWorks;
@@ -513,7 +513,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     : Backend(rank, size),
       store_(store),
       options_(options),
-      ncclCommCounter_(0),
+      hcclCommCounter_(0),
       traceKeyStart_(getTraceStartKey("HCCL", rank)),
       traceKeyEnd_(getTraceEndKey("HCCL", rank)),
       terminateProcessGroup_(false) {
@@ -523,7 +523,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
   avoidRecordStreams_ = false;
 
 }
-void ProcessGroupNCCL::runHealthCheck() {
+void ProcessGroupHCCL::runHealthCheck() {
   ;
 }
 void ProcessGroupHCCL::setSequenceNumberForGroup() {}
@@ -562,7 +562,7 @@ ProcessGroupHCCL::~ProcessGroupHCCL() {
   std::string abortReason = c10::str("Process Group destroyed on rank ", rank_);
   abort(abortReason);
 }
-void ProcessGroupHCCL::ncclCommWatchdog() {
+void ProcessGroupHCCL::hcclCommWatchdog() {
   workCleanupLoop();
 }
 void ProcessGroupHCCL::logWorkStart(WorkHCCL& work) {
@@ -617,12 +617,12 @@ void ProcessGroupHCCL::workCleanupLoop() {
 
 std::exception_ptr ProcessGroupHCCL::WorkHCCL::checkForHCCLErrors(
     const std::vector<std::shared_ptr<HCCLComm>>& hcclComms) const {
-  return checkForNCCLErrorsInternal(hcclComms);
+  return checkForHCCLErrorsInternal(hcclComms);
 }
 
 std::exception_ptr ProcessGroupHCCL::checkForHCCLErrors(
     const std::vector<std::shared_ptr<HCCLComm>>& hcclComms) {
-  return checkForNCCLErrorsInternal(hcclComms);
+  return checkForHCCLErrorsInternal(hcclComms);
 }
 
 std::exception_ptr ProcessGroupHCCL::checkForHCCLErrorsInternal(
@@ -631,7 +631,7 @@ std::exception_ptr ProcessGroupHCCL::checkForHCCLErrorsInternal(
   return nullptr;
 }
 
-void ProcessGroupNCCL::broadcastUniqueHCCLID(
+void ProcessGroupHCCL::broadcastUniqueHCCLID(
     hcclUniqueId* hcclID,
     bool isSingleP2POp,
     const std::string& p2pKey,
@@ -644,7 +644,7 @@ void ProcessGroupNCCL::broadcastUniqueHCCLID(
   // number to differentiate between them.
   std::string storeKey;
   if (!isSingleP2POp) {
-    storeKey = std::to_string(ncclCommCounter_++);
+    storeKey = std::to_string(hcclCommCounter_++);
   } else {
     storeKey = p2pKey;
   }
@@ -858,7 +858,7 @@ void ProcessGroupHCCL::startCoalescing() {
   groupStart();
 }
 void ProcessGroupHCCL::endCoalescing(
-    std::vector<c10::intrusive_ptr<Work>>& reqs) {
+    std::vector<c10::intrusive_ptr<c10d::Work>>& reqs) {
   groupEnd();
   if (reqs.size() != coalescedDevices_.size()) {
     TORCH_CHECK(false, "Number of requests do not match number of collectives");
@@ -1003,7 +1003,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
 }
 
 template <typename Fn>
-c10::intrusive_ptr<Work> ProcessGroupHCCL::pointToPoint(
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
     std::vector<at::Tensor>& tensor,
     Fn fn,
     int peer,
@@ -1092,7 +1092,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::broadcast(
             stream.stream());
       },
       c10d::OpType::BROADCAST,
-      "nccl:broadcast");
+      "hccl:broadcast");
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce_coalesced(

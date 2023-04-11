@@ -26,6 +26,7 @@
 
 #include "third_party/hccl/inc/hccl/hccl.h"
 #include "torch_npu/csrc/distributed/HCCLUtils.hpp"
+#include "torch_npu/csrc/distributed/Hccl.h"
 #include "torch_npu/csrc/npu/Event.h"
 
 
