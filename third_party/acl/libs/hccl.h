@@ -26,10 +26,11 @@ typedef unsigned short u16;
 typedef unsigned int u32;
 typedef unsigned long long u64;
 
-constexpr u32 HCCL_UNIQUE_ID_BYTES =2060; // 2060: unique id length
-using hcclUniqueId = struct hcclUniqueIdDef {
-    char internel[HCCL_UNIQUE_ID_BYTES];
-};
+#define HCCL_UNIQUE_ID_BYTES 128
+// NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays,modernize-avoid-c-arrays)
+typedef struct {
+  char internal[HCCL_UNIQUE_ID_BYTES];
+} hcclUniqueId;
 
 typedef enum tagHcclRedOp {
     HCCL_REP_OP_SUM = 0,      /**< sum */

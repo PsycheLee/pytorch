@@ -89,7 +89,7 @@ enum ErrorHandlingMode { NoHandling = 0, TearDown = 1, CleanUpOnly = 2 };
 
 class ProcessGroupHCCL : public c10d::Backend {
 public:
-  class WorkHCCL : public c10d::Work {
+  class WorkHCCL : public c10d::Work, 
     public std::enable_shared_from_this<WorkHCCL> {
   public:
     // Constructor takes a list of NPU devices to adapt framework
@@ -184,8 +184,7 @@ public:
     bool finishedNPUExecutionInternal() const;
 
     // Temporarily not implemented
-    // std::shared_ptr<c10d::Store> store_;
-    c10::intrusive_ptr<Store> store_;
+    c10::intrusive_ptr<c10d::Store> store_;
     
     // Store a reference to NCCL collective's outputs, used by result and to
     // give a more descriptive message when representing the Work as a string.
@@ -200,7 +199,7 @@ public:
   };
 
   class CoalescedWorkHCCL
-      : public Work,
+      : public c10d::Work,
         public std::enable_shared_from_this<CoalescedWorkHCCL> {
    public:
     // Constructor takes a list of WorkNCCL works
@@ -275,7 +274,7 @@ public:
 
   void startCoalescing() override;
   void endCoalescing(
-      std::vector<c10::intrusive_ptr<Work>>& reqs) override;
+      std::vector<c10::intrusive_ptr<c10d::Work>>& reqs) override;
 
   c10::intrusive_ptr<c10d::Work> broadcast(
       std::vector<at::Tensor>& tensors,
@@ -367,7 +366,7 @@ public:
 protected:
   // Helper that broadcasts HCCL Master ID to all ranks through the store
   void broadcastUniqueHCCLID(
-      hcclUniqueId* ncclID,
+      hcclUniqueId* hcclID,
       bool isSingleP2POp,
       const std::string& devicesKey,
       int p2pRank);
@@ -391,20 +390,20 @@ protected:
 
   virtual c10::intrusive_ptr<ProcessGroupHCCL::CoalescedWorkHCCL>
   initCoalescedWork(
-      const std::vector<c10::intrusive_ptr<Work>>& works,
+      const std::vector<c10::intrusive_ptr<c10d::Work>>& works,
       int rank,
       c10d::OpType opType);
 private:
 
   template <typename Fn>
-  c10::intrusive_ptr<Work> collective(
+  c10::intrusive_ptr<c10d::Work> collective(
       std::vector<at::Tensor>& input,
       std::vector<at::Tensor>& output,
       Fn fn,
       c10d::OpType opType,
       const char* profilingTitle = nullptr);
   template <typename Fn, typename PreProcess, typename PostProcess>
-  c10::intrusive_ptr<Work> collective(
+  c10::intrusive_ptr<c10d::Work> collective(
       std::vector<at::Tensor>& input,
       std::vector<at::Tensor>& output,
       Fn fn,
@@ -414,14 +413,14 @@ private:
       const char* profilingTitle = nullptr);
 
   template <typename Fn>
-  c10::intrusive_ptr<Work> pointToPoint(
+  c10::intrusive_ptr<c10d::Work> pointToPoint(
       std::vector<at::Tensor>& tensor,
       Fn fn,
       int peer,
       c10d::OpType opType,
       const char* profilingTitle = nullptr);
   template <typename Fn, typename PreProcess, typename PostProcess>
-  c10::intrusive_ptr<Work> pointToPoint(
+  c10::intrusive_ptr<c10d::Work> pointToPoint(
       std::vector<at::Tensor>& tensor,
       Fn fn,
       int peer,
@@ -450,10 +449,10 @@ private:
   void workCleanupLoop();
 
   // Desync debug helper
-  void logWorkStart(WorkNCCL& work);
+  void logWorkStart(WorkHCCL& work);
 
   // Desync debug helper
-  void logWorkEnd(WorkNCCL& work);
+  void logWorkEnd(WorkHCCL& work);
 
  protected:
   static const int64_t kWatchdogThreadSleepMillis;
