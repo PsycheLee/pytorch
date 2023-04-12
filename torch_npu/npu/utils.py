@@ -164,6 +164,9 @@ def get_device_properties(device_name=None):
     torch_npu.npu._lazy_init()
     return torch_npu._C._npu_getDeviceProperties(device_id)
 
+def get_device_capability(device_name=None):
+    raise NotImplementedError("not implemented")
+
 def _get_device_index(device, optional=False):
     r"""Gets the device index from :attr:`device`, which can be a torch.device
     object, a Python integer, or ``None``.
