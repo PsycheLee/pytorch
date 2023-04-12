@@ -25,7 +25,7 @@ DEFAULT_SCRIPT_ARGS_NUM=1            # Default supported input parameters
 function parse_script_args() {
     local args_num=0
     if [[ "x${1}" = "x" ]]; then
-        # default: bash build.sh (python3.7)
+        # default: bash build.sh (python3.8)
         return 0
     fi
 
