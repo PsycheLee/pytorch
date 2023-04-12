@@ -44,6 +44,8 @@ class Constant:
     TOTAL_RESERVED = "total_reserved"
     DEVICE_TYPE = "device_type"
     DEVICE_INDEX = "device_index"
+    PTA = "PTA"
+    GE = "GE"
 
     # torch op acl relation field name
     ACL_START_TIME = "acl_start_time"

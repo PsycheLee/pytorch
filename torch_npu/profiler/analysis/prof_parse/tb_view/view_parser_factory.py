@@ -7,6 +7,6 @@ class ViewParserFactory:
 
     @classmethod
     def create_view_parser_and_run(cls, profiler_path: str):
+        CANNFileParser(profiler_path).export_cann_profiling()
         for parser in ViewParserConfig.CONFIG_DICT.get(Constant.PYTORCH):
-            CANNFileParser(profiler_path).export_cann_profiling()
             parser(profiler_path).generate_view()
