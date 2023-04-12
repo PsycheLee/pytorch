@@ -39,10 +39,11 @@ class MemoryViewParser(BaseViewParser):
         start_allocate_ts = allocate_record.time_us
         matched_torch_op_idx = self._find_torch_ops_by_binary_search(start_allocate_ts, torch_ops)
         matched_torch_op = torch_ops.pop(matched_torch_op_idx)
-        return [Constant.PTA, matched_torch_op.name, allocate_record.alloc_size / 1024.0, allocate_record.time_us /1000.0,
-                release_record.time_us, release_record.time_us - allocate_record.time_us,
-                allocate_record.total_allocated, allocate_record.total_reserved, release_record.total_allocated,
-                release_record.total_reserved]
+        return [Constant.PTA, matched_torch_op.name, allocate_record.alloc_size / 1024.0,
+                allocate_record.time_us / 1000.0, release_record.time_us / 1000.0,
+                (release_record.time_us - allocate_record.time_us) / 1000.0,
+                allocate_record.total_allocated / 1024.0**2, allocate_record.total_reserved / 1024.0**2,
+                release_record.total_allocated / 1024.0**2, release_record.total_reserved / 1024.0**2]
 
     def _add_pta_memory_data(self, memory_data: list):
         memory_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.MEMORY)
