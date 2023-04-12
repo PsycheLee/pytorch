@@ -14,7 +14,7 @@
 import warnings
 
 
-warning_str="torch_npu.calnn.{},not implement"
+warning_str="torch_npu.aclnn.{},not implement"
 
 
 def version():
