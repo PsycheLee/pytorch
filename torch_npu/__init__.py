@@ -40,8 +40,8 @@ import torch_npu.npu.npu_print as _npu_print
 from torch_npu.contrib.function import npu_functional
 from torch_npu.contrib.module import npu_modules
 from torch_npu.utils import apply_module_patch, add_tensor_methods, \
-     serialization_patches, add_storage_methods, add_fx_methods, add_checkpoint_methods
-from torch_npu.distributed.hccl_dtype_wraper import wrap_dtype_for_hccl
+    serialization_patches, add_storage_methods, add_fx_methods, add_checkpoint_methods, \
+    init_npu
 from .version import __version__ as __version__
 
 graph_printer = _npu_print.GraphPrinter()
@@ -65,10 +65,7 @@ for name in dir(torch_npu._C._VariableFunctions):
 
 all_monkey_patches = [
     ["autograd.profiler", torch_npu.npu.profiler],
-    ["distributed", torch_npu.distributed],
     ["nn.parallel.distributed._get_device_index", torch_npu.npu._get_device_index],
-    ["distributed.distributed_c10d", torch_npu.distributed.distributed_c10d],
-    ["nn.parallel.distributed._get_default_group", torch_npu.distributed.distributed_c10d._get_default_group],
     ["nn.functional", npu_functional],
     ["nn", npu_modules],
 ]
@@ -112,7 +109,6 @@ def apply_class_patches():
     add_storage_methods()
     apply_module_patch()
     add_tensor_methods()
-    wrap_dtype_for_hccl()
     add_fx_methods()
     add_checkpoint_methods()
 
@@ -124,6 +120,7 @@ _apply_patches(all_monkey_patches)
 apply_class_patches()
 torch_npu._C._initExtension()
 
+init_npu()
 # NPU exit, need to synchronize devices
 def _npu_shutdown():
     torch_npu._C._npu_shutdown()

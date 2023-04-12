@@ -71,14 +71,15 @@ constexpr const char* HCCL_BACKEND_NAME = "hccl";
 //
 //   // Now continue on other work in the current stream.
 
-class ProcessGroupHCCL : public c10d::ProcessGroup {
+class ProcessGroupHCCL : public c10d::Backend {
 public:
   class WorkHCCL : public c10d::Work {
   public:
     // Constructor takes a list of NPU devices to adapt framework
     // But HCCL support one device only!!!
     explicit WorkHCCL(const std::vector<at::Device>& devices);
-    virtual ~WorkHCCL();
+    // virtual ~WorkHCCL();
+    ~WorkHCCL() override;
 
     // Checks if request has completed. In this specific case of HCCL, it checks
     // if the HCCL operation has completed on the NPU in its own HCCL stream.
@@ -98,6 +99,7 @@ public:
     // Helper function that checks if the HCCL have finished
     // execution on the NPUs
     bool finishedNPUExecution();
+    std::vector<at::Tensor> result() override;
 
   protected:
     // The cached list of NPU devices to operate on.
@@ -154,10 +156,23 @@ public:
     // Temporarily not implemented
     // std::shared_ptr<c10d::Store> store_;
 
+    // Get a Future object that will be marked as completed internally.
+    c10::intrusive_ptr<c10::ivalue::Future> getFuture() override;
+
+    // Store a reference to NCCL collective's outputs, used by result and to
+    // give a more descriptive message when representing the Work as a string.
+    std::shared_ptr<std::vector<at::Tensor>> outputs_;
+
+    // Temporarily not implemented
+    // std::shared_ptr<c10d::Store> store_;
+    // The future returned by getFuture.
+    c10::intrusive_ptr<at::ivalue::Future> future_;
+
+
     friend class ProcessGroupHCCL;
   };
 
-  struct Options : torch::CustomClassHolder {
+  struct Options : c10d::Backend::Options {
     explicit Options(bool is_high_priority_stream = false);
 
     // return intrusive_ptr of the object
@@ -202,15 +217,18 @@ public:
       c10::intrusive_ptr<Options> options = Options::create())
       : ProcessGroupHCCL(store, rank, size, options) {}
 
-  virtual ~ProcessGroupHCCL();
+  ~ProcessGroupHCCL() override;
 
   c10::intrusive_ptr<Options> getOptions() {
     return options_;
   }
 
   const std::string getBackendName() const {
-      return "undefined";
+      return std::string(HCCL_BACKEND_NAME);
   }
+
+  void startCoalescing() override;
+
   c10::intrusive_ptr<c10d::Work> broadcast(
       std::vector<at::Tensor>& tensors,
       const c10d::BroadcastOptions& opts = c10d::BroadcastOptions()) override;
@@ -239,11 +257,6 @@ public:
       std::vector<at::Tensor>& inputTensors,
       const c10d::AllgatherOptions& opts = c10d::AllgatherOptions()) override;
 
-  c10::intrusive_ptr<c10d::Work> allgather_togather(
-      std::vector<at::Tensor>& outputTensors,
-      std::vector<at::Tensor>& inputTensors,
-      const c10d::AllgatherOptions& opts = c10d::AllgatherOptions());
-
   c10::intrusive_ptr<c10d::Work> _allgather_base(
       at::Tensor& outputbuffer,
       at::Tensor& inputbuffer,
@@ -252,11 +265,6 @@ public:
   c10::intrusive_ptr<c10d::Work> reduce_scatter(
       std::vector<at::Tensor>& outputTensors,
       std::vector<std::vector<at::Tensor>>& inputTensors,
-      const c10d::ReduceScatterOptions& opts = c10d::ReduceScatterOptions()) override;
-
-  c10::intrusive_ptr<c10d::Work> _reduce_scatter_base(
-      at::Tensor& outputTensor,
-      at::Tensor& inputTensor,
       const c10d::ReduceScatterOptions& opts = c10d::ReduceScatterOptions()) override;
 
   c10::intrusive_ptr<c10d::Work> barrier(
