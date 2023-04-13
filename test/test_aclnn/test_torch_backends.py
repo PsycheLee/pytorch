@@ -19,7 +19,7 @@ import torch
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 
-class TorchNPUApiTestCase(TestCase):
+class TorchNPUBackendsApiTestCase(TestCase):
 
     def test_npu_get_aclnn_version(self):
         res = torch.npu.aclnn.version()
