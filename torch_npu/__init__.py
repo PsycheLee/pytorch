@@ -50,6 +50,7 @@ from torch_npu.npu.amp.autocast_mode import apply_autocast_patch
 
 from .version import __version__ as __version__
 
+import torch_npu.profiler
 graph_printer = _npu_print.GraphPrinter()
 
 _tensor_classes: Set[Type] = set()
@@ -98,6 +99,7 @@ all_monkey_patches = [
     ["nn", npu_modules],
     ["_C.Generator", torch_npu._C.Generator],
     ["device", torch_npu._C.device],
+    ["profiler", torch_npu.profiler]
 ]
 
 all_monkey_patches += serialization_patches

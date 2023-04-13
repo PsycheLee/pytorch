@@ -37,6 +37,7 @@
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
+#include "torch_npu/csrc/profiler/npu_profiler.h"
 
 namespace c10_npu {
 namespace NPUCachingAllocator {

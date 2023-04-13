@@ -29,7 +29,6 @@
 #include "torch_npu/csrc/framework/OpCmdHelper.h"
 
 #ifndef BUILD_LIBTORCH
-#include "torch_npu/csrc/profiler/e2e_profiler.h"
 #include <Python.h>
 #endif
 
@@ -150,9 +149,7 @@ namespace at_npu
         c10::SmallVector<at::Tensor, N> &outputTensor) {
       aclError ret;
 #ifndef BUILD_LIBTORCH
-      if (get_global_enable_profiling().load(std::memory_order_relaxed)) {
-        torch_npu::profiler::PutMarkStamp(name);
-      }
+      at_npu::native::NpuUtils::ProfReportMarkData(name);
 #endif
       auto stream = c10_npu::getCurrentNPUStream();
       auto inputSize = params.inBuffer.size();
@@ -266,9 +263,7 @@ namespace at_npu
       NPU_LOGD("Op %s Run.", cur_paras->opType);
       aclError ret;
 #ifndef BUILD_LIBTORCH
-      if (get_global_enable_profiling().load(std::memory_order_relaxed)) {
-        torch_npu::profiler::PutMarkStamp(std::string(cur_paras->opType));
-      }
+      at_npu::native::NpuUtils::ProfReportMarkData(std::string(cur_paras->opType));
 #endif
       bool reset_flag = false;
       if (!cur_paras->isJitDisable)

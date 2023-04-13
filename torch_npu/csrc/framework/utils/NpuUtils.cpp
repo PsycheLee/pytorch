@@ -33,7 +33,10 @@
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-
+#ifndef BUILD_LIBTORCH
+#include "torch_npu/csrc/profiler/e2e_profiler.h"
+#include "torch_npu/csrc/profiler/npu_profiler.h"
+#endif
 namespace at_npu {
 namespace native {
 
@@ -278,6 +281,18 @@ void NpuUtils::check_1d(const at::Tensor &t, const char *arg, const char *fn) {
   TORCH_CHECK(t.dim() == 1, fn, ": Expected 1-D argument ", arg, ", but got ",
               t.dim(), "-D");
 }
+
+#ifndef BUILD_LIBTORCH
+void NpuUtils::ProfReportMarkData(const std::string &msg) {
+  if (msg.empty()) {
+    return;
+  }
+  if (get_global_enable_profiling().load(std::memory_order_relaxed)) {
+    torch_npu::profiler::PutMarkStamp(msg);
+  }
+  torch_npu::profiler::reportMarkDataToNpuProfiler(msg);
+}
+#endif
 
 const std::string AclDateTypeToString(aclDataType descDType)
 {
