@@ -370,34 +370,31 @@ void Reducer::mark_variable_ready_dense(size_t variable_index) {
       // previous iterations, no copy is needed.
       if (!grad.is_alias_of(bucket_view)) {
         if (!c10_npu::NpuRunMode::IsGraphMode()) {
-          // make sure grad has the same format as variable
-          if (torch_npu::NPUBridge::GetNpuStorageImpl(grad)->npu_desc_.npu_format_ !=
-                torch_npu::NPUBridge::GetNpuStorageImpl(variable)->npu_desc_.npu_format_) {
-            grad = at_npu::native::NPUNativeFunctions::npu_format_cast(grad,
-                torch_npu::NPUBridge::GetNpuStorageImpl(variable)->npu_desc_.npu_format_);
-          }
-          if (comm_hook_ == nullptr) {
-            if (!grad.requires_grad()) {
-              // Divides while copying into the bucket view to save one scan over
-              // all the input parameters.
-              at_npu::native::NPUNativeFunctions::copy_memory_(bucket_view, grad.mul(float(1.) / div_factor_), true);
-            } else {
-              // If DDP is running with create_graph=True, gradients require_grad
-              // themselves in order to compute higher order derivatives. However,
-              // DDP will not sync up these gradients currently (see
-              // https://github.com/pytorch/pytorch/issues/63812).
-              C10_LOG_EVERY_N(WARNING, 1000)
-                  << "Using DistributedDataParallel with create_graph=True "
-                  << " is not well-supported. The higher-order gradient will "
-                  << " not be synchronized across ranks, and backpropagation "
-                  << " through all_reduce operations will not occur. If you require "
-                  << " DDP to work with higher-order gradients for your use case, "
-                  << " please ping https://github.com/pytorch/pytorch/issues/63929";
-              at_npu::native::NPUNativeFunctions::copy_memory_(bucket_view, grad.mul(float(1.) / div_factor_), true); 
-            }
+        if (comm_hook_ == nullptr) {
+          auto wrapped =
+              at::native::wrapped_scalar_tensor(double(1.) / div_factor_);
+          if (!grad.requires_grad()) {
+            // Divides while copying into the bucket view to save one scan over
+            // all the input parameters.
+            at::mul_out(bucket_view, grad, wrapped);
           } else {
-            at_npu::native::NPUNativeFunctions::copy_memory_(bucket_view, grad, true);
+            // If DDP is running with create_graph=True, gradients require_grad
+            // themselves in order to compute higher order derivatives. However,
+            // DDP will not sync up these gradients currently (see
+            // https://github.com/pytorch/pytorch/issues/63812).
+            C10_LOG_EVERY_N(WARNING, 1000)
+                << "Using DistributedDataParallel with create_graph=True "
+                << " is not well-supported. The higher-order gradient will "
+                << " not be synchronized across ranks, and backpropagation "
+                << " through all_reduce operations will not occur. If you require "
+                << " DDP to work with higher-order gradients for your use case, "
+                << " please ping https://github.com/pytorch/pytorch/issues/63929";
+            auto div_result = at::mul(grad, wrapped);
+            bucket_view.copy_(div_result);
           }
+        } else {
+          bucket_view.copy_(grad);
+        }
 
           if (gradient_as_bucket_view_) {
             // Let grad point to bucket_view buffer.
@@ -869,21 +866,17 @@ void Reducer::all_reduce_bucket(Bucket& bucket) {
   }
 
   auto variables_for_bucket = get_variables_for_bucket(next_bucket_, bucket);
-  if (comm_hook_ == nullptr) {
-    bucket.work = process_group_->allreduce(tensors);
-  } else {
-    c10d::GradBucket grad_bucket(
-        next_bucket_,
-        buckets_.size(),
-        tensors[0],
-        // Since we only support single-process single-device
-        // mode, there is always only one replica in the bucket.
-        bucket.replicas[0].offsets,
-        bucket.replicas[0].lengths,
-        bucket.replicas[0].sizes_vec,
-        variables_for_bucket);
-    bucket.future_work = run_comm_hook(grad_bucket);
-  }
+  c10d::GradBucket grad_bucket(
+      next_bucket_,
+      buckets_.size(),
+      tensors[0],
+      // Since we only support single-process single-device
+      // mode, there is always only one replica in the bucket.
+      bucket.replicas[0].offsets,
+      bucket.replicas[0].lengths,
+      bucket.replicas[0].sizes_vec,
+      variables_for_bucket);
+  bucket.future_work = run_comm_hook(grad_bucket);
   
 }
 
@@ -1134,8 +1127,19 @@ void Reducer::initialize_bucket_views(
     const auto offset = replica.offsets[i];
     const auto length = replica.lengths[i];
 
-    replica.bucket_views_in.push_back(
-        contents.narrow(0, offset, length));
+    if (v.is_non_overlapping_and_dense()) {
+      // If the param's memory is dense, match its layout, anticipating
+      // the autograd engine (AccumulateGrad) will also create gradients
+      // matching its layout.
+      replica.bucket_views_in.push_back(
+          contents.as_strided(v.sizes(), v.strides(), offset));
+    } else {
+      // Fall back to a C-style contiguous view, again anticipating
+      // AccumulateGrad will do the same when stashing grads for non-dense
+      // params.
+      replica.bucket_views_in.push_back(
+          contents.narrow(0, offset, length).view(v.sizes()));
+    }
     // By default `bucket_views_out` and `bucket_views_in` are
     // essentially the same thing.
     replica.bucket_views_out = replica.bucket_views_in;
@@ -1174,9 +1178,19 @@ void Reducer::populate_bucket_views_out(
     const auto& v = replica.variables[i];
     const auto offset = replica.offsets[i];
     const auto length = replica.lengths[i];
-
-    replica.bucket_views_out.push_back(
-        tensor.narrow(0, offset, length));
+    if (v.is_non_overlapping_and_dense()) {
+      // If the param's memory is dense, match its layout, anticipating
+      // the autograd engine (AccumulateGrad) will also create gradients
+      // matching its layout.
+      replica.bucket_views_out.push_back(
+          tensor.as_strided(v.sizes(), v.strides(), offset));
+    } else {
+      // Fall back to a C-style contiguous view, again anticipating
+      // AccumulateGrad will do the same when stashing grads for non-dense
+      // params.
+      replica.bucket_views_out.push_back(
+          tensor.narrow(0, offset, length).view(v.sizes()));
+    }
   }
 }
 
@@ -1326,7 +1340,7 @@ void Reducer::prepare_for_backward(
 }
 
 void Reducer::copy_bucket_to_grad(
-    torch::autograd::Variable& variable,
+    at::Tensor& variable,
     Reducer::BucketReplica& replica,
     size_t intra_bucket_index,
     bool global_unused) {
@@ -1337,12 +1351,15 @@ void Reducer::copy_bucket_to_grad(
       if (!grad.defined()) {
         // Creates grad according to the "Gradient Layout Contract"
         // (see torch/csrc/grad/AccumulateGrad.h)
-        grad = at_npu::native::OpPreparation::ApplyTensorWithFormat(
-            variable.sizes(), bucket_view.options(),
-            torch_npu::NPUBridge::GetNpuStorageImpl(variable)->npu_desc_.npu_format_);
-        at_npu::native::NPUNativeFunctions::copy_memory_(grad, bucket_view, true);
+        grad =
+            torch::autograd::utils::clone_obey_contract(bucket_view, variable);
+        // grad = at_npu::native::OpPreparation::ApplyTensorWithFormat(
+        //     variable.sizes(), bucket_view.options(),
+        //     torch_npu::NPUBridge::GetNpuStorageImpl(variable)->npu_desc_.npu_format_);
+        // at_npu::native::NPUNativeFunctions::copy_memory_(grad, bucket_view, true);
       } else {
-        at_npu::native::NPUNativeFunctions::copy_memory_(grad, bucket_view, true);
+        grad.copy_(bucket_view);
+        // at_npu::native::NPUNativeFunctions::copy_memory_(grad, bucket_view, true);
       }
       // The grad is modified and needs to be written back.
       return true;
@@ -1479,27 +1496,54 @@ void Reducer::finalize_backward() {
   // Wait for asynchronous reduction to complete and unflatten contents.
   for (auto& bucket : buckets_) {
     // See Note [DDP Communication Hook]
-    if (comm_hook_ == nullptr) {
-      TORCH_INTERNAL_ASSERT(
-          bucket.work,
-          "Expected bucket.work not to be null. "
-          "This may indicate that allreduce hooks were not properly installed.");
-      bucket.work->wait();
+//     if (comm_hook_ == nullptr) {
+//       TORCH_INTERNAL_ASSERT(
+//           bucket.future_work,
+//           "Expected bucket.work not to be null. "
+//           "This may indicate that allreduce hooks were not properly installed.");
+//       bucket.future_work->wait();
+// auto future_result = 
+//        c10d::detail::parseCppCommHookResult(bucket.future_work->value());
+//       auto& replica = bucket.replicas[0];
+//       if (bucket.expect_sparse_gradient) {
+//         replica.contents.copy_(future_result);
+//       } else {
+//         // Reinitialize only `bucket_views_out` with the future_result by
+//         // following the same logic in `initialize_buckets`.
+//         populate_bucket_views_out(replica, future_result);
+//       }
+//     } else {
+//       TORCH_INTERNAL_ASSERT(
+//           bucket.future_work,
+//           "Expected bucket.future_work not to be null. "
+//           "This may indicate that communication hook was not properly installed.");
+//       bucket.future_work->wait();
+//       auto future_result = comm_hook_->parseHookResult(bucket.future_work->value());
+//       auto& replica = bucket.replicas[0];
+//       if (bucket.expect_sparse_gradient) {
+//         replica.contents.copy_(future_result);
+//       } else {
+//         // Reinitialize only `bucket_views_out` with the future_result by
+//         // following the same logic in `initialize_buckets`.
+//         populate_bucket_views_out(replica, future_result);
+//       }
+//     }
+
+    TORCH_INTERNAL_ASSERT(
+        bucket.future_work,
+        "Expected bucket.future_work not to be null. "
+        "This may indicate that communication hook was not properly installed.");
+    bucket.future_work->wait();
+    auto future_result = comm_hook_ == nullptr
+        ? c10d::detail::parseCppCommHookResult(bucket.future_work->value())
+        : comm_hook_->parseHookResult(bucket.future_work->value());
+    auto& replica = bucket.replicas[0];
+    if (bucket.expect_sparse_gradient) {
+      replica.contents.copy_(future_result);
     } else {
-      TORCH_INTERNAL_ASSERT(
-          bucket.future_work,
-          "Expected bucket.future_work not to be null. "
-          "This may indicate that communication hook was not properly installed.");
-      bucket.future_work->wait();
-      auto future_result = comm_hook_->parseHookResult(bucket.future_work->value());
-      auto& replica = bucket.replicas[0];
-      if (bucket.expect_sparse_gradient) {
-        replica.contents.copy_(future_result);
-      } else {
-        // Reinitialize only `bucket_views_out` with the future_result by
-        // following the same logic in `initialize_buckets`.
-        populate_bucket_views_out(replica, future_result);
-      }
+      // Reinitialize only `bucket_views_out` with the future_result by
+      // following the same logic in `initialize_buckets`.
+      populate_bucket_views_out(replica, future_result);
     }
 
     // Unset allreduce division factor, as it may change in next backwards pass

@@ -315,6 +315,16 @@ bool ProcessGroupHCCL::WorkHCCL::wait(std::chrono::milliseconds timeout) {
   return true;
 }
 
+c10::intrusive_ptr<c10::ivalue::Future> ProcessGroupHCCL::WorkHCCL::
+    getFuture() {
+  return future_;
+}
+
+
+std::vector<at::Tensor> ProcessGroupHCCL::WorkHCCL::result() {
+  return *outputs_;
+}
+
 ProcessGroupHCCL::ProcessGroupHCCL(
     const c10::intrusive_ptr<c10d::Store>& store,
     int rank,
@@ -599,6 +609,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
   syncStreams(devices, hcclEvents_[key], hcclStreams);
   // Work itself will create the events on all NPUs of tensors
   auto work = initWork(devices);
+  // Store references to outputs to be used by WorkNCCL::result and operator<<.
+  work->outputs_ = std::make_shared<std::vector<at::Tensor>>(outputs);
   c10_npu::OptionalNPUGuard npuGuard;
   pre(hcclStreams);
 
@@ -632,6 +644,23 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
   }
   post(hcclStreams);
 
+  {
+    // c10::cuda::CUDAMultiStreamGuard streamGuard(ncclStreams);
+    c10_npu::NPUMultiStreamGuard guard(hcclStreams);
+    work->future_ = c10::make_intrusive<at::ivalue::Future>(
+        c10::ListType::create(c10::TensorType::get()),
+        devices);
+
+    // Add a callback that runs profiling end callbacks. wrapCallback() in CUDA
+    // future blocks the stream this callback runs on the corresponding
+    // ncclEndEvents_ ensuring appropriate synchronization.
+    // if (work->recordFunctionEndCallback_) {
+    //   work->future_->addCallback(
+    //       [work](at::ivalue::Future& /* unused */) { work->recordFunctionEndCallback_(); });
+    // }
+    work->future_->markCompleted(at::IValue(*work->outputs_));
+  }
+
   if (!c10_npu::NpuRunMode::IsGraphMode()) {
     for (size_t i = 0; i < inputs.size(); ++i) {
       c10_npu::NPUStream& hcclStream = hcclStreams_[key][i];
@@ -661,6 +690,7 @@ int g_allreduceID = 0;
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
     std::vector<at::Tensor>& tensors,
     const c10d::AllreduceOptions& opts) {
+  // std::cout << tensors << std::endl;
   check_npu_tensors_different_devices(tensors);
   return collective(
       tensors,
