@@ -128,6 +128,5 @@ torch_npu._C._initExtension()
 def _npu_shutdown():
     torch_npu._C._npu_shutdown()
 
-
 #register npu shutdown hook on exit
 atexit.register(_npu_shutdown)
