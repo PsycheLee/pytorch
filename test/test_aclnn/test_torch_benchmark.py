@@ -22,7 +22,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 class TorchNPUApiTestCase(TestCase):
 
     def test_npu_get_aclnn_version(self):
-        res = torch_npu.aclnn.version()
+        res = torch.npu.aclnn.version()
         self.assertEqual(res, None)
 
         
