@@ -183,7 +183,7 @@ class TorchNPUApiTestCase(TestCase):
         total_memory = torch_npu.npu.get_device_properties(0).total_memory
         self.assertIsInstance(total_memory, int)
 
-    def test_npu_get_device_properties(self):
+    def test_npu_get_device_capability(self):
         res = torch_npu.npu.get_device_capability()
         self.assertEqual(res, None)
         res = torch_npu.npu.get_device_capability(0)

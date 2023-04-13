@@ -65,6 +65,7 @@ from .npu_frontend_enhance import (set_option, set_aoe, profile, prof_init,
 from .datadump import dump_enable, dump_disable
 from .autocast_utils import (get_amp_supported_dtype, is_autocast_enabled, set_autocast_enabled, get_autocast_dtype,
                              set_autocast_dtype)
+import aclnn
 
 torch.optim.Optimizer._hook_for_profile = profiler._hook_for_profile
 config = npu_frontend_enhance.npuConfig()
