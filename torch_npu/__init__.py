@@ -161,3 +161,4 @@ def _npu_shutdown():
 
 #register npu shutdown hook on exit
 atexit.register(_npu_shutdown)
+
