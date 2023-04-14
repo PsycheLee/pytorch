@@ -196,6 +196,8 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
 
  NpuSysCtrl::SysStatus NpuSysCtrl::BackwardsInit() {
     C10_NPU_CHECK(aclrtSetDevice(device_id_));
+    //
+    int a = 0;
     return INIT_SUCC;
 }
 
