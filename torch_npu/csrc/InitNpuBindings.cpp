@@ -62,7 +62,7 @@ PyObject * THPModule_npu_shutdown(PyObject * /* unused */)
     try {
       c10_npu::npuSynchronizeDevice();
     } catch (std::exception& e) {
-      NPU_LOGE("npuSynchronizeDevice failed err=:%s", e.what());
+      ASCEND_LOGE("npuSynchronizeDevice failed err=:%s", e.what());
     }
 
     c10_npu::NpuSysCtrl::SysStatus status = c10_npu::NpuSysCtrl::GetInstance().Finalize();
