@@ -47,3 +47,4 @@ export HCCL_WHITELIST_DISABLE=1
 export ASCEND_SLOG_PRINT_TO_STDOUT=0   #日志打屏, 可选
 export ASCEND_GLOBAL_LOG_LEVEL=3       #日志级别常用 1 INFO级别; 3 ERROR级别
 export ASCEND_GLOBAL_EVENT_ENABLE=0    #默认不使能event日志信息
+echo "test"
