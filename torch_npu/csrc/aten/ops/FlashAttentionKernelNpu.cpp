@@ -107,7 +107,6 @@ public:
     const at::Tensor& dim_mask,
     const at::Tensor& attn_mask,
     const at::Tensor& dropout_mask) {
-    auto output_size = flash_attention_infer_shape(q);
     at::Tensor y_output = OpPreparation::ApplyTensor(q);
     c10::SmallVector<int64_t, SIZE> l_output_shape = {q.size(0), q.size(1), q.size(2)};
     c10::SmallVector<int64_t, SIZE> m_output_shape = {q.size(0), q.size(1), q.size(2)};
