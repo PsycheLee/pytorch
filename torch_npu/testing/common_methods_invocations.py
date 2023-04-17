@@ -340,6 +340,7 @@ op_db: List[OpInfo] = [
         aliases=('arctan', ),
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float32, )),
+        formats=(0, 3, 4, 29),
     ),
     BinaryUfuncInfo(
         'atan2',
@@ -481,12 +482,13 @@ op_db: List[OpInfo] = [
         'cos',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float32, )),
+        formats=(0, 2),
     ),
     UnaryUfuncInfo(
         'cosh',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32, )),
-        formats=(2, ),
+        formats=(0, 2),
     ),
     OpInfo(
         'nn.functional.conv_transpose2d',
@@ -570,7 +572,7 @@ op_db: List[OpInfo] = [
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         sample_inputs_func=common_methods_invocations.sample_inputs_dot_vdot,
-        formats=(2, ),
+        formats=(0, 2),
     ),
     OpInfo(
         'nn.functional.dropout',
