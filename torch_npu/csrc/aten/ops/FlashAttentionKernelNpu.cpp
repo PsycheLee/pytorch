@@ -23,19 +23,8 @@ namespace native {
 using torch::autograd::AutogradContext;
 using torch::autograd::Function;
 using tensor_list = std::vector<at::Tensor>;
-using vector_tuple = tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>>;
 
-vector_tuple flash_attention_infer_shape(const at::Tensor& q) {
-  c10::SmallVector<int64_t, SIZE> q_output_shape = {
-      q.size(0), q.size(1), q.size(2), q.size(3)};
-  c10::SmallVector<int64_t, SIZE> l_output_shape = {
-      q.size(0), q.size(1), q.size(2)};
-  c10::SmallVector<int64_t, SIZE> m_output_shape = {
-      q.size(0), q.size(1), q.size(2)};
-  return vector_tuple(q_output_shape, l_output_shape, m_output_shape);
-}
-
-tensor_list flash_npu_attention_impl(const at::Tensor& q,
+std::tuple<at::Tensor, at::Tensor, at::Tensor> flash_npu_attention_impl(const at::Tensor& q,
     const at::Tensor& k,
     const at::Tensor& v,
     const at::Tensor& dim_mask,
@@ -45,7 +34,7 @@ tensor_list flash_npu_attention_impl(const at::Tensor& q,
     at::Tensor& l_output,
     at::Tensor& m_output) {
   OpCommand cmd;
-  cmd.Name("FlashAttentionPrimitive")
+  cmd.Name("FlashAttention")
     .Input(q)
     .Input(k)
     .Input(v)
@@ -59,20 +48,20 @@ tensor_list flash_npu_attention_impl(const at::Tensor& q,
   return std::tie(y_output, l_output, m_output);
 }
 
-at::Tensor& flash_attention_backward_npu_nocheck(const at::Tensor& grad_output, const at::Tensor& q,
+std::tuple<at::Tensor, at::Tensor, at::Tensor> flash_attention_backward_npu_nocheck(const at::Tensor& grad_output, const at::Tensor& q,
     const at::Tensor& k,
     const at::Tensor& v,
     const at::Tensor& dim_mask,
     const at::Tensor& attn_mask,
     const at::Tensor& dropout_mask,
-    at::Tensor& y_output,
-    at::Tensor& l_output,
-    at::Tensor& m_output,
+    const at::Tensor& y_output,
+    const at::Tensor& l_output,
+    const at::Tensor& m_output,
     at::Tensor& dq,
     at::Tensor& dk,
     at::Tensor& dv) {
   OpCommand cmd;
-  cmd.Name("FlashAttentionGradPrimitive")
+  cmd.Name("FlashAttentionGrad")
       .Input(q)
       .Input(k)
       .Input(v)
@@ -87,31 +76,31 @@ at::Tensor& flash_attention_backward_npu_nocheck(const at::Tensor& grad_output, 
       .Output(dk)
       .Output(dv)
       .Run();
-  return grad_output;
+  return std::tie(dq, dk, dv);
 }
 
-at::Tensor flash_npu_attention_backward_impl(const at::Tensor& grad_output, const at::Tensor& q,
+std::tuple<at::Tensor, at::Tensor, at::Tensor> flash_npu_attention_backward_impl(const at::Tensor& grad_output, const at::Tensor& q,
     const at::Tensor& k,
     const at::Tensor& v,
     const at::Tensor& dim_mask,
     const at::Tensor& attn_mask,
     const at::Tensor& dropout_mask,
-    at::Tensor& y_output,
-    at::Tensor& l_output,
-    at::Tensor& m_output) {
-  at::Tensor dq = OpPreparation::ApplyTensor(grad_output);
-  at::Tensor dk = OpPreparation::ApplyTensor(grad_output);
-  at::Tensor dv = OpPreparation::ApplyTensor(grad_output);
+    const at::Tensor& y_output,
+    const at::Tensor& l_output,
+    const at::Tensor& m_output) {
+  at::Tensor dq = OpPreparation::ApplyTensor(q);
+  at::Tensor dk = OpPreparation::ApplyTensor(k);
+  at::Tensor dv = OpPreparation::ApplyTensor(v);
 
   flash_attention_backward_npu_nocheck(grad_output, q, k, v, dim_mask, attn_mask, dropout_mask,
     y_output, l_output, m_output, dq, dk, dv);
-  return grad_output;
+  return std::tie(dq, dk, dv);
 }
 
 
 class NPUFlashAttentionFunction : public torch::autograd::Function<NPUFlashAttentionFunction> {
 public:
-  static tensor_list forward(AutogradContext *ctx,
+  static std::tuple<at::Tensor, at::Tensor, at::Tensor> forward(AutogradContext *ctx,
     const at::Tensor& q,
     const at::Tensor& k,
     const at::Tensor& v,
@@ -119,14 +108,16 @@ public:
     const at::Tensor& attn_mask,
     const at::Tensor& dropout_mask) {
     auto output_size = flash_attention_infer_shape(q);
-    at::Tensor y_output = OpPreparation::ApplyTensor(q, std::get<0>(outputSizes));
-    at::Tensor l_output = OpPreparation::ApplyTensor(q, std::get<1>(outputSizes));
-    at::Tensor m_output = OpPreparation::ApplyTensor(q, std::get<2>(outputSizes));
+    at::Tensor y_output = OpPreparation::ApplyTensor(q);
+    c10::SmallVector<int64_t, SIZE> l_output_shape = {q.size(0), q.size(1), q.size(2)};
+    c10::SmallVector<int64_t, SIZE> m_output_shape = {q.size(0), q.size(1), q.size(2)};
+    at::Tensor l_output = OpPreparation::ApplyTensor(q, l_output_shape);
+    at::Tensor m_output = OpPreparation::ApplyTensor(q, m_output_shape);
+
     at::AutoNonVariableTypeMode g;
     flash_npu_attention_impl(q, k, v, dim_mask, attn_mask, dropout_mask, y_output, l_output, m_output);
-    tensor_list result_list = {y_output, l_output, m_output};
     ctx->save_for_backward({q, k, v, dim_mask, attn_mask, dropout_mask, y_output, l_output, m_output});
-    return result_list;
+    return std::tie(y_output, l_output, m_output);
   }
 
   static tensor_list backward(AutogradContext *ctx,
