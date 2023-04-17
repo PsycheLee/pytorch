@@ -135,12 +135,24 @@ public:
 
     auto grad_input = flash_npu_attention_backward_impl(grad_outputs[0], q, k, v, dim_mask, attn_mask,
       dropout_mask, y_output, l_output, m_output);
-    tensor_list output = {grad_input};
+    tensor_list output = {
+      std::get<0>(grad_input),
+      std::get<1>(grad_input),
+      std::get<2>(grad_input),
+      at::Tensor(),
+      at::Tensor(),
+      at::Tensor(),
+      at::Tensor(),
+      at::Tensor(),
+      at::Tensor(),
+      at::Tensor(),
+      at::Tensor(),
+      at::Tensor()};
     return output;
   }
 };
 
-tensor_list NPUNativeFunctions::npu_flash_attention(const at::Tensor& q,
+std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_flash_attention(const at::Tensor& q,
     const at::Tensor& k,
     const at::Tensor& v,
     const at::Tensor& dim_mask,
