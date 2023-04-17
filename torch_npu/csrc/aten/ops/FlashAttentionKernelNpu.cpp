@@ -149,6 +149,5 @@ tensor_list NPUNativeFunctions::npu_flash_attention(const at::Tensor& q,
   return NPUFlashAttentionFunction::apply(q, k, v, dim_mask, attn_mask, dropout_mask);
 }
 
-
 } // namespace native
 } // namespace at_npu
