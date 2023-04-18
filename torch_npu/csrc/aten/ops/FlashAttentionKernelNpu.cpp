@@ -36,16 +36,16 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_flash_attention_impl(
     at::Tensor& m_output) {
   OpCommand cmd;
   cmd.Name("FlashAttention")
-    .Input(q)
-    .Input(k)
-    .Input(v)
-    .Input(dim_mask)
-    .Input(attn_mask)
-    .Input(dropout_mask)
-    .Output(y_output)
-    .Output(l_output)
-    .Output(m_output)
-    .Run();
+      .Input(q)
+      .Input(k)
+      .Input(v)
+      .Input(dim_mask)
+      .Input(attn_mask)
+      .Input(dropout_mask)
+      .Output(y_output)
+      .Output(l_output)
+      .Output(m_output)
+      .Run();
   return std::tie(y_output, l_output, m_output);
 }
 
@@ -98,21 +98,20 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_flash_attention_backward_impl
   at::Tensor dv = OpPreparation::ApplyTensor(v);
 
   npu_flash_attention_backward_nocheck(grad_output, q, k, v, dim_mask, attn_mask, dropout_mask,
-    y_output, l_output, m_output, dq, dk, dv);
+      y_output, l_output, m_output, dq, dk, dv);
   return std::tie(dq, dk, dv);
 }
-
 
 class NPUFlashAttentionFunction : public torch::autograd::Function<NPUFlashAttentionFunction> {
 public:
   static tensor_list forward(
-    AutogradContext *ctx,
-    const at::Tensor& q,
-    const at::Tensor& k,
-    const at::Tensor& v,
-    const at::Tensor& dim_mask,
-    const at::Tensor& attn_mask,
-    const at::Tensor& dropout_mask) {
+      AutogradContext *ctx,
+      const at::Tensor& q,
+      const at::Tensor& k,
+      const at::Tensor& v,
+      const at::Tensor& dim_mask,
+      const at::Tensor& attn_mask,
+      const at::Tensor& dropout_mask) {
     at::Tensor y_output = OpPreparation::ApplyTensor(q);
     c10::SmallVector<int64_t, SIZE> l_output_shape = {q.size(0), q.size(1), q.size(2)};
     c10::SmallVector<int64_t, SIZE> m_output_shape = {q.size(0), q.size(1), q.size(2)};
@@ -139,14 +138,14 @@ public:
     auto m_output = saved[8];
 
     auto grad_input = npu_flash_attention_backward_impl(grad_outputs[0], q, k, v, dim_mask, attn_mask,
-      dropout_mask, y_output, l_output, m_output);
+        dropout_mask, y_output, l_output, m_output);
     tensor_list output = {
-      std::get<0>(grad_input),
-      std::get<1>(grad_input),
-      std::get<2>(grad_input),
-      at::Tensor(),
-      at::Tensor(),
-      at::Tensor()};
+        std::get<0>(grad_input),
+        std::get<1>(grad_input),
+        std::get<2>(grad_input),
+        at::Tensor(),
+        at::Tensor(),
+        at::Tensor()};
     return output;
   }
 };
