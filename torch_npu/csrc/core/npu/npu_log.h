@@ -2,6 +2,7 @@
 
 #include <iostream>
 #include <string>
+#include "third_party/acl/inc/acl/acl_base.h"
 
 #define NPUStatus std::string
 #define SUCCESS "SUCCESS"
@@ -20,32 +21,11 @@
   aclAppLog(ACL_DEBUG, __FILENAME__, __FUNCTION__, __LINE__, "[PTA]:"#fmt, ##__VA_ARGS__)
 
 #define NPU_LOGE(fmt, ...)          \
-  printf(                           \
-      "[ERROR]%s,%s:%u:" #fmt "\n", \
-      __FUNCTION__,                 \
-      __FILE__,                     \
-      __LINE__,                     \
-      ##__VA_ARGS__)
+  aclAppLog(ACL_ERROR, __FILENAME__, __FUNCTION__, __LINE__, "[PTA]:"#fmt, ##__VA_ARGS__)
 #define NPU_LOGW(fmt, ...)         \
-  printf(                          \
-      "[WARN]%s,%s:%u:" #fmt "\n", \
-      __FUNCTION__,                \
-      __FILE__,                    \
-      __LINE__,                    \
-      ##__VA_ARGS__)
+  aclAppLog(ACL_WARNING, __FILENAME__, __FUNCTION__, __LINE__, "[PTA]:"#fmt, ##__VA_ARGS__)
 #define NPU_LOGI(fmt, ...)         \
-  printf(                          \
-      "[INFO]:" #fmt "\n",         \
-      ##__VA_ARGS__)
-
-#ifdef USE_NPU_LOG
+  aclAppLog(ACL_INFO, __FILENAME__, __FUNCTION__, __LINE__, "[PTA]:"#fmt, ##__VA_ARGS__)
 #define NPU_LOGD(fmt, ...)         \
-  printf(                          \
-      "[INFO]%s,%s:%u:" #fmt "\n", \
-      __FUNCTION__,                \
-      __FILE__,                    \
-      __LINE__,                    \
-      ##__VA_ARGS__)
-#else
-#define NPU_LOGD(fmt, ...)
-#endif
+  aclAppLog(ACL_DEBUG, __FILENAME__, __FUNCTION__, __LINE__, "[PTA]:"#fmt, ##__VA_ARGS__)
+
