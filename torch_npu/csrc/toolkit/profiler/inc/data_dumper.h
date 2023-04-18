@@ -8,6 +8,7 @@
 
 #include "torch_npu/csrc/toolkit/profiler/common/thread.h"
 #include "torch_npu/csrc/toolkit/profiler/common/ring_buffer.h"
+#include "torch_npu/csrc/toolkit/profiler/inc/data_reporter.h"
 
 namespace torch_npu {
 namespace toolkit {

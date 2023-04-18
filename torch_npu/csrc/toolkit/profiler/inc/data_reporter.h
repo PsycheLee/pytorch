@@ -157,6 +157,7 @@ enum class OpMarkDataType {
 struct OpMarkData : BaseReportData {
   int64_t time_ns;
   uint64_t category;
+  uint64_t correlation_id;
   uint64_t thread_id;
   uint64_t process_id;
   std::string name;
@@ -168,6 +169,7 @@ struct OpMarkData : BaseReportData {
     this->tag = tag;
     this->time_ns = time_ns;
     this->category = category;
+    this->correlation_id = correlation_id;
     this->thread_id = thread_id;
     this->process_id = process_id;
     this->name = name;

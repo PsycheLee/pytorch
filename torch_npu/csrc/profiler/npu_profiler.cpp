@@ -260,7 +260,8 @@ void reportMarkDataToNpuProfiler(uint32_t category, const std::string &msg, uint
   std::unique_ptr<torch_npu::toolkit::profiler::OpMarkData> data = std::make_unique<torch_npu::toolkit::profiler::OpMarkData>(
     0, "torch.op_mark",
     Utils::GetClockMonotonicRawNs(),
-    0,
+    category,
+    correlation_id,
     syscall(SYS_gettid),
     g_pid,
     msg
