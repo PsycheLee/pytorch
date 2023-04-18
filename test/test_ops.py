@@ -100,8 +100,14 @@ class TestOps(TestCase):
             expected = cpu_sample.output_process_fn_grad(expected)
             actual = npu_sample.output_process_fn_grad(actual)
 
-            backward_cpu_tensor = expected.sum()
-            backward_npu_tensor = actual.sum()
+            if isinstance(expected, torch.Tensor):
+                backward_cpu_tensor = expected.sum()
+                backward_npu_tensor = actual.sum()
+            elif isinstance(expected, Sequence) and isinstance(expected[0], torch.Tensor):
+                backward_cpu_tensor = expected[0].sum()
+                backward_npu_tensor = actual[0].sum()
+            else:
+                self.assertTrue(False, "Outputs are not supported Autograd.")
 
             sample_input_required_grad_cpu = _generate_sample_inputs_requried_grad(cpu_sample.input, cpu_sample.args)
             sample_input_required_grad_npu = _generate_sample_inputs_requried_grad(npu_sample.input, npu_sample.args)
