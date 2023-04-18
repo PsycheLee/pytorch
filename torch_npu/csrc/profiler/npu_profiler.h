@@ -7,6 +7,8 @@
 
 #include <ATen/record_function.h>
 
+#include "torch_npu/csrc/toolkit/profiler/inc/data_reporter.h"
+
 namespace torch_npu {
 namespace profiler {
 enum class NpuActivityType {
@@ -50,7 +52,7 @@ void stopNpuProfiler();
 
 void finalizeNpuProfiler();
 
-void reportData(int32_t deviceId, const std::string &tag, const std::vector<uint8_t> &data);
+void reportData(std::unique_ptr<torch_npu::toolkit::profiler::BaseReportData> data);
 
 void reportMarkDataToNpuProfiler(uint32_t category, const std::string &msg, uint64_t correlation_id);
 } // profiler

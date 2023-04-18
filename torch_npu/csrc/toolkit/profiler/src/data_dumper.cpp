@@ -52,11 +52,11 @@ void DataDumper::WaitBufferEmptyEvent(uint64_t us) {
 }
 
 void DataDumper::Run() {
-  std::vector<std::unique_ptr<DumpDataChunk>> dataChunks;
+  std::map<std::string, std::string> dataMap;
   for (;;) {
-    dataChunks.clear();
-    DataClassifyGather(dataChunks);
-    size_t size = dataChunks.size();
+    dataMap.clear();
+    DataClassifyGather(dataMap);
+    size_t size = dataMap.size();
     if (size == 0) {
       SetBufferEmptyEvent();
       if (start_.load() != true) {
@@ -69,7 +69,7 @@ void DataDumper::Run() {
       }
       continue;
     }
-    Dump(dataChunks);
+    Dump(dataMap);
   }
 }
 
@@ -80,7 +80,7 @@ void DataDumper::Flush() {
   WaitBufferEmptyEvent(5000000);
 }
 
-void DataDumper::Report(std::unique_ptr<DumpDataChunk> data) {
+void DataDumper::Report(std::unique_ptr<BaseReportData> data) {
   if (!start_.load() || data == nullptr) {
     return;
   }
@@ -89,38 +89,23 @@ void DataDumper::Report(std::unique_ptr<DumpDataChunk> data) {
   }
 }
 
-void DataDumper::Dump(const std::vector<std::unique_ptr<DumpDataChunk>> &dataChunks) {
+void DataDumper::Dump(std::map<std::string, std::string> &dataMap) {
   std::ofstream file;
-  for (auto &dataChunk : dataChunks) {
-    std::string dump_file = path_ + "/" + dataChunk->tag;
+  for (auto &data : dataMap) {
+    std::string dump_file = path_ + "/" + data.first;
     file.open(dump_file, std::ios::out | std::ios::app | std::ios::binary);
     if (!file.is_open()) {
       continue;
     }
-    file.write(dataChunk->data.c_str(), dataChunk->data.size());
+    file.write(data.second.c_str(), data.second.size());
     file.close();
   }
 }
 
-static void DataGather(const std::vector<std::unique_ptr<DumpDataChunk>> &dataChunks, std::unique_ptr<DumpDataChunk> &data) {
-  bool firstMsg = true;
-  for (auto &dataChunk : dataChunks) {
-    if (firstMsg == true) {
-      data->deviceId = dataChunk->deviceId;
-      data->tag = dataChunk->tag;
-      data->data = dataChunk->data;
-      firstMsg = false;
-    } else {
-      data->data += dataChunk->data;
-    }
-  }
-}
-
-void DataDumper::DataClassifyGather(std::vector<std::unique_ptr<DumpDataChunk>> &dataChunks) {
-  std::map<std::string, std::vector<std::unique_ptr<DumpDataChunk>>> dataMap;
+void DataDumper::DataClassifyGather(std::map<std::string, std::string> &dataMap) {
   uint64_t batchSize = 0;
   while (batchSize < BATCH_MAX_LEN) {
-    std::unique_ptr<DumpDataChunk> data = nullptr;
+    std::unique_ptr<BaseReportData> data = nullptr;
     bool ret = dataChunkBuf_.Pop(data);
     if (!ret) {
       break;
@@ -128,28 +113,15 @@ void DataDumper::DataClassifyGather(std::vector<std::unique_ptr<DumpDataChunk>> 
     if (data == nullptr) {
       return;
     }
-    batchSize += data->data.size();
+    std::vector<uint8_t> encodeData = data->encode();
+    std::string dataStr = std::string(reinterpret_cast<const char*>(encodeData.data()), encodeData.size());
+    batchSize += dataStr.size();
     std::string key = data->tag;
     auto iter = dataMap.find(key);
     if (iter == dataMap.end()) {
-      std::vector<std::unique_ptr<DumpDataChunk>> newDataChunks;
-      newDataChunks.push_back(std::move(data));
-      dataMap.insert({
-        key, std::vector<std::unique_ptr<DumpDataChunk>> (
-          std::make_move_iterator(newDataChunks.begin()),
-          std::make_move_iterator(newDataChunks.end())
-        )
-      });
+      dataMap.insert({key, dataStr});
     } else {
-      iter->second.push_back(std::move(data));
-    }
-  }
-
-  for (auto iter = dataMap.begin(); iter != dataMap.end(); ++iter) {
-    if (iter->second.size() > 0) {
-      auto fileChunk = std::make_unique<DumpDataChunk>();
-      DataGather(iter->second, fileChunk);
-      dataChunks.push_back(std::move(fileChunk));
+      iter->second += dataStr;
     }
   }
 }
