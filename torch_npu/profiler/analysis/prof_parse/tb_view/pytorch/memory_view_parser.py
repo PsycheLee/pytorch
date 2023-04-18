@@ -5,6 +5,7 @@ from prof_parse.origin_file_parse.fwk_file_parser import FwkFileParser
 from prof_common_func.file_manager import FileManager
 from prof_parse.bean.tlv_bean.memory_use_bean import MemoryUseBean
 from prof_common_func.constant import Constant
+from prof_common_func.constant import print_error
 
 
 class MemoryViewParser(BaseViewParser):
@@ -37,15 +38,19 @@ class MemoryViewParser(BaseViewParser):
         else:
             release_record, allocate_record = record2, record1
         start_allocate_ts = allocate_record.time_us
+        if not len(torch_ops):
+            print_error(f"lack of torch ops to connect memory record, "
+                        f"whose process id is {record1.pid} and thread id is {record1.tid}.")
+            return []
         matched_torch_op_idx = self._find_torch_ops_by_binary_search(start_allocate_ts, torch_ops)
-        matched_torch_op = torch_ops.pop(matched_torch_op_idx)
+        matched_torch_op = torch_ops[matched_torch_op_idx]
         return [Constant.PTA, matched_torch_op.name, allocate_record.alloc_size / 1024.0,
                 allocate_record.time_us / 1000.0, release_record.time_us / 1000.0,
                 (release_record.time_us - allocate_record.time_us) / 1000.0,
                 allocate_record.total_allocated / 1024.0**2, allocate_record.total_reserved / 1024.0**2,
                 release_record.total_allocated / 1024.0**2, release_record.total_reserved / 1024.0**2]
 
-    def _add_pta_memory_data(self, memory_data: list):
+    def _add_pta_memory_data(self, memory_data_list: list):
         memory_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.MEMORY)
         torch_op_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.TORCH_OP)
         pta_memory_dict = {}
@@ -55,13 +60,11 @@ class MemoryViewParser(BaseViewParser):
             ptid_key = (memory_re.pid, memory_re.tid)
             pta_memory_dict.setdefault(ptid_key, []).append(memory_re)
         for torch_op in torch_op_data:
-            ptid_key = (torch_op.pid, memory_re.tid)
+            ptid_key = (torch_op.pid, torch_op.tid)
             torch_op_dict.setdefault(ptid_key, []).append(torch_op)
         for ptid_key in pta_memory_dict:
             memory_records = pta_memory_dict.get(ptid_key, [])
-            torch_ops = torch_op_data.get(ptid_key, [])
-            if not len(torch_ops):
-                print(f"lack of torch ops to connect memory record, whose ptid key is {ptid_key}.")
+            torch_ops = torch_op_dict.get(ptid_key, [])
             torch_ops = sorted(torch_ops, key=lambda x: x.ts)
             memory_dict = {}
             for memory_record in memory_records:
@@ -71,5 +74,5 @@ class MemoryViewParser(BaseViewParser):
                     pta_memory_record.append(
                         self._combine_memory_record(memory_dict.get(memory_record.ptr), memory_record, torch_ops))
                     del memory_dict[memory_record.ptr]
-        memory_data.extend(pta_memory_record)
-        return pta_memory_record
+        memory_data_list.extend(pta_memory_record)
+        return

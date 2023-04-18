@@ -6,7 +6,6 @@ from json import JSONDecodeError
 from prof_common_func.constant import print_error
 from prof_common_func.file_manager import FileManager
 from prof_common_func.path_manager import PathManager
-from prof_config.view_parser_config import ViewParserConfig
 from prof_common_func.file_tag import FileTag
 
 
