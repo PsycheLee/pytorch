@@ -24,7 +24,8 @@ using torch::autograd::AutogradContext;
 using torch::autograd::Function;
 using tensor_list = std::vector<at::Tensor>;
 
-std::tuple<at::Tensor, at::Tensor, at::Tensor> flash_npu_attention_impl(const at::Tensor& q,
+std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_flash_attention_impl(
+    const at::Tensor& q,
     const at::Tensor& k,
     const at::Tensor& v,
     const at::Tensor& dim_mask,
@@ -48,7 +49,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> flash_npu_attention_impl(const at
   return std::tie(y_output, l_output, m_output);
 }
 
-std::tuple<at::Tensor, at::Tensor, at::Tensor> flash_attention_backward_npu_nocheck(const at::Tensor& grad_output, const at::Tensor& q,
+std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_flash_attention_backward_nocheck(
+    const at::Tensor& grad_output,
+    const at::Tensor& q,
     const at::Tensor& k,
     const at::Tensor& v,
     const at::Tensor& dim_mask,
@@ -79,7 +82,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> flash_attention_backward_npu_noch
   return std::tie(dq, dk, dv);
 }
 
-std::tuple<at::Tensor, at::Tensor, at::Tensor> flash_npu_attention_backward_impl(const at::Tensor& grad_output, const at::Tensor& q,
+std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_flash_attention_backward_impl(
+    const at::Tensor& grad_output,
+    const at::Tensor& q,
     const at::Tensor& k,
     const at::Tensor& v,
     const at::Tensor& dim_mask,
@@ -92,7 +97,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> flash_npu_attention_backward_impl
   at::Tensor dk = OpPreparation::ApplyTensor(k);
   at::Tensor dv = OpPreparation::ApplyTensor(v);
 
-  flash_attention_backward_npu_nocheck(grad_output, q, k, v, dim_mask, attn_mask, dropout_mask,
+  npu_flash_attention_backward_nocheck(grad_output, q, k, v, dim_mask, attn_mask, dropout_mask,
     y_output, l_output, m_output, dq, dk, dv);
   return std::tie(dq, dk, dv);
 }
@@ -100,7 +105,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> flash_npu_attention_backward_impl
 
 class NPUFlashAttentionFunction : public torch::autograd::Function<NPUFlashAttentionFunction> {
 public:
-  static std::tuple<at::Tensor, at::Tensor, at::Tensor> forward(AutogradContext *ctx,
+  static tensor_list forward(
+    AutogradContext *ctx,
     const at::Tensor& q,
     const at::Tensor& k,
     const at::Tensor& v,
@@ -114,13 +120,13 @@ public:
     at::Tensor m_output = OpPreparation::ApplyTensor(q, m_output_shape);
 
     at::AutoNonVariableTypeMode g;
-    flash_npu_attention_impl(q, k, v, dim_mask, attn_mask, dropout_mask, y_output, l_output, m_output);
+    npu_flash_attention_impl(q, k, v, dim_mask, attn_mask, dropout_mask, y_output, l_output, m_output);
     ctx->save_for_backward({q, k, v, dim_mask, attn_mask, dropout_mask, y_output, l_output, m_output});
-    return std::tie(y_output, l_output, m_output);
+    tensor_list result_list = {y_output, l_output, m_output};
+    return result_list;
   }
 
-  static tensor_list backward(AutogradContext *ctx,
-      tensor_list grad_outputs) {
+  static tensor_list backward(AutogradContext *ctx, tensor_list grad_outputs) {
     auto saved = ctx->get_saved_variables();
     auto q = saved[0];
     auto k = saved[1];
@@ -132,7 +138,7 @@ public:
     auto l_output = saved[7];
     auto m_output = saved[8];
 
-    auto grad_input = flash_npu_attention_backward_impl(grad_outputs[0], q, k, v, dim_mask, attn_mask,
+    auto grad_input = npu_flash_attention_backward_impl(grad_outputs[0], q, k, v, dim_mask, attn_mask,
       dropout_mask, y_output, l_output, m_output);
     tensor_list output = {
       std::get<0>(grad_input),
@@ -145,7 +151,8 @@ public:
   }
 };
 
-std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_flash_attention(const at::Tensor& q,
+std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_flash_attention(
+    const at::Tensor& q,
     const at::Tensor& k,
     const at::Tensor& v,
     const at::Tensor& dim_mask,
