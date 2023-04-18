@@ -19,8 +19,8 @@ ProfilerMgr::ProfilerMgr()
     profConfig_(nullptr) {}
 
 void ProfilerMgr::Init(const std::string &path, bool npu_trace) {
+  c10_npu::npuSynchronizeDevice();
   if (npu_trace == true) {
-    c10_npu::npuSynchronizeDevice();
     at_npu::native::AclProfilingInit(path.c_str(), path.size());
     npu_trace_.store(true);
   }
@@ -72,13 +72,13 @@ void ProfilerMgr::Start(ProfLevel level, bool cpu_trace) {
 }
 
 void ProfilerMgr::Stop() {
+  c10_npu::npuSynchronizeDevice();
   if (report_enable_.load() == true) {
     report_enable_.store(false);
     dataReceiver_.Flush();
     dataReceiver_.Stop();
   }
   if (npu_trace_.load() == true) {
-    c10_npu::npuSynchronizeDevice();
     at_npu::native::AclProfilingStop(profConfig_);
   }
 }
