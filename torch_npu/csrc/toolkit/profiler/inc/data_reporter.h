@@ -163,6 +163,7 @@ struct OpMarkData : BaseReportData {
   std::string name;
   OpMarkData(int32_t device_id, std::string tag,
              int64_t time_ns, uint64_t category,
+             uint64_t correlation_id,
              uint64_t thread_id, uint64_t process_id,
              std::string name) {
     this->device_id = device_id;
