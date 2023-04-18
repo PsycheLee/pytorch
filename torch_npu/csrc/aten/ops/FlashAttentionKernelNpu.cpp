@@ -158,7 +158,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_flash_att
     const at::Tensor& dim_mask,
     const at::Tensor& attn_mask,
     const at::Tensor& dropout_mask) {
-  return NPUFlashAttentionFunction::apply(q, k, v, dim_mask, attn_mask, dropout_mask);
+  auto result = NPUFlashAttentionFunction::apply(q, k, v, dim_mask, attn_mask, dropout_mask);
+  return std::tie(result[0], result[1], result[2]);
 }
 
 } // namespace native
