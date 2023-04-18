@@ -24,7 +24,7 @@ public:
   void Start(ProfLevel level, bool cpu_trace);
   void Stop();
   void Finalize();
-  void Upload(std::unique_ptr<torch_npu::toolkit::profiler::DumpDataChunk> data);
+  void Upload(std::unique_ptr<torch_npu::toolkit::profiler::BaseReportData> data) {
   bool NpuProfEnable() {
     return npu_trace_.load();
   }

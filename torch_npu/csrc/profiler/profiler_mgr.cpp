@@ -90,7 +90,7 @@ void ProfilerMgr::Finalize() {
   }
 }
 
-void ProfilerMgr::Upload(std::unique_ptr<torch_npu::toolkit::profiler::DumpDataChunk> data) {
+void ProfilerMgr::Upload(std::unique_ptr<torch_npu::toolkit::profiler::BaseReportData> data) {
   dataReceiver_.Report(std::move(data));
 }
 } // profiler

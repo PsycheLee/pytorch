@@ -94,7 +94,8 @@ struct NpuProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
     int64_t total_reserved,
     c10::Device device) {
     if (config_.profile_memory) {
-      torch_npu::toolkit::profiler::MemoryData data = {
+      std::unique_ptr<torch_npu::toolkit::profiler::MemoryData> data = std::make_unique<torch_npu::toolkit::profiler::MemoryData>(
+        0, "torch.memory_usage",
         reinterpret_cast<int64_t>(ptr),
         Utils::GetClockMonotonicRawNs(),
         alloc_size,
@@ -104,8 +105,8 @@ struct NpuProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
         device.index(),
         tid_,
         g_pid
-      };
-      reportData(0, "torch.memory_usage", data.encode());
+      );
+      reportData(std::move(data));
     }
   }
 
@@ -189,7 +190,15 @@ static void registerCallback(const std::unordered_set<at::RecordScope> &scopes) 
         auto data_ptr = npu_profiler_ctx_ptr->data_;
         data_ptr->end_ns = Utils::GetClockMonotonicRawNs();
         data_ptr->end_thread_id = state_ptr->getTid();
-        reportData(0, "torch.op_range", data_ptr->encode());
+        std::unique_ptr<torch_npu::toolkit::profiler::OpRangeData> data = std::make_unique<torch_npu::toolkit::profiler::OpRangeData>(
+          0, "torch.op_range",
+          data_ptr->start_ns, data_ptr->end_ns, data_ptr->sequence_number,
+          data_ptr->process_id, data_ptr->start_thread_id, data_ptr->end_thread_id,
+          data_ptr->forward_thread_id, data_ptr->is_async,
+          data_ptr->name, data_ptr->input_dtypes, data_ptr->input_shapes,
+          data_ptr->stack, data_ptr->module_hierarchy, data_ptr->extra_args
+        );
+        reportData(std::move(data));
         state_ptr->removeOpEvent();
       }
     )
@@ -237,28 +246,26 @@ void finalizeNpuProfiler() {
   ProfilerMgr::GetInstance()->Finalize();
 }
 
-void reportData(int32_t deviceId, const std::string &tag, const std::vector<uint8_t> &data) {
+void reportData(std::unique_ptr<torch_npu::toolkit::profiler::BaseReportData> data) {
   if (!ProfilerMgr::GetInstance()->ReportEnable()) {
     return;
   }
-  auto dumpData = std::make_unique<torch_npu::toolkit::profiler::DumpDataChunk>(deviceId, tag);
-  dumpData->data = std::string(reinterpret_cast<const char *>(data.data()), data.size());
-  ProfilerMgr::GetInstance()->Upload(std::move(dumpData));
+  ProfilerMgr::GetInstance()->Upload(std::move(data));
 }
 
 void reportMarkDataToNpuProfiler(uint32_t category, const std::string &msg, uint64_t correlation_id) {
   if (!ProfilerMgr::GetInstance()->ReportEnable()) {
     return;
   }
-  torch_npu::toolkit::profiler::OpMarkData data = {
+  std::unique_ptr<torch_npu::toolkit::profiler::OpMarkData> data = std::make_unique<torch_npu::toolkit::profiler::OpMarkData>(
+    0, "torch.op_mark",
     Utils::GetClockMonotonicRawNs(),
-    category,
-    correlation_id,
+    0,
     syscall(SYS_gettid),
     g_pid,
     msg
-  };
-  reportData(0, "torch.op_mark", data.encode());
+  );
+  reportData(std::move(data));
 }
 } // profiler
 } // torch_npu

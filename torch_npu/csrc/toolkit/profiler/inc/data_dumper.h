@@ -15,31 +15,20 @@ namespace profiler {
 constexpr uint32_t DEFAULT_RING_BUFFER = 1024;
 constexpr uint32_t BATCH_MAX_LEN = 5 * 1024 * 1024; // 5 MB
 
-struct DumpDataChunk {
-  DumpDataChunk(uint32_t devId = 0, std::string tagName = "")
-    : deviceId(devId),
-      tag(tagName),
-      data("") {}
-
-  int32_t deviceId;
-  std::string tag;
-  std::string data;
-};
-
 class DataDumper : public Thread {
 public:
   explicit DataDumper();
   virtual ~DataDumper();
   void Init(const std::string &path, size_t capacity);
   void Flush();
-  void Report(std::unique_ptr<DumpDataChunk> data);
+  void Report(std::unique_ptr<BaseReportData> data);
   void Start();
   void Stop();
 
 private:
-  void Dump(const std::vector<std::unique_ptr<DumpDataChunk>> &dataChunks);
+  void Dump(std::map<std::string, std::string> &dataMap);
   void Run();
-  void DataClassifyGather(std::vector<std::unique_ptr<DumpDataChunk>> &dataChunks);
+  void DataClassifyGather(std::map<std::string, std::string> &dataMap);
   void SetBufferEmptyEvent();
   void WaitBufferEmptyEvent(uint64_t us);
 
@@ -49,7 +38,7 @@ private:
   std::atomic<uint32_t> entry_nums_;
   std::mutex cvBufferEmptyMtx_;
   std::condition_variable cvBufferEmpty_;
-  RingBuffer<std::unique_ptr<DumpDataChunk>> dataChunkBuf_;
+  RingBuffer<std::unique_ptr<BaseReportData>> dataChunkBuf_;
 };
 } // profiler
 } // toolkit
