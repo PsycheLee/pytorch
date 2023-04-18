@@ -118,6 +118,10 @@ protected:
   at::CallbackHandle handle_ = 0;
 };
 
+bool profDataReportEnable() {
+  return ProfilerMgr::GetInstance()->ReportEnable();
+}
+
 void initNpuProfiler(const std::string &path, const std::set<NpuActivityType> &activities) {
   if (path.empty()) {
     return;
@@ -242,13 +246,14 @@ void reportData(int32_t deviceId, const std::string &tag, const std::vector<uint
   ProfilerMgr::GetInstance()->Upload(std::move(dumpData));
 }
 
-void reportMarkDataToNpuProfiler(const std::string &msg) {
+void reportMarkDataToNpuProfiler(uint32_t category, const std::string &msg, uint64_t correlation_id) {
   if (!ProfilerMgr::GetInstance()->ReportEnable()) {
     return;
   }
   torch_npu::toolkit::profiler::OpMarkData data = {
     Utils::GetClockMonotonicRawNs(),
-    0,
+    category,
+    correlation_id,
     syscall(SYS_gettid),
     g_pid,
     msg

@@ -40,6 +40,8 @@ struct NpuProfilerConfig {
     bool with_modules;
 };
 
+bool profDataReportEnable();
+
 void initNpuProfiler(const std::string &path, const std::set<NpuActivityType> &activities);
 
 void startNpuProfiler(const NpuProfilerConfig &config, const std::set<NpuActivityType> & activities, const std::unordered_set<at::RecordScope> &scops = {});
@@ -50,7 +52,7 @@ void finalizeNpuProfiler();
 
 void reportData(int32_t deviceId, const std::string &tag, const std::vector<uint8_t> &data);
 
-void reportMarkDataToNpuProfiler(const std::string &msg);
+void reportMarkDataToNpuProfiler(uint32_t category, const std::string &msg, uint64_t correlation_id);
 } // profiler
 } // torch_npu
 #endif

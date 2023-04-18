@@ -41,7 +41,7 @@ std::vector<uint8_t> OpRangeData::encode() {
 std::vector<uint8_t> OpMarkData::encode() {
   std::vector<uint8_t> result;
   encodeFixedData<int64_t>({time_ns}, result);
-  encodeFixedData<uint64_t>({category, thread_id, process_id}, result);
+  encodeFixedData<uint64_t>({category, correlation_id, thread_id, process_id}, result);
   encodeStrData(static_cast<uint16_t>(OpMarkDataType::NAME), name, result);
 
   std::vector<uint8_t> resultTLV;
