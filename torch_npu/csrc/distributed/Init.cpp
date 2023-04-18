@@ -21,7 +21,7 @@
 #include <c10/util/intrusive_ptr.h>
 #include <c10/util/irange.h>
 #include <c10d/ProcessGroup.hpp>
-#include <c10d/PyProcessGroup.hpp>
+#include <c10d/comm.hpp>
 #include <c10d/Work.hpp>
 #include <pybind11/chrono.h>
 
@@ -32,7 +32,6 @@
 #include <torch/csrc/utils/pybind.h>
 #include <torch/csrc/utils/tensor_flatten.h>
 #include <torch/csrc/distributed/c10d/python_comm_hook.h>
-#include <torch/csrc/distributed/c10d/comm.hpp>
 
 #include "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
 #include "torch_npu/csrc/distributed/Init.h"
@@ -212,22 +211,16 @@ void _register_builtin_comm_hook(
   reducer.register_builtin_comm_hook(comm_hook_type);
 }
 
-PyObject* c10d_init(PyObject* _unused, PyObject* noargs) {
-  C10_LOG_API_USAGE_ONCE("npu_c10d.python.import");
-  auto c10d_module = THPObjectPtr(PyImport_ImportModule("torch_npu.distributed"));
-  if (!c10d_module) {
+PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs) {
+
+  auto torch_npu_C_module = THPObjectPtr(PyImport_ImportModule("torch_npu._C"));
+  if (!torch_npu_C_module) {
     throw python_error();
   }
-
-  auto torchnpu_C_module = THPObjectPtr(PyImport_ImportModule("torch_npu._C"));
-  if (!torchnpu_C_module) {
-    throw python_error();
-  }
-
-  auto torchnpu_C_m = py::handle(torchnpu_C_module).cast<py::module>();
+  auto torch_npu_C_m = py::handle(torch_npu_C_module).cast<py::module>();
+  
   auto m =
-      torchnpu_C_m.def_submodule("_distributed_c10d", "distributed c10d bindings");
-
+      torch_npu_C_m.def_submodule("_distributed_c10d", "distributed c10d bindings");
   auto module = py::handle(m).cast<py::module>();
 
   module.def("_compute_bucket_assignment_by_size",
@@ -384,53 +377,35 @@ PyObject* c10d_init(PyObject* _unused, PyObject* noargs) {
              reducer.set_logger(logger_weakref);
            });
 
-
-  py::module_ dist = py::module_::import("torch.distributed");
+  py::module_ dist = py::module_::import("torch._C._distributed_c10d");
   auto processGroupHCCL = intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupHCCL>(
-      module, "ProcessGroupHCCL", dist.attr("ProcessGroup"))
-      .def(py::init<c10::intrusive_ptr<::c10d::Store>&,
-                    int,
-                    int,
-                    c10::intrusive_ptr<::c10d_npu::ProcessGroupHCCL::Options>>(),
+      module, "ProcessGroupHCCL", dist.attr("Backend"))
+      .def(py::init<const c10::intrusive_ptr<::c10d::Store>&,
+               int,
+               int,
+               c10::intrusive_ptr<::c10d_npu::ProcessGroupHCCL::Options>>(),
            py::call_guard<py::gil_scoped_release>())
       .def(py::init([](const c10::intrusive_ptr<::c10d::Store>& store,
-                       int rank,
-                       int size,
-                       const std::chrono::milliseconds& timeout) {
-                           auto options = ::c10d_npu::ProcessGroupHCCL::Options::create();
-                           options->is_high_priority_stream = false;
-                           options->opTimeout = timeout;
-                           return c10::make_intrusive<::c10d_npu::ProcessGroupHCCL>(
-                               store, rank, size, options);
-                        }
-                   ),
+               int rank,
+               int size,
+               const std::chrono::milliseconds& timeout) {
+               auto options = ::c10d_npu::ProcessGroupHCCL::Options::create();
+                   options->is_high_priority_stream = false;
+                   options->timeout = timeout;
+                   return c10::make_intrusive<::c10d_npu::ProcessGroupHCCL>(
+                       store, rank, size, options);
+              }),
            py::arg("store"),
            py::arg("rank"),
            py::arg("size"),
            py::arg("timeout") = kProcessGroupDefaultTimeout,
            py::call_guard<py::gil_scoped_release>())
-          .def_property_readonly("options", &::c10d_npu::ProcessGroupHCCL::getOptions)
-      .def("allgather_togather",
-           [](const c10::intrusive_ptr<::c10d_npu::ProcessGroupHCCL>& self,
-              std::vector<at::Tensor>& output_tensors,
-              std::vector<at::Tensor>& input_tensor) -> c10::intrusive_ptr<c10d::Work> {
-              return self->allgather_togather(
-                  output_tensors, input_tensor);
-           },
-           py::call_guard<py::gil_scoped_release>())
-      .def("allreduce_out",
-           [](
-               ::c10d_npu::ProcessGroupHCCL& pg,
-               std::vector<at::Tensor>& inputs,
-               std::vector<at::Tensor>& outputs,
-               int64_t fusion_id,
-               const c10d::AllreduceOptions& opts) -> c10::intrusive_ptr<c10d::Work> {
-                 return pg.allreduce_out(inputs, outputs, fusion_id, opts);
-           },
-           py::call_guard<py::gil_scoped_release>());
+      .def_property_readonly("options", &::c10d_npu::ProcessGroupHCCL::getOptions);
 
   intrusive_ptr_class_<::c10d_npu::ProcessGroupHCCL::Options>(
-      processGroupHCCL, "Options")
+      processGroupHCCL,
+      "Options",
+      dist.attr("ProcessGroup").attr("Options"))
       .def(py::init<>())
       .def_readwrite("op_timeout", &::c10d_npu::ProcessGroupHCCL::Options::opTimeout);
 
@@ -440,7 +415,7 @@ PyObject* c10d_init(PyObject* _unused, PyObject* noargs) {
 
 // c10d methods on torch._C
 static PyMethodDef methods[] = { // NOLINT
-    {"_c10d_init", c10d_init, METH_NOARGS, nullptr},
+    {"_c10d_npu_init", c10d_npu_init, METH_NOARGS, nullptr},
     {nullptr, nullptr, 0, nullptr}};
 
 PyMethodDef* python_functions() {
