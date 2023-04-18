@@ -12,19 +12,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import contextlib
-import collections
-
-import torch
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 
-class TorchNPUApiTestCase(TestCase):
+class TorchNPUBackendsApiTestCase(TestCase):
     def test_npu_get_aclnn_version(self):
         res = torch_npu.npu.aclnn.version()
         self.assertEqual(res, None)
         
 if __name__ == "__main__":
     run_tests()
-
-
