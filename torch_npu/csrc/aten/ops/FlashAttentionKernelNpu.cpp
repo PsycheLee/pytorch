@@ -140,12 +140,6 @@ public:
       std::get<2>(grad_input),
       at::Tensor(),
       at::Tensor(),
-      at::Tensor(),
-      at::Tensor(),
-      at::Tensor(),
-      at::Tensor(),
-      at::Tensor(),
-      at::Tensor(),
       at::Tensor()};
     return output;
   }
