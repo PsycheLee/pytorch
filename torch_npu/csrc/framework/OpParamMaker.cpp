@@ -149,6 +149,18 @@ namespace at_npu
       auto stream = c10_npu::getCurrentNPUStream();
       auto inputSize = params.inBuffer.size();
       auto outputSize = params.outBuffer.size();
+         // 开启确定性计算配置
+      auto& ctx = at::globalContext();
+      auto deterministicAlgorithmsStatus =  ctx.deterministicAlgorithms();
+      if(deterministicaclnn_oldStatus != deterministicAlgorithmsStatus){
+        if(deterministicAlgorithmsStatus)
+        { 
+          AclSetCompileopt(aclCompileOpt::ACL_OP_DETERMINISTIC, "1");
+        }else {
+          AclSetCompileopt(aclCompileOpt::ACL_OP_DETERMINISTIC, "0");
+        };
+        deterministicaclnn_oldStatus = deterministicAlgorithmsStatus;
+      }
       bool reset_flag = false;
       if (ForceJitCompileList::GetInstance().Inlist(name) && env::CheckJitDisable())
       {
@@ -259,6 +271,18 @@ namespace at_npu
       aclError ret;
       if (global_enable_profiling.load(std::memory_order_relaxed)) {
         torch_npu::profiler::PutMarkStamp(std::string(cur_paras->opType));
+      }
+         // 开启确定性计算配置
+      auto& ctx = at::globalContext();
+      auto deterministicAlgorithmsStatus =  ctx.deterministicAlgorithms();
+      if(deterministicaclnn_oldStatus != deterministicAlgorithmsStatus){
+        if(deterministicAlgorithmsStatus)
+        { 
+          AclSetCompileopt(aclCompileOpt::ACL_OP_DETERMINISTIC, "0");
+        }else {
+          AclSetCompileopt(aclCompileOpt::ACL_OP_DETERMINISTIC, "1");
+        };
+        deterministicaclnn_oldStatus = deterministicAlgorithmsStatus;
       }
       bool reset_flag = false;
       if (!cur_paras->isJitDisable)

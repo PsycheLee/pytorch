@@ -83,6 +83,10 @@ REGISTER_OPTION_HOOK(ACL_PRECISION_MODE, [](const std::string &val) {
   aclSetCompileopt(aclCompileOpt::ACL_PRECISION_MODE, val.c_str());
 })
 
+REGISTER_OPTION_HOOK(ACL_OP_DETERMINISTIC, [](const std::string &val) {
+  AclSetCompileopt(aclCompileOpt::ACL_OP_DETERMINISTIC, val.c_str());
+})
+
 REGISTER_OPTION_HOOK(ACL_OP_SELECT_IMPL_MODE, [](const std::string &val) {
   if (val == "high_precision" || val == "high_performance") {
     AclSetCompileopt(aclCompileOpt::ACL_OP_SELECT_IMPL_MODE, val.c_str());
