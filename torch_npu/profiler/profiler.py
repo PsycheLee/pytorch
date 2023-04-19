@@ -1,4 +1,4 @@
-from prof_common_func.constant import print_info
+from .analysis.prof_common_func.constant import print_info
 from .profiler_action_controller import ActionController
 from .profiler_action_controller import NpuProfCreator
 from .msprofiler_c_interface import MsProfilerInterface, supported_ms_activities
@@ -41,12 +41,12 @@ class profile:
 
     def step(self):
         if self._schedule:
-            self._action_controller.transit_action(self.step_id)
+            self._action_controller.transit_action()
 
     def __enter__(self):
-        self._action_controller.transit_action(self.step_id)
+        self._action_controller.transit_action()
         return self
 
     def __exit__(self, exe_type, exe_val, exc_tb):
         self._action_controller.next_step = CLOSE_STEP
-        self._action_controller.transit_action(self.step_id)
+        self._action_controller.transit_action()
