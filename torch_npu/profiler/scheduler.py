@@ -2,6 +2,7 @@ from .profiler_action_controller import ProfilerAction
 
 CLOSE_STEP = -1
 
+
 class Schedule:
     def __init__(self: any, wait: int, warmup: int, active: int, repeat: int = 0, skip_first: int = 0) -> any:
         self._wait = wait
@@ -11,22 +12,24 @@ class Schedule:
         self._skip_first = skip_first
 
     def __call__(self: any, step: int) -> ProfilerAction:
+        assert step >= 0
         if step < self._skip_first:
-            return ProfilerAction.NO_ACTIVE
+            return ProfilerAction.NONE
         else:
             step -= self._skip_first
         num_steps = self._wait + self._warmup + self._active
         if self._repeat > 0 and step / num_steps >= self._repeat:
-            return ProfilerAction.NO_ACTIVE
+            return ProfilerAction.NONE
         mod_step = step % num_steps
         if mod_step < self._wait:
-            return ProfilerAction.NO_ACTIVE
+            return ProfilerAction.NONE
         elif mod_step < self._wait + self._warmup:
-            return ProfilerAction.WARM
+            return ProfilerAction.WARMUP
         else:
-            return ProfilerAction.ACTIVE
+            return ProfilerAction.RECORD if mod_step < num_steps - 1 else ProfilerAction.RECORD_AND_SAVE
+
 
 def default_schedule_fn(step: int) -> ProfilerAction:
     if step == CLOSE_STEP:
-        return ProfilerAction.NO_ACTIVE
-    return ProfilerAction.ACTIVE
+        return ProfilerAction.NONE
+    return ProfilerAction.RECORD_AND_SAVE
