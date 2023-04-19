@@ -49,7 +49,7 @@ class FileManager:
         if cls._make_dir_and_remove_file(profiler_path, file_name):
             file_path = os.path.join(profiler_path, Constant.OUTPUT_DIR, file_name)
             try:
-                with open(file_path, "w") as file:
+                with open(file_path, "w", newline='') as file:
                     os.chmod(file_path, Constant.FILE_AUTHORITY)
                     writer = csv.writer(file)
                     if headers:

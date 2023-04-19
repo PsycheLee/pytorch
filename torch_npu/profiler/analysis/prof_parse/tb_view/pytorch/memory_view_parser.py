@@ -6,7 +6,7 @@ from prof_common_func.file_manager import FileManager
 from prof_parse.bean.tlv_bean.memory_use_bean import MemoryUseBean
 from prof_common_func.constant import Constant
 from prof_common_func.constant import print_error
-
+from prof_common_func.constant import print_warn
 
 class MemoryViewParser(BaseViewParser):
     HEADERS = ["tag", "Operator", "size(KB)", "Allocation Time(ms)", "Release Time(ms)", "Duration(ms)",
@@ -20,6 +20,12 @@ class MemoryViewParser(BaseViewParser):
         memory_data, _ = CANNFileParser(self._profiler_path).get_summary_data(FileTag.MEMORY)
         self._add_pta_memory_data(memory_data)
         FileManager.create_csv_file(self._profiler_path, memory_data, "memory_view.csv", self.HEADERS)
+
+    def _check_whether_invalid_match(self: any, record1: MemoryUseBean, record2: MemoryUseBean):
+        if record1.alloc_size * record2.alloc_size >= 0 or abs(record1.alloc_size) != abs(record2.alloc_size):
+            print_warn(f"Memory records matching fails, alloc_sizes are {record1.alloc_size} and {record2.alloc_size}")
+            return True
+        return False
 
     def _find_torch_ops_by_binary_search(self: any, ts: float, torch_ops: list):
         right = len(torch_ops) - 1
@@ -68,7 +74,8 @@ class MemoryViewParser(BaseViewParser):
             torch_ops = sorted(torch_ops, key=lambda x: x.ts)
             memory_dict = {}
             for memory_record in memory_records:
-                if memory_record.ptr not in memory_dict:
+                if memory_record.ptr not in memory_dict or \
+                        self._check_whether_invalid_match(memory_dict.get(memory_record.ptr), memory_record):
                     memory_dict[memory_record.ptr] = memory_record
                 else:
                     pta_memory_record.append(
