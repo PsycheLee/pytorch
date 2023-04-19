@@ -13,7 +13,7 @@ class TraceViewParser(BaseViewParser):
         super().__init__(profiler_path)
 
     def generate_view(self: any) -> None:
-        timeline_data = CANNFileParser(self._profiler_path).get_timeline_data()
+        timeline_data = CANNFileParser(self._profiler_path).get_timeline_all_data()
         self._add_torch_to_acl_and_npu_line(timeline_data)
         self._add_fwk_timeline(timeline_data)
         FileManager.create_json_file(self._profiler_path, timeline_data, "trace_view.json")

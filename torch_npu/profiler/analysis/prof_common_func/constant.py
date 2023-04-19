@@ -3,6 +3,8 @@ import time
 
 
 class Constant:
+    INVALID_VALUE = -1
+
     # dir name
     FRAMEWORK_DIR = "FRAMEWORK"
     OUTPUT_DIR = "ASCEND_PROFILER_OUTPUT"
@@ -10,7 +12,8 @@ class Constant:
     # file authority
     FILE_AUTHORITY = 0o640
     DIR_AUTHORITY = 0o750
-    MAX_FILE_SIZE = 500 * 1024 * 1024
+    MAX_FILE_SIZE = 800 * 1024 * 1024
+    MAX_CSV_SIZE = 800 * 1024 * 1024
 
     # tlv constant struct
     CONSTANT_BYTES = "constant_bytes"
@@ -34,6 +37,7 @@ class Constant:
     # torch op mark field name
     TIME_NS = "time"
     CATEGORY = "mark_category"
+    CORRELATION_ID = "correlation_id"
     THREAD_ID = "tid"
     NAME = "name"
 
@@ -67,4 +71,13 @@ class Constant:
 
 def print_error(file_name: str, msg: str) -> None:
     print_msg = time.strftime("%a %d %b %Y %H:%M:%S", time.localtime()) + f"[ERROR] [{os.getpid()}] {file_name}: " + msg
+    print(print_msg)
+
+
+def print_info(msg: str) -> None:
+    print_msg = time.strftime("%a %d %b %Y %H:%M:%S", time.localtime()) + f"[INFO] [{os.getpid()}] profiler.py: " + msg
+    print(print_msg)
+
+def print_warn(msg: str) -> None:
+    print_msg = time.strftime("%a %d %b %Y %H:%M:%S", time.localtime()) + f"[WARN] [{os.getpid()}] profiler.py: " + msg
     print(print_msg)

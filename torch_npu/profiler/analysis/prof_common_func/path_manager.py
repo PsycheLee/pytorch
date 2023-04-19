@@ -45,3 +45,16 @@ class PathManager:
             if Constant.FRAMEWORK_DIR in os.listdir(os.path.realpath(sub_path)):
                 profiler_path_list.append(sub_path)
         return profiler_path_list
+
+    @classmethod
+    def get_device_all_file_list_by_type(cls, profiler_path: str, summary_or_timeline: str) -> list:
+        file_list = []
+        _path = os.path.join(cls.get_device_path(profiler_path), summary_or_timeline)
+        if not os.path.isdir(_path):
+            return file_list
+        sub_files = os.listdir(os.path.realpath(_path))
+        if not sub_files:
+            return file_list
+        for sub_file in sub_files:
+            file_list.append(os.path.join(_path, sub_file))
+        return file_list

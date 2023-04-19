@@ -11,11 +11,13 @@ class NpuProfiler:
 
     @classmethod
     def analyse(cls, input_path: str):
-        # 多个profiler用多进程处理
         profiler_path_list = PathManager.get_profiler_path_list(input_path)
         if not profiler_path_list:
             return
-
+        if len(profiler_path_list) == 1:
+            ViewParserFactory.create_view_parser_and_run(profiler_path_list[0])
+            return
+        # 多个profiler用多进程处理
         process_list = []
         for profiler_path in profiler_path_list:
             process = Process(target=ViewParserFactory.create_view_parser_and_run, args=(profiler_path,))
