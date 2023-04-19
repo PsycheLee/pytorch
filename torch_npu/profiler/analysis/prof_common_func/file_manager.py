@@ -43,7 +43,7 @@ class FileManager:
         return result_data
 
     @classmethod
-    def create_csv_file(cls, profiler_path: str, data: list, file_name: str, headers: list) -> None:
+    def create_csv_file(cls, profiler_path: str, data: list, file_name: str, headers: list = None) -> None:
         if not data:
             return
         if cls._make_dir_and_remove_file(profiler_path, file_name):
@@ -53,7 +53,7 @@ class FileManager:
                     os.chmod(file_path, Constant.FILE_AUTHORITY)
                     writer = csv.writer(file)
                     if headers:
-                        writer.writerows(headers)
+                        writer.writerow(headers)
                     writer.writerows(data)
             except (OSError, SystemError, PermissionError, ValueError, TypeError, RuntimeError) as err:
                 print_error(os.path.basename(__file__), err)

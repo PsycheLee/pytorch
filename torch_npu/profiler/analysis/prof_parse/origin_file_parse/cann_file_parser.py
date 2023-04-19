@@ -54,6 +54,10 @@ class CANNFileParser:
             timeline_data.extend(data)
         return timeline_data
 
+    def get_summary_data(self, summary_data_type: int):
+        cann_summary_data = self.SUMMARY_DATA_TYPE_DICT.get(summary_data_type)
+        return [], cann_summary_data
+
     def get_acl_and_npu_data(self) -> dict:
         acl_and_npu_data = {}
         msprof_file_list = self._get_msprof_file_list()
