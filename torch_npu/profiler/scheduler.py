@@ -1,6 +1,13 @@
-from .profiler_action_controller import ProfilerAction
+from enum import Enum
 
 CLOSE_STEP = -1
+
+
+class ProfilerAction(Enum):
+    NONE = 0
+    WARMUP = 1
+    RECORD = 2
+    RECORD_AND_SAVE = 3
 
 
 class Schedule:

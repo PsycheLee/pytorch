@@ -1,21 +1,13 @@
 import os
 import socket
 import time
-from enum import Enum
 
-import torch.autograde.profiler as prof
+import torch.autograd.profiler as prof
 
-from interface.npu_profiler import NpuProfiler
 from torch_npu.npu import iteration_start, iteration_end
+from .analysis.interface.npu_profiler import NpuProfiler
 from .analysis.prof_common_func.constant import print_info, print_warn
-from .scheduler import default_schedule_fn
-
-
-class ProfilerAction(Enum):
-    NONE = 0
-    WARMUP = 1
-    RECORD = 2
-    RECORD_AND_SAVE = 3
+from .scheduler import default_schedule_fn, ProfilerAction
 
 
 class NpuProfCreator:
@@ -83,14 +75,14 @@ class ActionController:
             (ProfilerAction.RECORD, ProfilerAction.RECORD_AND_SAVE): [self._iteration_end, self._iteration_start],
 
             (ProfilerAction.RECORD_AND_SAVE, ProfilerAction.NONE): [self._iteration_end, self._stop_prof,
-                                                                    self._finalize, self._trace_ready],
+                                                                    self._trace_ready],
             (ProfilerAction.RECORD_AND_SAVE, ProfilerAction.WARMUP): [self._iteration_end, self._stop_prof,
-                                                                      self._finalize, self._trace_ready, self._init],
+                                                                      self._trace_ready, self._init],
             (ProfilerAction.RECORD_AND_SAVE, ProfilerAction.RECORD): [self._iteration_end, self._stop_prof,
-                                                                      self._finalize, self._trace_ready, self._init,
+                                                                      self._trace_ready, self._init,
                                                                       self._start_prof, self._iteration_start],
             (ProfilerAction.RECORD_AND_SAVE, ProfilerAction.RECORD_AND_SAVE): [self._iteration_end, self._stop_prof,
-                                                                               self._finalize, self._trace_ready,
+                                                                               self._trace_ready,
                                                                                self._init, self._start_prof,
                                                                                self._iteration_start]
         }
