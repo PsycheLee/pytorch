@@ -90,9 +90,9 @@ class TestFlashAttention(TestCase):
         y_output_npu, l_output_npu, m_output_npu = self.npu_op_exec_forward(npu_input_q, npu_input_k,
             npu_input_v, npu_input_dim_mask, npu_input_att_mask, npu_input_dropout_mask)
         
-        self.assertRtolEqual(y_standard.cpu().numpy(), y_output_npu)
-        self.assertRtolEqual(l_standard.cpu().numpy(), l_output_npu)
-        self.assertRtolEqual(m_standard.cpu().numpy(), m_output_npu)
+        self.assertRtolEqual(y_standard.cpu().detach().numpy(), y_output_npu)
+        self.assertRtolEqual(l_standard.cpu().detach().numpy(), l_output_npu)
+        self.assertRtolEqual(m_standard.cpu().detach().numpy(), m_output_npu)
 
     def test_flash_attention_backward(self):
         item = [np.float16, 2, [4, 8, 256, 80]]
