@@ -23,6 +23,9 @@ class TestFlashAttention(TestCase):
 
     def np_impl_attention_forward_backward(self, Q, K, V, attn_mask):
         # Q * K.T
+        Q.requires_grad_(True)
+        K.requires_grad_(True)
+        V.requires_grad_(True)
         K1 = torch.permute(K, (0, 1, 3, 2))
         Sim = torch.matmul(Q, K1)
         Sim = Sim * (Q.shape[-1] ** -0.5)
