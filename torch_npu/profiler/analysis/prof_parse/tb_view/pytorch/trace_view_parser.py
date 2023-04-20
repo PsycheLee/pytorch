@@ -9,13 +9,16 @@ from prof_parse.tb_view.base_view_parser import BaseViewParser
 
 class TraceViewParser(BaseViewParser):
 
-    def __init__(self, profiler_path: str):
-        super().__init__(profiler_path)
+    def __init__(self, profiler_path: str, output_path: str):
+        super().__init__(profiler_path, output_path)
 
     def generate_view(self: any) -> None:
         timeline_data = CANNFileParser(self._profiler_path).get_timeline_all_data()
         self._add_torch_to_acl_and_npu_line(timeline_data)
         self._add_fwk_timeline(timeline_data)
+        if self._output_path:
+            FileManager.create_json_file_by_path(self._output_path, timeline_data)
+            return
         FileManager.create_json_file(self._profiler_path, timeline_data, "trace_view.json")
 
     def _add_fwk_timeline(self: any, json_data: list) -> None:

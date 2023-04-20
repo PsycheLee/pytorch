@@ -13,8 +13,8 @@ class OpSummaryBean:
             row.append(self._data.get(field_name, ""))
         return row
 
-    def headers(self, step_id: list) -> list:
+    def headers    (self, step_id: list) -> list:
         step = ["Step Id"] if step_id else []
-        return step_id + ["Name", "Type", "Accelerator Core", "Start Time", "Duration(us)", "Wait Time(us)",
+        return step + ["Name", "Type", "Accelerator Core", "Start Time", "Duration(us)", "Wait Time(us)",
                           "Block Dim", "Input Shapes", "Input Data Types", "Input Formats", "Output Shapes",
                           "Output Data Types", "Output Formats"]

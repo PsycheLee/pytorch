@@ -72,6 +72,15 @@ class FileManager:
                 print_error(os.path.basename(__file__), f"Failed to write the file: {file_path}")
 
     @classmethod
+    def create_json_file_by_path(cls, output_path: str, data: list) -> None:
+        try:
+            with open(output_path, "w") as file:
+                os.chmod(output_path, Constant.FILE_AUTHORITY)
+                json.dump(data, file)
+        except (OSError, SystemError, PermissionError, ValueError, TypeError, RuntimeError) as err:
+            print_error(os.path.basename(__file__), f"Failed to write the file: {output_path}")
+
+    @classmethod
     def _make_dir_and_remove_file(cls, profiler_path: str, file_name: str) -> bool:
         output_path = os.path.join(profiler_path, Constant.OUTPUT_DIR)
         if not os.path.exists(output_path):

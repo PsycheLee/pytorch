@@ -1,3 +1,5 @@
+import os
+
 from prof_parse.tb_view.base_view_parser import BaseViewParser
 from prof_parse.origin_file_parse.cann_file_parser import CANNFileParser
 from prof_common_func.file_tag import FileTag
@@ -13,8 +15,8 @@ class MemoryViewParser(BaseViewParser):
                "Allocation Total Allocated(MB)", "Allocation Total Reserved(MB)", "Release Total Allocated(MB)",
                "Release Total Reserved(MB)"]
 
-    def __init__(self, profiler_path: str):
-        super().__init__(profiler_path)
+    def __init__(self, profiler_path: str, output_path: str):
+        super().__init__(profiler_path, output_path)
 
     def generate_view(self: any) -> None:
         memory_data, _ = CANNFileParser(self._profiler_path).get_summary_data(FileTag.MEMORY)
@@ -45,7 +47,7 @@ class MemoryViewParser(BaseViewParser):
             release_record, allocate_record = record2, record1
         start_allocate_ts = allocate_record.time_us
         if not len(torch_ops):
-            print_error(f"lack of torch ops to connect memory record, "
+            print_error(os.path.basename(__file__), f"lack of torch ops to connect memory record, "
                         f"whose process id is {record1.pid} and thread id is {record1.tid}.")
             return []
         matched_torch_op_idx = self._find_torch_ops_by_binary_search(start_allocate_ts, torch_ops)
