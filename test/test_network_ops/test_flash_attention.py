@@ -21,7 +21,7 @@ from torch_npu.testing.common_utils import create_common_tensor
 
 class TestFlashAttention(TestCase):
 
-    def np_impl_attention_forward_backward(Q, K, V, attn_mask):
+    def np_impl_attention_forward_backward(self, Q, K, V, attn_mask):
         # Q * K.T
         K1 = torch.permute(K, (0, 1, 3, 2))
         Sim = torch.matmul(Q, K1)
@@ -66,7 +66,6 @@ class TestFlashAttention(TestCase):
         nv_grad = nv.grad
         return nq_grad, nk_grad, nv_grad
 
-    @graph_mode
     def test_flash_attention_forward(self):
         item = [np.float16, 2, [4, 8, 256, 80]]
         _, npu_input_q = create_common_tensor(item, 0, 1)
@@ -75,20 +74,23 @@ class TestFlashAttention(TestCase):
         batch_size, q_seq_len, k_seq_len = npu_input_q.size(0), npu_input_q.size(2), npu_input_q.size(2)
         att_mask = 1.0 - np.tril(np.ones(shape=(1, q_seq_len, k_seq_len), dtype=np.float16))
         npu_input_att_mask = torch.from_numpy(att_mask).npu()
-        d = npu_input_q.size[-1]
+
+        d = npu_input_q.size(-1)
         a = [1 for _ in range(d)]
         npu_input_dim_mask = torch.Tensor(a).to(torch.int8).npu()
         dropout_mask = np.ones(shape=(batch_size, q_seq_len, k_seq_len), dtype=np.float16)
         npu_input_dropout_mask = torch.from_numpy(dropout_mask).npu()
+
         y_standard, l_standard, m_standard, _, _, _ = self.npu_op_exec_standard_data(npu_input_q, 
             npu_input_k, npu_input_v, npu_input_att_mask)
+        
         y_output_npu, l_output_npu, m_output_npu = self.npu_op_exec_forward(npu_input_q, npu_input_k,
             npu_input_v, npu_input_dim_mask, npu_input_att_mask, npu_input_dropout_mask)
+        
         self.assertRtolEqual(y_standard.cpu().numpy(), y_output_npu)
         self.assertRtolEqual(l_standard.cpu().numpy(), l_output_npu)
         self.assertRtolEqual(m_standard.cpu().numpy(), m_output_npu)
 
-    @graph_mode
     def test_flash_attention_backward(self):
         item = [np.float16, 2, [4, 8, 256, 80]]
         _, npu_input_q = create_common_tensor(item, 0, 1)
@@ -97,15 +99,19 @@ class TestFlashAttention(TestCase):
         batch_size, q_seq_len, k_seq_len = npu_input_q.size(0), npu_input_q.size(2), npu_input_q.size(2)
         att_mask = 1.0 - np.tril(np.ones(shape=(1, q_seq_len, k_seq_len), dtype=np.float16))
         npu_input_att_mask = torch.from_numpy(att_mask).npu()
-        d = npu_input_q.size[-1]
+
+        d = npu_input_q.size(-1)
         a = [1 for _ in range(d)]
         npu_input_dim_mask = torch.Tensor(a).to(torch.int8).npu()
         dropout_mask = np.ones(shape=(batch_size, q_seq_len, k_seq_len), dtype=np.float16)
         npu_input_dropout_mask = torch.from_numpy(dropout_mask).npu()
+
         _, _, _, q_grad_standard, k_grad_standard, v_grad_standard = self.npu_op_exec_standard_data(npu_input_q, 
             npu_input_k, npu_input_v, npu_input_att_mask)
+        
         q_output_grad, k_output_grad, v_output_grad = self.npu_op_exec_backward(npu_input_q, npu_input_k,
             npu_input_v, npu_input_dim_mask, npu_input_att_mask, npu_input_dropout_mask)
+        
         self.assertRtolEqual(q_grad_standard.cpu().numpy(), q_output_grad.cpu().numpy())
         self.assertRtolEqual(k_grad_standard.cpu().numpy(), k_output_grad.cpu().numpy())
         self.assertRtolEqual(v_grad_standard.cpu().numpy(), v_output_grad.cpu().numpy())
