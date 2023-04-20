@@ -72,7 +72,7 @@ class TestFlashAttention(TestCase):
         _, npu_input_q = create_common_tensor(item, 0, 1)
         _, npu_input_k = create_common_tensor(item, 0, 1)
         _, npu_input_v = create_common_tensor(item, 0, 1)
-        batch_size, q_seq_len, k_seq_len = npu_input_q.size[0], npu_input_q.size[2], npu_input_q.size[2]
+        batch_size, q_seq_len, k_seq_len = npu_input_q.size(0), npu_input_q.size(2), npu_input_q.size(2)
         att_mask = 1.0 - np.tril(np.ones(shape=(1, q_seq_len, k_seq_len), dtype=np.float16))
         npu_input_att_mask = torch.from_numpy(att_mask).npu()
         d = npu_input_q.size[-1]
@@ -94,7 +94,7 @@ class TestFlashAttention(TestCase):
         _, npu_input_q = create_common_tensor(item, 0, 1)
         _, npu_input_k = create_common_tensor(item, 0, 1)
         _, npu_input_v = create_common_tensor(item, 0, 1)
-        batch_size, q_seq_len, k_seq_len = npu_input_q.size[0], npu_input_q.size[2], npu_input_q.size[2]
+        batch_size, q_seq_len, k_seq_len = npu_input_q.size(0), npu_input_q.size(2), npu_input_q.size(2)
         att_mask = 1.0 - np.tril(np.ones(shape=(1, q_seq_len, k_seq_len), dtype=np.float16))
         npu_input_att_mask = torch.from_numpy(att_mask).npu()
         d = npu_input_q.size[-1]
