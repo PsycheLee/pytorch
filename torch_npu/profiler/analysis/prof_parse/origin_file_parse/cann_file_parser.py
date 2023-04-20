@@ -4,14 +4,17 @@ import subprocess
 from json import JSONDecodeError
 
 from prof_common_func.constant import print_error, Constant
+from prof_common_func.constant import print_error
 from prof_common_func.file_manager import FileManager
 from prof_common_func.path_manager import PathManager
-from prof_parse.bean.step_trace_bean import StepTraceBean
+from prof_common_func.file_tag import FileTag
 
 
 class CANNFileParser:
     COMMAND_SUCCESS = 0
-
+    SUMMARY_DATA_TYPE_DICT = {
+        FileTag.MEMORY: None
+    }
     def __init__(self, profiler_path: str):
         self._cann_path = PathManager.get_cann_path(profiler_path)
         self._device_path = PathManager.get_device_path(self._cann_path)
@@ -50,6 +53,10 @@ class CANNFileParser:
             data = self._json_load(FileManager.file_read_all(msprof_file, "rt"))
             timeline_data.extend(data)
         return timeline_data
+
+    def get_summary_data(self, summary_data_type: int):
+        cann_summary_data = self.SUMMARY_DATA_TYPE_DICT.get(summary_data_type)
+        return [], cann_summary_data
 
     def get_acl_and_npu_data(self) -> dict:
         acl_and_npu_data = {}
