@@ -19,7 +19,6 @@ class Schedule:
         self._skip_first = skip_first
 
     def __call__(self: any, step: int) -> ProfilerAction:
-        assert step >= 0
         if step < self._skip_first:
             return ProfilerAction.NONE
         else:

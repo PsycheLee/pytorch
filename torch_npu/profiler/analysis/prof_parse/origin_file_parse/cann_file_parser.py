@@ -4,10 +4,10 @@ import subprocess
 from json import JSONDecodeError
 
 from prof_common_func.constant import print_error, Constant
-from prof_common_func.constant import print_error
 from prof_common_func.file_manager import FileManager
 from prof_common_func.path_manager import PathManager
 from prof_common_func.file_tag import FileTag
+from prof_parse.bean.step_trace_bean import StepTraceBean
 
 
 class CANNFileParser:
@@ -15,6 +15,7 @@ class CANNFileParser:
     SUMMARY_DATA_TYPE_DICT = {
         FileTag.MEMORY: None
     }
+
     def __init__(self, profiler_path: str):
         self._cann_path = PathManager.get_cann_path(profiler_path)
         self._device_path = PathManager.get_device_path(self._cann_path)
@@ -90,6 +91,6 @@ class CANNFileParser:
             return []
         if data and not isinstance(data[0], dict):
             return []
-        if "ph" not in data[0].keys():
+        if data and "ph" not in data[0].keys():
             return []
         return data

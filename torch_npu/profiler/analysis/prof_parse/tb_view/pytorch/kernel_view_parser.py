@@ -8,10 +8,12 @@ from prof_parse.tb_view.base_view_parser import BaseViewParser
 
 
 class KernelViewParser(BaseViewParser):
-    def __init__(self, profiler_path: str):
-        super().__init__(profiler_path)
+    def __init__(self, profiler_path: str, output_path: str):
+        super().__init__(profiler_path, output_path)
 
     def generate_view(self: any) -> None:
+        if self._output_path:
+            return
         sub_files = PathManager.get_device_all_file_list_by_type(PathManager.get_cann_path(self._profiler_path),
                                                                  "summary")
         summary_data = []

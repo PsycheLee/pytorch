@@ -78,6 +78,7 @@ def print_info(msg: str) -> None:
     print_msg = time.strftime("%a %d %b %Y %H:%M:%S", time.localtime()) + f"[INFO] [{os.getpid()}] profiler.py: " + msg
     print(print_msg)
 
+
 def print_warn(msg: str) -> None:
     print_msg = time.strftime("%a %d %b %Y %H:%M:%S", time.localtime()) + f"[WARN] [{os.getpid()}] profiler.py: " + msg
     print(print_msg)
