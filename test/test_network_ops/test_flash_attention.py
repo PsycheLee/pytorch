@@ -53,15 +53,15 @@ class TestFlashAttention(TestCase):
     def npu_op_exec_forward(self, Q, K, V, dim_mask, att_mask, dropout_mask):
         y, l, m = torch.npu_flash_attention(Q, K, V, dim_mask, att_mask, dropout_mask)
         y = y.to("cpu").numpy()
-        y = y.to("cpu").numpy()
-        y = y.to("cpu").numpy()
+        l = l.to("cpu").numpy()
+        m = m.to("cpu").numpy()
         return y, l, m
 
     def npu_op_exec_backward(self, Q, K, V, dim_mask, att_mask, dropout_mask):
         Q.requires_grad_(True)
         K.requires_grad_(True)
         V.requires_grad_(True)
-        y, l, m = torch.npu_flash_attention(nq, nk, nv, dim_mask, att_mask, dropout_mask)
+        y, l, m = torch.npu_flash_attention(Q, K, V, dim_mask, att_mask, dropout_mask)
         loss = y.mean()
         loss.backward()
         nq_grad = nq.grad
