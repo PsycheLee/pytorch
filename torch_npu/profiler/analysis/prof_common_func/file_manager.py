@@ -43,18 +43,20 @@ class FileManager:
         return result_data
 
     @classmethod
-    def create_csv_file(cls, profiler_path: str, data: list, file_name: str) -> None:
+    def create_csv_file(cls, profiler_path: str, data: list, file_name: str, headers: list = None) -> None:
         if not data:
             return
         if cls._make_dir_and_remove_file(profiler_path, file_name):
             file_path = os.path.join(profiler_path, Constant.OUTPUT_DIR, file_name)
             try:
-                with open(file_path, "w", newline="") as file:
+                with open(file_path, "w", newline='') as file:
                     os.chmod(file_path, Constant.FILE_AUTHORITY)
                     writer = csv.writer(file)
+                    if headers:
+                        writer.writerow(headers)
                     writer.writerows(data)
             except (OSError, SystemError, PermissionError, ValueError, TypeError, RuntimeError) as err:
-                print_error(os.path.basename(__file__), f"Failed to write the file: {file_path}")
+                print_error(os.path.basename(__file__), err)
 
     @classmethod
     def create_json_file(cls, profiler_path: str, data: list, file_name: str) -> None:
