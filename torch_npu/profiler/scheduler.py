@@ -1,6 +1,13 @@
-from .profiler_action_controller import ProfilerAction
+from enum import Enum
 
 CLOSE_STEP = -1
+
+
+class ProfilerAction(Enum):
+    NONE = 0
+    WARMUP = 1
+    RECORD = 2
+    RECORD_AND_SAVE = 3
 
 
 class Schedule:
@@ -12,7 +19,6 @@ class Schedule:
         self._skip_first = skip_first
 
     def __call__(self: any, step: int) -> ProfilerAction:
-        assert step >= 0
         if step < self._skip_first:
             return ProfilerAction.NONE
         else:
