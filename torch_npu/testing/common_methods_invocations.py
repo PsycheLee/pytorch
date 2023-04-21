@@ -456,6 +456,22 @@ op_db: List[OpInfo] = [
         ),
     ),
     OpInfo(
+        'cumsum',
+        dtypes=_dispatch_dtypes((torch.float32, )),
+        dtypesIfNPU=_dispatch_dtypes((torch.float32, torch.float16)),
+        supports_forward_ad=True,
+        supports_fwgrad_bwgrad=True,
+        skips=(
+            # cumsum does not handle correctly out= dtypes
+            DecorateInfo(unittest.expectedFailure, 'TestCommon', 'test_out'),
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
+            dtypes=[torch.float16, torch.float32]),
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
+            dtypes=[torch.float16, torch.float32]),
+        ),
+        sample_inputs_func=common_methods_invocations.sample_inputs_cumulative_ops
+    ),
+    OpInfo(
         'nn.functional.ctc_loss',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float32, )),
