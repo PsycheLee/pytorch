@@ -11,7 +11,9 @@ from prof_common_func.constant import print_warn
 class MemoryViewParser(BaseViewParser):
     HEADERS = ["tag", "Operator", "size(KB)", "Allocation Time(ms)", "Release Time(ms)", "Duration(ms)",
                "Allocation Total Allocated(MB)", "Allocation Total Reserved(MB)", "Release Total Allocated(MB)",
-               "Release Total Reserved(MB)"]
+               "Release Total Reserved(MB)", "Device Type"]
+    NPU_ID = 9
+    CPU_ID = 0
 
     def __init__(self, profiler_path: str):
         super().__init__(profiler_path)
@@ -50,11 +52,14 @@ class MemoryViewParser(BaseViewParser):
             return []
         matched_torch_op_idx = self._find_torch_ops_by_binary_search(start_allocate_ts, torch_ops)
         matched_torch_op = torch_ops[matched_torch_op_idx]
+        device_tag = 'None'
+        if allocate_record.device_type == self.NPU_ID:
+            device_tag = "NPU"
         return [Constant.PTA, matched_torch_op.name, allocate_record.alloc_size / 1024.0,
                 allocate_record.time_us / 1000.0, release_record.time_us / 1000.0,
                 (release_record.time_us - allocate_record.time_us) / 1000.0,
                 allocate_record.total_allocated / 1024.0**2, allocate_record.total_reserved / 1024.0**2,
-                release_record.total_allocated / 1024.0**2, release_record.total_reserved / 1024.0**2]
+                release_record.total_allocated / 1024.0**2, release_record.total_reserved / 1024.0**2, device_tag]
 
     def _add_pta_memory_data(self, memory_data_list: list):
         memory_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.MEMORY)
@@ -63,8 +68,9 @@ class MemoryViewParser(BaseViewParser):
         torch_op_dict = {}
         pta_memory_record = []
         for memory_re in memory_data:
-            ptid_key = (memory_re.pid, memory_re.tid)
-            pta_memory_dict.setdefault(ptid_key, []).append(memory_re)
+            if memory_re.device_type == self.NPU_ID:
+                ptid_key = (memory_re.pid, memory_re.tid)
+                pta_memory_dict.setdefault(ptid_key, []).append(memory_re)
         for torch_op in torch_op_data:
             ptid_key = (torch_op.pid, torch_op.tid)
             torch_op_dict.setdefault(ptid_key, []).append(torch_op)
