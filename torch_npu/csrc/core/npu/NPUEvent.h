@@ -140,7 +140,7 @@ private:
   void createEvent(c10::DeviceIndex device_index) {
     device_index_ = device_index;
     NPUGuard guard(device_index_);
-    C10_NPU_CHECK(aclrtCreateEvent(&event_));
+    C10_NPU_CHECK(aclrtCreateEventWithFlag(&event_, ACL_EVENT_SYNC));
     is_created_ = true;
   }
 
