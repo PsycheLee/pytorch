@@ -528,15 +528,11 @@ op_db: List[OpInfo] = [
     ),
     OpInfo(
         'nn.functional.ctc_loss',
-        dtypes=_dispatch_dtypes((torch.float32, )),
-        dtypesIfNPU=_dispatch_dtypes((torch.float32, )),
+        dtypes=_dispatch_dtypes((torch.float32, torch.float64)),
+        dtypesIfNPU=_dispatch_dtypes((torch.float32, torch.float64)),
         sample_inputs_func=common_methods_invocations.sample_inputs_ctc_loss,
         formats=(2, ),
         supports_out=False,
-        skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
-            dtypes=[torch.float32]),
-        ),
     ),
     UnaryUfuncInfo(
         'isnan',
