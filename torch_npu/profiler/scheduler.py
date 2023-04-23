@@ -1,6 +1,6 @@
 from enum import Enum
 
-CLOSE_STEP = -1
+CLOSE_STEP = -99
 
 
 class ProfilerAction(Enum):
