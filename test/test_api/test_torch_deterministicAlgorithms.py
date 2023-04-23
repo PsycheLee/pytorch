@@ -30,7 +30,7 @@ class TorchDeterministicApiTestCase(TestCase):
     
     def test_npu_setDeterministicInTrue(self):
         torch.use_deterministic_algorithms(True)
-        tensora = torch.randn(64,3,64,64,dtype=torch.float,device="npu")
+        tensora = torch.randn(64,3,64,64,dtype=torch.float,device="npu:0")
         tensorSum = torch.sum(tensora)
         index =0
         for i in range(1000):
@@ -42,7 +42,7 @@ class TorchDeterministicApiTestCase(TestCase):
        
     def test_npu_setDeterministicInFalse(self):
         torch.use_deterministic_algorithms(False)
-        tensora = torch.randn(64,3,64,64,dtype=torch.float,device="npu")
+        tensora = torch.randn(64,3,64,64,dtype=torch.float,device="npu:0")
         tensorSum = torch.sum(tensora)
         index =0
         for i in range(1000):
