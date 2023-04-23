@@ -297,7 +297,8 @@ void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, const std::str
     return;
   }
   if (get_global_enable_profiling().load(std::memory_order_relaxed)) {
-    torch_npu::profiler::MarkQueueStamp(category, data);
+    uint32_t e2e_category = (category == 0 || category == 1) ? 0 : 1;
+    torch_npu::profiler::MarkQueueStamp(e2e_category, data);
   }
   if (torch_npu::profiler::profDataReportEnable()) {
     torch_npu::profiler::reportMarkDataToNpuProfiler(category, data, correlation_id);
@@ -309,7 +310,8 @@ void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, si
     return;
   }
   if (get_global_enable_profiling().load(std::memory_order_relaxed)) {
-    torch_npu::profiler::MarkQueueStamp(category, data, offset);
+    uint32_t e2e_category = (category == 2 || category == 3) ? 1 : 0;
+    torch_npu::profiler::MarkQueueStamp(e2e_category, data, offset);
   }
   if (torch_npu::profiler::profDataReportEnable()) {
     void *cur_addr = (uint8_t *)data + (sizeof(c10_npu::queue::QueueParas) + at_npu::native::MAX_PARAS_BYTE_SIZE) * offset;
