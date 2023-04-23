@@ -698,6 +698,11 @@ supported:
  - set_.source_Storage
  - set_.source_Storage_storage_offset
  - set_.source_Tensor
+ - scatter.src
+ - scatter_.src
+ - scatter.src_out
+ - scatter.value
+ - scatter_.value
  - sgn.out
  - sigmoid
  - sigmoid.out
