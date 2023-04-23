@@ -2,8 +2,10 @@ import os
 import re
 
 from prof_common_func.file_manager import FileManager
+from prof_common_func.file_tag import FileTag
 from prof_common_func.path_manager import PathManager
 from prof_parse.bean.op_summary_bean import OpSummaryBean
+from prof_parse.origin_file_parse.fwk_file_parser import FwkFileParser
 from prof_parse.tb_view.base_view_parser import BaseViewParser
 
 
@@ -14,6 +16,7 @@ class KernelViewParser(BaseViewParser):
     def generate_view(self: any) -> None:
         if self._output_path:
             return
+        step_id_dict = self._get_step_id_dict()
         sub_files = PathManager.get_device_all_file_list_by_type(PathManager.get_cann_path(self._profiler_path),
                                                                  "summary")
         summary_data = []
@@ -24,7 +27,8 @@ class KernelViewParser(BaseViewParser):
                     r"^op_summary_\d_\d+_\d+\.csv", os.path.basename(sub_file)):
                 continue
             if re.match(r"^op_summary_\d_\d+_\d+\.csv", os.path.basename(sub_file)):
-                step_id = [os.path.basename(sub_file).split(".")[0].split("_")[-1]]
+                iter_id = int(os.path.basename(sub_file).split(".")[0].split("_")[-1])
+                step_id = [step_id_dict.get(iter_id, None)] if step_id_dict.get(iter_id) is not None else []
             all_data = FileManager.read_csv_file(sub_file, OpSummaryBean)
             for data in all_data:
                 if not has_headers:
@@ -32,3 +36,15 @@ class KernelViewParser(BaseViewParser):
                     has_headers = True
                 summary_data.append(step_id + data.row)
         FileManager.create_csv_file(self._profiler_path, summary_data, "kernel_details.csv")
+
+    def _get_step_id_dict(self: any) -> dict:
+        step_id_dict = {}
+        step_id_list = []
+        torch_op_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.TORCH_OP)
+        for torch_op in torch_op_data:
+            if torch_op.name.find("ProfilerStep#") != -1:
+                step_id_list.append(int(torch_op.name.split("#")[-1]))
+        step_id_list.sort()
+        for key, value in enumerate(step_id_list):
+            step_id_dict[key+1] = value
+        return step_id_dict
