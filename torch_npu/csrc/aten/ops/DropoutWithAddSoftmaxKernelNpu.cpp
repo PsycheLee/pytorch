@@ -20,6 +20,7 @@
 #include "torch_npu/csrc/core/npu/SecondaryStreamGuard.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 
 namespace at_npu {
@@ -48,12 +49,55 @@ at::Tensor dropout_genmask(const at::Tensor& self, at::Scalar prob){
   return mask;
 }
 
+at::Tensor dropout_genmask_bit(const at::Tensor& self, at::Scalar prob) {
+  bool isNotJitCompile = env::CheckJitDisable();
+  int64_t numels;
+  auto desc_ = torch_npu::NPUBridge::GetNpuStorageImpl(self)->get_npu_desc();
+  numels = isNotJitCompile ? at::prod_intlist(desc_.storage_sizes_) : self.numel();
+
+  uint32_t length = (numels + 128 - 1) / 128 * 128;
+  at::Tensor mask = OpPreparation::ApplyTensorWithFormat(
+      {length / 8},
+      self.options().dtype(at::kByte),
+      ACL_FORMAT_ND);
+
+  at::IntArrayRef selfShape = self.sizes();
+
+  OpCommand cmd;
+  // DropOutGenMask use seed and seed1 to generator a seed, like this:
+  //  seed1   seed
+  // 127~64   63~0
+  // so, we set seed1 = 0 to ensure the seed which user set is equal to the seed
+  // used by the operator DropOutGenMask
+  const auto gen = at_npu::detail::getDefaultNPUGenerator();
+  auto pair = at::check_generator<NPUGeneratorImpl>(gen)->philox_engine_inputs(10);
+  const int64_t seed = pair.first;
+  const int64_t offset = pair.second;
+  at::SmallVector<int64_t, N> offsetList;
+  if (c10_npu::NpuRunMode::IsGraphMode()) {
+    offsetList = {0, 0};
+  } else {
+    offsetList = {0, offset};
+  }
+  const int64_t seed1 = 0;
+  cmd.Name("StatelessDropOutGenMask")
+      .Input(selfShape)
+      .Input(prob, self.scalar_type(), CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
+      .Input(at::Scalar(seed), at::ScalarType::Int)
+      .Input(at::Scalar(seed1), at::ScalarType::Int)
+      .Input(offsetList, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
+      .Output(mask)
+      .Run();
+  return mask;
+}
+
 std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_dropout_with_add_softmax_forward(
     const at::Tensor& self,
     const at::Tensor& x1,
     at::Scalar alpha,
     double p,
-    int64_t dim) {
+    int64_t dim,
+    bool stateless) {
   auto self_type = self.scalar_type();
   auto x1_type = x1.scalar_type();
 
@@ -69,7 +113,11 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_dropout_with_add_softmax_forw
   auto original_stream = c10_npu::getCurrentNPUStream();
   {
     c10_npu::SecondaryStreamGuard guard(c10_npu::getCurrentSecondaryStream());
-    mask = dropout_genmask(x1_cp, prob);
+    if (stateless) {
+      mask = dropout_genmask_bit(x1_cp, prob);
+    } else {
+      mask = dropout_genmask(x1_cp, prob);
+    }   
   }
   c10_npu::NPUCachingAllocator::recordStream(mask.storage().data_ptr(), original_stream);
 
@@ -132,12 +180,13 @@ public:
     const at::Tensor& x1,
     at::Scalar alpha,
     double p,
-    int64_t dim) {
+    int64_t dim,
+    bool stateless) {
     ctx->saved_data["alpha"] = alpha;
     ctx->saved_data["p"] = p;
     ctx->saved_data["dim"] = dim;
     at::AutoNonVariableTypeMode g;
-    auto result = npu_dropout_with_add_softmax_forward(self, x1, alpha, p, dim);
+    auto result = npu_dropout_with_add_softmax_forward(self, x1, alpha, p, dim, stateless);
     auto result0 = std::get<0>(result);
     auto result1 = std::get<1>(result);
     ctx->save_for_backward({result0, result1});
@@ -164,6 +213,7 @@ public:
                           std::get<1>(result),
                           at::Tensor(),
                           at::Tensor(),
+                          at::Tensor(),
                           at::Tensor()};
     return output;
   }
@@ -174,8 +224,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_dropout_w
     const at::Tensor& x1,
     at::Scalar alpha,
     double p,
-    int64_t dim){
-  auto result = NPUdropoutwasFunction::apply(self, x1, alpha, p, dim);
+    int64_t dim,
+    bool stateless){
+  auto result = NPUdropoutwasFunction::apply(self, x1, alpha, p, dim, stateless);
   return std::tie(result[0], result[1], result[2]);
 }
 
