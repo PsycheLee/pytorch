@@ -56,7 +56,7 @@ class FileManager:
                         writer.writerow(headers)
                     writer.writerows(data)
             except (OSError, SystemError, PermissionError, ValueError, TypeError, RuntimeError) as err:
-                print_error(os.path.basename(__file__), err)
+                print_error(os.path.basename(__file__), str(err))
 
     @classmethod
     def create_json_file(cls, profiler_path: str, data: list, file_name: str) -> None:
@@ -87,7 +87,7 @@ class FileManager:
             try:
                 os.makedirs(output_path)
             except OSError as err:
-                print_error(os.path.basename(__file__), err)
+                print_error(os.path.basename(__file__), str(err))
                 return False
             os.chmod(output_path, Constant.DIR_AUTHORITY)
         file_path = os.path.join(output_path, file_name)
@@ -95,6 +95,6 @@ class FileManager:
             try:
                 os.remove(file_path)
             except OSError as err:
-                print_error(os.path.basename(__file__), err)
+                print_error(os.path.basename(__file__), str(err))
                 return False
         return True
