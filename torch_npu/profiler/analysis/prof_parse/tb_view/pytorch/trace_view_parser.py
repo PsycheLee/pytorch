@@ -56,13 +56,9 @@ class TraceViewParser(BaseViewParser):
                 end_point_list.append(
                     {"ph": "f", "bp": "e", "name": "torch_to_acl", "id": data.get("ts"), "pid": data.get("pid"),
                      "tid": data.get("tid"), "ts": data.get("ts"), "cat": "async_acl_npu"})
-            elif data.get("pid", "") == Constant.NPU_PID:
-                args = data.get("args", {})
-                if not all(str(args.get(id, "")) for id in ("Stream Id", "Task Id", "Batch Id")):
-                    continue
+            elif data.get("name") == "acl_to_npu" and data.get("ph") == "f":
                 end_point_list.append({"ph": "f", "bp": "e", "name": "torch_to_npu",
-                                       "id": "{}_{}_{}".format(args.get("Stream Id"), args.get("Task Id"),
-                                                               args.get("Batch Id")), "pid": data.get("pid"),
+                                       "id": data.get("id", "").replace("-", "_"), "pid": data.get("pid"),
                                        "tid": data.get("tid"), "ts": data.get("ts"), "cat": "async_npu"})
         json_data.extend(end_point_list)
 

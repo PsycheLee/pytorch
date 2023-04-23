@@ -67,7 +67,7 @@ class CANNFileParser:
             for data in all_data:
                 if data.get("name", "") in Constant.ACL_OP_EXE_NAME:
                     acl_and_npu_data.setdefault(data.get("ts"), [])
-                elif (data.get("name") == "acl_to_npu" or data.get("name") == "connect") and data.get("ph") == "s":
+                elif data.get("name") == "acl_to_npu" and data.get("ph") == "s":
                     acl_and_npu_data.setdefault(data.get("ts"), []).append(data.get("id"))
         return acl_and_npu_data
 
