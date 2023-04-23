@@ -9,7 +9,7 @@ from prof_common_func.constant import print_error
 from prof_common_func.constant import print_warn
 
 class MemoryViewParser(BaseViewParser):
-    HEADERS = ["tag", "Operator", "size(KB)", "Allocation Time(ms)", "Release Time(ms)", "Duration(ms)",
+    HEADERS = ["Tag", "Operator", "Size(KB)", "Allocation Time(ms)", "Release Time(ms)", "Duration(ms)",
                "Allocation Total Allocated(MB)", "Allocation Total Reserved(MB)", "Release Total Allocated(MB)",
                "Release Total Reserved(MB)", "Device Type"]
     NPU_ID = 9
