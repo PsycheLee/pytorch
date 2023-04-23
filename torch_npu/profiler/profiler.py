@@ -54,9 +54,8 @@ class profile:
         self._action_controller.transit_action()
 
     def export_chrome_trace(self, output_path: str):
-        if isinstance(self._on_trace_ready, NpuProfCreator):
-            print_warn(os.path.basename(__file__), "Already generate result files for TensorBoard, "
-                                                   "export_chrome_trace not producing any effect")
+        if isinstance(self._action_controller._on_trace_ready, NpuProfCreator):
+            print_warn("Already generate result files for TensorBoard, export_chrome_trace not producing any effect")
             return
         if self._action_controller.next_step == CLOSE_STEP + 1:
             print_info("Start analyze profiling data")
