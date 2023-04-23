@@ -149,6 +149,8 @@ namespace at_npu
       auto stream = c10_npu::getCurrentNPUStream();
       auto inputSize = params.inBuffer.size();
       auto outputSize = params.outBuffer.size();
+      // open the deterministicAlgorithms config
+      setDeterministicACLNN()
       bool reset_flag = false;
       if (ForceJitCompileList::GetInstance().Inlist(name) && env::CheckJitDisable())
       {
@@ -260,6 +262,8 @@ namespace at_npu
       if (global_enable_profiling.load(std::memory_order_relaxed)) {
         torch_npu::profiler::PutMarkStamp(std::string(cur_paras->opType));
       }
+      // open the deterministicAlgorithms config
+      setDeterministicACLNN()
       bool reset_flag = false;
       if (!cur_paras->isJitDisable)
       {
@@ -487,6 +491,14 @@ namespace at_npu
       TORCH_CHECK(
           offset >= 0, "OpCommand current offset should not be less than ", offset);
       offset -= 1;
+    }
+
+    void setDeterministicACLNN() {
+      auto deterministicAlgorithmsStatus =  at::globalContext().deterministicAlgorithms();
+      if(deterministicaclnn_oldStatus != deterministicAlgorithmsStatus){
+        AclSetCompileopt(aclCompileOpt::ACL_OP_DETERMINISTIC, deterministicAlgorithmsStatus ? "1" : "0");
+        deterministicaclnn_oldStatus = deterministicAlgorithmsStatus;
+      }
     }
 
   } // namespace native
