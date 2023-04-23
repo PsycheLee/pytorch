@@ -34,15 +34,15 @@ class PathManager:
     def get_profiler_path_list(cls, input_path: str) -> list:
         if not os.path.isdir(input_path):
             return []
-        sub_dirs = os.listdir(os.path.realpath(input_path))
-        if Constant.FRAMEWORK_DIR in sub_dirs:
+        if cls.get_fwk_path(input_path) or cls.get_cann_path(input_path):
             return [input_path]
+        sub_dirs = os.listdir(os.path.realpath(input_path))
         profiler_path_list = []
         for sub_dir in sub_dirs:
             sub_path = os.path.join(input_path, sub_dir)
             if not os.path.isdir(sub_path):
                 continue
-            if Constant.FRAMEWORK_DIR in os.listdir(os.path.realpath(sub_path)):
+            if cls.get_fwk_path(sub_path) or cls.get_cann_path(sub_path):
                 profiler_path_list.append(sub_path)
         return profiler_path_list
 

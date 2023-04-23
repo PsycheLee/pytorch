@@ -1,7 +1,8 @@
 import os
+import shutil
 
 from .analysis.interface.npu_profiler import NpuProfiler
-from .analysis.prof_common_func.constant import print_info, print_error
+from .analysis.prof_common_func.constant import print_info, print_error, print_warn
 from .profiler_action_controller import ActionController
 from .profiler_action_controller import NpuProfCreator
 from .msprofiler_c_interface import MsProfilerInterface, supported_ms_activities
@@ -17,7 +18,7 @@ class profile:
             self,
             activities=None,
             schedule=None,
-            on_trace_ready=tensorboard_trace_handler("./"),
+            on_trace_ready=None,
             record_shapes=False,
             profile_memory=False,
             with_stack=False,
@@ -53,12 +54,16 @@ class profile:
         self._action_controller.transit_action()
 
     def export_chrome_trace(self, output_path: str):
-        if self._action_controller.next_step == CLOSE_STEP:
+        if isinstance(self._on_trace_ready, NpuProfCreator):
+            print_warn(os.path.basename(__file__), "Already generate result files for TensorBoard, "
+                                                   "export_chrome_trace not producing any effect")
+            return
+        if self._action_controller.next_step == CLOSE_STEP + 1:
             print_info("Start analyze profiling data")
-            NpuProfiler.analyse((self._msprofiler_interface.path, output_path))
+            NpuProfiler.analyse(self._msprofiler_interface.path, output_path)
             try:
-                os.remove(self._msprofiler_interface.path)
+                shutil.rmtree(self._msprofiler_interface.path)
             except OSError as err:
-                print_error(os.path.basename(__file__), err)
+                print_error(os.path.basename(__file__), str(err))
         else:
             print_error(os.path.basename(__file__), "Profiler didn't finish running")
