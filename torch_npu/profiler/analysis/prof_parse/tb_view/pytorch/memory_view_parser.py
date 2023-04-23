@@ -8,6 +8,7 @@ from prof_common_func.constant import Constant
 from prof_common_func.constant import print_error
 from prof_common_func.constant import print_warn
 
+
 class MemoryViewParser(BaseViewParser):
     HEADERS = ["Tag", "Operator", "Size(KB)", "Allocation Time(ms)", "Release Time(ms)", "Duration(ms)",
                "Allocation Total Allocated(MB)", "Allocation Total Reserved(MB)", "Release Total Allocated(MB)",
