@@ -14,12 +14,20 @@ class TraceViewParser(BaseViewParser):
 
     def generate_view(self: any) -> None:
         timeline_data = CANNFileParser(self._profiler_path).get_timeline_all_data()
-        timeline_data = self._add_torch_to_acl_and_npu_line(timeline_data)
+        timeline_data = self._filter_iteration_id(timeline_data)
+        self._add_torch_to_acl_and_npu_line(timeline_data)
         self._add_fwk_timeline(timeline_data)
         if self._output_path:
             FileManager.create_json_file_by_path(self._output_path, timeline_data)
             return
         FileManager.create_json_file(self._profiler_path, timeline_data, "trace_view.json")
+
+    def _filter_iteration_id(self: any, json_data: list) -> list:
+        result_json = []
+        for data in json_data:
+            if data.get("name", "").find("Iteration") == -1:
+                result_json.append(data)
+        return result_json
 
     def _add_fwk_timeline(self: any, json_data: list) -> None:
         torch_op_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.TORCH_OP)
@@ -46,31 +54,29 @@ class TraceViewParser(BaseViewParser):
                               {"ph": "M", "name": Constant.THREAD_SORT, "pid": f"0_{pid}", "tid": tid,
                                "args": {"sort_index": tid}}])
 
-    def _add_torch_to_acl_and_npu_line(self: any, json_data: list) -> list:
+    def _add_torch_to_acl_and_npu_line(self: any, json_data: list) -> None:
         relation_data_list = FwkCANNRelationParser(self._profiler_path).get_relation_data()
         if not relation_data_list:
             return
-        result_json = []
+        end_point_list = []
         for data in json_data:
             if data.get("name", "") in Constant.ACL_OP_EXE_NAME:
-                result_json.append(
+                end_point_list.append(
                     {"ph": "f", "bp": "e", "name": "torch_to_acl", "id": data.get("ts"), "pid": data.get("pid"),
                      "tid": data.get("tid"), "ts": data.get("ts"), "cat": "async_acl_npu"})
             elif data.get("name") == "acl_to_npu" and data.get("ph") == "f":
-                result_json.append({"ph": "f", "bp": "e", "name": "torch_to_npu",
-                                    "id": data.get("id", "").replace("-", "_"), "pid": data.get("pid"),
-                                    "tid": data.get("tid"), "ts": data.get("ts"), "cat": "async_npu"})
-            elif data.get("name").find("Iteration") == -1:
-                result_json.append(data)
+                end_point_list.append({"ph": "f", "bp": "e", "name": "torch_to_npu",
+                                       "id": data.get("id", "").replace("-", "_"), "pid": data.get("pid"),
+                                       "tid": data.get("tid"), "ts": data.get("ts"), "cat": "async_npu"})
+        json_data.extend(end_point_list)
 
         for relation_data in relation_data_list:
             # torch to acl line start_point
-            result_json.append({"ph": "s", "bp": "e", "name": "torch_to_acl", "id": relation_data.acl_start_time,
-                                "pid": f"0_{relation_data.torch_op_pid}", "tid": relation_data.torch_op_tid,
-                                "ts": relation_data.torch_op_start_time, "cat": "async_acl_npu"})
+            json_data.append({"ph": "s", "bp": "e", "name": "torch_to_acl", "id": relation_data.acl_start_time,
+                              "pid": f"0_{relation_data.torch_op_pid}", "tid": relation_data.torch_op_tid,
+                              "ts": relation_data.torch_op_start_time, "cat": "async_acl_npu"})
             # torch to npu line start_point
             for kernel_id in relation_data.npu_kernel_list:
-                result_json.append({"ph": "s", "bp": "e", "name": "torch_to_npu", "id": kernel_id,
-                                    "pid": f"0_{relation_data.torch_op_pid}", "tid": relation_data.torch_op_tid,
-                                    "ts": relation_data.torch_op_start_time, "cat": "async_npu"})
-        return result_json
+                json_data.append({"ph": "s", "bp": "e", "name": "torch_to_npu", "id": kernel_id,
+                                  "pid": f"0_{relation_data.torch_op_pid}", "tid": relation_data.torch_op_tid,
+                                  "ts": relation_data.torch_op_start_time, "cat": "async_npu"})
