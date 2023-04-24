@@ -6,11 +6,8 @@ namespace torch_npu {
 namespace profiler {
 
 uint64_t dataTypeConfigCann = ACL_PROF_ACL_API | ACL_PROF_TASK_TIME | ACL_PROF_HCCL_TRACE | ACL_PROF_TRAINING_TRACE | ACL_PROF_RUNTIME_API;
-uint64_t dataTypeConfigNpu = ACL_PROF_AICORE_METRICS | ACL_PROF_AICPU;
 std::map<int32_t, uint64_t> ProfilerMgr::dataTypeConfigMap_ = {
   {static_cast<int32_t>(ProfLevel::MSPROF_TRACE_CANN), dataTypeConfigCann},
-  {static_cast<int32_t>(ProfLevel::MSPROF_TRACE_NPU), dataTypeConfigNpu},
-  {static_cast<int32_t>(ProfLevel::MSPROF_TRACE_CANN_NPU), dataTypeConfigCann | dataTypeConfigNpu},
 };
 
 ProfilerMgr::ProfilerMgr()
@@ -53,8 +50,6 @@ void ProfilerMgr::Start(ProfLevel level, bool cpu_trace) {
     uint32_t deviceIdList[deviceNum] = {deviceId};
     switch (level) {
       case ProfLevel::MSPROF_TRACE_CANN:
-      case ProfLevel::MSPROF_TRACE_NPU:
-      case ProfLevel::MSPROF_TRACE_CANN_NPU:
         EnableMsProfiler(deviceIdList, deviceNum, aicMetrics, dataTypeConfigMap_[static_cast<int32_t>(level)]);
         break;
       default:

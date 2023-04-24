@@ -137,7 +137,7 @@ void initNpuProfiler(const std::string &path, const std::set<NpuActivityType> &a
     return;
   }
   bool npu_trace = false;
-  if (activities.count(NpuActivityType::CANN) || activities.count(NpuActivityType::NPU)) {
+  if (activities.count(NpuActivityType::CANN)) {
     npu_trace = true;
   }
   ProfilerMgr::GetInstance()->Init(Utils::RealPath(absPath), npu_trace);
@@ -209,12 +209,8 @@ static void registerCallback(const std::unordered_set<at::RecordScope> &scopes) 
 }
 
 static ProfLevel getNPUTraceLevel(const std::set<NpuActivityType> &activities) {
-  if (activities.count(NpuActivityType::CANN) && activities.count(NpuActivityType::NPU)) {
-    return ProfLevel::MSPROF_TRACE_CANN_NPU;
-  } else if (activities.count(NpuActivityType::CANN)) {
+  if (activities.count(NpuActivityType::CANN)) {
     return ProfLevel::MSPROF_TRACE_CANN;
-  } else if (activities.count(NpuActivityType::NPU)) {
-    return ProfLevel::MSPROF_TRACE_NPU;
   }
   return ProfLevel::MSPROF_TRACE_NONE;
 }
