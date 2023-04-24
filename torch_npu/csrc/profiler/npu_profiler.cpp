@@ -83,10 +83,6 @@ struct NpuProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
     return handle_ > 0;
   }
 
-  int64_t getTid() const {
-    return tid_;
-  }
-
   void reportMemoryUsage(
     void *ptr,
     int64_t alloc_size,
@@ -94,6 +90,7 @@ struct NpuProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
     int64_t total_reserved,
     c10::Device device) {
     if (config_.profile_memory) {
+      static thread_local uint64_t tid = syscall(SYS_gettid);
       std::unique_ptr<torch_npu::toolkit::profiler::MemoryData> data = std::make_unique<torch_npu::toolkit::profiler::MemoryData>(
         0, "torch.memory_usage",
         reinterpret_cast<int64_t>(ptr),
@@ -103,7 +100,7 @@ struct NpuProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
         total_reserved,
         static_cast<int8_t>(device.type()),
         device.index(),
-        tid_,
+        tid,
         g_pid
       );
       reportData(std::move(data));
@@ -158,7 +155,7 @@ static void registerCallback(const std::unordered_set<at::RecordScope> &scopes) 
         auto data_ptr = ctx_ptr->data_;
         data_ptr->process_id = g_pid;
         data_ptr->start_ns = Utils::GetClockMonotonicRawNs();
-        data_ptr->start_thread_id = state_ptr->getTid();
+        data_ptr->start_thread_id = syscall(SYS_gettid);
         data_ptr->sequence_number = fn.seqNr();
         data_ptr->forward_thread_id = fn.forwardThreadId();
         data_ptr->is_async = fn.isAsync();
@@ -189,7 +186,7 @@ static void registerCallback(const std::unordered_set<at::RecordScope> &scopes) 
         TORCH_INTERNAL_ASSERT(npu_profiler_ctx_ptr != nullptr);
         auto data_ptr = npu_profiler_ctx_ptr->data_;
         data_ptr->end_ns = Utils::GetClockMonotonicRawNs();
-        data_ptr->end_thread_id = state_ptr->getTid();
+        data_ptr->end_thread_id = syscall(SYS_gettid);
         std::unique_ptr<torch_npu::toolkit::profiler::OpRangeData> data = std::make_unique<torch_npu::toolkit::profiler::OpRangeData>(
           0, "torch.op_range",
           data_ptr->start_ns, data_ptr->end_ns, data_ptr->sequence_number,
