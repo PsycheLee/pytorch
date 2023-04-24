@@ -12,8 +12,8 @@ class Constant:
     # file authority
     FILE_AUTHORITY = 0o640
     DIR_AUTHORITY = 0o750
-    MAX_FILE_SIZE = 800 * 1024 * 1024
-    MAX_CSV_SIZE = 800 * 1024 * 1024
+    MAX_FILE_SIZE = 1024 * 1024 * 1024
+    MAX_CSV_SIZE = 1024 * 1024 * 1024
 
     # tlv constant struct
     CONSTANT_BYTES = "constant_bytes"

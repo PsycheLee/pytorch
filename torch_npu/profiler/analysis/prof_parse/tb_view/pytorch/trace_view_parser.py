@@ -54,6 +54,36 @@ class TraceViewParser(BaseViewParser):
                               {"ph": "M", "name": Constant.THREAD_SORT, "pid": f"0_{pid}", "tid": tid,
                                "args": {"sort_index": tid}}])
 
+        task_queue_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.OP_MARK)
+        task_queue_data.sort(key=lambda x: x.time_us)
+
+        has_add_dequeue_thread = False
+        enqueue_start, dequeue_start = None, None
+        for task_queue in task_queue_data:
+            if task_queue.is_enqueue_start:
+                enqueue_start = task_queue
+            elif task_queue.is_enqueue_end:
+                if enqueue_start:
+                    json_data.append(
+                        {"ph": "X", "name": task_queue.name, "pid": f"0_{task_queue.pid}", "tid": task_queue.tid,
+                         "ts": enqueue_start.time_us, "dur": task_queue.time_us - enqueue_start.time_us, "args": {}})
+                    enqueue_start = None
+            elif task_queue.is_dequeue_start:
+                if not has_add_dequeue_thread:
+                    json_data.extend(
+                        [{"ph": "M", "name": Constant.THREAD_NAME, "pid": f"0_{task_queue.pid}", "tid": task_queue.tid,
+                          "args": {"name": f"Thread {task_queue.tid} :Dequeue"}},
+                         {"ph": "M", "name": Constant.THREAD_SORT, "pid": f"0_{task_queue.pid}", "tid": task_queue.tid,
+                          "args": {"sort_index": max(tid_set) + 1}}])
+                    has_add_dequeue_thread = True
+                dequeue_start = task_queue
+            elif task_queue.is_dequeue_end:
+                if dequeue_start:
+                    json_data.append(
+                        {"ph": "X", "name": task_queue.name, "pid": f"0_{task_queue.pid}", "tid": task_queue.tid,
+                         "ts": dequeue_start.time_us, "dur": task_queue.time_us - dequeue_start.time_us, "args": {}})
+                    dequeue_start = None
+
     def _add_torch_to_acl_and_npu_line(self: any, json_data: list) -> None:
         relation_data_list = FwkCANNRelationParser(self._profiler_path).get_relation_data()
         if not relation_data_list:
