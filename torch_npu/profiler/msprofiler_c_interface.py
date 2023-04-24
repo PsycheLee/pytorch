@@ -6,7 +6,6 @@ from .analysis.prof_common_func.constant import print_info
 class ProfilerActivity:
     CPU = torch_npu._C._profiler.ProfilerActivity.CPU
     CANN = torch_npu._C._profiler.ProfilerActivity.CANN
-    NPU = torch_npu._C._profiler.ProfilerActivity.NPU
 
 
 def supported_ms_activities() -> set:

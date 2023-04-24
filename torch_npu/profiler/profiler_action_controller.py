@@ -19,8 +19,8 @@ class NpuProfCreator:
 
     def create_prof_dir(self: any) -> str:
         if not self._worker_name:
-            self._worker_name = "{}_{}_pt".format(socket.gethostname(), str(os.getpid()))
-        worker_span_name = "{}_{}".format(self._worker_name, int(time.time() * 1000))
+            self._worker_name = "{}_{}".format(socket.gethostbyname(socket.gethostname()), str(os.getpid()))
+        worker_span_name = "{}_{}_ascend_pt".format(self._worker_name, int(time.time() * 1000))
 
         total_path = os.path.join(self._dir_name, worker_span_name)
         self.make_dir(total_path)
