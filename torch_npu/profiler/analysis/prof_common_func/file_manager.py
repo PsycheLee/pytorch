@@ -11,9 +11,11 @@ class FileManager:
         if not os.path.isfile(file_path):
             return
         file_size = os.path.getsize(file_path)
-        if file_size <= 0 or file_size > Constant.MAX_FILE_SIZE:
+        if file_size <= 0:
+            return
+        if file_size > Constant.MAX_FILE_SIZE:
             print_error(os.path.basename(__file__),
-                        f"The file size exceeds the preset value {Constant.MAX_FILE_SIZE}, "
+                        f"The file size exceeds the preset value {Constant.MAX_FILE_SIZE / 1024 / 1024}MB, "
                         f"please check the file: {file_path}")
             return
         try:
@@ -27,9 +29,11 @@ class FileManager:
         if not os.path.isfile(file_path):
             return
         file_size = os.path.getsize(file_path)
-        if file_size <= 0 or file_size > Constant.MAX_CSV_SIZE:
+        if file_size <= 0:
+            return
+        if file_size > Constant.MAX_CSV_SIZE:
             print_error(os.path.basename(__file__),
-                        f"The file size exceeds the preset value {Constant.MAX_FILE_SIZE}, "
+                        f"The file size exceeds the preset value {Constant.MAX_FILE_SIZE / 1024 / 1024}MB, "
                         f"please check the file: {file_path}")
             return
         result_data = []
