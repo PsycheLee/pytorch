@@ -74,10 +74,10 @@ class MemoryViewParser(BaseViewParser):
         pta_memory_record = []
         for memory_re in memory_data:
             if memory_re.device_type == self.NPU_ID:
-                ptid_key = (memory_re.pid, memory_re.tid)
+                ptid_key = memory_re.pid
                 pta_memory_dict.setdefault(ptid_key, []).append(memory_re)
         for torch_op in torch_op_data:
-            ptid_key = (torch_op.pid, torch_op.tid)
+            ptid_key = torch_op.pid
             torch_op_dict.setdefault(ptid_key, []).append(torch_op)
         for ptid_key in pta_memory_dict:
             memory_records = pta_memory_dict.get(ptid_key, [])
