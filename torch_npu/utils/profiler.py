@@ -85,7 +85,7 @@ class Profile(object):
 
     def start(self):
         if self.count != 0:
-            raise ValueError("start interface can only be called once")
+            raise ValueError("start prof_interface can only be called once")
         self.count = self.count + 1
 
         if self.enable:
@@ -95,7 +95,7 @@ class Profile(object):
 
     def end(self):
         if self.count == 0:
-            raise ValueError("start interface must be called after end")
+            raise ValueError("start prof_interface must be called after end")
         self.count = 0
 
         if self.enable and self.step_count == self.total_steps:

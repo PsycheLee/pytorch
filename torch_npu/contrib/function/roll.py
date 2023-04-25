@@ -48,7 +48,7 @@ class NpuRollWithIndexSelect():
     Origin implement in torch is
     https://pytorch.org/docs/stable/generated/torch.roll.html
 
-    This interface is faster than the original on NPU.
+    This prof_interface is faster than the original on NPU.
 
     Args:
         input1 (Tensor): the input tensor.

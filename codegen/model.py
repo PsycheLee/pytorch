@@ -284,7 +284,7 @@ class NativeFunction:
     # in this member, if applicable.
     precomputed: Optional['Precompute']
 
-    # Argument names whose default  should be excluded from the C++ interface.
+    # Argument names whose default  should be excluded from the C++ prof_interface.
     # Intended for resolving overload ambiguities between signatures.
     cpp_no_default_args: Set[str]
 

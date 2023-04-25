@@ -82,7 +82,7 @@ def npu_bbox_coder_encode_xyxy2xywh(bboxes,
     https://github.com/open-mmlab/mmdetection/blob/master/mmdet/core/bbox/coder/delta_xywh_bbox_coder.py#L98
 
     .. note::
-        Because this interface on the NPU is provided for conventional coordinate values,
+        Because this prof_interface on the NPU is provided for conventional coordinate values,
         if the coordinate values have been regularized,
         they need to be restored to the conventional coordinate values.
 

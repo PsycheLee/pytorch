@@ -14,7 +14,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-r"""Functional interface"""
+r"""Functional prof_interface"""
 
 __all__ = ["dropout_with_byte_mask"]
 

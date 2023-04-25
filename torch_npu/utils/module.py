@@ -484,13 +484,13 @@ def ddp_register_builtin_comm_hook(self, comm_hook_type):
 
 def ddp_get_ddp_logging_data(self):
     r"""
-    This interface can be called after DistributedDataParallel() is
+    This prof_interface can be called after DistributedDataParallel() is
     constructed. It returns a dictionary of logging data. It could help
     for debugging and analysis. The loggind data includes DistributedDataParallel
     constructor input parameters, some internal states of DistributedDataParallel
     and performance metrics. Simply print the dictorinary and see what
     these metrics are.
-    This is a prototype interface and subject to change in the future.
+    This is a prototype prof_interface and subject to change in the future.
     """
     raise AttributeError('ddp is not supported get_ddp_logging_data')
 

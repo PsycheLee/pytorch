@@ -26,7 +26,7 @@ def npu_multiclass_nms(multi_bboxes,
     Origin implement from mmdetection is
     https://github.com/open-mmlab/mmdetection/blob/master/mmdet/core/post_processing/bbox_nms.py#L7
 
-    This interface is similar to the original interface, but not exactly the same.
+    This prof_interface is similar to the original prof_interface, but not exactly the same.
 
     .. note::
         In the case of dynamic shape, because of the limitation of NPU op, only supports the maximum
@@ -83,8 +83,8 @@ def npu_batched_multiclass_nms(
     Origin implement from mmdetection is
     https://github.com/open-mmlab/mmdetection/blob/master/mmdet/core/post_processing/bbox_nms.py#L7
 
-    This interface is similar to the original interface, but not exactly the same.
-    This interface implements the nms method under batch.
+    This prof_interface is similar to the original prof_interface, but not exactly the same.
+    This prof_interface implements the nms method under batch.
 
     .. note::
         In the case of dynamic shape, because of the limitation of NPU op, only supports the maximum

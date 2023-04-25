@@ -73,7 +73,7 @@ class ROIAlign(nn.Module):
         Origin implement from detectron2 is
         https://github.com/facebookresearch/detectron2/blob/master/detectron2/layers/roi_align.py#L7
 
-        The input parameters of the interface are the same, but due to the different implementation of the operator,
+        The input parameters of the prof_interface are the same, but due to the different implementation of the operator,
         the accuracy is different from that of CPU and GPU.
 
         Args:

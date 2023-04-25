@@ -1,8 +1,22 @@
-import os
+# Copyright (c) 2023, Huawei Technologies.
+# All rights reserved.
+#
+# Licensed under the BSD 3-Clause License  (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# https://opensource.org/licenses/BSD-3-Clause
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 import shutil
 
-from .analysis.interface.npu_profiler import NpuProfiler
-from .analysis.prof_common_func.constant import print_info, print_error, print_warn
+from .analysis.npu_profiler import NpuProfiler
+from .analysis.prof_common_func.constant import print_warn
 from .profiler_action_controller import ActionController
 from .profiler_action_controller import NpuProfCreator
 from .msprofiler_c_interface import MsProfilerInterface, supported_ms_activities
@@ -39,7 +53,7 @@ class profile:
 
     def _check_params(self: any):
         if self._use_cuda is not None:
-            print_info("This is npu environment, use_cuda is invalid")
+            print_warn("This is npu environment, use_cuda is invalid")
 
     def step(self):
         if self._schedule:
@@ -58,11 +72,10 @@ class profile:
             print_warn("Already generate result files for TensorBoard, export_chrome_trace not producing any effect")
             return
         if self._action_controller.next_step == CLOSE_STEP + 1:
-            print_info("Start analyze profiling data")
             NpuProfiler.analyse(self._msprofiler_interface.path, output_path)
             try:
                 shutil.rmtree(self._msprofiler_interface.path)
-            except OSError as err:
-                print_error(os.path.basename(__file__), str(err))
+            except Exception:
+                print_warn(f"Can't remove directory: {self._msprofiler_interface.path}")
         else:
-            print_error(os.path.basename(__file__), "Profiler didn't finish running")
+            raise RuntimeError("Profiler didn't finish running")

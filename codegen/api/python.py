@@ -191,7 +191,7 @@ from codegen.model import (Argument, BaseTy, BaseType, ListType,
 #      }
 #
 #
-# [Notes] python interface codegen
+# [Notes] python prof_interface codegen
 # The python dataclasses below are used used to generate both python binding code
 # and pyi type hint signatures.
 # In theory these two should look very similar, but there are number of differences

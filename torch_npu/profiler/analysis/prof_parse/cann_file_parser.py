@@ -1,13 +1,28 @@
+# Copyright (c) 2023, Huawei Technologies.
+# All rights reserved.
+#
+# Licensed under the BSD 3-Clause License  (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# https://opensource.org/licenses/BSD-3-Clause
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
 import json
 import os
 import subprocess
 from json import JSONDecodeError
 
-from prof_common_func.constant import print_error, Constant
-from prof_common_func.file_manager import FileManager
-from prof_common_func.path_manager import PathManager
-from prof_common_func.file_tag import FileTag
-from prof_parse.bean.step_trace_bean import StepTraceBean
+from ..prof_common_func.constant import Constant
+from ..prof_common_func.file_manager import FileManager
+from ..prof_common_func.path_manager import PathManager
+from ..prof_common_func.file_tag import FileTag
+from ..prof_bean.step_trace_bean import StepTraceBean
 
 
 class CANNFileParser:
@@ -20,15 +35,30 @@ class CANNFileParser:
         self._cann_path = PathManager.get_cann_path(profiler_path)
         self._device_path = PathManager.get_device_path(self._cann_path)
 
+    @classmethod
+    def _json_load(cls, data: str) -> list:
+        if not data:
+            return []
+        try:
+            data = json.loads(data)
+        except JSONDecodeError:
+            raise RuntimeError("Invalid CANN trace data.")
+        if not isinstance(data, list):
+            return []
+        if data and not isinstance(data[0], dict):
+            return []
+        if data and "ph" not in data[0].keys():
+            return []
+        return data
+
     def export_cann_profiling(self):
         if not os.path.isdir(self._cann_path):
             return
-        completed_process = subprocess.run(f"msprof --export=on --output={self._cann_path}", shell=True,
+        completed_process = subprocess.run(["msprof", "--export=on", f"--output={self._cann_path}"],
                                            capture_output=True, timeout=2400)
         if completed_process.returncode != self.COMMAND_SUCCESS:
-            print_error(os.path.basename(__file__), "Export CANN Profiling data failed, please verify that the "
-                                                    "ascend-toolkit is installed and set-env.sh is sourced.")
-            return
+            raise RuntimeError("Export CANN Profiling data failed, please verify that the "
+                               "ascend-toolkit is installed and set-env.sh is sourced.")
         summary_files = PathManager.get_device_all_file_list_by_type(self._cann_path, "summary")
         step_trace_data = []
         for file_path in summary_files:
@@ -41,11 +71,11 @@ class CANNFileParser:
             step_id = data.step_id
             if step_id != Constant.INVALID_VALUE and step_id != parsed_step:
                 completed_process = subprocess.run(
-                    f"msprof --export=on --output={self._cann_path} --iteration-id={step_id}", shell=True,
+                    ["msprof", "--export=on", f"--output={self._cann_path}", f"--iteration-id={step_id}"],
                     capture_output=True, timeout=2400)
                 if completed_process.returncode != self.COMMAND_SUCCESS:
-                    print_error(os.path.basename(__file__), "Export CANN Profiling data failed, please verify that the "
-                                                            "ascend-toolkit is installed and set-env.sh is sourced.")
+                    raise RuntimeError("Export CANN Profiling data failed, please verify that the "
+                                       "ascend-toolkit is installed and set-env.sh is sourced.")
 
     def get_timeline_all_data(self):
         timeline_data = []
@@ -80,19 +110,3 @@ class CANNFileParser:
             if os.path.basename(sub_file).find("msprof") != -1:
                 msprof_file_list.add(sub_file)
         return msprof_file_list
-
-    def _json_load(self, data: str) -> list:
-        if not data:
-            return []
-        try:
-            data = json.loads(data)
-        except JSONDecodeError:
-            print_error(os.path.basename(__file__), "Invalid CANN trace data.")
-            return []
-        if not isinstance(data, list):
-            return []
-        if data and not isinstance(data[0], dict):
-            return []
-        if data and "ph" not in data[0].keys():
-            return []
-        return data

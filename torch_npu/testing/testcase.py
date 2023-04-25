@@ -419,7 +419,7 @@ class TestCase(expecttest.TestCase):
                 return
         raise AssertionError("object not found in iterable")
 
-    # TODO: Support context manager interface
+    # TODO: Support context manager prof_interface
     # NB: The kwargs forwarding to callable robs the 'subname' parameter.
     # If you need it, manually apply your call_fn in a lambda instead.
     def assertExpectedRaises(self, exc_type, call_fn, *args, **kwargs):
