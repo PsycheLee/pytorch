@@ -21,6 +21,16 @@ class OpMarkBean:
         self._constant_data = struct.unpack(self.CONSTANT_STRUCT, data.get(Constant.CONSTANT_BYTES))
 
     @property
+    def pid(self) -> int:
+        return int(self._constant_data[self.CONSTANT_INDEX_DICT.get(Constant.PROCESS_ID)])
+
+    @property
+    def tid(self) -> int:
+        if int(self._constant_data[self.CONSTANT_INDEX_DICT.get(Constant.CATEGORY)]) > 1:
+            return int(self._constant_data[self.CONSTANT_INDEX_DICT.get(Constant.THREAD_ID)])
+        return int(self._constant_data[self.CONSTANT_INDEX_DICT.get(Constant.THREAD_ID)])
+
+    @property
     def time_us(self) -> float:
         return int(self._constant_data[self.CONSTANT_INDEX_DICT.get(Constant.TIME_NS)]) / 1000.0
 
@@ -30,7 +40,13 @@ class OpMarkBean:
 
     @property
     def name(self) -> str:
-        return str(self._origin_data[self.TLV_TYPE_DICT.get(Constant.NAME)])
+        if int(self._constant_data[self.CONSTANT_INDEX_DICT.get(Constant.CATEGORY)]) > 1:
+            return str(self._origin_data[self.TLV_TYPE_DICT.get(Constant.NAME)])
+        return "Enqueue"
+
+    @property
+    def is_enqueue_start(self) -> bool:
+        return int(self._constant_data[self.CONSTANT_INDEX_DICT.get(Constant.CATEGORY)]) == 0
 
     @property
     def is_enqueue_end(self) -> bool:
@@ -39,4 +55,8 @@ class OpMarkBean:
     @property
     def is_dequeue_start(self) -> bool:
         return int(self._constant_data[self.CONSTANT_INDEX_DICT.get(Constant.CATEGORY)]) == 2
+
+    @property
+    def is_dequeue_end(self) -> bool:
+        return int(self._constant_data[self.CONSTANT_INDEX_DICT.get(Constant.CATEGORY)]) == 3
 

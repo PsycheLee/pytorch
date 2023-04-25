@@ -82,6 +82,8 @@ class CANNFileParser:
         return msprof_file_list
 
     def _json_load(self, data: str) -> list:
+        if not data:
+            return []
         try:
             data = json.loads(data)
         except JSONDecodeError:
