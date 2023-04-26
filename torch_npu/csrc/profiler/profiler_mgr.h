@@ -12,7 +12,7 @@ namespace profiler {
 
 enum class ProfLevel {
   MSPROF_TRACE_NONE,
-  MSPROF_TRACE_CANN,
+  MSPROF_TRACE_NPU,
 };
 
 class ProfilerMgr : public torch_npu::toolkit::profiler::Singleton<ProfilerMgr> {

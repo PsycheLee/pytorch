@@ -14,7 +14,7 @@ namespace profiler {
 enum class NpuActivityType {
   NONE = 0,
   CPU,
-  CANN,
+  NPU,
 };
 
 struct NpuProfilerConfig {

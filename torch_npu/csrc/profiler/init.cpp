@@ -54,7 +54,7 @@ PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused) {
   
   py::enum_<NpuActivityType>(m, "ProfilerActivity")
       .value("CPU", NpuActivityType::CPU)
-      .value("CANN", NpuActivityType::CANN);
+      .value("CANN", NpuActivityType::NPU);
 
   py::class_<NpuProfilerConfig>(m, "NpuProfilerConfig")
       .def(py::init<std::string, bool, bool, bool, bool, bool>());
@@ -116,7 +116,7 @@ PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused) {
   m.def("_supported_npu_activities", [](){
     std::set<NpuActivityType> activities {
       NpuActivityType::CPU,
-      NpuActivityType::CANN
+      NpuActivityType::NPU
     };
     return activities;
   });
