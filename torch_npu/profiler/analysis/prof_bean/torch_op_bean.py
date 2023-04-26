@@ -1,6 +1,6 @@
 import struct
 
-from torch_npu.profiler.analysis.prof_common_func.constant import Constant
+from ..prof_common_func.constant import Constant
 
 
 class TorchOpBean:
@@ -58,6 +58,10 @@ class TorchOpBean:
         for type_name, type_id in self.TLV_TYPE_DICT.items():
             if type_name == Constant.OP_NAME:
                 continue
-            if type_id in self._origin_data.keys():
+            if type_id not in self._origin_data.keys():
+                continue
+            if type_name in [Constant.INPUT_SHAPES, Constant.INPUT_DTYPES, Constant.CALL_STACK]:
+                args[type_name] = self._origin_data.get(type_id).replace(";", ";\r\n")
+            else:
                 args[type_name] = self._origin_data.get(type_id)
         return args

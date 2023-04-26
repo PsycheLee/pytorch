@@ -1,9 +1,9 @@
 import collections
 
-from torch_npu.profiler.analysis.prof_common_func.file_tag import FileTag
-from torch_npu.profiler.analysis.prof_parse.bean.torch_acl_bean import TorchAclBean
-from torch_npu.profiler.analysis.prof_parse.origin_file_parse.cann_file_parser import CANNFileParser
-from torch_npu.profiler.analysis.prof_parse.origin_file_parse.fwk_file_parser import FwkFileParser
+from ..prof_common_func.file_tag import FileTag
+from ..prof_bean.torch_acl_bean import TorchAclBean
+from ..prof_parse.cann_file_parser import CANNFileParser
+from ..prof_parse.fwk_file_parser import FwkFileParser
 
 
 class FwkCANNRelationParser:

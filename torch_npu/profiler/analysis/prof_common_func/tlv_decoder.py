@@ -1,6 +1,6 @@
 import struct
 
-from torch_npu.profiler.analysis.prof_common_func.constant import Constant
+from ..prof_common_func.constant import Constant
 
 
 class TLVDecoder:

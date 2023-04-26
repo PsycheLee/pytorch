@@ -2,7 +2,7 @@ import csv
 import json
 import os.path
 
-from torch_npu.profiler.analysis.prof_common_func.constant import Constant, print_warn
+from ..prof_common_func.constant import Constant, print_warn
 
 
 class FileManager:
@@ -51,7 +51,8 @@ class FileManager:
         cls._make_dir_and_remove_file(profiler_path, file_name)
         file_path = os.path.join(profiler_path, Constant.OUTPUT_DIR, file_name)
         try:
-            with os.fdopen(os.open(file_path, os.O_WRONLY | os.O_CREAT, Constant.FILE_AUTHORITY), "w") as file:
+            with os.fdopen(os.open(file_path, os.O_WRONLY | os.O_CREAT, Constant.FILE_AUTHORITY), "w",
+                           newline="") as file:
                 writer = csv.writer(file)
                 if headers:
                     writer.writerow(headers)

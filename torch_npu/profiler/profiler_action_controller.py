@@ -5,7 +5,7 @@ import time
 import torch.autograd.profiler as prof
 
 from torch_npu.npu import iteration_start, iteration_end
-from .analysis.interface.npu_profiler import NpuProfiler
+from .analysis.npu_profiler import NpuProfiler
 from .analysis.prof_common_func.constant import print_warn
 from .scheduler import default_schedule_fn, ProfilerAction
 

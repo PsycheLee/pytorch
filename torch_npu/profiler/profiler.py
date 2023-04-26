@@ -1,7 +1,6 @@
-import os
 import shutil
 
-from .analysis.interface.npu_profiler import NpuProfiler
+from .analysis.npu_profiler import NpuProfiler
 from .analysis.prof_common_func.constant import print_warn
 from .profiler_action_controller import ActionController
 from .profiler_action_controller import NpuProfCreator

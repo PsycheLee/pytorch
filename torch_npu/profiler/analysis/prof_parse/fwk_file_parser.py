@@ -1,11 +1,11 @@
 import os
 import re
 
-from torch_npu.profiler.analysis.prof_common_func.binary_decoder import BinaryDecoder
-from torch_npu.profiler.analysis.prof_common_func.file_manager import FileManager
-from torch_npu.profiler.analysis.prof_common_func.path_manager import PathManager
-from torch_npu.profiler.analysis.prof_common_func.tlv_decoder import TLVDecoder
-from torch_npu.profiler.analysis.prof_config.fwk_file_parser_config import FwkFileParserConfig
+from ..prof_common_func.binary_decoder import BinaryDecoder
+from ..prof_common_func.file_manager import FileManager
+from ..prof_common_func.path_manager import PathManager
+from ..prof_common_func.tlv_decoder import TLVDecoder
+from ..prof_config.fwk_file_parser_config import FwkFileParserConfig
 
 
 class FwkFileParser:

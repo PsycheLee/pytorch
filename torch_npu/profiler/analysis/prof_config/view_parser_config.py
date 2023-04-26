@@ -1,7 +1,7 @@
-from torch_npu.profiler.analysis.prof_common_func.constant import Constant
-from torch_npu.profiler.analysis.prof_parse.tb_view.pytorch.kernel_view_parser import KernelViewParser
-from torch_npu.profiler.analysis.prof_parse.tb_view.pytorch.trace_view_parser import TraceViewParser
-from torch_npu.profiler.analysis.prof_parse.tb_view.pytorch.memory_view_parser import MemoryViewParser
+from ..prof_common_func.constant import Constant
+from ..prof_view.kernel_view_parser import KernelViewParser
+from ..prof_view.trace_view_parser import TraceViewParser
+from ..prof_view.memory_view_parser import MemoryViewParser
 
 
 class ViewParserConfig:
