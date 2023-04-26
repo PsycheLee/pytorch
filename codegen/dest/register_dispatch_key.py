@@ -38,6 +38,7 @@ import codegen.api.cpp as cpp
 import codegen.api.structured as structured
 from codegen.api.translate import translate
 from codegen.selective_build.selector import SelectiveBuilder
+from codegen.dest.trace_functions import compute_trace_method_definition
 
 
 def gen_create_out_helper(backend_index: BackendIndex) -> List[str]:
@@ -140,7 +141,8 @@ class RegisterDispatchKey:
         Literal[Target.ANONYMOUS_DEFINITION],
         Literal[Target.NAMESPACED_DEFINITION],
         Literal[Target.NAMESPACED_DECLARATION],
-        Literal[Target.REGISTRATION]
+        Literal[Target.REGISTRATION],
+        Literal[Target.ANONYMOUS_DECLARATION]
     ]
 
     # Selector object to determine which operators to generate
@@ -295,15 +297,23 @@ class RegisterDispatchKey:
             cpp_sig_group = CppSignatureGroup.from_native_function(f, method=False, fallback_binding=False)
 
             if self.target is Target.NAMESPACED_DECLARATION:
+                if not f.is_custom:
+                    return f""
                 result = f"TORCH_API {cpp_sig_group.signature.decl()};\n"
                 if cpp_sig_group.faithful_signature is not None:
                     result += f"TORCH_API {cpp_sig_group.faithful_signature.decl()};\n"
                 return result
+            elif self.target is Target.ANONYMOUS_DECLARATION:
+                if not f.is_custom:
+                    return f""
+                result = f"TORCH_API {returns_type} {name}({args_str});\n"
+                return result
             elif self.target is Target.NAMESPACED_DEFINITION:
                 def generate_defn(cpp_sig: CppSignature) -> str:
+                    namespace = "npu"
                     return f"""
 {cpp_sig.defn()} {{
-return {sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), sig.arguments()))});
+return {namespace}::{sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), sig.arguments()))});
 }}
 """
                 result = generate_defn(cpp_sig_group.signature)
@@ -311,6 +321,9 @@ return {sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), si
                     result += generate_defn(cpp_sig_group.faithful_signature)
                 return result
             elif self.target is Target.ANONYMOUS_DEFINITION:
+                if f.is_custom:
+                    return compute_trace_method_definition(f, self.cpp_namespace,
+                                                           self.class_method_name, self.backend_index)
                 # short circuit for inplace_meta
                 if inplace_meta:
                     assert f.func.arguments.self_arg is not None
@@ -390,7 +403,7 @@ namespace {{
 """
 
             elif self.target is Target.REGISTRATION:
-                if f.manual_kernel_registration:
+                if f.manual_kernel_registration or f.is_custom:
                     return None
                 else:
                     payload = f"TORCH_FN({name})"
@@ -565,6 +578,9 @@ return {sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), si
             return result
 
         elif self.target is Target.ANONYMOUS_DEFINITION:
+            if f.is_custom:
+                return compute_trace_method_definition(f, self.cpp_namespace,
+                                                       self.class_method_name, self.backend_index)
 
             k = f.func.kind()
 
@@ -724,6 +740,8 @@ generate_super=self.g.out.structured_inherits is not None
 """
 
         elif self.target is Target.REGISTRATION:
+            if f.is_custom:
+                return None
             return f'm.impl("{f.func.name}", TORCH_FN({sig.name()}));'
         else:
             assert_never(self.target)

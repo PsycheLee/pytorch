@@ -32,6 +32,7 @@ import codegen.dest as dest
 import codegen.dest.utils as utils
 import codegen.api.dispatcher as dispatcher
 from codegen.api.signature import DispatcherSignature
+from codegen.dest.trace_functions import compute_register_symbol
 
 
 # Create backend_indices map for func retrieval with the key of each func we supported.
@@ -120,7 +121,7 @@ def parse_native_and_custom_yaml(path: str, custom_path: str) -> ParsedYaml:
         for e in custom_es:
             funcs = e.get('func')
             with context(lambda: f'in {custom_path}:\n  {funcs}'):
-                func, m = NativeFunction.from_yaml(e)
+                func, m = NativeFunction.from_yaml(e, True)
                 rs.append(func)
                 BackendIndex.grow_index(bs, m)
 
@@ -351,6 +352,13 @@ def run(to_cpu: str, source_yaml: str, output_dir: str, dry_run: bool, impl_path
             ))),
         })
 
+        fm.write_with_template(f'RegisterSymbol.cpp', 'RegisterSymbol.cpp', lambda: {
+            'symbol_registrations': list(concat_map(
+                lambda f: compute_register_symbol(f),
+                native_functions
+                )),
+            })
+
         for dispatch_key in [backend_dispatch_key, autograd_dispatch_key]:
             if not dispatch_key:
                 continue
@@ -392,6 +400,23 @@ def run(to_cpu: str, source_yaml: str, output_dir: str, dry_run: bool, impl_path
                         class_method_name=f'{backend_dispatch_key}NativeFunctions'),
                     grouped_native_functions
                 )),
+            })
+
+            fm.write_with_template(f'Register{dispatch_key}.h', 'RegisterDispatchKey.h', lambda: {
+                'external_backend_headers': native_func_header,
+                'namespaced_headers': '',
+                'dispatch_namespace': dispatch_key.lower(),
+                'dispatch_helpers': dest.gen_registration_helpers(backend_indices[dispatch_key]),
+                'dispatch_anonymous_declarations': list(concat_map(
+                    dest.RegisterDispatchKey(
+                        backend_indices[dispatch_key],
+                        Target.ANONYMOUS_DECLARATION,
+                        selector,
+                        rocm=False,
+                        cpp_namespace=cpp_namespace,
+                        class_method_name=f'{backend_dispatch_key}NativeFunctions'),
+                    grouped_native_functions
+                ))
             })
 
         if to_cpu.upper() in {'OFF', '0', 'NO', 'FALSE', 'F', 'N'}:

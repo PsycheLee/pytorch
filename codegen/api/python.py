@@ -18,7 +18,7 @@ from dataclasses import dataclass
 from typing import Optional, Union, Sequence, Set, List, Dict, Tuple
 
 from codegen.api.types import Binding
-from codegen.api.signature import CppSignature, CppSignatureGroup
+from codegen.api.signature import CppSignature, CppSignatureGroup, DispatcherSignature
 from codegen.api import cpp
 from codegen.model import (Argument, BaseTy, BaseType, ListType,
                            NativeFunction, OptionalType, Return, Type,
@@ -1006,7 +1006,8 @@ def cpp_dispatch_target(f: NativeFunction, custom=False, is_npu_autograd=False) 
             if is_npu_autograd:
                 namespace = 'at_npu::autograd::VariableType'
             else:
-                namespace = 'at_npu::native::NPUNativeFunctions'
+                namespace = 'at::npu'
+                name = DispatcherSignature.from_schema(f.func, prefix=f'wrapper_{f.func.name.overload_name}_').name()
         elif has_tensor_options(f) or f.func.name.name.base.endswith('_like'):
             namespace = 'torch'
         else:
