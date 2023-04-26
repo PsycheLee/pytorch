@@ -185,11 +185,13 @@ add_subdirectory(${TORCHNPU_ROOT}/utils)
 # Compile code with pybind11
 set(CPP_SRCS ${ATEN_SRCS} ${CORE_SRCS} ${DIST_SRCS} ${FRAMEWORK_SRCS} ${NPU_SRCS} ${PROF_SRCS} ${UTILS_SRCS})
 
-
 add_library(${PLUGIN_NAME} SHARED ${CPP_SRCS})
 
 link_directories(${PYTORCH_INSTALL_DIR}/lib)
 link_directories(${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs)
+
+file(TOUCH ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/acl_op_builtin.c)
+add_library(acl_op_builtin SHARED ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/acl_op_builtin.c)
 
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libhccl.so)
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${PYTORCH_INSTALL_DIR}/lib/libtorch_python.so)
