@@ -1,6 +1,6 @@
-from torch_npu.profiler.analysis.prof_common_func.constant import Constant
-from torch_npu.profiler.analysis.prof_config.view_parser_config import ViewParserConfig
-from torch_npu.profiler.analysis.prof_parse.origin_file_parse.cann_file_parser import CANNFileParser
+from ..prof_common_func.constant import Constant
+from ..prof_config.view_parser_config import ViewParserConfig
+from ..prof_parse.cann_file_parser import CANNFileParser
 
 
 class ViewParserFactory:

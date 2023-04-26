@@ -1,7 +1,7 @@
-from torch_npu.profiler.analysis.prof_common_func.file_tag import FileTag
-from torch_npu.profiler.analysis.prof_parse.bean.tlv_bean.memory_use_bean import MemoryUseBean
-from torch_npu.profiler.analysis.prof_parse.bean.tlv_bean.op_mark_bean import OpMarkBean
-from torch_npu.profiler.analysis.prof_parse.bean.tlv_bean.torch_op_bean import TorchOpBean
+from ..prof_common_func.file_tag import FileTag
+from ..prof_bean.memory_use_bean import MemoryUseBean
+from ..prof_bean.op_mark_bean import OpMarkBean
+from ..prof_bean.torch_op_bean import TorchOpBean
 
 
 class FwkFileParserConfig:

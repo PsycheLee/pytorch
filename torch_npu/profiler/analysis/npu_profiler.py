@@ -1,7 +1,7 @@
 from multiprocessing import Process
 
-from torch_npu.profiler.analysis.prof_parse.tb_view.view_parser_factory import ViewParserFactory
-from torch_npu.profiler.analysis.prof_common_func.path_manager import PathManager
+from .prof_view.view_parser_factory import ViewParserFactory
+from .prof_common_func.path_manager import PathManager
 
 
 class NpuProfiler:

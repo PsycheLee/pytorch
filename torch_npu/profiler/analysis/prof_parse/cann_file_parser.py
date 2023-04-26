@@ -3,11 +3,11 @@ import os
 import subprocess
 from json import JSONDecodeError
 
-from torch_npu.profiler.analysis.prof_common_func.constant import Constant
-from torch_npu.profiler.analysis.prof_common_func.file_manager import FileManager
-from torch_npu.profiler.analysis.prof_common_func.path_manager import PathManager
-from torch_npu.profiler.analysis.prof_common_func.file_tag import FileTag
-from torch_npu.profiler.analysis.prof_parse.bean.step_trace_bean import StepTraceBean
+from ..prof_common_func.constant import Constant
+from ..prof_common_func.file_manager import FileManager
+from ..prof_common_func.path_manager import PathManager
+from ..prof_common_func.file_tag import FileTag
+from ..prof_bean.step_trace_bean import StepTraceBean
 
 
 class CANNFileParser:
@@ -39,8 +39,8 @@ class CANNFileParser:
     def export_cann_profiling(self):
         if not os.path.isdir(self._cann_path):
             return
-        completed_process = subprocess.run(f"msprof --export=on --output={self._cann_path}", capture_output=True,
-                                           timeout=2400)
+        completed_process = subprocess.run(["msprof", "--export=on", f"--output={self._cann_path}"],
+                                           capture_output=True, timeout=2400)
         if completed_process.returncode != self.COMMAND_SUCCESS:
             raise RuntimeError("Export CANN Profiling data failed, please verify that the "
                                "ascend-toolkit is installed and set-env.sh is sourced.")
@@ -55,9 +55,8 @@ class CANNFileParser:
         for data in step_trace_data:
             step_id = data.step_id
             if step_id != Constant.INVALID_VALUE and step_id != parsed_step:
-                completed_process = subprocess.run(
-                    f"msprof --export=on --output={self._cann_path} --iteration-id={step_id}", capture_output=True,
-                    timeout=2400)
+                completed_process = subprocess.run(["msprof", "--export=on", f"--output={self._cann_path}"],
+                                                   capture_output=True, timeout=2400)
                 if completed_process.returncode != self.COMMAND_SUCCESS:
                     raise RuntimeError("Export CANN Profiling data failed, please verify that the "
                                        "ascend-toolkit is installed and set-env.sh is sourced.")

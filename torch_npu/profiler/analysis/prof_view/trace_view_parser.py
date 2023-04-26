@@ -1,10 +1,10 @@
-from torch_npu.profiler.analysis.prof_common_func.constant import Constant
-from torch_npu.profiler.analysis.prof_common_func.file_manager import FileManager
-from torch_npu.profiler.analysis.prof_common_func.file_tag import FileTag
-from torch_npu.profiler.analysis.prof_parse.origin_file_parse.cann_file_parser import CANNFileParser
-from torch_npu.profiler.analysis.prof_parse.origin_file_parse.fwk_cann_relation_parser import FwkCANNRelationParser
-from torch_npu.profiler.analysis.prof_parse.origin_file_parse.fwk_file_parser import FwkFileParser
-from torch_npu.profiler.analysis.prof_parse.tb_view.base_view_parser import BaseViewParser
+from ..prof_common_func.constant import Constant
+from ..prof_common_func.file_manager import FileManager
+from ..prof_common_func.file_tag import FileTag
+from ..prof_parse.cann_file_parser import CANNFileParser
+from ..prof_parse.fwk_cann_relation_parser import FwkCANNRelationParser
+from ..prof_parse.fwk_file_parser import FwkFileParser
+from ..prof_view.base_view_parser import BaseViewParser
 
 
 class TraceViewParser(BaseViewParser):

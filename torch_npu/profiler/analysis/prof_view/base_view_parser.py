@@ -3,7 +3,7 @@ from abc import ABCMeta, abstractmethod
 
 class BaseViewParser(metaclass=ABCMeta):
     """
-    interface for viewer
+    prof_interface for viewer
     """
 
     def __init__(self, profiler_path: str):
