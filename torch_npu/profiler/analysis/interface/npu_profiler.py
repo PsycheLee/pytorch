@@ -1,10 +1,7 @@
-import os.path
-import sys
 from multiprocessing import Process
 
-sys.path.append(os.path.realpath(os.path.join(os.path.dirname(__file__), '..')))
-from prof_parse.tb_view.view_parser_factory import ViewParserFactory
-from prof_common_func.path_manager import PathManager
+from torch_npu.profiler.analysis.prof_parse.tb_view.view_parser_factory import ViewParserFactory
+from torch_npu.profiler.analysis.prof_common_func.path_manager import PathManager
 
 
 class NpuProfiler:

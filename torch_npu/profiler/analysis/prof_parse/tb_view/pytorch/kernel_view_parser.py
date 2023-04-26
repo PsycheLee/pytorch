@@ -1,21 +1,19 @@
 import os
 import re
 
-from prof_common_func.file_manager import FileManager
-from prof_common_func.file_tag import FileTag
-from prof_common_func.path_manager import PathManager
-from prof_parse.bean.op_summary_bean import OpSummaryBean
-from prof_parse.origin_file_parse.fwk_file_parser import FwkFileParser
-from prof_parse.tb_view.base_view_parser import BaseViewParser
+from torch_npu.profiler.analysis.prof_common_func.file_manager import FileManager
+from torch_npu.profiler.analysis.prof_common_func.file_tag import FileTag
+from torch_npu.profiler.analysis.prof_common_func.path_manager import PathManager
+from torch_npu.profiler.analysis.prof_parse.bean.op_summary_bean import OpSummaryBean
+from torch_npu.profiler.analysis.prof_parse.origin_file_parse.fwk_file_parser import FwkFileParser
+from torch_npu.profiler.analysis.prof_parse.tb_view.base_view_parser import BaseViewParser
 
 
 class KernelViewParser(BaseViewParser):
-    def __init__(self, profiler_path: str, output_path: str):
-        super().__init__(profiler_path, output_path)
+    def __init__(self, profiler_path: str):
+        super().__init__(profiler_path)
 
-    def generate_view(self: any) -> None:
-        if self._output_path:
-            return
+    def generate_view(self: any, output_path: str = None) -> None:
         step_id_dict = self._get_step_id_dict()
         sub_files = PathManager.get_device_all_file_list_by_type(PathManager.get_cann_path(self._profiler_path),
                                                                  "summary")
@@ -46,5 +44,5 @@ class KernelViewParser(BaseViewParser):
                 step_id_list.append(int(torch_op.name.split("#")[-1]))
         step_id_list.sort()
         for key, value in enumerate(step_id_list):
-            step_id_dict[key+1] = value
+            step_id_dict[key + 1] = value
         return step_id_dict

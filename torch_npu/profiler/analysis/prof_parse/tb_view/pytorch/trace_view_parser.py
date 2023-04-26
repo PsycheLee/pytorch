@@ -1,24 +1,24 @@
-from prof_common_func.constant import Constant
-from prof_common_func.file_manager import FileManager
-from prof_common_func.file_tag import FileTag
-from prof_parse.origin_file_parse.cann_file_parser import CANNFileParser
-from prof_parse.origin_file_parse.fwk_cann_relation_parser import FwkCANNRelationParser
-from prof_parse.origin_file_parse.fwk_file_parser import FwkFileParser
-from prof_parse.tb_view.base_view_parser import BaseViewParser
+from torch_npu.profiler.analysis.prof_common_func.constant import Constant
+from torch_npu.profiler.analysis.prof_common_func.file_manager import FileManager
+from torch_npu.profiler.analysis.prof_common_func.file_tag import FileTag
+from torch_npu.profiler.analysis.prof_parse.origin_file_parse.cann_file_parser import CANNFileParser
+from torch_npu.profiler.analysis.prof_parse.origin_file_parse.fwk_cann_relation_parser import FwkCANNRelationParser
+from torch_npu.profiler.analysis.prof_parse.origin_file_parse.fwk_file_parser import FwkFileParser
+from torch_npu.profiler.analysis.prof_parse.tb_view.base_view_parser import BaseViewParser
 
 
 class TraceViewParser(BaseViewParser):
 
-    def __init__(self, profiler_path: str, output_path: str):
-        super().__init__(profiler_path, output_path)
+    def __init__(self, profiler_path: str):
+        super().__init__(profiler_path)
 
-    def generate_view(self: any) -> None:
+    def generate_view(self: any, output_path: str = None) -> None:
         timeline_data = CANNFileParser(self._profiler_path).get_timeline_all_data()
         timeline_data = self._filter_iteration_id(timeline_data)
         self._add_torch_to_acl_and_npu_line(timeline_data)
         self._add_fwk_timeline(timeline_data)
-        if self._output_path:
-            FileManager.create_json_file_by_path(self._output_path, timeline_data)
+        if output_path:
+            FileManager.create_json_file_by_path(output_path, timeline_data)
             return
         FileManager.create_json_file(self._profiler_path, timeline_data, "trace_view.json")
 

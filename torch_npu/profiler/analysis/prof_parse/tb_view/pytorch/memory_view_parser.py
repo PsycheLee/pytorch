@@ -1,14 +1,11 @@
-import os
-
-from prof_parse.tb_view.base_view_parser import BaseViewParser
-from prof_parse.origin_file_parse.cann_file_parser import CANNFileParser
-from prof_common_func.file_tag import FileTag
-from prof_parse.origin_file_parse.fwk_file_parser import FwkFileParser
-from prof_common_func.file_manager import FileManager
-from prof_parse.bean.tlv_bean.memory_use_bean import MemoryUseBean
-from prof_common_func.constant import Constant
-from prof_common_func.constant import print_error
-from prof_common_func.constant import print_warn
+from torch_npu.profiler.analysis.prof_parse.tb_view.base_view_parser import BaseViewParser
+from torch_npu.profiler.analysis.prof_parse.origin_file_parse.cann_file_parser import CANNFileParser
+from torch_npu.profiler.analysis.prof_common_func.file_tag import FileTag
+from torch_npu.profiler.analysis.prof_parse.origin_file_parse.fwk_file_parser import FwkFileParser
+from torch_npu.profiler.analysis.prof_common_func.file_manager import FileManager
+from torch_npu.profiler.analysis.prof_parse.bean.tlv_bean.memory_use_bean import MemoryUseBean
+from torch_npu.profiler.analysis.prof_common_func.constant import Constant
+from torch_npu.profiler.analysis.prof_common_func.constant import print_warn
 
 
 class MemoryViewParser(BaseViewParser):
@@ -18,12 +15,10 @@ class MemoryViewParser(BaseViewParser):
     NPU_ID = 9
     CPU_ID = 0
 
-    def __init__(self, profiler_path: str, output_path: str):
-        super().__init__(profiler_path, output_path)
+    def __init__(self, profiler_path: str):
+        super().__init__(profiler_path)
 
-    def generate_view(self: any) -> None:
-        if self._output_path:
-            return
+    def generate_view(self: any, output_path: str = None) -> None:
         memory_data, _ = CANNFileParser(self._profiler_path).get_summary_data(FileTag.MEMORY)
         self._add_pta_memory_data(memory_data)
         FileManager.create_csv_file(self._profiler_path, memory_data, "memory_view.csv", self.HEADERS)
@@ -52,8 +47,8 @@ class MemoryViewParser(BaseViewParser):
             release_record, allocate_record = record2, record1
         start_allocate_ts = allocate_record.time_us
         if not len(torch_ops):
-            print_error(os.path.basename(__file__), f"lack of torch ops to connect memory record, "
-                        f"whose process id is {record1.pid} and thread id is {record1.tid}.")
+            print_warn(f"lack of torch ops to connect memory record, "
+                       f"whose process id is {record1.pid} and thread id is {record1.tid}.")
             return []
         matched_torch_op_idx = self._find_torch_ops_by_binary_search(start_allocate_ts, torch_ops)
         matched_torch_op = torch_ops[matched_torch_op_idx]
@@ -63,8 +58,8 @@ class MemoryViewParser(BaseViewParser):
         return [Constant.PTA, matched_torch_op.name, allocate_record.alloc_size / 1024.0,
                 allocate_record.time_us / 1000.0, release_record.time_us / 1000.0,
                 (release_record.time_us - allocate_record.time_us) / 1000.0,
-                allocate_record.total_allocated / 1024.0**2, allocate_record.total_reserved / 1024.0**2,
-                release_record.total_allocated / 1024.0**2, release_record.total_reserved / 1024.0**2, device_tag]
+                allocate_record.total_allocated / 1024.0 ** 2, allocate_record.total_reserved / 1024.0 ** 2,
+                release_record.total_allocated / 1024.0 ** 2, release_record.total_reserved / 1024.0 ** 2, device_tag]
 
     def _add_pta_memory_data(self, memory_data_list: list):
         memory_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.MEMORY)
