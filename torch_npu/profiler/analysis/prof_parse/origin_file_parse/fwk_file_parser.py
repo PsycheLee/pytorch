@@ -1,20 +1,20 @@
 import os
 import re
 
-from prof_common_func.binary_decoder import BinaryDecoder
-from prof_common_func.file_manager import FileManager
-from prof_common_func.path_manager import PathManager
-from prof_common_func.tlv_decoder import TLVDecoder
-from prof_config.fwk_file_parser_config import FwkFileParserConfig
+from torch_npu.profiler.analysis.prof_common_func.binary_decoder import BinaryDecoder
+from torch_npu.profiler.analysis.prof_common_func.file_manager import FileManager
+from torch_npu.profiler.analysis.prof_common_func.path_manager import PathManager
+from torch_npu.profiler.analysis.prof_common_func.tlv_decoder import TLVDecoder
+from torch_npu.profiler.analysis.prof_config.fwk_file_parser_config import FwkFileParserConfig
 
 
 class FwkFileParser:
     def __init__(self, profiler_path: str):
         self._fwk_path = PathManager.get_fwk_path(profiler_path)
         self._file_list = {}
+        self._file_dispatch()
 
     def get_file_data_by_tag(self: any, file_tag: int) -> list:
-        self._file_dispatch()
         file_list = self._file_list.get(file_tag, [])
         if not file_list:
             return []

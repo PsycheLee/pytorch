@@ -62,8 +62,8 @@ class Constant:
     THREAD_SORT = "thread_sort_index"
 
     # framework
-    PYTORCH = "pytorch"
-    MINDSPORE = "mindspore"
+    TENSORBOARD_TRACE_HABDLER = "tensorboard_trace_handler"
+    EXPORT_CHROME_TRACE = "export_chrome_trace"
 
     ACL_OP_EXE_NAME = ("AscendCL@aclopCompileAndExecute", "AscendCL@aclopCompileAndExecuteV2")
     NPU_PID = "3_0"
@@ -71,11 +71,6 @@ class Constant:
 
 def print_error(file_name: str, msg: str) -> None:
     print_msg = time.strftime("%a %d %b %Y %H:%M:%S", time.localtime()) + f"[ERROR] [{os.getpid()}] {file_name}: " + msg
-    print(print_msg)
-
-
-def print_info(msg: str) -> None:
-    print_msg = time.strftime("%a %d %b %Y %H:%M:%S", time.localtime()) + f"[INFO] [{os.getpid()}] profiler.py: " + msg
     print(print_msg)
 
 

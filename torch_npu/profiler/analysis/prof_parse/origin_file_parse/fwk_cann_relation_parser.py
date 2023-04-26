@@ -1,14 +1,31 @@
 import collections
 
-from prof_common_func.file_tag import FileTag
-from prof_parse.bean.torch_acl_bean import TorchAclBean
-from prof_parse.origin_file_parse.cann_file_parser import CANNFileParser
-from prof_parse.origin_file_parse.fwk_file_parser import FwkFileParser
+from torch_npu.profiler.analysis.prof_common_func.file_tag import FileTag
+from torch_npu.profiler.analysis.prof_parse.bean.torch_acl_bean import TorchAclBean
+from torch_npu.profiler.analysis.prof_parse.origin_file_parse.cann_file_parser import CANNFileParser
+from torch_npu.profiler.analysis.prof_parse.origin_file_parse.fwk_file_parser import FwkFileParser
 
 
 class FwkCANNRelationParser:
     def __init__(self, profiler_path: str):
         self._profiler_path = profiler_path
+
+    @classmethod
+    def _match_torch_op(cls, torch_op_data: list, mark_time: float, is_task_queue: bool = True) -> any:
+        if is_task_queue:
+            torch_op_data.sort(key=lambda x: x.ts + x.dur)
+            for torch_op in torch_op_data:
+                if torch_op.ts + torch_op.dur >= mark_time:
+                    if torch_op.ts > mark_time:
+                        break
+                    return torch_op
+        else:
+            torch_op_data.sort(key=lambda x: x.ts, reverse=True)
+            for torch_op in torch_op_data:
+                if torch_op.ts <= mark_time:
+                    if torch_op.ts + torch_op.dur < mark_time:
+                        break
+                    return torch_op
 
     def get_relation_data(self: any) -> list:
         relation_data = []
@@ -57,19 +74,3 @@ class FwkCANNRelationParser:
                      "acl_start_time": acl_corr_id_dict.get(enqueue_data.corr_id, {}).get("acl_start_time"),
                      "npu_kernel_list": acl_corr_id_dict.get(enqueue_data.corr_id, {}).get("kernel_ids", [])}))
         return relation_data
-
-    def _match_torch_op(self, torch_op_data: list, mark_time: float, is_task_queue: bool = True) -> any:
-        if is_task_queue:
-            torch_op_data.sort(key=lambda x: x.ts + x.dur)
-            for torch_op in torch_op_data:
-                if torch_op.ts + torch_op.dur >= mark_time:
-                    if torch_op.ts > mark_time:
-                        return
-                    return torch_op
-        else:
-            torch_op_data.sort(key=lambda x: x.ts, reverse=True)
-            for torch_op in torch_op_data:
-                if torch_op.ts <= mark_time:
-                    if torch_op.ts + torch_op.dur < mark_time:
-                        return
-                    return torch_op

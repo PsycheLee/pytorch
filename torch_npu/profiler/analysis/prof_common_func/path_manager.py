@@ -1,7 +1,7 @@
 import os
 import re
 
-from prof_common_func.constant import Constant
+from torch_npu.profiler.analysis.prof_common_func.constant import Constant
 
 
 class PathManager:

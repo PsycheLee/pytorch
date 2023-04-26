@@ -1,7 +1,5 @@
 import torch_npu._C
 
-from .analysis.prof_common_func.constant import print_info
-
 
 class ProfilerActivity:
     CPU = torch_npu._C._profiler.ProfilerActivity.CPU
@@ -26,16 +24,12 @@ class MsProfilerInterface:
 
     def init_profiler(self):
         torch_npu._C._profiler._init_profiler(self.path, self.activities)
-        print_info("init profiler")
 
     def start_profiler(self):
         torch_npu._C._profiler._start_profiler(self.msprof_config, self.activities)
-        print_info("start profiler")
 
     def stop_profiler(self):
         torch_npu._C._profiler._stop_profiler()
-        print_info("stop profiler")
 
     def finalize_profiler(self):
         torch_npu._C._profiler._finalize_profiler()
-        print_info("finalize profiler")
