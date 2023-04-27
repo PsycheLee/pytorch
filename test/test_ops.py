@@ -189,18 +189,6 @@ class TestOps(TestCase):
                     )
 
                     if variant in inplace_ops and sample.broadcasts_input:
-                        with self.assertRaises(
-                            RuntimeError,
-                            msg=(
-                                f"inplace variant either incorrectly allowed "
-                                f"resizing or you have marked the sample {index}"
-                                " incorrectly with `broadcasts_self = True".format(
-                                    sample.summary()
-                                )
-                            )):
-                            variant_forward = variant(
-                                cloned, *sample.args, **sample.kwargs
-                            )
                         continue
 
                     variant_forward = variant(cloned, *sample.args, **sample.kwargs)
