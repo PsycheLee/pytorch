@@ -1,0 +1,93 @@
+import csv
+import json
+import os.path
+
+from ..prof_common_func.constant import Constant, print_warn
+
+
+class FileManager:
+    @classmethod
+    def file_read_all(cls, file_path: str, mode: str = "r") -> any:
+        if not os.path.isfile(file_path):
+            return ''
+        file_size = os.path.getsize(file_path)
+        if file_size <= 0:
+            return ''
+        if file_size > Constant.MAX_FILE_SIZE:
+            print_warn(f"The file size exceeds the preset value {Constant.MAX_FILE_SIZE / 1024 / 1024}MB, "
+                       f"please check the file: {file_path}")
+            return ''
+        try:
+            with open(file_path, mode) as file:
+                return file.read()
+        except Exception:
+            raise RuntimeError(f"Can't read file: {file_path}")
+
+    @classmethod
+    def read_csv_file(cls, file_path: str, class_bean: any) -> list:
+        if not os.path.isfile(file_path):
+            return []
+        file_size = os.path.getsize(file_path)
+        if file_size <= 0:
+            return []
+        if file_size > Constant.MAX_CSV_SIZE:
+            print_warn(f"The file size exceeds the preset value {Constant.MAX_CSV_SIZE / 1024 / 1024}MB, "
+                       f"please check the file: {file_path}")
+            return []
+        result_data = []
+        try:
+            with open(file_path, newline="") as csv_file:
+                reader = csv.DictReader(csv_file)
+                for row in reader:
+                    result_data.append(class_bean(row))
+        except Exception:
+            raise RuntimeError(f"Failed to read the file: {file_path}")
+        return result_data
+
+    @classmethod
+    def create_csv_file(cls, profiler_path: str, data: list, file_name: str, headers: list = None) -> None:
+        if not data:
+            return
+        cls._make_dir_and_remove_file(profiler_path, file_name)
+        file_path = os.path.join(profiler_path, Constant.OUTPUT_DIR, file_name)
+        try:
+            with os.fdopen(os.open(file_path, os.O_WRONLY | os.O_CREAT, Constant.FILE_AUTHORITY), "w",
+                           newline="") as file:
+                writer = csv.writer(file)
+                if headers:
+                    writer.writerow(headers)
+                writer.writerows(data)
+        except Exception:
+            raise RuntimeError(f"Can't create file: {file_path}")
+
+    @classmethod
+    def create_json_file(cls, profiler_path: str, data: list, file_name: str) -> None:
+        if not data:
+            return
+        cls._make_dir_and_remove_file(profiler_path, file_name)
+        file_path = os.path.join(profiler_path, Constant.OUTPUT_DIR, file_name)
+        cls.create_json_file_by_path(file_path, data)
+
+    @classmethod
+    def create_json_file_by_path(cls, output_path: str, data: list) -> None:
+        try:
+            with os.fdopen(os.open(output_path, os.O_WRONLY | os.O_CREAT, Constant.FILE_AUTHORITY), "w") as file:
+                json.dump(data, file)
+        except Exception:
+            raise RuntimeError(f"Can't create file: {output_path}")
+
+    @classmethod
+    def _make_dir_and_remove_file(cls, profiler_path: str, file_name: str) -> None:
+        output_path = os.path.join(profiler_path, Constant.OUTPUT_DIR)
+        if not os.path.exists(output_path):
+            try:
+                os.makedirs(output_path)
+            except Exception:
+                raise RuntimeError(f"Can't create directory: {output_path}")
+            os.chmod(output_path, Constant.DIR_AUTHORITY)
+        file_path = os.path.join(output_path, file_name)
+        if os.path.exists(file_path) and os.path.isfile(file_path):
+            try:
+                os.remove(file_path)
+            except Exception:
+                raise RuntimeError(f"Can't remove file: {file_path}")
