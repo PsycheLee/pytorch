@@ -53,7 +53,7 @@ class TraceViewParser(BaseViewParser):
              {"ph": "M", "name": Constant.PROCESS_SORT, "pid": f"0_{pid}", "tid": 0, "args": {"sort_index": 0}}])
         for tid in tid_set:
             if dequeue_data_list and dequeue_data_list[0].tid == tid:
-                sort_index = max(tid_set)
+                sort_index = max(tid_set) + 1
             else:
                 sort_index = tid
             json_data.extend([{"ph": "M", "name": Constant.THREAD_NAME, "pid": f"0_{pid}", "tid": tid,
