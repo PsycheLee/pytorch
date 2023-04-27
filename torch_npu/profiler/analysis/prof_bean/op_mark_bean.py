@@ -41,8 +41,12 @@ class OpMarkBean:
     @property
     def name(self) -> str:
         if int(self._constant_data[self.CONSTANT_INDEX_DICT.get(Constant.CATEGORY)]) > 1:
-            return str(self._origin_data[self.TLV_TYPE_DICT.get(Constant.NAME)])
+            return "Dequeue@" + str(self._origin_data[self.TLV_TYPE_DICT.get(Constant.NAME)])
         return "Enqueue"
+
+    @property
+    def args(self) -> dict:
+        return {"correlation_id_1": self.corr_id}
 
     @property
     def is_enqueue_start(self) -> bool:

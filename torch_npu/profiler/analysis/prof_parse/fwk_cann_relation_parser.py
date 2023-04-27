@@ -1,5 +1,4 @@
-import collections
-
+from ..prof_bean.event_bean import EventBean
 from ..prof_common_func.file_tag import FileTag
 from ..prof_bean.torch_acl_bean import TorchAclBean
 from ..prof_parse.cann_file_parser import CANNFileParser
@@ -11,68 +10,49 @@ class FwkCANNRelationParser:
         self._profiler_path = profiler_path
 
     @classmethod
-    def _match_torch_op(cls, torch_op_data: list, mark_time: float, is_task_queue: bool = True) -> any:
-        matched_torch_op = None
-        if is_task_queue:
-            torch_op_data.sort(key=lambda x: x.ts + x.dur)
-            for torch_op in torch_op_data:
-                if torch_op.ts + torch_op.dur >= mark_time:
-                    if torch_op.ts > mark_time:
-                        break
-                    matched_torch_op = torch_op
-        else:
-            torch_op_data.sort(key=lambda x: x.ts, reverse=True)
-            for torch_op in torch_op_data:
-                if torch_op.ts <= mark_time:
-                    if torch_op.ts + torch_op.dur < mark_time:
-                        break
-                    matched_torch_op = torch_op
-        return matched_torch_op
+    def _match_event(cls, sorted_event_list: list, sorted_mark_data_list: list) -> dict:
+        result_dict = {}
+        event_index = 0
+        for mark_data in sorted_mark_data_list:
+            matched_event = None
+            while event_index < len(sorted_event_list):
+                if sorted_event_list[event_index].ts <= mark_data.ts:
+                    matched_event = sorted_event_list[event_index]
+                    event_index += 1
+                else:
+                    break
+            if matched_event and matched_event.ts + matched_event.dur >= mark_data.ts:
+                result_dict[mark_data.corr_id] = matched_event
+        return result_dict
 
     def get_relation_data(self: any) -> list:
         relation_data = []
         acl_to_npu_dict = CANNFileParser(self._profiler_path).get_acl_and_npu_data()
-        op_mark_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.OP_MARK)
         torch_op_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.TORCH_OP)
         if not torch_op_data or not acl_to_npu_dict:
             return relation_data
-        acl_to_npu_dict = collections.OrderedDict(sorted(acl_to_npu_dict.items(), key=lambda x: x[0]))
-        torch_op_data.sort(key=lambda x: x.ts + x.dur)
-        if not op_mark_data:
-            for acl_start_time, kernel_ids in acl_to_npu_dict.items():
-                matched_torch_op = self._match_torch_op(torch_op_data, acl_start_time, is_task_queue=False)
-                if not matched_torch_op:
-                    continue
-                relation_data.append(TorchAclBean(
-                    {"torch_op_pid": matched_torch_op.pid, "torch_op_tid": matched_torch_op.tid,
-                     "torch_op_start_time": matched_torch_op.ts, "op_name": matched_torch_op.name,
-                     "acl_start_time": acl_start_time, "npu_kernel_list": kernel_ids}))
-            return relation_data
 
-        op_mark_data.sort(key=lambda x: x.time_us, reverse=True)
-        enqueue_end_data, dequeue_start_data = [], []
-        for op_mark in op_mark_data:
-            if op_mark.is_enqueue_end:
-                enqueue_end_data.append(op_mark)
-            elif op_mark.is_dequeue_start:
-                dequeue_start_data.append(op_mark)
+        acl_data_list = []
+        for acl_start_time in acl_to_npu_dict.keys():
+            acl_data_list.append(EventBean({"ts": acl_start_time, "corr_id": acl_start_time}))
+        acl_data_list.sort(key=lambda x: x.ts)
+        torch_op_data.sort(key=lambda x: x.ts)
 
-        acl_corr_id_dict = {}
+        acl_to_torch_dict = {}
+        enqueue_data_list, dequeue_data_list = FwkFileParser(self._profiler_path).get_task_queue_data()
+        if enqueue_data_list and dequeue_data_list:
+            acl_to_dequeue_dict = self._match_event(dequeue_data_list, acl_data_list)
+            enqueue_to_torch_dict = self._match_event(torch_op_data, enqueue_data_list)
+            for acl_start_time, dequeue_data in acl_to_dequeue_dict.items():
+                acl_to_torch_dict[acl_start_time] = enqueue_to_torch_dict.get(dequeue_data.corr_id)
+        else:
+            acl_to_torch_dict = self._match_event(torch_op_data, acl_data_list)
+
         for acl_start_time, kernel_ids in acl_to_npu_dict.items():
-            corr_id = None
-            while dequeue_start_data:
-                if dequeue_start_data[-1].time_us > acl_start_time:
-                    break
-                corr_id = dequeue_start_data.pop().corr_id
-            if corr_id is not None:
-                acl_corr_id_dict[corr_id] = {"acl_start_time": acl_start_time, "kernel_ids": kernel_ids}
-
-        for enqueue_data in enqueue_end_data:
-            matched_torch_op = self._match_torch_op(torch_op_data, enqueue_data.time_us)
+            matched_torch_op = acl_to_torch_dict.get(acl_start_time)
             if matched_torch_op:
                 relation_data.append(TorchAclBean(
                     {"torch_op_pid": matched_torch_op.pid, "torch_op_tid": matched_torch_op.tid,
                      "torch_op_start_time": matched_torch_op.ts, "op_name": matched_torch_op.name,
-                     "acl_start_time": acl_corr_id_dict.get(enqueue_data.corr_id, {}).get("acl_start_time"),
-                     "npu_kernel_list": acl_corr_id_dict.get(enqueue_data.corr_id, {}).get("kernel_ids", [])}))
+                     "acl_start_time": acl_start_time, "npu_kernel_list": kernel_ids}))
         return relation_data
