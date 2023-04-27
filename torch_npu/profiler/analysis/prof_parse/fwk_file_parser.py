@@ -34,7 +34,7 @@ class FwkFileParser:
         enqueue_data_list, dequeue_data_list = [], []
         op_mark_data = self.get_file_data_by_tag(FileTag.OP_MARK)
         if not op_mark_data:
-            return []
+            return enqueue_data_list, dequeue_data_list
         op_mark_data.sort(key=lambda x: x.time_us)
         enqueue_start, dequeue_start = None, None
         for op_mark in op_mark_data:
