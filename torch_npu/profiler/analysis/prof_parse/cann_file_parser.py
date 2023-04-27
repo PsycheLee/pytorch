@@ -55,8 +55,9 @@ class CANNFileParser:
         for data in step_trace_data:
             step_id = data.step_id
             if step_id != Constant.INVALID_VALUE and step_id != parsed_step:
-                completed_process = subprocess.run(["msprof", "--export=on", f"--output={self._cann_path}"],
-                                                   capture_output=True, timeout=2400)
+                completed_process = subprocess.run(
+                    ["msprof", "--export=on", f"--output={self._cann_path}", f"--iteration-id={step_id}"],
+                    capture_output=True, timeout=2400)
                 if completed_process.returncode != self.COMMAND_SUCCESS:
                     raise RuntimeError("Export CANN Profiling data failed, please verify that the "
                                        "ascend-toolkit is installed and set-env.sh is sourced.")
