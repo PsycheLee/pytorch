@@ -1267,6 +1267,7 @@ custom:
   - func: npu_hcom_allgather.out(Tensor self, int rank_size, str group, float alpha, float beta, int? hccl_comm, *, Tensor(a!) out) -> Tensor(a!)
   - func: bscpp_add(Tensor self, Tensor other) -> Tensor
     bscpp_op: True
+  - func: npu_rnnt_loss(Tensor acts, Tensor labels, Tensor input_lengths, Tensor label_lengths, int blank_label=0) -> (Tensor, Tensor)
 
 custom_autograd:
   - func: npu_convolution(Tensor input, Tensor weight, Tensor? bias, int[] stride, int[] padding, int[] dilation, int groups) -> Tensor
