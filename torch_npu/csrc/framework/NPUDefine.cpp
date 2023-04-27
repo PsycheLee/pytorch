@@ -21,7 +21,7 @@ namespace at_npu
 {
   namespace native
   {
-    uint64_t ExecuteParas::g_correlation_id = 0;
+    std::atomic<uint64_t> ExecuteParas::g_pta_correlation_id{0};
     void ExecuteParas::Release()
     {
       // if useDynamicCompile, this attr will be freed in dynamic compile.
