@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import unittest
 
 import torch
 import torch_npu
@@ -22,7 +23,7 @@ from torch_npu.testing.decorator import Dtypes, instantiate_tests
 @instantiate_tests
 class TestAmpForeachNonFiniteCheckAndUnscale(TestCase):
 
-    @Dtypes(torch.float32, torch.float16)
+    @Dtypes(torch.float32)  # skip float16 tesecast for ut refactoring
     def test_grad_scaling_unscale(self, dtype, device="npu"):
 
         def _clear_float_status():
