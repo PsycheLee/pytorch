@@ -12,20 +12,22 @@ class FwkCANNRelationParser:
 
     @classmethod
     def _match_torch_op(cls, torch_op_data: list, mark_time: float, is_task_queue: bool = True) -> any:
+        matched_torch_op = None
         if is_task_queue:
             torch_op_data.sort(key=lambda x: x.ts + x.dur)
             for torch_op in torch_op_data:
                 if torch_op.ts + torch_op.dur >= mark_time:
                     if torch_op.ts > mark_time:
                         break
-                    return torch_op
+                    matched_torch_op = torch_op
         else:
             torch_op_data.sort(key=lambda x: x.ts, reverse=True)
             for torch_op in torch_op_data:
                 if torch_op.ts <= mark_time:
                     if torch_op.ts + torch_op.dur < mark_time:
                         break
-                    return torch_op
+                    matched_torch_op = torch_op
+        return matched_torch_op
 
     def get_relation_data(self: any) -> list:
         relation_data = []
