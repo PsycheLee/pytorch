@@ -18,38 +18,16 @@ class Constant:
     # tlv constant struct
     CONSTANT_BYTES = "constant_bytes"
 
-    # torch op range field name
-    PROCESS_ID = "pid"
-    START_NS = "start_us"
-    END_NS = "end_us"
-    START_THREAD_ID = "start_tid"
-    END_THREAD_ID = "end_tid"
+    #field name
     SEQUENCE_UNMBER = "Sequence number"
     FORWORD_THREAD_ID = "Fwd thread id"
-    IS_ASYNC = "is_async"
     OP_NAME = "op_name"
     INPUT_SHAPES = "Input Dims"
     INPUT_DTYPES = "Input type"
     CALL_STACK = "Call stack"
     MODULE_HIERARCHY = "Module Hierarchy"
     FLOPS = "flops"
-
-    # torch op mark field name
-    TIME_NS = "time"
-    CATEGORY = "mark_category"
-    CORRELATION_ID = "correlation_id"
-    THREAD_ID = "tid"
     NAME = "name"
-
-    # torch memory field name
-    PTR = "ptr"
-    ALLOC_SIZE = "alloc_size"
-    TOTAL_ALLOCATED = "total_allocated"
-    TOTAL_RESERVED = "total_reserved"
-    DEVICE_TYPE = "device_type"
-    DEVICE_INDEX = "device_index"
-    PTA = "PTA"
-    GE = "GE"
 
     # torch op acl relation field name
     ACL_START_TIME = "acl_start_time"

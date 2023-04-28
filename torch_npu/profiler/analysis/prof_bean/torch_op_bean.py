@@ -1,6 +1,18 @@
 import struct
+from enum import Enum
 
 from ..prof_common_func.constant import Constant
+
+
+class TorchOpEnum(Enum):
+    START_NS = 0
+    END_NS = 1
+    SEQUENCE_UNMBER = 2
+    PROCESS_ID = 3
+    START_THREAD_ID = 4
+    END_THREAD_ID = 5
+    FORWORD_THREAD_ID = 6
+    IS_ASYNC = 7
 
 
 class TorchOpBean:
@@ -12,16 +24,6 @@ class TorchOpBean:
         Constant.MODULE_HIERARCHY: 7,
         Constant.FLOPS: 8
     }
-    CONSTANT_INDEX_DICT = {
-        Constant.START_NS: 0,
-        Constant.END_NS: 1,
-        Constant.SEQUENCE_UNMBER: 2,
-        Constant.PROCESS_ID: 3,
-        Constant.START_THREAD_ID: 4,
-        Constant.END_THREAD_ID: 5,
-        Constant.FORWORD_THREAD_ID: 6,
-        Constant.IS_ASYNC: 7
-    }
     CONSTANT_STRUCT = "<3q4Q?"
 
     def __init__(self, data: dict):
@@ -30,11 +32,11 @@ class TorchOpBean:
 
     @property
     def pid(self) -> int:
-        return int(self._constant_data[self.CONSTANT_INDEX_DICT.get(Constant.PROCESS_ID)])
+        return int(self._constant_data[TorchOpEnum.PROCESS_ID.value])
 
     @property
     def tid(self) -> int:
-        return int(self._constant_data[self.CONSTANT_INDEX_DICT.get(Constant.START_THREAD_ID)])
+        return int(self._constant_data[TorchOpEnum.START_THREAD_ID.value])
 
     @property
     def name(self) -> str:
@@ -42,19 +44,19 @@ class TorchOpBean:
 
     @property
     def ts(self) -> float:
-        return int(self._constant_data[self.CONSTANT_INDEX_DICT.get(Constant.START_NS)]) / 1000.0
+        return int(self._constant_data[TorchOpEnum.START_NS.value]) / 1000.0
 
     @property
     def dur(self) -> float:
-        return (int(self._constant_data[self.CONSTANT_INDEX_DICT.get(Constant.END_NS)]) - int(
-            self._constant_data[self.CONSTANT_INDEX_DICT.get(Constant.START_NS)])) / 1000.0
+        return (int(self._constant_data[TorchOpEnum.END_NS.value]) - int(
+            self._constant_data[TorchOpEnum.START_NS.value])) / 1000.0
 
     @property
     def args(self: any) -> dict:
         args = {
-            Constant.SEQUENCE_UNMBER: int(self._constant_data[self.CONSTANT_INDEX_DICT.get(Constant.SEQUENCE_UNMBER)]),
+            Constant.SEQUENCE_UNMBER: int(self._constant_data[TorchOpEnum.SEQUENCE_UNMBER.value]),
             Constant.FORWORD_THREAD_ID: int(
-                self._constant_data[self.CONSTANT_INDEX_DICT.get(Constant.FORWORD_THREAD_ID)])}
+                self._constant_data[TorchOpEnum.FORWORD_THREAD_ID.value])}
         for type_name, type_id in self.TLV_TYPE_DICT.items():
             if type_name == Constant.OP_NAME:
                 continue

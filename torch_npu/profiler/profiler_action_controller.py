@@ -11,7 +11,7 @@ from .scheduler import default_schedule_fn, ProfilerAction
 
 
 class NpuProfCreator:
-    DEFAULT_PROF_SUFFIX = "./profiler_pt"
+    DEFAULT_PROF_SUFFIX = "./profiler"
 
     def __init__(self: any, worker_name: any = None, dir_name: str = "./") -> None:
         self._worker_name = worker_name
@@ -27,7 +27,7 @@ class NpuProfCreator:
         return total_path
 
     def create_default_prof_dir(self: any) -> str:
-        target_path = self.DEFAULT_PROF_SUFFIX + "_" + str(time.time() * 1000)
+        target_path = self.DEFAULT_PROF_SUFFIX + "_" + str(time.time() * 1000) + "_ascend_pt"
         self.make_dir(target_path)
         return target_path
 
@@ -59,31 +59,26 @@ class ActionController:
         return {
             (ProfilerAction.NONE, ProfilerAction.NONE): [],
             (ProfilerAction.NONE, ProfilerAction.WARMUP): [self._init],
-            (ProfilerAction.NONE, ProfilerAction.RECORD): [self._init, self._start_prof, self._iteration_start],
-            (ProfilerAction.NONE, ProfilerAction.RECORD_AND_SAVE): [self._init, self._start_prof,
-                                                                    self._iteration_start],
+            (ProfilerAction.NONE, ProfilerAction.RECORD): [self._init, self._start_prof],
+            (ProfilerAction.NONE, ProfilerAction.RECORD_AND_SAVE): [self._init, self._start_prof],
 
-            (ProfilerAction.WARMUP, ProfilerAction.NONE): [self._stop_prof],
+            (ProfilerAction.WARMUP, ProfilerAction.NONE): [self._warn_warmup_follow_none, self._start_prof,
+                                                           self._stop_prof],
             (ProfilerAction.WARMUP, ProfilerAction.WARMUP): [],
-            (ProfilerAction.WARMUP, ProfilerAction.RECORD): [self._start_prof, self._iteration_start],
-            (ProfilerAction.WARMUP, ProfilerAction.RECORD_AND_SAVE): [self._start_prof, self._iteration_start],
+            (ProfilerAction.WARMUP, ProfilerAction.RECORD): [self._start_prof],
+            (ProfilerAction.WARMUP, ProfilerAction.RECORD_AND_SAVE): [self._start_prof],
 
             (ProfilerAction.RECORD, ProfilerAction.NONE): [self._warn_none_follow_record, self._stop_prof],
             (ProfilerAction.RECORD, ProfilerAction.WARMUP): [self._warn_warmup_follow_record, self._stop_prof],
             (ProfilerAction.RECORD, ProfilerAction.RECORD): [self._iteration_end, self._iteration_start],
             (ProfilerAction.RECORD, ProfilerAction.RECORD_AND_SAVE): [self._iteration_end, self._iteration_start],
 
-            (ProfilerAction.RECORD_AND_SAVE, ProfilerAction.NONE): [self._iteration_end, self._stop_prof,
-                                                                    self._trace_ready],
-            (ProfilerAction.RECORD_AND_SAVE, ProfilerAction.WARMUP): [self._iteration_end, self._stop_prof,
-                                                                      self._trace_ready, self._init],
-            (ProfilerAction.RECORD_AND_SAVE, ProfilerAction.RECORD): [self._iteration_end, self._stop_prof,
-                                                                      self._trace_ready, self._init,
-                                                                      self._start_prof, self._iteration_start],
-            (ProfilerAction.RECORD_AND_SAVE, ProfilerAction.RECORD_AND_SAVE): [self._iteration_end, self._stop_prof,
-                                                                               self._trace_ready,
-                                                                               self._init, self._start_prof,
-                                                                               self._iteration_start]
+            (ProfilerAction.RECORD_AND_SAVE, ProfilerAction.NONE): [self._stop_prof, self._trace_ready],
+            (ProfilerAction.RECORD_AND_SAVE, ProfilerAction.WARMUP): [self._stop_prof, self._trace_ready, self._init],
+            (ProfilerAction.RECORD_AND_SAVE, ProfilerAction.RECORD): [self._stop_prof, self._trace_ready, self._init,
+                                                                      self._start_prof],
+            (ProfilerAction.RECORD_AND_SAVE, ProfilerAction.RECORD_AND_SAVE): [self._stop_prof, self._trace_ready,
+                                                                               self._init, self._start_prof]
         }
 
     def transit_action(self):
@@ -107,13 +102,15 @@ class ActionController:
 
     def _start_prof(self: any) -> None:
         self._msprofiler_interface.start_profiler()
+        self._iteration_start()
 
     def _stop_prof(self: any) -> None:
+        self._iteration_end()
         self._msprofiler_interface.stop_profiler()
         self._msprofiler_interface.finalize_profiler()
 
     def _trace_ready(self: any) -> None:
-        if self._on_trace_ready:
+        if isinstance(self._on_trace_ready, NpuProfCreator):
             self._on_trace_ready(self._instance)
 
     def _iteration_start(self: any) -> None:
@@ -133,3 +130,6 @@ class ActionController:
 
     def _warn_warmup_follow_record(self: any) -> None:
         print_warn("Incorrect schedule: RECORD followed by WARMUP")
+
+    def _warn_warmup_follow_none(self: any) -> None:
+        print_warn("Incorrect schedule: WARMUP followed by NONE")
