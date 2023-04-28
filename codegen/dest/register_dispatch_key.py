@@ -297,8 +297,6 @@ class RegisterDispatchKey:
             cpp_sig_group = CppSignatureGroup.from_native_function(f, method=False, fallback_binding=False)
 
             if self.target is Target.NAMESPACED_DECLARATION:
-                if not f.is_custom:
-                    return f""
                 result = f"TORCH_API {cpp_sig_group.signature.decl()};\n"
                 if cpp_sig_group.faithful_signature is not None:
                     result += f"TORCH_API {cpp_sig_group.faithful_signature.decl()};\n"
@@ -310,10 +308,9 @@ class RegisterDispatchKey:
                 return result
             elif self.target is Target.NAMESPACED_DEFINITION:
                 def generate_defn(cpp_sig: CppSignature) -> str:
-                    namespace = "npu"
                     return f"""
 {cpp_sig.defn()} {{
-return {namespace}::{sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), sig.arguments()))});
+return {sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), sig.arguments()))});
 }}
 """
                 result = generate_defn(cpp_sig_group.signature)

@@ -1,3 +1,4 @@
+import os
 import itertools
 from typing import List, Sequence, Union
 
@@ -391,7 +392,9 @@ def compute_trace_method_definition(f: NativeFunction, cpp_namespace: str,
 @with_native_function
 def compute_register_symbol(f: NativeFunction):
     name = DispatcherSignature.from_schema(f.func, prefix=f'wrapper_{f.func.name.overload_name}_').name()
-    if f.is_custom:
+    if os.environ.get('BSCPP_OPS_ENABLE') is None and f.bscpp_op:
+        return []
+    elif f.is_custom:
         return [f'm.def("{f.func.name}", at::npu::{name});\n']
     else:
         return []
