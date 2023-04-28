@@ -89,6 +89,44 @@ class CopyOptStrategy(AccurateTest):
             return AccurateTest.find_ut_by_regex(regex)
         return []
 
+class DirectoryMappingStrategy(AccurateTest):
+    """
+    通过将修改文件目录映射到对应的测试用例
+    """
+    MappingList = {
+    'contrib':'test/test_contrib', 
+    'distributed':'test/test_distributed', 
+    'hooks':'test/test_hooks', 
+    'optim':'test/test_optim',
+    'onnx':'test/test_onnx',
+    'fx':'test/test_fx',
+    'npu':'test/test_npu',
+    'testing':'test/test_testing',
+    'utils':'test/test_utils'
+    }
+
+    def identify(self, modify_file):
+        splited_file_path = modify_file.split("/")
+        second_dir = splited_file_path[0]
+        current_all_ut_path = []
+        if second_dir == 'torch_npu':
+            ut_path_for_all = os.path.join(BASE_DIR, 'test/test_for_all')
+            ut_name_for_all = os.listdir(ut_path_for_all)
+            current_all_ut_path += [os.path.join(ut_path_for_all, i) for i in ut_name_for_all]
+            third_dir = splited_file_path[1]
+            if os.path.basename(modify_file) == 'cpp_extension.py':
+                mapped_ut_path = 'test/test_cpp_extension'
+            elif third_dir in self.MappingList:
+                mapped_ut_path = self.MappingList[third_dir]
+            else:
+                return current_all_ut_path
+            ut_base_dir = os.path.join(BASE_DIR, mapped_ut_path)
+            current_all_ut_name = []
+            for file in os.listdir(ut_base_dir):
+                if file[-3:].upper() == '.PY':
+                    current_all_ut_name.append(file)
+            current_all_ut_path += [os.path.join(ut_base_dir, i) for i in current_all_ut_name]
+        return current_all_ut_path
 
 class TestMgr():
     def __init__(self):
@@ -110,6 +148,7 @@ class TestMgr():
             self.test_files['ut_files'] += CopyOptStrategy().identify(modify_file)
             self.test_files['ut_files'] += OpStrategy().identify(modify_file)
             self.test_files['op_ut_files'] += OpStrategy().identify(modify_file)
+            self.test_files['ut_files'] += DirectoryMappingStrategy().identify(modify_file)
         unique_files = set(self.test_files['ut_files'])
 
         exist_ut_file = [
