@@ -22,6 +22,7 @@ import torch_npu
 from torch.utils.checkpoint import checkpoint, checkpoint_sequential
 
 
+
 class TestCheckpoint(TestCase):
 
     # This runs checkpoint_sequential on each of the nets in
