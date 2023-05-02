@@ -20,6 +20,8 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 #include "torch_npu/csrc/core/npu/SecondaryStreamGuard.h"
+#include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
+
 
 namespace at_npu {
 namespace native {
@@ -249,5 +251,85 @@ tensor_list NPUNativeFunctions::npu_flash_attention_score(
       keep_prob, query_transpose, key_transpose, mm_score_transpose_b, mm_score_transpose_b, axes);
 }
 
+void batch_matmul_impl(const at::Tensor& x1, const at::Tensor& x2, at::Tensor& y, bool adj_x1 = false,
+                       bool adj_x2 = false) {
+  OpCommand cmd;
+  cmd.Name("BatchMatMul")
+  .input(x1)
+  .input(x2)
+  .output(y)
+  .Attr("adj_x1", adj_x1)
+  .Attr("adj_x2", adj_x2)
+  .Run();
+  return;
+}
+
+void softmax_grad_impl(const at::Tensor& softmax, const at::Tensor& grad_softmax, at::Tensor grad_x,
+                       at::IntArrayRef axes) {
+  OpCommand cmd;
+  cmd.Name("SoftmaxGrad")
+  .input(softmax)
+  .input(grad_softmax)
+  .output(grad_x)
+  .Attr("axes", axes)
+  .Run();
+  return;
+}
+
+std::tuple<at::tensor, at::tensor, at::tensor> NPUNativeFunctions::npu_flash_attention_score_grad(
+    const at::Tensor& key,
+    const at::Tensor& value,
+    const at::Tensor& dx,
+    const at::Tensor& query,
+    const c10::optional<at::Tensor>& drop_mask,
+    const at::Tensor& aten_mask,
+    const at::Tensor& softmax_max,
+    const at::Tensor& softmax_sum,
+    const at::Scalar& scale,
+    at::IntArrayRef softmax_axes,
+    float keep_prob = 1.0) {
+  // softmax_res 计算流
+  c10::SmallVector<int64_t, SIZE> output0_size = {query.size(0), query.size(1), query.size(2), key.size(2)};
+  at::Tensor bmm_qk = OpPreparation::ApplyTensor(query, output0_size);
+  batch_matmul_impl(query, key, bmm_qk, false, true);
+  at::Tensor mul0_res = at::mul(bmm_qk, scale);
+  at::Tensor add_res = at::add(mul0_res, aten_mask);
+  at::Tensor sub_res = at::sub(add_res, softmax_max);
+  at::Tensor exp_res = at::exp(sub_res);
+  at::Tensor softmax_res = at::div(exp_res, softmax_sum);
+  // dv 计算流
+  at::Tensor& mask = c10::value_or_else(drop_mask, [] {return at::Tensor();});
+  if (mask.defined()) {
+    at::Tensor dropout1_res = OpPreparation::ApplyTensor(softmax_res);
+    at::Scalar prob0 = at::Scalar(keep_prob);
+    softmax_res = at::dropout_do_mask(dropout1_res, softmax_res, mask, prob0);
+  }
+  c10::SmallVector<int64_t, SIZE> output4_size = {dx.size(0), dx.size(1), softmax_res.size(3), dx.size(3)};
+  at::Tensor bmm4_res = OpPreparation::ApplyTensor(dx, output4_size);
+  batch_matmul_impl(softmax_res, dx, bmm4_res, true, false);
+  c10::SmallVector<int64_t, SHAPE_SIZE> perm = {0, 2, 1, 3};
+  at::Tensor dv = NPUNativeFunctions::npu_transpose(bmm4_res, perm, true);
+  // dq, dk 计算流
+  c10::SmallVector<int64_t, SIZE> output1_size = {dx.size(0), dx.size(1), dx.size(2), value.size(2)};
+  at::Tensor bmm1_res = OpPreparation::ApplyTensor(dx, output1_size);
+  batch_matmul_impl(dx, value, bmm1_res, false, true);
+  if (mask.defined()) {
+    at::Tensor dropout0_res = OpPreparation::ApplyTensor(bmm1_res);
+    at::Scalar prob1 = at::Scalar(keep_prob);
+    bmm1_res = at::dropout_do_mask(dropout0_res, bmm1_res, mask, prob1);
+  }
+  at::Tensor softmax_grad_res = OpPreparation::ApplyTensor(softmax_res, bmm1_res.sizes());
+  softmax_grad_impl(softmax_res, bmm1_res, softmax_grad_res, axes);
+  at::Tensor mul2_res = at::mul(softmax_grad_res, scale);
+  c10::SmallVector<int64_t, SIZE> output2_size = {mul2_res.size(0), mul2_res.size(1), mul2_res.size(2), key.size(3)};
+  at::Tensor bmm2_res = OpPreparation::ApplyTensor(mul2_res, output2_size);
+  batch_matmul_impl(mul2_res, key, bmm2_res, false, false);
+  at::Tensor dq = NPUNativeFunctions::npu_transpose(bmm2_res, perm, true);
+  c10::SmallVector<int64_t, SIZE> output3_size = {mul2_res.size(0), mul2_res.size(1), mul2_res.size(3), query.size(3)};
+  at::Tensor bmm3_res = OpPreparation::ApplyTensor(mul2_res, output3_size);
+  batch_matmul_impl(mul2_res, query, bmm3_res, true, false);
+  at::Tensor dk = NPUNativeFunctions::npu_transpose(bmm3_res, perm, true);
+  return std::tie(dq, dk, dv);
+}
 } // namespace native
 } // namespace at_npu
