@@ -13,8 +13,27 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import math
+
 import torch
 import torch_npu
+
+
+def get_aligned_storage_size(tensor, align=16, pad=16):
+    r"""
+    Default:
+        Returns 16-numel-aligned storage size with extra 16-numel padding.
+        For tensors with dtype torch.float the padding is 64 Bytes, while 32 Bytes for torch.float16.
+
+    Math:
+        ceil(numel / 16) * 16 + 16
+    """
+    if tensor.dtype != torch.float32 and tensor.dtype != torch.float16:
+        raise RuntimeError("Fused optimizers only support weights and grads with dtype torch.float or torch.float16.")
+
+    numel = torch_npu.get_storage_size(tensor)
+
+    return math.ceil(numel / align) * align + pad
 
 
 def npu_combine_tensors(list_of_tensor, require_copy_value=True):
@@ -23,6 +42,7 @@ def npu_combine_tensors(list_of_tensor, require_copy_value=True):
     if None in list_of_tensor:
         raise RuntimeError("Tensors to combine must not have `None`.")
 
+    list_of_numels = []
     total_numel = 0
     dtype = list_of_tensor[0].dtype
     for tensor in list_of_tensor:
@@ -30,7 +50,9 @@ def npu_combine_tensors(list_of_tensor, require_copy_value=True):
             raise RuntimeError("Tensors to combine must have the same dtype.")
         if tensor.device.type != "npu":
             raise RuntimeError("Tensors to combine must be on NPU, got {}.".format(tensor.device.type))
-        total_numel += torch_npu.get_storage_size(tensor)
+        aligned_storage_size = get_aligned_storage_size(tensor)
+        total_numel += aligned_storage_size
+        list_of_numels.append(aligned_storage_size)
 
     if total_numel == 0:
         return None
@@ -39,15 +61,15 @@ def npu_combine_tensors(list_of_tensor, require_copy_value=True):
 
     idx = 0
     if require_copy_value:
-        for tensor in list_of_tensor:
+        for i, tensor in enumerate(list_of_tensor):
             temp = tensor.clone()
             torch_npu.npu_change_data_ptr(tensor, combined_tensor, idx)
             tensor.copy_(temp)
-            idx += torch_npu.get_storage_size(tensor)
+            idx += list_of_numels[i]
     else:
-        for tensor in list_of_tensor:
+        for i, tensor in enumerate(list_of_tensor):
             torch_npu.npu_change_data_ptr(tensor, combined_tensor, idx)
-            idx += torch_npu.get_storage_size(tensor)
+            idx += list_of_numels[i]
 
     return combined_tensor
 

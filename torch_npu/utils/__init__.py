@@ -21,7 +21,12 @@ from .serialization import save, load, _npu_tag, _npu_deserialize
 from ._tensor_str import add_str_methods
 from .storage import add_storage_methods
 from .checkpoint import add_checkpoint_methods
-from .combine_tensors import npu_combine_tensors, get_part_combined_tensor, is_combined_tensor_valid
+from .combine_tensors import (
+    npu_combine_tensors,
+    get_part_combined_tensor,
+    is_combined_tensor_valid,
+    get_aligned_storage_size
+)
 
 serialization_patches = [
     ["save", save],
