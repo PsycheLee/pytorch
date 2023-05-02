@@ -17,7 +17,7 @@
 import torch
 from torch._six import inf
 from torch.optim.optimizer import Optimizer
-from torch_npu.utils import npu_combine_tensors, get_part_combined_tensor
+from torch_npu.utils import npu_combine_tensors, get_part_combined_tensor, get_aligned_storage_size
 
 
 class NpuFusedOptimizerBase(Optimizer):
@@ -59,8 +59,8 @@ class NpuFusedOptimizerBase(Optimizer):
                 if torch.get_npu_format(p) != torch.get_npu_format(p.grad):
                     p.grad = torch.npu_format_cast(
                         p.grad, torch.get_npu_format(p)).contiguous()
-                param_size = p.storage().size()
-                grad_size = p.grad.storage().size()
+                param_size = get_aligned_storage_size(p)
+                grad_size = get_aligned_storage_size(p.grad)
                 if p.dtype == torch.float32:
                     group_params_size[0] += param_size
                     group_params_list[0].append(p)

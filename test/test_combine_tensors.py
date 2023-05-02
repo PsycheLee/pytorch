@@ -16,7 +16,12 @@
 
 import torch
 import torch_npu
-from torch_npu.utils import npu_combine_tensors, get_part_combined_tensor, is_combined_tensor_valid
+from torch_npu.utils import (
+    npu_combine_tensors,
+    get_part_combined_tensor,
+    is_combined_tensor_valid,
+    get_aligned_storage_size
+)
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.decorator import Dtypes, instantiate_tests
@@ -70,9 +75,9 @@ class TestCombineTensors(TestCase):
         lst = [x, y, z]
         combine_tensor = npu_combine_tensors(lst)
 
-        x_storage_size = torch_npu.get_storage_size(x)
-        y_storage_size = torch_npu.get_storage_size(y)
-        z_storage_size = torch_npu.get_storage_size(z)
+        x_storage_size = get_aligned_storage_size(x)
+        y_storage_size = get_aligned_storage_size(y)
+        z_storage_size = get_aligned_storage_size(z)
         combine_tensor_storage_size = torch_npu.get_storage_size(combine_tensor)
 
         # test if combine_tensor is contiguous, and x,y,z are moved into the combine_tensor.
@@ -92,9 +97,9 @@ class TestCombineTensors(TestCase):
         lst = [x, y, z]
         combine_tensor = npu_combine_tensors(lst)
 
-        x_storage_size = torch_npu.get_storage_size(x)
-        y_storage_size = torch_npu.get_storage_size(y)
-        z_storage_size = torch_npu.get_storage_size(z)
+        x_storage_size = get_aligned_storage_size(x)
+        y_storage_size = get_aligned_storage_size(y)
+        z_storage_size = get_aligned_storage_size(z)
         combine_tensor_storage_size = torch_npu.get_storage_size(combine_tensor)
 
         # test if combine_tensor is contiguous, and x,y,z are moved into the combine_tensor.
@@ -105,6 +110,13 @@ class TestCombineTensors(TestCase):
         self.assertEqual(combine_tensor_storage_size, x_storage_size + y_storage_size + z_storage_size)
 
 
+    def get_combine_mask(self, list_of_tensors):
+        list_of_tensors_mask = []
+        for tensor in list_of_tensors:
+            list_of_tensors_mask.append(torch.ones_like(tensor))
+        return npu_combine_tensors(list_of_tensors_mask)
+
+
     @Dtypes(torch.half, torch.float)
     def test_computation(self, dtype, device="npu"):
         x = torch.zeros((2, 2, 2, 2), device=device, dtype=dtype)
@@ -113,6 +125,7 @@ class TestCombineTensors(TestCase):
 
         lst = [x, y, z]
         combine_tensor = npu_combine_tensors(lst)
+        combine_mask = self.get_combine_mask(lst)
 
         combine_tensor += 2
 
@@ -123,8 +136,8 @@ class TestCombineTensors(TestCase):
         for tensor in lst:
             tensor.mul_(2)
 
-        self.assertEqual(236, combine_tensor.sum().long().item())
-        self.assertEqual(combine_tensor.sum().long().item(), (x.sum() + y.sum() + z.sum()).long().item())
+        self.assertEqual(236, (combine_tensor * combine_mask).sum().long().item())
+        self.assertEqual((combine_tensor * combine_mask).sum().long().item(), (x.sum() + y.sum() + z.sum()).long().item())
 
 
     @Dtypes(torch.half, torch.float)
@@ -139,10 +152,13 @@ class TestCombineTensors(TestCase):
         x_storage_size = torch_npu.get_storage_size(x)
         y_storage_size = torch_npu.get_storage_size(y)
         z_storage_size = torch_npu.get_storage_size(z)
+        x_aligned_storage_size = get_aligned_storage_size(x)
+        y_aligned_storage_size = get_aligned_storage_size(y)
+
         part_tensor_x = get_part_combined_tensor(combine_tensor, 0, x_storage_size)
-        part_tensor_y = get_part_combined_tensor(combine_tensor, x_storage_size, y_storage_size)
+        part_tensor_y = get_part_combined_tensor(combine_tensor, x_aligned_storage_size, y_storage_size)
         part_tensor_z = get_part_combined_tensor(
-            combine_tensor, x_storage_size + y_storage_size, z_storage_size)
+            combine_tensor, x_aligned_storage_size + y_aligned_storage_size, z_storage_size)
 
         self.assertEqual(part_tensor_x.reshape_as(x), x)
         self.assertEqual(part_tensor_y.reshape_as(y), y)
