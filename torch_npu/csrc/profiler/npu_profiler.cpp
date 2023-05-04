@@ -155,7 +155,8 @@ static void registerCallback(const std::unordered_set<at::RecordScope> &scopes) 
         auto data_ptr = ctx_ptr->data_;
         data_ptr->process_id = g_pid;
         data_ptr->start_ns = Utils::GetClockMonotonicRawNs();
-        data_ptr->start_thread_id = syscall(SYS_gettid);
+        static thread_local uint64_t tid = syscall(SYS_gettid);
+        data_ptr->start_thread_id = tid;
         data_ptr->sequence_number = fn.seqNr();
         data_ptr->forward_thread_id = fn.forwardThreadId();
         data_ptr->is_async = fn.isAsync();
@@ -186,7 +187,8 @@ static void registerCallback(const std::unordered_set<at::RecordScope> &scopes) 
         TORCH_INTERNAL_ASSERT(npu_profiler_ctx_ptr != nullptr);
         auto data_ptr = npu_profiler_ctx_ptr->data_;
         data_ptr->end_ns = Utils::GetClockMonotonicRawNs();
-        data_ptr->end_thread_id = syscall(SYS_gettid);
+        static thread_local uint64_t tid = syscall(SYS_gettid);
+        data_ptr->end_thread_id = tid;
         std::unique_ptr<torch_npu::toolkit::profiler::OpRangeData> data = std::make_unique<torch_npu::toolkit::profiler::OpRangeData>(
           0, "torch.op_range",
           data_ptr->start_ns, data_ptr->end_ns, data_ptr->sequence_number,
@@ -250,12 +252,13 @@ void reportMarkDataToNpuProfiler(uint32_t category, const std::string &msg, uint
   if (!ProfilerMgr::GetInstance()->ReportEnable()) {
     return;
   }
+  static thread_local uint64_t tid = syscall(SYS_gettid);
   std::unique_ptr<torch_npu::toolkit::profiler::OpMarkData> data = std::make_unique<torch_npu::toolkit::profiler::OpMarkData>(
     0, "torch.op_mark",
     Utils::GetClockMonotonicRawNs(),
     category,
     correlation_id,
-    syscall(SYS_gettid),
+    tid,
     g_pid,
     msg
   );
