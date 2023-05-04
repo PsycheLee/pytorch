@@ -45,11 +45,23 @@ at::Tensor NPUNativeFunctions::one_hot(const at::Tensor& self, int64_t num_class
   outputSize.emplace_back(depth);
   at::Tensor result = OpPreparation::ApplyTensor(
       outputSize,
-      self.options().dtype(at::ScalarType::Int),
+      self.options(),
       self);
   at::Scalar depthCp = depth;
   OpCommand cmd;
-  cmd.Name("OneHot")
+  if (self.scalar_type() == at::kLong) {
+    cmd.Name("OneHot")
+      .Input(self)
+      .Input(depthCp, at::ScalarType::Long, CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
+      .Input(on_value, at::ScalarType::Long)
+      .Input(off_value, at::ScalarType::Long)
+      .Output(result)
+      .Attr("axis", axis)
+      .Run();
+    return result;
+  }
+  if (self.scalar_type() == at::kInt) {
+    cmd.Name("OneHot")
       .Input(self)
       .Input(depthCp, at::ScalarType::Int, CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
       .Input(on_value, at::ScalarType::Int)
@@ -57,7 +69,8 @@ at::Tensor NPUNativeFunctions::one_hot(const at::Tensor& self, int64_t num_class
       .Output(result)
       .Attr("axis", axis)
       .Run();
-  return result;
+    return result;
+  }
 }
 } // namespace native
 } // namespace at_npu
