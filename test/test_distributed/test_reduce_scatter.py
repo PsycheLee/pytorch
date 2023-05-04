@@ -45,7 +45,7 @@ class HcclReduceScatterTest(TestCase):
         pg.barrier()
 
     @classmethod
-    def _test_reduce_scatter_base(cls, rank, input_list, world_size, init_pg, c2p):
+    def _test_reduce_scatter_tensor(cls, rank, input_list, world_size, init_pg, c2p):
         pg = init_pg(rank, world_size)
         input_list_npu = [input.npu() for input in input_list]
         input_tensor = torch.cat(input_list_npu)
@@ -54,7 +54,7 @@ class HcclReduceScatterTest(TestCase):
         c2p.put((rank, output.cpu()))
         pg.barrier()
 
-@classmethod
+    @classmethod
     def _test_reduce_scatter_base(cls, rank, input_list, world_size, init_pg, c2p):
         pg = init_pg(rank, world_size)
         input_list_npu = [input.npu() for input in input_list]
@@ -83,7 +83,7 @@ class HcclReduceScatterTest(TestCase):
             p.join()
 
     def _construct_excepted_result(self, inputs, world_size, op=dist.all_gather):
-        if not op in [dist.reduce_scatter, dist._reduce_scatter_base]:
+        if not op in [dist.reduce_scatter, dist._reduce_scatter_base, dist.reduce_scatter_tensor]:
             raise ValueError("Unsupported op `{}`" % (str(op)))
         return [input.cpu() * world_size for input in inputs]
 
@@ -123,7 +123,7 @@ class HcclReduceScatterTest(TestCase):
                 for _ in range(world_size):
                     _, input = create_common_tensor(shape, -10, -10)
                     input_list.append(input.cpu())
-                expected = self._construct_excepted_result(input_list, world_size, dist._reduce_scatter_base)
+                expected = self._construct_excepted_result(input_list, world_size, dist.reduce_scatter_tensor)
                 self._test_multiprocess(HcclReduceScatterTest._test_reduce_scatter_tensor,
                                         HcclReduceScatterTest._init_dist_hccl, expected, input_list, world_size)
 
