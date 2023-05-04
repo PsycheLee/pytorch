@@ -29,15 +29,45 @@ using torch::autograd::Function;
 using torch::autograd::AutogradContext;
 using tensor_list = std::vector<at::Tensor>;
 
-tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>> flash_attention_score_infer_shape(
+tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>,
+      c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>> flash_attention_score_infer_shape(
     const at::Tensor& query_layer,
-    const at::Tensor& attention_mask) {
+    c10::optional<at::Tensor>& value_layer) {
+  // 输出的B,S,H
   c10::SmallVector<int64_t, SIZE> attention_score_output_shape = {
-      query_layer.size(0) * query_layer.size(2), query_layer.size(1) * query_layer.size(3)};
+    query_layer.size(0), query_layer.size(2), query_layer.size(1) * query_layer.size(3)};
+  // 输出 B,N,S,H/N
+  c10::SmallVector<int64_t, SIZE> value_output_shape = {
+    query_layer.size(0), query_layer.size(1), query_layer.size(2), query_layer.size(3)};
+  // 输出 B,N,S,S
   c10::SmallVector<int64_t, SIZE> softmax_output_shape = {
-      query_layer.size(0), query_layer.size(1), query_layer.size(2), query_layer.size(2)};
-  return tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>>(
-      attention_score_output_shape, softmax_output_shape);
+    query_layer.size(0), query_layer.size(1), query_layer.size(2), query_layer.size(2)};
+  // 输出 B,N,S,1
+  c10::SmallVector<int64_t, SIZE> softmax_max_shape = {
+    query_layer.size(0), query_layer.size(1), query_layer.size(2), 1};
+  // 输出 B,N,S,H/N
+  c10::SmallVector<int64_t, SIZE> softmax_sum_shape = {
+    query_layer.size(0), query_layer.size(1), query_layer.size(2), query_layer.size(3)};
+
+  if (value_layer.defined()) {
+    if (query_layer.size(0) == 0) { // 非flash只输出一个softmax out
+      return tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>,
+      c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>>(
+        attention_score_output_shape, {}, softmax_output_shape, {}, {});
+    }
+    return tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>,
+      c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>>(
+        attention_score_output_shape, {}, {}, softmax_max_shape, softmax_sum_shape);
+  } else {
+    if (query_layer.size(0) == 0) { // 非flash只输出一个softmax out
+      return tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>,
+      c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>>(
+        attention_score_output_shape, value_output_shape, softmax_output_shape, {}, {});
+    }
+    return tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>,
+      c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>>(
+        attention_score_output_shape, value_output_shape, {}, softmax_max_shape, softmax_sum_shape);
+  }
 }
 
 at::Tensor dropout_gen_mask_v3(const at::Tensor& self, const at::Scalar& prob) {
@@ -63,51 +93,81 @@ at::Tensor dropout_gen_mask_v3(const at::Tensor& self, const at::Scalar& prob) {
 tuple<at::Tensor&, at::Tensor&> npu_flash_attention_score_impl(
     const at::Tensor& query_layer,
     const at::Tensor& key_layer,
-    const at::Tensor& ln_x,
-    const at::Tensor& kernel_value,
-    c10::optional<at::Tensor>& bias,
-    c10::optional<at::Tensor>& mask,
-    c10::optional<at::Tensor>& padding_mask_1,
-    c10::optional<at::Tensor>& padding_mask_2,
+    c10::optional<at::Tensor>& value_layer_opt,
+    c10::optional<at::Tensor>& ln_x_opt,
+    c10::optional<at::Tensor>& kernel_value_opt,
+    c10::optional<at::Tensor>& bias_opt,
+    c10::optional<at::Tensor>& mask_opt,
+    c10::optional<at::Tensor>& padding_mask_1_opt,
+    c10::optional<at::Tensor>& padding_mask_2_opt,
     const at::Scalar& scale,
     double keep_prob,
     bool query_transpose,
     bool key_transpose,
+    bool value_transpose
+    bool mm_score_transpose_a,
     bool mm_score_transpose_b,
-    bool mm_score_transpose_b,
-    int[] axes,
-    bool[] optional_output_flag) {
+    at::IntArrayRef axes,
+    bool optional_output_flag[5]) {
   OpCommand cmd;
   cmd.Name("FlashAttentionScore")
-      .Input(query_layer)
-      .Input(key_layer)
-      .Input(ln_x)
-      .Input(kernel_value)
-      if (bias.defined()) {
-        cmd.Input(bias);
-      }
-      if (mask.defined()) {
-        cmd.Input(mask);
-      }
-      if (padding_mask_1.defined()) {
-        cmd.Input(padding_mask_1);
-      }
-      if (padding_mask_2.defined()) {
-        cmd.Input(padding_mask_2);
-      }
-      .Input(scale, at::kHalf)
-      .Input(mask)
-      .Output(attention_score)
-      .Output(softmax_output)
-      .Attr("keep_prob", (float)keep_prob)
-      .Attr("query_transpose", query_transpose)
-      .Attr("key_transpose", key_transpose)
-      .Attr("mm_transpose_b", bmm_score_transpose_a)
-      .Attr("mm_transpose_b", bmm_score_transpose_b)
-      .Attr("axes", axes)
-      .Attr("optional_output_flag", optional_output_flag)
-      .Run();
-  return std::tie(attention_score, softmax_output);
+     .Input(query_layer)
+     .Input(key_layer);
+  if (value_layer_opt.defined()) {
+    cmd.Input(value_layer_opt)
+       .Attr("value_transpose", key_transpose);
+  } else {
+    cmd.Input(ln_x_opt)
+       .Input(kernel_value_opt)
+       .Attr("mm_transpose_a", mm_score_transpose_a)
+       .Attr("mm_transpose_b", mm_score_transpose_b);
+  }
+
+  if (bias_opt.defined()) {
+    cmd.Input(bias_opt);
+  }
+  if (mask_opt.defined()) {
+    cmd.Input(mask_opt);
+  }
+  if (padding_mask_1_opt.defined()) {
+    cmd.Input(padding_mask_1_opt);
+  }
+  if (padding_mask_2_opt.defined()) {
+    cmd.Input(padding_mask_2_opt);
+  }
+  cmd.Input(scale, at::kHalf)
+    .Attr("keep_prob", (float)keep_prob)
+    .Attr("query_transpose", query_transpose)
+    .Attr("key_transpose", key_transpose)
+    .Attr("axes", axes)
+    .Attr("optional_output_flag", optional_output_flag);
+
+
+  if () {
+    cmd.Output(attention_score)
+       .Output(softmax_output)
+       .Run();
+    return std::tie(attention_score, softmax_output);
+  } else if () {
+    cmd.Output(attention_score)
+       .Output(softmax_max)
+       .Output(softmax_sum)
+       .Run();
+    return std::tie(attention_score, softmax_max, softmax_sum);
+  } else if () {
+    cmd.Output(attention_score)
+       .Output(softmax_output)
+       .Output(value_out)
+       .Run();
+    return std::tie(attention_score, value_out, softmax_output);
+  } else {
+    cmd.Output(attention_score)
+       .Output(softmax_max)
+       .Output(softmax_sum)
+       .Output(value_out)
+       .Run();
+    return std::tie(attention_score, value_out, softmax_max, softmax_sum);
+  }
 }
 
 tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_flash_attention_score_backward(
@@ -160,8 +220,9 @@ public:
   static tensor_list forward(AutogradContext *ctx,
     const at::Tensor& query_layer,
     const at::Tensor& key_layer,
-    const at::Tensor& ln_x,
-    const at::Tensor& kernel_value,
+    c10::optional<at::Tensor>& value_layer_opt,
+    c10::optional<at::Tensor>& ln_x_opt,
+    c10::optional<at::Tensor>& kernel_value_opt,
     c10::optional<at::Tensor>& bias_opt,
     c10::optional<at::Tensor>& mask_opt,
     c10::optional<at::Tensor>& padding_mask_1_opt,
@@ -170,21 +231,45 @@ public:
     double keep_prob,
     bool query_transpose,
     bool key_transpose,
+    bool value_transpose
+    bool mm_score_transpose_a,
     bool mm_score_transpose_b,
-    bool mm_score_transpose_b,
-    int[] axes) {
+    at::IntArrayRef axes) {
+    const at::Tensor& value_layer = c10::value_or_else(value_layer_opt, [] {return at::Tensor();});
+    const at::Tensor& ln_x = c10::value_or_else(ln_x_opt, [] {return at::Tensor();});
+    const at::Tensor& kernel_value = c10::value_or_else(kernel_value_opt, [] {return at::Tensor();});
     const at::Tensor& bias = c10::value_or_else(bias_opt, [] {return at::Tensor();});
-    const at::Tensor& mask = c10::value_or_else(mask_opt, [] {return at::Tensor();});
     const at::Tensor& padding_mask_1 = c10::value_or_else(padding_mask_1_opt, [] {return at::Tensor();});
     const at::Tensor& padding_mask_2 = c10::value_or_else(padding_mask_2_opt, [] {return at::Tensor();});
+    const at::Tensor& mask = c10::value_or_else(mask_opt, [] {return at::Tensor();});
+    bool optional_out_flag[5] = {0};
 
-    auto outputSizes = flash_attention_score_infer_shape(query_layer, mask); // 需要根据shape计算那些输出，应该是三个
+    auto outputSizes = flash_attention_score_infer_shape(query_layer, value_layer); // 需要根据shape计算那些输出，应该是三个
+    optional_out_flag[0] = true;
     at::Tensor attention_score = OpPreparation::ApplyTensor(query_layer, std::get<0>(outputSizes));
-    at::Tensor softmax_output = OpPreparation::ApplyTensor(query_layer, std::get<1>(outputSizes));
+    at::Tensor value_out;
+    at::Tensor softmax_max;
+    at::Tensor softmax_sum;
+    at::Tensor softmax_output;
+
+    if (!outputSizes[1].isempty()) {
+      value_out = OpPreparation::ApplyTensor(query_layer, std::get<1>(outputSizes));
+      optional_out_flag[1] = true;
+    }
+    if (!outputSizes[2].isempty()) {
+      softmax_output = OpPreparation::ApplyTensor(query_layer, std::get<2>(outputSizes));
+      optional_out_flag[2] = true;
+    } else {
+      softmax_max = OpPreparation::ApplyTensor(query_layer, std::get<3>(outputSizes));
+      optional_out_flag[3] = true;
+      softmax_sum = OpPreparation::ApplyTensor(query_layer, std::get<4>(outputSizes));
+      optional_out_flag[4] = true;
+    }
 
     npu_flash_attention_score_impl(
-      query_layer, key_layer, ln_x, kernel_value, bias, mask, padding_mask_1, padding_mask_2, scale,
-      keep_prob, query_transpose, key_transpose, mm_score_transpose_b, mm_score_transpose_b, axes, optional_out_flag);
+      query_layer, key_layer, value_layer, ln_x, kernel_value, bias, mask, padding_mask_1, padding_mask_2, scale,
+      keep_prob, query_transpose, key_transpose, value_transpose, mm_score_transpose_a, mm_score_transpose_b, axes,
+      optional_out_flag);
     tensor_list result_list = {attention_score, softmax_output};
     ctx->save_for_backward({softmax_output, query_layer, key_layer, value_layer, drop_mask});
     ctx->saved_data["scale"] = scale;
@@ -233,8 +318,9 @@ public:
 tensor_list NPUNativeFunctions::npu_flash_attention_score(
     const at::Tensor& query_layer,
     const at::Tensor& key_layer,
-    const at::Tensor& ln_x,
-    const at::Tensor& kernel_value,
+    c10::optional<at::Tensor>& value_layer,
+    c10::optional<at::Tensor>& ln_x,
+    c10::optional<at::Tensor>& kernel_value,
     c10::optional<at::Tensor>& bias,
     c10::optional<at::Tensor>& mask,
     c10::optional<at::Tensor>& padding_mask_1,
@@ -243,12 +329,13 @@ tensor_list NPUNativeFunctions::npu_flash_attention_score(
     double keep_prob,
     bool query_transpose,
     bool key_transpose,
+    bool value_transpose,
+    bool mm_score_transpose_a,
     bool mm_score_transpose_b,
-    bool mm_score_transpose_b,
-    int[] axes) {
+    at::IntArrayRef axes) {
   return NPUFlashAttentionScoreFunction::apply(
       query_layer, key_layer, ln_x, kernel_value, bias, mask, padding_mask_1, padding_mask_2, scale,
-      keep_prob, query_transpose, key_transpose, mm_score_transpose_b, mm_score_transpose_b, axes);
+      keep_prob, query_transpose, key_transpose, value_transpose, mm_score_transpose_b, mm_score_transpose_b, axes);
 }
 
 void batch_matmul_impl(const at::Tensor& x1, const at::Tensor& x2, at::Tensor& y, bool adj_x1 = false,
