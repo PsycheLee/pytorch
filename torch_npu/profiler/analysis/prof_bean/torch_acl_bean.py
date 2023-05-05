@@ -1,4 +1,4 @@
-# Copyright (c) 2020, Huawei Technologies.
+# Copyright (c) 2023, Huawei Technologies.
 # All rights reserved.
 #
 # Licensed under the BSD 3-Clause License  (the "License");
@@ -39,7 +39,4 @@ class TorchAclBean:
 
     @property
     def npu_kernel_list(self):
-        result = []
-        for data in self._origin_data.get("npu_kernel_list"):
-            result.append(data.replace("-", "_"))
-        return result
+        return [data.replace("-", "_") for data in self._origin_data.get("npu_kernel_list")]

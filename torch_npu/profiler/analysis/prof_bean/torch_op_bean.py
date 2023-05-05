@@ -1,10 +1,4 @@
-import struct
-from enum import Enum
-
-from ..prof_common_func.constant import Constant
-
-
-# Copyright (c) 2020, Huawei Technologies.
+# Copyright (c) 2023, Huawei Technologies.
 # All rights reserved.
 #
 # Licensed under the BSD 3-Clause License  (the "License");
@@ -18,6 +12,12 @@ from ..prof_common_func.constant import Constant
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+
+import struct
+from enum import Enum
+
+from ..prof_common_func.constant import Constant
+
 
 class TorchOpEnum(Enum):
     START_NS = 0

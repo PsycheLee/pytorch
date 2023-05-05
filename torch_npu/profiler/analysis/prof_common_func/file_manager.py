@@ -1,4 +1,4 @@
-# Copyright (c) 2020, Huawei Technologies.
+# Copyright (c) 2023, Huawei Technologies.
 # All rights reserved.
 #
 # Licensed under the BSD 3-Clause License  (the "License");
@@ -16,6 +16,7 @@
 import csv
 import json
 import os.path
+import shutil
 
 from ..prof_common_func.constant import Constant, print_warn
 
@@ -63,7 +64,6 @@ class FileManager:
     def create_csv_file(cls, profiler_path: str, data: list, file_name: str, headers: list = None) -> None:
         if not data:
             return
-        cls._make_dir_and_remove_file(profiler_path, file_name)
         file_path = os.path.join(profiler_path, Constant.OUTPUT_DIR, file_name)
         try:
             with os.fdopen(os.open(file_path, os.O_WRONLY | os.O_CREAT, Constant.FILE_AUTHORITY), "w",
@@ -79,7 +79,6 @@ class FileManager:
     def create_json_file(cls, profiler_path: str, data: list, file_name: str) -> None:
         if not data:
             return
-        cls._make_dir_and_remove_file(profiler_path, file_name)
         file_path = os.path.join(profiler_path, Constant.OUTPUT_DIR, file_name)
         cls.create_json_file_by_path(file_path, data)
 
@@ -92,17 +91,18 @@ class FileManager:
             raise RuntimeError(f"Can't create file: {output_path}")
 
     @classmethod
-    def _make_dir_and_remove_file(cls, profiler_path: str, file_name: str) -> None:
+    def remove_and_make_output_dir(cls, profiler_path) -> None:
         output_path = os.path.join(profiler_path, Constant.OUTPUT_DIR)
-        if not os.path.exists(output_path):
+        if os.path.isdir(output_path):
             try:
+                shutil.rmtree(output_path)
                 os.makedirs(output_path)
+                os.chmod(output_path, Constant.DIR_AUTHORITY)
             except Exception:
-                raise RuntimeError(f"Can't create directory: {output_path}")
-            os.chmod(output_path, Constant.DIR_AUTHORITY)
-        file_path = os.path.join(output_path, file_name)
-        if os.path.exists(file_path) and os.path.isfile(file_path):
-            try:
-                os.remove(file_path)
-            except Exception:
-                raise RuntimeError(f"Can't remove file: {file_path}")
+                raise RuntimeError(f"Can't delete files in the directory: {output_path}")
+            return
+        try:
+            os.makedirs(output_path)
+        except Exception:
+            raise RuntimeError(f"Can't create directory: {output_path}")
+        os.chmod(output_path, Constant.DIR_AUTHORITY)

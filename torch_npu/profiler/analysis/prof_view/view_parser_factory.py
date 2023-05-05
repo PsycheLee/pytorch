@@ -1,4 +1,4 @@
-# Copyright (c) 2020, Huawei Technologies.
+# Copyright (c) 2023, Huawei Technologies.
 # All rights reserved.
 #
 # Licensed under the BSD 3-Clause License  (the "License");
@@ -14,6 +14,7 @@
 # limitations under the License.
 
 from ..prof_common_func.constant import Constant
+from ..prof_common_func.file_manager import FileManager
 from ..prof_config.view_parser_config import ViewParserConfig
 from ..prof_parse.cann_file_parser import CANNFileParser
 
@@ -27,5 +28,6 @@ class ViewParserFactory:
             for parser in ViewParserConfig.CONFIG_DICT.get(Constant.EXPORT_CHROME_TRACE):
                 parser(profiler_path).generate_view(output_path)
         else:
+            FileManager.remove_and_make_output_dir(profiler_path)
             for parser in ViewParserConfig.CONFIG_DICT.get(Constant.TENSORBOARD_TRACE_HABDLER):
                 parser(profiler_path).generate_view()
