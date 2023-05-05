@@ -231,7 +231,7 @@ public:
     double keep_prob,
     bool query_transpose,
     bool key_transpose,
-    bool value_transpose
+    bool value_transpose,
     bool mm_score_transpose_a,
     bool mm_score_transpose_b,
     at::IntArrayRef axes) {
@@ -271,13 +271,13 @@ public:
       keep_prob, query_transpose, key_transpose, value_transpose, mm_score_transpose_a, mm_score_transpose_b, axes,
       optional_out_flag);
     tensor_list result_list = {attention_score, softmax_output};
-    ctx->save_for_backward({softmax_output, query_layer, key_layer, value_layer, drop_mask});
+    ctx->save_for_backward({softmax_output, query_layer, key_layer, value_layer, drop_mask, padding_mask_1});
     ctx->saved_data["scale"] = scale;
     ctx->saved_data["keep_prob"] = keep_prob;
     ctx->saved_data["query_transpose"] = query_transpose;
     ctx->saved_data["key_transpose"] = key_transpose;
     ctx->saved_data["value_transpose"] = value_transpose;
-    ctx->saved_data["dx_transpose"] = dx_transpose;
+    ctx->saved_data["softmax_axes"] = axes;
     return result_list;
   }
 
@@ -351,7 +351,7 @@ void batch_matmul_impl(const at::Tensor& x1, const at::Tensor& x2, at::Tensor& y
   return;
 }
 
-void softmax_grad_impl(const at::Tensor& softmax, const at::Tensor& grad_softmax, at::Tensor grad_x,
+void softmax_grad_impl(const at::Tensor& softmax, const at::Tensor& grad_softmax, at::Tensor& grad_x,
                        at::IntArrayRef axes) {
   OpCommand cmd;
   cmd.Name("SoftmaxGrad")
@@ -363,27 +363,34 @@ void softmax_grad_impl(const at::Tensor& softmax, const at::Tensor& grad_softmax
   return;
 }
 
-std::tuple<at::tensor, at::tensor, at::tensor> NPUNativeFunctions::npu_flash_attention_score_grad(
+std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_flash_attention_score_grad(
     const at::Tensor& key,
     const at::Tensor& value,
     const at::Tensor& dx,
     const at::Tensor& query,
-    const c10::optional<at::Tensor>& drop_mask,
     const at::Tensor& aten_mask,
-    const at::Tensor& softmax_max,
-    const at::Tensor& softmax_sum,
+    const c10::optional<at::Tensor>& drop_mask,
+    const c10::optional<at::Tensor>& softmax_max,
+    const c10::optional<at::Tensor>& softmax_sum,
+    const c10::optional<at::Tensor>& softmax_res_ex,
     const at::Scalar& scale,
     at::IntArrayRef softmax_axes,
-    float keep_prob = 1.0) {
-  // softmax_res 计算流
-  c10::SmallVector<int64_t, SIZE> output0_size = {query.size(0), query.size(1), query.size(2), key.size(2)};
-  at::Tensor bmm_qk = OpPreparation::ApplyTensor(query, output0_size);
-  batch_matmul_impl(query, key, bmm_qk, false, true);
-  at::Tensor mul0_res = at::mul(bmm_qk, scale);
-  at::Tensor add_res = at::add(mul0_res, aten_mask);
-  at::Tensor sub_res = at::sub(add_res, softmax_max);
-  at::Tensor exp_res = at::exp(sub_res);
-  at::Tensor softmax_res = at::div(exp_res, softmax_sum);
+    float keep_prob,
+    bool query_transpose,
+    bool key_transpose,
+    bool value_transpose) {
+  at::Tensor& softmax_res = c10::value_or_else(softmax_res_ex, [] {return at::Tensor();});
+  if (!softmax_res.defined()) {
+    // softmax_res 计算流
+    c10::SmallVector<int64_t, SIZE> output0_size = {query.size(0), query.size(1), query.size(2), key.size(2)};
+    at::Tensor bmm_qk = OpPreparation::ApplyTensor(query, output0_size);
+    batch_matmul_impl(query, key, bmm_qk, false, true);
+    at::Tensor mul0_res = at::mul(bmm_qk, scale);
+    at::Tensor add_res = at::add(mul0_res, aten_mask);
+    at::Tensor sub_res = at::sub(add_res, softmax_max);
+    at::Tensor exp_res = at::exp(sub_res);
+    at::Tensor softmax_res = at::div(exp_res, softmax_sum);
+  }
   // dv 计算流
   at::Tensor& mask = c10::value_or_else(drop_mask, [] {return at::Tensor();});
   if (mask.defined()) {
