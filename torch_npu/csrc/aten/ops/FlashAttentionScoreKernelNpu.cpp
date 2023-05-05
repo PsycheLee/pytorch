@@ -90,7 +90,7 @@ at::Tensor dropout_gen_mask_v3(const at::Tensor& self, const at::Scalar& prob) {
   return mask;
 }
 
-tuple<at::Tensor&, at::Tensor&> npu_flash_attention_score_impl(
+vector<at::Tensor&> npu_flash_attention_score_impl(
     const at::Tensor& query_layer,
     const at::Tensor& key_layer,
     c10::optional<at::Tensor>& value_layer_opt,
@@ -141,7 +141,6 @@ tuple<at::Tensor&, at::Tensor&> npu_flash_attention_score_impl(
     .Attr("key_transpose", key_transpose)
     .Attr("axes", axes)
     .Attr("optional_output_flag", optional_output_flag);
-
 
   if () {
     cmd.Output(attention_score)
@@ -266,11 +265,10 @@ public:
       optional_out_flag[4] = true;
     }
 
-    npu_flash_attention_score_impl(
+    tensor_list result_list = npu_flash_attention_score_impl(
       query_layer, key_layer, value_layer, ln_x, kernel_value, bias, mask, padding_mask_1, padding_mask_2, scale,
       keep_prob, query_transpose, key_transpose, value_transpose, mm_score_transpose_a, mm_score_transpose_b, axes,
       optional_out_flag);
-    tensor_list result_list = {attention_score, softmax_output};
     ctx->save_for_backward({softmax_output, query_layer, key_layer, value_layer, drop_mask, padding_mask_1});
     ctx->saved_data["scale"] = scale;
     ctx->saved_data["keep_prob"] = keep_prob;
