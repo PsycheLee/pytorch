@@ -94,7 +94,7 @@ __all__ = [
     "all_reduce_coalesced", "reduce", "all_gather", "all_gather_coalesced", "gather", "scatter",
     "reduce_scatter", "all_to_all_single", "all_to_all", "barrier", "new_group", "ProcessGroupHCCL",
     "_get_default_group", "_get_global_rank", "all_gather_object", "all_gather_togather",
-    "_reduce_scatter_base", "_all_gather_base"
+    "_reduce_scatter_base", "_all_gather_base", "reduce_scatter_tensor"
 ]
 
 
