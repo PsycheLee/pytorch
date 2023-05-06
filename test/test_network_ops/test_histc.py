@@ -21,11 +21,11 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 class TestHistc(TestCase):
 
-    def supported_op_exec(x, bins, fmin, fmax):
+    def supported_op_exec(self, x, bins, fmin, fmax):
         y = torch.histc(x, bins, fmin, fmax)
         return y.detach()
 
-    def custom_op_exec(x, bins, fmin, fmax):
+    def custom_op_exec(self, x, bins, fmin, fmax):
         y = torch_npu.histc(x, bins, fmin, fmax)
         return y.cpu().detach()
     
