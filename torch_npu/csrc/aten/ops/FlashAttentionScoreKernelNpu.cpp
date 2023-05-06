@@ -69,7 +69,7 @@ tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>, c10::Sma
         attention_score_output_shape, value_output_shape, {}, softmax_max_shape, softmax_sum_shape);
   }
 }
-
+#if 0
 vector<at::Tensor&> npu_flash_attention_score_impl(
     at::Tensor& attention_score,
     at::Tensor& value_out,
@@ -153,7 +153,7 @@ vector<at::Tensor&> npu_flash_attention_score_impl(
     return std::tie(attention_score, value_out, softmax_max, softmax_sum);
   }
 }
-
+#endif
 tuple<at::Tensor&, at::Tensor&, at::Tensor&> npu_flash_attention_score_kernel(
     at::Tensor& attention_score,
     at::Tensor& softmax_max,
@@ -395,9 +395,8 @@ vector<at::Tensor&> npu_flash_attention_score_impl_fwd(
                                               scale, keep_prob, query_transpose, key_transpose, value_transpose
                                               axes);
     }
-
 }
-
+#if 0
 tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_flash_attention_score_backward(
     const at::Tensor& grad_output,
     const at::Tensor& softmax_output,
@@ -442,7 +441,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_flash_attentio
                      .permute({0, 2, 1, 3});
   return std::tie(query_dx, key_dw, value_dw);
 }
-
+#endif
 void batch_matmul_impl(const at::Tensor& x1, const at::Tensor& x2, at::Tensor& y, bool adj_x1 = false,
                        bool adj_x2 = false) {
   OpCommand cmd;
@@ -557,7 +556,7 @@ public:
     const at::Tensor& bias = c10::value_or_else(bias_opt, [] {return at::Tensor();});
     const at::Tensor& padding_mask_1 = c10::value_or_else(padding_mask_1_opt, [] {return at::Tensor();});
     const at::Tensor& padding_mask_2 = c10::value_or_else(padding_mask_2_opt, [] {return at::Tensor();});
-    const at::Tensor& mask = c10::value_or_else(mask_opt, [] {return at::Tensor();});
+    const at::Tensor& drop_mask = c10::value_or_else(mask_opt, [] {return at::Tensor();});
     bool optional_out_flag[5] = {0};
 
     auto outputSizes = flash_attention_score_infer_shape(query_layer, value_layer); // 需要根据shape计算那些输出，应该是三个
@@ -582,11 +581,10 @@ public:
       optional_out_flag[4] = true;
     }
 
-    tensor_list result_list = npu_flash_attention_score_impl(
-      attention_score, value_out, softmax_output, softmax_max, softmax_sum,
-      query_layer, key_layer, value_layer, ln_x, kernel_value, bias, mask, padding_mask_1, padding_mask_2, scale,
-      keep_prob, query_transpose, key_transpose, value_transpose, mm_score_transpose_a, mm_score_transpose_b, axes,
-      optional_out_flag);
+    tensor_list result_list = npu_flash_attention_score_impl_fwd(
+      attention_score, softmax_output, softmax_max, softmax_sum,
+      query_layer, key_layer, value_layer, drop_mask, padding_mask_1, scale,
+      keep_prob, query_transpose, key_transpose, value_transpose, axes);
     ctx->save_for_backward({softmax_output, query_layer, key_layer, value_layer, drop_mask, padding_mask_1});
     ctx->saved_data["scale"] = scale;
     ctx->saved_data["keep_prob"] = keep_prob;
