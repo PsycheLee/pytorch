@@ -55,12 +55,12 @@ class HcclReduceScatterTest(TestCase):
         pg.barrier()
 
     @classmethod
-    def test_reduce_scatter_tensor(cls, rank, input_list, world_size, init_pg, c2p):
+    def _test_reduce_scatter_tensor(cls, rank, input_list, world_size, init_pg, c2p):
         pg = init_pg(rank, world_size)
         input_list_npu = [input_tensor.npu() for input_tensor in input_list]
         input_tensor = torch.cat(input_list_npu)
         output = torch.empty_like(input_list_npu[rank])
-        pg._reduce_scatter_base(output, input_tensor)
+        pg.reduce_scatter_tensor(output, input_tensor)
         c2p.put((rank, output.cpu()))
         pg.barrier()
 
@@ -138,10 +138,10 @@ class HcclReduceScatterTest(TestCase):
                     shape[1] = 0
                 input_list = []
                 for _ in range(world_size):
-                    _, input = create_common_tensor(shape, -10, -10)
-                    input_list.append(input.cpu())
+                    _, input_tensor = create_common_tensor(shape, -10, -10)
+                    input_list.append(input_tensor.cpu())
                 expected = self._construct_excepted_result(input_list, world_size, dist.reduce_scatter_tensor)
-                self._test_multiprocess(HcclReduceScatterTest._test_reduce_scatter_base,
+                self._test_multiprocess(HcclReduceScatterTest._test_reduce_scatter_tensor,
                                         HcclReduceScatterTest._init_dist_hccl, expected, input_list, world_size)
 
 
