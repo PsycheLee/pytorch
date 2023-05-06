@@ -18,22 +18,26 @@
 
 namespace at_npu {
 namespace native {
-at::Tensor NPUNativeFunctions::histc(const at::Tensor& x, int64_t bins, float min, float max) {
-  TORCH_CHECK(x.dtype() == at::kInt || x.dtype() == at::kFloat || x.dtype() == at::kHalf, 
-              "histc input only supported Int32, Float16, Float32, but got", x.dtype());
+at::Tensor NPUNativeFunctions::histc(const at::Tensor& self, int64_t bins, const c10::Scalar &min, const c10::Scalar &max) {
+  TORCH_CHECK(self.dtype() == at::kInt || self.dtype() == at::kFloat || self.dtype() == at::kHalf, 
+              "histc input only supported Int32, Float16, Float32, but got", self.dtype());
 
-  at::Tensor y = OpPreparation::ApplyTensor({bins}, x.options().dtype(at::kInt), x);
+  bool isFp = true;
+  if (self.dtype() == at::kInt) {
+    isFp = false;
+  }
+  at::Tensor result = OpPreparation::ApplyTensor({bins}, self.options().dtype(isFp ? at::kFloat : at::kInt), self);
 
   OpCommand cmd;
   cmd.Name("Histogram")
-      .Input(x)
-      .Output(y)
+      .Input(self)
+      .Output(result)
       .Attr("bins", bins)
-      .Attr("min", min)
-      .Attr("max", max)
+      .Attr("min", min.toFloat())
+      .Attr("max", max.toFloat())
       .Run();
 
-  return y;
+  return result;
 }
 }  // namespace native
 }  // namespace at_npu
