@@ -581,10 +581,11 @@ public:
       optional_out_flag[4] = true;
     }
 
-    tensor_list result_list = npu_flash_attention_score_impl_fwd(
-      attention_score, softmax_output, softmax_max, softmax_sum,
-      query_layer, key_layer, value_layer, drop_mask, padding_mask_1, scale,
-      keep_prob, query_transpose, key_transpose, value_transpose, axes);
+    tensor_list result_list = npu_flash_attention_score_impl(
+      attention_score, value_out, softmax_output, softmax_max, softmax_sum,
+      query_layer, key_layer, value_layer, ln_x, kernel_value, bias, mask, padding_mask_1, padding_mask_2, scale,
+      keep_prob, query_transpose, key_transpose, value_transpose, mm_score_transpose_a, mm_score_transpose_b, axes,
+      optional_out_flag);
     ctx->save_for_backward({softmax_output, query_layer, key_layer, value_layer, drop_mask, padding_mask_1});
     ctx->saved_data["scale"] = scale;
     ctx->saved_data["keep_prob"] = keep_prob;
@@ -602,16 +603,18 @@ public:
     auto query_transpose = ctx->saved_data["query_transpose"].toBool();
     auto key_transpose = ctx->saved_data["key_transpose"].toBool();
     auto value_transpose = ctx->saved_data["value_transpose"].toBool();
-    auto dx_transpose = ctx->saved_data["dx_transpose"].toBool();
     auto saved = ctx->get_saved_variables();
-    auto softmax_output = saved[0];
-    auto query_layer = saved[1];
-    auto key_layer = saved[2];
-    auto value_layer = saved[3];
+    auto softmax_res_ex = saved[0];
+    auto query = saved[1];
+    auto key = saved[2];
+    auto value = saved[3];
     auto drop_mask = saved[4];
-    tuple<at::Tensor, at::Tensor, at::Tensor> result = NPUNativeFunctions::npu_flash_attention_score_backward(
-        grad_outputs[0], softmax_output, query_layer, key_layer, value_layer, drop_mask, scale,
-        keep_prob, query_transpose, key_transpose, value_transpose, dx_transpose);
+    auto aten_mask = saved[5];
+    auto softmax_max = saved[6];
+    auto softmax_sum = saved[7];
+    tuple<at::Tensor, at::Tensor, at::Tensor> result = NPUNativeFunctions::npu_flash_attention_score_grad(
+        key, value, grad_outputs[0], query, aten_mask, drop_mask, softmax_max,
+        softmax_sum, softmax_res_ex, scale, keep_prob, query_transpose, key_transpose, value_transpose);
     tensor_list output = {
         std::get<0>(result),
         std::get<1>(result),
