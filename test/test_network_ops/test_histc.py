@@ -14,20 +14,18 @@
 
 import numpy as np
 import torch
-import torch.nn.functional as F
 
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
-from torch_npu.testing.common_utils import create_common_tensor
 
 
 class TestHistc(TestCase):
 
-    def supported_op_exec(self, x, bins, fmin, fmax):
+    def supported_op_exec(x, bins, fmin, fmax):
         y = torch.histc(x, bins, fmin, fmax)
         return y.detach()
 
-    def custom_op_exec(self, x, bins, fmin, fmax):
+    def custom_op_exec(x, bins, fmin, fmax):
         y = torch_npu.histc(x, bins, fmin, fmax)
         return y.cpu().detach()
     
@@ -39,7 +37,7 @@ class TestHistc(TestCase):
 
         x = torch.from_numpy(x)
 
-        npu_output = self.custom_op_exec(x.npu(), bins.npu(), fmin.npu(), fmax.npu())
+        npu_output = self.custom_op_exec(x.npu(), bins, fmin, fmax)
         custom_output = self.supported_op_exec(x, bins, fmin, fmax)
         self.assertRtolEqual(custom_output.numpy(), npu_output.numpy())
 
