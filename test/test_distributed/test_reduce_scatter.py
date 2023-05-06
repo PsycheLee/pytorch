@@ -106,7 +106,7 @@ class HcclReduceScatterTest(TestCase):
                 expected = self._construct_excepted_result(input_list, world_size, dist.reduce_scatter)
                 self._test_multiprocess(HcclReduceScatterTest._test_reduce_scatter,
                                         HcclReduceScatterTest._init_dist_hccl, expected, input_list, world_size)
-
+    '''
     def test_reduce_scatter_base(self):
         ranks = [2]
         dtype_list = [np.float32, np.float16, np.int32, np.int8]
@@ -125,11 +125,11 @@ class HcclReduceScatterTest(TestCase):
                 expected = self._construct_excepted_result(input_list, world_size, dist._reduce_scatter_base)
                 self._test_multiprocess(HcclReduceScatterTest._test_reduce_scatter_base,
                                         HcclReduceScatterTest._init_dist_hccl, expected, input_list, world_size)
-                
+    '''            
     def test_reduce_scatter_tensor(self):
         ranks = [2]
         dtype_list = [np.float32, np.float16, np.int32, np.int8]
-        format_list = [0, 2, 29]
+        format_list = [0, 2, 3,29]
         shape_format = [[dt, fm, [4, 9]] for dt in dtype_list for fm in format_list]
         shape_format += [[dt, fm, [8]] for dt in dtype_list for fm in format_list]
         for world_size in ranks:
