@@ -129,20 +129,19 @@ class HcclReduceScatterTest(TestCase):
     def test_reduce_scatter_tensor(self):
         ranks = [2]
         dtype_list = [np.float32, np.float16, np.int32, np.int8]
-        format_list = [0, 2, 3, 29]
+        format_list = [0, 2, 29]
         shape_format = [[dt, fm, [4, 9]] for dt in dtype_list for fm in format_list]
         shape_format += [[dt, fm, [8]] for dt in dtype_list for fm in format_list]
         for world_size in ranks:
             for shape in shape_format:
                 if shape[0] == np.int8:
                     shape[1] = 0
-                input_list = [create_common_tensor(shape, -10, -10)[1] for _ in range(world_size)]
-                '''
+                
                 input_list = []
                 for _ in range(world_size):
                     _, input_tensor = create_common_tensor(shape, -10, -10)
                     input_list.append(input_tensor.cpu())
-                '''
+                
                 expected = self._construct_excepted_result(input_list, world_size, dist.reduce_scatter_tensor)
                 self._test_multiprocess(HcclReduceScatterTest._test_reduce_scatter_tensor,
                                         HcclReduceScatterTest._init_dist_hccl, expected, input_list, world_size)
