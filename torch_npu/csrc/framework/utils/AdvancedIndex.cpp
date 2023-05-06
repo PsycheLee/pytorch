@@ -223,5 +223,57 @@ std::vector<at::Tensor> AdvanceIndex::npu_expand_tensors(
   return result;
 }
 
+std::vector<at::Tensor> AdvanceIndex::npu_broadcast_tensors(std::vector<at::Tensor> to_broadcast) {
+  // broadcast a list of Tensors
+  bool first = true;
+  std::vector<int64_t> sizes;
+  for (size_t i = 0; i < to_broadcast.size(); ++i) {
+    if (!to_broadcast[i].defined()) {
+      continue;
+    } else if (first) {
+      sizes = to_broadcast[i].sizes().vec();
+      first = false;
+    } else {
+      sizes = at::infer_size(sizes, to_broadcast[i].sizes());
+    }
+  }
+
+  std::vector<at::Tensor> result(to_broadcast.size());
+  for (size_t i = 0; i < to_broadcast.size(); ++i) {
+    if (!to_broadcast[i].defined()) {
+      continue;
+    } else if (to_broadcast[i].sizes().equals(sizes)) {
+      result[i] = to_broadcast[i];
+    } else {
+      result[i] = NPUNativeFunctions::npu_broadcast(to_broadcast[i], sizes);
+    }
+  }
+  return result;
+}
+
+int AdvanceIndex::get_index_flag(at::SmallVector<int64_t, N> masks) {
+  /**
+   * indices_flag: 0, 1, 2
+   * 0 -- dim 0 and contiguous, e.g. masks: [1, 1, 1]
+   * 1 -- not dim 0 and contiguous, e.g. masks: [0, 1, 1, 1] or [0, 0, 1]
+   * 2 -- not contiguous, e.g. masks: [0, 1, 1, 0, 1] or [1, 1, 0, 1]
+   */
+  int indices_flag = 0;
+  bool is_1_in_masks = false;
+  for (int i = 0; i < masks.size(); i++) {
+    if (masks[i] == 1) {
+      is_1_in_masks = true;
+    } else {
+      if (is_1_in_masks == 1) {
+        indices_flag = 2;
+        break;
+      } else {
+        indices_flag = 1;
+      }
+    }
+  }
+  return indices_flag;
+}
+
 } // namespace native
 } // namespace at_npu

@@ -112,7 +112,94 @@ at::Tensor& index_out_nocheck_npu(
   return result;
 }
 
-at::Tensor index_high_dims(const at::Tensor& self, std::vector<at::Tensor> indices) {
+at::Tensor index_flag_0(
+    const at::Tensor& self,
+    const at::IntArrayRef masks,
+    const at::TensorList& indices) {
+  bool is_aicore = check_index_aicore(self, indices, masks);
+
+  bool is_casted = is_aicore && (self.scalar_type() == at::kByte || self.scalar_type() == at::kBool);
+  at::Tensor self_data = is_casted ? NPUNativeFunctions::npu_dtype_cast(self, at::kInt) : self;
+
+  auto output_size = index_npu_output_size(self_data, indices);
+  auto result = OpPreparation::ApplyTensorWithFormat(self_data, output_size, ACL_FORMAT_ND);
+
+  // calculate the output result of the NPU
+  index_out_nocheck_npu(self_data, masks, indices, result, is_aicore);
+
+  if (is_casted) {
+    result = NPUNativeFunctions::npu_dtype_cast(result, self.scalar_type());
+  }
+
+  return result;
+}
+
+at::Tensor index_flag_2(
+    const at::Tensor& self,
+    const at::IntArrayRef masks,
+    const at::TensorList& indices) {
+  // After transpose, masks are always all 1, and its length is all_defined_indices.size().
+  int index_num = indices.size();
+  at::SmallVector<int64_t, N> masks_trans(index_num, 1);
+
+  // Construct perm of transpose before index.
+  at::SmallVector<int64_t, N> perm_0 = {};
+  at::SmallVector<int64_t, N> perm_1 = {};
+  for (int i = 0; i < masks.size(); i++) {
+    if (masks[i] == 0) {
+      perm_0.emplace_back(i);
+    } else {
+      perm_1.emplace_back(i);
+    }
+  }
+  perm_1.insert(perm_1.end(), perm_0.begin(), perm_0.end());
+  int supplement_iter = self.dim() - perm_1.size();
+  int perm_1_size = perm_1.size();
+  if (perm_1.size() < self.dim()) {
+    for (int i = 0; i < supplement_iter; i++) {
+      perm_1.emplace_back(perm_1_size + i);
+    }
+  }
+
+  at::Tensor self_trans = NPUNativeFunctions::npu_transpose(self, perm_1, true);
+
+  return index_flag_0(self_trans, masks_trans, indices);
+}
+
+at::Tensor index_flag_1(
+    const at::Tensor& self,
+    const at::IntArrayRef masks,
+    const at::TensorList& indices) {
+  at::Tensor result = index_flag_2(self, masks, indices);
+
+  // Calculate the number of 0 in flag1's masks.
+  int masks_len = masks.size();
+  int num_0_in_masks = 0;
+  for (int i = 0; i < masks_len; i++) {
+    if (masks[i] == 0) {
+      num_0_in_masks++;
+    } else {
+      break;
+    }
+  }
+  int out_dim = result.dim();
+  int out_dim_under_masks = out_dim - (self.dim() - masks_len);
+  // Construct perm of transpose after index.
+  at::SmallVector<int64_t, N> perm_flag1 = {};
+  for (int i = out_dim_under_masks - num_0_in_masks; i < out_dim_under_masks; i++) {
+    perm_flag1.emplace_back(i);
+  }
+  for (int i = 0; i < out_dim_under_masks - num_0_in_masks; i++) {
+    perm_flag1.emplace_back(i);
+  }
+  for (int i = out_dim_under_masks; i < out_dim; i++) {
+    perm_flag1.emplace_back(i);
+  }
+  result = NPUNativeFunctions::npu_transpose(result, perm_flag1, true);
+  return result;
+}
+
+at::Tensor index_impl(const at::Tensor& self, std::vector<at::Tensor> indices) {
   // masks corresponds to indices. 0 indicates undefined tensor.
   at::SmallVector<int64_t, N> masks;
   std::vector<at::Tensor> all_defined_indices;
@@ -139,26 +226,20 @@ at::Tensor index_high_dims(const at::Tensor& self, std::vector<at::Tensor> indic
 
   at::Tensor self_nd = NPUNativeFunctions::npu_format_cast(self, ACL_FORMAT_ND);
 
-  bool is_aicore = check_index_aicore(self_nd, all_defined_indices, masks);
-
-  bool is_casted = false;
-  at::Tensor self_data = self_nd;
-  if (is_aicore && (self.scalar_type() == at::kByte || self.scalar_type() == at::kBool)) {
-    is_casted = true;
-    self_data = NPUNativeFunctions::npu_dtype_cast(self_nd, at::kInt);
+  /**
+   * indices_flag: 0, 1, 2
+   * 0 -- dim 0 and contiguous, e.g. masks: [1, 1, 1]
+   * 1 -- not dim 0 and contiguous, e.g. masks: [0, 1, 1, 1] or [0, 0, 1]
+   * 2 -- not contiguous, e.g. masks: [0, 1, 1, 0, 1] or [1, 1, 0, 1]
+   */
+  int index_flag = AdvanceIndex::get_index_flag(masks);
+  if (index_flag == 0) {
+    return index_flag_0(self_nd, masks, all_defined_indices);
+  } else if (index_flag == 1) {
+    return index_flag_1(self_nd, masks, all_defined_indices);
+  } else {
+    return index_flag_2(self_nd, masks, all_defined_indices);
   }
-  auto output_size = index_npu_output_size(self_data, indices);
-  auto result = OpPreparation::ApplyTensorWithFormat(self_data, output_size, ACL_FORMAT_ND);
-
-  // calculate the output result of the NPU
-  index_out_nocheck_npu(self_data, masks, all_defined_indices, result, is_aicore);
-
-  if (is_casted) {
-    auto result_casted = NPUNativeFunctions::npu_dtype_cast(result, self.scalar_type());
-    return result_casted;
-  }
-
-  return result;
 }
 
 at::Tensor NPUNativeFunctions::index(const at::Tensor& self, const torch::List<c10::optional<at::Tensor>>& orig) {
@@ -175,9 +256,10 @@ at::Tensor NPUNativeFunctions::index(const at::Tensor& self, const torch::List<c
 
   at::native::checkIndexTensorTypes(orig);
   auto indices = AdvanceIndex::npu_expand_tensors(self, orig);
+  auto broadcast_indices = AdvanceIndex::npu_broadcast_tensors(indices);
 
   // not to transpose at all scene
-  return index_high_dims(self, indices);
+  return index_impl(self, broadcast_indices);
 }
 
 } // namespace native
