@@ -180,6 +180,49 @@ namespace at_npu
       }
     }
 
+    static bool CheckInplaceTensor(const std::initializer_list<at::Tensor> &src_list, at::Tensor &dst)
+    {
+      bool is_inplace_tensor = false;
+      // check whether dst is contained in src_list
+      for (const auto &src : src_list) {
+        if (dst.is_same(src)) {
+          is_inplace_tensor = true;
+          break;
+        }
+      }
+      return is_inplace_tensor;
+    }
+
+    static void CheckTensorSize(const std::initializer_list<at::Tensor> &src_list, at::Tensor &dst,
+                                c10::IntArrayRef expect_size)
+    {
+      bool is_inplace = CheckInplaceTensor(src_list, dst);
+      // Preserve legacy resizing behavior of out=... arguments
+      if (!dst.sizes().equals(expect_size)) {
+        TORCH_CHECK(!is_inplace, "output with shape ", dst.sizes(), " doesn't match the broadcast shape ",
+                    expect_size);
+        dst.resize_(expect_size);
+      }
+      return;
+    }
+
+    void OpPreparation::CheckTensor(const std::initializer_list<at::Tensor> &src_list, at::Tensor &dst,
+                                    at::ScalarType expect_dtype, c10::IntArrayRef expect_size)
+    {
+      // if need to add memory_overlap_check, call CheckMemory(src_list, {dst});
+      TORCH_CHECK(torch_npu::utils::is_npu(dst), "output with device ", dst.device(),
+                  " doesn't match the desired device NPU");
+      TORCH_CHECK(dst.scalar_type() == expect_dtype, "expected dtype ", expect_dtype, " but got dtype ",
+                  dst.scalar_type());
+      CheckTensorSize(src_list, dst, expect_size);
+    }
+
+    void OpPreparation::CheckTensor(const std::initializer_list<at::Tensor> &src_list, at::Tensor &dst,
+                                    const at::Tensor &expect_tensor)
+    {
+      CheckTensor(src_list, dst, expect_tensor.scalar_type(), expect_tensor.sizes());
+    }
+
     at::Tensor OpPreparation::CastBackToOriFormat(const at::Tensor &tensor)
     {
       auto &tensor_desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
