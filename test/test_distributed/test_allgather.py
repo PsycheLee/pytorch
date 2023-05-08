@@ -32,7 +32,7 @@ class HcclReduceTest(TestCase):
         os.environ['MASTER_PORT'] = '29500'
         os.environ['HCCL_WHITELIST_DISABLE'] = '1'
         torch_npu.npu.set_device(rank)
-        dist.init_process_group(backend='hccl', world_size=world_size, rank=rank)
+        dist.init_process_group(backend='npu:hccl', world_size=world_size, rank=rank)
         return dist
 
     @classmethod
