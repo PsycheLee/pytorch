@@ -25,22 +25,22 @@ using torch::autograd::Function;
 using torch::autograd::AutogradContext;
 using tensor_list = std::vector<at::Tensor>;
 
-bool is_transpose_last_two_dims_v2(const at::Tensor& Tensors) {
-  if (Tensors.dim() < 2) {
+bool is_transpose_last_two_dims_v2(const at::Tensor& tensor) {
+  if (tensor.dim() < 2) {
     return false;
   }
-  auto storage_size = torch_npu::NPUBridge::GetNpuStorageImpl(Tensors)->get_npu_desc().storage_sizes_;
+  auto storage_size = torch_npu::TensorDescHelper::get_tensor_desc(tensor).storage_sizes_;
   int64_t numel = c10::multiply_integers(storage_size);
 
-  int64_t dim1 = Tensors.dim() - 1;
-  int64_t dim2 = Tensors.dim() - 2;
+  int64_t dim1 = tensor.dim() - 1;
+  int64_t dim2 = tensor.dim() - 2;
 
-  int64_t tensor_size = Tensors.storage().nbytes() / Tensors.element_size();
-  auto tensor_desc = torch_npu::NPUBridge::GetNpuStorageImpl(Tensors)->get_npu_desc();
-  if (tensor_desc.base_sizes_.size() == Tensors.dim() &&
-      Tensors.stride(dim2) == 1 && Tensors.stride(dim1) == Tensors.size(dim2) &&
-      Tensors.size(dim1) == tensor_desc.base_sizes_[dim2] &&
-      Tensors.size(dim2) == tensor_desc.base_sizes_[dim1] &&
+  int64_t tensor_size = tensor.storage().nbytes() / tensor.element_size();
+  auto tensor_desc = torch_npu::TensorDescHelper::get_tensor_desc(tensor);
+  if (tensor_desc.base_sizes_.size() == tensor.dim() &&
+      tensor.stride(dim2) == 1 && tensor.stride(dim1) == tensor.size(dim2) &&
+      tensor.size(dim1) == tensor_desc.base_sizes_[dim2] &&
+      tensor.size(dim2) == tensor_desc.base_sizes_[dim1] &&
       tensor_size == numel) {
     return true;
   } else {

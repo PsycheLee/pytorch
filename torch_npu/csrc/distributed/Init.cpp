@@ -36,8 +36,7 @@
 #include "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
 #include "torch_npu/csrc/distributed/Init.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
-
+#include "torch_npu/csrc/framework/StorageDescHelper.h"
 
 namespace {
 

@@ -13,8 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#ifndef __PLUGIN_NATIVE_NPU_COMMON_FORMAT_CAST_HELPER__
-#define __PLUGIN_NATIVE_NPU_COMMON_FORMAT_CAST_HELPER__
+#pragma once
 
 #include <ATen/ATen.h>
 
@@ -39,5 +38,3 @@ private:
 
 } // namespace native
 } // namespace at_npu
-
-#endif // __NATIVE_NPU_COMMON_FORMAT_CAST_HELPER__

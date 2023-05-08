@@ -16,7 +16,6 @@
 
 #include <ATen/ATen.h>
 #include <c10/util/Exception.h>
-
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
@@ -234,7 +233,7 @@ void copy_d2h(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
 
 // the caller should guarantee that the format and dtype are same
 bool can_use_memcpy(at::Tensor& dst, const at::Tensor& src) {
-  if (StorageDescHelper::IsSameDesc(dst, src)) {
+  if (torch_npu::TensorDescHelper::is_same_desc(dst, src)) {
     // Make sure that the metadata are same.
     if (!dst.sizes().equals(src.sizes())) {
       return false;

@@ -14,8 +14,6 @@
 // limitations under the License.
 
 #include "torch_npu/csrc/core/npu/npu_log.h"
-
-#include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/framework/FormatHelper.h"
 
 namespace at_npu
@@ -67,7 +65,7 @@ namespace at_npu
 
     bool FormatHelper::IsPadded(const at::Tensor *tensor)
     {
-      auto format = torch_npu::NPUBridge::GetNpuStorageImplDesc(*tensor).npu_format_;
+      auto format = torch_npu::TensorDescHelper::get_tensor_desc(*tensor).npu_format_;
       return IsPadded(format);
     }
 
@@ -95,7 +93,7 @@ namespace at_npu
 
     char *FormatHelper::GetFormatName(const at::Tensor &tensor)
     {
-      auto format = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor).npu_format_;
+      auto format = torch_npu::TensorDescHelper::get_tensor_desc(tensor).npu_format_;
       return GetFormatName(format);
     }
 
@@ -118,7 +116,7 @@ namespace at_npu
 
     aclFormat FormatHelper::GetFormat(const at::Tensor &tensor)
     {
-      return torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor).npu_format_;
+      return torch_npu::TensorDescHelper::get_tensor_desc(tensor).npu_format_;
     }
 
     bool FormatHelper::IsBaseFormatType(aclFormat format)
@@ -128,11 +126,11 @@ namespace at_npu
 
     bool FormatHelper::IsBaseFormatType(const at::Tensor &tensor)
     {
-      auto format = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor).npu_format_;
+      auto format = torch_npu::TensorDescHelper::get_tensor_desc(tensor).npu_format_;
       return IsBaseFormatType(format);
     }
 
-    FormatShape FormatHelper::GetStorageSizes(const torch_npu::NPUStorageDesc &desc)
+    FormatShape FormatHelper::GetStorageSizes(const torch_npu::NPUTensorDesc &desc)
     {
       auto ori_size = desc.base_sizes_;
       auto format = desc.npu_format_;
@@ -446,7 +444,7 @@ namespace at_npu
     } // namespace
 
     at::Tensor& FormatHelper::unsafe_format_cast(at::Tensor& self, int64_t self_format, int64_t result_format) {
-      torch_npu::NPUStorageDesc &self_desc = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_;
+      torch_npu::NPUTensorDesc &self_desc = torch_npu::TensorDescHelper::get_tensor_desc(self);
       if (self_format == ACL_FORMAT_ND && result_format == ACL_FORMAT_NC1HWC0) {
         self_desc.storage_sizes_ = InferShape4To5(self.sizes());
         self_desc.npu_format_ = ACL_FORMAT_NC1HWC0;

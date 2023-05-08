@@ -27,8 +27,8 @@
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/framework/graph/scalar/ScalarMemoryOps.h"
 #include <third_party/acl/inc/op_proto/array_ops.h>
-#include "torch_npu/csrc/core/NPUBridge.h"
-#include "torch_npu/csrc/core/NPUStorageImpl.h"
+
+
 
 #include <stack>
 
@@ -343,7 +343,7 @@ CombinedInfo GraphExecutor::GetInputCombinedInfo() {
   auto input_storages = NpuGraphContextManager::GetInstance()
                             .GetAllInputStorages(init_device_id_);
   for (size_t index = 0; index < input_storages.size(); ++index) {
-    torch_npu::NpuGraphDesc& graph_desc =
+    torch_npu::NPUGraphDesc& graph_desc =
         torch_npu::NPUBridge::GetNpuStorageImpl(input_storages[index])->get_mutable_npu_graph_desc();
     auto data_node = graph_desc.graph_value.GetDataNode();
     TORCH_CHECK(data_node.has_value(), "Inputs Tensor must have data node");
@@ -375,7 +375,7 @@ CombinedInfo GraphExecutor::GetOutputCombinedInfo() {
   for (auto& output_storage : output_storages) {
     if (GraphUtils::IsTensorWithoutNode(output_storage) ||
         GraphUtils::IsDataTensor(output_storage)) {
-      torch_npu::NpuGraphDesc graph_desc = torch_npu::NPUBridge::GetNpuStorageImpl(output_storage)->get_npu_graph_desc();
+      torch_npu::NPUGraphDesc graph_desc = torch_npu::NPUBridge::GetNpuStorageImpl(output_storage)->get_npu_graph_desc();
       // the tensor of scalar_merge_copy will enter here because is has't node,
       // only the length of the out queue is increased, nothing else.
       if ((output_storage->data() == nullptr) &&
@@ -415,7 +415,7 @@ ge::Tensor GraphExecutor::PrepareInputTensor(
     const c10::StorageImpl* const storage,
     const ge::TensorDesc& desc,
     size_t capacity) {
-  torch_npu::NpuGraphDesc& graph_desc = torch_npu::NPUBridge::GetNpuStorageImpl(const_cast<c10::StorageImpl*>(storage))->get_mutable_npu_graph_desc();
+  torch_npu::NPUGraphDesc& graph_desc = torch_npu::NPUBridge::GetNpuStorageImpl(const_cast<c10::StorageImpl*>(storage))->get_mutable_npu_graph_desc();
   auto device_ptr = storage->data();
   size_t nbytes = capacity;
   auto addr_offset = graph_desc.graph_value.GetScalarMemOffset();
@@ -428,7 +428,7 @@ ge::Tensor GraphExecutor::PrepareInputTensor(
 ge::Tensor GraphExecutor::PrepareOutputTenosr(
     c10::StorageImpl* storage,
     const ge::TensorDesc& desc) {
-  torch_npu::NpuGraphDesc& graph_desc = torch_npu::NPUBridge::GetNpuStorageImpl(storage)->get_mutable_npu_graph_desc();
+  torch_npu::NPUGraphDesc& graph_desc = torch_npu::NPUBridge::GetNpuStorageImpl(storage)->get_mutable_npu_graph_desc();
   TORCH_CHECK(
       graph_desc.graph_value.HashNode(),
       "graph desc in storage must have node");

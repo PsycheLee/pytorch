@@ -20,8 +20,9 @@
 #include <ATen/Tensor.h>
 #include <c10/core/TensorOptions.h>
 #include <torch_npu/csrc/framework/graph/util/NPUGraph.h>
+#include <torch_npu/csrc/core/TensorImplMeta.h>
 #include <third_party/acl/inc/graph/operator.h>
-#include "torch_npu/csrc/core/NPUStorageImpl.h"
+
 
 namespace at_npu {
 namespace native {
@@ -37,7 +38,7 @@ public:
   static ge::Shape GetGeShape(c10::ArrayRef<int64_t> vec);
 
   static ge::TensorDesc InferGeTenosrDesc(
-      const torch_npu::NPUStorageDesc& storage_desc,
+      const torch_npu::NPUTensorDesc& storage_desc,
       const c10::optional<std::string>& real_dtype,
       bool is_op_desc = false);
 

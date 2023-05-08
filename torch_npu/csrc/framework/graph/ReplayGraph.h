@@ -1,5 +1,5 @@
 #include <ATen/ATen.h>
-#include <torch_npu/csrc/core/NPUStorageImpl.h>
+#include <torch_npu/csrc/core/TensorImplMeta.h>
 #include <torch_npu/csrc/framework/graph/execute/GraphExecutor.h>
 
 namespace at_npu {
@@ -7,7 +7,7 @@ namespace native {
 
 struct TensorInfo {
     TensorInfo(const std::vector<int64_t>& size, const std::vector<int64_t>& stride, const int64_t& offset,
-               const caffe2::TypeMeta& type, const torch_npu::NPUStorageDesc& desc):
+               const caffe2::TypeMeta& type, const torch_npu::NPUTensorDesc& desc):
                sizes(size), strides(stride), storage_offset(offset), dtype(type),
                storage_desc(desc) {}
 
@@ -15,13 +15,13 @@ struct TensorInfo {
     std::vector<int64_t> strides;
     int64_t storage_offset = 0;
     caffe2::TypeMeta dtype;
-    torch_npu::NPUStorageDesc storage_desc;
+    torch_npu::NPUTensorDesc storage_desc;
 };
 
 struct AtTensorInfoAndMap {
     std::vector<TensorInfo> at_tensor_info;
     std::vector<int64_t> mapping;
-    std::vector<torch_npu::NpuGraphDesc> graph_desc_info;
+    std::vector<torch_npu::NPUGraphDesc> graph_desc_info;
 };
 
 struct ReplayGraphInfo {
@@ -50,7 +50,7 @@ public:
 private:
     bool retain_inner_output_ = false;
     std::unordered_map<hash_t, ReplayGraphInfo> replay_graph_cache_;
-    int64_t FindMapping(const std::vector<int64_t>& graph_uid, const torch_npu::NpuGraphDesc& desc);
+    int64_t FindMapping(const std::vector<int64_t>& graph_uid, const torch_npu::NPUGraphDesc& desc);
     void BuildReplayGraphInfo(const at::TensorList& tensors, AtTensorInfoAndMap& build_tensor_struct,
                               CombinedInfo& combinedinfo);
     void SetInnerOutput(CombinedInfo& outputcombinedinfo, ReplayGraphInfo& graphinfo);

@@ -19,7 +19,7 @@
 
 #include <ATen/Tensor.h>
 #include <c10/core/TensorImpl.h>
-#include "torch_npu/csrc/core/NPUStorageImpl.h"
+
 
 namespace torch_npu {
 

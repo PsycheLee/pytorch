@@ -15,8 +15,6 @@
 
 #include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
-#include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 
 namespace at_npu {
@@ -32,8 +30,8 @@ public:
     if (can_use_permute(src_desc, perm, sizes)) {
       RECORD_FUNCTION("contiguous_d_Transpose", std::vector<c10::IValue>({src}));
       // Refresh src Tensor to match output self Tensor
-      auto src_desc_stored = torch_npu::NPUBridge::GetNpuStorageImpl(src)->get_npu_desc();
-      auto &src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
+      auto src_desc_stored = torch_npu::TensorDescHelper::get_tensor_desc(src);
+      auto &src_desc = torch_npu::TensorDescHelper::get_tensor_desc(src);
       src_desc.base_sizes_ = sizes;
       src_desc.base_strides_ = StorageDescHelper::ComputeStrideFromShape(
           static_cast<FormatShape>(sizes));

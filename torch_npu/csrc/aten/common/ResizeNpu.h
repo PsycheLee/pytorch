@@ -22,8 +22,6 @@
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/framework/StorageDescHelper.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
-#include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
 #include "torch_npu/csrc/framework/graph/util/GraphUtils.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
@@ -31,24 +29,26 @@
 namespace at_npu {
 namespace native {
 
-static void storage_resize_npu(
-    torch_npu::NPUStorageImpl& storage,
+static void tensorImpl_resize_npu(
+    at::TensorImpl* self,
     ptrdiff_t size,
     c10::IntArrayRef new_size) {
-  if (!storage.resizable()) {
+  auto& storage_ = *(self->storage().unsafeGetStorageImpl());
+  if (!storage_.resizable()) {
     AT_ERROR("Trying to resize storage that is not resizable");
     return;
   }
 
   at::DataPtr new_data;
-  auto storage_desc = torch_npu::NPUBridge::GetNpuStorageImpl(&storage)->npu_desc_;
+  auto storage_desc = torch_npu::TensorDescHelper::get_npu_backend_metadata(
+      self->get_backend_meta())->get_npu_tensor_desc();
   size_t itemsize = storage_desc.data_type_.itemsize();
   if (size != 0) {
-    new_data = storage.allocator()->allocate(size);
+    new_data = storage_.allocator()->allocate(size);
   }
-  at::DataPtr old_data = storage.set_data_ptr(std::move(new_data));
-  ptrdiff_t old_size = storage.nbytes();
-  storage.set_nbytes(size);
+  at::DataPtr old_data = storage_.set_data_ptr(std::move(new_data));
+  ptrdiff_t old_size = storage_.nbytes();
+  storage_.set_nbytes(size);
 
   if (itemsize == 0) {
     AT_ERROR("When resizing, item size of storage cannot be zero.");
@@ -62,17 +62,16 @@ static void storage_resize_npu(
   std::vector<int64_t> resize_shape = {size/itemsize};
   // It is necessary to properly refresh the storage according to sizes and strides,
   // not just new sizes.
-  StorageDescHelper::UpdateDesc(
-      torch_npu::NPUBridge::GetNpuStorageImpl(&storage)->npu_desc_, resize_shape, new_size);
+  torch_npu::TensorDescHelper::update_tensor_desc(self, resize_shape, new_size);
 
   if (old_data != nullptr) {
     ptrdiff_t copy_size = old_size;
-    if (storage.nbytes() < copy_size) {
-      copy_size = storage.nbytes();
+    if (storage_.nbytes() < copy_size) {
+      copy_size = storage_.nbytes();
     }
     if (copy_size > 0) {
       aclError error = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(
-          storage,
+          storage_,
           copy_size,
           old_data.get(),
           copy_size,
@@ -104,8 +103,8 @@ static inline void maybe_resize_storage_npu(
     }
 
     if (new_size_bytes > old_size_bytes) {
-      storage_resize_npu(
-          *torch_npu::NPUBridge::GetNpuStorageImpl(self->storage().unsafeGetStorageImpl()),
+      tensorImpl_resize_npu(
+          self,
           new_size_bytes,
           size);
     }

@@ -30,8 +30,8 @@
 #include "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
 #include "third_party/acl/inc/acl/acl.h"
 #include "third_party/acl/inc/acl/acl_base.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
-#include "torch_npu/csrc/core/NPUStorageImpl.h"
+
+
 #include "torch_npu/csrc/distributed/HcclCompile.h"
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
@@ -81,7 +81,7 @@ std::map <HcclDataType, std::string> kHcclDataTypeToStringMap = {
 };
 
 int64_t physical_numel(at::Tensor& self){
-  auto sizes = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_.storage_sizes_;
+  auto sizes = torch_npu::TensorDescHelper::get_tensor_desc(self).storage_sizes_;
   int64_t n = 1;
   for (auto s : sizes) {
     n *= s;
@@ -91,7 +91,7 @@ int64_t physical_numel(at::Tensor& self){
 
 // use tensor numel when the format is ACL_FORMAT_ND or ACL_FORMAT_NCHW
 uint64_t getNumelForHCCL(at::Tensor& self) {
-    aclFormat format = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_.npu_format_;
+    aclFormat format = torch_npu::TensorDescHelper::get_tensor_desc(self).npu_format_;
     if (format != ACL_FORMAT_ND and format != ACL_FORMAT_NCHW) {
         if (self.storage().data_ptr().get() != self.data_ptr()) {
             TORCH_WARN_ONCE("The storage data_ptr is different from tensor data_ptr."
@@ -506,7 +506,7 @@ std::vector<at::Tensor> cast_to_origin_format(const std::vector<at::Tensor>& inp
     if (at_npu::native::FormatHelper::IsBaseFormatType(tensor)) {
       inputTensors_[index] = tensor;
     } else {
-      auto origin_format = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_.origin_format_;
+      auto origin_format = torch_npu::TensorDescHelper::get_tensor_desc(tensor).origin_format_;
       inputTensors_[index] = at_npu::native::NPUNativeFunctions::npu_format_cast(tensor, origin_format);
     }
     index++;

@@ -19,7 +19,7 @@
 
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
+
 #include "torch_npu/csrc/framework/OpRunner.h"
 
 namespace at_npu {

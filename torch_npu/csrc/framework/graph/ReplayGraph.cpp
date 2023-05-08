@@ -154,7 +154,7 @@ std::vector<at::Tensor> ReplayGraphImpl::Replay(const at::TensorList& inputs, at
 }
 
 int64_t ReplayGraphImpl::FindMapping(const std::vector<int64_t>& graph_uid,
-                                     const torch_npu::NpuGraphDesc& desc) {
+                                     const torch_npu::NPUGraphDesc& desc) {
     int64_t uid = desc.unique_id;
     for (size_t i = 0L; i < graph_uid.size(); i++) {
         if (uid == graph_uid[i]) {
@@ -168,10 +168,10 @@ void ReplayGraphImpl::BuildReplayGraphInfo(const at::TensorList& tensors, AtTens
                                            CombinedInfo& combinedinfo) {
     const auto& unique_ids = combinedinfo.unique_ids;
     for (const auto& tensor : tensors) {
-        torch_npu::NPUStorageDesc& storage_desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
+        torch_npu::NPUTensorDesc& storage_desc = torch_npu::TensorDescHelper::get_tensor_desc(tensor);
         build_tensor_struct.at_tensor_info.emplace_back(TensorInfo(tensor.sizes().vec(),
             tensor.strides().vec(), tensor.storage_offset(), tensor.dtype(), storage_desc));
-        torch_npu::NpuGraphDesc& graph_desc = torch_npu::NPUBridge::
+        torch_npu::NPUGraphDesc& graph_desc = torch_npu::NPUBridge::
                                     GetNpuStorageImpl(tensor)->get_mutable_npu_graph_desc();
         build_tensor_struct.graph_desc_info.emplace_back(graph_desc);
         build_tensor_struct.mapping.emplace_back(FindMapping(unique_ids, graph_desc));
@@ -252,7 +252,7 @@ void ReplayGraphImpl::SetInnerOutput(CombinedInfo& outputcombinedinfo, ReplayGra
 void ReplayGraphImpl::GetInputUniqueId(CombinedInfo& input_infos) {
     auto input_storages = NpuGraphContextManager::GetInstance().GetAllInputStorages(c10_npu::current_device());
     for (const auto& input_storage : input_storages) {
-        torch_npu::NpuGraphDesc& graph_desc =
+        torch_npu::NPUGraphDesc& graph_desc =
                 torch_npu::NPUBridge::GetNpuStorageImpl(input_storage)->get_mutable_npu_graph_desc();
         auto data_node = graph_desc.graph_value.GetDataNode();
         if (data_node.value()->GetOpType() == "Data") {
@@ -269,7 +269,7 @@ void ReplayGraphImpl::GetOutputUniqueId(CombinedInfo& output_infos) {
     for (const auto& output_storage : output_storages) {
         if (!(GraphUtils::IsTensorWithoutNode(output_storage) ||
             GraphUtils::IsDataTensor(output_storage))) {
-                torch_npu::NpuGraphDesc& graph_desc =
+                torch_npu::NPUGraphDesc& graph_desc =
                     torch_npu::NPUBridge::GetNpuStorageImpl(output_storage)->get_mutable_npu_graph_desc();
                 output_infos.unique_ids.emplace_back(graph_desc.unique_id);
             }

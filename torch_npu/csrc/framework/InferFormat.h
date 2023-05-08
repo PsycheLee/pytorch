@@ -20,6 +20,7 @@
 
 #include "torch_npu/csrc/framework/utils/NPUDefinition.h"
 #include "third_party/acl/inc/acl/acl_base.h"
+#include "torch_npu/csrc/framework/StorageDescHelper.h"
 
 namespace at_npu
 {

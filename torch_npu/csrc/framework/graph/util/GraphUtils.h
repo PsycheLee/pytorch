@@ -19,8 +19,8 @@
 #include <ATen/ATen.h>
 #include <c10/core/StorageImpl.h>
 #include <torch_npu/csrc/framework/graph/util/NPUGraph.h>
-#include "torch_npu/csrc/core/NPUStorageImpl.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
+#include <torch_npu/csrc/core/NPUBridge.h>
+
 
 namespace at_npu {
 namespace native {

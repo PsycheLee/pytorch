@@ -15,7 +15,7 @@
 // limitations under the License.
 
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
+#include "torch_npu/csrc/framework/StorageDescHelper.h"
 
 namespace at_npu {
 namespace native {
@@ -38,8 +38,8 @@ int64_t NPUNativeFunctions::npu_change_data_ptr(const at::Tensor& dst, const at:
       (src_scalar_type == at::ScalarType::Half) || (dst_scalar_type == at::ScalarType::Float),
       "Only supports src and dst tensors with dtype float32 or float16, got: ", src_scalar_type);
     
-  auto dst_sizes = torch_npu::NPUBridge::GetNpuStorageImpl(dst)->npu_desc_.storage_sizes_;
-  auto src_sizes = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_.storage_sizes_;
+  auto dst_sizes = torch_npu::TensorDescHelper::get_tensor_desc(dst).storage_sizes_;
+  auto src_sizes = torch_npu::TensorDescHelper::get_tensor_desc(dst).storage_sizes_;
   int64_t dst_storage_size = c10::multiply_integers(dst_sizes);
   int64_t src_storage_size = c10::multiply_integers(src_sizes);
 

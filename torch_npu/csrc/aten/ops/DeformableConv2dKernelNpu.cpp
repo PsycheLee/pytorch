@@ -100,10 +100,10 @@ tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_de
     at::Tensor nhwc_input = NPUNativeFunctions::npu_transpose(ori_input, in_perm, true);
     at::Tensor nhwc_offset = NPUNativeFunctions::npu_transpose(ori_offset, in_perm, true);
 
-    auto& nhwc_deformableOffsetsBackwardInput_desc = torch_npu::NPUBridge::GetNpuStorageImpl(
-        nhwc_deformableOffsetsBackwardInput)->npu_desc_;
-    auto& nhwc_input_desc = torch_npu::NPUBridge::GetNpuStorageImpl(nhwc_input)->npu_desc_;
-    auto& nhwc_offset_desc = torch_npu::NPUBridge::GetNpuStorageImpl(nhwc_offset)->npu_desc_;
+    auto& nhwc_deformableOffsetsBackwardInput_desc = torch_npu::TensorDescHelper::get_tensor_desc(
+        nhwc_deformableOffsetsBackwardInput);
+    auto& nhwc_input_desc = torch_npu::TensorDescHelper::get_tensor_desc(nhwc_input);
+    auto& nhwc_offset_desc = torch_npu::TensorDescHelper::get_tensor_desc(nhwc_offset);
 
     nhwc_deformableOffsetsBackwardInput_desc.npu_format_ = ACL_FORMAT_NHWC;
     nhwc_deformableOffsetsBackwardInput_desc.origin_format_ = ACL_FORMAT_NHWC;
@@ -137,8 +137,8 @@ tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_de
     nhwc_input_desc.origin_format_ = ACL_FORMAT_NCHW;
     nhwc_offset_desc.npu_format_ = ACL_FORMAT_NCHW;
     nhwc_offset_desc.origin_format_ = ACL_FORMAT_NCHW;
-    auto& nhwc_grad_input_desc = torch_npu::NPUBridge::GetNpuStorageImpl(nhwc_grad_input)->npu_desc_;
-    auto& nhwc_grad_offset_desc = torch_npu::NPUBridge::GetNpuStorageImpl(nhwc_grad_offset)->npu_desc_;
+    auto& nhwc_grad_input_desc = torch_npu::TensorDescHelper::get_tensor_desc(nhwc_grad_input);
+    auto& nhwc_grad_offset_desc = torch_npu::TensorDescHelper::get_tensor_desc(nhwc_grad_offset);
     nhwc_grad_input_desc.npu_format_ = ACL_FORMAT_NCHW;
     nhwc_grad_input_desc.origin_format_ = ACL_FORMAT_NCHW;
     nhwc_grad_offset_desc.npu_format_ = ACL_FORMAT_NCHW;
@@ -209,8 +209,8 @@ tuple<at::Tensor, at::Tensor> deformable_conv2d_npu(
     at::Tensor nhwc_input = NPUNativeFunctions::npu_transpose(ori_input, in_perm, true);
     at::Tensor nhwc_offset = NPUNativeFunctions::npu_transpose(ori_offset, in_perm, true);
 
-    auto& nhwc_input_desc = torch_npu::NPUBridge::GetNpuStorageImpl(nhwc_input)->npu_desc_;
-    auto& nhwc_offset_desc = torch_npu::NPUBridge::GetNpuStorageImpl(nhwc_offset)->npu_desc_;
+    auto& nhwc_input_desc = torch_npu::TensorDescHelper::get_tensor_desc(nhwc_input);
+    auto& nhwc_offset_desc = torch_npu::TensorDescHelper::get_tensor_desc(nhwc_offset);
 
     nhwc_input_desc.npu_format_ = ACL_FORMAT_NHWC;
     nhwc_input_desc.origin_format_ = ACL_FORMAT_NHWC;
@@ -239,8 +239,8 @@ tuple<at::Tensor, at::Tensor> deformable_conv2d_npu(
     nhwc_input_desc.origin_format_ = ACL_FORMAT_NCHW;
     nhwc_offset_desc.npu_format_ = ACL_FORMAT_NCHW;
     nhwc_offset_desc.origin_format_ = ACL_FORMAT_NCHW;
-    auto& nhwc_deformableOffsetsOutput_desc = torch_npu::NPUBridge::GetNpuStorageImpl(
-        nhwc_deformableOffsetsOutput)->npu_desc_;
+    auto& nhwc_deformableOffsetsOutput_desc = torch_npu::TensorDescHelper::get_tensor_desc(
+        nhwc_deformableOffsetsOutput);
     nhwc_deformableOffsetsOutput_desc.npu_format_ = ACL_FORMAT_NCHW;
     nhwc_deformableOffsetsOutput_desc.origin_format_ = ACL_FORMAT_NCHW;
     at::Tensor deformableOffsetsOutput = NPUNativeFunctions::npu_transpose(nhwc_deformableOffsetsOutput, out_perm, true);

@@ -9,8 +9,8 @@
 #include <c10/util/order_preserving_flat_hash_map.h>
 #include <c10/core/StorageImpl.h>
 
-#include "torch_npu/csrc/core/NPUStorageImpl.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
+
+
 #include "torch_npu/csrc/framework/graph/util/NPUGraph.h"
 
 namespace at_npu {
