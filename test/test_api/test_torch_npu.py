@@ -19,6 +19,7 @@ import torch
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 
+
 class TorchNPUApiTestCase(TestCase):
     def test_npu_current_device(self):
         res = torch_npu.npu.current_device()
@@ -27,7 +28,7 @@ class TorchNPUApiTestCase(TestCase):
     def test_npu_current_stream(self):
         res = torch_npu.npu.current_stream()
         self.assertIsInstance(res, torch_npu.npu.streams.Stream)
-    
+
     def test_npu_default_stream(self):
         res = torch_npu.npu.default_stream()
         self.assertIsInstance(res, torch_npu.npu.streams.Stream)
@@ -41,7 +42,7 @@ class TorchNPUApiTestCase(TestCase):
         self.assertIsInstance(res, int)
 
     def test_npu_device_of(self):
-        x = torch.Tensor([1,2,3]).to("npu")
+        x = torch.Tensor([1, 2, 3]).to("npu")
         res = torch_npu.npu.device_of(x)
         self.assertIsInstance(res, torch_npu.npu.device_of)
 
@@ -198,6 +199,14 @@ class TorchNPUApiTestCase(TestCase):
     def test_npu_get_aclnn_version(self):
         res = torch_npu.npu.aclnn.version()
         self.assertEqual(res, None)
-        
+
+    def test_npu_get_device_utilization(self):
+        tensora = torch.randn(64, 3, 64, 64, dtype=torch.float, device="npu:0")
+        for i in range(5):
+            torch.sum(tensora)
+            res = torch.npu.utilization()
+            self.assertNotEqual(res, 0)
+
+
 if __name__ == "__main__":
     run_tests()

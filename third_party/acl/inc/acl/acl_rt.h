@@ -1130,6 +1130,17 @@ ACL_FUNC_VISIBILITY aclError aclrtSetStreamOverflowSwitch(aclrtStream stream, ui
  */
 ACL_FUNC_VISIBILITY aclError aclrtGetStreamOverflowSwitch(aclrtStream stream, uint32_t *flag);
 
+/**
+ * @ingroup AscendCL
+ * @brief get overflow switch on some stream
+ * @param stream [IN]   get overflow switch on this stream
+ * @param flag [OUT]  current overflow switch, 0 : disable others : enable
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtGetDeviceUtilizationRate(int64_t *deviceId, int32_t *utilizationRate);
+
 #ifdef __cplusplus
 }
 #endif

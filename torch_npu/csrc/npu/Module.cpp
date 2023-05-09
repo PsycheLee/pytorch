@@ -176,6 +176,17 @@ PyObject* THNPModule_getDeviceCount_wrap(PyObject* self, PyObject* noargs) {
   END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_getDeviceUtilizationRate_wrap(PyObject* self, PyObject* device_index) {
+    HANDLE_TH_ERRORS
+    int32_t utilizationRate;
+    THPUtils_assert(THPUtils_checkLong(device_index), "invalid argument to getDefaultStream");
+    int64_t device = THPUtils_unpackLong(device_index);
+    C10_NPU_CHECK(aclrtGetDeviceUtilizationRate(&device, &utilizationRate));
+    return PyLong_FromLong(utilizationRate);
+    END_HANDLE_TH_ERRORS
+}
+
+
 PyObject * THNPModule_getCurrentStream_wrap(
     PyObject * /* unused */, PyObject *device_index) {
   HANDLE_TH_ERRORS
