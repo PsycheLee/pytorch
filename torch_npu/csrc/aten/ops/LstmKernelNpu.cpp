@@ -15,7 +15,7 @@
 // limitations under the License.
 
 #include <torch/csrc/autograd/custom_function.h>
-
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
@@ -51,11 +51,13 @@ std::vector<at::Tensor> npu_lstm_npu(
   at::Tensor yOutput = OpPreparation::ApplyTensor(input, outputSize);
   at::Tensor hOutput = OpPreparation::ApplyTensor(input, outputSize);
   at::Tensor cOutput = OpPreparation::ApplyTensor(input, outputSize);
-  at::Tensor iOutput = OpPreparation::ApplyTensorWithFormat(input, outputSize, ACL_FORMAT_FRACTAL_NZ);
-  at::Tensor jOutput = OpPreparation::ApplyTensorWithFormat(input, outputSize, ACL_FORMAT_FRACTAL_NZ);
-  at::Tensor fOutput = OpPreparation::ApplyTensorWithFormat(input, outputSize, ACL_FORMAT_FRACTAL_NZ);
-  at::Tensor oOutput = OpPreparation::ApplyTensorWithFormat(input, outputSize, ACL_FORMAT_FRACTAL_NZ);
-  at::Tensor tanhc = OpPreparation::ApplyTensorWithFormat(input, outputSize, ACL_FORMAT_FRACTAL_NZ); 
+  bool is_support_nd_out = c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1;
+  int64_t out_format = (is_support_nd_out && (env::CheckJitDisable())) ? ACL_FORMAT_ND : ACL_FORMAT_FRACTAL_NZ;
+  at::Tensor iOutput = OpPreparation::ApplyTensorWithFormat(input, outputSize, out_format);
+  at::Tensor jOutput = OpPreparation::ApplyTensorWithFormat(input, outputSize, out_format);
+  at::Tensor fOutput = OpPreparation::ApplyTensorWithFormat(input, outputSize, out_format);
+  at::Tensor oOutput = OpPreparation::ApplyTensorWithFormat(input, outputSize, out_format);
+  at::Tensor tanhc = OpPreparation::ApplyTensorWithFormat(input, outputSize, out_format);
  
   string direction = flagDirection? "REDIRECTIONAL" : "UNIDIRECTIONAL";
   string gateOrder = "ifjo";
@@ -162,7 +164,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> lstm_single_layer_direc_npu(
   at::Tensor c = hx[1];
   
   at::Tensor seqMask = at::empty({0}, input.options());
-  auto results = NPUNativeFunctions::npu_lstm(input, weight, bias, seqMask, h, c, hasBiases, numLayers, dropout, 
+  auto results = NPUNativeFunctions::npu_lstm(input, weight, bias, seqMask, c10::nullopt, h, c, hasBiases, numLayers, dropout, 
       train, bidirectional, batchFirst, false, direction);
 
   // get the last dimension of the T-axis	
@@ -204,7 +206,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> lstm_single_layer_bidirec_npu(
   // caculate backward direction, direction of attr is REDIRECTIONAL, 
   // but the inverse operator does not support the specified direction, 
   // it is necessary to flip the input and output at the adaptation layer.
-  auto resultsBackward = NPUNativeFunctions::npu_lstm(revInputs, weightBack, biasBack, seqMask, hBack, cBack, 
+  auto resultsBackward = NPUNativeFunctions::npu_lstm(revInputs, weightBack, biasBack, c10::nullopt, seqMask, hBack, cBack, 
       hasBiases, numLayers, dropout, train, bidirectional, batchFirst, false, false);
   
   // get the first dimension of the T-axis when caculate reverse direction
@@ -252,7 +254,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> lstm_double_layer_direc_npu(
   
   at::Tensor seqMask = at::empty({0}, input.options());
   // caculate output of second layer
-  auto results2Layer = NPUNativeFunctions::npu_lstm(input2Layer, weight2Layer, bias2Layer, seqMask, h2layer, c2layer, 
+  auto results2Layer = NPUNativeFunctions::npu_lstm(input2Layer, weight2Layer, bias2Layer, seqMask, c10::nullopt, h2layer, c2layer, 
       hasBiases, numLayers, dropout, train, bidirectional, batchFirst, false, false);
   at::Tensor thOutput2Layer = at::unsqueeze(results2Layer[1][numStep-1], 0);
   at::Tensor tcOutput2Layer = at::unsqueeze(results2Layer[2][numStep-1], 0);
@@ -415,7 +417,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_onelayer_direc_packseq(
   int64_t maxLen = input.size(0);
 
   at::Tensor mask = get_mask(input, batchSizes, h, maxLen);
-  auto results = NPUNativeFunctions::npu_lstm(input, weight, bias, mask, h, c, hasBiases, numLayers, 
+  auto results = NPUNativeFunctions::npu_lstm(input, weight, bias, mask, batchSizes, h, c, hasBiases, numLayers, 
       dropoutP, train, bidirectional, false, true, false);  
     
   at::Tensor thOutput = at::unsqueeze(results[1][numStep-1], 0);
@@ -459,7 +461,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_onelayer_bidirec_packseq(
 
   at::Tensor mask = get_mask(input, batchSizes, h, maxLen);
   // caculate forward direction, direction of attr is REDIRECTIONAL
-  auto resultsBackward = NPUNativeFunctions::npu_lstm(input, weightBack, biasBack, mask, hBack, cBack, 
+  auto resultsBackward = NPUNativeFunctions::npu_lstm(input, weightBack, biasBack, mask, batchSizes, hBack, cBack, 
       hasBiases, numLayers, dropoutP, train, bidirectional, batchFirst, true, true); 
 
   // get the first dimension of the T-axis when caculate reverse direction	
@@ -512,7 +514,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_double_layer_direc_packseq(
   at::Tensor input2Layer = std::get<0>(results);
 
   // caculate output of second layer
-  auto results2Layer = NPUNativeFunctions::npu_lstm(input2Layer, weight2Layer, bias2Layer, mask, h2layer, c2layer, 
+  auto results2Layer = NPUNativeFunctions::npu_lstm(input2Layer, weight2Layer, bias2Layer, mask, batchSizes, h2layer, c2layer, 
       hasBiases, numLayers, dropoutP, train, bidirectional, batchFirst, true, false);
   at::Tensor thOutput2Layer = at::unsqueeze(results2Layer[1][numStep-1], 0);
   at::Tensor tcOutput2Layer = at::unsqueeze(results2Layer[2][numStep-1], 0);
@@ -607,6 +609,7 @@ std::tuple<at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&> lstm
     at::Tensor& dx, 
     at::Tensor& dht, 
     at::Tensor& dct,
+    const c10::optional<at::Tensor>& batchsizes,
     const at::Tensor& x, 
     const at::Tensor& w, 
     const at::Tensor& b, 
@@ -623,8 +626,10 @@ std::tuple<at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&> lstm
     const at::Tensor& f, 
     const at::Tensor& o, 
     const at::Tensor& tanhc) {
-  
-  at::Tensor seq_length = at::zeros({}, x.options());
+  at::Tensor seqmask_h = at::unsqueeze(init_h, 0);
+  int64_t maxLen = x.size(0);
+  at::Tensor seq_length = batchsizes.defined() ? get_mask(x, batchsizes, seqmask_h, maxLen) : at::zeros({}, x.options());
+
   at::Tensor mask = at::zeros({}, x.options().dtype(at::kByte));
   at::Tensor wci = at::zeros({}, x.options());
   at::Tensor wcf = at::zeros({}, x.options());
@@ -678,9 +683,10 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> NPUNative
     const c10::optional<at::Tensor>& grady_opt,
     const c10::optional<at::Tensor>& gradh_opt,
     const c10::optional<at::Tensor>& gradc_opt,
+    const c10::optional<at::Tensor>& batchsizes,
     const at::Tensor& input, 
     const at::Tensor& weight,
-    const at::Tensor& bias, 
+    const at::Tensor& bias,
     const at::Tensor& init_h,
     const at::Tensor& init_c,
     const at::Tensor& y, 
@@ -708,7 +714,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> NPUNative
   auto grad_h = gradh.defined() ? gradh[input.size(0)-1] : at::zeros(inh.sizes(), h.options());
   auto grad_c = gradc.defined() ? gradc[input.size(0)-1] : at::zeros(inc.sizes(), c.options());
 
-  lstm_backward_out_npu(grad_weight, grad_bias, grad_input, grad_ht, grad_ct, input, weight,
+  lstm_backward_out_npu(grad_weight, grad_bias, grad_input, grad_ht, grad_ct, batchsizes, input, weight,
                         bias, inh, inc, grad_y, grad_h, grad_c, y, h, c, i, j, f, o, tanhc);
   grad_ht = at::unsqueeze(grad_ht, 0);
   grad_ct = at::unsqueeze(grad_ct, 0);
@@ -723,6 +729,7 @@ public:
     const at::Tensor& weight,
     const at::Tensor& bias,
     const at::Tensor& seqMask,
+    const c10::optional<at::Tensor>& batch_sizes,
     const at::Tensor& h,
     const at::Tensor& c,
     bool has_biases,
@@ -734,6 +741,7 @@ public:
     bool flagSeq,
     bool flagDirection) {
     at::AutoNonVariableTypeMode g;
+    const at::Tensor& batchsizes = c10::value_or_else(batch_sizes, [] {return at::Tensor();});
     auto result = npu_lstm_npu(
         input,
         weight,
@@ -769,7 +777,8 @@ public:
         result4,
         result5,
         result6,
-        result7});
+        result7,
+        batchsizes});
     return result;
   }
 
@@ -789,11 +798,12 @@ public:
     auto result5 = saved[10];
     auto result6 = saved[11];
     auto result7 = saved[12];
-
+    auto batchnums = saved[13];
     std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> result = NPUNativeFunctions::npu_lstm_backward(
         grad_outputs[0],
         grad_outputs[1],
         grad_outputs[2],
+        batchnums,
         input,
         weight,
         bias,
@@ -830,6 +840,7 @@ std::vector<at::Tensor> NPUNativeFunctions::npu_lstm(
     const at::Tensor& weight,
     const at::Tensor& bias,
     const at::Tensor& seqMask,
+    const c10::optional<at::Tensor>& batch_sizes,
     const at::Tensor& h,
     const at::Tensor& c,
     bool has_biases,
@@ -845,6 +856,7 @@ std::vector<at::Tensor> NPUNativeFunctions::npu_lstm(
       weight,
       bias,
       seqMask,
+      batch_sizes,
       h,
       c,
       has_biases,
