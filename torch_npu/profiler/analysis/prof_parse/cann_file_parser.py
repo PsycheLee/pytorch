@@ -20,10 +20,9 @@ import subprocess
 from enum import Enum
 from json import JSONDecodeError
 
-from ..prof_common_func.constant import Constant, print_warn
+from ..prof_common_func.constant import Constant
 from ..prof_common_func.file_manager import FileManager
 from ..prof_common_func.path_manager import PathManager
-from ..prof_common_func.file_tag import FileTag
 from ..prof_bean.step_trace_bean import StepTraceBean
 
 
