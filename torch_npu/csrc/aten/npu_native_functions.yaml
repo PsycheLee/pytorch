@@ -433,6 +433,7 @@ supported:
   - hamming_window.periodic
   - hamming_window.periodic_alpha
   - hamming_window.periodic_alpha_beta
+  - histc
   - kaiser_window
   - kaiser_window.periodic
   - kaiser_window.beta
