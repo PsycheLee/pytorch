@@ -19,7 +19,6 @@ import torch
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 
-
 class TorchNPUApiTestCase(TestCase):
     def test_npu_current_device(self):
         res = torch_npu.npu.current_device()
@@ -42,7 +41,7 @@ class TorchNPUApiTestCase(TestCase):
         self.assertIsInstance(res, int)
 
     def test_npu_device_of(self):
-        x = torch.Tensor([1, 2, 3]).to("npu")
+        x = torch.Tensor([1,2,3]).to("npu")
         res = torch_npu.npu.device_of(x)
         self.assertIsInstance(res, torch_npu.npu.device_of)
 
@@ -199,6 +198,9 @@ class TorchNPUApiTestCase(TestCase):
     def test_npu_get_aclnn_version(self):
         res = torch_npu.npu.aclnn.version()
         self.assertEqual(res, None)
-        
+
 if __name__ == "__main__":
     run_tests()
+
+
+
