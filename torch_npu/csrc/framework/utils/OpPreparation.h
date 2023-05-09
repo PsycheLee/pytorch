@@ -64,10 +64,10 @@ namespace at_npu
                 at::Tensor &output, int64_t format,
                 at::ScalarType dtype, c10::IntArrayRef shape);
 
-            static void CheckTensor(const std::initializer_list<at::Tensor> &src_list, at::Tensor &dst,
-                                    at::ScalarType expect_dtype, c10::IntArrayRef expect_size);
-            static void CheckTensor(const std::initializer_list<at::Tensor> &src_list, at::Tensor &dst,
-                                    const at::Tensor &expect_tensor);
+            static void check_tensor(const std::initializer_list<at::Tensor> &src_list, at::Tensor &dst,
+                                     at::ScalarType expect_dtype, c10::IntArrayRef expect_size);
+            static void check_tensor(const std::initializer_list<at::Tensor> &src_list, at::Tensor &dst,
+                                     const at::Tensor &expect_tensor);
 
             static at::Tensor CastBackToOriFormat(const at::Tensor &tensor);
             static at::Tensor &CastBackToOriFormat(at::Tensor &tensor);
