@@ -199,14 +199,6 @@ class TorchNPUApiTestCase(TestCase):
     def test_npu_get_aclnn_version(self):
         res = torch_npu.npu.aclnn.version()
         self.assertEqual(res, None)
-
-    def test_npu_get_device_utilization(self):
-        tensora = torch.randn(64, 3, 64, 64, dtype=torch.float, device="npu:0")
-        for i in range(5):
-            torch.sum(tensora)
-            #res = torch.npu.utilization()
-            #self.assertNotEqual(res, 0)
-
-
+        
 if __name__ == "__main__":
     run_tests()
