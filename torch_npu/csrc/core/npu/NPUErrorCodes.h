@@ -208,5 +208,29 @@ namespace  c10_npu::acl {
         {500005, "Profiling error.\n\
             Rectify the fault based on the error information in the log or contact Huawei technical support. \
             For details about logs, see the Log Reference."},
-    };
-} /* npu_errmsg */
+    }; /* aclError code */
+
+    static std::map<int, std::string> hcclresult_code_map = {
+        {1, "Parameter error. Check whether the parameter values in the file are correct."},
+        {2, "Empty pointer."},
+        {3, "Memory error."},
+        {4, "Internal error."},
+        {5, "Unsupported feature."},
+        {6, "No specific resource was found."},
+        {7, "Resource unavailable."},
+        {8, "Call system interface error."},
+        {9, "Timeout."},
+        {10, "Open file fail."},
+        {11, "Tcp connect fail."},
+        {12, "Roce connect fail."},
+        {13, "Tcp transfer fail"},
+        {14, "Roce transfer fail."},
+        {15, "Call runtime api fail."},
+        {16, "Call driver api fail."},
+        {17, "Call profiling api fail."},
+        {18, "Call cce api fail."},
+        {19, "Call network api fail."},
+        {20, "Reserved."},
+    }; /* HcclResult error code */
+    
+} /* c10_npu::acl */
