@@ -82,7 +82,7 @@ void encode2DIntegerMatrixDatas(uint16_t type, std::vector<std::vector<T>> &data
 }
 
 struct BaseReportData {
-  int32_t device_id;
+  int32_t device_id{0};
   std::string tag;
   BaseReportData() {}
   BaseReportData(int32_t device_id, std::string tag) {
@@ -105,14 +105,14 @@ enum class OpRangeDataType {
 };
 
 struct OpRangeData : BaseReportData{
-  int64_t start_ns;
-  int64_t end_ns;
-  int64_t sequence_number;
-  uint64_t process_id;
-  uint64_t start_thread_id;
-  uint64_t end_thread_id;
-  uint64_t forward_thread_id;
-  bool is_async;
+  int64_t start_ns{0};
+  int64_t end_ns{0};
+  int64_t sequence_number{0};
+  uint64_t process_id{0};
+  uint64_t start_thread_id{0};
+  uint64_t end_thread_id{0};
+  uint64_t forward_thread_id{0};
+  bool is_async{0};
   std::string name;
   std::vector<std::string> input_dtypes;
   std::vector<std::vector<int64_t>> input_shapes;
