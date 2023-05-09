@@ -23,6 +23,7 @@ from ..prof_view.base_view_parser import BaseViewParser
 
 
 class TraceViewParser(BaseViewParser):
+    TRACE_VIEW = "trace_view.json"
 
     def __init__(self, profiler_path: str):
         super().__init__(profiler_path)
@@ -35,7 +36,7 @@ class TraceViewParser(BaseViewParser):
         if output_path:
             FileManager.create_json_file_by_path(output_path, timeline_data)
             return
-        FileManager.create_json_file(self._profiler_path, timeline_data, "trace_view.json")
+        FileManager.create_json_file(self._profiler_path, timeline_data, self.TRACE_VIEW)
 
     def _filter_iteration_id(self: any, json_data: list) -> list:
         result_json = []

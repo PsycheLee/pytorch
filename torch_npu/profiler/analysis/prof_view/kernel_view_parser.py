@@ -16,39 +16,39 @@
 import os
 import re
 
+from ..prof_common_func.constant import print_warn
 from ..prof_common_func.file_manager import FileManager
 from ..prof_common_func.file_tag import FileTag
 from ..prof_common_func.path_manager import PathManager
 from ..prof_bean.op_summary_bean import OpSummaryBean
+from ..prof_parse.cann_file_parser import CANNFileParser, CANNDataEnum
 from ..prof_parse.fwk_file_parser import FwkFileParser
 from ..prof_view.base_view_parser import BaseViewParser
 
 
 class KernelViewParser(BaseViewParser):
+    KERNEL_VIEW = "kernel_details.csv"
+
     def __init__(self, profiler_path: str):
         super().__init__(profiler_path)
 
     def generate_view(self: any, output_path: str = None) -> None:
         step_id_dict = self._get_step_id_dict()
-        sub_files = PathManager.get_device_all_file_list_by_type(PathManager.get_cann_path(self._profiler_path),
-                                                                 "summary")
+        op_summary_file_list = CANNFileParser(self._profiler_path).get_file_list_by_type(CANNDataEnum.OP_SUMMARY)
         summary_data = []
         has_headers = False
         step_id = []
-        for sub_file in sub_files:
-            if not re.match(r"^op_summary_\d_\d+\.csv", os.path.basename(sub_file)) and not re.match(
-                    r"^op_summary_\d_\d+_\d+\.csv", os.path.basename(sub_file)):
-                continue
-            if re.match(r"^op_summary_\d_\d+_\d+\.csv", os.path.basename(sub_file)):
-                iter_id = int(os.path.basename(sub_file).split(".")[0].split("_")[-1])
+        for file_path in op_summary_file_list:
+            if len(os.path.basename(file_path).split(".")[0].split("_")) == 5:
+                iter_id = int(os.path.basename(file_path).split(".")[0].split("_")[-1])
                 step_id = [step_id_dict.get(iter_id, None)] if step_id_dict.get(iter_id) is not None else []
-            all_data = FileManager.read_csv_file(sub_file, OpSummaryBean)
+            all_data = FileManager.read_csv_file(file_path, OpSummaryBean)
             for data in all_data:
                 if not has_headers:
                     summary_data.append(data.headers(step_id))
                     has_headers = True
                 summary_data.append(step_id + data.row)
-        FileManager.create_csv_file(self._profiler_path, summary_data, "kernel_details.csv")
+        FileManager.create_csv_file(self._profiler_path, summary_data, self.KERNEL_VIEW)
 
     def _get_step_id_dict(self: any) -> dict:
         step_id_dict = {}
@@ -56,8 +56,12 @@ class KernelViewParser(BaseViewParser):
         torch_op_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.TORCH_OP)
         for torch_op in torch_op_data:
             if torch_op.name.find("ProfilerStep#") != -1:
-                step_id_list.append(int(torch_op.name.split("#")[-1]))
+                try:
+                    step_id_list.append(int(torch_op.name.split("#")[-1]))
+                except ValueError:
+                    print_warn("Invalid step id")
         step_id_list.sort()
         for key, value in enumerate(step_id_list):
+            # cann iteration id start from 1
             step_id_dict[key + 1] = value
         return step_id_dict

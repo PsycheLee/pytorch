@@ -15,25 +15,41 @@
 
 import json
 import os
+import re
 import subprocess
+from enum import Enum
 from json import JSONDecodeError
 
-from ..prof_common_func.constant import Constant
+from ..prof_common_func.constant import Constant, print_warn
 from ..prof_common_func.file_manager import FileManager
 from ..prof_common_func.path_manager import PathManager
 from ..prof_common_func.file_tag import FileTag
 from ..prof_bean.step_trace_bean import StepTraceBean
 
 
+class CANNDataEnum(Enum):
+    OP_SUMMARY = 0
+    NPU_MEMORY = 1
+    MSPROF_TIMELINE = 2
+    STEP_TRACE = 3
+
+
 class CANNFileParser:
     COMMAND_SUCCESS = 0
-    SUMMARY_DATA_TYPE_DICT = {
-        FileTag.MEMORY: None
+    SUMMARY = "summary"
+    TIMELINE = "timeline"
+    CANN_DATA_MATCH = {
+        CANNDataEnum.OP_SUMMARY: [r"^op_summary_\d_\d+\.csv", r"^op_summary_\d_\d+_\d+\.csv"],
+        CANNDataEnum.NPU_MEMORY: [r"^npu_mem_\d_\d+\.csv", r"^npu_mem_\d_\d+_\d+\.csv"],
+        CANNDataEnum.MSPROF_TIMELINE: [r"^msprof_\d_\d+\.json", r"^msprof_\d_\d+_\d+\.json"],
+        CANNDataEnum.STEP_TRACE: [r"^step_trace_\d_\d+\.csv", r"^step_trace_\d_\d+_\d+\.csv"]
     }
 
     def __init__(self, profiler_path: str):
         self._cann_path = PathManager.get_cann_path(profiler_path)
         self._device_path = PathManager.get_device_path(self._cann_path)
+        self._file_dict = {}
+        self._file_dispatch()
 
     @classmethod
     def _json_load(cls, data: str) -> list:
@@ -59,14 +75,11 @@ class CANNFileParser:
         if completed_process.returncode != self.COMMAND_SUCCESS:
             raise RuntimeError("Export CANN Profiling data failed, please verify that the "
                                "ascend-toolkit is installed and set-env.sh is sourced.")
-        summary_files = PathManager.get_device_all_file_list_by_type(self._cann_path, "summary")
-        step_trace_data = []
-        for file_path in summary_files:
-            if os.path.basename(file_path).find("step_trace") != -1:
-                step_trace_data = FileManager.read_csv_file(file_path, StepTraceBean)
-        if not step_trace_data:
+        step_trace_file_list = self.get_file_list_by_type(CANNDataEnum.STEP_TRACE)
+        if not step_trace_file_list:
             return
-        parsed_step = os.path.basename(file_path).split(".")[0].split("_")[-1]
+        step_trace_data = FileManager.read_csv_file(step_trace_file_list[0], StepTraceBean)
+        parsed_step = os.path.basename(step_trace_file_list[0]).split(".")[0].split("_")[-1]
         for data in step_trace_data:
             step_id = data.step_id
             if step_id != Constant.INVALID_VALUE and step_id != parsed_step:
@@ -77,36 +90,34 @@ class CANNFileParser:
                     raise RuntimeError("Export CANN Profiling data failed, please verify that the "
                                        "ascend-toolkit is installed and set-env.sh is sourced.")
 
-    def get_timeline_all_data(self):
+    def get_timeline_all_data(self) -> list:
         timeline_data = []
-        msprof_file_list = self._get_msprof_file_list()
+        msprof_file_list = self._file_dict.get(CANNDataEnum.MSPROF_TIMELINE, set())
         for msprof_file in msprof_file_list:
             data = self._json_load(FileManager.file_read_all(msprof_file, "rt"))
             timeline_data.extend(data)
         return timeline_data
 
-    def get_summary_data(self, summary_data_type: int):
-        cann_summary_data = self.SUMMARY_DATA_TYPE_DICT.get(summary_data_type)
-        return [], cann_summary_data
-
     def get_acl_and_npu_data(self) -> dict:
         acl_and_npu_data = {}
-        msprof_file_list = self._get_msprof_file_list()
-        for msprof_file in msprof_file_list:
-            all_data = self._json_load(FileManager.file_read_all(msprof_file, "rt"))
-            for data in all_data:
-                if data.get("name", "") in Constant.ACL_OP_EXE_NAME:
-                    acl_and_npu_data.setdefault(data.get("ts"), [])
-                elif data.get("name") == "acl_to_npu" and data.get("ph") == "s":
-                    acl_and_npu_data.setdefault(data.get("ts"), []).append(data.get("id"))
+        all_data = self.get_timeline_all_data()
+        for data in all_data:
+            if data.get("name", "") in Constant.ACL_OP_EXE_NAME:
+                acl_and_npu_data.setdefault(data.get("ts"), [])
+            elif data.get("name") == "acl_to_npu" and data.get("ph") == "s":
+                acl_and_npu_data.setdefault(data.get("ts"), []).append(data.get("id"))
         return acl_and_npu_data
 
-    def _get_msprof_file_list(self) -> set:
-        sub_files = PathManager.get_device_all_file_list_by_type(self._cann_path, "timeline")
-        msprof_file_list = set()
-        for sub_file in sub_files:
-            if not os.path.isfile(sub_file):
+    def get_file_list_by_type(self: any, file_type: CANNDataEnum) -> set:
+        return self._file_dict.get(file_type, set())
+
+    def _file_dispatch(self: any):
+        all_file_list = PathManager.get_device_all_file_list_by_type(self._cann_path, self.SUMMARY)
+        all_file_list += PathManager.get_device_all_file_list_by_type(self._cann_path, self.TIMELINE)
+        for file_path in all_file_list:
+            if not os.path.isfile(file_path):
                 continue
-            if os.path.basename(sub_file).find("msprof") != -1:
-                msprof_file_list.add(sub_file)
-        return msprof_file_list
+            for data_type, re_match_exp_list in self.CANN_DATA_MATCH.items():
+                for re_match_exp in re_match_exp_list:
+                    if re.match(re_match_exp, os.path.basename(file_path)):
+                        self._file_dict.setdefault(data_type, set()).add(file_path)
