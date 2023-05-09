@@ -626,9 +626,9 @@ std::tuple<at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&> lstm
     const at::Tensor& f, 
     const at::Tensor& o, 
     const at::Tensor& tanhc) {
+  const at::Tensor& batchsizes_backward = c10::value_or_else(batchsizes, [] {return at::Tensor();});
   at::Tensor seqmask_h = at::unsqueeze(init_h, 0);
-  int64_t maxLen = x.size(0);
-  at::Tensor seq_length = batchsizes.defined() ? get_mask(x, batchsizes, seqmask_h, maxLen) : at::zeros({}, x.options());
+  at::Tensor seq_length = batchsizes_backward.defined() ? get_mask(x, batchsizes_backward, seqmask_h, batchsizes_backward.size(0)) : at::zeros({}, x.options());
 
   at::Tensor mask = at::zeros({}, x.options().dtype(at::kByte));
   at::Tensor wci = at::zeros({}, x.options());
@@ -683,10 +683,10 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor> NPUNative
     const c10::optional<at::Tensor>& grady_opt,
     const c10::optional<at::Tensor>& gradh_opt,
     const c10::optional<at::Tensor>& gradc_opt,
-    const c10::optional<at::Tensor>& batchsizes,
     const at::Tensor& input, 
     const at::Tensor& weight,
     const at::Tensor& bias,
+    const c10::optional<at::Tensor>& batchsizes,
     const at::Tensor& init_h,
     const at::Tensor& init_c,
     const at::Tensor& y, 
@@ -803,10 +803,10 @@ public:
         grad_outputs[0],
         grad_outputs[1],
         grad_outputs[2],
-        batchnums,
         input,
         weight,
         bias,
+        batchnums,
         h,
         c,
         result0,
