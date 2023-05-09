@@ -19,7 +19,6 @@ import re
 from ..prof_common_func.constant import print_warn
 from ..prof_common_func.file_manager import FileManager
 from ..prof_common_func.file_tag import FileTag
-from ..prof_common_func.path_manager import PathManager
 from ..prof_bean.op_summary_bean import OpSummaryBean
 from ..prof_parse.cann_file_parser import CANNFileParser, CANNDataEnum
 from ..prof_parse.fwk_file_parser import FwkFileParser
