@@ -35,6 +35,7 @@ class CANNDataEnum(Enum):
 
 class CANNFileParser:
     COMMAND_SUCCESS = 0
+    ACL_TO_NPU = "acl_to_npu"
     SUMMARY = "summary"
     TIMELINE = "timeline"
     CANN_DATA_MATCH = {
@@ -46,7 +47,6 @@ class CANNFileParser:
 
     def __init__(self, profiler_path: str):
         self._cann_path = PathManager.get_cann_path(profiler_path)
-        self._device_path = PathManager.get_device_path(self._cann_path)
         self._file_dict = {}
         self._file_dispatch()
 
@@ -74,11 +74,13 @@ class CANNFileParser:
         if completed_process.returncode != self.COMMAND_SUCCESS:
             raise RuntimeError("Export CANN Profiling data failed, please verify that the "
                                "ascend-toolkit is installed and set-env.sh is sourced.")
-        step_trace_file_list = self.get_file_list_by_type(CANNDataEnum.STEP_TRACE)
-        if not step_trace_file_list:
+        self._file_dispatch()
+        step_trace_file_set = self.get_file_list_by_type(CANNDataEnum.STEP_TRACE)
+        if not step_trace_file_set:
             return
-        step_trace_data = FileManager.read_csv_file(step_trace_file_list[0], StepTraceBean)
-        parsed_step = os.path.basename(step_trace_file_list[0]).split(".")[0].split("_")[-1]
+        step_file = step_trace_file_set.pop()
+        step_trace_data = FileManager.read_csv_file(step_file, StepTraceBean)
+        parsed_step = os.path.basename(step_file).split(".")[0].split("_")[-1]
         for data in step_trace_data:
             step_id = data.step_id
             if step_id != Constant.INVALID_VALUE and step_id != parsed_step:
@@ -103,7 +105,7 @@ class CANNFileParser:
         for data in all_data:
             if data.get("name", "") in Constant.ACL_OP_EXE_NAME:
                 acl_and_npu_data.setdefault(data.get("ts"), [])
-            elif data.get("name") == "acl_to_npu" and data.get("ph") == "s":
+            elif data.get("name") == self.ACL_TO_NPU and data.get("ph") == "s":
                 acl_and_npu_data.setdefault(data.get("ts"), []).append(data.get("id"))
         return acl_and_npu_data
 

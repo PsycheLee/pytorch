@@ -14,6 +14,7 @@
 # limitations under the License.
 
 from ..prof_bean.event_bean import EventBean
+from ..prof_common_func.constant import print_warn
 from ..prof_common_func.file_tag import FileTag
 from ..prof_bean.torch_acl_bean import TorchAclBean
 from ..prof_parse.cann_file_parser import CANNFileParser
@@ -27,7 +28,7 @@ class FwkCANNRelationParser:
     @classmethod
     def _match_event(cls, sorted_event_list: list, sorted_mark_data_list: list) -> dict:
         result_dict = {}
-        event_index = 0
+        event_index, unmatched_num = 0, 0
         for mark_data in sorted_mark_data_list:
             matched_event = None
             while event_index < len(sorted_event_list):
@@ -37,6 +38,10 @@ class FwkCANNRelationParser:
                 event_index += 1
             if matched_event and matched_event.ts + matched_event.dur >= mark_data.ts:
                 result_dict[mark_data.corr_id] = matched_event
+            else:
+                unmatched_num += 1
+        if unmatched_num:
+            print_warn(f"The number of unmatched events is: {unmatched_num}")
         return result_dict
 
     def get_relation_data(self: any) -> list:

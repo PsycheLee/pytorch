@@ -33,11 +33,11 @@ class KernelViewParser(BaseViewParser):
 
     def generate_view(self: any, output_path: str = None) -> None:
         step_id_dict = self._get_step_id_dict()
-        op_summary_file_list = CANNFileParser(self._profiler_path).get_file_list_by_type(CANNDataEnum.OP_SUMMARY)
+        op_summary_file_set = CANNFileParser(self._profiler_path).get_file_list_by_type(CANNDataEnum.OP_SUMMARY)
         summary_data = []
         has_headers = False
         step_id = []
-        for file_path in op_summary_file_list:
+        for file_path in op_summary_file_set:
             if len(os.path.basename(file_path).split(".")[0].split("_")) == 5:
                 iter_id = int(os.path.basename(file_path).split(".")[0].split("_")[-1])
                 step_id = [step_id_dict.get(iter_id, None)] if step_id_dict.get(iter_id) is not None else []
