@@ -206,7 +206,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> lstm_single_layer_bidirec_npu(
   // caculate backward direction, direction of attr is REDIRECTIONAL, 
   // but the inverse operator does not support the specified direction, 
   // it is necessary to flip the input and output at the adaptation layer.
-  auto resultsBackward = NPUNativeFunctions::npu_lstm(revInputs, weightBack, biasBack, c10::nullopt, seqMask, hBack, cBack, 
+  auto resultsBackward = NPUNativeFunctions::npu_lstm(revInputs, weightBack, biasBack, seqMask, c10::nullopt, hBack, cBack, 
       hasBiases, numLayers, dropout, train, bidirectional, batchFirst, false, false);
   
   // get the first dimension of the T-axis when caculate reverse direction
