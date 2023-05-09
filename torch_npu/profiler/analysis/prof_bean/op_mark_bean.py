@@ -61,7 +61,7 @@ class OpMarkBean:
 
     @property
     def args(self) -> dict:
-        return {"correlation_id_1": self.corr_id}
+        return {"correlation_id": self.corr_id}
 
     @property
     def is_enqueue_start(self) -> bool:

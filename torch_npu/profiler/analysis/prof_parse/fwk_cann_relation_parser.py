@@ -31,11 +31,10 @@ class FwkCANNRelationParser:
         for mark_data in sorted_mark_data_list:
             matched_event = None
             while event_index < len(sorted_event_list):
-                if sorted_event_list[event_index].ts <= mark_data.ts:
-                    matched_event = sorted_event_list[event_index]
-                    event_index += 1
-                else:
+                if sorted_event_list[event_index].ts > mark_data.ts:
                     break
+                matched_event = sorted_event_list[event_index]
+                event_index += 1
             if matched_event and matched_event.ts + matched_event.dur >= mark_data.ts:
                 result_dict[mark_data.corr_id] = matched_event
         return result_dict

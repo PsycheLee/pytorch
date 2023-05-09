@@ -31,12 +31,10 @@ class FwkFileParser:
         self._file_dispatch()
 
     def get_file_data_by_tag(self: any, file_tag: int) -> list:
-        file_list = self._file_list.get(file_tag, [])
-        if not file_list:
+        file_path = self._file_list.get(file_tag)
+        if not file_path:
             return []
-        all_bytes = b''
-        for file_path in file_list:
-            all_bytes += FileManager.file_read_all(file_path, "rb")
+        all_bytes = FileManager.file_read_all(file_path, "rb")
         file_bean = FwkFileParserConfig.FILE_BEAN_MAP.get(file_tag, {}).get("bean")
         is_tlv = FwkFileParserConfig.FILE_BEAN_MAP.get(file_tag, {}).get("is_tlv")
         struct_size = FwkFileParserConfig.FILE_BEAN_MAP.get(file_tag, {}).get("struct_size")
@@ -78,4 +76,4 @@ class FwkFileParser:
                 continue
             for file_tag, pattern in FwkFileParserConfig.FILE_DISPATCH_MAP.items():
                 if re.match(pattern, file_name):
-                    self._file_list.setdefault(file_tag, []).append(file_path)
+                    self._file_list.setdefault(file_tag, file_path)
