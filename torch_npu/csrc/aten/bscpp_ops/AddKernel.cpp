@@ -33,10 +33,10 @@ template <typename T> using LocalAccessor = accessor<T, 1, mode::read_write, tar
 
 queue get_sycl_queue() {
   aclrtContext acl_context;
-  aclrtGetCurrentContext(&acl_context);
+  C10_NPU_CHECK(aclrtGetCurrentContext(&acl_context));
   sycl::context sycl_context = sycl::make_context<sycl::backend::cce>(acl_context);
   int device_id;
-  aclrtGetDevice(&device_id);
+  C10_NPU_CHECK(aclrtGetDevice(&device_id));
 
   aclrtStream acl_stream = c10_npu::option::OptionsManager::CheckQueueEnable() ?
       c10_npu::getCurrentNPUStreamNoWait(device_id) : c10_npu::getCurrentNPUStream(device_id).stream();

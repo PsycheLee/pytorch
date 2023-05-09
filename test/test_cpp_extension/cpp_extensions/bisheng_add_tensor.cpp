@@ -43,10 +43,10 @@ void bscpp_add_launch(const at::Tensor &self, const at::Tensor &other, at::Tenso
   float *result_ptr = static_cast<float *>(result.storage().data_ptr().get());
 
   aclrtContext acl_context;
-  aclrtGetCurrentContext(&acl_context);
+  C10_NPU_CHECK(aclrtGetCurrentContext(&acl_context));
   sycl::context sycl_context = sycl::make_context<sycl::backend::cce>(acl_context);
   int device_id;
-  aclrtGetDevice(&device_id);
+  C10_NPU_CHECK(aclrtGetDevice(&device_id));
   auto npu_stream = c10_npu::getCurrentNPUStream(device_id);
   auto acl_stream = npu_stream.stream();
   queue sycl_queue = sycl::make_queue<sycl::backend::cce>(acl_stream, sycl_context);
