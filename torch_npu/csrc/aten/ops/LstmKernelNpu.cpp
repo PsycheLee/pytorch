@@ -15,7 +15,7 @@
 // limitations under the License.
 
 #include <torch/csrc/autograd/custom_function.h>
-
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
@@ -51,11 +51,13 @@ std::vector<at::Tensor> npu_lstm_npu(
   at::Tensor yOutput = OpPreparation::ApplyTensor(input, outputSize);
   at::Tensor hOutput = OpPreparation::ApplyTensor(input, outputSize);
   at::Tensor cOutput = OpPreparation::ApplyTensor(input, outputSize);
-  at::Tensor iOutput = OpPreparation::ApplyTensorWithFormat(input, outputSize, ACL_FORMAT_FRACTAL_NZ);
-  at::Tensor jOutput = OpPreparation::ApplyTensorWithFormat(input, outputSize, ACL_FORMAT_FRACTAL_NZ);
-  at::Tensor fOutput = OpPreparation::ApplyTensorWithFormat(input, outputSize, ACL_FORMAT_FRACTAL_NZ);
-  at::Tensor oOutput = OpPreparation::ApplyTensorWithFormat(input, outputSize, ACL_FORMAT_FRACTAL_NZ);
-  at::Tensor tanhc = OpPreparation::ApplyTensorWithFormat(input, outputSize, ACL_FORMAT_FRACTAL_NZ); 
+  bool is_support_nd_out = c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1;
+  int64_t out_format = (is_support_nd_out && (env::CheckJitDisable())) ? ACL_FORMAT_ND : ACL_FORMAT_FRACTAL_NZ;
+  at::Tensor iOutput = OpPreparation::ApplyTensorWithFormat(input, outputSize, out_format);
+  at::Tensor jOutput = OpPreparation::ApplyTensorWithFormat(input, outputSize, out_format);
+  at::Tensor fOutput = OpPreparation::ApplyTensorWithFormat(input, outputSize, out_format);
+  at::Tensor oOutput = OpPreparation::ApplyTensorWithFormat(input, outputSize, out_format);
+  at::Tensor tanhc = OpPreparation::ApplyTensorWithFormat(input, outputSize, out_format);
  
   string direction = flagDirection? "REDIRECTIONAL" : "UNIDIRECTIONAL";
   string gateOrder = "ifjo";
