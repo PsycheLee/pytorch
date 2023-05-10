@@ -158,7 +158,7 @@ struct HostAllocator {
     auto it = blocks.find(ptr);
     if (it == blocks.end()) {
       // Sync when host memory is allocated by malloc
-      aclError error = aclrtSynchronizeStream(stream);
+      aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
       if (error != ACL_ERROR_NONE) {
         C10_NPU_SHOW_ERR_MSG();
         AT_ERROR("ACL stream synchronize failed.");
@@ -234,6 +234,7 @@ struct HostAllocator {
         insertCompleteEvent(event);
         return err;
       }
+      ASCEND_LOGI("aclrtDestroyEvent is successfully executed, event=%p.", event);
 
       Block& block = blocks.at(e.second);
       block.event_count--;
@@ -257,6 +258,7 @@ struct HostAllocator {
           C10_NPU_SHOW_ERR_MSG();
           ASCEND_LOGW("destory acl event fail");
         }
+        ASCEND_LOGI("aclrtDestroyEvent is successfully executed, event=%p.", event);
         block.event_count--;
       }
     }

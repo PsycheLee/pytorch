@@ -30,7 +30,6 @@
 #include "third_party/acl/inc/acl/acl_op.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
-
 namespace c10_npu {
 
 class NPUStream {
@@ -85,11 +84,11 @@ public:
 
   void synchronize() const {
     c10::DeviceGuard guard{stream_.device()};
-    C10_NPU_CHECK(aclrtSynchronizeStream(stream()));
+    C10_NPU_CHECK(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream()));
   }
 
   /// Explicit conversion to rtStream_t.
-  aclrtStream stream() const;
+  aclrtStream stream(const bool need_empty = true) const;
 
   /// Explicit conversion to Stream.
   c10::Stream unwrap() const {
