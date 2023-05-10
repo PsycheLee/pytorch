@@ -84,5 +84,16 @@ at::Tensor& NPUNativeFunctions::cumprod_(at::Tensor& self, at::Dimname dim, c10:
   return NPUNativeFunctions::cumprod_(self, dimname_to_position(self, dim), dtype);
 }
 
+at::Tensor NPUNativeFunctions::cumprod(
+    const at::Tensor& self,
+    int64_t dim,
+    c10::optional<at::ScalarType> dtype) {
+  at::Tensor self_cast = dtype.has_value() ?
+      NPUNativeFunctions::npu_dtype_cast(self, dtype.value()) : self;
+  at::Tensor result = OpPreparation::ApplyTensor(self_cast);
+  _cumprod_out(self, dim, result);
+  return result;
+}
+
 } // namespace native
 } // namespace at_npu
