@@ -12,28 +12,12 @@ do {                                                      \
   std::cout<<c10_npu::acl::AclGetErrMsg()<<std::endl;    \
 } while (0)
 
-#define C10_NPU_CHECK(Error)                           \
-  do {                                                 \
-    if ((Error) != ACL_ERROR_NONE) {                   \
-      TORCH_CHECK(                                     \
-          false,                                       \
-          __func__,                                    \
-          ":",                                         \
-          __FILE__,                                    \
-          ":",                                         \
-          __LINE__,                                    \
-          " NPU error, error code is ", Error,         \
-          ": ",                                       \
-          (c10_npu::acl::error_code_map[Error]),      \
-          "\n", c10_npu::acl::AclGetErrMsg());        \
-    }                                                  \
-  } while (0)
-
-#define NPU_CHECK_SUPPORTED_OR_ERROR(Error)               \
+#define C10_NPU_CHECK(Error)                              \
   do {                                                    \
-    if ((Error) != ACL_ERROR_NONE                         \
-        && (Error) != ACL_ERROR_RT_FEATURE_NOT_SUPPORT) { \
-      TORCH_CHECK(                                        \
+    if ((Error) != ACL_ERROR_NONE) {                      \
+      if (c10_npu::acl::error_code_map.find(Error) !=     \
+          c10_npu::acl::error_code_map.end()) {           \
+        TORCH_CHECK(                                      \
           false,                                          \
           __func__,                                       \
           ":",                                            \
@@ -41,18 +25,68 @@ do {                                                      \
           ":",                                            \
           __LINE__,                                       \
           " NPU error, error code is ", Error,            \
-          ": ",                                           \
+          "[Error]: ",                                    \
           (c10_npu::acl::error_code_map[Error]),          \
           "\n", c10_npu::acl::AclGetErrMsg());            \
+      } else {                                            \
+        TORCH_CHECK(                                      \
+          false,                                          \
+          __func__,                                       \
+          ":",                                            \
+          __FILE__,                                       \
+          ":",                                            \
+          __LINE__,                                       \
+          " NPU error, error code is ", Error,            \
+          "\n", c10_npu::acl::AclGetErrMsg());            \
+      }                                                   \
     }                                                     \
   } while (0)
 
-#define C10_NPU_CHECK_WARN(Error)                        \
-  do {                                                   \
-    if ((Error) != ACL_ERROR_NONE) {                     \
-      TORCH_WARN("NPU warning, error code is ", Error,   \
-      ": ",                                             \
-      (c10_npu::acl::error_code_map[Error]),            \
-      "\n", c10_npu::acl::AclGetErrMsg());              \
-    }                                                    \
+#define NPU_CHECK_SUPPORTED_OR_ERROR(Error)               \
+  do {                                                    \
+    if ((Error) != ACL_ERROR_NONE                         \
+        && (Error) != ACL_ERROR_RT_FEATURE_NOT_SUPPORT) { \
+      if (c10_npu::acl::error_code_map.find(Error) !=     \
+          c10_npu::acl::error_code_map.end()) {           \
+            TORCH_CHECK(                                  \
+              false,                                      \
+              __func__,                                   \
+              ":",                                        \
+              __FILE__,                                   \
+              ":",                                        \
+              __LINE__,                                   \
+              " NPU error, error code is ", Error,        \
+              ": ",                                       \
+              (c10_npu::acl::error_code_map[Error]),      \
+              "\n", c10_npu::acl::AclGetErrMsg());        \
+      } else {                                            \
+        TORCH_CHECK(                                      \
+              false,                                      \
+              __func__,                                   \
+              ":",                                        \
+              __FILE__,                                   \
+              ":",                                        \
+              __LINE__,                                   \
+              " NPU error, error code is ", Error,        \
+              ": ",                                       \
+              (c10_npu::acl::error_code_map[Error]),      \
+              "\n", c10_npu::acl::AclGetErrMsg());        \
+      }                                                   \
+    }                                                     \
+  } while (0)
+
+#define C10_NPU_CHECK_WARN(Error)                             \
+  do {                                                        \
+    if ((Error) != ACL_ERROR_NONE) {                          \
+      if (c10_npu::acl::error_code_map.find(Error) !=         \
+          c10_npu::acl::error_code_map.end()) {               \
+            TORCH_WARN("NPU warning, error code is ", Error,  \
+            ": ",                                             \
+            (c10_npu::acl::error_code_map[Error]),            \
+            "\n", c10_npu::acl::AclGetErrMsg());              \
+          } else {                                            \
+            TORCH_WARN("NPU warning, error code is ", Error,  \
+            "\n", c10_npu::acl::AclGetErrMsg());              \
+          }                                                   \
+    }                                                         \
   } while (0)
