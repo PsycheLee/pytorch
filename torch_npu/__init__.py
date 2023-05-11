@@ -119,7 +119,7 @@ torch_npu._C._initExtension()
 
 # register hccl backend
 torch.distributed.Backend.register_backend("hccl", lambda store, group_rank, group_size, timeout :
-    torch_npu._C._distributed_c10d.ProcessGroupHCCL(store, group_rank, group_size, timeout))
+    torch_npu._C._distributed_c10d.ProcessGroupHCCL(store, group_rank, group_size, timeout), devices=["npu"])
 
 
 # NPU exit, need to synchronize devices
