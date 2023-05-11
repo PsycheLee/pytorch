@@ -32,6 +32,14 @@ class MsProfilerInterface:
         self.path = None
         self.msprof_config = None
 
+    @classmethod
+    def stop_profiler(cls):
+        torch_npu._C._profiler._stop_profiler()
+
+    @classmethod
+    def finalize_profiler(cls):
+        torch_npu._C._profiler._finalize_profiler()
+
     def set_config(self, path: str) -> None:
         self.path = path
         ms_config = [path] + self.config
@@ -42,9 +50,3 @@ class MsProfilerInterface:
 
     def start_profiler(self):
         torch_npu._C._profiler._start_profiler(self.msprof_config, self.activities)
-
-    def stop_profiler(self):
-        torch_npu._C._profiler._stop_profiler()
-
-    def finalize_profiler(self):
-        torch_npu._C._profiler._finalize_profiler()

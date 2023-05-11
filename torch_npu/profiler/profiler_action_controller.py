@@ -33,6 +33,18 @@ class NpuProfCreator:
         self._worker_name = worker_name
         self._dir_name = dir_name
 
+    @classmethod
+    def __call__(cls, instance: any) -> None:
+        NpuProfiler.analyse((instance._msprofiler_interface.path))
+
+    @classmethod
+    def make_dir(cls, target_path: str) -> any:
+        if not os.path.isdir(target_path):
+            try:
+                os.makedirs(target_path, exist_ok=True)
+            except Exception:
+                raise RuntimeError("Can't create directory: " + target_path)
+
     def create_prof_dir(self) -> str:
         if not self._worker_name:
             self._worker_name = "{}_{}".format(socket.gethostbyname(socket.gethostname()), str(os.getpid()))
@@ -47,16 +59,6 @@ class NpuProfCreator:
         self.make_dir(target_path)
         return target_path
 
-    def make_dir(self, target_path: str) -> any:
-        if not os.path.isdir(target_path):
-            try:
-                os.makedirs(target_path, exist_ok=True)
-            except Exception:
-                raise RuntimeError("Can't create directory: " + target_path)
-
-    def __call__(self, instance: any) -> None:
-        NpuProfiler.analyse((instance._msprofiler_interface.path))
-
 
 class ActionController:
     def __init__(self, msprofiler_interface: any, schedule: any, instance: any, on_trace_ready: any) -> None:
@@ -70,6 +72,29 @@ class ActionController:
         self._on_trace_ready = on_trace_ready
         self.next_step = 0
         self.step_rec_fc = None
+
+    @classmethod
+    def _warn_none_follow_record(cls) -> None:
+        warn("Incorrect schedule: RECORD followed by NONE")
+
+    @classmethod
+    def _warn_warmup_follow_record(cls) -> None:
+        warn("Incorrect schedule: RECORD followed by WARMUP")
+
+    @classmethod
+    def _warn_warmup_follow_none(cls) -> None:
+        warn("Incorrect schedule: WARMUP followed by NONE")
+
+    def transit_action(self):
+        self._prev_action = self._current_action
+        self._current_action = self._schedule(self.next_step)
+
+        action_list = self._action_map.get((self._prev_action, self._current_action), [])
+        if action_list:
+            for action in action_list:
+                action()
+
+        self.next_step += 1
 
     def _init_action_map(self) -> dict:
         return {
@@ -96,17 +121,6 @@ class ActionController:
             (ProfilerAction.RECORD_AND_SAVE, ProfilerAction.RECORD_AND_SAVE): [self._stop_prof, self._trace_ready,
                                                                                self._init, self._start_prof]
         }
-
-    def transit_action(self):
-        self._prev_action = self._current_action
-        self._current_action = self._schedule(self.next_step)
-
-        action_list = self._action_map.get((self._prev_action, self._current_action), [])
-        if action_list:
-            for action in action_list:
-                action()
-
-        self.next_step += 1
 
     def _init(self) -> None:
         if isinstance(self._on_trace_ready, NpuProfCreator):
@@ -140,12 +154,3 @@ class ActionController:
             iteration_end()
             if self.step_rec_fc:
                 self.step_rec_fc.__exit__(None, None, None)
-
-    def _warn_none_follow_record(self) -> None:
-        warn("Incorrect schedule: RECORD followed by NONE")
-
-    def _warn_warmup_follow_record(self) -> None:
-        warn("Incorrect schedule: RECORD followed by WARMUP")
-
-    def _warn_warmup_follow_none(self) -> None:
-        warn("Incorrect schedule: WARMUP followed by NONE")
