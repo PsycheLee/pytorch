@@ -26,25 +26,27 @@ def supported_ms_activities() -> set:
 
 
 class MsProfilerInterface:
-    def __init__(self: any, config: list, activities: set) -> None:
+    def __init__(self, config: list, activities: set) -> None:
         self.config = config
         self.activities = activities
         self.path = None
         self.msprof_config = None
 
-    def set_config(self: any, path: str) -> None:
+    @classmethod
+    def stop_profiler(cls):
+        torch_npu._C._profiler._stop_profiler()
+
+    @classmethod
+    def finalize_profiler(cls):
+        torch_npu._C._profiler._finalize_profiler()
+
+    def set_config(self, path: str) -> None:
         self.path = path
-        self.config[0] = path
-        self.msprof_config = torch_npu._C._profiler.NpuProfilerConfig(*tuple(self.config))
+        ms_config = [path] + self.config
+        self.msprof_config = torch_npu._C._profiler.NpuProfilerConfig(*tuple(ms_config))
 
     def init_profiler(self):
         torch_npu._C._profiler._init_profiler(self.path, self.activities)
 
     def start_profiler(self):
         torch_npu._C._profiler._start_profiler(self.msprof_config, self.activities)
-
-    def stop_profiler(self):
-        torch_npu._C._profiler._stop_profiler()
-
-    def finalize_profiler(self):
-        torch_npu._C._profiler._finalize_profiler()
