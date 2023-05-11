@@ -1,4 +1,7 @@
-# Copyright (c) 2020, Huawei Technologies.All rights reserved.
+
+
+#Copyright (c) 2020, Huawei Technologies.All rights reserved.
+
 #
 # Licensed under the BSD 3-Clause License  (the "License");
 # you may not use this file except in compliance with the License.
@@ -90,7 +93,6 @@ class TestSilu(TestCase):
             cpu_output = self.cpu_op_exec(cpu_input)
             npu_output = self.npu_op_exec_inplace(npu_input)
             self.assertRtolEqual(cpu_output, npu_output)
-
 
 if __name__ == "__main__":
     run_tests()
