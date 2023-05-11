@@ -27,6 +27,7 @@
 
 #include "torch_npu/csrc/framework/NPUDefine.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
 
@@ -68,6 +69,33 @@ using StorageAndOffsetMemSizePair =
 
 namespace at_npu {
 namespace native {
+
+static std::unordered_map<c10_npu::SocVersion, int64_t> SOC_VERSION_CUBE_NUM_MAP = {
+    {c10_npu::SocVersion::Ascend910B1, 24},
+    {c10_npu::SocVersion::Ascend910B2, 24},
+    {c10_npu::SocVersion::Ascend910B3, 20},
+    {c10_npu::SocVersion::Ascend910B4, 20},
+};
+
+static std::unordered_map<c10_npu::SocVersion, int64_t> SOC_VERSION_VECTOR_NUM_MAP = {
+    {c10_npu::SocVersion::Ascend910B1, 48},
+    {c10_npu::SocVersion::Ascend910B2, 48},
+    {c10_npu::SocVersion::Ascend910B3, 40},
+    {c10_npu::SocVersion::Ascend910B4, 40},
+};
+
+static std::unordered_map<c10_npu::SocVersion, double> SOC_VERSION_CUBE_FREQ_MAP = {
+    {c10_npu::SocVersion::Ascend910B1, 1.85},
+    {c10_npu::SocVersion::Ascend910B2, 1.85},
+    {c10_npu::SocVersion::Ascend910B3, 1.8},
+    {c10_npu::SocVersion::Ascend910B4, 1.5},
+};
+
+static std::unordered_map<at::ScalarType, int64_t> DATA_TYPE_BYTES_MAP = {
+    {at::ScalarType::Half, 2},
+    {at::ScalarType::Float, 4},
+};
+
 class CalcuOpUtil {
 public:
   static aclDataType ConvertToAclDataType(const at::ScalarType &data_type);
@@ -113,6 +141,11 @@ public:
   static int64_t MakeWrapDim(int64_t dim, int64_t dim_post_expr);
   static bool IsTransposeLastTwoDims(const at::Tensor &tensor);
   static bool IsNdToNzOnTheFly(const at::Tensor &self, const at::Tensor &mat2);
+  static bool IsTransposeInnerAxis(const at::Tensor &self);
+  static bool IsEnableHf32(const at::Tensor &tensor);
+  static int64_t CeilDiv(int64_t x, int64_t y);
+  static int64_t Ceil(int64_t x, int64_t y);
+  static int64_t FloorDiv(int64_t x, int64_t y);
   static bool IsScalarWrappedToTensor(const at::Tensor &tensor);
   static bool IsScalarOne(const c10::Scalar &scalar);
   static float GetScalarFloatValue(const c10::Scalar &scalar);
