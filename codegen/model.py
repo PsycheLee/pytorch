@@ -301,6 +301,9 @@ class NativeFunction:
     # Whether or not the NativeFunction is bishengcpp kernel
     bscpp_op: bool
 
+    # Whether or not the NativeFunction is custom kernel
+    is_custom: bool
+
     op_api: bool
 
     # NB: The benefit of defining a dataclass is that we automatically get
@@ -310,8 +313,8 @@ class NativeFunction:
     # We parse both the NativeFunction + backend-specific information about it, which it stored
     # in a corresponding BackendIndex.
     @staticmethod
-    def from_yaml(ei: Dict[str, object]) -> Tuple['NativeFunction',
-                                                  Dict[DispatchKey, Dict['OperatorName', 'BackendMetadata']]]:
+    def from_yaml(ei: Dict[str, object], is_custom=False) \
+            -> Tuple['NativeFunction', Dict[DispatchKey, Dict['OperatorName', 'BackendMetadata']]]:
         e = ei.copy()
         def parse_func(e):
             funcs = e.pop('func')
@@ -468,7 +471,7 @@ class NativeFunction:
             device_check=device_check, cpp_no_default_args=cpp_no_default_args, is_abstract=is_abstract,
             has_composite_implicit_autograd_kernel=has_composite_implicit_autograd_kernel,
             has_composite_explicit_autograd_kernel=has_composite_explicit_autograd_kernel, tag=tag,
-            bscpp_op=bscpp_op, op_api=op_api), backend_metadata
+            bscpp_op=bscpp_op, is_custom=is_custom, op_api=op_api), backend_metadata
 
     def validate_unstructured(self) -> None:
         # TODO: probably better to accumulate these errors and report them all

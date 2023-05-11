@@ -24,7 +24,7 @@ namespace native {
 
 const int FLOAT_STATUS_OP_DIMS_SIZE = 8;
 
-bool NPUNativeFunctions::_amp_foreach_non_finite_check_(at::TensorList scaled_grads) {
+bool NPUNativeFunctions::_amp_foreach_non_finite_check(at::TensorList scaled_grads) {
     TORCH_WARN_ONCE("Non finite check on NPU device!");
 
     auto options = at::TensorOptions(at_npu::key::NativeDeviceType).dtype(at::kFloat);
@@ -62,7 +62,7 @@ void NPUNativeFunctions::_amp_foreach_non_finite_check_and_unscale_(at::TensorLi
           }
         }
     } else {
-        is_finite = !NPUNativeFunctions::_amp_foreach_non_finite_check_(scaled_grads);
+        is_finite = !NPUNativeFunctions::_amp_foreach_non_finite_check(scaled_grads);
     }
 
     if (is_finite) {
