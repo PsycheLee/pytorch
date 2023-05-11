@@ -17,23 +17,23 @@
 import os
 import socket
 import time
+from warnings import warn
 
 import torch.autograd.profiler as prof
 
 from torch_npu.npu import iteration_start, iteration_end
 from .analysis.npu_profiler import NpuProfiler
-from .analysis.prof_common_func.constant import print_warn
 from .scheduler import default_schedule_fn, ProfilerAction
 
 
 class NpuProfCreator:
     DEFAULT_PROF_SUFFIX = "./profiler"
 
-    def __init__(self: any, worker_name: any = None, dir_name: str = "./") -> None:
+    def __init__(self, worker_name: str = None, dir_name: str = "./") -> None:
         self._worker_name = worker_name
         self._dir_name = dir_name
 
-    def create_prof_dir(self: any) -> str:
+    def create_prof_dir(self) -> str:
         if not self._worker_name:
             self._worker_name = "{}_{}".format(socket.gethostbyname(socket.gethostname()), str(os.getpid()))
         worker_span_name = "{}_{}_ascend_pt".format(self._worker_name, int(time.time() * 1000))
@@ -42,24 +42,24 @@ class NpuProfCreator:
         self.make_dir(total_path)
         return total_path
 
-    def create_default_prof_dir(self: any) -> str:
+    def create_default_prof_dir(self) -> str:
         target_path = self.DEFAULT_PROF_SUFFIX + "_" + str(time.time() * 1000) + "_ascend_pt"
         self.make_dir(target_path)
         return target_path
 
-    def make_dir(self: any, target_path: str) -> any:
+    def make_dir(self, target_path: str) -> any:
         if not os.path.isdir(target_path):
             try:
                 os.makedirs(target_path, exist_ok=True)
             except Exception:
                 raise RuntimeError("Can't create directory: " + target_path)
 
-    def __call__(self: any, instance: any) -> None:
+    def __call__(self, instance: any) -> None:
         NpuProfiler.analyse((instance._msprofiler_interface.path))
 
 
 class ActionController:
-    def __init__(self: any, msprofiler_interface: any, schedule: any, instance: any, on_trace_ready: any) -> None:
+    def __init__(self, msprofiler_interface: any, schedule: any, instance: any, on_trace_ready: any) -> None:
         self._msprofiler_interface = msprofiler_interface
         self._current_action = ProfilerAction.NONE
         self._record_steps = True if schedule else False
@@ -71,7 +71,7 @@ class ActionController:
         self.next_step = 0
         self.step_rec_fc = None
 
-    def _init_action_map(self: any) -> dict:
+    def _init_action_map(self) -> dict:
         return {
             (ProfilerAction.NONE, ProfilerAction.NONE): [],
             (ProfilerAction.NONE, ProfilerAction.WARMUP): [self._init],
@@ -108,7 +108,7 @@ class ActionController:
 
         self.next_step += 1
 
-    def _init(self: any) -> None:
+    def _init(self) -> None:
         if isinstance(self._on_trace_ready, NpuProfCreator):
             path = self._on_trace_ready.create_prof_dir()
         else:
@@ -116,36 +116,36 @@ class ActionController:
         self._msprofiler_interface.set_config(path)
         self._msprofiler_interface.init_profiler()
 
-    def _start_prof(self: any) -> None:
+    def _start_prof(self) -> None:
         self._msprofiler_interface.start_profiler()
         self._iteration_start()
 
-    def _stop_prof(self: any) -> None:
+    def _stop_prof(self) -> None:
         self._iteration_end()
         self._msprofiler_interface.stop_profiler()
         self._msprofiler_interface.finalize_profiler()
 
-    def _trace_ready(self: any) -> None:
+    def _trace_ready(self) -> None:
         if isinstance(self._on_trace_ready, NpuProfCreator):
             self._on_trace_ready(self._instance)
 
-    def _iteration_start(self: any) -> None:
+    def _iteration_start(self) -> None:
         if self._record_steps:
             self.step_rec_fc = prof.record_function("ProfilerStep#" + str(self.next_step))
             self.step_rec_fc.__enter__()
             iteration_start()
 
-    def _iteration_end(self: any) -> None:
+    def _iteration_end(self) -> None:
         if self._record_steps:
             iteration_end()
             if self.step_rec_fc:
                 self.step_rec_fc.__exit__(None, None, None)
 
-    def _warn_none_follow_record(self: any) -> None:
-        print_warn("Incorrect schedule: RECORD followed by NONE")
+    def _warn_none_follow_record(self) -> None:
+        warn("Incorrect schedule: RECORD followed by NONE")
 
-    def _warn_warmup_follow_record(self: any) -> None:
-        print_warn("Incorrect schedule: RECORD followed by WARMUP")
+    def _warn_warmup_follow_record(self) -> None:
+        warn("Incorrect schedule: RECORD followed by WARMUP")
 
-    def _warn_warmup_follow_none(self: any) -> None:
-        print_warn("Incorrect schedule: WARMUP followed by NONE")
+    def _warn_warmup_follow_none(self) -> None:
+        warn("Incorrect schedule: WARMUP followed by NONE")
