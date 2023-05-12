@@ -302,3 +302,4 @@ class TestFX(TestCase):
 
 if __name__ == '__main__':
     run_tests()
+    print("test")
