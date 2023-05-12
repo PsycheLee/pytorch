@@ -51,7 +51,7 @@ public:
                          combined_cases_num)) {
       RECORD_FUNCTION("contiguous_h_combined", std::vector<c10::IValue>({src}));
       // Record src infos for recovering after trans-contiguous
-      auto src_storage_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->get_npu_desc();
+      auto src_storage_desc = torch_npu::TensorDescHelper::get_tensor_desc(src);
 
       at::Tensor base_tensor =
           at::empty(src_storage_desc.base_sizes_, src.options());
@@ -62,7 +62,7 @@ public:
           self, base_tensor, shape_stride_stacks, offset_stack);
 
       // Recover modified tensor infos of src after trans-contiguous
-      StorageDescHelper::CopyDesc(base_tensor, src_storage_desc);
+      torch_npu::TensorDescHelper::copy_tensor_desc(base_tensor, src_storage_desc);
       return contiguousOrNot;
     }
     return false;
@@ -84,7 +84,7 @@ private:
     if (!tensor.is_contiguous()) {
       return false;
     }
-    auto npu_desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->get_npu_desc();
+    auto npu_desc = torch_npu::TensorDescHelper::get_tensor_desc(tensor);
 
     if ((c10::multiply_integers(tensor.sizes()) !=
          c10::multiply_integers(npu_desc.base_sizes_)) ||
@@ -92,7 +92,7 @@ private:
       return false;
     }
     RECORD_FUNCTION("contiguous_h_match", std::vector<c10::IValue>({tensor}));
-    StorageDescHelper::SetDesc(tensor, array_to_small_vector(tensor.sizes()),
+    torch_npu::TensorDescHelper::set_tensor_desc(tensor, array_to_small_vector(tensor.sizes()),
                                array_to_small_vector(tensor.strides()));
     return true;
   }
@@ -435,7 +435,7 @@ Inference order: permute, select, slice.
         // conduct the standard optimization procedure.
         auto transfer_tensor = OpPreparation::ApplyTensorWithFormat(
             src.sizes(), src.options(),
-            torch_npu::NPUBridge::GetNpuStorageImpl(src)->get_npu_desc().npu_format_);
+            torch_npu::TensorDescHelper::get_tensor_desc(src).npu_format_);
         return (copy_optimize_contiguous_by_given_cases(transfer_tensor, src,
                                                         opt_cases_first) &&
                 combined_to_contiguous(self, transfer_tensor,

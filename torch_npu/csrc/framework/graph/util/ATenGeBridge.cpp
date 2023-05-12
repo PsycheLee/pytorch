@@ -15,7 +15,7 @@
 
 #include "ATenGeBridge.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
-#include "torch_npu/csrc/core/NPUStorageImpl.h"
+
 #include <third_party/acl/inc/graph/operator_factory.h>
 
 #include <third_party/acl/inc/op_proto/array_ops.h>
@@ -91,7 +91,7 @@ ge::Shape ATenGeBridge::GetGeShape(c10::ArrayRef<int64_t> vec) {
 }
 
 ge::TensorDesc ATenGeBridge::InferGeTenosrDesc(
-    const torch_npu::NPUStorageDesc& storage_desc,
+    const torch_npu::NPUTensorDesc& storage_desc,
     const c10::optional<std::string>& real_dtype,
     bool is_op_desc) {
   ge::TensorDesc desc;

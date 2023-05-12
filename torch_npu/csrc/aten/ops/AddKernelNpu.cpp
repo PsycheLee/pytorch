@@ -5,7 +5,7 @@
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
+
 
 namespace at_npu {
 namespace native {
@@ -116,7 +116,7 @@ at::Tensor stride_add_tensor_get(const at::Tensor &src) {
   if (src.is_contiguous()) {
     return src;
   } else {
-    auto src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
+    auto src_desc = torch_npu::TensorDescHelper::get_tensor_desc(src);
     at::Tensor src_new = OpPreparation::ApplyTensorWithFormat(
         src_desc.base_sizes_, src.options(), ACL_FORMAT_NC1HWC0);
     src_new.set_(

@@ -1,5 +1,6 @@
 #include "torch_npu/csrc/framework/graph/util/NPUGraphContextManager.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include <torch_npu/csrc/core/NPUBridge.h>
 
 namespace at_npu {
 namespace native {
@@ -16,6 +17,9 @@ void InputContext::AddInput(const c10::intrusive_ptr<c10::StorageImpl>& storage)
 
 void NpuGraphContextManager::AddOutputStorage(
     const c10::intrusive_ptr<c10::StorageImpl> storage) {
+  //TODO: in order to add format info to TensorImpl rather than StorageImpl,
+  //graph mode need to be updated, it should be refactored later. 
+  return;
   auto npu_ctx = GetDeviceContext<OutputContext>(
       storage.get()->device().index(), output_contexts_);
   std::lock_guard<std::mutex> lock(npu_ctx->ctx_lock);

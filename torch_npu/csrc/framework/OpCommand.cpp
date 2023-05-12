@@ -87,7 +87,7 @@ OpCommand &OpCommand::InputWithMetaInfo(const at::Tensor &input,
                                         const string &descName, string &meta) {
   IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(Input(input, descName);)
 
-  auto &desc = torch_npu::NPUBridge::GetNpuStorageImplDesc(input);
+  auto &desc = torch_npu::TensorDescHelper::get_tensor_desc(input);
   std::stringstream ss;
   ss << '|';
   ss << input.sizes() << '#';

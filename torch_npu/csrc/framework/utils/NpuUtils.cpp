@@ -5,8 +5,8 @@
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
-#include "torch_npu/csrc/core/NPUStorageImpl.h"
+
+
 #include "torch_npu/csrc/framework/FormatHelper.h"
 #include "torch_npu/csrc/framework/StorageDescHelper.h"
 #include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
@@ -72,7 +72,7 @@ bool NpuUtils::check_5d_5d_match(const at::Tensor &tensor) {
     return false;
   }
 
-  if (torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_.npu_format_ != ACL_FORMAT_NC1HWC0) {
+  if (torch_npu::TensorDescHelper::get_tensor_desc(tensor).npu_format_ != ACL_FORMAT_NC1HWC0) {
     return false;
   }
 
@@ -98,8 +98,8 @@ bool NpuUtils::check_5d_5d_match(const at::Tensor &tensor) {
 
   int64_t contiguous_len = 16;
   int64_t c0_len = 16;
-  for (int i = 2; i < torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_.base_sizes_.size(); i++) {
-    contiguous_len *= torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_.base_sizes_[i];
+  for (int i = 2; i < torch_npu::TensorDescHelper::get_tensor_desc(tensor).base_sizes_.size(); i++) {
+    contiguous_len *= torch_npu::TensorDescHelper::get_tensor_desc(tensor).base_sizes_[i];
   }
   bool is_offset_match = (tensor.storage_offset() % contiguous_len == 0);
   bool is_length_match = (tensor.size(1) % c0_len == 0);
@@ -109,7 +109,7 @@ bool NpuUtils::check_5d_5d_match(const at::Tensor &tensor) {
 
 void NpuUtils::RefreshFormat(const at::Tensor &tensor) {
   auto &tensor_desc =
-      torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
+      torch_npu::TensorDescHelper::get_tensor_desc(tensor);
   if (tensor_desc.storage_sizes_.size() == 4 &&
       tensor_desc.npu_format_ == ACL_FORMAT_ND) {
     tensor_desc.npu_format_ = ACL_FORMAT_NCHW;
@@ -145,7 +145,7 @@ at::Tensor metadata_convert_match_without_copy_optimize(const at::Tensor &src) {
   TORCH_CHECK(src.device().type() == c10::DeviceType::PrivateUse1,
       "Expected all tensors to be on the same device. "
       "Expected NPU tensor, please check whether the input tensor device is correct.");
-  auto &src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
+  auto &src_desc = torch_npu::TensorDescHelper::get_tensor_desc(src);
   bool numelEq = (src.numel() == c10::multiply_integers(src_desc.base_sizes_));
   return metadata_convert_match(src, numelEq);
 }
@@ -154,7 +154,7 @@ at::Tensor metadata_convert_match_with_copy_optimize(const at::Tensor &src) {
   TORCH_CHECK(src.device().type() == c10::DeviceType::PrivateUse1,
       "Expected all tensors to be on the same device. "
       "Expected NPU tensor, please check whether the input tensor device is correct.");
-  auto &src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
+  auto &src_desc = torch_npu::TensorDescHelper::get_tensor_desc(src);
   bool numelEq = (src.numel() == c10::multiply_integers(src_desc.base_sizes_));
 
   // For unmatched Tensors with base format, we can:
@@ -199,7 +199,7 @@ at::Tensor NpuUtils::format_contiguous(const at::Tensor &src) {
   // layer is different from that of storage layer
   if (!StorageDescHelper::MetaDataAreMatch(&src)) {
     // Fix not match case2, tensor should have matched metadata and
-    // NPUStorageDesc.
+    // NPUTensorDesc.
     RECORD_FUNCTION("format_contiguous", vector<c10::IValue>({src}));
     return metadata_convert_match_without_copy_optimize(src);
   }
@@ -226,7 +226,7 @@ at::Tensor NpuUtils::format_contiguous_add_copy_optimize(const at::Tensor &src) 
   // layer is different from that of storage layer
   if (!StorageDescHelper::MetaDataAreMatch(&src)) {
     // Fix not match case2, tensor should have matched metadata and
-    // NPUStorageDesc.
+    // NPUTensorDesc.
     RECORD_FUNCTION("format_contiguousV2", vector<c10::IValue>({src}));
     return metadata_convert_match_with_copy_optimize(src);
   }

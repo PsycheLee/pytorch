@@ -17,16 +17,15 @@
 #define __PULGIN_NATIVE_UTILS_OP_PARAM_MAKER__
 
 #include "torch_npu/csrc/core/npu/NPUStream.h"
-
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #include "torch_npu/csrc/framework/NPUDefine.h"
 #include "torch_npu/csrc/framework/utils/ForceJitCompileList.h"
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
-#include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/framework/NPUDefine.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
+#include "torch_npu/csrc/core/TensorImplMeta.h"
 
 namespace at_npu
 {
@@ -64,7 +63,7 @@ namespace at_npu
       AclTensorDescMaker() {}
       ~AclTensorDescMaker() = default;
 
-      AclTensorDescMaker &Create(aclDataType dataType, torch_npu::NPUStorageDesc storageDesc)
+      AclTensorDescMaker &Create(aclDataType dataType, torch_npu::NPUTensorDesc storageDesc)
       {
         c10::SmallVector<int64_t, 5> dims;
         // if aclDataType is ACL_STRING, storageDims is empty.

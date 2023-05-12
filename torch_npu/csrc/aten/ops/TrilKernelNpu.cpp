@@ -32,7 +32,7 @@ at::Tensor& NPUNativeFunctions::tril_out(const at::Tensor& self, int64_t diagona
 
 at::Tensor NPUNativeFunctions::tril(const at::Tensor& self, int64_t diagonal) {
   auto is_last_two_dims = [&self]() {
-      auto selfStorage = torch_npu::NPUBridge::GetNpuStorageImpl(self)->get_npu_desc().storage_sizes_;
+      auto selfStorage = torch_npu::TensorDescHelper::get_tensor_desc(self).storage_sizes_;
       if (selfStorage.size() <= 1) {
           return false;
       }

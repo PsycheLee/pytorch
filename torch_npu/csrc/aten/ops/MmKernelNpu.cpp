@@ -1,5 +1,5 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
+
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/framework/StorageDescHelper.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
@@ -46,9 +46,7 @@ bool is_transpose_last_two_dims_strict(const at::Tensor &tensor,
   if (c10_npu::NpuRunMode::IsGraphMode()) {
     return false;
   }
-  auto base_sizes = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)
-                        ->get_npu_desc()
-                        .base_sizes_;
+  auto base_sizes = torch_npu::TensorDescHelper::get_tensor_desc(tensor).base_sizes_;
   if (is_transpose_flex && base_sizes.size() == tensor.dim() &&
       tensor.size(-1) == base_sizes[tensor.dim() - 2] &&
       tensor.size(-2) == base_sizes[tensor.dim() - 1]) {
@@ -60,7 +58,7 @@ bool is_transpose_last_two_dims_strict(const at::Tensor &tensor,
 // Refresh storage desc of view-transpose tensor.
 void set_transposed_npu_desc(at::Tensor &tensor) {
   at::Tensor temp_transpose_Tensor = tensor.transpose(-1, -2);
-  StorageDescHelper::SetDesc(tensor, temp_transpose_Tensor.sizes(),
+  torch_npu::TensorDescHelper::set_tensor_desc(tensor, temp_transpose_Tensor.sizes(),
                              temp_transpose_Tensor.strides());
 }
 
@@ -70,8 +68,8 @@ at::Tensor &NPUNativeFunctions::mm_out(const at::Tensor &self,
   at::Tensor contiguousResult =
       result.is_contiguous() ? result : result.contiguous();
 
-  const auto &self_desc = torch_npu::NPUBridge::GetNpuStorageImplDesc(self);
-  const auto &mat2_desc = torch_npu::NPUBridge::GetNpuStorageImplDesc(mat2);
+  const auto &self_desc = torch_npu::TensorDescHelper::get_tensor_desc(self);
+  const auto &mat2_desc = torch_npu::TensorDescHelper::get_tensor_desc(mat2);
   bool isSelfT_flex = is_transpose_last_two_dims_flex(self);
   bool isMat2T_flex = is_transpose_last_two_dims_flex(mat2);
   bool isSelfT_strict = is_transpose_last_two_dims_strict(self, isSelfT_flex);
@@ -118,10 +116,10 @@ at::Tensor &NPUNativeFunctions::mm_out(const at::Tensor &self,
   // Recover storage desc of view-transpose tensors, i.e. the inverse process of
   // set_transposed_npu_desc
   if (isSelfT_flex && (!isSelfT_strict)) {
-    torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_ = self_desc;
+    torch_npu::TensorDescHelper::copy_tensor_desc(self, self_desc);
   }
   if (isMat2T_flex && (!isMat2T_strict)) {
-    torch_npu::NPUBridge::GetNpuStorageImpl(mat2)->npu_desc_ = mat2_desc;
+    torch_npu::TensorDescHelper::copy_tensor_desc(mat2, mat2_desc);
   }
 
   if (!result.is_contiguous()) {

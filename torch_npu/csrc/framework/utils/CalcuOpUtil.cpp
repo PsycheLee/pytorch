@@ -5,7 +5,7 @@
 #include <c10/util/Exception.h>
 
 #include "torch_npu/csrc/aten/mirror/NPUMemoryOverlap.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
+
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
@@ -17,7 +17,7 @@
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
 #include "torch_npu/csrc/framework/utils/ForceJitCompileList.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
-#include "torch_npu/csrc/core/NPUStorageImpl.h"
+
 
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
@@ -294,8 +294,8 @@ int64_t CalcuOpUtil::GetTensorNpuFormat(const at::Tensor &tensor) {
               "Expected NPU tensor, please check whether the input tensor "
               "device is correct.");
   if (NpuUtils::check_match(&tensor) || NpuUtils::check_5d_5d_match(tensor)) {
-    const torch_npu::NPUStorageDesc &tensor_desc =
-        torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
+    const torch_npu::NPUTensorDesc &tensor_desc =
+        torch_npu::TensorDescHelper::get_tensor_desc(tensor);
     return tensor_desc.npu_format_;
   } else {
     return InferFormat::GuessFormatWhenContiguous(tensor);
@@ -345,9 +345,7 @@ bool CalcuOpUtil::IsTransposeLastTwoDims(const at::Tensor &tensor) {
     return false;
   }
   int64_t numel = 1;
-  auto storageSize = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)
-                         ->get_npu_desc()
-                         .storage_sizes_;
+  auto storageSize = torch_npu::TensorDescHelper::get_tensor_desc(tensor).storage_sizes_;
 
   for (int i = 0; i < storageSize.size(); i++) {
     numel *= storageSize[i];
@@ -356,8 +354,7 @@ bool CalcuOpUtil::IsTransposeLastTwoDims(const at::Tensor &tensor) {
   int64_t dim1 = tensor.dim() - 1;
   int64_t dim2 = tensor.dim() - 2;
 
-  auto tensor_desc =
-      torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->get_npu_desc();
+  auto tensor_desc = torch_npu::TensorDescHelper::get_tensor_desc(tensor);
   if (tensor.stride(dim2) == 1 && tensor.stride(dim1) == tensor.size(dim2) &&
       tensor.size(dim1) == tensor_desc.base_sizes_[dim2] &&
       tensor.size(dim2) == tensor_desc.base_sizes_[dim1] &&

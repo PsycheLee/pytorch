@@ -35,7 +35,7 @@ at::Tensor& NPUNativeFunctions::npu_reshape_out(
       auto allow_flag =
           result.unsafeGetTensorImpl()->allow_tensor_metadata_change();
       result.unsafeGetTensorImpl()->set_allow_tensor_metadata_change(true);
-      StorageDescHelper::SetDesc(result, shape, out_strides);
+      torch_npu::TensorDescHelper::set_tensor_desc(result, shape, out_strides);
       result.unsafeGetTensorImpl()->set_allow_tensor_metadata_change(allow_flag);
     }
 
@@ -46,7 +46,7 @@ at::Tensor& NPUNativeFunctions::npu_reshape_out(
         .Output(result)
         .Run();
   } else if (can_refresh) {
-    StorageDescHelper::SetDesc(
+    torch_npu::TensorDescHelper::set_tensor_desc(
         result,
         array_to_small_vector(result.sizes()),
         array_to_small_vector(result.strides()));
@@ -54,7 +54,7 @@ at::Tensor& NPUNativeFunctions::npu_reshape_out(
     copy_d2d_by_memcpy(
         result,
         src,
-        c10::multiply_integers(torch_npu::NPUBridge::GetNpuStorageImpl(result)->get_npu_desc().storage_sizes_));
+        c10::multiply_integers(torch_npu::TensorDescHelper::get_tensor_desc(result).storage_sizes_));
   }
   return result;
 }

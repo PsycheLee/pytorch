@@ -21,8 +21,6 @@
 #include "torch_npu/csrc/framework/StorageDescHelper.h"
 #include "torch_npu/csrc/aten/common/InnerNpuNativeFunction.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
-#include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/framework/graph/util/GraphModeGuard.h"
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
@@ -34,7 +32,7 @@ namespace native {
 // dtype are same
 // so the view_value and ReflushDescBySelf are base on the hypothesis above.
 bool AicoreValid(at::Tensor& self, const at::Tensor& src) {
-  const auto& dst_storage_sizes = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_.storage_sizes_;
+  const auto& dst_storage_sizes = torch_npu::TensorDescHelper::get_tensor_desc(self).storage_sizes_;
   auto self_size = self.sizes();
   auto self_stride = self.strides();
   auto dst_storage_size_len = dst_storage_sizes.size();
@@ -64,7 +62,7 @@ bool AicoreValid(at::Tensor& self, const at::Tensor& src) {
     return false;
   } 
 
-  const auto& dst_base_stride = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_.base_strides_;
+  const auto& dst_base_stride = torch_npu::TensorDescHelper::get_tensor_desc(self).base_strides_;
   // dst_base_stride should be equal to dst_storage_stride except for diff_index
   if (self_stride.size() > dst_base_stride.size()) {
     return false;
@@ -188,7 +186,7 @@ void copy_d2d_by_memcpy(at::Tensor& dst, const at::Tensor& src, int64_t exceptSi
 
     // In graph mode, using Reshape to copy whole data of src.
     c10::SmallVector<int64_t, 5> self_base_sizes_5 =
-        torch_npu::NPUBridge::GetNpuStorageImpl(dst.storage().unsafeGetStorageImpl())->get_npu_desc().base_sizes_;
+        torch_npu::TensorDescHelper::get_tensor_desc(dst).base_sizes_;
     c10::SmallVector<int64_t, 32> self_base_sizes_32(self_base_sizes_5.begin(), self_base_sizes_5.end());
     OpCommand cmd;
     cmd.Name("Reshape")

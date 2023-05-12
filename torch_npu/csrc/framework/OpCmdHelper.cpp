@@ -18,8 +18,8 @@
 #include "torch_npu/csrc/framework/OpParamMaker.h"
 #include "torch_npu/csrc/framework/InferFormat.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
-#include "torch_npu/csrc/core/NPUStorageImpl.h"
+
+
 
 namespace at_npu
 {
@@ -34,7 +34,7 @@ namespace at_npu
       at::ScalarType scalarDataType = tensor.scalar_type();
       aclDataType aclDataType =
           CalcuOpUtil::ConvertToAclDataType(scalarDataType, forceDataType);
-      const auto &npuDesc = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor);
+      const auto &npuDesc = torch_npu::TensorDescHelper::get_tensor_desc(tensor);
       c10::SmallVector<int64_t, 5> storageDims;
       // if aclDataType is ACL_STRING, storageDims is empty.
       if (aclDataType != ACL_STRING) {
@@ -126,7 +126,7 @@ namespace at_npu
     {
       aclDataType aclDataType = CalcuOpUtil::ConvertToAclDataType(
           tensor.scalar_type(), forceDataType);
-      const auto &npuDesc = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor);
+      const auto &npuDesc = torch_npu::TensorDescHelper::get_tensor_desc(tensor);
       const auto &dims = tensor.sizes();
       auto &storageDims = npuDesc.storage_sizes_;
       AclTensorDescMaker desc;

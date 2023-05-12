@@ -18,9 +18,10 @@
 
 #include <ATen/ATen.h>
 #include <unordered_map>
-
 #include "torch_npu/csrc/framework/utils/NPUDefinition.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
+#include "torch_npu/csrc/core/NPUTensorImpl.h"
+#include "torch_npu/csrc/core/TensorImplMeta.h"
+#include "torch_npu/csrc/framework/StorageDescHelper.h"
 
 namespace at_npu
 {
@@ -50,7 +51,7 @@ namespace at_npu
       template <typename sizeType>
       static FormatShape GetStorageSizes(aclFormat format, sizeType ori_size);
       // GetStorageSizes used to calculate the storage sizes of op at npu device at different format.
-      static FormatShape GetStorageSizes(const torch_npu::NPUStorageDesc &desc);
+      static FormatShape GetStorageSizes(const torch_npu::NPUTensorDesc &desc);
       static at::Tensor& unsafe_format_cast(at::Tensor& self, int64_t self_format, int64_t result_format);
 
     private:

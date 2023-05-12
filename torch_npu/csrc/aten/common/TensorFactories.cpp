@@ -26,8 +26,8 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/core/NPUTensorImpl.h"
 #include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
-#include "torch_npu/csrc/core/NPUBridge.h"
-#include "torch_npu/csrc/core/NPUStorageImpl.h"
+
+
 #include "torch_npu/csrc/aten/common/FormatCastHelper.h"
 
 namespace at_npu {
@@ -98,7 +98,7 @@ at::Tensor NPUNativeFunctions::empty(c10::IntArrayRef size,
   int64_t nelements = c10::multiply_integers(size);
   auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
   int64_t size_bytes = nelements * dtype.itemsize();
-  c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
+  c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<c10::StorageImpl>(
       c10::StorageImpl::use_byte_size_t(),
       size_bytes,
       allocator->allocate(size_bytes),
@@ -127,7 +127,7 @@ at::Tensor NPUNativeFunctions::empty(c10::IntArrayRef size,
       memory_format == c10::MemoryFormat::Contiguous,
       "Only c10::MemoryFormat::Contiguous is supported for creating a npu tensor");
   tensor.unsafeGetTensorImpl()->empty_tensor_restride(memory_format);
-  StorageDescHelper::SetDesc(tensor, size, tensor.strides());
+  torch_npu::TensorDescHelper::set_tensor_desc(tensor, size, tensor.strides());
 
   return tensor;
 }
@@ -238,7 +238,7 @@ at::Tensor empty_like_npu(
     }
     else {
       auto npu_format =
-          torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_.npu_format_;
+          torch_npu::TensorDescHelper::get_tensor_desc(self).npu_format_;
       result = OpPreparation::ApplyTensorWithFormat(self.sizes(), self.options(), npu_format);
     }
   }
@@ -286,7 +286,7 @@ at::Tensor NPUNativeFunctions::empty_with_format(c10::IntArrayRef size,
   int64_t size_bytes =
       c10_npu::NpuRunMode::IsGraphMode() ? 0 : nelements * dtype.itemsize();
 
-  c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
+  c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<c10::StorageImpl>(
       c10::StorageImpl::use_byte_size_t(),
       size_bytes,
       allocator->allocate(size_bytes),
@@ -307,7 +307,7 @@ at::Tensor NPUNativeFunctions::empty_with_format(c10::IntArrayRef size,
     tensor.unsafeGetTensorImpl()->set_sizes_contiguous(size);
   }
   tensor.unsafeGetTensorImpl()->empty_tensor_restride(c10::MemoryFormat::Contiguous);
-  StorageDescHelper::SetDesc(tensor, size, tensor.strides(), format);
+  torch_npu::TensorDescHelper::set_tensor_desc(tensor, size, tensor.strides(), format);
   return tensor;
 }
 
@@ -347,7 +347,7 @@ at::Tensor empty_with_format_npu(c10::IntArrayRef size,
   auto size_bytes =
       c10_npu::NpuRunMode::IsGraphMode() ? 0 : nelements * dtype.itemsize();
 
-  c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
+  c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<c10::StorageImpl>(
       c10::StorageImpl::use_byte_size_t(),
       size_bytes,
       allocator->allocate(size_bytes),
@@ -368,7 +368,7 @@ at::Tensor empty_with_format_npu(c10::IntArrayRef size,
   }
   auto memory_format = c10::MemoryFormat::Contiguous;
   tensor.unsafeGetTensorImpl()->empty_tensor_restride(memory_format);
-  StorageDescHelper::SetDesc(tensor, size, tensor.strides(), format);
+  torch_npu::TensorDescHelper::set_tensor_desc(tensor, size, tensor.strides(), format);
 
   return tensor;
 }
@@ -438,7 +438,7 @@ at::Tensor NPUNativeFunctions::empty_strided(
                                      device_opt,
                                      pin_memory_opt,
                                      optional_memory_format);
-  StorageDescHelper::SetDesc(t, size, stride);
+  torch_npu::TensorDescHelper::set_tensor_desc(t, size, stride);
   at_npu::native::resize_impl_npu_(t.unsafeGetTensorImpl(), size, stride);
   return t;
 }
