@@ -90,5 +90,7 @@ def add_torch_funcs():
     torch.jit.script = jit_script
     torch.as_tensor = _as_tensor
     torch.new_device = _new_device
+    torch._amp_foreach_non_finite_check_ = torch_npu._amp_foreach_non_finite_check_ = \
+        torch_npu._amp_foreach_non_finite_check
 
 ${device_methods_def_py}
