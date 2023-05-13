@@ -294,6 +294,9 @@ void ATenGeBridge::CheckAndBuildGeOpForNode(
     ge_op = std::make_shared<ge::Operator>(
         ge::OperatorFactory::CreateOperator(op_name.c_str(), op_type.c_str()));
   }
+  if ((op_type == "MatMul") || (op_type == "BatchMatMul")) {
+    ge_op->SetAttr("update_dst_type", true);
+  }
   AddNodeExtInfoIntoGeOp(node->GetExtInfo(), ge_op, const_input_ops);
   node->SetGeOp(ge_op);
   return;
