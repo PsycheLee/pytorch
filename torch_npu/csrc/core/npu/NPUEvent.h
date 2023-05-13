@@ -106,6 +106,7 @@ struct NPUEvent {
     TORCH_CHECK(device_index_ == stream.device_index(), "Event device ", device_index_,
         " does not match recording stream's device ", stream.device_index(), ".");
     NPUGuard guard(device_index_);
+    aclrtResetEvent(event_, stream);
     C10_NPU_CHECK(c10_npu::queue::LaunchRecordEventTask(event_, stream));
     was_recorded_ = true;
   }
