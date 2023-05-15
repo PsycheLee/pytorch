@@ -213,4 +213,3 @@ struct MemoryData : BaseReportData {
 } // profiler
 } // toolkit
 } // torch_npu
-#endif
