@@ -3,8 +3,8 @@
 
 namespace at_npu {
 namespace native {
-at::Tensor& histc_out_nocheck(const at::Tensor& self, int64_t bins, const at::Scalar& min, 
-                              const at::Scalar& max, at::Tensor& result) {
+at::Tensor& histc_out_nocheck(const at::Tensor& self, int64_t bins, const c10::Scalar& min, 
+                              const c10::Scalar& max, at::Tensor& result) {
   OpCommand cmd;
   cmd.Name("Histogram")
       .Input(self)
@@ -16,8 +16,8 @@ at::Tensor& histc_out_nocheck(const at::Tensor& self, int64_t bins, const at::Sc
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::histc_out(const at::Tensor& self, int64_t bins, const at::Scalar& min, 
-                                          const at::Scalar& max, at::Tensor& result) {
+at::Tensor& NPUNativeFunctions::histc_out(const at::Tensor& self, int64_t bins, const c10::Scalar& min, 
+                                          const c10::Scalar& max, at::Tensor& result) {
   OpPreparation::CheckOut(
       {self},
       result,
@@ -32,8 +32,8 @@ at::Tensor& NPUNativeFunctions::histc_out(const at::Tensor& self, int64_t bins, 
   return result;
 }
 
-at::Tensor NPUNativeFunctions::histc(const at::Tensor& self, int64_t bins, const at::Scalar& min, 
-                                     const at::Scalar& max) {
+at::Tensor NPUNativeFunctions::histc(const at::Tensor& self, int64_t bins, const c10::Scalar& min, 
+                                     const c10::Scalar& max) {
   TORCH_CHECK(self.dtype() == at::kInt || self.dtype() == at::kFloat || self.dtype() == at::kHalf,
               "histc input only supported Int32, Float16, Float32, but got", self.dtype());
   bool is_fp = true;
