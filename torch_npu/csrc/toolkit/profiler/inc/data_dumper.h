@@ -43,5 +43,3 @@ private:
 } // profiler
 } // toolkit
 } // torch_npu
-
-#endif
