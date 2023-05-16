@@ -37,6 +37,11 @@ c10::Scalar NPUNativeFunctions::_local_scalar_dense(const at::Tensor& self) {
         scalar_t value = 0;
         c10_npu::NPUStream copy_stream = c10_npu::getCurrentNPUStream();
         // Synchronous copy after stream synchronization
+        if (c10_npu::NpuRunMode::CurRunMode() == c10_npu::ModeKind::REPLAY_MODE) {
+          AT_ERROR("Replay mode should not break graph because of stream sync ", \
+                  std::string(__FILE__), " ", std::to_string(__LINE__));
+          return;
+        }
         aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(copy_stream);
         if (error != ACL_ERROR_NONE) {
           C10_NPU_SHOW_ERR_MSG();
