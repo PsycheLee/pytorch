@@ -243,6 +243,8 @@ supported:
  - count_nonzero.dim_IntList
  - copy_
  - copy_memory_
+ - _copy_from
+ - _copy_from_and_resize
  - cos
  - cos.out
  - cos_
