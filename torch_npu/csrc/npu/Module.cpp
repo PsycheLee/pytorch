@@ -1,4 +1,5 @@
 #include <torch/csrc/python_headers.h>
+#include <c10/util/Exception.h>
 
 #include <ATen/ATen.h>
 #include <torch/csrc/autograd/utils/wrap_outputs.h>
@@ -77,14 +78,9 @@ void BindGetDeviceProperties(PyObject* module) {
 
 static PyObject* THNPModule_initExtension(PyObject* self, PyObject* noargs) {
   HANDLE_TH_ERRORS
-  {
-    pybind11::gil_scoped_release no_gil;
-    c10_npu::NpuSysCtrl::SysStatus status =
-        c10_npu::NpuSysCtrl::GetInstance().Initialize();
-    if (status !=
-        c10_npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
-      throw python_error();
-    }
+  if (!c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
+    TORCH_CHECK(false, "NPU device has not been initialized, you must have to run"
+                "`torch.npu.set_device(index)` before running anything on NPU.");
   }
   auto m = THPObjectPtr(PyImport_ImportModule("torch.npu"));
   if (!m) throw python_error();
@@ -115,10 +111,6 @@ PyObject* THNPModule_npuSynchronize(PyObject* _unused, PyObject* noargs) {
   c10_npu::npuSynchronizeDevice();
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
-}
-
-void THNPModule_setDevice(int device) {
-  C10_NPU_CHECK(aclrtSetDevice(device));
 }
 
 PyObject* THNPModule_setDevice_wrap(PyObject* self, PyObject* arg) {
@@ -230,7 +222,7 @@ PyObject* THNPModule_setStream_wrap(
   int device;
   C10_NPU_CHECK(aclrtGetDevice(&device));
   if (device != stream.device_index()) {
-    THNPModule_setDevice(stream.device_index());
+    C10_NPU_CHECK(aclrtSetDevice(device));
   }
   c10_npu::setCurrentNPUStream(stream);
   Py_RETURN_NONE;

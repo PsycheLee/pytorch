@@ -1,7 +1,6 @@
 #ifndef THNP_NPU_MODULE_INC
 #define THNP_NPU_MODULE_INC
 
-void THNPModule_setDevice(int idx);
 void RegisterNPUDeviceProperties(PyObject *module);
 void BindGetDeviceProperties(PyObject *module);
 PyObject *THNPModule_getDevice_wrap(PyObject *self);
