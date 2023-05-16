@@ -8,7 +8,7 @@
 
 # 文档
 
-有关安装指南、模型迁移和训练/推理教程和API列表等更多详细信息，请参考[昇腾社区PyTorch Adapter](https://www.hiascend.com/software/ai-frameworks/commercial)。
+有关安装指南、模型迁移和训练/推理教程和API列表等更多详细信息，请参考[昇腾社区PyTorch Adapter](https://www.hiascend.com/software/ai-frameworks/commercial)
 
 | 文档名称              | 文档链接                                                                                                                      |
 |-------------------|---------------------------------------------------------------------------------------------------------------------------|
