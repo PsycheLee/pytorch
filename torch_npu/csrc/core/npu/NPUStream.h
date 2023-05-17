@@ -90,7 +90,7 @@ public:
           std::string(__FILE__), " ", std::to_string(__LINE__));
       return;
     }
-    C10_NPU_CHECK(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream()));
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream()));
   }
 
   /// Explicit conversion to rtStream_t.
