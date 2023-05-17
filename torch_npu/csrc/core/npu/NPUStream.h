@@ -13,6 +13,7 @@
 
 #include "third_party/acl/inc/acl/acl_op.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/core/npu/NPURunMode.h"
 
 namespace c10_npu {
 
@@ -68,6 +69,11 @@ public:
 
   void synchronize() const {
     c10::DeviceGuard guard{stream_.device()};
+    if (c10_npu::NpuRunMode::CurRunMode() == c10_npu::ModeKind::REPLAY_MODE) {
+      AT_ERROR("Replay mode should not break graph because of stream sync ", \
+          std::string(__FILE__), " ", std::to_string(__LINE__));
+      return;
+    }
     C10_NPU_CHECK(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream()));
   }
 
