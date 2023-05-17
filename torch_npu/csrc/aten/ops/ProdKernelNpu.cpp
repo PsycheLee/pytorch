@@ -40,6 +40,10 @@ at::Tensor& prod_out_npu_nocheck(
     c10::SmallVector<int64_t, N> dimList,
     bool keepdim,
     c10::optional<at::ScalarType> dtype) {
+  at::Tensor self_cast = self;
+  if (self.dtype() == at::kBool) {
+    self_cast = self.to(at::kInt);
+  }
   OpCommand cmd;
     cmd.Name("ReduceProd")
     .Input(self)
@@ -47,7 +51,9 @@ at::Tensor& prod_out_npu_nocheck(
     .Output(result)
     .Attr("keep_dims", keepdim)
     .Run();
-
+  if (self.dtype() == at::kBool) {
+    result = result.to(at::kBool);
+  }
   return result;
 }
 
