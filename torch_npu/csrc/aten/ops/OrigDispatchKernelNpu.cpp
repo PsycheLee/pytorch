@@ -52,5 +52,13 @@ at::Tensor NPUNativeFunctions::pixel_unshuffle(
   return at::native::math_pixel_unshuffle(self, downscale_factor);
 }
 
+at::Tensor NPUNativeFunctions::linalg_pinv(
+    const at::Tensor& input,
+    const c10::optional<at::Tensor>& atol_opt,
+    const c10::optional<at::Tensor>& rtol_opt,
+    bool hermitian) {
+   return at::native::linalg_pinv(input, atol_opt, rtol_opt, hermitian);
+}
+
 } // namespace native
 } // namespace at_npu
