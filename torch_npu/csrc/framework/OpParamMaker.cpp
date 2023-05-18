@@ -338,6 +338,7 @@ namespace at_npu
           ACL_COMPILE_SYS,
           nullptr,
           stream);
+      NPU_CHECK_ERROR(ret);
       if (reset_flag)
       {
         AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "disable");
