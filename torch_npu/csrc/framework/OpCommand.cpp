@@ -166,7 +166,7 @@ OpCommand &OpCommand::Input(const string &str) {
   const auto length = str.length();
   const uint64_t total_length = length + kStringOffset;
   auto cpu_str_tensor =
-      at::empty({total_length}, at::dtype(at::kByte)).pin_memory();
+      at::empty({total_length}, at::dtype(at::kByte)).pin_memory(at_npu::key::NativeDeviceType);
   uint8_t *cpu_ptr = cpu_str_tensor.data_ptr<uint8_t>();
   const size_t head_size = sizeof(kStringOffset);
   C10_NPU_CHECK(aclrtMemcpy(cpu_ptr, head_size, &kStringOffset, head_size,
@@ -352,7 +352,7 @@ at::Tensor OpCommand::CopyHostToDevice(const c10::Scalar& scalar, at::ScalarType
 }
 
 at::Tensor OpCommand::CopyHostToDevice(const at::Tensor& cpuTensor) {
-  at::Tensor cpuPinMemTensor = cpuTensor.pin_memory();
+  at::Tensor cpuPinMemTensor = cpuTensor.pin_memory(at_npu::key::NativeDeviceType);
   int deviceIndex = 0;
   C10_NPU_CHECK(aclrtGetDevice(&deviceIndex));
   auto tensor = cpuPinMemTensor.to(
