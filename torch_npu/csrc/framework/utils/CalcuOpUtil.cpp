@@ -205,7 +205,7 @@ at::Tensor CalcuOpUtil::CopyScalarToDevice(const c10::Scalar &cpu_scalar,
 }
 
 at::Tensor CalcuOpUtil::CopyTensorHostToDevice(const at::Tensor &cpu_tensor) {
-  at::Tensor cpuPinMemTensor = cpu_tensor.pin_memory();
+  at::Tensor cpuPinMemTensor = cpu_tensor.pin_memory(at_npu::key::NativeDeviceType);
   int deviceIndex = 0;
   NPU_CHECK_ERROR(aclrtGetDevice(&deviceIndex));
   return cpuPinMemTensor.to(
