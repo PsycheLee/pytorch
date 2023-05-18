@@ -24,10 +24,12 @@
 
 #include "torch_npu/csrc/aten/mirror/NPUMemoryOverlap.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
+#include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/framework/InferFormat.h"
 #include "torch_npu/csrc/framework/contiguous/ReshapeOpt.h"
 #include "torch_npu/csrc/framework/graph/util/GraphModeGuard.h"
@@ -35,7 +37,6 @@
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
 #include "torch_npu/csrc/framework/utils/ForceJitCompileList.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
-#include "torch_npu/csrc/core/NPUStorageImpl.h"
 
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
@@ -392,14 +393,48 @@ bool CalcuOpUtil::IsNdToNzOnTheFly(const at::Tensor &self, const at::Tensor &mat
   auto mat2_inner_axis = IsTransposeLastTwoDims(mat2) ? mat2.size(mat2.dim() - 2) : mat2.size(mat2.dim() - 1);
   // self inner_axis and mat2_inner_axis both in [128, 65535] or in (0, 128) and is multi of 16
   return ((self_inner_axis >= kInnerAxisMinLimit && self_inner_axis <= kInnerAxisMaxLimit) ||
-          (self_inner_axis < kInnerAxisMinLimit && !(self_inner_axis & 0x0000000F))) &&
+          (self_inner_axis < kInnerAxisMinLimit && !(self_inner_axis & 0xF))) &&
          ((mat2_inner_axis >= kInnerAxisMinLimit && mat2_inner_axis <= kInnerAxisMaxLimit) ||
-          (mat2_inner_axis < kInnerAxisMinLimit && !(mat2_inner_axis & 0x0000000F)));
+          (mat2_inner_axis < kInnerAxisMinLimit && !(mat2_inner_axis & 0xF)));
+}
+
+bool CalcuOpUtil::IsTransposeInnerAxis(const at::Tensor &self) {
+  const static size_t kInnerAxisMinBytes = 256U;
+  const static size_t kInnerAxisMaxLimit = 65535U;
+  auto data_type_iter = DATA_TYPE_BYTES_MAP.find(self.scalar_type());
+  if (self.dim() < 2 || data_type_iter == DATA_TYPE_BYTES_MAP.end()) {
+    return false;
+  }
+  int64_t data_type = data_type_iter->second;
+  int64_t self_inner_axis = IsTransposeLastTwoDims(self) ? self.size(self.dim() - 2) : self.size(self.dim() - 1);
+  return ((self_inner_axis > kInnerAxisMaxLimit) ||
+          (self_inner_axis * data_type < kInnerAxisMinBytes && bool((self_inner_axis * data_type) & 0x1F)));
+}
+
+int64_t CalcuOpUtil::CeilDiv(int64_t x, int64_t y) {
+  TORCH_CHECK(y != 0, "Error, zero division.");
+  return (x + y - 1) / y;
+}
+
+int64_t CalcuOpUtil::Ceil(int64_t x, int64_t y) {
+  TORCH_CHECK(y != 0, "Error, zero division.");
+  return CalcuOpUtil::CeilDiv(x, y) * y;
+}
+
+int64_t CalcuOpUtil::FloorDiv(int64_t x, int64_t y) {
+  TORCH_CHECK(y != 0, "Error, zero division.");
+  return x / y;
 }
 
 bool CalcuOpUtil::IsScalarWrappedToTensor(const at::Tensor &tensor) {
   return tensor.unsafeGetTensorImpl()->is_wrapped_number() &&
          (!at_npu::key::isDeviceTensor(tensor));
+}
+
+bool CalcuOpUtil::IsEnableHf32(const at::Tensor &tensor) {
+  static const std::string mm_hf32_option_name = "ALLOW_MATMUL_HF32";
+  auto mm_hf32_val = c10_npu::option::GetOption(mm_hf32_option_name);
+  return tensor.scalar_type() == at::ScalarType::Float && mm_hf32_val.has_value() && mm_hf32_val.value() == "enable";
 }
 
 bool CalcuOpUtil::IsScalarOne(const c10::Scalar &scalar) {
