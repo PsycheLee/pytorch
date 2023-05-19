@@ -1,18 +1,3 @@
-// Copyright (c) 2022 Huawei Technologies Co., Ltd
-// All rights reserved.
-//
-// Licensed under the BSD 3-Clause License  (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at_npu
-//
-// https://opensource.org/licenses/BSD-3-Clause
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-
 #include "AdvancedIndex.h"
 #include "NpuUtils.h"
 #include "OpPreparation.h"
@@ -221,6 +206,35 @@ std::vector<at::Tensor> AdvanceIndex::npu_expand_tensors(
       } else {
         result.emplace_back(std::move(index));
       }
+    }
+  }
+  return result;
+}
+
+std::vector<at::Tensor> AdvanceIndex::npu_broadcast_tensors(std::vector<at::Tensor> to_broadcast) {
+  // Broadcast a list of Tensors, ignoring undefined (null) tensors.
+  bool first = true;
+  std::vector<int64_t> sizes;
+  for (int i = 0; i < to_broadcast.size(); ++i) {
+    if (!to_broadcast[i].defined()) {
+      continue;
+    } else if (first) {
+      // The initial value of sizes is the first defined tensor's shape.
+      sizes = to_broadcast[i].sizes().vec();
+      first = false;
+    } else {
+      sizes = at::infer_size(sizes, to_broadcast[i].sizes());
+    }
+  }
+
+  std::vector<at::Tensor> result(to_broadcast.size());
+  for (int i = 0; i < to_broadcast.size(); ++i) {
+    if (!to_broadcast[i].defined()) {
+      continue;
+    } else if (to_broadcast[i].sizes().equals(sizes)) {
+      result[i] = to_broadcast[i];
+    } else {
+      result[i] = NPUNativeFunctions::npu_broadcast(to_broadcast[i], sizes);
     }
   }
   return result;

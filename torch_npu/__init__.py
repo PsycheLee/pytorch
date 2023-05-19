@@ -33,6 +33,7 @@ from torch_npu.contrib.function import npu_functional
 from torch_npu.contrib.module import npu_modules
 from torch_npu.utils import apply_module_patch, add_tensor_methods, \
      serialization_patches, add_storage_methods
+from torch_npu.distributed.distributed_c10d import apply_c10d_patch
 from .version import __version__ as __version__
 
 
@@ -100,9 +101,6 @@ cann_package_check()
 
 graph_printer = _npu_print.GraphPrinter()
 
-_tensor_classes: Set[Type] = set()
-
-
 __all__ = []
 
 
@@ -160,21 +158,25 @@ def apply_class_patches():
     add_tensor_methods()
 
 # rename device name to 'npu' and register funcs
-torch.utils.rename_privateuse1_backend("npu")
 torch._register_device_module('npu', torch_npu.npu)
 torch.utils.generate_methods_for_privateuse1_backend(for_tensor=True, for_module=True, for_storage=True)
 
 # Apply monkey-patches.
 _apply_patches(all_monkey_patches)
 apply_class_patches()
+apply_c10d_patch()
 
 # this must be placed at the end
 torch_npu._C._initExtension()
 
 # register hccl backend
 torch.distributed.Backend.register_backend("hccl", lambda store, group_rank, group_size, timeout :
-    torch_npu._C._distributed_c10d.ProcessGroupHCCL(store, group_rank, group_size, timeout))
+    torch_npu._C._distributed_c10d.ProcessGroupHCCL(store, group_rank, group_size, timeout), devices=["npu"])
 
+# set default device type for gradient checkpointing
+from torch.utils.checkpoint import DefaultDeviceType
+DefaultDeviceType.set_device_type("npu")
+del DefaultDeviceType
 
 # NPU exit, need to synchronize devices
 def _npu_shutdown():

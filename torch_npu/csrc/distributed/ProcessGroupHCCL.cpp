@@ -1,20 +1,3 @@
-// Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION.
-// All rights reserved.
-//
-// Licensed under the BSD 3-Clause License  (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-// https://opensource.org/licenses/BSD-3-Clause
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-
-
 #include <ATen/record_function.h>
 #include <algorithm>
 #include <map>
@@ -432,7 +415,7 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
 
   HcclRootInfo hcclID;
   if (rank_ == 0) {
-    C10D_HCCL_CHECK(HcclGetRootInfo(&hcclID));
+    HCCL_CHECK_ERROR(HcclGetRootInfo(&hcclID));
   }
   broadcastMasterID(&hcclID);
 
@@ -637,7 +620,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
       // insert sync point fluxLimit(key, i)
       c10_npu::NPUStream& hcclStream = hcclStreams[i];
       hcclUs startut = TIME_NOW();
-      C10D_HCCL_CHECK(
+      HCCL_CHECK_ERROR(
           fn(inputs[i], outputs[i], hcclComms[i]->getHcclComm(), hcclStream));
     }
   }
@@ -1147,6 +1130,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
     const c10d::AllToAllOptions& opts) {
   std::vector<at::Tensor> inputTensors = {inputTensor};
   std::vector<at::Tensor> outputTensors = {outputTensor};
+  auto inputTensors_ = cast_to_origin_format(inputTensors);
+  auto outputTensors_ = cast_to_origin_format(outputTensors);
   int ranks = getSize();
   uint64_t index = inputTensor.numel() / ranks;
   if (outputSplitSizes.empty()) {
@@ -1180,8 +1165,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
   check_npu_tensors_different_devices(inputTensors);
   check_npu_tensors_different_devices(outputTensors);
   return collective(
-      inputTensors,
-      outputTensors,
+      inputTensors_,
+      outputTensors_,
       [&](at::Tensor& input,
           at::Tensor& output,
           HcclComm comm,
@@ -1198,6 +1183,16 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
             getHcclDataType(output.scalar_type()),
             comm,
             stream.stream());
+      },
+      [&](std::vector<c10_npu::NPUStream>&) {},
+      [&](std::vector<c10_npu::NPUStream>& hcclStreams) {
+        for (size_t i = 0; i < outputTensors_.size(); ++i) {
+          c10_npu::NPUStreamGuard guard(hcclStreams[i]);
+          c10_npu::NPUCachingAllocator::recordStream(outputTensors_[i].storage().data_ptr(), hcclStreams[i]);
+          if (!at_npu::native::FormatHelper::IsBaseFormatType(outputTensors[i])) {
+            outputTensors[i].copy_(outputTensors_[i], true);
+          }
+        }
       });
 }
 

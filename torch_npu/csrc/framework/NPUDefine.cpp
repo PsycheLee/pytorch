@@ -1,18 +1,3 @@
-// Copyright (c) 2020 Huawei Technologies Co., Ltd
-// All rights reserved.
-//
-// Licensed under the BSD 3-Clause License  (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-// https://opensource.org/licenses/BSD-3-Clause
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-
 #include "torch_npu/csrc/core/npu/NPUException.h"
 
 #include "torch_npu/csrc/framework/NPUDefine.h"
@@ -21,7 +6,7 @@ namespace at_npu
 {
   namespace native
   {
-
+    std::atomic<uint64_t> ExecuteParas::g_pta_correlation_id{0};
     void ExecuteParas::Release()
     {
       // if useDynamicCompile, this attr will be freed in dynamic compile.
@@ -49,6 +34,7 @@ namespace at_npu
       this->hostMemory = other.hostMemory;
       this->isJitDisable = other.isJitDisable;
       this->customHandler = other.customHandler;
+      this->pta_correlation_id = other.pta_correlation_id;
     }
 
     void ExecuteParas::CopyEx(ExecuteParas& other)
@@ -68,7 +54,7 @@ namespace at_npu
         }
         if (params.input_data_buf != nullptr) {
           for (int i = 0; i < params.input_num; ++i) {
-            C10_NPU_CHECK(aclDestroyDataBuffer(params.input_data_buf[i]));
+            NPU_CHECK_ERROR(aclDestroyDataBuffer(params.input_data_buf[i]));
           }
         }
         params.input_num = 0;
@@ -85,7 +71,7 @@ namespace at_npu
         if (params.output_data_buf != nullptr)
         {
           for (int i = 0; i < params.output_num; ++i) {
-            C10_NPU_CHECK(aclDestroyDataBuffer(params.output_data_buf[i]));
+            NPU_CHECK_ERROR(aclDestroyDataBuffer(params.output_data_buf[i]));
           }
         }
         params.output_num = 0;

@@ -1,17 +1,3 @@
-# Copyright (c) 2023, Huawei Technologies.All rights reserved.
-#
-# Licensed under the BSD 3-Clause License  (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-# https://opensource.org/licenses/BSD-3-Clause
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
 import argparse
 import pathlib
 import os
@@ -70,9 +56,6 @@ TESTS_MODULE = list(set([test.split("/")[0] for test in TESTS]))
 TEST_CHOICES = TESTS + TESTS_MODULE
 
 CORE_TEST_LIST = [
-    "test_amp",
-    "test_device",
-    "test_tensor",
     "test_npu",
 ]
 
@@ -184,7 +167,7 @@ def run_test(test_module, test_directory, options):
     if options.verbose:
         unittest_args.append("-v")
     # get python cmd.
-    executable = [sys.executable, "-m", "unittest"]
+    executable = [sys.executable]
 
     # Can't call `python -m unittest test_*` here because it doesn't run code
     # in `if __name__ == '__main__': `. So call `python test_*.py` instead.

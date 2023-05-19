@@ -1,19 +1,3 @@
-// Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION.
-// All rights reserved.
-//
-// Licensed under the BSD 3-Clause License  (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-// https://opensource.org/licenses/BSD-3-Clause
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-
 #include <torch/csrc/python_headers.h>
 
 #include <ATen/ATen.h>
@@ -79,7 +63,7 @@ NPUDeviceProp* GetDeviceProperties(int64_t deviceid) {
   } else {
     prop.name = std::string(device_name);
   }
-  C10_NPU_CHECK(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+  NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
   prop.totalGlobalMem = device_total;
   return &prop;
 }
@@ -134,7 +118,7 @@ PyObject* THNPModule_npuSynchronize(PyObject* _unused, PyObject* noargs) {
 }
 
 void THNPModule_setDevice(int device) {
-  C10_NPU_CHECK(aclrtSetDevice(device));
+  NPU_CHECK_ERROR(aclrtSetDevice(device));
 }
 
 PyObject* THNPModule_setDevice_wrap(PyObject* self, PyObject* arg) {
@@ -152,7 +136,7 @@ PyObject* THNPModule_setDevice_wrap(PyObject* self, PyObject* arg) {
   int pre_device = 0;
   auto ret = aclrtGetDevice(&pre_device);
   if (ret != ACL_ERROR_NONE){
-      C10_NPU_CHECK(aclrtSetDevice(device));
+      NPU_CHECK_ERROR(aclrtSetDevice(device));
   } else if (pre_device != device) {
       c10_npu::NpuSysCtrl::GetInstance().ExchangeDevice(pre_device, device);
   }
@@ -165,7 +149,7 @@ PyObject* THNPModule_getDevice_wrap(PyObject* self, PyObject* noargs) {
   HANDLE_TH_ERRORS
   int device;
   torch_npu::utils::npu_lazy_init();
-  C10_NPU_CHECK(aclrtGetDevice(&device));
+  NPU_CHECK_ERROR(aclrtGetDevice(&device));
   return PyLong_FromLong(device);
   END_HANDLE_TH_ERRORS
 }
@@ -244,7 +228,7 @@ PyObject* THNPModule_setStream_wrap(
       stream_id, device_index, static_cast<c10::DeviceType>(device_type));
 
   int device;
-  C10_NPU_CHECK(aclrtGetDevice(&device));
+  NPU_CHECK_ERROR(aclrtGetDevice(&device));
   if (device != stream.device_index()) {
     THNPModule_setDevice(stream.device_index());
   }
@@ -533,7 +517,7 @@ PyObject * THNPModule_npuUnlockMutex(PyObject *module, PyObject *noargs)
 PyObject* THNPModule_initDump(PyObject* _unused, PyObject* noargs) {
   HANDLE_TH_ERRORS
   pybind11::gil_scoped_release no_gil;
-  C10_NPU_CHECK(aclmdlInitDump());
+  NPU_CHECK_ERROR(aclmdlInitDump());
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
@@ -546,7 +530,7 @@ PyObject* THNPModule_setDump(PyObject* _unused, PyObject* arg) {
   std::string cfg_file = THPUtils_unpackString(arg);
   {
     pybind11::gil_scoped_release no_gil;
-    C10_NPU_CHECK(aclmdlSetDump(cfg_file.c_str()));
+    NPU_CHECK_ERROR(aclmdlSetDump(cfg_file.c_str()));
   }
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
@@ -555,7 +539,7 @@ PyObject* THNPModule_setDump(PyObject* _unused, PyObject* arg) {
 PyObject* THNPModule_finalizeDump(PyObject* _unused, PyObject* noargs) {
   HANDLE_TH_ERRORS
   pybind11::gil_scoped_release no_gil;
-  C10_NPU_CHECK(aclmdlFinalizeDump());
+  NPU_CHECK_ERROR(aclmdlFinalizeDump());
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
@@ -692,7 +676,17 @@ PyObject* THNPModule_set_run_yet_variable_to_false_wrap(
 PyObject* THNPModule_npu_get_soc_version(PyObject* self, PyObject* noargs) {
   HANDLE_TH_ERRORS
   return PyLong_FromLong(static_cast<long>(c10_npu::GetSocVersion()));
-    END_HANDLE_TH_ERRORS
+  END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_npu_is_support_inf_nan(PyObject* self, PyObject* noargs) {
+  HANDLE_TH_ERRORS
+  if (c10_npu::IsSupportInfNan()) {
+    Py_RETURN_TRUE;
+  } else {
+    Py_RETURN_FALSE;
+  }
+  END_HANDLE_TH_ERRORS
 }
 
 PyObject* THNPModule_enable_overflow_npu(
@@ -800,6 +794,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_deque_tensor", (PyCFunction)THNPModule_npu_deque_tensor, METH_VARARGS, nullptr},
     {"_npu_get_soc_version", (PyCFunction)THNPModule_npu_get_soc_version, METH_NOARGS, nullptr},
     {"_enable_overflow_npu", (PyCFunction)THNPModule_enable_overflow_npu, METH_NOARGS, nullptr},
+    {"_npu_is_support_inf_nan", (PyCFunction)THNPModule_npu_is_support_inf_nan, METH_NOARGS, nullptr},
     {"_check_overflow_npu", (PyCFunction)THNPModule_check_overflow_npu, METH_NOARGS, nullptr},
     {"_clear_overflow_npu", (PyCFunction)THNPModule_clear_overflow_npu, METH_NOARGS, nullptr},
     {"_npu_datadump_enable", (PyCFunction)THNPModule_npu_datadump_enable, METH_VARARGS, nullptr},

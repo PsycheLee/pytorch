@@ -1,19 +1,3 @@
-// Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION.
-// All rights reserved.
-//
-// Licensed under the BSD 3-Clause License  (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-// https://opensource.org/licenses/BSD-3-Clause
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include <unordered_map>
 
@@ -58,8 +42,8 @@ AT_FORALL_SCALAR_TYPES_WITH_COMPLEX_AND_QINTS(ENUM_PAIR_FUNC)
   _(at::ScalarType::Float, ACL_FLOAT)                                          \
   _(at::ScalarType::Double, ACL_DOUBLE)                                        \
   _(at::ScalarType::ComplexHalf, ACL_DT_UNDEFINED)                             \
-  _(at::ScalarType::ComplexFloat, ACL_DT_UNDEFINED)                            \
-  _(at::ScalarType::ComplexDouble, ACL_DT_UNDEFINED)                           \
+  _(at::ScalarType::ComplexFloat, ACL_COMPLEX64)                               \
+  _(at::ScalarType::ComplexDouble, ACL_COMPLEX128)                             \
   _(at::ScalarType::Bool, ACL_BOOL)                                            \
   _(at::ScalarType::QInt8, ACL_DT_UNDEFINED)                                   \
   _(at::ScalarType::QUInt8, ACL_DT_UNDEFINED)                                  \
@@ -197,7 +181,7 @@ c10::Scalar CalcuOpUtil::ConvertTensorToScalar(const at::Tensor &tensor) {
     expScalar = scalar;
   } else {
     ASCEND_LOGE("unsupport scalar type! ");
-    C10_NPU_CHECK(ACL_ERROR_UNSUPPORTED_DATA_TYPE);
+    NPU_CHECK_ERROR(ACL_ERROR_UNSUPPORTED_DATA_TYPE);
   }
 
   return expScalar;
@@ -212,7 +196,7 @@ at::Tensor CalcuOpUtil::CopyScalarToDevice(const c10::Scalar &cpu_scalar,
 at::Tensor CalcuOpUtil::CopyTensorHostToDevice(const at::Tensor &cpu_tensor) {
   at::Tensor cpuPinMemTensor = cpu_tensor.pin_memory();
   int deviceIndex = 0;
-  C10_NPU_CHECK(aclrtGetDevice(&deviceIndex));
+  NPU_CHECK_ERROR(aclrtGetDevice(&deviceIndex));
   return cpuPinMemTensor.to(
       c10::Device(c10::DeviceType::PrivateUse1, deviceIndex),
       cpuPinMemTensor.scalar_type(), true, true);
@@ -228,7 +212,7 @@ NPUStatus CalcuOpUtil::AclrtMemcpyAsync(
                   dst.second * dst.first.itemsize();
   void *src_ptr = reinterpret_cast<uint8_t *>(src.first.data_ptr()) +
                   src.second * src.first.itemsize();
-  C10_NPU_CHECK(c10_npu::queue::LaunchAsyncCopyTask(
+  NPU_CHECK_ERROR(c10_npu::queue::LaunchAsyncCopyTask(
       dst_ptr, dst_size, const_cast<void *>(src_ptr), src_size, kind));
 
   return "SUCCESS";
