@@ -1,5 +1,4 @@
-// Copyright (c) 2022 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION.
+// Copyright (c) 2020 Huawei Technologies Co., Ltd
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -14,72 +13,53 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
 
-at::Tensor &embedding_bag_dense_backward_out_npu_nocheck(
-    at::Tensor &result, const at::Tensor &grad, const at::Tensor &indices,
-    const at::Tensor &offsets, const at::Tensor &offset2bag,
-    const at::Tensor &bag_size, const at::Tensor &maximum_indices,
-    int64_t num_weights, bool scale_grad_by_freq, int64_t mode,
-    const c10::optional<at::Tensor> &per_sample_weights_opt) {
-
-  const at::Tensor &per_sample_weights =
-      c10::value_or_else(per_sample_weights_opt, [] { return at::Tensor(); });
-  at::Tensor psw_tensor = per_sample_weights;
-  if (!per_sample_weights.defined()) {
-    psw_tensor = at::ones(indices.sizes(), grad.options());
-  }
-
-  string modeStr = "mean";
-  if (mode == 0) {
-    modeStr = "sum";
-  } else if (mode == 1) {
-    modeStr = "mean";
-  } else {
-    modeStr = "max";
-  }
+namespace {
+at::Tensor& embedding_dense_backward_nocheck(
+    at::Tensor& result,
+    const at::Tensor& grad_output,
+    const at::Tensor& indices,
+    int64_t num_weights,
+    int64_t padding_idx,
+    bool scale_grad_by_freq) {
+  // indices must be int64 in pytorch, but npu can only support int32
+  auto indices_int32 = NPUNativeFunctions::npu_dtype_cast(indices, at::kInt);
 
   OpCommand cmd;
-  cmd.Name("EmbeddingBagDenseGrad")
-      .Input(grad)
-      .Input(indices)
-      .Input(offsets)
-      .Input(offset2bag)
-      .Input(psw_tensor)
-      .Input(bag_size)
-      .Input(maximum_indices)
-      .Output(result)
-      .Attr("scale_grad_by_freq", scale_grad_by_freq)
-      .Attr("mode", modeStr)
+  cmd.Name("EmbeddingDenseGrad")
+      .Input(grad_output)
+      .Input(indices_int32)
       .Attr("num_weights", num_weights)
+      .Attr("padding_idx", padding_idx)
+      .Attr("scale_grad_by_freq", scale_grad_by_freq)
+      .Output(result)
       .Run();
-
   return result;
 }
+} // namespace
 
-at::Tensor NPUNativeFunctions::_embedding_bag_dense_backward(
-    const at::Tensor &grad, const at::Tensor &indices,
-    const at::Tensor &offsets, const at::Tensor &offset2bag,
-    const at::Tensor &bag_size, const at::Tensor &maximum_indices,
-    int64_t num_weights, bool scale_grad_by_freq, int64_t mode,
-    const c10::optional<at::Tensor> &per_sample_weights) {
+at::Tensor NPUNativeFunctions::embedding_dense_backward(
+    const at::Tensor& grad_weight,
+    const at::Tensor& indices, 
+    int64_t num_weights, 
+    int64_t padding_idx, 
+    bool scale_grad_by_freq) {        
+    // calculate the output size
+    auto outputSize = {num_weights, grad_weight.size(-1)};
 
-  // calculate the output size
-  auto outputSize = {num_weights, grad.size(1)};
+    // construct the output tensor of the NPU
+    at::Tensor result = OpPreparation::ApplyTensor(grad_weight, outputSize);
 
-  // construct the output tensor of the NPU
-  at::Tensor result = OpPreparation::ApplyTensor(grad, outputSize);
+    // calculate the output resugt of the NPU
+    embedding_dense_backward_nocheck(
+        result, grad_weight, indices, num_weights, padding_idx, scale_grad_by_freq);
 
-  // calculate the output resugt of the NPU
-  embedding_bag_dense_backward_out_npu_nocheck(
-      result, grad, indices, offsets, offset2bag, bag_size, maximum_indices,
-      num_weights, scale_grad_by_freq, mode, per_sample_weights);
-
-  return result;
+    return result;
 }
 } // namespace native
 } // namespace at_npu
