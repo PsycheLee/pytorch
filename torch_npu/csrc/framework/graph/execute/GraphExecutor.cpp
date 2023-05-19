@@ -294,6 +294,13 @@ std::vector<ge::Operator> GraphExecutor::GetInputOps() {
           torch_npu::NPUBridge::GetNpuStorageImpl(input_storages[index])->get_npu_desc(),
           graph_desc.graph_value.GetRealDtype(),
           true);
+      auto option_value = c10_npu::option::GetOption("jitCompile");
+      if (option_value.has_value() && (option_value.value() == "disable")) {
+        auto dim_Nums = ATenGeBridge::GetGeShape(torch_npu::NPUBridge::GetNpuStorageImpl(input_storages[index])->get_npu_desc().base_size_).GetDimNum();
+        std::vector<int64_t> dims(dim_Nums, -1);
+        op_desc.SetShape(ge::Shape(dims));
+        op_desc.SetOriginShape(ge::Shape(dims));
+      }
       // x and y are the input and output names of Data IR
       op_ptr->UpdateInputDesc("x", op_desc);
       op_ptr->UpdateOutputDesc("y", op_desc);
