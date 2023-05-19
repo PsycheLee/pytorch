@@ -69,6 +69,7 @@ at::Tensor& NPUNativeFunctions::std_out(
     bool unbiased, 
     bool keepdim,
     at::Tensor& result) {
+
   return NPUNativeFunctions::std_out(self, dimnames_to_positions(self, dim), unbiased, keepdim, result);
 }
 
