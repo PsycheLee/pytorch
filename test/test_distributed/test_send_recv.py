@@ -23,6 +23,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 class HcclSendRecvDistTest(TestCase): 
     world_size = 2 
 
+
     @classmethod
     def _init_dist_hccl(cls, rank, world_size):
         os.environ['MASTER_ADDR'] = '127.0.0.1'

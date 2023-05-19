@@ -24,6 +24,7 @@ from torch_npu.testing.common_utils import create_common_tensor
 import torch_npu
 
 
+
 class HcclReduceScatterTest(TestCase):
 
     @classmethod

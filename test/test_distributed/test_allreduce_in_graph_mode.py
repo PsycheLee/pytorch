@@ -22,6 +22,7 @@ import torch.multiprocessing as mp
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 
+
 class HcomAllReduceTest(TestCase):
     @classmethod
     def _init_dist_hccl(cls, rank, world_size):
