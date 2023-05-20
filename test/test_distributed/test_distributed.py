@@ -26,6 +26,7 @@ from torch._utils_internal import TEST_MASTER_PORT as MASTER_PORT
 import torch_npu
 
 
+
 try:
     import torchvision
     HAS_TORCHVISION = True
