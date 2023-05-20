@@ -20,20 +20,19 @@ namespace at_npu
   namespace native
   {
     std::tuple<at::Tensor &, at::Tensor &, at::Tensor &, at::Tensor &> unique_dim_out_npu(
-        at::Tensor &y,
+        const at::Tensor &self,
         int dim,
+        at::Tensor &y,
         at::Tensor &yOutputSize,
         at::Tensor &yInverse,
         at::Tensor &yCounts,
-        const at::Tensor &self,
         bool sorted,
         bool return_inverse,
         bool return_counts)
     {
       at::Tensor selfCopy = self;
       // do half check
-      if (self.scalar_type() == at::ScalarType::Half)
-      {
+      if (self.scalar_type() == at::ScalarType::Half) {
         selfCopy = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
         y = NPUNativeFunctions::npu_dtype_cast(y, at::ScalarType::Float);
       }
@@ -43,7 +42,7 @@ namespace at_npu
       cmd.Sync(output_sync_idx)
         .Name("UniqueWithCountsExt2")
         .Input(selfCopy)
-        .Input(dim)
+        .Input(at::Scalar(dim), at::ScalarType::Long)
         .Output(y)
         .Output(yOutputSize)
         .Output(yInverse)
@@ -51,8 +50,7 @@ namespace at_npu
         .Attr("sorted", sorted)
         .Attr("return_inverse", return_inverse)
         .Run();
-      if (self.scalar_type() == at::ScalarType::Half)
-      {
+      if (self.scalar_type() == at::ScalarType::Half) {
         y = NPUNativeFunctions::npu_dtype_cast(y, at::ScalarType::Half);
       }
       return std::tie(y, yOutputSize, yInverse, yCounts);
@@ -65,49 +63,12 @@ namespace at_npu
         bool return_inverse,
         bool return_counts)
     {
-      if (self.numel() == 0)
-      {
-        at::Tensor result = OpPreparation::ApplyTensor(self, {1});
-        at::Tensor yInverse = OpPreparation::ApplyTensor({1}, self.options().dtype(at::kLong), self);
-        at::Tensor yCounts = OpPreparation::ApplyTensor({1}, self.options().dtype(at::kLong), self);
-        return std::tie(result, yInverse, yCounts);
-      }
-      auto yInverseSize = input_same_output_size(self);
-      auto outputSizes = tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>, at::IntArrayRef>(
-          {self.numel()}, {1}, yInverseSize);
-
-      at::Tensor selfCopy = self;
-      if (self.scalar_type() == at::ScalarType::Half)
-      {
-        selfCopy = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
-      }
-      at::Tensor y = OpPreparation::ApplyTensor(selfCopy, std::get<0>(outputSizes));
-      at::Tensor yOutputSize = OpPreparation::ApplyTensorWithFormat(std::get<1>(outputSizes), self.options().dtype(at::kInt), ACL_FORMAT_ND);
-      at::Tensor yInverse = OpPreparation::ApplyTensorWithFormat(std::get<2>(outputSizes), self.options().dtype(at::kLong), ACL_FORMAT_ND);
-      at::Tensor yCounts = OpPreparation::ApplyTensorWithFormat(std::get<0>(outputSizes), self.options().dtype(at::kLong), ACL_FORMAT_ND);
-      unique_dim_out_npu(y, dim, yOutputSize, yInverse, yCounts, selfCopy, sorted, return_inverse, return_counts);
-      int64_t count = y.size(0);
-      at::Tensor result = y.slice(0, 0, count, 1);
-      result = NpuUtils::format_contiguous(result);
-
-      if (self.scalar_type() == at::ScalarType::Half)
-      {
-        result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Half);
-      }
-
-      if (return_counts)
-      {
-        yCounts = yCounts.slice(0, 0, count, 1);
-        yCounts = NpuUtils::format_contiguous(yCounts);
-      }
-      else
-      {
-        yCounts = at::empty({0}, self.options().dtype(at::kLong));
-        if (!return_inverse) {
-          yInverse = at::empty({0}, self.options().dtype(at::kLong));
-        }
-      }
-      return std::tie(result, yInverse, yCounts);
+      at::Tensor y = OpPreparation::ApplyTensor(self);
+      at::Tensor yIndice = OpPreparation::ApplyTensorWithFormat(self.size(dim), self.options().dtype(at::kLong), ACL_FORMAT_ND);
+      at::Tensor yInverse = OpPreparation::ApplyTensorWithFormat(self.size(dim), self.options().dtype(at::kLong), ACL_FORMAT_ND);
+      at::Tensor yCounts = OpPreparation::ApplyTensorWithFormat(self.size(dim), self.options().dtype(at::kLong), ACL_FORMAT_ND);
+      unique_dim_out_npu(self, dim, y, yIndice, yInverse, yCounts, sorted, return_inverse, return_counts);
+      return std::tie(y, yInverse, yCounts);
     }
   } // namespace native
 } // namespace at
