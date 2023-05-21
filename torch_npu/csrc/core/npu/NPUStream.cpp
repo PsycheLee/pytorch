@@ -141,7 +141,7 @@ static c10::StreamId NPUStream_getStreamId(const LeakyStreamInternals* ptr) {
       "Could not compute stream ID for ",
       ptr,
       " on device ",
-      device_index,
+      +device_index,
       " (something has gone horribly wrong!)");
 }
 
@@ -385,7 +385,7 @@ void npuSynchronizeDevice() {
       return;
     }
   }
-  C10_NPU_CHECK(aclrtSynchronizeDevice());
+  NPU_CHECK_ERROR(aclrtSynchronizeDevice());
 }
 
 void enCurrentNPUStream(
