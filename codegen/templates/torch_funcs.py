@@ -140,5 +140,8 @@ def add_torch_funcs():
     torch.as_tensor = _as_tensor
     torch.new_device = _new_device
     torch.jit.annotations.parse_type_line = _parse_type_line
+    torch._amp_foreach_non_finite_check_ = torch_npu._amp_foreach_non_finite_check_ = \
+        torch_npu._amp_foreach_non_finite_check
+
 
 ${device_methods_def_py}
