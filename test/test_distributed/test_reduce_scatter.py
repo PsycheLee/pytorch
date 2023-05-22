@@ -26,6 +26,7 @@ from torch_npu.testing.common_utils import skipIfUnsupportMultiNPU
 import torch_npu
 
 
+
 class HcclReduceScatterTest(TestCase):
 
     @classmethod
