@@ -1,15 +1,19 @@
 from typing import List
 from functools import partial
 import unittest
+import numpy as np
 
 import torch
 from torch.testing._internal import common_methods_invocations
-from torch.testing._internal.common_dtype import _dispatch_dtypes, floating_and_complex_types_and
+from torch.testing._internal.common_dtype import (_dispatch_dtypes, floating_and_complex_types_and,
+                                                  all_types_and_complex_and)
 from torch.testing._internal.common_methods_invocations import (OpInfo as Of_OpInfo,
                                                                 UnaryUfuncInfo as Of_UnaryUfuncInfo,
                                                                 BinaryUfuncInfo as Of_BinaryUfuncInfo,
+                                                                ReductionOpInfo as Of_ReductionOpInfo,
                                                                 DecorateInfo,
                                                                 wrapper_set_seed,
+                                                                reference_reduction_numpy,
                                                                 sample_inputs_normal_common,
                                                                 sample_inputs_binary_cross_entropy_with_logits)
 
@@ -82,6 +86,9 @@ class BinaryUfuncInfo(OpInfo, Of_BinaryUfuncInfo):
                  **kwargs):
         super().__init__(name,sample_inputs_func=sample_inputs_func, **kwargs)
 
+class ReductionOpInfo(OpInfo, Of_ReductionOpInfo):
+    def __init__(self, name, **kwargs):
+        super().__init__(name, **kwargs)
 
 def sample_inputs_normal_tensor_second(self, device, dtype, requires_grad, **kwargs):
     cases = [
@@ -288,6 +295,25 @@ op_db: List[OpInfo] = [
         skipSample={
             'test_correctness' : (0, 2, ),
         },
+    ),
+    ReductionOpInfo(
+        'all',
+        identity=True,
+        supports_multiple_dims=False,
+        supports_autograd=False,
+        result_dtype=torch.bool,
+        dtypes=all_types_and_complex_and(torch.bool, torch.float16, torch.bfloat16),
+        dtypesIfNPU=all_types_and_complex_and(torch.bool, torch.float16, torch.bfloat16),
+        ref=reference_reduction_numpy(np.all),
+        skips=(
+            # FIXME: does not support passing keepdim without dim
+            DecorateInfo(unittest.expectedFailure, 'TestReductions', 'test_dim_default_keepdim'),
+            # FIXME: does not support dim=None
+            DecorateInfo(unittest.expectedFailure, 'TestReductions', 'test_dim_none'),
+            DecorateInfo(unittest.expectedFailure, 'TestReductions', 'test_dim_none_keepdim'),
+            # FIXME: uint8 input returns uint8 instead of bool
+            DecorateInfo(unittest.expectedFailure, 'TestReductions', 'test_result_dtype', dtypes=[torch.uint8]),
+        ),
     ),
     OpInfo(
         'baddbmm',
