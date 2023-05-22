@@ -58,6 +58,11 @@ at::Tensor& NPUNativeFunctions::copy_memory_(at::Tensor& self, const at::Tensor&
   NPU_CHECK_ERROR(ret);
 
   if (!non_blocking) {
+    if (c10_npu::NpuRunMode::CurRunMode() == c10_npu::ModeKind::REPLAY_MODE) {
+      AT_ERROR("Replay mode should not break graph because of stream sync ", \
+               std::string(__FILE__), " ", std::to_string(__LINE__));
+      return self;
+    }
     c10_npu::NPUStream stream = c10_npu::getCurrentNPUStream();
     NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
   }
