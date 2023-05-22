@@ -42,6 +42,7 @@ extern HcclResult hcclAlltoAllV(const void *sendBuf, const void *sendCounts, con
   TORCH_CHECK(func, "Failed to find function ", "HcclAlltoAllV");
   auto ret = func(sendBuf, sendCounts, sdispls, sendType,
       recvBuf, recvCounts, rdispls, recvType, comm, stream);
+  C10D_HCCL_CHECK(ret);
   return ret;
 }
 
@@ -55,6 +56,7 @@ extern HcclResult hcclReduce(void *sendBuf, void *recvBuf, uint64_t count, HcclD
   }
   TORCH_CHECK(func, "Failed to find function ", "HcclReduce");
   auto ret = func(sendBuf, recvBuf, count, sendType, op, root, comm, stream);
+  C10D_HCCL_CHECK(ret);
   return ret;
 }
 } // namespace c10d_npu
