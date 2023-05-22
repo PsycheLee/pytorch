@@ -114,6 +114,12 @@ supported:
  - _foreach_addcdiv_.ScalarList
  - _foreach_addcdiv.Scalar
  - _foreach_addcdiv.ScalarList
+ - _foreach_div.Scalar
+ - _foreach_div_.Scalar
+ - _foreach_div.List
+ - _foreach_div_.List
+ - _foreach_div.ScalarList
+ - _foreach_div_.ScalarList
  - addbmm
  - addbmm.out
  - addbmm_
@@ -943,16 +949,10 @@ tocpu:
   - _fft_c2c.out
   - _foreach_sub.Scalar
   - _foreach_sub_.Scalar
-  - _foreach_div.Scalar
-  - _foreach_div_.Scalar
   - _foreach_sub.List
   - _foreach_sub_.List
-  - _foreach_div.List
-  - _foreach_div_.List
   - _foreach_sub.ScalarList
   - _foreach_sub_.ScalarList
-  - _foreach_div.ScalarList
-  - _foreach_div_.ScalarList
   - _foreach_exp
   - _foreach_zero_
   - _foreach_exp_
