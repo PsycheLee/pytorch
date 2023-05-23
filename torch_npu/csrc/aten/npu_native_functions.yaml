@@ -59,6 +59,7 @@ supported:
  - _pad_packed_sequence
  - _pdist_forward
  - _pin_memory
+ - _reshape_alias
  - _slow_conv2d_backward.output_mask
  - _slow_conv2d_forward
  - _slow_conv2d_forward.output
@@ -260,6 +261,7 @@ supported:
  - crop_and_resize
  - ctc_loss.IntList
  - ctc_loss.Tensor
+ - cumprod
  - cumprod.dimname_out
  - cumprod.out
  - cumprod_
@@ -448,6 +450,7 @@ supported:
  - lerp.Tensor_out
  - lerp_.Scalar
  - lerp_.Tensor
+ - lift_fresh_copy
  - linalg_cross
  - linalg_cross.out
  - linspace
@@ -774,15 +777,14 @@ supported:
  - squeeze.dim
  - stack
  - stack.out
- - std
- - std.dim
- - std.names_dim
  - std.correction
+ - std.correction_out
+ - std.correction_names
+ - std.correction_names_out
  - std.names_out
  - std.out
- - std_mean
- - std_mean.dim
- - std_mean.names_dim
+ - std_mean.correction
+ - std_mean.correction_names
  - sub.Scalar
  - sub.Tensor
  - sub.out
@@ -886,6 +888,8 @@ supported:
  - zeros.names
  - zeros.out
  - zeros_like
+ - bucketize.Tensor
+ - bucketize.Tensor_out
 
 autograd:
   - celu
@@ -1028,6 +1032,8 @@ tocpu:
   - exponential_
   - geometric_
   - is_set_to
+  - linalg_qr
+  - linalg_qr.out
   - linalg_vector_norm
   - linalg_vector_norm.out
   - linalg_slogdet

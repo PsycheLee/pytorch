@@ -29,7 +29,6 @@
 #include "torch_npu/csrc/framework/OpCmdHelper.h"
 
 #ifndef BUILD_LIBTORCH
-#include "torch_npu/csrc/profiler/e2e_profiler.h"
 #include <Python.h>
 #endif
 
@@ -158,9 +157,7 @@ namespace at_npu
         c10::SmallVector<at::Tensor, N> &outputTensor) {
       aclError ret;
 #ifndef BUILD_LIBTORCH
-      if (get_global_enable_profiling().load(std::memory_order_relaxed)) {
-        torch_npu::profiler::PutMarkStamp(name);
-      }
+      at_npu::native::NpuUtils::ProfReportMarkData(name);
 #endif
       auto stream = c10_npu::getCurrentNPUStream();
       auto inputSize = params.inBuffer.size();
@@ -238,7 +235,7 @@ namespace at_npu
           for (size_t i = 0; i < sync_index.size(); i++) {
             c10::SmallVector<int64_t, N> real_shape;
             for (int64_t j = 0; j < outputTensor[sync_index[i]].dim(); j++) {
-              C10_NPU_CHECK(aclGetTensorDescDimV2(params.outDesc[sync_index[i]], j, &dimSize));
+              NPU_CHECK_ERROR(aclGetTensorDescDimV2(params.outDesc[sync_index[i]], j, &dimSize));
               real_shape.emplace_back(dimSize);
             }
             outputTensor[sync_index[i]].resize_(real_shape);
@@ -286,9 +283,7 @@ namespace at_npu
       NPU_LOGD("Op %s Run.", cur_paras->opType);
       aclError ret;
 #ifndef BUILD_LIBTORCH
-      if (get_global_enable_profiling().load(std::memory_order_relaxed)) {
-        torch_npu::profiler::PutMarkStamp(std::string(cur_paras->opType));
-      }
+      at_npu::native::NpuUtils::ProfReportMarkData(std::string(cur_paras->opType));
 #endif
       if (cur_paras->customHandler) {
         ASCEND_LOGD("Exec Op %s with custom handle", cur_paras->opType);

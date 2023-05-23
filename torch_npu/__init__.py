@@ -13,12 +13,15 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import os
+import re
 import sys
 import builtins
 import inspect
 import types
 import atexit
 import traceback
+import warnings
 
 from builtins import isinstance as builtin_isinstance
 from typing import Set, Type
@@ -29,27 +32,96 @@ try:
     import torch_npu.npu
 except ImportError as e:
     if "libhccl.so" in str(e):
-        ei = sys.exc_info()
-        newErr = ImportError(str(ei[1]) + ". Please run 'source set_env.sh' in the CANN installation path.")
-        traceback.print_exception(ei[0], newErr, ei[2])
-        sys.exit()
+        raise Exception(f"Please check that the cann package is installed, " \
+                        "Please run 'source set_env.sh' in the CANN installation path.")
+    
+    if "libascendcl.so" in str(e):
+        raise Exception(f"Please check that the runtime package is installed, " \
+                        "Please run 'source set_env.sh' in the CANN installation path.")
+
     else:
         traceback.print_exc()
 import torch_npu.npu.amp
 import torch_npu.npu.aclnn
 import torch_npu.distributed
+import torch_npu.optim
 import torch_npu._C
 
 import torch_npu.npu.npu_print as _npu_print
+from torch_npu import profiler
 from torch_npu.contrib.function import npu_functional
 from torch_npu.contrib.module import npu_modules
 from torch_npu.utils import apply_module_patch, add_tensor_methods, add_torch_funcs, \
      serialization_patches, add_storage_methods, add_str_methods, add_dataloader_method, \
      add_fx_methods, add_checkpoint_methods, add_dynamo_patch
+from torch_npu.utils.torch_funcs import wrap_torch_error_func
 from torch_npu.distributed.hccl_dtype_wraper import wrap_dtype_for_hccl
 from torch_npu.npu.amp.autocast_mode import apply_autocast_patch
 
 from .version import __version__ as __version__
+
+
+cann_pytorch_version_map = {
+    "6.3.RC1" : ["1.8.1.post1", "1.11.0"],
+    "6.1.RC1" : ["1.8.1.post1", "1.11.0"],
+    "6.0.1" : ["1.5.0.post8", "1.8.1", "1.11.0.rc2"],
+    "6.0.RC1" : ["1.8.1", "1.11.0.rc1"]
+}
+
+def get_cann_version(ascend_home_path):
+    cann_version = ""
+    for dirpath, _, filenames in os.walk(os.path.realpath(ascend_home_path)):
+        if cann_version:
+            break
+        install_files = [file for file in filenames if re.match(r"ascend_.*_install\.info", file)]
+        if install_files:
+            filepath = os.path.join(dirpath, install_files[0])
+            with open(filepath, "r") as f:
+                for line in f:
+                    if line.find("version") != -1:
+                        cann_version = line.strip().split("=")[-1]
+                        break
+    return cann_version
+
+def cann_package_check():
+    if "ASCEND_HOME_PATH" in os.environ:
+        ascend_home_path = os.environ["ASCEND_HOME_PATH"]
+        if not os.path.exists(ascend_home_path):
+            raise Exception(f"ASCEND_HOME_PATH : {ascend_home_path} does not exist." \
+                            "Please run 'source set_env.sh' in the CANN installation path.")
+        
+        # check whether environment variables are correctly configured
+        if "ASCEND_OPP_PATH" not in os.environ:
+            raise Exception(f"ASCEND_OPP_PATH environment variable is not set." \
+                            "Please run 'source set_env.sh' in the CANN installation path.")
+
+        ascend_opp_path = os.environ["ASCEND_OPP_PATH"]
+        if not os.path.exists(ascend_opp_path):
+            raise Exception(f"ASCEND_OPP_PATH : {ascend_opp_path} does not exist." \
+                            "Please run 'source set_env.sh' in the CANN installation path.")
+
+        ascend_runtime_path = os.path.join(ascend_home_path, "runtime")
+        if not os.path.exists(ascend_runtime_path):
+            raise Exception(f"{ascend_runtime_path} does not exist, " \
+                            "Please run 'source set_env.sh' in the CANN installation path.")
+
+        ascend_compiler_path = os.path.join(ascend_home_path, "compiler")
+        if not os.path.exists(ascend_compiler_path):
+            raise Exception(f"{ascend_compiler_path} does not exist, " \
+                            "Please run 'source set_env.sh' in the CANN installation path.")
+
+        # get the cann version
+        cann_version = get_cann_version(ascend_home_path)
+
+        # check whether the CANN package version matches the pytorch version
+        if cann_version in cann_pytorch_version_map and \
+            torch_npu.__version__ not in cann_pytorch_version_map[cann_version]:
+            warnings.warn(f"CANN package version {cann_version} and PyTorch version {torch_npu.__version__}" \
+                          "is not matched, please check the README in repo of https://gitee.com/ascend/pytorch")
+    else:
+        warnings.warn(f"ASCEND_HOME_PATH environment variable is not set.")
+
+cann_package_check()
 
 graph_printer = _npu_print.GraphPrinter()
 
@@ -85,7 +157,7 @@ for name in dir(torch_npu._C._VariableFunctions):
         continue
     globals()[name] = getattr(torch_npu._C._VariableFunctions, name)
     __all__.append(name)
-    setattr(torch, name, getattr(torch_npu._C._VariableFunctions, name))
+    setattr(torch, name, wrap_torch_error_func(getattr(torch_npu._C._VariableFunctions, name)))
 
 all_monkey_patches = [
     ["npu", torch_npu.npu],

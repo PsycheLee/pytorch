@@ -220,6 +220,9 @@ void ATenGeBridge::AddNodeExtInfoIntoGeOp(
       case NodeExtInfoType::ATTR_TYPE_LIST_FLOAT:
         SetGeOpAttr<std::pair<std::string, vector<float>>>(info.second, ge_op);
         break;
+      case NodeExtInfoType::ATTR_TYPE_LIST_LIST_LONG:
+        SetGeOpAttr<std::pair<std::string, vector<vector<int64_t>>>>(info.second, ge_op);
+        break;
       case NodeExtInfoType::INPUT_TYPE_SCALAR: {
         auto const_op = SetAndReturnGeOpConstInput<
           std::tuple<uint32_t, c10::Scalar, c10::ScalarType>>(info.second, ge_op);
@@ -293,6 +296,10 @@ void ATenGeBridge::CheckAndBuildGeOpForNode(
   if (ge_op == nullptr) {
     ge_op = std::make_shared<ge::Operator>(
         ge::OperatorFactory::CreateOperator(op_name.c_str(), op_type.c_str()));
+  }
+  // Avoid operator(MM\BMM) infershape error, will be deleted after (MM|BMM) fixed
+  if ((op_type == "MatMul") || (op_type == "BatchMatMul")) {
+    ge_op->SetAttr("update_dst_dtype", true);
   }
   AddNodeExtInfoIntoGeOp(node->GetExtInfo(), ge_op, const_input_ops);
   node->SetGeOp(ge_op);
