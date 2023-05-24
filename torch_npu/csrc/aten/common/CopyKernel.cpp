@@ -214,38 +214,6 @@ void copy_d2h(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
   }
   copy_d2h_baseformat(self, src, non_blocking);
 }
-
-at::Tensor& _copy_from_nocheck(at::Tensor& dst, const at::Tensor& src, bool non_blocking) {
-  TORCH_CHECK(dst.defined(), "dst is undefined");
-  TORCH_CHECK(src.defined(), "src is undefined");
-
-  bool needs_broadcasting = false;
-
-  if (src.numel() == 0 || dst.is_same(src)) {
-    return dst;
-  }
-  if (dst.numel() == 0) {
-    dst.resize_as_(src);
-  }
-  if (dst.dim() > src.dim()) {
-    needs_broadcasting = true;
-  }
-  if (torch_npu::utils::is_npu(dst)) {
-    if (torch_npu::utils::is_npu(src)) {
-      copy_d2d(dst, needs_broadcasting ? src.expand_as(dst) : src, non_blocking);
-    } else {
-      copy_h2d(dst, needs_broadcasting ? src.expand_as(dst) : src, non_blocking);
-    }
-    return dst;
-  } else {
-    if (torch_npu::utils::is_npu(src)) {
-      copy_d2h(dst, needs_broadcasting ? src.expand_as(dst) : src, non_blocking);
-      return dst;
-    }
-  }
-  TORCH_INTERNAL_ASSERT(torch_npu::utils::is_npu(src), "_copy_from is implemented only for *->NPU; NPU->*");
-  return dst;
-}
 } // namespace
 
 // the caller should guarantee that the format and dtype are same
@@ -368,13 +336,15 @@ at::Tensor NPUNativeFunctions::_copy_from(
     const at::Tensor& self,
     const at::Tensor& dst,
     bool non_blocking) {
-  return _copy_from_nocheck(const_cast<at::Tensor&>(dst), self, non_blocking);
+  return NPUNativeFunctions::copy_(const_cast<at::Tensor&>(dst), self, non_blocking);
 }
 
 at::Tensor NPUNativeFunctions::_copy_from_and_resize(
     const at::Tensor& self,
     const at::Tensor& dst) {
-  return _copy_from_nocheck(const_cast<at::Tensor&>(dst), self, false);
+  auto dst_res = const_cast<at::Tensor&>(dst);
+  dst_res.resize_as_(self);
+  return NPUNativeFunctions::copy_(dst_res, self, false);
 }
 
 } // namespace native
