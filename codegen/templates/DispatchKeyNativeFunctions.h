@@ -22,6 +22,7 @@
 #include <ATen/Tensor.h>
 #include <ATen/ATen.h>
 #include <c10/core/Device.h>
+#include <torch/csrc/jit/frontend/tracer.h>
 
 namespace at_npu {
 namespace key {

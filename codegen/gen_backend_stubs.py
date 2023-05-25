@@ -32,6 +32,8 @@ import codegen.dest as dest
 import codegen.dest.utils as utils
 import codegen.api.dispatcher as dispatcher
 from codegen.api.signature import DispatcherSignature
+from codegen.dest.trace_functions import compute_trace_method_definition, compute_trace_method_declaration, \
+    compute_register_symbol
 
 
 # Create backend_indices map for func retrieval with the key of each func we supported.
@@ -120,7 +122,7 @@ def parse_native_and_custom_yaml(path: str, custom_path: str) -> ParsedYaml:
         for e in custom_es:
             funcs = e.get('func')
             with context(lambda: f'in {custom_path}:\n  {funcs}'):
-                func, m = NativeFunction.from_yaml(e)
+                func, m = NativeFunction.from_yaml(e, True)
                 rs.append(func)
                 BackendIndex.grow_index(bs, m)
 
@@ -447,6 +449,27 @@ def run(to_cpu: str, source_yaml: str, output_dir: str, dry_run: bool, impl_path
                 grouped_native_functions
             )),
         })
+
+        custom_trace_functions = [f for f in native_functions if f.is_custom and
+                                  (os.environ.get('BSCPP_OPS_ENABLE') is not None or not f.bscpp_op)]
+
+        fm.write_with_template(f'CustomTraceFunctions.h', 'CustomTraceFunctions.h', lambda: {
+            'custom_trace_declarations': list(concat_map(
+                lambda f: compute_trace_method_declaration(f),
+                custom_trace_functions
+                )),
+            })
+
+        fm.write_with_template(f'CustomTraceFunctions.cpp', 'CustomTraceFunctions.cpp', lambda: {
+            'custom_trace_definitions': list(concat_map(
+                lambda f: compute_trace_method_definition(f),
+                custom_trace_functions
+                )),
+            'custom_trace_registrations': list(concat_map(
+                lambda f: compute_register_symbol(f),
+                custom_trace_functions
+            )),
+            })
 
         if to_cpu.upper() in {'OFF', '0', 'NO', 'FALSE', 'F', 'N'}:
             return
