@@ -65,7 +65,7 @@ void GraphExecutor::RunGraph(
   RECORD_FUNCTION("RunGraph", std::vector<c10::IValue>({}));
   aclrtStream cal_stream =
       const_cast<aclrtStream>(c10_npu::getCurrentNPUStream().stream());
-
+  printf("RunGraph input len: %d, output len: %d \n", inputs.size(), outputs.size());
   auto start_time = std::chrono::steady_clock::now();
   NPU_CHECK_ERROR(session_->RunGraphWithStreamAsync(graph_id,
                                                     cal_stream,
@@ -73,11 +73,10 @@ void GraphExecutor::RunGraph(
                                                     outputs));
   auto duration = std::chrono::duration_cast<std::chrono::microseconds>(
       std::chrono::steady_clock::now() - start_time);
-  if (verbose_) {
-    ASCEND_LOGI("RunGraph Time: duration = %.3f ms",static_cast<double>(duration.count()) *
+  
+  printf("RunGraph Time: duration = %.3f ms \n",static_cast<double>(duration.count()) *
                                                  std::chrono::microseconds::period::num /
                                                  std::chrono::milliseconds::period::den);
-  }
 }
 
 void GraphExecutor::ConstructAndExecuteGraph() {
@@ -100,12 +99,11 @@ void GraphExecutor::ConstructAndExecuteGraph() {
 
   size_t input_number = inputs.tensors.size();
   size_t output_number = outputs.tensors.size();
-  if (verbose_) {
-    string is_cache = is_cache_hit ? "true" : "false";
-    ASCEND_LOGI("Using Graph Mode: current graph id = %u, cache hit = %s,"
-                "input number = %zu, output number = %zu",
-                cur_graph_id, is_cache.c_str(), input_number, output_number);
-  }
+  string is_cache = is_cache_hit ? "true" : "false";
+  printf("Using Graph Mode: current graph id = %u, cache hit = %s,"
+              "input number = %zu, output number = %zu \n",
+              cur_graph_id, is_cache.c_str(), input_number, output_number);
+
 #ifndef BUILD_LIBTORCH
   // Release GIL to avoid deadlocks.
   if (PyGILState_Check()) {

@@ -157,6 +157,11 @@ struct HostAllocator {
 
     auto it = blocks.find(ptr);
     if (it == blocks.end()) {
+      if (c10_npu::NpuRunMode::CurRunMode() == c10_npu::ModeKind::REPLAY_MODE) {
+        AT_ERROR("Replay mode should not break graph because of stream sync ", \
+                std::string(__FILE__), " ", std::to_string(__LINE__));
+        return ACL_ERROR_FAILURE;
+      }
       // Sync when host memory is allocated by malloc
       aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
       if (error != ACL_ERROR_NONE) {

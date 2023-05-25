@@ -118,6 +118,11 @@ void copy_between_host_and_device(
     void* ptr = at_npu::key::isDeviceTensor(dst) ? src.data_ptr() : dst.data_ptr();
     NPU_CHECK_ERROR(THNPUCachingHostAllocator_recordEvent(ptr, stream));
   } else {
+    if (c10_npu::NpuRunMode::CurRunMode() == c10_npu::ModeKind::REPLAY_MODE) {
+      AT_ERROR("Replay mode should not break graph because of stream sync ", \
+               std::string(__FILE__), " ", std::to_string(__LINE__));
+      return;
+    }
     aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
     auto ret = CalcuOpUtil::AclrtMemcpyWithModeSwitch(
         std::make_pair(dst.storage().unsafeGetStorageImpl(), dst.storage_offset() * dst.itemsize()),
@@ -303,6 +308,9 @@ void copy_d2d_dtype_baseformat(
       if (TransContiguous::ContiguousOptimizeWithBaseFormat(self, src, contiguous_opt_cases)) {
         return;
       }
+      // General trans-contiguous method 避免在replay\recapture 出現ViewCopy
+      NPUNativeFunctions::npu_stride_copy_out(src, src.sizes(), src.strides(), src.storage_offset(), self);
+      return;
     }
     // Contiguous source tensor copy to contiguous self tensor
     int64_t numel = self.numel();
