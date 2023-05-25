@@ -320,6 +320,10 @@ at::Tensor& NPUNativeFunctions::_index_put_impl_(
   OpPreparation::CastBackToOriFormat(self);
   at::Tensor value_copy = value;
   at::Tensor self_copy = self;
+  // if the dtype of self is half, both self and value will be cast to float later.
+  if(value.scalar_type() != self.scalar_type() && self.scalar_type() != at::ScalarType::Half) {
+    value_copy = NPUNativeFunctions::npu_dtype_cast(value, self.scalar_type());
+  }
   OpPreparation::CastBackToOriFormat(value_copy);
 
   bool aicpu_true = is_aicpu_valid(self, all_defined_indices, masks);
