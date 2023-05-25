@@ -65,7 +65,9 @@ void GraphExecutor::RunGraph(
   RECORD_FUNCTION("RunGraph", std::vector<c10::IValue>({}));
   aclrtStream cal_stream =
       const_cast<aclrtStream>(c10_npu::getCurrentNPUStream().stream());
-
+  if (verbose_) {
+    ASCEND_LOGI("RunGraph input len: %d, output len: %d \n", inputs.size(), outputs.size());
+  }
   auto start_time = std::chrono::steady_clock::now();
   NPU_CHECK_ERROR(session_->RunGraphWithStreamAsync(graph_id,
                                                     cal_stream,
@@ -384,11 +386,13 @@ CombinedInfo GraphExecutor::GetInputCombinedInfo() {
       input_infos.tensors.push_back(std::move(ge_tensor));
 
       if (verbose_) {
-        std::cout<<"----ins "<<index<<", emplace shape";
+        std::stringstream ss;
+        ss << "input " << index << ", emplace shape";
         for (auto it : tensor_desc.GetShape().GetDims()){
-          std::cout<<" "<<it;
+          ss << " " << it;
         }
-        std::cout<<", at-ptr "<<(void *) (input_storages[index]->data())<<std::endl;
+        ss << ", at-ptr " << (void *)(input_storages[index]->data()) << std::endl;
+        ASCEND_LOGD(ss.str());
       }
 
     }
@@ -471,11 +475,13 @@ CombinedInfo GraphExecutor::GetAllOutputCombinedInfo(at::TensorList returnable_o
     returnable_outputs_unique_ids.emplace_back(graph_desc.unique_id);
 
     if (verbose_) {
-      std::cout<<"----out "<<i<<", emplace shape";
+      std::stringstream ss;
+      ss << "output " << i << ", emplace shape";
       for (auto it : tensor_desc.GetShape().GetDims()){
-        std::cout<<" "<<it;
+        ss << " " << it;
       }
-      std::cout<<", at-ptr "<<(void *) (output_tensor.data_ptr())<<std::endl;
+      ss << ", at-ptr " << (void *)(output_tensor.data_ptr()) << std::endl;
+      ASCEND_LOGI(ss.str());
     }
     i++;
   }
@@ -522,11 +528,13 @@ CombinedInfo GraphExecutor::GetAllOutputCombinedInfo(at::TensorList returnable_o
     output_infos.unique_ids.emplace_back(graph_desc.unique_id);
 
     if (verbose_) {
-      std::cout<<"----out live "<<i<<", emplace shape";
+      std::stringstream ss;
+      ss << "output live " << i << ", emplace shape";
       for (auto it : tensor_desc.GetShape().GetDims()){
-        std::cout<<" "<<it;
+        ss << " " << it;
       }
-      std::cout<<", at-ptr "<<(void *) (output_storage->data())<<std::endl;
+      ss << ", at-ptr " << (void *)(output_storage->data()) << std::endl;
+      ASCEND_LOGI(ss.str());
     }
     i++;
   }

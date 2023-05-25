@@ -36,16 +36,7 @@ class TestReplay(TestCase):
         if support_replay_model is False:
             self.assertNotEqual(support_replay_model, True)
             return
-        def train():
-            for i in range(steps):
-                out = model(x)
-                loss = loss_func(out, y)
-                optimizer.zero_grad()
-                loss.backward()
-                optimizer.step()
-            return loss.item()
 
-        steps = 1000
         device = "npu:0" if torch.npu.is_available() else "cpu"
         n_data = torch.ones(10, 2)
         x0 = torch.normal(2*n_data, 1)
@@ -55,15 +46,11 @@ class TestReplay(TestCase):
         x = torch.cat((x0, x1)).type(torch.FloatTensor).to(device)
         y = torch.cat((y0, y1)).type(torch.LongTensor).to(device)
         model = Net(n_feature=2, n_hidden=2, n_output=2).to(device)
-        loss_func = torch.nn.CrossEntropyLoss()
-        optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
-        loss_single = train()
+        output1 = model(x)
         model2 = Net(n_feature=2, n_hidden=2, n_output=2).to(device)
-        optimizer = torch.optim.SGD(model2.parameters(), lr=0.1)
-        model = torch.npu.make_replay_graph(model2)
-        loss_replay = train()
-        if torch.npu.is_available():
-            self.assertEqual(loss_single, loss_replay, 0.001)
+        replay_graph = torch.npu.ReplayGraph(model2, x)
+        output2 = replay_graph(x)
+        self.assertEqual(output1, output2, 0.001)
 
 
 if __name__ == '__main__':

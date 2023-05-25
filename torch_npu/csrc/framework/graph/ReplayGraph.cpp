@@ -136,13 +136,6 @@ void SetLiveTensorOutputGeTensor(ReplayGraphInfo &graphinfo,
         ATenGeBridge::MakeGeTensor(tensor_desc,
                                    (void *) (graphinfo.graph_inputs_ge_tensors[idx].GetData()),
                                    numel * tensor.itemsize());
-
-    std::cout<<"----SetOutputGeTensor live"<<i_out<<", shape";
-    for (const auto &it : tensor_desc.GetShape().GetDims()){
-      std::cout<<" "<<it;
-    }
-    std::cout<<", input_idx "<<idx;
-    std::cout<<", ge-tensor-ptr "<<(void *) (graphinfo.graph_outputs_ge_tensors[i_out].GetData())<<std::endl;
   }
 }
 
