@@ -45,7 +45,7 @@ from torchgen.model import (BaseOperatorName, NativeFunction, BackendMetadata,
                            Type, Variant, BackendIndex, Location,
                            DispatchKey, OperatorName)
 from torchgen.utils import context
-from codegen.utils import arguments, cpp_dispatch_target, cpp_record_func, get_torchgen_dir
+from codegen.utils.utils import arguments, cpp_dispatch_target, cpp_record_func, get_torchgen_dir
 
 # These functions require manual Python bindings or are not exposed to Python
 _SKIP_PYTHON_BINDINGS = [
