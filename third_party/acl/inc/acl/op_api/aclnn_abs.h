@@ -17,7 +17,7 @@
 #ifndef OP_API_INC_LEVEL2_ACLNN_ABS_H_
 #define OP_API_INC_LEVEL2_ACLNN_ABS_H_
 
-#include "external/acl_op_api.h"
+#include "../acl_op_api.h"
 
 #ifdef __cplusplus
 extern "C" {
