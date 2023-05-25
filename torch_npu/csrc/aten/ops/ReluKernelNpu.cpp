@@ -19,12 +19,12 @@
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
-#include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
 
-at::Tensor NPUNativeOpApiFunctions::relu(const at::Tensor &self)
+at::Tensor NPUNativeFunctions::relu(const at::Tensor &self)
 {
   // return at::threshold(self, 0, 0);
   // calculate the output size
@@ -39,7 +39,7 @@ at::Tensor NPUNativeOpApiFunctions::relu(const at::Tensor &self)
   return result;
 }
 
-at::Tensor &NPUNativeOpApiFunctions::relu_(at::Tensor &self)
+at::Tensor &NPUNativeFunctions::relu_(at::Tensor &self)
 {
   EXEC_NPU_CMD(aclnnInplaceRelu, self);
   return self;
