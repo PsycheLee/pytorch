@@ -14,27 +14,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
+#include "op_api/pta_common.h"
+#include <third_party/acl/inc/acl/op_api/aclnn_relu.h>
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
-#include "torch_npu/csrc/framework/utils/NpuUtils.h"
-#include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
+#include "torch_npu/csrc/framework/utils/OpPreparation.h"
+#include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 
 namespace at_npu {
 namespace native {
 
-at::Tensor& relu_out_npu(const at::Tensor& self, at::Tensor& result) {
-  OpCommand cmd;
-  cmd.Name("Relu")
-     .Input(self)
-     .Output(result)
-     .Run();
-
-  return result;
-}
-
-
-at::Tensor NPUNativeFunctions::relu(const at::Tensor &self)
+at::Tensor NPUNativeOpApiFunctions::relu(const at::Tensor &self)
 {
   // return at::threshold(self, 0, 0);
   // calculate the output size
@@ -45,24 +35,13 @@ at::Tensor NPUNativeFunctions::relu(const at::Tensor &self)
       outputSize, self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
 
   // calculate the output result of the NPU
-  relu_out_npu(self, result);
+  EXEC_NPU_CMD(aclnnRelu, self, result);
   return result;
 }
 
-at::Tensor &NPUNativeFunctions::relu_(at::Tensor &self)
+at::Tensor &NPUNativeOpApiFunctions::relu_(at::Tensor &self)
 {
-  // return at::threshold_(self, 0, 0);
-  if (!NpuUtils::check_match(&self))
-  {
-    at::Tensor selfContiguous = NpuUtils::format_contiguous(self);
-    at::Tensor result = relu_out_npu(selfContiguous, selfContiguous);
-    NpuUtils::format_fresh_view(self, result);
-  }
-  else
-  {
-    relu_out_npu(self, self);
-  }
-
+  EXEC_NPU_CMD(aclnnInplaceRelu, self);
   return self;
 }
 
