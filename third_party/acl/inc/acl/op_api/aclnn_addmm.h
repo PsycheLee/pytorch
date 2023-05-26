@@ -18,9 +18,18 @@
 
 #include "../acl_op_api.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+
 aclnnStatus aclnnAddmmGetWorkspaceSize(const aclTensor *self, const aclTensor *mat1, const aclTensor *mat2,
     const aclScalar *beta, const aclScalar *alpha, aclTensor *out, int8_t cubeMathType, uint64_t *workspaceSize, aclOpExecutor **executor);
 
 aclnnStatus aclnnAddmm(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream);
 
-#endif  // OP_API_INC_ADD_H_
+#ifdef __cplusplus
+}
+#endif
+
+#endif  // OP_API_INC_ADDMM_H_
