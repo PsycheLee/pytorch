@@ -123,7 +123,7 @@ aclnnStatus aclnnBitwiseAndTensorOut(void *workspace, uint64_t workspaceSize, ac
  * @return aclnnStatus: 返回状态码。
  */
 aclnnStatus aclnnInplaceBitwiseAndTensorOutGetWorkspaceSize(const aclTensor *self, const aclTensor *other,
-                                            uint64_t *workspaceSize, aclOpExecutor **executor);
+                                                            uint64_t *workspaceSize, aclOpExecutor **executor);
 
 /**
  * @brief aclnnInplaceBitwiseAnd的第二段接口，用于执行计算。

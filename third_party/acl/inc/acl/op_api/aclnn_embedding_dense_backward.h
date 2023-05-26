@@ -63,9 +63,9 @@ extern "C" {
  * @return aclnnStatus: 返回状态码。
  */
 aclnnStatus  aclnnEmbeddingDenseBackwardGetWorkspaceSize(const aclTensor *grad, const aclTensor *indices,
-                                                        uint64_t numWeights, uint64_t paddingIdx, bool scaleGradByFreq,
-                                                        const aclTensor *out, uint64_t *workspaceSize, 
-                                                        aclOpExecutor **executor);
+                                                         uint64_t numWeights, uint64_t paddingIdx, bool scaleGradByFreq,
+                                                         const aclTensor *out, uint64_t *workspaceSize, 
+                                                         aclOpExecutor **executor);
 
 /**
  * @brief aclnnEmbeddingDenseBackward的第二段接口，用于执行计算。

@@ -68,7 +68,7 @@ aclnnStatus aclnnInplaceFillScalarGetWorkspaceSize(aclTensor * selfRef, const ac
  * @return aclnnStatus: 返回状态码。
  */
 aclnnStatus aclnnInplaceFillScalar(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
-                            const aclrtStream stream);
+                                   const aclrtStream stream);
 
 #ifdef __cplusplus
 }

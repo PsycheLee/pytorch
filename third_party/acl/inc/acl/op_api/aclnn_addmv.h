@@ -50,7 +50,7 @@ extern "C" {
  * @return       aclnnStatus     |  返回状态码  
  */
 aclnnStatus aclnnAddmvGetWorkspaceSize(const aclTensor *self, const aclTensor *mat, const aclTensor *vec, const aclScalar *alpha,
-                                        const aclScalar *beta, aclTensor *out, int8_t cubeMathType, uint64_t *workspace_size, aclOpExecutor **executor);                                    
+                                       const aclScalar *beta, aclTensor *out, int8_t cubeMathType, uint64_t *workspace_size, aclOpExecutor **executor);                                    
 /**
  * @brief aclnnAddmv的第二段接口，用于执行计算。
  *
@@ -118,7 +118,7 @@ aclnnStatus aclnnAddmv(void *workspace, uint64_t workspace_size, aclOpExecutor *
  * @return       aclnnStatus     |  返回状态码  
  */
 aclnnStatus aclnnInplaceAddmvGetWorkspaceSize(const aclTensor *self, const aclTensor *mat, const aclTensor *vec, const aclScalar *alpha,
-                                        const aclScalar *beta, int8_t cubeMathType, uint64_t *workspace_size, aclOpExecutor **executor);
+                                              const aclScalar *beta, int8_t cubeMathType, uint64_t *workspace_size, aclOpExecutor **executor);
 
 /**
  * @brief aclnnInplaceAddmv的第二段接口，用于执行计算。

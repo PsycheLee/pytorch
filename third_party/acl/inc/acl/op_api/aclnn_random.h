@@ -60,7 +60,7 @@ extern "C" {
  * @return aclnnStatus: 返回状态码。
  */
 aclnnStatus aclnnInplaceRandomGetWorkspaceSize(const aclTensor *selfRef, int64_t from, int64_t to, int64_t seed, int64_t offset, 
-                                         uint64_t *workspaceSize, aclOpExecutor **executor);
+                                               uint64_t *workspaceSize, aclOpExecutor **executor);
 
 aclnnStatus aclnnRandomGetWorkspaceSize(const aclTensor *self, int64_t from, int64_t to, int64_t seed, int64_t offset, 
                                         aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor);

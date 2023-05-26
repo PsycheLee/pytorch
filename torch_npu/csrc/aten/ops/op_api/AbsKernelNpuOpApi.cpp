@@ -38,7 +38,7 @@ at::Tensor NPUNativeOpApiFunctions::abs(const at::Tensor& self) {
 
   // construct the output tensor of the NPU
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-    output_size, self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
+        output_size, self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
 
   // calculate the output result of the NPU
   EXEC_NPU_CMD(aclnnAbs, self, result);
