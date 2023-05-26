@@ -12,7 +12,7 @@ aclnnStatus aclnnConcatGetWorkspaceSize(const aclTensorList *inputs, const aclTe
     const aclScalar *dim, uint64_t& workspace_size, aclOpExecutor **executor);
 
 aclnnStatus aclnnConcat(void *workspace, uint64_t workspace_size,
-                               const aclrtStream stream, aclOpExecutor *executor);
+                        const aclrtStream stream, aclOpExecutor *executor);
 
 #ifdef __cplusplus
 }

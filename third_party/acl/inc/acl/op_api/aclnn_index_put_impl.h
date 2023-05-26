@@ -8,9 +8,9 @@ extern "C" {
 #endif
 
 aclnnStatus aclnnIndexPutImpl(void *workspace,
-                                 uint64_t workspace_size,
-                                 aclOpExecutor *executor,
-                                 const aclrtStream stream);
+                              uint64_t workspace_size,
+                              aclOpExecutor *executor,
+                              const aclrtStream stream);
 
 aclnnStatus aclnnIndexPutImplGetWorkspaceSize(const aclTensor *selfRef,
                                               const aclTensorList *indices,

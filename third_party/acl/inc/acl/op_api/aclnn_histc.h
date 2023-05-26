@@ -4,8 +4,6 @@
 #include <acl/acl_base.h>
 #include "../acl_op_api.h"
 
-// using namespace op;
-
 #ifdef __cplusplus
 extern "C" {
 #endif

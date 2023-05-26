@@ -24,7 +24,8 @@ extern "C" {
 #endif
 
 aclnnStatus aclnnLogSoftmaxBackwardGetWorkspaceSize(const aclTensor *grad_output, const aclTensor *output,
-                                    int64_t dim, aclTensor *out, uint64_t *workspace_size, aclOpExecutor **executor);
+                                                    int64_t dim, aclTensor *out, uint64_t *workspace_size, aclOpExecutor **executor);
+
 aclnnStatus aclnnLogSoftmaxBackward(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
                                     const aclrtStream stream);
 

@@ -14,8 +14,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-#ifndef OP_API_INC_ADD_H_
-#define OP_API_INC_ADD_H_
+#ifndef OP_API_INC_MATMUL_H_
+#define OP_API_INC_MATMUL_H_
 
 #include "../acl_op_api.h"
 
@@ -23,18 +23,14 @@
 extern "C" {
 #endif
 
-// TODO: 补充描述
 aclnnStatus aclnnMatmulGetWorkspaceSize(const aclTensor *self, const aclTensor *other, aclTensor *out,
                                         int8_t cubeMathType, uint64_t *workspace_size, aclOpExecutor **executor);
 
-// TODO: 补充描述
 aclnnStatus aclnnMatmul(void *workspace, uint64_t workspace_size, aclOpExecutor *executor, const aclrtStream stream);
 
-// TODO: 临时开放的接口，后续删除
-const aclTensor *ExecMatmulOp(const aclTensor *self, const aclTensor *mat2, int8_t cubeMathType, aclOpExecutor *executor);
 
 #ifdef __cplusplus
 }
 #endif
 
-#endif  // OP_API_INC_ADD_H_
+#endif  // OP_API_INC_MATMUL_H_
