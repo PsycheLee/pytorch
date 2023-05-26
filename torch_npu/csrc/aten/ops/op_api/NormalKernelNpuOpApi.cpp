@@ -12,7 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include "torch_npu/csrc/aten/ops/pta_common.h"
+#include "pta_common.h"
 #include <third_party/acl/inc/acl/op_api/aclnn_normal.h>
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"

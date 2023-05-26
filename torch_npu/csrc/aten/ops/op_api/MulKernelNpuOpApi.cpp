@@ -21,7 +21,7 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 
-#include "torch_npu/csrc/aten/ops/pta_common.h"
+#include "pta_common.h"
 #include <third_party/acl/inc/acl/op_api/aclnn_mul.h>
 
 namespace at_npu {

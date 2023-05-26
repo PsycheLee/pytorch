@@ -18,7 +18,7 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 
-#include "torch_npu/csrc/aten/ops/pta_common.h"
+#include "pta_common.h"
 #include <third_party/acl/inc/acl/op_api/aclnn_nll_loss.h>
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"

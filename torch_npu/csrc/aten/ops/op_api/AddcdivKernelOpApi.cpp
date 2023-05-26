@@ -15,9 +15,9 @@
 // limitations under the License.
 
 #include "pta_common.h"
-#include <third_party/acl/inc/acl/op_api/aclnn_addcdiv.h"
+#include <third_party/acl/inc/acl/op_api/aclnn_addcdiv.h>
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h>
+#include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 
 namespace at_npu {
 namespace native {
