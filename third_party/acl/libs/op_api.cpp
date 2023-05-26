@@ -543,6 +543,11 @@ aclnnStatus aclnnMulGetWorkspaceSize(const aclTensor *self, const aclTensor *oth
 
 aclnnStatus aclnnMul(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream) {return 0;};
 
+aclnnStatus aclnnMulsGetWorkspaceSize(const aclTensor *self, const aclTensor *other, aclTensor *out,
+                                      uint64_t *workspaceSize, aclOpExecutor **executor) {return 0;};
+
+aclnnStatus aclnnMuls(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream) {return 0};                                   
+
 aclnnStatus aclnnNegGetWorkspaceSize(const aclTensor *self, aclTensor *out, uint64_t *workspaceSize,
                                      aclOpExecutor **executor) {return 0;}; 
 

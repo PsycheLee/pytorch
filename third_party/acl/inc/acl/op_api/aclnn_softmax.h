@@ -20,10 +20,7 @@
 #ifdef __cplusplus
 extern "C" {
 #endif
-//at::Tensor NPUNativeFunctions::softmax(
-//        const at::Tensor &self,
-//        int64_t dim,
-//        c10::optional<at::ScalarType> dtype)
+
 aclnnStatus aclnnSoftmaxGetWorkspaceSize(const aclTensor* self, int64_t dim, aclTensor* out,
                                          uint64_t* workspaceSize, aclOpExecutor** executor);
 
