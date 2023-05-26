@@ -40,8 +40,8 @@ extern "C" {
 */
 
 aclnnStatus aclnnNllLoss2dGetWorkspaceSize(const aclTensor *self, const aclTensor *target, const aclTensor *weight,
-                                            int64_t reduction, int64_t ignoreIndex, aclTensor *out, aclTensor *totalWeight,
-                                            uint64_t *workspaceSize, aclOpExecutor **executor);
+                                           int64_t reduction, int64_t ignoreIndex, aclTensor *out, aclTensor *totalWeight,
+                                           uint64_t *workspaceSize, aclOpExecutor **executor);
 /**
 * @brief aclnnNorm的第二段接口，用于执行计算。
 * @param [in] workspace: 在npu device侧申请的workspace内存起址。

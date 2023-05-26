@@ -48,7 +48,7 @@ extern "C" {
  * @return aclnnStatus: 返回状态码。
  */
 aclnnStatus aclnnMaximumGetWorkspaceSize(const aclTensor *self, const aclTensor *other, aclTensor *out,
-                                     uint64_t *workspaceSize, aclOpExecutor **executor);
+                                         uint64_t *workspaceSize, aclOpExecutor **executor);
 
 /**
  * @brief aclnnMaximum的第二段接口，用于执行计算。

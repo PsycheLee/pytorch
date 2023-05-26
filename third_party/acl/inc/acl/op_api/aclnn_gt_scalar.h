@@ -50,7 +50,7 @@ extern "C" {
  * @return aclnnStatus: 返回状态码。
  */
 aclnnStatus aclnnGtScalarGetWorkspaceSize(const aclTensor *self, const aclScalar *other, aclTensor *out,
-                                               uint64_t *workspaceSize, aclOpExecutor **executor);
+                                          uint64_t *workspaceSize, aclOpExecutor **executor);
 
 /**
  * @brief aclnnGtScalar的第二段接口，用于执行计算。

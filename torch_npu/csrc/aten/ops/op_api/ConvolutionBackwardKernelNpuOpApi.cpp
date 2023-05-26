@@ -48,7 +48,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeOpApiFunctions::convolut
 
     if (k == 5) {
       return at_npu::native::NPUNativeFunctions::convolution_backward(grad_output, input, weight, bias_sizes_opt,
-        stride, padding, dilation, transposed, output_padding, groups, output_mask);
+          stride, padding, dilation, transposed, output_padding, groups, output_mask);
     }
 
     c10::SmallVector<int64_t, N> stride_expand = expand_dim_if_needed(stride, "stride", dim);
@@ -65,7 +65,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeOpApiFunctions::convolut
     output_padding = at::IntArrayRef(output_padding_expand);
 
     auto outputSizes = conv2d_backward_npu_output_size(
-      input, grad_output, weight, stride, padding, dilation, groups);
+        input, grad_output, weight, stride, padding, dilation, groups);
 
     //construct the output tensor of the NPU
     at::Tensor gradInput;
@@ -77,7 +77,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeOpApiFunctions::convolut
 
     if (groups > 1) {
       gradWeight = OpPreparation::ApplyTensorWithFormat(
-        std::get<1>(outputSizes), weight.options(), ACL_FORMAT_NCHW);
+          std::get<1>(outputSizes), weight.options(), ACL_FORMAT_NCHW);
     } else {
       gradWeight = OpPreparation::ApplyTensorWithFormat(
           std::get<1>(outputSizes), weight.options(),

@@ -30,7 +30,7 @@ enum Reduction {
 };
 
 aclnnStatus aclnnBinaryCrossEntropyGetWorkspaceSize(const aclTensor *self, const aclTensor *target, const aclTensor *weight,
-                    aclTensor *out, int64_t reduction, uint64_t *workspaceSize, aclOpExecutor **executor);
+    aclTensor *out, int64_t reduction, uint64_t *workspaceSize, aclOpExecutor **executor);
 
 aclnnStatus aclnnBinaryCrossEntropy(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream);
 

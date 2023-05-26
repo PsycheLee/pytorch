@@ -63,7 +63,6 @@ at::Tensor NPUNativeOpApiFunctions::convolution(
     output_padding = at::IntArrayRef(output_padding_expend);
 
     c10::SmallVector<int64_t, SIZE> out_size;
-    // TODO: add support for conv1d conv3d convtranspose1d convtranspose3d
     if (!transposed) {
         if (dim == 1) {
             out_size = conv1d_npu_output_size(input, weight, padding, stride, dilation);

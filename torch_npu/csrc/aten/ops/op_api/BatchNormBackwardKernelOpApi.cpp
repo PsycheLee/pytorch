@@ -39,7 +39,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeOpApiFunctions::native_batch_
     std::array<bool, 3> grad_input_mask) {
   if (self.dim() == 5) {
     return NPUNativeFunctions::native_batch_norm_backward(grad_out, self, weight_opt, running_mean_opt,
-            running_var_opt, save_mean_opt, save_invstd_opt, train, eps, grad_input_mask);
+        running_var_opt, save_mean_opt, save_invstd_opt, train, eps, grad_input_mask);
   }
   
   // grad_input_mask

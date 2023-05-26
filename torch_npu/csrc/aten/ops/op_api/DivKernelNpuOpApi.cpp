@@ -73,8 +73,8 @@ at::Tensor &NPUNativeOpApiFunctions::div_out(
 {
   if (rounding_mode.has_value() && *rounding_mode != "floor" && *rounding_mode != "trunc") {
     TORCH_CHECK(false,
-      "div expected rounding_mode to be one of None, 'trunc', or 'floor' "
-      "but found '", *rounding_mode, "'");
+        "div expected rounding_mode to be one of None, 'trunc', or 'floor' "
+        "but found '", *rounding_mode, "'");
   }
 
   at::Tensor outputTensor = CalcuOpUtil::IsScalarWrappedToTensor(self) ? other : self;
@@ -133,8 +133,8 @@ at::Tensor NPUNativeOpApiFunctions::div(
     c10::optional<c10::string_view> rounding_mode) {
   if (rounding_mode.has_value() && *rounding_mode != "floor" && *rounding_mode != "trunc") {
     TORCH_CHECK(false,
-      "div expected rounding_mode to be one of None, 'trunc', or 'floor' "
-      "but found '", *rounding_mode, "'");
+        "div expected rounding_mode to be one of None, 'trunc', or 'floor' "
+        "but found '", *rounding_mode, "'");
   }
 
   // calculate the output size

@@ -59,9 +59,9 @@ tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::topk(
   auto outputSize = topk_npu_output_size(selfCp, k, dim, largest, sorted);
 
   at::Tensor values = OpPreparation::ApplyTensorWithFormat(
-    outputSize, selfCp.options(), CalcuOpUtil::GetTensorNpuFormat(selfCp));
+      outputSize, selfCp.options(), CalcuOpUtil::GetTensorNpuFormat(selfCp));
   at::Tensor indices = OpPreparation::ApplyTensorWithFormat(
-    outputSize, selfCp.options().dtype(at::kLong), CalcuOpUtil::GetTensorNpuFormat(selfCp));
+      outputSize, selfCp.options().dtype(at::kLong), CalcuOpUtil::GetTensorNpuFormat(selfCp));
 
   EXEC_NPU_CMD(aclnnTopk, selfCp, k, dim, largest, sorted, values, indices);
   return tuple<at::Tensor, at::Tensor>(values, indices);

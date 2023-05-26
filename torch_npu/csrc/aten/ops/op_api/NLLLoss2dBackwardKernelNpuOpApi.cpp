@@ -66,7 +66,7 @@ at::Tensor NPUNativeOpApiFunctions::nll_loss2d_backward(
       self.sizes(), self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
   // calculate the output result of the NPU
   NPUNativeOpApiFunctions::nll_loss2d_backward_out(grad_output, self, target, weight_opt, reduction, ignore_index,
-               total_weight, grad_input);
+      total_weight, grad_input);
 
   return grad_input;
 }
