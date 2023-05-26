@@ -9,10 +9,10 @@ extern "C" {
 
 
 aclnnStatus aclnnConcatGetWorkspaceSize(const aclTensorList *inputs, const aclTensor *out,
-    const aclScalar *dim, uint64_t& workspace_size, OpExecutor **executor);
+    const aclScalar *dim, uint64_t& workspace_size, aclOpExecutor **executor);
 
 aclnnStatus aclnnConcat(void *workspace, uint64_t workspace_size,
-                               const aclrtStream stream, OpExecutor *executor);
+                               const aclrtStream stream, aclOpExecutor *executor);
 
 #ifdef __cplusplus
 }
