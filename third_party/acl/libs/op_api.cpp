@@ -116,6 +116,11 @@ aclnnStatus aclnnAddGetWorkspaceSize(const aclTensor *self, const aclTensor *oth
 
 aclnnStatus aclnnAdd(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream) {return 0;};
 
+aclnnStatus aclnnAddsGetWorkspaceSize(const aclTensor *self, const aclTensor *other, const aclScalar *alpha,
+                                      aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor) {return 0;};
+
+aclnnStatus aclnnAdds(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream) {return 0;};
+
 aclnnStatus aclnnInplaceAddGetWorkspaceSize(const aclTensor *self, const aclTensor *other, const aclScalar *alpha,
                                             uint64_t *workspaceSize, aclOpExecutor **executor) {return 0;}; 
 
@@ -308,6 +313,14 @@ aclnnStatus aclnnInplaceDiv(void *workspace, uint64_t workspaceSize, aclOpExecut
 aclnnStatus aclnnDivModGetWorkspaceSize(const aclTensor *self, const aclTensor *other, int roundingMode, const aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor) {return 0;};
 
 aclnnStatus aclnnDivMod(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream) {return 0;};
+
+aclnnStatus aclnnDivsGetWorkspaceSize(const aclTensor *self, const aclTensor *other, aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor) {return 0;};
+
+aclnnStatus aclnnDivModsGetWorkspaceSize(const aclTensor *self, const aclTensor *other, int roundingMode, const aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor) {return 0;};
+
+aclnnStatus aclnnDivs(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream) {return 0;};
+
+aclnnStatus aclnnDivMods(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream) {return 0;};
 
 aclnnStatus aclnnDotGetWorkspaceSize(const aclTensor *self, const aclTensor *tensor, aclTensor *out,
                                      uint64_t *workspaceSize, aclOpExecutor **executor) {return 0;}; 
