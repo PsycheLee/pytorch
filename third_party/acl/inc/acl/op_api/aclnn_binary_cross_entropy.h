@@ -18,6 +18,11 @@
 
 #include "../acl_op_api.h"
 
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+
 enum Reduction {
   None = 0,
   Mean = 1,
@@ -28,5 +33,10 @@ aclnnStatus aclnnBinaryCrossEntropyGetWorkspaceSize(const aclTensor *self, const
                     aclTensor *out, int64_t reduction, uint64_t *workspaceSize, aclOpExecutor **executor);
 
 aclnnStatus aclnnBinaryCrossEntropy(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream);
+
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif  // OP_API_INC_BINARY_CROSS_ENTROPY_H_
