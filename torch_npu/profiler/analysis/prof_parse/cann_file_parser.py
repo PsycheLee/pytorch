@@ -20,6 +20,7 @@ import subprocess
 from enum import Enum
 from json import JSONDecodeError
 
+from ..prof_bean.event_bean import EventBean
 from ..prof_common_func.constant import Constant
 from ..prof_common_func.file_manager import FileManager
 from ..prof_common_func.path_manager import PathManager
@@ -36,6 +37,8 @@ class CANNDataEnum(Enum):
 class CANNFileParser:
     COMMAND_SUCCESS = 0
     ACL_TO_NPU = "acl_to_npu"
+    START_FLOW = "s"
+    END_FLOW = "f"
     SUMMARY = "summary"
     TIMELINE = "timeline"
     CANN_DATA_MATCH = {
@@ -99,15 +102,22 @@ class CANNFileParser:
             timeline_data.extend(data)
         return timeline_data
 
-    def get_acl_and_npu_data(self) -> dict:
-        acl_and_npu_data = {}
+    def get_acl_to_npu_data(self) -> dict:
+        flow_start_dict, flow_end_dict = {}, {}
         all_data = self.get_timeline_all_data()
         for data in all_data:
-            if data.get("name", "") in Constant.ACL_OP_EXE_NAME:
-                acl_and_npu_data.setdefault(data.get("ts"), [])
-            elif data.get("name") == self.ACL_TO_NPU and data.get("ph") == "s":
-                acl_and_npu_data.setdefault(data.get("ts"), []).append(data.get("id"))
-        return acl_and_npu_data
+            if data.get("name") == self.ACL_TO_NPU and data.get("ph") == self.START_FLOW:
+                flow_start_dict[data.get("id")] = data.get("ts")
+            elif data.get("name") == self.ACL_TO_NPU and data.get("ph") == self.END_FLOW:
+                flow_end_dict["{}-{}-{}".format(data.get("pid"), data.get("tid"), data.get("ts"))] = data.get("id")
+        acl_to_npu_dict = {}
+        for data in all_data:
+            if data.get("ph") == "X":
+                corr_id = flow_end_dict.get("{}-{}-{}".format(data.get("pid"), data.get("tid"), data.get("ts")))
+                acl_ts = flow_start_dict.get(corr_id)
+                if corr_id is not None and acl_ts is not None:
+                    acl_to_npu_dict.setdefault(acl_ts, []).append(EventBean(data))
+        return acl_to_npu_dict
 
     def get_file_list_by_type(self, file_type: CANNDataEnum) -> set:
         return self._file_dict.get(file_type, set())
