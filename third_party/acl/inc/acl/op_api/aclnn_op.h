@@ -1,7 +1,7 @@
 #ifndef OP_API_ACLNN_OP_H_
 #define OP_API_ACLNN_OP_H_
 
-#include "../acl_op_api.h"
+#include "acl/acl_op_api.h"
 
 #ifdef __cplusplus
 extern "C" {

@@ -14,7 +14,7 @@
  * limitations under the License.
  */
 
-#include "op_api_common.h"
+#include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"

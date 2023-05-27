@@ -19,7 +19,7 @@
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include <ATen/native/TypeProperties.h>
 #include <third_party/acl/inc/op_proto/split_combination_ops.h>
-#include "op_api_common.h"
+#include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
 
 namespace at_npu
