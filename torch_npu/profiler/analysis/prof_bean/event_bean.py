@@ -13,6 +13,9 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from ..prof_common_func.constant import Constant
+
+
 class EventBean:
     def __init__(self, data: dict):
         self._origin_data = data
@@ -24,3 +27,26 @@ class EventBean:
     @property
     def corr_id(self) -> int:
         return self._origin_data.get("corr_id")
+
+    @property
+    def pid(self) -> str:
+        return self._origin_data.get("pid")
+
+    @property
+    def tid(self) -> int:
+        return self._origin_data.get("tid")
+
+    @property
+    def dur(self) -> float:
+        return self._origin_data.get("dur", 0)
+
+    @property
+    def name(self) -> str:
+        return self._origin_data.get("name")
+
+    @property
+    def is_ai_core(self) -> bool:
+        args = self._origin_data.get("args")
+        if args:
+            return args.get("Task Type") == Constant.AI_CORE
+        return False

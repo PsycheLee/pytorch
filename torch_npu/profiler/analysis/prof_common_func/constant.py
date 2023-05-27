@@ -13,9 +13,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import os
-import time
-
 
 class Constant:
     INVALID_VALUE = -1
@@ -44,9 +41,6 @@ class Constant:
     FLOPS = "flops"
     NAME = "name"
 
-    # torch op acl relation field name
-    ACL_START_TIME = "acl_start_time"
-
     # trace constant
     PROCESS_NAME = "process_name"
     PROCESS_LABEL = "process_labels"
@@ -59,4 +53,9 @@ class Constant:
     EXPORT_CHROME_TRACE = "export_chrome_trace"
 
     ACL_OP_EXE_NAME = ("AscendCL@aclopCompileAndExecute", "AscendCL@aclopCompileAndExecuteV2")
-    NPU_PID = "3_0"
+    AI_CORE = "AI_CORE"
+
+    # memory
+    PTA = "PTA"
+    GE = "GE"
+    B_TO_KB = 1024.0
