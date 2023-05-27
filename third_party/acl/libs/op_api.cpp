@@ -4,7 +4,6 @@
 #include "acl/op_api/aclnn_add.h"
 #include "acl/op_api/aclnn_addcdiv.h"
 #include "acl/op_api/aclnn_addcmul.h"
-#include "acl/op_api/aclnn_addmm.h"
 #include "acl/op_api/aclnn_addmv.h"
 #include "acl/op_api/aclnn_all.h"
 #include "acl/op_api/aclnn_arange.h"
