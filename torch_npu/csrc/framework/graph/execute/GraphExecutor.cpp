@@ -67,10 +67,10 @@ void GraphExecutor::RunGraph(
       const_cast<aclrtStream>(c10_npu::getCurrentNPUStream().stream());
 
   auto start_time = std::chrono::steady_clock::now();
-  C10_NPU_CHECK(session_->RunGraphWithStreamAsync(graph_id,
-                                                  cal_stream,
-                                                  inputs,
-                                                  outputs));
+  NPU_CHECK_ERROR(session_->RunGraphWithStreamAsync(graph_id,
+                                                    cal_stream,
+                                                    inputs,
+                                                    outputs));
   auto duration = std::chrono::duration_cast<std::chrono::microseconds>(
       std::chrono::steady_clock::now() - start_time);
   if (verbose_) {
@@ -152,7 +152,7 @@ uint32_t GraphExecutor::GetGraphIdDependOnCompileTypeAndCache(const CombinedInfo
                      const_input_ops.end());
     graph.SetInputs(input_ops).SetOutputs(GetLiveTensorOutputOps());
 
-    C10_NPU_CHECK(session_->AddGraph(cur_graph_id, graph));
+    NPU_CHECK_ERROR(session_->AddGraph(cur_graph_id, graph));
     graph_id = cur_graph_id;
   } else {
     cur_graph_id = cached_graph_id.value();
@@ -171,12 +171,15 @@ uint32_t GraphExecutor::GetGraphIdWithoutCache(const CombinedInfo &inputs,
   ConstructOpsAndAddEdge(outputs, const_input_ops);
   ge::Graph graph("PytorchGraph");
   std::vector <ge::Operator> input_ops = GetInputOps();
+  TORCH_CHECK(inputs.tensors.size() >= input_ops.size(),
+              "replay input size can not less than replay graph input size,"
+              "maybe op create data input, such as viewcopy.");
   input_ops.insert(input_ops.end(),
                    const_input_ops.begin(),
                    const_input_ops.end());
   graph.SetInputs(input_ops).SetOutputs(GetAllOutputOps(returnable_outputs));
 
-  C10_NPU_CHECK(session_->AddGraph(cur_graph_id, graph));
+  NPU_CHECK_ERROR(session_->AddGraph(cur_graph_id, graph));
 
   std::string graph_name = "pt_compile_graph_" + std::to_string(cur_graph_id);
   auto status = aclgrphDumpGraph(graph, graph_name.c_str(), graph_name.length());
@@ -195,7 +198,8 @@ void GraphExecutor::Init() {
        ge::AscendString(device_id.data())},
       {ge::AscendString(ge::OPTION_GRAPH_RUN_MODE), "0"},
       {ge::AscendString(ge::PRECISION_MODE.data()), "allow_fp32_to_fp16"},
-      {ge::AscendString(ge::VARIABLE_MEMORY_MAX_SIZE), "1048576"}
+      {ge::AscendString(ge::VARIABLE_MEMORY_MAX_SIZE), "1048576"},
+      {ge::AscendString(ge::OPTION_TOPOSORTING_MODE), "2"}
   };
 
   static std::map<const std::string, const std::string>
@@ -229,7 +233,7 @@ void GraphExecutor::Init() {
   config["ge.exec.reuseZeroCopyMemory"] = ge::AscendString("1");
   config["GE_USE_STATIC_MEMORY"] = ge::AscendString("2");
   session_ = std::make_unique<ge::Session>(config);
-  C10_NPU_CHECK(aclrtSetDevice(init_device_id_));
+  NPU_CHECK_ERROR(aclrtSetDevice(init_device_id_));
   if (session_ == nullptr) {
     AT_ERROR("Create session failed!");
   }
@@ -583,6 +587,10 @@ GeOutPutOpType GraphExecutor::GetAllOutputOps(at::TensorList returnable_outputs)
     auto op_ptr = graph_value.GetCurNode()->GetGeOp();
     ops_and_idx.emplace_back(
         *op_ptr, std::vector < size_t > {graph_value.GetValueIndex()});
+  }
+
+  if (ops_and_idx.size() > returnable_outputs.size()) {
+    TORCH_WARN_ONCE("Graph output size > user output size, graph create inner output in replay mode");
   }
   return ops_and_idx;
 }

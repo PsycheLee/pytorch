@@ -15,7 +15,6 @@
 
 import torch
 
-
 import torch_npu
 from torch_npu.utils.device_guard import torch_device_guard
 
@@ -47,6 +46,8 @@ def _arange(*args, **kwargs):
 
 @torch_device_guard
 def _empty_with_format(*args, **kwargs):
+    raise RuntimeError(f"torch.empty_with_format is deprecated and will be removed in future version. "
+                       f"Use torch_npu.empty_with_format instead.")
     return torch_npu.empty_with_format(*args, **kwargs)
 
 

@@ -21,7 +21,7 @@ namespace at_npu
 {
   namespace native
   {
-
+    std::atomic<uint64_t> ExecuteParas::g_pta_correlation_id{0};
     void ExecuteParas::Release()
     {
       // if useDynamicCompile, this attr will be freed in dynamic compile.
@@ -49,6 +49,7 @@ namespace at_npu
       this->hostMemory = other.hostMemory;
       this->isJitDisable = other.isJitDisable;
       this->customHandler = other.customHandler;
+      this->pta_correlation_id = other.pta_correlation_id;
     }
 
     void ExecuteParas::CopyEx(ExecuteParas& other)
@@ -68,7 +69,7 @@ namespace at_npu
         }
         if (params.input_data_buf != nullptr) {
           for (int i = 0; i < params.input_num; ++i) {
-            C10_NPU_CHECK(aclDestroyDataBuffer(params.input_data_buf[i]));
+            NPU_CHECK_ERROR(aclDestroyDataBuffer(params.input_data_buf[i]));
           }
         }
         params.input_num = 0;
@@ -85,7 +86,7 @@ namespace at_npu
         if (params.output_data_buf != nullptr)
         {
           for (int i = 0; i < params.output_num; ++i) {
-            C10_NPU_CHECK(aclDestroyDataBuffer(params.output_data_buf[i]));
+            NPU_CHECK_ERROR(aclDestroyDataBuffer(params.output_data_buf[i]));
           }
         }
         params.output_num = 0;

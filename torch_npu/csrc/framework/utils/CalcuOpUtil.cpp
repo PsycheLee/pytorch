@@ -192,7 +192,7 @@ c10::Scalar CalcuOpUtil::ConvertTensorToScalar(const at::Tensor &tensor) {
     expScalar = scalar;
   } else {
     NPU_LOGE("unsupport scalar type! ");
-    C10_NPU_CHECK(ACL_ERROR_UNSUPPORTED_DATA_TYPE);
+    NPU_CHECK_ERROR(ACL_ERROR_UNSUPPORTED_DATA_TYPE);
   }
 
   return expScalar;
@@ -207,7 +207,7 @@ at::Tensor CalcuOpUtil::CopyScalarToDevice(const c10::Scalar &cpu_scalar,
 at::Tensor CalcuOpUtil::CopyTensorHostToDevice(const at::Tensor &cpu_tensor) {
   at::Tensor cpuPinMemTensor = cpu_tensor.pin_memory();
   int deviceIndex = 0;
-  C10_NPU_CHECK(aclrtGetDevice(&deviceIndex));
+  NPU_CHECK_ERROR(aclrtGetDevice(&deviceIndex));
   return cpuPinMemTensor.to(
       c10::Device(at_npu::key::NativeDeviceType, deviceIndex),
       cpuPinMemTensor.scalar_type(), true, true);
@@ -223,7 +223,7 @@ NPUStatus CalcuOpUtil::AclrtMemcpyAsync(
                   dst.second * dst.first.itemsize();
   void *src_ptr = reinterpret_cast<uint8_t *>(src.first.data_ptr()) +
                   src.second * src.first.itemsize();
-  C10_NPU_CHECK(c10_npu::queue::LaunchAsyncCopyTask(
+  NPU_CHECK_ERROR(c10_npu::queue::LaunchAsyncCopyTask(
       dst_ptr, dst_size, const_cast<void *>(src_ptr), src_size, kind));
 
   return "SUCCESS";
@@ -234,6 +234,8 @@ aclError CalcuOpUtil::AclrtMemcpyWithModeSwitch(
     size_t dstMax,
     const StorageAndOffsetMemSizePair &src,
     size_t count, aclrtMemcpyKind kind) {
+  TORCH_CHECK(c10_npu::NpuRunMode::CurRunMode() != c10_npu::ModeKind::REPLAY_MODE,
+              "Replay mode construct graph failed because of memcopy.");
   if (c10_npu::NpuRunMode::IsGraphMode()) {
     GraphExecutor::GetInstance().ConstructAndExecuteGraph();
   }
@@ -250,6 +252,8 @@ aclError CalcuOpUtil::AclrtMemcpyWithModeSwitch(
     const StorageAndOffsetMemSizePair &dst,
     size_t dstMax, const void *src,
     size_t count, aclrtMemcpyKind kind) {
+  TORCH_CHECK(c10_npu::NpuRunMode::CurRunMode() != c10_npu::ModeKind::REPLAY_MODE,
+              "Replay mode construct graph failed because of memcopy.");
   if (c10_npu::NpuRunMode::IsGraphMode()) {
     GraphExecutor::GetInstance().ConstructAndExecuteGraph();
   }
@@ -263,6 +267,8 @@ aclError CalcuOpUtil::AclrtMemcpyWithModeSwitch(
     void *dst, size_t dstMax,
     const StorageAndOffsetMemSizePair &src,
     size_t count, aclrtMemcpyKind kind) {
+  TORCH_CHECK(c10_npu::NpuRunMode::CurRunMode() != c10_npu::ModeKind::REPLAY_MODE,
+              "Replay mode construct graph failed because of memcopy.");
   if (c10_npu::NpuRunMode::IsGraphMode()) {
     GraphExecutor::GetInstance().ConstructAndExecuteGraph();
   }
@@ -278,6 +284,8 @@ aclError CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(const at::Tensor &dst,
                                                         const at::Tensor &src,
                                                         size_t count,
                                                         aclrtMemcpyKind kind) {
+  TORCH_CHECK(c10_npu::NpuRunMode::CurRunMode() != c10_npu::ModeKind::REPLAY_MODE,
+              "Replay mode construct graph failed because of memcopy.");
   if (c10_npu::NpuRunMode::IsGraphMode()) {
     GraphExecutor::GetInstance().ConstructAndExecuteGraph();
   }
@@ -290,6 +298,8 @@ aclError CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(const at::Tensor &dst,
 aclError CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(
     const c10::StorageImpl &dst, size_t dstMax, void *src, size_t count,
     aclrtMemcpyKind kind) {
+  TORCH_CHECK(c10_npu::NpuRunMode::CurRunMode() != c10_npu::ModeKind::REPLAY_MODE,
+              "Replay mode construct graph failed because of memcopy.");
   if (c10_npu::NpuRunMode::IsGraphMode()) {
     GraphExecutor::GetInstance().ConstructAndExecuteGraph();
   }

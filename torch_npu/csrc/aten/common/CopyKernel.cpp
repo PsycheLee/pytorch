@@ -113,10 +113,10 @@ void copy_between_host_and_device(
 
   if (non_blocking) {
     auto ret = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(dst, nbytes, src, nbytes, kind);
-    C10_NPU_CHECK(ret);
+    NPU_CHECK_ERROR(ret);
     NPU_LOGD("non_blocking copy without StreamSynchronize.");
     void* ptr = at_npu::key::isDeviceTensor(dst) ? src.data_ptr() : dst.data_ptr();
-    C10_NPU_CHECK(THNPUCachingHostAllocator_recordEvent(ptr, stream));
+    NPU_CHECK_ERROR(THNPUCachingHostAllocator_recordEvent(ptr, stream));
   } else {
     aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
     auto ret = CalcuOpUtil::AclrtMemcpyWithModeSwitch(
@@ -125,7 +125,7 @@ void copy_between_host_and_device(
         std::make_pair(src.storage().unsafeGetStorageImpl(), src.storage_offset() * src.itemsize()),
         nbytes,
         kind);
-    C10_NPU_CHECK(ret);
+    NPU_CHECK_ERROR(ret);
     if (error != ACL_ERROR_NONE) {
       C10_NPU_SHOW_ERR_MSG();
       AT_ERROR("ACL stream synchronize failed, error code:", error);
@@ -303,6 +303,9 @@ void copy_d2d_dtype_baseformat(
       if (TransContiguous::ContiguousOptimizeWithBaseFormat(self, src, contiguous_opt_cases)) {
         return;
       }
+      // General trans-contiguous method
+      NPUNativeFunctions::npu_stride_copy_out(src, src.sizes(), src.strides(), src.storage_offset(), self);
+      return;
     }
     // Contiguous source tensor copy to contiguous self tensor
     int64_t numel = self.numel();

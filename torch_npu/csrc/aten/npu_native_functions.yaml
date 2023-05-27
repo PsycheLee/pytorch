@@ -44,7 +44,6 @@ supported:
  - _dim_arange
  - _embedding_bag
  - _embedding_bag_backward
- - _embedding_bag_dense_backward
  - _embedding_bag_forward_only
  - _index_put_impl_
  - _linalg_svd
@@ -59,6 +58,7 @@ supported:
  - _pad_packed_sequence
  - _pdist_forward
  - _pin_memory
+ - _reshape_alias
  - _slow_conv2d_backward.output_mask
  - _slow_conv2d_forward
  - _slow_conv2d_forward.output
@@ -128,8 +128,6 @@ supported:
  - arange.start
  - arange.start_out
  - arange.start_step
- - argmax
- - argmin
  - argsort
  - argsort.dimname
  - as_strided
@@ -260,6 +258,7 @@ supported:
  - crop_and_resize
  - ctc_loss.IntList
  - ctc_loss.Tensor
+ - cumprod
  - cumprod.dimname_out
  - cumprod.out
  - cumprod_
@@ -448,8 +447,10 @@ supported:
  - lerp.Tensor_out
  - lerp_.Scalar
  - lerp_.Tensor
+ - lift_fresh_copy
  - linalg_cross
  - linalg_cross.out
+ - linalg_pinv.atol_rtol_tensor
  - linspace
  - linspace.out
  - log
@@ -774,15 +775,14 @@ supported:
  - squeeze.dim
  - stack
  - stack.out
- - std
- - std.dim
- - std.names_dim
  - std.correction
+ - std.correction_out
+ - std.correction_names
+ - std.correction_names_out
  - std.names_out
  - std.out
- - std_mean
- - std_mean.dim
- - std_mean.names_dim
+ - std_mean.correction
+ - std_mean.correction_names
  - sub.Scalar
  - sub.Tensor
  - sub.out
@@ -813,6 +813,7 @@ supported:
  - to.other
  - topk
  - topk.values
+ - triangular_solve
  - triangular_solve.X
  - tril
  - tril.out
@@ -887,6 +888,8 @@ supported:
  - zeros.out
  - zeros_like
  - _foreach_add.Scalar
+ - bucketize.Tensor
+ - bucketize.Tensor_out
 
 autograd:
   - celu
@@ -910,7 +913,6 @@ tocpu:
   - _compute_linear_combination
   - _compute_linear_combination.out
   - _dirichlet_grad
-  - _embedding_bag_dense_backward
   - _embedding_bag_per_sample_weights_backward
   - _fft_r2c
   - _fft_r2c.out
@@ -1028,6 +1030,8 @@ tocpu:
   - exponential_
   - geometric_
   - is_set_to
+  - linalg_qr
+  - linalg_qr.out
   - linalg_vector_norm
   - linalg_vector_norm.out
   - linalg_slogdet
@@ -1075,9 +1079,7 @@ tocpu:
   - view_as_real
   - sinc.out
   - gcd.out
-  - lcm.out 
-  - argmax.out
-  - argmin.out
+  - lcm.out
   - isposinf.out
   - isneginf.out
   - fmin

@@ -41,6 +41,8 @@ void GraphCommandImpl::AddInput(
   }
   if (GraphUtils::IsTensorWithoutNode(input)) {
     if (!input.storage().data()) {
+      TORCH_CHECK(c10_npu::NpuRunMode::CurRunMode() == c10_npu::ModeKind::GRAPH_MODE,
+                  "only recapture mode can create data op in graph.");
       auto storage_impl = input.storage().unsafeGetStorageImpl();
       size_t n_bytes = GraphUtils::GetTensorCapacity(storage_impl);
       GraphUtils::SetDataPtrAndNbytes(storage_impl, n_bytes);
@@ -77,7 +79,7 @@ void GraphCommandImpl::AddInput(
     uint32_t offset;
     ReduceScalarValue(input, type, offset);
     int deviceIndex = 0;
-    C10_NPU_CHECK(aclrtGetDevice(&deviceIndex));
+    NPU_CHECK_ERROR(aclrtGetDevice(&deviceIndex));
     auto npu_scalar_tensor = at::empty({}, at::TensorOptions(at_npu::key::NativeDeviceType, deviceIndex).dtype(type));
     GraphUtils::SetDataOp(npu_scalar_tensor.storage().unsafeGetStorageImpl());
     GraphUtils::RetainGraphDataTensor(npu_scalar_tensor);
