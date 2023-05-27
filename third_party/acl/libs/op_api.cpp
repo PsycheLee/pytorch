@@ -148,11 +148,6 @@ aclnnStatus aclnnInplaceAddcmulGetWorkspaceSize(const aclTensor *self, const acl
 
 aclnnStatus aclnnInplaceAddcmul(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream) {return 0;};
 
-aclnnStatus aclnnAddmmGetWorkspaceSize(const aclTensor *self, const aclTensor *mat1, const aclTensor *mat2,
-    const aclScalar *beta, const aclScalar *alpha, aclTensor *out, int8_t cubeMathType, uint64_t *workspaceSize, aclOpExecutor **executor) {return 0;}; 
-
-aclnnStatus aclnnAddmm(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream) {return 0;};
-
 aclnnStatus aclnnAddmvGetWorkspaceSize(const aclTensor *self, const aclTensor *mat, const aclTensor *vec, const aclScalar *alpha,
                                        const aclScalar *beta, aclTensor *out, int8_t cubeMathType, uint64_t *workspace_size, aclOpExecutor **executor) {return 0;}; 
 
