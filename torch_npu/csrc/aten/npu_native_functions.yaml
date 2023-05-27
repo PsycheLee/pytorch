@@ -97,6 +97,8 @@ supported:
  - addbmm
  - addbmm.out
  - addbmm_
+ - native_dropout
+ - native_dropout_backward
  - addcdiv
  - addcdiv.out
  - addcdiv_
@@ -1055,8 +1057,6 @@ tocpu:
   - nansum
   - nansum.dim_IntList
   - nansum.IntList_out
-  - native_dropout
-  - native_dropout_backward
   - native_group_norm_backward
   - narrow_copy.out
   - poisson
