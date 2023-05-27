@@ -886,6 +886,7 @@ supported:
  - zeros.names
  - zeros.out
  - zeros_like
+ - _foreach_add.Scalar
 
 autograd:
   - celu
@@ -917,7 +918,6 @@ tocpu:
   - _fft_c2r.out
   - _fft_c2c
   - _fft_c2c.out
-  - _foreach_add.Scalar
   - _foreach_add_.Scalar
   - _foreach_sub.Scalar
   - _foreach_sub_.Scalar
