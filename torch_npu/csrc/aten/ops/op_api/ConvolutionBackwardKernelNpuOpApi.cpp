@@ -38,9 +38,9 @@ static inline c10::SmallVector<int64_t, N> expand_dim_if_needed(
 }
 
 std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeOpApiFunctions::convolution_backward(const at::Tensor & grad_output,
-  const at::Tensor & input, const at::Tensor & weight, c10::optional<at::IntArrayRef> bias_sizes_opt,
-  at::IntArrayRef stride, at::IntArrayRef padding, at::IntArrayRef dilation, bool transposed,
-  at::IntArrayRef output_padding, int64_t groups, ::std::array<bool,3> output_mask) {
+    const at::Tensor & input, const at::Tensor & weight, c10::optional<at::IntArrayRef> bias_sizes_opt,
+    at::IntArrayRef stride, at::IntArrayRef padding, at::IntArrayRef dilation, bool transposed,
+    at::IntArrayRef output_padding, int64_t groups, ::std::array<bool,3> output_mask) {
 
     int64_t k = weight.ndimension();
     int64_t dim = k - 2;

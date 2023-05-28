@@ -23,7 +23,7 @@ namespace at_npu {
 namespace native {
 
 at::Tensor NPUNativeOpApiFunctions::mm(const at::Tensor &self,
-                                        const at::Tensor &mat2) {
+                                       const at::Tensor &mat2) {
   int8_t cubeMathType = 1;
   auto outputSize = {self.size(0), mat2.size(1)};
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(outputSize, self.options(), ACL_FORMAT_ND);
