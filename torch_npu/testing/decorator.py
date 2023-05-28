@@ -32,6 +32,7 @@ def feed_data(func, new_name, *args, **kwargs):
         return func(self, *args, **kwargs)
     wrapper.__name__ = new_name
     wrapper.__wrapped__ = func
+    print('shit')
     return wrapper
 
 
