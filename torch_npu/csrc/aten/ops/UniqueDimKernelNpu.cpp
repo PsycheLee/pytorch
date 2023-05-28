@@ -31,11 +31,6 @@ namespace at_npu
         bool return_counts)
     {
       at::Tensor selfCopy = self;
-      // do half check
-      if (self.scalar_type() == at::ScalarType::Half) {
-        selfCopy = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
-        y = NPUNativeFunctions::npu_dtype_cast(y, at::ScalarType::Float);
-      }
       int a=0;
       c10::SmallVector<int64_t, N> output_sync_idx = {0, 1, 2, 3};
       OpCommand cmd;
@@ -50,9 +45,6 @@ namespace at_npu
         .Attr("sorted", sorted)
         .Attr("return_inverse", return_inverse)
         .Run();
-      if (self.scalar_type() == at::ScalarType::Half) {
-        y = NPUNativeFunctions::npu_dtype_cast(y, at::ScalarType::Half);
-      }
       return std::tie(y, yOutputSize, yInverse, yCounts);
     }
 
