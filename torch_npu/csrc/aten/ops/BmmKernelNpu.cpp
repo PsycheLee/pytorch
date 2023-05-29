@@ -62,6 +62,7 @@ at::Tensor& NPUNativeFunctions::bmm_out(const at::Tensor& self, const at::Tensor
 }
 
 at::Tensor NPUNativeFunctions::bmm(const at::Tensor& self, const at::Tensor& mat2) {
+  
   auto output_size = {self.size(0), self.size(1), mat2.size(2)};
 
   at::Tensor result;
