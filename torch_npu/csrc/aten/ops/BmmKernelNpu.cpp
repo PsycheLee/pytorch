@@ -24,6 +24,11 @@ namespace at_npu {
 namespace native {
 
 at::Tensor& NPUNativeFunctions::bmm_out(const at::Tensor& self, const at::Tensor& mat2, at::Tensor& result) {
+  TORCH_CHECK(self.device() == mat2.device(), 
+              "[error]: Tensor types should be consistent. The first tensor type is ", 
+              (self.device().type() == at_npu::key::NativeDeviceType ? "npu" : "cpu"),
+              ", the second tensor type is ", 
+              (mat2.device().type() == at_npu::key::NativeDeviceType ? "npu." : "cpu."));
   at::Tensor contiguousResult = result.is_contiguous() ? result : result.contiguous();
 
   at::Tensor contiguousSelf = self;
@@ -55,6 +60,11 @@ at::Tensor& NPUNativeFunctions::bmm_out(const at::Tensor& self, const at::Tensor
 }
 
 at::Tensor NPUNativeFunctions::bmm(const at::Tensor& self, const at::Tensor& mat2) {
+  TORCH_CHECK(self.device() == mat2.device(), 
+              "[error]: Tensor types should be consistent. The first tensor type is ", 
+              (self.device().type() == at_npu::key::NativeDeviceType ? "npu" : "cpu"),
+              ", the second tensor type is ", 
+              (mat2.device().type() == at_npu::key::NativeDeviceType ? "npu." : "cpu."));
   // calculate the output size
   auto outputSize = {self.size(0), self.size(1), mat2.size(2)};
 
