@@ -18,6 +18,7 @@
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
   namespace native {
@@ -44,6 +45,40 @@ namespace at_npu {
           ACL_FORMAT_ND);
       EXEC_NPU_CMD(aclnnGeScalar, formatCastOfSelf, other, result);
       return result;
+    }
+
+    at::Tensor& NPUNativeOpApiFunctions::ge_out(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
+      at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
+      at::Tensor formatCastOfOther = OpPreparation::CastBackToOriFormat(other);
+      auto outputSize = broadcast_ops_npu_output_size(formatCastOfSelf, formatCastOfOther);
+
+      OpPreparation::CheckOut(
+          {self},
+          result,
+          ACL_FORMAT_ND,
+          result.scalar_type(),
+          outputSize);
+
+      EXEC_NPU_CMD(aclnnGeTensor, formatCastOfSelf, formatCastOfOther, result);
+      return result;
+    }
+
+    at::Tensor NPUNativeOpApiFunctions::ge(const at::Tensor& self, const at::Tensor& other) {
+      if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
+        return NPUNativeOpApiFunctions::ge(self, other.item());
+      } else if (self.dim() == 0 && !at_npu::key::isDeviceTensor(self)) {
+        return NPUNativeFunctions::lt(other, self.item());
+      } else {
+        at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
+        at::Tensor formatCastOfOther = OpPreparation::CastBackToOriFormat(other);
+        auto outputSize = broadcast_ops_npu_output_size(formatCastOfSelf, formatCastOfOther);
+        at::Tensor result = OpPreparation::ApplyTensorWithFormat(
+            outputSize,
+            formatCastOfSelf.options().dtype(at::kBool),
+            ACL_FORMAT_ND);
+        EXEC_NPU_CMD(aclnnGeTensor, formatCastOfSelf, formatCastOfOther, result);
+        return result;
+      }
     }
 
   } // namespace native
