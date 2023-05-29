@@ -23,162 +23,179 @@
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
 
-namespace at_npu{
-namespace native{
-
-at::Tensor &div_out_npu_opapi_nocheck(const at::Tensor &self, const at::Tensor &other, at::Tensor &result)
+namespace at_npu
 {
-  // executing the NPU operator
-  if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other))
+  namespace native
   {
-    c10::Scalar others = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
-    EXEC_NPU_CMD(aclnnDivs, self, others, result);
-  }
-  else
-  {
-    EXEC_NPU_CMD(aclnnDiv, self, other, result);
-  }
-  return result;
-}
 
-at::Tensor &NPUNativeOpApiFunctions::div_out(const at::Tensor &self, const at::Tensor &other, at::Tensor &result)
-{
-  // calculate the output size
-  at::Tensor outputTensor = CalcuOpUtil::IsScalarWrappedToTensor(self) ? other : self;
-  auto outputSize = broadcast_ops_npu_output_size(self, other);
-  at::ScalarType high_type = at::native::result_type(self, other);
-  if (isIntegralType(high_type, true)) {
-      high_type = at::ScalarType::Float;
-  }
-  if (isFloatingType(result.scalar_type())) {
-      high_type = result.scalar_type();
-  }
-  OpPreparation::CheckOut(
-      {self},
-      result,
-      CalcuOpUtil::GetTensorNpuFormat(outputTensor),
-      high_type,
-      outputSize);
+    at::Tensor &div_out_npu_opapi_nocheck(const at::Tensor &self, const at::Tensor &other, at::Tensor &result)
+    {
+      // executing the NPU operator
+      if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other))
+      {
+        c10::Scalar others = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
+        EXEC_NPU_CMD(aclnnDivs, self, others, result);
+      }
+      else
+      {
+        EXEC_NPU_CMD(aclnnDiv, self, other, result);
+      }
+      return result;
+    }
 
-  // calculate the output result of the NPU
-  div_out_npu_opapi_nocheck(self, other, result);
-  return result;
-}
+    at::Tensor &NPUNativeOpApiFunctions::div_out(const at::Tensor &self, const at::Tensor &other, at::Tensor &result)
+    {
+      // calculate the output size
+      at::Tensor outputTensor = CalcuOpUtil::IsScalarWrappedToTensor(self) ? other : self;
+      auto outputSize = broadcast_ops_npu_output_size(self, other);
+      at::ScalarType high_type = at::native::result_type(self, other);
+      if (isIntegralType(high_type, true))
+      {
+        high_type = at::ScalarType::Float;
+      }
+      if (isFloatingType(result.scalar_type()))
+      {
+        high_type = result.scalar_type();
+      }
+      OpPreparation::CheckOut(
+          {self},
+          result,
+          CalcuOpUtil::GetTensorNpuFormat(outputTensor),
+          high_type,
+          outputSize);
 
-at::Tensor &NPUNativeOpApiFunctions::div_out(
-    const at::Tensor &self,
-    const at::Tensor &other,
-    c10::optional<c10::string_view> rounding_mode, at::Tensor &result)
-{
-  if (rounding_mode.has_value() && *rounding_mode != "floor" && *rounding_mode != "trunc") {
-    TORCH_CHECK(false,
-      "div expected rounding_mode to be one of None, 'trunc', or 'floor' "
-      "but found '", *rounding_mode, "'");
-  }
+      // calculate the output result of the NPU
+      div_out_npu_opapi_nocheck(self, other, result);
+      return result;
+    }
 
-  at::Tensor outputTensor = CalcuOpUtil::IsScalarWrappedToTensor(self) ? other : self;
-  auto outputSize = broadcast_ops_npu_output_size(self, other);
-  OpPreparation::CheckOut(
-      {self},
-      result,
-      CalcuOpUtil::GetTensorNpuFormat(outputTensor),
-      result.scalar_type(),
-      outputSize);
+    at::Tensor &NPUNativeOpApiFunctions::div_out(
+        const at::Tensor &self,
+        const at::Tensor &other,
+        c10::optional<c10::string_view> rounding_mode, at::Tensor &result)
+    {
+      if (rounding_mode.has_value() && *rounding_mode != "floor" && *rounding_mode != "trunc")
+      {
+        TORCH_CHECK(false,
+                    "div expected rounding_mode to be one of None, 'trunc', or 'floor' "
+                    "but found '",
+                    *rounding_mode, "'");
+      }
 
-  int mode = 0;
-  if (*rounding_mode == "floor") {
-    mode = 2;
-  } else if (*rounding_mode == "trunc") {
-    mode = 1;
-  }
-  // calculate the output result of the NPU
-  if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other))
-  {
-    c10::Scalar others = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
-    EXEC_NPU_CMD(aclnnDivMods, self, others, mode, result);
-  }
-  else
-  {
-    EXEC_NPU_CMD(aclnnDivMod, self, other, mode, result);
-  }
-  return result;
-}
+      at::Tensor outputTensor = CalcuOpUtil::IsScalarWrappedToTensor(self) ? other : self;
+      auto outputSize = broadcast_ops_npu_output_size(self, other);
+      OpPreparation::CheckOut(
+          {self},
+          result,
+          CalcuOpUtil::GetTensorNpuFormat(outputTensor),
+          result.scalar_type(),
+          outputSize);
 
-at::Tensor NPUNativeOpApiFunctions::div(const at::Tensor &self, const at::Tensor &other)
-{
-  // calculate the output size
-  bool isSelfWrapped = CalcuOpUtil::IsScalarWrappedToTensor(self);
-  at::Tensor outputTensor = isSelfWrapped ? other : self;
+      int mode = 0;
+      if (*rounding_mode == "floor")
+      {
+        mode = 2;
+      }
+      else if (*rounding_mode == "trunc")
+      {
+        mode = 1;
+      }
+      // calculate the output result of the NPU
+      if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other))
+      {
+        c10::Scalar others = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
+        EXEC_NPU_CMD(aclnnDivMods, self, others, mode, result);
+      }
+      else
+      {
+        EXEC_NPU_CMD(aclnnDivMod, self, other, mode, result);
+      }
+      return result;
+    }
 
-  auto outputSize = broadcast_ops_npu_output_size(self, other);
-  at::ScalarType high_type = at::native::result_type(self, other);
-  if (isIntegralType(high_type, true)) {
-    high_type = at::ScalarType::Float;
-  }
-  // construct the output tensor of the NPU
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-      outputSize,
-      outputTensor.options().dtype(high_type),
-      CalcuOpUtil::GetTensorNpuFormat(outputTensor));
+    at::Tensor NPUNativeOpApiFunctions::div(const at::Tensor &self, const at::Tensor &other)
+    {
+      // calculate the output size
+      bool isSelfWrapped = CalcuOpUtil::IsScalarWrappedToTensor(self);
+      at::Tensor outputTensor = isSelfWrapped ? other : self;
 
-  // calculate the output result of the NPU
-  div_out_npu_opapi_nocheck(self, other, result);
-  return result;
-}
+      auto outputSize = broadcast_ops_npu_output_size(self, other);
+      at::ScalarType high_type = at::native::result_type(self, other);
+      if (isIntegralType(high_type, true))
+      {
+        high_type = at::ScalarType::Float;
+      }
+      // construct the output tensor of the NPU
+      at::Tensor result = OpPreparation::ApplyTensorWithFormat(
+          outputSize,
+          outputTensor.options().dtype(high_type),
+          CalcuOpUtil::GetTensorNpuFormat(outputTensor));
 
-at::Tensor NPUNativeOpApiFunctions::div(
-    const at::Tensor& self,
-    const at::Tensor& other,
-    c10::optional<c10::string_view> rounding_mode) {
-  if (rounding_mode.has_value() && *rounding_mode != "floor" && *rounding_mode != "trunc") {
-    TORCH_CHECK(false,
-      "div expected rounding_mode to be one of None, 'trunc', or 'floor' "
-      "but found '", *rounding_mode, "'");
-  }
+      // calculate the output result of the NPU
+      div_out_npu_opapi_nocheck(self, other, result);
+      return result;
+    }
 
-  // calculate the output size
-  bool isSelfWrapped = CalcuOpUtil::IsScalarWrappedToTensor(self);
-  at::Tensor outputTensor = isSelfWrapped ? other : self;
+    at::Tensor NPUNativeOpApiFunctions::div(
+        const at::Tensor &self,
+        const at::Tensor &other,
+        c10::optional<c10::string_view> rounding_mode)
+    {
+      if (rounding_mode.has_value() && *rounding_mode != "floor" && *rounding_mode != "trunc")
+      {
+        TORCH_CHECK(false,
+                    "div expected rounding_mode to be one of None, 'trunc', or 'floor' "
+                    "but found '",
+                    *rounding_mode, "'");
+      }
 
-  auto outputSize = broadcast_ops_npu_output_size(self, other);
-  at::ScalarType high_type = at::native::result_type(self, other);
-  if (isIntegralType(high_type, true)) {
-    high_type = at::ScalarType::Float;
-  }
-  // construct the output tensor of the NPU
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-      outputSize,
-      outputTensor.options().dtype(high_type),
-      CalcuOpUtil::GetTensorNpuFormat(outputTensor));
+      // calculate the output size
+      bool isSelfWrapped = CalcuOpUtil::IsScalarWrappedToTensor(self);
+      at::Tensor outputTensor = isSelfWrapped ? other : self;
 
-  int mode = 0;
-  if (*rounding_mode == "floor") {
-    mode = 2;
-  } else if (*rounding_mode == "trunc") {
-    mode = 1;
-  }
-  // executing the NPU operator
-  if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other))
-  {
-    c10::Scalar others = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
-    EXEC_NPU_CMD(aclnnDivMods, self, others, mode, result);
-  }
-  else
-  {
-    EXEC_NPU_CMD(aclnnDivMod, self, other, mode, result);
-  }
-  return result;
-}
+      auto outputSize = broadcast_ops_npu_output_size(self, other);
+      at::ScalarType high_type = at::native::result_type(self, other);
+      if (isIntegralType(high_type, true))
+      {
+        high_type = at::ScalarType::Float;
+      }
+      // construct the output tensor of the NPU
+      at::Tensor result = OpPreparation::ApplyTensorWithFormat(
+          outputSize,
+          outputTensor.options().dtype(high_type),
+          CalcuOpUtil::GetTensorNpuFormat(outputTensor));
 
-at::Tensor &NPUNativeOpApiFunctions::div_(at::Tensor &self, const at::Tensor &other)
-{
-  c10::SmallVector<at::Tensor, N> inputs = {self, other};
-  c10::SmallVector<at::Tensor, N> outputs = {self};
-  CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);
+      int mode = 0;
+      if (*rounding_mode == "floor")
+      {
+        mode = 2;
+      }
+      else if (*rounding_mode == "trunc")
+      {
+        mode = 1;
+      }
+      // executing the NPU operator
+      if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other))
+      {
+        c10::Scalar others = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
+        EXEC_NPU_CMD(aclnnDivMods, self, others, mode, result);
+      }
+      else
+      {
+        EXEC_NPU_CMD(aclnnDivMod, self, other, mode, result);
+      }
+      return result;
+    }
 
-  NPUNativeOpApiFunctions::div_out(self, other, self);
-  return self;
-}
+    at::Tensor &NPUNativeOpApiFunctions::div_(at::Tensor &self, const at::Tensor &other)
+    {
+      c10::SmallVector<at::Tensor, N> inputs = {self, other};
+      c10::SmallVector<at::Tensor, N> outputs = {self};
+      CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);
 
-} // namespace native
+      NPUNativeOpApiFunctions::div_out(self, other, self);
+      return self;
+    }
+
+  } // namespace native
 } // namespace at_npu
