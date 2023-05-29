@@ -321,7 +321,8 @@ supported:
  - fill_.Tensor
  - fill_diagonal_
  - flip
- - floor
+ - func: floor
+   op_api: True
  - floor.out
  - floor_
  - floor_divide
