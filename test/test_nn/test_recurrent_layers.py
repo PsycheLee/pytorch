@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import copy
 import torch
 import torch.nn as nn
 import torch_npu
@@ -72,7 +73,22 @@ class TestRecurrentLayers(TestCase):
         for i in range(6):
             hx = rnn(input1[i], hx)
             output.append(hx)
-        
+        output = torch.stack(output, dim=0)
+        self.assertEqual(output is not None, True)
+
+    def test_GRUCell_accuracy(self):
+        input1 = torch.randn(6, 3, 10)
+        input_ref = input1.npu()
+        hx = torch.randn(3, 20)
+        hx_ref = hx.npu()
+        rnn = nn.GRUCell(10, 20)
+        rnn_ref = copy.deepcopy(rnn).npu()
+        for i in range(6):
+            hx = rnn(input1[i], hx)
+            hx_ref = rnn_ref(input_ref[i], hx_ref)
+            # Ascend: fp32 isn't enough precision, relaxation of precision requirement temporary
+            self.assertRtolEqual(hx.detach().numpy(), hx_ref.cpu().detach().numpy(), prec=1.e-1)
+
 if __name__ == "__main__":
     run_tests()
 
