@@ -69,12 +69,15 @@ at::Tensor& NPUNativeOpApiFunctions::all_out(const at::Tensor& self, at::Tensor&
 }
 
 at::Tensor NPUNativeOpApiFunctions::all(const at::Tensor& self, int64_t dim, bool keepdim) {
-  if (self.dim() == 0) {
+  if (self.dim() == 0)
+  {
     TORCH_CHECK(dim != 0 || dim != -1,
-        "The value of dim must be greater than or equal to -self.dim() and less than self.dim()");
-  } else {
+                "The value of dim must be greater than or equal to -self.dim() and less than self.dim()");
+  }
+  else
+  {
     TORCH_CHECK(dim >= -(self.dim()) && dim < self.dim(),
-          "The value of dim must be greater than or equal to -self.dim() and less than self.dim()");
+                "The value of dim must be greater than or equal to -self.dim() and less than self.dim()");
   }
 
   // calculate the output size
