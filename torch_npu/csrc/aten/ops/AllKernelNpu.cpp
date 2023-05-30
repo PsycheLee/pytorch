@@ -72,6 +72,17 @@ at::Tensor& NPUNativeFunctions::all_out(
   return result;
 }
 
+at::Tensor& NPUNativeFunctions::all_out(const at::Tensor& self, at::Tensor& result) {
+  // calculate the output size
+  at::IntArrayRef dims;
+  auto outputSize = reduce_ops_npu_output_size(self, dims, false);
+  OpPreparation::CheckOut({self}, result, CalcuOpUtil::GetTensorNpuFormat(self), self.scalar_type(), outputSize);
+
+  // calculate the output result of the NPU
+  all_out_npu_nocheck(result, self, CalcuOpUtil::GetDimlistForTensor(self), false);
+  return result;
+}
+
 at::Tensor NPUNativeFunctions::all(const at::Tensor& self, int64_t dim, bool keepdim) {
   at::Tensor self_cast = self.scalar_type() == at::ScalarType::Bool ?
       self : NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Bool);

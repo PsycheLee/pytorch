@@ -672,6 +672,10 @@ aclnnStatus aclnnInplaceZeroGetWorkspaceSize(const aclTensor *self, uint64_t *wo
 
 aclnnStatus aclnnInplaceZero(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream) {return 0;};
 
+aclnnStatus aclnnTrilGetWorkspaceSize(const aclTensor *self, int64_t diagonal, aclTensor *out, uint64_t *workspaceSize,
+                                      aclOpExecutor **executor) { return 0; }
+
+aclnnStatus aclnnTril(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream) { return 0; }
 
 #ifdef __cplusplus
 }
