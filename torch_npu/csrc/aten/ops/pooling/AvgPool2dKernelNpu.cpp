@@ -46,6 +46,7 @@ at::Tensor& avg_pool2d_out_npu_nocheck(
   c10::SmallVector<int64_t, N> stridesSize = {1, 1, strideH, strideW};
   c10::SmallVector<int64_t, N> pads = {padding[0], padding[0], padding[1], padding[1]};
   bool exclusive = count_include_pad ? false : true;
+  int64_t divisor_override_value = divisor_override.value_or(0);
 
   OpCommand cmd;
   cmd.Name("AvgPoolV2")
@@ -63,7 +64,8 @@ at::Tensor& avg_pool2d_out_npu_nocheck(
   } else {
     cmd.Attr("exclusive", exclusive);
   }
-  cmd.Run();
+  cmd.Attr("divisor_override", divisor_override_value)
+      .Run();
   return result;
 }
 
