@@ -874,6 +874,7 @@ autograd:
   - selu_
   - flatten_dense_tensors
   - unflatten_dense_tensors
+  - gru_cell
 
 tocpu:
   - angle
