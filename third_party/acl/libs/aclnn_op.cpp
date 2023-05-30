@@ -144,6 +144,11 @@ aclnnStatus aclnnBitwiseAndTensorOutGetWorkspaceSize(const aclTensor *self, cons
 
 aclnnStatus aclnnBitwiseAndTensorOut(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream) {return 0;};
 
+aclnnStatus aclnnBitwiseOrScalarGetWorkspaceSize(const aclTensor *self, const aclScalar *other, aclTensor *out,
+                                                 uint64_t *workspaceSize, aclOpExecutor **executor) {return 0;};
+
+aclnnStatus aclnnBitwiseOrScalar(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream) {return 0;};
+
 aclnnStatus aclnnInplaceBitwiseAndTensorOutGetWorkspaceSize(const aclTensor *self, const aclTensor *other,
     uint64_t *workspaceSize, aclOpExecutor **executor) {return 0;}; 
 
