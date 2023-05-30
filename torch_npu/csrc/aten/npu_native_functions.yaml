@@ -905,6 +905,7 @@ autograd:
   - matmul_backward
   - l1_loss
   - kl_div
+  - gru_cell
 
 tocpu:
   - _cholesky_helper
