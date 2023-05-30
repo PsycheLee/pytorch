@@ -43,6 +43,21 @@ class TestDropoutLayers(TestCase):
         output = m(input1)
         self.assertEqual(output is not None, True)
 
+    def test_native_dropout_corner_case(self):
+        for train in [True, False]:
+            for p in [0.0, 1.0,]:
+                for device in ["npu"]:
+                    x = torch.randn(5)
+                    x_ref = x.clone()
+                    x.requires_grad = True
+                    x_ref.requires_grad = True
+                    o = torch.native_dropout(x, p, train)[0]
+                    o_ref = torch.dropout(x_ref, p, train)
+                    o.sum().backward()
+                    o_ref.sum().backward()
+                    assert(o.equal(o_ref))
+                    assert(x.grad.equal(x_ref.grad))
+
 if __name__ == "__main__":
     torch.npu.set_device(0)
     run_tests()
