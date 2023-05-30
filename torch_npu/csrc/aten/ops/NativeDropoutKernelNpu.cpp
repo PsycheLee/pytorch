@@ -39,12 +39,20 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::native_dropout(
   at::TensorOptions options = input.options();
   if (p == 0 || !dropout_train) {
     at::Tensor mask = NPUNativeFunctions::ones(
-        {length / 8}, at::kByte, options.layout(), options.device(), options.pinned_memory());
+        {length / 8},
+        at::kByte,
+        options.layout(),
+        options.device(),
+        options.pinned_memory());
     return std::make_tuple(input * 1, mask);
   }
   if (p == 1) {
     at::Tensor output = NPUNativeFunctions::zeros(
-        input.sizes(), options.dtype(), options.layout(), options.device(), options.pinned_memory());
+        input.sizes(),
+        optTypeMetaToScalarType(options.dtype()),
+        options.layout(),
+        options.device(),
+        options.pinned_memory());
     at::Tensor mask = NPUNativeFunctions::zeros(
         {length / 8}, at::kByte, options.layout(), options.device(), options.pinned_memory());
     return std::make_tuple(output, mask);
@@ -61,11 +69,19 @@ at::Tensor NPUNativeFunctions::native_dropout_backward(
   at::TensorOptions options = grad_output.options();
   if (p == 0) {
     return NPUNativeFunctions::ones(
-        grad_output.sizes(), options.dtype(), options.layout(), options.device(), options.pinned_memory());
+        grad_output.sizes(),
+        optTypeMetaToScalarType(options.dtype()),
+        options.layout(),
+        options.device(),
+        options.pinned_memory());
   }
   if (p == 1) {
     return NPUNativeFunctions::zeros(
-        grad_output.sizes(), options.dtype(), options.layout(), options.device(), options.pinned_memory());
+        grad_output.sizes(),
+        optTypeMetaToScalarType(options.dtype()),
+        options.layout(),
+        options.device(),
+        options.pinned_memory());
   }
   return NPUNativeFunctions::npu_dropout_backward(grad_output, mask, p);
 }
