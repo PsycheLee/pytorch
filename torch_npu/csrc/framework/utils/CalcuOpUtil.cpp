@@ -190,6 +190,10 @@ c10::Scalar CalcuOpUtil::ConvertTensorToScalar(const at::Tensor &tensor) {
     c10::Half value = *(c10::Half *)aclInput->data_ptr();
     c10::Scalar scalar(value);
     expScalar = scalar;
+  } else if (aclInput->scalar_type() == at::ScalarType::Bool) {
+    int8_t value = *(int8_t *)aclInput->data_ptr();
+    c10::Scalar scalar(value);
+    expScalar = scalar;
   } else {
     NPU_LOGE("unsupport scalar type! ");
     NPU_CHECK_ERROR(ACL_ERROR_UNSUPPORTED_DATA_TYPE);

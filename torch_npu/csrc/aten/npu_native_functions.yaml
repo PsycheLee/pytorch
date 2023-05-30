@@ -558,11 +558,16 @@ supported:
  - mse_loss.out
  - mse_loss_backward
  - mse_loss_backward.grad_input
- - mul.Scalar
- - mul.Tensor
- - mul.out
- - mul_.Scalar
- - mul_.Tensor
+ - func: mul.Scalar
+   op_api: True
+ - func: mul.Tensor
+   op_api: True
+ - func: mul.out
+   op_api: True
+ - func: mul_.Scalar
+   op_api: True
+ - func: mul_.Tensor
+   op_api: True
  - multilabel_margin_loss
  - multilabel_margin_loss.out
  - multilabel_margin_loss_forward
@@ -573,8 +578,10 @@ supported:
  - mv.out
  - native_batch_norm
  - native_batch_norm_backward
- - native_layer_norm
- - native_layer_norm_backward
+ - func: native_layer_norm
+   op_api: True
+ - func: native_layer_norm_backward
+   op_api: True
  - ne.Scalar
  - ne.Scalar_out
  - ne.Tensor
