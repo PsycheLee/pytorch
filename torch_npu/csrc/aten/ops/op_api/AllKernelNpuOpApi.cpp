@@ -47,27 +47,6 @@ at::Tensor& NPUNativeOpApiFunctions::all_out(
   return result;
 }
 
-at::Tensor& NPUNativeOpApiFunctions::all_out(const at::Tensor& self, at::Tensor& result) {
-  at::IntArrayRef dims;
-  auto outputSize = reduce_ops_npu_output_size(self, dims, false);
-
-  OpPreparation::CheckOut(
-      {self},
-      result,
-      CalcuOpUtil::GetTensorNpuFormat(self),
-      result.scalar_type(),
-      outputSize);
-  if (self.numel() == 0) {
-    result.fill_(true);
-    return result;
-  }
-
-  at::IntArrayRef dimList(CalcuOpUtil::GetDimlistForTensor(self));
-  bool keepdim = false;
-  EXEC_NPU_CMD(aclnnAll, self, dimList, keepdim, result);
-  return result;
-}
-
 at::Tensor NPUNativeOpApiFunctions::all(const at::Tensor& self, int64_t dim, bool keepdim) {
   if (self.dim() == 0)
   {
