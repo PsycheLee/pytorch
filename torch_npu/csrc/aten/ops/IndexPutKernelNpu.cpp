@@ -41,6 +41,32 @@ namespace
         };
 }
 
+// True if `shape` can be broadcasted to `desired`
+bool is_expandable_to(c10::IntArrayRef shape, c10::IntArrayRef desired) {
+  size_t ndim = shape.size();
+  size_t target_dim = desired.size();
+  if (ndim > target_dim) {
+    return false;
+  }
+  for (size_t i = 0; i < ndim; i++) {
+    int64_t size = shape[ndim - i - 1];
+    int64_t target = desired[target_dim - i - 1];
+    if (size != target && size != 1) {
+      return false;
+    }
+  }
+  return true;
+}
+
+bool has_bool(const c10::List<c10::optional<at::Tensor>>& indices) {
+  for (c10::optional<at::Tensor> index_opt : indices) {
+    if (index_opt.has_value() && index_opt.value().scalar_type() == at::kBool) {
+      return true;
+    }
+  }
+  return false;
+}
+
 bool is_aicpu_valid(const at::Tensor& self,
     const std::vector<at::Tensor>& all_defined_indices,
     const at::SmallVector<int64_t, N> masks) { 
@@ -176,13 +202,13 @@ at::Tensor& index_put_aicpu_nocheck(
     temp_value = NPUNativeFunctions::npu_dtype_cast(value, at::ScalarType::Float);
     result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Float);
   }
-  auto masks_tensors = at::tensor(masks, self.options().dtype(at::kLong));
+
   OpCommand cmd;
   cmd.Name("IndexPutV2")
       .Input(temp_self, (string)"x")
       .Input(temp_value, (string)"value")
-      .Input(masks_tensors, (string)"indexed_sizes")
-      .Input(masks_tensors, (string)"indexed_strides");
+      .Input(masks, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
+      .Input(masks, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT);
   for (int i = 0; i < all_defined_indices.size(); i++) {
     string input_name = "indices" +std::to_string(i);
     cmd.Input(all_defined_indices[i], input_name);
@@ -311,6 +337,12 @@ at::Tensor& NPUNativeFunctions::_index_put_impl_(
     return at::native::_index_put_impl_(self, indices, value, accumulate, unsafe);
   }
   at::native::checkIndexTensorTypes(indices);
+  if (!has_bool(indices)) {
+    auto info = AdvanceIndex::make_info(self, indices);
+    TORCH_CHECK(is_expandable_to(value.sizes(), info.src.sizes()), "shape mismatch: value tensor of shape ", value.sizes(),
+        " cannot be broadcast to indexing result of shape ", info.src.sizes());
+  }
+
   at::SmallVector<int64_t, N> masks;
   std::vector<at::Tensor> all_defined_indices;
   for (c10::optional<at::Tensor> index_opt : indices) {
