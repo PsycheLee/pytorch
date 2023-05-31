@@ -1,17 +1,3 @@
-// Copyright (c) 2020 Huawei Technologies Co., Ltd
-// All rights reserved.
-//
-// Licensed under the BSD 3-Clause License  (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-// https://opensource.org/licenses/BSD-3-Clause
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
 #include <c10/util/Exception.h>
 
 #include "GraphConstructor.h"
@@ -77,7 +63,7 @@ void GraphCommandImpl::AddInput(
     uint32_t offset;
     ReduceScalarValue(input, type, offset);
     int deviceIndex = 0;
-    C10_NPU_CHECK(aclrtGetDevice(&deviceIndex));
+    NPU_CHECK_ERROR(aclrtGetDevice(&deviceIndex));
     auto npu_scalar_tensor = at::empty({}, at::TensorOptions(c10::DeviceType::PrivateUse1, deviceIndex).dtype(type));
     GraphUtils::SetDataOp(npu_scalar_tensor.storage().unsafeGetStorageImpl());
     GraphUtils::RetainGraphDataTensor(npu_scalar_tensor);

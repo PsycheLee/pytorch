@@ -1,17 +1,4 @@
-# Copyright (c) 2020, Huawei Technologies.All rights reserved.
-#
-# Licensed under the BSD 3-Clause License  (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain data copy of the License at
-#
-# https://opensource.org/licenses/BSD-3-Clause
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
+import unittest
 import os
 import torch
 import torch.distributed as dist
@@ -19,6 +6,7 @@ import torch.multiprocessing as mp
 import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import skipIfUnsupportMultiNPU
 
 class HcclAlltoAllSingleTest(TestCase): 
     world_size_2p = 2
@@ -51,9 +39,9 @@ class HcclAlltoAllSingleTest(TestCase):
             cls, rank, data, world_size, init_pg, c2p, p2c):
         pg = init_pg(rank, world_size)
         input1 = data.float().npu()
-        input1 = input1.npu_format_cast(29)
+        input1 = torch_npu.npu_format_cast(input1, 29)
         output = torch.empty(200, 1).float().npu()
-        output = output.npu_format_cast(29)
+        output = torch_npu.npu_format_cast(output, 29)
         inputsize1 = [100, 100]
         inputsize2 = [100, 100]
         outsize1 = [100, 100]
@@ -62,7 +50,7 @@ class HcclAlltoAllSingleTest(TestCase):
         outsize = [outsize1, outsize2]
         cout = 1
         pg.all_to_all_single(output, input1, outsize[rank], inputsize[rank])
-        if torch.get_npu_format(output.npu()) != 29:
+        if torch_npu.get_npu_format(output.npu()) != 29:
             raise RuntimeError("format error!")
         c2p.put((rank, output.cpu(), cout))
 
@@ -111,11 +99,13 @@ class HcclAlltoAllSingleTest(TestCase):
         for p in ps:
             p.join(2)
 
+    @skipIfUnsupportMultiNPU(2)
     def test_alltoall_single_2p_dist(self):
         self._test_multiprocess_2p(
             HcclAlltoAllSingleTest._test_alltoall_single_2p,
             HcclAlltoAllSingleTest._init_dist_hccl)
 
+    @skipIfUnsupportMultiNPU(2)
     def test_alltoall_single_2p_size_dist(self):
         self._test_multiprocess_2p(
             HcclAlltoAllSingleTest._test_alltoall_single_2p_size,
@@ -201,11 +191,13 @@ class HcclAlltoAllSingleTest(TestCase):
         for p in ps:
             p.join(4)
 
+    @skipIfUnsupportMultiNPU(4)
     def test_alltoall_single_4p_dist(self):
         self._test_multiprocess_4p(
             HcclAlltoAllSingleTest._test_alltoall_single_4p,
             HcclAlltoAllSingleTest._init_dist_hccl)
 
+    @skipIfUnsupportMultiNPU(4)
     def test_alltoall_single_4p_size_dist(self):
         self._test_multiprocess_4p(
             HcclAlltoAllSingleTest._test_alltoall_single_4p_size,

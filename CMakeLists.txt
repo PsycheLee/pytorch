@@ -7,6 +7,10 @@ set(CMAKE_INSTALL_MESSAGE NEVER)
 # set(CMAKE_VERBOSE_MAKEFILE ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
+if(DEFINED TORCH_VERSION)
+  add_definitions(-DPYTORCH_NPU_VERSION="${TORCH_VERSION}")
+endif()
+
 set(PLUGIN_NAME torch_npu)
 
 set(RPATH_VALUE $ORIGIN)
@@ -193,11 +197,18 @@ if (DEFINED BUILD_LIBTORCH)
   add_subdirectory(${TORCHNPU_ROOT}/libs)
 endif()
 
+set(OPS_PLUGIN_SRCS)
+if (DEFINED BUILD_OPPLUGIN)
+  # Add subdirectory of op-plugin
+  include_directories(${PROJECT_SOURCE_DIR}/third_party/op-plugin)
+  add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/op-plugin/op_plugin)
+endif()
+
 if (DEFINED BUILD_LIBTORCH)
-  set(CPP_SRCS ${ATEN_SRCS} ${CORE_SRCS} ${FRAMEWORK_SRCS} ${NPU_CPP_LIBS_SRCS})
+  set(CPP_SRCS ${ATEN_SRCS} ${CORE_SRCS} ${OPS_PLUGIN_SRCS} ${FRAMEWORK_SRCS} ${NPU_CPP_LIBS_SRCS})
 else()
 # Compile code with pybind11
-  set(CPP_SRCS ${ATEN_SRCS} ${CORE_SRCS} ${DIST_SRCS} ${FRAMEWORK_SRCS} ${NPU_SRCS} ${PROF_SRCS} ${UTILS_SRCS})
+  set(CPP_SRCS ${ATEN_SRCS} ${CORE_SRCS} ${OPS_PLUGIN_SRCS} ${DIST_SRCS} ${FRAMEWORK_SRCS} ${NPU_SRCS} ${PROF_SRCS} ${UTILS_SRCS})
 endif()
 
 add_library(${PLUGIN_NAME} SHARED ${CPP_SRCS})
@@ -240,4 +251,9 @@ if (NOT DEFINED BUILD_LIBTORCH)
   include(GNUInstallDirs)
   target_compile_options(${PLUGIN_NAME} PRIVATE "-DC10_BUILD_MAIN_LIB")
   install(TARGETS ${PLUGIN_NAME} LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR})
+endif()
+
+if (NOT DEFINED BUILD_LIBTORCH)
+  add_subdirectory(${TORCHNPU_ROOT}/toolkit)
+  target_link_libraries(${PLUGIN_NAME} PUBLIC npu_profiler)
 endif()

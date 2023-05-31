@@ -1,20 +1,3 @@
-// Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION.
-// All rights reserved.
-//
-// Licensed under the BSD 3-Clause License  (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-// https://opensource.org/licenses/BSD-3-Clause
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-
-
 #include <ATen/record_function.h>
 #include <algorithm>
 #include <map>
@@ -198,6 +181,7 @@ void syncStreams(
     c10_npu::NPUEvent& hcclEvent = hcclEvents[i];
     hcclEvent.record(c10_npu::getCurrentNPUStream(devices[i].index()));
     hcclEvent.block(hcclStream);
+    hcclEvent.reset(hcclStream);
   }
 }
 
@@ -382,11 +366,20 @@ void ProcessGroupHCCL::broadcastMasterID(HcclRootInfo* hcclID) {
   // may create multiple HCCL communicators, so we use a sequence
   // number to differentiate between them.
   std::string storeKey = std::to_string(hcclCommCounter_++);
+  std::string ver_key = "version_key";
+  auto date_list = __DATE__ != nullptr ? __DATE__ : "";
+  std::vector<uint8_t> ver_list;
+#ifdef  PYTORCH_NPU_VERSION
+  auto py_list = PYTORCH_NPU_VERSION != nullptr ? PYTORCH_NPU_VERSION : "";
+  ver_list.insert(ver_list.end(), py_list, py_list + strlen(py_list));
+#endif
+  ver_list.insert(ver_list.end(), date_list, date_list + strlen(date_list));
   if (rank_ == 0) {
     auto vec = std::vector<uint8_t>(
         reinterpret_cast<uint8_t*>(hcclID),
         reinterpret_cast<uint8_t*>(hcclID) + HCCL_ROOT_INFO_BYTES);
     store_->set(storeKey, vec);
+    store_->set(ver_key, ver_list);
   } else {
     try {
       auto vec = store_->get(storeKey);
@@ -400,6 +393,10 @@ void ProcessGroupHCCL::broadcastMasterID(HcclRootInfo* hcclID) {
       throw std::runtime_error(
           "Unknown exception: " +
           std::string(HCCL_BLOCKING_WAIT));
+    }
+    auto main_list = store_->get(ver_key);
+    if (main_list != ver_list) {
+      TORCH_WARN("PTA version mismatch");
     }
   }
 }
@@ -432,7 +429,7 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
 
   HcclRootInfo hcclID;
   if (rank_ == 0) {
-    C10D_HCCL_CHECK(HcclGetRootInfo(&hcclID));
+    HCCL_CHECK_ERROR(HcclGetRootInfo(&hcclID));
   }
   broadcastMasterID(&hcclID);
 
@@ -637,7 +634,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
       // insert sync point fluxLimit(key, i)
       c10_npu::NPUStream& hcclStream = hcclStreams[i];
       hcclUs startut = TIME_NOW();
-      C10D_HCCL_CHECK(
+      HCCL_CHECK_ERROR(
           fn(inputs[i], outputs[i], hcclComms[i]->getHcclComm(), hcclStream));
     }
   }
@@ -1147,6 +1144,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
     const c10d::AllToAllOptions& opts) {
   std::vector<at::Tensor> inputTensors = {inputTensor};
   std::vector<at::Tensor> outputTensors = {outputTensor};
+  auto inputTensors_ = cast_to_origin_format(inputTensors);
+  auto outputTensors_ = cast_to_origin_format(outputTensors);
   int ranks = getSize();
   uint64_t index = inputTensor.numel() / ranks;
   if (outputSplitSizes.empty()) {
@@ -1180,8 +1179,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
   check_npu_tensors_different_devices(inputTensors);
   check_npu_tensors_different_devices(outputTensors);
   return collective(
-      inputTensors,
-      outputTensors,
+      inputTensors_,
+      outputTensors_,
       [&](at::Tensor& input,
           at::Tensor& output,
           HcclComm comm,
@@ -1198,6 +1197,16 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
             getHcclDataType(output.scalar_type()),
             comm,
             stream.stream());
+      },
+      [&](std::vector<c10_npu::NPUStream>&) {},
+      [&](std::vector<c10_npu::NPUStream>& hcclStreams) {
+        for (size_t i = 0; i < outputTensors_.size(); ++i) {
+          c10_npu::NPUStreamGuard guard(hcclStreams[i]);
+          c10_npu::NPUCachingAllocator::recordStream(outputTensors_[i].storage().data_ptr(), hcclStreams[i]);
+          if (!at_npu::native::FormatHelper::IsBaseFormatType(outputTensors[i])) {
+            outputTensors[i].copy_(outputTensors_[i], true);
+          }
+        }
       });
 }
 

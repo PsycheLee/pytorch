@@ -1,17 +1,4 @@
-# Copyright (c) 2023, Huawei Technologies.All rights reserved.
-#
-# Licensed under the BSD 3-Clause License  (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain data copy of the License at
-#
-# https://opensource.org/licenses/BSD-3-Clause
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
+import unittest
 import os
 import numpy as np
 import torch
@@ -21,6 +8,7 @@ import torch.multiprocessing as mp
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
+from torch_npu.testing.common_utils import skipIfUnsupportMultiNPU
 
 class HcomAllGatherTest(TestCase):
     @classmethod
@@ -64,6 +52,7 @@ class HcomAllGatherTest(TestCase):
         for p in ps:
             p.join()
 
+    @skipIfUnsupportMultiNPU(2)
     def test_dist_all_gather(self):
         ranks = [4, 8]
         dtype_list = [np.float32, np.int32]

@@ -1,17 +1,3 @@
-# Copyright (c) 2020, Huawei Technologies.All rights reserved.
-#
-# Licensed under the BSD 3-Clause License  (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-# https://opensource.org/licenses/BSD-3-Clause
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
 import torch
 import torch_npu
 
@@ -54,7 +40,7 @@ class TestApplyAdam(TestCase):
         ep = 0.2
         ul = False
         un = False
-        var_o, m_o, v_o = torch.npu_apply_adam(bt1p, bt2p, lr, bt1, bt2, ep, grad, ul, un, out = (var, m, v))
+        var_o, m_o, v_o = torch_npu.npu_apply_adam(bt1p, bt2p, lr, bt1, bt2, ep, grad, ul, un, out = (var, m, v))
         expect_varo = torch.tensor([[[[-0.1842,  0.6028],
                                       [ 0.4803, -0.3156]],
                                      [[ 0.9466, -0.9984],

@@ -1,18 +1,3 @@
-// Copyright (c) 2020 Huawei Technologies Co., Ltd
-// All rights reserved.
-//
-// Licensed under the BSD 3-Clause License  (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-// https://opensource.org/licenses/BSD-3-Clause
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-
 #include <c10/util/Exception.h>
 #include <ATen/record_function.h>
 
@@ -24,10 +9,6 @@
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/framework/utils/NpuDataDumpMgr.h"
 #include "torch_npu/csrc/framework/utils/NpuStorageOffsetGuard.h"
-
-#ifndef BUILD_LIBTORCH
-#include "torch_npu/csrc/profiler/e2e_profiler.h"
-#endif
 
 namespace {
 const uint64_t kStringOffset = 16UL;
@@ -173,22 +154,19 @@ OpCommand &OpCommand::Input(const string &str) {
       at::empty({total_length}, at::dtype(at::kByte)).pin_memory();
   uint8_t *cpu_ptr = cpu_str_tensor.data_ptr<uint8_t>();
   const size_t head_size = sizeof(kStringOffset);
-  C10_NPU_CHECK(aclrtMemcpy(cpu_ptr, head_size, &kStringOffset, head_size,
-                            ACL_MEMCPY_HOST_TO_HOST));
-  C10_NPU_CHECK(aclrtMemcpy(cpu_ptr + head_size, head_size, &length, head_size,
-                            ACL_MEMCPY_HOST_TO_HOST));
-  C10_NPU_CHECK(aclrtMemcpy(cpu_ptr + kStringOffset, length, str.c_str(),
-                            length, ACL_MEMCPY_HOST_TO_HOST));
+  NPU_CHECK_ERROR(aclrtMemcpy(cpu_ptr, head_size, &kStringOffset, head_size, ACL_MEMCPY_HOST_TO_HOST));
+  NPU_CHECK_ERROR(aclrtMemcpy(cpu_ptr + head_size, head_size, &length, head_size, ACL_MEMCPY_HOST_TO_HOST));
+  NPU_CHECK_ERROR(aclrtMemcpy(cpu_ptr + kStringOffset, length, str.c_str(), length, ACL_MEMCPY_HOST_TO_HOST));
 
   auto input =
       at::empty({total_length},
                 at::dtype(at::kByte).device(c10::DeviceType::PrivateUse1));
   auto cal_stream = c10_npu::getCurrentNPUStream();
-  C10_NPU_CHECK(c10_npu::queue::LaunchAsyncCopyTask(input.data_ptr(), total_length, cpu_ptr,
-                                                    total_length, ACL_MEMCPY_HOST_TO_DEVICE));
+  NPU_CHECK_ERROR(c10_npu::queue::LaunchAsyncCopyTask(input.data_ptr(), total_length, cpu_ptr,
+                                                      total_length, ACL_MEMCPY_HOST_TO_DEVICE));
 
-  C10_NPU_CHECK(THNPUCachingHostAllocator_recordEvent(cpu_str_tensor.data_ptr(),
-                                                      cal_stream));
+  NPU_CHECK_ERROR(THNPUCachingHostAllocator_recordEvent(cpu_str_tensor.data_ptr(),
+                                                        cal_stream));
 
   IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
       graphCmd.AddInput(input, "", kStringDType, c10::nullopt);)
@@ -247,7 +225,7 @@ void OpCommand::Run() {
   if (c10_npu::option::OptionsManager::CheckQueueEnable() && !sync) {
     RECORD_FUNCTION(op_name, std::vector<c10::IValue>({}));
 #ifndef BUILD_LIBTORCH
-    torch_npu::profiler::MarkQueueStamp(0, op_name);
+    at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(0, op_name);
 #endif
     ExecuteParas execParams;
     aclCmd->ExportParams(execParams);
@@ -255,7 +233,7 @@ void OpCommand::Run() {
     c10_npu::enCurrentNPUStream(&params);
     aclCmd->releaseSource(false);
 #ifndef BUILD_LIBTORCH
-    torch_npu::profiler::MarkQueueStamp(0, op_name);
+    at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, op_name, execParams.pta_correlation_id);
 #endif
   } else {
     aclCmd->Run(sync, sync_index, outputTensor);
@@ -275,7 +253,7 @@ OpCommand& OpCommand::Sync(c10::SmallVector<int64_t, N> &index) {
 
 OpCommand& OpCommand::Sync() {
   c10_npu::NPUStream stream = c10_npu::getCurrentNPUStream();
-  C10_NPU_CHECK(aclrtSynchronizeStream(stream));
+  NPU_CHECK_ERROR(aclrtSynchronizeStream(stream));
   return *this;
 }
 
@@ -358,7 +336,7 @@ at::Tensor OpCommand::CopyHostToDevice(const c10::Scalar& scalar, at::ScalarType
 at::Tensor OpCommand::CopyHostToDevice(const at::Tensor& cpuTensor) {
   at::Tensor cpuPinMemTensor = cpuTensor.pin_memory();
   int deviceIndex = 0;
-  C10_NPU_CHECK(aclrtGetDevice(&deviceIndex));
+  NPU_CHECK_ERROR(aclrtGetDevice(&deviceIndex));
   auto tensor = cpuPinMemTensor.to(
       c10::Device(c10::DeviceType::PrivateUse1, deviceIndex),
       cpuPinMemTensor.scalar_type(),

@@ -1,17 +1,3 @@
-// Copyright (c) 2023 Huawei Technologies Co., Ltd
-// All rights reserved.
-//
-// Licensed under the BSD 3-Clause License  (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-// https://opensource.org/licenses/BSD-3-Clause
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
 #pragma once
 
 #include <c10/core/impl/DeviceGuardImplInterface.h>
@@ -46,13 +32,13 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
     TORCH_INTERNAL_ASSERT(d.type() == c10::DeviceType::PrivateUse1);
     c10::Device old_device = getDevice();
     if (old_device.index() != d.index()) {
-      C10_NPU_CHECK(aclrtSetDevice(d.index()));
+      NPU_CHECK_ERROR(aclrtSetDevice(d.index()));
     }
     return old_device;
   }
   c10::Device getDevice() const override {
     int device = 0;
-    C10_NPU_CHECK(aclrtGetDevice(&device));
+    NPU_CHECK_ERROR(aclrtGetDevice(&device));
     return c10::Device(c10::DeviceType::PrivateUse1, device);
   }
   void setDevice(c10::Device d) const override {
@@ -63,9 +49,9 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
     int old_device = 0;
     aclError ret = aclrtGetDevice(&old_device);
     if (ret != ACL_ERROR_NONE){
-      C10_NPU_CHECK_WARN(aclrtSetDevice(d.index()));
+      NPU_CHECK_WARN(aclrtSetDevice(d.index()));
     }else if(old_device != d.index()){
-      C10_NPU_CHECK_WARN(aclrtSetDevice(d.index()));
+      NPU_CHECK_WARN(aclrtSetDevice(d.index()));
     }
   }
   c10::Stream getStream(c10::Device d) const noexcept override {
@@ -73,6 +59,11 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
   }
   c10::Stream getDefaultStream(c10::Device d) const override {
     return c10_npu::getDefaultNPUStream(d.index());
+  }
+  c10::Stream getStreamFromGlobalPool(
+      c10::Device d,
+      bool isHighPriority = false) const override {
+    return c10_npu::getStreamFromPool(isHighPriority, d.index());
   }
   // NB: These do NOT set the current device
   c10::Stream exchangeStream(c10::Stream s) const noexcept override {
@@ -87,7 +78,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
 
   // Event-related functions
   void createEvent(aclrtEvent* acl_event, const c10::EventFlag flag) const {
-    C10_NPU_CHECK(aclrtCreateEvent(acl_event));
+    NPU_CHECK_ERROR(aclrtCreateEvent(acl_event));
     ASCEND_LOGI("aclrtCreateEvent is successfully executed, *acl_event=%p.", *acl_event);
   }
 
@@ -97,7 +88,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
       return;
     auto acl_event = static_cast<aclrtEvent>(event);
     int orig_device;
-    C10_NPU_CHECK_WARN(aclrtDestroyEvent(acl_event));
+    NPU_CHECK_WARN(aclrtDestroyEvent(acl_event));
     ASCEND_LOGI("aclrtDestroyEvent is successfully executed, acl_event=%p.", acl_event);
   }
 
@@ -126,7 +117,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
       aclrtCreateEvent(&npu_event);
       ASCEND_LOGI("aclrtCreateEvent is successfully executed, npu_event=%p.", npu_event);
     }
-    C10_NPU_CHECK(aclrtRecordEvent(npu_event, npu_stream));
+    NPU_CHECK_ERROR(aclrtRecordEvent(npu_event, npu_stream));
     ASCEND_LOGI("aclrtRecordEvent is successfully executed, npu_event=%p.", npu_event);
     // Makes the void* point to the (possibly just allocated) NPU event
     *event = npu_event;
@@ -142,7 +133,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
     NPUStream npu_stream{stream};
     const auto orig_device = getDevice();
     setDevice(stream.device());
-    C10_NPU_CHECK(aclrtStreamWaitEvent(npu_stream, npu_event));
+    NPU_CHECK_ERROR(aclrtStreamWaitEvent(npu_stream, npu_event));
     ASCEND_LOGI("aclrtStreamWaitEvent is successfully executed, npu_event=%p.", npu_event);
     setDevice(orig_device);
   }
@@ -156,7 +147,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
         acl::ACL_EVENT_RECORDED_STATUS_NOT_READY;
     aclError err = acl::AclQueryEventRecordedStatus(npu_event, &status);
     if (err != ACL_ERROR_NONE) {
-      C10_NPU_CHECK(err);
+      NPU_CHECK_ERROR(err);
     }
     return (status == acl::ACL_EVENT_RECORDED_STATUS_COMPLETE);
   }

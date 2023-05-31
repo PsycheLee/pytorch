@@ -1,17 +1,3 @@
-# Copyright (c) 2020, Huawei Technologies.All rights reserved.
-#
-# Licensed under the BSD 3-Clause License  (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-# https://opensource.org/licenses/BSD-3-Clause
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
 import math
 import torch
 import torch.nn as nn
@@ -53,7 +39,7 @@ class ModulatedDeformConv2dFunction(Function):
 
         offset = offset_ori.index_select(1, sort_index_for_npu_fp)
         offset_all = torch.cat([offset, mask], dim=1)
-        output, offset_out = torch.npu_deformable_conv2d(
+        output, offset_out = torch_npu.npu_deformable_conv2d(
             input_tensor, weight, offset_all, bias,
             kernel_size=[weight.shape[3], weight.shape[2]],
             stride=[1, 1, ctx.stride, ctx.stride],
@@ -69,7 +55,7 @@ class ModulatedDeformConv2dFunction(Function):
     @staticmethod
     def backward(ctx, grad_output):
         input_tensor, weight, offset_out, offset_all = ctx.saved_tensors
-        grad_input, grad_weight, grad_offset_all, grad_bias = torch.npu_deformable_conv2dbk(
+        grad_input, grad_weight, grad_offset_all, grad_bias = torch_npu.npu_deformable_conv2dbk(
             input_tensor, grad_output, offset_out, weight, offset_all,
             kernel_size=[weight.shape[3], weight.shape[2]],
             stride=[1, 1, ctx.stride, ctx.stride],

@@ -1,18 +1,3 @@
-// Copyright (c) 2023 Huawei Technologies Co., Ltd
-// All rights reserved.
-//
-// Licensed under the BSD 3-Clause License  (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-// https://opensource.org/licenses/BSD-3-Clause
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
-
 #include "AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/core/npu/NPUEventManager.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
@@ -56,6 +41,7 @@ public:
   void LaunchRecordTask(
       c10_npu::NPUStream npuStream);
   void LaunchWaitTask(c10_npu::NPUStream npuStream);
+  void LaunchResetTask(c10_npu::NPUStream npuStream);
   void LaunchLazyDestroyTask();
 
 private:
@@ -81,7 +67,7 @@ void AsyncCopyTask::LaunchCopyTask() {
     c10_npu::enCurrentNPUStream(&params);
   } else {
     c10_npu::NPUStream stream = c10_npu::getCurrentNPUStream();
-    C10_NPU_CHECK(aclrtMemcpyAsync(
+    NPU_CHECK_ERROR(aclrtMemcpyAsync(
         copyParam_.dst,
         copyParam_.dstLen,
         copyParam_.src,
@@ -111,7 +97,7 @@ void EventTask::LaunchRecordTask(
     c10_npu::enCurrentNPUStream(&params);
     c10_npu::setCurrentNPUStream(currentStream);
   } else {
-    C10_NPU_CHECK(aclrtRecordEvent(eventParam_.event, npuStream));
+    NPU_CHECK_ERROR(aclrtRecordEvent(eventParam_.event, npuStream));
     ASCEND_LOGI("aclrtRecordEvent is successfully executed, eventParam_.event=%p.", eventParam_.event);
   }
 }
@@ -147,7 +133,7 @@ void EventTask::LaunchWaitTask(c10_npu::NPUStream npuStream) {
     c10_npu::enCurrentNPUStream(&params);
     c10_npu::setCurrentNPUStream(currentStream);
   } else {
-    C10_NPU_CHECK(aclrtStreamWaitEvent(npuStream, eventParam_.event));
+    NPU_CHECK_ERROR(aclrtStreamWaitEvent(npuStream, eventParam_.event));
     ASCEND_LOGI("aclrtStreamWaitEvent is successfully executed, eventParam_.event=%p.", eventParam_.event);
   }
 }
@@ -158,12 +144,31 @@ aclError LaunchWaitEventTask(aclrtEvent event, c10_npu::NPUStream npuStream) {
   return ACL_ERROR_NONE;
 }
 
+void EventTask::LaunchResetTask(c10_npu::NPUStream npuStream) {
+  if (c10_npu::option::OptionsManager::CheckQueueEnable()) {
+    c10_npu::NPUStream currentStream = c10_npu::getCurrentNPUStream();
+    c10_npu::setCurrentNPUStream(npuStream);
+    QueueParas params(RESET_EVENT, sizeof(EventParas), &eventParam_);
+    c10_npu::enCurrentNPUStream(&params);
+    c10_npu::setCurrentNPUStream(currentStream);
+  } else {
+    NPU_CHECK_ERROR(aclrtResetEvent(eventParam_.event, npuStream));
+    ASCEND_LOGI("aclrtResetEvent is successfully executed, eventParam_.event=%p.", eventParam_.event);
+  }
+}
+
+aclError LaunchResetEventTask(aclrtEvent event, c10_npu::NPUStream npuStream) {
+  EventTask resetTask(event);
+  resetTask.LaunchResetTask(npuStream);
+  return ACL_ERROR_NONE;
+}
+
 void EventTask::LaunchLazyDestroyTask() {
   if (c10_npu::option::OptionsManager::CheckQueueEnable()) {
     QueueParas params(LAZY_DESTROY_EVENT, sizeof(EventParas), &eventParam_);
     c10_npu::enCurrentNPUStream(&params);
   } else {
-    C10_NPU_CHECK(c10_npu::NPUEventManager::GetInstance().LazyDestroy(
+    NPU_CHECK_ERROR(c10_npu::NPUEventManager::GetInstance().LazyDestroy(
         eventParam_.event));
   }
 }

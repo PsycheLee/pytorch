@@ -1,16 +1,3 @@
-# Copyright (c) 2023, Huawei Technologies.All rights reserved.
-#
-# Licensed under the BSD 3-Clause License  (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-# https://opensource.org/licenses/BSD-3-Clause
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
 from functools import wraps
 import os
 import types
@@ -20,7 +7,7 @@ import torch.distributed as dist
 
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
-
+from torch_npu.testing.common_utils import skipIfUnsupportMultiNPU
 
 class TestObjectCollectives(TestCase):
     MAIN_PROCESS_RANK = -1
@@ -83,6 +70,7 @@ class TestObjectCollectives(TestCase):
         torch.npu.set_device(self.rank)
         dist.init_process_group(backend="hccl", rank=self.rank, world_size=self.world_size)
 
+    @skipIfUnsupportMultiNPU(4)
     def test_all_gather_object(self):
         self.dist_init()
         gather_objects = ["foo", 12, {1: 2}, ["foo", 12, {1:2}]]
@@ -90,6 +78,7 @@ class TestObjectCollectives(TestCase):
         dist.all_gather_object(output, gather_objects[dist.get_rank()])
         self.assertEqual(output, gather_objects)
 
+    @skipIfUnsupportMultiNPU(4)
     def test_broadcast_object_list(self):
         self.dist_init()
         expected_objects = ["foo", 12, {1: 2}, ["foo", 12, {1:2}]]
