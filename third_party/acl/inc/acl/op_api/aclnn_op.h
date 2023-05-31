@@ -28,7 +28,7 @@ aclnnStatus aclnnAddGetWorkspaceSize(const aclTensor *self, const aclTensor *oth
 
 aclnnStatus aclnnAdd(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream);
 
-aclnnStatus aclnnAddsGetWorkspaceSize(const aclTensor *self, const aclTensor *other, const aclScalar *alpha,
+aclnnStatus aclnnAddsGetWorkspaceSize(const aclTensor *self, const aclScalar *other, const aclScalar *alpha,
                                       aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor);
 
 aclnnStatus aclnnAdds(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream);
@@ -244,7 +244,8 @@ aclnnStatus aclnnInplaceExpGetWorkspaceSize(const aclTensor *selfRef, uint64_t *
 
 aclnnStatus aclnnInplaceExp(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream);
 
-aclnnStatus aclnnInplaceFillScalarGetWorkspaceSize(aclTensor * selfRef, const aclScalar * value, uint64_t *workspaceSize, aclOpExecutor **executor);
+aclnnStatus aclnnInplaceFillScalarGetWorkspaceSize(aclTensor * selfRef, const aclScalar * value,
+                                                   uint64_t *workspaceSize, aclOpExecutor **executor);
 
 aclnnStatus aclnnInplaceFillScalar(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
                                    const aclrtStream stream);
@@ -337,7 +338,7 @@ aclnnStatus aclnnLayerNormGetWorkspaceSize(const aclTensor *input, const aclIntA
                                            aclTensor *out, aclTensor *meanOut, aclTensor *rstdOut,
                                            uint64_t *workspaceSize, aclOpExecutor **executor);
 
-aclnnStatus aclnnLayerNorm(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream);
+aclnnStatus aclnnLayerNorm(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream);
 
 aclnnStatus aclnnLayerNormBackwardGetWorkspaceSize(const aclTensor *gradOut, const aclTensor *input,
                                                    const aclIntArray *normalizedShape, const aclTensor *mean,
@@ -348,12 +349,12 @@ aclnnStatus aclnnLayerNormBackwardGetWorkspaceSize(const aclTensor *gradOut, con
                                                    aclOpExecutor **executor);
 
 aclnnStatus aclnnLayerNormBackward(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
-                                   const aclrtStream stream);
+                                   aclrtStream stream);
 
 aclnnStatus aclnnLogGetWorkspaceSize(const aclTensor *self, const aclTensor *out,
                                      uint64_t *workspace_size, aclOpExecutor **executor);
 
-aclnnStatus aclnnLog(void *workspace, uint64_t workspace_size, aclOpExecutor *executor, const aclrtStream stream);
+aclnnStatus aclnnLog(void *workspace, uint64_t workspace_size, aclOpExecutor *executor, aclrtStream stream);
 
 aclnnStatus aclnnLogicalAndGetWorkspaceSize(const aclTensor *self, const aclTensor *other, aclTensor *out,
                                             uint64_t *workspaceSize, aclOpExecutor **executor);
@@ -363,7 +364,7 @@ aclnnStatus aclnnLogicalAnd(void *workspace, uint64_t workspaceSize, aclOpExecut
 aclnnStatus aclnnLogicalOrGetWorkspaceSize(const aclTensor *self, const aclTensor *other, aclTensor *out,
                                            uint64_t *workspaceSize, aclOpExecutor **executor);
 
-aclnnStatus aclnnLogicalOr(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream);
+aclnnStatus aclnnLogicalOr(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream); 
 
 aclnnStatus aclnnLogSoftmaxGetWorkspaceSize(const aclTensor* self, int64_t dim, aclTensor* out, uint64_t* workspaceSize,
                                             aclOpExecutor** executor);
@@ -428,27 +429,30 @@ aclnnStatus aclnnScatter(void *workspace, uint64_t workspaceSize, aclOpExecutor 
 aclnnStatus aclnnLogSoftmax(void* workspace, uint64_t workspaceSize, aclOpExecutor* executor, const aclrtStream stream);
 
 aclnnStatus aclnnLogSoftmaxBackwardGetWorkspaceSize(const aclTensor *grad_output, const aclTensor *output,
-    int64_t dim, aclTensor *out, uint64_t *workspace_size, aclOpExecutor **executor);
+                                                    int64_t dim, aclTensor *out, uint64_t *workspace_size,
+                                                    aclOpExecutor **executor);
 
 aclnnStatus aclnnLogSoftmaxBackward(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
                                     const aclrtStream stream);
 
-aclnnStatus aclnnLessTensorGetWorkspaceSize(const aclTensor *self, const aclTensor *other, aclTensor *out,
+aclnnStatus aclnnLessTensorGetWorkspaceSize(const aclTensor *self, const aclTensor *other, aclTensor *out, 
                                             uint64_t *workspaceSize, aclOpExecutor **executor);
 
 aclnnStatus aclnnLessTensor(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream);
 
 aclnnStatus aclnnInplaceMaskedFillScalarGetWorkspaceSize(aclTensor *selfRef, const aclTensor *mask,
-    const aclScalar *value, uint64_t *workspaceSize, aclOpExecutor **executor);
+                                                         const aclScalar *value, uint64_t *workspaceSize,
+                                                         aclOpExecutor **executor);
 
-aclnnStatus aclnnInplaceMaskedFillScalar(void *workspace, uint64_t workspace_size,
-    aclOpExecutor *executor, const aclrtStream stream);
+aclnnStatus aclnnInplaceMaskedFillScalar(void *workspace, uint64_t workspace_size, aclOpExecutor *executor,
+                                         aclrtStream stream);
 
 aclnnStatus aclnnInplaceMaskedFillTensorGetWorkspaceSize(aclTensor *selfRef, const aclTensor *mask,
-    const aclTensor *value, uint64_t *workspaceSize, aclOpExecutor **executor);
+                                                         const aclTensor *value, uint64_t *workspaceSize,
+                                                         aclOpExecutor **executor);
 
-aclnnStatus aclnnInplaceMaskedFillTensor(void *workspace, uint64_t workspace_size,
-    aclOpExecutor *executor, const aclrtStream stream);
+aclnnStatus aclnnInplaceMaskedFillTensor(void *workspace, uint64_t workspace_size, aclOpExecutor *executor,
+                                         aclrtStream stream);
 
 aclnnStatus aclnnMaskedSelectGetWorkspaceSize(const aclTensor *self, const aclTensor *mask, aclTensor *out,
     uint64_t *workspaceSize, aclOpExecutor **executor);
@@ -465,20 +469,31 @@ aclnnStatus aclnnMaximumGetWorkspaceSize(const aclTensor *self, const aclTensor 
 
 aclnnStatus aclnnMaximum(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream);
 
-aclnnStatus aclnnMeanGetWorkspaceSize(const aclTensor *self, const aclIntArray *dimTest, bool keepDim, aclDataType dtype,
-                                      aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor);
+aclnnStatus aclnnMeanGetWorkspaceSize(const aclTensor *self, const aclIntArray *dimTest, bool keepDim,
+                                      aclDataType dtype, aclTensor *out, uint64_t *workspaceSize,
+                                      aclOpExecutor **executor);
 
 aclnnStatus aclnnMean(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream);
+
+aclnnStatus aclnnMulsGetWorkspaceSize(const aclTensor *self, const aclScalar *other, aclTensor *out,
+                                      uint64_t *workspaceSize, aclOpExecutor **executor);
+
+aclnnStatus aclnnMuls(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream);
 
 aclnnStatus aclnnMulGetWorkspaceSize(const aclTensor *self, const aclTensor *other, aclTensor *out,
                                      uint64_t *workspaceSize, aclOpExecutor **executor);
 
-aclnnStatus aclnnMul(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream);
+aclnnStatus aclnnMul(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream);
 
-aclnnStatus aclnnMulsGetWorkspaceSize(const aclTensor *self, const aclTensor *other, aclTensor *out,
-                                      uint64_t *workspaceSize, aclOpExecutor **executor);
+aclnnStatus aclnnInplaceMulsGetWorkspaceSize(aclTensor *selfRef, const aclScalar *other, uint64_t *workspaceSize,
+                                             aclOpExecutor **executor);
 
-aclnnStatus aclnnMuls(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream);
+aclnnStatus aclnnInplaceMuls(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream);
+
+aclnnStatus aclnnInplaceMulGetWorkspaceSize(aclTensor *selfRef, const aclTensor *other, uint64_t *workspaceSize,
+                                            aclOpExecutor **executor);
+
+aclnnStatus aclnnInplaceMul(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream);
 
 aclnnStatus aclnnNegGetWorkspaceSize(const aclTensor *self, aclTensor *out, uint64_t *workspaceSize,
                                      aclOpExecutor **executor);
@@ -502,8 +517,8 @@ aclnnStatus aclnnNLLLossGetWorkspaceSize(const aclTensor *self, const aclTensor 
 aclnnStatus aclnnNLLLoss(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream);
 
 aclnnStatus aclnnNllLoss2dGetWorkspaceSize(const aclTensor *self, const aclTensor *target, const aclTensor *weight,
-                                           int64_t reduction, int64_t ignoreIndex, aclTensor *out, aclTensor *totalWeight,
-                                           uint64_t *workspaceSize, aclOpExecutor **executor);
+                                           int64_t reduction, int64_t ignoreIndex, aclTensor *out,
+                                           aclTensor *totalWeight, uint64_t *workspaceSize, aclOpExecutor **executor);
 
 aclnnStatus aclnnNllLoss2d(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream);
 
@@ -532,7 +547,9 @@ aclnnStatus aclnnInplaceNormalGetWorkspaceSize(const aclTensor *selfRef, float m
 
 aclnnStatus aclnnNormal(void *workspace, uint64_t workspaceSize,  aclOpExecutor *executor, const aclrtStream stream);
 
-aclnnStatus aclnnInplaceNormal(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream);
+aclnnStatus aclnnInplaceNormal(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
+                               const aclrtStream stream);
+
 
 aclnnStatus aclnnPowTensorScalarGetWorkspaceSize(const aclTensor *self,
                                                  const aclScalar *exponent,
@@ -549,26 +566,30 @@ aclnnStatus aclnnInplacePowTensorScalarGetWorkspaceSize(const aclTensor *self,
 
 aclnnStatus aclnnInplacePowTensorScalar(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream);
 
-aclnnStatus aclnnPowTensorTensorGetWorkspaceSize(const aclTensor* self, const aclTensor* exponent, aclTensor* out, uint64_t *workspaceSize, aclOpExecutor **executor);
+aclnnStatus aclnnPowTensorTensorGetWorkspaceSize(const aclTensor* self, const aclTensor* exponent, aclTensor* out,
+                                                 uint64_t *workspaceSize, aclOpExecutor **executor);
 
-aclnnStatus aclnnPowTensorTensor(void *workspace, uint64_t workspaceSize,  aclOpExecutor *executor, const aclrtStream stream);
+aclnnStatus aclnnPowTensorTensor(void *workspace, uint64_t workspaceSize,  aclOpExecutor *executor,
+                                 const aclrtStream stream);
 
 aclnnStatus aclnnPreluGetWorkspaceSize(const aclTensor *self, const aclTensor *weight, aclTensor *out,
                                        uint64_t *workspaceSize, aclOpExecutor **executor);
 
 aclnnStatus aclnnPrelu(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, aclrtStream stream);
 
-aclnnStatus aclnnInplaceRandomGetWorkspaceSize(const aclTensor *selfRef, int64_t from, int64_t to, int64_t seed, int64_t offset,
-                                               uint64_t *workspaceSize, aclOpExecutor **executor);
+aclnnStatus aclnnInplaceRandomGetWorkspaceSize(const aclTensor *selfRef, int64_t from, int64_t to, int64_t seed,
+                                               int64_t offset, uint64_t *workspaceSize, aclOpExecutor **executor);
 
 aclnnStatus aclnnRandomGetWorkspaceSize(const aclTensor *self, int64_t from, int64_t to, int64_t seed, int64_t offset,
                                         aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor);
 
-aclnnStatus aclnnInplaceRandom(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream);
+aclnnStatus aclnnInplaceRandom(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor,
+                               const aclrtStream stream);
 
 aclnnStatus aclnnRandom(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream);
 
-aclnnStatus aclnnRandpermGetWorkspaceSize(int64_t n, int64_t seed, int64_t offset, aclTensor* out,  uint64_t *workspaceSize, aclOpExecutor **executor);
+aclnnStatus aclnnRandpermGetWorkspaceSize(int64_t n, int64_t seed, int64_t offset, aclTensor* out,
+                                          uint64_t *workspaceSize, aclOpExecutor **executor);
 
 aclnnStatus aclnnRandperm(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream);
 

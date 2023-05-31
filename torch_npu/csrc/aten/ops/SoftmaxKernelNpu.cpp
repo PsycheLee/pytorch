@@ -49,7 +49,6 @@ namespace at_npu
 
     at::Tensor NPUNativeFunctions::_softmax(const at::Tensor &self, int64_t dim, bool half_to_float)
     {
-
       // construct the output tensor of the NPU
       at::Tensor result;
       if (half_to_float)
@@ -61,28 +60,10 @@ namespace at_npu
         result = OpPreparation::ApplyTensor(self);
       }
 
-      // calculate the output result of the NPU
-      c10::optional<at::ScalarType> dtype = result.scalar_type();
-      at::ScalarType dstType;
-      if (dtype.has_value())
-      {
-        dstType = dtype.value();
-      }
-      else if (result.defined())
-      {
-        dstType = result.scalar_type();
-      }
-      else
-      {
-        dstType = self.scalar_type();
-      }
-      at::Tensor converted =
-          dstType == self.scalar_type() ? self : NPUNativeFunctions::npu_dtype_cast(self, dstType);
-
       c10::SmallVector<int64_t, N> dimList = {dim};
       OpCommand cmd;
       cmd.Name("SoftmaxV2")
-          .Input(converted)
+          .Input(self)
           .Output(result)
           .Attr("axes", dimList)
           .Run();
@@ -90,5 +71,19 @@ namespace at_npu
       return result;
     }
 
+    at::Tensor& NPUNativeFunctions::_softmax_out(const at::Tensor &self, int64_t dim,
+                                                bool half_to_float, at::Tensor &out)
+    {
+      // calculate the output result of the NPU
+      c10::SmallVector<int64_t, N> dimList = {dim};
+      OpCommand cmd;
+      cmd.Name("SoftmaxV2")
+          .Input(self)
+          .Output(out)
+          .Attr("axes", dimList)
+          .Run();
+
+      return out;
+    }
   } // namespace native
 } // namespace at_npu

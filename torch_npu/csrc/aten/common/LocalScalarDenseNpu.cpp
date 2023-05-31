@@ -28,16 +28,17 @@ namespace native {
 
 c10::Scalar NPUNativeFunctions::_local_scalar_dense(const at::Tensor& self) {
   c10::Scalar r;
-  AT_DISPATCH_ALL_TYPES_AND2(
+  AT_DISPATCH_ALL_TYPES_AND_COMPLEX_AND3(
       at::ScalarType::Half,
       at::ScalarType::Bool,
+      at::ScalarType::BFloat16,
       self.scalar_type(),
       "_local_scalar_dense_npu",
       [&] {
         scalar_t value = 0;
         c10_npu::NPUStream copy_stream = c10_npu::getCurrentNPUStream();
         // Synchronous copy after stream synchronization
-        aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(copy_stream);
+        aclError error = aclrtSynchronizeStream(copy_stream);
         if (error != ACL_ERROR_NONE) {
           C10_NPU_SHOW_ERR_MSG();
           AT_ERROR("ACL stream synchronize failed.");
