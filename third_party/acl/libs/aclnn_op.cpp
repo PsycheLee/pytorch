@@ -638,9 +638,12 @@ aclnnStatus aclnnStackGetWorkspaceSize(const aclTensorList *tensors, int64_t dim
 aclnnStatus aclnnStack(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream) {return 0;};
 
 aclnnStatus aclnnSubGetWorkspaceSize(const aclTensor *self, const aclTensor *other, const aclScalar *alpha,
-                                     aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor) {return 0;}; 
+                                     aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor) {return 0;};
+aclnnStatus aclnnSubsGetWorkspaceSize(const aclTensor *self, const aclTensor *other, const aclScalar *alpha,
+                                      aclTensor *out, uint64_t *workspaceSize, aclOpExecutor **executor) {return 0;};
 
 aclnnStatus aclnnSub(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream) {return 0;};
+aclnnStatus aclnnSubs(void *workspace, uint64_t workspaceSize, aclOpExecutor *executor, const aclrtStream stream) {return 0;};
 
 aclnnStatus aclnnInplaceSubGetWorkspaceSize(const aclTensor *self, const aclTensor *other, const aclScalar *alpha,
                                             uint64_t *workspaceSize, aclOpExecutor **executor) {return 0;}; 
