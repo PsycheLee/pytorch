@@ -34,7 +34,7 @@ at::Tensor& NPUNativeOpApiFunctions::all_out(
       {self},
       result,
       CalcuOpUtil::GetTensorNpuFormat(self),
-      self.scalar_type(),
+      result.scalar_type(),
       outputSize);
   if (self.numel() == 0) {
       result.fill_(true);
@@ -48,20 +48,24 @@ at::Tensor& NPUNativeOpApiFunctions::all_out(
 }
 
 at::Tensor NPUNativeOpApiFunctions::all(const at::Tensor& self, int64_t dim, bool keepdim) {
-  if (self.dim() == 0) {
+  if (self.dim() == 0)
+  {
     TORCH_CHECK(dim != 0 || dim != -1,
-        "The value of dim must be greater than or equal to -self.dim() and less than self.dim()");
-  } else {
+                "The value of dim must be greater than or equal to -self.dim() and less than self.dim()");
+  }
+  else
+  {
     TORCH_CHECK(dim >= -(self.dim()) && dim < self.dim(),
-        "The value of dim must be greater than or equal to -self.dim() and less than self.dim()");
+                "The value of dim must be greater than or equal to -self.dim() and less than self.dim()");
   }
 
   // calculate the output size
   at::IntArrayRef dims(dim);
   auto outputSize = reduce_ops_npu_output_size(self, dims, keepdim);
-
+  auto outputDtype = self.scalar_type() == at::ScalarType::Byte ? at::ScalarType::Byte : at::ScalarType::Bool;
+  auto options = self.options().dtype(outputDtype);
   // construct the output tensor of the NPU
-  at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
+  at::Tensor result = OpPreparation::ApplyTensor(outputSize, options, self);
   if (self.numel() == 0) {
     result.fill_(true);
     return result;
@@ -76,9 +80,10 @@ at::Tensor NPUNativeOpApiFunctions::all(const at::Tensor& self) {
     // calculate the output size
   at::IntArrayRef dims;
   auto outputSize = reduce_ops_npu_output_size(self, dims, false);
-  
+  auto outputDtype = self.scalar_type() == at::ScalarType::Byte ? at::ScalarType::Byte : at::ScalarType::Bool;
+  auto options = self.options().dtype(outputDtype);
   // construct the output tensor of the NPU
-  at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
+  at::Tensor result = OpPreparation::ApplyTensor(outputSize, options, self);
 
 if (self.numel() == 0) {
   result.fill_(true);
