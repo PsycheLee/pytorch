@@ -345,10 +345,14 @@ supported:
  - gather.dimname
  - gather.dimname_out
  - gather.out
- - ge.Scalar
- - ge.Scalar_out
- - ge.Tensor
- - ge.Tensor_out
+ - func: ge.Scalar
+   op_api: True
+ - func: ge.Scalar_out
+   op_api: True
+ - func: ge.Tensor
+   op_api: True
+ - func: ge.Tensor_out
+   op_api: True
  - ge_.Scalar
  - ge_.Tensor
  - gelu
@@ -364,8 +368,10 @@ supported:
  - grid_sampler_3d
  - grid_sampler_3d_backward
  - gru.input
- - gt.Scalar
- - gt.Scalar_out
+ - func: gt.Scalar
+   op_api: True
+ - func: gt.Scalar_out
+   op_api: True
  - gt.Tensor
  - gt.Tensor_out
  - gt_.Scalar
