@@ -38,7 +38,10 @@ supported:
  - _conv_depthwise2d
  - _conv_depthwise2d.out
  - _conv_depthwise2d_backward
- - _convolution
+ - func: convolution
+   op_api: True
+ - func: _convolution
+   op_api: True
  - _ctc_loss
  - _ctc_loss_backward
  - _cummax_helper
@@ -101,7 +104,8 @@ supported:
  - addcmul.out
  - addcmul_
  - addmm
- - addmm.out
+ - func: addmm.out
+   op_api: True
  - addmm_
  - addmv
  - addmv.out
@@ -145,8 +149,10 @@ supported:
  - atanh
  - atanh.out
  - atanh_
- - avg_pool2d
- - avg_pool2d.out
+ - func: avg_pool2d
+   op_api: True
+ - func: avg_pool2d.out
+   op_api: True
  - avg_pool2d_backward
  - avg_pool2d_backward.grad_input
  - avg_pool3d
@@ -172,8 +178,10 @@ supported:
  - bernoulli.p
  - bernoulli_.Tensor
  - bernoulli_.float
- - binary_cross_entropy
- - binary_cross_entropy.out
+ - func: binary_cross_entropy
+   op_api: True
+ - func: binary_cross_entropy.out
+   op_api: True
  - binary_cross_entropy_backward
  - binary_cross_entropy_backward.grad_input
  - binary_cross_entropy_with_logits
@@ -658,7 +666,10 @@ supported:
  - reflection_pad2d
  - reflection_pad2d.out
  - reflection_pad2d_backward
- - reflection_pad2d_backward.grad_input
+ - func: reflection_pad2d_backward
+   op_api: True
+ - func: reflection_pad2d_backward.grad_input
+   op_api: True
  - func: relu
    op_api: False
  - func: relu_
@@ -681,8 +692,10 @@ supported:
  - replication_pad1d_backward.grad_input
  - replication_pad2d
  - replication_pad2d.out
- - replication_pad2d_backward
- - replication_pad2d_backward.grad_input
+ - func: replication_pad2d_backward
+   op_api: True
+ - func: replication_pad2d_backward.grad_input
+   op_api: True
  - resize_
  - resize_as_
  - reverse
@@ -700,7 +713,8 @@ supported:
  - rsub.Scalar
  - rsub.Tensor
  - scalar_tensor
- - scatter.src_out
+ - func: scatter.src_out
+   op_api: True
  - scatter.value_out
  - scatter_add
  - scatter_add.dimname
@@ -754,10 +768,18 @@ supported:
  - softshrink.out
  - softshrink_backward
  - softshrink_backward.grad_input
- - sort
- - sort.dimname
- - sort.dimname_values
- - sort.values
+ - func: sort
+   op_api: True
+ - func: sort.stable
+   op_api: True
+ - func: sort.dimname
+   op_api: True
+ - func: sort.dimname_values
+   op_api: True
+ - func: sort.values
+   op_api: True
+ - func: sort.values_stable
+   op_api: True
  - sqrt
  - sqrt.out
  - sqrt_
