@@ -28,7 +28,12 @@ at::Tensor& NPUNativeOpApiFunctions::fill_(at::Tensor& self, const at::Scalar& v
 }
 
 at::Tensor& NPUNativeOpApiFunctions::fill_(at::Tensor& self, const at::Tensor& other) {
-  EXEC_NPU_CMD(aclnnInplaceFillTensor, self, other);
+  if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
+    const at::Scalar other_value = other.item();
+    EXEC_NPU_CMD(aclnnInplaceFillScalar, self, other_value);
+  } else {
+    EXEC_NPU_CMD(aclnnInplaceFillTensor, self, other);
+  }
   return self;
 }
 

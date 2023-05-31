@@ -187,8 +187,10 @@ supported:
  - bitwise_not
  - bitwise_not.out
  - bitwise_not_
- - bitwise_or.Scalar
- - bitwise_or.Scalar_out
+ - func: bitwise_or.Scalar
+   op_api: True
+ - func: bitwise_or.Scalar_out
+   op_api: True
  - bitwise_or.Tensor
  - bitwise_or.Tensor_out
  - bitwise_xor.Scalar
@@ -260,8 +262,12 @@ supported:
  - cumprod.out
  - cumprod_
  - cumprod_.dimname
- - cumsum.dimname_out
- - cumsum.out
+ - func: cumsum.dimname_out
+   op_api: True
+ - func: cumsum.out
+   op_api: True
+ - func: cumsum
+   op_api: True
  - decode_jpeg
  - diag
  - diag.out
@@ -275,8 +281,10 @@ supported:
  - div_.Scalar_mode
  - div_.Tensor
  - div_.Tensor_mode
- - dot
- - dot.out
+ - func: dot
+   op_api: True
+ - func: dot.out
+   op_api: True
  - dropout
  - dropout_with_byte_mask
  - embedding
@@ -304,12 +312,15 @@ supported:
  - erfinv
  - erfinv.out
  - erfinv_
- - exp
- - exp.out
+ - func: exp
+   op_api: True
+ - func: exp.out
+   op_api: True
  - exp2
  - exp2.out
  - exp2_
- - exp_
+ - func: exp_
+   op_api: True
  - expm1
  - expm1.out
  - expm1_
@@ -318,7 +329,8 @@ supported:
  - eye.m_out
  - eye.out
  - fill_.Scalar
- - fill_.Tensor
+ - func: fill_.Tensor
+   op_api: True
  - fill_diagonal_
  - flip
  - floor
