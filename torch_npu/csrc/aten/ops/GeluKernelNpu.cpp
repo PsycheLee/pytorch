@@ -24,7 +24,11 @@ at::Tensor& NPUNativeFunctions::gelu_out(const at::Tensor& self, at::Tensor& res
     result,
     self);
 
-  EXEC_NPU_CMD(aclnnGelu, self, result);
+  OpCommand cmd;
+  cmd.Name("Gelu")
+        .Input(self)
+        .Output(result)
+        .Run();
   return result;
 }
 
