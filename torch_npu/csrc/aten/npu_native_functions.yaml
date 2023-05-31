@@ -17,8 +17,10 @@ supported:
  - __rshift__.Tensor
  - __xor__.Scalar
  - __xor__.Tensor
- - _adaptive_avg_pool2d
- - _adaptive_avg_pool2d_backward
+ - func: _adaptive_avg_pool2d
+   op_api: True
+ - func: _adaptive_avg_pool2d_backward
+   op_api: True
  - _adaptive_avg_pool3d
  - _adaptive_avg_pool3d_backward
  - _add_relu.Tensor
@@ -31,7 +33,8 @@ supported:
  - _amp_foreach_non_finite_check_and_unscale_
  - _batch_norm_impl_index
  - _batch_norm_impl_index_backward
- - _cat
+ - func: _cat
+   op_api: True
  - _cat.out
  - _cdist_backward
  - _cdist_forward
@@ -71,7 +74,8 @@ supported:
  - _symeig_helper
  - _unique2
  - abs
- - abs.out
+ - func: abs.out
+   op_api: True
  - abs_
  - acos
  - acos.out
@@ -101,14 +105,16 @@ supported:
  - addcdiv.out
  - addcdiv_
  - addcmul
- - addcmul.out
+ - func: addcmul.out
+   op_api: True
  - addcmul_
  - addmm
  - func: addmm.out
    op_api: True
  - addmm_
  - addmv
- - addmv.out
+ - func: addmv.out
+   op_api: True
  - addmv_
  - addr
  - addr.out
@@ -117,7 +123,8 @@ supported:
  - affine_grid_generator_backward
  - all
  - all.dim
- - all.out
+ - func: all.out
+   op_api: True
  - amax
  - amax.out
  - amin
@@ -128,7 +135,8 @@ supported:
  - arange
  - arange.out
  - arange.start
- - arange.start_out
+ - func: arange.start_out
+   op_api: True
  - arange.start_step
  - argsort
  - argsort.dimname
@@ -177,7 +185,8 @@ supported:
  - bernoulli.out
  - bernoulli.p
  - bernoulli_.Tensor
- - bernoulli_.float
+ - func: bernoulli_.float
+   op_api: True
  - func: binary_cross_entropy
    op_api: True
  - func: binary_cross_entropy.out
@@ -189,7 +198,8 @@ supported:
  - bitwise_and.Scalar
  - bitwise_and.Scalar_out
  - bitwise_and.Tensor
- - bitwise_and.Tensor_out
+ - func: bitwise_and.Tensor_out
+   op_api: True
  - bitwise_and_.Scalar
  - bitwise_and_.Tensor
  - bitwise_not
@@ -215,17 +225,20 @@ supported:
  - cat.out
  - cdist
  - ceil
- - ceil.out
+ - func: ceil.out
+   op_api: True
  - ceil_
  - channel_shuffle
  - clamp
- - clamp.out
+ - func: clamp.out
+   op_api: True
  - clamp_
  - clamp_max
  - clamp_max.out
  - clamp_max_
  - clamp_min
- - clamp_min.out
+ - func: clamp_min.out
+   op_api: True
  - clamp_min_
  - clamp.Tensor
  - clamp.Tensor_out
@@ -277,8 +290,10 @@ supported:
  - div.Scalar_mode
  - div.Tensor
  - div.Tensor_mode
- - div.out
- - div.out_mode
+ - func: div.out
+   op_api: True
+ - func: div.out_mode
+   op_api: True
  - div_.Scalar
  - div_.Scalar_mode
  - div_.Tensor
@@ -579,8 +594,10 @@ supported:
  - multinomial.out
  - mv
  - mv.out
- - native_batch_norm
- - native_batch_norm_backward
+ - func: native_batch_norm
+   op_api: True
+ - func: native_batch_norm_backward
+   op_api: True
  - native_layer_norm
  - native_layer_norm_backward
  - ne.Scalar
