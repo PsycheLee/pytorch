@@ -58,8 +58,14 @@ supported:
    op_api: False
  - _linalg_svd.U
  - _local_scalar_dense
- - _log_softmax
- - _log_softmax_backward_data.out
+ - func: _log_softmax
+   op_api: True
+ - func: _log_softmax.out
+   op_api: True
+ - func: _log_softmax_backward_data
+   op_api: True
+ - func: _log_softmax_backward_data.out
+   op_api: True
  - _nnpack_spatial_convolution
  - _pack_padded_sequence
  - _pad_packed_sequence
@@ -69,11 +75,15 @@ supported:
  - _slow_conv2d_backward.output_mask
  - _slow_conv2d_forward
  - _slow_conv2d_forward.output
- - _softmax
+ - func: _softmax
+   op_api: True
+ - func: _softmax.out
+   op_api: True
  - _softmax_backward_data
  - _softmax_backward_data.out
  - _symeig_helper
  - _unique2
+ - _reshape_alias
  - abs
  - func: abs.out
    op_api: True
@@ -94,9 +104,12 @@ supported:
  - adaptive_max_pool2d.out
  - adaptive_max_pool2d_backward
  - adaptive_max_pool2d_backward.grad_input
- - add.Scalar
- - add.Tensor
- - add.out
+ - func: add.Scalar
+   op_api: True
+ - func: add.Tensor
+   op_api: True
+ - func: add.out
+   op_api: True
  - add_.Scalar
  - add_.Tensor
  - addbmm
@@ -341,7 +354,8 @@ supported:
  - eye.m
  - eye.m_out
  - eye.out
- - fill_.Scalar
+ - func: fill_.Scalar
+   op_api: True
  - fill_.Tensor
  - fill_diagonal_
  - flip
@@ -481,8 +495,10 @@ supported:
  - linalg_cross.out
  - linspace
  - linspace.out
- - log
- - log.out
+ - func: log
+   op_api: True
+ - func: log.out
+   op_api: True
  - log10
  - log10.out
  - log10_
@@ -505,14 +521,18 @@ supported:
  - logaddexp.out
  - logaddexp2
  - logaddexp2.out
- - logical_and
- - logical_and.out
+ - func: logical_and
+   op_api: True
+ - func: logical_and.out
+   op_api: True
  - logical_and_
  - logical_not
  - logical_not.out
  - logical_not_
- - logical_or
- - logical_or.out
+ - func: logical_or
+   op_api: True
+ - func: logical_or.out
+   op_api: True
  - logical_or_
  - logspace
  - logspace.out
@@ -525,12 +545,16 @@ supported:
  - lstm_cell
  - lt.Scalar
  - lt.Scalar_out
- - lt.Tensor
- - lt.Tensor_out
+ - func: lt.Tensor
+   op_api: True
+ - func: lt.Tensor_out
+   op_api: True
  - lt_.Scalar
  - lt_.Tensor
- - masked_fill_.Scalar
- - masked_fill_.Tensor
+ - func: masked_fill_.Scalar
+   op_api: True
+ - func: masked_fill_.Tensor
+   op_api: True
  - masked_scatter_
  - masked_select
  - masked_select.out
@@ -559,13 +583,17 @@ supported:
  - max_unpool3d.out
  - max_unpool3d_backward
  - max_unpool3d_backward.grad_input
- - maximum
- - maximum.out
- - mean
+ - func: maximum
+   op_api: True
+ - func: maximum.out
+   op_api: True
+ - func: mean
+   op_api: True
  - mean.dim
  - mean.names_dim
  - mean.names_out
- - mean.out
+ - func: mean.out
+   op_api: True
  - median
  - median.dim
  - median.dim_values
@@ -589,11 +617,16 @@ supported:
  - mse_loss.out
  - mse_loss_backward
  - mse_loss_backward.grad_input
- - mul.Scalar
- - mul.Tensor
- - mul.out
- - mul_.Scalar
- - mul_.Tensor
+ - func: mul.Scalar
+   op_api: True
+ - func: mul.Tensor
+   op_api: True
+ - func: mul.out
+   op_api: True
+ - func: mul_.Scalar
+   op_api: True
+ - func: mul_.Tensor
+   op_api: True
  - multilabel_margin_loss
  - multilabel_margin_loss.out
  - multilabel_margin_loss_forward
@@ -606,29 +639,45 @@ supported:
    op_api: True
  - func: native_batch_norm_backward
    op_api: True
- - native_layer_norm
- - native_layer_norm_backward
- - ne.Scalar
- - ne.Scalar_out
- - ne.Tensor
- - ne.Tensor_out
+ - func: native_layer_norm
+   op_api: True
+ - func: native_layer_norm_backward
+   op_api: True
+ - func: ne.Scalar
+   op_api: True
+ - func: ne.Scalar_out
+   op_api: True
+ - func: ne.Tensor
+   op_api: True
+ - func: ne.Tensor_out
+   op_api: True
  - ne_.Scalar
  - ne_.Tensor
- - neg
- - neg.out
+ - func: neg
+   op_api: True
+ - func: neg.out
+   op_api: True
  - neg_
  - nll_loss
  - nll_loss.out
  - nll_loss2d
  - nll_loss2d.out
- - nll_loss2d_backward
- - nll_loss2d_backward.grad_input
- - nll_loss2d_forward
- - nll_loss2d_forward.output
- - nll_loss_backward
- - nll_loss_backward.grad_input
- - nll_loss_forward
- - nll_loss_forward.output
+ - func: nll_loss2d_backward
+   op_api: True
+ - func: nll_loss2d_backward.grad_input
+   op_api: True
+ - func: nll_loss2d_forward
+   op_api: True
+ - func: nll_loss2d_forward.output
+   op_api: True
+ - func: nll_loss_backward
+   op_api: True
+ - func: nll_loss_backward.grad_input
+   op_api: True
+ - func: nll_loss_forward
+   op_api: True
+ - func: nll_loss_forward.output
+   op_api: True
  - nonzero
  - nonzero.out
  - norm.Scalar
@@ -645,7 +694,8 @@ supported:
  - normal.float_Tensor_out
  - normal.float_float
  - normal.float_float_out
- - normal_
+ - func: normal_
+   op_api: True
  - one_
  - one_hot
  - ones
@@ -659,11 +709,14 @@ supported:
    op_api: True
  - func: pow.Tensor_Scalar_out
    op_api: True
- - pow.Tensor_Tensor
- - pow.Tensor_Tensor_out
+ - func: pow.Tensor_Tensor
+   op_api: True
+ - func: pow.Tensor_Tensor_out
+   op_api: True
  - pow_.Scalar
  - pow_.Tensor
- - prelu
+ - func: prelu
+   op_api: True
  - prelu_backward
  - prod
  - prod.Dimname_out
@@ -675,13 +728,20 @@ supported:
  - qr.Q
  - quantize_per_channel
  - quantize_per_tensor
- - random_
- - random_.from
- - random_.to
- - randperm
- - randperm.generator
- - randperm.generator_out
- - randperm.out
+ - func: random_
+   op_api: True
+ - func: random_.from
+   op_api: True
+ - func: random_.to
+   op_api: True
+ - func: randperm
+   op_api: True
+ - func: randperm.generator
+   op_api: True
+ - func: randperm.generator_out
+   op_api: True
+ - func: randperm.out
+   op_api: True
  - range
  - range.out
  - range.step
@@ -861,7 +921,8 @@ supported:
  - func: threshold_backward
    op_api: True
  - to.device
- - to.dtype
+ - func: to.dtype
+   op_api: True
  - to.dtype_layout
  - to.other
  - func: topk
