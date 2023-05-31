@@ -18,6 +18,16 @@
 namespace at_npu {
 namespace native {
 
+at::Tensor& NPUNativeFunctions::gelu_out(const at::Tensor& self, at::Tensor& result) {
+  OpPreparation::CheckOut(
+    {self},
+    result,
+    self);
+
+  EXEC_NPU_CMD(aclnnGelu, self, result);
+  return result;
+}
+
 at::Tensor NPUNativeFunctions::gelu(const at::Tensor& self) {
     at::Tensor result = OpPreparation::ApplyTensor(self);
   // calculate the output result of the NPU

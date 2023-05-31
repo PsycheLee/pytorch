@@ -94,9 +94,12 @@ supported:
  - addbmm
  - addbmm.out
  - addbmm_
- - addcdiv
- - addcdiv.out
- - addcdiv_
+ - func: addcdiv
+   op_api: True
+ - func: addcdiv.out
+   op_api: True
+ - func: addcdiv_
+   op_api: True
  - addcmul
  - addcmul.out
  - addcmul_
@@ -260,8 +263,12 @@ supported:
  - cumprod.out
  - cumprod_
  - cumprod_.dimname
- - cumsum.dimname_out
- - cumsum.out
+ - func: cumsum.dimname_out
+   op_api: True
+ - func: cumsum.out
+   op_api: True
+ - func: cumsum
+   op_api: True
  - decode_jpeg
  - diag
  - diag.out
@@ -275,23 +282,30 @@ supported:
  - div_.Scalar_mode
  - div_.Tensor
  - div_.Tensor_mode
- - dot
- - dot.out
+ - func: dot
+   op_api: True
+ - func: dot.out
+   op_api: True
  - dropout
  - dropout_with_byte_mask
  - embedding
  - embedding_backward
  - embedding_dense_backward
- - embedding_renorm_
+ - func: embedding_renorm_
+   op_api: True
  - empty.memory_format
  - empty_like
  - empty_strided
  - empty_with_format
  - empty_with_format.names
- - eq.Scalar
- - eq.Scalar_out
- - eq.Tensor
- - eq.Tensor_out
+ - func: eq.Scalar
+   op_api: True
+ - func: eq.Scalar_out
+   op_api: True
+ - func: eq.Tensor
+   op_api: True
+ - func: eq.Tensor_out
+   op_api: True
  - eq_.Scalar
  - eq_.Tensor
  - equal
@@ -304,8 +318,10 @@ supported:
  - erfinv
  - erfinv.out
  - erfinv_
- - exp
- - exp.out
+ - func: exp
+   op_api: True
+ - func: exp.out
+   op_api: True
  - exp2
  - exp2.out
  - exp2_
@@ -318,11 +334,15 @@ supported:
  - eye.m_out
  - eye.out
  - fill_.Scalar
- - fill_.Tensor
+ - func: fill_.Tensor
+   op_api: True
  - fill_diagonal_
- - flip
- - floor
- - floor.out
+ - func: flip
+   op_api: True
+ - func: floor
+   op_api: True
+ - func: floor.out
+   op_api: True
  - floor_
  - floor_divide
  - floor_divide.Scalar
@@ -345,13 +365,18 @@ supported:
  - gather.dimname
  - gather.dimname_out
  - gather.out
- - ge.Scalar
- - ge.Scalar_out
+ - func: ge.Scalar
+   op_api: True
+ - func: ge.Scalar_out
+   op_api: True
  - ge.Tensor
  - ge.Tensor_out
  - ge_.Scalar
  - ge_.Tensor
- - gelu
+ - func: gelu
+   op_api: true
+ - func: gelu.out
+   op_api: true
  - gelu_backward
  - ger
  - ger.out
@@ -364,10 +389,14 @@ supported:
  - grid_sampler_3d
  - grid_sampler_3d_backward
  - gru.input
- - gt.Scalar
- - gt.Scalar_out
- - gt.Tensor
- - gt.Tensor_out
+ - func: gt.Scalar
+   op_api: True
+ - func: gt.Scalar_out
+   op_api: True
+ - func: gt.Tensor
+   op_api: True
+ - func: gt.Tensor_out
+   op_api: True
  - gt_.Scalar
  - gt_.Tensor
  - hamming_window
@@ -410,10 +439,12 @@ supported:
  - index_fill_.int_Tensor
  - index_put
  - index_put_
- - index_select
+ - func: index_select
+   op_api: True
  - index_select.dimname
  - index_select.dimname_out
- - index_select.out
+ - func: index_select.out
+   op_api: True
  - inverse
  - inverse.out
  - is_pinned
