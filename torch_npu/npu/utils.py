@@ -143,6 +143,7 @@ def device_count():
 
 
 def set_device(device):
+    print("device is {}".format(device))
     check_is_valid(device)
     if isinstance(device, str) and device.startswith("npu"):
         device = device.replace('npu', torch_npu.npu.native_device)

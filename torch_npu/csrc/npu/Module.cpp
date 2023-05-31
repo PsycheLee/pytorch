@@ -140,6 +140,7 @@ void THNPModule_setDevice(int device) {
 PyObject* THNPModule_setDevice_wrap(PyObject* self, PyObject* arg) {
   HANDLE_TH_ERRORS
   int device = THPUtils_unpackLong(arg);
+  std::cout << "device ID is " << device <<std::endl;
   {
     pybind11::gil_scoped_release no_gil;
     c10_npu::NpuSysCtrl::SysStatus status =
@@ -151,6 +152,7 @@ PyObject* THNPModule_setDevice_wrap(PyObject* self, PyObject* arg) {
 
   int pre_device = 0;
   auto ret = aclrtGetDevice(&pre_device);
+  std::cout << "entry device ID is " << device <<std::endl;
   if (ret != ACL_ERROR_NONE){
       NPU_CHECK_ERROR(aclrtSetDevice(device));
   } else if (pre_device != device) {
