@@ -373,7 +373,9 @@ def run(to_cpu: str, source_yaml: str, output_dir: str, dry_run: bool, impl_path
                 continue
 
             native_func_header = f'#include "torch_npu/csrc/aten/NPUNativeFunctions.h"'
-            fm.write_with_template(f'Register{dispatch_key}.cpp', 'RegisterDispatchKey.cpp', lambda: {
+            fm.write_with_template(f'Register{dispatch_key}.cpp', 'RegisterAutogradNPU.cpp' 
+                                   if str(dispatch_key) == 'AutogradNPU' 
+                                   else 'RegisterDispatchKey.cpp', lambda: {
                 'external_backend_headers': native_func_header,
                 'namespaced_headers': '',
                 'DispatchKey': dispatch_key.name.replace("NPU", true_backend),
