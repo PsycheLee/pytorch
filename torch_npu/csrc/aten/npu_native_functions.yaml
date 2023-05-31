@@ -54,7 +54,8 @@ supported:
  - _embedding_bag_backward
  - _embedding_bag_forward_only
  - _index_copy_
- - _index_put_impl_
+ - func: _index_put_impl_
+   op_api: False
  - _linalg_svd.U
  - _local_scalar_dense
  - _log_softmax
@@ -405,10 +406,14 @@ supported:
  - hardsigmoid.out
  - hardsigmoid_
  - hardsigmoid_backward
- - hardswish
- - hardswish.out
- - hardswish_
- - hardswish_backward
+ - func: hardswish
+   op_api: True
+ - func: hardswish.out
+   op_api: True
+ - func: hardswish_
+   op_api: True
+ - func: hardswish_backward
+   op_api: True
  - hardtanh
  - hardtanh.out
  - hardtanh_
@@ -423,7 +428,8 @@ supported:
  - image_normalize
  - image_normalize_
  - img_to_tensor
- - index.Tensor
+ - func: index.Tensor
+   op_api: False
  - index_add
  - index_add.dimname
  - index_add.out
@@ -431,8 +437,10 @@ supported:
  - index_fill.int_Tensor
  - index_fill_.int_Scalar
  - index_fill_.int_Tensor
- - index_put
- - index_put_
+ - func: index_put
+   op_api: False
+ - func: index_put_
+   op_api: False
  - index_select
  - index_select.dimname
  - index_select.dimname_out
@@ -647,8 +655,10 @@ supported:
  - pdist
  - pow.Scalar
  - pow.Scalar_out
- - pow.Tensor_Scalar
- - pow.Tensor_Scalar_out
+ - func: pow.Tensor_Scalar
+   op_api: True
+ - func: pow.Tensor_Scalar_out
+   op_api: True
  - pow.Tensor_Tensor
  - pow.Tensor_Tensor_out
  - pow_.Scalar
@@ -688,9 +698,9 @@ supported:
  - func: reflection_pad2d_backward.grad_input
    op_api: True
  - func: relu
-   op_api: False
+   op_api: True
  - func: relu_
-   op_api: False
+   op_api: True
  - remainder.Scalar
  - remainder.Scalar_out
  - remainder.Tensor
@@ -797,13 +807,18 @@ supported:
    op_api: True
  - func: sort.values_stable
    op_api: True
- - sqrt
- - sqrt.out
- - sqrt_
+ - func: sqrt
+   op_api: True
+ - func: sqrt.out
+   op_api: True
+ - func: sqrt_
+   op_api: True
  - squeeze
  - squeeze.dim
- - stack
- - stack.out
+ - func: stack
+   op_api: True
+ - func: stack.out
+   op_api: True
  - std.correction
  - std.correction_out
  - std.correction_names
@@ -812,16 +827,24 @@ supported:
  - std.out
  - std_mean.correction
  - std_mean.correction_names
- - sub.Scalar
- - sub.Tensor
- - sub.out
+ - func: sub.Scalar
+   op_api: True
+ - func: sub.Tensor
+   op_api: True
+ - func: sub.out
+   op_api: True
  - sub_.Scalar
  - sub_.Tensor
- - sum
- - sum.DimnameList_out
- - sum.IntList_out
- - sum.dim_DimnameList
- - sum.dim_IntList
+ - func: sum
+   op_api: True
+ - func: sum.DimnameList_out
+   op_api: True
+ - func: sum.IntList_out
+   op_api: True
+ - func: sum.dim_DimnameList
+   op_api: True
+ - func: sum.dim_IntList
+   op_api: True
  - take
  - take.out
  - tan
@@ -835,13 +858,16 @@ supported:
  - threshold
  - threshold.out
  - threshold_
- - threshold_backward
+ - func: threshold_backward
+   op_api: True
  - to.device
  - to.dtype
  - to.dtype_layout
  - to.other
- - topk
- - topk.values
+ - func: topk
+   op_api: True
+ - func: topk.values
+   op_api: True
  - triangular_solve.X
  - tril
  - tril.out
@@ -860,7 +886,8 @@ supported:
  - trunc.out
  - trunc_
  - unfold
- - uniform_
+ - func: uniform_
+   op_api: True
  - unique_consecutive
  - unsqueeze
  - upsample_bicubic2d
@@ -869,8 +896,10 @@ supported:
  - upsample_bicubic2d_backward
  - upsample_bicubic2d_backward.grad_input
  - upsample_bicubic2d_backward.vec
- - upsample_bilinear2d
- - upsample_bilinear2d.out
+ - func: upsample_bilinear2d
+   op_api: True
+ - func: upsample_bilinear2d.out
+   op_api: True
  - upsample_bilinear2d.vec
  - upsample_bilinear2d_backward
  - upsample_bilinear2d_backward.grad_input
@@ -923,7 +952,8 @@ supported:
  - xlogy.Tensor
  - xlogy_.Scalar_Other
  - xlogy_.Tensor
- - zero_
+ - func: zero_
+   op_api: True
  - zeros
  - zeros.names
  - zeros.out
