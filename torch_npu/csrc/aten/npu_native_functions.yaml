@@ -234,9 +234,9 @@ supported:
  - blackman_window
  - blackman_window.periodic
  - func: bmm
-   op_api: True
+   op_api: False
  - func: bmm.out
-   op_api: True
+   op_api: False
  - cat
  - cat.names
  - cat.names_out
@@ -279,7 +279,7 @@ supported:
  - conv_transpose2d.input
  - conv_transpose3d.input
  - func: convolution_backward
-   op_api: True
+   op_api: False
  - convolution_backward_overrideable
  - convolution_overrideable
  - count_nonzero
@@ -644,9 +644,9 @@ supported:
  - mish_
  - mish_backward
  - func: mm
-   op_api: True
+   op_api: False
  - func: mm.out
-   op_api: True
+   op_api: False
  - mse_loss
  - mse_loss.out
  - mse_loss_backward
@@ -895,17 +895,17 @@ supported:
  - softshrink_backward
  - softshrink_backward.grad_input
  - func: sort
-   op_api: True
+   op_api: False
  - func: sort.stable
-   op_api: True
+   op_api: False
  - func: sort.dimname
-   op_api: True
+   op_api: False
  - func: sort.dimname_values
-   op_api: True
+   op_api: False
  - func: sort.values
-   op_api: True
+   op_api: False
  - func: sort.values_stable
-   op_api: True
+   op_api: False
  - func: sqrt
    op_api: True
  - func: sqrt.out
@@ -932,15 +932,15 @@ supported:
  - sub_.Scalar
  - sub_.Tensor
  - func: sum
-   op_api: True
+   op_api: False
  - func: sum.DimnameList_out
-   op_api: True
+   op_api: False
  - func: sum.IntList_out
-   op_api: True
+   op_api: False
  - func: sum.dim_DimnameList
-   op_api: True
+   op_api: False
  - func: sum.dim_IntList
-   op_api: True
+   op_api: False
  - take
  - take.out
  - tan
@@ -962,9 +962,9 @@ supported:
  - to.dtype_layout
  - to.other
  - func: topk
-   op_api: True
+   op_api: False
  - func: topk.values
-   op_api: True
+   op_api: False
  - triangular_solve.X
  - tril
  - tril.out
