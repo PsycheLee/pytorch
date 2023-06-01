@@ -11,15 +11,18 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+
+
 import torch
 import numpy as np
-import torch_npu
 
+import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 
 
 class TestIndexPut(TestCase):
+
     def cpu_op_exec(self, input1, indices, value):
         output = input1.index_put(indices, value)
         output = output.numpy()
@@ -169,6 +172,15 @@ class TestIndexPut(TestCase):
         input_data_npu.index_put_(index_npu, input2_npu)
         npu_res = input_data_npu.cpu().numpy()
         self.assertRtolEqual(cpu_res, npu_res)
+
+    def test_index_put_check_broadcast(self):
+        input1 = torch.randn(4).npu()
+        values = torch.tensor([1, 2, 3]).npu()
+        indices = torch.tensor([1, 1, 1, 1]).npu()
+        def index_put(input1, values, indices):
+            input1[indices] = values
+        self.assertRaisesRegex(Exception, 'shape mismatch', index_put, input1, values, indices)
+
 
 if __name__ == "__main__":
     run_tests()
