@@ -54,7 +54,7 @@ at::Tensor& NPUNativeOpApiFunctions::addcdiv_(
     const at::Tensor& tensor1,
     const at::Tensor& tensor2,
     const at::Scalar& value) {
-  DO_COMPATIBILITY(aclnnAddcdiv, NPUNativeFunctions::addcdiv_(self, tensor1, tensor2, value));
+  DO_COMPATIBILITY(aclnnInplaceAddcdiv, NPUNativeFunctions::addcdiv_(self, tensor1, tensor2, value));
   EXEC_NPU_CMD(aclnnInplaceAddcdiv, self, tensor1, tensor2, value);
   return self;
 }
