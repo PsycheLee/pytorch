@@ -30,7 +30,6 @@
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
-
 typedef struct aclOpExecutor aclOpExecutor;
 typedef struct aclTensor aclTensor;
 typedef struct aclScalar aclScalar;
@@ -76,8 +75,12 @@ do {                                                                        \
   }                                                                         \
 } while(false)
 
-inline void* GetOpApiFuncAddr(const char* apiName) {
-  static auto handler = dlopen("libopapi.so", RTLD_LAZY);
+inline const char* GetOpApiLibName() {
+  return "libopapi.so";
+}
+
+inline void *GetOpApiFuncAddr(const char *apiName) {
+  static auto handler = dlopen(GetOpApiLibName(), RTLD_LAZY);
   if (handler == nullptr) {
     return nullptr;
   }
@@ -276,63 +279,40 @@ auto call(Function f, Tuple t) {
   return call(f, t, std::make_index_sequence<size>{});
 }
 
-template <typename Tuple, size_t... I>
-auto ConvertToOpApiFunc(const Tuple& params, void* opApiAddr, std::index_sequence<I...>) {
+template<typename Tuple, size_t... I>
+auto ConvertToOpApiFunc(const Tuple &params, void *opApiAddr, std::index_sequence<I...>) {
   typedef aclnnStatus(*OpApiFunc)(typename std::decay<decltype(std::get<I>(params))>::type...);
   auto func = reinterpret_cast<OpApiFunc>(opApiAddr);
   return func;
 }
 
-template <typename Tuple>
-auto ConvertToOpApiFunc(const Tuple& params, void* opApiAddr) {
+template<typename Tuple>
+auto ConvertToOpApiFunc(const Tuple &params, void *opApiAddr) {
   static constexpr auto size = std::tuple_size<Tuple>::value;
   return ConvertToOpApiFunc(params, opApiAddr, std::make_index_sequence<size>{});
 }
+
+#define DO_COMPATIBILITY(aclnn_api, originCallExpression)                                                    \
+  do {                                                                                                       \
+    static auto getWorkspaceSizeFuncAddr = GetOpApiFuncAddr(#aclnn_api "GetWorkspaceSize");                  \
+    static auto opApiFuncAddr = GetOpApiFuncAddr(#aclnn_api);                                                \
+    if (opApiFuncAddr == nullptr || opApiFuncAddr == nullptr) {                                              \
+      ASCEND_LOGD("%s or %sGetWorkspaceSize not in %s, or %s not found. Will call %s",                       \
+                  #aclnn_api, #aclnn_api, GetOpApiLibName(), GetOpApiLibName(), #originCallExpression);      \
+      return originCallExpression;                                                                           \
+    }                                                                                                        \
+} while(0)
 
 /**
  * 异步调用npu执行, 无返回值.
  */
 #define EXEC_NPU_CMD(aclnn_api, ...)                                                                         \
   do {                                                                                                       \
-    TORCH_CHECK(at_npu::native::env::CheckForbidInternalFormat(), #aclnn_api ": Internal format not support,"\
-                " please set 'torch.npu.config.allow_internal_format=False'");                               \
-    auto acl_stream = c10_npu::getCurrentNPUStream().stream(false);                                          \
-    uint64_t workspace_size = 0;                                                                             \
-    uint64_t *workspace_size_addr = &workspace_size;                                                         \
-    aclOpExecutor *executor = nullptr;                                                                       \
-    aclOpExecutor **executor_addr = &executor;                                                               \
-    auto converted_params = ConvertTypes(__VA_ARGS__, workspace_size_addr, executor_addr);                   \
-    auto workspace_status = call(aclnn_api##GetWorkspaceSize, converted_params);                             \
-    TORCH_CHECK(workspace_status == 0, #aclnn_api, " Get workspace size failed, errno:", workspace_status);  \
-    void *workspace_addr = nullptr;                                                                          \
-    if (workspace_size != 0) {                                                                               \
-      auto workspace_tensor =                                                                                \
-          at::empty({static_cast<int64_t>(workspace_size)},                                                  \
-                    at::TensorOptions().device(at_npu::key::NativeDeviceType, -1).dtype(at::kByte));         \
-      workspace_addr = workspace_tensor.storage().data();                                                    \
-    }                                                                                                        \
-    auto acl_call = [converted_params, workspace_addr, workspace_size, acl_stream, executor]() -> int {      \
-      auto api_ret = aclnn_api(workspace_addr, workspace_size, executor, acl_stream);                        \
-      TORCH_CHECK(api_ret == 0, #aclnn_api, " run failed, errno:", api_ret);                                 \
-      ReleaseConvertTypes(converted_params);                                                                 \
-      return api_ret;                                                                                        \
-    };                                                                                                       \
-    at_npu::native::OpCommand cmd;                                                                           \
-    cmd.Name(#aclnn_api);                                                                                    \
-    cmd.SetCustomHandler(acl_call);                                                                          \
-    cmd.Run();                                                                                               \
-  } while (false)
-
-/**
- * 异步调用npu执行, 无返回值.
- */
-#define EXEC_OP_API(aclnn_api, origin_call_expression,...)                                                   \
-  do {                                                                                                       \
     static auto getWorkspaceSizeFuncAddr = GetOpApiFuncAddr(#aclnn_api "GetWorkspaceSize");                  \
     static auto opApiFuncAddr = GetOpApiFuncAddr(#aclnn_api);                                                \
-    if (opApiFuncAddr == nullptr || opApiFuncAddr == nullptr) {                                              \
-      return origin_call_expression;                                                                         \
-    }                                                                                                        \
+    TORCH_CHECK(opApiFuncAddr != nullptr && opApiFuncAddr != nullptr,                                        \
+                #aclnn_api, " or ", #aclnn_api "GetWorkspaceSize", " not in ", GetOpApiLibName(), ", or ",   \
+                GetOpApiLibName(), "not found.");                                                            \
     TORCH_CHECK(at_npu::native::env::CheckForbidInternalFormat(), #aclnn_api ": Internal format not support,"\
                 " please set 'torch.npu.config.allow_internal_format=False'");                               \
     auto acl_stream = c10_npu::getCurrentNPUStream().stream(false);                                          \
@@ -372,6 +352,7 @@ public:
   ConvertedParams(ConvertedParams &&other) : convertedParams_(std::move(other.convertedParams_)) {
     other.validParams_ = false;
   };
+  ConvertedParams():validParams_(false) {};
   ConvertedParams &operator=(ConvertedParams &&other) {
     if (this == &other) {
       return *this;
@@ -382,6 +363,11 @@ public:
     other.validParams_ = false;
     return *this;
   }
+
+  bool IsValid() const {
+    return validParams_;
+  }
+
   ConvertedParams(const ConvertedParams &other) = delete;
   ConvertedParams &operator=(const ConvertedParams &other) = delete;
 
@@ -399,52 +385,54 @@ public:
   auto Get() {
     return std::get<i>(convertedParams_);
   }
-
 private:
   Tuple convertedParams_;
   bool validParams_{true};
 };
 
-template<typename GetWorkspaceFunction, typename LaunchFunction, typename... Ts>
-auto ExecuteNpuCmdSync(const char *apiName, GetWorkspaceFunction getWorkspaceFunc,
-                       LaunchFunction launchFunc, Ts &...args) {
-  TORCH_CHECK(at_npu::native::env::CheckForbidInternalFormat(), apiName, ": Internal format not support,"
-                                                                         " please set 'torch.npu.config.allow_internal_format=False'");
-  auto acl_stream = c10_npu::getCurrentNPUStream().stream(false);
-  uint64_t workspace_size = 0;
-  uint64_t *workspace_size_addr = &workspace_size;
-  aclOpExecutor *executor = nullptr;
-  aclOpExecutor **executor_addr = &executor;
-  auto converted_params = ConvertTypes(args..., workspace_size_addr, executor_addr);
-  auto workspace_status = call(getWorkspaceFunc, converted_params);
-  TORCH_CHECK(workspace_status == 0, apiName, " Get workspace size failed, errno:", workspace_status);
-  void *workspace_addr = nullptr;
-  if (workspace_size != 0) {
-    auto workspace_tensor =
-        at::empty({static_cast<int64_t>(workspace_size)},
-                  at::TensorOptions().device(at_npu::key::NativeDeviceType, -1).dtype(at::kByte));
-    workspace_addr = workspace_tensor.storage().data();
-  }
-  auto acl_call =
-      [converted_params, workspace_addr, workspace_size, acl_stream, executor, launchFunc, apiName]() -> int {
-        auto api_ret = launchFunc(workspace_addr, workspace_size, executor, acl_stream);
-        TORCH_CHECK(api_ret == 0, apiName, " run failed, errno:", api_ret);
-        ReleaseConvertTypes(converted_params);
-        return api_ret;
-      };
-  at_npu::native::OpCommand cmd;
-  cmd.Name(apiName);
-  cmd.SetCustomHandler(acl_call);
-  cmd.Run();
-  cmd.Sync();
-  return ConvertedParams<decltype(converted_params)>(std::move(converted_params));
-}
-
-
 /**
- * 同步调用npu执行，返回把aten的tensor, scalar, array等转换后的参数
+ * 同步调用npu执行，返回把aten的tensor, scalar, array等转换后的参数,
  */
-#define EXEC_NPU_CMD_SYNC(aclnn_api, ...)                                                                    \
-  ExecuteNpuCmdSync(#aclnn_api, aclnn_api##GetWorkspaceSize, aclnn_api, __VA_ARGS__)
+#define EXEC_NPU_CMD_SYNC(aclnn_api, ...)                                                                   \
+  [](const char *apiName, const char *workspaceSizeApiName, auto&...args)->auto  {                          \
+    static auto getWorkspaceSizeFuncAddr = GetOpApiFuncAddr(workspaceSizeApiName);                          \
+    static auto opApiFuncAddr = GetOpApiFuncAddr(apiName);                                                  \
+    TORCH_CHECK(opApiFuncAddr != nullptr && opApiFuncAddr != nullptr,                                       \
+                #aclnn_api, " and ", #aclnn_api "GetWorkspaceSize", " not in ", GetOpApiLibName(), ", or ", \
+                GetOpApiLibName(), "not found.");                                                           \
+    TORCH_CHECK(at_npu::native::env::CheckForbidInternalFormat(),                                           \
+                apiName, ": Internal format not support,"                                                   \
+                         " please set 'torch.npu.config.allow_internal_format=False'");                     \
+    auto acl_stream = c10_npu::getCurrentNPUStream().stream(false);                                         \
+    uint64_t workspace_size = 0;                                                                            \
+    uint64_t *workspace_size_addr = &workspace_size;                                                        \
+    aclOpExecutor *executor = nullptr;                                                                      \
+    aclOpExecutor **executor_addr = &executor;                                                              \
+    auto converted_params = ConvertTypes(args..., workspace_size_addr, executor_addr);                      \
+    static auto getWorkspaceSizeFunc = ConvertToOpApiFunc(converted_params, getWorkspaceSizeFuncAddr);      \
+    auto workspace_status = call(getWorkspaceSizeFunc, converted_params);                                   \
+    TORCH_CHECK(workspace_status == 0, apiName, " Get workspace size failed, errno:", workspace_status);    \
+    void *workspace_addr = nullptr;                                                                         \
+    if (workspace_size != 0) {                                                                              \
+      auto workspace_tensor =                                                                               \
+          at::empty({static_cast<int64_t>(workspace_size)},                                                 \
+                    at::TensorOptions().device(at_npu::key::NativeDeviceType, -1).dtype(at::kByte));        \
+      workspace_addr = workspace_tensor.storage().data();                                                   \
+    }                                                                                                       \
+    auto acl_call =                                                                                         \
+        [converted_params, workspace_addr, workspace_size, acl_stream, executor, apiName]() -> int {        \
+          typedef aclnnStatus(*OpApiFunc)(void *, uint64_t, aclOpExecutor *, const aclrtStream);            \
+          OpApiFunc opApiFunc = reinterpret_cast<OpApiFunc>(opApiFuncAddr);                                 \
+          auto api_ret = opApiFunc(workspace_addr, workspace_size, executor, acl_stream);                   \
+          TORCH_CHECK(api_ret == 0, apiName, " run failed, errno:", api_ret);                               \
+          return api_ret;                                                                                   \
+        };                                                                                                  \
+    at_npu::native::OpCommand cmd;                                                                          \
+    cmd.Name(apiName);                                                                                      \
+    cmd.SetCustomHandler(acl_call);                                                                         \
+    cmd.Run();                                                                                              \
+    cmd.Sync();                                                                                             \
+    return ConvertedParams<decltype(converted_params)>(std::move(converted_params));                        \
+  }(#aclnn_api, #aclnn_api "GetWorkspaceSize", __VA_ARGS__)
 
 #endif //  TORCHNPU_TORCH_NPU_CSRC_ATEN_OPS_OP_API_PTA_COMMON_H_
