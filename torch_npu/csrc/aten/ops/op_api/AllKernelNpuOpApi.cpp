@@ -84,10 +84,10 @@ at::Tensor NPUNativeOpApiFunctions::all(const at::Tensor& self) {
   // construct the output tensor of the NPU
   at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
 
-if (self.numel() == 0) {
-  result.fill_(true);
-  return result;
-}
+  if (self.numel() == 0) {
+    result.fill_(true);
+    return result;
+  }
   at::IntArrayRef dimList(CalcuOpUtil::GetDimlistForTensor(self));
   bool keepdim = false;
   // calculate the output result of the NPU

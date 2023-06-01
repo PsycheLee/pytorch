@@ -72,7 +72,7 @@ at::Tensor NPUNativeOpApiFunctions::arange(
     c10::optional<at::Layout> layout_opt,
     c10::optional<at::Device> device_opt,
     c10::optional<bool> pin_memory_opt) {
-  DO_COMPATIBILITY(aclnnArange, NPUNativeFunctions::arange(start, end, step, dtype_out, layout_out, device_opt, pin_memory_opt));
+  DO_COMPATIBILITY(aclnnArange, NPUNativeFunctions::arange(start, end, step, dtype_opt, layout_opt, device_opt, pin_memory_opt));
   c10::TensorOptions option = c10::TensorOptions().dtype(dtype_opt)
                                           .device(device_opt)
                                           .layout(layout_opt)
