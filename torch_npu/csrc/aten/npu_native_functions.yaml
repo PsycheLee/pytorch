@@ -174,9 +174,9 @@ supported:
  - atanh.out
  - atanh_
  - func: avg_pool2d
-   op_api: True
+   op_api: False
  - func: avg_pool2d.out
-   op_api: True
+   op_api: False
  - avg_pool2d_backward
  - avg_pool2d_backward.grad_input
  - avg_pool3d
