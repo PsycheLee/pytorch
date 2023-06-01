@@ -297,7 +297,7 @@ auto ConvertToOpApiFunc(const Tuple &params, void *opApiAddr) {
     static auto getWorkspaceSizeFuncAddr = GetOpApiFuncAddr(#aclnn_api "GetWorkspaceSize");                  \
     static auto opApiFuncAddr = GetOpApiFuncAddr(#aclnn_api);                                                \
     if (opApiFuncAddr == nullptr || opApiFuncAddr == nullptr) {                                              \
-      ASCEND_LOGD("%s or %sGetWorkspaceSize not in %s, or %s not found. Will call %s",                       \
+      ASCEND_LOGW("%s or %sGetWorkspaceSize not in %s, or %s not found. Will call %s",                       \
                   #aclnn_api, #aclnn_api, GetOpApiLibName(), GetOpApiLibName(), #originCallExpression);      \
       return originCallExpression;                                                                           \
     }                                                                                                        \
@@ -352,7 +352,6 @@ public:
   ConvertedParams(ConvertedParams &&other) : convertedParams_(std::move(other.convertedParams_)) {
     other.validParams_ = false;
   };
-  ConvertedParams():validParams_(false) {};
   ConvertedParams &operator=(ConvertedParams &&other) {
     if (this == &other) {
       return *this;
@@ -364,10 +363,7 @@ public:
     return *this;
   }
 
-  bool IsValid() const {
-    return validParams_;
-  }
-
+  ConvertedParams() = delete;
   ConvertedParams(const ConvertedParams &other) = delete;
   ConvertedParams &operator=(const ConvertedParams &other) = delete;
 
