@@ -18,6 +18,7 @@
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -28,6 +29,7 @@ at::Tensor& NPUNativeOpApiFunctions::addcdiv_out(
     const at::Tensor& tensor2,
     const at::Scalar& value,
     at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnAddcdiv, NPUNativeFunctions::addcdiv_out(self, tensor1, tensor2, value, result));
   EXEC_NPU_CMD(aclnnAddcdiv, self, tensor1, tensor2, value, result);
   return result;
 }
@@ -37,6 +39,7 @@ at::Tensor NPUNativeOpApiFunctions::addcdiv(
     const at::Tensor& tensor1,
     const at::Tensor& tensor2,
     const at::Scalar& value) {
+  DO_COMPATIBILITY(aclnnAddcdiv, NPUNativeFunctions::addcdiv(self, tensor1, tensor2, value));
   auto divOutputSize = broadcast_ops_npu_output_size(tensor1, tensor2);
   auto outputSize = broadcast_ops_npu_output_size(self.sizes(), divOutputSize);
 
@@ -51,6 +54,7 @@ at::Tensor& NPUNativeOpApiFunctions::addcdiv_(
     const at::Tensor& tensor1,
     const at::Tensor& tensor2,
     const at::Scalar& value) {
+  DO_COMPATIBILITY(aclnnInplaceAddcdiv, NPUNativeFunctions::addcdiv_(self, tensor1, tensor2, value));
   EXEC_NPU_CMD(aclnnInplaceAddcdiv, self, tensor1, tensor2, value);
   return self;
 }

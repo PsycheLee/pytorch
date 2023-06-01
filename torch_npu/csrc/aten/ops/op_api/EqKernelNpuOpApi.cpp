@@ -19,12 +19,14 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
 
     at::Tensor &NPUNativeOpApiFunctions::eq_out(const at::Tensor &self, const at::Tensor &other, at::Tensor &result)
     {
+      DO_COMPATIBILITY(aclnnEqTensor, NPUNativeFunctions::eq_out(self, other, result));
       auto outputSize = broadcast_ops_npu_output_size(self, other);
       OpPreparation::CheckOut(
           {self, other},
@@ -38,6 +40,7 @@ namespace native {
 
     at::Tensor NPUNativeOpApiFunctions::eq(const at::Tensor &self, const at::Tensor &other)
     {
+      DO_COMPATIBILITY(aclnnEqTensor, NPUNativeFunctions::eq(self, other));
       at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
       at::Tensor formatCastOfOther = OpPreparation::CastBackToOriFormat(other);
 
@@ -63,6 +66,7 @@ namespace native {
 
     at::Tensor NPUNativeOpApiFunctions::eq(const at::Tensor &self, const at::Scalar& other)
     {
+      DO_COMPATIBILITY(aclnnEqScalar, NPUNativeFunctions::eq(self, other));
       at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
 
       // calculate the output size
@@ -81,6 +85,7 @@ namespace native {
 
     at::Tensor &NPUNativeOpApiFunctions::eq_out(const at::Tensor &self, const at::Scalar& other, at::Tensor &result)
     {
+      DO_COMPATIBILITY(aclnnEqScalar, NPUNativeFunctions::eq_out(self, other, result));
       OpPreparation::CheckOut(
           {self},
           result,

@@ -19,6 +19,7 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu
 {
@@ -26,6 +27,7 @@ namespace at_npu
   {
     at::Tensor &NPUNativeOpApiFunctions::gt_out(const at::Tensor &self, const at::Scalar& other, at::Tensor &result)
     {
+      DO_COMPATIBILITY(aclnnGtScalar, NPUNativeFunctions::gt_out(self, other, result));
       at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
       auto outputSize = formatCastOfSelf.sizes();
       OpPreparation::CheckOut(
@@ -41,6 +43,7 @@ namespace at_npu
 
     at::Tensor NPUNativeOpApiFunctions::gt(const at::Tensor &self, const at::Scalar& other)
     {
+      DO_COMPATIBILITY(aclnnGtScalar, NPUNativeFunctions::gt(self, other));
       at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
       // calculate the output size
       auto outputSize = input_same_output_size(formatCastOfSelf);
@@ -58,6 +61,7 @@ namespace at_npu
 
     at::Tensor &NPUNativeOpApiFunctions::gt_out(const at::Tensor &self, const at::Tensor &other, at::Tensor &result)
     {
+      DO_COMPATIBILITY(aclnnGtTensor, NPUNativeFunctions::gt_out(self, other, result));
       at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
       at::Tensor formatCastOfOther = OpPreparation::CastBackToOriFormat(other);
       auto outputSize = broadcast_ops_npu_output_size(formatCastOfSelf, formatCastOfOther);
@@ -75,6 +79,7 @@ namespace at_npu
 
     at::Tensor NPUNativeOpApiFunctions::gt(const at::Tensor &self, const at::Tensor &other)
     {
+      DO_COMPATIBILITY(aclnnGtTensor, NPUNativeFunctions::gt(self, other));
       at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
       at::Tensor formatCastOfOther = OpPreparation::CastBackToOriFormat(other);
       // calculate the output size

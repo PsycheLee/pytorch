@@ -21,12 +21,14 @@
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
 
 at::Tensor& NPUNativeOpApiFunctions::cumsum_out(const at::Tensor& self, int64_t dim,
                                                 c10::optional<at::ScalarType> dtype, at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnCumsum, NPUNativeFunctions::cumsum_out(self, dim, dtype, result));
   OpPreparation::CheckOut({self}, result, CalcuOpUtil::GetTensorNpuFormat(result),
                           result.scalar_type(), self.sizes());
 
@@ -44,11 +46,13 @@ at::Tensor& NPUNativeOpApiFunctions::cumsum_out(const at::Tensor& self, int64_t 
 
 at::Tensor& NPUNativeOpApiFunctions::cumsum_out(const at::Tensor& self, at::Dimname dim,
                                                 c10::optional<at::ScalarType> dtype, at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnCumsum, NPUNativeFunctions::cumsum_out(self, dim, dtype, result));
   return NPUNativeOpApiFunctions::cumsum_out(self, dimname_to_position(self, dim), dtype, result);
 }
 
 at::Tensor NPUNativeOpApiFunctions::cumsum(const at::Tensor& self, int64_t dim,
                                             c10::optional<at::ScalarType> dtype) {
+  DO_COMPATIBILITY(aclnnCumsum, NPUNativeFunctions::cumsum(self, dim, dtype));
   at::Tensor result = OpPreparation::ApplyTensor(self);
 
   NPUNativeOpApiFunctions::cumsum_out(self, dim, dtype, result);

@@ -18,11 +18,13 @@
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
   namespace native {
 
     at::Tensor& NPUNativeOpApiFunctions::ge_out(const at::Tensor& self, const at::Scalar& other, at::Tensor& result) {
+      DO_COMPATIBILITY(aclnnGeScalar, NPUNativeFunctions::ge_out(self, other, result));
       at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
       auto outputSize = formatCastOfSelf.sizes(); 
       OpPreparation::CheckOut(
@@ -37,6 +39,7 @@ namespace at_npu {
     }
 
     at::Tensor NPUNativeOpApiFunctions::ge(const at::Tensor& self, const at::Scalar& other) {
+      DO_COMPATIBILITY(aclnnGeScalar, NPUNativeFunctions::ge(self, other));
       at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
       at::Tensor result = OpPreparation::ApplyTensorWithFormat(
           formatCastOfSelf.sizes(),

@@ -16,6 +16,7 @@
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
 
@@ -27,7 +28,7 @@ at::Tensor& NPUNativeOpApiFunctions::embedding_renorm_(
     const at::Tensor& indices,
     double max_norm,
     double norm_type) {
-
+  DO_COMPATIBILITY(aclnnEmbeddingRenorm, NPUNativeFunctions::embedding_renorm_(self, indices, max_norm, norm_type));
   auto self_arg = at::TensorArg(self, "self", 1);
   auto indices_arg = at::TensorArg(indices, "indices", 2);
   at::checkDim("embedding_renorm_", self_arg, 2);
