@@ -51,8 +51,8 @@ at::Tensor &NPUNativeOpApiFunctions::sub_out(
     const at::Tensor &other,
     const at::Scalar &alpha,
     at::Tensor &result) {
-  DO_COMPATILIBLITY(aclnnSub, NPUNativeFunctions::sub(self, other, alpha));
-  DO_COMPATILIBLITY(aclnnSubs, NPUNativeFunctions::sub(self, other, alpha));
+  DO_COMPATILIBLITY(aclnnSub, NPUNativeFunctions::sub_out(self, other, alpha, result));
+  DO_COMPATILIBLITY(aclnnSubs, NPUNativeFunctions::sub_out(self, other, alpha, result));
   bool isSelfWrapped = CalcuOpUtil::IsScalarWrappedToTensor(self);
   at::Tensor outputTensor = isSelfWrapped ? other : self;
   auto outputSize = broadcast_ops_npu_output_size(self, other);
