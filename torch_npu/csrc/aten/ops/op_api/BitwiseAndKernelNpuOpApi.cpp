@@ -24,12 +24,14 @@
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
 
 
 at::Tensor & NPUNativeOpApiFunctions::bitwise_and_out(const at::Tensor & self, const at::Scalar& other, at::Tensor & result) {
+  DO_COMPATIBILITY(aclnnBitwiseAndTensorOut, NPUNativeFunctions::bitwise_and_out(self, other, result));
   OpPreparation::CheckOut(
       {self},
       result,
@@ -44,6 +46,7 @@ at::Tensor & NPUNativeOpApiFunctions::bitwise_and_out(const at::Tensor & self, c
 }
 
 at::Tensor & NPUNativeOpApiFunctions::bitwise_and_out(const at::Tensor & self, const at::Tensor & other, at::Tensor & result) {
+  DO_COMPATIBILITY(aclnnBitwiseAndTensorOut, NPUNativeFunctions::bitwise_and_out(self, other, result));
   bool isSelfWrapped = CalcuOpUtil::IsScalarWrappedToTensor(self);
 
   at::Tensor ref_tensor;
@@ -68,6 +71,7 @@ at::Tensor & NPUNativeOpApiFunctions::bitwise_and_out(const at::Tensor & self, c
 }
 
 at::Tensor NPUNativeOpApiFunctions::bitwise_and(const at::Tensor& self, const at::Tensor& other) {
+  DO_COMPATIBILITY(aclnnBitwiseAndTensorOut, NPUNativeFunctions::bitwise_and(self, other));
   // calculate the output size
   bool isSelfWrapped = CalcuOpUtil::IsScalarWrappedToTensor(self);
 
@@ -93,6 +97,7 @@ at::Tensor NPUNativeOpApiFunctions::bitwise_and(const at::Tensor& self, const at
 }
 
 at::Tensor NPUNativeOpApiFunctions::bitwise_and(const at::Tensor& self, const at::Scalar& other) {
+  DO_COMPATIBILITY(aclnnBitwiseAndTensorOut, NPUNativeFunctions::bitwise_and(self, other));
   // calculate the output size
   auto outputSize = input_same_output_size(self);
 
@@ -108,11 +113,13 @@ at::Tensor NPUNativeOpApiFunctions::bitwise_and(const at::Tensor& self, const at
 }
 
 at::Tensor& NPUNativeOpApiFunctions::bitwise_and_(at::Tensor& self, const at::Tensor& other) {
+  DO_COMPATIBILITY(aclnnInplaceBitwiseAndTensorOut, NPUNativeFunctions::bitwise_and_(self, other));
   EXEC_NPU_CMD(aclnnInplaceBitwiseAndTensorOut, self, other);
   return self;
 }
 
 at::Tensor& NPUNativeOpApiFunctions::bitwise_and_(at::Tensor& self, const at::Scalar& other) {
+  DO_COMPATIBILITY(aclnnInplaceBitwiseAndTensorOut, NPUNativeFunctions::bitwise_and_(self, other));
   auto other_tensor = CalcuOpUtil::CopyScalarToDevice(other, self.scalar_type());
   EXEC_NPU_CMD(aclnnInplaceBitwiseAndTensorOut, self, other_tensor);
   return self;

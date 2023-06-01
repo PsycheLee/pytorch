@@ -18,6 +18,7 @@
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -28,6 +29,7 @@ at::Tensor& NPUNativeOpApiFunctions::addcmul_out(
     const at::Tensor& tensor2,
     const at::Scalar& value,
     at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnAddcmul, NPUNativeFunctions::addcmul_out(self, tensor1, tensor2, value, result));
   EXEC_NPU_CMD(aclnnAddcmul, self, tensor1, tensor2, value, result);
   return result;
 }
@@ -37,6 +39,7 @@ at::Tensor NPUNativeOpApiFunctions::addcmul(
     const at::Tensor& tensor1,
     const at::Tensor& tensor2,
     const at::Scalar& value) {
+  DO_COMPATIBILITY(aclnnAddcmul, NPUNativeFunctions::addcmul(self, tensor1, tensor2, value));
   auto mulOutputSize = broadcast_ops_npu_output_size(tensor1, tensor2);
   auto outputSize = broadcast_ops_npu_output_size(self.sizes(), mulOutputSize);
 
@@ -51,6 +54,7 @@ at::Tensor& NPUNativeOpApiFunctions::addcmul_(
     const at::Tensor& tensor1,
     const at::Tensor& tensor2,
     const at::Scalar& value) {
+  DO_COMPATIBILITY(aclnnInplaceAddcmul, NPUNativeFunctions::addcmul_(self, tensor1, tensor2, value));
   EXEC_NPU_CMD(aclnnInplaceAddcmul, self, tensor1, tensor2, value);
   return self;
 }
