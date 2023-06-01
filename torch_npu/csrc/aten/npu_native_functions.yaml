@@ -43,6 +43,7 @@ supported:
  - _conv_depthwise2d_backward
  - func: convolution
    op_api: True
+ - _convolution
  - _ctc_loss
  - _ctc_loss_backward
  - _cummax_helper
