@@ -26,6 +26,7 @@ namespace at_npu
 
     at::Tensor &NPUNativeOpApiFunctions::zero_(at::Tensor &self)
     {
+      DO_COMPATILIBLITY(aclnnInplaceZero, NPUNativeFunctions::zero_(self));
       EXEC_NPU_CMD(aclnnInplaceZero, self);
       return self;
     }

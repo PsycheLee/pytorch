@@ -51,6 +51,8 @@ at::Tensor &NPUNativeOpApiFunctions::sub_out(
     const at::Tensor &other,
     const at::Scalar &alpha,
     at::Tensor &result) {
+  DO_COMPATILIBLITY(aclnnSub, NPUNativeFunctions::sub(self, other, alpha));
+  DO_COMPATILIBLITY(aclnnSubs, NPUNativeFunctions::sub(self, other, alpha));
   bool isSelfWrapped = CalcuOpUtil::IsScalarWrappedToTensor(self);
   at::Tensor outputTensor = isSelfWrapped ? other : self;
   auto outputSize = broadcast_ops_npu_output_size(self, other);
@@ -68,6 +70,8 @@ at::Tensor &NPUNativeOpApiFunctions::sub_out(
 }
 
 at::Tensor NPUNativeOpApiFunctions::sub(const at::Tensor &self, const at::Tensor &other, const at::Scalar &alpha) {
+  DO_COMPATILIBLITY(aclnnSub, NPUNativeFunctions::sub(self, other, alpha));
+  DO_COMPATILIBLITY(aclnnSubs, NPUNativeFunctions::sub(self, other, alpha));
   auto outSize = broadcast_ops_npu_output_size(self, other);
   at::ScalarType resultType = at::native::result_type(self, other);
   at::Tensor selfConverted = self_tensor_to_device(self, resultType);
@@ -78,6 +82,7 @@ at::Tensor NPUNativeOpApiFunctions::sub(const at::Tensor &self, const at::Tensor
 }
 
 at::Tensor NPUNativeOpApiFunctions::sub(const at::Tensor &self, const at::Scalar &other, const at::Scalar &alpha) {
+  DO_COMPATILIBLITY(aclnnSubs, NPUNativeFunctions::sub(self, other, alpha));
   auto outSize = input_same_output_size(self);
   auto result = OpPreparation::ApplyTensorWithFormat(outSize, self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
   EXEC_NPU_CMD(aclnnSubs, self, other, alpha, result);

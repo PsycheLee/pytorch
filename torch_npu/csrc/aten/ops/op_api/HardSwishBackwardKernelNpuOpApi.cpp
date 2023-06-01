@@ -24,6 +24,7 @@ namespace at_npu {
 namespace native {
 
 at::Tensor NPUNativeOpApiFunctions::hardswish_backward(const at::Tensor& gradOutput, const at::Tensor& self) {
+  DO_COMPATILIBLITY(aclnnHardswishBackward, NPUNativeFunctions::hardswish_backward(gradOutput, self));
   auto result = OpPreparation::ApplyTensorWithFormat(self.sizes(), self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
   EXEC_NPU_CMD(aclnnHardswishBackward, gradOutput, self, result);
   return result;

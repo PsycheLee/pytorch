@@ -23,6 +23,7 @@ namespace at_npu {
 namespace native {
 
 at::Tensor& NPUNativeOpApiFunctions::uniform_(at::Tensor& self, double from, double to, c10::optional<at::Generator> gen_) {
+  DO_COMPATILIBLITY(aclnnInplaceUniform, NPUNativeFunctions::uniform_(self, from, to, largest, gen_));
   auto gen = at::get_generator_or_default<NPUGeneratorImpl>(gen_, at_npu::detail::getDefaultNPUGenerator());
   auto pair = gen->philox_engine_inputs(10);
   int64_t seed = pair.first;
