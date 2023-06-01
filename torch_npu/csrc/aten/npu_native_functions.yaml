@@ -94,8 +94,10 @@ supported:
  - acosh.out
  - acosh_
  - adaptive_avg_pool1d
- - adaptive_avg_pool2d
- - adaptive_avg_pool2d.out
+ - func: adaptive_avg_pool2d
+   op_api: True
+ - func: adaptive_avg_pool2d.out
+   op_api: True
  - adaptive_avg_pool3d
  - adaptive_avg_pool3d.out
  - adaptive_avg_pool3d_backward.grad_input
