@@ -27,7 +27,7 @@ at::Tensor& NPUNativeOpApiFunctions::index_select_out(const at::Tensor& self,
                                                       int64_t dim, 
                                                       const at::Tensor& index,
                                                       at::Tensor& result) {
-  DO_COMPATIBILITY(aclnnIndexSelect, NPUNativeFunctions::index_select_out(input, dim, index, result));
+  DO_COMPATIBILITY(aclnnIndexSelect, NPUNativeFunctions::index_select_out(self, dim, index, result));
   at::Tensor indexTmp(index);
   if (indexTmp.ndimension() == 0) {
     indexTmp = index.unsqueeze(0);
@@ -63,7 +63,7 @@ at::Tensor& NPUNativeOpApiFunctions::index_select_out(const at::Tensor& self,
 at::Tensor NPUNativeOpApiFunctions::index_select(const at::Tensor& self,
                                                  int64_t dim, 
                                                  const at::Tensor& index) {
-  DO_COMPATIBILITY(aclnnIndexSelect, NPUNativeFunctions::index_select(input, dim, index));
+  DO_COMPATIBILITY(aclnnIndexSelect, NPUNativeFunctions::index_select(self, dim, index));
   at::Tensor indexTmp(index);
   if (indexTmp.ndimension() == 0) {
     indexTmp = index.unsqueeze(0);

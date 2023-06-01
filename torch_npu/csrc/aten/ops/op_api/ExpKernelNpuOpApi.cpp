@@ -36,7 +36,7 @@ at::Tensor& NPUNativeOpApiFunctions::exp_out(const at::Tensor& self, at::Tensor&
 }
 
 at::Tensor& NPUNativeOpApiFunctions::exp_(at::Tensor& self) {
-  DO_COMPATIBILITY(aclnnExp, NPUNativeFunctions::exp_(self));
+  DO_COMPATIBILITY(aclnnInplaceExp, NPUNativeFunctions::exp_(self));
   EXEC_NPU_CMD(aclnnInplaceExp, self);
   return self;
 }
