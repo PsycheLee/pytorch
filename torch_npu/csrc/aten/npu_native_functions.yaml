@@ -345,7 +345,8 @@ supported:
    op_api: True
  - eq_.Scalar
  - eq_.Tensor
- - equal
+ - func: equal
+   op_api: True
  - erf
  - erf.out
  - erf_
