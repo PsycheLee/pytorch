@@ -144,9 +144,6 @@ at::Tensor NPUNativeFunctions::empty(
   }
   auto memory_format =
       memory_format_opt.value_or(c10::MemoryFormat::Contiguous);
-  TORCH_CHECK(
-      memory_format == c10::MemoryFormat::Contiguous,
-      "Only c10::MemoryFormat::Contiguous is supported for creating a npu tensor");
   tensor.unsafeGetTensorImpl()->empty_tensor_restride(memory_format);
   StorageDescHelper::SetDesc(tensor, unsymbolic_size, tensor.strides());
 
