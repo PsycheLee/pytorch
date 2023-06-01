@@ -35,7 +35,8 @@ supported:
  - _batch_norm_impl_index_backward
  - func: _cat
    op_api: True
- - _cat.out
+ - func: _cat.out
+   op_api: True
  - _cdist_backward
  - _cdist_forward
  - _conv_depthwise2d
@@ -237,10 +238,14 @@ supported:
    op_api: False
  - func: bmm.out
    op_api: False
- - cat
- - cat.names
- - cat.names_out
- - cat.out
+ - func: cat
+   op_api: True
+ - func: cat.names
+   op_api: True
+ - func: cat.names_out
+   op_api: True
+ - func: cat.out
+   op_api: True
  - cdist
  - ceil
  - func: ceil.out
