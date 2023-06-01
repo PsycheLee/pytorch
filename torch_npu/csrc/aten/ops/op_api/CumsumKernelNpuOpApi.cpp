@@ -17,7 +17,6 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
-#include <third_party/acl/inc/acl/op_api/aclnn_op.h>
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
@@ -37,7 +36,7 @@ at::Tensor& NPUNativeOpApiFunctions::cumsum_out(const at::Tensor& self, int64_t 
     dtypeNew = CalcuOpUtil::ConvertToAclDataType(dtype.value());
   }
 
-  EXEC_NPU_CMD(aclnnCumsum, self, dim, dtypeNew, result);
+  EXEC_OP_API(aclnnCumsum, NPUNativeFunctions::cumsum_out(self, dim, dtypeNew, result), self, dim, dtypeNew, result);
   at::namedinference::propagate_names(result, self);
   return result;
 }
