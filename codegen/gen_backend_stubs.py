@@ -365,8 +365,36 @@ def gen_dispatcher_registrations(
         """\
 TORCH_LIBRARY_IMPL(aten, $dispatch_key, m) {
 $dispatch_registrations_body
+};
+
+$dispatch_private_use_one
+"""
+    )
+    dispatch_forward = CodeTemplate(
+        """\
+TORCH_LIBRARY_IMPL(aten, PrivateUse1, m) {
+$dispatch_registrations_body
 };"""
     )
+    dispatch_forward_set = ''
+    if str(dispatch_key_name) == 'AutogradPrivateUse1':
+        dispatch_forward_set = dispatch_forward.substitute(
+            dispatch_registrations_body=list(
+                concatMap(
+                    register_dispatch_key_func(
+                        backend_index,
+                        Target.REGISTRATION,
+                        selector,
+                        rocm=False,
+                        symint=True,
+                        class_method_name=f"{class_name}",
+                        skip_dispatcher_op_registration=False,
+                    ),
+                    grouped_native_functions,
+                )
+            ),
+        )
+        
     static_init_dispatch_registrations = static_template.substitute(
         dispatch_key=dispatch_key_name,
         dispatch_registrations_body=list(
@@ -383,6 +411,7 @@ $dispatch_registrations_body
                 grouped_native_functions,
             )
         ),
+        dispatch_private_use_one = dispatch_forward_set,
     )
     fm.write_with_template(f'Register{dispatch_key}.cpp', 'RegisterDispatchKey.cpp', lambda: {
         'extra_cuda_headers': '',
