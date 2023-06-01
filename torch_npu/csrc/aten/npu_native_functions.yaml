@@ -84,7 +84,8 @@ supported:
  - _symeig_helper
  - _unique2
  - _reshape_alias
- - abs
+ - func: abs
+   op_api: True
  - func: abs.out
    op_api: True
  - abs_
@@ -140,8 +141,10 @@ supported:
  - addr_
  - affine_grid_generator
  - affine_grid_generator_backward
- - all
- - all.dim
+ - func: all
+   op_api: True
+ - func: all.dim
+   op_api: True
  - func: all.out
    op_api: True
  - amax
@@ -151,12 +154,16 @@ supported:
  - any
  - any.dim
  - any.out
- - arange
- - arange.out
- - arange.start
+ - func: arange
+   op_api: True
+ - func: arange.out
+   op_api: True
+ - func: arange.start
+   op_api: True
  - func: arange.start_out
    op_api: True
- - arange.start_step
+ - func: arange.start_step
+   op_api: True
  - argsort
  - argsort.dimname
  - as_strided
@@ -200,10 +207,14 @@ supported:
  - batch_norm_gather_stats_with_counts
  - batch_norm_reduce
  - batch_norm_stats
- - bernoulli
- - bernoulli.out
- - bernoulli.p
- - bernoulli_.Tensor
+ - func: bernoulli
+   op_api: True
+ - func: bernoulli.out
+   op_api: True
+ - func: bernoulli.p
+   op_api: True
+ - func: bernoulli_.Tensor
+   op_api: True
  - func: bernoulli_.float
    op_api: True
  - func: binary_cross_entropy
@@ -216,11 +227,13 @@ supported:
  - bincount
  - bitwise_and.Scalar
  - bitwise_and.Scalar_out
- - bitwise_and.Tensor
+ - func: bitwise_and.Tensor
+   op_api: True
  - func: bitwise_and.Tensor_out
    op_api: True
  - bitwise_and_.Scalar
- - bitwise_and_.Tensor
+ - func: bitwise_and_.Tensor
+   op_api: True
  - bitwise_not
  - bitwise_not.out
  - bitwise_not_
@@ -249,24 +262,29 @@ supported:
  - func: cat.out
    op_api: True
  - cdist
- - ceil
+ - func: ceil
+   op_api: True
  - func: ceil.out
    op_api: True
  - ceil_
  - channel_shuffle
- - clamp
+ - func: clamp
+   op_api: True
  - func: clamp.out
    op_api: True
  - clamp_
  - clamp_max
  - clamp_max.out
  - clamp_max_
- - clamp_min
+ - func: clamp_min
+   op_api: True
  - func: clamp_min.out
    op_api: True
  - clamp_min_
- - clamp.Tensor
- - clamp.Tensor_out
+ - func: clamp.Tensor
+   op_api: True
+ - func: clamp.Tensor_out
+   op_api: True
  - clamp_.Tensor
  - clamp_max.Tensor
  - clamp_max.Tensor_out
@@ -317,8 +335,10 @@ supported:
  - diag.out
  - div.Scalar
  - div.Scalar_mode
- - div.Tensor
- - div.Tensor_mode
+ - func: div.Tensor
+   op_api: True
+ - func: div.Tensor_mode
+   op_api: True
  - func: div.out
    op_api: True
  - func: div.out_mode
