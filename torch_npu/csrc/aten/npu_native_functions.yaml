@@ -247,19 +247,23 @@ supported:
    op_api: True
  - ceil_
  - channel_shuffle
- - clamp
+ - func: clamp
+   op_api: True
  - func: clamp.out
    op_api: True
  - clamp_
  - clamp_max
  - clamp_max.out
  - clamp_max_
- - clamp_min
+ - func: clamp_min
+   op_api: True
  - func: clamp_min.out
    op_api: True
  - clamp_min_
- - clamp.Tensor
- - clamp.Tensor_out
+ - func: clamp.Tensor
+   op_api: True
+ - func: clamp.Tensor_out
+   op_api: True
  - clamp_.Tensor
  - clamp_max.Tensor
  - clamp_max.Tensor_out
