@@ -36,6 +36,8 @@ class OpMarkBean:
     def __init__(self, data: dict):
         self._origin_data = data
         self._constant_data = struct.unpack(self.CONSTANT_STRUCT, data.get(Constant.CONSTANT_BYTES))
+        self._ts = None
+        self._dur = None
 
     @property
     def pid(self) -> int:
@@ -78,3 +80,19 @@ class OpMarkBean:
     @property
     def is_dequeue_end(self) -> bool:
         return int(self._constant_data[OpMarkEnum.CATEGORY.value]) == 3
+
+    @property
+    def ts(self) -> float:
+        return self._ts
+
+    @property
+    def dur(self) -> float:
+        return self._dur
+
+    @ts.setter
+    def ts(self, ts: float):
+        self._ts = ts
+
+    @dur.setter
+    def dur(self, dur: float):
+        self._dur = dur
