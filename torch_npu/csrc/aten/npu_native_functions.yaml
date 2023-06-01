@@ -124,7 +124,8 @@ supported:
    op_api: True
  - func: addcdiv_
    op_api: True
- - addcmul
+ - func: addcmul
+   op_api: True
  - func: addcmul.out
    op_api: True
  - addcmul_
