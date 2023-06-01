@@ -1,19 +1,3 @@
-# Copyright (c) 2020 Huawei Technologies Co., Ltd
-# Copyright (c) 2019, Facebook CORPORATION. 
-# All rights reserved.
-#
-# Licensed under the BSD 3-Clause License  (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-# https://opensource.org/licenses/BSD-3-Clause
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
 # Generates Python bindings for ATen functions
 #
 # The bindings are generated as methods on functions on the
@@ -45,7 +29,7 @@ from torchgen.model import (BaseOperatorName, NativeFunction, BackendMetadata,
                            Type, Variant, BackendIndex, Location,
                            DispatchKey, OperatorName)
 from torchgen.utils import context
-from codegen.utils import arguments, cpp_dispatch_target, cpp_record_func, get_torchgen_dir
+from codegen.utils.utils import arguments, cpp_dispatch_target, cpp_record_func, get_torchgen_dir
 
 # These functions require manual Python bindings or are not exposed to Python
 _SKIP_PYTHON_BINDINGS = [
