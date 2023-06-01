@@ -60,7 +60,6 @@ namespace native {
 
     at::Tensor &eq_out_npu_scalar(at::Tensor &result, const at::Tensor &self, at::Scalar other)
     {
-      DO_COMPATIBILITY(aclnnEqScalar, NPUNativeFunctions::eq_out(self, other, result));
       EXEC_NPU_CMD(aclnnEqScalar, self, other, result);
       return result;
     }
