@@ -22,11 +22,13 @@
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
 
 at::Tensor& NPUNativeOpApiFunctions::bernoulli_(at::Tensor& self, double p, c10::optional<at::Generator> gen) {
+  DO_COMPATIBILITY(aclnnInplaceBernoulli, NPUNativeFunctions::bernoulli_(self, p, gen));
   auto gen_ = at::get_generator_or_default<NPUGeneratorImpl>(gen, at_npu::detail::getDefaultNPUGenerator());
   auto pair = gen_->philox_engine_inputs(10);
   const int64_t seed = pair.first;
@@ -38,6 +40,7 @@ at::Tensor& NPUNativeOpApiFunctions::bernoulli_(at::Tensor& self, double p, c10:
 }
 
 at::Tensor& NPUNativeOpApiFunctions::bernoulli_(at::Tensor& self, const at::Tensor& p, c10::optional<at::Generator> gen) {
+  DO_COMPATIBILITY(aclnnInplaceBernoulliTensor, NPUNativeFunctions::bernoulli_(self, p, gen));
   auto gen_ = at::get_generator_or_default<NPUGeneratorImpl>(gen, at_npu::detail::getDefaultNPUGenerator());
   auto pair = gen_->philox_engine_inputs(10);
   const int64_t seed = pair.first;

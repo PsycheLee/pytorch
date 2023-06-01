@@ -17,6 +17,7 @@
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -26,6 +27,7 @@ at::Tensor& NPUNativeOpApiFunctions::all_out(
     int64_t dim,
     bool keepdim,
     at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnAll, NPUNativeFunctions::all_out(self, dim, keepdim, result));
   c10::SmallVector<int64_t, N> dimList = {dim};
   
   // check result for return
@@ -48,6 +50,7 @@ at::Tensor& NPUNativeOpApiFunctions::all_out(
 }
 
 at::Tensor NPUNativeOpApiFunctions::all(const at::Tensor& self, int64_t dim, bool keepdim) {
+  DO_COMPATIBILITY(aclnnAll, NPUNativeFunctions::all(self, dim, keepdim));
   if (self.dim() == 0) {
     TORCH_CHECK(dim != 0 || dim != -1,
         "The value of dim must be greater than or equal to -self.dim() and less than self.dim()");
@@ -73,6 +76,7 @@ at::Tensor NPUNativeOpApiFunctions::all(const at::Tensor& self, int64_t dim, boo
 }
 
 at::Tensor NPUNativeOpApiFunctions::all(const at::Tensor& self) {
+  DO_COMPATIBILITY(aclnnAll, NPUNativeFunctions::all(self));
     // calculate the output size
   at::IntArrayRef dims;
   auto outputSize = reduce_ops_npu_output_size(self, dims, false);

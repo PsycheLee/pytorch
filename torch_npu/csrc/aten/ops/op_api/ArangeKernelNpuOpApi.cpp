@@ -72,7 +72,7 @@ at::Tensor NPUNativeOpApiFunctions::arange(
     c10::optional<at::Layout> layout_opt,
     c10::optional<at::Device> device_opt,
     c10::optional<bool> pin_memory_opt) {
-
+  DO_COMPATIBILITY(aclnnArange, NPUNativeFunctions::arange(start, end, step, dtype_out, layout_out, device_opt, pin_memory_opt));
   c10::TensorOptions option = c10::TensorOptions().dtype(dtype_opt)
                                           .device(device_opt)
                                           .layout(layout_opt)
@@ -130,7 +130,7 @@ at::Tensor NPUNativeOpApiFunctions::arange(
 }
 
 at::Tensor& NPUNativeOpApiFunctions::arange_out(const at::Scalar& start, const at::Scalar& end, const at::Scalar& step, at::Tensor& result) {
-
+  DO_COMPATIBILITY(aclnnArange, NPUNativeFunctions::arange_out(start, end, step, result));
 
   int64_t size_value = GetResultSize(start, end, step, result);
   at::SmallVector<int64_t, SIZE> outputSize = {size_value};

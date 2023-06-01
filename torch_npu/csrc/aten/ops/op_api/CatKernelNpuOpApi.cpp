@@ -17,6 +17,7 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include <ATen/native/TypeProperties.h>
 #include <third_party/acl/inc/op_proto/split_combination_ops.h>
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
@@ -109,6 +110,7 @@ namespace at_npu
 
     at::Tensor &NPUNativeOpApiFunctions::_cat_out(at::TensorList tensors, int64_t dim, at::Tensor &result)
     {
+      DO_COMPATIBILITY(aclnnCat, NPUNativeFunctions::_cat_out(tensors, dim, result));
       EXEC_NPU_CMD(aclnnCat, tensors, dim, result);
       return result;
     }

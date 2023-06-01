@@ -26,6 +26,7 @@ at::Tensor& NPUNativeOpApiFunctions::addmv_out(
     const at::Scalar& beta,
     const at::Scalar& alpha,
     at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnAddmv, NPUNativeFunctions::addmv_out(self, mat, vec, beta, alpha, result));
   int8_t cubeMathType = 1;
   EXEC_NPU_CMD(aclnnAddmv, self, mat, vec, alpha, beta, result, cubeMathType);
   return result;
