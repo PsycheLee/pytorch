@@ -83,7 +83,6 @@ supported:
  - _softmax_backward_data.out
  - _symeig_helper
  - _unique2
- - _reshape_alias
  - func: abs
    op_api: True
  - func: abs.out
