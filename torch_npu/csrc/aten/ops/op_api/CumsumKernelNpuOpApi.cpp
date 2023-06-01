@@ -17,15 +17,18 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
+#include <third_party/acl/inc/acl/op_api/aclnn_op.h>
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
 
 at::Tensor& NPUNativeOpApiFunctions::cumsum_out(const at::Tensor& self, int64_t dim,
                                                 c10::optional<at::ScalarType> dtype, at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnCumsum, NPUNativeFunctions::cumsum_out(self, dim, dtype, result));
   OpPreparation::CheckOut({self}, result, CalcuOpUtil::GetTensorNpuFormat(result),
                           result.scalar_type(), self.sizes());
 
@@ -36,18 +39,20 @@ at::Tensor& NPUNativeOpApiFunctions::cumsum_out(const at::Tensor& self, int64_t 
     dtypeNew = CalcuOpUtil::ConvertToAclDataType(dtype.value());
   }
 
-  EXEC_OP_API(aclnnCumsum, NPUNativeFunctions::cumsum_out(self, dim, dtypeNew, result), self, dim, dtypeNew, result);
+  EXEC_NPU_CMD(aclnnCumsum, self, dim, dtypeNew, result);
   at::namedinference::propagate_names(result, self);
   return result;
 }
 
 at::Tensor& NPUNativeOpApiFunctions::cumsum_out(const at::Tensor& self, at::Dimname dim,
                                                 c10::optional<at::ScalarType> dtype, at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnCumsum, NPUNativeFunctions::cumsum_out(self, dim, dtype, result));
   return NPUNativeOpApiFunctions::cumsum_out(self, dimname_to_position(self, dim), dtype, result);
 }
 
 at::Tensor NPUNativeOpApiFunctions::cumsum(const at::Tensor& self, int64_t dim,
                                             c10::optional<at::ScalarType> dtype) {
+  DO_COMPATIBILITY(aclnnCumsum, NPUNativeFunctions::cumsum(self, dim, dtype));
   at::Tensor result = OpPreparation::ApplyTensor(self);
 
   NPUNativeOpApiFunctions::cumsum_out(self, dim, dtype, result);

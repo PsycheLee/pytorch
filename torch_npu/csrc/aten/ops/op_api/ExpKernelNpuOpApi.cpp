@@ -16,6 +16,7 @@
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
@@ -26,6 +27,7 @@ namespace at_npu {
 namespace native {
 
 at::Tensor& NPUNativeOpApiFunctions::exp_out(const at::Tensor& self, at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnExp, NPUNativeFunctions::exp_out(self, result));
   OpPreparation::CheckOut({self}, result, CalcuOpUtil::GetTensorNpuFormat(self), result.scalar_type(), self.sizes());
   CalcuOpUtil::CheckMemoryOverLaps({self}, {result});
   
@@ -34,11 +36,13 @@ at::Tensor& NPUNativeOpApiFunctions::exp_out(const at::Tensor& self, at::Tensor&
 }
 
 at::Tensor& NPUNativeOpApiFunctions::exp_(at::Tensor& self) {
+  DO_COMPATIBILITY(aclnnExp, NPUNativeFunctions::exp_(self));
   EXEC_NPU_CMD(aclnnInplaceExp, self);
   return self;
 }
 
 at::Tensor NPUNativeOpApiFunctions::exp(const at::Tensor& self) {
+  DO_COMPATIBILITY(aclnnExp, NPUNativeFunctions::exp(self));
   at::Tensor result = OpPreparation::ApplyTensor(self);
   EXEC_NPU_CMD(aclnnExp, self, result);
   return result;
