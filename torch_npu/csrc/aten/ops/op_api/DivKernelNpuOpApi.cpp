@@ -43,6 +43,8 @@ at::Tensor &div_out_npu_opapi_nocheck(const at::Tensor &self, const at::Tensor &
 
 at::Tensor &NPUNativeOpApiFunctions::div_out(const at::Tensor &self, const at::Tensor &other, at::Tensor &result)
 {
+  DO_COMPATIBILITY(aclnnDivs, NPUNativeFunctions::div_out(self, other, result));
+  DO_COMPATIBILITY(aclnnDiv, NPUNativeFunctions::div_out(self, other, result));
   // calculate the output size
   at::Tensor outputTensor = CalcuOpUtil::IsScalarWrappedToTensor(self) ? other : self;
   auto outputSize = broadcast_ops_npu_output_size(self, other);
@@ -70,6 +72,8 @@ at::Tensor &NPUNativeOpApiFunctions::div_out(
     const at::Tensor &other,
     c10::optional<c10::string_view> rounding_mode, at::Tensor &result)
 {
+  DO_COMPATIBILITY(aclnnDivMods, NPUNativeFunctions::div_out(self, other, rounding_mode, result));
+  DO_COMPATIBILITY(aclnnDivMod, NPUNativeFunctions::div_out(self, other, rounding_mode, result));
   if (rounding_mode.has_value() && *rounding_mode != "floor" && *rounding_mode != "trunc") {
     TORCH_CHECK(false,
       "div expected rounding_mode to be one of None, 'trunc', or 'floor' "
@@ -106,6 +110,8 @@ at::Tensor &NPUNativeOpApiFunctions::div_out(
 
 at::Tensor NPUNativeOpApiFunctions::div(const at::Tensor &self, const at::Tensor &other)
 {
+  DO_COMPATIBILITY(aclnnDivs, NPUNativeFunctions::div(self, other));
+  DO_COMPATIBILITY(aclnnDiv, NPUNativeFunctions::div(self, other));
   // calculate the output size
   bool isSelfWrapped = CalcuOpUtil::IsScalarWrappedToTensor(self);
   at::Tensor outputTensor = isSelfWrapped ? other : self;
@@ -130,6 +136,8 @@ at::Tensor NPUNativeOpApiFunctions::div(
     const at::Tensor& self,
     const at::Tensor& other,
     c10::optional<c10::string_view> rounding_mode) {
+  DO_COMPATIBILITY(aclnnDivMods, NPUNativeFunctions::div(self, other, rounding_mode));
+  DO_COMPATIBILITY(aclnnDivMod, NPUNativeFunctions::div(self, other, rounding_mode));
   if (rounding_mode.has_value() && *rounding_mode != "floor" && *rounding_mode != "trunc") {
     TORCH_CHECK(false,
       "div expected rounding_mode to be one of None, 'trunc', or 'floor' "
