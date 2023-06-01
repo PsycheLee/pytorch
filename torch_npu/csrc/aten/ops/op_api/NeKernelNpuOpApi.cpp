@@ -18,11 +18,13 @@
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 namespace at_npu {
 namespace native {
 
 at::Tensor& NPUNativeOpApiFunctions::ne_out(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnNeTensor, NPUNativeFunctions::ne_out(self, other, result));
   at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
   at::Tensor formatCastOfOther = OpPreparation::CastBackToOriFormat(other);
   auto outputSize = broadcast_ops_npu_output_size(self, other);
@@ -37,6 +39,7 @@ at::Tensor& NPUNativeOpApiFunctions::ne_out(const at::Tensor& self, const at::Te
 }
 
 at::Tensor& NPUNativeOpApiFunctions::ne_out(const at::Tensor& self, const at::Scalar& other, at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnNeScalar, NPUNativeFunctions::ne_out(self, other, result));
   at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
   OpPreparation::CheckOut(
       {self},
@@ -49,6 +52,7 @@ at::Tensor& NPUNativeOpApiFunctions::ne_out(const at::Tensor& self, const at::Sc
 }
 
 at::Tensor NPUNativeOpApiFunctions::ne(const at::Tensor& self, const at::Tensor& other) {
+  DO_COMPATIBILITY(aclnnNeTensor, NPUNativeFunctions::ne(self, other));
   at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
   at::Tensor formatCastOfOther = OpPreparation::CastBackToOriFormat(other);
 
@@ -63,6 +67,7 @@ at::Tensor NPUNativeOpApiFunctions::ne(const at::Tensor& self, const at::Tensor&
 }
 
 at::Tensor NPUNativeOpApiFunctions::ne(const at::Tensor& self, const at::Scalar& other) {
+  DO_COMPATIBILITY(aclnnNeScalar, NPUNativeFunctions::ne(self, other));
   at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
 
   at::Tensor result = OpPreparation::ApplyTensor(

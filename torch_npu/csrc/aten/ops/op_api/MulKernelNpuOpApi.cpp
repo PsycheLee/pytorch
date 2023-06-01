@@ -64,6 +64,8 @@ static at::Tensor mul_dest_output(const at::Tensor &self, const at::Tensor &othe
 
 at::Tensor &NPUNativeOpApiFunctions::mul_out(const at::Tensor &self, const at::Tensor &other, at::Tensor &result)
 {
+  DO_COMPATIBILITY(aclnnMul, NPUNativeFunctions::mul_out(self, other, result));
+  DO_COMPATIBILITY(aclnnMuls, NPUNativeFunctions::mul_out(self, other, result));
   // calculate the output size
   at::Tensor output_tensor = mul_dest_output(self, other);
   auto output_size = broadcast_ops_npu_output_size(self, other);
@@ -84,6 +86,8 @@ at::Tensor &NPUNativeOpApiFunctions::mul_out(const at::Tensor &self, const at::T
 
 at::Tensor NPUNativeOpApiFunctions::mul(const at::Tensor &self, const at::Tensor &other)
 {
+  DO_COMPATIBILITY(aclnnMul, NPUNativeFunctions::mul(self, other));
+  DO_COMPATIBILITY(aclnnMuls, NPUNativeFunctions::mul(self, other));
   // calculate the output size
   at::Tensor output_tensor = mul_dest_output(self, other);
   auto output_size = broadcast_ops_npu_output_size(self, other);
@@ -104,6 +108,7 @@ at::Tensor NPUNativeOpApiFunctions::mul(const at::Tensor &self, const at::Tensor
 
 at::Tensor NPUNativeOpApiFunctions::mul(const at::Tensor &self, const at::Scalar& other)
 {
+  DO_COMPATIBILITY(aclnnMuls, NPUNativeFunctions::mul(self, other));
   auto output_size = input_same_output_size(self);
   at::ScalarType result_type = at::native::result_type(self, other);
   // construct the output tensor of the Npu
@@ -116,6 +121,8 @@ at::Tensor NPUNativeOpApiFunctions::mul(const at::Tensor &self, const at::Scalar
 
 at::Tensor &NPUNativeOpApiFunctions::mul_(at::Tensor &self, const at::Tensor &other)
 {
+  DO_COMPATIBILITY(aclnnInplaceMul, NPUNativeFunctions::mul_(self, other));
+  DO_COMPATIBILITY(aclnnInplaceMuls, NPUNativeFunctions::mul_(self, other));
   TORCH_CHECK(at_npu::key::isDeviceTensor(self), "Inplace tensor self must be NPU-Tensor.");
 
   c10::SmallVector<at::Tensor, N> inputs = {self, other};
@@ -127,6 +134,7 @@ at::Tensor &NPUNativeOpApiFunctions::mul_(at::Tensor &self, const at::Tensor &ot
 
 at::Tensor &NPUNativeOpApiFunctions::mul_(at::Tensor &self, const at::Scalar& other)
 {
+  DO_COMPATIBILITY(aclnnInplaceMuls, NPUNativeFunctions::mul_(self, other));
   TORCH_CHECK(at_npu::key::isDeviceTensor(self), "Inplace tensor self must be NPU-Tensor.");
   EXEC_NPU_CMD(aclnnInplaceMuls, self, other);
   return self;

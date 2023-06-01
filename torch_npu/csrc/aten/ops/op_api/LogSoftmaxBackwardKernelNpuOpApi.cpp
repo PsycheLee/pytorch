@@ -32,6 +32,8 @@ at::Tensor& NPUNativeOpApiFunctions::_log_softmax_backward_data_out(
     int64_t dim,
     c10::ScalarType input_dtype,
     at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnLogSoftmaxBackward,
+                   NPUNativeFunctions::_log_softmax_backward_data_out(grad_output, output, dim, input_dtype, result));
   OpPreparation::CheckOut(
       {grad_output, output},
       result,
@@ -46,6 +48,8 @@ at::Tensor NPUNativeOpApiFunctions::_log_softmax_backward_data(
     const at::Tensor& output,
     int64_t dim,
     c10::ScalarType input_dtype) {
+  DO_COMPATIBILITY(aclnnLogSoftmaxBackward,
+                   NPUNativeFunctions::_log_softmax_backward_data(grad_output, output, dim, input_dtype));
   at::Tensor result = OpPreparation::ApplyTensor(grad_output);
   EXEC_NPU_CMD(aclnnLogSoftmaxBackward, grad_output, output, dim, result);
 

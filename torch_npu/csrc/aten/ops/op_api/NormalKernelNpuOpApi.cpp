@@ -18,6 +18,7 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 
 
@@ -29,7 +30,7 @@ at::Tensor &NPUNativeOpApiFunctions::normal_(
     double mean, 
     double std,
     c10::optional<at::Generator> generator) {
-
+  DO_COMPATIBILITY(aclnnInplaceNormal, NPUNativeFunctions::normal_(self, mean, std, generator));
   TORCH_CHECK(std >= 0.0, "normal_ expects std >= 0.0, but found std=", std);
   OpPreparation::CheckOut({}, self, self, self.sizes());
   auto gen = at::get_generator_or_default<NPUGeneratorImpl>(generator, at_npu::detail::getDefaultNPUGenerator());

@@ -20,6 +20,7 @@
 #include <ATen/NamedTensorUtils.h>
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
@@ -28,6 +29,8 @@ namespace at_npu {
 namespace native {
 
 at::Tensor NPUNativeOpApiFunctions::_log_softmax(const at::Tensor& self, int64_t dim, bool half_to_float) {
+  DO_COMPATIBILITY(aclnnLogSoftmax,
+                   NPUNativeFunctions::_log_softmax(self, dim, half_to_float));
   // construct the output tensor of the NPU
   at::Tensor result;
   if (half_to_float) {
@@ -44,6 +47,8 @@ at::Tensor NPUNativeOpApiFunctions::_log_softmax(const at::Tensor& self, int64_t
 
 at::Tensor& NPUNativeOpApiFunctions::_log_softmax_out(
   const at::Tensor& self, int64_t dim, bool half_to_float, at::Tensor& out) {
+  DO_COMPATIBILITY(aclnnLogSoftmax,
+                   NPUNativeFunctions::_log_softmax_out(self, dim, half_to_float, out));
   // calculate the output result of the NPU
   EXEC_NPU_CMD(aclnnLogSoftmax, self, dim, out);
   return out;

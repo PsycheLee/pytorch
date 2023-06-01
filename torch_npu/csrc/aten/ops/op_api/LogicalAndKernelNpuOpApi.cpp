@@ -15,6 +15,7 @@
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
@@ -28,6 +29,7 @@ at::Tensor& NPUNativeOpApiFunctions::logical_and_out(
     const at::Tensor& self, 
     const at::Tensor& other,
     at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnLogicalAnd, NPUNativeFunctions::logical_and_out(self, other, result));
   auto outputSize = broadcast_ops_npu_output_size(self, other);
   OpPreparation::CheckOut(
       {self},
@@ -40,6 +42,7 @@ at::Tensor& NPUNativeOpApiFunctions::logical_and_out(
 }
 
 at::Tensor NPUNativeOpApiFunctions::logical_and(const at::Tensor& self, const at::Tensor& other) {
+  DO_COMPATIBILITY(aclnnLogicalAnd, NPUNativeFunctions::logical_and(self, other));
   auto outputSize = broadcast_ops_npu_output_size(self, other);
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(
       outputSize,

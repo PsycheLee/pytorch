@@ -18,6 +18,7 @@
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 
 namespace at_npu
@@ -27,6 +28,7 @@ namespace at_npu
 
     at::Tensor &NPUNativeOpApiFunctions::neg_out(const at::Tensor &self, at::Tensor &result)
     {
+      DO_COMPATIBILITY(aclnnNeg, NPUNativeFunctions::neg_out(self, result));
       OpPreparation::CheckOut(
           {self},
           result,
@@ -39,6 +41,7 @@ namespace at_npu
 
     at::Tensor NPUNativeOpApiFunctions::neg(const at::Tensor &self)
     {
+      DO_COMPATIBILITY(aclnnNeg, NPUNativeFunctions::neg(self));
       // construct the output tensor of the NPU
       at::Tensor result = OpPreparation::ApplyTensorWithFormat(
           self.sizes(), self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
