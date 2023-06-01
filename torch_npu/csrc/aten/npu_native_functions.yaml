@@ -443,9 +443,9 @@ supported:
  - ge_.Scalar
  - ge_.Tensor
  - func: gelu
-   op_api: true
+   op_api: True
  - func: gelu.out
-   op_api: true
+   op_api: True
  - gelu_backward
  - ger
  - ger.out
