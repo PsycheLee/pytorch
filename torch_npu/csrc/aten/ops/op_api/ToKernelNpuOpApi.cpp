@@ -19,6 +19,7 @@
 #include <ATen/NativeFunctions.h>
 
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -29,10 +30,11 @@ at::Tensor NPUNativeOpApiFunctions::to(
     bool non_blocking,
     bool copy,
     c10::optional<c10::MemoryFormat> optional_memory_format) {
+  DO_COMPATIBILITY(aclnnCast, NPUNativeFunctions::to(self, dtype, non_blocking, copy, optional_memory_format));
   if (self.dtype() == dtype) {
     return self;
   }
-  
+
   return NPUNativeOpApiFunctions::npu_dtype_cast(self, dtype);
 }
 
