@@ -35,8 +35,10 @@ at::Tensor &NPUNativeOpApiFunctions::normal_(
   auto gen = at::get_generator_or_default<NPUGeneratorImpl>(generator, at_npu::detail::getDefaultNPUGenerator());
   auto pair = gen->philox_engine_inputs(10);
   const int64_t seed = pair.first;
-  const int64_t offset = pair.second; 
-  EXEC_NPU_CMD(aclnnInplaceNormal, self, mean, std, seed, offset);
+  const int64_t offset = pair.second;
+  float mean_cast = static_cast<float>(mean);
+  float rstd_cast = static_cast<float>(std);
+  EXEC_NPU_CMD(aclnnInplaceNormal, self, mean_cast, rstd_cast, seed, offset);
   return self;
 }
 
