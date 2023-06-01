@@ -63,7 +63,6 @@ at::Tensor NPUNativeOpApiFunctions::bernoulli(const at::Tensor& self, double p, 
 }
 
 at::Tensor& NPUNativeOpApiFunctions::bernoulli_out(const at::Tensor& self, c10::optional<at::Generator> gen, at::Tensor& result) {
-  DO_COMPATIBILITY(aclnnInplaceBernoulli, NPUNativeFunctions::bernoulli_out(self, gen, result));
   DO_COMPATIBILITY(aclnnInplaceBernoulliTensor, NPUNativeFunctions::bernoulli_out(self, gen, result));
   result.resize_(self.sizes()).bernoulli_(self, gen);
   at::namedinference::propagate_names(result, self);
