@@ -18,12 +18,17 @@
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+
 
 namespace at_npu {
 namespace native {
 
 at::Tensor NPUNativeOpApiFunctions::mm(const at::Tensor &self,
                                        const at::Tensor &mat2) {
+  DO_COMPATIBILITY(aclnnMatmul,
+    NPUNativeFunctions::mm(self, mat2));
+
   int8_t cubeMathType = 1;
   auto outputSize = {self.size(0), mat2.size(1)};
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(outputSize, self.options(), ACL_FORMAT_ND);
@@ -34,6 +39,8 @@ at::Tensor NPUNativeOpApiFunctions::mm(const at::Tensor &self,
 at::Tensor& NPUNativeOpApiFunctions::mm_out(const at::Tensor &self,
                                             const at::Tensor &mat2,
                                             at::Tensor &result){
+  DO_COMPATIBILITY(aclnnMatmul,
+    NPUNativeFunctions::mm_out(self, mat2, result));
   int8_t cubeMathType = 1;
   EXEC_NPU_CMD(aclnnMatmul, self, mat2, result, cubeMathType);
   return result;

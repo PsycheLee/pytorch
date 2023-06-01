@@ -234,8 +234,10 @@ supported:
  - bitwise_xor_.Tensor
  - blackman_window
  - blackman_window.periodic
- - bmm
- - bmm.out
+ - func: bmm
+   op_api: True
+ - func: bmm.out
+   op_api: True
  - cat
  - cat.names
  - cat.names_out
@@ -277,8 +279,8 @@ supported:
  - conv_tbc_backward
  - conv_transpose2d.input
  - conv_transpose3d.input
- - convolution
- - convolution_backward
+ - func: convolution_backward
+   op_api: True
  - convolution_backward_overrideable
  - convolution_overrideable
  - count_nonzero
@@ -642,8 +644,10 @@ supported:
  - mish.out
  - mish_
  - mish_backward
- - mm
- - mm.out
+ - func: mm
+   op_api: True
+ - func: mm.out
+   op_api: True
  - mse_loss
  - mse_loss.out
  - mse_loss_backward
@@ -783,7 +787,6 @@ supported:
  - reflection_pad1d.out
  - reflection_pad2d
  - reflection_pad2d.out
- - reflection_pad2d_backward
  - func: reflection_pad2d_backward
    op_api: True
  - func: reflection_pad2d_backward.grad_input
@@ -810,14 +813,13 @@ supported:
  - replication_pad1d_backward.grad_input
  - replication_pad2d
  - replication_pad2d.out
- - func: replication_pad2d_backward
-   op_api: True
- - func: replication_pad2d_backward.grad_input
-   op_api: True
+ - replication_pad2d_backward
+ - replication_pad2d_backward.grad_input
  - resize_
  - resize_as_
  - reverse
- - roll
+ - func: roll
+   op_api: True
  - round
  - round.out
  - round_
@@ -831,12 +833,14 @@ supported:
  - rsub.Scalar
  - rsub.Tensor
  - scalar_tensor
- - func: scatter.src_out
-   op_api: True
+ - scatter.src_out
  - scatter.value_out
- - scatter_add
- - scatter_add.dimname
- - scatter_add_
+ - func: scatter_add
+   op_api: True
+ - func: scatter_add.dimname
+   op_api: True
+ - func: scatter_add_
+   op_api: True
  - searchsorted.Scalar
  - searchsorted.Tensor
  - searchsorted.Tensor_out
@@ -845,11 +849,16 @@ supported:
  - set_.source_Storage_storage_offset
  - set_.source_Tensor
  - sgn.out
- - sigmoid
- - sigmoid.out
- - sigmoid_
- - sigmoid_backward
- - sigmoid_backward.grad_input
+ - func: sigmoid
+   op_api: True
+ - func: sigmoid.out
+   op_api: True
+ - func: sigmoid_
+   op_api: True
+ - func: sigmoid_backward
+   op_api: True
+ - func: sigmoid_backward.grad_input
+   op_api: True
  - sign
  - sign.out
  - sign_

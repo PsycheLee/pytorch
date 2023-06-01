@@ -18,6 +18,7 @@
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -41,6 +42,19 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeOpApiFunctions::convolut
     const at::Tensor & input, const at::Tensor & weight, c10::optional<at::IntArrayRef> bias_sizes_opt,
     at::IntArrayRef stride, at::IntArrayRef padding, at::IntArrayRef dilation, bool transposed,
     at::IntArrayRef output_padding, int64_t groups, ::std::array<bool,3> output_mask) {
+    DO_COMPATIBILITY(aclnnConvolutionBackward,
+      NPUNativeFunctions::convolution_backward(
+      grad_output,
+      input,
+      weight,
+      bias_sizes_opt,
+      stride,
+      padding,
+      dilation,
+      transposed,
+      output_padding,
+      groups,
+      output_mask));
 
     int64_t k = weight.ndimension();
     int64_t dim = k - 2;

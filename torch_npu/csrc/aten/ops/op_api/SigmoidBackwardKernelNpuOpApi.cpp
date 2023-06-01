@@ -18,6 +18,7 @@
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -26,6 +27,8 @@ at::Tensor& NPUNativeOpApiFunctions::sigmoid_backward_out(
     const at::Tensor& grad_output,
     const at::Tensor& output,
     at::Tensor& result) {
+    DO_COMPATIBILITY(aclnnSigmoidBackward,
+                     NPUNativeFunctions::sigmoid_backward_out(grad_output, output, result));
     OpPreparation::CheckOut({grad_output, output}, result, grad_output);
 
     EXEC_NPU_CMD(aclnnSigmoidBackward, grad_output, output, result);
@@ -35,6 +38,8 @@ at::Tensor& NPUNativeOpApiFunctions::sigmoid_backward_out(
 at::Tensor NPUNativeOpApiFunctions::sigmoid_backward(
     const at::Tensor& grad_output,
     const at::Tensor& output) {
+    DO_COMPATIBILITY(aclnnSigmoidBackward,
+                     NPUNativeFunctions::sigmoid_backward(grad_output, output));
     at::Tensor grad_input = OpPreparation::ApplyTensor(grad_output);
 
     EXEC_NPU_CMD(aclnnSigmoidBackward, grad_output, output, grad_input);

@@ -18,6 +18,8 @@
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+
 
 namespace at_npu {
 namespace native {
@@ -27,6 +29,9 @@ at::Tensor& NPUNativeOpApiFunctions::reflection_pad2d_backward_out(
     const at::Tensor& self,
     at::IntArrayRef padding,
     at::Tensor& grad_input) {
+    DO_COMPATIBILITY(aclnnReflectionPad2dBackward,
+        NPUNativeFunctions::reflection_pad2d_backward_out(grad_output, self, padding, grad_input));
+
     OpPreparation::CheckOut({self, grad_output}, grad_input, self);
 
     EXEC_NPU_CMD(aclnnReflectionPad2dBackward, grad_output, self, padding, grad_input);
@@ -37,6 +42,9 @@ at::Tensor NPUNativeOpApiFunctions::reflection_pad2d_backward(
     const at::Tensor& grad_output,
     const at::Tensor& self,
     at::IntArrayRef padding) {
+    DO_COMPATIBILITY(aclnnReflectionPad2dBackward,
+        NPUNativeFunctions::reflection_pad2d_backward(grad_output, self, padding));
+    
     at::Tensor grad_input = OpPreparation::ApplyTensor(self);
     EXEC_NPU_CMD(aclnnReflectionPad2dBackward, grad_output, self, padding, grad_input);
     return grad_input;

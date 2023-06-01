@@ -19,6 +19,7 @@
 
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -32,9 +33,9 @@ at::Tensor& avg_pool2d_out_npu_nocheck_opapi(
     bool ceil_mode,
     bool count_include_pad,
     c10::optional<int64_t> divisor_override) 
-
-
 {
+  DO_COMPATIBILITY(aclnnAvgPool2d,
+    NPUNativeFunctions::avg_pool2d_out(self, kernel_size, stride, padding, ceil_mode, count_include_pad, divisor_override, result));
   if (padding.size() == 1) {
     c10::SmallVector<int64_t, SIZE> paddings = {padding[0], padding[0]};
     padding = at::IntArrayRef(paddings);
@@ -77,7 +78,6 @@ at::Tensor& avg_pool2d_out_npu_nocheck_opapi(
       s_divisor_override = divisor_override.value();
     } 
 
-    //EXEC_NPU_CMD(aclnnAvgPool2d, self, kernel_size, stride, padding, ceil_mode, count_include_pad, s_divisor_override, result);
     auto at_ksize = at::IntArrayRef(kernelSize);
     auto at_strides = at::IntArrayRef(stridesSize);
     auto at_pads = at::IntArrayRef(pads);
@@ -97,6 +97,8 @@ at::Tensor& NPUNativeOpApiFunctions::avg_pool2d_out(
     bool count_include_pad,
     c10::optional<int64_t> divisor_override,
     at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnAvgPool2d,
+    NPUNativeFunctions::avg_pool2d_out(self, kernel_size, stride, padding, ceil_mode, count_include_pad, divisor_override, result));
   at::Tensor selfCp = self;
   if (self.dim() == 3) {
     selfCp = selfCp.unsqueeze(0);
@@ -140,6 +142,8 @@ at::Tensor NPUNativeOpApiFunctions::avg_pool2d(
     bool ceil_mode,
     bool count_include_pad,
     c10::optional<int64_t> divisor_override) {
+  DO_COMPATIBILITY(aclnnAvgPool2d,
+    NPUNativeFunctions::avg_pool2d(self, kernel_size, stride, padding, ceil_mode, count_include_pad, divisor_override));
   TORCH_CHECK(
       kernel_size.size() == 1 || kernel_size.size() == 2,
       "avg_pool2d: kernel_size must either be a single int, or a tuple of two ints");

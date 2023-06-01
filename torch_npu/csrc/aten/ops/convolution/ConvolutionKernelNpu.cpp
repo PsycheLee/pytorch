@@ -24,8 +24,6 @@
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
-#include <third_party/acl/inc/acl/op_api/aclnn_op.h>
 
 namespace at_npu {
 namespace native {
@@ -829,67 +827,14 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::convolution_b
     case at::native::ConvBackend::SlowTranspose3d:
     {
       if (!params.transposed) {
-        int8_t cubeMathType = 1;
-
-        c10::SmallVector<int64_t, N> stride_expand = expand_dim_if_needed(stride, "stride", dim);
-        stride = at::IntArrayRef(stride_expand);
-
-        c10::SmallVector<int64_t, N> padding_expand = expand_dim_if_needed(padding, "padding", dim);
-        padding = at::IntArrayRef(padding_expand);
-
-        c10::SmallVector<int64_t, N> dilation_expand = expand_dim_if_needed(dilation, "dilation", dim);
-        dilation = at::IntArrayRef(dilation_expand);
-
-        c10::SmallVector<int64_t, N> output_padding_expand = expand_dim_if_needed(
-                                                                  output_padding, "output_padding", dim);
-        output_padding = at::IntArrayRef(output_padding_expand);
-
-        auto outputSizes = conv2d_backward_npu_output_size(
-              input, grad_output, weight, stride, padding, dilation, groups);
-
-        //construct the output tensor of the NPU
-        at::Tensor gradInput;
-        at::Tensor gradWeight;
-        at::Tensor gradBias;
-
-        gradInput = OpPreparation::ApplyTensorWithFormat(
-            std::get<0>(outputSizes), input.options(), ACL_FORMAT_NCHW);
-
-        if(groups > 1) {
-          gradWeight = OpPreparation::ApplyTensorWithFormat(
-              std::get<1>(outputSizes), weight.options(),
-              ACL_FORMAT_NCHW);
-        } else {
-          gradWeight = OpPreparation::ApplyTensorWithFormat(
-              std::get<1>(outputSizes), weight.options(),
-              CalcuOpUtil::GetTensorNpuFormat(weight));
-        }
-
-        gradBias = OpPreparation::ApplyTensorWithFormat(
-            std::get<2>(outputSizes), grad_output.options(), ACL_FORMAT_NCHW);
-        
-        int64_t input_dim = input.ndimension();
-
-        if(input_dim == 4) {
-          EXEC_NPU_CMD(aclnnConvolutionBackward,
-                      grad_output,
-                      input,
-                      weight,
-                      bias_sizes_opt,
-                      stride,
-                      padding,
-                      dilation,
-                      transposed,
-                      output_padding,
-                      groups,
-                      output_mask,
-                      cubeMathType,
-                      gradInput,
-                      gradWeight,
-                      gradBias);
-          return std::make_tuple(std::move(gradInput), std::move(gradWeight), std::move(gradBias));
-        }
-        //TODO dim == 5
+        std::tie(backend_grad_input, backend_grad_weight, backend_grad_bias) = NPUNativeFunctions::npu_convolution_backward(input,
+          grad_output,
+          weight,
+          params.stride,
+          params.padding,
+          params.dilation,
+          params.groups,
+          output_mask);
       } else {
         std::tie(backend_grad_input, backend_grad_weight, backend_grad_bias) = npu_convolution_transpose_backward(input,
           grad_output,

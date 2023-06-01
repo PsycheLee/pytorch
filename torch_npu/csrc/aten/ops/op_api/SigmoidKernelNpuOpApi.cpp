@@ -18,11 +18,12 @@
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
-
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 namespace at_npu {
 namespace native {
 
 at::Tensor& NPUNativeOpApiFunctions::sigmoid_out(const at::Tensor& self, at::Tensor& result) {
+    DO_COMPATIBILITY(aclnnSigmoid, NPUNativeFunctions::sigmoid_out(self, result));
     OpPreparation::CheckOut(
         {self},
         result,
@@ -33,12 +34,14 @@ at::Tensor& NPUNativeOpApiFunctions::sigmoid_out(const at::Tensor& self, at::Ten
 }
 
 at::Tensor& NPUNativeOpApiFunctions::sigmoid_(at::Tensor& self) {
+    DO_COMPATIBILITY(aclnnSigmoid, NPUNativeFunctions::sigmoid_(self));
     NPUNativeOpApiFunctions::sigmoid_out(self, self);
 
     return self;
 }
 
 at::Tensor NPUNativeOpApiFunctions::sigmoid(const at::Tensor& self) {
+    DO_COMPATIBILITY(aclnnSigmoid, NPUNativeFunctions::sigmoid(self));
     at::Tensor result = OpPreparation::ApplyTensor(self);
     EXEC_NPU_CMD(aclnnSigmoid, self, result);
     

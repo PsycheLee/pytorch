@@ -18,6 +18,7 @@
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -27,10 +28,13 @@ at::Tensor NPUNativeOpApiFunctions::scatter_add(
     int64_t dim,
     const at::Tensor& index,
     const at::Tensor& src) {
-        auto selfClone = self.clone(at::MemoryFormat::Contiguous);
-        OpPreparation::CheckMemory({selfClone, index, src},{selfClone});
+    DO_COMPATIBILITY(aclnnScatterAdd,
+        NPUNativeFunctions::scatter_add(self, dim, index, src));
+    
+    auto selfClone = self.clone(at::MemoryFormat::Contiguous);
+    OpPreparation::CheckMemory({selfClone, index, src},{selfClone});
         EXEC_NPU_CMD(aclnnScatterAdd, selfClone, dim, index, src, selfClone);
-        return selfClone;
+    return selfClone;
 }
 
 at::Tensor& NPUNativeOpApiFunctions::scatter_add_(
@@ -38,9 +42,12 @@ at::Tensor& NPUNativeOpApiFunctions::scatter_add_(
     int64_t dim,
     const at::Tensor& index,
     const at::Tensor& src) {
-        OpPreparation::CheckMemory({self, index, src}, {self});
+    DO_COMPATIBILITY(aclnnScatterAdd,
+        NPUNativeFunctions::scatter_add_(self, dim, index, src));
+    
+    OpPreparation::CheckMemory({self, index, src}, {self});
         EXEC_NPU_CMD(aclnnScatterAdd, self, dim, index, src, self);
-        return self;
+    return self;
 }
 
 at::Tensor NPUNativeOpApiFunctions::scatter_add(
@@ -48,7 +55,9 @@ at::Tensor NPUNativeOpApiFunctions::scatter_add(
     at::Dimname dim,
     const at::Tensor& index,
     const at::Tensor& src) {
-        return scatter_add(self, dimname_to_position(self, dim), index, src);
+    DO_COMPATIBILITY(aclnnScatterAdd,
+        NPUNativeFunctions::scatter_add(self, dim, index, src));
+    return scatter_add(self, dimname_to_position(self, dim), index, src);
 }
 
 } // namaspace native

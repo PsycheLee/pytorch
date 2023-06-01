@@ -18,6 +18,7 @@
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -47,6 +48,18 @@ at::Tensor NPUNativeOpApiFunctions::convolution(
     bool transposed,
     at::IntArrayRef output_padding,
     int64_t groups) {
+
+    DO_COMPATIBILITY(aclnnConvolution,
+        NPUNativeFunctions::convolution(
+        input,
+        weight,
+        bias,
+        stride,
+        padding,
+        dilation,
+        transposed,
+        output_padding,
+        groups));
 
     int64_t k = weight.ndimension();
     int64_t dim = k - 2;
