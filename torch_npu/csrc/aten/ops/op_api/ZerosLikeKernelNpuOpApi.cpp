@@ -18,6 +18,7 @@
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu
 {
@@ -26,6 +27,7 @@ namespace at_npu
 
     at::Tensor &NPUNativeOpApiFunctions::zero_(at::Tensor &self)
     {
+      DO_COMPATIBILITY(aclnnInplaceZero, NPUNativeFunctions::zero_(self));
       EXEC_NPU_CMD(aclnnInplaceZero, self);
       return self;
     }

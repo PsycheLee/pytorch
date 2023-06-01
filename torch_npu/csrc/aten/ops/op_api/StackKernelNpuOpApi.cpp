@@ -19,6 +19,7 @@
 #include <third_party/acl/inc/op_proto/split_combination_ops.h>
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -40,6 +41,7 @@ at::SmallVector<int64_t, SIZE> stack_output_size(
 }
 
 at::Tensor& NPUNativeOpApiFunctions::stack_out(at::TensorList tensors, int64_t dim, at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnStack, NPUNativeFunctions::stack_out(tensors, dim, result));
   auto outputSize = stack_output_size(tensors, dim);
 
   OpPreparation::CheckOut(
@@ -55,6 +57,7 @@ at::Tensor& NPUNativeOpApiFunctions::stack_out(at::TensorList tensors, int64_t d
 }
 
 at::Tensor NPUNativeOpApiFunctions::stack(at::TensorList tensors, int64_t dim) {
+  DO_COMPATIBILITY(aclnnStack, NPUNativeFunctions::stack(tensors, dim));
   auto outputSize = stack_output_size(tensors, dim);
 
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(

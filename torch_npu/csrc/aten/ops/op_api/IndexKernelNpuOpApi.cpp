@@ -24,6 +24,7 @@
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -161,6 +162,7 @@ at::Tensor NPUNativeOpApiFunctions::index(const at::Tensor& self, const torch::L
    * Therefore, when the fourth type of operator is encountered in graph
    * mode, the single op mode is switched to execute by default.
    */
+  DO_COMPATIBILITY(aclnnIndex, NPUNativeFunctions::index(self, orig));
   if (self.device().type() == at::kCPU) {
     return at::native::index(self, orig);
   }

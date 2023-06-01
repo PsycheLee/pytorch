@@ -20,11 +20,13 @@
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
 
 at::Tensor& NPUNativeOpApiFunctions::hardswish_out(const at::Tensor& self, at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnHardswish, NPUNativeFunctions::hardswish_out(self, result));
   OpPreparation::CheckOut(
       {self},
       result,
@@ -34,6 +36,7 @@ at::Tensor& NPUNativeOpApiFunctions::hardswish_out(const at::Tensor& self, at::T
 }
 
 at::Tensor NPUNativeOpApiFunctions::hardswish(const at::Tensor &self) {
+  DO_COMPATIBILITY(aclnnHardswish, NPUNativeFunctions::hardswish(self));
   auto out_size = input_same_output_size(self);
   auto result = OpPreparation::ApplyTensorWithFormat(out_size, self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
   EXEC_NPU_CMD(aclnnHardswish, self, result);
@@ -41,6 +44,7 @@ at::Tensor NPUNativeOpApiFunctions::hardswish(const at::Tensor &self) {
 }
 
 at::Tensor& NPUNativeOpApiFunctions::hardswish_(at::Tensor &self) {
+  DO_COMPATIBILITY(aclnnInplaceHardswish, NPUNativeFunctions::hardswish_(self));
   EXEC_NPU_CMD(aclnnInplaceHardswish, self);
   return self;
 }

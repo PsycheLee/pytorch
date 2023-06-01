@@ -19,6 +19,7 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -31,6 +32,7 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeOpApiFunctions::topk_out(
     bool sorted,
     at::Tensor& values,
     at::Tensor& indices) {
+  DO_COMPATIBILITY(aclnnTopk, NPUNativeFunctions::topk_out(self, k, dim, largest, sorted, values, indices));
   at::Tensor selfCp = OpPreparation::CastBackToOriFormat(self);
   auto outputSize = topk_npu_output_size(selfCp, k, dim, largest, sorted);
 
@@ -55,6 +57,7 @@ tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::topk(
     int64_t dim,
     bool largest,
     bool sorted) {
+  DO_COMPATIBILITY(aclnnTopk, NPUNativeFunctions::topk(self, k, dim, largest, sorted));
   at::Tensor selfCp = OpPreparation::CastBackToOriFormat(self);
   auto outputSize = topk_npu_output_size(selfCp, k, dim, largest, sorted);
 

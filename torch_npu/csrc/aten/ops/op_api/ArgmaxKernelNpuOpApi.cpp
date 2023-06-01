@@ -24,6 +24,7 @@ namespace at_npu {
 namespace native {
 
 at::Tensor NPUNativeOpApiFunctions::argmax(const at::Tensor& self, at::optional<int64_t> dim, bool keepdim) {
+  DO_COMPATIBILITY(aclnnArgMax, NPUNativeFunctions::argmax(self, dim, keepdim));
   at::Tensor input = dim.has_value() ? self : self.reshape({-1});
   int64_t realDim = dim.has_value() ? dim.value() : 0;
   bool realKeepDim = dim.has_value() ? keepdim : false;
