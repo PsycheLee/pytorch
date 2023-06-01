@@ -42,7 +42,12 @@ at::Tensor wrapper__argmax(const at::Tensor & self, c10::optional<int64_t> dim, 
 #ifndef BUILD_LIBTORCH
 torch_npu::profiler::NPURecordFunction guard;
 #endif
-  return at_npu::native::NPUNativeFunctions::argmax(self, dim, keepdim);
+  if(c10_npu::NpuRunMode::IsGraphMode() || !at_npu::native::env::CheckForbidInternalFormat()) {
+    return at_npu::native::NPUNativeFunctions::argmax(self, dim, keepdim);
+  } else {
+    return at_npu::native::NPUNativeOpApiFunctions::argmax(self, dim, keepdim);
+  }
+
 }
 
 
