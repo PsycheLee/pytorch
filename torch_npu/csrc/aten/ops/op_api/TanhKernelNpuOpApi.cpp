@@ -20,22 +20,26 @@
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
 
 at::Tensor& NPUNativeOpApiFunctions::tanh_out(const at::Tensor& self, at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnTanh, NPUNativeFunctions::tanh_out(self, result));
   EXEC_NPU_CMD(aclnnTanh, self, result);
   return result;
 }
 
 at::Tensor NPUNativeOpApiFunctions::tanh(const at::Tensor& self) {
+  DO_COMPATIBILITY(aclnnTanh, NPUNativeFunctions::tanh(self));
   at::Tensor result = OpPreparation::ApplyTensor(self);
   EXEC_NPU_CMD(aclnnTanh, self, result);
   return result;
 }
 
 at::Tensor& NPUNativeOpApiFunctions::tanh_(at::Tensor& self) {
+  DO_COMPATIBILITY(aclnnInplaceTanh, NPUNativeFunctions::tanh_(self));
   EXEC_NPU_CMD(aclnnInplaceTanh, self);
   return self;
 }
