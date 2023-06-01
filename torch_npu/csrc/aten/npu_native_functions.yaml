@@ -598,6 +598,8 @@ supported:
  - normal.float_float
  - normal.float_float_out
  - normal_
+ - npu_normalize
+ - npu_normalize_
  - one_
  - one_hot
  - ones
@@ -988,6 +990,10 @@ custom:
   - func: npu_pad(Tensor input, int[] paddings) -> Tensor
   - func: npu_random_choice_with_mask(Tensor x, int count=256, int seed=0, int seed2=0) -> (Tensor, Tensor)
     tags: nondeterministic_seeded
+  - func: npu_normalize(Tensor self, float[]? mean, float[]? variance, ScalarType? dtype=None) -> Tensor
+    variants: function, method
+  - func: npu_normalize_(Tensor(a!) self, float[]? mean, float[]? variance, ScalarType? dtype=None) -> Tensor(a!)  
+    variants: function, method
   - func: npu_normalize_batch(Tensor self, Tensor seq_len, int normalize_type=0) -> Tensor
   - func: npu_ptiou(Tensor bboxes, Tensor gtboxes, int mode=0) -> Tensor
   - func: npu_lstm_backward(Tensor? grady, Tensor? gradh, Tensor? gradc, Tensor input, Tensor weight, Tensor bias, Tensor hx, Tensor cx, Tensor y_output, Tensor h_output, Tensor c_output, Tensor i, Tensor j, Tensor f, Tensor o, Tensor tanhc) -> (Tensor, Tensor, Tensor, Tensor, Tensor)
