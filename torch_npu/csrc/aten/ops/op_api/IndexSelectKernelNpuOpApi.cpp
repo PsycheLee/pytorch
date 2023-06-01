@@ -37,24 +37,13 @@ at::Tensor& NPUNativeOpApiFunctions::index_select_out(const at::Tensor& self,
   if (outputSize.empty()) {
     npu_format = ACL_FORMAT_ND;
   }
-  at::Tensor input = self;
-  if (self.dtype() == at::kBool) {
-    input = NPUNativeFunctions::npu_dtype_cast(input, at::kInt);
-  }
   OpPreparation::CheckOut(
-      {input},
+      {self},
       result,
       npu_format,
-      input.scalar_type(),
+      self.scalar_type(),
       outputSize);
-  OpPipeWithDefinedOut pipe;
-  result = pipe.CheckMemory({input, indexTmp}, {result})
-      .Func([&input, &dim, &indexTmp](at::Tensor& result)
-      {EXEC_NPU_CMD(aclnnIndexSelect, input, dim, indexTmp, result);})
-      .Call(result);
-  if (self.dtype() == at::kBool) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::kBool);
-  }
+  EXEC_NPU_CMD(aclnnIndexSelect, self, dim, indexTmp, result);
   return result;
 }
 
@@ -73,15 +62,8 @@ at::Tensor NPUNativeOpApiFunctions::index_select(const at::Tensor& self,
   if (outputSize.empty()) {
     npu_format = ACL_FORMAT_ND;
   }
-  at::Tensor input = self;
-  if (self.dtype() == at::kBool) {
-    input = NPUNativeFunctions::npu_dtype_cast(input, at::kInt);
-  }
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(input, outputSize, npu_format);
-  EXEC_NPU_CMD(aclnnIndexSelect, input, dim, indexTmp, result);
-  if (self.dtype() == at::kBool) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::kBool);
-  }
+  at::Tensor result = OpPreparation::ApplyTensorWithFormat(self, outputSize, npu_format);
+  EXEC_NPU_CMD(aclnnIndexSelect, self, dim, indexTmp, result);
   return result;
 }
 
