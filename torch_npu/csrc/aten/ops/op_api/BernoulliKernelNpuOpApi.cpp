@@ -51,16 +51,20 @@ at::Tensor& NPUNativeOpApiFunctions::bernoulli_(at::Tensor& self, const at::Tens
 }
 
 at::Tensor NPUNativeOpApiFunctions::bernoulli(const at::Tensor& self, c10::optional<at::Generator> gen) {
+  DO_COMPATIBILITY(aclnnInplaceBernoulliTensor, NPUNativeFunctions::bernoulli(self, gen));
   at::Tensor selfCopy = OpPreparation::ApplyTensorWithFormat(self.sizes(), self.options(), ACL_FORMAT_ND);
   selfCopy.copy_(self);
   return NPUNativeOpApiFunctions::bernoulli_(selfCopy, self, gen);
 }
 
 at::Tensor NPUNativeOpApiFunctions::bernoulli(const at::Tensor& self, double p, c10::optional<at::Generator> gen) {
+  DO_COMPATIBILITY(aclnnInplaceBernoulli, NPUNativeFunctions::bernoulli(self, p, gen));
   return at::empty_like(self, LEGACY_CONTIGUOUS_MEMORY_FORMAT).bernoulli_(p, gen);
 }
 
 at::Tensor& NPUNativeOpApiFunctions::bernoulli_out(const at::Tensor& self, c10::optional<at::Generator> gen, at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnInplaceBernoulli, NPUNativeFunctions::bernoulli_out(self, gen, result));
+  DO_COMPATIBILITY(aclnnInplaceBernoulliTensor, NPUNativeFunctions::bernoulli_out(self, gen, result));
   result.resize_(self.sizes()).bernoulli_(self, gen);
   at::namedinference::propagate_names(result, self);
   return result;

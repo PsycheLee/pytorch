@@ -180,6 +180,8 @@ at::Tensor NPUNativeOpApiFunctions::div(
 
 at::Tensor &NPUNativeOpApiFunctions::div_(at::Tensor &self, const at::Tensor &other)
 {
+  DO_COMPATIBILITY(aclnnDivs, NPUNativeFunctions::div_(self, other));
+  DO_COMPATIBILITY(aclnnDiv, NPUNativeFunctions::div_(self, other));
   c10::SmallVector<at::Tensor, N> inputs = {self, other};
   c10::SmallVector<at::Tensor, N> outputs = {self};
   CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);

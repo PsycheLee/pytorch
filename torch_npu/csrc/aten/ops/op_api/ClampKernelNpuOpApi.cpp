@@ -35,6 +35,7 @@ at::Tensor NPUNativeOpApiFunctions::clamp(
     const at::Tensor& self,
     const c10::optional<at::Scalar>& min,
     const c10::optional<at::Scalar>& max) {
+  DO_COMPATIBILITY(aclnnClamp, NPUNativeFunctions::clamp(self, min, max));
   at::Tensor result = OpPreparation::ApplyTensor(self);
   return NPUNativeOpApiFunctions::clamp_out(self, min, max, result);
 }
@@ -54,6 +55,7 @@ at::Tensor NPUNativeOpApiFunctions::clamp(
     const at::Tensor& self,
     const c10::optional<at::Tensor>& min,
     const c10::optional<at::Tensor>& max) {
+  DO_COMPATIBILITY(aclnnClampTensor, NPUNativeFunctions::clamp(self, min, max));
   at::Tensor result = OpPreparation::ApplyTensor(self);
   return NPUNativeOpApiFunctions::clamp_out(self, min, max, result);
 }
@@ -72,6 +74,7 @@ at::Tensor& NPUNativeOpApiFunctions::clamp_min_out(
 }
 
 at::Tensor NPUNativeOpApiFunctions::clamp_min(const at::Tensor& self, const at::Scalar& min) {
+  DO_COMPATIBILITY(aclnnClampMin, NPUNativeFunctions::clamp_min(self, min));
   at::Tensor result = OpPreparation::ApplyTensor(self);
   return NPUNativeOpApiFunctions::clamp_min_out(self, min, result);
 }

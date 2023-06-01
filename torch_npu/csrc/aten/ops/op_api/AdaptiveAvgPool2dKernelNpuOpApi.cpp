@@ -37,12 +37,14 @@ namespace at_npu
 
     at::Tensor NPUNativeOpApiFunctions::adaptive_avg_pool2d(const at::Tensor &self, at::IntArrayRef output_size)
     {
+      DO_COMPATIBILITY(aclnnAdaptiveAvgPool2d, NPUNativeFunctions::adaptive_avg_pool2d(self, output_size));
       // The logic is a little different from CPU_impl
       return at::_adaptive_avg_pool2d(self, output_size);
     }
 
     at::Tensor NPUNativeOpApiFunctions::_adaptive_avg_pool2d(const at::Tensor &self, at::IntArrayRef output_size)
     {
+      DO_COMPATIBILITY(aclnnAdaptiveAvgPool2d, NPUNativeFunctions::_adaptive_avg_pool2d(self, output_size));
       for (int64_t i = 0; i < self.dim(); i++)
       {
         TORCH_CHECK(

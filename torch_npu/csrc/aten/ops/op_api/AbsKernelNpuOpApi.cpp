@@ -54,7 +54,8 @@ namespace at_npu
 
     at::Tensor &NPUNativeOpApiFunctions::abs_(at::Tensor &self)
     {
-      NPUNativeFunctions::abs_out(self, self);
+      DO_COMPATIBILITY(aclnnAbs, NPUNativeFunctions::abs_(self));
+      NPUNativeOpApiFunctions::abs_out(self, self);
       return self;
     }
 

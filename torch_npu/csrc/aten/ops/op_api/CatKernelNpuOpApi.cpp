@@ -117,6 +117,7 @@ namespace at_npu
 
     at::Tensor &NPUNativeOpApiFunctions::cat_out(at::TensorList tensors, int64_t dim, at::Tensor &result)
     {
+      DO_COMPATIBILITY(aclnnCat, NPUNativeFunctions::cat_out(tensors, dim, result));
       c10::SmallVector<at::Tensor, N> inputTensors = cat_dest_tensor_list_opapi(tensors);
 
       int64_t dim_post_expr = 0;
@@ -141,11 +142,13 @@ namespace at_npu
 
     at::Tensor &NPUNativeOpApiFunctions::cat_out(at::TensorList tensors, at::Dimname dim, at::Tensor &result)
     {
+      DO_COMPATIBILITY(aclnnCat, NPUNativeFunctions::cat_out(tensors, dim, result));
       return at::cat_out(result, tensors, dimname_to_position(tensors[0], dim));
     }
 
     at::Tensor NPUNativeOpApiFunctions::_cat(at::TensorList tensors, int64_t dim)
     {
+      DO_COMPATIBILITY(aclnnCat, NPUNativeFunctions::_cat(tensors, dim));
       c10::SmallVector<at::Tensor, N> inputTensors = cat_dest_tensor_list_opapi(tensors);
 
       int64_t dim_post_expr = 0;
@@ -196,11 +199,13 @@ namespace at_npu
 
     at::Tensor NPUNativeOpApiFunctions::cat(at::TensorList tensors, int64_t dim)
     {
+      DO_COMPATIBILITY(aclnnCat, NPUNativeFunctions::cat(tensors, dim));
       return at::_cat(tensors, dim);
     }
 
     at::Tensor NPUNativeOpApiFunctions::cat(at::TensorList tensors, at::Dimname dim)
     {
+      DO_COMPATIBILITY(aclnnCat, NPUNativeFunctions::cat(tensors, dim));
       return at::cat(tensors, dimname_to_position(tensors[0], dim));
     }
 

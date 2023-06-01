@@ -114,7 +114,7 @@ at::Tensor NPUNativeOpApiFunctions::arange(
     c10::optional<at::Layout> layout_opt,
     c10::optional<at::Device> device_opt,
     c10::optional<bool> pin_memory_opt) {
-
+  DO_COMPATIBILITY(aclnnArange, NPUNativeFunctions::arange(start, end, dtype_opt, layout_opt, device_opt, pin_memory_opt));
   return NPUNativeOpApiFunctions::arange(start, end, 1, dtype_opt, layout_opt, device_opt, pin_memory_opt);
 }
 
@@ -125,7 +125,7 @@ at::Tensor NPUNativeOpApiFunctions::arange(
     c10::optional<at::Layout> layout_opt,
     c10::optional<at::Device> device_opt,
     c10::optional<bool> pin_memory_opt) {
-
+  DO_COMPATIBILITY(aclnnArange, NPUNativeFunctions::arange(end, dtype_opt, layout_opt, device_opt, pin_memory_opt));
   return NPUNativeOpApiFunctions::arange(0, end, dtype_opt, layout_opt, device_opt, pin_memory_opt);  // start = 0
 }
 
@@ -147,6 +147,7 @@ at::Tensor& ArangeStartEndOut(at::Scalar start, at::Scalar end, at::Tensor& resu
 }
 
 at::Tensor& NPUNativeOpApiFunctions::arange_out(const at::Scalar& end, at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnArange, NPUNativeFunctions::arange_out(end, result));
   return ArangeStartEndOut(0, end, result);
 }
 
