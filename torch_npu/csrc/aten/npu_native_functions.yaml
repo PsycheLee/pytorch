@@ -363,7 +363,8 @@ supported:
  - exp2
  - exp2.out
  - exp2_
- - exp_
+ - func: exp_
+   op_api: True
  - expm1
  - expm1.out
  - expm1_

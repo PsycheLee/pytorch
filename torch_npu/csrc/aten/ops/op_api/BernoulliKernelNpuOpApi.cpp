@@ -14,7 +14,6 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
-#include <third_party/acl/inc/acl/op_api/aclnn_op.h>
 #include <limits.h>
 #include <ATen/NamedTensorUtils.h>
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
