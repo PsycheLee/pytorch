@@ -27,6 +27,9 @@ namespace at_npu {
 namespace native {
 
 at::Tensor& NPUNativeOpApiFunctions::bmm_out(const at::Tensor& self, const at::Tensor& mat2, at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnBatchMatMul,
+    NPUNativeFunctions::bmm_out(self, mat2, result));
+
   // input's dtype is int32, and bin kernel do not support int32, so use path 3
   if (self.dtype() == at::ScalarType::Int || mat2.dtype() == at::ScalarType::Int ||
       result.dtype() == at::ScalarType::Int) {
@@ -41,6 +44,9 @@ at::Tensor& NPUNativeOpApiFunctions::bmm_out(const at::Tensor& self, const at::T
 }
 
 at::Tensor NPUNativeOpApiFunctions::bmm(const at::Tensor& self, const at::Tensor& mat2) {
+  DO_COMPATIBILITY(aclnnBatchMatMul,
+    NPUNativeFunctions::bmm(self, mat2));
+
   // calculate the output size
   auto output_size = {self.size(0), self.size(1), mat2.size(2)};
   // construct the output tensor of the NPU
