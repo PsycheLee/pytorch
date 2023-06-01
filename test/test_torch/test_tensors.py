@@ -305,8 +305,47 @@ class TestISJMOps(TestCase):
         output2 = torch.unsqueeze(input1, 1)
         output1_expect = torch.tensor([[ 1], [ 2], [ 3], [ 4]])
         self.assertRtolEqual(output2.cpu().numpy(), output1_expect.numpy())
-            
+
+
+class TestViewOps(TestCase):
+    def is_view_of(self, base, other):
+        if (not other._is_view() or
+                other is base or
+                other._base is not base or
+                base.device != other.device):
+            return False
+
+        return True
+
+    def test_view_as(self):
+        t = torch.ones(5, 5).npu()
+        e = torch.empty((25,)).npu()
+        v = t.view_as(e)
+        self.assertTrue(self.is_view_of(t, v))
+
+        v[6] = 0
+        self.assertEqual(t[1, 1], v[6])
+
+    def test_view(self):
+        t = torch.ones(5, 5).npu()
+        size = (25,)
+        v = t.view(size)
+        self.assertTrue(self.is_view_of(t, v))
+
+        v[6] = 0
+        self.assertEqual(t[1, 1], v[6])
+
+    def test_view(self):
+        tensor = torch.rand(15).npu()
+        template = torch.rand(3, 5).npu()
+        empty = torch.empty(0).npu()
+        target = template.size()
+        self.assertEqual(tensor.view_as(template).size(), target)
+        self.assertEqual(tensor.view(3, 5).size(), target)
+        self.assertEqual(tensor.view(torch.Size([3, 5])).size(), target)
+        self.assertEqual(tensor.view(-1, 5).size(), target)
+        self.assertEqual(tensor.view(3, -1).size(), target)
+
+
 if __name__ == "__main__":
     run_tests()
-        
-
