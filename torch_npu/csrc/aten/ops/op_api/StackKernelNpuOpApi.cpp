@@ -41,7 +41,7 @@ at::SmallVector<int64_t, SIZE> stack_output_size(
 }
 
 at::Tensor& NPUNativeOpApiFunctions::stack_out(at::TensorList tensors, int64_t dim, at::Tensor& result) {
-  DO_COMPATILIBLITY(aclnnStack, NPUNativeFunctions::stack_out(tensors, dim, result));
+  DO_COMPATIBILITY(aclnnStack, NPUNativeFunctions::stack_out(tensors, dim, result));
   auto outputSize = stack_output_size(tensors, dim);
 
   OpPreparation::CheckOut(
@@ -57,7 +57,7 @@ at::Tensor& NPUNativeOpApiFunctions::stack_out(at::TensorList tensors, int64_t d
 }
 
 at::Tensor NPUNativeOpApiFunctions::stack(at::TensorList tensors, int64_t dim) {
-  DO_COMPATILIBLITY(aclnnStack, NPUNativeFunctions::stack(tensors, dim));
+  DO_COMPATIBILITY(aclnnStack, NPUNativeFunctions::stack(tensors, dim));
   auto outputSize = stack_output_size(tensors, dim);
 
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(

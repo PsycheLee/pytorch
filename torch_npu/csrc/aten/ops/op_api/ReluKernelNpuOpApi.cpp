@@ -26,7 +26,7 @@ namespace native {
 
 at::Tensor NPUNativeOpApiFunctions::relu(const at::Tensor &self)
 {
-  DO_COMPATILIBLITY(aclnnRelu, NPUNativeFunctions::relu(self));
+  DO_COMPATIBILITY(aclnnRelu, NPUNativeFunctions::relu(self));
   // return at::threshold(self, 0, 0);
   // calculate the output size
   auto outputSize = input_same_output_size(self);
@@ -42,7 +42,7 @@ at::Tensor NPUNativeOpApiFunctions::relu(const at::Tensor &self)
 
 at::Tensor &NPUNativeOpApiFunctions::relu_(at::Tensor &self)
 {
-  DO_COMPATILIBLITY(aclnnInplaceRelu, NPUNativeFunctions::relu_(self));
+  DO_COMPATIBILITY(aclnnInplaceRelu, NPUNativeFunctions::relu_(self));
   EXEC_NPU_CMD(aclnnInplaceRelu, self);
   return self;
 }

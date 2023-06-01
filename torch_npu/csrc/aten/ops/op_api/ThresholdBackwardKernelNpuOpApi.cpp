@@ -28,7 +28,7 @@ namespace at_npu {
 namespace native {
 //- func: threshold_backward(Tensor grad_output, Tensor self, Scalar threshold) -> Tensor
 at::Tensor NPUNativeOpApiFunctions::threshold_backward(const at::Tensor &gradOutput, const at::Tensor &self, const at::Scalar &threshold) {
-  DO_COMPATILIBLITY(aclnnThresholdBackward, NPUNativeFunctions::threshold_backward(gradOutput, self, threshold));
+  DO_COMPATIBILITY(aclnnThresholdBackward, NPUNativeFunctions::threshold_backward(gradOutput, self, threshold));
   // 根据推导出的输出shape申请输出tensor
   auto result = OpPreparation::ApplyTensorWithFormat(self.sizes(), self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
 

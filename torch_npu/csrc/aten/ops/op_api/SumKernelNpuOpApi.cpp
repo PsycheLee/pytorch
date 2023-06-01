@@ -32,7 +32,7 @@ at::Tensor &NPUNativeOpApiFunctions::sum_out(
     bool keepdim,
     c10::optional<c10::ScalarType> dtype,
     at::Tensor &result) {
-  DO_COMPATILIBLITY(aclnnReduceSum, NPUNativeFunctions::sum_out(self, dim, keepdim, dtype, result));
+  DO_COMPATIBILITY(aclnnReduceSum, NPUNativeFunctions::sum_out(self, dim, keepdim, dtype, result));
   auto outputSize = sum_npu_output_size(self, dim, keepdim);
   auto res_type = dtype.has_value() ? dtype.value() : result.scalar_type();
 
@@ -74,7 +74,7 @@ at::Tensor &NPUNativeOpApiFunctions::sum_out(
     bool keepdim,
     c10::optional<c10::ScalarType> dtype,
     at::Tensor &result) {
-  DO_COMPATILIBLITY(aclnnReduceSum, NPUNativeFunctions::sum_out(self, dim, keepdim, dtype, result));
+  DO_COMPATIBILITY(aclnnReduceSum, NPUNativeFunctions::sum_out(self, dim, keepdim, dtype, result));
   return NPUNativeOpApiFunctions::sum_out(self, dimnames_to_positions(self, dim), keepdim, dtype, result);
 }
 
@@ -83,7 +83,7 @@ at::Tensor NPUNativeOpApiFunctions::sum(
     at::IntArrayRef dim,
     bool keepdim,
     c10::optional<c10::ScalarType> dtype) {
-  DO_COMPATILIBLITY(aclnnReduceSum, NPUNativeFunctions::sum(self, dim, keepdim, dtype));
+  DO_COMPATIBILITY(aclnnReduceSum, NPUNativeFunctions::sum(self, dim, keepdim, dtype));
   at::Tensor self_cp = isIntegralType(self.scalar_type(), true) ?
       NPUNativeFunctions::npu_dtype_cast(self, at::kFloat) : self;
   auto outputSize = reduce_ops_npu_output_size(self_cp, dim, keepdim);
@@ -118,12 +118,12 @@ at::Tensor NPUNativeOpApiFunctions::sum(
     at::DimnameList dim,
     bool keepdim,
     c10::optional<c10::ScalarType> dtype) {
-  DO_COMPATILIBLITY(aclnnReduceSum, NPUNativeFunctions::sum(self, dim, keepdim, dtype));
+  DO_COMPATIBILITY(aclnnReduceSum, NPUNativeFunctions::sum(self, dim, keepdim, dtype));
   return NPUNativeOpApiFunctions::sum(self, dimnames_to_positions(self, dim), keepdim, dtype);
 }
 
 at::Tensor NPUNativeOpApiFunctions::sum(const at::Tensor &self, c10::optional<c10::ScalarType> dtype) {
-  DO_COMPATILIBLITY(aclnnReduceSum, NPUNativeFunctions::sum(self, dtype));
+  DO_COMPATIBILITY(aclnnReduceSum, NPUNativeFunctions::sum(self, dtype));
   return NPUNativeOpApiFunctions::sum(self, c10::SmallVector<int64_t, N>{}, false, dtype);
 }
 

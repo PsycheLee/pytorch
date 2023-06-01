@@ -35,7 +35,7 @@ at::Tensor& NPUNativeOpApiFunctions::upsample_bilinear2d_out(
     c10::optional<double> scales_h,
     c10::optional<double> scales_w,
     at::Tensor& result){
-  DO_COMPATILIBLITY(aclnnUpsampleBilinear2D, NPUNativeFunctions::upsample_bilinear2d_out(self_ex, output_size, align_corners, scales_h, scales_w, result));
+  DO_COMPATIBILITY(aclnnUpsampleBilinear2D, NPUNativeFunctions::upsample_bilinear2d_out(self_ex, output_size, align_corners, scales_h, scales_w, result));
   at::Tensor self = self_ex;
   TORCH_CHECK(self.scalar_type() != at::ScalarType::Double,
       "upsample_binlinear_2d not support torch.fp64 dtypes");
@@ -61,7 +61,7 @@ at::Tensor NPUNativeOpApiFunctions::upsample_bilinear2d(
     bool align_corners,
     c10::optional<double> scales_h,
     c10::optional<double> scales_w) {
-  DO_COMPATILIBLITY(aclnnUpsampleBilinear2D, NPUNativeFunctions::upsample_bilinear2d(self_ex, output_size, align_corners, scales_h, scales_w));
+  DO_COMPATIBILITY(aclnnUpsampleBilinear2D, NPUNativeFunctions::upsample_bilinear2d(self_ex, output_size, align_corners, scales_h, scales_w));
   at::Tensor self = self_ex;
   TORCH_CHECK(self.scalar_type() != at::ScalarType::Double,
       "upsample_binlinear_2d not support torch.fp64 dtypes");
@@ -82,7 +82,7 @@ at::Tensor NPUNativeOpApiFunctions::upsample_bilinear2d(
     c10::optional<at::IntArrayRef> output_size,
     bool align_corners,
     c10::optional<at::ArrayRef<double>> scale_factors) {
-  DO_COMPATILIBLITY(aclnnUpsampleBilinear2D, NPUNativeFunctions::upsample_bilinear2d(self_ex, output_size, align_corners, scale_factors));
+  DO_COMPATIBILITY(aclnnUpsampleBilinear2D, NPUNativeFunctions::upsample_bilinear2d(self_ex, output_size, align_corners, scale_factors));
   at::Tensor self = self_ex;
   auto osize = CalcuOpUtil::ComputeOutputSize(self_ex.sizes(), output_size, scale_factors);
   auto scales_h = CalcuOpUtil::GetScaleValue(scale_factors, 0);

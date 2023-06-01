@@ -27,7 +27,7 @@ namespace native {
 
 at::Tensor NPUNativeOpApiFunctions::sqrt(const at::Tensor &self)
 {
-  DO_COMPATILIBLITY(aclnnSqrt, NPUNativeFunctions::sqrt(self));
+  DO_COMPATIBILITY(aclnnSqrt, NPUNativeFunctions::sqrt(self));
   // return at::threshold(self, 0, 0);
   // calculate the output size
   auto outputSize = input_same_output_size(self);
@@ -41,13 +41,13 @@ at::Tensor NPUNativeOpApiFunctions::sqrt(const at::Tensor &self)
   return result;
 }
 at::Tensor& NPUNativeOpApiFunctions::sqrt_out(const at::Tensor& self, at::Tensor& result) {
-  DO_COMPATILIBLITY(aclnnSqrt, NPUNativeFunctions::sqrt_out(self, result));
+  DO_COMPATIBILITY(aclnnSqrt, NPUNativeFunctions::sqrt_out(self, result));
   EXEC_NPU_CMD(aclnnSqrt, self, result);
   return result;
 }
 at::Tensor &NPUNativeOpApiFunctions::sqrt_(at::Tensor &self)
 {
-  DO_COMPATILIBLITY(aclnnInplaceSqrt, NPUNativeFunctions::sqrt_(self));
+  DO_COMPATIBILITY(aclnnInplaceSqrt, NPUNativeFunctions::sqrt_(self));
   EXEC_NPU_CMD(aclnnInplaceSqrt, self);
   return self;
 }

@@ -299,7 +299,7 @@ at::Tensor& NPUNativeOpApiFunctions::_index_put_impl_(
     const at::Tensor& value,
     const bool accumulate,
     const bool unsafe) {
-  DO_COMPATILIBLITY(aclnnIndexPutImpl, NPUNativeFunctions::_index_put_impl_(self, indices, value, accumulate, unsafe));
+  DO_COMPATIBILITY(aclnnIndexPutImpl, NPUNativeFunctions::_index_put_impl_(self, indices, value, accumulate, unsafe));
   if (self.device().type() == at::kCPU) {
     return at::native::_index_put_impl_(self, indices, value, accumulate, unsafe);
   }

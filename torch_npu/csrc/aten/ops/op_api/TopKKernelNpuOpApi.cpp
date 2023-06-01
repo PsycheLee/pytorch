@@ -32,7 +32,7 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeOpApiFunctions::topk_out(
     bool sorted,
     at::Tensor& values,
     at::Tensor& indices) {
-  DO_COMPATILIBLITY(aclnnTopk, NPUNativeFunctions::topk_out(self, k, dim, largest, sorted, values, indices));
+  DO_COMPATIBILITY(aclnnTopk, NPUNativeFunctions::topk_out(self, k, dim, largest, sorted, values, indices));
   at::Tensor selfCp = OpPreparation::CastBackToOriFormat(self);
   auto outputSize = topk_npu_output_size(selfCp, k, dim, largest, sorted);
 
@@ -57,7 +57,7 @@ tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::topk(
     int64_t dim,
     bool largest,
     bool sorted) {
-  DO_COMPATILIBLITY(aclnnTopk, NPUNativeFunctions::topk(self, k, dim, largest, sorted));
+  DO_COMPATIBILITY(aclnnTopk, NPUNativeFunctions::topk(self, k, dim, largest, sorted));
   at::Tensor selfCp = OpPreparation::CastBackToOriFormat(self);
   auto outputSize = topk_npu_output_size(selfCp, k, dim, largest, sorted);
 
