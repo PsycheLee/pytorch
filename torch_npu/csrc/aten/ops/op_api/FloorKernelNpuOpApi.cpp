@@ -34,7 +34,7 @@ at::Tensor& NPUNativeOpApiFunctions::floor_out(const at::Tensor& self, at::Tenso
 
 at::Tensor& NPUNativeOpApiFunctions::floor_(at::Tensor& self) {
   DO_COMPATIBILITY(aclnnFloor, NPUNativeFunctions::floor_(self));
-  NPUNativeFunctions::floor_out(self, self);
+  NPUNativeOpApiFunctions::floor_out(self, self);
 
   return self;
 }
