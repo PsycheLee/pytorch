@@ -44,6 +44,7 @@ class TorchOpBean:
     def __init__(self, data: dict):
         self._origin_data = data
         self._constant_data = struct.unpack(self.CONSTANT_STRUCT, data.get(Constant.CONSTANT_BYTES))
+        self._kernel_list = []
 
     @property
     def pid(self) -> int:
