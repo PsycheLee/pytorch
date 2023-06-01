@@ -16,6 +16,7 @@
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
@@ -31,6 +32,7 @@ namespace at_npu
         c10::optional<c10::ScalarType> dtype,
         at::Tensor &result)
     {
+      DO_COMPATIBILITY(aclnnMean, NPUNativeFunctions::mean_out(self, dim, keepdim, dtype, result));
       c10::ScalarType dstType;
       if (dtype.has_value())
       {
@@ -59,6 +61,7 @@ namespace at_npu
         bool keepdim,
         c10::optional<c10::ScalarType> dtype)
     {
+      DO_COMPATIBILITY(aclnnMean, NPUNativeFunctions::mean(self, dim, keepdim, dtype));
       c10::ScalarType dstType = dtype.has_value() ? dtype.value() : self.scalar_type();
 
       // calculate the output size
@@ -82,6 +85,7 @@ namespace at_npu
 
     at::Tensor NPUNativeOpApiFunctions::mean(const at::Tensor &self, c10::optional<c10::ScalarType> dtype)
     {
+      DO_COMPATIBILITY(aclnnMean, NPUNativeFunctions::mean(self, dtype));
       return NPUNativeOpApiFunctions::mean(self, c10::SmallVector<int64_t, N>{}, false, dtype);
     }
 

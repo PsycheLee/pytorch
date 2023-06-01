@@ -28,6 +28,7 @@ at::Tensor& NPUNativeOpApiFunctions::maximum_out(
     const at::Tensor& self,
     const at::Tensor& other,
     at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnMaximum, NPUNativeFunctions::maximum_out(self, other, result));
   auto outputSize = broadcast_ops_npu_output_size(self, other);
   OpPreparation::CheckOut({self, other}, result, result, outputSize);
   EXEC_NPU_CMD(aclnnMaximum, self, other, result);
@@ -37,6 +38,7 @@ at::Tensor& NPUNativeOpApiFunctions::maximum_out(
 at::Tensor NPUNativeOpApiFunctions::maximum(
     const at::Tensor& self,
     const at::Tensor& other) {
+  DO_COMPATIBILITY(aclnnMaximum, NPUNativeFunctions::maximum(self, other));
   auto outputSize = broadcast_ops_npu_output_size(self, other);
   at::ScalarType high_type = at::native::result_type(self, other);
   at::Tensor self_copy = (self.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(self)) ?

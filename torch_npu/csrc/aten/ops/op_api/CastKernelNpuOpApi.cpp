@@ -15,6 +15,7 @@
 // limitations under the License.
 #include <torch/csrc/autograd/custom_function.h>
 
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
@@ -58,6 +59,7 @@ namespace at_npu
     };
 
     at::Tensor NPUNativeOpApiFunctions::npu_dtype_cast(const at::Tensor &self, at::ScalarType dtype) {
+      DO_COMPATIBILITY(aclnnCast, NPUNativeFunctions::npu_dtype_cast(self, dtype));
       return NPUDtypeCastOpApiFunction::apply(self, dtype);
     }
 

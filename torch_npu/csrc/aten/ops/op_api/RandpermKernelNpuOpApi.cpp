@@ -15,6 +15,7 @@
 // limitations under the License.
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 
@@ -32,6 +33,7 @@ at::Tensor& randperm_op_api(int64_t n, c10::optional<at::Generator> gen_, at::Te
 }
 
 at::Tensor& NPUNativeOpApiFunctions::randperm_out(int64_t n, c10::optional<at::Generator> generator, at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnRandperm, NPUNativeFunctions::randperm_out(n, generator, result));
   TORCH_CHECK(n >= 0, "n must be non-negative, got", n);
   OpPreparation::CheckOut({}, result, result, {n});
   randperm_op_api(n, generator, result);
@@ -39,6 +41,7 @@ at::Tensor& NPUNativeOpApiFunctions::randperm_out(int64_t n, c10::optional<at::G
 }
 
 at::Tensor& NPUNativeOpApiFunctions::randperm_out(int64_t n, at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnRandperm, NPUNativeFunctions::randperm_out(n, result));
   OpPreparation::CheckOut({}, result, result, {n});
   c10::optional<at::Generator> generator = static_cast<c10::optional<at::Generator>>(c10::nullopt);
   randperm_op_api(n, generator, result);
@@ -52,6 +55,7 @@ at::Tensor NPUNativeOpApiFunctions::randperm(
     c10::optional<at::Layout> layout,
     c10::optional<at::Device> device,
     c10::optional<bool> pin_memory) {
+  DO_COMPATIBILITY(aclnnRandperm, NPUNativeFunctions::randperm(n, generator, dtype, layout, device, pin_memory));
   TORCH_CHECK(n >= 0, "n must be non-negative, got", n);
   at::TensorOptions options;
   options = options.dtype(dtype)
@@ -74,6 +78,7 @@ at::Tensor NPUNativeOpApiFunctions::randperm(
     c10::optional<at::Layout> layout,
     c10::optional<at::Device> device,
     c10::optional<bool> pin_memory) {
+  DO_COMPATIBILITY(aclnnRandperm, NPUNativeFunctions::randperm(n, dtype, layout, device, pin_memory));
   return NPUNativeOpApiFunctions::randperm(n, static_cast<c10::optional<at::Generator>>(c10::nullopt), dtype, layout, device, pin_memory);
 }
 } // namespace native

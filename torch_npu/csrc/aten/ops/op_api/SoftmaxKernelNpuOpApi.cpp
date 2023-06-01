@@ -27,6 +27,7 @@ namespace at_npu
   {
     at::Tensor NPUNativeOpApiFunctions::_softmax(const at::Tensor &self, int64_t dim, bool half_to_float)
     {
+      DO_COMPATIBILITY(aclnnSoftmax, NPUNativeFunctions::_softmax(self, dim, half_to_float));
       // construct the output tensor of the NPU
       at::Tensor result;
       if (half_to_float)
@@ -45,6 +46,7 @@ namespace at_npu
     at::Tensor& NPUNativeOpApiFunctions::_softmax_out(const at::Tensor &self, int64_t dim,
                                                       bool half_to_float, at::Tensor &out)
     {
+      DO_COMPATIBILITY(aclnnSoftmax, NPUNativeFunctions::_softmax_out(self, dim, half_to_float, out));
       // calculate the output result of the NPU
       EXEC_NPU_CMD(aclnnSoftmax, self, dim, out);
       return out;

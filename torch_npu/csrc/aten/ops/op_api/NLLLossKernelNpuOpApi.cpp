@@ -16,6 +16,7 @@
 
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
@@ -70,6 +71,9 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeOpApiFunctions::nll_loss_forward_out(
     int64_t ignore_index,
     at::Tensor& result,
     at::Tensor& total_weight) {
+  DO_COMPATIBILITY(aclnnNLLLoss,
+                   NPUNativeFunctions::nll_loss_forward_out(self, target, weight_opt, reduction, ignore_index, result,
+                                                            total_weight));
   TORCH_CHECK(
       self.dim() > 0 && self.dim() <= 2, "input tensor should be 1D or 2D");
   TORCH_CHECK(
@@ -113,6 +117,8 @@ tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::nll_loss_forward(
     const c10::optional<at::Tensor>& weight_opt,
     int64_t reduction,
     int64_t ignore_index) {
+  DO_COMPATIBILITY(aclnnNLLLoss,
+                   NPUNativeFunctions::nll_loss_forward(self, target, weight_opt, reduction, ignore_index));
   // ND case
   TORCH_CHECK(
       self.dim() > 0 && self.dim() <= 2, "input tensor should be 1D or 2D");

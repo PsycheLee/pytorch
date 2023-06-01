@@ -20,6 +20,7 @@
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 
@@ -100,6 +101,8 @@ static at::Tensor stride_add_tensor_get(const at::Tensor &src) {
 }
 
 at::Tensor NPUNativeOpApiFunctions::add(const at::Tensor &self, const at::Tensor &other, const at::Scalar& alpha) {
+  DO_COMPATIBILITY(aclnnAdd, NPUNativeFunctions::add(self, other, alpha));
+  DO_COMPATIBILITY(aclnnAdds, NPUNativeFunctions::add(self, other, alpha));
   alpha_check_npu(self.scalar_type(), alpha);
   // calculate the output size
   at::Tensor output_tensor = add_dest_output(self, other);
@@ -119,6 +122,7 @@ at::Tensor NPUNativeOpApiFunctions::add(const at::Tensor &self, const at::Tensor
 }
 
 at::Tensor NPUNativeOpApiFunctions::add(const at::Tensor &self, const at::Scalar &other, const at::Scalar &alpha) {
+  DO_COMPATIBILITY(aclnnAdds, NPUNativeFunctions::add(self, other, alpha));
   alpha_check_npu(self.scalar_type(), alpha);
   // calculate the output size
   auto output_size = input_same_output_size(self);
@@ -136,6 +140,8 @@ at::Tensor &NPUNativeOpApiFunctions::add_out(
     const at::Tensor &other,
     const at::Scalar &alpha,
     at::Tensor &result) {
+  DO_COMPATIBILITY(aclnnAdd, NPUNativeFunctions::add_out(self, other, alpha, result));
+  DO_COMPATIBILITY(aclnnAdds, NPUNativeFunctions::add_out(self, other, alpha, result));
   bool isSelfWrapped = CalcuOpUtil::IsScalarWrappedToTensor(self);
   at::Tensor output_tensor = isSelfWrapped ? other : self;
   auto output_size = broadcast_ops_npu_output_size(self, other);

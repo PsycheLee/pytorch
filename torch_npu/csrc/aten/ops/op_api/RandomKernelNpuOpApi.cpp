@@ -16,6 +16,7 @@
 #include <limits.h>
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
@@ -46,18 +47,21 @@ at::Tensor& NPUNativeOpApiFunctions::random_(
     at::Tensor& self, int64_t from,
     c10::optional<int64_t> to,
     c10::optional<at::Generator> gen_) {
+  DO_COMPATIBILITY(aclnnInplaceRandom, NPUNativeFunctions::random_(self, from, to, gen_));
   int64_t to_ = to.value();
   random_op_api_(self, from, to_, gen_);
   return self;
 }
 
 at::Tensor& NPUNativeOpApiFunctions::random_(at::Tensor& self, int64_t to, c10::optional<at::Generator> gen_) {
+  DO_COMPATIBILITY(aclnnInplaceRandom, NPUNativeFunctions::random_(self, to, gen_));
   int64_t from = 0;
   random_op_api_(self, from, to, gen_);
   return self;
 }
 
 at::Tensor& NPUNativeOpApiFunctions::random_(at::Tensor& self, c10::optional<at::Generator> gen_) {
+  DO_COMPATIBILITY(aclnnInplaceRandom, NPUNativeFunctions::random_(self, gen_));
   int64_t from = 0;
   int64_t to = 1;
   

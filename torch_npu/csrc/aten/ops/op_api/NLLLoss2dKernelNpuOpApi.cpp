@@ -14,6 +14,7 @@
 
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
@@ -49,6 +50,9 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeOpApiFunctions::nll_loss2d_forward_out(
     int64_t ignore_index,
     at::Tensor& result,
     at::Tensor& total_weight) {
+  DO_COMPATIBILITY(aclnnNllLoss2d,
+                   NPUNativeFunctions::nll_loss2d_forward_out(self, target, weight_opt, reduction, ignore_index, result,
+                                                              total_weight));
   at::Tensor weight = c10::value_or_else(weight_opt, [] {return at::Tensor();});
   at::Tensor weight_tensor;
   if (weight.defined()) {
@@ -78,6 +82,8 @@ tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::nll_loss2d_forward(
     const c10::optional<at::Tensor>& weight_opt,
     int64_t reduction,
     int64_t ignore_index) {
+  DO_COMPATIBILITY(aclnnNllLoss2d,
+                   NPUNativeFunctions::nll_loss2d_forward(self, target, weight_opt, reduction, ignore_index));
   // Check Target Dtype
   auto scalar_type = target.scalar_type();
   TORCH_CHECK(scalar_type == at::kLong || scalar_type == at::kInt, 

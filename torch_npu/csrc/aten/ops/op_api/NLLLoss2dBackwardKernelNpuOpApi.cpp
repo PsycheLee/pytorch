@@ -14,6 +14,7 @@
 
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include <third_party/acl/inc/acl/op_api/aclnn_op.h>
@@ -30,6 +31,9 @@ at::Tensor& NPUNativeOpApiFunctions::nll_loss2d_backward_out(
     int64_t ignore_index,
     const at::Tensor& total_weight,
     at::Tensor& grad_input) {
+  DO_COMPATIBILITY(aclnnNLLLoss2dBackward,
+                   NPUNativeFunctions::nll_loss2d_backward_out(grad_output, self, target, weight_opt, reduction,
+                                                               ignore_index, total_weight, grad_input));
   at::Tensor weight = c10::value_or_else(weight_opt, [] {return at::Tensor();});
   at::Tensor weight_tensor;
   if (weight.defined()) {
@@ -62,6 +66,9 @@ at::Tensor NPUNativeOpApiFunctions::nll_loss2d_backward(
     int64_t reduction,
     int64_t ignore_index,
     const at::Tensor& total_weight) {
+  DO_COMPATIBILITY(aclnnNLLLoss2dBackward,
+                   NPUNativeFunctions::nll_loss2d_backward(grad_output, self, target, weight_opt, reduction,
+                                                           ignore_index, total_weight));
   at::Tensor grad_input = OpPreparation::ApplyTensorWithFormat(
       self.sizes(), self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
   // calculate the output result of the NPU

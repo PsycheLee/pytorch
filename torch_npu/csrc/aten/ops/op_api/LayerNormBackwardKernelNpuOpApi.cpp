@@ -15,6 +15,7 @@
 // limitations under the License.
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
@@ -32,6 +33,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeOpApiFunctions::native_l
     const c10::optional<at::Tensor>& gamma,
     const c10::optional<at::Tensor>& beta,
     std::array<bool, 3> output_mask) {
+  DO_COMPATIBILITY(aclnnLayerNormBackward,
+                   NPUNativeFunctions::native_layer_norm_backward(dY, X, normalized_shape, mean, variance, gamma, beta,
+                                                                  output_mask));
   const at::Tensor &weight = c10::value_or_else(gamma, [] {return at::Tensor();});
   const at::Tensor &bias = c10::value_or_else(beta, [] {return at::Tensor();});
   at::Tensor weight_refined =
