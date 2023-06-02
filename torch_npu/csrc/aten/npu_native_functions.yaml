@@ -129,8 +129,7 @@ supported:
    op_api: True
  - addcmul_
  - addmm
- - func: addmm.out
-   op_api: False
+ - addmm.out
  - addmm_
  - addmv
  - func: addmv.out
@@ -183,10 +182,8 @@ supported:
  - atanh
  - atanh.out
  - atanh_
- - func: avg_pool2d
-   op_api: False
- - func: avg_pool2d.out
-   op_api: False
+ - avg_pool2d
+ - avg_pool2d.out
  - avg_pool2d_backward
  - avg_pool2d_backward.grad_input
  - avg_pool3d
@@ -217,10 +214,8 @@ supported:
    op_api: True
  - func: bernoulli_.float
    op_api: True
- - func: binary_cross_entropy
-   op_api: False
- - func: binary_cross_entropy.out
-   op_api: False
+ - binary_cross_entropy
+ - binary_cross_entropy.out
  - binary_cross_entropy_backward
  - binary_cross_entropy_backward.grad_input
  - binary_cross_entropy_with_logits
@@ -249,10 +244,8 @@ supported:
  - bitwise_xor_.Tensor
  - blackman_window
  - blackman_window.periodic
- - func: bmm
-   op_api: False
- - func: bmm.out
-   op_api: False
+ - bmm
+ - bmm.out
  - func: cat
    op_api: True
  - func: cat.names
@@ -861,12 +854,9 @@ supported:
  - scalar_tensor
  - scatter.src_out
  - scatter.value_out
- - func: scatter_add
-   op_api: False
- - func: scatter_add.dimname
-   op_api: False
- - func: scatter_add_
-   op_api: False
+ - scatter_add
+ - scatter_add.dimname
+ - scatter_add_
  - searchsorted.Scalar
  - searchsorted.Tensor
  - searchsorted.Tensor_out
@@ -941,10 +931,8 @@ supported:
    op_api: True
  - squeeze
  - squeeze.dim
- - func: stack
-   op_api: False
- - func: stack.out
-   op_api: False
+ - stack
+ - stack.out
  - std.correction
  - std.correction_out
  - std.correction_names
@@ -958,16 +946,11 @@ supported:
  - sub.out
  - sub_.Scalar
  - sub_.Tensor
- - func: sum
-   op_api: False
- - func: sum.DimnameList_out
-   op_api: False
- - func: sum.IntList_out
-   op_api: False
- - func: sum.dim_DimnameList
-   op_api: False
- - func: sum.dim_IntList
-   op_api: False
+ - sum
+ - sum.DimnameList_out
+ - sum.IntList_out
+ - sum.dim_DimnameList
+ - sum.dim_IntList
  - take
  - take.out
  - tan
@@ -988,10 +971,8 @@ supported:
    op_api: True
  - to.dtype_layout
  - to.other
- - func: topk
-   op_api: False
- - func: topk.values
-   op_api: False
+ - topk
+ - topk.values
  - triangular_solve.X
  - tril
  - tril.out
