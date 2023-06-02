@@ -17,114 +17,114 @@
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
-namespace at_npu {
-namespace native {
+namespace at_npu
+{
+  namespace native
+  {
 
+    std::tuple<at::Tensor &, at::Tensor &> sort_output(
+        const at::Tensor &self,
+        bool stable,
+        int64_t dim,
+        bool descending,
+        at::Tensor &values,
+        at::Tensor &indices)
+    {
+      EXEC_NPU_CMD(aclnnSort, self, stable, dim, descending, values, indices);
+      return std::tie(values, indices);
+    }
 
-std::tuple<at::Tensor&, at::Tensor&> sort_output(
-    const at::Tensor& self,
-    bool stable, 
-    int64_t dim,
-    bool descending,
-    at::Tensor& values,
-    at::Tensor& indices) {
-  EXEC_NPU_CMD(aclnnSort, self, stable, dim, descending, values, indices);
-  return std::tie(values, indices);
-}
+    std::tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::sort(
+        const at::Tensor &self,
+        int64_t dim,
+        bool descending)
+    {
+      DO_COMPATIBILITY(aclnnSort,
+                       NPUNativeFunctions::sort(self, dim, descending));
+      at::Tensor values = OpPreparation::ApplyTensor(self);
+      auto outputSize = self.sizes();
+      auto format = CalcuOpUtil::GetTensorNpuFormat(self);
+      at::Tensor indices = OpPreparation::ApplyTensorWithFormat(outputSize, self.options().dtype(at::kLong), format);
+      bool stable = false;
 
-////////////////////////////////
-////////      sort      ////////
-////////////////////////////////
+      return sort_output(self, stable, dim, descending, values, indices);
+    }
 
-std::tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::sort(
-    const at::Tensor& self,
-    int64_t dim,
-    bool descending) {
-  DO_COMPATIBILITY(aclnnSort,
-    NPUNativeFunctions::sort(self, dim, descending));
-  at::Tensor values = OpPreparation::ApplyTensor(self);
-  auto outputSize = self.sizes();
-  auto format = CalcuOpUtil::GetTensorNpuFormat(self);
-  at::Tensor indices = OpPreparation::ApplyTensorWithFormat(outputSize, self.options().dtype(at::kLong), format);
-  bool stable = false;
+    std::tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::sort(
+        const at::Tensor &self,
+        c10::optional<bool> stable,
+        int64_t dim,
+        bool descending)
+    {
+      DO_COMPATIBILITY(aclnnSort,
+                       NPUNativeFunctions::sort(self, stable, dim, descending));
+      at::Tensor values = OpPreparation::ApplyTensor(self);
+      auto outputSize = self.sizes();
+      auto format = CalcuOpUtil::GetTensorNpuFormat(self);
+      at::Tensor indices = OpPreparation::ApplyTensorWithFormat(outputSize, self.options().dtype(at::kLong), format);
+      bool argStable = c10::value_or_else(stable, []
+                                          { return false; });
 
-  return sort_output(self, stable, dim, descending, values, indices);
-}
+      return sort_output(self, argStable, dim, descending, values, indices);
+    }
 
-std::tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::sort(
-    const at::Tensor& self,
-    c10::optional<bool> stable,
-    int64_t dim,
-    bool descending) {
-  DO_COMPATIBILITY(aclnnSort,
-    NPUNativeFunctions::sort(self, stable, dim, descending));
-  at::Tensor values = OpPreparation::ApplyTensor(self);
-  auto outputSize = self.sizes();
-  auto format = CalcuOpUtil::GetTensorNpuFormat(self);
-  at::Tensor indices = OpPreparation::ApplyTensorWithFormat(outputSize, self.options().dtype(at::kLong), format);
-  bool argStable = c10::value_or_else(stable, [] {return false;});
+    std::tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::sort(
+        const at::Tensor &self,
+        at::Dimname dim,
+        bool descending)
+    {
+      DO_COMPATIBILITY(aclnnSort,
+                       NPUNativeFunctions::sort(self, dim, descending));
+      at::Tensor values = OpPreparation::ApplyTensor(self);
+      auto outputSize = self.sizes();
+      auto format = CalcuOpUtil::GetTensorNpuFormat(self);
+      at::Tensor indices = OpPreparation::ApplyTensorWithFormat(outputSize, self.options().dtype(at::kLong), format);
+      bool stable = false;
+      int64_t argDim = dimname_to_position(self, dim);
 
-  return sort_output(self, argStable, dim, descending, values, indices);
-}
+      return sort_output(self, stable, argDim, descending, values, indices);
+    }
 
-std::tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::sort(
-    const at::Tensor& self,
-    at::Dimname dim,
-    bool descending) {
-  DO_COMPATIBILITY(aclnnSort,
-    NPUNativeFunctions::sort(self, dim, descending));
-  at::Tensor values = OpPreparation::ApplyTensor(self);
-  auto outputSize = self.sizes();
-  auto format = CalcuOpUtil::GetTensorNpuFormat(self);
-  at::Tensor indices = OpPreparation::ApplyTensorWithFormat(outputSize, self.options().dtype(at::kLong), format);
-  bool stable = false;
-  int64_t argDim = dimname_to_position(self, dim);
+    std::tuple<at::Tensor &, at::Tensor &> NPUNativeOpApiFunctions::sort_out(
+        const at::Tensor &self,
+        int64_t dim,
+        bool descending,
+        at::Tensor &values,
+        at::Tensor &indices)
+    {
+      DO_COMPATIBILITY(aclnnSort,
+                       NPUNativeFunctions::sort_out(self, dim, descending, values, indices));
+      bool stable = false;
+      return sort_output(self, stable, dim, descending, values, indices);
+    }
 
-  return sort_output(self, stable, argDim, descending, values, indices);
-}
+    std::tuple<at::Tensor &, at::Tensor &> NPUNativeOpApiFunctions::sort_out(
+        const at::Tensor &self,
+        c10::optional<bool> stable,
+        int64_t dim,
+        bool descending,
+        at::Tensor &values,
+        at::Tensor &indices)
+    {
+      DO_COMPATIBILITY(aclnnSort,
+                       NPUNativeFunctions::sort_out(self, stable, dim, descending, values, indices));
+      bool argStable = c10::value_or_else(stable, []
+                                          { return false; });
+      return sort_output(self, argStable, dim, descending, values, indices);
+    }
 
-////////////////////////////////
-//////      sort_out      //////
-////////////////////////////////
+    std::tuple<at::Tensor &, at::Tensor &> NPUNativeOpApiFunctions::sort_out(
+        const at::Tensor &self,
+        at::Dimname dim,
+        bool descending,
+        at::Tensor &values,
+        at::Tensor &indices)
+    {
+      DO_COMPATIBILITY(aclnnSort,
+                       NPUNativeFunctions::sort_out(self, dim, descending, values, indices));
+      bool stable = false;
+      return sort_out(self, stable, dimname_to_position(self, dim), descending, values, indices);
+    }
 
-std::tuple<at::Tensor&, at::Tensor&> NPUNativeOpApiFunctions::sort_out(
-    const at::Tensor& self,
-    int64_t dim,
-    bool descending,
-    at::Tensor& values,
-    at::Tensor& indices) {
-  DO_COMPATIBILITY(aclnnSort,
-    NPUNativeFunctions::sort_out(self, dim, descending, values, indices));
-  bool stable = false;
-  return sort_output(self, stable, dim, descending, values, indices);
-}
-
-std::tuple<at::Tensor&, at::Tensor&> NPUNativeOpApiFunctions::sort_out(
-    const at::Tensor& self,
-    c10::optional<bool> stable,
-    int64_t dim,
-    bool descending,
-    at::Tensor& values,
-    at::Tensor& indices) {
-  DO_COMPATIBILITY(aclnnSort,
-    NPUNativeFunctions::sort_out(self, stable, dim, descending, values, indices));
-  bool argStable = c10::value_or_else(stable, [] {return false;});
-  return sort_output(self, argStable, dim, descending, values, indices);
-}
-
-std::tuple<at::Tensor&, at::Tensor&> NPUNativeOpApiFunctions::sort_out(
-    const at::Tensor& self,
-    at::Dimname dim,
-    bool descending,
-    at::Tensor& values,
-    at::Tensor& indices) {
-  DO_COMPATIBILITY(aclnnSort,
-    NPUNativeFunctions::sort_out(self, dim, descending, values, indices));
-  bool stable = false;
-  return sort_out(self, stable, dimname_to_position(self, dim), descending, values, indices);
-}
-
-
-
-} // namespace native
+  } // namespace native
 } // namespace at_npu

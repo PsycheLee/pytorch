@@ -20,42 +20,50 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
-namespace at_npu {
-namespace native {
+namespace at_npu
+{
+  namespace native
+  {
 
-at::Tensor& NPUNativeOpApiFunctions::binary_cross_entropy_out(
-    const at::Tensor& self,
-    const at::Tensor& target,
-    const c10::optional<at::Tensor>& weight_opt,
-    int64_t reduction,
-    at::Tensor& result) {
-  DO_COMPATIBILITY(aclnnBinaryCrossEntropy,
-    NPUNativeFunctions::binary_cross_entropy_out(self, target, weight_opt, reduction, result));
-  EXEC_NPU_CMD(aclnnBinaryCrossEntropy, self, target, weight_opt, reduction, result);
+    at::Tensor &NPUNativeOpApiFunctions::binary_cross_entropy_out(
+        const at::Tensor &self,
+        const at::Tensor &target,
+        const c10::optional<at::Tensor> &weight_opt,
+        int64_t reduction,
+        at::Tensor &result)
+    {
+      DO_COMPATIBILITY(aclnnBinaryCrossEntropy,
+                       NPUNativeFunctions::binary_cross_entropy_out(self, target, weight_opt, reduction, result));
+      EXEC_NPU_CMD(aclnnBinaryCrossEntropy, self, target, weight_opt, reduction, result);
 
-  return result;
-}
+      return result;
+    }
 
-at::Tensor NPUNativeOpApiFunctions::binary_cross_entropy(
-    const at::Tensor& self,
-    const at::Tensor& target,
-    const c10::optional<at::Tensor>& weight_opt,
-    int64_t reduction) {
-  DO_COMPATIBILITY(aclnnBinaryCrossEntropy,
-    NPUNativeFunctions::binary_cross_entropy(self, target, weight_opt, reduction));
-  const at::Tensor& weight = c10::value_or_else(weight_opt, [] {return at::Tensor();});  
+    at::Tensor NPUNativeOpApiFunctions::binary_cross_entropy(
+        const at::Tensor &self,
+        const at::Tensor &target,
+        const c10::optional<at::Tensor> &weight_opt,
+        int64_t reduction)
+    {
+      DO_COMPATIBILITY(aclnnBinaryCrossEntropy,
+                       NPUNativeFunctions::binary_cross_entropy(self, target, weight_opt, reduction));
+      const at::Tensor &weight = c10::value_or_else(weight_opt, []
+                                                    { return at::Tensor(); });
 
-  at::IntArrayRef outputSize;
-  if (reduction == at::Reduction::None) {
-    outputSize = input_same_output_size(self);
-  } else {
-    outputSize = at::ArrayRef<int64_t>();
-  }
+      at::IntArrayRef outputSize;
+      if (reduction == at::Reduction::None)
+      {
+        outputSize = input_same_output_size(self);
+      }
+      else
+      {
+        outputSize = at::ArrayRef<int64_t>();
+      }
 
-  at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
-  EXEC_NPU_CMD(aclnnBinaryCrossEntropy, self, target, weight_opt, reduction, result);
-  
-  return result;
-}
-} // namespace native
+      at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
+      EXEC_NPU_CMD(aclnnBinaryCrossEntropy, self, target, weight_opt, reduction, result);
+
+      return result;
+    }
+  } // namespace native
 } // namespace at_npu

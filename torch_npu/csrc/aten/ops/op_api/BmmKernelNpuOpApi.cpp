@@ -22,48 +22,54 @@
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 
-namespace at_npu {
-namespace native {
+namespace at_npu
+{
+  namespace native
+  {
 
-at::Tensor& NPUNativeOpApiFunctions::bmm_out(const at::Tensor& self, const at::Tensor& mat2, at::Tensor& result) {
-  DO_COMPATIBILITY(aclnnBatchMatMul,
-    NPUNativeFunctions::bmm_out(self, mat2, result));
+    at::Tensor &NPUNativeOpApiFunctions::bmm_out(const at::Tensor &self, const at::Tensor &mat2, at::Tensor &result)
+    {
+      DO_COMPATIBILITY(aclnnBatchMatMul,
+                       NPUNativeFunctions::bmm_out(self, mat2, result));
 
-  // input's dtype is int32, and bin kernel do not support int32, so use path 3
-  if (self.dtype() == at::ScalarType::Int || mat2.dtype() == at::ScalarType::Int ||
-      result.dtype() == at::ScalarType::Int) {
-    NPUNativeFunctions::bmm_out(self, mat2, result);
-    return result;
-  }
+      // input's dtype is int32, and bin kernel do not support int32, so use path 3
+      if (self.dtype() == at::ScalarType::Int || mat2.dtype() == at::ScalarType::Int ||
+          result.dtype() == at::ScalarType::Int)
+      {
+        NPUNativeFunctions::bmm_out(self, mat2, result);
+        return result;
+      }
 
-  // input's dtype is fp16 or fp32, and use path5(host api)
-  int cube_math_type = 1;
-  EXEC_NPU_CMD(aclnnBatchMatMul, self, mat2, result, cube_math_type);
-  return result;
-}
+      // input's dtype is fp16 or fp32, and use path5(host api)
+      int cube_math_type = 1;
+      EXEC_NPU_CMD(aclnnBatchMatMul, self, mat2, result, cube_math_type);
+      return result;
+    }
 
-at::Tensor NPUNativeOpApiFunctions::bmm(const at::Tensor& self, const at::Tensor& mat2) {
-  DO_COMPATIBILITY(aclnnBatchMatMul,
-    NPUNativeFunctions::bmm(self, mat2));
+    at::Tensor NPUNativeOpApiFunctions::bmm(const at::Tensor &self, const at::Tensor &mat2)
+    {
+      DO_COMPATIBILITY(aclnnBatchMatMul,
+                       NPUNativeFunctions::bmm(self, mat2));
 
-  // calculate the output size
-  auto output_size = {self.size(0), self.size(1), mat2.size(2)};
-  // construct the output tensor of the NPU
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-      output_size, self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
+      // calculate the output size
+      auto output_size = {self.size(0), self.size(1), mat2.size(2)};
+      // construct the output tensor of the NPU
+      at::Tensor result = OpPreparation::ApplyTensorWithFormat(
+          output_size, self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
 
-   // input's dtype is int32, and bin kernel do not support int32, so use path 3
-  if (self.dtype() == at::ScalarType::Int || mat2.dtype() == at::ScalarType::Int ||
-      result.dtype() == at::ScalarType::Int) {
-    NPUNativeFunctions::bmm_out(self, mat2, result);
-    return result;
-  }
+      // input's dtype is int32, and bin kernel do not support int32, so use path 3
+      if (self.dtype() == at::ScalarType::Int || mat2.dtype() == at::ScalarType::Int ||
+          result.dtype() == at::ScalarType::Int)
+      {
+        NPUNativeFunctions::bmm_out(self, mat2, result);
+        return result;
+      }
 
-  // calculate the output result of the NPU
-  int cube_math_type = 1;
-  EXEC_NPU_CMD(aclnnBatchMatMul, self, mat2, result, cube_math_type);
-  return result;
-}
+      // calculate the output result of the NPU
+      int cube_math_type = 1;
+      EXEC_NPU_CMD(aclnnBatchMatMul, self, mat2, result, cube_math_type);
+      return result;
+    }
 
-} // namespace native
+  } // namespace native
 } // namespace at_npu

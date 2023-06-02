@@ -24,35 +24,41 @@
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 
-namespace at_npu {
-namespace native {
+namespace at_npu
+{
+  namespace native
+  {
 
-at::Tensor NPUNativeOpApiFunctions::_log_softmax(const at::Tensor& self, int64_t dim, bool half_to_float) {
-  DO_COMPATIBILITY(aclnnLogSoftmax,
-                   NPUNativeFunctions::_log_softmax(self, dim, half_to_float));
-  // construct the output tensor of the NPU
-  at::Tensor result;
-  if (half_to_float) {
-    result = OpPreparation::ApplyTensor(self, self.options().dtype(c10::ScalarType::Float));
-  } else {
-    result = OpPreparation::ApplyTensor(self);
-  }
+    at::Tensor NPUNativeOpApiFunctions::_log_softmax(const at::Tensor &self, int64_t dim, bool half_to_float)
+    {
+      DO_COMPATIBILITY(aclnnLogSoftmax,
+                       NPUNativeFunctions::_log_softmax(self, dim, half_to_float));
+      // construct the output tensor of the NPU
+      at::Tensor result;
+      if (half_to_float)
+      {
+        result = OpPreparation::ApplyTensor(self, self.options().dtype(c10::ScalarType::Float));
+      }
+      else
+      {
+        result = OpPreparation::ApplyTensor(self);
+      }
 
-  // calculate the output result of the NPU
-  EXEC_NPU_CMD(aclnnLogSoftmax, self, dim, result);
+      // calculate the output result of the NPU
+      EXEC_NPU_CMD(aclnnLogSoftmax, self, dim, result);
 
-  return result;
-}
+      return result;
+    }
 
-at::Tensor& NPUNativeOpApiFunctions::_log_softmax_out(
-  const at::Tensor& self, int64_t dim, bool half_to_float, at::Tensor& out) {
-  DO_COMPATIBILITY(aclnnLogSoftmax,
-                   NPUNativeFunctions::_log_softmax_out(self, dim, half_to_float, out));
-  // calculate the output result of the NPU
-  EXEC_NPU_CMD(aclnnLogSoftmax, self, dim, out);
-  return out;
-}
+    at::Tensor &NPUNativeOpApiFunctions::_log_softmax_out(
+        const at::Tensor &self, int64_t dim, bool half_to_float, at::Tensor &out)
+    {
+      DO_COMPATIBILITY(aclnnLogSoftmax,
+                       NPUNativeFunctions::_log_softmax_out(self, dim, half_to_float, out));
+      // calculate the output result of the NPU
+      EXEC_NPU_CMD(aclnnLogSoftmax, self, dim, out);
+      return out;
+    }
 
-
-} // namespace native
+  } // namespace native
 } // namespace at_npu

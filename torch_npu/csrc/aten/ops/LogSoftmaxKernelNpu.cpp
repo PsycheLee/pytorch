@@ -22,96 +22,116 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
+namespace at_npu
+{
+  namespace native
+  {
+    namespace
+    {
 
-namespace at_npu {
-namespace native {
-namespace {
+      at::Tensor &log_softmax_nocheck(at::Tensor &result, const at::Tensor &self, int64_t dim)
+      {
+        c10::SmallVector<int64_t, N> dimList = {dim};
+        OpCommand cmd;
+        cmd.Name("LogSoftmaxV2")
+            .Input(self)
+            .Attr("axes", dimList)
+            .Output(result)
+            .Run();
+        return result;
+      }
 
-at::Tensor& log_softmax_nocheck(at::Tensor& result, const at::Tensor& self, int64_t dim) {
-  c10::SmallVector<int64_t, N> dimList = {dim};
-  OpCommand cmd;
-  cmd.Name("LogSoftmaxV2")
-      .Input(self)
-      .Attr("axes", dimList)
-      .Output(result)
-      .Run();
-  return result;
-}
+      at::Tensor log_softmax_nocheck(
+          at::Tensor &result,
+          const at::Tensor &self,
+          int64_t dim,
+          c10::optional<c10::ScalarType> dtype)
+      {
+        c10::ScalarType dstType;
+        if (dtype.has_value())
+        {
+          dstType = dtype.value();
+        }
+        else if (result.defined())
+        {
+          dstType = result.scalar_type();
+        }
+        else
+        {
+          dstType = self.scalar_type();
+        }
 
-at::Tensor log_softmax_nocheck(
-    at::Tensor& result,
-    const at::Tensor& self,
-    int64_t dim,
-    c10::optional<c10::ScalarType> dtype) {
-  c10::ScalarType dstType;
-  if (dtype.has_value()) {
-    dstType = dtype.value();
-  } else if (result.defined()) {
-    dstType = result.scalar_type();
-  } else {
-    dstType = self.scalar_type();
-  }
+        // dtype same
+        if (dstType == self.scalar_type())
+        {
+          log_softmax_nocheck(result, self, dim);
+          return result;
+        }
 
-  // dtype same
-  if (dstType == self.scalar_type()) {
-    log_softmax_nocheck(result, self, dim);
-    return result;
-  }
+        log_softmax_nocheck(result, self.toType(dstType), dim);
+        return result;
+      }
+    } // namespace
 
-  log_softmax_nocheck(result, self.toType(dstType), dim);
-  return result;
-}
-} // namespace
+    at::Tensor NPUNativeFunctions::log_softmax(
+        const at::Tensor &self,
+        int64_t dim,
+        c10::optional<c10::ScalarType> dtype)
+    {
+      c10::ScalarType dstType = dtype.has_value() ? dtype.value() : self.scalar_type();
 
-at::Tensor NPUNativeFunctions::log_softmax(
-    const at::Tensor& self,
-    int64_t dim,
-    c10::optional<c10::ScalarType> dtype) {
-  c10::ScalarType dstType = dtype.has_value() ? dtype.value() : self.scalar_type();
+      if (dstType == self.scalar_type())
+      {
+        return at::_log_softmax(self, dim, false);
+      }
 
-  if (dstType == self.scalar_type()) {
-    return at::_log_softmax(self, dim, false);
-  }
+      return at::_log_softmax(self.toType(dstType), dim, false);
+    }
 
-  return at::_log_softmax(self.toType(dstType), dim, false);
-}
+    at::Tensor NPUNativeFunctions::log_softmax(
+        const at::Tensor &self,
+        at::Dimname dim,
+        c10::optional<c10::ScalarType> dtype)
+    {
+      return NPUNativeFunctions::log_softmax(self, dimname_to_position(self, dim), dtype);
+    }
 
-at::Tensor NPUNativeFunctions::log_softmax(
-    const at::Tensor& self,
-    at::Dimname dim,
-    c10::optional<c10::ScalarType> dtype) {
-  return NPUNativeFunctions::log_softmax(self, dimname_to_position(self, dim), dtype);
-}
+    at::Tensor NPUNativeFunctions::_log_softmax(const at::Tensor &self, int64_t dim, bool half_to_float)
+    {
+      // construct the output tensor of the NPU
+      at::Tensor result;
+      if (half_to_float)
+      {
+        result = OpPreparation::ApplyTensor(self, self.options().dtype(c10::ScalarType::Float));
+      }
+      else
+      {
+        result = OpPreparation::ApplyTensor(self);
+      }
 
-at::Tensor NPUNativeFunctions::_log_softmax(const at::Tensor& self, int64_t dim, bool half_to_float) {
-  // construct the output tensor of the NPU
-  at::Tensor result;
-  if (half_to_float) {
-    result = OpPreparation::ApplyTensor(self, self.options().dtype(c10::ScalarType::Float));
-  } else {
-    result = OpPreparation::ApplyTensor(self);
-  }
+      // calculate the output result of the NPU
+      log_softmax_nocheck(result, self, dim, result.scalar_type());
 
-  // calculate the output result of the NPU
-  log_softmax_nocheck(result, self, dim, result.scalar_type());
+      return result;
+    }
 
-  return result;
-}
+    at::Tensor &NPUNativeFunctions::_log_softmax_out(
+        const at::Tensor &self, int64_t dim, bool half_to_float, at::Tensor &out)
+    {
+      // calculate the output result of the NPU
+      c10::ScalarType outType = out.scalar_type();
 
-at::Tensor& NPUNativeFunctions::_log_softmax_out(
-  const at::Tensor& self, int64_t dim, bool half_to_float, at::Tensor& out) {
-  // calculate the output result of the NPU
-  c10::ScalarType outType = out.scalar_type();
+      if (half_to_float)
+      {
+        log_softmax_nocheck(out, self, dim, c10::ScalarType::Float);
+      }
+      else
+      {
+        log_softmax_nocheck(out, self, dim, outType);
+      }
 
-  if (half_to_float) {
-    log_softmax_nocheck(out, self, dim, c10::ScalarType::Float);
-  } else {
-    log_softmax_nocheck(out, self, dim, outType);
-  }
+      return out;
+    }
 
-  return out;
-}
-
-
-} // namespace native
+  } // namespace native
 } // namespace at_npu

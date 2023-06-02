@@ -20,38 +20,42 @@
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
-namespace at_npu {
-namespace native {
-
-at::Tensor& avg_pool2d_out_npu_nocheck_opapi(
-    at::Tensor& result,
-    const at::Tensor& self,
-    at::IntArrayRef kernel_size,
-    at::IntArrayRef stride,
-    at::IntArrayRef padding,
-    bool ceil_mode,
-    bool count_include_pad,
-    c10::optional<int64_t> divisor_override) 
+namespace at_npu
 {
-  DO_COMPATIBILITY(aclnnAvgPool2d,
-    NPUNativeFunctions::avg_pool2d_out(self, kernel_size, stride, padding, ceil_mode, count_include_pad, divisor_override, result));
-  if (padding.size() == 1) {
-    c10::SmallVector<int64_t, SIZE> paddings = {padding[0], padding[0]};
-    padding = at::IntArrayRef(paddings);
-  }
+  namespace native
+  {
 
-  int64_t strideH = 1;
-  int64_t strideW = 1;
-  if (!stride.empty()) {
-    strideH = stride[0];
-    strideW = stride[1];
-  }
-  c10::SmallVector<int64_t, N> kernelSize = {1, 1, kernel_size[0], kernel_size[1]};
-  c10::SmallVector<int64_t, N> stridesSize = {1, 1, strideH, strideW};
-  c10::SmallVector<int64_t, N> pads = {padding[0], padding[0], padding[1], padding[1]};
-  bool exclusive = count_include_pad ? false : true;
+    at::Tensor &avg_pool2d_out_npu_nocheck_opapi(
+        at::Tensor &result,
+        const at::Tensor &self,
+        at::IntArrayRef kernel_size,
+        at::IntArrayRef stride,
+        at::IntArrayRef padding,
+        bool ceil_mode,
+        bool count_include_pad,
+        c10::optional<int64_t> divisor_override)
+    {
+      DO_COMPATIBILITY(aclnnAvgPool2d,
+                       NPUNativeFunctions::avg_pool2d_out(self, kernel_size, stride, padding, ceil_mode, count_include_pad, divisor_override, result));
+      if (padding.size() == 1)
+      {
+        c10::SmallVector<int64_t, SIZE> paddings = {padding[0], padding[0]};
+        padding = at::IntArrayRef(paddings);
+      }
 
-# if 0
+      int64_t strideH = 1;
+      int64_t strideW = 1;
+      if (!stride.empty())
+      {
+        strideH = stride[0];
+        strideW = stride[1];
+      }
+      c10::SmallVector<int64_t, N> kernelSize = {1, 1, kernel_size[0], kernel_size[1]};
+      c10::SmallVector<int64_t, N> stridesSize = {1, 1, strideH, strideW};
+      c10::SmallVector<int64_t, N> pads = {padding[0], padding[0], padding[1], padding[1]};
+      bool exclusive = count_include_pad ? false : true;
+
+#if 0
   OpCommand cmd;
   cmd.Name("AvgPoolV2")
       .Input(self)
@@ -70,144 +74,151 @@ at::Tensor& avg_pool2d_out_npu_nocheck_opapi(
   }
   cmd.Run();
 
-# else
+#else
 
-    uint64_t s_divisor_override = 0;
-    if(divisor_override.has_value()){
-      s_divisor_override = divisor_override.value();
-    } 
+      uint64_t s_divisor_override = 0;
+      if (divisor_override.has_value())
+      {
+        s_divisor_override = divisor_override.value();
+      }
 
-    auto at_ksize = at::IntArrayRef(kernelSize);
-    auto at_strides = at::IntArrayRef(stridesSize);
-    auto at_pads = at::IntArrayRef(pads);
-    const int8_t cubeMathType = 1;
-    EXEC_NPU_CMD(aclnnAvgPool2d, self, at_ksize, at_strides, at_pads, ceil_mode, count_include_pad, s_divisor_override,  cubeMathType, result);
+      auto at_ksize = at::IntArrayRef(kernelSize);
+      auto at_strides = at::IntArrayRef(stridesSize);
+      auto at_pads = at::IntArrayRef(pads);
+      const int8_t cubeMathType = 1;
+      EXEC_NPU_CMD(aclnnAvgPool2d, self, at_ksize, at_strides, at_pads, ceil_mode, count_include_pad, s_divisor_override, cubeMathType, result);
 
 #endif
-  return result;
-}
+      return result;
+    }
 
-at::Tensor& NPUNativeOpApiFunctions::avg_pool2d_out(
-    const at::Tensor& self,
-    at::IntArrayRef kernel_size,
-    at::IntArrayRef stride,
-    at::IntArrayRef padding,
-    bool ceil_mode,
-    bool count_include_pad,
-    c10::optional<int64_t> divisor_override,
-    at::Tensor& result) {
-  DO_COMPATIBILITY(aclnnAvgPool2d,
-    NPUNativeFunctions::avg_pool2d_out(self, kernel_size, stride, padding, ceil_mode, count_include_pad, divisor_override, result));
-  at::Tensor selfCp = self;
-  if (self.dim() == 3) {
-    selfCp = selfCp.unsqueeze(0);
-  }
+    at::Tensor &NPUNativeOpApiFunctions::avg_pool2d_out(
+        const at::Tensor &self,
+        at::IntArrayRef kernel_size,
+        at::IntArrayRef stride,
+        at::IntArrayRef padding,
+        bool ceil_mode,
+        bool count_include_pad,
+        c10::optional<int64_t> divisor_override,
+        at::Tensor &result)
+    {
+      DO_COMPATIBILITY(aclnnAvgPool2d,
+                       NPUNativeFunctions::avg_pool2d_out(self, kernel_size, stride, padding, ceil_mode, count_include_pad, divisor_override, result));
+      at::Tensor selfCp = self;
+      if (self.dim() == 3)
+      {
+        selfCp = selfCp.unsqueeze(0);
+      }
 
-  auto outputSize = avg_pool2d_npu_output_size(
-      selfCp,
-      kernel_size,
-      stride,
-      padding,
-      ceil_mode,
-      count_include_pad,
-      divisor_override);
+      auto outputSize = avg_pool2d_npu_output_size(
+          selfCp,
+          kernel_size,
+          stride,
+          padding,
+          ceil_mode,
+          count_include_pad,
+          divisor_override);
 
-  OpPreparation::CheckOut(
-      {self},
-      result,
-      selfCp,
-      outputSize);
+      OpPreparation::CheckOut(
+          {self},
+          result,
+          selfCp,
+          outputSize);
 
-  avg_pool2d_out_npu_nocheck_opapi(
-      result,
-      selfCp,
-      kernel_size,
-      stride,
-      padding,
-      ceil_mode,
-      count_include_pad,
-      divisor_override);
-  if (self.dim() == 3) {
-    result = result.squeeze(0);
-  }
-  return result;
-}
+      avg_pool2d_out_npu_nocheck_opapi(
+          result,
+          selfCp,
+          kernel_size,
+          stride,
+          padding,
+          ceil_mode,
+          count_include_pad,
+          divisor_override);
+      if (self.dim() == 3)
+      {
+        result = result.squeeze(0);
+      }
+      return result;
+    }
 
-at::Tensor NPUNativeOpApiFunctions::avg_pool2d(
-    const at::Tensor& self,
-    at::IntArrayRef kernel_size,
-    at::IntArrayRef stride,
-    at::IntArrayRef padding,
-    bool ceil_mode,
-    bool count_include_pad,
-    c10::optional<int64_t> divisor_override) {
-  DO_COMPATIBILITY(aclnnAvgPool2d,
-    NPUNativeFunctions::avg_pool2d(self, kernel_size, stride, padding, ceil_mode, count_include_pad, divisor_override));
-  TORCH_CHECK(
-      kernel_size.size() == 1 || kernel_size.size() == 2,
-      "avg_pool2d: kernel_size must either be a single int, or a tuple of two ints");
-  at::Tensor selfCp = self;
-  if (self.dim() == 3) {
-    selfCp = selfCp.unsqueeze(0);
-  }
-  const int64_t kH = kernel_size[0];
-  const int64_t kW = kernel_size.size() == 1 ? kH : kernel_size[1];
+    at::Tensor NPUNativeOpApiFunctions::avg_pool2d(
+        const at::Tensor &self,
+        at::IntArrayRef kernel_size,
+        at::IntArrayRef stride,
+        at::IntArrayRef padding,
+        bool ceil_mode,
+        bool count_include_pad,
+        c10::optional<int64_t> divisor_override)
+    {
+      DO_COMPATIBILITY(aclnnAvgPool2d,
+                       NPUNativeFunctions::avg_pool2d(self, kernel_size, stride, padding, ceil_mode, count_include_pad, divisor_override));
+      TORCH_CHECK(
+          kernel_size.size() == 1 || kernel_size.size() == 2,
+          "avg_pool2d: kernel_size must either be a single int, or a tuple of two ints");
+      at::Tensor selfCp = self;
+      if (self.dim() == 3)
+      {
+        selfCp = selfCp.unsqueeze(0);
+      }
+      const int64_t kH = kernel_size[0];
+      const int64_t kW = kernel_size.size() == 1 ? kH : kernel_size[1];
 
-  c10::SmallVector<int64_t, SIZE> kernel_sizes = {kH, kW};
-  at::IntArrayRef kernel_sizess = at::IntArrayRef(kernel_sizes);
+      c10::SmallVector<int64_t, SIZE> kernel_sizes = {kH, kW};
+      at::IntArrayRef kernel_sizess = at::IntArrayRef(kernel_sizes);
 
-  TORCH_CHECK(
-      stride.empty() || stride.size() == 1 || stride.size() == 2,
-      "avg_pool2d: stride must either be omitted, a single int, or a tuple of two ints");
-  const int64_t dH = stride.empty() ? kH : stride[0];
-  const int64_t dW = stride.empty() ? kW : stride.size() == 1 ? dH : stride[1];
+      TORCH_CHECK(
+          stride.empty() || stride.size() == 1 || stride.size() == 2,
+          "avg_pool2d: stride must either be omitted, a single int, or a tuple of two ints");
+      const int64_t dH = stride.empty() ? kH : stride[0];
+      const int64_t dW = stride.empty() ? kW : stride.size() == 1 ? dH
+                                                                  : stride[1];
 
-  c10::SmallVector<int64_t, SIZE> stride_sizes = {dH, dW};
-  at::IntArrayRef stridess = at::IntArrayRef(stride_sizes);
+      c10::SmallVector<int64_t, SIZE> stride_sizes = {dH, dW};
+      at::IntArrayRef stridess = at::IntArrayRef(stride_sizes);
 
-  TORCH_CHECK(
-      padding.size() == 1 || padding.size() == 2,
-      "avg_pool2d: padding must either be a single int, or a tuple of two ints");
-  const int64_t padH = padding[0];
-  const int64_t padW = padding.size() == 1 ? padH : padding[1];
+      TORCH_CHECK(
+          padding.size() == 1 || padding.size() == 2,
+          "avg_pool2d: padding must either be a single int, or a tuple of two ints");
+      const int64_t padH = padding[0];
+      const int64_t padW = padding.size() == 1 ? padH : padding[1];
 
-  c10::SmallVector<int64_t, SIZE> padding_sizes = {padH, padW};
-  at::IntArrayRef paddingss = at::IntArrayRef(padding_sizes);
+      c10::SmallVector<int64_t, SIZE> padding_sizes = {padH, padW};
+      at::IntArrayRef paddingss = at::IntArrayRef(padding_sizes);
 
-  TORCH_CHECK(
-      (self.ndimension() == 3 || self.ndimension() == 4),
-      "non-empty 2D or 3D (batch mode) tensor expected for input");
+      TORCH_CHECK(
+          (self.ndimension() == 3 || self.ndimension() == 4),
+          "non-empty 2D or 3D (batch mode) tensor expected for input");
 
-  TORCH_CHECK(
-      !divisor_override.has_value() || divisor_override.value() != 0,
-      "divisor must be not zero");
+      TORCH_CHECK(
+          !divisor_override.has_value() || divisor_override.value() != 0,
+          "divisor must be not zero");
 
-  auto outputSizes = avg_pool2d_npu_output_size(
-      selfCp,
-      kernel_sizess,
-      stridess,
-      paddingss,
-      ceil_mode,
-      count_include_pad,
-      divisor_override);
+      auto outputSizes = avg_pool2d_npu_output_size(
+          selfCp,
+          kernel_sizess,
+          stridess,
+          paddingss,
+          ceil_mode,
+          count_include_pad,
+          divisor_override);
 
-  at::Tensor result = OpPreparation::ApplyTensor(selfCp, outputSizes);
+      at::Tensor result = OpPreparation::ApplyTensor(selfCp, outputSizes);
 
-  avg_pool2d_out_npu_nocheck_opapi(
-      result,
-      selfCp,
-      kernel_sizess,
-      stridess,
-      paddingss,
-      ceil_mode,
-      count_include_pad,
-      divisor_override);
-  if (self.dim() == 3) {
-      result = result.squeeze(0);
-  }
-  return result;
-}
+      avg_pool2d_out_npu_nocheck_opapi(
+          result,
+          selfCp,
+          kernel_sizess,
+          stridess,
+          paddingss,
+          ceil_mode,
+          count_include_pad,
+          divisor_override);
+      if (self.dim() == 3)
+      {
+        result = result.squeeze(0);
+      }
+      return result;
+    }
 
-
-} // namespace native
+  } // namespace native
 } // namespace at_npu
