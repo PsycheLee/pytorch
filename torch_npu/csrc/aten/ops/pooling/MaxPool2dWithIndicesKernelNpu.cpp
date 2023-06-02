@@ -127,7 +127,7 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::max_pool2d_with_indices(
 
   // construct the output tensor of the NPU
   at::Tensor output = OpPreparation::ApplyTensor(self, outputSize);
-  at::Tensor indices = OpPreparation::ApplyTensor(indicesSize, self.options().dtype(at::kInt), self);
+  at::Tensor indices = OpPreparation::ApplyTensor(outputSize, self.options().dtype(at::kInt), self);
 
   // calculate the output result of the NPU
   NPUNativeFunctions::max_pool2d_with_indices_out(
