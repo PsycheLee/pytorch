@@ -82,10 +82,7 @@ at::Tensor NPUNativeFunctions::log_softmax(
   return NPUNativeFunctions::log_softmax(self, dimname_to_position(self, dim), dtype);
 }
 
-at::Tensor NPUNativeFunctions::_log_softmax(
-    const at::Tensor& self,
-    int64_t dim,
-    bool half_to_float) {
+at::Tensor NPUNativeFunctions::_log_softmax(const at::Tensor& self, int64_t dim, bool half_to_float) {
   // construct the output tensor of the NPU
   at::Tensor result;
   if (half_to_float) {
