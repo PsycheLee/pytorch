@@ -947,9 +947,9 @@ supported:
  - squeeze
  - squeeze.dim
  - func: stack
-   op_api: True
+   op_api: False
  - func: stack.out
-   op_api: True
+   op_api: False
  - std.correction
  - std.correction_out
  - std.correction_names
