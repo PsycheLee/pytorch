@@ -131,7 +131,7 @@ supported:
  - addcmul_
  - addmm
  - func: addmm.out
-   op_api: True
+   op_api: False
  - addmm_
  - addmv
  - func: addmv.out
@@ -219,9 +219,9 @@ supported:
  - func: bernoulli_.float
    op_api: True
  - func: binary_cross_entropy
-   op_api: True
+   op_api: False
  - func: binary_cross_entropy.out
-   op_api: True
+   op_api: False
  - binary_cross_entropy_backward
  - binary_cross_entropy_backward.grad_input
  - binary_cross_entropy_with_logits
@@ -867,11 +867,11 @@ supported:
  - scatter.src_out
  - scatter.value_out
  - func: scatter_add
-   op_api: True
+   op_api: False
  - func: scatter_add.dimname
-   op_api: True
+   op_api: False
  - func: scatter_add_
-   op_api: True
+   op_api: False
  - searchsorted.Scalar
  - searchsorted.Tensor
  - searchsorted.Tensor_out
