@@ -425,7 +425,9 @@ static bool isDeviceTensor(const at::Tensor &tensor) {
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 """
-            fm.write_with_template(f'Register{dispatch_key}.cpp', 'RegisterDispatchKey.cpp', lambda: {
+            fm.write_with_template(f'Register{dispatch_key}.cpp', 'RegisterAutogradNPU.cpp' 
+                                   if str(dispatch_key) == 'AutogradNPU' 
+                                   else 'RegisterDispatchKey.cpp', lambda: {
                 'external_backend_headers': native_func_header,
                 'namespaced_headers': '',
                 'DispatchKey': dispatch_key.name.replace("NPU", true_backend),
