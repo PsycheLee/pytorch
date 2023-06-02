@@ -54,8 +54,7 @@ supported:
  - _embedding_bag_backward
  - _embedding_bag_forward_only
  - _index_copy_
- - func: _index_put_impl_
-   op_api: False
+ - _index_put_impl_
  - _linalg_svd.U
  - _local_scalar_dense
  - func: _log_softmax
@@ -513,10 +512,8 @@ supported:
  - index_fill_.int_Tensor
  - func: index_select
    op_api: True
- - func: index_put
-   op_api: False
- - func: index_put_
-   op_api: False
+ - index_put
+ - index_put_
  - index_select.dimname
  - index_select.dimname_out
  - func: index_select.out
@@ -673,10 +670,8 @@ supported:
  - mish.out
  - mish_
  - mish_backward
- - func: mm
-   op_api: False
- - func: mm.out
-   op_api: False
+ - mm
+ - mm.out
  - mse_loss
  - mse_loss.out
  - mse_loss_backward

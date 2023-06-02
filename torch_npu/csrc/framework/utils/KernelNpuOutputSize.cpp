@@ -16,6 +16,7 @@
 
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/framework/graph/util/GraphModeGuard.h"
 
 namespace at_npu
 {
@@ -282,70 +283,6 @@ namespace at_npu
           input.sizes(), weight.sizes(), gradBiasSize);
     }
 
-    c10::SmallVector<int64_t, SIZE> conv1d_npu_output_size(
-        const at::Tensor &input,
-        const at::Tensor &weight,
-        c10::IntArrayRef padding,
-        c10::IntArrayRef stride,
-        c10::IntArrayRef dilation)
-    {
-        int64_t N = input.size(0);
-        int64_t C = input.size(1);
-        int64_t L = input.size(2);
-        int64_t Co = weight.size(0);
-
-        auto kernel_size = weight.sizes().slice(2);
-
-        int64_t Lo = (L + 2 * padding[0] - dilation[0] * (kernel_size[0] - 1) - 1) / stride[0] + 1;
-
-        c10::SmallVector<int64_t, SIZE> output_size = {N, Co, Lo};
-        return output_size;
-    }
-
-    c10::SmallVector<int64_t, SIZE> conv_transpose1d_npu_output_size(
-        const at::Tensor &input,
-        const at::Tensor &weight,
-        const at::Tensor &bias,
-        c10::IntArrayRef padding,
-        c10::IntArrayRef output_padding,
-        c10::IntArrayRef stride,
-        c10::IntArrayRef dilation,
-        int64_t groups)
-    {
-      int64_t N = input.size(0);
-      int64_t C = input.size(1);
-      int64_t L = input.size(2);
-      int64_t Co = weight.size(1) * groups;
-      auto kernel_size = weight.sizes().slice(2);
-
-      int64_t Lo = (L - 1) * stride[0] - 2 * padding[0] +
-                   dilation[0] * (kernel_size[0] - 1) + output_padding[0] + 1;
-
-      c10::SmallVector<int64_t, SIZE> outputSize = {N, Co, Lo};
-
-      return outputSize;
-    }
-
-    c10::SmallVector<int64_t, SIZE> conv2d_npu_output_size(
-        const at::Tensor &input,
-        const at::Tensor &weight,
-        c10::IntArrayRef padding,
-        c10::IntArrayRef stride,
-        c10::IntArrayRef dilation)
-    {
-        int64_t N = input.size(0);
-        int64_t H = input.size(2);
-        int64_t W = input.size(3);
-        int64_t Co = weight.size(0);
-
-        auto kernel_size = weight.sizes().slice(2);
-
-        int64_t Ho = (H + 2 * padding[0] - dilation[0] * (kernel_size[0] - 1) - 1) / stride[0] + 1;
-        int64_t Wo = (W + 2 * padding[1] - dilation[1] * (kernel_size[1] - 1) - 1) / stride[1] + 1;
-        c10::SmallVector<int64_t, SIZE> output_size = {N, Co, Ho, Wo};
-        return output_size;
-    }
-
     c10::SmallVector<int64_t, SIZE> conv_transpose2d_npu_output_size(
         const at::Tensor &input,
         const at::Tensor &weight,
@@ -491,6 +428,17 @@ namespace at_npu
       {
         if (index.scalar_type() == at::kBool)
         {
+          /**
+           * In the cann framework, index operator belongs to the fourth type of
+           * operator, which means that the execution of the index operator must go
+           * through the dynamic shape execution framework. In this case, constructing
+           * a large dynamic shape graph is not beneficial to the overall execution
+           * performance, because more dynamic shape operators are introduced.
+           * Therefore, when the fourth type of operator is encountered in graph
+           * mode, the single op mode is switched to execute by default.
+           */
+          GraphModeGuard mode_guard(c10_npu::ModeKind::SINGLE_OP_MODE);
+
           for (int64_t j = 0; j < index.dim(); j++)
           {
             int64_t srcIdx = new_indices.size() + j;
