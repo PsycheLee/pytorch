@@ -65,11 +65,19 @@ inline const char* GetOpApiLibName(void) {
 inline void *GetOpApiFuncAddr(const char *apiName) {
   static auto handler = dlopen(GetOpApiLibName(), RTLD_LAZY);
   if (handler == nullptr) {
-    ASCEND_LOGW("dlopen %s failed.", GetOpApiLibName());
+    static bool firstOpen = true;
+    if (firstOpen) {
+      ASCEND_LOGW("dlopen %s failed, error:%s.", GetOpApiLibName(), dlerror());
+      firstOpen = false;
+    }
     return nullptr;
   }
 
-  return dlsym(handler, apiName);
+  auto funcAddr = dlsym(handler, apiName);
+  if (funcAddr == nullptr) {
+    ASCEND_LOGW("dlsym %s failed, error:%s.", GetOpApiLibName(), dlerror());
+  }
+  return funcAddr;
 }
 
 inline aclTensor *ConvertType(const at::Tensor &at_tensor) {
