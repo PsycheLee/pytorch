@@ -51,7 +51,7 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::max_pool2d_with_indices_out(
   cmd.Name("MaxPoolWithArgmaxV1")
       .Input(self, "x", ACL_FORMAT_NCHW)
       .Output(output, "y", ACL_FORMAT_NCHW)
-      .Output(indices, "argmax", ACL_FORMAT_NCHW, "uint16")
+      .Output(indices, "argmax", ACL_FORMAT_NCHW, "int32")
       .Attr("ksize", kernelSize)
       .Attr("strides", stridesSize)
       .Attr("pads", paddings)
@@ -127,7 +127,7 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::max_pool2d_with_indices(
 
   // construct the output tensor of the NPU
   at::Tensor output = OpPreparation::ApplyTensor(self, outputSize);
-  at::Tensor indices = OpPreparation::ApplyTensorWithFormat(self, indicesSize, ACL_FORMAT_NC1HWC0, true);
+  at::Tensor indices = OpPreparation::ApplyTensor(outputSize, self.options().dtype(at::kInt), self);
 
   // calculate the output result of the NPU
   NPUNativeFunctions::max_pool2d_with_indices_out(
