@@ -52,7 +52,7 @@ at::Tensor& NPUNativeFunctions::max_pool2d_with_indices_backward_out(
   cmd.Name("MaxPoolGradWithArgmaxV1")
       .Input(self, "x", ACL_FORMAT_NCHW)
       .Input(grad_output, "grad", ACL_FORMAT_NCHW)
-      .Input(indices, "argmax", ACL_FORMAT_NCHW, "int32")
+      .Input(indices, "argmax", ACL_FORMAT_NCHW)
       .Output(grad_input, "y", ACL_FORMAT_NCHW)
       .Attr("ksize", kernelSize)
       .Attr("strides", stridesSize)

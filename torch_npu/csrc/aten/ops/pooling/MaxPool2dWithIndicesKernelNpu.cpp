@@ -51,7 +51,7 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::max_pool2d_with_indices_out(
   cmd.Name("MaxPoolWithArgmaxV1")
       .Input(self, "x", ACL_FORMAT_NCHW)
       .Output(output, "y", ACL_FORMAT_NCHW)
-      .Output(indices, "argmax", ACL_FORMAT_NCHW, "int32")
+      .Output(indices, "argmax", ACL_FORMAT_NCHW)
       .Attr("ksize", kernelSize)
       .Attr("strides", stridesSize)
       .Attr("pads", paddings)
