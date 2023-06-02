@@ -90,5 +90,19 @@ namespace at_npu
       return result;
     }
 
+    at::Tensor &NPUNativeFunctions::_softmax_out(const at::Tensor &self, int64_t dim,
+                                                 bool half_to_float, at::Tensor &out)
+    {
+      // calculate the output result of the NPU
+      c10::SmallVector<int64_t, N> dimList = {dim};
+      OpCommand cmd;
+      cmd.Name("SoftmaxV2")
+          .Input(self)
+          .Output(out)
+          .Attr("axes", dimList)
+          .Run();
+
+      return out;
+    }
   } // namespace native
 } // namespace at_npu
