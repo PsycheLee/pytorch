@@ -283,9 +283,9 @@ supported:
    op_api: True
  - clamp_min_
  - func: clamp.Tensor
-   op_api: True
+   op_api: False
  - func: clamp.Tensor_out
-   op_api: True
+   op_api: False
  - clamp_.Tensor
  - clamp_max.Tensor
  - clamp_max.Tensor_out
