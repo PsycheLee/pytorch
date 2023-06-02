@@ -274,10 +274,8 @@ supported:
  - func: clamp_min.out
    op_api: True
  - clamp_min_
- - func: clamp.Tensor
-   op_api: False
- - func: clamp.Tensor_out
-   op_api: False
+ - clamp.Tensor
+ - clamp.Tensor_out
  - clamp_.Tensor
  - clamp_max.Tensor
  - clamp_max.Tensor_out
@@ -296,8 +294,7 @@ supported:
  - conv_tbc_backward
  - conv_transpose2d.input
  - conv_transpose3d.input
- - func: convolution_backward
-   op_api: False
+ - convolution_backward
  - convolution_backward_overrideable
  - convolution_overrideable
  - count_nonzero
@@ -494,8 +491,7 @@ supported:
  - image_normalize
  - image_normalize_
  - img_to_tensor
- - func: index.Tensor
-   op_api: False
+ - index.Tensor
  - index_add
  - index_add.dimname
  - index_add.out
@@ -911,18 +907,10 @@ supported:
  - softshrink.out
  - softshrink_backward
  - softshrink_backward.grad_input
- - func: sort
-   op_api: False
- - func: sort.stable
-   op_api: False
- - func: sort.dimname
-   op_api: False
- - func: sort.dimname_values
-   op_api: False
- - func: sort.values
-   op_api: False
- - func: sort.values_stable
-   op_api: False
+ - sort
+ - sort.dimname
+ - sort.dimname_values
+ - sort.values
  - func: sqrt
    op_api: True
  - func: sqrt.out
