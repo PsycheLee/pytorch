@@ -58,7 +58,7 @@ typedef int (*_aclDestroyTensorList)(const aclTensorList *array);
 #define GET_OP_API_FUNC(apiName)                                                             \
 reinterpret_cast<_##apiName>(GetOpApiFuncAddr(#apiName))
 
-inline const char* GetOpApiLibName() {
+inline const char* GetOpApiLibName(void) {
   return "libopapi.so";
 }
 
