@@ -23,9 +23,12 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor& log_softmax_backward_data_out_npu_nocheck(at::Tensor& result, const at::Tensor& grad_output,
-                                                      const at::Tensor& output, int64_t dim,
-                                                      at::ScalarType input_dtype) {
+at::Tensor& log_softmax_backward_data_out_npu_nocheck(
+    at::Tensor& result,
+    const at::Tensor& grad_output,
+    const at::Tensor& output,
+    int64_t dim,
+    at::ScalarType input_dtype) {
   c10::SmallVector<int64_t, N> dimList = {dim};
   OpCommand cmd;
   cmd.Name("LogSoftmaxGrad")
@@ -37,18 +40,27 @@ at::Tensor& log_softmax_backward_data_out_npu_nocheck(at::Tensor& result, const 
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::_log_softmax_backward_data_out(const at::Tensor& grad_output, const at::Tensor& output,
-                                                               int64_t dim, c10::ScalarType input_dtype,
-                                                               at::Tensor& result) {
-  OpPreparation::CheckOut({grad_output, output}, result, grad_output);
+at::Tensor& NPUNativeFunctions::_log_softmax_backward_data_out(
+    const at::Tensor& grad_output,
+    const at::Tensor& output,
+    int64_t dim,
+    c10::ScalarType input_dtype,
+    at::Tensor& result) {
+  OpPreparation::CheckOut(
+      {grad_output, output},
+      result,
+      grad_output);
 
   log_softmax_backward_data_out_npu_nocheck(result, grad_output, output, dim, input_dtype);
 
   return result;
 }
 
-at::Tensor NPUNativeFunctions::_log_softmax_backward_data(const at::Tensor& grad_output, const at::Tensor& output,
-                                                          int64_t dim, c10::ScalarType input_dtype) {
+at::Tensor NPUNativeFunctions::_log_softmax_backward_data(
+    const at::Tensor& grad_output,
+    const at::Tensor& output,
+    int64_t dim,
+    c10::ScalarType input_dtype) {
   at::Tensor result = OpPreparation::ApplyTensor(grad_output);
   log_softmax_backward_data_out_npu_nocheck(result, grad_output, output, dim, input_dtype);
 

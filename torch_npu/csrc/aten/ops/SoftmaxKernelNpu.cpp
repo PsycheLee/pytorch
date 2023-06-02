@@ -21,7 +21,10 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor NPUNativeFunctions::softmax(const at::Tensor& self, int64_t dim, c10::optional<at::ScalarType> dtype) {
+at::Tensor NPUNativeFunctions::softmax(
+    const at::Tensor& self,
+    int64_t dim,
+    c10::optional<at::ScalarType> dtype) {
   auto result = [&]() {
     at::NoNamesGuard guard;
     at::Tensor converted = dtype.has_value() ? NPUNativeFunctions::npu_dtype_cast(self, dtype.value()) : self;
@@ -32,11 +35,17 @@ at::Tensor NPUNativeFunctions::softmax(const at::Tensor& self, int64_t dim, c10:
   return result;
 }
 
-at::Tensor NPUNativeFunctions::softmax(const at::Tensor& self, at::Dimname dim, c10::optional<at::ScalarType> dtype) {
+at::Tensor NPUNativeFunctions::softmax(
+    const at::Tensor& self,
+    at::Dimname dim,
+    c10::optional<at::ScalarType> dtype) {
   return NPUNativeFunctions::softmax(self, dimname_to_position(self, dim), dtype);
 }
 
-at::Tensor NPUNativeFunctions::_softmax(const at::Tensor& self, int64_t dim, bool half_to_float) {
+at::Tensor NPUNativeFunctions::_softmax(
+    const at::Tensor& self,
+    int64_t dim,
+    bool half_to_float) {
   // construct the output tensor of the NPU
   at::Tensor result;
   if (half_to_float) {
@@ -68,7 +77,11 @@ at::Tensor NPUNativeFunctions::_softmax(const at::Tensor& self, int64_t dim, boo
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::_softmax_out(const at::Tensor& self, int64_t dim, bool half_to_float, at::Tensor& out) {
+at::Tensor& NPUNativeFunctions::_softmax_out(
+    const at::Tensor& self,
+    int64_t dim,
+    bool half_to_float,
+    at::Tensor& out) {
   // calculate the output result of the NPU
   c10::SmallVector<int64_t, N> dimList = {dim};
   OpCommand cmd;
