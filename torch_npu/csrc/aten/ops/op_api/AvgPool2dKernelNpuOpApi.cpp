@@ -55,27 +55,6 @@ namespace at_npu
       c10::SmallVector<int64_t, N> pads = {padding[0], padding[0], padding[1], padding[1]};
       bool exclusive = count_include_pad ? false : true;
 
-#if 0
-  OpCommand cmd;
-  cmd.Name("AvgPoolV2")
-      .Input(self)
-      .Output(result)
-      .Attr("ksize", kernelSize)
-      .Attr("strides", stridesSize)
-      .Attr("padding_mode", (string)"CALCULATED")
-      .Attr("pads", pads)
-      .Attr("data_format", (string)"NCHW")
-      .Attr("global_pooling", false)
-      .Attr("ceil_mode", ceil_mode);
-  if (self.scalar_type() == at::ScalarType::Half || self.scalar_type() == at::ScalarType::Char) {
-    cmd.Attr("exclusive", true);
-  } else {
-    cmd.Attr("exclusive", exclusive);
-  }
-  cmd.Run();
-
-#else
-
       uint64_t s_divisor_override = 0;
       if (divisor_override.has_value())
       {
@@ -88,7 +67,6 @@ namespace at_npu
       const int8_t cubeMathType = 1;
       EXEC_NPU_CMD(aclnnAvgPool2d, self, at_ksize, at_strides, at_pads, ceil_mode, count_include_pad, s_divisor_override, cubeMathType, result);
 
-#endif
       return result;
     }
 
