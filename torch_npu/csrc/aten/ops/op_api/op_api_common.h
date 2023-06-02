@@ -55,31 +55,17 @@ typedef int (*_aclDestroyFloatArray)(const aclFloatArray *array);
 typedef int (*_aclDestroyBoolArray)(const aclBoolArray *array);
 typedef int (*_aclDestroyTensorList)(const aclTensorList *array);
 
-#define GET_OP_API_FUNC_RET_NULLPTR(apiName)                                \
-static auto funcAddr = GetOpApiFuncAddr(#apiName);                          \
-auto apiName = reinterpret_cast<_##apiName>(funcAddr);                      \
-do {                                                                        \
-  if ((apiName) == nullptr) {                                                 \
-    return nullptr;                                                         \
-  }                                                                         \
-} while(false)
+#define GET_OP_API_FUNC(apiName)                                                             \
+reinterpret_cast<_##apiName>(GetOpApiFuncAddr(#apiName))
 
-#define GET_OP_API_FUNC_RET(apiName)                                        \
-static auto funcAddr = GetOpApiFuncAddr(#apiName);                          \
-auto apiName = reinterpret_cast<_##apiName>(funcAddr);                      \
-do {                                                                        \
-  if ((apiName) == nullptr) {                                                 \
-    return;                                                                 \
-  }                                                                         \
-} while(false)
-
-inline const char* GetOpApiLibName(void) {
+inline const char* GetOpApiLibName() {
   return "libopapi.so";
 }
 
 inline void *GetOpApiFuncAddr(const char *apiName) {
   static auto handler = dlopen(GetOpApiLibName(), RTLD_LAZY);
   if (handler == nullptr) {
+    ASCEND_LOGW("dlopen %s failed.", GetOpApiLibName());
     return nullptr;
   }
 
@@ -87,7 +73,11 @@ inline void *GetOpApiFuncAddr(const char *apiName) {
 }
 
 inline aclTensor *ConvertType(const at::Tensor &at_tensor) {
-  GET_OP_API_FUNC_RET_NULLPTR(aclCreateTensor);
+  auto aclCreateTensor = GET_OP_API_FUNC(aclCreateTensor);
+  if (aclCreateTensor == nullptr) {
+    return nullptr;
+  }
+
   if (!at_tensor.defined()) {
     return nullptr;
   }
@@ -127,7 +117,11 @@ inline aclTensor *ConvertType(const at::Tensor &at_tensor) {
 }
 
 inline aclScalar *ConvertType(const at::Scalar &at_scalar) {
-  GET_OP_API_FUNC_RET_NULLPTR(aclCreateScalar);
+  static auto aclCreateScalar = GET_OP_API_FUNC(aclCreateScalar);
+  if (aclCreateScalar == nullptr) {
+    return nullptr;
+  }
+
   at::ScalarType scalar_data_type = at_scalar.type();
   aclDataType acl_data_type = at_npu::native::CalcuOpUtil::ConvertToAclDataType(scalar_data_type);
   aclScalar *acl_scalar = nullptr;
@@ -160,26 +154,41 @@ inline aclScalar *ConvertType(const at::Scalar &at_scalar) {
 }
 
 inline aclIntArray *ConvertType(const at::IntArrayRef &at_array) {
-  GET_OP_API_FUNC_RET_NULLPTR(aclCreateIntArray);
+  static auto aclCreateIntArray = GET_OP_API_FUNC(aclCreateIntArray);
+  if (aclCreateIntArray == nullptr) {
+    return nullptr;
+  }
   auto array = aclCreateIntArray(at_array.data(), at_array.size());
   return array;
 }
 
 template<std::size_t N>
 inline aclBoolArray *ConvertType(const std::array<bool, N> &value) {
-  GET_OP_API_FUNC_RET_NULLPTR(aclCreateBoolArray);
+  static auto aclCreateBoolArray = GET_OP_API_FUNC(aclCreateBoolArray);
+  if (aclCreateBoolArray == nullptr) {
+    return nullptr;
+  }
+
   auto array = aclCreateBoolArray(value.data(), value.size());
   return array;
 }
 
 inline aclBoolArray *ConvertType(const at::ArrayRef<bool> &value) {
-  GET_OP_API_FUNC_RET_NULLPTR(aclCreateBoolArray);
+  static auto aclCreateBoolArray = GET_OP_API_FUNC(aclCreateBoolArray);
+  if (aclCreateBoolArray == nullptr) {
+    return nullptr;
+  }
+
   auto array = aclCreateBoolArray(value.data(), value.size());
   return array;
 }
 
 inline aclTensorList *ConvertType(const at::TensorList &at_tensor_list) {
-  GET_OP_API_FUNC_RET_NULLPTR(aclCreateTensorList);
+  static auto aclCreateTensorList = GET_OP_API_FUNC(aclCreateTensorList);
+  if (aclCreateTensorList == nullptr) {
+    return nullptr;
+  }
+
   std::vector<const aclTensor *> tensor_list(at_tensor_list.size());
   for (size_t i = 0; i < at_tensor_list.size(); i++) {
     tensor_list[i] = ConvertType(at_tensor_list[i]);
@@ -222,26 +231,45 @@ T ConvertType(T value) {
 }
 
 inline void Release(aclTensor *p) {
-  GET_OP_API_FUNC_RET(aclDestroyTensor);
+  static auto aclDestroyTensor = GET_OP_API_FUNC(aclDestroyTensor);
+  if (aclDestroyTensor == nullptr) {
+    return;
+  }
   aclDestroyTensor(p);
 }
+
 inline void Release(aclScalar *p) {
-  GET_OP_API_FUNC_RET(aclDestroyScalar);
+  static auto aclDestroyScalar = GET_OP_API_FUNC(aclDestroyScalar);
+  if (aclDestroyScalar == nullptr) {
+    return;
+  }
   aclDestroyScalar(p);
 }
 
 inline void Release(aclIntArray *p) {
-  GET_OP_API_FUNC_RET(aclDestroyIntArray);
+  static auto aclDestroyIntArray = GET_OP_API_FUNC(aclDestroyIntArray);
+  if (aclDestroyIntArray == nullptr) {
+    return;
+  }
+
   aclDestroyIntArray(p);
 }
 
 inline void Release(aclBoolArray *p) {
-  GET_OP_API_FUNC_RET(aclDestroyBoolArray);
+  static auto aclDestroyBoolArray = GET_OP_API_FUNC(aclDestroyBoolArray);
+  if (aclDestroyBoolArray == nullptr) {
+    return;
+  }
+
   aclDestroyBoolArray(p);
 }
 
 inline void Release(aclTensorList *p) {
-  GET_OP_API_FUNC_RET(aclDestroyTensorList);
+  static auto aclDestroyTensorList = GET_OP_API_FUNC(aclDestroyTensorList);
+  if (aclDestroyTensorList == nullptr) {
+    return;
+  }
+
   aclDestroyTensorList(p);
 }
 
@@ -321,7 +349,7 @@ auto ConvertToOpApiFunc(const Tuple &params, void *opApiAddr) {
     auto converted_params = ConvertTypes(__VA_ARGS__, workspace_size_addr, executor_addr);                   \
     static auto getWorkspaceSizeFunc = ConvertToOpApiFunc(converted_params, getWorkspaceSizeFuncAddr);       \
     auto workspace_status = call(getWorkspaceSizeFunc, converted_params);                                    \
-    TORCH_CHECK(workspace_status == 0, #aclnn_api, " Get workspace size failed, errno:", workspace_status);  \
+    TORCH_CHECK(workspace_status == 0, "call " #aclnn_api " failed, detail:", aclGetRecentErrMsg());         \
     void *workspace_addr = nullptr;                                                                          \
     if (workspace_size != 0) {                                                                               \
       auto workspace_tensor =                                                                                \
@@ -330,10 +358,10 @@ auto ConvertToOpApiFunc(const Tuple &params, void *opApiAddr) {
       workspace_addr = workspace_tensor.storage().data();                                                    \
     }                                                                                                        \
     auto acl_call = [converted_params, workspace_addr, workspace_size, acl_stream, executor]() -> int {      \
-      typedef int(*OpApiFunc)(void*, uint64_t, aclOpExecutor*, const aclrtStream);                   \
+      typedef int(*OpApiFunc)(void*, uint64_t, aclOpExecutor*, const aclrtStream);                           \
       OpApiFunc opApiFunc = reinterpret_cast<OpApiFunc>(opApiFuncAddr);                                      \
       auto api_ret = opApiFunc(workspace_addr, workspace_size, executor, acl_stream);                        \
-      TORCH_CHECK(api_ret == 0, #aclnn_api, " run failed, errno:", api_ret);                                 \
+      TORCH_CHECK(api_ret == 0, "call " #aclnn_api " failed, detail:", aclGetRecentErrMsg());                \
       ReleaseConvertTypes(converted_params);                                                                 \
       return api_ret;                                                                                        \
     };                                                                                                       \
@@ -405,7 +433,7 @@ private:
     auto converted_params = ConvertTypes(args..., workspace_size_addr, executor_addr);                      \
     static auto getWorkspaceSizeFunc = ConvertToOpApiFunc(converted_params, getWorkspaceSizeFuncAddr);      \
     auto workspace_status = call(getWorkspaceSizeFunc, converted_params);                                   \
-    TORCH_CHECK(workspace_status == 0, apiName, " Get workspace size failed, errno:", workspace_status);    \
+    TORCH_CHECK(workspace_status == 0, "call " #aclnn_api " failed, detail:", aclGetRecentErrMsg());        \
     void *workspace_addr = nullptr;                                                                         \
     if (workspace_size != 0) {                                                                              \
       auto workspace_tensor =                                                                               \
@@ -415,10 +443,10 @@ private:
     }                                                                                                       \
     auto acl_call =                                                                                         \
         [converted_params, workspace_addr, workspace_size, acl_stream, executor, apiName]() -> int {        \
-          typedef int(*OpApiFunc)(void *, uint64_t, aclOpExecutor *, const aclrtStream);            \
+          typedef int(*OpApiFunc)(void *, uint64_t, aclOpExecutor *, const aclrtStream);                    \
           OpApiFunc opApiFunc = reinterpret_cast<OpApiFunc>(opApiFuncAddr);                                 \
           auto api_ret = opApiFunc(workspace_addr, workspace_size, executor, acl_stream);                   \
-          TORCH_CHECK(api_ret == 0, apiName, " run failed, errno:", api_ret);                               \
+          TORCH_CHECK(api_ret == 0, "call " #aclnn_api " failed, detail:", aclGetRecentErrMsg());           \
           return api_ret;                                                                                   \
         };                                                                                                  \
     at_npu::native::OpCommand cmd;                                                                          \
