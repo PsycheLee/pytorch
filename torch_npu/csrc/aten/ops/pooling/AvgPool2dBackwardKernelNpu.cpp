@@ -11,7 +11,7 @@ at::Tensor& avg_pool2d_backward_out_npu_nocheck(
     const at::Tensor& self,
     at::IntArrayRef kernel_size,
     at::IntArrayRef stride,
-    at::IntArrayRef padding,
+    c10::SmallVector<int64_t, SIZE> padding,
     bool ceil_mode,
     bool count_include_pad,
     at::Tensor& grad_input) {
@@ -68,9 +68,11 @@ at::Tensor& NPUNativeFunctions::avg_pool2d_backward_out(
   stride = stride.empty() ? kernel_size : stride;
   TORCH_CHECK(padding.size() == 1 || padding.size() == 2,
       "avg_pool2d: padding must either be a single int, or a tuple of two ints");
+  c10::SmallVector<int64_t, SIZE> paddings;
   if (padding.size() == 1) {
-    c10::SmallVector<int64_t, SIZE> paddings = {padding[0], padding[0]};
-    padding = at::IntArrayRef(paddings);
+    paddings = {padding[0], padding[0]};
+  } else {
+    paddings = array_to_small_vector(padding);
   }
   const int64_t ndim = self.ndimension();
   TORCH_CHECK((ndim == 3 || ndim == 4),
@@ -82,7 +84,7 @@ at::Tensor& NPUNativeFunctions::avg_pool2d_backward_out(
       self,
       kernel_size,
       stride,
-      padding,
+      paddings,
       ceil_mode,
       count_include_pad,
       grad_input);
