@@ -22,7 +22,6 @@
 namespace at_npu {
 namespace native {
 
-
 at::Tensor& NPUNativeFunctions::max_pool2d_with_indices_backward_out(
     const at::Tensor& grad_output,
     const at::Tensor& self,
@@ -52,7 +51,7 @@ at::Tensor& NPUNativeFunctions::max_pool2d_with_indices_backward_out(
   cmd.Name("MaxPoolGradWithArgmaxV1")
       .Input(self, "x", ACL_FORMAT_NCHW)
       .Input(grad_output, "grad", ACL_FORMAT_NCHW)
-      .Input(indices, "argmax", ACL_FORMAT_NCHW, "uint16")
+      .Input(indices, "argmax", ACL_FORMAT_NCHW)
       .Output(grad_input, "y", ACL_FORMAT_NCHW)
       .Attr("ksize", kernelSize)
       .Attr("strides", stridesSize)
@@ -85,7 +84,7 @@ at::Tensor NPUNativeFunctions::max_pool2d_with_indices_backward(
       "max_pool2d: stride must either be omitted, a single int, or a tuple of two ints")
   const int dH = stride.empty() ? kH : at::native::safe_downcast<int, int64_t>(stride[0]);
   const int dW = stride.empty() ? kW :
-                 stride.size() == 1 ? dH : at::native::safe_downcast<int, int64_t>(stride[1]);
+      stride.size() == 1 ? dH : at::native::safe_downcast<int, int64_t>(stride[1]);
   c10::SmallVector<int64_t, SIZE> strides = {dH, dW};
   at::IntArrayRef stridess = at::IntArrayRef(strides);
 
@@ -114,11 +113,13 @@ at::Tensor NPUNativeFunctions::max_pool2d_with_indices_backward(
   const int64_t inputWidth = self.size(-1);
 
   /* XXX preserve the existing shape check behavior */
-  const int64_t outputHeight_for_shape_check = at::native::pooling_output_shape<int64_t>(inputHeight, kH, padH, dH, dilationH, ceil_mode);
-  const int64_t outputWidth_for_shape_check = at::native::pooling_output_shape<int64_t>(inputWidth, kW, padW, dW, dilationW, ceil_mode);
+  const int64_t outputHeight_for_shape_check = at::native::pooling_output_shape<int64_t>(
+      inputHeight, kH, padH, dH, dilationH, ceil_mode);
+  const int64_t outputWidth_for_shape_check = at::native::pooling_output_shape<int64_t>(
+      inputWidth, kW, padW, dW, dilationW, ceil_mode);
 
   // construct the output tensor of the NPU
-  at::Tensor grad_input =  OpPreparation::ApplyTensor(self);
+  at::Tensor grad_input = OpPreparation::ApplyTensor(self);
 
   // calculate the output result of the NPU
   NPUNativeFunctions::max_pool2d_with_indices_backward_out(
@@ -134,7 +135,6 @@ at::Tensor NPUNativeFunctions::max_pool2d_with_indices_backward(
 
   return grad_input;
 }
-
 
 } // namespace native
 } // namespace at_npu

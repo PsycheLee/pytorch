@@ -22,7 +22,6 @@
 namespace at_npu {
 namespace native {
 
-
 tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::max_pool2d_with_indices_out(
     const at::Tensor& self,
     at::IntArrayRef kernel_size,
@@ -81,7 +80,7 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::max_pool2d_with_indices(
       "max_pool2d: stride must either be omitted, a single int, or a tuple of two ints")
   const int dH = stride.empty() ? kH : at::native::safe_downcast<int, int64_t>(stride[0]);
   const int dW = stride.empty() ? kW :
-                 stride.size() == 1 ? dH : at::native::safe_downcast<int, int64_t>(stride[1]);
+      stride.size() == 1 ? dH : at::native::safe_downcast<int, int64_t>(stride[1]);
   c10::SmallVector<int64_t, SIZE> strides = {dH, dW};
   at::IntArrayRef stridess = at::IntArrayRef(strides);
 
@@ -108,7 +107,8 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::max_pool2d_with_indices(
   const int64_t inputHeight = self.size(-2);
   const int64_t inputWidth = self.size(-1);
 
-  const int64_t outputHeight = at::native::pooling_output_shape<int64_t>(inputHeight, kH, padH, dH, dilationH, ceil_mode);
+  const int64_t outputHeight = at::native::pooling_output_shape<int64_t>(
+      inputHeight, kH, padH, dH, dilationH, ceil_mode);
   const int64_t outputWidth = at::native::pooling_output_shape<int64_t>(inputWidth, kW, padW, dW, dilationW, ceil_mode);
 
   at::native::pool2d_shape_check(
@@ -127,14 +127,13 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::max_pool2d_with_indices(
 
   // construct the output tensor of the NPU
   at::Tensor output = OpPreparation::ApplyTensor(self, outputSize);
-  at::Tensor indices = OpPreparation::ApplyTensorWithFormat(self, indicesSize, ACL_FORMAT_NC1HWC0, true);
+  at::Tensor indices = OpPreparation::ApplyTensor(outputSize, self.options().dtype(at::kInt), self);
 
   // calculate the output result of the NPU
   NPUNativeFunctions::max_pool2d_with_indices_out(
       self, kernel_sizess, stridess, padss, dilationss, ceil_mode, output, indices);
   return tuple<at::Tensor, at::Tensor>(output, indices);
 }
-
 
 } // namespace native
 } // namespace at_npu
