@@ -38,8 +38,6 @@ typedef struct aclFloatArray aclFloatArray;
 typedef struct aclBoolArray aclBoolArray;
 typedef struct aclTensorList aclTensorList;
 
-typedef int aclnnStatus;
-
 typedef aclTensor *(*_aclCreateTensor)(const int64_t *view_dims, uint64_t view_dims_num, aclDataType data_type,
                                        const int64_t *stride, int64_t offset, aclFormat format,
                                        const int64_t *storage_dims, uint64_t storage_dims_num,
@@ -50,18 +48,18 @@ typedef aclFloatArray *(*_aclCreateFloatArray)(const float *value, uint64_t size
 typedef aclBoolArray *(*_aclCreateBoolArray)(const bool *value, uint64_t size);
 typedef aclTensorList *(*_aclCreateTensorList)(const aclTensor *const *value, uint64_t size);
 
-typedef aclnnStatus (*_aclDestroyTensor)(const aclTensor *tensor);
-typedef aclnnStatus (*_aclDestroyScalar)(const aclScalar *scalar);
-typedef aclnnStatus (*_aclDestroyIntArray)(const aclIntArray *array);
-typedef aclnnStatus (*_aclDestroyFloatArray)(const aclFloatArray *array);
-typedef aclnnStatus (*_aclDestroyBoolArray)(const aclBoolArray *array);
-typedef aclnnStatus (*_aclDestroyTensorList)(const aclTensorList *array);
+typedef int (*_aclDestroyTensor)(const aclTensor *tensor);
+typedef int (*_aclDestroyScalar)(const aclScalar *scalar);
+typedef int (*_aclDestroyIntArray)(const aclIntArray *array);
+typedef int (*_aclDestroyFloatArray)(const aclFloatArray *array);
+typedef int (*_aclDestroyBoolArray)(const aclBoolArray *array);
+typedef int (*_aclDestroyTensorList)(const aclTensorList *array);
 
 #define GET_OP_API_FUNC_RET_NULLPTR(apiName)                                \
 static auto funcAddr = GetOpApiFuncAddr(#apiName);                          \
 auto apiName = reinterpret_cast<_##apiName>(funcAddr);                      \
 do {                                                                        \
-  if (apiName == nullptr) {                                                 \
+  if ((apiName) == nullptr) {                                                 \
     return nullptr;                                                         \
   }                                                                         \
 } while(false)
@@ -70,12 +68,12 @@ do {                                                                        \
 static auto funcAddr = GetOpApiFuncAddr(#apiName);                          \
 auto apiName = reinterpret_cast<_##apiName>(funcAddr);                      \
 do {                                                                        \
-  if (apiName == nullptr) {                                                 \
+  if ((apiName) == nullptr) {                                                 \
     return;                                                                 \
   }                                                                         \
 } while(false)
 
-inline const char* GetOpApiLibName() {
+inline const char* GetOpApiLibName(void) {
   return "libopapi.so";
 }
 
@@ -281,7 +279,7 @@ auto call(Function f, Tuple t) {
 
 template<typename Tuple, size_t... I>
 auto ConvertToOpApiFunc(const Tuple &params, void *opApiAddr, std::index_sequence<I...>) {
-  typedef aclnnStatus(*OpApiFunc)(typename std::decay<decltype(std::get<I>(params))>::type...);
+  typedef int(*OpApiFunc)(typename std::decay<decltype(std::get<I>(params))>::type...);
   auto func = reinterpret_cast<OpApiFunc>(opApiAddr);
   return func;
 }
@@ -332,7 +330,7 @@ auto ConvertToOpApiFunc(const Tuple &params, void *opApiAddr) {
       workspace_addr = workspace_tensor.storage().data();                                                    \
     }                                                                                                        \
     auto acl_call = [converted_params, workspace_addr, workspace_size, acl_stream, executor]() -> int {      \
-      typedef aclnnStatus(*OpApiFunc)(void*, uint64_t, aclOpExecutor*, const aclrtStream);                   \
+      typedef int(*OpApiFunc)(void*, uint64_t, aclOpExecutor*, const aclrtStream);                   \
       OpApiFunc opApiFunc = reinterpret_cast<OpApiFunc>(opApiFuncAddr);                                      \
       auto api_ret = opApiFunc(workspace_addr, workspace_size, executor, acl_stream);                        \
       TORCH_CHECK(api_ret == 0, #aclnn_api, " run failed, errno:", api_ret);                                 \
@@ -417,7 +415,7 @@ private:
     }                                                                                                       \
     auto acl_call =                                                                                         \
         [converted_params, workspace_addr, workspace_size, acl_stream, executor, apiName]() -> int {        \
-          typedef aclnnStatus(*OpApiFunc)(void *, uint64_t, aclOpExecutor *, const aclrtStream);            \
+          typedef int(*OpApiFunc)(void *, uint64_t, aclOpExecutor *, const aclrtStream);            \
           OpApiFunc opApiFunc = reinterpret_cast<OpApiFunc>(opApiFuncAddr);                                 \
           auto api_ret = opApiFunc(workspace_addr, workspace_size, executor, acl_stream);                   \
           TORCH_CHECK(api_ret == 0, apiName, " run failed, errno:", api_ret);                               \
