@@ -555,6 +555,8 @@ supported:
  - mv.out
  - native_batch_norm
  - native_batch_norm_backward
+ - native_dropout
+ - native_dropout_backward
  - native_layer_norm
  - native_layer_norm_backward
  - ne.Scalar
@@ -859,6 +861,7 @@ supported:
  - zeros.names
  - zeros.out
  - zeros_like
+ - _copy_from_and_resize
 
 autograd:
   - celu
@@ -874,18 +877,6 @@ autograd:
   - selu_
   - flatten_dense_tensors
   - unflatten_dense_tensors
-
-tocpu:
-  - angle
-  - mode
-  - nanmedian.dim_values
-  - nansum
-  - native_dropout
-  - native_dropout_backward
-  - poisson
-  - vdot
-  - view_as_complex
-  - view_as_real
 
 symint:
  - as_strided_
