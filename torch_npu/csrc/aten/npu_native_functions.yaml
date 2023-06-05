@@ -916,9 +916,12 @@ supported:
  - std.out
  - std_mean.correction
  - std_mean.correction_names
- - sub.Scalar
- - sub.Tensor
- - sub.out
+ - func: sub.Scalar
+   op_api: True
+ - func: sub.Tensor
+   op_api: True
+ - func: sub.out
+   op_api: True
  - sub_.Scalar
  - sub_.Tensor
  - sum
