@@ -945,8 +945,10 @@ supported:
    op_api: True
  - to.dtype_layout
  - to.other
- - topk
- - topk.values
+ - func: topk
+   op_api: True
+ - func: topk.values
+   op_api: True
  - triangular_solve.X
  - tril
  - tril.out
