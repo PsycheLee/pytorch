@@ -98,5 +98,6 @@ at::Tensor& NPUNativeFunctions::scatter_out(
   scatter_npu_src_impl(result, dim, index, srcTensor_broadcast);
   return result;
 }
+
 } // namespace native
 } // namespace at_npu
