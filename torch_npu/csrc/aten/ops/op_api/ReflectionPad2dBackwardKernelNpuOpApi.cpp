@@ -22,9 +22,10 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor& NPUNativeOpApiFunctions::reflection_pad2d_backward_out(const at::Tensor& grad_output,
-                                                                   const at::Tensor& self, at::IntArrayRef padding,
-                                                                   at::Tensor& grad_input) {
+at::Tensor& NPUNativeOpApiFunctions::reflection_pad2d_backward_out(
+  const at::Tensor& grad_output,
+  const at::Tensor& self, at::IntArrayRef padding,
+  at::Tensor& grad_input) {
   DO_COMPATIBILITY(aclnnReflectionPad2dBackward,
                    NPUNativeFunctions::reflection_pad2d_backward_out(grad_output, self, padding, grad_input));
 
@@ -34,8 +35,10 @@ at::Tensor& NPUNativeOpApiFunctions::reflection_pad2d_backward_out(const at::Ten
   return grad_input;
 }
 
-at::Tensor NPUNativeOpApiFunctions::reflection_pad2d_backward(const at::Tensor& grad_output, const at::Tensor& self,
-                                                              at::IntArrayRef padding) {
+at::Tensor NPUNativeOpApiFunctions::reflection_pad2d_backward(
+  const at::Tensor& grad_output, 
+  const at::Tensor& self,
+  at::IntArrayRef padding) {
   DO_COMPATIBILITY(aclnnReflectionPad2dBackward,
                    NPUNativeFunctions::reflection_pad2d_backward(grad_output, self, padding));
 
