@@ -108,37 +108,5 @@ namespace at_npu
       return sort_out(self, stable, dimname_to_position(self, dim), descending, values, indices);
     }
 
-    at::Tensor NPUNativeOpApiFunctions::msort(const at::Tensor& self)
-    {
-        DO_COMPATIBILITY(aclnnSort, NPUNativeFunctions::msort(self));
-        bool stable = false;
-        bool descending = false;
-        int64_t dim = 0;
-        at::Tensor values = OpPreparation::ApplyTensor(self);
-        auto outputSize = self.sizes();
-        auto format = CalcuOpUtil::GetTensorNpuFormat(self);
-        at::Tensor indices = OpPreparation::ApplyTensorWithFormat(outputSize, self.options().dtype(at::kLong), format);
-
-        auto sortRes = sort_output(self, stable, dim, descending, values, indices);
-        self = std::get<0>(sortRes);
-        return self;
-    }
-
-    at::Tensor& NPUNativeOpApiFunctions::msort_out(const at::Tensor& self, at::Tensor& out)
-    {
-        DO_COMPATIBILITY(aclnnSort, NPUNativeFunctions::msort(self, out));
-        bool stable = false;
-        bool descending = false;
-        int64_t dim = 0;
-        at::Tensor values = OpPreparation::ApplyTensor(self);
-        auto outputSize = self.sizes();
-        auto format = CalcuOpUtil::GetTensorNpuFormat(self);
-        at::Tensor indices = OpPreparation::ApplyTensorWithFormat(outputSize, self.options().dtype(at::kLong), format);
-
-        auto sortRes = sort_output(self, stable, dim, descending, values, indices);
-        auto sortValues = std::get<0>(sortRes);
-        return sortValues;
-    }
-
   } // namespace native
 } // namespace at_npu

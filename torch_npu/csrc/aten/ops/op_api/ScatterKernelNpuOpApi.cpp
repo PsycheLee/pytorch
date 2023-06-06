@@ -31,108 +31,12 @@ namespace at_npu
         return 0;
     }
 
-    // scatter.src
-    at::Tensor NPUNativeOpApiFunctions::scatter(const at::Tensor& self, int64_t dim, const at::Tensor& index,
-        const at::Tensor& src) {
-        DO_COMPATIBILITY(aclnnScatter, NPUNativeFunctions::scatter(self, dim, index, src));
-        at::Tensor result = OpPreparation::ApplyTensor(self);
-        OpPreparation::CheckOut({self, src, index}, result, self);
-        int64_t reduction = 0;
-        EXEC_NPU_CMD(aclnnScatter, self, dim, index, src, reduction, result);
-        return result;
-    }
-
-    // scatter.reduce
-    at::Tensor NPUNativeOpApiFunctions::scatter(const at::Tensor& self, int64_t dim, const at::Tensor& index,
-        const at::Tensor& src, c10::string_view reduce) {
-        DO_COMPATIBILITY(aclnnScatter, NPUNativeFunctions::scatter(self, dim, index, src, reduce));
-        at::Tensor result = OpPreparation::ApplyTensor(self);
-        OpPreparation::CheckOut({self, src, index}, result, self);
-        int64_t reduction = get_reduce(reduce);
-        EXEC_NPU_CMD(aclnnScatter, self, dim, index, src, reduction, result);
-        return result;
-    }
-
-    // scatter.value
-    at::Tensor NPUNativeOpApiFunctions::scatter(const at::Tensor& self, int64_t dim, const at::Tensor& index,
-        const at::Scalar& value) {
-        DO_COMPATIBILITY(aclnnScatterValue, NPUNativeFunctions::scatter(self, dim, index, value));
-        at::Tensor result = OpPreparation::ApplyTensor(self);
-        OpPreparation::CheckOut({self, index}, result, self);
-        int64_t reduction = 0;
-        EXEC_NPU_CMD(aclnnScatterValue, self, dim, index, value, reduction, result);
-        return result;
-    }
-
-    // scatter.value_reduce
-    at::Tensor NPUNativeOpApiFunctions::scatter(const at::Tensor& self, int64_t dim, const at::Tensor& index,
-        const at::Scalar& value, c10::string_view reduce) {
-        DO_COMPATIBILITY(aclnnScatterValue, NPUNativeFunctions::scatter(self, dim, index, value, reduce));
-        at::Tensor result = OpPreparation::ApplyTensor(self);
-        OpPreparation::CheckOut({self, index}, result, self);
-        int64_t reduction = get_reduce(reduce);
-        EXEC_NPU_CMD(aclnnScatterValue, self, dim, index, value, reduction, result);
-        return result;
-    }
-
-
-    // scatter_.src
-    at::Tensor& NPUNativeOpApiFunctions::scatter_(at::Tensor& self, int64_t dim, const at::Tensor& index, 
-        const at::Tensor& src) {
-        DO_COMPATIBILITY(aclnnInplaceScatter, NPUNativeFunctions::scatter_(self, dim, index, src));
-        OpPreparation::CheckOut({self, src, index}, self, self);
-        int64_t reduction = 0;
-        EXEC_NPU_CMD(aclnnInplaceScatter, self, dim, index, src, reduction);
-        return self;
-    }
-
-    // scatter_.reduce
-    at::Tensor& NPUNativeOpApiFunctions::scatter_(at::Tensor& self, int64_t dim, const at::Tensor& index, 
-        const at::Tensor& src, c10::string_view reduce) {
-        DO_COMPATIBILITY(aclnnInplaceScatter, NPUNativeFunctions::scatter_(self, dim, index, src, reduce));
-        OpPreparation::CheckOut({self, src, index}, self, self);
-        int64_t reduction = get_reduce(reduce);
-        EXEC_NPU_CMD(aclnnInplaceScatter, self, dim, index, src, reduction);
-        return self;
-    }
-
-    // scatter_.value
-    at::Tensor& NPUNativeOpApiFunctions::scatter_(at::Tensor& self, int64_t dim, const at::Tensor& index, 
-        const at::Scalar& value) {
-        DO_COMPATIBILITY(aclnnInplaceScatterValue, NPUNativeFunctions::scatter_(self, dim, index, value));
-        OpPreparation::CheckOut({self, index}, self, self);
-        int64_t reduction = 0;
-        EXEC_NPU_CMD(aclnnInplaceScatterValue, self, dim, index, value, reduction);
-        return self;
-    }
-
-    // scatter_.value_reduce
-    at::Tensor& NPUNativeOpApiFunctions::scatter_(at::Tensor& self, int64_t dim, const at::Tensor& index,
-        const at::Scalar& value, c10::string_view reduce) {
-        DO_COMPATIBILITY(aclnnInplaceScatterValue, NPUNativeFunctions::scatter_(self, dim, index, value, reduce));
-        OpPreparation::CheckOut({self, index}, self, self);
-        int64_t reduction = get_reduce(reduce);
-        EXEC_NPU_CMD(aclnnInplaceScatterValue, self, dim, index, value, reduction);
-        return self;
-    }
-
-
     // scatter.src_out
     at::Tensor& NPUNativeOpApiFunctions::scatter_out(const at::Tensor& self, int64_t dim, const at::Tensor& index, 
         const at::Tensor& src, at::Tensor& result) {
         DO_COMPATIBILITY(aclnnScatter, NPUNativeFunctions::scatter_out(self, dim, index, src, result));
         OpPreparation::CheckOut({self, src, index}, result, self);
         int64_t reduction = 0;
-        EXEC_NPU_CMD(aclnnScatter, self, dim, index, src, reduction, result);
-        return result;
-    }
-
-    // scatter.reduce_out
-    at::Tensor& NPUNativeOpApiFunctions::scatter_out(const at::Tensor& self, int64_t dim, const at::Tensor& index, 
-        const at::Tensor& src, c10::string_view reduce, at::Tensor& result) {
-        DO_COMPATIBILITY(aclnnScatter, NPUNativeFunctions::scatter_out(self, dim, index, src, reduce, result));
-        OpPreparation::CheckOut({self, src, index}, result, self);
-        int64_t reduction = get_reduce(reduce);
         EXEC_NPU_CMD(aclnnScatter, self, dim, index, src, reduction, result);
         return result;
     }
@@ -147,14 +51,5 @@ namespace at_npu
         return result;
     }
 
-    // scatter.value_reduce_out
-    at::Tensor& NPUNativeOpApiFunctions::scatter_out(const at::Tensor& self, int64_t dim, const at::Tensor& index,
-        const at::Scalar& value, c10::string_view reduce, at::Tensor& result) {
-        DO_COMPATIBILITY(aclnnScatterValue, NPUNativeFunctions::scatter_out(self, dim, index, value, reduce, result));
-        OpPreparation::CheckOut({self, index}, result, self);
-        int64_t reduction = get_reduce(reduce);
-        EXEC_NPU_CMD(aclnnScatterValue, self, dim, index, value, reduction, result);
-        return result;
-    }
   } // namespace native
 } // namespace at_npu

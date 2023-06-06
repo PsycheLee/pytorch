@@ -837,29 +837,9 @@ supported:
  - rsub.Scalar
  - rsub.Tensor
  - scalar_tensor
- - func: scatter.src
-   op_api: True
- - func: scatter_.src
-   op_api: True
  - func: scatter.src_out
    op_api: True
- - func: scatter.value
-   op_api: True
- - func: scatter_.value
-   op_api: True
  - func: scatter.value_out
-   op_api: True
- - func: scatter.reduce
-   op_api: True
- - func: scatter_.reduce
-   op_api: True
- - func: scatter.reduce_out
-   op_api: True
- - func: scatter.value_reduce
-   op_api: True
- - func: scatter_.value_reduce
-   op_api: True
- - func: scatter.value_reduce_out
    op_api: True
  - scatter_add
  - scatter_add.dimname
@@ -921,7 +901,7 @@ supported:
  - func: sort
    op_api: True
  - func: sort.stable
-   op_api: True
+   op_api: False
  - func: sort.dimname
    op_api: True
  - func: sort.dimname_values
@@ -929,7 +909,7 @@ supported:
  - func: sort.values
    op_api: True
  - func: sort.values_stable
-   op_api: True
+   op_api: False
  - func: sqrt
    op_api: True
  - func: sqrt.out
