@@ -900,16 +900,12 @@ supported:
  - softshrink_backward.grad_input
  - func: sort
    op_api: True
- - func: sort.stable
-   op_api: False
  - func: sort.dimname
    op_api: True
  - func: sort.dimname_values
    op_api: True
  - func: sort.values
    op_api: True
- - func: sort.values_stable
-   op_api: False
  - func: sqrt
    op_api: True
  - func: sqrt.out

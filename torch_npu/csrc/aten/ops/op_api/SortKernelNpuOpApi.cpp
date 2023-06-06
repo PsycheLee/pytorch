@@ -42,19 +42,6 @@ namespace at_npu
       return sort_output(self, stable, dim, descending, values, indices);
     }
 
-    std::tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::sort(const at::Tensor &self, 
-        c10::optional<bool> stable, int64_t dim, bool descending)
-    {
-      DO_COMPATIBILITY(aclnnSort, NPUNativeFunctions::sort(self, stable, dim, descending));
-      at::Tensor values = OpPreparation::ApplyTensor(self);
-      auto outputSize = self.sizes();
-      auto format = CalcuOpUtil::GetTensorNpuFormat(self);
-      at::Tensor indices = OpPreparation::ApplyTensorWithFormat(outputSize, self.options().dtype(at::kLong), format);
-      bool argStable = c10::value_or_else(stable, [] { return false; });
-
-      return sort_output(self, argStable, dim, descending, values, indices);
-    }
-
     std::tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::sort(
         const at::Tensor &self,
         at::Dimname dim,
@@ -85,19 +72,6 @@ namespace at_npu
 
     std::tuple<at::Tensor &, at::Tensor &> NPUNativeOpApiFunctions::sort_out(
         const at::Tensor &self,
-        c10::optional<bool> stable,
-        int64_t dim,
-        bool descending,
-        at::Tensor &values,
-        at::Tensor &indices)
-    {
-      DO_COMPATIBILITY(aclnnSort, NPUNativeFunctions::sort_out(self, stable, dim, descending, values, indices));
-      bool argStable = c10::value_or_else(stable, [] { return false; });
-      return sort_output(self, argStable, dim, descending, values, indices);
-    }
-
-    std::tuple<at::Tensor &, at::Tensor &> NPUNativeOpApiFunctions::sort_out(
-        const at::Tensor &self,
         at::Dimname dim,
         bool descending,
         at::Tensor &values,
@@ -105,7 +79,8 @@ namespace at_npu
     {
       DO_COMPATIBILITY(aclnnSort, NPUNativeFunctions::sort_out(self, dim, descending, values, indices));
       bool stable = false;
-      return sort_out(self, stable, dimname_to_position(self, dim), descending, values, indices);
+      int64_t argDim = dimname_to_position(self, dim);
+      return sort_output(self, stable, argDim, descending, values, indices);
     }
 
   } // namespace native
