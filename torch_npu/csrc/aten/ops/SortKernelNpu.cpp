@@ -124,5 +124,19 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::sort_out(const at::Tensor& s
     return std::tie(values, indices);
 }
 
+
+at::Tensor NPUNativeFunctions::msort(const at::Tensor& self)
+{
+    TORCH_CHECK(false, "msort is not supported.");
+    return self;
+}
+
+at::Tensor& NPUNativeFunctions::msort_out(const at::Tensor& self, at::Tensor& out)
+{
+    TORCH_CHECK(false, "msort.out is not supported.");
+    return out;
+}
+
+
 } // namespace native
 } // namespace at_npu
