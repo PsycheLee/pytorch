@@ -99,12 +99,14 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::sort(
   return std::tie(values, indices);
 }
 
+
 tuple<at::Tensor, at::Tensor> NPUNativeFunctions::sort(
     const at::Tensor& self,
     at::Dimname dim,
     bool descending) {
   return NPUNativeFunctions::sort(self, dimname_to_position(self, dim), descending);
 }
+
 
 } // namespace native
 } // namespace at_npu
