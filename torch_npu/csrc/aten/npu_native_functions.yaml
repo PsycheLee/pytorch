@@ -816,9 +816,9 @@ supported:
  - replication_pad2d
  - replication_pad2d.out
  - func: replication_pad2d_backward
-    op_api: True
+   op_api: True
  - func: replication_pad2d_backward.grad_input
-    op_api: True
+   op_api: True
  - resize_
  - resize_as_
  - reverse
