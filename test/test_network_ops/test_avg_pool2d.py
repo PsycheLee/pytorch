@@ -77,8 +77,7 @@ class TestAvgPool2d(TestCase):
         kernel = 13
         padding = 6
         stride = 10
-        ceil_mode = True
-        cmodel = torch.nn.AvgPool2d(kernel, stride = stride, padding = padding, ceil_mode = ceil_mode)
+        cmodel = torch.nn.AvgPool2d(kernel, stride=stride, padding=padding, ceil_mode=False, divisor_override=2)
         nmodel = cmodel.npu()
         cpu_output = cmodel(cinput)
         npu_output = nmodel(ninput)
