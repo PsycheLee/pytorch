@@ -1,17 +1,3 @@
-# Copyright (c) 2020, Huawei Technologies.All rights reserved.
-#
-# Licensed under the BSD 3-Clause License  (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain a copy of the License at
-#
-# https://opensource.org/licenses/BSD-3-Clause
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
 import torch
 import numpy as np
 import torch_npu
@@ -34,15 +20,39 @@ class TestTransepose(TestCase):
             return output
 
         shape_format = [
-                        [[np.float32, 0, (5, 3, 6, 4)], [1, 0, 2, 3]],
-                        [[np.float16, 0, (5, 3, 6, 4)], [0, 3, 2, 1]],
-                        ]
+            [[np.float32, 0, (5, 3, 6, 4)], [1, 0, 2, 3]],
+            [[np.float16, 0, (5, 3, 6, 4)], [0, 3, 2, 1]],
+        ]
 
         for item in shape_format:
             cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
             cpu_output = cpu_op_exec(cpu_input1, item[1])
             npu_output = npu_op_exec(npu_input1, item[1])
-            
+
+            self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_transpose_complex(self, device="npu"):
+        def cpu_op_exec(input1, perm):
+            return input1.permute(perm)
+
+        def npu_op_exec(input1, perm):
+            output = torch_npu.npu_transpose(input1, perm)
+            return output.to("cpu")
+
+        shape_format = [
+            [[np.float32, 0, (5, 3)], [1, 0]],
+            [[np.float16, 0, (5, 3)], [0, -1]],
+        ]
+
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
+            cpu_input2 = cpu_input1 + 1.j * cpu_input1
+            npu_input2 = cpu_input2.npu()
+            item_dim = [value + len(item[1]) if value < 0 else value for value in item[1]]
+            cpu_output = cpu_op_exec(cpu_input2, item_dim)
+            npu_output = npu_op_exec(npu_input2, item[1])
+            cpu_output = cpu_output.float()
+            npu_output = npu_output.float()
             self.assertRtolEqual(cpu_output, npu_output)
 
 
