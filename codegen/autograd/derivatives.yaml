@@ -4,3 +4,8 @@
 
 - name: fast_gelu(Tensor self) -> Tensor
   self: fast_gelu_backward(grad, self)
+
+- name: matmul(Tensor self, Tensor other) -> Tensor
+  self, other: matmul_backward(grad, self, other, grad_input_mask)
+  
+
