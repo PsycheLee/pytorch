@@ -84,6 +84,14 @@ at::Tensor& NPUNativeFunctions::npu_transpose_out(
 }
 
 at::Tensor NPUNativeFunctions::npu_transpose(const at::Tensor& self, at::IntArrayRef perm, bool require_contiguous) {
+  std::vector <int64_t> vec_perm;
+  int64_t perm_len = perm.size();
+  int64_t temp_perm[perm_len] = {0};
+  for (int64_t i = 0; i < perm.size(); i++) {
+    temp_perm[i] = make_wrap_dim(perm[i], self.dim());
+  }
+  vec_perm = std::vector<int64_t>(temp_perm, temp_perm + perm_len);
+  perm = at::IntArrayRef(vec_perm);
   auto outputSize = transpose_npu_output_size(self, perm);
   at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
   NPUNativeFunctions::npu_transpose_out(self, perm, require_contiguous, result);
