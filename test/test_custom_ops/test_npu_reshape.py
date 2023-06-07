@@ -32,7 +32,7 @@ class TestNpuReshape(TestCase):
         output = output.to("cpu")
         output = output.numpy()
         return output
-    
+
     def npu_reshape(self, input, shape, can_refresh=False, out=None):
         if can_refresh:
             out = torch.reshape(input, shape)
@@ -45,9 +45,9 @@ class TestNpuReshape(TestCase):
         format_list = [0]
         shape_list = [[8, 8], [2, 4, 8], [2, 4, 4, 2]]
         shape_format = [
-            [i, j, k] 
-            for i in dtype_list 
-            for j in format_list 
+            [i, j, k]
+            for i in dtype_list
+            for j in format_list
             for k in shape_list
         ]
 
@@ -56,6 +56,26 @@ class TestNpuReshape(TestCase):
             shape = [4, 16]
             custom_output = self.custom_op_exec(npu_input, shape)
             npu_output = self.npu_op_exec(npu_input, shape)
+            self.assertRtolEqual(custom_output, npu_output)
+
+    def test_reshape_shape_format_complex(self):
+        dtype_list = [np.complex64]
+        format_list = [0]
+        shape_list = [[8, 8], [2, 4, 8], [2, 4, 4, 2]]
+        shape_format = [
+            [i, j, k]
+            for i in dtype_list
+            for j in format_list
+            for k in shape_list
+        ]
+
+        for item in shape_format:
+            _, npu_input = create_common_tensor(item, 0, 100)
+            shape = [4, 16]
+            custom_output = self.custom_op_exec(npu_input, shape)
+            npu_output = self.npu_op_exec(npu_input, shape)
+            custom_output = custom_output.astype(np.float)
+            npu_output = npu_output.astype(np.float)
             self.assertRtolEqual(custom_output, npu_output)
 
 

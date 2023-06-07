@@ -24,7 +24,7 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor& NPUNativeFunctions::npu_reshape_out(
+at::Tensor& npu_reshape_out_nocheck(
     const at::Tensor& src,
     at::IntArrayRef shape,
     bool can_refresh,
@@ -57,6 +57,57 @@ at::Tensor& NPUNativeFunctions::npu_reshape_out(
         c10::multiply_integers(torch_npu::NPUBridge::GetNpuStorageImpl(result)->get_npu_desc().storage_sizes_));
   }
   return result;
+}
+
+at::Tensor npu_reshape_out_complex(
+    const at::Tensor& src,
+    at::IntArrayRef shape,
+    bool can_refresh) {
+  at::Tensor real_src = at::native::view_as_real(src);
+  bool trans_type = (real_src.scalar_type() == at::kDouble);
+  real_src = trans_type ? NPUNativeFunctions::npu_dtype_cast(src, at::kFloat) : real_src;
+
+  torch_npu::NPUStorageDesc& src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
+  src_desc.base_sizes_ = real_src.sizes();
+  src_desc.base_strides_ = real_src.strides();
+
+  auto chunk_real = real_src.chunk(2, -1);
+  at::Tensor real = chunk_real[0];
+  at::Tensor imag = chunk_real[1];
+
+  auto new_shape = array_to_small_vector(shape);
+  new_shape.emplace_back(1);
+
+  at::Tensor real_reshape = OpPreparation::ApplyTensor(real, new_shape);
+  at::Tensor imag_reshape = OpPreparation::ApplyTensor(imag, new_shape);
+
+  at::Tensor real_contiguous = real.is_contiguous() ? real : real.contiguous();
+  at::Tensor imag_contiguous = imag.is_contiguous() ? imag : imag.contiguous();
+
+  real_reshape = npu_reshape_out_nocheck(real_contiguous, new_shape, can_refresh, real_reshape);
+  imag_reshape = npu_reshape_out_nocheck(imag_contiguous, new_shape, can_refresh, imag_reshape);
+
+  std::vector<at::Tensor> final_result;
+  final_result.push_back(real_reshape);
+  final_result.push_back(imag_reshape);
+
+  auto cat_res = NPUNativeFunctions::cat(final_result, -1);
+  cat_res = trans_type ? NPUNativeFunctions::npu_dtype_cast(cat_res, at::kDouble) : cat_res;
+  at::Tensor res = at::native::view_as_complex(cat_res);
+  return res;
+}
+
+at::Tensor& NPUNativeFunctions::npu_reshape_out(
+    const at::Tensor& src,
+    at::IntArrayRef shape,
+    bool can_refresh,
+    at::Tensor& result) {
+  if (src.is_complex()) {
+    at::Tensor result_cp = npu_reshape_out_complex(src, shape, can_refresh);
+    result.copy_(result_cp);
+    return result;
+  }
+  return npu_reshape_out_nocheck(src, shape, can_refresh, result);
 }
 
 at::Tensor NPUNativeFunctions::npu_reshape(const at::Tensor& self, at::IntArrayRef shape, bool can_refresh) {
