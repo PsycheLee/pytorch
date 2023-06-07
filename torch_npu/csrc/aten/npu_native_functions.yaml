@@ -908,8 +908,10 @@ supported:
    op_api: True
  - squeeze
  - squeeze.dim
- - stack
- - stack.out
+ - func: stack
+   op_api: True
+ - func: stack.out
+   op_api: True
  - std.correction
  - std.correction_out
  - std.correction_names
@@ -923,11 +925,16 @@ supported:
  - sub.out
  - sub_.Scalar
  - sub_.Tensor
- - sum
- - sum.DimnameList_out
- - sum.IntList_out
- - sum.dim_DimnameList
- - sum.dim_IntList
+ - func: sum
+   op_api: True
+ - func: sum.DimnameList_out
+   op_api: True
+ - func: sum.IntList_out
+   op_api: True
+ - func: sum.dim_DimnameList
+   op_api: True
+ - func: sum.dim_IntList
+   op_api: True
  - take
  - take.out
  - tan
@@ -941,7 +948,8 @@ supported:
  - threshold
  - threshold.out
  - threshold_
- - threshold_backward
+ - func: threshold_backward
+   op_api: True
  - to.device
  - func: to.dtype
    op_api: True
