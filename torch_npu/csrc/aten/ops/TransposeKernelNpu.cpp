@@ -88,6 +88,5 @@ at::Tensor NPUNativeFunctions::npu_transpose(const at::Tensor& self, at::IntArra
   NPUNativeFunctions::npu_transpose_out(self, perm, require_contiguous, result);
   return result;
 }
-
 } // namespace native
 } // namespace at_npu
