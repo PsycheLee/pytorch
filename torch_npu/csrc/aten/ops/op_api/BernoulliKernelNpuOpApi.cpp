@@ -52,8 +52,7 @@ at::Tensor& NPUNativeOpApiFunctions::bernoulli_(at::Tensor& self, const at::Tens
 
 at::Tensor NPUNativeOpApiFunctions::bernoulli(const at::Tensor& self, c10::optional<at::Generator> gen) {
   DO_COMPATIBILITY(aclnnInplaceBernoulliTensor, NPUNativeFunctions::bernoulli(self, gen));
-  at::Tensor selfCopy = OpPreparation::ApplyTensorWithFormat(self.sizes(), self.options(), ACL_FORMAT_ND);
-  selfCopy.copy_(self);
+  at::Tensor selfCopy = OpPreparation::ApplyTensor(self);
   return NPUNativeOpApiFunctions::bernoulli_(selfCopy, self, gen);
 }
 
