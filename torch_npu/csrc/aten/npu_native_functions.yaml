@@ -1035,9 +1035,12 @@ supported:
  - xlogy_.Tensor
  - func: zero_
    op_api: True
- - zeros
- - zeros.names
- - zeros.out
+ - func: zeros
+   op_api: True
+ - func: zeros.names
+   op_api: True
+ - func: zeros.out
+   op_api: True
  - zeros_like
 
 autograd:
