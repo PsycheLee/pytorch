@@ -75,7 +75,8 @@ at::Tensor& NPUNativeFunctions::npu_transpose_out(
     result_real.unsqueeze_(-1);
     result_complex.unsqueeze_(-1);
     at::Tensor result_cat = at::cat({result_real, result_complex}, -1);
-    result = at::native::view_as_complex(result_cat);
+    auto result_copy = at::native::view_as_complex(result_cat);
+    result.copy_(result_copy);
   } else {
     npu_transpose_real(result, self, perm, require_contiguous);
   }
