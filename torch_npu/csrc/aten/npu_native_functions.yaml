@@ -1022,6 +1022,10 @@ custom:
   - func: npu_enque_tensor(Tensor[] tensors, str format_string, int capacity=3) -> ()
   - func: npu_hcom_allgather(Tensor self, int rank_size, str group, float alpha, float beta, int? hccl_comm) -> Tensor
   - func: npu_hcom_allgather.out(Tensor self, int rank_size, str group, float alpha, float beta, int? hccl_comm, *, Tensor(a!) out) -> Tensor(a!)
+  - func: ge_data_node(Tensor self) -> Tensor
+  - func: ge_add(Tensor self, Tensor other) -> Tensor
+  - func: ge_fill(Tensor dim, Tensor value) -> Tensor
+  - func: ge_pack(Tensor[] tensors, int dim=0) -> Tensor
 
 custom_autograd:
   - func: npu_convolution(Tensor input, Tensor weight, Tensor? bias, int[] stride, int[] padding, int[] dilation, int groups) -> Tensor
