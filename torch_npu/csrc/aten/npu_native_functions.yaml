@@ -478,9 +478,12 @@ supported:
  - hardsigmoid.out
  - hardsigmoid_
  - hardsigmoid_backward
- - hardswish
- - hardswish.out
- - hardswish_
+ - func: hardswish
+   op_api: True
+ - func: hardswish.out
+   op_api: True
+ - func: hardswish_
+   op_api: True
  - func: hardswish_backward
    op_api: True
  - hardtanh
