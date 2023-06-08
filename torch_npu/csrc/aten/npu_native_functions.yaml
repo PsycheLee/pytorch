@@ -128,15 +128,11 @@ supported:
    op_api: True
  - addcmul_
  - addmm
- - func: addmm.out
-   op_api: True
+ - addmm.out
  - addmm_
- - func: addmv
-   op_api: True
- - func: addmv.out
-   op_api: True
- - func: addmv_
-   op_api: True
+ - addmv
+ - addmv.out
+ - addmv_
  - addr
  - addr.out
  - addr_
@@ -184,8 +180,10 @@ supported:
  - atanh
  - atanh.out
  - atanh_
- - avg_pool2d
- - avg_pool2d.out
+ - func: avg_pool2d
+   op_api: True
+ - func: avg_pool2d.out
+   op_api: True
  - avg_pool2d_backward
  - avg_pool2d_backward.grad_input
  - avg_pool3d
@@ -216,10 +214,8 @@ supported:
    op_api: True
  - func: bernoulli_.float
    op_api: True
- - func: binary_cross_entropy
-   op_api: True
- - func: binary_cross_entropy.out
-   op_api: True
+ - binary_cross_entropy
+ - binary_cross_entropy.out
  - binary_cross_entropy_backward
  - binary_cross_entropy_backward.grad_input
  - binary_cross_entropy_with_logits
@@ -233,12 +229,9 @@ supported:
  - bitwise_and_.Scalar
  - func: bitwise_and_.Tensor
    op_api: True
- - func: bitwise_not
-   op_api: True
- - func: bitwise_not.out
-   op_api: True
- - func: bitwise_not_
-   op_api: True
+ - bitwise_not
+ - bitwise_not.out
+ - bitwise_not_
  - bitwise_or.Scalar
  - bitwise_or.Scalar_out
  - bitwise_or.Tensor
@@ -272,8 +265,7 @@ supported:
    op_api: True
  - func: clamp.out
    op_api: True
- - func: clamp_
-   op_api: True
+ - clamp_
  - clamp_max
  - clamp_max.out
  - clamp_max_
@@ -281,8 +273,7 @@ supported:
    op_api: True
  - func: clamp_min.out
    op_api: True
- - func: clamp_min_
-   op_api: True
+ - clamp_min_
  - clamp.Tensor
  - clamp.Tensor_out
  - clamp_.Tensor
@@ -323,12 +314,8 @@ supported:
  - cumprod.out
  - cumprod_
  - cumprod_.dimname
- - func: cumsum.dimname_out
-   op_api: True
- - func: cumsum.out
-   op_api: True
- - func: cumsum
-   op_api: True
+ - cumsum.dimname_out
+ - cumsum.out
  - decode_jpeg
  - diag
  - diag.out
@@ -344,8 +331,7 @@ supported:
    op_api: True
  - div_.Scalar
  - div_.Scalar_mode
- - func: div_.Tensor
-   op_api: True
+ - div_.Tensor
  - div_.Tensor_mode
  - func: dot
    op_api: True
@@ -433,14 +419,10 @@ supported:
  - gather.dimname
  - gather.dimname_out
  - gather.out
- - func: ge.Scalar
-   op_api: True
- - func: ge.Scalar_out
-   op_api: True
- - func: ge.Tensor
-   op_api: True
- - func: ge.Tensor_out
-   op_api: True
+ - ge.Scalar
+ - ge.Scalar_out
+ - ge.Tensor
+ - ge.Tensor_out
  - ge_.Scalar
  - ge_.Tensor
  - func: gelu
@@ -481,12 +463,9 @@ supported:
  - hardsigmoid.out
  - hardsigmoid_
  - hardsigmoid_backward
- - func: hardswish
-   op_api: True
- - func: hardswish.out
-   op_api: True
- - func: hardswish_
-   op_api: True
+ - hardswish
+ - hardswish.out
+ - hardswish_
  - func: hardswish_backward
    op_api: True
  - hardtanh
@@ -842,10 +821,8 @@ supported:
  - replication_pad1d_backward.grad_input
  - replication_pad2d
  - replication_pad2d.out
- - func: replication_pad2d_backward
-   op_api: True
- - func: replication_pad2d_backward.grad_input
-   op_api: True
+ - replication_pad2d_backward
+ - replication_pad2d_backward.grad_input
  - resize_
  - resize_as_
  - reverse
@@ -867,14 +844,8 @@ supported:
  - rsub.Scalar
  - rsub.Tensor
  - scalar_tensor
- - func: scatter.src_out
-   op_api: True
- - func: scatter.value_out
-   op_api: True
- - func: scatter.reduce_out
-   op_api: True
- - func: scatter.value_reduce_out
-   op_api: True
+ - scatter.src_out
+ - scatter.value_out
  - scatter_add
  - scatter_add.dimname
  - scatter_add_
@@ -932,18 +903,10 @@ supported:
  - softshrink.out
  - softshrink_backward
  - softshrink_backward.grad_input
- - func: sort
-   op_api: True
- - func: sort.stable
-   op_api: True
- - func: sort.dimname
-   op_api: True
- - func: sort.dimname_values
-   op_api: True
- - func: sort.values
-   op_api: True
- - func: sort.values_stable
-   op_api: True
+ - sort
+ - sort.dimname
+ - sort.dimname_values
+ - sort.values
  - func: sqrt
    op_api: True
  - func: sqrt.out
@@ -952,10 +915,8 @@ supported:
    op_api: True
  - squeeze
  - squeeze.dim
- - func: stack
-   op_api: True
- - func: stack.out
-   op_api: True
+ - stack
+ - stack.out
  - std.correction
  - std.correction_out
  - std.correction_names
@@ -964,24 +925,16 @@ supported:
  - std.out
  - std_mean.correction
  - std_mean.correction_names
- - func: sub.Scalar
-   op_api: True
- - func: sub.Tensor
-   op_api: True
- - func: sub.out
-   op_api: True
+ - sub.Scalar
+ - sub.Tensor
+ - sub.out
  - sub_.Scalar
  - sub_.Tensor
- - func: sum
-   op_api: True
- - func: sum.DimnameList_out
-   op_api: True
- - func: sum.IntList_out
-   op_api: True
- - func: sum.dim_DimnameList
-   op_api: True
- - func: sum.dim_IntList
-   op_api: True
+ - sum
+ - sum.DimnameList_out
+ - sum.IntList_out
+ - sum.dim_DimnameList
+ - sum.dim_IntList
  - take
  - take.out
  - tan
@@ -1001,17 +954,12 @@ supported:
    op_api: True
  - to.dtype_layout
  - to.other
- - func: topk
-   op_api: True
- - func: topk.values
-   op_api: True
+ - topk
+ - topk.values
  - triangular_solve.X
- - func: tril
-   op_api: True
- - func: tril.out
-   op_api: True
- - func: tril_
-   op_api: True
+ - tril
+ - tril.out
+ - tril_
  - tril_indices
  - triu
  - triu.out
