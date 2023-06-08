@@ -26,10 +26,14 @@ at::Tensor NPUNativeFunctions::prelu(const at::Tensor& self, const at::Tensor& w
   auto outputSize = input_same_output_size(self);
   at::Tensor result = OpPreparation::ApplyTensor(input, outputSize);
   
+  at::Tensor reshapeWeight = weight;
+  if (weight.numel() > 1) {
+    reshapeWeight = weight.reshape(weight.numel());
+  }
   OpCommand cmd;
   cmd.Name("PRelu")
      .Input(self)
-     .Input(weight)
+     .Input(reshapeWeight)
      .Output(result)
      .Run();
   return result;
