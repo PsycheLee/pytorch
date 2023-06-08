@@ -20,12 +20,13 @@ from torch_npu.testing.common_utils import create_common_tensor
 
 
 class TestNpuTranspose(TestCase):
+    # pylint: disable=no-self-use
     def custom_op_exec(self, input1, perm):
         output = input1.permute(perm)
         output = output.to("cpu")
         output = output.numpy()
         return output
-
+    # pylint: disable=no-self-use
     def npu_op_exec(self, input1, perm):
         output = torch_npu.npu_transpose(input1, perm)
         output = output.to("cpu")
@@ -43,10 +44,10 @@ class TestNpuTranspose(TestCase):
             custom_output = self.custom_op_exec(npu_input1, item[1])
             npu_output = self.npu_op_exec(npu_input1, item[1])
             self.assertRtolEqual(custom_output, npu_output)
-
+    # pylint: disable=no-self-use
     def cpu_complex_exec(self, input1, perm):
         return input1.permute(perm)
-
+    # pylint: disable=no-self-use
     def npu_complex_exec(self, input1, perm):
         output = torch_npu.npu_transpose(input1, perm)
         return output.to("cpu")
