@@ -22,7 +22,7 @@ namespace native {
 
 at::Tensor& abs_out_npu_nocheck(at::Tensor& result, const at::Tensor& self) {
   if (self.is_complex()) {
-    result_cp = complex_abs(self);
+    at::Tensor result_cp = complex_abs(self);
     result.copy_(result_cp);
     return result;
   }
