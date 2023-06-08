@@ -41,3 +41,5 @@ class Constant:
 
     ACL_OP_EXE_NAME = ("AscendCL@aclopCompileAndExecute", "AscendCL@aclopCompileAndExecuteV2")
     NPU_PID = "3_0"
+
+    test=1
