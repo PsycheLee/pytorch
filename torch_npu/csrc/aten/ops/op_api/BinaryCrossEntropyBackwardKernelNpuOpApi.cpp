@@ -16,8 +16,8 @@
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
-#include <third_party/acl/inc/acl/op_api/aclnn_op.h>
 
 namespace at_npu {
 namespace native {
@@ -29,6 +29,8 @@ at::Tensor& binary_cross_entropy_backward_out_npu_nocheck(
     const at::Tensor& target,
     const c10::optional<at::Tensor>& weight_opt,
     int64_t reduction) {
+  DO_COMPATIBILITY(aclnnBinaryCrossEntropyBackward,
+      NPUNativeFunctions::binary_cross_entropy_backward_out(grad_output, self, target, weight_opt, reduction, grad_input));
   EXEC_NPU_CMD(aclnnBinaryCrossEntropyBackward, grad_output, self, target, weight_opt, reduction, grad_input);
   return grad_input;
 }
@@ -39,9 +41,9 @@ at::Tensor& NPUNativeOpApiFunctions::binary_cross_entropy_backward_out(
     const at::Tensor& target,
     const c10::optional<at::Tensor>& weight_opt,
     int64_t reduction,
-    at::Tensor& gradInput) {
-  binary_cross_entropy_backward_out_npu_nocheck(gradInput, grad_output, self, target, weight_opt, reduction);
-  return gradInput;
+    at::Tensor& grad_input) {
+  binary_cross_entropy_backward_out_npu_nocheck(grad_input, grad_output, self, target, weight_opt, reduction);
+  return grad_input;
 }
 
 at::Tensor NPUNativeOpApiFunctions::binary_cross_entropy_backward(
@@ -50,10 +52,10 @@ at::Tensor NPUNativeOpApiFunctions::binary_cross_entropy_backward(
     const at::Tensor& target,
     const c10::optional<at::Tensor>& weight_opt,
     int64_t reduction) {
-  at::Tensor gradInput = OpPreparation::ApplyTensor(self);
+  at::Tensor grad_input = OpPreparation::ApplyTensor(self);
   // calculate the output result of the NPU
-  binary_cross_entropy_backward_out_npu_nocheck(gradInput, grad_output, self, target, weight_opt, reduction);
-  return gradInput;
+  binary_cross_entropy_backward_out_npu_nocheck(grad_input, grad_output, self, target, weight_opt, reduction);
+  return grad_input;
 }
 
 } // namespace native
