@@ -21,7 +21,7 @@ from torch_npu.testing.common_utils import create_common_tensor
 
 
 class TestViewAs(TestCase):
-    def test_view_as_real(self, device="npu"):
+    def test_view_as_real(self):
         def cpu_op_exec(input1):
             real = input1.numpy().real
             imag = input1.numpy().imag
@@ -45,7 +45,7 @@ class TestViewAs(TestCase):
 
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_view_as_complex(self, device="npu"):
+    def test_view_as_complex(self):
         def cpu_op_exec(input1):
             return input1.real.numpy(), input1.imag.numpy()
 

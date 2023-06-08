@@ -45,7 +45,7 @@ class TestNpuTranspose(TestCase):
             npu_output = self.npu_op_exec(npu_input1, item[1])
             self.assertRtolEqual(custom_output, npu_output)
 
-    def test_transpose_complex(self, device="npu"):
+    def test_transpose_complex(self):
         def cpu_op_exec(input1, perm):
             return input1.permute(perm)
 
@@ -67,7 +67,7 @@ class TestNpuTranspose(TestCase):
         ]
 
         for item in shape_format:
-            cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
+            cpu_input1, _ = create_common_tensor(item[0], 0, 100)
             cpu_input2 = cpu_input1 + 1.j * cpu_input1
             npu_input2 = cpu_input2.npu()
             item_dim = [value + len(item[1]) if value < 0 else value for value in item[1]]
