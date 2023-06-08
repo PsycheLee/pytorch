@@ -13,6 +13,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
@@ -20,12 +21,30 @@ namespace at_npu {
 namespace native {
 
 at::Tensor& abs_out_npu_nocheck(at::Tensor& result, const at::Tensor& self) {
+  if (self.is_complex()) {
+    result_cp = complex_abs(self);
+    result.copy_(result_cp);
+    return result;
+  }
   OpCommand cmd;
   cmd.Name("Abs")
-     .Input(self)
-     .Output(result)
-     .Run();
+      .Input(self)
+      .Output(result)
+      .Run();
   return result;
+}
+
+at::Tensor complex_abs(const at::Tensor& self) {
+  at::Tensor real_self = at::native::view_as_real(self);
+  torch_npu::NPUStorageDesc& real_self_desc = torch_npu::NPUBridge::GetNpuStorageImpl(real_self)->npu_desc_;
+  real_self_desc.base_sizes_ = real_self.sizes();
+  real_self_desc.base_strides_ = real_self.strides();
+
+  auto pow_real_self = real_self.pow(2);
+  auto chunk_pow = pow_real_self.chunk(2, -1);
+  at::Tensor add_pow = NPUNativeFunctions::add(chunk_pow[0], chunk_pow[1], 1);
+  at::Tensor cal_res = NPUNativeFunctions::sqrt(add_pow);
+  return NPUNativeFunctions::squeeze(cal_res, -1);
 }
 
 at::Tensor& NPUNativeFunctions::abs_out(const at::Tensor& self, at::Tensor& result) {
@@ -35,18 +54,21 @@ at::Tensor& NPUNativeFunctions::abs_out(const at::Tensor& self, at::Tensor& resu
       self);
   OpPipeWithDefinedOut pipe;
   return pipe.CheckMemory({self}, {result})
-   .Func([&self](at::Tensor& result){abs_out_npu_nocheck(result, self);})
-   .Call(result);
+      .Func([&self](at::Tensor& result) { abs_out_npu_nocheck(result, self); })
+      .Call(result);
 }
 
 at::Tensor NPUNativeFunctions::abs(const at::Tensor& self) {
   OpPipeWithApplyOut pipe;
   return pipe.ApplyOutputSameAs(self)
-    .Func([&self](at::Tensor& result) {abs_out_npu_nocheck(result, self);})
-    .Call();
+      .Func([&self](at::Tensor& result) { abs_out_npu_nocheck(result, self); })
+      .Call();
 }
 
 at::Tensor& NPUNativeFunctions::abs_(at::Tensor& self) {
+  TORCH_CHECK(
+      !self.is_complex(),
+      "In-place abs is not supported for complex tensors.");
   abs_out(self, self);
   return self;
 }
