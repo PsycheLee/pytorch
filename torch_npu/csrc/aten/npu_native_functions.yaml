@@ -87,9 +87,12 @@ supported:
  - func: abs.out
    op_api: True
  - abs_
- - acos
- - acos.out
- - acos_
+ - func: acos
+   op_api: True
+ - func: acos.out
+   op_api: True
+ - func: acos_
+   op_api: True
  - acosh
  - acosh.out
  - acosh_
