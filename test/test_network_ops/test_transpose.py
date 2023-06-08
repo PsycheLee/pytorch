@@ -42,7 +42,7 @@ class TestTransepose(TestCase):
             cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 100)
             cpu_output = cpu_op_exec(cpu_input1, item[1])
             npu_output = npu_op_exec(npu_input1, item[1])
-
+            
             self.assertRtolEqual(cpu_output, npu_output)
 
 
