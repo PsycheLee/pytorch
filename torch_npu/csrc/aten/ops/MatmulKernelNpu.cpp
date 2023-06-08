@@ -1,18 +1,3 @@
-// Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION.
-// All rights reserved.
-//
-// Licensed under the BSD 3-Clause License  (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-// https://opensource.org/licenses/BSD-3-Clause
-//
-// Unless required by applicable law or agreed to in writing, software
-// distributed under the License is distributed on an "AS IS" BASIS,
-// WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-// See the License for the specific language governing permissions and
-// limitations under the License.
 #include <ATen/NamedTensorUtils.h>
 
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
@@ -30,8 +15,8 @@ at::Tensor matmul_opt_npu(
   at::NoNamesGuard guard;
   auto has_out = out_opt.has_value();
   at::Tensor out = out_opt.value_or(at::Tensor());
-  if (at_npu::key::isDeviceTensor(tensor1) &&
-      at_npu::key::isDeviceTensor(tensor2) &&
+  if (torch_npu::utils::is_npu(tensor1) &&
+      torch_npu::utils::is_npu(tensor2) &&
       tensor1.scalar_type() == at::kHalf &&
       tensor2.scalar_type() == at::kHalf &&
       at_npu::native::env::CheckBmmV2Enable()) {
@@ -142,5 +127,18 @@ at::Tensor matmul_opt_npu(
           dim_tensor1, "D and ", dim_tensor2, "D");
 }
 
+at::Tensor NPUNativeFunctions::matmul(const at::Tensor & tensor1, const at::Tensor & tensor2) {
+  auto maybe_outnames = at::namedinference::compute_matmul_outnames(tensor1, tensor2);
+  auto result = matmul_opt_npu(c10::nullopt, tensor1, tensor2);
+  at::namedinference::propagate_names_if_nonempty(result, maybe_outnames);
+  return result;
+}
+
+at::Tensor& NPUNativeFunctions::matmul_out(const at::Tensor & tensor1, const at::Tensor & tensor2, at::Tensor &result) {
+  auto maybe_outnames = at::namedinference::compute_matmul_outnames(tensor1, tensor2);
+  matmul_opt_npu(c10::optional<at::Tensor>(result), tensor1, tensor2);
+  at::namedinference::propagate_names_if_nonempty(result, maybe_outnames);
+  return result;
+}
 } // namespace native
 } // namespace at_npu

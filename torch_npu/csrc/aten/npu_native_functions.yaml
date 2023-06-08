@@ -502,6 +502,8 @@ supported:
  - masked_scatter_
  - masked_select
  - masked_select.out
+ - matmul
+ - matmul.out
  - max
  - max.dim
  - max.dim_max
@@ -897,6 +899,7 @@ autograd:
   - binary_cross_entropy_with_logits_backward
   - selu
   - selu_
+  - matmul_backward
   - l1_loss
   - kl_div
 
