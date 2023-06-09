@@ -1132,10 +1132,9 @@ ACL_FUNC_VISIBILITY aclError aclrtGetStreamOverflowSwitch(aclrtStream stream, ui
 
 /**
  * @ingroup AscendCL
- * @brief get overflow switch on some stream
- * @param stream [IN]   get overflow switch on this stream
- * @param flag [OUT]  current overflow switch, 0 : disable others : enable
- *
+ * @brief Query the comprehensive utilization rate of device's aicore, aicpu, and aivector
+ * @param deviceId [IN]   the device id
+ * @param utilizationRate [OUT] the device's utilization
  * @retval ACL_SUCCESS The function is successfully executed.
  * @retval OtherValues Failure
  */

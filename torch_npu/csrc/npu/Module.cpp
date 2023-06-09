@@ -166,7 +166,6 @@ PyObject* THNPModule_getDevice_wrap(PyObject* self, PyObject* noargs) {
   int device;
   torch_npu::utils::npu_lazy_init();
   C10_NPU_CHECK(aclrtGetDevice(&device));
-  C10_NPU_CHECK(aclrtGetDeviceUtilizationRate(&device, &utilizationRate));
   return PyLong_FromLong(device);
   END_HANDLE_TH_ERRORS
 }
@@ -182,8 +181,6 @@ PyObject* THNPModule_getDeviceUtilizationRate_wrap(PyObject* self, PyObject* dev
     int32_t utilizationRate;
     THPUtils_assert(THPUtils_checkLong(device_index), "invalid argument to getDefaultStream");
     int64_t device = THPUtils_unpackLong(device_index);
-    C10_NPU_CHECK(aclrtGetDevice(&device));
-
     C10_NPU_CHECK(aclrtGetDeviceUtilizationRate(&device, &utilizationRate));
     return PyLong_FromLong(utilizationRate);
     END_HANDLE_TH_ERRORS

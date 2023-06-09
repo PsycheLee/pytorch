@@ -186,6 +186,9 @@ def get_device_capability(device=None):
     return None
 
 def utilization(device=None):
+    r"""Query the comprehensive utilization rate of device's aicore, aicpu,
+    and aivector
+    """
     device_id = _get_device_index(device, optional=True)
     if device_id < 0 or device_id >= device_count():
         raise AssertionError("Invalid device id")
