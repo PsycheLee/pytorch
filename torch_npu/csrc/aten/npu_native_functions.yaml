@@ -911,9 +911,12 @@ supported:
    op_api: True
  - func: sign_
    op_api: True
- - sin
- - sin.out
- - sin_
+ - func: sin
+   op_api: True
+ - func: sin.out
+   op_api: True
+ - func: sin_
+   op_api: True
  - sinh
  - sinh.out
  - sinh_
