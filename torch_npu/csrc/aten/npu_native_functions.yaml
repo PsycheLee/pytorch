@@ -541,7 +541,8 @@ supported:
  - index.Tensor
  - index_add
  - index_add.dimname
- - index_add.out
+ - func: index_add.out
+   op_api: False
  - index_fill.int_Scalar
  - index_fill.int_Tensor
  - index_fill_.int_Scalar
