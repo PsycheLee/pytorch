@@ -24,7 +24,7 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor& NPUNativeFunctions::npu_reshape_out(
+at::Tensor& npu_reshape_out_nocheck(
     const at::Tensor& src,
     at::IntArrayRef shape,
     bool can_refresh,
@@ -55,6 +55,42 @@ at::Tensor& NPUNativeFunctions::npu_reshape_out(
         result,
         src,
         c10::multiply_integers(torch_npu::NPUBridge::GetNpuStorageImpl(result)->get_npu_desc().storage_sizes_));
+  }
+  return result;
+}
+
+at::Tensor& NPUNativeFunctions::npu_reshape_out(
+    const at::Tensor& src,
+    at::IntArrayRef shape,
+    bool can_refresh,
+    at::Tensor& result) {
+  if (src.is_complex()) {
+    at::Tensor real_src = at::native::view_as_real(src);
+    torch_npu::NPUStorageDesc& real_src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(real_src)->npu_desc_;
+    real_src_desc.base_sizes_ = real_src.sizes();
+    real_src_desc.base_strides_ = real_src.strides();
+
+    auto chunk_real = real_src.chunk(2, -1);
+    at::Tensor real = chunk_real[0];
+    at::Tensor imag = chunk_real[1];
+
+    auto new_shape = array_to_small_vector(shape);
+    new_shape.emplace_back(1);
+
+    at::Tensor real_reshape = OpPreparation::ApplyTensor(real, new_shape);
+    at::Tensor imag_reshape = OpPreparation::ApplyTensor(imag, new_shape);
+
+    at::Tensor real_contiguous = real.is_contiguous() ? real : real.contiguous();
+    at::Tensor imag_contiguous = imag.is_contiguous() ? imag : imag.contiguous();
+
+    real_reshape = npu_reshape_out_nocheck(real_contiguous, new_shape, can_refresh, real_reshape);
+    imag_reshape = npu_reshape_out_nocheck(imag_contiguous, new_shape, can_refresh, imag_reshape);
+
+    auto cat_res = NPUNativeFunctions::cat({real_reshape, imag_reshape}, -1);
+    at::Tensor result_cp = at::native::view_as_complex(cat_res);
+    result.copy_(result_cp);
+  } else {
+    npu_reshape_out_nocheck(src, shape, can_refresh, result);
   }
   return result;
 }
