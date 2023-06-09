@@ -93,7 +93,6 @@ supported:
  - acosh
  - acosh.out
  - acosh_
- - adaptive_avg_pool1d
  - func: adaptive_avg_pool2d
    op_api: True
  - func: adaptive_avg_pool2d.out
