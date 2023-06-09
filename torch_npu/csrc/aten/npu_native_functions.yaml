@@ -148,13 +148,16 @@ supported:
    op_api: True
  - func: all.out
    op_api: True
+ - func: all.all_out
+   op_api: False
  - amax
  - amax.out
  - amin
  - amin.out
  - any
  - any.dim
- - any.out
+ - func: any.out
+   op_api: False
  - func: arange
    op_api: True
  - func: arange.out
