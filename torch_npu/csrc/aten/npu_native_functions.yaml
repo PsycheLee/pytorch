@@ -916,7 +916,8 @@ supported:
  - slow_conv_transpose2d.out
  - slow_conv_transpose2d_backward
  - smooth_l1_loss
- - smooth_l1_loss.out
+ - func: smooth_l1_loss.out
+   op_api: True
  - smooth_l1_loss_backward
  - smooth_l1_loss_backward.grad_input
  - soft_margin_loss
