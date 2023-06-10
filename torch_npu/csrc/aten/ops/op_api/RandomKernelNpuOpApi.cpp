@@ -32,8 +32,32 @@ namespace {
 const int64_t RANDOM_DOUBLE_MAX = 9007199254740992;
 const int64_t RANDOM_HALF_MAX = 1 << 11;
 const int64_t RANDOM_FLOAT_MAX = 1 << 24;
+const int64_t RANDOM_BF16_MAX = 32767;
 
 }  // namespace
+int64_t get_dtype_max_value(caffe2::TypeMeta dtype) {
+  if (dtype == at::kHalf) {
+    return RANDOM_HALF_MAX + 1;
+  } else if (dtype == at::kFloat) {
+    return RANDOM_FLOAT_MAX + 1;
+  } else if (dtype == at::kDouble) {
+    return RANDOM_DOUBLE_MAX + 1;
+  } else if (dtype == at::kInt) {
+    return INT_MAX;
+  } else if (dtype == at::kShort) {
+    return SHRT_MAX + 1;
+  } else if (dtype == at::kChar) {
+    return SCHAR_MAX + 1;
+  } else if (dtype == at::kByte) {
+    return UCHAR_MAX + 1;
+  } else if (dtype == at::kLong) {
+    return LONG_MAX;
+  } else if (dtype == at::kBFloat16) {
+    return RANDOM_BF16_MAX + 1;
+  } else if (dtype == at::kBool) {
+    return 2;
+  }
+}
 
 at::Tensor& random_op_api_(at::Tensor& self, int64_t from, int64_t to, c10::optional<at::Generator> gen_) {
   auto gen = at::get_generator_or_default<NPUGeneratorImpl>(gen_, at_npu::detail::getDefaultNPUGenerator());
@@ -45,7 +69,12 @@ at::Tensor& random_op_api_(at::Tensor& self, int64_t from, int64_t to, c10::opti
 at::Tensor& NPUNativeOpApiFunctions::random_(at::Tensor& self, int64_t from, c10::optional<int64_t> to,
                                              c10::optional<at::Generator> gen_) {
   DO_COMPATIBILITY(aclnnInplaceRandom, NPUNativeFunctions::random_(self, from, to, gen_));
-  int64_t to_ = to.value();
+  int64_t to_;
+  if (to.has_value()) {
+    to_ = to.value();
+  } else {
+    to_ = get_dtype_max_value(self.dtype());
+  }
   random_op_api_(self, from, to_, gen_);
   return self;
 }
@@ -60,25 +89,7 @@ at::Tensor& NPUNativeOpApiFunctions::random_(at::Tensor& self, int64_t to, c10::
 at::Tensor& NPUNativeOpApiFunctions::random_(at::Tensor& self, c10::optional<at::Generator> gen_) {
   DO_COMPATIBILITY(aclnnInplaceRandom, NPUNativeFunctions::random_(self, gen_));
   int64_t from = 0;
-  int64_t to = 1;
-
-  if (self.dtype() == at::kHalf) {
-    to = RANDOM_HALF_MAX + 1;
-  } else if (self.dtype() == at::kFloat) {
-    to = RANDOM_FLOAT_MAX + 1;
-  } else if (self.dtype() == at::kDouble) {
-    to = RANDOM_DOUBLE_MAX + 1;
-  } else if (self.dtype() == at::kInt) {
-    to = INT_MAX;
-  } else if (self.dtype() == at::kShort) {
-    to = SHRT_MAX + 1;
-  } else if (self.dtype() == at::kChar) {
-    to = SCHAR_MAX + 1;
-  } else if (self.dtype() == at::kByte) {
-    to = UCHAR_MAX + 1;
-  } else if (self.dtype() == at::kLong) {
-    to = LONG_MAX;
-  }
+  int64_t to = get_dtype_max_value(self.dtype());
   random_op_api_(self, from, to, gen_);
   return self;
 }
