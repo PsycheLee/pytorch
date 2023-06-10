@@ -67,6 +67,7 @@ from torch_npu.utils import apply_module_patch, add_tensor_methods, add_torch_fu
     add_fx_methods, add_checkpoint_methods
 from torch_npu.distributed.hccl_dtype_wraper import wrap_dtype_for_hccl
 from torch_npu.npu.amp.autocast_mode import apply_autocast_patch
+from torch_npu.nn.modules.module import add_nn_module_api
 
 from .version import __version__ as __version__
 
@@ -242,6 +243,7 @@ def apply_class_patches():
     add_fx_methods()
     add_checkpoint_methods()
     apply_autocast_patch()
+    add_nn_module_api()
 
 
 # Apply monkey-patches.

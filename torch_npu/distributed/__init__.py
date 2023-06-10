@@ -51,5 +51,33 @@ from .distributed_c10d import (
     _rank_not_in_group, Logger, all_gather_object, broadcast_object_list, all_gather_togather,
     _reduce_scatter_base
 )
+from .fsdp import apply_fsdp_init
+from .fsdp._optim_utils import apply_fsdp_optim_utils
+from .fsdp._shard_utils import apply_fsdp_shard_utils
+from .fsdp.flat_param import apply_fsdp_flat_param_handle
+from .fsdp.flatten_params_wrapper import apply_fsdp_flatten_params_wrapper
+from .fsdp.fully_sharded_data_parallel import apply_fsdp
+from .fsdp.sharded_grad_scaler import apply_fsdp_shard_grad_scaler
+from .fsdp.utils import apply_fsdp_utils
+from .fsdp.wrap import apply_fsdp_wrap
+from .algorithms._checkpoint.checkpoint_wrapper import apply_algorithms_checkpoint_wrapper
+from .algorithms._comm_hooks.default_hooks import apply_algorithms_comm_hooks_default_hooks
+from .algorithms._comm_hooks import apply_algorithms_comm_hooks_init
+from .utils import apply_utils_func
+
 
 set_debug_level_from_env()
+
+apply_fsdp_init()
+apply_fsdp_optim_utils()
+apply_fsdp_shard_utils()
+apply_fsdp_flat_param_handle()
+apply_fsdp_flatten_params_wrapper()
+apply_fsdp()
+apply_fsdp_shard_grad_scaler()
+apply_fsdp_utils()
+apply_fsdp_wrap()
+apply_algorithms_checkpoint_wrapper()
+apply_algorithms_comm_hooks_default_hooks()
+apply_algorithms_comm_hooks_init()
+apply_utils_func()
