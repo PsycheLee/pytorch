@@ -157,7 +157,7 @@ class autocast(torch.autocast_mode.autocast):
         dtype(torch_dtype, optional):  Whether to use torch.float16 or torch.bfloat16.
         cache_enabled(bool, optional, default=True):  Whether the weight cache inside autocast should be enabled.
     """
-    def __init__(self, device_type = "npu",
+    def __init__(self, device_type = 'npu',
                  dtype : Optional[_dtype] = None,
                  enabled : bool = True,
                  cache_enabled : Optional[bool] = None):
@@ -168,7 +168,7 @@ class autocast(torch.autocast_mode.autocast):
             assert dtype is not None
             return
         self.device = device_type
-        if self.device == 'npu' or 'xla':
+        if self.device == 'npu':
             self.fast_dtype = torch.get_autocast_gpu_dtype()
         elif self.device == 'cpu':
             self.fast_dtype = torch.get_autocast_cpu_dtype()
@@ -190,7 +190,7 @@ class autocast(torch.autocast_mode.autocast):
                 error_message += 'CPU Autocast only supports dtype of torch.bfloat16 currently.'
                 warnings.warn(error_message)
                 enabled = False
-        if self.device == 'npu' or 'xla':
+        if self.device == 'npu':
             if self.fast_dtype == torch.bfloat16 and not torch.cuda.is_bf16_supported():
                 raise RuntimeError('Current NPU Device does not support bfloat16. Please switch dtype to float16.')
         self._enabled = enabled
@@ -300,7 +300,7 @@ def custom_bwd(bwd):
     """
     @functools.wraps(bwd)
     def decorate_bwd(*args, **kwargs):
-        with autocast(args[0]._fwd_used_autocast):
+        with autocast(enabled=args[0]._fwd_used_autocast):
             return bwd(*args, **kwargs)
     return decorate_bwd
 
