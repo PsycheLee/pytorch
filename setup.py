@@ -92,8 +92,8 @@ def get_cmake_command():
 
 def get_build_type():
     build_type = 'Release'
-    if os.getenv('DEBUG', default='0').upper() in ['ON', '1', 'YES', 'TRUE', 'Y']:
-        build_type = 'Debug'
+    # if os.getenv('DEBUG', default='0').upper() in ['ON', '1', 'YES', 'TRUE', 'Y']:
+    build_type = 'Debug'
 
     if os.getenv('REL_WITH_DEB_INFO', default='0').upper() in ['ON', '1', 'YES', 'TRUE', 'Y']:
         build_type = 'RelWithDebInfo'
@@ -339,8 +339,8 @@ include_directories = [
 
 extra_link_args = []
 
-DEBUG = (os.getenv('DEBUG', default='').upper() in ['ON', '1', 'YES', 'TRUE', 'Y'])
-
+# DEBUG = (os.getenv('DEBUG', default='').upper() in ['ON', '1', 'YES', 'TRUE', 'Y'])
+DEBUG = 1
 extra_compile_args = [
     '-std=c++14',
     '-Wno-sign-compare',
