@@ -348,8 +348,8 @@ class ShardedGradScaler(GradScaler):
         self._clear_overflow_flag = False
 
 
-def apply_fsdp_shard_grad_scaler():
-    torch.distributed.fsdp.shard_grad_scaler.ShardedGradScaler = ShardedGradScaler
-    torch.distributed.fsdp.shard_grad_scaler._GeneralMultiDeviceReplicator = _GeneralMultiDeviceReplicator
-    torch.distributed.fsdp.shard_grad_scaler._is_supported_device = _is_supported_device
-    torch.distributed.fsdp.shard_grad_scaler._refresh_per_optimizer_state = _refresh_per_optimizer_state
+def apply_fsdp_sharded_grad_scaler():
+    torch.distributed.fsdp.sharded_grad_scaler.ShardedGradScaler = ShardedGradScaler
+    torch.distributed.fsdp.sharded_grad_scaler._GeneralMultiDeviceReplicator = _GeneralMultiDeviceReplicator
+    torch.distributed.fsdp.sharded_grad_scaler._is_supported_device = _is_supported_device
+    torch.distributed.fsdp.sharded_grad_scaler._refresh_per_optimizer_state = _refresh_per_optimizer_state

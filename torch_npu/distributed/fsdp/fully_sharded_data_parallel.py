@@ -4328,13 +4328,13 @@ def _calc_grad_norm(parameters: List[torch.nn.Parameter], p: float) -> torch.Ten
         local_norm = torch.tensor(max(par.grad.detach().abs().max() for par in parameters))
     else:
         # Compute the norm in full precision no matter what
-        local_norm = torch.linalg.vector_norm(
+        local_norm = torch.norm(
             torch.stack(
                 [
-                    torch.linalg.vector_norm(par.grad.detach(), p, dtype=torch.float32)
+                    torch.norm(par.grad.detach().view(-1), p, dtype=torch.float32)
                     for par in parameters
                 ]
-            ),
+            ).view(-1),
             p,
         )
     local_norm.to(dtype=parameters[0].dtype)

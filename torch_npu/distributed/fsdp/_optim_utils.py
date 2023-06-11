@@ -19,12 +19,12 @@ import torch
 import torch_npu
 import torch.distributed as dist
 # Import the entire FSDP file to avoid circular imports
-import .fully_sharded_data_parallel as FSDP
+import torch_npu.distributed.fsdp.fully_sharded_data_parallel as FSDP
 import torch.nn as nn
 from torch.distributed._shard.sharded_tensor import ShardedTensor
-from ._shard_utils import _gather_state_dict
-from .flat_param import FlatParameter, FlatParamHandle
-from ._fsdp_extensions import _ext_chunk_tensor
+from torch_npu.distributed.fsdp._shard_utils import _gather_state_dict
+from torch_npu.distributed.fsdp.flat_param import FlatParameter, FlatParamHandle
+from torch_npu.distributed.fsdp._fsdp_extensions import _ext_chunk_tensor
 
 
 def sorted_items(dictionary: Dict[str, Any]) -> Iterator[Tuple[str, Any]]:

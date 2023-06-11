@@ -10,9 +10,8 @@ import contextlib
 from typing import Any, Dict, Generator, List
 
 import torch
-import torch_npu
 import torch.nn as nn
-from torch.distributed.utils import _replace_by_prefix
+from torch_npu.distributed.utils import _replace_by_prefix
 
 from .flat_param import FlatParamHandle, HandleConfig
 

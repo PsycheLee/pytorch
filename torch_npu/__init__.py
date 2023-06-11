@@ -68,6 +68,19 @@ from torch_npu.utils import apply_module_patch, add_tensor_methods, add_torch_fu
 from torch_npu.distributed.hccl_dtype_wraper import wrap_dtype_for_hccl
 from torch_npu.npu.amp.autocast_mode import apply_autocast_patch
 from torch_npu.nn.modules.module import add_nn_module_api
+from torch_npu.distributed.fsdp import apply_fsdp_init
+from torch_npu.distributed.fsdp._optim_utils import apply_fsdp_optim_utils
+from torch_npu.distributed.fsdp._shard_utils import apply_fsdp_shard_utils
+from torch_npu.distributed.fsdp.flat_param import apply_fsdp_flat_param_handle
+from torch_npu.distributed.fsdp.flatten_params_wrapper import apply_fsdp_flatten_params_wrapper
+from torch_npu.distributed.fsdp.fully_sharded_data_parallel import apply_fsdp
+from torch_npu.distributed.fsdp.sharded_grad_scaler import apply_fsdp_sharded_grad_scaler
+from torch_npu.distributed.fsdp.utils import apply_fsdp_utils
+from torch_npu.distributed.fsdp.wrap import apply_fsdp_wrap
+from torch_npu.distributed.algorithms._checkpoint.checkpoint_wrapper import apply_algorithms_checkpoint_wrapper
+from torch_npu.distributed.algorithms._comm_hooks.default_hooks import apply_algorithms_comm_hooks_default_hooks
+from torch_npu.distributed.algorithms._comm_hooks import apply_algorithms_comm_hooks_init
+from torch_npu.distributed.utils import apply_utils_func
 
 from .version import __version__ as __version__
 
@@ -195,6 +208,9 @@ all_monkey_patches = [
     ["nn", npu_modules],
     ["_C.Generator", torch_npu._C.Generator],
     ["device", torch_npu._C.device],
+    ["distributed.fsdp", torch_npu.distributed.fsdp],
+    ["distributed.algorithms", torch_npu.distributed.algorithms],
+    ["distributed.utils", torch_npu.distributed.utils],
 ]
 
 all_monkey_patches += serialization_patches
@@ -244,6 +260,19 @@ def apply_class_patches():
     add_checkpoint_methods()
     apply_autocast_patch()
     add_nn_module_api()
+    apply_fsdp_init()
+    apply_fsdp_optim_utils()
+    apply_fsdp_shard_utils()
+    apply_fsdp_flat_param_handle()
+    apply_fsdp_flatten_params_wrapper()
+    apply_fsdp()
+    apply_fsdp_sharded_grad_scaler()
+    apply_fsdp_utils()
+    apply_fsdp_wrap()
+    apply_algorithms_checkpoint_wrapper()
+    apply_algorithms_comm_hooks_default_hooks()
+    apply_algorithms_comm_hooks_init()
+    apply_utils_func()
 
 
 # Apply monkey-patches.

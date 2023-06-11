@@ -157,6 +157,6 @@ def load_state_dict(self, state_dict: Mapping[str, Any], strict: bool = True):
 def add_nn_module_api():
     Module.__setstate__ = __setstate__
     Module.__init__ = __init__
-    Module._register_load_state_dict_post_hook = register_load_state_dict_post_hook
+    Module.register_load_state_dict_post_hook = register_load_state_dict_post_hook
     Module.load_state_dict = load_state_dict
 

@@ -5,8 +5,8 @@ from typing import Any, Dict, Iterator, Tuple
 import torch
 import torch.nn as nn
 from torch.autograd.graph import save_on_cpu
-from torch.distributed.utils import _pack_kwargs, _replace_by_prefix, _unpack_kwargs
-from torch.utils.checkpoint import checkpoint
+from torch_npu.distributed.utils import _pack_kwargs, _replace_by_prefix, _unpack_kwargs
+from torch_npu.utils.checkpoint import checkpoint
 
 _CHECKPOINT_PREFIX = "_checkpoint_wrapped_module"
 
