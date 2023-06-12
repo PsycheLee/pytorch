@@ -123,13 +123,16 @@ at::Tensor& NPUNativeFunctions::div_out(const at::Tensor& self, const at::Tensor
       output_size);
 
   if (self.is_complex() || other.is_complex()) {
-    std::vector<at::Tensor> coeffs = compute_complex_coefficient(self, other);
-    at::Tensor left_result = OpPreparation::ApplyTensor(result, coeffs[0].options());
-    at::Tensor right_result = OpPreparation::ApplyTensor(result, coeffs[1].options());
-    compute_div_out_nocheck(coeffs[0], coeffs[2], left_result, high_type);
-    compute_div_out_nocheck(coeffs[1], coeffs[2], right_result, high_type);
-    auto final_result = NPUNativeFunctions::stack({left_result, right_result}, -1);
-    result.copy_(at::native::view_as_complex(final_result));
+      if (self.scalar_type() != c10::ScalarType::ComplexDouble &&
+          other.scalar_type() != c10::ScalarType::ComplexDouble) {
+        std::vector<at::Tensor> coeffs = compute_complex_coefficient(self, other);
+        at::Tensor left_result = OpPreparation::ApplyTensor(result, coeffs[0].options());
+        at::Tensor right_result = OpPreparation::ApplyTensor(result, coeffs[1].options());
+        compute_div_out_nocheck(coeffs[0], coeffs[2], left_result, high_type);
+        compute_div_out_nocheck(coeffs[1], coeffs[2], right_result, high_type);
+        auto final_result = NPUNativeFunctions::stack({left_result, right_result}, -1);
+        result.copy_(at::native::view_as_complex(final_result));
+      }
   } else {
     compute_div_out_nocheck(self, other, result, high_type);
   }
@@ -161,13 +164,16 @@ at::Tensor& NPUNativeFunctions::div_out(
     at::Tensor& result) {
   check_rounding_mode(rounding_mode);
   if (self.is_complex() || other.is_complex()) {
-    std::vector<at::Tensor> coeffs = compute_complex_coefficient(self, other);
-    at::Tensor left_result = OpPreparation::ApplyTensor(result, coeffs[0].options());
-    at::Tensor right_result = OpPreparation::ApplyTensor(result, coeffs[1].options());
-    compute_div_out_mode_nocheck(coeffs[0], coeffs[2], rounding_mode, left_result);
-    compute_div_out_mode_nocheck(coeffs[1], coeffs[2], rounding_mode, right_result);
-    auto final_result = NPUNativeFunctions::stack({left_result, right_result}, -1);
-    result.copy_(at::native::view_as_complex(final_result));
+    if (self.scalar_type() != c10::ScalarType::ComplexDouble &&
+        other.scalar_type() != c10::ScalarType::ComplexDouble) {
+      std::vector<at::Tensor> coeffs = compute_complex_coefficient(self, other);
+      at::Tensor left_result = OpPreparation::ApplyTensor(result, coeffs[0].options());
+      at::Tensor right_result = OpPreparation::ApplyTensor(result, coeffs[1].options());
+      compute_div_out_mode_nocheck(coeffs[0], coeffs[2], rounding_mode, left_result);
+      compute_div_out_mode_nocheck(coeffs[1], coeffs[2], rounding_mode, right_result);
+      auto final_result = NPUNativeFunctions::stack({left_result, right_result}, -1);
+      result.copy_(at::native::view_as_complex(final_result));
+    }
   }
   else {
     compute_div_out_mode_nocheck(self, other, rounding_mode, result);
@@ -207,12 +213,15 @@ at::Tensor comput_div_complex_nocheck(const at::Tensor& self, const at::Tensor& 
 }
 
 at::Tensor NPUNativeFunctions::div(const at::Tensor& self, const at::Tensor& other) {
+
   if (self.is_complex() || other.is_complex()) {
-    return comput_div_complex_nocheck(self, other);
+    if (self.scalar_type() != c10::ScalarType::ComplexDouble &&
+        other.scalar_type() != c10::ScalarType::ComplexDouble) {
+      return comput_div_complex_nocheck(self, other);
+    }
   }
   return compute_div_nocheck(self, other);
 }
-
 
 at::Tensor NPUNativeFunctions::div(const at::Tensor& self, const at::Scalar& other) {
   auto output_size = input_same_output_size(self);
@@ -273,7 +282,10 @@ at::Tensor NPUNativeFunctions::div(
     c10::optional<c10::string_view> rounding_mode) {
   check_rounding_mode(rounding_mode);
   if (self.is_complex() || other.is_complex()) {
-    return compute_div_mode_complex_nocheck(self, other, rounding_mode);
+    if (self.scalar_type() != c10::ScalarType::ComplexDouble &&
+        other.scalar_type() != c10::ScalarType::ComplexDouble) {
+      return compute_div_mode_complex_nocheck(self, other, rounding_mode);
+    }
   }
   return compute_div_mode_nocheck(self, other, rounding_mode);
 }
@@ -304,7 +316,10 @@ at::Tensor& compute_div__complex_nocheck(at::Tensor& self, const at::Tensor& oth
 
 at::Tensor& NPUNativeFunctions::div_(at::Tensor& self, const at::Tensor& other) {
   if (self.is_complex() || other.is_complex()) {
-    return compute_div__complex_nocheck(self, other);
+    if (self.scalar_type() != c10::ScalarType::ComplexDouble &&
+        other.scalar_type() != c10::ScalarType::ComplexDouble) {
+      return compute_div__complex_nocheck(self, other);
+    }
   }
   return compute_div__nocheck(self, other);
 }
@@ -369,7 +384,10 @@ at::Tensor& NPUNativeFunctions::div_(
     c10::optional<c10::string_view> rounding_mode) {
   check_rounding_mode(rounding_mode);
   if (self.is_complex() || other.is_complex()) {
-    return compute_div__mode_complex_nocheck(self, other, rounding_mode);
+    if (self.scalar_type() != c10::ScalarType::ComplexDouble &&
+        other.scalar_type() != c10::ScalarType::ComplexDouble) {
+      return compute_div__mode_complex_nocheck(self, other, rounding_mode);
+    }
   }
   return compute_div__mode_nocheck(self, other, rounding_mode);
 }
