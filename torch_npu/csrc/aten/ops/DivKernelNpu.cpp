@@ -153,7 +153,7 @@ at::Tensor NPUNativeFunctions::div(
     const at::Tensor& self,
     const at::Scalar& other,
     c10::optional<c10::string_view> rounding_mode) {
-  if (*rounding_mode == "floor") {
+  if (rounding_mode.has_value() && *rounding_mode == "floor") {
     return NPUNativeFunctions::floor_divide(self, other);
   }
   at::Tensor true_div_res = NPUNativeFunctions::div(self, other);
@@ -171,7 +171,7 @@ at::Tensor NPUNativeFunctions::div(
     const at::Tensor& self,
     const at::Tensor& other,
     c10::optional<c10::string_view> rounding_mode) {
-  if (*rounding_mode == "floor") {
+  if (rounding_mode.has_value() && *rounding_mode == "floor") {
     return NPUNativeFunctions::floor_divide(self, other);
   }
   at::Tensor true_div_res = NPUNativeFunctions::div(self, other);
