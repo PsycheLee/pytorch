@@ -132,10 +132,10 @@ at::Tensor& NPUNativeFunctions::div_out(const at::Tensor& self, const at::Tensor
         compute_div_out_nocheck(coeffs[1], coeffs[2], right_result, high_type);
         auto final_result = NPUNativeFunctions::stack({left_result, right_result}, -1);
         result.copy_(at::native::view_as_complex(final_result));
+        return result;
       }
-  } else {
-    compute_div_out_nocheck(self, other, result, high_type);
   }
+  compute_div_out_nocheck(self, other, result, high_type);
   return result;
 }
 
@@ -173,11 +173,10 @@ at::Tensor& NPUNativeFunctions::div_out(
       compute_div_out_mode_nocheck(coeffs[1], coeffs[2], rounding_mode, right_result);
       auto final_result = NPUNativeFunctions::stack({left_result, right_result}, -1);
       result.copy_(at::native::view_as_complex(final_result));
+      return result;
     }
   }
-  else {
-    compute_div_out_mode_nocheck(self, other, rounding_mode, result);
-  }
+  compute_div_out_mode_nocheck(self, other, rounding_mode, result);
   return result;
 }
 
