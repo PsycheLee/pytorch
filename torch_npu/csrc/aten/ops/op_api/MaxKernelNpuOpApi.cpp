@@ -39,5 +39,13 @@ at::Tensor NPUNativeOpApiFunctions::maximum(const at::Tensor& self, const at::Te
   return result;
 }
 
+at::Tensor NPUNativeOpApiFunctions::max(const at::Tensor& self) {
+  DO_COMPATIBILITY(aclnnMax, NPUNativeFunctions::max(self));
+  at::SmallVector<int64_t, SIZE> dims = CalcuOpUtil::GetDimlistForTensor(self);
+  auto outputSize = reduce_ops_npu_output_size(self, dims, false);
+  at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
+  EXEC_NPU_CMD(aclnnMax, self);
+  return result;
+}
 }  // namespace native
 }  // namespace at_npu
