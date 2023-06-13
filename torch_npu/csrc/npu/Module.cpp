@@ -166,6 +166,8 @@ PyObject* THNPModule_getDevice_wrap(PyObject* self, PyObject* noargs) {
   int device;
   torch_npu::utils::npu_lazy_init();
   C10_NPU_CHECK(aclrtGetDevice(&device));
+  int32_t utilizationRate;
+  C10_NPU_CHECK(aclrtGetDeviceUtilizationRate(&device, &utilizationRate));
   return PyLong_FromLong(device);
   END_HANDLE_TH_ERRORS
 }
