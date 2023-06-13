@@ -205,11 +205,11 @@ class TorchNPUApiTestCase(TestCase):
         self.assertEqual(res, 0)
 
 def test_npu_get_utilization_thread():
-    sum = 0
+    index = 0
     for i in range(200):
         res = torch.npu.utilization()
-        sum =res + sum
-    if (sum == 0 ):
+        index =res + index
+    if (index == 0 ):
         raise AssertionError("failed to test_npu_get_utilization!")
 def test_npu_get_randn_sum_thread():
     for i in range(200):
