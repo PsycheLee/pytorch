@@ -1025,7 +1025,8 @@ supported:
  - threshold
  - threshold.out
  - threshold_
- - threshold_backward
+ - func: threshold_backward
+   op_api: True
  - to.device
  - func: to.dtype
    op_api: True
