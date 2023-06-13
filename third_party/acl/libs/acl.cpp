@@ -89,5 +89,5 @@ const char *aclGetTensorDescName(aclTensorDesc *desc) {return NULL;}
 aclError aclSetTensorPlaceMent(aclTensorDesc *desc, aclMemType type) {return 0;};
 aclError aclrtSetDeviceSatMode(aclrtFloatOverflowMode mode) {return 0;};
 
-aclError aclrtGetDeviceUtilizationRate(int64_t *deviceId, int32_t *utilizationRate){return 0;};
+aclError aclrtGetDeviceUtilizationRate(const int32_t *deviceId, int32_t *utilizationRate){return 0;};
 }

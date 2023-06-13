@@ -1138,7 +1138,7 @@ ACL_FUNC_VISIBILITY aclError aclrtGetStreamOverflowSwitch(aclrtStream stream, ui
  * @retval ACL_SUCCESS The function is successfully executed.
  * @retval OtherValues Failure
  */
-ACL_FUNC_VISIBILITY aclError aclrtGetDeviceUtilizationRate(int64_t *deviceId, int32_t *utilizationRate);
+ACL_FUNC_VISIBILITY aclError aclrtGetDeviceUtilizationRate(const int32_t *deviceId, int32_t *utilizationRate);
 
 #ifdef __cplusplus
 }

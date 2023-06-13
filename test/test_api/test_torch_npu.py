@@ -14,6 +14,7 @@
 
 import contextlib
 import collections
+import multiprocessing
 
 import torch
 import torch_npu
@@ -203,6 +204,30 @@ class TorchNPUApiTestCase(TestCase):
         res = torch.npu.utilization()
         self.assertEqual(res, 0)
 
+def test_npu_get_utilization_thread():
+    sum = 0
+    for i in range(200):
+        res = torch.npu.utilization()
+        sum =res + sum
+    if (sum == 0 ):
+        raise AssertionError("failed to test_npu_get_utilization!")
+def test_npu_get_randn_sum_thread():
+    for i in range(200):
+        tensora = torch.randn(64, 3, 64, 64, dtype=torch.float, device="npu:0")
+        torch.sum(tensora)
+
+def test_deterministic_newprocessing():
+    Process_jobs = []
+    multiprocessing.set_start_method("spawn")
+    pr = multiprocessing.Process(target=test_npu_get_randn_sum_thread)
+    pu = multiprocessing.Process(target=test_npu_get_utilization_thread)
+    Process_jobs.append(pr)
+    Process_jobs.append(pu)
+    pr.start()
+    pu.start()
+    pr.join()
+    pu.join()
 
 if __name__ == "__main__":
+    test_deterministic_newprocessing()
     run_tests()
