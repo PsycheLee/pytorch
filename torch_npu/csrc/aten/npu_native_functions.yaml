@@ -231,10 +231,8 @@ supported:
  - bincount
  - bitwise_and.Scalar
  - bitwise_and.Scalar_out
- - func: bitwise_and.Tensor
-   op_api: True
- - func: bitwise_and.Tensor_out
-   op_api: True
+ - bitwise_and.Tensor
+ - bitwise_and.Tensor_out
  - bitwise_and_.Scalar
  - func: bitwise_and_.Tensor
    op_api: True
@@ -372,8 +370,7 @@ supported:
    op_api: True
  - func: embedding_dense_backward
    op_api: True
- - func: embedding_renorm_
-   op_api: True
+ - embedding_renorm_
  - empty.memory_format
  - empty_like
  - empty_strided
@@ -962,18 +959,12 @@ supported:
  - softshrink.out
  - softshrink_backward
  - softshrink_backward.grad_input
- - func: sort
-   op_api: False
- - func: sort.stable
-   op_api: False
- - func: sort.dimname
-   op_api: False
- - func: sort.dimname_values
-   op_api: False
- - func: sort.values
-   op_api: False
- - func: sort.values_stable
-   op_api: False
+ - sort
+ - sort.stable
+ - sort.dimname
+ - sort.dimname_values
+ - sort.values
+ - sort.values_stable
  - func: sqrt
    op_api: True
  - func: sqrt.out
@@ -1002,16 +993,11 @@ supported:
    op_api: True
  - sub_.Scalar
  - sub_.Tensor
- - func: sum
-   op_api: False
- - func: sum.DimnameList_out
-   op_api: False
- - func: sum.IntList_out
-   op_api: False
- - func: sum.dim_DimnameList
-   op_api: False
- - func: sum.dim_IntList
-   op_api: False
+ - sum
+ - sum.DimnameList_out
+ - sum.IntList_out
+ - sum.dim_DimnameList
+ - sum.dim_IntList
  - take
  - take.out
  - tan
