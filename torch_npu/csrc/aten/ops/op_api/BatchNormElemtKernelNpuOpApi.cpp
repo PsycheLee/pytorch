@@ -23,14 +23,6 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor& batch_norm_elemt_nocheck_op_api(at::Tensor& result, const at::Tensor& self,
-                                            const c10::optional<at::Tensor>& weight_opt,
-                                            const c10::optional<at::Tensor>& bias_opt, const at::Tensor& mean,
-                                            const at::Tensor& invstd, double eps) {
-  EXEC_NPU_CMD(aclnnBatchNormElemt, self, weight_opt, bias_opt, mean, invstd, eps, result);
-  return result;
-}
-
 at::Tensor& NPUNativeOpApiFunctions::batch_norm_elemt_out(const at::Tensor& self,
                                                           const c10::optional<at::Tensor>& weight_opt,
                                                           const c10::optional<at::Tensor>& bias_opt,
@@ -41,12 +33,9 @@ at::Tensor& NPUNativeOpApiFunctions::batch_norm_elemt_out(const at::Tensor& self
   const at::Tensor& bias = c10::value_or_else(bias_opt, [] { return at::Tensor(); });
   const at::Tensor& weight = c10::value_or_else(weight_opt, [] { return at::Tensor(); });
   OpPreparation::CheckOut({self}, result, self);
-  OpPipeWithDefinedOut pipe;
-  return pipe.CheckMemory({self, weight, bias, mean, invstd}, {result})
-      .Func([&self, &weight, &bias, &mean, &invstd, &eps](at::Tensor& result) {
-        batch_norm_elemt_nocheck_op_api(result, self, weight, bias, mean, invstd, eps);
-      })
-      .Call(result);
+  CalcuOpUtil::CheckMemoryOverlaps({self, weight, bias, mean, invstd}, {result});
+  EXEC_NPU_CMD(aclnnBatchNormElemt, self, weight, bias, mean, invstd, eps, result);
+  return result;
 }
 
 at::Tensor NPUNativeOpApiFunctions::batch_norm_elemt(const at::Tensor& self, const c10::optional<at::Tensor>& weight,
@@ -54,7 +43,7 @@ at::Tensor NPUNativeOpApiFunctions::batch_norm_elemt(const at::Tensor& self, con
                                                      const at::Tensor& invstd, double eps) {
   DO_COMPATIBILITY(aclnnBatchNormElemt, NPUNativeFunctions::batch_norm_elemt(self, weight, bias, mean, invstd, eps));
   at::Tensor result = OpPreparation::ApplyTensor(self);
-  batch_norm_elemt_nocheck_op_api(result, self, weight, bias, mean, invstd, eps);
+  EXEC_NPU_CMD(aclnnBatchNormElemt, self, weight, bias, mean, invstd, eps, result);
   return result;
 }
 
