@@ -11,16 +11,14 @@ supported:
  - __irshift__.Tensor
  - __lshift__.Scalar
  - __lshift__.Tensor
- - __or__.Scalar
- - __or__.Tensor
  - __rshift__.Scalar
  - __rshift__.Tensor
  - __xor__.Scalar
  - __xor__.Tensor
  - func: _adaptive_avg_pool2d
-   op_api: True
+   op_api: False
  - func: _adaptive_avg_pool2d_backward
-   op_api: True
+   op_api: False
  - _adaptive_avg_pool3d
  - _adaptive_avg_pool3d_backward
  - _add_relu.Tensor
@@ -42,7 +40,8 @@ supported:
  - _conv_depthwise2d
  - _conv_depthwise2d.out
  - _conv_depthwise2d_backward
- - convolution
+ - func: convolution
+   op_api: True
  - _convolution
  - _ctc_loss
  - _ctc_loss_backward
@@ -95,9 +94,9 @@ supported:
  - acosh_
  - adaptive_avg_pool1d
  - func: adaptive_avg_pool2d
-   op_api: True
+   op_api: False
  - func: adaptive_avg_pool2d.out
-   op_api: True
+   op_api: False
  - adaptive_avg_pool3d
  - adaptive_avg_pool3d.out
  - adaptive_avg_pool3d_backward.grad_input
@@ -178,17 +177,22 @@ supported:
  - asinh
  - asinh.out
  - asinh_
- - atan
- - atan.out
+ - func: atan
+   op_api: True
+ - func: atan.out
+   op_api: True
+ - func: atan_
+   op_api: True
  - atan2
  - atan2.out
  - atan2_
- - atan_
  - atanh
  - atanh.out
  - atanh_
- - avg_pool2d
- - avg_pool2d.out
+ - func: avg_pool2d
+   op_api: True
+ - func: avg_pool2d.out
+   op_api: True
  - avg_pool2d_backward
  - avg_pool2d_backward.grad_input
  - avg_pool3d
@@ -201,7 +205,8 @@ supported:
  - bartlett_window
  - bartlett_window.periodic
  - batch_norm
- - batch_norm_backward_elemt
+ - func: batch_norm_backward_elemt
+   op_api: True
  - batch_norm_backward_reduce
  - batch_norm_elemt
  - batch_norm_elemt.out
@@ -242,10 +247,14 @@ supported:
    op_api: True
  - func: bitwise_not_
    op_api: True
- - bitwise_or.Scalar
- - bitwise_or.Scalar_out
- - bitwise_or.Tensor
- - bitwise_or.Tensor_out
+ - func: bitwise_or.Scalar
+   op_api: True
+ - func: bitwise_or.Scalar_out
+   op_api: True
+ - func: bitwise_or.Tensor
+   op_api: True
+ - func: bitwise_or.Tensor_out
+   op_api: True
  - bitwise_xor.Scalar
  - bitwise_xor.Scalar_out
  - bitwise_xor.Tensor
@@ -306,16 +315,20 @@ supported:
  - conv_tbc_backward
  - conv_transpose2d.input
  - conv_transpose3d.input
- - convolution_backward
+ - func: convolution_backward
+   op_api: True
  - convolution_backward_overrideable
  - convolution_overrideable
  - count_nonzero
  - count_nonzero.dim_IntList
  - copy_
  - copy_memory_
- - cos
- - cos.out
- - cos_
+ - func: cos
+   op_api: True
+ - func: cos.out
+   op_api: True
+ - func: cos_
+   op_api: True
  - cosh
  - cosh.out
  - cosh_
@@ -356,9 +369,12 @@ supported:
    op_api: True
  - dropout
  - dropout_with_byte_mask
- - embedding
- - embedding_backward
- - embedding_dense_backward
+ - func: embedding
+   op_api: True
+ - func: embedding_backward
+   op_api: True
+ - func: embedding_dense_backward
+   op_api: True
  - func: embedding_renorm_
    op_api: True
  - empty.memory_format
@@ -677,8 +693,10 @@ supported:
  - mish.out
  - mish_
  - mish_backward
- - mm
- - mm.out
+ - func: mm
+   op_api: True
+ - func: mm.out
+   op_api: True
  - mse_loss
  - mse_loss.out
  - mse_loss_backward
@@ -881,9 +899,12 @@ supported:
    op_api: True
  - func: scatter.value_reduce_out
    op_api: True
- - scatter_add
- - scatter_add.dimname
- - scatter_add_
+ - func: scatter_add
+   op_api: True
+ - func: scatter_add.dimname
+   op_api: True
+ - func: scatter_add_
+   op_api: True
  - searchsorted.Scalar
  - searchsorted.Tensor
  - searchsorted.Tensor_out
@@ -891,7 +912,10 @@ supported:
  - set_.source_Storage
  - set_.source_Storage_storage_offset
  - set_.source_Tensor
- - sgn.out
+ - func: sgn
+   op_api: True
+ - func: sgn.out
+   op_api: True
  - func: sigmoid
    op_api: True
  - func: sigmoid.out
@@ -902,9 +926,12 @@ supported:
    op_api: True
  - func: sigmoid_backward.grad_input
    op_api: True
- - sign
- - sign.out
- - sign_
+ - func: sign
+   op_api: True
+ - func: sign.out
+   op_api: True
+ - func: sign_
+   op_api: True
  - sin
  - sin.out
  - sin_
@@ -939,17 +966,17 @@ supported:
  - softshrink_backward
  - softshrink_backward.grad_input
  - func: sort
-   op_api: True
+   op_api: False
  - func: sort.stable
-   op_api: True
+   op_api: False
  - func: sort.dimname
-   op_api: True
+   op_api: False
  - func: sort.dimname_values
-   op_api: True
+   op_api: False
  - func: sort.values
-   op_api: True
+   op_api: False
  - func: sort.values_stable
-   op_api: True
+   op_api: False
  - func: sqrt
    op_api: True
  - func: sqrt.out
@@ -979,15 +1006,15 @@ supported:
  - sub_.Scalar
  - sub_.Tensor
  - func: sum
-   op_api: True
+   op_api: False
  - func: sum.DimnameList_out
-   op_api: True
+   op_api: False
  - func: sum.IntList_out
-   op_api: True
+   op_api: False
  - func: sum.dim_DimnameList
-   op_api: True
+   op_api: False
  - func: sum.dim_IntList
-   op_api: True
+   op_api: False
  - take
  - take.out
  - tan
@@ -1008,9 +1035,9 @@ supported:
  - to.dtype_layout
  - to.other
  - func: topk
-   op_api: True
+   op_api: False
  - func: topk.values
-   op_api: True
+   op_api: False
  - triangular_solve.X
  - func: tril
    op_api: True
