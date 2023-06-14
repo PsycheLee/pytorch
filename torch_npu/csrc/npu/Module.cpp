@@ -166,7 +166,6 @@ PyObject* THNPModule_getDevice_wrap(PyObject* self, PyObject* noargs) {
   int device;
   torch_npu::utils::npu_lazy_init();
   C10_NPU_CHECK(aclrtGetDevice(&device));
-
   return PyLong_FromLong(device);
   END_HANDLE_TH_ERRORS
 }
@@ -218,8 +217,6 @@ PyObject * THNPModule_setStream_wrap(PyObject *self, PyObject *obj)
   auto stream = c10_npu::NPUStream::unpack(bits);
   int device;
   C10_NPU_CHECK(aclrtGetDevice(&device));
-  int32_t utilizationRate;
-  C10_NPU_CHECK(aclrtGetDeviceUtilizationRate(&device, &utilizationRate));
   if (device != stream.device_index()) {
     THNPModule_setDevice(stream.device_index());
   }
