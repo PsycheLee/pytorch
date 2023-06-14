@@ -176,6 +176,17 @@ PyObject* THNPModule_getDeviceCount_wrap(PyObject* self, PyObject* noargs) {
   END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_getDeviceUtilizationRate_wrap(PyObject* self, PyObject* device_index) {
+  HANDLE_TH_ERRORS
+  int32_t utilizationRate;
+  THPUtils_assert(THPUtils_checkLong(device_index), "invalid argument to getDefaultStream");
+  int32_t device = THPUtils_unpackLong(device_index);
+  NPU_CHECK_ERROR(aclrtGetDeviceUtilizationRate(&device, &utilizationRate));
+  return PyLong_FromLong(utilizationRate);
+  END_HANDLE_TH_ERRORS
+}
+
+
 PyObject * THNPModule_getCurrentStream_wrap(
     PyObject * /* unused */, PyObject *device_index) {
   HANDLE_TH_ERRORS
@@ -716,6 +727,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_setDevice", (PyCFunction)THNPModule_setDevice_wrap, METH_O, nullptr},
     {"_npu_getDevice", (PyCFunction)THNPModule_getDevice_wrap, METH_NOARGS, nullptr},
     {"_npu_getDeviceCount", (PyCFunction)THNPModule_getDeviceCount_wrap, METH_NOARGS, nullptr},
+    {"_npu_getDeviceUtilizationRate", (PyCFunction)THNPModule_getDeviceUtilizationRate_wrap, METH_O, nullptr},
     {"_npu_getCurrentStream", (PyCFunction)THNPModule_getCurrentStream_wrap, METH_O, nullptr},
     {"_npu_getDefaultStream", (PyCFunction)THNPModule_getDefaultStream_wrap, METH_O, nullptr},
     {"_npu_setStream", (PyCFunction)THNPModule_setStream_wrap,  METH_O, nullptr},

@@ -1160,6 +1160,16 @@ ACL_FUNC_VISIBILITY aclError aclrtSetStreamOverflowSwitch(aclrtStream stream, ui
  */
 ACL_FUNC_VISIBILITY aclError aclrtGetStreamOverflowSwitch(aclrtStream stream, uint32_t *flag);
 
+/**
+ * @ingroup AscendCL
+ * @brief Query the comprehensive utilization rate of device's aicore, aicpu, and aivector
+ * @param deviceId [IN]   the device id
+ * @param utilizationRate [OUT] the device's utilization
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtGetDeviceUtilizationRate(const int32_t *deviceId, int32_t *utilizationRate);
+
 #ifdef __cplusplus
 }
 #endif
