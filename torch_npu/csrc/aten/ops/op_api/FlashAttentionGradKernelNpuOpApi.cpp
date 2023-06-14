@@ -78,7 +78,7 @@ std::vector<at::Tensor> NPUNativeFunctions::npu_flash_attention_grad(
   dk = OpPreparation::ApplyTensor(format_key);
   dv = OpPreparation::ApplyTensor(format_value);
 
-  EXEC_NPU_CMD(
+  EXEC_NPU_CMD_CLEAR_WORKSPACE(
       aclnnFlashAttentionScoreGrad, format_query, format_key, format_value, format_dy,
       format_pse, format_drop_mask, format_padding_mask, format_atten_mask,
       format_softmax_max, format_softmax_sum, format_softmax, format_attention, scale_value, keep_prob, query_transpose,

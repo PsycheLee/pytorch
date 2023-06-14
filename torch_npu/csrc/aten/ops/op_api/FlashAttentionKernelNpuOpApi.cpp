@@ -66,7 +66,7 @@ public:
     bool is_flash = true;
     at::Tensor softmax_out;
 
-    EXEC_NPU_CMD(aclnnFlashAttentionScore, format_query, format_key, format_value,
+    EXEC_NPU_CMD_CLEAR_WORKSPACE(aclnnFlashAttentionScore, format_query, format_key, format_value,
         format_pse, format_drop_mask, format_padding_mask, format_atten_mask,
         query_transpose, key_transpose, value_transpose,
         scale, keep_prob, is_transpose_out, pre_tockens, next_tockens, is_flash,
