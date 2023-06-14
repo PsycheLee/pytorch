@@ -33,7 +33,7 @@ at::Tensor& NPUNativeOpApiFunctions::batch_norm_elemt_out(const at::Tensor& self
   const at::Tensor& bias = c10::value_or_else(bias_opt, [] { return at::Tensor(); });
   const at::Tensor& weight = c10::value_or_else(weight_opt, [] { return at::Tensor(); });
   OpPreparation::CheckOut({self}, result, self);
-  CalcuOpUtil::CheckMemoryOverlaps({self, weight, bias, mean, invstd}, {result});
+  CalcuOpUtil::CheckMemoryOverLaps({self, weight, bias, mean, invstd}, {result});
   EXEC_NPU_CMD(aclnnBatchNormElemt, self, weight, bias, mean, invstd, eps, result);
   return result;
 }
