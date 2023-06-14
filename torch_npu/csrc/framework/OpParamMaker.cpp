@@ -435,6 +435,7 @@ namespace at_npu
       dstPtr->paramStream = srcPtr->paramStream;
       dstPtr->paramType = srcPtr->paramType;
       dstPtr->paramLen = srcPtr->paramLen;
+	  dstPtr->QueuePara_correlation_id = srcPtr->QueuePara_correlation_id;
       if (srcPtr->paramType == c10_npu::queue::COMPILE_AND_EXECUTE) {
         new(dstPtr->paramVal) ExecuteParas();
         (static_cast<ExecuteParas* >(dstPtr->paramVal))->Copy(*(static_cast<ExecuteParas* >(srcPtr->paramVal)));

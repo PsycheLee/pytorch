@@ -41,11 +41,13 @@ enum QueueParamType {
 };
 
 struct QueueParas {
+  static std::atomic<uint64_t> g_QueuePara_correlation_id;
   QueueParas(QueueParamType type, size_t len, void *val) : paramType(type), paramLen(len), paramVal(val) {}
   aclrtStream paramStream = nullptr;
   QueueParamType paramType = COMPILE_AND_EXECUTE;
   size_t paramLen = 0;
   void* paramVal = nullptr;
+  uint64_t QueuePara_correlation_id = 0;
 };
 
 aclError LaunchAsyncCopyTask(void* dst, size_t dstLen, void* src, size_t srcLen, aclrtMemcpyKind kind);
@@ -63,5 +65,17 @@ aclError LaunchWaitEventTask(aclrtEvent event, c10_npu::NPUStream npuStream);
 aclError LaunchResetEventTask(aclrtEvent event, c10_npu::NPUStream npuStream);
 
 aclError LaunchLazyDestroyEventTask(aclrtEvent event);
+
+static std::map<int,std::string> CopyParasMap{
+  {ACL_MEMCPY_HOST_TO_HOST, "ACL_MEMCPY_HOST_TO_HOST"},
+  {ACL_MEMCPY_HOST_TO_DEVICE, "ACL_MEMCPY_HOST_TO_DEVICE"},
+  {ACL_MEMCPY_DEVICE_TO_HOST, "ACL_MEMCPY_DEVICE_TO_HOST"},
+  {ACL_MEMCPY_DEVICE_TO_DEVICE, "ACL_MEMCPY_DEVICE_TO_DEVICE"},
+};
+static std::map<int,std::string> EventParasMap{
+  {HOST_ALLOCATOR_EVENT, "HOST_ALLOCATOR_EVENT"},
+  {NPU_ALLOCATOR_EVENT, "NPU_ALLOCATOR_EVENT"},
+  {RESERVED, "RESERVED"},
+};
 } // namespace queue
 } // namespace c10_npu
