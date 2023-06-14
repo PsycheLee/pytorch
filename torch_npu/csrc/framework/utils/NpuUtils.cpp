@@ -301,11 +301,21 @@ void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, si
   if (torch_npu::profiler::profDataReportEnable()) {
     void *cur_addr = (uint8_t *)data + (sizeof(c10_npu::queue::QueueParas) + at_npu::native::MAX_PARAS_BYTE_SIZE) * offset;
     auto cur_param = static_cast<c10_npu::queue::QueueParas *>(cur_addr);
-    if (cur_param->paramType != c10_npu::queue::COMPILE_AND_EXECUTE) {
-      return;
-    }
-    auto param_val = static_cast<at_npu::native::ExecuteParas *>(cur_param->paramVal);
-    torch_npu::profiler::reportMarkDataToNpuProfiler(category, std::string(param_val->opType), param_val->pta_correlation_id);
+    if (cur_param->paramType == c10_npu::queue::COMPILE_AND_EXECUTE) {
+	  auto param_val = static_cast<at_npu::native::ExecuteParas *>(cur_param->paramVal);
+	  torch_npu::profiler::reportMarkDataToNpuProfiler(category, std::string(param_val->opType), cur_param->QueuePara_correlation_id);
+	} else if (cur_param->paramType == c10_npu::queue::RECORD_EVENT || cur_param->paramType == c10_npu::queue::WAIT_EVENT ||
+			   cur_param->paramType == c10_npu::queue::LAZY_DESTROY_EVENT || cur_param->paramType == c10_npu::queue::RESET_EVENT) {
+	  auto param_val = static_cast<at_npu::native::ExecuteParas *>(cur_param->paramVal);
+	  torch_npu::profiler::reportMarkDataToNpuProfiler(category, std::string(param_val->opType), cur_param->QueuePara_correlation_id);
+	} else if (cur_param->paramType == c10_npu::queue::ASYNC_MEMCPY) {
+	  auto param_val = static_cast<at_npu::native::ExecuteParas *>(cur_param->paramVal);
+	  torch_npu::profiler::reportMarkDataToNpuProfiler(category, std::string(param_val->opType), cur_param->QueuePara_correlation_id);
+	} else if (cur_param->paramType == c10_npu::queue::LAMBDA_EXECUTE) {
+	  auto param_val = static_cast<at_npu::native::ExecuteParas *>(cur_param->paramVal);
+	  torch_npu::profiler::reportMarkDataToNpuProfiler(category, std::string(param_val->opType), cur_param->QueuePara_correlation_id);
+	}
+	  
   }
 }
 #endif
