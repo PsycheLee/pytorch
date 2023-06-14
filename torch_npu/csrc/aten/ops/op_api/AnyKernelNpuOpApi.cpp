@@ -1,4 +1,4 @@
-// Copyright (c) 2020 Huawei Technologies Co., Ltd
+// Copyright (c) 2023 Huawei Technologies Co., Ltd
 // Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
@@ -17,6 +17,10 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
+#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 
 namespace at_npu {
 namespace native {
@@ -37,3 +41,33 @@ at::Tensor& NPUNativeOpApiFunctions::any_out(const at::Tensor& self, int64_t dim
 
 }  // namespace native
 }  // namespace at_npu
+at::Tensor& NPUNativeOpApiFunctions::any_out(
+    const at::Tensor& self,
+    at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnAny, NPUNativeFunctions::any_out(self, result));
+  at::SmallVector<int64_t, N> dim_list = CalcuOpUtil::GetDimlistForTensor(self);
+  bool keep_dim = false;
+  // check result for return
+  auto output_size = reduce_ops_npu_output_size(self, dim_list, keep_dim);
+  OpPreparation::CheckOut(
+      {self},
+      result,
+      result,
+      output_size);
+
+  at::IntArrayRef dims(dim_list);
+  EXEC_NPU_CMD(aclnnAny, self, dims, keep_dim, result);
+  return result;
+}
+
+at::Tensor NPUNativeOpApiFunctions::any(const at::Tensor& self) {
+  DO_COMPATIBILITY(aclnnAny, NPUNativeFunctions::any(self));
+  at::SmallVector<int64_t, N> dim_list = CalcuOpUtil::GetDimlistForTensor(self);
+  bool keep_dim = false;
+  auto output_size = reduce_ops_npu_output_size(self, dim_list, keep_dim);
+  at::Tensor result = OpPreparation::ApplyTensor(self, output_size);
+  return NPUNativeOpApiFunctions::any_out(self, result);
+}
+
+} // namespace native
+} // namespace at_npu
