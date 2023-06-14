@@ -37,7 +37,7 @@ at::Tensor& NPUNativeOpApiFunctions::any_out(const at::Tensor& self, int64_t dim
 }
 
 at::Tensor NPUNativeOpApiFunctions::any(const at::Tensor& self, int64_t dim, bool keepdim) {
-  DO_COMPATIBILITY(aclnnAny, NPUNativeFunctions::any(self, dim, keepdimt));
+  DO_COMPATIBILITY(aclnnAny, NPUNativeFunctions::any(self, dim, keepdim));
   // calculate the output size
   at::IntArrayRef dims(dim);
   auto output_size = reduce_ops_npu_output_size(self, dims, keepdim);
