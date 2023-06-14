@@ -49,8 +49,6 @@ at::Tensor NPUNativeOpApiFunctions::any(const at::Tensor& self, int64_t dim, boo
   return result;
 }
 
-}  // namespace native
-}  // namespace at_npu
 at::Tensor& NPUNativeOpApiFunctions::any_out(
     const at::Tensor& self,
     at::Tensor& result) {
