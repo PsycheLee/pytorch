@@ -157,7 +157,8 @@ supported:
    op_api: False
  - func: any.all_out
    op_api: False
- - any.dim
+ - func: any.dim
+   op_api: False
  - func: any.out
    op_api: False
  - func: arange

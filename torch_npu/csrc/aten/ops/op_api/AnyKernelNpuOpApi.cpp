@@ -17,10 +17,6 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
-#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 
 namespace at_npu {
 namespace native {
@@ -36,6 +32,19 @@ at::Tensor& NPUNativeOpApiFunctions::any_out(const at::Tensor& self, int64_t dim
   at::IntArrayRef dims(dim);
   EXEC_NPU_CMD(aclnnAny, self, dims, keepdim, result);
 
+  return result;
+}
+
+at::Tensor NPUNativeOpApiFunctions::any(const at::Tensor& self, int64_t dim, bool keepdim) {
+  DO_COMPATIBILITY(aclnnAny, NPUNativeFunctions::any(self, dim, keepdimt));
+  // calculate the output size
+  at::IntArrayRef dims(dim);
+  auto output_size = reduce_ops_npu_output_size(self, dims, keepdim);
+  auto output_dtype = self.scalar_type() == at::ScalarType::Byte ? at::ScalarType::Byte : at::ScalarType::Bool;
+  auto options = self.options().dtype(output_dtype);
+  // construct the output tensor of the NPU
+  at::Tensor result = OpPreparation::ApplyTensor(output_size, options, self);
+  EXEC_NPU_CMD(aclnnAny, self, dims, keepdim, result);
   return result;
 }
 
@@ -65,7 +74,10 @@ at::Tensor NPUNativeOpApiFunctions::any(const at::Tensor& self) {
   at::SmallVector<int64_t, N> dim_list = CalcuOpUtil::GetDimlistForTensor(self);
   bool keep_dim = false;
   auto output_size = reduce_ops_npu_output_size(self, dim_list, keep_dim);
-  at::Tensor result = OpPreparation::ApplyTensor(self, output_size);
+  auto output_dtype = self.scalar_type() == at::ScalarType::Byte ? at::ScalarType::Byte : at::ScalarType::Bool;
+  auto options = self.options().dtype(output_dtype);
+  // construct the output tensor of the NPU
+  at::Tensor result = OpPreparation::ApplyTensor(output_size, options, self);
   return NPUNativeOpApiFunctions::any_out(self, result);
 }
 
