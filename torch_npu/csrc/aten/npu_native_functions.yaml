@@ -555,6 +555,8 @@ supported:
  - mv.out
  - native_batch_norm
  - native_batch_norm_backward
+ - native_dropout
+ - native_dropout_backward
  - native_layer_norm
  - native_layer_norm_backward
  - ne.Scalar
@@ -639,6 +641,8 @@ supported:
  - record_stream
  - reflection_pad1d
  - reflection_pad1d.out
+ - reflection_pad1d_backward
+ - reflection_pad1d_backward.grad_input
  - reflection_pad2d
  - reflection_pad2d.out
  - reflection_pad2d_backward
@@ -839,9 +843,15 @@ supported:
  - var.names_dim
  - var.names_out
  - var.out
+ - var.correction
+ - var.correction_names
+ - var.correction_out
+ - var.correction_names_out
  - var_mean
  - var_mean.dim
  - var_mean.names_dim
+ - var_mean.correction
+ - var_mean.correction_names
  - view
  - where
  - where.self
@@ -859,6 +869,7 @@ supported:
  - zeros.names
  - zeros.out
  - zeros_like
+ - _copy_from_and_resize
 
 autograd:
   - celu
@@ -874,18 +885,6 @@ autograd:
   - selu_
   - flatten_dense_tensors
   - unflatten_dense_tensors
-
-tocpu:
-  - angle
-  - mode
-  - nanmedian.dim_values
-  - nansum
-  - native_dropout
-  - native_dropout_backward
-  - poisson
-  - vdot
-  - view_as_complex
-  - view_as_real
 
 symint:
  - as_strided_

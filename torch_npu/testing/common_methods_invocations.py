@@ -1,5 +1,5 @@
 from typing import List
-from functools import partial
+from functools import wraps, partial
 import unittest
 import numpy as np
 
@@ -15,6 +15,8 @@ from torch.testing._internal.common_methods_invocations import (OpInfo as Of_OpI
                                                                 wrapper_set_seed,
                                                                 reference_reduction_numpy,
                                                                 sample_inputs_normal_common,
+                                                                reference_std_var,
+                                                                generate_std_var_kwargs,
                                                                 sample_inputs_binary_cross_entropy_with_logits)
 
 
@@ -86,9 +88,11 @@ class BinaryUfuncInfo(OpInfo, Of_BinaryUfuncInfo):
                  **kwargs):
         super().__init__(name,sample_inputs_func=sample_inputs_func, **kwargs)
 
+
 class ReductionOpInfo(OpInfo, Of_ReductionOpInfo):
     def __init__(self, name, **kwargs):
         super().__init__(name, **kwargs)
+
 
 def sample_inputs_normal_tensor_second(self, device, dtype, requires_grad, **kwargs):
     cases = [
@@ -448,6 +452,28 @@ op_db: List[OpInfo] = [
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32, )),
         formats=(2, ),
+    ),
+    OpInfo(
+        'nn.functional.avg_pool2d',
+        aten_name='avg_pool2d',
+        supports_autograd=False,
+        dtypes=_dispatch_dtypes((torch.float32,)),
+        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
+        sample_inputs_func=common_methods_invocations.sample_inputs_avgpool2d,
+        supports_forward_ad=True,
+        supports_fwgrad_bwgrad=False,
+        skipSample={
+            'test_correctness': (4, 5),
+            'test_variant_consistency_eager': (4, 11,),
+        },
+        skips=(
+            DecorateInfo(unittest.expectedFailure,
+                         'TestCommon',
+                         'test_out',
+                         device_type='npu'),
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
+                         dtypes=[torch.float32]),
+        ),
     ),
     OpInfo(
         'nn.functional.conv_transpose2d',
@@ -1073,6 +1099,15 @@ op_db: List[OpInfo] = [
         },
     ),
     OpInfo(
+        'nn.functional.max_pool2d',
+        dtypes=_dispatch_dtypes((torch.float32, )),
+        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
+        sample_inputs_func=common_methods_invocations.sample_inputs_max_pool,
+        supports_autograd=False,
+        supports_out=False,
+        formats=(0, 2),
+    ),
+    OpInfo(
         'median',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
@@ -1560,7 +1595,7 @@ op_db: List[OpInfo] = [
     BinaryUfuncInfo(
         'sub',
         aliases=('subtract',),
-        dtypes=_dispatch_dtypes((torch.int32, torch.float32)),
+        dtypes=_dispatch_dtypes((torch.int32, torch.float16, torch.float32)),
         dtypesIfNPU=_dispatch_dtypes((torch.int32, torch.float16, torch.float32)),
         sample_inputs_func=partial(common_methods_invocations.sample_inputs_add_sub, 
         alpha=2, other_scalar=True),
@@ -1680,6 +1715,91 @@ op_db: List[OpInfo] = [
             DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness'),
         ),
     ),
+    ReductionOpInfo(
+        'var',
+        nan_policy='propagate',
+        supports_out=True,
+        assert_autodiffed=True,
+        promotes_int_to_float=True,
+        complex_to_real=True,
+        supports_forward_ad=True,
+        supports_fwgrad_bwgrad=True,
+        check_batched_forward_grad=False,
+        dtypes=_dispatch_dtypes((torch.float32,)),
+        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
+        sample_inputs_func=common_methods_invocations.sample_inputs_std_var,
+        ref=reference_std_var(np.var),
+        generate_args_kwargs=generate_std_var_kwargs,
+        skipSample={
+            # not support correction=2
+            "test_correctness" : (5,),
+        },
+        skips=(
+            # FIXME: cannot specify keepdim without dim
+            DecorateInfo(unittest.skip("Skipped!"), 'TestReductions', 'test_dim_default_keepdim'),
+            # FIXME: dim=[] reduces all dimensions
+            DecorateInfo(unittest.skip("Skipped!"), 'TestReductions', 'test_dim_empty'),
+            DecorateInfo(unittest.skip("Skipped!"), 'TestReductions', 'test_dim_empty_keepdim'),
+            # FIXME: improve precision
+            DecorateInfo(unittest.skip("Skipped!"), 'TestReductions', 'test_ref_small_input'),
+            DecorateInfo(unittest.skip("Skipped!"), 'TestReductions', 'test_ref_duplicate_values'),
+            # NumPy is giving NaN for this
+            DecorateInfo(unittest.skip("Skipped!"), 'TestReductions', 'test_ref_large_input'),
+        ),
+    ),
+    ReductionOpInfo(
+        'var',
+        variant_test_name='unbiased',
+        nan_policy='propagate',
+        supports_out=False,
+        complex_to_real=True,
+        supports_forward_ad=True,
+        supports_fwgrad_bwgrad=True,
+        assert_autodiffed=True,
+        promotes_int_to_float=True,
+        check_batched_forward_grad=False,
+        dtypes=_dispatch_dtypes((torch.float32,)),
+        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
+        sample_inputs_func=common_methods_invocations.sample_inputs_std_var_unbiased,
+        skipSample={
+            # not support correction=2
+            "test_correctness" : (5,),
+        },
+        skips=(
+            # FIXME: dim=[] reduces all dimensions
+            DecorateInfo(unittest.skip("Skipped!"), 'TestReductions', 'test_dim_empty'),
+            DecorateInfo(unittest.skip("Skipped!"), 'TestReductions', 'test_dim_empty_keepdim'),
+        ),
+    ),
+    OpInfo(
+        'var_mean',
+        dtypes=_dispatch_dtypes((torch.float32,)),
+        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
+        sample_inputs_func=common_methods_invocations.sample_inputs_std_var,
+        # TODO: some signatures of var_mean do support out
+        supports_out=False,
+        supports_forward_ad=True,
+        check_batched_forward_grad=False,
+        supports_fwgrad_bwgrad=True,
+        skipSample={
+            # not support correction=2
+            "test_correctness" : (5,),
+        }),
+    OpInfo(
+        'var_mean',
+        variant_test_name='unbiased',
+        dtypes=_dispatch_dtypes((torch.float32,)),
+        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
+        sample_inputs_func=common_methods_invocations.sample_inputs_std_var_unbiased,
+        # TODO: some signatures of var_mean do support out
+        supports_out=False,
+        supports_forward_ad=True,
+        check_batched_forward_grad=False,
+        supports_fwgrad_bwgrad=True,
+        skipSample={
+            # not support correction=2
+            "test_correctness" : (5,),
+        }),
     OpInfo(
         'where',
         dtypes=_dispatch_dtypes((torch.float32, )),
@@ -1717,5 +1837,21 @@ op_db: List[OpInfo] = [
             DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
             dtypes=[torch.float32]),
         ),
-    ), 
+    ),
+    ReductionOpInfo(
+        'sum',
+        supports_out=False,
+        dtypes=_dispatch_dtypes((torch.bool, torch.float16, torch.float32, torch.int32, torch.int64)),
+        dtypesIfNPU=_dispatch_dtypes((torch.bool, torch.float16, torch.float32, torch.int32, torch.int64)),
+        skipSample={
+            # input.shape is [] and dim specifies the value
+            # these kinds of cases are not supported
+            'test_correctness': (1, 2),
+        },
+        skips=(
+            # input.shape is [] and dim specifies the value
+            # these kinds of cases are not supported
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager'),
+        )
+    ),
 ]

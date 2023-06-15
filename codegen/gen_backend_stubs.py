@@ -35,11 +35,12 @@ from torchgen.context import native_function_manager
 import torchgen.dest as dest
 import torchgen.api.dispatcher as dispatcher
 from torchgen.api.types import DispatcherSignature
+import torchgen.api.native as native
+from torchgen.api.cpp import JIT_TO_CPP_DEFAULT
 from torchgen.gen_backend_stubs import gen_dispatchkey_nativefunc_headers
 
-import codegen.dest.utils as utils
-from codegen.dest import RegisterDispatchKeyCPU
-from codegen.utils import get_torchgen_dir, rename_privateuse1_dispatch_key, gen_unstructured
+from codegen.utils import (get_torchgen_dir, rename_privateuse1_dispatch_key, gen_unstructured,
+                           add_header_to_template_file)
 
 
 # Create backend_indices map for func retrieval with the key of each func we supported.
@@ -455,7 +456,6 @@ def run(to_cpu: str, source_yaml: str, output_dir: str, dry_run: bool, impl_path
     grouped_native_functions = get_grouped_native_functions(native_functions)
     parsed_backend_yaml = parse_backend_yaml(source_yaml, grouped_native_functions, backend_indices)
     true_backend = parsed_backend_yaml.true_backend
-    utils.backend = true_backend
     backend_key = parsed_backend_yaml.backend_key
     autograd_key = parsed_backend_yaml.autograd_key
     cpp_namespace = parsed_backend_yaml.cpp_namespace
@@ -494,23 +494,13 @@ def run(to_cpu: str, source_yaml: str, output_dir: str, dry_run: bool, impl_path
                 register_dispatch_key_func=dest.RegisterDispatchKey,
             )
 
-        if to_cpu.upper() in {'OFF', '0', 'NO', 'FALSE', 'F', 'N'}:
-            return
-        gen_dispatcher_registrations(
-            fm,
-            class_name,
-            backend_indices,
-            grouped_native_functions,
-            DispatchKey.CPU,
-            DispatchKey.CPU,
-            selector,
-            dispatch_key_name=backend_dispatch_key.name.replace("NPU", true_backend),
-            register_dispatch_key_func=RegisterDispatchKeyCPU,
-        )
-
 
 def apply_torchgen_patch():
     dest.RegisterDispatchKey.gen_unstructured = gen_unstructured
+    # generate default arguments
+    JIT_TO_CPP_DEFAULT["contiguous_format"] = "c10::MemoryFormat::Contiguous"
+    add_header_to_template_file()
+    dispatcher.arguments = native.arguments
 
 
 if __name__ == '__main__':
