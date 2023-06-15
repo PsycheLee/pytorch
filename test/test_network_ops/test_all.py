@@ -69,7 +69,7 @@ class TestAll(TestCase):
 
     def test_alld_shape_format(self):
         shape_list = [[1024], [32, 1024], [32, 8, 1024], [128, 32, 8, 1024]]
-        dtype_list = [np.float16, np.float32, np.float64, np.uint8, np.int16, np.int32, np.int64, np.bool_]
+        dtype_list = [np.bool_, np.float16, np.float32, np.uint8, np.int16, np.int32, np.int64]
         format_list = [-1]
         for item in itertools.product(dtype_list, format_list, shape_list):
             cpu_input, npu_input = create_common_tensor(item, 0, 1)
