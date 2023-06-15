@@ -50,5 +50,36 @@ at::Tensor NPUNativeOpApiFunctions::lt(const at::Tensor& self, const at::Tensor&
   return result;
 }
 
+at::Tensor &NPUNativeOpApiFunctions::lt_out(const at::Tensor &self, const at::Scalar& other, at::Tensor &result)
+{
+  at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
+  auto outputSize = formatCastOfSelf.sizes();
+  OpPreparation::CheckOut(
+      {self},
+      result,
+      ACL_FORMAT_ND,
+      at::kBool,
+      outputSize);
+
+  EXEC_NPU_CMD(aclnnLtScalar, formatCastOfSelf, other, result);
+  return result;
+}
+
+at::Tensor NPUNativeOpApiFunctions::lt(const at::Tensor &self, const at::Scalar& other)
+{
+  at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
+  // calculate the output size
+  auto outputSize = input_same_output_size(formatCastOfSelf);
+
+  // construct the output tensor of the NPU
+  at::Tensor result = OpPreparation::ApplyTensorWithSizes(
+      outputSize,
+      formatCastOfSelf.options().dtype(at::kBool));
+
+  // calculate the output result of the NPU
+  EXEC_NPU_CMD(aclnnLtScalar, formatCastOfSelf, other, result);  
+  return result;
+}
+
 }  // namespace native
 }  // namespace at_npu
