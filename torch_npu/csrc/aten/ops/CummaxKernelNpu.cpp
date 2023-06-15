@@ -35,8 +35,9 @@ void cummax_out_npu_nocheck (
 
 void NPUNativeFunctions::_cummax_helper(const at::Tensor& self, at::Tensor& values, at::Tensor& indices, int64_t dim) {
   at::Tensor valuesTemp = OpPreparation::ApplyTensor(self);
-  at::Tensor indicesTemp = OpPreparation::ApplyTensor(self, self.options().dtype(at::kLong));
-    
+  at::Tensor indicesTemp = OpPreparation::ApplyTensorWithFormat(self.sizes(), self.options().dtype(at::kLong),
+      ACL_FORMAT_ND);
+  
   cummax_out_npu_nocheck(valuesTemp, indicesTemp, self, dim);
 
   values.copy_(valuesTemp);
