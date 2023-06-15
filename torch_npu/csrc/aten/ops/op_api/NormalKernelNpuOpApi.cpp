@@ -1,4 +1,4 @@
-// Copyright (c) 2022, Huawei Technologies.All rights reserved.
+// Copyright (c) 2023, Huawei Technologies.All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
 // you may not use this file except in compliance with the License.
@@ -35,6 +35,10 @@ at::Tensor& NPUNativeOpApiFunctions::normal_(at::Tensor& self, double mean, doub
   float mean_cast = static_cast<float>(mean);
   float rstd_cast = static_cast<float>(std);
   EXEC_NPU_CMD(aclnnInplaceNormal, self, mean_cast, rstd_cast, seed, offset);
+  auto dtype = self.scalar_type();
+  if (dtype != at::ScalarType::Half && dtype != at::ScalarType::Float && dtype != at::ScalarType::Double) {
+      self = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+  }
   return self;
 }
 
