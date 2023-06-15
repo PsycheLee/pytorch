@@ -2043,23 +2043,46 @@ def all_to_all(output_tensor_list,
     _check_tensor_list(output_tensor_list, "output_tensor_list")
     _check_tensor_list(input_tensor_list, "input_tensor_list")
 
-    input_tensor_list = [
-        t if not t.is_complex() else torch.view_as_real(t) for t in input_tensor_list
-    ]
-    output_tensor_list = [
-        t if not t.is_complex() else torch.view_as_real(t) for t in output_tensor_list
-    ]
+    output_tensor_size = len(output_tensor_list)
+    input_tensor_size = len(input_tensor_list)
+    output_split_sizes = [x.size(0) for x in output_tensor_list]
+    input_split_sizes = [x.size(0) for x in input_tensor_list]
+
+    output_tensor = torch.empty(0)
+    input_tensor = torch.empty(0)
+
+    for i in range(0, output_tensor_size):
+        output_tensor = torch.cat((output_tensor, output_tensor_list[i]))
+
+    for i in range(0, input_tensor_size):
+        input_tensor = torch.cat((input_tensor, input_tensor_list[i]))
+
+    input_format = torch_npu.get_npu_format(input_tensor)
+    output_format = torch_npu.get_npu_format(output_tensor)
+    judge_format = input_format != 0 and  input_format != 2
+
+    if input_format != output_format:
+        raise RuntimeError("Input and output formats should be the same!")
+
+    if judge_format:
+        input_tensor = torch_npu.npu_format_cast(input_tensor, 2)
+        output_tensor = torch_npu.npu_format_cast(output_tensor, 2)
 
     if group is None:
         default_pg = _get_default_group()
-        work = default_pg.alltoall(output_tensor_list, input_tensor_list, opts)
+        work = default_pg.alltoall_base(output_tensor, input_tensor, output_split_sizes, input_split_sizes, opts)
     else:
-        work = group.alltoall(output_tensor_list, input_tensor_list, opts)
-
+        work = group.alltoall_base(output_tensor, input_tensor, output_split_sizes, input_split_sizes, opts)
+    
     if async_op:
-        return work
+        if judge_format:
+            raise RuntimeError("This format can't be operated asynchronously, please convert to ND or NCHW!")
+        else:
+            return work
     else:
         work.wait()
+    
+    output_tensor_list[:] = list(output_tensor.split(output_split_sizes))
 
 
 def barrier(group=GroupMember.WORLD,
