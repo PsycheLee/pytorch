@@ -370,6 +370,7 @@ def gen_dispatcher_registrations(
 #endif
 
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "op_plugin/ops/OpInterface.h"
 """
     static_template = CodeTemplate(
         """\
