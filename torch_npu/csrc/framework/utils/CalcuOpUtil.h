@@ -63,6 +63,15 @@ using std::vector;
     }                                                                          \
   } while (0)
 
+#define CONVERT_TO_SCALAR(enum_type, type)                \
+  do {                                                    \
+    case enum_type: {                                     \
+      type value = *(type *)aclInput->data_ptr();         \
+      c10::Scalar scalar(value);                          \
+      expScalar = scalar;                                 \
+    }                                                     \
+  } while(0);
+
 using StorageAndOffsetMemSizePair =
     std::pair<const c10::StorageImpl *, int64_t>;
 
