@@ -533,7 +533,8 @@ supported:
  - histc.out
  - im2col
  - im2col.out
- - im2col_backward
+ - func: im2col_backward
+   op_api: False
  - im2col_backward.grad_input
  - image_normalize
  - image_normalize_
