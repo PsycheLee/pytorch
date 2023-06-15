@@ -948,9 +948,12 @@ supported:
    op_api: True
  - func: sign_
    op_api: True
- - sin
- - sin.out
- - sin_
+ - func: sin
+   op_api: False
+ - func: sin.out
+   op_api: False
+ - func: sin_
+   op_api: False
  - sinh
  - sinh.out
  - sinh_
@@ -974,8 +977,10 @@ supported:
  - soft_margin_loss_backward.grad_input
  - softmax.Dimname
  - softmax.int
- - softplus
- - softplus.out
+ - func: softplus
+   op_api: False
+ - func: softplus.out
+   op_api: False
  - softplus_backward.grad_input
  - softshrink
  - softshrink.out
@@ -1031,8 +1036,10 @@ supported:
    op_api: False
  - func: sum.dim_IntList
    op_api: False
- - take
- - take.out
+ - func: take
+   op_api: False
+ - func: take.out
+   op_api: False
  - tan
  - tan.out
  - tan_
@@ -1065,9 +1072,12 @@ supported:
  - func: tril_
    op_api: True
  - tril_indices
- - triu
- - triu.out
- - triu_
+ - func: triu
+   op_api: False
+ - func: triu.out
+   op_api: False
+ - func: triu_
+   op_api: False
  - triu_indices
  - true_divide.Scalar
  - true_divide.Tensor
