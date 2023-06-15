@@ -142,18 +142,5 @@ at::Tensor matmul_opt_npu(
           dim_tensor1, "D and ", dim_tensor2, "D");
 }
 
-at::Tensor NPUNativeFunctions::matmul(const at::Tensor & tensor1, const at::Tensor & tensor2) {
-  auto maybe_outnames = at::namedinference::compute_matmul_outnames(tensor1, tensor2);
-  auto result = matmul_opt_npu(c10::nullopt, tensor1, tensor2);
-  at::namedinference::propagate_names_if_nonempty(result, maybe_outnames);
-  return result;
-}
-
-at::Tensor& NPUNativeFunctions::matmul_out(const at::Tensor & tensor1, const at::Tensor & tensor2, at::Tensor &result) {
-  auto maybe_outnames = at::namedinference::compute_matmul_outnames(tensor1, tensor2);
-  matmul_opt_npu(c10::optional<at::Tensor>(result), tensor1, tensor2);
-  at::namedinference::propagate_names_if_nonempty(result, maybe_outnames);
-  return result;
-}
 } // namespace native
 } // namespace at_npu

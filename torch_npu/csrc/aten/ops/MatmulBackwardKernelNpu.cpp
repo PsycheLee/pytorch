@@ -87,34 +87,6 @@ std::tuple<at::Tensor, at::Tensor> npu_matmul_backward(
   return std::make_tuple(grad_self, grad_other);
 }
 
-std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::matmul_backward(
-    const at::Tensor& grad,
-    const at::Tensor& self,
-    const at::Tensor& other,
-    std::array<bool,2> mask) {
-  if (!grad.defined()) {
-    return std::make_tuple(at::Tensor(), at::Tensor());
-  }
-
-  at::Tensor grad_self, grad_other;
-
-  if (!mask[0] && !mask[1]) {
-    return std::make_tuple(grad_self, grad_other);
-  }
-
-  if (at_npu::key::isDeviceTensor(self) &&
-      at_npu::key::isDeviceTensor(other) &&
-      self.scalar_type() == at::kHalf &&
-      other.scalar_type() == at::kHalf &&
-      at_npu::native::env::CheckBmmV2Enable()) {
-    grad_self = mask[0] ? matmul_by_bmmV2(grad, other.transpose(-1, -2)) : grad_self;
-    grad_other = mask[1] ? matmul_by_bmmV2(self.transpose(-1, -2), grad) : grad_other;
-    return std::make_tuple(grad_self, grad_other);
-  }
-
-  npu_matmul_backward(grad, self, other, mask, grad_self, grad_other);
-  return std::make_tuple(grad_self, grad_other);
-}
 
 } // namespace native
 } // namespace at_npu
