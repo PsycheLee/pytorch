@@ -113,8 +113,10 @@ supported:
    op_api: True
  - func: add.out
    op_api: True
- - add_.Scalar
- - add_.Tensor
+ - func: add_.Scalar
+   op_api: False
+ - func: add_.Tensor
+   op_api: False
  - addbmm
  - addbmm.out
  - addbmm_
@@ -672,8 +674,10 @@ supported:
  - max_pool3d_with_indices_backward.grad_input
  - max_unpool2d
  - max_unpool2d.out
- - max_unpool2d_backward
- - max_unpool2d_backward.grad_input
+ - func: max_unpool2d_backward
+   op_api: False
+ - func: max_unpool2d_backward.grad_input
+   op_api: False
  - max_unpool3d
  - max_unpool3d.out
  - max_unpool3d_backward
