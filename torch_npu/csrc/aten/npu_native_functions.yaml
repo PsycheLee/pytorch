@@ -651,8 +651,10 @@ supported:
  - func: masked_fill_.Tensor
    op_api: True
  - masked_scatter_
- - masked_select
- - masked_select.out
+ - func: masked_select
+   op_api: True
+ - func: masked_select.out
+   op_api: True
  - matmul
  - matmul.out
  - max
