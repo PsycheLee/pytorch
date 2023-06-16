@@ -63,6 +63,15 @@ using std::vector;
     }                                                                          \
   } while (0)
 
+#define CONVERT_TO_SCALAR(enum_type, type)                \
+  do {                                                    \
+    case enum_type: {                                     \
+      type value = *(type *)aclInput->data_ptr();         \
+      c10::Scalar scalar(value);                          \
+      expScalar = scalar;                                 \
+    }                                                     \
+  } while(0);
+
 using StorageAndOffsetMemSizePair =
     std::pair<const c10::StorageImpl *, int64_t>;
 
@@ -74,7 +83,6 @@ public:
   static aclDataType ConvertToAclDataType(const at::ScalarType &data_type,
                                               const string &realDataType);
   static at::ScalarType ConvertToATDataType(const aclDataType &acl_type);
-  static c10::Scalar ConvertTensorToScalar(const at::Tensor &tensor);
   static at::Tensor CopyScalarToDevice(const c10::Scalar &cpu_scalar,
                                        at::ScalarType scalar_data_type);
   static at::Tensor CopyTensorHostToDevice(const at::Tensor &cpu_tensor);
