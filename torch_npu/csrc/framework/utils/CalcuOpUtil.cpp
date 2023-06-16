@@ -167,6 +167,8 @@ at::ScalarType CalcuOpUtil::ConvertToATDataType(const aclDataType &acl_type) {
   return iter->second;
 }
 
+<<<<<<< HEAD
+=======
 c10::Scalar CalcuOpUtil::ConvertTensorToScalar(const at::Tensor &tensor) {
   c10::Scalar expScalar;
   const at::Tensor *aclInput = &tensor;
@@ -214,6 +216,7 @@ c10::Scalar CalcuOpUtil::ConvertTensorToScalar(const at::Tensor &tensor) {
   return expScalar;
 }
 
+>>>>>>> fdd40d87e87cdb470e199137d7f730dfa29425cb
 at::Tensor CalcuOpUtil::CopyScalarToDevice(const c10::Scalar &cpu_scalar,
                                            at::ScalarType scalar_data_type) {
   return CalcuOpUtil::CopyTensorHostToDevice(
