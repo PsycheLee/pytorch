@@ -48,7 +48,7 @@ static at::Tensor& add_out_npu_nocheck(const at::Tensor& self, const at::Tensor&
 static at::Tensor& inplace_add_out_npu_no_check(at::Tensor& self, const at::Tensor& other, const at::Scalar& alpha) {
   // check if other scalar tensor
   if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
-    c10::Scalar other_scalar = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
+    c10::Scalar other_scalar = other.item();
     EXEC_NPU_CMD(aclnnInplaceAdds, self, other_scalar, alpha);
   } else {
     EXEC_NPU_CMD(aclnnInplaceAdd, self, other, alpha);
