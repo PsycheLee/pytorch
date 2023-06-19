@@ -18,91 +18,77 @@
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 
-namespace at_npu {
-namespace native {
-
-constexpr aclnnStatus OK=0;
-std::tuple<at::Tensor, at::Tensor> expand_outplace_npu(const at::Tensor &to_expand1, const at::Tensor &to_expand2) {
-  if (to_expand1.sizes().equals(to_expand2.sizes())) {
-    return std::make_tuple(to_expand1, to_expand2);
-  }
-
-  auto expanded_size = at::infer_size(to_expand1.sizes(), to_expand2.sizes());
-  return std::make_tuple(
-      to_expand1.expand(expanded_size, true),
-      to_expand2.expand(expanded_size, true));
-}
-
-at::SmallVector<int64_t, SIZE> masked_select_npu_output_size(
-    const at::Tensor& self,
-    const at::Tensor& mask) {
-  at::Tensor maskCast;
-  at::Tensor selfCast;
-  std::tie(maskCast, selfCast) = expand_outplace_npu(mask, self);
-  auto outputSize = {maskCast.numel()};
-  return outputSize;
-}
-
-at::Tensor& masked_select_out_npu_nocheck(
-    at::Tensor& result,
-    const at::Tensor& self,
-    const at::Tensor& mask) {
-  at::Tensor maskBool = mask.dtype() == at::kBool ? mask : NPUNativeFunctions::npu_dtype_cast(mask, at::kBool);
-  c10::SmallVector<int64_t, N> output_sync_idx = {0};
-  OpCommand cmd;
-  cmd.Sync(output_sync_idx)
-      .Name("MaskedSelect")
-      .Input(self)
-      .Input(maskBool)
-      .Output(result)
-      .Run();
-
-  return result;
-}
-
-at::Tensor& NPUNativeOpApiFunctions::masked_select_out(
-    const at::Tensor& self,
-    const at::Tensor& mask,
-    at::Tensor& result) {
-  at::Tensor maskCast = mask.clone();
-  auto outputSize = masked_select_npu_output_size(self, maskCast);
-  OpPreparation::CheckOut(
-      {self, maskCast},
-      result,
-      self,
-      outputSize);
-
-  masked_select_out_npu_nocheck(result, self, maskCast);
-  return result;
-}
-
-at::Tensor NPUNativeOpApiFunctions::masked_select(
-    const at::Tensor& self,
-    const at::Tensor& mask) {
-  auto outputSize = masked_select_npu_output_size(self, mask);
-  at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
-  at::Tensor resultShape = OpPreparation::ApplyTensor(self, outputSize);
-
-  static auto opApiFuncAddr=GetOpApiFuncAddr("aclGetViewShape");
-  typedef aclnnStatus (*aclGetViewShapeFunc)(const aclTensor *tensor,int64_t **view_dims,uint64_t *view_dims_num);
-  auto aclGetViewShape=reinterpret_cast<aclGetViewShapeFunc>(opApiFuncAddr);
-
-  auto npuAclParams=EXEC_NPU_CMD_SYNC(aclnnMaskedSelect,self,mask,result,resultShape);
-  int64_t *view_dims=nullptr;
-  uint64_t view_dim_num=0;
-  auto ret=aclGetViewShape(npuAclParams.Get<3>(),&view_dims,&view_dim_num);
-  TORCH_CHECK(ret==OK,"aclGetViewShape failed");
-  at::SmallVector<int64_t,SIZE>outputShapeSize={};
-
-  for(uint64_t i=0;i<view_dim_num;i++)
+namespace at_npu
+{
+  namespace native
   {
-    outputShapeSize.push_back(view_dims[i]);
-  }
-  result.resize_(outputShapeSize);
 
-  delete view_dims;
-  return result;
-}
+    constexpr int OK = 0;
 
-} // namespace native
+    inline std::tuple<at::Tensor, at::Tensor> expand_outplace_npu(const at::Tensor &to_expand1, const at::Tensor &to_expand2)
+    {
+      if (to_expand1.sizes().equals(to_expand2.sizes()))
+      {
+        return std::make_tuple(to_expand1, to_expand2);
+      }
+
+      auto expanded_size = at::infer_size(to_expand1.sizes(), to_expand2.sizes());
+      return std::make_tuple(
+          to_expand1.expand(expanded_size, true),
+          to_expand2.expand(expanded_size, true));
+    }
+
+    inline at::SmallVector<int64_t, SIZE> masked_select_npu_output_size(
+        const at::Tensor &self,
+        const at::Tensor &mask)
+    {
+      at::Tensor maskCast;
+      at::Tensor selfCast;
+      std::tie(maskCast, selfCast) = expand_outplace_npu(mask, self);
+      auto outputSize = {maskCast.numel()};
+      return outputSize;
+    }
+
+    at::Tensor Exec_aclnn_masked_select(const at::Tensor &self,const at::Tensor mask,at::Tensor out)
+    {
+      static auto opApiFuncAddr = GetOpApiFuncAddr("aclGetViewShape");
+      typedef int (*aclGetViewShapeFunc)(const aclTensor *tensor, int64_t **view_dims,
+                                         uint64_t *view_dims_num);
+      auto aclGetViewShape = reinterpret_cast<aclGetViewShapeFunc>(opApiFuncAddr);
+      auto npuAclParams = EXEC_NPU_CMD_SYNC(aclnnMaskedSelect, self, mask, out);
+      int64_t *view_dims = nullptr;
+      uint64_t view_dim_num = 0;
+      auto ret = aclGetViewShape(npuAclParams.Get<2>(), &view_dims, &view_dim_num);
+      TORCH_CHECK(ret == OK, "aclGetViewShape failed");
+      at::SmallVector<int64_t, SIZE> outputShapeSize = {};
+      for (uint64_t i = 0; i < view_dim_num; i++)
+      {
+        outputShapeSize.push_back(view_dims[i]);
+      }
+      out.resize_(outputShapeSize);
+      delete view_dims;
+      return out;
+    }
+
+    at::Tensor NPUNativeOpApiFunctions::masked_select(
+        const at::Tensor &self,
+        const at::Tensor &mask)
+    {
+      auto outputSize = masked_select_npu_output_size(self, mask);
+      at::Tensor out = OpPreparation::ApplyTensor(self, outputSize);
+      return Exec_aclnn_masked_select(self,mask,out);
+    }
+
+    at::Tensor &NPUNativeOpApiFunctions::masked_select_out(
+        const at::Tensor &self,
+        const at::Tensor &mask,
+        at::Tensor &result)
+    {
+      auto resultSize = masked_select_npu_output_size(self, mask);
+      result.resize_(resultSize);
+      auto out = result.is_contiguous() ? result : result.contiguous();
+
+      return Exec_aclnn_masked_select(self,mask,out);
+    }
+  } // namespace native
 } // namespace at_npu

@@ -652,9 +652,9 @@ supported:
    op_api: True
  - masked_scatter_
  - func: masked_select
-   op_api: True
+   op_api: False
  - func: masked_select.out
-   op_api: True
+   op_api: False
  - matmul
  - matmul.out
  - max
