@@ -414,6 +414,10 @@ c10::SmallVector<int64_t, SIZE> clamp_npu_output_size(
     const c10::optional<at::Tensor>& min,
     const c10::optional<at::Tensor>& max);
 
+c10::SmallVector<int64_t, SIZE> adaptive_max_pool2d_out_size(
+    const at::Tensor &self,
+    at::IntArrayRef output_size);
+
 } // namespace native
 } // namespace at_npu
 
