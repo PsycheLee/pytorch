@@ -60,6 +60,11 @@ c10::SmallVector<int64_t, SIZE> reduce_ops_npu_output_size(
     c10::IntArrayRef dim,
     bool keepdim);
 
+c10::SmallVector<int64_t, SIZE> mse_loss_npu_output_size(
+    const at::Tensor& self,
+    const at::Tensor& target,
+    int64_t reduction);
+
 c10::SmallVector<int64_t, SIZE> adaptive_avg_pool3d_npu_output_size(
     const at::Tensor& self,
     c10::IntArrayRef output_size);
@@ -395,6 +400,19 @@ c10::SmallVector<int64_t, SIZE> crop_and_resize_npu_output_size(
 c10::SmallVector<int64_t, SIZE> decode_jpeg_npu_output_size(
     at::IntArrayRef image_shape,
     int64_t channels);
+
+c10::SmallVector<int64_t, SIZE> reflection_pad1d_npu_out_size(
+    const at::Tensor& self,
+    at::IntArrayRef padding);
+
+c10::SmallVector<int64_t, SIZE> reflection_pad2d_npu_out_size(
+    const at::Tensor& self,
+    at::IntArrayRef padding);
+
+c10::SmallVector<int64_t, SIZE> clamp_npu_output_size(
+    const at::Tensor& self,
+    const c10::optional<at::Tensor>& min,
+    const c10::optional<at::Tensor>& max);
 
 } // namespace native
 } // namespace at_npu
