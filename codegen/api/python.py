@@ -1005,6 +1005,8 @@ def cpp_dispatch_target(f: NativeFunction, custom=False, is_npu_autograd=False) 
         if custom:
             if is_npu_autograd:
                 namespace = 'at_npu::autograd::VariableType'
+            elif f.op_api:
+                namespace = 'at_npu::native::NPUNativeOpApiFunctions'
             else:
                 namespace = 'at_npu::native::NPUNativeFunctions'
         elif has_tensor_options(f) or f.func.name.name.base.endswith('_like'):
