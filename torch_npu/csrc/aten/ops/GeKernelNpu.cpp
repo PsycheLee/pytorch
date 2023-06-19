@@ -92,6 +92,11 @@ at::Tensor NPUNativeFunctions::ge(const at::Tensor& self, const at::Tensor& othe
     return NPUNativeFunctions::lt(other, self.item());
   }
   else {
+    TORCH_CHECK(self.device() == other.device(),
+        "Expected all tensors to be on the same device, but found at least two devices, ",
+        (self.device().type() == at_npu::key::NativeDeviceType ? "npu" : "cpu"),
+        " and ",
+        (other.device().type() == at_npu::key::NativeDeviceType ? "npu! " : "cpu! "));
     at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
     at::Tensor formatCastOfOther = OpPreparation::CastBackToOriFormat(other);
     auto outputSize = broadcast_ops_npu_output_size(formatCastOfSelf, formatCastOfOther);
@@ -115,22 +120,33 @@ at::Tensor NPUNativeFunctions::ge(const at::Tensor& self, const at::Scalar& othe
 }
 
 at::Tensor& NPUNativeFunctions::ge_(at::Tensor& self, const at::Tensor& other) {
-  OpPreparation::CastBackToOriFormat(self);
-  at::Tensor ori_other = OpPreparation::CastBackToOriFormat(other);
-  OpPreparation::CheckMemory({self, ori_other}, {self}); 
-
-  at::Tensor result = OpPreparation::ApplyTensor(
-      self,
-      self.options().dtype(at::ScalarType::Byte));
-
-  if (!NpuUtils::check_match(&self)) {
-    at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
-    ge_out_npu_nocheck(contiguousSelf, ori_other, result);
+  if (OpPreparation::IsCPUScalar(other)) {
+    return NPUNativeFunctions::ge_(self, other.item());
   } else {
-    ge_out_npu_nocheck(self, ori_other, result);
+    TORCH_CHECK(self.device() == other.device(),
+        "Expected all tensors to be on the same device, but found at least two devices, ",
+        (self.device().type() == at_npu::key::NativeDeviceType ? "npu" : "cpu"),
+        " and ",
+        (other.device().type() == at_npu::key::NativeDeviceType ? "npu! " : "cpu! "));
+    OpPreparation::CastBackToOriFormat(self);
+    at::Tensor formatCastOfOther = OpPreparation::CastBackToOriFormat(other);
+    OpPreparation::CastBackToOriFormat(self);
+    at::Tensor ori_other = OpPreparation::CastBackToOriFormat(other);
+    OpPreparation::CheckMemory({self, ori_other}, {self});
+
+    at::Tensor result = OpPreparation::ApplyTensor(
+        self,
+        self.options().dtype(at::ScalarType::Byte));
+
+    if (!NpuUtils::check_match(&self)) {
+      at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
+      ge_out_npu_nocheck(contiguousSelf, ori_other, result);
+    } else {
+      ge_out_npu_nocheck(self, ori_other, result);
+    }
+    self.copy_(result);
+    return self;
   }
-  self.copy_(result);
-  return self;
 }
 
 at::Tensor& NPUNativeFunctions::ge_(at::Tensor& self, const at::Scalar& other) {
