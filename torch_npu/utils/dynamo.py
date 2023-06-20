@@ -26,7 +26,7 @@ class NpuNullBackendCtx:
         self.enter_result = enter_result
         self.torch_func_names = [
             "tensor", "full", "randint", "range", "arange", "as_tensor",
-            "empty", "empty_like", "empty_strided", "eye", "ones", "ones_like",
+            "new_empty", "empty_like", "empty_strided", "eye", "ones", "ones_like",
             "rand", "rand_like", "randint_like", "randn", "randn_like",
             "randperm", "scalar_tensor", "zeros", "zeros_like"
         ]
