@@ -919,7 +919,8 @@ supported:
    op_api: False
  - func: prod.int_out
    op_api: False
- - put_
+ - func: put_
+   op_api: False
  - qr
  - qr.Q
  - quantize_per_channel
