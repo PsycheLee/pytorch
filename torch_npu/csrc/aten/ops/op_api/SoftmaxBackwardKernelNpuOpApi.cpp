@@ -30,8 +30,8 @@ at::Tensor& NPUNativeOpApiFunctions::_softmax_backward_data_out(const at::Tensor
                                                                 c10::ScalarType input_dtype, at::Tensor& result) {
   DO_COMPATIBILITY(aclnnSoftmaxBackward,
                    NPUNativeFunctions::_softmax_backward_data_out(grad_output, output, dim, input_dtype, result));
-  OpPreparation::CheckOut({grad_output, output}, result, grad_output);
-
+  OpPreparation::CheckOut({grad_output, output}, result, grad_output.scalar_type(), grad_output.sizes());
+  
   EXEC_NPU_CMD(aclnnSoftmaxBackward, grad_output, output, dim, result);
   return result;
 }
@@ -40,17 +40,9 @@ at::Tensor NPUNativeOpApiFunctions::_softmax_backward_data(const at::Tensor& gra
                                                            int64_t dim, c10::ScalarType input_dtype) {
   DO_COMPATIBILITY(aclnnSoftmaxBackward,
                    NPUNativeFunctions::_softmax_backward_data(grad_output, output, dim, input_dtype));
-  // calculate the output size
-  auto outputSize = input_same_output_size(grad_output);
-
-  // output'format must be same with grad_output
-  at::Tensor temp_output = output;
-  if (CalcuOpUtil::GetTensorNpuFormat(temp_output) == ACL_FORMAT_NC1HWC0) {
-    NPUNativeFunctions::npu_format_cast_(temp_output, CalcuOpUtil::GetTensorNpuFormat(grad_output));
-  }
 
   // construct the output tensor of the NPU
-  at::Tensor result = OpPreparation::ApplyTensor(temp_output, outputSize);
+  at::Tensor result = OpPreparation::ApplyTensor(output);
   EXEC_NPU_CMD(aclnnSoftmaxBackward, grad_output, output, dim, result);
 
   return result;
