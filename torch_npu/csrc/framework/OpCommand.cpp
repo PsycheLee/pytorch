@@ -236,7 +236,7 @@ void OpCommand::Run() {
     return;
   }
   aclCmd->SetEnginePriority();
-  string op_name = aclCmd->GetName();
+  const string &op_name = aclCmd->GetName();
   if (c10_npu::option::OptionsManager::CheckQueueEnable() && !sync) {
     RECORD_FUNCTION(op_name, std::vector<c10::IValue>({}));
 #ifndef BUILD_LIBTORCH
@@ -246,10 +246,10 @@ void OpCommand::Run() {
     aclCmd->ExportParams(execParams);
     c10_npu::queue::QueueParas params(c10_npu::queue::COMPILE_AND_EXECUTE, sizeof(ExecuteParas), &execParams);
     c10_npu::enCurrentNPUStream(&params);
-    aclCmd->releaseSource(false);
 #ifndef BUILD_LIBTORCH
     at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, op_name, execParams.pta_correlation_id);
 #endif
+    aclCmd->releaseSource(false);
   } else {
     aclCmd->Run(sync, sync_index, outputTensor);
     aclCmd->releaseSource();
@@ -339,7 +339,7 @@ OpCommand& OpCommand::AddOutput(at::Tensor &output, const string &realType) {
 // 由于format_contiguous会生成新Tensor，为了保证其在生命周期内有效，故而放到对象中存储
 // 同下，CopyScalarToDevice也有同样问题
 at::Tensor& OpCommand::Contiguous(const at::Tensor &input) {
-  storage.emplace_back(std::move(NpuUtils::format_contiguous_add_copy_optimize(input)));
+  storage.emplace_back(std::move(NpuUtils::format_contiguous(input)));
   return storage.back();
 }
 
