@@ -84,9 +84,9 @@ supported:
  - func: _softmax.out
    op_api: True
  - func: _softmax_backward_data
-   op_api: True
+   op_api: False
  - func: _softmax_backward_data.out
-   op_api: True
+   op_api: False
  - _symeig_helper
  - _unique2
  - _reshape_alias
