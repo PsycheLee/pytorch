@@ -111,5 +111,16 @@ class TestEqual(TestCase):
         npu_output = self.npu_op_exec(npu_input2, npu_input4)
         self.assertRtolEqual(cpu_output, npu_output)
 
+    @graph_mode
+    def test_equal_scalar_different_device(self):
+        cpu_input1 = torch.tensor(123, dtype=torch.float16)
+        npu_input1 = cpu_input1.npu()
+        cpu_input2 = torch.tensor(123, dtype=torch.float32)
+        npu_input2 = cpu_input2.npu()
+        npu_output1 = self.npu_op_exec(cpu_input1, npu_input1)
+        npu_output2 = self.npu_op_exec(cpu_input2, npu_input2)
+        self.assertTrue(npu_output1)
+        self.assertTrue(npu_output2)
+
 if __name__ == "__main__":
     run_tests()
