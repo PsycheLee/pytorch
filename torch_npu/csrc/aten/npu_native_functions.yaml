@@ -1193,6 +1193,7 @@ supported:
    op_api: False
  - func: threshold_backward
    op_api: True
+ - tensordot.out
  - to.device
  - func: to.dtype
    op_api: True
@@ -1489,7 +1490,6 @@ tocpu:
   - slow_conv_transpose3d.out
   - slow_conv_transpose3d
   - sspaddmm.out
-  - tensordot.out
   - trace
   - to_sparse.sparse_dim
   - to_sparse
