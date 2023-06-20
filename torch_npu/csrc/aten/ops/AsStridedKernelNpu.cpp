@@ -99,13 +99,46 @@ at::Tensor& stride_copy_out_npu_nocheck(
   }
 }
 
+at::Tensor npu_stride_copy_complex(
+    const at::Tensor& self,
+    c10::IntArrayRef shape,
+    c10::IntArrayRef stride,
+    const c10::Scalar& storage_offset) {
+  at::Tensor self_as_real = at::native::view_as_real(self);
+  torch_npu::NPUStorageDesc& self_real_desc = torch_npu::NPUBridge::GetNpuStorageImpl(self_as_real)->npu_desc_;
+  self_real_desc.base_sizes_ = self_as_real.sizes();
+  self_real_desc.base_strides_ = self_as_real.strides();
+  auto real_and_complex = at::chunk(self_as_real, 2, -1);
+  at::Tensor self_real = real_and_complex[0].squeeze(-1);
+  at::Tensor self_complex = real_and_complex[1].squeeze(-1);
+
+  at::Tensor result_real = OpPreparation::ApplyTensorWithFormat(
+      shape, self_real.options(), ACL_FORMAT_ND);
+  at::Tensor result_complex = OpPreparation::ApplyTensorWithFormat(
+      shape, self_complex.options(), ACL_FORMAT_ND);
+  stride_copy_out_npu_nocheck(result_real, self_real, shape, stride, storage_offset);
+  stride_copy_out_npu_nocheck(result_complex, self_complex, shape, stride, storage_offset);
+  result_real.unsqueeze_(-1);
+  result_complex.unsqueeze_(-1);
+  at::Tensor result_cat = at::cat({result_real, result_complex}, -1);
+  at::Tensor result = at::native::view_as_complex(result_cat);
+  return result;
+}
+
 at::Tensor& NPUNativeFunctions::npu_stride_copy_out(
     const at::Tensor& self,
     c10::IntArrayRef shape,
     c10::IntArrayRef stride,
     const c10::Scalar& storage_offset,
     at::Tensor& result) {
-  stride_copy_out_npu_nocheck(result, self, shape, stride, storage_offset);
+  TORCH_CHECK((self.scalar_type() != at::ScalarType::Double && self.scalar_type() != at::ScalarType::ComplexDouble),
+      "data type ", self.scalar_type(), " of input is not supported.");
+  if (self.is_complex()) {
+    at::Tensor result_cp = npu_stride_copy_complex(self, shape, stride, storage_offset);
+    result.copy_(result_cp);
+  } else {
+    stride_copy_out_npu_nocheck(result, self, shape, stride, storage_offset);
+  }
   return result;
 }
 
@@ -114,11 +147,18 @@ at::Tensor NPUNativeFunctions::npu_stride_copy(
     c10::IntArrayRef shape,
     c10::IntArrayRef stride,
     const c10::Scalar& storage_offset) {
-  // AsStrided OP only supports ND input
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-      shape, self.options(), ACL_FORMAT_ND);
-  stride_copy_out_npu_nocheck(result, self, shape, stride, storage_offset);
-  return result;
+  TORCH_CHECK((self.scalar_type() != at::ScalarType::Double && self.scalar_type() != at::ScalarType::ComplexDouble),
+      "data type ", self.scalar_type(), " of input is not supported.");
+  if (self.is_complex()) {
+    at::Tensor result = npu_stride_copy_complex(self, shape, stride, storage_offset);
+    return result;
+  } else {
+    // AsStrided OP only supports ND input
+    at::Tensor result = OpPreparation::ApplyTensorWithFormat(
+        shape, self.options(), ACL_FORMAT_ND);
+    stride_copy_out_npu_nocheck(result, self, shape, stride, storage_offset);
+    return result;
+  }
 }
 
 } // namespace native
