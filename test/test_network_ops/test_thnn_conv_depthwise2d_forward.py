@@ -78,7 +78,6 @@ class TestThnnConvDepthwise2d(TestCase):
             [[np.float32, 3, (64, 3, 32, 32)], [np.float32, -1, (3, 1, 3, 3)], 0, 1, (1, 1), True],
             [[np.float16, 3, (128, 3, 64, 64)], [np.float16, -1, (3, 1, 3, 3)], 0, 1, 1, None],
             [[np.float16, 3, (32, 3, 16, 16)], [np.float16, -1, (3, 1, 3, 3)], 0, 1, 1, None],
-            [[np.float16, 3, (32, 6, 32, 32)], [np.float16, -1, (6, 1, 3, 3)], 0, 1, 1, None],
             [[np.float16, 3, (32, 6, 32, 32)], [np.float16, -1, (6, 1, 3, 3)], 0, 1, 1, None]
         ]
         return shape_format[i]
@@ -119,10 +118,6 @@ class TestThnnConvDepthwise2d(TestCase):
 
     def test_thnn_conv_depthwise2d_3(self, device="npu"):
         item = self.thnn_conv_depthwise2d_format(3)
-        self.thnn_conv_depthwise2d_execute(item, 6)
-
-    def test_thnn_conv_depthwise2d_4(self, device="npu"):
-        item = self.thnn_conv_depthwise2d_format(4)
         self.thnn_conv_depthwise2d_execute(item, 6)
 
 
