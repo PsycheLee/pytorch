@@ -112,12 +112,6 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::sort(
     int64_t dim,
     bool descending) {
     TORCH_CHECK(false, "sort.stable is not supported.");
-    auto outputSize = input_same_output_size(self);
-    auto format = CalcuOpUtil::GetTensorNpuFormat(self);
-    at::Tensor values = OpPreparation::ApplyTensor(self);
-    at::Tensor indices = OpPreparation::ApplyTensorWithFormat(outputSize, self.options().dtype(at::kLong), format);
-
-    return std::tie(values, indices);
 }
 
 tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::sort_out(
@@ -128,7 +122,6 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::sort_out(
     at::Tensor& values,
     at::Tensor& indices) {
     TORCH_CHECK(false, "sort.stable is not supported.");
-    return std::tie(values, indices);
 }
 
 } // namespace native
