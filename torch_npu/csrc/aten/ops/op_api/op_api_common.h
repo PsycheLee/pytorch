@@ -428,7 +428,7 @@ auto ConvertToOpApiFunc(const Tuple &params, void *opApiAddr) {
       typedef int(*OpApiFunc)(void*, uint64_t, aclOpExecutor*, const aclrtStream);                           \
       OpApiFunc opApiFunc = reinterpret_cast<OpApiFunc>(opApiFuncAddr);                                      \
       auto api_ret = opApiFunc(workspace_addr, workspace_size, executor, acl_stream);                        \
-      TORCH_CHECK(api_ret == 0, "call " #aclnn_api " failed, detail:", aclGetRecentErrMsg());                \
+      TORCH_CHECK(api_ret == 0, "call " #aclnn_api " failed!, detail:", aclGetRecentErrMsg());               \
       ReleaseConvertTypes(converted_params);                                                                 \
       return api_ret;                                                                                        \
     };                                                                                                       \
