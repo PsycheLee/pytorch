@@ -24,19 +24,41 @@ namespace native {
 using torch::autograd::AutogradContext;
 using torch::autograd::Function;
 
+at::Tensor format_trans(const at::Tensor &at_tensor) {
+    return at_tensor.defined() ? NPUNativeFunctions::npu_format_cast(at_tensor, ACL_FORMAT_ND) : at_tensor;
+}
+
+at::Tensor dsa_dropout_gen_mask(const at::Tensor &self, const at::Scalar &prob, at::Scalar &seed, at::Scalar &offset,
+    int64_t length) {
+  c10::TensorOptions options = self.options();
+  at::Tensor mask = OpPreparation::ApplyTensorWithFormat(at::IntArrayRef{length}, options.dtype(at::kByte),
+                                                         ACL_FORMAT_ND);
+  OpCommand cmd;
+  cmd.Name("DSAStatelessDropOutGenMask")
+      .Input(at::IntArrayRef{length})
+      .Input(seed)
+      .Input(prob)
+      .Input(offset)
+      .Attr("random_algorithm", "Philox")
+      .Attr("output_dtype", "uint8")
+      .Output(mask)
+      .Run();
+  return mask;
+}
+
 class NPUFlashAttentionFunction : public torch::autograd::Function<NPUFlashAttentionFunction> {
 public:
   static std::vector<at::Tensor> forward(
       AutogradContext *ctx, const at::Tensor &query_layer, const at::Tensor &key_layer,
       const at::Tensor &value_layer, const c10::optional<at::Tensor> &pse_opt,
-      const c10::optional<at::Tensor> &drop_mask_opt, const c10::optional<at::Tensor> &padding_mask_opt,
+      const c10::optional<at::Tensor> &padding_mask_opt,
       const c10::optional<at::Tensor> &atten_mask_opt, bool query_transpose, bool key_transpose, bool value_transpose,
       double scale, double keep_prob, bool is_transpose_out, int64_t pre_tockens, int64_t next_tockens)
   {
     const at::Tensor &pse = pse_opt.value_or(at::Tensor());
     const at::Tensor &padding_mask = padding_mask_opt.value_or(at::Tensor());
     const at::Tensor &atten_mask = atten_mask_opt.value_or(at::Tensor());
-    const at::Tensor &drop_mask = drop_mask_opt.value_or(at::Tensor());
+
     at::Tensor attention_score;
     if (is_transpose_out) {
       attention_score = OpPreparation::ApplyTensor(query_layer,
@@ -49,13 +71,18 @@ public:
     at::Tensor format_key = NPUNativeFunctions::npu_format_cast(key_layer, ACL_FORMAT_ND);
     at::Tensor format_value = NPUNativeFunctions::npu_format_cast(value_layer, ACL_FORMAT_ND);
 
-    at::Tensor format_pse = pse.defined() ? NPUNativeFunctions::npu_format_cast(pse, ACL_FORMAT_ND) : pse;
-    at::Tensor format_padding_mask =
-        padding_mask.defined() ? NPUNativeFunctions::npu_format_cast(padding_mask, ACL_FORMAT_ND) : padding_mask;
-    at::Tensor format_atten_mask =
-        atten_mask.defined() ? NPUNativeFunctions::npu_format_cast(atten_mask, ACL_FORMAT_ND) : atten_mask;
-    at::Tensor format_drop_mask =
-        drop_mask.defined() ? NPUNativeFunctions::npu_format_cast(drop_mask, ACL_FORMAT_ND) : drop_mask;
+    at::Tensor format_pse = format_trans(pse);
+    at::Tensor format_padding_mask = format_trans(padding_mask);
+    at::Tensor format_atten_mask = format_trans(atten_mask);
+
+    const auto gen = at_npu::detail::getDefaultNPUGenerator();
+    auto pair = at::check_generator<NPUGeneratorImpl>(gen)->philox_engine_inputs(10);
+    at::Scalar seed = at::Scalar(pair.first);
+    at::Scalar offset = at::Scalar(pair.second);
+    int64_t numels = format_query.size(0) * format_query.size(1) * format_query.size(2) * format_query.size(2);
+    int64_t length = (numels + 128 - 1) / 128 * 128;
+    at::Scalar prob = at::Scalar(1. - keep_prob);
+    at::Tensor format_drop_mask = dsa_dropout_gen_mask(format_query, prob, seed, offset, length);
 
     size_t dim = (query_layer.scalar_type() == at::ScalarType::Float) ? 8 : 16;
     at::Tensor softmax_max = OpPreparation::ApplyTensor(query_layer,
@@ -75,7 +102,7 @@ public:
     at::AutoNonVariableTypeMode g;
 
     ctx->save_for_backward({format_query, format_key, format_value, softmax_max, softmax_sum, softmax_out,
-                            format_pse, format_drop_mask, format_padding_mask, format_atten_mask, attention_score});
+                            format_pse, format_padding_mask, format_atten_mask, attention_score, seed, offset});
 
     ctx->saved_data["is_flash"] = is_flash;
     ctx->saved_data["scale"] = scale;
@@ -86,6 +113,7 @@ public:
     ctx->saved_data["next_tockens"] = next_tockens;
     ctx->saved_data["value_transpose"] = value_transpose;
     ctx->saved_data["is_transpose_out"] = is_transpose_out;
+    ctx->saved_data["length"] = length;
 
     return {attention_score};
   }
@@ -101,6 +129,7 @@ public:
     auto pre_tockens = ctx->saved_data["pre_tockens"].toInt();
     auto next_tockens = ctx->saved_data["next_tockens"].toInt();
     auto is_flash = ctx->saved_data["is_flash"].toBool();
+    auto length = ctx->saved_data["length"].toInt();
     auto saved = ctx->get_saved_variables();
 
     auto query = saved[0];
@@ -110,10 +139,14 @@ public:
     auto softmax_sum = saved[4];
     auto softmax_out = saved[5];
     auto pse = saved[6];
-    auto drop_mask = saved[7];
-    auto padding_mask = saved[8];
-    auto atten_mask = saved[9];
-    auto attention_score = saved[10];
+    auto padding_mask = saved[7];
+    auto atten_mask = saved[8];
+    auto attention_score = saved[9];
+    auto seed = saved[10];
+    auto offset = saved[11];
+
+    at::Scalar prob = at::Scalar(1. - keep_prob);
+    at::Tensor drop_mask = dsa_dropout_gen_mask(query, prob, seed, offset, length);
 
     bool dy_transpose = false;
     return NPUNativeFunctions::npu_flash_attention_grad(query,
@@ -124,14 +157,90 @@ public:
   }
 };
 
+std::vector<at::Tensor> NPUNativeFunctions::npu_flash_attention_grad(
+    const at::Tensor &query,
+    const at::Tensor &key,
+    const at::Tensor &value,
+    const at::Tensor &dy,
+    const c10::optional<at::Tensor> &pse,
+    const c10::optional<at::Tensor> &drop_mask,
+    const c10::optional<at::Tensor> &padding_mask,
+    const c10::optional<at::Tensor> &atten_mask,
+    const c10::optional<at::Tensor> &softmax_max,
+    const c10::optional<at::Tensor> &softmax_sum,
+    const c10::optional<at::Tensor> &softmax_in,
+    const c10::optional<at::Tensor> &attention_in,
+    double scale_value,
+    double keep_prob,
+    bool query_transpose,
+    bool key_transpose,
+    bool value_transpose,
+    bool dy_transpose,
+    bool is_transpose_attention,
+    int64_t pre_tockens,
+    int64_t next_tockens)
+{
+  bool is_flash = true;
+  const at::Tensor &pse_const = pse.value_or(at::Tensor());
+  const at::Tensor &drop_mask_const = drop_mask.value_or(at::Tensor());
+  const at::Tensor &padding_mask_const = padding_mask.value_or(at::Tensor());
+  const at::Tensor &atten_mask_const = atten_mask.value_or(at::Tensor());
+  const at::Tensor &softmax_max_const = softmax_max.value_or(at::Tensor());
+  const at::Tensor &softmax_sum_const = softmax_sum.value_or(at::Tensor());
+  const at::Tensor &softmax_const = softmax_in.value_or(at::Tensor());
+  const at::Tensor &attention_const = attention_in.value_or(at::Tensor());
+
+  at::Tensor format_query = NPUNativeFunctions::npu_format_cast(query, ACL_FORMAT_ND);
+  at::Tensor format_key = NPUNativeFunctions::npu_format_cast(key, ACL_FORMAT_ND);
+  at::Tensor format_value = NPUNativeFunctions::npu_format_cast(value, ACL_FORMAT_ND);
+  at::Tensor format_dy = NPUNativeFunctions::npu_format_cast(dy, ACL_FORMAT_ND);
+
+  at::Tensor format_pse = format_trans(pse_const);
+  at::Tensor format_drop_mask = format_trans(drop_mask_const);
+  at::Tensor format_padding_mask = format_trans(padding_mask_const);
+  at::Tensor format_atten_mask = format_trans(atten_mask_const);
+  at::Tensor format_softmax_max = format_trans(softmax_max_const);
+  at::Tensor format_softmax_sum = format_trans(softmax_sum_const);
+  at::Tensor format_softmax = format_trans(softmax_const);
+  at::Tensor format_attention = format_trans(attention_const);
+
+  if (!format_drop_mask.defined()) {
+    const auto gen = at_npu::detail::getDefaultNPUGenerator();
+    auto pair = at::check_generator<NPUGeneratorImpl>(gen)->philox_engine_inputs(10);
+    at::Scalar seed = at::Scalar(pair.first);
+    at::Scalar offset = at::Scalar(pair.second);
+    int64_t numels = format_query.size(0) * format_query.size(1) * format_query.size(2) * format_query.size(2);
+    int64_t length = (numels + 128 - 1) / 128 * 128;
+    at::Scalar prob = at::Scalar(1. - keep_prob);
+    format_drop_mask = dsa_dropout_gen_mask(format_query, prob, seed, offset, length);
+  }
+
+  at::Tensor dq, dk, dv;
+  dq = OpPreparation::ApplyTensor(format_query);
+  dk = OpPreparation::ApplyTensor(format_key);
+  dv = OpPreparation::ApplyTensor(format_value);
+
+  EXEC_NPU_CMD_CLEAR_WORKSPACE(
+      aclnnFlashAttentionScoreGrad, format_query, format_key, format_value, format_dy,
+      format_pse, format_drop_mask, format_padding_mask, format_atten_mask,
+      format_softmax_max, format_softmax_sum, format_softmax, format_attention, scale_value, keep_prob, query_transpose,
+      key_transpose, value_transpose, dy_transpose, is_transpose_attention, pre_tockens, next_tockens,
+      is_flash, dq, dk, dv);
+
+  return {dq, dk, dv,
+          at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(),
+          at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(),
+          at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor()};
+}
+
 std::vector<at::Tensor> NPUNativeFunctions::npu_flash_attention(
     const at::Tensor &query_layer, const at::Tensor &key_layer,
     const at::Tensor &value_layer, const c10::optional<at::Tensor> &pse,
-    const c10::optional<at::Tensor> &drop_mask, const c10::optional<at::Tensor> &padding_mask,
+    const c10::optional<at::Tensor> &padding_mask,
     const c10::optional<at::Tensor> &atten_mask, bool query_transpose, bool key_transpose, bool value_transpose,
     double scale, double keep_prob, bool is_transpose_out, int64_t pre_tockens, int64_t next_tockens)
 {
-  return NPUFlashAttentionFunction::apply(query_layer, key_layer, value_layer, pse, drop_mask, padding_mask,
+  return NPUFlashAttentionFunction::apply(query_layer, key_layer, value_layer, pse, padding_mask,
       atten_mask, query_transpose, key_transpose, value_transpose, scale, keep_prob,
       is_transpose_out, pre_tockens, next_tockens);
 }
