@@ -1953,4 +1953,10 @@ op_db: List[OpInfo] = [
             dtypes=[torch.float16]),
         ),
     ),
+    OpInfo(
+        'tensordot',
+        dtypes=_dispatch_dtypes((torch.float32, torch.int32)),
+        dtypesIfNPU=_dispatch_dtypes((torch.float32, torch.int32)),
+        sample_inputs_func=common_methods_invocations.sample_inputs_tensordot,
+    ),
 ]
