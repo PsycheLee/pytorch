@@ -308,6 +308,7 @@ supported:
  - div_.Tensor_mode
  - dot
  - dot.out
+ - dropout
  - dropout_with_byte_mask
  - embedding
  - embedding_backward
