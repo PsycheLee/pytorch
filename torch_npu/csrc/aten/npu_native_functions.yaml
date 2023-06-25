@@ -731,8 +731,6 @@ supported:
  - soft_margin_loss.out
  - soft_margin_loss_backward
  - soft_margin_loss_backward.grad_input
- - softmax.Dimname
- - softmax.int
  - softplus
  - softplus.out
  - softplus_backward.grad_input
