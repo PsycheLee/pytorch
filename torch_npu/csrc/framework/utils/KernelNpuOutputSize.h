@@ -432,4 +432,5 @@ c10::SmallVector<int64_t, SIZE> smooth_l1_loss_backward_npu_output_size(
 } // namespace native
 } // namespace at_npu
 
+
 #endif
