@@ -213,27 +213,34 @@ namespace native {
         bool count_include_pad,
         c10::optional<int64_t> divisor_override)
     {
-      int H = self.size(-2);
-      int W = self.size(-1);
+      int self_h = self.size(-2);
+      int self_w = self.size(-1);
 
-      int64_t kH = ceil_mode
-                       ? (CeilDiv(H + 2 * padding[0] - kernel_size[0], stride[0]) + 1)
-                       : ((H + 2 * padding[0] - kernel_size[0]) / stride[0] + 1);
-      int64_t kW = ceil_mode
-                       ? (CeilDiv(W + 2 * padding[1] - kernel_size[1], stride[1]) + 1)
-                       : ((W + 2 * padding[1] - kernel_size[1]) / stride[1] + 1);
+      int64_t kernel_h = ceil_mode
+                       ? (CeilDiv(self_h + 2 * padding[0] - kernel_size[0], stride[0]) + 1)
+                       : ((self_h + 2 * padding[0] - kernel_size[0]) / stride[0] + 1);
+      int64_t kernel_w = ceil_mode
+                       ? (CeilDiv(self_w + 2 * padding[1] - kernel_size[1], stride[1]) + 1)
+                       : ((self_w + 2 * padding[1] - kernel_size[1]) / stride[1] + 1);
+
       if (ceil_mode) {
-        if ((kH - 1) * stride[0] >= H + padding[0]) {
-          --kH;
+        if ((kernel_h - 1) * stride[0] >= self_h + padding[0]) {
+          --kernel_h;
+        }
+
+        if ((kernel_w - 1) * stride[1] >= self_w + padding[1]) {
+          --kernel_w;
         }
       }
-      if (ceil_mode) {
-        if ((kW - 1) * stride[1] >= W + padding[1]) {
-          --kW;
-        }
+
+      c10::SmallVector<int64_t, SIZE> output_size;
+      if (self.dim() == 3) {
+        output_size = {self.size(0), kernel_h, kernel_w};
+      } else {
+        output_size = {self.size(0), self.size(1), kernel_h, kernel_w};
       }
-      c10::SmallVector<int64_t, SIZE> outputSize = {self.size(0), self.size(1), kH, kW};
-      return outputSize;
+
+      return output_size;
     }
 
     c10::SmallVector<int64_t, SIZE> baddbmm_npu_output_size(
@@ -910,6 +917,28 @@ namespace native {
       return outputSize;
     }
 
+    // infer output shape for int repeats case
+    c10::SmallVector<int64_t, SIZE> repeat_interleave_npu_output_size_opapi(const at::Tensor &self,
+        int64_t repeats, c10::optional<int64_t> dim) {
+        c10::SmallVector<int64_t, SIZE> shape;
+        if (dim.has_value()) {
+            int64_t real_dim = dim.value_or(0);
+            real_dim = (real_dim < 0) ? (real_dim + self.dim()) : real_dim;
+            for (int64_t i = 0; i < self.dim(); i++) {
+                if (i == real_dim) {
+                    shape.emplace_back(repeats * self.size(i));
+                }
+                else {
+                    shape.emplace_back(self.size(i));
+                }
+            }
+        } else {
+            shape.emplace_back(repeats * self.numel());
+        }
+        return shape;
+    }
+
+
     c10::SmallVector<int64_t, SIZE> repeat_interleave_npu_output_size(
         const at::Tensor &self,
         int64_t repeats,
@@ -932,6 +961,38 @@ namespace native {
         }
       }
       return shape;
+    }
+
+    // infer output shape for tensor repeats case
+    c10::SmallVector<int64_t, SIZE> repeat_interleave_npu_output_size_opapi(const at::Tensor &self,
+        const at::Tensor &repeats, c10::optional<int64_t> dim) {
+        c10::SmallVector<int64_t, SIZE> shape;
+        if (dim.has_value()) {
+            int64_t real_dim = dim.value_or(0);
+            real_dim = (real_dim < 0) ? (real_dim + self.dim()) : real_dim;
+            for (int64_t i = 0; i < self.dim(); i++) {
+                if (i == real_dim) {
+                    // if repeats only has one element, size will be sum(repeats)*self.size(dim). Otherwise is sum(repeats)
+                    int64_t arg = 1;
+                    if (repeats.numel() == 1) {
+                        arg = self.size(real_dim);
+                    }
+                    shape.emplace_back(arg * (repeats.sum().item()).toLong());
+                }
+                else
+                    shape.emplace_back(self.size(i));
+            }
+        }
+        // without dim, need flatten 
+        else {
+            // if repeats only has one element, size will be sum(repeats) * self.numel(). Otherwise is sum(repeats)
+            int64_t base = repeats.sum().item().toLong();
+            if (repeats.numel() == 1) {
+                base *= self.numel();
+            }
+            shape.emplace_back(base);
+        }
+        return shape;
     }
 
     c10::SmallVector<int64_t, SIZE> repeat_interleave_npu_output_size(
@@ -1316,6 +1377,15 @@ namespace native {
         return broadcast_ops_npu_output_size(self.sizes(), min.value().sizes());
       }
       return broadcast_ops_npu_output_size(self.sizes(), max.value().sizes());
+    }
+
+    c10::SmallVector<int64_t, SIZE> smooth_l1_loss_backward_npu_output_size(
+        const at::Tensor &self,
+        const at::Tensor &target,
+        const at::Tensor &grad_output)
+    {
+      auto mid_shape = broadcast_ops_npu_output_size(self.sizes(), target.sizes());
+      return broadcast_ops_npu_output_size(mid_shape, grad_output.sizes());
     }
 
     c10::SmallVector<int64_t, SIZE> adaptive_max_pool2d_out_size(
