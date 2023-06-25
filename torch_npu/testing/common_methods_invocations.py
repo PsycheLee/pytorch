@@ -1883,4 +1883,10 @@ op_db: List[OpInfo] = [
             DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager'),
         )
     ),
+    OpInfo(
+        'tensordot',
+        dtypes=_dispatch_dtypes((torch.float32, torch.int32)),
+        dtypesIfNPU=_dispatch_dtypes((torch.float32, torch.int32)),
+        sample_inputs_func=common_methods_invocations.sample_inputs_tensordot,
+    ),
 ]
