@@ -26,6 +26,5 @@
 namespace at_npu {
 namespace native {
 
-
 } // namespace native
 } // namespace at_npu
