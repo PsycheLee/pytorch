@@ -183,10 +183,6 @@ for name in dir(torch_npu._C._VariableFunctions):
         continue
     globals()[name] = getattr(torch_npu._C._VariableFunctions, name)
     __all__.append(name)
-    if (name in npu_functions) or (name.find("npu") != -1):
-        setattr(torch, name, wrap_torch_error_func(getattr(torch_npu._C._VariableFunctions, name)))
-    else:
-        setattr(torch, name, getattr(torch_npu._C._VariableFunctions, name))
 
 all_monkey_patches = [
     ["npu", torch_npu.npu],
