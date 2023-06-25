@@ -934,8 +934,6 @@ autograd:
   - native_group_norm
   - matmul
   - matmul.out
-  - softmax.Dimname
-  - softmax.int
 
 tocpu:
   - _cholesky_helper

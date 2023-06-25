@@ -284,5 +284,16 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::npu_dropout_do_mask(
   return output;
 }
 
+at::Tensor NPUNativeFunctions::dropout(const at::Tensor& self, double p, bool train) {
+  if (p == 0 || !train || self.numel() == 0) {
+    return self;
+  }
+  if (p == 1) {
+    return self.mul(at::zeros(self.sizes(), self.options()));
+  }
+  at::Tensor result = std::get<0>(NPUNativeFunctions::_npu_dropout(self, p));
+  return result;
+}
+
 } // namespace native
 } // namespace at_npu
