@@ -28,35 +28,36 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeOpApiFunctions::_unique2(
     bool return_inverse,
     bool return_counts) {
 
-    DO_COMPATIBILITY(aclnnUnique2, NPUNativeFunctions::_unique2(selfOp, sorted, return_inverse, return_counts));
-  /*
-   * 算子去重调用的std::unordered_set会根据hash函数打乱顺序，fp16场景与基本数据类型的打乱方式不同，使得sorted=false时，fp16精度不达标。
-   * 此外，算子去重时，fp16存在数据精度损失，因此这里将fp16强转fp32处理
-   */
-  const at::Tensor self = selfOp.scalar_type() == at::kHalf ? NPUNativeFunctions::npu_dtype_cast(selfOp, at::kFloat) : selfOp;
+  DO_COMPATIBILITY(aclnnUnique2, NPUNativeFunctions::_unique2(selfOp, sorted, return_inverse, return_counts));
   
-  if (self.numel() == 0) {
-    at::Tensor result = OpPreparation::ApplyTensor(self, {0});
-    at::Tensor yInverse = OpPreparation::ApplyTensor({0}, self.options().dtype(at::kLong), self);
-    at::Tensor yCounts = OpPreparation::ApplyTensor({0}, self.options().dtype(at::kLong), self);
-    return std::tie(result, yInverse, yCounts);
-  }
-  at::Tensor y = OpPreparation::ApplyTensor(self, self.numel());
-  at::Tensor yInverse = !(return_counts || return_inverse) ?
-      OpPreparation::ApplyTensorWithFormat({1}, self.options().dtype(at::kLong), ACL_FORMAT_ND) :
-      OpPreparation::ApplyTensorWithFormat(self.sizes(), self.options().dtype(at::kLong), ACL_FORMAT_ND);
-  at::Tensor yCounts = return_counts ?
-      OpPreparation::ApplyTensorWithFormat(self.numel(), self.options().dtype(at::kLong), ACL_FORMAT_ND) :
-      OpPreparation::ApplyTensorWithFormat({1}, self.options().dtype(at::kLong), ACL_FORMAT_ND);
+  at::Tensor y = OpPreparation::ApplyTensor(selfOp, selfOp.numel());
+  at::Tensor yInverse = OpPreparation::ApplyTensor(selfOp.sizes(), selfOp.options().dtype(at::kLong), selfOp);
+  at::Tensor yCounts = OpPreparation::ApplyTensor(selfOp.numel(), selfOp.options().dtype(at::kLong), selfOp);
+  
+  // 处理三类算子回刷shape操作
+  static auto opApiFuncAddr = [](){
+    auto ret = GetOpApiFuncAddr("aclGetViewShape");
+    TORCH_CHECK(ret != nullptr);
+    return ret;
+  }();
+  using aclGetViewShapeFunc = int (*)(const aclTensor* tensor, int64_t** view_dims, uint64_t* view_dims_num);
+  auto aclGetViewShape = reinterpret_cast<aclGetViewShapeFunc>(opApiFuncAddr);
 
-  EXEC_NPU_CMD(aclnnUnique2, self, sorted, return_inverse, return_counts, y, yInverse, yCounts);
+  auto npuAclParams = EXEC_NPU_CMD_SYNC(aclnnUnique2, selfOp, sorted, return_inverse, return_counts, y, yInverse, yCounts);
+  int64_t* view_dims = nullptr;
+  uint64_t view_dim_num = 0;
+  auto ret = aclGetViewShape(npuAclParams.Get<4>(), &view_dims, &view_dim_num); // Get<4>取y
+  TORCH_CHECK(ret == 0, "aclGetViewShape failed.");
+  c10::SmallVector<int64_t, SIZE> output_size(view_dims, view_dims + view_dim_num);
 
-  if (selfOp.scalar_type() == at::kHalf) {
-    y = NPUNativeFunctions::npu_dtype_cast(y, at::kHalf);
-  }
+  y.resize_(output_size);
+  yCounts.resize_(output_size);
+  delete view_dims;
+  view_dims = nullptr;
 
   return std::tuple<at::Tensor, at::Tensor, at::Tensor>(y, yInverse, yCounts);
 }
 
 } // namespace native
 } // namespace at_npu
+
