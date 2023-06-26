@@ -17,7 +17,12 @@
 import warnings
 from typing import Any, Iterable, List, Tuple
 import torch
+import torch_npu
 import torch.utils.checkpoint
+
+CKPT_INIT_FLAG = False
+CKPT_OVERFLOW_FLAG = False
+CKPT_CONST_VAR = None
 
 
 def detach_variable(inputs: Tuple[Any, ...]) -> Tuple[torch.Tensor, ...]:
@@ -76,7 +81,13 @@ class CheckpointFunction(torch.autograd.Function):
         check_backward_validity(args)
         ctx.run_function = run_function
         ctx.preserve_rng_state = preserve_rng_state
-        ctx.had_autocast_in_fwd = torch.is_autocast_enabled()
+        # Accommodates the (remote) possibility that autocast is enabled for cpu AND gpu.
+        ctx.npu_autocast_kwargs = {"enabled": torch.is_autocast_enabled(),
+                                   "dtype": torch.get_autocast_gpu_dtype(),
+                                   "cache_enabled": torch.is_autocast_cache_enabled()}
+        ctx.cpu_autocast_kwargs = {"enabled": torch.is_autocast_cpu_enabled(),
+                                   "dtype": torch.get_autocast_cpu_dtype(),
+                                   "cache_enabled": torch.is_autocast_cache_enabled()}
         if preserve_rng_state:
             ctx.fwd_cpu_state = torch.get_rng_state()
             # Don't eagerly initialize the npu context by accident.
@@ -87,7 +98,22 @@ class CheckpointFunction(torch.autograd.Function):
             if torch.npu.is_initialized():
                 ctx.had_npu_in_fwd = True
                 ctx.fwd_npu_devices, ctx.fwd_npu_states = get_device_states(*args)
-        ctx.save_for_backward(*args)
+
+        # Save non-tensor inputs in ctx, keep a placeholder None for tensors
+        # to be filled out during the backward.
+        ctx.inputs = []
+        ctx.tensor_indices = []
+        tensor_inputs = []
+        for i, arg in enumerate(args):
+            if torch.is_tensor(arg):
+                tensor_inputs.append(arg)
+                ctx.tensor_indices.append(i)
+                ctx.inputs.append(None)
+            else:
+                ctx.inputs.append(arg)
+
+        ctx.save_for_backward(*tensor_inputs)
+
         with torch.no_grad():
             outputs = run_function(*args)
         return outputs
@@ -95,8 +121,24 @@ class CheckpointFunction(torch.autograd.Function):
     @staticmethod
     def backward(ctx, *args):
         if not torch.autograd._is_checkpoint_valid():
-            raise RuntimeError("Checkpointing is not compatible with .grad(), please use .backward() if possible")
-        inputs = ctx.saved_tensors
+            raise RuntimeError(
+                "Checkpointing is not compatible with .grad() or when an `inputs` parameter"
+                " is passed to .backward(). Please use .backward() and do not pass its `inputs`"
+                " argument.")
+        # Copy the list to avoid modifying original list.
+        inputs = list(ctx.inputs)
+        tensor_indices = ctx.tensor_indices
+        tensors = ctx.saved_tensors
+
+        # Fill in inputs with appropriate saved tensors.
+        for i, idx in enumerate(tensor_indices):
+            inputs[idx] = tensors[i]
+
+        global CKPT_INIT_FLAG, CKPT_OVERFLOW_FLAG, CKPT_CONST_VAR
+        if not CKPT_INIT_FLAG:
+            CKPT_INIT_FLAG = True
+            CKPT_CONST_VAR = torch.tensor([65504.], dtype=torch.float16).npu()
+
         # Stash the surrounding rng state, and mimic the state that was
         # present at this time during forward.  Restore the surrounding state
         # when we're done.
@@ -108,9 +150,13 @@ class CheckpointFunction(torch.autograd.Function):
                 torch.set_rng_state(ctx.fwd_cpu_state)
                 if ctx.had_npu_in_fwd:
                     set_device_states(ctx.fwd_npu_devices, ctx.fwd_npu_states)
-            detached_inputs = detach_variable(inputs)
-            with torch.enable_grad(), torch.npu.amp.autocast(ctx.had_autocast_in_fwd):
+            detached_inputs = detach_variable(tuple(inputs))
+            CKPT_OVERFLOW_FLAG = torch_npu.npu.get_npu_overflow_flag()
+            with torch.enable_grad(), \
+                    torch.cuda.amp.autocast(**ctx.npu_autocast_kwargs), \
+                    torch.cpu.amp.autocast(**ctx.cpu_autocast_kwargs):
                 outputs = ctx.run_function(*detached_inputs)
+                torch_npu.npu.clear_npu_overflow_flag()
 
         if isinstance(outputs, torch.Tensor):
             outputs = (outputs,)
@@ -118,17 +164,20 @@ class CheckpointFunction(torch.autograd.Function):
         # run backward() with only tensor that requires grad
         outputs_with_grad = []
         args_with_grad = []
-        for i, output in enumerate(outputs):
-            if output.requires_grad:
-                outputs_with_grad.append(output)
+        for i in range(len(outputs)):
+            if torch.is_tensor(outputs[i]) and outputs[i].requires_grad:
+                outputs_with_grad.append(outputs[i])
                 args_with_grad.append(args[i])
         if len(outputs_with_grad) == 0:
             raise RuntimeError(
                 "none of output has requires_grad=True,"
                 " this checkpoint() is not necessary")
         torch.autograd.backward(outputs_with_grad, args_with_grad)
-        grads = tuple(inp.grad if isinstance(inp, torch.Tensor) else inp
+        grads = tuple(inp.grad if isinstance(inp, torch.Tensor) else None
                       for inp in detached_inputs)
+        temp = torch_npu.npu.get_npu_overflow_flag()
+        CKPT_OVERFLOW_FLAG = CKPT_OVERFLOW_FLAG or temp
+        CKPT_CONST_VAR + CKPT_OVERFLOW_FLAG * 10000
         return (None, None) + grads
 
 
