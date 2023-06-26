@@ -94,18 +94,21 @@ def _record_stream(self, *args, **kwargs):
 
 class NpuStorage(object):
 
-    def __init__(self, size):
-        self._size = size
+    def __init__(self, tensor):
+        self.tensor = tensor
 
     def size(self):
-        return self._size
+        return torch_npu.get_storage_size(self.tensor)
+    
+    def resize_(self, new_size):
+        return torch_npu.npu_storage_resize(self.tensor, new_size)
 
 
 storage_impl = torch.Tensor.storage
 
 def _storage(self):
     if torch_npu._C.is_npu(self):
-        return NpuStorage(torch_npu.get_storage_size(self))
+        return NpuStorage(self)
 
     return storage_impl(self)
 
