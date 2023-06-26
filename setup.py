@@ -26,6 +26,7 @@ from wheel.bdist_wheel import bdist_wheel
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 VERSION = '2.1.0'
+PY_VERSION = ".".join(platform.python_version().split(".")[:2])
 
 def get_sha(pytorch_root: Union[str, Path]) -> str:
     try:
@@ -117,8 +118,8 @@ def get_pytorch_dir():
         return os.path.dirname(frame_summary.filename)
 
 
-def generate_bindings_code(base_dir, verbose):
-    generate_code_cmd = ["bash", os.path.join(base_dir, 'generate_code.sh'), verbose]
+def generate_bindings_code(base_dir):
+    generate_code_cmd = ["bash", os.path.join(base_dir, 'generate_code.sh'), PY_VERSION]
     if subprocess.call(generate_code_cmd) != 0:
         print(
             'Failed to generate ATEN bindings: {}'.format(generate_code_cmd),
@@ -387,12 +388,10 @@ class BdistWheelBuild(bdist_wheel):
             finally:
                 os.remove(file)
 
-
-to_cpu = os.getenv('NPU_TOCPU', default='TRUE')
 build_mode = _get_build_mode()
 if build_mode not in ['clean']:
     # Generate bindings code, including RegisterNPU.cpp & NPUNativeFunctions.h.
-    generate_bindings_code(BASE_DIR, to_cpu)
+    generate_bindings_code(BASE_DIR)
     build_stub(BASE_DIR)
 
 # Setup include directories folders.
