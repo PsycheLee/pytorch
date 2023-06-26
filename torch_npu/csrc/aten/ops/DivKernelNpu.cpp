@@ -64,7 +64,7 @@ std::vector<at::Tensor> compute_complex_coefficient(const at::Tensor& self, cons
   return final_coeffs;
 }
 
-at::Tensor& div_scalar_out_nocheck(at::Tensor& result, const at::Tensor& self, const at::Scalar other) {
+at::Tensor& div_scalar_out_npu(at::Tensor& result, const at::Tensor& self, const at::Scalar other) {
   auto unified_result = OpPreparation::binary_op_check(result, self, other, true);
   OpCommand cmd;
   cmd.Name("RealDiv")
@@ -76,9 +76,9 @@ at::Tensor& div_scalar_out_nocheck(at::Tensor& result, const at::Tensor& self, c
   return result;
 }
 
-at::Tensor& div_out_nocheck(at::Tensor& result, const at::Tensor& self, const at::Tensor& other) {
+at::Tensor& div_out_npu_nocheck(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
   if (OpPreparation::IsCPUScalar(other)) {
-    div_scalar_out_nocheck(result, self, other.item());
+    div_scalar_out_npu(self, other.item(), result);
   } else {
     auto unified_result = OpPreparation::binary_op_check(result, self, other, true);
     OpCommand cmd;
@@ -102,18 +102,22 @@ at::Tensor& compute_div_out_nocheck(const at::Tensor& self, const at::Tensor& ot
   if (isFloatingType(result.scalar_type())) {
     high_type = result.scalar_type();
   }
+
+  TORCH_CHECK(canCast(high_type, result.scalar_type()),
+      "result type ", high_type, " can't be cast to the desired output type ", result.scalar_type());
+
   OpPreparation::CheckOut(
       {self},
       result,
       CalcuOpUtil::GetTensorNpuFormat(output_tensor),
       high_type,
       output_size);
-
   at::Tensor self_copy = (self.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(self) &&
       at_npu::key::isDeviceTensor(self)) ? NPUNativeFunctions::npu_dtype_cast(self, high_type) : self;
   at::Tensor other_copy = (other.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(other) &&
       at_npu::key::isDeviceTensor(other)) ? NPUNativeFunctions::npu_dtype_cast(other, high_type) : other;
-  div_out_nocheck(result, self_copy, other_copy);
+  div_out_npu_nocheck(self_copy, other_copy, result);
+
   return result;
 }
 
@@ -144,11 +148,28 @@ at::Tensor& compute_div_out_mode_nocheck(
     NPUNativeFunctions::floor_divide_out(self, other, result);
     return result;
   }
-  NPUNativeFunctions::div_out(self, other, result);
+
   if (!rounding_mode.has_value()) {
+    NPUNativeFunctions::div_out(self, other, result);
     return result;
   } else if (*rounding_mode == "trunc") {
-    NPUNativeFunctions::trunc_(result);
+    at::ScalarType high_dtype = at::native::result_type(self, other);
+    at::ScalarType result_dtype = result.scalar_type();
+
+    TORCH_CHECK(canCast(high_dtype, result_dtype),
+        "result type ", high_dtype, " can't be cast to the desired output type ", result_dtype);
+
+    if (isFloatingType(result_dtype)) {
+      NPUNativeFunctions::div_out(self, other, result);
+      NPUNativeFunctions::trunc_(result);
+    } else {
+      at::Tensor result_cast = NPUNativeFunctions::div(self, other);
+      NPUNativeFunctions::trunc_(result_cast);
+      if (result_cast.scalar_type() != result_dtype) {
+        result_cast = NPUNativeFunctions::npu_dtype_cast(result_cast, result_dtype);
+      }
+      result.copy_(result_cast);
+    }
     return result;
   }
 }
@@ -206,11 +227,12 @@ at::Tensor compute_div_nocheck(const at::Tensor& self, const at::Tensor& other) 
       output_size,
       output_tensor.options().dtype(high_type),
       CalcuOpUtil::GetTensorNpuFormat(output_tensor));
-  div_out_nocheck(result, self_copy, other_copy);
+
+  div_out_npu_nocheck(self_copy, other_copy, result);
   return result;
 }
 
-at::Tensor comput_div_complex_nocheck(const at::Tensor& self, const at::Tensor& other) {
+at::Tensor compute_div_complex_nocheck(const at::Tensor& self, const at::Tensor& other) {
   std::vector<at::Tensor> coeffs = compute_complex_coefficient(self, other);
   at::Tensor left_result = compute_div_nocheck(coeffs[0], coeffs[2]);
   at::Tensor right_result = compute_div_nocheck(coeffs[1], coeffs[2]);
@@ -223,20 +245,33 @@ at::Tensor NPUNativeFunctions::div(const at::Tensor& self, const at::Tensor& oth
   if (self.is_complex() || other.is_complex()) {
     if (self.scalar_type() != c10::ScalarType::ComplexDouble &&
         other.scalar_type() != c10::ScalarType::ComplexDouble) {
-      return comput_div_complex_nocheck(self, other);
+      return compute_div_complex_nocheck(self, other);
     }
   }
   return compute_div_nocheck(self, other);
 }
 
 at::Tensor NPUNativeFunctions::div(const at::Tensor& self, const at::Scalar& other) {
-  auto output_size = input_same_output_size(self);
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-      output_size,
-      self.options(),
-      CalcuOpUtil::GetTensorNpuFormat(self));
-  div_scalar_out_nocheck(result, self, other);
+  at::Tensor result = OpPreparation::ApplyTensor(self);
+  div_scalar_out_npu(self, other, result);  
   return result;
+}
+
+at::Tensor NPUNativeFunctions::div(
+    const at::Tensor& self,
+    const at::Scalar& other,
+    c10::optional<c10::string_view> rounding_mode) {
+  check_rounding_mode(rounding_mode);
+  if (rounding_mode.has_value() && *rounding_mode == "floor") {
+    return NPUNativeFunctions::floor_divide(self, other);
+  }
+
+  at::Tensor true_div_res = NPUNativeFunctions::div(self, other);
+  if (!rounding_mode.has_value()) {
+    return true_div_res;
+  } else if (*rounding_mode == "trunc") {
+    return NPUNativeFunctions::trunc(true_div_res);
+  }
 }
 
 at::Tensor compute_div_mode_nocheck(
@@ -246,11 +281,16 @@ at::Tensor compute_div_mode_nocheck(
   if (rounding_mode.has_value() && *rounding_mode == "floor") {
     return NPUNativeFunctions::floor_divide(self, other);
   }
-  at::Tensor true_div_res = NPUNativeFunctions::div(self, other);
+  at::Tensor div_res = NPUNativeFunctions::div(self, other);
   if (!rounding_mode.has_value()) {
-    return true_div_res;
+    return div_res;
   } else if (*rounding_mode == "trunc") {
-    return NPUNativeFunctions::trunc(true_div_res);
+    at::Tensor trunc_div_res = NPUNativeFunctions::trunc(div_res);
+    at::ScalarType high_dtype = at::native::result_type(self, other);
+    if (trunc_div_res.scalar_type() != high_dtype) {
+      trunc_div_res = NPUNativeFunctions::npu_dtype_cast(trunc_div_res, high_dtype);
+    }
+    return trunc_div_res;
   }
 }
 
@@ -264,22 +304,6 @@ at::Tensor compute_div_mode_complex_nocheck(
   auto final_result = NPUNativeFunctions::stack({left_result, right_result}, -1);
   auto complex_result = at::native::view_as_complex(final_result);
   return complex_result;
-}
-
-at::Tensor NPUNativeFunctions::div(
-    const at::Tensor& self,
-    const at::Scalar& other,
-    c10::optional<c10::string_view> rounding_mode) {
-  check_rounding_mode(rounding_mode);
-  if (rounding_mode.has_value() && *rounding_mode == "floor") {
-    return NPUNativeFunctions::floor_divide(self, other);
-  }
-  at::Tensor true_div_res = NPUNativeFunctions::div(self, other);
-  if (!rounding_mode.has_value()) {
-    return true_div_res;
-  } else if (*rounding_mode == "trunc") {
-    return NPUNativeFunctions::trunc(true_div_res);
-  }
 }
 
 at::Tensor NPUNativeFunctions::div(
@@ -306,7 +330,7 @@ at::Tensor& compute_div__nocheck(at::Tensor& self, const at::Tensor& other) {
     NPUNativeFunctions::div_out(contiguous_self, other, contiguous_self);
     NpuUtils::format_fresh_view(self, contiguous_self);
   } else {
-    NPUNativeFunctions::div_out(self, other, self);
+    div_out_npu_nocheck(self, other, self);
   }
   return self;
 }
@@ -333,13 +357,30 @@ at::Tensor& NPUNativeFunctions::div_(at::Tensor& self, const at::Tensor& other) 
 at::Tensor& NPUNativeFunctions::div_(at::Tensor& self, const at::Scalar& other) {
   if (!NpuUtils::check_match(&self)) {
     at::Tensor contiguous_self = NpuUtils::format_contiguous(self);
-    div_scalar_out_nocheck(contiguous_self, contiguous_self, other);
+    div_scalar_out_npu(contiguous_self, other, contiguous_self);
     NpuUtils::format_fresh_view(self, contiguous_self);
   } else {
-    div_scalar_out_nocheck(self, self, other);
+    div_scalar_out_npu(self, other, self);
   }
   return self;
 }
+
+at::Tensor& NPUNativeFunctions::div_(
+    at::Tensor& self,
+    const at::Scalar& other,
+    c10::optional<c10::string_view> rounding_mode) {
+  check_rounding_mode(rounding_mode);
+  if (rounding_mode.has_value() && *rounding_mode == "floor") {
+    return NPUNativeFunctions::floor_divide_(self, other);
+  }
+  NPUNativeFunctions::div_(self, other);
+  if (!rounding_mode.has_value()) {
+    return self;
+  } else if (*rounding_mode == "trunc") {
+    return NPUNativeFunctions::trunc_(self);
+  }
+}
+
 
 at::Tensor& compute_div__mode_nocheck(
     at::Tensor& self,
@@ -366,22 +407,6 @@ at::Tensor& compute_div__mode_complex_nocheck(
   auto final_result = NPUNativeFunctions::stack({left_result, right_result}, -1);
   self = at::native::view_as_complex(final_result);
   return self;
-}
-
-at::Tensor& NPUNativeFunctions::div_(
-    at::Tensor& self,
-    const at::Scalar& other,
-    c10::optional<c10::string_view> rounding_mode) {
-  check_rounding_mode(rounding_mode);
-  if (rounding_mode.has_value() && *rounding_mode == "floor") {
-    return NPUNativeFunctions::floor_divide_(self, other);
-  }
-  NPUNativeFunctions::div_(self, other);
-  if (!rounding_mode.has_value()) {
-    return self;
-  } else if (*rounding_mode == "trunc") {
-    return NPUNativeFunctions::trunc_(self);
-  }
 }
 
 at::Tensor& NPUNativeFunctions::div_(

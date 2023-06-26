@@ -133,6 +133,22 @@ namespace native {
       return shape;
     }
 
+    c10::SmallVector<int64_t, SIZE> mse_loss_npu_output_size(
+        const at::Tensor& self,
+        const at::Tensor& target,
+        int64_t reduction) {
+      auto shape = broadcast_ops_npu_output_size(self, target);
+      if (reduction == at::Reduction::None) {
+        return shape;
+      } else {
+        c10::SmallVector<int64_t, SIZE> output_size;
+        for (int i = 1; i < shape.size(); i++) {
+          output_size.emplace_back(shape[i]);
+        }
+        return output_size;
+      }
+    }
+    
     c10::SmallVector<int64_t, SIZE> adaptive_avg_pool3d_npu_output_size(
         const at::Tensor &self,
         c10::IntArrayRef output_size)
@@ -197,27 +213,34 @@ namespace native {
         bool count_include_pad,
         c10::optional<int64_t> divisor_override)
     {
-      int H = self.size(-2);
-      int W = self.size(-1);
+      int self_h = self.size(-2);
+      int self_w = self.size(-1);
 
-      int64_t kH = ceil_mode
-                       ? (CeilDiv(H + 2 * padding[0] - kernel_size[0], stride[0]) + 1)
-                       : ((H + 2 * padding[0] - kernel_size[0]) / stride[0] + 1);
-      int64_t kW = ceil_mode
-                       ? (CeilDiv(W + 2 * padding[1] - kernel_size[1], stride[1]) + 1)
-                       : ((W + 2 * padding[1] - kernel_size[1]) / stride[1] + 1);
+      int64_t kernel_h = ceil_mode
+                       ? (CeilDiv(self_h + 2 * padding[0] - kernel_size[0], stride[0]) + 1)
+                       : ((self_h + 2 * padding[0] - kernel_size[0]) / stride[0] + 1);
+      int64_t kernel_w = ceil_mode
+                       ? (CeilDiv(self_w + 2 * padding[1] - kernel_size[1], stride[1]) + 1)
+                       : ((self_w + 2 * padding[1] - kernel_size[1]) / stride[1] + 1);
+
       if (ceil_mode) {
-        if ((kH - 1) * stride[0] >= H + padding[0]) {
-          --kH;
+        if ((kernel_h - 1) * stride[0] >= self_h + padding[0]) {
+          --kernel_h;
+        }
+
+        if ((kernel_w - 1) * stride[1] >= self_w + padding[1]) {
+          --kernel_w;
         }
       }
-      if (ceil_mode) {
-        if ((kW - 1) * stride[1] >= W + padding[1]) {
-          --kW;
-        }
+
+      c10::SmallVector<int64_t, SIZE> output_size;
+      if (self.dim() == 3) {
+        output_size = {self.size(0), kernel_h, kernel_w};
+      } else {
+        output_size = {self.size(0), self.size(1), kernel_h, kernel_w};
       }
-      c10::SmallVector<int64_t, SIZE> outputSize = {self.size(0), self.size(1), kH, kW};
-      return outputSize;
+
+      return output_size;
     }
 
     c10::SmallVector<int64_t, SIZE> baddbmm_npu_output_size(
@@ -475,6 +498,25 @@ namespace native {
       auto stop = std::find_if(tl.rbegin(), tl.rend(), isDefined);
       auto it = std::find_if(start, stop.base(), isNull);
       return it == stop.base();
+    }
+
+    c10::SmallVector<int64_t, SIZE> im2col_backward_npu_output_size(
+        const at::Tensor& grad_output,
+        const at::IntArrayRef& input_size,
+        const at::IntArrayRef& kernel_size)
+    {
+      TORCH_CHECK((grad_output.dim() == 2 && grad_output.size(0) != 0 && grad_output.size(1) != 0) ||
+                  (grad_output.dim() == 3 && grad_output.size(1) != 0 && grad_output.size(2) != 0),
+                  "Expected 2D or 3D (batch mode) tensor for gradOutput with possibly 0 batch size and non-zero "
+                  "dimensions for gradOutput, but got: ", grad_output.sizes());
+      c10::SmallVector<int64_t, SIZE> outputSize;
+      if (grad_output.dim() == 2) {
+        outputSize = {grad_output.size(0) / (kernel_size[0] * kernel_size[1]), input_size[0], input_size[1]};
+      } else {
+        outputSize = {grad_output.size(0), grad_output.size(1) / (kernel_size[0] * kernel_size[1]),
+            input_size[0], input_size[1]};
+      }
+      return outputSize;
     }
 
     c10::SmallVector<int64_t, SIZE> index_npu_output_size(
@@ -894,6 +936,28 @@ namespace native {
       return outputSize;
     }
 
+    // infer output shape for int repeats case
+    c10::SmallVector<int64_t, SIZE> repeat_interleave_npu_output_size_opapi(const at::Tensor &self,
+        int64_t repeats, c10::optional<int64_t> dim) {
+        c10::SmallVector<int64_t, SIZE> shape;
+        if (dim.has_value()) {
+            int64_t real_dim = dim.value_or(0);
+            real_dim = (real_dim < 0) ? (real_dim + self.dim()) : real_dim;
+            for (int64_t i = 0; i < self.dim(); i++) {
+                if (i == real_dim) {
+                    shape.emplace_back(repeats * self.size(i));
+                }
+                else {
+                    shape.emplace_back(self.size(i));
+                }
+            }
+        } else {
+            shape.emplace_back(repeats * self.numel());
+        }
+        return shape;
+    }
+
+
     c10::SmallVector<int64_t, SIZE> repeat_interleave_npu_output_size(
         const at::Tensor &self,
         int64_t repeats,
@@ -916,6 +980,38 @@ namespace native {
         }
       }
       return shape;
+    }
+
+    // infer output shape for tensor repeats case
+    c10::SmallVector<int64_t, SIZE> repeat_interleave_npu_output_size_opapi(const at::Tensor &self,
+        const at::Tensor &repeats, c10::optional<int64_t> dim) {
+        c10::SmallVector<int64_t, SIZE> shape;
+        if (dim.has_value()) {
+            int64_t real_dim = dim.value_or(0);
+            real_dim = (real_dim < 0) ? (real_dim + self.dim()) : real_dim;
+            for (int64_t i = 0; i < self.dim(); i++) {
+                if (i == real_dim) {
+                    // if repeats only has one element, size will be sum(repeats)*self.size(dim). Otherwise is sum(repeats)
+                    int64_t arg = 1;
+                    if (repeats.numel() == 1) {
+                        arg = self.size(real_dim);
+                    }
+                    shape.emplace_back(arg * (repeats.sum().item()).toLong());
+                }
+                else
+                    shape.emplace_back(self.size(i));
+            }
+        }
+        // without dim, need flatten 
+        else {
+            // if repeats only has one element, size will be sum(repeats) * self.numel(). Otherwise is sum(repeats)
+            int64_t base = repeats.sum().item().toLong();
+            if (repeats.numel() == 1) {
+                base *= self.numel();
+            }
+            shape.emplace_back(base);
+        }
+        return shape;
     }
 
     c10::SmallVector<int64_t, SIZE> repeat_interleave_npu_output_size(
@@ -1231,6 +1327,54 @@ namespace native {
       return outputSize;
     }
 
+    c10::SmallVector<int64_t, SIZE> reflection_pad1d_npu_out_size(
+        const at::Tensor& self, at::IntArrayRef padding) {
+      int64_t padding_num = padding.size();
+      int64_t self_num = self.dim();
+      TORCH_CHECK(padding_num == 2, "padding length should be 2");
+      TORCH_CHECK(self_num == 2 || self_num == 3, "self should be 2D or 3D");
+      // 0, 1, -2, -1 are indexes
+      int64_t padding_l = padding[0];
+      int64_t padding_r = padding[1];
+      int64_t C = self.size(-2);
+      int64_t W = self.size(-1);
+      int64_t Wo = W + padding_l + padding_r;
+      c10::SmallVector<int64_t, SIZE> output_size = {C, Wo};
+      // 3 is dim
+      if (self_num == 3) {
+        // -3 is index
+        int64_t N = self.size(-3);
+        output_size = {N, C, Wo};
+      }
+      return output_size;
+    }
+
+    c10::SmallVector<int64_t, SIZE> reflection_pad2d_npu_out_size(
+        const at::Tensor& self, at::IntArrayRef padding) {
+      int64_t padding_num = padding.size();
+      int64_t self_num = self.dim();
+      TORCH_CHECK(padding_num == 4, "padding length should be 4");
+      TORCH_CHECK(self_num == 3 || self_num == 4, "self should be 3D or 4D");
+      // -3, -2, -1, 0, 1, 2, 3 are indexes
+      int64_t padding_l = padding[0];
+      int64_t padding_r = padding[1];
+      int64_t padding_t = padding[2];
+      int64_t padding_b = padding[3];
+      int64_t C = self.size(-3);
+      int64_t H = self.size(-2);
+      int64_t W = self.size(-1);
+      int64_t Ho = H + padding_t + padding_b;
+      int64_t Wo = W + padding_l + padding_r;
+      c10::SmallVector<int64_t, SIZE> output_size = {C, Ho, Wo};
+      // 4 is dim
+      if (self_num == 4) {
+        // -4 is index
+        int64_t N = self.size(-4);
+        output_size = {N, C, Ho, Wo};
+      }
+      return output_size;
+    }
+
     c10::SmallVector<int64_t, SIZE> clamp_npu_output_size(
         const at::Tensor& self,
         const c10::optional<at::Tensor>& min,
@@ -1252,6 +1396,28 @@ namespace native {
         return broadcast_ops_npu_output_size(self.sizes(), min.value().sizes());
       }
       return broadcast_ops_npu_output_size(self.sizes(), max.value().sizes());
+    }
+
+    c10::SmallVector<int64_t, SIZE> smooth_l1_loss_backward_npu_output_size(
+        const at::Tensor &self,
+        const at::Tensor &target,
+        const at::Tensor &grad_output)
+    {
+      auto mid_shape = broadcast_ops_npu_output_size(self.sizes(), target.sizes());
+      return broadcast_ops_npu_output_size(mid_shape, grad_output.sizes());
+    }
+
+    c10::SmallVector<int64_t, SIZE> max_pool2d_out_size(
+        const at::Tensor &self,
+        at::IntArrayRef output_size)
+    {
+      auto shape = array_to_small_vector(self.sizes());
+      if ((self.dim() == 3 || self.dim() == 4) && output_size.size() == 2)
+      {
+        shape[shape.size() - 2] = output_size[0];
+        shape[shape.size() - 1] = output_size[1];
+      }
+      return shape;
     }
 
 } // namespace native
