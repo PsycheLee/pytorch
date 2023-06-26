@@ -19,6 +19,7 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
+#include "torch_npu/csrc/core/npu/SecondaryStreamGuard.h"
 
 namespace at_npu {
 namespace native {
@@ -149,7 +150,22 @@ public:
     int64_t seed;
     int64_t offset;
     int64_t length;
-    at::Tensor format_drop_mask = dropout_gen_mask(format_query, keep_prob, head_num, seed, offset, length);
+    at::Tensor format_drop_mask;
+    c10_npu::NPUStream aicore_stream = c10_npu::getCurrentNPUStream();
+    {
+      c10_npu::SecondaryStreamGuard guard(c10_npu::getCurrentSecondaryStream());
+      format_drop_mask = dropout_gen_mask(format_query, keep_prob, head_num, seed, offset, length);
+    }
+    c10_npu::NPUCachingAllocator::recordStream(format_drop_mask.storage().data_ptr(), aicore_stream);
+
+    OpCommand cmd;
+    cmd.Name("DropOutDoMask")
+        .Input(format_query)
+        .Input(format_drop_mask)
+        .Input(at::Scalar(keep_prob), format_query.scalar_type(), CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
+        .Output(attention_score)
+        .Run();
+    attention_score = attention_score * 1.1;
 
     size_t dim = (query.scalar_type() == at::ScalarType::Float) ? 8 : 16;
     at::Tensor softmax_max = OpPreparation::ApplyTensor(query,
@@ -208,7 +224,24 @@ public:
     auto attention_score = saved[9];
 
     at::Scalar prob = at::Scalar(1. - keep_prob);
-    at::Tensor drop_mask = dropout_gen_mask_impl(query, prob, at::Scalar(seed), offset, length);
+
+    at::Tensor drop_mask;
+    c10_npu::NPUStream aicore_stream = c10_npu::getCurrentNPUStream();
+    {
+      c10_npu::SecondaryStreamGuard guard(c10_npu::getCurrentSecondaryStream());
+      drop_mask = dropout_gen_mask_impl(query, prob, at::Scalar(seed), offset, length);
+    }
+    c10_npu::NPUCachingAllocator::recordStream(drop_mask.storage().data_ptr(), aicore_stream);
+
+    OpCommand cmd;
+    cmd.Name("DropOutDoMask")
+        .Input(query)
+        .Input(drop_mask)
+        .Input(at::Scalar(prob), query.scalar_type(), CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
+        .Output(value)
+        .Run();
+    value = value / 1.1;
+
 
     return npu_flash_attention_backward(query,
         key, value, grad_outputs[0], head_num, pse, drop_mask, padding_mask, atten_mask,
