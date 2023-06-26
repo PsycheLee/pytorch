@@ -30,7 +30,7 @@ std::tuple<at::Tensor&, at::Tensor&> NPUNativeOpApiFunctions::kthvalue_out(
     at::Tensor& values,
     at::Tensor& indices) {
   DO_COMPATIBILITY(aclnnKthvalue, NPUNativeFunctions::kthvalue_out(self, k, dim, keepdim, values, indices));
-  auto output_size = kthvalue_npu_output_size(self, k, dim, keepdim);
+  auto output_size = kthvalue_npu_output_size(self, dim, keepdim);
   OpPreparation::CheckOut({self}, values, self.scalar_type(), output_size);
   OpPreparation::CheckOut({self}, indices, at::ScalarType::Long, output_size);
 
@@ -44,7 +44,7 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::kthvalue(
     int64_t dim,
     bool keepdim) {
   DO_COMPATIBILITY(aclnnKthvalue, NPUNativeFunctions::kthvalue(self, k, dim, keepdim));
-  auto output_size = kthvalue_npu_output_size(self, k, dim, keepdim);
+  auto output_size = kthvalue_npu_output_size(self, dim, keepdim);
 
   at::Tensor values = OpPreparation::ApplyTensor(output_size, self.options(), self);
   at::Tensor indices = OpPreparation::ApplyTensor(output_size, self.options().dtype(at::kLong), self);
