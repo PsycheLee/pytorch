@@ -43,7 +43,7 @@ do {                                                      \
         __FILE__,                                                    \
         ":",                                                         \
         __LINE__,                                                    \
-        " NPU error, error code is ", Error,                         \
+        " NPU error, error code is retererasdf ", Error,                         \
         (c10_npu::acl::error_code_map.find(Error) !=                 \
         c10_npu::acl::error_code_map.end() ?                         \
       "\n[Error]: " + c10_npu::acl::error_code_map[Error] : ".") ,   \
