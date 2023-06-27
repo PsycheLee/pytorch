@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -21,12 +21,28 @@
 namespace at_npu {
 namespace native {
 
+int64_t calc_shape_prod(const at::Tensor& self, at::IntArrayRef dim) {
+  int64_t shape_prod = 1;
+  if (self.dim() == 0) {
+    shape_prod = 1;
+  } else if (dim.size() == 0) {
+    for (auto i = 0; i < self.dim(); i++) {
+      shape_prod *= self.size(i);
+    }
+  } else {
+    for(auto i = 0; i < dim.size(); i++) {
+      shape_prod *= self.size(dim[i]);
+    }
+  }
+  return shape_prod;
+}
+
 tuple<at::Tensor&, at::Tensor&> std_mean_out_npu_nocheck(
-    at::Tensor& resultStd, 
-    at::Tensor& resultMean, 
-    const at::Tensor& self, 
-    at::IntArrayRef dim, 
-    bool unbiased, 
+    at::Tensor& resultStd,
+    at::Tensor& resultMean,
+    const at::Tensor& self,
+    at::IntArrayRef dim,
+    bool unbiased,
     bool keepdim) {
   OpCommand cmd1;
   cmd1.Name("ReduceMeanD")
@@ -35,6 +51,16 @@ tuple<at::Tensor&, at::Tensor&> std_mean_out_npu_nocheck(
       .Attr("axes", dim)
       .Attr("keep_dims", keepdim)
       .Run();
+
+  auto shape_prod = calc_shape_prod(self, dim);
+  if (shape_prod == 1 && shape_prod <= correction) {
+    result_std.fill_(NAN);
+    return std::tie(result_std, result_mean);
+  }
+  if (correction > 1 && shape_prod <= correction) {
+    result_std.fill_(INFINITY);
+    return std::tie(result_std, result_mean);
+  }
 
   at::Tensor resultMeanCopy = resultMean;
   if (resultMean.dim() != 0 && keepdim == false) {
@@ -59,17 +85,17 @@ tuple<at::Tensor&, at::Tensor&> std_mean_out_npu_nocheck(
 }
 
 at::Tensor& NPUNativeFunctions::std_out(
-    const at::Tensor& self, 
-    at::IntArrayRef dim, 
-    bool unbiased, 
+    const at::Tensor& self,
+    at::IntArrayRef dim,
+    bool unbiased,
     bool keepdim,
     at::Tensor& result) {
   auto outputSize = reduce_ops_npu_output_size(self, dim, keepdim);
   at::Tensor meanResult = OpPreparation::ApplyTensor(self, outputSize);
 
   OpPreparation::CheckOut(
-      {self}, 
-      result, 
+      {self},
+      result,
       ACL_FORMAT_ND,
       self.scalar_type(),
       outputSize);
@@ -80,18 +106,18 @@ at::Tensor& NPUNativeFunctions::std_out(
 }
 
 at::Tensor& NPUNativeFunctions::std_out(
-    const at::Tensor& self, 
-    at::DimnameList dim, 
-    bool unbiased, 
+    const at::Tensor& self,
+    at::DimnameList dim,
+    bool unbiased,
     bool keepdim,
     at::Tensor& result) {
   return NPUNativeFunctions::std_out(self, dimnames_to_positions(self, dim), unbiased, keepdim, result);
 }
 
 at::Tensor NPUNativeFunctions::std(
-    const at::Tensor & self, 
-    at::IntArrayRef dim, 
-    bool unbiased, 
+    const at::Tensor & self,
+    at::IntArrayRef dim,
+    bool unbiased,
     bool keepdim) {
   auto outputSize = reduce_ops_npu_output_size(self, dim, keepdim);
 
@@ -103,16 +129,16 @@ at::Tensor NPUNativeFunctions::std(
 }
 
 at::Tensor NPUNativeFunctions::std(
-    const at::Tensor & self, 
+    const at::Tensor & self,
     bool unbiased) {
   c10::SmallVector<int64_t, SIZE> dims = CalcuOpUtil::GetDimlistForTensor(self);
   return NPUNativeFunctions::std(self, dims, unbiased, false);
 }
 
 tuple <at::Tensor, at::Tensor> NPUNativeFunctions::std_mean(
-    const at::Tensor & self, 
-    at::IntArrayRef dim, 
-    bool unbiased, 
+    const at::Tensor & self,
+    at::IntArrayRef dim,
+    bool unbiased,
     bool keepdim) {
   auto outputSize = reduce_ops_npu_output_size(self, dim, keepdim);
 
@@ -125,24 +151,24 @@ tuple <at::Tensor, at::Tensor> NPUNativeFunctions::std_mean(
 }
 
 tuple <at::Tensor, at::Tensor> NPUNativeFunctions::std_mean(
-    const at::Tensor & self, 
+    const at::Tensor & self,
     bool unbiased) {
   c10::SmallVector<int64_t, SIZE> dims = CalcuOpUtil::GetDimlistForTensor(self);
   return NPUNativeFunctions::std_mean(self, dims, unbiased, false);
 }
 
 tuple <at::Tensor, at::Tensor> NPUNativeFunctions::std_mean(
-    const at::Tensor & self, 
-    at::DimnameList dim, 
-    bool unbiased, 
+    const at::Tensor & self,
+    at::DimnameList dim,
+    bool unbiased,
     bool keepdim) {
   return NPUNativeFunctions::std_mean(self, dimnames_to_positions(self, dim), unbiased, keepdim);
 }
 
 at::Tensor NPUNativeFunctions::std(
-    const at::Tensor & self, 
-    at::DimnameList dim, 
-    bool unbiased, 
+    const at::Tensor & self,
+    at::DimnameList dim,
+    bool unbiased,
     bool keepdim) {
   return NPUNativeFunctions::std(self, dimnames_to_positions(self, dim), unbiased, keepdim);
 }
