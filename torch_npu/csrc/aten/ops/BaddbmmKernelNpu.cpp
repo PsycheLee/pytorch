@@ -32,8 +32,8 @@ at::Tensor& baddbmm_nocheck(
   bool isSelfT = CalcuOpUtil::IsTransposeLastTwoDims(tensor1);
   bool isMat2T = CalcuOpUtil::IsTransposeLastTwoDims(tensor2);
 
-  at::Tensor contiguous_self = isSelfT ? self : NpuUtils::format_contiguous(self);
-  at::Tensor contiguous_mat2 = isMat2T ? mat2 : NpuUtils::format_contiguous(mat2);
+  at::Tensor contiguous_self = isSelfT ? tensor1 : NpuUtils::format_contiguous(tensor1);
+  at::Tensor contiguous_mat2 = isMat2T ? tensor2 : NpuUtils::format_contiguous(tensor2);
 
   OpCommand cmd;
   cmd.Name("BatchMatMul")
