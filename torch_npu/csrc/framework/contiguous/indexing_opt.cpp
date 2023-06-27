@@ -1,5 +1,7 @@
 #include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
 
+#include "op_plugin/ops/OpInterface.h"
+
 namespace at_npu {
 namespace native {
 
@@ -120,7 +122,7 @@ private:
                   temp_src.strides());
 
     // call StridedSlice op
-    NPUNativeFunctions::npu_indexing_out(temp_src, start, end, step, 0, 0, 0, 0,
+    op_plugin::npu_indexing_out(temp_src, start, end, step, 0, 0, 0, 0,
                                          0, self);
 
     return;

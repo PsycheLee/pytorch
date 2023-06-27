@@ -6,6 +6,8 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
+#include "op_plugin/ops/OpInterface.h"
+
 namespace at_npu {
 namespace native {
 
@@ -132,7 +134,7 @@ at::Tensor NPUNativeFunctions::to(
     }();
   }
   dtype = (at::ScalarType::Double == dtype) ? at::ScalarType::Float : dtype;
-  return NPUNativeFunctions::npu_dtype_cast(self, dtype);
+  return op_plugin::npu_dtype_cast(self, dtype);
 }
 
 at::Tensor NPUNativeFunctions::to(
