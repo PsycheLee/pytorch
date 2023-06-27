@@ -199,6 +199,7 @@ endif()
 
 set(OPS_PLUGIN_SRCS)
 if (DEFINED BUILD_OPPLUGIN)
+  add_definitions(-DUSE_OPPLUGIN)
   # Add subdirectory of op-plugin
   include_directories(${PROJECT_SOURCE_DIR}/third_party/op-plugin)
   add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/op-plugin/op_plugin)
@@ -229,11 +230,6 @@ target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/lib
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libacl_tdt_channel.so)
 
 target_link_libraries(${PLUGIN_NAME} PUBLIC torch torch_cpu c10)
-
-if(DEFINED ENV{BSCPP_OPS_ENABLE})
-  message(STATUS "env BSCPP_OPS_ENABLE exists")
-  target_link_libraries(${PLUGIN_NAME} PUBLIC bscpp_ops)
-endif()
 
 if (NOT DEFINED BUILD_LIBTORCH)
   set(ATEN_THREADING "OMP" CACHE STRING "ATen parallel backend")
