@@ -13,6 +13,8 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+#include <iostream>
+#include <string>
 
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
@@ -28,8 +30,10 @@ namespace native {
 static at::Tensor self_tensor_to_device(const at::Tensor& tensor, const at::ScalarType result_type) {
   if (at_npu::native::CalcuOpUtil::IsScalarWrappedToTensor(tensor)) {
     at::Scalar scalar = tensor.item();
+    std::cout << "DEBUG scalar.type : " << scalar.type() << std::endl;
     return CalcuOpUtil::CopyScalarToDevice(scalar, result_type);
   }
+  std::cout << "DEBUG self_tensor_to_device " << std::endl;
   return tensor;
 }
 
@@ -37,10 +41,12 @@ at::Tensor& inplace_mul_out_npu_no_check(at::Tensor& self, const at::Tensor& oth
   // check if other scalar tensor
   if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
     c10::Scalar other_scalar = other.item();
+    std::cout << "DEBUG other_scalar.type : " << other_scalar.type() << std::endl;
     EXEC_NPU_CMD(aclnnInplaceMuls, self, other_scalar);
   } else {
     EXEC_NPU_CMD(aclnnInplaceMul, self, other);
   }
+  std::cout << "DEBUG inplace_mul_out_npu_no_check " << std::endl;
   return self;
 }
 
@@ -48,10 +54,12 @@ at::Tensor& mul_out_npu_no_check(const at::Tensor& self, const at::Tensor& other
   // check if other scalar tensor
   if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
     c10::Scalar other_scalar = other.item();
+    std::cout << "DEBUG other_scalar.type : " << other_scalar.type() << std::endl;
     EXEC_NPU_CMD(aclnnMuls, self, other_scalar, result);
   } else {
     EXEC_NPU_CMD(aclnnMul, self, other, result);
   }
+  std::cout << "DEBUG mul_out_npu_no_check " << std::endl;
   return result;
 }
 
