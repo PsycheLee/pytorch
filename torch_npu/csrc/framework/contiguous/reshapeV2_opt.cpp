@@ -1,5 +1,7 @@
 #include "torch_npu/csrc/framework/contiguous/ReshapeOpt.h"
 
+#include "op_plugin/ops/OpInterface.h"
+
 namespace at_npu {
 namespace native {
 
@@ -14,7 +16,7 @@ public:
         return true;
       }
       RECORD_FUNCTION("contiguous_d_Reshape", std::vector<c10::IValue>({src}));
-      NPUNativeFunctions::npu_reshape_out(src, src.sizes(), false, result);
+      op_plugin::npu_reshape_out(src, src.sizes(), false, result);
       return true;
     }
     return false;

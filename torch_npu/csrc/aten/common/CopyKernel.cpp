@@ -14,6 +14,8 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
 
+#include "op_plugin/ops/OpInterface.h"
+
 namespace at_npu {
 namespace native {
 
@@ -78,7 +80,7 @@ void copy_d2d_dtype_format(at::Tensor& self, const at::Tensor& src, bool non_blo
 
 void copy_d2d(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
   if (self.dtype() != src.dtype()) {
-    NPUNativeFunctions::npu_dtype_cast_(self, src); // npu_dtype_cast_ will call copy function.
+    op_plugin::npu_dtype_cast_(self, src); // npu_dtype_cast_ will call copy function.
     return;
   }
   copy_d2d_dtype(self, src, non_blocking);
