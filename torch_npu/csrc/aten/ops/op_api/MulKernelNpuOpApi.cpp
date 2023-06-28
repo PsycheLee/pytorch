@@ -32,7 +32,7 @@ static at::Tensor self_tensor_to_device(const at::Tensor& tensor, const at::Scal
   }
   return tensor;
 }
-
+// item test
 at::Tensor& inplace_mul_out_npu_no_check(at::Tensor& self, const at::Tensor& other) {
   // check if other scalar tensor
   if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
