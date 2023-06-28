@@ -198,6 +198,6 @@ class TorchNPUApiTestCase(TestCase):
     def test_npu_get_aclnn_version(self):
         res = torch_npu.npu.aclnn.version()
         self.assertEqual(res, None)
-        
+
 if __name__ == "__main__":
     run_tests()

@@ -16,9 +16,9 @@ supported:
  - __xor__.Scalar
  - __xor__.Tensor
  - func: _adaptive_avg_pool2d
-   op_api: False
+   op_api: True
  - func: _adaptive_avg_pool2d_backward
-   op_api: False
+   op_api: True
  - func: argmin.out
    op_api: False
  - _adaptive_avg_pool3d
@@ -44,7 +44,8 @@ supported:
  - _conv_depthwise2d_backward
  - func: convolution
    op_api: True
- - _convolution
+ - func: _convolution
+   op_api: False
  - func: _ctc_loss
    op_api: False
  - func: _ctc_loss_backward
@@ -82,8 +83,10 @@ supported:
    op_api: True
  - func: _softmax.out
    op_api: True
- - _softmax_backward_data
- - _softmax_backward_data.out
+ - func: _softmax_backward_data
+   op_api: False
+ - func: _softmax_backward_data.out
+   op_api: False
  - _symeig_helper
  - func: _unique2
    op_api: False
@@ -105,14 +108,16 @@ supported:
  - acosh_
  - adaptive_avg_pool1d
  - func: adaptive_avg_pool2d
-   op_api: False
+   op_api: True
  - func: adaptive_avg_pool2d.out
-   op_api: False
+   op_api: True
  - adaptive_avg_pool3d
  - adaptive_avg_pool3d.out
  - adaptive_avg_pool3d_backward.grad_input
- - adaptive_max_pool2d
- - adaptive_max_pool2d.out
+ - func: adaptive_max_pool2d
+   op_api: False
+ - func: adaptive_max_pool2d.out
+   op_api: False
  - adaptive_max_pool2d_backward
  - adaptive_max_pool2d_backward.grad_input
  - func: add.Scalar
@@ -217,9 +222,12 @@ supported:
  - avg_pool3d.out
  - avg_pool3d_backward
  - avg_pool3d_backward.grad_input
- - baddbmm
- - baddbmm.out
- - baddbmm_
+ - func: baddbmm
+   op_api: False
+ - func: baddbmm.out
+   op_api: False
+ - func: baddbmm_
+   op_api: False
  - bartlett_window
  - bartlett_window.periodic
  - batch_norm
@@ -256,14 +264,18 @@ supported:
  - func: binary_cross_entropy_backward.grad_input
    op_api: False
  - binary_cross_entropy_with_logits
- - bincount
- - bitwise_and.Scalar
- - bitwise_and.Scalar_out
+ - func: bincount
+   op_api: False
+ - func: bitwise_and.Scalar
+   op_api: False
+ - func: bitwise_and.Scalar_out
+   op_api: False
  - func: bitwise_and.Tensor
    op_api: True
  - func: bitwise_and.Tensor_out
    op_api: True
- - bitwise_and_.Scalar
+ - func: bitwise_and_.Scalar
+   op_api: False
  - func: bitwise_and_.Tensor
    op_api: True
  - func: bitwise_not
@@ -334,7 +346,8 @@ supported:
  - clamp_min.Tensor
  - clamp_min.Tensor_out
  - clamp_min_.Tensor
- - clone
+ - func: clone
+   op_api: False
  - col2im
  - col2im.out
  - col2im_backward
@@ -383,8 +396,10 @@ supported:
  - decode_jpeg
  - diag
  - diag.out
- - div.Scalar
- - div.Scalar_mode
+ - func: div.Scalar
+   op_api: False
+ - func: div.Scalar_mode
+   op_api: False
  - func: div.Tensor
    op_api: True
  - func: div.Tensor_mode
@@ -393,11 +408,14 @@ supported:
    op_api: True
  - func: div.out_mode
    op_api: True
- - div_.Scalar
- - div_.Scalar_mode
+ - func: div_.Scalar
+   op_api: False
+ - func: div_.Scalar_mode
+   op_api: False
  - func: div_.Tensor
    op_api: True
- - div_.Tensor_mode
+ - func: div_.Tensor_mode
+   op_api: False
  - func: dot
    op_api: True
  - func: dot.out
@@ -426,16 +444,18 @@ supported:
    op_api: True
  - func: eq.Tensor_out
    op_api: True
- - eq_.Scalar
- - eq_.Tensor
+ - func: eq_.Scalar
+   op_api: False
+ - func: eq_.Tensor
+   op_api: False
  - func: equal
    op_api: True
  - func: erf
-   op_api: True
+   op_api: False
  - func: erf.out
-   op_api: True
+   op_api: False
  - func: erf_
-   op_api: True
+   op_api: False
  - erfc
  - erfc.out
  - erfc_
@@ -487,10 +507,14 @@ supported:
  - full
  - full.names
  - full.out
- - gather
- - gather.dimname
- - gather.dimname_out
- - gather.out
+ - func: gather
+   op_api: False
+ - func: gather.dimname
+   op_api: False
+ - func: gather.dimname_out
+   op_api: False
+ - func: gather.out
+   op_api: False
  - func: ge.Scalar
    op_api: True
  - func: ge.Scalar_out
@@ -505,7 +529,8 @@ supported:
    op_api: True
  - func: gelu.out
    op_api: True
- - gelu_backward
+ - func: gelu_backward
+   op_api: False
  - ger
  - ger.out
  - glu
@@ -537,9 +562,12 @@ supported:
  - hann_window.periodic
  - hardshrink
  - hardshrink_backward
- - hardsigmoid
- - hardsigmoid.out
- - hardsigmoid_
+ - func: hardsigmoid
+   op_api: False
+ - func: hardsigmoid.out
+   op_api: False
+ - func: hardsigmoid_
+   op_api: False
  - hardsigmoid_backward
  - func: hardswish
    op_api: True
@@ -549,29 +577,39 @@ supported:
    op_api: True
  - func: hardswish_backward
    op_api: True
- - hardtanh
+ - func: hardtanh
+   op_api: False
  - hardtanh.out
- - hardtanh_
- - hardtanh_backward
+ - func: hardtanh_
+   op_api: False
+ - func: hardtanh_backward
+   op_api: False
  - hardtanh_backward.grad_input
- - histc
- - histc.out
+ - func: histc
+   op_api: False
+ - func: histc.out
+   op_api: False
  - im2col
  - im2col.out
- - im2col_backward
- - im2col_backward.grad_input
+ - func: im2col_backward
+   op_api: False
+ - func: im2col_backward.grad_input
+   op_api: False
  - image_normalize
  - image_normalize_
  - img_to_tensor
  - func: index.Tensor
    op_api: False
- - index_add
+ - func: index_add
+   op_api: False
  - index_add.dimname
- - index_add.out
+ - func: index_add.out
+   op_api: False
  - index_fill.int_Scalar
  - index_fill.int_Tensor
  - index_fill_.int_Scalar
- - index_fill_.int_Tensor
+ - func: index_fill_.int_Tensor
+   op_api: False
  - func: index_select
    op_api: True
  - func: index_put
@@ -589,7 +627,8 @@ supported:
  - isfinite
  - isnan
  - kl_div
- - kl_div_backward
+ - func: kl_div_backward
+   op_api: False
  - kthvalue
  - kthvalue.dimname
  - kthvalue.dimname_out
@@ -598,10 +637,14 @@ supported:
  - l1_loss.out
  - l1_loss_backward
  - l1_loss_backward.grad_input
- - le.Scalar
- - le.Scalar_out
- - le.Tensor
- - le.Tensor_out
+ - func: le.Scalar
+   op_api: False
+ - func: le.Scalar_out
+   op_api: False
+ - func: le.Tensor
+   op_api: False
+ - func: le.Tensor_out
+   op_api: False
  - le_.Scalar
  - le_.Tensor
  - func: leaky_relu
@@ -611,23 +654,30 @@ supported:
  - leaky_relu_
  - func: leaky_relu_backward
    op_api: False
+ - func: leaky_relu_backward.grad_input
+   op_api: False
  - lerp.Scalar
  - lerp.Scalar_out
  - lerp.Tensor
  - lerp.Tensor_out
  - lerp_.Scalar
  - lerp_.Tensor
- - linalg_cross
- - linalg_cross.out
+ - func: linalg_cross
+   op_api: False
+ - func: linalg_cross.out
+   op_api: False
  - linspace
  - linspace.out
  - func: log
    op_api: True
  - func: log.out
    op_api: True
- - log10
- - log10.out
- - log10_
+ - func: log10
+   op_api: False
+ - func: log10.out
+   op_api: False
+ - func: log10_
+   op_api: False
  - log1p
  - log1p.out
  - log1p_
@@ -671,26 +721,38 @@ supported:
  - lstm.data
  - lstm.input
  - lstm_cell
- - lt.Scalar
- - lt.Scalar_out
+ - func: lt.Scalar
+   op_api: False
+ - func: lt.Scalar_out
+   op_api: False
  - func: lt.Tensor
    op_api: True
  - func: lt.Tensor_out
    op_api: True
- - lt_.Scalar
- - lt_.Tensor
+ - func: lt_.Scalar
+   op_api: False
+ - func: lt_.Tensor
+   op_api: False
  - func: masked_fill_.Scalar
    op_api: True
  - func: masked_fill_.Tensor
    op_api: True
- - masked_scatter_
- - masked_select
- - masked_select.out
- - matmul
- - matmul.out
- - max
- - max.dim
- - max.dim_max
+ - func: matmul
+   op_api: False
+ - func: matmul.out
+   op_api: False
+ - func: masked_scatter_
+   op_api: False
+ - func: masked_select
+   op_api: False
+ - func: masked_select.out
+   op_api: False
+ - func: max
+   op_api: False
+ - func: max.dim
+   op_api: False
+ - func: max.dim_max
+   op_api: False
  - max.names_dim
  - max.names_dim_max
  - max.out
@@ -703,8 +765,10 @@ supported:
  - max_pool3d_with_indices.out
  - max_pool3d_with_indices_backward
  - max_pool3d_with_indices_backward.grad_input
- - max_unpool2d
- - max_unpool2d.out
+ - func: max_unpool2d
+   op_api: False
+ - func: max_unpool2d.out
+   op_api: False
  - func: max_unpool2d_backward
    op_api: False
  - func: max_unpool2d_backward.grad_input
@@ -729,9 +793,12 @@ supported:
  - median.dim_values
  - median.names_dim
  - median.names_dim_values
- - min
- - min.dim
- - min.dim_min
+ - func: min
+   op_api: False
+ - func: min.dim
+   op_api: False
+ - func: min.dim_min
+   op_api: False
  - min.names_dim
  - min.names_dim_min
  - min.out
@@ -769,8 +836,10 @@ supported:
  - multilabel_margin_loss.out
  - multilabel_margin_loss_forward
  - multilabel_margin_loss_forward.output
- - multinomial
- - multinomial.out
+ - func: multinomial
+   op_api: False
+ - func: multinomial.out
+   op_api: False
  - mv
  - mv.out
  - func: native_batch_norm
@@ -822,14 +891,17 @@ supported:
    op_api: True
  - func: nll_loss_forward.output
    op_api: True
- - nonzero
- - nonzero.out
+ - func: nonzero
+   op_api: False
+ - func: nonzero.out
+   op_api: False
  - norm.Scalar
  - norm.ScalarOpt_dim
  - norm.ScalarOpt_dim_dtype
  - norm.ScalarOpt_dtype
  - norm.dtype_out
- - norm.out
+ - func: norm.out
+   op_api: False
  - normal.Tensor_Tensor
  - normal.Tensor_Tensor_out
  - normal.Tensor_float
@@ -852,8 +924,10 @@ supported:
  - func: ones_like
    op_api: False
  - pdist
- - pow.Scalar
- - pow.Scalar_out
+ - func: pow.Scalar
+   op_api: False
+ - func: pow.Scalar_out
+   op_api: False
  - func: pow.Tensor_Scalar
    op_api: True
  - func: pow.Tensor_Scalar_out
@@ -875,7 +949,8 @@ supported:
    op_api: False
  - func: prod.int_out
    op_api: False
- - put_
+ - func: put_
+   op_api: False
  - qr
  - qr.Q
  - quantize_per_channel
@@ -895,7 +970,8 @@ supported:
  - func: randperm.out
    op_api: True
  - range
- - range.out
+ - func: range.out
+   op_api: False
  - range.step
  - func: reciprocal
    op_api: False
@@ -931,8 +1007,10 @@ supported:
  - renorm.out
  - renorm_
  - repeat
- - repeat_interleave.self_Tensor
- - repeat_interleave.self_int
+ - func: repeat_interleave.self_Tensor
+   op_api: False
+ - func: repeat_interleave.self_int
+   op_api: False
  - replication_pad1d
  - replication_pad1d.out
  - replication_pad1d_backward
@@ -961,6 +1039,7 @@ supported:
  - func: rrelu_with_noise_
    op_api: True
  - rrelu_with_noise_backward
+ - square.out
  - rsqrt
  - rsqrt.out
  - rsqrt_
@@ -981,9 +1060,12 @@ supported:
    op_api: True
  - func: scatter_add_
    op_api: True
- - searchsorted.Scalar
- - searchsorted.Tensor
- - searchsorted.Tensor_out
+ - func: searchsorted.Scalar
+   op_api: False
+ - func: searchsorted.Tensor
+   op_api: False
+ - func: searchsorted.Tensor_out
+   op_api: False
  - set_
  - set_.source_Storage
  - set_.source_Storage_storage_offset
@@ -1027,10 +1109,14 @@ supported:
  - slow_conv_transpose2d
  - slow_conv_transpose2d.out
  - slow_conv_transpose2d_backward
- - smooth_l1_loss
- - smooth_l1_loss.out
- - smooth_l1_loss_backward
- - smooth_l1_loss_backward.grad_input
+ - func: smooth_l1_loss
+   op_api: False
+ - func: smooth_l1_loss.out
+   op_api: False
+ - func: smooth_l1_loss_backward
+   op_api: False
+ - func: smooth_l1_loss_backward.grad_input
+   op_api: False
  - soft_margin_loss
  - soft_margin_loss.out
  - soft_margin_loss_backward
@@ -1070,12 +1156,18 @@ supported:
    op_api: True
  - func: stack.out
    op_api: True
- - std.correction
- - std.correction_out
- - std.correction_names
- - std.correction_names_out
- - std.names_out
- - std.out
+ - func: std.correction
+   op_api: False
+ - func: std.correction_out
+   op_api: False
+ - func: std.correction_names
+   op_api: False
+ - func: std.correction_names_out
+   op_api: False
+ - func: std.names_out
+   op_api: False
+ - func: std.out
+   op_api: False
  - std_mean.correction
  - std_mean.correction_names
  - func: sub.Scalar
@@ -1087,27 +1179,35 @@ supported:
  - sub_.Scalar
  - sub_.Tensor
  - func: sum
-   op_api: False
+   op_api: True
  - func: sum.DimnameList_out
-   op_api: False
+   op_api: True
  - func: sum.IntList_out
-   op_api: False
+   op_api: True
  - func: sum.dim_DimnameList
-   op_api: False
+   op_api: True
  - func: sum.dim_IntList
-   op_api: False
+   op_api: True
  - func: take
    op_api: False
  - func: take.out
    op_api: False
- - tan
- - tan.out
- - tan_
- - tanh
- - tanh.out
- - tanh_
- - tanh_backward
- - tanh_backward.grad_input
+ - func: tanh
+   op_api: False
+ - func: tanh.out
+   op_api: False
+ - func: tanh_
+   op_api: False
+ - func: tan
+   op_api: False
+ - func: tan.out
+   op_api: False
+ - func: tan_
+   op_api: False
+ - func: tanh_backward
+   op_api: False
+ - func: tanh_backward.grad_input
+   op_api: False
  - func: threshold
    op_api: False
  - func: threshold.out
@@ -1122,9 +1222,9 @@ supported:
  - to.dtype_layout
  - to.other
  - func: topk
-   op_api: False
+   op_api: True
  - func: topk.values
-   op_api: False
+   op_api: True
  - triangular_solve.X
  - func: tril
    op_api: True
@@ -1163,7 +1263,8 @@ supported:
    op_api: True
  - func: upsample_bilinear2d.out
    op_api: True
- - upsample_bilinear2d.vec
+ - func: upsample_bilinear2d.vec
+   op_api: True
  - upsample_bilinear2d_backward
  - upsample_bilinear2d_backward.grad_input
  - upsample_bilinear2d_backward.vec
@@ -1172,15 +1273,21 @@ supported:
  - upsample_linear1d.vec
  - upsample_linear1d_backward
  - upsample_linear1d_backward.vec
- - upsample_nearest1d
- - upsample_nearest1d.out
- - upsample_nearest1d.vec
+ - func: upsample_nearest1d
+   op_api: False
+ - func: upsample_nearest1d.out
+   op_api: False
+ - func: upsample_nearest1d.vec
+   op_api: False
  - upsample_nearest1d_backward
  - upsample_nearest1d_backward.grad_input
  - upsample_nearest1d_backward.vec
- - upsample_nearest2d
- - upsample_nearest2d.out
- - upsample_nearest2d.vec
+ - func: upsample_nearest2d
+   op_api: False
+ - func: upsample_nearest2d.out
+   op_api: False
+ - func: upsample_nearest2d.vec
+   op_api: False
  - upsample_nearest2d_backward
  - upsample_nearest2d_backward.grad_input
  - upsample_nearest2d_backward.vec
@@ -1205,6 +1312,8 @@ supported:
  - var_mean.correction
  - var_mean.correction_names
  - view
+ - view_as_complex
+ - view_as_real
  - where
  - func: where.self
    op_api: False
@@ -1219,11 +1328,11 @@ supported:
  - func: zero_
    op_api: True
  - func: zeros
-   op_api: False
+   op_api: True
  - func: zeros.names
-   op_api: False
+   op_api: True
  - func: zeros.out
-   op_api: False
+   op_api: True
  - zeros_like
 
 autograd:
@@ -1415,8 +1524,6 @@ tocpu:
   - unique_dim
   - unique_dim_consecutive
   - vdot
-  - view_as_complex
-  - view_as_real
   - sinc.out
   - gcd.out
   - lcm.out
@@ -1544,6 +1651,7 @@ unsupported:
   - special_zeta.other_scalar_out
 
 custom:
+  - func: _npu_storage_resize(Tensor self, int size) -> Tensor
   - func: npu_change_data_ptr(Tensor dst, Tensor src, int index) -> int
   - func: npu_transpose(Tensor self, int[] perm, bool require_contiguous=True) -> Tensor
   - func: npu_transpose.out(Tensor self, int[] perm, bool require_contiguous=True, *, Tensor(a!) out) -> Tensor(a!)

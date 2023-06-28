@@ -15,7 +15,6 @@
 
 import os
 import re
-import gc
 import sys
 import builtins
 import inspect
@@ -68,6 +67,7 @@ from torch_npu.utils import apply_module_patch, add_tensor_methods, add_torch_fu
     add_fx_methods, add_checkpoint_methods
 from torch_npu.distributed.hccl_dtype_wraper import wrap_dtype_for_hccl
 from torch_npu.npu.amp.autocast_mode import apply_autocast_patch
+from torch_npu.distributed import fsdp_patches
 
 from .version import __version__ as __version__
 
@@ -105,22 +105,26 @@ def cann_package_check():
         # check whether environment variables are correctly configured
         if "ASCEND_OPP_PATH" not in os.environ:
             raise Exception(f"ASCEND_OPP_PATH environment variable is not set. " \
-                            "Please run 'source set_env.sh' in the CANN installation path.")
+                            "Please check whether the opp package has been installed. If exist, please run "\
+                            "'source set_env.sh' in the CANN installation path.")
 
         ascend_opp_path = os.environ["ASCEND_OPP_PATH"]
         if not os.path.exists(ascend_opp_path):
             raise Exception(f"ASCEND_OPP_PATH : {ascend_opp_path} does not exist. " \
-                            "Please run 'source set_env.sh' in the CANN installation path.")
+                            "Please check whether the opp package has been installed. If exist, please run "\
+                            "'source set_env.sh' in the CANN installation path.")
 
         ascend_runtime_path = os.path.join(ascend_home_path, "runtime")
         if not os.path.exists(ascend_runtime_path):
-            raise Exception(f"{ascend_runtime_path} does not exist. " \
-                            "Please run 'source set_env.sh' in the CANN installation path.")
+            raise Exception(f"ASCEND_RUNTIME_PATH : {ascend_runtime_path} does not exist. " \
+                            "Please check whether the runtime package has been installed. If exist, please run "\
+                            "'source set_env.sh' in the CANN installation path.")
 
         ascend_compiler_path = os.path.join(ascend_home_path, "compiler")
         if not os.path.exists(ascend_compiler_path):
-            raise Exception(f"{ascend_compiler_path} does not exist. " \
-                            "Please run 'source set_env.sh' in the CANN installation path.")
+            raise Exception(f"ASCEND_COMPILER_PATH : {ascend_compiler_path} does not exist. " \
+                            "Please check whether the compiler package has been installed. If exist, please run "\
+                            "'source set_env.sh' in the CANN installation path.")
 
         # get the cann version
         cann_version = get_cann_version(ascend_home_path)
@@ -211,6 +215,7 @@ all_monkey_patches = [
 ]
 
 all_monkey_patches += serialization_patches
+all_monkey_patches += fsdp_patches
 
 
 def _apply_patches(monkey_patches):
@@ -266,7 +271,6 @@ torch_npu._C._initExtension()
 
 # NPU exit, need to synchronize devices
 def _npu_shutdown():
-    gc.collect()
     torch_npu._C._npu_shutdown()
 
 
