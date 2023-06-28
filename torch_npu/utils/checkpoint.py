@@ -14,11 +14,13 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import torch
-import torch_npu
 import warnings
 from typing import Any, Iterable, List, Tuple, Union
+
+import torch
 import torch.utils.checkpoint
+
+import torch_npu
 
 CKPT_INIT_FLAG = False
 CKPT_OVERFLOW_FLAG = False
@@ -135,7 +137,8 @@ class CheckpointFunction(torch.autograd.Function):
             inputs[idx] = tensors[i]
 
         global FLAG_SUPPORT_INF_NAN
-        FLAG_SUPPORT_INF_NAN = hasattr(torch_npu.npu.utils, 'is_support_inf_nan') and torch_npu.npu.utils.is_support_inf_nan()
+        FLAG_SUPPORT_INF_NAN = hasattr(torch_npu.npu.utils, 'is_support_inf_nan') \
+            and torch_npu.npu.utils.is_support_inf_nan()
         if not FLAG_SUPPORT_INF_NAN:
             global CKPT_INIT_FLAG, CKPT_OVERFLOW_FLAG, CKPT_CONST_VAR
             if not CKPT_INIT_FLAG:
