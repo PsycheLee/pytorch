@@ -38,7 +38,7 @@ do {                                                      \
     static c10_npu::acl::AclErrorCode err_map;                         \
     if ((Error) != ACL_ERROR_NONE) {                                   \
       if ((Error) == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) {               \
-        ASCEND_LOGW("Feature is not supportted, the possible cause is  \
+        TORCH_WARN("Feature is not supportted, the possible cause is   \
                     that CANN packages do not match.");                \
       } else {                                                         \
         TORCH_CHECK(                                                   \
