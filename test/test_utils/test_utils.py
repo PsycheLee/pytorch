@@ -217,8 +217,8 @@ class TestCheckpoint(TestCase):
     def test_checkpoint_rng_npu(self):
         for _ in range(5):
             inp = torch.randn(20000, device='npu').requires_grad_()
-            phase1 = torch.nn.Dropout()
-            phase2 = torch.nn.Dropout()
+            phase1 = torch.nn.ReLU()
+            phase2 = torch.nn.ReLU()
 
             def run_fn(input_1):
                 return phase2(input_1)
