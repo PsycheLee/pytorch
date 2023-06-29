@@ -16,13 +16,17 @@
 
 #include <torch/csrc/autograd/custom_function.h>
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 
 namespace at_npu {
 namespace native {
 using torch::autograd::AutogradContext;
 using torch::autograd::Function;
+
+at::Tensor format_trans(const at::Tensor &at_tensor) {
+    return at_tensor.defined() ? NPUNativeFunctions::npu_format_cast(at_tensor, ACL_FORMAT_ND) : at_tensor;
+}
 
 class NPUFlashAttentionFunction : public torch::autograd::Function<NPUFlashAttentionFunction> {
 public:
@@ -45,6 +49,15 @@ public:
       attention_score = OpPreparation::ApplyTensor(query_layer);
     }
 
+    at::Tensor format_query = NPUNativeFunctions::npu_format_cast(query_layer, ACL_FORMAT_ND);
+    at::Tensor format_key = NPUNativeFunctions::npu_format_cast(key_layer, ACL_FORMAT_ND);
+    at::Tensor format_value = NPUNativeFunctions::npu_format_cast(value_layer, ACL_FORMAT_ND);
+
+    at::Tensor format_pse = format_trans(pse);
+    at::Tensor format_padding_mask = format_trans(padding_mask);
+    at::Tensor format_atten_mask = format_trans(atten_mask);
+    at::Tensor format_drop_mask = format_trans(drop_mask);
+
     size_t dim = (query_layer.scalar_type() == at::ScalarType::Float) ? 8 : 16;
     at::Tensor softmax_max = OpPreparation::ApplyTensor(query_layer,
         {query_layer.size(0), query_layer.size(1), query_layer.size(2), dim});
@@ -53,16 +66,17 @@ public:
 
     bool is_flash = true;
     at::Tensor softmax_out;
-    EXEC_NPU_CMD(aclnnFlashAttentionScore, query_layer, key_layer, value_layer,
-        pse_opt, drop_mask_opt, padding_mask_opt, atten_mask_opt,
+
+    EXEC_NPU_CMD(aclnnFlashAttentionScore, format_query, format_key, format_value,
+        format_pse, format_drop_mask, format_padding_mask, format_atten_mask,
         query_transpose, key_transpose, value_transpose,
         scale, keep_prob, is_transpose_out, pre_tockens, next_tockens, is_flash,
         softmax_max, softmax_sum, softmax_out, attention_score);
 
     at::AutoNonVariableTypeMode g;
 
-    ctx->save_for_backward({query_layer, key_layer, value_layer, softmax_max, softmax_sum, softmax_out,
-                            pse, drop_mask, padding_mask, atten_mask, attention_score});
+    ctx->save_for_backward({format_query, format_key, format_value, softmax_max, softmax_sum, softmax_out,
+                            format_pse, format_drop_mask, format_padding_mask, format_atten_mask, attention_score});
 
     ctx->saved_data["is_flash"] = is_flash;
     ctx->saved_data["scale"] = scale;
@@ -103,7 +117,7 @@ public:
     auto attention_score = saved[10];
 
     bool dy_transpose = false;
-    return NPUNativeOpApiFunctions::npu_flash_attention_grad(query,
+    return NPUNativeFunctions::npu_flash_attention_grad(query,
         key, value, grad_outputs[0], pse, drop_mask, padding_mask, atten_mask,
         softmax_max, softmax_sum, softmax_out, attention_score, scale,
         keep_prob, query_transpose, key_transpose, value_transpose,
@@ -111,7 +125,72 @@ public:
   }
 };
 
-std::vector<at::Tensor> NPUNativeOpApiFunctions::npu_flash_attention(
+std::vector<at::Tensor> NPUNativeFunctions::npu_flash_attention_grad(
+    const at::Tensor &query,
+    const at::Tensor &key,
+    const at::Tensor &value,
+    const at::Tensor &dy,
+    const c10::optional<at::Tensor> &pse,
+    const c10::optional<at::Tensor> &drop_mask,
+    const c10::optional<at::Tensor> &padding_mask,
+    const c10::optional<at::Tensor> &atten_mask,
+    const c10::optional<at::Tensor> &softmax_max,
+    const c10::optional<at::Tensor> &softmax_sum,
+    const c10::optional<at::Tensor> &softmax_in,
+    const c10::optional<at::Tensor> &attention_in,
+    double scale_value,
+    double keep_prob,
+    bool query_transpose,
+    bool key_transpose,
+    bool value_transpose,
+    bool dy_transpose,
+    bool is_transpose_attention,
+    int64_t pre_tockens,
+    int64_t next_tockens)
+{
+  bool is_flash = true;
+  const at::Tensor &pse_const = pse.value_or(at::Tensor());
+  const at::Tensor &drop_mask_const = drop_mask.value_or(at::Tensor());
+  const at::Tensor &padding_mask_const = padding_mask.value_or(at::Tensor());
+  const at::Tensor &atten_mask_const = atten_mask.value_or(at::Tensor());
+  const at::Tensor &softmax_max_const = softmax_max.value_or(at::Tensor());
+  const at::Tensor &softmax_sum_const = softmax_sum.value_or(at::Tensor());
+  const at::Tensor &softmax_const = softmax_in.value_or(at::Tensor());
+  const at::Tensor &attention_const = attention_in.value_or(at::Tensor());
+
+  at::Tensor format_query = NPUNativeFunctions::npu_format_cast(query, ACL_FORMAT_ND);
+  at::Tensor format_key = NPUNativeFunctions::npu_format_cast(key, ACL_FORMAT_ND);
+  at::Tensor format_value = NPUNativeFunctions::npu_format_cast(value, ACL_FORMAT_ND);
+  at::Tensor format_dy = NPUNativeFunctions::npu_format_cast(dy, ACL_FORMAT_ND);
+
+  at::Tensor format_pse = format_trans(pse_const);
+  at::Tensor format_drop_mask = format_trans(drop_mask_const);
+  at::Tensor format_padding_mask = format_trans(padding_mask_const);
+  at::Tensor format_atten_mask = format_trans(atten_mask_const);
+  at::Tensor format_softmax_max = format_trans(softmax_max_const);
+  at::Tensor format_softmax_sum = format_trans(softmax_sum_const);
+  at::Tensor format_softmax = format_trans(softmax_const);
+  at::Tensor format_attention = format_trans(attention_const);
+
+  at::Tensor dq, dk, dv;
+  dq = OpPreparation::ApplyTensor(format_query);
+  dk = OpPreparation::ApplyTensor(format_key);
+  dv = OpPreparation::ApplyTensor(format_value);
+
+  EXEC_NPU_CMD(
+      aclnnFlashAttentionScoreGrad, format_query, format_key, format_value, format_dy,
+      format_pse, format_drop_mask, format_padding_mask, format_atten_mask,
+      format_softmax_max, format_softmax_sum, format_softmax, format_attention, scale_value, keep_prob, query_transpose,
+      key_transpose, value_transpose, dy_transpose, is_transpose_attention, pre_tockens, next_tockens,
+      is_flash, dq, dk, dv);
+
+  return {dq, dk, dv,
+          at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(),
+          at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(),
+          at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor()};
+}
+
+std::vector<at::Tensor> NPUNativeFunctions::npu_flash_attention(
     const at::Tensor &query_layer, const at::Tensor &key_layer,
     const at::Tensor &value_layer, const c10::optional<at::Tensor> &pse,
     const c10::optional<at::Tensor> &drop_mask, const c10::optional<at::Tensor> &padding_mask,
