@@ -58,7 +58,7 @@ supported:
  - _embedding_bag_forward_only
  - _index_copy_
  - func: _index_put_impl_
-   op_api: False
+   op_api: True
  - _linalg_svd.U
  - _local_scalar_dense
  - func: _log_softmax
@@ -301,9 +301,9 @@ supported:
  - blackman_window
  - blackman_window.periodic
  - func: bmm
-   op_api: False
+   op_api: True
  - func: bmm.out
-   op_api: False
+   op_api: True
  - func: cat
    op_api: True
  - func: cat.names
@@ -476,8 +476,10 @@ supported:
  - expm1_
  - eye
  - eye.m
- - eye.m_out
- - eye.out
+ - func: eye.m_out
+   op_api: False
+ - func: eye.out
+   op_api: False
  - func: fill_.Tensor
    op_api: True
  - func: fill_.Scalar
@@ -599,7 +601,7 @@ supported:
  - image_normalize_
  - img_to_tensor
  - func: index.Tensor
-   op_api: False
+   op_api: True
  - func: index_add
    op_api: False
  - index_add.dimname
@@ -613,9 +615,9 @@ supported:
  - func: index_select
    op_api: True
  - func: index_put
-   op_api: False
+   op_api: True
  - func: index_put_
-   op_api: False
+   op_api: True
  - index_select.dimname
  - index_select.dimname_out
  - func: index_select.out
@@ -629,10 +631,14 @@ supported:
  - kl_div
  - func: kl_div_backward
    op_api: False
- - kthvalue
- - kthvalue.dimname
- - kthvalue.dimname_out
- - kthvalue.values
+ - func: kthvalue
+   op_api: False
+ - func: kthvalue.dimname
+   op_api: False
+ - func: kthvalue.dimname_out
+   op_api: False
+ - func: kthvalue.values
+   op_api: False
  - l1_loss
  - l1_loss.out
  - l1_loss_backward
@@ -788,9 +794,11 @@ supported:
  - mean.names_out
  - func: mean.out
    op_api: True
- - median
+ - func: median
+   op_api: False
  - median.dim
- - median.dim_values
+ - func: median.dim_values
+   op_api: False
  - median.names_dim
  - median.names_dim_values
  - func: min
@@ -1007,6 +1015,8 @@ supported:
  - renorm.out
  - renorm_
  - repeat
+ - func: repeat_interleave.Tensor
+   op_api: False
  - func: repeat_interleave.self_Tensor
    op_api: False
  - func: repeat_interleave.self_int
@@ -1133,17 +1143,17 @@ supported:
  - softshrink_backward
  - softshrink_backward.grad_input
  - func: sort
-   op_api: False
+   op_api: True
  - func: sort.stable
-   op_api: False
+   op_api: True
  - func: sort.dimname
-   op_api: False
+   op_api: True
  - func: sort.dimname_values
-   op_api: False
+   op_api: True
  - func: sort.values
-   op_api: False
+   op_api: True
  - func: sort.values_stable
-   op_api: False
+   op_api: True
  - func: sqrt
    op_api: True
  - func: sqrt.out
@@ -1245,6 +1255,8 @@ supported:
  - true_divide.out
  - true_divide_.Scalar
  - true_divide_.Tensor
+ - func: trace
+   op_api: False
  - trunc
  - trunc.out
  - trunc_
@@ -1510,13 +1522,11 @@ tocpu:
   - polar.out
   - replication_pad3d_backward.grad_input
   - replication_pad3d_backward
-  - repeat_interleave.Tensor
   - slow_conv_dilated3d
   - slow_conv_transpose3d.out
   - slow_conv_transpose3d
   - sspaddmm.out
   - tensordot.out
-  - trace
   - to_sparse.sparse_dim
   - to_sparse
   - to_mkldnn

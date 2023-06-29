@@ -138,6 +138,17 @@ tuple<c10::IntArrayRef, c10::IntArrayRef, c10::SmallVector<int64_t, SIZE>> conv_
     c10::IntArrayRef dilation,
     int64_t groups);
 
+c10::SmallVector<int64_t, SIZE> conv_npu_output_size(
+    const at::Tensor &input,
+    const at::Tensor &weight,
+    const c10::optional<at::Tensor> &bias,
+    c10::IntArrayRef padding,
+    c10::IntArrayRef output_padding,
+    c10::IntArrayRef stride,
+    c10::IntArrayRef dilation,
+    int64_t groups,
+    bool transposed);
+
 c10::SmallVector<int64_t, SIZE> conv1d_npu_output_size(
     const at::Tensor &input,
     const at::Tensor &weight,
@@ -232,6 +243,11 @@ tuple<c10::IntArrayRef, c10::IntArrayRef, c10::IntArrayRef> layer_norm_backward_
     int64_t M,
     int64_t N);
 
+c10::SmallVector<int64_t, SIZE> kthvalue_npu_output_size(
+    const at::Tensor& self,
+    int64_t dim,
+    bool keepdim);
+
 c10::SmallVector<int64_t, SIZE> lstm_npu_output_size(
     const at::Tensor& input,
     const at::Tensor& weight,
@@ -311,6 +327,9 @@ c10::SmallVector<int64_t, SIZE> repeat_interleave_npu_output_size_opapi(
     const at::Tensor& self,
     const at::Tensor& repeats,
     c10::optional<int64_t> dim);
+
+c10::SmallVector<int64_t, SIZE> repeat_interleave_tensor_npu_output_size(
+    const at::Tensor& repeats);
 
 c10::SmallVector<int64_t, SIZE> replication_pad2d_npu_output_size(const at::Tensor& self,c10::IntArrayRef padding);
 
