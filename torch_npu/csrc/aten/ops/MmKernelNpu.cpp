@@ -126,6 +126,10 @@ bool mm_check_nd_to_nz_on_the_fly(const at::Tensor &self, const at::Tensor &mat2
       bool((self_inner_axis * data_type) & 0x1F)) {
     return false;
   }
+  if (mat2_outer_axis > kInnerAxisMaxLimit && mat2_inner_axis * data_type < kInnerAxisMinBytes &&
+      bool((mat2_inner_axis * data_type) & 0x1F)) {
+    return false;
+  }
   return !(self_inner_axis > kInnerAxisMaxLimit && self_outer_axis > kInnerAxisMaxLimit ||
            mat2_inner_axis > kInnerAxisMaxLimit && mat2_outer_axis > kInnerAxisMaxLimit);
 }
