@@ -55,7 +55,6 @@ bool is_transpose_last_two_dims_flex(const at::Tensor &tensor) {
   }
 }
 
-
 // Pick out strict-transpose tensors from flex-transpose tensors.
 bool is_transpose_last_two_dims_strict(const at::Tensor &tensor,
                                        bool is_transpose_flex) {
@@ -80,72 +79,87 @@ void set_transposed_npu_desc(at::Tensor &tensor) {
                              temp_transpose_Tensor.strides());
 }
 
+void mm_insert_input_transpose(at::Tensor &tensor, bool &is_tensor_trans_flex, bool &is_tensor_trans_strict) {
+  tensor = is_tensor_trans_flex ? tensor.clone() : tensor.transpose(-1, -2).clone();
+  is_tensor_trans_flex = !is_tensor_trans_flex;
+  is_tensor_trans_strict = !is_tensor_trans_strict;
+}
+
+void mm_set_format_contiguous(at::Tensor &tensor, bool &is_tensor_trans_flex, bool &is_tensor_trans_strict) {
+  if (is_tensor_trans_flex) {
+    if (!is_tensor_trans_strict) {
+      // Matmul cannot directly deal with view+transposed tensor with NZ format,
+      // so Transdata is necessary
+      tensor = OpPreparation::CastBackToOriFormat(tensor);
+      // Storage desc of view-transpose tensors should be refreshed to be
+      // matched.
+      set_transposed_npu_desc(tensor);
+    }
+  } else {
+    tensor = NpuUtils::format_contiguous(tensor);
+  }
+}
+
 at::Tensor &NPUNativeFunctions::mm_out(const at::Tensor &self,
                                        const at::Tensor &mat2,
                                        at::Tensor &result) {
   if (self.numel() == 0 || mat2.numel() == 0) {
     return result.zero_();
   }
-
-  at::Tensor contiguousResult =
+  at::Tensor contiguous_result =
       result.is_contiguous() ? result : result.contiguous();
 
   const auto &self_desc = torch_npu::NPUBridge::GetNpuStorageImplDesc(self);
   const auto &mat2_desc = torch_npu::NPUBridge::GetNpuStorageImplDesc(mat2);
-  bool isSelfT_flex = is_transpose_last_two_dims_flex(self);
-  bool isMat2T_flex = is_transpose_last_two_dims_flex(mat2);
-  bool isSelfT_strict = is_transpose_last_two_dims_strict(self, isSelfT_flex);
-  bool isMat2T_strict = is_transpose_last_two_dims_strict(mat2, isMat2T_flex);
-  at::Tensor contiguousSelf = self;
-  at::Tensor contiguousMat2 = mat2;
+  bool is_self_trans_flex = is_transpose_last_two_dims_flex(self);
+  bool is_mat2_trans_flex = is_transpose_last_two_dims_flex(mat2);
+  bool is_self_trans_strict = is_transpose_last_two_dims_strict(self, is_self_trans_flex);
+  bool is_mat2_trans_strict = is_transpose_last_two_dims_strict(mat2, is_mat2_trans_flex);
 
-  if (isSelfT_flex) {
-    if (!isSelfT_strict) {
-      // Matmul cannot directly deal with view+transposed tensor with NZ format,
-      // so Transdata is necessary
-      contiguousSelf = OpPreparation::CastBackToOriFormat(self);
-      // Storage desc of view-transpose tensors should be refreshed to be
-      // matched.
-      set_transposed_npu_desc(contiguousSelf);
-    }
-  } else {
-    contiguousSelf = NpuUtils::format_contiguous(self);
+  at::Tensor contiguous_self = self;
+  at::Tensor contiguous_mat2 = mat2;
+  bool is_transpose_self = CalcuOpUtil::IsTransposeInnerAxis(contiguous_self);
+  bool is_transpose_mat2 = CalcuOpUtil::IsTransposeInnerAxis(contiguous_mat2);
+  if (is_transpose_self && is_transpose_mat2 &&
+      !CalcuOpUtil::IsTransposeBothInnerAxis(contiguous_self, contiguous_mat2)) {
+    is_transpose_self = !is_transpose_self;
+    is_transpose_mat2 = !is_transpose_mat2;
+  }
+  is_transpose_self = is_transpose_self || (self.size(-1) == 16384 && self.size(-2) == 3416);
+  if (is_transpose_self) {
+    mm_insert_input_transpose(contiguous_self, is_self_trans_flex, is_self_trans_strict);
+  }
+  if (is_transpose_mat2) {
+    mm_insert_input_transpose(contiguous_mat2, is_mat2_trans_flex, is_mat2_trans_strict);
+  }
+  if (!is_transpose_self && !is_transpose_mat2) {
+    CalcuOpUtil::InsertInputPad(contiguous_self, contiguous_mat2);
   }
 
-  if (isMat2T_flex) {
-    if (!isMat2T_strict) {
-      // Matmul cannot directly deal with view+transposed tensor with NZ format,
-      // so Transdata is necessary
-      contiguousMat2 = OpPreparation::CastBackToOriFormat(mat2);
-      // Storage desc of view-transpose tensors should be refreshed to be
-      // matched.
-      set_transposed_npu_desc(contiguousMat2);
-    }
-  } else {
-    contiguousMat2 = NpuUtils::format_contiguous(mat2);
-  }
+  mm_set_format_contiguous(contiguous_self, is_self_trans_flex, is_self_trans_strict);
+  mm_set_format_contiguous(contiguous_mat2, is_mat2_trans_flex, is_mat2_trans_strict);
 
   // executing the NPU operator
   OpCommand cmd;
   cmd.Name("MatMul")
-      .InputWithoutContiguous(contiguousSelf)
-      .InputWithoutContiguous(contiguousMat2)
-      .Output(contiguousResult)
-      .Attr("transpose_x1", isSelfT_flex)
-      .Attr("transpose_x2", isMat2T_flex)
+      .InputWithoutContiguous(contiguous_self)
+      .InputWithoutContiguous(contiguous_mat2)
+      .Output(contiguous_result)
+      .Attr("transpose_x1", is_self_trans_flex)
+      .Attr("transpose_x2", is_mat2_trans_flex)
       .Run();
 
   // Recover storage desc of view-transpose tensors, i.e. the inverse process of
   // set_transposed_npu_desc
-  if (isSelfT_flex && (!isSelfT_strict)) {
+  if (is_self_trans_flex && (!is_self_trans_strict)) {
     torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_ = self_desc;
   }
-  if (isMat2T_flex && (!isMat2T_strict)) {
+  if (is_mat2_trans_flex && (!is_mat2_trans_strict)) {
     torch_npu::NPUBridge::GetNpuStorageImpl(mat2)->npu_desc_ = mat2_desc;
   }
 
   if (!result.is_contiguous()) {
-    result.copy_(contiguousResult);
+    result.copy_(contiguous_result);
   }
   return result;
 }
@@ -154,7 +168,7 @@ at::Tensor NPUNativeFunctions::mm(const at::Tensor &self,
                                   const at::Tensor &mat2) {
   const static int SPLIT_K_MULTI = 8;
   // calculate the output size
-  auto outputSize = {self.size(0), mat2.size(1)};
+  auto output_size = {self.size(0), mat2.size(1)};
   auto k_dim = self.size(1);
   // construct the output tensor of the NPU
   at::Tensor result;
@@ -169,10 +183,8 @@ at::Tensor NPUNativeFunctions::mm(const at::Tensor &self,
   if ((self.scalar_type() == at::ScalarType::Half)) {
     // check is 16-algined with high-performance
     auto isAligin = [&]() {
-      return (!(static_cast<uint64_t>(self.size(0)) & 0x0000000F)) &&
-             (!(static_cast<uint64_t>(self.size(1)) & 0x0000000F)) &&
-             (!(static_cast<uint64_t>(mat2.size(0)) & 0x0000000F)) &&
-             (!(static_cast<uint64_t>(mat2.size(1)) & 0x0000000F));
+      return (!(static_cast<uint64_t>(self.size(0)) & 0xF)) && (!(static_cast<uint64_t>(self.size(1)) & 0xF)) &&
+             (!(static_cast<uint64_t>(mat2.size(0)) & 0xF)) && (!(static_cast<uint64_t>(mat2.size(1)) & 0xF));
     };
     // There is a data trampling problem in non-aligned scenes. For the time
     // being, only aligned scenes are supported.
@@ -181,22 +193,22 @@ at::Tensor NPUNativeFunctions::mm(const at::Tensor &self,
         && mm_bmm_nd && ((is_support_nd_out && CalcuOpUtil::IsNdToNzOnTheFly(self, mat2)) ||
         (!is_support_nd_out && isAligin()))) {
       if (split_k) {
-        result = OpPreparation::ApplyTensorWithFormat(outputSize, self.options().dtype(at::ScalarType::Float),
+        result = OpPreparation::ApplyTensorWithFormat(output_size, self.options().dtype(at::ScalarType::Float),
                                                       ACL_FORMAT_ND);
       } else {
-        result = OpPreparation::ApplyTensorWithFormat(outputSize, self.options(), ACL_FORMAT_ND);
+        result = OpPreparation::ApplyTensorWithFormat(output_size, self.options(), ACL_FORMAT_ND);
       }
     } else {
       need_nd_out = mm_bmm_nd;
       if (split_k) {
-        result = OpPreparation::ApplyTensorWithFormat(outputSize, self.options().dtype(at::ScalarType::Float),
+        result = OpPreparation::ApplyTensorWithFormat(output_size, self.options().dtype(at::ScalarType::Float),
                                                       ACL_FORMAT_FRACTAL_NZ, true);
       } else {
-        result = OpPreparation::ApplyTensorWithFormat(outputSize, self.options(), ACL_FORMAT_FRACTAL_NZ, true);
+        result = OpPreparation::ApplyTensorWithFormat(output_size, self.options(), ACL_FORMAT_FRACTAL_NZ, true);
       }
     }
   } else {
-    result = OpPreparation::ApplyTensorWithFormat(outputSize, self.options(), ACL_FORMAT_ND);
+    result = OpPreparation::ApplyTensorWithFormat(output_size, self.options(), ACL_FORMAT_ND);
   }
   // calculate the output result of the NPU
   NPUNativeFunctions::mm_out(self, mat2, result);
