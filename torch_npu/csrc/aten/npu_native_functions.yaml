@@ -458,6 +458,9 @@ supported:
   - index_put_
   - index_put
   - _index_put_impl_
+  - _linalg_svd
+  - _linalg_svd.out
+  - _linalg_svd.U
   - instance_norm
   - inverse
   - inverse.out
