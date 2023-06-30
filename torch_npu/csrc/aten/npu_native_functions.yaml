@@ -1106,7 +1106,10 @@ supported:
  - sinh
  - sinh.out
  - sinh_
- - slogdet
+ - func: linalg_slogdet
+   op_api: True
+ - func: linalg_slogdet.out
+   op_api: True
  - slow_conv3d
  - slow_conv3d.out
  - slow_conv3d_forward
@@ -1492,8 +1495,6 @@ tocpu:
   - is_set_to
   - linalg_vector_norm
   - linalg_vector_norm.out
-  - linalg_slogdet
-  - linalg_slogdet.out
   - logical_xor.out
   - log_normal_
   - logit
