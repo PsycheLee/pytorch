@@ -830,6 +830,8 @@ supported:
  - tanh_
  - tanh_backward
  - tanh_backward.grad_input
+ - tensordot
+ - tensordot.out
  - threshold
  - threshold.out
  - threshold_
@@ -1070,7 +1072,6 @@ tocpu:
   - slow_conv_transpose3d.out
   - slow_conv_transpose3d
   - sspaddmm.out
-  - tensordot.out
   - trace
   - to_sparse.sparse_dim
   - to_sparse
