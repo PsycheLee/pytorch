@@ -59,6 +59,7 @@ supported:
  - _index_copy_
  - func: _index_put_impl_
    op_api: True
+ - _linalg_svd
  - _linalg_svd.U
  - _local_scalar_dense
  - func: _log_softmax
