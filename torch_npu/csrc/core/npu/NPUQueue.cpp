@@ -267,7 +267,7 @@ bool Repository::ReadQueue() {
     }
     ReleaseResource();
     ThreadErrorFlagDL=1;
-	return false;
+    return false;
   }
 
   manager().Release(datas, read_idx.idx, releaseQueue);
