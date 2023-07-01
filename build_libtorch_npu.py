@@ -28,7 +28,7 @@ from distutils.version import LooseVersion
 from distutils import file_util
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-
+PY_VERSION = ".".join(platform.python_version().split(".")[:2])
 
 def which(thefile):
     path = os.environ.get("PATH", os.defpath).split(os.pathsep)
@@ -86,8 +86,8 @@ def get_pytorch_dir():
         return os.path.dirname(frame_summary.filename)
 
 
-def generate_bindings_code(base_dir, verbose):
-    generate_code_cmd = ["bash", os.path.join(base_dir, 'generate_code.sh'), verbose]
+def generate_bindings_code(base_dir):
+    generate_code_cmd = ["bash", os.path.join(base_dir, 'generate_code.sh'), PY_VERSION]
     if subprocess.call(generate_code_cmd) != 0:
         print(
             'Failed to generate ATEN bindings: {}'.format(generate_code_cmd),
@@ -225,7 +225,7 @@ def copy_lib():
 
 def build_libtorch_npu():
     clean_generated_files()
-    generate_bindings_code(BASE_DIR, "True")
+    generate_bindings_code(BASE_DIR)
     build_stub(BASE_DIR)
     run_cmake()
     copy_hpp()
