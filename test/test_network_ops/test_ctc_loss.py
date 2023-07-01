@@ -31,7 +31,7 @@ class TestCtcLoss(TestCase):
         dtype = item[1]
 
         log_probs = np.random.uniform(-10, 10, (T, N, C)).astype(dtype)
-        targets = torch.randint(1, C, (N, S), dtype=torch.long)
+        targets = torch.randint(1, C, (N, S), dtype=item[4])
         input_lengths = torch.full((N,), T, dtype=torch.long)
         target_lengths = torch.randint(S_min, S, (N,), dtype=torch.long)
 
@@ -94,8 +94,9 @@ class TestCtcLoss(TestCase):
         para_reduction = ["sum", "mean", "none"]
         dtype = [np.float32]
         blank = [0, 9]
+        ttype = [np.float32, np.double, np.int8, np.uint8, np.long, np.int32]
         shape_format = [
-            [i, j, k, l] for i in sizes_list for j in dtype for k in para_reduction for l in blank
+            [i, j, k, l, m] for i in sizes_list for j in dtype for k in para_reduction for l in blank for m in ttype
         ]
 
         for item in shape_format:

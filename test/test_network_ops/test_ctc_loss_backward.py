@@ -33,7 +33,7 @@ class TestCtcLossBackward(TestCase):
         reduction_str = item[2]
 
         log_probs = np.random.uniform(-10, 10, (T, N, C)).astype(dtype)
-        targets = torch.randint(1, C, (N, S), dtype=torch.long)
+        targets = torch.randint(1, C, (N, S), dtype=item[3])
         input_lengths = torch.full((N,), T, dtype=torch.long)
         target_lengths = torch.randint(S_min, S, (N,), dtype=torch.long)
 
@@ -103,8 +103,9 @@ class TestCtcLossBackward(TestCase):
         sizes_list = [[50, 20, 16, 30, 10], [26, 37, 2560, 18, 10]]
         para_reduction = ["sum", "mean"]
         dtype = [np.float32]  # Insufficient accuracy when use fp16 data
+        ttype = [np.float32, np.double, np.int8, np.uint8, np.long, np.int32]
         shape_format = [
-            [i, j, k] for i in sizes_list for j in dtype for k in para_reduction
+            [i, j, k, l] for i in sizes_list for j in dtype for k in para_reduction for l in ttype
         ]
 
         for item in shape_format:
