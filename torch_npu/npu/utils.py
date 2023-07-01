@@ -25,7 +25,7 @@ import torch
 
 import torch_npu
 import torch_npu._C
-from torch_npu.utils.device_guard import check_is_valid
+from torch_npu.utils.device_guard import check_is_valid_ordinal
 
 _initialized = False
 _tls = threading.local()
@@ -142,7 +142,7 @@ def device_count():
 
 
 def set_device(device):
-    check_is_valid(device)
+    check_is_valid_ordinal(device)
     if isinstance(device, str) and device.startswith("npu"):
         device = device.replace('npu', torch_npu.npu.native_device)
     if isinstance(device, (torch_npu._C.device, torch._C.device)):
@@ -151,7 +151,7 @@ def set_device(device):
         torch_npu._C._npu_setDevice(device)
     elif torch.device(str(device)):
         device_index = torch.device(str(device)).index
-        check_is_valid(device_index)
+        check_is_valid_ordinal(device_index)
         torch_npu._C._npu_setDevice(device_index)
     else:
         raise AssertionError("input can not convert to torch.device")
@@ -177,6 +177,14 @@ def get_device_capability(device=None):
     warnings.warn("torch_npu.npu.get_device_capability isn't implemented!")
     return None
 
+def utilization(device=None):
+    r"""Query the comprehensive utilization rate of device
+    """
+    device_id = _get_device_index(device, optional=True)
+    if device_id < 0 or device_id >= device_count():
+        raise AssertionError("Invalid device id")
+    torch_npu.npu._lazy_init()
+    return torch_npu._C._npu_getDeviceUtilizationRate(device_id)
 
 def get_device_properties(device_name=None):
     device_id = _get_device_index(device_name, optional=True)
@@ -201,7 +209,15 @@ def _get_device_index(device, optional=False):
     """
     if isinstance(device, (str, bytes)):
         if "npu" not in device:
-            return int(device)
+            output = None
+            try:
+                output = int(device)
+                print(f"Warning: Expected an NPU device, but got {device}. "
+                      f"Input in this format will be deprecated in future version.")
+            except ValueError:
+                device = torch.device(device)
+            if output is not None:
+                return output
         else:
             device = torch.device(device)
     device_idx = None

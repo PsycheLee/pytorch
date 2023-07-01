@@ -29,6 +29,7 @@ from torch.testing._internal.common_methods_invocations import (OpInfo as Of_OpI
                                                                 ReductionOpInfo as Of_ReductionOpInfo,
                                                                 DecorateInfo,
                                                                 SampleInput,
+                                                                _cat_np,
                                                                 wrapper_set_seed,
                                                                 reference_reduction_numpy,
                                                                 sample_inputs_interpolate,
@@ -486,6 +487,29 @@ op_db: List[OpInfo] = [
         formats=(2, ),
     ),
     OpInfo(
+        'nn.functional.avg_pool2d',
+        aten_name='avg_pool2d',
+        supports_autograd=False,
+        dtypes=_dispatch_dtypes((torch.float32,)),
+        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
+        sample_inputs_func=common_methods_invocations.sample_inputs_avgpool2d,
+        supports_forward_ad=True,
+        supports_fwgrad_bwgrad=False,
+        skipSample={
+            'test_correctness': (4, 5),
+            'test_variant_consistency_eager': (4, 11,),
+        },
+        skips=(
+            DecorateInfo(unittest.expectedFailure,
+                         'TestCommon',
+                         'test_out',
+                         device_type='npu'),
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps',
+                         'test_correctness',
+                         dtypes=[torch.float32]),
+        ),
+    ),
+    OpInfo(
         'nn.functional.conv_transpose2d',
         aten_name='conv_transpose2d',
         aliases=('conv_transpose2d',),
@@ -513,6 +537,28 @@ op_db: List[OpInfo] = [
         skips=(
             DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
             dtypes=[torch.float32]),
+        ),
+    ),
+    OpInfo(
+        'cat',
+        ref=_cat_np,
+        aliases=('concat', 'concatenate'),
+        dtypes=_dispatch_dtypes((torch.bool, torch.float16,)),
+        dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32,)),
+        sample_inputs_func=common_methods_invocations.sample_inputs_cat_concat,
+        reference_inputs_func=common_methods_invocations.reference_inputs_cat,
+        error_inputs_func=common_methods_invocations.error_inputs_cat,
+        gradcheck_fast_mode=True,
+        supports_forward_ad=True,
+        supports_fwgrad_bwgrad=True,
+        assert_autodiffed=True,
+        skips=(
+            DecorateInfo(unittest.expectedFailure, 'TestCommon', 'test_numpy_ref_mps'),
+            # RuntimeError: Arguments for call not valid.
+            #               Expected a value of type 'List[Tensor]' for argument
+            #               'tensors' but instead found type 'Tensor (inferred)'.
+            DecorateInfo(unittest.expectedFailure, 'TestJit', 'test_jit_alias_remapping'),
+            DecorateInfo(unittest.expectedFailure, 'TestNNCOpInfo', 'test_nnc_correctness')
         ),
     ),
     OpInfo(
@@ -998,11 +1044,10 @@ op_db: List[OpInfo] = [
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         sample_inputs_func=common_methods_invocations.sample_inputs_lerp,
         formats=(2, ),
+        supports_out=True,
         skips=(
             DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
-            dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
-            dtypes=[torch.float16, torch.float32]),
+            dtypes=[torch.float16]),
         ),
     ),
     OpInfo(
@@ -1744,7 +1789,7 @@ op_db: List[OpInfo] = [
     BinaryUfuncInfo(
         'sub',
         aliases=('subtract',),
-        dtypes=_dispatch_dtypes((torch.int32, torch.float32)),
+        dtypes=_dispatch_dtypes((torch.int32, torch.float16, torch.float32)),
         dtypesIfNPU=_dispatch_dtypes((torch.int32, torch.float16, torch.float32)),
         sample_inputs_func=partial(common_methods_invocations.sample_inputs_add_sub, 
         alpha=2, other_scalar=True),
