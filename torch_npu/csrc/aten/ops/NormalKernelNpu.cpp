@@ -1,4 +1,5 @@
-// Copyright (c) 2022, Huawei Technologies.All rights reserved.
+// Copyright (c) 2020 Huawei Technologies Co., Ltd
+// All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
 // you may not use this file except in compliance with the License.
@@ -12,154 +13,191 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
-#include "torch_npu/csrc/framework/OpCommand.h"
+#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "climits"
 
 namespace at_npu {
 namespace native {
 
-at::Tensor &normal_out_npu_nocheck(
-    at::Tensor& result,
-    c10::optional<at::Generator> gen_) {
-  auto gen = at::get_generator_or_default<NPUGeneratorImpl>(gen_, at_npu::detail::getDefaultNPUGenerator());
-  auto pair = gen->philox_engine_inputs(10);
-  const int64_t seed = pair.first;
-  const int64_t offset = pair.second;
-  at::SmallVector<int64_t, N> key = {seed}; 
-  at::SmallVector<int64_t, N> counter = {0, offset}; 
-  const int32_t alg = 1;
-  OpCommand cmd;
-  cmd.Name("StatelessRandomNormalV2")
-      .Input(result.sizes(), at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)
-      .Input(key, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT, (string)"uint64")
-      .Input(counter, at::kLong, CompileType::MEMORY_HOST_COMPILE_INDEPENDENT, (string)"uint64")
-      .Input(at::Scalar(alg), at::ScalarType::Int)
-      .Output(result)
-      .Attr("dtype", result.scalar_type())
-      .Run();
-  return result;
-}
-
-at::Tensor &NPUNativeFunctions::normal_out(
-    const at::Tensor &mean, 
-    double std, 
-    c10::optional<at::Generator> generator,
-    at::Tensor &result) {
-  TORCH_CHECK(std >= 0.0, "normal_ expects std >= 0.0, but found std=", std);
-
-  OpPreparation::CheckOut({mean}, result, mean);
-  normal_out_npu_nocheck(result, generator);
-  result.mul_(std).add_(mean);
-  return result;
-}
-
-at::Tensor &NPUNativeFunctions::normal_out(
-    double mean, 
-    const at::Tensor &std, 
-    c10::optional<at::Generator> generator,
-    at::Tensor &result) {
-  OpPreparation::CheckOut({std}, result, std);
-  normal_out_npu_nocheck(result, generator);
-  result.mul_(std).add_(mean);
-  return result;
-}
-
-at::Tensor &NPUNativeFunctions::normal_out(
-    const at::Tensor &mean, 
-    const at::Tensor &std,
-    c10::optional<at::Generator> generator, 
-    at::Tensor &result) {
-  at::SmallVector<int64_t, SIZE> output_size = broadcast_ops_npu_output_size(mean, std);
-  OpPreparation::CheckOut({mean, std}, result, mean, output_size);
-  normal_out_npu_nocheck(result, generator);
-  result.mul_(std).add_(mean);
-  return result;
-}
-
-at::Tensor &NPUNativeFunctions::normal_out(
-    double mean, 
-    double std, 
-    at::IntArrayRef size,
-    c10::optional<at::Generator> generator, 
-    at::Tensor &result) {
-  TORCH_CHECK(std >= 0.0, "normal_ expects std >= 0.0, but found std=", std);
-  OpPreparation::CheckOut({}, result, result, size);
-  normal_out_npu_nocheck(result, generator);
-  result.mul_(std).add_(mean);
-  return result;
-}
-
-at::Tensor NPUNativeFunctions::normal(
-    const at::Tensor &mean, 
-    double std,
-    c10::optional<at::Generator> generator) {
-  at::Tensor result = OpPreparation::ApplyTensor(mean);
-  normal_out_npu_nocheck(result, generator);
-  result.mul_(std).add_(mean);
-
-  return result;
-}
-
-at::Tensor NPUNativeFunctions::normal(
-    double mean, 
-    const at::Tensor &std,
-    c10::optional<at::Generator> generator) {
-  at::Tensor result = OpPreparation::ApplyTensor(std);
-  normal_out_npu_nocheck(result, generator);
-  result.mul_(std).add_(mean);
-
-  return result;
-}
-
-at::Tensor NPUNativeFunctions::normal(
-    const at::Tensor &mean,
-    const at::Tensor &std,
-    c10::optional<at::Generator> generator) {
-  at::SmallVector<int64_t, SIZE> output_size = broadcast_ops_npu_output_size(mean, std);
-  at::Tensor result = OpPreparation::ApplyTensor(mean, output_size);
-  normal_out_npu_nocheck(result, generator);
-  result.mul_(std).add_(mean);
-
-  return result;
-}
-
-at::Tensor NPUNativeFunctions::normal(
-    double mean, double std,
-    at::IntArrayRef size,
-    c10::optional<at::Generator> generator,
-    c10::optional<at::ScalarType> dtype_opt,
-    c10::optional<c10::Layout> layout_opt,
-    c10::optional<c10::Device> device_opt,
-    c10::optional<bool> pin_memory_opt) {
-  c10::TensorOptions option = c10::TensorOptions().dtype(dtype_opt)
-                                                  .device(device_opt)
-                                                  .layout(layout_opt)
-                                                  .pinned_memory(pin_memory_opt);
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(size, option, ACL_FORMAT_ND);
-  normal_out_npu_nocheck(result, generator);
-  result.mul_(std).add_(mean);
-
-  return result;
-}
-
-at::Tensor &NPUNativeFunctions::normal_(
-    at::Tensor &self, 
-    double mean, 
-    double std,
-    c10::optional<at::Generator> generator) {
-  if (!NpuUtils::check_match(&self)) {
-    at::Tensor contiguous_self = NpuUtils::format_contiguous(self);
-    NPUNativeFunctions::normal_out(mean, std, contiguous_self.sizes(), generator, contiguous_self);
-    NpuUtils::format_fresh_view(self, contiguous_self);
+int64_t calculate_p(c10::optional<at::Scalar> p) {
+  if (p.has_value()) {
+    float val = CalcuOpUtil::GetScalarFloatValue(p.value());
+    if (val == INFINITY) {
+      return static_cast<int64_t>(INT_MAX); // p = inf
+    } else if (val == -INFINITY) {
+      return static_cast<int64_t>(INT_MIN); // p = -inf
+    } else {
+      return static_cast<int64_t>(val);
+    }
   } else {
-    NPUNativeFunctions::normal_out(mean, std, self.sizes(), generator, self);
+    return static_cast<int64_t>(2); // default: p = 2
+  }
+}
+
+// norm.dtype_out
+at::Tensor &norm_out_npu_nocheck(
+    at::Tensor &out,
+    const at::Tensor &self,
+    c10::optional<at::Scalar> p,
+    at::IntArrayRef dim,
+    bool keepdim,
+    at::ScalarType dtype) {
+  at::Tensor fp32Self(self);
+  if (self.scalar_type() != at::ScalarType::Float) {
+    fp32Self = NPUNativeFunctions::npu_dtype_cast(fp32Self, at::ScalarType::Float);
+  }
+  auto outputSize = reduce_ops_npu_output_size(fp32Self, dim, keepdim);
+  if (outputSize.empty()){
+    outputSize.push_back(1);
+  }
+  at::Tensor resultTemp = OpPreparation::ApplyTensorWithSizes(outputSize, fp32Self.options());
+  at::Tensor result = OpPreparation::ApplyTensorWithSizes(outputSize, fp32Self.options());
+  auto pvalue = calculate_p(p);
+  OpCommand cmd1;
+  cmd1.Name("LpNormReduce")
+      .Input(fp32Self)
+      .Output(resultTemp)
+      .Attr("p", pvalue)
+      .Attr("axes", dim)
+      .Attr("keepdim", keepdim)
+      .Attr("epsilon", static_cast<float>(0))
+      .Run();
+
+  OpCommand cmd2;
+  cmd2.Name("LpNormUpdate")
+      .Input(resultTemp)
+      .Output(result)
+      .Attr("p", pvalue)
+      .Attr("epsilon", static_cast<float>(0))
+      .Run();
+  // trans dtype for output
+  if (result.scalar_type() != dtype) {
+    result = NPUNativeFunctions::npu_dtype_cast(result, dtype);
+  }
+  // until now, can not support resize shape of out correctly,
+  // so the shape of out must be equal to outputSize
+  out = out.copy_(result);
+  return out;
+}
+
+// norm.out
+at::Tensor &NPUNativeFunctions::norm_out(
+    const at::Tensor &self,
+    const c10::optional<at::Scalar>& p,
+    at::IntArrayRef dim,
+    bool keepdim,
+    at::Tensor &out) {
+  auto outputSize = reduce_ops_npu_output_size(self, dim, keepdim);
+  OpPreparation::CheckOut(
+      {self},
+      out,
+      ACL_FORMAT_ND,
+      self.scalar_type(),
+      outputSize);
+  norm_out_npu_nocheck(out, self, p, dim, keepdim, self.scalar_type());
+  return out;
+}
+
+// norm.dtype_out
+at::Tensor &NPUNativeFunctions::norm_out(
+    const at::Tensor &self,
+    const c10::optional<at::Scalar> &p,
+    at::IntArrayRef dim,
+    bool keepdim,
+    at::ScalarType dtype,
+    at::Tensor &out) {
+  auto outputSize = reduce_ops_npu_output_size(self, dim, keepdim);
+  OpPreparation::CheckOut(
+      {self},
+      out,
+      ACL_FORMAT_ND,
+      self.scalar_type(),
+      outputSize);
+
+  norm_out_npu_nocheck(out, self, p, dim, keepdim, dtype);
+  return out;
+}
+
+at::Tensor norm_null(const at::Tensor &self, at::IntArrayRef dim) {
+  if (dim.size() == 0) {
+    return at::zeros({}, self.options());
   }
 
-  return self;
+  c10::SmallVector<int64_t, SIZE> dim_vec = array_to_small_vector(dim);
+  bool is_zero_dim_full = true;
+  for (int i = 0; i < self.dim(); i++) {
+    if (self.size(i) == 0 && (std::find(dim_vec.begin(), dim_vec.end(), i) == dim_vec.end())) {
+      is_zero_dim_full = false;
+      break;
+    }
+  }
+
+  c10::SmallVector<int64_t, SIZE> output_size;
+  if (is_zero_dim_full) {
+    output_size = array_to_small_vector(self.sizes());
+    c10::SmallVector<int64_t, SIZE>::iterator zero_size_it = std::find(output_size.begin(), output_size.end(), 0);
+    output_size.erase(zero_size_it);
+    return at::zeros(output_size, self.options());
+  }
+
+  for (int i = 0; i < self.dim(); i++) {
+    if (self.size(i) != 0) {
+      output_size.emplace_back(self.size(i));
+      continue;
+    }
+    if (std::find(dim_vec.begin(), dim_vec.end(), i) == dim_vec.end()) {
+      output_size.emplace_back(self.size(i));
+    }
+  }
+  return OpPreparation::ApplyTensor(self, output_size);
 }
 
-}  // namespace native
-}  // namespace at_npu
+// norm.ScalarOpt_dim_dtype
+at::Tensor NPUNativeFunctions::norm(
+    const at::Tensor &self,
+    const c10::optional<at::Scalar>& p,
+    at::IntArrayRef dim,
+    bool keepdim,
+    at::ScalarType dtype)
+{
+  if (self.numel() == 0) {
+    return norm_null(self, dim);
+  }
+
+  auto outputSize = reduce_ops_npu_output_size(self, dim, keepdim);
+  at::Tensor out = OpPreparation::ApplyTensorWithSizes(outputSize, self.options().dtype(dtype));
+  norm_out_npu_nocheck(out, self, p, dim, keepdim, dtype);
+  return out;
+}
+
+// norm.ScalarOpt_dtype
+at::Tensor NPUNativeFunctions::norm(
+    const at::Tensor &self,
+    const c10::optional<at::Scalar>& p,
+    at::ScalarType dtype)
+{
+  return NPUNativeFunctions::norm(self, p, {}, false, dtype);
+}
+
+// norm.Scalar
+at::Tensor NPUNativeFunctions::norm(
+    const at::Tensor &self,
+    const at::Scalar &p)
+{
+  return NPUNativeFunctions::norm(self, p, {}, false, self.scalar_type());
+}
+
+// norm.ScalarOpt_dim
+at::Tensor NPUNativeFunctions::norm(
+    const at::Tensor &self,
+    const c10::optional<at::Scalar>& p,
+    at::IntArrayRef dim,
+    bool keepdim)
+{
+  return NPUNativeFunctions::norm(self, p, dim, keepdim, self.scalar_type());
+}
+
+} // namespace native
+} // namespace at_npu
