@@ -10,13 +10,13 @@
 
 有关安装指南、模型迁移和训练/推理教程和API列表等更多详细信息，请参考[昇腾社区PyTorch Adapter](https://www.hiascend.com/software/ai-frameworks/commercial)。
 
-| 文档名称              | 文档链接                                                                                                                      |
-|-------------------|---------------------------------------------------------------------------------------------------------------------------|
-| PyTorch 安装指南      | [参考链接](https://www.hiascend.com/document/detail/zh/canncommercial/601/envdeployment/instg/instg_000035.html)              |
-| PyTorch 网络模型迁移和训练 | [参考链接](https://www.hiascend.com/document/detail/zh/canncommercial/601/modeldevpt/ptmigr/ptmigr_0001.html)                 |
-| PyTorch 在线推理      | [参考链接](https://www.hiascend.com/document/detail/zh/canncommercial/601/modeldevpt/ptonlineinfer/ptonlineinfer_000001.html) |
-| PyTorch 算子适配      | [参考链接](https://www.hiascend.com/document/detail/zh/canncommercial/601/operatordev/operatordevg/atlasopdev_10_0081.html)   |
-| PyTorch API清单     | [参考链接](https://www.hiascend.com/document/detail/zh/canncommercial/601/oplist/fwoperator/fwoperatorlist_0301.html)         |
+| 文档名称                   | 文档链接                                                     |
+| -------------------------- | ------------------------------------------------------------ |
+| PyTorch 安装指南           | [参考链接](https://www.hiascend.com/document/detail/zh/canncommercial/601/envdeployment/instg/instg_000035.html) |
+| PyTorch 网络模型迁移和训练 | [参考链接](https://www.hiascend.com/document/detail/zh/canncommercial/601/modeldevpt/ptmigr/ptmigr_0001.html) |
+| PyTorch 在线推理           | [参考链接](https://www.hiascend.com/document/detail/zh/canncommercial/601/modeldevpt/ptonlineinfer/ptonlineinfer_000001.html) |
+| PyTorch 算子适配           | [参考链接](https://www.hiascend.com/document/detail/zh/canncommercial/601/operatordev/operatordevg/atlasopdev_10_0081.html) |
+| PyTorch API清单            | [参考链接](https://www.hiascend.com/document/detail/zh/canncommercial/601/oplist/fwoperator/fwoperatorlist_0301.html) |
 
 # 快速安装PyTorch
 
@@ -46,6 +46,53 @@
 </tr>
 </thead>
 <tbody>
+    <tr id="row1452975217222"><td class="cellrowborder" rowspan="3" valign="top" width="18.16%" headers="mcps1.2.6.1.1 "><p id="p1849173117229"><a name="p1849173117229"></a><a name="p1849173117229"></a>5.0.RC2</p>
+</td>
+<td class="cellrowborder" rowspan="3" valign="top" width="15.78%" headers="mcps1.2.6.1.2 "><p id="p13849183142218"><a name="p13849183142218"></a><a name="p13849183142218"></a>CANN 6.3.RC2</p>
+</td>
+<td class="cellrowborder" valign="top" width="17.080000000000002%" headers="mcps1.2.6.1.3 "><p id="p197571831182710"><a name="p197571831182710"></a><a name="p197571831182710"></a>2.0.1.post1</p>
+</td>
+<td class="cellrowborder" valign="top" width="17.05%" headers="mcps1.2.6.1.4 "><p id="p18655452182620"><a name="p18655452182620"></a><a name="p18655452182620"></a>v2.0.1.rc2</p>
+</td>
+<td class="cellrowborder" valign="top" width="31.929999999999996%" headers="mcps1.2.6.1.5 "><p id="p2087128165411"><a name="p2087128165411"></a><a name="p2087128165411"></a>-</p>
+</td>
+</tr>
+<td class="cellrowborder" valign="top" width="17.080000000000002%" headers="mcps1.2.6.1.3 "><p id="p197571831182710"><a name="p197571831182710"></a><a name="p197571831182710"></a>1.8.1.post2</p>
+</td>
+<td class="cellrowborder" valign="top" width="17.05%" headers="mcps1.2.6.1.4 "><p id="p18655452182620"><a name="p18655452182620"></a><a name="p18655452182620"></a>v1.8.1-5.0.rc2</p>
+</td>
+<td class="cellrowborder" valign="top" width="31.929999999999996%" headers="mcps1.2.6.1.5 "><p id="p2087128165411"><a name="p2087128165411"></a><a name="p2087128165411"></a>-</p>
+</td>    
+<tr id="row16995654102215"><td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1 "><p id="p48506347263"><a name="p48506347263"></a><a name="p48506347263"></a>1.11.0</p>
+</td>
+<td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2 "><p id="p10655452142612"><a name="p10655452142612"></a><a name="p10655452142612"></a>v1.11.0-5.0.rc2</p>
+</td>
+<td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3 "><p id="p2087118825410"><a name="p2087118825410"></a><a name="p2087118825410"></a>-</p>
+</td>
+<tr id="row1452975217222"><td class="cellrowborder" rowspan="3" valign="top" width="18.16%" headers="mcps1.2.6.1.1 "><p id="p1849173117229"><a name="p1849173117229"></a><a name="p1849173117229"></a>5.0.RC2(适用于昇腾910B处理器)</p>
+</td>
+<td class="cellrowborder" rowspan="3" valign="top" width="15.78%" headers="mcps1.2.6.1.2 "><p id="p13849183142218"><a name="p13849183142218"></a><a name="p13849183142218"></a>CANN 6.1.RC2</p>
+</td>
+<td class="cellrowborder" valign="top" width="17.080000000000002%" headers="mcps1.2.6.1.3 "><p id="p197571831182710"><a name="p197571831182710"></a><a name="p197571831182710"></a>2.0.1.post1</p>
+</td>
+<td class="cellrowborder" valign="top" width="17.05%" headers="mcps1.2.6.1.4 "><p id="p18655452182620"><a name="p18655452182620"></a><a name="p18655452182620"></a>v2.0.1-5.0.rc2</p>
+</td>
+<td class="cellrowborder" valign="top" width="31.929999999999996%" headers="mcps1.2.6.1.5 "><p id="p2087128165411"><a name="p2087128165411"></a><a name="p2087128165411"></a>-</p>
+</td>
+</tr>
+<td class="cellrowborder" valign="top" width="17.080000000000002%" headers="mcps1.2.6.1.3 "><p id="p197571831182710"><a name="p197571831182710"></a><a name="p197571831182710"></a>1.8.1.post2</p>
+</td>
+<td class="cellrowborder" valign="top" width="17.05%" headers="mcps1.2.6.1.4 "><p id="p18655452182620"><a name="p18655452182620"></a><a name="p18655452182620"></a>v1.8.1-5.0.rc2</p>
+</td>
+<td class="cellrowborder" valign="top" width="31.929999999999996%" headers="mcps1.2.6.1.5 "><p id="p2087128165411"><a name="p2087128165411"></a><a name="p2087128165411"></a>-</p>
+</td>
+<tr id="row16995654102215"><td class="cellrowborder" valign="top" headers="mcps1.2.6.1.1 "><p id="p48506347263"><a name="p48506347263"></a><a name="p48506347263"></a>1.11.0</p>
+</td>
+<td class="cellrowborder" valign="top" headers="mcps1.2.6.1.2 "><p id="p10655452142612"><a name="p10655452142612"></a><a name="p10655452142612"></a>v1.11.0-5.0.rc2</p>
+</td>
+<td class="cellrowborder" valign="top" headers="mcps1.2.6.1.3 "><p id="p2087118825410"><a name="p2087118825410"></a><a name="p2087118825410"></a>-</p>
+</td>
+</tr>
     <tr id="row1452975217222"><td class="cellrowborder" rowspan="2" valign="top" width="18.16%" headers="mcps1.2.6.1.1 "><p id="p1849173117229"><a name="p1849173117229"></a><a name="p1849173117229"></a>5.0.RC1</p>
 </td>
 <td class="cellrowborder" rowspan="2" valign="top" width="15.78%" headers="mcps1.2.6.1.2 "><p id="p13849183142218"><a name="p13849183142218"></a><a name="p13849183142218"></a>CANN 6.3.RC1</p>
@@ -203,6 +250,8 @@
 </tbody>
 </table>
 
+
+
 **安装PyTorch环境依赖<a name="section311512324315"></a>**
 
 执行如下命令安装。如果使用非root用户安装，需要在命令后加**--user**，例如：**pip3 install pyyaml --user，pip3 install wheel --user**。
@@ -214,33 +263,39 @@ pip3 install wheel
 
 **安装PyTorch<a name="section1762728142316"></a>**
 
-推荐用户使用编好的二进制whl包安装PyTorch 2.0.0。用户也可选择编译安装方式安装PyTorch 2.0.0。请参考[编译安装PyTorch](#使用源码编译安装PyTorch框架)。
+推荐用户使用编好的二进制whl包安装PyTorch 2.0.1。用户也可选择编译安装方式安装PyTorch 2.0.1。请参考[编译安装PyTorch](#使用源码编译安装PyTorch框架)。
 
 1. 安装官方torch包。
 
    - x86\_64
 
      ```
-     pip3 install torch==2.0.0+cpu  
+     pip3 install torch==2.0.1+cpu  
      ```
-     
+
      若执行以上命令安装cpu版本PyTorch报错，请点击下方PyTorch官方链接下载whl包安装。
-     
-     PyTorch 2.0.0版本：[下载链接](https://download.pytorch.org/whl/cpu/torch-2.0.0%2Bcpu-cp38-cp38-linux_x86_64.whl)。
-     
+
+     PyTorch 2.0.1版本：[下载链接](https://download.pytorch.org/whl/cpu/torch-2.0.1%2Bcpu-cp38-cp38-linux_x86_64.whl)。
+
    - aarch64
 
-     暂无可用ARM架构下预编译的PyTorch安装包，请参考[编译安装PyTorch](#使用源码编译安装PyTorch框架)。
+     ```
+     pip3 install torch==2.0.1+cpu  
+     ```
+
+     若执行以上命令安装cpu版本PyTorch报错，请点击下方PyTorch官方链接下载whl包安装。
+
+     PyTorch 2.0.1版本：[下载链接](https://download.pytorch.org/whl/torch-2.0.1-cp38-cp38-manylinux2014_aarch64.whl)。
 
 2. 安装PyTorch插件torch\_npu。
 
    master分支暂不提供对应的torch_npu预编译安装包，请参考[编译安装PyTorch](#使用源码编译安装PyTorch框架)。
-   
+
 3. 安装对应框架版本的torchvision。
 
    ```
-   #PyTorch 2.0.0需安装0.15.1版本
-   pip3 install torchvision==0.15.1  
+   #PyTorch 2.0.1需安装0.15.2版本
+   pip3 install torchvision==0.15.2 
    ```
 
 **安装APEX混合精度模块<a name="section154215015416"></a>**
@@ -257,13 +312,13 @@ pip3 install wheel
 
 Ascend PyTorch的版本分支有以下几种维护阶段：
 
-| **状态**            | **持续时间**      | **说明**                    |
-|-------------------|---------------|---------------------------|
-| Planning          | 1 - 3 months  | 特性规划。                     |
-| Development       | 3 months      | 特性开发。                     |
-| Maintained        | 6 - 12 months | 允许所有问题修复的合入，并发布版本。        |
+| **状态**          | **持续时间**  | **说明**                                           |
+| ----------------- | ------------- | -------------------------------------------------- |
+| Planning          | 1 - 3 months  | 特性规划。                                         |
+| Development       | 3 months      | 特性开发。                                         |
+| Maintained        | 6 - 12 months | 允许所有问题修复的合入，并发布版本。               |
 | Unmaintained      | 0 - 3 months  | 允许所有问题修复的合入，无专人维护，不再发布版本。 |
-| End Of Life (EOL) | N/A           | 不再接受修改合入该分支。              |
+| End Of Life (EOL) | N/A           | 不再接受修改合入该分支。                           |
 
 # 现有分支维护状态
 
@@ -272,11 +327,12 @@ Ascend PyTorch的版本分支有以下几种维护阶段：
 | **v2.0.2**   | EOL          | 2021-07-29   | N/A                                    |              |
 | **v2.0.3**   | EOL          | 2021-10-15   | N/A                                    |              |
 | **v2.0.4**   | EOL          | 2022-01-15   | N/A                                    |              |
-| **v3.0.rc1** | UnMaintained | 2022-04-10   | EOL <br> 2023-07-10 estimated          |              |
-| **v3.0.rc2** | Maintained   | 2022-07-15   | Unmaintained <br> 2023-07-15 estimated |              |
+| **v3.0.rc1** | EOL          | 2022-04-10   | N/A                                    |              |
+| **v3.0.rc2** | UnMaintained | 2022-07-15   | EOL <br> 2024-07-15 estimated          |              |
 | **v3.0.rc3** | Maintained   | 2022-10-20   | Unmaintained <br> 2023-10-20 estimated |              |
 | **v3.0.0**   | Maintained   | 2023-1-18    | Unmaintained <br> 2024-1-18 estimated  |              |
 | **v5.0.rc1** | Maintained   | 2023-4-19    | Unmaintained <br/> 2024-4-19 estimated |              |
+| **v5.0.rc2** | Maintained   | 2023-7-19    | Unmaintained <br/> 2024-7-19 estimated |              |
 
 # FAQ
 
@@ -303,64 +359,64 @@ Debian、UOS20、UOS20 SP1、Linx系统可参考Ubuntu进行安装。
 
   ```
   yum install -y patch zlib-devel libffi-devel openssl-devel libjpeg-turbo-devel gcc-c++ sqlite-devel dos2unix openblas git 
-  yum install -y gcc==7.5.0 cmake==3.13.0 #gcc7.5.0版本及以上，cmake3.13.0版本及以上。
+  yum install -y gcc==7.5.0 cmake==3.18.0 #gcc7.5.0版本及以上，cmake3.18.0版本及以上。
   ```
 
 - Ubuntu
 
   ```
   apt-get install -y patch g++ make build-essential libssl-dev zlib1g-dev libbz2-dev libreadline-dev libsqlite3-dev wget curl llvm libncurses5-dev libncursesw5-dev xz-utils tk-dev libffi-dev liblzma-dev m4 dos2unix libopenblas-dev git 
-  apt-get install -y gcc==7.5.0 cmake==3.13.0 #gcc7.5.0版本及以上，cmake3.13.0版本及以上。
+  apt-get install -y gcc==7.5.0 cmake==3.18.0 #gcc7.5.0版本及以上，cmake3.18.0版本及以上。
   ```
 
-**安装2.0.0.0<a name="section462918122313"></a>**
+**安装2.0.1<a name="section462918122313"></a>**
 
-以下操作步骤以安装PyTorch 2.0.0版本为例。
+以下操作步骤以安装PyTorch 2.0.1版本为例。
 
 1. 安装官方torch包。
 
    - x86\_64
 
      ```
-     pip3 install torch==2.0.0+cpu  
+     pip3 install torch==2.0.1+cpu  
      ```
 
      若执行以上命令安装cpu版本PyTorch报错，请点击下方PyTorch官方链接下载whl包安装。
 
-     PyTorch 2.0.0版本：[下载链接](https://download.pytorch.org/whl/cpu/torch-2.0.0%2Bcpu-cp38-cp38-linux_x86_64.whl)。
+     PyTorch 2.0.1版本：[下载链接](https://download.pytorch.org/whl/cpu/torch-2.0.1%2Bcpu-cp38-cp38-linux_x86_64.whl)。
 
    - 在aarch64架构下，用户可以选择编译安装官方torch包。
 
-     1. 下载PyTorch v2.0.0源码包。
+     1. 下载PyTorch v2.0.1源码包。
 
         ```
-     	git clone -b v2.0.0 https://github.com/pytorch/pytorch.git --depth=1 pytorch_v2.0.0
+        git clone -b v2.0.1 https://github.com/pytorch/pytorch.git --depth=1 pytorch_v2.0.1
         ```
-     
+
      2. 进入源码包获取被动依赖代码。
 
         ```
-     	cd pytorch_v2.0.0
+        cd pytorch_v2.0.1
         git submodule sync
         git submodule update --init --recursive
         ```
-     
+
      3. 配置环境变量。
 
         ```
-     	export USE_XNNPACK=0
+        export USE_XNNPACK=0
         ```
-     
+
      4. 执行编译安装。
 
         ```
-     	python3 setup.py install
+        python3 setup.py install
         ```
 
 **安装torch_npu**
 
 
-1. 编译生成PyTorch插件的二进制安装包（以master分支为例，当前对应版本2.0.0）。
+1. 编译生成PyTorch插件的二进制安装包（以master分支为例，当前对应版本2.0.1）。
 
    ```
    # 下载对应PyTorch版本分支代码，进入插件根目录
@@ -373,14 +429,14 @@ Debian、UOS20、UOS20 SP1、Linx系统可参考Ubuntu进行安装。
 2. 安装pytorch/dist目录下生成的插件torch\_npu包，如果使用非root用户安装，需要在命令后加**--user**。
 
    ```
-   pip3 install --upgrade dist/torch_npu-2.0.0-cp38-cp38m-linux_aarch64.whl
+   pip3 install --upgrade dist/torch_npu-2.0.1.rc1-cp38-cp38m-linux_aarch64.whl
    # 若用户在x86架构下安装插件，请替换为对应的whl包。
    ```
 
 3. 安装对应框架版本的torchvision。
 
    ```
-   #PyTorch 2.0.0需安装0.15.1版本
+   #PyTorch 2.0.1需安装0.15.1版本
    pip3 install torchvision==0.15.1  
    ```
 
@@ -394,14 +450,19 @@ Debian、UOS20、UOS20 SP1、Linx系统可参考Ubuntu进行安装。
 
       环境变量脚本的默认路径一般为：/usr/local/Ascend/ascend-toolkit/set_env.sh，其中ascend-toolkit路径取决于安装的CANN软件名称。
 
-   2. 执行单元测试脚本，验证PyTorch是否安装成功。
+   2. 执行如下命令，验证PyTorch是否安装成功。
 
       ```
-      cd test/test_network_ops/
-      python3 test_div.py
+      python3 -c "import torch;import torch_npu; a = torch.randn(3, 4).npu(); print(a + a);"
       ```
 
-      结果显示OK证明PyTorch框架与插件安装成功。
+      显示以下内容证明PyTorch框架与插件安装成功。
+
+      ```
+      tensor([[-0.6066, 6.3385,  0.0379, 3.3356],
+              [ 2.9243, 3.3134, -1.5465, 0.1916],
+              [-2.1807, 0.2008, -1.1431, 2.1523]], device='npu:0')
+      ```
 
 ## 在PIP设置为华为源时，安装requirements.txt中的typing依赖后，会导致python环境错误。
 
@@ -443,14 +504,14 @@ pip3 install --upgrade te-0.4.0-py3-none-any.whl
 
 方法一：下载安装脚本安装cmake。（参考cmake官网）
 
-​		X86_64环境脚本安装：cmake-3.13.0-Linux-x86_64.sh
+​		X86_64环境脚本安装：cmake-3.18.0-Linux-x86_64.sh
 
-​		aarch64环境脚本安装：cmake-3.13.0-Linux-aarch64.sh
+​		aarch64环境脚本安装：cmake-3.18.0-Linux-aarch64.sh
 
 1. 执行命令。
 
    ```
-   ./cmake-3.13.0-Linux-{arch}.sh #{arch}为架构名称
+   ./cmake-3.18.0-Linux-{arch}.sh #{arch}为架构名称
    ```
 
 2. 设置软连接。
@@ -465,7 +526,7 @@ pip3 install --upgrade te-0.4.0-py3-none-any.whl
    cmake --version
    ```
 
-   如显示“cmake version 3.13.0”则表示安装成功。
+   如显示“cmake version 3.18.0”则表示安装成功。
 
 
 方法二：使用源码编译安装。
@@ -473,14 +534,14 @@ pip3 install --upgrade te-0.4.0-py3-none-any.whl
 1. 获取cmake软件包。
 
    ```
-   wget https://cmake.org/files/v3.13/cmake-3.13.0.tar.gz --no-check-certificate
+   wget https://cmake.org/files/v3.18/cmake-3.18.0.tar.gz --no-check-certificate
    ```
 
 2. 解压并进入软件包目录。
 
    ```
-   tar -xf cmake-3.13.0.tar.gz
-   cd cmake-3.13.0/
+   tar -xf cmake-3.18.0.tar.gz
+   cd cmake-3.18.0/
    ```
 
 3. 执行配置、编译和安装命令。
@@ -502,7 +563,7 @@ pip3 install --upgrade te-0.4.0-py3-none-any.whl
    cmake --version
    ```
 
-   如显示“cmake version 3.13.0”则表示安装成功。
+   如显示“cmake version 3.18.0”则表示安装成功。
 
 ## 命令行安装gcc依赖时提示找不到包、编译时gcc报错问题
 
@@ -572,7 +633,7 @@ pip3 install --upgrade te-0.4.0-py3-none-any.whl
       make install    
       ```
 
-      >![](figures/icon-notice.gif) **须知：** 
+      >![](C:\Users\epro\Desktop\figures\icon-notice.gif) **须知：** 
       >其中“--prefix“参数用于指定linux\_gcc7.5.0安装路径，用户可自行配置，但注意不要配置为“/usr/local“及“/usr“，因为会与系统使用软件源默认安装的gcc相冲突，导致系统原始gcc编译环境被破坏。示例指定为“/usr/local/linux\_gcc7.5.0“。
 
    4. 修改软连接。
@@ -593,7 +654,7 @@ pip3 install --upgrade te-0.4.0-py3-none-any.whl
 
    其中$\{install\_path\}为[3.](#zh-cn_topic_0000001135347812_zh-cn_topic_0000001173199577_zh-cn_topic_0000001172534867_zh-cn_topic_0276688294_li1649343041310)中配置的gcc7.5.0安装路径，本示例为“/usr/local/gcc7.5.0/“。
 
-   >![](figures/icon-note.gif) **说明：** 
+   >![](C:\Users\epro\Desktop\figures\icon-note.gif) **说明：** 
    >本步骤为用户在需要用到gcc升级后的编译环境时才配置环境变量。
 
 若存在pytorch编译不过，请检查软连接的库是否正确。
@@ -621,7 +682,7 @@ apt install libopenblas-dev
 
 在容器中运行脚本出现NPU相关ERROR。由于启动容器实例时，未挂载device参数，导致无法正常启动实例。
 
-![](figures/FAQ.png)
+![](C:\Users\epro\Desktop\figures\FAQ.png)
 
 请用户参考以下命令，重启容器。
 
@@ -659,7 +720,7 @@ ${镜像名称}:{tag}：镜像名称与版本号。
 ## 安装-torch--whl-提示-torch-1-5-0xxxx-与-torchvision-所依赖的版本不匹配
 
 安装“torch-\*.whl”时，提示"ERROR：torchvision 0.6.0 has requirement torch==1.5.0, but you'll have torch 1.5.0a0+1977093 which is incompatible"。
-![](figures/zh-cn_image_0000001190081735.png)
+![](C:\Users\epro\Desktop\figures\zh-cn_image_0000001190081735.png)
 
 安装torch时，会自动触发torchvision进行依赖版本检查，环境中安装的torchvision版本为0.6.0，检查时发现我们安装的torch-\*.whl的版本号与要求的1.5.0不一致，所以提示报错，但实际安装成功 。
 
@@ -679,17 +740,17 @@ warning如下图所示，由Tensor.set_data浅拷贝操作触发。主要原因�
 
 验证torch_npu的引入，请切换至其他目录进行，在编译目录执行会提示如下错误。
 
-<img src="figures/FAQ torch_npu.png" style="zoom:150%;" />
+<img src="C:\Users\epro\Desktop\figures\FAQ torch_npu.png" style="zoom:150%;" />
 
 ## 在执行import torch_npu时出现ModuleNotFooundError: NO module named '_lzma'报错问题
 
-在python命令行下，执行import torch_npu测试时，出现ModuleNotFooundError: NO module named '_lzma'问题，可能由于Python环境失效，重装Python即可。<img src="figures/QA.png"  />
+在python命令行下，执行import torch_npu测试时，出现ModuleNotFooundError: NO module named '_lzma'问题，可能由于Python环境失效，重装Python即可。<img src="C:\Users\epro\Desktop\figures\QA.png"  />
 
 ## 编译过程中出现XNNPACK相关的Make Error报错
 
 编译原生pytorch时，未配置相关环境变量，导致编译不成功。
 
-![](figures/QA1.png)
+![](C:\Users\epro\Desktop\figures\QA1.png)
 
 1. 执行命令设置环境变量
 
@@ -729,4 +790,4 @@ init_process_group 函数中使用了IPV6地址，例如::1(注意localhost 可�
 
 # 版本说明
 
-版本说明请参阅[ReleseNote](docs/zh/RELEASENOTE)
+版本说明请参阅[ReleseNote](docs/RELEASENOTE_zh)
