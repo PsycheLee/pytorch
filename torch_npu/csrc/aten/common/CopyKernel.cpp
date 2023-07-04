@@ -332,5 +332,20 @@ at::Tensor& NPUNativeFunctions::copy_(at::Tensor& self, const at::Tensor& src, b
   return self;
 }
 
+at::Tensor NPUNativeFunctions::_copy_from(
+    const at::Tensor& self,
+    const at::Tensor& dst,
+    bool non_blocking) {
+  return NPUNativeFunctions::copy_(const_cast<at::Tensor&>(dst), self, non_blocking);
+}
+
+at::Tensor NPUNativeFunctions::_copy_from_and_resize(
+    const at::Tensor& self,
+    const at::Tensor& dst) {
+  auto dst_res = const_cast<at::Tensor&>(dst);
+  dst_res.resize_as_(self);
+  return NPUNativeFunctions::copy_(dst_res, self, false);
+}
+
 } // namespace native
 } // namespace at_npu
