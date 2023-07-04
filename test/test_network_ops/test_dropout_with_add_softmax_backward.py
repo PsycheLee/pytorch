@@ -33,7 +33,7 @@ class TestDropOutWithAddSoftMax(TestCase):
         return softmax_out.detach().numpy(), output.detach().numpy(), x2.grad.detach().numpy()
 
     def npu_op_exec(self, x1, x2, alpha, prod, dim):
-        _, softmax_out, output = torch_npu.npu_dropout_with_add_softmax(x2, x1, alpha, prod, dim)
+        _, softmax_out, output = torch_npu.npu_dropout_with_add_softmax(x2, x1, alpha, prod, dim, False)
         output.backward(torch.ones_like(output) * 400)
         return softmax_out.cpu().detach().numpy(), output.cpu().detach().numpy(), x2.grad.cpu().detach().numpy()
 
