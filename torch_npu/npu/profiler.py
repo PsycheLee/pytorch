@@ -57,6 +57,9 @@ except ImportError:
             return wrapped
 __all__ = ["profile", "record_function", ]
 
+if not torch_npu._C._profiler_init():
+    raise RuntimeError("proflier initialization failed")
+
 file_flags = os.O_WRONLY | os.O_CREAT
 file_modes = stat.S_IWUSR | stat.S_IRUSR
 
@@ -367,7 +370,7 @@ class EventList(list):
         """
         total_stat = FunctionEventAvg()
         for evt in self:
-            total_stat += evt
+            total_stat.add(evt, self._use_cuda, self._use_npu)
             total_stat.key = None
         total_stat.key = 'Total'
         return total_stat
@@ -845,7 +848,6 @@ def _parse_kineto_results(self, result):
             fwd_thread=evt.start_thread_id(),
             input_shapes=[],
             stack=[],
-            use_device=self.use_device,
             scope=0,  # RecordScope::FUNCTION
             cpu_memory_usage=_cpu_memory_usage(evt),
             cuda_memory_usage=_cuda_memory_usage(evt),
@@ -871,6 +873,24 @@ def _parse_kineto_results(self, result):
 
     function_events.sort(key=lambda evt: [evt.time_range.start, -evt.time_range.end])
     return function_events
+
+
+def table(
+        self,
+        sort_by=None,
+        row_limit=100,
+        max_src_column_width=75,
+        header=None,
+        top_level_events_only=False):
+    self._check_finish()
+    assert self.function_events is not None
+    return self.function_events.table(
+        sort_by=sort_by,
+        row_limit=row_limit,
+        max_src_column_width=max_src_column_width,
+        header=header,
+        top_level_events_only=top_level_events_only)
+
 
 def _build_table(
         events,
@@ -1171,4 +1191,5 @@ def add_profiler_methods():
     torch.autograd.profiler_util.FunctionEvent = FunctionEvent
     torch.autograd.profiler.profile._parse_kineto_results = _parse_kineto_results
     torch.autograd.profiler.profile.__exit__ = __exit__
+    torch.autograd.profiler.profile.table = table
     torch.autograd.profiler.profile.export_chrome_trace = export_chrome_trace
