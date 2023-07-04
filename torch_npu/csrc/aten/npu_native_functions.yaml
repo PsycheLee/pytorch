@@ -123,6 +123,7 @@ supported:
    wrap_impl: _softmax_backward_data_out
  - func: _unique2
    wrap_impl: _unique2
+ - _weight_norm
  - _reshape_alias
  - func: abs
    wrap_impl: abs
