@@ -1221,6 +1221,7 @@ supported:
    op_api: False
  - func: tanh_backward.grad_input
    op_api: False
+ - tensordot.out
  - func: threshold
    op_api: False
  - func: threshold.out
@@ -1529,7 +1530,6 @@ tocpu:
   - slow_conv_transpose3d.out
   - slow_conv_transpose3d
   - sspaddmm.out
-  - tensordot.out
   - to_sparse.sparse_dim
   - to_sparse
   - to_mkldnn
