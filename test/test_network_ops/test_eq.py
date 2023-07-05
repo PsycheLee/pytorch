@@ -39,6 +39,17 @@ class TestEqual(TestCase):
         output = output.numpy()
         return output
 
+    def npu_op_inplace_exec(self, input1, input2):
+        input1.eq_(input2)
+        output = input1.to("cpu")
+        output = output.numpy()
+        return output
+
+    def cpu_op_inplace_exec(self, input1, input2):
+        input1.eq_(input2)
+        output = input1.numpy()
+        return output
+
     @graph_mode
     def test_equal_shape_format_fp32(self):
         dtype_list = [np.float32]
@@ -112,18 +123,64 @@ class TestEqual(TestCase):
         self.assertRtolEqual(cpu_output, npu_output)
 
     @graph_mode
+    def test_eq_inp_shape_format(self):
+        dtype_list = [np.float16, np.float32]
+        format_list = [0, 3]
+        shape_list = [[1024], [8, 128], [2, 8, 128], [2, 8, 128, 512]]
+        shape_format = [
+            [d, i, j] for d in dtype_list for i in format_list for j in shape_list
+        ]
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item, 1, 100)
+            cpu_input2, npu_input2 = create_common_tensor(item, 1, 100)
+            if cpu_input1.dtype == torch.float16:
+                cpu_input1 = cpu_input1.to(torch.float32)
+                cpu_input2 = cpu_input2.to(torch.float32)
+            cpu_output = self.cpu_op_inplace_exec(cpu_input1, cpu_input2)
+            npu_output = self.npu_op_inplace_exec(npu_input1, npu_input2)
+            cpu_output = cpu_output.astype(npu_output.dtype)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+    @graph_mode
+    def test_eq_inp_scalar_shape_format(self):
+        dtype_list = [np.float16, np.float32]
+        format_list = [0, 3]
+        shape_list = [[1024], [8, 128], [2, 8, 128], [2, 8, 128, 512]]
+        shape_format = [
+            [d, i, j] for d in dtype_list for i in format_list for j in shape_list
+        ]
+        for item in shape_format:
+            cpu_input1, npu_input1 = create_common_tensor(item, 1, 100)
+            if cpu_input1.dtype == torch.float16:
+                cpu_input1 = cpu_input1.to(torch.float32)
+            cpu_output = self.cpu_op_inplace_exec(cpu_input1, 5)
+            npu_output = self.npu_op_inplace_exec(npu_input1, 5)
+            cpu_output = cpu_output.astype(npu_output.dtype)
+            self.assertRtolEqual(cpu_output, npu_output)
+
+    @graph_mode
     def test_equal_diff_device(self):
         input1 = cmp1 = torch.randn(5, 5)
         input2 = cmp2 = torch.tensor(1)
+        result1 = torch.zeros((5, 5), dtype=torch.bool).npu()
+        result2 = torch.zeros((5, 5), dtype=torch.bool)
         diff_device_out = torch.eq(input1.npu(), input2)
         diff_device_cmp = torch.eq(cmp1, cmp2)
+        torch.eq(input1.npu(), input2, out=result1)
+        torch.eq(cmp1, cmp2, out=result2)
         self.assertRtolEqual(diff_device_out.cpu(), diff_device_cmp)
+        self.assertRtolEqual(result1.cpu(), result2)
 
         input1 = cmp1 = torch.tensor(1)
         input2 = cmp2 = torch.tensor(2)
+        result1 = torch.zeros(0, dtype=torch.bool).npu()
+        result2 = torch.zeros(0, dtype=torch.bool)
         diff_device_out = torch.eq(input1, input2.npu())
         diff_device_cmp = torch.eq(cmp1, cmp2)
+        torch.eq(input1.npu(), input2, out=result1)
+        torch.eq(cmp1, cmp2, out=result2)
         self.assertRtolEqual(diff_device_out.cpu(), diff_device_cmp)
+        self.assertRtolEqual(result1.cpu(), result2)
 
 
 if __name__ == "__main__":
