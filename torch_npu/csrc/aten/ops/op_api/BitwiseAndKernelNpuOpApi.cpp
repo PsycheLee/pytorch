@@ -86,8 +86,8 @@ at::Tensor NPUNativeOpApiFunctions::bitwise_and(const at::Tensor& self, const at
 }
 
 at::Tensor& NPUNativeOpApiFunctions::bitwise_and_(at::Tensor& self, const at::Tensor& other) {
-  DO_COMPATIBILITY(aclnnInplaceBitwiseAndTensorOut, NPUNativeFunctions::bitwise_and_(self, other));
-  EXEC_NPU_CMD(aclnnInplaceBitwiseAndTensorOut, self, other);
+  DO_COMPATIBILITY(aclnnInplaceBitwiseAndTensor, NPUNativeFunctions::bitwise_and_(self, other));
+  EXEC_NPU_CMD(aclnnInplaceBitwiseAndTensor, self, other);
   return self;
 }
 
