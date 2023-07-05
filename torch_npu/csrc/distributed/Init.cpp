@@ -123,7 +123,7 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs) {
            py::arg("rank"),
            py::arg("size"),
            py::arg("timeout") = kProcessGroupDefaultTimeout,
-           py::call_guard<py::gil_scoped_release>())
+           py::call_guard<py::gil_scoped_release>()) 
       .def_property_readonly("options", &::c10d_npu::ProcessGroupHCCL::getOptions);
 
   intrusive_ptr_class_<::c10d_npu::ProcessGroupHCCL::Options>(
