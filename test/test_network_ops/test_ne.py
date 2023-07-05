@@ -166,15 +166,25 @@ class TestNe(TestCase):
     def test_ne_diff_device(self):
         input1 = cmp1 = torch.randn(5, 5)
         input2 = cmp2 = torch.tensor(1)
+        result1 = torch.zeros((5, 5), dtype=torch.bool).npu()
+        result2 = torch.zeros((5, 5), dtype=torch.bool)
         diff_device_out = torch.ne(input1.npu(), input2)
         diff_device_cmp = torch.ne(cmp1, cmp2)
+        torch.ne(input1.npu(), input2, out=result1)
+        torch.ne(cmp1, cmp2, out=result2)
         self.assertRtolEqual(diff_device_out.cpu(), diff_device_cmp)
+        self.assertRtolEqual(result1.cpu(), result2)
 
         input1 = cmp1 = torch.tensor(1)
         input2 = cmp2 = torch.tensor(2)
+        result1 = torch.zeros(0, dtype=torch.bool).npu()
+        result2 = torch.zeros(0, dtype=torch.bool)
         diff_device_out = torch.ne(input1, input2.npu())
         diff_device_cmp = torch.ne(cmp1, cmp2)
+        torch.ne(input1.npu(), input2, out=result1)
+        torch.ne(cmp1, cmp2, out=result2)
         self.assertRtolEqual(diff_device_out.cpu(), diff_device_cmp)
+        self.assertRtolEqual(result1.cpu(), result2)
 
 
 if __name__ == "__main__":

@@ -47,19 +47,30 @@ at::Tensor &lt_out_npu_nocheck(at::Tensor &result, const at::Tensor &self, const
 
 at::Tensor &NPUNativeFunctions::lt_out(const at::Tensor &self, const at::Tensor &other, at::Tensor &result)
 {
-  at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
-  at::Tensor formatCastOfOther = OpPreparation::CastBackToOriFormat(other);
-  auto outputSize = broadcast_ops_npu_output_size(formatCastOfSelf, formatCastOfOther);
+  if (OpPreparation::IsCPUScalar(other)) {
+    return NPUNativeFunctions::lt_out(self, other.item(), result);
+  } else if (OpPreparation::IsCPUScalar(self)) {
+    return NPUNativeFunctions::gt_out(other, self.item(), result);
+  } else {
+    TORCH_CHECK(self.device() == other.device(),
+        "Expected all tensors to be on the same device, but found at least two devices, ",
+        (self.device().type() == at_npu::key::NativeDeviceType ? "npu" : "cpu"),
+        " and ",
+        (other.device().type() == at_npu::key::NativeDeviceType ? "npu! " : "cpu! "));
+    at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
+    at::Tensor formatCastOfOther = OpPreparation::CastBackToOriFormat(other);
+    auto outputSize = broadcast_ops_npu_output_size(formatCastOfSelf, formatCastOfOther);
 
-  OpPreparation::CheckOut(
-      {self},
-      result,
-      ACL_FORMAT_ND,
-      at::kBool,
-      outputSize);
+    OpPreparation::CheckOut(
+        {self},
+        result,
+        ACL_FORMAT_ND,
+        at::kBool,
+        outputSize);
 
-  lt_out_npu_nocheck(result, formatCastOfSelf, formatCastOfOther);
-  return result;
+    lt_out_npu_nocheck(result, formatCastOfSelf, formatCastOfOther);
+    return result;
+  }
 }
 
 at::Tensor &lt_out_npu_nocheck(at::Tensor &result, const at::Tensor &self, at::Scalar other)
