@@ -63,15 +63,21 @@ namespace at_npu
 
     at::Tensor &NPUNativeFunctions::eq_out(const at::Tensor &self, const at::Tensor &other, at::Tensor &result)
     {
-      auto outputSize = broadcast_ops_npu_output_size(self, other);
-      OpPreparation::CheckOut(
-          {self, other},
-          result,
-          ACL_FORMAT_ND,
-          result.scalar_type(),
-          at::IntArrayRef(outputSize));
-      eq_out_npu_nocheck(result, self, other);
-      return result;
+      if (OpPreparation::IsCPUScalar(other)) {
+        return NPUNativeFunctions::eq_out(self, other.item(), result);
+      } else if (OpPreparation::IsCPUScalar(self)) {
+        return NPUNativeFunctions::eq_out(other, self.item(), result);
+      } else {
+        auto outputSize = broadcast_ops_npu_output_size(self, other);
+        OpPreparation::CheckOut(
+            {self, other},
+            result,
+            ACL_FORMAT_ND,
+            result.scalar_type(),
+            at::IntArrayRef(outputSize));
+        eq_out_npu_nocheck(result, self, other);
+        return result;
+      }
     }
 
     at::Tensor &NPUNativeFunctions::eq_out(const at::Tensor &self, const at::Scalar& other, at::Tensor &result)
