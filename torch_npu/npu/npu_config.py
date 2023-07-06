@@ -146,6 +146,8 @@ class profile(object):
         config=profileConfig()):
         self.result_path = profiler_result_path
         self.use_e2e_profiler = use_e2e_profiler
+        print("[\033[0;33;40mwarning\033[0m]: e2e and cann profiler are deprecated, " \
+              "use ascend pytorch profiler (torch_npu.profiler.profile) instead.")
         self.config = config
         self.entered = False
         try:
