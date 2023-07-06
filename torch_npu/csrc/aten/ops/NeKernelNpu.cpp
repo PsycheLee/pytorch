@@ -24,15 +24,15 @@ at::Tensor& ne_out_npu_nocheck(at::Tensor& result, const at::Tensor& self, const
   auto unified_result = OpPreparation::comparison_op_check(result, self, other, true);
   if(self.scalar_type() == at::kLong) {
     TORCH_WARN_ONCE("The oprator of ne is executed, Currently High Accuracy but Low Performance OP with 64-bit has been used,"
-      "Please Do Some Cast at Python Functions with 32-bit for Better Performance!");
+                    "Please Do Some Cast at Python Functions with 32-bit for Better Performance!");
   }
   OpCommand cmd;
   cmd.Name("NotEqual")
-    .Expect(unified_result)
-    .Input(self)
-    .Input(other)
-    .Output(result)
-    .Run();
+      .Expect(unified_result)
+      .Input(self)
+      .Input(other)
+      .Output(result)
+      .Run();
 
   return result;
 }
@@ -40,30 +40,41 @@ at::Tensor& ne_out_npu_nocheck(at::Tensor& result, const at::Tensor& self, const
 at::Tensor& ne_out_npu_nocheck(at::Tensor& result, const at::Tensor& self, at::Scalar other) {
   if(self.scalar_type() == at::kLong) {
     TORCH_WARN_ONCE("The oprator of ne is executed, Currently High Accuracy but Low Performance OP with 64-bit has been used,"
-      "Please Do Some Cast at Python Functions with 32-bit for Better Performance!");
+                    "Please Do Some Cast at Python Functions with 32-bit for Better Performance!");
   }
   OpCommand cmd;
   cmd.Name("NotEqual")
-    .Input(self)
-    .Input(other, self.scalar_type())
-    .Output(result)
-    .Run();
+      .Input(self)
+      .Input(other, self.scalar_type())
+      .Output(result)
+      .Run();
 
   return result;
 }
 
 at::Tensor& NPUNativeFunctions::ne_out(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
-  at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
-  at::Tensor formatCastOfOther = OpPreparation::CastBackToOriFormat(other);
-  auto outputSize = broadcast_ops_npu_output_size(self, other);
-  OpPreparation::CheckOut(
-      {self, other},
-      result,
-      CalcuOpUtil::GetTensorNpuFormat(formatCastOfSelf),
-      at::ScalarType::Bool,
-      at::IntArrayRef(outputSize));
-  ne_out_npu_nocheck(result, formatCastOfSelf, formatCastOfOther);
-  return result;
+  if (OpPreparation::IsCPUScalar(other)) {
+    return NPUNativeFunctions::ne_out(self, other.item(), result);
+  } else if (OpPreparation::IsCPUScalar(self)) {
+    return NPUNativeFunctions::ne_out(other, self.item(), result);
+  } else {
+    TORCH_CHECK(self.device() == other.device(),
+        "Expected all tensors to be on the same device, but found at least two devices, ",
+        (self.device().type() == at_npu::key::NativeDeviceType ? "npu" : "cpu"),
+        " and ",
+        (other.device().type() == at_npu::key::NativeDeviceType ? "npu! " : "cpu! "));
+    at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
+    at::Tensor formatCastOfOther = OpPreparation::CastBackToOriFormat(other);
+    auto outputSize = broadcast_ops_npu_output_size(self, other);
+    OpPreparation::CheckOut(
+        {self, other},
+        result,
+        CalcuOpUtil::GetTensorNpuFormat(formatCastOfSelf),
+        at::ScalarType::Bool,
+        at::IntArrayRef(outputSize));
+    ne_out_npu_nocheck(result, formatCastOfSelf, formatCastOfOther);
+    return result;
+  }
 }
 
 at::Tensor& NPUNativeFunctions::ne_out(const at::Tensor& self, const at::Scalar& other, at::Tensor& result) {

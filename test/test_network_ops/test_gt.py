@@ -113,7 +113,7 @@ class TestGt(TestCase):
         shape_list = [(5, 3), (2, 3, 4)]
         scalar_list = [True, False]
         shape_format = [
-            [[np.int32, i, j], k] for i in format_list for j in shape_list 
+            [[np.int32, i, j], k] for i in format_list for j in shape_list
             for k in scalar_list
         ]
         for item in shape_format:
@@ -297,15 +297,25 @@ class TestGt(TestCase):
     def test_gt_diff_device(self):
         input1 = cmp1 = torch.randn(5, 5)
         input2 = cmp2 = torch.tensor(1)
+        result1 = torch.zeros((5, 5), dtype=torch.bool).npu()
+        result2 = torch.zeros((5, 5), dtype=torch.bool)
         diff_device_out = torch.gt(input1.npu(), input2)
         diff_device_cmp = torch.gt(cmp1, cmp2)
+        torch.gt(input1.npu(), input2, out=result1)
+        torch.gt(cmp1, cmp2, out=result2)
         self.assertRtolEqual(diff_device_out, diff_device_cmp)
+        self.assertRtolEqual(result1, result2)
 
         input1 = cmp1 = torch.tensor(1)
         input2 = cmp2 = torch.tensor(2)
+        result1 = torch.zeros(0, dtype=torch.bool).npu()
+        result2 = torch.zeros(0, dtype=torch.bool)
         diff_device_out = torch.gt(input1, input2.npu())
         diff_device_cmp = torch.gt(cmp1, cmp2)
+        torch.gt(input1.npu(), input2, out=result1)
+        torch.gt(cmp1, cmp2, out=result2)
         self.assertRtolEqual(diff_device_out, diff_device_cmp)
+        self.assertRtolEqual(result1, result2)
 
 
 if __name__ == '__main__':
