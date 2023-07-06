@@ -54,6 +54,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_dropout_with_add_softmax_forw
     at::Scalar alpha,
     double p,
     int64_t dim) {
+
   at::Tensor result_softmax = OpPreparation::ApplyTensor(x1);
   at::Tensor result_dropout = OpPreparation::ApplyTensor(self);
   c10::SmallVector<int64_t, N> dimList = {dim};
@@ -88,6 +89,7 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::npu_dropout_with_add_softmax_b
     const at::Scalar& alpha,
     double p,
     int64_t dim) {
+
   at::Tensor result = OpPreparation::ApplyTensor(softmax_out);
   c10::SmallVector<int64_t, N> dimList = {dim};
   double retain = 1. - p;

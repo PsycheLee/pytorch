@@ -50,8 +50,8 @@ class SingleViewCopyToContiguous(TestCase):
             self.assertEqual(check_operators_in_prof(['contiguous_d_BroadcastTo'], prof), \
                 True, "contiguous_d_BroadcastTo is not called!")
             cpu_out1 = cpu_input.expand(item[2][1]).contiguous()
-            self.assertRtolEqual(npu_out1.to("cpu").numpy(), cpu_out1.numpy())
-
+            self.assertRtolEqual(npu_out1.to("cpu").numpy(), cpu_out1.numpy())                
+                
 
 if __name__ == "__main__":
     run_tests()

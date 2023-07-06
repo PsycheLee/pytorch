@@ -121,7 +121,7 @@ at::Tensor NPUNativeFunctions::le(const at::Tensor& self, const at::Tensor& othe
 
 at::Tensor& NPUNativeFunctions::le_(at::Tensor& self, const at::Scalar& other) {
   OpPreparation::CastBackToOriFormat(self);
-  OpPreparation::CheckMemory({self}, {self}); 
+  OpPreparation::CheckMemory({self}, {self});
   at::Tensor result = OpPreparation::ApplyTensor(
       self,
       self.options().dtype(at::ScalarType::Byte));
