@@ -48,6 +48,15 @@ import torch_npu.utils.custom_ops
 from torch_npu.npu.profiler import add_profiler_methods
 from .version import __version__ as __version__
 
+try:
+    import torch_npu_graph
+    from torch._dynamo import register_backend
+    @register_backend
+    def npu(*args, **kwargs):
+        return torch_npu_graph.get_npu_backend()(*args, **kwargs)
+except ImportError as e:
+    pass
+
 
 cann_pytorch_version_map = {
     "6.3.RC2" : ["1.8.1.post2", "1.11.0.post1", "2.0.0.rc1"],
