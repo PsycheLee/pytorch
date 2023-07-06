@@ -255,7 +255,7 @@ at::Tensor NPUNativeOpApiFunctions::div(const at::Tensor& self, const at::Scalar
 
 at::Tensor& NPUNativeOpApiFunctions::div_(at::Tensor& self, const at::Scalar& other) {
   DO_COMPATIBILITY(aclnnInplaceDivs, NPUNativeFunctions::div_(self, other));
-  EXEC_NPU_CMD(aclnnInplaceDivs, self, other, self);
+  EXEC_NPU_CMD(aclnnInplaceDivs, self, other);
   return self;
 }
 
@@ -269,7 +269,7 @@ at::Tensor& NPUNativeOpApiFunctions::div_(at::Tensor& self, const at::Scalar& ot
   } else if (rounding_mode.has_value() && *rounding_mode == "trunc") {
     mode = 1;
   }
-  EXEC_NPU_CMD(aclnnInplaceDivMods, self, other, mode, self);
+  EXEC_NPU_CMD(aclnnInplaceDivMods, self, other, mode);
   return self;
 }
 
