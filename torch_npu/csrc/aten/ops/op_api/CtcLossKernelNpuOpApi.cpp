@@ -29,7 +29,7 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::_ctc_loss(
     at::IntArrayRef target_lengths_list,
     int64_t blank,
     bool zero_infinity) {
-  DO_COMPATIBILITY(aclnnCtcLoss, NPUNativeFunctions::_ctc_loss(log_probs, targets, input_lengths_list, 
+  DO_COMPATIBILITY(aclnnCtcLoss, NPUNativeFunctions::_ctc_loss(log_probs, targets, input_lengths_list,
                                                                target_lengths_list, blank, zero_infinity));
 
   int64_t max_length = 0;
@@ -46,9 +46,14 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::_ctc_loss(
   at::Tensor neg_log_likelihood = OpPreparation::ApplyTensor(log_probs, std::get<0>(outputSizes));
   at::Tensor log_alpha = OpPreparation::ApplyTensor(log_probs, std::get<1>(outputSizes));
 
-  // calculate the output result of the NPU 
-  EXEC_NPU_CMD(aclnnCtcLoss, log_probs, targets, input_lengths_list, target_lengths_list, 
-      blank, zero_infinity, neg_log_likelihood, log_alpha); 
+  auto targets_int = targets;
+  if (targets.scalar_type() != at::ScalarType::Int && targets.scalar_type() != at::ScalarType::Long) {
+    targets_int = NPUNativeOpApiFunctions::npu_dtype_cast(targets, at::ScalarType::Long);
+  }
+
+  // calculate the output result of the NPU
+  EXEC_NPU_CMD(aclnnCtcLoss, log_probs, targets_int, input_lengths_list, target_lengths_list,
+      blank, zero_infinity, neg_log_likelihood, log_alpha);
 
   return std::tuple<at::Tensor, at::Tensor>(neg_log_likelihood, log_alpha);
 }
@@ -61,20 +66,20 @@ at::Tensor NPUNativeOpApiFunctions::ctc_loss(
     int64_t blank,
     int64_t reduction,
     bool zero_infinity) {
-  DO_COMPATIBILITY(aclnnCtcLoss, NPUNativeFunctions::ctc_loss(log_probs, targets, input_lengths_list, 
+  DO_COMPATIBILITY(aclnnCtcLoss, NPUNativeFunctions::ctc_loss(log_probs, targets, input_lengths_list,
                                                               target_lengths_list, blank, reduction, zero_infinity));
   at::Tensor res = std::get<0>(at::_ctc_loss(
-      log_probs, 
-      targets, 
-      input_lengths_list, 
-      target_lengths_list, 
-      blank, 
+      log_probs,
+      targets,
+      input_lengths_list,
+      target_lengths_list,
+      blank,
       zero_infinity));
 
   if (zero_infinity) {
     res = at::where(
-        res == at::Scalar(std::numeric_limits<double>::infinity()), 
-        at::zeros({}, res.options()), 
+        res == at::Scalar(std::numeric_limits<double>::infinity()),
+        at::zeros({}, res.options()),
         res);
   }
 
@@ -82,7 +87,7 @@ at::Tensor NPUNativeOpApiFunctions::ctc_loss(
     std::vector<int64_t> target_lengths_vector = target_lengths_list.vec();
     auto target_lengths_tensor = CalcuOpUtil::CopyTensorHostToDevice(
         at::from_blob(target_lengths_vector.data(), {target_lengths_vector.size()}, at::kLong)).clamp_min(1);
-    at::Tensor target_lengths_tensor_ = target_lengths_tensor.to(res.dtype()); 
+    at::Tensor target_lengths_tensor_ = target_lengths_tensor.to(res.dtype());
     return (res / target_lengths_tensor_).mean();
   } else if (reduction == at::Reduction::Sum) {
     return res.sum();
@@ -99,17 +104,17 @@ at::Tensor NPUNativeOpApiFunctions::ctc_loss(
     int64_t blank,
     int64_t reduction,
     bool zero_infinity) {
-  DO_COMPATIBILITY(aclnnCtcLoss, NPUNativeFunctions::ctc_loss(log_probs, targets, input_lengths, target_lengths, 
+  DO_COMPATIBILITY(aclnnCtcLoss, NPUNativeFunctions::ctc_loss(log_probs, targets, input_lengths, target_lengths,
                                                               blank, reduction, zero_infinity));
   TORCH_CHECK(isIntegralType(input_lengths.scalar_type(), false), "input_lengths must be integral");
   TORCH_CHECK(isIntegralType(target_lengths.scalar_type(), false), "target_lengths must be integral");
 
   at::Tensor input_lengths_tensor = input_lengths.to(at::Device(at::kCPU), at::kLong).contiguous();
   at::Tensor target_lengths_tensor = target_lengths.to(at::Device(at::kCPU), at::kLong).contiguous();
-  
+
   at::IntArrayRef input_lengths_list(input_lengths_tensor.data_ptr<int64_t>(), input_lengths_tensor.numel());
   at::IntArrayRef target_lengths_list(target_lengths_tensor.data_ptr<int64_t>(), target_lengths_tensor.numel());
-  
+
   return at::ctc_loss(log_probs, targets, input_lengths_list, target_lengths_list, blank, reduction, zero_infinity);
 }
 } // namespace native

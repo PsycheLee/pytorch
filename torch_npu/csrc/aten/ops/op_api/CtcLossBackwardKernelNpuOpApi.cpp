@@ -32,17 +32,22 @@ at::Tensor NPUNativeOpApiFunctions::_ctc_loss_backward(
     const at::Tensor& log_alpha,
     int64_t blank,
     bool zeroInfinity) {
-  DO_COMPATIBILITY(aclnnCtcLossBackward, NPUNativeFunctions::_ctc_loss_backward(grad_out, log_probs, targets, 
+  DO_COMPATIBILITY(aclnnCtcLossBackward, NPUNativeFunctions::_ctc_loss_backward(grad_out, log_probs, targets,
       input_lengths, target_lengths, neg_log_likelihood, log_alpha, blank, zeroInfinity));
-  
+
   auto outputSize = input_same_output_size(log_probs);
 
   // construct the output tensor of the NPU
   at::Tensor grad = OpPreparation::ApplyTensor(grad_out, outputSize);
 
+  auto targets_int = targets;
+  if (targets.scalar_type() != at::ScalarType::Int && targets.scalar_type() != at::ScalarType::Long) {
+    targets_int = NPUNativeOpApiFunctions::npu_dtype_cast(targets, at::ScalarType::Long);
+  }
+
   // calculate the output result of the NPU
-  EXEC_NPU_CMD(aclnnCtcLossBackward, grad_out, log_probs, targets, input_lengths, target_lengths, 
-      neg_log_likelihood, log_alpha, blank, zeroInfinity, grad); 
+  EXEC_NPU_CMD(aclnnCtcLossBackward, grad_out, log_probs, targets_int, input_lengths, target_lengths,
+      neg_log_likelihood, log_alpha, blank, zeroInfinity, grad);
 
   return grad;
 }
