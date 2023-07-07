@@ -23,7 +23,7 @@
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
-
+ 
 
 namespace at_npu {
 namespace native {
@@ -42,11 +42,11 @@ void copy_between_host_and_device_opapi(
   if (non_blocking) {
     auto ret = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(dst, nbytes, src, nbytes, kind);
     NPU_CHECK_ERROR(ret);
-    ASCEND_LOGD("non_blocking copy without StreamSynchronize.");
+    NPU_LOGD("non_blocking copy without StreamSynchronize.");
     void* ptr = at_npu::key::isDeviceTensor(dst) ? src.data_ptr() : dst.data_ptr();
     NPU_CHECK_ERROR(THNPUCachingHostAllocator_recordEvent(ptr, stream));
   } else {
-    NPU_CHECK_ERROR(aclrtSynchronizeStream(stream));
+    aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
     auto ret = CalcuOpUtil::AclrtMemcpyWithModeSwitch(
         std::make_pair(dst.storage().unsafeGetStorageImpl(), dst.storage_offset() * dst.itemsize()),
         nbytes,
@@ -54,6 +54,10 @@ void copy_between_host_and_device_opapi(
         nbytes,
         kind);
     NPU_CHECK_ERROR(ret);
+    if (error != ACL_ERROR_NONE) {
+      C10_NPU_SHOW_ERR_MSG();
+      AT_ERROR("ACL stream synchronize failed, error code:", error);
+    }
   }
 }
 
