@@ -105,7 +105,7 @@ static at::Tensor matmul_opt_npu(c10::optional<at::Tensor> out_opt,
   }
 
   // allow dicrease precision
-  int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+  int8_t cube_math_type = CalcuOpUtil::GetCubeMathType(native::env::IsAllowMatmulHF32(), native::env::IsAllowFP32ToFP16());
   EXEC_NPU_CMD(aclnnMatmul, tensor1, tensor2, out, cube_math_type);
   return out;
 }

@@ -144,10 +144,7 @@ namespace at_npu
         return true;
       }
       const auto &desc = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor);
-      if (desc.origin_format_ == desc.npu_format_) {
-        return true;
-      }
-      return false;
+      return desc.origin_format_ == desc.npu_format_;
     }
 
     bool FormatHelper::IsOpInputBaseFormat(
