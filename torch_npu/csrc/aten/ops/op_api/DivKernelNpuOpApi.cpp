@@ -62,7 +62,6 @@ at::Tensor& NPUNativeOpApiFunctions::div_out(const at::Tensor& self, const at::T
   }
   at::Tensor self_cp = self_tensor_to_device(self, result_type);
   OpPreparation::CheckOut({self}, result, result_type, output_size);
-  CalcuOpUtil::CheckMemoryOverLaps({self, other}, {result});
 
   // calculate the output result of the NPU
   div_out_npu_opapi_nocheck(self_cp, other, result);
