@@ -6,14 +6,6 @@
 namespace at_npu {
 namespace native {
 
-float calculate_p(c10::optional<at::Scalar> p) {
-  if (p.has_value()) {
-    return CalcuOpUtil::GetScalarFloatValue(p.value());
-  } else {
-    return static_cast<float>(2.0); // default: p = 2.0
-  }
-}
-
 // norm.dtype_out
 at::Tensor &norm_out_npu_nocheck(
     at::Tensor &out,
@@ -32,9 +24,9 @@ at::Tensor &norm_out_npu_nocheck(
   }
   at::Tensor resultTemp = OpPreparation::ApplyTensorWithSizes(outputSize, fp32Self.options());
   at::Tensor result = OpPreparation::ApplyTensorWithSizes(outputSize, fp32Self.options());
-  auto pvalue = calculate_p(p);
+  float pvalue = CalcuOpUtil::GetScalarFloatValue(p);
   OpCommand cmd1;
-  cmd1.Name("LpNormReduce")
+  cmd1.Name("LpNormReduceV2")
       .Input(fp32Self)
       .Output(resultTemp)
       .Attr("p", pvalue)
@@ -44,7 +36,7 @@ at::Tensor &norm_out_npu_nocheck(
       .Run();
 
   OpCommand cmd2;
-  cmd2.Name("LpNormUpdate")
+  cmd2.Name("LpNormUpdateV2")
       .Input(resultTemp)
       .Output(result)
       .Attr("p", pvalue)
