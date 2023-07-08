@@ -77,7 +77,7 @@ private:
       }
     }
 
-    for (int64_t i = 0; i < select_size.size(); i++) {
+    for (int64_t i = 0; i <= select_size.size(); i++) {
       if (base_size[i] == temp_size[i] && base_stride[i] == temp_stride[i]) {
         continue;
       } else {
