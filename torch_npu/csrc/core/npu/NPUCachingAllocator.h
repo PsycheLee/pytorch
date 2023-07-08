@@ -3,6 +3,7 @@
 #include <c10/core/Allocator.h>
 #include <c10/util/Registry.h>
 #include <c10/util/SmallVector.h>
+#include <c10/util/flat_hash_map.h>
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
@@ -108,6 +109,63 @@ struct SegmentInfo {
   std::vector<BlockInfo> blocks;
 };
 
+struct Block;
+using Comparison = bool (*)(const Block*, const Block*);
+
+struct BlockPool{
+  std::set<Block*, Comparison> blocks;
+  const bool is_small;
+
+  BlockPool(Comparison comparator, bool small)
+      : blocks(comparator),
+        is_small(small) {}
+};
+
+struct Block {
+  int device; // npu
+  aclrtStream stream; // allocation stream
+  ska::flat_hash_set<c10_npu::NPUStream> stream_uses; // streams on which the block was used
+  size_t size; // block size in bytes
+  BlockPool* pool; // owning memory pool
+  void* ptr; // memory address
+  bool allocated; // in-use flag
+  Block* prev; // prev block if split from a larger allocation
+  Block* next; // next block if split from a larger allocation
+  int event_count; // number of outstanding NPU events
+  int gc_count{0}; // counter for prioritizing older / less useful blocks for
+  // garbage collection
+
+  Block(int device, aclrtStream stream, size_t size, BlockPool* pool, void* ptr)
+      : device(device),
+        stream(stream),
+        stream_uses(),
+        size(size),
+        pool(pool),
+        ptr(ptr),
+        allocated(0),
+        prev(nullptr),
+        next(nullptr),
+        event_count(0),
+        gc_count(0) {}
+
+  // constructor for search key
+  Block(int device, aclrtStream stream, size_t size)
+      : device(device),
+        stream(stream),
+        stream_uses(),
+        size(size),
+        pool(nullptr),
+        ptr(nullptr),
+        allocated(0),
+        prev(nullptr),
+        next(nullptr),
+        event_count(0),
+        gc_count(0) {}
+
+  bool is_split() const {
+    return (prev != nullptr) || (next != nullptr);
+  }
+};
 
 void* raw_alloc(size_t nbytes);
 void* raw_alloc_with_stream(size_t nbytes, aclrtStream stream);
@@ -132,5 +190,7 @@ void FreeDeviceCachedMemory(int device);
 
 void NpuAllocatorInsertRecordedEvent(aclrtEvent event);
 
+Block* MallocBlock(size_t size, int device = -1);
+void FreeBlock(Block *block);
 } // namespace NPUCachingAllocator
 } // namespace c10_npu

@@ -10,7 +10,6 @@
 
 #include <c10/core/Allocator.h>
 #include <c10/core/ScalarType.h>
-#include <c10/util/flat_hash_map.h>
 #include <c10/util/irange.h>
 #include <c10/util/intrusive_ptr.h>
 #include <c10/util/UniqueVoidPtr.h>
@@ -105,64 +104,6 @@ void update_stat_array(
         update_stat(stat_array[stat_type], amount);
       });
 }
-
-struct Block;
-using Comparison = bool (*)(const Block*, const Block*);
-
-struct BlockPool{
-  std::set<Block*, Comparison> blocks;
-  const bool is_small;
-
-  BlockPool(Comparison comparator, bool small)
-      : blocks(comparator),
-        is_small(small) {}
-};
-
-struct Block {
-  int device; // npu
-  aclrtStream stream; // allocation stream
-  stream_set stream_uses; // streams on which the block was used
-  size_t size; // block size in bytes
-  BlockPool* pool; // owning memory pool
-  void* ptr; // memory address
-  bool allocated; // in-use flag
-  Block* prev; // prev block if split from a larger allocation
-  Block* next; // next block if split from a larger allocation
-  int event_count; // number of outstanding NPU events
-  int gc_count{0}; // counter for prioritizing older / less useful blocks for
-                   // garbage collection
-
-  Block(int device, aclrtStream stream, size_t size, BlockPool* pool, void* ptr)
-      : device(device),
-        stream(stream),
-        stream_uses(),
-        size(size),
-        pool(pool),
-        ptr(ptr),
-        allocated(0),
-        prev(nullptr),
-        next(nullptr),
-        event_count(0),
-        gc_count(0) {}
-
-  // constructor for search key
-  Block(int device, aclrtStream stream, size_t size)
-      : device(device),
-        stream(stream),
-        stream_uses(),
-        size(size),
-        pool(nullptr),
-        ptr(nullptr),
-        allocated(0),
-        prev(nullptr),
-        next(nullptr),
-        event_count(0),
-        gc_count(0) {}
-
-  bool is_split() const {
-    return (prev != nullptr) || (next != nullptr);
-  }
-};
 
 static bool BlockComparator(const Block* a, const Block* b) {
   if (a->stream != b->stream) {
@@ -1451,6 +1392,19 @@ void NpuAllocatorInsertRecordedEvent(aclrtEvent event) {
   int device = 0;
   NPU_CHECK_ERROR(aclrtGetDevice(&device));
   return caching_allocator.device_allocator[device]->insertRecordedEvent(event);
+}
+
+Block* MallocBlock(size_t size, int device) {
+  if (device == -1) {
+    NPU_CHECK_ERROR(aclrtGetDevice(&device));
+  }
+  assertValidDevice(device);
+  return caching_allocator.device_allocator[device]->malloc(device, size, c10_npu::getCurrentNPUStreamNoWait(device));
+}
+
+void FreeBlock(Block *block) {
+  assertValidDevice(block->device);
+  return caching_allocator.device_allocator[block->device]->free(block);
 }
 
 } // namespace NPUCachingAllocator
