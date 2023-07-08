@@ -10,6 +10,7 @@
 
 #include <c10/core/Allocator.h>
 #include <c10/core/ScalarType.h>
+#include <c10/util/flat_hash_map.h>
 #include <c10/util/irange.h>
 #include <c10/util/intrusive_ptr.h>
 #include <c10/util/UniqueVoidPtr.h>
@@ -19,6 +20,7 @@
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
+#include "NPUCachingAllocator.h"
 
 namespace c10_npu {
 namespace NPUCachingAllocator {
@@ -105,16 +107,74 @@ void update_stat_array(
       });
 }
 
+struct Block;
+using Comparison = bool (*)(const Block*, const Block*);
+
+struct BlockPool{
+  std::set<Block*, Comparison> blocks;
+  const bool is_small;
+
+  BlockPool(Comparison comparator, bool small)
+      : blocks(comparator),
+        is_small(small) {}
+};
+
+struct Block {
+  int device; // npu
+  aclrtStream stream; // allocation stream
+  stream_set stream_uses; // streams on which the block was used
+  size_t size; // block size in bytes
+  BlockPool* pool; // owning memory pool
+  void* ptr; // memory address
+  bool allocated; // in-use flag
+  Block* prev; // prev block if split from a larger allocation
+  Block* next; // next block if split from a larger allocation
+  int event_count; // number of outstanding NPU events
+  int gc_count{0}; // counter for prioritizing older / less useful blocks for
+  // garbage collection
+
+  Block(int device, aclrtStream stream, size_t size, BlockPool* pool, void* ptr)
+      : device(device),
+        stream(stream),
+        stream_uses(),
+        size(size),
+        pool(pool),
+        ptr(ptr),
+        allocated(0),
+        prev(nullptr),
+        next(nullptr),
+        event_count(0),
+        gc_count(0) {}
+
+  // constructor for search key
+  Block(int device, aclrtStream stream, size_t size)
+      : device(device),
+        stream(stream),
+        stream_uses(),
+        size(size),
+        pool(nullptr),
+        ptr(nullptr),
+        allocated(0),
+        prev(nullptr),
+        next(nullptr),
+        event_count(0),
+        gc_count(0) {}
+
+  bool is_split() const {
+    return (prev != nullptr) || (next != nullptr);
+  }
+};
+
 static bool BlockComparator(const Block* a, const Block* b) {
   if (a->stream != b->stream) {
     return reinterpret_cast<uintptr_t>(a->stream) <
-        reinterpret_cast<uintptr_t>(b->stream);
+           reinterpret_cast<uintptr_t>(b->stream);
   }
   if (a->size != b->size) {
     return a->size < b->size;
   }
   return reinterpret_cast<uintptr_t>(a->ptr) <
-      reinterpret_cast<uintptr_t>(b->ptr);
+         reinterpret_cast<uintptr_t>(b->ptr);
 }
 
 static std::string format_size(uint64_t size) {
@@ -139,11 +199,11 @@ static std::string format_size(uint64_t size) {
 struct AllocParams {
   AllocParams(int device, size_t size, aclrtStream stream, BlockPool* pool, size_t alloc_size,
               DeviceStats& stats) :
-    search_key(device, stream, size),
-    pool(pool),
-    alloc_size(alloc_size),
-    block(nullptr),
-    err(ACL_ERROR_NONE) {}
+      search_key(device, stream, size),
+      pool(pool),
+      alloc_size(alloc_size),
+      block(nullptr),
+      err(ACL_ERROR_NONE) {}
 
   int device() const { return search_key.device; }
   aclrtStream stream() const { return search_key.stream; }
@@ -184,59 +244,59 @@ class CachingAllocatorConfig {
     return *s_instance;
   }
 
-  CachingAllocatorConfig() 
+  CachingAllocatorConfig()
       : m_max_split_size(std::numeric_limits<size_t>::max()),
         m_garbage_collection_threshold(0) {}
 
   void parseArgs() {
-      const char *val = getenv("PYTORCH_NPU_ALLOC_CONF");
-      if (val != nullptr) {
-        const std::string config(val);
-        std::regex exp("[\\s,]+");
-        std::sregex_token_iterator it(config.begin(), config.end(), exp, -1);
-        std::sregex_token_iterator end;
-        std::vector<std::string> options(it, end);
+    const char *val = getenv("PYTORCH_NPU_ALLOC_CONF");
+    if (val != nullptr) {
+      const std::string config(val);
+      std::regex exp("[\\s,]+");
+      std::sregex_token_iterator it(config.begin(), config.end(), exp, -1);
+      std::sregex_token_iterator end;
+      std::vector<std::string> options(it, end);
 
-        for (auto option : options) {
-          std::regex exp2("[:]+");
-          std::sregex_token_iterator it2(option.begin(), option.end(), exp2, -1);
-          std::sregex_token_iterator end2;
-          std::vector<std::string> kv(it2, end2);
-          if (kv.size() >= 2) {
-            /* Maximum split size in MB.  Limited to large size blocks */
-            if (kv[0].compare("max_split_size_mb") == 0) {
-              size_t val2 = stoi(kv[1]);
-              TORCH_CHECK(val2 > kLargeBuffer / (1024 * 1024),
-                  "CachingAllocator option max_split_size_mb too small, must be > ",
-                  kLargeBuffer / (1024 * 1024),
-                  "");
-              val2 = std::max(val2, kLargeBuffer / (1024 * 1024));
-              val2 = std::min(val2, (std::numeric_limits<size_t>::max() / (1024 * 1024)));
-              m_max_split_size = val2 * 1024 * 1024;
-            } else if (kv[0].compare("garbage_collection_threshold") == 0) {
-              /*
-              * Perform garbage collection of NPU memory blocks to avoid
-              * triggering expensive sync-and-reclaim-all operation. Upon setting
-              * the threshold (e.g., 0.8), the allocator will start reclaiming
-              * blocks if NPU memory capacity usage exceeds the threshold (i.e.,
-              * 80% of total memory).
-              * Values 0.0 and 1.0 are not allowed as they are less meaningful.
-              */
-              double val2 = stod(kv[1]);
-              TORCH_CHECK(
-                  val2 > 0,
-                  "garbage_collect_threshold too small, set it 0.0~1.0");
-              TORCH_CHECK(
-                  val2 < 1.0,
-                  "garbage_collect_threshold too big, set it 0.0~1.0");
-              m_garbage_collection_threshold = val2;
-            } else {
-              TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", kv[0]);
-            }
+      for (auto option : options) {
+        std::regex exp2("[:]+");
+        std::sregex_token_iterator it2(option.begin(), option.end(), exp2, -1);
+        std::sregex_token_iterator end2;
+        std::vector<std::string> kv(it2, end2);
+        if (kv.size() >= 2) {
+          /* Maximum split size in MB.  Limited to large size blocks */
+          if (kv[0].compare("max_split_size_mb") == 0) {
+            size_t val2 = stoi(kv[1]);
+            TORCH_CHECK(val2 > kLargeBuffer / (1024 * 1024),
+                        "CachingAllocator option max_split_size_mb too small, must be > ",
+                        kLargeBuffer / (1024 * 1024),
+                        "");
+            val2 = std::max(val2, kLargeBuffer / (1024 * 1024));
+            val2 = std::min(val2, (std::numeric_limits<size_t>::max() / (1024 * 1024)));
+            m_max_split_size = val2 * 1024 * 1024;
+          } else if (kv[0].compare("garbage_collection_threshold") == 0) {
+            /*
+            * Perform garbage collection of NPU memory blocks to avoid
+            * triggering expensive sync-and-reclaim-all operation. Upon setting
+            * the threshold (e.g., 0.8), the allocator will start reclaiming
+            * blocks if NPU memory capacity usage exceeds the threshold (i.e.,
+            * 80% of total memory).
+            * Values 0.0 and 1.0 are not allowed as they are less meaningful.
+            */
+            double val2 = stod(kv[1]);
+            TORCH_CHECK(
+                val2 > 0,
+                "garbage_collect_threshold too small, set it 0.0~1.0");
+            TORCH_CHECK(
+                val2 < 1.0,
+                "garbage_collect_threshold too big, set it 0.0~1.0");
+            m_garbage_collection_threshold = val2;
+          } else {
+            TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", kv[0]);
           }
         }
       }
     }
+  }
 };
 
 class DeviceCachingAllocator {
@@ -245,7 +305,7 @@ class DeviceCachingAllocator {
 
   // lock around all operations
   mutable std::recursive_mutex mutex;
-  
+
   // lock around taskqueue events operations
   mutable std::mutex recorded_event_mutex;
 
@@ -263,7 +323,7 @@ class DeviceCachingAllocator {
 
   // outstanding acl events
   std::deque<std::pair<aclrtEvent, Block*>> npu_events;
-  
+
   // outstanding taskqueue events
   std::set<aclrtEvent> recorded_events;
 
@@ -281,8 +341,8 @@ class DeviceCachingAllocator {
  public:
 
   DeviceCachingAllocator() :
-    large_blocks(BlockComparator, false),
-    small_blocks(BlockComparator, true) {
+      large_blocks(BlockComparator, false),
+      small_blocks(BlockComparator, true) {
     stats.max_split_size = CachingAllocatorConfig::max_split_size();
   }
 
@@ -293,7 +353,7 @@ class DeviceCachingAllocator {
     std::unique_lock<std::recursive_mutex> lock(mutex);
 
     if (device == -1) {
-        NPU_CHECK_ERROR(aclrtGetDevice(&device));
+      NPU_CHECK_ERROR(aclrtGetDevice(&device));
     }
 
     // process outstanding npuEvents
@@ -308,10 +368,10 @@ class DeviceCachingAllocator {
 
     // First, try to get a block from the existing pool.
     bool block_found =
-      // Search pool
-      get_free_block(params)
-      // Trigger callbacks and retry search
-      || (trigger_free_memory_callbacks(params) && get_free_block(params));
+        // Search pool
+        get_free_block(params)
+        // Trigger callbacks and retry search
+        || (trigger_free_memory_callbacks(params) && get_free_block(params));
 
     // Can't reuse an existing block; try to get a new one.
     if (!block_found) {
@@ -321,12 +381,12 @@ class DeviceCachingAllocator {
       }
       // Attempt allocate
       block_found = alloc_block(params, false)
-          // Free enough available cached blocks to satisfy alloc and retry
-          // alloc.
-          || (release_available_cached_blocks(params) &&
-              alloc_block(params, false))
-          // Free all non-split cached blocks and retry alloc.
-          || (release_cached_blocks(true) && alloc_block(params, true));
+                    // Free enough available cached blocks to satisfy alloc and retry
+                    // alloc.
+                    || (release_available_cached_blocks(params) &&
+                        alloc_block(params, false))
+                    // Free all non-split cached blocks and retry alloc.
+                    || (release_cached_blocks(true) && alloc_block(params, true));
     }
 
     if (!block_found) {
@@ -334,7 +394,7 @@ class DeviceCachingAllocator {
         size_t device_free;
         size_t device_total;
         NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
-        
+
         std::string allowed_info;
         if (set_fraction) {
           allowed_info = format_size(allowed_memory_maximum) + " allowed; ";
@@ -428,10 +488,10 @@ class DeviceCachingAllocator {
       update_stat(stats.oversize_allocations, 1);
 
     ASCEND_LOGD("PTA CachingAllocator malloc: malloc = %zu, address = %lu, cached = %lu, allocated = %lu",
-        block->size,
-        block->ptr,
-        stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
+                block->size,
+                block->ptr,
+                stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+                stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
 
     c10::reportMemoryUsageToProfiler(
         block->ptr,
@@ -471,10 +531,10 @@ class DeviceCachingAllocator {
     }
 
     ASCEND_LOGD("PTA CachingAllocator free: free = %zu, address = %lu, cached = %lu, allocated = %lu",
-        orig_block_size,
-        orig_block_ptr,
-        stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
+                orig_block_size,
+                orig_block_ptr,
+                stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+                stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
 
     c10::reportMemoryUsageToProfiler(
         orig_block_ptr,
@@ -763,10 +823,10 @@ class DeviceCachingAllocator {
     // Do not return an oversized block for a large request
     if ((p.size() < CachingAllocatorConfig::max_split_size()) &&
         ((*it)->size >= CachingAllocatorConfig::max_split_size()))
-        return false;
+      return false;
     // Allow oversized block size to be rounded up but within a limit
     if ((p.size() >= CachingAllocatorConfig::max_split_size()) && ((*it)->size >= p.size() + kLargeBuffer))
-        return false;
+      return false;
     p.block = *it;
     (*it)->gc_count = 0; // Denote this block has been used
     pool.blocks.erase(it);
@@ -777,7 +837,7 @@ class DeviceCachingAllocator {
     bool freed_memory = false;
     for (const auto& name : FreeNPUMemoryCallbacksRegistry()->Keys()) {
       freed_memory |=
-        FreeNPUMemoryCallbacksRegistry()->Create(name)->Execute();
+          FreeNPUMemoryCallbacksRegistry()->Create(name)->Execute();
     }
     return freed_memory;
   }
@@ -786,9 +846,9 @@ class DeviceCachingAllocator {
     // Free unused cached blocks to reclaim NPU memory.
     // Unlike release_cached_blocks(), this does not enforce synchronization and
     // therefore should be of less overheads.
-    TORCH_CHECK(allowed_memory_maximum, 
-        "Please first use the `torch_npu.npu.set_per_process_memory_fraction` function, "
-        "so that `allowed_memory_maximum` is not 0")
+    TORCH_CHECK(allowed_memory_maximum,
+                "Please first use the `torch_npu.npu.set_per_process_memory_fraction` function, "
+                "so that `allowed_memory_maximum` is not 0")
 
     size_t gc_threshold = static_cast<size_t>(
         CachingAllocatorConfig::garbage_collection_threshold() *
@@ -838,10 +898,10 @@ class DeviceCachingAllocator {
           release_block(block);
 
           ASCEND_LOGD("PTA CachingAllocator gc: free = %zu, address = %lu, cached = %lu, allocated = %lu",
-              block->size,
-              block->ptr,
-              stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-              stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
+                      block->size,
+                      block->ptr,
+                      stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+                      stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
         }
       }
     }
@@ -854,14 +914,14 @@ class DeviceCachingAllocator {
     if (isRetry) {
       stats.num_alloc_retries += 1;
     }
-    
+
     if (set_fraction && total_allocated_memory + size > allowed_memory_maximum) {
       p.err = ACL_ERROR_RT_MEMORY_ALLOCATION;
     } else {
       p.err = aclrtMalloc(
           &ptr, size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST);
     }
-  
+
     if (p.err != ACL_ERROR_NONE) {
       return false;
     }
@@ -873,7 +933,7 @@ class DeviceCachingAllocator {
       update_stat(stats.reserved_bytes[stat_type], size);
     });
     if (size >= CachingAllocatorConfig::max_split_size())
-        update_stat(stats.oversize_segments, 1);
+      update_stat(stats.oversize_segments, 1);
     ASCEND_LOGD("pta_memory acl_malloc: malloc = %zu, ret = %d", size, p.err);
 
     return (p.block != nullptr);
@@ -896,9 +956,9 @@ class DeviceCachingAllocator {
       }
       size_t totalReleased = 0;
       // Back up one item.  Now on the largest block for the correct stream
-      --it;  
+      --it;
       while ((totalReleased < key.size) && ((*it)->size >= CachingAllocatorConfig::max_split_size()) &&
-            ((*it)->stream == p.stream())) {
+             ((*it)->stream == p.stream())) {
         auto cur = it;
         totalReleased += (*it)->size;
         if (it != pool.blocks.begin()) {
@@ -935,7 +995,7 @@ class DeviceCachingAllocator {
     aclrtFree((void*)block->ptr);
     total_allocated_memory -= block->size;
 
-    auto* pool = block->pool; 
+    auto* pool = block->pool;
     StatTypes stat_types;
     stat_types[static_cast<size_t>(StatType::AGGREGATE)] = true;
     stat_types[static_cast<size_t>(get_stat_type_for_pool(*pool))] = true;
@@ -950,7 +1010,7 @@ class DeviceCachingAllocator {
 
     pool->blocks.erase(block);
     delete block;
-    }
+  }
 
   void release_blocks(BlockPool& pool) {
     // Frees all non-split blocks
@@ -1009,13 +1069,13 @@ class DeviceCachingAllocator {
         std::lock_guard<std::mutex> lock(recorded_event_mutex);
         auto it = recorded_events.find(event);
         if (c10_npu::option::OptionsManager::CheckQueueEnable() && it == recorded_events.end()) {
-            break;
+          break;
         }
       }
       Block* block = e.second;
 
       if (check_error) {
-        NPU_CHECK_ERROR(aclrtSynchronizeEvent(event));        
+        NPU_CHECK_ERROR(aclrtSynchronizeEvent(event));
       } else {
         NPU_CHECK_WARN(aclrtSynchronizeEvent(event));
       }
@@ -1030,11 +1090,11 @@ class DeviceCachingAllocator {
       }
 
       if (check_error) {
-        free_event_internal(event);        
+        free_event_internal(event);
       } else {
         NPU_CHECK_WARN(aclrtDestroyEvent(event));
       }
-      
+
       block->event_count--;
       if (block->event_count == 0) {
         free_block(block);
@@ -1091,7 +1151,7 @@ class DeviceCachingAllocator {
         auto it = recorded_events.begin();
         it = recorded_events.find(event);
         if (c10_npu::option::OptionsManager::CheckQueueEnable() && it == recorded_events.end()) {
-            break;
+          break;
         }
       }
 
@@ -1112,7 +1172,7 @@ class DeviceCachingAllocator {
           recorded_events.erase(it);
         }
       }
-      
+
       free_event_internal(event);
 
       block->event_count--;
@@ -1215,7 +1275,7 @@ class THNCachingAllocator {
     int activated_device;
     aclrtGetDevice(&activated_device);
     if (activated_device != device) {
-        aclrtSetDevice(device);
+      aclrtSetDevice(device);
     }
     device_allocator[device]->setMemoryFraction(fraction);
   }
@@ -1394,17 +1454,35 @@ void NpuAllocatorInsertRecordedEvent(aclrtEvent event) {
   return caching_allocator.device_allocator[device]->insertRecordedEvent(event);
 }
 
-Block* MallocBlock(size_t size, int device) {
+void* BlockWrap::ptr() {
+  return block_->ptr;
+}
+
+size_t BlockWrap::size() {
+  return block_->size;
+}
+
+int BlockWrap::device() {
+  return block_->device;
+}
+
+Block* BlockWrap::block() {
+  return block_;
+}
+
+BlockWrap MallocBlock(size_t size, int device) {
   if (device == -1) {
     NPU_CHECK_ERROR(aclrtGetDevice(&device));
   }
   assertValidDevice(device);
-  return caching_allocator.device_allocator[device]->malloc(device, size, c10_npu::getCurrentNPUStreamNoWait(device));
+  AT_ASSERT(caching_allocator.device_allocator[device]);
+  return BlockWrap(caching_allocator.device_allocator[device]->malloc(device, size, c10_npu::getCurrentNPUStreamNoWait(device)));
 }
 
-void FreeBlock(Block *block) {
-  assertValidDevice(block->device);
-  return caching_allocator.device_allocator[block->device]->free(block);
+void FreeBlock(BlockWrap &block) {
+  assertValidDevice(block.device());
+  AT_ASSERT(caching_allocator.device_allocator[block.device()]);
+  return caching_allocator.device_allocator[block.device()]->free(block.block());
 }
 
 } // namespace NPUCachingAllocator
