@@ -58,7 +58,7 @@ supported:
  - _embedding_bag_forward_only
  - _index_copy_
  - func: _index_put_impl_
-   op_api: False
+   op_api: True
  - _linalg_svd.U
  - _local_scalar_dense
  - func: _log_softmax
@@ -88,7 +88,8 @@ supported:
  - func: _softmax_backward_data.out
    op_api: False
  - _symeig_helper
- - _unique2
+ - func: _unique2
+   op_api: False
  - _reshape_alias
  - func: abs
    op_api: True
@@ -144,10 +145,12 @@ supported:
    op_api: True
  - func: addcmul_
    op_api: False
- - addmm
+ - func: addmm
+   op_api: True
  - func: addmm.out
    op_api: True
- - addmm_
+ - func: addmm_
+   op_api: True
  - func: addmv
    op_api: True
  - func: addmv.out
@@ -300,9 +303,9 @@ supported:
  - blackman_window
  - blackman_window.periodic
  - func: bmm
-   op_api: False
+   op_api: True
  - func: bmm.out
-   op_api: False
+   op_api: True
  - func: cat
    op_api: True
  - func: cat.names
@@ -475,8 +478,10 @@ supported:
  - expm1_
  - eye
  - eye.m
- - eye.m_out
- - eye.out
+ - func: eye.m_out
+   op_api: False
+ - func: eye.out
+   op_api: False
  - func: fill_.Tensor
    op_api: True
  - func: fill_.Scalar
@@ -598,7 +603,7 @@ supported:
  - image_normalize_
  - img_to_tensor
  - func: index.Tensor
-   op_api: False
+   op_api: True
  - func: index_add
    op_api: False
  - index_add.dimname
@@ -612,9 +617,9 @@ supported:
  - func: index_select
    op_api: True
  - func: index_put
-   op_api: False
+   op_api: True
  - func: index_put_
-   op_api: False
+   op_api: True
  - index_select.dimname
  - index_select.dimname_out
  - func: index_select.out
@@ -628,10 +633,14 @@ supported:
  - kl_div
  - func: kl_div_backward
    op_api: False
- - kthvalue
- - kthvalue.dimname
- - kthvalue.dimname_out
- - kthvalue.values
+ - func: kthvalue
+   op_api: False
+ - func: kthvalue.dimname
+   op_api: False
+ - func: kthvalue.dimname_out
+   op_api: False
+ - func: kthvalue.values
+   op_api: False
  - l1_loss
  - l1_loss.out
  - l1_loss_backward
@@ -702,7 +711,8 @@ supported:
    op_api: True
  - func: logical_and.out
    op_api: True
- - logical_and_
+ - func: logical_and_
+   op_api: False
  - logical_not
  - logical_not.out
  - logical_not_
@@ -1136,17 +1146,17 @@ supported:
  - softshrink_backward
  - softshrink_backward.grad_input
  - func: sort
-   op_api: False
+   op_api: True
  - func: sort.stable
-   op_api: False
+   op_api: True
  - func: sort.dimname
-   op_api: False
+   op_api: True
  - func: sort.dimname_values
-   op_api: False
+   op_api: True
  - func: sort.values
-   op_api: False
+   op_api: True
  - func: sort.values_stable
-   op_api: False
+   op_api: True
  - func: sqrt
    op_api: True
  - func: sqrt.out
@@ -1248,6 +1258,8 @@ supported:
  - true_divide.out
  - true_divide_.Scalar
  - true_divide_.Tensor
+ - func: trace
+   op_api: False
  - trunc
  - trunc.out
  - trunc_
@@ -1518,7 +1530,6 @@ tocpu:
   - slow_conv_transpose3d
   - sspaddmm.out
   - tensordot.out
-  - trace
   - to_sparse.sparse_dim
   - to_sparse
   - to_mkldnn
@@ -1585,6 +1596,7 @@ tocpu:
   - orgqr.out
   - orgqr
   - _lu_with_info
+  - nan_to_num.out
 
 unsupported:
   - _conj
@@ -1761,8 +1773,7 @@ custom:
   - func: batch_norm_reduce(Tensor input, float eps) -> (Tensor, Tensor)
   - func: batch_norm_gather_stats_update(Tensor input, Tensor mean, Tensor invstd, Tensor? running_mean, Tensor? running_var, float momentum, float eps, Tensor counts) -> (Tensor, Tensor)
   - func: npu_fused_attention_score_backward(Tensor grad_output, Tensor softmax_output, Tensor query_layer, Tensor key_layer, Tensor value_layer, Tensor mask, Scalar scale, float keep_prob, bool query_transpose=False, bool key_transpose=False, bool value_transpose=False, bool dx_transpose=False) -> (Tensor, Tensor, Tensor)
-  - func: npu_flash_attention_grad(Tensor query, Tensor key, Tensor value, Tensor dy, *, Tensor? pse=None, Tensor? drop_mask=None, Tensor? padding_mask=None, Tensor? atten_mask=None, Tensor? softmax_max=None, Tensor? softmax_sum=None, Tensor? softmax_in=None, Tensor? attention_in=None, float scale_value=1., float keep_prob=1., bool query_transpose=False, bool key_transpose=True, bool value_transpose=False, bool dy_transpose=False, bool is_transpose_attention=True, int pre_tockens=INT_MAX, int next_tockens=INT_MAX) -> Tensor[]
-    op_api: True
+  - func: npu_flash_attention_grad(Tensor query, Tensor key, Tensor value, Tensor dy, int head_num, *, Tensor? pse=None, Tensor? padding_mask=None, Tensor? atten_mask=None, Tensor? softmax_max=None, Tensor? softmax_sum=None, Tensor? softmax_in=None, Tensor? attention_in=None, float scale_value=1., float keep_prob=1., int pre_tockens=2147483647, int next_tockens=2147483647, bool gen_mask_parallel=True, bool sync=False) -> Tensor[]
   - func: npu_fused_attention_score_fwd(Tensor query_layer, Tensor key_layer, Tensor value_layer, Tensor attention_mask, Scalar scale, float keep_prob, bool query_transpose=False, bool key_transpose=False, bool bmm_score_transpose_a=False, bool bmm_score_transpose_b=False, bool value_transpose=False, bool dx_transpose=False) -> (Tensor, Tensor, Tensor)
   - func: npu_fused_attention_score_grad(Tensor grad_output, Tensor softmax_output, Tensor query_layer, Tensor key_layer, Tensor value_layer, Tensor mask, Scalar scale, float keep_prob, bool query_transpose=False, bool key_transpose=False, bool value_transpose=False, bool dx_transpose=False) -> (Tensor, Tensor, Tensor)
   - func: npu_fused_attention_qkv_grad(Tensor grad_output_query, Tensor grad_output_key, Tensor grad_output_value, Tensor query_kernel, Tensor key_kernel, Tensor value_kernel, Tensor hidden_states, Tensor grad_output_ln) -> Tensor[]
@@ -1813,5 +1824,4 @@ custom_autograd:
   - func: npu_ciou(Tensor self, Tensor gtboxes, bool trans=False, bool is_cross=True, int mode=0, bool atan_sub_flag=False) -> Tensor
   - func: npu_lstm_cell(Tensor input, Tensor w_ih, Tensor w_hh, Tensor h, Tensor c, Tensor? b_ih=None, Tensor? b_hh=None) -> Tensor[]
   - func: npu_fused_attention_score(Tensor query_layer, Tensor key_layer, Tensor value_layer, Tensor attention_mask, Scalar scale, float keep_prob, bool query_transpose=False, bool key_transpose=False, bool bmm_score_transpose_a=False, bool bmm_score_transpose_b=False, bool value_transpose=False, bool dx_transpose=False) -> Tensor
-  - func: npu_flash_attention(Tensor query_layer, Tensor key_layer, Tensor value_layer, *, Tensor? pse=None, Tensor? drop_mask=None, Tensor? padding_mask=None, Tensor? atten_mask=None, bool query_transpose=False, bool key_transpose=True, bool value_transpose=False, float scale=1., float keep_prob=1., int pre_tockens=INT_MAX, int next_tockens=INT_MAX, bool is_transpose_out=True) -> Tensor[]
-    op_api: True
+  - func: npu_flash_attention(Tensor query, Tensor key, Tensor value, int head_num, *, Tensor? pse=None, Tensor? padding_mask=None, Tensor? atten_mask=None, float scale=1., float keep_prob=1., int pre_tockens=2147483647, int next_tockens=2147483647, bool gen_mask_parallel=True, bool sync=False) -> Tensor[]
