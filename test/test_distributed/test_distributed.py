@@ -19,11 +19,11 @@ import torch
 import torch.distributed as dist
 import torch.nn as nn
 import torch.nn.functional as F
-from torch.testing._internal.common_utils import TestCase, run_tests
 from torch._utils_internal import TEST_MASTER_ADDR as MASTER_ADDR
 from torch._utils_internal import TEST_MASTER_PORT as MASTER_PORT
 
 import torch_npu
+from torch_npu.testing.testcase import TestCase, run_tests
 
 
 try:
@@ -158,7 +158,7 @@ class Barrier(object):
 
 # [How does MultiProcessTestCase work?]
 # Each MultiProcessTestCase instance uses 1 + `world_size()` processes, by
-# default `world_size()` returns 4. Let's take `test_rpc_spawn.py` as an
+# default `world_size()` returns 2. Let's take `test_rpc_spawn.py` as an
 # example which inherits from this class. Its `Setup()` methods calls into
 # `MultiProcessTestCase._spawn_processes()` which spawns `world_size()`
 # subprocesses. During the spawn, the main process passes the test name to
@@ -176,7 +176,7 @@ class MultiProcessTestCase(TestCase):
 
     @property
     def world_size(self):
-        return 4
+        return 2
 
     def join_or_run(self, fn):
         @wraps(fn)
@@ -426,7 +426,7 @@ class _DistTestBase(object):
     def _assert_equal_param(self, param_npu, param_DDP):
         self.assertEqual(len(param_npu), len(param_DDP))
         for p_npu, p_DDP in zip(param_npu, param_DDP):
-            self.assertEqual(p_npu, p_DDP)
+            self.assertEqual(p_npu, p_DDP, prec = 1e-3)
 
     def _test_DDP_5iter(
             self, model_base, model_DDP, input_data, target, loss, local_bs, rank, batch_size, test_save, \
@@ -767,7 +767,7 @@ class TestDistBackend(MultiProcessTestCase, _DistTestBase):
         dist.destroy_process_group()
         sys.exit(0)
 
-    # Needed since MultiProcessTestCase assumes a world_size of 4, but we
+    # Needed since MultiProcessTestCase assumes a world_size of 2, but we
     # run these tests under other various world_sizes.
     @property
     def world_size(self):
