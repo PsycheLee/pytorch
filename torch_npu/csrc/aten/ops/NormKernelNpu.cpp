@@ -21,6 +21,8 @@
 namespace at_npu {
 namespace native {
 
+static constexpr int PVALUE = -2147483648;
+
 int64_t calculate_p(c10::optional<at::Scalar> p) {
   if (p.has_value()) {
     float val = CalcuOpUtil::GetScalarFloatValue(p.value());
@@ -49,9 +51,6 @@ at::Tensor &norm_out_npu_nocheck(
     fp32Self = NPUNativeFunctions::npu_dtype_cast(fp32Self, at::ScalarType::Float);
   }
   auto outputSize = reduce_ops_npu_output_size(fp32Self, dim, keepdim);
-  if (outputSize.empty()){
-    outputSize.push_back(1);
-  }
   at::Tensor resultTemp = OpPreparation::ApplyTensorWithSizes(outputSize, fp32Self.options());
   at::Tensor result = OpPreparation::ApplyTensorWithSizes(outputSize, fp32Self.options());
   auto pvalue = calculate_p(p);
@@ -119,6 +118,35 @@ at::Tensor &NPUNativeFunctions::norm_out(
   norm_out_npu_nocheck(out, self, p, dim, keepdim, dtype);
   return out;
 }
+
+at::Tensor norm_null(const at::Tensor &self, at::IntArrayRef dim) {
+  c10::SmallVector<int64_t, SIZE> dim_vec = array_to_small_vector(dim);
+  if (dim.size() == self.dim()) {
+    return at::zeros({}, self.options());
+  }
+
+  bool is_zero_dim_full = true;
+  for (int i = 0; i < self.dim(); i++) {
+    if (self.size(i) == 0 && (std::find(dim_vec.begin(), dim_vec.end(), i) == dim_vec.end())) {
+      is_zero_dim_full = false;
+      break;
+    }
+  }
+
+  c10::SmallVector<int64_t, SIZE> output_size;
+  for (int i = 0; i < self.dim(); i++) {
+    if (std::find(dim_vec.begin(), dim_vec.end(), i) == dim_vec.end()) {
+      output_size.emplace_back(self.size(i));
+    }
+  }
+
+  if (is_zero_dim_full) {
+    return at::zeros(output_size, self.options());
+  }
+
+  return OpPreparation::ApplyTensor(self, output_size);
+}
+
 // norm.ScalarOpt_dim_dtype
 at::Tensor NPUNativeFunctions::norm(
     const at::Tensor &self,
@@ -127,6 +155,11 @@ at::Tensor NPUNativeFunctions::norm(
     bool keepdim,
     at::ScalarType dtype)
 {
+  auto pvalue = calculate_p(p);
+  if (self.numel() == 0 && pvalue == PVALUE) {
+    return norm_null(self, dim);
+  }
+
   auto outputSize = reduce_ops_npu_output_size(self, dim, keepdim);
   at::Tensor out = OpPreparation::ApplyTensorWithSizes(outputSize, self.options().dtype(dtype));
   norm_out_npu_nocheck(out, self, p, dim, keepdim, dtype);
