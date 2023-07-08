@@ -388,12 +388,9 @@ void Repository::ReleaseResource() {
 
 Repository::~Repository() {
   if (initialized) {
-    std::cout<<"==============sunxinlei================:"<<__LINE__<<std::endl;
     if (consumer.joinable()) {
       SetStatus(NEED_EXIT);
-    std::cout<<"==============sunxinlei================:"<<__LINE__<<std::endl;
       (void)eventfd_write(efd_read, 1); // escape wait
-    std::cout<<"==============sunxinlei================:"<<__LINE__<<std::endl;
       consumer.join();
     }
     eventfd_write(efd_empty, 1);
