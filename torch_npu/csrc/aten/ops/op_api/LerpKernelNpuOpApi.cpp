@@ -42,7 +42,7 @@ at::Tensor& NPUNativeOpApiFunctions::lerp_out(
       result,
       self,
       output_size);
-  EXEC_NPU_CMD(aclnnLlerp, self, end, weight, result);
+  EXEC_NPU_CMD(aclnnLerp, self, end, weight, result);
   return result;
 }
 
@@ -57,21 +57,21 @@ at::Tensor& NPUNativeOpApiFunctions::lerp_out(
       result,
       self,
       output_size);
-  EXEC_NPU_CMD(aclnnLlerps, self, end, weight, result);
+  EXEC_NPU_CMD(aclnnLerps, self, end, weight, result);
   return result;
 }
 
 at::Tensor NPUNativeOpApiFunctions::lerp(const at::Tensor& self, const at::Tensor& end, const at::Tensor& weight) {
   auto output_size = aclnn_lerp_broadcast_size(self, end, weight);
   at::Tensor result = OpPreparation::ApplyTensor(self, output_size);
-  EXEC_NPU_CMD(aclnnLlerp, self, end, weight, result);
+  EXEC_NPU_CMD(aclnnLerp, self, end, weight, result);
   return result;
 }
 
 at::Tensor NPUNativeOpApiFunctions::lerp(const at::Tensor& self, const at::Tensor& end, const at::Scalar& weight) {
   auto output_size = broadcast_ops_npu_output_size(self, end);
   at::Tensor result = OpPreparation::ApplyTensor(self, output_size);
-  EXEC_NPU_CMD(aclnnLlerps, self, end, weight, result);
+  EXEC_NPU_CMD(aclnnLerps, self, end, weight, result);
   return result;
 }
 
@@ -80,7 +80,7 @@ at::Tensor& NPUNativeOpApiFunctions::lerp_(at::Tensor& self, const at::Tensor& e
   auto output_size = aclnn_lerp_broadcast_size(self, end, weight);
   TORCH_CHECK(self_size == output_size,
       "output with shape ", self_size, " doesn't match the broadcast shape ", output_size);
-  EXEC_NPU_CMD(aclnnLlerp, self, end, weight);
+  EXEC_NPU_CMD(aclnnLerp, self, end, weight);
   return self;
 }
 
@@ -89,7 +89,7 @@ at::Tensor& NPUNativeOpApiFunctions::lerp_(at::Tensor& self, const at::Tensor& e
   auto output_size = broadcast_ops_npu_output_size(self, end);
   TORCH_CHECK(self_size == output_size,
       "output with shape ", self_size, " doesn't match the broadcast shape ", output_size);
-  EXEC_NPU_CMD(aclnnLlerps, self, end, weight);
+  EXEC_NPU_CMD(aclnnLerps, self, end, weight);
   return self;
 }
 } // namespace native
