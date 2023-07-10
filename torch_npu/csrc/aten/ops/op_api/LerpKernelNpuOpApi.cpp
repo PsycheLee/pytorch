@@ -31,7 +31,7 @@ c10::SmallVector<int64_t, SIZE> aclnn_lerp_broadcast_size(
   return output_size;
 }
 
-at::Tensor& NPUNativeFunctions::lerp_out(
+at::Tensor& NPUNativeOpApiFunctions::lerp_out(
     const at::Tensor& self, 
     const at::Tensor& end, 
     const at::Tensor& weight, 
@@ -46,7 +46,7 @@ at::Tensor& NPUNativeFunctions::lerp_out(
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::lerp_out(
+at::Tensor& NPUNativeOpApiFunctions::lerp_out(
     const at::Tensor& self, 
     const at::Tensor& end, 
     const at::Scalar& weight,
@@ -61,21 +61,21 @@ at::Tensor& NPUNativeFunctions::lerp_out(
   return result;
 }
 
-at::Tensor NPUNativeFunctions::lerp(const at::Tensor& self, const at::Tensor& end, const at::Tensor& weight) {
+at::Tensor NPUNativeOpApiFunctions::lerp(const at::Tensor& self, const at::Tensor& end, const at::Tensor& weight) {
   auto output_size = aclnn_lerp_broadcast_size(self, end, weight);
   at::Tensor result = OpPreparation::ApplyTensor(self, output_size);
   EXEC_NPU_CMD(aclnnLlerp, self, other, weight, result);
   return result;
 }
 
-at::Tensor NPUNativeFunctions::lerp(const at::Tensor& self, const at::Tensor& end, const at::Scalar& weight) {
+at::Tensor NPUNativeOpApiFunctions::lerp(const at::Tensor& self, const at::Tensor& end, const at::Scalar& weight) {
   auto output_size = broadcast_ops_npu_output_size(self, end);
   at::Tensor result = OpPreparation::ApplyTensor(self, output_size);
   EXEC_NPU_CMD(aclnnLlerps, self, other, weight, result);
   return result;
 }
 
-at::Tensor& NPUNativeFunctions::lerp_(at::Tensor& self, const at::Tensor& end, const at::Tensor& weight) {
+at::Tensor& NPUNativeOpApiFunctions::lerp_(at::Tensor& self, const at::Tensor& end, const at::Tensor& weight) {
   c10::SmallVector<int64_t, SIZE> self_size = array_to_small_vector(self.sizes());
   auto output_size = aclnn_lerp_broadcast_size(self, end, weight);
   TORCH_CHECK(self_size == output_size,
@@ -84,7 +84,7 @@ at::Tensor& NPUNativeFunctions::lerp_(at::Tensor& self, const at::Tensor& end, c
   return self;
 }
 
-at::Tensor& NPUNativeFunctions::lerp_(at::Tensor& self, const at::Tensor& end, const at::Scalar& weight) {
+at::Tensor& NPUNativeOpApiFunctions::lerp_(at::Tensor& self, const at::Tensor& end, const at::Scalar& weight) {
   c10::SmallVector<int64_t, SIZE> self_size = array_to_small_vector(self.sizes());
   auto output_size = broadcast_ops_npu_output_size(self, end);
   TORCH_CHECK(self_size == output_size,
