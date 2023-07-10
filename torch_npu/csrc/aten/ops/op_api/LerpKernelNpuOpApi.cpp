@@ -36,6 +36,7 @@ at::Tensor& NPUNativeOpApiFunctions::lerp_out(
     const at::Tensor& end, 
     const at::Tensor& weight, 
     at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnLerp, NPUNativeFunctions::lerp_out(self, end, weight, result));
   auto output_size = aclnn_lerp_broadcast_size(self, end, weight);
   OpPreparation::CheckOut(
       {self, end, weight},
@@ -51,6 +52,7 @@ at::Tensor& NPUNativeOpApiFunctions::lerp_out(
     const at::Tensor& end, 
     const at::Scalar& weight,
     at::Tensor& result) {
+  DO_COMPATIBILITY(aclnnLerps, NPUNativeFunctions::lerp_out(self, end, weight, result));
   auto output_size = broadcast_ops_npu_output_size(self, end);
   OpPreparation::CheckOut(
       {self, end},
@@ -62,6 +64,7 @@ at::Tensor& NPUNativeOpApiFunctions::lerp_out(
 }
 
 at::Tensor NPUNativeOpApiFunctions::lerp(const at::Tensor& self, const at::Tensor& end, const at::Tensor& weight) {
+  DO_COMPATIBILITY(aclnnLerp, NPUNativeFunctions::lerp(self, end, weight));
   auto output_size = aclnn_lerp_broadcast_size(self, end, weight);
   at::Tensor result = OpPreparation::ApplyTensor(self, output_size);
   EXEC_NPU_CMD(aclnnLerp, self, end, weight, result);
@@ -69,6 +72,7 @@ at::Tensor NPUNativeOpApiFunctions::lerp(const at::Tensor& self, const at::Tenso
 }
 
 at::Tensor NPUNativeOpApiFunctions::lerp(const at::Tensor& self, const at::Tensor& end, const at::Scalar& weight) {
+  DO_COMPATIBILITY(aclnnLerps, NPUNativeFunctions::lerp(self, end, weight));
   auto output_size = broadcast_ops_npu_output_size(self, end);
   at::Tensor result = OpPreparation::ApplyTensor(self, output_size);
   EXEC_NPU_CMD(aclnnLerps, self, end, weight, result);
@@ -76,20 +80,22 @@ at::Tensor NPUNativeOpApiFunctions::lerp(const at::Tensor& self, const at::Tenso
 }
 
 at::Tensor& NPUNativeOpApiFunctions::lerp_(at::Tensor& self, const at::Tensor& end, const at::Tensor& weight) {
+  DO_COMPATIBILITY(aclnnInplaceLerp, NPUNativeFunctions::lerp_(self, end, weight));
   c10::SmallVector<int64_t, SIZE> self_size = array_to_small_vector(self.sizes());
   auto output_size = aclnn_lerp_broadcast_size(self, end, weight);
   TORCH_CHECK(self_size == output_size,
       "output with shape ", self_size, " doesn't match the broadcast shape ", output_size);
-  EXEC_NPU_CMD(aclnnLerp, self, end, weight);
+  EXEC_NPU_CMD(aclnnInplaceLerp, self, end, weight);
   return self;
 }
 
 at::Tensor& NPUNativeOpApiFunctions::lerp_(at::Tensor& self, const at::Tensor& end, const at::Scalar& weight) {
+  DO_COMPATIBILITY(aclnnInplaceLerps, NPUNativeFunctions::lerp_(self, end, weight));
   c10::SmallVector<int64_t, SIZE> self_size = array_to_small_vector(self.sizes());
   auto output_size = broadcast_ops_npu_output_size(self, end);
   TORCH_CHECK(self_size == output_size,
       "output with shape ", self_size, " doesn't match the broadcast shape ", output_size);
-  EXEC_NPU_CMD(aclnnLerps, self, end, weight);
+  EXEC_NPU_CMD(aclnnInplaceLerps, self, end, weight);
   return self;
 }
 } // namespace native
