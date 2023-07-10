@@ -20,7 +20,7 @@ supported:
  - func: _adaptive_avg_pool2d_backward
    op_api: True
  - func: argmin.out
-   op_api: False
+   op_api: True
  - _adaptive_avg_pool3d
  - _adaptive_avg_pool3d_backward
  - _add_relu.Tensor
@@ -267,7 +267,7 @@ supported:
    op_api: False
  - binary_cross_entropy_with_logits
  - func: bincount
-   op_api: False
+   op_api: True
  - func: bitwise_and.Scalar
    op_api: False
  - func: bitwise_and.Scalar_out
