@@ -24,6 +24,33 @@ __all__ = ["set_option", "set_compile_mode", "set_aoe", "profile", "prof_init",
             "prof_start", "prof_stop", "iteration_start", "iteration_end", "prof_finalize", "profileConfig",
             "set_mm_bmm_format_nd"]
 
+_option_map = {"ACL_PRECISION_MODE" : ["allow_fp32_to_fp16", "must_keep_origin_dtype"],
+               "ACL_OP_SELECT_IMPL_MODE" : ["high_performance", "high_precision"],
+               "ACL_AICORE_NUM" : (lambda value: value.isdigit() and 1 <= int(value) <= 32),
+               "ACL_OPTYPELIST_FOR_IMPLMODE" : None,
+               "ACL_OP_DEBUG_LEVEL" : ["0", "1", "2"],
+               "ACL_DEBUG_DIR" : None,
+               "ACL_OP_COMPILER_CACHE_MODE" : ["disable", "enable", "force"],
+               "ACL_OP_COMPILER_CACHE_DIR" : None}
+
+def _check_compile_option(name, value) -> bool:
+    for key, item in _option_map.items():
+        if name == key:
+            is_empty = item is None
+            if is_empty:
+                return True
+            if callable(item):
+                if item(value):
+                    return True
+                else:
+                    return False
+            flag = value in item
+            if flag:
+                return True
+            else:
+                return False
+    return True
+
 def set_option(option):
     if not isinstance(option, dict):
         raise TypeError("npu option must be a dict.")
@@ -34,7 +61,10 @@ def set_option(option):
         set_mm_bmm_format_nd(False)
 
     for option_name, option_value in option.items():
-        option[option_name] = str(option_value)
+        if _check_compile_option(option_name, str(option_value)):
+            option[option_name] = str(option_value)
+        else:
+            raise ValueError(f"value of {option_name} should is in %s "%(_option_map[option_name]))
     torch_npu._C._npu_setOption(option)
 
 def init_dump():
