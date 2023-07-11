@@ -461,4 +461,5 @@ c10::SmallVector<int64_t, SIZE> max_pool2d_out_size(
 } // namespace native
 } // namespace at_npu
 
+
 #endif
