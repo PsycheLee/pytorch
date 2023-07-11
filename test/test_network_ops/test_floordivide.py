@@ -12,13 +12,16 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+
+
 import copy
 import torch
 import numpy as np
-import torch_npu
 
+import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
+
 
 class TestFloorDivide(TestCase):
 
@@ -146,7 +149,33 @@ class TestFloorDivide(TestCase):
         cpu_output = self.cpu_uncontiguous_op_exec_scalar(cpu_input1, 2) 
         npu_output = self.npu_uncontiguous_op_exec_scalar(npu_input1, 2) 
         self.assertRtolEqual(cpu_output, npu_output)
- 
+
+    def test_floor_divide_self_scalar_int32(self):
+        format_list = [0]
+        shape_list = [[5], [5, 10], [1, 3, 2], [52, 15, 15, 20]]
+        dtype_list = [np.float16, np.float32, np.int8, np.int32, np.uint8]
+        shape_format = [
+            [d, i, j] for d in dtype_list for i in format_list for j in shape_list
+        ]
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item, 1, 100)
+            cpu_output = torch.floor_divide(1, cpu_input)
+            npu_output = torch.floor_divide(1, npu_input)
+            self.assertRtolEqual(cpu_output.numpy(), npu_output.to("cpu").numpy())
+
+    def test_floor_divide_self_scalar_float32(self):
+        format_list = [0]
+        shape_list = [[5], [5, 10], [1, 3, 2], [52, 15, 15, 20]]
+        dtype_list = [np.float16, np.float32, np.int8, np.int32, np.uint8]
+        shape_format = [
+            [d, i, j] for d in dtype_list for i in format_list for j in shape_list
+        ]
+        for item in shape_format:
+            cpu_input, npu_input = create_common_tensor(item, 1, 100)
+            cpu_output = torch.floor_divide(2.5, cpu_input)
+            npu_output = torch.floor_divide(2.5, npu_input)
+            self.assertRtolEqual(cpu_output.numpy(), npu_output.to("cpu").numpy())
+
+
 if __name__ == '__main__': 
     run_tests()
-
