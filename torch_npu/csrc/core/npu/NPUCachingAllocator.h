@@ -16,7 +16,7 @@ namespace NPUCachingAllocator {
 // Caching allocator will execute every registered callback if it unable to find
 // block inside of already allocated area.
 class FreeMemoryCallback {
-public:
+ public:
   virtual ~FreeMemoryCallback(){};
   virtual bool Execute() = 0;
 };
@@ -131,6 +131,20 @@ std::mutex* getFreeMutex();
 void FreeDeviceCachedMemory(int device);
 
 void NpuAllocatorInsertRecordedEvent(aclrtEvent event);
+
+struct Block;
+struct BlockWrap {
+  BlockWrap(Block *block) : block_(block) {};
+  void *ptr();
+  size_t size();
+  int device();
+  Block* block();
+ private:
+  Block *block_;
+};
+
+BlockWrap MallocBlock(size_t size, int device = -1);
+void FreeBlock(BlockWrap &block);
 
 } // namespace NPUCachingAllocator
 } // namespace c10_npu
