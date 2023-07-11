@@ -921,6 +921,10 @@ supported:
  - bucketize.Tensor_out
 
 autograd:
+  - func: matmul
+    op_api: True
+  - func: matmul.out
+    op_api: True
   - celu
   - celu_
   - elu.out
@@ -1009,7 +1013,7 @@ tocpu:
   - _foreach_lgamma_
   - _foreach_frac
   - _foreach_frac_
-  - _foreach_reciprocal 
+  - _foreach_reciprocal
   - _foreach_reciprocal_
   - _foreach_sigmoid
   - _foreach_sigmoid_

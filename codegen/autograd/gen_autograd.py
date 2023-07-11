@@ -1,5 +1,5 @@
 # Copyright (c) 2023 Huawei Technologies Co., Ltd
-# Copyright (c) 2019, Facebook CORPORATION. 
+# Copyright (c) 2019, Facebook CORPORATION.
 # All rights reserved.
 #
 # Licensed under the BSD 3-Clause License  (the "License");
@@ -41,7 +41,6 @@ torch_npu/csrc/aten/
 import argparse
 import os
 from typing import List, Sequence
-
 from codegen.api.autograd import (
     match_differentiability_info, NativeFunctionWithDifferentiabilityInfo,
     DifferentiabilityInfo
@@ -50,13 +49,12 @@ from codegen.gen_backend_stubs import parse_native_and_custom_yaml
 from codegen.model import NativeFunction
 from .gen_autograd_functions import gen_autograd_functions_lib
 from .gen_variable_type import (
-    gen_variable_type, gen_npu_variable_type, 
+    gen_variable_type, gen_npu_variable_type,
     NPU_AUTOGRAD_FUNCTION, gen_variable_type_head
 )
 from .gen_inplace_or_view_type import gen_inplace_or_view_type
 from .gen_variable_factories import gen_variable_factories
 from .load_derivatives import load_derivatives
-
 
 def gen_autograd(
     native_functions_path: str,
@@ -66,14 +64,11 @@ def gen_autograd(
 ) -> None:
     differentiability_infos = load_derivatives(
         os.path.join(autograd_dir, 'derivatives.yaml'), native_functions_path, npu_native_functions_path)
-    
     template_path = os.path.join(autograd_dir, 'templates')
-    
     native_funcs = parse_native_and_custom_yaml(native_functions_path, npu_native_functions_path).native_functions
     funcs = filte_out_native_autograd_function(native_funcs, differentiability_infos)
     funcs_with_diff_infos: List[NativeFunctionWithDifferentiabilityInfo] = []
     funcs_with_diff_infos = match_differentiability_info(funcs, differentiability_infos)
-
     torch_funcs_with_diff_infos: List[NativeFunctionWithDifferentiabilityInfo] = []
     npu_funcs_with_diff_infos: List[NativeFunctionWithDifferentiabilityInfo] = []
     for func in funcs_with_diff_infos:
@@ -86,19 +81,18 @@ def gen_autograd(
 
     # Generate VariableType.h/cpp
     gen_variable_type(out, torch_funcs_with_diff_infos, template_path)
-    
+
     gen_npu_variable_type(out, npu_funcs_with_diff_infos, template_path)
-    
+
     gen_variable_type_head(out, funcs_with_diff_infos, template_path)
 
     gen_inplace_or_view_type(out, funcs_with_diff_infos, template_path)
-    
+
     # Generate Functions.h/cpp
     gen_autograd_functions_lib(out, differentiability_infos, template_path)
 
     # Generate variable_factories.h
     gen_variable_factories(out, native_functions_path, npu_native_functions_path, template_path)
-
 
 def filte_out_native_autograd_function(
     native_funcs: List[NativeFunction],
@@ -106,7 +100,6 @@ def filte_out_native_autograd_function(
 ):
     result: List[NativeFunction] = []
     derivatives_name_list: List[str] = []
-    
     for info in differentiability_infos:
         derivatives_name_list.append(str(info.func.func.name))
     for funcs in native_funcs:
@@ -115,7 +108,6 @@ def filte_out_native_autograd_function(
         if (func_name in derivatives_name_list) or (func_base_name in derivatives_name_list):
             result.append(funcs)
     return result
-
 
 def main() -> None:
     parser = argparse.ArgumentParser(
@@ -126,12 +118,12 @@ def main() -> None:
                         help='path to output directory')
     parser.add_argument('--autograd_dir', metavar='AUTOGRAD',
                         help='path to autograd directory')
-    parser.add_argument('--npu_native_function_dir', 
+    parser.add_argument('--npu_native_function_dir',
                         help='path to npu_native_functions.yaml')
     args = parser.parse_args()
     gen_autograd(args.native_functions_dir,
                  args.out_dir,
-                 args.autograd_dir, 
+                 args.autograd_dir,
                  args.npu_native_function_dir)
 
 
