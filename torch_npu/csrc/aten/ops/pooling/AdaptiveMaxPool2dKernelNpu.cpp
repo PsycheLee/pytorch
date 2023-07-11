@@ -37,35 +37,13 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::adaptive_max_pool2d_out(
   // H and W can not be divided, temporarily reported error processing
   TORCH_CHECK((input_size[0] % output_size[0] == 0 && input_size[1] % output_size[1] == 0),
       "H and W must be divisible");
- 
-  int64_t kernel_size[2];
-  int64_t stride[2];
-  int64_t padding[2];
-  int64_t stride_h = input_size[0] / output_size[0];
-  int64_t stride_w = input_size[1] / output_size[1];
-  int64_t kernel_size_h = input_size[0] - (output_size[0] - 1) * stride_h;
-  int64_t kernel_size_w = input_size[1] - (output_size[1] - 1) * stride_w;
-  stride[0] = stride_h;
-  stride[1] = stride_w;
-  kernel_size[0] = kernel_size_h;
-  kernel_size[1] = kernel_size_w;
-  padding[0] = padding[1] = 0;
-  c10::SmallVector<int64_t, N> kernel_sizes = {1, kernel_size[0], kernel_size[1], 1};
-  c10::SmallVector<int64_t, N> strides_size = {1, stride[0], stride[1], 1};
-  c10::SmallVector<int64_t, N> paddings = {1, padding[0], padding[1], 1};
-  c10::SmallVector<int64_t, N> dilations = {1, 1, 1, 1};
-  bool ceil_mode = false;
 
   OpCommand cmd;
-  cmd.Name("MaxPoolWithArgmaxV1")
+  cmd.Name("AdaptiveMaxPool2d")
       .Input(self, "x", ACL_FORMAT_NCHW)
       .Output(output, "y", ACL_FORMAT_NCHW)
-      .Output(indices, "argmax", ACL_FORMAT_NCHW, "uint16")
-      .Attr("ksize", kernel_sizes)
-      .Attr("strides", strides_size)
-      .Attr("pads", paddings)
-      .Attr("dilation", dilations)
-      .Attr("ceil_mode", ceil_mode)
+      .Output(indices, "argmax", ACL_FORMAT_NCHW, "int32")
+      .Attr("output_size", output_size)
       .Run();
   
   return tuple<at::Tensor&, at::Tensor&>(output, indices);

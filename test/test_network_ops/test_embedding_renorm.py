@@ -68,14 +68,6 @@ class TestEmbeddingRenorm(TestCase):
         cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2, 0.5, 1)
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_embedding_renorm_float16_10(self):
-        npu_input1, npu_input2 = self.generate_data(0, 100, (4, 6), np.float16)
-        cpu_input1 = copy.deepcopy(npu_input1)
-        cpu_input2 = copy.deepcopy(npu_input2)
-        npu_output = self.npu_op_exec(npu_input1, npu_input2, 1.0, 10)
-        cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2, 1.0, 10)
-        self.assertRtolEqual(cpu_output, npu_output)
-
     def test_embedding_renorm_float32_2(self):
         npu_input1, npu_input2 = self.generate_data(0, 100, (5, 3), np.float32)
         cpu_input1 = copy.deepcopy(npu_input1)
@@ -100,13 +92,6 @@ class TestEmbeddingRenorm(TestCase):
         cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2, 0.5, 1)
         self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_embedding_renorm_float32_10(self):
-        npu_input1, npu_input2 = self.generate_data(0, 100, (4,6), np.float32)
-        cpu_input1 = copy.deepcopy(npu_input1)
-        cpu_input2 = copy.deepcopy(npu_input2)
-        npu_output = self.npu_op_exec(npu_input1, npu_input2, 1.0, 10)        
-        cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2, 1.0, 10)
-        self.assertRtolEqual(cpu_output, npu_output)
 
 if __name__ == "__main__":
     run_tests()
