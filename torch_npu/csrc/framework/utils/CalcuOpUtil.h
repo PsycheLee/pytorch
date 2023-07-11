@@ -117,7 +117,6 @@ public:
   static bool IsNdToNzOnTheFly(const at::Tensor &self, const at::Tensor &mat2);
   static bool IsTransposeInnerAxis(const at::Tensor &self);
   static bool IsTransposeBothInnerAxis(const at::Tensor &self, const at::Tensor &mat2);
-  static bool InsertInputTranspose(at::Tensor &tensor, bool &is_tensor_trans);
   static bool InsertInputPad(at::Tensor &self, at::Tensor &mat2);
   static bool int64_t CeilDiv(int64_t x, int64_t y);
   static bool int64_t Ceil(int64_t x, int64_t y);

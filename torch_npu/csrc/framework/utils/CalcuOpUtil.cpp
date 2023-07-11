@@ -474,11 +474,6 @@ bool CalcuOpUtil::IsTransposeBothInnerAxis(const at::Tensor &self, const at::Ten
          mat2_inner_axis > kInnerAxisMaxLimit && mat2_outer_axis <= kInnerAxisMaxLimit;
 }
 
-void CalcuOpUtil::InsertInputTranspose(at::Tensor &tensor, bool &is_tensor_trans) {
-  tensor = is_tensor_trans ? tensor.clone() : tensor.transpose(-1, -2).clone()
-  is_tensor_trans = !is_tensor_trans;
-}
-
 void CalcuOpUtil::InsertInputPad(const at::Tensor &self, const at::Tensor &mat2) {
   bool is_self_trans = IsTransposeLastTwoDims(self);
   bool is_mat2_trans = IsTransposeLastTwoDims(mat2);
@@ -531,6 +526,21 @@ void CalcuOpUtil::InsertInputPad(const at::Tensor &self, const at::Tensor &mat2)
     self = is_self_trans ? self.transpose(-1, -2) : self;
     mat2 = is_mat2_trans ? mat2.transpose(-1, -2) : mat2;
   }
+}
+
+int64_t CalcuOpUtil::CeilDiv(int64_t x, int64_t y) {
+  TORCH_CHECK(y != 0 , "ERROR, zero division.");
+  return (x + y - 1) / y;
+}
+
+int64_t CalcuOpUtil::Div(int64_t x, int64_t y) {
+  TORCH_CHECK(y != 0 , "ERROR, zero division.");
+  return CeilDiv(x, y) * y;
+}
+
+int64_t CalcuOpUtil::FloorDiv(int64_t x, int64_t y) {
+  TORCH_CHECK(y != 0 , "ERROR, zero division.");
+  return x / y;
 }
 
 bool CalcuOpUtil::IsScalarWrappedToTensor(const at::Tensor &tensor) {
