@@ -41,7 +41,7 @@ at::Tensor& NPUNativeOpApiFunctions::lerp_out(
   OpPreparation::CheckOut(
       {self, end, weight},
       result,
-      self,
+      result.scalar_type(),
       output_size);
   EXEC_NPU_CMD(aclnnLerp, self, end, weight, result);
   return result;
@@ -57,7 +57,7 @@ at::Tensor& NPUNativeOpApiFunctions::lerp_out(
   OpPreparation::CheckOut(
       {self, end},
       result,
-      self,
+      result.scalar_type(),
       output_size);
   EXEC_NPU_CMD(aclnnLerps, self, end, weight, result);
   return result;
@@ -83,8 +83,6 @@ at::Tensor& NPUNativeOpApiFunctions::lerp_(at::Tensor& self, const at::Tensor& e
   DO_COMPATIBILITY(aclnnInplaceLerp, NPUNativeFunctions::lerp_(self, end, weight));
   c10::SmallVector<int64_t, SIZE> self_size = array_to_small_vector(self.sizes());
   auto output_size = aclnn_lerp_broadcast_size(self, end, weight);
-  TORCH_CHECK(self_size == output_size,
-      "output with shape ", self_size, " doesn't match the broadcast shape ", output_size);
   EXEC_NPU_CMD(aclnnInplaceLerp, self, end, weight);
   return self;
 }
@@ -93,8 +91,6 @@ at::Tensor& NPUNativeOpApiFunctions::lerp_(at::Tensor& self, const at::Tensor& e
   DO_COMPATIBILITY(aclnnInplaceLerps, NPUNativeFunctions::lerp_(self, end, weight));
   c10::SmallVector<int64_t, SIZE> self_size = array_to_small_vector(self.sizes());
   auto output_size = broadcast_ops_npu_output_size(self, end);
-  TORCH_CHECK(self_size == output_size,
-      "output with shape ", self_size, " doesn't match the broadcast shape ", output_size);
   EXEC_NPU_CMD(aclnnInplaceLerps, self, end, weight);
   return self;
 }
