@@ -27,8 +27,8 @@ at::Tensor& bmm_out_npu_nocheck(at::Tensor& result, const at::Tensor& self, cons
   bool is_self_t = CalcuOpUtil::IsTransposeLastTwoDims(self);
   bool is_mat2_t = CalcuOpUtil::IsTransposeLastTwoDims(mat2);
 
-  at::Tensor contiguous_self = is_self_t ? self : NpuUtils::format_contiguous_add_copy_optimize(self);
-  at::Tensor contiguous_mat2 = is_mat2_t ? mat2 : NpuUtils::format_contiguous_add_copy_optimize(mat2);
+  at::Tensor contiguous_self = is_self_t ? self : NpuUtils::format_contiguous(self);
+  at::Tensor contiguous_mat2 = is_mat2_t ? mat2 : NpuUtils::format_contiguous(mat2);
 
   OpCommand cmd;
   cmd.Name("BatchMatMul")
@@ -81,10 +81,8 @@ at::Tensor NPUNativeFunctions::bmm(const at::Tensor& self, const at::Tensor& mat
   if ((self.scalar_type() == at::ScalarType::Half)) {
     // check is 16-algined with high-performance
     auto is_aligin = [&]() {
-      return (!(static_cast<uint64_t>(self.size(1)) & 0x0000000F)) &&
-             (!(static_cast<uint64_t>(self.size(2)) & 0x0000000F)) &&
-             (!(static_cast<uint64_t>(mat2.size(1)) & 0x0000000F)) &&
-             (!(static_cast<uint64_t>(mat2.size(2)) & 0x0000000F));
+      return (!(static_cast<uint64_t>(self.size(1)) & 0xF)) && (!(static_cast<uint64_t>(self.size(2)) & 0xF)) &&
+             (!(static_cast<uint64_t>(mat2.size(1)) & 0xF)) && (!(static_cast<uint64_t>(mat2.size(2)) & 0xF));
     };
     static auto mm_bmm_nd = !env::CheckMmBmmNDDisable();
     static bool is_support_nd_out = c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1;

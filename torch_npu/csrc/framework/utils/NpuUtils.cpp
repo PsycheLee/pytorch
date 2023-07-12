@@ -19,7 +19,6 @@
 
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
-#include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
@@ -160,15 +159,6 @@ at::Tensor metadata_convert_match(const at::Tensor &src, bool numelEq) {
   }
 }
 
-at::Tensor metadata_convert_match_without_copy_optimize(const at::Tensor &src) {
-  TORCH_CHECK(src.device().type() == at_npu::key::NativeDeviceType,
-      "Expected all tensors to be on the same device. "
-      "Expected NPU tensor, please check whether the input tensor device is correct.");
-  auto &src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
-  bool numelEq = (src.numel() == c10::multiply_integers(src_desc.base_sizes_));
-  return metadata_convert_match(src, numelEq);
-}
-
 at::Tensor metadata_convert_match_with_copy_optimize(const at::Tensor &src) {
   TORCH_CHECK(src.device().type() == at_npu::key::NativeDeviceType,
       "Expected all tensors to be on the same device. "
@@ -220,33 +210,6 @@ at::Tensor NpuUtils::format_contiguous(const at::Tensor &src) {
     // Fix not match case2, tensor should have matched metadata and
     // NPUStorageDesc.
     RECORD_FUNCTION("format_contiguous", vector<c10::IValue>({src}));
-    return metadata_convert_match_without_copy_optimize(src);
-  }
-
-  // case3:meta data not match, storage_offset of presentation layer
-  // is different from that of storage layer
-  if (FormatHelper::IsPadded(&src) &&
-      (!StorageDescHelper::OffsetAreMatch(&src))) {
-    // Fix not match case3, tensor with padding should not have storage-offset.
-    RECORD_FUNCTION("format_contiguous", vector<c10::IValue>({src}));
-    return metadata_with_offset_padding_convert_match(src);
-  }
-
-  return src;
-}
-
-at::Tensor NpuUtils::format_contiguous_add_copy_optimize(const at::Tensor &src) {
-  // case1:tensor src is not contiguous
-  if (!src.is_contiguous()) {
-    RECORD_FUNCTION("format_contiguousV2", vector<c10::IValue>({src}));
-    return src.contiguous();
-  }
-  // case2:meta data not match, sizes or strides of presentation
-  // layer is different from that of storage layer
-  if (!StorageDescHelper::MetaDataAreMatch(&src)) {
-    // Fix not match case2, tensor should have matched metadata and
-    // NPUStorageDesc.
-    RECORD_FUNCTION("format_contiguousV2", vector<c10::IValue>({src}));
     return metadata_convert_match_with_copy_optimize(src);
   }
 
@@ -255,7 +218,7 @@ at::Tensor NpuUtils::format_contiguous_add_copy_optimize(const at::Tensor &src) 
   if (FormatHelper::IsPadded(&src) &&
       (!StorageDescHelper::OffsetAreMatch(&src))) {
     // Fix not match case3, tensor with padding should not have storage-offset.
-    RECORD_FUNCTION("format_contiguousV2", vector<c10::IValue>({src}));
+    RECORD_FUNCTION("format_contiguous", vector<c10::IValue>({src}));
     return metadata_with_offset_padding_convert_match(src);
   }
 
@@ -305,7 +268,33 @@ void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, const std::str
   }
 }
 
+void NpuUtils::DqueueCompileExcute(c10_npu::queue::QueueParas * para, uint32_t category){
+  auto param_val = static_cast<at_npu::native::ExecuteParas *>(para->paramVal);
+  torch_npu::profiler::reportMarkDataToNpuProfiler(category, std::string(param_val->opType), para->correlation_id);
+}
+void NpuUtils::DqueueEvent(c10_npu::queue::QueueParas * para, uint32_t category){
+  auto param_val = static_cast<c10_npu::queue::EventParas *>(para->paramVal);
+  torch_npu::profiler::reportMarkDataToNpuProfiler(category, c10_npu::queue::EventParas::EVENT_PARAS_MAP[param_val->eventAllocatorType], para->correlation_id);
+}
+void NpuUtils::DqueueAnyncMemcpy(c10_npu::queue::QueueParas * para, uint32_t category){
+  auto param_val = static_cast<c10_npu::queue::CopyParas *>(para->paramVal);
+  torch_npu::profiler::reportMarkDataToNpuProfiler(category, c10_npu::queue::CopyParas::COPY_PARAS_MAP[param_val->kind], para->correlation_id);
+}
+void NpuUtils::DqueueCompileExcuteBs(c10_npu::queue::QueueParas * para, uint32_t category){
+  auto param_val = static_cast<at_npu::native::ExecuteBsParas *>(para->paramVal);
+  torch_npu::profiler::reportMarkDataToNpuProfiler(category, std::string(param_val->opType), para->correlation_id);
+}
+
 void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, size_t offset) {
+  std::map<int64_t, DqueueCall> DEQUEUE_CALL_FUNC_MAP{
+    {c10_npu::queue::COMPILE_AND_EXECUTE, &DqueueCompileExcute},
+    {c10_npu::queue::ASYNC_MEMCPY, &DqueueAnyncMemcpy},
+    {c10_npu::queue::RECORD_EVENT, &DqueueEvent},
+    {c10_npu::queue::WAIT_EVENT, &DqueueEvent},
+    {c10_npu::queue::LAZY_DESTROY_EVENT, &DqueueEvent},
+    {c10_npu::queue::RESET_EVENT, &DqueueEvent},
+    {c10_npu::queue::LAMBDA_EXECUTE, &DqueueCompileExcuteBs},
+  };
   if (!data) {
     return;
   }
@@ -316,11 +305,11 @@ void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, si
   if (torch_npu::profiler::profDataReportEnable()) {
     void *cur_addr = (uint8_t *)data + (sizeof(c10_npu::queue::QueueParas) + at_npu::native::MAX_PARAS_BYTE_SIZE) * offset;
     auto cur_param = static_cast<c10_npu::queue::QueueParas *>(cur_addr);
-    if (cur_param->paramType != c10_npu::queue::COMPILE_AND_EXECUTE) {
-      return;
+    for (auto [key, value] : DEQUEUE_CALL_FUNC_MAP) {
+      if (key == cur_param->paramType) {
+        value(cur_param, category);
+      }
     }
-    auto param_val = static_cast<at_npu::native::ExecuteParas *>(cur_param->paramVal);
-    torch_npu::profiler::reportMarkDataToNpuProfiler(category, std::string(param_val->opType), param_val->pta_correlation_id);
   }
 }
 #endif

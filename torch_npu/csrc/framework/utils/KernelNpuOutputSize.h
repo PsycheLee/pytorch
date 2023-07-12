@@ -23,6 +23,7 @@
 #include <tuple>
 #include <vector>
 #include <ATen/ATen.h>
+#include <ATen/native/IndexingUtils.h>
 
 using std::bitset;
 using std::string;
@@ -59,6 +60,11 @@ c10::SmallVector<int64_t, SIZE> reduce_ops_npu_output_size(
     const at::Tensor& self,
     c10::IntArrayRef dim,
     bool keepdim);
+
+c10::SmallVector<int64_t, SIZE> mse_loss_npu_output_size(
+    const at::Tensor& self,
+    const at::Tensor& target,
+    int64_t reduction);
 
 c10::SmallVector<int64_t, SIZE> adaptive_avg_pool3d_npu_output_size(
     const at::Tensor& self,
@@ -133,10 +139,45 @@ tuple<c10::IntArrayRef, c10::IntArrayRef, c10::SmallVector<int64_t, SIZE>> conv_
     c10::IntArrayRef dilation,
     int64_t groups);
 
+c10::SmallVector<int64_t, SIZE> conv_npu_output_size(
+    const at::Tensor &input,
+    const at::Tensor &weight,
+    const c10::optional<at::Tensor> &bias,
+    c10::IntArrayRef padding,
+    c10::IntArrayRef output_padding,
+    c10::IntArrayRef stride,
+    c10::IntArrayRef dilation,
+    int64_t groups,
+    bool transposed);
+
+c10::SmallVector<int64_t, SIZE> conv1d_npu_output_size(
+    const at::Tensor &input,
+    const at::Tensor &weight,
+    c10::IntArrayRef padding,
+    c10::IntArrayRef stride,
+    c10::IntArrayRef dilation);
+
+c10::SmallVector<int64_t, SIZE> conv_transpose1d_npu_output_size(
+    const at::Tensor &input,
+    const at::Tensor &weight,
+    const at::Tensor &bias,
+    c10::IntArrayRef padding,
+    c10::IntArrayRef output_padding,
+    c10::IntArrayRef stride,
+    c10::IntArrayRef dilation,
+    int64_t groups);
+
+c10::SmallVector<int64_t, SIZE> conv2d_npu_output_size(
+    const at::Tensor &input,
+    const at::Tensor &weight,
+    c10::IntArrayRef padding,
+    c10::IntArrayRef stride,
+    c10::IntArrayRef dilation);
+
 c10::SmallVector<int64_t, SIZE> conv_transpose2d_npu_output_size(
-    const at::Tensor& input,
-    const at::Tensor& weight,
-    const at::Tensor& bias,
+    const at::Tensor &input,
+    const at::Tensor &weight,
+    const at::Tensor &bias,
     c10::IntArrayRef padding,
     c10::IntArrayRef output_padding,
     c10::IntArrayRef stride,
@@ -176,6 +217,11 @@ c10::SmallVector<int64_t, SIZE> embedding_dense_backward_npu_output_size(
     int64_t padding_idx,
     bool scale_grad_by_freq);
 
+c10::SmallVector<int64_t, SIZE> im2col_backward_npu_output_size(
+    const at::Tensor& grad_output,
+    const at::IntArrayRef& input_size,
+    const at::IntArrayRef& kernel_size);
+
 c10::SmallVector<int64_t, SIZE> index_npu_output_size(
     const at::Tensor& self,
     at::TensorList indices);
@@ -197,6 +243,11 @@ tuple<c10::IntArrayRef, c10::IntArrayRef, c10::IntArrayRef> layer_norm_backward_
     const at::Tensor& gamma,
     int64_t M,
     int64_t N);
+
+c10::SmallVector<int64_t, SIZE> kthvalue_npu_output_size(
+    const at::Tensor& self,
+    int64_t dim,
+    bool keepdim);
 
 c10::SmallVector<int64_t, SIZE> lstm_npu_output_size(
     const at::Tensor& input,
@@ -267,6 +318,19 @@ c10::SmallVector<int64_t, SIZE> repeat_interleave_npu_output_size(
     const at::Tensor& self,
     const at::Tensor& repeats,
     int64_t dim);
+
+c10::SmallVector<int64_t, SIZE> repeat_interleave_npu_output_size_opapi(
+    const at::Tensor& self,
+    int64_t repeats,
+    c10::optional<int64_t> dim);
+
+c10::SmallVector<int64_t, SIZE> repeat_interleave_npu_output_size_opapi(
+    const at::Tensor& self,
+    const at::Tensor& repeats,
+    c10::optional<int64_t> dim);
+
+c10::SmallVector<int64_t, SIZE> repeat_interleave_tensor_npu_output_size(
+    const at::Tensor& repeats);
 
 c10::SmallVector<int64_t, SIZE> replication_pad2d_npu_output_size(const at::Tensor& self,c10::IntArrayRef padding);
 
@@ -371,6 +435,28 @@ c10::SmallVector<int64_t, SIZE> crop_and_resize_npu_output_size(
 c10::SmallVector<int64_t, SIZE> decode_jpeg_npu_output_size(
     at::IntArrayRef image_shape,
     int64_t channels);
+
+c10::SmallVector<int64_t, SIZE> reflection_pad1d_npu_out_size(
+    const at::Tensor& self,
+    at::IntArrayRef padding);
+
+c10::SmallVector<int64_t, SIZE> reflection_pad2d_npu_out_size(
+    const at::Tensor& self,
+    at::IntArrayRef padding);
+
+c10::SmallVector<int64_t, SIZE> clamp_npu_output_size(
+    const at::Tensor& self,
+    const c10::optional<at::Tensor>& min,
+    const c10::optional<at::Tensor>& max);
+
+c10::SmallVector<int64_t, SIZE> smooth_l1_loss_backward_npu_output_size(
+    const at::Tensor &self,
+    const at::Tensor &target,
+    const at::Tensor &grad_output);
+
+c10::SmallVector<int64_t, SIZE> max_pool2d_out_size(
+    const at::Tensor &self,
+    at::IntArrayRef output_size);
 
 } // namespace native
 } // namespace at_npu

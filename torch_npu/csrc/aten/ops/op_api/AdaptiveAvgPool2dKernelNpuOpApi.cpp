@@ -32,26 +32,19 @@ at::Tensor& NPUNativeOpApiFunctions::adaptive_avg_pool2d_out(const at::Tensor& s
 at::Tensor NPUNativeOpApiFunctions::adaptive_avg_pool2d(const at::Tensor& self, at::IntArrayRef output_size) {
   DO_COMPATIBILITY(aclnnAdaptiveAvgPool2d, NPUNativeFunctions::adaptive_avg_pool2d(self, output_size));
   // The logic is a little different from CPU_impl
-  return NPUNativeOpApiFunctions::_adaptive_avg_pool2d(self, output_size);
+  // can't use "NPUNativeOpApiFunctions::_adaptive_avg_pool2d(self, output_size)", this will resnet50 accuracy error
+  return at::_adaptive_avg_pool2d(self, output_size);
 }
 
 at::Tensor NPUNativeOpApiFunctions::_adaptive_avg_pool2d(const at::Tensor& self, at::IntArrayRef output_size) {
   DO_COMPATIBILITY(aclnnAdaptiveAvgPool2d, NPUNativeFunctions::_adaptive_avg_pool2d(self, output_size));
-  for (int64_t i = 0; i < self.dim(); i++) {
-    TORCH_CHECK(self.size(i) > 0,
-                "adaptive_avg_pooling2d(): expected input to have non-empty spatial dimensions, "
-                "but input has sizes ",
-                self.sizes(), " with dimension ", i,
-                " being "
-                "empty");
-  }
-  TORCH_CHECK((self.dim() == 3 || self.dim() == 4), "non-empty 3D or 4D (batch mode) tensor expected for input");
 
+  TORCH_CHECK((self.dim() == 3 || self.dim() == 4), "non-empty 3D or 4D (batch mode) tensor expected for input");
   auto outputSize = array_to_small_vector(self.sizes());
   outputSize[self.dim() - 1] = output_size[1];
   outputSize[self.dim() - 2] = output_size[0];
 
-  at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
+  at::Tensor result = OpPreparation::ApplyTensorWithoutFormat(self, outputSize);
 
   NPUNativeOpApiFunctions::adaptive_avg_pool2d_out(self, output_size, result);
 

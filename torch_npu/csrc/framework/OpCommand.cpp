@@ -246,10 +246,10 @@ void OpCommand::Run() {
     aclCmd->ExportParams(execParams);
     c10_npu::queue::QueueParas params(c10_npu::queue::COMPILE_AND_EXECUTE, sizeof(ExecuteParas), &execParams);
     c10_npu::enCurrentNPUStream(&params);
-    aclCmd->releaseSource(false);
 #ifndef BUILD_LIBTORCH
-    at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, op_name, execParams.pta_correlation_id);
+    at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, op_name, params.correlation_id);
 #endif
+    aclCmd->releaseSource(false);
   } else {
     aclCmd->Run(sync, sync_index, outputTensor);
     aclCmd->releaseSource();
@@ -284,7 +284,7 @@ OpCommand& OpCommand::AddTensorInput(at::Tensor &tensor,
     inputTensor.emplace_back(tensor);
   }
   // 针对dim=0的场景，绝对不会有输入为uint16的情况，因为这个是TBE引入的，TBE没有dim=0的情况
-  if (tensor.dim() == 0) {
+  if (torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor).storage_sizes_.empty()) {
     if (at_npu::key::isDeviceTensor(tensor)) {
       res = OpCmdHelper::CovertNPUTensorWithZeroDimToAclInput(tensor, descName);
     } else {
@@ -339,7 +339,7 @@ OpCommand& OpCommand::AddOutput(at::Tensor &output, const string &realType) {
 // 由于format_contiguous会生成新Tensor，为了保证其在生命周期内有效，故而放到对象中存储
 // 同下，CopyScalarToDevice也有同样问题
 at::Tensor& OpCommand::Contiguous(const at::Tensor &input) {
-  storage.emplace_back(std::move(NpuUtils::format_contiguous_add_copy_optimize(input)));
+  storage.emplace_back(std::move(NpuUtils::format_contiguous(input)));
   return storage.back();
 }
 
