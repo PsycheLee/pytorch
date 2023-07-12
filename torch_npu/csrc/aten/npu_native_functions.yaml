@@ -1681,6 +1681,7 @@ supported:
  - func: zeros_like
    wrap_impl: zeros_like
  - _copy_from_and_resize
+ - flatten_dense_tensors
 
 autograd:
   - func: celu
@@ -1705,8 +1706,6 @@ autograd:
     wrap_impl: selu
   - func: selu_
     wrap_impl: selu_
-  - flatten_dense_tensors
-  - unflatten_dense_tensors
 
 symint:
  - as_strided_
