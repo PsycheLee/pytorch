@@ -163,7 +163,7 @@ at::Tensor& NPUNativeFunctions::var_out(
     bool unbiased,
     bool keepdim,
     at::Tensor& result) {
-  return NPUNativeFunctions::var_out(self, dim, c10::make_optional<c10::Scalar>(unbiased ? 1 : 0), keepdim, NPUNativeFunctions);
+  return NPUNativeFunctions::var_out(self, dim, c10::make_optional<c10::Scalar>(unbiased ? 1 : 0), keepdim, result);
 }
 
 at::Tensor& NPUNativeFunctions::var_out(
@@ -173,7 +173,7 @@ at::Tensor& NPUNativeFunctions::var_out(
     bool keepdim,
     at::Tensor& result) {
   return NPUNativeFunctions::var_out(self, dimnames_to_positions(self, dim), c10::make_optional<c10::Scalar>(unbiased ? 1 : 0),
-      keepdim, NPUNativeFunctions);
+      keepdim, result);
 }
 
 at::Tensor NPUNativeFunctions::var(
