@@ -1619,12 +1619,6 @@ supported:
    wrap_impl: upsample_trilinear3d_backward
  - func: upsample_trilinear3d_backward.grad_input
    wrap_impl: upsample_trilinear3d_backward_out
- - func: var
-   wrap_impl: var
- - func: var.dim
-   wrap_impl: var
- - func: var.names_dim
-   wrap_impl: var
  - func: var.names_out
    wrap_impl: var_out
  - func: var.out
@@ -1637,12 +1631,6 @@ supported:
    wrap_impl: var_out
  - func: var.correction_names_out
    wrap_impl: var_out
- - func: var_mean
-   wrap_impl: var_mean
- - func: var_mean.dim
-   wrap_impl: var_mean
- - func: var_mean.names_dim
-   wrap_impl: var_mean
  - func: var_mean.correction
    wrap_impl: var_mean
  - func: var_mean.correction_names
