@@ -19,7 +19,8 @@ import torch
 import torch.distributed as dist
 import torch.nn as nn
 import torch.nn.functional as F
-from torch.testing._internal.common_utils import TestCase, run_tests
+from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing.common_utils import skipIfUnsupportMultiNPU
 from torch._utils_internal import TEST_MASTER_ADDR as MASTER_ADDR
 from torch._utils_internal import TEST_MASTER_PORT as MASTER_PORT
 
@@ -522,10 +523,12 @@ class _DistTestBase(object):
         )
         self._barrier()
 
+    @skipIfUnsupportMultiNPU(4)
     def test_DistributedDataParallel_requires_grad(self):
         # a module without gradients shouldn't be accepted
-        self.assertRaises(AssertionError, lambda: nn.parallel.DistributedDataParallel(nn.Module()))
+        self.assertRaises(RuntimeError, lambda: nn.parallel.DistributedDataParallel(nn.Module()))
 
+    @skipIfUnsupportMultiNPU(4)
     def test_DistributedDataParallel(self):
         group, group_id, rank = self._init_global_test()
         rank_to_NPU = self._init_multinpu_helper()
@@ -579,6 +582,7 @@ class _DistTestBase(object):
         )
         self._barrier()
 
+    @skipIfUnsupportMultiNPU(4)
     def test_DistributedDataParallel_SyncBatchNorm(self):
         group, group_id, rank = self._init_global_test()
         # DDP does not support replicating BN layers within a process, hence
@@ -597,6 +601,7 @@ class _DistTestBase(object):
             global_bs=global_bs,
             offset=bs_offset)
 
+    @skipIfUnsupportMultiNPU(4)
     def test_DistributedDataParallel_SyncBatchNorm_2D_Input(self):
         group, group_id, rank = self._init_global_test()
         # DDP does not support replicating BN layers within a process, hence
@@ -636,6 +641,7 @@ class _DistTestBase(object):
         )
         self._barrier()
 
+    @skipIfUnsupportMultiNPU(4)
     def test_DistributedDataParallel_SyncBatchNorm_Diff_Input_Sizes_Running_Value(self):
         group, group_id, rank = self._init_global_test()
         model = nn.parallel.DistributedDataParallel(ONLY_SBN_NET.npu(rank), device_ids=[rank])
@@ -661,6 +667,7 @@ class _DistTestBase(object):
         torch.testing.assert_allclose(running_mean, all_input_var.mean(1))
         torch.testing.assert_allclose(running_var.cpu(), all_input_var.cpu().var(1, unbiased=False))
 
+    @skipIfUnsupportMultiNPU(4)
     def test_DistributedDataParallel_SyncBatchNorm_Diff_Input_Sizes_gradient(self):
         group, group_id, rank = self._init_global_test()
         # only do single NPU per process
