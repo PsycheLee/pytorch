@@ -61,7 +61,7 @@ private:
     // recover src tensor info: shape and stride
     c10::SmallVector<int64_t, MAX_DIM> temp_size;
     c10::SmallVector<int64_t, MAX_DIM> temp_stride;
-    for (int64_t i = 0; i <= select_size.size(); i++) {
+    for (int64_t i = 0; i < select_size.size(); i++) {
       if (base_size[i] != select_size[i] ||
           base_stride[i] != select_stride[i]) {
         temp_size.emplace_back(base_size[i]);
