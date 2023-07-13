@@ -109,8 +109,6 @@ std::tuple<at::Tensor&, at::Tensor&> var_mean_out_nocheck(
     int64_t correction) {
   c10::SmallVector<int64_t, N> dim_now =
       dim.empty() ? CalcuOpUtil::GetDimlistForTensor(self) : c10::SmallVector<int64_t, N>(dim);
-  auto mean_output_size_keepdim = var_npu_output_size(self, dim_now, true);
-  auto mean_output_size_not_keepdim = var_npu_output_size(self, dim_now, false);
   auto ori_type = self.scalar_type();
   TORCH_CHECK((ori_type == c10::ScalarType::Half || ori_type == c10::ScalarType::Float),
       "Var Mean only support float16 or float32 type.");
@@ -156,7 +154,7 @@ at::Tensor& NPUNativeFunctions::var_out(
     const c10::optional<c10::Scalar>& correction,
     bool keepdim,
     at::Tensor& result) {
-  return at::var_out(result, self, dimnames_to_positions(self, dim), correction, keepdim);
+  return NPUNativeFunctions::var_out(self, dimnames_to_positions(self, dim), correction, keepdim, result);
 }
 
 at::Tensor& NPUNativeFunctions::var_out(
@@ -165,7 +163,7 @@ at::Tensor& NPUNativeFunctions::var_out(
     bool unbiased,
     bool keepdim,
     at::Tensor& result) {
-  return at::var_out(result, self, dim, c10::make_optional<c10::Scalar>(unbiased ? 1 : 0), keepdim);
+  return NPUNativeFunctions::var_out(self, dim, c10::make_optional<c10::Scalar>(unbiased ? 1 : 0), keepdim, NPUNativeFunctions);
 }
 
 at::Tensor& NPUNativeFunctions::var_out(
@@ -174,8 +172,8 @@ at::Tensor& NPUNativeFunctions::var_out(
     bool unbiased,
     bool keepdim,
     at::Tensor& result) {
-  return at::var_out(result, self, dimnames_to_positions(self, dim), c10::make_optional<c10::Scalar>(unbiased ? 1 : 0),
-      keepdim);
+  return NPUNativeFunctions::var_out(self, dimnames_to_positions(self, dim), c10::make_optional<c10::Scalar>(unbiased ? 1 : 0),
+      keepdim, NPUNativeFunctions);
 }
 
 at::Tensor NPUNativeFunctions::var(
@@ -200,7 +198,7 @@ at::Tensor NPUNativeFunctions::var(
     at::DimnameList dim,
     const c10::optional<c10::Scalar>& correction,
     bool keepdim) {
-  return at::var(self, dimnames_to_positions(self, dim), correction, keepdim);
+  return NPUNativeFunctions::var(self, dimnames_to_positions(self, dim), correction, keepdim);
 }
 
 std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::var_mean(
@@ -225,7 +223,7 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::var_mean(
     at::DimnameList dim,
     const c10::optional<c10::Scalar>& correction,
     bool keepdim) {
-  return at::var_mean(self, dimnames_to_positions(self, dim), correction, keepdim);
+  return NPUNativeFunctions::var_mean(self, dimnames_to_positions(self, dim), correction, keepdim);
 }
 
 } // namespace native
