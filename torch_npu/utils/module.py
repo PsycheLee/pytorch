@@ -31,6 +31,8 @@ from torch_npu.utils.tensor_methods import torch_device_guard
 import torch_npu
 
 
+logger = logging.getLogger(__name__)
+
 def npu(self, device=None):
     r"""Moves all model parameters and buffers to the npu.
 
@@ -180,7 +182,7 @@ def ddp_forward(self, *inputs, **kwargs):
     # during forward computation.
     # This should be called only once during whole training period.
     if self.reducer._rebuild_buckets():
-        logging.info("Reducer buckets have been rebuilt in this iteration.")
+        logger.info("Reducer buckets have been rebuilt in this iteration.")
 
     if self.require_forward_param_sync:
         self._sync_params()
