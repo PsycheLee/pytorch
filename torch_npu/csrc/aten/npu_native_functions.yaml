@@ -890,17 +890,14 @@ supported:
  - upsample_trilinear3d.out
  - upsample_trilinear3d_backward
  - upsample_trilinear3d_backward.grad_input
- - var
  - var.correction
  - var.correction_out
- - var.dim
- - var.names_dim
+ - var.correction_names
  - var.names_out
+ - var.correction_names_out
  - var.out
- - var_mean
  - var_mean.correction
- - var_mean.dim
- - var_mean.names_dim
+ - var_mean.correction_names
  - view
  - where
  - where.self
@@ -1010,7 +1007,7 @@ tocpu:
   - _foreach_lgamma_
   - _foreach_frac
   - _foreach_frac_
-  - _foreach_reciprocal 
+  - _foreach_reciprocal
   - _foreach_reciprocal_
   - _foreach_sigmoid
   - _foreach_sigmoid_
