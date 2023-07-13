@@ -155,8 +155,8 @@ at::Tensor &NPUNativeFunctions::mm_out(const at::Tensor &self, const at::Tensor 
   const int64_t kMinKDim = 2048;
   const int64_t kMDimAlignment = 128;
   const bool is_fp16_dtype = self.scalar_type() == at::ScalarType::Half;
-  bool self_cache_opti = is_transpose_self && ((k_dim * data_size) % kPackage512 == 0) && (m_dim % kMDimAlignment != 0);
-  self_cache_opti &= is_fp16_dtype && k_dim > m_dim && k_dim > kMinKDim ;
+  bool self_cache_opti = ((k_dim * data_size) % kPackage512 == 0) && (m_dim % kMDimAlignment != 0);
+  self_cache_opti &= is_fp16_dtype && k_dim > kMinKDim ;
   if (is_transpose_self || self_cache_opti) {
     mm_insert_input_transpose(contiguous_self, is_self_trans_flex, is_self_trans_strict);
   }
