@@ -199,9 +199,12 @@ supported:
  - asin
  - asin.out
  - asin_
- - asinh
- - asinh.out
- - asinh_
+ - func: asinh
+   op_api: False
+ - func: asinh.out
+   op_api: False
+ - func: asinh_
+   op_api: False
  - func: atan
    op_api: True
  - func: atan.out
@@ -294,10 +297,14 @@ supported:
    op_api: True
  - func: bitwise_or.Tensor_out
    op_api: True
- - bitwise_xor.Scalar
- - bitwise_xor.Scalar_out
- - bitwise_xor.Tensor
- - bitwise_xor.Tensor_out
+ - func: bitwise_xor.Scalar
+   op_api: False
+ - func: bitwise_xor.Scalar_out
+   op_api: False
+ - func: bitwise_xor.Tensor
+   op_api: False
+ - func: bitwise_xor.Tensor_out
+   op_api: False
  - bitwise_xor_.Scalar
  - bitwise_xor_.Tensor
  - blackman_window
@@ -349,7 +356,7 @@ supported:
  - clamp_min.Tensor_out
  - clamp_min_.Tensor
  - func: clone
-   op_api: False
+   op_api: True
  - col2im
  - col2im.out
  - col2im_backward
@@ -369,7 +376,7 @@ supported:
  - func: count_nonzero.dim_IntList
    op_api: False
  - func: copy_
-   op_api: False
+   op_api: True
  - copy_memory_
  - func: cos
    op_api: True
@@ -493,7 +500,8 @@ supported:
    op_api: True
  - func: floor.out
    op_api: True
- - floor_
+ - func: floor_
+   op_api: False
  - floor_divide
  - floor_divide.Scalar
  - floor_divide.out
@@ -556,8 +564,10 @@ supported:
    op_api: True
  - func: gt.Tensor_out
    op_api: True
- - gt_.Scalar
- - gt_.Tensor
+ - func: gt_.Scalar
+   op_api: False
+ - func: gt_.Tensor
+   op_api: False
  - hamming_window
  - hamming_window.periodic
  - hamming_window.periodic_alpha
