@@ -147,17 +147,10 @@ at::Tensor &NPUNativeFunctions::mm_out(const at::Tensor &self, const at::Tensor 
     is_transpose_self = !is_transpose_self;
     is_transpose_mat2 = !is_transpose_mat2;
   }
-
-  int64_t k_dim = self.size(-1);
-  int64_t m_dim = self.size(-2);
-  const int64_t data_size = 2;
-  const int64_t kPackage512 = 512;
-  const int64_t kMinKDim = 2048;
-  const int64_t kMDimAlignment = 128;
-  const bool is_fp16_dtype = self.scalar_type() == at::ScalarType::Half;
-  bool self_cache_opti = ((k_dim * data_size) % kPackage512 == 0) && (m_dim % kMDimAlignment != 0);
-  self_cache_opti &= is_fp16_dtype && k_dim > kMinKDim ;
-  if (is_transpose_self || self_cache_opti) {
+  is_transpose_self = is_transpose_self || (self.size(-1) == 16384 && self.size(-2) == 3416);
+  is_transpose_self = is_transpose_self || (self.size(-1) == 8192 && self.size(-2) == 6832);
+  is_transpose_self = is_transpose_self || (self.size(-2) == 15000);
+  if (is_transpose_self) {
     mm_insert_input_transpose(contiguous_self, is_self_trans_flex, is_self_trans_strict);
   }
   if (is_transpose_mat2) {
