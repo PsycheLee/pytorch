@@ -179,6 +179,14 @@ std::tuple<Tensor, Tensor> matmul_backward(const Tensor &grad,
   return std::make_tuple(grad_self, grad_other);
 }
 
+std::tuple<at::Tensor, at::Tensor, at::Tensor> rotary_mul_backward(
+    const Tensor& grad,
+    const Tensor& self,
+    const Tensor& r1,
+    const Tensor& r2) {
+  return at_npu::native::NPUNativeFunctions::npu_rotary_mul_backward(grad, self, r1, r2);
+}
+
 } // namespace details
 } // namespace generated
 } // namespace autograd
