@@ -5,7 +5,7 @@
 
 import re
 import os
-from typing import List, Set, Dict
+from typing import List, Dict
 
 from torchgen.api.autograd import NativeFunctionWithDifferentiabilityInfo
 from torchgen.api import cpp
@@ -27,6 +27,7 @@ from codegen.utils import filt_npu_autograd_functions, get_torchgen_dir
 # NPU methods require special processing. 
 NPU_AUTOGRAD_FUNCTION = filt_npu_autograd_functions( 
     os.path.join(get_torchgen_dir(),'packaged/ATen/native/native_functions.yaml'),
+    os.path.join(os.getcwd(), 'torch_npu/csrc/aten/npu_native_functions.yaml'),
     os.path.join(os.path.dirname(__file__), 'derivatives.yaml'))
 
 try_jit_decomposition_pattern = (r'if \(\(.*?\)\) \{.*?static c10::OperatorName full_name\("aten::.*?", .*?\);\n.*?'
@@ -41,12 +42,24 @@ METHOD_HEADER_DEFINITION = CodeTemplate("""\
 ${return_type} ${type_wrapper_name}(${formals});
 """)
 
+# def gen_functionmanual_api(fm: FileManager, custom_trace_functions: Sequence[NativeFunction]):
+
+#     fm.write_with_template(f'Function.cpp', 'CustomRegisterSchema.cpp', lambda: {
+#             'custom_trace_definitions': list(concatMap(
+#                 lambda f: compute_trace_method_definition(f),
+#                 custom_trace_functions
+#             )),
+#             'custom_trace_registrations': list(concatMap(
+#                 lambda f: compute_register_symbol(f),
+#                 custom_trace_functions
+#             )),
+#         })
+
 
 def gen_variable_type(
     out: str,
     fns_with_diff_infos: List[NativeFunctionWithDifferentiabilityInfo],
     template_path: str,
-    used_keys: Set[str],
 ) -> None:
 
     """VariableType.cpp body
@@ -70,7 +83,7 @@ def gen_variable_type(
             'generated_comment':
             "@" f'generated from {template_path}/VariableType.cpp',
         },
-        env_callable=gen_variable_type_func,
+        env_callable=gen_variable_type_func_plus,
         num_shards=1,
         sharded_keys={'type_derived_method_definitions_Default', 'wrapper_registrations_Default'}
     )
@@ -154,6 +167,8 @@ def gen_variable_type_header(
 def gen_variable_type_func_plus(
     fn: NativeFunctionWithDifferentiabilityInfo,
 ) -> Dict[str, List[str]]:
+    print('===========')
+    print(fn.func.func.name)
     origin_code = gen_variable_type_func(fn)
     type_definition = origin_code['type_derived_method_definitions_Default'][0]
     type_definition = re.sub(try_jit_decomposition_pattern, r"\1", type_definition, flags=re.DOTALL)

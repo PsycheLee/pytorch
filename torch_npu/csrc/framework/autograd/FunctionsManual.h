@@ -42,7 +42,15 @@ at::Tensor not_implemented(const char* name, const char* reason="");
 std::vector<Tensor> not_implemented_list(const char* name, const char* reason="");
 
 Tensor fast_gelu_backward(const Tensor& grad, const Tensor& self);
-
+std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_conv2d_backward(
+    const at::Tensor& input,
+    const at::Tensor& grad,
+    const at::Tensor& weight,
+    at::IntArrayRef stride,
+    at::IntArrayRef padding,
+    at::IntArrayRef dilation,
+    int64_t groups,
+    std::array<bool, 3> grad_input_mask);
 } // namespace details
 } // namespace generated
 } // namespace autograd

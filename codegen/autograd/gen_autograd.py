@@ -44,6 +44,7 @@ from .gen_variable_type import (
 )
 from .gen_variable_factories import gen_variable_factories
 
+
 def gen_autograd(
     native_functions_path: str,
     tags_path: str,
@@ -51,29 +52,35 @@ def gen_autograd(
     autograd_dir: str,
     npu_native_functions_path: str
 ) -> None:
-    differentiability_infos, used_dispatch_keys = load_derivatives(
+    differentiability_infos, _ = load_derivatives(
         os.path.join(autograd_dir, 'derivatives.yaml'), native_functions_path, tags_path)
     template_path = os.path.join(autograd_dir, 'templates')
+    # print(differentiability_infos)
     torch_templace_path = os.path.join(os.path.dirname(autograd_dir), 'torch_autograd/templates')
 
     native_funcs = parse_native_and_custom_yaml(native_functions_path,
                                                 tags_path, npu_native_functions_path).native_functions
     funcs = filte_out_native_autograd_function(native_funcs, differentiability_infos)
+    # print("================func", funcs)
     funcs_with_diff_infos: List[NativeFunctionWithDifferentiabilityInfo] = []
     funcs_with_diff_infos = match_differentiability_info(funcs, differentiability_infos)
-
+    # print("================")
+    # print(funcs_with_diff_infos)
     torch_funcs_with_diff_infos: List[NativeFunctionWithDifferentiabilityInfo] = []
     npu_funcs_with_diff_infos: List[NativeFunctionWithDifferentiabilityInfo] = []
     for func in funcs_with_diff_infos:
         f = func.func
         name = str(f.func.name)
+        print("========", name)
         if name in NPU_AUTOGRAD_FUNCTION:
             npu_funcs_with_diff_infos.append(func)
         else:
             torch_funcs_with_diff_infos.append(func)
-
+    # print("==========", NPU_AUTOGRAD_FUNCTION)
+    # print("torch============", torch_funcs_with_diff_infos)
+    # print("NPU==========",npu_funcs_with_diff_infos)
     # Generate VariableType.cpp
-    gen_variable_type(out, torch_funcs_with_diff_infos, template_path, used_dispatch_keys) 
+    gen_variable_type(out, torch_funcs_with_diff_infos, template_path) 
     
     # Generate VariableTypeNPU.cpp
     gen_npu_variable_type(out, npu_funcs_with_diff_infos, template_path)
