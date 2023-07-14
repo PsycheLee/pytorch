@@ -20,6 +20,7 @@
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
+#include "NPUBlockWrapper.h"
 
 namespace c10_npu {
 namespace NPUCachingAllocator {
@@ -1453,6 +1454,37 @@ void NpuAllocatorInsertRecordedEvent(aclrtEvent event) {
   int device = 0;
   NPU_CHECK_ERROR(aclrtGetDevice(&device));
   return caching_allocator.device_allocator[device]->insertRecordedEvent(event);
+}
+
+void* BlockWrapper::ptr() {
+  return reinterpret_cast<Block*>(this)->ptr;
+}
+
+size_t BlockWrapper::size() {
+  return reinterpret_cast<Block*>(this)->size;
+}
+
+BlockWrapper* BlockWrapper::MallocBlock(size_t size, void *stream, int device) {
+  if (device == -1) {
+    NPU_CHECK_ERROR(aclrtGetDevice(&device));
+  }
+  if ((device < 0) || (device > caching_allocator.device_allocator.size())) {
+    AT_ERROR("invalid device id: ", device);
+    return nullptr;
+  }
+  AT_ASSERT(caching_allocator.device_allocator[device]);
+  AT_ASSERT(stream);
+  auto block = caching_allocator.device_allocator[device]->malloc(device, size, stream);
+  AT_ASSERT(block);
+  return reinterpret_cast<BlockWrapper*>(block);
+}
+
+void BlockWrapper::FreeBlock(BlockWrapper *block_wrapper) {
+  Block* block = reinterpret_cast<Block*>(block_wrapper);
+  AT_ASSERT(block);
+  assertValidDevice(block->device);
+  AT_ASSERT(caching_allocator.device_allocator[block->device]);
+  return caching_allocator.device_allocator[block->device]->free(block);
 }
 
 } // namespace NPUCachingAllocator
