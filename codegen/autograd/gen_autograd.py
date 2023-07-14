@@ -51,7 +51,7 @@ def gen_autograd(
     autograd_dir: str,
     npu_native_functions_path: str
 ) -> None:
-    differentiability_infos, _ = load_derivatives(
+    differentiability_infos, used_dispatch_keys = load_derivatives(
         os.path.join(autograd_dir, 'derivatives.yaml'), native_functions_path, tags_path)
     template_path = os.path.join(autograd_dir, 'templates')
     torch_templace_path = os.path.join(os.path.dirname(autograd_dir), 'torch_autograd/templates')
@@ -73,7 +73,7 @@ def gen_autograd(
             torch_funcs_with_diff_infos.append(func)
 
     # Generate VariableType.cpp
-    gen_variable_type(out, torch_funcs_with_diff_infos, template_path)
+    gen_variable_type(out, torch_funcs_with_diff_infos, template_path, used_dispatch_keys) 
     
     # Generate VariableTypeNPU.cpp
     gen_npu_variable_type(out, npu_funcs_with_diff_infos, template_path)
@@ -82,7 +82,7 @@ def gen_autograd(
     gen_variable_type_head(out, funcs_with_diff_infos, template_path)
 
     # Generate ADInplaceOrViewType.cpp
-    gen_inplace_or_view_type(out, native_functions_path, tags_path, funcs_with_diff_infos, torch_templace_path)
+    gen_inplace_or_view_type(out, native_functions_path, tags_path, npu_funcs_with_diff_infos, torch_templace_path)
     
     # Generate Functions.h/cpp
     gen_autograd_functions_lib(out, differentiability_infos, template_path)

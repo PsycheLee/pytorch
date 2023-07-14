@@ -5,7 +5,7 @@
 
 import re
 import os
-from typing import List
+from typing import List, Set, Dict
 
 from torchgen.api.autograd import NativeFunctionWithDifferentiabilityInfo
 from torchgen.api import cpp
@@ -46,6 +46,7 @@ def gen_variable_type(
     out: str,
     fns_with_diff_infos: List[NativeFunctionWithDifferentiabilityInfo],
     template_path: str,
+    used_keys: Set[str],
 ) -> None:
 
     """VariableType.cpp body
@@ -56,6 +57,7 @@ def gen_variable_type(
     
     For npu, we keep original process for torch method. 
     """
+
     fm = FileManager(install_dir=out, template_dir=template_path, dry_run=False)
 
     # NOTE: see Note [Sharded File] at the top of the VariableType.cpp
@@ -70,7 +72,7 @@ def gen_variable_type(
         },
         env_callable=gen_variable_type_func,
         num_shards=1,
-        sharded_keys={'type_derived_method_definitions', 'wrapper_registrations'}
+        sharded_keys={'type_derived_method_definitions_Default', 'wrapper_registrations_Default'}
     )
 
 
@@ -147,3 +149,14 @@ def gen_variable_type_header(
                     )
                 variable_type_header.append(type_header_definition)
     return variable_type_header
+
+
+def gen_variable_type_func_plus(
+    fn: NativeFunctionWithDifferentiabilityInfo,
+) -> Dict[str, List[str]]:
+    origin_code = gen_variable_type_func(fn)
+    type_definition = origin_code['type_derived_method_definitions_Default'][0]
+    type_definition = re.sub(try_jit_decomposition_pattern, r"\1", type_definition, flags=re.DOTALL)
+    type_definition = re.sub(use_count_pattern, "", type_definition, flags=re.DOTALL)
+    origin_code['type_derived_method_definitions_Default'] = [type_definition]
+    return origin_code

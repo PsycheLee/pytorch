@@ -4,3 +4,7 @@
 
 - name: fast_gelu(Tensor self) -> Tensor
   self: fast_gelu_backward(grad, self)
+
+- name: atan(Tensor self) -> Tensor
+  self: grad / (self * self + 1).conj()
+  result: auto_element_wise
