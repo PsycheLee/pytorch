@@ -27,6 +27,7 @@ torch_cuda_fn_white_list = [
 torch_distributed_fn_white_list = ['__init__']
 
 def wrapper_cuda(fn):
+    @torch.jit.ignore
     @wraps(fn)
     def decorated(*args, **kwargs):
         if args:
@@ -61,10 +62,14 @@ def device_wrapper(enter_fn, white_list):
     for fn_name in white_list:
         fn = getattr(enter_fn, fn_name, None)
         if fn:
-            setattr(enter_fn, fn_name, wrapper_cuda(fn))
+            new_fn = wrapper_cuda(fn)
+            if hasattr(new_fn, '__wrapped__'):
+                delattr(new_fn, '__wrapped__')
+            setattr(enter_fn, fn_name, new_fn)
 
 
 def wrapper_hccl(fn):
+    @torch.jit.ignore
     @wraps(fn)
     def decorated(*args, **kwargs):
         if args:
@@ -142,6 +147,8 @@ def init():
 
     # torch.distributed.init_process_group
     torch.distributed.init_process_group = wrapper_hccl(torch.distributed.init_process_group)
+    if hasattr(torch.distributed.init_process_group, '__wrapped__'):
+        delattr(torch.distributed.init_process_group, '__wrapped__')
     
     # torch.nn.parallel.DistributedDataParallel
     device_wrapper(torch.nn.parallel.DistributedDataParallel, torch_distributed_fn_white_list)
