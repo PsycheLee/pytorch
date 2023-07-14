@@ -520,13 +520,13 @@ supported:
  - full.names
  - full.out
  - func: gather
-   op_api: False
+   op_api: True
  - func: gather.dimname
-   op_api: False
+   op_api: True
  - func: gather.dimname_out
-   op_api: False
+   op_api: True
  - func: gather.out
-   op_api: False
+   op_api: True
  - func: ge.Scalar
    op_api: True
  - func: ge.Scalar_out
