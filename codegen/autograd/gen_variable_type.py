@@ -120,6 +120,9 @@ def gen_npu_variable_type(
                 type_definition = type_definition.replace('ks & c10::after_autograd_keyset, ', '')
                 type_definition = re.sub(try_jit_decomposition_pattern, r"\1", type_definition, flags=re.DOTALL)
                 type_definition = re.sub(use_count_pattern, "", type_definition, flags=re.DOTALL)
+                if f.func.is_out_fn():
+                    func_name = cpp.name(f.func)
+                    type_definition = type_definition.replace(f'{func_name}f', func_name)
                 wrapper_registrations.append(gen_wrapper_registration(f, key))
                 npu_method_definitions.append(type_definition)
     
@@ -167,8 +170,6 @@ def gen_variable_type_header(
 def gen_variable_type_func_plus(
     fn: NativeFunctionWithDifferentiabilityInfo,
 ) -> Dict[str, List[str]]:
-    print('===========')
-    print(fn.func.func.name)
     origin_code = gen_variable_type_func(fn)
     type_definition = origin_code['type_derived_method_definitions_Default'][0]
     type_definition = re.sub(try_jit_decomposition_pattern, r"\1", type_definition, flags=re.DOTALL)

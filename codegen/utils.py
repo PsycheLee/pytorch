@@ -86,7 +86,6 @@ def filt_npu_autograd_functions(path, custom_path, derivatives_path) -> set:
         suffixes = ['', '_', '.out']
         for suffix in suffixes:
             func_name = name + suffix
-            print(GLOBAL_STRUCTURED_OP_INFO_CACHE)
             if func_name in GLOBAL_STRUCTURED_OP_INFO_CACHE:
                 npu_autograd_functions.add(func_name)
 

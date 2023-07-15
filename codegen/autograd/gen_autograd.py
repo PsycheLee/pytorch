@@ -71,7 +71,6 @@ def gen_autograd(
     for func in funcs_with_diff_infos:
         f = func.func
         name = str(f.func.name)
-        print("========", name)
         if name in NPU_AUTOGRAD_FUNCTION:
             npu_funcs_with_diff_infos.append(func)
         else:

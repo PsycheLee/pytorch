@@ -10,4 +10,4 @@
   result: auto_element_wise
 
 - name: npu_conv2d(Tensor input, Tensor weight, Tensor? bias, int[] stride, int[] padding, int[] dilation, int groups) -> Tensor
-  input, weight, bias: npu_conv2d_backward(input, grad_output, weight, stride, padding,dilation, groups, bool[3] output_mask)
+  input, weight, bias: npu_conv2d_backward(input, grad, weight, stride, padding,dilation, groups, grad_input_mask)
