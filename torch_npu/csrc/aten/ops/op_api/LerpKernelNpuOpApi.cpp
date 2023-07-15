@@ -1,5 +1,5 @@
-// Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2023 Huawei Technologies Co., Ltd
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -66,7 +66,7 @@ at::Tensor& NPUNativeOpApiFunctions::lerp_out(
 at::Tensor NPUNativeOpApiFunctions::lerp(const at::Tensor& self, const at::Tensor& end, const at::Tensor& weight) {
   DO_COMPATIBILITY(aclnnLerp, NPUNativeFunctions::lerp(self, end, weight));
   auto output_size = aclnn_lerp_broadcast_size(self, end, weight);
-  at::Tensor result = OpPreparation::ApplyTensor(self, output_size);
+  at::Tensor result = OpPreparation::ApplyTensorWithoutFormat(self, output_size);
   EXEC_NPU_CMD(aclnnLerp, self, end, weight, result);
   return result;
 }
@@ -74,7 +74,7 @@ at::Tensor NPUNativeOpApiFunctions::lerp(const at::Tensor& self, const at::Tenso
 at::Tensor NPUNativeOpApiFunctions::lerp(const at::Tensor& self, const at::Tensor& end, const at::Scalar& weight) {
   DO_COMPATIBILITY(aclnnLerps, NPUNativeFunctions::lerp(self, end, weight));
   auto output_size = broadcast_ops_npu_output_size(self, end);
-  at::Tensor result = OpPreparation::ApplyTensor(self, output_size);
+  at::Tensor result = OpPreparation::ApplyTensorWithoutFormat(self, output_size);
   EXEC_NPU_CMD(aclnnLerps, self, end, weight, result);
   return result;
 }
