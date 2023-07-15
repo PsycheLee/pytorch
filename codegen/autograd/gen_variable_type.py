@@ -42,20 +42,6 @@ METHOD_HEADER_DEFINITION = CodeTemplate("""\
 ${return_type} ${type_wrapper_name}(${formals});
 """)
 
-# def gen_functionmanual_api(fm: FileManager, custom_trace_functions: Sequence[NativeFunction]):
-
-#     fm.write_with_template(f'Function.cpp', 'CustomRegisterSchema.cpp', lambda: {
-#             'custom_trace_definitions': list(concatMap(
-#                 lambda f: compute_trace_method_definition(f),
-#                 custom_trace_functions
-#             )),
-#             'custom_trace_registrations': list(concatMap(
-#                 lambda f: compute_register_symbol(f),
-#                 custom_trace_functions
-#             )),
-#         })
-
-
 def gen_variable_type(
     out: str,
     fns_with_diff_infos: List[NativeFunctionWithDifferentiabilityInfo],
