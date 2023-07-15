@@ -31,7 +31,7 @@ from torchgen.api.autograd import (
     DifferentiabilityInfo
 )
 
-from codegen.torch_autograd.gen_inplace_or_view_type import gen_inplace_or_view_type
+# from codegen.torch_autograd.gen_inplace_or_view_type import gen_inplace_or_view_type
 from codegen.torch_autograd.load_derivatives import load_derivatives
 from codegen.torch_autograd.gen_autograd_functions import gen_autograd_functions_lib
 from codegen.gen_backend_stubs import parse_native_and_custom_yaml
@@ -43,6 +43,7 @@ from .gen_variable_type import (
     NPU_AUTOGRAD_FUNCTION, gen_variable_type_head
 )
 from .gen_variable_factories import gen_variable_factories
+from .gen_inplace_or_view_type import gen_inplace_or_view_type
 
 def gen_autograd(
     native_functions_path: str,
@@ -55,13 +56,12 @@ def gen_autograd(
         os.path.join(autograd_dir, 'derivatives.yaml'), native_functions_path, tags_path)
     template_path = os.path.join(autograd_dir, 'templates')
     torch_templace_path = os.path.join(os.path.dirname(autograd_dir), 'torch_autograd/templates')
-
     native_funcs = parse_native_and_custom_yaml(native_functions_path,
                                                 tags_path, npu_native_functions_path).native_functions
     funcs = filte_out_native_autograd_function(native_funcs, differentiability_infos)
+
     funcs_with_diff_infos: List[NativeFunctionWithDifferentiabilityInfo] = []
     funcs_with_diff_infos = match_differentiability_info(funcs, differentiability_infos)
-
     torch_funcs_with_diff_infos: List[NativeFunctionWithDifferentiabilityInfo] = []
     npu_funcs_with_diff_infos: List[NativeFunctionWithDifferentiabilityInfo] = []
     for func in funcs_with_diff_infos:
@@ -73,7 +73,7 @@ def gen_autograd(
             torch_funcs_with_diff_infos.append(func)
 
     # Generate VariableType.cpp
-    gen_variable_type(out, torch_funcs_with_diff_infos, template_path)
+    gen_variable_type(out, torch_funcs_with_diff_infos, template_path) 
     
     # Generate VariableTypeNPU.cpp
     gen_npu_variable_type(out, npu_funcs_with_diff_infos, template_path)
@@ -82,7 +82,8 @@ def gen_autograd(
     gen_variable_type_head(out, funcs_with_diff_infos, template_path)
 
     # Generate ADInplaceOrViewType.cpp
-    gen_inplace_or_view_type(out, native_functions_path, tags_path, funcs_with_diff_infos, torch_templace_path)
+    # gen_inplace_or_view_type(out, native_functions_path, tags_path, npu_funcs_with_diff_infos, torch_templace_path)
+    gen_inplace_or_view_type(out,  npu_funcs_with_diff_infos, template_path)
     
     # Generate Functions.h/cpp
     gen_autograd_functions_lib(out, differentiability_infos, template_path)

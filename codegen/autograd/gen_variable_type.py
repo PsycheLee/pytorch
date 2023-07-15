@@ -5,7 +5,7 @@
 
 import re
 import os
-from typing import List
+from typing import List, Dict
 
 from torchgen.api.autograd import NativeFunctionWithDifferentiabilityInfo
 from torchgen.api import cpp
@@ -27,6 +27,7 @@ from codegen.utils import filt_npu_autograd_functions, get_torchgen_dir
 # NPU methods require special processing. 
 NPU_AUTOGRAD_FUNCTION = filt_npu_autograd_functions( 
     os.path.join(get_torchgen_dir(),'packaged/ATen/native/native_functions.yaml'),
+    os.path.join(os.getcwd(), 'torch_npu/csrc/aten/npu_native_functions.yaml'),
     os.path.join(os.path.dirname(__file__), 'derivatives.yaml'))
 
 try_jit_decomposition_pattern = (r'if \(\(.*?\)\) \{.*?static c10::OperatorName full_name\("aten::.*?", .*?\);\n.*?'
@@ -40,7 +41,6 @@ use_count_pattern = (r'if \(\S+\.has_storage\(\) && !at::impl::dispatch_mode_ena
 METHOD_HEADER_DEFINITION = CodeTemplate("""\
 ${return_type} ${type_wrapper_name}(${formals});
 """)
-
 
 def gen_variable_type(
     out: str,
@@ -56,6 +56,7 @@ def gen_variable_type(
     
     For npu, we keep original process for torch method. 
     """
+
     fm = FileManager(install_dir=out, template_dir=template_path, dry_run=False)
 
     # NOTE: see Note [Sharded File] at the top of the VariableType.cpp
@@ -68,9 +69,9 @@ def gen_variable_type(
             'generated_comment':
             "@" f'generated from {template_path}/VariableType.cpp',
         },
-        env_callable=gen_variable_type_func,
+        env_callable=gen_variable_type_func_plus,
         num_shards=1,
-        sharded_keys={'type_derived_method_definitions', 'wrapper_registrations'}
+        sharded_keys={'type_derived_method_definitions_Default', 'wrapper_registrations_Default'}
     )
 
 
@@ -105,6 +106,9 @@ def gen_npu_variable_type(
                 type_definition = type_definition.replace('ks & c10::after_autograd_keyset, ', '')
                 type_definition = re.sub(try_jit_decomposition_pattern, r"\1", type_definition, flags=re.DOTALL)
                 type_definition = re.sub(use_count_pattern, "", type_definition, flags=re.DOTALL)
+                if f.func.is_out_fn():
+                    func_name = cpp.name(f.func)
+                    type_definition = type_definition.replace(f'{func_name}f', func_name)
                 wrapper_registrations.append(gen_wrapper_registration(f, key))
                 npu_method_definitions.append(type_definition)
     
@@ -147,3 +151,14 @@ def gen_variable_type_header(
                     )
                 variable_type_header.append(type_header_definition)
     return variable_type_header
+
+
+def gen_variable_type_func_plus(
+    fn: NativeFunctionWithDifferentiabilityInfo,
+) -> Dict[str, List[str]]:
+    origin_code = gen_variable_type_func(fn)
+    type_definition = origin_code['type_derived_method_definitions_Default'][0]
+    type_definition = re.sub(try_jit_decomposition_pattern, r"\1", type_definition, flags=re.DOTALL)
+    type_definition = re.sub(use_count_pattern, "", type_definition, flags=re.DOTALL)
+    origin_code['type_derived_method_definitions_Default'] = [type_definition]
+    return origin_code
