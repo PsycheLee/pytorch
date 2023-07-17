@@ -1958,6 +1958,10 @@ custom:
   - func: npu_enque_tensor(Tensor[] tensors, str format_string, int capacity=3) -> ()
   - func: npu_hcom_allgather(Tensor self, int rank_size, str group, float alpha, float beta, int? hccl_comm) -> Tensor
   - func: npu_hcom_allgather.out(Tensor self, int rank_size, str group, float alpha, float beta, int? hccl_comm, *, Tensor(a!) out) -> Tensor(a!)
+  - func: npu_rotary_mul(Tensor self, Tensor r1, Tensor r2) -> Tensor
+    wrap_impl: npu_rotary_mul
+  - func: npu_rotary_mul_backward(Tensor grad, Tensor self, Tensor r1, Tensor r2) -> (Tensor, Tensor, Tensor)
+    wrap_impl: npu_rotary_mul_backward
 
 custom_autograd:
   - func: npu_convolution(Tensor input, Tensor weight, Tensor? bias, int[] stride, int[] padding, int[] dilation, int groups) -> Tensor
