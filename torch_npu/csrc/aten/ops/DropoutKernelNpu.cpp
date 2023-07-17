@@ -179,7 +179,7 @@ std::tuple<at::Tensor, at::Tensor> dropout_v1_npu_impl(
   }
   // When tasks on multiple streams read and write the same block of memory,
   // recordStream needs to be called to ensure the correctness of memory reuse.
-  c10_npu::NPUCachingAllocator::recordStream(mask.storage().data_ptr(), original_stream);
+  // c10_npu::NPUCachingAllocator::recordStream(mask.storage().data_ptr(), original_stream);
   dropout_do_mask(result, selfCp, mask, prob);
 
   return std::tie(result, mask);

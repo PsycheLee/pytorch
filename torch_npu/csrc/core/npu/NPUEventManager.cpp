@@ -74,6 +74,7 @@ aclError NPUEventManager::QueryAndDestroyEvent() {
 aclError NPUEventManager::LazyDestroy(aclrtEvent npu_event) {
   std::lock_guard<std::mutex> guard(event_queue_mutex_);
   npu_events_.push_back(npu_event);
+  ASCEND_LOGE("===event_hccl===, LazyDestroy, queue_size=%d.", npu_events_.size());
   return ACL_ERROR_NONE;
 }
 

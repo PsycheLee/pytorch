@@ -40,6 +40,7 @@
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
+#include "torch_npu/csrc/core/npu/npu_log.h"
 
 namespace c10d_npu {
 namespace {
@@ -199,6 +200,7 @@ void syncStreams(
     hcclEvent.record(c10_npu::getCurrentNPUStream(devices[i].index()));
     hcclEvent.block(hcclStream);
     hcclEvent.reset(hcclStream);
+    ASCEND_LOGE("===event_hccl===, reset event=%p.", hcclEvent.event());
   }
 }
 
@@ -316,6 +318,7 @@ bool ProcessGroupHCCL::WorkHCCL::wait(std::chrono::milliseconds timeout) {
   return true;
 }
 
+static int group_id = 0;
 ProcessGroupHCCL::ProcessGroupHCCL(
     const c10::intrusive_ptr<c10d::Store>& store,
     int rank,
@@ -345,6 +348,9 @@ ProcessGroupHCCL::ProcessGroupHCCL(
         "Invalid value for environment variable: " +
         std::string(HCCL_BLOCKING_WAIT));
   }
+
+  ASCEND_LOGE("===event_hccl===, ProcessGroupHCCL, rank=%d, size=%d, group_id=%d.", rank, size, group_id);
+  group_id++;
 }
 
 void ProcessGroupHCCL::setSequenceNumberForGroup() {}
@@ -364,6 +370,8 @@ ProcessGroupHCCL::~ProcessGroupHCCL() {
         hcclComm->destropyHcclComm();
       }
     }
+
+    ASCEND_LOGE("===event_hccl===, ~ProcessGroupHCCL, group_id=%d.", group_id);
   }
 }
 
@@ -467,6 +475,7 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
       std::piecewise_construct,
       std::make_tuple(devicesKey),
       std::make_tuple(devices.size()));
+  ASCEND_LOGE("===event_hccl===, getHCCLComm, key=%s, event_size=%d.", devicesKey.c_str(), devices.size());
 
   // stream length is 1024,
   rateCtrlEvents_.emplace(
@@ -610,6 +619,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
   // Used many times below, so we stash the unordered_map lookup
   auto& hcclStreams = hcclStreams_[key];
   // First let HCCL streams wait for input tensors allocation streams
+  ASCEND_LOGE("===event_hccl===, syncStreams, key=%s, event_size=%d.", key.c_str(), hcclEvents_[key].size());
   syncStreams(devices, hcclEvents_[key], hcclStreams);
   // Work itself will create the events on all NPUs of tensors
   auto work = initWork(devices);
