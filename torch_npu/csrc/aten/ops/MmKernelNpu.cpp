@@ -153,8 +153,8 @@ at::Tensor &NPUNativeFunctions::mm_out(const at::Tensor &self, const at::Tensor 
   if (is_transpose_self) {
     mm_insert_input_transpose(contiguous_self, is_self_trans_flex, is_self_trans_strict);
   }
-  is_transpose_mat2 = is_transpose_mat2 || (mat2.size(-1) == 3416 && mat2.size(-2) == 8192)
-  is_transpose_mat2 = is_transpose_mat2 || (mat2.size(-1) == 3416 && mat2.size(-2) == 5120)
+  is_transpose_mat2 = is_transpose_mat2 || (mat2.size(-1) == 3416 && mat2.size(-2) == 8192);
+  is_transpose_mat2 = is_transpose_mat2 || (mat2.size(-1) == 3416 && mat2.size(-2) == 5120);
   if (is_transpose_mat2) {
     mm_insert_input_transpose(contiguous_mat2, is_mat2_trans_flex, is_mat2_trans_strict);
   }
