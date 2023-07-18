@@ -160,8 +160,8 @@ at::Tensor &NPUNativeFunctions::mm_out(const at::Tensor &self, const at::Tensor 
   const int64_t data_size = 2;
   const int64_t kPackage512 = 512;
   const int64_t kMinKDim = 2048;
-  const int64_t kInnerDimAlignment= 128;
-  const bool common_rule = CalcuOpUtil::IsFp16Dtype(self) && k_dim > kMinKDim && ((k_dim * data_size) % kPackage512 == 0 );
+  const int64_t kInnerDimAlignment = 128;
+  bool common_rule = CalcuOpUtil::IsFp16Dtype(self) && k_dim > kMinKDim && ((k_dim * data_size) % kPackage512 == 0);
   bool self_cache_opti = is_self_trans_flex && (m_dim % kInnerDimAlignment != 0) && common_rule;
   if (is_transpose_self || self_cache_opti) {
     mm_insert_input_transpose(contiguous_self, is_self_trans_flex, is_self_trans_strict);

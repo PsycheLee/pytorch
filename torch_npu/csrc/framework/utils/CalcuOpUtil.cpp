@@ -504,7 +504,6 @@ void CalcuOpUtil::InsertInputPad(at::Tensor &self, at::Tensor &mat2) {
   valid_scenario &= (k_dim * data_size) % kBlockBytes != 0 && IsFp16Dtype(self);
   valid_scenario &= m_dim > k_dim && n_dim > k_dim && k_dim > min_k_dim && k_dim < max_k_dim;
   if (valid_scenario) {
-    const int64_t kPackage512 = 512;
     int64_t pad_num = Ceil(k_dim, kPackage512 / data_type) - k_dim;
     // pad: left, right, top, bottom
     vector<int64_t> self_pad = {0, 0, 0, 0};
@@ -526,7 +525,7 @@ int64_t CalcuOpUtil::Ceil(int64_t x, int64_t y) {
 }
 
 bool CalcuOpUtil::IsFp16Dtype(const at::Tensor &tensor) {
-  return tensor.scalar_type == at::ScalarType::Half;
+  return tensor.scalar_type() == at::ScalarType::Half;
 }
 
 bool CalcuOpUtil::IsScalarWrappedToTensor(const at::Tensor &tensor) {
