@@ -1324,4 +1324,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
       });
 }
 
+c10::intrusive_ptr<c10d::Backend> ProcessGroupHCCL::createProcessGroupHCCL(
+    const c10::intrusive_ptr<::c10d::Store>& store,
+    int rank,
+    int size,
+    const std::chrono::duration<float>& timeout) {
+  return c10::make_intrusive<ProcessGroupHCCL>(store, rank, size);
+}
+
 } // namespace c10d_npu

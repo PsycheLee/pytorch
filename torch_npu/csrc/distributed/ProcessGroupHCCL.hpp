@@ -195,6 +195,12 @@ public:
       c10::intrusive_ptr<Options> options = Options::create())
       : ProcessGroupHCCL(store, rank, size, options) {}
 
+  static c10::intrusive_ptr<c10d::Backend> createProcessGroupHCCL(
+    const c10::intrusive_ptr<::c10d::Store>& store,
+    int rank,
+    int size,
+    const std::chrono::duration<float>& timeout);
+
   ~ProcessGroupHCCL() override;
 
   c10::intrusive_ptr<Options> getOptions() {
