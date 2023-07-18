@@ -734,7 +734,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allreduce(
             stream.stream());
       });
 }
-
+// test
 c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allreduce_out(
     std::vector<at::Tensor>& inputs,
     std::vector<at::Tensor>& outputs,
