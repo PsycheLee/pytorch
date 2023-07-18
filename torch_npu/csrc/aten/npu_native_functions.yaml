@@ -13,8 +13,6 @@ supported:
  - __lshift__.Tensor
  - __rshift__.Scalar
  - __rshift__.Tensor
- - __xor__.Scalar
- - __xor__.Tensor
  - func: _adaptive_avg_pool2d
    op_api: True
  - func: _adaptive_avg_pool2d_backward
@@ -300,13 +298,13 @@ supported:
  - func: bitwise_or.Tensor_out
    op_api: True
  - func: bitwise_xor.Scalar
-   op_api: False
+   op_api: True
  - func: bitwise_xor.Scalar_out
-   op_api: False
+   op_api: True
  - func: bitwise_xor.Tensor
-   op_api: False
+   op_api: True
  - func: bitwise_xor.Tensor_out
-   op_api: False
+   op_api: True
  - bitwise_xor_.Scalar
  - bitwise_xor_.Tensor
  - blackman_window
@@ -508,7 +506,7 @@ supported:
  - func: floor.out
    op_api: True
  - func: floor_
-   op_api: False
+   op_api: True
  - floor_divide
  - floor_divide.Scalar
  - floor_divide.out
