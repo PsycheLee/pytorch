@@ -420,7 +420,7 @@ namespace at_npu
                     ret, cur_paras->event, cur_paras->eventAllocatorType);
         C10_NPU_SHOW_ERR_MSG();
       }
-      ASCEND_LOGI("aclrtStreamWaitEvent is successfully executed, cur_paras->event=%p.", cur_paras->event);
+      ASCEND_LOGI("aclrtResetEvent is successfully executed, cur_paras->event=%p.", cur_paras->event);
       return ret;
     }
 
@@ -432,6 +432,7 @@ namespace at_npu
                     ret, cur_paras->event, cur_paras->eventAllocatorType);
         C10_NPU_SHOW_ERR_MSG();
       }
+      ASCEND_LOGI("LazyDestroy is successfully executed, cur_paras->event=%p.", cur_paras->event);
       return ret;
     }
 

@@ -25,6 +25,7 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
+#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 
 namespace at_npu {
 namespace native {
@@ -179,8 +180,18 @@ std::tuple<at::Tensor, at::Tensor> dropout_v1_npu_impl(
   }
   // When tasks on multiple streams read and write the same block of memory,
   // recordStream needs to be called to ensure the correctness of memory reuse.
-  // c10_npu::NPUCachingAllocator::recordStream(mask.storage().data_ptr(), original_stream);
+  if (c10_npu::option::OptionsManager::CheckUseNpuLogEnable()) {
+    ASCEND_LOGI("_recordStream_ is used.");
+    c10_npu::NPUCachingAllocator::recordStream(mask.storage().data_ptr(), original_stream);
+  }
   dropout_do_mask(result, selfCp, mask, prob);
+
+  if (!c10_npu::option::OptionsManager::CheckUseNpuLogEnable()) {
+    ASCEND_LOGI("_recordStream_ is not used.");
+    c10_npu::NPUEvent npu_event_;
+    npu_event_.record(original_stream);
+    npu_event_.block(c10_npu::getCurrentSecondaryStream());
+  }
 
   return std::tie(result, mask);
 }

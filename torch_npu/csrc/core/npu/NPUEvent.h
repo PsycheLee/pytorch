@@ -45,7 +45,10 @@ struct NPUEvent {
       if (is_created_ && (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag())) {
         NPU_CHECK_ERROR(c10_npu::queue::LaunchLazyDestroyEventTask(event_));
         NPU_CHECK_ERROR(c10_npu::NPUEventManager::GetInstance().QueryAndDestroyEvent());
+      } else {
+        ASCEND_LOGI("~NPUEvent is failed, event_=%p.", event_);
       }
+
     } catch (...) {}   // No throw.
   }
 
