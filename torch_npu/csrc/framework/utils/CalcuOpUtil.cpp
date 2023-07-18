@@ -488,6 +488,72 @@ bool CalcuOpUtil::IsTransposeBothInnerAxis(const at::Tensor &self, const at::Ten
          mat2_inner_axis > kInnerAxisMaxLimit && mat2_outer_axis <= kInnerAxisMaxLimit;
 }
 
+void CalcuOpUtil::InsertInputPad(at::Tensor &self, at::Tensor &mat2) {
+  bool is_self_trans = IsTransposeLastTwoDims(self);
+  bool is_mat2_trans = IsTransposeLastTwoDims(mat2);
+  int64_t m_dim = self.size(-2);
+  int64_t n_dim = mat2.size(-1);
+  int64_t k_dim = self.size(-1);
+  int64_t self_inner_axis = k_dim;
+  int64_t mat2_inner_axis = k_dim;
+  const int64_t data_type = 2;
+  if (!(static_cast<uint64_t>(k_dim * data_type) & 0x7f) || self.scalar_type() != at::ScalarType::Half) {
+    // only support pad k && float16 dtype now
+    return;
+  }
+  const int64_t kUnvalidLowerLimit = 320;
+  const int64_t kUnvalidUpperLimit = 384;
+  if (self_inner_axis * data_type > kUnvalidLowerLimit && self_inner_axis * data_type < kUnvalidUpperLimit) {
+    // cycle model is not ready for this scene
+    return;
+  }
+
+  const int64_t cube_num = 20;
+  const int64_t kPadBandwidth = 312;
+  const int64_t kMadM = 16;
+  const int64_t kMadN = 16;
+  const int64_t kMadK = 16;
+  const double kMadRatioUnalign = 0.3;
+  const double kMadRatioAlign = 0.5;
+  double mad_cycle = m_dim * k_dim * n_dim / (kMadM * kMadK * kMadN) / cube_num;
+  double pad_cycle = (m_dim + n_dim) * k_dim * data_type / kPadBandwidth;
+
+  bool valid_scenario = (FloorDiv(m_dim, n_dim) <= cube_num || FloorDiv(n_dim, m_dim) >= cube_num);
+  valid_scenario &= (mad_cycle / kMadRatioUnalign >= (mad_cycle / kMadRatioAlign + pad_cycle));
+  valid_scenario &= k_dim % 1708 == 0 && k_dim % 16 != 0;
+  if (valid_scenario) {
+    const int64_t kPackage512 = 512;
+    int64_t pad_self = Ceil(self_inner_axis, kPackage512 / data_type) - self_inner_axis;
+    int64_t pad_mat2 = Ceil(mat2_inner_axis, kPackage512 / data_type) - mat2_inner_axis;
+    // pad: left, right, top, bottom
+    vector<int64_t> self_pad = {0, 0, 0, 0};
+    vector<int64_t> mat2_pad = {0, 0, 0, 0};
+    self_pad[2 * is_self_trans + 1] = pad_self;
+    mat2_pad[2 * (1 - is_mat2_trans) + 1] = pad_mat2;
+    self = is_self_trans ? self.transpose(-1, -2) : self;
+    mat2 = is_mat2_trans ? mat2.transpose(-1, -2) : mat2;
+    self = NPUNativeFunctions::constant_pad_nd(self, self_pad, 0);
+    mat2 = NPUNativeFunctions::constant_pad_nd(mat2, mat2_pad, 0);
+    self = is_self_trans ? self.transpose(-1, -2) : self;
+    mat2 = is_mat2_trans ? mat2.transpose(-1, -2) : mat2;
+  }
+}
+
+int64_t CalcuOpUtil::CeilDiv(int64_t x, int64_t y) {
+  TORCH_CHECK(y != 0 , "Error, zero division.");
+  return (x + y - 1) / y;
+}
+
+int64_t CalcuOpUtil::Ceil(int64_t x, int64_t y) {
+  TORCH_CHECK(y != 0 , "Error, zero division.");
+  return CeilDiv(x, y) * y;
+}
+
+int64_t CalcuOpUtil::FloorDiv(int64_t x, int64_t y) {
+  TORCH_CHECK(y != 0 , "Error, zero division.");
+  return x / y;
+}
+
 bool CalcuOpUtil::IsScalarWrappedToTensor(const at::Tensor &tensor) {
   return tensor.unsafeGetTensorImpl()->is_wrapped_number() &&
          (!at_npu::key::isDeviceTensor(tensor));
