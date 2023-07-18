@@ -153,11 +153,25 @@ at::Tensor &NPUNativeFunctions::mm_out(const at::Tensor &self, const at::Tensor 
     is_transpose_self = !is_transpose_self;
     is_transpose_mat2 = !is_transpose_mat2;
   }
-  if (is_transpose_self) {
+
+  int64_t m_dim = self.size(-2);
+  int64_t k_dim = self.size(-1);
+  int64_t n_dim = mat2.size(-1);
+  const int64_t data_size = 2;
+  const int64_t kPackage512 = 512;
+  const int64_t kMinKDim = 2048;
+  const int64_t kInnerDimAlignment= 128;
+  const bool common_rule = CalcuOpUtil::IsFp16Dtype(self) && k_dim > kMinKDim && ((k_dim * data_size) % kPackage512 == 0 );
+  bool self_cache_opti = is_self_trans_flex && (m_dim % kInnerDimAlignment != 0) && common_rule;
+  if (is_transpose_self || self_cache_opti) {
     mm_insert_input_transpose(contiguous_self, is_self_trans_flex, is_self_trans_strict);
   }
-  if (is_transpose_mat2) {
+  bool mat2_cache_opti = !is_mat2_trans_flex && (n_dim % kInnerDimAlignment != 0) && common_rule;
+  if (is_transpose_mat2 || mat2_cache_opti) {
     mm_insert_input_transpose(contiguous_mat2, is_mat2_trans_flex, is_mat2_trans_strict);
+  }
+  if (!is_transpose_self && !is_transpose_mat2) {
+    CalcuOpUtil::InsertInputPad(contiguous_self, contiguous_mat2);
   }
 
   mm_set_format_contiguous(contiguous_self, is_self_trans_flex, is_self_trans_strict);
