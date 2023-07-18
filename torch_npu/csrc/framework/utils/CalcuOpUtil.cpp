@@ -504,7 +504,7 @@ void CalcuOpUtil::InsertInputPad(at::Tensor &self, at::Tensor &mat2) {
   valid_scenario &= (k_dim * data_size) % kBlockBytes != 0 && IsFp16Dtype(self);
   valid_scenario &= m_dim > k_dim && n_dim > k_dim && k_dim > min_k_dim && k_dim < max_k_dim;
   if (valid_scenario) {
-    int64_t pad_num = Ceil(k_dim, kPackage512 / data_type) - k_dim;
+    int64_t pad_num = Ceil(k_dim, kPackage512 / data_size) - k_dim;
     // pad: left, right, top, bottom
     vector<int64_t> self_pad = {0, 0, 0, 0};
     vector<int64_t> mat2_pad = {0, 0, 0, 0};
