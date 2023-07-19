@@ -44,7 +44,7 @@ class TestRotaryMul(TestCase):
         out = torch_npu.npu_rotary_mul(x, r1, r2)
         return out.cpu().numpy()
 
-    @unittest.skipIf(DEVICE_NAME == 'Ascend910B', "OP `RotaryMul` is only supported on 910B, skip this ut!")
+    @unittest.skipIf(DEVICE_NAME != 'Ascend910B', "OP `RotaryMul` is only supported on 910B, skip this ut!")
     def test_rotary_mul(self):
         dtype_list = [torch.float16, torch.float32]
         shape_list = [

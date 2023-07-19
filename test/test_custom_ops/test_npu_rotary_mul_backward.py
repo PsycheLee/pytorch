@@ -58,7 +58,7 @@ class TestRotaryMul(TestCase):
         r2_grad = r2.grad.detach().cpu().numpy()
         return x_grad, r1_grad, r2_grad
 
-    @unittest.skipIf(DEVICE_NAME == 'Ascend910B', "OP `RotaryMulGrad` is only supported on 910B, skip this ut!")
+    @unittest.skipIf(DEVICE_NAME != 'Ascend910B', "OP `RotaryMulGrad` is only supported on 910B, skip this ut!")
     def test_rotary_mul_backward(self):
         dtype_list = [torch.float32]
         shape_list = [
