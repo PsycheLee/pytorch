@@ -834,6 +834,8 @@ supported:
    op_api: False
  - median.names_dim
  - median.names_dim_values
+ - func: nanmedian
+   op_api: False
  - func: min
    op_api: False
  - func: min.dim
@@ -1549,7 +1551,6 @@ tocpu:
   - multi_margin_loss_backward.grad_input
   - multi_margin_loss_backward
   - mode
-  - nanmedian
   - nanmedian.dim_values
   - nansum
   - nansum.dim_IntList
