@@ -161,9 +161,13 @@ public:
         c10_npu::SecondaryStreamGuard guard(c10_npu::getCurrentSecondaryStream());
         drop_mask = dropout_gen_mask_v3(softmax_output, at::Scalar(keep_prob));
     }
-    c10_npu::NPUCachingAllocator::recordStream(drop_mask.storage().data_ptr(), original_stream);
     npu_fused_attention_score_impl(attention_score, softmax_output, query_layer, key_layer, value_layer, attention_mask, drop_mask, scale, keep_prob,
         query_transpose, key_transpose, bmm_score_transpose_a, bmm_score_transpose_b);
+
+    c10_npu::NPUEvent npu_event;
+    npu_event.record(original_stream);
+    npu_event.block(c10_npu::getCurrentSecondaryStream());
+
     tensor_list result_list = {attention_score, softmax_output};
     ctx->save_for_backward({softmax_output, query_layer, key_layer, value_layer, drop_mask});
     ctx->saved_data["scale"] = scale;
@@ -250,9 +254,13 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_fused_attentio
     c10_npu::SecondaryStreamGuard guard(c10_npu::getCurrentSecondaryStream());
     drop_mask = dropout_gen_mask_v3(softmax_output, at::Scalar(keep_prob));
   }
-  c10_npu::NPUCachingAllocator::recordStream(drop_mask.storage().data_ptr(), original_stream);
   npu_fused_attention_score_impl(attention_score, softmax_output, query_layer, key_layer, value_layer, attention_mask, drop_mask, scale, keep_prob,
       query_transpose, key_transpose, bmm_score_transpose_a, bmm_score_transpose_b);
+
+  c10_npu::NPUEvent npu_event;
+  npu_event.record(original_stream);
+  npu_event.block(c10_npu::getCurrentSecondaryStream());
+
   return std::tie(attention_score, softmax_output, drop_mask);
 }
 
