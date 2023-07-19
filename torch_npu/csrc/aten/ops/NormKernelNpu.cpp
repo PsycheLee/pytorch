@@ -44,17 +44,16 @@ at::Tensor &norm_out_npu_nocheck(
     at::IntArrayRef dim,
     bool keepdim,
     at::ScalarType dtype) {
-  at::Tensor fp32Self(self);
-  if (self.scalar_type() != at::ScalarType::Float) {
-    fp32Self = NPUNativeFunctions::npu_dtype_cast(fp32Self, at::ScalarType::Float);
+  auto outputSize = reduce_ops_npu_output_size(self, dim, keepdim);
+  if (outputSize.empty()){
+    outputSize.push_back(1);
   }
-  auto outputSize = reduce_ops_npu_output_size(fp32Self, dim, keepdim);
-  at::Tensor resultTemp = OpPreparation::ApplyTensorWithSizes(outputSize, fp32Self.options());
-  at::Tensor result = OpPreparation::ApplyTensorWithSizes(outputSize, fp32Self.options());
+  at::Tensor resultTemp = OpPreparation::ApplyTensorWithSizes(outputSize, self.options());
+  at::Tensor result = OpPreparation::ApplyTensorWithSizes(outputSize, self.options());
   auto pvalue = calculate_p(p);
   OpCommand cmd1;
   cmd1.Name("LpNormReduce")
-      .Input(fp32Self)
+      .Input(self)
       .Output(resultTemp)
       .Attr("p", pvalue)
       .Attr("axes", dim)
