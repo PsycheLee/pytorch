@@ -15,7 +15,7 @@
 // limitations under the License.
 
 #pragma once
-
+#include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/framework/utils/NpuDataDumpMgr.h"
@@ -34,6 +34,7 @@ struct SecondaryStreamGuard {
     c10_npu::NPUEvent npu_event;
     npu_event.record(guard_.current_stream());
     npu_event.block(guard_.original_stream());
+    ASCEND_LOGI("~SecondaryStreamGuard is successfully executed, event=%p.", npu_event.event());
   }
 
 private:

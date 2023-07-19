@@ -1139,6 +1139,7 @@ class DeviceCachingAllocator {
       }
 
       aclrtEvent event = create_event_internal();
+      ASCEND_LOGI("AclrtCreateEventWithFlag is successfully executed, event=%p.", event);
       c10_npu::queue::NpuAllocatorLaunchRecordEventTask(event, *it);
 
       block->event_count++;
@@ -1164,23 +1165,27 @@ class DeviceCachingAllocator {
       auto& e = npu_events.front();
       aclrtEvent event = e.first;
       Block* block = e.second;
+      ASCEND_LOGI("process_events, npu_events size=%u, event=%p.", npu_events.size(), event);
 
       {
         std::lock_guard<std::mutex> lock(recorded_event_mutex);
         auto it = recorded_events.begin();
         it = recorded_events.find(event);
         if (c10_npu::option::OptionsManager::CheckQueueEnable() && it == recorded_events.end()) {
+            ASCEND_LOGI("process_events, recorded_events not found, skip event=%p.", event);
             break;
         }
       }
 
       c10_npu::acl::aclrtEventRecordedStatus status = c10_npu::acl::ACL_EVENT_RECORDED_STATUS_NOT_READY;
       aclError err = c10_npu::acl::AclQueryEventRecordedStatus(event, &status);
+      ASCEND_LOGI("process_events,AclQueryEventRecordedStatus, event=%p.", event);
 
       if (err != ACL_ERROR_NONE) {
         NPU_CHECK_ERROR(err);
       }
       if (status != c10_npu::acl::ACL_EVENT_RECORDED_STATUS_COMPLETE) {
+        ASCEND_LOGI("process_events, query record not found, skip event=%p.", event);
         break;
       }
 
@@ -1193,6 +1198,7 @@ class DeviceCachingAllocator {
       }
       
       free_event_internal(event);
+      ASCEND_LOGI("process_events, free, skip event=%p.", event);
 
       block->event_count--;
       if (block->event_count == 0) {

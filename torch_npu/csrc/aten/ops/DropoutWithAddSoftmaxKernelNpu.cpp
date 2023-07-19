@@ -21,6 +21,7 @@
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
+#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 
 namespace at_npu {
 namespace native {
@@ -65,7 +66,11 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_dropout_with_add_softmax_forw
     c10_npu::SecondaryStreamGuard guard(c10_npu::getCurrentSecondaryStream());
     mask = dropout_genmask(x1, prob);
   }
-  c10_npu::NPUCachingAllocator::recordStream(mask.storage().data_ptr(), original_stream);
+  if (c10_npu::option::OptionsManager::CheckUseNpuLogEnable()) {
+    ASCEND_LOGI("_recordStream_ is used.");
+    c10_npu::NPUCachingAllocator::recordStream(mask.storage().data_ptr(), original_stream);
+  }
+
 
   OpCommand cmd;
   cmd.Name("AxpyWithSoftmaxAndDropOutDoMask")
@@ -78,6 +83,14 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_dropout_with_add_softmax_forw
      .Attr("input_keep_prob", prob)
      .Attr("axis", dimList)
      .Run();
+
+  if (!c10_npu::option::OptionsManager::CheckUseNpuLogEnable()) {
+    ASCEND_LOGI("_recordStream_ is not used.");
+    c10_npu::NPUEvent npu_event_;
+    npu_event_.record(original_stream);
+    npu_event_.block(c10_npu::getCurrentSecondaryStream());
+  }
+
   return std::tie(mask, result_softmax, result_dropout);
 }
 
