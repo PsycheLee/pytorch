@@ -292,7 +292,7 @@ PyObject* THNPModule_enable_replay_graph_mode_wrap(PyObject* self, PyObject* arg
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
-
+  
 PyObject* THNPModule_disable_replay_graph_mode_wrap(PyObject* self, PyObject* noargs) {
   HANDLE_TH_ERRORS
   pybind11::gil_scoped_release no_gil;

@@ -130,7 +130,7 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
       NPU_CHECK_ERROR(aclmdlSetDump(aclConfigPath));
       ASCEND_LOGD("set dump config success");
     }
-
+  
   auto npu_device_id = std::to_string(device_id_);
   std::map<ge::AscendString, ge::AscendString> config = {
       {ge::AscendString(ge::OPTION_EXEC_DEVICE_ID),

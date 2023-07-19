@@ -620,7 +620,7 @@ ProcessGroupHCCL::Options::Options(bool is_high_priority_stream)
     : c10d::Backend::Options(HCCL_BACKEND_NAME),
       opTimeout(kProcessGroupHCCLOpTimeoutMillis),
       is_high_priority_stream(is_high_priority_stream){}
-
+ 
 template <typename Fn, typename PreProcess, typename PostProcess>
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     std::vector<at::Tensor>& inputs,
