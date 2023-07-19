@@ -40,7 +40,7 @@ from torchgen.api.cpp import JIT_TO_CPP_DEFAULT
 from torchgen.gen_backend_stubs import gen_dispatchkey_nativefunc_headers
 
 from codegen.utils import (get_torchgen_dir, rename_privateuse1_dispatch_key, gen_unstructured,
-                           add_header_to_template_file, parse_npu_yaml)
+                           add_header_to_template_file, parse_npu_yaml, GLOBAL_STRUCTURED_OP_INFO_CACHE)
 from codegen.custom_functions import parse_custom_yaml, gen_custom_trace, gen_custom_ops_patch
 
 
@@ -263,6 +263,7 @@ def check_op_on_cpu_kernels(
 
 
 def op_plugin_kernel_conut(op_plugin_ops_dir: str):
+    print("===================use op_plugin_kernel_conut===================")
     actual_backend_kernel_name_counts = Counter()
     file_path = os.path.join(op_plugin_ops_dir, "OpInterface.h")
     try:
@@ -277,6 +278,7 @@ def op_plugin_kernel_conut(op_plugin_ops_dir: str):
 
 
 def pta_kernel_conut(class_name: str, pta_op_dir: str):
+    print("===================use pta_kernel_conut===================")
     actual_backend_kernel_name_counts = Counter()
     for cur_dir, _, filenames in os.walk(pta_op_dir):
         for filename in filenames:
@@ -292,6 +294,11 @@ def pta_kernel_conut(class_name: str, pta_op_dir: str):
             kernel_defn_regex = rf'{class_name}::([\w\d]*)\([^\)]*\)\s*{{'
             actual_backend_kernel_name_counts += Counter(re.findall(kernel_defn_regex, backend_defns))
     return actual_backend_kernel_name_counts
+
+# def check_op_plugin_kernel(funcs: List[NativeFunction]):
+#     for f in funcs:
+
+
 
 
 # Double-check the functions we supported to see whether there exists something mismatch.
@@ -319,8 +326,12 @@ def error_on_missing_kernels(
     expected_backend_native_funcs: List[NativeFunction] = \
         [f for f in native_functions if f.func.name in expected_backend_op_names]
     expected_backend_kernel_name_counts: Dict[str, List[NativeFunction]] = defaultdict(list)
+    expected_backend_kernel_name_counts_op: Dict[str, List[NativeFunction]] = defaultdict(list)
+    global GLOBAL_STRUCTURED_OP_INFO_CACHE
+    print(list(GLOBAL_STRUCTURED_OP_INFO_CACHE.keys())[0])
     for native_f in expected_backend_native_funcs:
         expected_backend_kernel_name_counts[expected_backend_op_names[native_f.func.name]].append(native_f)
+        expected_backend_kernel_name_counts_op[GLOBAL_STRUCTURED_OP_INFO_CACHE[str(native_f.func.name)]].append(native_f)
 
     missing_kernels_err_msg = ""
     for expected_name, funcs in expected_backend_kernel_name_counts.items():
@@ -328,13 +339,27 @@ def error_on_missing_kernels(
         actual_overload_count = actual_backend_kernel_name_counts_pta[expected_name]
         actual_overload_count_op = actual_backend_kernel_name_counts_op_plugin[expected_name]
 
-        if expected_overload_count != actual_overload_count and expected_overload_count != actual_overload_count_op:
+        # if expected_overload_count != actual_overload_count and expected_overload_count != actual_overload_count_op:
+        if expected_overload_count != actual_overload_count:
+            print("find not equal fun")
+            error = False
+            for f in funcs:
+
+                # print((GLOBAL_STRUCTURED_OP_INFO_CACHE))
+                wrap_name = GLOBAL_STRUCTURED_OP_INFO_CACHE[str(f.func.name)]
+                expect_op_plugin_kernel_count = len(expected_backend_kernel_name_counts_op[wrap_name])
+
+                if expect_op_plugin_kernel_count != actual_backend_kernel_name_counts_op_plugin[wrap_name]:
+                    error = True
+                    break
+            if not error:
+                continue
             def create_decl(f: NativeFunction) -> str:
                 with native_function_manager(f):
                     return DispatcherSignature.from_schema(f.func).decl()
             expected_schemas_str = '\n'.join([create_decl(f) for f in funcs])
             missing_kernels_err_msg += f"""
-{class_name} is missing a kernel definition for {expected_name}. We found {actual_overload_count} kernel(s) in PyTorch Adapter
+{class_name} is missing a kernel definition for {expected_name}. We found {actual_overload_count} kernel(s) in pta
 and {actual_overload_count_op} kernel(s) in op_plugin with that name,
 but expected {expected_overload_count} kernel(s). The expected function schemas for the missing operator are:
 {expected_schemas_str}
