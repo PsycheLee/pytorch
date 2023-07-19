@@ -257,9 +257,8 @@ bool Repository::ReadQueue() {
       read_idx.idx = (read_idx.idx + 1) & (kQueueCapacity - 1);
     }
     ReleaseResource();
-    throw std::runtime_error("ASCEND kernel errors might be asynchronously reported at some other API call, "\
-                             "so the stacktrace below might be incorrect.\n" \
-                             "For getting the stacktrace of OP in PyTorch, consider passing TASK_QUEUE_ENABLE=0.");
+    SetThreadWorking(false);
+    return false;
   }
 
   manager().Release(datas, read_idx.idx, releaseQueue);
@@ -343,6 +342,9 @@ void Repository::Dequeue() {
   while (ret == false && GetStatus() != RepoStatus::CAN_EXIT) {
     ret = ReadQueue();
     if (ret == false) {
+      if (!IsThreadWorking()) {
+        SetStatus(NEED_EXIT);
+      }
       if (GetStatus() == RepoStatus::NEED_EXIT) {
         ChangeStatus(NEED_EXIT, CAN_EXIT);
         break;
@@ -442,6 +444,18 @@ void StartConsume(Repository* repo, c10::DeviceIndex device_id) {
 
   while (repo->GetStatus() != RepoStatus::CAN_EXIT) {
     repo->Dequeue();
+  }
+
+  if (!repo->IsThreadWorking()) {
+    throw std::runtime_error("ASCEND kernel errors might be asynchronously reported at some other API call, "\
+                             "so the stacktrace below is not the root cause of the problem.\n" \
+                             "For getting the stacktrace of OP in PyTorch, consider passing TASK_QUEUE_ENABLE=0.");
+  }
+
+  if (!repo->IsThreadWorking()) {
+    throw std::runtime_error("ASCEND kernel errors might be asynchronously reported at some other API call, "\
+                             "so the stacktrace below is not the root cause of the problem.\n" \
+                             "For getting the stacktrace of OP in PyTorch, consider passing TASK_QUEUE_ENABLE=0.");
   }
   return;
 }

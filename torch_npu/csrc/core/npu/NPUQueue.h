@@ -85,7 +85,8 @@ public:
   NPUStatus MakeSureQueueEmpty() override;
   void InitRepo(c10::DeviceIndex device_id) override;
   bool CheckInit() const override;
-
+  void SetThreadWorking(bool isWorking) {thread_Working = isWorking;};
+  bool IsThreadWorking() const {return thread_Working;};
 private:
   void ReleaseResource();
   inline bool IsEmptyQueue() {return read_idx.idx == write_idx.idx;};
@@ -108,6 +109,7 @@ private:
 private:
   sring_idx read_idx;
   sring_idx write_idx;
+  bool thread_Working = true;
   std::atomic<RepoStatus> repo_status;
   bool need_empty = false;
   bool initialized = false;
