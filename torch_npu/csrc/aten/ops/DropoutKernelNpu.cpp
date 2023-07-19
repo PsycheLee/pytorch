@@ -177,10 +177,11 @@ std::tuple<at::Tensor, at::Tensor> dropout_v1_npu_impl(
     c10_npu::SecondaryStreamGuard guard(c10_npu::getCurrentSecondaryStream());
     mask = dropout_gen_mask(selfCp, prob);
   }
-  // When tasks on multiple streams read and write the same block of memory,
-  // recordStream needs to be called to ensure the correctness of memory reuse.
-  c10_npu::NPUCachingAllocator::recordStream(mask.storage().data_ptr(), original_stream);
   dropout_do_mask(result, selfCp, mask, prob);
+
+  c10_npu::NPUEvent npu_event;
+  npu_event.record(original_stream);
+  npu_event.block(c10_npu::getCurrentSecondaryStream());
 
   return std::tie(result, mask);
 }
