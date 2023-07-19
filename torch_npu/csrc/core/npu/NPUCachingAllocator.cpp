@@ -1135,6 +1135,7 @@ class DeviceCachingAllocator {
       }
 
       aclrtEvent event = create_event_internal();
+      ASCEND_LOGI("AclrtCreateEventWithFlag is successfully executed, event=%p.", event);
       c10_npu::queue::NpuAllocatorLaunchRecordEventTask(event, *it);
 
       block->event_count++;

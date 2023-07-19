@@ -40,6 +40,7 @@ aclError NPUEventManager::QueryAndDestroyEvent() {
     aclrtEvent event = npu_events_.front();
     acl::aclrtEventRecordedStatus recordStatus = acl::ACL_EVENT_RECORDED_STATUS_NOT_READY;
     aclError err = acl::AclQueryEventRecordedStatus(event, &recordStatus);
+    ASCEND_LOGI("AclQueryEventRecordedStatus is successfully executed, event=%p.", event);
     if (err != ACL_ERROR_NONE) {
       C10_NPU_SHOW_ERR_MSG();
       return err;
@@ -50,6 +51,7 @@ aclError NPUEventManager::QueryAndDestroyEvent() {
       acl::aclrtEventWaitStatus waitStatus = acl::ACL_EVENT_WAIT_STATUS_RESERVED;
       // if the event usage is unknown, ensure the event id not destroyed in advance.
       aclError err_wait = acl::AclQueryEventWaitStatus(event, &waitStatus);
+      ASCEND_LOGI("AclQueryEventWaitStatus is successfully executed, event=%p.", event);
       if (err_wait != ACL_ERROR_NONE) {
         C10_NPU_SHOW_ERR_MSG();
         return err_wait;
@@ -73,6 +75,7 @@ aclError NPUEventManager::QueryAndDestroyEvent() {
 
 aclError NPUEventManager::LazyDestroy(aclrtEvent npu_event) {
   std::lock_guard<std::mutex> guard(event_queue_mutex_);
+  ASCEND_LOGE("===event_hccl===, LazyDestroy, queue_size=%d, event=%p.", npu_events_.size(), npu_event);
   npu_events_.push_back(npu_event);
   return ACL_ERROR_NONE;
 }
