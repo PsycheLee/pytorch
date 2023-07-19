@@ -196,8 +196,6 @@ torch_npu._C._initExtension()
 
 # init and register hccl backend
 torch_npu._C._c10d_npu_init()
-torch.distributed.Backend.register_backend("hccl", lambda store, group_rank, group_size, timeout :
-    torch_npu._C._distributed_c10d.ProcessGroupHCCL(store, group_rank, group_size, timeout), devices=["npu"])
 
 # set default device type for gradient checkpointing
 from torch.utils.checkpoint import DefaultDeviceType
