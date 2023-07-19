@@ -72,10 +72,10 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeOpApiFunctions::median_out(const at::Te
 }
 
 tuple<at::Tensor&,at::Tensor&> NPUNativeOpApiFunctions::median_out(const at::Tensor& self,
-                                                                     at::Dimname dim,
-                                                                     bool keepdim,
-                                                                     at::Tensor & values,
-                                                                     at::Tensor & indices) {
+                                                                   at::Dimname dim,
+                                                                   bool keepdim,
+                                                                   at::Tensor & values,
+                                                                   at::Tensor & indices) {
   DO_COMPATIBILITY(aclnnMedianDim, NPUNativeFunctions::median_out(self, dim, keepdim, values, indices));
   int64_t real_dim = dimname_to_position(self, dim);
   at::SmallVector<int64_t, SIZE> dims = {real_dim};
