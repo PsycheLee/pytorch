@@ -349,6 +349,8 @@ namespace at_npu
         C10_NPU_SHOW_ERR_MSG();
       }
 
+      NPU_CHECK_ERROR(aclrtSynchronizeStream(stream));
+
       return ret;
     }
 
