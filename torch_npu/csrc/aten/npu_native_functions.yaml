@@ -1406,6 +1406,7 @@ autograd:
   - binary_cross_entropy_with_logits_backward
   - selu
   - selu_
+  - gru_cell
 
 tocpu:
   - _cholesky_helper
