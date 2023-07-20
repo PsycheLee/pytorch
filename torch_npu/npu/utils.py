@@ -142,6 +142,18 @@ def device_count():
     return torch_npu._C._npu_getDeviceCount()
 
 
+def can_device_access_peer(device, peer_device):
+    r"""Checks if peer access between two devices is possible.
+    """
+    device = _get_device_index(device, optional=True)
+    peer_device = _get_device_index(peer_device, optional=True)
+    if device < 0 or device >= device_count():
+        raise AssertionError("Invalid devide id")
+    if peer_device < 0 or peer_device >= device_count():
+        raise AssertionError("Invalid peer devide id")
+    return torch_npu._C._npu_canDeviceAccessPeer(device, peer_device)
+
+
 def set_device(device):
     check_is_valid_ordinal(device)
     if isinstance(device, str) and device.startswith("npu"):
@@ -452,3 +464,8 @@ def clear_npu_overflow_flag():
         raise RuntimeError("Unsupport api when soc_version >= Ascend910B1, please use npu_check_overflow")
     float_status = torch.zeros(8).npu()
     torch_npu.npu_clear_float_status(float_status)
+
+
+def current_blas_handle():
+    warnings.warn("NPU does not use blas handle.")
+    return None
