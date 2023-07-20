@@ -759,6 +759,10 @@ supported:
  - func: logical_or.out
    op_api: True
  - logical_or_
+ - func: logical_xor
+   op_api: True
+ - func: logical_xor.out
+   op_api: True
  - logspace
  - logspace.out
  - logsumexp
@@ -1539,9 +1543,6 @@ tocpu:
   - geometric_
   - linalg_vector_norm
   - linalg_vector_norm.out
-  - linalg_slogdet
-  - linalg_slogdet.out
-  - logical_xor.out
   - log_normal_
   - logit
   - logit_
