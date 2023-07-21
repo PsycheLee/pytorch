@@ -188,7 +188,7 @@ class Clean(distutils.command.clean.clean):
             'torch_npu/csrc/aten/RegisterCPU.cpp',
             'torch_npu/csrc/aten/RegisterNPU.cpp',
             'torch_npu/csrc/aten/RegisterAutogradNPU.cpp',
-            'torch_npu/csrc/aten/RegisterUnsupprotNPU.cpp',
+            'torch_npu/csrc/aten/RegisterUnsupportNPU.cpp',
             'torch_npu/csrc/aten/NPUNativeFunctions.h',
             'torch_npu/csrc/aten/python_custom_functions.cpp',
             'torch_npu/utils/torch_funcs.py',
