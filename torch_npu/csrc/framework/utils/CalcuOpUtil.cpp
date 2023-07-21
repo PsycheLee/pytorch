@@ -494,11 +494,14 @@ void CalcuOpUtil::InsertInputPad(at::Tensor &self, at::Tensor &mat2) {
   int64_t m_dim = self.size(-2);
   int64_t n_dim = mat2.size(-1);
   int64_t k_dim = self.size(-1);
-  const int64_t data_size = 2;
+  int64_t data_size = elementSize(self.scalar_type());;
+  // k_dim less than is skipped
   const int64_t min_k_dim = 1024;
   // when k_dim exceeds 4096, pad + aligned matmul costs more than single unaligned matmul
   const int64_t max_k_dim = 4096;
+  // 512B aligned shape is soc friendly
   const int64_t kPackage512 = 512;
+  // one block takes 32 bytes
   const int64_t kBlockBytes = 32;
   bool valid_scenario = (m_dim * data_size) % kPackage512 == 0 && (n_dim * data_size) % kPackage512 == 0;
   valid_scenario &= (k_dim * data_size) % kBlockBytes != 0 && IsFp16Dtype(self);
