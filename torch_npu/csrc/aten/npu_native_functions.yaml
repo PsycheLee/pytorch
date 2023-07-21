@@ -1,6 +1,16 @@
 backend: NPU
 cpp_namespace: at_npu::native
 supported:
+ - linalg_norm
+ - linalg_norm.ord_str
+ - linalg_norm.out
+ - linalg_norm.ord_str_out
+ - linalg_vector_norm
+ - linalg_vector_norm.out
+ - linalg_matrix_norm
+ - linalg_matrix_norm.out
+ - linalg_matrix_norm.str_ord
+ - linalg_matrix_norm.str_ord_out
  - func: __and__.Scalar
    wrap_impl: __and__
  - func: __and__.Tensor
