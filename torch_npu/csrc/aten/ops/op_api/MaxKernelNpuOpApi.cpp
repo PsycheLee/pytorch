@@ -64,8 +64,8 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeOpApiFunctions::max_out(
 }
 
 tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::max(
-    const at::Tensor& self, 
-    int64_t dim, 
+    const at::Tensor& self,
+    int64_t dim,
     bool keepdim) {
   DO_COMPATIBILITY(aclnnMaxDim, NPUNativeFunctions::max(self, dim, keepdim));
   at::SmallVector<int64_t, SIZE> dims = {dim};
