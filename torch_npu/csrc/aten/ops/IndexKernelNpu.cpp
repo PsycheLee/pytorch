@@ -38,6 +38,7 @@ DynamicInputRegFunc index_func =
 
 // Limitations of the aicore branch
 bool check_index_aicore(const at::Tensor& self, const at::TensorList& indices, const at::IntArrayRef masks) {
+
   // The input of the aicore does not support float64.
   // Indices should start from dimension 0 of x and continuous.
   if (self.scalar_type() == at::kDouble || masks[0] == 0 || masks.size() > indices.size()) {
