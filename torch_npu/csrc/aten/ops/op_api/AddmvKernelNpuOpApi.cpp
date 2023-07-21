@@ -27,7 +27,7 @@ static at::Tensor& AddmvOutOpApi(const at::Tensor& self,
     const at::Scalar& beta,
     const at::Scalar& alpha,
     at::Tensor& result) {
-  int8_t cube_math_type = 1;
+  int8_t cube_math_type = CalcuOpUtil::GetCubeMathType(native::env::IsAllowMatmulHF32(), native::env::IsAllowFP32ToFP16());
   EXEC_NPU_CMD(aclnnAddmv, self, mat, vec, alpha, beta, result, cube_math_type);
   return result;
 }
