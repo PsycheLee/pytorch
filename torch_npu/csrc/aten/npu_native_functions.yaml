@@ -51,7 +51,8 @@ supported:
  - func: _ctc_loss_backward
    op_api: False
  - _cummax_helper
- - _cummin_helper
+ - func: _cummin_helper
+   op_api: False
  - _dim_arange
  - _embedding_bag
  - _embedding_bag_backward
@@ -103,9 +104,12 @@ supported:
    op_api: True
  - func: acos_
    op_api: True
- - acosh
- - acosh.out
- - acosh_
+ - func: acosh
+   op_api: False
+ - func: acosh.out
+   op_api: False
+ - func: acosh_
+   op_api: False
  - adaptive_avg_pool1d
  - func: adaptive_avg_pool2d
    op_api: True
@@ -192,8 +196,10 @@ supported:
    op_api: True
  - func: arange.start_step
    op_api: True
- - argsort
- - argsort.dimname
+ - func: argsort
+   op_api: False
+ - func: argsort.dimname
+   op_api: False
  - as_strided
  - as_strided_
  - asin
@@ -465,9 +471,12 @@ supported:
    op_api: False
  - func: erf_
    op_api: False
- - erfc
- - erfc.out
- - erfc_
+ - func: erfc
+   op_api: False
+ - func: erfc.out
+   op_api: False
+ - func: erfc_
+   op_api: False
  - erfinv
  - erfinv.out
  - erfinv_
@@ -483,8 +492,10 @@ supported:
  - expm1
  - expm1.out
  - expm1_
- - eye
- - eye.m
+ - func: eye
+   op_api: False
+ - func: eye.m
+   op_api: False
  - func: eye.m_out
    op_api: False
  - func: eye.out
@@ -502,11 +513,16 @@ supported:
    op_api: True
  - func: floor_
    op_api: False
- - floor_divide
- - floor_divide.Scalar
- - floor_divide.out
- - floor_divide_.Scalar
- - floor_divide_.Tensor
+ - func: floor_divide
+   op_api: False
+ - func: floor_divide.Scalar
+   op_api: False
+ - func: floor_divide.out
+   op_api: False
+ - func: floor_divide_.Scalar
+   op_api: False
+ - func: floor_divide_.Tensor
+   op_api: False
  - fmod.Scalar
  - fmod.Scalar_out
  - fmod.Tensor
@@ -545,10 +561,14 @@ supported:
    op_api: False
  - ger
  - ger.out
- - glu
- - glu.out
- - glu_backward
- - glu_backward.grad_input
+ - func: glu
+   op_api: False
+ - func: glu.out
+   op_api: False
+ - func: glu_backward
+   op_api: False
+ - func: glu_backward.grad_input
+   op_api: False
  - func: grid_sampler_2d
    op_api: False
  - func: grid_sampler_2d_backward
@@ -634,9 +654,12 @@ supported:
  - index_select.dimname_out
  - func: index_select.out
    op_api: True
- - inverse
- - inverse.out
+ - func: inverse
+   op_api: False
+ - func: inverse.out
+   op_api: False
  - is_pinned
+ - is_set_to
  - isclose
  - isfinite
  - isnan
@@ -669,7 +692,8 @@ supported:
    op_api: False
  - func: leaky_relu.out
    op_api: False
- - leaky_relu_
+ - func: leaky_relu_
+   op_api: False
  - func: leaky_relu_backward
    op_api: False
  - func: leaky_relu_backward.grad_input
@@ -696,9 +720,12 @@ supported:
    op_api: False
  - func: log10_
    op_api: False
- - log1p
- - log1p.out
- - log1p_
+ - func: log1p
+   op_api: False
+ - func: log1p.out
+   op_api: False
+ - func: log1p_
+   op_api: False
  - func: log2
    op_api: False
  - func: log2.out
@@ -714,10 +741,14 @@ supported:
  - log_sigmoid_forward.output
  - log_softmax.Dimname
  - log_softmax.int
- - logaddexp
- - logaddexp.out
- - logaddexp2
- - logaddexp2.out
+ - func: logaddexp
+   op_api: False
+ - func: logaddexp.out
+   op_api: False
+ - func: logaddexp2
+   op_api: False
+ - func: logaddexp2.out
+   op_api: False
  - func: logical_and
    op_api: True
  - func: logical_and.out
@@ -760,10 +791,6 @@ supported:
    op_api: True
  - func: masked_fill_.Tensor
    op_api: True
- - func: matmul
-   op_api: False
- - func: matmul.out
-   op_api: False
  - func: masked_scatter_
    op_api: False
  - func: masked_select
@@ -1009,8 +1036,10 @@ supported:
    op_api: False
  - func: reflection_pad1d.out
    op_api: False
- - reflection_pad1d_backward
- - reflection_pad1d_backward.grad_input
+ - func: reflection_pad1d_backward
+   op_api: False
+ - func: reflection_pad1d_backward.grad_input
+   op_api: False
  - func: reflection_pad2d
    op_api: False
  - func: reflection_pad2d.out
@@ -1039,8 +1068,10 @@ supported:
    op_api: False
  - replication_pad1d
  - replication_pad1d.out
- - replication_pad1d_backward
- - replication_pad1d_backward.grad_input
+ - func: replication_pad1d_backward
+   op_api: False
+ - func: replication_pad1d_backward.grad_input
+   op_api: False
  - replication_pad2d
  - replication_pad2d.out
  - func: replication_pad2d_backward
@@ -1066,9 +1097,12 @@ supported:
    op_api: True
  - rrelu_with_noise_backward
  - square.out
- - rsqrt
- - rsqrt.out
- - rsqrt_
+ - func: rsqrt
+   op_api: False
+ - func: rsqrt.out
+   op_api: False
+ - func: rsqrt_
+   op_api: False
  - rsub.Scalar
  - rsub.Tensor
  - scalar_tensor
@@ -1122,9 +1156,12 @@ supported:
    op_api: False
  - func: sin_
    op_api: False
- - sinh
- - sinh.out
- - sinh_
+ - func: sinh
+   op_api: False
+ - func: sinh.out
+   op_api: False
+ - func: sinh_
+   op_api: False
  - slogdet
  - slow_conv3d
  - slow_conv3d.out
@@ -1282,7 +1319,8 @@ supported:
  - unfold
  - func: uniform_
    op_api: True
- - unique_consecutive
+ - func: unique_consecutive
+   op_api: False
  - unsqueeze
  - upsample_bicubic2d
  - upsample_bicubic2d.out
@@ -1367,6 +1405,10 @@ supported:
  - zeros_like
 
 autograd:
+  - func: matmul
+    op_api: True
+  - func: matmul.out
+    op_api: True
   - celu
   - celu_
   - func: elu.out
@@ -1380,8 +1422,10 @@ autograd:
   - func: silu.out
     op_api: False
   - binary_cross_entropy_with_logits_backward
-  - selu
-  - selu_
+  - func: selu
+    op_api: False
+  - func: selu_
+    op_api: False
 
 tocpu:
   - _cholesky_helper
@@ -1513,7 +1557,6 @@ tocpu:
   - complex.out
   - exponential_
   - geometric_
-  - is_set_to
   - linalg_vector_norm
   - linalg_vector_norm.out
   - linalg_slogdet
@@ -1809,6 +1852,8 @@ custom:
   - func: npu_hcom_allgather.out(Tensor self, int rank_size, str group, float alpha, float beta, int? hccl_comm, *, Tensor(a!) out) -> Tensor(a!)
   - func: bscpp_add(Tensor self, Tensor other) -> Tensor
     bscpp_op: True
+  - func: npu_rotary_mul(Tensor self, Tensor r1, Tensor r2) -> Tensor
+  - func: npu_rotary_mul_backward(Tensor grad, Tensor self, Tensor r1, Tensor r2) -> (Tensor, Tensor, Tensor)
 
 custom_autograd:
   - func: npu_convolution(Tensor input, Tensor weight, Tensor? bias, int[] stride, int[] padding, int[] dilation, int groups) -> Tensor
@@ -1842,4 +1887,3 @@ custom_autograd:
   - func: npu_lstm_cell(Tensor input, Tensor w_ih, Tensor w_hh, Tensor h, Tensor c, Tensor? b_ih=None, Tensor? b_hh=None) -> Tensor[]
   - func: npu_fused_attention_score(Tensor query_layer, Tensor key_layer, Tensor value_layer, Tensor attention_mask, Scalar scale, float keep_prob, bool query_transpose=False, bool key_transpose=False, bool bmm_score_transpose_a=False, bool bmm_score_transpose_b=False, bool value_transpose=False, bool dx_transpose=False) -> Tensor
   - func: npu_flash_attention(Tensor query, Tensor key, Tensor value, int head_num, *, Tensor? pse=None, Tensor? padding_mask=None, Tensor? atten_mask=None, float scale=1., float keep_prob=1., int pre_tockens=2147483647, int next_tockens=2147483647, bool gen_mask_parallel=True, bool sync=False) -> Tensor[]
-  - func: npu_rotary_mul(Tensor x, Tensor r1, Tensor r2) -> Tensor
