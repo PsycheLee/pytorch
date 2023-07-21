@@ -38,13 +38,14 @@
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
+#include "torch_npu/csrc/core/npu/NPUException.h"
 
 namespace c10d_npu {
 namespace {
 
 int64_t physical_numel(const at::Tensor& self) {
   if (!self.is_contiguous()) {
-    TORCH_WARN(
+    TORCH_NPU_WARN_ONCE(
         "Found dis-contiguous tensor and using dis-contiguous tensor in Reducer "
         "to build buckets may result in undefined behavior.");
   }
