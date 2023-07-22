@@ -480,6 +480,19 @@ classifiers = [
     "Programming Language :: Python :: 3.10",
 ]
 
+def configure_extension_build():
+    r"""Configures extension build options according to system environment and user's choice.
+
+    Returns:
+      The input to parameters entry_points as required in setuptools.setup.
+    """
+    entry_points = {
+        'console_scripts': [
+            'torchrun = torch_npu.utils.run:main',
+        ]
+    }
+    return entry_points
+
 setup(
         name=os.environ.get('TORCH_NPU_PACKAGE_NAME', 'torch_npu'),
         version=VERSION,
@@ -491,6 +504,7 @@ setup(
         license="BSD License",
         classifiers=classifiers,
         packages=["torch_npu"],
+        entry_points=configure_extension_build(),
         libraries=[('torch_npu', {'sources': list()})],
         package_dir={'': os.path.relpath(os.path.join(BASE_DIR, f"build/{get_build_type()}/packages"))},
         ext_modules=[
