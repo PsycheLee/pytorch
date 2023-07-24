@@ -125,9 +125,9 @@ std::vector<at::Tensor> npu_flash_attention_backward(
     double scale_value,
     double keep_prob,
     int64_t pre_tockens,
-    int64_t next_tockens)
+    int64_t next_tockens,
+    bool is_flash)
 {
-  bool is_flash = true;
   const at::Tensor &pse_const = pse.value_or(at::Tensor());
   const at::Tensor &drop_mask_const = drop_mask.value_or(at::Tensor());
   const at::Tensor &padding_mask_const = padding_mask.value_or(at::Tensor());
@@ -157,14 +157,18 @@ std::vector<at::Tensor> npu_flash_attention_backward(
   at::Tensor dq = OpPreparation::ApplyTensorWithoutFormat(format_query);
   at::Tensor dk = OpPreparation::ApplyTensorWithoutFormat(format_key);
   at::Tensor dv = OpPreparation::ApplyTensorWithoutFormat(format_value);
+  at::Tensor dpse;
+  if (format_pse.defined()) {
+    dpse = OpPreparation::ApplyTensorWithoutFormat(format_pse);
+  }
 
   EXEC_NPU_NO_FORMAT_CHECK_CMD(
       aclnnFlashAttentionScoreGrad, format_query, format_key, format_value, format_dy,
       format_pse, format_drop_mask, format_padding_mask, dtype_atten_mask,
       format_softmax_max, format_softmax_sum, format_softmax, format_attention, scale_value, keep_prob,
-      pre_tockens, next_tockens, is_flash, head_num, dq, dk, dv);
+      pre_tockens, next_tockens, is_flash, head_num, dq, dk, dv, dpse);
 
-  return {dq, dk, dv,
+  return {dq, dk, dv, dpse,
           at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(),
           at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor()};
 }
@@ -210,7 +214,8 @@ public:
     at::Tensor softmax_sum = OpPreparation::ApplyTensorWithoutFormat(query,
         {query.size(0), head_num, query.size(1), dim}); // [B, N, S, dim]
 
-    bool is_flash = true;
+    bool is_flash = key.size(1) > 512;
+
     at::Tensor softmax_out;
 
     EXEC_NPU_NO_FORMAT_CHECK_CMD(aclnnFlashAttentionScore, format_query, format_key, format_value,
@@ -282,7 +287,7 @@ public:
     auto results = npu_flash_attention_backward(query,
         key, value, grad_outputs[0], head_num, pse, drop_mask, padding_mask, atten_mask,
         softmax_max, softmax_sum, softmax_out, attention_score, scale,
-        keep_prob, pre_tockens, next_tockens);
+        keep_prob, pre_tockens, next_tockens, is_flash);
 
     if (!sync) {
       c10_npu::NPUEvent npu_event;
@@ -323,11 +328,12 @@ std::vector<at::Tensor> NPUNativeFunctions::npu_flash_attention_grad(
   int64_t numels;
   at::Tensor drop_mask = dropout_gen_mask(query, keep_prob, head_num, gen_mask_parallel, sync,
       seed, offset, numels);
+  bool is_flash = key.size(1) > 512;
 
   auto result = npu_flash_attention_backward(query,
       key, value, dy, head_num, pse, drop_mask, padding_mask, atten_mask,
       softmax_max, softmax_sum, softmax_in, attention_in, scale_value,
-      keep_prob, pre_tockens, next_tockens);
+      keep_prob, pre_tockens, next_tockens, is_flash);
 
   if (!sync) {
     c10_npu::NPUEvent npu_event;
