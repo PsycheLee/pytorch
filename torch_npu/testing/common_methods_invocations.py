@@ -49,7 +49,7 @@ class OpInfo(Of_OpInfo):
         )
         self.formats = formats
         self.skipSample = skipSample
-    
+
     def supported_dtypes(self, device_type):
         return self.dtypesIfNPU if device_type == 'npu' else self.dtypes
 
@@ -109,7 +109,7 @@ def sample_inputs_median_custom(self, device, dtype, requires_grad, **kwargs):
     empty_tensor_shape = [(2, 0), (0, 2)]
     for shape in empty_tensor_shape:
         yield common_methods_invocations.SampleInput(make_arg(shape))
-    
+
     for torch_sample in common_methods_invocations.sample_inputs_reduction\
         (self, device, dtype, requires_grad, **kwargs):
         yield torch_sample
@@ -119,14 +119,14 @@ op_db: List[OpInfo] = [
     UnaryUfuncInfo(
         'abs',
         aliases=('absolute', ),
-        dtypes=_dispatch_dtypes((torch.int8, torch.int16, torch.int32, torch.int64, 
+        dtypes=_dispatch_dtypes((torch.int8, torch.int16, torch.int32, torch.int64,
         torch.float16, torch.float32, )),
-        dtypesIfNPU=_dispatch_dtypes((torch.int8, torch.int16, torch.int32, torch.int64, 
+        dtypesIfNPU=_dispatch_dtypes((torch.int8, torch.int16, torch.int32, torch.int64,
         torch.float16, torch.float32, torch.float64)),
         formats=(0, 3),
         supports_inplace_autograd=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.int16, torch.int64]),
         ),
     ),
@@ -137,7 +137,7 @@ op_db: List[OpInfo] = [
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32, torch.float64)),
         formats=(2, ),
         skipSample={
-            'test_correctness' : (0, 2), 
+            'test_correctness' : (0, 2),
         },
     ),
     UnaryUfuncInfo(
@@ -168,9 +168,9 @@ op_db: List[OpInfo] = [
         dtypesIfNPU=_dispatch_dtypes((torch.float32, )),
         sample_inputs_func=common_methods_invocations.sample_inputs_addbmm,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
     ),
@@ -185,9 +185,9 @@ op_db: List[OpInfo] = [
             'test_correctness' : (0, 4, 5, 10, 11),
         },
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
     ),
@@ -203,7 +203,7 @@ op_db: List[OpInfo] = [
             'test_variant_consistency_eager' : (8, 9, 20, 21),
         },
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16]),
         ),
     ),
@@ -214,9 +214,9 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_addmm,
         supports_inplace_autograd=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -228,9 +228,9 @@ op_db: List[OpInfo] = [
         formats=(0, 3),
         supports_inplace_autograd=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -244,7 +244,7 @@ op_db: List[OpInfo] = [
             'test_variant_consistency_eager' : (1, 3, 5, 7, ),
         },
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.int32, torch.float32]),
         ),
     ),
@@ -297,7 +297,7 @@ op_db: List[OpInfo] = [
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         formats=(0, 2, 3),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16]),
         ),
     ),
@@ -341,9 +341,9 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_baddbmm,
         formats=(0, 2, ),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -355,23 +355,23 @@ op_db: List[OpInfo] = [
         formats=(0, 3),
         inplace_variant=None,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
     OpInfo(
         'bincount',
         dtypes=_dispatch_dtypes((torch.int8, torch.int16, )),
-        dtypesIfNPU=_dispatch_dtypes((torch.int8, torch.int16, torch.int32, torch.int64, 
+        dtypesIfNPU=_dispatch_dtypes((torch.int8, torch.int16, torch.int32, torch.int64,
         torch.float16, torch.float32)),
         sample_inputs_func=common_methods_invocations.sample_inputs_bincount,
         supports_autograd=False,
         formats=(2, ),
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.int16, torch.int32, torch.int64, torch.float16, torch.float32]),
         ),
     ),
@@ -382,7 +382,7 @@ op_db: List[OpInfo] = [
         supports_autograd=False,
         formats=(0, 2),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.int8, torch.int16]),
         ),
     ),
@@ -400,7 +400,7 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_bmm,
         formats=(0, 3, 29),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -412,9 +412,9 @@ op_db: List[OpInfo] = [
         formats=(2, ),
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -425,7 +425,7 @@ op_db: List[OpInfo] = [
         dtypesIfNPU=_dispatch_dtypes((torch.int32, torch.float16, torch.float32)),
         sample_inputs_func=common_methods_invocations.sample_inputs_clamp,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.int32]),
         ),
     ),
@@ -555,9 +555,9 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_diag,
         formats=(2, ),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -571,7 +571,7 @@ op_db: List[OpInfo] = [
             'test_variant_consistency_eager' : (8, 17, ),
         },
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.int32, torch.float16, torch.float32]),
         ),
     ),
@@ -592,9 +592,9 @@ op_db: List[OpInfo] = [
         inplace_variant=lambda input, *args, **kwargs:
             wrapper_set_seed(torch.nn.functional.dropout, input, *args, **kwargs, inplace=True),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
     ),
@@ -606,9 +606,9 @@ op_db: List[OpInfo] = [
         formats=(0, 29),
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -621,7 +621,7 @@ op_db: List[OpInfo] = [
         supports_autograd=False,
         formats=(0, 3),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -643,7 +643,7 @@ op_db: List[OpInfo] = [
         skipSample={
             'test_correctness' : (0, ),
         },
-    ),  
+    ),
     UnaryUfuncInfo(
         'erfinv',
         aliases=('special.erfinv', ),
@@ -656,21 +656,21 @@ op_db: List[OpInfo] = [
         },
         skips=(
             DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_out', dtypes=[torch.float32]),
-        ),  
-    ),  
+        ),
+    ),
     UnaryUfuncInfo(
         'exp',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32, )),
         formats=(0, 3),
-    ),  
+    ),
     UnaryUfuncInfo(
         'exp2',
         aliases=('special.exp2', ),
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32, )),
         formats=(0, 2, 3),
-    ),  
+    ),
     UnaryUfuncInfo(
         'expm1',
         aliases=('special.expm1', ),
@@ -680,7 +680,7 @@ op_db: List[OpInfo] = [
         skipSample={
             'test_correctness' : (0, 2, ),
         },
-    ), 
+    ),
     OpInfo(
         'flip',
         dtypes=_dispatch_dtypes((torch.int32, torch.float32)),
@@ -693,16 +693,16 @@ op_db: List[OpInfo] = [
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32, )),
         formats=(0, 3),
-    ), 
+    ),
     BinaryUfuncInfo(
         'fmod',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         formats=(0, 3),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
     ),
@@ -711,16 +711,16 @@ op_db: List[OpInfo] = [
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float32, )),
         formats=(2, ),
-    ), 
+    ),
     OpInfo(
         'gather',
         dtypes=_dispatch_dtypes((torch.int16, torch.int32, torch.float16, torch.float32)),
         dtypesIfNPU=_dispatch_dtypes((torch.int16, torch.int32, torch.float16, torch.float32)),
         sample_inputs_func=common_methods_invocations.sample_inputs_gather,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.int16, torch.int32, torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.int16, torch.int32, torch.float16, torch.float32]),
         ),
     ),
@@ -740,7 +740,7 @@ op_db: List[OpInfo] = [
         formats=(2, ),
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -752,7 +752,7 @@ op_db: List[OpInfo] = [
         formats=(2, ),
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -790,7 +790,7 @@ op_db: List[OpInfo] = [
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32, )),
         formats=(2, ),
         supports_out=False,
-    ), 
+    ),
     OpInfo(
         'nn.functional.hardtanh',
         dtypes=_dispatch_dtypes((torch.float32, )),
@@ -806,11 +806,11 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_index,
         formats=(2, 3, 4),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.int8, torch.int32, torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.int8, torch.int32, torch.float16, torch.float32]),
-            
+
         ),
     ),
     OpInfo(
@@ -822,9 +822,9 @@ op_db: List[OpInfo] = [
         supports_inplace_autograd=False,
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
     ),
@@ -854,9 +854,9 @@ op_db: List[OpInfo] = [
         supports_autograd=False,
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.int32, torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.int32, torch.float16, torch.float32]),
         ),
     ),
@@ -866,7 +866,7 @@ op_db: List[OpInfo] = [
         dtypesIfNPU=_dispatch_dtypes((torch.int16, torch.int32, torch.int64, torch.float32, )),
         supports_autograd=False,
         supports_out=False,
-    ), 
+    ),
     OpInfo(
         'nn.functional.kl_div',
         dtypes=_dispatch_dtypes((torch.float32, )),
@@ -874,7 +874,7 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_kl_div,
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -885,9 +885,9 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_kthvalue,
         formats=(2, ),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.int32, torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.int32, torch.float16, torch.float32]),
         ),
     ),
@@ -900,9 +900,9 @@ op_db: List[OpInfo] = [
         formats=(0, 2, 3, 29),
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -914,7 +914,7 @@ op_db: List[OpInfo] = [
         formats=(0, 3),
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -935,7 +935,7 @@ op_db: List[OpInfo] = [
         formats=(2, ),
         supports_out=True,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16]),
         ),
     ),
@@ -945,7 +945,7 @@ op_db: List[OpInfo] = [
         dtypesIfNPU=_dispatch_dtypes((torch.float32, )),
         sample_inputs_func=common_methods_invocations.sample_inputs_svd,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float32]),
         ),
     ),
@@ -956,9 +956,9 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_linear,
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -970,17 +970,17 @@ op_db: List[OpInfo] = [
         skipSample={
             'test_correctness' : (0, 2, ),
         },
-    ), 
+    ),
     UnaryUfuncInfo(
         'log10',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32, )),
         formats=(0, 3),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
         ),
-    ), 
+    ),
     UnaryUfuncInfo(
         'log1p',
         dtypes=_dispatch_dtypes((torch.float32, )),
@@ -989,7 +989,7 @@ op_db: List[OpInfo] = [
         skipSample={
             'test_correctness' : (0, 2, ),
         },
-    ), 
+    ),
     UnaryUfuncInfo(
         'log2',
         dtypes=_dispatch_dtypes((torch.float32, )),
@@ -998,7 +998,7 @@ op_db: List[OpInfo] = [
         skipSample={
             'test_correctness' : (0, 2, ),
         },
-    ), 
+    ),
     OpInfo(
         'log_softmax',
         aliases=('special.log_softmax', 'nn.functional.log_softmax'),
@@ -1008,7 +1008,7 @@ op_db: List[OpInfo] = [
         formats=(0, 3),
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16]),
         ),
     ),
@@ -1018,11 +1018,11 @@ op_db: List[OpInfo] = [
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         sample_inputs_func=common_methods_invocations.sample_inputs_masked_select,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_out', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_out',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -1031,36 +1031,36 @@ op_db: List[OpInfo] = [
         dtypes=_dispatch_dtypes((torch.bool, )),
         dtypesIfNPU=_dispatch_dtypes((torch.bool, )),
         supports_autograd=False,
-    ),  
+    ),
     UnaryUfuncInfo(
         'logical_not',
         dtypes=_dispatch_dtypes((torch.bool, )),
         dtypesIfNPU=_dispatch_dtypes((torch.bool, )),
         supports_autograd=False,
-    ),  
+    ),
     BinaryUfuncInfo(
         'logical_or',
         dtypes=_dispatch_dtypes((torch.bool, )),
         dtypesIfNPU=_dispatch_dtypes((torch.bool, )),
         supports_autograd=False,
-    ),  
+    ),
     UnaryUfuncInfo(
         'nn.functional.logsigmoid',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         supports_out=False,
-    ), 
+    ),
     OpInfo(
         'logsumexp',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         sample_inputs_func=common_methods_invocations.sample_inputs_logsumexp,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_out', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_out',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -1097,7 +1097,7 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_masked_select,
         formats=(0, 2),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
     ),
@@ -1108,9 +1108,9 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_matmul,
         formats=(2, ),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -1139,14 +1139,14 @@ op_db: List[OpInfo] = [
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         sample_inputs_func=partial(
-            sample_inputs_median_custom, 
+            sample_inputs_median_custom,
             supports_multiple_dims=False
         ),
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -1163,12 +1163,12 @@ op_db: List[OpInfo] = [
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float16, torch.float32]),
         ),
-    ), 
+    ),
     OpInfo(
         'mm',
         dtypes=_dispatch_dtypes((torch.float32, )),
@@ -1176,7 +1176,7 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_mm,
         formats=(2, 29),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -1208,9 +1208,9 @@ op_db: List[OpInfo] = [
         method_variant=lambda inp, *args, **kwargs:
             wrapper_set_seed(torch.Tensor.multinomial, inp, *args, **kwargs),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -1220,7 +1220,7 @@ op_db: List[OpInfo] = [
         dtypesIfNPU=_dispatch_dtypes((torch.float32, )),
         sample_inputs_func=common_methods_invocations.sample_inputs_mv,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float32]),
         ),
     ),
@@ -1261,9 +1261,9 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_nonzero,
         supports_autograd=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.int32, torch.int64, torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         )
     ),
@@ -1276,11 +1276,11 @@ op_db: List[OpInfo] = [
             'test_correctness' : (3, 6, 7),
         },
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float32]),
         ),
     ),
-    # normal has first and second test, imp first only 
+    # normal has first and second test, imp first only
     OpInfo(
         'normal',
         dtypes=_dispatch_dtypes((torch.float16, torch.float32)),
@@ -1301,7 +1301,7 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_one_hot,
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.int32]),
         ),
     ),
@@ -1314,7 +1314,7 @@ op_db: List[OpInfo] = [
         formats=(2, ),
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         )
     ),
@@ -1325,7 +1325,7 @@ op_db: List[OpInfo] = [
         formats=(2, ),
         supports_inplace_autograd=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
         ),
     ),
@@ -1336,9 +1336,9 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_prelu,
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32,]),
         ),
     ),
@@ -1349,9 +1349,9 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_put,
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32,]),
         ),
     ),
@@ -1361,7 +1361,7 @@ op_db: List[OpInfo] = [
         dtypesIfNPU=_dispatch_dtypes((torch.float32, )),
         sample_inputs_func=common_methods_invocations.sample_inputs_linalg_qr_geqrf,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float32]),
         ),
     ),
@@ -1370,7 +1370,7 @@ op_db: List[OpInfo] = [
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32, torch.int32, torch.int64)),
         formats=(2,),
-    ),  
+    ),
     OpInfo(
         'nn.functional.relu',
         dtypes=_dispatch_dtypes((torch.float32, )),
@@ -1384,21 +1384,21 @@ op_db: List[OpInfo] = [
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
-    ),  
+    ),
     OpInfo(
         'renorm',
         dtypes=_dispatch_dtypes((torch.float16, torch.float32)),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         sample_inputs_func=common_methods_invocations.sample_inputs_renorm,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
     ),
@@ -1409,9 +1409,9 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_repeat_interleave,
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.int32, torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
     ),
@@ -1475,33 +1475,33 @@ op_db: List[OpInfo] = [
         formats=(0, 2, 3, 29),
         supports_inplace_autograd=False,
         supports_out=False,
-    ), 
+    ),
     OpInfo(
         'scatter',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         sample_inputs_func=common_methods_invocations.sample_inputs_scatter,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
-    ),    
+    ),
     OpInfo(
         'scatter_add',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         sample_inputs_func=common_methods_invocations.sample_inputs_scatter_add,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_out', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_out',
             dtypes=[torch.float32]),
         ),
-    ),  
+    ),
     OpInfo(
         'searchsorted',
         dtypes=_dispatch_dtypes((torch.int32, torch.int64, torch.float32, )),
@@ -1509,12 +1509,12 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_searchsorted,
         supports_autograd=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.int32, torch.int64, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32, ]),
         ),
-    ),  
+    ),
     UnaryUfuncInfo(
         'sigmoid',
         aliases=('special.expit', 'nn.functional.sigmoid'),
@@ -1523,7 +1523,7 @@ op_db: List[OpInfo] = [
         skipSample={
             'test_correctness' : (0, 2, ),
         },
-    ), 
+    ),
     UnaryUfuncInfo(
         'sign',
         dtypes=_dispatch_dtypes((torch.float32, )),
@@ -1547,20 +1547,20 @@ op_db: List[OpInfo] = [
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
         ),
-    ), 
+    ),
     UnaryUfuncInfo(
         'sin',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
-    ), 
+    ),
     UnaryUfuncInfo(
         'sinh',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
-    ), 
+    ),
     OpInfo(
         'softmax',
         aliases=('special.softmax', 'nn.functional.softmax',),
@@ -1570,29 +1570,29 @@ op_db: List[OpInfo] = [
         formats=(0, 3, 29),
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
         ),
-    ), 
+    ),
     OpInfo(
         'nn.functional.softshrink',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         sample_inputs_func=common_methods_invocations.sample_inputs_softshrink,
         supports_out=False,
-    ), 
+    ),
     OpInfo(
         'sort',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         sample_inputs_func=common_methods_invocations.sample_inputs_sort,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
-    ), 
+    ),
     UnaryUfuncInfo(
         'sqrt',
         dtypes=_dispatch_dtypes((torch.float32, )),
@@ -1601,56 +1601,56 @@ op_db: List[OpInfo] = [
         skipSample={
             'test_correctness' : (0, 2, ),
         },
-    ), 
+    ),
     OpInfo(
         'stack',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         sample_inputs_func=common_methods_invocations.sample_inputs_stack,
-    ), 
+    ),
     OpInfo(
         'std_mean',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
-        sample_inputs_func=partial(common_methods_invocations.sample_inputs_reduction, 
+        sample_inputs_func=partial(common_methods_invocations.sample_inputs_reduction,
         supports_multiple_dims=False),
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
         ),
-    ), 
+    ),
     BinaryUfuncInfo(
         'sub',
         aliases=('subtract',),
         dtypes=_dispatch_dtypes((torch.int32, torch.float16, torch.float32)),
         dtypesIfNPU=_dispatch_dtypes((torch.int32, torch.float16, torch.float32)),
-        sample_inputs_func=partial(common_methods_invocations.sample_inputs_add_sub, 
+        sample_inputs_func=partial(common_methods_invocations.sample_inputs_add_sub,
         alpha=2, other_scalar=True),
         formats=(2, ),
         supports_inplace_autograd=False,
         skipSample={
             'test_variant_consistency_eager' : (8, 18),
         },
-    ),    
+    ),
     OpInfo(
         'take',
         dtypes=_dispatch_dtypes((torch.int8, torch.int16, torch.int64, torch.float32, )),
-        dtypesIfNPU=_dispatch_dtypes((torch.int8, torch.int16, torch.int64, torch.float16, 
+        dtypesIfNPU=_dispatch_dtypes((torch.int8, torch.int16, torch.int64, torch.float16,
         torch.float32, )),
         sample_inputs_func=common_methods_invocations.sample_inputs_take,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.int8, torch.int16, torch.int64, torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
-    ),   
+    ),
     UnaryUfuncInfo(
         'tan',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float32, )),
-    ), 
+    ),
     UnaryUfuncInfo(
         'tanh',
         dtypes=_dispatch_dtypes((torch.float32, )),
@@ -1658,13 +1658,13 @@ op_db: List[OpInfo] = [
         skipSample={
             'test_correctness' : (0, 2, ),
         },
-    ), 
+    ),
     OpInfo(
         'threshold',
         dtypes=_dispatch_dtypes((torch.int32, torch.float32)),
         dtypesIfNPU=_dispatch_dtypes((torch.int32, torch.float32)),
         sample_inputs_func=common_methods_invocations.sample_inputs_threshold,
-    ),   
+    ),
     OpInfo(
         'topk',
         dtypes=_dispatch_dtypes((torch.float32, )),
@@ -1672,12 +1672,12 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_topk,
         formats=(0, 3, 4, 29),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
-    ),    
+    ),
     OpInfo(
         'transpose',
         aliases=('swapdims', 'swapaxes'),
@@ -1685,48 +1685,48 @@ op_db: List[OpInfo] = [
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         sample_inputs_func=common_methods_invocations.sample_inputs_transpose_swapdims,
         supports_out=False,
-    ), 
+    ),
     OpInfo(
         'triangular_solve',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float32, )),
         sample_inputs_func=common_methods_invocations.sample_inputs_legacy_solve,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
-    ),  
+    ),
     OpInfo(
         'tril',
         dtypes=_dispatch_dtypes((torch.float16, torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32, )),
         sample_inputs_func=common_methods_invocations.sample_inputs_tril_triu,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
-    ),  
+    ),
     OpInfo(
         'triu',
         dtypes=_dispatch_dtypes((torch.float16, torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32, )),
         sample_inputs_func=common_methods_invocations.sample_inputs_tril_triu,
-    ),  
+    ),
     BinaryUfuncInfo(
         'true_divide',
         dtypes=_dispatch_dtypes((torch.bool, torch.int32, torch.float16, torch.float32)),
         dtypesIfNPU=_dispatch_dtypes((torch.bool, torch.int32, torch.float16, torch.float32)),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.bool, torch.int32, torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
-    ),  
+    ),
     UnaryUfuncInfo(
         'trunc',
         aliases=('fix', ),
@@ -1758,10 +1758,6 @@ op_db: List[OpInfo] = [
         sample_inputs_func=common_methods_invocations.sample_inputs_std_var,
         ref=reference_std_var(np.var),
         generate_args_kwargs=generate_std_var_kwargs,
-        skipSample={
-            # not support correction=2
-            "test_correctness" : (5,),
-        },
         skips=(
             # FIXME: cannot specify keepdim without dim
             DecorateInfo(unittest.skip("Skipped!"), 'TestReductions', 'test_dim_default_keepdim'),
@@ -1789,10 +1785,6 @@ op_db: List[OpInfo] = [
         dtypes=_dispatch_dtypes((torch.float32,)),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         sample_inputs_func=common_methods_invocations.sample_inputs_std_var_unbiased,
-        skipSample={
-            # not support correction=2
-            "test_correctness" : (5,),
-        },
         skips=(
             # FIXME: dim=[] reduces all dimensions
             DecorateInfo(unittest.skip("Skipped!"), 'TestReductions', 'test_dim_empty'),
@@ -1809,10 +1801,7 @@ op_db: List[OpInfo] = [
         supports_forward_ad=True,
         check_batched_forward_grad=False,
         supports_fwgrad_bwgrad=True,
-        skipSample={
-            # not support correction=2
-            "test_correctness" : (5,),
-        }),
+    ),
     OpInfo(
         'var_mean',
         variant_test_name='unbiased',
@@ -1824,35 +1813,32 @@ op_db: List[OpInfo] = [
         supports_forward_ad=True,
         check_batched_forward_grad=False,
         supports_fwgrad_bwgrad=True,
-        skipSample={
-            # not support correction=2
-            "test_correctness" : (5,),
-        }),
+    ),
     OpInfo(
         'where',
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float16, torch.float32)),
         sample_inputs_func=common_methods_invocations.sample_inputs_where,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float16, torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
             DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_out', dtypes=[torch.float32]),
         ),
-    ), 
+    ),
     BinaryUfuncInfo(
         'xlogy',
         aliases=('special.xlogy', ),
         dtypes=_dispatch_dtypes((torch.float32, )),
         dtypesIfNPU=_dispatch_dtypes((torch.float32, )),
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_correctness',
             dtypes=[torch.float32]),
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
-    ),  
+    ),
     OpInfo(
         'zeros_like',
         dtypes=_dispatch_dtypes((torch.float32, )),
@@ -1862,7 +1848,7 @@ op_db: List[OpInfo] = [
         formats=(0, 3, 29),
         supports_out=False,
         skips=(
-            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager', 
+            DecorateInfo(unittest.skip("skipped!"), 'TestOps', 'test_variant_consistency_eager',
             dtypes=[torch.float32]),
         ),
     ),
