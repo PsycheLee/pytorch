@@ -1,4 +1,4 @@
-// Copyright (c) 2020 Huawei Technologies Co., Ltd
+// Copyright (c) 2023 Huawei Technologies Co., Ltd
 // Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
@@ -14,25 +14,34 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/framework/utils/OpAdapter.h"
 
 namespace at_npu {
 namespace native {
-c10::SmallVector<int64_t, SIZE> _embedding_bag_npu_output_size(
-    const at::Tensor& weight,
-    const at::Tensor& indices,
-    const at::Tensor& offsets) {
-  c10::SmallVector<int64_t, SIZE> outputSize = {};
-  if (indices.dim() == 1) {
-    outputSize = {offsets.size(0), weight.size(1)};
-  } else {
-    outputSize = {indices.size(0), weight.size(1)};
-  }
-  return outputSize;
-}
 
-string get_mode_str(bool mode) {
+std::tuple<at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&> embedding_bag_out_npu_nocheck(
+    at::Tensor &result,
+    at::Tensor &offset2bag,
+    at::Tensor &bag_size,
+    at::Tensor &maximum_indices,
+    const at::Tensor &weight,
+    const at::Tensor &indices,
+    const at::Tensor &offsets,
+    int64_t mode,
+    const c10::optional<at::Tensor> &per_sample_weights_opt,
+    bool include_last_offset) {
+  // check whether per_sample_weights is empty
+  // If it is empty, set it to a tensor with all 1s
+  const at::Tensor &per_sample_weights =
+      c10::value_or_else(per_sample_weights_opt, [] { return at::Tensor(); });
+  at::Tensor psw_tensor = per_sample_weights;
+  if (!per_sample_weights.defined()) {
+    // set it to a tensor with all 1s
+    psw_tensor = at::ones(indices.sizes(), indices.options());
+  }
+
+  // convert mode to string
   string modeStr = "mean";
   if (mode == 0) {
     modeStr = "sum";
@@ -41,37 +50,80 @@ string get_mode_str(bool mode) {
   } else {
     modeStr = "max";
   }
-  return modeStr;
+
+  OpCommand cmd;
+  cmd.Name("EmbeddingBag")
+      .Input(weight)
+      .Input(indices)
+      .Input(offsets)
+      .Input(psw_tensor)
+      .Output(result)
+	    .Output(offset2bag)
+	    .Output(bag_size)
+	    .Output(maximum_indices)
+      .Attr("mode",modeStr)
+      .Attr("include_last_offset", include_last_offset)
+      .Run();
+  
+  return std::tuple<at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&>(result, offset2bag, bag_size, maximum_indices);
 }
 
 tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::_embedding_bag(
-    const at::Tensor& weight,
-    const at::Tensor& indices,
-    const at::Tensor& offsets,
+    const at::Tensor &weight,
+    const at::Tensor &indices,
+    const at::Tensor &offsets,
     bool scale_grad_by_freq,
-    int64_t mode,
-    bool sparse,
-    const c10::optional<at::Tensor>& per_sample_weights_opt,
+    int64_t mode, bool sparse,
+    const c10::optional<at::Tensor> &per_sample_weights,
     bool include_last_offset) {
-  const at::Tensor& per_sample_weights = c10::value_or_else(per_sample_weights_opt, [] {return at::Tensor();});
 
-  at::Tensor weight_cpu = weight.to("cpu").requires_grad_();
-  at::Tensor indices_cpu = indices.to("cpu");
-  at::Tensor offsets_cpu = offsets.to("cpu");
-  at::Tensor per_sample_weights_cpu = per_sample_weights;
-  if (per_sample_weights_cpu.defined()) {
-    per_sample_weights_cpu = per_sample_weights_cpu.to("cpu");
+  // calculate the output size
+  c10::SmallVector<int64_t, SIZE> outputSize = {};
+  if (indices.dim() == 1) {
+    if (include_last_offset) {
+      outputSize = {offsets.size(0) - 1, weight.size(1)};
+    } else {
+      outputSize = {offsets.size(0), weight.size(1)};
+    }
+  } else {
+    if (include_last_offset) {
+      outputSize = {indices.size(0) - 1, weight.size(1)};
+    } else {
+      outputSize = {indices.size(0), weight.size(1)};
+    }
+    
   }
   
-  auto result = at::native::_embedding_bag_cpu(weight_cpu, indices_cpu, offsets_cpu, scale_grad_by_freq, mode, sparse, per_sample_weights_cpu, include_last_offset);
   
-  at::Tensor output = std::get<0>(result).to(weight.device());
-  at::Tensor offset2bag = std::get<1>(result).to(weight.device());
-  at::Tensor bag_size = std::get<2>(result).to(weight.device());
-  at::Tensor max_indices = std::get<3>(result).to(weight.device());
-  
-  return std::tie(output, offset2bag, bag_size, max_indices);
+  c10::SmallVector<int64_t, SIZE> offset2bagSize = {};
+  int64_t bagSize = offsets.size(0) - include_last_offset ? 1 : 0;
+  c10::SmallVector<int64_t, SIZE> bag_size_size = {};
+  c10::SmallVector<int64_t, SIZE> maximum_indices_size = {};
+  if (mode == 1) {
+    offset2bagSize = {indices.size(0)};
+    bag_size_size = {bagSize};
+    maximum_indices_size = {bagSize};
+  } else if (mode == 2) {
+    offset2bagSize = {indices.size(0)};
+    bag_size_size = {bagSize};
+    maximum_indices_size = {bagSize, weight.size(1)};
+  }
+
+  // construct the output tensor of the NPU
+  at::Tensor result = OpPreparation::ApplyTensor(weight, outputSize);
+  at::Tensor offset2bag = OpPreparation::ApplyTensor(indices, offset2bagSize);
+  at::Tensor bag_size = OpPreparation::ApplyTensor(indices, bag_size_size);
+  at::Tensor maximum_indices = OpPreparation::ApplyTensor(indices, maximum_indices_size);
+
+  // calculate the output result of the NPU
+  embedding_bag_out_npu_nocheck(
+      result, offset2bag, bag_size, maximum_indices,
+      weight, indices, offsets, mode,
+      per_sample_weights, include_last_offset);
+
+  return std::tie(result, offset2bag, bag_size, maximum_indices);
 }
+
 tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::_embedding_bag_forward_only(
     const at::Tensor& weight,
     const at::Tensor& indices,
@@ -81,7 +133,10 @@ tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::_embed
     bool sparse,
     const c10::optional<at::Tensor>& per_sample_weights_opt,
     bool include_last_offset) {
-  return _embedding_bag(weight, indices, offsets, scale_grad_by_freq, mode, sparse, per_sample_weights_opt, include_last_offset);
+  return _embedding_bag(
+      weight, indices, offsets, scale_grad_by_freq, mode,
+      sparse, per_sample_weights_opt, include_last_offset);
 }
+
 } // namespace native
 } // namespace at_npu
