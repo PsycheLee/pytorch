@@ -489,8 +489,8 @@ bool CalcuOpUtil::IsTransposeBothInnerAxis(const at::Tensor &self, const at::Ten
 }
 
 void CalcuOpUtil::InsertInputPad(at::Tensor &self, at::Tensor &mat2) {
-  bool is_self_trans = IsTransposeLastTwoDims(self);
-  bool is_mat2_trans = IsTransposeLastTwoDims(mat2);
+  bool is_self_trans = IsMmTranspose(self);
+  bool is_mat2_trans = IsMmTranspose(mat2);
   int64_t m_dim = self.size(-2);
   int64_t n_dim = mat2.size(-1);
   int64_t k_dim = self.size(-1);
@@ -528,7 +528,7 @@ int64_t CalcuOpUtil::Ceil(int64_t x, int64_t y) {
 }
 
 bool CalcuOpUtil::IsFp16Dtype(const at::Tensor &tensor) {
-  return tensor.scalar_type() == at::ScalarType::Half;
+  return tensor.scalar_type() == at::ScalarType::Half || tensor.scalar_type() == at::ScalarType::BFloat16;
 }
 
 bool CalcuOpUtil::IsScalarWrappedToTensor(const at::Tensor &tensor) {
