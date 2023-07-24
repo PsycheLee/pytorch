@@ -83,6 +83,28 @@ class Testcdist(TestCase):
             npu_output1 = self.op_exec(input1, input2, reduction, 'npu', beta)
             self.assertRtolEqual(cpu_output1, npu_output1)
 
+    @graph_mode
+    def test_smooth_l1_loss_backward_float64_3(self):
+        shape_format = [
+            [-1, 1, [100], [100], np.float64],
+            [-0.1, 0.1, [100, 200], [100, 200], np.float64],
+            [-10, 10, [100, 20, 30], [100, 20, 1], np.float64],
+            [-0.01, 0.01, [100, 20, 30], [100, 20, 30], np.float64],
+            [-0.001, 0.001, [10,20,30,4], [10,20,30,4], np.float64],
+            [-0.001, 0.001, [10,20,3,4,5], [10,20,3,4,5], np.float64],
+        ]
+        for item in shape_format:
+            input1, input2 = self.generate_data(item[0], item[1], item[2], item[3], item[4])
+            cpu_output1 = self.op_exec(input1, input2, 'none','cpu')
+            npu_output1 = self.op_exec(input1, input2, 'none','npu')
+            cpu_output2 = self.op_exec(input1, input2, 'mean','cpu')
+            npu_output2 = self.op_exec(input1, input2, 'mean','npu')
+            cpu_output3 = self.op_exec(input1, input2, 'sum','cpu')
+            npu_output3 = self.op_exec(input1, input2, 'sum','npu')
+            self.assertRtolEqual(cpu_output1, npu_output1)
+            self.assertRtolEqual(cpu_output2, npu_output2)
+            self.assertRtolEqual(cpu_output3, npu_output3)
+
 
 if __name__ == "__main__":
     run_tests()
