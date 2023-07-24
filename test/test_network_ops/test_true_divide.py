@@ -11,15 +11,17 @@
 #  See the License for the specific language governing permissions and
 #  limitations under the License.
 
+
 import torch
 import numpy as np
-import torch_npu
 
+import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 
 
 class TestTrueDivide(TestCase):
+
     def generate_data(self, min_d, max_d, shape, dtype):
         input1 = np.random.uniform(min_d, max_d, shape).astype(dtype)
         input2 = np.random.uniform(min_d, max_d, shape).astype(dtype)
@@ -593,6 +595,28 @@ class TestTrueDivide(TestCase):
         npu_output = self.npu_op_exec_scalar(npu_input1, 2.0)
         mask = ~(np.isnan(cpu_output) | np.isinf(cpu_output))
         self.assertRtolEqual(cpu_output[mask], npu_output[mask], 0.001)
+
+    def test_true_divide_scalar_input(self):
+        format_shape = [
+            [[np.float32, 0, 1], 2],
+            [[np.float16, 0, (1, 4)], 4.0],
+            [[np.bool_, 0, (1, 29126, 10)], 10],
+            [[np.int64, 0, (13, 132)], True],
+            [[np.int32, 0, (32, 12)], 5],
+        ]
+        for item in format_shape:
+            cpu_input1, npu_input1 = create_common_tensor(item[0], -100, 100)
+            cpu_output = torch.true_divide(item[1], cpu_input1)
+            npu_output = torch.true_divide(item[1], npu_input1)
+            mask = ~(torch.isnan(cpu_output) | torch.isinf(cpu_output))
+            self.assertRtolEqual(cpu_output[mask], npu_output.cpu()[mask])
+
+            cpu_output_out =  torch.randn(2, 3)
+            npu_output_out = cpu_output_out.npu()
+            torch.true_divide(item[1], cpu_input1, out=cpu_output_out)
+            torch.true_divide(item[1], npu_input1, out=npu_output_out)
+            mask = ~(torch.isnan(cpu_output_out) | torch.isinf(cpu_output_out))
+            self.assertRtolEqual(cpu_output_out[mask], npu_output_out.cpu()[mask])
 
 
 if __name__ == "__main__":
