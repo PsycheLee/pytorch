@@ -332,14 +332,15 @@ void Repository::Dequeue() {
   uint64_t u = 1;
   uint32_t waitCnt = 0;
 
-  SetReadWorking(true);
   while (ret == false && GetStatus() != RepoStatus::CAN_EXIT) {
+    __sync_synchronize();
     ret = ReadQueue();
     if (ret == false) {
       if (GetStatus() == RepoStatus::NEED_EXIT) {
         ChangeStatus(NEED_EXIT, CAN_EXIT);
         break;
       }
+      continue;
     }
     __sync_synchronize();
     notify_empty = need_empty &&
@@ -368,7 +369,6 @@ void Repository::Dequeue() {
       break;
     }
   }
-  SetReadWorking(false);
 }
 
 void Repository::ReleaseResource() {
