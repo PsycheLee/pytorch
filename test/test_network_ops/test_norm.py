@@ -75,6 +75,14 @@ class TestNorm(TestCase):
             # norm.dtype_out
             self.dtype_out_test(item)
 
+    def test_norm_null_tensor(self):
+        cpu_x = torch.randn(64, 64, 0, 64)
+        npu_x = cpu_x.npu()
+        p = float("-inf")
+
+        norm_cpu = torch.norm(cpu_x, p=p)
+        norm_npu = torch.norm(npu_x, p=p)
+        self.assertRtolEqual(norm_cpu, norm_npu.cpu())
 
 if __name__ == "__main__":
     run_tests()
