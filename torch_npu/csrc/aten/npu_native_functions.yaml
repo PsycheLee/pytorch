@@ -171,10 +171,14 @@ supported:
    op_api: True
  - func: all.all_out
    op_api: False
- - amax
- - amax.out
- - amin
- - amin.out
+ - func: amax
+   op_api: False
+ - func: amax.out
+   op_api: False
+ - func: amin
+   op_api: False
+ - func: amin.out
+   op_api: False
  - func: any
    op_api: False
  - func: any.all_out
@@ -802,7 +806,8 @@ supported:
    op_api: False
  - max.names_dim
  - max.names_dim_max
- - max.out
+ - func: max.out
+   op_api: False
  - max_pool2d
  - max_pool2d_with_indices
  - max_pool2d_with_indices.out
@@ -850,7 +855,8 @@ supported:
    op_api: False
  - min.names_dim
  - min.names_dim_min
- - min.out
+ - func: min.out
+   op_api: False
  - func: minimum
    op_api: False
  - func: minimum.out
