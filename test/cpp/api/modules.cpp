@@ -9,8 +9,18 @@ using namespace torch::nn;
 
 auto device = at::Device("npu:0");
 
+class FunctionalTest:public::testing::Test {
+  protected:
+    static void SetUpTestCase() {
+      torch_npu::init_npu(device);
+    }
+
+    static void TearDownTestCase() {
+      torch_npu::finalize_npu();
+    }
+};
+
 TEST(FunctionalTest, Conv1d) {
-  torch_npu::init_npu(device);
   auto x = torch::arange(30, torch::dtype(torch::kFloat16).requires_grad(true))
                .reshape({2, 3, 5}).to(device);
   auto weight =
@@ -25,5 +35,4 @@ TEST(FunctionalTest, Conv1d) {
       torch::kFloat16).to(device);
 
   ASSERT_TRUE(torch::allclose(y, expected));
-  torch_npu::finalize_npu();
 }
