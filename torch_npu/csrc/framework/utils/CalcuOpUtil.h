@@ -27,6 +27,7 @@
 
 #include "torch_npu/csrc/framework/NPUDefine.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
 
@@ -68,6 +69,20 @@ using StorageAndOffsetMemSizePair =
 
 namespace at_npu {
 namespace native {
+
+static std::unordered_map<c10_npu::SocVersion, int64_t> SOC_VERSION_CUBE_NUM_MAP = {
+    {c10_npu::SocVersion::Ascend910B1, 24},
+    {c10_npu::SocVersion::Ascend910B2, 24},
+    {c10_npu::SocVersion::Ascend910B3, 20},
+    {c10_npu::SocVersion::Ascend910B4, 20},
+};
+
+static std::unordered_map<c10_npu::SocVersion, int64_t> SOC_VERSION_VECTOR_NUM_MAP = {
+    {c10_npu::SocVersion::Ascend910B1, 48},
+    {c10_npu::SocVersion::Ascend910B2, 48},
+    {c10_npu::SocVersion::Ascend910B3, 40},
+    {c10_npu::SocVersion::Ascend910B4, 40},
+};
 
 class CalcuOpUtil {
 public:
@@ -118,6 +133,12 @@ public:
   static bool IsNdToNzOnTheFly(const at::Tensor &self, const at::Tensor &mat2);
   static bool IsTransposeInnerAxis(const at::Tensor &self);
   static bool IsTransposeBothInnerAxis(const at::Tensor &self, const at::Tensor &mat2);
+  static bool IsTransposeBothInnerAxisV2(const at::Tensor &self, const at::Tensor &mat2);
+  static void InsertInputPad(at::Tensor &self, at::Tensor &mat2);
+  static bool IsEnableHf32();
+  static int64_t CeilDiv(int64_t x, int64_t y);
+  static int64_t Ceil(int64_t x, int64_t y);
+  static int64_t FloorDiv(int64_t x, int64_t y);
   static bool IsScalarOne(const c10::Scalar &scalar);
   static float GetScalarFloatValue(const c10::Scalar &scalar);
   static int64_t GetTensorNpuFormat(const at::Tensor &tensor);

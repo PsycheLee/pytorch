@@ -24,7 +24,6 @@
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
-#include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
@@ -486,6 +485,128 @@ bool CalcuOpUtil::IsTransposeBothInnerAxis(const at::Tensor &self, const at::Ten
   }
   return self_inner_axis > kInnerAxisMaxLimit && self_outer_axis <= kInnerAxisMaxLimit &&
          mat2_inner_axis > kInnerAxisMaxLimit && mat2_outer_axis <= kInnerAxisMaxLimit;
+}
+
+bool CalcuOpUtil::IsTransposeBothInnerAxisV2(const at::Tensor &self, const at::Tensor &mat2) {
+  auto cube_num_iter = SOC_VERSION_CUBE_NUM_MAP.find(c10_npu::GetSocVersion());
+  auto vector_num_iter = SOC_VERSION_VECTOR_NUM_MAP.find(c10_npu::GetSocVersion());
+  if (cube_num_iter == SOC_VERSION_CUBE_NUM_MAP.end() || vector_num_iter == SOC_VERSION_VECTOR_NUM_MAP.end() ||
+      (self.scalar_type() != at::ScalarType::Half && self.scalar_type() != at::ScalarType::Float)) {
+    return false;
+  }
+  int64_t m_dim = self.size(0);
+  int64_t n_dim = mat2.size(1);
+  int64_t k_dim = self.size(1);
+  int64_t self_inner_axis = IsTransposeLastTwoDims(self) ? m_dim : k_dim;
+  int64_t mat2_inner_axis = IsTransposeLastTwoDims(mat2) ? k_dim : n_dim;
+  int64_t data_type = elementSize(self.scalar_type());
+  if (!((self_inner_axis * data_type) & 0x1F) && !((mat2_inner_axis * data_type) & 0x1F)) {
+    // aligned shape
+    return false;
+  }
+  const static int64_t kInnerAxisMaxLimit = 65535;
+  const static int64_t kSplitTimes = 8;
+  if (k_dim > kInnerAxisMaxLimit && k_dim >= kSplitTimes * std::max(m_dim, n_dim)) {
+    // split_k is not considered
+    return false;
+  }
+  int64_t cube_num = cube_num_iter->second;
+  int64_t vector_num = vector_num_iter->second;
+  const int64_t kMadM = 16;
+  const int64_t kMadN = 16;
+  const int64_t kExpertVectorLine = 4;
+  const int64_t kTransposeBandwidth = 312;
+  int64_t vector_parallel_n = 256 / data_type;
+  int64_t transpose_coefficient = std::max(kTransposeBandwidth, vector_parallel_n / kExpertVectorLine * vector_num);
+  // 32 means 1 block
+  int64_t mad_k = 32 / data_type;
+  if (self.scalar_type() == at::ScalarType::Float && !IsEnableHf32()) {
+    mad_k /= data_type;
+  }
+  const double kMadRatioUnalign = 0.3;
+  const double kMadRatioAlign = 0.5;
+  double mad_cycle = m_dim * k_dim * n_dim / (kMadM * mad_k * kMadN) / cube_num;
+  double tranpose_cycle = FloorDiv((m_dim + n_dim) * k_dim, transpose_coefficient);
+  return (mad_cycle / kMadRatioUnalign >= (mad_cycle / kMadRatioAlign + tranpose_cycle));
+}
+
+void CalcuOpUtil::InsertInputPad(at::Tensor &self, at::Tensor &mat2) {
+  auto cube_num_iter = SOC_VERSION_CUBE_NUM_MAP.find(c10_npu::GetSocVersion());
+  if (!IsEnableHf32() || cube_num_iter == SOC_VERSION_CUBE_NUM_MAP.end() ||
+      (self.scalar_type() != at::ScalarType::Half && self.scalar_type() != at::ScalarType::Float)) {
+    return;
+  }
+
+  int64_t m_dim = self.size(0);
+  int64_t n_dim = mat2.size(1);
+  int64_t k_dim = self.size(1);
+  bool is_self_trans = IsTransposeLastTwoDims(self);
+  bool is_mat2_trans = IsTransposeLastTwoDims(mat2);
+  int64_t self_inner_axis = is_self_trans ? m_dim : k_dim;
+  int64_t mat2_inner_axis = is_mat2_trans ? k_dim : n_dim;
+  int64_t data_type = elementSize(self.scalar_type());
+  if (is_self_trans || !is_mat2_trans || !(static_cast<uint64_t>(k_dim * data_type) & 0x7f)) {
+    // only support pad k now
+    return;
+  }
+  const int64_t kUnvalidLowerLimit = 320;
+  const int64_t kUnvalidUpperLimit = 384;
+  if (self_inner_axis * data_type > kUnvalidLowerLimit && self_inner_axis * data_type < kUnvalidUpperLimit) {
+    // cycle model is not ready for this scene
+    return;
+  }
+
+  int64_t cube_num = cube_num_iter->second;
+  const int64_t kPadBandwidth = 312;
+  const int64_t kMadM = 16;
+  const int64_t kMadN = 16;
+  // 32 means 1 block
+  int64_t mad_k = 32 / data_type;
+  if (self.scalar_type() == at::ScalarType::Float && !IsEnableHf32()) {
+    mad_k /= data_type;
+  }
+  const double kMadRatioUnalign = 0.3;
+  const double kMadRatioAlign = 0.5;
+  double mad_cycle = m_dim * k_dim * n_dim / (kMadM * mad_k * kMadN) / cube_num;
+  double pad_cycle = (m_dim + n_dim) * k_dim * data_type / kPadBandwidth;
+
+  bool valid_scenario = (FloorDiv(m_dim, n_dim) <= cube_num || FloorDiv(n_dim, m_dim) >= cube_num);
+  valid_scenario &= (mad_cycle / kMadRatioUnalign >= (mad_cycle / kMadRatioAlign + pad_cycle));
+  if (valid_scenario) {
+    const int64_t kPackage512 = 512;
+    int64_t pad_self = Ceil(self_inner_axis, kPackage512 / data_type) - self_inner_axis;
+    int64_t pad_mat2 = Ceil(mat2_inner_axis, kPackage512 / data_type) - mat2_inner_axis;
+    // pad: left, right, top, bottom
+    vector<int64_t> self_pad = {0, pad_self, 0, 0};
+    vector<int64_t> mat2_pad = {0, pad_mat2, 0, 0};
+    self = is_self_trans ? self.transpose(-1, -2) : self;
+    mat2 = is_mat2_trans ? mat2.transpose(-1, -2) : mat2;
+    self = NPUNativeFunctions::constant_pad_nd(self, self_pad, 0);
+    mat2 = NPUNativeFunctions::constant_pad_nd(mat2, mat2_pad, 0);
+    self = is_self_trans ? self.transpose(-1, -2) : self;
+    mat2 = is_mat2_trans ? mat2.transpose(-1, -2) : mat2;
+  }
+}
+
+bool CalcuOpUtil::IsEnableHf32() {
+  static const std::string mm_hf32_option_name = "ALLOW_MATMUL_HF32";
+  auto mm_hf32_val = c10_npu::option::GetOption(mm_hf32_option_name);
+  return mm_hf32_val.has_value() && mm_hf32_val.value() == "enable";
+}
+
+int64_t CalcuOpUtil::CeilDiv(int64_t x, int64_t y) {
+  TORCH_CHECK(y != 0, "Error, zero division.");
+  return (x + y - 1) / y;
+}
+
+int64_t CalcuOpUtil::Ceil(int64_t x, int64_t y) {
+  TORCH_CHECK(y != 0, "Error, zero division.");
+  return CeilDiv(x, y) * y;
+}
+
+int64_t CalcuOpUtil::FloorDiv(int64_t x, int64_t y) {
+  TORCH_CHECK(y != 0, "Error, zero division.");
+  return x / y;
 }
 
 bool CalcuOpUtil::IsScalarWrappedToTensor(const at::Tensor &tensor) {

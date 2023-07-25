@@ -159,6 +159,9 @@ at::Tensor &NPUNativeFunctions::mm_out(const at::Tensor &self, const at::Tensor 
   if (is_transpose_mat2) {
     mm_insert_input_transpose(contiguous_mat2, is_mat2_trans_flex, is_mat2_trans_strict);
   }
+  if (!is_transpose_self && !is_transpose_mat2) {
+    CalcuOpUtil::InsertInputPad(contiguous_self, contiguous_mat2);
+  }
 
   mm_set_format_contiguous(contiguous_self, is_self_trans_flex, is_self_trans_strict);
   mm_set_format_contiguous(contiguous_mat2, is_mat2_trans_flex, is_mat2_trans_strict);
