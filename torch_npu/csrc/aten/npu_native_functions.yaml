@@ -1113,6 +1113,8 @@ supported:
    op_api: True
  - func: repeat_interleave.self_int
    op_api: True
+ - func: repeat_interleave.Tensor
+   op_api: False
  - replication_pad1d
  - replication_pad1d.out
  - func: replication_pad1d_backward
@@ -1636,7 +1638,6 @@ tocpu:
   - polar.out
   - replication_pad3d_backward.grad_input
   - replication_pad3d_backward
-  - repeat_interleave.Tensor
   - slow_conv_dilated3d
   - slow_conv_transpose3d.out
   - slow_conv_transpose3d
