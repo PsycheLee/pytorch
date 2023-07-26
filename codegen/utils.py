@@ -88,7 +88,8 @@ def filt_npu_autograd_functions(path, custom_path, derivatives_path) -> set:
             func_name = name + suffix
             if func_name in GLOBAL_STRUCTURED_OP_INFO_CACHE:
                 npu_autograd_functions.add(func_name)
-
+    npu_autograd_functions.add('kl_div')
+    npu_autograd_functions.add('l1_loss')
     return npu_autograd_functions
 
 
