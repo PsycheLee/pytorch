@@ -136,5 +136,18 @@ at::Tensor NPUNativeOpApiFunctions::repeat_interleave(const at::Tensor& self, co
     return result;
 }
 
+at::Tensor NPUNativeOpApiFunctions::repeat_interleave(const at::Tensor& repeats, c10::optional<int64_t> output_size) {
+    DO_COMPATIBILITY(aclnnRepeatInterleaveTensor, NPUNativeFunctions::repeat_interleave(repeats, output_size));
+
+    // check output_size value is valid
+    auto output_shape = repeat_interleave_tensor_npu_output_size(repeats);
+    int64_t output_size_expected = output_shape[0];
+    at::Tensor result = apply_result_tensor(repeats, output_shape, c10::nullopt, output_size);
+    EXEC_NPU_CMD(aclnnRepeatInterleaveTensor, repeats, output_size_expected, result);
+
+    return result;
+}
+
+
 } // namespace native
 } // namespace at_npu
