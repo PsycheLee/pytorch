@@ -670,9 +670,9 @@ supported:
  - func: index_select.out
    op_api: True
  - func: inverse
-   op_api: False
+   op_api: True
  - func: inverse.out
-   op_api: False
+   op_api: True
  - is_pinned
  - is_set_to
  - isclose
