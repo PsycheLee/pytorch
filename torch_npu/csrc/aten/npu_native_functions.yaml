@@ -1143,19 +1143,19 @@ supported:
  - func: relu_
    op_api: True
  - func: remainder.Scalar
-   op_api: False
+   op_api: True
  - func: remainder.Scalar_out
-   op_api: False
+   op_api: True
  - func: remainder.Tensor
-   op_api: False
+   op_api: True
  - func: remainder.Tensor_out
-   op_api: False
+   op_api: True
  - func: remainder_.Scalar
-   op_api: False
+   op_api: True
  - func: remainder_.Tensor
-   op_api: False
+   op_api: True
  - func: remainder.Scalar_Tensor
-   op_api: False
+   op_api: True
  - func: renorm
    op_api: False
  - func: renorm.out
@@ -1708,7 +1708,6 @@ tocpu:
   - polar.out
   - replication_pad3d_backward.grad_input
   - replication_pad3d_backward
-  - repeat_interleave.Tensor
   - slow_conv_dilated3d
   - slow_conv_transpose3d.out
   - slow_conv_transpose3d
