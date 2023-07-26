@@ -48,7 +48,8 @@ supported:
    op_api: True
  - func: _ctc_loss_backward
    op_api: True
- - _cummax_helper
+ - func: _cummax_helper
+   op_api: False
  - func: _cummin_helper
    op_api: False
  - _dim_arange
@@ -229,9 +230,12 @@ supported:
  - atan2
  - atan2.out
  - atan2_
- - atanh
- - atanh.out
- - atanh_
+ - func: atanh
+   op_api: False
+ - func: atanh.out
+   op_api: False
+ - func: atanh_
+   op_api: False
  - func: avg_pool2d
    op_api: True
  - func: avg_pool2d.out
@@ -493,8 +497,10 @@ supported:
    op_api: True
  - func: exp.out
    op_api: True
- - exp2
- - exp2.out
+ - func: exp2
+   op_api: False
+ - func: exp2.out
+   op_api: False
  - exp2_
  - func: exp_
    op_api: True
@@ -538,9 +544,12 @@ supported:
  - fmod.Tensor_out
  - fmod_.Scalar
  - fmod_.Tensor
- - frac
- - frac.out
- - frac_
+ - func: frac
+   op_api: False
+ - func: frac.out
+   op_api: False
+ - func: frac_
+   op_api: False
  - full
  - full.names
  - full.out
@@ -707,12 +716,18 @@ supported:
    op_api: True
  - func: leaky_relu_backward.grad_input
    op_api: True
- - lerp.Scalar
- - lerp.Scalar_out
- - lerp.Tensor
- - lerp.Tensor_out
- - lerp_.Scalar
- - lerp_.Tensor
+ - func: lerp.Scalar
+   op_api: False
+ - func: lerp.Scalar_out
+   op_api: False
+ - func: lerp.Tensor
+   op_api: False
+ - func: lerp.Tensor_out
+   op_api: False
+ - func: lerp_.Scalar
+   op_api: False
+ - func: lerp_.Tensor
+   op_api: False
  - func: linalg_cross
    op_api: False
  - func: linalg_cross.out
@@ -1099,19 +1114,24 @@ supported:
    op_api: False
  - func: renorm_
    op_api: False
- - repeat
+ - func: repeat
+   op_api: False
  - func: repeat_interleave.self_Tensor
    op_api: True
  - func: repeat_interleave.self_int
    op_api: True
- - replication_pad1d
- - replication_pad1d.out
+ - func: replication_pad1d
+   op_api: False
+ - func: replication_pad1d.out
+   op_api: False
  - func: replication_pad1d_backward
    op_api: False
  - func: replication_pad1d_backward.grad_input
    op_api: False
- - replication_pad2d
- - replication_pad2d.out
+ - func: replication_pad2d
+   op_api: False
+ - func: replication_pad2d.out
+   op_api: False
  - func: replication_pad2d_backward
    op_api: True
  - func: replication_pad2d_backward.grad_input
