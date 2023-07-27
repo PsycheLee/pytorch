@@ -1815,14 +1815,10 @@ custom:
     wrap_impl: npu_roi_align
   - func: npu_roi_alignbk(Tensor self, Tensor rois, int[] xdiff_shape, int pooled_width, int pooled_height, float spatial_scale, int sample_num, int? roi_end_mode=None) -> Tensor
     wrap_impl: npu_roi_alignbk
-  - func: npu_ps_roi_pooling_backward(Tensor output_grad, Tensor rois, float spatial_scale, int group_size, int output_dim, int[] input_size) -> Tensor
-    wrap_impl: npu_ps_roi_pooling_backward
   - func: npu_sort_v2.out(Tensor self, int dim=-1, bool descending=False, *, Tensor(a!) out) -> Tensor(a!)
     wrap_impl: npu_sort_v2_out
   - func: npu_sort_v2(Tensor self, int dim=-1, bool descending=False) -> Tensor
     wrap_impl: npu_sort_v2
-  - func: npu_confusion_transpose_backward(Tensor grad, int[] perm, int[] shape, bool transpose_first) -> Tensor
-    wrap_impl: npu_confusion_transpose_backward
   - func: npu_one_hot(Tensor self, int num_classes=-1, int depth=1, Scalar on_value=1, Scalar off_value=0) -> Tensor
     wrap_impl: npu_one_hot
   - func: npu_linear_backward(Tensor grad, Tensor input, Tensor weight) -> (Tensor, Tensor)
@@ -1843,8 +1839,6 @@ custom:
     wrap_impl: npu_scatter
   - func: npu_layer_norm_eval(Tensor input, int[] normalized_shape, Tensor? weight=None, Tensor? bias=None, float eps=1e-05) -> Tensor
     wrap_impl: npu_layer_norm_eval
-  - func: npu_max_backward(Tensor grad, int dim, Tensor indices, int[] sizes, bool keepdim=False) -> Tensor
-    wrap_impl: npu_max_backward
   - func: npu_rotated_box_encode(Tensor self, Tensor gt_bboxes, Tensor weight) -> Tensor
     wrap_impl: npu_rotated_box_encode
   - func: npu_rotated_box_decode(Tensor self, Tensor deltas, Tensor weight) -> Tensor
@@ -1861,8 +1855,6 @@ custom:
     wrap_impl: npu_gru_backward
   - func: npu_mish_backward(Tensor grad, Tensor input) -> Tensor
     wrap_impl: npu_mish_backward
-  - func: npu_min_backward(Tensor grad, int dim, Tensor indices, int[] sizes, bool keepdim=False) -> Tensor
-    wrap_impl: npu_min_backward
   - func: npu_reshape(Tensor self, int[] shape, bool can_refresh=False) -> Tensor
     wrap_impl: npu_reshape
   - func: npu_reshape.out(Tensor self, int[] shape, bool can_refresh=False, *, Tensor(a!) out) -> Tensor(a!)
