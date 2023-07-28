@@ -752,14 +752,27 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allreduce(
           return HCCL_SUCCESS;
         }
 
-        return HcclAllReduce(
-            input.data_ptr(),
-            output.data_ptr(),
-            getNumelForHCCL(input),
-            hcclType,
-            getHcclReduceOp(opts.reduceOp, input),
-            comm,
-            stream.stream());
+        auto input_data_ptr = input.data_ptr();
+        auto output_data_ptr = output.data_ptr();
+        auto numel = getNumelForHCCL(input);
+        auto hccl_type = hcclType;
+        auto hccl_reduce_op = getHcclReduceOp(opts.reduceOp, input);
+        auto hccl_comm = comm;
+        auto hccl_stream = stream.stream(false);
+
+        auto hccl_call = [input_data_ptr, output_data_ptr, numel, hccl_type,
+                          hccl_reduce_op, hccl_comm, hccl_stream]() -> int {
+          return HcclAllReduce(input_data_ptr, output_data_ptr, numel,
+                               hccl_type, hccl_reduce_op, hccl_comm,
+                               hccl_stream);
+        };
+
+        at_npu::native::OpCommand cmd;
+        cmd.Name("HcclAllReduce");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+
+        return HCCL_SUCCESS;
       });
 }
 
