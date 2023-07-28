@@ -115,7 +115,7 @@ void copy_between_host_and_device(
     auto ret = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(dst, nbytes, src, nbytes, kind);
     NPU_CHECK_ERROR(ret);
     NPU_LOGD("non_blocking copy without StreamSynchronize.");
-    void* ptr = at_npu::key::isDeviceTensor(dst) ? src.data_ptr() : dst.data_ptr();
+    void* ptr = torch_npu::utils::is_npu(dst) ? src.data_ptr() : dst.data_ptr();
     NPU_CHECK_ERROR(THNPUCachingHostAllocator_recordEvent(ptr, stream));
   } else {
     aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
@@ -330,14 +330,14 @@ at::Tensor& copy_real_number_nocheck(at::Tensor& self, const at::Tensor& src, bo
     internal_set_names_inplace(self, names);
   }
 
-  if (at_npu::key::isDeviceTensor(self)) {
-    if (at_npu::key::isDeviceTensor(src)) {
+  if (torch_npu::utils::is_npu(self)) {
+    if (torch_npu::utils::is_npu(src)) {
       copy_d2d(self, src, non_blocking);
     } else {
       copy_h2d(self, src, non_blocking);
     }
   } else {
-    if (at_npu::key::isDeviceTensor(src)) {
+    if (torch_npu::utils::is_npu(src)) {
       GraphModeGuard mode_guard(c10_npu::ModeKind::SINGLE_OP_MODE);
       copy_d2h(self, src, non_blocking);
     }

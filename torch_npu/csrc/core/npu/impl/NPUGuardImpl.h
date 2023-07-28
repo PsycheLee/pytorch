@@ -33,17 +33,17 @@ namespace c10_npu {
 namespace impl {
 
 struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
-  static constexpr c10::DeviceType static_type = at_npu::key::NativeDeviceType;
+  static constexpr c10::DeviceType static_type = c10::DeviceType::XLA;
 
   NPUGuardImpl() {}
   explicit NPUGuardImpl(c10::DeviceType t) {
-    TORCH_INTERNAL_ASSERT(t == at_npu::key::NativeDeviceType);
+    TORCH_INTERNAL_ASSERT(t == torch_npu::utils::get_npu_device_type());
   }
   c10::DeviceType type() const override {
-    return at_npu::key::NativeDeviceType;
+    return torch_npu::utils::get_npu_device_type();
   }
   c10::Device exchangeDevice(c10::Device d) const override {
-    TORCH_INTERNAL_ASSERT(d.type() == at_npu::key::NativeDeviceType);
+    TORCH_INTERNAL_ASSERT(d.type() == torch_npu::utils::get_npu_device_type());
     c10::Device old_device = getDevice();
     if (old_device.index() != d.index()) {
       NPU_CHECK_ERROR(aclrtSetDevice(d.index()));
@@ -53,10 +53,10 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
   c10::Device getDevice() const override {
     int device = 0;
     NPU_CHECK_ERROR(aclrtGetDevice(&device));
-    return c10::Device(at_npu::key::NativeDeviceType, device);
+    return c10::Device(torch_npu::utils::get_npu_device_type(), device);
   }
   void setDevice(c10::Device d) const override {
-    TORCH_INTERNAL_ASSERT(d.type() == at_npu::key::NativeDeviceType);
+    TORCH_INTERNAL_ASSERT(d.type() == torch_npu::utils::get_npu_device_type());
     c10_npu::NpuSysCtrl::GetInstance().BackwardsInit();
   }
   void uncheckedSetDevice(c10::Device d) const noexcept override {

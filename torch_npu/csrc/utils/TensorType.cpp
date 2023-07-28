@@ -88,7 +88,7 @@ static PyObject * Tensor_new(PyTypeObject *type, PyObject *args, PyObject *kwarg
     torch_npu::utils::maybe_initialize_npu(device);
     PyDict_SetItem(kwargs, THPUtils_internString("device"), THPDevice_New(device));
   } else {
-    torch_npu::utils::maybe_initialize_npu(c10::Device(at_npu::key::NativeDeviceType));
+    torch_npu::utils::maybe_initialize_npu(c10::Device(torch_npu::utils::get_npu_device_type()));
   }
   return THPVariable_Wrap(torch::utils::legacy_tensor_ctor(tensor_type.get_dispatch_key(),
                                                            tensor_type.get_scalar_type(),

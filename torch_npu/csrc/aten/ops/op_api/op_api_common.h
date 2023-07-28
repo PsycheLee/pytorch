@@ -107,7 +107,7 @@ inline aclTensor *ConvertType(const at::Tensor &at_tensor) {
   if (!at_tensor.defined()) {
     return nullptr;
   }
-  TORCH_CHECK(at_npu::key::isDeviceTensor(at_tensor), "only npu tensor is supported");
+  TORCH_CHECK(torch_npu::utils::is_npu(at_tensor), "only npu tensor is supported");
   at::ScalarType scalar_data_type = at_tensor.scalar_type();
   aclDataType acl_data_type = at_npu::native::CalcuOpUtil::ConvertToAclDataType(scalar_data_type);
   c10::SmallVector<int64_t, 5> storageDims;

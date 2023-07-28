@@ -21,6 +21,7 @@
 #include "torch_npu/csrc/core/npu/NPUQueue.h"
 #include <c10/core/DeviceGuard.h>
 #include <c10/core/Stream.h>
+#include "torch_npu/csrc/core/npu/DeviceUtils.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include <c10/util/SmallVector.h>
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
@@ -37,7 +38,7 @@ public:
   enum Unchecked { UNCHECKED };
 
   explicit NPUStream(c10::Stream stream) : stream_(stream) {
-    TORCH_CHECK(stream_.device_type() == at_npu::key::NativeDeviceType);
+    TORCH_CHECK(stream_.device_type() == torch_npu::utils::get_npu_device_type());
   }
 
   explicit NPUStream(Unchecked, c10::Stream stream) : stream_(stream) {}
@@ -70,7 +71,7 @@ public:
   /// Get the full Device that this stream is associated with.  The Device
   /// is guaranteed to be a NPU device.
   c10::Device device() const {
-    return c10::Device(at_npu::key::NativeDeviceType, device_index());
+    return c10::Device(torch_npu::utils::get_npu_device_type(), device_index());
   }
 
   c10::StreamId id() const {

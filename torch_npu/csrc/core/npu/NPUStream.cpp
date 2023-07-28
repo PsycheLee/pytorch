@@ -256,7 +256,7 @@ NPUStream NPUStream_fromInternals(const LeakyStreamInternals* ptr) {
       NPUStream::UNCHECKED,
       c10::Stream(
           c10::Stream::UNSAFE,
-          c10::Device(at_npu::key::NativeDeviceType, ptr->device_index),
+          c10::Device(torch_npu::utils::get_npu_device_type(), ptr->device_index),
           NPUStream_getStreamId(ptr)));
 }
 } // namespace

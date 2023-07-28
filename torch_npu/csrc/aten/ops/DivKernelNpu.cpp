@@ -97,9 +97,9 @@ at::Tensor& compute_div_out_nocheck(const at::Tensor& self, const at::Tensor& ot
       high_type,
       output_size);
   at::Tensor self_copy = (self.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(self) &&
-      at_npu::key::isDeviceTensor(self)) ? NPUNativeFunctions::npu_dtype_cast(self, high_type) : self;
+      torch_npu::utils::is_npu(self)) ? NPUNativeFunctions::npu_dtype_cast(self, high_type) : self;
   at::Tensor other_copy = (other.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(other) &&
-      at_npu::key::isDeviceTensor(other)) ? NPUNativeFunctions::npu_dtype_cast(other, high_type) : other;
+      torch_npu::utils::is_npu(other)) ? NPUNativeFunctions::npu_dtype_cast(other, high_type) : other;
   div_out_npu_nocheck(self_copy, other_copy, result);
 
   return result;
@@ -204,9 +204,9 @@ at::Tensor compute_div_nocheck(const at::Tensor& self, const at::Tensor& other) 
     high_type = at::ScalarType::Float;
   }
   at::Tensor self_copy = (self.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(self) &&
-      at_npu::key::isDeviceTensor(self)) ? NPUNativeFunctions::npu_dtype_cast(self, high_type) : self;
+      torch_npu::utils::is_npu(self)) ? NPUNativeFunctions::npu_dtype_cast(self, high_type) : self;
   at::Tensor other_copy = (other.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(other) &&
-      at_npu::key::isDeviceTensor(other)) ? NPUNativeFunctions::npu_dtype_cast(other, high_type) : other;
+      torch_npu::utils::is_npu(other)) ? NPUNativeFunctions::npu_dtype_cast(other, high_type) : other;
 
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(
       output_size,

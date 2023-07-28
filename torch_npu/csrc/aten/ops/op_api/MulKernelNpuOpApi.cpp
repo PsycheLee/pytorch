@@ -35,7 +35,7 @@ static at::Tensor self_tensor_to_device(const at::Tensor& tensor, const at::Scal
 
 at::Tensor& inplace_mul_out_npu_no_check(at::Tensor& self, const at::Tensor& other) {
   // check if other scalar tensor
-  if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
+  if (other.dim() == 0 && !torch_npu::utils::is_npu(other)) {
     c10::Scalar other_scalar = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
     EXEC_NPU_CMD(aclnnInplaceMuls, self, other_scalar);
   } else {
@@ -46,7 +46,7 @@ at::Tensor& inplace_mul_out_npu_no_check(at::Tensor& self, const at::Tensor& oth
 
 at::Tensor& mul_out_npu_no_check(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
   // check if other scalar tensor
-  if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
+  if (other.dim() == 0 && !torch_npu::utils::is_npu(other)) {
     c10::Scalar other_scalar = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
     EXEC_NPU_CMD(aclnnMuls, self, other_scalar, result);
   } else {
@@ -109,7 +109,7 @@ at::Tensor NPUNativeOpApiFunctions::mul(const at::Tensor& self, const at::Scalar
 at::Tensor& NPUNativeOpApiFunctions::mul_(at::Tensor& self, const at::Tensor& other) {
   DO_COMPATIBILITY(aclnnInplaceMul, NPUNativeFunctions::mul_(self, other));
   DO_COMPATIBILITY(aclnnInplaceMuls, NPUNativeFunctions::mul_(self, other));
-  TORCH_CHECK(at_npu::key::isDeviceTensor(self), "Inplace tensor self must be NPU-Tensor.");
+  TORCH_CHECK(torch_npu::utils::is_npu(self), "Inplace tensor self must be NPU-Tensor.");
 
   c10::SmallVector<at::Tensor, N> inputs = {self, other};
   c10::SmallVector<at::Tensor, N> outputs = {self};
@@ -120,7 +120,7 @@ at::Tensor& NPUNativeOpApiFunctions::mul_(at::Tensor& self, const at::Tensor& ot
 
 at::Tensor& NPUNativeOpApiFunctions::mul_(at::Tensor& self, const at::Scalar& other) {
   DO_COMPATIBILITY(aclnnInplaceMuls, NPUNativeFunctions::mul_(self, other));
-  TORCH_CHECK(at_npu::key::isDeviceTensor(self), "Inplace tensor self must be NPU-Tensor.");
+  TORCH_CHECK(torch_npu::utils::is_npu(self), "Inplace tensor self must be NPU-Tensor.");
   EXEC_NPU_CMD(aclnnInplaceMuls, self, other);
   return self;
 }

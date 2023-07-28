@@ -26,7 +26,7 @@ at::Tensor& NPUNativeOpApiFunctions::l1_loss_out(const at::Tensor& self,
                                                  at::Tensor& result) {
   DO_COMPATIBILITY(aclnnL1Loss, NPUNativeFunctions::l1_loss_out(self, target, reduction, result));
   // check if result on NPU
-  TORCH_CHECK(at_npu::key::isDeviceTensor(result), "result with device ", result.device(),
+  TORCH_CHECK(torch_npu::utils::is_npu(result), "result with device ", result.device(),
               " doesn't match the desired device NPU");
   // 1. When reduction = 'none', shape of result must be the same as self.
   // 2. When reduction != 'none', result must be a 0-dimensional tensor.

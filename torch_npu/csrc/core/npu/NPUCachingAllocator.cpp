@@ -516,7 +516,7 @@ class DeviceCachingAllocator {
         block->size,
         stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        c10::Device(at_npu::key::NativeDeviceType, block->device)
+        c10::Device(torch_npu::utils::get_npu_device_type(), block->device)
     );
 
     return block;
@@ -559,7 +559,7 @@ class DeviceCachingAllocator {
         -orig_block_size,
         stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        c10::Device(at_npu::key::NativeDeviceType, block->device)
+        c10::Device(torch_npu::utils::get_npu_device_type(), block->device)
     );
   }
 
@@ -1400,7 +1400,7 @@ struct NpuCachingAllocator : public c10::Allocator {
     if (size != 0) {
       caching_allocator.malloc(&r, device, size, c10_npu::getCurrentNPUStreamNoWait(device));
     }
-    return {r, r, &raw_delete, c10::Device(at_npu::key::NativeDeviceType, device)};
+    return {r, r, &raw_delete, c10::Device(torch_npu::utils::get_npu_device_type(), device)};
   }
   c10::DeleterFnPtr raw_deleter() const override {
     return &raw_delete;

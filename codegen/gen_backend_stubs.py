@@ -375,7 +375,6 @@ def run(to_cpu: str, source_yaml: str, output_dir: str, dry_run: bool, impl_path
             'static_define': '''
 namespace at_npu {
 namespace key {
-static constexpr c10::DeviceType NativeDeviceType = c10::DeviceType::XLA;
 static constexpr c10::DispatchKey NativeDispatchKey = c10::DispatchKey::XLA;
 static constexpr c10::DispatchKey NativeAutogradDispatchKey = c10::DispatchKey::AutogradXLA;
 static constexpr c10::Backend NativeBackend = c10::Backend::XLA;

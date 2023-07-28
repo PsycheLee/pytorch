@@ -1,6 +1,7 @@
 #pragma once
 #include <c10/core/TensorOptions.h>
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/core/npu/DeviceUtils.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 
 namespace torch_npu {
@@ -11,11 +12,11 @@ void npu_lazy_init();
 void npu_set_run_yet_variable_to_false();
 
 static bool isNPUDevice(const at::TensorOptions& options) {
-    return options.device().type() == at_npu::key::NativeDeviceType;
+    return options.device().type() == torch_npu::utils::get_npu_device_type();
 }
 
 static bool isNPUDevice(const at::Device& device) {
-  return device.type() == at_npu::key::NativeDeviceType;
+  return device.type() == torch_npu::utils::get_npu_device_type();
 }
 
 static void maybe_initialize_npu(const at::TensorOptions& options) {

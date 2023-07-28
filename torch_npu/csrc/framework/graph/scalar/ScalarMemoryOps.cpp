@@ -41,7 +41,7 @@ void ScalarMemContext::ExecuteH2D(c10_npu::NPUStream stream) {
   NPU_CHECK_ERROR(aclrtGetDevice(&deviceIndex));
   npu_tensor_ = at::empty(
       {host_mem_valid_len_},
-      at::TensorOptions().device(at_npu::key::NativeDeviceType, deviceIndex).dtype(at::kByte));
+      at::TensorOptions().device(torch_npu::utils::get_npu_device_type(), deviceIndex).dtype(at::kByte));
 
   // This aclrtMemcpyAsync is only used for graph mode, and the target device
   // memory is always available. Executing run graph here will result in a

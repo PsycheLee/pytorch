@@ -19,6 +19,7 @@
 #include <torch/csrc/tensor/python_tensor.h>
 
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/core/npu/DeviceUtils.h"
 #include "torch_npu/csrc/utils/Device.h"
 
 namespace at_npu {
@@ -30,7 +31,7 @@ static at::Device parse_npu_device(PyObject* obj) {
   if (THPUtils_checkLong(obj)) {
     const auto device_index = THPUtils_unpackLong(obj);
     TORCH_CHECK(device_index >= 0, "Device index must not be negative");
-    return at::Device(at_npu::key::NativeDeviceType, device_index);
+    return at::Device(torch_npu::utils::get_npu_device_type(), device_index);
   }
   if (THPUtils_checkString(obj)) {
     std::string device_str = THPUtils_unpackString(obj);
