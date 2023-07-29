@@ -286,7 +286,7 @@ at::Tensor &NPUNativeOpApiFunctions::matmul_out(const at::Tensor &tensor1,
       at::namedinference::compute_matmul_outnames(tensor1, tensor2);
   // matmul_out don't support
   auto output_size = get_npu_output_size(tensor1, tensor2);
-  OpPreparation::ApplyTensorWithoutFormat(output_size, tensor1.options());
+  OpPreparation::CheckOut({tensor1, tensor2}, result, tensor1, output_size);
   matmul_implement_npu(result, tensor1, tensor2);
   at::namedinference::propagate_names_if_nonempty(result, maybe_outnames);
   return result;
