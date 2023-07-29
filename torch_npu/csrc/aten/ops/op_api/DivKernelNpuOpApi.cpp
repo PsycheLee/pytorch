@@ -31,7 +31,7 @@ void check_rounding_mode_npu(c10::optional<c10::string_view> rounding_mode) {
 
 at::Tensor& div_out_npu_opapi_nocheck(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
   // executing the NPU operator
-  if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
+  if (other.dim() == 0 && !torch_npu::utils::is_npu(other)) {
     c10::Scalar others = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
     EXEC_NPU_CMD(aclnnDivs, self, others, result);
   } else {
@@ -91,7 +91,7 @@ at::Tensor& NPUNativeOpApiFunctions::div_out(const at::Tensor& self, const at::T
     mode = 1;
   }
   // calculate the output result of the NPU
-  if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
+  if (other.dim() == 0 && !torch_npu::utils::is_npu(other)) {
     c10::Scalar others = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
     EXEC_NPU_CMD(aclnnDivMods, self_cp, others, mode, result);
   } else {
@@ -156,7 +156,7 @@ at::Tensor NPUNativeOpApiFunctions::div(const at::Tensor& self, const at::Tensor
       OpPreparation::ApplyTensorWithoutFormat(outputSize, outputTensor.options().dtype(high_type));
 
   // executing the NPU operator
-  if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
+  if (other.dim() == 0 && !torch_npu::utils::is_npu(other)) {
     c10::Scalar others = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
     EXEC_NPU_CMD(aclnnDivMods, self_cp, others, mode, result);
   } else {
@@ -167,7 +167,7 @@ at::Tensor NPUNativeOpApiFunctions::div(const at::Tensor& self, const at::Tensor
 
 static at::Tensor& inplace_div_out_npu_no_check(at::Tensor& self, const at::Tensor& other) {
   // check if other scalar tensor
-  if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
+  if (other.dim() == 0 && !torch_npu::utils::is_npu(other)) {
     c10::Scalar others = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
     EXEC_NPU_CMD(aclnnInplaceDivs, self, others);
   } else {
@@ -178,7 +178,7 @@ static at::Tensor& inplace_div_out_npu_no_check(at::Tensor& self, const at::Tens
 
 static at::Tensor& inplace_div_out_mode_npu_no_check(at::Tensor& self, const at::Tensor& other, int mode) {
   // check if other scalar tensor
-  if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
+  if (other.dim() == 0 && !torch_npu::utils::is_npu(other)) {
     c10::Scalar others = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
     EXEC_NPU_CMD(aclnnInplaceDivMods, self, others, mode);
   } else {

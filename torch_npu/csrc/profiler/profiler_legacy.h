@@ -38,7 +38,7 @@
 #include <third_party/acl/inc/acl/acl.h>
 #include <ATen/record_function.h>
 #include <torch/csrc/jit/frontend/source_range.h>
-#include "torch_npu/csrc/profiler/utils.h"
+#include "torch_npu/csrc/core/npu/DeviceUtils.h"
 #include "torch_npu/csrc/profiler/utils.h"
 
 namespace torch_npu {
@@ -246,7 +246,7 @@ struct  LegacyEvent {
         device.type() == c10::DeviceType::MKLDNN ||
         device.type() == c10::DeviceType::IDEEP) {
         cpu_memory_usage_ = alloc_size;
-    }else if (device.type() == at_npu::key::NativeDeviceType) {
+    }else if (device.type() == torch_npu::utils::get_npu_device_type()) {
         npu_memory_usage_ = alloc_size;
     }else {
       LOG(WARNING) << "Unsupported memory profiling device: " << device;

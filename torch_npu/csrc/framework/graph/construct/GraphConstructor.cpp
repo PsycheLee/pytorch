@@ -79,7 +79,7 @@ void GraphCommandImpl::AddInput(
     ReduceScalarValue(input, type, offset);
     int deviceIndex = 0;
     NPU_CHECK_ERROR(aclrtGetDevice(&deviceIndex));
-    auto npu_scalar_tensor = at::empty({}, at::TensorOptions(at_npu::key::NativeDeviceType, deviceIndex).dtype(type));
+    auto npu_scalar_tensor = at::empty({}, at::TensorOptions(torch_npu::utils::get_npu_device_type(), deviceIndex).dtype(type));
     GraphUtils::SetDataOp(npu_scalar_tensor.storage().unsafeGetStorageImpl());
     GraphUtils::RetainGraphDataTensor(npu_scalar_tensor);
     auto& cur_ir_value = GraphUtils::GetTensorIrValue(npu_scalar_tensor);

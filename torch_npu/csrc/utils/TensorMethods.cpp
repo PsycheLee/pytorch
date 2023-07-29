@@ -147,10 +147,10 @@ static PyObject * THPVariable_npu(PyObject* self, PyObject* args, PyObject* kwar
   torch::ParsedArgs<4> parsed_args;
   auto r = parser.parse(args, kwargs, parsed_args);
   auto self_ = r.tensor(0);
-  auto local_device = r.isNone(1) ? c10::Device(at_npu::key::NativeDeviceType) : r.device(1);
-  auto device = c10::Device(at_npu::key::NativeDeviceType, local_device.index());
+  auto local_device = r.isNone(1) ? c10::Device(torch_npu::utils::get_npu_device_type()) : r.device(1);
+  auto device = c10::Device(torch_npu::utils::get_npu_device_type(), local_device.index());
   auto opt_memory_format = r.memoryformatOptional(3);
-  TORCH_CHECK((device.type() == at_npu::key::NativeDeviceType), "Invalid device, must be npu device");
+  TORCH_CHECK((device.type() == torch_npu::utils::get_npu_device_type()), "Invalid device, must be npu device");
   maybe_initialize_npu(device);
   return THPVariable_Wrap(dispatch_to(self_, device, r.toBool(2), false, opt_memory_format));
   END_HANDLE_TH_ERRORS
@@ -256,7 +256,7 @@ static PyObject * THPVariable_is_npu(PyObject* self, PyObject* args, PyObject* k
   torch::ParsedArgs<1> parsed_args;
   auto r = parser.parse(args, kwargs, parsed_args);
   auto self_ = r.tensor(0);
-  return torch::autograd::utils::wrap(at_npu::key::isDeviceTensor(self_));
+  return torch::autograd::utils::wrap(torch_npu::utils::is_npu(self_));
   END_HANDLE_TH_ERRORS
 }
 

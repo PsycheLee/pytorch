@@ -29,7 +29,7 @@ at::Tensor& NPUNativeOpApiFunctions::l1_loss_backward_out(const at::Tensor& grad
   DO_COMPATIBILITY(aclnnL1LossBackward,
                    NPUNativeFunctions::l1_loss_backward_out(grad_output, self, target, reduction, grad_input));
   // check if grad_input on NPU
-  TORCH_CHECK(at_npu::key::isDeviceTensor(grad_input), "grad_input with device ", grad_input.device(),
+  TORCH_CHECK(torch_npu::utils::is_npu(grad_input), "grad_input with device ", grad_input.device(),
               " doesn't match the desired device NPU");
   at::IntArrayRef output_size1;
   at::IntArrayRef output_size2;

@@ -88,9 +88,9 @@ at::Tensor &NPUNativeOpApiFunctions::gt_(at::Tensor &self, const at::Tensor &oth
   } else {
     TORCH_CHECK(self.device() == other.device(),
         "Expected all tensors to be on the same device, but found at least two devices, ",
-        (self.device().type() == at_npu::key::NativeDeviceType ? "npu" : "cpu"),
+        (self.device().type() == torch_npu::utils::get_npu_device_type() ? "npu" : "cpu"),
         " and ",
-        (other.device().type() == at_npu::key::NativeDeviceType ? "npu! " : "cpu! "));
+        (other.device().type() == torch_npu::utils::get_npu_device_type() ? "npu! " : "cpu! "));
     OpPreparation::CheckMemory({self, other}, {self});
     EXEC_NPU_CMD(aclnnInplaceGtTensor, self, other);
     return self;

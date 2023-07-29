@@ -210,7 +210,7 @@ at::Tensor NPUNativeFunctions::mul(const at::Tensor& self, const at::Scalar& oth
 }
 
 at::Tensor& NPUNativeFunctions::mul_(at::Tensor& self, const at::Tensor& other) {
-  TORCH_CHECK(at_npu::key::isDeviceTensor(self), "Input1 must be NPU-Tensor");
+  TORCH_CHECK(torch_npu::utils::is_npu(self), "Input1 must be NPU-Tensor");
 
   c10::SmallVector<at::Tensor, N> inputs = {self, other};
   c10::SmallVector<at::Tensor, N> outputs = {self};

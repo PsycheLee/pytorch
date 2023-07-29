@@ -64,7 +64,7 @@ struct NPUEvent {
 
   c10::optional<at::Device> device() const {
     if (is_created_) {
-      return at::Device(at_npu::key::NativeDeviceType, device_index_);
+      return at::Device(torch_npu::utils::get_npu_device_type(), device_index_);
     } else {
       return {};
     }

@@ -175,7 +175,7 @@ OpCommand &OpCommand::Input(const string &str) {
 
   auto input =
       at::empty({total_length},
-                at::dtype(at::kByte).device(at_npu::key::NativeDeviceType));
+                at::dtype(at::kByte).device(torch_npu::utils::get_npu_device_type()));
   auto cal_stream = c10_npu::getCurrentNPUStream();
   NPU_CHECK_ERROR(c10_npu::queue::LaunchAsyncCopyTask(input.data_ptr(), total_length, cpu_ptr,
                                                       total_length, ACL_MEMCPY_HOST_TO_DEVICE));
@@ -285,7 +285,7 @@ OpCommand& OpCommand::AddTensorInput(at::Tensor &tensor,
   }
   // 针对dim=0的场景，绝对不会有输入为uint16的情况，因为这个是TBE引入的，TBE没有dim=0的情况
   if (torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor).storage_sizes_.empty()) {
-    if (at_npu::key::isDeviceTensor(tensor)) {
+    if (torch_npu::utils::is_npu(tensor)) {
       res = OpCmdHelper::CovertNPUTensorWithZeroDimToAclInput(tensor, descName);
     } else {
       res = OpCmdHelper::CovertTensorWithZeroDimToAclInput(tensor, forceScaleType);
@@ -353,7 +353,7 @@ at::Tensor OpCommand::CopyHostToDevice(const at::Tensor& cpuTensor) {
   int deviceIndex = 0;
   NPU_CHECK_ERROR(aclrtGetDevice(&deviceIndex));
   auto tensor = cpuPinMemTensor.to(
-      c10::Device(at_npu::key::NativeDeviceType, deviceIndex),
+      c10::Device(torch_npu::utils::get_npu_device_type(), deviceIndex),
       cpuPinMemTensor.scalar_type(),
       true,
       true);

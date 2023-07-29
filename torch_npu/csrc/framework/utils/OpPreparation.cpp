@@ -140,7 +140,7 @@ namespace at_npu
                                  at::ScalarType expect_dtype, c10::IntArrayRef expect_size)
     {
       CheckMemory(inputs, {output});
-      TORCH_CHECK(at_npu::key::isDeviceTensor(output), "output with device ", output.device(),
+      TORCH_CHECK(torch_npu::utils::is_npu(output), "output with device ", output.device(),
                   " doesn't match the desired device NPU");
       TORCH_CHECK(output.scalar_type() == expect_dtype, "expected dtype ", expect_dtype, " but got dtype ",
                   output.scalar_type());
@@ -186,7 +186,7 @@ namespace at_npu
       c10::SmallVector<at::Tensor, N> inputs{input};
       c10::SmallVector<at::Tensor, N> outputs = {output};
       CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);
-      TORCH_CHECK(at_npu::key::isDeviceTensor(output), "output with device ",
+      TORCH_CHECK(torch_npu::utils::is_npu(output), "output with device ",
                   output.device(), " doesn't match the desired device NPU");
       TORCH_CHECK(output.scalar_type() == dtype, "expected dtype ",
                   dtype, " but got dtype ", output.scalar_type());
@@ -234,7 +234,7 @@ namespace at_npu
     inline at::Tensor ApplyTensorUseEmpty(c10::IntArrayRef sizes, const c10::TensorOptions &options) {
       return NPUNativeFunctions::empty(
           sizes, options.dtype().toScalarType(), c10::nullopt,
-          at::Device(at_npu::key::NativeDeviceType), false, c10::MemoryFormat::Contiguous);
+          at::Device(torch_npu::utils::get_npu_device_type()), false, c10::MemoryFormat::Contiguous);
     }
 
     at::Tensor OpPreparation::ApplyTensorWithoutFormat(const at::Tensor &src) {
@@ -284,7 +284,7 @@ namespace at_npu
     at::Tensor OpPreparation::ApplyTensorWithFormat(c10::IntArrayRef sizes, const c10::TensorOptions &options,
                                                     int64_t format, bool keep_format)
     {
-      TORCH_CHECK(options.device().type() == at_npu::key::NativeDeviceType,
+      TORCH_CHECK(options.device().type() == torch_npu::utils::get_npu_device_type(),
           "Expected all tensors to be on the same device. "
           "Expected NPU tensor, please check whether the input tensor device is correct.");
       auto fixFormat = InferFormat::GuessStorageFormat(sizes, (aclFormat)format);
@@ -309,7 +309,7 @@ namespace at_npu
     }
 
     bool OpPreparation::IsCPUScalar(const at::Tensor &tensor) {
-      if (tensor.dim() == 0 && !at_npu::key::isDeviceTensor(tensor)) {
+      if (tensor.dim() == 0 && !torch_npu::utils::is_npu(tensor)) {
         return true;
       }
       return false;

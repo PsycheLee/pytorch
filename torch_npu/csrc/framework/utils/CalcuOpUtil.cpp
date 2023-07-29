@@ -227,7 +227,7 @@ at::Tensor CalcuOpUtil::CopyTensorHostToDevice(const at::Tensor &cpu_tensor) {
   int deviceIndex = 0;
   NPU_CHECK_ERROR(aclrtGetDevice(&deviceIndex));
   return cpuPinMemTensor.to(
-      c10::Device(at_npu::key::NativeDeviceType, deviceIndex),
+      c10::Device(torch_npu::utils::get_npu_device_type(), deviceIndex),
       cpuPinMemTensor.scalar_type(), true, true);
 }
 
@@ -318,7 +318,7 @@ aclError CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(
 }
 
 int64_t CalcuOpUtil::GetTensorNpuFormat(const at::Tensor &tensor) {
-  TORCH_CHECK(tensor.device().type() == at_npu::key::NativeDeviceType,
+  TORCH_CHECK(tensor.device().type() == torch_npu::utils::get_npu_device_type(),
               "Expected all tensors to be on the same device. "
               "Expected NPU tensor, please check whether the input tensor "
               "device is correct.");
@@ -539,7 +539,7 @@ bool CalcuOpUtil::IsHalfFloatDtype(const at::Tensor &tensor) {
 
 bool CalcuOpUtil::IsScalarWrappedToTensor(const at::Tensor &tensor) {
   return tensor.unsafeGetTensorImpl()->is_wrapped_number() &&
-         (!at_npu::key::isDeviceTensor(tensor));
+         (!torch_npu::utils::is_npu(tensor));
 }
 
 bool CalcuOpUtil::IsScalarOne(const c10::Scalar &scalar) {

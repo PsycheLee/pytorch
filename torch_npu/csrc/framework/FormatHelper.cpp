@@ -13,6 +13,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+#include "torch_npu/csrc/core/npu/DeviceUtils.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
 
 #include "torch_npu/csrc/core/NPUBridge.h"
@@ -140,7 +141,7 @@ namespace at_npu
     }
 
     bool FormatHelper::IsOpInputBaseFormat(const at::Tensor &tensor) {
-      if (!at_npu::key::isDeviceTensor(tensor)) {
+      if (!torch_npu::utils::is_npu(tensor)) {
         return true;
       }
       const auto &desc = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor);

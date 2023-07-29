@@ -43,7 +43,7 @@ void copy_between_host_and_device_opapi(
     auto ret = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(dst, nbytes, src, nbytes, kind);
     NPU_CHECK_ERROR(ret);
     ASCEND_LOGD("non_blocking copy without StreamSynchronize.");
-    void* ptr = at_npu::key::isDeviceTensor(dst) ? src.data_ptr() : dst.data_ptr();
+    void* ptr = torch_npu::utils::is_npu(dst) ? src.data_ptr() : dst.data_ptr();
     NPU_CHECK_ERROR(THNPUCachingHostAllocator_recordEvent(ptr, stream));
   } else {
     NPU_CHECK_ERROR(aclrtSynchronizeStream(stream));
@@ -147,14 +147,14 @@ at::Tensor& NPUNativeOpApiFunctions::copy_(at::Tensor& self, const at::Tensor& s
     internal_set_names_inplace(self, names);
   }
 
-  if (at_npu::key::isDeviceTensor(self)) {
-    if (at_npu::key::isDeviceTensor(src)) {
+  if (torch_npu::utils::is_npu(self)) {
+    if (torch_npu::utils::is_npu(src)) {
       EXEC_NPU_CMD(aclnnInplaceCopy, self, src);
     } else {
       copy_h2d_baseformat_opapi(self, src, non_blocking);
     }
   } else {
-    if (at_npu::key::isDeviceTensor(src)) {
+    if (torch_npu::utils::is_npu(src)) {
       copy_d2h_baseformat_opapi(self, src, non_blocking);
     }
   }

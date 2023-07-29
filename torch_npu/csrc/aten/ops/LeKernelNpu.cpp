@@ -91,9 +91,9 @@ at::Tensor NPUNativeFunctions::le(const at::Tensor& self, const at::Tensor& othe
   } else {
     TORCH_CHECK(self.device() == other.device(),
         "Expected all tensors to be on the same device, but found at least two devices, ",
-        (self.device().type() == at_npu::key::NativeDeviceType ? "npu" : "cpu"),
+        (self.device().type() == torch_npu::utils::get_npu_device_type() ? "npu" : "cpu"),
         " and ",
-        (other.device().type() == at_npu::key::NativeDeviceType ? "npu! " : "cpu! "));
+        (other.device().type() == torch_npu::utils::get_npu_device_type() ? "npu! " : "cpu! "));
     at::Tensor format_cast_of_self = OpPreparation::CastBackToOriFormat(self);
     at::Tensor format_cast_of_other = OpPreparation::CastBackToOriFormat(other);
 
@@ -130,9 +130,9 @@ at::Tensor& NPUNativeFunctions::le_(at::Tensor& self, const at::Tensor& other) {
   } else {
     TORCH_CHECK(self.device() == other.device(),
         "Expected all tensors to be on the same device, but found at least two devices, ",
-        (self.device().type() == at_npu::key::NativeDeviceType ? "npu" : "cpu"),
+        (self.device().type() == torch_npu::utils::get_npu_device_type() ? "npu" : "cpu"),
         " and ",
-        (other.device().type() == at_npu::key::NativeDeviceType ? "npu! " : "cpu! "));
+        (other.device().type() == torch_npu::utils::get_npu_device_type() ? "npu! " : "cpu! "));
     OpPreparation::CastBackToOriFormat(self);
     at::Tensor ori_other = OpPreparation::CastBackToOriFormat(other);
     OpPreparation::CheckMemory({self, ori_other}, {self});

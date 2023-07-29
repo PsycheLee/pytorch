@@ -14,6 +14,7 @@
 // limitations under the License.
 
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/core/npu/DeviceUtils.h"
 #include "torch_npu/csrc/core/OverflowUtils.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 
@@ -30,7 +31,7 @@ void OverflowUtil::EnableOverflowNpu() {
 }
 
 bool OverflowUtil::CheckOverflowNpu() {
-  auto options = at::TensorOptions(at_npu::key::NativeDeviceType).dtype(at::kFloat);
+  auto options = at::TensorOptions(torch_npu::utils::get_npu_device_type()).dtype(at::kFloat);
   at::Tensor tmp = at::empty({8}, options);
   auto floatStatus = at_npu::native::NPUNativeFunctions::npu_alloc_float_status(tmp);
   auto result = at_npu::native::NPUNativeFunctions::npu_get_float_status(floatStatus);
@@ -41,7 +42,7 @@ bool OverflowUtil::CheckOverflowNpu() {
 }
 
 void OverflowUtil::ClearOverflowNpu() {
-  auto options = at::TensorOptions(at_npu::key::NativeDeviceType).dtype(at::kFloat);
+  auto options = at::TensorOptions(torch_npu::utils::get_npu_device_type()).dtype(at::kFloat);
   at::Tensor tmp = at::empty({8}, options);
   auto floatStatus = at_npu::native::NPUNativeFunctions::npu_alloc_float_status(tmp);
   auto result = at_npu::native::NPUNativeFunctions::npu_clear_float_status(floatStatus);

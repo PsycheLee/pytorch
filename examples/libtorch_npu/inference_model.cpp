@@ -33,7 +33,7 @@ int main(int argc, char*argv[]) {
     std::string pt_model_path = argv[1];
 
     // init device
-    auto device = at::Device(at_npu::key::NativeDeviceType);
+    auto device = at::Device(torch_npu::utils::get_npu_device_type());
     torch_npu::init_npu(device);
 
     auto input_tensor = torch::rand({2, 3, 4, 4}).to(device);

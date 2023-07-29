@@ -607,7 +607,7 @@ at::native::ConvBackend select_conv_backend(
     TORCH_CHECK(false, "Only zero batch or zero channel inputs are supported, but got input shape: ", input.sizes());
   }
 
-  if (input.device().type() == at_npu::key::NativeDeviceType) {
+  if (input.device().type() == torch_npu::utils::get_npu_device_type()) {
     // backends without support for groups
     if (params.transposed) {
       if (input.ndimension() == 4) {

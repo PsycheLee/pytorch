@@ -32,7 +32,7 @@ at::Tensor& NPUNativeOpApiFunctions::fill_(at::Tensor& self, const at::Scalar& v
 at::Tensor& NPUNativeOpApiFunctions::fill_(at::Tensor& self, const at::Tensor& other) {
   DO_COMPATIBILITY(aclnnInplaceFillScalar, NPUNativeFunctions::fill_(self, other));
   DO_COMPATIBILITY(aclnnInplaceFillTensor, NPUNativeFunctions::fill_(self, other));
-  if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
+  if (other.dim() == 0 && !torch_npu::utils::is_npu(other)) {
     const at::Scalar other_value = other.item();
     EXEC_NPU_CMD(aclnnInplaceFillScalar, self, other_value);
   } else {

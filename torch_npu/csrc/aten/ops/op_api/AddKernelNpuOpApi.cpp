@@ -36,7 +36,7 @@ inline void alpha_check_npu(const at::ScalarType dtype, at::Scalar alpha) {
 static at::Tensor& add_out_npu_nocheck(const at::Tensor& self, const at::Tensor& other, const at::Scalar& alpha,
                                        at::Tensor& result) {
   // executing the NPU operator
-  if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
+  if (other.dim() == 0 && !torch_npu::utils::is_npu(other)) {
     c10::Scalar others = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
     EXEC_NPU_CMD(aclnnAdds, self, others, alpha, result);
   } else {
@@ -47,7 +47,7 @@ static at::Tensor& add_out_npu_nocheck(const at::Tensor& self, const at::Tensor&
 
 static at::Tensor& inplace_add_out_npu_no_check(at::Tensor& self, const at::Tensor& other, const at::Scalar& alpha) {
   // check if other scalar tensor
-  if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
+  if (other.dim() == 0 && !torch_npu::utils::is_npu(other)) {
     c10::Scalar other_scalar = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
     EXEC_NPU_CMD(aclnnInplaceAdds, self, other_scalar, alpha);
   } else {

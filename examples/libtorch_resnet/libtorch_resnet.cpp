@@ -34,7 +34,7 @@ int main(int argc, const char* argv[]) {
   std::cout << "module: " << argv[1] << std::endl;
 
   // init npu
-  auto device = at::Device(at_npu::key::NativeDeviceType);
+  auto device = at::Device(torch_npu::utils::get_npu_device_type());
   torch_npu::init_npu(device);
 
   // load model

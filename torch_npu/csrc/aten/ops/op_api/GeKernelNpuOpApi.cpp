@@ -61,14 +61,14 @@ at::Tensor& NPUNativeOpApiFunctions::ge_out(const at::Tensor& self, const at::Te
 
 at::Tensor NPUNativeOpApiFunctions::ge(const at::Tensor& self, const at::Tensor& other) {
   DO_COMPATIBILITY(aclnnGeTensor, NPUNativeFunctions::ge(self, other));
-  if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
+  if (other.dim() == 0 && !torch_npu::utils::is_npu(other)) {
     DO_COMPATIBILITY(aclnnGeScalar, NPUNativeFunctions::ge(self, other));
     auto options = at::TensorOptions().device(self.device());
     at::Tensor result = NPUNativeFunctions::empty(self.sizes(), at::kBool, options.layout_opt(), options.device_opt());
     const at::Scalar tmpItem = other.item();
     EXEC_NPU_CMD(aclnnGeScalar, self, tmpItem, result);
     return result;
-  } else if (self.dim() == 0 && !at_npu::key::isDeviceTensor(self)) {
+  } else if (self.dim() == 0 && !torch_npu::utils::is_npu(self)) {
     DO_COMPATIBILITY(aclnnLessScalar, NPUNativeFunctions::ge(self, other));
     auto options = at::TensorOptions().device(other.device());
     at::Tensor result = NPUNativeFunctions::empty(other.sizes(), at::kBool, options.layout_opt(), options.device_opt());

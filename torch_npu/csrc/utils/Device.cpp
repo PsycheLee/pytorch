@@ -50,7 +50,7 @@ PyObject *TNPDevice_New(const at::Device& device)
 PyObject *TNPDevice_repr(TNPDevice *self)
 {
   std::ostringstream oss;
-  if (self->device.type() == at_npu::key::NativeDeviceType) {
+  if (self->device.type() == torch_npu::utils::get_npu_device_type()) {
     oss << "device(type=\'" << at_npu::key::npu_device_str << "\'";
   } else {
     oss << "device(type=\'" << self->device.type() << "\'";
@@ -119,7 +119,7 @@ PyObject *TNPDevice_type(TNPDevice *self, PyObject *noargs)
 {
   HANDLE_TH_ERRORS
   std::ostringstream oss;
-  if (self->device.type() == at_npu::key::NativeDeviceType) {
+  if (self->device.type() == torch_npu::utils::get_npu_device_type()) {
     oss << at_npu::key::npu_device_str;
   } else {
     oss << self->device.type();
@@ -194,7 +194,7 @@ PyObject *TNPDevice_reduce(PyObject *_self, PyObject *noargs)
 
   THPObjectPtr args;
   std::ostringstream oss;
-  if (self->device.type() == at_npu::key::NativeDeviceType) {
+  if (self->device.type() == torch_npu::utils::get_npu_device_type()) {
     oss << at_npu::key::npu_device_str;
   } else {
     oss << self->device.type();
