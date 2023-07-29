@@ -1,16 +1,6 @@
 backend: NPU
 cpp_namespace: at_npu::native
 supported:
- - linalg_norm
- - linalg_norm.ord_str
- - linalg_norm.out
- - linalg_norm.ord_str_out
- - linalg_vector_norm
- - linalg_vector_norm.out
- - linalg_matrix_norm
- - linalg_matrix_norm.out
- - linalg_matrix_norm.str_ord
- - linalg_matrix_norm.str_ord_out
  - func: __and__.Scalar
    wrap_impl: __and__
  - func: __and__.Tensor
@@ -1160,6 +1150,26 @@ supported:
    wrap_impl: norm_out
  - func: norm.out
    wrap_impl: norm_out
+ - func: linalg_norm
+   wrap_impl: linalg_norm
+ - func: linalg_norm.ord_str
+   wrap_impl: linalg_norm
+ - func: linalg_norm.out
+   wrap_impl: linalg_norm_out
+ - func: linalg_norm.ord_str_out
+   wrap_impl: linalg_norm_out
+ - func: linalg_vector_norm
+   wrap_impl: linalg_vector_norm
+ - func: linalg_vector_norm.out
+   wrap_impl: linalg_vector_norm_out
+ - func: linalg_matrix_norm
+   wrap_impl: linalg_matrix_norm
+ - func: linalg_matrix_norm.str_ord
+   wrap_impl: linalg_matrix_norm
+ - func: linalg_matrix_norm.out
+   wrap_impl: linalg_matrix_norm_out
+ - func: linalg_matrix_norm.str_ord_out
+   wrap_impl: linalg_matrix_norm_out
  - func: normal.Tensor_Tensor
    wrap_impl: normal
  - func: normal.Tensor_Tensor_out
