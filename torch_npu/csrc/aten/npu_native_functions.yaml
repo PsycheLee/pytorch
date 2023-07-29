@@ -1108,9 +1108,9 @@ supported:
  - func: reflection_pad1d.out
    op_api: True
  - func: reflection_pad1d_backward
-   op_api: False
+   op_api: True
  - func: reflection_pad1d_backward.grad_input
-   op_api: False
+   op_api: True
  - func: reflection_pad2d
    op_api: True
  - func: reflection_pad2d.out
@@ -1150,17 +1150,17 @@ supported:
  - func: repeat_interleave.self_int
    op_api: True
  - func: replication_pad1d
-   op_api: False
+   op_api: True
  - func: replication_pad1d.out
-   op_api: False
+   op_api: True
  - func: replication_pad1d_backward
-   op_api: False
+   op_api: True
  - func: replication_pad1d_backward.grad_input
-   op_api: False
+   op_api: True
  - func: replication_pad2d
-   op_api: False
+   op_api: True
  - func: replication_pad2d.out
-   op_api: False
+   op_api: True
  - func: replication_pad2d_backward
    op_api: True
  - func: replication_pad2d_backward.grad_input
