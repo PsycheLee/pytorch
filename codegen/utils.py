@@ -91,6 +91,8 @@ def filt_npu_autograd_functions(path, custom_path, derivatives_path) -> set:
             func_name = name + suffix
             if func_name in custom_autograd:
                 npu_autograd_functions.add(func_name)
+    npu_autograd_functions.add('selu')
+    npu_autograd_functions.add('selu_')
 
     return npu_autograd_functions
 
