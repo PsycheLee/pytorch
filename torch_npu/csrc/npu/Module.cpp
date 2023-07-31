@@ -784,6 +784,24 @@ PyObject* THNPModule_npu_datadump_disable(PyObject* self, PyObject* noargs) {
   END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_getHF32_wrap(PyObject* self, PyObject* hf32_type) {
+  HANDLE_TH_ERRORS
+  THPUtils_assert(THPUtils_checkString(hf32_type), "invalid argument to hf32_type,hf32_type must string!");
+  std::string hf32_type_str = THPUtils_unpackString(hf32_type);
+  auto option_key = c10_npu::option::GetOption(hf32_type_str);
+  // conv_hf32 default enable、matmul_hf32 default disable
+  std::string option_value = hf32_type_str == "ALLOW_MATMUL_HF32" ? "disable" : "enable";
+  if (option_key.has_value()) {
+    option_value = option_key.value() == "" ? option_value : option_key.value();
+  }
+  if (option_value == "enable") {
+    Py_RETURN_TRUE;
+  } else {
+    Py_RETURN_FALSE;
+  }
+  END_HANDLE_TH_ERRORS
+}
+
 static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
     {"_npu_set_run_yet_variable_to_false", (PyCFunction)THNPModule_set_run_yet_variable_to_false_wrap, METH_NOARGS, nullptr},
@@ -827,6 +845,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_clear_overflow_npu", (PyCFunction)THNPModule_clear_overflow_npu, METH_NOARGS, nullptr},
     {"_npu_datadump_enable", (PyCFunction)THNPModule_npu_datadump_enable, METH_VARARGS, nullptr},
     {"_npu_datadump_disable", (PyCFunction)THNPModule_npu_datadump_disable, METH_NOARGS, nullptr},
+    {"_npu_getHF32", (PyCFunction)THNPModule_getHF32_wrap, METH_O, nullptr},
     {nullptr}};
 
 PyMethodDef* THNPModule_get_methods() {
