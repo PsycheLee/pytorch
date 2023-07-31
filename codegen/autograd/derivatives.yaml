@@ -36,3 +36,6 @@
 
 - name: selu(Tensor self) -> Tensor
   self: selu_backward(grad, result)
+
+- name: selu_(Tensor(a!) self) -> Tensor(a!)
+  self: selu_backward(grad, result)
