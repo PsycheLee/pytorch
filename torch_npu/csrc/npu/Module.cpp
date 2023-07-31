@@ -735,15 +735,20 @@ PyObject* THNPModule_npu_datadump_disable(PyObject* self, PyObject* noargs) {
   END_HANDLE_TH_ERRORS
 }
 
-PyObject* THNPModule_getHF32_wrap(PyObject* self, PyObject* hf32Type) {
+PyObject* THNPModule_getHF32_wrap(PyObject* self, PyObject* hf32_type) {
   HANDLE_TH_ERRORS
-  THPUtils_assert(THPUtils_checkString(arghf32Type), "invalid argument to hf32Type,hf32Type must string");
-  std::string hf32TypeName = (int) THPUtils_unpackString(arghf32Type);
-  auto option_value = c10_npu::option::GetOption(hf32TypeName);
-  if (option_value.has_value() && (option_value.value() == "disable")) {
-    Py_RETURN_FALSE;
-  } else {
+  THPUtils_assert(THPUtils_checkString(hf32_type), "invalid argument to hf32Type,hf32Type must string!");
+  std::string hf32_type_str = THPUtils_unpackString(hf32_type);
+  auto option_key = c10_npu::option::GetOption(hf32_type_str);
+  std::string option_value = option_key.value();
+  // conv_hf32 default enable、matmul_hf32 default disable
+  if (!option_key.has_value()) {
+    option_value = hf32_name == "ALLOW_MATMUL_HF32" ? "disable" : "enable";
+  }
+  if (option_value.value() == "enable") {
     Py_RETURN_TRUE;
+  } else {
+    Py_RETURN_FALSE;
   }
   END_HANDLE_TH_ERRORS
 }

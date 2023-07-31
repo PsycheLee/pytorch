@@ -71,8 +71,8 @@ def sdp_kernel(enable_flash: bool = True, enable_math: bool = True, enable_mem_e
 
 
 def preferred_linalg_library(backend: Union[None, str, torch._C._LinalgBackend] = None) -> torch._C._LinalgBackend:
-    """Currently, the sdp is not available and does not support it.
-    By default, it returns None.
+    """Currently, the linalg lib is not available and does not support it.
+    By default, it returns Default type.
     """
     warnings.warn("torch.npu.preferred_linalg_library isn't implemented!")
     return torch._C._LinalgBackend.Default
