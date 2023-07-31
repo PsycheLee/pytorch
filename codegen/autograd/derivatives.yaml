@@ -30,3 +30,9 @@
 
 - name: celu(Tensor self, Scalar alpha=1.0) -> Tensor
   self: celu_backward(grad, alpha, result)
+
+- name: elu(Tensor self, Scalar alpha=1, Scalar scale=1, Scalar input_scale=1) -> Tensor
+  self: elu_backward(grad, alpha, scale, input_scale, result)
+
+- name: selu(Tensor self) -> Tensor
+  self: selu_backward(grad, result)
