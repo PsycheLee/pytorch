@@ -27,3 +27,9 @@
 - name: npu_dropout_with_add_softmax(Tensor self, Tensor x1, Scalar alpha, float prob, int dim) -> (Tensor, Tensor, Tensor)
   output_differentiability: [False, False, True]
   self, x1: npu_dropout_with_add_softmax_backward(grad, result0, result1, alpha, prob, dim)
+
+- name: celu(Tensor self, Scalar alpha=1.0) -> Tensor
+  self: celu_backward(grad, alpha, result)
+
+- name: celu_(Tensor(a!) self, Scalar alpha=1.0) -> Tensor(a!)
+  self: celu_backward(grad, alpha, result)
