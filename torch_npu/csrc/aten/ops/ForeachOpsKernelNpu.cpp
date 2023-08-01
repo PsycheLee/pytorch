@@ -18,93 +18,171 @@
 
 namespace at_npu {
 namespace native {
-#define FOREACH_BINARY_OP_LIST_ALPHA_NPU(OP)                                                                          \
-std::vector<at::Tensor> NPUNativeFunctions::_foreach_##OP(at::TensorList tensors1,                                    \
-    at::TensorList tensors2, const at::Scalar& alpha) {                                                               \
-  return at::native::foreach_tensor_##OP##_list_kernel_slow(tensors1, tensors2, alpha);                               \
-}                                                                                                                     \
-                                                                                                                      \
-void NPUNativeFunctions::_foreach_##OP##_(at::TensorList tensors1, at::TensorList tensors2, const at::Scalar& alpha) {\
-  at::native::foreach_tensor_##OP##_list_kernel_slow_(tensors1, tensors2, alpha);                                     \
+typedef enum {
+    FOREACH_ADD = 0,
+    FOREACH_MUL,
+    FOREACH_DIV,
+    FOREACH_SQRT,
+    FOREACH_ADDCMUL,
+    FOREACH_ADDCDIV
+} FOREACH_OP_TYPE;
+
+bool can_use_fast_route(c10::ArrayRef<at::TensorList> tensorLists,
+                        c10::ArrayRef<at::Scalar> scalarList = {}) {
+  return false;
 }
 
-#define FOREACH_BINARY_OP_SCALAR_NPU(OP)                                                                            \
-void NPUNativeFunctions::_foreach_##OP##_(at::TensorList tensors, const at::Scalar& scalar) {                       \
-  at::native::foreach_tensor_##OP##_scalar_kernel_slow_(tensors, scalar);                                           \
+bool can_use_fast_route(at::TensorList tensors1, at::TensorList tensors2) {
+  return can_use_fast_route({tensors1, tensors2}, {});
+}
+
+void foreach_dispatch_list_op_(c10::ArrayRef<at::TensorList> tensorLists,
+                               c10::ArrayRef<at::Scalar> scalarList = {},
+                               FOREACH_OP_TYPE type = FOREACH_ADD)
+{
+  return;
+}
+
+std::vector<at::Tensor> foreach_dispatch_list_op(c10::ArrayRef<at::TensorList> tensorLists,
+                                              c10::ArrayRef<at::Scalar> scalarList = {},
+                                              FOREACH_OP_TYPE type = FOREACH_ADD)
+{
+  std::vector<at::Tensor> vec_res;
+  return vec_res;
+}
+
+#define FOREACH_BINARY_OP_LIST_ALPHA_NPU(FUNCTION, NAME, OP)                                                          \
+std::vector<at::Tensor> NPUNativeFunctions::_foreach_##NAME(at::TensorList tensors1,                                  \
+    at::TensorList tensors2, const at::Scalar& alpha) {                                                               \
+  if (!can_use_fast_route({tensors1, tensors2}, alpha)) {                                                             \
+    return at::native::foreach_tensor_##NAME##_list_kernel_slow(tensors1, tensors2, alpha);                           \
+  }                                                                                                                   \
+  return FUNCTION({tensors1, tensors2}, alpha, OP);                                                                   \
+}                                                                                                                     \
+                                                                                                                      \
+void NPUNativeFunctions::_foreach_##NAME##_(at::TensorList tensors1,                                                  \
+                                            at::TensorList tensors2, const at::Scalar& alpha) {                       \
+  if (!can_use_fast_route(tensors1, tensors2)) {                                                                      \
+    at::native::foreach_tensor_##NAME##_list_kernel_slow_(tensors1, tensors2, alpha);                                 \
+  }                                                                                                                   \
+  FUNCTION##_({tensors1, tensors2}, alpha, OP);                                                                       \
+}
+
+#define FOREACH_BINARY_OP_SCALAR_NPU(FUNCTION, NAME, OP)                                                            \
+void NPUNativeFunctions::_foreach_##NAME##_(at::TensorList tensors, const at::Scalar& scalar) {                     \
+  if (!can_use_fast_route(tensors, scalar)) {                                                                       \
+    at::native::foreach_tensor_##NAME##_scalar_kernel_slow_(tensors, scalar);                                       \
+  }                                                                                                                 \
+  FUNCTION##_(tensors, scalar, OP);                                                                                 \
 }                                                                                                                   \
                                                                                                                     \
-std::vector<at::Tensor> NPUNativeFunctions::_foreach_##OP(at::TensorList tensors, const at::Scalar& scalar) {       \
-  return at::native::foreach_tensor_##OP##_scalar_kernel_slow(tensors, scalar);                                     \
-}
+std::vector<at::Tensor> NPUNativeFunctions::_foreach_##NAME(at::TensorList tensors, const at::Scalar& scalar) {     \
+  if (!can_use_fast_route(tensors, scalar)) {                                                                       \
+    return at::native::foreach_tensor_##NAME##_scalar_kernel_slow(tensors, scalar);                                 \
+  }                                                                                                                 \
+                                                                                                                    \
+  return FUNCTION(tensors, scalar, OP);                                                                             \
+} 
 
-#define FOREACH_BINARY_OP_SCALARLIST_NPU(OP)                                                                          \
-void NPUNativeFunctions::_foreach_##OP##_(at::TensorList tensors, at::ArrayRef<at::Scalar> scalars) {                 \
-  at::native::foreach_tensor_##OP##_scalarlist_kernel_slow_(tensors, scalars);                                        \
+#define FOREACH_BINARY_OP_SCALARLIST_NPU(FUNCTION, NAME, OP)                                                          \
+void NPUNativeFunctions::_foreach_##NAME##_(at::TensorList tensors, at::ArrayRef<at::Scalar> scalars) {               \
+  if (!can_use_fast_route({tensors}, scalars)) {                                                                      \
+    at::native::foreach_tensor_##NAME##_scalarlist_kernel_slow_(tensors, scalars);                                    \
+  }                                                                                                                   \
+  FUNCTION##_({tensors}, scalars, OP);                                                                                \
 }                                                                                                                     \
                                                                                                                       \
-std::vector<at::Tensor> NPUNativeFunctions::_foreach_##OP(at::TensorList tensors, at::ArrayRef<at::Scalar> scalars) { \
-  return at::native::foreach_tensor_##OP##_scalarlist_kernel_slow(tensors, scalars);                                  \
+std::vector<at::Tensor> NPUNativeFunctions::_foreach_##NAME(at::TensorList tensors,                                   \
+                                                            at::ArrayRef<at::Scalar> scalars) {                       \
+  if (!can_use_fast_route({tensors}, scalars)) {                                                                      \
+    return at::native::foreach_tensor_##NAME##_scalarlist_kernel_slow(tensors, scalars);                              \
+  }                                                                                                                   \
+  return FUNCTION({tensors}, scalars);                                                                                \
 }
 
-#define FOREACH_BINARY_OP_LIST_NPU(OP)                                                                               \
-std::vector<at::Tensor> NPUNativeFunctions::_foreach_##OP(at::TensorList tensors1, at::TensorList tensors2) {        \
-  return at::native::foreach_tensor_##OP##_list_kernel_slow(tensors1, tensors2);                                     \
-}                                                                                                                    \
-                                                                                                                     \
-void NPUNativeFunctions::_foreach_##OP##_(at::TensorList tensors1, at::TensorList tensors2) {                        \
-  at::native::foreach_tensor_##OP##_list_kernel_slow_(tensors1, tensors2);                                           \
+#define FOREACH_BINARY_OP_LIST_NPU(FUNCTION, NAME, OP)                                                                \
+std::vector<at::Tensor> NPUNativeFunctions::_foreach_##NAME(at::TensorList tensors1, at::TensorList tensors2) {       \
+  if (!can_use_fast_route({tensors1, tensors2})) {                                                                    \
+    return at::native::foreach_tensor_##NAME##_list_kernel_slow(tensors1, tensors2);                                  \
+  }                                                                                                                   \
+  return FUNCTION({tensors1, tensors2}, {}, OP);                                                                      \
+}                                                                                                                     \
+                                                                                                                      \
+void NPUNativeFunctions::_foreach_##NAME##_(at::TensorList tensors1, at::TensorList tensors2) {                       \
+  if (!can_use_fast_route({tensors1, tensors2})) {                                                                    \
+    at::native::foreach_tensor_##NAME##_list_kernel_slow_(tensors1, tensors2);                                        \
+  }                                                                                                                   \
+  FUNCTION##_({tensors1, tensors2}, {}, OP);                                                                          \
 }
 
-#define FOREACH_UNARY_OP_NPU(OP)                                               \
-std::vector<at::Tensor> NPUNativeFunctions::_foreach_##OP(at::TensorList tensors) {       \
-  return at::native::foreach_tensor_##OP##_slow(tensors);                                 \
-}                                                                                         \
-                                                                                          \
-void NPUNativeFunctions::_foreach_##OP##_(at::TensorList tensors) {                       \
-  at::native::foreach_tensor_##OP##_slow_(tensors);                                       \
+#define FOREACH_UNARY_OP_NPU(FUNCTION, NAME, OP)                                                                      \
+std::vector<at::Tensor> NPUNativeFunctions::_foreach_##NAME(at::TensorList tensors) {                                 \
+  if (!can_use_fast_route(tensors)) {                                                                                 \
+    return at::native::foreach_tensor_##NAME##_slow(tensors);                                                         \
+  }                                                                                                                   \
+  return FUNCTION(tensors, {}, OP);                                                                                   \
+}                                                                                                                     \
+                                                                                                                      \
+void NPUNativeFunctions::_foreach_##NAME##_(at::TensorList tensors) {                                                 \
+  if (!can_use_fast_route(tensors)) {                                                                                 \
+    at::native::foreach_tensor_##NAME##_slow_(tensors);                                                               \
+  }                                                                                                                   \
+  FUNCTION##_(tensors, {}, OP);                                                                                       \
 }
 
-#define FOREACH_POINTWISE_OP_SCALAR_NPU(OP)                                                                           \
-std::vector<at::Tensor> NPUNativeFunctions::_foreach_##OP(at::TensorList input, at::TensorList tensors1,              \
+#define FOREACH_POINTWISE_OP_SCALAR_NPU(FUNCTION, NAME, OP)                                                           \
+std::vector<at::Tensor> NPUNativeFunctions::_foreach_##NAME(at::TensorList input, at::TensorList tensors1,            \
     at::TensorList tensors2, const at::Scalar& scalar) {                                                              \
-  return at::native::foreach_tensor_##OP##_scalar_slow(input, tensors1, tensors2, scalar);                            \
+  if (!can_use_fast_route({input, tensors1, tensors2}, scalar)) {                                                     \
+    return at::native::foreach_tensor_##NAME##_scalar_slow(input, tensors1, tensors2, scalar);                        \
+  }                                                                                                                   \
+  return FUNCTION({input, tensors1, tensors2}, scalar, OP);                                                           \
 }                                                                                                                     \
                                                                                                                       \
-void NPUNativeFunctions::_foreach_##OP##_(at::TensorList input, at::TensorList tensors1,                              \
+void NPUNativeFunctions::_foreach_##NAME##_(at::TensorList input, at::TensorList tensors1,                            \
     at::TensorList tensors2, const at::Scalar& scalar) {                                                              \
-  at::native::foreach_tensor_##OP##_scalar_slow_(input, tensors1, tensors2, scalar);                                  \
+  if (!can_use_fast_route({input, tensors1, tensors2}, scalar)) {                                                     \
+    at::native::foreach_tensor_##NAME##_scalar_slow_(input, tensors1, tensors2, scalar);                              \
+  }                                                                                                                   \
+  FUNCTION##_({input, tensors1, tensors2}, scalar, OP);                                                               \
 }
 
-#define FOREACH_POINTWISE_OP_SCALARLIST_NPU(OP)                                                                       \
-std::vector<at::Tensor> NPUNativeFunctions::_foreach_##OP(at::TensorList input, at::TensorList tensors1,              \
+#define FOREACH_POINTWISE_OP_SCALARLIST_NPU(FUNCTION, NAME, OP)                                                       \
+std::vector<at::Tensor> NPUNativeFunctions::_foreach_##NAME(at::TensorList input, at::TensorList tensors1,            \
     at::TensorList tensors2, at::ArrayRef<at::Scalar> scalars) {                                                      \
-  return at::native::foreach_tensor_##OP##_scalarlist_slow(input, tensors1, tensors2, scalars);                       \
+  if (!can_use_fast_route({input, tensors1, tensors2}, scalars)) {                                                    \
+    return at::native::foreach_tensor_##NAME##_scalarlist_slow(input, tensors1, tensors2, scalars);                   \
+  }                                                                                                                   \
+  return FUNCTION({input, tensors1, tensors2}, scalars, OP);                                                          \
 }                                                                                                                     \
                                                                                                                       \
-void NPUNativeFunctions::_foreach_##OP##_(at::TensorList input, at::TensorList tensors1,                              \
+void NPUNativeFunctions::_foreach_##NAME##_(at::TensorList input, at::TensorList tensors1,                            \
     at::TensorList tensors2, at::ArrayRef<at::Scalar> scalars) {                                                      \
-  at::native::foreach_tensor_##OP##_scalarlist_slow_(input, tensors1, tensors2, scalars);                             \
+  if (!can_use_fast_route({input, tensors1, tensors2}, scalars)) {                                                    \
+    at::native::foreach_tensor_##NAME##_scalarlist_slow_(input, tensors1, tensors2, scalars);                         \
+  }                                                                                                                   \
+  FUNCTION##_({input, tensors1, tensors2}, scalars, OP);                                                              \
 }
 
-FOREACH_BINARY_OP_LIST_ALPHA_NPU(add);
+FOREACH_BINARY_OP_LIST_ALPHA_NPU(foreach_dispatch_list_op, add, FOREACH_ADD);
 
-FOREACH_BINARY_OP_SCALAR_NPU(add);
-FOREACH_BINARY_OP_SCALAR_NPU(div);
-FOREACH_BINARY_OP_SCALAR_NPU(mul);
+FOREACH_BINARY_OP_SCALAR_NPU(foreach_dispatch_list_op, add, FOREACH_ADD);
+FOREACH_BINARY_OP_SCALAR_NPU(foreach_dispatch_list_op, div, FOREACH_DIV);
+FOREACH_BINARY_OP_SCALAR_NPU(foreach_dispatch_list_op, mul, FOREACH_MUL);
 
-FOREACH_BINARY_OP_SCALARLIST_NPU(add);
-FOREACH_BINARY_OP_SCALARLIST_NPU(mul);
-FOREACH_BINARY_OP_SCALARLIST_NPU(div);
+FOREACH_BINARY_OP_SCALARLIST_NPU(foreach_dispatch_list_op, add, FOREACH_ADD);
+FOREACH_BINARY_OP_SCALARLIST_NPU(foreach_dispatch_list_op, mul, FOREACH_MUL);
+FOREACH_BINARY_OP_SCALARLIST_NPU(foreach_dispatch_list_op, div, FOREACH_DIV);
 
-FOREACH_BINARY_OP_LIST_NPU(mul);
-FOREACH_BINARY_OP_LIST_NPU(div);
+FOREACH_BINARY_OP_LIST_NPU(foreach_dispatch_list_op, mul, FOREACH_MUL);
+FOREACH_BINARY_OP_LIST_NPU(foreach_dispatch_list_op, div, FOREACH_DIV);
 
-FOREACH_UNARY_OP_NPU(sqrt);
+FOREACH_UNARY_OP_NPU(foreach_dispatch_list_op, sqrt, FOREACH_SQRT);
 
-FOREACH_POINTWISE_OP_SCALAR_NPU(addcdiv);
-FOREACH_POINTWISE_OP_SCALAR_NPU(addcmul);
+FOREACH_POINTWISE_OP_SCALAR_NPU(foreach_dispatch_list_op, addcdiv, FOREACH_ADDCDIV);
+FOREACH_POINTWISE_OP_SCALAR_NPU(foreach_dispatch_list_op, addcmul, FOREACH_ADDCMUL);
 
-FOREACH_POINTWISE_OP_SCALARLIST_NPU(addcdiv);
-FOREACH_POINTWISE_OP_SCALARLIST_NPU(addcmul);
+FOREACH_POINTWISE_OP_SCALARLIST_NPU(foreach_dispatch_list_op, addcdiv, FOREACH_ADDCDIV);
+FOREACH_POINTWISE_OP_SCALARLIST_NPU(foreach_dispatch_list_op, addcmul, FOREACH_ADDCMUL);
 } // namespace at_npu
 } // namespace at_npu
