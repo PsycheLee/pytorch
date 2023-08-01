@@ -137,19 +137,18 @@ at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
   at::Tensor output;
   if (mat1.dim() == 2 && mat2.dim() > 2) {
     output = OpPreparation::ApplyTensorWithoutFormat(grad_sizes, mat1.options());
-    c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat2.size(-2),
-                                                 mat2.size(-1)};
-    mat2 = mat2.view(new_size1).select(0, 0).transpose(-2, -1);
-    c10::SmallVector<int64_t, SIZE> new_size2 = {-1, grad.size(-2),
-                                                 grad.size(-1)};
-    grad = grad.view(new_size2).select(0, 0);
 
+    // slice according grad_mat1
+    c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat2.size(-2),  mat2.size(-1)};
+    mat2 = mat2.view(new_size1).select(0, 0);
+    c10::SmallVector<int64_t, SIZE> new_size2 = {-1, grad.size(-2),  grad.size(-1)};
+    grad = grad.view(new_size2).select(0, 0);
   } else {
-    mat2 = mat2.transpose(-2, -1);
     auto expend_sizes = get_output_size(grad, mat2);
     output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, mat1.options());
   }
 
+  mat2 = mat2.transpose(-2, -1);
   matmul_caculate_npu(output, grad, mat2);
   return output;
 }
@@ -167,20 +166,20 @@ at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
   at::Tensor output;
   if (mat2.dim() == 2 && mat1.dim() > 2) {
     output = OpPreparation::ApplyTensorWithoutFormat(grad_sizes, mat1.options());
-    c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat1.size(-2),
-                                                 mat1.size(-1)};
-    mat1 = mat1.view(new_size1).select(0, 0).transpose(-2, -1);
-    c10::SmallVector<int64_t, SIZE> new_size2 = {-1, grad.size(-2),
-                                                 grad.size(-1)};
+
+    // slice accroding mat2 to avoid oom, such as [2048, 4, 3072], [3072, 61440]
+    c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat1.size(-2), mat1.size(-1)};
+    mat1 = mat1.view(new_size1).select(0, 0);
+    c10::SmallVector<int64_t, SIZE> new_size2 = {-1, grad.size(-2), grad.size(-1)};
     grad = grad.view(new_size2).select(0, 0);
 
   }
   else {
-    mat1 = mat1.transpose(-2, -1);
     auto expend_sizes = get_output_size(mat1, grad);
     output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, mat2.options());
   }
 
+  mat1 = mat1.transpose(-2, -1);
   matmul_caculate_npu(output, mat1, grad);
   return output;
 }
