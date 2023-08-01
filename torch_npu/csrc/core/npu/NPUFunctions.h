@@ -42,4 +42,20 @@ inline c10::DeviceIndex current_device() {
 inline void set_device(c10::DeviceIndex device) {
 }
 
+inline bool canDeviceAccessPeer(c10::DeviceIndex deviceId, c10::DeviceIndex peerDeviceId) {
+  int32_t canAccessPeer = 0;
+  c10::DeviceIndex num_npus = c10_npu::device_count();
+  if (deviceId == -1) {
+    deviceId = c10_npu::current_device();
+  }
+  TORCH_CHECK(deviceId >= 0 && deviceId < num_npus);
+  TORCH_CHECK(peerDeviceId >= 0 && peerDeviceId < num_npus);
+  // To maintain consistency with cuda, returns false when deviceid and peerdeviceid are equal.
+  if (deviceId == peerDeviceId) {
+    return false;
+  }
+  NPU_CHECK_ERROR(aclrtDeviceCanAccessPeer(&canAccessPeer, deviceId, peerDeviceId));
+  return canAccessPeer != 0;
+}
+
 } // namespace c10_npu
