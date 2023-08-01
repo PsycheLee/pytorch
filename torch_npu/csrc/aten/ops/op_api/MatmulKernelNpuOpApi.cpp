@@ -124,19 +124,23 @@ static at::Tensor matmul_forward_npu(const at::Tensor &self,
   return out;
 }
 
-at::Tensor select_aligned_batch(const at::Tensor &select,
+at::Tensor select_aligned_batch(const at::Tensor &align,
                                 const at::Tensor &fullsize) {
 
-  auto select_dim = select.dim();
+  auto align_dim = align.dim();
   auto fullsize_dim = fullsize.dim();
   cout << "wwwww "
-       << "select_aligned_batch select_dim: " << select_dim
+       << "select_aligned_batch align_dim: " << align_dim
        << " fullsize_dim: " << fullsize_dim << endl;
 
   at::Tensor selected = fullsize;
-  if (fullsize_dim > select_dim) {
+  return selected;
+  // while(selected.dim()>2 && selected.size(0)==1){
+  //   selected=selected.squeeze(0);
+  // }
+  if (fullsize_dim > align_dim) {
     std::vector<int64_t> slelect_shape(fullsize.sizes().begin() + fullsize_dim -
-                                           select_dim,
+                                           align_dim,
                                        fullsize.sizes().end());
     slelect_shape.insert(slelect_shape.begin(), -1);
     for (int i = 0; i < slelect_shape.size(); i++) {
@@ -155,39 +159,45 @@ at::Tensor select_aligned_batch(const at::Tensor &select,
 at::Tensor bmm_mat1_backward_npu(const at::Tensor mat1, const at::Tensor mat2,
                                  const at::Tensor grad) {
   /*mat1_grad = grad * mat2^T*/
-  cout << "wwwww "
-       << "backward_1 " << endl;
+  cout << "wwwww " << "backward_1 " << endl;
   auto mat1_grad = OpPreparation::ApplyTensorWithoutFormat(mat1);
   auto grad_select = select_aligned_batch(mat1_grad, grad);
   auto mat2_select = select_aligned_batch(mat1_grad, mat2);
 
-  cout << "wwwww matmul_mat1_backward_npu "
-       << " mat2.sizes(): " << mat2.sizes()
-       << " mat2_select.sizes(): " << mat2_select.sizes()
-       << " grad.sizes(): " << grad.sizes()
-       << " grad_select.sizes(): " << grad_select.sizes() << endl;
-  matmul_implement_npu(mat1_grad, grad_select, mat2_select.transpose(-2, -1));
+  // cout << "wwwww matmul_mat1_backward_npu "
+  //      << " mat2.sizes(): " << mat2.sizes()
+  //      << " mat2_select.sizes(): " << mat2_select.sizes()
+  //      << " grad.sizes(): " << grad.sizes()
+  //      << " grad_select.sizes(): " << grad_select.sizes() << endl;
 
-  return mat1_grad;
+  auto output_size = get_npu_output_size(tensor1, mat1_select.transpose(-2, -1), grad_select);
+  auto output=OpPreparation::ApplyTensorWithoutFormat(output_size, mat2.options());
+  matmul_implement_npu(output, grad_select, mat2_select.transpose(-2, -1));
+
+  return output;
+ // return mat1_grad;
 }
 
 at::Tensor bmm_mat2_backward_npu(const at::Tensor mat1, const at::Tensor mat2,
                                  const at::Tensor grad) {
   /*mat2_grad = mat1^T * grad*/
-  cout << "wwwww "
-       << "backward_2" << endl;
+  cout << "wwwww " << "backward_2" << endl;
   auto mat2_grad = OpPreparation::ApplyTensorWithoutFormat(mat2);
   auto grad_select = select_aligned_batch(mat2_grad, grad);
   auto mat1_select = select_aligned_batch(mat2_grad, mat1);
 
-  cout << "wwwww matmul_mat2_backward_npu "
-       << " mat1.sizes(): " << mat1.sizes()
-       << " mat1_select.sizes(): " << mat1_select.sizes()
-       << " grad.sizes(): " << grad.sizes()
-       << " grad_select.sizes(): " << grad_select.sizes() << endl;
+  // cout << "wwwww matmul_mat2_backward_npu "
+  //      << " mat1.sizes(): " << mat1.sizes()
+  //      << " mat1_select.sizes(): " << mat1_select.sizes()
+  //      << " grad.sizes(): " << grad.sizes()
+  //      << " grad_select.sizes(): " << grad_select.sizes() << endl;
 
-  matmul_implement_npu(mat2_grad, mat1_select.transpose(-2, -1), grad_select);
-  return mat2_grad;
+  auto output_size = get_npu_output_size(tensor1, mat1_select.transpose(-2, -1), grad_select);
+  auto output=OpPreparation::ApplyTensorWithoutFormat(output_size, mat1.options());
+  matmul_implement_npu(output, mat1_select.transpose(-2, -1), grad_select);
+
+  return output;
+  //return mat2_grad;
 }
 
 /*mat1_grad = grad * mat2^T*/
@@ -210,13 +220,13 @@ matmul_backward_npu(const at::Tensor &grad, const at::Tensor &self,
   // unsqueese mat1
   if (self.dim() == 1) {
     mat1 = self.unsqueeze(0);
-    grad_fullsize = grad_fullsize.unsqueeze(-1);
+    grad_fullsize = grad_fullsize.unsqueeze(-2);
   }
 
   // unsqueese mat2
   if (other.dim() == 1) {
     mat2 = other.unsqueeze(-1);
-    grad_fullsize = grad_fullsize.unsqueeze(0);
+    grad_fullsize = grad_fullsize.unsqueeze(-1);
   }
 
   cout << "wwwww "
@@ -227,15 +237,15 @@ matmul_backward_npu(const at::Tensor &grad, const at::Tensor &self,
   auto mat1_grad = bmm_mat1_backward_npu(mat1, mat2, grad_fullsize);
   auto mat2_grad = bmm_mat2_backward_npu(mat1, mat2, grad_fullsize);
 
-  /* 3. view as original shape */
-  auto self_grad = mat1_grad.view(self.sizes());
-  auto other_grad = mat2_grad.view(other.sizes());
+  // /* 3. view as original shape */
+  // auto self_grad = mat1_grad.view(self.sizes());
+  // auto other_grad = mat2_grad.view(other.sizes());
 
-  cout << "wwwww "
-       << " self_grad.sizes(): " << self_grad.sizes()
-       << " other_grad.sizes(): " << other_grad.sizes() << endl;
+  // cout << "wwwww "
+  //      << " self_grad.sizes(): " << self_grad.sizes()
+  //      << " other_grad.sizes(): " << other_grad.sizes() << endl;
 
-  return std::make_tuple(self_grad, other_grad);
+  return std::make_tuple(mat1_grad, mat2_grad);
 }
 
 class NPUMatmulOpApiFunction
