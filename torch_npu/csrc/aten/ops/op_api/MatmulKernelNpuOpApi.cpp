@@ -158,7 +158,7 @@ at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
   /*mat2_grad = mat1^T * grad*/
   at::Tensor mat1 = self;
   at::Tensor mat2 = other;
-  at::Tensor mat2 = grad_fullsize;
+  at::Tensor grad = grad_fullsize;
   cout << "wwwww " << "backward_2" << endl;
 
   at::Tensor output;
