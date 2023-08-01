@@ -160,7 +160,7 @@ at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
                                  const at::Tensor grad) {
   /*mat1_grad = grad * mat2^T*/
   at::Tensor mat1 = self;
-  at::Tensor mat2 = other.transpose(-2, -1);
+  at::Tensor mat2 = other;
   cout << "wwwww " << "backward_1 " << endl;
   //auto mat1_grad = OpPreparation::ApplyTensorWithoutFormat(mat1);
   // auto grad_select = select_aligned_batch(mat1_grad, grad);
@@ -177,6 +177,7 @@ at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
   //   output=OpPreparation::ApplyTensorWithoutFormat(mat1.select(-2,0).unsqueeze(0));
   //   matmul_caculate_npu(output, grad.select(-2,0), mat2.transpose(-2, -1));
   // }else{
+    mat2=mat2.transpose(-2, -1);
     auto output_size = get_output_size(grad, mat2);
     output=OpPreparation::ApplyTensorWithoutFormat(output_size, mat1.options());
     matmul_caculate_npu(output, grad, mat2);
@@ -189,7 +190,7 @@ at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
 at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
                                  const at::Tensor grad) {
   /*mat2_grad = mat1^T * grad*/
-  at::Tensor mat1 = self.transpose(-2, -1);
+  at::Tensor mat1 = self;
   at::Tensor mat2 = other;
   cout << "wwwww " << "backward_2" << endl;
   // auto mat2_grad = OpPreparation::ApplyTensorWithoutFormat(mat2);
@@ -205,8 +206,10 @@ at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
   at::Tensor output;
   if(mat2.dim()==2&&mat1.dim()>2){
     output=OpPreparation::ApplyTensorWithoutFormat(mat2);
-    matmul_caculate_npu(output, mat1.select(-2,0), grad.select(-2,0));
+    mat1=mat1.select(-2,0).transpose(-2, -1);
+    matmul_caculate_npu(output, mat1, grad.select(-2,0));
   }else{
+    mat1 = mat1.transpose(-2, -1);
     auto output_size = get_output_size(mat1, grad);
     output=OpPreparation::ApplyTensorWithoutFormat(output_size, mat2.options());
     matmul_caculate_npu(output, mat1, grad);
