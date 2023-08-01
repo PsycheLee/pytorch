@@ -102,8 +102,13 @@ def parse_native_and_custom_yaml(path: str, custom_path: str) -> ParsedYaml:
                 f_str.write(line)
 
         f_str.seek(0)
-        custom_data = yaml.safe_load(f_str)
-        custom_es = custom_data['custom'] + custom_data['custom_autograd']
+        source_data = yaml.safe_load(f_str)
+        custom_es = source_data['custom'] + source_data['custom_autograd']
+        all_data = []
+        if source_data['supported']:
+            all_data += source_data['supported']
+        if source_data['autograd']:
+            all_data += source_data['autograd']
 
         with open(path, 'r') as f:
             es = yaml.safe_load(f)
@@ -112,11 +117,10 @@ def parse_native_and_custom_yaml(path: str, custom_path: str) -> ParsedYaml:
         bs: Dict[DispatchKey, Dict[OperatorName, BackendMetadata]] = defaultdict(dict)
         for e in es:
             funcs = e.get('func')
-            if custom_data['supported']:
-                for op in custom_data['supported']:
-                    if op['func'] == funcs.split('(')[0]:
-                        op['func'] = funcs
-                        e.update(op)
+            for op in all_data:
+                if op['func'] == funcs.split('(')[0]:
+                    op['func'] = funcs
+                    e.update(op)
             with context(lambda: f'in {path}:\n  {funcs}'):
                 func, m = NativeFunction.from_yaml(e)
                 rs.append(func)
@@ -190,8 +194,9 @@ def parse_backend_yaml(
             supported.append(item['func'][:item['func'].index('(')])
         except ValueError:
             raise Exception(f'Wrong format for function: {item["func"]}')
-        
+
     supported = [op['func'] if isinstance(op, Dict) else op for op in supported]
+    supported_autograd = [op['func'] if isinstance(op, Dict) else op for op in supported_autograd]
 
     custom_autograd = yaml_values.pop('custom_autograd', [])
     assert isinstance(custom_autograd, list), f'expected "autograd" to be a list, but got: {custom_autograd}'
@@ -223,7 +228,7 @@ the behavior of autograd for some operators on your backend. However "Autograd{b
         autograd_idx = create_backend_index(supported_autograd, autograd_key, native_functions_map)
         assert autograd_key not in backend_indices
         backend_indices[autograd_key] = autograd_idx
-    
+
     unsupported_key: Optional[DispatchKey] = None
     if len(unsupported) > 0:
         with context(lambda: f'"Unsupport" is not a valid DispatchKey.'):
@@ -241,7 +246,7 @@ the behavior of autograd for some operators on your backend. However "Autograd{b
 def check_op_on_cpu_kernels(
         expected_to_cpu: List,
         backend_indices: Dict[DispatchKey, BackendIndex]):
-    
+
     op_names: List[OperatorName] = list(backend_indices[DispatchKey.CPU].index.keys())
 
     for op_name in op_names:
@@ -261,6 +266,7 @@ def error_on_missing_kernels(
     assert class_name is not None
 
     actual_backend_kernel_name_counts = Counter()
+    opapi_actual_backend_kernel_name_counts = Counter()
     for cur_dir, _, filenames in os.walk(kernel_def_file_path):
         for filename in filenames:
             if not filename.endswith('.cpp'):
@@ -274,6 +280,8 @@ def error_on_missing_kernels(
 
             kernel_defn_regex = rf'{class_name}::([\w\d]*)\([^\)]*\)\s*{{'
             actual_backend_kernel_name_counts += Counter(re.findall(kernel_defn_regex, backend_defns))
+            opapi_kernel_defn_regex = rf'NPUNativeOpApiFunctions::([\w\d]*)\([^\)]*\)\s*{{'
+            opapi_actual_backend_kernel_name_counts += Counter(re.findall(opapi_kernel_defn_regex, backend_defns))
 
     expected_backend_op_names: List[OperatorName] = \
         list(backend_indices[backend_key].index.keys()) + list(backend_indices[autograd_key].index.keys())
@@ -287,7 +295,11 @@ def error_on_missing_kernels(
     for expected_name, funcs in expected_backend_kernel_name_counts.items():
         expected_overload_count = len(funcs)
         actual_overload_count = actual_backend_kernel_name_counts[expected_name]
-        if expected_overload_count != actual_overload_count:
+        opapi_actual_overload_count = opapi_actual_backend_kernel_name_counts[expected_name]
+        if expected_overload_count not in [
+            actual_overload_count,
+            opapi_actual_overload_count,
+        ]:
             def create_decl(f: NativeFunction) -> str:
                 with native_function_manager(f):
                     return DispatcherSignature.from_schema(f.func).decl()
@@ -391,7 +403,7 @@ static bool isDeviceTensor(const at::Tensor &tensor) {
             ))),
         })
 
-        fm.write_with_template(f'{backend_dispatch_key}NativeOpApiFunctions.h', 
+        fm.write_with_template(f'{backend_dispatch_key}NativeOpApiFunctions.h',
             'DispatchKeyNativeFunctions.h', lambda: {
             'generated_comment': generated_comment,
             'cpp_namespace': cpp_namespace,
@@ -424,6 +436,7 @@ static bool isDeviceTensor(const at::Tensor &tensor) {
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/framework/FormatHelper.h"
 """
             fm.write_with_template(f'Register{dispatch_key}.cpp', 'RegisterDispatchKey.cpp', lambda: {
                 'external_backend_headers': native_func_header,
@@ -462,7 +475,7 @@ static bool isDeviceTensor(const at::Tensor &tensor) {
                     grouped_native_functions
                 )),
             })
-        
+
         dispatch_key = backend_dispatch_key
         native_func_header = f'#include "torch_npu/csrc/aten/NPUNativeFunctions.h"'
         fm.write_with_template(f'RegisterUnsupport{dispatch_key}.cpp', 'RegisterDispatchKey.cpp', lambda: {

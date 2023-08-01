@@ -17,6 +17,7 @@ from ..prof_common_func.constant import Constant
 from ..prof_common_func.file_manager import FileManager
 from ..prof_common_func.global_var import GlobalVar
 from ..prof_common_func.trace_event_manager import TraceEventManager
+from ..level_config import LevelConfig
 from ..prof_parse.cann_file_parser import CANNFileParser
 from ..prof_parse.fwk_file_parser import FwkFileParser
 from ..prof_view.base_view_parser import BaseViewParser
@@ -28,8 +29,24 @@ class TraceViewParser(BaseViewParser):
     def __init__(self, profiler_path: str):
         super().__init__(profiler_path)
 
+    @staticmethod
+    def _prune_trace_by_level(json_data: list) -> list:
+        prune_config = LevelConfig().get_prune_config()
+        if not prune_config or not json_data:
+            return json_data
+        result = []
+        for data in json_data:
+            prune_flag = False
+            for prune_key in prune_config:
+                if data.get("name", "").startswith(prune_key) or data.get("args", {}).get("name", "") == prune_key:
+                    prune_flag = True
+                    continue
+            if not prune_flag:
+                result.append(data)
+        return result
+
     def generate_view(self, output_path: str = None) -> None:
-        trace_data = CANNFileParser(self._profiler_path).get_timeline_all_data()
+        trace_data = self._prune_trace_by_level(CANNFileParser(self._profiler_path).get_timeline_all_data())
         self._add_fwk_trace_data(trace_data)
         GlobalVar.torch_op_tree_node = []
         if output_path:
@@ -40,31 +57,33 @@ class TraceViewParser(BaseViewParser):
     def _add_fwk_trace_data(self, json_data: list):
         if not GlobalVar.torch_op_tree_node:
             return
-        acl_to_npu_dict = CANNFileParser(self._profiler_path).get_acl_to_npu_data()
         pid = GlobalVar.torch_op_tree_node[0].event.pid
         tid_dict = {}
-        fwk_json_data = []
-
+        enqueue_data_list, dequeue_data_list = FwkFileParser(self._profiler_path).get_task_queue_data()
+        fwk_x_event_list = [None] * (
+                len(GlobalVar.torch_op_tree_node) + len(enqueue_data_list) * 2 + len(dequeue_data_list) * 2)
+        fwk_other_event_list = []
+        index = 0
         for torch_op_node in GlobalVar.torch_op_tree_node:
             tid_dict[torch_op_node.event.tid] = False
-            fwk_json_data.append(TraceEventManager.create_x_event(torch_op_node.event, "cpu_op"))
-            if torch_op_node.acl_ts is not None:
-                fwk_json_data.append(
-                    TraceEventManager.create_torch_to_acl_flow_start(torch_op_node.acl_ts, torch_op_node.event))
-                kernel_list = acl_to_npu_dict.get(torch_op_node.acl_ts, [])
-                for kernel in kernel_list:
-                    fwk_json_data.extend(TraceEventManager.create_torch_to_npu_flow(torch_op_node.event, kernel))
+            fwk_x_event_list[index] = TraceEventManager.create_x_event(torch_op_node.event, "cpu_op")
+            index += 1
+            if torch_op_node.kernel_list:
+                for kernel in torch_op_node.kernel_list:
+                    fwk_other_event_list.extend(TraceEventManager.create_torch_to_npu_flow(torch_op_node.event, kernel))
 
-        enqueue_data_list, dequeue_data_list = FwkFileParser(self._profiler_path).get_task_queue_data()
-        for queue_data in enqueue_data_list + dequeue_data_list:
-            tid_dict[queue_data.tid] = queue_data.is_dequeue
-            fwk_json_data.append(TraceEventManager.create_x_event(queue_data, "task_queue"))
-        fwk_json_data.extend(TraceEventManager.create_m_event(pid, tid_dict))
+        for enqueue_data in enqueue_data_list:
+            tid_dict[enqueue_data.tid] = False
+            fwk_x_event_list[index] = TraceEventManager.create_x_event(enqueue_data, "enqueue")
+            index += 1
+            fwk_x_event_list[index] = TraceEventManager.create_task_queue_flow(Constant.FLOW_START_PH, enqueue_data)
+            index += 1
+        for dequeue_data in dequeue_data_list:
+            tid_dict[dequeue_data.tid] = True
+            fwk_x_event_list[index] = TraceEventManager.create_x_event(dequeue_data, "dequeue")
+            index += 1
+            fwk_x_event_list[index] = TraceEventManager.create_task_queue_flow(Constant.FLOW_END_PH, dequeue_data)
+            index += 1
+        fwk_other_event_list.extend(TraceEventManager.create_m_event(pid, tid_dict))
 
-        for data in json_data:
-            if data.get("name", "").lower() in Constant.ACL_OP_EXE_NAME:
-                fwk_json_data.append(
-                    {"ph": "f", "bp": "e", "name": "torch_to_acl", "id": data.get("ts"), "pid": data.get("pid"),
-                     "tid": data.get("tid"), "ts": data.get("ts"), "cat": "async_acl_npu"})
-
-        json_data.extend(fwk_json_data)
+        json_data.extend(fwk_x_event_list + fwk_other_event_list)

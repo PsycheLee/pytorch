@@ -28,6 +28,8 @@ extern "C" {
 #define ACL_CONTINUE_ON_FAILURE 0x00000000u
 #define ACL_STOP_ON_FAILURE     0x00000001u
 
+constexpr int32_t DEVICE_UTILIZATION_NOT_SUPPORT = -1;
+
 typedef enum aclrtRunMode {
     ACL_DEVICE,
     ACL_HOST,
@@ -104,6 +106,16 @@ typedef enum aclrtFloatOverflowMode {
   ACL_RT_OVERFLOW_MODE_INFNAN,
   ACL_RT_OVERFLOW_MODE_UNDEF,
 } aclrtFloatOverflowMode;
+
+typedef struct aclrtUtilizationExtendInfo aclrtUtilizationExtendInfo;
+
+typedef struct aclrtUtilizationInfo {
+  int32_t cubeUtilization;
+  int32_t vectorUtilization;
+  int32_t aicpuUtilization;
+  int32_t memoryUtilization;
+  aclrtUtilizationExtendInfo *utilizationExtend;
+} aclrtUtilizationInfo;
 
 typedef struct tagRtGroupInfo aclrtGroupInfo;
 
@@ -619,6 +631,9 @@ ACL_FUNC_VISIBILITY aclError aclrtMalloc(void **devPtr,
                                          size_t size,
                                          aclrtMemMallocPolicy policy);
 
+ACL_FUNC_VISIBILITY aclError aclrtMallocAlign32(void **devPtr, size_t size,
+                                                aclrtMemMallocPolicy policy);
+
 /**
  * @ingroup AscendCL
  * @brief allocate memory on device with cache
@@ -915,6 +930,22 @@ ACL_FUNC_VISIBILITY aclError aclrtDestroyStream(aclrtStream stream);
 
 /**
  * @ingroup AscendCL
+ * @brief destroy stream instance by force
+ *
+ * @par Function
+ * Can only destroy streams created through the aclrtCreateStream interface
+ *
+ * @param stream [IN]  the stream to destroy
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ *
+ * @see aclrtCreateStream
+ */
+ACL_FUNC_VISIBILITY aclError aclrtDestroyStreamForce(aclrtStream stream);
+
+/**
+ * @ingroup AscendCL
  * @brief block the host until all tasks
  * in the specified stream have completed
  *
@@ -1144,6 +1175,17 @@ ACL_FUNC_VISIBILITY aclError aclrtSetStreamOverflowSwitch(aclrtStream stream, ui
  */
 ACL_FUNC_VISIBILITY aclError aclrtGetStreamOverflowSwitch(aclrtStream stream, uint32_t *flag);
 
+/**
+ * @ingroup AscendCL
+ * @brief Query the comprehensive usage rate of device
+ * @param deviceId [IN] the need query's deviceId
+ * @param utilizationInfo [IN] the need query's device unit switch
+ * @param utilizationInfo [OUT] the usage rate of device
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *utilizationInfo);
 #ifdef __cplusplus
 }
 #endif

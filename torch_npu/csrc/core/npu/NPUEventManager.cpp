@@ -15,6 +15,7 @@
 
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/NPUEventManager.h"
+#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 namespace c10_npu {
 
 NPUEventManager::NPUEventManager() : thread_pool_(std::make_shared<c10::TaskThreadPool>(5)) {};
@@ -58,7 +59,7 @@ aclError NPUEventManager::QueryAndDestroyEvent() {
         break;
       }
     }
-
+    c10_npu::NPUCachingAllocator::NpuAllocatorEraseRecordedEvent(event);
     {
       thread_pool_->run(std::bind(
           &NPUEventManager::run,
@@ -77,7 +78,7 @@ aclError NPUEventManager::LazyDestroy(aclrtEvent npu_event) {
   return ACL_ERROR_NONE;
 }
 
-aclError NPUEventManager::ClearEvent() {
+void NPUEventManager::ClearEvent() {
 
   if (thread_pool_ != nullptr) {
     thread_pool_->waitWorkComplete();
@@ -85,12 +86,14 @@ aclError NPUEventManager::ClearEvent() {
 
   while(!npu_events_.empty()) {
     aclrtEvent event = npu_events_.front();
-    NPU_CHECK_ERROR(aclrtDestroyEvent(event));
-    ASCEND_LOGI("aclrtDestroyEvent is successfully executed, event=%p.", event);
+    auto err = aclrtDestroyEvent(event);
+    if (err != ACL_ERROR_NONE) {
+      NPU_CHECK_WARN(err);
+    } else {
+      ASCEND_LOGI("aclrtDestroyEvent is successfully executed, event=%p.", event);
+    }    
     npu_events_.pop_front();
   }
-
-  return ACL_ERROR_NONE;
 }
 
 } // namespace c10_npu

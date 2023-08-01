@@ -67,6 +67,7 @@ from torch_npu.utils import apply_module_patch, add_tensor_methods, add_torch_fu
     add_fx_methods, add_checkpoint_methods
 from torch_npu.distributed.hccl_dtype_wraper import wrap_dtype_for_hccl
 from torch_npu.npu.amp.autocast_mode import apply_autocast_patch
+from torch_npu.distributed import fsdp_patches
 
 from .version import __version__ as __version__
 
@@ -104,22 +105,26 @@ def cann_package_check():
         # check whether environment variables are correctly configured
         if "ASCEND_OPP_PATH" not in os.environ:
             raise Exception(f"ASCEND_OPP_PATH environment variable is not set. " \
-                            "Please run 'source set_env.sh' in the CANN installation path.")
+                            "Please check whether the opp package has been installed. If exist, please run "\
+                            "'source set_env.sh' in the CANN installation path.")
 
         ascend_opp_path = os.environ["ASCEND_OPP_PATH"]
         if not os.path.exists(ascend_opp_path):
             raise Exception(f"ASCEND_OPP_PATH : {ascend_opp_path} does not exist. " \
-                            "Please run 'source set_env.sh' in the CANN installation path.")
+                            "Please check whether the opp package has been installed. If exist, please run "\
+                            "'source set_env.sh' in the CANN installation path.")
 
         ascend_runtime_path = os.path.join(ascend_home_path, "runtime")
         if not os.path.exists(ascend_runtime_path):
-            raise Exception(f"{ascend_runtime_path} does not exist. " \
-                            "Please run 'source set_env.sh' in the CANN installation path.")
+            raise Exception(f"ASCEND_RUNTIME_PATH : {ascend_runtime_path} does not exist. " \
+                            "Please check whether the runtime package has been installed. If exist, please run "\
+                            "'source set_env.sh' in the CANN installation path.")
 
         ascend_compiler_path = os.path.join(ascend_home_path, "compiler")
         if not os.path.exists(ascend_compiler_path):
-            raise Exception(f"{ascend_compiler_path} does not exist. " \
-                            "Please run 'source set_env.sh' in the CANN installation path.")
+            raise Exception(f"ASCEND_COMPILER_PATH : {ascend_compiler_path} does not exist. " \
+                            "Please check whether the compiler package has been installed. If exist, please run "\
+                            "'source set_env.sh' in the CANN installation path.")
 
         # get the cann version
         cann_version = get_cann_version(ascend_home_path)
@@ -174,13 +179,26 @@ def wrap_torch_warning_func(func):
     wrapper.warned = False
     return wrapper
 
+npu_functions = {
+    "one_", "fast_gelu", "_amp_foreach_non_finite_check_", "empty_with_format", "unsafe_empty_with_format",
+    "empty_with_format", "copy_memory_", "_dropout_with_byte_mask_backward", "dropout_with_byte_mask", 
+    "decode_jpeg", "crop_and_resize", "reverse", "image_normalize", "image_normalize_", "img_to_tensor", 
+    "_conv_depthwise2d_backward", "slow_conv_dilated2d_backward", "slow_conv_transpose2d_backward", 
+    "batch_norm_reduce", "batch_norm_gather_stats_update", "format_contiguous", "check_match", 
+    "check_memory_overlaps", "get_storage_size", "bscpp_add", "_dropout_with_byte_mask", "empty_with_format"
+}
+
+
 
 for name in dir(torch_npu._C._VariableFunctions):
     if name.startswith('__'):
         continue
     globals()[name] = getattr(torch_npu._C._VariableFunctions, name)
     __all__.append(name)
-    setattr(torch, name, wrap_torch_warning_func(getattr(torch_npu._C._VariableFunctions, name)))
+    if (name in npu_functions) or (name.find("npu") != -1):
+        setattr(torch, name, wrap_torch_warning_func(getattr(torch_npu._C._VariableFunctions, name)))
+    else:
+        setattr(torch, name, getattr(torch_npu._C._VariableFunctions, name))
 
 all_monkey_patches = [
     ["npu", torch_npu.npu],
@@ -192,11 +210,11 @@ all_monkey_patches = [
     ["nn.parallel.distributed._get_default_group", torch_npu.distributed.distributed_c10d._get_default_group],
     ["nn.functional", npu_functional],
     ["nn", npu_modules],
-    ["_C.Generator", torch_npu._C.Generator],
     ["device", torch_npu._C.device],
 ]
 
 all_monkey_patches += serialization_patches
+all_monkey_patches += fsdp_patches
 
 
 def _apply_patches(monkey_patches):

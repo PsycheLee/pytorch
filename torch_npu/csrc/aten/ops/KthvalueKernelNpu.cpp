@@ -23,14 +23,6 @@
 namespace at_npu {
 namespace native {
 
-c10::SmallVector<int64_t, SIZE> kthvalue_npu_output_size(
-    const at::Tensor& self,
-    int64_t dim,
-    bool keepdim) {
-  at::IntArrayRef dims(dim);
-  return reduce_ops_npu_output_size(self, dims, keepdim);
-}
-
 void kthvalue_shape_modify(
     at::Tensor& values, 
     at::Tensor& indices, 
@@ -132,11 +124,6 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::kthvalue_out(
       ACL_FORMAT_ND,
       at::ScalarType::Long,
       outputSize);
-  TORCH_CHECK(
-      self.scalar_type() == at::kHalf ||
-      self.scalar_type() == at::kFloat ||
-      self.scalar_type() == at::kInt,
-      "the type of input must be float16, float32, or int32");
   dim = CalcuOpUtil::MakeWrapDim(dim, self.dim());
 
   TORCH_CHECK(
