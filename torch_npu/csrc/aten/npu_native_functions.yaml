@@ -936,8 +936,6 @@ autograd:
   - l1_loss
   - kl_div
   - native_group_norm
-  - matmul
-  - matmul.out
   - batch_norm
   - softmax.Dimname
   - softmax.int
