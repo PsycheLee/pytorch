@@ -124,55 +124,61 @@ static at::Tensor matmul_forward(const at::Tensor &self,
   return out;
 }
 
-at::Tensor select_aligned_batch(const at::Tensor &align,
-                                const at::Tensor &fullsize) {
+// at::Tensor select_aligned_batch(const at::Tensor &align,
+//                                 const at::Tensor &fullsize) {
 
-  auto align_dim = align.dim();
-  auto fullsize_dim = fullsize.dim();
-  cout << "wwwww "
-       << "select_aligned_batch align_dim: " << align_dim
-       << " fullsize_dim: " << fullsize_dim << endl;
+//   auto align_dim = align.dim();
+//   auto fullsize_dim = fullsize.dim();
+//   cout << "wwwww "
+//        << "select_aligned_batch align_dim: " << align_dim
+//        << " fullsize_dim: " << fullsize_dim << endl;
 
-  at::Tensor selected = fullsize;
-  return selected;
-  // while(selected.dim()>2 && selected.size(0)==1){
-  //   selected=selected.squeeze(0);
-  // }
-  if (fullsize_dim > align_dim) {
-    std::vector<int64_t> slelect_shape(fullsize.sizes().begin() + fullsize_dim -
-                                           align_dim,
-                                       fullsize.sizes().end());
-    slelect_shape.insert(slelect_shape.begin(), -1);
-    for (int i = 0; i < slelect_shape.size(); i++) {
-      cout << "wwwww select_aligned_batch "
-           << "slelect_shape[i]: " << slelect_shape[i] << endl;
-    }
-    selected = fullsize.view(slelect_shape).select(0, 0);
-  }
+//   at::Tensor selected = fullsize;
+//   return selected;
+//   // while(selected.dim()>2 && selected.size(0)==1){
+//   //   selected=selected.squeeze(0);
+//   // }
+//   if (fullsize_dim > align_dim) {
+//     std::vector<int64_t> slelect_shape(fullsize.sizes().begin() + fullsize_dim -
+//                                            align_dim,
+//                                        fullsize.sizes().end());
+//     slelect_shape.insert(slelect_shape.begin(), -1);
+//     for (int i = 0; i < slelect_shape.size(); i++) {
+//       cout << "wwwww select_aligned_batch "
+//            << "slelect_shape[i]: " << slelect_shape[i] << endl;
+//     }
+//     selected = fullsize.view(slelect_shape).select(0, 0);
+//   }
 
-  cout << "wwwww select_aligned_batch "
-       << " fullsize.sizes(): " << fullsize.sizes()
-       << " selected.sizes(): " << selected.sizes() << endl;
-  return selected;
-}
+//   cout << "wwwww select_aligned_batch "
+//        << " fullsize.sizes(): " << fullsize.sizes()
+//        << " selected.sizes(): " << selected.sizes() << endl;
+//   return selected;
+// }
 
 at::Tensor bmm_mat1_backward(const at::Tensor mat1, const at::Tensor mat2,
                                  const at::Tensor grad) {
   /*mat1_grad = grad * mat2^T*/
   cout << "wwwww " << "backward_1 " << endl;
-  auto mat1_grad = OpPreparation::ApplyTensorWithoutFormat(mat1);
-  auto grad_select = select_aligned_batch(mat1_grad, grad);
-  auto mat2_select = select_aligned_batch(mat1_grad, mat2);
+  //auto mat1_grad = OpPreparation::ApplyTensorWithoutFormat(mat1);
+  // auto grad_select = select_aligned_batch(mat1_grad, grad);
+  // auto mat2_select = select_aligned_batch(mat1_grad, mat2);
 
-  // cout << "wwwww matmul_mat1_backward_npu "
-  //      << " mat2.sizes(): " << mat2.sizes()
-  //      << " mat2_select.sizes(): " << mat2_select.sizes()
-  //      << " grad.sizes(): " << grad.sizes()
-  //      << " grad_select.sizes(): " << grad_select.sizes() << endl;
+  // // cout << "wwwww matmul_mat1_backward_npu "
+  // //      << " mat2.sizes(): " << mat2.sizes()
+  // //      << " mat2_select.sizes(): " << mat2_select.sizes()
+  // //      << " grad.sizes(): " << grad.sizes()
+  // //      << " grad_select.sizes(): " << grad_select.sizes() << endl;
 
-  auto output_size = get_output_size(grad_select, mat2_select.transpose(-2, -1));
-  auto output=OpPreparation::ApplyTensorWithoutFormat(output_size, mat2.options());
-  matmul_caculate_npu(output, grad_select, mat2_select.transpose(-2, -1));
+  at::Tensor output;
+  // if(mat2.dim()==2&&mat1.dim()>2){
+  //   output=OpPreparation::ApplyTensorWithoutFormat(mat1.select(-2,0).unsqueeze(0));
+  //   matmul_caculate_npu(output, grad.select(-2,0), mat2.transpose(-2, -1));
+  // }else{
+    auto output_size = get_output_size(grad, mat2.transpose(-2, -1));
+    output=OpPreparation::ApplyTensorWithoutFormat(output_size, mat1.options());
+    matmul_caculate_npu(output, grad, mat2.transpose(-2, -1));
+  //}
 
   return output;
  // return mat1_grad;
@@ -182,9 +188,9 @@ at::Tensor bmm_mat2_backward(const at::Tensor mat1, const at::Tensor mat2,
                                  const at::Tensor grad) {
   /*mat2_grad = mat1^T * grad*/
   cout << "wwwww " << "backward_2" << endl;
-  auto mat2_grad = OpPreparation::ApplyTensorWithoutFormat(mat2);
-  auto grad_select = select_aligned_batch(mat2_grad, grad);
-  auto mat1_select = select_aligned_batch(mat2_grad, mat1);
+  // auto mat2_grad = OpPreparation::ApplyTensorWithoutFormat(mat2);
+  // auto grad_select = select_aligned_batch(mat2_grad, grad);
+  // auto mat1_select = select_aligned_batch(mat2_grad, mat1);
 
   // cout << "wwwww matmul_mat2_backward_npu "
   //      << " mat1.sizes(): " << mat1.sizes()
@@ -192,9 +198,15 @@ at::Tensor bmm_mat2_backward(const at::Tensor mat1, const at::Tensor mat2,
   //      << " grad.sizes(): " << grad.sizes()
   //      << " grad_select.sizes(): " << grad_select.sizes() << endl;
 
-  auto output_size = get_output_size(mat1_select.transpose(-2, -1), grad_select);
-  auto output=OpPreparation::ApplyTensorWithoutFormat(output_size, mat1.options());
-  matmul_caculate_npu(output, mat1_select.transpose(-2, -1), grad_select);
+  at::Tensor output;
+  if(mat2.dim()==2&&mat1.dim()>2){
+    output=OpPreparation::ApplyTensorWithoutFormat(mat1);
+    matmul_caculate_npu(output, mat1.transpose(-2, -1).select(-2,0), grad.select(-2,0));
+  }else{
+    auto output_size = get_output_size(mat1.transpose(-2, -1), grad);
+    auto output=OpPreparation::ApplyTensorWithoutFormat(output_size, mat2.options());
+    matmul_caculate_npu(output, mat1.transpose(-2, -1), grad);
+  }
 
   return output;
   //return mat2_grad;
