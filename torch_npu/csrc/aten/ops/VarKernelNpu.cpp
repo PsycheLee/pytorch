@@ -20,29 +20,24 @@ namespace at_npu {
 namespace native {
 
 auto check_and_trans_dim(const at::Tensor& self, at::IntArrayRef dim) {
-  int64_t dim_size = self.dim();
-  int64_t ne_dim_size = dim_size * -1;
+  int64_t self_dim = self.dim();
   std::vector<int64_t> result_dim;
-  for(int64_t i = 0; i < dim.size(); i++) {
-    if(dim[i] >= ne_dim_size && dim[i] <= (dim_size - 1)) {
-      int64_t tmp_dim = CalcuOpUtil::MakeWrapDim(dim[i], self.dim());
+  for (int64_t i = 0; i < dim.size(); i++) {
+      int64_t tmp_dim = c10::maybe_wrap_dim(dim[i], self_dim);
       result_dim.emplace_back(tmp_dim);
-    } else {
-      AT_ERROR("dim value should be in the range of [-n, n-1], n is the dimension number of input tensor.");
-    }
   }
   std::sort(result_dim.begin(), result_dim.end());
   return result_dim;
 }
 
-auto get_result_names(const at::Tensor& self, at::IntArrayRef dim, bool keepdim){
+auto get_result_names(const at::Tensor& self, at::IntArrayRef dim, bool keepdim) {
   auto names = self.names();
   std::vector<at::Dimname> result_names;
-  for(int64_t i = 0; i < names.size(); i++){
+  for (int64_t i = 0; i < names.size(); i++) {
     result_names.emplace_back(names[i]);
   }
-  if(!keepdim){
-    for(int64_t i = dim.size() - 1; i >= 0; i--){
+  if (!keepdim) {
+    for (int64_t i = dim.size() - 1; i >= 0; i--) {
       int64_t need_remove_dim = dim[i];
       result_names.erase(result_names.begin() + need_remove_dim);
     }
@@ -56,18 +51,20 @@ at::Tensor& var_after_npu_nocheckout(
     const at::Tensor& mean_broadcast,
     at::IntArrayRef dim,
     bool unbiased,
-    bool keepdim) {
+    bool keepdim,
+    int64_t correction) {
   bool if_std = false;
   OpCommand cmd;
   cmd.Name("ReduceStdV2Update")
-     .Input(self)
-     .Input(mean_broadcast)
-     .Output(var)
-     .Attr("dim", dim)
-     .Attr("if_std", if_std)
-     .Attr("unbiased", unbiased)
-     .Attr("keepdim", keepdim)
-     .Run();
+      .Input(self)
+      .Input(mean_broadcast)
+      .Output(var)
+      .Attr("dim", dim)
+      .Attr("if_std", if_std)
+      .Attr("unbiased", unbiased)
+      .Attr("keepdim", keepdim)
+      .Attr("correction", correction)
+      .Run();
   return var;
 }
 
@@ -87,58 +84,55 @@ int64_t get_shape_prod(const at::Tensor& self, at::IntArrayRef dim) {
   return shape_prod;
 }
 
-tuple<at::Tensor&, at::Tensor&> var_mean_compute(
+std::tuple<at::Tensor&, at::Tensor&> var_mean_compute(
     at::Tensor& variance,
     at::Tensor& mean,
     const at::Tensor& self,
     at::IntArrayRef dim,
     bool unbiased,
-    bool keepdim) {
-  auto meanOutputSizeKeepDim = var_npu_output_size(self, dim, true);
-  auto meanOutputSizeNotKeepDim = var_npu_output_size(self, dim, false);
+    bool keepdim,
+    int64_t correction) {
+  auto mean_output_size_keepdim = var_npu_output_size(self, dim, true);
+  auto mean_output_size_not_keepkim = var_npu_output_size(self, dim, false);
   mean = at::mean(self, dim, false);
-  NPUNativeFunctions::resize_(mean, meanOutputSizeKeepDim, c10::nullopt);
+  NPUNativeFunctions::resize_(mean, mean_output_size_keepdim, c10::nullopt);
   at::Tensor mean_broadcast = NPUNativeFunctions::npu_broadcast(mean, self.sizes());
-  if(!keepdim){
-    NPUNativeFunctions::resize_(mean, meanOutputSizeNotKeepDim, c10::nullopt);
+  if (!keepdim) {
+    NPUNativeFunctions::resize_(mean, mean_output_size_not_keepkim, c10::nullopt);
   }
-  if (unbiased) {
-    auto shape_prod = get_shape_prod(self, dim);
-    if (shape_prod <= 1) {
-      variance.fill_(NAN);
-      return tuple<at::Tensor&, at::Tensor&>(variance, mean);
-    }
+  auto shape_prod = get_shape_prod(self, dim);
+  if (shape_prod == 0 || (shape_prod <= 1 && shape_prod <= correction)) {
+    variance.fill_(NAN);
+    return std::tuple<at::Tensor&, at::Tensor&>(variance, mean);
   }
-  var_after_npu_nocheckout(variance, self, mean_broadcast, dim, unbiased, keepdim);
-  return tuple<at::Tensor&, at::Tensor&>(variance, mean);
+  if (correction > 1 && shape_prod <= correction) {
+    variance.fill_(INFINITY);
+    return std::tuple<at::Tensor&, at::Tensor&>(variance, mean);
+  }
+  var_after_npu_nocheckout(variance, self, mean_broadcast, dim, unbiased, keepdim, correction);
+  return std::tuple<at::Tensor&, at::Tensor&>(variance, mean);
 }
 
-tuple<at::Tensor&, at::Tensor&> var_mean_out_npu(
+std::tuple<at::Tensor&, at::Tensor&> var_mean_out_npu(
     at::Tensor& variance,
     at::Tensor& mean,
     const at::Tensor& self,
     at::IntArrayRef dim,
     bool unbiased,
-    bool keepdim) {
-  auto dim_now = check_and_trans_dim(self, dim);
-  auto meanOutputSizeKeepDim = var_npu_output_size(self, dim_now, true);
-  auto meanOutputSizeNotKeepDim = var_npu_output_size(self, dim_now, false);
+    bool keepdim,
+    int64_t correction) {
+  c10::SmallVector<int64_t, N> dim_now =
+      dim.empty() ? CalcuOpUtil::GetDimlistForTensor(self) : c10::SmallVector<int64_t, N>(dim);
   auto ori_type = self.scalar_type();
-  if(ori_type != c10::ScalarType::Half && ori_type != c10::ScalarType::Float) {
-    AT_ERROR("Var Mean only support float16 or float32 type.");
-  }
-  if(variance.scalar_type() != mean.scalar_type() || variance.scalar_type() != ori_type) {
-    AT_ERROR("mean's type and variance' type must be equal to input's type.");
-  }
-    var_mean_compute(
-        variance,
-        mean,
-        self,
-        dim_now,
-        unbiased,
-        keepdim);
 
-  return tuple<at::Tensor&, at::Tensor&>(variance, mean);
+  TORCH_CHECK((ori_type == c10::ScalarType::Half || ori_type == c10::ScalarType::Float),
+      "Var Mean only support float16 or float32 type.");
+  TORCH_CHECK((variance.scalar_type() == mean.scalar_type() && variance.scalar_type() == ori_type),
+      "mean's type and variance' type must be equal to input's type.");
+
+  var_mean_compute(variance, mean, self, dim_now, unbiased, keepdim, correction);
+
+  return std::tuple<at::Tensor&, at::Tensor&>(variance, mean);
 }
 
 at::Tensor& NPUNativeFunctions::var_out(
@@ -148,20 +142,27 @@ at::Tensor& NPUNativeFunctions::var_out(
     bool keepdim,
     at::Tensor& var) {
   auto unbiased = !(correction.has_value() && correction.value() == 0);
+  auto real_correction = correction.has_value() ? correction.value() : 1;
   // check and trans dim
   auto dim_now = check_and_trans_dim(self, dim.value_or(at::IntArrayRef{}));
-  auto outputSize = var_npu_output_size(self, dim_now, keepdim);
+  auto output_size = var_npu_output_size(self, dim_now, keepdim);
 
   // construct the output mean tensor of the NPU
-  at::Tensor mean = OpPreparation::ApplyTensor(self, outputSize);
-  at::Tensor var_ = OpPreparation::ApplyTensor(self, outputSize);
+  at::Tensor mean = OpPreparation::ApplyTensor(self, output_size);
 
-  var_mean_out_npu(var_, mean, self, dim.value_or(at::IntArrayRef{}), unbiased, keepdim);
   OpPreparation::CheckOut(
-      {var_},
+      {self},
       var,
-      var_);
-      var.copy_(var_);
+      self,
+      output_size);
+
+  if (!NpuUtils::check_match(&var)) {
+    at::Tensor contiguous_var = NpuUtils::format_contiguous(var);
+    var_mean_out_npu(contiguous_var, mean, self, dim_now, unbiased, keepdim, real_correction);
+    NpuUtils::format_fresh_view(var, contiguous_var);
+  } else {
+    var_mean_out_npu(var, mean, self, dim_now, unbiased, keepdim, real_correction);
+  }
    return var;
 }
 
@@ -171,8 +172,17 @@ at::Tensor& NPUNativeFunctions::var_out(
     bool unbiased,
     bool keepdim,
     at::Tensor& var) {
-  return at::var_out(var, self, dimnames_to_positions(self, dim),
-      c10::make_optional<int64_t>({unbiased ? 1 : 0}), keepdim);
+  return NPUNativeFunctions::var_out(self, dimnames_to_positions(self, dim),
+      c10::make_optional<int64_t>({unbiased ? 1 : 0}), keepdim, var);
+}
+
+at::Tensor& NPUNativeFunctions::var_out(
+    const at::Tensor& self,
+    at::DimnameList dim,
+    c10::optional<int64_t> correction,
+    bool keepdim,
+    at::Tensor& var) {
+  return NPUNativeFunctions::var_out(self, dimnames_to_positions(self, dim), correction, keepdim, var);
 }
 
 at::Tensor& NPUNativeFunctions::var_out(
@@ -181,8 +191,8 @@ at::Tensor& NPUNativeFunctions::var_out(
     bool unbiased,
     bool keepdim,
     at::Tensor& var) {
-  return at::var_out(var, self, dim,
-      c10::make_optional<int64_t>({unbiased ? 1 : 0}), keepdim);
+  return NPUNativeFunctions::var_out(self, dim,
+      c10::make_optional<int64_t>({unbiased ? 1 : 0}), keepdim, var);
 }
 
 at::Tensor NPUNativeFunctions::var(
@@ -190,50 +200,35 @@ at::Tensor NPUNativeFunctions::var(
     at::OptionalIntArrayRef dim,
     c10::optional<int64_t> correction,
     bool keepdim) {
-  auto unbiased = !(correction.has_value() && correction.value() == 0);
+  auto real_correction = correction.has_value() ? correction.value() : 1;
   auto dim_now = check_and_trans_dim(self, dim.value_or(at::IntArrayRef{}));
   // calculate the output size
-  auto outputSize = var_npu_output_size(self, dim_now, keepdim);
+  auto output_size = var_npu_output_size(self, dim_now, keepdim);
 
   // construct the output tensor of the NPU
-  at::Tensor variance = OpPreparation::ApplyTensor(self, outputSize);
+  at::Tensor variance = OpPreparation::ApplyTensor(self, output_size);
 
   // calculate the output result of the NPU
-  NPUNativeFunctions::var_out(self, dim.value_or(at::IntArrayRef{}), unbiased, keepdim, variance);
+  NPUNativeFunctions::var_out(self, dim_now, real_correction, keepdim, variance);
 
   return variance;
-}
-
-at::Tensor NPUNativeFunctions::var(const at::Tensor& self, bool unbiased) {
-  bool keepdim = false;
-  c10::SmallVector<int64_t, N> dim = CalcuOpUtil::GetDimlistForTensor(self);
-
-  return at::var(self, dim, c10::make_optional<int64_t>({unbiased ? 1 : 0}), keepdim);
-}
-
-at::Tensor NPUNativeFunctions::var(
-    const at::Tensor& self,
-    at::OptionalIntArrayRef dim,
-    bool unbiased,
-    bool keepdim) {
-  return at::var(self, dim, c10::make_optional<int64_t>({unbiased ? 1 : 0}), keepdim);
 }
 
 at::Tensor NPUNativeFunctions::var(
     const at::Tensor& self,
     at::DimnameList dim,
-    bool unbiased,
+    c10::optional<int64_t> correction,
     bool keepdim) {
-  return at::var(self, dimnames_to_positions(self, dim),
-      c10::make_optional<int64_t>({unbiased ? 1 : 0}), keepdim);
+  return NPUNativeFunctions::var(self, dimnames_to_positions(self, dim), correction, keepdim);
 }
 
-tuple<at::Tensor, at::Tensor> NPUNativeFunctions::var_mean(
+std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::var_mean(
     const at::Tensor& self,
     at::OptionalIntArrayRef dim,
     c10::optional<int64_t> correction,
     bool keepdim) {
   auto unbiased = !(correction.has_value() && correction.value() == 0);
+  auto real_correction = correction.has_value() ? correction.value() : 1;
   auto dim_now = check_and_trans_dim(self, dim.value_or(at::IntArrayRef{}));
   // calculate the output size
   auto outputSize = var_npu_output_size(self, dim_now, keepdim);
@@ -244,33 +239,17 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::var_mean(
   at::Tensor mean = OpPreparation::ApplyTensor(self, outputSize);
 
   // calculate the output result of the NPU
-  var_mean_out_npu(variance, mean, self, dim.value_or(at::IntArrayRef{}), unbiased, keepdim);
+  var_mean_out_npu(variance, mean, self, dim_now, unbiased, keepdim, real_correction);
 
   return tuple<at::Tensor, at::Tensor>(variance, mean);
 }
 
-tuple<at::Tensor, at::Tensor> NPUNativeFunctions::var_mean(const at::Tensor& self, bool unbiased) {
-  c10::SmallVector<int64_t, SIZE> dim = CalcuOpUtil::GetDimlistForTensor(self);
-
-  return at::var_mean(self, dim, c10::make_optional<int64_t>({unbiased ? 1 : 0}), false);
-}
-
-tuple<at::Tensor, at::Tensor> NPUNativeFunctions::var_mean(
-    const at::Tensor& self,
-    at::OptionalIntArrayRef dim,
-    bool unbiased,
-    bool keepdim) {
-  return at::var_mean(self, dim, c10::make_optional<int64_t>({unbiased ? 1 : 0}), keepdim);
-}
-
-tuple<at::Tensor, at::Tensor> NPUNativeFunctions::var_mean(
+std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::var_mean(
     const at::Tensor& self,
     at::DimnameList dim,
-    bool unbiased,
+    c10::optional<int64_t> correction,
     bool keepdim) {
-  return at::var_mean(self, dimnames_to_positions(self, dim),
-      c10::make_optional<int64_t>({unbiased ? 1 : 0}), keepdim);
+  return NPUNativeFunctions::var_mean(self, dimnames_to_positions(self, dim), correction, keepdim);
 }
-
 } // namespace native
 } // namespace at_npu
