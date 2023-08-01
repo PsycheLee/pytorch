@@ -118,8 +118,7 @@ static at::Tensor matmul_forward(const at::Tensor &self,
 
   at::NoNamesGuard guard;
   auto output_size = get_output_size(self, mat2);
-  auto out =
-      OpPreparation::ApplyTensorWithoutFormat(output_size, self.options());
+  auto out = OpPreparation::ApplyTensorWithoutFormat(output_size, self.options());
   matmul_caculate_npu(out, self, mat2);
   return out;
 }
@@ -137,7 +136,6 @@ at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
   at::Tensor output;
   if (mat1.dim() == 2 && mat2.dim() > 2) {
     output = OpPreparation::ApplyTensorWithoutFormat(grad_sizes, mat1.options());
-
     // slice according grad_mat1
     c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat2.size(-2),  mat2.size(-1)};
     mat2 = mat2.view(new_size1).select(0, 0);
@@ -166,13 +164,11 @@ at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
   at::Tensor output;
   if (mat2.dim() == 2 && mat1.dim() > 2) {
     output = OpPreparation::ApplyTensorWithoutFormat(grad_sizes, mat1.options());
-
     // slice accroding mat2 to avoid oom, such as [2048, 4, 3072], [3072, 61440]
     c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat1.size(-2), mat1.size(-1)};
     mat1 = mat1.view(new_size1).select(0, 0);
     c10::SmallVector<int64_t, SIZE> new_size2 = {-1, grad.size(-2), grad.size(-1)};
     grad = grad.view(new_size2).select(0, 0);
-
   }
   else {
     auto expend_sizes = get_output_size(mat1, grad);
@@ -184,9 +180,10 @@ at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
   return output;
 }
 
-std::tuple<at::Tensor, at::Tensor> matmul_backward(const at::Tensor &grad_output,
-                                                   const at::Tensor &self,
-                                                   const at::Tensor &other) {
+std::tuple<at::Tensor, at::Tensor>
+matmul_backward(const at::Tensor &grad_output,
+                const at::Tensor &self,
+                const at::Tensor &other) {
 
   auto mat1 = self;
   auto mat2 = other;
