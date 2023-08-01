@@ -125,7 +125,8 @@ static at::Tensor matmul_forward(const at::Tensor &self,
 }
 
 at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
-                             const at::Tensor grad_fullsize) {
+                             const at::Tensor grad_fullsize,
+                             at::IntArrayRef grad_sizes) {
   /*mat1_grad = grad * mat2^T*/
   at::Tensor mat1 = self;
   at::Tensor mat2 = other;
@@ -135,7 +136,7 @@ at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
 
   at::Tensor output;
   if (mat1.dim() == 2 && mat2.dim() > 2) {
-    output = OpPreparation::ApplyTensorWithoutFormat(mat1);
+    output = OpPreparation::ApplyTensorWithoutFormat(grad_sizes);
     c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat2.size(-2),
                                                  mat2.size(-1)};
     mat2 = mat2.view(new_size1).select(0, 0).transpose(-2, -1);
@@ -146,9 +147,8 @@ at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
 
   } else {
     mat2 = mat2.transpose(-2, -1);
-    auto output_size = get_output_size(grad, mat2);
-    output =
-        OpPreparation::ApplyTensorWithoutFormat(output_size, mat1.options());
+    auto expend_sizes = get_output_size(grad, mat2);
+    output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, mat1.options());
     matmul_caculate_npu(output, grad, mat2);
   }
 
@@ -156,7 +156,8 @@ at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
 }
 
 at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
-                             const at::Tensor grad_fullsize) {
+                             const at::Tensor grad_fullsize,
+                             at::IntArrayRef grad_sizes) {
   /*mat2_grad = mat1^T * grad*/
   at::Tensor mat1 = self;
   at::Tensor mat2 = other;
@@ -166,7 +167,7 @@ at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
 
   at::Tensor output;
   if (mat2.dim() == 2 && mat1.dim() > 2) {
-    output = OpPreparation::ApplyTensorWithoutFormat(mat2);
+    output = OpPreparation::ApplyTensorWithoutFormat(grad_sizes);
     c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat1.size(-2),
                                                  mat1.size(-1)};
     mat1 = mat1.view(new_size1).select(0, 0).transpose(-2, -1);
@@ -177,8 +178,8 @@ at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
   }
   else {
     mat1 = mat1.transpose(-2, -1);
-    auto output_size = get_output_size(mat1, grad);
-    output = OpPreparation::ApplyTensorWithoutFormat(output_size, mat2.options());
+    auto expend_sizes = get_output_size(mat1, grad);
+    output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, mat2.options());
     matmul_caculate_npu(output, mat1, grad);
   }
 
@@ -196,12 +197,10 @@ std::tuple<at::Tensor, at::Tensor> matmul_backward(const at::Tensor &grad,
     return std::make_tuple(at::Tensor(), at::Tensor());
   }
 
-
   auto mat1 = self;
   auto mat2 = other;
   auto grad_fullsize = grad;
 
-  /* 1. expend as bmm */
   // unsqueese mat1
   if (self.dim() == 1) {
     mat1 = self.unsqueeze(0);
@@ -214,7 +213,6 @@ std::tuple<at::Tensor, at::Tensor> matmul_backward(const at::Tensor &grad,
     grad_fullsize = grad_fullsize.unsqueeze(-1);
   }
 
-  /* 2. strip 1 dims */
   // strip mat1
   while (mat1.dim() > 2 && mat1.size(0) == 1) {
     mat1 = mat1.squeeze(0);
@@ -225,13 +223,8 @@ std::tuple<at::Tensor, at::Tensor> matmul_backward(const at::Tensor &grad,
     mat2 = mat2.squeeze(0);
   }
 
-  cout << "wwwww "
-       << " mat1.sizes(): " << mat1.sizes() << " mat2.sizes(): " << mat2.sizes()
-       << " grad_fullsize.sizes(): " << grad_fullsize.sizes() << endl;
-
-  /* 3. compute as bmm */
-  auto mat1_grad = bmm_mat1_backward(mat1, mat2, grad_fullsize);
-  auto mat2_grad = bmm_mat2_backward(mat1, mat2, grad_fullsize);
+  auto mat1_grad = bmm_mat1_backward(mat1, mat2, grad_fullsize, mat1.sizes());
+  auto mat2_grad = bmm_mat2_backward(mat1, mat2, grad_fullsize, mat2.sizes());
 
   return std::make_tuple(mat1_grad, mat2_grad);
 }
