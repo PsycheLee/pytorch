@@ -28,9 +28,13 @@ supported:
  - _add_relu_.Tensor
  - _aminmax
  - _aminmax.dim
- - aminmax.out
+ - func: aminmax
+   op_api: False
+ - func: aminmax.out
+   op_api: False
  - _amp_foreach_non_finite_check_
- - _amp_foreach_non_finite_check_and_unscale_
+ - func: _amp_foreach_non_finite_check_and_unscale_
+   op_api: False
  - _batch_norm_impl_index
  - _batch_norm_impl_index_backward
  - func: _cat
@@ -289,7 +293,8 @@ supported:
    op_api: True
  - func: binary_cross_entropy_backward.grad_input
    op_api: True
- - binary_cross_entropy_with_logits
+ - func: binary_cross_entropy_with_logits
+   op_api: False
  - func: bincount
    op_api: True
  - func: bitwise_and.Scalar
@@ -355,9 +360,11 @@ supported:
    op_api: True
  - func: clamp_
    op_api: True
- - clamp_max
+ - func: clamp_max
+   op_api: False
  - clamp_max.out
- - clamp_max_
+ - func: clamp_max_
+   op_api: False
  - func: clamp_min
    op_api: True
  - func: clamp_min.out
@@ -370,8 +377,10 @@ supported:
    op_api: True
  - func: clamp_.Tensor
    op_api: True
- - clamp_max.Tensor
- - clamp_max.Tensor_out
+ - func: clamp_max.Tensor
+   op_api: False
+ - func: clamp_max.Tensor_out
+   op_api: False
  - clamp_max_.Tensor
  - func: clamp_min.Tensor
    op_api: False
@@ -385,7 +394,8 @@ supported:
  - col2im.out
  - col2im_backward
  - col2im_backward.grad_input
- - constant_pad_nd
+ - func: constant_pad_nd
+   op_api: False
  - contiguous
  - conv_tbc
  - conv_tbc_backward
@@ -640,7 +650,8 @@ supported:
    op_api: True
  - func: hardsigmoid_
    op_api: True
- - hardsigmoid_backward
+ - func: hardsigmoid_backward
+   op_api: False
  - func: hardswish
    op_api: True
  - func: hardswish.out
@@ -1041,7 +1052,8 @@ supported:
    op_api: True
  - func: one_
    op_api: True
- - one_hot
+ - func: one_hot
+   op_api: False
  - func: ones
    op_api: True
  - func: ones.names
@@ -1198,8 +1210,10 @@ supported:
    op_api: False
  - func: rsqrt_
    op_api: False
- - rsub.Scalar
- - rsub.Tensor
+ - func: rsub.Scalar
+   op_api: False
+ - func: rsub.Tensor
+   op_api: False
  - scalar_tensor
  - func: scatter.src_out
    op_api: True
@@ -1405,7 +1419,8 @@ supported:
  - triu_indices
  - true_divide.Scalar
  - true_divide.Tensor
- - true_divide.out
+ - func: true_divide.out
+   op_api: False
  - true_divide_.Scalar
  - true_divide_.Tensor
  - func: trace
@@ -1532,7 +1547,8 @@ autograd:
   - silu
   - silu_
   - silu.out
-  - binary_cross_entropy_with_logits_backward
+  - func: binary_cross_entropy_with_logits_backward
+    op_api: False
   - func: selu
     op_api: False
   - func: selu_
