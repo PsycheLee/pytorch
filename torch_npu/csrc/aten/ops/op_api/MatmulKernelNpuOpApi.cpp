@@ -130,23 +130,25 @@ at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
   at::Tensor mat1 = self;
   at::Tensor mat2 = other;
   at::Tensor grad = grad_fullsize;
-  cout << "wwwww " << "backward_1 " << endl;
+  cout << "wwwww "
+       << "backward_1 " << endl;
 
   at::Tensor output;
-  if(mat1.dim()==2&&mat2.dim()>2){
+  if (mat1.dim() == 2 && mat2.dim() > 2) {
     output = OpPreparation::ApplyTensorWithoutFormat(mat1);
-    c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat2.size{-2},
-                                                 mat2.size{-1}};
+    c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat2.size(-2),
+                                                 mat2.size(-1)};
     mat2 = mat2.view(new_size1).select(0, 0).transpose(-2, -1);
-    c10::SmallVector<int64_t, SIZE> new_size2 = {-1, grad.size{-2},
-                                                 grad.size{-1}};
+    c10::SmallVector<int64_t, SIZE> new_size2 = {-1, grad.size(-2),
+                                                 grad.size(-1)};
     grad = grad.view(new_size2).select(0, 0);
     matmul_caculate_npu(output, grad, mat2);
 
-  }else{
+  } else {
     mat2 = mat2.transpose(-2, -1);
     auto output_size = get_output_size(grad, mat2);
-    output = OpPreparation::ApplyTensorWithoutFormat(output_size, mat1.options());
+    output =
+        OpPreparation::ApplyTensorWithoutFormat(output_size, mat1.options());
     matmul_caculate_npu(output, grad, mat2);
   }
 
@@ -159,7 +161,8 @@ at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
   at::Tensor mat1 = self;
   at::Tensor mat2 = other;
   at::Tensor grad = grad_fullsize;
-  cout << "wwwww " << "backward_2" << endl;
+  cout << "wwwww "
+       << "backward_2" << endl;
 
   at::Tensor output;
   if (mat2.dim() == 2 && mat1.dim() > 2) {
@@ -168,19 +171,20 @@ at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
                                                  mat1.size(-1)};
     mat1 = mat1.view(new_size1).select(0, 0).transpose(-2, -1);
     c10::SmallVector<int64_t, SIZE> new_size2 = {-1, grad.size(-2},
-                                                 grad.size(-1)};
-    grad = grad.view(new_size2).select(0, 0);
-    matmul_caculate_npu(output, mat1, grad);
-  } else {
-    mat1 = mat1.transpose(-2, -1);
-    auto output_size = get_output_size(mat1, grad);
-    output =
-        OpPreparation::ApplyTensorWithoutFormat(output_size, mat2.options());
-    matmul_caculate_npu(output, mat1, grad);
-  }
+                                                 grad.size(-1)
+  };
+  grad = grad.view(new_size2).select(0, 0);
+  matmul_caculate_npu(output, mat1, grad);
+}
+else {
+  mat1 = mat1.transpose(-2, -1);
+  auto output_size = get_output_size(mat1, grad);
+  output = OpPreparation::ApplyTensorWithoutFormat(output_size, mat2.options());
+  matmul_caculate_npu(output, mat1, grad);
+}
 
-  return output;
-  // return mat2_grad;
+return output;
+// return mat2_grad;
 }
 
 /*mat1_grad = grad * mat2^T*/
