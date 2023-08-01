@@ -164,11 +164,11 @@ at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
   at::Tensor output;
   if (mat2.dim() == 2 && mat1.dim() > 2) {
     output = OpPreparation::ApplyTensorWithoutFormat(mat2);
-    c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat1.size{-2},
-                                                 mat1.size{-1}};
+    c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat1.size(-2),
+                                                 mat1.size(-1)};
     mat1 = mat1.view(new_size1).select(0, 0).transpose(-2, -1);
-    c10::SmallVector<int64_t, SIZE> new_size2 = {-1, grad.size{-2},
-                                                 grad.size{-1}};
+    c10::SmallVector<int64_t, SIZE> new_size2 = {-1, grad.size(-2},
+                                                 grad.size(-1)};
     grad = grad.view(new_size2).select(0, 0);
     matmul_caculate_npu(output, mat1, grad);
   } else {
