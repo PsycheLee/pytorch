@@ -74,3 +74,6 @@ do {                                                      \
         "\n", c10_npu::acl::AclGetErrMsg());                         \
     }                                                                \
   } while (0)
+
+#define TORCH_NPU_WARN(...) TORCH_WARN(__VA_ARGS__)
+#define TORCH_NPU_WARN_ONCE(...) TORCH_WARN_ONCE(__VA_ARGS__)
