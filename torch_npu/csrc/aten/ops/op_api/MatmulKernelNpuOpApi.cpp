@@ -136,7 +136,7 @@ at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
 
   at::Tensor output;
   if (mat1.dim() == 2 && mat2.dim() > 2) {
-    output = OpPreparation::ApplyTensorWithoutFormat(grad_sizes);
+    output = OpPreparation::ApplyTensorWithoutFormat(grad_sizes, mat1.options());
     c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat2.size(-2),
                                                  mat2.size(-1)};
     mat2 = mat2.view(new_size1).select(0, 0).transpose(-2, -1);
@@ -167,7 +167,7 @@ at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
 
   at::Tensor output;
   if (mat2.dim() == 2 && mat1.dim() > 2) {
-    output = OpPreparation::ApplyTensorWithoutFormat(grad_sizes);
+    output = OpPreparation::ApplyTensorWithoutFormat(grad_sizes, mat1.options());
     c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat1.size(-2),
                                                  mat1.size(-1)};
     mat1 = mat1.view(new_size1).select(0, 0).transpose(-2, -1);
@@ -275,7 +275,7 @@ at::Tensor &NPUNativeOpApiFunctions::matmul_out(const at::Tensor &tensor1,
                    NPUNativeFunctions::matmul_out(tensor1, tensor2, result));
   auto maybe_outnames =
       at::namedinference::compute_matmul_outnames(tensor1, tensor2);
-  // matmul_out don't support
+  // matmul_out don't support backward
   auto output_size = get_output_size(tensor1, tensor2);
   OpPreparation::CheckOut({tensor1, tensor2}, result, tensor1, output_size);
   matmul_caculate_npu(result, tensor1, tensor2);
