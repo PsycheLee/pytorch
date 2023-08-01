@@ -196,10 +196,12 @@ std::tuple<at::Tensor, at::Tensor> matmul_backward(const at::Tensor &grad,
     return std::make_tuple(at::Tensor(), at::Tensor());
   }
 
-  /* 1. expend as bmm */
+
   auto mat1 = self;
   auto mat2 = other;
   auto grad_fullsize = grad;
+
+  /* 1. expend as bmm */
   // unsqueese mat1
   if (self.dim() == 1) {
     mat1 = self.unsqueeze(0);
@@ -212,16 +214,22 @@ std::tuple<at::Tensor, at::Tensor> matmul_backward(const at::Tensor &grad,
     grad_fullsize = grad_fullsize.unsqueeze(-1);
   }
 
-  // strip 1 int the shapes: （1, 1, 1, 1, m,n) -> (m,n)
-  // while(mat1.dim()>2 && mat1.size(0)==1){
-  //   selected=selected.squeeze(0);
-  // }
+  /* 2. strip 1 dims */
+  // strip mat1
+  while (mat1.dim() > 2 && mat1.size(0) == 1) {
+    mat1 = mat1.squeeze(0);
+  }
+
+  // strip mat2
+  while (mat2.dim() > 2 && mat2.size(0) == 1) {
+    mat2 = mat2.squeeze(0);
+  }
 
   cout << "wwwww "
        << " mat1.sizes(): " << mat1.sizes() << " mat2.sizes(): " << mat2.sizes()
        << " grad_fullsize.sizes(): " << grad_fullsize.sizes() << endl;
 
-  /* 2. compute as bmm */
+  /* 3. compute as bmm */
   auto mat1_grad = bmm_mat1_backward(mat1, mat2, grad_fullsize);
   auto mat2_grad = bmm_mat2_backward(mat1, mat2, grad_fullsize);
 
