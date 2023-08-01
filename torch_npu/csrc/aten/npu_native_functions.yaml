@@ -1052,7 +1052,7 @@ supported:
  - func: one_
    op_api: True
  - func: one_hot
-   op_api: False
+   op_api: True
  - func: ones
    op_api: True
  - func: ones.names
