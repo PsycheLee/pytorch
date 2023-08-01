@@ -1262,17 +1262,30 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall_base(
           HcclComm comm,
           c10_npu::NPUStream& stream) {
         RECORD_FUNCTION("HcclAlltoAllV", std::vector<c10::IValue>({input}));
-        return hcclAlltoAllV(
-            input.data_ptr(),
+
+        auto inputDataPtr = input.data_ptr();
+        auto inputHcclType = getHcclDataType(input.scalar_type());
+        auto outputDataPtr = output.data_ptr();
+        auto outputHcclType = getHcclDataType(output.scalar_type());
+        auto hccl_call = [=, &inputCounts, &inputSpl, &outputCounts, &outputSpl]() -> int {
+          return hcclAlltoAllV(
+            inputDataPtr,
             inputCounts,
             inputSpl,
-            getHcclDataType(input.scalar_type()),
-            output.data_ptr(),
+            inputHcclType,
+            outputDataPtr,
             outputCounts,
             outputSpl,
-            getHcclDataType(output.scalar_type()),
+            outputHcclType,
             comm,
-            stream.stream());
+            stream.stream(false));
+        };
+        at_npu::native::OpCommand cmd;
+        cmd.Name("hcclAlltoAllV");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+
+        return HCCL_SUCCESS;
       });
 }
 
