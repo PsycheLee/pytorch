@@ -170,7 +170,7 @@ at::Tensor bmm_mat1_backward_npu(const at::Tensor mat1, const at::Tensor mat2,
   //      << " grad.sizes(): " << grad.sizes()
   //      << " grad_select.sizes(): " << grad_select.sizes() << endl;
 
-  auto output_size = get_npu_output_size(mat1_select.transpose(-2, -1), grad_select);
+  auto output_size = get_npu_output_size(mat2_select.transpose(-2, -1), grad_select);
   auto output=OpPreparation::ApplyTensorWithoutFormat(output_size, mat2.options());
   matmul_implement_npu(output, grad_select, mat2_select.transpose(-2, -1));
 
