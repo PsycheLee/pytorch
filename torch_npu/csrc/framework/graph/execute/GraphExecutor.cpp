@@ -32,6 +32,8 @@
 #include <third_party/acl/inc/ge/ge_ir_build.h>
 
 #include <stack>
+#include "unistd.h"
+#include <chrono>
 
 // wait RECORD_HOST_FUNCTION to be added into plugin
 #define RECORD_HOST_FUNCTION(a, b) ;
@@ -181,7 +183,10 @@ uint32_t GraphExecutor::GetGraphIdWithoutCache(const CombinedInfo &inputs,
 
   NPU_CHECK_ERROR(session_->AddGraph(cur_graph_id, graph));
 
-  std::string graph_name = "pt_compile_graph_" + std::to_string(cur_graph_id);
+  int32_t pid = getpid();
+  auto ms = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch());
+  std::string graph_name = "pt_compile_graph_" + std::to_string(cur_graph_id) +
+                           "_pid_" + std::to_string(pid) + "_time_" + std::to_string(ms.count());
   auto status = aclgrphDumpGraph(graph, graph_name.c_str(), graph_name.length());
   if (status != 0) {
     std::cout << "Dump graph failed: " << graph_name << std::endl;
@@ -387,13 +392,13 @@ CombinedInfo GraphExecutor::GetInputCombinedInfo() {
           PrepareInputTensor(input_storages[index], tensor_desc, tensor_capacity);
       input_infos.tensors.push_back(std::move(ge_tensor));
 
-      if (verbose_) {
-        std::cout<<"----ins "<<index<<", emplace shape";
-        for (auto it : tensor_desc.GetShape().GetDims()){
-          std::cout<<" "<<it;
-        }
-        std::cout<<", at-ptr "<<(void *) (input_storages[index]->data())<<std::endl;
-      }
+//      if (verbose_) {
+//        std::cout<<"----ins "<<index<<", emplace shape";
+//        for (auto it : tensor_desc.GetShape().GetDims()){
+//          std::cout<<" "<<it;
+//        }
+//        std::cout<<", at-ptr "<<(void *) (input_storages[index]->data())<<std::endl;
+//      }
 
     }
     hash_t topo_hash =
