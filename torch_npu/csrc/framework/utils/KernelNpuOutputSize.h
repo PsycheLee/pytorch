@@ -427,6 +427,12 @@ c10::SmallVector<int64_t, SIZE> var_npu_output_size(
     c10::IntArrayRef dim,
     bool keepdim);
 
+std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_expand_outplace(
+    const at::Tensor &to_expand1,
+    const at::Tensor &to_expand2,
+    const at::Tensor &to_expand3,
+    const char *api_name);
+
 c10::SmallVector<int64_t, SIZE> crop_and_resize_npu_output_size(
     const at::Tensor &self,
     at::IntArrayRef box_index,

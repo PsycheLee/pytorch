@@ -258,6 +258,28 @@ namespace native {
       c10::IntArrayRef dims(dim);
       return reduce_ops_npu_output_size(x1, dims, keepdim);
     }
+    
+    std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_expand_outplace(
+        const at::Tensor &to_expand1,
+        const at::Tensor &to_expand2,
+        const at::Tensor &to_expand3,
+        const char *api_name) {
+      for (auto& t : {to_expand1, to_expand2, to_expand3}) {
+        TORCH_CHECK(t.defined(), api_name, "(...) called with an undefined Tensor");
+      }
+
+      if (to_expand1.sizes().equals(to_expand2.sizes()) && to_expand1.sizes().equals(to_expand3.sizes())) {
+        return std::make_tuple(to_expand1, to_expand2, to_expand3);
+      }
+
+      auto expanded_size12 = broadcast_ops_npu_output_size(to_expand1, to_expand2);
+      auto expanded_size = broadcast_ops_npu_output_size(expanded_size12, to_expand3.sizes());
+
+      return std::make_tuple(
+          to_expand1.expand(expanded_size, true),
+          to_expand2.expand(expanded_size, true),
+          to_expand3.expand(expanded_size, true));
+    }
 
     tuple<c10::IntArrayRef, c10::IntArrayRef, c10::SmallVector<int64_t, SIZE>> conv_transpose2d_backward_npu_output_size(
         const at::Tensor &input,
