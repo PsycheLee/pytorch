@@ -201,10 +201,9 @@ at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
   return output;
 }
 
-std::tuple<at::Tensor, at::Tensor>
-matmul_backward(const at::Tensor &grad_output,
-                const at::Tensor &self,
-                const at::Tensor &other) {
+std::tuple<at::Tensor, at::Tensor> matmul_backward(const at::Tensor &grad_output,
+                                                   const at::Tensor &self,
+                                                   const at::Tensor &other) {
 
   auto mat1 = self;
   auto mat2 = other;
@@ -242,6 +241,11 @@ matmul_backward(const at::Tensor &grad_output,
   auto mat1_grad = bmm_mat1_backward(mat1, mat2, grad, self.sizes());
   // mat2_grad = mat1^T * grad
   auto mat2_grad = bmm_mat2_backward(mat1, mat2, grad, other.sizes());
+
+  // strip added dim
+  if (other.dim() == 1 && mat2_grad.size(-1) == 1) {
+    mat2_grad = mat2_grad.squeeze(-1);
+  }
 
   return std::make_tuple(mat1_grad, mat2_grad);
 }
