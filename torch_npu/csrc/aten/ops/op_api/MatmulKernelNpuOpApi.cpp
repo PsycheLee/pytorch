@@ -2,7 +2,7 @@
 // Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
-// Licensed under the BSD 3-Clause License  (the "License");
+// Licensed under the BSD 3-Clause License (the "License");
 // you may not use this file except in compliance with the License.
 // You may obtain a copy of the License at
 //
@@ -20,8 +20,12 @@
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 
+#include <iostream>
+
 namespace at_npu {
 namespace native {
+
+using namespace std;
 
 const int8_t ALLOW_FP32_DOWN_PRECISION = 1;
 const int8_t KEEP_DTYPE = 0;
@@ -30,8 +34,8 @@ using torch::autograd::AutogradContext;
 using torch::autograd::Function;
 using tensor_list = std::vector<at::Tensor>;
 
-static c10::SmallVector<int64_t, SIZE> get_npu_output_size(const at::Tensor &tensor1,
-                                                           const at::Tensor &tensor2) {
+static c10::SmallVector<int64_t, SIZE>
+get_output_size(const at::Tensor &tensor1, const at::Tensor &tensor2) {
   c10::SmallVector<int64_t, SIZE> output_size;
   auto dim_tensor1 = tensor1.dim();
   auto dim_tensor2 = tensor2.dim();
@@ -55,7 +59,7 @@ static c10::SmallVector<int64_t, SIZE> get_npu_output_size(const at::Tensor &ten
   } else if (dim_tensor1 >= 3 && (dim_tensor2 == 1 || dim_tensor2 == 2)) {
     // t1:(N, n, m) * t2:(m, p)
     auto size1 = tensor1.sizes();
-    auto tmp = std::vector<int64_t>{tensor2.size(0), 1};
+    auto tmp = c10::SmallVector<int64_t, SIZE>{tensor2.size(0), 1};
     auto size2 = dim_tensor2 == 1 ? tmp : tensor2.sizes();
     output_size.insert(output_size.end(), size1.begin(), size1.end() - 1);
     if (dim_tensor2 > 1) {
@@ -80,7 +84,7 @@ static c10::SmallVector<int64_t, SIZE> get_npu_output_size(const at::Tensor &ten
     at::IntArrayRef batch_tensor2(tensor2.sizes().data(), dim_tensor2 - 2);
     std::vector<int64_t> expand_batch_portion =
         at::infer_size(batch_tensor1, batch_tensor2);
-    std::vector<int64_t> output_expand_size(expand_batch_portion);
+    c10::SmallVector<int64_t, SIZE> output_expand_size(expand_batch_portion);
     output_expand_size.insert(output_expand_size.end(), {n, p});
     output_size = output_expand_size;
 
@@ -92,67 +96,157 @@ static c10::SmallVector<int64_t, SIZE> get_npu_output_size(const at::Tensor &ten
   return output_size;
 }
 
-static at::Tensor matmul_forward_npu(c10::optional<at::Tensor> out_opt,
-                                     const at::Tensor &tensor1,
-                                     const at::Tensor &tensor2) {
+static void matmul_caculate_npu(at::Tensor &out, const at::Tensor &self,
+                                const at::Tensor &mat2) {
 
-  at::NoNamesGuard guard;
-  at::Tensor out;
-  auto output_size = get_npu_output_size(tensor1, tensor2);
-  if (out_opt.has_value()) {
-    out = out_opt.value();
-    OpPreparation::CheckOut({tensor1, tensor2}, out, tensor1, output_size);
-  } else {
-    out =
-        OpPreparation::ApplyTensorWithoutFormat(output_size, tensor1.options());
-  }
+  cout << "wwwww matmul_caculate_npu "
+       << " self.sizes(): " << self.sizes() << " mat2.sizes(): " << mat2.sizes()
+       << endl;
 
   // allow dicrease precision
   int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
-  EXEC_NPU_CMD(aclnnMatmul, tensor1, tensor2, out, cube_math_type);
+  EXEC_NPU_CMD(aclnnMatmul, self, mat2, out, cube_math_type);
+  return;
+}
+
+static at::Tensor matmul_forward(const at::Tensor &self,
+                                 const at::Tensor &mat2) {
+
+  cout << "wwwww matmul_forward "
+       << " self.sizes(): " << self.sizes() << " mat2.sizes(): " << mat2.sizes()
+       << endl;
+
+  at::NoNamesGuard guard;
+  auto output_size = get_output_size(self, mat2);
+  auto out = OpPreparation::ApplyTensorWithoutFormat(output_size, self.options());
+  matmul_caculate_npu(out, self, mat2);
   return out;
 }
 
-std::tuple<at::Tensor, at::Tensor> matmul_backward_npu(const at::Tensor &grad,
-                                                       const at::Tensor &self,
-                                                       const at::Tensor &other) {
+/*mat1_grad = grad * mat2^T*/
+at::Tensor matmul_mat1_backward(const at::Tensor self, const at::Tensor other,
+                             const at::Tensor grad_fullsize,
+                             at::IntArrayRef grad_sizes) {
+  at::Tensor mat1 = self;
+  at::Tensor mat2 = other;
+  at::Tensor grad = grad_fullsize;
+
+  cout << "wwwww " << "backward_1 " << endl;
+
+  // strip mat1
+  while (mat1.dim() > 2 && mat1.size(0) == 1) {
+    mat1 = mat1.squeeze(0);
+  }
+
+  at::Tensor output;
+  if (mat1.dim() == 2 && mat2.dim() > 2) { // mm case
+    output = OpPreparation::ApplyTensorWithoutFormat(mat1);
+
+    cout << "xxxxx "
+    << "mat1.sizes() " << mat1.sizes()
+    << "mat2.sizes() " << mat2.sizes()
+    << "grad.sizes() " << grad.sizes()
+    << endl;
+
+    grad = grad.view({grad.size(-2),  -1});
+    mat2 = mat2.transpose(-2, -1); // should be done by npu
+    mat2 = mat2.reshape({-1, mat2.size(-1)}); // should be done by npu
+    matmul_caculate_npu(output, grad, mat2);
+    output = output.reshape(grad_sizes);
+
+  } else { // bmm case
+
+    mat2 = mat2.transpose(-2, -1);
+    auto expend_sizes = get_output_size(grad, mat2);
+    output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, mat1.options());
+    matmul_caculate_npu(output, grad, mat2);
+  }
+
+  return output;
+}
+
+/*mat2_grad = mat1^T * grad*/
+at::Tensor matmul_mat2_backward(const at::Tensor self, const at::Tensor other,
+                             const at::Tensor grad_fullsize,
+                             at::IntArrayRef grad_sizes) {
+  at::Tensor mat1 = self;
+  at::Tensor mat2 = other;
+  at::Tensor grad = grad_fullsize;
+
+  cout << "wwwww " << "backward_2" << endl;
+
+  // strip mat2
+  while (mat2.dim() > 2 && mat2.size(0) == 1) {
+    mat2 = mat2.squeeze(0);
+  }
+
+  at::Tensor output;
+  if (mat2.dim() == 2 && mat1.dim() > 2) { // mm case
+    output = OpPreparation::ApplyTensorWithoutFormat(mat2);
+    mat1 = mat1.reshape({-1, mat1.size(-1)});
+    grad = grad.reshape({-1, grad.size(-1)});
+    mat1 = mat1.transpose(-2, -1);
+    matmul_caculate_npu(output, mat1, grad);
+    output = output.reshape(grad_sizes);
+  }
+  else { // bmm case
+
+    mat1 = mat1.transpose(-2, -1);
+    auto expend_sizes = get_output_size(mat1, grad);
+    output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, mat2.options());
+    matmul_caculate_npu(output, mat1, grad);
+  }
+
+  return output;
+}
+
+std::tuple<at::Tensor, at::Tensor> matmul_backward(const at::Tensor &grad_output,
+                                                   const at::Tensor &self,
+                                                   const at::Tensor &other) {
+
+  auto mat1 = self;
+  auto mat2 = other;
+  auto grad = grad_output;
+
+  cout << "wwwww matmul_backward1 "
+  << "  mat1.sizes(): " << mat1.sizes()
+  << "  mat2.sizes(): " << mat2.sizes()
+  << "  grad.sizes(): " << grad.sizes()
+  << endl;
+
   if (!grad.defined()) {
     return std::make_tuple(at::Tensor(), at::Tensor());
   }
 
-  auto mat1 = self;
-  auto mat2 = other;
-  auto dim_tensor1 = self.dim();
-  auto dim_tensor2 = other.dim();
-  std::vector<int64_t> new_shape(grad.sizes().begin(), grad.sizes().end());
-  // unsqueese mat1 & mat2
-  if (dim_tensor1 == 1 && dim_tensor2 == 1) {
-    mat1 = self.view({1, self.size(0)});
-    mat2 = other.view({other.size(0), 1});
-    new_shape = {1, 1};
-  }
-  // unsqueese mat1
-  if (dim_tensor1 == 1 && dim_tensor2 > 1) {
-    mat1 = self.view({1, self.size(0)});
-    new_shape.insert(new_shape.begin() + new_shape.size() - 1, 1);
-  }
   // unsqueese mat2
-  if (dim_tensor1 > 1 && dim_tensor2 == 1) {
-    mat2 = other.view({other.size(0), 1});
-    new_shape.insert(new_shape.end(), 1);
+  if (mat2.dim() == 1) {
+    mat2 = other.unsqueeze(-1);
+    grad = grad.unsqueeze(-1);
   }
 
-  // backward input 0
-  auto grad_self = matmul_forward_npu(c10::nullopt, grad.view(new_shape),
-                                      mat2.transpose(-2, -1));
-  // backward input 1
-  auto grad_other = matmul_forward_npu(c10::nullopt, mat1.transpose(-2, -1),
-                                       grad.view(new_shape));
-  if (grad_other.size(-1) == 1 && other.dim() == 1) {
-    grad_other = grad_other.squeeze(-1);
+  // unsqueese mat1
+  if (mat1.dim() == 1) {
+    mat1 = self.unsqueeze(0);
+    grad = grad.unsqueeze(-2);
   }
 
-  return std::make_tuple(grad_self, grad_other);
+  cout << "wwwww matmul_backward2 "
+  << "  mat1.sizes(): " << mat1.sizes()
+  << "  mat2.sizes(): " << mat2.sizes()
+  << "  grad.sizes(): " << grad.sizes()
+  << endl;
+
+  // mat1_grad = grad * mat2^T
+  auto mat1_grad = matmul_mat1_backward(mat1, mat2, grad, self.sizes());
+  // mat2_grad = mat1^T * grad
+  auto mat2_grad = matmul_mat2_backward(mat1, mat2, grad, other.sizes());
+
+  // strip added dim
+  if (other.dim() == 1 && mat2_grad.size(-1) == 1) {
+    mat2_grad = mat2_grad.squeeze(-1);
+  }
+
+  return std::make_tuple(mat1_grad, mat2_grad);
 }
 
 class NPUMatmulOpApiFunction
@@ -162,7 +256,10 @@ public:
                             const at::Tensor &other) {
     at::AutoNonVariableTypeMode g;
     ctx->save_for_backward({self, other});
-    auto result = matmul_forward_npu(c10::nullopt, self, other);
+
+    cout << "wwwww " << "forward: " << endl;
+
+    auto result = matmul_forward(self, other);
     return result;
   }
 
@@ -171,11 +268,14 @@ public:
     auto self = saved[0];
     auto other = saved[1];
 
-    auto grads = matmul_backward_npu(grad_outputs[0], self, other);
+    cout << "wwwww " << "backward: " << endl;
+
+    auto grads = matmul_backward(grad_outputs[0], self, other);
     tensor_list output = {std::get<0>(grads), std::get<1>(grads)};
 
     return output;
   }
+
 };
 
 at::Tensor NPUNativeOpApiFunctions::matmul(const at::Tensor &tensor1,
@@ -195,8 +295,10 @@ at::Tensor &NPUNativeOpApiFunctions::matmul_out(const at::Tensor &tensor1,
                    NPUNativeFunctions::matmul_out(tensor1, tensor2, result));
   auto maybe_outnames =
       at::namedinference::compute_matmul_outnames(tensor1, tensor2);
-  // matmul_out don't support
-  matmul_forward_npu(c10::optional<at::Tensor>(result), tensor1, tensor2);
+  // matmul_out don't support backward
+  auto output_size = get_output_size(tensor1, tensor2);
+  OpPreparation::CheckOut({tensor1, tensor2}, result, tensor1, output_size);
+  matmul_caculate_npu(result, tensor1, tensor2);
   at::namedinference::propagate_names_if_nonempty(result, maybe_outnames);
   return result;
 }
