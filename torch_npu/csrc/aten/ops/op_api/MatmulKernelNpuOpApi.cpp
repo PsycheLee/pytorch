@@ -150,7 +150,7 @@ at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
 
     grad = grad.view({grad.size(-2),  -1});
     mat2 = mat2.transpose(-2, -1); // should be done by npu
-    mat2 = mat2.reshape(-1, mat2.size(-1)); // should be done by npu
+    mat2 = mat2.reshape({-1, mat2.size(-1)}); // should be done by npu
     matmul_caculate_npu(output, grad, mat2);
     output = output.reshape(grad_sizes);
 
