@@ -146,13 +146,12 @@ at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
     matmul_caculate_npu(output, grad, mat2);
     output = output.reshape(grad_sizes);
   } else {
-    auto expend_sizes = get_output_size(grad, mat2);
-    output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, mat1.options());
 
     mat2 = mat2.transpose(-2, -1);
+    auto expend_sizes = get_output_size(grad, mat2);
+    output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, mat1.options());
     matmul_caculate_npu(output, grad, mat2);
   }
-
 
   return output;
 }
@@ -181,13 +180,11 @@ at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
     output = output.reshape(grad_sizes);
   }
   else {
+    mat1 = mat1.transpose(-2, -1);
     auto expend_sizes = get_output_size(mat1, grad);
     output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, mat2.options());
-
-    mat1 = mat1.transpose(-2, -1);
     matmul_caculate_npu(output, mat1, grad);
   }
-
 
   return output;
 }
@@ -219,15 +216,15 @@ matmul_backward(const at::Tensor &grad_output,
     grad = grad.unsqueeze(-1);
   }
 
-  // strip mat1
-  while (mat1.dim() > 2 && mat1.size(0) == 1) {
-    mat1 = mat1.squeeze(0);
-  }
+  // // strip mat1
+  // while (mat1.dim() > 2 && mat1.size(0) == 1) {
+  //   mat1 = mat1.squeeze(0);
+  // }
 
-  // strip mat2
-  while (mat2.dim() > 2 && mat2.size(0) == 1) {
-    mat2 = mat2.squeeze(0);
-  }
+  // // strip mat2
+  // while (mat2.dim() > 2 && mat2.size(0) == 1) {
+  //   mat2 = mat2.squeeze(0);
+  // }
 
   auto mat1_grad = bmm_mat1_backward(mat1, mat2, grad, self.sizes());
   auto mat2_grad = bmm_mat2_backward(mat1, mat2, grad, other.sizes());
