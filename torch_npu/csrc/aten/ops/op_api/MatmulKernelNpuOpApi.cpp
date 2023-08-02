@@ -139,18 +139,22 @@ at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
   }
 
   at::Tensor output;
-  if (mat1.dim() == 2 && mat2.dim() > 2) { // speed up case
+  if (mat1.dim() == 2 && mat2.dim() > 2) { // mm case
     output = OpPreparation::ApplyTensorWithoutFormat(mat1);
-    // slice output grad to reduce redundant calculations
-    c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat2.size(-2),  mat2.size(-1)};
-    mat2 = mat2.view(new_size1).select(0, 0);
-    c10::SmallVector<int64_t, SIZE> new_size2 = {-1, grad.size(-2),  grad.size(-1)};
-    grad = grad.view(new_size2).select(0, 0);
 
-    mat2 = mat2.transpose(-2, -1);
+    cout << "xxxxx "
+    << "mat1.sizes() " << mat1.sizes()
+    << "mat2.sizes() " << mat2.sizes()
+    << "grad.sizes() " << grad.sizes()
+    << endl;
+
+    grad = grad.view({grad.size(-2),  -1});
+    mat2 = mat2.transpose(-2, -1); // should be done by npu
+    mat2 = mat2.reshape(-1, mat2.size(-1)); // should be done by npu
     matmul_caculate_npu(output, grad, mat2);
     output = output.reshape(grad_sizes);
-  } else { // normal case
+
+  } else { // bmm case
 
     mat2 = mat2.transpose(-2, -1);
     auto expend_sizes = get_output_size(grad, mat2);
