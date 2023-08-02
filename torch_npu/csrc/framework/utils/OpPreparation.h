@@ -83,6 +83,7 @@ namespace at_npu
             static void CheckMemory(const std::initializer_list<at::Tensor> &inputs,
                                     const std::initializer_list<at::Tensor> &outputs);
             static bool IsCPUScalar(const at::Tensor &tensor);
+            static at::Tensor get_cast_input(const at::Tensor& input, at::ScalarType calculate_type);
         }; // namespace OpPreparation
 
     } // namespace native

@@ -12,14 +12,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+
 import torch
 import numpy as np
-import torch_npu
 
+import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 
 class TestGt(TestCase):
+
     def generate_scalar(self, min1, max1):
         scalar = np.random.uniform(min1, max1)
         return scalar
@@ -306,6 +308,18 @@ class TestGt(TestCase):
         diff_device_out = torch.gt(input1, input2.npu())
         diff_device_cmp = torch.gt(cmp1, cmp2)
         self.assertRtolEqual(diff_device_out.cpu(), diff_device_cmp)
+
+    def test_gt_diff_dtype_scalar(self):
+        cpu_input1, npu_input1 = create_common_tensor([np.int64, 0, (2, 3)], -100, 100)
+        cpu_output = self.cpu_op_exec(cpu_input1, 2.3)
+        npu_output = self.npu_op_exec(npu_input1, 2.3)
+        self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_gt_broadcast_check(self):
+        input1 = torch.randn(2, 1).npu()
+        input2 = torch.randn(2, 4).npu()
+        with self.assertRaisesRegex(RuntimeError, "doesn't match the broadcast shape"):
+            input1.gt_(input2)
 
 
 if __name__ == '__main__':
