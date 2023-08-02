@@ -98,11 +98,11 @@ at::Tensor NPUNativeFunctions::true_divide(const at::Tensor &self, const at::Ten
 {
   at::Tensor selfTemp = self;
   at::Tensor otherTemp = other;
-  if (self.scalar_type() == at::ScalarType::Int || self.scalar_type() == at::ScalarType::Bool) {
+  if (!isFloatingType(self.scalar_type())) {
     selfTemp = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
   }
 
-  if (other.scalar_type() == at::ScalarType::Int) {
+  if (!isFloatingType(other.scalar_type())) {
     otherTemp = other.to(at::ScalarType::Float);
   }
   
