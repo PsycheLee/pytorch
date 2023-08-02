@@ -30,7 +30,7 @@ torch_fn_white_list = ['logspace', 'randint', 'hann_window', 'rand', 'full_like'
                        'eye', '_sparse_csr_tensor_unsafe', 'empty', '_sparse_coo_tensor_unsafe', 'blackman_window',
                        'zeros_like', 'range', 'sparse_csr_tensor', 'randn_like', 'from_file',
                        '_cudnn_init_dropout_state', '_empty_affine_quantized', 'linspace', 'hamming_window',
-                       'empty_quantized', '_pin_memory']
+                       'empty_quantized', '_pin_memory', 'autocast']
 torch_tensor_fn_white_list = ['new_empty', 'new_empty_strided', 'new_full', 'new_ones', 'new_tensor', 'new_zeros', 'to']
 torch_module_fn_white_list = ['to', 'to_empty']
 torch_cuda_fn_white_list = [
@@ -38,8 +38,9 @@ torch_cuda_fn_white_list = [
     'synchronize', 'mem_get_info', 'memory_stats', 'memory_summary', 'memory_allocated', 'max_memory_allocated',
     'reset_max_memory_allocated', 'memory_reserved', 'max_memory_reserved', 'reset_max_memory_cached'
 ]
-torch_distributed_fn_white_list = ['__init__']
 torch_profiler_fn_white_list = ['profile']
+torch_distributed_fn_white_list = ['__init__']
+device_kwargs_list = ['device', 'device_type']
 
 NPU_TENSOR = set([
     "FloatTensor", "IntTensor", "DoubleTensor",
@@ -76,17 +77,18 @@ def wrapper_cuda(fn):
             args_new = list(args)
             args = replace_cuda_to_npu_in_list(args_new)
         if kwargs:
-            if isinstance(kwargs.get('device', None), str) and 'cuda' in kwargs.get('device', ''):
-                kwargs['device'] = kwargs['device'].replace('cuda', 'npu')
-            device = kwargs.get('device', None)
-            if isinstance(device, torch.device) and 'cuda' in device.type:
-                device_info = 'npu:{}'.format(device.index) if device.index is not None else 'npu'
-                kwargs['device'] = torch.device(device_info)
+            for device_arg in device_kwargs_list: 
+                device = kwargs.get(device_arg, None)
+                if isinstance(device, str) and 'cuda' in device:
+                    kwargs[device_arg] = device.replace('cuda', 'npu')
+                if isinstance(device, torch.device) and 'cuda' in device.type:
+                    device_info = 'npu:{}'.format(device.index) if device.index is not None else 'npu'
+                    kwargs[device_arg] = torch.device(device_info)
+            if 'experimental_config' in kwargs.keys():
+                del kwargs['experimental_config']
             device_ids = kwargs.get('device_ids', None)
             if isinstance(device_ids, list):
                 device_ids = replace_cuda_to_npu_in_list(device_ids)
-            if 'experimental_config' in kwargs.keys():
-                del kwargs['experimental_config']
         return fn(*args, **kwargs)
 
     return decorated
@@ -203,7 +205,7 @@ def init():
 
     # torch.distributed.init_process_group
     torch.distributed.init_process_group = wrapper_hccl(torch.distributed.init_process_group)
-    
+
     # torch.nn.parallel.DistributedDataParallel
     device_wrapper(torch.nn.parallel.DistributedDataParallel, torch_distributed_fn_white_list)
 
