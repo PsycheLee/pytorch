@@ -211,9 +211,9 @@ matmul_backward(const at::Tensor &grad_output,
   auto grad = grad_output;
 
   cout << "wwwww matmul_backward1 "
-  << "  grad.sizes(): " << grad.sizes()
   << "  mat1.sizes(): " << mat1.sizes()
   << "  mat2.sizes(): " << mat2.sizes()
+  << "  grad.sizes(): " << grad.sizes()
   << endl;
 
   if (!grad.defined()) {
@@ -233,9 +233,9 @@ matmul_backward(const at::Tensor &grad_output,
   }
 
   cout << "wwwww matmul_backward2 "
-  << "  grad.sizes(): " << grad.sizes()
   << "  mat1.sizes(): " << mat1.sizes()
   << "  mat2.sizes(): " << mat2.sizes()
+  << "  grad.sizes(): " << grad.sizes()
   << endl;
 
   // mat1_grad = grad * mat2^T
