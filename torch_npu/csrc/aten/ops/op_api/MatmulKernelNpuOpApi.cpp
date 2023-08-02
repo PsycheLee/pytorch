@@ -124,7 +124,7 @@ static at::Tensor matmul_forward(const at::Tensor &self,
 }
 
 /*mat1_grad = grad * mat2^T*/
-at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
+at::Tensor matmul_mat1_backward(const at::Tensor self, const at::Tensor other,
                              const at::Tensor grad_fullsize,
                              at::IntArrayRef grad_sizes) {
   at::Tensor mat1 = self;
@@ -166,7 +166,7 @@ at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
 }
 
 /*mat2_grad = mat1^T * grad*/
-at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
+at::Tensor matmul_mat2_backward(const at::Tensor self, const at::Tensor other,
                              const at::Tensor grad_fullsize,
                              at::IntArrayRef grad_sizes) {
   at::Tensor mat1 = self;
@@ -237,9 +237,9 @@ std::tuple<at::Tensor, at::Tensor> matmul_backward(const at::Tensor &grad_output
   << endl;
 
   // mat1_grad = grad * mat2^T
-  auto mat1_grad = bmm_mat1_backward(mat1, mat2, grad, self.sizes());
+  auto mat1_grad = matmul_mat1_backward(mat1, mat2, grad, self.sizes());
   // mat2_grad = mat1^T * grad
-  auto mat2_grad = bmm_mat2_backward(mat1, mat2, grad, other.sizes());
+  auto mat2_grad = matmul_mat2_backward(mat1, mat2, grad, other.sizes());
 
   // strip added dim
   if (other.dim() == 1 && mat2_grad.size(-1) == 1) {
