@@ -38,8 +38,8 @@ DynamicInputRegFunc index_func =
 // Limitations of the aicore branch
 bool check_index_aicore(const at::Tensor& self, const at::TensorList& indices, const at::IntArrayRef masks) {
   // This is non-first-axis index
-  if (indices[0].scalar_type() == at::kLong && masks[0] == 0 && masks[1] == 1 && masks.size() ==2
-      && indices[0].dim() == 1 && self.dim() == 2) {
+  if (self.dim() == 2 && masks[0] == 0 && masks[1] == 1 && masks.size() ==2
+      && indices[0].dim() == 1 && indices[0].scalar_type() == at::kLong) {
     return true;
   }
 
