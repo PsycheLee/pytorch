@@ -210,23 +210,33 @@ matmul_backward(const at::Tensor &grad_output,
   auto mat2 = other;
   auto grad = grad_output;
 
-  cout << "wwwww " << " matmul_backward grad.sizes(): " << grad.sizes() << endl;
+  cout << "wwwww matmul_backward1 "
+  << "  grad.sizes(): " << grad.sizes()
+  << "  mat1.sizes(): " << mat1.sizes()
+  << "  mat2.sizes(): " << mat2.sizes()
+  << endl;
 
   if (!grad.defined()) {
     return std::make_tuple(at::Tensor(), at::Tensor());
   }
 
+  // unsqueese mat2
+  if (mat2.dim() == 1) {
+    mat2 = other.unsqueeze(-1);
+    grad = grad.unsqueeze(-1);
+  }
+
   // unsqueese mat1
-  if (self.dim() == 1) {
+  if (mat1.dim() == 1) {
     mat1 = self.unsqueeze(0);
     grad = grad.unsqueeze(-2);
   }
 
-  // unsqueese mat2
-  if (other.dim() == 1) {
-    mat2 = other.unsqueeze(-1);
-    grad = grad.unsqueeze(-1);
-  }
+  cout << "wwwww matmul_backward2 "
+  << "  grad.sizes(): " << grad.sizes()
+  << "  mat1.sizes(): " << mat1.sizes()
+  << "  mat2.sizes(): " << mat2.sizes()
+  << endl;
 
   // mat1_grad = grad * mat2^T
   auto mat1_grad = bmm_mat1_backward(mat1, mat2, grad, self.sizes());
