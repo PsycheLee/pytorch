@@ -123,20 +123,25 @@ static at::Tensor matmul_forward(const at::Tensor &self,
   return out;
 }
 
+/*mat1_grad = grad * mat2^T*/
 at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
                              const at::Tensor grad_fullsize,
                              at::IntArrayRef grad_sizes) {
-  /*mat1_grad = grad * mat2^T*/
   at::Tensor mat1 = self;
   at::Tensor mat2 = other;
   at::Tensor grad = grad_fullsize;
 
   cout << "wwwww " << "backward_1 " << endl;
 
+  // strip mat1
+  while (mat1.dim() > 2 && mat1.size(0) == 1) {
+    mat1 = mat1.squeeze(0);
+  }
+
   at::Tensor output;
-  if (mat1.dim() == 2 && mat2.dim() > 2) {
+  if (mat1.dim() == 2 && mat2.dim() > 2) { // speed up case
     output = OpPreparation::ApplyTensorWithoutFormat(mat1);
-    // slice according grad_mat1
+    // slice output grad to reduce redundant calculations
     c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat2.size(-2),  mat2.size(-1)};
     mat2 = mat2.view(new_size1).select(0, 0);
     c10::SmallVector<int64_t, SIZE> new_size2 = {-1, grad.size(-2),  grad.size(-1)};
@@ -145,7 +150,7 @@ at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
     mat2 = mat2.transpose(-2, -1);
     matmul_caculate_npu(output, grad, mat2);
     output = output.reshape(grad_sizes);
-  } else {
+  } else { // normal case
 
     mat2 = mat2.transpose(-2, -1);
     auto expend_sizes = get_output_size(grad, mat2);
@@ -156,20 +161,26 @@ at::Tensor bmm_mat1_backward(const at::Tensor self, const at::Tensor other,
   return output;
 }
 
+/*mat2_grad = mat1^T * grad*/
 at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
                              const at::Tensor grad_fullsize,
                              at::IntArrayRef grad_sizes) {
-  /*mat2_grad = mat1^T * grad*/
   at::Tensor mat1 = self;
   at::Tensor mat2 = other;
   at::Tensor grad = grad_fullsize;
 
   cout << "wwwww " << "backward_2" << endl;
 
+  // strip mat2
+  while (mat2.dim() > 2 && mat2.size(0) == 1) {
+    mat2 = mat2.squeeze(0);
+  }
+
   at::Tensor output;
-  if (mat2.dim() == 2 && mat1.dim() > 2) {
+  if (mat2.dim() == 2 && mat1.dim() > 2) { // speed up case
     output = OpPreparation::ApplyTensorWithoutFormat(mat2);
-    // slice accroding mat2 to avoid oom, such as [2048, 4, 3072], [3072, 61440]
+    // slice output grad to reduce redundant calculations and oom
+    // such as [2048, 4, 3072], [3072, 61440]
     c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat1.size(-2), mat1.size(-1)};
     mat1 = mat1.view(new_size1).select(0, 0);
     c10::SmallVector<int64_t, SIZE> new_size2 = {-1, grad.size(-2), grad.size(-1)};
@@ -179,7 +190,8 @@ at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
     matmul_caculate_npu(output, mat1, grad);
     output = output.reshape(grad_sizes);
   }
-  else {
+  else { // normal case
+
     mat1 = mat1.transpose(-2, -1);
     auto expend_sizes = get_output_size(mat1, grad);
     output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, mat2.options());
@@ -216,17 +228,9 @@ matmul_backward(const at::Tensor &grad_output,
     grad = grad.unsqueeze(-1);
   }
 
-  // // strip mat1
-  // while (mat1.dim() > 2 && mat1.size(0) == 1) {
-  //   mat1 = mat1.squeeze(0);
-  // }
-
-  // // strip mat2
-  // while (mat2.dim() > 2 && mat2.size(0) == 1) {
-  //   mat2 = mat2.squeeze(0);
-  // }
-
+  // mat1_grad = grad * mat2^T
   auto mat1_grad = bmm_mat1_backward(mat1, mat2, grad, self.sizes());
+  // mat2_grad = mat1^T * grad
   auto mat2_grad = bmm_mat2_backward(mat1, mat2, grad, other.sizes());
 
   return std::make_tuple(mat1_grad, mat2_grad);
