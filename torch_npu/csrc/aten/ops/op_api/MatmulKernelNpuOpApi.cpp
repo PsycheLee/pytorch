@@ -177,20 +177,15 @@ at::Tensor bmm_mat2_backward(const at::Tensor self, const at::Tensor other,
   }
 
   at::Tensor output;
-  if (mat2.dim() == 2 && mat1.dim() > 2) { // speed up case
+  if (mat2.dim() == 2 && mat1.dim() > 2) { // mm case
     output = OpPreparation::ApplyTensorWithoutFormat(mat2);
-    // slice output grad to reduce redundant calculations and oom
-    // such as [2048, 4, 3072], [3072, 61440]
-    c10::SmallVector<int64_t, SIZE> new_size1 = {-1, mat1.size(-2), mat1.size(-1)};
-    mat1 = mat1.view(new_size1).select(0, 0);
-    c10::SmallVector<int64_t, SIZE> new_size2 = {-1, grad.size(-2), grad.size(-1)};
-    grad = grad.view(new_size2).select(0, 0);
-
+    mat1 = mat1.reshape({-1, mat1.size(-1)});
+    grad = grad.reshape({-1, grad.size(-1)});
     mat1 = mat1.transpose(-2, -1);
     matmul_caculate_npu(output, mat1, grad);
     output = output.reshape(grad_sizes);
   }
-  else { // normal case
+  else { // bmm case
 
     mat1 = mat1.transpose(-2, -1);
     auto expend_sizes = get_output_size(mat1, grad);
