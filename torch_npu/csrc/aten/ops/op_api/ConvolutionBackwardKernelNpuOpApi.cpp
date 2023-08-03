@@ -51,7 +51,8 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeOpApiFunctions::convolut
 
     int64_t k = weight.ndimension();
     int64_t dim = k - 2;
-    int8_t cubeMathType = 1;
+    int8_t cubeMathType =
+        CalcuOpUtil::GetCubeMathType(native::env::IsAllowConvHF32(), native::env::IsAllowFP32ToFP16());
 
     /* k == 5 and groups > 3 currently unsupported by the binary file
         CheckForbidInternalFormat = False: turn on private format；CheckJitDisable = False: turn on JitCompile
