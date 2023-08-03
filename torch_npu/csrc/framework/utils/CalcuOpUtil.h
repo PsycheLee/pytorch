@@ -120,6 +120,7 @@ public:
                       c10::optional<c10::ArrayRef<double>> scale_factors);
   static c10::optional<double>
   GetScaleValue(c10::optional<c10::ArrayRef<double>> scales, int idx);
+  static at::Tensor unsafe_empty_workspace(uint64_t size);
 };
 
 } // namespace native

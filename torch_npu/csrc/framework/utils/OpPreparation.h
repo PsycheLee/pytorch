@@ -50,6 +50,9 @@ public:
                        c10::IntArrayRef shape);
   static void CheckOut(const std::initializer_list<at::Tensor> &input, at::Tensor &output, int64_t format,
                        at::ScalarType dtype, c10::IntArrayRef shape);
+  static void check_tensor(const std::initializer_list<at::Tensor> &inputs, 
+                           at::Tensor &output, at::ScalarType expect_dtype,
+                           c10::IntArrayRef expect_size);
   // DEPRECATED: CastBackToOriFormat will be deprecated, please use cast_to_ori_format instead.
   static at::Tensor CastBackToOriFormat(const at::Tensor &tensor);
   static at::Tensor &CastBackToOriFormat(at::Tensor &tensor);
@@ -64,6 +67,9 @@ public:
                                           bool keep_format = false);
   static at::Tensor ApplyTensorWithFormat(c10::IntArrayRef sizes, const c10::TensorOptions &options, int64_t format,
                                           bool keep_format = false);
+  static at::Tensor apply_tensor_without_format(const at::Tensor &src);
+  static at::Tensor apply_tensor_without_format(const at::Tensor &src, c10::IntArrayRef sizes);
+  static at::Tensor apply_tensor_without_format(c10::IntArrayRef sizes, const c10::TensorOptions &options);
   // DEPRECATED: ApplyTensorWithSizes will be deprecated, please use apply_tensor_with_sizes instead.
   static at::Tensor ApplyTensorWithSizes(c10::IntArrayRef sizes, const c10::TensorOptions &options);
   // DEPRECATED: CheckMemory will be deprecated, please use check_memory instead.
