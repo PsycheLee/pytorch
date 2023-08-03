@@ -168,13 +168,11 @@ std::vector<at::Tensor> npu_flash_attention_backward(
   if (format_pse.defined()) {
     dpse = OpPreparation::ApplyTensorWithoutFormat(format_pse);
   }
-
   EXEC_NPU_NO_FORMAT_CHECK_CMD(
       aclnnFlashAttentionScoreGrad, format_query, format_key, format_value, format_dy,
       format_pse, format_drop_mask, format_padding_mask, dtype_atten_mask,
       format_softmax_max, format_softmax_sum, format_softmax, format_attention, scale_value, keep_prob,
       pre_tockens, next_tockens, is_flash, head_num, input_layout_ptr, dq, dk, dv, dpse);
-
   return {dq, dk, dv,
           at::Tensor(), at::Tensor(), dpse, at::Tensor(), at::Tensor(), at::Tensor(),
           at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor()};
@@ -218,14 +216,17 @@ public:
     int64_t B = 0;
     int64_t S = 0;
     int64_t H = 0;
+    bool is_flash;
     if (input_layout_str == "BSH") {
       B = query.size(0);
       S = query.size(1);
       H = query.size(2);
+      is_flash = key.size(1) > FLASH_THRESHOLD;
     } else if (input_layout_str == "SBH") {
       B = query.size(1);
       S = query.size(0);
       H = query.size(2);
+      is_flash = key.size(0) > FLASH_THRESHOLD;
     }
 
     int64_t seed;
@@ -238,8 +239,6 @@ public:
         query.options().dtype(at::kFloat)); // [B, N, S0, 8]
     at::Tensor softmax_sum = OpPreparation::ApplyTensorWithoutFormat({B, head_num, S, 8},
         query.options().dtype(at::kFloat)); // [B, N, S0, 8]
-
-    bool is_flash = key.size(1) > FLASH_THRESHOLD;
 
     at::Tensor softmax_out;
     if (is_flash == false) {
@@ -277,7 +276,10 @@ public:
     ctx->saved_data["offset"] = offset;
     ctx->saved_data["numels"] = numels;
 
-    return {attention_score, softmax_out};
+    if (is_flash == false) {
+      return {attention_score, softmax_out};
+    }
+    return {attention_score};
   }
 
   static std::vector<at::Tensor> backward(AutogradContext *ctx, std::vector<at::Tensor> grad_outputs)
@@ -367,7 +369,12 @@ std::vector<at::Tensor> NPUNativeFunctions::npu_flash_attention_grad(
   int64_t numels;
   at::Tensor drop_mask = dropout_gen_mask(query, keep_prob, head_num, input_layout_str, gen_mask_parallel, sync,
       seed, offset, numels);
-  bool is_flash = key.size(1) > FLASH_THRESHOLD;
+  bool is_flash = true;
+  if (input_layout_str == "BSH") {
+    is_flash = key.size(1) > FLASH_THRESHOLD;
+  } else if (input_layout_str == "SBH") {
+    is_flash = key.size(0) > FLASH_THRESHOLD;
+  }
   auto result = npu_flash_attention_backward(query,
       key, value, dy, head_num, input_layout_str, pse, drop_mask, padding_mask, atten_mask,
       softmax_max, softmax_sum, softmax_in, attention_in, scale_value,
@@ -378,7 +385,6 @@ std::vector<at::Tensor> NPUNativeFunctions::npu_flash_attention_grad(
     npu_event.record(c10_npu::getCurrentNPUStream());
     npu_event.block(c10_npu::getCurrentSecondaryStream());
   }
-  
   return result;
 }
 
