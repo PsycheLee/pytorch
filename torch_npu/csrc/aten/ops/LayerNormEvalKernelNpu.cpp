@@ -27,6 +27,18 @@ at::Tensor NPUNativeFunctions::npu_layer_norm_eval(
     const c10::optional<at::Tensor> &weight_opt,
     const c10::optional<at::Tensor> &bias_opt,
     double eps) {
+  ASCEND_LOGI("enter npu_layer_norm_eval");
+  if (weight_opt.has_value()) {
+    ASCEND_LOGI("npu_layer_norm_eval weight_opt has value and value storage_offset is %d", weight_opt.value().storage_offset());
+  } else {
+    ASCEND_LOGI("npu_layer_norm_eval weight_opt no value");
+  }
+
+  if (bias_opt.has_value()) {
+    ASCEND_LOGI("npu_layer_norm_eval bias_ex has value and value storage_offset is %d", bias_opt.value().storage_offset());
+  } else {
+    ASCEND_LOGI("npu_layer_norm_eval bias_ex no value");
+  }
   const at::Tensor& weight = c10::value_or_else(weight_opt, [] {return at::Tensor();});
   const at::Tensor& bias = c10::value_or_else(bias_opt, [] {return at::Tensor();});
   const int normalized_ndim = normalized_shape.size();
@@ -75,6 +87,18 @@ at::Tensor NPUNativeFunctions::npu_layer_norm_eval(
 
   at::Tensor mean = OpPreparation::ApplyTensor(resizeWeight, output_size);
   at::Tensor rstd = OpPreparation::ApplyTensor(resizeWeight, output_size);
+
+  ASCEND_LOGI("npu_layer_norm_eval input data_ptr is %d", input.data_ptr());
+  ASCEND_LOGI("npu_layer_norm_eval input storage_offset is %d", input.storage_offset());
+  ASCEND_LOGI("npu_layer_norm_eval input itemsize is %d", input.itemsize());
+
+  ASCEND_LOGI("npu_layer_norm_eval resizeWeight data_ptr is %d", resizeWeight.data_ptr());
+  ASCEND_LOGI("npu_layer_norm_eval resizeWeight storage_offset is %d", resizeWeight.storage_offset());
+  ASCEND_LOGI("npu_layer_norm_eval resizeWeight itemsize is %d", resizeWeight.itemsize());
+
+  ASCEND_LOGI("npu_layer_norm_eval resizeBias data_ptr is %d", resizeBias.data_ptr());
+  ASCEND_LOGI("npu_layer_norm_eval resizeBias storage_offset is %d", resizeBias.storage_offset());
+  ASCEND_LOGI("npu_layer_norm_eval resizeBias itemsize is %d", resizeBias.itemsize());
   OpCommand cmd;
   cmd.Name("LayerNorm")
     .Input(input)

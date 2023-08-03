@@ -27,6 +27,18 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> layer_norm_npu_support(
     int64_t M,
     int64_t N,
     double eps) {
+  ASCEND_LOGI("enter layer_norm_npu_support M = %d, N = %d", M, N);
+  if (weight_ex.has_value()) {
+    ASCEND_LOGI("layer_norm_npu_support weight_ex has value and value storage_offset is %d", weight_ex.value().storage_offset());
+  } else {
+    ASCEND_LOGI("layer_norm_npu_support weight_ex no value");
+  }
+
+  if (bias_ex.has_value()) {
+    ASCEND_LOGI("layer_norm_npu_support bias_ex has value and value storage_offset is %d", bias_ex.value().storage_offset());
+  } else {
+    ASCEND_LOGI("layer_norm_npu_support bias_ex no value");
+  }
   const at::Tensor& weight_ = c10::value_or_else(weight_ex, [] {return at::Tensor();});
   at::Tensor weight = weight_;
   const at::Tensor& bias_ = c10::value_or_else(bias_ex, [] {return at::Tensor();});
@@ -81,6 +93,18 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> layer_norm_npu_support(
     
     mean = OpPreparation::ApplyTensorWithFormat(reduceDims, weight.options(), ACL_FORMAT_ND);
     variance = OpPreparation::ApplyTensorWithFormat(reduceDims, weight.options(), ACL_FORMAT_ND);
+
+    ASCEND_LOGI("layer_norm_npu_support input data_ptr is %d", input.data_ptr());
+    ASCEND_LOGI("layer_norm_npu_support input storage_offset is %d", input.storage_offset());
+    ASCEND_LOGI("layer_norm_npu_support input itemsize is %d", input.itemsize());
+
+    ASCEND_LOGI("layer_norm_npu_support weight data_ptr is %d", weight.data_ptr());
+    ASCEND_LOGI("layer_norm_npu_support weight storage_offset is %d", weight.storage_offset());
+    ASCEND_LOGI("layer_norm_npu_support weight itemsize is %d", weight.itemsize());
+
+    ASCEND_LOGI("layer_norm_npu_support bias data_ptr is %d", bias.data_ptr());
+    ASCEND_LOGI("layer_norm_npu_support bias storage_offset is %d", bias.storage_offset());
+    ASCEND_LOGI("layer_norm_npu_support bias itemsize is %d", bias.itemsize());
 
     OpCommand cmd;
     cmd.Name("LayerNorm")
