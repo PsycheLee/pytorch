@@ -13,6 +13,19 @@
 #include "torch_npu/csrc/npu/Event.h"
 
 
+/**
+ * hccl op enqueue taskQueue
+ * aysnc call hccl op
+*/
+#define EXEC_HCCL_CMD(hccl_api, ...)                                 \
+  do {                                                               \
+    auto hccl_call = [=]() -> int { return hccl_api(__VA_ARGS__); }; \
+    at_npu::native::OpCommand cmd;                                   \
+    cmd.Name(#hccl_api);                                             \
+    cmd.SetCustomHandler(hccl_call);                                 \
+    cmd.Run();                                                       \
+  } while (false)
+
 namespace c10d_npu {
 // Environment variable which controls whether or not wait() is blocking or
 // non-blocking.
