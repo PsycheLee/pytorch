@@ -264,10 +264,57 @@ PyObject* THNPModule_setStream_wrap(
   END_HANDLE_TH_ERRORS
 }
 
+void CallGEInitialize() {
+  int device_id;
+  auto ret = aclrtGetDevice(&device_id);
+  TORCH_CHECK(ret == ACL_SUCCESS, "[PTA]: CallGEInitialize aclrtGetDevice failed, ret = ", ret)
+  auto npu_device_id = std::to_string(device_id);
+  std::map<ge::AscendString, ge::AscendString> config = {
+      {ge::AscendString(ge::OPTION_EXEC_DEVICE_ID),
+       ge::AscendString(npu_device_id.data())},
+      {ge::AscendString(ge::OPTION_GRAPH_RUN_MODE), "0"},
+      {ge::AscendString(ge::VARIABLE_MEMORY_MAX_SIZE), "1048576"},
+      {ge::AscendString(ge::OP_SELECT_IMPL_MODE.data()), "high_precision"}
+  };
+
+  config["ge.session_device_id"] = ge::AscendString(npu_device_id.data());
+  config["ge.exec.reuseZeroCopyMemory"] = ge::AscendString("1");
+
+  static std::map<const std::string, const std::string>
+      STRING_TO_COMPILE_OPT_MAP = {
+      {"ACL_OP_DEBUG_LEVEL", ge::OP_DEBUG_LEVEL},
+      {"ACL_DEBUG_DIR", ge::DEBUG_DIR},
+      {"ACL_OP_COMPILER_CACHE_MODE", ge::OP_COMPILER_CACHE_MODE},
+      {"ACL_OP_COMPILER_CACHE_DIR", ge::OP_COMPILER_CACHE_DIR},
+      {"ACL_OP_SELECT_IMPL_MODE", ge::OP_SELECT_IMPL_MODE},
+      {"ACL_OPTYPELIST_FOR_IMPLMODE", ge::OPTYPELIST_FOR_IMPLMODE}
+  };
+
+  for (const auto& iter : STRING_TO_COMPILE_OPT_MAP) {
+    auto val = c10_npu::option::GetOption(iter.first);
+    if (val.has_value() && (!val.value().empty())) {
+      config.emplace(iter.second.data(), val.value().data());
+    }
+  }
+
+  auto soc_name = c10_npu::acl::AclGetSocName();
+  if (soc_name != nullptr) {
+    config.emplace(ge::AscendString(ge::SOC_VERSION.data()), soc_name);
+  }
+
+  if (c10_npu::acl::IsExistQueryEventRecordedStatus()) {
+    static const std::string HCOM_OPTIONS = "ge.exec.isUseHcom";
+    config.emplace(HCOM_OPTIONS.data(), "1");
+  }
+
+  NPU_CHECK_ERROR(ge::GEInitialize(config));
+}
+
 PyObject* THNPModule_enable_graph_mode_wrap(PyObject* self, PyObject* arg) {
   HANDLE_TH_ERRORS
   pybind11::gil_scoped_release no_gil;
   bool verbose = THPUtils_unpackBool(arg);
+  CallGEInitialize();
   at_npu::native::GraphExecutor::GetInstance().SetVerbose(verbose);
   c10_npu::NpuRunMode::SetNpuRunMode(c10_npu::ModeKind::GRAPH_MODE);
   Py_RETURN_NONE;
@@ -287,6 +334,7 @@ PyObject* THNPModule_enable_replay_graph_mode_wrap(PyObject* self, PyObject* arg
   HANDLE_TH_ERRORS
   pybind11::gil_scoped_release no_gil;
   bool verbose = THPUtils_unpackBool(arg);
+  CallGEInitialize();
   at_npu::native::GraphExecutor::GetInstance().SetVerbose(verbose);
   c10_npu::NpuRunMode::SetNpuRunMode(c10_npu::ModeKind::REPLAY_MODE);
   Py_RETURN_NONE;
