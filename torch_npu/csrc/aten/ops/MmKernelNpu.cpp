@@ -207,7 +207,8 @@ at::Tensor NPUNativeFunctions::mm(const at::Tensor &self, const at::Tensor &mat2
     // being, only aligned scenes are supported.
     static auto mm_bmm_nd = !env::CheckMmBmmNDDisable();
     if (FormatHelper::IsBaseFormatType(self) && FormatHelper::IsBaseFormatType(mat2) && mm_bmm_nd &&
-        ((is_support_nd_out && mm_check_nd_to_nz_on_the_fly(self, mat2)) || (!is_support_nd_out && is_aligin()))) {
+        ((is_support_nd_out) || (!is_support_nd_out && is_aligin()))) {
+      std::<<"_______matmul nd out_________"<<std::endl;
       if (split_k) {
         result = OpPreparation::ApplyTensorWithFormat(output_size, self.options().dtype(at::ScalarType::Float),
                                                       ACL_FORMAT_ND);
@@ -215,6 +216,7 @@ at::Tensor NPUNativeFunctions::mm(const at::Tensor &self, const at::Tensor &mat2
         result = OpPreparation::ApplyTensorWithFormat(output_size, self.options(), ACL_FORMAT_ND);
       }
     } else {
+      std::<<"_______matmul nz out_________"<<std::endl;
       need_nd_out = mm_bmm_nd;
       if (split_k) {
         result = OpPreparation::ApplyTensorWithFormat(output_size, self.options().dtype(at::ScalarType::Float),
