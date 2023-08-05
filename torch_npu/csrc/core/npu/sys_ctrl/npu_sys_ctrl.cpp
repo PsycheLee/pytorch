@@ -25,6 +25,7 @@
 #include "third_party/acl/inc/acl/acl_op_compiler.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
+#include "torch_npu/csrc/core/npu/NPUException.h"
 #ifdef SUCCESS
 #undef SUCCESS
 #endif
@@ -60,7 +61,7 @@ void MakeCompileCacheDirAndSetOption() {
   auto ret = Mkdir(compile_cache_dir.c_str(), S_IRWXU | S_IRGRP | S_IXGRP);
   if (ret == -1) {
     if (errno != EEXIST) {
-      TORCH_WARN("make compile cache directory error: ", strerror(errno));
+      TORCH_NPU_WARN("make compile cache directory error: ", strerror(errno));
       return;
     }
   }

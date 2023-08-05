@@ -24,6 +24,7 @@
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/framework/utils/NpuDataDumpMgr.h"
 #include "torch_npu/csrc/framework/utils/NpuStorageOffsetGuard.h"
+#include "torch_npu/csrc/core/npu/NPUException.h"
 
 namespace {
 const uint64_t kStringOffset = 16UL;
@@ -129,7 +130,7 @@ OpCommand& OpCommand::InputWithoutContiguous(
       graphCmd.AddInput(input, descName, realData);
   )
   if (input.storage_offset() != 0) {
-    TORCH_WARN_ONCE(
+    TORCH_NPU_WARN_ONCE(
         "[Check][offset] Check input storage_offset[%ld] = 0 failed, result is untrustworthy",
         input.storage_offset());
   }
