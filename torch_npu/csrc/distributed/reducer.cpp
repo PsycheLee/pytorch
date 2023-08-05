@@ -38,13 +38,14 @@
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
+#include "torch_npu/csrc/core/npu/NPUException.h"
 
 namespace c10d_npu {
 namespace {
 
 int64_t physical_numel(const at::Tensor& self) {
   if (!self.is_contiguous()) {
-    TORCH_WARN_ONCE(
+    TORCH_NPU_WARN_ONCE(
         "Found dis-contiguous tensor and using dis-contiguous tensor in Reducer "
         "to build buckets may result in undefined behavior.");
   }
@@ -313,7 +314,7 @@ void Reducer::check_grad_layout(
   // The penalty for disobedience is reduced performance, not numerical
   // death. Warnings here help diagnose poor DDP performance.
   if (grad.strides() != bucket_view.strides()) {
-    TORCH_WARN_ONCE(
+    TORCH_NPU_WARN_ONCE(
         "Grad strides do not match bucket view strides. "
         "This may indicate grad was not created according to the "
         "gradient layout contract, or that the param's strides "
@@ -1263,7 +1264,7 @@ void Reducer::search_unused_parameters(
   // Warn user about unnecessary perf hit if all parameters were used in
   // forward.
   if (unused_parameters_.empty()) {
-    TORCH_WARN_ONCE(
+    TORCH_NPU_WARN_ONCE(
         "find_unused_parameters=True was specified in DDP constructor, "
         "but did not find any unused parameters in the forward pass. This flag "
         "results in an extra traversal of the autograd graph every iteration, "
@@ -1762,7 +1763,7 @@ void Reducer::register_builtin_comm_hook(
       LOG(INFO) << "Built-in communication hook FP16_COMPRESS is registered.";
       break;
     default:
-      TORCH_WARN_ONCE(
+      TORCH_NPU_WARN_ONCE(
           "Unknown built-in DDP comm hook type is provided. No comm hook will be used.");
   }
 }

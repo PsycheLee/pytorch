@@ -15,12 +15,14 @@
 // limitations under the License.
 
 
+#include <sstream>
+
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
 #include "torch_npu/csrc/profiler/profiler.h"
-#include <sstream>
+#include "torch_npu/csrc/core/npu/NPUException.h"
 
 namespace torch_npu {
 namespace profiler{
@@ -45,7 +47,7 @@ struct NPUMethods : public DeviceStubs {
         TORCH_NPU_CHECK(aclrtDestroyEvent(event));
         ASCEND_LOGI("aclrtDestroyEvent is successfully executed, event=%p.", event);
     } else {
-        TORCH_WARN_ONCE("Warning! NPU destroy event error, status is not completed.");
+        TORCH_NPU_WARN_ONCE("Warning! NPU destroy event error, status is not completed.");
     }
   }
   void record(int& device, aclrtEvent* event1, int64_t* cpu_ns) const override {
