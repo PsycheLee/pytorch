@@ -978,7 +978,9 @@ supported:
  - mv
  - mv.out
  - func: nanmedian
-   op_api: False
+   op_api: True
+ - func: nanmedian.dim
+   op_api: True
  - func: native_batch_norm
    op_api: True
  - func: native_batch_norm.out
@@ -1718,7 +1720,6 @@ tocpu:
   - multi_margin_loss_backward.grad_input
   - multi_margin_loss_backward
   - mode
-  - nanmedian.dim_values
   - nansum
   - nansum.dim_IntList
   - nansum.IntList_out

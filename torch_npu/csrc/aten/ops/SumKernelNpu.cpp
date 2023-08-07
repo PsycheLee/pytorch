@@ -103,6 +103,7 @@ at::Tensor NPUNativeFunctions::sum(
     bool keepdim,
     c10::optional<c10::ScalarType> dtype) {
   auto output_size = reduce_ops_npu_output_size(self, dim, keepdim);
+  std::cout << "output_size:" << output_size[0] << ":" << output_size[1] << std::endl;
   auto out_type = self.scalar_type();
 
   if (dtype.has_value()) {

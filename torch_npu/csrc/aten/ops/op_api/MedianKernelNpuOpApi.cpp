@@ -18,6 +18,7 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
+#include "third_party/acl/inc/graph/types.h"
 
 namespace at_npu {
 namespace native {
@@ -53,6 +54,16 @@ at::Tensor NPUNativeOpApiFunctions::nanmedian(const at::Tensor& self) {
   at::Tensor result = OpPreparation::ApplyTensorWithoutFormat(self, output_size);
   EXEC_NPU_CMD(aclnnNanMedian, self, result);
   return result;
+}
+
+tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::nanmedian(const at::Tensor& self, int64_t dim, bool keepdim) {
+  DO_COMPATIBILITY(aclnnNanMedianDim, NPUNativeFunctions::nanmedian(self, dim, keepdim));
+  at::SmallVector<int64_t, SIZE> dims = CalcuOpUtil::GetDimlistForTensor(self);
+  auto outputSize = reduce_ops_npu_output_size(self, dim, keepdim);
+  at::Tensor output = OpPreparation::ApplyTensorWithoutFormat(self, outputSize);
+  at::Tensor indices = OpPreparation::ApplyTensorWithoutFormat(outputSize, self.options().dtype(at::kLong));
+  EXEC_NPU_CMD(aclnnNanMedianDim, self, dim, keepdim, output, indices);
+  return std::tie(output, indices);
 }
 
 }  // namespace native

@@ -97,6 +97,7 @@ std::tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::median_out(
     bool keepdim,
     at::Tensor& values,
     at::Tensor& indices) {
+  std::cout << "!!!路径三 NPUNativeFunctions::median_out" << std::endl;
   auto outputSize = median_npu_output_size(self, dim, keepdim);
   OpPreparation::CheckOut(
       {self},
@@ -122,6 +123,7 @@ std::tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::median_out(
     bool keepdim,
     at::Tensor& values,
     at::Tensor& indices) {
+    std::cout << "!!!路径三 NPUNativeFunctions::median_out" << std::endl;
     return at::median_out(values, indices, self, dimname_to_position(self, dim), keepdim);
 }
 
@@ -137,6 +139,8 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::median(
     const at::Tensor& self,
     int64_t dim,
     bool keepdim) {
+  std::cout << "!!!路径三 NPUNativeFunctions::median" << std::endl;
+
   auto outputSize = median_npu_output_size(self, dim, keepdim);
   at::Tensor values = OpPreparation::ApplyTensorWithFormat(
       outputSize, self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
@@ -152,15 +156,35 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::median(
     const at::Tensor& self,
     at::Dimname dim,
     bool keepdim) {
+  std::cout << "!!!路径三 NPUNativeFunctions::median" << std::endl;
+
   return median(self, dimname_to_position(self, dim), keepdim);
 }
 
 at::Tensor NPUNativeFunctions::nanmedian(const at::Tensor& self) {
+  std::cout << "!!!路径三 NPUNativeFunctions::nanmedian" << std::endl;
   TORCH_WARN_ONCE("Warning: kernel [nanmedian] is not supported by NPU currently. Now this kernel is running on CPU.");
   at::Tensor self_cpu = self.to("cpu");
   auto result = at::native::nanmedian_cpu(self_cpu);
   at::Tensor output = result.to(self.device());
   return output;
+}
+
+//TODO
+std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::nanmedian(
+    const at::Tensor& self,
+    int64_t dim,
+    bool keepdim) {
+  std::cout << " 路径三NPUNativeFunctions::nanmedian" << std::endl;
+  auto outputSize = median_npu_output_size(self, dim, keepdim);
+  at::Tensor values = OpPreparation::ApplyTensorWithFormat(
+      outputSize, self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
+  //NCHW -> reflush base format
+  at::Tensor indices = OpPreparation::ApplyTensorWithFormat(
+      outputSize, self.options().dtype(at::kLong), ACL_FORMAT_NCHW);
+
+  median_out_value_nocheck(values, indices, self, dim, keepdim);
+  return tuple<at::Tensor&, at::Tensor&>(values, indices);
 }
 
 } // namespace native
