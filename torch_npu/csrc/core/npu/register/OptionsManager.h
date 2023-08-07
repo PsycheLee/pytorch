@@ -25,6 +25,7 @@ namespace option {
 
 class OptionsManager {
 public:
+  static bool CheckBlockingEnable();
   static bool IsMultiStreamMemoryReuse();
   static bool CheckInfNanModeEnable();
   static bool CheckQueueEnable();
