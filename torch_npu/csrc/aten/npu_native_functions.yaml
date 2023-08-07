@@ -1730,6 +1730,10 @@ symint:
  - func: zeros
    wrap_impl: zeros_symint
  - new_empty_strided
+ - func: kl_div
+   wrap_impl: kl_div
+ - func: l1_loss
+   wrap_impl: l1_loss
 
 custom:
   - func: npu_change_data_ptr(Tensor dst, Tensor src, int index) -> int

@@ -27,3 +27,9 @@
 - name: npu_dropout_with_add_softmax(Tensor self, Tensor x1, Scalar alpha, float prob, int dim) -> (Tensor, Tensor, Tensor)
   output_differentiability: [False, False, True]
   self, x1: npu_dropout_with_add_softmax_backward(grad, result0, result1, alpha, prob, dim)
+
+- name: kl_div(Tensor self, Tensor target, int reduction=Mean, *, bool log_target=False) -> Tensor
+  self: kl_div_backward(grad, self, target, reduction, log_target)
+
+- name: l1_loss(Tensor self, Tensor target, int reduction=Mean) -> Tensor
+  self: l1_loss_backward(grad, self, target, reduction)
