@@ -58,6 +58,8 @@ supported:
  - _pad_packed_sequence
  - _pdist_forward
  - _pin_memory
+ - _prelu_kernel
+ - _prelu_kernel_backward
  - _reshape_alias
  - _slow_conv2d_backward.output_mask
  - _slow_conv2d_forward
@@ -661,8 +663,6 @@ supported:
  - pow.Tensor_Tensor_out
  - pow_.Scalar
  - pow_.Tensor
- - prelu
- - prelu_backward
  - prod
  - prod.Dimname_out
  - prod.dim_Dimname
