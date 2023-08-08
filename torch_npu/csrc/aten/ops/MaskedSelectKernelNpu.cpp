@@ -62,15 +62,16 @@ at::Tensor& NPUNativeFunctions::masked_select_out(
     const at::Tensor& self,
     const at::Tensor& mask,
     at::Tensor& result) {
-  at::Tensor maskCast = mask.clone();
-  auto outputSize = masked_select_npu_output_size(self, maskCast);
+  at::Tensor mask_cast = mask.clone();
+  auto outputSize = masked_select_npu_output_size(self, mask_cast);
   OpPreparation::CheckOut(
-      {self, maskCast},
+      {self, mask_cast},
       result,
       self,
       outputSize);
-
-  masked_select_out_npu_nocheck(result, self, maskCast);
+  at::Tensor result_cast = OpPreparation::ApplyTensorWithFormat(result.sizes(), result.options(), ACL_FORMAT_ND);
+  masked_select_out_npu_nocheck(result_cast, self, mask_cast);
+  result.resize_(result_cast.sizes()).copy_(result_cast);
   return result;
 }
 

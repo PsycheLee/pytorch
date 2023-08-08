@@ -89,18 +89,23 @@ at::Tensor NPUNativeFunctions::npu_sort_v2(
   int64_t lastDim = CalcuOpUtil::MakeWrapDim(-1, self.dim());
 
   if (dim != lastDim) {
-    c10::SmallVector<int64_t, SHAPE_SIZE> perm;
-    for (int64_t i = 0; i < self.dim(); i++) {
-      perm.emplace_back(i);
+    auto input_size = self.sizes();
+    if (input_size[dim] != 1) {
+      c10::SmallVector<int64_t, SHAPE_SIZE> perm;
+      for (int64_t i = 0; i < self.dim(); i++) {
+        perm.emplace_back(i);
+      }
+      std::swap(perm[dim], perm[lastDim]);
+      at::Tensor transposeSelf = NPUNativeFunctions::npu_transpose(self, perm, true);
+
+      auto outputSize = transpose_npu_output_size(result, perm);
+      at::Tensor transposeResult = OpPreparation::ApplyTensor(result, outputSize);
+
+      sort_without_indices_no_transpose(transposeResult, transposeSelf, lastDim, descending);
+      NPUNativeFunctions::npu_transpose_out(transposeResult, perm, true, result);
+    } else {
+      result.copy_(self);
     }
-    std::swap(perm[dim], perm[lastDim]);
-    at::Tensor transposeSelf = NPUNativeFunctions::npu_transpose(self, perm, true);
-
-    auto outputSize = transpose_npu_output_size(result, perm);
-    at::Tensor transposeResult = OpPreparation::ApplyTensor(result, outputSize);
-
-    sort_without_indices_no_transpose(transposeResult, transposeSelf, lastDim, descending);
-    NPUNativeFunctions::npu_transpose_out(transposeResult, perm, true, result);
   } else {
     sort_without_indices_no_transpose(result, self, dim, descending);
   }

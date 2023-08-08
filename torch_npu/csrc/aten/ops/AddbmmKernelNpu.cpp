@@ -29,6 +29,9 @@ at::Tensor& NPUNativeFunctions::addbmm_out(
   at::Tensor bmmResult = at::bmm(MulResult,batch2);
   int64_t dim[2] = {batch1.size(1), batch2.size(2)};
   at::Tensor sumResult = at::sum_to(bmmResult, dim);
+  if (sumResult.dtype() != self.dtype()) {
+    sumResult = sumResult.to(self.dtype())
+  }
   // sumResult + self*beta
   at::add_out(result, sumResult, self, beta); 
   return result;
