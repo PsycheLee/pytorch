@@ -251,6 +251,19 @@ namespace native {
           input.sizes(), weight.sizes(), gradBiasSize);
     }
 
+    tuple<c10::IntArrayRef, c10::IntArrayRef, c10::SmallVector<int64_t, SIZE>> conv2d_backward_tbc_output_size(
+        const at::Tensor &input,
+        const at::Tensor &grad,
+        const at::Tensor &weight,
+        c10::IntArrayRef stride,
+        c10::IntArrayRef padding,
+        c10::IntArrayRef dilation,
+        int64_t groups) {
+      c10::SmallVector<int64_t, SIZE> gradBiasSize = {grad.size(2)};
+      return tuple<c10::IntArrayRef, c10::IntArrayRef, c10::SmallVector<int64_t, SIZE>>(
+          input.sizes(), weight.sizes(), gradBiasSize);
+    }
+
     c10::SmallVector<int64_t, SIZE> cosine_similarity_npu_output_size(
         const at::Tensor &x1,
         int64_t dim,
@@ -1335,6 +1348,15 @@ namespace native {
       }
       return shape;
     }
+
+    c10::SmallVector<int64_t, SIZE> ger_output_size(
+        const at::Tensor& self,
+        const at::Tensor& vec2) {
+      int64_t outputsize_0 = self.size(0);
+      int64_t outputsize_1 = vec2.size(0);
+      c10::SmallVector<int64_t, SIZE> output_size = {outputsize_0, outputsize_1};
+      return output_size;
+  }
 
 } // namespace native
 } // namespace at_npu

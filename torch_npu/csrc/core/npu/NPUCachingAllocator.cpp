@@ -969,7 +969,8 @@ class DeviceCachingAllocator {
       if (at_npu::native::env::CheckFakeMode()) {
         p.err = aclrtMallocHost(&ptr, size);
       } else {
-        p.err = aclrtMalloc(&ptr, size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST);
+        p.err = aclrtMalloc(
+          &ptr, size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST);
       }
     }
   

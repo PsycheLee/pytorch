@@ -14,7 +14,7 @@
 # limitations under the License.
 
 
-class Constant:
+class Constant(object):
     INVALID_VALUE = -1
 
     # dir name

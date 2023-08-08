@@ -1,6 +1,8 @@
 import shutil
 from warnings import warn
 
+from torch_npu.npu.utils import _lazy_init
+
 from .analysis.npu_profiler import NpuProfiler
 from .analysis.prof_common_func.constant import Constant
 from .experimental_config import _ExperimentalConfig
@@ -44,6 +46,7 @@ class profile:
         self._action_controller = ActionController(self._msprofiler_interface, schedule, self, on_trace_ready)
         self._use_cuda = use_cuda
         self._check_params()
+        _lazy_init()
 
     def __enter__(self):
         self._action_controller.transit_action()
