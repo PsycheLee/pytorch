@@ -27,6 +27,7 @@
 #include "torch_npu/csrc/core/npu/NPUEventManager.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/framework/OpCmdHelper.h"
+#include "torch_npu/csrc/framework/interface/EnvVariables.h"
 
 #ifndef BUILD_LIBTORCH
 #include <Python.h>
@@ -369,8 +370,11 @@ namespace at_npu
     int MemcopyAsyncFunc(c10_npu::queue::QueueParas* in, aclrtStream stream)
     {
       auto cur_paras = static_cast<c10_npu::queue::CopyParas* >(in->paramVal);
-      aclError ret = aclrtMemcpyAsync(cur_paras->dst, cur_paras->dstLen, cur_paras->src,
-        cur_paras->srcLen, cur_paras->kind, stream);
+      if (!at_npu::native::env::CheckFakeMode()) {
+        aclError ret = aclrtMemcpyAsync(cur_paras->dst, cur_paras->dstLen, cur_paras->src,
+          cur_paras->srcLen, cur_paras->kind, stream);
+      }
+
       if (ret != ACL_ERROR_NONE) {
         ASCEND_LOGE("aclrtMemcpyAsync error! ret = %d, dst = %p, dstLen = %zu, src = %p, srcLen = %zu, kind = %d",
                     ret, cur_paras->dst, cur_paras->dstLen, cur_paras->src, cur_paras->srcLen, cur_paras->kind);        C10_NPU_SHOW_ERR_MSG();

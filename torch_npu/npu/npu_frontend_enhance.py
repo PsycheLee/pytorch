@@ -124,6 +124,9 @@ class npuConfig:
         if name == "allow_internal_format":
             option = {"ALLOW_INTERNAL_FORMAT": "enable" if value else "disable"}
             torch_npu._C._npu_setOption(option)
+        if name == "fake_mode":
+            option = {"FAKE_MODE": "enable" if value else "disable"}
+            torch_npu._C._npu_setOption(option)
 
 class npuEvent(object):
     def __init__(self):

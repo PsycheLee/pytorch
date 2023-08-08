@@ -20,6 +20,7 @@
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/framework/NPUDefine.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
+#include "torch_npu/csrc/framework/interface/EnvVariables.h"
 namespace c10_npu {
 namespace queue {
 std::atomic<uint64_t> QueueParas::g_correlation_id{0};
@@ -105,13 +106,15 @@ void AsyncCopyTask::LaunchCopyTask() {
 #endif
   } else {
     c10_npu::NPUStream stream = c10_npu::getCurrentNPUStream();
-    NPU_CHECK_ERROR(aclrtMemcpyAsync(
-        copyParam_.dst,
-        copyParam_.dstLen,
-        copyParam_.src,
-        copyParam_.srcLen,
-        copyParam_.kind,
-        stream));
+    if (!at_npu::native::env::CheckFakeMode()) {
+      NPU_CHECK_ERROR(aclrtMemcpyAsync(
+          copyParam_.dst,
+          copyParam_.dstLen,
+          copyParam_.src,
+          copyParam_.srcLen,
+          copyParam_.kind,
+          stream));
+    }
   }
 }
 

@@ -14,7 +14,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-
+#include <sys/syscall.h>
 #include <algorithm>
 #include <bitset>
 #include <deque>
@@ -37,6 +37,7 @@
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
+#include "torch_npu/csrc/framework/interface/EnvVariables.h"
 
 namespace c10_npu {
 namespace NPUCachingAllocator {
@@ -965,8 +966,12 @@ class DeviceCachingAllocator {
     if (set_fraction && total_allocated_memory + size > allowed_memory_maximum) {
       p.err = ACL_ERROR_RT_MEMORY_ALLOCATION;
     } else {
-      p.err = aclrtMalloc(
+      if (at_npu::native::env::CheckFakeMode()) {
+        p.err = aclrtMallocHost(&ptr, size);
+      } else {
+        p.err = aclrtMalloc(
           &ptr, size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST);
+      }
     }
   
     if (p.err != ACL_ERROR_NONE) {
@@ -1039,7 +1044,11 @@ class DeviceCachingAllocator {
   }
 
   void release_block(Block* block) {
-    aclrtFree((void*)block->ptr);
+    if (at_npu::native::env::CheckFakeMode()) {
+      aclrtFreeHost((void*)block->ptr);
+    } else {
+      aclrtFree((void*)block->ptr);
+    }
     total_allocated_memory -= block->size;
 
     auto* pool = block->pool; 
@@ -1077,7 +1086,11 @@ class DeviceCachingAllocator {
     while (it != blocks.blocks.end()) {
       Block* block = *it;
       if (!block->prev && !block->next) {
-        aclrtFree((void*)block->ptr);
+        if (at_npu::native::env::CheckFakeMode()) {
+          aclrtFreeHost((void*)block->ptr);
+        } else {
+          aclrtFree((void*)block->ptr);
+        }
         total_allocated_memory -= block->size;
 
         StatTypes stat_types = {false};
