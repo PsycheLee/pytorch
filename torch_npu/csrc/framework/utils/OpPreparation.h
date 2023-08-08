@@ -35,7 +35,6 @@ public:
   static UnifiedResult reduce_op_check(at::Tensor &out, const at::Tensor &a);
   static UnifiedResult reduce_op_check(at::Tensor &out1, at::Tensor &out2, const at::Tensor &a);
 
-<<<<<<< all
   // From CalcuOpUtil part
   static aclDataType convert_to_acl_data_type(const at::ScalarType &data_type);
   static aclDataType convert_to_acl_data_type(const at::ScalarType &data_type,
@@ -103,7 +102,6 @@ public:
                           const std::initializer_list<at::Tensor> &outputs);
   // DEPRECATED: IsCPUScalar will be deprecated, please use is_cpu_scalar instead.
   static bool IsCPUScalar(const at::Tensor &tensor);
->>>>>>> v2.0.1
 
   // check output tensor
   static void check_tensor(const std::initializer_list<at::Tensor> &src_list, at::Tensor &dst,
