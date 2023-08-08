@@ -15,6 +15,7 @@
 
 #include <c10/util/Exception.h>
 #include <ATen/record_function.h>
+#include <cstdlib>
 
 #include "torch_npu/csrc/framework/OpCommand.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
@@ -24,6 +25,7 @@
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/framework/utils/NpuDataDumpMgr.h"
 #include "torch_npu/csrc/framework/utils/NpuStorageOffsetGuard.h"
+#include "torch_npu/csrc/framework/interface/EnvVariables.h"
 
 namespace {
 const uint64_t kStringOffset = 16UL;
@@ -169,10 +171,11 @@ OpCommand &OpCommand::Input(const string &str) {
       at::empty({total_length}, at::dtype(at::kByte)).pin_memory();
   uint8_t *cpu_ptr = cpu_str_tensor.data_ptr<uint8_t>();
   const size_t head_size = sizeof(kStringOffset);
-  NPU_CHECK_ERROR(aclrtMemcpy(cpu_ptr, head_size, &kStringOffset, head_size, ACL_MEMCPY_HOST_TO_HOST));
-  NPU_CHECK_ERROR(aclrtMemcpy(cpu_ptr + head_size, head_size, &length, head_size, ACL_MEMCPY_HOST_TO_HOST));
-  NPU_CHECK_ERROR(aclrtMemcpy(cpu_ptr + kStringOffset, length, str.c_str(), length, ACL_MEMCPY_HOST_TO_HOST));
-
+  if (!at_npu::native::env::CheckFakeMode()) {
+    NPU_CHECK_ERROR(aclrtMemcpy(cpu_ptr, head_size, &kStringOffset, head_size, ACL_MEMCPY_HOST_TO_HOST));
+    NPU_CHECK_ERROR(aclrtMemcpy(cpu_ptr + head_size, head_size, &length, head_size, ACL_MEMCPY_HOST_TO_HOST));
+    NPU_CHECK_ERROR(aclrtMemcpy(cpu_ptr + kStringOffset, length, str.c_str(), length, ACL_MEMCPY_HOST_TO_HOST));
+  }
   auto input =
       at::empty({total_length},
                 at::dtype(at::kByte).device(at_npu::key::NativeDeviceType));
@@ -221,7 +224,7 @@ OpCommand& OpCommand::Output(
       if (!resultTypeDefined && commonType.has_value() &&
           output.scalar_type() != commonType.value()) {
         output = NPUNativeFunctions::npu_dtype_cast(output, commonType.value());
-      } 
+      }
   )
   outputTensor.emplace_back(output);
   return AddOutput(output, realType);
@@ -231,7 +234,8 @@ void OpCommand::Run() {
   IF_GRAPH_MODE_THEN_RUN(
     graphCmd.Run();
     return;)
-  if (ASCEND_UNLIKELY(c10_npu::option::OptionsManager::CheckDisableAclopComAndExe())) {
+  if (ASCEND_UNLIKELY(c10_npu::option::OptionsManager::CheckDisableAclopComAndExe() ||
+                      at_npu::native::env::CheckFakeMode())) {
     aclCmds->Pop();
     return;
   }

@@ -46,14 +46,16 @@ void ScalarMemContext::ExecuteH2D(c10_npu::NPUStream stream) {
   // This aclrtMemcpyAsync is only used for graph mode, and the target device
   // memory is always available. Executing run graph here will result in a
   // circular call to the run graph interface.
-  NPU_CHECK_ERROR(
-      aclrtMemcpyAsync(
-          npu_tensor_.data_ptr(),
-          host_mem_valid_len_,
-          cpu_tensor_.data_ptr(),
-          host_mem_valid_len_,
-          ACL_MEMCPY_HOST_TO_DEVICE,
-          stream));
+  if (!at_npu::native::env::CheckFakeMode()) {
+      NPU_CHECK_ERROR(
+          aclrtMemcpyAsync(
+              npu_tensor_.data_ptr(),
+              host_mem_valid_len_,
+              cpu_tensor_.data_ptr(),
+              host_mem_valid_len_,
+              ACL_MEMCPY_HOST_TO_DEVICE,
+              stream));
+  }
   NPU_CHECK_ERROR(THNPUCachingHostAllocator_recordEvent(cpu_tensor_.data_ptr(), stream));
 
   // reset pin memory
@@ -70,14 +72,15 @@ void ScalarMemContext::CheckForExpand(uint32_t input_valid_len) {
   cpu_tensor_ = at::empty(
       {expand_tensor_size},
       at::TensorOptions().pinned_memory(false).device(at::kCPU).dtype(at::kByte)).pin_memory();
-
-  NPU_CHECK_ERROR(
-      aclrtMemcpy(
-          cpu_tensor_.data_ptr(),
-          host_mem_valid_len_,
-          tmp_tensor.data_ptr(),
-          host_mem_valid_len_,
-          ACL_MEMCPY_HOST_TO_HOST));
+  if (!at_npu::native::env::CheckFakeMode()) {
+    NPU_CHECK_ERROR(
+        aclrtMemcpy(
+            cpu_tensor_.data_ptr(),
+            host_mem_valid_len_,
+            tmp_tensor.data_ptr(),
+            host_mem_valid_len_,
+            ACL_MEMCPY_HOST_TO_HOST));
+  }
 }
 
 void ScalarMemContext::AppendToHostMem(

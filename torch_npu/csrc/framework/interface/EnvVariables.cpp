@@ -110,6 +110,9 @@ REGISTER_OPTION_BOOL_FUNCTION_UNIQ(CheckMmBmmNDDisable, MM_BMM_ND_ENABLE, "enabl
 REGISTER_OPTION(ALLOW_INTERNAL_FORMAT)
 REGISTER_OPTION_BOOL_FUNCTION_UNIQ(CheckForbidInternalFormat, ALLOW_INTERNAL_FORMAT, "enable", "disable")
 
+REGISTER_OPTION(FAKE_MODE)
+REGISTER_OPTION_BOOL_FUNCTION_UNIQ(CheckFAKE_MODE, FAKE_MODE, "enable", "disable")
+
 REGISTER_OPTION_HOOK(ALLOW_CONV_HF32, [](const std::string &val) {
   static const std::string mm_hf32_option_name = "ALLOW_MATMUL_HF32";
   auto mm_hf32_val = c10_npu::option::GetOption(mm_hf32_option_name);

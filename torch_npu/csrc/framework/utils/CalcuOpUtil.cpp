@@ -36,6 +36,7 @@
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
 #include "torch_npu/csrc/framework/utils/ForceJitCompileList.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
+#include "torch_npu/csrc/framework/interface/EnvVariables.h"
 
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
@@ -118,9 +119,12 @@ aclError AclrtMemcpyAsyncParamCheck(void *dst, size_t destMax, const void *src,
                "try to use torch.npu.disable_graph_mode() to fix this error.");
     }
   }
-
-  auto ret = aclrtMemcpyAsync(dst, destMax, src, count, kind, stream);
-  return ret;
+  if (!at_npu::native::env::CheckFakeMode()) {
+    auto ret = aclrtMemcpyAsync(dst, destMax, src, count, kind, stream);
+    return ret;
+  } else {
+    return 0;
+  }
 }
 
 aclError AclrtMemcpyParamCheck(void *dst, size_t destMax, const void *src,
@@ -132,9 +136,12 @@ aclError AclrtMemcpyParamCheck(void *dst, size_t destMax, const void *src,
                "try to use torch.npu.disable_graph_mode() to fix this error.");
     }
   }
-
-  auto ret = aclrtMemcpy(dst, destMax, src, count, kind);
-  return ret;
+  if (!at_npu::native::env::CheckFakeMode()) {
+    auto ret = aclrtMemcpy(dst, destMax, src, count, kind);
+    return ret;
+  } else {
+    return 0;
+  }
 }
 } // namespace
 

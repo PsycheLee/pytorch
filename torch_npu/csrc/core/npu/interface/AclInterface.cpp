@@ -5,6 +5,7 @@
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/framework/interface/EnvVariables.h"
 
 namespace c10_npu {
 
@@ -350,12 +351,16 @@ aclError AclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *u
 
 aclError AclrtMallocAlign32(void **devPtr, size_t size, aclrtMemMallocPolicy policy) {
   typedef aclError (*AclrtMallocAlign32)(void**, size_t, aclrtMemMallocPolicy);
-  static AclrtMallocAlign32 func = (AclrtMallocAlign32)GET_FUNC(aclrtMallocAlign32);
-  if (func != nullptr) {
-    return func(devPtr, size, policy);
+  if (at_npu::native::env::CheckFakeMode()) {
+    return aclrtMallocHost(devPtr,size);
+  } else {
+    static AclrtMallocAlign32 func = (AclrtMallocAlign32)GET_FUNC(aclrtMallocAlign32);
+    if (func != nullptr) {
+      return func(devPtr, size, policy);
+    }
+    TORCH_WARN_ONCE(func, "Failed to find function ", "aclrtMallocAlign32");
+    return aclrtMalloc(devPtr, size, policy);
   }
-  TORCH_WARN_ONCE(func, "Failed to find function ", "aclrtMallocAlign32");
-  return aclrtMalloc(devPtr, size, policy);
 }
 
 } // namespace acl

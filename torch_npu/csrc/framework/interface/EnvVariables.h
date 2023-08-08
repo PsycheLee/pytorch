@@ -27,6 +27,7 @@ bool AutoTuneEnabled();
 bool CheckBmmV2Enable();
 bool CheckJitDisable();
 bool CheckProfilingEnable();
+bool CheckFakeMode();
 bool CheckMmBmmNDDisable();
 bool CheckForbidInternalFormat();
 bool IsAllowFP32ToFP16();
