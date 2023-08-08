@@ -18,6 +18,7 @@
 #include <torch/extension.h>
 #include <torch_npu/csrc/core/npu/NPUStream.h>
 #include <torch_npu/csrc/aten/NPUNativeFunctions.h>
+#include <torch_npu/csrc/core/npu/NPUException.h>
 
 using namespace at;
 using namespace sycl;
@@ -57,10 +58,7 @@ void bscpp_add_launch(const at::Tensor &self, const at::Tensor &other, at::Tenso
 }
 
 at::Tensor bscpp_add(const at::Tensor &self, const at::Tensor &other) {
-  static auto warn_once = [](){ 
-      std::cout << "Warning: kernel [bscpp_add] is written by BiShengCPP." << std::endl;
-      return true;
-  }();
+  TORCH_NPU_WARN_ONCE("kernel [bscpp_add] is written by BiShengCPP."); 
 
   at::Tensor result = at::empty(self.sizes(), self.options());
   bscpp_add_launch(self, other, result);
