@@ -33,7 +33,7 @@ class MemoryEnum(Enum):
 
 class MemoryUseBean:
     CONSTANT_STRUCT = "<5qbB2Q"
-    NPU_ID = 9
+    NPU_ID = [9, 20]
     CPU_ID = 0
 
     def __init__(self, data: dict):
@@ -77,7 +77,7 @@ class MemoryUseBean:
         return int(self._constant_data[MemoryEnum.PROCESS_ID.value])
 
     def is_npu(self) -> bool:
-        return self.device_type == self.NPU_ID
+        return self.device_type in self.NPU_ID
 
     @property
     def device_tag(self) -> str:
