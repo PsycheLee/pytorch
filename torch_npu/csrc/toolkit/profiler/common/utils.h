@@ -88,6 +88,13 @@ public:
     return std::string(path);
   }
 
+  static std::string BaseName(const std::string &path) {
+    if (path.empty()) {
+      return "";
+    }
+    return std::string(basename(path.c_str()));
+  }
+
   static int64_t GetClockMonotonicRawNs() {
     struct timespec ts = {0};
     clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
