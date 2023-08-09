@@ -91,9 +91,7 @@ private:
   void ReleaseResource();
   bool IsFullQueue() const;
   void SetWriteWorking(bool isWorking) {write_idx.working = isWorking;};
-  void SetReadWorking(bool isWorking) {read_idx.working = isWorking;};
   bool IsWriteWorking() const {return write_idx.working;};
-  bool IsReadWorking() const {return read_idx.working;};
   bool WriteQueue(void* cur_paras);
   bool ReadQueue();
 
