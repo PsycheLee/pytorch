@@ -164,7 +164,7 @@ private:
   void createEvent(c10::DeviceIndex device_index) {
     device_index_ = device_index;
     NPUGuard guard(device_index_);
-    NPU_CHECK_ERROR(aclrtCreateEvent(&event_));
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtCreateEventWithFlag(&event_, ACL_EVENT_TIME_LINE|ACL_EVENT_SYNC));
     ASCEND_LOGI("aclrtCreateEvent is successfully executed, event_=%p.", event_);
     is_created_ = true;
   }

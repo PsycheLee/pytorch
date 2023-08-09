@@ -87,7 +87,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
 
   // Event-related functions
   void createEvent(aclrtEvent* acl_event, const c10::EventFlag flag) const {
-    NPU_CHECK_ERROR(aclrtCreateEvent(acl_event));
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtCreateEventWithFlag(acl_event, ACL_EVENT_TIME_LINE|ACL_EVENT_SYNC));
     ASCEND_LOGI("aclrtCreateEvent is successfully executed, *acl_event=%p.", *acl_event);
   }
 
@@ -123,7 +123,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
 
     // Creates the event (lazily)
     if (!npu_event) {
-      aclrtCreateEvent(&npu_event);
+      c10_npu::acl::AclrtCreateEventWithFlag(&npu_event, ACL_EVENT_TIME_LINE|ACL_EVENT_SYNC);
       ASCEND_LOGI("aclrtCreateEvent is successfully executed, npu_event=%p.", npu_event);
     }
     NPU_CHECK_ERROR(aclrtRecordEvent(npu_event, npu_stream));
