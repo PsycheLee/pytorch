@@ -5,6 +5,8 @@
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/core/npu/NPUFunctions.h"
 
 namespace c10_npu {
 
@@ -42,6 +44,7 @@ LOAD_FUNCTION(aclrtSynchronizeStreamWithTimeout)
 LOAD_FUNCTION(aclrtDestroyStreamForce)
 LOAD_FUNCTION(aclrtGetDeviceUtilizationRate)
 LOAD_FUNCTION(aclrtMallocAlign32)
+LOAD_FUNCTION(aclrtDeviceCanAccessPeer)
 
 aclprofStepInfoPtr init_stepinfo(){
   typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -311,6 +314,10 @@ aclError AclrtGetStreamOverflowSwitch(aclrtStream stream, uint32_t *flag) {
 }
 
 aclError AclrtSynchronizeStreamWithTimeout(aclrtStream stream) {
+  if (C10_UNLIKELY(
+          c10_npu::warning_state().get_sync_debug_mode() != SyncDebugMode::L_DISABLED)) {
+    c10_npu::warn_or_error_on_sync();
+  }
   typedef aclError (*AclrtSynchronizeStreamWithTimeout)(aclrtStream, int32_t);
   static AclrtSynchronizeStreamWithTimeout func = (AclrtSynchronizeStreamWithTimeout)GET_FUNC(aclrtSynchronizeStreamWithTimeout);
   int32_t timeout = c10_npu::option::OptionsManager::GetACLExecTimeout();
@@ -326,6 +333,20 @@ aclError AclrtSynchronizeStreamWithTimeout(aclrtStream stream) {
     TORCH_CHECK(func, "Failed to find function", "aclrtSynchronizeStreamWithTimeout and aclrtSynchronizeStream");
     return func_backup(stream);
   }
+}
+
+aclError AclrtSynchronizeStream(aclrtStream stream) {
+  if (C10_UNLIKELY(
+          c10_npu::warning_state().get_sync_debug_mode() != SyncDebugMode::L_DISABLED)) {
+    c10_npu::warn_or_error_on_sync();
+  }
+  typedef aclError (*AclrtSynchronizeStream)(aclrtStream);
+  static AclrtSynchronizeStream func = nullptr;
+  if (func == nullptr) {
+    func = (AclrtSynchronizeStream)GET_FUNC(aclrtSynchronizeStream);
+  }
+  TORCH_CHECK(func, "Failed to find function", "aclrtSynchronizeStream");
+  return func(stream);
 }
 
 aclError AclrtDestroyStreamForce(aclrtStream stream) {
@@ -356,6 +377,25 @@ aclError AclrtMallocAlign32(void **devPtr, size_t size, aclrtMemMallocPolicy pol
   }
   TORCH_WARN_ONCE(func, "Failed to find function ", "aclrtMallocAlign32");
   return aclrtMalloc(devPtr, size, policy);
+}
+
+bool can_device_access_peer(c10::DeviceIndex device_id, c10::DeviceIndex peer_device_id) {
+  int32_t can_access_peer = 0;
+  c10::DeviceIndex num_npus = c10_npu::device_count();
+  TORCH_CHECK(device_id >= 0 && device_id < num_npus);
+  TORCH_CHECK(peer_device_id >= 0 && peer_device_id < num_npus);
+  // To maintain consistency with cuda, returns false when deviceid and peerdeviceid are equal.
+  if (device_id == peer_device_id) {
+    return false;
+  }
+  typedef aclError (*AclrtDeviceCanAccessPeer)(int32_t*, int32_t, int32_t);
+  static AclrtDeviceCanAccessPeer func = nullptr;
+  if (func == nullptr) {
+    func = (AclrtDeviceCanAccessPeer)GET_FUNC(aclrtDeviceCanAccessPeer);
+  }
+  TORCH_CHECK(func, "Failed to find function ", "aclrtDeviceCanAccessPeer");
+  NPU_CHECK_ERROR(func(&can_access_peer, device_id, peer_device_id));
+  return can_access_peer != 0;
 }
 
 } // namespace acl

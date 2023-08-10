@@ -142,6 +142,18 @@ def device_count():
     return torch_npu._C._npu_getDeviceCount()
 
 
+def can_device_access_peer(device_id, peer_device_id):
+    r"""Checks if peer access between two devices is possible.
+    """
+    device_id = _get_device_index(device_id, optional=True)
+    peer_device_id = _get_device_index(peer_device_id, optional=True)
+    if device_id < 0 or device_id >= device_count():
+        raise AssertionError("Invalid devide id")
+    if peer_device_id < 0 or peer_device_id >= device_count():
+        raise AssertionError("Invalid peer devide id")
+    return torch_npu._C._npu_canDeviceAccessPeer(device_id, peer_device_id)
+
+
 def set_device(device):
     check_is_valid_ordinal(device)
     if isinstance(device, str) and device.startswith("npu"):
@@ -351,6 +363,38 @@ def default_stream(device=None):
         _get_device_index(device, optional=True)))
 
 
+def set_sync_debug_mode(debug_mode):
+    r"""Sets the debug mode for npu synchronizing operations.
+
+    Args:
+        debug_mode(str or int): if "default" or 0, don't error or warn on synchronizing operations,
+            if "warn" or 1, warn on synchronizing operations, if "error" or 2, error out synchronizing operations.
+
+    Warning:
+        This is an experimental feature, and not all synchronizing operations will trigger warning or error.
+    """
+
+    if isinstance(debug_mode, str):
+        if debug_mode == "default":
+            debug_mode = 0
+        elif debug_mode == "warn":
+            debug_mode = 1
+        elif debug_mode == "error":
+            debug_mode = 2
+        else:
+            raise RuntimeError(
+                "invalid value of debug_mode, expected one of `default`, `warn`, `error`"
+            )
+
+    torch_npu._C._npu_set_sync_debug_mode(debug_mode)
+
+
+def get_sync_debug_mode():
+    r"""Returns current value of debug mode for npu synchronizing operations."""
+
+    return torch_npu._C._npu_get_sync_debug_mode()
+
+
 def _dummy_type(name):
     def init_err(self):
         class_name = self.__class__.__name__
@@ -428,4 +472,9 @@ def clear_npu_overflow_flag():
         raise RuntimeError("Unsupport api when soc_version >= Ascend910B1, please use npu_check_overflow")
     float_status = torch.zeros(8).npu()
     torch_npu.npu_clear_float_status(float_status)
+
+
+def current_blas_handle():
+    warnings.warn("NPU does not use blas handle.")
+    return None
 

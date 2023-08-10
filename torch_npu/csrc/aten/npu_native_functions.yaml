@@ -286,9 +286,9 @@ supported:
  - func: bernoulli_.float
    op_api: True
  - func: binary_cross_entropy
-   op_api: True
+   op_api: False
  - func: binary_cross_entropy.out
-   op_api: True
+   op_api: False
  - func: binary_cross_entropy_backward
    op_api: True
  - func: binary_cross_entropy_backward.grad_input
@@ -469,7 +469,7 @@ supported:
  - func: dot.out
    op_api: True
  - func: dropout
-   op_api: True
+   op_api: False
  - dropout_with_byte_mask
  - func: embedding
    op_api: True
@@ -979,6 +979,9 @@ supported:
  - mv.out
  - func: nanmedian
    op_api: False
+ - nan_to_num
+ - nan_to_num_
+ - nan_to_num.out
  - func: native_batch_norm
    op_api: True
  - func: native_batch_norm.out
@@ -986,9 +989,9 @@ supported:
  - func: native_batch_norm_backward
    op_api: True
  - func: native_dropout
-   op_api: True
+   op_api: False
  - func: native_dropout_backward
-   op_api: True
+   op_api: False
  - func: native_layer_norm
    op_api: True
  - func: native_layer_norm_backward
@@ -1125,11 +1128,11 @@ supported:
    op_api: True
  - range.step
  - func: reciprocal
-   op_api: False
+   op_api: True
  - func: reciprocal.out
-   op_api: False
+   op_api: True
  - func: reciprocal_
-   op_api: False
+   op_api: True
  - func: reflection_pad1d
    op_api: True
  - func: reflection_pad1d.out
@@ -1554,9 +1557,9 @@ supported:
 
 autograd:
   - func: matmul
-    op_api: False
+    op_api: True
   - func: matmul.out
-    op_api: False
+    op_api: True
   - celu
   - celu_
   - func: elu.out

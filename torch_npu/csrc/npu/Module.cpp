@@ -48,6 +48,7 @@
 #include "torch_npu/csrc/framework/graph/util/TdtChannelForPrint.h"
 #include "torch_npu/csrc/core/OverflowUtils.h"
 #include "torch_npu/csrc/framework/utils/NpuDataDumpMgr.h"
+#include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 
 struct NPUDeviceProp {
   std::string name;
@@ -172,6 +173,20 @@ PyObject* THNPModule_getDevice_wrap(PyObject* self, PyObject* noargs) {
 PyObject* THNPModule_getDeviceCount_wrap(PyObject* self, PyObject* noargs) {
   HANDLE_TH_ERRORS
   return PyLong_FromLong(c10_npu::device_count());
+  END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_npuCanDeviceAccessPeer_wrap(PyObject* self, PyObject* args) {
+  HANDLE_TH_ERRORS
+  PyObject *value_1 = nullptr;
+  PyObject *value_2 = nullptr;
+  if(!PyArg_ParseTuple(args, "OO", &value_1, &value_2)) {
+    throw torch::TypeError("Pybind failed to parse parameters.");
+  }
+  int32_t device_id = THPUtils_unpackInt(value_1);
+  int32_t peer_device_id = THPUtils_unpackInt(value_2);
+  auto can_access_peer = c10_npu::acl::can_device_access_peer(device_id, peer_device_id);
+  return PyBool_FromLong(can_access_peer);
   END_HANDLE_TH_ERRORS
 }
 
@@ -759,6 +774,66 @@ PyObject* THNPModule_npu_datadump_disable(PyObject* self, PyObject* noargs) {
   END_HANDLE_TH_ERRORS
 }
 
+
+PyObject* THNPModule_getOption_wrap(PyObject* self, PyObject* option_type) {
+  HANDLE_TH_ERRORS
+  THPUtils_assert(THPUtils_checkString(option_type), "invalid argument to option_type,option_type must string!");
+  std::string option_type_str = THPUtils_unpackString(option_type);
+  auto option_key = c10_npu::option::GetOption(option_type_str);
+  if (option_key.has_value()) {
+    return PyBytes_FromString(option_key.value().c_str());
+  }
+  Py_RETURN_NONE;
+  END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_npu_set_sync_debug_mode(PyObject* _unused, PyObject* arg) {
+  HANDLE_TH_ERRORS
+  TORCH_WARN_ONCE(
+      "Synchronization debug mode is a prototype feature and does not yet detect all "
+      "synchronizing operations");
+  THPUtils_assert(
+      THPUtils_checkLong(arg), "invalid argument to set_sync_debug_mode, debug_mode type must long");
+  int64_t debug_mode = THPUtils_unpackLong(arg);
+  TORCH_CHECK(
+      debug_mode >= 0 && debug_mode <= 2,
+      "invalid value of debug_mode, expected one of 0,1,2");
+  c10_npu::SyncDebugMode level;
+  switch (debug_mode) {
+    case 0:
+      level = c10_npu::SyncDebugMode::L_DISABLED;
+      break;
+    case 1:
+      level = c10_npu::SyncDebugMode::L_WARN;
+      break;
+    case 2:
+      level = c10_npu::SyncDebugMode::L_ERROR;
+      break;
+    default:
+      level = c10_npu::SyncDebugMode::L_DISABLED;
+      break;
+  }
+  c10_npu::warning_state().set_sync_debug_mode(level);
+  Py_RETURN_NONE;
+  END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_npu_get_sync_debug_mode(PyObject* self, PyObject* noargs) {
+  HANDLE_TH_ERRORS
+  auto debug_mode = c10_npu::warning_state().get_sync_debug_mode();
+  switch (debug_mode) {
+    case c10_npu::SyncDebugMode::L_DISABLED:
+      return THPUtils_packInt32(0);
+    case c10_npu::SyncDebugMode::L_WARN:
+      return THPUtils_packInt32(1);
+    case c10_npu::SyncDebugMode::L_ERROR:
+      return THPUtils_packInt32(2);
+    default:
+      return THPUtils_packInt32(-1); // can't happen
+  }
+  END_HANDLE_TH_ERRORS
+}
+
 static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
     {"_npu_set_run_yet_variable_to_false", (PyCFunction)THNPModule_set_run_yet_variable_to_false_wrap, METH_NOARGS, nullptr},
@@ -766,6 +841,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_setDevice", (PyCFunction)THNPModule_setDevice_wrap, METH_O, nullptr},
     {"_npu_getDevice", (PyCFunction)THNPModule_getDevice_wrap, METH_NOARGS, nullptr},
     {"_npu_getDeviceCount", (PyCFunction)THNPModule_getDeviceCount_wrap, METH_NOARGS, nullptr},
+    {"_npu_canDeviceAccessPeer", (PyCFunction)THNPModule_npuCanDeviceAccessPeer_wrap, METH_VARARGS, nullptr},
     {"_npu_getDeviceUtilizationRate", (PyCFunction)THNPModule_getDeviceUtilizationRate_wrap, METH_O, nullptr},
     {"_npu_getCurrentStream", (PyCFunction)THNPModule_getCurrentStream_wrap, METH_O, nullptr},
     {"_npu_getDefaultStream", (PyCFunction)THNPModule_getDefaultStream_wrap, METH_O, nullptr},
@@ -802,6 +878,9 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_clear_overflow_npu", (PyCFunction)THNPModule_clear_overflow_npu, METH_NOARGS, nullptr},
     {"_npu_datadump_enable", (PyCFunction)THNPModule_npu_datadump_enable, METH_VARARGS, nullptr},
     {"_npu_datadump_disable", (PyCFunction)THNPModule_npu_datadump_disable, METH_NOARGS, nullptr},
+    {"_npu_getOption", (PyCFunction)THNPModule_getOption_wrap, METH_O, nullptr},
+    {"_npu_set_sync_debug_mode", (PyCFunction)THNPModule_npu_set_sync_debug_mode, METH_O, nullptr},
+    {"_npu_get_sync_debug_mode", (PyCFunction)THNPModule_npu_get_sync_debug_mode, METH_NOARGS, nullptr},
     {nullptr}};
 
 PyMethodDef* THNPModule_get_methods() {

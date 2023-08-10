@@ -25,6 +25,7 @@
 #include <ATen/NamedTensorUtils.h>
 #include <c10/util/Exception.h>
 
+#include "torch_npu/csrc/core/npu/DeviceUtils.h"
 #include "torch_npu/csrc/framework/NPUDefine.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
@@ -142,7 +143,7 @@ public:
   GetScaleValue(c10::optional<c10::ArrayRef<double>> scales, int idx);
   // used by aclnn to reduce time cost of alloc workspace
   static at::Tensor UnsafeEmptyWorkspace(uint64_t size);
-  static int8_t GetCubeMathType(bool allowHf32, bool allowFp32ToFp16);
+  static int8_t GetCubeMathType(bool allowHf32);
 };
 
 } // namespace native
