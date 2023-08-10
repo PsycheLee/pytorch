@@ -36,6 +36,8 @@ at::Tensor complex_compute(const at::Tensor& input);
   Refresh base tensor's metadata of an unmatch tensor to obtain matched tensor
   */
 void npu_fast_reshape_(at::Tensor& tensor);
+at::Tensor get_cast_input(const at::Tensor& self, at::ScalarType calculate_type);
+void check_same_device(const at::Tensor& self, const at::Tensor& other);
 } // namespace native
 } // namespace at_npu
 

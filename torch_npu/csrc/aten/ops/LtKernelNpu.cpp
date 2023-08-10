@@ -17,188 +17,165 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-
+#include "torch_npu/csrc/aten/common/InnerNpuNativeFunction.h"
 
 namespace at_npu {
 namespace native {
+namespace {
+at::Tensor& lt_out_npu_nocheck(at::Tensor& result, const at::Tensor& self, const at::Scalar& other) {
+  OpCommand cmd;
+  cmd.Name("Less")
+      .Input(self)
+      .Input(other, self.scalar_type())
+      .Output(result)
+      .Run();
 
-at::Tensor &lt_out_npu_nocheck(at::Tensor &result, const at::Tensor &self, const at::Tensor &other)
-{
-  at::Tensor selfCast = self;
-  at::Tensor otherCast = other;
-  if (self.dtype() == at::ScalarType::Int || other.dtype() == at::ScalarType::Int ||
-      self.dtype() == at::ScalarType::Bool || other.dtype() == at::ScalarType::Bool ||
-      self.dtype() == at::ScalarType::Long || other.dtype() == at::ScalarType::Long)
-  {
-    selfCast = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
-    otherCast = NPUNativeFunctions::npu_dtype_cast(other, at::ScalarType::Float);
-  }
-  auto unified_result = OpPreparation::comparison_op_check(result, selfCast, otherCast, true);
+  return result;
+}
+
+at::Tensor& lt_out_npu_nocheck(at::Tensor& result, const at::Tensor& self, const at::Tensor& other) {
+  auto unified_result = OpPreparation::comparison_op_check(result, self, other, true);
   OpCommand cmd;
   cmd.Name("Less")
       .Expect(unified_result)
-      .Input(selfCast)
-      .Input(otherCast)
+      .Input(self)
+      .Input(other)
       .Output(result)
       .Run();
 
   return result;
 }
 
-at::Tensor &NPUNativeFunctions::lt_out(const at::Tensor &self, const at::Tensor &other, at::Tensor &result)
-{
-  at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
-  at::Tensor formatCastOfOther = OpPreparation::CastBackToOriFormat(other);
-  auto outputSize = broadcast_ops_npu_output_size(formatCastOfSelf, formatCastOfOther);
-
-  OpPreparation::CheckOut(
-      {self},
-      result,
-      ACL_FORMAT_ND,
-      at::kBool,
-      outputSize);
-
-  lt_out_npu_nocheck(result, formatCastOfSelf, formatCastOfOther);
-  return result;
-}
-
-at::Tensor &lt_out_npu_nocheck(at::Tensor &result, const at::Tensor &self, at::Scalar other)
-{
-  at::Tensor selfCast = self;
-  if (self.dtype() == at::ScalarType::Int ||
-      self.dtype() == at::ScalarType::Long || self.dtype() == at::ScalarType::Bool)
-  {
-    selfCast = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+at::ScalarType get_lt_calculate_type(const at::Tensor& self, const at::Tensor& other) {
+  at::ScalarType calculate_type = at::native::result_type(self, other);
+  if (isIntegralType(calculate_type, true)) {
+    calculate_type = at::kFloat; 
   }
-  OpCommand cmd;
-  cmd.Name("Less")
-      .Input(selfCast)
-      .Input(other, selfCast.scalar_type())
-      .Output(result)
-      .Run();
-
-  return result;
+  return calculate_type;
 }
 
-at::Tensor &NPUNativeFunctions::lt_out(const at::Tensor &self, const at::Scalar& other, at::Tensor &result)
-{
-  at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
-  auto outputSize = formatCastOfSelf.sizes();
+at::ScalarType get_lt_calculate_type(const at::Tensor& self, const at::Scalar& other) {
+  at::ScalarType calculate_type = at::native::result_type(self, other);
+  if (isIntegralType(calculate_type, true)) {
+    calculate_type = at::kFloat; 
+  }
+  return calculate_type;
+}
+
+at::Tensor& lt_out_nocheck(at::Tensor& result, const at::Tensor& self, const at::Tensor& other) {
+  auto calculate_type = get_lt_calculate_type(self, other);
+  auto self_cast = get_cast_input(self, calculate_type);
+  auto other_cast = get_cast_input(other, calculate_type);
+
+  auto result_type = result.scalar_type();
+  at::Tensor result_cast = (result_type != at::kBool) ? NPUNativeFunctions::npu_dtype_cast(result, at::kBool) : result;
+  if (!NpuUtils::check_match(&result_cast)) {
+    at::Tensor contiguous_result = NpuUtils::format_contiguous(result_cast);
+    lt_out_npu_nocheck(contiguous_result, self_cast, other_cast);
+    NpuUtils::format_fresh_view(result_cast, contiguous_result);
+  } else {
+    lt_out_npu_nocheck(result_cast, self_cast, other_cast);
+  }
+
+  if (result_type != at::kBool) {
+    result_cast = NPUNativeFunctions::npu_dtype_cast(result_cast, result_type);
+    result.copy_(result_cast);
+  }
+  return result;
+}
+} // namespace
+
+at::Tensor& NPUNativeFunctions::lt_out(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
+  if (OpPreparation::IsCPUScalar(other)) {
+    return NPUNativeFunctions::lt_out(self, other.item(), result);
+  } else if (OpPreparation::IsCPUScalar(self)) {
+    return NPUNativeFunctions::gt_out(other, self.item(), result);
+  } else {
+    check_same_device(self, other);
+    auto output_size = broadcast_ops_npu_output_size(self, other);
+    OpPreparation::CheckOut(
+        {self, other},
+        result,
+        result,
+        output_size);
+
+    lt_out_nocheck(result, self, other);
+    return result;
+  }
+}
+
+at::Tensor& NPUNativeFunctions::lt_out(const at::Tensor& self, const at::Scalar& other, at::Tensor& result) {
+  auto calculate_type = get_lt_calculate_type(self, other);
+  auto self_cast = get_cast_input(self, calculate_type);
   OpPreparation::CheckOut(
-      {self},
+      {self_cast},
       result,
-      ACL_FORMAT_ND,
-      at::kBool,
-      outputSize);
+      result,
+      self.sizes());
 
-  lt_out_npu_nocheck(result, formatCastOfSelf, other);
+  auto result_type = result.scalar_type();
+  at::Tensor result_cast = (result_type != at::kBool) ? NPUNativeFunctions::npu_dtype_cast(result, at::kBool) : result;
+  if (!NpuUtils::check_match(&result_cast)) {
+    at::Tensor contiguous_result = NpuUtils::format_contiguous(result_cast);
+    lt_out_npu_nocheck(contiguous_result, self_cast, other);
+    NpuUtils::format_fresh_view(result_cast, contiguous_result);
+  } else {
+    lt_out_npu_nocheck(result_cast, self_cast, other);
+  }
+
+  if (result_type != at::kBool) {
+    result_cast = NPUNativeFunctions::npu_dtype_cast(result_cast, result_type);
+    result.copy_(result_cast);
+  }
   return result;
 }
 
-at::Tensor NPUNativeFunctions::lt(const at::Tensor &self, const at::Tensor &other)
-{
+at::Tensor NPUNativeFunctions::lt(const at::Tensor& self, const at::Tensor& other) {
   if (OpPreparation::IsCPUScalar(other)) {
     return NPUNativeFunctions::lt(self, other.item());
   } else if (OpPreparation::IsCPUScalar(self)) {
     return NPUNativeFunctions::gt(other, self.item());
   } else {
-    TORCH_CHECK(self.device() == other.device(),
-        "Expected all tensors to be on the same device, but found at least two devices, ",
-        (self.device().type() == at_npu::key::NativeDeviceType ? "npu" : "cpu"),
-        " and ",
-        (other.device().type() == at_npu::key::NativeDeviceType ? "npu! " : "cpu! "));
-    at::Tensor format_cast_of_self = OpPreparation::CastBackToOriFormat(self);
-    at::Tensor format_cast_of_other = OpPreparation::CastBackToOriFormat(other);
-    // calculate the output size
-    auto output_size = broadcast_ops_npu_output_size(format_cast_of_self, format_cast_of_other);
+    check_same_device(self, other);
+    auto calculate_type = get_lt_calculate_type(self, other);
+    auto self_cast = get_cast_input(self, calculate_type);
+    auto other_cast = get_cast_input(other, calculate_type);
 
-    // construct the output tensor of the NPU
+    auto output_size = broadcast_ops_npu_output_size(self_cast, other_cast);
     at::Tensor result = OpPreparation::ApplyTensorWithSizes(
         output_size,
-        format_cast_of_self.options().dtype(at::kBool));
+        self_cast.options().dtype(at::kBool));
 
-    // calculate the output result of the NPU
-    lt_out_npu_nocheck(result, format_cast_of_self, format_cast_of_other);
+    lt_out_npu_nocheck(result, self_cast, other_cast);
     return result;
   }
 }
 
-at::Tensor NPUNativeFunctions::lt(const at::Tensor &self, const at::Scalar& other)
-{
-  at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
-  // calculate the output size
-  auto outputSize = input_same_output_size(formatCastOfSelf);
-
-  // construct the output tensor of the NPU
-  at::Tensor result = OpPreparation::ApplyTensorWithSizes(
-      outputSize,
-      formatCastOfSelf.options().dtype(at::kBool));
-
-  // calculate the output result of the NPU
-  lt_out_npu_nocheck(result, formatCastOfSelf, other);
+at::Tensor NPUNativeFunctions::lt(const at::Tensor& self, const at::Scalar& other) {
+  auto calculate_type = get_lt_calculate_type(self, other);
+  auto self_cast = get_cast_input(self, calculate_type);
+  at::Tensor result = OpPreparation::ApplyTensor(self, self.options().dtype(at::kBool));
+  lt_out_npu_nocheck(result, self_cast, other);
   return result;
 }
 
-at::Tensor &NPUNativeFunctions::lt_(at::Tensor &self, const at::Tensor &other)
-{
+at::Tensor& NPUNativeFunctions::lt_(at::Tensor& self, const at::Tensor& other) {
   if (OpPreparation::IsCPUScalar(other)) {
-    return NPUNativeFunctions::lt_(self, other.item());
+    return NPUNativeFunctions::lt_out(self, other.item(), self);
   } else {
-    TORCH_CHECK(self.device() == other.device(),
-        "Expected all tensors to be on the same device, but found at least two devices, ",
-        (self.device().type() == at_npu::key::NativeDeviceType ? "npu" : "cpu"),
-        " and ",
-        (other.device().type() == at_npu::key::NativeDeviceType ? "npu! " : "cpu! "));
-    OpPreparation::CastBackToOriFormat(self);
-    OpPreparation::CastBackToOriFormat(other);
+    auto output_size = broadcast_ops_npu_output_size(self, other);
+    TORCH_CHECK(array_to_small_vector(self.sizes()) == output_size,
+        "output with shape ", self.sizes(), " doesn't match the broadcast shape ", output_size);
+
+    check_same_device(self, other);
     OpPreparation::CheckMemory({self, other}, {self});
-
-    at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-        self.sizes(),
-        self.options().dtype(at::ScalarType::Byte),
-        CalcuOpUtil::GetTensorNpuFormat(self));
-
-    if (!NpuUtils::check_match(&self)) {
-      at::Tensor contiguous_self = NpuUtils::format_contiguous(self);
-      lt_out_npu_nocheck(result, contiguous_self, other);
-    } else {
-      lt_out_npu_nocheck(result, self, other);
-    }
-
-    // uint8 to self dtype
-    self.copy_(result);
-
+    lt_out_nocheck(self, self, other);
     return self;
   }
 }
 
-at::Tensor &NPUNativeFunctions::lt_(at::Tensor &self, const at::Scalar& other)
-{
-  OpPreparation::CastBackToOriFormat(self);
-  c10::SmallVector<at::Tensor, N> inputs = {self};
-  c10::SmallVector<at::Tensor, N> outputs = {self};
-  CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);
-
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-      self.sizes(),
-      self.options().dtype(at::ScalarType::Byte),
-      CalcuOpUtil::GetTensorNpuFormat(self));
-
-  if (!NpuUtils::check_match(&self))
-  {
-    at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
-    lt_out_npu_nocheck(result, contiguousSelf, other);
-  }
-  else
-  {
-    lt_out_npu_nocheck(result, self, other);
-  }
-
-  // uint8 to self dtype
-  self.copy_(result);
-
-  return self;
+at::Tensor& NPUNativeFunctions::lt_(at::Tensor& self, const at::Scalar& other) {
+  return NPUNativeFunctions::lt_out(self, other, self);
 }
-
 } // namespace native
 } // namespace at_npu
