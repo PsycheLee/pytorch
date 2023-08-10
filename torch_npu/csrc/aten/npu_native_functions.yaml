@@ -1696,6 +1696,8 @@ supported:
  - func: zeros_like
    wrap_impl: zeros_like
  - _copy_from_and_resize
+ - func: binary_cross_entropy_with_logits
+   wrap_impl: binary_cross_entropy_with_logits
 
 autograd:
   - func: celu
@@ -1714,8 +1716,6 @@ autograd:
     wrap_impl: silu_
   - func: silu.out
     wrap_impl: silu_out
-  - func: binary_cross_entropy_with_logits
-    wrap_impl: binary_cross_entropy_with_logits
   - func: selu
     wrap_impl: selu
   - func: selu_
