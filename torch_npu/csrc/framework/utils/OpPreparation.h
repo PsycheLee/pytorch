@@ -26,6 +26,11 @@ public:
                            const at::Tensor &expect_tensor);
   static void check_tensor(const std::initializer_list<at::Tensor> &src_list, at::Tensor &dst,
                            c10::IntArrayRef expect_size);
+  // check format and cast
+  static void check_and_cast_format(const std::initializer_list<at::Tensor> &src_list,
+                                    at::Tensor &dst, int64_t format);
+  static void check_and_cast_format(const std::initializer_list<at::Tensor> &src_list,
+                                    at::Tensor &dst, const at::Tensor &expect_tensor);
   // check memory overlaps
   static void check_memory(const std::initializer_list<at::Tensor> &inputs,
                            const std::initializer_list<at::Tensor> &outputs);
