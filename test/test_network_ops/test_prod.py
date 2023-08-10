@@ -12,14 +12,17 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+
 import torch
 import numpy as np
-import torch_npu
 
+import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 
+
 class TestProd(TestCase):
+
     def create_input_tensor(self, dtype, npu_format, shape, minValue, maxValue):
         input1 = np.random.uniform(minValue, maxValue, shape).astype(dtype)
         cpu_input = torch.from_numpy(input1)
@@ -35,8 +38,7 @@ class TestProd(TestCase):
 
     def npu_op_exec(self, input1):
         output = torch.prod(input1)
-        output = output.to("cpu")
-        output = output.numpy()
+        output = output.to("cpu").numpy()
         return output
 
     def cpu_op_dataType_exec(self, input1):
@@ -46,8 +48,7 @@ class TestProd(TestCase):
 
     def npu_op_dataType_exec(self, input1):
         output = torch.prod(input1, dtype=torch.float32)
-        output = output.to("cpu")
-        output = output.numpy()
+        output = output.to("cpu").numpy()
         return output
 
     def cpu_op_dim_exec(self, input1, dim, keepdim):
@@ -57,8 +58,7 @@ class TestProd(TestCase):
 
     def npu_op_dim_exec(self, input1, dim, keepdim):
         output = torch.prod(input1, dim, keepdim)
-        output = output.to("cpu")
-        output = output.numpy()
+        output = output.to("cpu").numpy()
         return output
 
     def cpu_op_dim_out_exec(self, input1, dim, keepdim, output):
@@ -68,8 +68,7 @@ class TestProd(TestCase):
 
     def npu_op_dim_out_exec(self, input1, dim, keepdim, output):
         output = torch.prod(input1, dim, keepdim, out=output)
-        output = output.to("cpu")
-        output = output.numpy()
+        output = output.to("cpu").numpy()
         return output
 
     def npu_op_dimname_exec(self, input1, dim, keepdim):
@@ -79,8 +78,7 @@ class TestProd(TestCase):
 
     def npu_op_dimname_exec(self, input1, dim, keepdim):
         output = torch.prod(input1, dim, keepdim)
-        output = output.to("cpu")
-        output = output.numpy()
+        output = output.to("cpu").numpy()
         return output
 
     def npu_op_dimname_out_exec(self, input1, dim, keepdim, output):
@@ -90,8 +88,7 @@ class TestProd(TestCase):
 
     def npu_op_dimname_out_exec(self, input1, dim, keepdim, output):
         output = torch.prod(input1, dim, keepdim, out=output)
-        output = output.to("cpu")
-        output = output.numpy()
+        output = output.to("cpu").numpy()
         return output
 
     def prod_result(self, shape_format):
@@ -441,6 +438,7 @@ class TestProd(TestCase):
         torch.prod(cpu_input1.float(), dim=0, keepdim=False, dtype=torch.float, out=cpu_out1)
         torch.prod(npu_input1, dim=0, keepdim=False, dtype=torch.float16, out=npu_out1)
         self.assertRtolEqual(cpu_out1.half(), npu_out1.cpu())
+
 
 if __name__ == "__main__":
     run_tests()
