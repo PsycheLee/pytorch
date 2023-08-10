@@ -13,6 +13,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
@@ -20,38 +21,31 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor& floor_divide_out_npu_nocheck(at::Tensor& result, const at::Tensor& self, at::Scalar other) {
+at::Tensor& floor_divide_scalar_out_nocheck(at::Tensor& result, const at::Tensor& self, at::Scalar other) {
   OpCommand cmd;
   cmd.Name("FloorDiv")
-        .Input(self)
-        .Input(other, self.scalar_type())
-        .Output(result)
-        .Run();
+      .Input(self)
+      .Input(other, self.scalar_type())
+      .Output(result)
+      .Run();
   return result;
 }
 
-at::Tensor& floor_divide_out_scalar_npu(const at::Tensor& self, at::Scalar other, at::Tensor& result) {
-  at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
-  auto outputSize = formatCastOfSelf.sizes();
-  OpPreparation::CheckOut(
-      {self},
-      result,
-      CalcuOpUtil::GetTensorNpuFormat(self),
-      result.scalar_type(),
-      outputSize);
-  floor_divide_out_npu_nocheck(result, formatCastOfSelf, other);
+at::Tensor& floor_divide_scalar_out_nocheck(at::Tensor& result, at::Scalar self, const at::Tensor& other) {
+  OpCommand cmd;
+  cmd.Name("FloorDiv")
+      .Input(self, other.scalar_type())
+      .Input(other)
+      .Output(result)
+      .Run();
   return result;
 }
 
-at::Tensor& floor_divide_out_npu(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
-  at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
-  auto outputSize = formatCastOfSelf.sizes();
-  OpPreparation::CheckOut({self, other}, result,
-                          CalcuOpUtil::GetTensorNpuFormat(self),
-                          result.scalar_type(), outputSize);
-  // executing the NPU operator
-  if (other.dim() == 0) {
-    floor_divide_out_npu_nocheck(result, self, other.item());
+at::Tensor& floor_divide_out_npu_nocheck(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
+  if (OpPreparation::IsCPUScalar(other)) {
+    floor_divide_scalar_out_nocheck(result, self, other.item());
+  } else if (OpPreparation::IsCPUScalar(self)) {
+    floor_divide_scalar_out_nocheck(result, self.item(), other);
   } else {
     OpCommand cmd;
     cmd.Name("FloorDiv")
@@ -63,7 +57,7 @@ at::Tensor& floor_divide_out_npu(const at::Tensor& self, const at::Tensor& other
   return result;
 }
 
-at::Tensor& check_self_dtype_npu(at::Tensor& self){
+at::Tensor& check_self_dtype_npu(at::Tensor& self) {
   if (self.dtype() == at::ScalarType::Bool ||
       self.dtype() == at::ScalarType::Int) {
     self = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
@@ -71,79 +65,97 @@ at::Tensor& check_self_dtype_npu(at::Tensor& self){
   return self;
 }
 
-std::tuple<at::Tensor, at::Tensor> check_dtype_npu(at::Tensor& self, at::Tensor& other){
-  if (self.dtype() == at::ScalarType::Bool ||
-      (self.dtype() == at::ScalarType::Int &&
-      other.scalar_type() == at::ScalarType::Double)) {
-    self = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+at::ScalarType get_cal_type(const at::ScalarType high_type) {
+  at::ScalarType cal_type = high_type;
+  if (cal_type == at::ScalarType::Double) {
+    cal_type = at::ScalarType::Float;
+  } else if (cal_type == at::ScalarType::Long) {
+    cal_type = at::ScalarType::Int;
   }
-  if (other.scalar_type() == at::ScalarType::Double) {
-    other = other.to(at::ScalarType::Float);
-  }
-  if (other.scalar_type() == at::ScalarType::Long) {
-    other = other.to(at::ScalarType::Int);
-  }
-  return std::tie(self, other);
+  return cal_type;
 }
 
 at::Tensor& NPUNativeFunctions::floor_divide_out(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
-  at::Tensor selfCast = self;
-  at::Tensor otherCast = other;
-  check_dtype_npu(selfCast, otherCast);
-  floor_divide_out_npu(selfCast, otherCast, result);
+  at::ScalarType high_type = at::native::result_type(self, other);
+  at::ScalarType result_type = result.scalar_type();
+  TORCH_CHECK(canCast(high_type, result_type),
+      "result type ", high_type, " can't be cast to the desired output type ", result_type);
+
+  at::ScalarType cal_type = get_cal_type(high_type);
+  at::Tensor self_cast = self.scalar_type() != cal_type ? self.to(cal_type) : self;
+  at::Tensor other_cast = other.scalar_type() != cal_type ? other.to(cal_type) : other;
+
+  bool is_self_wrapped = CalcuOpUtil::IsScalarWrappedToTensor(self_cast) || OpPreparation::IsCPUScalar(self_cast);
+  at::Tensor output_tensor = is_self_wrapped ? other_cast : self_cast;
+  auto output_size = broadcast_ops_npu_output_size(self_cast, other_cast);
+
+  OpPreparation::CheckOut(
+      {self_cast, other_cast},
+      result,
+      CalcuOpUtil::GetTensorNpuFormat(output_tensor),
+      result_type,
+      output_size);
+
+  bool result_type_is_cal_type = result_type == cal_type;
+  at::Tensor result_cast = result_type_is_cal_type ? result : NPUNativeFunctions::npu_dtype_cast(result, cal_type);
+  if (!NpuUtils::check_match(&result_cast)) {
+    at::Tensor contiguous_result = NpuUtils::format_contiguous(result_cast);
+    floor_divide_out_npu_nocheck(self_cast, other_cast, contiguous_result);
+    NpuUtils::format_fresh_view(result_cast, contiguous_result);
+  } else {
+    floor_divide_out_npu_nocheck(self_cast, other_cast, result_cast);
+  }
+
+  if (!result_type_is_cal_type) {
+    result_cast = NPUNativeFunctions::npu_dtype_cast(result_cast, result_type);
+    result.copy_(result_cast);
+  }
   return result;
 }
 
 at::Tensor NPUNativeFunctions::floor_divide(const at::Tensor& self, const at::Tensor& other) {
-  at::Tensor selfCast = self;
-  at::Tensor otherCast = other;
-  check_dtype_npu(selfCast, otherCast);
-  bool isSelfWrapped = CalcuOpUtil::IsScalarWrappedToTensor(selfCast);
-  at::Tensor outputTensor = isSelfWrapped ? otherCast : selfCast;
-  auto outputSize = broadcast_ops_npu_output_size(selfCast, otherCast);
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(
-      outputSize,
-      outputTensor.options(),
-      CalcuOpUtil::GetTensorNpuFormat(selfCast));
-  floor_divide_out_npu(selfCast, otherCast, result);
+  at::ScalarType high_type = at::native::result_type(self, other);
+  at::ScalarType cal_type = get_cal_type(high_type);
+  at::Tensor self_cast = self.scalar_type() != cal_type ? self.to(cal_type) : self;
+  at::Tensor other_cast = other.scalar_type() != cal_type ? other.to(cal_type) : other;
+
+  bool is_self_wrapped = CalcuOpUtil::IsScalarWrappedToTensor(self_cast) || OpPreparation::IsCPUScalar(self_cast);
+  at::Tensor output_tensor = is_self_wrapped ? other_cast : self_cast;
+  auto output_size = broadcast_ops_npu_output_size(self_cast, other_cast);
+  at::Tensor result = OpPreparation::ApplyTensor(output_tensor, output_size);
+
+  floor_divide_out_npu_nocheck(self_cast, other_cast, result);
+  if (result.scalar_type() != high_type) {
+      result = NPUNativeFunctions::npu_dtype_cast(result, high_type);
+  }
   return result;
 }
 
 at::Tensor NPUNativeFunctions::floor_divide(const at::Tensor& self, const at::Scalar& other) {
-  at::Tensor selfCast = self;
-  check_self_dtype_npu(selfCast);
-  at::Tensor result = OpPreparation::ApplyTensor(selfCast);
-  floor_divide_out_scalar_npu(selfCast, other, result);
+  at::Tensor self_cast = self;
+  check_self_dtype_npu(self_cast);
+  at::Tensor format_cast_self = OpPreparation::CastBackToOriFormat(self_cast);
+  auto output_size = format_cast_self.sizes();
+  at::Tensor result = OpPreparation::ApplyTensor(self_cast, output_size);
+  floor_divide_scalar_out_nocheck(result, format_cast_self, other);
   return result;
 }
 
 at::Tensor& NPUNativeFunctions::floor_divide_(at::Tensor& self, const at::Tensor& other) {
-  at::Tensor otherCast = other;
-  check_dtype_npu(self, otherCast);
-  
-  at::SmallVector<at::Tensor, N> inputs = {self, otherCast};
-  at::SmallVector<at::Tensor, N> outputs = {self};
-  CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);
-  if (!NpuUtils::check_match(&self)) {
-    at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
-    at::Tensor result = floor_divide_out_npu(contiguousSelf, otherCast, contiguousSelf);
-    NpuUtils::format_fresh_view(self, result);
-  } else {
-    floor_divide_out_npu(self, otherCast, self);
-  }
-  return self;
+  return NPUNativeFunctions::floor_divide_out(self, other, self);
 }
 
 at::Tensor& NPUNativeFunctions::floor_divide_(at::Tensor& self, const at::Scalar& other) {
   check_self_dtype_npu(self);
   if (!NpuUtils::check_match(&self)) {
-    at::Tensor contiguousSelf = NpuUtils::format_contiguous(self);
-    floor_divide_out_scalar_npu(contiguousSelf, other, contiguousSelf);
-    NpuUtils::format_fresh_view(self, contiguousSelf);
+    at::Tensor contiguous_self = NpuUtils::format_contiguous(self);
+    floor_divide_scalar_out_nocheck(contiguous_self, contiguous_self, other);
+    NpuUtils::format_fresh_view(self, contiguous_self);
   } else {
-    floor_divide_out_scalar_npu(self, other, self);
+    floor_divide_scalar_out_nocheck(self, self, other);
   }
   return self;
 }
+
 } // namespace native
-} // at_npu
+} // namespace at_npu
