@@ -192,6 +192,24 @@ namespace at_npu
       check_tensor(src_list, dst, expect_tensor.scalar_type(), expect_size);
     }
 
+    void OpPreparation::check_and_cast_format(const std::initializer_list<at::Tensor> &src_list,
+                                              at::Tensor &dst, int64_t format)
+    {
+      bool is_read_write = check_inplace_tensor(src_list, dst);
+
+      if (get_tensor_npu_format(dst) != format)
+      {
+        TORCH_CHECK(!is_read_write, "can not cast format when output is input");
+        NPUNativeFunctions::npu_format_cast_(dst, format);
+      }
+    }
+
+    void OpPreparation::check_and_cast_format(const std::initializer_list<at::Tensor> &src_list,
+                                              at::Tensor &dst, const at::Tensor &expect_tensor)
+    {
+      check_and_cast_format(src_list, dst, get_tensor_npu_format(expect_tensor));
+    }
+
     void OpPreparation::check_memory(const std::initializer_list<at::Tensor> &inputs,
                                      const std::initializer_list<at::Tensor> &outputs)
     {
