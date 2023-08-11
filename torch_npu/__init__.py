@@ -139,6 +139,60 @@ for name in dir(torch.ops.npu):
     __all__.append(name)
     setattr(torch, name, wrap_torch_error_func(getattr(torch.ops.npu, name)))
 
+unsupport_Tensor_api = {
+    "torch.Tensor.is_shared",
+    "torch.Tensor.share_memory_",
+}
+
+unsupport_nn_api = {
+    "torch.nn.DataParallel",
+    "torch.nn.parallel.data_parallel",
+    "torch.nn.Module.share_memory",
+    "torch.jit.ScriptModule.add_module",
+    "torch.jit.ScriptModule.bfloat16",
+    "torch.jit.ScriptModule.register_buffer",
+    "torch.jit.ScriptModule.register_parameter",
+    "torch.jit.ScriptModule.register_module"
+}
+
+unsupport_nested_api = {
+    "torch.nested.nested_tensor",
+    "torch.nested.as_nested_tensor"
+}
+
+def create_wrap_func(check_func):
+    def decorator(func):
+        @wraps(func)
+        def wrapper(*args, **kwargs):
+            if check_func(*args, **kwargs):
+                raise RuntimeError(f"{str(func)} is not supported in npu.")
+            
+            return func(*args, **kwargs)
+        return wrapper
+    return decorator
+
+# Specific check functions
+def is_tensor_npu_supported(*args, **kwargs):
+    return torch.is_tensor(args[0]) and args[0].is_npu
+
+def is_module_parameters_supported(*args, **kwargs):
+    module_parameters = [p for _, p in args[0].named_parameters()]
+    return any(p.device is not None and p.device.type for p in module_parameters)
+
+def is_nested_tensor_npu_supported(*args, **kwargs):
+    return any(torch.is_tensor(t) and t.is_npu for t in args[0])
+
+def apply_wrap_func_to_modules(wrap_func, unsupported_modules):
+    for module in unsupported_modules:
+        module_name, attr_name = module.rsplit(".", 1)
+        setattr(eval(module_name), attr_name, wrap_func(eval(module)))
+
+# Apply wrap functions to specific modules
+apply_wrap_func_to_modules(create_wrap_func(is_tensor_npu_supported), unsupport_Tensor_api)
+apply_wrap_func_to_modules(create_wrap_func(is_module_parameters_supported), unsupport_nn_api)
+apply_wrap_func_to_modules(create_wrap_func(is_nested_tensor_npu_supported), unsupport_nested_api)
+
+
 all_monkey_patches = [
     ["nn.functional", npu_functional],
     ["nn", npu_modules],
