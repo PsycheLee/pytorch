@@ -11,6 +11,7 @@
 
 namespace c10_npu {
 
+#define TASK_ARRIVAL_LOOP_CNT (10000000)
 struct sring_idx {
   bool working = false;
   volatile unsigned int idx = 0;
@@ -85,10 +86,10 @@ public:
   NPUStatus MakeSureQueueEmpty() override;
   void InitRepo(c10::DeviceIndex device_id) override;
   bool CheckInit() const override;
-  inline bool IsEmptyQueue() {return read_idx.idx == write_idx.idx;};
 
 private:
   void ReleaseResource();
+  inline bool IsEmptyQueue() {return read_idx.idx == write_idx.idx;};
   bool IsFullQueue() const;
   void SetWriteWorking(bool isWorking) {write_idx.working = isWorking;};
   void SetReadWorking(bool isWorking) {read_idx.working = isWorking;};
@@ -96,6 +97,7 @@ private:
   bool IsReadWorking() const {return read_idx.working;};
   bool WriteQueue(void* cur_paras);
   bool ReadQueue();
+  void WaitForTaskArrival();
 
 private:
   void* datas = nullptr;

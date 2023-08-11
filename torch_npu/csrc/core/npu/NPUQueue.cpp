@@ -15,8 +15,6 @@
 namespace c10_npu {
 
 struct timeval delay = {0, 1};
-#define MAX_TTL_TIME 10  // 10ms
-#define GET_MSEC(sec, nsec) ((sec) * 1000 + (nsec) / 1000000)
 
 namespace {
 
@@ -329,7 +327,6 @@ void Repository::Dequeue() {
   bool notify_empty = false;
   ssize_t s;
   uint64_t u = 1;
-  uint32_t waitCnt = 0;
 
   SetReadWorking(true);
   while (ret == false && GetStatus() != RepoStatus::CAN_EXIT) {
@@ -339,6 +336,14 @@ void Repository::Dequeue() {
         ChangeStatus(NEED_EXIT, CAN_EXIT);
         break;
       }
+
+      SetReadWorking(false);
+      __sync_synchronize();
+      if (IsEmptyQueue()) {
+        WaitForTaskArrival();
+        SetReadWorking(true);
+      }
+      continue;
     }
     __sync_synchronize();
     notify_empty = need_empty &&
@@ -368,6 +373,23 @@ void Repository::Dequeue() {
     }
   }
   SetReadWorking(false);
+}
+
+void Repository::WaitForTaskArrival() {
+  uint64_t loop_cnt = 0;
+  struct timeval delay = {0, 0};
+
+  while (IsEmptyQueue()) {
+    loop_cnt++;
+    if (loop_cnt < TASK_ARRIVAL_LOOP_CNT) {
+      continue;
+    }
+    delay.tv_usec = 1;
+    select(0, nullptr, nullptr, nullptr, &delay);
+    __sync_synchronize();
+  }
+
+  return;
 }
 
 void Repository::ReleaseResource() {
@@ -416,32 +438,9 @@ void StartConsume(Repository* repo, c10::DeviceIndex device_id) {
     C10_NPU_SHOW_ERR_MSG();
     ASCEND_LOGE("***Thread*%d: set device (%d): ret = %d", std::this_thread::get_id(), device_id, ret);
   }
- 
-  struct timeval delay = {0, 1};
-  uint64_t ttl = 0;
-  timespec lastWorkTime = {0, 0};
-  timespec currTime = {0, 0};
-  clock_gettime(CLOCK_MONOTONIC, &lastWorkTime);
 
   while (repo->GetStatus() != RepoStatus::CAN_EXIT) {
-    // If repo not in running stage, we must change state use repo->Dequeue
-    if (repo->IsEmptyQueue() && repo->GetStatus() == RepoStatus::RUN) {
-      if (ttl == 0) {
-        delay.tv_usec = 1;
-        select(0, nullptr, nullptr, nullptr, &delay);
-      } else {
-        clock_gettime(CLOCK_MONOTONIC, &currTime);
-        uint64_t elapseTime = GET_MSEC(currTime.tv_sec, currTime.tv_nsec)
-                              - GET_MSEC(lastWorkTime.tv_sec, lastWorkTime.tv_nsec);
-        ttl = (elapseTime >= ttl) ? 0 : (ttl - elapseTime);
-      }
-      continue;
-    }
-
     repo->Dequeue();
-
-    clock_gettime(CLOCK_MONOTONIC, &lastWorkTime);
-    ttl = MAX_TTL_TIME;
   }
   return;
 }
