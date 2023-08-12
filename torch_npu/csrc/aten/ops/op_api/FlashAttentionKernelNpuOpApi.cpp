@@ -402,5 +402,39 @@ std::vector<at::Tensor> NPUNativeFunctions::npu_flash_attention(
   return NPUFlashAttentionFunction::apply(query, key, value, head_num, input_layout, pse, padding_mask,
       atten_mask, scale, keep_prob, pre_tockens, next_tockens, gen_mask_parallel, sync);
 }
+
+at::Tensor NPUNativeFunctions::npu_prompt_flash_attention(
+    const at::Tensor &query, const at::Tensor &key,
+    const at::Tensor &value, int64_t head_num, c10::string_view input_layout,
+    const c10::optional<at::Tensor> &padding_mask,
+    const c10::optional<at::Tensor> &atten_mask,
+    const c10::optional<at::Tensor> &actual_seq_lengths,
+    double scale, int64_t pre_tockens)
+{
+  auto output = OpPreparation::ApplyTensor(query);
+  std::string input_layout_str = std::string(input_layout);
+  char* input_layout_ptr = const_cast<char *>(input_layout_str.c_str());
+  EXEC_NPU_NO_FORMAT_CHECK_CMD(
+      aclnnPromptFlashAttention, query, key, value, padding_mask, atten_mask,
+      actual_seq_lengths, head_num, input_layout_ptr, scale, pre_tockens, output);
+  return output; //TODO confirm this part
+}
+
+at::Tensor NPUNativeFunctions::npu_incre_flash_attention(
+    const at::Tensor &query, const at::Tensor &key,
+    const at::Tensor &value, int64_t head_num, c10::string_view input_layout,
+    const c10::optional<at::Tensor> &padding_mask,
+    const c10::optional<at::Tensor> &atten_mask,
+    const c10::optional<at::Tensor> &actual_seq_lengths,
+    double scale, int64_t pre_tockens)
+{
+  auto output = OpPreparation::ApplyTensor(query);
+  std::string input_layout_str = std::string(input_layout);
+  char* input_layout_ptr = const_cast<char *>(input_layout_str.c_str());
+  EXEC_NPU_NO_FORMAT_CHECK_CMD(
+      aclnnIncreFlashAttention, query, key, value, padding_mask, atten_mask,
+      actual_seq_lengths, head_num, input_layout_ptr, scale, output);
+  return output; //TODO confirm this part
+}
 } // namespace native
 } // namespace at_npu
