@@ -55,9 +55,23 @@ bool TransContiguous::CheckClone(const at::Tensor &src, at::Tensor &self) {
   // self tensor may not be temporary constructed empty tensor from src, so:
   // 1. contiguous storage is needed:storage_offset and numels eq
   // 2. full memory copy: size match between src and self
+  std::cout << "CheckClone" << std::endl;
+  if (!StorageDescHelper::OffsetAreMatch(&self)) {
+    std::cout << "!StorageDescHelper::OffsetAreMatch(&self)" << std::endl;
+  }
+  if (!self.is_contiguous()) {
+    std::cout << "!self.is_contiguous()" << std::endl;
+  }
+  if (!src.sizes().equals(self.sizes())) {
+    std::cout << "!src.sizes().equals(self.sizes())" << std::endl;
+  }
+  if (!self.sizes().equals(torch_npu::NPUBridge::GetNpuStorageImpl(self)->get_npu_desc().base_sizes_)) {
+    std::cout << "!self.sizes().equals(torch_npu::NPUBridge::GetNpuStorageImpl(self)->get_npu_desc().base_sizes_)" << std::endl;
+  }
   if (StorageDescHelper::OffsetAreMatch(&self) && self.is_contiguous() &&
       src.sizes().equals(self.sizes()) &&
       self.sizes().equals(torch_npu::NPUBridge::GetNpuStorageImpl(self)->get_npu_desc().base_sizes_)) {
+    std::cout << " Can do optimize" << std::endl;
     return true;
   }
   return false;
@@ -126,6 +140,7 @@ c10::optional<at::Tensor> TransContiguous::ContiguousOptimizeWithAnyFormat(
 bool TransContiguous::ContiguousOptimizeWithBaseFormat(
     at::Tensor &self, const at::Tensor &src, const OptimizationCases &opt_cases,
     bool OpenCombined) {
+  std::cout << "ContiguousOptimizeWithBaseFormat" << std::endl;
   TORCH_CHECK(FormatHelper::IsBaseFormatType(src),
               "ContiguousOptimizeWithBaseFormat func requires Input Tensor "
               "with base format!");
@@ -133,6 +148,7 @@ bool TransContiguous::ContiguousOptimizeWithBaseFormat(
   ContiguousTensorDesc src_desc = GetTensorDescInfo(src, opt_cases);
   if (OpenCombined &&
       c10_npu::option::OptionsManager::CheckCombinedOptimizerEnable()) {
+    std::cout << "Add combined optimize" << std::endl;
     src_desc.add_optimization_case("combined");
   }
   return contiguous_optimize_with_anyformat_(self, src, src_desc);

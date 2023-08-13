@@ -286,11 +286,29 @@ void copy_d2d_dtype_baseformat(
   }
 
   if (!src.is_contiguous()) {
+    std::cout << "copy_d2d_dtype_baseformat !src.is_contiguous()" << std::endl;
+    std::cout << "----- Tensor self before optimize -----" << std::endl;
+    auto self_desc = torch_npu::NPUBridge::GetNpuStorageImpl(self)->get_npu_desc();
+    std::cout << "-self.size: " << self.sizes() << std::endl;
+    std::cout << "-self.stirde: " << self.strides() << std::endl;
+    std::cout << "-self.storage_offset: " << self.storage_offset() << std::endl;
+    std::cout << "-self.base_sizes_: " << self_desc.base_sizes_ << std::endl;
+    std::cout << "-self.base_strides_: " << self_desc.base_strides_ << std::endl;
+    std::cout << "-self.npu_format_: " << self_desc.npu_format_ << std::endl;
+    std::cout << "----- Tensor src before optimize -----" << std::endl;
+    auto src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->get_npu_desc();
+    std::cout << "-src.size: " << src.sizes() << std::endl;
+    std::cout << "-src.stirde: " << src.strides() << std::endl;
+    std::cout << "-src.storage_offset: " << src.storage_offset() << std::endl;
+    std::cout << "-src.base_sizes_: " << src_desc.base_sizes_ << std::endl;
+    std::cout << "-src.base_strides_: " << src_desc.base_strides_ << std::endl;
+    std::cout << "-src.npu_format_: " << src_desc.npu_format_ << std::endl;
     // Discontiguous source tensor copy to contiguous self tensor
     if (TransContiguous::ContiguousOptimizeWithBaseFormat(self, src)) {
       // Optimized trans-contiguous method
       return;
     } else {
+      std::cout << "copy with AsStirded!" << std::endl;
       // General trans-contiguous method
       NPUNativeFunctions::npu_stride_copy_out(src, src.sizes(), src.strides(), src.storage_offset(), self);
       return;
