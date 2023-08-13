@@ -41,13 +41,31 @@ private:
                         c10::SmallVector<int64_t, MAX_DIM> &step) {
     if (c10::multiply_integers(src_desc.sizes_) >=
         c10::multiply_integers(src_desc.base_sizes_)) {
+      std::cout << "size: "
+                << c10::multiply_integers(src_desc.sizes_)
+                << ", base_size: "
+                << c10::multiply_integers(src_desc.base_sizes_)
+                << std::endl;
+      std::cout << "cannot use indexing 1" << std::endl;
       return false;
     }
 
     if (src_desc.sizes_.size() != src_desc.base_sizes_.size()) {
+      std::cout << "src_desc.sizes_.size(): "
+                << src_desc.sizes_.size()
+                << ", src_desc.base_sizes_.size(): "
+                << src_desc.base_sizes_.size()
+                << std::endl;
+      std::cout << "cannot use indexing 2" << std::endl;
       return false;
     }
     if (src_desc.strides_.size() != src_desc.base_strides_.size()) {
+      std::cout << "src_desc.strides_.size(): "
+                << src_desc.strides_.size()
+                << ", src_desc.base_strides_.size(): "
+                << src_desc.base_strides_.size()
+                << std::endl;
+      std::cout << "cannot use indexing 3" << std::endl;
       return false;
     }
 
@@ -58,6 +76,12 @@ private:
 
     for (int64_t i = 0; i < indexing_size.size(); i++) {
       if ((indexing_stride[i] < base_stride[i]) || ((indexing_stride[i] % base_stride[i]) != 0)) {
+        std::cout << "indexing_stride[i]: "
+                << indexing_stride[i]
+                << ", base_stride[i]: "
+                << base_stride[i]
+                << std::endl;
+        std::cout << "cannot use indexing 4" << std::endl;
         return false;
       }
     } 
@@ -82,6 +106,12 @@ private:
       int64_t calculate_end = start[i] + indexing_size[i] * step[i];
       if (calculate_end - step[i] > src_desc.base_sizes_[i]) {
         // Op StrideSlice(Slice) don't support span-axis indexing(slice).
+        std::cout << "calculate_end - step[i]: "
+                << calculate_end - step[i]
+                << ", src_desc.base_sizes_[i]: "
+                << src_desc.base_sizes_[i]
+                << std::endl;
+        std::cout << "cannot use indexing 5" << std::endl;
         return false;
       }
       end.emplace_back(calculate_end);
@@ -97,11 +127,25 @@ private:
     //                  size(i)不可以为1:主要排除潜在的unsqueeze(0)+select(1,x)等走入indexing分支
     // case 1 & 2
     if (c10::multiply_integers(step) == 1 || step[step.size() - 1] != 1) {
+      std::cout << "c10::multiply_integers(step): "
+                << c10::multiply_integers(step)
+                << ", step[step.size() - 1]: "
+                << step[step.size() - 1]
+                << std::endl;
+      std::cout << "cannot use indexing 6" << std::endl;
       return false;
     }
     // case 3
     for (int64_t i = 0; i < step.size(); i++) {
       if (step[i] == 1 && indexing_size[i] != base_size[i]) {
+        std::cout << "step[i]: "
+                << step[i]
+                << ", indexing_size[i]: "
+                << indexing_size[i]
+                << ", base_size[i]: "
+                << base_size[i]
+                << std::endl;
+        std::cout << "cannot use indexing 7" << std::endl;
         return false;
       }
     }
@@ -111,15 +155,32 @@ private:
       // 不满足上述条件，需要予以剔除，主要干扰：组合类reshape操作。
       if (step[i] != 1) {
         if (indexing_size[i] == 1) {
+          std::cout << "indexing_size[i]: "
+                << indexing_size[i]
+                << std::endl;
+          std::cout << "cannot use indexing 8" << std::endl;
           return false;
         }
         if (step[i + 1] == 1 &&
             (indexing_stride[i] !=
              indexing_size[i + 1] * indexing_stride[i + 1] * step[i])) {
+          std::cout << "step[i + 1]: "
+                << step[i + 1]
+                << ", indexing_stride[i]: "
+                << indexing_stride[i]
+                << ", indexing_size[i + 1]: "
+                << indexing_size[i + 1]
+                << ", indexing_stride[i + 1]: "
+                << indexing_stride[i + 1]
+                << ", step[i]: "
+                << step[i]
+                << std::endl;
+          std::cout << "cannot use indexing 9" << std::endl;
           return false;
         }
       }
     }
+    std::cout << "can use indexing" << std::endl;
     return true;
   }
 
