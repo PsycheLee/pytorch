@@ -61,34 +61,6 @@ at::Tensor& remainder_out_tensor_npu_nocheck(
   return result;
 }
 
-at::Tensor& remainder_out_nocheck(
-    at::Tensor& result,
-    const at::Tensor& self,
-    const at::Tensor& other,
-    at::ScalarType calculate_type,
-    at::ScalarType result_type) {
-  at::Tensor self_cast = (self.dtype() == calculate_type) ? self :
-      NPUNativeFunctions::npu_dtype_cast(self, calculate_type);
-  at::Tensor other_cast = (other.dtype() == calculate_type) ? other :
-      NPUNativeFunctions::npu_dtype_cast(other, calculate_type);
-  at::Tensor result_cast = (result_type == calculate_type) ? result :
-      NPUNativeFunctions::npu_dtype_cast(result, calculate_type);
-
-  if (!NpuUtils::check_match(&result_cast)) {
-    at::Tensor contiguous_result = NpuUtils::format_contiguous(result_cast);
-    remainder_out_tensor_npu_nocheck(contiguous_result, self_cast, other_cast);
-    NpuUtils::format_fresh_view(result_cast, contiguous_result);
-  } else {
-    remainder_out_tensor_npu_nocheck(result_cast, self_cast, other_cast);
-  }
-
-  if (result_type != calculate_type) {
-    result_cast = NPUNativeFunctions::npu_dtype_cast(result_cast, result_type);
-    result.copy_(result_cast);
-  }
-  return result;
-}
-
 at::Tensor& remainder_out_scalar(
     at::Tensor& result,
     const at::Scalar& self,
@@ -187,7 +159,25 @@ at::Tensor& NPUNativeFunctions::remainder_out(
         " and ",
         (other.device().type() == at_npu::key::NativeDeviceType ? "npu! " : "cpu! "));
 
-    remainder_out_nocheck(result, self, other, calculate_type, result_type);
+    at::Tensor self_cast =
+        (self.dtype() == calculate_type) ? self : NPUNativeFunctions::npu_dtype_cast(self, calculate_type);
+    at::Tensor other_cast =
+        (other.dtype() == calculate_type) ? other : NPUNativeFunctions::npu_dtype_cast(other, calculate_type);
+    at::Tensor result_cast =
+        (result_type == calculate_type) ? result : NPUNativeFunctions::npu_dtype_cast(result, calculate_type);
+
+    if (!NpuUtils::check_match(&result_cast)) {
+      at::Tensor contiguous_result = NpuUtils::format_contiguous(result_cast);
+      remainder_out_tensor_npu_nocheck(contiguous_result, self_cast, other_cast);
+      NpuUtils::format_fresh_view(result_cast, contiguous_result);
+    } else {
+      remainder_out_tensor_npu_nocheck(result_cast, self_cast, other_cast);
+    }
+
+    if (result_type != calculate_type) {
+      result_cast = NPUNativeFunctions::npu_dtype_cast(result_cast, result_type);
+      result.copy_(result_cast);
+    }
     return result;
   }
 }
@@ -205,10 +195,10 @@ at::Tensor NPUNativeFunctions::remainder(const at::Tensor& self, const at::Tenso
         (other.device().type() == at_npu::key::NativeDeviceType ? "npu! " : "cpu! "));
 
     at::ScalarType calculate_type = at::native::result_type(self, other);
-    at::Tensor self_cast = (self.dtype() == calculate_type) ? self :
-        NPUNativeFunctions::npu_dtype_cast(self, calculate_type);
-    at::Tensor other_cast = (other.dtype() == calculate_type) ? other :
-        NPUNativeFunctions::npu_dtype_cast(other, calculate_type);
+    at::Tensor self_cast =
+        (self.dtype() == calculate_type) ? self : NPUNativeFunctions::npu_dtype_cast(self, calculate_type);
+    at::Tensor other_cast =
+        (other.dtype() == calculate_type) ? other : NPUNativeFunctions::npu_dtype_cast(other, calculate_type);
 
     auto output_size = broadcast_ops_npu_output_size(self, other);
     at::Tensor result = OpPreparation::ApplyTensor(self_cast, output_size);
@@ -227,28 +217,7 @@ at::Tensor NPUNativeFunctions::remainder(const at::Tensor& self, const at::Scala
 }
 
 at::Tensor& NPUNativeFunctions::remainder_(at::Tensor& self, const at::Tensor& other) {
-  if (OpPreparation::IsCPUScalar(other)) {
-    return NPUNativeFunctions::remainder_out(self, other.item(), self);
-  } else {
-    auto output_size = broadcast_ops_npu_output_size(self, other);
-    TORCH_CHECK(array_to_small_vector(self.sizes()) == output_size,
-        "output with shape ", self.sizes(), " doesn't match the broadcast shape ", output_size);
-
-    at::ScalarType calculate_type = at::native::result_type(self, other);
-    at::ScalarType result_type = self.scalar_type();
-    TORCH_CHECK(canCast(calculate_type, result_type), "result type ", calculate_type,
-        " can't be cast to the desired output type ", result_type);
-
-    TORCH_CHECK(self.device() == other.device(),
-        "Expected all tensors to be on the same device, but found at least two devices, ",
-        (self.device().type() == at_npu::key::NativeDeviceType ? "npu" : "cpu"),
-        " and ",
-        (other.device().type() == at_npu::key::NativeDeviceType ? "npu! " : "cpu! "));
-
-    OpPreparation::CheckMemory({self, other}, {self});
-    remainder_out_nocheck(self, self, other, calculate_type, result_type);
-    return self;
-  }
+  return NPUNativeFunctions::remainder_out(self, other, result);
 }
 
 at::Tensor& NPUNativeFunctions::remainder_(at::Tensor& self, const at::Scalar& other) {
