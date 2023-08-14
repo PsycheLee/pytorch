@@ -217,7 +217,7 @@ at::Tensor NPUNativeFunctions::remainder(const at::Tensor& self, const at::Scala
 }
 
 at::Tensor& NPUNativeFunctions::remainder_(at::Tensor& self, const at::Tensor& other) {
-  return NPUNativeFunctions::remainder_out(self, other, result);
+  return NPUNativeFunctions::remainder_out(self, other, self);
 }
 
 at::Tensor& NPUNativeFunctions::remainder_(at::Tensor& self, const at::Scalar& other) {
