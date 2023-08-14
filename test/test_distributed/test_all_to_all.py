@@ -1,22 +1,8 @@
-# Copyright (c) 2020, Huawei Technologies.All rights reserved.
-#
-# Licensed under the BSD 3-Clause License  (the "License");
-# you may not use this file except in compliance with the License.
-# You may obtain data copy of the License at
-#
-# https://opensource.org/licenses/BSD-3-Clause
-#
-# Unless required by applicable law or agreed to in writing, software
-# distributed under the License is distributed on an "AS IS" BASIS,
-# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
-# See the License for the specific language governing permissions and
-# limitations under the License.
-
 import os
-
 import torch
 import torch.distributed as dist
 import torch.multiprocessing as mp
+
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import skipIfUnsupportMultiNPU
@@ -50,28 +36,23 @@ class HcclAlltoAllTest(TestCase):
         outputdebug = pg.all_to_all(output_list, input1_list)
         c2p.put((rank, [tensor.cpu() for tensor in output_list], cout))
         
-
     @classmethod 
     def _test_alltoall_2p_size(
             cls, rank, data, world_size, init_pg, c2p, p2c):
         pg = init_pg(rank, world_size)
         input1 = data.float().npu()
-        input1 = input1.npu_format_cast(29)
+        input1 = torch_npu.npu_format_cast(input1, 29)
         output = torch.empty(200, 1).float().npu()
-        output = output.npu_format_cast(29)
-        inputsize1 = [100, 100]
-        inputsize2 = [100, 100]
-        outsize1 = [100, 100]
-        outsize2 = [100, 100]
-        inputsize = [inputsize1, inputsize2]
-        outsize = [outsize1, outsize2]
+        output = torch_npu.npu_format_cast(output, 29)
+        inputsize = [[100, 100], [100, 100]]
+        outsize = [[100, 100], [100, 100]]
 
         input1 = input1.view(-1)
         input1_list = list(input1.split(inputsize[rank]))
         output_list = list(output.split(outsize[rank]))
         cout = 1
         pg.all_to_all(output_list, input1_list)
-        if torch.get_npu_format(output.npu()) != 29:
+        if torch_npu.get_npu_format(output.npu()) != 29:
             raise RuntimeError("format error!")
         c2p.put((rank, [tensor.cpu() for tensor in output_list], cout))
 
@@ -140,6 +121,7 @@ class HcclAlltoAllTest(TestCase):
             HcclAlltoAllTest._test_alltoall_2p_size,
             HcclAlltoAllTest._init_dist_hccl)
 
+
     @classmethod 
     def _test_alltoall_4p(
             cls, rank, world_size, init_pg, c2p, p2c):
@@ -165,16 +147,8 @@ class HcclAlltoAllTest(TestCase):
         elif rank == 3:
             x = 5
         output = torch.empty(x).float().npu()
-        inputsize1 = [1, 2, 2, 2]
-        inputsize2 = [1, 3, 2, 1]
-        inputsize3 = [2, 3, 1, 1]
-        inputsize4 = [3, 1, 2, 1]
-        outsize1 = [1, 1, 2, 3]
-        outsize2 = [2, 3, 3, 1]
-        outsize3 = [2, 2, 1, 2]
-        outsize4 = [2, 1, 1, 1]
-        inputsize = [inputsize1, inputsize2, inputsize3, inputsize4]
-        outsize = [outsize1, outsize2, outsize3, outsize4]
+        inputsize = [[1, 2, 2, 2], [1, 3, 2, 1], [2, 3, 1, 1], [3, 1, 2, 1]]
+        outsize = [[1, 1, 2, 3], [2, 3, 3, 1], [2, 2, 1, 2], [2, 1, 1, 1]]
 
         input1_list = list(input1.split(inputsize[rank]))
         output_list = list(output.split(outsize[rank]))
@@ -202,14 +176,14 @@ class HcclAlltoAllTest(TestCase):
             if cout == 0:
                 expected = torch.arange(4) * 4 + rank
             else:
-                if rank == 0:
-                    expected = torch.tensor([0, 4, 8, 9, 12, 13, 14])
-                elif rank == 1:
-                    expected = torch.tensor([1, 2, 5, 6, 7, 10, 11, 12, 15])
-                elif rank == 2:
-                    expected = torch.tensor([3, 4, 8, 9, 13, 16, 17])
-                elif rank == 3:
-                    expected = torch.tensor([5, 6, 10, 14, 18])
+                expected_dict = {
+                    0: torch.tensor([0, 4, 8, 9, 12, 13, 14]),
+                    1: torch.tensor([1, 2, 5, 6, 7, 10, 11, 12, 15]),
+                    2: torch.tensor([3, 4, 8, 9, 13, 16, 17]),
+                    3: torch.tensor([5, 6, 10, 14, 18])
+                }
+                expected = expected_dict[rank]
+
             expected = list(expected.split(outsize))
 
             self.assertEqual(
