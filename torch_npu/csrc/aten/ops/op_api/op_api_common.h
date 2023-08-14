@@ -344,11 +344,23 @@ auto ConvertToOpApiFunc(const Tuple &params, void *opApiAddr) {
   return ConvertToOpApiFunc(params, opApiAddr, std::make_index_sequence<size>{});
 }
 
+inline const char* GetBlackList() {
+  static const char* pathVar = getenv("HOST_API_BLACK_LIST");
+  return pathVar;
+}
+
 #define DO_COMPATIBILITY(aclnn_api, originCallExpression)                                                    \
   do {                                                                                                       \
+    const char* pathVar = GetBlackList();                                                                    \
+    bool isBlackApi = false;                                                                                 \
+    if (pathVar != nullptr) {                                                                                \
+      if (strstr(pathVar, #aclnn_api";") != nullptr) {                                                       \
+        isBlackApi = true;                                                                                   \
+      }                                                                                                      \
+    }                                                                                                        \
     static const auto getWorkspaceSizeFuncAddr = GetOpApiFuncAddr(#aclnn_api "GetWorkspaceSize");            \
     static const auto opApiFuncAddr = GetOpApiFuncAddr(#aclnn_api);                                          \
-    if (getWorkspaceSizeFuncAddr == nullptr || opApiFuncAddr == nullptr) {                                   \
+    if (getWorkspaceSizeFuncAddr == nullptr || opApiFuncAddr == nullptr || isBlackApi) {                     \
       ASCEND_LOGW("%s or %sGetWorkspaceSize not in %s, or %s not found. Will call %s",                       \
                   #aclnn_api, #aclnn_api, GetOpApiLibName(), GetOpApiLibName(), #originCallExpression);      \
       return originCallExpression;                                                                           \
