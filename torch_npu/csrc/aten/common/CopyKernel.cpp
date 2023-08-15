@@ -1,6 +1,6 @@
 #include <ATen/ATen.h>
 
-#include "op_plugin/ops/OpInterface.h"
+#include "op_plugin/OpInterface.h"
 
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"

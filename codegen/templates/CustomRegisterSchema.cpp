@@ -27,9 +27,7 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/VariableType.h"
 
-#ifdef USE_OPPLUGIN
-#include "op_plugin/ops/OpInterface.h"
-#endif
+#include "op_plugin/OpInterface.h"
 
 namespace at_npu {
 

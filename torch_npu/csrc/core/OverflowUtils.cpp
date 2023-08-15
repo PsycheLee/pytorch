@@ -2,7 +2,7 @@
 
 #include "torch_npu/csrc/core/OverflowUtils.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
-#include "op_plugin/ops/OpInterface.h"
+#include "op_plugin/OpInterface.h"
 
 namespace torch_npu {
 namespace utils {
