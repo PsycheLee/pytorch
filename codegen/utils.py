@@ -15,10 +15,13 @@
 # limitations under the License.
 
 import re
+from collections import defaultdict
 from typing import Tuple, List, Iterable, Iterator, Callable, Sequence, TypeVar, Optional
 from enum import Enum
 import contextlib
 import textwrap
+import yaml
+import os
 
 # Safely load fast C Yaml loader/dumper if they are available
 try:
@@ -30,7 +33,13 @@ try:
     from yaml import CSafeDumper as Dumper
 except ImportError:
     from yaml import SafeDumper as Dumper  # type: ignore[misc]
+
+from codegen.model import NativeFunction, FunctionSchema
+from codegen.api import cpp
+
 YamlDumper = Dumper
+
+GLOBAL_STRUCTURED_OP_INFO_CACHE = defaultdict(str)
 
 # A custom loader for YAML that errors on duplicate keys.
 # This doesn't happen by default: see https://github.com/yaml/pyyaml/issues/165
@@ -111,3 +120,82 @@ def context(msg_fn: Callable[[], str]) -> Iterator[None]:
         msg = f'{e.args[0]}\n{msg}' if e.args else msg
         e.args = (msg,) + e.args[1:]
         raise
+
+
+def parse_npu_yaml(custom_path: str) -> List:
+    # Filter the custom native yaml file, and extract the functions we defined.
+    from io import StringIO
+    f_str = StringIO()
+    with open(custom_path, 'r') as f:
+        for line in f:
+            if ':' not in line:
+                continue
+            f_str.write(line)
+
+    f_str.seek(0)
+
+    source_es = yaml.safe_load(f_str)
+
+    return source_es
+
+
+def parse_opplugin_yaml(custom_path: str) -> None:
+    if not os.path.exists(custom_path):
+        return
+
+    from io import StringIO
+    f_str = StringIO()
+    with open(custom_path, 'r') as f:
+        for line in f:
+            if ':' not in line:
+                continue
+            f_str.write(line)
+
+    f_str.seek(0)
+    source_es = yaml.safe_load(f_str)
+
+    custom = source_es.pop('custom', [])
+    if custom is None:
+        custom = []  # Allow an empty list of supported ops
+    official = source_es.pop('official', [])
+    if official is None:
+        official = []  # Allow an empty list of supported ops
+
+    support_ops = custom + official
+
+    symint = source_es.pop("symint", [])
+    if symint is None:
+        symint = []
+    symint = [op['func'] if isinstance(op, Dict) else op for op in symint]
+    symint_set = set([op.split("(")[0] for op in symint])
+
+    global GLOBAL_STRUCTURED_OP_INFO_CACHE
+    for x in support_ops:
+        funcs = x.get("func", None)
+        assert isinstance(funcs, str), f'not a str : {funcs}'
+        func = FunctionSchema.parse(funcs)
+        wrap_name = cpp.name(func)
+        if wrap_name in symint_set:
+            wrap_name += "_symint"
+        op_key = str(func.name)
+        cur_wrap_name = GLOBAL_STRUCTURED_OP_INFO_CACHE.get(op_key, None)
+        if cur_wrap_name and cur_wrap_name != wrap_name:
+            print(f"Find different wrap_name for {cur_wrap_name} and {wrap_name} between pta and opplugin, ",
+                  f"with {wrap_name} being used as the actual wrap_name")
+        GLOBAL_STRUCTURED_OP_INFO_CACHE[op_key] = wrap_name
+
+
+def enable_opplugin() -> bool:
+    # enable op_plugin, if path of third_party/op-plugin is valid.
+    base_dir = os.path.dirname(os.path.abspath(__file__))
+    op_plugin_path = os.path.join(base_dir, '../third_party/op-plugin/op_plugin')
+    return os.path.exists(op_plugin_path)
+
+
+def is_op_valid(op_key: str) -> bool:
+    return True if op_key in GLOBAL_STRUCTURED_OP_INFO_CACHE else False
+
+
+def get_opplugin_wrap_name(func) -> str:
+    op_key = str(func.func.name) if type(func) is NativeFunction else func
+    return GLOBAL_STRUCTURED_OP_INFO_CACHE.get(op_key, "")
