@@ -32,6 +32,20 @@ class TestTransferToNpu(TestCase):
         a = torch.randint(1, 5, (2, 3), device=device)
         self.assertEqual(a.device.type, 'npu')
 
+    def test_compatible_jit_script(self):
+        class NpuModel(torch.nn.Module):
+            def __init__(self):
+                super(NpuModel, self).__init__()
+
+            def forward(self, x):
+                x = x + torch.rand(1)
+                return x
+        example_input = torch.rand(1)
+        model = NpuModel().to('npu')
+        script_model = torch.jit.script(model)
+        script_model(example_input)
+
+
 
 if __name__ == "__main__":
     run_tests()
