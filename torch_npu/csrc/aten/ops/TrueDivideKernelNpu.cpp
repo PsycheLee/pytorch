@@ -72,23 +72,24 @@ at::ScalarType get_divide_high_type(const at::Tensor& self, const at::Tensor& ot
 } // namespace
 
 at::Tensor& NPUNativeFunctions::true_divide_out(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {  
+  bool is_self_wrapped = CalcuOpUtil::IsScalarWrappedToTensor(self) || OpPreparation::IsCPUScalar(self);
+  at::Tensor output_tensor = is_self_wrapped ? other : self;
+  
+  auto result_type = result.scalar_type();
+  auto output_size = broadcast_ops_npu_output_size(self, other);
+  OpPreparation::CheckOut(
+      {self, other},
+      result,
+      CalcuOpUtil::GetTensorNpuFormat(output_tensor),
+      result_type,
+      output_size);
+
   auto high_type = get_divide_high_type(self, other);
-  at::ScalarType result_type = result.scalar_type();
   TORCH_CHECK(canCast(high_type, result_type),
       "result type ", high_type, " can't be cast to the desired output type ", result_type);
 
   at::Tensor self_temp = (self.scalar_type() == high_type) ? self : self.to(high_type);
   at::Tensor other_temp = (other.scalar_type() == high_type) ? other : other.to(high_type);
-
-  bool is_self_wrapped = CalcuOpUtil::IsScalarWrappedToTensor(self_temp) || OpPreparation::IsCPUScalar(self_temp);
-  at::Tensor output_tensor = is_self_wrapped ? other_temp : self_temp;
-  auto output_size = broadcast_ops_npu_output_size(self_temp, other_temp);
-  OpPreparation::CheckOut(
-      {self_temp, other_temp},
-      result,
-      CalcuOpUtil::GetTensorNpuFormat(output_tensor),
-      result_type,
-      output_size);
   at::Tensor result_cast = result_type == high_type ? result : NPUNativeFunctions::npu_dtype_cast(result, high_type);
   if (!NpuUtils::check_match(&result_cast)) {
     at::Tensor contiguous_result = NpuUtils::format_contiguous(result_cast);
