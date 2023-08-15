@@ -99,6 +99,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeOpApiFunctions::convolut
 
     int64_t input_dim = input.ndimension();
 
+    std::cout << "grad_output" << grad_output.sizes() << std::endl;
+    std::cout << "input" << grad_output.sizes() << std::endl;
+    std::cout << "weight" << grad_output.sizes() << std::endl;
     EXEC_NPU_CMD(aclnnConvolutionBackward,
         grad_output,
         input,
@@ -115,6 +118,9 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeOpApiFunctions::convolut
         gradInput,
         gradWeight,
         gradBias);
+    std::cout << "gradInput" << gradInput.sizes() << std::endl;
+    std::cout << "gradWeight" << gradWeight.sizes() << std::endl;
+    std::cout << "gradBias" << gradBias.sizes() << std::endl;
     return std::make_tuple(std::move(gradInput), std::move(gradWeight), std::move(gradBias));
 }
 
