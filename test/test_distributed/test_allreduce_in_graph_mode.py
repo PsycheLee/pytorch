@@ -68,7 +68,7 @@ class HcomAllReduceTest(TestCase):
     @skipIfUnsupportMultiNPU(2)
     def test_dist_all_reduce(self):
         ranks = [4, 8]
-        dtype_list = [np.float32, np.int32]
+        dtype_list = [np.float32, np.int32, np.int64]
         format_list = [0, 2, 3]
         shape_format = [
             [i, j, [2, 3, 16]] for i in dtype_list for j in format_list

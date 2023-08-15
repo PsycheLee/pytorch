@@ -68,7 +68,7 @@ class HcclReduceTest(TestCase):
     @skipIfUnsupportMultiNPU(2)
     def test_reduce_dist(self):
         ranks = [2, 4, 8]
-        dtype_list = [np.float32, np.float16, np.int32, np.int8]
+        dtype_list = [np.float32, np.float16, np.int32, np.int8, np.int64]
         format_list = [0, 2, 3, 29]
         shape_format = [
             [i, j, [12, 56, 256]] for i in dtype_list for j in format_list
