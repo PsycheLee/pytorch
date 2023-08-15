@@ -205,6 +205,17 @@ class TestDiv(TestCase):
         npu_out = npu_x / 10
         self.assertRtolEqual(cpu_out, npu_out.cpu())
 
+    def test_div_scalar_tensor(self):
+        cpu_input1, npu_input1 = create_common_tensor([np.float32, 0, [23, 45]], 1, 100)
+        scalar = torch.tensor(5.6)
+        cpu_output = 0.5 / cpu_input1
+        npu_output = 0.5 / npu_input1
+        self.assertRtolEqual(cpu_output, npu_output.cpu())
+
+        cpu_output = scalar / cpu_input1
+        npu_output = scalar / npu_input1
+        self.assertRtolEqual(cpu_output, npu_output.cpu())
+
 
 if __name__ == "__main__":
     run_tests()
