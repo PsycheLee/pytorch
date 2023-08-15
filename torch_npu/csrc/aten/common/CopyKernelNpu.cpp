@@ -1,7 +1,7 @@
 #include <c10/core/Scalar.h>
 #include <ATen/record_function.h>
 
-#include "op_plugin/ops/OpInterface.h"
+#include "op_plugin/OpInterface.h"
 
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"

@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <map>
 
-#include "op_plugin/ops/OpInterface.h"
+#include "op_plugin/OpInterface.h"
 
 namespace at_npu {
 namespace native {

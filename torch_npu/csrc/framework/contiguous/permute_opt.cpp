@@ -3,9 +3,7 @@
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#ifdef USE_OPPLUGIN
-#include "op_plugin/ops/OpInterface.h"
-#endif
+#include "op_plugin/OpInterface.h"
 
 namespace at_npu {
 namespace native {

@@ -2,7 +2,8 @@
 #include "torch/csrc/autograd/VariableTypeUtils.h"
 #include <torch/library.h>
 
-#include "op_plugin/ops/OpInterface.h"
+#include "op_plugin/OpInterface.h"
+
 // ${generated_comment}
 $ops_headers
 
