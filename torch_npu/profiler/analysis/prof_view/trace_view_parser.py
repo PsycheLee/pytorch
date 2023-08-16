@@ -6,7 +6,7 @@ from ..level_config import LevelConfig
 from ..prof_parse.cann_file_parser import CANNFileParser
 from ..prof_parse.fwk_file_parser import FwkFileParser
 from ..prof_view.base_view_parser import BaseViewParser
-from trace_step_time import TraceStepTimeParser
+from ..prof_view.trace_step_time import TraceStepTimeParser
 
 
 class TraceViewParser(BaseViewParser):
