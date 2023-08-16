@@ -1849,6 +1849,11 @@ supported:
   - _test_string_default
   - _test_ambiguous_defaults.a
   - _test_ambiguous_defaults.b
+  - silu
+  - silu_
+  - silu.out
+  - silu_backward.grad_input
+  - silu_backward
 
 autograd:
   - celu
@@ -1856,9 +1861,6 @@ autograd:
   - elu.out
   - elu
   - elu_
-  - silu
-  - silu_
-  - silu.out
   - selu
   - selu_
 
