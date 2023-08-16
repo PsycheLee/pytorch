@@ -136,5 +136,17 @@ aclError AclopCompileAndExecuteV2(const char *opType,
   return ret;
 }
 
+aclError AclrtCtxSetSysParamOpt(aclSysParamOpt opt, int64_t value) {
+  typedef aclError (*AclrtCtxSetSysParamOptFunc)(aclSysParamOpt opt, int64_t value);
+  static AclrtCtxSetSysParamOptFunc func = nullptr;
+  if (func == nullptr)
+  {
+    func = (AclrtCtxSetSysParamOptFunc)GET_FUNC(aclrtCtxSetSysParamOpt);
+  }
+  TORCH_CHECK(func, "Failed to find function ", "aclrtCtxSetSysParamOpt");
+  auto ret = func(opt, value);
+  return ret;
+}
+
   } // namespace native
 } // namespace at_npu
