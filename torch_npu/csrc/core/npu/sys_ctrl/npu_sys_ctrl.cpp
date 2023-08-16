@@ -125,6 +125,7 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
         NPU_CHECK_ERROR(aclmdlInitDump());
         NPU_LOGD("dump init success");
     }
+    at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0);
 
     c10_npu::NPUCachingAllocator::init();
     NPU_LOGD("Npu caching allocator initialize successfully");
