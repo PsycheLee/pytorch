@@ -92,7 +92,7 @@ npu_lstm_data(const at::Tensor &input, const at::Tensor &batch_sizes, const at::
               const at::Tensor &seq_mask, const at::Tensor &h, const at::Tensor &c, bool has_biases,
               int64_t num_layers, double dropout, bool train, bool bidirectional, bool batch_first, bool flag_seq,
               bool direction) {
-  static auto op = GET_OP_HANDLE("npu::npu_lstm_data", "", npu_lstm);
+  static auto op = GET_OP_HANDLE("npu::npu_lstm_data", "", npu_lstm_data);
   return op.call(input, batch_sizes, weight, bias, seq_mask, h, c, has_biases, num_layers, dropout, train,
                  bidirectional, batch_first, flag_seq, direction);
 }
