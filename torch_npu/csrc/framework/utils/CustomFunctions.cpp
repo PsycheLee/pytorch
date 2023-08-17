@@ -88,6 +88,16 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tenso
 }
 
 std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor>
+npu_lstm_data(const at::Tensor &input, const at::Tensor &batch_sizes, const at::Tensor &weight, const at::Tensor &bias,
+              const at::Tensor &seq_mask, const at::Tensor &h, const at::Tensor &c, bool has_biases,
+              int64_t num_layers, double dropout, bool train, bool bidirectional, bool batch_first, bool flag_seq,
+              bool flag_direction) {
+  static auto op = GET_OP_HANDLE("npu::npu_lstm_data", "", npu_lstm);
+  return op.call(input, batch_sizes, weight, bias, seq_mask, h, c, has_biases, num_layers, dropout, train,
+                 bidirectional, batch_first, flag_seq, direction);
+}
+
+std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor>
 npu_lstm_cell(const at::Tensor &input, const at::Tensor &w_ih, const at::Tensor &w_hh, const at::Tensor &h,
               const at::Tensor &c, const c10::optional<at::Tensor> &bias) {
   static auto op = GET_OP_HANDLE("npu::npu_lstm_cell", "", npu_lstm_cell);
