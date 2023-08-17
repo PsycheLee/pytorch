@@ -12,8 +12,9 @@
 #include <sys/prctl.h>
 #include <third_party/acl/inc/acl/acl_rt.h>
 
-namespace c10_npu {
 
+namespace c10_npu {
+int ThreadErrorFlagDL=0;
 struct timeval delay = {0, 1};
 
 namespace {
@@ -226,7 +227,11 @@ bool Repository::WriteQueue(void* cur_paras) {
   if (IsFullQueue()) {
     return false;
   }
-
+  if (ThreadErrorFlagDL != 0) {
+	throw std::runtime_error("ASCEND kernel errors might be asynchronously reported at some other API call, "\
+                             "so the stacktrace below might be incorrect.\n" \
+                             "For getting the stacktrace of OP in PyTorch, consider passing TASK_QUEUE_ENABLE=0.");
+  }
   __sync_synchronize();
   manager().Copy(datas, write_idx.idx, cur_paras);
   __sync_synchronize();
@@ -239,7 +244,9 @@ bool Repository::ReadQueue() {
   if (IsEmptyQueue()) {
     return false;
   }
-
+  if (ThreadErrorFlagDL != 0) {
+	return false;
+  }
   __sync_synchronize();
 #ifndef BUILD_LIBTORCH
   at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(2, datas, read_idx.idx);
@@ -257,9 +264,8 @@ bool Repository::ReadQueue() {
       read_idx.idx = (read_idx.idx + 1) & (kQueueCapacity - 1);
     }
     ReleaseResource();
-    throw std::runtime_error("ASCEND kernel errors might be asynchronously reported at some other API call, "\
-                             "so the stacktrace below might be incorrect.\n" \
-                             "For getting the stacktrace of OP in PyTorch, consider passing TASK_QUEUE_ENABLE=0.");
+    ThreadErrorFlagDL=1;
+    return false;
   }
 
   manager().Release(datas, read_idx.idx, releaseQueue);
@@ -343,6 +349,9 @@ void Repository::Dequeue() {
   while (ret == false && GetStatus() != RepoStatus::CAN_EXIT) {
     ret = ReadQueue();
     if (ret == false) {
+	  if (ThreadErrorFlagDL != 0) {
+		break;
+	  }
       if (GetStatus() == RepoStatus::NEED_EXIT) {
         ChangeStatus(NEED_EXIT, CAN_EXIT);
         break;
