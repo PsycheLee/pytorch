@@ -247,6 +247,7 @@ public:
         softmax_sum = OpPreparation::ApplyTensorWithoutFormat({B, head_num, S0, 8},
             query.options().dtype(at::kFloat)); // [B, N, S0, 8]
     } else {
+        TORCH_CHECK(pse.defined(), "The pse cannot be none in attention_score.");
         softmax_out = OpPreparation::ApplyTensorWithoutFormat(format_query,
             {B, head_num, S0, S1}); // [B, N, S0, S1]
     }
