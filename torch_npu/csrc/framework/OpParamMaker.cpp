@@ -110,6 +110,7 @@ namespace at_npu
       auto deterministicalgorithmsstatus =  at::globalContext().deterministicAlgorithms();
       if(deterministicaclnn_oldstatus != deterministicalgorithmsstatus){
         AclSetCompileopt(aclCompileOpt::ACL_OP_DETERMINISTIC, deterministicalgorithmsstatus ? "1" : "0");
+        AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, deterministicalgorithmsstatus ? 1 : 0);
         deterministicaclnn_oldstatus = deterministicalgorithmsstatus;
       }
     }
