@@ -229,7 +229,7 @@ public:
       H = query.size(2);
     }
 
-    bool is_flash = S1 > FLASH_THRESHOLD;
+    bool is_flash = (S1 > FLASH_THRESHOLD) || (key.scalar_type() != at::kFloat);
     double scale_value = scale;
 
     if (!is_flash) {
@@ -390,9 +390,9 @@ std::vector<at::Tensor> NPUNativeFunctions::npu_flash_attention_grad(
 
   bool is_flash = true;
   if (input_layout_str == "BSH") {
-    is_flash = key.size(1) > FLASH_THRESHOLD;
+    is_flash = (key.size(1) > FLASH_THRESHOLD) || (key.scalar_type() != at::kFloat);
   } else if (input_layout_str == "SBH") {
-    is_flash = key.size(0) > FLASH_THRESHOLD;
+    is_flash = (key.size(0) > FLASH_THRESHOLD) || (key.scalar_type() != at::kFloat);
   }
 
   auto result = npu_flash_attention_backward(query,
