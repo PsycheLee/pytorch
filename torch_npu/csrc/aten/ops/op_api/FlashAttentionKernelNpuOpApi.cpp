@@ -22,6 +22,7 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
+#include <math.h>
 
 namespace at_npu {
 namespace native {
@@ -135,6 +136,17 @@ std::vector<at::Tensor> npu_flash_attention_backward(
     int64_t next_tockens,
     bool is_flash)
 {
+  int64_t H = query.size(2);
+  double H_db = H;
+  double N_db = head_num;
+  double scale = 1 / sqrt(H_db / N_db);
+
+  if (!is_flash) {
+    scale = 1;
+  }
+
+  at::Tensor query_scaled = at::mul(query, at::Scalar(scale));
+
   const at::Tensor &pse_const = pse.value_or(at::Tensor());
   const at::Tensor &drop_mask_const = drop_mask.value_or(at::Tensor());
   const at::Tensor &padding_mask_const = padding_mask.value_or(at::Tensor());
@@ -144,7 +156,7 @@ std::vector<at::Tensor> npu_flash_attention_backward(
   const at::Tensor &softmax_const = softmax_in.value_or(at::Tensor());
   const at::Tensor &attention_const = attention_in.value_or(at::Tensor());
 
-  at::Tensor format_query = NPUNativeFunctions::npu_format_cast(query, ACL_FORMAT_ND);
+  at::Tensor format_query = NPUNativeFunctions::npu_format_cast(query_scaled, ACL_FORMAT_ND);
   at::Tensor format_key = NPUNativeFunctions::npu_format_cast(key, ACL_FORMAT_ND);
   at::Tensor format_value = NPUNativeFunctions::npu_format_cast(value, ACL_FORMAT_ND);
   at::Tensor format_dy = NPUNativeFunctions::npu_format_cast(dy, ACL_FORMAT_ND);
@@ -177,7 +189,8 @@ std::vector<at::Tensor> npu_flash_attention_backward(
       format_softmax_max, format_softmax_sum, format_softmax, format_attention, scale_value, keep_prob,
       pre_tockens, next_tockens, is_flash, head_num, input_layout_ptr, dq, dk, dv, dpse);
 
-  return {dq, dk, dv,
+  at::Tensor dq_scalared = at::mul(dq, at::Scalar(scale));
+  return {dq_scalared, dk, dv,
           at::Tensor(), at::Tensor(), dpse, at::Tensor(), at::Tensor(), at::Tensor(),
           at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor()};
 }
