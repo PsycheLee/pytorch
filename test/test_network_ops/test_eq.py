@@ -1,12 +1,13 @@
 import torch
 import numpy as np
-import torch_npu
 
+import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.decorator import graph_mode
 from torch_npu.testing.common_utils import create_common_tensor
 
 class TestEqual(TestCase):
+
     def cpu_op_exec(self, input1, input2):
         output = torch.eq(input1, input2)
         output = output.numpy()
@@ -91,10 +92,10 @@ class TestEqual(TestCase):
 
     @graph_mode
     def test_equal_mix_dtype(self):
-        npu_input1, npu_input2 = create_common_tensor([np.float16, 0, (2, 3)], 1, 100)
-        npu_input3, npu_input4 = create_common_tensor([np.float32, 0, (2, 3)], 1, 100)
-        cpu_output = self.cpu_op_exec(npu_input1, npu_input3)
-        npu_output = self.npu_op_exec(npu_input2, npu_input4)
+        cpu_input1, npu_input1 = create_common_tensor([np.float16, 0, (2, 3)], 1, 100)
+        cpu_input2, npu_input2 = create_common_tensor([np.float32, 0, (2, 3)], 1, 100)
+        cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2)
+        npu_output = self.npu_op_exec(npu_input1, npu_input2)
         self.assertRtolEqual(cpu_output, npu_output)
 
     @graph_mode
@@ -103,13 +104,25 @@ class TestEqual(TestCase):
         input2 = cmp2 = torch.tensor(1)
         diff_device_out = torch.eq(input1.npu(), input2)
         diff_device_cmp = torch.eq(cmp1, cmp2)
-        self.assertRtolEqual(diff_device_out, diff_device_cmp)
+        self.assertRtolEqual(diff_device_out.cpu(), diff_device_cmp)
 
         input1 = cmp1 = torch.tensor(1)
         input2 = cmp2 = torch.tensor(2)
         diff_device_out = torch.eq(input1, input2.npu())
         diff_device_cmp = torch.eq(cmp1, cmp2)
-        self.assertRtolEqual(diff_device_out, diff_device_cmp)
+        self.assertRtolEqual(diff_device_out.cpu(), diff_device_cmp)
+
+    def test_eq_diff_dtype_scalar(self):
+        cpu_input1, npu_input1 = create_common_tensor([np.int64, 0, (2, 3)], -100, 100)
+        cpu_output = self.cpu_op_exec(cpu_input1, 2.3)
+        npu_output = self.npu_op_exec(npu_input1, 2.3)
+        self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_eq_broadcast_check(self):
+        input1 = torch.randn(2, 1).npu()
+        input2 = torch.randn(2, 4).npu()
+        with self.assertRaisesRegex(RuntimeError, "doesn't match the broadcast shape"):
+            input1.eq_(input2)
 
 
 if __name__ == "__main__":

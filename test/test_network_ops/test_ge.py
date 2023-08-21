@@ -1,12 +1,13 @@
 import torch
 import numpy as np
-import torch_npu
 
+import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 
 
 class TestGe(TestCase):
+
     def generate_scalar(self, min1, max1):
         scalar = np.random.uniform(min1, max1)
         return scalar
@@ -284,13 +285,25 @@ class TestGe(TestCase):
         input2 = cmp2 = torch.tensor(1)
         diff_device_out = torch.ge(input1.to('npu'), input2)
         diff_device_cmp = torch.ge(cmp1, cmp2)
-        self.assertRtolEqual(diff_device_out, diff_device_cmp)
+        self.assertRtolEqual(diff_device_out.cpu(), diff_device_cmp)
 
         input1 = cmp1 = torch.tensor(1)
         input2 = cmp2 = torch.tensor(2)
         diff_device_out = torch.ge(input1, input2.to('npu'))
         diff_device_cmp = torch.ge(cmp1, cmp2)
-        self.assertRtolEqual(diff_device_out, diff_device_cmp)
+        self.assertRtolEqual(diff_device_out.cpu(), diff_device_cmp)
+
+    def test_ge_diff_dtype_scalar(self):
+        cpu_input1, npu_input1 = create_common_tensor([np.int64, 0, (2, 3)], -100, 100)
+        cpu_output = self.cpu_op_exec(cpu_input1, 2.3)
+        npu_output = self.npu_op_exec(npu_input1, 2.3)
+        self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_ge_broadcast_check(self):
+        input1 = torch.randn(2, 1).npu()
+        input2 = torch.randn(2, 4).npu()
+        with self.assertRaisesRegex(RuntimeError, "doesn't match the broadcast shape"):
+            input1.ge_(input2)
 
 
 if __name__ == '__main__':

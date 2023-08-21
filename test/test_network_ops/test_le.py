@@ -1,13 +1,14 @@
 import copy
 import torch
 import numpy as np
-import torch_npu
 
+import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 
 
 class TestLe(TestCase):
+
     def generate_scalar(self, min1, max1):
         scalar = np.random.uniform(min1, max1)
         return scalar
@@ -98,7 +99,7 @@ class TestLe(TestCase):
                 cpu_output_out = cpu_output_out.astype(np.float16)
             self.assertRtolEqual(cpu_output_out, npu_output_out)
 
-    def test_le_tensor_out(self, device="npu"):
+    def test_le_tensor_out(self):
         shape_format = [
             [[np.float16, 0, [128, 116, 14, 14]], [np.float16, 0, [256, 116, 1, 1]]],
             [[np.float16, 0, [128, 3, 224, 224]], [np.float16, 0, [3, 3, 3]]],
@@ -125,7 +126,7 @@ class TestLe(TestCase):
                 cpu_output_out = cpu_output_out.astype(np.float16)
             self.assertRtolEqual(cpu_output_out, npu_output_out)
 
-    def test_le_scalar_out(self, device="npu"):
+    def test_le_scalar_out(self):
         shape_format = [
             [[np.float16, 0, [12, 4, 12, 121]], [np.float16, 0, [256, 116, 1, 1]]],
             [[np.float16, 0, [12, 10, 14, 111]], [np.float16, 0, [256, 116, 1, 1]]],
@@ -137,7 +138,7 @@ class TestLe(TestCase):
         ]
         self.le_scalar_out_result(shape_format)
 
-    def test_le_scalar_float32(self, device="npu"):
+    def test_le_scalar_float32(self):
         format_list = [0]
         shape_list = [(5, 3), (2, 3, 4)]
         shape_format = [
@@ -150,7 +151,7 @@ class TestLe(TestCase):
             npu_output = self.npu_op_exec_scalar(npu_input, scalar)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_le_scalar_int32(self, device="npu"):
+    def test_le_scalar_int32(self):
         format_list = [0]
         shape_list = [(5, 3), (2, 3, 4)]
         shape_format = [
@@ -163,7 +164,7 @@ class TestLe(TestCase):
             npu_output = self.npu_op_exec_scalar(npu_input, scalar)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_le_scalar_float16(self, device="npu"):
+    def test_le_scalar_float16(self):
         format_list = [0]
         shape_list = [(5, 3), (2, 3, 4)]
         shape_format = [
@@ -177,7 +178,7 @@ class TestLe(TestCase):
             npu_output = self.npu_op_exec_scalar(npu_input, scalar)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_le_tensor_float32(self, device="npu"):
+    def test_le_tensor_float32(self):
         format_list = [0]
         shape_list = [(5, 3), (2, 3, 4)]
         shape_format = [[[np.float32, i, j], [np.float32, i, j]]
@@ -189,7 +190,7 @@ class TestLe(TestCase):
             npu_output = self.npu_op_exec(npu_input1, npu_input2)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_le_tensor_float16(self, device="npu"):
+    def test_le_tensor_float16(self):
         format_list = [0]
         shape_list = [(5, 3), (2, 3, 4)]
         shape_format = [[[np.float16, i, j], [np.float16, i, j]]
@@ -203,7 +204,7 @@ class TestLe(TestCase):
             npu_output = self.npu_op_exec(npu_input1, npu_input2)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_le_inplace_float32(self, device="npu"):
+    def test_le_inplace_float32(self):
         format_list = [0, 3]
         shape_list = [(5, 3), (2, 3, 4)]
         shape_format = [[[np.float32, i, j], [np.float32, i, j]]
@@ -215,7 +216,7 @@ class TestLe(TestCase):
             npu_output = self.npu_op_inplace_exec(npu_input1, npu_input2)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_le_inplace_float16(self, device="npu"):
+    def test_le_inplace_float16(self):
         format_list = [0, 3]
         shape_list = [(5, 3), (2, 3, 4)]
         shape_format = [[[np.float16, i, j], [np.float16, i, j]]
@@ -230,7 +231,7 @@ class TestLe(TestCase):
             cpu_output = cpu_output.astype(np.float16)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_le_inplace_scalar_float32(self, device="npu"):
+    def test_le_inplace_scalar_float32(self):
         format_list = [0]
         shape_list = [(5, 3), (2, 3, 4)]
         shape_format = [
@@ -245,7 +246,7 @@ class TestLe(TestCase):
             npu_output = self.npu_op_inplace_exec_scalar(npu_input, scalar1)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_le_inplace_scalar_float16(self, device="npu"):
+    def test_le_inplace_scalar_float16(self):
         format_list = [0]
         shape_list = [(5, 3), (2, 3, 4)]
         shape_format = [
@@ -260,7 +261,7 @@ class TestLe(TestCase):
             cpu_output = cpu_output.astype(np.float16)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_le_mix_dtype(self, device="npu"):
+    def test_le_mix_dtype(self):
         cpu_input1, npu_input1 = create_common_tensor([np.float16, 0, (2, 3)], 1, 100)
         cpu_input2, npu_input2 = create_common_tensor([np.float32, 0, (2, 3)], 1, 100)
         cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2)
@@ -272,13 +273,25 @@ class TestLe(TestCase):
         input2 = cmp2 = torch.tensor(1)
         diff_device_out = torch.le(input1.npu(), input2)
         diff_device_cmp = torch.le(cmp1, cmp2)
-        self.assertRtolEqual(diff_device_out, diff_device_cmp)
+        self.assertRtolEqual(diff_device_out.cpu(), diff_device_cmp)
 
         input1 = cmp1 = torch.tensor(1)
         input2 = cmp2 = torch.tensor(2)
         diff_device_out = torch.le(input1, input2.npu())
         diff_device_cmp = torch.le(cmp1, cmp2)
-        self.assertRtolEqual(diff_device_out, diff_device_cmp)
+        self.assertRtolEqual(diff_device_out.cpu(), diff_device_cmp)
+
+    def test_le_diff_dtype_scalar(self):
+        cpu_input1, npu_input1 = create_common_tensor([np.int64, 0, (2, 3)], -100, 100)
+        cpu_output = self.cpu_op_exec(cpu_input1, 2.3)
+        npu_output = self.npu_op_exec(npu_input1, 2.3)
+        self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_le_broadcast_check(self):
+        input1 = torch.randn(2, 1).npu()
+        input2 = torch.randn(2, 4).npu()
+        with self.assertRaisesRegex(RuntimeError, "doesn't match the broadcast shape"):
+            input1.le_(input2)
 
 
 if __name__ == '__main__':
