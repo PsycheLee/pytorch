@@ -1720,8 +1720,16 @@ supported:
    wrap_impl: linalg_svdvals
  - func: linalg_svdvals.out
    wrap_impl: linalg_svdvals_out
- - func: binary_cross_entropy_with_logits
-   wrap_impl: binary_cross_entropy_with_logits
+ - func: silu
+   wrap_impl: silu
+ - func: silu_
+   wrap_impl: silu_
+ - func: silu.out
+   wrap_impl: silu_out
+ - func: silu_backward.grad_input
+   wrap_impl: silu_backward_out
+ - func: silu_backward
+   wrap_impl: silu_backward
 
 autograd:
   - func: celu
@@ -1734,12 +1742,6 @@ autograd:
     wrap_impl: elu
   - func: elu_
     wrap_impl: elu_
-  - func: silu
-    wrap_impl: silu
-  - func: silu_
-    wrap_impl: silu_
-  - func: silu.out
-    wrap_impl: silu_out
   - func: selu
     wrap_impl: selu
   - func: selu_
