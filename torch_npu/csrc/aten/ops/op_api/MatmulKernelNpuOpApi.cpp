@@ -183,8 +183,8 @@ std::tuple<at::Tensor, at::Tensor> matmul_backward(const at::Tensor &grad,
     return std::make_tuple(at::Tensor(), at::Tensor());
   }
   // backward mat1 and mat2 separately
-  auto self_grad = matmul_mat1_backward(self, other, grad);
   auto other_grad = matmul_mat2_backward(self, other, grad);
+  auto self_grad = matmul_mat1_backward(self, other, grad);
 
   // strip added dim: (5,1)->(5)
   if (other.dim() == 1 && other_grad.size(-1) == 1) {
