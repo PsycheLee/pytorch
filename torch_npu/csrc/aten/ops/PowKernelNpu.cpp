@@ -71,57 +71,107 @@ namespace at_npu
     // pow.Tensor_Tensor_out
     at::Tensor &NPUNativeFunctions::pow_out(const at::Tensor &self, const at::Tensor &exp, at::Tensor &result)
     {
-      auto outputSize = broadcast_ops_npu_output_size(self, exp);
-      OpPreparation::CheckOut(
-          {self, exp},
-          result,
-          self,
-          outputSize);
+      if (OpPreparation::IsCPUScalar(exp)) {
+        return NPUNativeFunctions::pow_out(self, exp.item(), result);
+      } else if (OpPreparation::IsCPUScalar(self)) {
+        return NPUNativeFunctions::pow_out(self.item(), exp, result);
+      } else {
+        TORCH_CHECK(self.device() == result.device() && exp.device() == result.device(),
+            "Expected all tensors to be on the same device, but found at least two devices, ",
+            (self.device().type() == at_npu::key::NativeDeviceType ? "npu" : "cpu"),
+            " and ",
+            (exp.device().type() == at_npu::key::NativeDeviceType ? "npu! " : "cpu! "));
+        auto result_type = at::result_type(self, exp);
+        TORCH_CHECK(result.scalar_type() == result_type,
+            "result type ", result_type, " can't be cast to the desired output type ",  result.scalar_type());
+        at::Tensor self_copy = (self.scalar_type() != result_type) ?
+            NPUNativeFunctions::npu_dtype_cast(self, result_type) : self;
+        at::Tensor exp_copy = (exp.scalar_type() != result_type) ? 
+            NPUNativeFunctions::npu_dtype_cast(exp, result_type) : exp;
+        auto output_size = broadcast_ops_npu_output_size(self, exp);
+        OpPreparation::CheckOut(
+            {self_copy, exp_copy},
+            result,
+            self_copy,
+            output_size);
 
-      OpPipeWithDefinedOut pipe;
-      return pipe.CheckMemory({self, exp}, {result})
-          .Func([&self, &exp](at::Tensor &result)
-                { pow_tensor_tensor_out_npu_nocheck(self, exp, result); })
-          .Call(result);
+        OpPipeWithDefinedOut pipe;
+        return pipe.CheckMemory({self_copy, exp_copy}, {result})
+            .Func([&self_copy, &exp_copy](at::Tensor &result)
+            { pow_tensor_tensor_out_npu_nocheck(self_copy, exp_copy, result); })
+            .Call(result);
+      }
     }
 
     // pow.Tensor_Scalar_out
     at::Tensor &NPUNativeFunctions::pow_out(const at::Tensor &self, const at::Scalar& exp, at::Tensor &result)
     {
+      TORCH_CHECK(self.device() == result.device(),
+          "Expected all tensors to be on the same device, but found at least two devices, ",
+          (self.device().type() == at_npu::key::NativeDeviceType ? "npu" : "cpu"),
+          " and ",
+          (result.device().type() == at_npu::key::NativeDeviceType ? "npu! " : "cpu! "));
+      auto result_type = at::result_type(self, exp);
+      TORCH_CHECK(result.scalar_type() == result_type,
+          "result type ", result_type, " can't be cast to the desired output type ",  result.scalar_type());
+      at::Tensor self_copy = (self.scalar_type() != result_type) ?
+          NPUNativeFunctions::npu_dtype_cast(self, result_type) : self;
       OpPreparation::CheckOut(
-          {self},
+          {self_copy},
           result,
-          self);
+          self_copy);
 
       OpPipeWithDefinedOut pipe;
-      return pipe.CheckMemory({self}, {result})
-          .Func([&self, &exp](at::Tensor &result)
-                { pow_tensor_scalar_out_npu_nocheck(self, exp, result); })
+      return pipe.CheckMemory({self_copy}, {result})
+          .Func([&self_copy, &exp](at::Tensor &result)
+                { pow_tensor_scalar_out_npu_nocheck(self_copy, exp, result); })
           .Call(result);
     }
 
     // pow.Scalar_out
     at::Tensor &NPUNativeFunctions::pow_out(const at::Scalar& self, const at::Tensor &exp, at::Tensor &result)
     {
+      TORCH_CHECK(exp.device() == result.device(),
+          "Expected all tensors to be on the same device, but found at least two devices, ",
+          (exp.device().type() == at_npu::key::NativeDeviceType ? "npu" : "cpu"),
+          " and ",
+          (result.device().type() == at_npu::key::NativeDeviceType ? "npu! " : "cpu! "));
+      auto result_type = at::result_type(self, exp);
+      TORCH_CHECK(result.scalar_type() == result_type,
+          "result type ", result_type, " can't be cast to the desired output type ",  result.scalar_type());
+      at::Tensor exp_copy = (exp.scalar_type() != result_type) ?
+          NPUNativeFunctions::npu_dtype_cast(exp, result_type) : exp;
       OpPreparation::CheckOut(
-          {exp},
+          {exp_copy},
           result,
-          exp);
+          exp_copy);
 
       OpPipeWithDefinedOut pipe;
-      return pipe.CheckMemory({exp}, {result})
-          .Func([&self, &exp](at::Tensor &result)
-                { pow_scalar_out_npu_nocheck(self, exp, result); })
+      return pipe.CheckMemory({exp_copy}, {result})
+          .Func([&self, &exp_copy](at::Tensor &result)
+                { pow_scalar_out_npu_nocheck(self, exp_copy, result); })
           .Call(result);
     }
 
     at::Tensor NPUNativeFunctions::pow(const at::Tensor &self, const at::Tensor &exp)
     {
-      // calculate the output size
-      auto outputSize = broadcast_ops_npu_output_size(self, exp);
-      at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
-      pow_tensor_tensor_out_npu_nocheck(self, exp, result);
-      return result;
+      if (OpPreparation::IsCPUScalar(exp)) {
+        return NPUNativeFunctions::pow(self, exp.item());
+      } else if (OpPreparation::IsCPUScalar(self)) {
+        return NPUNativeFunctions::pow(self.item(), exp);
+      } else {
+        auto result_type = at::result_type(self, exp);
+        at::Tensor self_copy = (self.scalar_type() != result_type) ?
+            NPUNativeFunctions::npu_dtype_cast(self, result_type) : self;
+        at::Tensor exp_copy = (exp.scalar_type() != result_type) ?
+            NPUNativeFunctions::npu_dtype_cast(exp, result_type) : exp;
+        // calculate the output size
+        auto output_size = broadcast_ops_npu_output_size(self_copy, exp_copy);
+        at::Tensor result = OpPreparation::ApplyTensor(self_copy, output_size);
+        pow_tensor_tensor_out_npu_nocheck(self_copy, exp_copy, result);
+        return result;
+      }
+      
     }
 
     at::Tensor NPUNativeFunctions::pow(const at::Tensor &self, const at::Scalar& exp)
