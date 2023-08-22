@@ -19,8 +19,11 @@
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 
+#include<iostream>
+
 namespace at_npu {
 namespace native {
+using namespace std;
 
 const int8_t ALLOW_FP32_DOWN_PRECISION = 1;
 const int8_t KEEP_DTYPE = 0;
@@ -90,10 +93,23 @@ static c10::SmallVector<int64_t, SIZE> get_output_size(const at::Tensor &tensor1
 
 static inline void matmul_implement_npu(at::Tensor &out, const at::Tensor &self,
                                         const at::Tensor &mat2) {
+
+  cout << " sssssss " << " matmul_implement_npu "
+  << " self.sizes(): " << self.sizes()
+  << " mat2.sizes(): " << mat2.sizes()
+  << " out.sizes(): " << out.sizes()
+  << endl;
+
   // allow dicrease precision
   int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
   EXEC_NPU_CMD(aclnnMatmul, self, mat2, out, cube_math_type);
   return;
+}
+
+//if input was column-major, return grad as column-order for efficiency
+static inline bool is_column_major(const at::Tensor &mat) {
+  bool row_major = (mat.stride(-1) == 1 && mat.stride(-2) == mat.size(-1));
+  return false == row_major;
 }
 
 at::Tensor matmul_mat1_backward(const at::Tensor self, const at::Tensor other,
@@ -119,19 +135,63 @@ at::Tensor matmul_mat1_backward(const at::Tensor self, const at::Tensor other,
   }
 
   at::Tensor output;
-  if (mat1.dim() == 2 && mat2.dim() > 2) { // mm
-    output = OpPreparation::ApplyTensorWithoutFormat(mat1.sizes(), grad.options());
-    mat2 = mat2.transpose(-2, -1);
-    mat2 = mat2.reshape({-1, mat2.size(-1)});
-    grad = grad.view({grad.size(-2), -1});
-    matmul_implement_npu(output, grad, mat2);
-    output = output.reshape(self.sizes());
+  if (mat1.dim() == 2) { // mm
+
+    // 先转置在后面一个tensor:先转置再合并k轴???
+    if (is_column_major(mat1)&&mat2.dim()==2) {
+    //if (is_column_major(mat1)) {
+      output = OpPreparation::ApplyTensorWithoutFormat(mat1.t().sizes(), grad.options());
+      // 列主序, (mat2*grad^T)^T:
+      cout << " sssssss " << " mat1_back column_major "
+      << " mat1.sizes(): " << mat1.sizes()
+      << " mat2.sizes(): " << mat2.sizes()
+      << " grad.sizes(): " << grad.sizes()
+      << endl;
+
+      grad = grad.transpose(-2, -1);
+      grad = grad.reshape({-1, grad.size(-1)});
+      mat2 = mat2.reshape({mat2.size(-2), -1}); //列向连续，列向融合？？
+      matmul_implement_npu(output, mat2, grad);
+      output = output.t();
+      output = output.reshape(self.sizes());
+
+    }else {
+      output = OpPreparation::ApplyTensorWithoutFormat(mat1.sizes(), grad.options());
+
+      cout << " sssssss " << " mat1_back "
+      << " mat1.sizes(): " << mat1.sizes()
+      << " mat2.sizes(): " << mat2.sizes()
+      << " grad.sizes(): " << grad.sizes()
+      << endl;
+
+      //grad * mat2^T:先转置再合并k轴
+      mat2 = mat2.transpose(-2, -1);
+      mat2 = mat2.reshape({-1, mat2.size(-1)});
+      grad = grad.reshape({grad.size(-2), -1});
+      matmul_implement_npu(output, grad, mat2);
+      output = output.reshape(self.sizes());
+    }
 
   } else { // bmm
-    mat2 = mat2.transpose(-2, -1);
-    auto expend_sizes = get_output_size(grad, mat2);
-    output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, grad.options());
-    matmul_implement_npu(output, grad, mat2);
+    cout << " sssssss " << " mat1_back  bmm 111"  << endl;
+    if (is_column_major(mat1)) { //(mat2*grad^T)^T:
+      cout << " sssssss " << " mat1_back column_major bmm "
+      << " mat1.sizes(): " << mat1.sizes()
+      << " mat2.sizes(): " << mat2.sizes()
+      << " grad.sizes(): " << grad.sizes()
+      << endl;
+      grad = grad.transpose(-2, -1);
+      auto expend_sizes = get_output_size(mat2, grad);
+      output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, grad.options());
+      matmul_implement_npu(output, mat2, grad);
+      output = output.transpose(-2, -1);
+    }else { //grad * mat2^T
+      mat2 = mat2.transpose(-2, -1);
+      auto expend_sizes = get_output_size(grad, mat2);
+      output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, grad.options());
+      matmul_implement_npu(output, grad, mat2);
+    }
+
   }
 
   return output;
@@ -159,18 +219,58 @@ at::Tensor matmul_mat2_backward(const at::Tensor self, const at::Tensor other,
   }
 
   at::Tensor output;
-  if (mat2.dim() == 2 && mat1.dim() > 2) { // mm
-    output = OpPreparation::ApplyTensorWithoutFormat(mat2.sizes(), mat1.options());
-    mat1 = mat1.reshape({-1, mat1.size(-1)});
-    grad = grad.reshape({-1, grad.size(-1)});
-    mat1 = mat1.transpose(-2, -1);
-    matmul_implement_npu(output, mat1, grad);
-    output = output.reshape(other.sizes());
+  if (mat2.dim() == 2) { // mm
+    if (is_column_major(mat2)) {
+      output = OpPreparation::ApplyTensorWithoutFormat(mat2.t().sizes(), mat1.options());
+      // 列主序, (grad^T*mat1)^T:
+      cout << " sssssss " << " mat2_back column_major "
+      << " mat1.sizes(): " << mat1.sizes()
+      << " mat2.sizes(): " << mat2.sizes()
+      << " grad.sizes(): " << grad.sizes()
+      << endl;
+
+      grad = grad.reshape({-1, grad.size(-1)});
+      mat1 = mat1.reshape({-1, mat1.size(-1)});
+      grad = grad.transpose(-2, -1);
+
+      matmul_implement_npu(output, grad, mat1);
+
+     // cout << "output: " << output << endl;
+      output = output.t();
+
+     // cout << "output2: " << output << endl;
+      output = output.reshape(other.sizes());
+
+    }else {
+      //mat1^T * grad:先合并k轴再转置
+      output = OpPreparation::ApplyTensorWithoutFormat(mat2.sizes(), mat1.options());
+      mat1 = mat1.reshape({-1, mat1.size(-1)});
+      grad = grad.reshape({-1, grad.size(-1)});
+      mat1 = mat1.transpose(-2, -1);
+      matmul_implement_npu(output, mat1, grad);
+      output = output.reshape(other.sizes());
+    }
+
   } else { // bmm
-    mat1 = mat1.transpose(-2, -1);
-    auto expend_sizes = get_output_size(mat1, grad);
-    output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, mat1.options());
-    matmul_implement_npu(output, mat1, grad);
+    cout << " sssssss " << " mat2_back  bmm 222"  << endl;
+    if (is_column_major(mat2)){ // (grad^T*mat1)^T:
+      cout << " sssssss " << " mat2_back column_major bmm "
+      << " mat1.sizes(): " << mat1.sizes()
+      << " mat2.sizes(): " << mat2.sizes()
+      << " grad.sizes(): " << grad.sizes()
+      << endl;
+      grad = grad.transpose(-2, -1);
+      auto expend_sizes = get_output_size(grad, mat1);
+      output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, mat1.options());
+      matmul_implement_npu(output, grad, mat1);
+      output = output.transpose(-2, -1);
+
+    }else{ //mat1^T * grad
+      mat1 = mat1.transpose(-2, -1);
+      auto expend_sizes = get_output_size(mat1, grad);
+      output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, mat1.options());
+      matmul_implement_npu(output, mat1, grad);
+    }
   }
 
   return output;
