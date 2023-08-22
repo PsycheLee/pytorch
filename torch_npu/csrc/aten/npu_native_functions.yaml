@@ -23,9 +23,12 @@ supported:
    op_api: True
  - _adaptive_avg_pool3d
  - _adaptive_avg_pool3d_backward
- - _add_relu.Tensor
- - _add_relu.out
- - _add_relu_.Tensor
+ - func: _add_relu.Tensor
+   op_api: True
+ - func: _add_relu.out
+   op_api: True
+ - func: _add_relu_.Tensor
+   op_api: True
  - _aminmax
  - _aminmax.dim
  - func: aminmax
