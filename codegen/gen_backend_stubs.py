@@ -27,7 +27,8 @@ from codegen.model import (BackendIndex, BackendMetadata, DispatchKey,
                            NativeFunction, NativeFunctionsGroup, OperatorName)
 from codegen.selective_build.selector import SelectiveBuilder
 from codegen.utils import (Target, concat_map, context, parse_npu_yaml,
-                           get_opplugin_wrap_name, parse_opplugin_yaml)
+                           get_opplugin_wrap_name, parse_opplugin_yaml,
+                           parse_pta_and_op_yaml, gen_custom_yaml_path, filed_tag)
 from codegen.context import native_function_manager
 import codegen.dest as dest
 import codegen.dest.utils as utils
@@ -107,7 +108,8 @@ def parse_native_and_custom_yaml(path: str, custom_path: str) -> ParsedYaml:
                 BackendIndex.grow_index(bs, m)
 
         source_es = parse_npu_yaml(custom_path)
-        custom_es = source_es['custom'] + source_es['custom_autograd']
+        custom_es = source_es.get('custom', []) + source_es.get('custom_autograd', [])
+        custom_es = filed_tag(custom_es)
         for e in custom_es:
             funcs = e.get('func')
             with context(lambda: f'in {custom_path}:\n  {funcs}'):
@@ -166,10 +168,11 @@ def parse_backend_yaml(
     supported_autograd = yaml_values.pop('autograd', [])
     assert isinstance(supported_autograd, list), f'expected "autograd" to be a list, but got: {supported_autograd}'
 
-    supported = [op['func'] if isinstance(op, Dict) else op for op in supported]
-    supported_autograd = [op['func'] if isinstance(op, Dict) else op for op in supported_autograd]
+    supported = [op['func'].split("(")[0] if isinstance(op, Dict) else op for op in supported]
+    supported_autograd = [op['func'].split("(")[0] if isinstance(op, Dict) else op for op in supported_autograd]
 
     supported_tocpu = yaml_values.pop('tocpu', [])
+    supported_tocpu = [op['func'].split("(")[0] if isinstance(op, Dict) else op for op in supported_tocpu]
     assert isinstance(supported_tocpu, list), f'expected "tocpu" to be a list, but got: {supported_tocpu}'
 
     custom = yaml_values.pop('custom', [])
@@ -186,11 +189,12 @@ def parse_backend_yaml(
         supported_autograd.append(item['func'][:item['func'].index('(')])
 
     unsupported = yaml_values.pop('unsupported', [])
+    unsupported = [op['func'].split("(")[0] if isinstance(op, Dict) else op for op in unsupported]
     assert isinstance(unsupported, list), f'expected "unsupported" to be a list, but got: {unsupported}'
 
-    assert len(yaml_values.keys()) == 0, \
-        f'{backend_yaml_path} contains unexpected keys: {", ".join(yaml_values.keys())}. \
-Only the following keys are supported: {", ".join(valid_keys)}'
+    if (len(yaml_values.keys()) != 0):
+        print(f'Waring: {backend_yaml_path} contains unexpected keys: {", ".join(yaml_values.keys())}. \
+Only the following keys are supported: {", ".join(valid_keys)}')
 
     backend_key: Optional[DispatchKey] = None
     if len(supported) > 0:
@@ -385,6 +389,8 @@ def run(to_cpu: str, source_yaml: str, output_dir: str, dry_run: bool,
         return FileManager(install_dir=install_dir, template_dir=template_dir, dry_run=dry_run)
 
     fm = make_file_manager(output_dir)
+    parse_pta_and_op_yaml(source_yaml, op_plugin_yaml_path)
+    source_yaml = gen_custom_yaml_path(source_yaml)
 
     native_yaml_path = os.path.join(pathlib.Path(__file__).parent.absolute(), 'native_functions.yaml')
     parsed_yaml = parse_native_and_custom_yaml(native_yaml_path, source_yaml)

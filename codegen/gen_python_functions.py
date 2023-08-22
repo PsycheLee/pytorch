@@ -46,7 +46,8 @@ from codegen.context import with_native_function
 from codegen.model import (BaseOperatorName, NativeFunction,
                            Type, Variant, BackendIndex,
                            BackendMetadata, DispatchKey, OperatorName)
-from codegen.utils import context, parse_npu_yaml, parse_opplugin_yaml
+from codegen.utils import (context, parse_npu_yaml, parse_opplugin_yaml,
+                           gen_custom_yaml_path, filed_tag)
 from codegen.autograd.gen_variable_type import NPU_AUTOGRAD_FUNCTION
 
 # These functions require manual Python bindings or are not exposed to Python
@@ -108,6 +109,7 @@ def parse_custom_yaml(custom_path: str) -> ParsedYaml:
     # Filter the custom native yaml file, and extract the functions we defined.
     source_es = parse_npu_yaml(custom_path)
     custom_es = source_es['custom'] + source_es['custom_autograd']
+    custom_es = filed_tag(custom_es)
 
     for e_with_vars in custom_es:
         funcs = e_with_vars.get('func')
@@ -763,8 +765,8 @@ if __name__ == "__main__":
     options = parser.parse_args()
 
     file_manager = FileManager(install_dir=options.output_dir, template_dir=options.template_path, dry_run=False)
-    custom_es = parse_npu_yaml(options.source_yaml)
-    parsed_native_functions = parse_custom_yaml(options.source_yaml).native_functions
+    source_yaml = gen_custom_yaml_path(options.source_yaml)
+    parsed_native_functions = parse_custom_yaml(source_yaml).native_functions
     valid_native_functions = list(filter(should_generate_py_binding, parsed_native_functions))
 
     functions = load_signatures(valid_native_functions, method=False)

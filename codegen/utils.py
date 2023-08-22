@@ -41,6 +41,9 @@ YamlDumper = Dumper
 
 GLOBAL_STRUCTURED_OP_INFO_CACHE = defaultdict(str)
 
+CUSTOM_YAML_NAME = "npu_native_functions_by_codegen.yaml"
+FIELDS_TO_REMOVE = ["wrap_impl", "impl_name", "impl_ns"]
+
 # A custom loader for YAML that errors on duplicate keys.
 # This doesn't happen by default: see https://github.com/yaml/pyyaml/issues/165
 class YamlLoader(Loader):
@@ -122,37 +125,68 @@ def context(msg_fn: Callable[[], str]) -> Iterator[None]:
         raise
 
 
-def parse_npu_yaml(custom_path: str) -> List:
-    # Filter the custom native yaml file, and extract the functions we defined.
-    from io import StringIO
-    f_str = StringIO()
-    with open(custom_path, 'r') as f:
-        for line in f:
-            if ':' not in line:
-                continue
-            f_str.write(line)
+def parse_npu_yaml(custom_path: str, use_line_loader=True) -> List:
+    if not os.path.exists(custom_path):
+        return {}
 
-    f_str.seek(0)
-
-    source_es = yaml.safe_load(f_str)
+    with open(custom_path, 'r') as yaml_file:
+        source_es = yaml.safe_load(yaml_file)
 
     return source_es
 
+def _is_duplicate(item, target_list):
+    op_key = item['func'].split("(") if isinstance(item, Dict) else item
+    for existing_item in target_list:
+        target_op_key = existing_item['func'].split("(")[0] if isinstance(existing_item, Dict) else existing_item
+        if op_key == target_op_key:
+            return True
+    return False
+
+
+def merge_yaml(base_data, additional_data):
+    """Merge two YAML data structures."""
+    if not additional_data:
+        return base_data
+    map_dict = {"official": "supported"}
+    key_map = lambda x: map_dict.get(x, x)
+    if isinstance(base_data, dict):
+        for key, value in additional_data.items():
+            if key_map(key) not in base_data:
+                base_data[key_map(key)] = value
+            else:
+                base_data[key_map(key)] = merge_yaml(base_data[key_map(key)], value)
+    elif isinstance(base_data, list):
+        merged_data = additional_data.copy()
+        for item  in base_data:
+            if not _is_duplicate(item, merged_data):
+                merged_data.append(item)
+        base_data.clear()
+        base_data.extend(merged_data)
+    return base_data
+
+
+def parse_pta_and_op_yaml(pta_path, op_plugin_path):
+    pta_es = parse_npu_yaml(pta_path)
+    op_es = parse_npu_yaml(op_plugin_path)
+
+    merged_yaml = merge_yaml(pta_es, op_es)
+    merged_yaml_path = gen_custom_yaml_path(pta_path)
+    with open(merged_yaml_path, 'w') as outfile:
+        yaml.dump(merged_yaml, outfile, default_flow_style=False, width=float("inf"))
+    return merged_yaml
+
+
+def filed_tag(custom_es):
+    for e in custom_es:
+        if not isinstance(e, Dict):
+            continue
+        for field in FIELDS_TO_REMOVE:
+            e.pop(field, None)
+    return custom_es
+
 
 def parse_opplugin_yaml(custom_path: str) -> None:
-    if not os.path.exists(custom_path):
-        return
-
-    from io import StringIO
-    f_str = StringIO()
-    with open(custom_path, 'r') as f:
-        for line in f:
-            if ':' not in line:
-                continue
-            f_str.write(line)
-
-    f_str.seek(0)
-    source_es = yaml.safe_load(f_str)
+    source_es = parse_npu_yaml(custom_path)
 
     custom = source_es.pop('custom', [])
     if custom is None:
@@ -199,3 +233,8 @@ def is_op_valid(op_key: str) -> bool:
 def get_opplugin_wrap_name(func) -> str:
     op_key = str(func.func.name) if type(func) is NativeFunction else func
     return GLOBAL_STRUCTURED_OP_INFO_CACHE.get(op_key, "")
+
+
+def gen_custom_yaml_path(original_path, codegen_yaml_filename=CUSTOM_YAML_NAME):
+    new_path = os.path.join(os.path.dirname(original_path), codegen_yaml_filename)
+    return new_path
