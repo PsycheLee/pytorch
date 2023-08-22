@@ -1,4 +1,5 @@
-#include <torch_npu/csrc/distributed/rpc/tensorpipe_availablilty.h>
+#include <tensorpipe_availablilty.h>
+#include <iostream>
 
 #include <tensorpipe/tensorpipe.h>
 
@@ -19,5 +20,6 @@ void makeTransports() {
 
 int main() {
     torch_npu::distributed::rpc::makeTransports();
+    std::cout << tensorpipe::tensorpipe_availability_test() << std::endl;
     return 0;
 }
