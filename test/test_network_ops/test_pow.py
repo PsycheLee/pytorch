@@ -1,3 +1,4 @@
+import copy
 import torch
 import numpy as np
 
@@ -8,7 +9,7 @@ from torch_npu.testing.common_utils import create_common_tensor
 
 
 class TestPow(TestCase):
-    
+
     def cpu_op_exec(self, input1, input2):
         output = torch.pow(input1, input2)
         output = output.numpy()
@@ -26,8 +27,6 @@ class TestPow(TestCase):
         output = output.numpy()
         return output
 
-    '''
-    currently do not support inplace op
     def cpu_op_inplace_exec(self, input1, input2):
         input1.pow_(input2)
         output = input1.numpy()
@@ -72,9 +71,7 @@ class TestPow(TestCase):
         output = out.to("cpu")
         output = output.numpy()
         return output
-        
 
-    currently do not support scalar dtype
     def pow_result_scalar_tensor(self, shape_format):
         for item in shape_format:
             scalar = np.random.randint(0, 1)
@@ -107,88 +104,90 @@ class TestPow(TestCase):
 
     # scalar_tensor-------------------------------------------------------
     @graph_mode
-    def test_pow_shape_format_scalar_tensor_fp16_1d(self, device):
+    def test_pow_shape_format_scalar_tensor_fp16_1d(self, device='npu'):
         format_list = [-1, 0, 3]
         shape_format = [[np.float16, i, [18]] for i in format_list]
         self.pow_result_scalar_tensor(shape_format)
 
     @graph_mode
-    def test_pow_shape_format_scalar_tensor_fp32_1d(self, device):
+    def test_pow_shape_format_scalar_tensor_fp32_1d(self, device='npu'):
         format_list = [-1, 0, 3]
         shape_format = [[np.float32, i, [18]] for i in format_list]
         self.pow_result_scalar_tensor(shape_format)
 
     @graph_mode
-    def test_pow_shape_format_scalar_tensor_fp16_2d(self, device):
+    def test_pow_shape_format_scalar_tensor_fp16_2d(self, device='npu'):
         format_list = [-1, 0, 3, 29]
         shape_format = [[np.float16, i, [18, 64]] for i in format_list]
         self.pow_result_scalar_tensor(shape_format)
 
     @graph_mode
-    def test_pow_shape_format_scalar_tensor_fp32_2d(self, device):
+    def test_pow_shape_format_scalar_tensor_fp32_2d(self, device='npu'):
         format_list = [-1, 0, 3, 29]
         shape_format = [[np.float32, i, [18, 64]] for i in format_list]
         self.pow_result_scalar_tensor(shape_format)
 
     @graph_mode
-    def test_pow_shape_format_scalar_tensor_fp16_3d(self, device):
+    def test_pow_shape_format_scalar_tensor_fp16_3d(self, device='npu'):
         format_list = [-1, 0, 3, 29]
         shape_format = [[np.float16, i, [18, 64, 128]] for i in format_list]
         self.pow_result_scalar_tensor(shape_format)
 
     @graph_mode
-    def test_pow_shape_format_scalar_tensor_fp32_3d(self, device):
+    def test_pow_shape_format_scalar_tensor_fp32_3d(self, device='npu'):
         format_list = [-1, 0, 3, 29]
         shape_format = [[np.float32, i, [18, 64, 128]] for i in format_list]
         self.pow_result_scalar_tensor(shape_format)
 
     # tensor_scalar-----------------------------------------------------------
     @graph_mode
-    def test_pow_shape_format_tensor_scala_fp16_1d(self, device):
+    def test_pow_shape_format_tensor_scala_fp16_1d(self, device='npu'):
         format_list = [-1, 0, 3]
         shape_format = [[np.float16, i, [18]] for i in format_list]
         self.pow_result_tensor_scalar_(shape_format)
 
     @graph_mode
-    def test_pow_shape_format_tensor_scalar_fp32_1d(self, device):
+    def test_pow_shape_format_tensor_scalar_fp32_1d(self, device='npu'):
         format_list = [-1, 0, 3]
         shape_format = [[np.float32, i, [18]] for i in format_list]
         self.pow_result_tensor_scalar_(shape_format)
 
     @graph_mode
-    def test_pow_shape_format_tensor_scala_fp16_2d(self, device):
+    def test_pow_shape_format_tensor_scala_fp16_2d(self, device='npu'):
         format_list = [-1, 0, 3, 29]
         shape_format = [[np.float16, i, [18, 64]] for i in format_list]
         self.pow_result_tensor_scalar_(shape_format)
 
     @graph_mode
-    def test_pow_shape_format_tensor_scalar_fp32_2d(self, device):
+    def test_pow_shape_format_tensor_scalar_fp32_2d(self, device='npu'):
         format_list = [-1, 0, 3, 29]
         shape_format = [[np.float32, i, [18, 64]] for i in format_list]
         self.pow_result_tensor_scalar_(shape_format)
 
     @graph_mode
-    def test_pow_shape_format_tensor_scala_fp16_3d(self, device):
+    def test_pow_shape_format_tensor_scala_fp16_3d(self, device='npu'):
         format_list = [-1, 0, 3, 29]
         shape_format = [[np.float16, i, [18, 64, 128]] for i in format_list]
         self.pow_result_tensor_scalar_(shape_format)
 
     @graph_mode
-    def test_pow_shape_format_tensor_scalar_fp32_3d(self, device):
+    def test_pow_shape_format_tensor_scalar_fp32_3d(self, device='npu'):
         format_list = [-1, 0, 3, 29]
         shape_format = [[np.float32, i, [18, 64, 128]] for i in format_list]
         self.pow_result_tensor_scalar_(shape_format)
-    '''
 
     # tensor_tensor-----------------------------------------------------------
     @graph_mode
     def test_pow_common_shape_format(self):
         shape_format = [
-            [[np.float32, -1, (5, )],     [np.float32, -1, (1, )]],
-            [[np.float32, -1, (4, 3)],    [np.float32, -1, (4, 1)]],
+            [[np.float32, -1, (5,)], [np.float32, -1, (1,)]],
+            [[np.float32, -1, (4, 3)], [np.float32, -1, (4, 1)]],
             [[np.float32, -1, (4, 3, 1)], [np.float32, -1, (4, 1, 5)]],
-        ] 
-        
+            [[np.float32, -1, (5,)], [np.int32, -1, (1,)]],
+            [[np.float32, -1, (4, 3)], [np.int32, -1, (4, 1)]],
+            [[np.float32, -1, (4, 3, 1)], [np.int32, -1, (4, 1, 5)]],
+        ]
+
         for item in shape_format:
             cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 1)
             cpu_input2, npu_input2 = create_common_tensor(item[1], 0, 1)
@@ -196,10 +195,10 @@ class TestPow(TestCase):
             cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2)
             npu_output = self.npu_op_exec(npu_input1, npu_input2)
             npu_output_out = self.npu_op_exec_out(npu_input1, npu_input2, npu_input3)
-            
+
             self.assertRtolEqual(cpu_output, npu_output)
             self.assertRtolEqual(cpu_output, npu_output_out)
-            
+
     @graph_mode
     def test_pow_float16_shape_format(self):
         def cpu_op_exec_fp16(input1, input2):
@@ -209,14 +208,16 @@ class TestPow(TestCase):
             output = output.numpy()
             output = output.astype(np.float16)
             return output
-        
-        
+
         shape_format = [
-            [[np.float16, -1, (5, )],     [np.float16, -1, (1, )]],
-            [[np.float16, -1, (4, 3)],    [np.float16, -1, (4, 1)]],
+            [[np.float16, -1, (5,)], [np.float16, -1, (1,)]],
+            [[np.float16, -1, (4, 3)], [np.float16, -1, (4, 1)]],
             [[np.float16, -1, (4, 3, 1)], [np.float16, -1, (4, 1, 5)]],
+            [[np.float16, -1, (5,)], [np.int16, -1, (1,)]],
+            [[np.float16, -1, (4, 3)], [np.int16, -1, (4, 1)]],
+            [[np.float16, -1, (4, 3, 1)], [np.int16, -1, (4, 1, 5)]],
         ]
-        
+
         for item in shape_format:
             cpu_input1, npu_input1 = create_common_tensor(item[0], 0, 2)
             cpu_input2, npu_input2 = create_common_tensor(item[1], 0, 2)
@@ -224,10 +225,10 @@ class TestPow(TestCase):
             cpu_output = cpu_op_exec_fp16(cpu_input1, cpu_input2)
             npu_output = self.npu_op_exec(npu_input1, npu_input2)
             npu_output_out = self.npu_op_exec_out(npu_input1, npu_input2, npu_input3)
-            
+
             self.assertRtolEqual(cpu_output, npu_output)
             self.assertRtolEqual(cpu_output, npu_output_out)
-        
+
     @graph_mode
     def test_pow_int32_float_format(self):
         a = torch.randn(64).to(torch.int32)
@@ -243,6 +244,7 @@ class TestPow(TestCase):
         cpu_out = self.cpu_op_exec(1.0, a)
         npu_out = self.npu_op_exec(1.0, na)
         self.assertRtolEqual(cpu_out, npu_out)
+
 
 if __name__ == "__main__":
     run_tests()
