@@ -55,7 +55,22 @@ std::string GetCurDirPath() {
 }
 
 void MakeCompileCacheDirAndSetOption() {
-  auto compile_cache_dir = GetCurDirPath() + "/cache";
+  std::string compile_cache_mode;
+  std::string compile_cache_dir;
+  char* compile_cache_mode_val = std::getenv("ACL_OP_COMPILER_CACHE_MODE");
+  char* compile_cache_dir_val = std::getenv("ACL_OP_COMPILER_CACHE_DIR");
+
+  if (compile_cache_mode_val == nullptr) {
+    compile_cache_mode = std::string("enable");
+  } else {
+    compile_cache_mode = std::string(compile_cache_mode_val);
+  }
+
+  if (compile_cache_dir_val == nullptr) {
+    compile_cache_dir = GetCurDirPath() + "/cache";
+  } else {
+    compile_cache_dir = std::string(compile_cache_dir_val);
+  }
   // mode : 750
   auto ret = Mkdir(compile_cache_dir.c_str(), S_IRWXU | S_IRGRP | S_IXGRP);
   if (ret == -1) {
@@ -64,7 +79,7 @@ void MakeCompileCacheDirAndSetOption() {
       return;
     }
   }
-  c10_npu::option::register_options::OptionRegister::GetInstance()->Set("ACL_OP_COMPILER_CACHE_MODE", "enable");
+  c10_npu::option::register_options::OptionRegister::GetInstance()->Set("ACL_OP_COMPILER_CACHE_MODE", compile_cache_mode);
   c10_npu::option::register_options::OptionRegister::GetInstance()->Set("ACL_OP_COMPILER_CACHE_DIR", compile_cache_dir);
 }
 
