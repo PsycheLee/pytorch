@@ -46,8 +46,10 @@ supported:
    op_api: True
  - _cdist_backward
  - _cdist_forward
- - _conv_depthwise2d
- - _conv_depthwise2d.out
+ - func: _conv_depthwise2d
+   op_api: True
+ - func: _conv_depthwise2d.out
+   op_api: True
  - _conv_depthwise2d_backward
  - func: convolution
    op_api: True

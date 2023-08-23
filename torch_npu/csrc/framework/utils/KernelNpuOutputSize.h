@@ -193,6 +193,14 @@ c10::SmallVector<int64_t, SIZE> conv2d_npu_output_size(
     c10::IntArrayRef stride,
     c10::IntArrayRef dilation);
 
+c10::SmallVector<int64_t, SIZE> conv_depthwise2d_npu_output_size(
+    const at::Tensor &self,
+    const at::Tensor &weight,
+    c10::IntArrayRef kernel_size,
+    c10::IntArrayRef stride,
+    c10::IntArrayRef padding,
+    c10::IntArrayRef dilation);
+
 c10::SmallVector<int64_t, SIZE> conv_transpose2d_npu_output_size(
     const at::Tensor &input,
     const at::Tensor &weight,
