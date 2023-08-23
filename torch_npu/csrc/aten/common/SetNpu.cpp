@@ -31,14 +31,25 @@ bool CheckStorageDesc(const at::Tensor& self, const c10::Storage src) {
 }
 
 at::Tensor& NPUNativeFunctions::set_(at::Tensor& self, c10::Storage src, long storage_offset, c10::IntArrayRef size, c10::IntArrayRef stride) {
-  set_storage_nd_npu(self, src, storage_offset, size.size(), size, stride);
-  if (StorageDescHelper::CheckDescInit(src)) {
-    StorageDescHelper::CopyDesc(self, src);
+
+  c10::intrusive_ptr<c10::StorageImpl> npu_storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
+      c10::StorageImpl::use_byte_size_t(),
+      src.sym_nbytes(),
+      c10_npu::NPUCachingAllocator::get()->allocate(src.sym_nbytes()),
+      c10_npu::NPUCachingAllocator::get(),
+      false);
+  c10::Storage storage(npu_storage_impl);
+  storage.set_data_ptr(std::move(src.mutable_data_ptr()));
+
+  set_storage_nd_npu(self, storage, storage_offset, size.size(), size, stride);
+
+  if (StorageDescHelper::CheckDescInit(storage)) {
+    StorageDescHelper::CopyDesc(self, storage);
     return self;
   }
   // NPUStorageImpl create by constructor, NPUStorageDesc is not initialized by
   // SetDesc.
-  if (CheckStorageDesc(self, src)) {
+  if (CheckStorageDesc(self, storage)) {
     StorageDescHelper::SetDesc(self, size, stride);
   } else {
     // Check input tensor propertys. If conditions are not met, NPUStorageDesc
@@ -46,7 +57,7 @@ at::Tensor& NPUNativeFunctions::set_(at::Tensor& self, c10::Storage src, long st
     // 1. Tensor storage_offset == 0
     // 2. Tnput tensor is contiguous
     // 3. Storage element size same to Tensor
-    int64_t new_size = static_cast<int64_t>(src.nbytes() / self.dtype().itemsize());
+    int64_t new_size = static_cast<int64_t>(storage.nbytes() / self.dtype().itemsize());
     StorageDescHelper::SetDesc(self, {new_size}, {1});
   }
   return self;
