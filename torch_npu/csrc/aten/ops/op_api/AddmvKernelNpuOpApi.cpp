@@ -40,6 +40,10 @@ at::Tensor& NPUNativeOpApiFunctions::addmv_out(
     const at::Scalar& alpha,
     at::Tensor& result) {
   DO_COMPATIBILITY(aclnnAddmv, NPUNativeFunctions::addmv_out(self, mat, vec, beta, alpha, result));
+  auto output_size = addmv_npu_output_size(self, mat, vec, beta, alpha);
+  if (!result.sizes().equals(output_size)) {
+    result.resize_(output_size);
+  }
   AddmvOutOpApi(self, mat, vec, beta, alpha, result);
   return result;
 }
