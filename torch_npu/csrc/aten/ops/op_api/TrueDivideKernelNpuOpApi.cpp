@@ -25,7 +25,7 @@ namespace native {
 static at::Tensor& div_out_npu_opapi_nocheck(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
   // executing the NPU operator
   if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
-    c10::Scalar others = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
+    c10::Scalar others = other.item();
     EXEC_NPU_CMD(aclnnDivs, self, others, result);
   } else {
     EXEC_NPU_CMD(aclnnDiv, self, other, result);
@@ -35,7 +35,7 @@ static at::Tensor& div_out_npu_opapi_nocheck(const at::Tensor& self, const at::T
 
 static at::Tensor self_tensor_to_device(const at::Tensor& tensor, const at::ScalarType result_type) {
   if (at_npu::native::CalcuOpUtil::IsScalarWrappedToTensor(tensor)) {
-    at::Scalar scalar = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(tensor);
+    at::Scalar scalar = tensor.item();
     return CalcuOpUtil::CopyScalarToDevice(scalar, result_type);
   }
   return tensor;

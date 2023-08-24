@@ -30,7 +30,7 @@ namespace native {
 static at::Tensor& floor_divide_out_npu_opapi(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
   // executing the NPU operator
   if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
-    c10::Scalar others = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
+    c10::Scalar others = other.item();
     EXEC_NPU_CMD(aclnnFloorDivides, self, others, result);
   } else {
     EXEC_NPU_CMD(aclnnFloorDivide, self, other, result);
@@ -40,7 +40,7 @@ static at::Tensor& floor_divide_out_npu_opapi(const at::Tensor& self, const at::
 
 static at::Tensor self_tensor_to_device(const at::Tensor& tensor, const at::ScalarType result_type) {
   if (at_npu::native::CalcuOpUtil::IsScalarWrappedToTensor(tensor)) {
-    at::Scalar scalar = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(tensor);
+    at::Scalar scalar = tensor.item();
     return CalcuOpUtil::CopyScalarToDevice(scalar, result_type);
   }
   return tensor;
@@ -49,7 +49,7 @@ static at::Tensor self_tensor_to_device(const at::Tensor& tensor, const at::Scal
 static at::Tensor& inplace_floor_divide_out_npu_opapi(at::Tensor& self, const at::Tensor& other) {
   // executing the NPU operator
   if (other.dim() == 0 && !at_npu::key::isDeviceTensor(other)) {
-    c10::Scalar others = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
+    c10::Scalar others = other.item();
     EXEC_NPU_CMD(aclnnInplaceFloorDivides, self, others);
   } else {
     EXEC_NPU_CMD(aclnnInplaceFloorDivide, self, other);
