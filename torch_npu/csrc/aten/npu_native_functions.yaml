@@ -450,6 +450,8 @@ supported:
  - decode_jpeg
  - diag
  - diag.out
+ - func: diagflat
+   op_api: False
  - func: div.Scalar
    op_api: True
  - func: div.Scalar_mode
