@@ -438,8 +438,10 @@ def gen_npu_variable_type(
                     type_definition_body=emit_body(fn),
                     formals=formals,
                 )
-                
-                type_definition = type_definition.replace('at::redispatch', 'at_npu::native::NPUNativeFunctions')
+                if str(f.func.name) in  NPU_NATIVEFUNCTIONS:
+                    type_definition = type_definition.replace('at::redispatch', 'at_npu::native::NPUNativeFunctions')
+                else: 
+                    type_definition = type_definition.replace('at::redispatch', 'op_plugin')
                 type_definition = type_definition.replace('ks & c10::after_autograd_keyset, ', '')
                 wrapper_registrations.append(gen_wrapper_registration(f))
                 npu_method_definitions.append(type_definition)
