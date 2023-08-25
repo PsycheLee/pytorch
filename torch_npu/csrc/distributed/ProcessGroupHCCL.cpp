@@ -1280,11 +1280,16 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
   auto inputTensors_ = cast_to_origin_format(inputTensors);
   auto outputTensors_ = cast_to_origin_format(outputTensors);
   int ranks = getSize();
-  uint64_t index = inputTensor.numel() / ranks;
+  uint64_t index = outputTensor.numel() / ranks;
   if (outputSplitSizes.empty()) {
     for (int i = 0; i < ranks; i++) {
-      inputSplitSizes.push_back(index);
       outputSplitSizes.push_back(index);
+    }
+  }
+  index = inputTensor.numel() / ranks;
+  if (inputSplitSizes.empty()) {
+    for (int i = 0; i < ranks; i++) {
+      inputSplitSizes.push_back(index);
     }
   }
 
