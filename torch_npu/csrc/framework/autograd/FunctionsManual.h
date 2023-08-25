@@ -56,7 +56,7 @@ void copy_range(variable_list& out, IndexRange range, const at::Tensor& t);
 void copy_range(variable_list& out, IndexRange range, at::ArrayRef<at::Tensor> t);
 at::Tensor not_implemented(const char* name, const char* reason="");
 std::vector<Tensor> not_implemented_list(const char* name, const char* reason="");
-
+Tensor maybe_multiply(const Tensor & t, const Scalar & s);
 Tensor fast_gelu_backward(const Tensor& grad, const Tensor& self);
 
 std::tuple<Tensor, Tensor, Tensor> rotary_mul_backward(
