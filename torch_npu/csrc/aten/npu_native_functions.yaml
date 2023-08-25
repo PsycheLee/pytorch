@@ -1746,6 +1746,7 @@ autograd:
     wrap_impl: selu_
   - flatten_dense_tensors
   - unflatten_dense_tensors
+  - gru_cell
 
 symint:
  - as_strided_
