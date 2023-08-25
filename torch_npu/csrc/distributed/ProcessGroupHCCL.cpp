@@ -1249,6 +1249,14 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::recvAnysource(
   TORCH_CHECK(false, "ProcessGroupHCCL does not support recv");
 }
 
+void printVector(const std::vector<uint64_t>& vec, std::string s=" ") {
+  std::cout << s << ": ";
+    for (int val : vec) {
+        std::cout << val << " ";
+    }
+    std::cout << std::endl;
+}
+
 c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall_base(
     at::Tensor& outputTensor,
     at::Tensor& inputTensor,
@@ -1261,8 +1269,13 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall_base(
   uint64_t index = inputTensor.numel() / ranks;
   if (outputSplitSizes.empty()) {
     for (int i = 0; i < ranks; i++) {
-      inputSplitSizes.push_back(index);
       outputSplitSizes.push_back(index);
+    }
+  }
+  index = outputTensor.numel() / ranks;
+  if (inputSplitSizes.empty()) {
+    for (int i = 0; i < ranks; i++) {
+      inputSplitSizes.push_back(index);
     }
   }
 
@@ -1296,6 +1309,10 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall_base(
           at::Tensor& output,
           HcclComm comm,
           c10_npu::NPUStream& stream) {
+        printVector(inputCounts, "inputCounts");
+        printVector(inputSpl, "inputSpl");
+        printVector(outputCounts, "outputCounts");
+        printVector(outputSpl, "outputSpl");
         RECORD_FUNCTION("HcclAlltoAllV", std::vector<c10::IValue>({input}));
         return hcclAlltoAllV(
             input.data_ptr(),
