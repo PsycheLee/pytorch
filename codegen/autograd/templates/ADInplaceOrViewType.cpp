@@ -23,7 +23,7 @@
 #ifndef AT_PER_OPERATOR_HEADERS
 #include <ATen/Operators.h>
 $ops_headers
-#include "op_plugin/ops/OpInterface.h"
+#include "op_plugin/OpInterface.h"
 
 using namespace at;
 using torch::autograd::CreationMeta;

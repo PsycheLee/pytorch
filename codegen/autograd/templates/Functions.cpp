@@ -15,11 +15,8 @@
 // limitations under the License.
 
 #include "torch_npu/csrc/framework/autograd/FunctionsManual.h"
-#ifdef USE_GEN_HEADER
 #include "op_plugin/OpInterface.h"
-#else
-#include "op_plugin/ops/OpInterface.h"
-#endif
+
 // ${generated_comment}
 
 // The manual function definitions that used to be here are now in torch/csrc/autograd/FunctionsManual.cpp
