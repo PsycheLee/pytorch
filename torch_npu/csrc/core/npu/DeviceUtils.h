@@ -35,6 +35,24 @@ static bool is_npu(const at::Device& device) {
   return device.type() == c10::DeviceType::XLA;
 }
 
+inline void torch_check_npu(const at::Tensor& tensor) {
+  TORCH_CHECK(is_npu(tensor),
+              "Expected all tensors to be on the same device. "
+              "Expected NPU tensor, please check whether the input tensor device is correct.");
+}
+
+inline void torch_check_npu(const at::TensorOptions& options) {
+  TORCH_CHECK(is_npu(options),
+              "Expected all tensors to be on the same device. "
+              "Expected NPU tensor, please check whether the input tensor device is correct.");
+}
+
+inline void torch_check_npu(const at::Device& device) {
+  TORCH_CHECK(is_npu(device),
+              "Expected all tensors to be on the same device. "
+              "Expected NPU tensor, please check whether the input tensor device is correct.");
+}
+
 inline c10::DeviceType get_npu_device_type() {
   return c10::DeviceType::XLA;
 }
