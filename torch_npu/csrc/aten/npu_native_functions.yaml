@@ -2032,6 +2032,8 @@ custom:
     bscpp_op: True
   - func: npu_rotary_mul(Tensor self, Tensor r1, Tensor r2) -> Tensor
   - func: npu_rotary_mul_backward(Tensor grad, Tensor self, Tensor r1, Tensor r2) -> (Tensor, Tensor, Tensor)
+  - func: npu_prompt_flash_attention(Tensor query, Tensor key, Tensor value, int head_num, str input_layout, Tensor? padding_mask=None, Tensor? atten_mask=None, Tensor? actual_seq_lengths=None, float scale=1., int pre_tockens=2147483647) -> Tensor
+  - func: npu_incre_flash_attention(Tensor query, Tensor key, Tensor value, int head_num, str input_layout, Tensor? padding_mask=None, Tensor? atten_mask=None, Tensor? actual_seq_lengths=None, float scale=1.) -> Tensor
 
 custom_autograd:
   - func: npu_convolution(Tensor input, Tensor weight, Tensor? bias, int[] stride, int[] padding, int[] dilation, int groups) -> Tensor
