@@ -24,6 +24,7 @@
 #include <ATen/Operators.h>
 $ops_headers
 #include "op_plugin/OpInterface.h"
+#endif
 
 using namespace at;
 using torch::autograd::CreationMeta;
