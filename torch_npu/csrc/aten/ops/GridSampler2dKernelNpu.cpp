@@ -21,7 +21,7 @@ namespace at_npu {
 namespace native {
 
 at::Tensor NPUNativeFunctions::grid_sampler_2d(
-    const at::Tensor& self, 
+    const at::Tensor& self,
     const at::Tensor& grid,
     int64_t interpolation_mode,
     int64_t padding_mode,
@@ -36,10 +36,10 @@ at::Tensor NPUNativeFunctions::grid_sampler_2d(
   at::Tensor dtypeCastOfSelf = self;
   at::Tensor dtypeCastOfGrid = grid;
   if (dtypeCastOfSelf.scalar_type() == c10::ScalarType::Half) {
-    dtypeCastOfSelf = NPUNativeFunctions::npu_dtype_cast(dtypeCastOfSelf, c10::ScalarType::Float);
+    dtypeCastOfSelf = custom_ops::npu_dtype_cast(dtypeCastOfSelf, c10::ScalarType::Float);
   }
   if (dtypeCastOfGrid.scalar_type() == c10::ScalarType::Half) {
-    dtypeCastOfGrid = NPUNativeFunctions::npu_dtype_cast(dtypeCastOfGrid, c10::ScalarType::Float);
+    dtypeCastOfGrid = custom_ops::npu_dtype_cast(dtypeCastOfGrid, c10::ScalarType::Float);
   }
 
   c10::SmallVector<int64_t, SIZE> outputSize = {dtypeCastOfSelf.size(0),
@@ -62,7 +62,7 @@ at::Tensor NPUNativeFunctions::grid_sampler_2d(
 
   c10::ScalarType selfScalarType(self.scalar_type());
   if (result.scalar_type() != selfScalarType) {
-    result = NPUNativeFunctions::npu_dtype_cast(result,selfScalarType);
+    result = custom_ops::npu_dtype_cast(result,selfScalarType);
   }
   return result;
 }

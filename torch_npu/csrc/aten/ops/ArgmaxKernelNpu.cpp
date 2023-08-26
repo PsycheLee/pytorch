@@ -30,7 +30,7 @@ at::Tensor NPUNativeFunctions::argmax(const at::Tensor& self, at::optional<int64
 
   // construct the output tensor of the NPU
   at::Tensor result = OpPreparation::ApplyTensorWithSizes(outputSize, self.options().dtype(at::kInt));
-  
+
   at::Scalar DimVec = realDim;
   // calculate the output result of the NPU
   OpCommand cmd;
@@ -41,7 +41,7 @@ at::Tensor NPUNativeFunctions::argmax(const at::Tensor& self, at::optional<int64
       .Attr("keep_dims", realKeepDim)
       .Run();
 
-  result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Long);
+  result = custom_ops::npu_dtype_cast(result, at::ScalarType::Long);
   return result;
 }
 

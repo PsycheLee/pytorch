@@ -21,7 +21,7 @@ namespace at_npu{
 namespace native{
 
 namespace {
-  
+
 void index_fill_d_check_index(at::IntArrayRef shape, const at::Tensor &index, int64_t dim)
 {
   TORCH_CHECK(index.dim() == 1,"Index should be a one-dimensional tensor");
@@ -30,7 +30,7 @@ void index_fill_d_check_index(at::IntArrayRef shape, const at::Tensor &index, in
   {
     index_temp = static_cast<int>(CalcuOpUtil::GetScalarFloatValue(index[i].item()));
     TORCH_CHECK(shape[dim] > index_temp,
-                "Index out of range, it should be in [0,", shape[dim], ")");  
+                "Index out of range, it should be in [0,", shape[dim], ")");
   }
 }
 
@@ -126,14 +126,14 @@ at::Tensor& index_fill_d_nocheck(
   at::Tensor assistHelp1 =
       index_fill_d_assist_help(self, index, dim, value_zeros, true);
   at::Tensor assistHelp2 = index_fill_d_assist_help(self, index, dim, value, false);
-  if (aclInput->scalar_type() == at::ScalarType::Int) 
+  if (aclInput->scalar_type() == at::ScalarType::Int)
   {
-    assistHelp1 = NPUNativeFunctions::npu_dtype_cast(assistHelp1, at::ScalarType::Int);
-    assistHelp2 = NPUNativeFunctions::npu_dtype_cast(assistHelp2, at::ScalarType::Int);
+    assistHelp1 = custom_ops::npu_dtype_cast(assistHelp1, at::ScalarType::Int);
+    assistHelp2 = custom_ops::npu_dtype_cast(assistHelp2, at::ScalarType::Int);
   } else if (aclInput->scalar_type() == at::ScalarType::Half)
   {
-    assistHelp1 = NPUNativeFunctions::npu_dtype_cast(assistHelp1, at::ScalarType::Half);
-    assistHelp2 = NPUNativeFunctions::npu_dtype_cast(assistHelp2, at::ScalarType::Half);
+    assistHelp1 = custom_ops::npu_dtype_cast(assistHelp1, at::ScalarType::Half);
+    assistHelp2 = custom_ops::npu_dtype_cast(assistHelp2, at::ScalarType::Half);
   }
 
   OpCommand cmd;
@@ -181,7 +181,7 @@ at::Tensor NPUNativeFunctions::index_fill(
   // Out-Place-Tensor
   at::IntArrayRef shape_self = self.sizes();
   index_fill_d_check_index(shape_self, index, dim);
-  TORCH_CHECK(value.dim() == 0, 
+  TORCH_CHECK(value.dim() == 0,
               "Value should be a 0-dimensional tensor,but got ", value.dim());
   at::Scalar value_scalar = value.item();
   at::Tensor result = OpPreparation::ApplyTensor(self);
@@ -194,11 +194,11 @@ at::Tensor& NPUNativeFunctions::index_fill_(
     int64_t dim,
     const at::Tensor& index,
     const at::Tensor& value) {
-      
+
   // In-Place-Tensor
   at::IntArrayRef shape_self = self.sizes();
   index_fill_d_check_index(shape_self, index, dim);
-  TORCH_CHECK(value.dim() == 0, 
+  TORCH_CHECK(value.dim() == 0,
               "Value should be a 0-dimensional tensor,but got ",value.dim());
   at::Scalar value_scalar = value.item();
   index_fill_d_nocheck(self, self, dim, index, value_scalar);

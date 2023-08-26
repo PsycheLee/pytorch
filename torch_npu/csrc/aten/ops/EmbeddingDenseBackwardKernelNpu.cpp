@@ -28,7 +28,7 @@ at::Tensor& embedding_dense_backward_nocheck(
     int64_t padding_idx,
     bool scale_grad_by_freq) {
   // indices must be int64 in pytorch, but npu can only support int32
-  auto indices_int32 = NPUNativeFunctions::npu_dtype_cast(indices, at::kInt);
+  auto indices_int32 = custom_ops::npu_dtype_cast(indices, at::kInt);
 
   OpCommand cmd;
   cmd.Name("EmbeddingDenseGrad")
@@ -45,10 +45,10 @@ at::Tensor& embedding_dense_backward_nocheck(
 
 at::Tensor NPUNativeFunctions::embedding_dense_backward(
     const at::Tensor& grad_weight,
-    const at::Tensor& indices, 
-    int64_t num_weights, 
-    int64_t padding_idx, 
-    bool scale_grad_by_freq) {        
+    const at::Tensor& indices,
+    int64_t num_weights,
+    int64_t padding_idx,
+    bool scale_grad_by_freq) {
     // calculate the output size
     auto outputSize = {num_weights, grad_weight.size(-1)};
 

@@ -43,7 +43,7 @@ at::Tensor NPUNativeFunctions::binary_cross_entropy_with_logits(
   at::Tensor weightTensor;
   if (weight.defined()) {
     weightTensor = NpuUtils::format_contiguous(weight);
-    weightTensor = (weight.scalar_type() != self.scalar_type()) ? NPUNativeFunctions::npu_dtype_cast(weightTensor,
+    weightTensor = (weight.scalar_type() != self.scalar_type()) ? custom_ops::npu_dtype_cast(weightTensor,
         self.scalar_type()) : weightTensor;
   } else {
     weightTensor = at::ones(self.sizes(), self.options());
@@ -52,7 +52,7 @@ at::Tensor NPUNativeFunctions::binary_cross_entropy_with_logits(
   at::Tensor posWeightTensor;
   if (pos_weight.defined()) {
     posWeightTensor = NpuUtils::format_contiguous(pos_weight);
-    posWeightTensor = (posWeightTensor.scalar_type() != self.scalar_type()) ? NPUNativeFunctions::npu_dtype_cast(posWeightTensor,
+    posWeightTensor = (posWeightTensor.scalar_type() != self.scalar_type()) ? custom_ops::npu_dtype_cast(posWeightTensor,
         self.scalar_type()) : posWeightTensor;
   } else {
     posWeightTensor = at::ones(self.sizes(), self.options());

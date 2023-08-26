@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -30,7 +30,7 @@ inline at::Tensor all_out_npu_nocheck(
   cmd.Name("ReduceAll")
     .Input(self)
     .Input(dim_list, at::kLong)
-    .Output(result) 
+    .Output(result)
     .Attr("keep_dims", keepdim)
     .Run();
   return result;
@@ -53,10 +53,10 @@ at::Tensor& NPUNativeFunctions::all_out(
       output_size);
 
   at::Tensor self_cast = (self.scalar_type() == at::ScalarType::Bool) ?
-      self : NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Bool);
+      self : custom_ops::npu_dtype_cast(self, at::ScalarType::Bool);
   bool result_is_bool = (result.scalar_type() == at::ScalarType::Bool);
   at::Tensor result_cast = result_is_bool ?
-      result : NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Bool);
+      result : custom_ops::npu_dtype_cast(result, at::ScalarType::Bool);
 
   if (!NpuUtils::check_match(&result_cast)) {
     at::Tensor contiguous_result_cast = NpuUtils::format_contiguous(result_cast);
@@ -67,7 +67,7 @@ at::Tensor& NPUNativeFunctions::all_out(
   }
 
   if (!result_is_bool) {
-    result_cast = NPUNativeFunctions::npu_dtype_cast(result_cast, result.scalar_type());
+    result_cast = custom_ops::npu_dtype_cast(result_cast, result.scalar_type());
     result.copy_(result_cast);
   }
   return result;
@@ -84,8 +84,8 @@ at::Tensor& NPUNativeFunctions::all_out(const at::Tensor& self, at::Tensor& resu
       output_size);
 
   bool self_is_bool = (self.scalar_type() == at::ScalarType::Bool) ? true : false;
-  at::Tensor self_cast = self_is_bool ? self : NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Bool);
-  at::Tensor result_cast = self_is_bool ? result : NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Bool);
+  at::Tensor self_cast = self_is_bool ? self : custom_ops::npu_dtype_cast(self, at::ScalarType::Bool);
+  at::Tensor result_cast = self_is_bool ? result : custom_ops::npu_dtype_cast(result, at::ScalarType::Bool);
 
   if (!NpuUtils::check_match(&result_cast)) {
     at::Tensor contiguous_result_cast = NpuUtils::format_contiguous(result_cast);
@@ -96,7 +96,7 @@ at::Tensor& NPUNativeFunctions::all_out(const at::Tensor& self, at::Tensor& resu
   }
 
   if (!self_is_bool) {
-    result_cast = NPUNativeFunctions::npu_dtype_cast(result_cast, result.scalar_type());
+    result_cast = custom_ops::npu_dtype_cast(result_cast, result.scalar_type());
     result.copy_(result_cast);
   }
   return result;
@@ -104,7 +104,7 @@ at::Tensor& NPUNativeFunctions::all_out(const at::Tensor& self, at::Tensor& resu
 
 at::Tensor NPUNativeFunctions::all(const at::Tensor& self, int64_t dim, bool keepdim) {
   at::Tensor self_cast = self.scalar_type() == at::ScalarType::Bool ?
-      self : NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Bool);
+      self : custom_ops::npu_dtype_cast(self, at::ScalarType::Bool);
 
   if (self.dim() != 0) {
     TORCH_CHECK((dim >= -(self.dim()) && dim < self.dim()),
@@ -136,7 +136,7 @@ at::Tensor NPUNativeFunctions::all(const at::Tensor& self, int64_t dim, bool kee
 
 at::Tensor NPUNativeFunctions::all(const at::Tensor& self) {
   at::Tensor self_cast = self.scalar_type() == at::ScalarType::Bool ?
-      self : NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Bool);
+      self : custom_ops::npu_dtype_cast(self, at::ScalarType::Bool);
 
   if (self.numel() == 0) {
     at::Tensor result = OpPreparation::ApplyTensor({}, self.options().dtype(at::kBool), self).fill_(1);

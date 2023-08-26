@@ -41,7 +41,7 @@ at::Tensor& NPUNativeFunctions::any_out(
     const at::Tensor& self,
     int64_t dim,
     bool keepdim,
-    at::Tensor& result) {  
+    at::Tensor& result) {
   at::SmallVector<int64_t, N> dimList;
   if (dim == LLONG_MIN) {
     dimList = CalcuOpUtil::GetDimlistForTensor(self);
@@ -73,7 +73,7 @@ at::Tensor NPUNativeFunctions::any(const at::Tensor& self, int64_t dim, bool kee
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(
       outputSize, self.options(), CalcuOpUtil::GetTensorNpuFormat(self));
 
-  // calculate the output result of the NPU  
+  // calculate the output result of the NPU
   if (dim == LLONG_MIN) {
     any_out_npu_nocheck(
         result, self, CalcuOpUtil::GetDimlistForTensor(self), keepdim);
@@ -118,20 +118,20 @@ at::Tensor& NPUNativeFunctions::any_out(
   return result;
 }
 
-at::Tensor NPUNativeFunctions::any(const at::Tensor& self) { 
+at::Tensor NPUNativeFunctions::any(const at::Tensor& self) {
   // when self's dim = 0, convert [1] tensor and reduce it
   if (self.dim() == 0) {
       at::Tensor self_tmp = self;
-      self_tmp = NPUNativeFunctions::npu_dtype_cast(OpPreparation::ApplyTensorWithFormat(
-          {1}, 
-          self.options().dtype(at::ScalarType::Float), 
+      self_tmp = custom_ops::npu_dtype_cast(OpPreparation::ApplyTensorWithFormat(
+          {1},
+          self.options().dtype(at::ScalarType::Float),
           CalcuOpUtil::GetTensorNpuFormat(self))
           .fill_(self.item())
           , at::ScalarType::Bool);
       return NPUNativeFunctions::any(self_tmp, 0, false);
   }
 
-  // calculate the output size 
+  // calculate the output size
   at::IntArrayRef dims;
   auto outputSize = reduce_ops_npu_output_size(self, dims, false);
 

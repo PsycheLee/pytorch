@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -26,7 +26,7 @@ static inline void anchor_response_flags_check(
   TORCH_CHECK(
       featmap_size.size() == 2,
       "expected feat_map_size equals to 2, but got size ",
-      featmap_size.size()); 
+      featmap_size.size());
   TORCH_CHECK(
       self.dim() == 2 && self.size(1) == 4,
       "Non-empty 2D gt_bboxes tensor expected but got a tensor with sizes ",
@@ -48,7 +48,7 @@ at::Tensor NPUNativeFunctions::npu_anchor_response_flags(
   c10::SmallVector<int64_t, N> outputSize = {outputValue};
   auto options = self.options().dtype(at::ScalarType::Byte);
   at::Tensor result = OpPreparation::ApplyTensor(outputSize, options, self);
-  NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+  custom_ops::npu_dtype_cast(self, at::ScalarType::Float);
 
   OpCommand cmd;
   cmd.Name("AnchorResponseFlags")
@@ -58,7 +58,7 @@ at::Tensor NPUNativeFunctions::npu_anchor_response_flags(
       .Attr("strides", stride)
       .Attr("num_base_anchors", num_base_anchors)
       .Run();
-  
+
   return result;
 }
 

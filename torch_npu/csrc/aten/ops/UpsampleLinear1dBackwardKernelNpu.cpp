@@ -25,7 +25,7 @@ static inline void upsample_linear1d_backward_check(
     const at::Tensor& grad_output,
     at::IntArrayRef output_size,
     at::IntArrayRef input_size) {
-    
+
   TORCH_CHECK(
       output_size.size() == 1,
       "It is expected output_size equals to 1, but got size ",
@@ -40,10 +40,10 @@ static inline void upsample_linear1d_backward_check(
       (grad_output.size(1) != 0 && grad_output.size(2) != 0) && grad_output.dim() == 3,
       "Non-empty 3D data tensor expected but got a tensor with sizes ",
       grad_output.sizes());
-  
+
   int64_t output_width = grad_output.size(2);
   int64_t input_width = input_size[2];
-  
+
   TORCH_CHECK(
       output_width > 0 && input_width > 0,
       "Input and output sizes should be greater than 0, but got input (W: ",
@@ -93,7 +93,7 @@ at::Tensor NPUNativeFunctions::upsample_linear1d_backward(
   at::Tensor _grad_output = grad_output;
   if(grad_output.scalar_type() != at::ScalarType::Float)
   {
-    _grad_output = NPUNativeFunctions::npu_dtype_cast(_grad_output, at::ScalarType::Float);
+    _grad_output = custom_ops::npu_dtype_cast(_grad_output, at::ScalarType::Float);
   }
 
   // calculate the output size
@@ -102,7 +102,7 @@ at::Tensor NPUNativeFunctions::upsample_linear1d_backward(
   int64_t W = input_size[2];
 
   c10::SmallVector<int64_t, SIZE> outputSize = {N, C, W};
-  
+
   // Since only NCHW format input is currently supported, first convert the
   // input grad_output (3 dimensions) to 4 dimensions as the input of npu
   auto grad_output_4dim = _grad_output.unsqueeze(2);
@@ -113,7 +113,7 @@ at::Tensor NPUNativeFunctions::upsample_linear1d_backward(
   // calculate the output result of the NPU
   upsample_linear1d_backward_out(
       result, grad_output_4dim, input_size, align_corners, scales);
-    
+
   if (result.dtype() != grad_output.dtype()) {
     result = result.to(grad_output.dtype());
   }
@@ -134,7 +134,7 @@ at::Tensor NPUNativeFunctions::upsample_linear1d_backward(
   at::Tensor _grad_output = grad_output;
   if(grad_output.scalar_type() != at::ScalarType::Float)
   {
-    _grad_output = NPUNativeFunctions::npu_dtype_cast(_grad_output, at::ScalarType::Float);
+    _grad_output = custom_ops::npu_dtype_cast(_grad_output, at::ScalarType::Float);
   }
 
   // calculate the output size
@@ -143,7 +143,7 @@ at::Tensor NPUNativeFunctions::upsample_linear1d_backward(
   int64_t W = input_size[2];
 
   c10::SmallVector<int64_t, SIZE> outputSize = {N, C, W};
-  
+
   // Since only NCHW format input is currently supported, first convert the
   // input grad_output (3 dimensions) to 4 dimensions as the input of npu
   auto grad_output_4dim = _grad_output.unsqueeze(2);
@@ -154,7 +154,7 @@ at::Tensor NPUNativeFunctions::upsample_linear1d_backward(
   // calculate the output result of the NPU
   upsample_linear1d_backward_out(
       result, grad_output_4dim, input_size, align_corners, scales_w);
-    
+
   if (result.dtype() != grad_output.dtype()) {
     result = result.to(grad_output.dtype());
   }

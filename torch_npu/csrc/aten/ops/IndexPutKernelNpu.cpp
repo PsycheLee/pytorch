@@ -26,7 +26,7 @@
 namespace at_npu {
 namespace native {
 
-namespace 
+namespace
 {
   const std::string x_str = "x";
   const std::string value_str = "value";
@@ -54,7 +54,7 @@ bool is_expandable_to(c10::IntArrayRef shape, c10::IntArrayRef desired) {
 
 bool is_aicpu_valid(const at::Tensor& self,
     const std::vector<at::Tensor>& all_defined_indices,
-    const at::SmallVector<int64_t, N> masks) { 
+    const at::SmallVector<int64_t, N> masks) {
   // using aicpu at non-binary scene
   if (!env::CheckJitDisable()) {
     return true;
@@ -110,8 +110,8 @@ at::Tensor& index_put_aicore_nocheck(
   at::Tensor temp_self = self;
   at::Tensor temp_value = value;
   if (self.scalar_type() == at::ScalarType::Half) {
-    temp_self = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
-    temp_value = NPUNativeFunctions::npu_dtype_cast(value, at::ScalarType::Float);
+    temp_self = custom_ops::npu_dtype_cast(self, at::ScalarType::Float);
+    temp_value = custom_ops::npu_dtype_cast(value, at::ScalarType::Float);
   }
   at::Tensor temp_value_broadcast = temp_value;
   if (self.dim() == 1 && all_defined_indices.size() == 1 && all_defined_indices[0].scalar_type() == at::kLong &&
@@ -133,7 +133,7 @@ at::Tensor& index_put_aicore_nocheck(
       .Attr("accumulate", accumulate)
       .Run();
   if (self.scalar_type() == at::ScalarType::Half) {
-    temp_self = NPUNativeFunctions::npu_dtype_cast(temp_self, at::ScalarType::Half);
+    temp_self = custom_ops::npu_dtype_cast(temp_self, at::ScalarType::Half);
     self.copy_(temp_self);
   } else {
     self = temp_self;
@@ -176,9 +176,9 @@ at::Tensor& index_put_aicpu_nocheck(
   at::Tensor temp_self = self;
   at::Tensor temp_value = value;
   if (self.scalar_type() == at::ScalarType::Half) {
-    temp_self = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
-    temp_value = NPUNativeFunctions::npu_dtype_cast(value, at::ScalarType::Float);
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Float);
+    temp_self = custom_ops::npu_dtype_cast(self, at::ScalarType::Float);
+    temp_value = custom_ops::npu_dtype_cast(value, at::ScalarType::Float);
+    result = custom_ops::npu_dtype_cast(result, at::ScalarType::Float);
   }
 
   OpCommand cmd;
@@ -197,7 +197,7 @@ at::Tensor& index_put_aicpu_nocheck(
       .Run();
 
   if (self.scalar_type() == at::ScalarType::Half) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Half);
+    result = custom_ops::npu_dtype_cast(result, at::ScalarType::Half);
   }
   return result;
 }

@@ -66,10 +66,10 @@ at::Tensor& argsort_out_npu_nocheck(
       transposeValues, transposeIndices, transposeSelf, lastDim, descending);
 
   NPUNativeFunctions::npu_transpose_out(transposeIndices, perm, true, indices);
-  
+
   // indices dtype transform to Int64
-  indices = NPUNativeFunctions::npu_dtype_cast(indices, at::kLong);
-  
+  indices = custom_ops::npu_dtype_cast(indices, at::kLong);
+
   return indices;
 }
 

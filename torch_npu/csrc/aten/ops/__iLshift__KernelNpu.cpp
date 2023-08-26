@@ -45,7 +45,7 @@ at::Tensor& ilshift_out_npu(
        .Input(self)
        .Input(otherBroadcast)
        .Output(result)
-       .Run(); 
+       .Run();
 
   return result;
 }

@@ -90,11 +90,11 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::nll_loss2d_forward(
     int64_t ignore_index) {
   // Check Target Dtype
   auto scalar_type = target.scalar_type();
-  TORCH_CHECK(scalar_type == at::kLong || scalar_type == at::kInt, 
+  TORCH_CHECK(scalar_type == at::kLong || scalar_type == at::kInt,
       "Expected object of scalar type ", at::kLong, " or ", at::kInt, " but got scalar type ", scalar_type,
       " for argument 'target'  in call to nll_loss2d_forward");
   at::Tensor target_cast = (scalar_type == at::kLong) ?
-      NPUNativeFunctions::npu_dtype_cast(target, at::kInt) : target;
+      custom_ops::npu_dtype_cast(target, at::kInt) : target;
 
   auto self_input = self.contiguous();
   self_input = NPUNativeFunctions::npu_format_cast(self_input, ACL_FORMAT_ND);

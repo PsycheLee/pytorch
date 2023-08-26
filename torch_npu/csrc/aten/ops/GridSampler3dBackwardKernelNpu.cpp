@@ -60,13 +60,13 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::grid_sampler_3d_backward(
   at::Tensor formatCastOfInput = input;
   at::Tensor formatCastOfGrid = grid;
   if (formatCastOfGrad.scalar_type() == at::ScalarType::Half) {
-    formatCastOfGrad = NPUNativeFunctions::npu_dtype_cast(formatCastOfGrad, at::ScalarType::Float);
+    formatCastOfGrad = custom_ops::npu_dtype_cast(formatCastOfGrad, at::ScalarType::Float);
   }
   if (formatCastOfInput.scalar_type() == at::ScalarType::Half) {
-    formatCastOfInput = NPUNativeFunctions::npu_dtype_cast(formatCastOfInput, at::ScalarType::Float);
+    formatCastOfInput = custom_ops::npu_dtype_cast(formatCastOfInput, at::ScalarType::Float);
   }
   if (formatCastOfGrid.scalar_type() == at::ScalarType::Half) {
-    formatCastOfGrid = NPUNativeFunctions::npu_dtype_cast(formatCastOfGrid, at::ScalarType::Float);
+    formatCastOfGrid = custom_ops::npu_dtype_cast(formatCastOfGrid, at::ScalarType::Float);
   }
 
   // construct the output tensor of the NPU

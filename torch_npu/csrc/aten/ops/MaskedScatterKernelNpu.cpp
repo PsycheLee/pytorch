@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -26,11 +26,11 @@ at::Tensor& masked_scatter_out_npu_nocheck(
     const at::Tensor& self,
     const at::Tensor& mask,
     const at::Tensor& source) {
-  at::Tensor maskBool = mask; 
+  at::Tensor maskBool = mask;
   if (!(mask.dtype() == at::kBool)) {
-    maskBool = NPUNativeFunctions::npu_dtype_cast(maskBool, at::kBool);
+    maskBool = custom_ops::npu_dtype_cast(maskBool, at::kBool);
   }
-  
+
   OpCommand cmd;
   cmd.Name("MaskedScatter")
      .Input(self)

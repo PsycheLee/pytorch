@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -52,9 +52,9 @@ at::Tensor NPUNativeFunctions::npu_grid_assign_positive(
   at::Scalar s(num_gts);
   at::Tensor numOfGts = at::empty({}, option).fill_(s);
 
-  at::Tensor argmaxOverLaps = NPUNativeFunctions::npu_dtype_cast(argmax_overlaps, at::ScalarType::Int);
-  at::Tensor gtArgmaxOverLaps = NPUNativeFunctions::npu_dtype_cast(gt_argmax_overlaps, at::ScalarType::Int);
-  
+  at::Tensor argmaxOverLaps = custom_ops::npu_dtype_cast(argmax_overlaps, at::ScalarType::Int);
+  at::Tensor gtArgmaxOverLaps = custom_ops::npu_dtype_cast(gt_argmax_overlaps, at::ScalarType::Int);
+
   OpCommand cmd;
   cmd.Name("GridAssignPositive")
       .Input(assigned_gt_inds)

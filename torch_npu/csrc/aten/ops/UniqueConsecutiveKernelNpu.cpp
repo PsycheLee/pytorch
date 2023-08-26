@@ -23,14 +23,14 @@ std::tuple<at::Tensor&, at::Tensor&, at::Tensor&> unique_consecutive_out_npu(
     at::Tensor& output,
     at::Tensor& inverse_indices,
     at::Tensor& counts,
-    const at::Tensor& self, 
-    const bool return_inverse, 
-    const bool return_counts, 
+    const at::Tensor& self,
+    const bool return_inverse,
+    const bool return_counts,
     c10::optional<int64_t> dim) {
   at::Tensor self_copy = self;
   if (self.scalar_type() == at::ScalarType::Half) {
-    self_copy = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
-    output = NPUNativeFunctions::npu_dtype_cast(output, at::ScalarType::Float);
+    self_copy = custom_ops::npu_dtype_cast(self, at::ScalarType::Float);
+    output = custom_ops::npu_dtype_cast(output, at::ScalarType::Float);
   }
   c10::SmallVector<int64_t, N> output_sync_idx = {0, 2};
   OpCommand cmd;
@@ -47,22 +47,22 @@ std::tuple<at::Tensor&, at::Tensor&, at::Tensor&> unique_consecutive_out_npu(
   }
   cmd.Run();
   if (self.scalar_type() == at::ScalarType::Half) {
-    output = NPUNativeFunctions::npu_dtype_cast(output, at::ScalarType::Half);
+    output = custom_ops::npu_dtype_cast(output, at::ScalarType::Half);
   }
   return std::tie(output, inverse_indices, counts);
 }
 
 std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::unique_consecutive(
-    const at::Tensor& self, 
-    const bool return_inverse, 
-    const bool return_counts, 
+    const at::Tensor& self,
+    const bool return_inverse,
+    const bool return_counts,
     c10::optional<int64_t> dim) {
-  at::Tensor output = (dim.has_value()) ? 
+  at::Tensor output = (dim.has_value()) ?
       OpPreparation::ApplyTensor(self) : OpPreparation::ApplyTensor(self, {self.numel()});
-  at::Tensor inverse_indices = (dim.has_value()) ? 
+  at::Tensor inverse_indices = (dim.has_value()) ?
       OpPreparation::ApplyTensorWithFormat(self.size(dim.value()), self.options().dtype(at::kLong), ACL_FORMAT_ND) :
       OpPreparation::ApplyTensorWithFormat(self.sizes(), self.options().dtype(at::kLong), ACL_FORMAT_ND);
-  at::Tensor counts = (dim.has_value()) ? 
+  at::Tensor counts = (dim.has_value()) ?
       OpPreparation::ApplyTensorWithFormat(self.size(dim.value()), self.options().dtype(at::kLong), ACL_FORMAT_ND) :
       OpPreparation::ApplyTensorWithFormat({self.numel()}, self.options().dtype(at::kLong), ACL_FORMAT_ND);
   unique_consecutive_out_npu(output, inverse_indices, counts, self, return_inverse, return_counts, dim);

@@ -61,17 +61,17 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::sort_out(
 
     sort_out_npu_no_transpose(
         transposeSelf, lastDim, descending, transposeValues, transposeIndices);
-    
+
     NPUNativeFunctions::npu_transpose_out(transposeValues, perm, true, values);
     NPUNativeFunctions::npu_transpose_out(transposeIndices, perm, true, indices);
   } else {
     sort_out_npu_no_transpose(
         self, lastDim, descending, values, indices);
   }
-  
+
   // indices dtype transform Int64
-  indices = NPUNativeFunctions::npu_dtype_cast(indices, at::kLong);
-  
+  indices = custom_ops::npu_dtype_cast(indices, at::kLong);
+
   return std::tie(values, indices);
 }
 

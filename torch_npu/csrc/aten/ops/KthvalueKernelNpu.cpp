@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -24,8 +24,8 @@ namespace at_npu {
 namespace native {
 
 void kthvalue_shape_modify(
-    at::Tensor& values, 
-    at::Tensor& indices, 
+    at::Tensor& values,
+    at::Tensor& indices,
     const at::Tensor& self,
     int64_t dim,
     bool keepdim) {
@@ -44,7 +44,7 @@ void kthvalue_shape_modify(
   }
   if (indices.defined()) {
     TORCH_CHECK(
-        indices.dtype() == at::kLong, 
+        indices.dtype() == at::kLong,
         "output indices must be of scalar type Long");
     TORCH_CHECK(
         indices.device() == self.device(),
@@ -59,27 +59,27 @@ void kthvalue_shape_modify(
 void kthvalue_calculate(
     const at::Tensor& self,
     at::Tensor& result,
-    at::Tensor x, 
+    at::Tensor x,
     int64_t k,
-    int64_t dim, 
+    int64_t dim,
     bool keepdim,
     bool changeType,
     bool isIndices) {
   at::Tensor index = OpPreparation::ApplyTensor(
-      {1}, 
-      self.options().dtype(at::kInt), 
+      {1},
+      self.options().dtype(at::kInt),
       self);
-  index.fill_(k - 1); 
+  index.fill_(k - 1);
   at::Tensor y = index_select(x, dim, index);
   if (!keepdim) {
     y.squeeze_(dim);
   }
 
   if (changeType) {
-    y = NPUNativeFunctions::npu_dtype_cast(y, self.scalar_type());
+    y = custom_ops::npu_dtype_cast(y, self.scalar_type());
   }
   if (isIndices) {
-    y = NPUNativeFunctions::npu_dtype_cast(y, at::kLong);
+    y = custom_ops::npu_dtype_cast(y, at::kLong);
   }
   result.copy_(y, false);
   at::namedinference::propagate_names_for_reduction(result, self, dim, keepdim);
@@ -91,8 +91,8 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::kthvalue(
   auto outputSize = kthvalue_npu_output_size(self, dim, keepdim);
   at::Tensor values = OpPreparation::ApplyTensor(self, outputSize);
   at::Tensor indices = OpPreparation::ApplyTensorWithFormat(
-      outputSize, 
-      self.options().dtype(at::kLong), 
+      outputSize,
+      self.options().dtype(at::kLong),
       ACL_FORMAT_NCHW);
   kthvalue_out(self, k, dim, keepdim, values, indices);
   return tuple<at::Tensor, at::Tensor>(values, indices);
@@ -135,7 +135,7 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::kthvalue_out(
   bool changeType = false;
   if (self.scalar_type() != at::kHalf) {
     changeType = true;
-    _self = NPUNativeFunctions::npu_dtype_cast(_self, at::kHalf);
+    _self = custom_ops::npu_dtype_cast(_self, at::kHalf);
   }
   auto ret = at::topk(_self, k, dim, false, true);
   kthvalue_calculate(self, values, std::get<0>(ret), k, dim, keepdim, changeType, false);

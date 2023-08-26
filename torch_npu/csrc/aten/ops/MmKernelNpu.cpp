@@ -251,7 +251,7 @@ at::Tensor NPUNativeFunctions::mm(const at::Tensor &self, const at::Tensor &mat2
   if (need_nd_out) {
     result = NPUNativeFunctions::npu_format_cast(result, ACL_FORMAT_ND);
   }
-  result = split_k ? NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Half) : result;
+  result = split_k ? custom_ops::npu_dtype_cast(result, at::ScalarType::Half) : result;
   return result;
 }
 

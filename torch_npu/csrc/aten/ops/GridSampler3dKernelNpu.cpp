@@ -21,7 +21,7 @@ namespace at_npu {
 namespace native {
 
 at::Tensor& grid_sampler_3d_npu_nocheck(
-    const at::Tensor& self, 
+    const at::Tensor& self,
     const at::Tensor& grid,
     std::string interMode,
     std::string paddingMode,
@@ -40,7 +40,7 @@ at::Tensor& grid_sampler_3d_npu_nocheck(
 }
 
 at::Tensor NPUNativeFunctions::grid_sampler_3d(
-    const at::Tensor& self, 
+    const at::Tensor& self,
     const at::Tensor& grid,
     int64_t interpolation_mode,
     int64_t padding_mode,
@@ -54,10 +54,10 @@ at::Tensor NPUNativeFunctions::grid_sampler_3d(
   at::Tensor formatCastOfSelf = self;
   at::Tensor formatCastOfGrid = grid;
   if (formatCastOfSelf.scalar_type() == at::ScalarType::Half) {
-    formatCastOfSelf = NPUNativeFunctions::npu_dtype_cast(formatCastOfSelf, at::ScalarType::Float);
+    formatCastOfSelf = custom_ops::npu_dtype_cast(formatCastOfSelf, at::ScalarType::Float);
   }
   if (formatCastOfGrid.scalar_type() == at::ScalarType::Half) {
-    formatCastOfGrid = NPUNativeFunctions::npu_dtype_cast(formatCastOfGrid, at::ScalarType::Float);
+    formatCastOfGrid = custom_ops::npu_dtype_cast(formatCastOfGrid, at::ScalarType::Float);
   }
 
   // calculate the output size
@@ -84,7 +84,7 @@ at::Tensor NPUNativeFunctions::grid_sampler_3d(
 
   at::ScalarType selfScalarType(self.scalar_type());
   if (result.scalar_type() != selfScalarType) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, selfScalarType);
+    result = custom_ops::npu_dtype_cast(result, selfScalarType);
   }
   return result;
 }

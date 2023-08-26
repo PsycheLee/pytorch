@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -53,14 +53,14 @@ static inline void yolo_boxes_encode_check(
 }
 
 at::Tensor NPUNativeFunctions::npu_yolo_boxes_encode(
-    const at::Tensor& anchor_boxes, 
-    const at::Tensor& gt_bboxes, 
+    const at::Tensor& anchor_boxes,
+    const at::Tensor& gt_bboxes,
     const at::Tensor& stride,
     bool performance_mode){
   yolo_boxes_encode_check(anchor_boxes, gt_bboxes, stride);
   at::Tensor result = OpPreparation::ApplyTensor(gt_bboxes);
   string implModeStr = performance_mode ? "high_performance" : "high_precision";
-  at::Tensor strideCp = NPUNativeFunctions::npu_dtype_cast(stride, at::ScalarType::Int);
+  at::Tensor strideCp = custom_ops::npu_dtype_cast(stride, at::ScalarType::Int);
   OpCommand cmd;
   cmd.Name("YoloBoxesEncode")
       .Input(anchor_boxes)

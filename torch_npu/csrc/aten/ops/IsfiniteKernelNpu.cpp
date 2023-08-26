@@ -28,7 +28,7 @@ at::Tensor NPUNativeFunctions::isfinite(const at::Tensor& self_ex) {
     self = NPUNativeFunctions::npu_format_cast(self_ex, ACL_FORMAT_ND);
   }
   if (self.scalar_type() == at::ScalarType::Half) {
-    self = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+    self = custom_ops::npu_dtype_cast(self, at::ScalarType::Float);
   }
   auto outputSize = self.sizes();
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(

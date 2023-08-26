@@ -19,8 +19,8 @@ namespace at_npu {
 namespace native {
 
 at::Tensor NPUNativeFunctions::argmin(
-    const at::Tensor& self, 
-    c10::optional<int64_t> dim, 
+    const at::Tensor& self,
+    c10::optional<int64_t> dim,
     bool keepdim) {
   TORCH_CHECK(
       self.numel() > 0,
@@ -42,13 +42,13 @@ at::Tensor NPUNativeFunctions::argmin(
       .Output(result)
       .Attr("keep_dims", realKeepDim)
       .Run();
-  result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Long);
+  result = custom_ops::npu_dtype_cast(result, at::ScalarType::Long);
   return result;
 }
 
 at::Tensor &NPUNativeFunctions::argmin_out(
-    const at::Tensor& self, 
-    c10::optional<int64_t> dim, 
+    const at::Tensor& self,
+    c10::optional<int64_t> dim,
     bool keepdim,
     at::Tensor& result) {
   TORCH_CHECK(
@@ -70,7 +70,7 @@ at::Tensor &NPUNativeFunctions::argmin_out(
       .Output(result)
       .Attr("keep_dims", realKeepDim)
       .Run();
-  result = NPUNativeFunctions::npu_dtype_cast(result, at::ScalarType::Long);
+  result = custom_ops::npu_dtype_cast(result, at::ScalarType::Long);
   return result;
 }
 

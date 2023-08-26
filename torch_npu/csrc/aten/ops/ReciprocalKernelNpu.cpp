@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -44,7 +44,7 @@ at::Tensor& NPUNativeFunctions::reciprocal_out(const at::Tensor& self, at::Tenso
 
 at::Tensor NPUNativeFunctions::reciprocal(const at::Tensor& self) {
   at::Tensor self_cp = isIntegralType(self.scalar_type(), true) ?
-      NPUNativeFunctions::npu_dtype_cast(self, at::kFloat) : self;
+      custom_ops::npu_dtype_cast(self, at::kFloat) : self;
   at::Tensor result = OpPreparation::ApplyTensor(self_cp);
   reciprocal_out_npu_nocheck(self_cp, result);
 

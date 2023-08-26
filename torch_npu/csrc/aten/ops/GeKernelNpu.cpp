@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -22,10 +22,10 @@ namespace native {
 at::Tensor& ge_out_npu_nocheck(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
   at::Tensor selfCast = self;
   at::Tensor otherCast = other;
-  if (self.dtype() == at::ScalarType::Int || other.dtype() == at::ScalarType::Int 
+  if (self.dtype() == at::ScalarType::Int || other.dtype() == at::ScalarType::Int
       || self.dtype() == at::ScalarType::Bool || other.dtype() == at::ScalarType::Bool) {
-    selfCast = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
-    otherCast = NPUNativeFunctions::npu_dtype_cast(other, at::ScalarType::Float);
+    selfCast = custom_ops::npu_dtype_cast(self, at::ScalarType::Float);
+    otherCast = custom_ops::npu_dtype_cast(other, at::ScalarType::Float);
   }
   auto unified_result = OpPreparation::comparison_op_check(result, selfCast, otherCast, true);
   OpCommand cmd;
@@ -35,7 +35,7 @@ at::Tensor& ge_out_npu_nocheck(const at::Tensor& self, const at::Tensor& other, 
      .Input(otherCast)
      .Output(result)
      .Run();
-  
+
   return result;
 }
 
@@ -58,7 +58,7 @@ at::Tensor& NPUNativeFunctions::ge_out(const at::Tensor& self, const at::Tensor&
 at::Tensor& ge_out_npu_nocheck(const at::Tensor& self, at::Scalar other, at::Tensor& result) {
   at::Tensor selfCast = self;
   if (self.dtype() == at::ScalarType::Int || self.dtype() == at::ScalarType::Bool) {
-    selfCast = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+    selfCast = custom_ops::npu_dtype_cast(self, at::ScalarType::Float);
   }
   OpCommand cmd;
   cmd.Name("GreaterEqual")
@@ -72,7 +72,7 @@ at::Tensor& ge_out_npu_nocheck(const at::Tensor& self, at::Scalar other, at::Ten
 
 at::Tensor& NPUNativeFunctions::ge_out(const at::Tensor& self, const at::Scalar& other, at::Tensor& result) {
   at::Tensor formatCastOfSelf = OpPreparation::CastBackToOriFormat(self);
-  auto outputSize = formatCastOfSelf.sizes(); 
+  auto outputSize = formatCastOfSelf.sizes();
   OpPreparation::CheckOut(
       {self},
       result,
@@ -147,7 +147,7 @@ at::Tensor& NPUNativeFunctions::ge_(at::Tensor& self, const at::Tensor& other) {
 
 at::Tensor& NPUNativeFunctions::ge_(at::Tensor& self, const at::Scalar& other) {
   OpPreparation::CastBackToOriFormat(self);
-  OpPreparation::CheckMemory({self}, {self}); 
+  OpPreparation::CheckMemory({self}, {self});
   at::Tensor result = OpPreparation::ApplyTensor(
       self,
       self.options().dtype(at::ScalarType::Byte));

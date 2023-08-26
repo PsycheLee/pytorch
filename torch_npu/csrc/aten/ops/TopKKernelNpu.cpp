@@ -33,7 +33,7 @@ tuple<at::Tensor&, at::Tensor&> topk_out_npu_no_transpose(
   OpCommand cmd;
   cmd.Name("TopKV2")
     .Input(self)
-    .Input(kVec, at::kInt) 
+    .Input(kVec, at::kInt)
     .Output(values)
     .Output(indices)
     .Attr("dim", dim)
@@ -143,7 +143,7 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::topk(
   topk_out_npu_nocheck(values, indices, selfCp, k, dim, largest, sorted);
 
   // indices dtype transform Int64
-  indices = NPUNativeFunctions::npu_dtype_cast(indices, at::kLong);
+  indices = custom_ops::npu_dtype_cast(indices, at::kLong);
 
   return tuple<at::Tensor, at::Tensor>(values, indices);
 }

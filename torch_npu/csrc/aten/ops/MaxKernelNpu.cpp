@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -75,8 +75,8 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::max_out(
   OpPipeWithMultiOut<at::Tensor&, at::Tensor&> pipe(output, indices_tmp);
   return pipe.FixOutputSizeAndFormat<0>({self}, self, ACL_FORMAT_ND, outputSize)
             .ApplyOutputWithSpecailParams<1>(
-                indicesSize, 
-                self.options().dtype(at::ScalarType::Int), 
+                indicesSize,
+                self.options().dtype(at::ScalarType::Int),
                 ACL_FORMAT_ND)
             .Call(func)
             .ReflushOutputDtype<1>(at::ScalarType::Long)
@@ -95,12 +95,12 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::max_out(
   }
 
 tuple<at::Tensor, at::Tensor> NPUNativeFunctions::max(
-    const at::Tensor& self, 
-    int64_t dim, 
+    const at::Tensor& self,
+    int64_t dim,
     bool keepdim) {
   at::Tensor selfCast = self;
   if(self.dtype() == at::ScalarType::Bool || self.dtype() == at::ScalarType::Int){
-    selfCast = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+    selfCast = custom_ops::npu_dtype_cast(self, at::ScalarType::Float);
   }
   at::SmallVector<int64_t, SIZE> dims = {dim};
   auto outputSize = reduce_ops_npu_output_size(selfCast, dims, keepdim);
@@ -123,8 +123,8 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::max(
 }
 
 tuple<at::Tensor, at::Tensor> NPUNativeFunctions::max(
-    const at::Tensor& self, 
-    at::Dimname dim, 
+    const at::Tensor& self,
+    at::Dimname dim,
     bool keepdim) {
   return at::max(self, dimname_to_position(self, dim), keepdim);
 }
@@ -143,7 +143,7 @@ at::Tensor& max_out_npu_nocheck(
 }
 
 at::Tensor& NPUNativeFunctions::max_out(
-    const at::Tensor& self, 
+    const at::Tensor& self,
     const at::Tensor& other,
     at::Tensor& result) {
   if (!result.is_contiguous()) {
@@ -154,9 +154,9 @@ at::Tensor& NPUNativeFunctions::max_out(
 
   at::ScalarType high_type = at::native::result_type(self, other);
   at::Tensor self_copy = (self.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(self)) ?
-      NPUNativeFunctions::npu_dtype_cast(self, high_type) : self;
+      custom_ops::npu_dtype_cast(self, high_type) : self;
   at::Tensor other_copy = (other.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(other)) ?
-      NPUNativeFunctions::npu_dtype_cast(other, high_type) : other;
+      custom_ops::npu_dtype_cast(other, high_type) : other;
   OpPreparation::CheckOut(
       {self_copy, other_copy},
       result,
@@ -200,9 +200,9 @@ at::Tensor NPUNativeFunctions::maximum(
   auto outputSize = broadcast_ops_npu_output_size(self, other);
   at::ScalarType high_type = at::native::result_type(self, other);
   at::Tensor self_copy = (self.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(self)) ?
-      NPUNativeFunctions::npu_dtype_cast(self, high_type) : self;
+      custom_ops::npu_dtype_cast(self, high_type) : self;
   at::Tensor other_copy = (other.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(other)) ?
-      NPUNativeFunctions::npu_dtype_cast(other, high_type) : other;
+      custom_ops::npu_dtype_cast(other, high_type) : other;
   at::Tensor result = OpPreparation::ApplyTensor(self_copy, outputSize);
   max_out_npu_nocheck(self_copy, other_copy, result);
   return result;
@@ -224,8 +224,8 @@ at::Tensor& max_out_npu_nocheck(
 }
 
 at::Tensor NPUNativeFunctions::amax(
-    const at::Tensor& self, 
-    at::IntArrayRef dims, 
+    const at::Tensor& self,
+    at::IntArrayRef dims,
     bool keepdim) {
   auto outputSize = reduce_ops_npu_output_size(self, dims, keepdim);
   int64_t npu_format = CalcuOpUtil::GetTensorNpuFormat(self);
@@ -244,8 +244,8 @@ at::Tensor NPUNativeFunctions::max(
 }
 
 at::Tensor& NPUNativeFunctions::amax_out(
-    const at::Tensor& self, 
-    at::IntArrayRef dims, 
+    const at::Tensor& self,
+    at::IntArrayRef dims,
     bool keepdim,
     at::Tensor& result) {
   if (!result.is_contiguous()) {
@@ -266,4 +266,4 @@ at::Tensor& NPUNativeFunctions::amax_out(
 }
 
 } // namespace native
-} // namespace at_npu 
+} // namespace at_npu

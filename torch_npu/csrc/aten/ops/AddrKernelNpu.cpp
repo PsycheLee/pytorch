@@ -16,7 +16,6 @@
 
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -55,10 +54,10 @@ at::Tensor& NPUNativeFunctions::addr_out(
 
   bool result_to_cast = (high_dtype == at::ScalarType::Bool);
 
-  at::Tensor self_cast = result_to_cast ? NPUNativeFunctions::npu_dtype_cast(self, at::kFloat) : self;
-  at::Tensor vec1_cast = result_to_cast ? NPUNativeFunctions::npu_dtype_cast(vec1, at::kFloat) : vec1;
-  at::Tensor vec2_cast = result_to_cast ? NPUNativeFunctions::npu_dtype_cast(vec2, at::kFloat) : vec2;
-  at::Tensor result_cast = result_to_cast ? NPUNativeFunctions::npu_dtype_cast(result, at::kFloat) : result;
+  at::Tensor self_cast = result_to_cast ? custom_ops::npu_dtype_cast(self, at::kFloat) : self;
+  at::Tensor vec1_cast = result_to_cast ? custom_ops::npu_dtype_cast(vec1, at::kFloat) : vec1;
+  at::Tensor vec2_cast = result_to_cast ? custom_ops::npu_dtype_cast(vec2, at::kFloat) : vec2;
+  at::Tensor result_cast = result_to_cast ? custom_ops::npu_dtype_cast(result, at::kFloat) : result;
   at::Scalar beta_cast = result_to_cast ? beta.toFloat() : beta;
   at::Scalar alpha_cast = result_to_cast ? alpha.toFloat() : alpha;
 
@@ -75,7 +74,7 @@ at::Tensor& NPUNativeFunctions::addr_out(
   at::add_out(result_cast, mul_result_alpha, self_cast, beta_cast);
 
   if (result_to_cast) {
-    result_cast = NPUNativeFunctions::npu_dtype_cast(result_cast, at::ScalarType::Bool);
+    result_cast = custom_ops::npu_dtype_cast(result_cast, at::ScalarType::Bool);
     result.copy_(result_cast);
   }
 

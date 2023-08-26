@@ -28,8 +28,8 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::npu_nms_rotated(const at::Tens
   at::Tensor scoresCast = scores;
   at::Tensor labels = at::zeros({}, scores.options().dtype(at::kInt));
   if (originDtype != at::ScalarType::Float) {
-    detsCast = NPUNativeFunctions::npu_dtype_cast(dets, at::kFloat);
-    scoresCast = NPUNativeFunctions::npu_dtype_cast(scores, at::kFloat);
+    detsCast = custom_ops::npu_dtype_cast(dets, at::kFloat);
+    scoresCast = custom_ops::npu_dtype_cast(scores, at::kFloat);
   }
   c10::SmallVector<int64_t, SIZE> selectedIndexSize = {dets.size(0)};
   at::Tensor selectedBox = OpPreparation::ApplyTensor(detsCast);

@@ -66,7 +66,7 @@ at::Tensor& floor_divide_out_npu(const at::Tensor& self, const at::Tensor& other
 at::Tensor& check_self_dtype_npu(at::Tensor& self){
   if (self.dtype() == at::ScalarType::Bool ||
       self.dtype() == at::ScalarType::Int) {
-    self = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+    self = custom_ops::npu_dtype_cast(self, at::ScalarType::Float);
   }
   return self;
 }
@@ -75,7 +75,7 @@ std::tuple<at::Tensor, at::Tensor> check_dtype_npu(at::Tensor& self, at::Tensor&
   if (self.dtype() == at::ScalarType::Bool ||
       self.dtype() == at::ScalarType::Int &&
       other.scalar_type() == at::ScalarType::Double) {
-    self = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+    self = custom_ops::npu_dtype_cast(self, at::ScalarType::Float);
   }
   if (other.scalar_type() == at::ScalarType::Double) {
     other = other.to(at::ScalarType::Float);
@@ -120,7 +120,7 @@ at::Tensor NPUNativeFunctions::floor_divide(const at::Tensor& self, const at::Sc
 at::Tensor& NPUNativeFunctions::floor_divide_(at::Tensor& self, const at::Tensor& other) {
   at::Tensor otherCast = other;
   check_dtype_npu(self, otherCast);
-  
+
   at::SmallVector<at::Tensor, N> inputs = {self, otherCast};
   at::SmallVector<at::Tensor, N> outputs = {self};
   CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);

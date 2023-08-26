@@ -31,12 +31,12 @@ std::tuple<at::Tensor &, at::Tensor &> batch_norm_gather_stats_update_npu_impl(
     double momentum,
     double eps,
     const at::Tensor &counts) {
-  at::Tensor counts_cp = counts.scalar_type() == at::kInt ? counts : NPUNativeFunctions::npu_dtype_cast(counts, at::kInt);
+  at::Tensor counts_cp = counts.scalar_type() == at::kInt ? counts : custom_ops::npu_dtype_cast(counts, at::kInt);
 
   auto running_mean_dtype = running_mean.scalar_type();
-  at::Tensor running_mean_ = NPUNativeFunctions::npu_dtype_cast(NPUNativeFunctions::npu_format_cast((running_mean.defined() ? 
+  at::Tensor running_mean_ = custom_ops::npu_dtype_cast(NPUNativeFunctions::npu_format_cast((running_mean.defined() ?
       running_mean : at::zeros({self.size(1)}, sum.options())), ACL_FORMAT_ND), sum.scalar_type());
-  at::Tensor running_var_ = NPUNativeFunctions::npu_dtype_cast(NPUNativeFunctions::npu_format_cast((running_var.defined() ? 
+  at::Tensor running_var_ = custom_ops::npu_dtype_cast(NPUNativeFunctions::npu_format_cast((running_var.defined() ?
       running_var : at::ones({self.size(1)}, sum.options())), ACL_FORMAT_ND), sum.scalar_type());
 
   OpCommand cmd;
@@ -56,8 +56,8 @@ std::tuple<at::Tensor &, at::Tensor &> batch_norm_gather_stats_update_npu_impl(
 
   if (running_mean.defined()) {
     if (running_mean_.scalar_type() != running_mean_dtype) {
-      running_mean_ = NPUNativeFunctions::npu_dtype_cast(running_mean_, running_mean_dtype);
-      running_var_ = NPUNativeFunctions::npu_dtype_cast(running_var_, running_mean_dtype);
+      running_mean_ = custom_ops::npu_dtype_cast(running_mean_, running_mean_dtype);
+      running_var_ = custom_ops::npu_dtype_cast(running_var_, running_mean_dtype);
     }
     running_mean.copy_(running_mean_);
     running_var.copy_(running_var_);
@@ -76,9 +76,9 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::batch_norm_gather_stats_u
     const at::Tensor &counts) {
   c10::SmallVector<int64_t, N> output_size = {self.size(1)};
 
-  const at::Tensor &running_mean = c10::value_or_else(running_mean_opt, 
+  const at::Tensor &running_mean = c10::value_or_else(running_mean_opt,
                                                       []{ return at::Tensor(); });
-  const at::Tensor &running_var = c10::value_or_else(running_var_opt, 
+  const at::Tensor &running_var = c10::value_or_else(running_var_opt,
                                                      []{ return at::Tensor(); });
 
   at::Tensor mean_all = OpPreparation::ApplyTensor(sum, output_size);

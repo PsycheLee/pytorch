@@ -37,20 +37,20 @@ at::Tensor NPUNativeFunctions::binary_cross_entropy_with_logits_backward(
   if (weight.defined()) {
     weightTensor = NpuUtils::format_contiguous(weight);
     weightTensor = (weightTensor.scalar_type() != self.scalar_type()) ?
-        NPUNativeFunctions::npu_dtype_cast(weightTensor, self.scalar_type()) : weightTensor;
+        custom_ops::npu_dtype_cast(weightTensor, self.scalar_type()) : weightTensor;
   } else {
     weightTensor = at::ones(self.sizes(), self.options());
   }
-  
+
   at::Tensor posWeightTensor;
   if (pos_weight.defined()) {
     posWeightTensor = NpuUtils::format_contiguous(pos_weight);
     posWeightTensor = (posWeightTensor.scalar_type() != self.scalar_type()) ?
-        NPUNativeFunctions::npu_dtype_cast(posWeightTensor, self.scalar_type()) : posWeightTensor;
+        custom_ops::npu_dtype_cast(posWeightTensor, self.scalar_type()) : posWeightTensor;
   } else {
     posWeightTensor = at::ones(self.sizes(), self.options());
   }
- 
+
   at::Tensor doutTensor = NPUNativeFunctions::npu_broadcast(grad_output, self.sizes());
   std::string reductionStr = CalcuOpUtil::GetReductionStr(reduction);
   OpCommand cmd;

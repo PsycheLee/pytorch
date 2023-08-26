@@ -1,5 +1,5 @@
 // Copyright (c) 2022 Huawei Technologies Co., Ltd
-// Copyright (c) 2022, Facebook CORPORATION. 
+// Copyright (c) 2022, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -42,8 +42,8 @@ at::Tensor& random_out_npu(
   auto pair = gen->philox_engine_inputs(10);
   const int64_t seed = pair.first;
   const int64_t offset = pair.second;
-  at::SmallVector<int64_t, N> key = {seed}; 
-  at::SmallVector<int64_t, N> counter = {0, offset}; 
+  at::SmallVector<int64_t, N> key = {seed};
+  at::SmallVector<int64_t, N> counter = {0, offset};
   const int32_t alg = 1;
   OpCommand cmd;
   cmd.Name("StatelessRandomUniformV2")
@@ -59,7 +59,7 @@ at::Tensor& random_out_npu(
         .Run();
     // StatelessRandomUniformV2 output: U(0~1) --> U(from~to)
     result_cp = result_cp.mul(to).sub(result_cp.mul(from).sub(static_cast<float>(from)));
-    result_cp = NPUNativeFunctions::npu_dtype_cast(result_cp, self.scalar_type());
+    result_cp = custom_ops::npu_dtype_cast(result_cp, self.scalar_type());
     result.copy_(result_cp);
   } else {
     cmd.Attr("dtype", self.scalar_type())
@@ -68,8 +68,8 @@ at::Tensor& random_out_npu(
     // StatelessRandomUniformV2 output: U(0~1) --> U(from~to)
     auto result_cp = result.mul(to).sub(result.mul(from).sub(static_cast<float>(from)));
     // round off numbers
-    result_cp = NPUNativeFunctions::npu_dtype_cast(result_cp, at::kLong);
-    result_cp = NPUNativeFunctions::npu_dtype_cast(result_cp, self.scalar_type());
+    result_cp = custom_ops::npu_dtype_cast(result_cp, at::kLong);
+    result_cp = custom_ops::npu_dtype_cast(result_cp, self.scalar_type());
     result.copy_(result_cp);
   }
   return result;
@@ -104,7 +104,7 @@ at::Tensor& NPUNativeFunctions::random_(at::Tensor& self, int64_t to, c10::optio
 at::Tensor& NPUNativeFunctions::random_(at::Tensor& self, c10::optional<at::Generator> gen_) {
   int64_t from = 0;
   int64_t to = 1;
-  
+
   if (self.dtype() == at::kHalf) {
     to = RANDOM_HALF_MAX + 1;
   } else if (self.dtype() == at::kFloat) {
@@ -121,7 +121,7 @@ at::Tensor& NPUNativeFunctions::random_(at::Tensor& self, c10::optional<at::Gene
     to = UCHAR_MAX + 1;
   } else if (self.dtype() == at::kLong) {
     to = LONG_MAX;
-  } 
+  }
 
   random_npu_(self, from, to, gen_);
 

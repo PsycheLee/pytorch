@@ -40,13 +40,13 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::grid_sampler_2d_backward(
   at::Tensor formatCastOfInput = input;
   at::Tensor formatCastOfGrid = grid;
   if (formatCastOfGrad.scalar_type() == at::ScalarType::Half) {
-    formatCastOfGrad = NPUNativeFunctions::npu_dtype_cast(formatCastOfGrad, at::ScalarType::Float);
+    formatCastOfGrad = custom_ops::npu_dtype_cast(formatCastOfGrad, at::ScalarType::Float);
   }
   if (formatCastOfInput.scalar_type() == at::ScalarType::Half) {
-    formatCastOfInput = NPUNativeFunctions::npu_dtype_cast(formatCastOfInput, at::ScalarType::Float);
+    formatCastOfInput = custom_ops::npu_dtype_cast(formatCastOfInput, at::ScalarType::Float);
   }
   if (formatCastOfGrid.scalar_type() == at::ScalarType::Half) {
-    formatCastOfGrid = NPUNativeFunctions::npu_dtype_cast(formatCastOfGrid, at::ScalarType::Float);
+    formatCastOfGrid = custom_ops::npu_dtype_cast(formatCastOfGrid, at::ScalarType::Float);
   }
 
   at::Tensor dx = OpPreparation::ApplyTensor(formatCastOfInput);
@@ -69,8 +69,8 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::grid_sampler_2d_backward(
 
   at::ScalarType inputScalarType(input.scalar_type());
   if (dx.scalar_type() != inputScalarType) {
-    dx = NPUNativeFunctions::npu_dtype_cast(dx, inputScalarType);
-    dgrid = NPUNativeFunctions::npu_dtype_cast(dgrid, inputScalarType);
+    dx = custom_ops::npu_dtype_cast(dx, inputScalarType);
+    dgrid = custom_ops::npu_dtype_cast(dgrid, inputScalarType);
   }
 
   return std::tuple<at::Tensor, at::Tensor>(dx, dgrid);

@@ -24,6 +24,7 @@
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/framework/utils/NpuDataDumpMgr.h"
 #include "torch_npu/csrc/framework/utils/NpuStorageOffsetGuard.h"
+#include "torch_npu/csrc/aten/CustomFunctions.h"
 
 namespace {
 const uint64_t kStringOffset = 16UL;
@@ -113,7 +114,7 @@ OpCommand& OpCommand::Input(
       auto contiguous_input = Contiguous(input);
       if (commonType.has_value() &&
           commonType.value() != contiguous_input.scalar_type()) {
-        contiguous_input = NPUNativeFunctions::npu_dtype_cast(contiguous_input, commonType.value());
+        contiguous_input = at_npu::native::custom_ops::npu_dtype_cast(contiguous_input, commonType.value());
       }
       graphCmd.AddInput(contiguous_input, descName, realData, sensitive_format);
   )
@@ -220,8 +221,8 @@ OpCommand& OpCommand::Output(
       graphCmd.AddOutput(output, descName, realType, sensitive_format);
       if (!resultTypeDefined && commonType.has_value() &&
           output.scalar_type() != commonType.value()) {
-        output = NPUNativeFunctions::npu_dtype_cast(output, commonType.value());
-      } 
+        output = at_npu::native::custom_ops::npu_dtype_cast(output, commonType.value());
+      }
   )
   outputTensor.emplace_back(output);
   return AddOutput(output, realType);
@@ -241,7 +242,7 @@ void OpCommand::Run() {
     RECORD_FUNCTION(op_name, std::vector<c10::IValue>({}));
 #ifndef BUILD_LIBTORCH
     at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(0, op_name);
-#endif    
+#endif
     ExecuteParas execParams;
     aclCmd->ExportParams(execParams);
     c10_npu::queue::QueueParas params(c10_npu::queue::COMPILE_AND_EXECUTE, sizeof(ExecuteParas), &execParams);
@@ -251,7 +252,7 @@ void OpCommand::Run() {
 #endif
     aclCmd->releaseSource(false);
   } else {
-    aclCmd->Run(sync, sync_index, outputTensor); 
+    aclCmd->Run(sync, sync_index, outputTensor);
     if (c10_npu::option::OptionsManager::CheckBlockingEnable()) {
       Sync();
     }
@@ -281,7 +282,7 @@ OpCommand& OpCommand::AddTensorInput(at::Tensor &tensor,
                                      const string &realData) {
   std::tuple < aclTensorDesc * , aclDataBuffer *> res;
   if (commonType.has_value() && commonType.value() != tensor.scalar_type()) {
-    tensor = NPUNativeFunctions::npu_dtype_cast(tensor, commonType.value());
+    tensor = at_npu::native::custom_ops::npu_dtype_cast(tensor, commonType.value());
   }
   if (at_npu::native::NpuDataDumpMgr::GetInstance().IsDatadumpEnable()) {
     inputTensor.emplace_back(tensor);
@@ -332,7 +333,7 @@ OpCommand& OpCommand::AddScalarInput(const c10::Scalar& input, at::ScalarType ty
 
 OpCommand& OpCommand::AddOutput(at::Tensor &output, const string &realType) {
   if (resultTypeDefined == false && commonType.has_value() && commonType.value() != output.scalar_type()) {
-    output = NPUNativeFunctions::npu_dtype_cast(output, commonType.value());
+    output = at_npu::native::custom_ops::npu_dtype_cast(output, commonType.value());
   }
   auto res = OpCmdHelper::CovertToAclOutput(output, realType);
   aclCmd->AddOutput(std::get<0>(res), std::get<1>(res));
@@ -380,7 +381,7 @@ at::Tensor& OpCommand::CreateHostTensor(
 }
 
 bool OpCommand::ScalarIsInLimits(const c10::Scalar &scalar, at::ScalarType type) {
-  bool scalar_flag = false; 
+  bool scalar_flag = false;
   if (at::isFloatingType(type)) {
     auto value = scalar.to<double>();
     scalar_flag = value <= floating_limits_map[type][0] && value >= floating_limits_map[type][1];

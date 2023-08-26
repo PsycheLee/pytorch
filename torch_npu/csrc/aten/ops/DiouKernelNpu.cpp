@@ -71,18 +71,18 @@ at::Tensor diou_npu(
   // Note: temp avoid! it'll be removed while op deal with fp16 issue!
   at::Tensor selfCp = self;
   if (selfCp.scalar_type() == at::kHalf) {
-    selfCp = NPUNativeFunctions::npu_dtype_cast(selfCp, at::kFloat);
+    selfCp = custom_ops::npu_dtype_cast(selfCp, at::kFloat);
   }
   at::Tensor gtboxesCp = gtboxes;
   if (gtboxesCp.scalar_type() == at::kHalf) {
-    gtboxesCp = NPUNativeFunctions::npu_dtype_cast(gtboxesCp, at::kFloat);
+    gtboxesCp = custom_ops::npu_dtype_cast(gtboxesCp, at::kFloat);
   }
   auto output_size = diou_output_size(selfCp, gtboxesCp, is_cross);
   at::Tensor result = OpPreparation::ApplyTensor(selfCp, output_size);
 
   diou_inner_out_npu(result, selfCp, gtboxesCp, trans, is_cross, mode);
   if (self.scalar_type() == at::kHalf || gtboxes.scalar_type() == at::kHalf) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::kHalf);
+    result = custom_ops::npu_dtype_cast(result, at::kHalf);
   }
   return result;
 }
@@ -123,23 +123,23 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::npu_diou_backward(
   // Note: temp avoid! it'll be remove while op deal with fp16 issue!
   at::Tensor gradCp = at::squeeze(grad, 0);
   if (gradCp.scalar_type() == at::kHalf) {
-    gradCp = NPUNativeFunctions::npu_dtype_cast(gradCp, at::kFloat);
+    gradCp = custom_ops::npu_dtype_cast(gradCp, at::kFloat);
   }
   at::Tensor bboxesCp = bboxes;
   if (bboxesCp.scalar_type() == at::kHalf) {
-    bboxesCp = NPUNativeFunctions::npu_dtype_cast(bboxesCp, at::kFloat);
+    bboxesCp = custom_ops::npu_dtype_cast(bboxesCp, at::kFloat);
   }
   at::Tensor gtboxesCp = gtboxes;
   if (gtboxesCp.scalar_type() == at::kHalf) {
-    gtboxesCp = NPUNativeFunctions::npu_dtype_cast(gtboxesCp, at::kFloat);
+    gtboxesCp = custom_ops::npu_dtype_cast(gtboxesCp, at::kFloat);
   }
   at::Tensor dbboxes = OpPreparation::ApplyTensor(bboxesCp);
   at::Tensor dgtboxes = OpPreparation::ApplyTensor(gtboxesCp);
 
   diou_backward_inner_out_npu(dbboxes, dgtboxes, gradCp, bboxesCp, gtboxesCp, trans, is_cross, mode);
   if (bboxes.scalar_type() == at::kHalf || gtboxes.scalar_type() == at::kHalf) {
-    dbboxes = NPUNativeFunctions::npu_dtype_cast(dbboxes, at::kHalf);
-    dgtboxes = NPUNativeFunctions::npu_dtype_cast(dgtboxes, at::kHalf);
+    dbboxes = custom_ops::npu_dtype_cast(dbboxes, at::kHalf);
+    dgtboxes = custom_ops::npu_dtype_cast(dgtboxes, at::kHalf);
   }
   return std::tie(dbboxes, dgtboxes);
 }

@@ -26,7 +26,7 @@ at::Tensor& NPUNativeFunctions::frac_out(const at::Tensor& self, at::Tensor& res
       {self},
       result,
       self);
-  at::Tensor cast_return_Tensor = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Int);
+  at::Tensor cast_return_Tensor = custom_ops::npu_dtype_cast(self, at::ScalarType::Int);
 
   if (!NpuUtils::check_match(&result)) {
     at::Tensor contiguous_result = NpuUtils::format_contiguous(result);
@@ -40,7 +40,7 @@ at::Tensor& NPUNativeFunctions::frac_out(const at::Tensor& self, at::Tensor& res
 
 at::Tensor NPUNativeFunctions::frac(const at::Tensor& self) {
   at::Tensor result = OpPreparation::ApplyTensor(self);
-  at::Tensor cast_return_Tensor = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Int);
+  at::Tensor cast_return_Tensor = custom_ops::npu_dtype_cast(self, at::ScalarType::Int);
   NPUNativeFunctions::frac_out(self, result);
   return result;
 }

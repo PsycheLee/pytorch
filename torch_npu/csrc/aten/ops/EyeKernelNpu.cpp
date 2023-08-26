@@ -24,7 +24,7 @@ at::Tensor& eye_out_npu_nocheck(at::Tensor& result, int64_t n, int64_t m) {
     .Attr("num_columns", m)
     .Attr("dtype", result.scalar_type())
     .Run();
-    
+
   return result;
 }
 
@@ -66,9 +66,9 @@ at::Tensor NPUNativeFunctions::eye(
       : OpPreparation::ApplyTensorWithFormat(outputSize, option, ACL_FORMAT_ND);
 
   NPUNativeFunctions::eye_out(n, result);
-  
+
   if (option.dtype() == at::kBool) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::kBool);
+    result = custom_ops::npu_dtype_cast(result, at::kBool);
   }
 
   return result;
@@ -97,9 +97,9 @@ at::Tensor NPUNativeFunctions::eye(
       : OpPreparation::ApplyTensorWithFormat(outputSize, option, ACL_FORMAT_ND);
 
   eye_out_npu_nocheck(result, n, m);
-  
+
   if (option.dtype() == at::kBool) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::kBool);
+    result = custom_ops::npu_dtype_cast(result, at::kBool);
   }
 
   return result;

@@ -19,3 +19,4 @@
 #include "torch_npu/csrc/framework/utils/OpPipeWithMultiOut.h"
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
+#include "torch_npu/csrc/aten/CustomFunctions.h"
