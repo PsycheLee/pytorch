@@ -1221,7 +1221,8 @@ supported:
    op_api: True
  - resize_
  - resize_as_
- - reverse
+ - func: reverse
+   op_api: False
  - func: roll
    op_api: True
  - func: round
