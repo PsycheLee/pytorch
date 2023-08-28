@@ -40,7 +40,7 @@ at::Tensor &NPUNativeOpApiFunctions::addbmm_out(
       result,
       self.scalar_type(),
       output_size);
-  int8_t cube_math_type = 1;
+  int8_t cube_math_type = CalcuOpUtil::GetCubeMathType(native::env::IsAllowMatmulHF32());;
   EXEC_NPU_CMD(aclnnAddbmm, self, batch1, batch2, beta, alpha, result, cube_math_type);
 
   return result;
@@ -61,7 +61,7 @@ at::Tensor NPUNativeOpApiFunctions::addbmm(
   auto output_size = {size_first, size_second};
   at::Tensor result = OpPreparation::ApplyTensorWithSizes(output_size, self.options());
 
-  int8_t cube_math_type = 1;
+  int8_t cube_math_type = CalcuOpUtil::GetCubeMathType(native::env::IsAllowMatmulHF32());;
   EXEC_NPU_CMD(aclnnAddbmm, self, batch1, batch2, beta, alpha, result, cube_math_type);
 
   return result;

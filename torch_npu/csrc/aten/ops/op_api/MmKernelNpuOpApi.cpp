@@ -26,7 +26,7 @@ at::Tensor NPUNativeOpApiFunctions::mm(const at::Tensor &self,
   DO_COMPATIBILITY(aclnnMatmul, NPUNativeFunctions::mm(self, mat2));
   auto output_size = {self.size(0), mat2.size(1)};
   at::Tensor result = OpPreparation::ApplyTensorWithoutFormat(output_size, self.options());
-  int8_t cube_math_type = 1;
+  int8_t cube_math_type = CalcuOpUtil::GetCubeMathType(native::env::IsAllowMatmulHF32());
   EXEC_NPU_CMD(aclnnMm, self, mat2, result, cube_math_type);
   return result;
 }
@@ -38,7 +38,7 @@ at::Tensor& NPUNativeOpApiFunctions::mm_out(const at::Tensor &self,
   auto output_size = {self.size(0), mat2.size(1)};
   OpPreparation::CheckOut({self, mat2}, result, CalcuOpUtil::GetTensorNpuFormat(result), self.scalar_type(),
                           output_size);
-  int8_t cube_math_type = 1;
+  int8_t cube_math_type = CalcuOpUtil::GetCubeMathType(native::env::IsAllowMatmulHF32());
   EXEC_NPU_CMD(aclnnMm, self, mat2, result, cube_math_type);
   return result;
 }
