@@ -76,6 +76,11 @@ C10_DEFINE_TYPED_REGISTRY( // NOLINT
     std::unique_ptr,
     c10::Device);
 
+void log_tensor(const at::Tensor t, int intra_bucket_index, string s) {
+  std::cout << "device: " << t.device() << " intra_bucket_index: " << intra_bucket_index << " " << s << " " << "format: " << torch_npu::NPUBridge::GetNpuStorageImpl(t)->npu_desc_.npu_format_ <<
+  " max: " << t.max().item() << " min: " << t.min().item() << " var: " << t.var().item() << " mean: " << t.mean()  << " start element: " << t.view(-1)[0].item() << " end element: " << t.view(-1)[-1].item() << std::endl;
+}
+
 Reducer::Reducer(
     std::vector<at::Tensor> params,
     std::vector<std::vector<size_t>> bucket_indices,
@@ -381,7 +386,14 @@ void Reducer::mark_variable_ready_dense(size_t variable_index) {
             if (!grad.requires_grad()) {
               // Divides while copying into the bucket view to save one scan over
               // all the input parameters.
-              at_npu::native::NPUNativeFunctions::copy_memory_(bucket_view, grad.mul(float(1.) / div_factor_), true);
+              std::cout << "!grad.requires_grad" << std::endl;
+              log_tensor(bucket_view, bucket_index.intra_bucket_index, "before: bucket_view ");
+              log_tensor(grad, bucket_index.intra_bucket_index, "before: grad ");
+              auto grad_mul = grad.mul(float(1.) / div_factor_);
+              log_tensor(grad_mul, bucket_index.intra_bucket_index, "before: grad_mul ");
+              at_npu::native::NPUNativeFunctions::copy_memory_(bucket_view, grad_mul, true);
+              log_tensor(bucket_view, bucket_index.intra_bucket_index, "after: bucket_view ");
+              log_tensor(grad, bucket_index.intra_bucket_index, "after: grad ");
             } else {
               // If DDP is running with create_graph=True, gradients require_grad
               // themselves in order to compute higher order derivatives. However,
@@ -394,10 +406,22 @@ void Reducer::mark_variable_ready_dense(size_t variable_index) {
                   << " through all_reduce operations will not occur. If you require "
                   << " DDP to work with higher-order gradients for your use case, "
                   << " please ping https://github.com/pytorch/pytorch/issues/63929";
-              at_npu::native::NPUNativeFunctions::copy_memory_(bucket_view, grad.mul(float(1.) / div_factor_), true); 
+              std::cout << "grad.requires_grad" << std::endl;
+              log_tensor(bucket_view, bucket_index.intra_bucket_index, "before: bucket_view ");
+              log_tensor(grad, bucket_index.intra_bucket_index, "before: grad ");
+              auto grad_mul = grad.mul(float(1.) / div_factor_);
+              log_tensor(grad_mul, bucket_index.intra_bucket_index, "before: grad_mul ");
+              at_npu::native::NPUNativeFunctions::copy_memory_(bucket_view, grad_mul, true);
+              log_tensor(bucket_view, bucket_index.intra_bucket_index, "after: bucket_view ");
+              log_tensor(grad, bucket_index.intra_bucket_index, "after: grad ");
             }
           } else {
+            std::cout << "comm_hook_ not null" << std::endl;
+            log_tensor(bucket_view, bucket_index.intra_bucket_index, "before: bucket_view ");
+            log_tensor(grad, bucket_index.intra_bucket_index, "before: grad ");
             at_npu::native::NPUNativeFunctions::copy_memory_(bucket_view, grad, true);
+            log_tensor(grad, bucket_index.intra_bucket_index, "after: grad ");
+            log_tensor(bucket_view, bucket_index.intra_bucket_index, "after: bucket_view ");
           }
 
           if (gradient_as_bucket_view_) {
@@ -1338,9 +1362,18 @@ void Reducer::copy_bucket_to_grad(
         grad = at_npu::native::OpPreparation::ApplyTensorWithFormat(
             variable.sizes(), bucket_view.options(),
             torch_npu::NPUBridge::GetNpuStorageImpl(variable)->npu_desc_.npu_format_);
+        // log_tensor(grad, intra_bucket_index, "before: grad ");
+        std::cout << "device: " << grad.device().index() << "intra_bucket_index: " << intra_bucket_index << "grad is not defined" << std::endl;
+        log_tensor(bucket_view, intra_bucket_index, "before: bucket_view ");
         at_npu::native::NPUNativeFunctions::copy_memory_(grad, bucket_view, true);
+        log_tensor(grad, intra_bucket_index, "after: grad ");
+        log_tensor(bucket_view, intra_bucket_index, "after: bucket_view ");
       } else {
+        log_tensor(grad, intra_bucket_index, "before: grad ");
+        log_tensor(bucket_view, intra_bucket_index, "before: bucket_view ");
         at_npu::native::NPUNativeFunctions::copy_memory_(grad, bucket_view, true);
+        log_tensor(grad, intra_bucket_index, "after: grad ");
+        log_tensor(bucket_view, intra_bucket_index, "after: bucket_view ");
       }
       // The grad is modified and needs to be written back.
       return true;
