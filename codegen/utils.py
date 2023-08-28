@@ -178,7 +178,8 @@ def filed_tag(custom_es):
 
 def evaluate_opplugin_op_by_npu_yaml(npu_yaml_path: str) -> None:
     npu_es = parse_npu_yaml(npu_yaml_path)
-    all_support_ops = npu_es.pop('supported', []) + npu_es.pop('custom', [])
+    all_support_ops = npu_es.pop('supported', []) + npu_es.pop('custom', []) + \
+                      npu_es.pop('autograd', []) + npu_es.pop('custom_autograd', [])
     global GLOBAL_STRUCTURED_OP_INFO_CACHE
     for x in all_support_ops:
         if isinstance(x, dict) and "wrap_impl" in x:
@@ -189,9 +190,10 @@ def evaluate_opplugin_op_by_npu_yaml(npu_yaml_path: str) -> None:
 
 def evaluate_opplugin_op(npu_yaml_path: str, op_yaml_path: str) -> None:
     npu_es = parse_npu_yaml(npu_yaml_path)
-    all_support_ops = npu_es.pop('supported', []) + npu_es.pop('custom', [])
+    all_support_ops = npu_es.pop('supported', []) + npu_es.pop('custom', [])+ \
+                      npu_es.pop('autograd', []) + npu_es.pop('custom_autograd', [])
 
-    enable_ops = [op.get("func") for op in all_support_ops if isinstance(op, Dict) and "wrap_impl" in op]
+    enable_ops = [op.get("func").split("(")[0] for op in all_support_ops if isinstance(op, Dict) and "wrap_impl" in op]
     source_es = parse_npu_yaml(op_yaml_path)
 
     custom = source_es.pop('custom', [])
