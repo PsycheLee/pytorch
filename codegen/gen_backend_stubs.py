@@ -100,10 +100,10 @@ def parse_native_and_custom_yaml(path: str, custom_path: str) -> ParsedYaml:
         custom_es = filed_tag(custom_es)
         custom_es = source_data['custom'] + source_data['custom_autograd']
         all_data = []
-        if source_data['supported']:
-            all_data += source_data['supported']
-        if source_data['autograd']:
-            all_data += source_data['autograd']
+        need_key =  ['supported', 'autograd', 'autograd', 'custom_autograd']
+        for key in need_key:
+            if source_data[key]:
+                all_data += source_data[key]
         all_data = [op for op in all_data if isinstance(op, dict)]
         all_data = filed_tag(all_data)
         with open(path, 'r') as f:
