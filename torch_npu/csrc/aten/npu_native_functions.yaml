@@ -112,7 +112,9 @@ custom:
 - func: empty_with_format.names(int[] size, Dimname[]? names, *, ScalarType? dtype=None, Layout? layout=None, Device? device=None, bool? pin_memory=None, int acl_format=2) -> Tensor
 - func: copy_memory_(Tensor(a!) self, Tensor src, bool non_blocking=False) -> Tensor(a!)
 - func: npu_stride_copy(Tensor self, int[] shape, int[] stride, Scalar storage_offset) -> Tensor
+  wrap_impl: npu_stride_copy
 - func: npu_stride_copy.out(Tensor self, int[] shape, int[] stride, Scalar storage_offset, *, Tensor(a!) out) -> Tensor(a!)
+  wrap_impl: npu_stride_copy_out
 - func: format_contiguous(Tensor self) -> Tensor
 - func: check_match(Tensor self) -> bool
 - func: check_memory_overlaps(Tensor[] inputs, Tensor[] outputs) -> ()
