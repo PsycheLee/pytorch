@@ -240,11 +240,11 @@ supported:
  - func: atan2_
    op_api: False
  - func: atanh
-   op_api: True
+   op_api: False
  - func: atanh.out
-   op_api: True
+   op_api: False
  - func: atanh_
-   op_api: True
+   op_api: False
  - func: avg_pool2d
    op_api: True
  - func: avg_pool2d.out
