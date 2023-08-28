@@ -202,11 +202,13 @@ public:
       AutogradContext *ctx, const at::Tensor &query, const at::Tensor &key,
       const at::Tensor &value, int64_t head_num, c10::string_view input_layout, const c10::optional<at::Tensor> &pse_opt,
       const c10::optional<at::Tensor> &padding_mask_opt, const c10::optional<at::Tensor> &atten_mask_opt,
-      double scale, double keep_prob, int64_t pre_tockens, int64_t next_tockens, bool gen_mask_parallel, bool sync)
+      double scale, double keep_prob, int64_t pre_tockens, int64_t next_tockens, bool gen_mask_parallel, bool sync,
+      const c10::optional<at::Tensor> dropout_mask_opt)
   {
     const at::Tensor &pse = pse_opt.value_or(at::Tensor());
     const at::Tensor &padding_mask = padding_mask_opt.value_or(at::Tensor());
     const at::Tensor &atten_mask = atten_mask_opt.value_or(at::Tensor());
+    const bool has_dropout_mask = dropout_mask_opt.has_value();
 
     TORCH_CHECK(query.dim() == 3, "The shapes of the input query should be 3-dimensional, but got ", query.dim(), "-dimensional");
     TORCH_CHECK(key.dim() == 3, "The shapes of the input key should be 3-dimensional, but got ", key.dim(), "-dimensional");
@@ -258,8 +260,13 @@ public:
     int64_t seed;
     int64_t offset;
     int64_t numels;
-    at::Tensor format_drop_mask = dropout_gen_mask(format_query, keep_prob, head_num, input_layout_str,
-        gen_mask_parallel, sync, seed, offset, numels);
+    at::Tensor format_drop_mask;
+    if (has_dropout_mask) {
+      format_drop_mask = dropout_mask_opt.value_or(at::Tensor());
+    } else {
+      format_drop_mask = dropout_gen_mask(format_query, keep_prob, head_num, input_layout_str,
+                                          gen_mask_parallel, sync, seed, offset, numels);
+    }
 
     at::Tensor softmax_max;
     at::Tensor softmax_sum;
@@ -285,8 +292,14 @@ public:
 
     at::AutoNonVariableTypeMode g;
 
-    ctx->save_for_backward({query, format_key, format_value, softmax_max, softmax_sum, softmax_out,
-                            format_pse, format_padding_mask, format_atten_mask, attention_score});
+    if (has_dropout_mask) {
+      ctx->save_for_backward({query, format_key, format_value, softmax_max,softmax_sum, softmax_out,
+                              format_pse, format_padding_mask, format_atten_mask, attention_score,
+                              format_drop_mask});
+    } else {
+      ctx->save_for_backward({query, format_key, format_value, softmax_max, softmax_sum, softmax_out,
+                              format_pse, format_padding_mask, format_atten_mask, attention_score});
+    }
 
     ctx->saved_data["scale"] = scale;
     ctx->saved_data["keep_prob"] = keep_prob;
@@ -300,6 +313,7 @@ public:
     ctx->saved_data["seed"] = seed;
     ctx->saved_data["offset"] = offset;
     ctx->saved_data["numels"] = numels;
+    ctx->saved_data["has_dropout_mask"] = has_dropout_mask;
 
     return {attention_score};
   }
@@ -318,6 +332,7 @@ public:
     auto seed = ctx->saved_data["seed"].toInt();
     auto offset = ctx->saved_data["offset"].toInt();
     auto numels = ctx->saved_data["numels"].toInt();
+    auto has_dropout_mask = ctx->saved_data["has_dropout_mask"].toBool();
     auto saved = ctx->get_saved_variables();
 
     auto query = saved[0];
@@ -334,7 +349,9 @@ public:
     int64_t length = (numels + 128 - 1) / 128 * 128 / 8;
     length += 32;
     at::Tensor drop_mask;
-    if (get_dropout_status(keep_prob) == DropOutStatus::DROPOUT_NORMAL) {
+    if (has_dropout_mask) {
+      drop_mask = saved[10];
+    } else if (get_dropout_status(keep_prob) == DropOutStatus::DROPOUT_NORMAL) {
       drop_mask = dropout_gen_mask_dispatch(query, at::Scalar(keep_prob), at::Scalar(seed), offset, numels, gen_mask_parallel, sync);
     } else if (get_dropout_status(keep_prob) == DropOutStatus::DROPOUT_ALL) {
       drop_mask = at::zeros(at::IntArrayRef{length}, query.options().dtype(at::kByte));
@@ -403,10 +420,11 @@ std::vector<at::Tensor> NPUNativeFunctions::npu_flash_attention(
     const at::Tensor &value, int64_t head_num, c10::string_view input_layout,
     const c10::optional<at::Tensor> &pse, const c10::optional<at::Tensor> &padding_mask,
     const c10::optional<at::Tensor> &atten_mask,
-    double scale, double keep_prob, int64_t pre_tockens, int64_t next_tockens, bool gen_mask_parallel, bool sync)
+    double scale, double keep_prob, int64_t pre_tockens, int64_t next_tockens, bool gen_mask_parallel, bool sync,
+    const c10::optional<at::Tensor> &dropout_mask)
 {
   return NPUFlashAttentionFunction::apply(query, key, value, head_num, input_layout, pse, padding_mask,
-      atten_mask, scale, keep_prob, pre_tockens, next_tockens, gen_mask_parallel, sync);
+      atten_mask, scale, keep_prob, pre_tockens, next_tockens, gen_mask_parallel, sync, dropout_mask);
 }
 } // namespace native
 } // namespace at_npu
