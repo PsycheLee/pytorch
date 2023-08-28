@@ -21,6 +21,7 @@ import re
 from collections import namedtuple, Counter, defaultdict
 from typing import List, Dict, Union, Sequence, Optional, Set, Callable
 import yaml
+import warnings
 
 from torchgen.code_template import CodeTemplate
 from torchgen.gen import (parse_tags_yaml, LineLoader, FileManager, parse_native_yaml,
@@ -93,10 +94,11 @@ def check_grouped_native_functions(
 
         forward_kernels = [f for f in forward_kernels if f is not None]
         backward_kernels = [f for f in backward_kernels if f is not None]
-        assert len(forward_kernels) == 0 or len(backward_kernels) == 0, \
-            f'Currently, all variants of an op must either be registered to a backend key, or to a backend\'s \
-autograd key. They cannot be mix and matched. If this is something you need, feel free to create an issue! \
-{forward_kernels[0].kernel} is listed under "supported", but {backward_kernels[0].kernel} is listed under "autograd".'
+        if len(forward_kernels) != 0 and len(backward_kernels) != 0:
+            warnings.warn(
+                'Currently, all variants of an op must either be registered to a backend key, or to a backend\'s'
+                'autograd key. They cannot be mix and matched. If this is something you need, feel free to create an issue!'
+                f'{forward_kernels[0].kernel} is listed under "supported", but {backward_kernels[0].kernel} is listed under "autograd".')
 
 
 _GLOBAL_PARSE_NATIVE_YAML_CACHE = {}
@@ -159,8 +161,19 @@ def parse_native_and_custom_yaml(path: str, tag_path: str, custom_path: str) -> 
 ParsedExternalYaml = namedtuple('ParsedExternalYaml', [
     'true_backend', 'backend_key', 'autograd_key', 'cpp_namespace', 'backend_indices'])
 
+# Native ops with dispatchkey CompositeImplicitAutograd but implemented as a kernel op in pta
+CompositeImplicitAutograd_except_list = [
+    'isclose',
+    'isfinite',
+    'true_divide.Scalar',
+    'true_divide.Tensor',
+    'true_divide.out',
+    'true_divide_.Scalar',
+    'true_divide_.Tensor',
+]
 
 def parse_backend_yaml(
+        native_yaml_path: str,
         backend_yaml_path: str,
         grouped_native_functions: Sequence[Union[NativeFunction, NativeFunctionsGroup]],
         backend_indices: Dict[DispatchKey, BackendIndex]
@@ -205,6 +218,18 @@ def parse_backend_yaml(
 
     supported = [op['func'].split("(")[0] if isinstance(op, Dict) else op for op in supported]
     supported_autograd = [op['func'].split("(")[0] if isinstance(op, Dict) else op for op in supported_autograd]
+
+    # Move the native ops with dispatchkey CompositeImplicitAutograd from supported into supported_autograd
+    with open(native_yaml_path, 'r') as f:
+        native_yaml_values = yaml.safe_load(f)
+    assert isinstance(native_yaml_values, list)
+    for op in native_yaml_values:
+        if 'structured_delegate' not in op and \
+                ('dispatch' not in op or 'CompositeImplicitAutograd' in op['dispatch']):
+            op_name = op['func'].split("(")[0]
+            if op_name in supported and op_name not in CompositeImplicitAutograd_except_list:
+                supported_autograd.append(op_name)
+                supported.remove(op_name)
 
     supported_tocpu = yaml_values.pop('tocpu', [])
     assert isinstance(supported_tocpu, list), f'expected "tocpu" to be a list, but got: {supported_tocpu}'
@@ -547,7 +572,7 @@ def run(to_cpu: str, source_yaml: str, output_dir: str, dry_run: bool,
     parse_opplugin_yaml(op_plugin_yaml_path)
     native_functions, backend_indices = parsed_yaml.native_functions, parsed_yaml.backend_indices
     grouped_native_functions = get_grouped_native_functions(native_functions)
-    parsed_backend_yaml = parse_backend_yaml(source_yaml, grouped_native_functions, backend_indices)
+    parsed_backend_yaml = parse_backend_yaml(native_yaml_path, source_yaml, grouped_native_functions, backend_indices)
     true_backend = parsed_backend_yaml.true_backend
     backend_key = parsed_backend_yaml.backend_key
     autograd_key = parsed_backend_yaml.autograd_key
