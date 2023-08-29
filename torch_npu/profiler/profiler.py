@@ -102,3 +102,6 @@ class profile:
     def _check_params(self):
         if self._use_cuda is not None:
             warn("This is npu environment, use_cuda is invalid")
+        if self._experimental_config.profiler_level() == Constant.LEVEL0 and \
+            self._experimental_config.aic_metrics() != Constant.AicMetricsNone:
+                print("Please use level1 or level2 if you want to collect aic metrics.")
