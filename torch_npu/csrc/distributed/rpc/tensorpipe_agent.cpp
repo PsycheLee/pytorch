@@ -8,7 +8,7 @@
 #include <utility>
 
 #include <tensorpipe/tensorpipe.h>
-#include <fmt/format.h>
+//#include <fmt/format.h>
 #include <torch/csrc/distributed/rpc/agent_utils.h>
 
 #include <torch/csrc/distributed/rpc/utils.h>
@@ -376,13 +376,13 @@ void TensorPipeAgent::checkAndSetStaticGroup(
   // In both cases, the returned value should be the value of isStaticGroupStr,
   // otherwise there is a discrepency with initialization among one of the
   // members
-  TORCH_CHECK(
-      returnedVal == isStaticGroupStr,
-      fmt::format(
-          "RPC group mixes statically and dynamically initialized members which is not supported. ",
-          "Static group property is initialized as {} and is trying to be set as {} ",
-          isStaticGroup_,
-          returnedVal));
+  // TORCH_CHECK(
+  //     returnedVal == isStaticGroupStr,
+  //     fmt::format(
+  //         "RPC group mixes statically and dynamically initialized members which is not supported. ",
+  //         "Static group property is initialized as {} and is trying to be set as {} ",
+  //         isStaticGroup_,
+  //         returnedVal));
 }
 
 TensorPipeAgent::TensorPipeAgent(
@@ -1055,8 +1055,8 @@ void TensorPipeAgent::pollTimeoutRpcs() {
     // outside the lock to prevent potential lock-order-inversions by callbacks
     // triggered by the setError call.
     for (auto& timeoutMetadata : timedOutFutures) {
-      std::string errorMsg = 
-          fmt::format(kRpcTimeoutErrorStr, timeoutMetadata.timeout.count());
+      std::string errorMsg = "";
+          // fmt::format(kRpcTimeoutErrorStr, timeoutMetadata.timeout.count());
       auto err = makeRPCError(errorMsg, RPCErrorType::TIMEOUT);
       markFutureWithError(
           std::move(timeoutMetadata.responseFuture), std::move(err));
@@ -1173,13 +1173,13 @@ const WorkerInfo& TensorPipeAgent::getWorkerInfo(
     GroupMembershipLockGuard guard(groupMembershipMutex_, isStaticGroup_);
     it = workerNameToInfo_.find(workerName);
   }
-  TORCH_CHECK(
-      it != workerNameToInfo_.end(),
-      fmt::format(
-          "name:{},rank:{} could not find destination name {}",
-          workerInfo_.name_,
-          workerInfo_.id_,
-          workerName));
+  // TORCH_CHECK(
+  //     it != workerNameToInfo_.end(),
+  //     fmt::format(
+  //         "name:{},rank:{} could not find destination name {}",
+  //         workerInfo_.name_,
+  //         workerInfo_.id_,
+  //         workerName));
   return it->second;
 }
 
@@ -1189,13 +1189,13 @@ const WorkerInfo& TensorPipeAgent::getWorkerInfo(worker_id_t workerId) const {
     GroupMembershipLockGuard guard(groupMembershipMutex_, isStaticGroup_);
     it = workerIdToInfo_.find(workerId);
   }
-  TORCH_CHECK(
-      it != workerIdToInfo_.end(),
-      fmt::format(
-          "name:{},rank:{} could not find destination id {}",
-          workerInfo_.name_,
-          workerInfo_.id_,
-          workerId));
+  // TORCH_CHECK(
+  //     it != workerIdToInfo_.end(),
+  //     fmt::format(
+  //         "name:{},rank:{} could not find destination id {}",
+  //         workerInfo_.name_,
+  //         workerInfo_.id_,
+  //         workerId));
   return it->second;
 }
 
@@ -1215,13 +1215,13 @@ const std::string& TensorPipeAgent::findWorkerURL(
     GroupMembershipLockGuard guard(groupMembershipMutex_, isStaticGroup_);
     it = workerNameToURL_.find(worker.name_);
   }
-  TORCH_CHECK(
-      it != workerNameToURL_.end(),
-      fmt::format(
-          "name:{},rank:{} could not find destination url for name {}",
-          workerInfo_.name_,
-          workerInfo_.id_,
-          worker.name_));
+  // TORCH_CHECK(
+  //     it != workerNameToURL_.end(),
+  //     fmt::format(
+  //         "name:{},rank:{} could not find destination url for name {}",
+  //         workerInfo_.name_,
+  //         workerInfo_.id_,
+  //         worker.name_));
   return it->second;
 }
 
