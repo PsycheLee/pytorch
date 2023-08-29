@@ -222,6 +222,7 @@ endif()
 add_library(${PLUGIN_NAME} SHARED ${CPP_SRCS})
 
 if (DEFINED BUILD_TORCHAIR)
+  message("-- Found sub_directory of torchair in ${TORCHNPU_THIRD_PARTY_ROOT}/torchair/torchair/")
   add_subdirectory(${TORCHNPU_THIRD_PARTY_ROOT}/torchair)
   add_dependencies(${PLUGIN_NAME} copy_torchair_pyfiles)
 endif()
