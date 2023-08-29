@@ -1366,8 +1366,10 @@ supported:
    op_api: True
  - func: softplus_backward.grad_input
    op_api: True
- - softshrink
- - softshrink.out
+ - func: softshrink
+   op_api: False
+ - func: softshrink.out
+   op_api: False
  - func: softshrink_backward
    op_api: True
  - func: softshrink_backward.grad_input
