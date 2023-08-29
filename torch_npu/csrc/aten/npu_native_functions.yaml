@@ -1230,6 +1230,12 @@ supported:
    op_api: True
  - func: round_
    op_api: True
+ - func: round.decimals
+   op_api: False
+ - func: round_.decimals
+   op_api: False
+ - func: round.decimals_out
+   op_api: False
  - func: rrelu_with_noise
    op_api: True
  - func: rrelu_with_noise.out
