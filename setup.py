@@ -149,9 +149,15 @@ def check_opplugin_codegen(base_dir):
 
 
 def check_torchair_valid(base_dir):
-    # build with submodule of torchair, if path of torchair is valid
-    torchair_path = os.path.join(base_dir, 'third_party/torchair/torchair')
-    return os.path.exists(torchair_path)
+    # if DISABLE_TORCHAIR button is False, then don't build submodule of torchair
+    # otherwise, if path of torchair is valid, build with submodule of torchair
+    if os.environ.get('DISABLE_INSTALL_TORCHAIR'):
+        print("*"*100)
+        print(os.environ.get('DISABLE_INSTALL_TORCHAIR'))
+        return False
+    else:
+        torchair_path = os.path.join(base_dir, 'third_party/torchair/torchair')
+        return os.path.exists(torchair_path)
 
 
 def CppExtension(name, sources, *args, **kwargs):
