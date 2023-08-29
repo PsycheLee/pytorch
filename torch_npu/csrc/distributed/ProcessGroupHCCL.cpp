@@ -44,6 +44,39 @@
 #include "torch_npu/csrc/aten/CustomFunctions.h"
 
 namespace c10d_npu {
+
+// z00601363 20230808
+constexpr const char* const kHCCLAbortedCommStoreKey = "HCCLABORTEDCOMM";
+
+// z00601363 20230826
+#ifdef ENABLE_HCCL_ERROR_CHECKING
+HcclResult hcclCommGetAsyncError(HcclComm comm, const HcclResult* hcclAsyncErr_) {
+  return HCCL_SUCCESS; // z00601363 20230825
+}
+
+std::string getHcclErrorDetailStr(
+    HcclResult error,
+    c10::optional<std::string> processGroupFailureReason) {
+  // Prioritize failure reason provided by PG HCCL first, as it can abort
+  // communicators when it encounters collective timeouts, etc.
+  if (processGroupFailureReason != c10::nullopt) {
+    return *processGroupFailureReason;
+  }
+  std::string interpret;
+  std::string err;
+
+  switch (error) {
+    case HCCL_REMOTE_ERROR:
+      interpret =
+          "HCCL_REMOTE_ERROR: A call failed possibly due to a network error or a remote process exiting prematurely.";
+      break;
+    default:
+      interpret = "Unknown HCCL error!";
+  }
+  return interpret + err;
+}
+#endif
+
 namespace {
 static constexpr uint32_t kOpWaitTimeoutOffset = 30U; // second
 static uint32_t kOpWaitTimeout = 1868U; // second
@@ -222,11 +255,20 @@ constexpr int64_t maxOpNumPerSyncPoint = 2;
 const int64_t ProcessGroupHCCL::kProcessGroupHCCLOpTimeoutMillis = 10 * 1000;
 thread_local uint64_t ProcessGroupHCCL::hcclActiveGroupCounter_ = 0;
 // const int64_t ProcessGroupHCCL::kProcessGroupHCCLOpTimeoutMillis = 10 * 1000;
+
+// z00601363 20230823
+#ifdef ENABLE_HCCL_ERROR_CHECKING
+constexpr int64_t kWaitForAbortCommStoreKey = 1000;
+const int64_t ProcessGroupHCCL::kWatchdogThreadSleepMillis = 10000;
+#endif
+
 ProcessGroupHCCL::WorkHCCL::WorkHCCL(const std::vector<at::Device>& devices)
     : devices_(devices), workStartTime_(std::chrono::steady_clock::now()) {
   // Creates the npu event wrappers
   // Note: The actual events are lazily created when first recorded to with
   // DEFAULT_FLAGS = npuEventDisableTiming.
+
+  // 还需要单独注册start/end events吗？ z00601363 20230828
   npuEvents_.resize(devices.size());
   hcclComms_.resize(devices.size());
 }
@@ -341,6 +383,278 @@ bool ProcessGroupHCCL::WorkHCCL::wait(std::chrono::milliseconds timeout) {
   return true;
 }
 
+// z00601363 20230805
+#ifdef ENABLE_HCCL_ERROR_CHECKING
+void ProcessGroupHCCL::hcclCommWatchdog() {
+  try {
+    std::cout<< "2 [Rank " << rank_ << "] HCCL watchdog thread started!"<< std::endl; // z00601363 20230831
+    LOG(INFO) << "[Rank " << rank_ << "] HCCL watchdog thread started!";
+    hcclCommWatchdogInternal();
+    std::cout<< "3[Rank " << rank_ << "] HCCL watchdog thread terminated normally"<< std::endl; // z00601363 20230831
+    LOG(INFO) << "[Rank " << rank_
+              << "] HCCL watchdog thread terminated normally";
+  } catch (std::exception& e) {
+    LOG(INFO) << "[Rank " << rank_
+              << "] HCCL watchdog thread terminated with exception: "
+              << e.what();
+  } catch (...) {
+    LOG(INFO) << "[Rank " << rank_
+              << "] HCCL watchdog thread terminated with unknown exception";
+  }
+}
+
+// Given a hcclUniqueId, convert it to a string representation that can be put
+// in the store.
+std::string buildHcclUniqueIdStr(const HcclRootInfo& hcclID) {
+  const uint8_t* bytes = reinterpret_cast<const uint8_t*>(&hcclID);
+  std::ostringstream oss;
+  for (const auto i : c10::irange(HCCL_ROOT_INFO_BYTES)) {
+    oss << std::hex << static_cast<int>(bytes[i]);
+  }
+  return oss.str();
+}
+
+std::string getHcclAbortedCommStoreKey(const std::string hcclIdStr) {
+  return std::string(kHCCLAbortedCommStoreKey) + ":" + hcclIdStr;
+}
+
+// z00601363 20230830
+
+std::exception_ptr ProcessGroupHCCL::rts_device_error_query(int32_t devId) {
+  rtDeviceStatus deviceStatus = c10d_npu::rtDeviceStatus::RT_DEVICE_STATUS_NORMAL;
+  HcclResult ret = rtDeviceStatusQuery(devId, deviceStatus);
+  if (deviceStatus != RT_DEVICE_STATUS_NORMAL) {
+    return std::make_exception_ptr(std::runtime_error(c10::str(
+        "rts error: ", deviceStatus)));
+  }
+  return nullptr;
+}
+
+
+HcclResult ProcessGroupHCCL::rtDeviceStatusQuery(int32_t devId, rtDeviceStatus& deviceStatus) {
+  deviceStatus = c10d_npu::rtDeviceStatus::RT_DEVICE_STATUS_NORMAL;
+  return HCCL_SUCCESS;
+}
+
+std::exception_ptr ProcessGroupHCCL::WorkHCCL::checkForHCCLErrors(
+    const std::vector<std::shared_ptr<HCCLComm>>& hcclComms) const {
+  return checkForHCCLErrorsInternal(hcclComms);
+}
+
+std::exception_ptr ProcessGroupHCCL::checkForHCCLErrors( // z00601363 20230824
+    const std::vector<std::shared_ptr<HCCLComm>>& hcclComms) {
+  std::cout<< "10 checkForHCCLErrors"<< std::endl; // z00601363 20230831
+  return checkForHCCLErrorsInternal(hcclComms);
+}
+
+std::exception_ptr ProcessGroupHCCL::checkForHCCLErrorsInternal(
+    const std::vector<std::shared_ptr<HCCLComm>>& hcclComms) {
+  std::cout<< "11 checkForHCCLErrorsInternal"<< std::endl; // z00601363 20230831
+  for (auto& hcclComm : hcclComms) {
+    // Prioritize commFailureReason over checkForHcclError() result if
+    // commFailureReason is set.
+    auto commFailureReason = hcclComm->getHcclCommFailureReason(); // 应该变成hccl上报的错误接口？？ z00601363
+    if (commFailureReason != c10::nullopt) {
+      return std::make_exception_ptr(std::runtime_error(c10::str(
+          "HCCL communicator encountered error set by ProcessGroupHCCL: ",
+          *commFailureReason)));
+    }
+    HcclResult hcclAsyncErr = hcclComm->checkForHcclError();
+    if (hcclAsyncErr != HCCL_SUCCESS) {
+      return std::make_exception_ptr(std::runtime_error(
+          "HCCL error: " + getHcclErrorDetailStr(hcclAsyncErr)));
+    }
+  }
+
+  return nullptr;
+}
+
+// Returns exception's what() given an exception_ptr instance.
+
+std::string getExceptionMsgFromExceptionPtr(
+    const std::exception_ptr& exceptionPtr) {
+  TORCH_CHECK(exceptionPtr != nullptr);
+  try {
+    std::rethrow_exception(exceptionPtr);
+  } catch (const std::exception& e) {
+    return e.what(); // what如何实现 z00601363
+  } catch (...) {
+    return "Unknown exception type";
+  }
+}
+
+// Get the list of devices from devicekey
+std::vector<at::Device> get_device_list_from_devicekey(const std::string& devicesKey) {
+  std::vector<at::Device> res;
+  std::stringstream ss(devicesKey);
+  std::string token;
+  while (std::getline(ss, token, ',')) {
+      res.push_back(at::Device(at_npu::key::NativeDeviceType, std::stoi(token)));
+  }
+  return res;
+}
+
+void ProcessGroupHCCL::hcclCommWatchdogInternal() {
+  std::cout<< "4 hcclCommWatchdogInternal"<< std::endl; // z00601363 20230831
+  while (!terminateProcessGroup_.load()) {
+    std::cout<< "5 !terminateProcessGroup_.load()"<< std::endl; // z00601363 20230831
+    std::unordered_set<std::string> abortedCommIds;
+    std::unordered_set<std::string> allCommIds;
+#if 1
+    if (devHCCLCommMap_.begin() == devHCCLCommMap_.end()) {
+      std::cout<< "devHCCLCommMap_ is null" << std::endl; // z00601363 20230831
+    }
+    for (auto it = devHCCLCommMap_.begin(); it != devHCCLCommMap_.end(); ++it) {
+        std::cout << "Key: " << it->first << std::endl;
+        std::cout << "Value: ";
+        for (auto comm : it->second) {
+            std::cout << comm.get() << " ";
+        }
+        std::cout << std::endl;
+    }
+#endif
+
+    {
+      // Loop through the cache of communicators for HCCL errors.
+      std::lock_guard<std::mutex> lock(mutex_);
+	  std::cout<< "std::lock_guard<std::mutex> lock(mutex_)" << std::endl; // z00601363 20230831
+
+      for (auto& it : devHCCLCommMap_) {
+        std::cout<< "8 it.first[%s]" << it.first << std::endl; // z00601363 20230831
+        auto& hcclComms = it.second;
+
+        for (const auto& hcclComm : hcclComms) { // 取数组元素 z00601363 20230901
+          std::cout<< "6 !terminateProcessGroup_.load()"<< std::endl; // z00601363 20230831
+          allCommIds.emplace(buildHcclUniqueIdStr(hcclComm->getHcclId())); //  z00601363
+        }
+        // get hccl error of specific hcclcomms
+        std::exception_ptr hcclErrorException = checkForHCCLErrors(hcclComms);
+
+        // 查询rts流错误？？ z00601363 20230830
+        std::exception_ptr rt_device_status = nullptr;
+#if 1
+        if (!hcclErrorException) {
+          std::vector<at::Device> devicelist = get_device_list_from_devicekey(it.first);
+          for (const auto& device : devicelist) {
+            rt_device_status = rts_device_error_query(device.index());
+            if (rt_device_status) break;
+          }
+        }
+#endif
+
+        // deal with hcclErrorException
+        if (hcclErrorException || rt_device_status) { // z00601363 20230830
+          std::exception_ptr error_flag = (hcclErrorException) ? (hcclErrorException) : (rt_device_status);
+            auto exceptionMsg =
+                getExceptionMsgFromExceptionPtr(error_flag);            
+          LOG(INFO)
+              << "[Rank " << rank_
+              << "] Received HCCL errors for communicators in the cache: \n"
+              << "HCCL error: \n"
+              << exceptionMsg;
+
+          if (blockingWait_ || asyncErrorHandling_ != NoHandling) {
+            LOG(INFO) << "[Rank " << rank_
+                      << "] Aborting communicators that received errors";
+            // We abort HCCL communicators that have received errors from this
+            // thread, and exceptions are set on the corresponding work objects.
+            // The workCleanupThread will then loop through the unfinished
+            // collectives and throw exceptions if an exception has been set on
+            // any of the work objects from this thread.
+            for (const auto& hcclComm : hcclComms) {
+              hcclComm->destropyHcclComm(); // z00601363 20230808 destroy输入无错误原因
+              abortedCommIds.emplace(
+                  buildHcclUniqueIdStr(hcclComm->getHcclId()));
+            }
+          }
+        }
+      }
+    }
+
+// z00601363 20230808
+// 待超时适配
+#if 0 
+    if (asyncErrorHandling_ != NoHandling) {
+      abortTimedOutCollectives(abortedCommIds);
+    }
+#endif
+
+// 通信域终止信息 z00601363 20230808
+    if (blockingWait_) {
+      std::cout<< "blockingWait_ deal " << std::endl; // z00601363 20230831
+      // When we abort a communicator on one rank, it is likely that might cause
+      // other ranks to hang indefinitely. As a result, whenever we abort a
+      // communicator, we write its ID to the store. The watchdog on other ranks
+      // then monitor the store, find an aborted communicator ID and abort their
+      // respective communicator as well.
+
+      // Record the aborted communicators locally and in the store.
+      for (const auto& abortedCommId : abortedCommIds) {
+        abortedComms_.emplace(abortedCommId);
+        const auto& storeKey = getHcclAbortedCommStoreKey(abortedCommId);
+        auto rankStr = std::to_string(rank_);
+        store_->set(storeKey, rankStr);
+        LOG(INFO) << "[Rank " << rank_
+                  << "] Watchdog wrote aborted communicator id to store: "
+                  << storeKey;
+      }
+
+      // Check for any communicators in the store and abort them if needed.
+      for (const auto& commId : allCommIds) {
+        if (abortedComms_.find(commId) == abortedComms_.end()) {
+          // Check if we need to abort them if not already aborted (shouldn't
+          // wait more than the watchdog sleep time.).
+          const auto& storeKey = getHcclAbortedCommStoreKey(commId);
+          try {
+            store_->wait(
+                {storeKey},
+                std::chrono::milliseconds(kWaitForAbortCommStoreKey));
+            auto val = store_->get(storeKey);
+            std::string rank(reinterpret_cast<char*>(val.data()), val.size());
+            std::stringstream ss;
+            ss << "[Rank " << rank_ << "] Found key in store: " << storeKey
+               << ", from rank: " << rank
+               << ". This means that rank has aborted its HCCL communicators previously and is not in a healthy state."
+               << ". Aborting appropriate communicators";
+            std::string abortReason = ss.str();
+            LOG(WARNING) << abortReason;
+
+            // Now abort the appropriate communicators.
+            std::lock_guard<std::mutex> lock(mutex_);
+            auto it = hcclIdToCommMap_.find(commId);
+            TORCH_INTERNAL_ASSERT(it != hcclIdToCommMap_.end());
+            for (const auto& hcclComm : it->second) {
+              // The reason we are aborting is because some other ranks have
+              // aborted their communicators originally, so propagate that
+              // reason.
+              hcclComm->destropyHcclComm(); // z00601363 20230825
+            }
+            abortedComms_.emplace(commId);
+            LOG(INFO) << "[Rank " << rank_
+                      << "] Aborted communicators for key in store: "
+                      << storeKey;
+          } catch (std::exception& e) {
+            VLOG(1) << "Did not find key in store: " << storeKey
+                    << ", error: " << e.what();
+          }
+        }
+      }
+    }
+    std::cout<< "lock(watchdogCVMutex_) start" << std::endl; // z00601363 20230902
+    std::unique_lock<std::mutex> lock(watchdogCVMutex_);
+    std::cout<< "lock(watchdogCVMutex_) end" << std::endl; // z00601363 20230902
+    std::cout<< "watchdogCV_.wait_for start and kWatchdogThreadSleepMillis: " << kWatchdogThreadSleepMillis << std::endl; // z00601363 20230902
+    std::cout<< "watchdogCV_.wait_for start and terminateProcessGroup_.load(): " << terminateProcessGroup_.load() << std::endl; // z00601363 20230902
+    watchdogCV_.wait_for(
+        lock,
+        std::chrono::milliseconds(kWatchdogThreadSleepMillis),
+        [&]() -> bool { return terminateProcessGroup_.load(); });
+    std::cout<< "watchdogCV_.wait_for "<< std::endl; // z00601363 20230901
+  }
+  std::cout<< "WHILE DONE"<< std::endl; // z00601363 20230901
+}
+#endif
+
 ProcessGroupHCCL::ProcessGroupHCCL(
     const c10::intrusive_ptr<c10d::Store>& store,
     int rank,
@@ -351,7 +665,8 @@ ProcessGroupHCCL::ProcessGroupHCCL(
       options_(options),
       hcclCommCounter_(0),
       opTimeout_(options->opTimeout),
-      terminateWatchdog_(false) {
+      terminateWatchdog_(false),
+      terminateProcessGroup_(false) { // z00601363 20230831
   uint32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
   // When no env, the default value is 0
   if (hccl_exec_timeout > 0) {
@@ -382,6 +697,20 @@ ProcessGroupHCCL::ProcessGroupHCCL(
         "Invalid value for environment variable: " +
         std::string(HCCL_BLOCKING_WAIT));
   }
+
+// z00601363
+#ifdef ENABLE_HCCL_ERROR_CHECKING
+  watchdogCV_.notify_one();
+    std::cout<< "1 hcclCommWatchdogThread_"<< std::endl; // z00601363 20230831
+  hcclCommWatchdogThread_ =
+      std::thread(&ProcessGroupHCCL::hcclCommWatchdog, this);
+#endif
+
+#if 0
+  if (asyncErrorHandling_ != NoHandling) {
+    workCleanupThread_ = std::thread(&ProcessGroupHCCL::workCleanupLoop, this);
+  }
+#endif
 }
 
 void ProcessGroupHCCL::setSequenceNumberForGroup() {}
@@ -391,9 +720,26 @@ uint64_t ProcessGroupHCCL::getSequenceNumberForGroup() {
 }
 
 ProcessGroupHCCL::~ProcessGroupHCCL() {
+// z00601363 20230830
+#ifdef ENABLE_HCCL_ERROR_CHECKING
+  std::cout<< "1 ~ProcessGroupHCCL START"<< std::endl; // z00601363 20230901  
+  terminateProcessGroup_.store(true);
+  watchdogCV_.notify_one();
+  std::cout<< "2 hcclCommWatchdogThread_.join() START"<< std::endl; // z00601363 20230901
+  hcclCommWatchdogThread_.join();
+  std::cout<< "3 hcclCommWatchdogThread_.join() DONE"<< std::endl; // z00601363 20230901
+#endif
+
+#if 0
+  if (asyncErrorHandling_ != NoHandling) {
+    workMetaListCV_.notify_one();
+    workCleanupThread_.join();
+  }
+#endif
   {
     // Destropy all HCCL Communicators on Process Group Destruction
     std::lock_guard<std::mutex> lock(mutex_);
+    std::cout<< "devHCCLCommMap_ size[%d]"<< devHCCLCommMap_.size() << std::endl; // z00601363 20230901
     for (auto& it : devHCCLCommMap_) {
       auto& hcclComms = it.second;
 
@@ -450,6 +796,7 @@ void ProcessGroupHCCL::broadcastMasterID(HcclRootInfo* hcclID) {
 std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
     const std::string& devicesKey,
     const std::vector<at::Device>& devices) {
+  std::cout<< "ProcessGroupHCCL::getHCCLComm start"<< std::endl; // z00601363 20230901
   // Sanity check
   if (devicesKey.empty()) {
     throw std::runtime_error(
@@ -489,6 +836,7 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
 
     npuGuard.set_index(devices[i].index());
     hcclComms[i] = HCCLComm::create(numRanks, rank, hcclID);
+    std::cout<< "HCCLComm::create[%d]"<< i << std::endl; // z00601363 20230901
 
     // Creates the HCCL streams
     streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
@@ -520,8 +868,20 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
   // Hold the lock before modifying the cache.
   std::lock_guard<std::mutex> lock(devHCCLCommMapLock_);
 
-  // Move the NCCL resource to cache
+  // Move the HCCL resource to cache
+  std::cout<< "devHCCLCommMap_.emplace"<< std::endl; // z00601363 20230901
   devHCCLCommMap_.emplace(devicesKey, std::move(hcclComms));
+  std::cout<< "devHCCLCommMap_ size[%d]"<< devHCCLCommMap_.size() << std::endl; // z00601363 20230901
+#if 1 // z00601363 20230901
+    for (auto it = devHCCLCommMap_.begin(); it != devHCCLCommMap_.end(); ++it) {
+        std::cout << "Key: " << it->first << std::endl;
+        std::cout << "Value: ";
+        for (auto comm : it->second) {
+            std::cout << comm.get() << " ";
+        }
+        std::cout << std::endl;
+    }
+#endif
   return devHCCLCommMap_[devicesKey];
 }
 
@@ -623,7 +983,7 @@ c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL> ProcessGroupHCCL::initWork(
     throw std::runtime_error(
         "ProcessGroupHCCL support one device per process only");
   }
-  return c10::make_intrusive<ProcessGroupHCCL::WorkHCCL>(devices);
+  return c10::make_intrusive<ProcessGroupHCCL::WorkHCCL>(devices); // 需要增加入参吗？ z00601363 20230828
 }
 
 ProcessGroupHCCL::Options::Options(bool is_high_priority_stream)
@@ -643,6 +1003,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
   
   const auto devices = getDeviceList(inputs);
   const auto key = getKeyFromDevices(devices);
+  std::cout<< "ProcessGroupHCCL::collective key[%s]"<< key << std::endl; // z00601363 20230901
   auto& hcclComms = getHCCLComm(key, devices);
   // Used many times below, so we stash the unordered_map lookup
   auto& hcclStreams = hcclStreams_[key];
@@ -650,6 +1011,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
   syncStreams(devices, hcclEvents_[key], hcclStreams);
   // Work itself will create the events on all NPUs of tensors
   auto work = initWork(devices);
+
+ // startevent z00601363 20230830
 
   c10_npu::OptionalNPUGuard npuGuard;
   pre(hcclStreams, work);
@@ -681,6 +1044,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
       // insert sync point fluxLimit(key, i)
       c10_npu::NPUStream& hcclStream = hcclStreams[i];
       hcclUs startut = TIME_NOW();
+      std::cout<< "HCCL_CHECK_ERROR ProcessGroupHCCL::collective"<< std::endl; // z00601363 20230901
       HCCL_CHECK_ERROR(
           fn(inputs[i], outputs[i], hcclComms[i]->getHcclComm(), hcclStream));
       if (c10_npu::option::OptionsManager::IsMultiStreamMemoryReuse()) {

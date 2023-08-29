@@ -35,6 +35,17 @@ namespace c10d_npu {
 constexpr const char* HCCL_BLOCKING_WAIT = "HCCL_BLOCKING_WAIT";
 constexpr const char* HCCL_BACKEND_NAME = "hccl";
 
+enum ErrorHandlingMode { NoHandling = 0, TearDown = 1, CleanUpOnly = 2}; // z00601363 20230823
+/**
+ * @ingroup dvrt_base
+ * @brief device status.
+ */
+typedef enum tagRtDeviceStatus {
+    RT_DEVICE_STATUS_NORMAL = 0,
+    RT_DEVICE_STATUS_ABNORMA,
+    RT_DEVICE_STATUS_END
+} rtDeviceStatus; // z00601363 20230830
+
 // ProcessGroupHCCL implements HCCL bindings for c10d.
 //
 // All functions of the class are expected to be called in the same order
@@ -136,11 +147,14 @@ public:
     // Record the collective sequential number.
     uint64_t seq_;
 
-    // Temporarily not implemented
-    // virtual std::exception_ptr checkForHCCLErrors(const
-    // std::vector<std::shared_ptr<HCCLComm>>& hcclComms) const;
+// z00601363 20230805
+#ifdef ENABLE_HCCL_ERROR_CHECKING
+    virtual std::exception_ptr checkForHCCLErrors(const
+    std::vector<std::shared_ptr<HCCLComm>>& hcclComms) const;
+#endif
 
   private:
+
     // Checks for HCCL errors and sets an appropriate exception_ptr.
     void checkAndSetException();
 
@@ -312,6 +326,15 @@ public:
   uint64_t getSequenceNumberForGroup() override;
 
 protected:
+
+  // Wrapper method which can be overridden for tests.
+  virtual std::exception_ptr checkForHCCLErrors(
+      const std::vector<std::shared_ptr<HCCLComm>>& hcclComms); // z00601363 20230824
+
+  std::exception_ptr rts_device_error_query(int32_t devId);// z00601363 20230830
+
+  HcclResult rtDeviceStatusQuery(int32_t devId, rtDeviceStatus& deviceStatus); // z00601363 20230830
+
   // Helper that broadcasts HCCL Master ID to all ranks through the store
   void broadcastMasterID(HcclRootInfo* hcclID);
 
@@ -372,6 +395,22 @@ protected:
 
   // Whether or not we should terminate the watchdog thread.
   std::atomic<bool> terminateWatchdog_;
+
+// z00601363 20230823
+#ifdef ENABLE_HCCL_ERROR_CHECKING
+  // Whether or not we should terminate the watchdog and workCleanup threads.
+  std::atomic<bool> terminateProcessGroup_;
+
+  std::unordered_set<std::string> abortedComms_;
+
+  // Map from ncclUniqueId to appropriate communicator.
+  std::unordered_map<std::string, std::vector<std::shared_ptr<HCCLComm>>>
+      hcclIdToCommMap_;
+
+  // Whether or not the workCleanupThread is used to perform async error
+  // handling.
+  ErrorHandlingMode asyncErrorHandling_ = NoHandling;
+#endif
 
   // Condition variable to control how long the  watchdog thread waits.
   std::condition_variable watchdogCV_;
@@ -450,6 +489,17 @@ private:
       Fn fn,
       PreProcess pre,
       PostProcess post);
+
+#ifdef ENABLE_HCCL_ERROR_CHECKING
+
+    static std::exception_ptr checkForHCCLErrorsInternal(
+        const std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
+
+    // z00601363 20230823
+    void hcclCommWatchdog();
+
+    void hcclCommWatchdogInternal();
+#endif
 
 };
 } // namespace c10d_npu

@@ -36,7 +36,37 @@
     }                                                               \
   } while (0)
 
+#define ENABLE_HCCL_ERROR_CHECKING  // z00601363 20230822
+
+// z00601363 20230808
+// 待确认适配：hcclGetErrorWithVersion 、 TORCH_CHECK_WITH
+// Macro to throw on a non-successful HCCL return value.
+#define C10D_HCCL_CHECK(cmd, failureReason)                                                  \
+  do {                                                                        \
+    HcclResult result = cmd;                                                \
+    if (result != HCCL_SUCCESS) {                                              \
+      std::string err = "HCCL error in: " + std::string(__FILE__) + ":" +     \
+          std::to_string(__LINE__) + ", " +                                   \
+          "\n" + getHcclErrorDetailStr(result, failureReason);                \
+      TORCH_CHECK_WITH(DistBackendError, false, err);                         \
+    }                                                                         \
+  } while (0)
+
 namespace c10d_npu {
+
+// z00601363 20230808 需适配
+// Provides additional detail into HCCL error codes based on when these are
+// thrown in the HCCL codebase.
+// z00601363 20230805
+#ifdef ENABLE_HCCL_ERROR_CHECKING
+std::string getHcclErrorDetailStr(
+    HcclResult error,
+    c10::optional<std::string> processGroupFailureReason = c10::nullopt);
+
+HcclResult hcclCommGetAsyncError(HcclComm comm, const HcclResult* hcclAsyncErr_); // z00601363 20230825
+ 
+
+#endif
 
 // RAII wrapper for HCCL communicator
 class HCCLComm {
@@ -59,6 +89,12 @@ public:
     c10_npu::NpuSysCtrl::GetInstance().RegisterReleaseFn([=]() ->void {
           comm->destropyHcclComm();
         }, c10_npu::ReleasePriority::PriorityMiddle);
+
+#ifdef ENABLE_HCCL_ERROR_CHECKING
+    // z00601363 20230823
+    std::cout<< "<HCCLComm> create hcclId_"<< rootInfo.internal << std::endl; // z00601363 20230901
+    comm->hcclId_ = rootInfo;
+#endif
     return comm;
   }
 
@@ -89,8 +125,48 @@ public:
     }
   }
 
+// z00601363 20230805
+#ifdef ENABLE_HCCL_ERROR_CHECKING
+  HcclRootInfo getHcclId() {
+    return hcclId_;
+  }
+
+  c10::optional<std::string> getHcclCommFailureReason() const {
+    std::unique_lock<std::mutex> lock(mutex_);
+    return commFailureReason_; // HCCL提供 z00601363 20230808
+  }
+
+  HcclResult checkForHcclError() {
+    std::unique_lock<std::mutex> lock(mutex_);
+#ifdef ENABLE_HCCL_ERROR_CHECKING
+    if (hcclAsyncErr_ != HCCL_SUCCESS) {
+      return hcclAsyncErr_;
+    }
+    C10D_HCCL_CHECK(hcclCommGetAsyncError(hcclComm_, &hcclAsyncErr_), commFailureReason_);
+    // z00601363 20230808
+    // C10D_HCCL_CHECK是否需要适配
+    // hcclCommGetAsyncError 是否由hccl提供？？
+    return hcclAsyncErr_;
+#else
+    // Always return success, if error checks are disabled.
+    return HCCL_SUCCESS;
+#endif
+  }
+
+#endif
+
 protected:
   HcclComm hcclComm_;
   mutable std::mutex mutex_;
+
+// z00601363 20230823
+#ifdef ENABLE_HCCL_ERROR_CHECKING
+  HcclRootInfo hcclId_;
+
+  c10::optional<std::string> commFailureReason_;
+
+  HcclResult hcclAsyncErr_;
+#endif
+
 };
 } // namespace c10d_npu
