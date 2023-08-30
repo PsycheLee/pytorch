@@ -52,8 +52,7 @@ PyObject *rpc_npu_init(PyObject *_unused, PyObject *noargs)
     auto module = py::handle(m).cast<py::module>();
 
     // Base class: torch.distributed.rpc.RpcBackendOptions.
-    py::class_<TensorPipeRpcBackendOptions>(
-        module, "_TensorPipeRpcBackendOptionsBase", RpcBackendOptions)
+    py::class_<TensorPipeRpcBackendOptions>(module, "_TensorPipeRpcBackendOptionsBase", RpcBackendOptions)
         .def(py::init<int,
                  c10::optional<std::vector<std::string>>,
                  c10::optional<std::vector<std::string>>,
@@ -100,7 +99,7 @@ PyObject *rpc_npu_init(PyObject *_unused, PyObject *noargs)
                                                         std::move(reverseDeviceMaps),
                                                         std::move(devices),
                                                         std::make_unique<RequestCallbackImpl>()),
-                c10::impl::destroy_without_gil<TensorPipeAgent>);
+                torch::impl::destroy_without_gil<TensorPipeAgent>);
         }),
             py::arg("store"),
             py::arg("name"),
