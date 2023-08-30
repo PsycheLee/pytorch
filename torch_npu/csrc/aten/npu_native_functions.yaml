@@ -1704,19 +1704,23 @@ supported:
    op_api: True
  - func: silu_backward
    op_api: True
+ - func: elu.out
+   op_api: False
+ - func: elu
+   op_api: False
+ - func: elu_
+   op_api: False
+ - func: elu_backward.grad_input
+   op_api: False
+ - func: elu_backward
+   op_api: False
+ - celu
+ - celu_
 
 autograd:
   - func: matmul
     op_api: False
   - func: matmul.out
-    op_api: False
-  - celu
-  - celu_
-  - func: elu.out
-    op_api: False
-  - func: elu
-    op_api: False
-  - func: elu_
     op_api: False
   - func: binary_cross_entropy_with_logits_backward
     op_api: True

@@ -65,6 +65,7 @@ functional:
   - relu6
   - elu
   - elu_
+  - elu_backward
   - selu
   - selu_
   - celu
