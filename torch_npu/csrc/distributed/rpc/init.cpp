@@ -23,9 +23,13 @@ namespace distributed {
 namespace rpc {
 
 constexpr std::chrono::milliseconds kDeleteAllUsersTimeout(100000);
-using torch::distributed::rpc::kDefaultNumWorkerThreads;
+
+using torch::distributed::rpc::RpcBackendOptions;
+using torch::distributed::rpc::rpcAgent;
+using torch::distributed::rpc::DeviceMap;
 using torch::distributed::rpc::kDefaultRpcTimeoutSeconds;
 using torch::distributed::rpc::kDefaultInitMethod;
+using torch::distributed::rpc::RequestCallbackImpl;
 
 template <typename T>
 using shared_ptr_class_ = py::class_<T, std::shared_ptr<T>>;
@@ -49,20 +53,20 @@ PyObject *rpc_npu_init(PyObject *_unused, PyObject *noargs)
 
     // Base class: torch.distributed.rpc.RpcBackendOptions.
     py::class_<TensorPipeRpcBackendOptions>(
-        module, "_TensorPipeRpcBackendOptionsBase", torch::distributed::rpc::RpcBackendOptions)
+        module, "_TensorPipeRpcBackendOptionsBase", RpcBackendOptions)
         .def(py::init<int,
                  c10::optional<std::vector<std::string>>,
                  c10::optional<std::vector<std::string>>,
                  float,
                  std::string,
-                 std::unordered_map<std::string, torch::distributed::rpc::DeviceMap>,
+                 std::unordered_map<std::string, DeviceMap>,
                  std::vector<c10::Device>>(),
             py::arg("num_worker_threads") = kDefaultNumWorkerThreads,
             py::arg("_transports") = c10::optional<std::vector<std::string>>(),
             py::arg("_channels") = c10::optional<std::vector<std::string>>(),
             py::arg("rpc_timeout") = kDefaultRpcTimeoutSeconds,
             py::arg("init_method") = kDefaultInitMethod,
-            py::arg("device_maps") = std::unordered_map<std::string, torch::distributed::rpc::DeviceMap>(),
+            py::arg("device_maps") = std::unordered_map<std::string, DeviceMap>(),
             py::arg("devices") = std::vector<c10::Device>())
         .def_readwrite("num_worker_threads",
             &TensorPipeRpcBackendOptions::numWorkerThreads,
