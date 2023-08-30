@@ -412,7 +412,8 @@ supported:
    op_api: True
  - func: conv_tbc_backward
    op_api: True
- - conv_transpose2d.input
+ - func: conv_transpose2d.input
+   op_api: True
  - conv_transpose3d.input
  - func: convolution_backward
    op_api: True

@@ -112,5 +112,71 @@ at::Tensor NPUNativeOpApiFunctions::_convolution(const at::Tensor &input, const 
   }
   return output;
 }
+
+at::Tensor NPUNativeOpApiFunctions::conv_transpose2d(
+    const at::Tensor& input,
+    const at::Tensor& weight,
+    const c10::optional<at::Tensor>& bias,
+    at::IntArrayRef stride,
+    at::IntArrayRef padding,
+    at::IntArrayRef output_padding,
+    int64_t groups,
+    at::IntArrayRef dilation) {
+
+  bool transposed = true;
+  DO_COMPATIBILITY(aclnnConvolution, NPUNativeFunctions::convolution(input, weight, bias, stride, padding, dilation,
+                                                                     transposed, output_padding, groups));
+
+  int64_t k = weight.ndimension();
+  int64_t inputK = input.ndimension();
+  int64_t dim = k - 2; // Subtract nonspatial dimensions: 2
+  bool unBatch = false;
+
+  // Groups > 1 and 3D scenes are currently not supported (binary operator problem), and path 3 implementation is
+  // temporarily called
+  // CheckForbidInternalFormat = False: turn on private format；CheckJitDisable = False: turn on JitCompile
+  if (dim == 3 || (!at_npu::native::env::CheckForbidInternalFormat() || !at_npu::native::env::CheckJitDisable())) {
+    return at_npu::native::NPUNativeFunctions::_convolution(input, weight, bias, stride, padding, dilation, transposed,
+                                                            output_padding, groups, false, false, false, false);
+  }
+  // Conv1D: 1, Conv2D: 2
+  if (dim != 1 && dim != 2) {
+    return at::Tensor();
+  }
+
+  c10::SmallVector<int64_t, N> stride_expand = expand_dim(stride, "stride", dim);
+  stride = at::IntArrayRef(stride_expand);
+
+  c10::SmallVector<int64_t, N> padding_expand = expand_dim(padding, "padding", dim);
+  padding = at::IntArrayRef(padding_expand);
+
+  c10::SmallVector<int64_t, N> dilation_expand = expand_dim(dilation, "dilation", dim);
+  dilation = at::IntArrayRef(dilation_expand);
+
+  c10::SmallVector<int64_t, N> output_padding_expend = expand_dim(output_padding, "output_padding", dim);
+  output_padding = at::IntArrayRef(output_padding_expend);
+
+  c10::SmallVector<int64_t, SIZE> out_size;
+
+  out_size = conv_npu_output_size(input, weight, bias, padding, output_padding, stride, dilation, groups, transposed);
+
+  auto promotedDtype = promote_dtype(input, weight);
+  auto output = OpPreparation::ApplyTensorWithoutFormat(out_size, input.options().dtype(promotedDtype));
+  int8_t cube_math_type = CalcuOpUtil::GetCubeMathType(native::env::IsAllowConvHF32());
+  EXEC_NPU_CMD(aclnnConvolution, input, weight, bias, stride, padding, dilation, transposed, output_padding, groups,
+               output, cube_math_type);
+
+  // input dim = 3 while conv2D: 2
+  if (dim == 2 && inputK == 3) {
+    c10::SmallVector<int64_t, SIZE> squeeze_size = {output.size(1), output.size(2), output.size(3)};
+    output.resize_(squeeze_size);
+
+    c10::SmallVector<int64_t, SIZE> squeeze_size_input = {input.size(1), input.size(2), input.size(3)};
+    input.resize_(squeeze_size_input);
+  }
+  return output;
+}
+
+
 }  // namespace native
 }  // namespace at_npu
