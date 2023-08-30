@@ -25,7 +25,7 @@ namespace rpc {
 constexpr std::chrono::milliseconds kDeleteAllUsersTimeout(100000);
 
 using torch::distributed::rpc::RpcBackendOptions;
-using torch::distributed::rpc::rpcAgent;
+using torch::distributed::rpc::RpcAgent;
 using torch::distributed::rpc::DeviceMap;
 using torch::distributed::rpc::kDefaultRpcTimeoutSeconds;
 using torch::distributed::rpc::kDefaultInitMethod;
@@ -81,7 +81,7 @@ PyObject *rpc_npu_init(PyObject *_unused, PyObject *noargs)
 
     module.attr("_DEFAULT_NUM_WORKER_THREADS") = py::cast(kDefaultNumWorkerThreads);
 
-    shared_ptr_class_<TensorPipeAgent>(module, "TensorPipeAgent", rpcAgent)
+    shared_ptr_class_<TensorPipeAgent>(module, "TensorPipeAgent", RpcAgent)
         .def(py::init([](const c10::intrusive_ptr<::c10d::Store> &store,
                           std::string selfName,
                           worker_id_t selfId,
@@ -100,7 +100,7 @@ PyObject *rpc_npu_init(PyObject *_unused, PyObject *noargs)
                                                         std::move(reverseDeviceMaps),
                                                         std::move(devices),
                                                         std::make_unique<RequestCallbackImpl>()),
-                impl::destroy_without_gil<TensorPipeAgent>);
+                c10::impl::destroy_without_gil<TensorPipeAgent>);
         }),
             py::arg("store"),
             py::arg("name"),
