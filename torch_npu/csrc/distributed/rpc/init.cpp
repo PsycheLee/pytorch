@@ -24,6 +24,9 @@ namespace distributed {
 namespace rpc {
 
 constexpr std::chrono::milliseconds kDeleteAllUsersTimeout(100000);
+using torch::distributed::rpc::kDefaultNumWorkerThreads;
+using torch::distributed::rpc::kDefaultRpcTimeoutSeconds;
+using torch::distributed::rpc::kDefaultInitMethod;
 
 template <typename T>
 using shared_ptr_class_ = py::class_<T, std::shared_ptr<T>>;
@@ -47,17 +50,17 @@ PyObject *rpc_npu_init(PyObject *_unused, PyObject *noargs)
 
     // Base class: torch.distributed.rpc.RpcBackendOptions.
     py::class_<TensorPipeRpcBackendOptions>(
-        module, "_TensorPipeRpcBackendOptionsBase", torch::distributed::rpc::rpcBackendOptions)
+        module, "_TensorPipeRpcBackendOptionsBase", torch::distributed::rpc::RpcBackendOptions)
         .def(py::init<int,
-                 optional<std::vector<std::string>>,
-                 optional<std::vector<std::string>>,
+                 c10::optional<std::vector<std::string>>,
+                 c10::optional<std::vector<std::string>>,
                  float,
                  std::string,
                  std::unordered_map<std::string, torch::distributed::rpc::DeviceMap>,
                  std::vector<c10::Device>>(),
             py::arg("num_worker_threads") = kDefaultNumWorkerThreads,
-            py::arg("_transports") = optional<std::vector<std::string>>(),
-            py::arg("_channels") = optional<std::vector<std::string>>(),
+            py::arg("_transports") = c10::optional<std::vector<std::string>>(),
+            py::arg("_channels") = c10::optional<std::vector<std::string>>(),
             py::arg("rpc_timeout") = kDefaultRpcTimeoutSeconds,
             py::arg("init_method") = kDefaultInitMethod,
             py::arg("device_maps") = std::unordered_map<std::string, torch::distributed::rpc::DeviceMap>(),
@@ -79,7 +82,7 @@ PyObject *rpc_npu_init(PyObject *_unused, PyObject *noargs)
         .def(py::init([](const c10::intrusive_ptr<::c10d::Store> &store,
                           std::string selfName,
                           worker_id_t selfId,
-                          optional<int>
+                          c10::optional<int>
                               worldSize,
                           TensorPipeRpcBackendOptions opts,
                           std::unordered_map<std::string, DeviceMap>
