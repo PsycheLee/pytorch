@@ -39,17 +39,13 @@ std::tuple<c10::SmallVector<int64_t, N>, c10::SmallVector<int64_t, N>> qr_infer_
   return std::tie(Qsize, Rsize);
 }
 
-static inline void qr_check(const at::Tensor& self) {
-  TORCH_CHECK(self.ndimension() >= 2, "Expected nonempty least 2D tensor, but got a tensor with sizes ", self.dim());
-}
-
 std::tuple<at::Tensor&, at::Tensor&> NPUNativeOpApiFunctions::qr_out(
     const at::Tensor& self,
     bool some,
     at::Tensor& Q,
     at::Tensor& R) {
   DO_COMPATIBILITY(aclnnQr, NPUNativeFunctions::qr_out(self, some, Q, R));
-  qr_check(self);
+  TORCH_CHECK(self.ndimension() >= 2, "Expected nonempty least 2D tensor, but got a tensor with sizes ", self.dim());
   auto sizes = qr_infer_shape(self, some);
   OpPreparation::CheckOut(
       {self},
@@ -67,7 +63,7 @@ std::tuple<at::Tensor&, at::Tensor&> NPUNativeOpApiFunctions::qr_out(
 
 std::tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::qr(const at::Tensor& self, bool some) {
   DO_COMPATIBILITY(aclnnQr, NPUNativeFunctions::qr(self, some));
-  qr_check(self);
+  TORCH_CHECK(self.ndimension() >= 2, "Expected nonempty least 2D tensor, but got a tensor with sizes ", self.dim());
   auto sizes = qr_infer_shape(self, some);
   at::Tensor Q = OpPreparation::ApplyTensorWithoutFormat(std::get<0>(sizes), self.options());
   at::Tensor R = OpPreparation::ApplyTensorWithoutFormat(std::get<1>(sizes), self.options());
