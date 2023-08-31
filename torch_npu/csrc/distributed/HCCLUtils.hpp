@@ -59,6 +59,8 @@ public:
     c10_npu::NpuSysCtrl::GetInstance().RegisterReleaseFn([=]() ->void {
           comm->destropyHcclComm();
         }, c10_npu::ReleasePriority::PriorityMiddle);
+    //
+    comm->hcclId_ = rootInfo;
     return comm;
   }
 
@@ -69,6 +71,10 @@ public:
   // Move constructable
   HCCLComm(HCCLComm&& other) {
     std::swap(hcclComm_, other.hcclComm_);
+  }
+
+  HcclRootInfo getHcclId() {
+    return hcclId_;
   }
 
   // Move assignable
@@ -92,5 +98,6 @@ public:
 protected:
   HcclComm hcclComm_;
   mutable std::mutex mutex_;
+  HcclRootInfo hcclId_;
 };
 } // namespace c10d_npu
