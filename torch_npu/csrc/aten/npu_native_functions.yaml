@@ -83,8 +83,10 @@ supported:
  - _pin_memory
  - func: _s_where
    op_api: True
- - _slow_conv2d_backward.output_mask
- - _slow_conv2d_forward
+ - func: _slow_conv2d_backward.output_mask
+   op_api: True
+ - func: _slow_conv2d_forward
+   op_api: True
  - _slow_conv2d_forward.output
  - func: _softmax
    op_api: True
