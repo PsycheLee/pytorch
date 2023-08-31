@@ -84,6 +84,15 @@ std::tuple<at::Tensor&,at::Tensor&> NPUNativeOpApiFunctions::median_out(const at
   return std::tie(values, indices);
 }
 
+at::Tensor NPUNativeOpApiFunctions::nanmedian(const at::Tensor& self) {
+  DO_COMPATIBILITY(aclnnNanMedian, NPUNativeFunctions::nanmedian(self));
+  at::SmallVector<int64_t, SIZE> dims = CalcuOpUtil::GetDimlistForTensor(self);
+  auto output_size = reduce_ops_npu_output_size(self, dims, false);
+  at::Tensor result = OpPreparation::ApplyTensorWithoutFormat(self, output_size);
+  EXEC_NPU_CMD(aclnnNanMedian, self, result);
+  return result;
+}
+
 tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::nanmedian(const at::Tensor &self, int64_t dim, bool keepdim) {
   DO_COMPATIBILITY(aclnnNanMedianDim, NPUNativeFunctions::nanmedian(self, dim, keepdim));
   auto outputSize = reduce_ops_npu_output_size(self, dim, keepdim);
