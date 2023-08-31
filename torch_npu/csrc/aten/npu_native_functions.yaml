@@ -99,7 +99,6 @@ supported:
 - bucketize.Tensor_out
 autograd:
 - binary_cross_entropy_with_logits_backward
-- native_group_norm
 custom:
 - func: npu_change_data_ptr(Tensor dst, Tensor src, int index) -> int
 - func: _amp_foreach_non_finite_check_(Tensor[] scaled_grads) -> bool
