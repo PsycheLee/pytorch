@@ -724,9 +724,9 @@ supported:
  - func: index_put_
    op_api: True
  - func: index_select.dimname
-   op_api: False
+   op_api: True
  - func: index_select.dimname_out
-   op_api: False
+   op_api: True
  - func: index_select.out
    op_api: True
  - func: inverse
