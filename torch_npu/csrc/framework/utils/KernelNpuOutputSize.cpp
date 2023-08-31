@@ -642,6 +642,14 @@ namespace native {
       }
       int64_t indexSize = indexTmp.size(0);
 
+      int64_t selfDim = self.ndimension() > 0 ? self.ndimension() : 1;
+      bool dim_valid = dim >= -selfDim && dim < selfDim;
+      TORCH_CHECK(dim_valid,
+                  "Dimension out of range (expected to be in range of [",
+                  -selfDim, ", ", selfDim - 1, "], but got ", dim, ")");
+      if (dim < 0)
+        dim += selfDim;
+
       c10::SmallVector<int64_t, SIZE> outputSize;
       for (int64_t i = 0; i < self.sizes().size(); ++i) {
         if (i == dim) {
@@ -1194,7 +1202,7 @@ namespace native {
       int64_t nbatch = input.size(0);
       int64_t channels = input.size(1);
 
-      c10::SmallVector<int64_t, SIZE> outputSize = 
+      c10::SmallVector<int64_t, SIZE> outputSize =
           {nbatch, channels, output_depth, output_height, output_width};
       return outputSize;
     }
