@@ -346,10 +346,10 @@ void TensorPipeAgent::removeFromTimeoutMap(uint64_t messageId) {
 void TensorPipeAgent::prepareNames(bool isStaticGroup) {
   std::unordered_map<std::string, worker_id_t> nameToId;
   if (isStaticGroup) {
-    nameToId = collectNames(
+    nameToId = torch::distributed::rpc::collectNames(
         rankToNameStore_, workerInfo_.id_, workerInfo_.name_, worldSize_);
   } else {
-    nameToId = collectCurrentNames(
+    nameToId = torch::distributed::rpc::collectCurrentNames(
         rankToNameStore_, workerInfo_.id_, workerInfo_.name_);
   }
 

@@ -52,7 +52,7 @@ PyObject *rpc_npu_init(PyObject *_unused, PyObject *noargs)
     auto module = py::handle(m).cast<py::module>();
 
     // Base class: torch.distributed.rpc.RpcBackendOptions.
-    py::class_<TensorPipeRpcBackendOptions>(module, "_TensorPipeRpcBackendOptionsBase", RpcBackendOptions)
+    py::class_<TensorPipeRpcBackendOptions>(module, "_TensorPipeRpcBackendOptionsBase")
         .def(py::init<int,
                  c10::optional<std::vector<std::string>>,
                  c10::optional<std::vector<std::string>>,
@@ -80,7 +80,7 @@ PyObject *rpc_npu_init(PyObject *_unused, PyObject *noargs)
 
     module.attr("_DEFAULT_NUM_WORKER_THREADS") = py::cast(kDefaultNumWorkerThreads);
 
-    shared_ptr_class_<TensorPipeAgent>(module, "TensorPipeAgent", RpcAgent)
+    shared_ptr_class_<TensorPipeAgent>(module, "TensorPipeAgent")
         .def(py::init([](const c10::intrusive_ptr<::c10d::Store> &store,
                           std::string selfName,
                           worker_id_t selfId,
