@@ -21,8 +21,8 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor& logical_or_out_npu_nocheck(   
-    const at::Tensor& self, 
+at::Tensor& logical_or_out_npu_nocheck(
+    const at::Tensor& self,
     const at::Tensor& other,
     at::Tensor& result) {
   OpCommand cmd;
@@ -35,8 +35,8 @@ at::Tensor& logical_or_out_npu_nocheck(
 }
 
 at::Tensor& NPUNativeFunctions::logical_or_out(
-    const at::Tensor& self, 
-    const at::Tensor& other, 
+    const at::Tensor& self,
+    const at::Tensor& other,
     at::Tensor& result) {
   auto outputSize = broadcast_ops_npu_output_size(self, other);
   OpPreparation::CheckOut(
@@ -59,7 +59,7 @@ at::Tensor NPUNativeFunctions::logical_or(const at::Tensor& self, const at::Tens
   auto outputSize = broadcast_ops_npu_output_size(self, other);
   at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
   logical_or_out_npu_nocheck(self, other, result);
-  result = NPUNativeFunctions::npu_dtype_cast(result, at::kBool);
+  result = custom_ops::npu_dtype_cast(result, at::kBool);
   return result;
 }
 

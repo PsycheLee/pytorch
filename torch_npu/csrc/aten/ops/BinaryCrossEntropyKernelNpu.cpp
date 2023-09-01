@@ -50,7 +50,7 @@ at::Tensor NPUNativeFunctions::binary_cross_entropy(
     const at::Tensor& target,
     const c10::optional<at::Tensor>& weight_opt,
     int64_t reduction) {
-    const at::Tensor& weight = c10::value_or_else(weight_opt, [] {return at::Tensor();});  
+    const at::Tensor& weight = c10::value_or_else(weight_opt, [] {return at::Tensor();});
 
   at::IntArrayRef outputSize;
   if (reduction == at::Reduction::None) {
@@ -61,7 +61,7 @@ at::Tensor NPUNativeFunctions::binary_cross_entropy(
 
   at::Tensor result = OpPreparation::ApplyTensor(self, outputSize);
   if (self.numel() == 0) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::kFloat).fill_(0);
+    result = custom_ops::npu_dtype_cast(result, at::kFloat).fill_(0);
     result = result / 0;
     return result;
   }

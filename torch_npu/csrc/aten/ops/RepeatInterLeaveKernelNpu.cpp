@@ -111,8 +111,8 @@ at::Tensor NPUNativeFunctions::repeat_interleave(
     self_tensor = self_tensor.transpose(0, real_dim);
   }
 
-  repeats_tensor = NPUNativeFunctions::npu_dtype_cast(repeats_tensor, at::ScalarType::Int);
-  repeats_tensor = NPUNativeFunctions::npu_dtype_cast(repeats_tensor, at::ScalarType::Float);
+  repeats_tensor = custom_ops::npu_dtype_cast(repeats_tensor, at::ScalarType::Int);
+  repeats_tensor = custom_ops::npu_dtype_cast(repeats_tensor, at::ScalarType::Float);
   auto result_size = repeat_interleave_npu_output_size(self_tensor, repeats_tensor, 0);
 
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(self_tensor, result_size, ACL_FORMAT_ND);

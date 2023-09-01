@@ -44,24 +44,24 @@ at::Tensor& scatter_npu_src_impl(
     const at::Tensor& src_ex) {
   at::ScalarType selfType = self.scalar_type();
   if (selfType == at::ScalarType::Half) {
-    self = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+    self = custom_ops::npu_dtype_cast(self, at::ScalarType::Float);
   }
 
   at::Tensor index(index_ex);
   if (index.scalar_type() == at::ScalarType::Half) {
-    index = NPUNativeFunctions::npu_dtype_cast(index, at::ScalarType::Float);
+    index = custom_ops::npu_dtype_cast(index, at::ScalarType::Float);
   }
 
   at::Tensor src(src_ex);
   if (src.scalar_type() != self.scalar_type()) {
-    src = NPUNativeFunctions::npu_dtype_cast(src, self.scalar_type());
+    src = custom_ops::npu_dtype_cast(src, self.scalar_type());
   }
 
   scatter_npu_nocheck(self, dim, index, src);
-  
+
   if(self.scalar_type() != selfType){
-    self = NPUNativeFunctions::npu_dtype_cast(self, selfType);
-  } 
+    self = custom_ops::npu_dtype_cast(self, selfType);
+  }
 
   return self;
 }

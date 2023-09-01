@@ -13,11 +13,10 @@
 // limitations under the License.
 
 #include <torch/csrc/autograd/custom_function.h>
-#include "torch_npu/csrc/aten/CustomFunctions.h"
 
-#include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
+#include "torch_npu/csrc/framework/utils/OpAdapter.h"
 
 namespace at_npu {
 namespace native {

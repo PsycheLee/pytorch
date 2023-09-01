@@ -33,7 +33,7 @@ bool check_index_aicore(const at::Tensor& self, const at::TensorList& indices, c
       && indices[0].dim() == 1 && self.dim() == 2) {
     return true;
   }
-  
+
   // The input of the aicore does not support float64.
   // Indices should start from dimension 0 of x and continuous.
   if (self.scalar_type() == at::kDouble || masks[0] == 0 || masks.size() > indices.size()) {
@@ -123,7 +123,7 @@ at::Tensor index_high_dims(const at::Tensor& self, std::vector<at::Tensor> indic
   at::Tensor self_data = self_nd;
   if (is_aicore && (self.scalar_type() == at::kByte || self.scalar_type() == at::kBool)) {
     is_casted = true;
-    self_data = NPUNativeFunctions::npu_dtype_cast(self_nd, at::kInt);
+    self_data = custom_ops::npu_dtype_cast(self_nd, at::kInt);
   }
   auto output_size = index_npu_output_size(self_data, indices);
   auto result = OpPreparation::ApplyTensorWithFormat(self_data, output_size, ACL_FORMAT_ND);
@@ -132,7 +132,7 @@ at::Tensor index_high_dims(const at::Tensor& self, std::vector<at::Tensor> indic
   index_out_nocheck_npu(self_data, masks, all_defined_indices, result, is_aicore);
 
   if (is_casted) {
-    auto result_casted = NPUNativeFunctions::npu_dtype_cast(result, self.scalar_type());
+    auto result_casted = custom_ops::npu_dtype_cast(result, self.scalar_type());
     return result_casted;
   }
 

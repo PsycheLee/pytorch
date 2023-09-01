@@ -71,7 +71,7 @@ at::ScalarType get_divide_high_type(const at::Tensor& self, const at::Tensor& ot
 }
 } // namespace
 
-at::Tensor& NPUNativeFunctions::true_divide_out(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {  
+at::Tensor& NPUNativeFunctions::true_divide_out(const at::Tensor& self, const at::Tensor& other, at::Tensor& result) {
   auto high_type = get_divide_high_type(self, other);
   at::ScalarType result_type = result.scalar_type();
   TORCH_CHECK(canCast(high_type, result_type),
@@ -89,7 +89,7 @@ at::Tensor& NPUNativeFunctions::true_divide_out(const at::Tensor& self, const at
       CalcuOpUtil::GetTensorNpuFormat(output_tensor),
       result_type,
       output_size);
-  at::Tensor result_cast = result_type == high_type ? result : NPUNativeFunctions::npu_dtype_cast(result, high_type);
+  at::Tensor result_cast = result_type == high_type ? result : custom_ops::npu_dtype_cast(result, high_type);
   if (!NpuUtils::check_match(&result_cast)) {
     at::Tensor contiguous_result = NpuUtils::format_contiguous(result_cast);
     true_div_out_npu_nocheck(self_temp, other_temp, contiguous_result);
@@ -99,7 +99,7 @@ at::Tensor& NPUNativeFunctions::true_divide_out(const at::Tensor& self, const at
   }
 
   if (result_type != high_type) {
-    result_cast = NPUNativeFunctions::npu_dtype_cast(result_cast, result_type);
+    result_cast = custom_ops::npu_dtype_cast(result_cast, result_type);
     result.copy_(result_cast);
   }
   return result;

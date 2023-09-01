@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -26,10 +26,10 @@ at::Tensor& inverse_out_npu_nocheck(
   at::Tensor selfCast = self;
   at::Tensor resultCast = result;
   if(self.scalar_type() == at::kHalf) {
-    selfCast = NPUNativeFunctions::npu_dtype_cast(self, at::kFloat);
+    selfCast = custom_ops::npu_dtype_cast(self, at::kFloat);
   }
   if(result.scalar_type() == at::kHalf) {
-    resultCast = NPUNativeFunctions::npu_dtype_cast(resultCast, at::kFloat);
+    resultCast = custom_ops::npu_dtype_cast(resultCast, at::kFloat);
   }
   OpCommand cmd;
   cmd.Name("MatrixInverse")

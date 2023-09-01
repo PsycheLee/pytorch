@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -60,7 +60,7 @@ at::Tensor& NPUNativeFunctions::index_select_out(
   }
   at::Tensor input = self;
   if (self.dtype() == at::kBool) {
-    input = NPUNativeFunctions::npu_dtype_cast(input, at::kInt);
+    input = custom_ops::npu_dtype_cast(input, at::kInt);
   }
   OpPreparation::CheckOut(
       {input},
@@ -74,14 +74,14 @@ at::Tensor& NPUNativeFunctions::index_select_out(
       {index_select_out_npu_nocheck(input, dim, indexTmp, result);})
       .Call(result);
   if (self.dtype() == at::kBool) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::kBool);
+    result = custom_ops::npu_dtype_cast(result, at::kBool);
   }
   return result;
 }
 
 at::Tensor NPUNativeFunctions::index_select(
-    const at::Tensor& self, 
-    int64_t dim, 
+    const at::Tensor& self,
+    int64_t dim,
     const at::Tensor& index) {
   at::Tensor indexTmp(index);
   if (indexTmp.ndimension() == 0) {
@@ -94,12 +94,12 @@ at::Tensor NPUNativeFunctions::index_select(
   }
   at::Tensor input = self;
   if (self.dtype() == at::kBool) {
-    input = NPUNativeFunctions::npu_dtype_cast(input, at::kInt);
+    input = custom_ops::npu_dtype_cast(input, at::kInt);
   }
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(input, outputSize, npu_format);
   index_select_out_npu_nocheck(input, dim, indexTmp, result);
   if (self.dtype() == at::kBool) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::kBool);
+    result = custom_ops::npu_dtype_cast(result, at::kBool);
   }
   return result;
 }
@@ -118,8 +118,8 @@ at::Tensor& NPUNativeFunctions::index_select_out(
 }
 
 at::Tensor NPUNativeFunctions::index_select(
-    const at::Tensor& self, 
-    at::Dimname dim, 
+    const at::Tensor& self,
+    at::Dimname dim,
     const at::Tensor& index) {
   return index_select(self, dimname_to_position(self, dim), index);
 }

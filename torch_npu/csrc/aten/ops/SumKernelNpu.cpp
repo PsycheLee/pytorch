@@ -48,7 +48,7 @@ at::Tensor check_dtype(
     out_type = at::kFloat;
   }
   at::Tensor self_cp = (self.scalar_type() == out_type) ? self :
-      NPUNativeFunctions::npu_dtype_cast(self, out_type);
+      custom_ops::npu_dtype_cast(self, out_type);
   return self_cp;
 }
 
@@ -76,11 +76,11 @@ at::Tensor &NPUNativeFunctions::sum_out(
 
   at::Tensor self_cp = check_dtype(self, res_type);
   at::Tensor result_cp = result.scalar_type() == self_cp.scalar_type() ? result :
-      NPUNativeFunctions::npu_dtype_cast(result, self_cp.scalar_type());
+      custom_ops::npu_dtype_cast(result, self_cp.scalar_type());
 
   sum_out_npu_nocheck(result_cp, self_cp, dim, keepdim);
   if (result_cp.scalar_type() != res_type) {
-    result_cp = NPUNativeFunctions::npu_dtype_cast(result_cp, res_type);
+    result_cp = custom_ops::npu_dtype_cast(result_cp, res_type);
     result.copy_(result_cp);
   } else {
     result = result_cp;
@@ -121,7 +121,7 @@ at::Tensor NPUNativeFunctions::sum(
   sum_out_npu_nocheck(result, self_cp, dim, keepdim);
 
   if (result.scalar_type() != out_type) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, out_type);
+    result = custom_ops::npu_dtype_cast(result, out_type);
   }
   return result;
 }

@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -31,7 +31,7 @@ at::Tensor& index_add_out_npu(
     const at::Scalar& alpha) {
   at::Tensor indices = index;
   if (index.scalar_type() != at::ScalarType::Int) {
-    indices = NPUNativeFunctions::npu_dtype_cast(index, at::kInt);
+    indices = custom_ops::npu_dtype_cast(index, at::kInt);
   }
   if (index.dim() == 0) {
     indices.unsqueeze_(0);
@@ -80,7 +80,7 @@ at::Tensor NPUNativeFunctions::index_add(
 
 at::Tensor NPUNativeFunctions::index_add(
     const at::Tensor& self,
-    at::Dimname dim, 
+    at::Dimname dim,
     const at::Tensor& index,
     const at::Tensor& source,
     const at::Scalar& alpha)  {

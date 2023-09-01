@@ -28,7 +28,7 @@ std::tuple<at::Tensor &, at::Tensor &> batch_norm_reduce_npu_nocheck(
     double eps) {
   at::Tensor selfCp = self;
   if (self.scalar_type() != at::kFloat) {
-    selfCp = NPUNativeFunctions::npu_dtype_cast(selfCp, at::kFloat);
+    selfCp = custom_ops::npu_dtype_cast(selfCp, at::kFloat);
   }
   OpCommand cmd;
   cmd.Name("BNTrainingReduce")

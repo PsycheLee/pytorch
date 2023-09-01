@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -30,7 +30,7 @@ at::Tensor& masked_fill_out_npu_nocheck(const at::Tensor& self, const at::Tensor
   }
 
   if ((mask.dtype() != at::kBool)) {
-    maskBool = NPUNativeFunctions::npu_dtype_cast(mask, at::kBool);
+    maskBool = custom_ops::npu_dtype_cast(mask, at::kBool);
   }
   at::Tensor valueTensor = value;
   if (value.dtype() != self.dtype()) {
@@ -41,14 +41,14 @@ at::Tensor& masked_fill_out_npu_nocheck(const at::Tensor& self, const at::Tensor
   cmd.Name("MaskedFill")
       .Input(self)
       .Input(maskBool)
-      .Input(valueTensor)      
+      .Input(valueTensor)
       .Output(result)
       .Run();
-  
+
   if (dimOfSelf == 0) {
     result.squeeze_(0);
   }
-  
+
   return result;
 }
 
@@ -62,7 +62,7 @@ at::Tensor& masked_fill_out_npu_nocheck(const at::Tensor& self, const at::Tensor
   }
 
   if (!(mask.dtype() == at::kBool)) {
-    maskBool = NPUNativeFunctions::npu_dtype_cast(mask, at::kBool);
+    maskBool = custom_ops::npu_dtype_cast(mask, at::kBool);
   }
 
   OpCommand cmd;
@@ -72,7 +72,7 @@ at::Tensor& masked_fill_out_npu_nocheck(const at::Tensor& self, const at::Tensor
     .Input(value, self.scalar_type())
     .Output(result)
     .Run();
-  
+
   if (dimOfSelf == 0) {
     result.squeeze_(0);
   }

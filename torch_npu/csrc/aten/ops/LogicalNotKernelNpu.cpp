@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -21,13 +21,13 @@ namespace at_npu {
 namespace native {
 
 at::Tensor& logical_not_out_npu_nocheck(
-    const at::Tensor& self, 
+    const at::Tensor& self,
     at::Tensor& result) {
   at::ScalarType src_type = self.scalar_type();
   at::Tensor selfCast = self;
   if (src_type != at::ScalarType::Bool) {
-    selfCast = NPUNativeFunctions::npu_dtype_cast(self, at::kBool);
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::kBool);
+    selfCast = custom_ops::npu_dtype_cast(self, at::kBool);
+    result = custom_ops::npu_dtype_cast(result, at::kBool);
   }
   OpCommand cmd;
   cmd.Name("LogicalNot")
@@ -48,7 +48,7 @@ at::Tensor& NPUNativeFunctions::logical_not_out(const at::Tensor& self, at::Tens
   auto resultCopy = OpPreparation::ApplyTensorWithSizes(
       self.sizes(), self.options().dtype(at::kBool));
   logical_not_out_npu_nocheck(self, resultCopy);
-  resultCopy = NPUNativeFunctions::npu_dtype_cast(resultCopy, resultDtype);
+  resultCopy = custom_ops::npu_dtype_cast(resultCopy, resultDtype);
   NpuUtils::format_fresh_view(result, resultCopy);
   return result;
 }

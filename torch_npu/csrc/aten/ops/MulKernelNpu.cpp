@@ -149,12 +149,12 @@ at::Tensor& NPUNativeFunctions::mul_out(const at::Tensor& self, const at::Tensor
   at::Tensor self_cast = self;
   at::Tensor other_cast = other;
   if (self.dtype() == at::kBool && other.dtype() == at::kBool) {
-    self_cast = NPUNativeFunctions::npu_dtype_cast(self, at::kFloat);
-    other_cast = NPUNativeFunctions::npu_dtype_cast(other, at::kFloat);
+    self_cast = custom_ops::npu_dtype_cast(self, at::kFloat);
+    other_cast = custom_ops::npu_dtype_cast(other, at::kFloat);
   }
 
   bool result_is_cast = (result_type != self.scalar_type());
-  at::Tensor result_cast = result_is_cast ? NPUNativeFunctions::npu_dtype_cast(result, self.scalar_type()) : result;
+  at::Tensor result_cast = result_is_cast ? custom_ops::npu_dtype_cast(result, self.scalar_type()) : result;
   if (self.is_complex() || other.is_complex()) {
     result_cast = result;
   }
@@ -167,7 +167,7 @@ at::Tensor& NPUNativeFunctions::mul_out(const at::Tensor& self, const at::Tensor
   }
 
   if (result_is_cast) {
-    result_cast = NPUNativeFunctions::npu_dtype_cast(result_cast, result_type);
+    result_cast = custom_ops::npu_dtype_cast(result_cast, result_type);
     result.copy_(result_cast);
   }
   return result;
@@ -178,13 +178,13 @@ at::Tensor NPUNativeFunctions::mul(const at::Tensor& self, const at::Tensor& oth
   at::Tensor other_cast = other;
   bool self_other_is_bool = (self.dtype() == c10::ScalarType::Bool && other.dtype() == c10::ScalarType::Bool);
   if (self_other_is_bool) {
-    self_cast = NPUNativeFunctions::npu_dtype_cast(self, at::kFloat);
-    other_cast = NPUNativeFunctions::npu_dtype_cast(other, at::kFloat);
+    self_cast = custom_ops::npu_dtype_cast(self, at::kFloat);
+    other_cast = custom_ops::npu_dtype_cast(other, at::kFloat);
   }
 
   at::Tensor output_tensor = mul_dest_output(self_cast, other_cast);
   if (self_cast.is_complex() && (!output_tensor.is_complex())) {
-    output_tensor = self_cast; 
+    output_tensor = self_cast;
   } else if (other_cast.is_complex() && (!output_tensor.is_complex())) {
     output_tensor = other_cast;
   }
@@ -193,11 +193,11 @@ at::Tensor NPUNativeFunctions::mul(const at::Tensor& self, const at::Tensor& oth
       output_size,
       output_tensor.options(),
       CalcuOpUtil::GetTensorNpuFormat(output_tensor));
-  
+
   mul_out_nocheck(result, self_cast, other_cast);
 
   if (self_other_is_bool) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::kBool);
+    result = custom_ops::npu_dtype_cast(result, at::kBool);
   }
   return result;
 }
@@ -216,9 +216,9 @@ at::Tensor& NPUNativeFunctions::mul_(at::Tensor& self, const at::Tensor& other) 
   CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);
 
   at::Tensor self_dtype_cast = (self.scalar_type() == at::kBool) ?
-      NPUNativeFunctions::npu_dtype_cast(self, at::kFloat) : self;
+      custom_ops::npu_dtype_cast(self, at::kFloat) : self;
   at::Tensor other_dtype_cast = (other.scalar_type() == at::kBool && other.dim() != 0) ?
-      NPUNativeFunctions::npu_dtype_cast(other, at::kFloat) : other;
+      custom_ops::npu_dtype_cast(other, at::kFloat) : other;
 
   if (!NpuUtils::check_match(&self_dtype_cast)) {
     at::Tensor contiguous_self = NpuUtils::format_contiguous(self_dtype_cast);
@@ -228,7 +228,7 @@ at::Tensor& NPUNativeFunctions::mul_(at::Tensor& self, const at::Tensor& other) 
     mul_out_nocheck(self_dtype_cast, self_dtype_cast, other_dtype_cast);
   }
   if (self_dtype_cast.scalar_type() != self.scalar_type()) {
-    self_dtype_cast = NPUNativeFunctions::npu_dtype_cast(self_dtype_cast, self.scalar_type());
+    self_dtype_cast = custom_ops::npu_dtype_cast(self_dtype_cast, self.scalar_type());
     self.copy_(self_dtype_cast);
   } else {
     self = self_dtype_cast;

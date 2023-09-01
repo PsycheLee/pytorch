@@ -58,7 +58,7 @@ tuple<at::Tensor&, at::Tensor&> nll_loss_forward_npu_nocheck(
   at::Tensor targetCast = target;
   auto scalar_type = target.scalar_type();
   if (scalar_type == at::kLong) {
-    targetCast = NPUNativeFunctions::npu_dtype_cast(target, at::kInt);
+    targetCast = custom_ops::npu_dtype_cast(target, at::kInt);
   }  else if (scalar_type == at::kInt) {
     ;
   }

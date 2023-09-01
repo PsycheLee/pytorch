@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -22,9 +22,9 @@
 namespace at_npu {
 namespace native {
 at::Tensor& bincount_npu_nocheck(
-    const at::Tensor& self, 
-    const at::Tensor& weights, 
-    int64_t sizes, 
+    const at::Tensor& self,
+    const at::Tensor& weights,
+    int64_t sizes,
     at::Tensor& result) {
   OpCommand cmd;
   cmd.Name("Bincount")
@@ -37,16 +37,16 @@ at::Tensor& bincount_npu_nocheck(
 }
 
 at::Tensor NPUNativeFunctions::bincount(
-    const at::Tensor& self, 
-    const c10::optional<at::Tensor>& weight_opt, 
-    int64_t minlength) {  
+    const at::Tensor& self,
+    const c10::optional<at::Tensor>& weight_opt,
+    int64_t minlength) {
   const at::Tensor& weights = c10::value_or_else(weight_opt, [] {return at::Tensor();});
   if (self.sizes()[0] == 0) {
       auto result = OpPreparation::ApplyTensorWithSizes(
-          {0}, 
+          {0},
           self.options().dtype(at::ScalarType::Long));
       return result;
-  }  
+  }
 
   // calculate output size
   auto sizes = static_cast<int64_t>(
@@ -57,7 +57,7 @@ at::Tensor NPUNativeFunctions::bincount(
   if (self.dtype() == at::ScalarType::Long) {
       TORCH_NPU_WARN_ONCE("CANN: Bincount cann't support dtype int64.");
   }
-  auto input = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Int);
+  auto input = custom_ops::npu_dtype_cast(self, at::ScalarType::Int);
 
   // weight convert dtype as same as output defined by torch
   auto weight = weights;
@@ -65,9 +65,9 @@ at::Tensor NPUNativeFunctions::bincount(
       at::TensorOptions options = input.options();
       weight = NPUNativeFunctions::ones(input.sizes(), at::ScalarType::Long, options.layout(), options.device(), options.pinned_memory());
   } else if (!(weights.dtype() == at::ScalarType::Float)) {
-      weight = NPUNativeFunctions::npu_dtype_cast(weights, at::ScalarType::Double);
+      weight = custom_ops::npu_dtype_cast(weights, at::ScalarType::Double);
   }
-  
+
   auto result = OpPreparation::ApplyTensor(weight, {sizes});
   bincount_npu_nocheck(input, weight, sizes, result);
 

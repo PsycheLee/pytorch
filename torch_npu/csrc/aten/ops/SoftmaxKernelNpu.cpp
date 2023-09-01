@@ -27,7 +27,7 @@ at::Tensor NPUNativeFunctions::softmax(
     c10::optional<at::ScalarType> dtype) {
   auto result = [&]() {
     at::NoNamesGuard guard;
-    at::Tensor converted = dtype.has_value() ? NPUNativeFunctions::npu_dtype_cast(self, dtype.value()) : self;
+    at::Tensor converted = dtype.has_value() ? custom_ops::npu_dtype_cast(self, dtype.value()) : self;
     return at::_softmax(converted, dim, false);
   }();
   at::namedinference::propagate_names(result, self);
@@ -64,7 +64,7 @@ at::Tensor NPUNativeFunctions::_softmax(
   } else {
     dstType = self.scalar_type();
   }
-  at::Tensor converted = dstType == self.scalar_type() ? self : NPUNativeFunctions::npu_dtype_cast(self, dstType);
+  at::Tensor converted = dstType == self.scalar_type() ? self : custom_ops::npu_dtype_cast(self, dstType);
 
   c10::SmallVector<int64_t, N> dimList = {dim};
   OpCommand cmd;

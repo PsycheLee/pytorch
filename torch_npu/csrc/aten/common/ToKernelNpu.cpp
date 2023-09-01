@@ -148,7 +148,7 @@ at::Tensor NPUNativeFunctions::to(
                         "dtype cast repalce with float.");
     dtype = at::ScalarType::Float;
   }
-  return NPUNativeFunctions::npu_dtype_cast(self, dtype);
+  return at_npu::native::custom_ops::npu_dtype_cast(self, dtype);
 }
 
 at::Tensor NPUNativeFunctions::to(

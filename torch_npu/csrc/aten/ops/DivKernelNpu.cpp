@@ -97,9 +97,9 @@ at::Tensor& compute_div_out_nocheck(const at::Tensor& self, const at::Tensor& ot
       high_type,
       output_size);
   at::Tensor self_copy = (self.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(self) &&
-      at_npu::key::isDeviceTensor(self)) ? NPUNativeFunctions::npu_dtype_cast(self, high_type) : self;
+      at_npu::key::isDeviceTensor(self)) ? custom_ops::npu_dtype_cast(self, high_type) : self;
   at::Tensor other_copy = (other.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(other) &&
-      at_npu::key::isDeviceTensor(other)) ? NPUNativeFunctions::npu_dtype_cast(other, high_type) : other;
+      at_npu::key::isDeviceTensor(other)) ? custom_ops::npu_dtype_cast(other, high_type) : other;
   div_out_npu_nocheck(self_copy, other_copy, result);
 
   return result;
@@ -150,7 +150,7 @@ at::Tensor& compute_div_out_mode_nocheck(
       at::Tensor result_cast = NPUNativeFunctions::div(self, other);
       NPUNativeFunctions::trunc_(result_cast);
       if (result_cast.scalar_type() != result_dtype) {
-        result_cast = NPUNativeFunctions::npu_dtype_cast(result_cast, result_dtype);
+        result_cast = custom_ops::npu_dtype_cast(result_cast, result_dtype);
       }
       result.copy_(result_cast);
     }
@@ -204,9 +204,9 @@ at::Tensor compute_div_nocheck(const at::Tensor& self, const at::Tensor& other) 
     high_type = at::ScalarType::Float;
   }
   at::Tensor self_copy = (self.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(self) &&
-      at_npu::key::isDeviceTensor(self)) ? NPUNativeFunctions::npu_dtype_cast(self, high_type) : self;
+      at_npu::key::isDeviceTensor(self)) ? custom_ops::npu_dtype_cast(self, high_type) : self;
   at::Tensor other_copy = (other.scalar_type() != high_type && !CalcuOpUtil::IsScalarWrappedToTensor(other) &&
-      at_npu::key::isDeviceTensor(other)) ? NPUNativeFunctions::npu_dtype_cast(other, high_type) : other;
+      at_npu::key::isDeviceTensor(other)) ? custom_ops::npu_dtype_cast(other, high_type) : other;
 
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(
       output_size,
@@ -273,7 +273,7 @@ at::Tensor compute_div_mode_nocheck(
     at::Tensor trunc_div_res = NPUNativeFunctions::trunc(div_res);
     at::ScalarType high_dtype = at::native::result_type(self, other);
     if (trunc_div_res.scalar_type() != high_dtype) {
-      trunc_div_res = NPUNativeFunctions::npu_dtype_cast(trunc_div_res, high_dtype);
+      trunc_div_res = custom_ops::npu_dtype_cast(trunc_div_res, high_dtype);
     }
     return trunc_div_res;
   }

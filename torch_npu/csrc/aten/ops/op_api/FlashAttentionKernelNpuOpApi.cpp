@@ -169,7 +169,7 @@ std::vector<at::Tensor> npu_flash_attention_backward(
   at::Tensor format_attention = format_trans(attention_const);
   at::Tensor dtype_atten_mask =
       (format_atten_mask.defined() && format_atten_mask.scalar_type() != query.scalar_type()) ?
-      NPUNativeFunctions::npu_dtype_cast(format_atten_mask, query.scalar_type()) : format_atten_mask;
+      custom_ops::npu_dtype_cast(format_atten_mask, query.scalar_type()) : format_atten_mask;
   at::Tensor dq = OpPreparation::ApplyTensorWithoutFormat(format_query);
   at::Tensor dk = OpPreparation::ApplyTensorWithoutFormat(format_key);
   at::Tensor dv = OpPreparation::ApplyTensorWithoutFormat(format_value);
@@ -263,7 +263,7 @@ public:
     at::Tensor format_atten_mask = format_trans(atten_mask);
     at::Tensor dtype_atten_mask =
       (format_atten_mask.defined() && format_atten_mask.scalar_type() != query.scalar_type()) ?
-      NPUNativeFunctions::npu_dtype_cast(format_atten_mask, query.scalar_type()) : format_atten_mask;
+      custom_ops::npu_dtype_cast(format_atten_mask, query.scalar_type()) : format_atten_mask;
 
     int64_t seed;
     int64_t offset;

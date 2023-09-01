@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -30,7 +30,7 @@ tuple<at::Tensor&, at::Tensor&> min_out_npu_nocheck(
   OpCommand cmd;
   cmd.Name("ArgMinWithValue")
       .Input(self)
-      .Output(indices)      
+      .Output(indices)
       .Output(output)
       .Attr("dimension", dim)
       .Attr("keep_dims", keepdim)
@@ -65,7 +65,7 @@ tuple<at::Tensor&, at::Tensor&> NPUNativeFunctions::min_out(
 tuple<at::Tensor, at::Tensor> NPUNativeFunctions::min(const at::Tensor& self, int64_t dim, bool keepdim) {
   at::Tensor selfCast = self;
   if(self.dtype() == at::ScalarType::Bool){
-    selfCast = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+    selfCast = custom_ops::npu_dtype_cast(self, at::ScalarType::Float);
   }
   c10::SmallVector<int64_t, SIZE> dims = {dim};
   auto outputSize = reduce_ops_npu_output_size(selfCast, dims, keepdim);
@@ -83,7 +83,7 @@ tuple<at::Tensor, at::Tensor> NPUNativeFunctions::min(const at::Tensor& self, in
       .Return<at::Tensor, at::Tensor>();
 
   if(self.dtype() == at::ScalarType::Bool){
-    outputs = NPUNativeFunctions::npu_dtype_cast(outputs, at::ScalarType::Bool);
+    outputs = custom_ops::npu_dtype_cast(outputs, at::ScalarType::Bool);
   }
   return std::tie(outputs, indices);
 }
@@ -119,10 +119,10 @@ at::Tensor& NPUNativeFunctions::min_out(
     const at::Tensor& other,
     at::Tensor& result) {
   OpPreparation::CheckOut(
-      {self}, 
-      result, 
+      {self},
+      result,
       ACL_FORMAT_ND,
-      self.scalar_type(), 
+      self.scalar_type(),
       self.sizes());
   min_out_npu_nocheck(self, other, result);
   return result;
@@ -131,9 +131,9 @@ at::Tensor& NPUNativeFunctions::min_out(
 at::Tensor NPUNativeFunctions::minimum(const at::Tensor& self, const at::Tensor& other) {
   auto result_type = at::result_type(self, other);
   at::Tensor self_copy = (self.scalar_type() != result_type) ?
-      NPUNativeFunctions::npu_dtype_cast(self, result_type) : self;
+      custom_ops::npu_dtype_cast(self, result_type) : self;
   at::Tensor other_copy = (other.scalar_type() != result_type) ?
-      NPUNativeFunctions::npu_dtype_cast(other, result_type) : other;
+      custom_ops::npu_dtype_cast(other, result_type) : other;
 
   auto output_size = broadcast_ops_npu_output_size(self, other);
   at::Tensor result = OpPreparation::ApplyTensor(self_copy, output_size);
@@ -147,9 +147,9 @@ at::Tensor& NPUNativeFunctions::minimum_out(const at::Tensor& self, const at::Te
   TORCH_CHECK(canCast(high_type, result_type), "result type ", high_type,
       " can't be cast to the desired output type ", result_type);
   at::Tensor self_copy = (self.scalar_type() != result_type) ?
-      NPUNativeFunctions::npu_dtype_cast(self, result_type) : self;
+      custom_ops::npu_dtype_cast(self, result_type) : self;
   at::Tensor other_copy = (other.scalar_type() != result_type) ?
-      NPUNativeFunctions::npu_dtype_cast(other, result_type) : other;
+      custom_ops::npu_dtype_cast(other, result_type) : other;
   return NPUNativeFunctions::min_out(self_copy, other_copy, result);
 }
 
@@ -185,8 +185,8 @@ at::Tensor NPUNativeFunctions::min(const at::Tensor& self) {
 }
 
 at::Tensor& NPUNativeFunctions::amin_out(
-    const at::Tensor& self, 
-    at::IntArrayRef dims, 
+    const at::Tensor& self,
+    at::IntArrayRef dims,
     bool keepdim,
     at::Tensor& result) {
   auto outputSize = reduce_ops_npu_output_size(self, dims, keepdim);

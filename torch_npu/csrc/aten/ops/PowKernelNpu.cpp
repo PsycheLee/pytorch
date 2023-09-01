@@ -128,7 +128,7 @@ namespace at_npu
     {
       auto result_type = at::result_type(self, exp);
       at::Tensor result = OpPreparation::ApplyTensor(self, self.options().dtype(result_type));
-      at::Tensor self_copy = (self.scalar_type() != result_type) ? NPUNativeFunctions::npu_dtype_cast(self, result_type) : self;
+      at::Tensor self_copy = (self.scalar_type() != result_type) ? custom_ops::npu_dtype_cast(self, result_type) : self;
       pow_tensor_scalar_out_npu_nocheck(self_copy, exp, result);
       return result;
     }
@@ -137,7 +137,7 @@ namespace at_npu
     {
       auto result_type = at::result_type(exp, self);
       at::Tensor result = OpPreparation::ApplyTensor(exp, exp.options().dtype(result_type));
-      at::Tensor exp_copy = (exp.scalar_type() != result_type) ? NPUNativeFunctions::npu_dtype_cast(exp, result_type) : exp;
+      at::Tensor exp_copy = (exp.scalar_type() != result_type) ? custom_ops::npu_dtype_cast(exp, result_type) : exp;
       pow_scalar_out_npu_nocheck(self, exp_copy, result);
       return result;
     }

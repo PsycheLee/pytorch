@@ -62,7 +62,7 @@ at::Tensor& NPUNativeFunctions::cumsum_out(
   }
 
   at::Tensor self_copy = self.scalar_type() == dst_type ? self :
-      NPUNativeFunctions::npu_dtype_cast(self, dst_type);
+      custom_ops::npu_dtype_cast(self, dst_type);
 
   OpPreparation::CheckOut(
       {self_copy},

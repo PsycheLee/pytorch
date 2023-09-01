@@ -52,7 +52,7 @@ at::Tensor& NPUNativeFunctions::upsample_bilinear2d_out(
     at::Tensor& result){
   at::Tensor self = self_ex;
   if (self.scalar_type() != at::ScalarType::Float) {
-    self = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+    self = custom_ops::npu_dtype_cast(self, at::ScalarType::Float);
   }
   auto outputSize = upsample_bilinear2d_npu_output_size(
       self, output_size, align_corners, scales_h, scales_w);
@@ -83,7 +83,7 @@ at::Tensor NPUNativeFunctions::upsample_bilinear2d(
     c10::optional<double> scales_w) {
   at::Tensor self = self_ex;
   if (self.scalar_type() != at::ScalarType::Float) {
-    self = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+    self = custom_ops::npu_dtype_cast(self, at::ScalarType::Float);
   }
   auto outputSize = upsample_bilinear2d_npu_output_size(
       self, output_size, align_corners, scales_h, scales_w);
@@ -92,7 +92,7 @@ at::Tensor NPUNativeFunctions::upsample_bilinear2d(
   upsample_bilinear2d_out_npu_nocheck(
       result, self, output_size, align_corners, scales_h, scales_w);
   if (result.dtype() != self_ex.dtype()) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, self_ex.scalar_type());
+    result = custom_ops::npu_dtype_cast(result, self_ex.scalar_type());
   }
   return result;
 }
@@ -108,7 +108,7 @@ at::Tensor NPUNativeFunctions::upsample_bilinear2d(
   auto scales_w = CalcuOpUtil::GetScaleValue(scale_factors, 1);
 
   if (self.scalar_type() != at::ScalarType::Float) {
-    self = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Float);
+    self = custom_ops::npu_dtype_cast(self, at::ScalarType::Float);
   }
   auto outputSize = upsample_bilinear2d_npu_output_size(
       self, osize, align_corners, scales_h, scales_w);
@@ -117,7 +117,7 @@ at::Tensor NPUNativeFunctions::upsample_bilinear2d(
   upsample_bilinear2d_out_npu_nocheck(
       result, self, osize, align_corners, scales_h, scales_w);
   if (result.dtype() != self_ex.dtype()) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, self_ex.scalar_type());
+    result = custom_ops::npu_dtype_cast(result, self_ex.scalar_type());
   }
   return result;
 }

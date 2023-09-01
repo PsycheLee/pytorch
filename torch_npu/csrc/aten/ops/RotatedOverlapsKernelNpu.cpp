@@ -44,8 +44,8 @@ at::Tensor NPUNativeFunctions::npu_rotated_overlaps(
               "and equal to 3!");
   auto origin_dtype = self.scalar_type();
   // the Op only support fp32 currently!
-  at::Tensor selfCp = NPUNativeFunctions::npu_dtype_cast(self, at::kFloat).permute({0, 2, 1});
-  at::Tensor queryBoxesCp = NPUNativeFunctions::npu_dtype_cast(query_boxes, at::kFloat).permute({0, 2, 1});
+  at::Tensor selfCp = custom_ops::npu_dtype_cast(self, at::kFloat).permute({0, 2, 1});
+  at::Tensor queryBoxesCp = custom_ops::npu_dtype_cast(query_boxes, at::kFloat).permute({0, 2, 1});
 
   int64_t B = selfCp.size(0);
   int64_t N = selfCp.size(-1);
@@ -55,7 +55,7 @@ at::Tensor NPUNativeFunctions::npu_rotated_overlaps(
   at::Tensor overlaps = OpPreparation::ApplyTensor(selfCp, output_size);
 
   rotated_overlaps_npu_nocheck(overlaps, selfCp, queryBoxesCp, trans);
-  overlaps = NPUNativeFunctions::npu_dtype_cast(overlaps, origin_dtype);
+  overlaps = custom_ops::npu_dtype_cast(overlaps, origin_dtype);
   return overlaps;
 }
 } // namespace native

@@ -95,9 +95,9 @@ at::Tensor &NPUNativeFunctions::sub_out(
   auto output_size = broadcast_ops_npu_output_size(self, other);
   at::ScalarType result_type = at::native::result_type(self, other);
   at::Tensor self_cp = (self.scalar_type() != result_type && !CalcuOpUtil::IsScalarWrappedToTensor(self)) ?
-      NPUNativeFunctions::npu_dtype_cast(self, result_type) : self;
+      custom_ops::npu_dtype_cast(self, result_type) : self;
   at::Tensor other_cp = (other.scalar_type() != result_type && !CalcuOpUtil::IsScalarWrappedToTensor(other)) ?
-      NPUNativeFunctions::npu_dtype_cast(other, result_type) : other;
+      custom_ops::npu_dtype_cast(other, result_type) : other;
   OpPreparation::CheckOut(
       {self_cp},
       result,
@@ -118,9 +118,9 @@ at::Tensor NPUNativeFunctions::sub(const at::Tensor &self, const at::Tensor &oth
 
   at::ScalarType result_type = at::native::result_type(self, other);
   at::Tensor self_cp = (self.scalar_type() != result_type && !CalcuOpUtil::IsScalarWrappedToTensor(self)) ?
-      NPUNativeFunctions::npu_dtype_cast(self, result_type) : self;
+      custom_ops::npu_dtype_cast(self, result_type) : self;
   at::Tensor other_cp = (other.scalar_type() != result_type && !CalcuOpUtil::IsScalarWrappedToTensor(other)) ?
-      NPUNativeFunctions::npu_dtype_cast(other, result_type) : other;
+      custom_ops::npu_dtype_cast(other, result_type) : other;
 
   // construct the output tensor of the NPU
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(
@@ -154,9 +154,9 @@ at::Tensor &NPUNativeFunctions::sub_(at::Tensor &self, const at::Tensor &other, 
   TORCH_CHECK(canCast(result_type, self_type), "result type ", result_type,
       " can't be cast to the desired output type ", self_type);
   at::Tensor self_cp = (self_type != result_type && !CalcuOpUtil::IsScalarWrappedToTensor(self)) ?
-      NPUNativeFunctions::npu_dtype_cast(self, result_type) : self;
+      custom_ops::npu_dtype_cast(self, result_type) : self;
   at::Tensor other_cp = (other.scalar_type() != result_type && !CalcuOpUtil::IsScalarWrappedToTensor(other)) ?
-      NPUNativeFunctions::npu_dtype_cast(other, result_type) : other;
+      custom_ops::npu_dtype_cast(other, result_type) : other;
 
   c10::SmallVector<at::Tensor, N> inputs = {self_cp, other_cp};
   c10::SmallVector<at::Tensor, N> outputs = {self_cp};

@@ -1,5 +1,5 @@
  // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -62,7 +62,7 @@ tuple<at::Tensor&, at::Tensor&> batch_norm_training_reduce_nocheck(
   OpCommand cmd;
   string name = (self.dim() == 5) ? "BN3DTrainingReduce" : "BNTrainingReduce";
   auto format = (self.dim() == 5) ? ACL_FORMAT_NCDHW : ACL_FORMAT_NCHW;
-  
+
   cmd.Name(name)
       .Input(self, "x", format)
       .Output(sum, "sum", format)
@@ -90,7 +90,7 @@ tuple<at::Tensor&, at::Tensor&, at::Tensor&> batch_norm_training_update_nocheck(
   OpCommand cmd;
   string name = (self.dim() == 5) ? "BN3DTrainingUpdate" : "BNTrainingUpdate";
   auto format = (self.dim() == 5) ? ACL_FORMAT_NCDHW : ACL_FORMAT_NCHW;
-  
+
   cmd.Name(name)
       .Input(self, "x", format)
       .Input(sum, "sum", format)
@@ -163,16 +163,16 @@ tuple<at::Tensor&, at::Tensor&, at::Tensor&> batch_norm_impl(
   auto weight_fp32 = weight;
 
   if (train && (running_mean.scalar_type() != at::kFloat)) {
-    running_mean_fp32 = NPUNativeFunctions::npu_dtype_cast(running_mean, at::kFloat);
+    running_mean_fp32 = custom_ops::npu_dtype_cast(running_mean, at::kFloat);
   }
 
   if (train && (running_var.scalar_type() != at::kFloat)) {
-    running_var_fp32 = NPUNativeFunctions::npu_dtype_cast(running_var, at::kFloat);
+    running_var_fp32 = custom_ops::npu_dtype_cast(running_var, at::kFloat);
   }
 
   // (Ascend) change dtype for matching op requirement.
   if (train && (weight.scalar_type() != at::kFloat)) {
-    weight_fp32 = NPUNativeFunctions::npu_dtype_cast(weight, at::kFloat);
+    weight_fp32 = custom_ops::npu_dtype_cast(weight, at::kFloat);
   }
   at::Tensor bias_cp = bias;
   auto self_format = CalcuOpUtil::GetTensorNpuFormat(self);
@@ -247,7 +247,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::native_batch_norm(
     save_mean = at::empty({0}, self.options());
     save_invstd = at::empty({0}, self.options());
   }
-  
+
   return NPUNativeFunctions::native_batch_norm_out(self, weight_opt, bias_opt, running_mean_opt, running_var_opt,
                                                    train, momentum, eps, result, save_mean, save_invstd);
 }

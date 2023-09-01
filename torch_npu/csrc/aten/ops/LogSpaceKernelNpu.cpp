@@ -38,7 +38,7 @@ at::Tensor& logspace_out_npu_nocheck(
   int64_t dtype = 0;
   auto result_type = result.scalar_type();
   if (result_type == at::ScalarType::Half) {
-    inputs = NPUNativeFunctions::npu_dtype_cast(
+    inputs = custom_ops::npu_dtype_cast(
         at::arange(0, steps, at::device(at_npu::key::NativeDeviceType)),
         at::kHalf);
     dtype = 0;

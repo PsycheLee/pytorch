@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -32,22 +32,22 @@ at::Tensor NPUNativeFunctions::_ctc_loss_backward(
     bool zeroInfinity) {
   at::Tensor grad_out_cast = grad_out;
   if (grad_out.scalar_type() == at::ScalarType::Half) {
-    grad_out_cast = NPUNativeFunctions::npu_dtype_cast(grad_out, at::ScalarType::Float);
+    grad_out_cast = custom_ops::npu_dtype_cast(grad_out, at::ScalarType::Float);
   }
 
   at::Tensor log_probs_cast = log_probs;
   if (log_probs.scalar_type() == at::ScalarType::Half) {
-    log_probs_cast = NPUNativeFunctions::npu_dtype_cast(log_probs, at::ScalarType::Float);
+    log_probs_cast = custom_ops::npu_dtype_cast(log_probs, at::ScalarType::Float);
   }
 
   at::Tensor neg_log_likelihood_cast = neg_log_likelihood;
   if (neg_log_likelihood.scalar_type() == at::ScalarType::Half) {
-    neg_log_likelihood_cast = NPUNativeFunctions::npu_dtype_cast(neg_log_likelihood, at::ScalarType::Float);
+    neg_log_likelihood_cast = custom_ops::npu_dtype_cast(neg_log_likelihood, at::ScalarType::Float);
   }
 
   at::Tensor log_alpha_cast = log_alpha;
   if (log_alpha.scalar_type() == at::ScalarType::Half) {
-    log_alpha_cast = NPUNativeFunctions::npu_dtype_cast(log_alpha, at::ScalarType::Float);
+    log_alpha_cast = custom_ops::npu_dtype_cast(log_alpha, at::ScalarType::Float);
   }
 
   auto input_lengths_tensor = at::tensor(input_lengths, targets.options());
@@ -73,9 +73,9 @@ at::Tensor NPUNativeFunctions::_ctc_loss_backward(
       .Run();
 
   if (grad_out.scalar_type() == at::ScalarType::Half) {
-    grad = NPUNativeFunctions::npu_dtype_cast(grad, at::ScalarType::Half);
+    grad = custom_ops::npu_dtype_cast(grad, at::ScalarType::Half);
   }
-  
+
   return grad;
 }
 } // namespace native

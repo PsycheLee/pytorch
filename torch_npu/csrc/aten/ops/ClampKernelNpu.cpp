@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -36,11 +36,11 @@ at::Tensor& clamp_out_npu_nocheck(
       .Input(max, self.scalar_type())
       .Output(result)
       .Run();
-  return result; 
+  return result;
 }
 
 at::Tensor& clamp_min_out_npu_nocheck(
-    const at::Tensor& self, 
+    const at::Tensor& self,
     at::Scalar min,
     at::Tensor& result) {
   // Set max according to self.dtype()
@@ -74,7 +74,7 @@ at::Tensor& clamp_max_out_npu_nocheck(
 }
 
 at::Tensor& NPUNativeFunctions::clamp_min_out(
-    const at::Tensor& self, 
+    const at::Tensor& self,
     const at::Scalar& min,
     at::Tensor& result) {
   OpPreparation::CheckOut(
@@ -178,7 +178,7 @@ at::Tensor& clamp_out_npu_nocheck(
 
 // clamp.Tensor
 at::Tensor& clamp_min_out_npu_nocheck(
-    const at::Tensor& self, 
+    const at::Tensor& self,
     const at::Tensor& min,
     at::Tensor& result) {
   at::Tensor max;
@@ -203,7 +203,7 @@ at::Tensor& clamp_max_out_npu_nocheck(
   if (self.dtype() == at::kInt || self.dtype() == at::kLong) {
     min = ones_tensor * INT_MIN;
   } else if (self.dtype() == at::kFloat) {
-    min = ones_tensor * (-FLT_MAX);    
+    min = ones_tensor * (-FLT_MAX);
   } else {
     min = ones_tensor * NPU_HALF_MIN;
   }
@@ -211,7 +211,7 @@ at::Tensor& clamp_max_out_npu_nocheck(
 }
 
 at::Tensor& NPUNativeFunctions::clamp_min_out(
-    const at::Tensor& self, 
+    const at::Tensor& self,
     const at::Tensor& min,
     at::Tensor& result) {
   auto high_dtype = at::native::result_type(self, min);
@@ -220,8 +220,8 @@ at::Tensor& NPUNativeFunctions::clamp_min_out(
       "result type ", high_dtype, " can't be cast to the desired output type ", result_dtype);
   TORCH_CHECK(result_dtype != at::kBool, "'clamp_npu' not implemented for 'Bool'");
 
-  at::Tensor self_cp = self.scalar_type() == result_dtype ? self : NPUNativeFunctions::npu_dtype_cast(self, result_dtype);
-  at::Tensor min_cp = min.scalar_type() == result_dtype ? min : NPUNativeFunctions::npu_dtype_cast(min, result_dtype);
+  at::Tensor self_cp = self.scalar_type() == result_dtype ? self : custom_ops::npu_dtype_cast(self, result_dtype);
+  at::Tensor min_cp = min.scalar_type() == result_dtype ? min : custom_ops::npu_dtype_cast(min, result_dtype);
   if (min_cp.sizes() != self.sizes()) {
     min_cp = NPUNativeFunctions::npu_broadcast(min_cp, self.sizes());
   }
@@ -246,8 +246,8 @@ at::Tensor& NPUNativeFunctions::clamp_max_out(
       "result type ", high_dtype, " can't be cast to the desired output type ", result_dtype);
   TORCH_CHECK(result_dtype != at::kBool, "'clamp_npu' not implemented for 'Bool'");
 
-  at::Tensor self_cp = self.scalar_type() == result_dtype ? self : NPUNativeFunctions::npu_dtype_cast(self, result_dtype);
-  at::Tensor max_cp = max.scalar_type() == result_dtype ? max : NPUNativeFunctions::npu_dtype_cast(max, result_dtype);
+  at::Tensor self_cp = self.scalar_type() == result_dtype ? self : custom_ops::npu_dtype_cast(self, result_dtype);
+  at::Tensor max_cp = max.scalar_type() == result_dtype ? max : custom_ops::npu_dtype_cast(max, result_dtype);
   if (max_cp.sizes() != self.sizes()) {
     max_cp = NPUNativeFunctions::npu_broadcast(max_cp, self.sizes());
   }
@@ -285,11 +285,11 @@ at::Tensor& NPUNativeFunctions::clamp_out(
     TORCH_CHECK(result_dtype != at::kBool, "'clamp_npu' not implemented for 'Bool'");
 
     at::Tensor self_cp = self.scalar_type() == result_dtype ? self :
-        NPUNativeFunctions::npu_dtype_cast(self, result_dtype);
+        custom_ops::npu_dtype_cast(self, result_dtype);
     at::Tensor min_value_cp = min_value.scalar_type() == result_dtype ? min_value :
-        NPUNativeFunctions::npu_dtype_cast(min_value, result_dtype);
+        custom_ops::npu_dtype_cast(min_value, result_dtype);
     at::Tensor max_value_cp = max_value.scalar_type() == result_dtype ? max_value :
-        NPUNativeFunctions::npu_dtype_cast(max_value, result_dtype);
+        custom_ops::npu_dtype_cast(max_value, result_dtype);
     if (max_value_cp.sizes() != self.sizes()) {
       max_value_cp = NPUNativeFunctions::npu_broadcast(max_value_cp, self.sizes());
     }

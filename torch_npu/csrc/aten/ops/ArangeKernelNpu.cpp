@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -16,7 +16,6 @@
 
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -95,13 +94,13 @@ at::Tensor NPUNativeFunctions::arange(
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(outputSize, option, ACL_FORMAT_ND);
 
   if(option.dtype() == at::kHalf) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::kFloat);
+    result = custom_ops::npu_dtype_cast(result, at::kFloat);
   }
 
   arange_out_npu_nocheck(result, start, end, step);
 
   if(option.dtype() == at::kHalf) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, at::kHalf);
+    result = custom_ops::npu_dtype_cast(result, at::kHalf);
   }
 
   return result;

@@ -40,15 +40,15 @@ std::tuple<at::Tensor&, at::Tensor&, at::Tensor&, at::Tensor&> batch_norm_backwa
   at::Tensor grad_bias_;
 
   at::Tensor grad_out_ = grad_out.scalar_type() == at::kFloat ? grad_out :
-      NPUNativeFunctions::npu_dtype_cast(grad_out, at::kFloat);
+      custom_ops::npu_dtype_cast(grad_out, at::kFloat);
   at::Tensor self_ = self.scalar_type() == at::kFloat ? self :
-      NPUNativeFunctions::npu_dtype_cast(self, at::kFloat);
+      custom_ops::npu_dtype_cast(self, at::kFloat);
   at::Tensor mean_ = mean.scalar_type() == at::kFloat ? mean :
-      NPUNativeFunctions::npu_dtype_cast(mean, at::kFloat);
+      custom_ops::npu_dtype_cast(mean, at::kFloat);
   at::Tensor invstd_ = invstd.scalar_type() == at::kFloat ? invstd :
-      NPUNativeFunctions::npu_dtype_cast(invstd, at::kFloat);
+      custom_ops::npu_dtype_cast(invstd, at::kFloat);
   at::Tensor weight_ = weight.scalar_type() == at::kFloat ? weight :
-      NPUNativeFunctions::npu_dtype_cast(weight, at::kFloat);
+      custom_ops::npu_dtype_cast(weight, at::kFloat);
 
   c10::SmallVector<int64_t, N> axes;
   int dimN = self_.ndimension();

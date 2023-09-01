@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -34,7 +34,7 @@ std::tuple<at::Tensor&, at::Tensor&> max_v1_out_npu_nocheck(
   OpCommand cmd;
   cmd.Name("ArgMaxWithValue")
       .Input(self)
-      .Output(indices)      
+      .Output(indices)
       .Output(output)
       .Attr("dimension", dim)
       .Attr("keep_dims", keepdim)
@@ -61,9 +61,9 @@ std::tuple<at::Tensor, at::Tensor> npu_max_npu(const at::Tensor& self, int64_t d
 }
 
 at::Tensor NPUNativeFunctions::npu_max_backward(
-    const at::Tensor& grad, 
-    int64_t dim, 
-    const at::Tensor& indices, 
+    const at::Tensor& grad,
+    int64_t dim,
+    const at::Tensor& indices,
     at::IntArrayRef sizes, bool keepdim) {
   at::Tensor new_grad = grad;
   at::Tensor new_indices = indices;
@@ -72,7 +72,7 @@ at::Tensor NPUNativeFunctions::npu_max_backward(
     new_indices = indices.squeeze(dim);
   }
   if (new_indices.dtype() == at::kLong) {
-    new_indices = NPUNativeFunctions::npu_dtype_cast(new_indices, at::kInt);
+    new_indices = custom_ops::npu_dtype_cast(new_indices, at::kInt);
   }
   auto grad_input = NPUNativeFunctions::npu_scatter(at::zeros(sizes, new_grad.options()), new_indices, new_grad, dim);
   return grad_input;

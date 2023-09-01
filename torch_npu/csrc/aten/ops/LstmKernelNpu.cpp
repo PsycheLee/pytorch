@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -15,7 +15,6 @@
 // limitations under the License.
 
 #include <torch/csrc/autograd/custom_function.h>
-#include "torch_npu/csrc/aten/CustomFunctions.h"
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
@@ -67,7 +66,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tensor, at::Tenso
       .Input(weight, "w")
       .Input(bias, "b");
 
-  // if input is PackSequence, seqMask is not None,  Otherwise, it is None.   
+  // if input is PackSequence, seqMask is not None,  Otherwise, it is None.
   if (!flagSeq) {
     cmd.Input();
   } else {
@@ -158,7 +157,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> lstm_single_layer_direc_npu(
     bias = at::add(params[2], params[3]).to(input.dtype());
   }
 
-  // get init_h, init_c 
+  // get init_h, init_c
   at::Tensor h = hx[0];
   at::Tensor c = hx[1];
 
@@ -166,7 +165,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> lstm_single_layer_direc_npu(
   auto results = at_npu::native::custom_ops::npu_lstm(input, weight, bias, seqMask, h, c, hasBiases, numLayers, dropout,
       train, bidirectional, batchFirst, false, direction);
 
-  // get the last dimension of the T-axis	
+  // get the last dimension of the T-axis
   at::Tensor thOutput = at::unsqueeze(std::get<1>(results)[numStep - 1], 0);
   at::Tensor tcOutput = at::unsqueeze(std::get<2>(results)[numStep - 1], 0);
 
@@ -202,8 +201,8 @@ tuple<at::Tensor, at::Tensor, at::Tensor> lstm_single_layer_bidirec_npu(
   at::Tensor seqMask = at::empty({0}, input.options());
   auto revInputs = at::flip(input, {0});
 
-  // caculate backward direction, direction of attr is REDIRECTIONAL, 
-  // but the inverse operator does not support the specified direction, 
+  // caculate backward direction, direction of attr is REDIRECTIONAL,
+  // but the inverse operator does not support the specified direction,
   // it is necessary to flip the input and output at the adaptation layer.
   auto resultsBackward = at_npu::native::custom_ops::npu_lstm(revInputs, weightBack, biasBack, seqMask, hBack, cBack,
       hasBiases, numLayers, dropout, train, bidirectional, batchFirst, false, false);
@@ -275,7 +274,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> lstm_double_layer_bidirec_npu(
     bool batchFirst) {
   int64_t numStep = input.size(0);
 
-  // get h and c of first layer 
+  // get h and c of first layer
   at::Tensor hL0 = hx[0].slice(0, 0, 2);
   at::Tensor cL0 = hx[1].slice(0, 0, 2);
 
@@ -287,7 +286,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> lstm_double_layer_bidirec_npu(
   auto resultsLayer1 = lstm_single_layer_bidirec_npu(input, {hL0, cL0}, params, hasBiases,
       numLayers, dropout, train, bidirectional, batchFirst);
 
-  // second Single-layer bidirectional LSTM, output of Single-layer bidirectional LSTM as input of second layer  
+  // second Single-layer bidirectional LSTM, output of Single-layer bidirectional LSTM as input of second layer
   at::Tensor inputLayer2 = std::get<0>(resultsLayer1);
   at::Tensor y;
   at::Tensor h;
@@ -540,7 +539,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_onelayer_direc_packseq(
   // batch_first is false
   bool batchFirst = false;
 
-  // get init_h, init_c 
+  // get init_h, init_c
   at::Tensor h = hx[0];
   at::Tensor c = hx[1];
 
@@ -607,7 +606,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_onelayer_bidirec_packseq(
   auto results_backward = at_npu::native::custom_ops::npu_lstm_data(input, batch_sizes, weight_back, bias_back, mask,
       h_back, c_back, has_biases, num_layers, dropout_p, train, bidirectional, batch_first, true, true);
 
-  // get the first dimension of the T-axis when caculate reverse direction	
+  // get the first dimension of the T-axis when caculate reverse direction
   at::Tensor th_output = at::unsqueeze(std::get<1>(results_backward)[0], 0);
   at::Tensor tc_output = at::unsqueeze(std::get<2>(results_backward)[0], 0);
 
@@ -682,7 +681,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_double_layer_bidirec_packseq
   // batch_first is false
   bool batchFirst = false;
 
-  // get h and c of first layer 
+  // get h and c of first layer
   at::Tensor hL0 = hx[0].slice(0, 0, 2);
   at::Tensor cL0 = hx[1].slice(0, 0, 2);
 
@@ -694,7 +693,7 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> lstm_double_layer_bidirec_packseq
   auto resultsLayer1 = lstm_onelayer_bidirec_packseq(data, batchSizes, {hL0, cL0}, params, hasBiases,
       numLayers, dropoutP, train, bidirectional);
 
-  // second Single-layer bidirectional LSTM, output of Single-layer bidirectional LSTM as input of second layer  
+  // second Single-layer bidirectional LSTM, output of Single-layer bidirectional LSTM as input of second layer
   at::Tensor inputLayer2 = std::get<0>(resultsLayer1);
   at::Tensor dataLayer2 = inputLayer2.contiguous().view({-1, inputLayer2.size(2)});
   at::Tensor y;

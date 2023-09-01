@@ -27,7 +27,7 @@ at::Tensor& one_hot_out_npu(
     int64_t depth,
     at::Scalar on_value,
     at::Scalar off_value) {
-  at::Tensor selfCp = NPUNativeFunctions::npu_dtype_cast(self, at::kInt);
+  at::Tensor selfCp = custom_ops::npu_dtype_cast(self, at::kInt);
   at::Tensor on_tmp = OpPreparation::ApplyTensor(
       {1},
       selfCp.options().dtype(at::ScalarType::Float),

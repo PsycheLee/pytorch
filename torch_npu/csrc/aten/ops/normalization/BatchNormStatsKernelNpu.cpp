@@ -36,7 +36,7 @@ std::tuple<at::Tensor&, at::Tensor&> batch_norm_stats_out_npu_nocheck(
   }
   at::Tensor selfCp = self;
   if (self.scalar_type() != at::kFloat){
-    selfCp = NPUNativeFunctions::npu_dtype_cast(selfCp, at::kFloat);
+    selfCp = custom_ops::npu_dtype_cast(selfCp, at::kFloat);
   }
   OpCommand cmd1;
   cmd1.Name("ReduceMean")

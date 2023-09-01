@@ -88,9 +88,9 @@ at::Tensor& NPUNativeFunctions::prod_out(
 
   at::ScalarType cal_type = get_cal_type(self, dtype);
   at::Tensor self_tmp = self.scalar_type() != cal_type ?
-      NPUNativeFunctions::npu_dtype_cast(self, cal_type) : self;
+      custom_ops::npu_dtype_cast(self, cal_type) : self;
   at::Tensor result_tmp = result.scalar_type() != cal_type ?
-      NPUNativeFunctions::npu_dtype_cast(result, cal_type) : result;
+      custom_ops::npu_dtype_cast(result, cal_type) : result;
 
   c10::SmallVector<int64_t, N> dim_now = {dim};
   if (self.dim() == 0) {
@@ -106,7 +106,7 @@ at::Tensor& NPUNativeFunctions::prod_out(
   }
 
   if (cal_type != dst_type) {
-    result_tmp = NPUNativeFunctions::npu_dtype_cast(result_tmp, dst_type);
+    result_tmp = custom_ops::npu_dtype_cast(result_tmp, dst_type);
     result.copy_(result_tmp);
   }
   return result;
@@ -119,7 +119,7 @@ at::Tensor NPUNativeFunctions::prod(
     c10::optional<at::ScalarType> dtype) {
   at::ScalarType cal_type = get_cal_type(self, dtype);
   at::Tensor self_tmp = self.scalar_type() != cal_type ?
-      NPUNativeFunctions::npu_dtype_cast(self, cal_type) : self;
+      custom_ops::npu_dtype_cast(self, cal_type) : self;
 
   auto output_size = prod_npu_output_size(self, dim, keepdim);
   int64_t npu_format = calculate_prod_output_format(self_tmp, output_size);
@@ -133,7 +133,7 @@ at::Tensor NPUNativeFunctions::prod(
 
   prod_out_npu_nocheck(result, self_tmp, dim_now, keepdim, dtype);
   if (cal_type != dst_type) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, dst_type);
+    result = custom_ops::npu_dtype_cast(result, dst_type);
   }
   return result;
 }
@@ -141,7 +141,7 @@ at::Tensor NPUNativeFunctions::prod(
 at::Tensor NPUNativeFunctions::prod(const at::Tensor& self, c10::optional<at::ScalarType> dtype) {
   at::ScalarType cal_type = get_cal_type(self, dtype);
   at::Tensor self_tmp = self.scalar_type() != cal_type ?
-      NPUNativeFunctions::npu_dtype_cast(self, cal_type) : self;
+      custom_ops::npu_dtype_cast(self, cal_type) : self;
 
   auto output_size = prod_npu_output_size(self, false);
   int64_t npu_format = calculate_prod_output_format(self_tmp, output_size);
@@ -150,7 +150,7 @@ at::Tensor NPUNativeFunctions::prod(const at::Tensor& self, c10::optional<at::Sc
 
   prod_out_npu_nocheck(result, self_tmp, CalcuOpUtil::GetDimlistForTensor(self), false, dtype);
   if (cal_type != dst_type) {
-    result = NPUNativeFunctions::npu_dtype_cast(result, dst_type);
+    result = custom_ops::npu_dtype_cast(result, dst_type);
   }
   return result;
 }

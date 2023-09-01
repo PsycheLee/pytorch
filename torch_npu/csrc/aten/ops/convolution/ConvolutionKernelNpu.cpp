@@ -439,7 +439,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeFunctions::npu_convolution_ba
   }
   // Note:weight.grad should be equal weight
   if (std::get<1>(output).defined()) {
-    std::get<1>(output) = NPUNativeFunctions::npu_dtype_cast(std::get<1>(output), weight.scalar_type());
+    std::get<1>(output) = custom_ops::npu_dtype_cast(std::get<1>(output), weight.scalar_type());
   }
   return output;
 }
@@ -717,7 +717,7 @@ tuple<at::Tensor, at::Tensor, at::Tensor> npu_convolution_transpose_backward(
   }
   // Note:weight.grad should be equal weight
   if (std::get<1>(output).defined()) {
-    std::get<1>(output) = NPUNativeFunctions::npu_dtype_cast(std::get<1>(output), weight.scalar_type());
+    std::get<1>(output) = custom_ops::npu_dtype_cast(std::get<1>(output), weight.scalar_type());
   }
   return output;
 }

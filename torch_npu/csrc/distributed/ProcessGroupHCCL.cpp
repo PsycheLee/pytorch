@@ -41,6 +41,7 @@
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
+#include "torch_npu/csrc/aten/CustomFunctions.h"
 
 namespace c10d_npu {
 namespace {
@@ -565,7 +566,7 @@ std::vector<at::Tensor> create_base_format_tensors(const std::vector<at::Tensor>
     } else {
       auto options = at::TensorOptions().dtype(inputTensors[i].dtype()).device(inputTensors[i].device());
       inputTensors_[i] = at_npu::native::NPUNativeFunctions::empty(
-          inputTensors[i].sizes(), options.dtype().toScalarType(), options.layout_opt(), 
+          inputTensors[i].sizes(), options.dtype().toScalarType(), options.layout_opt(),
           options.device_opt(), options.pinned_memory_opt(), options.memory_format_opt());
     }
   }
@@ -639,7 +640,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::collective(
 
   // Bump collective counter
   seq_++;
-  
+
   const auto devices = getDeviceList(inputs);
   const auto key = getKeyFromDevices(devices);
   auto& hcclComms = getHCCLComm(key, devices);
@@ -870,14 +871,14 @@ at::Tensor ProcessGroupHCCL::byte_alignment(at::Tensor& tensors) {
   if (num_add != 0) {
     bool transflag = false;
     if (inter_tensors.scalar_type() == at::ScalarType::Bool) {
-      inter_tensors = at_npu::native::NPUNativeFunctions::npu_dtype_cast(inter_tensors, at::ScalarType::Int);
+      inter_tensors = at_npu::native::custom_ops::npu_dtype_cast(inter_tensors, at::ScalarType::Int);
       transflag = true;
     }
 
     inter_tensors = at_npu::native::NPUNativeFunctions::constant_pad_nd(inter_tensors, {0, num_add}, 0);
 
     if (transflag == true) {
-      inter_tensors = at_npu::native::NPUNativeFunctions::npu_dtype_cast(inter_tensors, at::ScalarType::Bool);
+      inter_tensors = at_npu::native::custom_ops::npu_dtype_cast(inter_tensors, at::ScalarType::Bool);
     }
   }
   return inter_tensors;
@@ -950,7 +951,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather(
             // See [Sync Streams].
             c10_npu::NPUCachingAllocator::recordStream(
                 outputTensors[i][j].storage().data_ptr(), hcclStreams[i]);
-            
+
             if (c10_npu::option::OptionsManager::IsMultiStreamMemoryReuse()) {
               work->recorded_outputs_.push_back(std::make_pair(
                   outputTensors[i][j].storage().getWeakStorageImpl(),
@@ -1320,7 +1321,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall(
   std::vector<at::Tensor> output_results;
   std::vector<at::Tensor> input_tensors_after;
   std::vector<at::Tensor> output_tensors_after;
-  
+
   for (size_t i = 0; i < input_tensors.size(); i++) {
     int64_t inputlist_tensor_size = input_tensors[i].numel();
     input_split_sizes.push_back(inputlist_tensor_size);
