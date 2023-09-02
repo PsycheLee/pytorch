@@ -1021,13 +1021,13 @@ supported:
  - func: mul_.Tensor
    op_api: True
  - func: multilabel_margin_loss
-   op_api: False
+   op_api: True
  - func: multilabel_margin_loss.out
-   op_api: False
+   op_api: True
  - func: multilabel_margin_loss_forward
-   op_api: False
+   op_api: True
  - func: multilabel_margin_loss_forward.output
-   op_api: False
+   op_api: True
  - func: multinomial
    op_api: True
  - func: multinomial.out
@@ -1545,8 +1545,10 @@ supported:
    op_api: True
  - func: upsample_linear1d.vec
    op_api: True
- - upsample_linear1d_backward
- - upsample_linear1d_backward.vec
+ - func: upsample_linear1d_backward
+   op_api: True
+ - func: upsample_linear1d_backward.vec
+   op_api: True
  - func: upsample_nearest1d
    op_api: True
  - func: upsample_nearest1d.out
@@ -1572,11 +1574,11 @@ supported:
  - func: upsample_nearest2d_backward.vec
    op_api: True
  - func: upsample_nearest3d
-   op_api: False
+   op_api: True
  - func: upsample_nearest3d.out
-   op_api: False
+   op_api: True
  - func: upsample_nearest3d.vec
-   op_api: False
+   op_api: True
  - func: upsample_nearest3d_backward
    op_api: True
  - func: upsample_nearest3d_backward.grad_input
