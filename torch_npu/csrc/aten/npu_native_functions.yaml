@@ -743,7 +743,7 @@ supported:
    op_api: True
  - is_pinned
  - func: is_set_to
-   op_api: False 
+   op_api: True 
  - func: isclose
    op_api: True
  - func: isfinite
@@ -946,13 +946,13 @@ supported:
  - func: max_unpool2d_backward.grad_input
    op_api: True
  - func: max_unpool3d
-   op_api: False
+   op_api: True
  - func: max_unpool3d.out
-   op_api: False
+   op_api: True
  - func: max_unpool3d_backward
-   op_api: False
+   op_api: True
  - func: max_unpool3d_backward.grad_input
-   op_api: False
+   op_api: True
  - func: maximum
    op_api: True
  - func: maximum.out
@@ -1362,13 +1362,13 @@ supported:
  - func: smooth_l1_loss_backward.grad_input
    op_api: True
  - func: soft_margin_loss
-   op_api: False
+   op_api: True
  - func: soft_margin_loss.out
-   op_api: False
+   op_api: True
  - func: soft_margin_loss_backward
-   op_api: False
+   op_api: True
  - func: soft_margin_loss_backward.grad_input
-   op_api: False
+   op_api: True
  - softmax.Dimname
  - softmax.int
  - func: softplus
@@ -1420,9 +1420,9 @@ supported:
  - func: std.out
    op_api: True
  - func: std_mean.correction
-   op_api: False
+   op_api: True
  - func: std_mean.correction_names
-   op_api: False
+   op_api: True
  - func: sub.Scalar
    op_api: True
  - func: sub.Tensor
@@ -1536,11 +1536,11 @@ supported:
  - func: upsample_bilinear2d_backward.vec
    op_api: True
  - func: upsample_linear1d
-   op_api: False
+   op_api: True
  - func: upsample_linear1d.out
-   op_api: False
+   op_api: True
  - func: upsample_linear1d.vec
-   op_api: False
+   op_api: True
  - upsample_linear1d_backward
  - upsample_linear1d_backward.vec
  - func: upsample_nearest1d
@@ -1571,23 +1571,23 @@ supported:
  - upsample_nearest3d.out
  - upsample_nearest3d.vec
  - func: upsample_nearest3d_backward
-   op_api: False
+   op_api: True
  - func: upsample_nearest3d_backward.grad_input
-   op_api: False
+   op_api: True
  - func: upsample_nearest3d_backward.vec
-   op_api: False
+   op_api: True
  - func: upsample_trilinear3d
-   op_api: False
+   op_api: True
  - func: upsample_trilinear3d.out
-   op_api: False
+   op_api: True
  - func: upsample_trilinear3d.vec
-   op_api: False
+   op_api: True
  - func: upsample_trilinear3d_backward
-   op_api: False
+   op_api: True
  - func: upsample_trilinear3d_backward.grad_input
-   op_api: False
+   op_api: True
  - func: upsample_trilinear3d_backward.vec
-   op_api: False
+   op_api: True
  - func: var.correction
    op_api: True
  - func: var.correction_names
