@@ -406,7 +406,7 @@ supported:
  - col2im_backward
  - col2im_backward.grad_input
  - func: constant_pad_nd
-   op_api: False
+   op_api: True
  - contiguous
  - func: conv_tbc
    op_api: False
