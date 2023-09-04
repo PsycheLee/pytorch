@@ -1074,15 +1074,15 @@ supported:
  - func: nonzero.out
    op_api: True
  - func: norm.Scalar
-   op_api: False
+   op_api: True
  - func: norm.ScalarOpt_dim
-   op_api: False
+   op_api: True
  - func: norm.ScalarOpt_dim_dtype
-   op_api: False
+   op_api: True
  - func: norm.ScalarOpt_dtype
-   op_api: False
+   op_api: True
  - func: norm.dtype_out
-   op_api: False
+   op_api: True
  - func: norm.out
    op_api: True
  - func: normal.Tensor_Tensor
