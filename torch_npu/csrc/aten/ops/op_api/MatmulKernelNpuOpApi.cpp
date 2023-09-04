@@ -99,6 +99,12 @@ static inline void matmul_implement_npu(at::Tensor &out, const at::Tensor &self,
   return;
 }
 
+//if input was column-major, return grad as column-order for efficiency
+static inline bool is_column_major(const at::Tensor &mat) {
+  bool row_major = (mat.stride(-1) == 1 && mat.stride(-2) == mat.size(-1));
+  return false == row_major;
+}
+
 at::Tensor matmul_mat1_backward(const at::Tensor self, const at::Tensor other,
                                 const at::Tensor grad_output) {
   /*mat1_grad = grad * mat2^T*/
@@ -122,21 +128,44 @@ at::Tensor matmul_mat1_backward(const at::Tensor self, const at::Tensor other,
   }
 
   at::Tensor output;
-  if (mat1.dim() == 2 && mat2.dim() > 2) { // mm
-    output =
-        OpPreparation::ApplyTensorWithoutFormat(mat1.sizes(), grad.options());
-    mat2 = mat2.transpose(-2, -1);
-    mat2 = mat2.reshape({-1, mat2.size(-1)});
-    grad = grad.view({grad.size(-2), -1});
-    matmul_implement_npu(output, grad, mat2);
-    output = output.reshape(self.sizes());
+  if (mat1.dim() == 2) { // mm
+
+    // 先转置在后面一个tensor:先转置再合并k轴???
+    if (is_column_major(mat1)&&mat2.dim()==2) {
+    //if (is_column_major(mat1)) {
+      output = OpPreparation::ApplyTensorWithoutFormat(mat1.t().sizes(), grad.options());
+      // 列主序, (mat2*grad^T)^T:
+      grad = grad.transpose(-2, -1);
+      grad = grad.reshape({-1, grad.size(-1)});
+      mat2 = mat2.reshape({mat2.size(-2), -1}); //列向连续，列向融合？？
+      matmul_implement_npu(output, mat2, grad);
+      output = output.t();
+      output = output.reshape(self.sizes());
+
+    }else {
+      output = OpPreparation::ApplyTensorWithoutFormat(mat1.sizes(), grad.options());
+      //grad * mat2^T:先转置再合并k轴
+      mat2 = mat2.transpose(-2, -1);
+      mat2 = mat2.reshape({-1, mat2.size(-1)});
+      grad = grad.reshape({grad.size(-2), -1});
+      matmul_implement_npu(output, grad, mat2);
+      output = output.reshape(self.sizes());
+    }
 
   } else { // bmm
-    mat2 = mat2.transpose(-2, -1);
-    auto expend_sizes = get_output_size(grad, mat2);
-    output =
-        OpPreparation::ApplyTensorWithoutFormat(expend_sizes, grad.options());
-    matmul_implement_npu(output, grad, mat2);
+    if (is_column_major(mat1)) { //(mat2*grad^T)^T:
+      grad = grad.transpose(-2, -1);
+      auto expend_sizes = get_output_size(mat2, grad);
+      output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, grad.options());
+      matmul_implement_npu(output, mat2, grad);
+      output = output.transpose(-2, -1);
+    }else { //grad * mat2^T
+      mat2 = mat2.transpose(-2, -1);
+      auto expend_sizes = get_output_size(grad, mat2);
+      output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, grad.options());
+      matmul_implement_npu(output, grad, mat2);
+    }
+
   }
 
   return output;
@@ -164,20 +193,42 @@ at::Tensor matmul_mat2_backward(const at::Tensor self, const at::Tensor other,
   }
 
   at::Tensor output;
-  if (mat2.dim() == 2 && mat1.dim() > 2) { // mm
-    output =
-        OpPreparation::ApplyTensorWithoutFormat(mat2.sizes(), mat1.options());
-    mat1 = mat1.reshape({-1, mat1.size(-1)});
-    grad = grad.reshape({-1, grad.size(-1)});
-    mat1 = mat1.transpose(-2, -1);
-    matmul_implement_npu(output, mat1, grad);
-    output = output.reshape(other.sizes());
+  if (mat2.dim() == 2) { // mm
+    if (is_column_major(mat2)) {
+      output = OpPreparation::ApplyTensorWithoutFormat(mat2.t().sizes(), mat1.options());
+      // 列主序, (grad^T*mat1)^T:
+      grad = grad.reshape({-1, grad.size(-1)});
+      mat1 = mat1.reshape({-1, mat1.size(-1)});
+      grad = grad.transpose(-2, -1);
+
+      matmul_implement_npu(output, grad, mat1);
+      output = output.t();
+      output = output.reshape(other.sizes());
+
+    }else {
+      //mat1^T * grad:先合并k轴再转置
+      output = OpPreparation::ApplyTensorWithoutFormat(mat2.sizes(), mat1.options());
+      mat1 = mat1.reshape({-1, mat1.size(-1)});
+      grad = grad.reshape({-1, grad.size(-1)});
+      mat1 = mat1.transpose(-2, -1);
+      matmul_implement_npu(output, mat1, grad);
+      output = output.reshape(other.sizes());
+    }
+
   } else { // bmm
-    mat1 = mat1.transpose(-2, -1);
-    auto expend_sizes = get_output_size(mat1, grad);
-    output =
-        OpPreparation::ApplyTensorWithoutFormat(expend_sizes, mat1.options());
-    matmul_implement_npu(output, mat1, grad);
+    if (is_column_major(mat2)){ // (grad^T*mat1)^T:
+      grad = grad.transpose(-2, -1);
+      auto expend_sizes = get_output_size(grad, mat1);
+      output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, mat1.options());
+      matmul_implement_npu(output, grad, mat1);
+      output = output.transpose(-2, -1);
+
+    }else{ //mat1^T * grad
+      mat1 = mat1.transpose(-2, -1);
+      auto expend_sizes = get_output_size(mat1, grad);
+      output = OpPreparation::ApplyTensorWithoutFormat(expend_sizes, mat1.options());
+      matmul_implement_npu(output, mat1, grad);
+    }
   }
 
   return output;
@@ -213,8 +264,7 @@ at::Tensor matmul_forward(const at::Tensor &self, const at::Tensor &mat2) {
 
   at::NoNamesGuard guard;
   auto output_size = get_output_size(self, mat2);
-  auto out =
-      OpPreparation::ApplyTensorWithoutFormat(output_size, self.options());
+  auto out = OpPreparation::ApplyTensorWithoutFormat(output_size, self.options());
   matmul_implement_npu(out, self, mat2);
   return out;
 }
@@ -222,8 +272,7 @@ at::Tensor matmul_forward(const at::Tensor &self, const at::Tensor &mat2) {
 at::Tensor NPUNativeOpApiFunctions::matmul(const at::Tensor &tensor1,
                                            const at::Tensor &tensor2) {
   DO_COMPATIBILITY(aclnnMatmul, NPUNativeFunctions::matmul(tensor1, tensor2));
-  auto maybe_outnames =
-      at::namedinference::compute_matmul_outnames(tensor1, tensor2);
+  auto maybe_outnames = at::namedinference::compute_matmul_outnames(tensor1, tensor2);
   auto result = matmul_forward(tensor1, tensor2);
   at::namedinference::propagate_names_if_nonempty(result, maybe_outnames);
   return result;
@@ -232,10 +281,8 @@ at::Tensor NPUNativeOpApiFunctions::matmul(const at::Tensor &tensor1,
 at::Tensor &NPUNativeOpApiFunctions::matmul_out(const at::Tensor &tensor1,
                                                 const at::Tensor &tensor2,
                                                 at::Tensor &result) {
-  DO_COMPATIBILITY(aclnnMatmul,
-                   NPUNativeFunctions::matmul_out(tensor1, tensor2, result));
-  auto maybe_outnames =
-      at::namedinference::compute_matmul_outnames(tensor1, tensor2);
+  DO_COMPATIBILITY(aclnnMatmul, NPUNativeFunctions::matmul_out(tensor1, tensor2, result));
+  auto maybe_outnames = at::namedinference::compute_matmul_outnames(tensor1, tensor2);
   // matmul_out don't support backward
   auto output_size = get_output_size(tensor1, tensor2);
   OpPreparation::CheckOut({tensor1, tensor2}, result, tensor1, output_size);
