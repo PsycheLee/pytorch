@@ -688,7 +688,8 @@ supported:
  - hamming_window.periodic_alpha_beta
  - hann_window
  - hann_window.periodic
- - hardshrink
+ - func: hardshrink
+   op_api: False
  - func: hardshrink_backward
    op_api: False
  - func: hardshrink_backward.grad_input
@@ -1423,8 +1424,10 @@ supported:
    op_api: True
  - func: softplus_backward.grad_input
    op_api: True
- - softshrink
- - softshrink.out
+ - func: softshrink
+   op_api: False
+ - func: softshrink.out
+   op_api: False
  - func: softshrink_backward
    op_api: True
  - func: softshrink_backward.grad_input
