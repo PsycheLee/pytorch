@@ -757,7 +757,7 @@ supported:
    op_api: True
  - is_pinned
  - func: is_set_to
-   op_api: False 
+   op_api: False
  - func: isclose
    op_api: True
  - func: isfinite
@@ -1683,12 +1683,12 @@ supported:
    op_api: False
  - func: silu_backward
    op_api: False
+ - func: matmul
+   op_api: True
+ - func: matmul.out
+   op_api: True
 
 autograd:
-  - func: matmul
-    op_api: False
-  - func: matmul.out
-    op_api: False
   - celu
   - celu_
   - func: elu.out
@@ -1987,6 +1987,8 @@ unsupported:
   - special_zeta.other_scalar_out
 
 custom:
+  - func: matmul_backward(Tensor grad, Tensor self, Tensor other, bool[2] grad_input_mask) -> (Tensor, Tensor)
+    op_api: True
   - func: _npu_storage_resize(Tensor self, int size) -> Tensor
   - func: npu_change_data_ptr(Tensor dst, Tensor src, int index) -> int
   - func: npu_transpose(Tensor self, int[] perm, bool require_contiguous=True) -> Tensor

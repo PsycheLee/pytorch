@@ -155,5 +155,13 @@ at::Tensor& NPUNativeFunctions::matmul_out(const at::Tensor & tensor1, const at:
   at::namedinference::propagate_names_if_nonempty(result, maybe_outnames);
   return result;
 }
+
+std::tuple<at::Tensor, at::Tensor> NPUNativeFunctions::matmul_backward(
+    const at::Tensor &grad, const at::Tensor &self, const at::Tensor &other,
+    std::array<bool, 2> grad_input_mask) {
+  AT_ERROR("!!!!!Caution temp codes!!!!!!!!!!! ");
+  return std::make_tuple(at::Tensor(), at::Tensor());
+}
+
 } // namespace native
 } // namespace at_npu

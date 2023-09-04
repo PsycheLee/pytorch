@@ -59,6 +59,10 @@ std::vector<Tensor> not_implemented_list(const char* name, const char* reason=""
 
 Tensor fast_gelu_backward(const Tensor& grad, const Tensor& self);
 
+std::tuple<at::Tensor, at::Tensor>
+matmul_backward(const at::Tensor &grad, const at::Tensor &self,
+                const at::Tensor &other, std::array<bool, 2> grad_input_mask);
+
 std::tuple<Tensor, Tensor, Tensor> rotary_mul_backward(
     const Tensor& grad,
     const Tensor& self,
