@@ -22,38 +22,15 @@ at::Tensor& logaddexp_out_npu_nocheck(
     const at::Tensor& self,
     const at::Tensor& other,
     at::Tensor& result) {
-  at::Tensor self_exp = OpPreparation::ApplyTensor(self);
-  at::Tensor other_exp = OpPreparation::ApplyTensor(self);
-
-  OpCommand cmd_exp_1, cmd_exp_2, cmd_add, cmd_log;
-  cmd_exp_1.Name("Exp")
-      .Input(self)
-      .Output(self_exp)
-      .Run();
-
-  cmd_exp_2.Name("Exp")
-      .Input(other)
-      .Output(other_exp)
-      .Run();
-
-  at::Tensor add_result = OpPreparation::ApplyTensor(self);
-  auto unified_result =
-      OpPreparation::binary_op_check(add_result, self_exp, other_exp, true);
-
-  cmd_add.Name("Add")
-      .Expect(unified_result)
-      .Input(self_exp)
-      .Input(other_exp)
-      .Output(add_result)
-      .Run();
-
-  cmd_log.Name("Log")
-      .Input(add_result)
-      .Output(result)
-      .Attr("base", (float)-1)
-      .Attr("scale", (float)1)
-      .Attr("shift", (float)0)
-      .Run();
+  OpCommand cmd;
+  cmd.Name("LogAddExp")
+     .Input(self)
+     .Input(other)
+     .Output(result)
+     .Attr("base", (float)-1)
+     .Attr("scale", (float)1)
+     .Attr("shift", (float)0)
+     .Run();
 
   return result;
 }
