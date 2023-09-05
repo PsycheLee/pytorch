@@ -15,6 +15,23 @@ supported:
  - func: clone
    op_api: True
  - contiguous
+ - func: conv_tbc
+   op_api: True
+ - func: conv_tbc_backward
+   op_api: True
+ - func: conv_transpose2d.input
+   op_api: False
+ - conv_transpose3d.input
+ - func: convolution_backward
+   op_api: True
+ - func: convolution_backward_overrideable
+   op_api: False
+ - func: convolution_overrideable
+   op_api: False
+ - func: count_nonzero
+   op_api: True
+ - func: count_nonzero.dim_IntList
+   op_api: True
  - func: copy_
    op_api: True
  - copy_memory_
@@ -35,6 +52,14 @@ supported:
  - is_pinned
  - func: is_set_to
    op_api: False
+ - func: isclose
+   op_api: True
+ - func: isfinite
+   op_api: True
+ - func: isposinf.out
+   op_api: True
+ - func: isneginf.out
+   op_api: True
  - isnan
  - func: logical_xor
    op_api: True
