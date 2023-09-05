@@ -769,7 +769,7 @@ supported:
    op_api: True
  - is_pinned
  - func: is_set_to
-   op_api: False 
+   op_api: False
  - func: isclose
    op_api: True
  - func: isfinite
@@ -1385,6 +1385,8 @@ supported:
    op_api: True
  - func: linalg_slogdet.out
    op_api: True
+ - func: logdet
+   op_api: True
  - slow_conv3d
  - slow_conv3d.out
  - slow_conv3d_forward
@@ -1973,7 +1975,6 @@ unsupported:
   - cholesky
   - geqrf.a
   - geqrf
-  - logdet
   - linalg_lu_factor_ex
   - linalg_lu_factor_ex.out
   - lu_solve.out
