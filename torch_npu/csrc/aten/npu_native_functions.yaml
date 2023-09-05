@@ -1019,8 +1019,10 @@ supported:
    op_api: True
  - func: minimum.out
    op_api: True
- - mish
- - mish.out
+ - func: mish
+   op_api: False
+ - func: mish.out
+   op_api: False
  - mish_
  - func: mish_backward
    op_api: True
