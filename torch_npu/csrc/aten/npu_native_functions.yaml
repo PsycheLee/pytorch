@@ -267,9 +267,9 @@ supported:
  - func: avg_pool2d.out
    op_api: True
  - func: avg_pool2d_backward
-   op_api: False
+   op_api: True
  - func: avg_pool2d_backward.grad_input
-   op_api: False
+   op_api: True
  - avg_pool3d
  - avg_pool3d.out
  - avg_pool3d_backward
@@ -769,7 +769,7 @@ supported:
    op_api: True
  - is_pinned
  - func: is_set_to
-   op_api: False 
+   op_api: False
  - func: isclose
    op_api: True
  - func: isfinite
