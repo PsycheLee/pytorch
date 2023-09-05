@@ -39,6 +39,7 @@ static inline c10::SmallVector<int64_t, N> expand_dim_if_needed(
 }
 
 static std::tuple<at::Tensor, at::Tensor, at::Tensor> _calc_convolution_backward(
+static std::tuple<at::Tensor, at::Tensor, at::Tensor> _calc_convolution_backward(
     const at::Tensor & grad_output, const at::Tensor & input, const at::Tensor & weight,
     c10::optional<at::IntArrayRef> bias_sizes_opt, at::IntArrayRef stride, at::IntArrayRef padding,
     at::IntArrayRef dilation, bool transposed, at::IntArrayRef output_padding, int64_t groups,
@@ -127,6 +128,20 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeOpApiFunctions::convolut
                                       transposed, output_padding, groups, output_mask);
 }
 
+ // length of output_mask is 3
+std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeOpApiFunctions::convolution_backward(
+    const at::Tensor & grad_output, const at::Tensor & input, const at::Tensor & weight,
+    c10::optional<at::IntArrayRef> bias_sizes_opt, at::IntArrayRef stride, at::IntArrayRef padding,
+    at::IntArrayRef dilation, bool transposed, at::IntArrayRef output_padding, int64_t groups,
+    ::std::array<bool, 3> output_mask)
+{
+    DO_COMPATIBILITY(aclnnConvolutionBackward,
+        NPUNativeFunctions::convolution_backward(grad_output, input, weight, bias_sizes_opt, stride, padding,
+            dilation, transposed, output_padding, groups, output_mask));
+    return _calc_convolution_backward(grad_output, input, weight, bias_sizes_opt, stride, padding, dilation,
+                                      transposed, output_padding, groups, output_mask);
+}
+
 std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeOpApiFunctions::conv_tbc_backward(
     const at::Tensor& self,
     const at::Tensor& input,
@@ -189,41 +204,6 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeOpApiFunctions::slow_con
   int64_t groups = 1;
   bool transposed = true;
   c10::optional<at::IntArrayRef> bias_sizes_opt = {grad_output.size(1)};
-  DO_COMPATIBILITY(aclnnConvolutionBackward,
-    NPUNativeFunctions::convolution_backward(grad_output, input, weight, bias_sizes_opt, stride, padding, dilation,
-                                             transposed, output_padding, groups, output_mask));
-  return _calc_convolution_backward(grad_output, input, weight, bias_sizes_opt, stride, padding, dilation,
-                                    transposed, output_padding, groups, output_mask);
-}
-
-std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeOpApiFunctions::_slow_conv2d_backward(
-    const at::Tensor& grad_output,
-    const at::Tensor& input,
-    const at::Tensor& weight,
-    at::IntArrayRef kernel_size,
-    at::IntArrayRef stride,
-    at::IntArrayRef padding,
-    std::array<bool, 3> output_mask) {
-  c10::optional<at::IntArrayRef> bias_sizes_opt = {grad_output.size(1)};
-  at::IntArrayRef dilation = {1, 1};
-  int64_t groups = 1;
-  bool transposed = false;
-  at::IntArrayRef output_padding = {0, 0};
-  DO_COMPATIBILITY(aclnnConvolutionBackward,
-    NPUNativeFunctions::convolution_backward(grad_output, input, weight, bias_sizes_opt, stride, padding, dilation,
-                                             transposed, output_padding, groups, output_mask));
-
-    return _calc_convolution_backward(grad_output, input, weight, bias_sizes_opt, stride, padding, dilation,
-                                    transposed, output_padding, groups, output_mask);
-}
-
-std::tuple<at::Tensor, at::Tensor, at::Tensor> NPUNativeOpApiFunctions::convolution_backward_overrideable(
-    const at::Tensor & grad_output, const at::Tensor & input, const at::Tensor & weight,
-    c10::IntArrayRef stride, c10::IntArrayRef padding,
-    c10::IntArrayRef dilation, bool transposed, c10::IntArrayRef output_padding,
-    int64_t groups, std::array<bool,3> output_mask) {
-  c10::optional<at::IntArrayRef> bias_sizes_opt = {grad_output.size(1)};
-
   DO_COMPATIBILITY(aclnnConvolutionBackward,
     NPUNativeFunctions::convolution_backward(grad_output, input, weight, bias_sizes_opt, stride, padding, dilation,
                                              transposed, output_padding, groups, output_mask));

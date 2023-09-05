@@ -68,8 +68,8 @@ static at::Tensor _calc_convolution(const at::Tensor &input, const at::Tensor &w
   // temporarily called
   // CheckForbidInternalFormat = False: turn on private format；CheckJitDisable = False: turn on JitCompile
   if (dim == 3 || (!at_npu::native::env::CheckForbidInternalFormat() || !at_npu::native::env::CheckJitDisable())) {
-    return at_npu::native::NPUNativeFunctions::_convolution(input, weight, bias, stride, padding, dilation, transposed,
-                                                            output_padding, groups, false, false, false, false);
+    return at_npu::native::NPUNativeFunctions::convolution(input, weight, bias, stride, padding, dilation, transposed,
+                                                            output_padding, groups);
   }
   // Conv1D: 1, Conv2D: 2
   if (dim != 1 && dim != 2) {
@@ -133,9 +133,8 @@ at::Tensor NPUNativeOpApiFunctions::slow_conv_transpose2d(
   const at::Tensor& bias = c10::value_or_else(bias_opt, [] {return at::Tensor();});
   bool transposed = true;
   int64_t groups = 1;
-  DO_COMPATIBILITY(aclnnConvolution, NPUNativeFunctions::_convolution(input, weight, bias, stride, padding, dilation,
-                                                                      transposed, output_padding, groups, false, false,
-                                                                      false, false));
+  DO_COMPATIBILITY(aclnnConvolution, NPUNativeFunctions::convolution(input, weight, bias, stride, padding, dilation,
+                                                                      transposed, output_padding, groups));
 
   return _calc_convolution(input, weight, bias, stride, padding, dilation, transposed, output_padding, groups);
 }
@@ -201,8 +200,8 @@ at::Tensor& NPUNativeOpApiFunctions::slow_conv_transpose2d_out(
   // temporarily called
   // CheckForbidInternalFormat = False: turn on private format；CheckJitDisable = False: turn on JitCompile
   if (dim == 3 || (!at_npu::native::env::CheckForbidInternalFormat() || !at_npu::native::env::CheckJitDisable())) {
-    output = at_npu::native::NPUNativeFunctions::_convolution(input, weight, bias, stride, padding, dilation, transposed,
-                                                            output_padding, groups, false, false, false, false);
+    output = at_npu::native::NPUNativeFunctions::convolution(input, weight, bias, stride, padding, dilation, transposed,
+                                                            output_padding, groups);
     return output;
   }
   // Conv1D: 1, Conv2D: 2
@@ -238,9 +237,8 @@ at::Tensor NPUNativeOpApiFunctions::slow_conv_dilated2d(
   bool transposed = false;
   at::IntArrayRef output_padding = {0, 0};
   int64_t groups = 1;
-  DO_COMPATIBILITY(aclnnConvolution, NPUNativeFunctions::_convolution(input, weight, bias, stride, padding, dilation,
-                                                                     transposed, output_padding, groups, false, false,
-                                                                     false, false));
+  DO_COMPATIBILITY(aclnnConvolution, NPUNativeFunctions::convolution(input, weight, bias, stride, padding, dilation,
+                                                                     transposed, output_padding, groups));
 
   return _calc_convolution(input, weight, bias, stride, padding, dilation, transposed, output_padding, groups);
 }
@@ -256,39 +254,8 @@ at::Tensor NPUNativeOpApiFunctions::conv_transpose2d(
     at::IntArrayRef dilation) {
 
   bool transposed = true;
-  DO_COMPATIBILITY(aclnnConvolution, NPUNativeFunctions::_convolution(input, weight, bias, stride, padding, dilation,
-                                                                     transposed, output_padding, groups, false, false,
-                                                                     false, false));
-
-  return _calc_convolution(input, weight, bias, stride, padding, dilation, transposed, output_padding, groups);
-}
-
-at::Tensor NPUNativeOpApiFunctions::_slow_conv2d_forward(
-    const at::Tensor& input,
-    const at::Tensor& weight,
-    at::IntArrayRef kernel_size,
-    const c10::optional<at::Tensor>& bias_opt,
-    at::IntArrayRef stride,
-    at::IntArrayRef padding) {
-  c10::MaybeOwned<at::Tensor> bias_maybe_owned = at::borrow_from_optional_tensor(bias_opt);
-  const at::Tensor& bias = *bias_maybe_owned;
-  at::IntArrayRef dilation = {1, 1};
-  int64_t groups = 1;
-  bool transposed = false;
-  at::IntArrayRef output_padding = {0, 0};
-  DO_COMPATIBILITY(aclnnConvolution, NPUNativeFunctions::_convolution(input, weight, bias, stride, padding, dilation,
-                                                                     transposed, output_padding, groups, false, false,
-                                                                     false, false));
-  return _calc_convolution(input, weight, bias, stride, padding, dilation, transposed, output_padding, groups);
-}
-
-at::Tensor NPUNativeOpApiFunctions::convolution_overrideable(
-    const at::Tensor& input, const at::Tensor& weight, const c10::optional<at::Tensor>& bias,
-    c10::IntArrayRef stride, c10::IntArrayRef padding, c10::IntArrayRef dilation,
-    bool transposed, c10::IntArrayRef output_padding, int64_t groups) {
-  DO_COMPATIBILITY(aclnnConvolution, NPUNativeFunctions::_convolution(input, weight, bias, stride, padding, dilation,
-                                                                     transposed, output_padding, groups, false, false,
-                                                                     false, false));
+  DO_COMPATIBILITY(aclnnConvolution, NPUNativeFunctions::convolution(input, weight, bias, stride, padding, dilation,
+                                                                     transposed, output_padding, groups));
 
   return _calc_convolution(input, weight, bias, stride, padding, dilation, transposed, output_padding, groups);
 }

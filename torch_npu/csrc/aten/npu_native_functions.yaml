@@ -88,9 +88,9 @@ supported:
  - func: _s_where
    op_api: True
  - func: _slow_conv2d_backward.output_mask
-   op_api: False
+   op_api: True
  - func: _slow_conv2d_forward
-   op_api: False
+   op_api: True
  - _slow_conv2d_forward.output
  - func: _softmax
    op_api: True
@@ -432,6 +432,8 @@ supported:
    op_api: True
  - func: conv_transpose2d.input
    op_api: True
+ - func: conv_transpose2d.input
+   op_api: True
  - conv_transpose3d.input
  - func: convolution_backward
    op_api: True
@@ -570,8 +572,7 @@ supported:
    op_api: True
  - func: expm1.out
    op_api: True
- - func: expm1_
-   op_api: True
+ - expm1_
  - func: eye
    op_api: True
  - func: eye.m
@@ -632,8 +633,6 @@ supported:
  - func: gather.dimname_out
    op_api: True
  - func: gather.out
-   op_api: True
- - func: gcd.out
    op_api: True
  - func: ge.Scalar
    op_api: True
@@ -769,14 +768,10 @@ supported:
    op_api: True
  - is_pinned
  - func: is_set_to
-   op_api: False 
+   op_api: False
  - func: isclose
    op_api: True
  - func: isfinite
-   op_api: True
- - func: isposinf.out
-   op_api: True
- - func: isneginf.out
    op_api: True
  - isnan
  - func: kl_div
@@ -868,13 +863,13 @@ supported:
  - func: log_sigmoid.out
    op_api: True
  - func: log_sigmoid_backward
-   op_api: True
+   op_api: False
  - func: log_sigmoid_backward.grad_input
-   op_api: True
+   op_api: False
  - func: log_sigmoid_forward
-   op_api: True
+   op_api: False
  - func: log_sigmoid_forward.output
-   op_api: True
+   op_api: False
  - log_softmax.Dimname
  - log_softmax.int
  - func: logaddexp
@@ -1889,7 +1884,11 @@ tocpu:
   - unique_dim
   - unique_dim_consecutive
   - vdot
+  - sinc.out
+  - gcd.out
   - lcm.out
+  - isposinf.out
+  - isneginf.out
   - fmin
   - fmin.out
   - fmax
