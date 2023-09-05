@@ -43,7 +43,7 @@ from torch_npu import profiler
 from torch_npu.contrib.function import npu_functional
 from torch_npu.contrib.module import npu_modules
 from torch_npu.utils import apply_module_patch, add_tensor_methods, \
-     add_storage_methods, add_optim_method, NPUDeviceContext, add_serialization_methods
+     add_storage_methods, add_optim_method, NPUDeviceContext, add_serialization_methods, register_ops_under_dtensor_rules
 import torch_npu.utils.custom_ops
 from .version import __version__ as __version__
 
@@ -202,6 +202,9 @@ torch_npu._C._initExtension()
 torch_npu._C._c10d_npu_init()
 torch.distributed.Backend.register_backend("hccl", lambda store, group_rank, group_size, timeout :
     torch_npu._C._distributed_c10d.ProcessGroupHCCL(store, group_rank, group_size, timeout), devices=["npu"])
+
+# add rules for some ops in dtensor
+register_ops_under_dtensor_rules()
 
 # set default device type for gradient checkpointing
 torch.utils.checkpoint.DefaultDeviceType.set_device_type("npu")
