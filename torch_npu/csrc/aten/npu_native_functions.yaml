@@ -692,9 +692,9 @@ supported:
  - hann_window.periodic
  - hardshrink
  - func: hardshrink_backward
-   op_api: False
+   op_api: True
  - func: hardshrink_backward.grad_input
-   op_api: False
+   op_api: True
  - func: hardsigmoid
    op_api: True
  - func: hardsigmoid.out
