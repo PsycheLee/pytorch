@@ -88,9 +88,9 @@ supported:
  - func: _s_where
    op_api: True
  - func: _slow_conv2d_backward.output_mask
-   op_api: False
+   op_api: True
  - func: _slow_conv2d_forward
-   op_api: False
+   op_api: True
  - _slow_conv2d_forward.output
  - func: _softmax
    op_api: True
@@ -308,9 +308,9 @@ supported:
  - func: bernoulli_.float
    op_api: True
  - func: binary_cross_entropy
-   op_api: False
+   op_api: True
  - func: binary_cross_entropy.out
-   op_api: False
+   op_api: True
  - func: binary_cross_entropy_backward
    op_api: True
  - func: binary_cross_entropy_backward.grad_input
@@ -436,9 +436,9 @@ supported:
  - func: convolution_backward
    op_api: True
  - func: convolution_backward_overrideable
-   op_api: False
+   op_api: True
  - func: convolution_overrideable
-   op_api: False
+   op_api: True
  - func: count_nonzero
    op_api: True
  - func: count_nonzero.dim_IntList
@@ -769,7 +769,7 @@ supported:
    op_api: True
  - is_pinned
  - func: is_set_to
-   op_api: False 
+   op_api: False
  - func: isclose
    op_api: True
  - func: isfinite
