@@ -580,6 +580,17 @@ class NPUScaledMaskedSoftmaxOP(torch.autograd.Function):
     def symbolic(g, x: Tensor, mask: Tensor, scale: float = 1, fixed_triu_mask: bool = False):
         return g.op("npu::NPUScaledMaskedSoftmax", x, mask, scale_f=scale, fixed_triu_mask_i=fixed_triu_mask)
 
+# todo
+class NPUMoeFastOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch_npu._C._VariableFunctionsClass.npu_moe_fast(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, gates: Tensor, indices: Tensor, locations: Tensor, reshaped: Tensor, dispatched: Tensor, samples: int = 1, hidden: int = 1, capacity: int = 1):
+        return g.op("npu::NPUMoeFast", gates, indices, locations, reshaped, dispatched, samples_i=samples, hidden_i=hidden, capacity_i=capacity)
+
 
 class NPUMishOP(torch.autograd.Function):
     
@@ -844,6 +855,9 @@ def wrapper_npu_dropout_with_add_softmax(self, x1, alpha, prob, dim):
 def wrapper_npu_scaled_masked_softmax(x, mask, scale=1, fixed_triu_mask=False):
     return NPUScaledMaskedSoftmaxOP.apply(x, mask, scale, fixed_triu_mask)
 
+def wrapper_npu_moe_fast(gates, indices, locations, reshaped, dispatched, samples, hidden, capacity):
+    return NPUMoeFastOP.apply(gates, indices, locations, reshaped, dispatched, samples, hidden, capacity)
+
 
 def wrapper_npu_mish(self):
     return NPUMishOP.apply(self)
@@ -896,6 +910,7 @@ def add_onnx_ops():
     torch_npu.npu_gru = wrapper_npu_gru
     torch_npu.npu_dropout_with_add_softmax = wrapper_npu_dropout_with_add_softmax
     torch_npu.npu_scaled_masked_softmax = wrapper_npu_scaled_masked_softmax
+    torch_npu.npu_moe_fast = wrapper_npu_moe_fast
     torch_npu.npu_mish = wrapper_npu_mish
     torch_npu.npu_rotary_mul = wrapper_npu_rotary_mul
     torch_npu.npu_flash_attention = wrapper_npu_flash_attention
