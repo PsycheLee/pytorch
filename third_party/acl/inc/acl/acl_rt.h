@@ -19,8 +19,9 @@
 extern "C" {
 #endif
 
-#define ACL_EVENT_SYNC      0x00000001u
-#define ACL_EVENT_TIME_LINE 0x00000008u
+#define ACL_EVENT_SYNC                    0x00000001u
+#define ACL_EVENT_CAPTURE_STREAM_PROGRESS 0x00000002u
+#define ACL_EVENT_TIME_LINE               0x00000008u
 
 #define ACL_STREAM_FAST_LAUNCH 0x00000001u
 #define ACL_STREAM_FAST_SYNC   0x00000002u
@@ -57,6 +58,12 @@ typedef enum aclrtEventWaitStatus {
     ACL_EVENT_WAIT_STATUS_NOT_READY = 1,
     ACL_EVENT_WAIT_STATUS_RESERVED  = 0xffff,
 } aclrtEventWaitStatus;
+
+typedef enum aclrtStreamStatus {
+    ACL_STREAM_STATUS_COMPLETE  = 0,
+    ACL_STREAM_STATUS_NOT_READY = 1,
+    ACL_STREAM_STATUS_RESERVED  = 0xFFFF,
+} aclrtStreamStatus;
 
 typedef enum aclrtCallbackBlockType {
     ACL_CALLBACK_NO_BLOCK,
@@ -116,6 +123,12 @@ typedef struct aclrtUtilizationInfo {
   int32_t memoryUtilization;
   aclrtUtilizationExtendInfo *utilizationExtend;
 } aclrtUtilizationInfo;
+
+typedef enum aclrtDeviceStatus {
+  ACL_RT_DEVICE_STATUS_NORMAL = 0,
+  ACL_RT_DEVICE_STATUS_ABNORMAL,
+  ACL_RT_DEVICE_STATUS_END = 0xFFFF,
+} aclrtDeviceStatus; // z00601363 20230907
 
 typedef struct tagRtGroupInfo aclrtGroupInfo;
 
@@ -983,6 +996,19 @@ ACL_FUNC_VISIBILITY aclError aclrtSynchronizeStreamWithTimeout(aclrtStream strea
 
 /**
  * @ingroup AscendCL
+ * @brief block the host until all tasks
+ * in the specified stream have completed
+ *
+ * @param  stream [IN]   the stream to query
+ * @param  status [OUT]  stream status
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtStreamQuery(aclrtStream stream, aclrtStreamStatus *status);
+
+/**
+ * @ingroup AscendCL
  * @brief Blocks the operation of the specified Stream until
  * the specified Event is completed.
  * Support for multiple streams waiting for the same event.
@@ -1197,6 +1223,19 @@ ACL_FUNC_VISIBILITY aclError aclrtGetStreamOverflowSwitch(aclrtStream stream, ui
  * @retval OtherValues Failure
  */
 ACL_FUNC_VISIBILITY aclError aclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *utilizationInfo);
+
+/**
+ * @ingroup AscendCL
+ * @brief Get device status for watchdog
+ *
+ * @param deviceId       [IN]   device ID
+ * @param deviceStatus   [OUT]   device status for watchdog
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtDeviceStatusQuery(uint32_t deviceId, aclrtDeviceStatus *deviceStatus); // z00601363 20230907
+
 #ifdef __cplusplus
 }
 #endif
