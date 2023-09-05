@@ -233,11 +233,11 @@ supported:
  - as_strided
  - as_strided_
  - func: asin
-   op_api: False
+   op_api: True
  - func: asin.out
-   op_api: False
+   op_api: True
  - func: asin_
-   op_api: False
+   op_api: True
  - func: asinh
    op_api: True
  - func: asinh.out
@@ -690,7 +690,8 @@ supported:
  - hamming_window.periodic_alpha_beta
  - hann_window
  - hann_window.periodic
- - hardshrink
+ - func: hardshrink
+   op_api: True
  - func: hardshrink_backward
    op_api: False
  - func: hardshrink_backward.grad_input
@@ -1425,8 +1426,10 @@ supported:
    op_api: True
  - func: softplus_backward.grad_input
    op_api: True
- - softshrink
- - softshrink.out
+ - func: softshrink
+   op_api: True
+ - func: softshrink.out
+   op_api: True
  - func: softshrink_backward
    op_api: True
  - func: softshrink_backward.grad_input
