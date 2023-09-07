@@ -5,7 +5,6 @@ def is_available() -> bool:
     return rpc.is_available()
 
 if is_available():
-    from . import faulty_agent_backend_registry
     from torch_npu._C._distributed_rpc import (
         TensorPipeAgent
     ) 

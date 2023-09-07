@@ -45,12 +45,14 @@ using torch::distributed::rpc::WorkerInfo;
 using torch::distributed::rpc::worker_id_t;
 using torch::distributed::rpc::kUnsetRpcTimeout;
 using torch::distributed::rpc::kSecToMsConversion;
-// using torch::distributed::rpc::collectNames;
-// using torch::distributed::rpc::collectCurrentNames;
+using torch::distributed::rpc::collectNames;
+using torch::distributed::rpc::collectCurrentNames;
 using torch::distributed::rpc::removeCurrentName;
 using torch::distributed::rpc::syncCallCount;
 using torch::distributed::rpc::RequestCallback;
 using torch::distributed::rpc::createExceptionResponse;
+using torch::distributed::rpc::TensorPipeRpcBackendOptions;
+using torch::distributed::rpc::DeviceMap;
 
 
 // These priorities instruct TensorPipe on which transport/channel to pick
@@ -95,73 +97,9 @@ C10_DECLARE_REGISTRY(TensorPipeChannelRegistry, ChannelRegistration);
 
 constexpr auto kDefaultNumWorkerThreads = 16;
 
-struct  TensorPipeRpcBackendOptions : public torch::distributed::rpc::RpcBackendOptions {
-  TensorPipeRpcBackendOptions(
-      int numWorkerThreads,
-      c10::optional<std::vector<std::string>> transports,
-      c10::optional<std::vector<std::string>> channels,
-      float rpc_timeout,
-      std::string init_method,
-      std::unordered_map<std::string, torch::distributed::rpc::DeviceMap> device_maps = {},
-      std::vector<c10::Device> devices = {})
-      : torch::distributed::rpc::RpcBackendOptions(rpc_timeout, init_method),
-        numWorkerThreads(numWorkerThreads),
-        transports(std::move(transports)),
-        channels(std::move(channels)),
-        deviceMaps(std::move(device_maps)),
-        devices(std::move(devices)) {
-    TORCH_CHECK(
-        numWorkerThreads > 0,
-        "num_worker_threads must be positive, got ",
-        numWorkerThreads);
-
-    if (this->transports.has_value()) {
-      for (const std::string& transportName : this->transports.value()) {
-        TORCH_CHECK(
-            TensorPipeTransportRegistry()->Has(transportName),
-            "Unknown transport: ",
-            transportName);
-      }
-    }
-
-    if (this->channels.has_value()) {
-      for (const std::string& channelName : this->channels.value()) {
-        TORCH_CHECK(
-            TensorPipeChannelRegistry()->Has(channelName),
-            "Unknown channel: ",
-            channelName);
-      }
-    }
-  }
-
-  void setDeviceMap(const std::string& workerName, const torch::distributed::rpc::DeviceMap& deviceMap) {
-    auto iter = deviceMaps.find(workerName);
-    if (iter == deviceMaps.end()) {
-      deviceMaps[workerName] = deviceMap;
-    } else {
-      for (auto& entry : deviceMap) {
-        // c10::Device has no default constructor, hence map[device] dosn't work
-        // In C++-17 we can use insert_or_assign.
-        auto entryIter = iter->second.find(entry.first);
-        if (entryIter == iter->second.end()) {
-          iter->second.emplace(entry.first, entry.second);
-        } else {
-          entryIter->second = entry.second;
-        }
-      }
-    }
-  }
-
-  int numWorkerThreads;
-  const c10::optional<std::vector<std::string>> transports;
-  const c10::optional<std::vector<std::string>> channels;
-  std::unordered_map<std::string, torch::distributed::rpc::DeviceMap> deviceMaps;
-  std::vector<c10::Device> devices;
-};
-
 // Struct to track the network source metrics
 struct  NetworkSourceInfo {
-  torch::distributed::rpc::worker_id_t srcRank;
+  worker_id_t srcRank;
   std::vector<uint8_t> srcMachineAddr;
 };
 
@@ -177,15 +115,15 @@ struct  AggregatedNetworkData {
 // to transparently move tensors and payloads through the fastest available
 // transport or channel. It acts like a hybrid RPC transport, providing shared
 // memory (linux) and TCP (linux & mac) support. CUDA support is in progress.
-class  TensorPipeAgent : public torch::distributed::rpc::RpcAgent {
+class  TensorPipeAgent : public RpcAgent {
  public:
   TensorPipeAgent(
       const c10::intrusive_ptr<::c10d::Store>& store,
       std::string selfName,
-      torch::distributed::rpc::worker_id_t selfId,
+      worker_id_t selfId,
       c10::optional<int> worldSize,
       TensorPipeRpcBackendOptions opts,
-      std::unordered_map<std::string, torch::distributed::rpc::DeviceMap> reverseDeviceMaps,
+      std::unordered_map<std::string, DeviceMap> reverseDeviceMaps,
       std::vector<c10::Device> devices,
       std::unique_ptr<RequestCallback> cb);
 
@@ -193,10 +131,10 @@ class  TensorPipeAgent : public torch::distributed::rpc::RpcAgent {
   TensorPipeAgent& operator=(const TensorPipeAgent&) = delete;
 
   c10::intrusive_ptr<JitFuture> send(
-      const torch::distributed::rpc::WorkerInfo& to,
-      c10::intrusive_ptr<torch::distributed::rpc::Message> message,
+      const WorkerInfo& to,
+      c10::intrusive_ptr<Message> message,
       const float rpcTimeoutSeconds = kUnsetRpcTimeout,
-      const torch::distributed::rpc::DeviceMap& deviceMap = {}) override;
+      const DeviceMap& deviceMap = {}) override;
 
   // join() and sync() would be deprecated -
   // https://github.com/pytorch/pytorch/issues/27647
@@ -207,13 +145,13 @@ class  TensorPipeAgent : public torch::distributed::rpc::RpcAgent {
 
   ~TensorPipeAgent() override;
 
-  const torch::distributed::rpc::WorkerInfo& getWorkerInfo(const std::string& workerName) const override;
-  const torch::distributed::rpc::WorkerInfo& getWorkerInfo(torch::distributed::rpc::worker_id_t workerId) const override;
+  const WorkerInfo& getWorkerInfo(const std::string& workerName) const override;
+  const WorkerInfo& getWorkerInfo(worker_id_t workerId) const override;
   std::vector<WorkerInfo> getWorkerInfos() const override;
   void updateGroupMembership(
-      const torch::distributed::rpc::WorkerInfo& workerInfo,
+      const WorkerInfo& workerInfo,
       const std::vector<c10::Device> devices,
-      const std::unordered_map<std::string, torch::distributed::rpc::DeviceMap> reverseDeviceMaps,
+      const std::unordered_map<std::string, DeviceMap> reverseDeviceMaps,
       bool isJoin);
 
   std::unordered_map<std::string, std::string> getMetrics() override;
@@ -224,7 +162,7 @@ class  TensorPipeAgent : public torch::distributed::rpc::RpcAgent {
 
   const c10::intrusive_ptr<::c10d::Store> getStore() const;
 
-  torch::distributed::rpc::DeviceMap getDeviceMap(const WorkerInfo& dest) const override;
+  DeviceMap getDeviceMap(const WorkerInfo& dest) const override;
 
   const std::vector<c10::Device>& getDevices() const override;
 
@@ -347,7 +285,7 @@ class  TensorPipeAgent : public torch::distributed::rpc::RpcAgent {
   const TensorPipeRpcBackendOptions opts_;
   // For dynamic RPC, the reverse device maps are updated whenever a new rank
   // joins or leaves the group
-  std::unordered_map<std::string, torch::distributed::rpc::DeviceMap> reverseDeviceMaps_;
+  std::unordered_map<std::string, DeviceMap> reverseDeviceMaps_;
   // Local devices used by this agent. If application didn't specify this
   // field, it will be initialized using corresponding local devices in
   // opts_.deviceMaps and reverseDeviceMaps_;

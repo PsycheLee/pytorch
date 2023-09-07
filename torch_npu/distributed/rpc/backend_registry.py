@@ -10,9 +10,7 @@ def _npu_tensorpipe_construct_rpc_backend_options_handler(
     _channels=None,
     **kwargs
 ):
-    from . import TensorPipeRpcBackendOptions
-
-    return TensorPipeRpcBackendOptions(
+    return rpc.TensorPipeRpcBackendOptions(
         rpc_timeout=rpc_timeout,
         init_method=init_method,
         num_worker_threads=num_worker_threads,

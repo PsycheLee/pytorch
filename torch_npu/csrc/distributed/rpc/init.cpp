@@ -30,6 +30,7 @@ using torch::distributed::rpc::DeviceMap;
 using torch::distributed::rpc::kDefaultRpcTimeoutSeconds;
 using torch::distributed::rpc::kDefaultInitMethod;
 using torch::distributed::rpc::RequestCallbackImpl;
+using torch::distributed::rpc::TensorPipeRpcBackendOptions；
 
 template <typename T>
 using shared_ptr_class_ = py::class_<T, std::shared_ptr<T>>;
@@ -47,7 +48,7 @@ PyObject *rpc_npu_init(PyObject *_unused, PyObject *noargs)
     // Import the rpc_module so we can subclass TensorPipeAgent
     py::module rpc_module = py::module::import("torch.distributed.rpc");
 
-    shared_ptr_class_<TensorPipeAgent>(module, "TensorPipeAgent"， rpc_module.attr("TensorPipeAgent"))
+    shared_ptr_class_<TensorPipeAgent>(module, "TensorPipeAgent", rpc_module.attr("TensorPipeAgent"))
         .def(py::init([](const c10::intrusive_ptr<::c10d::Store> &store,
                           std::string selfName,
                           worker_id_t selfId,

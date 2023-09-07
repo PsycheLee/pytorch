@@ -38,7 +38,7 @@ const std::string kServerActiveAsyncCalls = "agent.server_active_async_calls";
 
 std::vector<c10::Device> getDevicesForTensors(
     const std::vector<torch::Tensor>& tensors,
-    const torch::distributed::rpc::DeviceMap& deviceMap,
+    const DeviceMap& deviceMap,
     const std::string& remoteName) {
   // If the deviceMap is overridden, use that instead.
   const auto errStr = c10::str(
@@ -346,10 +346,10 @@ void TensorPipeAgent::removeFromTimeoutMap(uint64_t messageId) {
 void TensorPipeAgent::prepareNames(bool isStaticGroup) {
   std::unordered_map<std::string, worker_id_t> nameToId;
   if (isStaticGroup) {
-    nameToId = torch::distributed::rpc::collectNames(
+    nameToId = collectNames(
         rankToNameStore_, workerInfo_.id_, workerInfo_.name_, worldSize_);
   } else {
-    nameToId = torch::distributed::rpc::collectCurrentNames(
+    nameToId = collectCurrentNames(
         rankToNameStore_, workerInfo_.id_, workerInfo_.name_);
   }
 
@@ -391,7 +391,7 @@ TensorPipeAgent::TensorPipeAgent(
     worker_id_t selfId,
     c10::optional<int> worldSize,
     TensorPipeRpcBackendOptions opts,
-    std::unordered_map<std::string, torch::distributed::rpc::DeviceMap> reverseDeviceMaps,
+    std::unordered_map<std::string, DeviceMap> reverseDeviceMaps,
     std::vector<c10::Device> devices,
     std::unique_ptr<RequestCallback> cb)
     : RpcAgent(
@@ -790,9 +790,9 @@ void TensorPipeAgent::respond(std::shared_ptr<tensorpipe::Pipe>& pipe) {
 
 c10::intrusive_ptr<JitFuture> TensorPipeAgent::send(
     const WorkerInfo& toWorkerInfo,
-    c10::intrusive_ptr<torch::distributed::rpc::Message> requestMessage,
+    c10::intrusive_ptr<Message> requestMessage,
     const float rpcTimeoutSeconds,
-    const torch::distributed::rpc::DeviceMap& deviceMap) {
+    const DeviceMap& deviceMap) {
   TORCH_CHECK(
       requestMessage->isRequest(),
       "TensorPipeAgent::send(..) is only for sending requests.");
@@ -1228,7 +1228,7 @@ const std::string& TensorPipeAgent::findWorkerURL(
 void TensorPipeAgent::updateGroupMembership(
     const WorkerInfo& workerInfo,
     const std::vector<c10::Device> devices,
-    const std::unordered_map<std::string, torch::distributed::rpc::DeviceMap> reverseDeviceMaps,
+    const std::unordered_map<std::string, DeviceMap> reverseDeviceMaps,
     bool isJoin) {
   std::string name = workerInfo.name_;
   worker_id_t id = workerInfo.id_;
@@ -1409,7 +1409,7 @@ void TensorPipeAgent::markFutureWithError(
 std::vector<c10::Device> TensorPipeAgent::getDevicesForRemote(
     const std::string& remoteName,
     const Message& message) const {
-  std::unordered_map<std::string, torch::distributed::rpc::DeviceMap> deviceMaps;
+  std::unordered_map<std::string, DeviceMap> deviceMaps;
   {
     GroupMembershipLockGuard guard(groupMembershipMutex_, isStaticGroup_);
     deviceMaps = message.isRequest() ? opts_.deviceMaps : reverseDeviceMaps_;
@@ -1439,7 +1439,7 @@ std::vector<c10::Device> TensorPipeAgent::getDevicesForRemote(
   }
 }
 
-torch::distributed::rpc::DeviceMap TensorPipeAgent::getDeviceMap(const WorkerInfo& dst) const {
+DeviceMap TensorPipeAgent::getDeviceMap(const WorkerInfo& dst) const {
   auto it = opts_.deviceMaps.find(dst.name_);
   if (it == opts_.deviceMaps.end()) {
     return {};
