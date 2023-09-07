@@ -30,7 +30,7 @@ using torch::distributed::rpc::DeviceMap;
 using torch::distributed::rpc::kDefaultRpcTimeoutSeconds;
 using torch::distributed::rpc::kDefaultInitMethod;
 using torch::distributed::rpc::RequestCallbackImpl;
-using torch::distributed::rpc::TensorPipeRpcBackendOptions；
+using torch::distributed::rpc::TensorPipeRpcBackendOptions;
 
 template <typename T>
 using shared_ptr_class_ = py::class_<T, std::shared_ptr<T>>;
