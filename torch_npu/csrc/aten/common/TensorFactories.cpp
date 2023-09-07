@@ -776,6 +776,7 @@ namespace at_npu
     }
 
     at::Tensor& NPUNativeFunctions::full_out(at::IntArrayRef size, const at::Scalar& fill_value, at::Tensor& out) {
+      check_size_nonnegative(size);
       OpPreparation::CheckOut(
           {},
           out,
