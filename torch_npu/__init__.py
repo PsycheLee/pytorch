@@ -218,5 +218,8 @@ def _npu_shutdown():
 # register npu shutdown hook on exit
 atexit.register(_npu_shutdown)
 
+torch_npu._C._rpc_npu_init()
+import torch_npu.distributed.rpc
+
 _GLOBAL_NPU_DEVICE_CONTEXT = NPUDeviceContext()
 _GLOBAL_NPU_DEVICE_CONTEXT.__enter__()
