@@ -716,6 +716,15 @@ warning如下图所示，由Tensor.set_data浅拷贝操作触发。主要原因�
 
 init_process_group 函数中使用了IPV6地址，例如::1(注意localhost 可能指向IPv6的地址)，使用IPv4可以避免这个问题
 
+## 不支持通过纯整型输入创建/指定npu类型device
+```python
+# 支持以下方式创建/指定npu类型device
+torch.device("npu", 0)
+torch.device("npu:0")
+torch.device(device="npu:0")
+torch.empty(device="npu:0")
+```
+
 # 版本说明
 
 版本说明请参阅[ReleseNote](docs/zh/RELEASENOTE)
