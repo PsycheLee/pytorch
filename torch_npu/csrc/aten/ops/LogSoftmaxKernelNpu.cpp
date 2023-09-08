@@ -21,12 +21,14 @@
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/core/npu/npu_log.h"
 
 namespace at_npu {
 namespace native {
 namespace {
 
 at::Tensor& log_softmax_nocheck(at::Tensor& result, const at::Tensor& self, int64_t dim) {
+  ASCEND_LOGW("LogSoftmaxV2 cann op start running.");
   c10::SmallVector<int64_t, N> dimList = {dim};
   OpCommand cmd;
   cmd.Name("LogSoftmaxV2")
@@ -53,11 +55,19 @@ at::Tensor log_softmax_nocheck(
 
   // dtype same
   if (dstType == self.scalar_type()) {
+    ASCEND_LOGW("LogSoftmaxV2 no cast.");
     log_softmax_nocheck(result, self, dim);
     return result;
   }
 
-  log_softmax_nocheck(result, self.toType(dstType), dim);
+  if (self.scalar_type() == c10::ScalarType::Half && dstType == c10::ScalarType::Float) {
+    ASCEND_LOGW("LogSoftmaxV2 input dtype is half, target output dtype float, skip cast.");
+    log_softmax_nocheck(result, self, dim);
+  } else {
+    ASCEND_LOGW("LogSoftmaxV2 unsupported mix cast.");
+    log_softmax_nocheck(result, self.toType(dstType), dim);
+  }
+
   return result;
 }
 }  // namespace
@@ -72,7 +82,12 @@ at::Tensor NPUNativeFunctions::log_softmax(
     return at::_log_softmax(self, dim, false);
   }
 
-  return at::_log_softmax(self.toType(dstType), dim, false);
+  if (self.scalar_type() == c10::ScalarType::Half && dstType == c10::ScalarType::Float) {
+    ASCEND_LOGW("LogSoftmaxV2 input dtype is half, target output dtype float, skip cast.");
+    return at::_log_softmax(self, dim, false);
+  } else {
+    return at::_log_softmax(self.toType(dstType), dim, false);
+  }
 }
 
 at::Tensor NPUNativeFunctions::log_softmax(

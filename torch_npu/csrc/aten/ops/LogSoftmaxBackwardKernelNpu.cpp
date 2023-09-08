@@ -19,6 +19,7 @@
 
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/core/npu/npu_log.h"
 
 namespace at_npu {
 namespace native {
@@ -31,6 +32,10 @@ at::Tensor& log_softmax_backward_data_out_npu_nocheck(
     at::ScalarType input_dtype) {
   c10::SmallVector<int64_t, N> dimList = {dim};
   OpCommand cmd;
+  ASCEND_LOGW("LogSoftmaxGrad input dtype is ", static_cast<int32_t>(grad_output.scalar_type()), " and ",
+              static_cast<int32_t>(output.scalar_type()), " output dtype is ",
+              static_cast<int32_t>(result.scalar_type()), " dtype_param is ",
+              static_cast<int32_t>(input_dtype));
   cmd.Name("LogSoftmaxGrad")
       .Input(grad_output)
       .Input(output)
