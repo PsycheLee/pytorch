@@ -45,6 +45,7 @@ __all__ = [
     "max_memory_cached",
     "memory_snapshot",
     "memory_summary",
+    "mem_get_info",
     "Stream",
     "Event",
     "set_option",

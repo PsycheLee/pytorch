@@ -1,7 +1,9 @@
 import collections
 import contextlib
 import warnings
+from typing import Union, Tuple
 
+from torch.types import Device
 import torch_npu
 from . import is_initialized, _get_device_index, _lazy_init
 
@@ -9,7 +11,8 @@ __all__ = ["_free_mutex", "caching_allocator_alloc", "caching_allocator_delete",
            "set_per_process_memory_fraction", "memory_stats", "memory_stats_as_nested_dict",
            "reset_accumulated_memory_stats", "reset_peak_memory_stats", "reset_max_memory_allocated",
            "reset_max_memory_cached", "memory_allocated", "max_memory_allocated", "memory_reserved",
-           "max_memory_reserved", "memory_cached", "max_memory_cached", "memory_snapshot", "memory_summary"]
+           "max_memory_reserved", "memory_cached", "max_memory_cached",
+           "memory_snapshot", "memory_summary", "mem_get_info"]
 
 @contextlib.contextmanager
 def _free_mutex():
@@ -516,3 +519,21 @@ def memory_summary(device=None, abbreviated=False):
     for k, v in stats.items():
         fmt_dict[k.replace(".", "-")] = v
     return "|" + "|\n|".join(lines).format(**fmt_dict) + "|\n"
+
+
+def mem_get_info(device: Union[Device, int] = None) -> Tuple[int, int]:
+    r"""Returns the global free and total GPU memory for a given device
+
+    Arguments:
+        device (torch.device or int, optional): selected device. Returns
+            statistic for the current device, given by: :func:`~torch.cuda.current_device`,
+            if :attr:`device` is ``None`` (default).
+
+    .. note::
+        See :ref:`npu-memory-management` for more
+        details about NPU memory management.
+    """
+    if device is None:
+        device = torch_npu.npu.current_device()
+    device = _get_device_index(device)
+    return torch_npu._C._npu_memGetInfo(device)
