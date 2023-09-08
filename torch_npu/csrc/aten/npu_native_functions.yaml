@@ -1998,6 +1998,8 @@ custom:
     bscpp_op: True
   - func: npu_rotary_mul(Tensor self, Tensor r1, Tensor r2) -> Tensor
   - func: npu_rotary_mul_backward(Tensor grad, Tensor self, Tensor r1, Tensor r2) -> (Tensor, Tensor, Tensor)
+  - func: npu_moe_tutel_data(Tensor y_grad, Tensor gates, Tensor indices, Tensor locations) -> Tensor
+  - func: npu_moe_tutel_gates(Tensor self, Tensor y_grad, Tensor indices, Tensor locations) -> Tensor
 
 custom_autograd:
   - func: npu_convolution(Tensor input, Tensor weight, Tensor? bias, int[] stride, int[] padding, int[] dilation, int groups) -> Tensor
@@ -2025,7 +2027,7 @@ custom_autograd:
   - func: _dropout_with_byte_mask(Tensor self, float p) -> (Tensor, Tensor)
   - func: npu_dropout_with_add_softmax(Tensor self, Tensor x1, Scalar alpha, float prob, int dim) -> (Tensor, Tensor, Tensor)
   - func: npu_scaled_masked_softmax(Tensor x, Tensor mask, Scalar scale=1, bool fixed_triu_mask=False) -> Tensor
-  - func: npu_moe_fast(Tensor gates, Tensor indices, Tensor locations, Tensor reshaped, Tensor dispatched, int samples, int hidden, int capacity) -> Tensor
+  - func: npu_moe_tutel(Tensor self, Tensor gates, Tensor indices, Tensor locations, int capacity) -> Tensor
   - func: npu_multi_head_attention(Tensor query, Tensor key, Tensor value, Tensor query_weight, Tensor key_weight, Tensor value_weight, Tensor attn_mask, Tensor out_proj_weight, Tensor? query_bias, Tensor? key_bias, Tensor? value_bias, Tensor? out_proj_bias, Tensor? dropout_mask, int attn_head_num, int attn_dim_per_head, int src_len, int tgt_len, float dropout_prob, bool softmax_use_float) -> Tensor[]
   - func: npu_dropout_do_mask(Tensor self, Tensor mask, float p) -> (Tensor, Tensor)
   - func: npu_ciou(Tensor self, Tensor gtboxes, bool trans=False, bool is_cross=True, int mode=0, bool atan_sub_flag=False) -> Tensor

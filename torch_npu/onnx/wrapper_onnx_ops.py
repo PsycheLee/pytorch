@@ -581,15 +581,37 @@ class NPUScaledMaskedSoftmaxOP(torch.autograd.Function):
         return g.op("npu::NPUScaledMaskedSoftmax", x, mask, scale_f=scale, fixed_triu_mask_i=fixed_triu_mask)
 
 # todo
-class NPUMoeFastOP(torch.autograd.Function):
+class NPUMoeTutelOP(torch.autograd.Function):
 
     @staticmethod
     def forward(ctx, *args, **kwargs):
-        return torch_npu._C._VariableFunctionsClass.npu_moe_fast(*args, **kwargs)
+        return torch_npu._C._VariableFunctionsClass.npu_moe_tutel(*args, **kwargs)
 
     @staticmethod
-    def symbolic(g, gates: Tensor, indices: Tensor, locations: Tensor, reshaped: Tensor, dispatched: Tensor, samples: int = 1, hidden: int = 1, capacity: int = 1):
-        return g.op("npu::NPUMoeFast", gates, indices, locations, reshaped, dispatched, samples_i=samples, hidden_i=hidden, capacity_i=capacity)
+    def symbolic(g, self: Tensor, gates: Tensor, indices: Tensor, locations: Tensor, capacity: int = 1):
+        return g.op("npu::NPUMoeTutel", self, gates, indices, locations, capacity_i=capacity)
+
+
+class NPUMoeTutelDataOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch_npu._C._VariableFunctionsClass.npu_moe_tutel_data(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, y_grad: Tensor, gates: Tensor, indices: Tensor, locations: Tensor):
+        return g.op("npu::NPUMoeTutelData", y_grad, gates, indices, locations)
+
+
+class NPUMoeTutelGatesOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch_npu._C._VariableFunctionsClass.npu_moe_tutel_gates(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, self: Tensor, y_grad: Tensor, indices: Tensor, locations: Tensor):
+        return g.op("npu::NPUMoeTutelGates", self, y_grad, indices, locations)
 
 
 class NPUMishOP(torch.autograd.Function):
@@ -855,9 +877,14 @@ def wrapper_npu_dropout_with_add_softmax(self, x1, alpha, prob, dim):
 def wrapper_npu_scaled_masked_softmax(x, mask, scale=1, fixed_triu_mask=False):
     return NPUScaledMaskedSoftmaxOP.apply(x, mask, scale, fixed_triu_mask)
 
-def wrapper_npu_moe_fast(gates, indices, locations, reshaped, dispatched, samples, hidden, capacity):
-    return NPUMoeFastOP.apply(gates, indices, locations, reshaped, dispatched, samples, hidden, capacity)
+def wrapper_npu_moe_tutel(self, gates, indices, locations, capacity):
+    return NPUMoeTutelOP.apply(self, gates, indices, locations, capacity)
 
+def wrapper_npu_moe_tutel_data(y_grad, gates, indices, locations):
+    return NPUMoeTutelDataOP.apply(y_grad, gates, indices, locations)
+
+def wrapper_npu_moe_tutel_gates(self, y_grad, indices, locations):
+    return NPUMoeTutelGatesOP.apply(self, y_grad, indices, locations)
 
 def wrapper_npu_mish(self):
     return NPUMishOP.apply(self)
@@ -910,7 +937,9 @@ def add_onnx_ops():
     torch_npu.npu_gru = wrapper_npu_gru
     torch_npu.npu_dropout_with_add_softmax = wrapper_npu_dropout_with_add_softmax
     torch_npu.npu_scaled_masked_softmax = wrapper_npu_scaled_masked_softmax
-    torch_npu.npu_moe_fast = wrapper_npu_moe_fast
+    torch_npu.npu_moe_tutel = wrapper_npu_moe_tutel
+    torch_npu.npu_moe_tutel_data = wrapper_npu_moe_tutel_data
+    torch_npu.npu_moe_tutel_gates = wrapper_npu_moe_tutel_gates
     torch_npu.npu_mish = wrapper_npu_mish
     torch_npu.npu_rotary_mul = wrapper_npu_rotary_mul
     torch_npu.npu_flash_attention = wrapper_npu_flash_attention
