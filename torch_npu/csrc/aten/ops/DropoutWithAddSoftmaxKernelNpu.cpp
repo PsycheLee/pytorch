@@ -21,6 +21,7 @@
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
+#include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 
 namespace at_npu {
 namespace native {
@@ -30,20 +31,26 @@ using tensor_list = std::vector<at::Tensor>;
 at::Tensor dropout_genmask(const at::Tensor& self, at::Scalar prob){
   uint32_t length = (self.numel() + 128 - 1) / 128 * 128;
   at::Tensor mask = OpPreparation::ApplyTensorWithFormat(
-      {length},
+      {length / 8},
       self.options().dtype(at::kByte),
       ACL_FORMAT_ND);
   at::IntArrayRef selfShape = self.sizes();
 
-  int64_t seed = 2;
-  int64_t seed2 = 0;
+  const auto gen = at_npu::detail::getDefaultNPUGenerator();
+  auto pair = at::check_generator<NPUGeneratorImpl>(gen)->philox_engine_inputs(10);
+  const int64_t seed = pair.first;
+  const int64_t seed1 = 0;
+  const int64_t offset = pair.second;
+  at::SmallVector<int64_t, N> offsetList = {0, offset};
+
   OpCommand cmd;
-  cmd.Name("DropOutGenMaskV3")
+  cmd.Name("StatelessDropOutGenMask")
       .Input(selfShape)
       .Input(prob, self.scalar_type(), CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
+      .Input(at::Scalar(seed), at::ScalarType::Int)
+      .Input(at::Scalar(seed1), at::ScalarType::Int)
+      .Input(offsetList, at::kLong, CompileType::MEMORY_HOST_COMPILE_DEPENDENT)
       .Output(mask)
-      .Attr("seed", seed)
-      .Attr("seed2", seed2)
       .Run();
   return mask;
 }
