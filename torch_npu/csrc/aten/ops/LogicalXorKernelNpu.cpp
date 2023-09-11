@@ -17,6 +17,7 @@
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
+#include "torch_npu/csrc/aten/CustomFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -26,7 +27,7 @@ at::Tensor& logical_xor_out_npu_nocheck(
     const at::Scalar other,
     at::Tensor& result) {
     auto selfCopy = (self.dtype() == at::kBool) ?
-        self : NPUNativeFunctions::npu_dtype_cast(self, at::kBool);
+        self : custom::npu_dtype_cast(self, at::kBool);
     OpCommand cmd;
     cmd.Name("NotEqual")
         .Input(selfCopy)
@@ -46,9 +47,9 @@ at::Tensor& logical_xor_out_npu_nocheck(
     logical_xor_out_npu_nocheck(self, other.item(), result);
   } else {
     auto selfCopy = (self.dtype() == at::kBool) ? 
-        self : NPUNativeFunctions::npu_dtype_cast(self, at::kBool);
+        self : custom::npu_dtype_cast(self, at::kBool);
     auto otherCopy = (other.dtype() == at::kBool) ?
-        other : NPUNativeFunctions::npu_dtype_cast(other, at::kBool);
+        other : custom::npu_dtype_cast(other, at::kBool);
 
     OpCommand cmd;
     cmd.Name("NotEqual")
@@ -77,7 +78,7 @@ at::Tensor& NPUNativeFunctions::logical_xor_out(
     auto resultCopy = OpPreparation::ApplyTensorWithSizes(
         outputSize, self.options().dtype(at::kBool));
     logical_xor_out_npu_nocheck(self, other, resultCopy);
-    resultCopy = NPUNativeFunctions::npu_dtype_cast(resultCopy, result.scalar_type());
+    resultCopy = custom::npu_dtype_cast(resultCopy, result.scalar_type());
     NpuUtils::format_fresh_view(result, resultCopy);
   }
   return result;

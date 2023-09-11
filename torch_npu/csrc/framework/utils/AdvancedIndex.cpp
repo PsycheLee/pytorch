@@ -20,6 +20,7 @@
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/aten/CustomFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -264,7 +265,7 @@ std::vector<at::Tensor> AdvanceIndex::npu_broadcast_tensors(std::vector<at::Tens
     } else if (to_broadcast[i].sizes().equals(sizes)) {
       result[i] = to_broadcast[i];
     } else {
-      result[i] = NPUNativeFunctions::npu_broadcast(to_broadcast[i], sizes);
+      result[i] = custom_ops::npu_broadcast(to_broadcast[i], sizes);
     }
   }
   return result;
