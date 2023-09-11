@@ -269,7 +269,7 @@ public:
     int64_t numels;
     at::Tensor format_drop_mask = dropout_gen_mask(format_query, keep_prob, head_num, input_layout_str,
         gen_mask_parallel, sync, seed, offset, numels);
-
+    
     at::Tensor softmax_max;
     at::Tensor softmax_sum;
     at::Tensor softmax_out;
