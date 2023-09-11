@@ -6,6 +6,7 @@ CUR_DIR=$(dirname $(readlink -f $0))
 SUPPORTED_PY_VERSION=(3.8 3.9 3.10)
 PY_VERSION='3.8'                     # Default supported python version is 3.8
 DEFAULT_SCRIPT_ARGS_NUM=1            # Default supported input parameters
+export DISABLE_INSTALL_TORCHAIR=FALSE
 
 # Parse arguments inside script
 function parse_script_args() {
@@ -45,8 +46,8 @@ function parse_script_args() {
             args_num=$((args_num-1))
             shift
             ;;
-        --enable_submodule)
-            UPDATE_SUBMODULE=TRUE
+        --disable_torchair)
+            export DISABLE_INSTALL_TORCHAIR=TRUE
             shift
             ;;
         -*)
@@ -83,10 +84,6 @@ function check_python_version() {
     fi
 }
 
-function update_submodule() {
-    git submodule init &&git submodule update
-}
-
 function main()
 {
     if ! parse_script_args "$@"; then
@@ -94,8 +91,6 @@ function main()
         exit 1
     fi
     check_python_version
-
-    update_submodule
 
     cd ${CUR_DIR}/..
     # if you add or delete file/files in the project, you need to remove the following comment

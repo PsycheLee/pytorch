@@ -9,6 +9,7 @@ import subprocess
 import sys
 import traceback
 import platform
+import time
 from pathlib import Path
 from typing import Union
 
@@ -22,10 +23,52 @@ from setuptools.command.install import install
 from setuptools import setup, distutils, Extension
 from setuptools.command.build_clib import build_clib
 from setuptools.command.egg_info import egg_info
-from wheel.bdist_wheel import bdist_wheel
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+THIRD_PARTY_PATH = os.path.join(BASE_DIR, "third_party")
 VERSION = '2.1.0'
+UNKNOWN = "Unknown"
+DISABLE_TORCHAIR = os.environ.get("DISABLE_INSTALL_TORCHAIR")
+
+def get_submodule_folders():
+    git_modules_path = os.path.join(BASE_DIR, ".gitmodules")
+    default_modules_path = [
+        os.path.join(THIRD_PARTY_PATH, name)
+        for name in [
+            "op-plugin",
+        ]
+    ]
+    if not os.path.exists(git_modules_path):
+        return default_modules_path
+    with open(git_modules_path) as f:
+        return [
+            os.path.join(BASE_DIR, line.split("=", 1)[1].strip())
+            for line in f.readlines()
+            if line.strip().startswith("path")
+        ]
+
+def check_submodules():
+    def not_exists_or_empty(folder):
+        return not os.path.exists(folder) or (
+            os.path.isdir(folder) and len(os.listdir(folder)) == 0
+        )
+
+    folders = get_submodule_folders()
+    # If none of the submodule folders exists, try to initialize them
+    if all(not_exists_or_empty(folder) for folder in folders):
+        try:
+            print(" --- Trying to initialize submodules")
+            start = time.time()
+            subprocess.check_call(["git", "submodule", "init"], cwd=BASE_DIR)  # Compliant
+            subprocess.check_call(["git", "submodule", "update"], cwd=BASE_DIR)  # Compliant
+            end = time.time()
+            print(f" --- Submodule initialization took {end - start:.2f} sec")
+        except Exception:
+            print(" --- Submodule initalization failed")
+            print("Please run:\n\tgit submodule init && git submodule update")
+            sys.exit(1)
+
+check_submodules()
 
 def get_sha(pytorch_root: Union[str, Path]) -> str:
     try:
@@ -45,6 +88,9 @@ def generate_torch_npu_version():
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     modes = stat.S_IWUSR | stat.S_IRUSR
     sha = get_sha(torch_npu_root)
+    if os.getenv("BUILD_WITHOUT_SHA") is None:
+        global VERSION
+        VERSION += "+git" + sha[:7]
     with os.fdopen(os.open(version_path, flags, modes), 'w') as f:
         f.write("__version__ = '{version}'\n".format(version=VERSION))
         f.write("git_version = {}\n".format(repr(sha)))
@@ -151,7 +197,9 @@ def check_opplugin_codegen(base_dir):
 def check_torchair_valid(base_dir):
     # build with submodule of torchair, if path of torchair is valid
     torchair_path = os.path.join(base_dir, 'third_party/torchair/torchair')
-    return os.path.exists(torchair_path)
+    return os.path.exists(torchair_path) and (
+            os.path.isdir(torchair_path) and len(os.listdir(torchair_path)) != 0
+        )
 
 
 def CppExtension(name, sources, *args, **kwargs):
@@ -250,11 +298,12 @@ class CPPLibBuild(build_clib, object):
             if check_opplugin_codegen(BASE_DIR):
                 cmake_args.append('-DBUILD_NEW_HEADER=on')
 
-        if check_torchair_valid(BASE_DIR):
-            cmake_args.append('-DBUILD_TORCHAIR=on')
-            torchair_install_prefix = os.path.join(build_type_dir, "packages/torch_npu/dynamo/torchair")
-            cmake_args.append(f'-DTORCHAIR_INSTALL_PREFIX={torchair_install_prefix}')
-            cmake_args.append(f'-DTORCHAIR_TARGET_PYTHON={sys.executable}')
+        if DISABLE_TORCHAIR == 'FALSE':
+            if check_torchair_valid(BASE_DIR):
+                cmake_args.append('-DBUILD_TORCHAIR=on')
+                torchair_install_prefix = os.path.join(build_type_dir, "packages/torch_npu/dynamo/torchair")
+                cmake_args.append(f'-DTORCHAIR_INSTALL_PREFIX={torchair_install_prefix}')
+                cmake_args.append(f'-DTORCHAIR_TARGET_PYTHON={sys.executable}')
 
         build_args = ['-j', str(multiprocessing.cpu_count())]
 
@@ -351,68 +400,6 @@ class PythonPackageBuild(build_py, object):
         super(PythonPackageBuild, self).finalize_options()
 
 
-class BdistWheelBuild(bdist_wheel):
-    def finalize_options(self):
-        bdist_wheel.finalize_options(self)
-
-    def _rewrite_ld_preload(self, to_preload):
-        flags = os.O_WRONLY | os.O_CREAT
-        mode = stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP | stat.S_IROTH
-        torch_npu_root = Path(__file__).parent
-        preload_path = torch_npu_root / "build" / get_build_type() / "packages" / "torch_npu" / "_ld_preload.py"
-        if preload_path.exists():
-            preload_path.unlink()
-        with os.fdopen(os.open(preload_path, flags, mode), 'w') as f:
-            if len(to_preload) > 0:
-                f.write("from ctypes import CDLL, RTLD_GLOBAL\n")
-                for library in to_preload:
-                    f.write('_{} = CDLL("{}", mode=RTLD_GLOBAL)\n'.format(library.split(".")[0], library))
-
-    def run(self):
-        to_preload = []
-        dependencies = ["libascendcl.so", "libacl_op_compiler.so", "libhccl.so", "libge_runner.so",
-                        "libgraph.so", "libacl_tdt_channel.so"]
-
-        libs = glob.glob(os.path.join(BASE_DIR, "build", get_build_type(), "packages", "torch_npu", "**", "*.so"),
-                         recursive=True)
-        for lib in libs:
-            if os.path.isfile(lib):
-                result = subprocess.run(
-                    ["patchelf", "--print-needed", lib],
-                    check=True,
-                    stdout=subprocess.PIPE,
-                    text=True
-                )  # Compliant
-
-                args = ["patchelf", "--debug"]
-                for line in result.stdout.split("\n"):
-                    for dependency in dependencies:
-                        if dependency in line:
-                            if dependency not in to_preload:
-                                to_preload.append(line)
-                            args.extend(["--remove-needed", line])
-                args.append(lib)
-                if len(args) > 3:
-                    subprocess.run(args, check=True, stdout=subprocess.PIPE)  # Compliant
-
-        self._rewrite_ld_preload(to_preload)
-
-        self.run_command('egg_info')
-        bdist_wheel.run(self)
-
-        if is_manylinux:
-            assert self.dist_dir is not None
-            file = glob.glob(os.path.join(self.dist_dir, "*linux*.whl"))[0]
-
-            try:
-                subprocess.run(
-                    ["auditwheel", "repair", "-w", self.dist_dir, file],
-                    check=True,
-                    stdout=subprocess.PIPE
-                )  # Compliant
-            finally:
-                os.remove(file)
-
 build_mode = _get_build_mode()
 if build_mode not in ['clean']:
     # Generate bindings code, including RegisterNPU.cpp & NPUNativeFunctions.h.
@@ -452,65 +439,12 @@ else:
     extra_compile_args += ['-DNDEBUG']
     extra_link_args += ['-Wl,-z,now,-s']
 
-# valid manylinux tags
-manylinux_tags = [
-    "manylinux1_x86_64",
-    "manylinux2010_x86_64",
-    "manylinux2014_x86_64",
-    "manylinux2014_aarch64",
-    "manylinux_2_5_x86_64",
-    "manylinux_2_12_x86_64",
-    "manylinux_2_17_x86_64",
-    "manylinux_2_17_aarch64",
-    "manylinux_2_24_x86_64",
-    "manylinux_2_24_aarch64",
-    "manylinux_2_27_x86_64",
-    "manylinux_2_27_aarch64",
-    "manylinux_2_28_x86_64",
-    "manylinux_2_28_aarch64",
-    "manylinux_2_31_x86_64",
-    "manylinux_2_31_aarch64",
-    "manylinux_2_34_x86_64",
-    "manylinux_2_34_aarch64",
-    "manylinux_2_35_x86_64"
-    "manylinux_2_35_aarch64",
-]
-is_manylinux = os.environ.get("AUDITWHEEL_PLAT", None) in manylinux_tags
-
-readme = os.path.join(BASE_DIR, "README.en.md")
-if not os.path.exists(readme):
-    raise FileNotFoundError("Unable to find 'README.en.md'")
-with open(readme, encoding="utf-8") as fdesc:
-    long_description = fdesc.read()
-
-classifiers = [
-    "Development Status :: 5 - Production/Stable",
-    "Intended Audience :: Developers",
-    "License :: OSI Approved :: BSD License",
-    "Operating System :: POSIX :: Linux",
-    "Topic :: Scientific/Engineering",
-    "Topic :: Scientific/Engineering :: Mathematics",
-    "Topic :: Scientific/Engineering :: Artificial Intelligence",
-    "Topic :: Software Development",
-    "Topic :: Software Development :: Libraries",
-    "Topic :: Software Development :: Libraries :: Python Modules",
-    "Programming Language :: Python",
-    "Programming Language :: Python :: 3 :: Only",
-    "Programming Language :: Python :: 3.8",
-    "Programming Language :: Python :: 3.9",
-    "Programming Language :: Python :: 3.10",
-]
 
 setup(
         name=os.environ.get('TORCH_NPU_PACKAGE_NAME', 'torch_npu'),
         version=VERSION,
         description='NPU bridge for PyTorch',
-        long_description=long_description,
-        long_description_content_type="text/markdown",
         url='https://gitee.com/ascend/pytorch',
-        download_url="https://gitee.com/ascend/pytorch/tags",
-        license="BSD License",
-        classifiers=classifiers,
         packages=["torch_npu"],
         libraries=[('torch_npu', {'sources': list()})],
         package_dir={'': os.path.relpath(os.path.join(BASE_DIR, f"build/{get_build_type()}/packages"))},
@@ -536,8 +470,7 @@ setup(
             'build_clib': CPPLibBuild,
             'build_ext': Build,
             'build_py': PythonPackageBuild,
-            'bdist_wheel': BdistWheelBuild,
             'egg_info': EggInfoBuild,
-            'install': InstallCmd,
-            'clean': Clean
+            'clean': Clean,
+            'install': InstallCmd
         })
