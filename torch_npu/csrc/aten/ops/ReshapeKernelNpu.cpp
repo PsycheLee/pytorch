@@ -67,8 +67,8 @@ at::Tensor complex_reshape(
   at::Tensor real = split_src[0].squeeze(-1);
   at::Tensor imag = split_src[1].squeeze(-1);
 
-  at::Tensor real_reshape = OpPreparation::ApplyTensor(real, shape);
-  at::Tensor imag_reshape = OpPreparation::ApplyTensor(imag, shape);
+  at::Tensor real_reshape = OpPreparation::ApplyTensorWithFormat(real, shape, CalcuOpUtil::GetTensorNpuFormat(src));
+  at::Tensor imag_reshape = OpPreparation::ApplyTensorWithFormat(imag, shape, CalcuOpUtil::GetTensorNpuFormat(src));
 
   at::Tensor real_contiguous = real.is_contiguous() ? real : real.contiguous();
   at::Tensor imag_contiguous = imag.is_contiguous() ? imag : imag.contiguous();
