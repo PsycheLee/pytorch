@@ -15,7 +15,6 @@ public:
       is_quit_(false),
       read_index_(0),
       write_index_(0),
-      idle_write_index_(0),
       use_extend_data_queue_(false),
       capacity_(0),
       mask_(0) {}
@@ -37,32 +36,22 @@ public:
   }
 
   bool Push(T data) {
-    if (use_extend_data_queue_.load(std::memory_order_relaxed) && is_inited_ && !is_quit_) {
+    if (!is_inited_ || is_quit_) {
+      return false;
+    }
+    if (use_extend_data_queue_.load(std::memory_order_relaxed)) {
       return PushExtendQueue(std::move(data));
     }
-    size_t curr_read_index = 0;
-    size_t curr_write_index = 0;
-    size_t next_write_index = 0;
-    size_t cycles = 0;
-    do {
-      if (!is_inited_ || is_quit_) {
-        return false;
-      }
-      cycles++;
-      if (cycles >= 1024) {
-        return false;
-      }
-      curr_read_index = read_index_.load(std::memory_order_relaxed);
-      curr_write_index = idle_write_index_.load(std::memory_order_relaxed);
-      next_write_index = curr_write_index + 1;
-      if ((next_write_index & mask_) == (curr_read_index & mask_)) {
-        use_extend_data_queue_.store(true);
-        return PushExtendQueue(std::move(data));
-      }
-    } while (!idle_write_index_.compare_exchange_weak(curr_write_index, next_write_index));
+    size_t curr_read_index;
+    size_t curr_write_index;
+    curr_read_index = read_index_.load(std::memory_order_relaxed);
+    curr_write_index = write_index_.fetch_add(1, std::memory_order_relaxed);
+    if ((curr_write_index - curr_read_index) > (capacity_ - 1)) {
+      use_extend_data_queue_.store(true);
+      return PushExtendQueue(std::move(data));
+    }
     size_t index = curr_write_index & mask_;
     data_queue_[index] = std::move(data);
-    write_index_++;
     return true;
   }
 
@@ -121,7 +110,6 @@ private:
   volatile bool is_quit_;
   std::atomic<size_t> read_index_;
   std::atomic<size_t> write_index_;
-  std::atomic<size_t> idle_write_index_;
   std::atomic<bool> use_extend_data_queue_;
   size_t capacity_;
   size_t mask_;
