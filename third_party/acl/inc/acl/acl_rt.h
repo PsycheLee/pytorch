@@ -126,7 +126,31 @@ typedef struct aclrtUtilizationInfo {
 
 typedef struct tagRtGroupInfo aclrtGroupInfo;
 
-typedef struct rtExceptionInfo aclrtExceptionInfo;
+typedef enum tagRtExceptionExpandType {
+    RT_EXCEPTION_INVALID = 0,
+    RT_EXCEPTION_FFTS_PLUS,
+} rtExceptionExpandType_t;
+
+typedef struct rtFftsPlusExDetailInfo {
+    uint16_t contextId;
+    uint16_t threadId;
+} rtFftsPlusExDetailInfo_t;
+
+typedef struct rtExceptionExpandInfo {
+    rtExceptionExpandType_t type;
+    union  {
+        rtFftsPlusExDetailInfo_t fftsPlusInfo;
+    } u;
+} rtExceptionExpandInfo_t;
+
+typedef struct rtExceptionInfo {
+    uint32_t taskid;
+    uint32_t streamid;
+    uint32_t tid;
+    uint32_t deviceid;
+    uint32_t retcode;
+    rtExceptionExpandInfo_t expandInfo;
+} aclrtExceptionInfo;
 
 typedef void (*aclrtCallback)(void *userData);
 
