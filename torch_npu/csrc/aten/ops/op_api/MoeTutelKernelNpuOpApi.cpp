@@ -35,16 +35,12 @@ at::Tensor npu_moe_tutel_forward(
     const at::Tensor& indices,
     const at::Tensor& locations,
     int64_t capacity) {
-  std::cout << "npu_moe_tutel_forward running: " << std::endl;
   auto gates_size = gates.sizes();
   auto self_size = self.sizes();
   // output.shape = [batch, capacity, hidden]
   auto output_size = {gates_size[0], capacity, self_size[1]};
-  std::cout << "npu_moe_tutel_forward output_size: " << std::endl;
   at::Tensor result = at::zeros(output_size, self.options());
-  std::cout << "npu_moe_tutel_forward result1: " << result << std::endl;
   EXEC_NPU_CMD(aclnnMoeTutelDispatch, self, gates, indices, locations, capacity, result);
-  std::cout << "npu_moe_tutel_forward result2: " << result << std::endl;
   return result;
 }
 
@@ -56,10 +52,8 @@ at::Tensor npu_moe_tutel_data_backward(
   auto gates_size = gates.sizes();
   auto grad_size = y_grad.sizes();
   c10::SmallVector <int64_t, N> output_size = {gates_size[1], grad_size[2]};
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(output_size, y_grad.options(),
-      CalcuOpUtil::GetTensorNpuFormat(y_grad));
+  at::Tenosr result = at::zeros(output_size, y_grad.options());
   EXEC_NPU_CMD(aclnnMoeTutelCombineX, y_grad, gates, indices, locations, result);
-  std::cout << "npu_moe_tutel_data_backward result: " << result << std::endl;
   return result;
 }
 
@@ -68,10 +62,8 @@ at::Tensor npu_moe_tutel_gate_backward(
     const at::Tensor& y_grad,
     const at::Tensor& indices,
     const at::Tensor& locations) {
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(indices.sizes(), y_grad.options(),
-      CalcuOpUtil::GetTensorNpuFormat(y_grad));
+  at::Tensor result = at::zeros(indices.sizes(), y_grad.options());
   EXEC_NPU_CMD(aclnnMoeTutelCombineGates, self, y_grad, indices, locations, result);
-  std::cout << "npu_moe_tutel_gate_backward result: " << result << std::endl;
   return result;
 }
 
@@ -85,30 +77,25 @@ public:
       int64_t capacity) {
     auto self_size = self.sizes();
     auto gates_size = gates.sizes();
-    std::cout << "NPUMoeTutelFunction forward: " << std::endl;
     TORCH_CHECK(
-        self_size.size() == 2,
+        self_size.size() == 2, 
         "There should be exactly two elements (samples, hidden) in input");
     TORCH_CHECK(
-        gates_size.size() == 2,
+        gates_size.size() == 2, 
         "There should be exactly two elements (batch, samples) in gates");
     TORCH_CHECK(
-        self_size[0] == gates_size[1],
+        self_size[0] == gates_size[1], 
         "input' samples size should be equal to gates' samples size.");
     TORCH_CHECK(
         (gates.sizes() == indices.sizes()) && (indices.sizes() == locations.sizes()),
         "Shape of gates should match shape of indices and locations");
-    std::cout << "npu_moe_tutel_data check all : " << std::endl;
     at::Tensor self_contiguous = self.is_contiguous() ? self : self.contiguous();
-    std::cout << "npu_moe_tutel_data self_contiguous: " << std::endl;
     auto result = npu_moe_tutel_forward(self_contiguous, gates, indices, locations, capacity);
-    std::cout << "npu_moe_tutel_data result: " << std::endl;
     ctx->save_for_backward({self_contiguous, gates, indices, locations});
     return result;
   }
 
-  static tensor_list backward(AutogradContext *ctx,
-      tensor_list grad_outputs) {
+  static tensor_list backward(AutogradContext *ctx, tensor_list grad_outputs) {
     auto saved = ctx->get_saved_variables();
     auto x0 = saved[0];
     auto gates = saved[1];
@@ -127,7 +114,6 @@ at::Tensor NPUNativeFunctions::npu_moe_tutel(
     const at::Tensor& indices,
     const at::Tensor& locations,
     int64_t capacity) {
-  std::cout << "npu_moe_tutel running  " << std::endl;
   auto result = NPUMoeTutelFunction::apply(self, gates, indices, locations, capacity);
   return result;
 }
@@ -137,15 +123,11 @@ at::Tensor NPUNativeFunctions::npu_moe_tutel_data(
     const at::Tensor& gates,
     const at::Tensor& indices,
     const at::Tensor& locations) {
-  std::cout << "npu_moe_tutel_data running " << std::endl;
   auto gates_size = gates.sizes();
   auto grad_size = y_grad.sizes();
   c10::SmallVector <int64_t, N> output_size = {gates_size[1], grad_size[2]};
-  std::cout << "npu_moe_tutel_data output_size: " << std::endl;
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(output_size, y_grad.options(),
-      CalcuOpUtil::GetTensorNpuFormat(y_grad));
+  at::Tensor result = at::zeros(output_size, y_grad.options());
   EXEC_NPU_CMD(aclnnMoeTutelCombineX, y_grad, gates, indices, locations, result);
-  std::cout << "npu_moe_tutel_data result: " << result << std::endl;
   return result;
 }
 
@@ -154,11 +136,8 @@ at::Tensor NPUNativeFunctions::npu_moe_tutel_gates(
     const at::Tensor& y_grad,
     const at::Tensor& indices,
     const at::Tensor& locations) {
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(indices.sizes(), y_grad.options(),
-      CalcuOpUtil::GetTensorNpuFormat(y_grad));
-  std::cout << "npu_moe_tutel_data result1: " << result << std::endl;
+  at::Tensor result = at::zeros(indices.sizes(), y_grad.options());
   EXEC_NPU_CMD(aclnnMoeTutelCombineGates, self, y_grad, indices, locations, result);
-  std::cout << "npu_moe_tutel_gates result2: " << result << std::endl;
   return result;
 }
 
