@@ -17,6 +17,7 @@
 #undef FAILED
 #endif
 #include <third_party/acl/inc/ge/ge_api.h>
+#include <csignal>
 
 #if defined(_MSC_VER)
 #include <direct.h>
@@ -108,11 +109,20 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
   return instance;
 }
 
+void NpuSysCtrl::SignalHandler(int signum) {
+  if (signum == SIGABRT) {
+    std::exit(1);
+  }
+}
+
 // GE Environment Initialize, return Status: SUCCESS, FAILED
  NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id) {
     if (init_flag_) {
         return INIT_SUCC;
     }
+
+    signal(SIGABRT, SignalHandler);
+
     NPU_CHECK_ERROR(aclInit(nullptr));
 
     if (c10_npu::option::OptionsManager::CheckAclDumpDateEnable()){
