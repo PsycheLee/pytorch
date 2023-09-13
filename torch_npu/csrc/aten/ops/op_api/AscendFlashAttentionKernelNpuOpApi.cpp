@@ -123,9 +123,9 @@ std::vector<at::Tensor> ascend_flash_attention_backward(
   const at::Tensor &softmax_log_max_sum,
   const at::Tensor &attention_score,
   double scale_value,
-  double keep_prob,
   int64_t head_num,
   const std::string input_layout,
+  double keep_prob,
   int64_t pre_tokens,
   int64_t next_tokens,
   bool gen_mask_parallel,
@@ -158,7 +158,7 @@ std::vector<at::Tensor> ascend_flash_attention_backward(
   EXEC_NPU_NO_FORMAT_CHECK_CMD(aclnnAscendFlashAttentionGrad,
                                format_query, format_key, format_value, format_drop_mask, format_atten_mask,
                                format_softmax_log_max_sum, softmax_out_sum_fp32, format_attention_score_grad,
-                               scale_value, keep_prob, head_num, input_layout_ptr, pre_tokens, next_tokens,
+                               scale_value, head_num, input_layout_ptr, keep_prob, pre_tokens, next_tokens,
                                query_grad, key_grad, value_grad);
 
   return {query_grad, key_grad, value_grad,
@@ -170,7 +170,7 @@ class NPUAscendFlashAttentionFunction : public torch::autograd::Function<NPUAsce
 public:
   static std::vector<at::Tensor> forward(AutogradContext *ctx,
     const at::Tensor &query, const at::Tensor &key, const at::Tensor &value, const at::Tensor &atten_mask,
-    double scale, double keep_prob, int64_t head_num, c10::string_view input_layout,
+    double scale, int64_t head_num, c10::string_view input_layout, double keep_prob,
     int64_t pre_tokens, int64_t next_tokens, bool gen_mask_parallel, bool sync) {
   int64_t B = query.size(0);
   int64_t N = query.size(1);
@@ -197,7 +197,7 @@ public:
 
   EXEC_NPU_NO_FORMAT_CHECK_CMD(aclnnAscendFlashAttention,
                                format_query, format_key, format_value, format_drop_mask, format_atten_mask,
-                               scale, keep_prob, head_num, input_layout_ptr, pre_tokens, next_tokens,
+                               scale, head_num, input_layout_ptr, keep_prob, pre_tokens, next_tokens,
                                softmax_log_max_sum, attention_score);
 
   at::AutoNonVariableTypeMode g;
@@ -251,7 +251,7 @@ public:
 
     auto results = ascend_flash_attention_backward(grad_outputs[0], query, key, value, drop_mask, atten_mask,
                                                    softmax_log_max_sum, attention_score,
-                                                   scale, keep_prob, head_num, input_layout, pre_tokens, next_tokens, gen_mask_parallel, sync);
+                                                   scale, head_num, input_layout, keep_prob, pre_tokens, next_tokens, gen_mask_parallel, sync);
     return results;
   }
 };
@@ -265,9 +265,9 @@ std::vector<at::Tensor> NPUNativeFunctions::ascend_flash_attention_grad(
   const at::Tensor &softmax_log_max_sum,
   const at::Tensor &attention_score,
   double scale_value,
-  double keep_prob,
   int64_t head_num,
   c10::string_view input_layout,
+  double keep_prob,
   int64_t pre_tokens,
   int64_t next_tokens,
   bool gen_mask_parallel,
@@ -281,16 +281,16 @@ std::vector<at::Tensor> NPUNativeFunctions::ascend_flash_attention_grad(
 
   auto result = ascend_flash_attention_backward(attention_score_grad, query, key, value, drop_mask, atten_mask,
                                                 softmax_log_max_sum, attention_score,
-                                                scale_value, keep_prob, head_num, input_layout_str, pre_tokens, next_tokens,
+                                                scale_value, head_num, input_layout_str, keep_prob, pre_tokens, next_tokens,
                                                 gen_mask_parallel, sync);
   return result;
 }
 
 std::vector<at::Tensor> NPUNativeFunctions::ascend_flash_attention(
   const at::Tensor &query, const at::Tensor &key, const at::Tensor &value, const at::Tensor &atten_mask,
-  double scale, double keep_prob, int64_t head_num, c10::string_view input_layout, int64_t pre_tokens, int64_t next_tokens, bool gen_mask_parallel, bool sync)
+  double scale, int64_t head_num, c10::string_view input_layout, double keep_prob, int64_t pre_tokens, int64_t next_tokens, bool gen_mask_parallel, bool sync)
 {
-  return NPUAscendFlashAttentionFunction::apply(query, key, value, atten_mask, scale, keep_prob, head_num, input_layout, pre_tokens, next_tokens, gen_mask_parallel, sync);
+  return NPUAscendFlashAttentionFunction::apply(query, key, value, atten_mask, scale, head_num, input_layout, keep_prob, pre_tokens, next_tokens, gen_mask_parallel, sync);
 }
 } // namespace native
 } // namespace at_npu
