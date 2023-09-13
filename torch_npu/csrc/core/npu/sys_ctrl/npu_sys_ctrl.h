@@ -61,8 +61,11 @@ public:
     // the callability of fn is guaranteed by the caller.
      void RegisterReleaseFn(ReleaseFn release_fn,
          ReleasePriority priority = ReleasePriority::PriorityMiddle);
+
+     static void NpuShutdown();
 private:
     NpuSysCtrl();
+    static void SignalHandler(int signum);
 
 private:
     bool init_flag_;

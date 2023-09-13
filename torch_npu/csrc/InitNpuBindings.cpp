@@ -63,42 +63,7 @@ PyObject * THPModule_npu_shutdown(PyObject * /* unused */)
     Py_RETURN_NONE;
   }
   
-  // Return aclrtSynchronizeDevice result. If sync device fails, release host
-  // resources forcibly, only record WARN logs when acl interface of stream
-  // or event fails.
-  bool success = true;
-  try {
-    ASCEND_LOGI("NPU shutdown synchronize device.");
-    success = c10_npu::npuSynchronizeDevice(false);
-  } catch (std::exception& e) {
-    ASCEND_LOGE("npuSynchronizeDevice failed err=:%s", e.what());
-    success = false;
-  }
-  if (!success) {
-    ASCEND_LOGE("NPU shutdown synchronize device failed.");
-  }
-  ASCEND_LOGI("NPU shutdown GraphExecutor Finalize.");
-  at_npu::native::GraphExecutor::GetInstance().Finalize();
-  ASCEND_LOGI("NPU shutdown TdtChannelForPrint Finalize.");
-  at_npu::native::TdtChannelForPrint::GetInstance().Finalize();
-  THNPUCachingHostAllocator_emptyCache();
-  try {
-    ASCEND_LOGI("NPU shutdown NPUCachingAllocator emptyCache.");
-    c10_npu::NPUCachingAllocator::emptyCache(success);
-  } catch (std::exception& e) {
-    ASCEND_LOGE("NPUCachingAllocator::emptyCache failed err=:%s", e.what());
-  }
-  // To prevent entering the insert_events method of tensor destruction after the device has been released,
-  // a state variable called "shutdown_stats" is set during the shutdown process.
-  ASCEND_LOGI("NPU shutdown NPUCachingAllocator setShutdownStats.");
-  c10_npu::NPUCachingAllocator::setShutdownStats();
-  ASCEND_LOGI("NPU shutdown NpuSysCtrl Finalize.");
-  c10_npu::NpuSysCtrl::SysStatus status = c10_npu::NpuSysCtrl::GetInstance().Finalize();
-  if (status != c10_npu::NpuSysCtrl::SysStatus::FINALIZE_SUCC) {
-    ASCEND_LOGE("NPU shutdown failed.");
-  } else {
-    ASCEND_LOGI("NPU shutdown success.");
-  }
+  c10_npu::NpuSysCtrl::NpuShutdown();
   
   Py_RETURN_NONE;
 }

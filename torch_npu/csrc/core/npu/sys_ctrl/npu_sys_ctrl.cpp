@@ -25,6 +25,9 @@
 #include "third_party/acl/inc/acl/acl_op_compiler.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
+#include "torch_npu/csrc/core/npu/THNPUCachingHostAllocator.h"
+#include "torch_npu/csrc/framework/graph/execute/GraphExecutor.h"
+#include "torch_npu/csrc/framework/graph/util/TdtChannelForPrint.h"
 #ifdef SUCCESS
 #undef SUCCESS
 #endif
@@ -32,6 +35,7 @@
 #undef FAILED
 #endif
 #include <third_party/acl/inc/ge/ge_api.h>
+#include <csignal>
 
 #if defined(_MSC_VER)
 #include <direct.h>
@@ -123,11 +127,62 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
   return instance;
 }
 
+void NpuSysCtrl::NpuShutdown() {
+  // Return aclrtSynchronizeDevice result. If sync device fails, release host
+  // resources forcibly, only record WARN logs when acl interface of stream
+  // or event fails.
+  bool success = true;
+  try {
+    ASCEND_LOGI("NPU shutdown synchronize device.");
+    success = c10_npu::npuSynchronizeDevice(false);
+  } catch (std::exception& e) {
+    ASCEND_LOGE("npuSynchronizeDevice failed err=:%s", e.what());
+    success = false;
+  }
+  if (!success) {
+    ASCEND_LOGE("NPU shutdown synchronize device failed.");
+  }
+  ASCEND_LOGI("NPU shutdown GraphExecutor Finalize.");
+  at_npu::native::GraphExecutor::GetInstance().Finalize();
+  ASCEND_LOGI("NPU shutdown TdtChannelForPrint Finalize.");
+  at_npu::native::TdtChannelForPrint::GetInstance().Finalize();
+  THNPUCachingHostAllocator_emptyCache();
+  try {
+    ASCEND_LOGI("NPU shutdown NPUCachingAllocator emptyCache.");
+    c10_npu::NPUCachingAllocator::emptyCache(success);
+  } catch (std::exception& e) {
+    ASCEND_LOGE("NPUCachingAllocator::emptyCache failed err=:%s", e.what());
+  }
+  // To prevent entering the insert_events method of tensor destruction after the device has been released,
+  // a state variable called "shutdown_stats" is set during the shutdown process.
+  ASCEND_LOGI("NPU shutdown NPUCachingAllocator setShutdownStats.");
+  c10_npu::NPUCachingAllocator::setShutdownStats();
+  ASCEND_LOGI("NPU shutdown NpuSysCtrl Finalize.");
+  c10_npu::NpuSysCtrl::SysStatus status = c10_npu::NpuSysCtrl::GetInstance().Finalize();
+  if (status != c10_npu::NpuSysCtrl::SysStatus::FINALIZE_SUCC) {
+    ASCEND_LOGE("NPU shutdown failed.");
+  } else {
+    ASCEND_LOGI("NPU shutdown success.");
+  }
+}
+
+void NpuSysCtrl::SignalHandler(int signum) {
+  if (signum == SIGABRT) {
+    if (NpuSysCtrl::GetInstance().GetInitFlag()) {
+      NpuShutdown();
+    }
+    std::exit(1);
+  }
+}
+
 // GE Environment Initialize, return Status: SUCCESS, FAILED
  NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id) {
     if (init_flag_) {
         return INIT_SUCC;
     }
+
+    signal(SIGABRT, SignalHandler);
+
     NPU_CHECK_ERROR(aclInit(nullptr));
 
     if (c10_npu::option::OptionsManager::CheckAclDumpDateEnable()){
