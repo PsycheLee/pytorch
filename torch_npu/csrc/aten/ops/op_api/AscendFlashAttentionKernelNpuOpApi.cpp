@@ -118,10 +118,10 @@ std::vector<at::Tensor> ascend_flash_attention_backward(
   const at::Tensor &query,
   const at::Tensor &key,
   const at::Tensor &value,
-  const at::Tensor &drop_mask,
   const at::Tensor &atten_mask,
   const at::Tensor &softmax_log_max_sum,
   const at::Tensor &attention_score,
+  const at::Tensor &drop_mask,
   double scale_value,
   int64_t head_num,
   const std::string input_layout,
@@ -140,14 +140,15 @@ std::vector<at::Tensor> ascend_flash_attention_backward(
   at::Tensor format_softmax_log_max_sum = NPUNativeFunctions::npu_format_cast(softmax_log_max_sum, ACL_FORMAT_ND);
   at::Tensor format_attention_score = NPUNativeFunctions::npu_format_cast(attention_score, ACL_FORMAT_ND);
 
-  at::Tensor query_grad = NPUNativeFunctions::npu_format_cast(format_query, ACL_FORMAT_ND);
-  at::Tensor key_grad = NPUNativeFunctions::npu_format_cast(format_key, ACL_FORMAT_ND);
-  at::Tensor value_grad = NPUNativeFunctions::npu_format_cast(format_value, ACL_FORMAT_ND);
+  at::Tensor query_grad = OpPreparation::ApplyTensorWithFormat(format_query, ACL_FORMAT_ND);
+  at::Tensor key_grad = OpPreparation::ApplyTensorWithFormat(format_key, ACL_FORMAT_ND);
+  at::Tensor value_grad = OpPreparation::ApplyTensorWithFormat(format_value, ACL_FORMAT_ND);
 
   // sum max
   at::Tensor softmax_out = at::mul(format_attention_score, format_attention_score_grad);
   at::Tensor softmax_out_fp32 = NPUNativeFunctions::npu_dtype_cast(softmax_out, format_softmax_log_max_sum.scalar_type());
   at::Tensor softmax_out_sum_fp32 = OpPreparation::ApplyTensorWithFormat(format_softmax_log_max_sum, ACL_FORMAT_ND);
+  NPUNativeFunctions::sum_out(softmax_out_fp32, c10::SmallVector<int64_t, N>{3}, false, softmax_out_fp32.scalar_type(), softmax_out_sum_fp32);
 
   query_grad.zero_();
   key_grad.zero_();
@@ -156,8 +157,8 @@ std::vector<at::Tensor> ascend_flash_attention_backward(
   char* input_layout_ptr = const_cast<char *>(input_layout.c_str());
 
   EXEC_NPU_NO_FORMAT_CHECK_CMD(aclnnAscendFlashAttentionGrad,
-                               format_query, format_key, format_value, format_drop_mask, format_atten_mask,
-                               format_softmax_log_max_sum, softmax_out_sum_fp32, format_attention_score_grad,
+                               format_query, format_key, format_value, format_atten_mask,
+                               format_softmax_log_max_sum, softmax_out_sum_fp32, format_attention_score_grad, format_drop_mask,
                                scale_value, head_num, input_layout_ptr, keep_prob, pre_tokens, next_tokens,
                                query_grad, key_grad, value_grad);
 
@@ -196,7 +197,7 @@ public:
   at::Tensor attention_score = OpPreparation::ApplyTensorWithoutFormat(query);
 
   EXEC_NPU_NO_FORMAT_CHECK_CMD(aclnnAscendFlashAttention,
-                               format_query, format_key, format_value, format_drop_mask, format_atten_mask,
+                               format_query, format_key, format_value, format_atten_mask, format_drop_mask,
                                scale, head_num, input_layout_ptr, keep_prob, pre_tokens, next_tokens,
                                softmax_log_max_sum, attention_score);
 
@@ -215,7 +216,7 @@ public:
   ctx->saved_data["offset"] = offset;
   ctx->saved_data["numels"] = numels;
 
-  return {attention_score, softmax_log_max_sum};
+  return {softmax_log_max_sum, attention_score};
   }
 
   static std::vector<at::Tensor> backward(AutogradContext *ctx, std::vector<at::Tensor> grad_outputs)
@@ -249,8 +250,8 @@ public:
       drop_mask = at::zeros(at::IntArrayRef{length}, query.options().dtype(at::kByte));
     }
 
-    auto results = ascend_flash_attention_backward(grad_outputs[0], query, key, value, drop_mask, atten_mask,
-                                                   softmax_log_max_sum, attention_score,
+    auto results = ascend_flash_attention_backward(grad_outputs[0], query, key, value, atten_mask,
+                                                   softmax_log_max_sum, attention_score, drop_mask,
                                                    scale, head_num, input_layout, keep_prob, pre_tokens, next_tokens, gen_mask_parallel, sync);
     return results;
   }
@@ -279,8 +280,8 @@ std::vector<at::Tensor> NPUNativeFunctions::ascend_flash_attention_grad(
   int64_t numels;
   at::Tensor drop_mask = gen_mask(query, keep_prob, head_num, input_layout_str, gen_mask_parallel, sync, seed, offset, numels);
 
-  auto result = ascend_flash_attention_backward(attention_score_grad, query, key, value, drop_mask, atten_mask,
-                                                softmax_log_max_sum, attention_score,
+  auto result = ascend_flash_attention_backward(attention_score_grad, query, key, value, atten_mask,
+                                                softmax_log_max_sum, attention_score, drop_mask,
                                                 scale_value, head_num, input_layout_str, keep_prob, pre_tokens, next_tokens,
                                                 gen_mask_parallel, sync);
   return result;
