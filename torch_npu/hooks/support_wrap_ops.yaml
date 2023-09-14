@@ -327,7 +327,6 @@ tensor:
   - ge_
   - geometric_
   - geqrf
-  - ger
   - greater
   - greater_
   - gt
@@ -753,7 +752,6 @@ torch:
   - gcd_
   - ge
   - geqrf
-  - ger
   - greater
   - greater_equal
   - grid_sampler
