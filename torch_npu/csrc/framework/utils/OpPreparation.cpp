@@ -20,6 +20,7 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
+#include "torch_npu/csrc/aten/CustomFunctions.h"
 
 namespace at_npu
 {
@@ -259,7 +260,7 @@ namespace at_npu
     at::Tensor OpPreparation::CastBackToOriFormat(const at::Tensor &tensor)
     {
       auto &tensor_desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
-      auto ret = NPUNativeFunctions::npu_format_cast(tensor, tensor_desc.origin_format_);
+      auto ret = custom_ops::npu_format_cast(tensor, tensor_desc.origin_format_);
       return ret;
     }
 
@@ -394,10 +395,15 @@ namespace at_npu
       CalcuOpUtil::CheckMemoryOverLaps(in, out);
     }
 
+    int8_t OpPreparation::get_cube_math_type(bool allowHf32)
+    {
+      return CalcuOpUtil::GetCubeMathType(allowHf32);
+    }
+
     at::Tensor OpPreparation::cast_to_ori_format(const at::Tensor &tensor)
     {
       auto &tensor_desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
-      auto ret = NPUNativeFunctions::npu_format_cast(tensor, tensor_desc.origin_format_);
+      auto ret = custom_ops::npu_format_cast(tensor, tensor_desc.origin_format_);
       return ret;
     }
 

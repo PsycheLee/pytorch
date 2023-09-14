@@ -64,6 +64,7 @@ class TestNpuProfiler(TestCase):
     OPERATOR_MEMORY = "operator_memory.csv"
     MEMORY_RECORD = "memory_record.csv"
     results_path = "./results"
+    results_work_path = "./work_result_path"
     model_train = TrainModel()
     small_steps = 1
     large_steps = 5
@@ -90,7 +91,20 @@ class TestNpuProfiler(TestCase):
         self.assertEqual(True, self._has_view_result(worker_name, self.TRACE_FILE_NAME))
         self.assertEqual(True, self._has_view_result(worker_name, self.KERNEL_FILE_NAME))
         self.assertEqual(True, self._has_view_result(worker_name, self.OPERATOR_FILE_NAME))
-        self.assertEqual(True, self._check_trace_view_keywords(worker_name, ["torch_to_npu"]))
+        self.assertEqual(True, self._check_trace_view_keywords(worker_name, ["async_npu"]))
+
+    def test_start_stop_profiler(self):
+        worker_name = self.worker_name
+        prof = torch_npu.profiler.profile(
+            on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(self.results_path, worker_name=worker_name))
+        for step in range(self.small_steps):
+            prof.start()
+            self.model_train.train_one_step()
+            prof.stop()
+        self.assertEqual(True, self._has_view_result(worker_name, self.TRACE_FILE_NAME))
+        self.assertEqual(True, self._has_view_result(worker_name, self.KERNEL_FILE_NAME))
+        self.assertEqual(True, self._has_view_result(worker_name, self.OPERATOR_FILE_NAME))
+        self.assertEqual(True, self._check_trace_view_keywords(worker_name, ["async_npu"]))
 
     def test_activities_cpu(self):
         worker_name = self.worker_name
@@ -103,7 +117,7 @@ class TestNpuProfiler(TestCase):
         self.assertEqual(True, self._has_view_result(worker_name, self.TRACE_FILE_NAME))
         self.assertEqual(False, self._has_view_result(worker_name, self.KERNEL_FILE_NAME))
         self.assertEqual(True, self._has_view_result(worker_name, self.OPERATOR_FILE_NAME))
-        self.assertEqual(False, self._check_trace_view_keywords(worker_name, ["torch_to_npu"]))
+        self.assertEqual(False, self._check_trace_view_keywords(worker_name, ["async_npu"]))
 
     def test_activities_npu(self):
         worker_name = self.worker_name
@@ -116,7 +130,7 @@ class TestNpuProfiler(TestCase):
         self.assertEqual(True, self._has_view_result(worker_name, self.TRACE_FILE_NAME))
         self.assertEqual(True, self._has_view_result(worker_name, self.KERNEL_FILE_NAME))
         self.assertEqual(False, self._has_view_result(worker_name, self.OPERATOR_FILE_NAME))
-        self.assertEqual(False, self._check_trace_view_keywords(worker_name, ["torch_to_npu"]))
+        self.assertEqual(False, self._check_trace_view_keywords(worker_name, ["async_npu"]))
 
     def test_record_shapes(self):
         worker_name = self.worker_name
@@ -175,6 +189,17 @@ class TestNpuProfiler(TestCase):
                 self.model_train.train_one_step()
         self.assertEqual(True, self._has_view_result(worker_name, self.OPERATOR_MEMORY))
         self.assertEqual(True, self._has_view_result(worker_name, self.MEMORY_RECORD))
+
+    def test_ascend_work_path(self):
+        os.environ["ASCEND_WORK_PATH"] = self.results_work_path
+        with torch_npu.profiler.profile(
+                on_trace_ready=torch_npu.profiler.tensorboard_trace_handler()
+        ) as prof:
+            for step in range(self.small_steps):
+                self.model_train.train_one_step()
+
+        os.environ["ASCEND_WORK_PATH"] = ""
+        self.assertEqual(True, os.path.exists(os.path.join(self.results_work_path, "profiling_data")))
 
     def _get_tensorboard_output(self, worker_name: str) -> str:
         sub_dirs = os.listdir(os.path.realpath(self.results_path))

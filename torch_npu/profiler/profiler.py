@@ -1,5 +1,6 @@
 import os
 import shutil
+import time
 from warnings import warn
 
 from torch_npu.npu.utils import _lazy_init
@@ -13,7 +14,10 @@ from .msprofiler_c_interface import MsProfilerInterface, supported_ms_activities
 from .scheduler import CLOSE_STEP, ProfilerAction
 
 
-def tensorboard_trace_handler(dir_name: str, worker_name: str = None, use_gzip: bool = False):
+def tensorboard_trace_handler(dir_name: str = None, worker_name: str = None, use_gzip: bool = False):
+    if dir_name is None:
+        dir_name = os.getenv(Constant.ASCEND_WORK_PATH, default=None)
+        dir_name = os.path.join(os.path.abspath(dir_name), Constant.PROFILING_WORK_PATH) if dir_name else os.getcwd()
     return NpuProfCreator(worker_name, dir_name)
 
 
@@ -91,19 +95,43 @@ class profile:
 
     def export_chrome_trace(self, output_path: str):
         if isinstance(self._action_controller._on_trace_ready, NpuProfCreator):
-            warn("Already generate result files for TensorBoard, export_chrome_trace not producing any effect")
+            print(f"[WARNING] [{os.getpid()}] profiler.py: "
+                   "Already generate result files for TensorBoard, export_chrome_trace not producing any effect")
             return
-        if self._action_controller.next_step == CLOSE_STEP + 1:
-            try:
-                NpuProfiler.analyse(self._msprofiler_interface.path, Constant.EXPORT_CHROME_TRACE, output_path)
-            except Exception:
-                print(f"[WARNING] [{os.getpid()}] profiler.py: Profiling data parsing failed.")
-            try:
-                shutil.rmtree(self._msprofiler_interface.path)
-            except Exception:
-                warn(f"Can't remove directory: {self._msprofiler_interface.path}")
-        else:
-            raise RuntimeError("Profiler didn't finish running")
+        if not self._msprofiler_interface.path:
+            print(f"[WARNING] [{os.getpid()}] profiler.py: Invalid profiling path.")
+            return
+        try:
+            NpuProfiler.analyse(self._msprofiler_interface.path, Constant.EXPORT_CHROME_TRACE, output_path)
+        except Exception:
+            print(f"[WARNING] [{os.getpid()}] profiler.py: Profiling data parsing failed.")
+            return
+        try:
+            shutil.rmtree(self._msprofiler_interface.path)
+        except Exception:
+            print(f"[WARNING] [{os.getpid()}] profiler.py: Can't remove directory: {self._msprofiler_interface.path}")
+
+    def export_stacks(self, output_path: str, metric: str = Constant.METRIC_CPU_TIME):
+        if not self._with_stack:
+            print(f"[WARNING] [{os.getpid()}] profiler.py: Function export_stacks() requires with_stack=True.")
+            return
+        if not metric in (Constant.METRIC_CPU_TIME, Constant.METRIC_NPU_TIME):
+            print(f"[WARNING] [{os.getpid()}] profiler.py: "
+                   "Metric should be self_cpu_time_total or self_npu_time_total."
+                   "Here it is presumed to be self_cpu_time_total.")
+            metric = Constant.METRIC_CPU_TIME
+        if not self._msprofiler_interface.path:
+            print(f"[WARNING] [{os.getpid()}] profiler.py: Invalid profiling path.")
+            return
+        try:
+            NpuProfiler.analyse(self._msprofiler_interface.path, Constant.EXPORT_STACK, output_path, metric=metric)
+        except Exception:
+            print(f"[WARNING] [{os.getpid()}] profiler.py: Profiling data parsing failed.")
+            return
+        try:
+            shutil.rmtree(self._msprofiler_interface.path)
+        except Exception:
+            print(f"[WARNING] [{os.getpid()}] profiler.py: Can't remove directory: {self._msprofiler_interface.path}")
 
     def dump_profiler_info(self):
         if not self._msprofiler_interface:
@@ -124,8 +152,9 @@ class profile:
                          "with_flops": self._with_flops,
                          "with_modules": self._with_modules}
         experimental_config = _trans_obj2cfg(self._experimental_config)
-        config = {"common_config": common_config, "experimental_config": experimental_config}
-        total_info = {"config": config}
+        config = {Constant.COMMON_CONFIG: common_config, Constant.EXPERIMENTAL_CONFIG: experimental_config}
+        end_info = {Constant.FWK_END_TIME: time.time_ns(), Constant.FWK_END_MONOTONIC: time.monotonic_ns()}
+        total_info = {Constant.CONFIG: config, Constant.END_INFO: end_info}
         self._msprofiler_interface.dump_info(total_info)
 
     def _check_params(self):
