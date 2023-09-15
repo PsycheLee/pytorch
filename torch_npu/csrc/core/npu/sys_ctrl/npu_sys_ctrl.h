@@ -63,6 +63,7 @@ public:
          ReleasePriority priority = ReleasePriority::PriorityMiddle);
 private:
     NpuSysCtrl();
+    static void SignalHandler(int signum);
 
 private:
     bool init_flag_;
