@@ -2,6 +2,7 @@ from typing import Optional
 from statistics import mode
 import warnings
 import logging
+from typing import Any
 
 import torch
 import torch.nn.functional as F
@@ -252,6 +253,30 @@ def syncbn_forward(self, input1: torch.Tensor) -> torch.Tensor:
             input1, self.weight, self.bias, running_mean, running_var,
             self.eps, exponential_average_factor, process_group, world_size)
 
+class NpuDynamoCtx:
+    r"""Restores npu patch of origial torch api for torch.compile.
+
+    For now, we restores torch.nn.LayerNorm.forward to avoid dynamo error.
+    Attention, this api should change when apply_module_patch change.
+    Example:
+        from torch_npu.utils.module import npu_dynamo_ctx
+        ...
+        model = torch.compile(model, backend=npu_backend,...)
+        with npu_dynamo_ctx:
+            output = model(input)
+        ...
+    """
+    def __init__(self) -> None:
+        self.ori_torch = torch.nn.LayerNorm.forward
+        self.npu_patch = layernorm_forward
+
+    def __enter__(self) -> None:
+        torch.nn.LayerNorm.forward = self.ori_torch
+
+    def __exit__(self, type: Any, value: Any, tb: Any):
+        torch.nn.LayerNorm.forward = self.npu_patch
+
+npu_dynamo_ctx = NpuDynamoCtx()
 
 def apply_module_patch():
     torch.nn.Module.npu = npu
