@@ -23,7 +23,13 @@ namespace native {
 
 at::Tensor& NPUNativeOpApiFunctions::sigmoid_out(const at::Tensor& self, at::Tensor& result) {
   DO_COMPATIBILITY(aclnnSigmoid, NPUNativeFunctions::sigmoid_out(self, result));
-  TORCH_CHECK(!isIntegralType(result.scalar_type(), true), "result dtype can't be cast to the desired output type.\n");
+  auto result_dtype = self.scalar_type();
+  if (isIntegralType(self.scalar_type(), true)) {
+    result_dtype = at::kFloat;
+  }
+  TORCH_CHECK(!isIntegralType(result.scalar_type(), true),
+              "result dtype ", result_dtype, " can't be cast to the desired output type ", result.dtype(), ".\n");
+  OpPreparation::CheckOut({self}, result, result.scalar_type(), self.sizes());
   EXEC_NPU_CMD(aclnnSigmoid, self, result);
   return result;
 }
@@ -50,3 +56,4 @@ at::Tensor NPUNativeOpApiFunctions::sigmoid(const at::Tensor& self) {
 
 }  // namespace native
 }  // namespace at_npu
+
