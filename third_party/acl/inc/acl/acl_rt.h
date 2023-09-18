@@ -19,8 +19,9 @@
 extern "C" {
 #endif
 
-#define ACL_EVENT_SYNC      0x00000001u
-#define ACL_EVENT_TIME_LINE 0x00000008u
+#define ACL_EVENT_SYNC                    0x00000001u
+#define ACL_EVENT_CAPTURE_STREAM_PROGRESS 0x00000002u
+#define ACL_EVENT_TIME_LINE               0x00000008u
 
 #define ACL_STREAM_FAST_LAUNCH 0x00000001u
 #define ACL_STREAM_FAST_SYNC   0x00000002u
@@ -122,6 +123,12 @@ typedef struct aclrtUtilizationInfo {
   int32_t memoryUtilization;
   aclrtUtilizationExtendInfo *utilizationExtend;
 } aclrtUtilizationInfo;
+
+typedef enum aclrtDeviceStatus {
+  ACL_RT_DEVICE_STATUS_NORMAL = 0,
+  ACL_RT_DEVICE_STATUS_ABNORMAL,
+  ACL_RT_DEVICE_STATUS_END = 0xFFFF,
+} aclrtDeviceStatus; // z00601363 20230907
 
 typedef struct tagRtGroupInfo aclrtGroupInfo;
 
@@ -1219,35 +1226,16 @@ ACL_FUNC_VISIBILITY aclError aclrtGetDeviceUtilizationRate(int32_t deviceId, acl
 
 /**
  * @ingroup AscendCL
- * @brief get overflow status asynchronously
+ * @brief Get device status for watchdog
  *
- * @par Restriction
- * After calling the aclrtGetOverflowStatus interface,
- * you need to call the aclrtSynchronizeStream interface
- * to ensure that the tasks in the stream have been completed.
- * @param outputAddr [IN/OUT]  output device addr to store overflow status
- * @param outputSize [IN]  output addr size
- * @param outputSize [IN]  stream
+ * @param deviceId       [IN]   device ID
+ * @param deviceStatus   [OUT]   device status for watchdog
  *
  * @retval ACL_SUCCESS The function is successfully executed.
  * @retval OtherValues Failure
  */
-ACL_FUNC_VISIBILITY aclError aclrtGetOverflowStatus(void *outputAddr, size_t outputSize, aclrtStream stream);
+ACL_FUNC_VISIBILITY aclError aclrtDeviceStatusQuery(uint32_t deviceId, aclrtDeviceStatus *deviceStatus); // z00601363 20230907
 
-/**
- * @ingroup AscendCL
- * @brief reset overflow status asynchronously
- *
- * @par Restriction
- * After calling the aclrtResetOverflowStatus interface,
- * you need to call the aclrtSynchronizeStream interface
- * to ensure that the tasks in the stream have been completed.
- * @param outputSize [IN]  stream
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtResetOverflowStatus(aclrtStream stream);
 #ifdef __cplusplus
 }
 #endif
