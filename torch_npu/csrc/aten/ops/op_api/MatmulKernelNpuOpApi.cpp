@@ -91,7 +91,7 @@ static c10::SmallVector<int64_t, SIZE> get_output_size(const at::Tensor &tensor1
 static inline void matmul_implement_npu(at::Tensor &out, const at::Tensor &self,
                                         const at::Tensor &mat2) {
   // allow dicrease precision
-  int8_t cube_math_type = ALLOW_FP32_DOWN_PRECISION;
+  int8_t cube_math_type = CalcuOpUtil::GetCubeMathType(native::env::IsAllowMatmulHF32());
   EXEC_NPU_CMD(aclnnMatmul, self, mat2, out, cube_math_type);
   return;
 }

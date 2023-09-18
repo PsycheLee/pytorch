@@ -30,7 +30,7 @@ at::Tensor& NPUNativeOpApiFunctions::bmm_out(const at::Tensor& self, const at::T
 
   // cube_math_type, an enumeration value of type int8 that determines which calculation logic the CUBE unit should use
   // and functions such as hfloat32 can be enabled through this switch
-  int cube_math_type = 1;
+  int cube_math_type = CalcuOpUtil::GetCubeMathType(native::env::IsAllowMatmulHF32());
   EXEC_NPU_CMD(aclnnBatchMatMul, self, mat2, result, cube_math_type);
   return result;
 }
@@ -48,7 +48,7 @@ at::Tensor NPUNativeOpApiFunctions::bmm(const at::Tensor& self, const at::Tensor
 
   // cube_math_type, an enumeration value of type int8 that determines which calculation logic the CUBE unit should use
   // and functions such as hfloat32 can be enabled through this switch
-  int cube_math_type = 1;
+  int cube_math_type = CalcuOpUtil::GetCubeMathType(native::env::IsAllowMatmulHF32());
   EXEC_NPU_CMD(aclnnBatchMatMul, self, mat2, result, cube_math_type);
   return result;
 }

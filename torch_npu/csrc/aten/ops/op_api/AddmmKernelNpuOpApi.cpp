@@ -31,7 +31,7 @@ at::Tensor &NPUNativeOpApiFunctions::addmm_out(
 {
   DO_COMPATIBILITY(aclnnAddmm,
       NPUNativeFunctions::addmm_out(self, mat1, mat2, beta, alpha, result));
-  int8_t cube_math_type = 1;
+  int8_t cube_math_type = CalcuOpUtil::GetCubeMathType(native::env::IsAllowMatmulHF32());;
   auto output_size = addmm_npu_output_size(self, mat1, mat2, beta, alpha);
   OpPreparation::CheckOut({self, mat1, mat2}, result, result.scalar_type(), output_size);
   EXEC_NPU_CMD(aclnnAddmm, self, mat1, mat2, beta, alpha, result, cube_math_type);
@@ -50,7 +50,7 @@ at::Tensor NPUNativeOpApiFunctions::addmm(
       NPUNativeFunctions::addmm(self, mat1, mat2, beta, alpha));
   auto output_size = addmm_npu_output_size(self, mat1, mat2, beta, alpha);
   at::Tensor result = OpPreparation::ApplyTensorWithoutFormat(output_size, self.options());
-  int8_t cube_math_type = 1;
+  int8_t cube_math_type = CalcuOpUtil::GetCubeMathType(native::env::IsAllowMatmulHF32());;
   EXEC_NPU_CMD(aclnnAddmm, self, mat1, mat2, beta, alpha, result, cube_math_type);
 
   return result;
@@ -68,7 +68,7 @@ at::Tensor &NPUNativeOpApiFunctions::addmm_(
   c10::SmallVector<at::Tensor, N> inputs = {self, mat1, mat2};
   c10::SmallVector<at::Tensor, N> outputs = {self};
   CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);
-  int8_t cube_math_type = 1;
+  int8_t cube_math_type = CalcuOpUtil::GetCubeMathType(native::env::IsAllowMatmulHF32());;
   EXEC_NPU_CMD(aclnnInplaceAddmm, self, mat1, mat2, beta, alpha, cube_math_type);
 
   return self;
