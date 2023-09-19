@@ -106,4 +106,4 @@ function main()
 }
 
 main "$@"
-test
+
