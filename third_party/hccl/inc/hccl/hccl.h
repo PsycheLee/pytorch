@@ -127,6 +127,8 @@ HcclComm comm, aclrtStream stream);
  */
 extern HcclResult HcclCommDestroy(HcclComm comm);
 
+extern HcclResult HcclCommGetAsyncError(HcclComm comm, HcclResult* asyncError); // z00601363 20230911
+
 extern HcclResult HcclSend(void *sendBuf, uint64_t count, HcclDataType dataType, uint32_t destRank, 
     HcclComm comm, aclrtStream stream);
 
