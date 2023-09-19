@@ -22,12 +22,37 @@ class PathManager:
         return ""
 
     @classmethod
+    def get_info_file_path(cls, profiler_path: str) -> str:
+        sub_files = os.listdir(profiler_path)
+        for sub_file in sub_files:
+            sub_path = os.path.join(profiler_path, sub_file)
+            if sub_file == "profiler_info.json":
+                return sub_path
+            if re.match(r"^profiler_info_\d+\.json", sub_file):
+                return sub_path
+        return ""
+
+    @classmethod
     def get_device_path(cls, cann_path: str) -> str:
         sub_dirs = os.listdir(os.path.realpath(cann_path))
         for sub_dir in sub_dirs:
             sub_path = os.path.join(cann_path, sub_dir)
             if os.path.isdir(sub_path) and re.match(r"^device_\d", sub_dir):
                 return sub_path
+        return ""
+
+    @classmethod
+    def get_start_info_path(cls, cann_path: str) -> str:
+        device_path = cls.get_device_path(cann_path)
+        if not device_path:
+            return ""
+        device_path_split = os.path.basename(device_path).split("_")
+        if len(device_path_split) != 2:
+            return ""
+        start_info_file = f"start_info.{device_path_split[1]}"
+        start_info_path = os.path.join(device_path, start_info_file)
+        if os.path.exists(start_info_path):
+            return start_info_path
         return ""
 
     @classmethod

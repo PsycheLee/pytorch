@@ -142,6 +142,15 @@ endif()
 if (NOT DEFINED BUILD_LIBTORCH)
   set(_GLIBCXX_USE_CXX11_ABI 0)
   set(CMAKE_CXX_FLAGS "-fabi-version=11 ${CMAKE_CXX_FLAGS}")
+else()
+  if (NOT DEFINED GLIBCXX_USE_CXX11_ABI)
+    set(GLIBCXX_USE_CXX11_ABI 0)
+  endif()
+  message(STATUS "Determined _GLIBCXX_USE_CXX11_ABI=${GLIBCXX_USE_CXX11_ABI}")
+  set(_GLIBCXX_USE_CXX11_ABI ${GLIBCXX_USE_CXX11_ABI})
+  if (${GLIBCXX_USE_CXX11_ABI} EQUAL 0)
+    set(CMAKE_CXX_FLAGS "-fabi-version=11 ${CMAKE_CXX_FLAGS}")
+  endif()
 endif()
 
 if (DEFINED BUILD_LIBTORCH)
@@ -239,7 +248,6 @@ target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/lib
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libacl_op_compiler.so)
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libge_runner.so)
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libgraph.so)
-target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libacl_tdt_channel.so)
 
 target_link_libraries(${PLUGIN_NAME} PUBLIC torch torch_cpu c10)
 
@@ -278,4 +286,11 @@ if (DEFINED BUILD_GTEST)
 
   target_link_libraries(test_api PUBLIC torch_npu)
   target_link_libraries(test_api PUBLIC gtest_main gtest)
+endif()
+
+if (DEFINED BUILD_LIBTORCH)
+  configure_file(
+    ${PROJECT_SOURCE_DIR}/cmake/Torch_npuConfig.cmake.in
+    ${PROJECT_SOURCE_DIR}/build/Torch_npuConfig.cmake
+    @ONLY)
 endif()

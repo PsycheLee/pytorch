@@ -1,4 +1,4 @@
-from enum import Enum
+import os
 
 import torch_npu._C
 
@@ -6,11 +6,13 @@ from .analysis.prof_common_func.constant import Constant
 
 
 def supported_profiler_level():
-    return set(ProfilerLevel.__members__.values())
+    return set((ProfilerLevel.Level0, ProfilerLevel.Level1, ProfilerLevel.Level2))
 
 
 def supported_ai_core_metrics():
-    return set(AiCMetrics.__members__.values())
+    return set((AiCMetrics.PipeUtilization, AiCMetrics.ArithmeticUtilization,
+                AiCMetrics.Memory, AiCMetrics.MemoryL0, AiCMetrics.MemoryUB,
+                AiCMetrics.ResourceConflictRatio, AiCMetrics.L2Cache))
 
 
 class ProfilerLevel:
@@ -34,13 +36,16 @@ class _ExperimentalConfig:
                  profiler_level: int = Constant.LEVEL0,
                  aic_metrics: int = Constant.AicMetricsNone,
                  l2_cache: bool = False,
+                 data_simplification: bool = None,
                  record_op_args: bool = False):
         self._profiler_level = profiler_level
         self._aic_metrics = aic_metrics
         if self._profiler_level != Constant.LEVEL0 and self._aic_metrics == Constant.AicMetricsNone:
             self._aic_metrics = Constant.AicPipeUtilization
         self._l2_cache = l2_cache
+        self._data_simplification = data_simplification
         self.record_op_args = record_op_args
+        self._check_params()
 
     def __call__(self) -> torch_npu._C._profiler._ExperimentalConfig:
         return torch_npu._C._profiler._ExperimentalConfig(trace_level=self._profiler_level,
@@ -48,11 +53,7 @@ class _ExperimentalConfig:
                                                           l2_cache=self._l2_cache,
                                                           record_op_args=self.record_op_args)
 
-    def profiler_level(self):
-        return self._profiler_level
-
-    def aic_metrics(self):
-        return self._aic_metrics
-
-    def l2_cache(self):
-        return self._l2_cache
+    def _check_params(self):
+        if self._profiler_level == Constant.LEVEL0 and self._aic_metrics != Constant.AicMetricsNone:
+            print(
+                f"[WARNING] [{os.getpid()}] profiler.py: Please use leve1 or level2 if you want to collect aic metrics!")

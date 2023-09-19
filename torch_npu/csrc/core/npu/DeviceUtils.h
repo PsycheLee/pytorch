@@ -9,15 +9,33 @@ namespace torch_npu {
 namespace utils {
 
 inline bool is_npu(const at::Tensor& tensor) {
+  if (!tensor.defined()) {
+    return false;
+  }
   return tensor.device().is_privateuseone();
 }
 
 inline bool is_npu(const at::TensorOptions& options) {
-    return options.device().is_privateuseone();
+  return options.device().is_privateuseone();
 }
 
 inline bool is_npu(const at::Device& device) {
   return device.is_privateuseone();
+}
+
+inline void torch_check_npu(const at::Tensor& tensor) {
+  TORCH_CHECK(is_npu(tensor),
+              "Expected NPU tensor, please check whether the input tensor device is correct.");
+}
+
+inline void torch_check_npu(const at::TensorOptions& options) {
+  TORCH_CHECK(is_npu(options),
+              "Expected NPU tensor, please check whether the input tensor device is correct.");
+}
+
+inline void torch_check_npu(const at::Device& device) {
+  TORCH_CHECK(is_npu(device),
+              "Expected NPU tensor, please check whether the input tensor device is correct.");
 }
 
 inline c10::DeviceType get_npu_device_type() {

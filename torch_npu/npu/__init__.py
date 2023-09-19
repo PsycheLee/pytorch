@@ -66,10 +66,7 @@ __all__ = [
     "set_rng_state",
     "get_rng_state_all",
     "set_rng_state_all",
-    "make_replay_graph",
     "is_jit_compile_false",
-    "dump_enable",
-    "dump_disable",
     "get_amp_supported_dtype",
     "is_autocast_enabled",
     "set_autocast_enabled",
@@ -114,7 +111,6 @@ from .utils import (synchronize, device_count, can_device_access_peer, set_devic
 from .streams import Stream, Event
 
 from .npu_config import *  # noqa: F403
-from .datadump import dump_enable, dump_disable
 from .autocast_utils import *  # noqa: F403
 from .backends import *
 
@@ -221,8 +217,6 @@ def _after_fork(arg):
 
 _register_after_fork(_after_fork, _after_fork)
 
-from .graph import is_graph_mode, disable_graph_mode, enable_graph_mode, launch_graph
-from .replay_graph import make_replay_graph
 
 def _get_device(device: Union[int, str, torch.device]) -> torch.device:
     r"""Return the torch.device type object from the passed in device.

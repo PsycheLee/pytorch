@@ -1,10 +1,13 @@
+import os
 import shutil
+import time
 from warnings import warn
 
 from torch_npu.npu import _lazy_init
 
 from .analysis.npu_profiler import NpuProfiler
 from .analysis.prof_common_func.constant import Constant
+from .analysis.prof_common_func.file_manager import FileManager
 from .experimental_config import _ExperimentalConfig
 from .profiler_action_controller import ActionController
 from .profiler_action_controller import NpuProfCreator
@@ -12,8 +15,15 @@ from .msprofiler_c_interface import MsProfilerInterface, supported_ms_activities
 from .scheduler import CLOSE_STEP, ProfilerAction
 
 
-def tensorboard_trace_handler(dir_name: str, worker_name: str = None, use_gzip: bool = False):
+def tensorboard_trace_handler(dir_name: str = None, worker_name: str = None, use_gzip: bool = False):
+    if dir_name is None:
+        dir_name = os.getenv(Constant.ASCEND_WORK_PATH, default=None)
+        dir_name = os.path.join(os.path.abspath(dir_name), Constant.PROFILING_WORK_PATH) if dir_name else os.getcwd()
     return NpuProfCreator(worker_name, dir_name)
+
+
+def analyse(profiler_path: str):
+    NpuProfiler.analyse(profiler_path)
 
 
 class profile:
@@ -45,6 +55,10 @@ class profile:
                                                           self._experimental_config()], self._activities)
         self._action_controller = ActionController(self._msprofiler_interface, schedule, self, on_trace_ready)
         self._use_cuda = use_cuda
+        self._on_trace_ready = on_trace_ready
+        self._profile_memory = profile_memory
+        self._with_stack = with_stack
+        self._with_modules = with_modules
         self._check_params()
         _lazy_init()
 
@@ -60,10 +74,7 @@ class profile:
             prev_action = self._schedule(prev_step)
             if prev_action == ProfilerAction.NONE:
                 return
-            try:
-                shutil.rmtree(self._msprofiler_interface.path)
-            except Exception:
-                warn(f"Can't remove directory: {self._msprofiler_interface.path}")
+            FileManager.remove_file_safety(self._msprofiler_interface.path)
 
     def step(self):
         if self._schedule:
@@ -76,28 +87,50 @@ class profile:
     def stop(self):
         self._msprofiler_interface.stop_profiler()
         self._msprofiler_interface.finalize_profiler()
+        self.dump_profiler_info()
         self._action_controller.trace_ready()
 
     def export_chrome_trace(self, output_path: str):
         if isinstance(self._action_controller._on_trace_ready, NpuProfCreator):
-            warn("Already generate result files for TensorBoard, export_chrome_trace not producing any effect")
+            print(f"[WARNING] [{os.getpid()}] profiler.py: "
+                  "Already generate result files for TensorBoard, export_chrome_trace not producing any effect")
             return
-        if self._action_controller.next_step == CLOSE_STEP + 1:
-            level_config = {
-                Constant.PROFILER_LEVEL: self._experimental_config.profiler_level(),
-                Constant.AI_CORE_METRICS: self._experimental_config.aic_metrics(),
-                Constant.L2_CACHE: self._experimental_config.l2_cache()
-            }
-            try:
-                NpuProfiler.analyse(self._msprofiler_interface.path, level_config, output_path)
-            except Exception:
-                print("analyse failed.")
-            try:
-                shutil.rmtree(self._msprofiler_interface.path)
-            except Exception:
-                warn(f"Can't remove directory: {self._msprofiler_interface.path}")
-        else:
-            raise RuntimeError("Profiler didn't finish running")
+        if not self._msprofiler_interface.path:
+            print(f"[WARNING] [{os.getpid()}] profiler.py: Invalid profiling path.")
+            return
+        try:
+            NpuProfiler.analyse(self._msprofiler_interface.path, Constant.EXPORT_CHROME_TRACE, output_path)
+        except Exception:
+            print(f"[WARNING] [{os.getpid()}] profiler.py: Profiling data parsing failed.")
+            return
+        try:
+            shutil.rmtree(self._msprofiler_interface.path)
+        except Exception:
+            print(f"[WARNING] [{os.getpid()}] profiler.py: Can't remove directory: {self._msprofiler_interface.path}")
+
+    def dump_profiler_info(self):
+        if not self._msprofiler_interface:
+            return
+
+        def _trans_obj2cfg(obj):
+            if not obj:
+                return None
+            obj_attr = getattr(obj, "__dict__", {})
+            return obj_attr
+
+        common_config = {"activities": list(map(str, list(self._activities))),
+                         "schedule": _trans_obj2cfg(self._schedule),
+                         "on_trace_ready": _trans_obj2cfg(self._on_trace_ready),
+                         "record_shapes": self._record_shapes,
+                         "profile_memory": self._profile_memory,
+                         "with_stack": self._with_stack,
+                         "with_flops": self._with_flops,
+                         "with_modules": self._with_modules}
+        experimental_config = _trans_obj2cfg(self._experimental_config)
+        config = {Constant.COMMON_CONFIG: common_config, Constant.EXPERIMENTAL_CONFIG: experimental_config}
+        end_info = {Constant.FWK_END_TIME: time.time_ns(), Constant.FWK_END_MONOTONIC: time.monotonic_ns()}
+        total_info = {Constant.CONFIG: config, Constant.END_INFO: end_info}
+        self._msprofiler_interface.dump_info(total_info)
 
     def _check_params(self):
         if self._use_cuda is not None:

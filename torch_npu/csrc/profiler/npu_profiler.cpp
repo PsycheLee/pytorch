@@ -43,22 +43,19 @@ struct NpuProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
 
   std::unique_ptr<NpuObserverContext> newOpEvent() {
     std::lock_guard<std::mutex> guard(state_mutex_);
-    op_events_.emplace_back();
+    op_events_.emplace_back(torch_npu::toolkit::profiler::OpRangeData(0, "torch.op_range"));
     return std::make_unique<NpuObserverContext>(&op_events_.back());
-  }
-
-  std::unique_ptr<NpuObserverContext> getOpEvent() {
-    std::lock_guard<std::mutex> guard(state_mutex_);
-    return std::make_unique<NpuObserverContext>(&op_events_.back());
-  }
-
-  void removeOpEvent() {
-    std::lock_guard<std::mutex> guard(state_mutex_);
-    op_events_.pop_back();
   }
 
   void finalizeTrace() {
     std::lock_guard<std::mutex> guard(state_mutex_);
+    for (auto op_event : op_events_) {
+      std::unique_ptr<torch_npu::toolkit::profiler::OpRangeData> data =
+        std::make_unique<torch_npu::toolkit::profiler::OpRangeData>(op_event);
+      if (data) {
+        reportData(std::move(data));
+      }
+    }
     op_events_.clear();
   }
 
@@ -187,16 +184,6 @@ static void registerCallback(const std::unordered_set<at::RecordScope> &scopes) 
             data_ptr->end_ns = Utils::GetClockMonotonicRawNs();
             static thread_local uint64_t tid = syscall(SYS_gettid);
             data_ptr->end_thread_id = tid;
-            std::unique_ptr<torch_npu::toolkit::profiler::OpRangeData> data = std::make_unique<torch_npu::toolkit::profiler::OpRangeData>(
-              0, "torch.op_range",
-              data_ptr->start_ns, data_ptr->end_ns, data_ptr->sequence_number,
-              data_ptr->process_id, data_ptr->start_thread_id, data_ptr->end_thread_id,
-              data_ptr->forward_thread_id, data_ptr->is_async,
-              data_ptr->name, data_ptr->input_dtypes, data_ptr->input_shapes,
-              data_ptr->stack, data_ptr->module_hierarchy, data_ptr->extra_args
-            );
-            reportData(std::move(data));
-            state_ptr->removeOpEvent();
           }
       )
       .needsInputs(registeration_state_ptr->config().record_shapes)
@@ -209,6 +196,10 @@ void startNpuProfiler(const NpuProfilerConfig &config,
   const std::set<NpuActivityType> &activities,
   const std::unordered_set<at::RecordScope> &scopes) {
   auto state = std::make_shared<NpuProfilerThreadLocalState>(config, activities);
+  if (c10::ThreadLocalDebugInfo::get(c10::DebugInfoKind::PROFILER_STATE) != nullptr) {
+    ASCEND_LOGE("Profiler is already enabled.");
+    return;
+  }
   c10::ThreadLocalDebugInfo::_push(c10::DebugInfoKind::PROFILER_STATE, state);
   bool cpu_trace = activities.count(NpuActivityType::CPU);
   ExperimentalConfig experimental_config = config.experimental_config;
@@ -223,10 +214,14 @@ void startNpuProfiler(const NpuProfilerConfig &config,
 void stopNpuProfiler() {
   auto state = c10::ThreadLocalDebugInfo::_pop(c10::DebugInfoKind::PROFILER_STATE);
   auto state_ptr = static_cast<NpuProfilerThreadLocalState *>(state.get());
+  if (state_ptr == nullptr) {
+    ASCEND_LOGE("Can't disable Ascend Pytorch Profiler when it's not running.");
+    return;
+  }
   if (state_ptr->hasCallbackHandle()) {
+    state_ptr->finalizeTrace();
     at::removeCallback(state_ptr->callbackHandle());
   }
-  state_ptr->finalizeTrace();
   ProfilerMgr::GetInstance()->Stop();
 }
 

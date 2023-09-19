@@ -216,12 +216,6 @@ public:
       std::vector<at::Tensor>& tensors,
       const c10d::AllreduceOptions& opts = c10d::AllreduceOptions()) override;
 
-  c10::intrusive_ptr<c10d::Work> allreduce_out(
-    std::vector<at::Tensor>& inputs,
-    std::vector<at::Tensor>& outputs,
-    int64_t fusion_id,
-    const c10d::AllreduceOptions& opts = c10d::AllreduceOptions());
-
   c10::intrusive_ptr<c10d::Work>allreduce_coalesced(
       std::vector<at::Tensor>& tensors,
       const c10d::AllreduceCoalescedOptions& opts =
@@ -230,6 +224,8 @@ public:
   c10::intrusive_ptr<c10d::Work>reduce(
       std::vector<at::Tensor>& tensors,
       const c10d::ReduceOptions& opts = c10d::ReduceOptions()) override;
+
+  at::Tensor byte_alignment(at::Tensor& tensors);
 
   c10::intrusive_ptr<c10d::Work> allgather(
       std::vector<std::vector<at::Tensor>>& outputTensors,

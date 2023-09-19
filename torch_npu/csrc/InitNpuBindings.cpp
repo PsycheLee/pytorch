@@ -4,9 +4,7 @@
 #include <torch/csrc/Generator.h>
 
 #include "torch_npu/csrc/npu/Event.h"
-#include "torch_npu/csrc/npu/ReplayFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
-#include "torch_npu/csrc/framework/graph/execute/GraphExecutor.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/THNPUCachingHostAllocator.h"
@@ -14,7 +12,6 @@
 #include "torch_npu/csrc/profiler/init.h"
 #include "torch_npu/csrc/npu/Module.h"
 #include "torch_npu/csrc/utils/TensorType.h"
-#include "torch_npu/csrc/framework/graph/util/TdtChannelForPrint.h"
 #include "torch_npu/csrc/utils/AutocastMode.h"
 
 PyObject* module;
@@ -60,10 +57,6 @@ PyObject * THPModule_npu_shutdown(PyObject * /* unused */)
   if (!success) {
     ASCEND_LOGE("NPU shutdown synchronize device failed.");
   }
-  ASCEND_LOGI("NPU shutdown GraphExecutor Finalize.");
-  at_npu::native::GraphExecutor::GetInstance().Finalize();
-  ASCEND_LOGI("NPU shutdown TdtChannelForPrint Finalize.");
-  at_npu::native::TdtChannelForPrint::GetInstance().Finalize();
   THNPUCachingHostAllocator_emptyCache();
   try {
     ASCEND_LOGI("NPU shutdown NPUCachingAllocator emptyCache.");
@@ -94,14 +87,13 @@ static PyMethodDef TorchNpuMethods[] = {
 
 void THNPStream_init(PyObject *module);
 void THNPEvent_init(PyObject *module);
-void THNPReplayGraph_init(PyObject *module);
 PyMethodDef* THNPModule_get_methods();
 
 static std::vector<PyMethodDef> methods;
 
 extern "C"
 
-PyObject* initNpuModule(){
+PyObject* initModule(){
   at::internal::lazy_init_num_threads();
 
   AddPyMethodDefs(methods, TorchNpuMethods);
@@ -125,7 +117,6 @@ PyObject* initNpuModule(){
   // C, so these lines have to execute first)..
   THNPStream_init(module);
   THNPEvent_init(module);
-  THNPReplayGraph_init(module);
 
   RegisterNPUDeviceProperties(module);
   BindGetDeviceProperties(module);
@@ -133,5 +124,5 @@ PyObject* initNpuModule(){
 }
 
 PyMODINIT_FUNC PyInit__C(void){
-  return initNpuModule();
+  return initModule();
 }

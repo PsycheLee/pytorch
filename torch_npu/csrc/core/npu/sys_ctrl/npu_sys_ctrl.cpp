@@ -16,7 +16,6 @@
 #ifdef FAILED
 #undef FAILED
 #endif
-#include <third_party/acl/inc/ge/ge_api.h>
 
 #if defined(_MSC_VER)
 #include <direct.h>
@@ -40,7 +39,13 @@ std::string GetCurDirPath() {
 }
 
 void MakeCompileCacheDirAndSetOption() {
-  auto compile_cache_dir = GetCurDirPath() + "/cache";
+  char* compile_cache_mode_val = std::getenv("ACL_OP_COMPILER_CACHE_MODE");
+  char* compile_cache_dir_val = std::getenv("ACL_OP_COMPILER_CACHE_DIR");
+
+  std::string compile_cache_mode = (compile_cache_mode_val == nullptr) ? std::string("enable")
+                                                                       : std::string(compile_cache_mode_val);
+  std::string compile_cache_dir = (compile_cache_dir_val == nullptr) ? GetCurDirPath() + "/cache"
+                                                                     : std::string(compile_cache_dir_val);
   // mode : 750
   auto ret = Mkdir(compile_cache_dir.c_str(), S_IRWXU | S_IRGRP | S_IXGRP);
   if (ret == -1) {
@@ -49,7 +54,10 @@ void MakeCompileCacheDirAndSetOption() {
       return;
     }
   }
-  c10_npu::option::register_options::OptionRegister::GetInstance()->Set("ACL_OP_COMPILER_CACHE_MODE", "enable");
+  if (compile_cache_mode != "enable" && compile_cache_mode != "disable" && compile_cache_mode != "force") {
+    compile_cache_mode = std::string("enable");
+  }
+  c10_npu::option::register_options::OptionRegister::GetInstance()->Set("ACL_OP_COMPILER_CACHE_MODE", compile_cache_mode);
   c10_npu::option::register_options::OptionRegister::GetInstance()->Set("ACL_OP_COMPILER_CACHE_DIR", compile_cache_dir);
 }
 
@@ -99,7 +107,7 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
   return instance;
 }
 
-// GE Environment Initialize, return Status: SUCCESS, FAILED
+// Environment Initialize, return Status: SUCCESS, FAILED
  NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id) {
     if (init_flag_) {
         return INIT_SUCC;
@@ -122,49 +130,13 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
         ASCEND_LOGE("Npu device %d has been set before global init.", device_id_);
     }
 
-    init_flag_ = true;
-    ASCEND_LOGD("Npu sys ctrl initialize successfully.");
-
     if (c10_npu::option::OptionsManager::CheckAclDumpDateEnable()) {
       const char *aclConfigPath = "acl.json";
       NPU_CHECK_ERROR(aclmdlSetDump(aclConfigPath));
       ASCEND_LOGD("set dump config success");
     }
 
-  auto npu_device_id = std::to_string(device_id_);
-  std::map<ge::AscendString, ge::AscendString> config = {
-      {ge::AscendString(ge::OPTION_EXEC_DEVICE_ID),
-       ge::AscendString(npu_device_id.data())},
-      {ge::AscendString(ge::OPTION_GRAPH_RUN_MODE), "0"},
-      {ge::AscendString(ge::VARIABLE_MEMORY_MAX_SIZE), "1048576"},
-      {ge::AscendString(ge::OP_SELECT_IMPL_MODE.data()), "high_precision"}
-  };
-
-  config["ge.session_device_id"] = ge::AscendString(npu_device_id.data());
-  config["ge.exec.reuseZeroCopyMemory"] = ge::AscendString("1");
-
-  static std::map<const std::string, const std::string>
-      STRING_TO_COMPILE_OPT_MAP = {
-      {"ACL_OP_DEBUG_LEVEL", ge::OP_DEBUG_LEVEL},
-      {"ACL_DEBUG_DIR", ge::DEBUG_DIR},
-      {"ACL_OP_COMPILER_CACHE_MODE", ge::OP_COMPILER_CACHE_MODE},
-      {"ACL_OP_COMPILER_CACHE_DIR", ge::OP_COMPILER_CACHE_DIR},
-      {"ACL_OP_SELECT_IMPL_MODE", ge::OP_SELECT_IMPL_MODE},
-      {"ACL_OPTYPELIST_FOR_IMPLMODE", ge::OPTYPELIST_FOR_IMPLMODE}
-  };
-
-  for (const auto& iter : STRING_TO_COMPILE_OPT_MAP) {
-    auto val = c10_npu::option::GetOption(iter.first);
-    if (val.has_value() && (!val.value().empty())) {
-      config.emplace(iter.second.data(), val.value().data());
-    }
-  }
-
   auto soc_name = c10_npu::acl::AclGetSocName();
-  if (soc_name != nullptr) {
-    config.emplace(ge::AscendString(ge::SOC_VERSION.data()), soc_name);
-  }
-
   // set global soc name
   c10_npu::SetSocVersion(soc_name);
 
@@ -175,13 +147,6 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
       c10_npu::acl::AclrtSetDeviceSatMode(aclrtFloatOverflowMode::ACL_RT_OVERFLOW_MODE_SATURATION);
     }
   }
-
-  if (c10_npu::acl::IsExistQueryEventRecordedStatus()) {
-    static const std::string HCOM_OPTIONS = "ge.exec.isUseHcom";
-    config.emplace(HCOM_OPTIONS.data(), "1");
-  }
-  config.emplace(ge::PRECISION_MODE.data(), "allow_fp32_to_fp16");
-  NPU_CHECK_ERROR(ge::GEInitialize(config));
 
   // set ACL_PRECISION_MODE by SocVersion("allow_fp32_to_fp16" or "must_keep_origin_dtype").
   auto precision_mode = c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1 ?
@@ -196,6 +161,9 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
   SetHF32DefaultValue();
 
   NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0));
+  init_flag_ = true;
+  ASCEND_LOGD("Npu sys ctrl initialize successfully.");
+
   return INIT_SUCC;
 }
 
@@ -221,7 +189,7 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
    return INIT_SUCC;
 }
 
-// GE Environment Finalize, return SysStatus
+// Environment Finalize, return SysStatus
  NpuSysCtrl::SysStatus NpuSysCtrl::Finalize() {
     if (!init_flag_) {
         return FINALIZE_SUCC;
@@ -231,7 +199,6 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
           c10_npu::NPUEventManager::GetInstance().ClearEvent();
           auto stream = c10_npu::getCurrentNPUStream();
           NPU_CHECK_WARN(c10_npu::acl::AclrtDestroyStreamForce(stream));
-          NPU_CHECK_WARN(ge::GEFinalize());
           NPU_CHECK_WARN(aclrtResetDevice(device_id_));
           NPU_CHECK_WARN(aclFinalize());
         }, ReleasePriority::PriorityLast);
