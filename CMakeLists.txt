@@ -12,7 +12,7 @@ else()
 endif() 
 
 project(TORCHNPU CXX C)
-
+  
 set(LINUX TRUE)
 set(CMAKE_INSTALL_MESSAGE NEVER)
 # set(CMAKE_VERBOSE_MAKEFILE ON)
