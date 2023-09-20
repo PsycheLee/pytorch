@@ -45,7 +45,10 @@ at::Tensor &norm_out_npu_nocheck(
     bool keepdim,
     at::ScalarType dtype) {
   at::Tensor fp32Self(self);
-  if (self.scalar_type() != at::ScalarType::Float) {
+  if (fp32Self.scalar_type() != dtype) {
+    fp32Self = NPUNativeFunctions::npu_dtype_cast(fp32Self, dtype);
+  }
+  if (fp32Self.scalar_type() != at::ScalarType::Float) {
     fp32Self = NPUNativeFunctions::npu_dtype_cast(fp32Self, at::ScalarType::Float);
   }
   auto outputSize = reduce_ops_npu_output_size(fp32Self, dim, keepdim);
