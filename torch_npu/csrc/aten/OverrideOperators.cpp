@@ -1,9 +1,6 @@
 #include "torch_npu/csrc/aten/OverrideOperators.h"
-#include "torch_npu/csrc/core/npu/NPURunMode.h"
-#include "torch_npu/csrc/framework/interface/EnvVariables.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
-#include "torch_npu/csrc/framework/FormatHelper.h"
+#include "op_plugin/OpInterface.h"
+
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/profiler/utils.h"
 #endif
@@ -28,7 +25,7 @@ at::Tensor wrapper___embedding_bag_dense_backward(
 torch_npu::profiler::NPURecordFunction guard;
 #endif
 
-  return at_npu::native::NPUNativeFunctions::_embedding_bag_dense_backward(
+  return op_plugin::_embedding_bag_dense_backward(
       grad, indices, offset2bag, bag_size, maximum_indices, num_weights,
       scale_grad_by_freq, mode, per_sample_weights, padding_idx);
 }
@@ -44,7 +41,7 @@ at::Tensor wrapper__nan_to_num(
   torch_npu::profiler::NPURecordFunction guard;
 #endif
 
-  return at_npu::native::NPUNativeFunctions::nan_to_num(self, nan, posinf, neginf);
+  return op_plugin::nan_to_num(self, nan, posinf, neginf);
 }
 
 at::Tensor& wrapper_out_nan_to_num_out(
@@ -59,7 +56,7 @@ at::Tensor& wrapper_out_nan_to_num_out(
   torch_npu::profiler::NPURecordFunction guard;
 #endif
 
-  return at_npu::native::NPUNativeFunctions::nan_to_num_out(self, nan, posinf, neginf, out);
+  return op_plugin::nan_to_num_out(self, nan, posinf, neginf, out);
 }
 
 at::Tensor& wrapper__nan_to_num_(
@@ -73,7 +70,7 @@ at::Tensor& wrapper__nan_to_num_(
   torch_npu::profiler::NPURecordFunction guard;
 #endif
 
-  return at_npu::native::NPUNativeFunctions::nan_to_num_(self, nan, posinf, neginf);
+  return op_plugin::nan_to_num_(self, nan, posinf, neginf);
 }
 
 at::Tensor wrapper__argmin(const at::Tensor & self, c10::optional<int64_t> dim, bool keepdim) {
@@ -82,12 +79,8 @@ at::Tensor wrapper__argmin(const at::Tensor & self, c10::optional<int64_t> dim, 
 #ifndef BUILD_LIBTORCH
 torch_npu::profiler::NPURecordFunction guard;
 #endif
-  if (at_npu::native::env::CheckJitDisable() && at_npu::native::FormatHelper::IsOpInputBaseFormat(self) &&
-      !c10_npu::NpuRunMode::IsGraphMode()) {
-    return at_npu::native::NPUNativeOpApiFunctions::argmin(self, dim, keepdim);
-  } else {
-    return at_npu::native::NPUNativeFunctions::argmin(self, dim, keepdim);
-  }
+
+  return op_plugin::argmin(self, dim, keepdim);
 }
 at::Tensor wrapper__argmax(const at::Tensor & self, c10::optional<int64_t> dim, bool keepdim) {
   // No device check
@@ -95,12 +88,8 @@ at::Tensor wrapper__argmax(const at::Tensor & self, c10::optional<int64_t> dim, 
 #ifndef BUILD_LIBTORCH
 torch_npu::profiler::NPURecordFunction guard;
 #endif
-  if (at_npu::native::env::CheckJitDisable() && at_npu::native::FormatHelper::IsOpInputBaseFormat(self) &&
-      !c10_npu::NpuRunMode::IsGraphMode()) {
-    return at_npu::native::NPUNativeOpApiFunctions::argmax(self, dim, keepdim);
-  } else {
-    return at_npu::native::NPUNativeFunctions::argmax(self, dim, keepdim);
-  }
+
+  return op_plugin::argmax(self, dim, keepdim);
 }
 
 

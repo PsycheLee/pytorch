@@ -15,8 +15,9 @@
 // limitations under the License.
 
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/framework/graph/util/GraphModeGuard.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/CustomFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -748,6 +749,25 @@ namespace native {
           c10::SmallVector<int64_t, SIZE>>(boxesSize, idxSize, maskSize);
     };
 
+    c10::SmallVector<int64_t, SIZE> nonzero_npu_output_size(const at::Tensor &self) {
+      int64_t dim = self.dim();
+      at::Tensor boolSelf = custom_ops::npu_dtype_cast(self, at::ScalarType::Bool);
+      at::Tensor intSelf = custom_ops::npu_dtype_cast(boolSelf, at::ScalarType::Int);
+
+      at::Tensor coutNonzeroSelf = intSelf;
+      if (self.numel() > 10000000) {
+        // Ensure outputsize correctly in large shape case
+        coutNonzeroSelf = at::sum(intSelf, at::ScalarType::Long);
+      }
+      else {
+        coutNonzeroSelf = at::sum(intSelf, at::ScalarType::Int);
+      }
+
+      int64_t nonzeroNum = coutNonzeroSelf.item().toInt();
+      c10::SmallVector<int64_t, SIZE> outputSize = {nonzeroNum, dim};
+      return outputSize;
+    }
+
     c10::SmallVector<int64_t, SIZE> nonzero_npu_max_output_size(const at::Tensor& self) {
       int64_t selfNumEl = self.numel();
       int64_t selfDim = self.dim();
@@ -1175,7 +1195,7 @@ namespace native {
       int64_t nbatch = input.size(0);
       int64_t channels = input.size(1);
 
-      c10::SmallVector<int64_t, SIZE> outputSize = 
+      c10::SmallVector<int64_t, SIZE> outputSize =
           {nbatch, channels, output_depth, output_height, output_width};
       return outputSize;
     }

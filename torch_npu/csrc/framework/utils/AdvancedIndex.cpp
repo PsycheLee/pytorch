@@ -14,12 +14,15 @@
 // limitations under the License.
 
 #include "AdvancedIndex.h"
+
 #include "NpuUtils.h"
 #include "OpPreparation.h"
-#include "torch_npu/csrc/framework/OpCommand.h"
+#include "torch_npu/csrc/aten/CustomFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/framework/OpCommand.h"
+#include "op_plugin/OpInterface.h"
 
 namespace at_npu {
 namespace native {
@@ -191,7 +194,7 @@ at::Tensor npu_nonzero_transpose(const at::Tensor& self) {
 }
 
 at::Tensor npu_nonzero_notranspose(const at::Tensor& self) {
-  at::Tensor result = at_npu::native::NPUNativeOpApiFunctions::nonzero(self);
+  at::Tensor result = op_plugin::nonzero(self);
   result = result.transpose(1, 0);
   return result;
 }
@@ -264,7 +267,7 @@ std::vector<at::Tensor> AdvanceIndex::npu_broadcast_tensors(std::vector<at::Tens
     } else if (to_broadcast[i].sizes().equals(sizes)) {
       result[i] = to_broadcast[i];
     } else {
-      result[i] = NPUNativeFunctions::npu_broadcast(to_broadcast[i], sizes);
+      result[i] = custom_ops::npu_broadcast(to_broadcast[i], sizes);
     }
   }
   return result;

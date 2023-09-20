@@ -13,6 +13,7 @@
 // limitations under the License.
 
 #include <ATen/ATen.h>
+
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 
 namespace at_npu {
