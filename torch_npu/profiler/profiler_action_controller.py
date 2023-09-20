@@ -25,17 +25,19 @@ from .analysis.npu_profiler import NpuProfiler
 from .scheduler import default_schedule_fn, ProfilerAction
 from .analysis.prof_common_func.constant import Constant
 from .analysis.prof_common_func.file_manager import FileManager
+from .analysis.prof_common_func.singleton import Singleton
 
 
+@Singleton
 class NpuProfCreator:
     DEFAULT_PROF_SUFFIX = "{}_{}".format(socket.gethostname(), str(os.getpid()))
 
-    def __init__(self, worker_name: str = None, dir_name: str = "./") -> None:
+    def init(self, worker_name: str = None, dir_name: str = "./") -> None:
         self._worker_name = worker_name
         self._dir_name = dir_name
 
     @classmethod
-    def __call__(cls, instance: any) -> None:
+    def analyse(cls, instance: any) -> None:
         try:
             NpuProfiler.analyse(instance._msprofiler_interface.path)
         except Exception:
@@ -109,8 +111,8 @@ class ActionController:
         self.next_step += 1
 
     def init(self) -> None:
-        if isinstance(self._on_trace_ready, NpuProfCreator):
-            path = self._on_trace_ready.create_prof_dir()
+        if self._on_trace_ready:
+            path = NpuProfCreator().create_prof_dir()
         else:
             path = NpuProfCreator().create_default_prof_dir()
         self._msprofiler_interface.set_config(path)
@@ -127,8 +129,8 @@ class ActionController:
         self._instance.dump_profiler_info()
 
     def trace_ready(self) -> None:
-        if isinstance(self._on_trace_ready, NpuProfCreator):
-            self._on_trace_ready(self._instance)
+        if self._on_trace_ready:
+            NpuProfCreator().analyse(self._instance)
 
     def _iteration_start(self) -> None:
         if self._record_steps:
