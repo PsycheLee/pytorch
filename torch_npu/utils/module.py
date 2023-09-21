@@ -32,14 +32,8 @@ def npu(self, device=None):
     """
     device = torch.device("npu")
     if torch_npu.npu.is_available():
-        # Ref [cast weight in single op mode]
-        is_graph_mode = torch_npu.npu.is_graph_mode()
-        if is_graph_mode:
-            torch_npu.npu.disable_graph_mode()
         with torch.no_grad():
             self.cast_weight(device)
-        if is_graph_mode:
-            torch_npu.npu.enable_graph_mode()
     return self._apply(lambda t: t.npu(device))
 
 def to(self, *args, **kwargs):
@@ -57,14 +51,7 @@ def to(self, *args, **kwargs):
                 "if a complex module does not work as expected.")
     if torch_npu.npu.is_available():
         with torch.no_grad():
-            # Ref [cast weight in single op mode]
-            is_graph_mode = torch_npu.npu.is_graph_mode()
-            if is_graph_mode:
-                torch_npu.npu.disable_graph_mode()
-            with torch.no_grad():
-                self.cast_weight(device)
-            if is_graph_mode:
-                torch_npu.npu.enable_graph_mode()
+            self.cast_weight(device)
 
     def convert(t):
         if convert_to_format is not None and t.dim() == 4:
@@ -115,6 +102,8 @@ def cast_weight(self, device):
                 "weight" in dict(module.named_parameters()):
                 module.weight.data = module.weight.data.to(device)
                 module.weight.data = torch_npu.npu_format_cast(module.weight.data, 4)  # ACL_FORMAT_FRACTAL_Z
+        if issubclass(class_name, torch.nn.LazyConv3d):
+            return
         if issubclass(class_name, torch.nn.Conv3d):
             module.weight.data = module.weight.data.to(device)
             module.weight.data = torch_npu.npu_format_cast(module.weight.data.half(), 33).float()  # ACL_FRACTAL_Z_3D
@@ -131,14 +120,6 @@ def cast_weight(self, device):
     for sub_module in self.children():
         if isinstance(sub_module, torch.nn.Module):
             sub_module.cast_weight(device)
-
-
-def layernorm_forward(self, input: torch.Tensor) -> torch.Tensor:
-    if self.training or (not input.is_npu):
-        return torch.nn.functional.layer_norm(
-            input, self.normalized_shape, self.weight, self.bias, self.eps)
-    else:
-        return torch_npu.npu_layer_norm_eval(input, self.normalized_shape, self.weight, self.bias, self.eps)
 
 
 def lstm_forward(self, input, hx=None):
@@ -270,6 +251,5 @@ def apply_module_patch():
     torch.nn.Module.npu = npu
     torch.nn.Module.to = to
     torch.nn.Module.cast_weight = cast_weight
-    torch.nn.LayerNorm.forward = layernorm_forward
     torch.nn.modules.rnn.LSTM.forward = lstm_forward
     torch.nn.modules.batchnorm.SyncBatchNorm.forward = syncbn_forward

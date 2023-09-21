@@ -9,6 +9,7 @@ import subprocess
 import sys
 import traceback
 import platform
+import time
 from pathlib import Path
 from typing import Union
 
@@ -24,8 +25,50 @@ from setuptools.command.build_clib import build_clib
 from setuptools.command.egg_info import egg_info
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+THIRD_PARTY_PATH = os.path.join(BASE_DIR, "third_party")
 VERSION = '2.1.0'
+UNKNOWN = "Unknown"
 DISABLE_TORCHAIR = os.environ.get("DISABLE_INSTALL_TORCHAIR")
+
+def get_submodule_folders():
+    git_modules_path = os.path.join(BASE_DIR, ".gitmodules")
+    default_modules_path = [
+        os.path.join(THIRD_PARTY_PATH, name)
+        for name in [
+            "op-plugin",
+        ]
+    ]
+    if not os.path.exists(git_modules_path):
+        return default_modules_path
+    with open(git_modules_path) as f:
+        return [
+            os.path.join(BASE_DIR, line.split("=", 1)[1].strip())
+            for line in f.readlines()
+            if line.strip().startswith("path")
+        ]
+
+def check_submodules():
+    def not_exists_or_empty(folder):
+        return not os.path.exists(folder) or (
+            os.path.isdir(folder) and len(os.listdir(folder)) == 0
+        )
+
+    folders = get_submodule_folders()
+    # If none of the submodule folders exists, try to initialize them
+    if all(not_exists_or_empty(folder) for folder in folders):
+        try:
+            print(" --- Trying to initialize submodules")
+            start = time.time()
+            subprocess.check_call(["git", "submodule", "init"], cwd=BASE_DIR)  # Compliant
+            subprocess.check_call(["git", "submodule", "update"], cwd=BASE_DIR)  # Compliant
+            end = time.time()
+            print(f" --- Submodule initialization took {end - start:.2f} sec")
+        except Exception:
+            print(" --- Submodule initalization failed")
+            print("Please run:\n\tgit submodule init && git submodule update")
+            sys.exit(1)
+
+check_submodules()
 
 def get_sha(pytorch_root: Union[str, Path]) -> str:
     try:
@@ -154,7 +197,9 @@ def check_opplugin_codegen(base_dir):
 def check_torchair_valid(base_dir):
     # build with submodule of torchair, if path of torchair is valid
     torchair_path = os.path.join(base_dir, 'third_party/torchair/torchair')
-    return os.path.exists(torchair_path)
+    return os.path.exists(torchair_path) and (
+            os.path.isdir(torchair_path) and len(os.listdir(torchair_path)) != 0
+        )
 
 
 def CppExtension(name, sources, *args, **kwargs):
@@ -253,7 +298,7 @@ class CPPLibBuild(build_clib, object):
             if check_opplugin_codegen(BASE_DIR):
                 cmake_args.append('-DBUILD_NEW_HEADER=on')
 
-        if not DISABLE_TORCHAIR:
+        if DISABLE_TORCHAIR == 'FALSE':
             if check_torchair_valid(BASE_DIR):
                 cmake_args.append('-DBUILD_TORCHAIR=on')
                 torchair_install_prefix = os.path.join(build_type_dir, "packages/torch_npu/dynamo/torchair")
