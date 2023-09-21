@@ -440,10 +440,10 @@ namespace at_npu
       }
 
       std::cout<< "[wzy]In fail KernalNpuOutputSize, new_indices" <<std::endl;
-      std::cout<< new_indices.size() <<std::endl;
-      for (uint64_t i = 0; i < new_indices.size(); i++) {
-        std::cout<< new_indices[i] <<std::endl;
-      }
+      // std::cout<< new_indices.size() <<std::endl;
+      // for (uint64_t i = 0; i < new_indices.size(); i++) {
+      //   std::cout<< new_indices[i] <<std::endl;
+      // }
 
       c10::SmallVector<int64_t, SIZE> inferShape;
       for (size_t i = 0; i < new_indices.size(); ++i)
@@ -480,10 +480,11 @@ namespace at_npu
       }
 
       std::cout<< "[wzy]In fail KernalNpuOutputSize, mid_indices" <<std::endl;
-      std::cout<< mid_indices.size() <<std::endl;
-      for (uint64_t i = 0; i < mid_indices.size(); i++) {
-        std::cout<< mid_indices[i] <<std::endl;
-      }
+      // std::cout<< mid_indices.size() <<std::endl;
+      // for (uint64_t i = 0; i < mid_indices.size(); i++) {
+      //   for （uint64_t j = 0; j < mid_indices[i].size(); j++）
+      //   std::cout<< mid_indices[i][j] <<std::endl;
+      // }
 
       while (mid_indices.size() < (size_t)self.dim())
       {
