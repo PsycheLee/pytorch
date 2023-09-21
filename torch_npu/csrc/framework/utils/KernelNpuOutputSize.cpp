@@ -405,9 +405,17 @@ namespace at_npu
         const at::Tensor &self,
         at::TensorList indices)
     {
+      
+      std::cout<< "[wzy]In fail KernalNpuOutputSize, self" <<std::endl;
+
       std::vector<at::Tensor> new_indices;
       for (const auto &index : indices)
       {
+        // std::cout<< index.size() <<std::endl;
+        // for (uint64_t i = 0; i < index.size(); i++) {
+        //   std::cout<< index[i] <<std::endl;
+        // }
+        
         if (index.scalar_type() == at::kBool)
         {
           for (int64_t j = 0; j < index.dim(); j++)
@@ -429,6 +437,12 @@ namespace at_npu
         {
           new_indices.emplace_back(index);
         }
+      }
+
+      std::cout<< "[wzy]In fail KernalNpuOutputSize, new_indices" <<std::endl;
+      std::cout<< new_indices.size() <<std::endl;
+      for (uint64_t i = 0; i < new_indices.size(); i++) {
+        std::cout<< new_indices[i] <<std::endl;
       }
 
       c10::SmallVector<int64_t, SIZE> inferShape;
@@ -463,6 +477,12 @@ namespace at_npu
         {
           mid_indices[i] = new_indices[i].expand(inferShape, true);
         }
+      }
+
+      std::cout<< "[wzy]In fail KernalNpuOutputSize, mid_indices" <<std::endl;
+      std::cout<< mid_indices.size() <<std::endl;
+      for (uint64_t i = 0; i < mid_indices.size(); i++) {
+        std::cout<< mid_indices[i] <<std::endl;
       }
 
       while (mid_indices.size() < (size_t)self.dim())
