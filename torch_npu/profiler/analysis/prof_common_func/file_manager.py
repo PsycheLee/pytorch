@@ -84,16 +84,17 @@ class FileManager:
         cls.create_json_file_by_path(file_path, data)
 
     @classmethod
-    def create_json_file_by_path(cls, output_path: str, data: list) -> None:
+    def create_json_file_by_path(cls, output_path: str, data: list, indent: int = None) -> None:
         dir_name = os.path.dirname(output_path)
         if not os.path.exists(dir_name):
             try:
-                os.makedirs(dir_name, mode=Constant.DIR_AUTHORITY)
+                os.makedirs(dir_name)
+                os.chmod(dir_name, Constant.DIR_AUTHORITY)
             except Exception:
                 raise RuntimeError(f"Can't create directory: {dir_name}")
         try:
             with os.fdopen(os.open(output_path, os.O_WRONLY | os.O_CREAT, Constant.FILE_AUTHORITY), "w") as file:
-                json.dump(data, file)
+                json.dump(data, file, indent=indent)
         except Exception:
             raise RuntimeError(f"Can't create file: {output_path}")
 
@@ -101,7 +102,8 @@ class FileManager:
     def remove_and_make_output_dir(cls, output_path: str) -> None:
         cls.remove_file_safety(output_path)
         try:
-            os.makedirs(output_path, mode=Constant.DIR_AUTHORITY)
+            os.makedirs(output_path)
+            os.chmod(output_path, Constant.DIR_AUTHORITY)
         except Exception:
             raise RuntimeError(f"Can't create directory: {output_path}")
 
