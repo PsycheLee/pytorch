@@ -24,10 +24,10 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/OverrideOperators.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/aten/CustomFunctions.h"
 
 namespace at_npu {
 namespace native {
-
 // Take a c10::Device that may not have device_index set (i.e., having it as -1
 // representing the current device) and return the corresponding c10::Device
 // according to the actual device at the time of this function call.  No-op
@@ -148,7 +148,7 @@ at::Tensor NPUNativeFunctions::to(
                         "dtype cast repalce with float.");
     dtype = at::ScalarType::Float;
   }
-  return NPUNativeFunctions::npu_dtype_cast(self, dtype);
+  return custom_ops::npu_dtype_cast(self, dtype);
 }
 
 at::Tensor NPUNativeFunctions::to(
@@ -210,7 +210,5 @@ at::Tensor _to_copy(
   r.copy_(self, non_blocking);
   return r;
 }
-
-
 } // namespace native
 } // namespace at_npu

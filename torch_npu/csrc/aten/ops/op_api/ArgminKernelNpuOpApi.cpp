@@ -13,17 +13,18 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
-#include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
+#include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
+#include "op_plugin/OpInterface.h"
 
 namespace at_npu {
 namespace native {
 
 at::Tensor &argmin_exec(
-    const at::Tensor& self, 
-    at::optional<int64_t> dim, 
+    const at::Tensor& self,
+    at::optional<int64_t> dim,
     bool keepdim,
     at::Tensor& result, bool out_mode) {
   TORCH_CHECK(!(self.numel()==0 && !(dim.has_value())), "Expected reduction dim to be specified for input.numl()==0")
@@ -53,18 +54,18 @@ at::Tensor &argmin_exec(
 }
 
 at::Tensor NPUNativeOpApiFunctions::argmin(const at::Tensor& self, at::optional<int64_t> dim, bool keepdim) {
-  DO_COMPATIBILITY(aclnnArgMin, NPUNativeFunctions::argmin(self, dim, keepdim));
+  DO_COMPATIBILITY(aclnnArgMin, op_plugin::argmin(self, dim, keepdim));
 
   at::Tensor result;
   return argmin_exec(self, dim, keepdim, result, false);
 }
 
 at::Tensor &NPUNativeOpApiFunctions::argmin_out(
-    const at::Tensor& self, 
-    at::optional<int64_t> dim, 
+    const at::Tensor& self,
+    at::optional<int64_t> dim,
     bool keepdim,
     at::Tensor& result) {
-  DO_COMPATIBILITY(aclnnArgMin, NPUNativeFunctions::argmin_out(self, dim, keepdim, result));
+  DO_COMPATIBILITY(aclnnArgMin, op_plugin::argmin_out(self, dim, keepdim, result));
 
   return argmin_exec(self, dim, keepdim, result, true);
 }
