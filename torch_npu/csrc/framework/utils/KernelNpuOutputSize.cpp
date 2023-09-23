@@ -265,6 +265,13 @@ namespace native {
         c10::IntArrayRef dilation,
         int64_t groups) {
       c10::SmallVector<int64_t, SIZE> gradBiasSize = {grad.size(1)};
+      if (input.ndimension() == 3 && grad.ndimension() == 3 && weight.ndimension() == 4) {
+        c10::SmallVector<int64_t, SIZE> input_unsqueeze_size = {1, input.size(0), input.size(1), input.size(2)};
+        c10::SmallVector<int64_t, SIZE> grad_unsqueeze_size = {1, grad.size(0), grad.size(1), grad.size(2)};
+        input.resize_(input_unsqueeze_size);
+        grad.resize_(grad_unsqueeze_size);
+        gradBiasSize = {grad.size(1)};
+      }
       return tuple<c10::IntArrayRef, c10::IntArrayRef, c10::SmallVector<int64_t, SIZE>>(
           input.sizes(), weight.sizes(), gradBiasSize);
     }
