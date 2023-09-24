@@ -15,11 +15,12 @@
 // limitations under the License.
 
 #include <ATen/ATen.h>
-#include <torch/library.h>
 #include <ATen/NativeFunctions.h>
-#include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
-#include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include <torch/library.h>
+
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 
 namespace at_npu {
 namespace native {

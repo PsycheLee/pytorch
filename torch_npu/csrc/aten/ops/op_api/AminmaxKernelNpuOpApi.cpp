@@ -17,6 +17,7 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
+#include "op_plugin/OpInterface.h"
 
 namespace at_npu {
 namespace native {
@@ -24,7 +25,7 @@ namespace native {
 std::tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::_aminmax(const at::Tensor &self,
                                                                     const int64_t dim,
                                                                     bool keepdim) {
-  DO_COMPATIBILITY(aclnnAminmaxDim, NPUNativeFunctions::_aminmax(self, dim, keepdim));
+  DO_COMPATIBILITY(aclnnAminmaxDim, op_plugin::_aminmax(self, dim, keepdim));
   at::SmallVector<int64_t, SIZE> dims = {dim};
   auto output_size = reduce_ops_npu_output_size(self, dims, keepdim);
   auto min = OpPreparation::ApplyTensorWithoutFormat(self, output_size);
@@ -34,7 +35,7 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::_aminmax(const at::T
 }
 
 std::tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::_aminmax(const at::Tensor &self) {
-  DO_COMPATIBILITY(aclnnAminmaxDim, NPUNativeFunctions::_aminmax(self));
+  DO_COMPATIBILITY(aclnnAminmaxDim, op_plugin::_aminmax(self));
   at::IntArrayRef dims = CalcuOpUtil::GetDimlistForTensor(self);
   auto output_size = reduce_ops_npu_output_size(self, dims, false);
   auto min = OpPreparation::ApplyTensorWithoutFormat(self, output_size);
@@ -46,7 +47,7 @@ std::tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::_aminmax(const at::T
 std::tuple<at::Tensor, at::Tensor> NPUNativeOpApiFunctions::aminmax(const at::Tensor &self,
                                                                     c10::optional<int64_t> dim,
                                                                     bool keepdim) {
-  DO_COMPATIBILITY(aclnnAminmax, NPUNativeFunctions::aminmax(self, dim, keepdim));
+  DO_COMPATIBILITY(aclnnAminmax, op_plugin::aminmax(self, dim, keepdim));
   at::IntArrayRef dims;
   if (dim.has_value()) {
     dims = dim.value();
@@ -65,7 +66,7 @@ std::tuple<at::Tensor &, at::Tensor &> NPUNativeOpApiFunctions::aminmax_out(cons
                                                                             bool keepdim,
                                                                             at::Tensor &min,
                                                                             at::Tensor &max) {
-  DO_COMPATIBILITY(aclnnAminmax, NPUNativeFunctions::aminmax_out(self, dim, keepdim, min, max));
+  DO_COMPATIBILITY(aclnnAminmax, op_plugin::aminmax_out(self, dim, keepdim, min, max));
   at::IntArrayRef dims;
   if (dim.has_value()) {
     dims = dim.value();

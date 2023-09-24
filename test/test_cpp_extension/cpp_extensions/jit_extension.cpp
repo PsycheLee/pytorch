@@ -15,7 +15,7 @@
 
 #include <torch/extension.h>
 #include <torch_npu/csrc/aten/NPUNativeFunctions.h>
-
+#include "op_plugin/OpInterface.h"
 #include "doubler.h"
 
 using namespace at;
@@ -27,7 +27,7 @@ Tensor tanh_add(Tensor x, Tensor y) {
 }
 
 Tensor npu_add(const Tensor& self_, const Tensor& other_) {
-  return at_npu::native::NPUNativeFunctions::add(self_, other_, 1);
+  return op_plugin::add(self_, other_, 1);
 }
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {

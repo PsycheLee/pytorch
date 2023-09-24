@@ -13,16 +13,17 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
+#include "torch_npu/csrc/framework/utils/OpAdapter.h"
+#include "op_plugin/OpInterface.h"
 
 namespace at_npu {
 namespace native {
 
 at::Tensor NPUNativeOpApiFunctions::argmax(const at::Tensor& self, at::optional<int64_t> dim, bool keepdim) {
-  DO_COMPATIBILITY(aclnnArgMax, NPUNativeFunctions::argmax(self, dim, keepdim));
+  DO_COMPATIBILITY(aclnnArgMax, op_plugin::argmax(self, dim, keepdim));
 
   if (self.numel() == 0) {
     return self;
