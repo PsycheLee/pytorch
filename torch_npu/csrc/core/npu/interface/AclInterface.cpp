@@ -36,6 +36,7 @@ LOAD_FUNCTION(aclrtGetSocName)
 LOAD_FUNCTION(aclrtCreateStream)
 LOAD_FUNCTION(aclrtSetStreamFailureMode)
 LOAD_FUNCTION(aclrtSetOpWaitTimeout)
+LOAD_FUNCTION(aclrtSetOpExecuteTimeOut)
 LOAD_FUNCTION(aclrtCreateStreamWithConfig)
 LOAD_FUNCTION(aclrtSetDeviceSatMode)
 LOAD_FUNCTION(aclrtSetStreamOverflowSwitch)
@@ -160,6 +161,16 @@ aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag) {
   }
   TORCH_CHECK(func, "Failed to find function ", "aclrtCreateEventWithFlag");
   return func(event, flag);
+}
+
+aclError AclrtSetOpExecuteTimeOut(uint32_t timeout) {
+  typedef aclError (*AclrtSetOpExecuteTimeOut)(uint32_t);
+  static AclrtSetOpExecuteTimeOut func = nullptr;
+  if (func == nullptr) {
+    func = (AclrtSetOpExecuteTimeOut)GET_FUNC(aclrtSetOpExecuteTimeOut);
+  }
+  TORCH_CHECK(func, "Failed to find function ", "aclrtSetOpExecuteTimeOut");
+  return func(timeout);
 }
 
 aclError AclQueryEventWaitStatus(aclrtEvent event, aclrtEventWaitStatus *waitStatus)

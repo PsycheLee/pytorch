@@ -45,6 +45,8 @@
 #else
 #endif
 
+#define MaxOpExecuteTimeOut 547
+
 namespace {
 const size_t kMaxPathLen = 4096U;
 std::string GetCurDirPath() {
@@ -176,7 +178,8 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
   SetHF32DefaultValue();
 
   NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0));
-    
+  NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOut(MaxOpExecuteTimeOut));
+
   init_flag_ = true;
   NPU_LOGD("Npu sys ctrl initialize successfully.");
   return INIT_SUCC;
