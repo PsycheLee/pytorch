@@ -404,6 +404,8 @@ build_mode = _get_build_mode()
 if build_mode not in ['clean']:
     # Generate bindings code, including RegisterNPU.cpp & NPUNativeFunctions.h.
     generate_bindings_code(BASE_DIR)
+    if Path(BASE_DIR).joinpath("third_party/Tensorpipe/third_party/acl/libs").exists():
+        build_stub(Path(BASE_DIR).joinpath("third_party/Tensorpipe"))
     build_stub(BASE_DIR)
 
 # Setup include directories folders.
