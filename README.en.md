@@ -503,6 +503,15 @@ To verify the torch_npu reference, switch to another directory. If you perform t
 IPv6 address is used in the "init_process_group" function of multi card communication, for example ::1 (Note that the localhost may point to the IPv6 address)
 Use IPv4 to avoid this problem
 
+## NPU device creation or assignment with mere integer input is not supported
+```python
+# create and assign npu device in valid way
+torch.device("npu", 0)
+torch.device("npu:0")
+torch.device(device="npu:0")
+torch.empty(device="npu:0")
+```
+
 # Version Description
 
 For details, see [Release Notes](https://gitee.com/ascend/pytorch/tree/master/docs/en/RELEASENOTE).
