@@ -6,6 +6,7 @@ from torch._C import _get_privateuse1_backend_name
 from torch.distributed.rpc import api
 from torch.distributed.rpc import constants as rpc_constants
 
+
 # ==== New Help Functions ====
 def _get_device_count_info():
     # Function used to replace torch.cuda.device_count in torch_npu
@@ -21,6 +22,7 @@ def _get_device_count_info():
         device_count[custom_backend_name] = custom_device_count
     return device_count
 
+
 def _init_device_state(custom_backend_name):
     # Function used to replace torch.cuda.init in torch_npu
     if getattr(torch, custom_backend_name).is_available():
@@ -33,6 +35,7 @@ def _tensorpipe_validate_devices(devices, device_count):
         d.type == "cpu" or (0 <= d.index < device_count.get(d.type, 0))
         for d in devices
     )
+
 
 def _validate_device_maps(
     all_names, all_device_counts, all_device_maps, all_devices, is_static_group=True
@@ -101,6 +104,7 @@ def _validate_device_maps(
                     f"device count = {all_device_counts[target_node]}"
                 )
 
+
 def _get_device_infos():
     from . import TensorPipeAgent
     agent = cast(TensorPipeAgent, api._get_current_rpc_agent())
@@ -109,6 +113,7 @@ def _get_device_infos():
     if opts.devices:
         _init_device_state(opts.devices[0].type)
     return device_count, opts.device_maps, opts.devices
+
 
 def _tensorpipe_exchange_and_check_all_device_maps(
     my_name, my_device_count, my_device_maps, my_devices, group
@@ -131,6 +136,7 @@ def _tensorpipe_exchange_and_check_all_device_maps(
     my_devices = rpc.backend_registry._create_device_list(my_devices, my_device_maps, reverse_device_maps)
     return reverse_device_maps, my_devices
 
+
 def _set_devices_and_reverse_device_map(agent):
     from . import TensorPipeAgent
     agent = cast(TensorPipeAgent, agent)
@@ -144,7 +150,6 @@ def _set_devices_and_reverse_device_map(agent):
     for worker_info in all_worker_infos:
         worker_name = worker_info.name
         if worker_name != my_name:
-            # TODO: make async?
             device_count, device_map, devices = api.rpc_sync(worker_name, _get_device_infos)
         else:
             opts = agent._get_backend_options()
@@ -170,6 +175,7 @@ def _set_devices_and_reverse_device_map(agent):
 def _backend_type_repr(self):
     return "BackendType." + self.name
 
+
 def construct_rpc_backend_options(
     backend,
     rpc_timeout=rpc_constants.DEFAULT_RPC_TIMEOUT_SEC,
@@ -180,6 +186,7 @@ def construct_rpc_backend_options(
     return backend.value.construct_rpc_backend_options_handler(
         rpc_timeout, init_method, **kwargs
     )
+
 
 def init_backend(backend, *args, **kwargs):
     return backend.value.init_backend_handler(*args, **kwargs)
@@ -204,6 +211,7 @@ def _npu_tensorpipe_construct_rpc_backend_options_handler(
         _transports=_transports,
         _channels=_channels,
     )
+
 
 # Backend Handler
 def _npu_tensorpipe_init_backend_handler(

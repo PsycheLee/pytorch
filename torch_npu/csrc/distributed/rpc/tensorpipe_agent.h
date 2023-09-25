@@ -291,9 +291,8 @@ class  TensorPipeAgent : public RpcAgent {
   // For dynamic RPC, the reverse device maps are updated whenever a new rank
   // joins or leaves the group
   std::unordered_map<std::string, DeviceMap> reverseDeviceMaps_;
-  // Local devices used by this agent. If application didn't specify this
-  // field, it will be initialized using corresponding local devices in
-  // opts_.deviceMaps and reverseDeviceMaps_;
+  // Local devices used by this agent. If application didn't specify this field, it will be 
+  // initialized using corresponding local devices in opts_.deviceMaps and reverseDeviceMaps_;
   std::vector<c10::Device> devices_;
 
   c10::ThreadPool threadPool_;
