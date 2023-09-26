@@ -1052,7 +1052,6 @@ supported:
   - rnn_relu.input
   - rnn_relu.data
   - lstm_cell
-  - gru_cell
   - rnn_tanh_cell
   - rnn_relu_cell
   - quantized_gru_cell
@@ -1861,6 +1860,7 @@ autograd:
   - silu.out
   - selu
   - selu_
+  - gru_cell
 
 custom:
   - func: npu_change_data_ptr(Tensor dst, Tensor src, int index) -> int
