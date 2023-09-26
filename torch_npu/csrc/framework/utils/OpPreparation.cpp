@@ -110,6 +110,13 @@ namespace at_npu
       return unified_result;
     }
 
+    at::Tensor OpPreparation::get_cast_input(const at::Tensor& self, at::ScalarType calculate_type) {
+      at::Tensor self_cast = (self.dtype() == calculate_type) ? self :
+          NPUNativeFunctions::npu_dtype_cast(self, calculate_type);
+      self_cast = OpPreparation::CastBackToOriFormat(self_cast);
+      return self_cast;
+    }
+
     // OpPreparation part
     void OpPreparation::CheckOut(
         const std::initializer_list<at::Tensor> &inputs,
