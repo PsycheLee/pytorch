@@ -13,14 +13,16 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import torch
-import torch_npu
 import os
+
+import torch
 import torch.distributed.launcher.api
 from dataclasses import dataclass, field
-from typing import Any, Dict, Optional, Union
 from torch.distributed.elastic.multiprocessing import Std
-from dataclasses import dataclass, field
+from typing import Any, Dict, Optional, Union
+
+import torch_npu
+
 
 @dataclass
 class LaunchConfig:
@@ -50,6 +52,7 @@ class LaunchConfig:
             self.rdzv_configs["timeout"] = default_timeout
         if self.rdzv_backend == 'static':
             self.rdzv_configs["rank"] = int(os.environ.get('NODE_RANK', self.rdzv_configs["rank"]))
+
 
 def add_launch_methods():
     torch.distributed.launcher.api.LaunchConfig = LaunchConfig
