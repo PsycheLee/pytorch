@@ -17,6 +17,7 @@
 from collections import defaultdict
 
 import torch
+import math
 from torch.optim.optimizer import required
 
 from torch_npu.utils import npu_combine_tensors
@@ -61,7 +62,7 @@ class NpuFusedSGD(NpuFusedOptimizerBase):
             raise ValueError(
                 "Invalid weight_decay value: {}".format(weight_decay))
         if nesterov and (momentum <= MOMENTUM_MIN
-                         or dampening != DAMPENING_DEFAULT):
+                         or not math.isclose(dampening, DAMPENING_DEFAULT)):
             raise ValueError(
                 "Nesterov momentum requires a momentum and zero dampening")
         defaults = dict(lr=lr,
