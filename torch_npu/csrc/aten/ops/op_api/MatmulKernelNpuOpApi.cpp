@@ -18,6 +18,7 @@
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
+#include "op_plugin/OpInterface.h"
 
 namespace at_npu {
 namespace native {
@@ -224,7 +225,7 @@ public:
 
 at::Tensor NPUNativeOpApiFunctions::matmul(const at::Tensor &tensor1,
                                            const at::Tensor &tensor2) {
-  DO_COMPATIBILITY(aclnnMatmul, NPUNativeFunctions::matmul(tensor1, tensor2));
+  DO_COMPATIBILITY(aclnnMatmul, op_plugin::matmul(tensor1, tensor2));
   auto maybe_outnames = at::namedinference::compute_matmul_outnames(tensor1, tensor2);
   auto result = NPUMatmulOpApiFunction::apply(tensor1, tensor2);
   at::namedinference::propagate_names_if_nonempty(result, maybe_outnames);
@@ -234,7 +235,7 @@ at::Tensor NPUNativeOpApiFunctions::matmul(const at::Tensor &tensor1,
 at::Tensor &NPUNativeOpApiFunctions::matmul_out(const at::Tensor &tensor1,
                                                 const at::Tensor &tensor2,
                                                 at::Tensor &result) {
-  DO_COMPATIBILITY(aclnnMatmul, NPUNativeFunctions::matmul_out(tensor1, tensor2, result));
+  DO_COMPATIBILITY(aclnnMatmul, op_plugin::matmul_out(tensor1, tensor2, result));
   auto maybe_outnames = at::namedinference::compute_matmul_outnames(tensor1, tensor2);
   // matmul_out don't support backward
   auto output_size = get_output_size(tensor1, tensor2);

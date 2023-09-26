@@ -86,7 +86,7 @@ torch::Tensor relu_forward(torch::Tensor self) {
   at::Tensor fortmat_self = at_npu::native::custom_ops::npu_format_cast(self, ACL_FORMAT_ND);
 
   const at::Tensor self_dtype = fortmat_self.scalar_type() == at::kDouble
-    ? at_npu::native::NPUNativeFunctions::npu_dtype_cast(fortmat_self, at::kFloat) : fortmat_self;
+    ? at_npu::native::custom_ops::npu_dtype_cast(fortmat_self, at::kFloat) : fortmat_self;
 
   if (!at_npu::native::NPUNativeFunctions::check_match(self_dtype)) {
     at::Tensor contiguous_self =
@@ -104,7 +104,7 @@ torch::Tensor relu_forward(torch::Tensor self) {
   }
 
   if (self.scalar_type() == at::kDouble) {
-    ret_tensor = at_npu::native::NPUNativeFunctions::npu_dtype_cast(ret_tensor, at::kDouble);
+    ret_tensor = at_npu::native::custom_ops::npu_dtype_cast(ret_tensor, at::kDouble);
   }
   return ret_tensor;
 }

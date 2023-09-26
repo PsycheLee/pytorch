@@ -15,6 +15,7 @@
 
 #include <torch/extension.h>
 #include <torch_npu/csrc/aten/NPUNativeFunctions.h>
+#include "op_plugin/OpInterface.h"
 
 // test   in  .setup with relative path
 #include <tmp.h>
@@ -28,7 +29,7 @@ Tensor tanh_add(Tensor x, Tensor y) {
 Tensor npu_add(const Tensor& self_, const Tensor& other_) {
   TORCH_INTERNAL_ASSERT(self_.device().type() == at_npu::key::NativeDeviceType);
   TORCH_INTERNAL_ASSERT(other_.device().type() == at_npu::key::NativeDeviceType);
-  return at_npu::native::NPUNativeFunctions::add(self_, other_, 1);
+  return op_plugin::add(self_, other_, 1);
 }
 
 PYBIND11_MODULE(TORCH_EXTENSION_NAME, m) {

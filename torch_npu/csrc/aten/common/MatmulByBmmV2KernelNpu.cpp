@@ -13,13 +13,13 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
-
 at::Tensor matmul_by_bmmV2(const at::Tensor& tensor1, const at::Tensor& tensor2) {
   auto dim_tensor1 = tensor1.dim();
   auto dim_tensor2 = tensor2.dim();
@@ -49,8 +49,8 @@ at::Tensor matmul_by_bmmV2(const at::Tensor& tensor1, const at::Tensor& tensor2)
   } else if ((dim_tensor1 >= 1 && dim_tensor2 >= 1) && (dim_tensor1 >= 3 || dim_tensor2 >= 3)) {
     return NPUNativeFunctions::npu_bmmV2(tensor1, tensor2, {});
   }
-  AT_ERROR("both arguments to matmul need to be at least 1D, but they are ",
+  TORCH_CHECK(false, "both arguments to matmul need to be at least 1D, but they are ",
       dim_tensor1, "D and ", dim_tensor2, "D");
 }
-}
-}
+} // namespace native
+} // namespace at_npu

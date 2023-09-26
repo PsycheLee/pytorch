@@ -13,16 +13,18 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
+#include "op_plugin/OpInterface.h"
 
 namespace at_npu {
 namespace native {
 
 at::Tensor& NPUNativeOpApiFunctions::amin_out(const at::Tensor& self, at::IntArrayRef dim, bool keepdim, at::Tensor& result) {
-  DO_COMPATIBILITY(aclnnAmin, NPUNativeFunctions::amin_out(self, dim, keepdim, result));
+  DO_COMPATIBILITY(aclnnAmin, op_plugin::amin_out(self, dim, keepdim, result));
 
   auto outputSize = reduce_ops_npu_output_size(self, dim, keepdim);
   // check result for return
@@ -32,7 +34,7 @@ at::Tensor& NPUNativeOpApiFunctions::amin_out(const at::Tensor& self, at::IntArr
 }
 
 at::Tensor NPUNativeOpApiFunctions::amin(const at::Tensor& self, at::IntArrayRef dim, bool keepdim) {
-  DO_COMPATIBILITY(aclnnAmin, NPUNativeFunctions::amin(self, dim, keepdim));
+  DO_COMPATIBILITY(aclnnAmin, op_plugin::amin(self, dim, keepdim));
 
   // calculate the output size
   auto outputSize = reduce_ops_npu_output_size(self, dim, keepdim);
