@@ -66,7 +66,6 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_dropout_with_add_softmax_forw
     c10_npu::SecondaryStreamGuard guard(c10_npu::getCurrentSecondaryStream());
     mask = dropout_genmask(x1, prob);
   }
-  c10_npu::NPUCachingAllocator::recordStream(mask.storage().data_ptr(), original_stream);
 
   OpCommand cmd;
   cmd.Name("AxpyWithSoftmaxAndDropOutDoMask")
@@ -79,6 +78,11 @@ std::tuple<at::Tensor, at::Tensor, at::Tensor> npu_dropout_with_add_softmax_forw
      .Attr("input_keep_prob", prob)
      .Attr("axis", dimList)
      .Run();
+
+  c10_npu::NPUEvent npu_event;
+  npu_event.record(original_stream);
+  npu_event.block(c10_npu::getCurrentSecondaryStream());
+
   return std::tie(mask, result_softmax, result_dropout);
 }
 
