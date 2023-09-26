@@ -33,7 +33,7 @@ static at::Tensor &sub_out_npu_nocheck(
     const at::Scalar alpha,
     at::Tensor &result) {
   if (OpPreparation::IsCPUScalar(other)) {
-    c10::Scalar other_scalar = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
+    c10::Scalar other_scalar = other.item();
     EXEC_NPU_CMD(aclnnSubs, self, other_scalar, alpha, result);
   } else {
     EXEC_NPU_CMD(aclnnSub, self, other, alpha, result);
@@ -46,7 +46,7 @@ static at::Tensor& inplace_sub_out_npu_no_check(
     const at::Tensor& other,
     const at::Scalar& alpha) {
   if (OpPreparation::IsCPUScalar(other)) {
-    c10::Scalar other_scalar = at_npu::native::CalcuOpUtil::ConvertTensorToScalar(other);
+    c10::Scalar other_scalar = other.item();
     EXEC_NPU_CMD(aclnnInplaceSubs, self, other_scalar, alpha);
   } else {
     EXEC_NPU_CMD(aclnnInplaceSub, self, other, alpha);
@@ -56,7 +56,7 @@ static at::Tensor& inplace_sub_out_npu_no_check(
 
 static at::Tensor self_tensor_to_device(const at::Tensor &tensor, const at::ScalarType result_type) {
   if (at_npu::native::CalcuOpUtil::IsScalarWrappedToTensor(tensor)) {
-    at::Scalar scalar = CalcuOpUtil::ConvertTensorToScalar(tensor);
+    at::Scalar scalar = tensor.item();
     return CalcuOpUtil::CopyScalarToDevice(scalar, result_type);
   }
   return tensor;
