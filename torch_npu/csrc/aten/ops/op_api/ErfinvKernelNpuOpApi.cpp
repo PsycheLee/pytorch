@@ -38,13 +38,11 @@ at::Tensor& NPUNativeOpApiFunctions::erfinv_(at::Tensor& self) {
 
 at::Tensor NPUNativeOpApiFunctions::erfinv(const at::Tensor& self) {
   DO_COMPATIBILITY(aclnnErfinv, NPUNativeFunctions::erfinv(self));
-  bool isNotFloat = self.scalar_type() != at::ScalarType::Half && self.scalar_type() != at::ScalarType::Float
-                    && self.scalar_type() != at::ScalarType::Double && self.scalar_type() != at::ScalarType::BFloat16;
   at::Tensor result;
-  if (isNotFloat) {
-    result = OpPreparation::ApplyTensorWithoutFormat(self.sizes(), self.options().dtype(at::kFloat));
-  } else {
+  if (at::isFloatingType(self.scalar_type())) {
     result = OpPreparation::ApplyTensorWithoutFormat(self);
+  } else {
+    result = OpPreparation::ApplyTensorWithoutFormat(self.sizes(), self.options().dtype(at::kFloat));
   }
   EXEC_NPU_CMD(aclnnErfinv, self, result);
   return result;
