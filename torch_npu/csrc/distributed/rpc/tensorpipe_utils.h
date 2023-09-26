@@ -96,8 +96,7 @@ struct TensorpipeReadBuffers {
 
 // Convert an RPC message into a TensorPipe message, plus a holder to all the
 // data that must be kept alive while the write is performed asynchronously.
- std::tuple<tensorpipe::Message, TensorpipeWriteBuffers>
-tensorpipeSerialize(
+ std::tuple<tensorpipe::Message, TensorpipeWriteBuffers> tensorpipeSerialize(
     c10::intrusive_ptr<Message> rpcMessage,
     std::vector<c10::Device> devices,
     const std::vector<c10::Stream>& streams);
@@ -106,8 +105,7 @@ tensorpipeSerialize(
 // by the returned holder, which must be kept alive until the asynchronous read
 // has finished. Pointers to these buffers will be stored in the returned
 // tensorpipe::Allocation struct.
- std::pair<tensorpipe::Allocation, TensorpipeReadBuffers>
-tensorpipeAllocate(
+ std::pair<tensorpipe::Allocation, TensorpipeReadBuffers> tensorpipeAllocate(
     const tensorpipe::Descriptor& tpDescriptor,
     const std::vector<c10::Stream>& streams);
 

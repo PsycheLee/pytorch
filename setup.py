@@ -59,8 +59,7 @@ def check_submodules():
         try:
             print(" --- Trying to initialize submodules")
             start = time.time()
-            subprocess.check_call(["git", "submodule", "init"], cwd=BASE_DIR)  # Compliant
-            subprocess.check_call(["git", "submodule", "update"], cwd=BASE_DIR)  # Compliant
+            subprocess.check_call(["git", "submodule", "update", "--init", "--recursive"], cwd=BASE_DIR)  # Compliant
             end = time.time()
             print(f" --- Submodule initialization took {end - start:.2f} sec")
         except Exception:

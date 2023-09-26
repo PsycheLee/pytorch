@@ -7,6 +7,7 @@ import torch.distributed.rpc.constants as rpc_constants
 
 DeviceType = Union[int, str, torch.device]
 
+
 __all__ = ["NPUTensorPipeRpcBackendOptions"]
 
 def _to_device(device: DeviceType) -> torch.device:
