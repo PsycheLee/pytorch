@@ -73,4 +73,5 @@ void NPUNativeFunctions::_cummin_helper(const at::Tensor& self, at::Tensor& valu
   }     
 }
 
-}}
+}
+}
