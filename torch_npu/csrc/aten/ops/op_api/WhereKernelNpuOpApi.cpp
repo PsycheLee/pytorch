@@ -17,7 +17,6 @@
 #include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 namespace at_npu {
 namespace native {
 
@@ -40,6 +39,13 @@ at::Tensor NPUNativeOpApiFunctions::where(
     const at::Tensor& self,
     const at::Tensor& other) {
   DO_COMPATIBILITY(aclnnSWhere, NPUNativeFunctions::where(condition, self, other));
+  if (self.scalar_type() == at::kBFloat16)
+  {
+    at::Tensor b_condition, b_self, b_other;
+    std::tie(b_condition, b_self, b_other) = npu_expand_outplace(condition, self, other, "where_npu_opapi");
+    return at::_s_where(b_condition, b_self, b_other);
+  }
+
   return at::_s_where(condition, self, other);
 }
 
