@@ -26,7 +26,7 @@ constexpr int kTpMessageIdIdx = 1;
 // Then comes the rpc::Message::payload();
 constexpr int kTpMessagePayloadIdx = 2;
 // Last comes the pickle of rpc::Message::tensors() (with the tensors themselves
-// stored as, well, tensors in the tensorpipe::Message).
+// stored as, well, tensors in the tensorpipe_npu::Message).
 constexpr int kTpMessagePickleIdx = 3;
 
 inline c10::Device indexToDevice(c10::DeviceIndex index) {
@@ -42,7 +42,7 @@ class TensorpipeCpuConverter : public TensorpipeDeviceTypeConverter {
   c10::optional<std::vector<char>> prepareTensorForSending(
       const c10::Storage& storage,
       const std::vector<c10::Stream>& /* streams */,
-      tensorpipe::Message& message) const override {
+      tensorpipe_npu::Message& message) const override {
     // Enforce memory copy if tensor is created from torch::from_blob, means
     // that the tensor doesn't own the memory.
     bool storageHasDeleter = storage.data_ptr().get_context() != nullptr;
@@ -51,10 +51,10 @@ class TensorpipeCpuConverter : public TensorpipeDeviceTypeConverter {
           static_cast<const char*>(storage.data()),
           static_cast<const char*>(storage.data()) + storage.nbytes());
 
-      tensorpipe::CpuBuffer buffer;
+      tensorpipe_npu::CpuBuffer buffer;
       buffer.ptr = storageData.data();
 
-      tensorpipe::Message::Tensor tensor;
+      tensorpipe_npu::Message::Tensor tensor;
       tensor.buffer = buffer;
       tensor.length = storageData.size();
 
@@ -62,10 +62,10 @@ class TensorpipeCpuConverter : public TensorpipeDeviceTypeConverter {
 
       return c10::make_optional(std::move(storageData));
     } else {
-      tensorpipe::CpuBuffer buffer;
+      tensorpipe_npu::CpuBuffer buffer;
       buffer.ptr = static_cast<char*>(storage.mutable_data());
 
-      tensorpipe::Message::Tensor tensor;
+      tensorpipe_npu::Message::Tensor tensor;
       tensor.buffer = buffer;
       tensor.length = storage.nbytes();
 
@@ -79,13 +79,13 @@ class TensorpipeCpuConverter : public TensorpipeDeviceTypeConverter {
       int /* deviceIndex */,
       size_t length,
       const std::vector<c10::Stream>& /* streams */,
-      tensorpipe::Allocation& allocation) const override {
+      tensorpipe_npu::Allocation& allocation) const override {
     at::DataPtr dataPtr = at::getCPUAllocator()->allocate(length);
 
-    tensorpipe::CpuBuffer buffer;
+    tensorpipe_npu::CpuBuffer buffer;
     buffer.ptr = dataPtr.get();
 
-    tensorpipe::Allocation::Tensor tensor;
+    tensorpipe_npu::Allocation::Tensor tensor;
     tensor.buffer = buffer;
 
     allocation.tensors.push_back(std::move(tensor));
@@ -97,9 +97,9 @@ class TensorpipeCpuConverter : public TensorpipeDeviceTypeConverter {
 C10_REGISTER_TENSORPIPE_DEVICE_TYPE_CONVERTER(CPU, TensorpipeCpuConverter);
 
 c10::DeviceType convertDeviceType(const std::string& tpDeviceType) {
-  if (tpDeviceType == tensorpipe::kCpuDeviceType) {
+  if (tpDeviceType == tensorpipe_npu::kCpuDeviceType) {
     return c10::kCPU;
-  } else if (tpDeviceType == tensorpipe::kNpuDeviceType) {
+  } else if (tpDeviceType == tensorpipe_npu::kNpuDeviceType) {
     return c10::DeviceType::PrivateUse1;
   } else {
     TORCH_INTERNAL_ASSERT(false, "Unrecognized TensorPipe buffer type.");
@@ -132,11 +132,11 @@ TensorpipeDeviceTypeConverterRegistrar::TensorpipeDeviceTypeConverterRegistrar(
   device_type_converter_registry[static_cast<size_t>(type)].store(impl);
 }
 
-std::tuple<tensorpipe::Message, TensorpipeWriteBuffers> tensorpipeSerialize(
+std::tuple<tensorpipe_npu::Message, TensorpipeWriteBuffers> tensorpipeSerialize(
     c10::intrusive_ptr<Message> rpcMessage,
     std::vector<c10::Device> devices,
     const std::vector<c10::Stream>& streams) {
-  tensorpipe::Message tpMessage;
+  tensorpipe_npu::Message tpMessage;
   TensorpipeWriteBuffers buffers;
 
   // Metadata
@@ -144,10 +144,10 @@ std::tuple<tensorpipe::Message, TensorpipeWriteBuffers> tensorpipeSerialize(
   buffers.id = std::make_unique<int64_t>(rpcMessage->id());
   // kTpMessageTypeIdx = 0
   tpMessage.payloads.push_back(
-      tensorpipe::Message::Payload{buffers.type.get(), sizeof(MessageType)});
+      tensorpipe_npu::Message::Payload{buffers.type.get(), sizeof(MessageType)});
   // kTpMessageIdIdx = 1
   tpMessage.payloads.push_back(
-      tensorpipe::Message::Payload{buffers.id.get(), sizeof(int64_t)});
+      tensorpipe_npu::Message::Payload{buffers.id.get(), sizeof(int64_t)});
 
   // Payload
   buffers.payload = std::move(rpcMessage->payload());
@@ -157,7 +157,7 @@ std::tuple<tensorpipe::Message, TensorpipeWriteBuffers> tensorpipeSerialize(
   char* payloadPtr = const_cast<char*>(buffers.payload.data());
   // kTpMessagePayloadIdx = 2
   tpMessage.payloads.push_back(
-      tensorpipe::Message::Payload{payloadPtr, buffers.payload.size()});
+      tensorpipe_npu::Message::Payload{payloadPtr, buffers.payload.size()});
 
   {
     // The function below might allocate new tensors if there are Tensor views.
@@ -179,7 +179,7 @@ std::tuple<tensorpipe::Message, TensorpipeWriteBuffers> tensorpipeSerialize(
   pickler.pushIValue(buffers.tensors);
   pickler.stop();
   // kTpMessagePickleIdx = 3
-  tpMessage.payloads.push_back(tensorpipe::Message::Payload{
+  tpMessage.payloads.push_back(tensorpipe_npu::Message::Payload{
       buffers.pickle.data(), buffers.pickle.size()});
   const std::vector<torch::Tensor>& tensorDataVec = pickler.tensorData();
   tpMessage.tensors.reserve(tensorDataVec.size());
@@ -199,9 +199,9 @@ std::tuple<tensorpipe::Message, TensorpipeWriteBuffers> tensorpipeSerialize(
             tensor.storage(), streams, tpMessage);
     TORCH_INTERNAL_ASSERT(tpMessage.tensors.size() == i + 1);
 
-    tensorpipe::Device targetDevice = devices.empty() || devices[i].is_cpu()
-        ? tensorpipe::Device{tensorpipe::kCpuDeviceType, 0}
-        : tensorpipe::Device{tensorpipe::kNpuDeviceType, devices[i].index()};
+    tensorpipe_npu::Device targetDevice = devices.empty() || devices[i].is_cpu()
+        ? tensorpipe_npu::Device{tensorpipe_npu::kCpuDeviceType, 0}
+        : tensorpipe_npu::Device{tensorpipe_npu::kNpuDeviceType, devices[i].index()};
     tpMessage.tensors.back().targetDevice = std::move(targetDevice);
 
     if (maybeCopiedTensor.has_value()) {
@@ -212,10 +212,10 @@ std::tuple<tensorpipe::Message, TensorpipeWriteBuffers> tensorpipeSerialize(
   return std::make_tuple(std::move(tpMessage), std::move(buffers));
 }
 
-std::pair<tensorpipe::Allocation, TensorpipeReadBuffers> tensorpipeAllocate(
-    const tensorpipe::Descriptor& tpDescriptor,
+std::pair<tensorpipe_npu::Allocation, TensorpipeReadBuffers> tensorpipeAllocate(
+    const tensorpipe_npu::Descriptor& tpDescriptor,
     const std::vector<c10::Stream>& streams) {
-  tensorpipe::Allocation tpAllocation;
+  tensorpipe_npu::Allocation tpAllocation;
   TensorpipeReadBuffers buffers;
 
   TORCH_INTERNAL_ASSERT(
@@ -255,7 +255,7 @@ std::pair<tensorpipe::Allocation, TensorpipeReadBuffers> tensorpipeAllocate(
   size_t numTensors = tpDescriptor.tensors.size();
   tpAllocation.tensors.reserve(numTensors);
   for (const auto tensorIdx : c10::irange(numTensors)) {
-    const tensorpipe::Descriptor::Tensor& tensor =
+    const tensorpipe_npu::Descriptor::Tensor& tensor =
         tpDescriptor.tensors[tensorIdx];
     TORCH_INTERNAL_ASSERT(tensor.targetDevice.has_value());
     c10::DeviceType targetDeviceType =
@@ -280,7 +280,7 @@ std::pair<tensorpipe::Allocation, TensorpipeReadBuffers> tensorpipeAllocate(
 }
 
 c10::intrusive_ptr<Message> tensorpipeDeserialize(
-    tensorpipe::Descriptor&& tpDescriptor,
+    tensorpipe_npu::Descriptor&& tpDescriptor,
     TensorpipeReadBuffers&& buffers) {
   // Tensors
   std::vector<at::Tensor> tensors;
@@ -336,7 +336,7 @@ c10::intrusive_ptr<Message> tensorpipeDeserialize(
     auto& tensor = tpDescriptor.tensors[i];
 
     if (tensor.targetDevice.has_value() &&
-        tensor.targetDevice->type == tensorpipe::kNpuDeviceType) {
+        tensor.targetDevice->type == tensorpipe_npu::kNpuDeviceType) {
       TORCH_INTERNAL_ASSERT(
           tensors[i].device() == indexToDevice(tensor.targetDevice->index),
           "Tensor ",

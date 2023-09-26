@@ -163,12 +163,12 @@ C10_DEFINE_REGISTRY_WITHOUT_WARNING(
 
 const std::string& TensorPipeAgent::guessAddress() {
   static const std::string uvAddress = []() {
-    tensorpipe::Error error;
+    tensorpipe_npu::Error error;
     std::string result;
     char* ifnameEnv = std::getenv(kSocketIfnameEnvVar.c_str());
     if (ifnameEnv != nullptr) {
       std::tie(error, result) =
-          tensorpipe::transport::uv::lookupAddrForIface(ifnameEnv);
+          tensorpipe_npu::transport::uv::lookupAddrForIface(ifnameEnv);
       if (error) {
         LOG(WARNING) << "Failed to look up the IP address for interface "
                      << ifnameEnv << " (" << error.what() << "), defaulting to "
@@ -177,7 +177,7 @@ const std::string& TensorPipeAgent::guessAddress() {
       }
     } else {
       std::tie(error, result) =
-          tensorpipe::transport::uv::lookupAddrForHostname();
+          tensorpipe_npu::transport::uv::lookupAddrForHostname();
       if (error) {
         LOG(WARNING) << "Failed to look up the IP address for the hostname ("
                      << error.what() << "), defaulting to "
@@ -193,7 +193,7 @@ const std::string& TensorPipeAgent::guessAddress() {
 namespace {
 
 std::unique_ptr<TransportRegistration> makeUvTransport() {
-  auto context = tensorpipe::transport::uv::create();
+  auto context = tensorpipe_npu::transport::uv::create();
   std::string address = TensorPipeAgent::guessAddress();
   return std::make_unique<TransportRegistration>(TransportRegistration{
       std::move(context), kUvTransportPriority, std::move(address)});
@@ -206,7 +206,7 @@ C10_REGISTER_CREATOR(TensorPipeTransportRegistry, uv, makeUvTransport);
 #if TENSORPIPE_HAS_SHM_TRANSPORT
 
 std::unique_ptr<TransportRegistration> makeShmTransport() {
-  auto context = tensorpipe::transport::shm::create();
+  auto context = tensorpipe_npu::transport::shm::create();
   return std::make_unique<TransportRegistration>(
       TransportRegistration{std::move(context), kShmTransportPriority, ""});
 }
@@ -222,7 +222,7 @@ C10_REGISTER_CREATOR(TensorPipeTransportRegistry, shm, makeShmTransport);
 #if TENSORPIPE_HAS_IBV_TRANSPORT
 
 std::unique_ptr<TransportRegistration> makeIbvTransport() {
-  auto context = tensorpipe::transport::ibv::create();
+  auto context = tensorpipe_npu::transport::ibv::create();
   std::string address = TensorPipeAgent::guessAddress();
   return std::make_unique<TransportRegistration>(TransportRegistration{
       std::move(context), kIbvTransportPriority, std::move(address)});
@@ -238,7 +238,7 @@ C10_REGISTER_CREATOR(TensorPipeTransportRegistry, ibv, makeIbvTransport);
 #endif // TENSORPIPE_HAS_IBV_TRANSPORT
 
 std::unique_ptr<ChannelRegistration> makeBasicChannel() {
-  auto context = tensorpipe::channel::basic::create();
+  auto context = tensorpipe_npu::channel::basic::create();
   return std::make_unique<ChannelRegistration>(
       ChannelRegistration{std::move(context), kBasicChannelPriority});
 }
@@ -250,7 +250,7 @@ C10_REGISTER_CREATOR(TensorPipeChannelRegistry, basic, makeBasicChannel);
 #if TENSORPIPE_HAS_CMA_CHANNEL
 
 std::unique_ptr<ChannelRegistration> makeCmaChannel() {
-  auto context = tensorpipe::channel::cma::create();
+  auto context = tensorpipe_npu::channel::cma::create();
   return std::make_unique<ChannelRegistration>(
       ChannelRegistration{std::move(context), kCmaChannelPriority});
 }
@@ -267,15 +267,15 @@ C10_REGISTER_CREATOR(TensorPipeChannelRegistry, cma, makeCmaChannel);
 constexpr static int kNumUvThreads = 16;
 
 std::unique_ptr<ChannelRegistration> makeMultiplexedUvChannel() {
-  std::vector<std::shared_ptr<tensorpipe::transport::Context>> contexts;
-  std::vector<std::shared_ptr<tensorpipe::transport::Listener>> listeners;
+  std::vector<std::shared_ptr<tensorpipe_npu::transport::Context>> contexts;
+  std::vector<std::shared_ptr<tensorpipe_npu::transport::Listener>> listeners;
   for (const auto laneIdx C10_UNUSED : c10::irange(kNumUvThreads)) {
-    auto context = tensorpipe::transport::uv::create();
+    auto context = tensorpipe_npu::transport::uv::create();
     std::string address = TensorPipeAgent::guessAddress();
     contexts.push_back(std::move(context));
     listeners.push_back(contexts.back()->listen(address));
   }
-  auto context = tensorpipe::channel::mpt::create(
+  auto context = tensorpipe_npu::channel::mpt::create(
       std::move(contexts), std::move(listeners));
   return std::make_unique<ChannelRegistration>(
       ChannelRegistration{std::move(context), kMultiplexedUvChannelPriority});
@@ -399,12 +399,12 @@ TensorPipeAgent::TensorPipeAgent(
       reverseDeviceMaps_(std::move(reverseDeviceMaps)),
       devices_(std::move(devices)),
       threadPool_(opts_.numWorkerThreads),
-      context_(std::make_shared<tensorpipe::Context>(
-          tensorpipe::ContextOptions().name(workerInfo_.name_))),
+      context_(std::make_shared<tensorpipe_npu::Context>(
+          tensorpipe_npu::ContextOptions().name(workerInfo_.name_))),
       rankToNameStore_("names", store),
       nameToAddressStore_("addrs", store),
       shutdownStore_("shutdown", store) {
-  tensorpipe::setDeviceId(c10_npu::NpuSysCtrl::GetInstance().InitializedDeviceID());
+  tensorpipe_npu::setDeviceId(c10_npu::NpuSysCtrl::GetInstance().InitializedDeviceID());
   if (isStaticGroup_) {
     worldSize_ = worldSize.value();
   }
@@ -508,17 +508,17 @@ void TensorPipeAgent::startImpl() {
   timeoutThread_ = std::thread(&TensorPipeAgent::pollTimeoutRpcs, this);
 
   listener_->accept([this](
-                        const tensorpipe::Error& error,
-                        std::shared_ptr<tensorpipe::Pipe> pipe) {
+                        const tensorpipe_npu::Error& error,
+                        std::shared_ptr<tensorpipe_npu::Pipe> pipe) {
     onListenerAccepted(error, pipe);
   });
 }
 
 void TensorPipeAgent::onListenerAccepted(
-    const tensorpipe::Error& error,
-    std::shared_ptr<tensorpipe::Pipe>& pipe) {
+    const tensorpipe_npu::Error& error,
+    std::shared_ptr<tensorpipe_npu::Pipe>& pipe) {
   if (error) {
-    if (error.isOfType<tensorpipe::ListenerClosedError>() &&
+    if (error.isOfType<tensorpipe_npu::ListenerClosedError>() &&
         !rpcAgentRunning_.load()) {
       // This is expected.
     } else {
@@ -531,8 +531,8 @@ void TensorPipeAgent::onListenerAccepted(
 
   // Accept the next connection request
   listener_->accept([this](
-                        const tensorpipe::Error& error,
-                        std::shared_ptr<tensorpipe::Pipe> pipe) {
+                        const tensorpipe_npu::Error& error,
+                        std::shared_ptr<tensorpipe_npu::Pipe> pipe) {
     onListenerAccepted(error, pipe);
   });
 
@@ -544,14 +544,14 @@ void TensorPipeAgent::onListenerAccepted(
 }
 
 void TensorPipeAgent::pipeRead(
-    const std::shared_ptr<tensorpipe::Pipe>& pipe,
+    const std::shared_ptr<tensorpipe_npu::Pipe>& pipe,
     std::function<void(
-        const tensorpipe::Error&,
+        const tensorpipe_npu::Error&,
         c10::intrusive_ptr<Message>,
         std::vector<c10::Stream>)> fn) noexcept {
   pipe->readDescriptor([this, fn{std::move(fn)}, pipe](
-                           const tensorpipe::Error& error,
-                           tensorpipe::Descriptor tpDescriptor) mutable {
+                           const tensorpipe_npu::Error& error,
+                           tensorpipe_npu::Descriptor tpDescriptor) mutable {
     if (error) {
       fn(error, c10::intrusive_ptr<Message>(), {});
       return;
@@ -562,7 +562,7 @@ void TensorPipeAgent::pipeRead(
       GroupMembershipLockGuard guard(groupMembershipMutex_, isStaticGroup_);
       streams = getStreamsFromPoolForDevices(devices_);
     }
-    tensorpipe::Allocation tpAllocation;
+    tensorpipe_npu::Allocation tpAllocation;
     TensorpipeReadBuffers tpBuffers;
     std::tie(tpAllocation, tpBuffers) =
         tensorpipeAllocate(tpDescriptor, streams);
@@ -573,7 +573,7 @@ void TensorPipeAgent::pipeRead(
          tpBuffers{
              std::make_shared<TensorpipeReadBuffers>(std::move(tpBuffers))},
          fn{std::move(fn)},
-         streams{std::move(streams)}](const tensorpipe::Error& error) mutable {
+         streams{std::move(streams)}](const tensorpipe_npu::Error& error) mutable {
           if (error) {
             fn(error, c10::intrusive_ptr<Message>(), {});
             return;
@@ -590,12 +590,12 @@ void TensorPipeAgent::pipeRead(
 }
 
 void TensorPipeAgent::pipeWrite(
-    const std::shared_ptr<tensorpipe::Pipe>& pipe,
+    const std::shared_ptr<tensorpipe_npu::Pipe>& pipe,
     c10::intrusive_ptr<Message> rpcMessage,
     std::vector<c10::Device>&& devices,
     std::vector<c10::Stream> streams,
-    std::function<void(const tensorpipe::Error&)> fn) noexcept {
-  tensorpipe::Message tpMessage;
+    std::function<void(const tensorpipe_npu::Error&)> fn) noexcept {
+  tensorpipe_npu::Message tpMessage;
   TensorpipeWriteBuffers tpBuffers;
 
   std::tie(tpMessage, tpBuffers) =
@@ -606,13 +606,13 @@ void TensorPipeAgent::pipeWrite(
       [tpBuffers{
            std::make_shared<TensorpipeWriteBuffers>(std::move(tpBuffers))},
        fn{std::move(fn)},
-       streams{std::move(streams)}](const tensorpipe::Error& error) {
+       streams{std::move(streams)}](const tensorpipe_npu::Error& error) {
         fn(error);
       });
 }
 
 void TensorPipeAgent::sendCompletedResponseMessage(
-    std::shared_ptr<tensorpipe::Pipe>& pipe,
+    std::shared_ptr<tensorpipe_npu::Pipe>& pipe,
     JitFuture& futureResponseMessage,
     uint64_t messageId,
     std::vector<c10::Stream> streams) {
@@ -669,7 +669,7 @@ void TensorPipeAgent::sendCompletedResponseMessage(
         std::move(responseMessage),
         std::move(devices),
         std::move(streams),
-        [this, pipe, messageId](const tensorpipe::Error& error) {
+        [this, pipe, messageId](const tensorpipe_npu::Error& error) {
           if (error) {
             LOG(WARNING)
                 << "RPC agent for " << workerInfo_.name_
@@ -690,7 +690,7 @@ void TensorPipeAgent::sendCompletedResponseMessage(
             futureResponseMessage.tryRetrieveErrorMessage(), messageId),
         /* devices */ {},
         std::move(streams),
-        [this, pipe, messageId](const tensorpipe::Error& error) {
+        [this, pipe, messageId](const tensorpipe_npu::Error& error) {
           if (error) {
             LOG(WARNING)
                 << "RPC agent for " << workerInfo_.name_
@@ -707,11 +707,11 @@ void TensorPipeAgent::sendCompletedResponseMessage(
   }
 }
 
-void TensorPipeAgent::respond(std::shared_ptr<tensorpipe::Pipe>& pipe) {
+void TensorPipeAgent::respond(std::shared_ptr<tensorpipe_npu::Pipe>& pipe) {
   pipeRead(
       pipe,
       [this, pipe](
-          const tensorpipe::Error& error,
+          const tensorpipe_npu::Error& error,
           c10::intrusive_ptr<Message> requestMessage,
           std::vector<c10::Stream> streams) mutable {
         if (error) {
@@ -827,7 +827,7 @@ c10::intrusive_ptr<JitFuture> TensorPipeAgent::send(
           std::piecewise_construct,
           std::forward_as_tuple(toWorkerInfo.id_),
           std::forward_as_tuple(context_->connect(
-              url, tensorpipe::PipeOptions().remoteName(toWorkerInfo.name_))));
+              url, tensorpipe_npu::PipeOptions().remoteName(toWorkerInfo.name_))));
     }
   }
   ClientPipe& clientPipe = it->second;
@@ -911,9 +911,9 @@ c10::intrusive_ptr<JitFuture> TensorPipeAgent::send(
       std::move(requestMessage),
       std::move(devices),
       std::move(streams),
-      [this, &clientPipe, messageId](const tensorpipe::Error& error) mutable {
+      [this, &clientPipe, messageId](const tensorpipe_npu::Error& error) mutable {
         if (error) {
-          if (error.isOfType<tensorpipe::PipeClosedError>() &&
+          if (error.isOfType<tensorpipe_npu::PipeClosedError>() &&
               !rpcAgentRunning_.load()) {
             // This is expected.
           } else {
@@ -933,11 +933,11 @@ c10::intrusive_ptr<JitFuture> TensorPipeAgent::send(
         pipeRead(
             clientPipe.pipe_,
             [this, &clientPipe](
-                const tensorpipe::Error& error,
+                const tensorpipe_npu::Error& error,
                 c10::intrusive_ptr<Message> responseMessage,
                 std::vector<c10::Stream> streams) {
               if (error) {
-                if (error.isOfType<tensorpipe::PipeClosedError>() &&
+                if (error.isOfType<tensorpipe_npu::PipeClosedError>() &&
                     !rpcAgentRunning_.load()) {
                   // This is expected.
                 } else {
@@ -998,7 +998,7 @@ c10::intrusive_ptr<JitFuture> TensorPipeAgent::send(
 
 void TensorPipeAgent::handleClientError(
     ClientPipe& clientPipe,
-    const tensorpipe::Error& error) {
+    const tensorpipe_npu::Error& error) {
   // When an error occurs on a pipe all pending operations will be aborted and
   // all callbacks invoked with error, hence we immediately flush all future
   // messages belonging to this pipe.

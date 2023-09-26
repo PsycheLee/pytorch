@@ -14,7 +14,7 @@
 // Forward-declare the TensorPipe classes we need, to avoid including its
 // headers in PyTorch's ones and thus have it become a public dependency.
 
-namespace tensorpipe {
+namespace tensorpipe_npu {
 
 class Context;
 class Error;
@@ -30,7 +30,7 @@ namespace channel {
 class Context;
 } // namespace channel
 
-} // namespace tensorpipe
+} // namespace tensorpipe_npu
 
 namespace torch_npu {
 namespace distributed {
@@ -86,7 +86,7 @@ using steady_clock_time_point =
     std::chrono::time_point<std::chrono::steady_clock>;
 
 struct  TransportRegistration {
-  std::shared_ptr<tensorpipe::transport::Context> transport;
+  std::shared_ptr<tensorpipe_npu::transport::Context> transport;
   int64_t priority;
   std::string address;
 };
@@ -94,7 +94,7 @@ struct  TransportRegistration {
 C10_DECLARE_REGISTRY(TensorPipeTransportRegistry, TransportRegistration);
 
 struct  ChannelRegistration {
-  std::shared_ptr<tensorpipe::channel::Context> channel;
+  std::shared_ptr<tensorpipe_npu::channel::Context> channel;
   int64_t priority;
 };
 
@@ -193,11 +193,11 @@ class  TensorPipeAgent : public RpcAgent {
   // messages by server, and write request messages by client. This
   // is a protected method since it is overwritten by FaultyTensorPipeAgent
   virtual void pipeWrite(
-      const std::shared_ptr<tensorpipe::Pipe>&,
+      const std::shared_ptr<tensorpipe_npu::Pipe>&,
       c10::intrusive_ptr<Message> message,
       std::vector<c10::Device>&& devices,
       std::vector<c10::Stream> streams,
-      std::function<void(const tensorpipe::Error&)>) noexcept;
+      std::function<void(const tensorpipe_npu::Error&)>) noexcept;
 
  private:
   // Removes the given messageId with the given expirationTime from the
@@ -218,22 +218,22 @@ class  TensorPipeAgent : public RpcAgent {
   // TensorPipe read function that could be used to read response messages
   // by client, and read request messages by server.
   void pipeRead(
-      const std::shared_ptr<tensorpipe::Pipe>&,
+      const std::shared_ptr<tensorpipe_npu::Pipe>&,
       std::function<void(
-          const tensorpipe::Error&,
+          const tensorpipe_npu::Error&,
           c10::intrusive_ptr<Message>,
           std::vector<c10::Stream>)>) noexcept;
 
   // Callback of listener accept()
   void onListenerAccepted(
-      const tensorpipe::Error& error,
-      std::shared_ptr<tensorpipe::Pipe>& pipe);
+      const tensorpipe_npu::Error& error,
+      std::shared_ptr<tensorpipe_npu::Pipe>& pipe);
 
   // Respond to a call from a peer
-  void respond(std::shared_ptr<tensorpipe::Pipe>& pipe);
+  void respond(std::shared_ptr<tensorpipe_npu::Pipe>& pipe);
 
   void sendCompletedResponseMessage(
-      std::shared_ptr<tensorpipe::Pipe>& pipe,
+      std::shared_ptr<tensorpipe_npu::Pipe>& pipe,
       JitFuture& futureResponseMessage,
       uint64_t messageId,
       std::vector<c10::Stream> stream);
@@ -275,9 +275,9 @@ class  TensorPipeAgent : public RpcAgent {
   // TODO: To achieve better performance we can have a pipe pool per
   // client that can be configured using RpcBackendOptions.
   struct ClientPipe {
-    explicit ClientPipe(std::shared_ptr<tensorpipe::Pipe> pipe)
+    explicit ClientPipe(std::shared_ptr<tensorpipe_npu::Pipe> pipe)
         : pipe_(std::move(pipe)) {}
-    std::shared_ptr<tensorpipe::Pipe> pipe_;
+    std::shared_ptr<tensorpipe_npu::Pipe> pipe_;
     mutable std::mutex mutex_;
     bool inError_{false};
     // Map from Message Request ID's to corresponding futures.
@@ -296,8 +296,8 @@ class  TensorPipeAgent : public RpcAgent {
   std::vector<c10::Device> devices_;
 
   c10::ThreadPool threadPool_;
-  std::shared_ptr<tensorpipe::Context> context_;
-  std::shared_ptr<tensorpipe::Listener> listener_;
+  std::shared_ptr<tensorpipe_npu::Context> context_;
+  std::shared_ptr<tensorpipe_npu::Listener> listener_;
 
   mutable std::mutex connectedPipesMutex_;
   std::unordered_map<worker_id_t, ClientPipe> connectedPipes_;
@@ -360,7 +360,7 @@ class  TensorPipeAgent : public RpcAgent {
   // Handle error on an outgoing pipe
   void handleClientError(
       ClientPipe& clientPipe,
-      const tensorpipe::Error& error);
+      const tensorpipe_npu::Error& error);
 
   // This is a generic struct for capturing Time-Series Metrics. It keeps a
   // running sum and count of data points (observations), and can return an

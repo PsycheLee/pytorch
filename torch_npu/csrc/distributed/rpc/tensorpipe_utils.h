@@ -2,11 +2,11 @@
 
 #include <torch/csrc/distributed/rpc/utils.h>
 
-namespace tensorpipe {
+namespace tensorpipe_npu {
 class Message;
 class Allocation;
 class Descriptor;
-} // namespace tensorpipe
+} // namespace tensorpipe_npu
 
 namespace torch_npu {
 namespace distributed {
@@ -24,23 +24,23 @@ using torch::distributed::rpc::cloneSparseTensors;
 
 class TensorpipeDeviceTypeConverter {
  public:
-  // Ideally we'd want this to also return a tensorpipe::Message::Tensor object
+  // Ideally we'd want this to also return a tensorpipe_npu::Message::Tensor object
   // but we cannot forward-declare that class (because it's nested), and we
   // cannot include the TensorPipe headers because it's a private dependency.
   // Thus we bend over backwards and entrust this method with appending that
-  // object to the `tensors` field of the tensorpipe::Message object we pass.
+  // object to the `tensors` field of the tensorpipe_npu::Message object we pass.
   virtual c10::optional<std::vector<char>> prepareTensorForSending(
       const c10::Storage& storage,
       const std::vector<c10::Stream>& streams,
-      tensorpipe::Message& message) const = 0;
+      tensorpipe_npu::Message& message) const = 0;
 
-  // Same as above: this method cannot return a tensorpipe::Allocation::Tensor,
-  // thus it appends it to the `tensors` field of the tensorpipe::Allocation.
+  // Same as above: this method cannot return a tensorpipe_npu::Allocation::Tensor,
+  // thus it appends it to the `tensors` field of the tensorpipe_npu::Allocation.
   virtual at::DataPtr allocateTensorForReceiving(
       int deviceIndex,
       size_t length,
       const std::vector<c10::Stream>& streams,
-      tensorpipe::Allocation& allocation) const = 0;
+      tensorpipe_npu::Allocation& allocation) const = 0;
 
   virtual ~TensorpipeDeviceTypeConverter() = default;
 };
@@ -96,7 +96,7 @@ struct TensorpipeReadBuffers {
 
 // Convert an RPC message into a TensorPipe message, plus a holder to all the
 // data that must be kept alive while the write is performed asynchronously.
- std::tuple<tensorpipe::Message, TensorpipeWriteBuffers> tensorpipeSerialize(
+ std::tuple<tensorpipe_npu::Message, TensorpipeWriteBuffers> tensorpipeSerialize(
     c10::intrusive_ptr<Message> rpcMessage,
     std::vector<c10::Device> devices,
     const std::vector<c10::Stream>& streams);
@@ -104,16 +104,16 @@ struct TensorpipeReadBuffers {
 // Allocate the buffers that will hold the incoming data. They will be managed
 // by the returned holder, which must be kept alive until the asynchronous read
 // has finished. Pointers to these buffers will be stored in the returned
-// tensorpipe::Allocation struct.
- std::pair<tensorpipe::Allocation, TensorpipeReadBuffers> tensorpipeAllocate(
-    const tensorpipe::Descriptor& tpDescriptor,
+// tensorpipe_npu::Allocation struct.
+ std::pair<tensorpipe_npu::Allocation, TensorpipeReadBuffers> tensorpipeAllocate(
+    const tensorpipe_npu::Descriptor& tpDescriptor,
     const std::vector<c10::Stream>& streams);
 
 // Convert a TensorPipe message back into an RPC message. This requires the data
 // to be available and can thus only be performed once the asynchronous read has
 // completed. The holder can be destroyed once this function returns.
  c10::intrusive_ptr<Message> tensorpipeDeserialize(
-    tensorpipe::Descriptor&& tpDescriptor,
+    tensorpipe_npu::Descriptor&& tpDescriptor,
     TensorpipeReadBuffers&& holder);
 
 } // namespace rpc

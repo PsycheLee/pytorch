@@ -18,8 +18,8 @@ namespace {
 
 // Register Channel
 std::unique_ptr<ChannelRegistration> makeNpuBasicChannel() {
-  auto context = tensorpipe::channel::npu_basic::create(
-      tensorpipe::channel::basic::create());
+  auto context = tensorpipe_npu::channel::npu_basic::create(
+      tensorpipe_npu::channel::basic::create());
   return std::make_unique<ChannelRegistration>(
       ChannelRegistration{std::move(context), kNpuBasicChannelPriority});
 }
@@ -35,18 +35,18 @@ class TensorpipeNpuConverter : public TensorpipeDeviceTypeConverter {
   c10::optional<std::vector<char>> prepareTensorForSending(
       const c10::Storage& storage,
       const std::vector<c10::Stream>& streams,
-      tensorpipe::Message& message) const override {
+      tensorpipe_npu::Message& message) const override {
     auto stream =
         c10_npu::NPUStream(getStreamForDevice(streams, storage.device()));
     // record tensor data ptrs on TensorPipe streams, so that the tensors
     // won't be destructed before TensorPipe finishing sending them.
     c10_npu::NPUCachingAllocator::recordStream(storage.data_ptr(), stream);
 
-    tensorpipe::NPUBuffer buffer;
+    tensorpipe_npu::NPUBuffer buffer;
     buffer.ptr = static_cast<char*>(storage.mutable_data());
     buffer.stream = stream.stream();
 
-    tensorpipe::Message::Tensor tensor;
+    tensorpipe_npu::Message::Tensor tensor;
     tensor.buffer = buffer;
     tensor.length = storage.nbytes();
 
@@ -59,7 +59,7 @@ class TensorpipeNpuConverter : public TensorpipeDeviceTypeConverter {
       int deviceIndex,
       size_t length,
       const std::vector<c10::Stream>& streams,
-      tensorpipe::Allocation& allocation) const override {
+      tensorpipe_npu::Allocation& allocation) const override {
 
     c10::Device device(c10::DeviceType::PrivateUse1, deviceIndex);
     c10_npu::NPUStream stream(getStreamForDevice(streams, device));
@@ -69,11 +69,11 @@ class TensorpipeNpuConverter : public TensorpipeDeviceTypeConverter {
     at::DataPtr dataPtr =
         c10_npu::NPUCachingAllocator::get()->allocate(length);
 
-    tensorpipe::NPUBuffer buffer;
+    tensorpipe_npu::NPUBuffer buffer;
     buffer.ptr = dataPtr.get();
     buffer.stream = stream.stream();
 
-    tensorpipe::Allocation::Tensor tensor;
+    tensorpipe_npu::Allocation::Tensor tensor;
     tensor.buffer = buffer;
 
     allocation.tensors.push_back(tensor);
