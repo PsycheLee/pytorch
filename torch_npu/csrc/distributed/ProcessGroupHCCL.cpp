@@ -563,7 +563,6 @@ void ProcessGroupHCCL::abortTimedOutCollectives(std::unordered_set<std::string>&
       LOG(ERROR) << exceptionMsg;
       std::exception_ptr exception_ptr =
           std::make_exception_ptr(std::runtime_error(exceptionMsg));
-      work.setException(exception_ptr);
       for (const auto& hcclComm : work.hcclComms_) {
         hcclComm->destropyHcclComm();
         abortedCommIds.emplace(buildHcclUniqueIdStr(hcclComm->getHcclId()));
