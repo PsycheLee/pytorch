@@ -47,6 +47,7 @@
 #endif
 
 namespace {
+const uint32_t kMaxOpExecuteTimeOut = 547U;
 const size_t kMaxPathLen = 4096U;
 std::string GetCurDirPath() {
   char buff[kMaxPathLen] = {'\0'};
@@ -55,7 +56,13 @@ std::string GetCurDirPath() {
 }
 
 void MakeCompileCacheDirAndSetOption() {
-  auto compile_cache_dir = GetCurDirPath() + "/cache";
+  char* compile_cache_mode_val = std::getenv("ACL_OP_COMPILER_CACHE_MODE");
+  char* compile_cache_dir_val = std::getenv("ACL_OP_COMPILER_CACHE_DIR");
+
+  std::string compile_cache_mode = (compile_cache_mode_val == nullptr) ? std::string("enable")
+                                                                       : std::string(compile_cache_mode_val);
+  std::string compile_cache_dir = (compile_cache_dir_val == nullptr) ? GetCurDirPath() + "/cache"
+                                                                     : std::string(compile_cache_dir_val);
   // mode : 750
   auto ret = Mkdir(compile_cache_dir.c_str(), S_IRWXU | S_IRGRP | S_IXGRP);
   if (ret == -1) {
@@ -64,7 +71,10 @@ void MakeCompileCacheDirAndSetOption() {
       return;
     }
   }
-  c10_npu::option::register_options::OptionRegister::GetInstance()->Set("ACL_OP_COMPILER_CACHE_MODE", "enable");
+  if (compile_cache_mode != "enable" && compile_cache_mode != "disable" && compile_cache_mode != "force") {
+    compile_cache_mode = std::string("enable");
+  }
+  c10_npu::option::register_options::OptionRegister::GetInstance()->Set("ACL_OP_COMPILER_CACHE_MODE", compile_cache_mode);
   c10_npu::option::register_options::OptionRegister::GetInstance()->Set("ACL_OP_COMPILER_CACHE_DIR", compile_cache_dir);
 }
 
@@ -106,7 +116,7 @@ void SetHF32DefaultValue() {
 
 namespace c10_npu {
 
-NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
+NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0), is_soc_match(true) {}
 
 // Get NpuSysCtrl singleton instance
  NpuSysCtrl& NpuSysCtrl::GetInstance() {
@@ -117,6 +127,9 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
 // GE Environment Initialize, return Status: SUCCESS, FAILED
  NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id) {
     if (init_flag_) {
+        if (!is_soc_match) {
+          AT_ERROR("Unsupported soc version: ", soc_name_);
+        }
         return INIT_SUCC;
     }
     NPU_CHECK_ERROR(aclInit(nullptr));
@@ -136,9 +149,6 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
     }else{
         NPU_LOGE("Npu device %d has been set before global init.", device_id_);
     }
-
-    init_flag_ = true;
-    NPU_LOGD("Npu sys ctrl initialize successfully.");
 
     if (c10_npu::option::OptionsManager::CheckAclDumpDateEnable()) {
       const char *aclConfigPath = "acl.json";
@@ -181,7 +191,11 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
   }
 
   // set global soc name
-  c10_npu::SetSocVersion(soc_name);
+  if (!c10_npu::SetSocVersion(soc_name)) {
+    is_soc_match = false;
+    soc_name_ = soc_name;
+    AT_ERROR("Unsupported soc version: ", soc_name_);
+  }
 
   if (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1) {
     if (c10_npu::IsSupportInfNan()) {
@@ -210,6 +224,11 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
 
   SetHF32DefaultValue();
 
+  NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0));
+  NPU_CHECK_SUPPORTED_OR_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOut(kMaxOpExecuteTimeOut));
+
+  init_flag_ = true;
+  NPU_LOGD("Npu sys ctrl initialize successfully.");
   return INIT_SUCC;
 }
 

@@ -24,7 +24,9 @@ import subprocess
 import sys
 import traceback
 import platform
+import time
 from pathlib import Path
+from typing import Union
 
 import distutils.ccompiler
 import distutils.command.clean
@@ -38,8 +40,59 @@ from setuptools.command.build_clib import build_clib
 from setuptools.command.egg_info import egg_info
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-VERSION = '1.11.0.post1'
+THIRD_PARTY_PATH = os.path.join(BASE_DIR, "third_party")
+VERSION = '1.11.0.post4'
+UNKNOWN = "Unknown"
 
+def get_submodule_folders():
+    git_modules_path = os.path.join(BASE_DIR, ".gitmodules")
+    default_modules_path = [
+        os.path.join(THIRD_PARTY_PATH, name)
+        for name in [
+            "op-plugin",
+        ]
+    ]
+    if not os.path.exists(git_modules_path):
+        return default_modules_path
+    with open(git_modules_path) as f:
+        return [
+            os.path.join(BASE_DIR, line.split("=", 1)[1].strip())
+            for line in f.readlines()
+            if line.strip().startswith("path")
+        ]
+
+def check_submodules():
+    def not_exists_or_empty(folder):
+        return not os.path.exists(folder) or (
+            os.path.isdir(folder) and len(os.listdir(folder)) == 0
+        )
+
+    folders = get_submodule_folders()
+    # If none of the submodule folders exists, try to initialize them
+    if all(not_exists_or_empty(folder) for folder in folders):
+        try:
+            print(" --- Trying to initialize submodules")
+            start = time.time()
+            subprocess.check_call(["git", "submodule", "init"], cwd=BASE_DIR)  # Compliant
+            subprocess.check_call(["git", "submodule", "update"], cwd=BASE_DIR)  # Compliant
+            end = time.time()
+            print(f" --- Submodule initialization took {end - start:.2f} sec")
+        except Exception:
+            print(" --- Submodule initalization failed")
+            print("Please run:\n\tgit submodule init && git submodule update")
+            sys.exit(1)
+
+check_submodules()
+
+def get_sha(pytorch_root: Union[str, Path]) -> str:
+    try:
+        return (
+            subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=pytorch_root)
+            .decode("ascii")
+            .strip()
+        )
+    except Exception:
+        return UNKNOWN
 
 def generate_torch_npu_version():
     torch_npu_root = Path(__file__).parent
@@ -48,6 +101,10 @@ def generate_torch_npu_version():
         version_path.unlink()
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL
     modes = stat.S_IWUSR | stat.S_IRUSR
+    if os.getenv("BUILD_WITHOUT_SHA") is None:
+        global VERSION
+        sha = get_sha(torch_npu_root)
+        VERSION += "+git" + sha[:7]
     with os.fdopen(os.open(version_path, flags, modes), 'w') as f: 
         f.write("__version__ = '{version}'\n".format(version=VERSION))
 
@@ -120,7 +177,8 @@ def get_pytorch_dir():
 
 
 def generate_bindings_code(base_dir, verbose):
-    generate_code_cmd = ["bash", os.path.join(base_dir, 'generate_code.sh'), verbose]
+    python_execute = sys.executable
+    generate_code_cmd = ["bash", os.path.join(base_dir, 'generate_code.sh'), verbose, python_execute, VERSION]
     if subprocess.call(generate_code_cmd) != 0:
         print(
             'Failed to generate ATEN bindings: {}'.format(generate_code_cmd),
@@ -135,6 +193,12 @@ def build_stub(base_dir):
             'Failed to build stub: {}'.format(build_stub_cmd),
             file=sys.stderr)
         sys.exit(1)
+
+
+def check_opplugin_valid(base_dir):
+    # build with submodule of op_plugin, if path of op-plugin is valid
+    op_plugin_path = os.path.join(base_dir, 'third_party/op-plugin/op_plugin')
+    return os.path.exists(op_plugin_path)
 
 
 def CppExtension(name, sources, *args, **kwargs):
@@ -228,6 +292,9 @@ class CPPLibBuild(build_clib, object):
             '-DPYTHON_INCLUDE_DIR=' + get_paths()['include'],
             '-DTORCH_VERSION=' + VERSION,
             '-DPYTORCH_INSTALL_DIR=' + get_pytorch_dir()]
+
+        if check_opplugin_valid(BASE_DIR):
+            cmake_args.append('-DBUILD_OPPLUGIN=ON')
 
         build_args = ['-j', str(multiprocessing.cpu_count())]
 

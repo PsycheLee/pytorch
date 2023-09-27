@@ -98,6 +98,16 @@ c10::SmallVector<int64_t, SIZE> addr_npu_output_size(
     c10::Scalar beta,
     c10::Scalar alpha);
 
+c10::SmallVector<int64_t, SIZE> avg_pool2d_backward_npu_output_size(
+    const at::Tensor &grad_output,
+    const at::Tensor &self,
+    c10::IntArrayRef kernel_size,
+    c10::IntArrayRef stride,
+    c10::IntArrayRef padding,
+    bool ceil_mode,
+    bool count_include_pad,
+    c10::optional<int64_t> divisor_overrid);
+
 c10::SmallVector<int64_t, SIZE> avg_pool2d_npu_output_size(
     const at::Tensor& self,
     c10::IntArrayRef kernel_size,
@@ -431,6 +441,10 @@ c10::SmallVector<int64_t, SIZE> upsample_linear1d_npu_output_size(
     bool align_corners,
     c10::optional<double> scales);
 
+c10::SmallVector<int64_t, SIZE> upsample_trilinear3d_npu_output_size(
+    const at::Tensor& input,
+    at::IntArrayRef output_size);
+
 c10::SmallVector<int64_t, SIZE> var_npu_output_size(
     const at::Tensor& self,
     c10::IntArrayRef dim,
@@ -466,6 +480,8 @@ c10::SmallVector<int64_t, SIZE> clamp_npu_output_size(
     const c10::optional<at::Tensor>& min,
     const c10::optional<at::Tensor>& max);
 
+c10::SmallVector<int64_t, SIZE> prelu_backward_npu_grad_weight_output_size(const at::Tensor& weight);
+
 c10::SmallVector<int64_t, SIZE> smooth_l1_loss_backward_npu_output_size(
     const at::Tensor &self,
     const at::Tensor &target,
@@ -479,6 +495,9 @@ c10::SmallVector<int64_t, SIZE> ger_output_size(
     const at::Tensor& self,
     const at::Tensor& vec2);
 
+c10::SmallVector<int64_t, SIZE> max_pool3d_output_size(
+    const at::Tensor& self,
+    at::IntArrayRef output_size);
 } // namespace native
 } // namespace at_npu
 

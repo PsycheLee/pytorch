@@ -179,6 +179,24 @@ namespace native {
           self.sizes(), {vec1.size(0), vec2.size(0)});
     }
 
+    c10::SmallVector<int64_t, SIZE> avg_pool2d_backward_npu_output_size(
+        const at::Tensor &grad_output,
+        const at::Tensor &self,
+        c10::IntArrayRef kernel_size,
+        c10::IntArrayRef stride,
+        c10::IntArrayRef padding,
+        bool ceil_mode,
+        bool count_include_pad,
+        c10::optional<int64_t> divisor_override) {
+      c10::SmallVector<int64_t, SIZE> output_size;
+      if (self.dim() == 3) {
+        output_size = {self.size(0), self.size(1), self.size(2)};
+      } else {
+        output_size = {self.size(0), self.size(1), self.size(2), self.size(3)};
+      }
+      return output_size;
+    }
+
     c10::SmallVector<int64_t, SIZE> avg_pool2d_npu_output_size(
         const at::Tensor &self,
         c10::IntArrayRef kernel_size,
@@ -730,25 +748,6 @@ namespace native {
           c10::SmallVector<int64_t, SIZE>>(boxesSize, idxSize, maskSize);
     };
 
-    c10::SmallVector<int64_t, SIZE> nonzero_npu_output_size(const at::Tensor &self) {
-      int64_t dim = self.dim();
-      at::Tensor boolSelf = NPUNativeFunctions::npu_dtype_cast(self, at::ScalarType::Bool);
-      at::Tensor intSelf = NPUNativeFunctions::npu_dtype_cast(boolSelf, at::ScalarType::Int);
-
-      at::Tensor coutNonzeroSelf = intSelf;
-      if (self.numel() > 10000000) {
-        // Ensure outputsize correctly in large shape case
-        coutNonzeroSelf = at::sum(intSelf, at::ScalarType::Long);
-      }
-      else {
-        coutNonzeroSelf = at::sum(intSelf, at::ScalarType::Int);
-      }
-
-      int64_t nonzeroNum = coutNonzeroSelf.item().toInt();
-      c10::SmallVector<int64_t, SIZE> outputSize = {nonzeroNum, dim};
-      return outputSize;
-    }
-
     c10::SmallVector<int64_t, SIZE> nonzero_npu_max_output_size(const at::Tensor& self) {
       int64_t selfNumEl = self.numel();
       int64_t selfDim = self.dim();
@@ -1161,6 +1160,26 @@ namespace native {
       return outputSize;
     }
 
+    c10::SmallVector<int64_t, SIZE> upsample_trilinear3d_npu_output_size(
+        const at::Tensor& input,
+        at::IntArrayRef output_size) {
+      TORCH_CHECK(
+          output_size.size() == 3,
+          "It is expected output_size equals to 3, but got size ",
+          output_size.size());
+
+      int64_t output_depth = output_size[0];
+      int64_t output_height = output_size[1];
+      int64_t output_width = output_size[2];
+
+      int64_t nbatch = input.size(0);
+      int64_t channels = input.size(1);
+
+      c10::SmallVector<int64_t, SIZE> outputSize = 
+          {nbatch, channels, output_depth, output_height, output_width};
+      return outputSize;
+    }
+
     c10::SmallVector<int64_t, SIZE> var_npu_output_size(
         const at::Tensor &self,
         c10::IntArrayRef dim,
@@ -1338,6 +1357,16 @@ namespace native {
       return broadcast_ops_npu_output_size(mid_shape, grad_output.sizes());
     }
 
+    c10::SmallVector<int64_t, SIZE> prelu_backward_npu_grad_weight_output_size(const at::Tensor& weight) {
+      int64_t weight_num = weight.numel();
+      if (weight_num == 1) {
+        return array_to_small_vector(weight.sizes());
+      }
+
+      c10::SmallVector<int64_t, SIZE> output_size = {weight_num};
+      return output_size;
+  }
+
     c10::SmallVector<int64_t, SIZE> max_pool2d_out_size(
         const at::Tensor &self,
         at::IntArrayRef output_size) {
@@ -1356,6 +1385,18 @@ namespace native {
       int64_t outputsize_1 = vec2.size(0);
       c10::SmallVector<int64_t, SIZE> output_size = {outputsize_0, outputsize_1};
       return output_size;
+  }
+
+  c10::SmallVector<int64_t, SIZE> max_pool3d_output_size(
+      const at::Tensor& self,
+      at::IntArrayRef output_size) {
+    c10::SmallVector<int64_t, SIZE> shape = {};
+    if (self.dim() == 4) {
+      shape = {self.size(0), output_size[0], output_size[1], output_size[2]};
+    } else if (self.dim() == 5) {
+      shape = {self.size(0), self.size(1), output_size[0], output_size[1], output_size[2]};
+    }
+    return shape;
   }
 
 } // namespace native

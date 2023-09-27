@@ -19,6 +19,12 @@ typedef enum aclrtEventRecordedStatus {
     ACL_EVENT_RECORDED_STATUS_COMPLETE = 1,
 } aclrtEventRecordedStatus;
 
+typedef enum aclrtStreamStatus {
+    ACL_STREAM_STATUS_COMPLETE  = 0,
+    ACL_STREAM_STATUS_NOT_READY = 1,
+    ACL_STREAM_STATUS_RESERVED  = 0xFFFF,
+} aclrtStreamStatus;
+
 /**
   aclprofStepInfo is provide by acl, it used to be store dispatch op info.
  */
@@ -64,6 +70,11 @@ aclError AclrtSetStreamFailureMode(aclrtStream stream, uint64_t mode);
  * This API is used to set op wait timeout
  */
 aclError AclrtSetOpWaitTimeout(uint32_t timeout);
+
+/**
+ * This API is used to set op execute timeout
+ */
+aclError AclrtSetOpExecuteTimeOut(uint32_t timeout);
 
 /**
  * @ingroup AscendCL
@@ -117,6 +128,10 @@ aclError AclrtDestroyStreamForce(aclrtStream stream);
 aclError AclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *utilizationInfo);
 
 aclError AclrtMallocAlign32(void **devPtr, size_t size, aclrtMemMallocPolicy policy);
+
+aclError AclrtStreamQuery(aclrtStream stream, aclrtStreamStatus *status);
+
+aclError AclrtQueryDeviceStatus(int32_t deviceId, aclrtDeviceStatus *deviceStatus);
 
 bool can_device_access_peer(c10::DeviceIndex device_id, c10::DeviceIndex peer_device_id);
 

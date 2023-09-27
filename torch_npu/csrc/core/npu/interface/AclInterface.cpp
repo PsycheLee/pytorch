@@ -15,7 +15,7 @@ namespace acl {
 #define LOAD_FUNCTION(funcName) \
   REGISTER_FUNCTION(libascendcl, funcName)
 #undef GET_FUNC
-#define GET_FUNC(funcName)              \
+#define GET_FUNC(funcName)             \
   GET_FUNCTION(libascendcl, funcName)
 
 REGISTER_LIBRARY(libascendcl)
@@ -36,6 +36,7 @@ LOAD_FUNCTION(aclrtGetSocName)
 LOAD_FUNCTION(aclrtCreateStream)
 LOAD_FUNCTION(aclrtSetStreamFailureMode)
 LOAD_FUNCTION(aclrtSetOpWaitTimeout)
+LOAD_FUNCTION(aclrtSetOpExecuteTimeOut)
 LOAD_FUNCTION(aclrtCreateStreamWithConfig)
 LOAD_FUNCTION(aclrtSetDeviceSatMode)
 LOAD_FUNCTION(aclrtSetStreamOverflowSwitch)
@@ -46,6 +47,9 @@ LOAD_FUNCTION(aclrtGetDeviceUtilizationRate)
 LOAD_FUNCTION(aclrtMallocAlign32)
 LOAD_FUNCTION(aclrtDeviceCanAccessPeer)
 LOAD_FUNCTION(aclrtSynchronizeStream)
+LOAD_FUNCTION(aclrtStreamQuery)
+LOAD_FUNCTION(aclrtQueryDeviceStatus)
+
 
 aclprofStepInfoPtr init_stepinfo(){
   typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -159,6 +163,18 @@ aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag) {
   }
   TORCH_CHECK(func, "Failed to find function ", "aclrtCreateEventWithFlag");
   return func(event, flag);
+}
+
+aclError AclrtSetOpExecuteTimeOut(uint32_t timeout) {
+  typedef aclError (*AclrtSetOpExecuteTimeOut)(uint32_t);
+  static AclrtSetOpExecuteTimeOut func = nullptr;
+  if (func == nullptr) {
+    func = (AclrtSetOpExecuteTimeOut)GET_FUNC(aclrtSetOpExecuteTimeOut);
+  }
+  if (func == nullptr) {
+    return ACL_ERROR_RT_FEATURE_NOT_SUPPORT;
+  }
+  return func(timeout);
 }
 
 aclError AclQueryEventWaitStatus(aclrtEvent event, aclrtEventWaitStatus *waitStatus)
@@ -364,6 +380,26 @@ aclError AclrtMallocAlign32(void **devPtr, size_t size, aclrtMemMallocPolicy pol
   }
   TORCH_WARN_ONCE(func, "Failed to find function ", "aclrtMallocAlign32");
   return aclrtMalloc(devPtr, size, policy);
+}
+
+aclError AclrtStreamQuery(aclrtStream stream, aclrtStreamStatus *status) {
+  typedef aclError (*AclrtStreamQuery)(aclrtStream, aclrtStreamStatus*);
+  static AclrtStreamQuery func = nullptr;
+  if (func == nullptr) {
+    func = (AclrtStreamQuery)GET_FUNC(aclrtStreamQuery);
+  }
+  TORCH_CHECK(func, "Failed to find function aclrtStreamQuery, Please upgrade CANN version.");
+  return func(stream, status);
+}
+
+aclError AclrtQueryDeviceStatus(int32_t deviceId, aclrtDeviceStatus *deviceStatus) {
+    typedef aclError (*AclrtQueryDeviceStatus)(int32_t, aclrtDeviceStatus*);
+    static AclrtQueryDeviceStatus func = nullptr;
+    if (func == nullptr) {
+      func = (AclrtQueryDeviceStatus)GET_FUNC(aclrtQueryDeviceStatus);
+    }
+    TORCH_CHECK(func, "Failed to find function aclrtQueryDeviceStatus, Please upgrade CANN version.");
+    return func(deviceId, deviceStatus);  
 }
 
 bool can_device_access_peer(c10::DeviceIndex device_id, c10::DeviceIndex peer_device_id) {

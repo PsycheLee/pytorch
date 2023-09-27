@@ -58,6 +58,12 @@ typedef enum aclrtEventWaitStatus {
     ACL_EVENT_WAIT_STATUS_RESERVED  = 0xffff,
 } aclrtEventWaitStatus;
 
+typedef enum aclrtStreamStatus {
+    ACL_STREAM_STATUS_COMPLETE  = 0,
+    ACL_STREAM_STATUS_NOT_READY = 1,
+    ACL_STREAM_STATUS_RESERVED  = 0xFFFF,
+} aclrtStreamStatus;
+
 typedef enum aclrtCallbackBlockType {
     ACL_CALLBACK_NO_BLOCK,
     ACL_CALLBACK_BLOCK,
@@ -116,6 +122,12 @@ typedef struct aclrtUtilizationInfo {
   int32_t memoryUtilization;
   aclrtUtilizationExtendInfo *utilizationExtend;
 } aclrtUtilizationInfo;
+
+typedef enum aclrtDeviceStatus {
+    ACL_RT_DEVICE_STATUS_NORMAL = 0,
+    ACL_RT_DEVICE_STATUS_ABNORMAL,
+    ACL_RT_DEVICE_STATUS_END = 0xFFFF,
+} aclrtDeviceStatus;
 
 typedef struct tagRtGroupInfo aclrtGroupInfo;
 
@@ -348,6 +360,17 @@ ACL_FUNC_VISIBILITY aclError aclrtSetCurrentContext(aclrtContext context);
  * @see aclrtSetCurrentContext
  */
 ACL_FUNC_VISIBILITY aclError aclrtGetCurrentContext(aclrtContext *context);
+
+/**
+ * @ingroup AscendCL
+ * @brief set system param option value in current context
+ *
+ * @param opt[IN] system option
+ * @param value[IN] value of system option
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+*/
+ACL_FUNC_VISIBILITY aclError aclrtCtxSetSysParamOpt(aclSysParamOpt opt, int64_t value);
 
 /**
  * @ingroup AscendCL
@@ -972,6 +995,19 @@ ACL_FUNC_VISIBILITY aclError aclrtSynchronizeStreamWithTimeout(aclrtStream strea
 
 /**
  * @ingroup AscendCL
+ * @brief block the host until all tasks
+ * in the specified stream have completed
+ *
+ * @param  stream [IN]   the stream to query
+ * @param  status [OUT]  stream status
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtStreamQuery(aclrtStream stream, aclrtStreamStatus *status);
+
+/**
+ * @ingroup AscendCL
  * @brief Blocks the operation of the specified Stream until
  * the specified Event is completed.
  * Support for multiple streams waiting for the same event.
@@ -1145,6 +1181,18 @@ ACL_FUNC_VISIBILITY aclError aclrtSetOpWaitTimeout(uint32_t timeout);
 
 /**
  * @ingroup AscendCL
+ * @brief Set the timeout interval for op executing
+ *
+ * @param timeout [IN]   op execute timeout
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtSetOpExecuteTimeOut(uint32_t timeout);
+
+
+/**
+ * @ingroup AscendCL
  * @brief set saturation mode
  * @param mode [IN]   target saturation mode
  *
@@ -1186,6 +1234,51 @@ ACL_FUNC_VISIBILITY aclError aclrtGetStreamOverflowSwitch(aclrtStream stream, ui
  * @retval OtherValues Failure
  */
 ACL_FUNC_VISIBILITY aclError aclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *utilizationInfo);
+
+/**
+ * @ingroup AscendCL
+ * @brief get overflow status asynchronously
+ *
+ * @par Restriction
+ * After calling the aclrtGetOverflowStatus interface,
+ * you need to call the aclrtSynchronizeStream interface
+ * to ensure that the tasks in the stream have been completed.
+ * @param outputAddr [IN/OUT]  output device addr to store overflow status
+ * @param outputSize [IN]  output addr size
+ * @param outputSize [IN]  stream
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtGetOverflowStatus(void *outputAddr, size_t outputSize, aclrtStream stream);
+
+/**
+ * @ingroup AscendCL
+ * @brief reset overflow status asynchronously
+ *
+ * @par Restriction
+ * After calling the aclrtResetOverflowStatus interface,
+ * you need to call the aclrtSynchronizeStream interface
+ * to ensure that the tasks in the stream have been completed.
+ * @param outputSize [IN]  stream
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtResetOverflowStatus(aclrtStream stream);
+
+/**
+ * @ingroup AscendCL
+ * @brief Get device status for watchdog
+ *
+ * @param deviceId       [IN]   device ID
+ * @param deviceStatus   [OUT]   device status for watchdog
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtQueryDeviceStatus(int32_t deviceId, aclrtDeviceStatus *deviceStatus);
+
 #ifdef __cplusplus
 }
 #endif

@@ -36,6 +36,8 @@ from torch_npu.utils.syncbatchnorm import SyncBatchNorm as sync_batch_norm
 from torch_npu.utils.tensor_methods import torch_device_guard
 
 
+logger = logging.getLogger(__name__)
+
 def npu(self, device=None):
     r"""Moves all model parameters and buffers to the npu.
 
@@ -62,12 +64,7 @@ def npu(self, device=None):
             torch_npu.npu.enable_graph_mode()
     return self._apply(lambda t: t.npu(device))
 
-@torch_device_guard
 def to(self, *args, **kwargs):
-    if args and isinstance(args[0], str) and 'npu' in args[0]:
-        args = tuple([list(args)[0].replace('npu', torch_npu.npu.native_device)])
-    if kwargs and 'npu' in str(kwargs.get("device", "")):
-        kwargs['device'] = kwargs['device'].replace("npu", torch_npu.npu.native_device)
     device, dtype, non_blocking, convert_to_format = torch._C._nn._parse_to(*args, **kwargs)
 
     if dtype is not None:
@@ -140,6 +137,8 @@ def cast_weight(self, device):
                 "weight" in dict(module.named_parameters()):
                 module.weight.data = module.weight.data.to(device)
                 module.weight.data = torch_npu.npu_format_cast(module.weight.data, 4)  # ACL_FORMAT_FRACTAL_Z
+        if issubclass(class_name, torch.nn.LazyConv3d):
+            return     
         if issubclass(class_name, torch.nn.Conv3d):
             module.weight.data = module.weight.data.to(device)
             module.weight.data = torch_npu.npu_format_cast(module.weight.data.half(), 33).float()  # ACL_FRACTAL_Z_3D
@@ -189,7 +188,7 @@ def ddp_forward(self, *inputs, **kwargs):
         # during forward computation.
         # This should be called only once during whole training period.
         if torch.is_grad_enabled() and self.reducer._rebuild_buckets():
-            logging.info("Reducer buckets have been rebuilt in this iteration.")
+            logger.info("Reducer buckets have been rebuilt in this iteration.")
             self._has_rebuilt_buckets = True
 
         # sync params according to location (before/after forward) user

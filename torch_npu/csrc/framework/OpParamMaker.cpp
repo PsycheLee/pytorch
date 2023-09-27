@@ -124,7 +124,8 @@ namespace at_npu
     void SetDeterministic() {
       auto deterministicalgorithmsstatus =  at::globalContext().deterministicAlgorithms();
       if(deterministicaclnn_oldstatus != deterministicalgorithmsstatus){
-        AclSetCompileopt(aclCompileOpt::ACL_OP_DETERMINISTIC, deterministicalgorithmsstatus ? "1" : "0");
+        NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_DETERMINISTIC, deterministicalgorithmsstatus ? "1" : "0"));
+        NPU_CHECK_ERROR(AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, deterministicalgorithmsstatus ? 1 : 0));
         deterministicaclnn_oldstatus = deterministicalgorithmsstatus;
       }
     }
@@ -216,6 +217,7 @@ namespace at_npu
               ACL_COMPILE_SYS,
               NULL,
               stream);
+          NPU_CHECK_ERROR(ret);
         } else {
           int64_t dimSize;
           ret = AclopCompileAndExecuteV2(
@@ -231,7 +233,7 @@ namespace at_npu
               ACL_COMPILE_SYS,
               NULL,
               stream);
-
+          NPU_CHECK_ERROR(ret);
           for (size_t i = 0; i < sync_index.size(); i++) {
             c10::SmallVector<int64_t, N> real_shape;
             for (int64_t j = 0; j < outputTensor[sync_index[i]].dim(); j++) {
@@ -285,6 +287,8 @@ namespace at_npu
 #ifndef BUILD_LIBTORCH
       at_npu::native::NpuUtils::ProfReportMarkData(std::string(cur_paras->opType));
 #endif
+      // open the deterministicAlgorithms config
+      SetDeterministic();
       if (cur_paras->customHandler) {
         ASCEND_LOGD("Exec Op %s with custom handle", cur_paras->opType);
         try {
@@ -298,8 +302,6 @@ namespace at_npu
         }
         return ret;
       }
-      // open the deterministicAlgorithms config
-      SetDeterministic();
       bool reset_flag = false;
       if (!cur_paras->isJitDisable)
       {

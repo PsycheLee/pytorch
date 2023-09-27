@@ -22,6 +22,8 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
+#include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
+#include "torch_npu/csrc/aten/CustomFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -47,7 +49,11 @@ DropOutStatus get_dropout_status(double keep_prob) {
 }
 
 at::Tensor format_trans(const at::Tensor &at_tensor) {
-  return at_tensor.defined() ? NPUNativeFunctions::npu_format_cast(at_tensor, ACL_FORMAT_ND) : at_tensor;
+  if (at_tensor.defined()) {
+    TORCH_CHECK(at_npu::key::isDeviceTensor(at_tensor), "only npu tensor is supported");
+    return custom_ops::npu_format_cast(at_tensor, ACL_FORMAT_ND);
+  }
+  return at_tensor;
 }
 
 at::Tensor dropout_gen_mask_impl(const at::Tensor &self, const at::Scalar &keep_prob, const at::Scalar &seed,
@@ -133,8 +139,10 @@ std::vector<at::Tensor> npu_flash_attention_backward(
     double keep_prob,
     int64_t pre_tockens,
     int64_t next_tockens,
-    bool is_flash)
+    int64_t inner_precise)
 {
+  double scale = scale_value;
+
   const at::Tensor &pse_const = pse.value_or(at::Tensor());
   const at::Tensor &drop_mask_const = drop_mask.value_or(at::Tensor());
   const at::Tensor &padding_mask_const = padding_mask.value_or(at::Tensor());
@@ -144,10 +152,10 @@ std::vector<at::Tensor> npu_flash_attention_backward(
   const at::Tensor &softmax_const = softmax_in.value_or(at::Tensor());
   const at::Tensor &attention_const = attention_in.value_or(at::Tensor());
 
-  at::Tensor format_query = NPUNativeFunctions::npu_format_cast(query, ACL_FORMAT_ND);
-  at::Tensor format_key = NPUNativeFunctions::npu_format_cast(key, ACL_FORMAT_ND);
-  at::Tensor format_value = NPUNativeFunctions::npu_format_cast(value, ACL_FORMAT_ND);
-  at::Tensor format_dy = NPUNativeFunctions::npu_format_cast(dy, ACL_FORMAT_ND);
+  at::Tensor format_query = format_trans(query);
+  at::Tensor format_key = format_trans(key);
+  at::Tensor format_value = format_trans(value);
+  at::Tensor format_dy = format_trans(dy);
 
   at::Tensor format_pse = format_trans(pse_const);
   at::Tensor format_drop_mask = format_trans(drop_mask_const);
@@ -157,9 +165,6 @@ std::vector<at::Tensor> npu_flash_attention_backward(
   at::Tensor format_softmax_sum = format_trans(softmax_sum_const);
   at::Tensor format_softmax = format_trans(softmax_const);
   at::Tensor format_attention = format_trans(attention_const);
-  at::Tensor dtype_atten_mask =
-      (format_atten_mask.defined() && format_atten_mask.scalar_type() != query.scalar_type()) ?
-      NPUNativeFunctions::npu_dtype_cast(format_atten_mask, query.scalar_type()) : format_atten_mask;
   at::Tensor dq = OpPreparation::ApplyTensorWithoutFormat(format_query);
   at::Tensor dk = OpPreparation::ApplyTensorWithoutFormat(format_key);
   at::Tensor dv = OpPreparation::ApplyTensorWithoutFormat(format_value);
@@ -167,17 +172,24 @@ std::vector<at::Tensor> npu_flash_attention_backward(
   at::Tensor dpse;
   if (format_pse.defined()) {
     dpse = OpPreparation::ApplyTensorWithoutFormat(format_pse);
+  } else {
+    dpse = at::empty({0}, query.options());
   }
 
   EXEC_NPU_NO_FORMAT_CHECK_CMD(
       aclnnFlashAttentionScoreGrad, format_query, format_key, format_value, format_dy,
-      format_pse, format_drop_mask, format_padding_mask, dtype_atten_mask,
+      format_pse, format_drop_mask, format_padding_mask, format_atten_mask,
       format_softmax_max, format_softmax_sum, format_softmax, format_attention, scale_value, keep_prob,
-      pre_tockens, next_tockens, is_flash, head_num, input_layout_ptr, dq, dk, dv, dpse);
+      pre_tockens, next_tockens, head_num, input_layout_ptr, inner_precise, dq, dk, dv, dpse);
+
+  if (!format_pse.defined()) {
+    at::Tensor dpse_required;
+    dpse = dpse_required;
+  }
 
   return {dq, dk, dv,
           at::Tensor(), at::Tensor(), dpse, at::Tensor(), at::Tensor(), at::Tensor(),
-          at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor()};
+          at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor(), at::Tensor()};
 }
 
 class NPUFlashAttentionFunction : public torch::autograd::Function<NPUFlashAttentionFunction> {
@@ -186,7 +198,8 @@ public:
       AutogradContext *ctx, const at::Tensor &query, const at::Tensor &key,
       const at::Tensor &value, int64_t head_num, c10::string_view input_layout, const c10::optional<at::Tensor> &pse_opt,
       const c10::optional<at::Tensor> &padding_mask_opt, const c10::optional<at::Tensor> &atten_mask_opt,
-      double scale, double keep_prob, int64_t pre_tockens, int64_t next_tockens, bool gen_mask_parallel, bool sync)
+      double scale, double keep_prob, int64_t pre_tockens, int64_t next_tockens, int64_t inner_precise,
+      bool gen_mask_parallel, bool sync)
   {
     const at::Tensor &pse = pse_opt.value_or(at::Tensor());
     const at::Tensor &padding_mask = padding_mask_opt.value_or(at::Tensor());
@@ -202,18 +215,6 @@ public:
     }
     TORCH_CHECK(input_layout_str == "BSH" || input_layout_str == "SBH",
         "The input_layout should be BSH/SBH(case-insensitive), but got ", input_layout);
-    at::Tensor attention_score = OpPreparation::ApplyTensorWithoutFormat(query);
-
-    at::Tensor format_query = NPUNativeFunctions::npu_format_cast(query, ACL_FORMAT_ND);
-    at::Tensor format_key = NPUNativeFunctions::npu_format_cast(key, ACL_FORMAT_ND);
-    at::Tensor format_value = NPUNativeFunctions::npu_format_cast(value, ACL_FORMAT_ND);
-
-    at::Tensor format_pse = format_trans(pse);
-    at::Tensor format_padding_mask = format_trans(padding_mask);
-    at::Tensor format_atten_mask = format_trans(atten_mask);
-    at::Tensor dtype_atten_mask =
-      (format_atten_mask.defined() && format_atten_mask.scalar_type() != query.scalar_type()) ?
-      NPUNativeFunctions::npu_dtype_cast(format_atten_mask, query.scalar_type()) : format_atten_mask;
 
     int64_t B = 0;
     int64_t S0 = 0; // S for query
@@ -231,30 +232,36 @@ public:
       H = query.size(2);
     }
 
+    double scale_value = scale;
+
+    at::Tensor format_query = format_trans(query);
+    at::Tensor attention_score = OpPreparation::ApplyTensorWithoutFormat(format_query);
+    at::Tensor format_key = format_trans(key);
+    at::Tensor format_value = format_trans(value);
+
+    at::Tensor format_pse = format_trans(pse);
+    at::Tensor format_padding_mask = format_trans(padding_mask);
+    at::Tensor format_atten_mask = format_trans(atten_mask);
+
     int64_t seed;
     int64_t offset;
     int64_t numels;
     at::Tensor format_drop_mask = dropout_gen_mask(format_query, keep_prob, head_num, input_layout_str,
         gen_mask_parallel, sync, seed, offset, numels);
 
-    bool is_flash = S1 > FLASH_THRESHOLD;
     at::Tensor softmax_max;
     at::Tensor softmax_sum;
     at::Tensor softmax_out;
-    if (is_flash) {
-        softmax_max = OpPreparation::ApplyTensorWithoutFormat({B, head_num, S0, 8},
-            query.options().dtype(at::kFloat)); // [B, N, S0, 8]
-        softmax_sum = OpPreparation::ApplyTensorWithoutFormat({B, head_num, S0, 8},
-            query.options().dtype(at::kFloat)); // [B, N, S0, 8]
-    } else {
-        softmax_out = OpPreparation::ApplyTensorWithoutFormat(format_query,
-            {B, head_num, S0, S1}); // [B, N, S0, S1]
-    }
+    softmax_max = OpPreparation::ApplyTensorWithoutFormat({B, head_num, S0, 8},
+        query.options().dtype(at::kFloat)); // [B, N, S0, 8]
+    softmax_sum = OpPreparation::ApplyTensorWithoutFormat({B, head_num, S0, 8},
+        query.options().dtype(at::kFloat)); // [B, N, S0, 8]
+    softmax_out = at::empty({0}, query.options());
 
     char* input_layout_ptr = const_cast<char *>(input_layout_str.c_str());
     EXEC_NPU_NO_FORMAT_CHECK_CMD(aclnnFlashAttentionScore, format_query, format_key, format_value,
-        format_pse, format_drop_mask, format_padding_mask, dtype_atten_mask,
-        scale, keep_prob, pre_tockens, next_tockens, head_num, is_flash, input_layout_ptr,
+        format_pse, format_drop_mask, format_padding_mask, format_atten_mask,
+        scale, keep_prob, pre_tockens, next_tockens, head_num, input_layout_ptr, inner_precise,
         softmax_max, softmax_sum, softmax_out, attention_score);
 
     if (!sync) {
@@ -265,15 +272,15 @@ public:
 
     at::AutoNonVariableTypeMode g;
 
-    ctx->save_for_backward({format_query, format_key, format_value, softmax_max, softmax_sum, softmax_out,
+    ctx->save_for_backward({query, format_key, format_value, softmax_max, softmax_sum, softmax_out,
                             format_pse, format_padding_mask, format_atten_mask, attention_score});
 
     ctx->saved_data["scale"] = scale;
     ctx->saved_data["keep_prob"] = keep_prob;
     ctx->saved_data["pre_tockens"] = pre_tockens;
     ctx->saved_data["next_tockens"] = next_tockens;
+    ctx->saved_data["inner_precise"] = inner_precise;
     ctx->saved_data["head_num"] = head_num;
-    ctx->saved_data["is_flash"] = is_flash;
     ctx->saved_data["input_layout"] = input_layout_str;
     ctx->saved_data["gen_mask_parallel"] = gen_mask_parallel;
     ctx->saved_data["sync"] = sync;
@@ -290,8 +297,8 @@ public:
     auto keep_prob = ctx->saved_data["keep_prob"].toDouble();
     auto pre_tockens = ctx->saved_data["pre_tockens"].toInt();
     auto next_tockens = ctx->saved_data["next_tockens"].toInt();
+    auto inner_precise = ctx->saved_data["inner_precise"].toInt();
     auto head_num = ctx->saved_data["head_num"].toInt();
-    auto is_flash = ctx->saved_data["is_flash"].toBool();
     auto input_layout = ctx->saved_data["input_layout"].toStringRef();
     auto gen_mask_parallel = ctx->saved_data["gen_mask_parallel"].toBool();
     auto sync = ctx->saved_data["sync"].toBool();
@@ -323,7 +330,7 @@ public:
     auto results = npu_flash_attention_backward(query,
         key, value, grad_outputs[0], head_num, input_layout, pse, drop_mask, padding_mask, atten_mask,
         softmax_max, softmax_sum, softmax_out, attention_score, scale,
-        keep_prob, pre_tockens, next_tockens, is_flash);
+        keep_prob, pre_tockens, next_tockens, inner_precise);
 
     if (!sync) {
       c10_npu::NPUEvent npu_event;
@@ -352,6 +359,7 @@ std::vector<at::Tensor> NPUNativeFunctions::npu_flash_attention_grad(
     double keep_prob,
     int64_t pre_tockens,
     int64_t next_tockens,
+    int64_t inner_precise,
     bool gen_mask_parallel,
     bool sync)
 {
@@ -372,17 +380,10 @@ std::vector<at::Tensor> NPUNativeFunctions::npu_flash_attention_grad(
   at::Tensor drop_mask = dropout_gen_mask(query, keep_prob, head_num, input_layout_str, gen_mask_parallel, sync,
       seed, offset, numels);
 
-  bool is_flash = true;
-  if (input_layout_str == "BSH") {
-    is_flash = key.size(1) > FLASH_THRESHOLD;
-  } else if (input_layout_str == "SBH") {
-    is_flash = key.size(0) > FLASH_THRESHOLD;
-  }
-
   auto result = npu_flash_attention_backward(query,
       key, value, dy, head_num, input_layout_str, pse, drop_mask, padding_mask, atten_mask,
       softmax_max, softmax_sum, softmax_in, attention_in, scale_value,
-      keep_prob, pre_tockens, next_tockens, is_flash);
+      keep_prob, pre_tockens, next_tockens, inner_precise);
 
   if (!sync) {
     c10_npu::NPUEvent npu_event;
@@ -397,10 +398,11 @@ std::vector<at::Tensor> NPUNativeFunctions::npu_flash_attention(
     const at::Tensor &value, int64_t head_num, c10::string_view input_layout,
     const c10::optional<at::Tensor> &pse, const c10::optional<at::Tensor> &padding_mask,
     const c10::optional<at::Tensor> &atten_mask,
-    double scale, double keep_prob, int64_t pre_tockens, int64_t next_tockens, bool gen_mask_parallel, bool sync)
+    double scale, double keep_prob, int64_t pre_tockens, int64_t next_tockens, int64_t inner_precise,
+    bool gen_mask_parallel, bool sync)
 {
   return NPUFlashAttentionFunction::apply(query, key, value, head_num, input_layout, pse, padding_mask,
-      atten_mask, scale, keep_prob, pre_tockens, next_tockens, gen_mask_parallel, sync);
+      atten_mask, scale, keep_prob, pre_tockens, next_tockens, inner_precise, gen_mask_parallel, sync);
 }
 } // namespace native
 } // namespace at_npu

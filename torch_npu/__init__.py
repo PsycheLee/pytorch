@@ -58,9 +58,9 @@ import torch_npu.distributed
 import torch_npu.optim
 import torch_npu._C
 
-import torch_npu.npu.npu_print as _npu_print
 from torch_npu import profiler
 from torch_npu.contrib.function import npu_functional
+from torch_npu.contrib.function import fusion_attention
 from torch_npu.contrib.module import npu_modules
 from torch_npu.utils import apply_module_patch, add_tensor_methods, add_torch_funcs, \
     serialization_patches, add_storage_methods, add_str_methods, add_dataloader_method, \
@@ -72,8 +72,12 @@ from torch_npu.distributed import fsdp_patches
 from .version import __version__ as __version__
 
 
+torch_npu.npu_fusion_attention = fusion_attention.npu_fusion_attention
+torch_npu.npu_fusion_attention_grad = fusion_attention.npu_fusion_attention_grad
+
+
 cann_pytorch_version_map = {
-    "6.3.RC2" : ["1.8.1.post2", "1.11.0.post1", "2.0.0.rc1"],
+    "6.3.RC2" : ["1.8.1.post2", "1.11.0.post3", "2.0.0.rc1"],
     "6.3.RC1" : ["1.8.1.post1", "1.11.0"],
     "6.1.RC1" : ["1.8.1.post1", "1.11.0"],
     "6.0.1" : ["1.8.1", "1.11.0.rc2"],
@@ -139,7 +143,6 @@ def cann_package_check():
 
 cann_package_check()
 
-graph_printer = _npu_print.GraphPrinter()
 
 _tensor_classes: Set[Type] = set()
 

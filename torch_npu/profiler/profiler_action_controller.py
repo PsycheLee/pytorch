@@ -24,9 +24,11 @@ import torch.autograd.profiler as prof
 from .analysis.npu_profiler import NpuProfiler
 from .scheduler import default_schedule_fn, ProfilerAction
 from .analysis.prof_common_func.constant import Constant
+from .analysis.prof_common_func.file_manager import FileManager
+
 
 class NpuProfCreator:
-    DEFAULT_PROF_SUFFIX = "./profiler"
+    DEFAULT_PROF_SUFFIX = "{}_{}".format(socket.gethostname(), str(os.getpid()))
 
     def __init__(self, worker_name: str = None, dir_name: str = "./") -> None:
         self._worker_name = worker_name
@@ -34,35 +36,31 @@ class NpuProfCreator:
 
     @classmethod
     def __call__(cls, instance: any) -> None:
-        level_config = {
-            Constant.PROFILER_LEVEL: instance._experimental_config.profiler_level(),
-            Constant.AI_CORE_METRICS: instance._experimental_config.aic_metrics(),
-            Constant.L2_CACHE: instance._experimental_config.l2_cache()
-        }
-        NpuProfiler.analyse(instance._msprofiler_interface.path, level_config)
-
-    @classmethod
-    def make_dir(cls, target_path: str) -> any:
-        if not os.path.isdir(target_path):
-            try:
-                os.makedirs(target_path, mode=Constant.DIR_AUTHORITY, exist_ok=True)
-            except Exception:
-                raise RuntimeError("Can't create directory: " + target_path)
+        try:
+            NpuProfiler.analyse(instance._msprofiler_interface.path)
+        except Exception:
+            print(f"[WARNING] [{os.getpid()}] profiler.py: Profiling data parsing failed.")
 
     def create_prof_dir(self) -> str:
+        FileManager.check_input_path(self._dir_name)
         if not self._worker_name:
             self._worker_name = "{}_{}".format(socket.gethostname(), str(os.getpid()))
         worker_span_name = "{}_{}_ascend_pt".format(self._worker_name,
                                                     time.strftime("%Y%m%d%H%M%S", time.localtime(time.time())))
 
         total_path = os.path.join(self._dir_name, worker_span_name)
-        self.make_dir(total_path)
+        FileManager.make_dir_safety(total_path)
+        FileManager.check_directory_path_writable(total_path)
         return total_path
 
     def create_default_prof_dir(self) -> str:
+        dir_name = os.getenv(Constant.ASCEND_WORK_PATH, default=None)
+        dir_name = os.path.join(os.path.abspath(dir_name), Constant.PROFILING_WORK_PATH) if dir_name else os.getcwd()
         target_path = "{}_{}_ascend_pt".format(self.DEFAULT_PROF_SUFFIX,
                                                time.strftime("%Y%m%d%H%M%S", time.localtime(time.time())))
-        self.make_dir(target_path)
+        target_path = os.path.join(dir_name, target_path)
+        FileManager.make_dir_safety(target_path)
+        FileManager.check_directory_path_writable(target_path)
         return target_path
 
 
@@ -118,6 +116,7 @@ class ActionController:
         self._iteration_end()
         self._msprofiler_interface.stop_profiler()
         self._msprofiler_interface.finalize_profiler()
+        self._instance.dump_profiler_info()
 
     def trace_ready(self) -> None:
         if isinstance(self._on_trace_ready, NpuProfCreator):

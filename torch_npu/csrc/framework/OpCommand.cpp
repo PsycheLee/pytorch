@@ -22,7 +22,7 @@
 #include "torch_npu/csrc/core/npu/THNPUCachingHostAllocator.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
-#include "torch_npu/csrc/framework/utils/NpuDataDumpMgr.h"
+#include "torch_npu/csrc/aten/CustomFunctions.h"
 #include "torch_npu/csrc/framework/utils/NpuStorageOffsetGuard.h"
 
 namespace {
@@ -95,7 +95,7 @@ OpCommand &OpCommand::InputWithMetaInfo(const at::Tensor &input,
   auto tmpInput = const_cast<at::Tensor &>(input);
   auto baseFormat = FormatHelper::GetBaseFormat(tmpInput);
   if (desc.npu_format_ != baseFormat) {
-    tmpInput = NPUNativeFunctions::npu_format_cast(tmpInput, baseFormat);
+    tmpInput = custom_ops::npu_format_cast(tmpInput, baseFormat);
     inputTensor.emplace_back(tmpInput);
   }
 
@@ -215,7 +215,7 @@ OpCommand& OpCommand::Output(
   IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
       if (sensitive_format.has_value() &&
           FormatHelper::GetBaseFormat(output) != sensitive_format.value()) {
-        output = NPUNativeFunctions::npu_format_cast(output, sensitive_format.value());
+        output = custom_ops::npu_format_cast(output, sensitive_format.value());
       }
       graphCmd.AddOutput(output, descName, realType, sensitive_format);
       if (!resultTypeDefined && commonType.has_value() &&
@@ -251,10 +251,12 @@ void OpCommand::Run() {
 #endif
     aclCmd->releaseSource(false);
   } else {
-    aclCmd->Run(sync, sync_index, outputTensor);
+    aclCmd->Run(sync, sync_index, outputTensor); 
+    if (c10_npu::option::OptionsManager::CheckBlockingEnable()) {
+      Sync();
+    }
     aclCmd->releaseSource();
   }
-  at_npu::native::NpuDataDumpMgr::GetInstance().DatadumpEnqueue(inputTensor, outputTensor, op_name);
   aclCmds->Pop();
 }
 
@@ -279,9 +281,6 @@ OpCommand& OpCommand::AddTensorInput(at::Tensor &tensor,
   std::tuple < aclTensorDesc * , aclDataBuffer *> res;
   if (commonType.has_value() && commonType.value() != tensor.scalar_type()) {
     tensor = NPUNativeFunctions::npu_dtype_cast(tensor, commonType.value());
-  }
-  if (at_npu::native::NpuDataDumpMgr::GetInstance().IsDatadumpEnable()) {
-    inputTensor.emplace_back(tensor);
   }
   // 针对dim=0的场景，绝对不会有输入为uint16的情况，因为这个是TBE引入的，TBE没有dim=0的情况
   if (torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor).storage_sizes_.empty()) {
