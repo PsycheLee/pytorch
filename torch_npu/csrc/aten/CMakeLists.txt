@@ -40,7 +40,6 @@ ${TORCHNPU_ROOT}/aten/ops/ScatterV1KernelNpu.cpp
 ${TORCHNPU_ROOT}/aten/ops/SliceKernelNpu.cpp
 ${TORCHNPU_ROOT}/aten/ops/GatherKernelNpu.cpp
 ${TORCHNPU_ROOT}/aten/ops/TransposeKernelNpu.cpp
-${TORCHNPU_ROOT}/aten/ops/AsStridedKernelNpu.cpp
 ${TORCHNPU_ROOT}/aten/ops/BmmV2KernelNpu.cpp
 ${TORCHNPU_ROOT}/aten/ops/IndexingKernelNpu.cpp
 ${TORCHNPU_ROOT}/aten/ops/StackKernelNpu.cpp
