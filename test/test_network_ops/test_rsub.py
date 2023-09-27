@@ -171,7 +171,7 @@ class TestRsub(TestCase):
         s_npu = s_cpu.npu()
         c_out = 1 - s_cpu
         n_out = 1 - s_npu
-        self.assertRtolEqual(c_out.numpy(), n_out.numpy())
+        self.assertRtolEqual(c_out.numpy(), n_out.cpu().numpy())
 
 if __name__ == "__main__":
     run_tests()
