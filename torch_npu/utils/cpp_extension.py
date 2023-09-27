@@ -40,6 +40,7 @@ def _find_bisheng_cpp_home(check_none=True) -> Optional[str]:
 
 BISHENG_CPP_HOME = _find_bisheng_cpp_home(False)
 
+
 def _find_cann_home() -> Optional[str]:
     cann_home = os.environ.get('ASCEND_HOME_PATH')
     if cann_home is None:
@@ -74,6 +75,7 @@ SOC_VERSION_SYCL_TARGET_DICT = {
     252 : "ascend_910-cce",
     253 : "ascend_910-cce"
 }
+
 
 def _get_sycl_target():
     soc_version = torch_npu.npu.utils.get_soc_version()
@@ -203,6 +205,7 @@ def BiShengExtension(name, sources, *args, **kwargs):
     os.environ["CXX"] = f"{bishengcpp_home}/bin/clang++"
     return setuptools.Extension(name, sources, *args, **kwargs)
 
+
 def load(name,
          sources: Union[str, List[str]],
          extra_cflags=None,
@@ -300,7 +303,7 @@ def load(name,
         extra_cflags = extra_cflags or []
         if not isinstance(extra_cflags, list):
             raise RuntimeError("arg extra_cflags should be None or List[str], "
-                f"not {type(extra_cflags)}")
+                               f"not {type(extra_cflags)}")
         extra_cflags.append("-fsycl")
         extra_cflags.append(f'-fsycl-targets={sycl_target}')
         extra_cflags.append('-std=c++17')
@@ -310,7 +313,7 @@ def load(name,
     extra_ldflags = extra_ldflags or []
     if not isinstance(extra_ldflags, list):
             raise RuntimeError("arg extra_ldflags should be None or List[str], "
-                f"not {type(extra_ldflags)}")
+                               f"not {type(extra_ldflags)}")
     if with_bishengcpp:
         extra_ldflags.append("-lsycl")
         extra_ldflags.append("-lascendcl")
@@ -322,8 +325,8 @@ def load(name,
 
     extra_include_paths = extra_include_paths or []
     if not isinstance(extra_include_paths, list):
-            raise RuntimeError("arg extra_include_paths should be None or List[str], " +
-                f"not {type(extra_include_paths)}")
+            raise RuntimeError("arg extra_include_paths should be None or List[str], " + 
+                               f"not {type(extra_include_paths)}")
     extra_include_paths.append(os.path.join(PYTORCH_NPU_INSTALL_PATH, 'include'))
     if with_bishengcpp:
         extra_include_paths.append(os.path.join(cann_home, PLATFORM_ARCH, "include"))

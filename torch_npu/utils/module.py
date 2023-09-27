@@ -38,6 +38,7 @@ from torch_npu.utils.tensor_methods import torch_device_guard
 
 logger = logging.getLogger(__name__)
 
+
 def npu(self, device=None):
     r"""Moves all model parameters and buffers to the npu.
 
@@ -63,6 +64,7 @@ def npu(self, device=None):
         if is_graph_mode:
             torch_npu.npu.enable_graph_mode()
     return self._apply(lambda t: t.npu(device))
+
 
 def to(self, *args, **kwargs):
     device, dtype, non_blocking, convert_to_format = torch._C._nn._parse_to(*args, **kwargs)
@@ -102,11 +104,11 @@ def cast_weight(self, device):
         if issubclass(class_name, torch.nn.Linear) and not torch.npu.get_mm_bmm_format_nd():
             module.weight.data = module.weight.data.to(device)
             module.weight.data = torch_npu.npu_format_cast(module.weight.data, 29) # ACL_FORMAT_FRACTAL_NZ
-        if "MultiheadAttention" in str(class_name) and \
-                hasattr(module,"q_proj_weight") and module.q_proj_weight is not None and \
-                hasattr(module,"k_proj_weight") and module.k_proj_weight is not None and \
-                hasattr(module,"v_proj_weight") and module.v_proj_weight is not None and \
-                not torch.npu.get_mm_bmm_format_nd():
+        if issubclass(class_name, torch.nn.MultiheadAttention) and \
+           module.q_proj_weight is not None and \
+           module.k_proj_weight is not None and \
+           module.v_proj_weight is not None and \
+           not torch.npu.get_mm_bmm_format_nd():
             module.q_proj_weight.data = module.q_proj_weight.data.to(device)
             module.q_proj_weight.data = torch_npu.npu_format_cast(module.q_proj_weight.data, 29)
             module.k_proj_weight.data = module.k_proj_weight.data.to(device)
@@ -228,7 +230,6 @@ def ddp_forward(self, *inputs, **kwargs):
 
 def lstm_forward(self, input, hx=None):
     orig_input = input
-    # xxx: isinstance check needs to be in conditional for TorchScript to compile
     batch_sizes = None
     if isinstance(orig_input, torch.nn.utils.rnn.PackedSequence):
         input, batch_sizes, sorted_indices, unsorted_indices = input
@@ -294,7 +295,6 @@ def lstm_forward(self, input, hx=None):
                                     self.num_layers, self.dropout, self.training, self.bidirectional)
     output = result[0]
     hidden = result[1:]
-    # xxx: isinstance check needs to be in conditional for TorchScript to compile
     if isinstance(orig_input, torch.nn.utils.rnn.PackedSequence):
         output_packed = torch.nn.utils.rnn.PackedSequence(output, batch_sizes, sorted_indices, unsorted_indices)
         return output_packed, self.permute_hidden(hidden, unsorted_indices)
@@ -613,6 +613,7 @@ def _lazynormbase__init__(self, eps=1e-5, momentum=0.1, affine=True, track_runni
         self.num_batches_tracked = torch.tensor(
             0, dtype=torch.int32, **{k: v for k, v in factory_kwargs.items() if k != 'dtype'})
 
+
 def gru_forward(self, input_tensor, hx=None):
     orig_input = input_tensor
 
@@ -676,7 +677,7 @@ def gru_forward(self, input_tensor, hx=None):
                 start = 0
                 cur = start
                 shape = [1] + list(result[0].shape[1:])
-                pad_tensor = torch.zeros(shape, device = input_tensor.device)
+                pad_tensor = torch.zeros(shape, device=input_tensor.device)
                 cat_list = []
                 for i in batch_list:
                     if (i < batch_list[0]):
@@ -705,9 +706,11 @@ def gru_forward(self, input_tensor, hx=None):
             hidden = hidden.squeeze(1)
         return output, self.permute_hidden(hidden, unsorted_indices)
 
+
 @torch_device_guard
 def _parse_to(*args, **kwargs):
     return torch_parse_to(*args, **kwargs)
+
 
 def apply_module_patch():
     torch.nn.Module.npu = npu
