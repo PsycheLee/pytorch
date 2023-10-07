@@ -198,7 +198,9 @@ void syncStreams(
 // exit call back for allreduce error
 void exceptionCallback(aclrtExceptionInfo* exceptionInfo) {
   // notice: Do not raise error, otherwise we will get call stacks of the rts callback function.
-  fprintf(stdout, "AllReduce error, see details in Ascend logs.");
+  ASCEND_LOGE("AllReduce error, taskid = %d, streamid = %d, tid = %d, deviceid = %d, retcode = %d",
+              exceptionInfo->taskid, exceptionInfo->streamid, exceptionInfo->tid, exceptionInfo->deviceid,
+              exceptionInfo->retcode);
 }
 } // namespace
 
