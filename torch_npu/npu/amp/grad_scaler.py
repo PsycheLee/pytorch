@@ -32,7 +32,6 @@ class GradScaler(Cuda_GradScaler):
     * ``scaler.update()`` updates ``scaler``'s scale factor.
 
     Example::
-
         # Creates a GradScaler once at the beginning of training.
         scaler = GradScaler()
 
