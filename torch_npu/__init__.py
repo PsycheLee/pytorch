@@ -45,6 +45,7 @@ from torch_npu.contrib.module import npu_modules
 from torch_npu.utils import apply_module_patch, add_tensor_methods, \
      add_storage_methods, add_optim_method, add_serialization_methods, apply_device_patch
 import torch_npu.utils.custom_ops
+import torch_npu.npu._utils
 from torch_npu.utils import cann_package_check, add_intercept_methods
 from .version import __version__ as __version__
 from .meta import meta_registrations
