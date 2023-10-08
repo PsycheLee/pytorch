@@ -22,6 +22,7 @@ else
   DEFAULT_CANN_INSTALL_PATH="/usr/local/Ascend/"
 fi
 
+
 CANN_INSTALL_PATH=${1:-${DEFAULT_CANN_INSTALL_PATH}}
 
 if [ -d ${CANN_INSTALL_PATH}/ascend-toolkit/latest ];then
