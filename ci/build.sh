@@ -135,3 +135,4 @@ function main()
 }
 
 main "$@"
+
