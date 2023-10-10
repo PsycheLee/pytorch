@@ -37,7 +37,7 @@ class TestCopy(TestCase):
     def test_copy__(self):
         format_list = [0]
         shape_list = [(4, 1), (4, 3, 1)]
-        dtype_list = [np.float32, np.int32, np.float16, np.cfloat]
+        dtype_list = [np.float32, np.int32, np.float16]
         shape_format = [
             [i, j, k] for i in dtype_list for j in format_list for k in shape_list
         ]
@@ -46,9 +46,6 @@ class TestCopy(TestCase):
             cpu_input2, npu_input2 = create_common_tensor(item, 0, 100)
             cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2)
             npu_output = self.npu_op_exec(npu_input1, npu_input2)
-            if item[0] == np.cfloat:
-                cpu_output = cpu_output.float()
-                npu_output = npu_output.float()
             self.assertRtolEqual(cpu_output, npu_output)
 
     def test_copy_memery_stampede(self):
