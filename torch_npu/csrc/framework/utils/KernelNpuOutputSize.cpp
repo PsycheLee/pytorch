@@ -347,6 +347,7 @@ namespace native {
             int64_t N = input.size(0);
             int64_t L = input.size(2);
             int64_t C_out = weight.size(0);
+            C_out = (weight.size(1) != 0) ? C_out : 0;
 
             auto kernel_size = weight.sizes().slice(2);
 
