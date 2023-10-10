@@ -6,7 +6,7 @@ import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
-from torch_npu.contrib.module import FastBatchNorm1d, FastBatchNorm2d, FastBatchNorm3d
+from torch_npu.contrib.module.batchnorm_with_int32_count import FastBatchNorm1d, FastBatchNorm2d, FastBatchNorm3d
 
 class TestBatchNormWithInt32Count(TestCase):
     def npu_slow_batchnorm1d_op_exec(self, num_features, input1):

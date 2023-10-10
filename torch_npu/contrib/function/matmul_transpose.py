@@ -1,7 +1,7 @@
 import torch
 import torch_npu
 
-__all__ = ["MatmulApply"]
+
 
 
 class MatmulApply(torch.autograd.Function):
