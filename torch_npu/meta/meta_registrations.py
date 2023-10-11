@@ -23,3 +23,13 @@ def npu_scatter_update_forward(data, indices, updates, axis):
 @impl(m, "npu_rotary_mul")
 def npu_rotary_mul_forward(embedding, cosine, sine):
     return torch.empty_like(embedding, dtype=embedding.dtype)
+
+
+@impl(m, "fast_gelu")
+def fast_gelu_meta(self):
+    return torch.empty_like(self, dtype=self.dtype)
+
+
+@impl(m, "npu_fast_gelu_backward")
+def npu_fast_gelu_backward_meta(grad, self):
+    return torch.empty_like(self, dtype=self.dtype)
