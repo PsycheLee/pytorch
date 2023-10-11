@@ -15,7 +15,7 @@
 // limitations under the License.
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-1
+ 
 namespace at_npu {
 namespace native {
 
