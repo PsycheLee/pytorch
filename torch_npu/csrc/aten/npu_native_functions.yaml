@@ -36,10 +36,6 @@ supported:
  - func: is_set_to
    op_api: False
  - isnan
- - func: logical_xor
-   op_api: True
- - func: logical_xor.out
-   op_api: True
  - max_pool2d
  - func: nanmedian.dim
    op_api: True

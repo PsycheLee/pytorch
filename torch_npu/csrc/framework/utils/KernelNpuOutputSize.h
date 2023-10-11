@@ -290,8 +290,6 @@ c10::SmallVector<int64_t, SIZE> nnpack_spatial_convolution_npu_output_size(
 tuple<c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>, c10::SmallVector<int64_t, SIZE>> nms_with_mask_npu_output_size(
     const at::Tensor& self);
 
-c10::SmallVector<int64_t, SIZE> nonzero_npu_output_size(const at::Tensor& self);
-
 c10::SmallVector<int64_t, SIZE> nonzero_npu_max_output_size(const at::Tensor& self);
 
 c10::SmallVector<int64_t, SIZE> pad_npu_output_size(const at::Tensor& input, c10::IntArrayRef paddings);
