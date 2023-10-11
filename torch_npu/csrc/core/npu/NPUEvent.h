@@ -98,9 +98,13 @@ struct NPUEvent {
     if (!was_recorded_) record(stream);
   }
 
-  void record(const NPUStream& stream) {
+  void record(const NPUStream& stream, bool useInfiniteEvent = false) {
     if (!is_created_) {
-      createEvent(stream.device_index());
+      if (useInfiniteEvent) {
+        createInfiniteEvent(stream.device_index());
+      } else {
+        createEvent(stream.device_index());
+      }
     }
 
     TORCH_CHECK(device_index_ == stream.device_index(), "Event device ", device_index_,
@@ -165,6 +169,14 @@ private:
     device_index_ = device_index;
     NPUGuard guard(device_index_);
     NPU_CHECK_ERROR(aclrtCreateEvent(&event_));
+    ASCEND_LOGI("aclrtCreateEvent is successfully executed, event_=%p.", event_);
+    is_created_ = true;
+  }
+
+  void createInfiniteEvent(c10::DeviceIndex device_index) {
+    device_index_ = device_index;
+    NPUGuard guard(device_index_);
+    NPU_CHECK_ERROR(aclrtCreateEventWithFlag(&event_, 0x02U));
     ASCEND_LOGI("aclrtCreateEvent is successfully executed, event_=%p.", event_);
     is_created_ = true;
   }
