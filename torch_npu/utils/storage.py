@@ -64,7 +64,10 @@ def _reduce_ex(self, proto):
         backward_hooks: Dict[Any, Any] = OrderedDict()
         if self.device.type == 'npu':
             npu_storage_format = torch_npu.get_npu_format(self)
-            tmp_tensor = self.cpu()
+            if serialization.ASYNC_SAVE:
+                tmp_tensor = self.cpu()
+            else:
+                tmp_tensor = self.to('cpu', non_blocking=True)
             arg_npu = (tmp_tensor.storage(),
                        tmp_tensor.storage_offset(),
                        tuple(tmp_tensor.size()),
