@@ -42,19 +42,19 @@ class TestRpc(TestCase):
         return options
 
     @classmethod
-    def init_worker_info(cls, npu_id, worker_id):
-        npu_id_ = f'npu:{npu_id}'
-        worker_name_ = f'worker{worker_id}'
+    def init_worker_info(cls, id):
+        npu_id_ = f'npu:{id}'
+        worker_name_ = f'worker{id}'
         torch.npu.set_device(npu_id_)
         warnings.filterwarnings('ignore', category=UserWarning)
         return npu_id_, worker_name_
 
     @classmethod
-    def _test_async_call_for_cpu(cls, npu_id, worker_id, rank_id, inputs, world_size, c2p):
-        npu_id_, worker_name_ = TestRpc.init_worker_info(npu_id, worker_id)
-        if rank_id == 0:
+    def _test_async_call_for_cpu(cls, id, inputs, world_size, c2p):
+        npu_id_, worker_name_ = TestRpc.init_worker_info(id)
+        if id == 0:
             options = TestRpc.set_options()
-            rpc.init_rpc(worker_name_, rank=rank_id, world_size=world_size,
+            rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
                          backend=rpc.backend_registry.BackendType.NPU_TENSORPIPE, rpc_backend_options=options)
 
             start = time.time()
@@ -63,16 +63,16 @@ class TestRpc(TestCase):
             print('test_async_call_for_cpu cost:', time.time() - start, 's')
             c2p.put((rets, torch.add(inputs[0], inputs[1])))
         else:
-            rpc.init_rpc(worker_name_, rank=rank_id, world_size=world_size,
+            rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
                          backend=rpc.backend_registry.BackendType.NPU_TENSORPIPE)
         rpc.shutdown()
 
     @classmethod
-    def _test_sync_call_for_cpu(cls, npu_id, worker_id, rank_id, inputs, world_size, c2p):
-        npu_id_, worker_name_ = TestRpc.init_worker_info(npu_id, worker_id)
-        if rank_id == 0:
+    def _test_sync_call_for_cpu(cls, id, inputs, world_size, c2p):
+        npu_id_, worker_name_ = TestRpc.init_worker_info(id)
+        if id == 0:
             options = TestRpc.set_options()
-            rpc.init_rpc(worker_name_, rank=rank_id, world_size=world_size,
+            rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
                          backend=rpc.backend_registry.BackendType.NPU_TENSORPIPE, rpc_backend_options=options)
 
             start = time.time()
@@ -80,16 +80,16 @@ class TestRpc(TestCase):
             print('test_sync_call_for_cpu cost:', time.time() - start, 's')
             c2p.put((rets, torch.add(inputs[0], inputs[1])))
         else:
-            rpc.init_rpc(worker_name_, rank=rank_id, world_size=world_size,
+            rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
                          backend=rpc.backend_registry.BackendType.NPU_TENSORPIPE)
         rpc.shutdown()
 
     @classmethod
-    def _test_async_call_for_npu(cls, npu_id, worker_id, rank_id, inputs, world_size, c2p):
-        npu_id_, worker_name_ = TestRpc.init_worker_info(npu_id, worker_id)
-        if rank_id == 0:
+    def _test_async_call_for_npu(cls, id, inputs, world_size, c2p):
+        npu_id_, worker_name_ = TestRpc.init_worker_info(id)
+        if id == 0:
             options = TestRpc.set_options()
-            rpc.init_rpc(worker_name_, rank=rank_id, world_size=world_size,
+            rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
                          backend=rpc.backend_registry.BackendType.NPU_TENSORPIPE, rpc_backend_options=options)
 
             start = time.time()
@@ -98,16 +98,16 @@ class TestRpc(TestCase):
             print('test_async_call_for_npu cost:', time.time() - start, 's')
             c2p.put((rets.cpu(), torch.add(inputs[0], inputs[1])))
         else:
-            rpc.init_rpc(worker_name_, rank=rank_id, world_size=world_size,
+            rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
                          backend=rpc.backend_registry.BackendType.NPU_TENSORPIPE)
         rpc.shutdown()
 
     @classmethod
-    def _test_sync_call_for_npu(cls, npu_id, worker_id, rank_id, inputs, world_size, c2p):
-        npu_id_, worker_name_ = TestRpc.init_worker_info(npu_id, worker_id)
-        if rank_id == 0:
+    def _test_sync_call_for_npu(cls, id, inputs, world_size, c2p):
+        npu_id_, worker_name_ = TestRpc.init_worker_info(id)
+        if id == 0:
             options = TestRpc.set_options()
-            rpc.init_rpc(worker_name_, rank=rank_id, world_size=world_size,
+            rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
                          backend=rpc.backend_registry.BackendType.NPU_TENSORPIPE, rpc_backend_options=options)
 
             start = time.time()
@@ -115,17 +115,17 @@ class TestRpc(TestCase):
             print('test_sync_call_for_npu cost:', time.time() - start, 's')
             c2p.put((rets.cpu(), torch.add(inputs[0], inputs[1])))
         else:
-            rpc.init_rpc(worker_name_, rank=rank_id, world_size=world_size,
+            rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
                          backend=rpc.backend_registry.BackendType.NPU_TENSORPIPE)
         rpc.shutdown()
 
     @classmethod
-    def _test_remote_rref(cls, npu_id, worker_id, rank_id, inputs, world_size, c2p):
-        npu_id_, worker_name_ = TestRpc.init_worker_info(npu_id, worker_id)
-        if rank_id == 0:
+    def _test_remote_rref(cls, pid, inputs, world_size, c2p):
+        npu_id_, worker_name_ = TestRpc.init_worker_info(pid)
+        if pid == 0:
             options = TestRpc.set_options()
             options.set_device_map('worker2', {'npu:0': 'npu:2'})
-            rpc.init_rpc(worker_name_, rank=rank_id, world_size=world_size,
+            rpc.init_rpc(worker_name_, rank=pid, world_size=world_size,
                          backend=rpc.backend_registry.BackendType.NPU_TENSORPIPE, rpc_backend_options=options)
 
             start = time.time()
@@ -135,17 +135,17 @@ class TestRpc(TestCase):
             print('test_remote_rref cost:', time.time() - start, 's')
             c2p.put((rref.cpu(), torch.add(torch.add(inputs[0], inputs[1]), torch.add(inputs[0], inputs[2]))))
         else:
-            rpc.init_rpc(worker_name_, rank=rank_id, world_size=world_size,
+            rpc.init_rpc(worker_name_, rank=pid, world_size=world_size,
                          backend=rpc.backend_registry.BackendType.NPU_TENSORPIPE)
         rpc.shutdown()
 
     @classmethod
-    def _test_async_execution(cls, npu_id, worker_id, rank_id, inputs, world_size, c2p):
-        npu_id_, worker_name_ = TestRpc.init_worker_info(npu_id, worker_id)
-        if rank_id == 0:
+    def _test_async_execution(cls, id, inputs, world_size, c2p):
+        npu_id_, worker_name_ = TestRpc.init_worker_info(id)
+        if id == 0:
             options = TestRpc.set_options()
             options.set_device_map('worker2', {'npu:0': 'npu:2'})
-            rpc.init_rpc(worker_name_, rank=rank_id, world_size=world_size,
+            rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
                          backend=rpc.backend_registry.BackendType.NPU_TENSORPIPE, rpc_backend_options=options)
 
             start = time.time()
@@ -153,28 +153,28 @@ class TestRpc(TestCase):
                                args=('worker2', inputs[0].npu(), inputs[1], inputs[2]))
             print('test_async_execution cost:', time.time() - start, 's')
             c2p.put((ret.cpu(), torch.add(inputs[0], torch.add(inputs[1], inputs[2]))))
-        elif rank_id == 1:
+        elif id == 1:
             options = NPUTensorPipeRpcBackendOptions(num_worker_threads=8, device_maps={'worker2': {'npu:1': 'npu:2'}})
-            rpc.init_rpc(worker_name_, rank=rank_id, world_size=world_size,
+            rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
                          backend=rpc.backend_registry.BackendType.NPU_TENSORPIPE, rpc_backend_options=options)
         else:
-            rpc.init_rpc(worker_name_, rank=rank_id, world_size=world_size,
+            rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
                          backend=rpc.backend_registry.BackendType.NPU_TENSORPIPE)
         rpc.shutdown()
 
     @classmethod
-    def _test_get_worker_info(cls, npu_id, worker_id, rank_id, inputs, world_size, c2p):
-        npu_id_, worker_name_ = TestRpc.init_worker_info(npu_id, worker_id)
-        if rank_id == 0:
+    def _test_get_worker_info(cls, id, inputs, world_size, c2p):
+        npu_id_, worker_name_ = TestRpc.init_worker_info(id)
+        if id == 0:
             options = TestRpc.set_options()
-            rpc.init_rpc(worker_name_, rank=rank_id, world_size=world_size,
+            rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
                          backend=rpc.backend_registry.BackendType.NPU_TENSORPIPE, rpc_backend_options=options)
 
             start = time.time()
             worker_info = rpc.get_worker_info(worker_name_)
             print('test_get_worker_info cost:', time.time() - start, 's')
         else:
-            rpc.init_rpc(worker_name_, rank=rank_id, world_size=world_size,
+            rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
                          backend=rpc.backend_registry.BackendType.NPU_TENSORPIPE)
         rpc.shutdown()
 
@@ -183,7 +183,7 @@ class TestRpc(TestCase):
         ps = []
         c2p = ctx.Queue(1)
         for i in range(world_size):
-            p = ctx.Process(target=f, args=(i, i, i, inputs, world_size, c2p))
+            p = ctx.Process(target=f, args=(i, inputs, world_size, c2p))
             p.start()
             ps.append(p)
 
