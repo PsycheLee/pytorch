@@ -1,14 +1,14 @@
-import torch
-import torch_npu
-import torch.distributed as dist
-from torch_npu.distributed.rpc.options import NPUTensorPipeRpcBackendOptions
-from torch_npu.testing.common_utils import skipIfUnsupportMultiNPU
 import os
+import time
+import warnings
+import torch
+import torch.distributed as dist
 from torch import multiprocessing as mp
 import torch.distributed.rpc as rpc
+import torch_npu
+from torch_npu.distributed.rpc.options import NPUTensorPipeRpcBackendOptions
+from torch_npu.testing.common_utils import skipIfUnsupportMultiNPU
 from torch_npu.testing.testcase import TestCase, run_tests
-import warnings
-import time
 
 
 class TestRpc(TestCase):
