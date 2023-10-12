@@ -17,7 +17,7 @@ class TestRpc(TestCase):
 
     def setUp(self):
         os.environ['MASTER_ADDR'] = 'localhost'
-        os.environ['MASTER_PORT'] = '29504'
+        os.environ['MASTER_PORT'] = '29501'
 
     @classmethod
     @rpc.functions.async_execution
