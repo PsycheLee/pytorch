@@ -17,6 +17,7 @@ bool CheckForbidInternalFormat();
 bool IsAllowFP32ToFP16();
 bool IsAllowConvHF32();
 bool IsAllowMatmulHF32();
+bool ForceNoJIT();
 
 } // namespace env
 } // namespace native

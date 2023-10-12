@@ -126,6 +126,9 @@ class npuConfig:
         if name == "allow_internal_format":
             option = {"ALLOW_INTERNAL_FORMAT": "enable" if value else "disable"}
             torch_npu._C._npu_setOption(option)
+        if name == "force_no_jit":
+            option = {"FORCE_NO_JIT": "enable" if value else "disable"}
+            torch_npu._C._npu_setOption(option)
 
 
 class npuEvent(object):
