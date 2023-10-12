@@ -177,7 +177,7 @@ private:
     device_index_ = device_index;
     NPUGuard guard(device_index_);
     NPU_CHECK_ERROR(aclrtCreateEvent(&event_));
-    ASCEND_LOGI("aclrtCreateEvent is successfully executed, event_=%p.", event_);
+    ASCEND_LOGI("Event: aclrtCreateEvent is successfully executed, event_=%p.", event_);
     is_created_ = true;
   }
 
@@ -185,7 +185,7 @@ private:
     device_index_ = device_index;
     NPUGuard guard(device_index_);
     NPU_CHECK_ERROR(aclrtCreateEventWithFlag(&event_, 0x02U));
-    ASCEND_LOGI("aclrtCreateEvent is successfully executed, event_=%p.", event_);
+    ASCEND_LOGI("Event: aclrtCreateEvent is successfully executed, event_=%p.", event_);
     is_created_ = true;
   }
 

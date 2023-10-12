@@ -1141,7 +1141,7 @@ class DeviceCachingAllocator {
 
   void free_event_internal(aclrtEvent event) {
     NPU_CHECK_ERROR(aclrtDestroyEvent(event));
-    ASCEND_LOGI("aclrtDestroyEvent is successfully executed, event=%p.", event);
+    ASCEND_LOGI("Event: aclrtDestroyEvent is successfully executed, event=%p.", event);
   }
 
   void synchronize_and_free_events(bool check_error) {
@@ -1177,6 +1177,7 @@ class DeviceCachingAllocator {
         free_event_internal(event);
       } else {
         NPU_CHECK_WARN(aclrtDestroyEvent(event));
+        ASCEND_LOGI("Event: aclrtDestroyEvent is successfully executed, event=%p.", event);
       }
 
       block->event_count--;
