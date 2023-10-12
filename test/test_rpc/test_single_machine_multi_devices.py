@@ -42,16 +42,16 @@ class TestRpc(TestCase):
         return options
 
     @classmethod
-    def init_worker_info(cls, id):
-        npu_id_ = f'npu:{id}'
-        worker_name_ = f'worker{id}'
+    def init_worker_info(cls, process_id):
+        npu_id_ = f'npu:{process_id}'
+        worker_name_ = f'worker{process_id}'
         torch.npu.set_device(npu_id_)
         warnings.filterwarnings('ignore', category=UserWarning)
         return npu_id_, worker_name_
 
     @classmethod
-    def _test_async_call_for_cpu(cls, id, inputs, world_size, c2p):
-        npu_id_, worker_name_ = TestRpc.init_worker_info(id)
+    def _test_async_call_for_cpu(cls, pid, inputs, world_size, c2p):
+        npu_id_, worker_name_ = TestRpc.init_worker_info(pid)
         if id == 0:
             options = TestRpc.set_options()
             rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
@@ -68,8 +68,8 @@ class TestRpc(TestCase):
         rpc.shutdown()
 
     @classmethod
-    def _test_sync_call_for_cpu(cls, id, inputs, world_size, c2p):
-        npu_id_, worker_name_ = TestRpc.init_worker_info(id)
+    def _test_sync_call_for_cpu(cls, pid, inputs, world_size, c2p):
+        npu_id_, worker_name_ = TestRpc.init_worker_info(pid)
         if id == 0:
             options = TestRpc.set_options()
             rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
@@ -85,8 +85,8 @@ class TestRpc(TestCase):
         rpc.shutdown()
 
     @classmethod
-    def _test_async_call_for_npu(cls, id, inputs, world_size, c2p):
-        npu_id_, worker_name_ = TestRpc.init_worker_info(id)
+    def _test_async_call_for_npu(cls, pid, inputs, world_size, c2p):
+        npu_id_, worker_name_ = TestRpc.init_worker_info(pid)
         if id == 0:
             options = TestRpc.set_options()
             rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
@@ -103,8 +103,8 @@ class TestRpc(TestCase):
         rpc.shutdown()
 
     @classmethod
-    def _test_sync_call_for_npu(cls, id, inputs, world_size, c2p):
-        npu_id_, worker_name_ = TestRpc.init_worker_info(id)
+    def _test_sync_call_for_npu(cls, pid, inputs, world_size, c2p):
+        npu_id_, worker_name_ = TestRpc.init_worker_info(pid)
         if id == 0:
             options = TestRpc.set_options()
             rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
@@ -140,8 +140,8 @@ class TestRpc(TestCase):
         rpc.shutdown()
 
     @classmethod
-    def _test_async_execution(cls, id, inputs, world_size, c2p):
-        npu_id_, worker_name_ = TestRpc.init_worker_info(id)
+    def _test_async_execution(cls, pid, inputs, world_size, c2p):
+        npu_id_, worker_name_ = TestRpc.init_worker_info(pid)
         if id == 0:
             options = TestRpc.set_options()
             options.set_device_map('worker2', {'npu:0': 'npu:2'})
@@ -163,8 +163,8 @@ class TestRpc(TestCase):
         rpc.shutdown()
 
     @classmethod
-    def _test_get_worker_info(cls, id, inputs, world_size, c2p):
-        npu_id_, worker_name_ = TestRpc.init_worker_info(id)
+    def _test_get_worker_info(cls, pid, inputs, world_size, c2p):
+        npu_id_, worker_name_ = TestRpc.init_worker_info(pid)
         if id == 0:
             options = TestRpc.set_options()
             rpc.init_rpc(worker_name_, rank=id, world_size=world_size,
