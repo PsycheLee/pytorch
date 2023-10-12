@@ -187,9 +187,10 @@ class TestRpc(TestCase):
             p.start()
             ps.append(p)
 
-        result, expect = c2p.get()
-        msg = f'Expect:{expect},but actual is {result}'
-        self.assertEqual(expect, result, message=msg)
+        if len(inputs) != 0:
+            result, expect = c2p.get()
+            msg = f'Expect:{expect},but actual is {result}'
+            self.assertEqual(expect, result, message=msg)
 
         for p in ps:
             p.join()
