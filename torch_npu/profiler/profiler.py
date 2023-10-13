@@ -19,7 +19,8 @@ def tensorboard_trace_handler(dir_name: str = None, worker_name: str = None, use
     if dir_name is None:
         dir_name = os.getenv(Constant.ASCEND_WORK_PATH, default=None)
         dir_name = os.path.join(os.path.abspath(dir_name), Constant.PROFILING_WORK_PATH) if dir_name else os.getcwd()
-    return NpuProfCreator(worker_name, dir_name)
+    NpuProfCreator().init(worker_name, dir_name)
+    return tensorboard_trace_handler
 
 
 def analyse(profiler_path: str):
@@ -91,7 +92,7 @@ class profile:
         self._action_controller.trace_ready()
 
     def export_chrome_trace(self, output_path: str):
-        if isinstance(self._action_controller._on_trace_ready, NpuProfCreator):
+        if self._action_controller._on_trace_ready:
             print(f"[WARNING] [{os.getpid()}] profiler.py: "
                   "Already generate result files for TensorBoard, export_chrome_trace not producing any effect")
             return
