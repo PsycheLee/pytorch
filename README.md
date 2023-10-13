@@ -56,32 +56,32 @@ In some special scenarios, users may need to compile **torch-npu** by themselves
 
 1. **Clone torch-npu**
 
-```Shell
-git clone https://github.com/ascend/pytorch.git -b v2.1.0-5.0.rc3 --depth 1
-```
+   ```
+   git clone https://github.com/ascend/pytorch.git -b v2.1.0-5.0.rc3 --depth 1
+   ```
 
 2. **Build Docker Image**
 
-```Shell
-cd pytorch/ci/docker/{arch} # {arch} for X86 or ARM
-docker build -t manylinux-builder:v1 .
-```
+   ```
+   cd pytorch/ci/docker/{arch} # {arch} for X86 or ARM
+   docker build -t manylinux-builder:v1 .
+   ```
 
 3. **Enter Docker Container**
 
-```Shell
-docker run -it -v /{code_path}/pytorch:/home/pytorch manylinux-builder:v1 bash
-# {code_path} is the torch_npu source code path
-```
+   ```
+   docker run -it -v /{code_path}/pytorch:/home/pytorch manylinux-builder:v1 bash
+   # {code_path} is the torch_npu source code path
+   ```
 
-3. **Compile torch-npu**
+4. **Compile torch-npu**
 
-Take **Python 3.8** as an example.
+   Take **Python 3.8** as an example.
 
-```Shell
-cd /home/pytorch
-bash ci/build.sh --python=3.8
-```
+   ```
+   cd /home/pytorch
+   bash ci/build.sh --python=3.8
+   ```
 
 ## Getting Started
 
