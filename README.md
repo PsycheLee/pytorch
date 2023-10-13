@@ -41,7 +41,7 @@ pip3 install setuptools
 
 Take **Aarch64** architecture and **Python 3.8** as an example.
 
->![](figures/icon-note.gif) **NOTE:**
+>![](C:\Users\admin\Desktop\figures\icon-note.gif) **NOTE:**
 >It will be supported to install torch_npu directly from pypi through pip recently.
 
 ```Python
@@ -56,32 +56,32 @@ In some special scenarios, users may need to compile **torch-npu** by themselves
 
 1. **Clone torch-npu**
 
-```Shell
-git clone https://github.com/ascend/pytorch.git -b v2.1.0-5.0.rc3 --depth 1
-```
+   ```
+   git clone https://github.com/ascend/pytorch.git -b v2.1.0-5.0.rc3 --depth 1
+   ```
 
 2. **Build Docker Image**
 
-```Shell
-cd pytorch/ci/docker/{arch} # {arch} for X86 or ARM
-docker build -t manylinux-builder:v1 .
-```
+   ```
+   cd pytorch/ci/docker/{arch} # {arch} for X86 or ARM
+   docker build -t manylinux-builder:v1 .
+   ```
 
 3. **Enter Docker Container**
 
-```Shell
-docker run -it -v /{code_path}/pytorch:/home/pytorch manylinux-builder:v1 bash
-# {code_path} is the torch_npu source code path
-```
+   ```
+   docker run -it -v /{code_path}/pytorch:/home/pytorch manylinux-builder:v1 bash
+   # {code_path} is the torch_npu source code path
+   ```
 
-3. **Compile torch-npu**
+4. **Compile torch-npu**
 
-Take **Python 3.8** as an example.
+   Take **Python 3.8** as an example.
 
-```Shell
-cd /home/pytorch
-bash ci/build.sh --python=3.8
-```
+   ```
+   cd /home/pytorch
+   bash ci/build.sh --python=3.8
+   ```
 
 ## Getting Started
 
@@ -112,11 +112,11 @@ print(z)
 ## PyTorch and Python Version Matching Table
 
 | PyTorch Version | Python Version                                            |
-| ------------- | :----------------------------------------------------------- |
-| PyTorch1.8.1  | Python3.7.x(>=3.7.5),Python3.8.x,Python3.9.x               |
-| PyTorch1.11.0 | Python3.7.x(>=3.7.5),Python3.8.x,Python3.9.x,Python3.10.x |
-| PyTorch2.0.1  | Python3.8.x,Python3.9.x,Python3.10.x                       |
-| PyTorch2.1.0  | Python3.8.x,Python3.9.x,Python3.10.x                       |
+| --------------- | :-------------------------------------------------------- |
+| PyTorch1.8.1    | Python3.7.x(>=3.7.5),Python3.8.x,Python3.9.x              |
+| PyTorch1.11.0   | Python3.7.x(>=3.7.5),Python3.8.x,Python3.9.x,Python3.10.x |
+| PyTorch2.0.1    | Python3.8.x,Python3.9.x,Python3.10.x                      |
+| PyTorch2.1.0    | Python3.8.x,Python3.9.x,Python3.10.x                      |
 
 ## Ascend Auxiliary Software
 
@@ -376,6 +376,7 @@ print(z)
 </tbody>
 </table>
 
+
 ## Suggestions and Communication
 
 Everyone is welcome to contribute to the community. If you have any questions or suggestions, you can submit [Github Issues](https://github.com/Ascend/pytorch/issues). We will reply to you as soon as possible. Thank you very much.
@@ -384,27 +385,27 @@ Everyone is welcome to contribute to the community. If you have any questions or
 
 The version branches of AscendPyTorch have the following maintenance phases:
 
-| **Status**        | **Duration** | **Description**                                                                                                                |
-|-------------------|--------------|--------------------------------------------------------------------------------------------------------------------------------|
-| Planning          | 1-3 months   | Plan features.                                                                                                                 |
-| Development       | 3 months     | Develop features.                                                                                                              |
-| Maintained        | 6-12 months  | Allow the incorporation of all resolved issues and release the version.                                                        |
+| **Status**        | **Duration** | **Description**                                              |
+| ----------------- | ------------ | ------------------------------------------------------------ |
+| Planning          | 1-3 months   | Plan features.                                               |
+| Development       | 3 months     | Develop features.                                            |
+| Maintained        | 6-12 months  | Allow the incorporation of all resolved issues and release the version. |
 | Unmaintained      | 0-3 months   | Allow the incorporation of all resolved issues. No dedicated maintenance personnel are available. No version will be released. |
-| End Of Life (EOL) | N/A          | Do not accept any modification to a branch.                                                                                    |
+| End Of Life (EOL) | N/A          | Do not accept any modification to a branch.                  |
 
 ## Maintenance Status of Existing Branches
 
-| **Branch Name** | **Status** | **Launch Date** | **Subsequent Status**                  | **EOL Date** |
-|-----------------|------------|-----------------|----------------------------------------|--------------|
-| **v2.0.2**      | EOL          | 2021/7/29     | N/A                                    |              |
-| **v2.0.3**      | EOL          | 2021/10/15    | N/A                                    |              |
-| **v2.0.4**      | EOL          | 2022/1/15     | N/A                                    |              |
-| **v3.0.rc1**    | EOL          | 2022/4/10     | N/A                                    |              |
-| **v3.0.rc2**    | UnMaintained | 2022/7/15     | EOL 2023-10-15 estimated               |              |
-| **v3.0.rc3**    | Maintained   | 2022/10/20    | Unmaintained <br> 2023-10-20 estimated |              |
-| **v3.0.0**      | Maintained   | 2023/1/18     | Unmaintained <br> 2024-1-18 estimated  |              |
-| **v5.0.rc1**    | Maintained   | 2023/4/19     | Unmaintained <br> 2024-4-19 estimated  |              |
-| **v5.0.rc2**    | Maintained   | 2023/7/19     | Unmaintained <br> 2024-7-19 estimated  |              |
+| **Branch Name** | **Status**   | **Launch Date** | **Subsequent Status**                  | **EOL Date** |
+| --------------- | ------------ | --------------- | -------------------------------------- | ------------ |
+| **v2.0.2**      | EOL          | 2021/7/29       | N/A                                    |              |
+| **v2.0.3**      | EOL          | 2021/10/15      | N/A                                    |              |
+| **v2.0.4**      | EOL          | 2022/1/15       | N/A                                    |              |
+| **v3.0.rc1**    | EOL          | 2022/4/10       | N/A                                    |              |
+| **v3.0.rc2**    | UnMaintained | 2022/7/15       | EOL 2023-10-15 estimated               |              |
+| **v3.0.rc3**    | Maintained   | 2022/10/20      | Unmaintained <br> 2023-10-20 estimated |              |
+| **v3.0.0**      | Maintained   | 2023/1/18       | Unmaintained <br> 2024-1-18 estimated  |              |
+| **v5.0.rc1**    | Maintained   | 2023/4/19       | Unmaintained <br> 2024-4-19 estimated  |              |
+| **v5.0.rc2**    | Maintained   | 2023/7/19       | Unmaintained <br> 2024-7-19 estimated  |              |
 
 ## License
 
