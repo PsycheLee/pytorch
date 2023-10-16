@@ -99,6 +99,30 @@ public:
     return path_c ? std::string(path_c) : "";
   }
 
+  static int64_t getClockSyscnt() {
+    uint64_t cycles;
+    cycles = 0;
+    cycles = 0;
+#if defined(__aarch64__)
+    asm volatile("mrs %0, cntvct_el0" : "=r"(cycles));
+#elif defined(__x86_64__)
+    constexpr uint32_t uint32Bits = 32;
+    uint32_t hi = 0;
+    uint32_t lo = 0;
+    __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi);)
+    cycles = (static_cast<uint64_t>(lo)) | ((static_cast<uint64_t>(hi)) << uint32Bits)
+#elif defined(__arm__)
+    const uint32_t uint32Bits = 32;
+    uint32_t hi = 0;
+    uint32_t lo = 0;
+    asm volatile("mrrc p15, 1, %0, %1, c14" : "=r"(lo), "=r"(hi));
+    cycles = (static_cast<uint64_t>(lo)) | ((static_cast<uint64_t>(hi)) << uint32Bits);
+#else
+    cycles = 0;
+#endif
+    return static_cast<int64_t>(cycles);
+  }
+
   static int64_t GetClockMonotonicRawNs() {
     struct timespec ts = {0};
     clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
