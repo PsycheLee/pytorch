@@ -273,7 +273,7 @@ NPUStream NPUStream_fromInternals(const LeakyStreamInternals* ptr) {
   if (ptr->repo->CheckInit()) {
     NPUStatus ret = ptr->repo->MakeSureQueueEmpty();
     if (ret != SUCCESS) {
-      NPU_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
+      ASCEND_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
       return nullptr;
     }
   }
@@ -376,7 +376,7 @@ bool npuSynchronizeDevice(bool check_error) {
   if (c10_npu::option::OptionsManager::CheckQueueEnable()) {
     NPUStatus ret = c10_npu::emptyAllNPUStream();
     if (ret != SUCCESS) {
-      NPU_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
+      ASCEND_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
     }
   }
 
