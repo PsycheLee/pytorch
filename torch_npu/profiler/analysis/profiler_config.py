@@ -32,10 +32,31 @@ class ProfilerConfig:
         self._data_simplification = None
         self._is_cluster = False
         self._localtime_diff = 0
+        self._freq = 1000
+        self._time_offset = 0
+        self._start_cnt = 0
 
     @property
     def data_simplification(self):
         return self._data_simplification
+
+    @classmethod
+    def get_timestamp_from_syscnt(self, syscnt: int, time_fmt: int = 1):
+        timestamp = float(syscnt - self._start_cnt) / \
+                   self._freq * time_fmt + self._time_offset
+        return timestamp
+
+    @classmethod
+    def load_syscnt_info(self, profiler_path: str):
+        info_path = PathManager.get_info_path(profiler_path)
+        jsondata = json.loads(FileManager.file_read_all(info_path, "rt"))
+        self._freq = float(jsondata.get("CPU")[0].get("Frequency"))
+
+        host_start_log_path = PathManager.get_host_start_log_path(profiler_path)
+        start_log = ConfigParser()
+        start_log.read(host_start_log_path)
+        self._time_offset = float(start_log.get("Device0", "clock_monotonic_raw"))
+        self._start_cnt = float(start_log.get("Device0", "cntvct"))
 
     @classmethod
     def _get_profiler_info_json(cls, profiler_path: str):
@@ -54,6 +75,7 @@ class ProfilerConfig:
         info_json = self._get_profiler_info_json(profiler_path)
         self.load_experimental_cfg_info(info_json)
         self.load_timediff_info(profiler_path, info_json)
+        self.load_syscnt_info(profiler_path)
 
     def load_is_cluster(self, profiler_path: str):
         info_file_path = PathManager.get_info_file_path(profiler_path)

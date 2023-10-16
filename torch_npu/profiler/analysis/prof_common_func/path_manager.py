@@ -48,6 +48,30 @@ class PathManager:
         return ""
 
     @classmethod
+    def get_info_path(cls, profiler_path: str) -> str:
+        sub_files = os.listdir(profiler_path)
+        for sub_file in sub_files:
+            if sub_file.startswith('PROF_'):
+                info_path = os.path.join(profiler_path, sub_file, 'device_0/info.json.0')
+                if os.path.exists(info_path):
+                    return info_path
+                else:
+                    return None
+        return None
+
+    @classmethod
+    def get_host_start_log_path(cls, profiler_path: str) -> str:
+        sub_files = os.listdir(profiler_path)
+        for sub_file in sub_files:
+            if sub_file.startswith('PROF_'):
+                info_path = os.path.join(profiler_path, sub_file, 'device_0/host_start.log.0')
+                if os.path.exists(info_path):
+                    return info_path
+                else:
+                    return None
+        return None
+
+    @classmethod
     def get_device_path(cls, cann_path: str) -> str:
         sub_dirs = os.listdir(os.path.realpath(cann_path))
         for sub_dir in sub_dirs:

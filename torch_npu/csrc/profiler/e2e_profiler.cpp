@@ -162,10 +162,26 @@ void InitMarkStamp() {
   }
 }
 
-static int64_t getClockMonotonicRaw() {
-  struct timespec ts{};
-  clock_gettime(CLOCK_MONOTONIC_RAW, &ts);
-  return static_cast<int64_t>(ts.tv_sec) * 1000000000 + static_cast<int64_t>(ts.tv_nsec);
+static int64_t getClockSyscnt() {
+    uint64_t cycles;
+#if defined(__aarch64__)
+    asm volatile("mrs %0, cntvct_el0" : "=r"(cycles));
+#elif defined(__x86_64__)
+    constexpr uint32_t uint32Bits = 32;
+    uint32_t hi = 0;
+    uint32_t lo = 0;
+    __asm__ __volatile__("rdtsc" : "=a"(lo), "=d"(hi);)
+    cycles = (static_cast<uint64_t>(lo)) | ((static_cast<uint64_t>(hi)) << uint32Bits)
+#elif defined(__arm__)
+    const uint32_t uint32Bits = 32;
+    uint32_t hi = 0;
+    uint32_t lo = 0;
+    asm volatile("mrrc p15, 1, %0, %1, c14" : "=r"(lo), "=r"(hi));
+    cycles = (static_cast<uint64_t>(lo)) | ((static_cast<uint64_t>(hi)) << uint32Bits);
+#else
+    cycles = 0;
+#endif
+    return cycles;
 }
 
 void PutMarkStamp(const std::string &opName) {
@@ -197,7 +213,7 @@ void PutMarkStamp(const std::string &opName) {
     static thread_local int tid = syscall(SYS_gettid);
     g_markStamp.nodes[index].threadId = tid;
     g_markStamp.nodes[index].eventType = 0;
-    g_markStamp.nodes[index].startTime = static_cast<unsigned long long>(getClockMonotonicRaw());
+    g_markStamp.nodes[index].startTime = static_cast<unsigned long long>(getClockSyscnt());
     g_markStamp.nodes[index].endTime = g_markStamp.nodes[index].startTime;
     std::strncpy(g_markStamp.nodes[index].message, opName.c_str(), OP_NAME_LEN);
     // report data
@@ -253,7 +269,7 @@ void PutPipelineStamp(uint32_t category, const std::string &op_name) {
     g_pipelineStamp.nodes[index].threadId = tid;
     g_pipelineStamp.nodes[index].category = category;
     g_pipelineStamp.nodes[index].eventType = 0;
-    g_pipelineStamp.nodes[index].startTime = static_cast<unsigned long long>(getClockMonotonicRaw());
+    g_pipelineStamp.nodes[index].startTime = static_cast<unsigned long long>(getClockSyscnt());
     g_pipelineStamp.nodes[index].endTime = g_pipelineStamp.nodes[index].startTime;
     std::strncpy(g_pipelineStamp.nodes[index].message, op_name.c_str(), OP_NAME_LEN);
     if ((index & (ONCE_REPORT_NUM - 1)) == (ONCE_REPORT_NUM - 1)) {
@@ -488,7 +504,7 @@ void PushStartTime(at::RecordFunction& fn) {
     }
     static thread_local int tid = syscall(SYS_gettid);
     node->threadId = tid;
-    node->startTime = static_cast<unsigned long long>(getClockMonotonicRaw());
+    node->startTime = static_cast<unsigned long long>(getClockSyscnt());
     int nameLen = strlen(fn.name().str());
     std::strncpy(node->message, fn.name().str(), OP_NAME_LEN);
     fn.setForwardThreadId(reinterpret_cast<uint64_t>(node));
@@ -502,7 +518,7 @@ void PopEndTime(const at::RecordFunction& fn) {
     at_npu::native::AclprofDestroyStamp((void*)fn.forwardThreadId());
   } else {
     struct Stamp *node = reinterpret_cast<struct Stamp *>(fn.forwardThreadId());
-    node->endTime = static_cast<unsigned long long>(getClockMonotonicRaw());
+    node->endTime = static_cast<unsigned long long>(getClockSyscnt());
     node->eventType = 2;  // msproftx data envent type: START_OR_STOP
     PutRangeStamp(node);
   }
