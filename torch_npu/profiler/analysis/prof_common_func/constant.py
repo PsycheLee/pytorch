@@ -90,6 +90,10 @@ class Constant(object):
     AicResourceConflictRatio = "ACL_AICORE_RESOURCE_CONFLICT_RATIO"
     AicL2Cache = "ACL_AICORE_L2_CACHE"
     AicMetricsNone = "ACL_AICORE_NONE"
+    SysCntFreq = "freq"
+    StartCnt = "start_cnt"
+    StartMonotonic = "start_monotonic"
+    SyscntEable = "syscnt_enable"
 
     # profiler end info
     END_INFO = "end_info"

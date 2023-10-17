@@ -32,10 +32,45 @@ class ProfilerConfig:
         self._data_simplification = None
         self._is_cluster = False
         self._localtime_diff = 0
+        self._syscnt_enable = False
+        self._freq = 100
+        self._time_offset = 0
+        self._start_cnt = 0
 
     @property
     def data_simplification(self):
         return self._data_simplification
+
+    @classmethod
+    def get_timestamp_from_syscnt(self, syscnt: int, time_fmt: int = 1000):
+        if self._syscnt_enable == False:
+            return syscnt
+        else:
+            timestamp = float(syscnt - self._start_cnt) / \
+                    self._freq * time_fmt + self._time_offset
+            return timestamp
+
+    @classmethod
+    def load_syscnt_info(self, profiler_path: str, info_json: dict):
+        commom_config = info_json.get(Constant.CONFIG, {}).get(Constant.COMMON_CONFIG, {})
+        info_path = PathManager.get_info_path(profiler_path)
+        self._syscnt_enable = commom_config.get(Constant.SyscntEable)
+        if info_path:
+            jsondata = json.loads(FileManager.file_read_all(info_path, "rt"))
+            self._freq = float(jsondata.get("CPU")[0].get("Frequency"))
+        else:
+            # 驱动频率
+            self._freq = commom_config.get(Constant.SysCntFreq, self._freq)
+        host_start_log_path = PathManager.get_host_start_log_path(profiler_path)
+        if host_start_log_path:
+            start_log = ConfigParser()
+            start_log.read(host_start_log_path)
+            self._time_offset = float(start_log.get("Host", "clock_monotonic_raw"))
+            self._start_cnt = float(start_log.get("Host", "cntvct"))
+        else: 
+            # 保存的offset 和 cnt
+            self._time_offset = commom_config.get(Constant.StartCnt, self._time_offset)
+            self._start_cnt = commom_config.get(Constant.StartMonotonic, self._start_cnt)
 
     @classmethod
     def _get_profiler_info_json(cls, profiler_path: str):
@@ -54,6 +89,7 @@ class ProfilerConfig:
         info_json = self._get_profiler_info_json(profiler_path)
         self.load_experimental_cfg_info(info_json)
         self.load_timediff_info(profiler_path, info_json)
+        self.load_syscnt_info(profiler_path, info_json)
 
     def load_is_cluster(self, profiler_path: str):
         info_file_path = PathManager.get_info_file_path(profiler_path)
