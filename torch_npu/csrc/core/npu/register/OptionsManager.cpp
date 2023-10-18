@@ -151,5 +151,11 @@ int32_t OptionsManager::GetAllocateWorkspace() {
   return static_cast<int32_t>(envFlag);
 }
 
+int32_t OptionsManager::GetBlockSplitTime() {
+  char* env_val = std::getenv("MEMORY_SPLIT_TIMES");
+  int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 0;
+  return static_cast<int32_t>(envFlag);
+}
+
 } // namespace option
 } // namespace c10_npu
