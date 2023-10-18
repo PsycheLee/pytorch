@@ -2,6 +2,7 @@ import json
 import os
 import re
 from json import JSONDecodeError
+from configparser import ConfigParser
 
 from .prof_common_func.file_manager import FileManager
 from .prof_common_func.path_manager import PathManager
@@ -41,7 +42,6 @@ class ProfilerConfig:
     def data_simplification(self):
         return self._data_simplification
 
-    @classmethod
     def get_timestamp_from_syscnt(self, syscnt: int, time_fmt: int = 1000):
         if self._syscnt_enable == False:
             return syscnt
@@ -50,7 +50,6 @@ class ProfilerConfig:
                     self._freq * time_fmt + self._time_offset
             return timestamp
 
-    @classmethod
     def load_syscnt_info(self, profiler_path: str, info_json: dict):
         commom_config = info_json.get(Constant.CONFIG, {}).get(Constant.COMMON_CONFIG, {})
         info_path = PathManager.get_info_path(profiler_path)
