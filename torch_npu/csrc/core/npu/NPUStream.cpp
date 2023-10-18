@@ -345,6 +345,16 @@ NPUStream getCurrentSecondaryStream(c10::DeviceIndex device_index) {
   return NPUStream_fromInternals(&secondary_streams[device_index]);
 }
 
+aclrtStream getCurrentSecondaryStreamNoWait(c10::DeviceIndex device_index) {
+  initNPUStreamsOnce();
+  if (device_index == -1) {
+    device_index = current_device();
+  }
+  check_npu(device_index);
+  LeakyStreamInternals* ptr = &secondary_streams[device_index];
+  return ptr->stream;
+}
+
 aclrtStream getCurrentNPUStreamNoWait(c10::DeviceIndex device_index) {
   initNPUStreamsOnce();
   if (device_index == -1) {

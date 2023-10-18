@@ -1442,10 +1442,30 @@ struct NpuCachingAllocator : public c10::Allocator {
   }
 };
 
+struct NpuCachingWorkspaceAllocator : public NpuCachingAllocator {
+  c10::DataPtr allocate(size_t size) const override {
+    int32_t minWorkspace = c10_npu::option::OptionsManager::GetAllocateWorkspace();
+    size_t min = minWorkspace * 1024 * 1024;
+    int device = 0;
+    NPU_CHECK_ERROR(aclrtGetDevice(&device));
+    void* r = nullptr;
+    if (size != 0) {
+      size = (size < min) ? min : size;
+      caching_allocator.malloc(&r, device, size, c10_npu::getCurrentSecondaryStreamNoWait(device));
+    }
+    return {r, r, &raw_delete, c10::Device(at_npu::key::NativeDeviceType, device)};
+  }
+};
+
 NpuCachingAllocator device_allocator;
+NpuCachingWorkspaceAllocator workspace_allocator;
 
 c10::Allocator* get(void) {
   return &device_allocator;
+}
+
+c10::Allocator* getWorkspaceAllocator(void) {
+  return &workspace_allocator;
 }
 
 void init() {
