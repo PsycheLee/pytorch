@@ -19,6 +19,7 @@ from datetime import datetime
 
 class Constant(object):
     INVALID_VALUE = -1
+    NULL_VALUE = 0
 
     # dir name
     FRAMEWORK_DIR = "FRAMEWORK"
@@ -102,6 +103,16 @@ class Constant(object):
     CANN_BEGIN_MONOTONIC = "clockMonotonicRaw"
     FWK_END_TIME = "collectionTimeEnd"
     FWK_END_MONOTONIC = "MonotonicTimeEnd"
+
+    # prepare data
+    TREE_NODE = "tree_node"
+    STEP_NODE = "step_range"
+
+    # step_range
+    STEP_ID = "step_id"
+    START_TS = "start_ts"
+    END_TS = "end_ts"
+    COMM_OPS = "comm_ops"
 
 
 def print_info_msg(message: str):

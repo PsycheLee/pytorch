@@ -17,10 +17,13 @@ import os
 import re
 
 from ..prof_common_func.binary_decoder import BinaryDecoder
+from ..prof_common_func.constant import Constant
 from ..prof_common_func.file_manager import FileManager
 from ..prof_common_func.file_tag import FileTag
 from ..prof_common_func.path_manager import ProfilerPathManager
 from ..prof_common_func.tlv_decoder import TLVDecoder
+from ..prof_common_func.trace_event_manager import TraceEventManager
+from ..prof_common_func.tree_builder import TreeBuilder
 from ..prof_config.fwk_file_parser_config import FwkFileParserConfig
 
 
@@ -43,32 +46,88 @@ class FwkFileParser:
         else:
             return BinaryDecoder.decode(all_bytes, file_bean, struct_size)
 
-    def get_task_queue_data(self) -> tuple:
-        enqueue_data_list, dequeue_data_list = [], []
+    def get_enqueue_data(self) -> list:
+        enqueue_data_list = []
         op_mark_data = self.get_file_data_by_tag(FileTag.OP_MARK)
         if not op_mark_data:
-            return enqueue_data_list, dequeue_data_list
+            return enqueue_data_list
         op_mark_data.sort(key=lambda x: x.time_us)
-        enqueue_start, dequeue_start = None, None
+        enqueue_start = None
         for op_mark in op_mark_data:
+            if not op_mark.is_enqueue:
+                continue
             if op_mark.is_enqueue_start:
                 enqueue_start = op_mark
-            elif op_mark.is_enqueue_end:
-                if enqueue_start and enqueue_start.tid == op_mark.tid and \
-                        enqueue_start.origin_name == op_mark.origin_name:
-                    op_mark.ts = enqueue_start.time_us
-                    op_mark.dur = op_mark.time_us - enqueue_start.time_us
-                    enqueue_data_list.append(op_mark)
-                    enqueue_start = None
-            elif op_mark.is_dequeue_start:
+                continue
+            if enqueue_start and enqueue_start.tid == op_mark.tid and enqueue_start.origin_name == op_mark.origin_name:
+                op_mark.ts = enqueue_start.time_us
+                op_mark.dur = op_mark.time_us - enqueue_start.time_us
+                enqueue_data_list.append(op_mark)
+            enqueue_start = None
+        return enqueue_data_list
+
+    def get_dequeue_data(self) -> list:
+        dequeue_data_list = []
+        op_mark_data = self.get_file_data_by_tag(FileTag.OP_MARK)
+        if not op_mark_data:
+            return dequeue_data_list
+        op_mark_data.sort(key=lambda x: x.time_us)
+        dequeue_start = None
+        for op_mark in op_mark_data:
+            if not op_mark.is_dequeue:
+                continue
+            if op_mark.is_dequeue_start:
                 dequeue_start = op_mark
-            elif op_mark.is_dequeue_end:
-                if dequeue_start and dequeue_start.corr_id == op_mark.corr_id:
-                    dequeue_start.ts = dequeue_start.time_us
-                    dequeue_start.dur = op_mark.time_us - dequeue_start.time_us
-                    dequeue_data_list.append(dequeue_start)
-                    dequeue_start = None
-        return enqueue_data_list, dequeue_data_list
+                continue
+            if dequeue_start and dequeue_start.tid == op_mark.tid and dequeue_start.origin_name == op_mark.origin_name:
+                op_mark.ts = dequeue_start.time_us
+                op_mark.dur = op_mark.time_us - dequeue_start.time_us
+                dequeue_data_list.append(op_mark)
+            dequeue_start = None
+        return dequeue_data_list
+
+    def get_torch_op_tree_node(self) -> list:
+        torch_op_list = self.get_file_data_by_tag(FileTag.TORCH_OP)
+        if not torch_op_list:
+            return []
+        root_node = TreeBuilder.build_tree(torch_op_list)
+        enqueue_data_list = self.get_enqueue_data()
+        for enqueue_data in enqueue_data_list:
+            TreeBuilder.update_tree_node_info(enqueue_data, root_node)
+        return TreeBuilder.go_through_tree(root_node)
+
+    def get_fwk_trace_data(self):
+        torch_op_data = self.get_file_data_by_tag(FileTag.TORCH_OP)
+        if not torch_op_data:
+            return []
+        enqueue_data_list = self.get_enqueue_data()
+        dequeue_data_list = self.get_dequeue_data()
+        pid = torch_op_data[0].pid
+        tid_dict = {}
+        fwk_x_event_list = [None] * (
+                len(torch_op_data) + len(enqueue_data_list) * 2 + len(dequeue_data_list) * 2)
+        index = 0
+        for torch_op in torch_op_data:
+            tid_dict[torch_op.tid] = False
+            fwk_x_event_list[index] = TraceEventManager.create_x_event(torch_op, "cpu_op")
+            index += 1
+        for enqueue_data in enqueue_data_list:
+            tid_dict[enqueue_data.tid] = False
+            fwk_x_event_list[index] = TraceEventManager.create_x_event(enqueue_data, "enqueue")
+            index += 1
+            fwk_x_event_list[index] = TraceEventManager.create_task_queue_flow(Constant.FLOW_START_PH, enqueue_data)
+            index += 1
+        for dequeue_data in dequeue_data_list:
+            tid_dict[dequeue_data.tid] = True
+            fwk_x_event_list[index] = TraceEventManager.create_x_event(dequeue_data, "dequeue")
+            index += 1
+            fwk_x_event_list[index] = TraceEventManager.create_task_queue_flow(Constant.FLOW_END_PH, dequeue_data)
+            index += 1
+        fwk_m_event_list = TraceEventManager.create_m_event(pid, tid_dict)
+        return fwk_x_event_list + fwk_m_event_list
+
+    def has_task_queue_data(self):
+        return bool(self._file_list.get(FileTag.OP_MARK))
 
     def _file_dispatch(self):
         for file_name in os.listdir(os.path.realpath(self._fwk_path)):

@@ -13,44 +13,32 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import datetime
-import os
-
-from ....utils.path_manager import PathManager
-from ..prof_common_func.constant import Constant, print_info_msg
-from ..prof_common_func.global_var import GlobalVar
-from ..prof_common_func.path_manager import ProfilerPathManager
+from .communication_parser import CommunicationParser
+from .kernel_view_parser import KernelViewParser
+from .operator_view_parser import OperatorViewParser
+from .trace_step_time_parser import TraceStepTimeParser
+from .trace_view_parser import TraceViewParser
+from ..prof_common_func.constant import Constant
 from ..prof_config.view_parser_config import ViewParserConfig
-from ..prof_parse.cann_file_parser import CANNFileParser
-from ..profiler_config import ProfilerConfig
 
 
 class ViewParserFactory:
-    @classmethod
-    def create_view_parser_and_run(cls, profiler_path: str, analysis_type: str, output_path: str, kwargs: dict):
-        print_info_msg(f'Start parsing profiling data: {profiler_path}')
-        start_time = datetime.datetime.now()
-        ProfilerConfig().load_info(profiler_path)
-        if ProfilerPathManager.get_cann_path(profiler_path):
-            cann_file_parser = CANNFileParser(profiler_path)
-            cann_file_parser.check_prof_data_size()
-            CANNFileParser(profiler_path).export_cann_profiling(ProfilerConfig().data_simplification)
-            end_time = datetime.datetime.now()
-            print_info_msg(f'CANN profiling data parsed in a total time of {end_time - start_time}')
-        GlobalVar.init(profiler_path)
-        if analysis_type == Constant.TENSORBOARD_TRACE_HANDLER:
-            output_path = os.path.join(profiler_path, Constant.OUTPUT_DIR)
-            PathManager.remove_path_safety(output_path)
-            PathManager.make_dir_safety(output_path)
-        for parser in ViewParserConfig.CONFIG_DICT.get(analysis_type):
-            parser(profiler_path).generate_view(output_path, **kwargs)
-        cls.simplify_data(profiler_path)
-        end_time = datetime.datetime.now()
-        print_info_msg(f'All profiling data parsed in a total time of {end_time - start_time}')
+    def __init__(self, profiler_path: str, analysis_type: str):
+        self._profiler_path = profiler_path
+        self._analysis_type = analysis_type
 
-    @classmethod
-    def simplify_data(cls, profiler_path: str):
-        if not ProfilerConfig().data_simplification:
-            return
-        target_path = os.path.join(profiler_path, Constant.FRAMEWORK_DIR)
-        PathManager.remove_path_safety(target_path)
+    def create_view_parser(self, output_path: str, kwargs: dict, torch_op_node: list):
+        view_parser_list = []
+        step_node = []
+        if torch_op_node:
+            for level1_node in torch_op_node[0].child_node_list:
+                if level1_node.is_profiler_step():
+                    step_node.append(level1_node)
+        for view_parser in ViewParserConfig.CONFIG_DICT.get(self._analysis_type):
+            if view_parser in [KernelViewParser, TraceStepTimeParser, CommunicationParser]:
+                view_parser_list.append(view_parser(self._profiler_path, output_path, step_node=step_node))
+            if view_parser in [OperatorViewParser, TraceViewParser]:
+                view_parser_list.append(view_parser(self._profiler_path, output_path, tree_node=torch_op_node))
+            else:
+                view_parser_list.append(view_parser(self._profiler_path, output_path, **kwargs))
+        return view_parser_list

@@ -17,7 +17,7 @@ from warnings import warn
 from math import ceil
 import os
 
-from ..prof_view.base_view_parser import BaseViewParser
+from ..prof_common_func.prof_process import ViewProcess
 from ..prof_common_func.file_tag import FileTag
 from ..prof_parse.fwk_file_parser import FwkFileParser
 from ..prof_common_func.file_manager import FileManager
@@ -29,7 +29,7 @@ from ..prof_bean.ge_memory_record_bean import GeMemoryRecordBean
 from ..prof_parse.cann_file_parser import CANNFileParser, CANNDataEnum
 
 
-class MemoryViewParser(BaseViewParser):
+class MemoryViewParser(ViewProcess):
     HEADERS_OPERATOR = ["Name", "Size(KB)", "Allocation Time(us)", "Release Time(us)", "Duration(us)",
                         "Allocation Total Allocated(MB)", "Allocation Total Reserved(MB)",
                         "Release Total Allocated(MB)", "Release Total Reserved(MB)", "Device Type"]
@@ -38,8 +38,10 @@ class MemoryViewParser(BaseViewParser):
     MEMORY_RECORD = "memory_record.csv"
     MAX_FIND_LAYERS = 100
 
-    def __init__(self, profiler_path: str):
+    def __init__(self, profiler_path: str, output_path: str, **kwargs):
         super().__init__(profiler_path)
+        self._output_path = output_path
+        self._kwargs = kwargs
         self.size_record_list = []
         self.pta_record_list = []
         self.ge_record_list = []
@@ -95,12 +97,12 @@ class MemoryViewParser(BaseViewParser):
                                   cur_record.total_reserved, cur_record.device_tag]
         return [cur_record_list, pta_ge_record_list]
 
-    def generate_view(self: any, output_path: str, **kwargs) -> None:
+    def generate_view(self) -> None:
         self._add_memory_from_cann()
         self._add_pta_memory_data()
         self._add_pta_ge_record_data()
-        FileManager.create_csv_file(output_path, self.memory_data, self.OPERATOR_MEMORY, self.HEADERS_OPERATOR)
-        FileManager.create_csv_file(output_path, self.size_record_list + self.component_list, self.MEMORY_RECORD,
+        FileManager.create_csv_file(self._output_path, self.memory_data, self.OPERATOR_MEMORY, self.HEADERS_OPERATOR)
+        FileManager.create_csv_file(self._output_path, self.size_record_list + self.component_list, self.MEMORY_RECORD,
                                     self.HEADERS_RECORD)
 
     def _add_pta_ge_record_data(self):

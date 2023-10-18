@@ -25,8 +25,8 @@ from json import JSONDecodeError
 from ....utils.path_manager import PathManager
 from ..prof_bean.event_bean import EventBean
 from ..prof_common_func.constant import Constant, print_warn_msg
-from ..prof_common_func.file_manager import FileManager
 from ..prof_common_func.path_manager import ProfilerPathManager
+from ..prof_common_func.file_manager import FileManager
 from ..prof_bean.step_trace_bean import StepTraceBean
 
 

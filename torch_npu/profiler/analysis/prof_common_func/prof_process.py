@@ -13,20 +13,28 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from abc import ABCMeta, abstractmethod
+import multiprocessing
+import os
+from abc import abstractmethod
+
+from ..profiler_config import ProfilerConfig
 
 
-class BaseViewParser(metaclass=ABCMeta):
-    """
-    prof_interface for viewer
-    """
-
+class ViewProcess(multiprocessing.Process):
     def __init__(self, profiler_path: str):
+        super().__init__()
         self._profiler_path = profiler_path
 
+    def process_init(self):
+        ProfilerConfig().load_info(self._profiler_path)
+
     @abstractmethod
-    def generate_view(self, output_path: str, **kwargs) -> None:
+    def generate_view(self) -> None:
         """
         summarize data to generate json or csv files
         Returns: None
         """
+
+    def run(self):
+        self.process_init()
+        self.generate_view()

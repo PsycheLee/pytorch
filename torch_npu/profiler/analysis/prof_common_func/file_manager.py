@@ -94,6 +94,22 @@ class FileManager:
         PathManager.check_directory_path_writeable(output_path)
         try:
             with open(output_path, "w") as file:
-                json.dump(data, file, indent=indent)
+                data = json.dumps(data, indent=indent)
+                file.write(data)
         except Exception as err:
             raise RuntimeError(f"Can't create file: {output_path}") from err
+
+    @classmethod
+    def append_trace_view_json(cls, file_path: str, data: list):
+        if not data:
+            return
+        origin_data = cls.file_read_all(file_path)
+        if not origin_data:
+            data_str = json.dumps(data)
+        else:
+            data_str = f"{origin_data[:-1]}, {json.dumps(data)[1:]}"
+        try:
+            with open(file_path, "w") as file:
+                file.write(data_str)
+        except Exception as err:
+            raise RuntimeError(f"Can't create file: {file_path}") from err

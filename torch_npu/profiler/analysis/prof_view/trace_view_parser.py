@@ -17,21 +17,28 @@ import os
 
 from ..prof_common_func.constant import Constant
 from ..prof_common_func.file_manager import FileManager
-from ..prof_common_func.global_var import GlobalVar
+from ..prof_common_func.prof_process import ViewProcess
 from ..prof_common_func.trace_event_manager import TraceEventManager
+from ..prof_common_func.tree_builder import TreeBuilder
+from ..prof_parse.fwk_cann_relation_parser import FwkCANNRelationParser
 from ..profiler_config import ProfilerConfig
 from ..prof_parse.cann_file_parser import CANNFileParser
 from ..prof_parse.fwk_file_parser import FwkFileParser
-from ..prof_view.base_view_parser import BaseViewParser
-from ..prof_view.trace_step_time import TraceStepTimeParser
 
 
-class TraceViewParser(BaseViewParser):
+class TraceViewParser(ViewProcess):
     TRACE_VIEW = "trace_view.json"
-    STEP_TRACE = "step_trace_time.csv"
 
-    def __init__(self, profiler_path: str):
+    def __init__(self, profiler_path: str, output_path: str, **kwargs):
         super().__init__(profiler_path)
+        self._output_path = output_path
+        self._trace_file_path = os.path.join(self._output_path, self.TRACE_VIEW) if os.path.isdir(
+            self._output_path) else self._output_path
+        self._torch_op_node = kwargs.get(Constant.TREE_NODE, [])
+        self._root_node = None
+        if self._torch_op_node:
+            self._root_node = self._torch_op_node[0]
+            self._torch_op_node = self._torch_op_node[1:]
 
     @staticmethod
     def _prune_trace_by_level(json_data: list) -> list:
@@ -56,46 +63,33 @@ class TraceViewParser(BaseViewParser):
                 result.append(data)
         return result
 
-    def generate_view(self, output_path: str, **kwargs) -> None:
-        trace_data = self._prune_trace_by_level(CANNFileParser(self._profiler_path).get_timeline_all_data())
-        self._add_fwk_trace_data(trace_data)
-        GlobalVar.torch_op_tree_node = []
-        if os.path.isdir(output_path):
-            FileManager.create_json_file(output_path, trace_data, self.TRACE_VIEW)
-            TraceStepTimeParser.create_step_file(output_path, trace_data, self.STEP_TRACE)
-        else:
-            FileManager.create_json_file_by_path(output_path, trace_data)
-
-    def _add_fwk_trace_data(self, json_data: list):
-        if not GlobalVar.torch_op_tree_node:
+    def generate_view(self) -> None:
+        if self._torch_op_node == Constant.NULL_VALUE:
+            fwk_trace_data = FwkFileParser(self._profiler_path).get_fwk_trace_data()
+            FileManager.create_json_file_by_path(self._trace_file_path, fwk_trace_data)
             return
-        pid = GlobalVar.torch_op_tree_node[0].event.pid
-        tid_dict = {}
-        enqueue_data_list, dequeue_data_list = FwkFileParser(self._profiler_path).get_task_queue_data()
-        fwk_x_event_list = [None] * (
-                len(GlobalVar.torch_op_tree_node) + len(enqueue_data_list) * 2 + len(dequeue_data_list) * 2)
-        fwk_other_event_list = []
-        index = 0
-        for torch_op_node in GlobalVar.torch_op_tree_node:
-            tid_dict[torch_op_node.event.tid] = False
-            fwk_x_event_list[index] = TraceEventManager.create_x_event(torch_op_node.event, "cpu_op")
-            index += 1
-            if torch_op_node.kernel_list:
-                for kernel in torch_op_node.kernel_list:
-                    fwk_other_event_list.extend(TraceEventManager.create_torch_to_npu_flow(torch_op_node.event, kernel))
+        trace_data = self._prune_trace_by_level(CANNFileParser(self._profiler_path).get_timeline_all_data())
+        if self._torch_op_node:
+            trace_data.extend(self._get_flow_event())
+        FileManager.append_trace_view_json(self._trace_file_path, trace_data)
 
-        for enqueue_data in enqueue_data_list:
-            tid_dict[enqueue_data.tid] = False
-            fwk_x_event_list[index] = TraceEventManager.create_x_event(enqueue_data, "enqueue")
-            index += 1
-            fwk_x_event_list[index] = TraceEventManager.create_task_queue_flow(Constant.FLOW_START_PH, enqueue_data)
-            index += 1
-        for dequeue_data in dequeue_data_list:
-            tid_dict[dequeue_data.tid] = True
-            fwk_x_event_list[index] = TraceEventManager.create_x_event(dequeue_data, "dequeue")
-            index += 1
-            fwk_x_event_list[index] = TraceEventManager.create_task_queue_flow(Constant.FLOW_END_PH, dequeue_data)
-            index += 1
-        fwk_other_event_list.extend(TraceEventManager.create_m_event(pid, tid_dict))
-
-        json_data.extend(fwk_x_event_list + fwk_other_event_list)
+    def _get_flow_event(self) -> list:
+        flow_event_list = []
+        if not FwkFileParser(self._profiler_path).has_task_queue_data():
+            acl_to_npu_dict = CANNFileParser(self._profiler_path).get_acl_to_npu_data()
+            for acl_ts in acl_to_npu_dict.keys():
+                matched_torch_op = TreeBuilder.match_self_torch_op(acl_ts, self._root_node)
+                if not matched_torch_op:
+                    continue
+                kernel_list = acl_to_npu_dict.get(acl_ts, [])
+                for kernel in kernel_list:
+                    flow_event_list.extend(
+                        TraceEventManager.create_torch_to_npu_flow(matched_torch_op.event, kernel))
+            return flow_event_list
+        kernel_dict = FwkCANNRelationParser(self._profiler_path).get_kernel_dict()
+        for torch_op_node in self._torch_op_node:
+            for corr_id in torch_op_node.corr_id_self:
+                kernel_list = kernel_dict.get(corr_id, [])
+                for kernel in kernel_list:
+                    flow_event_list.extend(TraceEventManager.create_torch_to_npu_flow(torch_op_node.event, kernel))
+        return flow_event_list
