@@ -28,6 +28,7 @@ public:
   static bool IsMultiStreamMemoryReuse();
   static bool CheckInfNanModeEnable();
   static bool CheckQueueEnable();
+  static bool CheckReuseWorkspaceEnable();
   static bool CheckCombinedOptimizerEnable();
   static bool CheckTriCombinedOptimizerEnable();
   static bool CheckAclDumpDateEnable();
@@ -37,6 +38,7 @@ public:
   static uint32_t GetHCCLExecTimeout();
   static std::string CheckDisableDynamicPath();
   static int32_t GetACLExecTimeout();
+  static int32_t GetAllocateWorkspace();
 private:
   static int GetBoolTypeOption(const char* env_str, int defaultVal = 0);
 };

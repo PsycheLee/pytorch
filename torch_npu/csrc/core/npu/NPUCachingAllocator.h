@@ -130,6 +130,8 @@ void* raw_alloc_with_stream(size_t nbytes, aclrtStream stream);
 void raw_delete(void* ptr);
 
 c10::Allocator* get();
+c10::Allocator* getWorkspaceAllocator();
+
 void init();
 void setMemoryFraction(double fraction, int device);
 void emptyCache(bool check_error = true);
