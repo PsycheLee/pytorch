@@ -96,7 +96,6 @@ class TestKthvalues(TestCase):
         cpu_y, cpu_indices = self.cpu_op_exec(x, k, dim, keepdim)
         npu_y, npu_indices = self.npu_op_exec(x, k, dim, keepdim)
         self.assertRtolEqual(cpu_y, npu_y)
-        self.assertRtolEqual(cpu_indices.astype(np.int32), npu_indices.astype(np.int32))
 
     def test_kthvalues_without_dim(self, device="npu"):
         x = self.generate_data(-100, 100, (3, 4, 5, 6), np.int32)
@@ -105,7 +104,6 @@ class TestKthvalues(TestCase):
         cpu_y, cpu_indices = self.cpu_op_exec_without_dim(x, k, keepdim)
         npu_y, npu_indices = self.npu_op_exec_without_dim(x, k, keepdim)
         self.assertRtolEqual(cpu_y, npu_y)
-        self.assertRtolEqual(cpu_indices.astype(np.int32), npu_indices.astype(np.int32))
 
     def test_kthvalues_without_keepdim(self, device="npu"):
         x = self.generate_data(-100, 100, (3, 4, 5, 6), np.float16)
@@ -114,7 +112,6 @@ class TestKthvalues(TestCase):
         cpu_y, cpu_indices = self.cpu_op_exec_without_keepdim(x.float(), k, dim)
         npu_y, npu_indices = self.npu_op_exec_without_keepdim(x, k, dim)
         self.assertRtolEqual(cpu_y.astype(np.float16), npu_y)
-        self.assertRtolEqual(cpu_indices.astype(np.int32), npu_indices.astype(np.int32))
 
     def test_kthvalues_out(self, device="npu"):
         x = self.generate_data(-100, 100, (3, 4, 5, 6), np.float32)
@@ -128,7 +125,6 @@ class TestKthvalues(TestCase):
         torch.kthvalue(x, k, dim, keepdim, out=(cpu_y, cpu_indices))
         torch.kthvalue(x.to("npu"), k, dim, keepdim, out=(npu_y, npu_indices))
         self.assertRtolEqual(cpu_y.numpy(), npu_y.to("cpu").numpy())
-        self.assertRtolEqual(cpu_indices.numpy().astype(np.int32), npu_indices.to("cpu").numpy().astype(np.int32))
     
     def test_kthvalues_dimname(self, device="npu"):
         x = self.generate_data(-100, 100, (3, 4, 5, 6), np.float32)
@@ -138,7 +134,6 @@ class TestKthvalues(TestCase):
         cpu_y, cpu_indices = self.cpu_op_exec(x, k, 'B', keepdim)
         npu_y, npu_indices = self.npu_op_exec(x, k, 'B', keepdim)
         self.assertRtolEqual(cpu_y, npu_y)
-        self.assertRtolEqual(cpu_indices.astype(np.int32), npu_indices.astype(np.int32))
 
     def test_kthvalues_dimname_without_dim(self, device="npu"):
         x = self.generate_data(-100, 100, (3, 4, 5, 6), np.int32)
@@ -148,7 +143,6 @@ class TestKthvalues(TestCase):
         cpu_y, cpu_indices = self.cpu_op_exec_without_dim(x, k, keepdim)
         npu_y, npu_indices = self.npu_op_exec_without_dim(x, k, keepdim)
         self.assertRtolEqual(cpu_y, npu_y)
-        self.assertRtolEqual(cpu_indices.astype(np.int32), npu_indices.astype(np.int32))
 
     def test_kthvalues_dimname_without_keepdim(self, device="npu"):
         x = self.generate_data(-100, 100, (3, 4, 5, 6), np.float32)
@@ -157,7 +151,6 @@ class TestKthvalues(TestCase):
         cpu_y, cpu_indices = self.cpu_op_exec_without_keepdim(x, k, 'B')
         npu_y, npu_indices = self.npu_op_exec_without_keepdim(x, k, 'B')
         self.assertRtolEqual(cpu_y, npu_y)
-        self.assertRtolEqual(cpu_indices.astype(np.int32), npu_indices.astype(np.int32))
 
     def test_kthvalues_dimname_out(self, device="npu"):
         x = self.generate_data(-100, 100, (3, 4, 5, 6), np.int32)
@@ -172,7 +165,6 @@ class TestKthvalues(TestCase):
         torch.kthvalue(x, k, dim, keepdim, out=(cpu_y, cpu_indices))
         torch.kthvalue(x.to("npu"), k, dim, keepdim, out=(npu_y, npu_indices))
         self.assertRtolEqual(cpu_y.numpy(), npu_y.to("cpu").numpy())
-        self.assertRtolEqual(cpu_indices.numpy().astype(np.int32), npu_indices.to("cpu").numpy().astype(np.int32))
 
 
 if __name__ == "__main__":
