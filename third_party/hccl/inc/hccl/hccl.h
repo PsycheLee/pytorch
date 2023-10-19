@@ -139,6 +139,17 @@ extern HcclResult HcclAlltoAllV(const void *sendBuf, const void *sendCounts, con
 extern HcclResult HcclReduce(void *sendBuf, void *recvBuf, uint64_t count, HcclDataType sendType,
     HcclReduceOp op, uint32_t root, HcclComm comm, aclrtStream stream);
 
+/**
+ * @ingroup AscendCL
+ * @brief set hccl config option value
+ *
+ * @param config [IN]      hccl set config type
+ * @param configValue [IN]   hccl set config value
+ *
+ * @retval HcclResult The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+extern HcclResult HcclSetConfigFace(HcclConfig config, HcclConfigValue configValue);
 #ifdef __cplusplus
 }
 #endif // __cplusplus
