@@ -109,8 +109,6 @@ namespace at_npu
       if(deterministicaclnn_oldstatus != deterministicalgorithmsstatus) {
         NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_DETERMINISTIC, deterministicalgorithmsstatus ? "1" : "0"));
         NPU_CHECK_ERROR(AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, deterministicalgorithmsstatus ? 1 : 0));
-        HcclConfigValue configValue = {deterministicalgorithmsstatus ? 1 : 0};
-        NPU_CHECK_ERROR(HcclSetConfigFace(HcclConfig::HCCL_DETERMINISTIC, configValue));
         deterministicaclnn_oldstatus = deterministicalgorithmsstatus;
       }
     }
