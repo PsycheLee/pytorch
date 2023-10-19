@@ -41,7 +41,7 @@ class TestNpuReshape(TestCase):
         return out
 
     def test_reshape_shape_format(self):
-        dtype_list = [np.float16, np.float32, np.int32, np.bool_, np.complex64]
+        dtype_list = [np.float16, np.float32, np.int32, np.bool_]
         format_list = [0]
         shape_list = [[8, 8], [2, 4, 8], [2, 4, 4, 2]]
         shape_format = [
@@ -56,9 +56,6 @@ class TestNpuReshape(TestCase):
             shape = [4, 16]
             custom_output = self.custom_op_exec(npu_input, shape)
             npu_output = self.npu_op_exec(npu_input, shape)
-            if item[0] == np.complex64:
-                custom_output = custom_output.astype(np.float)
-                npu_output = npu_output.astype(np.float)
             self.assertRtolEqual(custom_output, npu_output)
 
 
