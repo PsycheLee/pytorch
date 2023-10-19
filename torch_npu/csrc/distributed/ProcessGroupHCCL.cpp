@@ -312,6 +312,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
       hcclCommCounter_(0),
       terminateWatchdog_(false),
       opTimeout_(options->opTimeout) {
+  std::cout<< "ProcessGroupHCCL()"<< std::endl; // z00601363 20230901
   uint32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
   // When no env, the default value is 0
   if (hccl_exec_timeout > 0) {
@@ -347,6 +348,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
 ProcessGroupHCCL::~ProcessGroupHCCL() {
   {
     // Destropy all HCCL Communicators on Process Group Destruction
+    std::cout<< "~ProcessGroupHCCL()"<< std::endl; // z00601363 20230901
     std::lock_guard<std::mutex> lock(mutex_);
     for (auto& it : devHCCLCommMap_) {
       auto& hcclComms = it.second;
