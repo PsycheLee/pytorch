@@ -2,7 +2,8 @@ import torch
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.contrib.function import npu_multiclass_nms, \
-     npu_batched_multiclass_nms
+    npu_batched_multiclass_nms
+
 
 class TestMultiClassNms(TestCase):
     def test_npu_multiclass_nms_1(self):
@@ -18,7 +19,7 @@ class TestMultiClassNms(TestCase):
         expedt_det_labels = torch.tensor([59.,  3., 75.], dtype=torch.float16)
         self.assertRtolEqual(expedt_det_bboxes, det_bboxes.cpu())
         self.assertRtolEqual(expedt_det_labels, det_labels.cpu())
-    
+
     def test_npu_multiclass_nms_2(self):
         boxes = torch.randn(1000, 4)
         scores = torch.randn(1000, 81)
@@ -58,6 +59,7 @@ class TestMultiClassNms(TestCase):
                                           [22., 27., 46.]], dtype=torch.float16)
         self.assertRtolEqual(expedt_det_bboxes, det_bboxes.cpu())
         self.assertRtolEqual(expedt_det_labels, det_labels.cpu())
+
 
 if __name__ == "__main__":
     run_tests()

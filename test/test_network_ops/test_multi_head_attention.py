@@ -1,6 +1,6 @@
+import numpy as np
 import torch
 import torch.nn.functional as F
-import numpy as np
 
 import torch_npu
 
@@ -10,6 +10,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 FORMAT_ND = 2
 FORMAT_NZ = 29
 npu_device = "npu:0"
+
 
 class MatmulApply(torch.autograd.Function):
     @staticmethod

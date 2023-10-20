@@ -5,21 +5,21 @@ from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 from torch_npu.contrib.module import ROIAlign
 
+
 class TestRoiAlign(TestCase):
-    
+
     def npu_roi_align(self, input1, roi, output_size, spatial_scale, sampling_ratio, aligned):
-        
+
         input1.requires_grad_(True)
         roi.requires_grad_(True)
         model = ROIAlign(output_size, spatial_scale, sampling_ratio).npu()
         output = model(input1, roi)
-        l = output.sum()
-        l.backward()
+        output.sum().backward()
         return output.detach().cpu(), input1.grad.cpu()
 
     def generate_input(self):
-        
-        input1 =  torch.FloatTensor([[[[1, 2, 3 , 4, 5, 6],
+
+        input1 = torch.FloatTensor([[[[1, 2, 3, 4, 5, 6],
                                       [7, 8, 9, 10, 11, 12],
                                       [13, 14, 15, 16, 17, 18],
                                       [19, 20, 21, 22, 23, 24],
@@ -28,7 +28,7 @@ class TestRoiAlign(TestCase):
         return input1
 
     def test_npu_roi_align_1(self):
-        
+
         input1 = self.generate_input()
         roi = torch.tensor([[0, -2.0, -2.0, 22.0, 22.0]]).npu()
         output_size = (3, 3)
@@ -75,6 +75,7 @@ class TestRoiAlign(TestCase):
 
         self.assertRtolEqual(expedt_cpu_output, npu_output)
         self.assertRtolEqual(expedt_cpu_inputgrad, npu_inputgrad)
+
 
 if __name__ == "__main__":
     run_tests()
