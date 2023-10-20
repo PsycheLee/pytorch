@@ -17,6 +17,7 @@ import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 
+
 class TestDevice(TestCase):
     def device_monitor(func):
         def wrapper(self, *args, **kwargs):
@@ -38,7 +39,6 @@ class TestDevice(TestCase):
             kwargs["device"] = None
             func(self, *args, **kwargs)
         return wrapper
-
 
     @device_monitor
     def test_torch_tensor_to_device(self, device=None):
