@@ -1,6 +1,6 @@
 #include <ATen/autocast_mode.h>
-#include <iostream>
 #include <exception>
+#include <iostream>
 
 namespace {
 using namespace at::autocast;
@@ -9,11 +9,17 @@ using namespace at::autocast;
 Banned functions
 *******************************/
 
-at::Tensor binary_cross_entropy_banned(const at::Tensor &, const at::Tensor &, const c10::optional<at::Tensor>&, int64_t) {
-  AT_ERROR("torch.nn.functional.binary_cross_entropy and torch.nn.BCELoss are unsafe to autocast.\n"
-           "Many models use a sigmoid layer right before the binary cross entropy layer.\n"
-           "In this case, combine the two layers using torch.nn.functional.binary_cross_entropy_with_logits\n"
-           "or torch.nn.BCEWithLogitsLoss.  binary_cross_entropy_with_logits and BCEWithLogits are\n"
+at::Tensor binary_cross_entropy_banned(const at::Tensor &, const at::Tensor &,
+                                       const c10::optional<at::Tensor> &,
+                                       int64_t) {
+  AT_ERROR("torch.nn.functional.binary_cross_entropy and torch.nn.BCELoss are "
+           "unsafe to autocast.\n"
+           "Many models use a sigmoid layer right before the binary cross "
+           "entropy layer.\n"
+           "In this case, combine the two layers using "
+           "torch.nn.functional.binary_cross_entropy_with_logits\n"
+           "or torch.nn.BCEWithLogitsLoss.  binary_cross_entropy_with_logits "
+           "and BCEWithLogits are\n"
            "safe to autocast.");
 }
 TORCH_LIBRARY_IMPL(_, AutocastPrivateUse1, m) {
@@ -119,25 +125,34 @@ TORCH_LIBRARY_IMPL(aten, AutocastPrivateUse1, m) {
   KERNEL_PRIVATEUSEONE(linalg_vector_norm, fp32_set_opt_dtype)
   KERNEL_PRIVATEUSEONE(linalg_matrix_norm, fp32_set_opt_dtype)
   KERNEL_PRIVATEUSEONE2(linalg_matrix_norm, str_ord, fp32_set_opt_dtype)
-  // commenting these out because they accept an explicit (not-optional) dtype, and we shouldn't try to flip that even
-  // when autocasting.
+  // commenting these out because they accept an explicit (not-optional) dtype,
+  // and we shouldn't try to flip that even when autocasting.
   KERNEL_PRIVATEUSEONE(sum, fp32_set_opt_dtype)
   KERNEL_PRIVATEUSEONE2(sum, dim_IntList, fp32_set_opt_dtype)
   KERNEL_PRIVATEUSEONE2(sum, dim_DimnameList, fp32_set_opt_dtype)
   // fp32_append_dtype
   // The fp32_append_dtype wrapper overrides implicit promotion behavior.
-  // norm does not implicitly promote, but be aware when adding new ops to this policy.
-  KERNEL_DIFFERENT_REDISPATCH_SIGNATURE_PRIVATEUSEONE(ADD_NS(norm),
-      "norm.Scalar", at::Tensor (const at::Tensor &, const c10::Scalar&), 
-      at::Tensor (const at::Tensor &, const c10::optional<c10::Scalar>&, at::ScalarType),
+  // norm does not implicitly promote, but be aware when adding new ops to this
+  // policy.
+  KERNEL_DIFFERENT_REDISPATCH_SIGNATURE_PRIVATEUSEONE(
+      ADD_NS(norm), "norm.Scalar",
+      at::Tensor(const at::Tensor &, const c10::Scalar &),
+      at::Tensor(const at::Tensor &, const c10::optional<c10::Scalar> &,
+                 at::ScalarType),
       fp32_append_dtype)
-  KERNEL_DIFFERENT_REDISPATCH_SIGNATURE_PRIVATEUSEONE(ADD_NS(norm), "norm.ScalarOpt_dim",
-      at::Tensor (const at::Tensor &, const c10::optional<c10::Scalar>&, at::IntArrayRef, bool),
-      at::Tensor (const at::Tensor &, const c10::optional<c10::Scalar>&, at::IntArrayRef, bool, at::ScalarType),
+  KERNEL_DIFFERENT_REDISPATCH_SIGNATURE_PRIVATEUSEONE(
+      ADD_NS(norm), "norm.ScalarOpt_dim",
+      at::Tensor(const at::Tensor &, const c10::optional<c10::Scalar> &,
+                 at::IntArrayRef, bool),
+      at::Tensor(const at::Tensor &, const c10::optional<c10::Scalar> &,
+                 at::IntArrayRef, bool, at::ScalarType),
       fp32_append_dtype)
-  KERNEL_DIFFERENT_REDISPATCH_SIGNATURE_PRIVATEUSEONE(ADD_NS(norm), "norm.names_ScalarOpt_dim",
-  at::Tensor (const at::Tensor &, const c10::optional<c10::Scalar>&, at::DimnameList, bool),
-      at::Tensor (const at::Tensor &, const c10::optional<c10::Scalar>&, at::DimnameList, bool, at::ScalarType),
+  KERNEL_DIFFERENT_REDISPATCH_SIGNATURE_PRIVATEUSEONE(
+      ADD_NS(norm), "norm.names_ScalarOpt_dim",
+      at::Tensor(const at::Tensor &, const c10::optional<c10::Scalar> &,
+                 at::DimnameList, bool),
+      at::Tensor(const at::Tensor &, const c10::optional<c10::Scalar> &,
+                 at::DimnameList, bool, at::ScalarType),
       fp32_append_dtype)
   // promote
   KERNEL_PRIVATEUSEONE(addcdiv, promote)
@@ -155,4 +170,4 @@ TORCH_LIBRARY_IMPL(aten, AutocastPrivateUse1, m) {
          TORCH_FN((&binary_cross_entropy_banned)));
 }
 
-}
+} // namespace

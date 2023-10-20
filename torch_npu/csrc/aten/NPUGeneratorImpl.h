@@ -1,11 +1,10 @@
 #pragma once
 
-#include <c10/core/GeneratorImpl.h>
-#include <ATen/core/Generator.h>
-#include <ATen/Tensor.h>
 #include <ATen/Context.h>
+#include <ATen/Tensor.h>
+#include <ATen/core/Generator.h>
+#include <c10/core/GeneratorImpl.h>
 #include <limits>
-
 
 namespace at_npu {
 /**
@@ -83,21 +82,18 @@ namespace at_npu {
  *
  */
 
-
 // Stores state values. Passed as a kernel argument. See "Usage:" above.
 struct PhiloxNpuState {
   PhiloxNpuState() = default;
-  PhiloxNpuState(const PhiloxNpuState&) = default;
+  PhiloxNpuState(const PhiloxNpuState &) = default;
   // Called if graph capture is not underway
-  PhiloxNpuState(uint64_t seed,
-                  uint64_t offset) {
+  PhiloxNpuState(uint64_t seed, uint64_t offset) {
     seed_ = seed;
     offset_.val = offset;
   }
   // Called if graph capture is underway
-  PhiloxNpuState(uint64_t seed,
-                  int64_t* offset_extragraph,
-                  uint32_t offset_intragraph) {
+  PhiloxNpuState(uint64_t seed, int64_t *offset_extragraph,
+                 uint32_t offset_intragraph) {
     seed_ = seed;
     offset_.ptr = offset_extragraph;
     offset_intragraph_ = offset_intragraph;
@@ -109,7 +105,7 @@ struct PhiloxNpuState {
   // would have to be __device__, and we can't declare __device__ in ATen.
   union Payload {
     uint64_t val;
-    int64_t* ptr;
+    int64_t *ptr;
   };
 
   uint64_t seed_;
@@ -130,11 +126,11 @@ struct NPUGeneratorImpl : public c10::GeneratorImpl {
   uint64_t get_offset() const override;
   uint64_t current_seed() const override;
   uint64_t seed() override;
-  void set_state(const c10::TensorImpl& new_state) override;
+  void set_state(const c10::TensorImpl &new_state) override;
   c10::intrusive_ptr<c10::TensorImpl> get_state() const override;
   void set_philox_offset_per_thread(uint64_t offset);
   uint64_t philox_offset_per_thread() const;
-  void capture_prologue(int64_t* offset_extragraph);
+  void capture_prologue(int64_t *offset_extragraph);
   uint64_t capture_epilogue();
   PhiloxNpuState philox_npu_state(uint64_t increment);
 
@@ -144,17 +140,16 @@ struct NPUGeneratorImpl : public c10::GeneratorImpl {
   static c10::DeviceType device_type();
 
 private:
-  NPUGeneratorImpl* clone_impl() const override;
+  NPUGeneratorImpl *clone_impl() const override;
   uint64_t seed_ = c10::default_rng_seed_val;
   uint64_t philox_offset_per_thread_ = 0;
-  int64_t* offset_extragraph_ = nullptr;
+  int64_t *offset_extragraph_ = nullptr;
   uint32_t offset_intragraph_ = 0;
   bool graph_expects_this_gen_ = false;
 };
 
 namespace detail {
-const at::Generator& getDefaultNPUGenerator(
-    c10::DeviceIndex device_index = -1);
+const at::Generator &getDefaultNPUGenerator(c10::DeviceIndex device_index = -1);
 at::Generator createNPUGenerator(c10::DeviceIndex device_index = -1);
 
 } // namespace detail

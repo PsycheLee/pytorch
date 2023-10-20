@@ -3,11 +3,9 @@
 namespace at_npu {
 namespace native {
 
-at::Tensor isnan_npu(const at::Tensor& self) {
-  return self != self;
-}
+at::Tensor isnan_npu(const at::Tensor &self) { return self != self; }
 
-bool is_nonzero_npu(const at::Tensor& self) {
+bool is_nonzero_npu(const at::Tensor &self) {
   c10::Scalar localScalar = self.item();
 
   if (localScalar.isFloatingPoint()) {

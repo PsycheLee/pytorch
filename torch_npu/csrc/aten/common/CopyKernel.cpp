@@ -1,18 +1,18 @@
 #include <ATen/ATen.h>
 
 #include "op_plugin/OpInterface.h"
-#include "torch_npu/csrc/core/npu/NPUException.h"
-#include "torch_npu/csrc/core/npu/NPUGuard.h"
-#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
-#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
-#include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
-#include "torch_npu/csrc/framework/FormatHelper.h"
-#include "torch_npu/csrc/framework/StorageDescHelper.h"
+#include "torch_npu/csrc/aten/CustomFunctions.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/common/FormatCastHelper.h"
 #include "torch_npu/csrc/aten/common/InnerNpuNativeFunction.h"
+#include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/THNPUCachingHostAllocator.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include "torch_npu/csrc/aten/CustomFunctions.h"
+#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/framework/FormatHelper.h"
+#include "torch_npu/csrc/framework/StorageDescHelper.h"
+#include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
+#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 
 namespace at_npu {
 namespace native {
@@ -22,7 +22,7 @@ namespace {
 // needs to ensure that the parameters are correct.
 
 // the caller should ensure the tensor.is_npu == true
-bool is_same_format(const at::Tensor& a, const at::Tensor& b) {
+bool is_same_format(const at::Tensor &a, const at::Tensor &b) {
   bool isSameFormat = FormatHelper::GetFormat(a) == FormatHelper::GetFormat(b);
   if (!isSameFormat) {
     bool isBaseFormat =
@@ -32,7 +32,8 @@ bool is_same_format(const at::Tensor& a, const at::Tensor& b) {
   return true;
 }
 
-bool try_to_optimize_copy_with_any_format(at::Tensor& self, const at::Tensor& src) {
+bool try_to_optimize_copy_with_any_format(at::Tensor &self,
+                                          const at::Tensor &src) {
   // Some Ops support inputs with 5HD/NZ format, Transdata is redundant
   // Record:
   // Op:Reshape; SliceD || Supportformat: 5HD/NZ
@@ -42,18 +43,16 @@ bool try_to_optimize_copy_with_any_format(at::Tensor& self, const at::Tensor& sr
 // the dst and src are same format now
 // the dst and src are base format now
 // the dst and src maybe non-contiguous
-void copy_d2d_last_method(
-    at::Tensor& self,
-    const at::Tensor& src,
-    bool same_type,
-    bool non_blocking) {
+void copy_d2d_last_method(at::Tensor &self, const at::Tensor &src,
+                          bool same_type, bool non_blocking) {
   // general copy method but Low performance
   RECORD_FUNCTION("contiguous_d_ViewCopy", std::vector<c10::IValue>({src}));
   op_plugin::npu_view_copy(self, src, non_blocking);
 }
 
 // the dst and src are same format now
-void copy_d2d_dtype_format(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
+void copy_d2d_dtype_format(at::Tensor &self, const at::Tensor &src,
+                           bool non_blocking) {
   // Note: Src & Self have the same format.
   if (try_to_optimize_copy_with_any_format(self, src)) {
     return;
@@ -61,8 +60,8 @@ void copy_d2d_dtype_format(at::Tensor& self, const at::Tensor& src, bool non_blo
 
   if (!FormatHelper::IsBaseFormatType(self)) { // 必须要非NCHW的才行？
     if (can_use_memcpy(self, src)) {
-      RECORD_FUNCTION(
-          "d2dCopyAsync with format", std::vector<c10::IValue>({src}));
+      RECORD_FUNCTION("d2dCopyAsync with format",
+                      std::vector<c10::IValue>({src}));
       return copy_d2d_by_memcpy(self, src);
     }
   }
@@ -77,9 +76,10 @@ void copy_d2d_dtype_format(at::Tensor& self, const at::Tensor& src, bool non_blo
   copy_d2d_dtype_baseformat(self, src, non_blocking);
 }
 
-void copy_d2d(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
+void copy_d2d(at::Tensor &self, const at::Tensor &src, bool non_blocking) {
   if (self.dtype() != src.dtype()) {
-    custom_ops::npu_dtype_cast_(self, src); // npu_dtype_cast_ will call copy function.
+    custom_ops::npu_dtype_cast_(
+        self, src); // npu_dtype_cast_ will call copy function.
     return;
   }
   copy_d2d_dtype(self, src, non_blocking);
@@ -88,36 +88,35 @@ void copy_d2d(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
 // the format of dst and src is base format now
 // the dtype of dst and src is same
 // and src and dst are contiguous
-void copy_between_host_and_device(
-    at::Tensor& dst,
-    const at::Tensor& src,
-    aclrtMemcpyKind kind,
-    bool non_blocking) {
+void copy_between_host_and_device(at::Tensor &dst, const at::Tensor &src,
+                                  aclrtMemcpyKind kind, bool non_blocking) {
   int64_t nbytes = dst.numel() * dst.element_size();
   c10_npu::NPUStream stream = c10_npu::getCurrentNPUStream();
 
   if (non_blocking) {
-    auto ret = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(dst, nbytes, src, nbytes, kind);
+    auto ret = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(dst, nbytes, src,
+                                                              nbytes, kind);
     NPU_CHECK_ERROR(ret);
     ASCEND_LOGD("non_blocking copy without StreamSynchronize.");
-    void* ptr = torch_npu::utils::is_npu(dst) ? src.data_ptr() : dst.data_ptr();
+    void *ptr = torch_npu::utils::is_npu(dst) ? src.data_ptr() : dst.data_ptr();
     NPU_CHECK_ERROR(THNPUCachingHostAllocator_recordEvent(ptr, stream));
   } else {
     aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
     auto ret = CalcuOpUtil::AclrtMemcpyWithModeSwitch(
-        std::make_pair(dst.storage().unsafeGetStorageImpl(), dst.storage_offset() * dst.itemsize()),
+        std::make_pair(dst.storage().unsafeGetStorageImpl(),
+                       dst.storage_offset() * dst.itemsize()),
         nbytes,
-        std::make_pair(src.storage().unsafeGetStorageImpl(), src.storage_offset() * src.itemsize()),
-        nbytes,
-        kind);
+        std::make_pair(src.storage().unsafeGetStorageImpl(),
+                       src.storage_offset() * src.itemsize()),
+        nbytes, kind);
     NPU_CHECK_ERROR(ret);
     if (error != ACL_ERROR_NONE) {
       C10_NPU_SHOW_ERR_MSG();
       if (c10_npu::option::OptionsManager::IsResumeModeEnable()) {
-        TORCH_NPU_WARN("ACL stream synchronize failed, error code:", error,
-                       ". But in checkpoint-resume mode will not throw exceptions.");
-      }
-      else {
+        TORCH_NPU_WARN(
+            "ACL stream synchronize failed, error code:", error,
+            ". But in checkpoint-resume mode will not throw exceptions.");
+      } else {
         AT_ERROR("ACL stream synchronize failed, error code:", error);
       }
     }
@@ -127,10 +126,8 @@ void copy_between_host_and_device(
 // the format of dst and src is base format now
 // the dtype of dst and src is same
 // and src and dst are contiguous
-void copy_h2d_baseformat_dtype_contigous(
-    at::Tensor& dst,
-    const at::Tensor& src,
-    bool non_blocking) {
+void copy_h2d_baseformat_dtype_contigous(at::Tensor &dst, const at::Tensor &src,
+                                         bool non_blocking) {
   c10_npu::OptionalNPUGuard device_guard;
   device_guard.set_device(dst.device());
   aclrtMemcpyKind kind = aclrtMemcpyKind::ACL_MEMCPY_HOST_TO_DEVICE;
@@ -140,10 +137,8 @@ void copy_h2d_baseformat_dtype_contigous(
 // the format of dst and src is baseformat now
 // the dtype of dst and src is same
 // and src and dst are contiguous
-void copy_d2h_baseformat_dtype_contigous(
-    at::Tensor& dst,
-    const at::Tensor& src,
-    bool non_blocking) {
+void copy_d2h_baseformat_dtype_contigous(at::Tensor &dst, const at::Tensor &src,
+                                         bool non_blocking) {
   c10_npu::OptionalNPUGuard device_guard;
   device_guard.set_device(src.device());
   aclrtMemcpyKind kind = aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST;
@@ -151,11 +146,9 @@ void copy_d2h_baseformat_dtype_contigous(
 }
 
 // the format of dst and src is baseformat now
-void copy_h2d_baseformat(
-    at::Tensor& dst,
-    const at::Tensor& src,
-    bool non_blocking,
-    bool dst_must_be_contiguous = false) {
+void copy_h2d_baseformat(at::Tensor &dst, const at::Tensor &src,
+                         bool non_blocking,
+                         bool dst_must_be_contiguous = false) {
   bool same_type = (src.dtype() == dst.dtype());
   bool dst_is_contiguous = dst_must_be_contiguous ? true : dst.is_contiguous();
   if (same_type && dst_is_contiguous && src.is_contiguous()) {
@@ -182,7 +175,8 @@ void copy_h2d_baseformat(
 }
 
 // the format of dst and src is baseformat now
-void copy_d2h_baseformat(at::Tensor& dst, const at::Tensor& src, bool non_blocking) {
+void copy_d2h_baseformat(at::Tensor &dst, const at::Tensor &src,
+                         bool non_blocking) {
   bool same_type = (src.dtype() == dst.dtype());
   bool dst_is_contiguous = dst.is_contiguous();
   if (same_type && dst_is_contiguous && src.is_contiguous()) {
@@ -203,9 +197,10 @@ void copy_d2h_baseformat(at::Tensor& dst, const at::Tensor& src, bool non_blocki
   }
 }
 
-void copy_h2d(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
+void copy_h2d(at::Tensor &self, const at::Tensor &src, bool non_blocking) {
   if (!FormatHelper::IsBaseFormatType(self)) {
-    at::Tensor dst = OpPreparation::ApplyTensorWithSizes(self.sizes(), self.options());
+    at::Tensor dst =
+        OpPreparation::ApplyTensorWithSizes(self.sizes(), self.options());
     copy_h2d_baseformat(dst, src, non_blocking, true);
     NPUNativeFunctions::npu_format_cast_(self, dst);
     return;
@@ -213,7 +208,7 @@ void copy_h2d(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
   copy_h2d_baseformat(self, src, non_blocking);
 }
 
-void copy_d2h(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
+void copy_d2h(at::Tensor &self, const at::Tensor &src, bool non_blocking) {
   if (!FormatHelper::IsBaseFormatType(src)) {
     at::Tensor src_4D = FormatCastHelper::ApplyBaseFormatTensorBy(src);
     copy_d2h_baseformat(self, src_4D, non_blocking);
@@ -224,7 +219,7 @@ void copy_d2h(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
 } // namespace
 
 // the caller should guarantee that the format and dtype are same
-bool can_use_memcpy(at::Tensor& dst, const at::Tensor& src) {
+bool can_use_memcpy(at::Tensor &dst, const at::Tensor &src) {
   if (StorageDescHelper::IsSameDesc(dst, src)) {
     // Make sure that the metadata are same.
     if (!dst.sizes().equals(src.sizes())) {
@@ -248,7 +243,8 @@ bool can_use_memcpy(at::Tensor& dst, const at::Tensor& src) {
 }
 
 // the dst and src are same dtype now
-void copy_d2d_dtype(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
+void copy_d2d_dtype(at::Tensor &self, const at::Tensor &src,
+                    bool non_blocking) {
   if (!is_same_format(self, src)) {
     at::Tensor src_4D = FormatCastHelper::ApplyBaseFormatTensorBy(src);
     // ApplyBaseFormatTensorBy is redundant for self tensor with base format.
@@ -267,10 +263,8 @@ void copy_d2d_dtype(at::Tensor& self, const at::Tensor& src, bool non_blocking) 
 // the dst and src are same format now
 // the dst and src are base format now
 // the dst and src maybe non-contiguous
-void copy_d2d_dtype_baseformat(
-    at::Tensor& self,
-    const at::Tensor& src,
-    bool non_blocking) {
+void copy_d2d_dtype_baseformat(at::Tensor &self, const at::Tensor &src,
+                               bool non_blocking) {
   if (!self.is_contiguous()) {
     // Contiguous/discontiguous source tensor copy to discontiguous self tensor
     return copy_d2d_last_method(self, src, true, non_blocking);
@@ -283,8 +277,10 @@ void copy_d2d_dtype_baseformat(
       return;
     } else {
       // General trans-contiguous method
-      RECORD_FUNCTION("contiguous_d_AsStrided", std::vector<c10::IValue>({src}));
-      op_plugin::npu_stride_copy_out(src, src.sizes(), src.strides(), src.storage_offset(), self);
+      RECORD_FUNCTION("contiguous_d_AsStrided",
+                      std::vector<c10::IValue>({src}));
+      op_plugin::npu_stride_copy_out(src, src.sizes(), src.strides(),
+                                     src.storage_offset(), self);
       return;
     }
   } else {
@@ -300,14 +296,16 @@ void copy_d2d_dtype_baseformat(
   copy_d2d_last_method(self, src, true, non_blocking);
 }
 
-bool try_to_optimize_copy_with_any_format(at::Tensor& self, const at::Tensor& src) {
+bool try_to_optimize_copy_with_any_format(at::Tensor &self,
+                                          const at::Tensor &src) {
   // Some Ops support inputs with 5HD/NZ format, Transdata is redundant
   // Record:
   // Op:Reshape; SliceD || Supportformat: 5HD/NZ
   return TransContiguous::ContiguousOptimizeWithAnyFormat(self, src);
 }
 
-at::Tensor& NPUNativeFunctions::copy_(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
+at::Tensor &NPUNativeFunctions::copy_(at::Tensor &self, const at::Tensor &src,
+                                      bool non_blocking) {
   if (self.numel() == 0) {
     return self;
   }

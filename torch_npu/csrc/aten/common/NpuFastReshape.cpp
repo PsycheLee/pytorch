@@ -1,17 +1,17 @@
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/common/InnerNpuNativeFunction.h"
 #include "torch_npu/csrc/framework/FormatHelper.h"
 #include "torch_npu/csrc/framework/InferFormat.h"
 #include "torch_npu/csrc/framework/StorageDescHelper.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 
 namespace at_npu {
 namespace native {
 
-void npu_fast_reshape_(at::Tensor& tensor) {
+void npu_fast_reshape_(at::Tensor &tensor) {
   /**
     [NOTE] For some reshape cases such as view, unsqueeze, squeeze, flatten,
-    storages of them remain unchanged. So we can refresh reshape tensor's metadata
-    to obtain matched tensor.
+    storages of them remain unchanged. So we can refresh reshape tensor's
+    metadata to obtain matched tensor.
     */
 
   // restriction 1

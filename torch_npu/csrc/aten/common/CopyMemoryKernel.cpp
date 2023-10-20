@@ -1,28 +1,29 @@
 #include <ATen/ATen.h>
 
-#include "torch_npu/csrc/core/npu/NPUException.h"
-#include "torch_npu/csrc/core/npu/NPUStream.h"
-#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
-#include "torch_npu/csrc/framework/FormatHelper.h"
+#include "third_party/acl/inc/acl/acl.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
+#include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
-#include "third_party/acl/inc/acl/acl.h"
+#include "torch_npu/csrc/framework/FormatHelper.h"
+#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 
 namespace at_npu {
 namespace native {
 
-at::Tensor& NPUNativeFunctions::copy_memory_(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
-  AT_ASSERT(torch_npu::utils::is_npu(src), "copy_memory_ only support npu tensor");
-  AT_ASSERT(
-      src.dtype() == self.dtype(),
-      "input tensors of copy_memory_ should have same dtype");
+at::Tensor &NPUNativeFunctions::copy_memory_(at::Tensor &self,
+                                             const at::Tensor &src,
+                                             bool non_blocking) {
+  AT_ASSERT(torch_npu::utils::is_npu(src),
+            "copy_memory_ only support npu tensor");
+  AT_ASSERT(src.dtype() == self.dtype(),
+            "input tensors of copy_memory_ should have same dtype");
   // AT_ASSERT(
   //     src.is_contiguous() && self.is_contiguous(),
   //     "input tensors of copy_memory_ should be contiguous");
-  AT_ASSERT(
-      src.device().index() == self.device().index(),
-      "input tensors of copy_memory_ should have same device index");
+  AT_ASSERT(src.device().index() == self.device().index(),
+            "input tensors of copy_memory_ should have same device index");
   auto dst_desc = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_;
   auto src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
 
@@ -50,10 +51,7 @@ at::Tensor& NPUNativeFunctions::copy_memory_(at::Tensor& self, const at::Tensor&
   // Designed for the gather of tensors, ignoring npu_format_ and
   // copying continuous memory between npu tensors.
   auto ret = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(
-      self,
-      dst_size * self.itemsize(),
-      src,
-      dst_size * self.itemsize(),
+      self, dst_size * self.itemsize(), src, dst_size * self.itemsize(),
       ACL_MEMCPY_DEVICE_TO_DEVICE);
   NPU_CHECK_ERROR(ret);
 
