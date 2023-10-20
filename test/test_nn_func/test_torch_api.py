@@ -22,8 +22,8 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 class TestPythonApi(TestCase):
     def test_is_storage(self):
-        a = torch.rand(2,3) 
-        b = torch.FloatStorage([1,2,3,4,5,6])
+        a = torch.rand(2, 3)
+        b = torch.FloatStorage([1, 2, 3, 4, 5, 6])
 
         self.assertFalse(torch.is_storage(a))
         self.assertTrue(torch.is_storage(b))
@@ -58,6 +58,7 @@ class TestPythonApi(TestCase):
                 self.inp = self.inp.pin_memory()
                 self.tgt = self.tgt.pin_memory()
                 return self
+
         def collate_wrapper(batch):
             return SimpleCustomBatch(batch)
 
@@ -67,6 +68,7 @@ class TestPythonApi(TestCase):
 
         loader = DataLoader(dataset, batch_size=2, collate_fn=collate_wrapper,
                             pin_memory=True)
+
 
 if __name__ == "__main__":
     run_tests()

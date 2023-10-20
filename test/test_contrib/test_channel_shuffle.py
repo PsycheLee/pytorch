@@ -19,10 +19,11 @@ from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 from torch_npu.contrib.module import ChannelShuffle
 
+
 class TestChannelShuffle(TestCase):
     def cpu_channel_shuffle(self, x, groups, split_shuffle):
 
-        #split_shuffle cpu仅支持False场景
+        # split_shuffle cpu仅支持False场景
         batchsize, num_channels, height, width = x.size()
         channels_per_group = num_channels // groups
         x.requires_grad_(True)
@@ -67,7 +68,6 @@ class TestChannelShuffle(TestCase):
         npu_out = self.npu_channel_shuffle(x1, groups=2, split_shuffle=False)
 
         self.assertRtolEqual(cpu_out, npu_out)
-
 
     def test_npu_channel_shuffle_2_True(self):
         # There is no benchmarking data when split_shuffle=True,

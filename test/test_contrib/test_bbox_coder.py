@@ -17,7 +17,8 @@ import torch
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.contrib.function import npu_bbox_coder_encode_yolo, \
-     npu_bbox_coder_encode_xyxy2xywh, npu_bbox_coder_decode_xywh2xyxy
+    npu_bbox_coder_encode_xyxy2xywh, npu_bbox_coder_decode_xywh2xyxy
+
 
 class TestBboxCoder(TestCase):
     def test_npu_bbox_coder_encode_xyxy2xywh(self):
@@ -61,8 +62,8 @@ class TestBboxCoder(TestCase):
         pred_bboxes = torch.randn(6, 4)
         bboxes = bboxes.npu()
         pred_bboxes = pred_bboxes.npu()
-        npu_output = npu_bbox_coder_decode_xywh2xyxy(bboxes, pred_bboxes, \
-                     max_shape=(max_shape, max_shape))
+        npu_output = npu_bbox_coder_decode_xywh2xyxy(bboxes, pred_bboxes,
+                                                     max_shape=(max_shape, max_shape))
         expect_cpu = torch.tensor([[295.2500, 289.5000, 291.7500, 198.5000],
                                     [235.0000, 221.1250,  21.9375, 511.0000],
                                     [415.5000, 199.1250, 444.5000, 205.6250],
@@ -72,6 +73,6 @@ class TestBboxCoder(TestCase):
                                     dtype=torch.float32)
         self.assertRtolEqual(expect_cpu.numpy(), npu_output.cpu().numpy())
 
+
 if __name__ == "__main__":
     run_tests()
-

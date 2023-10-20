@@ -20,6 +20,7 @@ import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.contrib.function import npu_iou, npu_giou, npu_diou, npu_ciou
 
+
 class TestIou(TestCase):
     def test_npu_iou_diff_shape_input(self):
         box1 = torch.FloatTensor([[10, 55, 85, 160]])
@@ -32,7 +33,7 @@ class TestIou(TestCase):
         expedt_iou2 = torch.tensor([[0.5469, 0.2373]], dtype=torch.float32)
         self.assertRtolEqual(expedt_iou1, iou1.cpu())
         self.assertRtolEqual(expedt_iou2, iou2.cpu())
-    
+
     def test_npu_iou_same_shape_input(self):
         box1 = torch.tensor([[0, 0, 10, 10],
                             [10, 10, 20, 20],
@@ -69,11 +70,11 @@ class TestIou(TestCase):
                             [0, 10, 10, 10],
                             [10, 10, 20, 20]], dtype=torch.float32).to("npu")
         iou = npu_giou(box1, box2)
-        expedt_iou = torch.tensor([[ 0.5000],
-                                    [ 0.0111],
-                                    [-0.2523]], dtype=torch.float32)
+        expedt_iou = torch.tensor([[0.5000],
+                                   [0.0111],
+                                   [-0.2523]], dtype=torch.float32)
         self.assertRtolEqual(expedt_iou, iou.cpu().detach())
-        
+
     def test_npu_diou(self):
         def generate_diou_data(n, m, dtype):
             data_bboxes = np.array([]).astype(dtype)
@@ -92,7 +93,7 @@ class TestIou(TestCase):
             npu_input2 = cpu_input2.npu()
             list1 = [cpu_input1, cpu_input2, npu_input1, npu_input2]
             return list1
-    
+
         def cpu_op_exec(box1, box2, trans=False, is_cross=False, mode="iou", eps=1e-9):
             box3 = box1.numpy()
             dtype = box3.dtype
@@ -166,7 +167,7 @@ class TestIou(TestCase):
                     self.assertRtolEqual(cpu_output, npu_output, prec16=1e-2)
                 else:
                     self.assertRtolEqual(cpu_output, npu_output)
-        
+
     def test_npu_ciou(self):
         box1 = torch.tensor([[0, 0, 10, 10],
                             [10, 10, 20, 20],
@@ -181,6 +182,7 @@ class TestIou(TestCase):
         box2.requires_grad = True
         ciou = npu_ciou(box1, box2)
         self.assertRtolEqual(expedt_ciou, ciou.cpu().detach())
-        
+
+
 if __name__ == "__main__":
     run_tests()

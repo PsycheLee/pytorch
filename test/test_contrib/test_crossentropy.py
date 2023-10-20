@@ -20,8 +20,9 @@ from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 from torch_npu.contrib.module import LabelSmoothingCrossEntropy
 
+
 class TestCrossentropy(TestCase):
-    
+
     def test_npu_crossentropy_1(self):
         x = torch.randn(2, 10)
         y = torch.randint(0, 10, size=(2,))
@@ -55,6 +56,7 @@ class TestCrossentropy(TestCase):
                                            0.1267, -0.4469,  0.1663, 0.0275,  0.0090]], dtype=torch.float32)
         self.assertTrue(3.2760, npu_output.cpu())
         self.assertRtolEqual(expedt_cpu_xgrad, x.grad.cpu())
+
 
 if __name__ == "__main__":
     run_tests()

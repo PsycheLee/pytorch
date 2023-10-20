@@ -14,6 +14,7 @@
 # limitations under the License.
 
 import time
+import math
 import numpy as np
 import torch
 import torch.nn as nn
@@ -23,8 +24,9 @@ from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 from torch_npu.contrib.module import NpuDropPath
 
+
 class TestDropPath(TestCase):
-    def npu_slow_drop_path_op_exec(self, input1, input2):        
+    def npu_slow_drop_path_op_exec(self, input1, input2):
         class DropPath(nn.Module):
             def __init__(self, drop_prob=None):
                 super(DropPath, self).__init__()
@@ -34,7 +36,7 @@ class TestDropPath(TestCase):
                 return drop_path(x, self.drop_prob, self.training)
 
         def drop_path(x, drop_prob: float = 0., training: bool = False):
-            if drop_prob == 0. or not training:
+            if math.isclose(drop_prob, 0.) or not training:
                 return x
 
             keep_prob = 1 - drop_prob
@@ -82,7 +84,7 @@ class TestDropPath(TestCase):
         return output, fast_time
 
     def test_drop_path_shape_format(self):
-        shape_format = [      
+        shape_format = [
             [[np.float16, 2, [50, 25, 7, 100]], [np.float16, 2, [50, 25, 7, 100]]],
             [[np.float16, 3, [68, 5, 75, 16]], [np.float16, 3, [68, 5, 75, 16]]],
             [[np.float16, 3, [68, 5]], [np.float16, 3, [68, 5]]],
@@ -96,13 +98,14 @@ class TestDropPath(TestCase):
             _, mat2_npu = create_common_tensor(item[1], -10, 10)
             mat1_npu.requires_grad_(True)
             mat2_npu.requires_grad_(True)
-            slow_output, slow_time  = \
+            slow_output, slow_time = \
                 self.npu_slow_drop_path(mat1_npu, mat2_npu)
-            fast_output, fast_time  = \
+            fast_output, fast_time = \
                 self.npu_fast_drop_path(mat1_npu, mat2_npu)
 
             self.assertRtolEqual(slow_output, fast_output)
             self.assertTrue(slow_time > fast_time)
+
 
 if __name__ == "__main__":
     run_tests()

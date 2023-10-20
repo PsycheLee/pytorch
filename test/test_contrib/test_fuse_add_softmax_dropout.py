@@ -29,9 +29,9 @@ class TestFuseAddSoftmaxDropout(TestCase):
     def npu_fuse_add_softmax_dropout(self, dropout, attn_mask, attn_scores, attn_head_size):
         attn_scores = torch.add(attn_mask, attn_scores, alpha=(1 / math.sqrt(attn_head_size)))
         attn_probs = F.softmax(attn_scores, dim=-1)
-        attn_probs = dropout(attn_probs)    
+        attn_probs = dropout(attn_probs)
         return attn_probs
-    
+
     def test_fuse_add_softmax_dropout(self):
         training = True
         dropout = nn.DropoutWithByteMask(0)

@@ -20,8 +20,9 @@ from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 from torch_npu.contrib.module import BiLSTM
 
+
 class TestBidirectionalLstm(TestCase):
-    
+
     def npu_bidirectional_lstm(self, input1):
         input1 = input1.npu()
         input1.requires_grad = True
@@ -50,6 +51,7 @@ class TestBidirectionalLstm(TestCase):
 
         self.assertRtolEqual(expedt_cpu_output, npu_output)
         self.assertRtolEqual(expedt_cpu_inputgrad, npu_inputgrad)
+
 
 if __name__ == "__main__":
     run_tests()

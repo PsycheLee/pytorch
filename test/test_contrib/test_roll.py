@@ -22,6 +22,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 from torch_npu.contrib.function import roll
 
+
 class TestRoll(TestCase):
     def npu_slow_roll_op_exec(self, input1, shift_size, dims):
         output = torch.roll(input1, shifts=(-shift_size, -shift_size), dims=dims)
@@ -63,6 +64,7 @@ class TestRoll(TestCase):
             fast_output, fast_time  = self.npu_fast_roll_op_exec(npu_input, shift_size, (1, 2))
             self.assertRtolEqual(slow_output, fast_output)
             self.assertTrue(slow_time > fast_time)
+
 
 if __name__ == "__main__":
     run_tests()
