@@ -534,8 +534,40 @@ void check_npu_tensors_different_devices(const std::vector<at::Tensor>& tensors)
     TORCH_CHECK(false,
         "Tensor list mustn't be larger than the number of available NPUs");
   }
-  // HCCL support contiguous tensor only
-  if (!tensors[0].is_contiguous()) {
+  const auto& first = tensors.front();
+  // Set for ensuring that tensors are on separate devices.
+  std::unordered_set<decltype(first.get_device())> usedDevices;
+  usedDevices.reserve(tensors.size());
+
+  for (const auto& t : tensors) {
+    if (!torch_npu::utils::is_npu(t) || t.is_sparse()) {
+      TORCH_CHECK(false, "Tensors must be NPU and dense");
+    }
+    if (t.scalar_type() != first.scalar_type()) {
+      TORCH_CHECK(false, "Tensors must have identical type");
+    }
+    if (t.sizes() != first.sizes()) {
+      TORCH_CHECK(false, "Tensors must have identical size");
+    }
+    if (t.strides() != first.strides()) {
+      TORCH_CHECK(false, "Tensors must have identical strides");
+    }
+    if (!t.is_contiguous(t.suggest_memory_format())) {
+      TORCH_CHECK(false, "Tensors must be contiguous");
+    }
+    const auto inserted = usedDevices.insert(t.get_device()).second;
+    if (!inserted) {
+      TORCH_CHECK(false, "Tensors must be on distinct NPU devices");
+    }
+  }
+}
+
+// check validity of single tensor
+void check_npu_single_tensor(const at::Tensor& tensor) {
+  if (!torch_npu::utils::is_npu(tensor) || tensor.is_sparse()) {
+    TORCH_CHECK(false, "Tensors must be NPU and dense");
+  }
+  if (!tensor.is_contiguous(tensor.suggest_memory_format())) {
     TORCH_CHECK(false, "Tensors must be contiguous");
   }
 }
@@ -713,7 +745,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
          c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {});
 }
 
-int g_allreduceID = 0;
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
     std::vector<at::Tensor>& tensors,
     const c10d::AllreduceOptions& opts) {
@@ -742,7 +773,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
       });
 }
 
-int g_broadcastID = 100000;
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::broadcast(
     std::vector<at::Tensor>& tensors,
     const c10d::BroadcastOptions& opts) {
@@ -931,6 +961,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base(
     at::Tensor& outputTensor,
     at::Tensor& inputTensor,
     const c10d::AllgatherOptions& opts) {
+  if (inputTensor.dtype() != outputTensor.dtype()) {
+    TORCH_CHECK(false, "output tensor must have the same type as input tensor");
+  }
+  if (inputTensor.numel() * size_ != outputTensor.numel()) {
+    TORCH_CHECK(false, "output tensor size must be equal to world_size times input tensor size");
+  }
   std::vector<at::Tensor> inputTensors = {inputTensor};
   std::vector<at::Tensor> outputTensors = {outputTensor};
   check_npu_tensors_different_devices(inputTensors);
@@ -1184,6 +1220,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
     std::vector<int64_t>& outputSplitSizes,
     std::vector<int64_t>& inputSplitSizes,
     const c10d::AllToAllOptions& opts) {
+  check_npu_single_tensor(outputTensor);
+  check_npu_single_tensor(inputTensor);
   std::vector<at::Tensor> inputTensors = {inputTensor};
   std::vector<at::Tensor> outputTensors = {outputTensor};
   int ranks = getSize();
