@@ -7,17 +7,16 @@ namespace at_npu {
 namespace native {
 
 struct ResultTypeState {
-  at::ScalarType dimResult = at::ScalarType::Undefined;
-  at::ScalarType wrappedResult = at::ScalarType::Undefined;
-  at::ScalarType zeroResult = at::ScalarType::Undefined;
+    at::ScalarType dimResult = at::ScalarType::Undefined;
+    at::ScalarType wrappedResult = at::ScalarType::Undefined;
+    at::ScalarType zeroResult = at::ScalarType::Undefined;
 };
 
-ResultTypeState update_result_type_state(const at::Tensor &tensor,
-                                         const ResultTypeState &in_state);
+ResultTypeState update_result_type_state(const at::Tensor &tensor, const ResultTypeState &in_state);
 at::ScalarType result_type(const ResultTypeState &state);
 at::ScalarType result_type(at::ScalarType a, at::ScalarType b);
 
-} // namespace native
-} // namespace at_npu
+}  // namespace native
+}  // namespace at_npu
 
-#endif // __NATIVE_NPU_UTILS_NPU_TYPE_PROPERIES__
+#endif  // __NATIVE_NPU_UTILS_NPU_TYPE_PROPERIES__

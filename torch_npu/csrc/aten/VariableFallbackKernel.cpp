@@ -33,39 +33,33 @@ namespace {
 // to override it themselves!
 
 // (Ascend) TORCH_LIBRARY_IMPL
-TORCH_LIBRARY_IMPL(_, AutogradPrivateUse1, m) {
-  m.fallback(torch::CppFunction::makeFallthrough());
-}
+TORCH_LIBRARY_IMPL(_, AutogradPrivateUse1, m) { m.fallback(torch::CppFunction::makeFallthrough()); }
 
 bool has_op_name_warned(const std::string &op_name) {
-  static std::unordered_set<std::string> _op_lists = {};
-  if (_op_lists.find(op_name) != _op_lists.end()) {
-    return true;
-  }
-  _op_lists.insert(op_name);
-  return false;
+    static std::unordered_set<std::string> _op_lists = {};
+    if (_op_lists.find(op_name) != _op_lists.end()) {
+        return true;
+    }
+    _op_lists.insert(op_name);
+    return false;
 }
 
 void npu_cpu_fallback(const c10::OperatorHandle &op, torch::jit::Stack *stack) {
-  if (!has_op_name_warned(c10::toString(op.schema().operator_name()))) {
-    TORCH_NPU_WARN("CAUTION: The operator '", op.schema().operator_name(),
-                   "' is not currently supported ",
-                   "on the NPU backend and will fall back to run on the CPU.",
-                   " This may have performance implications.");
-  }
-  at::native::cpu_fallback(op, stack);
+    if (!has_op_name_warned(c10::toString(op.schema().operator_name()))) {
+        TORCH_NPU_WARN("CAUTION: The operator '", op.schema().operator_name(), "' is not currently supported ",
+                       "on the NPU backend and will fall back to run on the CPU.",
+                       " This may have performance implications.");
+    }
+    at::native::cpu_fallback(op, stack);
 }
 
-TORCH_LIBRARY_IMPL(_, PrivateUse1, m) {
-  m.fallback(torch::CppFunction::makeFromBoxedFunction<&npu_cpu_fallback>());
-}
+TORCH_LIBRARY_IMPL(_, PrivateUse1, m) { m.fallback(torch::CppFunction::makeFromBoxedFunction<&npu_cpu_fallback>()); }
 
-void npu_Sparse_fallback(const c10::OperatorHandle &op,
-                         torch::jit::Stack *stack){
+void npu_Sparse_fallback(const c10::OperatorHandle &op, torch::jit::Stack *stack){
     TORCH_CHECK(false, "CAUTION: The operator '", op.schema().operator_name(),
                 "' is not currently supported on the NPU backend.")}
 
 TORCH_LIBRARY_IMPL(_, SparsePrivateUse1, m) {
-  m.fallback(torch::CppFunction::makeFromBoxedFunction<&npu_Sparse_fallback>());
+    m.fallback(torch::CppFunction::makeFromBoxedFunction<&npu_Sparse_fallback>());
 }
-} // namespace
+}  // namespace

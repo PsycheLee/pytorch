@@ -14,5 +14,5 @@ namespace native {
 
 at::Tensor set_tensor_with_storage_format(c10::Storage src);
 
-} // namespace native
-} // namespace at_npu
+}  // namespace native
+}  // namespace at_npu
