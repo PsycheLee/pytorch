@@ -13,10 +13,11 @@
 # limitations under the License.
 
 import numpy as np
+
 import torch
-import torch_npu
 import torch.nn as nn
 
+import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 
@@ -121,7 +122,6 @@ class TestSoftMax(TestCase):
         cpu_output = self.cpu_op_exec(cpu_input1, 'N')
         npu_output = self.npu_op_exec(npu_input1, 'N')
         self.assertRtolEqual(cpu_output, npu_output)
-
 
 
 if __name__ == "__main__":
