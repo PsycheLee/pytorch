@@ -486,7 +486,12 @@ namespace at_npu
 
     at::Tensor OpPreparation::unsafe_empty_workspace(uint64_t workspace_size) {
       ASCEND_LOGD("Alloc workspace %zu bytes unsafely.", workspace_size);
-      c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
+      c10::Allocator *allocator = nullptr;
+      if (c10_npu::option::OptionsManager::CheckReuseWorkspaceEnable()) {
+        allocator = c10_npu::NPUCachingAllocator::getWorkspaceAllocator();
+      } else {
+        allocator = c10_npu::NPUCachingAllocator::get();
+      }
       c10::intrusive_ptr<c10::StorageImpl> storage_impl =
       c10::make_intrusive<torch_npu::NPUStorageImpl>(
         c10::StorageImpl::use_byte_size_t(), workspace_size,

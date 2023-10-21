@@ -149,6 +149,7 @@ struct Block {
   int event_count; // number of outstanding NPU events
   int gc_count{0}; // counter for prioritizing older / less useful blocks for
                    // garbage collection
+  int split_time = 0;
 
   Block(int device, aclrtStream stream, size_t size, BlockPool* pool, void* ptr)
       : device(device),
@@ -526,6 +527,13 @@ class DeviceCachingAllocator {
 
       block = new Block(device, stream, size, &pool, block->ptr);
       block->prev = remaining->prev;
+
+      int32_t max_split_time = c10_npu::option::OptionsManager::GetBlockSplitTime();
+      if (max_split_time > 0) {
+        remaining->split_time++;
+        block->split_time = remaining->split_time;
+      }
+
       if (block->prev) {
         block->prev->next = block;
       }
@@ -881,6 +889,10 @@ class DeviceCachingAllocator {
     const size_t subsumed_size = src->size;
     dst->size += subsumed_size;
     pool.blocks.erase(src);
+    int32_t max_split_time = c10_npu::option::OptionsManager::GetBlockSplitTime();
+    if (max_split_time > 0) {
+      dst->split_time--;
+    }
     delete src;
 
     return subsumed_size;
@@ -899,6 +911,13 @@ class DeviceCachingAllocator {
   }
 
   bool should_split(const Block* block, size_t size) {
+    int32_t max_split_time = c10_npu::option::OptionsManager::GetBlockSplitTime();
+    TORCH_NPU_WARN_ONCE("PTA Set BlockSplitTime ", max_split_time);
+    if (max_split_time > 0) {
+      if (block->split_time >= max_split_time) {
+        return false;
+      }
+    }
     size_t remaining = block->size - size;
     if (block->pool->is_small) {
       return remaining >= kMinBlockSize;
@@ -1442,10 +1461,30 @@ struct NpuCachingAllocator : public c10::Allocator {
   }
 };
 
+struct NpuCachingWorkspaceAllocator : public NpuCachingAllocator {
+  c10::DataPtr allocate(size_t size) const override {
+    int32_t minWorkspace = c10_npu::option::OptionsManager::GetAllocateWorkspace();
+    size_t min = minWorkspace * 1024 * 1024;
+    int device = 0;
+    NPU_CHECK_ERROR(aclrtGetDevice(&device));
+    void* r = nullptr;
+    if (size != 0) {
+      size = (size < min) ? min : size;
+      caching_allocator.malloc(&r, device, size, c10_npu::getCurrentSecondaryStreamNoWait(device));
+    }
+    return {r, r, &raw_delete, c10::Device(at_npu::key::NativeDeviceType, device)};
+  }
+};
+
 NpuCachingAllocator device_allocator;
+NpuCachingWorkspaceAllocator workspace_allocator;
 
 c10::Allocator* get(void) {
   return &device_allocator;
+}
+
+c10::Allocator* getWorkspaceAllocator(void) {
+  return &workspace_allocator;
 }
 
 void init() {

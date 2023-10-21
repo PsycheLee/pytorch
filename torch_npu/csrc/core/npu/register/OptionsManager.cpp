@@ -66,6 +66,14 @@ bool OptionsManager::CheckQueueEnable() {
   return checkQueueEnable;
 }
 
+bool OptionsManager::CheckReuseWorkspaceEnable() {
+  const static bool checkReuseEnable = []() -> bool {
+    int32_t resuse_enable = OptionsManager::GetBoolTypeOption("REUSE_WORKSPACE", 0);
+    return (resuse_enable != 0) ? true : false;
+  }();
+  return checkReuseEnable;
+}
+
 bool OptionsManager::CheckCombinedOptimizerEnable() {
   const static bool checkCombinedOptimizerEnable = []() -> bool {
     int32_t combined_optimize = OptionsManager::GetBoolTypeOption("COMBINED_ENABLE");
@@ -135,6 +143,18 @@ uint32_t OptionsManager::CheckUseDesyncDebugEnable() {
   char* desyncDebug_val = std::getenv("HCCL_DESYNC_DEBUG");
   int64_t desyncDebugFlag = (desyncDebug_val != nullptr) ? strtol(desyncDebug_val, nullptr, 10) : 0;
   return static_cast<uint32_t>(desyncDebugFlag);
+}
+
+int32_t OptionsManager::GetAllocateWorkspace() {
+  char* env_val = std::getenv("NPU_WORKSPACE_SIZE_M");
+  int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 256;
+  return static_cast<int32_t>(envFlag);
+}
+
+int32_t OptionsManager::GetBlockSplitTime() {
+  char* env_val = std::getenv("MEMORY_SPLIT_TIMES");
+  int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 0;
+  return static_cast<int32_t>(envFlag);
 }
 
 } // namespace option
