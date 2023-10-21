@@ -89,7 +89,7 @@ void NPUEventManager::ClearEvent() {
     if (err != ACL_ERROR_NONE) {
       NPU_CHECK_WARN(err);
     } else {
-      ASCEND_LOGI("aclrtDestroyEvent is successfully executed, event=%p.", event);
+      ASCEND_LOGI("Event: aclrtDestroyEvent is successfully executed, event=%p.", event);
     }
     npu_events_.pop_front();
   }

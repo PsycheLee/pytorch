@@ -57,10 +57,11 @@ struct NPUMethods : public DeviceStubs {
     }
     device = local_device;
     TORCH_NPU_CHECK(aclrtCreateEventWithFlag(event1, ACL_EVENT_TIME_LINE));
+    ASCEND_LOGI("Event: aclrtCreateEvent is successfully executed, event1=%p.", event1);
     static auto stream = c10_npu::getCurrentNPUStream();
     *cpu_ns = getTime();
     TORCH_NPU_CHECK(aclrtRecordEvent(*event1, stream));
-    ASCEND_LOGI("aclrtRecordEvent is successfully executed.");
+    ASCEND_LOGI("Event: aclrtRecordEvent is successfully executed.");
   }
   float elapsed(const aclrtEvent& event1, const aclrtEvent& event2) const override {
     TORCH_NPU_CHECK(aclrtSynchronizeEvent(event1));

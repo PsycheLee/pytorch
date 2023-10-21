@@ -135,7 +135,7 @@ void EventTask::LaunchRecordTask(
     at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, EventParas::EVENT_PARAS_MAP[eventParam_.eventAllocatorType], params.correlation_id);
   } else {
     NPU_CHECK_ERROR(aclrtRecordEvent(eventParam_.event, npuStream));
-    ASCEND_LOGI("aclrtRecordEvent is successfully executed, eventParam_.event=%p.", eventParam_.event);
+    ASCEND_LOGI("Event: aclrtRecordEvent is successfully executed, eventParam_.event=%p.", eventParam_.event);
   }
 }
 

@@ -230,7 +230,7 @@ struct HostAllocator {
         insertCompleteEvent(event);
         return err;
       }
-      ASCEND_LOGI("aclrtDestroyEvent is successfully executed, event=%p.", event);
+      ASCEND_LOGI("Event: aclrtDestroyEvent is successfully executed, event=%p.", event);
 
       Block& block = blocks.at(e.second);
       block.event_count--;
@@ -254,7 +254,7 @@ struct HostAllocator {
           C10_NPU_SHOW_ERR_MSG();
           NPU_LOGW("destory acl event fail");
         }
-        ASCEND_LOGI("aclrtDestroyEvent is successfully executed, event=%p.", event);
+        ASCEND_LOGI("Event: aclrtDestroyEvent is successfully executed, event=%p.", event);
         block.event_count--;
       }
     }
@@ -308,6 +308,7 @@ struct HostAllocator {
 
       aclrtEvent event = nullptr;
       err = c10_npu::acl::AclrtCreateEventWithFlag(&event, ACL_EVENT_TIME_LINE);
+      ASCEND_LOGI("Event: aclrtCreateEvent is successfully executed, event=%p.", event);
       if (err != ACL_ERROR_NONE) {
         C10_NPU_SHOW_ERR_MSG();
         break;

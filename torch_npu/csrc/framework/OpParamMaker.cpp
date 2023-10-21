@@ -245,6 +245,7 @@ namespace at_npu
 
     void printErrorLog(ExecuteParas* cur_paras)
     {
+      std::cout << "[ERROR] Exec Op " << cur_paras->opType << "fail." << std::endl;
       ASCEND_LOGE("---OpName---%s", cur_paras->opType);
       for (int i = 0; i < cur_paras->paras.input_num; i++) {
         const aclTensorDesc *tensorDesc = cur_paras->paras.input_desc[i];
@@ -360,11 +361,11 @@ namespace at_npu
       auto cur_paras = static_cast<c10_npu::queue::EventParas* >(in->paramVal);
       aclError ret = aclrtRecordEvent(cur_paras->event, stream);
       if (ret != ACL_ERROR_NONE) {
-        ASCEND_LOGE("aclrtRecordEvent error! ret = %d, event = %p, eventAllocatorType = %d",
+        ASCEND_LOGE("Event: aclrtRecordEvent error! ret = %d, event = %p, eventAllocatorType = %d",
                     ret, cur_paras->event, cur_paras->eventAllocatorType);
         C10_NPU_SHOW_ERR_MSG();
       }
-      ASCEND_LOGI("aclrtRecordEvent is successfully executed, cur_paras->event=%p.", cur_paras->event);
+      ASCEND_LOGI("Event: aclrtRecordEvent is successfully executed, cur_paras->event=%p.", cur_paras->event);
 
       // Temporary modification to avoid problem that
       // event must be recorded before query
