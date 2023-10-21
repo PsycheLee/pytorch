@@ -1,0 +1,330 @@
+---
+Language:        Cpp
+# 使用 Google 风格作为基础配置
+# BasedOnStyle:  Google
+
+# 访问修饰符的缩进偏移值为-1（相对于基础风格）
+AccessModifierOffset: -1
+
+# 对齐在开括号之后（例如函数参数的起始位置）
+AlignAfterOpenBracket: Align
+
+# 不对齐连续的赋值语句
+AlignConsecutiveAssignments: false
+
+# 不对齐连续的变量声明
+AlignConsecutiveDeclarations: false
+
+# 对齐换行字符（转义字符）的位置
+AlignEscapedNewlines: Left
+
+# 对齐操作符
+AlignOperands: true
+
+# 对齐尾随注释
+AlignTrailingComments: true
+
+# 允许将声明的所有参数放在下一行
+AllowAllParametersOfDeclarationOnNextLine: true
+
+# 不允许将短块（例如单行函数）放在一行
+AllowShortBlocksOnASingleLine: false
+
+# 不允许将短 case 标签放在一行
+AllowShortCaseLabelsOnASingleLine: false
+
+# 允许将短函数放在一行
+AllowShortFunctionsOnASingleLine: All
+
+# 允许将短 if 语句放在一行
+AllowShortIfStatementsOnASingleLine: true
+
+# 允许将短循环放在一行
+AllowShortLoopsOnASingleLine: true
+
+# 在函数返回类型后始终换行
+AlwaysBreakAfterDefinitionReturnType: None
+
+# 在返回类型后始终换行
+AlwaysBreakAfterReturnType: None
+
+# 始终在多行字符串之前换行
+AlwaysBreakBeforeMultilineStrings: true
+
+# 始终在模板声明前换行
+AlwaysBreakTemplateDeclarations: Yes
+
+# 将参数包装在括号内
+BinPackArguments: true
+
+# 将参数包装在括号内
+BinPackParameters: true
+
+# 大括号包装配置
+BraceWrapping:
+  AfterClass:      false
+  AfterControlStatement: false
+  AfterEnum:       false
+  AfterFunction:   false
+  AfterNamespace:  false
+  AfterObjCDeclaration: false
+  AfterStruct:     false
+  AfterUnion:      false
+  AfterExternBlock: false
+  BeforeCatch:     false
+  BeforeElse:      false
+  IndentBraces:    false
+  SplitEmptyFunction: true
+  SplitEmptyRecord: true
+  SplitEmptyNamespace: true
+
+# 二进制操作符的换行配置
+BreakBeforeBinaryOperators: None
+
+# 大括号紧跟关键字（如 if、for、while）
+BreakBeforeBraces: Attach
+
+# 在继承列表中的逗号之前不换行
+BreakBeforeInheritanceComma: false
+
+# 在继承列表之前换行
+BreakInheritanceList: BeforeColon
+
+# 三元运算符前始终换行
+BreakBeforeTernaryOperators: true
+
+# 不在构造函数初始化列表的逗号之前换行
+BreakConstructorInitializersBeforeComma: false
+
+# 在构造函数初始化列表之前换行
+BreakConstructorInitializers: BeforeColon
+
+# Java 字段注释后不换行
+BreakAfterJavaFieldAnnotations: false
+
+# 字符串文字前换行
+BreakStringLiterals: true
+
+# 每行最大字符数限制为 120
+ColumnLimit: 120
+
+# 注释中的预处理指令
+CommentPragmas:  '^ IWYU pragma:'
+
+# 不压缩命名空间
+CompactNamespaces: false
+
+# 构造函数初始化列表的格式
+ConstructorInitializerAllOnOneLineOrOnePerLine: true
+
+# 构造函数初始化列表缩进宽度
+ConstructorInitializerIndentWidth: 4
+
+# 续行缩进宽度
+ContinuationIndentWidth: 4
+
+# C++11 大括号列表风格
+Cpp11BracedListStyle: true
+
+# 不检测缩进的指针对齐
+DerivePointerAlignment: false
+
+# 不禁用格式化
+DisableFormat: false
+
+# 不自动检测二进制包装
+ExperimentalAutoDetectBinPacking: false
+
+# 修复命名空间注释
+FixNamespaceComments: true
+
+# 遍历宏的名称
+ForEachMacros:
+  - Q_FOREACH
+  - BOOST_FOREACH
+
+# 保留包含块
+IncludeBlocks: Preserve
+
+# 包含文件的分类
+IncludeCategories:
+  - Regex:           '^<ext/.*\.h>'
+    Priority:        2
+  - Regex:           '^<.*\.h>'
+    Priority:        1
+  - Regex:           '^<.*'
+    Priority:        2
+  - Regex:           '.*'
+    Priority:        3
+
+# 主文件包含的正则表达式
+IncludeIsMainRegex: '([-_](test|unittest))?$'
+
+# 缩进 case 标签
+IndentCaseLabels: true
+
+# 不缩进预处理指令
+IndentPPDirectives: None
+
+# 缩进宽度为 2
+IndentWidth: 4
+
+# 不缩进包装的函数名称
+IndentWrappedFunctionNames: false
+
+# JavaScript 引号保持原样
+JavaScriptQuotes: Leave
+
+# JavaScript 中的 import 换行
+JavaScriptWrapImports: true
+
+# 不保留块开始的空行
+KeepEmptyLinesAtTheStartOfBlocks: false
+
+# 宏块开始和结束
+MacroBlockBegin: ''
+MacroBlockEnd:   ''
+
+# 最多保留一个空行
+MaxEmptyLinesToKeep: 1
+
+# 不缩进命名空间
+NamespaceIndentation: None
+
+# 不将协议列表包装在 ObjC 中
+ObjCBinPackProtocolList: Never
+
+# ObjC 代码块的缩进宽度
+ObjCBlockIndentWidth: 2
+
+# ObjC 属性后不添加空格
+ObjCSpaceAfterProperty: false
+
+# ObjC 协议列表前添加空格
+ObjCSpaceBeforeProtocolList: true
+
+# 分号之前不换行
+PenaltyBreakAssignment: 2
+
+# 第一个函数调用参数之前不换行
+PenaltyBreakBeforeFirstCallParameter: 1
+
+# 注释换行的惩罚值
+PenaltyBreakComment: 300
+
+# 左移操作符（<<）之前不换行的惩罚值
+PenaltyBreakFirstLessLess: 120
+
+# 字符串文字前不换行的惩罚值
+PenaltyBreakString: 1000
+
+# 模板声明前换行的惩罚值
+PenaltyBreakTemplateDeclaration: 10
+
+# 超过字符限制的惩罚值
+PenaltyExcessCharacter: 1000000
+
+# 返回类型单独一行的惩罚值
+PenaltyReturnTypeOnItsOwnLine: 200
+
+# 指针右对齐
+PointerAlignment: Right
+
+# 原始字符串格式
+RawStringFormats:
+  - Language:        Cpp
+    Delimiters:
+      - cc
+      - CC
+      - cpp
+      - Cpp
+      - CPP
+      - 'c++'
+      - 'C++'
+    CanonicalDelimiter: ''
+    BasedOnStyle:    google
+  - Language:        TextProto
+    Delimiters:
+      - pb
+      - PB
+      - proto
+      - PROTO
+    EnclosingFunctions:
+      - EqualsProto
+      - EquivToProto
+      - PARSE_PARTIAL_TEXT_PROTO
+      - PARSE_TEST_PROTO
+      - PARSE_TEXT_PROTO
+      - ParseTextOrDie
+      - ParseTextProtoOrDie
+    CanonicalDelimiter: ''
+    BasedOnStyle:    google
+
+# 重新格式化注释
+ReflowComments:  true
+
+# 对导入声明排序
+SortUsingDeclarations: true
+
+# C 风格强制类型转换后不添加空格
+SpaceAfterCStyleCast: false
+
+# 模板关键字后添加空格
+SpaceAfterTemplateKeyword: true
+
+# 赋值运算符前添加空格
+SpaceBeforeAssignmentOperators: true
+
+# C++11 大括号列表前不添加空格
+SpaceBeforeCpp11BracedList: false
+
+# 构造函数初始化列表冒号前添加空格
+SpaceBeforeCtorInitializerColon: true
+
+# 继承冒号前添加空格
+SpaceBeforeInheritanceColon: true
+
+# 控制语句的左圆括号前添加空格
+SpaceBeforeParens: ControlStatements
+
+# Range-based for 循环冒号前添加空格
+SpaceBeforeRangeBasedForLoopColon: true
+
+# 空圆括号内不添加空格
+SpaceInEmptyParentheses: false
+
+# 尾随注释前添加 2 个空格
+SpacesBeforeTrailingComments: 2
+
+# 尖括号内不添加空格
+SpacesInAngles:  false
+
+# 容器文字内添加空格
+SpacesInContainerLiterals: true
+
+# C 风格类型转换括号内不添加空格
+SpacesInCStyleCastParentheses: false
+
+# 圆括号内不添加空格
+SpacesInParentheses: false
+
+# 方括号内不添加空格
+SpacesInSquareBrackets: false
+
+# 标准样式自动检测
+Standard:        Auto
+
+# 宏语句
+StatementMacros:
+  - Q_UNUSED
+  - QT_REQUIRE_VERSION
+
+# 制表符宽度为 2
+TabWidth:        2
+
+# 不使用制表符
+UseTab:          Never
+
+# 不排序包含文件
+SortIncludes:    false
+...

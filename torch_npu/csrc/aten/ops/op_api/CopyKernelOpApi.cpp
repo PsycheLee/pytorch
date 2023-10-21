@@ -14,15 +14,14 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include "torch_npu/csrc/core/npu/NPUGuard.h"
-#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
-#include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
-#include "torch_npu/csrc/aten/common/InnerNpuNativeFunction.h"
-#include "torch_npu/csrc/core/npu/THNPUCachingHostAllocator.h"
-#include "torch_npu/csrc/aten/NPUOpApiNativeFunctions.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "third_party/op-plugin/op_plugin/utils/op_api_common.h"
-
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/NPUOpApiNativeFunctions.h"
+#include "torch_npu/csrc/aten/common/InnerNpuNativeFunction.h"
+#include "torch_npu/csrc/core/npu/NPUGuard.h"
+#include "torch_npu/csrc/core/npu/THNPUCachingHostAllocator.h"
+#include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
+#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 
 namespace at_npu {
 namespace native {
@@ -30,9 +29,8 @@ namespace native {
 // the format of dst and src is base format now
 // the dtype of dst and src is same
 // and src and dst are contiguous
-void copy_between_host_and_device_opapi(at::Tensor& dst, const at::Tensor& src, aclrtMemcpyKind kind,
-                                        bool non_blocking)
-{
+void copy_between_host_and_device_opapi(at::Tensor &dst, const at::Tensor &src, aclrtMemcpyKind kind,
+                                        bool non_blocking) {
     int64_t nbytes = dst.numel() * dst.element_size();
     c10_npu::NPUStream stream = c10_npu::getCurrentNPUStream();
 
@@ -40,7 +38,7 @@ void copy_between_host_and_device_opapi(at::Tensor& dst, const at::Tensor& src, 
         auto ret = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(dst, nbytes, src, nbytes, kind);
         NPU_CHECK_ERROR(ret);
         ASCEND_LOGD("non_blocking copy without StreamSynchronize.");
-        void* ptr = torch_npu::utils::is_npu(dst) ? src.data_ptr() : dst.data_ptr();
+        void *ptr = torch_npu::utils::is_npu(dst) ? src.data_ptr() : dst.data_ptr();
         NPU_CHECK_ERROR(THNPUCachingHostAllocator_recordEvent(ptr, stream));
     } else {
         aclError error = aclrtSynchronizeStream(stream);
@@ -63,8 +61,7 @@ void copy_between_host_and_device_opapi(at::Tensor& dst, const at::Tensor& src, 
 // the format of dst and src is base format now
 // the dtype of dst and src is same
 // and src and dst are contiguous
-void copy_h2d_baseformat_dtype_contigous_opapi(at::Tensor& dst, const at::Tensor& src, bool non_blocking)
-{
+void copy_h2d_baseformat_dtype_contigous_opapi(at::Tensor &dst, const at::Tensor &src, bool non_blocking) {
     c10_npu::OptionalNPUGuard device_guard;
     device_guard.set_device(dst.device());
     aclrtMemcpyKind kind = aclrtMemcpyKind::ACL_MEMCPY_HOST_TO_DEVICE;
@@ -74,8 +71,7 @@ void copy_h2d_baseformat_dtype_contigous_opapi(at::Tensor& dst, const at::Tensor
 // the format of dst and src is baseformat now
 // the dtype of dst and src is same
 // and src and dst are contiguous
-void copy_d2h_baseformat_dtype_contigous_opapi(at::Tensor& dst, const at::Tensor& src, bool non_blocking)
-{
+void copy_d2h_baseformat_dtype_contigous_opapi(at::Tensor &dst, const at::Tensor &src, bool non_blocking) {
     c10_npu::OptionalNPUGuard device_guard;
     device_guard.set_device(src.device());
     aclrtMemcpyKind kind = aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST;
@@ -83,9 +79,8 @@ void copy_d2h_baseformat_dtype_contigous_opapi(at::Tensor& dst, const at::Tensor
 }
 
 // the format of dst and src is baseformat now
-void copy_h2d_baseformat_opapi(at::Tensor& dst, const at::Tensor& src, bool non_blocking,
-                               bool dst_must_be_contiguous = false)
-{
+void copy_h2d_baseformat_opapi(at::Tensor &dst, const at::Tensor &src, bool non_blocking,
+                               bool dst_must_be_contiguous = false) {
     bool same_type = (src.dtype() == dst.dtype());
     bool dst_is_contiguous = dst_must_be_contiguous ? true : dst.is_contiguous();
     if (same_type && dst_is_contiguous && src.is_contiguous()) {
@@ -112,8 +107,7 @@ void copy_h2d_baseformat_opapi(at::Tensor& dst, const at::Tensor& src, bool non_
 }
 
 // the format of dst and src is baseformat now
-void copy_d2h_baseformat_opapi(at::Tensor& dst, const at::Tensor& src, bool non_blocking)
-{
+void copy_d2h_baseformat_opapi(at::Tensor &dst, const at::Tensor &src, bool non_blocking) {
     bool same_type = (src.dtype() == dst.dtype());
     bool dst_is_contiguous = dst.is_contiguous();
     if (same_type && dst_is_contiguous && src.is_contiguous()) {
@@ -129,12 +123,11 @@ void copy_d2h_baseformat_opapi(at::Tensor& dst, const at::Tensor& src, bool non_
     // if necessary, copy back into dst
     if (!dst_contig.is_same(dst)) {
         TORCH_INTERNAL_ASSERT(dst_contig.device() == dst.device());
-        dst.copy_(dst_contig, non_blocking); // h2h, use cpu copy
+        dst.copy_(dst_contig, non_blocking);  // h2h, use cpu copy
     }
 }
 
-at::Tensor& NPUNativeOpApiFunctions::copy_(at::Tensor& self, const at::Tensor& src, bool non_blocking)
-{
+at::Tensor &NPUNativeOpApiFunctions::copy_(at::Tensor &self, const at::Tensor &src, bool non_blocking) {
     DO_COMPATIBILITY(aclnnInplaceCopy, NPUNativeFunctions::copy_(self, src, non_blocking));
     if (self.numel() == 0) {
         return self;
@@ -162,6 +155,5 @@ at::Tensor& NPUNativeOpApiFunctions::copy_(at::Tensor& self, const at::Tensor& s
     return self;
 }
 
-} // namespace native
-} // namespace at_npu
-
+}  // namespace native
+}  // namespace at_npu

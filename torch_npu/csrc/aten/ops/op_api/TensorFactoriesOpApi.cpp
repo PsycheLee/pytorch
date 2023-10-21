@@ -16,15 +16,14 @@
 // limitations under the License.
 
 #include "third_party/op-plugin/op_plugin/utils/op_api_common.h"
-#include "torch_npu/csrc/framework/utils/OpPreparation.h"
-#include "torch_npu/csrc/aten/NPUOpApiNativeFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/aten/NPUOpApiNativeFunctions.h"
+#include "torch_npu/csrc/framework/utils/OpPreparation.h"
 
 namespace at_npu {
 namespace native {
 
-at::Tensor NPUNativeOpApiFunctions::clone(const at::Tensor &src, c10::optional<c10::MemoryFormat> format)
-{
+at::Tensor NPUNativeOpApiFunctions::clone(const at::Tensor &src, c10::optional<c10::MemoryFormat> format) {
     DO_COMPATIBILITY(aclnnInplaceCopy, NPUNativeFunctions::clone(src, format));
     auto baseSelf = OpPreparation::apply_tensor_without_format(src);
     EXEC_NPU_CMD(aclnnInplaceCopy, baseSelf, src);
@@ -33,4 +32,3 @@ at::Tensor NPUNativeOpApiFunctions::clone(const at::Tensor &src, c10::optional<c
 
 }  // namespace native
 }  // namespace at_npu
-
