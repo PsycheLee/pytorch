@@ -297,6 +297,10 @@ void ProcessGroupHCCL::WorkHCCL::synchronize() {
     }
   }
 
+  if (c10_npu::option::OptionsManager::IsMultiStreamMemoryReuse()) {
+    lazy_destory_tensors_.clear();
+  }
+
   // In case of blocking, wait for the operation to complete.
   if (blockingWait_) {
     // Wait for the operation to complete.
@@ -928,6 +932,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
         // Copy the flattened output tensors to the outputs.
         for (const auto i : c10::irange(outputTensors.size())) {
           c10_npu::NPUStreamGuard guard(hcclStreams[i]);
+          if (c10_npu::option::OptionsManager::IsMultiStreamMemoryReuse()) {
+            work->lazy_destory_tensors_.push_back(outputFlattened[i]);
+          }
           for (const auto j : c10::irange(outputTensors[0].size())) {
             // See [Sync Streams].
             c10_npu::NPUCachingAllocator::recordStream(

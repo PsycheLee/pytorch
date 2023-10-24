@@ -150,6 +150,8 @@ public:
     std::vector<std::pair<c10::weak_intrusive_ptr<c10::StorageImpl>, c10_npu::NPUStream>> recorded_inputs_;
     std::vector<std::pair<c10::weak_intrusive_ptr<c10::StorageImpl>, c10_npu::NPUStream>> recorded_outputs_;
 
+    std::vector<at::Tensor> lazy_destory_tensors_;
+
     friend class ProcessGroupHCCL;
   };
   struct Options : c10d::Backend::Options {
