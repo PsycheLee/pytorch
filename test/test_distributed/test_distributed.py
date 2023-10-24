@@ -24,6 +24,7 @@ from torch._utils_internal import TEST_MASTER_ADDR as MASTER_ADDR
 from torch._utils_internal import TEST_MASTER_PORT as MASTER_PORT
 
 import torch_npu
+from torch_npu.utils.path_manager import PathManager
 
 
 try:
@@ -47,6 +48,7 @@ TEST_SKIPS = {
     "hccl": TestSkip(76, "c10d not compiled with HCCL support"),
     "known_issues": TestSkip(77, "Test skipped due to known issues"),
 }
+
 
 class _FC2(nn.Module):
     def __init__(self):
@@ -91,9 +93,11 @@ class BatchNormNet(nn.Module):
         x = self.fc2(x)
         return F.softmax(x, dim=1)
 
+
 DDP_NET = Net()
 BN_NET = BatchNormNet()
 ONLY_SBN_NET = nn.SyncBatchNorm(2, momentum=0.99)
+
 
 def get_timeout(test_id):
     test_name = test_id.split(".")[-1]
@@ -107,6 +111,7 @@ if not dist.is_available():
     print("Distributed not available, skipping tests")
     sys.exit(0)
 
+
 @contextmanager
 def _lock():
     lockfile = os.path.join(TEMP_DIR, "lockfile")
@@ -117,6 +122,7 @@ def _lock():
         finally:
             fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
             lf.close()
+
 
 class Barrier(object):
     barrier_id = 0
@@ -145,7 +151,9 @@ class Barrier(object):
             arrived = 0
             with _lock():
                 for f_name in os.listdir(barrier_dir):
-                    with open(os.path.join(barrier_dir, f_name), "r") as f:
+                    file_path = os.path.join(barrier_dir, f_name)
+                    PathManager.check_directory_path_readable(file_path)
+                    with open(file_path, "r") as f:
                         data = f.read()
                         if int(data) >= cls.barrier_id:
                             arrived += 1
@@ -166,6 +174,8 @@ class Barrier(object):
 # then use the provided test function name to retrieve the function attribute
 # from the test instance and run it. The main process simply waits for all
 # subprocesses to join.
+
+
 class MultiProcessTestCase(TestCase):
     MAIN_PROCESS_RANK = -1
     # This exit code is used to indicate that the test code had an error and
@@ -187,8 +197,8 @@ class MultiProcessTestCase(TestCase):
                 try:
                     fn()
                 except Exception as e:
-                    logging.error('Caught exception: \n{}exiting process with exit code: {}'
-                                  .format(traceback.format_exc(), MultiProcessTestCase.TEST_ERROR_EXIT_CODE))
+                    logging.error('Caught exception: \n%sexiting process with exit code: %s',
+                                  traceback.format_exc(), MultiProcessTestCase.TEST_ERROR_EXIT_CODE)
                     sys.exit(MultiProcessTestCase.TEST_ERROR_EXIT_CODE)
         return types.MethodType(wrapper, self)
 
@@ -324,8 +334,6 @@ class MultiProcessTestCase(TestCase):
         # (via TEST_ERROR_EXIT CODE), and raise an exception for those.
         # the reason we do this is to attempt to raise a more helpful error
         # message than "Process x terminated/timed out"
-        # TODO: we should pipe the exception of the failed subprocess here.
-        # Currently, the actual exception is displayed as a logging output.
         errored_processes = [
             (i, p)
             for i, p in enumerate(self.processes)
@@ -357,6 +365,7 @@ class MultiProcessTestCase(TestCase):
     @property
     def is_master(self):
         return self.rank == 0
+
 
 class _DistTestBase(object):
     def _barrier(self, *args, **kwargs):
@@ -420,8 +429,8 @@ class _DistTestBase(object):
     def _test_DDP_helper(self, model, input_var, target, loss, scale_factor=1.0):
         model.train()
         output = model(input_var)
-        l = loss(output, target) * scale_factor
-        l.backward()
+        out = loss(output, target) * scale_factor
+        out.backward()
 
     def _assert_equal_param(self, param_npu, param_DDP):
         self.assertEqual(len(param_npu), len(param_DDP))
@@ -429,7 +438,7 @@ class _DistTestBase(object):
             self.assertEqual(p_npu, p_DDP)
 
     def _test_DDP_5iter(
-            self, model_base, model_DDP, input_data, target, loss, local_bs, rank, batch_size, test_save, \
+            self, model_base, model_DDP, input_data, target, loss, local_bs, rank, batch_size, test_save,
             offset=None, world_size=0
     ):
         for idx in range(5):
@@ -686,8 +695,11 @@ class _DistTestBase(object):
         process_group_sync = res50_model_sync.layer1[0].bn1.process_group
         self.assertEqual(process_group_sync, process_group)
 
+
 FILE_SCHEMA = "file://"
 tmp_dir = None
+
+
 def initialize_temp_directories(init_method=None):
     global tmp_dir
     tmp_dir = tempfile.TemporaryDirectory()
@@ -697,11 +709,14 @@ def initialize_temp_directories(init_method=None):
     init_dir_path = os.path.join(tmp_dir.name, "init_dir")
     os.mkdir(init_dir_path)
 
+
 def cleanup_temp_dir():
     if tmp_dir is not None:
         tmp_dir.cleanup()
 
+
 WORLD_SIZE = os.environ["WORLD_SIZE"]
+
 
 class TestDistBackend(MultiProcessTestCase, _DistTestBase):
     @classmethod
@@ -768,6 +783,7 @@ class TestDistBackend(MultiProcessTestCase, _DistTestBase):
     @property
     def world_size(self):
         return os.environ["WORLD_SIZE"]
+
 
 if __name__ == "__main__":
     run_tests()

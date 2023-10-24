@@ -15,6 +15,7 @@
 # limitations under the License.
 
 import re
+import stat
 from collections import defaultdict
 from typing import Tuple, List, Iterable, Iterator, Callable, Sequence, TypeVar, Optional, Dict
 from enum import Enum
@@ -48,16 +49,17 @@ MANUAL_OPS = ["argmin", "argmax", "nan_to_num", "nan_to_num_",
 
 
 # A custom loader for YAML that errors on duplicate keys.
-# This doesn't happen by default: see https://github.com/yaml/pyyaml/issues/165
 class YamlLoader(Loader):
     def construct_mapping(self, node, deep=False):  # type: ignore[no-untyped-def]
         mapping = []
         for key_node, value_node in node.value:
             key = self.construct_object(key_node, deep=deep)  # type: ignore[no-untyped-call]
-            assert key not in mapping, f"Found a duplicate key in the yaml. key={key}, line={node.start_mark.line}"
+            if key in mapping:
+                raise KeyError(f"Found a duplicate key in the yaml. key={key}, line={node.start_mark.line}")
             mapping.append(key)
         mapping = super().construct_mapping(node, deep=deep)  # type: ignore[no-untyped-call]
         return mapping
+
 
 # Many of these functions share logic for defining both the definition
 # and declaration (for example, the function signature is the same), so
@@ -86,6 +88,46 @@ Target = Enum('Target', (
 IDENT_REGEX = r'(^|\W){}($|\W)'
 
 
+class PathManager:
+
+    @classmethod
+    def check_path_owner_consistent(cls, path: str):
+        """
+        Function Description:
+            check whether the path belong to process owner
+        Parameter:
+            path: the path to check
+        Exception Description:
+            when invalid path, prompt the user
+        """
+
+        if not os.path.exists(path):
+            msg = f"The path does not exist: {path}"
+            raise RuntimeError(msg)
+        if os.stat(path).st_uid != os.getuid():
+            check_msg = input("The path does not belong to you, do you want to continue? [y/n]")
+            if check_msg.lower() != "y":
+                raise RuntimeError("The user chose not to continue.")
+
+    @classmethod
+    def check_directory_path_readable(cls, path):
+        """
+        Function Description:
+            check whether the path is writable
+        Parameter:
+            path: the path to check
+        Exception Description:
+            when invalid data throw exception
+        """
+        cls.check_path_owner_consistent(path)
+        if os.path.islink(path):
+            msg = f"Invalid path is a soft chain: {path}"
+            raise RuntimeError(msg)
+        if not os.access(path, os.R_OK):
+            msg = f"The path permission check failed: {path}"
+            raise RuntimeError(msg)
+
+
 def split_name_params(schema: str) -> Tuple[str, List[str]]:
     m = re.match(r'(\w+)(\.\w+)?\((.*)\)', schema)
     if m is None:
@@ -93,8 +135,10 @@ def split_name_params(schema: str) -> Tuple[str, List[str]]:
     name, _, params = m.groups()
     return name, params.split(', ')
 
+
 T = TypeVar('T')
 S = TypeVar('S')
+
 
 # These two functions purposely return generators in analogy to map()
 # so that you don't mix up when you need to list() them
@@ -134,6 +178,7 @@ def parse_npu_yaml(custom_path: str, use_line_loader=True) -> List:
     if not os.path.exists(custom_path):
         return {}
 
+    PathManager.check_directory_path_readable(custom_path)
     with open(custom_path, 'r') as yaml_file:
         source_es = yaml.safe_load(yaml_file)
 
@@ -159,6 +204,7 @@ def merge_yaml(base_data, additional_data):
 def merge_custom_yaml(pta_path, op_plugin_path):
     def parse_op_name(value):
         return value["func"].split("(")[0] if isinstance(value, dict) else value
+
     pta_es = parse_npu_yaml(pta_path)
     op_es = parse_npu_yaml(op_plugin_path)
 
@@ -178,8 +224,9 @@ def merge_custom_yaml(pta_path, op_plugin_path):
 
     merged_yaml = merge_yaml(pta_es, op_es)
     merged_yaml_path = gen_custom_yaml_path(pta_path)
-    with open(merged_yaml_path, 'w') as outfile:
+    with os.fdopen(os.open(merged_yaml_path, os.O_RDWR | os.O_CREAT, stat.S_IWUSR | stat.S_IRUSR), "w") as outfile:
         yaml.dump(merged_yaml, outfile, default_flow_style=False, width=float("inf"))
+    os.chmod(merged_yaml_path, stat.S_IRUSR | stat.S_IEXEC | stat.S_IRGRP | stat.S_IXGRP)
     return merged_yaml
 
 
@@ -207,7 +254,8 @@ def parse_opplugin_yaml(custom_path: str) -> None:
     global GLOBAL_STRUCTURED_OP_INFO_CACHE
     for x in support_ops:
         funcs = x.get("func", None)
-        assert isinstance(funcs, str), f'not a str : {funcs}'
+        if not isinstance(funcs, str):
+            raise TypeError(f'not a str : {funcs}')
         func = FunctionSchema.parse(funcs)
         wrap_name = cpp.name(func)
         op_key = str(func.name)

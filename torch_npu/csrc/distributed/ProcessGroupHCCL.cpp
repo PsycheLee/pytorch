@@ -113,7 +113,7 @@ std::map <HcclDataType, std::string> kHcclDataTypeToStringMap = {
     {HCCL_DATA_TYPE_BFP16, "at::kBFloat16"},
 };
 
-int64_t physical_numel(at::Tensor& self){
+int64_t physical_numel(at::Tensor& self) {
   auto sizes = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_.storage_sizes_;
   int64_t n = 1;
   for (auto s : sizes) {
@@ -145,9 +145,9 @@ HcclDataType getHcclDataType(at::ScalarType type) {
   }
 }
 
-std::string getHcclDataTypeSerialString(HcclDataType type){
+std::string getHcclDataTypeSerialString(HcclDataType type) {
   const auto &iter = kHcclDataTypeToStringMap.find(type);
-  if (iter != kHcclDataTypeToStringMap.end()){
+  if (iter != kHcclDataTypeToStringMap.end()) {
     return iter->second;
   } else {
     TORCH_WARN_ONCE("Can not serialize undefined hccl data type.");
@@ -458,7 +458,7 @@ void ProcessGroupHCCL::WorkHCCL::handleHCCLGuard(ErrorHandlingMode asyncErrorHan
 
 // Same as calling synchronize().
 bool ProcessGroupHCCL::WorkHCCL::wait(std::chrono::milliseconds timeout) {
-  if (!c10_npu::NpuRunMode::IsGraphMode()){
+  if (!c10_npu::NpuRunMode::IsGraphMode()) {
     synchronize();
   }
   // Always return true, because abort API is not implemented.
@@ -991,7 +991,7 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
 
   for (size_t i = 0; i < devices.size(); ++i) {
     int numRanks = getSize();
-    int rank = getRank() * devices.size() + i;
+    int rank = getRank() * static_cast<int>(devices.size()) + static_cast<int>(i);
 
     npuGuard.set_index(devices[i].index());
     hcclComms[i] = HCCLComm::create(numRanks, rank, hcclID);
@@ -1144,7 +1144,7 @@ c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL> ProcessGroupHCCL::initWork(
 
 ProcessGroupHCCL::Options::Options(bool is_high_priority_stream)
     : opTimeout(kProcessGroupHCCLOpTimeoutMillis),
-    is_high_priority_stream(is_high_priority_stream){}
+    is_high_priority_stream(is_high_priority_stream) {}
 
 template <typename Fn, typename PreProcess, typename PostProcess>
 c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::collective(
@@ -1154,7 +1154,6 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::collective(
     PreProcess pre,
     PostProcess post,
     c10d::OpType opType) {
-
   // Bump collective counter
   seq_++;
 
@@ -1288,14 +1287,26 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allreduce(
           return HCCL_SUCCESS;
         }
 
-        return HcclAllReduce(
-            input.data_ptr(),
-            output.data_ptr(),
-            getNumelForHCCL(input),
-            hcclType,
-            getHcclReduceOp(opts.reduceOp, input),
-            comm,
-            stream.stream());
+        auto inputDataPtr = input.data_ptr();
+        auto outputDataPtr = output.data_ptr();
+        auto numel = getNumelForHCCL(input);
+        auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
+        auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream]() -> int {
+            return HcclAllReduce(
+                inputDataPtr,
+                outputDataPtr,
+                numel,
+                hcclType,
+                hcclReduceOp,
+                comm,
+                stream.stream(false));
+        };
+        at_npu::native::OpCommand cmd;
+        cmd.Name("HcclAllreduce");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+        
+        return HCCL_SUCCESS;
       },
       c10d::OpType::ALLREDUCE);
 }
@@ -1349,13 +1360,25 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::broadcast(
           c10_npu::NPUStream& stream) {
         RECORD_FUNCTION("HcclBroadcast", std::vector<c10::IValue>({input}));
         const auto root = opts.rootRank * tensors.size() + opts.rootTensor;
-        return HcclBroadcast(
-            input.data_ptr(),
-            getNumelForHCCL(input),
-            getHcclDataType(input.scalar_type()),
-            root,
-            comm,
-            stream.stream());
+        
+        auto inputDataPtr = input.data_ptr();
+        auto numel = getNumelForHCCL(input);
+        auto hcclType = getHcclDataType(input.scalar_type());
+        auto hccl_call = [inputDataPtr, numel, hcclType, root, comm, stream]() -> int {
+            return HcclBroadcast(
+                inputDataPtr,
+                numel,
+                hcclType,
+                root,
+                comm,
+                stream.stream(false));
+        };
+        at_npu::native::OpCommand cmd;
+        cmd.Name("HcclBroadcast");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+        
+        return HCCL_SUCCESS;
       },
       c10d::OpType::BROADCAST);
 }
@@ -1382,15 +1405,28 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::reduce(
         auto hcclType = getHcclDataType(input.scalar_type());
         checkSupportedDataTypeOfAllReduce(hcclType);
         RECORD_FUNCTION("HcclReduce", std::vector<c10::IValue>({input}));
-        return hcclReduce(
-            input.data_ptr(),
-            output.data_ptr(),
-            getNumelForHCCL(input),
-            hcclType,
-            getHcclReduceOp(opts.reduceOp, input),
-            rank,
-            comm,
-            stream.stream());
+        
+        auto inputDataPtr = input.data_ptr();
+        auto outputDataPtr = output.data_ptr();
+        auto numel = getNumelForHCCL(input);
+        auto reduceOp = getHcclReduceOp(opts.reduceOp, input);
+        auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, reduceOp, rank, comm, stream]() -> int {
+            return hcclReduce(
+                inputDataPtr,
+                outputDataPtr,
+                numel,
+                hcclType,
+                reduceOp,
+                rank,
+                comm,
+                stream.stream(false));
+        };
+        at_npu::native::OpCommand cmd;
+        cmd.Name("HcclReduce");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+
+        return HCCL_SUCCESS;
       },
       c10d::OpType::REDUCE);
 }
@@ -1429,17 +1465,17 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather(
   check_npu_tensors_different_devices(inputTensors);
   auto inputTensors_ = cast_to_origin_format(inputTensors);
 
-  int outsize = outputTensors[0].size();
+  int outsize = static_cast<int>(outputTensors[0].size());
   uint64_t output_nums[outsize];
   for (const auto i : c10::irange(outputTensors.size())) {
     for (const auto j : c10::irange(outsize)) {
-      output_nums[j] = outputTensors[0][j].numel();
+      output_nums[j] = static_cast<uint64_t>(outputTensors[0][j].numel());
     }
   }
 
   std::vector<at::Tensor> byte_alignment_inputTensors_ = {byte_alignment(inputTensors_[0])};
   std::vector<at::Tensor> byte_alignment_outputTensors_;
-  for (int i = 0; i < outputTensors[0].size(); i++) {
+  for (unsigned int i = 0; i < outputTensors[0].size(); i++) {
     byte_alignment_outputTensors_.push_back(byte_alignment(outputTensors[0][i]));
   }
   std::vector<std::vector<at::Tensor>> byte_alignment_outputTensors;
@@ -1470,13 +1506,26 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather(
 
         c10_npu::NPUCachingAllocator::recordStream(
             output.storage().data_ptr(), stream);
-        return HcclAllGather(
-            input.data_ptr(),
-            output.data_ptr(),
-            getNumelForHCCL(input),
-            getHcclDataType(input.scalar_type()),
-            comm,
-            stream.stream());
+        
+        auto inputDataPtr = input.data_ptr();
+        auto outputDataPtr = output.data_ptr();
+        auto numel = getNumelForHCCL(input);
+        auto hcclType = getHcclDataType(input.scalar_type());
+        auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream]() -> int {
+            return HcclAllGather(
+                inputDataPtr,
+                outputDataPtr,
+                numel,
+                hcclType,
+                comm,
+                stream.stream(false));
+        };
+        at_npu::native::OpCommand cmd;
+        cmd.Name("HcclAllgather");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+        
+        return HCCL_SUCCESS;
       },
       [&](std::vector<c10_npu::NPUStream>& hcclStreams,
           c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {},
@@ -1522,13 +1571,26 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather_togathe
         RECORD_FUNCTION("HcclAllgatherTogather", std::vector<c10::IValue>({input}));
         c10_npu::NPUCachingAllocator::recordStream(
             output.storage().data_ptr(), stream);
-        return HcclAllGather(
-            input.data_ptr(),
-            output.data_ptr(),
-            getNumelForHCCL(input),
-            getHcclDataType(input.scalar_type()),
-            comm,
-            stream.stream());
+        
+        auto inputDataPtr = input.data_ptr();
+        auto outputDataPtr = output.data_ptr();
+        auto numel = getNumelForHCCL(input);
+        auto hcclType = getHcclDataType(input.scalar_type());
+        auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream]() -> int {
+            return HcclAllGather(
+                inputDataPtr,
+                outputDataPtr,
+                numel,
+                hcclType,
+                comm,
+                stream.stream(false));
+        };
+        at_npu::native::OpCommand cmd;
+        cmd.Name("HcclAllGather");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+        
+        return HCCL_SUCCESS;
       },
       [&](std::vector<c10_npu::NPUStream>& hcclStreams,
           c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {},
@@ -1558,13 +1620,26 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::_allgather_base(
         RECORD_FUNCTION("HcclAllgatherBase", std::vector<c10::IValue>({input}));
         c10_npu::NPUCachingAllocator::recordStream(
             output.storage().data_ptr(), stream);
-        return HcclAllGather(
-            input.data_ptr(),
-            output.data_ptr(),
-            getNumelForHCCL(input),
-            getHcclDataType(input.scalar_type()),
-            comm,
-            stream.stream());
+        
+        auto inputDataPtr = input.data_ptr();
+        auto outputDataPtr = output.data_ptr();
+        auto numel = getNumelForHCCL(input);
+        auto hcclType = getHcclDataType(input.scalar_type());
+        auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream]() -> int {
+            return HcclAllGather(
+                inputDataPtr,
+                outputDataPtr,
+                numel,
+                hcclType,
+                comm,
+                stream.stream(false));
+        };
+        at_npu::native::OpCommand cmd;
+        cmd.Name("HcclAllGather");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+        
+        return HCCL_SUCCESS;
       },
       [&](std::vector<c10_npu::NPUStream>& hcclStreams,
           c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {},
@@ -1596,14 +1671,27 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::reduce_scatter(
         RECORD_FUNCTION("HcclReduceScatter", std::vector<c10::IValue>({input}));
         c10_npu::NPUCachingAllocator::recordStream(
             output.storage().data_ptr(), stream);
-        return HcclReduceScatter(
-            input.data_ptr(),
-            output.data_ptr(),
-            getNumelForHCCL(output),
-            hcclType,
-            getHcclReduceOp(opts.reduceOp, input),
-            comm,
-            stream.stream());
+        
+        auto inputDataPtr = input.data_ptr();
+        auto outputDataPtr = output.data_ptr();
+        auto numel = getNumelForHCCL(output);
+        auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
+        auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream]() -> int {
+            return HcclReduceScatter(
+                inputDataPtr,
+                outputDataPtr,
+                numel,
+                hcclType,
+                hcclReduceOp,
+                comm,
+                stream.stream(false));
+        };
+        at_npu::native::OpCommand cmd;
+        cmd.Name("HcclReduceScatter");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+        
+        return HCCL_SUCCESS;
       },
       [&](std::vector<c10_npu::NPUStream>& hcclStreams,
           c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {
@@ -1634,7 +1722,6 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::_reduce_scatter_b
     at::Tensor& outputTensor,
     at::Tensor& inputTensor,
     const c10d::ReduceScatterOptions& opts) {
-
   if (inputTensor.dtype() != outputTensor.dtype()) {
     TORCH_CHECK(false, "input tensor must be the same type as the output tensor.");
   }
@@ -1658,14 +1745,27 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::_reduce_scatter_b
         auto hcclType = getHcclDataType(input.scalar_type());
         checkSupportedDataTypeOfAllReduce(hcclType);
         RECORD_FUNCTION("HcclReduceScatterBase", std::vector<c10::IValue>({input}));
-        return HcclReduceScatter(
-            input.data_ptr(),
-            output.data_ptr(),
-            getNumelForHCCL(output),
-            hcclType,
-            hcclOp[opts.reduceOp],
-            comm,
-            stream.stream());
+        
+        auto inputDataPtr = input.data_ptr();
+        auto outputDataPtr = output.data_ptr();
+        auto numel = getNumelForHCCL(output);
+        auto hcclReduceOp = hcclOp[opts.reduceOp];
+        auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream]() -> int {
+            return HcclReduceScatter(
+                inputDataPtr,
+                outputDataPtr,
+                numel,
+                hcclType,
+                hcclReduceOp,
+                comm,
+                stream.stream(false));
+        };
+        at_npu::native::OpCommand cmd;
+        cmd.Name("HcclReduceScatter");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+        
+        return HCCL_SUCCESS;
       },
       [&](std::vector<c10_npu::NPUStream>&,
           c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {},
@@ -1736,13 +1836,25 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::send(
           HcclComm comm,
           c10_npu::NPUStream& stream) {
         RECORD_FUNCTION("HcclSend", std::vector<c10::IValue>({input}));
-        return HcclSend(
-            input.data_ptr(),
-            getNumelForHCCL(input),
-            getHcclDataType(input.scalar_type()),
-            dstRank,
-            comm,
-            stream.stream());
+        
+        auto inputDataPtr = input.data_ptr();
+        auto numel = getNumelForHCCL(input);
+        auto hcclType = getHcclDataType(input.scalar_type());
+        auto hccl_call = [inputDataPtr, numel, hcclType, dstRank, comm, stream]() -> int {
+            return HcclSend(
+                inputDataPtr,
+                numel,
+                hcclType,
+                dstRank,
+                comm,
+                stream.stream(false));
+        };
+        at_npu::native::OpCommand cmd;
+        cmd.Name("HcclSend");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+        
+        return HCCL_SUCCESS;
       },
       c10d::OpType::SEND);
 }
@@ -1763,13 +1875,25 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::recv(
           c10_npu::NPUStream& stream) {
         RECORD_FUNCTION("HcclRecv", std::vector<c10::IValue>({input}));
         c10_npu::NPUCachingAllocator::recordStream(output.storage().data_ptr(), stream);
-        return HcclRecv(
-            output.data_ptr(),
-            getNumelForHCCL(output),
-            getHcclDataType(output.scalar_type()),
-            srcRank,
-            comm,
-            stream.stream());
+        
+        auto outputDataPtr = output.data_ptr();
+        auto numel = getNumelForHCCL(output);
+        auto hcclType = getHcclDataType(output.scalar_type());
+        auto hccl_call = [outputDataPtr, numel, hcclType, srcRank, comm, stream]() -> int {
+            return HcclRecv(
+                outputDataPtr,
+                numel,
+                hcclType,
+                srcRank,
+                comm,
+                stream.stream(false));
+        };
+        at_npu::native::OpCommand cmd;
+        cmd.Name("HcclRecv");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+        
+        return HCCL_SUCCESS;
       },
       [&](std::vector<c10_npu::NPUStream>& hcclStreams,
           c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {},
@@ -1795,6 +1919,21 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::recvAnysource(
   TORCH_CHECK(false, "ProcessGroupHCCL does not support recv");
 }
 
+void check_split_sizes(
+    const std::vector<int64_t>& split_sizes,
+    const at::Tensor& tensor,
+    int group_size) {
+  if (split_sizes.empty()) {
+    TORCH_CHECK(
+        tensor.size(0) % group_size == 0,
+        "Tensor's dim 0 does not divide equally across group size");
+  } else {
+    TORCH_CHECK(
+        split_sizes.size() == static_cast<size_t>(group_size),
+        "Number of tensor splits not equal to group size");
+  }
+}
+
 c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall_base(
     at::Tensor& outputTensor,
     at::Tensor& inputTensor,
@@ -1804,7 +1943,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall_base(
   std::vector<at::Tensor> inputTensors = {inputTensor};
   std::vector<at::Tensor> outputTensors = {outputTensor};
   int ranks = getSize();
-
+  TORCH_CHECK(ranks > 0, "Invalid ranks", ranks);
   if (inputSplitSizes.empty() && outputSplitSizes.empty()) {
         // We can use alltoall
     TORCH_CHECK(
@@ -1814,8 +1953,8 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall_base(
     TORCH_CHECK(
         outputTensor.size(0) % ranks == 0,
         "Tensor's dim 0 does not divide equally across group size");
-    uint64_t output_counts = outputTensor.numel() / ranks;
-    uint64_t input_counts = inputTensor.numel() / ranks;
+    uint64_t output_counts = static_cast<uint64_t>(outputTensor.numel() / ranks);
+    uint64_t input_counts = static_cast<uint64_t>(inputTensor.numel() / ranks);
 
     check_npu_tensors_different_devices(inputTensors);
     check_npu_tensors_different_devices(outputTensors);
@@ -1827,33 +1966,46 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall_base(
             HcclComm comm,
             c10_npu::NPUStream& stream) {
             RECORD_FUNCTION("HcclAlltoAll", std::vector<c10::IValue>({input}));
-          return hcclAlltoAll(
-              input.data_ptr(),
-              input_counts,
-              getHcclDataType(input.scalar_type()),
-              output.data_ptr(),
-              output_counts,
-              getHcclDataType(output.scalar_type()),
-              comm,
-              stream.stream());
+        auto inputDataPtr = input.data_ptr();
+        auto outputDataPtr = output.data_ptr();
+        auto inputhcclDataType = getHcclDataType(input.scalar_type());
+        auto outputhcclDataType = getHcclDataType(output.scalar_type());
+        auto hccl_call = [inputDataPtr, input_counts, inputhcclDataType, outputDataPtr, output_counts, outputhcclDataType, comm, stream]() -> int {
+            return hcclAlltoAll(
+                inputDataPtr,
+                input_counts,
+                inputhcclDataType,
+                outputDataPtr,
+                output_counts,
+                outputhcclDataType,
+                comm,
+                stream.stream(false));
+        };
+        at_npu::native::OpCommand cmd;
+        cmd.Name("HcclAlltoAll");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+
+        return HCCL_SUCCESS;
         },
         c10d::OpType::ALLTOALL);
   } else {
-    uint64_t index = outputTensor.numel() / ranks;
+    check_split_sizes(inputSplitSizes, inputTensor, size_);
+    check_split_sizes(outputSplitSizes, outputTensor, size_);
+    uint64_t index = static_cast<uint64_t>(outputTensor.numel() / ranks);
     if (outputSplitSizes.empty()) {
       for (int i = 0; i < ranks; i++) {
         outputSplitSizes.push_back(index);
       }
     }
-    index = inputTensor.numel() / ranks;
+    index = static_cast<uint64_t>(inputTensor.numel() / ranks);
     if (inputSplitSizes.empty()) {
       for (int i = 0; i < ranks; i++) {
         inputSplitSizes.push_back(index);
       }
     }
-  
-    int inputSize = inputSplitSizes.size();
-    int outSize = outputSplitSizes.size();
+    int inputSize = static_cast<int>(inputSplitSizes.size());
+    int outSize = static_cast<int>(outputSplitSizes.size());
     uint64_t inputCounts[inputSize];
     uint64_t inputSpl[inputSize];
     uint64_t outputCounts[outSize];
@@ -1862,7 +2014,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall_base(
     outputSpl[0] = 0;
     for (int i = 0; i < outSize; i++) {
       outputCounts[i] = static_cast<uint64_t>(outputSplitSizes[i]);
-      if(i > 0){
+      if (i > 0) {
           outputSpl[i] = outputSpl[i-1] + outputCounts[i-1];
       }
     }
@@ -1872,7 +2024,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall_base(
           inputSpl[i] = inputSpl[i-1] + inputCounts[i-1];
       }
     }
-  
+
     check_npu_tensors_different_devices(inputTensors);
     check_npu_tensors_different_devices(outputTensors);
     return collective(
@@ -1883,17 +2035,29 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall_base(
             HcclComm comm,
             c10_npu::NPUStream& stream) {
           RECORD_FUNCTION("HcclAlltoAllV", std::vector<c10::IValue>({input}));
-          return hcclAlltoAllV(
-              input.data_ptr(),
-              inputCounts,
-              inputSpl,
-              getHcclDataType(input.scalar_type()),
-              output.data_ptr(),
-              outputCounts,
-              outputSpl,
-              getHcclDataType(output.scalar_type()),
-              comm,
-              stream.stream());
+        auto inputDataPtr = input.data_ptr();
+        auto outputDataPtr = output.data_ptr();
+        auto inputhcclDataType = getHcclDataType(input.scalar_type());
+        auto outputhcclDataType = getHcclDataType(output.scalar_type());
+        auto hccl_call = [inputDataPtr, &inputCounts, &inputSpl, inputhcclDataType, outputDataPtr, &outputCounts, &outputSpl, outputhcclDataType, comm, stream]() -> int {
+            return hcclAlltoAllV(
+                inputDataPtr,
+                inputCounts,
+                inputSpl,
+                inputhcclDataType,
+                outputDataPtr,
+                outputCounts,
+                outputSpl,
+                outputhcclDataType,
+                comm,
+                stream.stream(false));
+        };
+        at_npu::native::OpCommand cmd;
+        cmd.Name("HcclAlltoAllV");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+
+        return HCCL_SUCCESS;
         },
         c10d::OpType::ALLTOALL);
   }
@@ -1908,37 +2072,37 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall(
   std::vector<at::Tensor> output_results;
   std::vector<at::Tensor> input_tensors_after;
   std::vector<at::Tensor> output_tensors_after;
-  
+
   for (size_t i = 0; i < input_tensors.size(); i++) {
     int64_t inputlist_tensor_size = input_tensors[i].numel();
     input_split_sizes.push_back(inputlist_tensor_size);
-    input_tensors_after.push_back(at::reshape(input_tensors[i],{inputlist_tensor_size,1}));
+    input_tensors_after.push_back(at::reshape(input_tensors[i], {inputlist_tensor_size,1}));
   }
 
   for (size_t i = 0; i < output_tensors.size(); i++) {
     output_split_sizes.push_back(output_tensors[i].numel());
-    output_tensors_after.push_back(at::reshape(output_tensors[i],{output_tensors[i].numel(),1}));
+    output_tensors_after.push_back(at::reshape(output_tensors[i], {output_tensors[i].numel(),1}));
   }
 
   int ranks = getSize();
 
-  int inputsize = input_split_sizes.size();
-  int outsize = output_split_sizes.size();
+  int inputsize = static_cast<int>(input_split_sizes.size());
+  int outsize = static_cast<int>(output_split_sizes.size());
   uint64_t input_counts[inputsize];
   uint64_t input_spl[inputsize];
   uint64_t output_counts[outsize];
   uint64_t output_spl[outsize];
   input_spl[0] = 0;
   output_spl[0] = 0;
-  output_counts[0] = output_split_sizes[0];
-  input_counts[0] = input_split_sizes[0];
+  output_counts[0] = static_cast<uint64_t>(output_split_sizes[0]);
+  input_counts[0] = static_cast<uint64_t>(input_split_sizes[0]);
   for (int i = 1; i < outsize; i++) {
-    output_counts[i] = output_split_sizes[i];
-    output_spl[i] = output_spl[i-1] + output_split_sizes[i-1];
+    output_counts[i] = static_cast<uint64_t>(output_split_sizes[i]);
+    output_spl[i] = output_spl[i-1] + static_cast<uint64_t>(output_split_sizes[i-1]);
   }
   for (int i = 1; i < inputsize; i++) {
-    input_counts[i] = input_split_sizes[i];
-    input_spl[i] = input_spl[i-1] + input_split_sizes[i-1];
+    input_counts[i] = static_cast<uint64_t>(input_split_sizes[i]);
+    input_spl[i] = input_spl[i-1] + static_cast<uint64_t>(input_split_sizes[i-1]);
   }
 
   std::vector<at::Tensor> in_tensors = {at::cat(input_tensors_after, 0)};
@@ -1958,17 +2122,29 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall(
           HcclComm comm,
           c10_npu::NPUStream& stream) {
         RECORD_FUNCTION("HcclAlltoAllV", std::vector<c10::IValue>({input}));
-        return hcclAlltoAllV(
-            input.data_ptr(),
-            input_counts,
-            input_spl,
-            getHcclDataType(input.scalar_type()),
-            output.data_ptr(),
-            output_counts,
-            output_spl,
-            getHcclDataType(output.scalar_type()),
-            comm,
-            stream.stream());
+        auto inputDataPtr = input.data_ptr();
+        auto outputDataPtr = output.data_ptr();
+        auto inputhcclDataType = getHcclDataType(input.scalar_type());
+        auto outputhcclDataType = getHcclDataType(output.scalar_type());
+        auto hccl_call = [inputDataPtr, &input_counts, &input_spl, inputhcclDataType, outputDataPtr, &output_counts, &output_spl, outputhcclDataType, comm, stream]() -> int {
+            return hcclAlltoAllV(
+                inputDataPtr,
+                input_counts,
+                input_spl,
+                inputhcclDataType,
+                outputDataPtr,
+                output_counts,
+                output_spl,
+                outputhcclDataType,
+                comm,
+                stream.stream(false));
+        };
+        at_npu::native::OpCommand cmd;
+        cmd.Name("HcclAlltoAllV");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+
+        return HCCL_SUCCESS;
       },
       [&](std::vector<c10_npu::NPUStream>&,
           c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},

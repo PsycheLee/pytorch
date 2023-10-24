@@ -32,7 +32,7 @@ class TestLe(TestCase):
         return output
 
     def cpu_op_exec_out(self, input1, input2, input3):
-        torch.le(input1, input2, out = input3)
+        torch.le(input1, input2, out=input3)
         output = input3.numpy()
         return output
 
@@ -66,7 +66,7 @@ class TestLe(TestCase):
         return output
 
     def cpu_op_exec_scalar_out(self, input1, scalar, input2):
-        torch.le(input1, scalar, out = input2)
+        torch.le(input1, scalar, out=input2)
         output = input2.numpy()
         return output
 
@@ -117,9 +117,9 @@ class TestLe(TestCase):
             [[np.float16, 0, [128, 116, 14, 14]], [np.float16, 0, [256, 116, 1, 1]]],
             [[np.float16, 0, [128, 3, 224, 224]], [np.float16, 0, [3, 3, 3]]],
             [[np.float16, 0, [128, 116, 14, 14]], [np.float16, 0, [128, 116, 14, 14]]],
-            [[np.float32, 0, [256, 128, 7, 7]],   [np.float32, 0, [128, 256, 3, 3]]],
-            [[np.float32, 0, [2, 3, 3, 3]],       [np.float32, 0, [3, 1, 3]]],
-            [[np.float32, 0, [128, 232, 7, 7]],   [np.float32, 0, [128, 232, 7, 7]]],
+            [[np.float32, 0, [256, 128, 7, 7]], [np.float32, 0, [128, 256, 3, 3]]],
+            [[np.float32, 0, [2, 3, 3, 3]], [np.float32, 0, [3, 1, 3]]],
+            [[np.float32, 0, [128, 232, 7, 7]], [np.float32, 0, [128, 232, 7, 7]]],
         ]
         self.le_tensor_out_result(shape_format)
 

@@ -23,6 +23,8 @@ from codegen.model import NativeFunction
 from codegen.selective_build.operator import (
     SelectiveBuildOperator, merge_debug_info, merge_operator_dicts,
     strip_operator_overload_name)
+from codegen.utils import PathManager
+
 
 # A SelectiveBuilder holds information extracted from the selective build
 # YAML specification.
@@ -33,7 +35,6 @@ from codegen.selective_build.operator import (
 #
 @dataclass(frozen=True)
 class SelectiveBuilder:
-
     # If true, then the build is not selective, and includes all
     # operators.
     include_all_operators: bool
@@ -77,31 +78,36 @@ class SelectiveBuilder:
                 ",".join(top_level_keys - valid_top_level_keys),
             ))
         include_all_operators = data.get('include_all_operators', False)
-        assert isinstance(include_all_operators, bool)
+        if not isinstance(include_all_operators, bool):
+            raise TypeError("include_all_operators is not bool")
 
         debug_info = None
         if 'debug_info' in data:
             di_list = data['debug_info']
-            assert isinstance(di_list, list)
+            if not isinstance(di_list, list):
+                raise TypeError("di_list is not list")
 
             debug_info = tuple(map(lambda x: str(x), di_list))
 
         operators = {}
         operators_dict = data.get('operators', {})
-        assert isinstance(operators_dict, dict)
+        if not isinstance(operators_dict, dict):
+            raise TypeError("operators_dict is not dict")
 
         for (k, v) in operators_dict.items():
             operators[k] = SelectiveBuildOperator.from_yaml_dict(k, v)
 
         kernel_metadata = {}
         kernel_metadata_dict = data.get('kernel_metadata', {})
-        assert isinstance(kernel_metadata_dict, dict)
+        if not isinstance(kernel_metadata_dict, dict):
+            raise TypeError("kernel_metadata_dict is not dict")
 
         for (k, v) in kernel_metadata_dict.items():
             kernel_metadata[str(k)] = list(map(lambda dtype: str(dtype), v))
 
         include_all_kernel_dtypes = data.get('include_all_kernel_dtypes', False)
-        assert isinstance(include_all_kernel_dtypes, bool)
+        if not isinstance(include_all_kernel_dtypes, bool):
+            raise TypeError("include_all_kernel_dtypes is not bool")
 
         return SelectiveBuilder(
             include_all_operators,
@@ -118,6 +124,7 @@ class SelectiveBuilder:
 
     @staticmethod
     def from_yaml_path(config_path: str) -> 'SelectiveBuilder':
+        PathManager.check_directory_path_readable(config_path)
         with open(config_path, 'r') as f:
             contents = yaml.safe_load(f)
             return SelectiveBuilder.from_yaml_dict(contents)
@@ -176,8 +183,8 @@ class SelectiveBuilder:
             base_op = self.operators[name]
 
         return (
-            op.is_used_for_training or
-            (base_op.include_all_overloads and base_op.is_used_for_training)
+                op.is_used_for_training or
+                (base_op.include_all_overloads and base_op.is_used_for_training)
         )
 
     def is_native_function_selected_for_training(self, func: NativeFunction) -> bool:
@@ -236,6 +243,7 @@ def merge_kernel_metadata(
         kernel_metadata[tag_name] = list(dtypes_copy)
 
     return kernel_metadata
+
 
 def combine_selective_builders(lhs: SelectiveBuilder, rhs: SelectiveBuilder) -> SelectiveBuilder:
     include_all_operators = lhs.include_all_operators or rhs.include_all_operators

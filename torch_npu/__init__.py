@@ -17,7 +17,6 @@ import os
 import re
 import sys
 import builtins
-import inspect
 import types
 import atexit
 import traceback
@@ -64,7 +63,7 @@ from torch_npu.contrib.function import fusion_attention
 from torch_npu.contrib.module import npu_modules
 from torch_npu.utils import apply_module_patch, add_tensor_methods, add_torch_funcs, \
     serialization_patches, add_storage_methods, add_str_methods, add_dataloader_method, \
-    add_fx_methods, add_checkpoint_methods, add_launch_methods
+    add_fx_methods, add_checkpoint_methods, add_launch_methods, path_manager
 from torch_npu.distributed.hccl_dtype_wraper import wrap_dtype_for_hccl
 from torch_npu.npu.amp.autocast_mode import apply_autocast_patch
 from torch_npu.distributed import fsdp_patches
@@ -84,6 +83,7 @@ cann_pytorch_version_map = {
     "6.0.RC1" : ["1.8.1", "1.11.0.rc1"]
 }
 
+
 def get_cann_version(ascend_home_path):
     cann_version = ""
     for dirpath, _, filenames in os.walk(os.path.realpath(ascend_home_path)):
@@ -91,13 +91,15 @@ def get_cann_version(ascend_home_path):
             break
         install_files = [file for file in filenames if re.match(r"ascend_.*_install\.info", file)]
         if install_files:
-            filepath = os.path.join(dirpath, install_files[0])
+            filepath = os.path.realpath(os.path.join(dirpath, install_files[0]))
+            path_manager.PathManager.check_directory_path_readable(filepath)
             with open(filepath, "r") as f:
                 for line in f:
                     if line.find("version") != -1:
                         cann_version = line.strip().split("=")[-1]
                         break
     return cann_version
+
 
 def cann_package_check():
     if "ASCEND_HOME_PATH" in os.environ:
@@ -165,6 +167,7 @@ builtins.isinstance = _isinstance
 
 __all__ = []
 
+
 def wrap_torch_warning_func(func):
     @wraps(func)
     def wrapper(*args, **kwargs):
@@ -182,7 +185,7 @@ npu_functions = {
     "decode_jpeg", "crop_and_resize", "reverse", "image_normalize", "image_normalize_", "img_to_tensor", 
     "_conv_depthwise2d_backward", "slow_conv_dilated2d_backward", "slow_conv_transpose2d_backward", 
     "batch_norm_reduce", "batch_norm_gather_stats_update", "format_contiguous", "check_match", 
-    "check_memory_overlaps", "get_storage_size", "bscpp_add", "_dropout_with_byte_mask", "empty_with_format"
+    "check_memory_overlaps", "get_storage_size", "_dropout_with_byte_mask", "empty_with_format"
 }
 
 
@@ -212,6 +215,7 @@ all_monkey_patches = [
 
 all_monkey_patches += serialization_patches
 all_monkey_patches += fsdp_patches
+
 
 
 def _apply_patches(monkey_patches):

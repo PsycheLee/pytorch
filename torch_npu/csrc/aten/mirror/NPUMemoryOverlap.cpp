@@ -63,22 +63,22 @@ MemOverlapStatus get_overlap_status(const at::Tensor& a, const at::Tensor& b) {
 
 MemOverlapStatus get_overlap_status(at::TensorImpl* a, at::TensorImpl* b) {
     if (a == b) {
-      return MemOverlapStatus::FULL;
+        return MemOverlapStatus::FULL;
     }
     if (a->storage().data() == nullptr || b->storage().data() == nullptr) {
       return MemOverlapStatus::IS_NULL;
     }
     if (a->numel() == 0 || b->numel() == 0) {
-      return MemOverlapStatus::NO;
+        return MemOverlapStatus::NO;
     }
     if (!a->is_contiguous() || !b->is_contiguous()) {
-      return MemOverlapStatus::TOO_HARD;
+        return MemOverlapStatus::TOO_HARD;
     }
     if (a->storage().data() == b->storage().data()) {
       const auto a_begin = static_cast<char*>(a->data());
-      const auto a_end = a_begin + a->numel() * a->itemsize();
+      const auto a_end = a_begin + a->numel() * static_cast<int64_t>(a->itemsize());
       const auto b_begin = static_cast<char*>(b->data());
-      const auto b_end = b_begin + b->numel() * b->itemsize();
+      const auto b_end = b_begin + b->numel() * static_cast<int64_t>(b->itemsize());
       if (a_begin == b_begin && a_end == b_end) {
         return MemOverlapStatus::FULL;
       }

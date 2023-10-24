@@ -20,17 +20,20 @@ from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 from torch_npu.testing.decorator import graph_mode
 
+
 def get_weight_grad(self, grad):
     self.weight_grad.append(grad.to("cpu"))
 
+
 def get_input_grad(self, grad):
     self.input_grad.append(grad.to("cpu"))
+
 
 class TestSlowConvDilated2dBackward(TestCase):
     weight_grad = []
     input_grad = []
 
-    def cpu_op_exec(self, input1, weight,  bias1, stride=1, padding=0, dilation=2, groups=1):
+    def cpu_op_exec(self, input1, weight, bias1, stride=1, padding=0, dilation=2, groups=1):
         weight1 = weight
         input1.requires_grad = True
         weight.requires_grad = True
@@ -42,7 +45,7 @@ class TestSlowConvDilated2dBackward(TestCase):
         res_forward = res_forward.detach().numpy()
         return res_forward, input1.grad, weight.grad
 
-    def npu_op_exec(self, input1, weight,  bias1, stride=1, padding=0, dilation=2, groups=1):
+    def npu_op_exec(self, input1, weight, bias1, stride=1, padding=0, dilation=2, groups=1):
         weight1 = weight
 
         input1.requires_grad = True
@@ -73,14 +76,14 @@ class TestSlowConvDilated2dBackward(TestCase):
         input_grad = []
 
         shape_format = [
-                [dtype, 0, (64, 1, 16, 14)],
-                [dtype, 3, (256, 1, 8, 8)],
-                [dtype, 4, (32, 1, 8, 8)],
-                [dtype, 0, (10, 1, 16, 16)],
-                [dtype, 0, (64, 1, 16, 14)],
-                [dtype, 3, (256, 1, 8, 8)],
-                [dtype, 4, (32, 1, 8, 8)],
-                [dtype, 0, (10, 1, 16, 16)]
+            [dtype, 0, (64, 1, 16, 14)],
+            [dtype, 3, (256, 1, 8, 8)],
+            [dtype, 4, (32, 1, 8, 8)],
+            [dtype, 0, (10, 1, 16, 16)],
+            [dtype, 0, (64, 1, 16, 14)],
+            [dtype, 3, (256, 1, 8, 8)],
+            [dtype, 4, (32, 1, 8, 8)],
+            [dtype, 0, (10, 1, 16, 16)]
         ]
 
         for item in shape_format:

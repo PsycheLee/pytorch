@@ -113,9 +113,9 @@ class TestGreaterEqual(TestCase):
             [[np.float16, 0, [128, 116, 14, 14]], [np.float16, 0, [256, 116, 1, 1]]],
             [[np.float16, 0, [128, 3, 224, 224]], [np.float16, 0, [3, 3, 3]]],
             [[np.float16, 0, [128, 116, 14, 14]], [np.float16, 0, [128, 116, 14, 14]]],
-            [[np.float32, 0, [256, 128, 7, 7]],   [np.float32, 0, [128, 256, 3, 3]]],
-            [[np.float32, 0, [2, 3, 3, 3]],       [np.float32, 0, [3, 1, 3]]],
-            [[np.float32, 0, [128, 232, 7, 7]],   [np.float32, 0, [128, 232, 7, 7]]],
+            [[np.float32, 0, [256, 128, 7, 7]], [np.float32, 0, [128, 256, 3, 3]]],
+            [[np.float32, 0, [2, 3, 3, 3]], [np.float32, 0, [3, 1, 3]]],
+            [[np.float32, 0, [128, 232, 7, 7]], [np.float32, 0, [128, 232, 7, 7]]],
         ]
         self.greater_equal_tensor_out_result(shape_format)
 
@@ -151,7 +151,7 @@ class TestGreaterEqual(TestCase):
         shape_list = [(5, 3), (2, 3, 4)]
         scalar_list = [True, False]
         shape_format = [
-            [[np.int32, i, j], k] for i in format_list for j in shape_list 
+            [[np.int32, i, j], k] for i in format_list for j in shape_list
             for k in scalar_list
         ]
         for item in shape_format:
@@ -295,4 +295,4 @@ class TestGreaterEqual(TestCase):
 
 
 if __name__ == '__main__':
-    run_tests() 
+    run_tests()

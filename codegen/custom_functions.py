@@ -6,7 +6,7 @@ from codegen.code_template import CodeTemplate
 from codegen.gen import FileManager, cpp_string, error_check_native_functions
 from codegen.model import (BackendIndex, DispatchKey, Variant,
                             NativeFunction, OperatorName, BackendMetadata)
-from codegen.utils import concat_map, context, YamlLoader, filed_tag
+from codegen.utils import concat_map, context, filed_tag, PathManager
 from codegen.context import with_native_function
 from codegen.api.signature import DispatcherSignature
 from codegen.api import cpp
@@ -16,6 +16,11 @@ ParsedYaml = namedtuple('ParsedYaml', ['native_functions', 'backend_indices'])
 
 
 CUSTOM_FUNCTIONS_DECLARATION = CodeTemplate("""\
+${return_type} ${func_name}(${args_str});
+""")
+
+EXPORT_CUSTOM_FUNCTIONS_DECLARATION = CodeTemplate("""\
+__attribute__((__visibility__("default"))) \
 ${return_type} ${func_name}(${args_str});
 """)
 
@@ -33,6 +38,7 @@ def parse_custom_yaml(custom_path: str) -> ParsedYaml:
     # Filter the custom native yaml file, and extract the functions we defined.
     from io import StringIO
     f_str = StringIO()
+    PathManager.check_directory_path_readable(custom_path)
     with open(custom_path, 'r') as f:
         for line in f:
             if line.split(':')[0] in ['backend', 'cpp_namespace', 'tocpu',
@@ -47,7 +53,7 @@ def parse_custom_yaml(custom_path: str) -> ParsedYaml:
             f_str.write(line)
 
     f_str.seek(0)
-    custom_es = yaml.load(f_str, Loader=YamlLoader)
+    custom_es = yaml.safe_load(f_str)
     custom_es = filed_tag(custom_es)
     for e_with_vars in custom_es:
         funcs = e_with_vars.get('func')
@@ -71,7 +77,6 @@ def parse_custom_yaml(custom_path: str) -> ParsedYaml:
 
 
 def gen_custom_registration(fm: FileManager, custom_functions: Sequence[NativeFunction]):
-
     fm.write_with_template(f'CustomRegisterSchema.cpp', 'CustomRegisterSchema.cpp', lambda: {
         'custom_function_registrations': [f'm.def({cpp_string(str(f.func))});\n' for f in custom_functions]
     })
@@ -83,6 +88,13 @@ def compute_custom_functions_declaration(f: NativeFunction):
     name = sig.name()
     args = sig.arguments()
     args_str = ', '.join(a.defn() for a in args)
+
+    if (name == 'npu_dtype_cast') or (name == 'npu_slice_out'):
+        return [EXPORT_CUSTOM_FUNCTIONS_DECLARATION.substitute(
+            return_type=cpp.returns_type(f.func.returns).cpp_type(),
+            func_name=name,
+            args_str=args_str,)]
+
     return [CUSTOM_FUNCTIONS_DECLARATION.substitute(
             return_type=cpp.returns_type(f.func.returns).cpp_type(),
             func_name=name,

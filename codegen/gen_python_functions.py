@@ -21,7 +21,6 @@
 
 
 import argparse
-import os
 import re
 from collections import defaultdict, namedtuple
 from typing import Dict, Optional, List, Tuple, Set, Sequence, Callable
@@ -47,7 +46,7 @@ from codegen.model import (BaseOperatorName, NativeFunction,
                            Type, Variant, BackendIndex,
                            BackendMetadata, DispatchKey, OperatorName)
 from codegen.utils import (context, parse_npu_yaml, gen_custom_yaml_path,
-                           filed_tag, parse_opplugin_yaml)
+                           filed_tag, parse_opplugin_yaml, PathManager)
 from codegen.autograd.utils import NPU_AUTOGRAD_FUNCTION
 
 # These functions require manual Python bindings or are not exposed to Python
@@ -246,6 +245,7 @@ def _${name}(*args, **kwargs):
     })
 
     def query_methods(filepath):
+        PathManager.check_directory_path_readable(filepath)
         with open(filepath, 'r', encoding='UTF-8') as f:
             read_lines = f.readlines()
         def_methods = []
@@ -414,7 +414,7 @@ def method_impl(
 
     method_footer = ['Py_RETURN_NONE;'] + ['END_HANDLE_TH_ERRORS']
 
-    traceable = 'true' if all(should_trace(o.function) for o in overloads) else 'false'
+    traceable = 'true' if all(should_trace(overload.function) for overload in overloads) else 'false'
 
     grouped_overloads: Sequence[PythonSignatureGroup] = group_overloads(overloads)
     is_singleton = len(grouped_overloads) == 1
@@ -437,7 +437,7 @@ def method_impl(
         name=name,
         pycname=pycname,
         method_header=method_header,
-        max_args=max(map(lambda o: o.signature.arguments_count(), overloads)),
+        max_args=max(map(lambda overload: overload.signature.arguments_count(), overloads)),
         signatures=signatures,
         traceable=traceable,
         dispatch=dispatch,
@@ -712,12 +712,14 @@ return wrap({namedtuple_typeref}dispatch_{name}({lambda_args}){set_requires_grad
 def parse_native_yaml(path: str) -> List[NativeFunction]:
     from io import StringIO
     f_str = StringIO()
+    PathManager.check_directory_path_readable(path)
     with open(path, 'r') as f:
         for line in f:
             f_str.write(line)
     f_str.seek(0)
     es = yaml.safe_load(f_str)
-    assert isinstance(es, list)
+    if not isinstance(es, list):
+        raise TypeError("es is not list.")
     rs: List[NativeFunction] = []
     with_device_base_operator = set()
 

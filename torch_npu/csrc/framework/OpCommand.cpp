@@ -221,7 +221,7 @@ OpCommand& OpCommand::Output(
       if (!resultTypeDefined && commonType.has_value() &&
           output.scalar_type() != commonType.value()) {
         output = custom_ops::npu_dtype_cast(output, commonType.value());
-      } 
+      }
   )
   outputTensor.emplace_back(output);
   return AddOutput(output, realType);
@@ -239,19 +239,15 @@ void OpCommand::Run() {
   const string &op_name = aclCmd->GetName();
   if (c10_npu::option::OptionsManager::CheckQueueEnable() && !sync) {
     RECORD_FUNCTION(op_name, std::vector<c10::IValue>({}));
-#ifndef BUILD_LIBTORCH
     at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(0, op_name);
-#endif    
     ExecuteParas execParams;
     aclCmd->ExportParams(execParams);
     c10_npu::queue::QueueParas params(c10_npu::queue::COMPILE_AND_EXECUTE, sizeof(ExecuteParas), &execParams);
     c10_npu::enCurrentNPUStream(&params);
-#ifndef BUILD_LIBTORCH
     at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, op_name, params.correlation_id);
-#endif
     aclCmd->releaseSource(false);
   } else {
-    aclCmd->Run(sync, sync_index, outputTensor); 
+    aclCmd->Run(sync, sync_index, outputTensor);
     if (c10_npu::option::OptionsManager::CheckBlockingEnable()) {
       Sync();
     }
@@ -278,7 +274,7 @@ OpCommand& OpCommand::AddTensorInput(at::Tensor &tensor,
                                      at::ScalarType forceScaleType,
                                      const string &descName,
                                      const string &realData) {
-  std::tuple < aclTensorDesc * , aclDataBuffer *> res;
+  std::tuple <aclTensorDesc*, aclDataBuffer*> res;
   if (commonType.has_value() && commonType.value() != tensor.scalar_type()) {
     tensor = custom_ops::npu_dtype_cast(tensor, commonType.value());
   }
@@ -301,8 +297,12 @@ OpCommand& OpCommand::AddHostTensorInput(
     CompileType compileType,
     const string& realDtype,
     const string& descName) {
-  std::tuple < aclTensorDesc *, aclDataBuffer *> res;
-  res = OpCmdHelper::CovertHostTensorToAclInput(tensor, tensor.scalar_type(), compileType, realDtype, descName);
+  std::tuple <aclTensorDesc*, aclDataBuffer*> res = OpCmdHelper::CovertHostTensorToAclInput(
+      tensor,
+      tensor.scalar_type(),
+      compileType,
+      realDtype,
+      descName);
   aclCmd->AddInput(std::get<0>(res), std::get<1>(res), tensor);
   return *this;
 }
@@ -376,7 +376,7 @@ at::Tensor& OpCommand::CreateHostTensor(
 }
 
 bool OpCommand::ScalarIsInLimits(const c10::Scalar &scalar, at::ScalarType type) {
-  bool scalar_flag = false; 
+  bool scalar_flag = false;
   if (at::isFloatingType(type)) {
     auto value = scalar.to<double>();
     scalar_flag = value <= floating_limits_map[type][0] && value >= floating_limits_map[type][1];

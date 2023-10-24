@@ -22,6 +22,7 @@ import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 
+
 class TestNpuGiou(TestCase):
     def generate_giou_data(self, n, m, dtype):
         data_bboxes = np.array([]).astype(dtype)
@@ -90,7 +91,7 @@ class TestNpuGiou(TestCase):
         res = np.transpose(res)
         return res
 
-    def npu_op_exec(self,  box1, box2, trans=False, is_cross=False, mode=0):
+    def npu_op_exec(self, box1, box2, trans=False, is_cross=False, mode=0):
         output = torch_npu.npu_giou(box1, box2, trans, is_cross, mode)
         output = output.detach().cpu().numpy()
         return output
@@ -125,6 +126,7 @@ class TestNpuGiou(TestCase):
                 self.assertRtolEqual(cpu_output, npu_output, prec16=1e-2)
             else:
                 self.assertRtolEqual(cpu_output, npu_output)
+
 
 if __name__ == "__main__":
     run_tests()

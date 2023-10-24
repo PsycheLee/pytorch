@@ -19,7 +19,7 @@ import re
 from ..prof_common_func.constant import Constant
 
 
-class PathManager:
+class ProfilerPathManager:
     @classmethod
     def get_fwk_path(cls, profiler_path: str) -> str:
         fwk_path = os.path.join(profiler_path, Constant.FRAMEWORK_DIR)
@@ -32,7 +32,7 @@ class PathManager:
         sub_dirs = os.listdir(os.path.realpath(profiler_path))
         for sub_dir in sub_dirs:
             sub_path = os.path.join(profiler_path, sub_dir)
-            if os.path.isdir(sub_path) and re.match(r"^PROF_\d+_\d+_[a-zA-Z]+", sub_dir):
+            if os.path.isdir(sub_path) and re.match(r"^PROF_\d+_\d+_[0-9a-zA-Z]+", sub_dir):
                 return sub_path
         return ""
 
@@ -46,6 +46,22 @@ class PathManager:
             if re.match(r"^profiler_info_\d+\.json", sub_file):
                 return sub_path
         return ""
+
+    @classmethod
+    def get_info_path(cls, profiler_path: str) -> str:
+        info_path = os.path.join(cls.get_cann_path(profiler_path), 'host/info.json')
+        if os.path.exists(info_path):
+            return info_path
+        else:
+            return ""
+
+    @classmethod
+    def get_host_start_log_path(cls, profiler_path: str) -> str:
+        info_path = os.path.join(cls.get_cann_path(profiler_path), 'host/host_start.log')
+        if os.path.exists(info_path):
+            return info_path
+        else:
+            return ""
 
     @classmethod
     def get_device_path(cls, cann_path: str) -> str:
@@ -114,3 +130,10 @@ class PathManager:
         for sub_file in sub_files:
             file_list.append(os.path.join(_path, sub_file))
         return file_list
+
+    @classmethod
+    def get_realpath(cls, path: str) -> str:
+        if os.path.islink(path):
+            msg = f"Invalid input path is a soft chain: {path}"
+            raise RuntimeError(msg)
+        return os.path.realpath(path)

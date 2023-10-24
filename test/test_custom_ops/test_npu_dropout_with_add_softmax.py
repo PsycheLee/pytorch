@@ -13,9 +13,9 @@
 # limitations under the License.
 
 import torch
+from torch import _VF
 import torch_npu
 
-from torch import _VF
 from torch_npu.testing.testcase import TestCase, run_tests
 
 
@@ -57,6 +57,7 @@ class TestDropoutWithAddSoftmax(TestCase):
         npu_out = npu_out.cpu().numpy()
 
         self.assertRtolEqual(cpu_out, npu_out)
+
 
 if __name__ == "__main__":
     run_tests()

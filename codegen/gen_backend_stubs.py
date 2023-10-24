@@ -28,12 +28,10 @@ from codegen.model import (BackendIndex, BackendMetadata, DispatchKey,
 from codegen.selective_build.selector import SelectiveBuilder
 from codegen.utils import (Target, concat_map, context, parse_npu_yaml,
                            get_opplugin_wrap_name, parse_opplugin_yaml,
-                           merge_custom_yaml, gen_custom_yaml_path, filed_tag)
-from codegen.context import native_function_manager
+                           merge_custom_yaml, gen_custom_yaml_path, filed_tag, PathManager)
 import codegen.dest as dest
 import codegen.dest.utils as utils
 import codegen.api.dispatcher as dispatcher
-from codegen.api.signature import DispatcherSignature
 from codegen.custom_functions import gen_custom_functions, gen_custom_registration, parse_custom_yaml
 
 
@@ -44,7 +42,8 @@ def create_backend_index(backend_ops: List[str],
     metadata: Dict[OperatorName, BackendMetadata] = {}
     for op in backend_ops:
         op_name = OperatorName.parse(op)
-        assert op_name in native_funcs_map, f"Found an invalid operator name: {op_name}"
+        if op_name not in native_funcs_map:
+            raise KeyError(f"Found an invalid operator name: {op_name}")
         # See Note [External Backends Follow Dispatcher API]
         kernel_name = dispatcher.name(native_funcs_map[op_name].func)
         m = BackendMetadata(kernel=kernel_name, structured=False)
@@ -78,10 +77,10 @@ def check_grouped_native_functions(
 
         forward_kernels = [f for f in forward_kernels if f is not None]
         backward_kernels = [f for f in backward_kernels if f is not None]
-        assert len(forward_kernels) == 0 or len(backward_kernels) == 0, \
-            f'Currently, all variants of an op must either be registered to a backend key, or to a backend\'s \
-autograd key. They cannot be mix and matched. If this is something you need, feel free to create an issue! \
-{forward_kernels[0].kernel} is listed under "supported", but {backward_kernels[0].kernel} is listed under "autograd".'
+        if not (len(forward_kernels) == 0 or len(backward_kernels) == 0):
+            raise ValueError(f'Currently, all variants of an op must either be registered to a backend key, or to a backend\'s \
+                             autograd key. They cannot be mix and matched. If this is something you need, feel free to create an issue! \
+                             {forward_kernels[0].kernel} is listed under "supported", but {backward_kernels[0].kernel} is listed under "autograd".')
 
 
 _GLOBAL_PARSE_NATIVE_YAML_CACHE = {}
@@ -93,7 +92,6 @@ ParsedYaml = namedtuple('ParsedYaml', ['native_functions', 'backend_indices'])
 def parse_native_and_custom_yaml(path: str, custom_path: str) -> ParsedYaml:
     global _GLOBAL_PARSE_NATIVE_YAML_CACHE
     if path not in _GLOBAL_PARSE_NATIVE_YAML_CACHE:
-
         # Filter the custom native yaml file, and extract the functions we defined.
         source_data = parse_npu_yaml(custom_path)
         custom_es = source_data.get('custom', []) + source_data.get('custom_autograd', [])
@@ -105,9 +103,11 @@ def parse_native_and_custom_yaml(path: str, custom_path: str) -> ParsedYaml:
                 all_data += source_data[key]
         all_data = [op for op in all_data if isinstance(op, dict)]
         all_data = filed_tag(all_data)
+        PathManager.check_directory_path_readable(path)
         with open(path, 'r') as f:
             es = yaml.safe_load(f)
-        assert isinstance(es, list)
+        if not isinstance(es, list):
+            raise TypeError("es is not list.")
         rs: List[NativeFunction] = []
         bs: Dict[DispatchKey, Dict[OperatorName, BackendMetadata]] = defaultdict(dict)
         for e in es:
@@ -159,36 +159,45 @@ def parse_backend_yaml(
                             else list(f.functions()), grouped_native_functions)
     }
 
+    PathManager.check_directory_path_readable(backend_yaml_path)
     with open(backend_yaml_path, 'r') as f:
         yaml_values = yaml.safe_load(f)
-    assert isinstance(yaml_values, dict)
+    if not isinstance(yaml_values, dict):
+        raise TypeError("yaml_values is not dict.")
 
     valid_keys = ['backend', 'cpp_namespace', 'tocpu', 'supported', 'autograd',
                   'custom', 'custom_autograd', 'unsupported']
 
     yaml_backend = yaml_values.pop('backend', None)
     true_backend = 'XLA' if yaml_backend == 'NPU' else yaml_backend
-    assert true_backend is not None, 'You must provide a value for "backend"'
+    if true_backend is None:
+        raise ValueError("You must provide a value for 'backend'")
     backend = "NPU"
 
     cpp_namespace = yaml_values.pop('cpp_namespace', None)
-    assert cpp_namespace is not None, 'You must provide a value for "cpp_namespace"'
+    if cpp_namespace is None:
+        raise ValueError("You must provide a value for 'cpp_namespace'")
 
     supported = yaml_values.pop('supported', [])
     if supported is None:
         supported = []  # Allow an empty list of supported ops
-    assert isinstance(supported, list), f'expected "supported" to be a list, but got type {type(supported)}'
+    if not isinstance(supported, list):
+        raise TypeError(f'expected "supported" to be a list, but got type {type(supported)}')
 
     supported_autograd = yaml_values.pop('autograd', [])
     if supported_autograd is None:
         supported_autograd = []  # Allow an empty list of supported ops
-    assert isinstance(supported_autograd, list), f'expected "autograd" to be a list, but got: {supported_autograd}'
+    if not isinstance(supported_autograd, list):
+        raise TypeError(f'expected "autograd" to be a list, but got: {supported_autograd}')
 
     supported_tocpu = yaml_values.pop('tocpu', [])
-    assert isinstance(supported_tocpu, list), f'expected "tocpu" to be a list, but got: {supported_tocpu}'
+    if not isinstance(supported_tocpu, list):
+        raise TypeError(f'expected "tocpu" to be a list, but got: {supported_tocpu}')
 
     custom = yaml_values.pop('custom', [])
-    assert isinstance(custom, list), f'expected "autograd" to be a list, but got: {custom}'
+    if not isinstance(custom, list):
+        raise TypeError(f'expected "autograd" to be a list, but got: {custom}')
+    
     for item in custom:
         try:
             supported.append(item['func'][:item['func'].index('(')])
@@ -199,12 +208,14 @@ def parse_backend_yaml(
     supported_autograd = [op['func'].split("(")[0] if isinstance(op, Dict) else op for op in supported_autograd]
 
     custom_autograd = yaml_values.pop('custom_autograd', [])
-    assert isinstance(custom_autograd, list), f'expected "autograd" to be a list, but got: {custom_autograd}'
+    if not isinstance(custom_autograd, list):
+        raise TypeError(f'expected "autograd" to be a list, but got: {custom_autograd}')
     for item in custom_autograd:
         supported_autograd.append(item['func'][:item['func'].index('(')])
 
     unsupported = yaml_values.pop('unsupported', [])
-    assert isinstance(unsupported, list), f'expected "unsupported" to be a list, but got: {unsupported}'
+    if not isinstance(unsupported, list):
+        raise TypeError(f'expected "unsupported" to be a list, but got: {unsupported}')
 
     if (len(yaml_values.keys()) > 0):
         print(f'Waring: {backend_yaml_path} contains unexpected keys: {", ".join(yaml_values.keys())}. \
@@ -216,7 +227,8 @@ Only the following keys are supported: {", ".join(valid_keys)}')
             backend_key = DispatchKey.parse(backend)
 
         backend_idx = create_backend_index(supported, backend_key, native_functions_map)
-        assert backend_key not in backend_indices
+        if backend_key in backend_indices:
+            raise KeyError("backend_key should not be in backend_indices.")
         backend_indices[backend_key] = backend_idx
 
     autograd_key: Optional[DispatchKey] = None
@@ -226,7 +238,8 @@ the behavior of autograd for some operators on your backend. However "Autograd{b
             autograd_key = DispatchKey.parse(f'Autograd{backend}')
 
         autograd_idx = create_backend_index(supported_autograd, autograd_key, native_functions_map)
-        assert autograd_key not in backend_indices
+        if autograd_key in backend_indices:
+            raise KeyError("autograd_key should not be in backend_indices.")
         backend_indices[autograd_key] = autograd_idx
 
     unsupported_key: Optional[DispatchKey] = None
@@ -235,7 +248,8 @@ the behavior of autograd for some operators on your backend. However "Autograd{b
             unsupport_key = DispatchKey.parse('Unsupport')
 
         unsupported_idx = create_backend_index(unsupported, unsupported_key, native_functions_map)
-        assert unsupport_key not in backend_indices
+        if unsupport_key in backend_indices:
+            raise KeyError("unsupport_key should not be in backend_indices.")
         backend_indices[unsupported_key] = unsupported_idx
 
     check_op_on_cpu_kernels(supported_tocpu, backend_indices)
@@ -257,6 +271,7 @@ def check_op_on_cpu_kernels(
 def op_plugin_kernel_conut(op_plugin_ops_dir: str):
     actual_backend_kernel_name_counts = Counter()
     file_path = os.path.join(op_plugin_ops_dir, "OpInterface.h")
+    PathManager.check_directory_path_readable(file_path)
     try:
         with open(file_path, 'r') as f:
             backend_defns = f.read()
@@ -276,6 +291,7 @@ def pta_kernel_conut(class_name: str, kernel_def_file_path: str):
             if not filename.endswith('.cpp'):
                 continue
             file_path = os.path.join(cur_dir, filename)
+            PathManager.check_directory_path_readable(file_path)
             try:
                 with open(file_path, 'r') as f:
                     backend_defns = f.read()
@@ -300,60 +316,6 @@ def check_op_plugin_kernels(
         if expect_op_plugin_kernel_count > actual_kernel_counts[wrap_name]:
             return False
     return True
-
-
-# Double-check the functions we supported to see whether there exists something mismatch.
-def error_on_missing_kernels(
-        native_functions: Sequence[NativeFunction],
-        backend_indices: Dict[DispatchKey, BackendIndex],
-        backend_key: DispatchKey,
-        autograd_key: DispatchKey,
-        kernel_def_file_path: str,
-        op_plugin_kernel_def_file_path: str,
-) -> None:
-    # Do not check now
-    return
-    class_name: Optional[str] = backend_indices[backend_key].native_function_class_name()
-    assert class_name is not None
-    pta_kernel_counts = pta_kernel_conut(class_name, kernel_def_file_path)
-    actual_backend_kernel_name_counts, opapi_actual_backend_kernel_name_counts = pta_kernel_counts
-    actual_kernel_counts_op_plugin = op_plugin_kernel_conut(op_plugin_kernel_def_file_path)
-    expected_backend_op_names: List[OperatorName] = \
-        list(backend_indices[backend_key].index.keys()) + list(backend_indices[autograd_key].index.keys())
-    expected_backend_native_funcs: List[NativeFunction] = \
-        [f for f in native_functions if f.func.name in expected_backend_op_names]
-    expected_backend_kernel_name_counts: Dict[str, List[NativeFunction]] = defaultdict(list)
-    expected_kernel_counts_op_plugin: Dict[str, List[NativeFunction]] = defaultdict(list)
-
-    for native_f in expected_backend_native_funcs:
-        expected_backend_kernel_name_counts[dispatcher.name(native_f.func)].append(native_f)
-        expected_kernel_counts_op_plugin[get_opplugin_wrap_name(str(native_f.func.name))].append(native_f)
-
-    missing_kernels_err_msg = ""
-    for expected_name, funcs in expected_backend_kernel_name_counts.items():
-        expected_overload_count = len(funcs)
-        actual_overload_count = actual_backend_kernel_name_counts[expected_name]
-        opapi_actual_overload_count = opapi_actual_backend_kernel_name_counts[expected_name]
-        if expected_overload_count not in [
-            actual_overload_count,
-            opapi_actual_overload_count,
-        ] and (not check_op_plugin_kernels(funcs, expected_kernel_counts_op_plugin, actual_kernel_counts_op_plugin)):
-            def create_decl(f: NativeFunction) -> str:
-                with native_function_manager(f):
-                    return DispatcherSignature.from_schema(f.func).decl()
-            expected_schemas_str = '\n'.join([create_decl(f) for f in funcs])
-            expected_schemas_str_op = '\n'.join(
-                [create_decl(f).replace(str(f.func.name), get_opplugin_wrap_name(f))
-                 if get_opplugin_wrap_name(f) else ""
-                 for f in funcs])
-            missing_kernels_err_msg += f"""
-{class_name} or op_plugin is missing a kernel definition for {expected_name}.
-The expected function schemas for the missing operator in torch_npu are:
-{expected_schemas_str}
-The expected function schemas for the missing operator in op_plugin are:
-{expected_schemas_str_op}
-"""
-    assert missing_kernels_err_msg == "", missing_kernels_err_msg
 
 
 def main() -> None:
@@ -416,11 +378,8 @@ def run(to_cpu: str, source_yaml: str, output_dir: str, dry_run: bool, impl_path
         autograd_dispatch_key: DispatchKey = autograd_key
         class_name = backend_indices[backend_dispatch_key].native_function_class_name()
 
-        if (impl_path is not None) and (op_plugin_impl_path is not None):
-            error_on_missing_kernels(native_functions, backend_indices, backend_key, autograd_key,
-                                     impl_path, op_plugin_impl_path)
-
-        assert class_name is not None
+        if class_name is None:
+            raise ValueError("class_name should not be None.")
         generated_comment = 'Autogenerated file by gen_backend_stubs.py. Do not edit directly!'
         fm.write_with_template(f'{backend_dispatch_key}NativeFunctions.h', 'DispatchKeyNativeFunctions.h', lambda: {
             'generated_comment': generated_comment,

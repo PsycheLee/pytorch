@@ -5,7 +5,6 @@ from typing import Any, Callable, Dict, Generator, List, Optional, Tuple
 
 import torch
 
-
 __all__ = ["TracingConfig"]
 
 
@@ -19,9 +18,7 @@ class TracingConfig:
         tracer (torch.fx.Tracer): An instance of ``torch.fx.Tracer`` that will
             be used to perform symbolic tracing. ``tracer`` is default to be
             ``torch.fx.Tracer()``, but can also be instance of some child class
-            of ``torch.fx.Tracer``. For example, one may want to use
-            ``HFTracer`` for models in Transformers: .. _Transformers:
-            https://huggingface.co/docs/transformers/index
+            of ``torch.fx.Tracer``.
         concrete_args (Optional[Dict[str, Any]]): Concrete arguments that should
             not be treated as ``torch.fx.Proxy`` when tracing the forward
             function. ``concrete_args`` allows one to partially specialize the
@@ -86,16 +83,16 @@ def _init_execution_info(root_module: torch.nn.Module) -> _ExecutionInfo:
 
 
 def _patched_create_proxy(
-    create_proxy: Callable,
-    execution_info: _ExecutionInfo,
-    prefixed_param_name_to_param: Dict[str, torch.nn.Parameter],
-    kind: str,
-    target: torch.fx.node.Target,
-    args: Tuple[Any, ...],
-    kwargs: Dict[str, Any],
-    name: Optional[str] = None,
-    type_expr: Optional[Any] = None,
-    proxy_factory_fn: Callable[[torch.fx.Node], torch.fx.Proxy] = None,
+        create_proxy: Callable,
+        execution_info: _ExecutionInfo,
+        prefixed_param_name_to_param: Dict[str, torch.nn.Parameter],
+        kind: str,
+        target: torch.fx.node.Target,
+        args: Tuple[Any, ...],
+        kwargs: Dict[str, Any],
+        name: Optional[str] = None,
+        type_expr: Optional[Any] = None,
+        proxy_factory_fn: Callable[[torch.fx.Node], torch.fx.Proxy] = None,
 ) -> torch.fx.Proxy:
     """
     Override of :meth:`~torch.fx.Tracer.create_proxy`. ``Tracer.create_proxy``
@@ -160,12 +157,12 @@ def _patched_create_proxy(
 
 
 def _patched_call_module(
-    call_module: Callable,
-    execution_info: _ExecutionInfo,
-    module: torch.nn.Module,
-    forward: Callable[..., Any],
-    args: Tuple[Any, ...],
-    kwargs: Dict[str, Any],
+        call_module: Callable,
+        execution_info: _ExecutionInfo,
+        module: torch.nn.Module,
+        forward: Callable[..., Any],
+        args: Tuple[Any, ...],
+        kwargs: Dict[str, Any],
 ) -> Any:
     """
     Override of :meth:`~torch.fx.Tracer.call_module`. ``Tracer.call_module`` is
@@ -207,9 +204,9 @@ def _patched_call_module(
 
 @contextlib.contextmanager
 def _patch_tracer(
-    tracer: torch.fx.Tracer,
-    root_module: torch.nn.Module,
-    execution_info: _ExecutionInfo,
+        tracer: torch.fx.Tracer,
+        root_module: torch.nn.Module,
+        execution_info: _ExecutionInfo,
 ) -> Generator:
     """
     Within the context manager, patches the input tracer so that during

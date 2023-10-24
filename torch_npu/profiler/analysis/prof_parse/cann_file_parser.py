@@ -22,10 +22,11 @@ import shutil
 from enum import Enum
 from json import JSONDecodeError
 
+from ....utils.path_manager import PathManager
 from ..prof_bean.event_bean import EventBean
-from ..prof_common_func.constant import Constant
+from ..prof_common_func.constant import Constant, print_warn_msg
 from ..prof_common_func.file_manager import FileManager
-from ..prof_common_func.path_manager import PathManager
+from ..prof_common_func.path_manager import ProfilerPathManager
 from ..prof_bean.step_trace_bean import StepTraceBean
 
 
@@ -77,7 +78,7 @@ class CANNFileParser:
     }
 
     def __init__(self, profiler_path: str):
-        self._cann_path = PathManager.get_cann_path(profiler_path)
+        self._cann_path = ProfilerPathManager.get_cann_path(profiler_path)
         self._file_dict = {}
         self._file_dispatch()
         self.msprof_path = shutil.which("msprof")
@@ -130,7 +131,8 @@ class CANNFileParser:
         if step_trace_file_set:
             step_file = step_trace_file_set.pop()
             step_trace_data = FileManager.read_csv_file(step_file, StepTraceBean)
-            parsed_step = os.path.basename(step_file).split(".")[0].split("_")[-1]
+            # step file name: step_trace_{device id}_{model id}_{iteration id}_{时间戳}.csv
+            parsed_step = int(os.path.basename(step_file).split(".")[0].split("_")[-2])
             for data in step_trace_data:
                 step_id = data.step_id
                 if step_id != Constant.INVALID_VALUE and step_id != parsed_step:
@@ -146,7 +148,7 @@ class CANNFileParser:
             [self.msprof_path, "--analyze=on", f"--output={self._cann_path}", simplification_cmd],
             capture_output=True, shell=False)
         if completed_analysis.returncode != self.COMMAND_SUCCESS:
-            print(f"[WARNING] [{os.getpid()}] profiler.py: Analyze CANN Profiling data failed!")
+            print_warn_msg("Analyze CANN Profiling data failed.")
 
     def get_timeline_all_data(self) -> list:
         timeline_data = []
@@ -190,7 +192,7 @@ class CANNFileParser:
     def check_prof_data_size(self):
         if not self._cann_path:
             return
-        device_data_path = os.path.join(PathManager.get_device_path(self._cann_path), "data")
+        device_data_path = os.path.join(ProfilerPathManager.get_device_path(self._cann_path), "data")
         host_data_path = os.path.join(self._cann_path, "host", "data")
         prof_data_size = 0
         for root, dirs, files in os.walk(device_data_path):
@@ -198,14 +200,14 @@ class CANNFileParser:
         for root, dirs, files in os.walk(host_data_path):
             prof_data_size += sum([os.path.getsize(os.path.join(root, name)) for name in files])
         if prof_data_size >= Constant.PROF_WARN_SIZE:
-            print(f"[WARNING] [{os.getpid()}] profiler.py: The parsing time is expected to exceed 30 minutes, "
-                  f"and you can choose to stop the process and use offline parsing.")
+            print_warn_msg("The parsing time is expected to exceed 30 minutes, "
+                           "and you can choose to stop the process and use offline parsing.")
 
     def get_localtime_diff(self) -> float:
         localtime_diff = 0
         if not self._cann_path:
             return localtime_diff
-        start_info_path = PathManager.get_start_info_path(self._cann_path)
+        start_info_path = ProfilerPathManager.get_start_info_path(self._cann_path)
         if not start_info_path:
             return localtime_diff
         try:
@@ -213,13 +215,13 @@ class CANNFileParser:
             localtime_diff = float(info_json.get(Constant.CANN_BEGIN_TIME, 0)) - float(
                 info_json.get(Constant.CANN_BEGIN_MONOTONIC, 0)) / Constant.NS_TO_US
         except Exception:
-            print(f"[WARNING] [{os.getpid()}] profiler.py: Failed to get CANN localtime diff.")
+            print_warn_msg("Failed to get CANN localtime diff.")
         return localtime_diff
 
     def _file_dispatch(self):
-        all_file_list = PathManager.get_device_all_file_list_by_type(self._cann_path, self.SUMMARY)
-        all_file_list += PathManager.get_device_all_file_list_by_type(self._cann_path, self.TIMELINE)
-        all_file_list += PathManager.get_analyze_all_file(self._cann_path, self.ANALYZE)
+        all_file_list = ProfilerPathManager.get_device_all_file_list_by_type(self._cann_path, self.SUMMARY)
+        all_file_list += ProfilerPathManager.get_device_all_file_list_by_type(self._cann_path, self.TIMELINE)
+        all_file_list += ProfilerPathManager.get_analyze_all_file(self._cann_path, self.ANALYZE)
         for file_path in all_file_list:
             if not os.path.isfile(file_path):
                 continue
@@ -229,10 +231,10 @@ class CANNFileParser:
                         self._file_dict.setdefault(data_type, set()).add(file_path)
 
     def _del_summary_and_timeline_data(self):
-        device_path = PathManager.get_device_path(self._cann_path)
+        device_path = ProfilerPathManager.get_device_path(self._cann_path)
         if not device_path:
             return
         summary_path = os.path.join(device_path, "summary")
         timeline_path = os.path.join(device_path, "timeline")
-        FileManager.remove_file_safety(summary_path)
-        FileManager.remove_file_safety(timeline_path)
+        PathManager.remove_path_safety(summary_path)
+        PathManager.remove_path_safety(timeline_path)

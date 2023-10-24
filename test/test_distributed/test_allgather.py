@@ -25,6 +25,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 from torch_npu.testing.common_utils import skipIfUnsupportMultiNPU
 
+
 class HcclReduceTest(TestCase):
 
     @classmethod
@@ -59,7 +60,7 @@ class HcclReduceTest(TestCase):
     @classmethod
     def _test_all_gather_togather(cls, rank, input1, world_size, init_pg, c2p):
         pg = init_pg(rank, world_size)
-        
+
         input1 = input1.npu()
         gather_tensor = torch.empty((world_size, *list(input1.size())), device=input1.device, dtype=input1.dtype)
         pg.all_gather_togather(gather_tensor, input1)
@@ -81,21 +82,21 @@ class HcclReduceTest(TestCase):
         for _ in range(world_size):
             rank, output = c2p.get()
             self.assertEqual(output, expected,
-                            ("rank {} Expect receive tensor {} but got {}.").format(rank, expected, output))
+                             ("rank {} Expect receive tensor {} but got {}.").format(rank, expected, output))
 
         for p in ps:
             p.join()
 
     def _construct_excepted_result(self, inputs, world_size, op=dist.all_gather):
         if op == dist.all_gather:
-            return [inputs.cpu()]*world_size
+            return [inputs.cpu()] * world_size
         elif op == dist.all_gather_togather:
-            shape = [1]*len(inputs.size())
+            shape = [1] * len(inputs.size())
             return torch.unsqueeze(inputs.cpu(), 0).repeat((world_size, *shape))
         elif op == dist._all_gather_base:
             return torch.cat((inputs.cpu(), inputs.cpu()))
         else:
-            ValueError("Unsupported op `{}`"%(str(op)))
+            ValueError("Unsupported op `{}`" % (str(op)))
         return
 
     @skipIfUnsupportMultiNPU(2)
@@ -148,6 +149,7 @@ class HcclReduceTest(TestCase):
                 expected = self._construct_excepted_result(input1, world_size, dist._all_gather_base)
                 self._test_multiprocess(HcclReduceTest._test_all_gather_base,
                                         HcclReduceTest._init_dist_hccl, expected, input1, world_size)
+
 
 if __name__ == '__main__':
     run_tests()

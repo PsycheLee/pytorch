@@ -13,7 +13,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import json
 import os
 
 import torch
@@ -38,6 +37,10 @@ class MsProfilerInterface:
         self.activities = activities
         self.path = None
         self.msprof_config = None
+        self.syscnt_enable = False
+        self.freq = 100
+        self.start_cnt = 0
+        self.start_monotonic = 0
 
     def stop_profiler(self):
         torch_npu._C._profiler._stop_profiler()
@@ -55,13 +58,23 @@ class MsProfilerInterface:
         torch_npu._C._profiler._init_profiler(self.path, self.activities)
 
     def start_profiler(self):
+        self.syscnt_enable = torch_npu._C._profiler._get_syscnt_enable()
+        if self.syscnt_enable:
+            self.freq = torch_npu._C._profiler._get_freq()
+        self.start_cnt = torch_npu._C._profiler._get_syscnt()
+        self.start_monotonic = torch_npu._C._profiler._get_monotonic()
         torch_npu._C._profiler._start_profiler(self.msprof_config, self.activities)
 
     def dump_info(self, total_info: dict):
+        total_info['start_info'] = {}
+        total_info['start_info']['syscnt_enable'] = self.syscnt_enable
+        total_info['start_info']['freq'] = self.freq
+        total_info['start_info']['start_cnt'] = self.start_cnt
+        total_info['start_info']['start_monotonic'] = self.start_monotonic
         if torch.distributed.is_available() and torch.distributed.is_initialized():
             rank_id = torch.distributed.get_rank()
-            path = os.path.join(os.path.abspath(self.path), f'profiler_info_{rank_id}.json')
+            path = os.path.join(os.path.realpath(self.path), f'profiler_info_{rank_id}.json')
             total_info["rank_id"] = rank_id
         else:
-            path = os.path.join(os.path.abspath(self.path), 'profiler_info.json')
+            path = os.path.join(os.path.realpath(self.path), 'profiler_info.json')
         FileManager.create_json_file_by_path(path, total_info, indent=4)

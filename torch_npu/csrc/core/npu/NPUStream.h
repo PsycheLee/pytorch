@@ -43,7 +43,7 @@ public:
 
   explicit NPUStream(Unchecked, c10::Stream stream) : stream_(stream) {}
 
-  ~NPUStream(){}
+  ~NPUStream() {}
 
   bool operator==(const NPUStream& other) const noexcept {
     return unwrap() == other.unwrap();
@@ -131,7 +131,7 @@ aclrtStream getCurrentNPUStreamNoWait(c10::DeviceIndex device_index = -1);
 
 NPUStatus emptyAllNPUStream();
 
-bool npuSynchronizeDevice(bool check_error = true);
+C10_NPU_API bool npuSynchronizeDevice(bool check_error = true);
 
 void enCurrentNPUStream(
     void* cur_paras,

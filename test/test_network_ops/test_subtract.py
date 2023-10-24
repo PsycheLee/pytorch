@@ -20,6 +20,7 @@ import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 
+
 class TestSub(TestCase):
     def cpu_op_exec(self, input1, input2):
         output = input1 - input2
@@ -39,13 +40,13 @@ class TestSub(TestCase):
         return output
 
     def npu_op_exec_t_out(self, input1, input2, input3):
-        torch.subtract(input1, input2,  alpha=1, out=input3)
+        torch.subtract(input1, input2, alpha=1, out=input3)
         output = input3.to("cpu")
         output = output.numpy()
         return output
 
     def cpu_op_exec_t_out(self, input1, input2, input3):
-        torch.subtract(input1, input2,  alpha=1, out=input3)
+        torch.subtract(input1, input2, alpha=1, out=input3)
         output = input3.numpy()
         return output
 

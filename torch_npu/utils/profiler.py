@@ -19,13 +19,17 @@ import time
 import torch
 import torch_npu
 
+
 def Singleton(cls):
     _instances = {}
+
     def _singleton(*args, **kwargs):
         if cls not in _instances:
             _instances[cls] = cls(*args, **kwargs)
         return _instances[cls]
+
     return _singleton
+
 
 @Singleton
 class Profile(object):
@@ -37,7 +41,7 @@ class Profile(object):
                  use_e2e_profiler: bool = True,
                  **kwargs):
         r"""Dump TORCH/CANN/GE profiling data
-        
+
         Args:
             start_step:    The step to dump profiling data
             save_path:      Save path of data

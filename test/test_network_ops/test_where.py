@@ -25,7 +25,7 @@ class TestWhere(TestCase):
         output = torch.where(input1)
         output = list(output)
 
-        for i in range(len(output)):
+        for i, _ in enumerate(output):
             output[i] = output[i].numpy().astype(np.int32)
         return output
 
@@ -33,7 +33,7 @@ class TestWhere(TestCase):
         output = torch.where(input1)
         output = list(output)
 
-        for i in range(len(output)):
+        for i, _ in enumerate(output):
             output[i] = output[i].to("cpu").numpy().astype(np.int32)
         return output
 
@@ -77,7 +77,7 @@ class TestWhere(TestCase):
             npu_output_s = self.npu_op_exec_s(npu_input1, npu_ones)
             cpu_output_s = cpu_output_s.astype(npu_output_s.dtype)
 
-            for i in range(len(cpu_output)):
+            for i, _ in enumerate(cpu_output):
                 cpu_output[i] = cpu_output[i].astype(npu_output[i].dtype)
                 self.assertRtolEqual(cpu_output[i], npu_output[i])
 
@@ -113,12 +113,12 @@ class TestWhere(TestCase):
         format_list = [0, 3, 4, 29]
         shape_format = [[np.float16, i, [5, 256]] for i in format_list]
         self.where_result(shape_format)
-        
+
     def test_where_shape_format_fp16_3d(self, device="npu"):
         format_list = [0, 3, 4, 29]
         shape_format = [[np.float16, i, [32, 3, 3]] for i in format_list]
         self.where_result(shape_format)
-        
+
     def test_where_shape_format_fp16_4d(self, device="npu"):
         format_list = [0, 3, 4, 29]
         shape_format = [[np.float16, i, [64, 112, 7, 7]] for i in format_list]

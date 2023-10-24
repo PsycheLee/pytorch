@@ -16,6 +16,8 @@
 
 import re
 from typing import Match, Optional, Sequence, Mapping
+from codegen.utils import PathManager
+
 
 # match $identifier or ${identifier} and replace with value in env
 # If this identifier is at the beginning of whitespace on a line
@@ -45,6 +47,7 @@ class CodeTemplate:
 
     @staticmethod
     def from_file(filename: str) -> 'CodeTemplate':
+        PathManager.check_directory_path_readable(filename)
         with open(filename, 'r') as f:
             return CodeTemplate(f.read(), filename)
 
@@ -57,11 +60,12 @@ class CodeTemplate:
             env = {}
 
         def lookup(v: str) -> object:
-            assert env is not None
-            return kwargs[v] if v in kwargs else env[v]
+            if env is None:
+                raise ValueError("env is None.")
+            return kwargs.get(v) if v in kwargs else env.get(v)
 
         def indent_lines(indent: str, v: Sequence[object]) -> str:
-            return "".join([indent + l + "\n" for e in v for l in str(e).splitlines()]).rstrip()
+            return "".join([indent + line + "\n" for e in v for line in str(e).splitlines()]).rstrip()
 
         def replace(match: Match[str]) -> str:
             indent = match.group(1)

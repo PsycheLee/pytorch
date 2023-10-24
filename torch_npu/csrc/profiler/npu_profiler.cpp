@@ -18,8 +18,8 @@ using torch_npu::toolkit::profiler::Utils;
 static const int64_t g_pid = getpid();
 
 struct NpuObserverContext : public at::ObserverContext {
-  explicit NpuObserverContext(torch_npu::toolkit::profiler::OpRangeData* data) : data_(data) {}
-  torch_npu::toolkit::profiler::OpRangeData* data_;
+    explicit NpuObserverContext(torch_npu::toolkit::profiler::OpRangeData* data) : data_(data) {}
+    torch_npu::toolkit::profiler::OpRangeData* data_;
 };
 
 struct NpuProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
@@ -89,11 +89,11 @@ struct NpuProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
     int64_t total_reserved,
     c10::Device device) {
     if (config_.profile_memory) {
-      static thread_local uint64_t tid = syscall(SYS_gettid);
-      std::unique_ptr<torch_npu::toolkit::profiler::MemoryData> data = std::make_unique<torch_npu::toolkit::profiler::MemoryData>(
+      static thread_local uint64_t tid = static_cast<uint64_t>(syscall(SYS_gettid));
+      auto data = std::make_unique<torch_npu::toolkit::profiler::MemoryData>(
         0, "torch.memory_usage",
         reinterpret_cast<int64_t>(ptr),
-        Utils::GetClockMonotonicRawNs(),
+        static_cast<int64_t>(Utils::GetClockTime()),
         alloc_size,
         total_allocated,
         total_reserved,
@@ -156,7 +156,7 @@ static void registerCallback(const std::unordered_set<at::RecordScope> &scopes) 
         auto ctx_ptr = state_ptr->newOpEvent();
         auto data_ptr = ctx_ptr->data_;
         data_ptr->process_id = g_pid;
-        data_ptr->start_ns = Utils::GetClockMonotonicRawNs();
+            data_ptr->start_ns = static_cast<int64_t>(Utils::GetClockTime());
         static thread_local uint64_t tid = syscall(SYS_gettid);
         data_ptr->start_thread_id = tid;
         data_ptr->sequence_number = fn.seqNr();
@@ -188,7 +188,7 @@ static void registerCallback(const std::unordered_set<at::RecordScope> &scopes) 
         auto *npu_ctx_ptr = static_cast<NpuObserverContext*>(ctx_ptr);
         TORCH_INTERNAL_ASSERT(npu_ctx_ptr != nullptr);
         auto data_ptr = npu_ctx_ptr->data_;
-        data_ptr->end_ns = Utils::GetClockMonotonicRawNs();
+            data_ptr->end_ns = static_cast<int64_t>(Utils::GetClockTime());
         static thread_local uint64_t tid = syscall(SYS_gettid);
         data_ptr->end_thread_id = tid;
       }
@@ -200,8 +200,8 @@ static void registerCallback(const std::unordered_set<at::RecordScope> &scopes) 
 }
 
 void startNpuProfiler(const NpuProfilerConfig &config,
-  const std::set<NpuActivityType> &activities,
-  const std::unordered_set<at::RecordScope> &scopes) {
+    const std::set<NpuActivityType> &activities,
+    const std::unordered_set<at::RecordScope> &scopes) {
   auto state = std::make_shared<NpuProfilerThreadLocalState>(config, activities);
   if (c10::ThreadLocalDebugInfo::get(c10::DebugInfoKind::PROFILER_STATE) != nullptr) {
     NPU_LOGE("Profiler is already enabled.");
@@ -211,7 +211,7 @@ void startNpuProfiler(const NpuProfilerConfig &config,
   bool cpu_trace = activities.count(NpuActivityType::CPU);
   ExperimentalConfig experimental_config = config.experimental_config;
   NpuTraceConfig npu_config = {experimental_config.trace_level, experimental_config.metrics,
-    config.profile_memory, experimental_config.l2_cache, experimental_config.record_op_args};
+      config.profile_memory, experimental_config.l2_cache, experimental_config.record_op_args};
   ProfilerMgr::GetInstance()->Start(npu_config, cpu_trace);
   if (cpu_trace) {
     registerCallback(scopes);
@@ -247,10 +247,10 @@ void reportMarkDataToNpuProfiler(uint32_t category, const std::string &msg, uint
   if (!ProfilerMgr::GetInstance()->ReportEnable()) {
     return;
   }
-  static thread_local uint64_t tid = syscall(SYS_gettid);
+  static thread_local uint64_t tid = static_cast<uint64_t>(syscall(SYS_gettid));
   std::unique_ptr<torch_npu::toolkit::profiler::OpMarkData> data = std::make_unique<torch_npu::toolkit::profiler::OpMarkData>(
     0, "torch.op_mark",
-    Utils::GetClockMonotonicRawNs(),
+    static_cast<int64_t>(Utils::GetClockTime()),
     category,
     correlation_id,
     tid,
