@@ -25,6 +25,7 @@ from torch._utils_internal import TEST_MASTER_PORT as MASTER_PORT
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.utils.path_manager import PathManager
+from torch_npu.testing.common_distributed import TEST_SKIPS
 
 try:
     import torchvision
@@ -40,14 +41,6 @@ INIT_METHOD = os.getenv("INIT_METHOD", "env://")
 
 DEFAULT_TIMEOUT = 300
 CUSTOMIZED_TIMEOUT = {"test_DistributedDataParallel": 500}
-
-TestSkip = namedtuple('TestSkip', 'exit_code, message')
-TEST_SKIPS = {
-    "multi-npu": TestSkip(75, "Need at least 2 ASCEND devices"),
-    "hccl": TestSkip(76, "c10d not compiled with HCCL support"),
-    "known_issues": TestSkip(77, "Test skipped due to known issues"),
-}
-
 
 class _FC2(nn.Module):
     def __init__(self):
@@ -333,8 +326,6 @@ class MultiProcessTestCase(TestCase):
         # (via TEST_ERROR_EXIT CODE), and raise an exception for those.
         # the reason we do this is to attempt to raise a more helpful error
         # message than "Process x terminated/timed out"
-        # TODO: we should pipe the exception of the failed subprocess here.
-        # Currently, the actual exception is displayed as a logging output.
         errored_processes = [
             (i, p)
             for i, p in enumerate(self.processes)
@@ -430,8 +421,8 @@ class _DistTestBase(object):
     def _test_DDP_helper(self, model, input_var, target, loss, scale_factor=1.0):
         model.train()
         output = model(input_var)
-        l = loss(output, target) * scale_factor
-        l.backward()
+        out = loss(output, target) * scale_factor
+        out.backward()
 
     def _assert_equal_param(self, param_npu, param_DDP):
         self.assertEqual(len(param_npu), len(param_DDP))

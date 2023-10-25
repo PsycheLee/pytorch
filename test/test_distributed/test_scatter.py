@@ -9,7 +9,7 @@ import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
-from torch_npu.testing.common_utils import skipIfUnsupportMultiNPU
+from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 
 
 class HcclScatterTest(TestCase):
@@ -47,7 +47,7 @@ class HcclScatterTest(TestCase):
         for _ in range(world_size):
             rank, output = c2p.get()
             self.assertEqual(output, expected[rank],
-                            ("rank {} Expect receive tensor {} but got {}.").format(rank, expected[rank], output))
+                             ("rank {} Expect receive tensor {} but got {}.").format(rank, expected[rank], output))
         for p in ps:
             p.join()
 

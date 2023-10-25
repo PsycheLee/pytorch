@@ -9,7 +9,7 @@ import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
-from torch_npu.testing.common_utils import skipIfUnsupportMultiNPU
+from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 
 
 class HcclReduceTest(TestCase):
@@ -76,7 +76,7 @@ class HcclReduceTest(TestCase):
 
     def _construct_excepted_result(self, inputs, world_size, op=dist.all_gather):
         if op == dist.all_gather:
-            return [inputs.cpu()]*world_size
+            return [inputs.cpu()] * world_size
         elif op == dist._all_gather_base:
             return torch.cat((inputs.cpu(), inputs.cpu()))
         elif op == dist.all_gather_into_tensor:
