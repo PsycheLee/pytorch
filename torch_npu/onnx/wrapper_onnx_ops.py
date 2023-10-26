@@ -653,8 +653,7 @@ class NPUMaskedSoftmaxWithRelPosBiasOP(torch.autograd.Function):
 
 
 def wrapper_npu_masked_softmax_with_rel_pos_bias(x, relative_pos_bias, atten_mask=None, scale_value=1.0, inner_precision_mode=0):
-    return NPUFlashAttentionOP.apply(x, relative_pos_bias, atten_mask, scale_value, inner_precision_mode)
-
+    return NPUMaskedSoftmaxWithRelPosBiasOP.apply(x, relative_pos_bias, atten_mask, scale_value, inner_precision_mode)
 
 def wrapper_npu_flash_attention(query, key, value, head_num,
                                 input_layout, pse=None, padding_mask=None, atten_mask=None,
