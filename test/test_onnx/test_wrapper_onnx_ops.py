@@ -194,6 +194,27 @@ class TestOnnxOps(TestCase):
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
                                             onnx_model_name)))
 
+    def test_wrapper_npu_moe_gating_top_k_softmax(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super(Model, self).__init__()
+
+            def forward(self, x, finsihed=None):
+                k = 2
+                return torch_npu.npu_moe_gating_top_k_softmax(x, finsihed, k)
+
+        def export_onnx(onnx_model_name):
+            x = torch.rand(2, 16).npu()
+            finished = torch.randint(0, 2, size=(2,), dtype=torch.bool).npu()
+            model = Model().to("npu")
+            model(x, finished)
+            self.onnx_export(model, (x, finished), onnx_model_name, ["x", "finished"], ["y", "expert_idx", "row_idx"])
+
+        onnx_model_name = "model_npu_moe_gating_top_k_softmax.onnx"
+        export_onnx(onnx_model_name)
+        assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
+                                            onnx_model_name)))
+
     def test_wrapper_npu_geglu(self):
         class Model(torch.nn.Module):
             def __init__(self):

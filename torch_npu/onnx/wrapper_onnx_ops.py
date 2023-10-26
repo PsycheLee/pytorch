@@ -593,6 +593,21 @@ class NPUScaledMaskedSoftmaxOP(torch.autograd.Function):
         return g.op("npu::NPUScaledMaskedSoftmax", x, mask, scale_f=scale, fixed_triu_mask_i=fixed_triu_mask)
 
 
+class NPUMoeGatingTopKSoftmaxOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch_npu._C._VariableFunctionsClass.npu_moe_gating_top_k_softmax(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, gating: torch.Tensor, finished: torch.Tensor, k: int = -1):
+        dtype = torch.bool
+        if finished is None:
+            finished = g.op("Constant", value_t=torch.tensor([]).to(dtype))
+        return g.op("npu::NPUMoeGatingTopKSoftmax", gating, finished, k_i=k, outputs=3)
+
+
+
 class NPUMishOP(torch.autograd.Function):
 
     @staticmethod
@@ -861,6 +876,10 @@ def wrapper_npu_scaled_masked_softmax(x, mask, scale=1, fixed_triu_mask=False):
     return NPUScaledMaskedSoftmaxOP.apply(x, mask, scale, fixed_triu_mask)
 
 
+def wrapper_npu_moe_gating_top_k_softmax(gating, finished=None, k=-1):
+    return NPUMoeGatingTopKSoftmaxOP.apply(gating, finished, k)
+
+
 def wrapper_npu_mish(self):
     return NPUMishOP.apply(self)
 
@@ -876,6 +895,7 @@ def add_onnx_ops():
     torch_npu.npu_iou = wrapper_npu_iou
     torch_npu.npu_batch_nms = wrapper_npu_batch_nms
     torch_npu.fast_gelu = wrapper_npu_fast_gelu
+    torch_npu.npu_moe_gating_top_k_softmax = wrapper_npu_moe_gating_top_k_softmax
     torch_npu.npu_fast_gelu = wrapper_npu_fast_gelu
     torch_npu.npu_geglu = wrapper_npu_geglu
     torch_npu.npu_fused_attention_score = wrapper_npu_fused_attention_score
