@@ -1389,15 +1389,20 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
         auto outputDataPtr = output.data_ptr();
         auto inputhcclDataType = getHcclDataType(input.scalar_type());
         auto outputhcclDataType = getHcclDataType(output.scalar_type());
-        auto hccl_call = [inputDataPtr, &inputCounts, &inputSpl, inputhcclDataType, outputDataPtr, &outputCounts, &outputSpl, outputhcclDataType, comm, stream]() -> int {
+        std::vector <uint64_t> inputCounts_vec(inputCounts, inputCounts + inputSize);
+        std::vector <uint64_t> inputSpl_vec(inputSpl, inputSpl + inputSize);
+        std::vector <uint64_t> outputCounts_vec(outputCounts, outputCounts + outSize);
+        std::vector <uint64_t> outputSpl_vec(outputSpl, outputSpl + outSize);
+
+        auto hccl_call = [inputDataPtr, inputCounts_vec, inputSpl_vec, inputhcclDataType, outputDataPtr, outputCounts_vec, outputSpl_vec, outputhcclDataType, comm, stream]() -> int {
             return hcclAlltoAllV(
                 inputDataPtr,
-                inputCounts,
-                inputSpl,
+                inputCounts_vec.data(),
+                inputSpl_vec.data(),
                 inputhcclDataType,
                 outputDataPtr,
-                outputCounts,
-                outputSpl,
+                outputCounts_vec.data(),
+                outputSpl_vec.data(),
                 outputhcclDataType,
                 comm,
                 stream.stream(false));
@@ -1484,15 +1489,20 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
         auto outputDataPtr = output.data_ptr();
         auto inputhcclDataType = getHcclDataType(input.scalar_type());
         auto outputhcclDataType = getHcclDataType(output.scalar_type());
-        auto hccl_call = [inputDataPtr, &input_counts, &input_spl, inputhcclDataType, outputDataPtr, &output_counts, &output_spl, outputhcclDataType, comm, stream]() -> int {
+        std::vector <uint64_t> inputCounts_vec(input_counts, input_counts + inputsize);
+        std::vector <uint64_t> inputSpl_vec(input_spl, input_spl + inputsize);
+        std::vector <uint64_t> outputCounts_vec(output_counts, output_counts + outsize);
+        std::vector <uint64_t> outputSpl_vec(output_spl, output_spl + outsize);
+
+        auto hccl_call = [inputDataPtr, inputCounts_vec, inputSpl_vec, inputhcclDataType, outputDataPtr, outputCounts_vec, outputSpl_vec, outputhcclDataType, comm, stream]() -> int {
             return hcclAlltoAllV(
                 inputDataPtr,
-                input_counts,
-                input_spl,
+                inputCounts_vec.data(),
+                inputSpl_vec.data(),
                 inputhcclDataType,
                 outputDataPtr,
-                output_counts,
-                output_spl,
+                outputCounts_vec.data(),
+                outputSpl_vec.data(),
                 outputhcclDataType,
                 comm,
                 stream.stream(false));
