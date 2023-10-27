@@ -1360,15 +1360,19 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
         auto outputDataPtr = output.data_ptr();
         auto inputhcclDataType = getHcclDataType(input.scalar_type());
         auto outputhcclDataType = getHcclDataType(output.scalar_type());
-        auto hccl_call = [inputDataPtr, &inputCounts, &inputSpl, inputhcclDataType, outputDataPtr, &outputCounts, &outputSpl, outputhcclDataType, comm, stream]() -> int {
+        std::vector <uint64_t> inputCounts_vec(inputCounts, inputCounts + inputSize);
+        std::vector <uint64_t> inputSpl_vec(inputSpl, inputSpl + inputSize);
+        std::vector <uint64_t> outputCounts_vec(outputCounts, outputCounts + outSize);
+        std::vector <uint64_t> outputSpl_vec(outputSpl, outputSpl + outSize);
+        auto hccl_call = [inputDataPtr, inputCounts_vec, inputSpl_vec, inputhcclDataType, outputDataPtr, outputCounts_vec, outputSpl_vec, outputhcclDataType, comm, stream]() -> int {
             return hcclAlltoAllV(
                 inputDataPtr,
-                inputCounts,
-                inputSpl,
+                inputCounts_vec.data(),
+                inputSpl_vec.data(),
                 inputhcclDataType,
                 outputDataPtr,
-                outputCounts,
-                outputSpl,
+                outputCounts_vec.data(),
+                outputSpl_vec.data(),
                 outputhcclDataType,
                 comm,
                 stream.stream(false));
