@@ -49,8 +49,6 @@ class FileManager:
 
     @classmethod
     def create_csv_file(cls, output_path: str, data: list, file_name: str, headers: list = None) -> None:
-        if not data:
-            return
         file_path = os.path.join(output_path, file_name)
         PathManager.make_dir_safety(output_path)
         PathManager.create_file_safety(file_path)
@@ -60,7 +58,8 @@ class FileManager:
                 writer = csv.writer(file)
                 if headers:
                     writer.writerow(headers)
-                writer.writerows(data)
+                if data:
+                    writer.writerows(data)
         except Exception as err:
             raise RuntimeError(f"Can't create file: {file_path}") from err
 
