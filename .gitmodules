@@ -1,6 +1,7 @@
 [submodule "third_party/op-plugin"]
 	path = third_party/op-plugin
-	url = https://gitee.com/ascend/op-plugin.git
+	url = https://gitee.com/dilililiwhy/op-plugin.git
+	branch = add_v2r2
 	ignore = dirty
 [submodule "third_party/googletest"]
 	path = third_party/googletest
