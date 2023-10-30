@@ -1332,6 +1332,65 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
 
             return HCCL_SUCCESS;
         });
+  }
+  check_split_sizes(inputSplitSizes, inputTensor, size_);
+  check_split_sizes(outputSplitSizes, outputTensor, size_);
+  int inputSize = static_cast<int>(inputSplitSizes.size());
+  int outSize = static_cast<int>(outputSplitSizes.size());
+  std::vector<uint64_t> inputCounts;
+  std::vector<uint64_t> inputSpl;
+  std::vector<uint64_t> outputCounts;
+  std::vector<uint64_t> outputSpl;
+  inputSpl.push_back(0);
+  outputSpl.push_back(0);
+  for (int i = 0; i < outSize; i++) {
+    outputCounts.push_back(static_cast<uint64_t>(outputSplitSizes[i]));
+    if (i > 0) {
+        outputSpl.push_back(outputSpl[i-1] + outputCounts[i-1]);
+    }
+  }
+  for (int i = 0; i < inputSize; i++) {
+    inputCounts.push_back(static_cast<uint64_t>(inputSplitSizes[i]));
+    if (i > 0) {
+        inputSpl.push_back(inputSpl[i-1] + inputCounts[i-1]);
+    }
+  }
+
+  check_npu_tensors_different_devices(inputTensors);
+  check_npu_tensors_different_devices(outputTensors);
+  return collective(
+      inputTensors,
+      outputTensors,
+      [&](at::Tensor& input,
+          at::Tensor& output,
+          HcclComm comm,
+          c10_npu::NPUStream& stream) {
+        RECORD_FUNCTION("HcclAlltoAllV", std::vector<c10::IValue>({input}));
+        
+        auto inputDataPtr = input.data_ptr();
+        auto outputDataPtr = output.data_ptr();
+        auto inputhcclDataType = getHcclDataType(input.scalar_type());
+        auto outputhcclDataType = getHcclDataType(output.scalar_type());
+        auto hccl_call = [inputDataPtr, inputCounts, inputSpl, inputhcclDataType, outputDataPtr, outputCounts, outputSpl, outputhcclDataType, comm, stream]() -> int {
+            return hcclAlltoAllV(
+                inputDataPtr,
+                inputCounts.data(),
+                inputSpl.data(),
+                inputhcclDataType,
+                outputDataPtr,
+                outputCounts.data(),
+                outputSpl.data(),
+                outputhcclDataType,
+                comm,
+                stream.stream(false));
+        };
+        at_npu::native::OpCommand cmd;
+        cmd.Name("HcclAlltoAllV");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+
+        return HCCL_SUCCESS;
+      });
 }
 
 } // namespace c10d_npu
