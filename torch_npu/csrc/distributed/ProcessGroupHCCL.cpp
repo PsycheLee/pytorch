@@ -35,6 +35,8 @@ using hcclUs = std::chrono::steady_clock::time_point;
 #define DURATION_US(x) (std::chrono::duration_cast<std::chrono::microseconds>(x))
 #define TIME_NOW() ({ std::chrono::steady_clock::now(); })
 
+#define MAX_GROUP_NAME_LEN 128
+
 // HCCL ReduceOp mapping
 std::map<c10d::ReduceOp, HcclReduceOp> hcclOp = {
     {c10d::ReduceOp::MIN, HCCL_REDUCE_MIN},
@@ -681,6 +683,20 @@ int64_t ProcessGroupHCCL::getHcclComm(int rankid)
     return hccl_comm;
 }
 
+std::string ProcessGroupHCCL::getHcclCommName(int rankid) {
+  at::Device device = getDeviceForRank(rankid);
+  std::vector<at::Device> devices = {device};
+  const auto key = getKeyFromDevices(devices);
+  auto& hcclComms = getHCCLComm(key, devices);
+  TORCH_CHECK(hcclComms.size() == 1, "expect hcclComms.size() = 1, but hcclComms.size() = ",
+      hcclComms.size());
+  HcclComm ret_hcom = hcclComms[0]->getHcclComm();
+  char commName[MAX_GROUP_NAME_LEN];
+  HCCL_CHECK_ERROR(at_npu::hccl::HcclGetCommNameFace(ret_hcom, commName));
+  std::string name_str(commName);
+  return name_str;
+}
+
 template <typename Fn, typename PreProcess, typename PostProcess>
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     std::vector<at::Tensor>& inputs,
@@ -1306,6 +1322,75 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
         inputCounts[i] = static_cast<uint64_t>(inputSplitSizes[i]);
         if (i > 0) {
             inputSpl[i] = inputSpl[i - 1] + inputCounts[i - 1];
+  }
+  check_split_sizes(inputSplitSizes, inputTensor, size_);
+  check_split_sizes(outputSplitSizes, outputTensor, size_);
+
+  int inputSize = static_cast<int>(inputSplitSizes.size());
+  int outSize = static_cast<int>(outputSplitSizes.size());
+  std::vector<uint64_t> inputCounts;
+  std::vector<uint64_t> inputSpl;
+  std::vector<uint64_t> outputCounts;
+  std::vector<uint64_t> outputSpl;
+  inputSpl.push_back(0);
+  outputSpl.push_back(0);
+  for (int i = 0; i < outSize; i++) {
+    outputCounts.push_back(static_cast<uint64_t>(outputSplitSizes[i]));
+    if (i > 0) {
+        outputSpl.push_back(outputSpl[i-1] + outputCounts[i-1]);
+    }
+  }
+  for (int i = 0; i < inputSize; i++) {
+    inputCounts.push_back(static_cast<uint64_t>(inputSplitSizes[i]));
+    if (i > 0) {
+        inputSpl.push_back(inputSpl[i-1] + inputCounts[i-1]);
+    }
+  }
+
+  check_npu_tensors_different_devices(inputTensors);
+  check_npu_tensors_different_devices(outputTensors);
+  return collective(
+      inputTensors_,
+      outputTensors_,
+      [&](at::Tensor& input,
+          at::Tensor& output,
+          HcclComm comm,
+          c10_npu::NPUStream& stream) {
+        RECORD_FUNCTION("HcclAlltoAllV", std::vector<c10::IValue>({input}));
+        auto inputDataPtr = input.data_ptr();
+        auto outputDataPtr = output.data_ptr();
+        auto inputhcclDataType = getHcclDataType(input.scalar_type());
+        auto outputhcclDataType = getHcclDataType(output.scalar_type());
+        auto hccl_call = [inputDataPtr, inputCounts, inputSpl, inputhcclDataType, outputDataPtr, outputCounts, outputSpl, outputhcclDataType, comm, stream]() -> int {
+            return hcclAlltoAllV(
+                inputDataPtr,
+                inputCounts.data(),
+                inputSpl.data(),
+                inputhcclDataType,
+                outputDataPtr,
+                outputCounts.data(),
+                outputSpl.data(),
+                outputhcclDataType,
+                comm,
+                stream.stream(false));
+        };
+        at_npu::native::OpCommand cmd;
+        cmd.Name("HcclAlltoAllV");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+
+        return HCCL_SUCCESS;
+      },
+      [&](std::vector<c10_npu::NPUStream>&,
+          c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
+      [&](std::vector<c10_npu::NPUStream>& hcclStreams,
+          c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {
+        for (size_t i = 0; i < outputTensors_.size(); ++i) {
+          c10_npu::NPUStreamGuard guard(hcclStreams[i]);
+          c10_npu::NPUCachingAllocator::recordStream(outputTensors_[i].storage().data_ptr(), hcclStreams[i]);
+          if (!at_npu::native::FormatHelper::IsBaseFormatType(outputTensors[i])) {
+            outputTensors[i].copy_(outputTensors_[i], true);
+          }
         }
     }
 
@@ -1469,6 +1554,98 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
                 output_tensors[i].copy_(at::reshape(output_results[i], output_tensors[i].sizes()), true);
             }
         });
+    const c10d::AllToAllOptions& opts) {
+  std::vector<int64_t> output_split_sizes;
+  std::vector<int64_t> input_split_sizes;
+  std::vector<at::Tensor> output_results;
+  std::vector<at::Tensor> input_tensors_flattened;
+  std::vector<at::Tensor> output_tensors_flattened;
+
+  for (size_t i = 0; i < input_tensors.size(); i++) {
+    input_split_sizes.push_back(input_tensors[i].numel());
+    input_tensors_flattened.push_back(at::reshape(input_tensors[i], {input_tensors[i].numel(), 1}));
+  }
+  for (size_t i = 0; i < output_tensors.size(); i++) {
+    output_split_sizes.push_back(output_tensors[i].numel());
+    output_tensors_flattened.push_back(at::reshape(output_tensors[i], {output_tensors[i].numel(), 1}));
+  }
+
+  int ranks = getSize();
+
+  int inputsize = static_cast<int>(input_split_sizes.size());
+  int outsize = static_cast<int>(output_split_sizes.size());
+  std::vector<uint64_t> input_counts;
+  std::vector<uint64_t> input_spl;
+  std::vector<uint64_t> output_counts;
+  std::vector<uint64_t> output_spl;
+  input_spl.push_back(0);
+  output_spl.push_back(0);
+  output_counts.push_back(static_cast<uint64_t>(output_split_sizes[0]));
+  input_counts.push_back(static_cast<uint64_t>(input_split_sizes[0]));
+  for (int i = 1; i < outsize; i++) {
+    output_counts.push_back(static_cast<uint64_t>(output_split_sizes[i]));
+    output_spl.push_back(output_spl[i-1] + static_cast<uint64_t>(output_split_sizes[i-1]));
+  }
+  for (int i = 1; i < inputsize; i++) {
+    input_counts.push_back(static_cast<uint64_t>(input_split_sizes[i]));
+    input_spl.push_back(input_spl[i-1] + static_cast<uint64_t>(input_split_sizes[i-1]));
+  }
+
+  std::vector<at::Tensor> in_tensors = {at::cat(input_tensors_flattened, 0)};
+  std::vector<at::Tensor> out_tensors = {at::cat(output_tensors_flattened, 0)};
+
+  auto input_tensors_ = cast_to_origin_format(in_tensors);
+  auto output_tensors_ = cast_to_origin_format(out_tensors);
+
+  check_npu_tensors_different_devices(in_tensors);
+  check_npu_tensors_different_devices(out_tensors);
+
+  return collective(
+      input_tensors_,
+      output_tensors_,
+      [&](at::Tensor& input,
+          at::Tensor& output,
+          HcclComm comm,
+          c10_npu::NPUStream& stream) {
+        RECORD_FUNCTION("HcclAlltoAllV", std::vector<c10::IValue>({input}));
+        auto inputDataPtr = input.data_ptr();
+        auto outputDataPtr = output.data_ptr();
+        auto inputhcclDataType = getHcclDataType(input.scalar_type());
+        auto outputhcclDataType = getHcclDataType(output.scalar_type());
+        auto hccl_call = [inputDataPtr, input_counts, input_spl, inputhcclDataType, outputDataPtr, output_counts, output_spl, outputhcclDataType, comm, stream]() -> int {
+            return hcclAlltoAllV(
+                inputDataPtr,
+                input_counts.data(),
+                input_spl.data(),
+                inputhcclDataType,
+                outputDataPtr,
+                output_counts.data(),
+                output_spl.data(),
+                outputhcclDataType,
+                comm,
+                stream.stream(false));
+        };
+        at_npu::native::OpCommand cmd;
+        cmd.Name("HcclAlltoAllV");
+        cmd.SetCustomHandler(hccl_call);
+        cmd.Run();
+
+        return HCCL_SUCCESS;
+      },
+      [&](std::vector<c10_npu::NPUStream>&,
+          c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
+      [&](std::vector<c10_npu::NPUStream>& hcclStreams,
+          c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {
+          c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+          c10_npu::NPUCachingAllocator::recordStream(output_tensors_[0].storage().data_ptr(), hcclStreams[0]);
+          if (!at_npu::native::FormatHelper::IsBaseFormatType(out_tensors[0])) {
+            out_tensors[0].copy_(output_tensors_[0], true);
+          }
+          output_results = at::split(out_tensors[0], output_split_sizes, 0);
+	  for (int i = 0; i < output_results.size(); i++) {
+	    output_tensors[i].copy_(at::reshape(output_results[i], output_tensors[i].sizes()), true);
+	  }
+      });
 }
 
 } // namespace c10d_npu
