@@ -58,12 +58,6 @@ supported:
  - view_as_complex
  - view_as_real
 
-autograd:
-  - func: matmul
-    op_api: False
-  - func: matmul.out
-    op_api: False
-
 custom:
   - func: _npu_storage_resize(Tensor self, int size) -> Tensor
   - func: npu_change_data_ptr(Tensor dst, Tensor src, int index) -> int
