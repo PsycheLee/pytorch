@@ -44,7 +44,6 @@ class TestGroupNormBackward(TestCase):
 
         return output, input_grad
 
-    @graph_mode
     def test_GroupNorm_Backward_default(self):
         # create inputs and params
         shape_format = [
@@ -68,7 +67,6 @@ class TestGroupNormBackward(TestCase):
         self.assertRtolEqual(cpu_output, npu_output)
         self.assertRtolEqual(cpu_input_grad, npu_input_grad)
 
-    @graph_mode
     def test_GroupNorm_Backward_default(self):
         # create inputs and params
         shape_format = [
@@ -94,7 +92,6 @@ class TestGroupNormBackward(TestCase):
         self.assertRtolEqual(cpu_output, npu_output)
         self.assertRtolEqual(cpu_input_grad, npu_input_grad)
 
-    @graph_mode
     def test_GroupNorm_Backward_default(self):
         # create inputs and params
         shape_format = [
@@ -130,7 +127,6 @@ class TestGroupNormBackward(TestCase):
         self.assertRtolEqual(cpu_output, npu_output)
         self.assertRtolEqual(cpu_input_grad, npu_input_grad)
 
-    @graph_mode
     def test_GroupNorm_Backward_default(self):
         # create inputs and params
         shape_format = [

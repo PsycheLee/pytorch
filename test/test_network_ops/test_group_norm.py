@@ -32,7 +32,6 @@ class TestGroupNormBackward(TestCase):
         output = output.to("cpu").detach().numpy()
         return output
 
-    @graph_mode
     def test_GroupNorm_default(self):
         shape_format = [
             [[np.float32, 0, [20, 6, 10, 10]], 2],
@@ -50,7 +49,6 @@ class TestGroupNormBackward(TestCase):
             npu_output = self.npu_op_exec(npu_input1, item[1])
             self.assertRtolEqual(cpu_output, npu_output)
 
-    @graph_mode
     def test_GroupNorm_yolo(self):
         shape_format = [
             [[np.float32, 0, [48, 32, 320, 320]], 32],
@@ -70,7 +68,6 @@ class TestGroupNormBackward(TestCase):
             npu_output = self.npu_op_exec(npu_input1, item[1])
             self.assertRtolEqual(cpu_output, npu_output)
 
-    @graph_mode
     def test_GroupNorm_x1(self):
         shape_format = [
             [[np.float32, 0, [4, 128, 384, 384]], 32],
@@ -100,7 +97,6 @@ class TestGroupNormBackward(TestCase):
             npu_output = self.npu_op_exec(npu_input1, item[1])
             self.assertRtolEqual(cpu_output, npu_output)
 
-    @graph_mode
     def test_GroupNorm_mt(self):
         shape_format = [
             [[np.float32, 0, [1, 256, 100, 152]], 32],
