@@ -25,6 +25,7 @@
 #include "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
 #include "torch_npu/csrc/framework/FormatHelper.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
+#include "torch_npu/csrc/distributed/Utils.hpp"
 
 namespace c10d_npu {
 namespace {
@@ -387,6 +388,28 @@ ProcessGroupHCCL::ProcessGroupHCCL(
         }
     } catch (std::exception& e) {
         throw std::runtime_error("Invalid value for environment variable: " + std::string(HCCL_BLOCKING_WAIT));
+    }
+    asyncErrorHandling_ = static_cast<ErrorHandlingMode>(
+    parseEnvVarIntDefault(HCCL_ASYNC_ERROR_HANDLING, 1));
+    desyncDebug_ = parseEnvVarFlag(HCCL_DESYNC_DEBUG);
+
+    if (blockingWait_) {
+        if (asyncErrorHandling_ != NoHandling || desyncDebug_) {
+        LOG(INFO) << "[Rank " << rank_ << "] HCCL_BLOCKING_WAIT and "
+                    << "HCCL_ASYNC_ERROR_HANDLING|HCCL_DESYNC_DEBUG"
+                    << "should not both be enabled. "
+                    << "Only HCCL_BLOCKING_WAIT is being used in this process.";
+        asyncErrorHandling_ = NoHandling;
+        desyncDebug_ = false;
+        }
+    } else {
+        if (desyncDebug_ && asyncErrorHandling_ == NoHandling) {
+        LOG(INFO) << "[Rank " << rank_
+                    << "] HCCL_DESYNC_DEBUG and HCCL_ASYNC_ERROR_HANDLING "
+                    << "must both be enabled. "
+                    << "Enabling HCCL_ASYNC_ERROR_HANDLING.";
+        asyncErrorHandling_ = TearDown;
+        }
     }
 }
 
