@@ -25,7 +25,6 @@
 #include "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
 #include "torch_npu/csrc/framework/FormatHelper.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
-#include "torch_npu/csrc/distributed/Utils.hpp"
 
 namespace c10d_npu {
 namespace {
@@ -389,8 +388,9 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     } catch (std::exception& e) {
         throw std::runtime_error("Invalid value for environment variable: " + std::string(HCCL_BLOCKING_WAIT));
     }
-    asyncErrorHandling_ = static_cast<ErrorHandlingMode>(parseEnvVarIntDefault(HCCL_ASYNC_ERROR_HANDLING, 1));
-    desyncDebug_ = parseEnvVarFlag(HCCL_DESYNC_DEBUG);
+    asyncErrorHandling_ =
+        static_cast<ErrorHandlingMode>(c10_npu::option::OptionsManager::CheckUseHcclAsyncErrorHandleEnable());
+    desyncDebug_ = static_cast<bool>(c10_npu::option::OptionsManager::CheckUseDesyncDebugEnable());
 
     if (blockingWait_) {
         if (asyncErrorHandling_ != NoHandling || desyncDebug_) {
