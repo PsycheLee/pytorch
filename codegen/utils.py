@@ -222,6 +222,8 @@ def merge_custom_yaml(pta_path, op_plugin_path):
         all_op_name.extend([parse_op_name(op) for op in value])
     # Filtering of existing funcs in the op_plugin yaml
     for key, value in pta_es.items():
+        if key == 'custom_supported':
+            continue
         if isinstance(value, list):
             pta_es[key] = [op for op in value
                            if parse_op_name(op) not in all_op_name]

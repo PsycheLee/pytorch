@@ -178,6 +178,20 @@ npu_functions = {
     "check_memory_overlaps", "get_storage_size", "_dropout_with_byte_mask", "empty_with_format"
 }
 
+black_npu_funtions = {
+    "get_npu_format", "get_storage_size", "npu_stride_copy", "npu_lstm_cell", "npu_fused_attention_score_grad",
+    "npu_fused_attention_score_fwd", "npu_fused_attention_qkv_grad", " npu_fused_attention_layernorm_qkv_fwd",
+    "npu_fast_gelu", "npu_dtype_cast_", "npu_change_data_ptr", "npu_apply_adam_w", "batch_norm_reduce",
+    "batch_norm_gather_stats_update", "npu_deformable_conv2dbk", "npu_layernorm_grad"
+}
+
+
+for name in dir(torch_npu._C._VariableFunctions):
+    if name.startswith('__'):
+        continue
+    globals()[name] = getattr(torch_npu._C._VariableFunctions, name)
+    if name not in black_npu_funtions:
+        __all__.append(name)
 
 for name in dir(torch_npu._C._VariableFunctions):
     if name.startswith('__'):
