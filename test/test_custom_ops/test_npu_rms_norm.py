@@ -7,14 +7,12 @@ from torch_npu.testing.common_utils import create_common_tensor
 class TestNPURmsNorm(TestCase):
 
     def supported_op_exec(self, x, gamma):
-        x_fp32 = x.astype(np.float32)
-        gamma_fp32 = gamma.astype(np.float32)
-        variance = np.mean(np.power(x_fp32, 2), axis=-1, keepdims=True)
+        variance = np.mean(np.power(x, 2), axis=-1, keepdims=True)
         epsilon = 1e-6
         std = np.sqrt(variance + epsilon)
         rstd = 1/ std
-        result_mid = x_fp32 * rstd
-        result = result_mid * gamma_fp32
+        result_mid = x * rstd
+        result = result_mid * gamma
         return result, rstd
 
     def custom_op_exec(self, x, gamma):
