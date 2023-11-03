@@ -83,4 +83,4 @@ jobs:
       - name: Do the test
         working-directory: /root/codes
         run: |
-          python npu/pytorch/test/run_test.py -v -i test_npu/test_aoe test_npu/test_c10d test_npu/test_device test_npu/test_jit_compile test_npu/test_option test_npu/test_tensor test_npu/test_torch_backends
+          python npu/pytorch/ci/access_control_test.py
