@@ -11,7 +11,7 @@ class TestNPURmsNormBackward(TestCase):
         gamma = np.expand_dims(gamma, axis=[0])
         np.broadcast(rstd, dy)
         np.broadcast(gamma, dy)
-        dgamma = np.sum(input_grad * x * rstd, 0, keepdims=True)
+        dgamma = np.sum(dy * x * rstd, 0, keepdims=True)
         dxp1 = dy * gamma * rstd
         dxp2 = x * np.sum(rstd*rstd*rstd*dy*gamma*x, 1, keepdims=True)/12288
         dx = dxp1 - dxp2
