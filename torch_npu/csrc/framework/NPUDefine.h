@@ -61,10 +61,10 @@ namespace at_npu
         hasAttr = false;
       }
 
-      int input_num;
+      int input_num{0};
       const aclTensorDesc **input_desc;
       const aclDataBuffer **input_data_buf;
-      int output_num;
+      int output_num{0};
       const aclTensorDesc **output_desc;
       aclDataBuffer **output_data_buf;
       int64_t *inputDims;
