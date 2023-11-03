@@ -23,18 +23,16 @@ from typing import List, Dict, Union, Sequence, Optional, Set, Callable
 import yaml
 
 from torchgen.code_template import CodeTemplate
-from torchgen.gen import (parse_tags_yaml, LineLoader, FileManager, parse_native_yaml,
+from torchgen.gen import (parse_tags_yaml, FileManager, parse_native_yaml,
                           get_grouped_native_functions, error_check_native_functions)
-from torchgen.model import (BackendIndex, DispatchKey, Location,
+from torchgen.model import (BackendIndex, DispatchKey,
                             NativeFunction, NativeFunctionsGroup, OperatorName,
                             BackendMetadata, is_cuda_dispatch_key)
 from torchgen.native_function_generation import add_generated_native_functions
 from torchgen.selective_build.selector import SelectiveBuilder
 from torchgen.utils import Target, concatMap, context, NamespaceHelper
-from torchgen.context import native_function_manager
 import torchgen.dest as dest
 import torchgen.api.dispatcher as dispatcher
-from torchgen.api.types import DispatcherSignature
 import torchgen.api.native as native
 from torchgen.api.cpp import JIT_TO_CPP_DEFAULT
 from torchgen.gen_backend_stubs import gen_dispatchkey_nativefunc_headers
@@ -44,7 +42,7 @@ from codegen.utils import (get_torchgen_dir, rename_privateuse1_dispatch_key, ge
                            parse_opplugin_yaml, merge_custom_yaml, filed_tag, gen_custom_yaml_path,
                            update_opapi_info, is_opapi, PathManager)
 from codegen.custom_functions import (parse_custom_yaml, gen_custom_trace, gen_custom_ops_patch,
-                                      gen_custom_functions_dispatch)
+                                      gen_custom_functions_dispatch, parse_custom_supported_yaml)
 
 
 # Create backend_indices map for func retrieval with the key of each func we supported.
@@ -578,6 +576,7 @@ def run(to_cpu: str, source_yaml: str, output_dir: str, dry_run: bool,
         template_dir = os.path.join(pathlib.Path(__file__).parent.absolute(), "templates")
         fm = FileManager(install_dir=output_dir, template_dir=template_dir, dry_run=dry_run)
         custom_functions = parse_custom_yaml(source_yaml, tags_yaml_path).native_functions
+        parse_custom_supported_yaml(source_yaml)
 
         gen_custom_trace(fm, custom_functions)
         gen_custom_functions_dispatch(fm, custom_functions)

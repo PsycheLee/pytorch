@@ -83,11 +83,13 @@ def parse_custom_supported_yaml(custom_path: str):
     custom_supported_es = source_es.get('custom_supported', [])
     custom_es = filed_tag(custom_es)
     custom_supported_es = filed_tag(custom_supported_es)
-    
-    for es in custom_es:
-        if es in custom_supported_es:
+    custom_supported_signatures = [es['func'] for es in custom_supported_es]
+    custom_signatures = [es['func'] for es in custom_es]
+
+    for sig in custom_signatures:
+        if sig in custom_supported_signatures:
             continue
-        SKIP_PYTHON_BINDINGS_SIGNATURES.append(es.get('func'))
+        SKIP_PYTHON_BINDINGS_SIGNATURES.append(sig)
 
 
 METHOD_DEFINITION = CodeTemplate("""\
