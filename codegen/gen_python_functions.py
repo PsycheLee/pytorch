@@ -82,10 +82,7 @@ SKIP_PYTHON_BINDINGS = list(map(lambda pattern: re.compile(rf'^{pattern}$'), _SK
 
 # These function signatures are not exposed to Python. Note that this signature
 # list does not support regex.
-SKIP_PYTHON_BINDINGS_SIGNATURES = [
-    'npu_transpose_trans_contiguous.out(Tensor self, int[] perm, bool require_contiguous=True, *, Tensor(a!) out) -> Tensor(a!)',
-    'npu_indexing_trans_contiguous.out(Tensor self, int[] begin, int[] end, int[] strides, int begin_mask=0, int end_mask=0, int ellipsis_mask=0, int new_axis_mask=0, int shrink_axis_mask=0, *, Tensor(a!) out) -> Tensor(a!)'
-]
+SKIP_PYTHON_BINDINGS_SIGNATURES = []
 
 DONT_RECORD_TRACE = []
 
@@ -108,11 +105,13 @@ def parse_custom_supported_yaml(custom_path: str):
     custom_supported_es = source_es.get('custom_supported', [])
     custom_es = filed_tag(custom_es)
     custom_supported_es = filed_tag(custom_supported_es)
-    
-    for es in custom_es:
-        if es in custom_supported_es:
+    custom_supported_signatures = [es['func'] for es in custom_supported_es]
+    custom_signatures = [es['func'] for es in custom_es]
+
+    for sig in custom_signatures:
+        if sig in custom_supported_signatures:
             continue
-        SKIP_PYTHON_BINDINGS_SIGNATURES.append(es.get('func'))
+        SKIP_PYTHON_BINDINGS_SIGNATURES.append(sig)
 
 
 
@@ -753,6 +752,7 @@ if __name__ == "__main__":
     source_yaml = gen_custom_yaml_path(options.source_yaml)
     parsed_native_functions = parse_custom_yaml(source_yaml).native_functions
     parse_opplugin_yaml(options.op_plugin_yaml_path)
+    parse_custom_supported_yaml(source_yaml)
     valid_native_functions = list(filter(should_generate_py_binding, parsed_native_functions))
 
     functions = load_signatures(valid_native_functions, method=False)

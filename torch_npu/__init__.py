@@ -189,13 +189,20 @@ npu_functions = {
     "check_memory_overlaps", "get_storage_size", "_dropout_with_byte_mask", "empty_with_format"
 }
 
+black_npu_funtions = {
+    "get_npu_format", "get_storage_size", "npu_stride_copy", "npu_lstm_cell", "npu_fused_attention_score_grad",
+    "npu_fused_attention_score_fwd", "npu_fused_attention_qkv_grad", " npu_fused_attention_layernorm_qkv_fwd",
+    "npu_flash_attention_grad", "npu_fast_gelu", "npu_dtype_cast_", "npu_change_data_ptr", "npu_apply_adam_w",
+    "_npu_storage_resize", "npu_layernorm_grad", "dropout_with_byte_mask"
+}
 
 
 for name in dir(torch_npu._C._VariableFunctions):
     if name.startswith('__'):
         continue
     globals()[name] = getattr(torch_npu._C._VariableFunctions, name)
-    __all__.append(name)
+    if name not in black_npu_funtions:
+        __all__.append(name)
     if (name in npu_functions) or (name.find("npu") != -1):
         setattr(torch, name, wrap_torch_warning_func(getattr(torch_npu._C._VariableFunctions, name)))
     else:
