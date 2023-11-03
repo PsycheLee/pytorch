@@ -22,8 +22,8 @@
 #ifndef HCCL_H_
 #define HCCL_H_
 
-#include <hccl/hccl_types.h>
-#include <acl/acl.h>
+#include "hccl_types.h"
+#include "third_party/acl/inc/acl/acl.h"
 
 #ifdef __cplusplus
 extern "C" {

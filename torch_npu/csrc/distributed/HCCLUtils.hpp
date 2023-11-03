@@ -21,8 +21,8 @@
 #include "torch_npu/csrc/core/npu/NPUErrorCodes.h"
 #include <memory>
 
-#include "hccl/hccl.h"
-#include "hccl/hccl_types.h"
+#include "third_party/hccl/inc/hccl/hccl.h"
+#include "third_party/hccl/inc/hccl/hccl_types.h"
 
 #define HCCL_CHECK_ERROR(cmd)                                       \
     do {                                                              \
