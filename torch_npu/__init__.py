@@ -66,11 +66,20 @@ def wrap_torch_error_func(func):
     return wrapper
 
 
+black_npu_funtions = {
+    "get_npu_format", "get_storage_size", "npu_stride_copy", "npu_lstm_cell", "npu_fused_attention_score_grad",
+    "npu_fused_attention_score_fwd", "npu_fused_attention_qkv_grad", " npu_fused_attention_layernorm_qkv_fwd",
+    "npu_fast_gelu", "npu_dtype_cast_", "npu_change_data_ptr", "npu_apply_adam_w", "batch_norm_reduce",
+    "batch_norm_gather_stats_update", "npu_deformable_conv2dbk", "npu_layernorm_grad", "npu_prompt_flash_attention"
+}
+
+
 for name in dir(torch.ops.npu):
     if name.startswith('__') or name in ['_dir', 'name']:
         continue
     globals()[name] = getattr(torch.ops.npu, name)
-    __all__.append(name)
+    if name not in black_npu_funtions:
+        __all__.append(name)
     setattr(torch, name, wrap_torch_error_func(getattr(torch.ops.npu, name)))
 
 all_monkey_patches = [
