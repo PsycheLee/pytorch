@@ -166,6 +166,21 @@ class NPUGiouOP(torch.autograd.Function):
                  mode: int = 0):
         return g.op("npu::NPUGiou", self, gtboxes, trans_i=trans, is_cross_i=is_cross, mode_i=mode)
 
+class NPURmsNormOP(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch_npu._C._VariableFunctionsClass.npu_rms_norm(*args, **kwargs)
+    @staticmethod
+    def symbolic(g, self: torch.Tensor, gamma: torch.Tensor, epsilon: float = 1e-6):
+        return g.op("npu::NPURmsNorm", self, gamma, epsilon_i=epsilon, outputs=2)
+    
+class NPURmsNormBackwardOP(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch_npu._C._VariableFunctionsClass.npu_rms_norm_backward(*args, **kwargs)
+    @staticmethod
+    def symbolic(g, dy: torch.Tensor, self: torch.Tensor, rstd: torch.Tensor, gamma: torch.Tensor):
+        return g.op("npu::NPURmsNormBackward", dy, self, rstd, gamma, outputs=2)
 
 class NPUDeformableConv2dOP(torch.autograd.Function):
 
@@ -641,6 +656,11 @@ def wrapper_npu_roi_align(self, rois, spatial_scale, pooled_height, pooled_width
 def wrapper_npu_iou(bboxes, gtboxes, mode=0):
     return NPUIouOP.apply(bboxes, gtboxes, mode)
 
+def wrapper_npu_rms_norm(self, gamma, epsilon=1e-6):
+    return NPURmsNormOP.apply(self, gamma, epsilon)
+
+def wrapper_npu_rms_norm_backward(dy, self, rstd, gamma):
+    return NPURmsNormBackwardOP.apply(dy, self, rstd, gamma)
 
 def wrapper_npu_batch_nms(self, scores, score_threshold, iou_threshold,
                           max_size_per_class, max_total_size,
