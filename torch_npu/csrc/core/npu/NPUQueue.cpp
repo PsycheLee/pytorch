@@ -169,6 +169,11 @@ NPUStatus Repository::MakeSureQueueEmpty() {
     return FAILED;
   }
 
+  if (GetStatus() != RUN && GetStatus() != INIT) {
+    ASCEND_LOGW("ask queue thread already exited, cann't call MakeSureQueueEmpty(). !!");
+    return SUCCESS;
+  }
+
   // While waiting for ACL thread to launch tasks,
   // the current thread should not hold GIL.
   // When the operator compilation is triggered in the ACL thread,
@@ -244,10 +249,37 @@ bool Repository::ReadQueue() {
       manager().Release(datas, read_idx.idx, releaseQueue);
       read_idx.idx = (read_idx.idx + 1) & (kQueueCapacity - 1);
     }
-    ReleaseResource();
-    throw std::runtime_error("ASCEND kernel errors might be asynchronously reported at some other API call, "\
-                             "so the stacktrace below is not the root cause of the problem.\n" \
-                             "For getting the stacktrace of OP in PyTorch, consider passing ASCEND_LAUNCH_BLOCKING=1.");
+    NPU_LOGE("Run ACL cmd error, need exit.");
+    SetStatus(NEED_EXIT);
+
+    ssize_t s;
+    uint64_t u = 1;
+    __sync_synchronize();
+    while (need_empty) {
+      s = eventfd_write(efd_empty, u);
+      if (s != 0) {
+        if (errno == EINTR) {
+          continue;
+        }
+        ASCEND_LOGE("notify make_sure failed. s=%zd, errno=%s.", s, strerror(errno));
+        return false;
+      }
+      break;
+    }
+
+    __sync_synchronize();
+    while (!IsWriteWorking()) {
+      s = eventfd_write(efd_write, u);
+      if (s != 0) {
+        if (errno == EINTR) {
+          continue;
+        }
+        ASCEND_LOGE("notify producer failed. s=%zd, errno=%s.", s, strerror(errno));
+        return false;
+      }
+      break;
+    }
+    return false; 
   }
 
   manager().Release(datas, read_idx.idx, releaseQueue);
@@ -265,7 +297,9 @@ void Repository::Enqueue(void* cur_paras) {
   }
   if (GetStatus() != RUN && GetStatus() != INIT) {
     ASCEND_LOGE("Task queue thread is exit, cann't call Enqueue(). !!");
-    return;
+    throw std::runtime_error("ASCEND kernel errors might be asynchronously reported at some other API call, "\
+                             "so the stacktrace below is not the root cause of the problem.\n" \
+                             "For getting the stacktrace of OP in PyTorch, consider passing ASCEND_LAUNCH_BLOCKING=1.");
   }
   bool ret = false;
   ssize_t s;
