@@ -206,7 +206,6 @@ public_npu_functions = {
     "copy_memory_", "empty_with_format"
 }
 
-
 for name in dir(torch_npu._C._VariableFunctions):
     if name.startswith('__'):
         continue
@@ -296,3 +295,4 @@ def _npu_shutdown():
 
 # register npu shutdown hook on exit
 atexit.register(_npu_shutdown)
+
