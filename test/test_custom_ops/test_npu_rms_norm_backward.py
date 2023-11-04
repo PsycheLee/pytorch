@@ -12,14 +12,13 @@ class TestNPURmsNormBackward(TestCase):
         epsilon = 1e-6
         std = np.sqrt(variance + epsilon)
         rstd = 1/ std
-        rstd = np.expand_dims(rstd, axis = [-1])
-        gamma = np.expand_dims(gamma, axis=[0])
         np.broadcast(rstd, grad_y)
         np.broadcast(gamma, grad_y)
         dgamma = np.sum(grad_y * x * rstd, 0, keepdims=True)
         dxp1 = grad_y * gamma * rstd
         dxp2 = x * np.sum(rstd*rstd*rstd*grad_y*gamma*x, 1, keepdims=True)/128
         dx = dxp1 - dxp2
+        dgamma = np.reshape(dgamma, (128))
         return dx, dgamma
 
     def custom_op_exec(self, npu_input0, npu_input1, npu_grad_y):
@@ -33,7 +32,7 @@ class TestNPURmsNormBackward(TestCase):
         out = out.to(torch.float32).float().cpu()
         dx = dx.float().cpu()
         dw = dw.float().cpu()
-        return dx, dw
+        return dx.numpy(), dw.numpy()
 
     def test_npu_rms_norm_backward(self, device="npu"):
         if device is None:
