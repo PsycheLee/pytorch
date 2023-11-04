@@ -15,17 +15,16 @@ class TestNPURmsNorm(TestCase):
         rstd = 1/ std
         result_mid = x * rstd
         result = result_mid * gamma
+        rstd = np.reshape(rstd, (1024))
         return result, rstd
 
     def custom_op_exec(self, x, gamma):
         y, rstd = torch_npu.npu_rms_norm(x, gamma)
-        return y.cpu().detach(), rstd.cpu().detach()
+        return y.cpu().numpy(), rstd.cpu().numpy()
 
     def test_rms_norm(self, device="npu"):
         if device is None:
             device = get_npu_device()
-        item_x = [np.float32, 0, [1024, 12288]]
-        item_gamma = [np.float32, 0, [12288]]
         cpu_input0 = np.random.uniform(0, 100, [1024, 12288]).astype(np.float32)
         cpu_input1 = np.random.uniform(0, 100, [12288]).astype(np.float32)
         npu_input0 = torch.from_numpy(cpu_input0).to(device)
