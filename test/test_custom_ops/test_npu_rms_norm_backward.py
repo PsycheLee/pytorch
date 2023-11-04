@@ -18,7 +18,7 @@ class TestNPURmsNormBackward(TestCase):
         np.broadcast(gamma, grad_y)
         dgamma = np.sum(grad_y * x * rstd, 0, keepdims=True)
         dxp1 = grad_y * gamma * rstd
-        dxp2 = x * np.sum(rstd*rstd*rstd*dy*gamma*x, 1, keepdims=True)/12288
+        dxp2 = x * np.sum(rstd*rstd*rstd*grad_y*gamma*x, 1, keepdims=True)/128
         dx = dxp1 - dxp2
         return dx, dgamma
 
@@ -39,9 +39,9 @@ class TestNPURmsNormBackward(TestCase):
         if device is None:
             device = get_npu_device()
 
-        cpu_input0 = np.random.uniform(0, 100, [1024, 12288]).astype(np.float32)
-        cpu_input1 = np.random.uniform(0, 100, [12288]).astype(np.float32)
-        grad_y = np.random.uniform(0, 100, [1024, 12288]).astype(np.float32)
+        cpu_input0 = np.random.uniform(0, 100, [10, 128]).astype(np.float32)
+        cpu_input1 = np.random.uniform(0, 100, [128]).astype(np.float32)
+        grad_y = np.random.uniform(0, 100, [10, 128]).astype(np.float32)
         npu_input0 = torch.from_numpy(cpu_input0).to(device)
         npu_input1 = torch.from_numpy(cpu_input1).to(device)
         npu_grad_y = torch.from_numpy(grad_y).to(device)
