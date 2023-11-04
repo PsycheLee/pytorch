@@ -173,14 +173,6 @@ class NPURmsNormOP(torch.autograd.Function):
     @staticmethod
     def symbolic(g, self: torch.Tensor, gamma: torch.Tensor, epsilon: float = 1e-6):
         return g.op("npu::NPURmsNorm", self, gamma, epsilon_i=epsilon, outputs=2)
-    
-class NPURmsNormBackwardOP(torch.autograd.Function):
-    @staticmethod
-    def forward(ctx, *args, **kwargs):
-        return torch_npu._C._VariableFunctionsClass.npu_rms_norm_backward(*args, **kwargs)
-    @staticmethod
-    def symbolic(g, dy: torch.Tensor, self: torch.Tensor, rstd: torch.Tensor, gamma: torch.Tensor):
-        return g.op("npu::NPURmsNormBackward", dy, self, rstd, gamma, outputs=2)
 
 class NPUDeformableConv2dOP(torch.autograd.Function):
 
@@ -659,9 +651,6 @@ def wrapper_npu_iou(bboxes, gtboxes, mode=0):
 def wrapper_npu_rms_norm(self, gamma, epsilon=1e-6):
     return NPURmsNormOP.apply(self, gamma, epsilon)
 
-def wrapper_npu_rms_norm_backward(dy, self, rstd, gamma):
-    return NPURmsNormBackwardOP.apply(dy, self, rstd, gamma)
-
 def wrapper_npu_batch_nms(self, scores, score_threshold, iou_threshold,
                           max_size_per_class, max_total_size,
                           change_coordinate_frame=False, transpose_box=False):
@@ -786,7 +775,6 @@ def wrapper_npu_rotated_iou(self, query_boxes, trans=False, mode=0, is_cross=Tru
                             v_threshold=0.0, e_threshold=0.0):
     return NPURotatedIouOP.apply(self, query_boxes, trans, mode, is_cross, v_threshold,
                                  e_threshold)
-
 
 def wrapper_npu_rotated_overlaps(self, query_boxes, trans=False):
     return NPURotatedOverlapsOP.apply(self, query_boxes, trans)
@@ -919,5 +907,6 @@ def add_onnx_ops():
     torch_npu.npu_scaled_masked_softmax = wrapper_npu_scaled_masked_softmax
     torch_npu.npu_mish = wrapper_npu_mish
     torch_npu.npu_rotary_mul = wrapper_npu_rotary_mul
+    torch_npu.npu_rmsnorm = wrapper_npu_rms_norm
     torch_npu.npu_prompt_flash_attention = wrapper_npu_prompt_flash_attention
     torch_npu.npu_incre_flash_attention = wrapper_npu_incre_flash_attention

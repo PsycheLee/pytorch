@@ -1140,6 +1140,24 @@ class TestOnnxOps(TestCase):
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
                                             onnx_model_name)))
 
+    def test_wrapper_npu_rms_norm(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super(Model, self).__init__()
+
+            def forward(self, x, gamma):
+                return torch_npu.npu_rms_norm(x, gamma)
+        def export_onnx(onnx_model_name):
+            x = torch.rand(10, 128).npu().float()
+            gamma = torch.rand(128).npu().float()
+            model = Model().to("npu")
+            model(x, gamma)
+            self.onnx_export(model, x, gamma, onnx_model_name, ["input1", "input2"], ["output1", "output2"])
+            onnx_model_name = "model_npu_rmsnorm.onnx"
+            export_onnx(onnx_model_name)
+            assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
+                                                onnx_model_name)))
+
     def test_wrapper_npu_scaled_masked_softmax(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -1162,6 +1180,7 @@ class TestOnnxOps(TestCase):
         export_onnx(onnx_model_name)
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
                                             onnx_model_name)))
+
 
     def test_wrapper_npu_mish(self):
         class Model(torch.nn.Module):
