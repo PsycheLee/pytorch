@@ -18,7 +18,7 @@ class TestNPURmsNorm(TestCase):
         return result, rstd
 
     def custom_op_exec(self, x, gamma):
-        y, rstd = torch_npu.rms_norm(x, gamma)
+        y, rstd = torch_npu.npu_rms_norm(x, gamma)
         return y.cpu().detach(), rstd.cpu().detach()
 
     def test_rms_norm(self, device="npu"):
