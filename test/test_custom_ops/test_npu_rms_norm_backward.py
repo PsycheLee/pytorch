@@ -19,7 +19,7 @@ class TestNPURmsNormBackward(TestCase):
         return dx, dgamma
 
     def custom_op_exec(self, dy, x, rstd, gamma):
-        dx, dgamma = torch_npu.rms_norm_backward(dy, x, rstd, gamma)
+        dx, dgamma = torch_npu.npu_rms_norm_backward(dy, x, rstd, gamma)
         return dx.cpu().numpy(), dgamma.cpu().numpy()
 
     def test_npu_rms_norm_backward(self, device="npu"):
