@@ -15,7 +15,6 @@ class TestNPURmsNorm(TestCase):
         rstd = 1/ std
         result_mid = x * rstd
         result = result_mid * gamma
-        rstd = np.reshape(rstd, (1024))
         return result, rstd
 
     def custom_op_exec(self, x, gamma):
