@@ -178,7 +178,7 @@ class TestMgr():
         self.test_files['ut_files'] = exist_ut_file
 
     def load_core_ut(self):
-        self.test_files['ut_files'] += [str(i) for i in (BASE_DIR / 'test/test_npu').rglob('test_*.py')]
+        self.test_files['ut_files'] += [str(i) for i in (BASE_DIR / 'test/npu').rglob('test_*.py')]
 
     def get_test_files(self):
         return self.test_files
