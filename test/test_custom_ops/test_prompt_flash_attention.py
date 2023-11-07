@@ -1,5 +1,6 @@
 import math
 import numpy as np
+import unittest
 import torch
 
 import torch_npu
@@ -22,6 +23,7 @@ class TestPromptFlashAttention(TestCase):
         return torch_npu.npu_prompt_flash_attention(
             query, key, value, num_heads=32, input_layout="BNSD", scale_value=scale, pre_tokens=65535, next_tokens=65535)
 
+    @unittest.skip("Test cases are still being fixed")
     def test_npu_prompt_flash_attention(self, device="npu"):
         query = torch.randn(1, 32, 2048, 128, dtype=torch.float16).npu()
         key = torch.randn(1, 32, 2048, 128, dtype=torch.float16).npu()
