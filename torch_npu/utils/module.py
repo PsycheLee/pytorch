@@ -28,6 +28,7 @@ from torch.nn.modules.batchnorm import _NormBase, _LazyNormBase
 from torch.nn.modules.module import Module
 from torch.nn.parallel._functions import _streams
 from torch.nn.utils.rnn import PackedSequence
+from torch.nn.parallel import DistributedDataParallel
 from torch._C._nn import _parse_to as torch_parse_to
 
 import torch_npu
@@ -207,6 +208,26 @@ def ddp_forward(self, *inputs, **kwargs):
             self.require_forward_param_sync = False
 
     return output
+
+
+def ddp_init(
+    self,
+    module,
+    device_ids=None,
+    output_device=None,
+    dim=0,
+    broadcast_buffers=True,
+    process_group=None,
+    bucket_cap_mb=25,
+    find_unused_parameters=False,
+    check_reduction=False,
+    gradient_as_bucket_view=False,
+    static_graph=False,
+):
+    super(DistributedDataParallel, self).__init__(module, device_ids, output_device,
+            dim, broadcast_buffers, process_group, bucket_cap_mb, find_unused_parameters,
+            check_reduction, gradient_as_bucket_view, static_graph)
+    torch.npu.synchronize()
 
 
 def lstm_forward(self, input1, hx=None):
@@ -693,6 +714,7 @@ def apply_module_patch():
     torch.nn.parallel.DistributedDataParallel._register_builtin_comm_hook = ddp_register_builtin_comm_hook
     torch.nn.parallel.DistributedDataParallel._set_static_graph = ddp_set_static_graph
     torch.nn.parallel.DistributedDataParallel.forward = ddp_forward
+    torch.nn.parallel.DistributedDataParallel.__init__ = ddp_init
     torch.nn.modules.rnn.LSTM.forward = lstm_forward
     torch.nn.modules.rnn.GRU.forward = gru_forward
     torch.nn.utils.rnn.pad_packed_sequence = pad_packed_sequence
