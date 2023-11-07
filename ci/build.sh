@@ -8,6 +8,7 @@ PY_VERSION='3.8'                     # Default supported python version is 3.8
 DEFAULT_SCRIPT_ARGS_NUM=1            # Default supported input parameters
 export DISABLE_RPC_FRAMEWORK=FALSE
 
+
 # Parse arguments inside script
 function parse_script_args() {
     local args_num=0
