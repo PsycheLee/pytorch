@@ -22,6 +22,7 @@ import torch_npu
 
 DEFAULT_PROTOCOL = 2
 RE_MAP_CPU = False
+ASYNC_SAVE = False
 
 
 def _npu_tag(obj):
@@ -84,6 +85,12 @@ def save(obj, f, pickle_module=pickle, pickle_protocol=DEFAULT_PROTOCOL, _use_ne
     the same host will override each other.
     """
     se.save(obj, f, pickle_module, pickle_protocol, True)
+
+def save_async(obj, f, pickle_module=pickle, pickle_protocol=DEFAULT_PROTOCOL, _use_new_zipfile_serialization=True):
+    global ASYNC_SAVE
+    ASYNC_SAVE = True
+    se.save(obj, f, pickle_module, pickle_protocol, True)
+    ASYNC_SAVE = False
 
 
 def load(f, map_location=None, pickle_module=pickle, **pickle_load_args):
