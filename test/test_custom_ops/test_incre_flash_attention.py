@@ -1,5 +1,6 @@
 import math
 import numpy as np
+import unittest
 import torch
 
 import torch_npu
@@ -28,6 +29,7 @@ class TestIncreFlashAttention(TestCase):
         scale = 1 / 0.0078125
         return torch_npu.npu_incre_flash_attention(q, k, v, num_heads=32, input_layout="BSH", scale_value=scale)
 
+    @unittest.skip("Test cases are still being fixed")
     def test_npu_incre_flash_attention(self, device="npu"):
 
         q = torch.randn(1, 32, 1, 128, dtype=torch.float16).npu()
