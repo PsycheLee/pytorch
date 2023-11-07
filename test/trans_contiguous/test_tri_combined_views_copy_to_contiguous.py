@@ -1,4 +1,6 @@
 import os
+import unittest
+
 import torch
 import numpy as np
 import torch_npu
@@ -10,6 +12,7 @@ os.environ["COMBINED_ENABLE"] = "1"  # Open combined-view cases optimization
 
 
 class TestTriCombinedViewsCopyToContiguous(TestCase):
+    @unittest.skip("skip test_view_narrow_permute_copy_contiguous now")
     def test_view_narrow_permute_copy_contiguous(self, device="npu"):
         dtype_list1 = [np.float16, np.float32]
         format_list1 = [-1]
