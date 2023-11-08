@@ -247,6 +247,7 @@ namespace at_npu
 
     void printErrorLog(ExecuteParas* cur_paras)
     {
+      std::cout << "[ERROR] Exec Op " << cur_paras->opType << "fail." << std::endl;
       ASCEND_LOGE("---OpName---%s", cur_paras->opType);
       for (int i = 0; i < cur_paras->paras.input_num; i++) {
         const aclTensorDesc *tensorDesc = cur_paras->paras.input_desc[i];
