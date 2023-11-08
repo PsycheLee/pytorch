@@ -15,6 +15,7 @@
 
 import struct
 from enum import Enum
+from decimal import Decimal
 
 from ..profiler_config import ProfilerConfig
 from ..prof_common_func.constant import Constant
@@ -49,10 +50,12 @@ class OpMarkBean:
         return int(self._constant_data[OpMarkEnum.THREAD_ID.value])
 
     @property
-    def time_us(self) -> float:
-        opmark_ns = ProfilerConfig().get_timestamp_from_syscnt(self._constant_data[OpMarkEnum.TIME_NS.value])
-        time_us = int(opmark_ns) / Constant.NS_TO_US
-        return ProfilerConfig().get_local_time(time_us)
+    def time_us(self) -> Decimal:
+        time_ns = self._constant_data[OpMarkEnum.TIME_NS.value]
+        time_ns_dcm = Decimal(str(time_ns))
+        opmark_ns_dcm = ProfilerConfig().get_timestamp_from_syscnt(time_ns_dcm)
+        time_us_dcm = opmark_ns_dcm / Constant.NS_TO_US
+        return ProfilerConfig().get_local_time(time_us_dcm)
 
     @property
     def corr_id(self) -> int:
@@ -93,17 +96,17 @@ class OpMarkBean:
         return self.is_dequeue_start or self.is_dequeue_end
 
     @property
-    def ts(self) -> float:
+    def ts(self) -> Decimal:
         return self._ts
 
     @property
-    def dur(self) -> float:
+    def dur(self) -> Decimal:
         return self._dur
 
     @ts.setter
-    def ts(self, ts: float):
+    def ts(self, ts: Decimal):
         self._ts = ts
 
     @dur.setter
-    def dur(self, dur: float):
+    def dur(self, dur: Decimal):
         self._dur = dur
