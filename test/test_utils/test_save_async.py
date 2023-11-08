@@ -97,7 +97,6 @@ class TestAsyncSave(TestCase):
             torch_npu.utils.save_async(checkpoint, save_path, model=model)
 
 
-
 if __name__ == '__main__':
     torch.npu.set_device(0)
     run_tests()
