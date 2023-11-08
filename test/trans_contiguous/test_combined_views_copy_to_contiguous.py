@@ -1,6 +1,4 @@
 import os
-import unittest
-
 import numpy as np
 import torch
 import torch_npu
@@ -95,7 +93,6 @@ class CombinedViewsCopyToContiguous(TestCase):
             cpu_out2 = cpu_input[:, 1:10:3].permute(1, 3, 0, 2).contiguous()
             self.assertRtolEqual(npu_out2.to("cpu").numpy(), cpu_out2.numpy())
     
-    @unittest.skip("skip test_narrow_select_copy_contiguous now")
     def test_narrow_select_copy_contiguous(self):
         dtype_list4 = [np.float16, np.float32]
         format_list4 = [0, 3, 29]
@@ -138,7 +135,6 @@ class CombinedViewsCopyToContiguous(TestCase):
             self.assertRtolEqual(npu_out3.to("cpu").numpy(), cpu_out3.numpy())
             self.assertRtolEqual(npu_out4.to("cpu").numpy(), cpu_out4.numpy())
     
-    @unittest.skip("skip test_narrow_strideslice_copy_contiguous now")
     def test_narrow_strideslice_copy_contiguous(self):
         dtype_list5 = [np.float32]
         format_list5 = [-1]
@@ -188,7 +184,6 @@ class CombinedViewsCopyToContiguous(TestCase):
             self.assertRtolEqual(npu_out4.to("cpu").numpy(), cpu_out4.numpy())
             self.assertRtolEqual(npu_out5.to("cpu").numpy(), cpu_out5.numpy())
     
-    @unittest.skip("skip test_strideslice_select_contiguous now")
     def test_strideslice_select_contiguous(self):
         dtype_list6 = [np.float16]
         format_list6 = [-1]

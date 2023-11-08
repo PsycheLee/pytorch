@@ -1,5 +1,4 @@
 import os
-import unittest
 import torch
 import numpy as np
 import torch_npu
@@ -42,7 +41,6 @@ class CombinedSqueezeXCopyToContiguous(TestCase):
             cpu_out2 = cpu_input.permute(1, 0, 3, 2).squeeze(0).contiguous()
             self.assertRtolEqual(npu_out2.to("cpu").numpy(), cpu_out2.numpy())
     
-    @unittest.skip("skip test_squeeze_narrow_copy_contiguous now")
     def test_squeeze_narrow_copy_contiguous(self, device="npu"):
         dtype_list2 = [np.float16, np.float32]
         format_list2 = [-1]
