@@ -1,5 +1,6 @@
 import struct
 from enum import Enum
+from decimal import Decimal
 
 from ..profiler_config import ProfilerConfig
 from ..prof_common_func.constant import Constant
@@ -31,10 +32,12 @@ class MemoryUseBean:
         return int(self._constant_data[MemoryEnum.PTR.value])
 
     @property
-    def time_us(self) -> float:
-        memory_ns = ProfilerConfig().get_timestamp_from_syscnt(self._constant_data[MemoryEnum.TIME_NS.value])
-        time_us = int(memory_ns) / Constant.NS_TO_US
-        return ProfilerConfig().get_local_time(time_us)
+    def time_us(self) -> Decimal:
+        time_ns = self._constant_data[MemoryEnum.TIME_NS.value]
+        time_ns_dcm = Decimal(str(time_ns))
+        memory_ns_dcm = ProfilerConfig().get_timestamp_from_syscnt(time_ns_dcm)
+        time_us_dcm = memory_ns_dcm / Constant.NS_TO_US
+        return ProfilerConfig().get_local_time(time_us_dcm)
 
     @property
     def alloc_size(self) -> int:
@@ -76,4 +79,4 @@ class MemoryUseBean:
 
     @property
     def row(self) -> list:
-        return [Constant.PTA, self.time_us, self.total_allocated, self.total_reserved, self.device_tag]
+        return [Constant.PTA, str(self.time_us) + "\t", self.total_allocated, self.total_reserved, self.device_tag]
