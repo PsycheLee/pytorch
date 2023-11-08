@@ -598,13 +598,16 @@ class NPUPromptFlashAttentionOP(torch.autograd.Function):
     @staticmethod
     def symbolic(g, query: torch.Tensor, key: torch.Tensor, value: torch.Tensor,
                  padding_mask: Optional[Tensor], atten_mask: Optional[Tensor],
-                 actual_seq_lengths: Optional[Tensor], num_heads: int = 1,
+                 actual_seq_lengths: Optional[Tensor],
+                 num_heads: int = 1,
                  scale_value: float = 1.0, pre_tokens: int = 2147473647, next_tokens: int = 0,
-                 input_layout: str = "BSH", num_key_value_heads: int = 0):
-        return g.op("npu::NPUPromptFlashAttention", self, query, key, value,
-                    padding_mask, atten_mask, actual_seq_lengths,
-                    num_heads, scale_value, pre_tokens, next_tokens,
-                    input_layout, num_key_value_heads)
+                 input_layout: str = "BSH", num_key_value_heads: int = 0, 
+                  actual_seq_lengths_kv: Optional[Tensor], sparse_mode: int = 0):
+        return   g.op("npu::NPUPromptFlashAttention", self, query, key, value,
+                 padding_mask, atten_mask, actual_seq_lengths, actual_seq_lengths_kv,
+                 None, None, None, None, None,
+                 num_heads, scale_value, pre_tokens, next_tokens,
+                 input_layout, num_key_value_heads, sparse_mode)
 
 
 class NPUIncreFlashAttentionOP(torch.autograd.Function):
@@ -843,9 +846,12 @@ def wrapper_npu_rotary_mul(x, r1, r2):
 
 
 def wrapper_npu_prompt_flash_attention(self, query, key, value, padding_mask, atten_mask, actual_seq_lengths,
-                                       num_heads, scale_value, pre_tokens, next_tokens, input_layout, num_key_value_heads):
-    return NPUPromptFlashAttentionOP.apply(self, query, key, value, padding_mask, atten_mask, actual_seq_lengths,
-                                           num_heads, scale_value, pre_tokens, next_tokens, input_layout, num_key_value_heads)
+                                       num_heads, scale_value, pre_tokens, next_tokens, 
+                                       input_layout, num_key_value_heads, actual_seq_lengths_kv, sparse_mode):
+    return NPUPromptFlashAttentionOP.apply(self, query, key, value, padding_mask, atten_mask,
+                                           actual_seq_lengths, actual_seq_lengths_kv,
+                                           num_heads, scale_value, pre_tokens, next_tokens,
+                                           input_layout, num_key_value_heads, actual_seq_lengths_kv, sparse_mode)
 
 
 def wrapper_npu_incre_flash_attention(self, query, key, value, padding_mask, atten_mask, actual_seq_lengths,
