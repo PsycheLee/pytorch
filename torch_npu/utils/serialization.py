@@ -169,7 +169,19 @@ def save_data_thread(save_args,
 
     obj, f, pickle_module, pickle_protocol, _use_new_zipfile_serialization, _disable_byteorder_record = save_args
     with torch.npu.stream(second_stream):
-        data_value, storage_value = _save(obj, pickle_module, pickle_protocol)
+        data_value, serialized_storages = _save(obj, pickle_module, pickle_protocol)
+        storage_value = []
+        for key in sorted(serialized_storages.keys()):
+            name = f'data/{key}'
+            storage = serialized_storages.get(key)
+            # given that we copy things around anyway, we might use storage.cpu()
+            # this means to that to get tensors serialized, you need to implement
+            # .cpu() on the underlying Storage
+            if storage.device.type != 'cpu':
+                storage = storage.cpu()
+            # Now that it is on the CPU we can directly copy it into the zip file
+            num_bytes = storage.nbytes()
+            storage_value.append((name, storage.data_ptr(), num_bytes))
     
     with _open_zipfile_writer(f) as opened_zipfile:
         opened_zipfile.write_record('data.pkl', data_value, len(data_value))
@@ -231,21 +243,8 @@ def _save(obj, pickle_module, pickle_protocol):
     data_buf = io.BytesIO()
     pickler = pickle_module.Pickler(data_buf, protocol=pickle_protocol)
     pickler.persistent_id = persistent_id
+    if isinstance(obj, torch.nn.Module):
+        obj._backward_hooks.clear()
     pickler.dump(obj)
     data_value = data_buf.getvalue()
-    storage_value = []
-
-    # Write each tensor to a file named tensor/the_tensor_key in the zip archive
-    for key in sorted(serialized_storages.keys()):
-        name = f'data/{key}'
-        storage = serialized_storages.get(key)
-        # given that we copy things around anyway, we might use storage.cpu()
-        # this means to that to get tensors serialized, you need to implement
-        # .cpu() on the underlying Storage
-        if storage.device.type != 'cpu':
-            storage = storage.cpu()
-        # Now that it is on the CPU we can directly copy it into the zip file
-        num_bytes = storage.nbytes()
-        storage_value.append((name, storage.data_ptr(), num_bytes))
-    
-    return data_value, storage_value
+    return data_value, serialized_storages
