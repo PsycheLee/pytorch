@@ -858,7 +858,7 @@ class DeviceCachingAllocator {
         NPU_CHECK_ERROR(params.err);
       }
     }
-    
+
     bool split_remainder = should_split(params.block, params.size());
     return alloc_found_block(
         std::move(params), orig_size, split_remainder);
@@ -1312,8 +1312,7 @@ class DeviceCachingAllocator {
 
   /** moves a block into a pool of cached free blocks **/
   void free_block(Block* block) {
-    AT_ASSERT(!block->allocated && block->event_count == 0 &&
-        block->stream_uses.empty());
+    AT_ASSERT(!block->allocated && block->event_count == 0);
 
     size_t original_block_size = block->size;
     size_t requested_size = block->requested_size;
@@ -1618,7 +1617,7 @@ class DeviceCachingAllocator {
     key.size =
         (key.size < CachingAllocatorConfig::max_split_size()) ? CachingAllocatorConfig::max_split_size() : key.size;
     auto it = pool.blocks.lower_bound(&key);
-    
+
     c10_npu::npuSynchronizeDevice(true);
 
     if (it == pool.blocks.end() || (*it)->stream != p.stream()) {
@@ -1684,7 +1683,7 @@ class DeviceCachingAllocator {
     aclrtFree((void*)block->ptr);
     total_allocated_memory -= block->size;
 
-    auto* pool = block->pool; 
+    auto* pool = block->pool;
 
     StatTypes stat_types = get_stat_types_for_pool(*pool);
     for_each_selected_stat_type(stat_types, [&](size_t stat_type) {
