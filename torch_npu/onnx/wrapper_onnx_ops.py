@@ -169,6 +169,15 @@ class NPUMultiHeadAttentionOP(torch.autograd.Function):
                     outputs=8)
 
 
+class NPURmsNormOP(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch_npu._C._VariableFunctionsClass.npu_rms_norm(*args, **kwargs)
+    @staticmethod
+    def symbolic(g, self: torch.Tensor, gamma: torch.Tensor, epsilon: float = 1e-6):
+        return g.op("npu::NPURmsNorm", self, gamma, epsilon_i=epsilon, outputs=2)
+
+
 class NPUDiouOP(torch.autograd.Function):
 
     @staticmethod
@@ -739,6 +748,10 @@ def wrapper_npu_grid_assign_positive(self, overlaps, box_responsible_flags, max_
                                          num_gts, pos_iou_thr, min_pos_iou, gt_max_assign_all)
 
 
+def wrapper_npu_rms_norm(self, gamma, epsilon=1e-6):
+    return NPURmsNormOP.apply(self, gamma, epsilon)
+
+
 def wrapper_npu_ifmr(data, data_min, data_max, cumsum, min_percentile, max_percentile,
                      search_start, search_end, search_step, with_offset):
     return NPUIfmrOP.apply(data, data_min, data_max, cumsum, min_percentile, max_percentile,
@@ -915,4 +928,5 @@ def add_onnx_ops():
     torch_npu.npu_scaled_masked_softmax = wrapper_npu_scaled_masked_softmax
     torch_npu.npu_mish = wrapper_npu_mish
     torch_npu.npu_rotary_mul = wrapper_npu_rotary_mul
+    torch_npu.npu_rmsnorm = wrapper_npu_rms_norm
     torch_npu.npu_flash_attention = wrapper_npu_flash_attention
