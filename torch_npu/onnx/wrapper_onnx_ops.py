@@ -167,6 +167,15 @@ class NPUGiouOP(torch.autograd.Function):
         return g.op("npu::NPUGiou", self, gtboxes, trans_i=trans, is_cross_i=is_cross, mode_i=mode)
 
 
+class NPURmsNormOP(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch_npu._C._VariableFunctionsClass.npu_rms_norm(*args, **kwargs)
+    @staticmethod
+    def symbolic(g, self: torch.Tensor, gamma: torch.Tensor, epsilon: float = 1e-6):
+        return g.op("npu::NPURmsNorm", self, gamma, epsilon_i=epsilon, outputs=2)
+
+
 class NPUDeformableConv2dOP(torch.autograd.Function):
 
     @staticmethod
@@ -734,6 +743,10 @@ def wrapper_npu_sign_bits_unpack(inputs, size, dtype):
 
 def wrapper_npu_ptiou(bboxes, gtboxes, mode=0):
     return NPUPtiouOP.apply(bboxes, gtboxes, mode)
+
+
+def wrapper_npu_rms_norm(self, gamma, epsilon=1e-6):
+    return NPURmsNormOP.apply(self, gamma, epsilon)
 
 
 def wrapper_npu_normalize_batch(self, seq_len, normalize_type=0):
