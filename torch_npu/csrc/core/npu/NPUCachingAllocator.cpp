@@ -577,7 +577,9 @@ class DeviceCachingAllocator {
     c10::reportMemoryUsageToProfiler(
         block->ptr,
         block->size,
-        stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        c10_npu::option::OptionsManager::IsReportActiveMemoryStat()
+            ? stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current
+            : stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         c10::Device(at_npu::key::NativeDeviceType, block->device)
     );
@@ -615,14 +617,15 @@ class DeviceCachingAllocator {
         orig_block_size,
         stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
-
-    c10::reportMemoryUsageToProfiler(
-        orig_block_ptr,
-        -orig_block_size,
-        stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        c10::Device(at_npu::key::NativeDeviceType, block->device)
-    );
+    if (!c10_npu::option::OptionsManager::IsReportActiveMemoryStat()) {
+      c10::reportMemoryUsageToProfiler(
+          orig_block_ptr,
+          -orig_block_size,
+          stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+          stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+          c10::Device(at_npu::key::NativeDeviceType, block->device)
+      );
+    }
   }
 
   void* getBaseAllocation(Block* block, size_t* outSize) {
@@ -855,6 +858,16 @@ class DeviceCachingAllocator {
       update_stat(stats.active[stat_type], -1);
       update_stat(stats.active_bytes[stat_type], -original_block_size);
     });
+
+    if (c10_npu::option::OptionsManager::IsReportActiveMemoryStat()) {
+      c10::reportMemoryUsageToProfiler(
+          block->ptr,
+          -original_block_size,
+          stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+          stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+          c10::Device(at_npu::key::NativeDeviceType, block->device)
+	    );
+    }
   }
 
   /** combine previously split blocks. returns the size of the subsumed block, or 0 on failure. **/

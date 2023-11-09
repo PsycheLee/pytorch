@@ -40,6 +40,14 @@ bool OptionsManager::IsMultiStreamMemoryReuse() {
   return hcclRealTimeMemoryReuse;
 }
 
+bool OptionsManager::IsReportActiveMemoryStat() {
+  const static bool reportActiveMemoryStat = []() -> bool {
+    int32_t enable = OptionsManager::GetBoolTypeOption("REPORT_STREAM_MEMORY_REUSE", 0);
+    return enable != 0;
+  }();
+  return reportActiveMemoryStat;
+}
+
 bool OptionsManager::CheckInfNanModeEnable() {
   const static bool checkInfNanModeEnable = []() -> bool {
     int32_t enable = OptionsManager::GetBoolTypeOption("INF_NAN_MODE_ENABLE", 1);

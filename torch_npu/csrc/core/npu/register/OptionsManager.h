@@ -27,6 +27,7 @@ class OptionsManager {
 public:
   static bool IsResumeModeEnable();
   static bool IsMultiStreamMemoryReuse();
+  static bool IsReportActiveMemoryStat();
   static bool CheckInfNanModeEnable();
   static bool CheckBlockingEnable();
   static bool CheckQueueEnable();
