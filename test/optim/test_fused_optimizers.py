@@ -123,7 +123,6 @@ class TestFusedOptim(TestCase):
                         if p.grad is not None:
                             self.assertRtolEqual(p, p_clone, prec=1e-3)
     
-    @unittest.skip("skip test_step_3rd_optims now")
     def test_step_3rd_optims(self):
         optim_cases = self._create_optimizer_cases(all_cases=True)
         num_iters = 10
@@ -137,7 +136,7 @@ class TestFusedOptim(TestCase):
                     fused_opt.step()
             for i, p in enumerate(params):
                 if p.grad is not None:
-                    self.assertRtolEqual(p.sum().item(), self.third_optim_baseline[fused_opt_obj].get(i))
+                    self.assertRtolEqual(p.sum().item(), self.third_optim_baseline[fused_opt_obj][i])
 
     def test_unscale(self):
         model = self._create_simple_model()
