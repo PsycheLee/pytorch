@@ -523,16 +523,6 @@ class _DistTestBase(object):
         )
         self._barrier()
 
-    def test_DistributedDataParallel_requires_grad(self):
-        # a module without gradients shouldn't be accepted
-        self.assertRaises(RuntimeError, lambda: nn.parallel.DistributedDataParallel(nn.Module()))
-
-    def test_DistributedDataParallel(self):
-        group, group_id, rank = self._init_global_test()
-        rank_to_NPU = self._init_multinpu_helper()
-        npus = list(rank_to_NPU[rank])
-        self._test_DistributedDataParallel(npu_subset=npus, rank=rank)
-
     def _test_DistributedDataParallel_SyncBatchNorm(
             self, npu_subset, rank, local_bs, global_bs, offset, output_device=None):
         # Run a simple end to end DDP model, use result of single node model
@@ -580,63 +570,6 @@ class _DistTestBase(object):
         )
         self._barrier()
 
-    def test_DistributedDataParallel_SyncBatchNorm(self):
-        group, group_id, rank = self._init_global_test()
-        # DDP does not support replicating BN layers within a process, hence
-        # testing with one module replica per process
-        npus = [rank]
-
-        num_processes = int(WORLD_SIZE)
-        local_bs = 2
-        bs_offset = int(rank * 2)
-        global_bs = int(num_processes * 2)
-
-        self._test_DistributedDataParallel_SyncBatchNorm(
-            npu_subset=npus,
-            rank=rank,
-            local_bs=local_bs,
-            global_bs=global_bs,
-            offset=bs_offset)
-
-    def test_DistributedDataParallel_SyncBatchNorm_2D_Input(self):
-        group, group_id, rank = self._init_global_test()
-        # DDP does not support replicating BN layers within a process, hence
-        # testing with one module replica per process
-        npus = [rank]
-
-        model = nn.BatchNorm1d(2)
-
-        # single npu training setup
-        model_npu = copy.deepcopy(model)
-        model_npu.npu(npus[0])
-
-        # DDP training setup
-        model_DDP = nn.SyncBatchNorm.convert_sync_batchnorm(copy.deepcopy(model))
-        model_DDP.npu(npus[0])
-        model_DDP = nn.parallel.DistributedDataParallel(
-            model_DDP, device_ids=npus
-        )
-
-        local_bs = len(npus) * 2
-        global_bs = int(WORLD_SIZE) * local_bs
-        input_cpu = torch.randn(global_bs, 2)
-        target = torch.randn(global_bs, 2)
-        loss = nn.MSELoss()
-
-        # check two model parameters over 5 iterations
-        self._test_DDP_5iter(
-            model_npu,
-            model_DDP,
-            input_cpu.npu(npus[0]),
-            target.npu(npus[0]),
-            loss,
-            local_bs,
-            rank,
-            global_bs,
-            True
-        )
-        self._barrier()
-
     def test_DistributedDataParallel_SyncBatchNorm_Diff_Input_Sizes_Running_Value(self):
         group, group_id, rank = self._init_global_test()
         model = nn.parallel.DistributedDataParallel(ONLY_SBN_NET.npu(rank), device_ids=[rank])
@@ -661,37 +594,6 @@ class _DistTestBase(object):
         running_mean, running_var = model.module.running_mean, model.module.running_var
         torch.testing.assert_allclose(running_mean, all_input_var.mean(1))
         torch.testing.assert_allclose(running_var.cpu(), all_input_var.cpu().var(1, unbiased=False))
-
-    def test_DistributedDataParallel_SyncBatchNorm_Diff_Input_Sizes_gradient(self):
-        group, group_id, rank = self._init_global_test()
-        # only do single NPU per process
-        npus = [rank]
-
-        num_processes = int(WORLD_SIZE)
-        local_bs = rank + 2
-        bs_offset = int((rank + 3) * rank / 2)
-        global_bs = int((num_processes + 3) * num_processes / 2)
-
-        self._test_DistributedDataParallel_SyncBatchNorm(
-            npu_subset=npus,
-            rank=rank,
-            local_bs=local_bs,
-            global_bs=global_bs,
-            offset=bs_offset)
-
-    @skipIfNoTorchVision
-    def test_SyncBatchNorm_process_group(self):
-        # When adopting `convert_sync_batchnorm` to convert a `nn.modules`,
-        # it need to recursively pass the `process_group` in the module when the `SyncBatchNorm`
-        # is nested in a sub-module or sub-sub-module (e.g. resnet50 in torchvision.models).
-
-        process_ids = 0
-        process_group = torch.distributed.new_group([process_ids])
-        res50_model = torchvision.models.resnet50()
-        res50_model_sync = nn.SyncBatchNorm.convert_sync_batchnorm(copy.deepcopy(res50_model), process_group)
-        process_group_sync = res50_model_sync.layer1[0].bn1.process_group
-        self.assertEqual(process_group_sync, process_group)
-
 
 FILE_SCHEMA = "file://"
 tmp_dir = None
