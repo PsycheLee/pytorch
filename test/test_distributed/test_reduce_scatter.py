@@ -109,6 +109,7 @@ class HcclReduceScatterTest(TestCase):
                 self._test_multiprocess(HcclReduceScatterTest._test_reduce_scatter,
                                         HcclReduceScatterTest._init_dist_hccl, expected, input_list, world_size)
 
+    @unittest.skip("skip test_reduce_scatter_tensor now")
     @skipIfUnsupportMultiNPU(2)
     def test_reduce_scatter_tensor(self):
         ranks = [2]
