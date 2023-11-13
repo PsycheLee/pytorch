@@ -1,4 +1,5 @@
 from math import ceil
+from decimal import Decimal
 
 from .node_info_bean import NodeInfoBean
 from ..prof_common_func.constant import Constant
@@ -10,10 +11,10 @@ class TorchOpNode:
         self._parent_node = parent_node
         self._all_node_num = all_node_num
         self._child_list = []
-        self._device_dur_list = [0, 0, 0, 0]
+        self._device_dur_list = [Decimal(0) for _ in range(4)]
         self._kernel_list = []
-        self._min_start = float('inf')
-        self._max_end = -float('inf')
+        self._min_start = Decimal('inf')
+        self._max_end = -Decimal('inf')
 
     @property
     def event(self):
@@ -36,35 +37,35 @@ class TorchOpNode:
         return self._kernel_list
 
     @property
-    def start_time(self) -> float:
+    def start_time(self) -> Decimal:
         return self._event.ts
 
     @property
-    def end_time(self) -> float:
+    def end_time(self) -> Decimal:
         return self._event.ts + self._event.dur
 
     @property
-    def host_self_dur(self):
+    def host_self_dur(self) -> Decimal:
         return self._event.dur - sum([node.event.dur for node in self._child_list])
 
     @property
-    def host_total_dur(self):
+    def host_total_dur(self) -> Decimal:
         return self._event.dur
 
     @property
-    def device_self_dur(self):
+    def device_self_dur(self) -> Decimal:
         return self._device_dur_list[0]
 
     @property
-    def device_self_dur_with_ai_core(self):
+    def device_self_dur_with_ai_core(self) -> Decimal:
         return self._device_dur_list[1]
 
     @property
-    def device_total_dur(self):
+    def device_total_dur(self) -> Decimal:
         return self._device_dur_list[2]
 
     @property
-    def device_total_dur_with_ai_core(self):
+    def device_total_dur_with_ai_core(self) -> Decimal:
         return self._device_dur_list[3]
 
     @property
@@ -89,7 +90,7 @@ class TorchOpNode:
     def add_child_node(self, child_node):
         self._child_list.append(child_node)
 
-    def match_child_node(self, ts_time: float) -> any:
+    def match_child_node(self, ts_time: Decimal) -> any:
         if not self._child_list:
             return None
         right = len(self._child_list) - 1
