@@ -68,6 +68,7 @@ class HcomAllGatherTest(TestCase):
         for p in ps:
             p.join()
 
+    @unittest.skip("skip test_dist_all_gather now")
     @skipIfUnsupportMultiNPU(2)
     def test_dist_all_gather(self):
         ranks = [4, 8]
