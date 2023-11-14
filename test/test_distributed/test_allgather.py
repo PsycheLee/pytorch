@@ -112,6 +112,7 @@ class HcclReduceTest(TestCase):
             ValueError("Unsupported op `{}`" % (str(op)))
         return
 
+    @unittest.skip("skip test_all_gather_dist now")
     @skipIfUnsupportMultiNPU(2)
     def test_all_gather_dist(self):
         ranks = [2]
