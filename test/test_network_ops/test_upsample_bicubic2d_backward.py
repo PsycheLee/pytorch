@@ -43,6 +43,7 @@ class TestUpsampleBicubic2dBackward(TestCase):
 
     @graph_mode
     def test_upsample_bicubic2d_common_shape_format(self):
+        a = 1
         shape_format = [
             [[np.float32, -1, (1, 1, 1, 1)], (1, 1), True, 0, 0, 0, 255],
             [[np.float32, -1, (2, 65535, 2, 2)], (2, 2), True, 0, 0, 0, 255],
