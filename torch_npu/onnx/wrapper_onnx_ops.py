@@ -624,6 +624,64 @@ class NPUIncreFlashAttentionOP(torch.autograd.Function):
                     num_heads, scale_value, input_layout, num_key_value_heads)
 
 
+class NPUAllGatherBaseMmOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_all_gather_base_mm(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g,
+                 self: torch.Tensor,
+                 x2: torch.Tensor,
+                 hcom: str,
+                 world_size: int,
+                 bias: torch.Tensor = None,
+                 gather_index: int = 0,
+                 gather_output: bool = True,
+                 comm_turn: int = 0):
+        if bias is None:
+            bias = g.op("Constant", value_t=torch.tensor([]).to(torch.float))
+        return g.op("npu::NPUAllGatherBaseMm",
+                    self,
+                    x2,
+                    hcom,
+                    world_size,
+                    bias,
+                    gather_index,
+                    gather_output,
+                    comm_turn,
+                    outputs=2)
+
+
+class NPUMmReduceScatterBaseOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_mm_reduce_scatter_base(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g,
+                 self: torch.Tensor,
+                 x2: torch.Tensor,
+                 hcom: str,
+                 world_size: int,
+                 reduce_op: str = 'sum',
+                 bias: torch.Tensor = None,
+                 comm_turn: int = 0):
+        if bias is None:
+            bias = g.op("Constant", value_t=torch.tensor([]).to(torch.float))
+        return g.op("npu::MmReduceScatterBase",
+                    self,
+                    x2,
+                    hcom,
+                    world_size,
+                    reduce_op,
+                    bias,
+                    comm_turn,
+                    outputs=1)
+
+
 def wrapper_npu_one_hot(self, num_classes=-1, depth=1, on_value=1, off_value=0):
     return NPUOneHotOP.apply(self, num_classes, depth, on_value, off_value)
 
@@ -854,6 +912,14 @@ def wrapper_npu_incre_flash_attention(self, query, key, value, padding_mask, att
                                           num_heads, scale_value, input_layout, num_key_value_heads)
 
 
+def wrapper_npu_all_gather_base_mm(self, x2, hcom, world_size, bias=None, gather_index=0, gather_output=True, comm_turn=0):
+    return NPUAllGatherBaseMmOP.apply(self, x2, hcom, world_size, bias, gather_index, gather_output, comm_turn)
+
+
+def wrapper_npu_mm_reduce_scatter_base(self, x2, hcom, world_size, reduce_op='sum', bias=None, comm_turn=0):
+    return NPUIncreFlashAttentionOP.apply(self, x2, hcom, world_size, reduce_op, bias, comm_turn)
+
+
 def add_onnx_ops():
     torch_npu.npu_one_hot = wrapper_npu_one_hot
     torch_npu.npu_slice = wrapper_npu_slice
@@ -901,3 +967,5 @@ def add_onnx_ops():
     torch_npu.npu_rotary_mul = wrapper_npu_rotary_mul
     torch_npu.npu_prompt_flash_attention = wrapper_npu_prompt_flash_attention
     torch_npu.npu_incre_flash_attention = wrapper_npu_incre_flash_attention
+    torch_npu.npu_all_gather_base_mm = wrapper_npu_all_gather_base_mm
+    torch_npu.npu_mm_reduce_scatter_base = wrapper_npu_mm_reduce_scatter_base
