@@ -99,6 +99,11 @@ struct NPUEvent {
   }
 
   void block(const NPUStream& stream) {
+      if (flags_ == ACL_EVENT_TIME_LINE) {
+          TORCH_NPU_WARN_ONCE("torch.npu.Event unsupport wait() when enable_timing = True.");
+          return;
+      }
+
     if (is_created_) {
       NPUGuard guard(stream.device_index());
       NPU_CHECK_ERROR(c10_npu::queue::LaunchWaitEventTask(event_, stream));
