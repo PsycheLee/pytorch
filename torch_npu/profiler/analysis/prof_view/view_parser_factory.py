@@ -45,6 +45,7 @@ class ViewParserFactory:
             FileManager.make_dir_safety(output_path)
         for parser in ViewParserConfig.CONFIG_DICT.get(analysis_type):
             parser(profiler_path).generate_view(output_path, **kwargs)
+        GlobalVar.torch_op_tree_node = []
         cls.simplify_data(profiler_path)
         end_time = datetime.datetime.now()
         print(
