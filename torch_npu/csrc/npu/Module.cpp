@@ -36,6 +36,7 @@
 struct NPUDeviceProp {
   std::string name;
   size_t totalGlobalMem = 0;
+  size_t freeMem = 0;
 };
 NPUDeviceProp prop;
 void RegisterNPUDeviceProperties(PyObject* module) {
@@ -64,6 +65,7 @@ NPUDeviceProp* GetDeviceProperties(int64_t deviceid) {
   }
   NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
   prop.totalGlobalMem = device_total;
+  prop.freeMem = device_free
   return &prop;
 }
 
