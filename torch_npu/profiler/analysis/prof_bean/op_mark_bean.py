@@ -21,8 +21,8 @@ from ..prof_common_func.constant import Constant
 
 
 class OpMarkEnum(Enum):
-    TIME_NS = 0
-    CATEGORY = 1
+    START_TIME_NS = 0
+    END_TIME_NS = 1
     CORRELATION_ID = 2
     THREAD_ID = 3
     PROCESS_ID = 4
@@ -32,13 +32,13 @@ class OpMarkBean:
     TLV_TYPE_DICT = {
         Constant.NAME: 2
     }
-    CONSTANT_STRUCT = "<q4Q"
+    CONSTANT_STRUCT = "<2q3Q"
 
     def __init__(self, data: dict):
         self._origin_data = data
         self._constant_data = struct.unpack(self.CONSTANT_STRUCT, data.get(Constant.CONSTANT_BYTES))
         self._ts = None
-        self._dur = None
+        self._name = None
 
     @property
     def pid(self) -> int:
@@ -49,61 +49,41 @@ class OpMarkBean:
         return int(self._constant_data[OpMarkEnum.THREAD_ID.value])
 
     @property
-    def time_us(self) -> float:
-        opmark_ns = ProfilerConfig().get_timestamp_from_syscnt(self._constant_data[OpMarkEnum.TIME_NS.value])
+    def start_time_us(self) -> float:
+        opmark_ns = ProfilerConfig().get_timestamp_from_syscnt(self._constant_data[OpMarkEnum.START_TIME_NS.value])
         time_us = int(opmark_ns) / Constant.NS_TO_US
         return ProfilerConfig().get_local_time(time_us)
+
+    @property
+    def end_time_us(self) -> float:
+        opmark_ns = ProfilerConfig().get_timestamp_from_syscnt(self._constant_data[OpMarkEnum.END_TIME_NS.value])
+        time_us = int(opmark_ns) / Constant.NS_TO_US
+        return ProfilerConfig().get_local_time(time_us)
+
+    @property
+    def dur(self) -> float:
+        return self.end_time_us - self.start_time_us
 
     @property
     def corr_id(self) -> int:
         return int(self._constant_data[OpMarkEnum.CORRELATION_ID.value])
 
     @property
-    def origin_name(self) -> str:
-        return self._origin_data.get(self.TLV_TYPE_DICT.get(Constant.NAME), "")
-
-    @property
     def name(self) -> str:
-        if self.is_dequeue_start or self.is_dequeue_end:
-            return "Dequeue@" + str(self._origin_data[self.TLV_TYPE_DICT.get(Constant.NAME)])
-        return "Enqueue"
+        return self._name if self._name else self._origin_data.get(self.TLV_TYPE_DICT.get(Constant.NAME), "")
 
     @property
     def args(self) -> dict:
         return {"correlation_id": self.corr_id}
 
     @property
-    def is_enqueue_start(self) -> bool:
-        return int(self._constant_data[OpMarkEnum.CATEGORY.value]) == 0
-
-    @property
-    def is_enqueue_end(self) -> bool:
-        return int(self._constant_data[OpMarkEnum.CATEGORY.value]) == 1
-
-    @property
-    def is_dequeue_start(self) -> bool:
-        return int(self._constant_data[OpMarkEnum.CATEGORY.value]) == 2
-
-    @property
-    def is_dequeue_end(self) -> bool:
-        return int(self._constant_data[OpMarkEnum.CATEGORY.value]) == 3
-
-    @property
-    def is_dequeue(self) -> bool:
-        return self.is_dequeue_start or self.is_dequeue_end
-
-    @property
     def ts(self) -> float:
         return self._ts
-
-    @property
-    def dur(self) -> float:
-        return self._dur
 
     @ts.setter
     def ts(self, ts: float):
         self._ts = ts
 
-    @dur.setter
-    def dur(self, dur: float):
-        self._dur = dur
+    @name.setter
+    def name(self, name: str):
+        self._name = name

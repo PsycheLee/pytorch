@@ -7,6 +7,7 @@
 
 namespace torch_npu {
 namespace profiler {
+using torch_npu::toolkit::profiler::Utils;
 std::map<std::string, aclprofAicoreMetrics> ProfilerMgr::npu_metrics_map_ = {
     {"ACL_AICORE_PIPE_UTILIZATION", ACL_AICORE_PIPE_UTILIZATION},
     {"ACL_AICORE_ARITHMETIC_UTILIZATION", ACL_AICORE_ARITHMETIC_UTILIZATION},
@@ -120,7 +121,55 @@ void ProfilerMgr::Finalize() {
   if (npu_trace_.load() == true) {
     at_npu::native::AclProfilingFinalize();
   }
+  do {
+    std::lock_guard<std::mutex> guard(en_mutex_);
+    enqueue_.clear();
+  } while(false);
+  do {
+    std::lock_guard<std::mutex> guard(de_mutex_);
+    dequeue_.clear();
+  } while(false);
   npu_trace_.store(false);
+}
+
+void ProfilerMgr::reportEnqueData(const std::string &msg, uint64_t correlation_id) {
+  std::lock_guard<std::mutex> guard(en_mutex_);
+  if (enqueue_.empty() || enqueue_.back()->correlation_id != correlation_id) {
+    enqueue_.emplace_back(std::make_unique<torch_npu::toolkit::profiler::OpMarkData>(
+      0,
+      "torch.op_enqueue",
+      static_cast<int64_t>(Utils::GetClockTime()),
+      0,
+      correlation_id,
+      Utils::GetTid(),
+      Utils::GetPid(),
+      msg
+    ));
+  } else {
+    enqueue_.back()->end_time_ns = static_cast<int64_t>(Utils::GetClockTime());
+    Upload(std::move(enqueue_.back()));
+    enqueue_.pop_back();
+  }
+}
+
+void ProfilerMgr::reportDequeData(const std::string &msg, uint64_t correlation_id) {
+  std::lock_guard<std::mutex> guard(de_mutex_);
+  if (dequeue_.empty() || dequeue_.back()->correlation_id != correlation_id) {
+    dequeue_.emplace_back(std::make_unique<torch_npu::toolkit::profiler::OpMarkData>(
+      0,
+      "torch.op_dequeue",
+      static_cast<int64_t>(Utils::GetClockTime()),
+      0,
+      correlation_id,
+      Utils::GetTid(),
+      Utils::GetPid(),
+      msg
+    ));
+  } else {
+    dequeue_.back()->end_time_ns = static_cast<int64_t>(Utils::GetClockTime());
+    Upload(std::move(dequeue_.back()));
+    dequeue_.pop_back();
+  }
 }
 
 void ProfilerMgr::Upload(std::unique_ptr<torch_npu::toolkit::profiler::BaseReportData> data) {

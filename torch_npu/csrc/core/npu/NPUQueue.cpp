@@ -233,9 +233,9 @@ bool Repository::ReadQueue() {
   }
 
   __sync_synchronize();
-  at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(2, datas, read_idx.idx);
+  at_npu::native::NpuUtils::ProfReportDequeueDataToNpuProfiler(datas, read_idx.idx);
   auto ret = manager().Call(datas, read_idx.idx);
-  at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(3, datas, read_idx.idx);
+  at_npu::native::NpuUtils::ProfReportDequeueDataToNpuProfiler(datas, read_idx.idx);
 
   if (ret != 0) {
     ASCEND_LOGE("---Thread---%llu: device = %d, write_idx = %u, read_idx = %u, status = %d, ret = %d",

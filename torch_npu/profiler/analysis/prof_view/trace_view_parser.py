@@ -110,12 +110,16 @@ class TraceViewParser(BaseViewParser):
 
         for enqueue_data in enqueue_data_list:
             tid_dict[enqueue_data.tid] = False
+            enqueue_data.name = "Enqueue"
+            enqueue_data.ts = enqueue_data.start_time_us
             fwk_x_event_list[index] = TraceEventManager.create_x_event(enqueue_data, "enqueue")
             index += 1
             fwk_x_event_list[index] = TraceEventManager.create_task_queue_flow(Constant.FLOW_START_PH, enqueue_data)
             index += 1
         for dequeue_data in dequeue_data_list:
             tid_dict[dequeue_data.tid] = True
+            dequeue_data.name = "Dequeue@" + dequeue_data.name
+            dequeue_data.ts = dequeue_data.start_time_us
             fwk_x_event_list[index] = TraceEventManager.create_x_event(dequeue_data, "dequeue")
             index += 1
             fwk_x_event_list[index] = TraceEventManager.create_task_queue_flow(Constant.FLOW_END_PH, dequeue_data)

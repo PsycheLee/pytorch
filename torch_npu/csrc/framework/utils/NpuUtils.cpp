@@ -289,55 +289,55 @@ void NpuUtils::ProfReportMarkData(const std::string &msg) {
   }
 }
 
-void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, const std::string &data, uint64_t correlation_id) {
+void NpuUtils::ProfReportEnqueueDataToNpuProfiler(const std::string &data, uint64_t correlation_id) {
   if (data.empty()) {
     return;
   }
   if (get_global_enable_profiling().load(std::memory_order_relaxed)) {
-    uint32_t e2e_category = (category == 0 || category == 1) ? 0 : 1;
+    constexpr uint32_t e2e_category = 0;
     torch_npu::profiler::MarkQueueStamp(e2e_category, data);
+    return;
   }
   if (torch_npu::profiler::profDataReportEnable()) {
-    torch_npu::profiler::reportMarkDataToNpuProfiler(category, data, correlation_id);
+    torch_npu::profiler::reportEnqueueDataToNpuProfiler(data, correlation_id);
   }
 }
 
-void NpuUtils::DqueueCompileExcute(c10_npu::queue::QueueParas * para, uint32_t category) {
+void NpuUtils::DqueueCompileExcute(c10_npu::queue::QueueParas * para) {
   auto param_val = static_cast<at_npu::native::ExecuteParas *>(para->paramVal);
-  torch_npu::profiler::reportMarkDataToNpuProfiler(category, std::string(param_val->opType), para->correlation_id);
+  torch_npu::profiler::reportDequeueDataToNpuProfiler(std::string(param_val->opType), para->correlation_id);
 }
-void NpuUtils::DqueueEvent(c10_npu::queue::QueueParas * para, uint32_t category) {
+void NpuUtils::DqueueEvent(c10_npu::queue::QueueParas * para) {
   auto param_val = static_cast<c10_npu::queue::EventParas *>(para->paramVal);
-  torch_npu::profiler::reportMarkDataToNpuProfiler(category, c10_npu::queue::EventParas::EVENT_PARAS_MAP[param_val->eventAllocatorType], para->correlation_id);
+  torch_npu::profiler::reportDequeueDataToNpuProfiler(c10_npu::queue::EventParas::EVENT_PARAS_MAP[param_val->eventAllocatorType], para->correlation_id);
 }
-void NpuUtils::DqueueAnyncMemcpy(c10_npu::queue::QueueParas * para, uint32_t category) {
+void NpuUtils::DqueueAnyncMemcpy(c10_npu::queue::QueueParas * para) {
   auto param_val = static_cast<c10_npu::queue::CopyParas *>(para->paramVal);
-  torch_npu::profiler::reportMarkDataToNpuProfiler(category, c10_npu::queue::CopyParas::COPY_PARAS_MAP[param_val->kind], para->correlation_id);
+  torch_npu::profiler::reportDequeueDataToNpuProfiler(c10_npu::queue::CopyParas::COPY_PARAS_MAP[param_val->kind], para->correlation_id);
 }
 
-void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, size_t offset) {
-  std::map<int64_t, DqueueCall> DEQUEUE_CALL_FUNC_MAP{
-    {c10_npu::queue::COMPILE_AND_EXECUTE, &DqueueCompileExcute},
-    {c10_npu::queue::ASYNC_MEMCPY, &DqueueAnyncMemcpy},
-    {c10_npu::queue::RECORD_EVENT, &DqueueEvent},
-    {c10_npu::queue::WAIT_EVENT, &DqueueEvent},
-    {c10_npu::queue::LAZY_DESTROY_EVENT, &DqueueEvent},
-    {c10_npu::queue::RESET_EVENT, &DqueueEvent},
-  };
+void NpuUtils::ProfReportDequeueDataToNpuProfiler(void *data, size_t offset) {
   if (!data) {
     return;
   }
   if (get_global_enable_profiling().load(std::memory_order_relaxed)) {
-    uint32_t e2e_category = (category == 2 || category == 3) ? 1 : 0;
+    constexpr uint32_t e2e_category = 1;
     torch_npu::profiler::MarkQueueStamp(e2e_category, data, offset);
+    return;
   }
   if (torch_npu::profiler::profDataReportEnable()) {
+    static const std::map<int64_t, DqueueCall> DEQUEUE_CALL_FUNC_MAP{
+     {c10_npu::queue::COMPILE_AND_EXECUTE, &DqueueCompileExcute},
+     {c10_npu::queue::ASYNC_MEMCPY, &DqueueAnyncMemcpy},
+     {c10_npu::queue::RECORD_EVENT, &DqueueEvent},
+     {c10_npu::queue::WAIT_EVENT, &DqueueEvent},
+     {c10_npu::queue::LAZY_DESTROY_EVENT, &DqueueEvent},
+     {c10_npu::queue::RESET_EVENT, &DqueueEvent},
+    };
     void *cur_addr = (uint8_t *)data + (sizeof(c10_npu::queue::QueueParas) + at_npu::native::MAX_PARAS_BYTE_SIZE) * offset;
     auto cur_param = static_cast<c10_npu::queue::QueueParas *>(cur_addr);
-    for (auto [key, value] : DEQUEUE_CALL_FUNC_MAP) {
-      if (key == cur_param->paramType) {
-        value(cur_param, category);
-      }
+    if (DEQUEUE_CALL_FUNC_MAP.count(cur_param->paramType)) {
+      DEQUEUE_CALL_FUNC_MAP.at(cur_param->paramType)(cur_param);
     }
   }
 }

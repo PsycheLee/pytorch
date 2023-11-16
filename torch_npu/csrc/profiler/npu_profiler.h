@@ -71,7 +71,9 @@ void finalizeNpuProfiler();
 
 void reportData(std::unique_ptr<torch_npu::toolkit::profiler::BaseReportData> data);
 
-void reportMarkDataToNpuProfiler(uint32_t category, const std::string &msg, uint64_t correlation_id);
+void reportEnqueueDataToNpuProfiler(const std::string &msg, uint64_t correlation_id);
+
+void reportDequeueDataToNpuProfiler(const std::string &msg, uint64_t correlation_id);
 } // profiler
 } // torch_npu
 #endif
