@@ -5,6 +5,7 @@ import re
 import subprocess
 import shutil
 from enum import Enum
+from decimal import Decimal
 from json import JSONDecodeError
 
 from ....utils.path_manager import PathManager
@@ -190,20 +191,21 @@ class CANNFileParser:
             print_warn_msg("The parsing time is expected to exceed 30 minutes, "
                            "and you can choose to stop the process and use offline parsing.")
 
-    def get_localtime_diff(self) -> float:
-        localtime_diff = 0
+    def get_localtime_diff(self) -> Decimal:
+        localtime_diff_dcm = Decimal(0)
         if not self._cann_path:
-            return localtime_diff
+            return localtime_diff_dcm
         start_info_path = ProfilerPathManager.get_start_info_path(self._cann_path)
         if not start_info_path:
-            return localtime_diff
+            return localtime_diff_dcm
         try:
             info_json = ast.literal_eval(FileManager.file_read_all(start_info_path, "rt"))
-            localtime_diff = float(info_json.get(Constant.CANN_BEGIN_TIME, 0)) - float(
-                info_json.get(Constant.CANN_BEGIN_MONOTONIC, 0)) / Constant.NS_TO_US
+            cann_begin_time = info_json.get(Constant.CANN_BEGIN_TIME, 0)
+            cann_begin_mono = info_json.get(Constant.CANN_BEGIN_MONOTONIC, 0)
+            localtime_diff_dcm = Decimal(str(cann_begin_time)) - Decimal(str(cann_begin_mono)) / Constant.NS_TO_US
         except Exception:
             print_warn_msg("Failed to get CANN localtime diff.")
-        return localtime_diff
+        return localtime_diff_dcm
 
     def _file_dispatch(self):
         all_file_list = ProfilerPathManager.get_device_all_file_list_by_type(self._cann_path, self.SUMMARY)

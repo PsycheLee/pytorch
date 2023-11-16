@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from ..prof_common_func.constant import Constant
 
 
@@ -7,31 +9,35 @@ class GeOpMemoryBean:
 
     @property
     def row(self) -> list:
-        return [self.name, self.size, self.allocation_time, self.release_time, self.dur,
+        return [self.name, self.size, str(self.allocation_time) + "\t", str(self.release_time) + "\t", float(self.dur),
                 self.allocation_total_allocated, self.allocation_total_reserved, self.release_total_allocated,
                 self.release_total_reserved, self.device]
 
     @property
-    def name(self):
+    def name(self) -> str:
         return "cann::" + self._data.get("Name")
 
     @property
-    def size(self):
+    def size(self) -> float:
         return self._data.get("Size(KB)")
 
     @property
-    def allocation_time(self):
-        return self._data.get("Allocation Time(us)")
+    def allocation_time(self) -> Decimal:
+        alloc_time = self._data.get("Allocation Time(us)", "0")
+        alloc_time_dcm = Decimal(str(alloc_time))
+        return alloc_time_dcm
 
     @property
-    def dur(self):
-        return self._data.get("Duration(us)")
+    def dur(self) -> Decimal:
+        dur = self._data.get("Duration(us)", "0")
+        dur_dcm = Decimal(str(dur))
+        return dur_dcm
 
     @property
-    def release_time(self):
+    def release_time(self) -> Decimal:
         if self.allocation_time and self.dur:
-            return float(self.allocation_time) + float(self.dur)
-        return None
+            return self.allocation_time + self.dur
+        return Decimal("0")
 
     @property
     def allocation_total_allocated(self):

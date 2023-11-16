@@ -4,8 +4,8 @@ from .constant import Constant
 class TraceEventManager:
     @classmethod
     def create_x_event(cls, event: any, cat: str) -> dict:
-        return {"ph": "X", "name": event.name, "pid": event.pid, "tid": event.tid, "ts": event.ts,
-                "dur": event.dur, "cat": cat, "args": event.args}
+        return {"ph": "X", "name": event.name, "pid": event.pid, "tid": event.tid, "ts": str(event.ts),
+                "dur": str(event.dur), "cat": cat, "args": event.args}
 
     @classmethod
     def create_m_event(cls, pid: int, tid_dict: dict) -> list:
@@ -27,16 +27,16 @@ class TraceEventManager:
 
     @classmethod
     def create_torch_to_npu_flow(cls, start_event: any, end_event: any) -> list:
-        flow_id = end_event.ts
+        flow_id = int(end_event.ts * 1000)
         return [{"ph": "s", "bp": "e", "name": "torch_to_npu", "id": flow_id, "pid": start_event.pid,
-                 "tid": start_event.tid, "ts": start_event.ts, "cat": "async_npu"},
+                 "tid": start_event.tid, "ts": str(start_event.ts), "cat": "async_npu"},
                 {"ph": "f", "bp": "e", "name": "torch_to_npu", "id": flow_id, "pid": end_event.pid,
-                 "tid": end_event.tid, "ts": end_event.ts, "cat": "async_npu"}]
+                 "tid": end_event.tid, "ts": str(end_event.ts), "cat": "async_npu"}]
 
     @classmethod
     def create_task_queue_flow(cls, ph: str, event: any) -> dict:
         return {"ph": ph, "bp": "e", "name": "enqueue_to_dequeue", "id": event.corr_id, "pid": event.pid,
-                "tid": event.tid, "ts": event.ts, "cat": "async_task_queue"}
+                "tid": event.tid, "ts": str(event.ts), "cat": "async_task_queue"}
 
     @classmethod
     def create_fwd_flow(cls, event: any) -> list:
@@ -45,7 +45,7 @@ class TraceEventManager:
             if node.get('start') and node.get('end'):
                 flow_id = fwd_id
                 fwd_list.extend([{"ph": "s", "bp": "e", "name": "fwdbwd", "id": flow_id, "pid": node['start']['pid'],
-                    "tid": node['start']['tid'], "ts": node['start']['ts'], "cat": "fwdbwd"},
+                    "tid": node['start']['tid'], "ts": str(node['start']['ts']), "cat": "fwdbwd"},
                     {"ph": "f", "bp": "e", "name": "fwdbwd", "id": flow_id, "pid": node['end']['pid'],
-                    "tid": node['end']['tid'], "ts": node['end']['ts'], "cat": "fwdbwd"}])
+                    "tid": node['end']['tid'], "ts": str(node['end']['ts']), "cat": "fwdbwd"}])
         return fwd_list

@@ -1,3 +1,4 @@
+from decimal import Decimal
 from ..prof_common_func.csv_headers import CsvHeaders
 
 
@@ -16,8 +17,10 @@ class OpSummaryBean:
         return row
 
     @property
-    def ts(self) -> float:
-        return float(self._data.get(CsvHeaders.TASK_START_TIME, 0))
+    def ts(self) -> Decimal:
+        task_start_time = self._data.get(CsvHeaders.TASK_START_TIME, 0)
+        task_start_time_dcm = Decimal(str(task_start_time))
+        return task_start_time_dcm
 
     @property
     def all_headers(self) -> list:
