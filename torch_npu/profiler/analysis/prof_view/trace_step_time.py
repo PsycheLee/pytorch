@@ -13,6 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from decimal import Decimal
+
 from ..prof_common_func.global_var import GlobalVar
 from ..prof_view.base_view_parser import BaseViewParser
 from ..prof_common_func.file_manager import FileManager
@@ -38,8 +40,8 @@ class TraceStepTimeParser(BaseViewParser):
         if not cls.is_float_num(addtime) or not cls.is_float_num(durtime):
             print('Ts or dur format error!')
             return
-        addtime = float(addtime)
-        durtime = float(durtime)
+        addtime = Decimal(str(addtime))
+        durtime = Decimal(str(durtime))
         for step in step_list:
             if step[1] < addtime and step[2] > addtime:
                 cur_step = step[0]
@@ -89,10 +91,10 @@ class TraceStepTimeParser(BaseViewParser):
             time_start = -1
             time_end = -1
             if data.get('name') in {'Communication', 'Computing', 'Free', 'Communication(Not Overlapped)'}:
-                cls.count_time(data.get('name'), data.get('ts', 0), data.get('dur', 0), step_list, save_time)
+                cls.count_time(data.get('name'), data.get('ts', "0"), data.get('dur', 0), step_list, save_time)
                 has_analysis_data_flag = True
             elif str(data.get('name')).startswith('hcom_receive'):
-                cls.count_time('hcom_receive', data.get('ts', 0), data.get('dur', 0), step_list, save_time)
+                cls.count_time('hcom_receive', data.get('ts', "0"), data.get('dur', 0), step_list, save_time)
         if not has_analysis_data_flag:
             return
         for calc_time in save_time:
@@ -102,6 +104,6 @@ class TraceStepTimeParser(BaseViewParser):
         print_time = []
         for step in save_time:
             print_time.append(
-                [step['step'], step['compute'], step['comunNotOverlp'], step['Overlp'], step['comun'], step['free'],
-                 step['stage'], step['bubble'], step['comunNotOverlpRec']])
+                [step['step'], float(step['compute']), float(step['comunNotOverlp']), float(step['Overlp']), float(step['comun']),
+                 float(step['free']), float(step['stage']), float(step['bubble']), float(step['comunNotOverlpRec'])])
         FileManager.create_csv_file(output_path, print_time, file_name, cls.title)

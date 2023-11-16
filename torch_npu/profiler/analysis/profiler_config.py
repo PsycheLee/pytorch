@@ -1,6 +1,7 @@
 import json
 import os
 import re
+from decimal import Decimal
 from json import JSONDecodeError
 from configparser import ConfigParser
 
@@ -33,11 +34,11 @@ class ProfilerConfig:
         self._l2_cache = False
         self._data_simplification = None
         self._is_cluster = False
-        self._localtime_diff = 0
+        self._localtime_diff_dcm = Decimal(0)
         self._syscnt_enable = False
-        self._freq = 100.0
-        self._time_offset = 0.0
-        self._start_cnt = 0.0
+        self._freq_dcm = Decimal(100)
+        self._time_offset_dcm = Decimal(0)
+        self._start_cnt_dcm = Decimal(0)
 
     @property
     def data_simplification(self):
@@ -47,12 +48,12 @@ class ProfilerConfig:
         pattern = re.compile(r'^[-+]?[0-9]*\.?[0-9]+([eE][-+]?[0-9]+)?$')
         return bool(pattern.match(string))
 
-    def get_timestamp_from_syscnt(self, syscnt: int, time_fmt: int = 1000):
+    def get_timestamp_from_syscnt(self, syscnt: Decimal, time_fmt: Decimal = Decimal(1000)) -> Decimal:
         if self._syscnt_enable == False:
             return syscnt
         else:
-            timestamp = float(syscnt - self._start_cnt) / \
-                    self._freq * time_fmt + self._time_offset
+            timestamp = (syscnt - self._start_cnt_dcm) / \
+                        self._freq_dcm * time_fmt + self._time_offset_dcm
             return timestamp
 
     def load_syscnt_info(self, profiler_path: str, info_json: dict):
@@ -64,12 +65,13 @@ class ProfilerConfig:
                 jsondata = json.loads(FileManager.file_read_all(info_path, "rt"))
                 config_freq = jsondata.get("CPU")[0].get("Frequency")
                 if (self.is_number(str(config_freq))):
-                    self._freq = float(config_freq)
+                    self._freq_dcm = Decimal(str(config_freq))
             except JSONDecodeError:
                 print_warn_msg("Failed to get profiler info json from file.")
         else:
             # 驱动频率
-            self._freq = start_info.get(Constant.SysCntFreq, self._freq)
+            freq = start_info.get(Constant.SysCntFreq, self._freq_dcm)
+            self._freq_dcm = Decimal(str(freq))
         host_start_log_path = ProfilerPathManager.get_host_start_log_path(profiler_path)
         if host_start_log_path:
             start_log = ConfigParser()
@@ -77,12 +79,14 @@ class ProfilerConfig:
             config_offset = start_log.get("Host", "clock_monotonic_raw")
             config_start_cnt = start_log.get("Host", "cntvct")
             if self.is_number(str(config_offset)) and self.is_number(str(config_start_cnt)):
-                self._time_offset = float(config_offset)
-                self._start_cnt = float(config_start_cnt)
-        else: 
+                self._time_offset_dcm = Decimal(str(config_offset))
+                self._start_cnt_dcm = Decimal(str(config_start_cnt))
+        else:
             # 保存的offset 和 cnt
-            self._time_offset = start_info.get(Constant.StartMonotonic, self._time_offset)
-            self._start_cnt = start_info.get(Constant.StartCnt, self._start_cnt)
+            time_offset = start_info.get(Constant.StartMonotonic, self._time_offset_dcm)
+            start_cnt = start_info.get(Constant.StartCnt, self._start_cnt_dcm)
+            self._time_offset_dcm = Decimal(str(time_offset))
+            self._start_cnt_dcm = Decimal(str(start_cnt))
 
     @classmethod
     def _get_profiler_info_json(cls, profiler_path: str):
@@ -109,11 +113,12 @@ class ProfilerConfig:
             self._is_cluster = re.match(r"^profiler_info_\d+\.json", os.path.basename(info_file_path))
 
     def load_timediff_info(self, profiler_path: str, info_json: dict):
-        self._localtime_diff = CANNFileParser(profiler_path).get_localtime_diff()
+        self._localtime_diff_dcm = CANNFileParser(profiler_path).get_localtime_diff()
         end_info = info_json.get(Constant.END_INFO, {})
-        if not self._localtime_diff and end_info:
-            self._localtime_diff = (end_info.get(Constant.FWK_END_TIME, 0) - end_info.get(Constant.FWK_END_MONOTONIC,
-                                                                                          0)) / Constant.NS_TO_US
+        if not self._localtime_diff_dcm and end_info:
+            fwk_end_time = end_info.get(Constant.FWK_END_TIME, 0)
+            fwk_end_mono = end_info.get(Constant.FWK_END_MONOTONIC, 0)
+            self._localtime_diff_dcm = (Decimal(str(fwk_end_time)) - Decimal(str(fwk_end_mono))) / Constant.NS_TO_US
 
     def load_experimental_cfg_info(self, info_json: dict):
         experimental_config = info_json.get(Constant.CONFIG, {}).get(Constant.EXPERIMENTAL_CONFIG, {})
@@ -136,8 +141,8 @@ class ProfilerConfig:
         else:
             return False
 
-    def get_local_time(self, monotonic_time: float):
-        return monotonic_time + self._localtime_diff
+    def get_local_time(self, monotonic_time: Decimal):
+        return monotonic_time + self._localtime_diff_dcm
 
     def _get_l2_cache_bean(self):
         return [(CANNDataEnum.L2_CACHE, L2CacheBean)] if self._l2_cache else []

@@ -72,12 +72,12 @@ class MemoryViewParser(BaseViewParser):
     def _combine_record(last_record, cur_record):
         cur_record_list = cur_record.row
         if last_record:
-            pta_ge_record_list = [Constant.PTA_GE, cur_record.time_us,
+            pta_ge_record_list = [Constant.PTA_GE, str(cur_record.time_us) + "\t",
                                   cur_record.total_allocated + last_record.total_allocated,
                                   cur_record.total_reserved + last_record.total_reserved,
                                   cur_record.device_tag]
         else:
-            pta_ge_record_list = [Constant.PTA_GE, cur_record.time_us, cur_record.total_allocated,
+            pta_ge_record_list = [Constant.PTA_GE, str(cur_record.time_us) + "\t", cur_record.total_allocated,
                                   cur_record.total_reserved, cur_record.device_tag]
         return [cur_record_list, pta_ge_record_list]
 
@@ -167,16 +167,16 @@ class MemoryViewParser(BaseViewParser):
     def _combine_memory_record(self: any, allocate_record: MemoryUseBean,
                                release_record: MemoryUseBean, torch_ops: list) -> list:
         if not allocate_record:
-            return ["", release_record.alloc_size, None, release_record.time_us, None, None, None,
+            return ["", release_record.alloc_size, None, str(release_record.time_us) + "\t", None, None, None,
                     release_record.total_allocated, release_record.total_reserved, release_record.device_tag]
         torch_name = self._find_matched_torch_op_name(allocate_record.time_us, torch_ops)
         if release_record:
-            return [torch_name, allocate_record.alloc_size, allocate_record.time_us, release_record.time_us,
-                    release_record.time_us - allocate_record.time_us, allocate_record.total_allocated,
+            return [torch_name, allocate_record.alloc_size, str(allocate_record.time_us) + "\t", str(release_record.time_us) + "\t",
+                    float(release_record.time_us - allocate_record.time_us), allocate_record.total_allocated,
                     allocate_record.total_reserved, release_record.total_allocated,
                     release_record.total_reserved, allocate_record.device_tag]
         else:
-            return [torch_name, allocate_record.alloc_size, allocate_record.time_us, None, None,
+            return [torch_name, allocate_record.alloc_size, str(allocate_record.time_us) + "\t", None, None,
                     allocate_record.total_allocated, allocate_record.total_reserved, None, None,
                     allocate_record.device_tag]
 
