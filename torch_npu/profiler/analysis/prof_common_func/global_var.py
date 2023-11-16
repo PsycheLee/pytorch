@@ -13,6 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from decimal import Decimal
+
 from .tree_builder import TreeBuilder
 from ..prof_parse.fwk_cann_relation_parser import FwkCANNRelationParser
 
@@ -36,7 +38,7 @@ class GlobalVar:
     @classmethod
     def get_step_id_list(cls):
         if not cls.step_range:
-            return [{"step_id": None, "start_ts": 0, "end_ts": float('inf'), "comm_ops": {}}]
+            return [{"step_id": None, "start_ts": Decimal(0), "end_ts": Decimal('inf'), "comm_ops": {}}]
         else:
             return [{"step_id": steps[0], "start_ts": steps[1], "end_ts": steps[2], "comm_ops": {}}
                     for steps in cls.step_range]

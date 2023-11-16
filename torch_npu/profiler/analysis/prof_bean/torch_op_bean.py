@@ -15,6 +15,7 @@
 
 import struct
 from enum import Enum
+from decimal import Decimal
 
 from ..profiler_config import ProfilerConfig
 from ..prof_common_func.constant import Constant
@@ -60,16 +61,22 @@ class TorchOpBean:
         return str(self._origin_data.get(self.TLV_TYPE_DICT.get(Constant.OP_NAME), ""))
 
     @property
-    def ts(self) -> float:
-        startns = ProfilerConfig().get_timestamp_from_syscnt(self._constant_data[TorchOpEnum.START_NS.value])
-        ts = int(startns) / Constant.NS_TO_US
-        return ProfilerConfig().get_local_time(ts)
+    def ts(self) -> Decimal:
+        start_ns = self._constant_data[TorchOpEnum.START_NS.value]
+        start_ns_dcm = Decimal(str(start_ns))
+        startns_dcm = ProfilerConfig().get_timestamp_from_syscnt(start_ns_dcm)
+        ts_dcm = startns_dcm / Constant.NS_TO_US
+        return ProfilerConfig().get_local_time(ts_dcm)
 
     @property
     def dur(self) -> float:
-        startns = ProfilerConfig().get_timestamp_from_syscnt(self._constant_data[TorchOpEnum.START_NS.value])
-        endns = ProfilerConfig().get_timestamp_from_syscnt(self._constant_data[TorchOpEnum.END_NS.value])
-        return (int(endns) - int(startns)) / Constant.NS_TO_US
+        start_ns = self._constant_data[TorchOpEnum.START_NS.value]
+        end_ns = self._constant_data[TorchOpEnum.END_NS.value]
+        start_ns_dcm = Decimal(str(start_ns))
+        end_ns_dcm = Decimal(str(end_ns))
+        startns_dcm = ProfilerConfig().get_timestamp_from_syscnt(start_ns_dcm)
+        endns_dcm = ProfilerConfig().get_timestamp_from_syscnt(end_ns_dcm)
+        return (endns_dcm - startns_dcm) / Constant.NS_TO_US
 
     @property
     def args(self) -> dict:
