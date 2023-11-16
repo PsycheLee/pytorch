@@ -13,6 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from decimal import Decimal
+
 from ..prof_common_func.constant import Constant
 
 
@@ -23,15 +25,17 @@ class GeMemoryRecordBean:
 
     @property
     def row(self) -> list:
-        return [Constant.GE, self.time_us, self.total_allocated, self.total_reserved, self.device_tag]
+        return [Constant.GE, str(self.time_us) + "\t", self.total_allocated, self.total_reserved, self.device_tag]
 
     @property
     def component(self) -> str:
         return self._data.get("Component")
 
     @property
-    def time_us(self) -> float:
-        return float(self._data.get("Timestamp(us)"))
+    def time_us(self) -> Decimal:
+        time_stamp = self._data.get("Timestamp(us)", 0)
+        time_stamp_dcm = Decimal(str(time_stamp))
+        return time_stamp_dcm
 
     @property
     def total_allocated(self) -> float:

@@ -14,6 +14,7 @@
 # limitations under the License.
 
 import os
+from decimal import Decimal
 from datetime import datetime
 
 
@@ -38,7 +39,7 @@ class Constant(object):
 
     # tlv constant struct
     CONSTANT_BYTES = "constant_bytes"
-    NS_TO_US = 1000.0
+    NS_TO_US = Decimal("1000.0")
 
     # field name
     SEQUENCE_UNMBER = "Sequence number"

@@ -14,6 +14,8 @@
 # limitations under the License.
 
 from collections import defaultdict
+from decimal import Decimal
+
 from ..prof_common_func.file_manager import FileManager
 from ..prof_view.base_view_parser import BaseViewParser
 from ..prof_parse.cann_file_parser import CANNFileParser
@@ -93,8 +95,11 @@ class CommunicationParser(BaseViewParser):
             self.step_list[0]["comm_ops"] = communication_data
         for communication_op, communication_op_info in communication_data.items():
             start_time = communication_op_info.get(self.COMMUNICATION_TIME_INFO, {}).get(self.START_TIMESTAMP)
+            start_time_dcm = Decimal(str(start_time))
             for step_info in self.step_list:
-                if step_info.get("start_ts", -1) <= start_time <= step_info.get("end_ts", -1):
+                step_start_ts = step_info.get("start_ts", -1)
+                step_end_ts = step_info.get("end_ts", -1)
+                if Decimal(str(step_start_ts)) <= start_time_dcm <= Decimal(str(step_end_ts)):
                     step_info.get("comm_ops", {})[communication_op] = communication_op_info
                     break
 

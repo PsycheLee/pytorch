@@ -13,6 +13,8 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from decimal import Decimal
+
 from ..prof_common_func.constant import Constant
 
 
@@ -25,8 +27,10 @@ class EventBean:
         self._origin_data = data
 
     @property
-    def ts(self) -> float:
-        return self._origin_data.get("ts", 0)
+    def ts(self) -> Decimal:
+        ts = self._origin_data.get("ts", 0)
+        ts_decimal = Decimal(str(ts))
+        return ts_decimal
 
     @property
     def pid(self) -> str:
@@ -37,8 +41,10 @@ class EventBean:
         return self._origin_data.get("tid", 0)
 
     @property
-    def dur(self) -> float:
-        return self._origin_data.get("dur", 0)
+    def dur(self) -> Decimal:
+        dur = self._origin_data.get("dur", 0)
+        dur_decimal = Decimal(str(dur))
+        return dur_decimal
 
     @property
     def name(self) -> str:
