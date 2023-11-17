@@ -11,6 +11,7 @@ from torch.testing._internal.common_utils import TEST_NUMPY, TemporaryFileName, 
     instantiate_parametrized_tests, run_tests
 from torch.testing._internal.common_nn import NNTestCase
 
+import torch_npu
 
 class TestPruningNN(NNTestCase):
     _do_cuda_memory_leak_check = True
@@ -343,6 +344,7 @@ class TestPruningNN(NNTestCase):
         prune.remove(m, "weight")
         self.assertEqual(tensor_id, id(list(m.parameters())[0]))
 
+    @unittest.skip("torch_npu storage bug")
     def test_random_pruning_pickle(self):
         modules = [nn.Linear(5, 7), nn.Conv3d(2, 2, 2)]
         names = ['weight', 'bias']

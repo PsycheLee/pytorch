@@ -16,6 +16,8 @@ from torch.testing._internal.common_cuda import TEST_MULTIGPU
 from torch.testing._internal.common_nn import NNTestCase
 from torch.testing._internal.common_utils import gradcheck
 
+import torch_npu
+
 
 class TestNNParametrization(NNTestCase):
     _do_cuda_memory_leak_check = True
@@ -1518,7 +1520,7 @@ class TestNNParametrization(NNTestCase):
             # remove weight norm
             torch.nn.utils.parametrize.remove_parametrizations(m, "weight")
             self.assertFalse(hasattr(m, "parametrizations"))
-            self.assertEqual(m(input1), expected_output)
+             self.assertEqual(m(input1), expected_output)
 
             # test with dim=1
             m = torch.nn.utils.parametrizations.weight_norm(m, dim=1)
