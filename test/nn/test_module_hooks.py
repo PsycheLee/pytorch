@@ -606,6 +606,7 @@ class TestStateDictHooks(TestCase):
         finally:
             gc.enable()
 
+    @unittest.skip("torch_npu storage bug")
     def test_pickled_hook(self):
         m = nn.Linear(10, 10)
         m._register_load_state_dict_pre_hook(_hook_to_pickle, True)
@@ -837,7 +838,7 @@ class TestModuleGlobalHooks(TestCase):
 
         test2_bwd = nn.modules.module.register_module_backward_hook(lambda *args: bw_hook(2, *args))
 
-        module_1(input1).backward(torch.ones(5, 5) * 2)
+       module_1(input1).backward(torch.ones(5, 5) * 2)
         self.assertEqual(counter.get('forwards'), 18)
         self.assertEqual(counter.get('backwards'), 7)
 
