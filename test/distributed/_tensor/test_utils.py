@@ -1,26 +1,26 @@
 import itertools
+
 import torch
 from torch.distributed._tensor import distribute_tensor
+from torch.distributed._tensor.device_mesh import DeviceMesh
+from torch.distributed._tensor.placement_types import Replicate, Shard
 from torch.distributed._tensor._utils import (
     compute_local_shape,
     compute_local_shape_and_global_offset,
 )
-from torch.distributed._tensor.device_mesh import DeviceMesh
-from torch.distributed._tensor.placement_types import Replicate, Shard
-
-from torch.testing._internal.common_utils import run_tests
 from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
 
 import torch_npu
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
+from torch_npu.testing.testcase import run_tests
 
 
-@skipIfUnsupportMultiNPU(4)
 class UtilTest(DTensorTestBase):
     @property
     def world_size(self):
         return 8
 
+    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_compute_local_shape_2d_uneven(self):
         # mesh: 4 * 2
@@ -51,6 +51,7 @@ class UtilTest(DTensorTestBase):
         else:
             self.assertEqual(local_size3[1], 3)
 
+    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_compute_local_shape_and_global_offset_1D(self):
         one_d_placements = [[Shard(0)], [Replicate()]]
@@ -76,6 +77,7 @@ class UtilTest(DTensorTestBase):
                 global_tensor[dim0_start:dim0_end],
             )
 
+    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_compute_local_shape_and_global_offset_2D(self):
         two_d_placements_options = [Shard(0), Shard(1), Replicate()]
