@@ -28,7 +28,10 @@ from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMult
 
 
 class TestViewOps(DTensorTestBase):
-    @skipIfUnsupportMultiNPU(4)
+    @property
+    def world_size(self) -> int:
+        return torch.npu.device_count()
+
     def test_view_groups(self):
         self.assertEqual(
             view_groups([2, 3], [3, 2]),
@@ -183,7 +186,6 @@ class TestViewOps(DTensorTestBase):
         self.assertEqual(rules, expected_rule_output)
         self.call_dt_test(op, args, {}, self.device_mesh)
 
-    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_view_ops_p1(self):
         self.device_mesh = DeviceMesh(
@@ -228,7 +230,6 @@ class TestViewOps(DTensorTestBase):
             (InputDim(0), InputDim(1), InputDim(2), InputDim(3)),
         )
 
-    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_view_ops_p2(self):
         self.device_mesh = DeviceMesh(
@@ -333,7 +334,6 @@ class TestViewOps(DTensorTestBase):
             (InputDim(1), InputDim(0)),
         )
 
-    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_view_ops_p3(self):
         self.device_mesh = DeviceMesh(
@@ -379,7 +379,6 @@ class TestViewOps(DTensorTestBase):
             ),
         )
 
-    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_view_ops_p4(self):
         self.device_mesh = DeviceMesh(

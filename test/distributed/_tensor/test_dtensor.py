@@ -32,9 +32,10 @@ class DummyMLP(torch.nn.Module):
             self.net1.bias.fill_(1.5)
             self.net2.bias.fill_(1.2)
 
-
-@skipIfUnsupportMultiNPU(4)
 class DTensorTest(DTensorTestBase):
+    @property
+    def world_size(self) -> int:
+        return torch.npu.device_count()
     @with_comms
     def test_dtensor_constructor(self):
         device_mesh = DeviceMesh(self.device_type, list(range(self.world_size)))
@@ -393,11 +394,10 @@ class DTensorTest(DTensorTestBase):
         self.assertEqual(sharded_tensor, reloaded_st)
 
 
-@skipIfUnsupportMultiNPU(4)
 class DTensorMeshTest(DTensorTestBase):
     @property
-    def world_size(self):
-        return 8
+    def world_size(self) -> int:
+        return torch.npu.device_count()
 
     def sub_mesh_assert_equal(self, mesh, exp_in_mesh, exp_out_of_mesh, tensor):
         if self.rank in mesh:

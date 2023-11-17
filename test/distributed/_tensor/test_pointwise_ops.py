@@ -69,8 +69,11 @@ def deepcopy_convert_from_dtensor(val: Any) -> Any:
     return pytree.tree_map(f, [val])[0]
 
 
-@skipIfUnsupportMultiNPU(4)
 class DistElementwiseOpsTest(DTensorTestBase):
+    @property
+    def world_size(self) -> int:
+        return torch.npu.device_count()
+
     def _compare_pairwise_ops(
         self,
         *,

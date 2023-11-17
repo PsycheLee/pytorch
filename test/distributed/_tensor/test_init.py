@@ -7,7 +7,6 @@ import torch_npu
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
 
 
-@skipIfUnsupportMultiNPU(4)
 class DTensorInitOpsTest(DTensorTestBase):
     def _run_init_op(self, init_op, *args, **kwargs):
         device_mesh = DeviceMesh(self.device_type, list(range(self.world_size)))
@@ -28,7 +27,6 @@ class DTensorInitOpsTest(DTensorTestBase):
         self._run_init_op(torch.nn.init.constant_, 2.4)
 
 
-@skipIfUnsupportMultiNPU(4)
 class DTensorConstructorTest(DTensorTestBase):
     @property
     def world_size(self):

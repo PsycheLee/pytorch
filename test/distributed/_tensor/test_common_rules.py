@@ -17,7 +17,6 @@ import torch_npu
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
 
 
-@skipIfUnsupportMultiNPU(4)
 class CommonRulesTest(DTensorTestBase):
     @property
     def world_size(self) -> int:

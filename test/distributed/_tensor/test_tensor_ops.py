@@ -11,8 +11,11 @@ import torch_npu
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
 
 
-@skipIfUnsupportMultiNPU(4)
 class DistTensorOpsTest(DTensorTestBase):
+    @property
+    def world_size(self) -> int:
+        return torch.npu.device_count()
+
     @with_comms
     def test_aten_contiguous(self):
         # this op not covered by dtensor_ops

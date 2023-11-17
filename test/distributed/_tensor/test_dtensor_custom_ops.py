@@ -12,13 +12,12 @@ import torch_npu
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
 
 
-@skipIfUnsupportMultiNPU(4)
 class TestDTensorCustomOps(DTensorTestBase):
     @property
-    def world_size(self):
+    def world_size(self) -> int:
         # hard code world size to 4 as we need to test
         # at least with 2d mesh
-        return 4
+        return torch.npu.device_count()
 
     @with_comms
     def test_dtensor_npu_bmmV2(self):
