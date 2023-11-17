@@ -10,6 +10,7 @@ from json import JSONDecodeError
 from ....utils.path_manager import PathManager
 from ..prof_bean.event_bean import EventBean
 from ..prof_common_func.constant import Constant, print_warn_msg
+from ..prof_common_func.constant import print_error_msg
 from ..prof_common_func.file_manager import FileManager
 from ..prof_common_func.path_manager import ProfilerPathManager
 from ..prof_bean.step_trace_bean import StepTraceBean
@@ -26,6 +27,7 @@ class CANNDataEnum(Enum):
     AI_CPU = 7
     COMMUNICATION = 8
     MATRIX = 9
+    OP_STATISTIC = 10
 
 
 class CANNFileParser:
@@ -59,7 +61,9 @@ class CANNFileParser:
                                 r"^l2_cache_\d+_\d+_\d+_\d+\.csv"],
         CANNDataEnum.AI_CPU: [r"^aicpu_\d+_\d+\.csv", r"^aicpu_\d+_\d+_\d+\.csv", r"^aicpu_\d+_\d+_\d+_\d+\.csv"],
         CANNDataEnum.COMMUNICATION: [r"^communication\.json"],
-        CANNDataEnum.MATRIX: [r"^communication_matrix\.json"]
+        CANNDataEnum.MATRIX: [r"^communication_matrix\.json"],
+        CANNDataEnum.OP_STATISTIC: [r"^op_statistic_\d+_\d+\.csv", r"^op_statistic_\d+_\d+_\d+\.csv",
+                                  r"^op_statistic_\d+_\d+_\d+_\d+\.csv"],
     }
 
     def __init__(self, profiler_path: str):
@@ -94,15 +98,14 @@ class CANNFileParser:
             return {}
         return data
 
-    @staticmethod
-    def _get_data_simplification_cmd(data_simplification: bool):
-        switch = "on" if data_simplification else "off"
-        return f"--clear={switch}"
-
     def export_cann_profiling(self, data_simplification: bool):
         if not os.path.isdir(self._cann_path):
             return
         self._del_summary_and_timeline_data()
+        if not self.msprof_path:
+            err_msg = "Export CANN Profiling data faile! msprof command not found!"
+            print_error_msg(err_msg)
+            raise RuntimeError(err_msg)
         completed_process = subprocess.run([self.msprof_path, "--export=on", f"--output={self._cann_path}"],
                                            capture_output=True, shell=False)
         if completed_process.returncode != self.COMMAND_SUCCESS:
@@ -128,9 +131,8 @@ class CANNFileParser:
                         raise RuntimeError("Export CANN Profiling data failed, please verify that the "
                                            "ascend-toolkit is installed and set-env.sh is sourced.")
 
-        simplification_cmd = self._get_data_simplification_cmd(data_simplification)
         completed_analysis = subprocess.run(
-            [self.msprof_path, "--analyze=on", f"--output={self._cann_path}", simplification_cmd],
+            [self.msprof_path, "--analyze=on", f"--output={self._cann_path}"],
             capture_output=True, shell=False)
         if completed_analysis.returncode != self.COMMAND_SUCCESS:
             print_warn_msg("Analyze CANN Profiling data failed.")
