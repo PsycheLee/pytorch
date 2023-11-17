@@ -166,6 +166,13 @@ class NPUGiouOP(torch.autograd.Function):
                  mode: int = 0):
         return g.op("npu::NPUGiou", self, gtboxes, trans_i=trans, is_cross_i=is_cross, mode_i=mode)
 
+class NPURmsNormOP(torch.autograd.Function):
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch_npu._C._VariableFunctionsClass.npu_rms_norm(*args, **kwargs)
+    @staticmethod
+    def symbolic(g, self: torch.Tensor, gamma: torch.Tensor, epsilon: float = 1e-6):
+        return g.op("npu::NPURmsNorm", self, gamma, epsilon_i=epsilon, outputs=2)
 
 class NPUDeformableConv2dOP(torch.autograd.Function):
 
@@ -641,6 +648,8 @@ def wrapper_npu_roi_align(self, rois, spatial_scale, pooled_height, pooled_width
 def wrapper_npu_iou(bboxes, gtboxes, mode=0):
     return NPUIouOP.apply(bboxes, gtboxes, mode)
 
+def wrapper_npu_rms_norm(self, gamma, epsilon=1e-6):
+    return NPURmsNormOP.apply(self, gamma, epsilon)
 
 def wrapper_npu_batch_nms(self, scores, score_threshold, iou_threshold,
                           max_size_per_class, max_total_size,
@@ -766,7 +775,6 @@ def wrapper_npu_rotated_iou(self, query_boxes, trans=False, mode=0, is_cross=Tru
                             v_threshold=0.0, e_threshold=0.0):
     return NPURotatedIouOP.apply(self, query_boxes, trans, mode, is_cross, v_threshold,
                                  e_threshold)
-
 
 def wrapper_npu_rotated_overlaps(self, query_boxes, trans=False):
     return NPURotatedOverlapsOP.apply(self, query_boxes, trans)
@@ -899,5 +907,6 @@ def add_onnx_ops():
     torch_npu.npu_scaled_masked_softmax = wrapper_npu_scaled_masked_softmax
     torch_npu.npu_mish = wrapper_npu_mish
     torch_npu.npu_rotary_mul = wrapper_npu_rotary_mul
+    torch_npu.npu_rmsnorm = wrapper_npu_rms_norm
     torch_npu.npu_prompt_flash_attention = wrapper_npu_prompt_flash_attention
     torch_npu.npu_incre_flash_attention = wrapper_npu_incre_flash_attention
