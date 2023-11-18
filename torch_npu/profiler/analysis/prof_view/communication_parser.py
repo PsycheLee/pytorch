@@ -14,14 +14,16 @@
 # limitations under the License.
 
 from collections import defaultdict
+
+from .base_parser import BaseParser
+from ..prof_common_func.constant import Constant, print_error_msg
 from ..prof_common_func.file_manager import FileManager
-from ..prof_view.base_view_parser import BaseViewParser
 from ..prof_parse.cann_file_parser import CANNFileParser
 from ..prof_parse.cann_file_parser import CANNDataEnum
-from ..prof_common_func.global_var import GlobalVar
+from ..prof_parse.fwk_cann_relation_parser import FwkCANNRelationParser
 
 
-class CommunicationParser(BaseViewParser):
+class CommunicationParser(BaseParser):
     """
     load and split communication info by step
     """
@@ -45,9 +47,11 @@ class CommunicationParser(BaseViewParser):
     COLLECTIVE = "collective"
     TRANSPORT_TYPE = "Transport Type"
 
-    def __init__(self, profiler_path: str):
-        super().__init__(profiler_path)
-        self.step_list = GlobalVar.get_step_id_list()
+    def __init__(self, name: str, param_dict: dict):
+        super().__init__(name, param_dict)
+        self._step_node_list = []
+        self._kernel_dict = {}
+        self.step_list = []
 
     @staticmethod
     def combine_size_distribution(op_dict: dict, total_dict: dict):
@@ -62,9 +66,25 @@ class CommunicationParser(BaseViewParser):
         else:
             return round(dividend / divisor, 4)
 
-    def generate_view(self, output_path, **kwargs) -> None:
-        self.generate_communication(output_path)
-        self.generate_matrix(output_path)
+    def run(self, deps_data: dict):
+        try:
+            torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
+            if torch_op_node:
+                for level1_node in torch_op_node[0].child_node_list:
+                    if level1_node.is_profiler_step():
+                        self._step_node_list.append(level1_node)
+            if self._step_node_list:
+                self._kernel_dict = deps_data.get(Constant.RELATION_PARSER, {})
+            self.generate_view()
+        except Exception:
+            print_error_msg("Failed to generate communication.json or communication_matrix.json.")
+            return Constant.FAIL, None
+        return Constant.SUCCESS, None
+
+    def generate_view(self) -> None:
+        self._init_step_list()
+        self.generate_communication(self._output_path)
+        self.generate_matrix(self._output_path)
 
     def generate_communication(self, output_path: str):
         communication_data = CANNFileParser(self._profiler_path).get_analyze_communication_data(
@@ -212,3 +232,9 @@ class CommunicationParser(BaseViewParser):
     def compute_bandwidth_ratio(self, total_bandwidth_info_dict: dict):
         for transport_type, bandwidth_dict in total_bandwidth_info_dict.items():
             self.compute_ratio(bandwidth_dict.get(self.TRANSIT_SIZE_MB, 0), bandwidth_dict.get(self.TRANSIT_TIME_MS, 0))
+
+    def _init_step_list(self):
+        self.step_list = FwkCANNRelationParser(self._profiler_path).get_step_range(self._step_node_list,
+                                                                                   self._kernel_dict)
+        if not self.step_list:
+            self.step_list = [{"step_id": None, "start_ts": 0, "end_ts": float('inf'), "comm_ops": {}}]
