@@ -22,7 +22,7 @@
 #include "torch_npu/csrc/core/npu/THNPUCachingHostAllocator.h"
 #include "torch_npu/csrc/aten/NPUNativeOpApiFunctions.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
-#include "torch_npu/csrc/aten/ops/op_api/op_api_common.h"
+#include "third_party/op-plugin/op_plugin/utils/op_api_common.h"
 
 
 namespace at_npu {
@@ -146,7 +146,12 @@ void copy_d2h_baseformat_opapi(at::Tensor& dst, const at::Tensor& src, bool non_
   }
 }
 
+bool PrintFlag() {
+  std::cout << "Use self pytorch code @@@@@@@@" << std::endl;
+}
+
 at::Tensor& NPUNativeOpApiFunctions::copy_(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
+  static bool printFlagOnce = PrintFlag();
   DO_COMPATIBILITY(aclnnInplaceCopy, NPUNativeFunctions::copy_(self, src, non_blocking));
   if (self.numel() == 0) {
     return self;
