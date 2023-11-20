@@ -31,6 +31,8 @@ void SetSocVersion(const char* const socVersion);
 
 const SocVersion& GetSocVersion();
 
+bool IsSocVersionSupportInfNan();
+
 bool IsSupportInfNan();
 
 bool IsBF16Supported();
