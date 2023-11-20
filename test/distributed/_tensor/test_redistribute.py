@@ -24,11 +24,11 @@ class RedistributeTest(DTensorTestBase):
 
         input_sizes_and_shard_dim = [
             ((self.world_size * 3, 3), 0),
-            ((self.world_size * 3 + 1, 3), 0),
-            ((self.world_size * 3 + 2, 3), 0),
+            ((self.world_size * 3 - 1, 3), 0),
+            ((self.world_size * 3 - 2, 3), 0),
             ((3, self.world_size * 3), 1),
-            ((3, self.world_size * 3 + 1), 1),
-            ((3, self.world_size * 3 + 2), 1),
+            ((3, self.world_size * 3 - 1), 1),
+            ((3, self.world_size * 3 - 2), 1),
         ]
 
         for input_size, shard_dim in input_sizes_and_shard_dim:

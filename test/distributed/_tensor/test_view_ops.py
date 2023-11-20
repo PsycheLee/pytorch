@@ -130,7 +130,7 @@ class TestViewOps(DTensorTestBase):
 
     @property
     def world_size(self) -> int:
-        return 4
+        return torch.npu.device_count()
 
     def call_dt_test(self, op, args, kwargs, device_mesh: DeviceMesh):
         spec = ops[op]
