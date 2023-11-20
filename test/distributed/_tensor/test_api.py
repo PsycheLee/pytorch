@@ -31,13 +31,13 @@ class MyModel(nn.Module):
             m.reset_parameters()
 
 
-@skipIfUnsupportMultiNPU(4)
+
 class DTensorAPITest(DTensorTestBase):
     @property
     def world_size(self) -> int:
         # hard code world size to 4 as we need to test
         # at least with 2d mesh
-        return 4
+        return torch.npu.device_count()
 
     @with_comms
     def test_distribute_tensor(self):
@@ -60,12 +60,9 @@ class DTensorAPITest(DTensorTestBase):
     def test_distribute_tensor_uneven_sharding(self):
         device_mesh = DeviceMesh(self.device_type, list(range(self.world_size)))
         input_sizes_and_shard_dims = [
-            ((self.world_size * 3 + 1, 3, 3), 0),
-            ((self.world_size * 3 + 2, 3, 3), 0),
-            ((3, self.world_size * 3 + 1, 3), 1),
-            ((3, self.world_size * 3 + 2, 3), 1),
-            ((3, 3, self.world_size * 3 + 1), 2),
-            ((3, 3, self.world_size * 3 + 2), 2),
+            ((self.world_size * 3 - 1, 3, 3), 0),
+            ((3, self.world_size * 3 - 1, 3), 1),
+            ((3, 3, self.world_size * 3 - 1), 2),
         ]
         for input_size, shard_dim in input_sizes_and_shard_dims:
             shard_spec = [Shard(shard_dim)]

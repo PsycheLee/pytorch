@@ -13,7 +13,6 @@ if TEST_WITH_DEV_DBG_ASAN:
     raise RuntimeError("Skip dev-asan as torch + multiprocessing spawn have known issues")
 
 
-@skipIfUnsupportMultiNPU(4)
 class TestEmbeddingOp(DTensorTestBase):
     def _run_embedding_op_test(
         self,

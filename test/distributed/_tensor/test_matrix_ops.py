@@ -18,7 +18,10 @@ from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMult
 
 
 class DistMatrixOpsTest(DTensorTestBase):
-    @skipIfUnsupportMultiNPU(4)
+    @property
+    def world_size(self) -> int:
+        return torch.npu.device_count()
+
     @with_comms
     def test_addmm(self):
         device_mesh = DeviceMesh(self.device_type, list(range(self.world_size)))
@@ -39,7 +42,6 @@ class DistMatrixOpsTest(DTensorTestBase):
             local_res,
         )
 
-    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_addmm_auto_redistribute(self):
         device_mesh = DeviceMesh(self.device_type, list(range(self.world_size)))
@@ -73,7 +75,6 @@ class DistMatrixOpsTest(DTensorTestBase):
         mat2_grad = mat2.grad.redistribute(device_mesh, replica_spec)
         self.assertEqual(mat2_grad.to_local(), tensor_to_shard0.grad)
 
-    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_mm(self):
         device_mesh = DeviceMesh(self.device_type, list(range(self.world_size)))
@@ -104,7 +105,6 @@ class DistMatrixOpsTest(DTensorTestBase):
         for spec in shard_specs_comb:
             test_placement_comb([spec[0]], [spec[1]])
 
-    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_t(self):
         device_mesh = DeviceMesh(self.device_type, list(range(self.world_size)))
@@ -119,7 +119,6 @@ class DistMatrixOpsTest(DTensorTestBase):
         self.assertEqual(tranposed_mat2.size(), torch.Size([12, 8]))
         self.assertEqual(tranposed_mat2.placements, shard_spec)
 
-    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_t_partial(self):
         device_mesh = DeviceMesh(self.device_type, list(range(self.world_size)))
@@ -225,7 +224,6 @@ class DistMatrixOpsTest(DTensorTestBase):
                         batch_1.grad,
                     )
 
-    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_bmm(self):
         device_mesh = DeviceMesh(self.device_type, list(range(self.world_size)))

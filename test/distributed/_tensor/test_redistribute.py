@@ -10,8 +10,12 @@ import torch_npu
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
 
 
-@skipIfUnsupportMultiNPU(4)
+
 class RedistributeTest(DTensorTestBase):
+    @property
+    def world_size(self) -> int:
+        return torch.npu.device_count()
+
     @with_comms
     def test_shard_to_replicate_forward_backward(self):
         # 1) test shard -> replicate forward
@@ -20,11 +24,11 @@ class RedistributeTest(DTensorTestBase):
 
         input_sizes_and_shard_dim = [
             ((self.world_size * 3, 3), 0),
-            ((self.world_size * 3 + 1, 3), 0),
-            ((self.world_size * 3 + 2, 3), 0),
+            ((self.world_size * 3 - 1, 3), 0),
+            ((self.world_size * 3 - 2, 3), 0),
             ((3, self.world_size * 3), 1),
-            ((3, self.world_size * 3 + 1), 1),
-            ((3, self.world_size * 3 + 2), 1),
+            ((3, self.world_size * 3 - 1), 1),
+            ((3, self.world_size * 3 - 2), 1),
         ]
 
         for input_size, shard_dim in input_sizes_and_shard_dim:

@@ -12,7 +12,6 @@ import torch_npu
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
 
 
-@skipIfUnsupportMultiNPU(4)
 class TestEinsumDims(TestCase):
     def test_batch_dims(self):
         equation = "abc,abc->abc"
