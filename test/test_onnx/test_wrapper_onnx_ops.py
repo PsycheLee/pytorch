@@ -214,6 +214,29 @@ class TestOnnxOps(TestCase):
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
                                             onnx_model_name)))
 
+
+    def test_wrapper_npu_group_norm_silu(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super(Model, self).__init__()
+                self.weight = torch.rand((4,)).npu().half()
+                self.bias = torch.rand((4,)).npu().half()
+
+            def forward(self, input_):
+                return torch_npu.npu_group_norm_silu(input_, self.weight, self.bias,
+                                                     group=2, eps=0.00001)
+
+        def export_onnx(onnx_model_name):
+            input_ = torch.rand(5, 4, 3, 3).npu().half()
+            model = Model().to("npu")
+            model(input_)
+            self.onnx_export(model, input_, onnx_model_name, ["input_"], ["out1", "out2", "out3"])
+
+        onnx_model_name = "model_npu_group_norm_silu.onnx"
+        export_onnx(onnx_model_name)
+        assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
+                                            onnx_model_name)))
+
     def test_wrapper_npu_fused_attention_score(self):
         class Model(torch.nn.Module):
             def __init__(self):

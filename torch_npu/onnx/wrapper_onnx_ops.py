@@ -109,6 +109,23 @@ class NPUGeGluOP(torch.autograd.Function):
         return g.op("npu::NPUGeGlu", self, dim_i=dim, approximate_i=approximate, outputs=2)
 
 
+class NPUGroupNormSiluOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch_npu._C._VariableFunctionsClass.npu_group_norm_silu(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, self: Tensor, gamma: Optional[Tensor], beta: Optional[Tensor],
+                 group: int, eps: float = 0.00001):
+        if gamma is None:
+            gamma = g.op("Constant", value_t=torch.tensor([]).to(torch.float))
+        if beta is None:
+            beta = g.op("Constant", value_t=torch.tensor([]).to(torch.float))
+        return g.op("npu::NPUGroupNormSilu", self, gamma, beta, group_i=group, eps_f=eps,
+                    outputs=3)
+
+
 class NPUFusedAttentionScoreOP(torch.autograd.Function):
 
     @staticmethod
@@ -681,6 +698,10 @@ def wrapper_npu_geglu(self, dim=-1, approximate=1):
     return NPUGeGluOP.apply(self, dim, approximate)
 
 
+def wrapper_npu_group_norm_silu(x, gamma, beta, group, eps=0.00001):
+    return NPUGroupNormSiluOP.apply(x, gamma, beta, group, eps)
+
+
 def wrapper_npu_fused_attention_score(query_layer, key_layer, value_layer, attention_mask,
                                       scale, keep_prob, query_transpose=False, key_transpose=False,
                                       bmm_score_transpose_a=False, bmm_score_transpose_b=False,
@@ -878,6 +899,7 @@ def add_onnx_ops():
     torch_npu.fast_gelu = wrapper_npu_fast_gelu
     torch_npu.npu_fast_gelu = wrapper_npu_fast_gelu
     torch_npu.npu_geglu = wrapper_npu_geglu
+    torch_npu.npu_group_norm_silu = wrapper_npu_group_norm_silu
     torch_npu.npu_fused_attention_score = wrapper_npu_fused_attention_score
     torch_npu.npu_ciou = wrapper_npu_ciou
     torch_npu.npu_multi_head_attention = wrapper_npu_multi_head_attention
