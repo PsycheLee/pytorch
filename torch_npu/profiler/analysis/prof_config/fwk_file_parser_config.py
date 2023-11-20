@@ -22,12 +22,14 @@ from ..prof_bean.torch_op_bean import TorchOpBean
 class FwkFileParserConfig:
     FILE_DISPATCH_MAP = {
         FileTag.TORCH_OP: r"^torch\.op_range",
-        FileTag.OP_MARK: r"^torch\.op_mark",
+        FileTag.OP_ENQUEUE: r"^torch\.op_enqueue",
+        FileTag.OP_DEQUEUE: r"^torch\.op_dequeue",
         FileTag.MEMORY: r"^torch\.memory_usage"
     }
 
     FILE_BEAN_MAP = {
         FileTag.TORCH_OP: {"bean": TorchOpBean, "is_tlv": True, "struct_size": 57},
-        FileTag.OP_MARK: {"bean": OpMarkBean, "is_tlv": True, "struct_size": 40},
+        FileTag.OP_ENQUEUE: {"bean": OpMarkBean, "is_tlv": True, "struct_size": 40},
+        FileTag.OP_DEQUEUE: {"bean": OpMarkBean, "is_tlv": True, "struct_size": 40},
         FileTag.MEMORY: {"bean": MemoryUseBean, "is_tlv": True, "struct_size": 58}
     }

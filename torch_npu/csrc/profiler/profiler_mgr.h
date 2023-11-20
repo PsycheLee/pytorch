@@ -29,13 +29,13 @@ public:
   void Stop();
   void Finalize();
   void Upload(std::unique_ptr<torch_npu::toolkit::profiler::BaseReportData> data);
-  bool NpuProfEnable() {
-    return npu_trace_.load();
-  }
 
   bool ReportEnable() {
     return report_enable_.load();
   }
+
+  void reportEnqueData(const std::string &msg, uint64_t correlation_id);
+  void reportDequeData(const std::string &msg, uint64_t correlation_id);
 
 private:
   ProfilerMgr();
@@ -48,6 +48,10 @@ private:
 private:
   static std::map<std::string, aclprofAicoreMetrics> npu_metrics_map_;
   static std::map<std::string, uint64_t> trace_level_map_;
+  std::deque<std::unique_ptr<torch_npu::toolkit::profiler::OpMarkData>> enqueue_;
+  std::deque<std::unique_ptr<torch_npu::toolkit::profiler::OpMarkData>> dequeue_;
+  std::mutex en_mutex_;
+  std::mutex de_mutex_;
   std::atomic<bool> report_enable_;
   std::atomic<bool> npu_trace_;
   std::atomic<bool> record_op_args_;

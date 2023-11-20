@@ -19,5 +19,6 @@ from enum import Enum
 class FileTag(Enum):
     # pytorch file tag
     TORCH_OP = 1
-    OP_MARK = 2
-    MEMORY = 3
+    OP_ENQUEUE = 2
+    OP_DEQUEUE = 3
+    MEMORY = 4

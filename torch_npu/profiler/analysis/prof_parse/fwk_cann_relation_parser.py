@@ -48,9 +48,9 @@ class FwkCANNRelationParser:
         index = 0
         for acl_start_time in acl_start_time_list:
             while index < len(dequeue_data_list):
-                if dequeue_data_list[index].ts > acl_start_time:
+                if dequeue_data_list[index].start_time_us > acl_start_time:
                     break
-                if acl_start_time <= dequeue_data_list[index].ts + dequeue_data_list[index].dur:
+                if acl_start_time <= dequeue_data_list[index].end_time_us:
                     corr_id_dict.setdefault(dequeue_data_list[index].corr_id, []).append(acl_start_time)
                     break
                 index += 1
@@ -62,5 +62,5 @@ class FwkCANNRelationParser:
                 kernel_list.extend(acl_to_npu_dict.get(acl_start_time, []))
             if not kernel_list:
                 continue
-            TreeBuilder.find_call_node(enqueue_data.ts, NodeInfoBean(kernel_list), root_node)
+            TreeBuilder.find_call_node(enqueue_data.start_time_us, NodeInfoBean(kernel_list), root_node)
         return root_node
