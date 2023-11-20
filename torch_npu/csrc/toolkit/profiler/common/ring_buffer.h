@@ -92,6 +92,7 @@ public:
     }
     size_t index = curr_read_index & mask_;
     data = std::move(data_queue_[index]);
+    data_queue_[index] = nullptr;
     read_index_++;
     return true;
   }
@@ -119,6 +120,7 @@ private:
       return false;
     }
     data = std::move(extend_data_queue_.front());
+    extend_data_queue_.front() = nullptr;
     extend_data_queue_.pop_front();
     return true;
   }
