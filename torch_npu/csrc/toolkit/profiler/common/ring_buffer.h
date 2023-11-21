@@ -82,7 +82,6 @@ public:
     }
     size_t index = curr_read_index & mask_;
     data = std::move(data_queue_[index]);
-    data_queue_[index] = nullptr;
     read_index_++;
     return true;
   }

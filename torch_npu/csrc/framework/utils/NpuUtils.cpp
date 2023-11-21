@@ -336,8 +336,9 @@ void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, si
     };
     void *cur_addr = (uint8_t *)data + (sizeof(c10_npu::queue::QueueParas) + at_npu::native::MAX_PARAS_BYTE_SIZE) * offset;
     auto cur_param = static_cast<c10_npu::queue::QueueParas *>(cur_addr);
-    if (DEQUEUE_CALL_FUNC_MAP.count(cur_param->paramType)) {
-      DEQUEUE_CALL_FUNC_MAP.at(cur_param->paramType)(cur_param, category);
+    auto entry = DEQUEUE_CALL_FUNC_MAP.find(cur_param->paramType);
+    if (entry != DEQUEUE_CALL_FUNC_MAP.end()) {
+      entry->second(cur_param, category);
     }
   }
 }

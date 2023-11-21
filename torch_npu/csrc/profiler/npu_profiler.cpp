@@ -50,7 +50,7 @@ struct NpuProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
       0,
       fn.forwardThreadId(),
       fn.isAsync(),
-      std::string(fn.name())
+      fn.name()
     ));
     return std::make_unique<NpuObserverContext>(op_events_.back().get());
   }
@@ -59,7 +59,6 @@ struct NpuProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
     std::lock_guard<std::mutex> guard(state_mutex_);
     if (ProfilerMgr::GetInstance()->ReportEnable().load(std::memory_order_relaxed)) {
       ProfilerMgr::GetInstance()->Upload(std::move(op_events_.back()));
-      op_events_.back() = nullptr;
     } else {
       op_events_.back().reset(nullptr);
     }

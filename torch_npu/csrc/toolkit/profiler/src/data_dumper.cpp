@@ -122,7 +122,6 @@ void DataDumper::DataClassifyGather(std::map<std::string, std::vector<uint8_t>> 
     } else {
         iter->second.insert(iter->second.end(), encodeData.begin(), encodeData.end());
     }
-    data.reset(nullptr);
   }
 }
 } // profiler
