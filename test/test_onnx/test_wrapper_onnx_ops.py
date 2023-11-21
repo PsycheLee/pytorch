@@ -1184,6 +1184,27 @@ class TestOnnxOps(TestCase):
         export_onnx(onnx_model_name)
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
                                             onnx_model_name)))
+    
+    def test_wrapper_npu_rms_norm(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super(Model, self).__init__()
+
+            def forward(self, x, gamma):
+                epsilon = 1e-6
+                x = torch_npu.npu_rms_norm(x, gamma, epsilon)
+                return x
+            
+        def export_onnx(onnx_model_name):
+            x = torch.rand(10, 1024).uniform_(-3, 3).npu().half()
+            gamma = torch.rand(10).uniform_(-3, 3).npu().half()
+            model = Model().to("npu")
+            model(x, gamma)
+            self.onnx_export(model, (x, gamma), onnx_model_name)
+        onnx_model_name = "model_npu_rms_norm.onnx"
+        export_onnx(onnx_model_name)
+        assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
+                                            onnx_model_name)))
 
     def test_wrapper_npu_rotary_mul(self):
         class Model(torch.nn.Module):
