@@ -120,7 +120,7 @@ void DataDumper::DataClassifyGather(std::map<std::string, std::vector<uint8_t>> 
     if (iter == dataMap.end()) {
       dataMap.insert({key, encodeData});
     } else {
-      iter->second.insert(iter->second.end(), encodeData.begin(), encodeData.end());
+        iter->second.insert(iter->second.end(), encodeData.begin(), encodeData.end());
     }
     data.reset(nullptr);
   }

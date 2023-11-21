@@ -88,7 +88,7 @@ struct BaseReportData {
   BaseReportData(int32_t device_id, std::string tag)
     : device_id(device_id),
       tag(std::move(tag)) {}
-  ~BaseReportData() = default;
+  virtual ~BaseReportData() = default;
   virtual std::vector<uint8_t> encode() = 0;
 };
 
@@ -119,10 +119,11 @@ struct OpRangeData : BaseReportData{
   std::vector<std::string> stack;
   std::vector<std::string> module_hierarchy;
   std::unordered_map<std::string, c10::IValue> extra_args;
-  OpRangeData(int64_t start_ns, int64_t end_ns, int64_t sequence_number,
-    uint64_t process_id, uint64_t start_thread_id, uint64_t end_thread_id,
-    uint64_t forward_thread_id, bool is_async, std::string name)
-    : BaseReportData(0, "torch.op_range"),
+  OpRangeData(
+      int64_t start_ns, int64_t end_ns, int64_t sequence_number,
+      uint64_t process_id, uint64_t start_thread_id, uint64_t end_thread_id,
+      uint64_t forward_thread_id, bool is_async, std::string name
+  ) : BaseReportData(0, "torch.op_range"),
       start_ns(start_ns),
       end_ns(end_ns),
       sequence_number(sequence_number),
@@ -147,11 +148,12 @@ struct OpMarkData : BaseReportData {
   uint64_t thread_id{0};
   uint64_t process_id{0};
   std::string name;
-  OpMarkData(int64_t time_ns, uint64_t category,
-             uint64_t correlation_id,
-             uint64_t thread_id, uint64_t process_id,
-             const std::string &name)
-    : BaseReportData(0, "torch.op_mark"),
+  OpMarkData(
+      int64_t time_ns, uint64_t category,
+      uint64_t correlation_id,
+      uint64_t thread_id, uint64_t process_id,
+      const std::string &name
+  ) : BaseReportData(0, "torch.op_mark"),
       time_ns(time_ns),
       category(category),
       correlation_id(correlation_id),
@@ -175,11 +177,12 @@ struct MemoryData : BaseReportData {
   uint8_t device_index{0};
   uint64_t thread_id{0};
   uint64_t process_id{0};
-  MemoryData(int64_t ptr, int64_t time_ns, int64_t alloc_size,
-             int64_t total_allocated, int64_t total_reserved,
-             int8_t device_type, uint8_t device_index,
-             uint64_t thread_id, uint64_t process_id)
-    : BaseReportData(0, "torch.memory_usage"),
+  MemoryData(
+      int64_t ptr, int64_t time_ns, int64_t alloc_size,
+      int64_t total_allocated, int64_t total_reserved,
+      int8_t device_type, uint8_t device_index,
+      uint64_t thread_id, uint64_t process_id
+  ) : BaseReportData(0, "torch.memory_usage"),
       ptr(ptr),
       time_ns(time_ns),
       alloc_size(alloc_size),
