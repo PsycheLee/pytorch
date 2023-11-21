@@ -10,6 +10,7 @@ __all__ = [
     "get_device_name",
     "get_device_properties",
     "get_device_capability",
+    "mem_get_info",
     "is_available",
     "device",
     "device_of",
