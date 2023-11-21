@@ -85,9 +85,9 @@ void encode2DIntegerMatrixDatas(uint16_t type, std::vector<std::vector<T>> &data
 struct BaseReportData {
   int32_t device_id{0};
   std::string tag;
-  BaseReportData(int32_t device_id, const std::string &tag)
+  BaseReportData(int32_t device_id, std::string tag)
     : device_id(device_id),
-      tag(tag) {}
+      tag(std::move(tag)) {}
   ~BaseReportData() = default;
   virtual std::vector<uint8_t> encode() = 0;
 };
@@ -131,7 +131,7 @@ struct OpRangeData : BaseReportData{
       end_thread_id(end_thread_id),
       forward_thread_id(forward_thread_id),
       is_async(is_async),
-      name(std:move(name)) {}
+      name(std::move(name)) {}
   std::vector<uint8_t> encode();
 };
 

@@ -30,8 +30,8 @@ public:
   void Finalize();
   void Upload(std::unique_ptr<torch_npu::toolkit::profiler::BaseReportData> data);
 
-  bool ReportEnable() {
-    return report_enable_.load();
+  std::atomic<bool>& ReportEnable() {
+    return report_enable_;
   }
 
 private:

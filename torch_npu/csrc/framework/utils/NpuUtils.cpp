@@ -298,7 +298,7 @@ void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, const std::str
     torch_npu::profiler::MarkQueueStamp(e2e_category, data);
     return;
   }
-  if (torch_npu::profiler::profDataReportEnable()) {
+  if (torch_npu::profiler::profDataReportEnable().load(std::memory_order_relaxed)) {
     torch_npu::profiler::reportMarkDataToNpuProfiler(category, data, correlation_id);
   }
 }
@@ -317,7 +317,7 @@ void NpuUtils::DqueueAnyncMemcpy(c10_npu::queue::QueueParas * para, uint32_t cat
 }
 
 void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, size_t offset) {
-  if (!data) {
+  if (C10_UNLIKELY(!data)) {
     return;
   }
   if (get_global_enable_profiling().load(std::memory_order_relaxed)) {
@@ -325,7 +325,7 @@ void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, si
     torch_npu::profiler::MarkQueueStamp(e2e_category, data, offset);
     return;
   }
-  if (torch_npu::profiler::profDataReportEnable()) {
+  if (torch_npu::profiler::profDataReportEnable().load(std::memory_order_relaxed)) {
     static const std::map<int64_t, DqueueCall> DEQUEUE_CALL_FUNC_MAP{
       {c10_npu::queue::COMPILE_AND_EXECUTE, &DqueueCompileExcute},
       {c10_npu::queue::ASYNC_MEMCPY, &DqueueAnyncMemcpy},

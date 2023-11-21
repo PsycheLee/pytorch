@@ -81,9 +81,10 @@ void DataDumper::Flush() {
 }
 
 void DataDumper::Report(std::unique_ptr<BaseReportData> data) {
-  if (!start_.load() || data == nullptr || !data_chunk_buf_.Push(std::move(data))) {
+  if (C10_UNLIKELY(!start_.load() || data == nullptr)) {
     return;
   }
+  data_chunk_buf_.Push(std::move(data));
 }
 
 void DataDumper::Dump(std::map<std::string, std::vector<uint8_t>> &dataMap) {

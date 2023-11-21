@@ -57,8 +57,8 @@ struct NpuProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
 
   void removeOpEvent() {
     std::lock_guard<std::mutex> guard(state_mutex_);
-    if (ProfilerMgr::GetInstance()->ReportEnable()) {
-      reportData(std::move(op_events_.back()));
+    if (ProfilerMgr::GetInstance()->ReportEnable().load(std::memory_order_relaxed)) {
+      ProfilerMgr::GetInstance()->Upload(std::move(op_events_.back()));
       op_events_.back() = nullptr;
     } else {
       op_events_.back().reset(nullptr);
@@ -97,8 +97,8 @@ struct NpuProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
     int64_t total_allocated,
     int64_t total_reserved,
     c10::Device device) {
-    if (config_.profile_memory && ProfilerMgr::GetInstance()->ReportEnable()) {
-      reportData(std::make_unique<torch_npu::toolkit::profiler::MemoryData>(
+    if (config_.profile_memory && ProfilerMgr::GetInstance()->ReportEnable().load(std::memory_order_relaxed)) {
+      ProfilerMgr::GetInstance()->Upload(std::make_unique<torch_npu::toolkit::profiler::MemoryData>(
         reinterpret_cast<int64_t>(ptr),
         static_cast<int64_t>(Utils::GetClockTime()),
         alloc_size,
@@ -120,7 +120,7 @@ protected:
   at::CallbackHandle handle_ = 0;
 };
 
-bool profDataReportEnable() {
+std::atomic<bool>& profDataReportEnable() {
   return ProfilerMgr::GetInstance()->ReportEnable();
 }
 
@@ -161,19 +161,19 @@ static void registerCallback(const std::unordered_set<at::RecordScope> &scopes) 
         const auto &config = state_ptr->config();
         auto ctx_ptr = state_ptr->newOpEvent(fn);
         auto data_ptr = ctx_ptr->data_;
-        if (config.record_shapes) {
+        if (C10_UNLIKELY(config.record_shapes)) {
           data_ptr->input_dtypes = torch::profiler::impl::inputTypes(fn);
           data_ptr->input_shapes = torch::profiler::impl::inputSizes(fn);
         }
-        if (config.with_stack && fn.scope() != at::RecordScope::BACKWARD_FUNCTION) {
+        if (C10_UNLIKELY(config.with_stack && fn.scope() != at::RecordScope::BACKWARD_FUNCTION)) {
           auto cs = torch::profiler::impl::prepareCallstack(torch::jit::currentCallstack());
           cs = cs.empty() ? torch::profiler::impl::prepareCallstack(torch::jit::tracer::pythonCallstack()) : cs;
           data_ptr->stack = torch::profiler::impl::callstackStr(cs);
         }
-        if (config.with_modules && fn.scope() != at::RecordScope::BACKWARD_FUNCTION) {
+        if (C10_UNLIKELY(config.with_modules && fn.scope() != at::RecordScope::BACKWARD_FUNCTION)) {
           data_ptr->module_hierarchy = torch::jit::currentModuleHierarchy();
         }
-        if (config.with_flops) {
+        if (C10_UNLIKELY(config.with_flops)) {
           data_ptr->extra_args = torch::profiler::impl::saveExtraArgs(fn);
         }
         return ctx_ptr;
@@ -234,18 +234,8 @@ void finalizeNpuProfiler() {
   ProfilerMgr::GetInstance()->Finalize();
 }
 
-void reportData(std::unique_ptr<torch_npu::toolkit::profiler::BaseReportData> data) {
-  if (!ProfilerMgr::GetInstance()->ReportEnable()) {
-    return;
-  }
-  ProfilerMgr::GetInstance()->Upload(std::move(data));
-}
-
 void reportMarkDataToNpuProfiler(uint32_t category, const std::string &msg, uint64_t correlation_id) {
-  if (!ProfilerMgr::GetInstance()->ReportEnable()) {
-    return;
-  }
-  reportData(std::make_unique<torch_npu::toolkit::profiler::OpMarkData>(
+  ProfilerMgr::GetInstance()->Upload(std::make_unique<torch_npu::toolkit::profiler::OpMarkData>(
     static_cast<int64_t>(Utils::GetClockTime()),
     category,
     correlation_id,
