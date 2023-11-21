@@ -500,8 +500,9 @@ class NPUScatterListOP(torch.autograd.Function):
         return torch.ops.npu.npu_scatter_list(*args, **kwargs)
 
     @staticmethod
-    def symbolic(g, self: List[Tensor], indices: Tensor, updates: Tensor, mask: Optional[Tensor], dim: int):
-        return g.op("npu::NPUScatterList", self, indices, updates, mask, dim_i=dim)
+    def symbolic(g, var: List[Tensor], indice: Tensor, updates: Tensor, 
+                 mask: Optional[Tensor], reduce: str = 'update', axis: int = -2):
+        return g.op("npu::NPUScatterList", self, var, indice, updates, mask, reduce=reduce, axis=axis)
     
 
 class NPULstmOP(torch.autograd.Function):
@@ -827,8 +828,8 @@ def wrapper_npu_scatter(self, indices, updates, dim):
     return NPUScatterOP.apply(self, indices, updates, dim)
 
 
-def wrapper_npu_scatter_list(self, indices, updates, mask, dim):
-    return NPUScatterListOP.apply(self, indices, updates, mask, dim)
+def wrapper_npu_scatter_list(self, var, indice, updates, mask, reduce, dim):
+    return NPUScatterListOP.apply(self, var, indice, updates, mask, reduce, dim)
 
 
 def wrapper_npu_stride_add(self, other, offset1, offset2, c1_len):
