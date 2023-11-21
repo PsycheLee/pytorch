@@ -62,6 +62,11 @@ bool IsSupportInfNan()
            (GetSocVersion() >= SocVersion::Ascend910B1);
 }
 
+bool IsSupportInfNan() {
+    return c10_npu::option::OptionsManager::CheckInfNanModeEnable() &&
+           IsSocVersionSupportInfNan();
+}
+
 bool IsBF16Supported()
 {
     return GetSocVersion() >= SocVersion::Ascend910B1;
