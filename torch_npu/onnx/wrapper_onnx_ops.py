@@ -70,6 +70,16 @@ class NPUIouOP(torch.autograd.Function):
     def symbolic(g, bboxes: torch.Tensor, gtboxes: torch.Tensor, mode: int = 0):
         return g.op("npu::NPUIou", bboxes, gtboxes, mode_i=mode)
 
+class NPUMoeComputeExpertTokensOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch_npu._C._VariableFunctionsClass.npu_moe_compute_expert_tokens(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, sorted_experts: torch.Tensor, num_experts: int):
+        return g.op("npu::NPUMoeComputeExpertTokens", sorted_experts, num_experts)
+
 
 class NPUBatchNmsOP(torch.autograd.Function):
 
