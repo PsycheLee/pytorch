@@ -37,7 +37,7 @@ class TestFastGelu(TestCase):
         output = torch_npu.fast_gelu(input1)
         return output.cpu().detach()
 
-    def test_fast_gelu(self, device="npu"):
+    def test_fast_gelu(self):
         item = [np.float32, 0, [3, 16, 32]]
         _, npu_input = create_common_tensor(item, 0, 100)
 
