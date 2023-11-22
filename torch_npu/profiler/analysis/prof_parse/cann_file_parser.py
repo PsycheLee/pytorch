@@ -13,18 +13,19 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import ast
 import json
 import os
 import re
-import subprocess
 from enum import Enum
 from json import JSONDecodeError
 
+from ....utils.path_manager import PathManager
 from ..prof_bean.event_bean import EventBean
-from ..prof_common_func.constant import Constant
+from ..prof_common_func.constant import Constant, print_warn_msg
+from ..prof_common_func.constant import convert_us2ns
+from ..prof_common_func.path_manager import ProfilerPathManager
 from ..prof_common_func.file_manager import FileManager
-from ..prof_common_func.path_manager import PathManager
-from ..prof_bean.step_trace_bean import StepTraceBean
 
 
 class CANNDataEnum(Enum):
@@ -36,30 +37,48 @@ class CANNDataEnum(Enum):
     GE_OPERATOR_MEMORY = 5
     L2_CACHE = 6
     AI_CPU = 7
+    COMMUNICATION = 8
+    MATRIX = 9
+    OP_STATISTIC = 10
 
 
 class CANNFileParser:
-    COMMAND_SUCCESS = 0
     ACL_TO_NPU = "acl_to_npu"
     START_FLOW = "s"
     END_FLOW = "f"
     SUMMARY = "summary"
     TIMELINE = "timeline"
+    ANALYZE = "analyze"
     CANN_DATA_MATCH = {
-        CANNDataEnum.OP_SUMMARY: [r"^op_summary_\d_\d+\.csv", r"^op_summary_\d_\d+_\d+\.csv"],
-        CANNDataEnum.NPU_MEMORY: [r"^npu_mem_\d_\d+\.csv", r"^npu_mem_\d_\d+_\d+\.csv"],
-        CANNDataEnum.MSPROF_TIMELINE: [r"^msprof_\d_\d+\.json", r"^msprof_\d_\d+_\d+\.json"],
-        CANNDataEnum.STEP_TRACE: [r"^step_trace_\d_\d+\.csv", r"^step_trace_\d_\d+_\d+\.csv"],
-        CANNDataEnum.GE_MEMORY_RECORD: [r"^ge_memory_record_\d_\d+\.csv", r"^ge_memory_record_\d_\d+_\d+\.csv",
-                                        r"^memory_record_\d_\d+\.csv", r"^memory_record_\d_\d+_\d+\.csv"],
-        CANNDataEnum.GE_OPERATOR_MEMORY: [r"^ge_operator_memory_\d_\d+\.csv", r"^ge_operator_memory_\d_\d+_\d+\.csv",
-                                          r"^operator_memory_\d_\d+\.csv", r"^operator_memory_\d_\d+_\d+\.csv"],
-        CANNDataEnum.L2_CACHE: [r"^l2_cache_\d_\d+\.csv", r"^l2_cache_\d_\d+_\d+\.csv"],
-        CANNDataEnum.AI_CPU: [r"^aicpu_\d_\d+\.csv", r"^aicpu_\d_\d+_\d+\.csv"]
+        CANNDataEnum.OP_SUMMARY: [r"^op_summary_\d+_\d+\.csv", r"^op_summary_\d+_\d+_\d+\.csv",
+                                  r"^op_summary_\d+_\d+_\d+_\d+\.csv"],
+        CANNDataEnum.NPU_MEMORY: [r"^npu_mem_\d+_\d+\.csv", r"^npu_mem_\d+_\d+_\d+\.csv",
+                                  r"^npu_mem_\d+_\d+_\d+_\d+\.csv"],
+        CANNDataEnum.MSPROF_TIMELINE: [r"^msprof_\d+_\d+\.json", r"^msprof_\d+_\d+_\d+\.json",
+                                       r"^msprof_\d+_\d+_\d+_\d+\.json", r"^msprof_\d+_\d+_slice_\d+\.json",
+                                       r"^msprof_\d+_\d+_slice_\d+_\d+\.json",
+                                       r"^msprof_\d+_\d+_\d+_slice_\d+\.json",
+                                       r"^msprof_\d+_\d+_\d+_slice_\d+_\d+\.json"],
+        CANNDataEnum.STEP_TRACE: [r"^step_trace_\d+_\d+\.csv", r"^step_trace_\d+_\d+_\d+\.csv",
+                                  r"^step_trace_\d+_\d+_\d+_\d+\.csv"],
+        CANNDataEnum.GE_MEMORY_RECORD: [r"^ge_memory_record_\d+_\d+\.csv", r"^ge_memory_record_\d+_\d+_\d+\.csv",
+                                        r"^ge_memory_record_\d+_\d+_\d+_\d+\.csv", r"^memory_record_\d+_\d+\.csv",
+                                        r"^memory_record_\d+_\d+_\d+\.csv", r"^memory_record_\d+_\d+_\d+_\d+\.csv"],
+        CANNDataEnum.GE_OPERATOR_MEMORY: [r"^ge_operator_memory_\d+_\d+\.csv", r"^ge_operator_memory_\d+_\d+_\d+\.csv",
+                                          r"^ge_operator_memory_\d+_\d+_\d+_\d+\.csv", r"^operator_memory_\d+_\d+\.csv",
+                                          r"^operator_memory_\d+_\d+_\d+\.csv",
+                                          r"^operator_memory_\d+_\d+_\d+_\d+\.csv"],
+        CANNDataEnum.L2_CACHE: [r"^l2_cache_\d+_\d+\.csv", r"^l2_cache_\d+_\d+_\d+\.csv",
+                                r"^l2_cache_\d+_\d+_\d+_\d+\.csv"],
+        CANNDataEnum.AI_CPU: [r"^aicpu_\d+_\d+\.csv", r"^aicpu_\d+_\d+_\d+\.csv", r"^aicpu_\d+_\d+_\d+_\d+\.csv"],
+        CANNDataEnum.COMMUNICATION: [r"^communication\.json"],
+        CANNDataEnum.MATRIX: [r"^communication_matrix\.json"],
+        CANNDataEnum.OP_STATISTIC: [r"^op_statistic_\d+_\d+\.csv", r"^op_statistic_\d+_\d+_\d+\.csv",
+                                    r"^op_statistic_\d+_\d+_\d+_\d+\.csv"],
     }
 
     def __init__(self, profiler_path: str):
-        self._cann_path = PathManager.get_cann_path(profiler_path)
+        self._cann_path = ProfilerPathManager.get_cann_path(profiler_path)
         self._file_dict = {}
         self._file_dispatch()
 
@@ -69,40 +88,44 @@ class CANNFileParser:
             return []
         try:
             data = json.loads(data)
-        except JSONDecodeError:
-            raise RuntimeError("Invalid CANN trace data.")
+        except JSONDecodeError as e:
+            raise RuntimeError("Invalid CANN trace data.") from e
         if not isinstance(data, list):
             return []
         if data and not isinstance(data[0], dict):
             return []
-        if data and "ph" not in data[0].keys():
-            return []
         return data
 
-    def export_cann_profiling(self):
-        if not os.path.isdir(self._cann_path):
-            return
-        completed_process = subprocess.run(["msprof", "--export=on", f"--output={self._cann_path}"],
-                                           capture_output=True, timeout=2400)
-        if completed_process.returncode != self.COMMAND_SUCCESS:
-            raise RuntimeError("Export CANN Profiling data failed, please verify that the "
-                               "ascend-toolkit is installed and set-env.sh is sourced.")
-        self._file_dispatch()
-        step_trace_file_set = self.get_file_list_by_type(CANNDataEnum.STEP_TRACE)
-        if not step_trace_file_set:
-            return
-        step_file = step_trace_file_set.pop()
-        step_trace_data = FileManager.read_csv_file(step_file, StepTraceBean)
-        parsed_step = os.path.basename(step_file).split(".")[0].split("_")[-1]
-        for data in step_trace_data:
-            step_id = data.step_id
-            if step_id != Constant.INVALID_VALUE and step_id != parsed_step:
-                completed_process = subprocess.run(
-                    ["msprof", "--export=on", f"--output={self._cann_path}", f"--iteration-id={step_id}"],
-                    capture_output=True, timeout=2400)
-                if completed_process.returncode != self.COMMAND_SUCCESS:
-                    raise RuntimeError("Export CANN Profiling data failed, please verify that the "
-                                       "ascend-toolkit is installed and set-env.sh is sourced.")
+    @classmethod
+    def _json_dict_load(cls, data: str) -> dict:
+        if not data:
+            return {}
+        try:
+            data = json.loads(data)
+        except JSONDecodeError as e:
+            raise RuntimeError("Invalid communication data.") from e
+        if not isinstance(data, dict):
+            return {}
+        return data
+
+    @classmethod
+    def combine_acl_to_npu(cls, timeline_data: list) -> dict:
+        flow_start_dict, flow_end_dict = {}, {}
+        for data in timeline_data:
+            event_bean = EventBean(data)
+            if event_bean.is_flow_start_event():
+                flow_start_dict[event_bean.id] = event_bean.ts
+            elif event_bean.is_flow_end_event():
+                flow_end_dict[event_bean.unique_id] = event_bean.id
+        acl_to_npu_dict = {}
+        for data in timeline_data:
+            event_bean = EventBean(data)
+            if event_bean.is_x_event():
+                corr_id = flow_end_dict.get(event_bean.unique_id)
+                acl_ts = flow_start_dict.get(corr_id)
+                if corr_id is not None and acl_ts is not None:
+                    acl_to_npu_dict.setdefault(acl_ts, []).append(event_bean)
+        return acl_to_npu_dict
 
     def get_timeline_all_data(self) -> list:
         timeline_data = []
@@ -112,31 +135,49 @@ class CANNFileParser:
             timeline_data.extend(data)
         return timeline_data
 
-    def get_acl_to_npu_data(self) -> dict:
-        flow_start_dict, flow_end_dict = {}, {}
-        all_data = self.get_timeline_all_data()
-        for data in all_data:
-            event_bean = EventBean(data)
-            if event_bean.is_flow_start_event():
-                flow_start_dict[event_bean.id] = event_bean.ts
-            elif event_bean.is_flow_end_event():
-                flow_end_dict[event_bean.unique_id] = event_bean.id
-        acl_to_npu_dict = {}
-        for data in all_data:
-            event_bean = EventBean(data)
-            if event_bean.is_x_event():
-                corr_id = flow_end_dict.get(event_bean.unique_id)
-                acl_ts = flow_start_dict.get(corr_id)
-                if corr_id is not None and acl_ts is not None:
-                    acl_to_npu_dict.setdefault(acl_ts, []).append(event_bean)
-        return acl_to_npu_dict
+    def get_analyze_communication_data(self, file_type: Enum) -> dict:
+        communication_data = {}
+        communication_file_set = self._file_dict.get(file_type, set())
+        if communication_file_set:
+            # only need to read one file if there exist more than one files
+            sub_file = next(iter(communication_file_set))
+            communication_data = self._json_dict_load(FileManager.file_read_all(sub_file, "rt"))
+        return communication_data
+
+    def get_acl_to_npu_data(self):
+        return self.combine_acl_to_npu(self.get_timeline_all_data())
 
     def get_file_list_by_type(self, file_type: CANNDataEnum) -> set:
         return self._file_dict.get(file_type, set())
 
+    def get_localtime_diff(self) -> float:
+        localtime_diff = 0
+        if not self._cann_path:
+            return localtime_diff
+        start_info_path = ProfilerPathManager.get_start_info_path(self._cann_path)
+        if not start_info_path:
+            return localtime_diff
+        try:
+            info_json = ast.literal_eval(FileManager.file_read_all(start_info_path, "rt"))
+            localtime_diff = convert_us2ns(info_json.get(Constant.CANN_BEGIN_TIME, 0)) - int(
+                info_json.get(Constant.CANN_BEGIN_MONOTONIC, 0))
+        except Exception:
+            print_warn_msg("Failed to get CANN localtime diff.")
+        return localtime_diff
+
+    def del_summary_and_timeline_data(self):
+        device_path = ProfilerPathManager.get_device_path(self._cann_path)
+        if not device_path:
+            return
+        summary_path = os.path.join(device_path, "summary")
+        timeline_path = os.path.join(device_path, "timeline")
+        PathManager.remove_path_safety(summary_path)
+        PathManager.remove_path_safety(timeline_path)
+
     def _file_dispatch(self):
-        all_file_list = PathManager.get_device_all_file_list_by_type(self._cann_path, self.SUMMARY)
-        all_file_list += PathManager.get_device_all_file_list_by_type(self._cann_path, self.TIMELINE)
+        all_file_list = ProfilerPathManager.get_device_all_file_list_by_type(self._cann_path, self.SUMMARY)
+        all_file_list += ProfilerPathManager.get_device_all_file_list_by_type(self._cann_path, self.TIMELINE)
+        all_file_list += ProfilerPathManager.get_analyze_all_file(self._cann_path, self.ANALYZE)
         for file_path in all_file_list:
             if not os.path.isfile(file_path):
                 continue

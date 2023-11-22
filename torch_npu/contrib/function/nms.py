@@ -15,6 +15,7 @@
 import torch
 import torch_npu
 
+
 def npu_multiclass_nms(multi_bboxes,
                        multi_scores,
                        score_thr=0.05,
@@ -22,9 +23,6 @@ def npu_multiclass_nms(multi_bboxes,
                        max_num=50,
                        score_factors=None):
     """NMS for multi-class bboxes using npu api.
-
-    Origin implement from mmdetection is
-    https://github.com/open-mmlab/mmdetection/blob/master/mmdet/core/post_processing/bbox_nms.py#L7
 
     This interface is similar to the original interface, but not exactly the same.
 
@@ -80,9 +78,6 @@ def npu_batched_multiclass_nms(
         score_factors=None):
     """NMS for batched multi-class bboxes using npu api.
 
-    Origin implement from mmdetection is
-    https://github.com/open-mmlab/mmdetection/blob/master/mmdet/core/post_processing/bbox_nms.py#L7
-
     This interface is similar to the original interface, but not exactly the same.
     This interface implements the nms method under batch.
 
@@ -124,31 +119,3 @@ def npu_batched_multiclass_nms(
                                                                               max_num, max_num)
 
     return torch.cat([nmsed_boxes, nmsed_scores[..., None]], -1), nmsed_classes
-
-
-if __name__ == '__main__':
-    print('test npu_multiclass_nms')
-    boxes = torch.randint(1, 255, size=(1000, 4))
-    scores = torch.randn(1000, 81)
-
-    torch.npu.set_device(0)
-    boxes = boxes.npu().half()
-    scores = scores.npu().half()
-
-    det_bboxes, det_labels = npu_multiclass_nms(boxes, scores)
-    print(det_bboxes.shape)
-    print(det_labels.shape)
-
-
-    print('test npu_batched_multiclass_nms')
-    boxes = torch.randint(1, 255, size=(4, 200, 80, 4))
-    scores = torch.randn(4, 200, 81)
-
-    torch.npu.set_device(0)
-    boxes = boxes.npu().half()
-    scores = scores.npu().half()
-
-    det_bboxes, det_labels = npu_batched_multiclass_nms(boxes, scores)
-    print(det_bboxes.shape)
-    print(det_labels.shape)
-

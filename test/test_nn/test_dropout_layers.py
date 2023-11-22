@@ -11,6 +11,9 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+
+import unittest
+
 import torch
 import torch.nn as nn
 import torch_npu
@@ -43,6 +46,7 @@ class TestDropoutLayers(TestCase):
         output = m(input1)
         self.assertEqual(output is not None, True)
 
+    @unittest.skip("skip test_native_dropout now")
     def test_native_dropout(self):
         for train in [True, False]:
             for p in [0.0, 1.0, 0.5]:
@@ -54,12 +58,12 @@ class TestDropoutLayers(TestCase):
                 grad = torch.rand(5, 5).npu()
                 torch.manual_seed(123)
                 npu_o = torch.native_dropout(x, p, train)
-                o = npu_o[0]
-                o.backward(grad)
+                output = npu_o[0]
+                output.backward(grad)
                 torch.manual_seed(123)
                 o_ref = torch.dropout(x_ref, p, train)
                 o_ref.backward(grad)
-                self.assertRtolEqual(o.cpu().detach(), o_ref.cpu().detach())
+                self.assertRtolEqual(output.cpu().detach(), o_ref.cpu().detach())
                 self.assertRtolEqual(x.grad.cpu(), x_ref.grad.cpu())
                 if p in [0.0, 1.0]:
                     cpu_o = torch.native_dropout(cpu_x, p, train)

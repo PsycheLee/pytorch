@@ -42,10 +42,10 @@ LOAD_FUNCTION(aclprofFinalize)
 LOAD_FUNCTION(aclprofCreateConfig)
 LOAD_FUNCTION(aclprofDestroyConfig)
 
-aclprofStepInfoPtr init_stepinfo(){
+aclprofStepInfoPtr init_stepinfo() {
   typedef aclprofStepInfoPtr(*npdInitFunc)();
   static npdInitFunc func = nullptr;
-  if(func == nullptr){
+  if (func == nullptr) {
       func = (npdInitFunc)GET_FUNC(aclprofCreateStepInfo);
   }
   TORCH_CHECK(func, "Failed to find function ", "aclprofCreateStepInfo");
@@ -53,10 +53,10 @@ aclprofStepInfoPtr init_stepinfo(){
   return ret;
 }
 
-NpdStatus destroy_stepinfo(aclprofStepInfoPtr stepInfo){
+NpdStatus destroy_stepinfo(aclprofStepInfoPtr stepInfo) {
   typedef NpdStatus(*npdDestroyFunc)(aclprofStepInfoPtr);
   static npdDestroyFunc func = nullptr;
-  if(func == nullptr){
+  if (func == nullptr) {
       func = (npdDestroyFunc)GET_FUNC(aclprofDestroyStepInfo);
   }
   TORCH_CHECK(func, "Failed to find function ", "aclprofDestroyStepInfo");
@@ -64,10 +64,10 @@ NpdStatus destroy_stepinfo(aclprofStepInfoPtr stepInfo){
   return ret;
 }
 
-NpdStatus start_deliver_op(aclprofStepInfoPtr stepInfo, aclprofStepTag stepTag, aclrtStream stream){
+NpdStatus start_deliver_op(aclprofStepInfoPtr stepInfo, aclprofStepTag stepTag, aclrtStream stream) {
   typedef NpdStatus(*npdStartProfiling)(aclprofStepInfoPtr, aclprofStepTag, aclrtStream);
   static npdStartProfiling func = nullptr;
-  if(func == nullptr){
+  if (func == nullptr) {
       func = (npdStartProfiling)GET_FUNC(aclprofGetStepTimestamp);
   }
   TORCH_CHECK(func, "Failed to find function ", "aclprofGetStepTimestamp");
@@ -75,10 +75,10 @@ NpdStatus start_deliver_op(aclprofStepInfoPtr stepInfo, aclprofStepTag stepTag, 
   return ret;
 }
 
-NpdStatus stop_deliver_op(aclprofStepInfoPtr stepInfo, aclprofStepTag stepTag, aclrtStream stream){
+NpdStatus stop_deliver_op(aclprofStepInfoPtr stepInfo, aclprofStepTag stepTag, aclrtStream stream) {
   typedef NpdStatus(*npdStopProfiling)(aclprofStepInfoPtr, aclprofStepTag, aclrtStream);
   static npdStopProfiling func = nullptr;
-  if(func == nullptr){
+  if (func == nullptr) {
       func = (npdStopProfiling)GET_FUNC(aclprofGetStepTimestamp);
   }
   TORCH_CHECK(func, "Failed to find function ", "aclprofGetStepTimestamp");
@@ -173,6 +173,44 @@ aclError AclProfilingDestroyConfig(const aclprofConfig *profilerConfig) {
   }
   TORCH_CHECK(func, "Failed to find function ", "aclprofDestroyConfig");
   return func(profilerConfig);
+}
+
+#undef LOAD_ASCEND_DUMP_FUNCTION
+#define LOAD_ASCEND_DUMP_FUNCTION(funcName) \
+  REGISTER_FUNCTION(libascend_dump, funcName)
+
+#undef GET_ASCEND_DUMP_FUNC
+#define GET_ASCEND_DUMP_FUNC(funcName) \
+  GET_FUNCTION(libascend_dump, funcName)
+
+REGISTER_LIBRARY(libascend_dump)
+LOAD_ASCEND_DUMP_FUNCTION(aclopStartDumpArgs)
+LOAD_ASCEND_DUMP_FUNCTION(aclopStopDumpArgs)
+
+aclError AclopStartDumpArgs(uint32_t dumpType, const char *path) {
+  typedef aclError(*AclopStartDumpArgsFunc)(uint32_t, const char *);
+    static AclopStartDumpArgsFunc func = nullptr;
+    if (func == nullptr) {
+        func = (AclopStartDumpArgsFunc)GET_ASCEND_DUMP_FUNC(aclopStartDumpArgs);
+        if (func == nullptr) {
+            return ACL_ERROR_FEATURE_UNSUPPORTED;
+        }
+    }
+    TORCH_CHECK(func, "Failed to find function ", "aclopStartDumpArgs");
+    return func(dumpType, path);
+}
+
+aclError AclopStopDumpArgs(uint32_t dumpType) {
+  typedef aclError(*AclopStopDumpArgsFunc)(uint32_t);
+    static AclopStopDumpArgsFunc func = nullptr;
+    if (func == nullptr) {
+        func = (AclopStopDumpArgsFunc)GET_ASCEND_DUMP_FUNC(aclopStopDumpArgs);
+        if (func == nullptr) {
+            return ACL_ERROR_FEATURE_UNSUPPORTED;
+        }
+    }
+    TORCH_CHECK(func, "Failed to find function ", "aclopStopDumpArgs");
+    return func(dumpType);
 }
 
 } // namespace native

@@ -23,7 +23,6 @@ from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 
 
-#TODO:The accuracy of the operator is not up to standard
 class TestThnnConvDepthwise2d(TestCase):
     weight_grad = []
     input_grad = []
@@ -53,7 +52,7 @@ class TestThnnConvDepthwise2d(TestCase):
 
         return cpuOutput
 
-    def op_exec_npu(self, input1, weight1, in_channels, out_channels, kernel_size, 
+    def op_exec_npu(self, input1, weight1, in_channels, out_channels, kernel_size,
                     padding=0, stride=1, dilation=1, bias=True):
         input1.requires_grad = True
         input1.register_hook(lambda grad: self.get_input_grad(grad))
@@ -94,8 +93,7 @@ class TestThnnConvDepthwise2d(TestCase):
             self.input_grad[0] = self.input_grad[0].to(self.input_grad[1].dtype)
             self.weight_grad[0] = self.weight_grad[0].to(self.weight_grad[1].dtype)
 
-            # TODO:The accuracy of the operator is not up to standard
-            if(item[0][0] == np.float32):
+            if (item[0][0] == np.float32):
                 self.assertRtolEqual(self.input_grad[0].numpy(), self.input_grad[1].numpy(), prec=1e-2)
                 self.assertRtolEqual(self.weight_grad[0].numpy(), self.weight_grad[1].numpy(), prec=1e-1)
             else:

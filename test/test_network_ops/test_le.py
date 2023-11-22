@@ -32,7 +32,7 @@ class TestLe(TestCase):
         return output
 
     def cpu_op_exec_out(self, input1, input2, input3):
-        torch.le(input1, input2, out = input3)
+        torch.le(input1, input2, out=input3)
         output = input3.numpy()
         return output
 
@@ -66,7 +66,7 @@ class TestLe(TestCase):
         return output
 
     def cpu_op_exec_scalar_out(self, input1, scalar, input2):
-        torch.le(input1, scalar, out = input2)
+        torch.le(input1, scalar, out=input2)
         output = input2.numpy()
         return output
 
@@ -117,9 +117,9 @@ class TestLe(TestCase):
             [[np.float16, 0, [128, 116, 14, 14]], [np.float16, 0, [256, 116, 1, 1]]],
             [[np.float16, 0, [128, 3, 224, 224]], [np.float16, 0, [3, 3, 3]]],
             [[np.float16, 0, [128, 116, 14, 14]], [np.float16, 0, [128, 116, 14, 14]]],
-            [[np.float32, 0, [256, 128, 7, 7]],   [np.float32, 0, [128, 256, 3, 3]]],
-            [[np.float32, 0, [2, 3, 3, 3]],       [np.float32, 0, [3, 1, 3]]],
-            [[np.float32, 0, [128, 232, 7, 7]],   [np.float32, 0, [128, 232, 7, 7]]],
+            [[np.float32, 0, [256, 128, 7, 7]], [np.float32, 0, [128, 256, 3, 3]]],
+            [[np.float32, 0, [2, 3, 3, 3]], [np.float32, 0, [3, 1, 3]]],
+            [[np.float32, 0, [128, 232, 7, 7]], [np.float32, 0, [128, 232, 7, 7]]],
         ]
         self.le_tensor_out_result(shape_format)
 
@@ -280,6 +280,19 @@ class TestLe(TestCase):
         cpu_output = self.cpu_op_exec(cpu_input1, cpu_input2)
         npu_output = self.npu_op_exec(npu_input1, npu_input2)
         self.assertRtolEqual(cpu_output, npu_output)
+
+    def test_le_diff_device(self):
+        input1 = cmp1 = torch.randn(5, 5)
+        input2 = cmp2 = torch.tensor(1)
+        diff_device_out = torch.le(input1.npu(), input2)
+        diff_device_cmp = torch.le(cmp1, cmp2)
+        self.assertRtolEqual(diff_device_out, diff_device_cmp)
+
+        input1 = cmp1 = torch.tensor(1)
+        input2 = cmp2 = torch.tensor(2)
+        diff_device_out = torch.le(input1, input2.npu())
+        diff_device_cmp = torch.le(cmp1, cmp2)
+        self.assertRtolEqual(diff_device_out, diff_device_cmp)
 
 
 if __name__ == '__main__':

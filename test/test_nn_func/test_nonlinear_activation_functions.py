@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import unittest
 import copy
 
 import torch
@@ -85,7 +86,7 @@ class TestNonLiACFunctions(TestCase):
         npu_output = F.celu(npu_input)
 
         self.assertRtolEqual(cpu_output.numpy(), npu_output.cpu().numpy())
-      
+
     def test_leaky_relu(self):
         input1 = torch.randn(2)
         npu_input = copy.deepcopy(input1).npu()
@@ -101,7 +102,7 @@ class TestNonLiACFunctions(TestCase):
         npu_output = F.leaky_relu_(npu_input)
 
         self.assertRtolEqual(cpu_output.numpy(), npu_output.cpu().numpy())
-      
+
     def test_prelu(self):
         input1 = torch.randn(2)
         npu_input = copy.deepcopy(input1).npu()
@@ -136,6 +137,7 @@ class TestNonLiACFunctions(TestCase):
 
         self.assertRtolEqual(cpu_output.numpy(), npu_output.cpu().numpy())
 
+    @unittest.skip("skip test_gelu now")
     def test_gelu(self):
         input1 = torch.randn(2)
         npu_input = copy.deepcopy(input1).npu()

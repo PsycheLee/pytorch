@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import unittest
 import torch
 import torch.nn.functional as F
 import numpy as np
@@ -61,8 +62,8 @@ class TestKlDiv(TestCase):
             [[torch.float16, 0, (2, 3, 3)], [torch.float16, 0, (2, 3, 3)], 2],
         ]
         for item in shape_format:
-            x = torch.randn(item[0][2])
-            y = torch.randn(item[1][2])
+            x = torch.from_numpy(np.random.randn(*item[0][2]))
+            y = torch.from_numpy(np.random.randn(*item[1][2]))
             cpu_input1 = F.log_softmax(x, dim=-1).to(item[0][0])
             cpu_target1 = F.softmax(y, dim=-1).to(item[0][0])
             npu_input = cpu_input1.npu()

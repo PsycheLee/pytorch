@@ -1,8 +1,21 @@
-from enum import Enum
+# Copyright (c) 2023, Huawei Technologies.
+# All rights reserved.
+#
+# Licensed under the BSD 3-Clause License  (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# https://opensource.org/licenses/BSD-3-Clause
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
 
 import torch_npu._C
 
-from .analysis.prof_common_func.constant import Constant
+from .analysis.prof_common_func.constant import Constant, print_warn_msg
 
 
 def supported_profiler_level():
@@ -33,23 +46,45 @@ class _ExperimentalConfig:
     def __init__(self,
                  profiler_level: int = Constant.LEVEL0,
                  aic_metrics: int = Constant.AicMetricsNone,
-                 l2_cache: bool = False):
+                 l2_cache: bool = False,
+                 data_simplification: bool = None,
+                 record_op_args: bool = False):
         self._profiler_level = profiler_level
         self._aic_metrics = aic_metrics
         if self._profiler_level != Constant.LEVEL0 and self._aic_metrics == Constant.AicMetricsNone:
             self._aic_metrics = Constant.AicPipeUtilization
         self._l2_cache = l2_cache
+        self._data_simplification = data_simplification
+        self.record_op_args = record_op_args
+        self._check_params()
 
     def __call__(self) -> torch_npu._C._profiler._ExperimentalConfig:
         return torch_npu._C._profiler._ExperimentalConfig(trace_level=self._profiler_level,
                                                           metrics=self._aic_metrics,
-                                                          l2_cache=self._l2_cache)
+                                                          l2_cache=self._l2_cache,
+                                                          record_op_args=self.record_op_args)
 
-    def profiler_level(self):
-        return self._profiler_level
-
-    def aic_metrics(self):
-        return self._aic_metrics
-
-    def l2_cache(self):
-        return self._l2_cache
+    def _check_params(self):
+        if self._profiler_level == Constant.LEVEL0 and self._aic_metrics != Constant.AicMetricsNone:
+            print_warn_msg("Please use leve1 or level2 if you want to collect aic metrics!")
+        if not isinstance(self._l2_cache, bool):
+            print_warn_msg("Invalid parameter l2_cache, which must be of boolean type, reset it to False.")
+            self._l2_cache = False
+        if self._data_simplification is not None and not isinstance(self._data_simplification, bool):
+            print_warn_msg("Invalid parameter data_simplification, which must be of boolean type, reset it to default.")
+            self._data_simplification = None
+        if not isinstance(self.record_op_args, bool):
+            print_warn_msg("Invalid parameter record_op_args, which must be of boolean type, reset it to False.")
+            self.record_op_args = False
+        if self._profiler_level not in (ProfilerLevel.Level0, ProfilerLevel.Level1, ProfilerLevel.Level2):
+            print_warn_msg("Invalid parameter profiler_level, reset it to ProfilerLevel.Level0.")
+            self._profiler_level = ProfilerLevel.Level0
+        if self._aic_metrics not in (
+                AiCMetrics.L2Cache, AiCMetrics.MemoryL0, AiCMetrics.Memory, AiCMetrics.MemoryUB,
+                AiCMetrics.PipeUtilization, AiCMetrics.ArithmeticUtilization, AiCMetrics.ResourceConflictRatio,
+                Constant.AicMetricsNone):
+            print_warn_msg("Invalid parameter aic_metrics, reset it to default.")
+            if self._profiler_level == ProfilerLevel.Level0:
+                self._aic_metrics = Constant.AicMetricsNone
+            else:
+                self._aic_metrics = AiCMetrics.PipeUtilization

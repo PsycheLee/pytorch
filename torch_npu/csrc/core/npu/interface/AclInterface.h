@@ -1,21 +1,32 @@
 #pragma once
 
+#include <c10/core/Device.h>
+
 #include "third_party/acl/inc/acl/acl_rt.h"
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "third_party/acl/inc/acl/acl_prof.h"
 
 namespace c10_npu {
 namespace acl {
-typedef enum aclrtEventWaitStatus {
+enum aclrtEventWaitStatus {
     ACL_EVENT_WAIT_STATUS_COMPLETE  = 0,
     ACL_EVENT_WAIT_STATUS_NOT_READY = 1,
     ACL_EVENT_WAIT_STATUS_RESERVED  = 0xffff,
-} aclrtEventWaitStatus;
+};
+using aclrtEventWaitStatus = enum aclrtEventWaitStatus;
 
-typedef enum aclrtEventRecordedStatus {
-    ACL_EVENT_RECORDED_STATUS_NOT_READY  = 0,
-    ACL_EVENT_RECORDED_STATUS_COMPLETE = 1,
-} aclrtEventRecordedStatus;
+enum aclrtEventRecordedStatus {
+    ACL_EVENT_RECORDED_STATUS_NOT_READY = 0,
+    ACL_EVENT_RECORDED_STATUS_COMPLETE  = 1,
+};
+using aclrtEventRecordedStatus = enum aclrtEventRecordedStatus;
+
+enum aclrtStreamStatus {
+    ACL_STREAM_STATUS_COMPLETE  = 0,
+    ACL_STREAM_STATUS_NOT_READY = 1,
+    ACL_STREAM_STATUS_RESERVED  = 0xFFFF,
+};
+using aclrtStreamStatus = enum aclrtStreamStatus;
 
 /**
   aclprofStepInfo is provide by acl, it used to be store dispatch op info.
@@ -64,6 +75,11 @@ aclError AclrtSetStreamFailureMode(aclrtStream stream, uint64_t mode);
 aclError AclrtSetOpWaitTimeout(uint32_t timeout);
 
 /**
+ * This API is used to set op execute timeout
+ */
+aclError AclrtSetOpExecuteTimeOut(uint32_t timeout);
+
+/**
  * @ingroup AscendCL
  * @brief create event instance
  *
@@ -93,7 +109,7 @@ aclError AclProfilingInit(const char *profilerResultPath, size_t length);
 aclError AclProfilingStart(const aclprofConfig *profilerConfig);
 aclError AclProfilingStop(const aclprofConfig *profilerConfig);
 aclError AclProfilingFinalize();
-aclprofConfig * AclProfilingCreateConfig(
+aclprofConfig *AclProfilingCreateConfig(
     uint32_t *deviceIdList,
     uint32_t deviceNums,
     aclprofAicoreMetrics aicoreMetrics,
@@ -111,6 +127,16 @@ aclError AclrtGetStreamOverflowSwitch(aclrtStream stream, uint32_t *flag);
 aclError AclrtSynchronizeStreamWithTimeout(aclrtStream stream);
 
 aclError AclrtDestroyStreamForce(aclrtStream stream);
+
+aclError AclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *utilizationInfo);
+
+aclError AclrtMallocAlign32(void **devPtr, size_t size, aclrtMemMallocPolicy policy);
+
+aclError AclrtStreamQuery(aclrtStream stream, aclrtStreamStatus *status);
+
+aclError AclrtQueryDeviceStatus(int32_t deviceId, aclrtDeviceStatus *deviceStatus);
+
+bool can_device_access_peer(c10::DeviceIndex device_id, c10::DeviceIndex peer_device_id);
 
 } // namespace acl
 } // namespace c10_npu

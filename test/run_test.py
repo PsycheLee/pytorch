@@ -20,17 +20,24 @@ import signal
 import tempfile
 import shutil
 import math
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List
 
 import torch
+from torch.utils import cpp_extension
 from torch.testing._internal.common_utils import shell
 
 import torch_npu
+from torch_npu.utils.path_manager import PathManager
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
 
-# https://stackoverflow.com/questions/2549939/get-signal-names-from-numbers-in-python
+CPP_EXTENSIONS_ERROR = """
+Ninja is required for some of the C++ extensions
+tests, but it could not be found. Install ninja with `pip install ninja`
+or `conda install ninja`.
+"""
+
 SIGNALS_TO_NAMES_DICT = {
     getattr(signal, n): n for n in dir(signal) if n.startswith("SIG") and "_" not in n
 }
@@ -174,14 +181,14 @@ def get_selected_tests(options):
     selected_tests = []
     if options.include:
         for item in options.include:
-            selected_tests.extend(list(filter(lambda test_name: item == test_name \
-                    or (item in TESTS_MODULE and test_name.startswith(item)), TESTS)))
+            selected_tests.extend(list(filter(lambda test_name: item == test_name
+                                              or (item in TESTS_MODULE and test_name.startswith(item)), TESTS)))
     else:
         selected_tests = TESTS
-    
+
     if options.core:
         selected_tests = list(filter(lambda test_name: test_name in CORE_TEST_LIST, selected_tests))
-    
+
     if options.first:
         first_index = find_test_index(options.first, selected_tests)
         selected_tests = selected_tests[first_index:]
@@ -192,7 +199,7 @@ def get_selected_tests(options):
 
     for item in options.exlude:
         selected_tests = list(filter(lambda test_name: not test_name.startswith(item), selected_tests))
-    
+
     return selected_tests
 
 
@@ -209,7 +216,7 @@ def run_test(test, test_directory, options):
     argv = [test + ".py"] + unittest_args
 
     command = executable + argv
-    print_to_stderr("Executing {} ... [{}]".format(command, datetime.now()))
+    print_to_stderr("Executing {} ... [{}]".format(command, datetime.now(tz=timezone.utc)))
     return shell(command, test_directory)
 
 
@@ -237,26 +244,92 @@ def run_distributed_test(test, test_directory, options):
                 if return_code != 0:
                     return return_code
             finally:
-                shutil.rmtree(tmp_dir)
+                PathManager.remove_path_safety(tmp_dir)
+    return 0
+
+
+def _test_cpp_extensions_aot(test_directory, options, use_ninja):
+    if use_ninja:
+        try:
+            cpp_extension.verify_ninja_availability()
+        except RuntimeError:
+            print(CPP_EXTENSIONS_ERROR)
+            return 1
+
+    # Wipe the build folder, if it exists already
+    test_cpp_extensions_directory = os.path.join(test_directory, "test_cpp_extension")
+    cpp_extensions_src_dir = os.path.join(test_cpp_extensions_directory, "cpp_extensions")
+    cpp_extensions_test_build_dir = os.path.join(cpp_extensions_src_dir, "build")
+    if os.path.exists(cpp_extensions_test_build_dir):
+        PathManager.remove_path_safety(cpp_extensions_test_build_dir)
+
+    # Build the test cpp extensions modules
+    shell_env = os.environ.copy()
+    shell_env["USE_NINJA"] = str(1 if use_ninja else 0)
+    cmd = [sys.executable, "setup.py", "install", "--root", "./install"]
+    return_code = shell(cmd, cwd=cpp_extensions_src_dir, env=shell_env)
+    return_code = 0
+    if return_code != 0:
+        return return_code
+
+    python_path = os.environ.get("PYTHONPATH", "")
+    from shutil import copyfile
+
+    test_module = "test_cpp_extensions_aot" + ("_ninja" if use_ninja else "_no_ninja")
+    copyfile(
+        test_cpp_extensions_directory + "/test_cpp_extensions_aot.py",
+        test_cpp_extensions_directory + "/" + test_module + ".py",
+    )
+    try:
+        install_directory = ""
+        # install directory is the one that is named site-packages
+        for root, directories, _ in os.walk(os.path.join(cpp_extensions_src_dir, "install")):
+            for directory in directories:
+                if "-packages" in directory:
+                    install_directory = os.path.join(root, directory)
+
+        if not install_directory:
+            raise RuntimeError("install_directory must not be empty")
+        os.environ["PYTHONPATH"] = os.pathsep.join([install_directory, python_path])
+        return run_test(test_module, test_cpp_extensions_directory, options)
+    finally:
+        os.environ["PYTHONPATH"] = python_path
+        if os.path.exists(test_cpp_extensions_directory + "/" + test_module + ".py"):
+            os.remove(test_cpp_extensions_directory + "/" + test_module + ".py")
+
+
+def run_cpp_extensions(test, test_directory, options):
+    if "test_cpp_extensions_aot" not in test:
+        return run_test(test, test_directory, options)
+
+    for use_ninja in [True, False]:
+        return_code = _test_cpp_extensions_aot(test_directory, options, use_ninja)
+        if not (isinstance(return_code, int) and not isinstance(return_code, bool)):
+            raise RuntimeError("Return code should be an integer")
+        if return_code != 0:
+            return return_code
+
     return 0
 
 
 CUSTOM_HANDLERS = {
     "test_distributed": run_distributed_test,
+    "test_cpp_extension": run_cpp_extensions,
 }
 
 
 def run_test_module(test: str, test_directory: str, options) -> Optional[str]:
     test_module = parse_test_module(test)
 
-    print_to_stderr("Running {} ... [{}]".format(test, datetime.now()))
+    print_to_stderr("Running {} ... [{}]".format(test, datetime.now(tz=timezone.utc)))
     handler = CUSTOM_HANDLERS.get(test_module, run_test)
 
     return_code = handler(test, test_directory, options)
-    assert isinstance(return_code, int) and not isinstance(return_code, bool), "Return code should be an integer"
+    if not (isinstance(return_code, int) and not isinstance(return_code, bool)):
+        raise RuntimeError("Return code should be an integer")
     if return_code == 0:
         return None
-    
+
     message = f"exec ut {test} failed!"
     if return_code < 0:
         # subprocess.Popen returns the child process' exit signal as
@@ -279,7 +352,7 @@ def main():
 
     for test in selected_tests:
         err_msg = run_test_module(test, test_directory, options)
-        
+
         if err_msg is None:
             continue
         has_failed = True

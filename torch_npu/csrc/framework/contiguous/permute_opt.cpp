@@ -14,10 +14,10 @@
 // limitations under the License.
 
 #include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
-#include "torch_npu/csrc/framework/utils/KernelNpuOutputSize.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
+#include "torch_npu/csrc/aten/CustomFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -39,7 +39,7 @@ public:
           static_cast<FormatShape>(sizes));
       src_desc.storage_sizes_ = sizes;
 
-      NPUNativeFunctions::npu_transpose_out(src, perm, false, self);
+      custom_ops::npu_transpose_out(src, perm, false, self);
       src_desc = src_desc_stored;
       return true;
     }
@@ -62,7 +62,7 @@ private:
     auto view_strides = src_desc.strides_;
 
     c10::SmallVector<int64_t, MAX_DIM> indexes;
-    for (auto i = 0; i < src_desc.sizes_.size(); i++) {
+    for (const auto i : c10::irange(src_desc.sizes_.size())) {
       indexes.emplace_back(i);
     }
 
@@ -73,8 +73,8 @@ private:
     }
 
     // Reorder axes of shape and stride in descending order
-    for (auto i = 0; i < src_desc.sizes_.size() - 1; i++) {
-      for (auto j = i + 1; j < src_desc.sizes_.size(); j++) {
+    for (const auto i : c10::irange(src_desc.sizes_.size() - 1)) {
+      for (const auto j : c10::irange(i + 1, src_desc.sizes_.size())) {
         bool need_swap = (view_strides[i] < view_strides[j]) ||
                          (view_strides[i] == view_strides[j] &&
                           view_sizes[i] < view_sizes[j]);
@@ -88,7 +88,8 @@ private:
 
     // After reordering, check whether the shape and stride match
     auto current_stride = 1;
-    for (int64_t i = src_desc.sizes_.size() - 1; i >= 0; i--) {
+    int64_t src_desc_sizes = static_cast<int64_t>(src_desc.sizes_.size());
+    for (int64_t i = src_desc_sizes - 1; i >= 0; i--) {
       if (current_stride != view_strides[i]) {
         NPU_LOGD("After reordering, shape and stride still do not match, and "
                  "permute pattern cannot be used.");
@@ -120,7 +121,7 @@ private:
             "and permute pattern cannot be used.");
         return false;
       }
-      for (auto i = 0; i < view_sizes_squeeze.size(); i++) {
+      for (const auto i : c10::irange(view_sizes_squeeze.size())) {
         if ((view_sizes_squeeze[i] != base_sizes_squeeze[i]) ||
             (view_strides_squeeze[i]) != base_strides_squeeze[i]) {
           NPU_LOGD("After squeezing, reordered shape and base shape do not "
@@ -135,7 +136,7 @@ private:
       sizes.emplace_back(ele);
     }
     perm = indexes;
-    for (int64_t i = 0; i < src_desc.sizes_.size(); i++) {
+    for (const auto i : c10::irange(src_desc.sizes_.size())) {
       perm[indexes[i]] = i;
     }
     return true;
@@ -151,10 +152,11 @@ private:
     }
 
     // Gather index
-    for (auto i = 0; i < perm.size(); i++) {
+    int64_t perm_size = static_cast<int64_t>(perm.size());
+    for (int64_t i = 0; i < perm_size; i++) {
       auto temp_perm_i = perm[i];
       auto temp_sizes_i = sizes[perm[i]];
-      for (auto j = i + 1; j < perm.size(); j++) {
+      for (const auto j : c10::irange(i + 1, perm_size)) {
         if (perm[i] + 1 == perm[j]) {
           temp_sizes_i *= sizes[perm[j]];
           ++i;
@@ -177,11 +179,11 @@ private:
 
     // Calculate new perm and shape
     c10::SmallVector<int64_t, MAX_DIM> perm_indexes;
-    for (auto i = 0; i < optimized_perm.size(); i++) {
+    for (const auto i : c10::irange(optimized_perm.size())) {
       perm_indexes.emplace_back(i);
     }
-    for (auto i = 0; i < optimized_perm.size() - 1; i++) {
-      for (auto j = i + 1; j < optimized_perm.size(); j++) {
+    for (const auto i : c10::irange(optimized_perm.size() - 1)) {
+      for (const auto j : c10::irange(i + 1, optimized_perm.size())) {
         if (optimized_perm[i] > optimized_perm[j]) {
           std::swap(optimized_perm[i], optimized_perm[j]);
           std::swap(perm_indexes[i], perm_indexes[j]);
@@ -189,19 +191,19 @@ private:
       }
     }
     perm = perm_indexes;
-    for (auto i = 0; i < perm_indexes.size(); i++) {
+    for (const auto i : c10::irange(perm_indexes.size())) {
       perm[perm_indexes[i]] = i;
     }
     sizes = optimized_sizes;
-    for (auto i = 0; i < perm_indexes.size(); i++) {
+    for (const auto i : c10::irange(perm_indexes.size())) {
       sizes[i] = optimized_sizes[perm_indexes[i]];
     }
   }
 
   template <typename T> void squeeze_shape_and_stride(T &shape, T &stride) {
     IF_GRAPH_MODE_THEN_RUN(return;)
-    auto shape_size = shape.size();
-    for (auto i = 0; i < shape_size; i++) {
+    int64_t shape_size = static_cast<int64_t>(shape.size());
+    for (int64_t i = 0; i < shape_size; i++) {
       if (shape[i] == 1) {
         shape.erase(shape.begin() + i);
         stride.erase(stride.begin() + i);
@@ -209,7 +211,6 @@ private:
       }
     }
   }
-
 }; // class PermuteContiguousOpt
 
 REGISTER_COPY_OPT(permute, PermuteContiguousOpt)

@@ -6,6 +6,7 @@
 #include <vector>
 #include <functional>
 #include "c10/macros/Export.h"
+#include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/core/npu/NPUEventManager.h"
 #define NpuSysStatus c10_npu::NpuSysCtrl::SysStatus
 
@@ -37,7 +38,7 @@ public:
     };
 
     // Get NpuSysCtrl singleton instance
-     static NpuSysCtrl& GetInstance();
+     C10_NPU_API static NpuSysCtrl& GetInstance();
 
     // GE Environment Initialize, return SysStatus
      SysStatus Initialize(int device_id = -1);
@@ -52,10 +53,19 @@ public:
      SysStatus OverflowSwitchEnable();
 
     // GE Environment Finalize, return SysStatus
-     SysStatus Finalize();
+     C10_NPU_API SysStatus Finalize();
 
     // Get Init_flag
-     bool GetInitFlag();
+     C10_NPU_API bool GetInitFlag();
+
+    aclrtContext InitializedContext()
+    {
+        if (GetInitFlag()) {
+            return ctx_;
+        }
+        TORCH_CHECK(false, "no npu device context has been initialized!");
+        return nullptr;
+    }
 
     // Register fn to be called during stage of exit and
     // the callability of fn is guaranteed by the caller.
@@ -66,7 +76,10 @@ private:
 
 private:
     bool init_flag_;
+    bool is_soc_match;
+    std::string soc_name_;
     int device_id_;
+    aclrtContext ctx_{nullptr};
     std::map<ReleasePriority, std::vector<ReleaseFn>> release_fn_;
 };
 } // namespace c10_npu

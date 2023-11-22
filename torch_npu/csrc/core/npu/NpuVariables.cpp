@@ -38,6 +38,7 @@ static std::map<std::string, SocVersion> socVersionMap = {
     {"Ascend310P4", SocVersion::Ascend310P4},
     {"Ascend910B1", SocVersion::Ascend910B1},
     {"Ascend910B2", SocVersion::Ascend910B2},
+    {"Ascend910B2C", SocVersion::Ascend910B2C},
     {"Ascend910B3", SocVersion::Ascend910B3},
     {"Ascend910B4", SocVersion::Ascend910B4},
     {"Ascend310B1", SocVersion::Ascend310B1},
@@ -48,10 +49,10 @@ static std::map<std::string, SocVersion> socVersionMap = {
     {"Ascend910C3", SocVersion::Ascend910C3},
     {"Ascend910C4", SocVersion::Ascend910C4}};
 
-void SetSocVersion(const char* const socVersion) {
+bool SetSocVersion(const char* const socVersion) {
   if (socVersion == nullptr ||
       g_curSocVersion != SocVersion::UnsupportedSocVersion) {
-    return;
+    return true;
   }
 
   SocVersion curSocVersion = SocVersion::UnsupportedSocVersion;
@@ -60,10 +61,11 @@ void SetSocVersion(const char* const socVersion) {
   if (iter != socVersionMap.end()) {
     curSocVersion = iter->second;
   } else {
-    AT_ERROR("Unsupported soc version: ", socVersion);
+    return false;
   }
 
   g_curSocVersion = curSocVersion;
+  return true;
 }
 
 const SocVersion& GetSocVersion() { return g_curSocVersion; }

@@ -53,6 +53,8 @@ typedef enum {
     HCCL_E_PROFILING = 17,          /**< call profiling api fail */
     HCCL_E_CCE = 18,                /**< call cce api fail */
     HCCL_E_NETWORK = 19,            /**< call network api fail */
+    HCCL_E_AGAIN = 20,              /**< try again */
+    HCCL_E_REMOTE = 21,             /**< error cqe */
     HCCL_E_RESERVED                 /**< reserved */
 } HcclResult;
 
@@ -100,6 +102,19 @@ typedef struct HcclRootInfoDef {
     char internal[HCCL_ROOT_INFO_BYTES];
 } HcclRootInfo;
 
+/**
+ * @brief HCCL set config type
+ */
+typedef enum {
+    HCCL_DETERMINISTIC = 0,
+    HCCL_CONFIG_RESERVED
+} HcclConfig;
+
+union  HcclConfigValue {
+    int32_t value;
+};
+
+const uint32_t MAX_GROUP_NAME = 128; // group name max length
 #ifdef __cplusplus
 }
 #endif // __cplusplus

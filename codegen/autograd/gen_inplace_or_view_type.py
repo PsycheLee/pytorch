@@ -16,7 +16,7 @@
 
 # Generates ADInplaceOrViewType.h/cpp
 #
-
+import re
 from typing import List, Optional, Sequence, Tuple, Dict
 
 from codegen.api import cpp
@@ -37,6 +37,7 @@ from codegen.model import (
     TensorOptionsArguments, SchemaKind, is_foreach_op,
 )
 from codegen.gen import FileManager
+from codegen.utils import enable_opplugin
 
 from .context import with_native_function_with_differentiability_info
 from .utils import (
@@ -87,7 +88,6 @@ VIEW_FUNCTIONS = {
     # sparse_coo ctor output should really be views of both indices and values,
     # but we only supports making as view of a single variable, and indices is
     # discrete anyways.
-    # FIXME: clone indices on construction.
     'sparse_coo_tensor_with_dims_and_tensors': 'values',
     '_reshape_alias': 'self',
 }
@@ -179,16 +179,11 @@ ${assign_return_values} ([&]() {
 TMP_VAR = '_tmp'
 
 
-# FIXME: Ideally these functions should be methods on Type class, but we have a
-#        comment in codegen/model.py there saying these concepts are not well defined.
-#        Thus we put a version that commonly used by autograd codegen here.
 def is_tensor_type(t: Type) -> bool:
-    # TODO: Should handle optional here?
     return t.is_tensor_like() and t.is_list_like() is None
 
 
 def is_tensor_list_type(t: Type) -> bool:
-    # TODO: Should handle optional here?
     return t.is_tensor_like() and t.is_list_like() is not None
 
 UNPACK_TENSOR = CodeTemplate("""\
@@ -212,7 +207,8 @@ def unpack_args(f: NativeFunction) -> Tuple[List[str], List[Binding]]:
                                       has_tensor_options=False)]
 
     for i, binding in enumerate(bindings):
-        assert not isinstance(binding.argument, SelfArgument)
+        if isinstance(binding.argument, SelfArgument):
+            raise ValueError("binding.argument is SelfArgument")
         if isinstance(binding.argument, TensorOptionsArguments):
             raise RuntimeError("VariableKernel shouldn't take TensorOptions")
 
@@ -241,7 +237,7 @@ def unpack_args(f: NativeFunction) -> Tuple[List[str], List[Binding]]:
 
 
 def get_base_name(f: NativeFunction) -> str:
-    return f.func.name.name.base  # TODO: should be str(f.func.name.name)?
+    return f.func.name.name.base
 
 
 def get_view_info(f: NativeFunction) -> Optional[str]:
@@ -392,7 +388,8 @@ def emit_inplace_or_view_body(fn: NativeFunctionWithDifferentiabilityInfo) -> Li
         for r in cpp.return_names(f):
             inplace_view_body.append(f'increment_version({r});')
     else:
-        assert(get_view_info(f) is not None)
+        if get_view_info(f) is None:
+            raise ValueError("get_view_info(f) is None")
         inplace_view_body.append(VIEW_REDISPATCH.substitute(
             assign_return_values='auto ' + TMP_VAR + ' = ',
             unambiguous_name=f.func.name.unambiguous_name(),
@@ -400,7 +397,8 @@ def emit_inplace_or_view_body(fn: NativeFunctionWithDifferentiabilityInfo) -> Li
         ))
         call, rhs_value = emit_view_body(fn, TMP_VAR)
         inplace_view_body.append(call)
-        assert rhs_value is not None
+        if rhs_value is None:
+            raise ValueError("rhs_value is None")
         inplace_view_body.append(
             ASSIGN_RETURN_VALUE.substitute(return_values=tie_return_values(f), rhs_value=rhs_value))
     if f.func.returns:
@@ -453,10 +451,14 @@ def use_derived(fn: NativeFunctionWithDifferentiabilityInfo) -> bool:
 def gen_inplace_or_view_type_env(fn: NativeFunctionWithDifferentiabilityInfo) -> Dict[str, List[str]]:
     definition = inplace_or_view_method_definition(fn)
     registration = inplace_or_view_method_registration(fn)
-
+    if definition is not None:
+        cpp_namespace = "op_plugin::" if enable_opplugin() else "at_npu::native::NPUNativeOpApiFunctions::"
+        definition = re.sub(pattern=r"at::_ops::(\w+)::redispatch",
+                            repl=rf'{cpp_namespace}\1',
+                            string=definition)
+        definition = definition.replace('ks & c10::after_ADInplaceOrView_keyset, ', '')
     return {
-        'ops_headers': ([f'#include <ATen/ops/{fn.func.root_name}_ops.h>']
-                        if definition is not None else []),
+        'ops_headers': [],
         'inplace_or_view_method_definitions': [definition] if definition is not None else [],
         'inplace_or_view_wrapper_registrations': [registration] if registration is not None else [],
     }

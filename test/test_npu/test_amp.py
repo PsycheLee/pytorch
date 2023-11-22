@@ -13,12 +13,11 @@
 # limitations under the License.
 
 from itertools import chain
-import pickle
 
 import torch
+
 import torch_npu
 from torch_npu.npu.amp import GradScaler, autocast
-
 from torch_npu.testing.testcase import TestCase, run_tests
 
 
@@ -37,7 +36,7 @@ class TestAmp(TestCase):
         self.assertTrue(outputs[0] == 8.0 and outputs[1][0] == 8.0 and outputs[1][1] == 8.0 and
                         outputs[2][0] == 8.0 and outputs[2][1][0] == 8.0 and outputs[2][1][1] == 8.0)
         self.assertTrue(scaler._scale.device == t1.device)
-        
+
     def test_grad_scaling_state_dict(self, device="npu"):
         for lazy_init_scale in True, False:
             s0 = GradScaler(init_scale=3., growth_factor=4., backoff_factor=.5, growth_interval=2)
@@ -58,7 +57,7 @@ class TestAmp(TestCase):
             self.assertTrue(s1.get_backoff_factor() == .5)
             self.assertTrue(s1.get_growth_interval() == 2)
             self.assertTrue(s1._init_growth_tracker == 0)
-            
+
     def _create_scaling_models_optimizers(self, device="npu"):
         # Create a module+optimizer that will use scaling, and a control module+optimizer
         # that will not use scaling, against which the scaling-enabled module+optimizer can be compared.
@@ -114,11 +113,9 @@ class TestAmp(TestCase):
                 c = c.cpu().to(torch.float).detach().numpy()
                 s = s.cpu().to(torch.float).detach().numpy()
                 self.assertRtolEqual(c, s, atol)
-                
+
     # Compares no scaling + no autocasting against scaling + autocasting.
     def test_grad_scaling_autocast(self, device="npu"):
-        try_pickle = False
-
         def run(data, model, optimizer, scaler, loss_fn, skip_iter, try_scaling_api):
             for i, (input_data, target) in enumerate(data):
                 optimizer.zero_grad()
@@ -131,8 +128,6 @@ class TestAmp(TestCase):
                         self.make_device_overflow()
                     scaler.step(optimizer)
                     scaler.update()
-                    if try_pickle:
-                        scaler = pickle.loads(pickle.dumps(scaler))
                 else:
                     loss.backward()
                     if (not scaler.is_enabled()) or (i != skip_iter):
@@ -140,9 +135,6 @@ class TestAmp(TestCase):
             return scaler
 
         # sets atol=1e-3 because we're comparing pure fp32 arithmetic vs a mixture of fp16 and fp32
-        self._run_scaling_case(run, unskipped=3, skipped=1, atol=1e-3)
-        # this will be picked up by try_pickle within run():
-        try_pickle = False    # Need to support the serialization of Scaler.
         self._run_scaling_case(run, unskipped=3, skipped=1, atol=1e-3)
 
     def test_grad_scaling_clipping(self, device="npu"):

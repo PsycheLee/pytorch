@@ -15,6 +15,7 @@
 #ifndef __PULGIN_NATIVE_UTILS_OP_COMMAND__
 #define __PULGIN_NATIVE_UTILS_OP_COMMAND__
 
+#include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/framework/OpParamMaker.h"
 #include "torch_npu/csrc/framework/FormatHelper.h"
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
@@ -49,10 +50,10 @@ struct UnifiedResult {
   bool result_type_defined = false;
 };
 
-class OpCommand {
+class TORCH_NPU_API OpCommand {
 public:
   OpCommand() {
-    IF_GRAPH_MODE_THEN_RUN(return;)
+    if (c10_npu::NpuRunMode::IsGraphMode()) {return;}
     aclCmds = OpCommandImpls::GetInstanceByTid(std::this_thread::get_id());
     aclCmds->Push(aclCmd);
     aclCmd->SetCustomHandler(nullptr);

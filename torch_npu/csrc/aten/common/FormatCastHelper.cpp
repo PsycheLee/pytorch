@@ -19,6 +19,7 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
+#include "torch_npu/csrc/aten/CustomFunctions.h"
 
 namespace at_npu {
 namespace native {
@@ -78,7 +79,7 @@ bool FormatCastHelper::format_cast_between_group(at::Tensor& dst, const at::Tens
     if (FormatHelper::IsBaseFormatType(dst)) {
       // src format -> src base format
       // src base format -> dst base format (dst format)
-      auto dst_base_format =FormatHelper::GetBaseFormat(dst);
+      auto dst_base_format = FormatHelper::GetBaseFormat(dst);
       format_cast_as_base_format(dst, FormatHelper::GetBaseFormat(src)); // prepare: cover dst to src base format
       format_cast_inside_group(dst, src); // src format -> src base format
       format_cast_as_base_format(dst, dst_base_format); // recover: src base format -> dst format
@@ -90,7 +91,7 @@ bool FormatCastHelper::format_cast_between_group(at::Tensor& dst, const at::Tens
 
 at::Tensor FormatCastHelper::ApplyBaseFormatTensorBy(const at::Tensor& src) {
   auto format = FormatHelper::GetBaseFormat(src);
-  return NPUNativeFunctions::npu_format_cast(src, format);
+  return custom_ops::npu_format_cast(src, format);
 }
 
 at::Tensor& FormatCastHelper::CovertSelfToBaseFormat(at::Tensor& src) {

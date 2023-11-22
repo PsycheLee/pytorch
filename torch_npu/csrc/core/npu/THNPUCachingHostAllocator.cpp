@@ -22,10 +22,7 @@
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 
-#ifndef BUILD_LIBTORCH
 #include <Python.h>
-#endif
-
 #include <cstdint>
 #include <deque>
 #include <memory>
@@ -80,7 +77,6 @@ struct HostAllocator {
   // record events
   std::mutex record_mutex;
   std::set<aclrtEvent> complete_events;
-
 
   HostAllocator() : available(BlockComparator) {}
 
@@ -234,7 +230,7 @@ struct HostAllocator {
         insertCompleteEvent(event);
         return err;
       }
-      ASCEND_LOGI("aclrtDestroyEvent is successfully executed, event=%p.", event);
+      ASCEND_LOGI("aclrtDestroyEvent is successfully executed.");
 
       Block& block = blocks.at(e.second);
       block.event_count--;
@@ -258,7 +254,7 @@ struct HostAllocator {
           C10_NPU_SHOW_ERR_MSG();
           NPU_LOGW("destory acl event fail");
         }
-        ASCEND_LOGI("aclrtDestroyEvent is successfully executed, event=%p.", event);
+        ASCEND_LOGI("aclrtDestroyEvent is successfully executed.");
         block.event_count--;
       }
     }
@@ -357,7 +353,6 @@ void THNPUCachingHostAllocator_emptyCache() {
 }
 
 static void THNPUCachingHostDeleter(void* ptr) {
-#ifndef BUILD_LIBTORCH
   // check the current thread have hold GIL Lock.
   if (PyGILState_Check()) {
     // the current thread should not hold GIL.
@@ -367,9 +362,6 @@ static void THNPUCachingHostDeleter(void* ptr) {
   } else {
     allocator.free(ptr);
   }
-#else
-  allocator.free(ptr);
-#endif
 }
 
 struct THNPUCachingHostAllocator final : public at::Allocator {
@@ -391,7 +383,7 @@ at::Allocator* getTHNPUCachingHostAllocator() {
   return &thnpu_caching_host_allocator;
 }
 
-c10::Allocator* getPinnedMemoryAllocator(){
+c10::Allocator* getPinnedMemoryAllocator() {
   C10_LOG_API_USAGE_ONCE("aten.init.npu");
   c10_npu::NpuSysCtrl::SysStatus status =
       c10_npu::NpuSysCtrl::GetInstance().Initialize();

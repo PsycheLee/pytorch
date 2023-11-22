@@ -27,6 +27,7 @@ from codegen.api.types import (ArgName, BaseCType, Binding, ArrayRefCType,
 
 from codegen.api import cpp
 
+
 # This file describes the translation of JIT schema to the structured functions API.
 # This is similar to native API, but a number of historical problems with native
 # API have been fixed.
@@ -58,12 +59,9 @@ def argumenttype_type(t: Type, *, mutable: bool, binds: ArgName) -> NamedCType:
         if t.elem == BaseType(BaseTy.Tensor):
             raise AssertionError(
                 "list of tensor not supported by structured yet; to implement this "
-                "resolve torch::List issue, see "
-                "https://fb.workplace.com/groups/894363187646754/permalink/1149276442155426"
+                "resolve torch::List issue."
             )
-        # TODO: delete these special cases; see tools.codegen.api.cpp--these
-        # must be changed in tandem, but there are problems; see
-        # https://github.com/pytorch/pytorch/pull/51485
+        # must be changed in tandem, but there are problems
         elif str(t.elem) == 'int':
             return NamedCType(binds, BaseCType(intArrayRefT))
         elif str(t.elem) == 'Dimname':
@@ -73,8 +71,10 @@ def argumenttype_type(t: Type, *, mutable: bool, binds: ArgName) -> NamedCType:
     else:
         raise AssertionError(f"unrecognized type {repr(t)}")
 
+
 def argument_type(a: Argument, *, binds: ArgName) -> NamedCType:
     return argumenttype_type(a.type, mutable=a.is_write, binds=binds)
+
 
 # returns_type intentionally omitted, because structured kernels never "return";
 # instead, they always indirectly report their outputs (in the case of a meta
@@ -96,6 +96,7 @@ def argument(a: Union[Argument, SelfArgument, TensorOptionsArguments]) -> List[B
         raise AssertionError("structured kernels don't support TensorOptions yet")
     else:
         assert_never(a)
+
 
 def impl_arguments(g: NativeFunctionsGroup) -> List[Binding]:
     args: List[Union[Argument, TensorOptionsArguments, SelfArgument]] = []
@@ -123,10 +124,12 @@ def impl_arguments(g: NativeFunctionsGroup) -> List[Binding]:
     args.extend(g.out.func.arguments.out)
     return [r for arg in args for r in argument(arg)]
 
+
 def meta_arguments(g: NativeFunctionsGroup) -> List[Binding]:
     args: List[Union[Argument, TensorOptionsArguments, SelfArgument]] = []
     args.extend(g.functional.func.arguments.non_out)
     return [r for arg in args for r in argument(arg)]
+
 
 def out_arguments(g: NativeFunctionsGroup) -> List[Binding]:
     args: List[Union[Argument, TensorOptionsArguments, SelfArgument]] = []

@@ -16,6 +16,7 @@
 import struct
 from enum import Enum
 
+from ..profiler_config import ProfilerConfig
 from ..prof_common_func.constant import Constant
 
 
@@ -59,13 +60,15 @@ class TorchOpBean:
         return str(self._origin_data.get(self.TLV_TYPE_DICT.get(Constant.OP_NAME), ""))
 
     @property
-    def ts(self) -> float:
-        return int(self._constant_data[TorchOpEnum.START_NS.value]) / 1000.0
+    def ts(self) -> int:
+        startns = ProfilerConfig().get_timestamp_from_syscnt(self._constant_data[TorchOpEnum.START_NS.value])
+        return ProfilerConfig().get_local_time(startns)
 
     @property
-    def dur(self) -> float:
-        return (int(self._constant_data[TorchOpEnum.END_NS.value]) - int(
-            self._constant_data[TorchOpEnum.START_NS.value])) / 1000.0
+    def dur(self) -> int:
+        startns = ProfilerConfig().get_timestamp_from_syscnt(self._constant_data[TorchOpEnum.START_NS.value])
+        endns = ProfilerConfig().get_timestamp_from_syscnt(self._constant_data[TorchOpEnum.END_NS.value])
+        return int(endns) - int(startns)
 
     @property
     def args(self) -> dict:

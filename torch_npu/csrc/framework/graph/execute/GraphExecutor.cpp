@@ -14,9 +14,7 @@
 // limitations under the License.
 
 #include "GraphExecutor.h"
-#ifndef BUILD_LIBTORCH
 #include <Python.h>
-#endif
 #include <ATen/ATen.h>
 #include <ATen/record_function.h>
 #include "torch_npu/csrc/framework/graph/util/ATenGeBridge.h"
@@ -26,10 +24,9 @@
 #include <torch_npu/csrc/framework/graph/util/NPUGraphContextManager.h>
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/framework/graph/scalar/ScalarMemoryOps.h"
-#include <third_party/acl/inc/op_proto/array_ops.h>
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
-
+#include <third_party/acl/inc/graph/operator_reg.h>
 #include <stack>
 
 // wait RECORD_HOST_FUNCTION to be added into plugin
@@ -73,7 +70,7 @@ void GraphExecutor::RunGraph(
   auto duration = std::chrono::duration_cast<std::chrono::microseconds>(
       std::chrono::steady_clock::now() - start_time);
   if (verbose_) {
-    ASCEND_LOGI("RunGraph Time: duration = %.3f ms",static_cast<double>(duration.count()) *
+    ASCEND_LOGI("RunGraph Time: duration = %.3f ms", static_cast<double>(duration.count()) *
                                                  std::chrono::microseconds::period::num /
                                                  std::chrono::milliseconds::period::den);
   }
@@ -105,7 +102,6 @@ void GraphExecutor::ConstructAndExecuteGraph() {
                 "input number = %zu, output number = %zu",
                 cur_graph_id, is_cache.c_str(), input_number, output_number);
   }
-#ifndef BUILD_LIBTORCH
   // Release GIL to avoid deadlocks.
   if (PyGILState_Check()) {
     Py_BEGIN_ALLOW_THREADS
@@ -114,9 +110,6 @@ void GraphExecutor::ConstructAndExecuteGraph() {
   } else {
     RunGraph(cur_graph_id, inputs.tensors, outputs.tensors);
   }
-#else
-  RunGraph(cur_graph_id, inputs.tensors, outputs.tensors);
-#endif
   ScalarMemContext::GetContext().Reset();
   ResetGraphOutputs();
   if (!is_cache_hit) {
@@ -139,7 +132,6 @@ uint32_t GraphExecutor::GetGraphIdDependOnCompileTypeAndCache(const CombinedInfo
       outputs.hash_of_topo_and_attr,
       outputs.hash_of_shape,
       cur_graph_id);
-
   if (!cached_graph_id.has_value()) {
     RECORD_FUNCTION("ConstructGraph", std::vector<c10::IValue>({}));
     std::vector<ge::Operator> const_input_ops;
@@ -301,7 +293,7 @@ std::vector<ge::Operator> GraphExecutor::GetInputOps() {
     auto op_ptr = data_node.value()->GetGeOp();
     if (data_node.value()->GetOpType() == "Data") {
       if (op_ptr == nullptr) {
-        data_node.value()->SetGeOp(std::make_shared<ge::op::Data>());
+        data_node.value()->SetGeOp(std::make_shared<ge::Operator>());
         op_ptr = data_node.value()->GetGeOp();
       }
       auto op_desc = ATenGeBridge::InferGeTenosrDesc(

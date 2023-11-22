@@ -15,6 +15,7 @@
 import torch
 import torch_npu
 
+
 def box_dtype_check(box):
     if box not in [torch.float, torch.half]:
         return box.float()
@@ -62,7 +63,8 @@ def npu_iou(boxes1,
         Tensor: IoU, sized [N,M].
     """
 
-    assert mode in ["iou", "ptiou"]
+    if mode not in ["iou", "ptiou"]:
+        raise ValueError("Expected mode in [iou, ptiou]")
 
     boxes1 = box_dtype_check(boxes1)
     boxes2 = box_dtype_check(boxes2)
@@ -121,12 +123,10 @@ def npu_giou(boxes1,
 
     Returns:
         Tensor: IoU, sized [n, 1].
-
-    .. _Generalized Intersection over Union\: A Metric and A Loss for Bounding Box Regression:
-        https://arxiv.org/abs/1902.09630
     """
 
-    assert boxes1.shape == boxes2.shape
+    if boxes1.shape != boxes2.shape:
+        raise ValueError("Expected boxes1.shape == boxes2.shape")
 
     boxes1 = box_dtype_check(boxes1)
     boxes2 = box_dtype_check(boxes2)
@@ -182,13 +182,12 @@ def npu_diou(boxes1,
 
     Returns:
         Tensor: IoU, sized [1, n].
-
-    .. Paper: https://arxiv.org/pdf/1911.08287.pdf
     """
 
     out = torch_npu.npu_diou(boxes1, boxes2, trans, is_cross, mode)
 
     return out
+
 
 def npu_ciou(boxes1, 
              boxes2,
@@ -239,49 +238,3 @@ def npu_ciou(boxes1,
     out = torch_npu.npu_ciou(boxes1, boxes2, trans, is_cross, mode, True)
 
     return out
-
-
-if __name__ == "__main__":
-    torch.npu.set_device(0)
-
-    box1 = torch.FloatTensor([[10, 55, 85, 160]])
-    box2 = torch.FloatTensor([[18, 45, 80, 130], [38, 85, 70, 230]])
-    box1 = box1.float().npu()
-    box2 = box2.float().npu()
-    iou1 = npu_iou(box1, box2, mode="iou")
-    iou2 = npu_iou(box1, box2)
-    print(iou1.shape, iou1.max(), iou1.min())
-    print(iou2.shape, iou2.max(), iou2.min())
-
-    box1 = torch.FloatTensor([[10, 55, 85, 160]])
-    box2 = torch.FloatTensor([[18, 45, 80, 130], [38, 85, 70, 230]])
-    box1 = box1.float().npu() / 100.
-    box2 = box2.float().npu() / 100.
-    iou1 = npu_iou(box1, box2, mode="iou", is_normalized=True, normalized_scale=100.)
-    iou2 = npu_iou(box1, box2, is_normalized=True, normalized_scale=100.)
-    print(iou1.shape, iou1.max(), iou1.min())
-    print(iou2.shape, iou2.max(), iou2.min())
-
-    N = 32
-    M = 32 * 32
-    box1 = torch.randint(0, 256, size=(N, 4))
-    box2 = torch.randint(0, 256, size=(M, 4))
-    box1 = box1.float().npu()
-    box2 = box2.float().npu()
-    iou1 = npu_iou(box1, box2, mode="iou")
-    iou2 = npu_iou(box1, box2)
-    print(iou1.shape, iou1.max(), iou1.min())
-    print(iou2.shape, iou2.max(), iou2.min())
-
-    N = 32
-    M = N
-    box1 = torch.randn(N, 4)
-    box1.requires_grad = True
-    box2 = torch.randn(M, 4)
-    box1 = box1.float().npu()
-    box2 = box2.float().npu()
-    iou1 = npu_giou(box1, box2)
-    l = iou1.sum()
-    l.backward()
-    print(iou1.shape, iou1.max(), iou1.min())
-    print(iou2.shape, iou2.max(), iou2.min())

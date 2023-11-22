@@ -25,10 +25,12 @@
 #include <ATen/NamedTensorUtils.h>
 #include <c10/util/Exception.h>
 
+#include "torch_npu/csrc/core/npu/DeviceUtils.h"
 #include "torch_npu/csrc/framework/NPUDefine.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
+#include "torch_npu/csrc/core/npu/NPUMacros.h"
 
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "third_party/acl/inc/acl/acl.h"
@@ -68,6 +70,7 @@ using StorageAndOffsetMemSizePair =
 
 namespace at_npu {
 namespace native {
+
 class CalcuOpUtil {
 public:
   static aclDataType ConvertToAclDataType(const at::ScalarType &data_type);
@@ -110,28 +113,13 @@ public:
 
   static void CheckMemoryOverLaps(c10::ArrayRef<at::Tensor> inputs,
                                   c10::ArrayRef<at::Tensor> outputs);
-  static int64_t MakeWrapDim(int64_t dim, int64_t dim_post_expr);
-  static bool IsTransposeLastTwoDims(const at::Tensor &tensor);
   static bool IsScalarWrappedToTensor(const at::Tensor &tensor);
-  static bool IsNdToNzOnTheFly(const at::Tensor &self, const at::Tensor &mat2);
-  static bool IsScalarOne(const c10::Scalar &scalar);
   static float GetScalarFloatValue(const c10::Scalar &scalar);
-  static int64_t GetTensorNpuFormat(const at::Tensor &tensor);
-  static string GetReductionStr(int64_t reduction);
-  static c10::SmallVector<at::Tensor, N>
-  ConvertTensorListToSmallVector(at::TensorList tensors);
-  static c10::SmallVector<int64_t, N>
-  ConvertIntArrayRefToSmallVector(c10::IntArrayRef intArray);
-  static c10::SmallVector<int64_t, N>
-  GetDimlistForTensor(const at::Tensor &self);
-  static int64_t CompletePad(int64_t s_size, int64_t p_size, int64_t k_size,
-                             int64_t stride);
-  static c10::SmallVector<int64_t, 3>
-  ComputeOutputSize(c10::IntArrayRef input_size,
-                      c10::optional<c10::IntArrayRef> output_size,
-                      c10::optional<c10::ArrayRef<double>> scale_factors);
-  static c10::optional<double>
-  GetScaleValue(c10::optional<c10::ArrayRef<double>> scales, int idx);
+  TORCH_NPU_API static int64_t GetTensorNpuFormat(const at::Tensor &tensor);
+  static c10::SmallVector<int64_t, SHAPE_SIZE> ConvertIntArrayRefToSmallVector(c10::IntArrayRef intArray);
+  // used by aclnn to reduce time cost of alloc workspace
+  static at::Tensor UnsafeEmptyWorkspace(uint64_t size);
+  static int8_t GetCubeMathType(bool allowHf32);
 };
 
 } // namespace native

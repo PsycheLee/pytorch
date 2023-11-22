@@ -52,7 +52,7 @@ void AddPyMethodDefs(std::vector<PyMethodDef>& vector, PyMethodDef* methods)
   }
 }
 
-PyObject * THPModule_npu_shutdown(PyObject * /* unused */)
+PyObject* THPModule_npu_shutdown(PyObject* /* unused */)
 {
   // cudaFree is blocking and will synchronize across all kernels executing
   // on the current device, while aclrtFree Free device memory immediately.
@@ -88,6 +88,10 @@ PyObject * THPModule_npu_shutdown(PyObject * /* unused */)
   } catch (std::exception& e) {
     ASCEND_LOGE("NPUCachingAllocator::emptyCache failed err=:%s", e.what());
   }
+  // To prevent entering the insert_events method of tensor destruction after the device has been released,
+  // a state variable called "shutdown_stats" is set during the shutdown process.
+  ASCEND_LOGI("NPU shutdown NPUCachingAllocator setShutdownStats.");
+  c10_npu::NPUCachingAllocator::setShutdownStats();
   ASCEND_LOGI("NPU shutdown NpuSysCtrl Finalize.");
   c10_npu::NpuSysCtrl::SysStatus status = c10_npu::NpuSysCtrl::GetInstance().Finalize();
   if (status != c10_npu::NpuSysCtrl::SysStatus::FINALIZE_SUCC) {
@@ -101,8 +105,8 @@ PyObject * THPModule_npu_shutdown(PyObject * /* unused */)
 
 // NOLINTNEXTLINE(cppcoreguidelines-avoid-c-arrays, modernize-avoid-c-arrays)
 static PyMethodDef TorchNpuMethods[] = {
-  {"_npu_shutdown", (PyCFunction)THPModule_npu_shutdown, METH_NOARGS, nullptr},
-  {nullptr, nullptr, 0, nullptr}
+    {"_npu_shutdown", (PyCFunction)THPModule_npu_shutdown, METH_NOARGS, nullptr},
+    {nullptr, nullptr, 0, nullptr}
 };
 
 void THNPStream_init(PyObject *module);
@@ -120,7 +124,7 @@ static std::vector<PyMethodDef> methods;
 
 extern "C"
 
-PyObject* initModule(){
+PyObject* initModule() {
   at::internal::lazy_init_num_threads();
 
   AddPyMethodDefs(methods, TorchNpuMethods);
@@ -130,11 +134,11 @@ PyObject* initModule(){
   AddPyMethodDefs(methods, torch_npu::utils::tensor_functions());
   AddPyMethodDefs(methods, torch_npu::utils::npu_extension_functions());
   static struct PyModuleDef torchnpu_module = {
-     PyModuleDef_HEAD_INIT,
-     "torch_npu._C",
-     nullptr,
-     -1,
-     methods.data()
+      PyModuleDef_HEAD_INIT,
+      "torch_npu._C",
+      nullptr,
+      -1,
+      methods.data()
   };
   module = PyModule_Create(&torchnpu_module);
 
@@ -155,6 +159,6 @@ PyObject* initModule(){
   return module;
 }
 
-PyMODINIT_FUNC PyInit__C(void){
+PyMODINIT_FUNC PyInit__C(void) {
   return initModule();
 }

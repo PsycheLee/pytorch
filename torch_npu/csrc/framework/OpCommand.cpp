@@ -22,7 +22,7 @@
 #include "torch_npu/csrc/core/npu/THNPUCachingHostAllocator.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
-#include "torch_npu/csrc/framework/utils/NpuDataDumpMgr.h"
+#include "torch_npu/csrc/aten/CustomFunctions.h"
 #include "torch_npu/csrc/framework/utils/NpuStorageOffsetGuard.h"
 
 namespace {
@@ -95,7 +95,7 @@ OpCommand &OpCommand::InputWithMetaInfo(const at::Tensor &input,
   auto tmpInput = const_cast<at::Tensor &>(input);
   auto baseFormat = FormatHelper::GetBaseFormat(tmpInput);
   if (desc.npu_format_ != baseFormat) {
-    tmpInput = NPUNativeFunctions::npu_format_cast(tmpInput, baseFormat);
+    tmpInput = custom_ops::npu_format_cast(tmpInput, baseFormat);
     inputTensor.emplace_back(tmpInput);
   }
 
@@ -113,7 +113,7 @@ OpCommand& OpCommand::Input(
       auto contiguous_input = Contiguous(input);
       if (commonType.has_value() &&
           commonType.value() != contiguous_input.scalar_type()) {
-        contiguous_input = NPUNativeFunctions::npu_dtype_cast(contiguous_input, commonType.value());
+        contiguous_input = custom_ops::npu_dtype_cast(contiguous_input, commonType.value());
       }
       graphCmd.AddInput(contiguous_input, descName, realData, sensitive_format);
   )
@@ -215,13 +215,13 @@ OpCommand& OpCommand::Output(
   IF_GRAPH_MODE_THEN_RUN_WITH_RET_THIS(
       if (sensitive_format.has_value() &&
           FormatHelper::GetBaseFormat(output) != sensitive_format.value()) {
-        output = NPUNativeFunctions::npu_format_cast(output, sensitive_format.value());
+        output = custom_ops::npu_format_cast(output, sensitive_format.value());
       }
       graphCmd.AddOutput(output, descName, realType, sensitive_format);
       if (!resultTypeDefined && commonType.has_value() &&
           output.scalar_type() != commonType.value()) {
-        output = NPUNativeFunctions::npu_dtype_cast(output, commonType.value());
-      } 
+        output = custom_ops::npu_dtype_cast(output, commonType.value());
+      }
   )
   outputTensor.emplace_back(output);
   return AddOutput(output, realType);
@@ -231,30 +231,24 @@ void OpCommand::Run() {
   IF_GRAPH_MODE_THEN_RUN(
     graphCmd.Run();
     return;)
-  if (ASCEND_UNLIKELY(c10_npu::option::OptionsManager::CheckDisableAclopComAndExe())) {
-    aclCmds->Pop();
-    return;
-  }
   aclCmd->SetEnginePriority();
   const string &op_name = aclCmd->GetName();
   if (c10_npu::option::OptionsManager::CheckQueueEnable() && !sync) {
     RECORD_FUNCTION(op_name, std::vector<c10::IValue>({}));
-#ifndef BUILD_LIBTORCH
     at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(0, op_name);
-#endif    
     ExecuteParas execParams;
     aclCmd->ExportParams(execParams);
     c10_npu::queue::QueueParas params(c10_npu::queue::COMPILE_AND_EXECUTE, sizeof(ExecuteParas), &execParams);
     c10_npu::enCurrentNPUStream(&params);
-#ifndef BUILD_LIBTORCH
-    at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, op_name, execParams.pta_correlation_id);
-#endif
+    at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, op_name, params.correlation_id);
     aclCmd->releaseSource(false);
   } else {
     aclCmd->Run(sync, sync_index, outputTensor);
+    if (c10_npu::option::OptionsManager::CheckBlockingEnable()) {
+      Sync();
+    }
     aclCmd->releaseSource();
   }
-  at_npu::native::NpuDataDumpMgr::GetInstance().DatadumpEnqueue(inputTensor, outputTensor, op_name);
   aclCmds->Pop();
 }
 
@@ -268,7 +262,7 @@ OpCommand& OpCommand::Sync(c10::SmallVector<int64_t, N> &index) {
 
 OpCommand& OpCommand::Sync() {
   c10_npu::NPUStream stream = c10_npu::getCurrentNPUStream();
-  NPU_CHECK_ERROR(aclrtSynchronizeStream(stream));
+  NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
   return *this;
 }
 
@@ -276,15 +270,12 @@ OpCommand& OpCommand::AddTensorInput(at::Tensor &tensor,
                                      at::ScalarType forceScaleType,
                                      const string &descName,
                                      const string &realData) {
-  std::tuple < aclTensorDesc * , aclDataBuffer *> res;
+  std::tuple <aclTensorDesc*, aclDataBuffer*> res;
   if (commonType.has_value() && commonType.value() != tensor.scalar_type()) {
-    tensor = NPUNativeFunctions::npu_dtype_cast(tensor, commonType.value());
-  }
-  if (at_npu::native::NpuDataDumpMgr::GetInstance().IsDatadumpEnable()) {
-    inputTensor.emplace_back(tensor);
+    tensor = custom_ops::npu_dtype_cast(tensor, commonType.value());
   }
   // 针对dim=0的场景，绝对不会有输入为uint16的情况，因为这个是TBE引入的，TBE没有dim=0的情况
-  if (tensor.dim() == 0) {
+  if (torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor).storage_sizes_.empty()) {
     if (at_npu::key::isDeviceTensor(tensor)) {
       res = OpCmdHelper::CovertNPUTensorWithZeroDimToAclInput(tensor, descName);
     } else {
@@ -302,8 +293,12 @@ OpCommand& OpCommand::AddHostTensorInput(
     CompileType compileType,
     const string& realDtype,
     const string& descName) {
-  std::tuple < aclTensorDesc *, aclDataBuffer *> res;
-  res = OpCmdHelper::CovertHostTensorToAclInput(tensor, tensor.scalar_type(), compileType, realDtype, descName);
+  std::tuple <aclTensorDesc*, aclDataBuffer*> res = OpCmdHelper::CovertHostTensorToAclInput(
+      tensor,
+      tensor.scalar_type(),
+      compileType,
+      realDtype,
+      descName);
   aclCmd->AddInput(std::get<0>(res), std::get<1>(res), tensor);
   return *this;
 }
@@ -329,7 +324,7 @@ OpCommand& OpCommand::AddScalarInput(const c10::Scalar& input, at::ScalarType ty
 
 OpCommand& OpCommand::AddOutput(at::Tensor &output, const string &realType) {
   if (resultTypeDefined == false && commonType.has_value() && commonType.value() != output.scalar_type()) {
-    output = NPUNativeFunctions::npu_dtype_cast(output, commonType.value());
+    output = custom_ops::npu_dtype_cast(output, commonType.value());
   }
   auto res = OpCmdHelper::CovertToAclOutput(output, realType);
   aclCmd->AddOutput(std::get<0>(res), std::get<1>(res));
@@ -339,7 +334,7 @@ OpCommand& OpCommand::AddOutput(at::Tensor &output, const string &realType) {
 // 由于format_contiguous会生成新Tensor，为了保证其在生命周期内有效，故而放到对象中存储
 // 同下，CopyScalarToDevice也有同样问题
 at::Tensor& OpCommand::Contiguous(const at::Tensor &input) {
-  storage.emplace_back(std::move(NpuUtils::format_contiguous(input)));
+  storage.emplace_back(std::move(NpuUtils::format_contiguous_add_copy_optimize(input)));
   return storage.back();
 }
 
@@ -377,7 +372,7 @@ at::Tensor& OpCommand::CreateHostTensor(
 }
 
 bool OpCommand::ScalarIsInLimits(const c10::Scalar &scalar, at::ScalarType type) {
-  bool scalar_flag = false; 
+  bool scalar_flag = false;
   if (at::isFloatingType(type)) {
     auto value = scalar.to<double>();
     scalar_flag = value <= floating_limits_map[type][0] && value >= floating_limits_map[type][1];

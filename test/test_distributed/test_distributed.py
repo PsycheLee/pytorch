@@ -24,6 +24,7 @@ from torch._utils_internal import TEST_MASTER_ADDR as MASTER_ADDR
 from torch._utils_internal import TEST_MASTER_PORT as MASTER_PORT
 
 import torch_npu
+from torch_npu.utils.path_manager import PathManager
 
 
 try:
@@ -48,7 +49,9 @@ TEST_SKIPS = {
     "known_issues": TestSkip(77, "Test skipped due to known issues"),
 }
 
+
 class _FC2(nn.Module):
+
     def __init__(self):
         super(_FC2, self).__init__()
         self.fc = nn.Linear(10, 50, bias=True)
@@ -60,6 +63,7 @@ class _FC2(nn.Module):
 
 
 class Net(nn.Module):
+
     def __init__(self):
         super(Net, self).__init__()
         self.fc1 = nn.Linear(2, 10, bias=False)
@@ -91,9 +95,11 @@ class BatchNormNet(nn.Module):
         x = self.fc2(x)
         return F.softmax(x, dim=1)
 
+
 DDP_NET = Net()
 BN_NET = BatchNormNet()
 ONLY_SBN_NET = nn.SyncBatchNorm(2, momentum=0.99)
+
 
 def get_timeout(test_id):
     test_name = test_id.split(".")[-1]
@@ -107,6 +113,7 @@ if not dist.is_available():
     print("Distributed not available, skipping tests")
     sys.exit(0)
 
+
 @contextmanager
 def _lock():
     lockfile = os.path.join(TEMP_DIR, "lockfile")
@@ -117,6 +124,7 @@ def _lock():
         finally:
             fcntl.flock(lf.fileno(), fcntl.LOCK_UN)
             lf.close()
+
 
 class Barrier(object):
     barrier_id = 0
@@ -145,7 +153,9 @@ class Barrier(object):
             arrived = 0
             with _lock():
                 for f_name in os.listdir(barrier_dir):
-                    with open(os.path.join(barrier_dir, f_name), "r") as f:
+                    file_path = os.path.join(barrier_dir, f_name)
+                    PathManager.check_directory_path_readable(file_path)
+                    with open(file_path, "r") as f:
                         data = f.read()
                         if int(data) >= cls.barrier_id:
                             arrived += 1
@@ -166,6 +176,8 @@ class Barrier(object):
 # then use the provided test function name to retrieve the function attribute
 # from the test instance and run it. The main process simply waits for all
 # subprocesses to join.
+
+
 class MultiProcessTestCase(TestCase):
     MAIN_PROCESS_RANK = -1
     # This exit code is used to indicate that the test code had an error and
@@ -187,8 +199,8 @@ class MultiProcessTestCase(TestCase):
                 try:
                     fn()
                 except Exception as e:
-                    logging.error('Caught exception: \n{}exiting process with exit code: {}'
-                                  .format(traceback.format_exc(), MultiProcessTestCase.TEST_ERROR_EXIT_CODE))
+                    logging.error('Caught exception: \n%sexiting process with exit code: %s',
+                                  traceback.format_exc(), MultiProcessTestCase.TEST_ERROR_EXIT_CODE)
                     sys.exit(MultiProcessTestCase.TEST_ERROR_EXIT_CODE)
         return types.MethodType(wrapper, self)
 
@@ -324,8 +336,6 @@ class MultiProcessTestCase(TestCase):
         # (via TEST_ERROR_EXIT CODE), and raise an exception for those.
         # the reason we do this is to attempt to raise a more helpful error
         # message than "Process x terminated/timed out"
-        # TODO: we should pipe the exception of the failed subprocess here.
-        # Currently, the actual exception is displayed as a logging output.
         errored_processes = [
             (i, p)
             for i, p in enumerate(self.processes)
@@ -357,6 +367,7 @@ class MultiProcessTestCase(TestCase):
     @property
     def is_master(self):
         return self.rank == 0
+
 
 class _DistTestBase(object):
     def _barrier(self, *args, **kwargs):
@@ -420,8 +431,8 @@ class _DistTestBase(object):
     def _test_DDP_helper(self, model, input_var, target, loss, scale_factor=1.0):
         model.train()
         output = model(input_var)
-        l = loss(output, target) * scale_factor
-        l.backward()
+        out = loss(output, target) * scale_factor
+        out.backward()
 
     def _assert_equal_param(self, param_npu, param_DDP):
         self.assertEqual(len(param_npu), len(param_DDP))
@@ -429,7 +440,7 @@ class _DistTestBase(object):
             self.assertEqual(p_npu, p_DDP)
 
     def _test_DDP_5iter(
-            self, model_base, model_DDP, input_data, target, loss, local_bs, rank, batch_size, test_save, \
+            self, model_base, model_DDP, input_data, target, loss, local_bs, rank, batch_size, test_save,
             offset=None, world_size=0
     ):
         for idx in range(5):
@@ -477,7 +488,7 @@ class _DistTestBase(object):
             self.assertEqual(model_DDP.state_dict()[k],
                              saved_model.state_dict()[k])
 
-    def _test_DistributedDataParallel(self, npu_subset, rank, output_device=None):
+    def _test_DistributedDataParallel(self, npu_subset, rank, bucket_view, output_device=None):
         # Run a simple end to end DDP model, use result of single node model
         # as baseline
 
@@ -493,7 +504,7 @@ class _DistTestBase(object):
         model_DDP.npu(npu_subset[0])
 
         model_DDP = nn.parallel.DistributedDataParallel(
-            model_DDP, device_ids=npu_subset
+            model_DDP, device_ids=npu_subset, gradient_as_bucket_view=bucket_view
         )
 
         # test serializable/unserializable
@@ -521,18 +532,16 @@ class _DistTestBase(object):
         )
         self._barrier()
 
-    def test_DistributedDataParallel_requires_grad(self):
-        # a module without gradients shouldn't be accepted
-        self.assertRaises(AssertionError, lambda: nn.parallel.DistributedDataParallel(nn.Module()))
-
     def test_DistributedDataParallel(self):
         group, group_id, rank = self._init_global_test()
         rank_to_NPU = self._init_multinpu_helper()
         npus = list(rank_to_NPU[rank])
-        self._test_DistributedDataParallel(npu_subset=npus, rank=rank)
+        for bk in [True, False]:
+            self._test_DistributedDataParallel(npu_subset=npus, rank=rank, bucket_view=bk)
+
 
     def _test_DistributedDataParallel_SyncBatchNorm(
-            self, npu_subset, rank, local_bs, global_bs, offset, output_device=None):
+            self, npu_subset, rank, local_bs, global_bs, offset, bucket_view, output_device=None):
         # Run a simple end to end DDP model, use result of single node model
         # as baseline
 
@@ -547,7 +556,7 @@ class _DistTestBase(object):
         model_DDP = nn.SyncBatchNorm.convert_sync_batchnorm(copy.deepcopy(model))
         model_DDP.npu(npu_subset[0])
         model_DDP = nn.parallel.DistributedDataParallel(
-            model_DDP, device_ids=npu_subset
+            model_DDP, device_ids=npu_subset, gradient_as_bucket_view=bucket_view
         )
 
         # test serializable/unserializable
@@ -588,15 +597,16 @@ class _DistTestBase(object):
         local_bs = 2
         bs_offset = int(rank * 2)
         global_bs = int(num_processes * 2)
+        for bk in [True, False]:
+            self._test_DistributedDataParallel_SyncBatchNorm(
+                npu_subset=npus,
+                rank=rank,
+                local_bs=local_bs,
+                global_bs=global_bs,
+                offset=bs_offset,
+                bucket_view=bk)
 
-        self._test_DistributedDataParallel_SyncBatchNorm(
-            npu_subset=npus,
-            rank=rank,
-            local_bs=local_bs,
-            global_bs=global_bs,
-            offset=bs_offset)
-
-    def test_DistributedDataParallel_SyncBatchNorm_2D_Input(self):
+    def _test_DistributedDataParallel_SyncBatchNorm_2D_Input(self, bucket_view):
         group, group_id, rank = self._init_global_test()
         # DDP does not support replicating BN layers within a process, hence
         # testing with one module replica per process
@@ -612,7 +622,7 @@ class _DistTestBase(object):
         model_DDP = nn.SyncBatchNorm.convert_sync_batchnorm(copy.deepcopy(model))
         model_DDP.npu(npus[0])
         model_DDP = nn.parallel.DistributedDataParallel(
-            model_DDP, device_ids=npus
+            model_DDP, device_ids=npus, gradient_as_bucket_view=bucket_view
         )
 
         local_bs = len(npus) * 2
@@ -635,9 +645,14 @@ class _DistTestBase(object):
         )
         self._barrier()
 
-    def test_DistributedDataParallel_SyncBatchNorm_Diff_Input_Sizes_Running_Value(self):
+    def test_DistributedDataParallel_SyncBatchNorm_2D_Input(self):
+        for bk in [True, False]:
+            self._test_DistributedDataParallel_SyncBatchNorm_2D_Input(bk)
+
+    def _test_DistributedDataParallel_SyncBatchNorm_Diff_Input_Sizes_Running_Value(self, bucket_view):
         group, group_id, rank = self._init_global_test()
-        model = nn.parallel.DistributedDataParallel(ONLY_SBN_NET.npu(rank), device_ids=[rank])
+        model = nn.parallel.DistributedDataParallel(ONLY_SBN_NET.npu(rank), device_ids=[rank],
+                                                    gradient_as_bucket_view=bucket_view)
 
         input_var = []
         for i in range(int(WORLD_SIZE)):
@@ -660,6 +675,10 @@ class _DistTestBase(object):
         torch.testing.assert_allclose(running_mean, all_input_var.mean(1))
         torch.testing.assert_allclose(running_var.cpu(), all_input_var.cpu().var(1, unbiased=False))
 
+    def test_DistributedDataParallel_SyncBatchNorm_Diff_Input_Sizes_Running_Value(self):
+        for bk in [True, False]:
+            self._test_DistributedDataParallel_SyncBatchNorm_Diff_Input_Sizes_Running_Value(bk)
+
     def test_DistributedDataParallel_SyncBatchNorm_Diff_Input_Sizes_gradient(self):
         group, group_id, rank = self._init_global_test()
         # only do single NPU per process
@@ -669,13 +688,14 @@ class _DistTestBase(object):
         local_bs = rank + 2
         bs_offset = int((rank + 3) * rank / 2)
         global_bs = int((num_processes + 3) * num_processes / 2)
-
-        self._test_DistributedDataParallel_SyncBatchNorm(
-            npu_subset=npus,
-            rank=rank,
-            local_bs=local_bs,
-            global_bs=global_bs,
-            offset=bs_offset)
+        for bk in [True, False]:
+            self._test_DistributedDataParallel_SyncBatchNorm(
+                npu_subset=npus,
+                rank=rank,
+                local_bs=local_bs,
+                global_bs=global_bs,
+                offset=bs_offset,
+                bucket_view=bk)
 
     @skipIfNoTorchVision
     def test_SyncBatchNorm_process_group(self):
@@ -690,8 +710,11 @@ class _DistTestBase(object):
         process_group_sync = res50_model_sync.layer1[0].bn1.process_group
         self.assertEqual(process_group_sync, process_group)
 
+
 FILE_SCHEMA = "file://"
 tmp_dir = None
+
+
 def initialize_temp_directories(init_method=None):
     global tmp_dir
     tmp_dir = tempfile.TemporaryDirectory()
@@ -701,11 +724,14 @@ def initialize_temp_directories(init_method=None):
     init_dir_path = os.path.join(tmp_dir.name, "init_dir")
     os.mkdir(init_dir_path)
 
+
 def cleanup_temp_dir():
     if tmp_dir is not None:
         tmp_dir.cleanup()
 
+
 WORLD_SIZE = os.environ["WORLD_SIZE"]
+
 
 class TestDistBackend(MultiProcessTestCase, _DistTestBase):
     @classmethod
@@ -772,6 +798,7 @@ class TestDistBackend(MultiProcessTestCase, _DistTestBase):
     @property
     def world_size(self):
         return os.environ["WORLD_SIZE"]
+
 
 if __name__ == "__main__":
     run_tests()

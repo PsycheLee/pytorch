@@ -1,4 +1,4 @@
-# This is based on AdamP (https://github.com/clovaai/AdamP/adamp).
+# This is based on AdamP.
 #
 # Copyright (c) 2023, Huawei Technologies.
 # Copyright (c) 2020-present NAVER Corp.
@@ -45,8 +45,6 @@ class NpuFusedAdamP(NpuFusedOptimizerBase):
         wd_ratio (float, optional, default: 0.1): weight decay ratio for dynamic tuning
         nesterov (bool, optional, default: False): enables Nesterov momentum
 
-    .. _Slowing Down the Weight Norm Increase in Momentum-based Optimizers:
-        https://arxiv.org/abs/2006.08217
     """
 
     def __init__(self, params, lr=1e-3, betas=(0.9, 0.999), eps=1e-8,
@@ -199,12 +197,12 @@ class NpuFusedAdamP(NpuFusedOptimizerBase):
     def _maybe_init_combined_states(self):
         if self.is_states_combined:
             return
-        
+
         self.combined_param_states_indexed_by_group = len(self.param_groups) * [None]
 
         for i, _ in enumerate(self.param_groups):
             self._combine_group_param_states(i)
-        
+
         if not all(value is None for value in self.combined_param_states_indexed_by_group):
             self.is_states_combined = True
 
@@ -230,12 +228,12 @@ class NpuFusedAdamP(NpuFusedOptimizerBase):
         wd_ratio_lists_indexed = self.wd_ratio_lists_indexed_by_group[group_index]
         combined_wd_ratio_lists_indexed = self.combined_wd_ratio_lists_indexed_by_group[group_index]
 
-        for combined_param, combined_grad, combined_param_state, params_list,perturb_list, \
+        for combined_param, combined_grad, combined_param_state, params_list, perturb_list, \
             combined_perturb, wd_ratio_list, combined_wd_ratio in zip(
-                combined_group_params, combined_group_grads,
-                combined_group_param_states, params_lists_indexed,
-                perturb_lists_indexed, combined_perturb_lists_indexed,
-                wd_ratio_lists_indexed, combined_wd_ratio_lists_indexed
+            combined_group_params, combined_group_grads,
+            combined_group_param_states, params_lists_indexed,
+            perturb_lists_indexed, combined_perturb_lists_indexed,
+            wd_ratio_lists_indexed, combined_wd_ratio_lists_indexed
         ):
 
             if combined_param is None or combined_grad is None:
@@ -283,7 +281,7 @@ class NpuFusedAdamP(NpuFusedOptimizerBase):
     def step(self, closure=None):
         if not self.is_params_grads_combined:
             self._maybe_init_combined_params_and_grads()
-        
+
         if not self.is_states_combined:
             self._maybe_init_combined_states()
 

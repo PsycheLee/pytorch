@@ -23,16 +23,21 @@
 #include <c10d/Store.hpp>
 #include <c10d/Utils.hpp>
 
+#include <list>
+
 #include "third_party/hccl/inc/hccl/hccl.h"
 #include "torch_npu/csrc/distributed/HCCLUtils.hpp"
 #include "torch_npu/csrc/npu/Event.h"
 
 
 namespace c10d_npu {
-// Environment variable which controls whether or not wait() is blocking or
-// non-blocking.
+// Environment variable which controls whether or not wait() is blocking or non-blocking.
 constexpr const char* HCCL_BLOCKING_WAIT = "HCCL_BLOCKING_WAIT";
 constexpr const char* HCCL_BACKEND_NAME = "hccl";
+
+constexpr const char* HCCL_ASYNC_ERROR_HANDLING = "HCCL_ASYNC_ERROR_HANDLING";
+constexpr const char* HCCL_DESYNC_DEBUG = "HCCL_DESYNC_DEBUG";
+enum ErrorHandlingMode { NoHandling = 0, TearDown = 1, CleanUpOnly = 2};
 
 // ProcessGroupHCCL implements HCCL bindings for c10d.
 //
@@ -57,10 +62,8 @@ constexpr const char* HCCL_BACKEND_NAME = "hccl";
 // provided by ProcessGroupHCCL to check if the HCCL operation of WorkHCCL has
 // finished execution on the NPU (not just scheduled).
 //
-// Example on using the HCCL process group
-//
-//   ProcessGroupHCCL pg(store, rank, size);
-//   std::shared_ptr<WorkNCCL> work = pg.allreduce(tensors);
+// Example on using the HCCL process group, use ProcessGroupHCCL pg(store, rank, size) to create,
+// and use std::shared_ptr<WorkHCCL> work = pg.allreduce(tensors) to start a work.
 //
 //   // At this point, HCCL kernel has already by queued successfully
 //   // Now, let current stream wait for the HCCL to finish, this function is
@@ -76,8 +79,18 @@ public:
   public:
     // Constructor takes a list of NPU devices to adapt framework
     // But HCCL support one device only!!!
-    explicit WorkHCCL(const std::vector<at::Device>& devices);
+    explicit WorkHCCL(
+        const std::vector<at::Device>& devices,
+        int rank,
+        c10d::OpType opType,
+        uint64_t seq,
+        bool desyncDebug);
+    explicit WorkHCCL(const WorkHCCL& w);
+    WorkHCCL& operator=(const WorkHCCL& w) = default;
     virtual ~WorkHCCL();
+
+    // Checks if the HCCL kernel has started to execute.
+    bool isStarted();
 
     // Checks if request has completed. In this specific case of HCCL, it checks
     // if the HCCL operation has completed on the NPU in its own HCCL stream.
@@ -89,6 +102,8 @@ public:
     // Same as calling synchronize() for HCCL work.
     bool wait(std::chrono::milliseconds timeout) override;
 
+    void handleHCCLGuard(ErrorHandlingMode asyncErrorHandling);
+
     // Let current stream wait on the completing of the HCCL work
     // Throws on exceptions. Blocking operation, which will wait for work
     // completion.
@@ -98,13 +113,24 @@ public:
     // execution on the NPUs
     bool finishedNPUExecution();
 
+    void setException(std::exception_ptr exception_ptr);
+
+    // Helper function that returns True if the WorkHCCL object has timed out
+    // and False otherwise.
+    bool timedOut();
+
+    // Extend tensors lifecycle to work.synchronize, the tensors is local
+    // variable and recordStream.  
+    void lazyDestory(std::vector<at::Tensor> tensors);
+
   protected:
+
+    // The NPU events tracking this work item on multiple NPU devices
+    std::shared_ptr<std::vector<c10_npu::NPUEvent>> npuEvents_;
+
     // The cached list of NPU devices to operate on.
     // HCCL support one device per rank only
     std::vector<at::Device> devices_;
-
-    // The NPU events tracking this work item on multiple NPU devices
-    std::vector<c10_npu::NPUEvent> npuEvents_;
 
     // The HCCL communicators used for this work item.
     std::vector<std::shared_ptr<HCCLComm>> hcclComms_;
@@ -115,10 +141,6 @@ public:
     // multiple runtime devices. These start npu events are needed by desync
     // debugging if enabled.
     std::shared_ptr<std::vector<c10_npu::NPUEvent>> hcclStartEvents_;
-
-    // The end npu events of HCCL operator tracking this work item on
-    // multiple npu devices.
-    std::shared_ptr<std::vector<c10_npu::NPUEvent>> hcclEndEvents_;
 
     // Tensors used for barrier op
     std::vector<at::Tensor> barrierTensors_;
@@ -133,11 +155,12 @@ public:
     std::chrono::time_point<std::chrono::steady_clock> workStartTime_;
 
     // Record the collective sequential number.
-    uint64_t seq_;
+    uint64_t seq_{0};
 
-    // Temporarily not implemented
-    // virtual std::exception_ptr checkForHCCLErrors(const
-    // std::vector<std::shared_ptr<HCCLComm>>& hcclComms) const;
+    bool startTraceUpdated_{false};
+
+    virtual std::exception_ptr checkForHCCLErrors(const
+    std::vector<std::shared_ptr<HCCLComm>>& hcclComms) const;
 
   private:
     // Checks for HCCL errors and sets an appropriate exception_ptr.
@@ -146,12 +169,21 @@ public:
     // Checks for HCCL errors and throws an appropriate exception.
     void checkAndThrowException();
 
+    // Just checks whether GPU execution has started, without modifying
+    // exception_ptr.
+    bool startedNPUExecutionInternal() const;
+
     // Just checks whether NPU execution has completed, without modifying
     // exception_ptr.
     bool finishedNPUExecutionInternal() const;
 
-    // Temporarily not implemented
-    // std::shared_ptr<c10d::Store> store_;
+    c10::intrusive_ptr<c10d::Store> store_;
+
+    // save inputs for tensor free when WorkHCCL::wait
+    std::vector<std::pair<c10::weak_intrusive_ptr<c10::StorageImpl>, c10_npu::NPUStream>> recorded_inputs_;
+    std::vector<std::pair<c10::weak_intrusive_ptr<c10::StorageImpl>, c10_npu::NPUStream>> recorded_outputs_;
+
+    std::vector<at::Tensor> lazy_destory_tensors_;
 
     friend class ProcessGroupHCCL;
   };
@@ -167,7 +199,7 @@ public:
     }
 
     std::chrono::milliseconds opTimeout;
-    // Schedule NCCL operations on high priority CUDA streams
+    // Schedule HCCL operations on high priority CUDA streams
     bool is_high_priority_stream;
   };
 
@@ -182,7 +214,7 @@ public:
   // doesn't create any HCCL communicators. A single HCCL communicator can
   // only be used on a specific set of devices, and are therefore created
   // on-demand when a collective runs. If another collective is executed later,
-  // against a different set of devices, the process group creates another NCCL
+  // against a different set of devices, the process group creates another HCCL
   // communicator. These HCCL communicators are cached and reused if possible.
   ProcessGroupHCCL(
       const c10::intrusive_ptr<c10d::Store>& store,
@@ -233,6 +265,8 @@ public:
       std::vector<at::Tensor>& tensors,
       const c10d::ReduceOptions& opts = c10d::ReduceOptions()) override;
 
+    at::Tensor byte_alignment(at::Tensor& tensors);
+
   c10::intrusive_ptr<c10d::ProcessGroup::Work> allgather(
       std::vector<std::vector<at::Tensor>>& outputTensors,
       std::vector<at::Tensor>& inputTensors,
@@ -260,7 +294,6 @@ public:
 
   c10::intrusive_ptr<c10d::ProcessGroup::Work> barrier(
       const c10d::BarrierOptions& opts = c10d::BarrierOptions()) override;
-
 
   // Unsupported Ops
   c10::intrusive_ptr<c10d::ProcessGroup::Work> gather(
@@ -294,6 +327,11 @@ public:
       std::vector<int64_t>& inputSplitSizes,
       const c10d::AllToAllOptions& opts = c10d::AllToAllOptions()) override;
 
+  c10::intrusive_ptr<c10d::ProcessGroup::Work> alltoall(
+      std::vector<at::Tensor>& output_tensors,
+      std::vector<at::Tensor>& input_tensors,
+      const c10d::AllToAllOptions& opts = c10d::AllToAllOptions()) override;
+
   static const int64_t kProcessGroupHCCLOpTimeoutMillis;
 
   // Agrees on an initial sequence number for the whole group by having rank 0
@@ -305,12 +343,22 @@ public:
   // may indicate that there is some sort of collective desynchronization.
   uint64_t getSequenceNumberForGroup() override;
 
+  int64_t getHcclComm(int rankid);
+
+  std::string getHcclCommName(int rankid);
+
 protected:
+
+    // Wrapper method which can be overridden for tests.
+    virtual std::exception_ptr checkForHCCLErrors(
+        const std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
+    std::exception_ptr rts_device_error_query(int32_t devId);
+
   // Helper that broadcasts HCCL Master ID to all ranks through the store
   void broadcastMasterID(HcclRootInfo* hcclID);
 
   // Helper that either looks up the cached HCCL communicators or creates
-  // a new set of NCCL communicators as a cache entry
+  // a new set of HCCL communicators as a cache entry
   std::vector<std::shared_ptr<HCCLComm>>& getHCCLComm(
       const std::string& devicesKey,
       const std::vector<at::Device>& devices);
@@ -319,10 +367,13 @@ protected:
   // virtual std::exception_ptr checkForHCCLErrors(const
   // std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
 
-  virtual c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL> initWork(
-      std::vector<at::Device> devices);
+  virtual  c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL> initWork(
+    std::vector<at::Device> devices,
+    int rank,
+    c10d::OpType opType);
 
   static const int64_t kWatchdogThreadSleepMillis;
+  static const int64_t kWorkCleanupThreadSleepMillis;
 
   // The store is used to broadcast the HCCL Master ID of rank 0.
   c10::intrusive_ptr<c10d::Store> store_;
@@ -335,7 +386,7 @@ protected:
 
   // The HCCL communicator that the process group has cached.
   // The key is a list of NPU devices that an operation is operating on
-  // The NPU devices are stored in a device sequence and the cache NCCL
+  // The NPU devices are stored in a device sequence and the cache HCCL
   // communicator is associated with this NPU device sequence
 
   // e.g. If the process group op only uses device 0, then the value of
@@ -355,30 +406,59 @@ protected:
   std::unordered_map<std::string, std::vector<std::shared_ptr<HCCLComm>>>
       devHCCLCommMap_;
 
+  bool storeError_{false};
+
   // Mutex to guard maps like devHCCLCommMap_.
   std::mutex mutex_;
 
-  // Mutex to guard devNCCLCommMap_.
+  // Mutex to guard devHCCLCommMap_.
   std::mutex devHCCLCommMapLock_;
 
-  // Watchdog thread which looks for errors on the cached NCCL communicators.
+  // Watchdog thread which looks for errors on the cached HCCL communicators.
   std::thread hcclCommWatchdogThread_;
 
   // Whether or not we should terminate the watchdog thread.
   std::atomic<bool> terminateWatchdog_;
 
-  // Condition variable to control how long the  watchdog thread waits.
-  std::condition_variable watchdogCV_;
+  // Whether or not we should terminate the watchdog and workCleanup threads.
+  std::atomic<bool> terminateProcessGroup_;
 
-  // Mutex for watchdog.
-  std::mutex watchdogCVMutex_;
+  std::unordered_set<std::string> abortedComms_;
 
-  // The NPU steams used by NCCL kernels
-  std::unordered_map<std::string, std::vector<c10_npu::NPUStream>>
-      hcclStreams_;
+  // Map from HCCLUniqueId to appropriate communicator.
+  std::unordered_map<std::string, std::vector<std::shared_ptr<HCCLComm>>>
+      hcclIdToCommMap_;
 
-  // The NPU events used to sync HCCL streams
-  std::unordered_map<std::string, std::vector<c10_npu::NPUEvent>> hcclEvents_;
+    // Whether or not the workCleanupThread is used to perform async error
+    // handling.
+    ErrorHandlingMode asyncErrorHandling_ = NoHandling;
+
+    // Whether or not to enable timeout root cause analysis.
+    bool desyncDebug_ = false;
+
+    // Condition variable to control how long the  watchdog thread waits.
+    std::condition_variable watchdogCV_;
+
+    // Mutex for watchdog.
+    std::mutex watchdogCVMutex_;
+
+    // Thread that removes HCCL Work upon timeout
+    std::thread workCleanupThread_;
+
+    // Vector to Store WorkHCCL pointers
+    std::list<ProcessGroupHCCL::WorkHCCL> workMetaList_;
+
+    std::mutex workMetaListMutex_;
+
+    // Condition Variable for timeout thread sleep
+    std::condition_variable workMetaListCV_;
+
+    // The NPU steams used by HCCL kernels
+    std::unordered_map<std::string, std::vector<c10_npu::NPUStream>>
+        hcclStreams_;
+
+    // The NPU events used to sync HCCL streams
+    std::unordered_map<std::string, std::vector<c10_npu::NPUEvent>> hcclEvents_;
 
   // The NPU events used to control task rate to protect streams
   std::unordered_map<std::string, std::vector<c10_npu::NPUEvent>>
@@ -401,7 +481,7 @@ protected:
 
   // For each group with the "group name" (which is the key), we need to
   // keep track of a unique process group ID when creating a new
-  // ProcessGroupNCCL for this "group name". Therefore, the value of this
+  // ProcessGroupHCCL for this "group name". Therefore, the value of this
   // map keeps the unique ProcessGroupHCCL's ID for a specific group with
   // the "group name". The reason we need a per-group process group ID counter
   // is that different group can have different ranks and we need ensure that
@@ -417,33 +497,51 @@ protected:
 
   // Temporarily not implemented: std::unordered_set<std::string> abortedComms_;
 
-  // The number of active ncclGroupStart() calls. This counter will be increased
-  // by 1 when ncclGroupStart() is called and decreased by 1 when ncclGroupEnd()
+  // The number of active HCCLGroupStart() calls. This counter will be increased
+  // by 1 when HCCLGroupStart() is called and decreased by 1 when HCCLGroupEnd()
   // is called.
   static thread_local uint64_t hcclActiveGroupCounter_;
 
-  // Counting for the sequential number of NCCL collective call.
+  // Counting for the sequential number of HCCL collective call.
   uint64_t seq_{0};
+
+  const std::string traceKeyStart_;
+  const std::string traceKeyEnd_;
+
+  // Add Work Pointer to workVector
+  void workEnqueue(c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>);
 
 private:
   // Helper that encapsulates work shared across all collective communication
-  // primitives.  The callbacks have the following signatures:
+  // primitives.
 
-  //    HcclResult fn(at::Tensor& input, at::Tensor& output,
-  //                    ncclComm_t, at::cuda::CUDAStream&);
-  //    void {pre,post}(std::vector<at::cuda::CUDAStream&>);
+  void abortTimedOutCollectives(
+    std::unordered_set<std::string>& abortedCommIds);
+
+  void workCleanupLoop(int device_id);
+
   template <typename Fn>
   c10::intrusive_ptr<c10d::ProcessGroup::Work> collective(
       std::vector<at::Tensor>& input,
       std::vector<at::Tensor>& output,
-      Fn fn);
+      Fn fn,
+      c10d::OpType opType);
   template <typename Fn, typename PreProcess, typename PostProcess>
   c10::intrusive_ptr<c10d::ProcessGroup::Work> collective(
       std::vector<at::Tensor>& input,
       std::vector<at::Tensor>& output,
       Fn fn,
       PreProcess pre,
-      PostProcess post);
+      PostProcess post,
+      c10d::OpType opType);
 
+    static std::exception_ptr checkForHCCLErrorsInternal(
+        const std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
+
+    void hcclCommWatchdog();
+
+    void hcclCommWatchdogInternal();
+
+    std::exception_ptr rts_hccl_exception_ = nullptr;
 };
 } // namespace c10d_npu

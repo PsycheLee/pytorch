@@ -26,6 +26,7 @@ import torch._six
 
 import torch_npu
 import torch_npu._C
+from torch_npu.utils.device_guard import check_is_valid_ordinal
 
 _initialized = False
 _tls = threading.local()
@@ -72,7 +73,7 @@ def _lazy_init():
                 queued_call()
             except Exception as e:
                 msg = (f"NPU call failed lazily at initialization with error: {str(e)}\n\n"
-                        f"NPU call was originally invoked at:\n\n{orig_traceback}")
+                       f"NPU call was originally invoked at:\n\n{orig_traceback}")
                 raise DeferredNpuCallError(msg) from e
 
     global _initialized, _original_pid, _queued_calls
@@ -121,6 +122,7 @@ def _after_fork(arg):
         _in_bad_fork = True
         torch._C._npu_set_run_yet_variable_to_false()
 
+
 _register_after_fork(_after_fork, _after_fork)
 
 
@@ -141,7 +143,20 @@ def device_count():
     return torch_npu._C._npu_getDeviceCount()
 
 
+def can_device_access_peer(device_id, peer_device_id):
+    r"""Checks if peer access between two devices is possible.
+    """
+    device_id = _get_device_index(device_id, optional=True)
+    peer_device_id = _get_device_index(peer_device_id, optional=True)
+    if device_id < 0 or device_id >= device_count():
+        raise AssertionError("Invalid devide id")
+    if peer_device_id < 0 or peer_device_id >= device_count():
+        raise AssertionError("Invalid peer devide id")
+    return torch_npu._C._npu_canDeviceAccessPeer(device_id, peer_device_id)
+
+
 def set_device(device):
+    check_is_valid_ordinal(device)
     if isinstance(device, str) and device.startswith("npu"):
         device = device.replace('npu', torch_npu.npu.native_device)
     if isinstance(device, (torch_npu._C.device, torch._C.device)):
@@ -150,6 +165,7 @@ def set_device(device):
         torch_npu._C._npu_setDevice(device)
     elif torch.device(str(device)):
         device_index = torch.device(str(device)).index
+        check_is_valid_ordinal(device_index)
         torch_npu._C._npu_setDevice(device_index)
     else:
         raise AssertionError("input can not convert to torch.device")
@@ -159,6 +175,7 @@ def current_device():
     torch_npu.npu._lazy_init()
     return torch_npu._C._npu_getDevice()
 
+
 def get_device_name(device_name=None):
     device_id = _get_device_index(device_name, optional=True)
     if device_id < 0 or device_id >= device_count():
@@ -166,6 +183,7 @@ def get_device_name(device_name=None):
     torch_npu.npu._lazy_init()
     device_prop = torch_npu._C._npu_getDeviceProperties(device_id)
     return device_prop.name
+
 
 def get_device_properties(device_name=None):
     device_id = _get_device_index(device_name, optional=True)
@@ -181,6 +199,16 @@ def get_device_capability(device=None):
     """
     warnings.warn("torch_npu.npu.get_device_capability isn't implemented!")
     return None
+
+
+def utilization(device=None):
+    r"""Query the comprehensive utilization rate of device
+    """
+    device_id = _get_device_index(device, optional=True)
+    if device_id < 0 or device_id >= device_count():
+        raise AssertionError("Invalid device id")
+    torch_npu.npu._lazy_init()
+    return torch_npu._C._npu_getDeviceUtilizationRate(device_id)
 
 
 def _get_device_index(device, optional=False):
@@ -199,7 +227,15 @@ def _get_device_index(device, optional=False):
     """
     if isinstance(device, torch._six.string_classes):
         if "npu" not in device:
-            return int(device)
+            output = None
+            try:
+                output = int(device)
+                print(f"Warning: Expected an NPU device, but got {device}. "
+                      f"Input in this format will be deprecated in future version.")
+            except ValueError:
+                device = torch.device(device)
+            if output is not None:
+                return output
         else:
             device = torch.device(device)
     device_idx = None
@@ -332,11 +368,44 @@ def default_stream(device=None):
         _get_device_index(device, optional=True)))
 
 
+def set_sync_debug_mode(debug_mode):
+    r"""Sets the debug mode for npu synchronizing operations.
+
+    Args:
+        debug_mode(str or int): if "default" or 0, don't error or warn on synchronizing operations,
+            if "warn" or 1, warn on synchronizing operations, if "error" or 2, error out synchronizing operations.
+
+    Warning:
+        This is an experimental feature, and not all synchronizing operations will trigger warning or error.
+    """
+
+    if isinstance(debug_mode, str):
+        if debug_mode == "default":
+            debug_mode = 0
+        elif debug_mode == "warn":
+            debug_mode = 1
+        elif debug_mode == "error":
+            debug_mode = 2
+        else:
+            raise RuntimeError(
+                "invalid value of debug_mode, expected one of `default`, `warn`, `error`"
+            )
+
+    torch_npu._C._npu_set_sync_debug_mode(debug_mode)
+
+
+def get_sync_debug_mode():
+    r"""Returns current value of debug mode for npu synchronizing operations."""
+
+    return torch_npu._C._npu_get_sync_debug_mode()
+
+
 def _dummy_type(name):
     def init_err(self):
         class_name = self.__class__.__name__
         raise RuntimeError(
             "Tried to instantiate dummy base class {}".format(class_name))
+
     return type(name, (object,), {"__init__": init_err})
 
 
@@ -354,13 +423,17 @@ def init_dump():
     torch_npu.npu._lazy_init()
     return torch_npu._C._npu_initDump()
 
+
 def set_dump(cfg_file):
     torch_npu.npu._lazy_init()
-    return torch_npu._C._npu_setDump(cfg_file)
+    cfg_file_path = os.path.realpath(cfg_file)
+    return torch_npu._C._npu_setDump(cfg_file_path)
+
 
 def finalize_dump():
     torch_npu.npu._lazy_init()
     return torch_npu._C._npu_finalizeDump()
+
 
 def get_soc_version():
     torch_npu.npu._lazy_init()
@@ -406,7 +479,12 @@ def npu_check_overflow(grad):
 
 def clear_npu_overflow_flag():
     if is_support_inf_nan():
-        raise RuntimeError("Unsupport api when soc_version >= Ascend910B1, please use npu_check_overflow")
+        warnings.warn("When soc_version >= Ascend910B1, clear_npu_overflow_flag is useless, please remove it.")
+        return
     float_status = torch.zeros(8).npu()
     torch_npu.npu_clear_float_status(float_status)
 
+
+def current_blas_handle():
+    warnings.warn("NPU does not use blas handle.")
+    return None

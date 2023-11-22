@@ -16,7 +16,9 @@
 import struct
 from enum import Enum
 
+from ..profiler_config import ProfilerConfig
 from ..prof_common_func.constant import Constant
+from ..prof_common_func.constant import convert_ns2us_str
 
 
 class MemoryEnum(Enum):
@@ -45,8 +47,9 @@ class MemoryUseBean:
         return int(self._constant_data[MemoryEnum.PTR.value])
 
     @property
-    def time_us(self) -> float:
-        return int(self._constant_data[MemoryEnum.TIME_NS.value]) / 1000.0
+    def time_ns(self) -> int:
+        time_ns = ProfilerConfig().get_timestamp_from_syscnt(self._constant_data[MemoryEnum.TIME_NS.value])
+        return ProfilerConfig().get_local_time(time_ns)
 
     @property
     def alloc_size(self) -> int:
@@ -88,4 +91,4 @@ class MemoryUseBean:
 
     @property
     def row(self) -> list:
-        return [Constant.PTA, self.time_us, self.total_allocated, self.total_reserved, self.device_tag]
+        return [Constant.PTA, convert_ns2us_str(self.time_ns, tail="\t"), self.total_allocated, self.total_reserved, self.device_tag]

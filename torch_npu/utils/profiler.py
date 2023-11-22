@@ -19,13 +19,17 @@ import time
 import torch
 import torch_npu
 
+
 def Singleton(cls):
     _instances = {}
+
     def _singleton(*args, **kwargs):
         if cls not in _instances:
             _instances[cls] = cls(*args, **kwargs)
         return _instances[cls]
+
     return _singleton
+
 
 @Singleton
 class Profile(object):
@@ -33,11 +37,11 @@ class Profile(object):
                  start_step: int = 10,
                  save_path: str = "./npu_profiling",
                  profile_type: str = None,
-                 use_npu = True,
-                 use_e2e_profiler = True,
+                 use_npu: bool = True,
+                 use_e2e_profiler: bool = True,
                  **kwargs):
         r"""Dump TORCH/CANN/GE profiling data
-        
+
         Args:
             start_step:    The step to dump profiling data
             save_path:      Save path of data
@@ -70,7 +74,7 @@ class Profile(object):
             if self.profile_type == "TORCH":
                 if not set(kwargs.keys()).issubset(torch_args_set):
                     raise ValueError("Args '%s' invaild, expect args '%s' ." % (kwargs.keys(), torch_args_set))
-                self.prof = torch.autograd.profiler.profile(use_npu = self.use_npu, **kwargs)
+                self.prof = torch.autograd.profiler.profile(use_npu=self.use_npu, **kwargs)
             elif self.profile_type == "CANN":
                 if not set(kwargs.keys()).issubset(cann_ge_args_set):
                     raise ValueError("Args '%s' invaild, expect args '%s' ." % (kwargs.keys(), cann_ge_args_set))
@@ -82,8 +86,8 @@ class Profile(object):
 
             try:
                 os.makedirs(self.save_path, exist_ok=True)
-            except Exception:
-                raise ValueError("the path of '%s' is invaild." % (self.save_path))
+            except Exception as e:
+                raise ValueError("the path of '%s' is invaild." % (self.save_path)) from e
 
     def __del__(self):
         if self.count != 0:

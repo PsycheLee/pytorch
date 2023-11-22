@@ -13,6 +13,8 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+
+
 import torch
 import numpy as np
 import torch_npu
@@ -22,9 +24,11 @@ from torch_npu.testing.testcase import TestCase, run_tests
 LOWER = 0
 UPPER = 1
 
+
 class TestBinaryCrossEntropy(TestCase):
 
     def generate_input(self, lower, upper, shape, dtype):
+        np.random.seed(1234)
         temp = np.random.uniform(lower, upper, shape).astype(dtype)
         npu_input = torch.from_numpy(temp)
         return npu_input
@@ -46,29 +50,29 @@ class TestBinaryCrossEntropy(TestCase):
         res = res.to("cpu")
         return res.numpy()
 
-    def test_binary_cross_entropy_float32(self, device="npu"):
+    def test_binary_cross_entropy_float32(self):
         for shape, weight_shape, reduction in [
-           ((10, 64), None,     "mean"),
-           ((10, 64), (10, 1),  "mean"),
-           ((10, 64), None,     "mean"),
-           ((10, 64), (10, 64), "mean"),
-           ((10, 64), (10, 64), "sum" ),
-           ((10, 64), (10, 64), "none")
+            ((10, 64), None, "mean"),
+            ((10, 64), (10, 1), "mean"),
+            ((10, 64), None, "mean"),
+            ((10, 64), (10, 64), "mean"),
+            ((10, 64), (10, 64), "sum"),
+            ((10, 64), (10, 64), "none")
         ]:
             predict = self.generate_input(LOWER, UPPER, shape, np.float32)
-            target  = torch.empty(shape, dtype=torch.float32).random_(2)
-            weight  = None
+            target = torch.empty(shape, dtype=torch.float32).random_(2)
+            weight = None
             if weight_shape is not None:
                 weight = self.generate_input(LOWER, UPPER, weight_shape, np.float32)
             cpu_output = self.cpu_op_exec(predict, target, weight=weight, reduction=reduction)
             npu_output = self.npu_op_exec(predict, target, weight=weight, reduction=reduction)
             self.assertRtolEqual(cpu_output, npu_output)
 
-    def test_binary_cross_entropy_float16(self, device="npu"):
+    def test_binary_cross_entropy_float16(self):
         for shape, weight_shape, reduction in [
-           ((10, 64), (10, 64), "sum"),
-           ((10, 64), (10, 64), "mean"),
-           ((10, 64), (10, 64), "none")
+            ((10, 64), (10, 64), "sum"),
+            ((10, 64), (10, 64), "mean"),
+            ((10, 64), (10, 64), "none")
         ]:
             predict = self.generate_input(LOWER, UPPER, shape, np.float16)
             target = torch.empty(shape, dtype=torch.float16).random_(2)

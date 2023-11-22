@@ -24,6 +24,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 from torch_npu.testing.common_utils import skipIfUnsupportMultiNPU
 
+
 class HcomAllGatherTest(TestCase):
     @classmethod
     def _init_dist_hccl(cls, rank, world_size):
@@ -51,7 +52,8 @@ class HcomAllGatherTest(TestCase):
 
         for i in range(world_size):
             max_diff = abs(outputs[i].cpu() - input1).max()
-            assert(max_diff < 0.001)
+            if max_diff >= 0.001:
+                raise ValueError("max_diff >= 0.001")
 
     def _test_multiprocess(self, f, init_pg, input1, world_size):
         ctx = mp.get_context('spawn')

@@ -49,7 +49,7 @@ namespace at_npu
         return self.clone();
       }
       // calculate the output size
-      auto outputSize = input_same_output_size(self);
+      auto outputSize = self.sizes();
 
       // construct the output tensor of the NPU
       at::Tensor result =
@@ -85,7 +85,7 @@ namespace at_npu
     class NPUDtypeCastFunction : public torch::autograd::Function<NPUDtypeCastFunction> {
     public:
       static at::Tensor forward(AutogradContext *ctx,
-          at::Tensor self, 
+          at::Tensor self,
           at::ScalarType dtype) {
         at::AutoNonVariableTypeMode g;
         ctx->saved_data["dtype"] = self.scalar_type();
@@ -100,7 +100,7 @@ namespace at_npu
       }
     };
 
-    at::Tensor NPUNativeFunctions::npu_dtype_cast(const at::Tensor &self, 
+    at::Tensor NPUNativeFunctions::npu_dtype_cast(const at::Tensor &self,
         at::ScalarType dtype) {
       return NPUDtypeCastFunction::apply(self, dtype);
     }

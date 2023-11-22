@@ -23,6 +23,7 @@
 #include "torch_npu/csrc/framework/NPUDefine.h"
 #include "torch_npu/csrc/framework/utils/ForceJitCompileList.h"
 #include "torch_npu/csrc/framework/interface/EnvVariables.h"
+#include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/framework/NPUDefine.h"
@@ -43,19 +44,16 @@ namespace at_npu
     class OpAttrMaker
     {
     public:
-      static void Set(aclopAttr *attr, const string &name, bool value);
-      static void Set(aclopAttr *attr, const string &name, int64_t value);
-      static void Set(aclopAttr *attr, const string &name, float value);
-      static void Set(aclopAttr *attr, const string &name, string value);
-      static void Set(aclopAttr *attr, const string &name, c10::IntArrayRef value);
-      static void Set(aclopAttr *attr, const string &name, at::ArrayRef<float> value);
-      static void Set(aclopAttr* attr, const string& name, at::ArrayRef<uint8_t> value);
-      static void Set(aclopAttr *attr, const string &name, c10::Scalar value);
-      static void Set(aclopAttr* attr, const string& name, at::ScalarType value);
-      static void Set(
-          aclopAttr *attr,
-          const string &name,
-          at::ArrayRef<c10::IntArrayRef> value);
+      TORCH_NPU_API static void Set(aclopAttr *attr, const string &name, bool value);
+      TORCH_NPU_API static void Set(aclopAttr *attr, const string &name, int64_t value);
+      TORCH_NPU_API static void Set(aclopAttr *attr, const string &name, float value);
+      TORCH_NPU_API static void Set(aclopAttr *attr, const string &name, string value);
+      TORCH_NPU_API static void Set(aclopAttr *attr, const string &name, c10::IntArrayRef value);
+      TORCH_NPU_API static void Set(aclopAttr *attr, const string &name, at::ArrayRef<float> value);
+      TORCH_NPU_API static void Set(aclopAttr *attr, const string &name, at::ArrayRef<uint8_t> value);
+      TORCH_NPU_API static void Set(aclopAttr *attr, const string &name, c10::Scalar value);
+      TORCH_NPU_API static void Set(aclopAttr *attr, const string &name, at::ScalarType value);
+      TORCH_NPU_API static void Set(aclopAttr *attr, const string &name, at::ArrayRef<c10::IntArrayRef> value);
     }; // class OpAttrMaker
 
     class AclTensorDescMaker
@@ -154,7 +152,6 @@ namespace at_npu
 
     private:
       aclTensorDesc *desc = nullptr;
-
     }; // class AclTensorDescMaker
 
     //
@@ -166,8 +163,8 @@ namespace at_npu
       AclTensorBufferMaker(const at::Tensor *tensor, int64_t offset, int64_t n)
       {
         uint8_t *header = reinterpret_cast<uint8_t *>(tensor->data_ptr()) -
-                          tensor->itemsize() * offset;
-        size_t bufferSize = tensor->itemsize() * n;
+                          tensor->itemsize() * static_cast<uint8_t>(offset);
+        size_t bufferSize = tensor->itemsize() * static_cast<size_t>(n);
         ptr = aclCreateDataBuffer(header, bufferSize);
       }
 
@@ -201,7 +198,6 @@ namespace at_npu
 
     private:
       aclDataBuffer *ptr = nullptr;
-
     }; // class AclTensorBufferMaker
 
     using PROC_FUNC = std::function<int()>;
@@ -274,8 +270,8 @@ namespace at_npu
         opName.copy(params.opType, opName.length() + 1);
         params.attr = execParam.attr;
         // make params
-        int inputNum = execParam.inDesc.size();
-        int outputNum = execParam.outDesc.size();
+        int inputNum = static_cast<int>(execParam.inDesc.size());
+        int outputNum = static_cast<int>(execParam.outDesc.size());
 
         size_t inputTensorDescArrLen = inputNum * sizeof(uintptr_t);
         size_t inputDataBuffArrLen   = inputNum * sizeof(uintptr_t);
@@ -283,20 +279,8 @@ namespace at_npu
         size_t outputTensorDescArrLen = outputNum * sizeof(uintptr_t);
         size_t outputDataBuffArrLen   = outputNum * sizeof(uintptr_t);
 
-        size_t totalMemLen = inputTensorDescArrLen + inputDataBuffArrLen + 
+        size_t totalMemLen = inputTensorDescArrLen + inputDataBuffArrLen +
                               outputTensorDescArrLen + outputDataBuffArrLen;
-        if (totalMemLen == 0) {
-          params.paras.input_num = inputNum;
-          params.paras.output_num = outputNum;
-          params.paras.input_desc = nullptr;
-          params.paras.input_data_buf = nullptr;
-          params.paras.output_desc = nullptr;
-          params.paras.output_data_buf = nullptr;
-          params.hostMemory = execParam.hostMem;
-          params.pta_correlation_id = ExecuteParas::g_pta_correlation_id++;
-          params.customHandler = execParam.customHandler;
-          return;
-        }
 
         char* basePtr = static_cast<char* >(malloc(totalMemLen));
         AT_ASSERT(basePtr != nullptr);
@@ -333,7 +317,6 @@ namespace at_npu
         params.paras.output_desc = aclTensorOutputDescArr;
         params.paras.output_data_buf = aclDataOutputBuffArr;
         params.hostMemory = execParam.hostMem;
-        params.pta_correlation_id = ExecuteParas::g_pta_correlation_id++;
         params.customHandler = execParam.customHandler;
 
         if (!ForceJitCompileList::GetInstance().Inlist(opName) && env::CheckJitDisable()) {
@@ -390,11 +373,11 @@ namespace at_npu
     private:
       struct AclExecParam
       {
-        c10::SmallVector<const aclTensorDesc *, N> inDesc;   // owned
-        c10::SmallVector<const aclDataBuffer *, N> inBuffer; // owned
-        c10::SmallVector<const aclTensorDesc *, N> outDesc;  // owned
-        c10::SmallVector<aclDataBuffer *, N> outBuffer;      // owned
-        c10::SmallVector<at::Tensor, N> hostMem;   
+        c10::SmallVector<const aclTensorDesc*, N> inDesc;   // owned
+        c10::SmallVector<const aclDataBuffer*, N> inBuffer; // owned
+        c10::SmallVector<const aclTensorDesc*, N> outDesc;  // owned
+        c10::SmallVector<aclDataBuffer*, N> outBuffer;      // owned
+        c10::SmallVector<at::Tensor, N> hostMem;
         aclopAttr *attr = nullptr;
         PROC_FUNC customHandler = nullptr;
       };
@@ -408,10 +391,10 @@ namespace at_npu
       }
 
       aclError InnerRun(
-        const string &name, 
-        AclExecParam &params, 
-        bool sync, 
-        c10::SmallVector<int64_t, N> &sync_index, 
+        const string &name,
+        AclExecParam &params,
+        bool sync,
+        c10::SmallVector<int64_t, N> &sync_index,
         c10::SmallVector<at::Tensor, N> &outputTensor
       );
 
@@ -426,14 +409,16 @@ namespace at_npu
     class OpCommandImpls
     {
     public:
-      static OpCommandImpls *GetInstanceByTid(std::thread::id tid);
-      void Push(OpCommandImpl *&ptr);
-      void Pop();
+      TORCH_NPU_API static OpCommandImpls *GetInstanceByTid(std::thread::id tid);
+      TORCH_NPU_API void Push(OpCommandImpl *&ptr);
+      TORCH_NPU_API void Pop();
 
     private:
       int32_t offset = -1;
       c10::SmallVector<OpCommandImpl, N> objs;
     }; // class OpCommandImpls
+
+    void SetDeterministic();
 
     static std::unordered_map<std::thread::id, OpCommandImpls> opcommand_impls_map;
     static std::mutex map_mutex;

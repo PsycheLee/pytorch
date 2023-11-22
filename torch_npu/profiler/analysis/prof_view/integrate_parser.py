@@ -13,29 +13,40 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+from .base_parser import BaseParser
+from ..prof_common_func.constant import Constant, print_error_msg
 from ..prof_common_func.file_manager import FileManager
-from ..prof_view.base_view_parser import BaseViewParser
 from ..prof_parse.cann_file_parser import CANNFileParser, CANNDataEnum
-from ..level_config import LevelConfig
+from ..profiler_config import ProfilerConfig
 
 
-class IntegrateParser(BaseViewParser):
+class IntegrateParser(BaseParser):
     """
     copy and integrate files from cann
     """
     CSV_FILENAME_MAP = {
         CANNDataEnum.AI_CPU: "data_preprocess.csv",
-        CANNDataEnum.L2_CACHE: "l2_cache.csv"
+        CANNDataEnum.L2_CACHE: "l2_cache.csv",
+        CANNDataEnum.OP_STATISTIC: "op_statistic.csv"
     }
 
-    def __init__(self, profiler_path: str):
-        self._profiler_path = profiler_path
+    def __init__(self, name: str, param_dict: dict):
+        super().__init__(name, param_dict)
 
-    def generate_view(self, output_path: str = None) -> None:
-        for cann_data_enum, parser_bean in LevelConfig().get_parser_bean():
-            self.generate_csv(cann_data_enum, parser_bean)
+    def run(self, deps_data: dict):
+        try:
+            ProfilerConfig().load_info(self._profiler_path)
+            self.generate_view()
+        except Exception:
+            print_error_msg("Failed to generate data_preprocess.csv or l2_cache.csv.")
+            return Constant.FAIL, None
+        return Constant.SUCCESS, None
 
-    def generate_csv(self, cann_data_enum: int, parser_bean: any) -> None:
+    def generate_view(self) -> None:
+        for cann_data_enum, parser_bean in ProfilerConfig().get_parser_bean():
+            self.generate_csv(cann_data_enum, parser_bean, self._output_path)
+
+    def generate_csv(self, cann_data_enum: int, parser_bean: any, output_path: str) -> None:
         """
         summarize data to generate csv files
         Returns: None
@@ -49,5 +60,5 @@ class IntegrateParser(BaseViewParser):
                 summary_data.append(data.row)
             if all_data and not output_headers:
                 output_headers = all_data[0].headers
-        FileManager.create_csv_file(self._profiler_path, summary_data,
+        FileManager.create_csv_file(output_path, summary_data,
                                     self.CSV_FILENAME_MAP.get(cann_data_enum, "none"), output_headers)

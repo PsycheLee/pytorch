@@ -57,9 +57,6 @@ struct LeakyStreamInternals {
   bool is_data_preprocess_stream = false;
 };
 
-static constexpr uint32_t kOpWaitTimeoutOffset = 30U; // second
-static uint32_t kOpWaitTimeout = 1868U; // second
-
 // Global stream state and constants
 static c10::DeviceIndex num_npus = -1;
 static constexpr int kStreamsPerPoolBits = 3;
@@ -67,7 +64,8 @@ static constexpr int kStreamsPerPool = 1 << kStreamsPerPoolBits;
 // static constexpr unsigned int kDefaultFlags = npuStreamNonBlocking;
 
 // Default streams
-static std::once_flag init_flag;
+static int initialize_flag = 0;
+std::mutex mtx;
 static LeakyStreamInternals default_streams[C10_COMPILE_TIME_MAX_NPUS];
 
 // In a specific scenario, the two operators have no value dependence
@@ -88,21 +86,21 @@ enum class StreamIdType : uint8_t {
 };
 
 std::ostream& operator<<(std::ostream& stream, StreamIdType s) {
-  switch (s) {
-    case StreamIdType::DEFAULT:
-      stream << "DEFAULT";
-      break;
-    case StreamIdType::HCCL:
-      stream << "HCCL";
-      break;
-    case StreamIdType::SECONDARY:
-      stream << "SECONDARY";
-      break;
-    default:
-      stream << static_cast<uint8_t>(s);
-      break;
-  }
-  return stream;
+    switch (s) {
+        case StreamIdType::DEFAULT:
+            stream << "DEFAULT";
+            break;
+        case StreamIdType::HCCL:
+            stream << "HCCL";
+            break;
+        case StreamIdType::SECONDARY:
+            stream << "SECONDARY";
+            break;
+        default:
+            stream << static_cast<uint8_t>(s);
+            break;
+    }
+    return stream;
 }
 
 static inline StreamIdType streamIdType(c10::StreamId s) {
@@ -114,8 +112,7 @@ static inline size_t streamIdIndex(c10::StreamId s) {
 }
 
 c10::StreamId makeStreamId(StreamIdType st, size_t si) {
-  return ((uint32_t)static_cast<c10::StreamId>(st) << kStreamsPerPoolBits) |
-      static_cast<c10::StreamId>(si);
+  return static_cast<c10::StreamId>((static_cast<size_t>(st) << kStreamsPerPoolBits) | si);
 }
 
 template <typename T, typename A>
@@ -148,7 +145,6 @@ static c10::StreamId NPUStream_getStreamId(const LeakyStreamInternals* ptr) {
 static thread_local LeakyStreamInternals** current_streams = nullptr;
 
 static void initGlobalStreamState() {
-  // TODO device_count(), set to 1 temporarily.
   num_npus = c10_npu::device_count();
   // Check if the number of GPUs matches the expected compile-time max number
   // of GPUs.
@@ -175,17 +171,9 @@ static void initGlobalStreamState() {
   }
   // Initializes secondary streams
   secondary_streams[device_id].device_index = device_id;
-  auto& secondary_streamsi = secondary_streams[device_id];
+  auto &secondary_streamsi = secondary_streams[device_id];
   NPU_CHECK_SUPPORTED_OR_ERROR(
       acl::AclrtCreateStreamWithConfig(&secondary_streamsi.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
-  uint32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
-  if (hccl_exec_timeout > 0) {
-    kOpWaitTimeout = hccl_exec_timeout + kOpWaitTimeoutOffset;
-    if (kOpWaitTimeout < hccl_exec_timeout) {
-      kOpWaitTimeout = UINT_MAX;
-    }
-  }
-  NPU_CHECK_SUPPORTED_OR_ERROR(acl::AclrtSetOpWaitTimeout(kOpWaitTimeout));
 }
 
 static void initDeviceStreamState(c10::DeviceIndex device_index) {
@@ -204,7 +192,13 @@ static void initDeviceStreamState(c10::DeviceIndex device_index) {
 
 static void initNPUStreamsOnce() {
   // Inits default and secondary streams (once, globally)
-  std::call_once(init_flag, initGlobalStreamState);
+  if (initialize_flag == 0) {
+    std::lock_guard<std::mutex> lock(mtx);
+    if (initialize_flag == 0) {
+      initGlobalStreamState();
+      initialize_flag = 1;
+    }
+  }
 
   if (current_streams) {
     return;
@@ -213,7 +207,7 @@ static void initNPUStreamsOnce() {
   // Inits current streams (thread local) to default streams
   current_streams =
       (LeakyStreamInternals**)malloc(num_npus * sizeof(LeakyStreamInternals*));
-  if (current_streams == NULL){
+  if (current_streams == nullptr) {
     NPU_LOGE("current_streams malloc failed.");
     return;
   }
@@ -232,34 +226,34 @@ static uint32_t get_idx(std::atomic<uint32_t>& counter) {
 }
 
 LeakyStreamInternals* NPUStream_internals(NPUStream s) {
-  c10::DeviceIndex device_index = s.device_index();
-  StreamIdType st = streamIdType(s.unwrap().id());
-  size_t si = streamIdIndex(s.unwrap().id());
-  switch (st) {
-    case StreamIdType::DEFAULT:
-      AT_ASSERTM(
-          si == 0,
-          "Unrecognized stream ",
-          s.unwrap(),
-          " (I think this should be the default stream, but I got a non-zero index ",
-          si,
-          ").",
-          " Did you manufacture the StreamId yourself?  Don't do that; use the",
-          " official API like c10::cuda::getStreamFromPool() to get a new stream.");
-      return &default_streams[device_index];
-    case StreamIdType::HCCL:
-      return &npu_streams[device_index][si];
-    case StreamIdType::SECONDARY:
-      return &secondary_streams[device_index];
-    default:
-      AT_ASSERTM(
-          0,
-          "Unrecognized stream ",
-          s.unwrap(),
-          " (I didn't recognize the stream type, ",
-          st,
-          ")");
-  }
+    c10::DeviceIndex device_index = s.device_index();
+    StreamIdType st = streamIdType(s.unwrap().id());
+    size_t si = streamIdIndex(s.unwrap().id());
+    switch (st) {
+        case StreamIdType::DEFAULT:
+            AT_ASSERTM(
+                si == 0,
+                "Unrecognized stream ",
+                s.unwrap(),
+                " (I think this should be the default stream, but I got a non-zero index ",
+                si,
+                ").",
+                " Did you manufacture the StreamId yourself?  Don't do that; use the",
+                " official API like c10::cuda::getStreamFromPool() to get a new stream.");
+            return &default_streams[device_index];
+        case StreamIdType::HCCL:
+            return &npu_streams[device_index][si];
+        case StreamIdType::SECONDARY:
+            return &secondary_streams[device_index];
+        default:
+            AT_ASSERTM(
+                0,
+                "Unrecognized stream ",
+                s.unwrap(),
+                " (I didn't recognize the stream type, ",
+                st,
+                ")");
+    }
 }
 
 NPUStream NPUStream_fromInternals(const LeakyStreamInternals* ptr) {
@@ -272,10 +266,10 @@ NPUStream NPUStream_fromInternals(const LeakyStreamInternals* ptr) {
 }
 } // namespace
 
- aclrtStream NPUStream::stream(const bool need_empty) const {
+ aclrtStream NPUStream::stream() const {
   auto ptr = NPUStream_internals(getDefaultNPUStream());
   AT_ASSERT(ptr);
-  if (ptr->repo->CheckInit() && need_empty) {
+  if (ptr->repo->CheckInit()) {
     NPUStatus ret = ptr->repo->MakeSureQueueEmpty();
     if (ret != SUCCESS) {
       NPU_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
@@ -403,6 +397,7 @@ void enCurrentNPUStream(
   }
   check_npu(device_index);
   c10_npu::queue::QueueParas* queueParam = static_cast<c10_npu::queue::QueueParas* >(cur_paras);
+  queueParam->correlation_id = c10_npu::queue::QueueParas::g_correlation_id++;
   queueParam->paramStream = current_streams[device_index]->stream;
   default_streams[device_index].repo->Enqueue(cur_paras);
   if (default_streams[device_index].repo->GetStatus() == RepoStatus::INIT) {
@@ -434,4 +429,13 @@ bool NPUStream::isDataPreprocessStream() {
   return ptr->is_data_preprocess_stream;
 }
 
+aclrtStream NPUStream::stream(const bool need_empty) const {
+  if (!need_empty) {
+    auto cur_ptr = NPUStream_internals(*this);
+    AT_ASSERT(cur_ptr);
+    return cur_ptr->stream;
+  }
+  
+  return stream();
+}
 } // namespace c10_npu

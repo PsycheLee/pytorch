@@ -19,15 +19,17 @@ enum class NpuActivityType {
 };
 
 struct ExperimentalConfig {
-  ExperimentalConfig(std::string level = "Level0", std::string metrics = "ACL_AICORE_NONE", bool l2_cache = false)
-    : trace_level(level),
-      metrics(metrics),
-      l2_cache(l2_cache) {}
+  ExperimentalConfig(std::string level = "Level0", std::string metrics = "ACL_AICORE_NONE", bool l2_cache = false, bool record_op_args = false)
+      : trace_level(level),
+        metrics(metrics),
+        l2_cache(l2_cache),
+        record_op_args(record_op_args) {}
   ~ExperimentalConfig() = default;
 
   std::string trace_level;
   std::string metrics;
   bool l2_cache;
+  bool record_op_args;
 };
 
 struct NpuProfilerConfig {
@@ -57,17 +59,15 @@ struct NpuProfilerConfig {
     ExperimentalConfig experimental_config;
 };
 
-bool profDataReportEnable();
+std::atomic<bool>& profDataReportEnable();
 
 void initNpuProfiler(const std::string &path, const std::set<NpuActivityType> &activities);
 
-void startNpuProfiler(const NpuProfilerConfig &config, const std::set<NpuActivityType> & activities, const std::unordered_set<at::RecordScope> &scops = {});
+void startNpuProfiler(const NpuProfilerConfig &config, const std::set<NpuActivityType> &activities, const std::unordered_set<at::RecordScope> &scops = {});
 
 void stopNpuProfiler();
 
 void finalizeNpuProfiler();
-
-void reportData(std::unique_ptr<torch_npu::toolkit::profiler::BaseReportData> data);
 
 void reportMarkDataToNpuProfiler(uint32_t category, const std::string &msg, uint64_t correlation_id);
 } // profiler

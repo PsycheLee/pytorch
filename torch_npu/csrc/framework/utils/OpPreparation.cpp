@@ -20,6 +20,7 @@
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
+#include "torch_npu/csrc/aten/CustomFunctions.h"
 
 namespace at_npu
 {
@@ -136,6 +137,44 @@ namespace at_npu
       return;
     }
 
+    // From CalcuOpUtil part
+    aclDataType OpPreparation::convert_to_acl_data_type(const at::ScalarType &data_type)
+    {
+      return CalcuOpUtil::ConvertToAclDataType(data_type);
+    }
+
+    aclDataType OpPreparation::convert_to_acl_data_type(
+        const at::ScalarType &data_type,
+        const string &realDataType)
+    {
+      return CalcuOpUtil::ConvertToAclDataType(data_type, realDataType);
+    }
+
+    at::Tensor OpPreparation::copy_scalar_to_device(const c10::Scalar &cpu_scalar,
+                                                    at::ScalarType scalar_data_type)
+    {
+      return CalcuOpUtil::CopyScalarToDevice(cpu_scalar, scalar_data_type);
+    }
+
+    at::Tensor OpPreparation::copy_tensor_host_to_device(const at::Tensor &cpu_tensor) {
+      return CalcuOpUtil::CopyTensorHostToDevice(cpu_tensor);
+    }
+
+    bool OpPreparation::is_scalar_wrapped_to_tensor(const at::Tensor &tensor)
+    {
+      return CalcuOpUtil::IsScalarWrappedToTensor(tensor);
+    }
+
+    int64_t OpPreparation::get_tensor_npu_format(const at::Tensor &tensor)
+    {
+      return CalcuOpUtil::GetTensorNpuFormat(tensor);
+    }
+
+    c10::SmallVector<int64_t, 5> OpPreparation::get_tensor_desc_base_sizes(const at::Tensor &tensor)
+    {
+      return torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->get_npu_desc().base_sizes_;
+    }
+
     void OpPreparation::CheckOut(const std::initializer_list<at::Tensor> &inputs, at::Tensor &output,
                                  at::ScalarType expect_dtype, c10::IntArrayRef expect_size)
     {
@@ -220,7 +259,7 @@ namespace at_npu
     at::Tensor OpPreparation::CastBackToOriFormat(const at::Tensor &tensor)
     {
       auto &tensor_desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
-      auto ret = NPUNativeFunctions::npu_format_cast(tensor, tensor_desc.origin_format_);
+      auto ret = custom_ops::npu_format_cast(tensor, tensor_desc.origin_format_);
       return ret;
     }
 
@@ -229,6 +268,24 @@ namespace at_npu
       auto &tensor_desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
       NPUNativeFunctions::npu_format_cast_(tensor, tensor_desc.origin_format_);
       return tensor;
+    }
+
+    inline at::Tensor ApplyTensorUseEmpty(c10::IntArrayRef sizes, const c10::TensorOptions &options) {
+      return NPUNativeFunctions::empty(
+          sizes, options.dtype().toScalarType(), c10::nullopt,
+          at::Device(at_npu::key::NativeDeviceType), false, c10::MemoryFormat::Contiguous);
+    }
+
+    at::Tensor OpPreparation::ApplyTensorWithoutFormat(const at::Tensor &src) {
+      return ApplyTensorUseEmpty(src.sizes(), src.options());
+    }
+
+    at::Tensor OpPreparation::ApplyTensorWithoutFormat(const at::Tensor &src, c10::IntArrayRef sizes) {
+      return ApplyTensorUseEmpty(sizes, src.options());
+    }
+
+    at::Tensor OpPreparation::ApplyTensorWithoutFormat(c10::IntArrayRef sizes, const c10::TensorOptions &options) {
+      return ApplyTensorUseEmpty(sizes, options);
     }
 
     at::Tensor OpPreparation::ApplyTensor(const at::Tensor &src)
@@ -291,6 +348,156 @@ namespace at_npu
     }
 
     bool OpPreparation::IsCPUScalar(const at::Tensor &tensor) {
+      if (tensor.dim() == 0 && !at_npu::key::isDeviceTensor(tensor)) {
+        return true;
+      }
+      return false;
+    }
+
+    void OpPreparation::check_tensor(const std::initializer_list<at::Tensor> &src_list, at::Tensor &dst,
+                                     at::ScalarType expect_dtype, c10::IntArrayRef expect_size)
+    {
+      check_memory(src_list, {dst});
+      TORCH_CHECK(at_npu::key::isDeviceTensor(dst), "output with device ", dst.device(),
+                  " doesn't match the desired device NPU");
+      TORCH_CHECK(dst.scalar_type() == expect_dtype, "expected dtype ", expect_dtype, " but got dtype ",
+                  dst.scalar_type());
+      check_tensor_size(src_list, dst, expect_size);
+    }
+
+    void OpPreparation::check_tensor(const std::initializer_list<at::Tensor> &src_list, at::Tensor &dst,
+                                     c10::IntArrayRef expect_size)
+    {
+      check_memory(src_list, {dst});
+      TORCH_CHECK(at_npu::key::isDeviceTensor(dst), "output with device ", dst.device(),
+                  " doesn't match the desired device NPU");
+      check_tensor_size(src_list, dst, expect_size);
+    }
+
+    void OpPreparation::check_tensor(const std::initializer_list<at::Tensor> &src_list, at::Tensor &dst,
+                                     const at::Tensor &expect_tensor)
+    {
+      check_tensor(src_list, dst, expect_tensor.scalar_type(), expect_tensor.sizes());
+    }
+
+    void OpPreparation::check_tensor(const std::initializer_list<at::Tensor> &src_list, at::Tensor &dst,
+                                     const at::Tensor &expect_tensor, c10::IntArrayRef expect_size)
+    {
+      check_tensor(src_list, dst, expect_tensor.scalar_type(), expect_size);
+    }
+
+    void OpPreparation::check_memory(const std::initializer_list<at::Tensor> &inputs,
+                                     const std::initializer_list<at::Tensor> &outputs)
+    {
+      c10::SmallVector<at::Tensor, N> in = inputs;
+      c10::SmallVector<at::Tensor, N> out = outputs;
+      CalcuOpUtil::CheckMemoryOverLaps(in, out);
+    }
+
+    int8_t OpPreparation::get_cube_math_type(bool allowHf32)
+    {
+      return CalcuOpUtil::GetCubeMathType(allowHf32);
+    }
+
+    at::Tensor OpPreparation::cast_to_ori_format(const at::Tensor &tensor)
+    {
+      auto &tensor_desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
+      auto ret = custom_ops::npu_format_cast(tensor, tensor_desc.origin_format_);
+      return ret;
+    }
+
+    at::Tensor &OpPreparation::cast_to_ori_format(at::Tensor &tensor)
+    {
+      auto &tensor_desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
+      NPUNativeFunctions::npu_format_cast_(tensor, tensor_desc.origin_format_);
+      return tensor;
+    }
+
+    at::Tensor OpPreparation::apply_tensor(const at::Tensor &src)
+    {
+      return apply_tensor(src, src.sizes());
+    }
+
+    at::Tensor OpPreparation::apply_tensor(const at::Tensor &src, c10::IntArrayRef sizes)
+    {
+      return apply_tensor_with_format(sizes, src.options(), CalcuOpUtil::GetTensorNpuFormat(src));
+    }
+
+    at::Tensor OpPreparation::apply_tensor(const at::Tensor &src, const c10::TensorOptions &options)
+    {
+      return apply_tensor_with_format(src.sizes(), options, CalcuOpUtil::GetTensorNpuFormat(src));
+    }
+
+    at::Tensor OpPreparation::apply_tensor(c10::IntArrayRef sizes, const c10::TensorOptions &options,
+                                           const at::Tensor &src)
+    {
+      return apply_tensor_with_format(sizes, options, CalcuOpUtil::GetTensorNpuFormat(src));
+    }
+
+    at::Tensor OpPreparation::apply_tensor_with_format(const at::Tensor &src, int64_t format, bool keep_format)
+    {
+      return apply_tensor_with_format(src, src.sizes(), format, keep_format);
+    }
+
+    at::Tensor OpPreparation::apply_tensor_with_format(const at::Tensor &src, c10::IntArrayRef sizes, int64_t format,
+                                                       bool keep_format)
+    {
+      return apply_tensor_with_format(sizes, src.options(), format, keep_format);
+    }
+
+    at::Tensor OpPreparation::apply_tensor_with_format(c10::IntArrayRef sizes, const c10::TensorOptions &options,
+                                                       int64_t format, bool keep_format)
+    {
+      TORCH_CHECK(options.device().type() == at_npu::key::NativeDeviceType,
+          "Expected all tensors to be on the same device. "
+          "Expected NPU tensor, please check whether the input tensor device is correct.");
+      auto fixFormat = InferFormat::GuessStorageFormat(sizes, (aclFormat)format);
+      return NPUNativeFunctions::unsafe_empty_with_format(
+          sizes, optTypeMetaToScalarType(options.dtype_opt()), options.layout_opt(),
+          options.device_opt(), options.pinned_memory_opt(), fixFormat, keep_format);
+    }
+
+    at::Tensor OpPreparation::apply_tensor_with_sizes(c10::IntArrayRef sizes, const c10::TensorOptions &options)
+    {
+      auto format = InferFormat::GuessBaseFormat(sizes);
+      return NPUNativeFunctions::empty_with_format(
+          sizes, optTypeMetaToScalarType(options.dtype_opt()), options.layout_opt(),
+          options.device_opt(), options.pinned_memory_opt(), format);
+    }
+
+    inline at::Tensor apply_tensor_use_empty(c10::IntArrayRef sizes, const c10::TensorOptions &options) {
+      return NPUNativeFunctions::empty(
+          sizes, options.dtype().toScalarType(), c10::nullopt,
+          at::Device(at_npu::key::NativeDeviceType), false, c10::MemoryFormat::Contiguous);
+    }
+
+    at::Tensor OpPreparation::apply_tensor_without_format(const at::Tensor &src) {
+      return apply_tensor_use_empty(src.sizes(), src.options());
+    }
+
+    at::Tensor OpPreparation::apply_tensor_without_format(const at::Tensor &src, c10::IntArrayRef sizes) {
+      return apply_tensor_use_empty(sizes, src.options());
+    }
+
+    at::Tensor OpPreparation::apply_tensor_without_format(c10::IntArrayRef sizes, const c10::TensorOptions &options) {
+      return apply_tensor_use_empty(sizes, options);
+    }
+
+    at::Tensor OpPreparation::unsafe_empty_workspace(uint64_t workspace_size) {
+      ASCEND_LOGD("Alloc workspace %zu bytes unsafely.", workspace_size);
+      c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
+      c10::intrusive_ptr<c10::StorageImpl> storage_impl =
+      c10::make_intrusive<torch_npu::NPUStorageImpl>(
+        c10::StorageImpl::use_byte_size_t(), workspace_size,
+        allocator->allocate(workspace_size), allocator, true);
+      static auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(at::kByte));
+      auto tensor = at::detail::make_tensor<torch_npu::NPUTensorImpl>(
+        storage_impl, dtype);
+      tensor.unsafeGetTensorImpl()->empty_tensor_restride(c10::MemoryFormat::Contiguous);
+      return tensor;
+    }
+
+    bool OpPreparation::is_cpu_scalar(const at::Tensor &tensor) {
       if (tensor.dim() == 0 && !at_npu::key::isDeviceTensor(tensor)) {
         return true;
       }

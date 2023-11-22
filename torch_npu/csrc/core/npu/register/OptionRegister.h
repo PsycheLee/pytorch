@@ -35,7 +35,7 @@ public:
   /**
     dctr
     */
-    OptionInterface(OptionCallBack callback=nullptr);
+    OptionInterface(OptionCallBack callback = nullptr);
   /**
     This API is used to store value.
     */
@@ -146,6 +146,20 @@ c10::optional<std::string> GetOption(const std::string& key);
       return true;                                                          \
     }                                                                       \
     return false;                                                           \
+  }
+
+#define REGISTER_OPTION_BOOL_FUNCTION_ALL_CASE(func, key, defaultVal, falseVal, trueVal)  \
+  bool func() {                                                                           \
+    auto val = c10_npu::option::GetOption(#key);                                          \
+    if (val.has_value()) {                                                                \
+        if (val.value() == (trueVal)) {                                                   \
+            return true;                                                                  \
+        }                                                                                 \
+        if (val.value() == (falseVal)) {                                                  \
+            return false;                                                                 \
+        }                                                                                 \
+    }                                                                                     \
+    return (defaultVal) == (trueVal);                                                     \
   }
 
 } // namespace option

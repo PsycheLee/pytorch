@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -17,11 +17,12 @@
 #pragma once
 
 #include <torch/csrc/python_headers.h>
+#include "torch_npu/csrc/core/npu/NPUMacros.h"
 
 namespace torch_npu {
 namespace distributed {
 
-PyMethodDef* python_functions();
+TORCH_NPU_API PyMethodDef* python_functions();
 
 } // namespace distributed
 } // namespace torch_npu

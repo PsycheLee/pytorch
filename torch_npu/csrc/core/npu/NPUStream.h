@@ -18,6 +18,7 @@
 
 #include <cstdint>
 #include <mutex>
+#include "third_party/acl/inc/acl/acl.h"
 #include "torch_npu/csrc/core/npu/NPUQueue.h"
 #include <c10/core/DeviceGuard.h>
 #include <c10/core/Stream.h>
@@ -42,7 +43,7 @@ public:
 
   explicit NPUStream(Unchecked, c10::Stream stream) : stream_(stream) {}
 
-  ~NPUStream(){}
+  ~NPUStream() {}
 
   bool operator==(const NPUStream& other) const noexcept {
     return unwrap() == other.unwrap();
@@ -77,13 +78,23 @@ public:
     return stream_.id();
   }
 
+  bool query() const {
+    c10::DeviceGuard guard{stream_.device()};
+    acl::aclrtStreamStatus status = acl::ACL_STREAM_STATUS_RESERVED;
+    NPU_CHECK_ERROR(acl::AclrtStreamQuery(stream(), &status));
+    if (status == acl::ACL_STREAM_STATUS_COMPLETE) {
+      return true;
+    }
+    return false;
+  }
+
   void synchronize() const {
     c10::DeviceGuard guard{stream_.device()};
     NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream()));
   }
 
   /// Explicit conversion to rtStream_t.
-  aclrtStream stream(const bool need_empty = true) const;
+  C10_NPU_API aclrtStream stream() const;
 
   /// Explicit conversion to Stream.
   c10::Stream unwrap() const {
@@ -102,6 +113,8 @@ public:
 
   bool isDataPreprocessStream();
 
+  /// Explicit conversion to rtStream_t， with out empty taskQ.
+  aclrtStream stream(const bool need_empty) const;
 private:
   c10::Stream stream_;
 };
@@ -110,7 +123,7 @@ NPUStream getNPUStreamFromPool(c10::DeviceIndex device = -1);
 
 NPUStream getDefaultNPUStream(c10::DeviceIndex device_index = -1);
 
-NPUStream getCurrentNPUStream(c10::DeviceIndex device_index = -1);
+C10_NPU_API NPUStream getCurrentNPUStream(c10::DeviceIndex device_index = -1);
 
 NPUStream getCurrentSecondaryStream(c10::DeviceIndex device_index = -1);
 
@@ -118,7 +131,7 @@ aclrtStream getCurrentNPUStreamNoWait(c10::DeviceIndex device_index = -1);
 
 NPUStatus emptyAllNPUStream();
 
-bool npuSynchronizeDevice(bool check_error = true);
+C10_NPU_API bool npuSynchronizeDevice(bool check_error = true);
 
 void enCurrentNPUStream(
     void* cur_paras,

@@ -17,13 +17,14 @@ import os
 
 import numpy as np
 import torch
-import torch_npu
 import torch.distributed as dist
 import torch.multiprocessing as mp
+import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
 from torch_npu.testing.common_utils import skipIfUnsupportMultiNPU
+
 
 class HcclReduceTest(TestCase):
 
@@ -77,6 +78,23 @@ class HcclReduceTest(TestCase):
             for shape in shape_format:
                 if shape[0] == np.int8:
                     shape[1] = 0
+                exp_input, input1 = create_common_tensor(shape, -10, 10)
+                expected = 0
+                for _ in range(world_size):
+                    expected += exp_input
+                self._test_multiprocess(HcclReduceTest._test_reduce,
+                                        HcclReduceTest._init_dist_hccl, expected, input1, world_size)
+
+    @skipIfUnsupportMultiNPU(2)
+    def test_reduce_int64_dist(self):
+        ranks = [2, 4, 8]
+        dtype_list = [np.int64]
+        format_list = [0, 2]
+        shape_format = [
+            [i, j, [12, 56, 256]] for i in dtype_list for j in format_list
+        ]
+        for world_size in ranks:
+            for shape in shape_format:
                 exp_input, input1 = create_common_tensor(shape, -10, 10)
                 expected = 0
                 for _ in range(world_size):

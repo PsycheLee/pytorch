@@ -40,21 +40,22 @@ torch_npu/csrc/aten/
 
 import argparse
 import os
-from typing import List, Sequence
+from pathlib import Path
+from typing import List
 
 from codegen.api.autograd import (
     match_differentiability_info, NativeFunctionWithDifferentiabilityInfo,
-    DifferentiabilityInfo
-)
-from codegen.gen_backend_stubs import parse_native_and_custom_yaml
+    DifferentiabilityInfo)
 from codegen.model import NativeFunction
+from codegen.utils import gen_custom_yaml_path, enable_opplugin
 from .gen_autograd_functions import gen_autograd_functions_lib
 from .gen_variable_type import (
     gen_variable_type, gen_npu_variable_type,
-    NPU_AUTOGRAD_FUNCTION, gen_variable_type_head
+    gen_aclnn_variable_type, gen_variable_type_head
 )
 from .gen_inplace_or_view_type import gen_inplace_or_view_type
 from .gen_variable_factories import gen_variable_factories
+from .utils import parse_derivatives, filt_npu_autograd_functions
 from .load_derivatives import load_derivatives
 
 
@@ -64,35 +65,41 @@ def gen_autograd(
     autograd_dir: str,
     npu_native_functions_path: str
 ) -> None:
-    differentiability_infos = load_derivatives(
-        os.path.join(autograd_dir, 'derivatives.yaml'), native_functions_path, npu_native_functions_path)
-
-    aclnn_differentiability_infos = load_derivatives(
-        os.path.join(autograd_dir, 'aclnn_derivatives.yaml'), native_functions_path, npu_native_functions_path)
-
+    npu_native_functions_path = gen_custom_yaml_path(npu_native_functions_path)
+    differentiability_infos, native_funcs, funcs_with_diff_infos =\
+        parse_derivatives(native_functions_path, autograd_dir, npu_native_functions_path)
+    torch_funcs_with_diff_infos, npu_funcs_with_diff_infos, _ = \
+        filt_npu_autograd_functions(native_functions_path, funcs_with_diff_infos)
     template_path = os.path.join(autograd_dir, 'templates')
 
-    native_funcs = parse_native_and_custom_yaml(native_functions_path, npu_native_functions_path).native_functions
-    funcs = filte_out_native_autograd_function(native_funcs, differentiability_infos)
-    aclnn_funcs = filte_out_aclnn_function(native_funcs, aclnn_differentiability_infos)
+    # The purpose of the following code is to handle this situation:
+    # Is aclnn kernel, and only have backward function in aclnn kernel.
+    aclnn_derivatives_path = ('third_party/op-plugin/op_plugin/config/v1r11/aclnn_derivatives.yaml'
+                              if enable_opplugin()
+                              else "codegen/autograd/aclnn_derivatives.yaml")
+    aclnn_differentiability_infos = load_derivatives(
+        str(Path(autograd_dir).parents[1].joinpath(aclnn_derivatives_path)),
+        native_functions_path,
+        npu_native_functions_path)
 
-    funcs_with_diff_infos: List[NativeFunctionWithDifferentiabilityInfo] = []
-    aclnn_funcs_with_diff_infos: List[NativeFunctionWithDifferentiabilityInfo] = []
+    if aclnn_differentiability_infos:
+        aclnn_funcs: List[NativeFunction] = []
+        derivatives_name_list: List[str] = []
+        for info in aclnn_differentiability_infos:
+            derivatives_name_list.append(str(info.func.func.name))
+        for funcs in native_funcs:
+            func_name = str(funcs.func.name)
+            func_base_name = str(funcs.func.name.name.base)
+            if (func_name in derivatives_name_list) or (func_base_name in derivatives_name_list):
+                aclnn_funcs.append(funcs)
 
-    funcs_with_diff_infos = match_differentiability_info(funcs, differentiability_infos)
-    aclnn_funcs_with_diff_infos = match_differentiability_info(aclnn_funcs, aclnn_differentiability_infos)
-    differentiability_infos = differentiability_infos + aclnn_differentiability_infos
-    funcs_with_diff_infos.extend(aclnn_funcs_with_diff_infos)
+        aclnn_funcs_with_diff_infos: List[NativeFunctionWithDifferentiabilityInfo] = []
+        aclnn_funcs_with_diff_infos = match_differentiability_info(aclnn_funcs, aclnn_differentiability_infos)
+        # Merge diff infos to generate header in one file.
+        differentiability_infos = differentiability_infos + aclnn_differentiability_infos
+        funcs_with_diff_infos.extend(aclnn_funcs_with_diff_infos)
 
-    torch_funcs_with_diff_infos: List[NativeFunctionWithDifferentiabilityInfo] = []
-    npu_funcs_with_diff_infos: List[NativeFunctionWithDifferentiabilityInfo] = []
-    for func in funcs_with_diff_infos:
-        f = func.func
-        name = str(f.func.name)
-        if name in NPU_AUTOGRAD_FUNCTION:
-            npu_funcs_with_diff_infos.append(func)
-        else:
-            torch_funcs_with_diff_infos.append(func)
+        gen_aclnn_variable_type(out, aclnn_funcs_with_diff_infos, template_path)
 
     # Generate VariableType.h/cpp
     gen_variable_type(out, torch_funcs_with_diff_infos, template_path)
@@ -101,47 +108,13 @@ def gen_autograd(
 
     gen_variable_type_head(out, funcs_with_diff_infos, template_path)
 
-    gen_inplace_or_view_type(out, funcs_with_diff_infos, template_path)
+    gen_inplace_or_view_type(out, npu_funcs_with_diff_infos, template_path)
 
     # Generate Functions.h/cpp
     gen_autograd_functions_lib(out, differentiability_infos, template_path)
 
     # Generate variable_factories.h
     gen_variable_factories(out, native_functions_path, npu_native_functions_path, template_path)
-
-
-def filte_out_native_autograd_function(
-    native_funcs: List[NativeFunction],
-    differentiability_infos: Sequence[DifferentiabilityInfo],
-):
-    result: List[NativeFunction] = []
-    derivatives_name_list: List[str] = []
-
-    for info in differentiability_infos:
-        derivatives_name_list.append(str(info.func.func.name))
-    for funcs in native_funcs:
-        func_name = str(funcs.func.name)
-        func_base_name = str(funcs.func.name.name.base)
-        if (func_name in derivatives_name_list) or (func_base_name in derivatives_name_list):
-                result.append(funcs)
-    return result
-
-def filte_out_aclnn_function(
-    native_funcs: List[NativeFunction],
-    aclnn_differentiability_infos: Sequence[DifferentiabilityInfo],
-):
-    result: List[NativeFunction] = []
-    derivatives_name_list: List[str] = []
-
-    for info in aclnn_differentiability_infos:
-        derivatives_name_list.append(str(info.func.func.name))
-    for funcs in native_funcs:
-        func_name = str(funcs.func.name)
-        func_base_name = str(funcs.func.name.name.base)
-        if (func_name in derivatives_name_list) or (func_base_name in derivatives_name_list):
-            if funcs.op_api is True:
-                result.append(funcs)
-    return result
 
 
 def main() -> None:

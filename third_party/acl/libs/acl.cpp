@@ -26,6 +26,7 @@ aclError aclrtGetDevice(int32_t *deviceId){return 0;}
 aclError aclrtResetDevice(int32_t deviceId){return 0;}
 aclError aclrtSetDevice(int32_t deviceId){return 0;}
 aclError aclrtGetDeviceCount(uint32_t *count){return 0;}
+aclError aclrtDeviceCanAccessPeer(int32_t *canAccessPeer, int32_t deviceId, int32_t peerDeviceId){return 0;}
 aclError aclrtSynchronizeDevice(void){return 0;}
 aclError aclmdlSetDump(const char *configPath){return 0;}
 aclError aclmdlInitDump(){return 0;}
@@ -53,6 +54,7 @@ aclError aclrtEventElapsedTime(float *ms, aclrtEvent start, aclrtEvent end){retu
 
 // memory相关操作
 aclError aclrtMalloc(void **devPtr, size_t size, aclrtMemMallocPolicy policy){return 0;}
+aclError aclrtMallocAlign32(void **devPtr, size_t size, aclrtMemMallocPolicy policy){return 0;}
 aclError aclrtMemcpy(void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind){return 0;}
 aclError aclrtMemcpyAsync(void *dst, size_t destMax, const void *src,
                           size_t count, aclrtMemcpyKind kind, aclrtStream stream){return 0;}
@@ -90,4 +92,7 @@ const char *aclGetTensorDescName(aclTensorDesc *desc) {return NULL;}
 
 aclError aclSetTensorPlaceMent(aclTensorDesc *desc, aclMemType type) {return 0;};
 aclError aclrtSetDeviceSatMode(aclrtFloatOverflowMode mode) {return 0;};
+aclError aclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *utilizationInfo) {return 0;};
+aclError aclrtStreamQuery(aclrtStream stream, aclrtStreamStatus *status) {return 0;};
+aclError aclrtQueryDeviceStatus(int32_t deviceId, aclrtDeviceStatus *deviceStatus){return 0;};
 }

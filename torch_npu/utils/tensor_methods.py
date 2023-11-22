@@ -30,6 +30,7 @@ def wrap_tensor_warning_func(func):
                   f"will be removed in future version. Use torch_npu.{func.__name__} instead.")
             wrapper.warned = True
         return func(*args, **kwargs)
+
     wrapper.warned = False
     return wrapper
 
@@ -103,6 +104,7 @@ class NpuStorage(object):
 
 storage_impl = torch.Tensor.storage
 
+
 def _storage(self):
     if torch_npu._C.is_npu(self):
         return NpuStorage(torch_npu.get_storage_size(self))
@@ -148,7 +150,7 @@ def _new_ones(self, *args, **kwargs):
 
 @torch_device_guard
 def _new_tensor(self, *args, **kwargs):
-    return torch_npu._C.new_tensor(self, *args, **kwargs)
+    return torch_npu._C.new_tensor(*args, **kwargs, tensor=self)
 
 
 @torch_device_guard

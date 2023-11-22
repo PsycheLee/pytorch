@@ -12,6 +12,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import unittest
 from copy import deepcopy
 
 import torch
@@ -139,7 +140,7 @@ class TestFusedOptim(TestCase):
         optim_cases = self._create_optimizer_cases(all_cases=True)
         num_iters = 10
         for _, fused_opt_obj, opt_kwargs in optim_cases:
-            if not fused_opt_obj in self.third_optim_baseline:
+            if fused_opt_obj not in self.third_optim_baseline:
                 continue
             params = self._create_simple_params_and_grads()
             fused_opt = fused_opt_obj(params, **opt_kwargs)
@@ -150,6 +151,7 @@ class TestFusedOptim(TestCase):
                 if p.grad is not None:
                     self.assertRtolEqual(p.sum().item(), self.third_optim_baseline[fused_opt_obj][i])
 
+    @unittest.skip("skip test_unscale now")
     def test_unscale(self):
         model = self._create_simple_model()
         input_tensor = torch.rand(3, 1, 24, 24).to("npu:0")

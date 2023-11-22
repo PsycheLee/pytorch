@@ -44,8 +44,7 @@ struct InferUnsqueezeGeometryResult {
   at::DimVector sizes;
   at::DimVector strides;
   InferUnsqueezeGeometryResult(c10::IntArrayRef tensor_sizes, c10::IntArrayRef tensor_strides)
-      : sizes(tensor_sizes.begin(), tensor_sizes.end())
-      , strides(tensor_strides.begin(), tensor_strides.end()) {}
+    : sizes(tensor_sizes.begin(), tensor_sizes.end()), strides(tensor_strides.begin(), tensor_strides.end()) {}
 };
 }
 
@@ -62,8 +61,8 @@ std::tuple<at::DimVector, at::DimVector> inferSqueezeGeometry(const at::Tensor &
   at::DimVector sizes;
   at::DimVector strides;
 
-  for(const auto d : c10::irange(tensor.dim())) {
-    if(tensor.sizes()[d] != 1) {
+  for (const auto d : c10::irange(tensor.dim())) {
+    if (tensor.sizes()[d] != 1) {
       sizes.push_back(tensor.sizes()[d]);
       strides.push_back(tensor.strides()[d]);
     }
@@ -76,8 +75,8 @@ std::tuple<at::DimVector, at::DimVector> inferSqueezeGeometry(const at::Tensor& 
   at::DimVector sizes;
   at::DimVector strides;
 
-  for(const auto d : c10::irange(tensor.dim())) {
-    if(d != dim || tensor.sizes()[dim] != 1) {
+  for (const auto d : c10::irange(tensor.dim())) {
+    if (d != dim || tensor.sizes()[dim] != 1) {
       sizes.push_back(tensor.sizes()[d]);
       strides.push_back(tensor.strides()[d]);
     }
@@ -94,22 +93,20 @@ at::Tensor alias_with_sizes_and_strides_npu(
     const c10::IntArrayRef strides) {
   at::Tensor self_;
   if (self.is_quantized()) {
-    auto impl = c10::make_intrusive<at::QTensorImpl>(
+    self_ = at::detail::make_tensor<at::QTensorImpl>(
+        c10::TensorImpl::VIEW,
         c10::Storage(self.storage()),
         self.key_set(),
         self.dtype(),
         get_qtensorimpl(self)->quantizer());
-    impl->set_storage_offset(self.storage_offset());
-    impl->set_sizes_and_strides(sizes, strides);
-    self_ = at::Tensor(std::move(impl));
+    setStrided(self_, sizes, strides, self.storage_offset());
   } else {
-    auto impl = c10::make_intrusive<at::TensorImpl>(
+    self_ = at::detail::make_tensor<at::TensorImpl>(
+        c10::TensorImpl::VIEW,
         c10::Storage(self.storage()),
         self.key_set(),
         self.dtype());
-    impl->set_storage_offset(self.storage_offset());
-    impl->set_sizes_and_strides(sizes, strides);
-    self_ = at::Tensor(std::move(impl));
+    setStrided(self_, sizes, strides, self.storage_offset());
   }
   at::namedinference::propagate_names(self_, self);
   return self_;
@@ -140,6 +137,7 @@ at::Tensor NPUNativeFunctions::as_strided(
   }
   auto storage_offset = storage_offset_.value_or(dst.storage_offset());
   auto result = at::detail::make_tensor<at::TensorImpl>(
+      c10::TensorImpl::VIEW,
       c10::Storage(dst.storage()),
       dst.key_set(),
       dst.dtype());

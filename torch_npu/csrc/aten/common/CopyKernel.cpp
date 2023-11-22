@@ -17,18 +17,19 @@
 #include <ATen/ATen.h>
 #include <c10/util/Exception.h>
 
-#include "torch_npu/csrc/core/npu/NPUGuard.h"
-#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
-#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
-#include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
-#include "torch_npu/csrc/framework/FormatHelper.h"
-#include "torch_npu/csrc/framework/StorageDescHelper.h"
-#include "torch_npu/csrc/framework/graph/util/GraphModeGuard.h"
+#include "op_plugin/OpInterface.h"
+#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/common/FormatCastHelper.h"
 #include "torch_npu/csrc/aten/common/InnerNpuNativeFunction.h"
-#include "torch_npu/csrc/core/npu/THNPUCachingHostAllocator.h"
-#include "torch_npu/csrc/aten/NPUNativeFunctions.h"
+#include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NPURunMode.h"
+#include "torch_npu/csrc/core/npu/THNPUCachingHostAllocator.h"
+#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/framework/FormatHelper.h"
+#include "torch_npu/csrc/framework/StorageDescHelper.h"
+#include "torch_npu/csrc/framework/contiguous/ContiguousOpt.h"
+#include "torch_npu/csrc/framework/graph/util/GraphModeGuard.h"
+#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 
 namespace at_npu {
 namespace native {
@@ -63,8 +64,9 @@ void copy_d2d_last_method(
     const at::Tensor& src,
     bool same_type,
     bool non_blocking) {
-  // general copy method but Low performance
-  copy_kernel_npu(self, src, non_blocking);
+    // general copy method but Low performance
+    RECORD_FUNCTION("contiguous_d_ViewCopy", std::vector<c10::IValue>({src}));
+    op_plugin::npu_view_copy(self, src, non_blocking);
 }
 
 // the dst and src are same format now
@@ -94,7 +96,7 @@ void copy_d2d_dtype_format(at::Tensor& self, const at::Tensor& src, bool non_blo
 
 void copy_d2d(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
   if (self.dtype() != src.dtype()) {
-    NPUNativeFunctions::npu_dtype_cast_(self, src); // npu_dtype_cast_ will call copy function.
+    op_plugin::npu_dtype_cast_(self, src); // npu_dtype_cast_ will call copy function.
     return;
   }
   copy_d2d_dtype(self, src, non_blocking);
@@ -127,8 +129,13 @@ void copy_between_host_and_device(
         kind);
     NPU_CHECK_ERROR(ret);
     if (error != ACL_ERROR_NONE) {
-      C10_NPU_SHOW_ERR_MSG();
-      AT_ERROR("ACL stream synchronize failed, error code:", error);
+      if (c10_npu::option::OptionsManager::IsResumeModeEnable()) {
+        TORCH_NPU_WARN("ACL stream synchronize failed, error code:", error,
+                       ". But in checkpoint-resume mode will not throw exceptions.");
+      }
+      else {
+        AT_ERROR("ACL stream synchronize failed, error code:", error);
+      }
     }
   }
 }
@@ -291,14 +298,15 @@ void copy_d2d_dtype_baseformat(
       // Optimized trans-contiguous method
       return;
     } else {
-      // General trans-contiguous method
-      NPUNativeFunctions::npu_stride_copy_out(src, src.sizes(), src.strides(), src.storage_offset(), self);
-      return;
+        // General trans-contiguous method
+        RECORD_FUNCTION("contiguous_d_AsStrided", std::vector<c10::IValue>({src}));
+        op_plugin::npu_stride_copy_out(src, src.sizes(), src.strides(), src.storage_offset(), self);
+        return;
     }
   } else {
     if (c10_npu::NpuRunMode::IsGraphMode()) {
       // In graph mode, in order to identify and call the corresponding npu operators,
-      // opt is necessary for contiguous tensor, such as reshape/slice/select. 
+      // opt is necessary for contiguous tensor, such as reshape/slice/select.
       OptimizationCases contiguous_opt_cases = {"reshape", "slice", "select"};
       if (TransContiguous::ContiguousOptimizeWithBaseFormat(self, src, contiguous_opt_cases)) {
         return;
@@ -323,10 +331,7 @@ bool try_to_optimize_copy_with_any_format(at::Tensor& self, const at::Tensor& sr
   return TransContiguous::ContiguousOptimizeWithAnyFormat(self, src);
 }
 
-at::Tensor& NPUNativeFunctions::copy_(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
-  if (self.numel() == 0) {
-    return self;
-  }
+at::Tensor& copy_real_number_nocheck(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
   // save tensor dim name
   c10::optional<at::DimnameList> names = src.opt_names();
   if (names.has_value()) {
@@ -346,6 +351,32 @@ at::Tensor& NPUNativeFunctions::copy_(at::Tensor& self, const at::Tensor& src, b
     }
   }
   return self;
+}
+
+at::Tensor& NPUNativeFunctions::copy_(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
+  if (self.numel() == 0) {
+    return self;
+  }
+
+  bool src_is_complex = src.is_complex();
+  at::Tensor src_real = src;
+  if (!self.is_complex()) {
+    if (src_is_complex) {
+      src_real = complex_compute_split(src)[0].squeeze(-1);
+    }
+    return copy_real_number_nocheck(self, src_real, non_blocking);
+  } else {
+    self = at::native::view_as_real(self);
+    if (src_is_complex) {
+      src_real = at::native::view_as_real(src);
+    } else {
+      at::Tensor zeros_real = at::zeros(src_real.sizes(), src_real.options());
+      src_real = at::stack({src_real, zeros_real}, -1);
+    }
+    copy_real_number_nocheck(self, src_real, non_blocking);
+    self = at::native::view_as_complex(self);
+    return self;
+  }
 }
 
 } // namespace native

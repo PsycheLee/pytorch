@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -27,17 +27,20 @@
 #include <torch/csrc/autograd/utils/wrap_outputs.h>
 #include <torch/csrc/autograd/utils/python_arg_parsing.h>
 #include <torch/csrc/utils/pycfunction_helpers.h>
+#include "torch_npu/csrc/profiler/init.h"
 #include "torch_npu/csrc/profiler/profiler.h"
 #include "torch_npu/csrc/profiler/npu_profiler.h"
+#include "torch_npu/csrc/toolkit/profiler/common/utils.h"
+#include "torch_npu/csrc/framework/interface/LibAscendHal.h"
 
 namespace torch_npu {
-namespace profiler{
+namespace profiler {
 
 PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused) {
-
   auto torch_npu_C_module = THPObjectPtr(PyImport_ImportModule("torch_npu._C"));
-  if (!torch_npu_C_module)
-    return nullptr;
+  if (!torch_npu_C_module) {
+      return nullptr;
+  }
   auto torch_npu_C_m = py::handle(torch_npu_C_module).cast<py::module>();
   auto m = torch_npu_C_m.def_submodule("_profiler", "_profiler bindings");
 
@@ -58,23 +61,25 @@ PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused) {
 
   py::class_<ExperimentalConfig>(m, "_ExperimentalConfig")
       .def(
-          py::init<std::string, std::string, bool>(),
+          py::init<std::string, std::string, bool, bool>(),
           py::arg("trace_level") = "Level0",
           py::arg("metrics") = "ACL_AICORE_NONE",
-          py::arg("l2_cache") = false
+          py::arg("l2_cache") = false,
+          py::arg("record_op_args") = false
       )
       .def(py::pickle(
           [](const ExperimentalConfig& p) {
-              return py::make_tuple(p.trace_level, p.metrics, p.l2_cache);
+              return py::make_tuple(p.trace_level, p.metrics, p.l2_cache, p.record_op_args);
           },
           [](py::tuple t) {
-              if (t.size() < 3) {
+              if (t.size() < 4) {
                   throw std::runtime_error("Expected atleast 3 values in state");
               }
               return ExperimentalConfig(
                   t[0].cast<std::string>(),
                   t[1].cast<std::string>(),
-                  t[2].cast<bool>()
+                  t[2].cast<bool>(),
+                  t[3].cast<bool>()
               );
           }
       ));
@@ -136,7 +141,7 @@ PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused) {
     at::clearCallbacks();
   });
 
-  m.def("_supported_npu_activities", [](){
+  m.def("_supported_npu_activities", []() {
     std::set<NpuActivityType> activities {
       NpuActivityType::CPU,
       NpuActivityType::NPU
@@ -145,20 +150,24 @@ PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused) {
   });
   m.def("_init_profiler", initNpuProfiler);
   m.def("_start_profiler",
-    &startNpuProfiler,
-    py::arg("config"),
-    py::arg("activities"),
-    py::arg("scopes") = std::unordered_set<at::RecordScope>());
+        &startNpuProfiler,
+        py::arg("config"),
+        py::arg("activities"),
+        py::arg("scopes") = std::unordered_set<at::RecordScope>());
   m.def("_stop_profiler", stopNpuProfiler);
   m.def("_finalize_profiler", finalizeNpuProfiler);
+  m.def("_get_freq", at_npu::native::getFreq);
+  m.def("_get_syscnt_enable", at_npu::native::isSyscntEnable);
+  m.def("_get_syscnt", torch_npu::toolkit::profiler::Utils::getClockSyscnt);
+  m.def("_get_monotonic", torch_npu::toolkit::profiler::Utils::GetClockMonotonicRawNs);
 
   Py_RETURN_TRUE;
 }
 
 // autograd methods on torch._C
 static PyMethodDef TorchProfilerMethods[] = { // NOLINT
-  {"_profiler_init", profiler_initExtension, METH_NOARGS, nullptr},
-  {nullptr, nullptr, 0, nullptr}
+    {"_profiler_init", profiler_initExtension, METH_NOARGS, nullptr},
+    {nullptr, nullptr, 0, nullptr}
 };
 
 
