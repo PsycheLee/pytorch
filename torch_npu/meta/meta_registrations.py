@@ -38,8 +38,8 @@ def npu_fusion_attention_backward(query, key, value, dy, head_num, input_layout,
                                   numels=0, prefix=None, sparse_mode=0, gen_mask_parallel=True, sync=False):
     return torch.empty_like(query)
 
-@impl(m, "npu_moe_compute_expert_tokens")
-def npu_moe_compute_expert_tokens_meta(sorted_experts, num_experts):
+@impl(m, "moe_compute_expert_tokens")
+def moe_compute_expert_tokens_meta(sorted_experts, num_experts):
     return torch.empty_like(self)
 
 @impl(m, "npu_rotary_mul")
