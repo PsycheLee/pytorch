@@ -105,10 +105,10 @@ def npu_dropout_backward_meta(grad_output, mask, p):
 
 
 @impl(m, "npu_scatter_list_")
-def scatter_list__meta(self, indices, updates, mask, axis):
-    return torch.empty_like(self)
+def scatter_list__meta(self, indices, updates, mask, reduce='update', axis=-2):
+    return self
 
 
 @impl(m, "npu_scatter_list")
-def scatter_list_meta(self, indices, updates, mask, axis):
-    return torch.empty_like(self)
+def scatter_list_meta(self, indices, updates, mask, reduce='update', axis=-2):
+    return self
