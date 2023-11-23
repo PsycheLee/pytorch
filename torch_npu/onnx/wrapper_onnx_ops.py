@@ -56,17 +56,6 @@ class NPUIouOP(torch.autograd.Function):
         return g.op("npu::NPUIou", bboxes, gtboxes, mode_i=mode)
 
 
-class NPUMoeComputeExpertTokensOP(torch.autograd.Function):
-
-    @staticmethod
-    def forward(ctx, *args, **kwargs):
-        return torch_npu._C._VariableFunctionsClass.npu_moe_compute_expert_tokens(*args, **kwargs)
-
-    @staticmethod
-    def symbolic(g, sorted_experts: torch.Tensor, num_experts: int):
-        return g.op("npu::NPUMoeComputeExpertTokens", sorted_experts, num_experts)
-
-
 class NPUBatchNmsOP(torch.autograd.Function):
 
     @staticmethod
@@ -653,10 +642,6 @@ def wrapper_npu_iou(bboxes, gtboxes, mode=0):
     return NPUIouOP.apply(bboxes, gtboxes, mode)
 
 
-def wrapper_npu_moe_compute_expert_tokens(sorted_experts, num_experts):
-    return NPUMoeComputeExpertTokensOP.apply(sorted_experts, num_experts)
-
-
 def wrapper_npu_batch_nms(self, scores, score_threshold, iou_threshold,
                           max_size_per_class, max_total_size,
                           change_coordinate_frame=False, transpose_box=False):
@@ -874,7 +859,6 @@ def add_onnx_ops():
     torch_npu.npu_slice = wrapper_npu_slice
     torch_npu.npu_roi_align = wrapper_npu_roi_align
     torch_npu.npu_iou = wrapper_npu_iou
-    torch_npu.npu_moe_compute_expert_tokens = wrapper_npu_moe_compute_expert_tokens
     torch_npu.npu_batch_nms = wrapper_npu_batch_nms
     torch_npu.fast_gelu = wrapper_npu_fast_gelu
     torch_npu.npu_fast_gelu = wrapper_npu_fast_gelu
