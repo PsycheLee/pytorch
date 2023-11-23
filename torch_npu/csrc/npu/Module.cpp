@@ -74,8 +74,29 @@ void BindGetDeviceProperties(PyObject* module) {
   }, py::return_value_policy::reference);
 }
 
+std::string GetTorchNpuFile() {
+  auto torch = THPObjectPtr(PyImport_ImportModule("torch"));
+  if (!torch) {
+    throw python_error();
+  }
+
+  PyObject* file_attr = PyObject_GetAttrString(torch, "__file__");
+  if (file_attr) {
+    const char* file_path = PyUnicode_AsUTF8(file_attr);
+    std::string file_path_str = std::string(file_path);
+    std::string key_word = "torch";
+    size_t pos = file_path_str.find(key_word);
+    if(pos != std::string::npos) {
+      return file_path_str.substr(0, pos);
+    }
+  }
+  TORCH_NPU_WARN("Failed to get __file__ attribute.");
+  return "";
+}
+
 static PyObject* THNPModule_initExtension(PyObject* self, PyObject* noargs) {
   HANDLE_TH_ERRORS
+  c10_npu::NpuSysCtrl::GetInstance().SetTorchNpuPath(GetTorchNpuFile());
   {
     pybind11::gil_scoped_release no_gil;
     c10_npu::NpuSysCtrl::SysStatus status =

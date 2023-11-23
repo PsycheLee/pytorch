@@ -95,8 +95,13 @@ void SetHF32DefaultValue() {
 }
 
 std::string GetAclConfigJsonPath() {
-    const char *acl_json = c10_npu::option::OptionsManager::GetAclConfigJsonPath();
-    return torch_npu::toolkit::profiler::Utils::RealPath(acl_json);
+    std::string json_path = c10_npu::NpuSysCtrl::GetInstance().GetTorchNpuPath();
+    json_path = json_path.append("torch_npu/acl.json");
+    std::string json_path_str = torch_npu::toolkit::profiler::Utils::RealPath(json_path);
+    if(json_path_str == "") {
+        TORCH_NPU_WARN("this path:%d is not exist!", json_path);
+    }
+    return json_path_str;
 }
 } // namespace
 
@@ -247,6 +252,15 @@ aclError SetCurrentDevice() {
     return ACL_SUCCESS;
   }
   TORCH_CHECK(false, "npu device has not been inited.");
+}
+
+const std::string& NpuSysCtrl::GetTorchNpuPath() {
+    return torch_npu_path_;
+}
+
+void NpuSysCtrl::SetTorchNpuPath(const std::string &path) {
+    torch_npu_path_ = path;
+    ASCEND_LOGD("set torch npu path:%d.", path);
 }
 
 } // namespace c10_npu

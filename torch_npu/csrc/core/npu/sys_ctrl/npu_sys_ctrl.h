@@ -73,8 +73,12 @@ public:
 
     // Register fn to be called during stage of exit and
     // the callability of fn is guaranteed by the caller.
-     void RegisterReleaseFn(ReleaseFn release_fn,
-         ReleasePriority priority = ReleasePriority::PriorityMiddle);
+    void RegisterReleaseFn(ReleaseFn release_fn,
+                           ReleasePriority priority = ReleasePriority::PriorityMiddle);
+
+    // set and get  torch npu path
+    const std::string& GetTorchNpuPath();
+    void SetTorchNpuPath(const std::string &path);
 private:
     NpuSysCtrl();
 
@@ -83,6 +87,7 @@ private:
     int device_id_;
     aclrtContext ctx_{nullptr};
     std::map<ReleasePriority, std::vector<ReleaseFn>> release_fn_;
+    std::string torch_npu_path_;
 };
 
 aclError SetCurrentDevice();
