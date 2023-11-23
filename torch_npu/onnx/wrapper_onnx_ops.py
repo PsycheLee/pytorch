@@ -616,12 +616,14 @@ class NPUIncreFlashAttentionOP(torch.autograd.Function):
     @staticmethod
     def symbolic(g, query: torch.Tensor, key: torch.Tensor, value: torch.Tensor,
                  padding_mask: Optional[Tensor], atten_mask: Optional[Tensor],
-                 actual_seq_lengths: Optional[Tensor],
-                 num_heads: int = 1, scale_value: float = 1.0,
-                 input_layout: str = "BSH", num_key_value_heads: int = 0):
+                 actual_seq_lengths: Optional[Tensor], antiquant_scale: Optional[Tensor],
+                 antiquant_offset: Optional[Tensor], block_table: Optional[Tensor],
+                 num_heads: int = 1, scale_value: float = 1.0, input_layout: str = "BSH", 
+                 num_key_value_heads: int = 0, block_size: int = 0, inner_precise: int = 1):
         return g.op("npu::NPUIncreFlashAttention", self, query, key, value,
-                    padding_mask, atten_mask, actual_seq_lengths,
-                    num_heads, scale_value, input_layout, num_key_value_heads)
+                    padding_mask, atten_mask, actual_seq_lengths, antiquant_scale, antiquant_offset,
+                    block_table, num_heads, scale_value, input_layout, num_key_value_heads,
+                    block_size, inner_precise)
 
 
 def wrapper_npu_one_hot(self, num_classes=-1, depth=1, on_value=1, off_value=0):
@@ -848,10 +850,12 @@ def wrapper_npu_prompt_flash_attention(self, query, key, value, padding_mask, at
                                            num_heads, scale_value, pre_tokens, next_tokens, input_layout, num_key_value_heads)
 
 
-def wrapper_npu_incre_flash_attention(self, query, key, value, padding_mask, atten_mask, actual_seq_lengths,
-                                      num_heads, scale_value, input_layout, num_key_value_heads):
-    return NPUIncreFlashAttentionOP.apply(self, query, key, value, padding_mask, atten_mask, actual_seq_lengths,
-                                          num_heads, scale_value, input_layout, num_key_value_heads)
+def wrapper_npu_incre_flash_attention(self, query, key, value, padding_mask, atten_mask, actual_seq_lengths, antiquant_scale,
+                                      antiquant_offset, block_table, num_heads, scale_value, input_layout, num_key_value_heads, 
+                                      block_size, inner_precise):
+    return NPUIncreFlashAttentionOP.apply(self, query, key, value, padding_mask, atten_mask, actual_seq_lengths, antiquant_scale,
+                                          antiquant_offset, block_table, num_heads, scale_value, input_layout, num_key_value_heads,
+                                          block_size, inner_precise)
 
 
 def add_onnx_ops():
