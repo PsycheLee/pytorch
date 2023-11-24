@@ -103,6 +103,7 @@ void DataDumper::Dump(std::map<std::string, std::vector<uint8_t>> &dataMap) {
   }
 }
 
+
 void DataDumper::DataClassifyGather(std::map<std::string, std::vector<uint8_t>> &dataMap) {
   uint64_t batchSize = 0;
   while (batchSize < kBatchMaxLen) {
