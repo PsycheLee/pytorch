@@ -218,16 +218,16 @@ class TestIndex(TestCase):
         format_shape = [
             [[np.float32, 0, 1], [np.int64, 0, 29126]],
             [[np.float32, 0, (1, 4)], [np.int64, 0, 29126]],
-            [[np.float32, 0, (1, 29126, 10)], [np.bool, 0, (1, 29126, 10)]],
-            [[np.float32, 0, (8400, 16)], [np.bool, 0, (8400, 16)]],
-            [[np.float32, 0, (8400, 16)], [np.bool, 0, 8400]],
-            [[np.bool, 0, (8400, 16)], [np.int64, 0, 1237]],
-            [[np.bool, 0, (8400, 18)], [np.int64, 0, 2999]],
+            [[np.float32, 0, (1, 29126, 10)], [np.bool_, 0, (1, 29126, 10)]],
+            [[np.float32, 0, (8400, 16)], [np.bool_, 0, (8400, 16)]],
+            [[np.float32, 0, (8400, 16)], [np.bool_, 0, 8400]],
+            [[np.bool_, 0, (8400, 16)], [np.int64, 0, 1237]],
+            [[np.bool_, 0, (8400, 18)], [np.int64, 0, 2999]],
         ]
 
         for item in format_shape:
             cpu_input, npu_input = create_common_tensor(item[0], -100, 100)
-            if item[1][0] == np.bool:
+            if item[1][0] == np.bool_:
                 cpu_index, npu_index = self.generate_index_data_bool(item[1][2])
             else:
                 cpu_index, npu_index = create_common_tensor(item[1], 0, cpu_input.dim() - 1)

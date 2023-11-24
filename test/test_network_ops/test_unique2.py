@@ -36,7 +36,7 @@ class TestUnique2(TestCase):
             [[np.long, (3, 3)], False, True, True],
             [[np.long, (2, 3)], False, False, False],
             [[np.float32, (2, 3)], True, False, False],
-            [[np.bool, (2, 3)], True, True, True],
+            [[np.bool_, (2, 3)], True, True, True],
             [[np.float16, (2, 3)], True, True, True],
             [[np.float16, (208, 3136, 19, 5)], False, False, True]
         ]
