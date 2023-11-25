@@ -623,6 +623,17 @@ class NPUIncreFlashAttentionOP(torch.autograd.Function):
                     padding_mask, atten_mask, actual_seq_lengths,
                     num_heads, scale_value, input_layout, num_key_value_heads)
 
+class NPUMoeFinalizeRoutingOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.moe_finalize_routing(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, expanded_permuted_rows: Tensor, skip1: Tensor, skip2_optional: Tensor, bias: Tensor,
+                 scales: Tensor, expanded_src_to_dst_row: Tensor, expert_for_source_row: Tensor):
+        return g.op("npu::NPUMoeFinalizeRouting", expanded_permuted_rows, skip1, skip2_optional, bias,
+                 scales, expanded_src_to_dst_row, expert_for_source_row)
 
 def wrapper_npu_one_hot(self, num_classes=-1, depth=1, on_value=1, off_value=0):
     return NPUOneHotOP.apply(self, num_classes, depth, on_value, off_value)
@@ -853,6 +864,10 @@ def wrapper_npu_incre_flash_attention(self, query, key, value, padding_mask, att
     return NPUIncreFlashAttentionOP.apply(self, query, key, value, padding_mask, atten_mask, actual_seq_lengths,
                                           num_heads, scale_value, input_layout, num_key_value_heads)
 
+def wrapper_npu_moe_finalize_routing(expanded_permuted_rows, skip1, skip2_optional, bias,
+                                      scales, expanded_src_to_dst_row, expert_for_source_row):
+    return NPUMoeFinalizeRoutingOP.apply(expanded_permuted_rows, skip1, skip2_optional, bias,
+                                          scales, expanded_src_to_dst_row, expert_for_source_row)
 
 def add_onnx_ops():
     torch_npu.npu_one_hot = wrapper_npu_one_hot
@@ -901,3 +916,4 @@ def add_onnx_ops():
     torch_npu.npu_rotary_mul = wrapper_npu_rotary_mul
     torch_npu.npu_prompt_flash_attention = wrapper_npu_prompt_flash_attention
     torch_npu.npu_incre_flash_attention = wrapper_npu_incre_flash_attention
+    torch_npu.moe_finalize_routing = wrapper_moe_finalize_routing

@@ -102,3 +102,8 @@ def _npu_dropout_meta(self, p):
 @impl(m, "npu_dropout_backward")
 def npu_dropout_backward_meta(grad_output, mask, p):
     return torch.empty_like(grad_output, dtype=grad_output.dtype)
+
+@impl(m, "moe_finalize_routing")
+def moe_finalize_routing_meta(expanded_permuted_rows, skip1, skip2_optional, bias, scales, expanded_src_to_dst_row,
+                              expert_for_source_row):
+    return torch.empty_like(expanded_permuted_rows, dtype=expanded_permuted_rows.dtype)
