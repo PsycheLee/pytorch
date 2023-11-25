@@ -493,6 +493,18 @@ class NPUScatterOP(torch.autograd.Function):
         return g.op("npu::NPUScatter", self, indices, updates, dim_i=dim)
 
 
+class NPUScatterListOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_scatter_list(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, var: List[Tensor], indice: Tensor, updates: Tensor, 
+                 mask: Optional[Tensor], reduce: str = 'update', axis: int = -2):
+        return g.op("npu::NPUScatterList", var, indice, updates, mask, reduce=reduce, axis=axis)
+    
+
 class NPULstmOP(torch.autograd.Function):
 
     @staticmethod
@@ -816,6 +828,10 @@ def wrapper_npu_scatter(self, indices, updates, dim):
     return NPUScatterOP.apply(self, indices, updates, dim)
 
 
+def wrapper_npu_scatter_list(self, var, indice, updates, mask, reduce, axis):
+    return NPUScatterListOP.apply(self, var, indice, updates, mask, reduce, axis)
+
+
 def wrapper_npu_stride_add(self, other, offset1, offset2, c1_len):
     return NPUStrideAddOP.apply(self, other, offset1, offset2, c1_len)
 
@@ -901,3 +917,4 @@ def add_onnx_ops():
     torch_npu.npu_rotary_mul = wrapper_npu_rotary_mul
     torch_npu.npu_prompt_flash_attention = wrapper_npu_prompt_flash_attention
     torch_npu.npu_incre_flash_attention = wrapper_npu_incre_flash_attention
+    torch_npu.npu_scatter_list = wrapper_npu_scatter_list
