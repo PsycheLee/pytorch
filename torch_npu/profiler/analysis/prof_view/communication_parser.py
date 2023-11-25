@@ -98,9 +98,12 @@ class CommunicationParser(BaseViewParser):
                     step_info.get("comm_ops", {})[communication_op] = communication_op_info
                     break
 
-    def split_communication_p2p_ops(self, op_data: dict):
+    def split_communication_p2p_ops(self, op_data: dict, group_dict: dict):
         comm_op_dict = {self.P2P: {}, self.COLLECTIVE: {}}
         for communication_op, communication_info in op_data.items():
+            if '@' in communication_op:
+                hash_name = communication_op.split('@')[-1]
+                group_dict[hash_name][communication_op] = communication_info
             if communication_op.startswith(self.HCOM_SEND) or communication_op.startswith(self.HCOM_RECEIVE):
                 comm_op_dict[self.P2P][communication_op] = communication_info
             elif communication_op.startswith(self.TOTAL):
@@ -142,16 +145,24 @@ class CommunicationParser(BaseViewParser):
         return matrix_data_by_step
 
     def get_communication_ops_dict(self, op_data: dict) -> dict:
-        comm_op_dict = self.split_communication_p2p_ops(op_data)
+        comm_group_dict = defaultdict(lambda: dict())
+        comm_op_dict = self.split_communication_p2p_ops(op_data, comm_group_dict)
         self.compute_total_info(comm_op_dict[self.P2P])
         self.compute_total_info(comm_op_dict[self.COLLECTIVE])
-        return comm_op_dict
+        res = {}
+        for key, value in comm_group_dict.items():
+            res[key] = self.compute_total_info(value)
+        return res
 
     def get_matrix_ops_dict(self, op_data: dict) -> dict:
-        comm_op_dict = self.split_communication_p2p_ops(op_data)
+        matrix_group_dict = defaultdict(lambda: dict())
+        comm_op_dict = self.split_communication_p2p_ops(op_data, matrix_group_dict)
         self.compute_total_link_info(comm_op_dict[self.P2P])
         self.compute_total_link_info(comm_op_dict[self.COLLECTIVE])
-        return comm_op_dict
+        res = {}
+        for key, value in matrix_group_dict.items():
+            res[key] = self.compute_total_info(value)
+        return res
 
     def is_step_list_empty(self):
         for step_info in self.step_list:
@@ -172,10 +183,16 @@ class CommunicationParser(BaseViewParser):
                     self.combine_bandwidth_info(com_info_dict, total_bandwidth_info_dict)
         self.compute_time_ratio(total_time_info_dict)
         self.compute_bandwidth_ratio(total_bandwidth_info_dict)
-        comm_ops['Total Op Info'] = {
+        # comm_ops['Total Op Info'] = {
+        #     self.COMMUNICATION_TIME_INFO: total_time_info_dict,
+        #     self.COMMUNICATION_BANDWIDTH_INFO: total_bandwidth_info_dict
+        # }
+        res = {}
+        res['Total Op Info'] = {
             self.COMMUNICATION_TIME_INFO: total_time_info_dict,
             self.COMMUNICATION_BANDWIDTH_INFO: total_bandwidth_info_dict
         }
+        return res
 
     def combine_time_info(self, com_info_dict: dict, total_time_info_dict: dict):
         ratio_list = [self.WAIT_TIME_RATIO, self.SYNCHRONIZATION_TIME_RATIO]
