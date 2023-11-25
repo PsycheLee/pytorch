@@ -59,6 +59,11 @@ def npu_fast_gelu_meta(self):
     return torch.empty_like(self)
 
 
+@impl(m, "npu_moe_compute_expert_tokens")
+def npu_moe_compute_expert_tokens_meta(sorted_experts, num_experts):
+    return torch.empty_like(self)
+
+
 @impl(m, "npu_dtype_cast")
 def npu_dtype_cast_meta(self, dtype):
     return torch.empty_like(self, dtype=dtype)
