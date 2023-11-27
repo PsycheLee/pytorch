@@ -27,8 +27,7 @@ class IntegrateParser(BaseParser):
     CSV_FILENAME_MAP = {
         CANNDataEnum.AI_CPU: "data_preprocess.csv",
         CANNDataEnum.L2_CACHE: "l2_cache.csv",
-        CANNDataEnum.OP_STATISTIC: "op_statistic.csv",
-        CANNDataEnum.NPU_MODULE_MEM: "npu_module_mem.csv"
+        CANNDataEnum.OP_STATISTIC: "op_statistic.csv"
     }
 
     def __init__(self, name: str, param_dict: dict):

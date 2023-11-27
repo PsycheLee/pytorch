@@ -33,7 +33,7 @@
 
 namespace c10_npu {
 
-class C10_NPU_API NPUStream {
+class NPUStream {
 public:
   enum Unchecked { UNCHECKED };
 
@@ -99,7 +99,7 @@ public:
   }
 
   /// Explicit conversion to rtStream_t.
-  aclrtStream stream() const;
+  C10_NPU_API aclrtStream stream() const;
 
   /// Explicit conversion to Stream.
   c10::Stream unwrap() const {

@@ -144,9 +144,8 @@ namespace at_npu
       if (!torch_npu::utils::is_npu(tensor)) {
         return true;
       }
-      const auto format = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor).npu_format_;
-      return (format == ACL_FORMAT_ND) || (format == ACL_FORMAT_NCHW) ||
-             (format == ACL_FORMAT_NHWC) || (format == ACL_FORMAT_NCDHW);
+      const auto &desc = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor);
+      return desc.origin_format_ == desc.npu_format_;
     }
 
     bool FormatHelper::IsOpInputBaseFormat(
