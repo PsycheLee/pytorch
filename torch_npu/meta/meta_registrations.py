@@ -122,6 +122,16 @@ def npu_dropout_backward_meta(grad_output, mask, p):
     return torch.empty_like(grad_output, dtype=grad_output.dtype)
 
 
+@impl(m, "npu_scatter_list_")
+def scatter_list__meta(self, indices, updates, mask, reduce='update', axis=-2):
+    return self
+
+
+@impl(m, "npu_scatter_list")
+def scatter_list_meta(self, indices, updates, mask, reduce='update', axis=-2):
+    return self
+
+
 @impl(m, "npu_masked_softmax_with_rel_pos_bias")
 def npu_masked_softmax_with_rel_pos_bias_meta(x, atten_mask, relative_pos_bias, scale_value=1.0, inner_precision_mode=0):
     return torch.empty_like(x, dtype=x.dtype)
