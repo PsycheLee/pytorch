@@ -143,6 +143,17 @@ class NPUMultiHeadAttentionOP(torch.autograd.Function):
                     outputs=8)
 
 
+class NPURmsNormOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_rms_norm(*args, **kwargs)
+    
+    @staticmethod
+    def symbolic(g, self: Tensor, gamma: Tensor, epsilon: float = 1e-6):
+        return g.op("npu::NPURmsNorm", self, gamma, epsilon_f=epsilon, outputs=2)
+
+
 class NPUDiouOP(torch.autograd.Function):
 
     @staticmethod
@@ -493,18 +504,6 @@ class NPUScatterOP(torch.autograd.Function):
         return g.op("npu::NPUScatter", self, indices, updates, dim_i=dim)
 
 
-class NPUScatterListOP(torch.autograd.Function):
-
-    @staticmethod
-    def forward(ctx, *args, **kwargs):
-        return torch.ops.npu.npu_scatter_list(*args, **kwargs)
-
-    @staticmethod
-    def symbolic(g, var: List[Tensor], indice: Tensor, updates: Tensor, 
-                 mask: Optional[Tensor], reduce: str = 'update', axis: int = -2):
-        return g.op("npu::NPUScatterList", var, indice, updates, mask, reduce=reduce, axis=axis)
-    
-
 class NPULstmOP(torch.autograd.Function):
 
     @staticmethod
@@ -636,6 +635,23 @@ class NPUIncreFlashAttentionOP(torch.autograd.Function):
                     num_heads, scale_value, input_layout, num_key_value_heads)
 
 
+class NPUMaskedSoftmaxWithRelPosBiasOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_masked_softmax_with_rel_pos_bias(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, x: Tensor, atten_mask: Optional[Tensor], relative_pos_bias: Tensor, scale_value: float = 1.0,
+                 inner_precision_mode: int = 0):
+        return g.op("npu::NPUMaskedSoftmaxWithRelPosBias", x, atten_mask, relative_pos_bias, scale_value,
+                    inner_precision_mode)
+
+
+def wrapper_npu_masked_softmax_with_rel_pos_bias(x, atten_mask, relative_pos_bias, scale_value, inner_precision_mode):
+    return NPUMaskedSoftmaxWithRelPosBiasOP.apply(x, atten_mask, relative_pos_bias, scale_value, inner_precision_mode)
+
+
 def wrapper_npu_one_hot(self, num_classes=-1, depth=1, on_value=1, off_value=0):
     return NPUOneHotOP.apply(self, num_classes, depth, on_value, off_value)
 
@@ -752,6 +768,10 @@ def wrapper_npu_normalize_batch(self, seq_len, normalize_type=0):
     return NPUNormalizeBatchOP.apply(self, seq_len, normalize_type)
 
 
+def wrapper_npu_rms_norm(self, gamma, epsilon=1e-6):
+    return NPURmsNormOP.apply(self, gamma, epsilon)
+
+
 def wrapper_npu_nms_v4(self, scores, max_output_size, iou_threshold, scores_threshold,
                        pad_to_max_output_size=False):
     return NPUNmsV4OP.apply(self, scores, max_output_size,
@@ -826,10 +846,6 @@ def wrapper_npu_lstm(inputs, weight, bias, seqMask, h, c, has_biases, num_layers
 
 def wrapper_npu_scatter(self, indices, updates, dim):
     return NPUScatterOP.apply(self, indices, updates, dim)
-
-
-def wrapper_npu_scatter_list(var, indice, updates, mask, reduce, axis):
-    return NPUScatterListOP.apply(var, indice, updates, mask, reduce, axis)
 
 
 def wrapper_npu_stride_add(self, other, offset1, offset2, c1_len):
@@ -909,6 +925,7 @@ def add_onnx_ops():
     torch_npu.npu_stride_add = wrapper_npu_stride_add
     torch_npu.npu_scatter = wrapper_npu_scatter
     torch_npu.npu_lstm = wrapper_npu_lstm
+    torch_npu.npu_rms_norm = wrapper_npu_rms_norm
     torch_npu.npu_lstm_cell = wrapper_npu_lstm_cell
     torch_npu.npu_gru = wrapper_npu_gru
     torch_npu.npu_dropout_with_add_softmax = wrapper_npu_dropout_with_add_softmax
@@ -917,4 +934,4 @@ def add_onnx_ops():
     torch_npu.npu_rotary_mul = wrapper_npu_rotary_mul
     torch_npu.npu_prompt_flash_attention = wrapper_npu_prompt_flash_attention
     torch_npu.npu_incre_flash_attention = wrapper_npu_incre_flash_attention
-    torch_npu.npu_scatter_list = wrapper_npu_scatter_list
+    torch_npu.npu_masked_softmax_with_rel_pos_bias = wrapper_npu_masked_softmax_with_rel_pos_bias

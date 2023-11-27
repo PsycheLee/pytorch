@@ -1,4 +1,9 @@
+from typing import Union, Optional
+from decimal import Decimal
+
 from ..prof_common_func.constant import Constant
+from ..prof_common_func.constant import convert_us2ns
+from ..prof_common_func.constant import convert_ns2us_str
 
 
 class GeOpMemoryBean:
@@ -7,9 +12,9 @@ class GeOpMemoryBean:
 
     @property
     def row(self) -> list:
-        return [self.name, self.size, self.allocation_time, self.release_time, self.dur,
-                self.allocation_total_allocated, self.allocation_total_reserved, self.release_total_allocated,
-                self.release_total_reserved, self.device]
+        return [self.name, self.size, self.allocation_time, self.release_time,
+                self.dur, self.allocation_total_allocated, self.allocation_total_reserved,
+                self.release_total_allocated, self.release_total_reserved, self.device]
 
     @property
     def name(self):
@@ -20,17 +25,20 @@ class GeOpMemoryBean:
         return self._data.get("Size(KB)")
 
     @property
-    def allocation_time(self):
+    def allocation_time(self) -> Union[float, str]:
         return self._data.get("Allocation Time(us)")
 
     @property
-    def dur(self):
+    def dur(self) -> Union[float, str]:
         return self._data.get("Duration(us)")
 
     @property
-    def release_time(self):
+    def release_time(self) -> Optional[str]:
         if self.allocation_time and self.dur:
-            return float(self.allocation_time) + float(self.dur)
+            alloc_ns = convert_us2ns(self.allocation_time)
+            dur_ns = convert_us2ns(self.dur)
+            rls_us = convert_ns2us_str(alloc_ns + dur_ns, "\t")
+            return rls_us
         return None
 
     @property

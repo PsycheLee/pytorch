@@ -67,8 +67,10 @@ class DirectoryStrategy(AccurateTest):
     """
 
     def identify(self, modify_file):
+        skip_list = ["test_modules.py"]
         is_test_file = str(Path(modify_file).parts[0]) == "test" \
-            and re.match("test_(.+).py", Path(modify_file).name)
+            and re.match("test_(.+).py", Path(modify_file).name) \
+            and Path(modify_file).name not in skip_list
         return [(str(BASE_DIR / modify_file))] if is_test_file else []
 
 
@@ -188,7 +190,7 @@ class TestMgr():
         if rank > world_size:
             raise Exception(f'rank {rank} is greater than world_size {world_size}')
         all_files = [str(i) for i in (BASE_DIR / 'test').rglob('test_*.py')
-                      if 'distributed' not in str(i)]
+                      if 'distributed' not in str(i) and 'test_ops.py' not in str(i)]
         begin = (rank - 1) * len(all_files) // world_size
         end = rank * len(all_files) // world_size
         self.test_files['ut_files'] = all_files[begin:end]
@@ -225,7 +227,7 @@ def exec_ut(files):
     def get_ut_cmd(ut_type, ut_file):
         cmd = [sys.executable, "run_test.py", "-v", "-i"]
         if ut_type == "op_ut_files":
-            return cmd + ["test_ops", "--", "-k", get_op_name(ut_file)]
+            return cmd + ["test_ops", "--", "-k", '_' + get_op_name(ut_file)]
         return cmd + [get_ut_name(ut_file)]
 
     def wait_thread(process, event_timer):
