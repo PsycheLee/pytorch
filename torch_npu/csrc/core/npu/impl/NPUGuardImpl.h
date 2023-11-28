@@ -55,10 +55,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
     NPU_CHECK_ERROR(aclrtGetDevice(&device));
     return c10::Device(at_npu::key::NativeDeviceType, device);
   }
-  void setDevice(c10::Device d) const override {
-    TORCH_INTERNAL_ASSERT(d.type() == at_npu::key::NativeDeviceType);
-    c10_npu::NpuSysCtrl::GetInstance().BackwardsInit();
-  }
+  void setDevice(c10::Device d) const override;
   void uncheckedSetDevice(c10::Device d) const noexcept override {
     int old_device = 0;
     aclError ret = aclrtGetDevice(&old_device);
