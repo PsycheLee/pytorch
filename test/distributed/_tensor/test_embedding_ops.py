@@ -3,17 +3,13 @@ import sys
 import torch
 from torch.distributed._tensor import distribute_tensor, DTensor, DeviceMesh
 from torch.distributed._tensor.placement_types import Replicate, Shard
-from torch.testing._internal.common_utils import run_tests, TEST_WITH_DEV_DBG_ASAN
 from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
 
 import torch_npu
 from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
-
-if TEST_WITH_DEV_DBG_ASAN:
-    raise RuntimeError("Skip dev-asan as torch + multiprocessing spawn have known issues")
+from torch_npu.testing.testcase import run_tests
 
 
-@skipIfUnsupportMultiNPU(4)
 class TestEmbeddingOp(DTensorTestBase):
     def _run_embedding_op_test(
         self,
@@ -24,7 +20,7 @@ class TestEmbeddingOp(DTensorTestBase):
         **kwargs,
     ):
         # Use same seed.
-        device_mesh = DeviceMesh(self.device_type, torch.arange(self.world_size))
+        device_mesh = self.build_device_mesh()
         torch.manual_seed(0)
         local_embedding = torch.nn.Embedding(
             num_embeddings,
@@ -41,7 +37,14 @@ class TestEmbeddingOp(DTensorTestBase):
 
         # Shard the parameter of local embedding and set it to sharded embedding.
         sharded_embedding.weight = torch.nn.Parameter(
-            distribute_tensor(local_embedding.weight, device_mesh, [Shard(shard_dim)])
+            local_embedding.weight.clone().detach()
+        )
+        parallelize_module(
+            module=sharded_embedding,
+            device_mesh=device_mesh,
+            parallelize_plan=ColwiseParallel(output_layouts=Replicate())
+            if shard_dim == 1
+            else RowwiseParallel(),
         )
 
         # Run sharded computation
@@ -52,12 +55,7 @@ class TestEmbeddingOp(DTensorTestBase):
         target = torch.empty(
             *inp.size(), embedding_dim, dtype=torch.float, device=self.device_type
         ).random_(0, 1)
-        placements = [Replicate()]
-        replicate_inp = DTensor.from_local(inp, device_mesh, placements)
-        sharded_output = sharded_embedding(replicate_inp)
-        output = sharded_output.redistribute(
-            sharded_output.device_mesh, [Replicate()]
-        ).to_local()
+        output = sharded_embedding(inp)
 
         # Run local computation
         local_output = local_embedding(inp)
@@ -79,7 +77,7 @@ class TestEmbeddingOp(DTensorTestBase):
         attn_dup_loss.backward()
 
         gradient = sharded_embedding.weight.grad.redistribute(
-            sharded_output.device_mesh, [Replicate()]
+            device_mesh, [Replicate()]
         ).to_local()
 
         local_grad = local_embedding.weight.grad
@@ -94,17 +92,13 @@ class TestEmbeddingOp(DTensorTestBase):
             **kwargs,
         )
         sharded_output = torch.nn.functional.embedding(
-            replicate_inp,
+            DTensor.from_local(inp, device_mesh, [Replicate()]),
             sharded_embedding.weight,
             **kwargs,
         )
-        self.assertEqual(
-            local_output,
-            sharded_output.redistribute(
-                sharded_output.device_mesh, [Replicate()]
-            ).to_local(),
-        )
+        self.assertEqual(local_output, sharded_output.full_tensor())
 
+    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_sharded_embedding_colwise_errors(self):
         with self.assertRaisesRegex(
@@ -115,6 +109,7 @@ class TestEmbeddingOp(DTensorTestBase):
                 1, [8, 6, 5, 4], 23, 13, padding_idx=12, max_norm=2.0
             )
 
+    @skipIfUnsupportMultiNPU(4)
     @with_comms
     def test_sharded_embedding_rowwise(self):
         with self.assertRaisesRegex(
