@@ -28,7 +28,7 @@ from .checkpoint import add_checkpoint_methods
 from .combine_tensors import npu_combine_tensors, get_part_combined_tensor, is_combined_tensor_valid
 from .dynamo import add_dynamo_patch
 
-__all__ = []
+__all__ = ["save_async"]
 
 serialization_patches = [
     ["save", save],
