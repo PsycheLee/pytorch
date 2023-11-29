@@ -2,15 +2,15 @@ import os
 
 import torch
 import torch.distributed._functional_collectives as funcol
-from torch.distributed._tensor._collective_utils import (
-    mesh_all_to_all,
-    mesh_broadcast,
-    mesh_scatter,
-)
 from torch.distributed._tensor.device_mesh import (
     _mesh_resources,
     DeviceMesh,
     init_device_mesh,
+)
+from torch.distributed._tensor._collective_utils import (
+    mesh_all_to_all,
+    mesh_broadcast,
+    mesh_scatter,
 )
 from torch.distributed._tensor.placement_types import Shard
 
