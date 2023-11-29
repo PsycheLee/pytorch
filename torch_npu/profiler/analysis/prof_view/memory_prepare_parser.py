@@ -12,7 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
+import datetime
 from warnings import warn
 from math import ceil
 
@@ -56,12 +56,14 @@ class MemoryPrepareParser(BaseParser):
         return left
 
     def run(self, deps_data: dict):
+        print("memory_prepare parser start:", datetime.datetime.utcnow())
         try:
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
             self.generate_view()
         except Exception:
             print_error_msg("Failed to generate operator_memory.csv or memory_record.csv.")
             return Constant.FAIL, {}
+        print("memory_prepare parser end:", datetime.datetime.utcnow())
         return Constant.SUCCESS, {"pta_record_list": self.pta_record_list, "memory_data": self.memory_data}
 
     def generate_view(self) -> None:

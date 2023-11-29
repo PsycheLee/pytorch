@@ -12,6 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import datetime
 
 from ...prof_common_func.constant import Constant, print_error_msg
 from ...prof_parse.fwk_cann_relation_parser import FwkCANNRelationParser
@@ -23,9 +24,11 @@ class RelationParser(BaseParser):
         super().__init__(name, param_dict)
 
     def run(self, deps_data: dict):
+        print("relation parser start:", datetime.datetime.utcnow())
         try:
             kernel_dict = FwkCANNRelationParser(self._profiler_path).get_kernel_dict()
         except Exception:
             print_error_msg("Failed to get acl to npu flow dict.")
             return Constant.FAIL, {}
+        print("relation parser end:", datetime.datetime.utcnow())
         return Constant.SUCCESS, kernel_dict

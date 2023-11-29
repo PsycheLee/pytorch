@@ -36,6 +36,7 @@ class CANNExportParser(BaseParser):
         self.msprof_path = shutil.which("msprof")
 
     def run(self, deps_data: dict):
+        print("export parser start:", datetime.utcnow())
         try:
             if not os.path.isdir(self._cann_path):
                 return Constant.SUCCESS, None
@@ -79,10 +80,12 @@ class CANNTimelineParser(BaseParser):
         self._cann_path = ProfilerPathManager.get_cann_path(self._profiler_path)
 
     def run(self, deps_data: dict):
+        print("timeline parser start:", datetime.utcnow())
         if not os.path.isdir(self._cann_path):
             return Constant.SUCCESS, None
         summary_path = os.path.join(ProfilerPathManager.get_device_path(self._cann_path), "summary")
         while True:
             if os.path.exists(summary_path):
+                print("timeline parser end:", datetime.utcnow())
                 return Constant.SUCCESS, None
             time.sleep(0.1)

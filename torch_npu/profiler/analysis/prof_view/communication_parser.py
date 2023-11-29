@@ -12,7 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
+import datetime
 from collections import defaultdict
 
 from .base_parser import BaseParser
@@ -69,12 +69,14 @@ class CommunicationParser(BaseParser):
             return round(dividend / divisor, 4)
 
     def run(self, deps_data: dict):
+        print("communication parser start:", datetime.datetime.utcnow())
         try:
             self._init_step_list(deps_data)
             self.generate_view()
         except Exception:
             print_error_msg("Failed to generate communication.json or communication_matrix.json.")
             return Constant.FAIL, None
+        print("communication parser end:", datetime.datetime.utcnow())
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:

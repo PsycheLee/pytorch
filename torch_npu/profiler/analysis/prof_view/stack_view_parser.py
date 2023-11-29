@@ -1,3 +1,4 @@
+import datetime
 import os
 
 from ..prof_common_func.constant import convert_ns2us_float
@@ -21,12 +22,14 @@ class StackViewParser(BaseParser):
         self._metric = param_dict.get("metric")
 
     def run(self, deps_data: dict):
+        print("stack_view parser start:", datetime.datetime.utcnow())
         try:
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
             self.generate_view()
         except Exception:
             print_error_msg("Failed to export stack.")
             return Constant.FAIL, None
+        print("stack_view parser end:", datetime.datetime.utcnow())
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:

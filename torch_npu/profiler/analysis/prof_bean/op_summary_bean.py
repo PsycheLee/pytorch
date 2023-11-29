@@ -33,10 +33,8 @@ class OpSummaryBean:
 
     @property
     def ts(self) -> int:
-        # Time unit is ns
-        ts_us = self._data.get(CsvHeaders.TASK_START_TIME, 0)
-        ts_ns = convert_us2ns(ts_us)
-        return ts_ns
+        # Time us str
+        return self._data.get(CsvHeaders.TASK_START_TIME, "0")
 
     @property
     def all_headers(self) -> list:

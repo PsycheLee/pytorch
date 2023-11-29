@@ -12,6 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import datetime
 
 from .base_parser import BaseParser
 from ..prof_common_func.constant import Constant, print_error_msg
@@ -35,12 +36,14 @@ class IntegrateParser(BaseParser):
         super().__init__(name, param_dict)
 
     def run(self, deps_data: dict):
+        print("integrate parser start:", datetime.datetime.utcnow())
         try:
             ProfilerConfig().load_info(self._profiler_path)
             self.generate_view()
         except Exception:
             print_error_msg("Failed to generate data_preprocess.csv or l2_cache.csv.")
             return Constant.FAIL, None
+        print("integrate parser end:", datetime.datetime.utcnow())
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:

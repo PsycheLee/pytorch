@@ -12,7 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
+import datetime
 import os
 import shutil
 import subprocess
@@ -31,6 +31,7 @@ class CANNAnalyzeParser(BaseParser):
         self.msprof_path = shutil.which("msprof")
 
     def run(self, deps_data: dict):
+        print("analyse parser start:", datetime.datetime.utcnow())
         try:
             if not os.path.isdir(self._cann_path):
                 return Constant.SUCCESS, None
@@ -45,4 +46,5 @@ class CANNAnalyzeParser(BaseParser):
         except Exception:
             print_error_msg("Failed to analyze CANN Profiling data.")
             return Constant.FAIL, None
+        print("analyse parser end:", datetime.datetime.utcnow())
         return Constant.SUCCESS, None

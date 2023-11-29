@@ -100,3 +100,24 @@ class FileManager:
                 file.write(data)
         except Exception as err:
             raise RuntimeError(f"Can't create file: {output_path}") from err
+
+    @classmethod
+    def append_trace_json_by_path(cls, output_path: str, data: list) -> None:
+        try:
+            with open(output_path, "a") as file:
+                data = json.dumps(data, ensure_ascii=False)
+                data = f",{data[1:]}"
+                file.write(data)
+        except Exception as err:
+            raise RuntimeError(f"Can't create file: {output_path}") from err
+
+    @classmethod
+    def create_prepare_trace_json_by_path(cls, output_path: str, data: list) -> None:
+        if not data:
+            return
+        try:
+            with open(output_path, "w") as file:
+                data = json.dumps(data, ensure_ascii=False)
+                file.write(data[:-1])
+        except Exception as err:
+            raise RuntimeError(f"Can't create file: {output_path}") from err

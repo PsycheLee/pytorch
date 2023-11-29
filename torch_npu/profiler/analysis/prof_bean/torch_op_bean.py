@@ -41,6 +41,7 @@ class TorchOpBean:
         Constant.FLOPS: 8
     }
     CONSTANT_STRUCT = "<3q4Q?"
+    NAME = "op"
 
     def __init__(self, data: dict):
         self._origin_data = data
