@@ -6,6 +6,7 @@ import itertools
 
 
 import torch
+import torch_npu
 from torch.testing._internal.common_utils import run_tests, set_default_dtype, \
     instantiate_parametrized_tests, TEST_PRIVATEUSE1
 from torch.testing._internal.common_cuda import TEST_CUDA
