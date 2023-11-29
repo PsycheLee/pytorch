@@ -12,6 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import datetime
 
 from .base_parser import BaseParser
 from ..prof_common_func.constant import Constant, print_error_msg
@@ -36,6 +37,7 @@ class OperatorViewParser(BaseParser):
         self._kernel_dict = {}
 
     def run(self, deps_data: dict):
+        print("operator_view parser start:", datetime.datetime.utcnow())
         try:
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
             self._kernel_dict = deps_data.get(Constant.RELATION_PARSER, {})
@@ -43,6 +45,7 @@ class OperatorViewParser(BaseParser):
         except Exception:
             print_error_msg("Failed to generate operator_details.csv.")
             return Constant.FAIL, None
+        print("operator_view parser end:", datetime.datetime.utcnow())
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:

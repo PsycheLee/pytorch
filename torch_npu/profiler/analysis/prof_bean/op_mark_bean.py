@@ -33,6 +33,7 @@ class OpMarkBean:
         Constant.NAME: 2
     }
     CONSTANT_STRUCT = "<q4Q"
+    NAME = "queue"
 
     def __init__(self, data: dict):
         self._origin_data = data

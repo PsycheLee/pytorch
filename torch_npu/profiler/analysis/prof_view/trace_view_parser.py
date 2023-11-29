@@ -12,7 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
+import datetime
 import os
 
 from .base_parser import BaseParser
@@ -62,17 +62,18 @@ class TraceViewParser(BaseParser):
         return result
 
     def run(self, deps_data: dict):
+        print("trace_view parser start:", datetime.datetime.utcnow())
         try:
             ProfilerConfig().load_info(self._profiler_path)
             torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
             if torch_op_node:
                 self._root_node = torch_op_node[0]
                 self._torch_op_node = torch_op_node[1:]
-            self._trace_data = deps_data.get(Constant.TRACE_PRE_PARSER, [])
             self.generate_view()
         except Exception:
             print_error_msg("Failed to generate trace_view.json.")
             return Constant.FAIL, None
+        print("trace_view parser end:", datetime.datetime.utcnow())
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:
@@ -84,7 +85,10 @@ class TraceViewParser(BaseParser):
                 self._prune_trace_by_level(msprof_timeline_data))
             if self._torch_op_node:
                 self._trace_data.extend(self._get_flow_event(msprof_timeline_data))
-        FileManager.create_json_file_by_path(self._trace_file_path, self._trace_data)
+        if os.path.exists(self._trace_file_path):
+            FileManager.append_trace_json_by_path(self._trace_file_path, self._trace_data)
+        else:
+            FileManager.create_json_file_by_path(self._trace_file_path, self._trace_data)
 
     def _get_flow_event(self, msprof_timeline_data: list) -> list:
         flow_event_list = []

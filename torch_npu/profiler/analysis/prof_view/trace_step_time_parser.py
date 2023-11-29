@@ -12,6 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import datetime
 
 from .base_parser import BaseParser
 from ..prof_common_func.constant import Constant, print_error_msg
@@ -113,12 +114,14 @@ class TraceStepTimeParser(BaseParser):
         FileManager.create_csv_file(output_path, print_time, file_name, self.title)
 
     def run(self, deps_data: dict):
+        print("step_time parser start:", datetime.datetime.utcnow())
         try:
             self._init_step_range(deps_data)
             self.generate_view()
         except Exception:
             print_error_msg("Failed to generate step_trace_time.csv.")
             return Constant.FAIL, None
+        print("step_time parser end:", datetime.datetime.utcnow())
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:

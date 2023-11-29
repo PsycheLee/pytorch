@@ -12,7 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
+import datetime
 from warnings import warn
 from math import ceil
 import os
@@ -78,6 +78,7 @@ class MemoryViewParser(BaseParser):
         return [cur_record_list, pta_ge_record_list]
 
     def run(self, deps_data: dict):
+        print("memory_view parser start:", datetime.datetime.utcnow())
         try:
             self.memory_data = deps_data.get(Constant.MEMORY_PREPARE, {}).get("memory_data", [])
             self.pta_record_list = deps_data.get(Constant.MEMORY_PREPARE, {}).get("pta_record_list", [])
@@ -85,6 +86,7 @@ class MemoryViewParser(BaseParser):
         except Exception:
             print_error_msg("Failed to generate operator_memory.csv or memory_record.csv.")
             return Constant.FAIL, None
+        print("memory_view parser end:", datetime.datetime.utcnow())
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:
