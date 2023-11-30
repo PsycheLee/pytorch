@@ -161,7 +161,7 @@ class CombinedViewsCopyToContiguous(TestCase):
             # narrow at 0 dim and strideslice at last dim==> can be optimized as slice(contiguous)+select
             with torch.autograd.profiler.profile(use_device='npu') as prof:
                 npu_out3 = npu_input[2:4, :, :, ::2].contiguous()
-            self.assertEqual(check_operators_in_prof(['contiguous_d_Reshape', 'contiguous_d_StridedSlice'], prof),
+            self.assertEqual(check_operators_in_prof(['contiguous_h_memRepoint', 'contiguous_d_StridedSlice'], prof),
                              True, "Error operators called!")
             cpu_out3 = cpu_input[2:4, :, :, ::2].contiguous()
             self.assertRtolEqual(npu_out1.to("cpu").numpy(), cpu_out1.numpy())

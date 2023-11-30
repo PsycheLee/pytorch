@@ -81,7 +81,7 @@ private:
 
   // Whether tensor can be optimized(no optimization).
   bool can_be_optimize_from_default_cases(ContiguousTensorDesc &tensor_desc) {
-    OptimizationCases opt_cases{"reshape", "slice", "select"};
+    OptimizationCases opt_cases{"reshapeV2", "slice", "select"};
     tensor_desc.reset_optimization_cases(opt_cases);
     return TransContiguous::CanOptimize(tensor_desc);
   }
@@ -395,7 +395,7 @@ Inference order: permute, select, slice.
     // Base case: the last tensor to be processed.
     if (shape_stride_stacks.size() == 1) {
       if (reconstruct_tensor(src, shape_stride_stacks, offset_stacks)) {
-        OptimizationCases opt_cases_last{"reshape", "permute", "slice",
+        OptimizationCases opt_cases_last{"reshapeV2", "permute", "slice",
                                          "select"};
         return copy_optimize_contiguous_by_given_cases(self, src,
                                                        opt_cases_last);
@@ -405,7 +405,7 @@ Inference order: permute, select, slice.
     // Construct the first tensor and judge whether it can be optimized.
     if (reconstruct_tensor(src, shape_stride_stacks, offset_stacks)) {
       ContiguousTensorDesc src_desc_ = TransContiguous::GetTensorDescInfo(src);
-      OptimizationCases opt_cases_first{"reshape", "slice", "select"};
+      OptimizationCases opt_cases_first{"reshapeV2", "slice", "select"};
       if (reshape_without_copy_match(src)) {
         // case 1 : The first tensor is reshape-type, refresh its info is enough
         return combined_to_contiguous(self, src, shape_stride_stacks,
