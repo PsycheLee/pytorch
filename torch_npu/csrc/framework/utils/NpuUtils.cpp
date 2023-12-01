@@ -222,7 +222,7 @@ at::Tensor NpuUtils::format_contiguous_add_copy_optimize(const at::Tensor &src) 
   // case1:tensor src is not contiguous
   if (!src.is_contiguous()) {
     RECORD_FUNCTION("format_contiguousV2", vector<c10::IValue>({src}));
-    return src.contiguous();
+    return  NPUNativeFunctions::clone(src);
   }
   // case2:meta data not match, sizes or strides of presentation
   // layer is different from that of storage layer
