@@ -25,8 +25,8 @@ def npu_prompt_flash_attention_forward(query, key, value, *, padding_mask=None, 
 
 
 @impl(m, "npu_fusion_attention")
-def npu_fusion_attention_forward(query, key, value, head_num, input_layout, *, pse=None, padding_mask=None, 
-                                atten_mask=None, scale=1.0, keep_prob=1.0, pre_tockens=2147483647, next_tockens=2147483647, 
+def npu_fusion_attention_forward(query, key, value, head_num, input_layout, *, pse=None, padding_mask=None,
+                                atten_mask=None, scale=1.0, keep_prob=1.0, pre_tockens=2147483647, next_tockens=2147483647,
                                 inner_precise=0, prefix=None, sparse_mode=0, gen_mask_parallel=True, sync=False):
     return torch.empty_like(query)
 
@@ -132,3 +132,27 @@ def npu_ffn_meta(x, weight1, weight2, activation, expert_tokens=None, bias1=None
     dim1 = x.size(0)
     dim2 = weight2.size(1)
     return x.new_empty((dim1, dim2))
+
+@impl(m, "npu_mm_reduce_scatter_base")
+def npu_mm_reduce_scatter_base_meta(self, x2, hcom, world_size, reduce_op='sum',
+                                    bias=None, comm_turn=0):
+    return torch.empty_like((self.size(0) / world_size, x2.size(1)))
+
+@impl(m, "npu_all_gather_base_mm")
+def npu_all_gather_base_mm_meta(self, x2, hcom, world_size, bias=None,
+                                gather_index=0, gather_output=True, comm_turn=0):
+    # out_gather_mm
+    out_x = self.size(0)
+    if gather_index == 0:
+        out_x = self.size(0) * world_size
+    out_y = x2.size(1)
+    # out_gather
+    out_gather_x = x2.size(0) * world_size
+    out_gather_y = x2.size(1)
+    if gather_index == 0:
+        out_gather_x = self.size(0) * world_size
+        out_gather_y = self.size(1)
+    if gather_output:
+        return (torch.empty_like((out_x, out_y)), torch.empty_like(out_gather_x, out_gather_y))
+    else:
+        return (torch.empty_like((out_x, out_y)), torch.empty_like(0))
