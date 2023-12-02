@@ -40,6 +40,7 @@ from torch.utils._pytree import tree_flatten
 RUN_NPU = torch.npu.is_available()
 # test ci
 
+
 class FakeTensorTest(TestCase):
     def checkType(self, t, device_str, size):
         self.assertTrue(isinstance(t, FakeTensor))
