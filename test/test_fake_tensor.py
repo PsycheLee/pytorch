@@ -38,6 +38,7 @@ from torch.utils._python_dispatch import TorchDispatchMode
 from torch.utils._pytree import tree_flatten
 
 RUN_NPU = torch.npu.is_available()
+# test ci
 
 
 class FakeTensorTest(TestCase):
