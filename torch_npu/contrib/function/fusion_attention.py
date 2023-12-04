@@ -25,6 +25,19 @@ def npu_fusion_attention(query, key, value, head_num, input_layout, pse=None, pa
         gen_mask_parallel=gen_mask_parallel, sync=sync)
 
 
+def npu_var_len_flash_attention(query, key, value, head_num, input_layout, pse=None, padding_mask=None,
+                                atten_mask=None, scale=1., keep_prob=1., pre_tockens=2147483647,
+                                next_tockens=2147483647, inner_precise=0,
+                                prefix=None, actual_seq_lengths=None, actual_seq_lengths_kv=None,
+                                sparse_mode=0, gen_mask_parallel=True, sync=False):
+    return torch_npu.npu_var_len_flash_attention(
+        query, key, value, head_num, input_layout, pse=pse, padding_mask=padding_mask, atten_mask=atten_mask,
+        scale=scale, keep_prob=keep_prob, pre_tockens=pre_tockens, next_tockens=next_tockens,
+        inner_precise=inner_precise, prefix=prefix, actual_seq_lengths=actual_seq_lengths,
+        actual_seq_lengths_kv=actual_seq_lengths_kv, sparse_mode=sparse_mode,
+        gen_mask_parallel=gen_mask_parallel, sync=sync)
+
+
 def npu_fusion_attention_grad(query, key, value, dy, head_num, input_layout, pse=None, padding_mask=None,
                               atten_mask=None, softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None,
                               scale_value=1., keep_prob=1., pre_tockens=2147483647, next_tockens=2147483647,
