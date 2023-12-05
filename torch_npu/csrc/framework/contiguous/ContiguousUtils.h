@@ -16,6 +16,7 @@ constexpr int MAX_DIM = 5;
 // Define the discontiguous cases vector to be optimized
 using OptimizationCases = c10::SmallVector<std::string, MAX_CASES>;
 
+
 struct ContiguousTensorDesc {
   bool is_contiguous_;
   c10::SmallVector<int64_t, MAX_DIM> sizes_;
@@ -31,7 +32,18 @@ struct ContiguousTensorDesc {
   void reset_optimization_cases(const OptimizationCases &opt_cases);
   void add_optimization_case(const std::string &opt_case);
   void find_match_optimization_cases();
+  size_t hash_src_desc;
+  bool cached_contiguous;
 };
+
+        constexpr int CachedOptParaNum = 5;
+        struct CachedContiguousOpt {
+            string cached_opt_case;
+            c10::SmallVector<c10::SmallVector<int64_t, MAX_DIM>, CachedOptParaNum> cached_opt_parameters;
+            string first_opt_case;
+            string second_opt_case;
+            ContiguousTensorDesc contiguous_tensor_desc;
+        };
 
 } // namespace native
 } // namespace at_npu
