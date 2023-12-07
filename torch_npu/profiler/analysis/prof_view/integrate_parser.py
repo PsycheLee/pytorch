@@ -23,8 +23,9 @@ class IntegrateParser(BaseParser):
         try:
             ProfilerConfig().load_info(self._profiler_path)
             self.generate_view()
-        except Exception:
-            print_error_msg("Failed to generate data_preprocess.csv or l2_cache.csv.")
+        except Exception as err:
+            print_error_msg(f"Failed to generate data_preprocess.csv or l2_cache.csv or "
+                            f"op_statistic.csv or npu_module_mem.csv. {err}")
             return Constant.FAIL, None
         return Constant.SUCCESS, None
 

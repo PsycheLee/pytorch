@@ -33,8 +33,8 @@ class KernelViewParser(BaseParser):
             ProfilerConfig().load_info(self._profiler_path)
             self._init_step_range(deps_data)
             self.generate_view()
-        except Exception:
-            print_error_msg("Failed to generate kernel_details.csv.")
+        except Exception as err:
+            print_error_msg(f"Failed to generate kernel_details.csv. {err}")
             return Constant.FAIL, None
         return Constant.SUCCESS, None
 

@@ -40,7 +40,7 @@ class CANNExportParser(BaseParser):
             if not os.path.isdir(self._cann_path):
                 return Constant.SUCCESS, None
             if not self.msprof_path:
-                err_msg = "Export CANN Profiling data faile! msprof command not found!"
+                err_msg = "Export CANN Profiling data failed! msprof command not found!"
                 print_error_msg(err_msg)
                 raise RuntimeError(err_msg)
             self._check_prof_data_size()
@@ -50,8 +50,8 @@ class CANNExportParser(BaseParser):
             if completed_process.returncode != self.COMMAND_SUCCESS:
                 print_warn_msg(f"{self.error_msg} --output={self._cann_path}")
                 raise RuntimeError("Failed to export CANN Profiling data.")
-        except Exception:
-            print_error_msg("Failed to export CANN Profiling data.")
+        except Exception as err:
+            print_error_msg(f"Failed to export CANN Profiling data. {err}")
             return Constant.FAIL, None
         end_time = datetime.utcnow()
         print_info_msg(f"CANN profiling data parsed in a total time of {end_time - start_time}")
@@ -85,4 +85,4 @@ class CANNTimelineParser(BaseParser):
         while True:
             if os.path.exists(summary_path):
                 return Constant.SUCCESS, None
-            time.sleep(1)
+            time.sleep(0.1)
