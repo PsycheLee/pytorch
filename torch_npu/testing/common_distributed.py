@@ -27,3 +27,14 @@ def skipIfUnsupportMultiNPU(npu_number_needed):
             return func(self)
         return wrapper
     return skip_dec
+
+
+def skipOpOnlySupport910B(op_name):
+    def skip_dec(func):
+        def wrapper(self):
+            device_name = torch_npu.npu.get_device_name(0)[:10]
+            if device_name != 'Ascend910B':
+                raise unittest.SkipTest(f"The op {op_name} is only suppport on 910B, skip this ut for this device type!")
+            return func(self)
+        return wrapper
+    return skip_dec
