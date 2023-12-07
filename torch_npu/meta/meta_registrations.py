@@ -145,3 +145,10 @@ def npu_ffn_meta(x, weight1, weight2, activation, expert_tokens=None, bias1=None
     dim1 = x.size(0)
     dim2 = weight2.size(1)
     return x.new_empty((dim1, dim2))
+
+
+@impl(m, "npu_mm_all_reduce_base")
+def npu_mm_all_reduce_base_forward(self, x2, hcom, reduce_op='sum', bias=None, comm_turn=0):
+    dim1 = self.size(0)
+    dim2 = x2.size(1)
+    return self.new_empty(dim1, dim2)
