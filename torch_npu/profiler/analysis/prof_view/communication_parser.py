@@ -72,8 +72,8 @@ class CommunicationParser(BaseParser):
         try:
             self._init_step_list(deps_data)
             self.generate_view()
-        except Exception:
-            print_error_msg("Failed to generate communication.json or communication_matrix.json.")
+        except Exception as err:
+            print_error_msg(f"Failed to generate communication.json or communication_matrix.json. {err}")
             return Constant.FAIL, None
         return Constant.SUCCESS, None
 
