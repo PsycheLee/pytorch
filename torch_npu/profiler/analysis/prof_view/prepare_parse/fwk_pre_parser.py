@@ -32,7 +32,8 @@ class TracePreParser(BaseParser):
             trace_file_path = os.path.join(self._output_path, Constant.TRACE_VIEW_TEMP) if os.path.isdir(
                 self._output_path) else self._output_path
             FileManager.create_prepare_trace_json_by_path(trace_file_path, fwk_trace_data)
-        except Exception:
+        except Exception as err:
+            print_error_msg(f"Failed to prepare framework trace data. {err}")
             return Constant.FAIL, None
         return Constant.SUCCESS, None
 
@@ -45,7 +46,7 @@ class TreeBuildParser(BaseParser):
     def run(self, deps_data: dict):
         try:
             torch_op_node = FwkFileParser(self._profiler_path).get_torch_op_tree_node()
-        except Exception:
-            print_error_msg("Failed to build torch op tree.")
+        except Exception as err:
+            print_error_msg(f"Failed to build torch op tree. {err}")
             return Constant.FAIL, []
         return Constant.SUCCESS, torch_op_node
