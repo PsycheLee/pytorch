@@ -9,6 +9,8 @@ import pickle
 from enum import Enum
 from abc import ABC, abstractmethod
 
+from .constant import print_error_msg
+
 
 # 并发模式，非互斥的属性可以通过|同时设置
 class ConcurrentMode:
@@ -140,7 +142,7 @@ class ConcurrentTasksManager:
 
         for task_info in self.task_infos.values():
             if task_info.status != TaskStatus.Succeed:
-                print("[ERROR] Task %s has not run successfully." % task_info.task.name)
+                print_error_msg(f"Task {task_info.task.name} has not run successfully.")
                 self.__stop_task(task_info)
 
         if self.progress_bar:

@@ -78,8 +78,8 @@ class MemoryViewParser(BaseParser):
             self.memory_data = deps_data.get(Constant.MEMORY_PREPARE, {}).get("memory_data", [])
             self.pta_record_list = deps_data.get(Constant.MEMORY_PREPARE, {}).get("pta_record_list", [])
             self.generate_view()
-        except Exception:
-            print_error_msg("Failed to generate operator_memory.csv or memory_record.csv.")
+        except Exception as err:
+            print_error_msg(f"Failed to generate operator_memory.csv or memory_record.csv. {err}")
             return Constant.FAIL, None
         return Constant.SUCCESS, None
 

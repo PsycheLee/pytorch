@@ -42,7 +42,7 @@ class CANNAnalyzeParser(BaseParser):
                 [self.msprof_path, "--analyze=on", f"--output={self._cann_path}"], capture_output=True, shell=False)
             if completed_analysis.returncode != self.COMMAND_SUCCESS:
                 print_warn_msg("Failed to analyze CANN Profiling data.")
-        except Exception:
-            print_error_msg("Failed to analyze CANN Profiling data.")
+        except Exception as err:
+            print_error_msg(f"Failed to analyze CANN Profiling data. {err}")
             return Constant.FAIL, None
         return Constant.SUCCESS, None

@@ -24,8 +24,8 @@ class StackViewParser(BaseParser):
         try:
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
             self.generate_view()
-        except Exception:
-            print_error_msg("Failed to export stack.")
+        except Exception as err:
+            print_error_msg(f"Failed to export stack. {err}")
             return Constant.FAIL, None
         return Constant.SUCCESS, None
 

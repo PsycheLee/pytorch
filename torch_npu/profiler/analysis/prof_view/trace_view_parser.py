@@ -71,8 +71,8 @@ class TraceViewParser(BaseParser):
                 self._root_node = torch_op_node[0]
                 self._torch_op_node = torch_op_node[1:]
             self.generate_view()
-        except Exception:
-            print_error_msg("Failed to generate trace_view.json.")
+        except Exception as err:
+            print_error_msg(f"Failed to generate trace_view.json. {err}")
             return Constant.FAIL, None
         return Constant.SUCCESS, None
 
