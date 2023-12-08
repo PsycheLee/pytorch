@@ -99,8 +99,8 @@ class TraceStepTimeParser(BaseParser):
         try:
             self._init_step_range(deps_data)
             self.generate_view()
-        except Exception:
-            print_error_msg("Failed to generate step_trace_time.csv.")
+        except Exception as err:
+            print_error_msg("Failed to generate step_trace_time.csv. {err}")
             return Constant.FAIL, None
         return Constant.SUCCESS, None
 

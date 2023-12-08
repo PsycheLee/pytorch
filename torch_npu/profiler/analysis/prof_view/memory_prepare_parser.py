@@ -59,8 +59,8 @@ class MemoryPrepareParser(BaseParser):
         try:
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
             self.generate_view()
-        except Exception:
-            print_error_msg("Failed to generate operator_memory.csv or memory_record.csv.")
+        except Exception as err:
+            print_error_msg(f"Failed to generate operator_memory.csv or memory_record.csv. {err}")
             return Constant.FAIL, {}
         return Constant.SUCCESS, {"pta_record_list": self.pta_record_list, "memory_data": self.memory_data}
 
