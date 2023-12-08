@@ -296,17 +296,6 @@ void Repository::Enqueue(void* cur_paras) {
       continue;
     }
     __sync_synchronize();
-    while (!IsReadWorking()) {
-      s = eventfd_write(efd_read, u);
-      if (s != 0) {
-        if (errno == EINTR) {
-          continue;
-        }
-        ASCEND_LOGE("notify consumer failed!! s=%zd, errno=%s", s, strerror(errno));
-        return;
-      }
-      break;
-    }
   }
   SetWriteWorking(false);
 }
@@ -334,14 +323,7 @@ void Repository::Dequeue() {
       SetReadWorking(false);
       __sync_synchronize();
       if (IsEmptyQueue()) {
-        s = eventfd_read(efd_read, &u);
-        if (s != 0) {
-          if (errno == EINTR) {
-            continue;
-          }
-          ASCEND_LOGE("waiting enqueue failed. s=%zd, errno=%s.", s, strerror(errno));
-          return;
-        }
+        WaitForTaskArrival();
         SetReadWorking(true);
       }
       continue;
@@ -374,6 +356,26 @@ void Repository::Dequeue() {
     }
   }
   SetReadWorking(false);
+}
+
+void Repository::WaitForTaskArrival() {
+  uint64_t loop_cnt = 0;
+  struct timeval delay = {0, 0};
+
+  while (IsEmptyQueue()) {
+    if (GetStatus() != RepoStatus::RUN) {
+      break;
+    }
+    loop_cnt++;
+    if (loop_cnt < TASK_ARRIVAL_LOOP_CNT) {
+      continue;
+    }
+    delay.tv_usec = 1;
+    select(0, nullptr, nullptr, nullptr, &delay);
+    __sync_synchronize();
+  }
+
+  return;
 }
 
 void Repository::ReleaseResource() {
