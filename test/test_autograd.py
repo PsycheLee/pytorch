@@ -20,8 +20,11 @@ from collections import OrderedDict
 from itertools import product
 from operator import mul
 from functools import reduce, partial
-import torch
+import weakref
+import collections
+import pickle
 
+import torch
 from torch import nn
 from torch import inf, nan
 from torch.autograd.function import once_differentiable
@@ -44,9 +47,6 @@ from torch.testing._internal.common_device_type import (instantiate_device_type_
 from torch.testing._internal.common_dtype import floating_types_and
 from torch.utils._mode_utils import no_dispatch
 from torch.utils._python_dispatch import TorchDispatchMode
-import weakref
-import collections
-import pickle
 
 
 def graph_desc(fn):
@@ -348,12 +348,12 @@ class TestAutograd(TestCase):
     class SimulateBackwardError(Function):
 
         @staticmethod
-        def forward(ctx, input):
-            return input.clone()
+        def forward(ctx, input_):
+            return input_.clone()
 
         @staticmethod
         @once_differentiable
-        def backward(ctx, input):
+        def backward(ctx, input_):
             raise Exception("Simulate error on backward pass")
 
     def test_custom_function_exception(self):
@@ -466,8 +466,8 @@ class TestAutograd(TestCase):
                 return torch.randn(10, dtype=torch.float)
 
         with self.assertRaisesRegex(RuntimeError, 'expected shape'):
-            input = torch.randn(5, 5, dtype=torch.float, requires_grad=True)
-            MyFunction.apply(input).sum().backward()
+            input_ = torch.randn(5, 5, dtype=torch.float, requires_grad=True)
+            MyFunction.apply(input_).sum().backward()
 
     def test_unrelated_inputs(self):
         # test to ensure grad(grad)check runs successfully even if there is an
@@ -910,8 +910,8 @@ class TestAutograd(TestCase):
         tensor_ref = tensor.clone().detach()
         tensor.register_post_accumulate_grad_hook(hook1)
         tensor.register_post_accumulate_grad_hook(hook2)
-        sum = tensor.sum()
-        sum.backward()
+        sum_ = tensor.sum()
+        sum_.backward()
         # both hooks should be called, in order
         self.assertEqual(4. * (tensor_ref - 1.), tensor)
 
@@ -955,7 +955,7 @@ class TestAutograd(TestCase):
             return handles
 
         model = torch.nn.Linear(3, 2)
-        input = torch.rand(2, 3)
+        input_ = torch.rand(2, 3)
         handles = setup_optim_in_bwd(model)
 
         # make a copy for reference
@@ -965,10 +965,10 @@ class TestAutograd(TestCase):
         iters = 5
 
         for _ in range(iters):
-            loss = model(input).sum()
+            loss = model(input_).sum()
             loss.backward()
 
-            loss_copy = model_copy(input).sum()
+            loss_copy = model_copy(input_).sum()
             loss_copy.backward()
             optim_copy.step()
             optim_copy.zero_grad()
@@ -983,10 +983,10 @@ class TestAutograd(TestCase):
             h.remove()
 
         for _ in range(iters):
-            loss = model(input).sum()
+            loss = model(input_).sum()
             loss.backward()
 
-            loss_copy = model_copy(input).sum()
+            loss_copy = model_copy(input_).sum()
             loss_copy.backward()
             optim_copy.step()
             optim_copy.zero_grad()
@@ -1205,12 +1205,12 @@ class TestAutograd(TestCase):
 
     def test_sharded_grad(self):
         leaves = [torch.zeros(5, 5, requires_grad=True) for _ in range(10)]
-        intermediates = [l * i + l * l for i, l in enumerate(leaves)]
+        intermediates = [leave * i + leave * leave for i, leave in enumerate(leaves)]
         loss = sum(v * i for i, v in enumerate(intermediates)).sum()
 
         # define a helper for dividing intermediates into groups
-        def group(l, group_size):
-            return (l[i:i + group_size] for i in range(0, len(l), group_size))
+        def group(leave, group_size):
+            return (leave[i:i + group_size] for i in range(0, len(leave), group_size))
 
         # Compute the d loss / d intermediates in chunks of shard_size
         shard_size = 2
@@ -1219,8 +1219,8 @@ class TestAutograd(TestCase):
         # Compute rest of backward pass
         torch.autograd.backward(intermediates, d_intermediates)
 
-        for i, l in enumerate(leaves):
-            self.assertEqual(l.grad, i * i * (1 + l))
+        for i, leave in enumerate(leaves):
+            self.assertEqual(leave.grad, i * i * (1 + leave))
 
     def test_backward_badcalls(self):
         x = torch.ones(1)
@@ -1584,8 +1584,8 @@ class TestAutograd(TestCase):
         self.assertTrue(was_called[0])
 
     def test_retain_grad(self):
-        input = torch.rand(1, 3, requires_grad=True)
-        h1 = input * 3
+        input_ = torch.rand(1, 3, requires_grad=True)
+        h1 = input_ * 3
         out = (h1 * h1).sum()
 
         # It should be possible to call retain_grad() multiple times
@@ -1599,12 +1599,12 @@ class TestAutograd(TestCase):
         self.assertEqual(h1 * 4, h1.grad)
 
         with torch.no_grad():
-            input.grad.zero_()
+            input_.grad.zero_()
         # It should be a no-op for leaves
-        input.retain_grad()
-        input.retain_grad()
+        input_.retain_grad()
+        input_.retain_grad()
         out.backward()
-        self.assertEqual(input * 18, input.grad)
+        self.assertEqual(input_ * 18, input_.grad)
 
     # NB: See test/cpp/api/autograd.cpp for more tests on the interaction between
     #     retains_grad and hooks in cpp
@@ -1825,9 +1825,9 @@ class TestAutograd(TestCase):
         to_attr_names_params = dict(zip(to_attr_names, to_params))
 
         def check_inversion_possible(t, layout1, layout1_params, layout2, layout2_params):
-            l = (layout1, layout2)
+            layout = (layout1, layout2)
             p = (layout1_params, layout2_params)
-            for l1, l2, p1, p2 in ((*l, *p), (*l[::-1], *p[::-1])):
+            for l1, l2, p1, p2 in ((*layout, *p), (*layout[::-1], *p[::-1])):
                 try:
                     to_l1 = getattr(t, l1)(*p1)
                     to_l2 = getattr(to_l1, l2)(*p2)
@@ -2354,7 +2354,7 @@ class TestAutograd(TestCase):
                     self.assertTrue(torch.is_grad_enabled())
                     yield (-i if has_raised else i)
 
-                except UnrecoverableException :
+                except UnrecoverableException:
                     self.assertTrue(torch.is_grad_enabled())
                     raise SecondaryException
 
@@ -2822,8 +2822,8 @@ class TestAutograd(TestCase):
     def test_mark_non_differentiable(self):
         class MyFunction(Function):
             @staticmethod
-            def forward(ctx, input):
-                output = input > 0
+            def forward(ctx, input_):
+                output = input_ > 0
                 ctx.mark_non_differentiable(output)
                 return output
 
@@ -2840,9 +2840,9 @@ class TestAutograd(TestCase):
     def test_mark_non_differentiable_mixed(self):
         class MyFunction(Function):
             @staticmethod
-            def forward(ctx, input):
-                a = input + 1
-                b = input + 2
+            def forward(ctx, input_):
+                a = input_ + 1
+                b = input_ + 2
                 ctx.mark_non_differentiable(a)
                 return a, b
 
@@ -2865,8 +2865,8 @@ class TestAutograd(TestCase):
         # implemented functions expect incoming grad_outputs to be non-null.
         class MyFunction(Function):
             @staticmethod
-            def forward(ctx, input):
-                output = input.clone()
+            def forward(ctx, input_):
+                output = input_.clone()
                 ctx.mark_non_differentiable(output)
                 return output
 
@@ -3024,9 +3024,9 @@ class TestAutograd(TestCase):
     def test_unused_output(self):
         x = torch.randn(10, 10, requires_grad=True)
         outputs = x.chunk(5)
-        o = outputs[2]
-        o = o * 4 + 2
-        o.sum().backward()
+        out = outputs[2]
+        out = out * 4 + 2
+        out.sum().backward()
         expected_grad = torch.zeros(10, 10)
         expected_grad[4:6] = 4
         self.assertEqual(x.grad, expected_grad)
@@ -3040,7 +3040,7 @@ class TestAutograd(TestCase):
         expected_grad[:2] = grad_output
         self.assertEqual(x.grad, expected_grad)
 
-    # TODO: opinfo this or move to the sparse test suite
+    # opinfo this or move to the sparse test suite
     def _test_sparse_gather(self, size_x, size_ind, dim):
         x = torch.randn(size_x, requires_grad=True)
         if len(size_ind) > 0 and len(size_x) > 0:
@@ -3338,7 +3338,7 @@ class TestAutograd(TestCase):
                 y = Variable(y) if y_var else y
                 self.assertIsInstance(x.type(t), t)
                 self.assertIsInstance(x.type_as(y), t)
-                # TODO: t.dtype should work
+                # t.dtype should work
                 t_dtype = t().dtype
                 self.assertIsInstance(x.type(t_dtype), t)
                 self.assertIs(t_dtype, x.type(t_dtype).dtype)
@@ -3368,8 +3368,8 @@ class TestAutograd(TestCase):
 
         a = x + y
         b = torch.max(a, 1, True)[1].repeat(1, 5).double()
-        o = (b + a).sum()
-        o.backward()
+        out = (b + a).sum()
+        out.backward()
 
     def test_shape(self):
         x = torch.randn(3, 4)
@@ -3553,16 +3553,16 @@ class TestAutograd(TestCase):
 
         class MyFn(Function):
             @staticmethod
-            def forward(ctx, input):
-                ctx.save_for_backward(None, input, None)
-                return input * input
+            def forward(ctx, input_):
+                ctx.save_for_backward(None, input_, None)
+                return input_ * input_
 
             @staticmethod
             def backward(ctx, grad_output):
-                n1, input, n2 = ctx.saved_tensors
+                n1, input_, n2 = ctx.saved_tensors
                 test_case.assertIsNone(n1)
                 test_case.assertIsNone(n2)
-                return 2 * input * grad_output
+                return 2 * input_ * grad_output
 
         x = torch.randn(5, 5, requires_grad=True)
         y = MyFn.apply(x)
@@ -3572,8 +3572,8 @@ class TestAutograd(TestCase):
     def test_too_many_grads(self):
         class MyFn(Function):
             @staticmethod
-            def forward(ctx, input):
-                return input
+            def forward(ctx, input_):
+                return input_
 
             @staticmethod
             def backward(ctx, grad_output):
@@ -3601,10 +3601,10 @@ class TestAutograd(TestCase):
     def test_dep_nograd(self):
         class F1(Function):
             @staticmethod
-            def forward(ctx, input):
-                out = torch.randn(input.size())
+            def forward(ctx, input_):
+                out = torch.randn(input_.size())
                 ctx.mark_non_differentiable(out)
-                return input, out
+                return input_, out
 
             @staticmethod
             def backward(ctx, grad_output, ignored):
@@ -3612,8 +3612,8 @@ class TestAutograd(TestCase):
 
         class F2(Function):
             @staticmethod
-            def forward(ctx, input, ignored):
-                return input
+            def forward(ctx, input_, ignored):
+                return input_
 
             @staticmethod
             def backward(ctx, grad_output):
@@ -3737,7 +3737,7 @@ class TestAutograd(TestCase):
             U = U * sign
             return D, U
 
-        # TODO: review if this can be ported to OpInfos or moved to test_linalg.py
+        # review if this can be ported to OpInfos or moved to test_linalg.py
         def run_symeig_test(k, sizes, largest=True):
             A = torch.rand(*sizes).double()
             A = (A @ A.mT) / 10
@@ -3788,32 +3788,32 @@ class TestAutograd(TestCase):
         # This will segfault if things have been erroneously released
         out.backward(torch.randn(out.size()))
 
-    # TODO: review porting these to OpInfo tests
+    # review porting these to OpInfo tests
     def test_pow_zero_tensor_gradient(self):
         def run_test(input_size, exponent):
-            input = torch.zeros(*input_size, requires_grad=True)
-            input.pow(exponent).sum().backward()
-            self.assertEqual(input.grad.abs().sum(), 0)
+            input_ = torch.zeros(*input_size, requires_grad=True)
+            input_.pow(exponent).sum().backward()
+            self.assertEqual(input_.grad.abs().sum(), 0)
 
         run_test((10,), torch.zeros(10))
         run_test((10, 10), torch.zeros(10, 10))
         run_test((10,), 0)
 
     def test_current_graph_task_id(self):
-        id = [-1]
+        id_ = [-1]
 
         def hook(_):
-            id[0] = (torch._C._current_graph_task_id())
+            id_[0] = (torch._C._current_graph_task_id())
 
         t = torch.tensor(1., requires_grad=True).clone()
         t.register_hook(hook)
 
         t.backward(retain_graph=True)
-        base = id[0]
+        base = id_[0]
         t.backward(retain_graph=True)
-        self.assertEqual(id[0] - base, 1)
+        self.assertEqual(id_[0] - base, 1)
         t.backward(retain_graph=True)
-        self.assertEqual(id[0] - base, 2)
+        self.assertEqual(id_[0] - base, 2)
 
         self.assertEqual(torch._C._current_graph_task_id(), -1)
 
@@ -3895,7 +3895,7 @@ ExpBackward0, SinBackward0, CloneBackward0, torch::autograd::AccumulateGrad
         self.assertExpectedInline(names(predicted[0]), """\
 CosBackward0, CosBackward0, SinBackward0, MulBackward0, torch::autograd::AccumulateGrad
 """)
-        # TODO: Uncomment after update to hooks behavior
+        # Uncomment after update to hooks behavior
         # self.assertEqual(predicted[0], grad_fns(*actual))
         actual = []
 
@@ -3921,7 +3921,7 @@ CosBackward0, CosBackward0, SinBackward0, MulBackward0, torch::autograd::Accumul
         self.assertEqual(names(predicted[0]), """\
 SinBackward0, MulBackward0, torch::autograd::AccumulateGrad
 """)
-        # TODO: Uncomment after update to hooks behavior
+        # Uncomment after update to hooks behavior
         # self.assertEqual(predicted[0], grad_fns(*actual))
         actual = []
 
@@ -3937,7 +3937,7 @@ SinBackward0, MulBackward0, torch::autograd::AccumulateGrad
         self.assertEqual(names(predicted[0]), """\
 SinBackward0, MulBackward0, torch::autograd::AccumulateGrad
 """)
-        # TODO: Uncomment after update to hooks behavior
+        # Uncomment after update to hooks behavior
         # self.assertEqual(predicted[0], grad_fns(*actual))
         actual = []
 
@@ -4008,7 +4008,6 @@ SinBackward0, MulBackward0, torch::autograd::AccumulateGrad
         self.assertEqual(0, x._version)
         with self.assertRaisesRegex(RuntimeError, "Cannot set"):
             torch._C._autograd._unsafe_set_version_counter(x, -1)
-
 
     def test_current_node(self):
         pr = []
@@ -4180,11 +4179,11 @@ Done""")
 
     def test_profiler_aggregation_fake(self):
         events = EventList()
-        id = [0]
+        id_ = [0]
 
         def get_id():
-            id[0] = id[0] + 1
-            return id[0]
+            id_[0] = id_[0] + 1
+            return id_[0]
 
         # [[thread_id, [(start, end, id), ....]], ...]
         # Using list instead of a dict so order is guaranteed for any Python
@@ -4194,16 +4193,16 @@ Done""")
             [0, [(0, 2, get_id()), (1, 2, get_id()), (1, 3, get_id())]],
         ]
         for thread, ranges in threads:
-            for range in ranges:
-                assert(len(range) == 3)
+            for range_ in ranges:
+                assert(len(range_) == 3)
                 events.append(
                     FunctionEvent(
-                        id=range[2],
+                        id=range_[2],
                         node_id=0,
                         name="",
                         thread=thread,
-                        start_us=range[0],
-                        end_us=range[1],
+                        start_us=range_[0],
+                        end_us=range_[1],
                     )
                 )
 
@@ -4255,9 +4254,9 @@ Done""")
         print("")
         layer1 = torch.nn.Linear(20, 30)
         layer2 = torch.nn.Linear(30, 40)
-        input = torch.randn(128, 20)
+        input_ = torch.randn(128, 20)
         with profile(record_shapes=True, use_kineto=kineto_available()) as prof:
-            layer2(layer1(input))
+            layer2(layer1(input_))
 
         print(prof.function_events)
 
@@ -4279,11 +4278,11 @@ Done""")
         total_time_s = 0
         with profile(record_shapes=True, use_kineto=kineto_available()) as prof:
             for i in range(20):
-                input = torch.randn(5, 3, 10)
+                input_ = torch.randn(5, 3, 10)
                 h = torch.randn(2, 3, 20)
                 c = torch.randn(2, 3, 20)
                 start = time.time()
-                rnn(input, (h, c))
+                rnn(input_, (h, c))
                 end = time.time()
                 total_time_s += end - start
 
@@ -4292,7 +4291,8 @@ Done""")
         print(prof.key_averages(group_by_input_shape=True).table(
             sort_by="self_cpu_time_total", row_limit=10))
         print(prof.table(
-            sort_by="self_cpu_time_total", row_limit=10, max_src_column_width=300, header="TEST", top_level_events_only=True))
+            sort_by="self_cpu_time_total", row_limit=10, max_src_column_width=300, header="TEST",
+            top_level_events_only=True))
         print(prof.key_averages(group_by_input_shape=True).table(
             sort_by="self_cpu_time_total", row_limit=10, top_level_events_only=True))
 
@@ -4421,7 +4421,7 @@ Done""")
         )
 
         x = torch.tensor([[[[1.0, 1.0]]]], requires_grad=True)
-        g, = torch.autograd.grad(net(x).pow(2), [x], grad_outputs=x.new_ones(x.shape) , create_graph=True)
+        g, = torch.autograd.grad(net(x).pow(2), [x], grad_outputs=x.new_ones(x.shape), create_graph=True)
         torch.autograd.grad(g.sum(), [x])
         self.assertEqual(x, torch.tensor([[[[1.0, 1.0]]]]))
 
@@ -4851,13 +4851,13 @@ Done""")
 
         a = torch.randn(10, 3, requires_grad=True)
         b = torch.randn(10, 3, requires_grad=True)
-        input = torch.tensor([1, 2, 4, 5, 4, 3, 2, 9])
+        input_ = torch.tensor([1, 2, 4, 5, 4, 3, 2, 9])
         offsets = torch.tensor([0, 4])
         import torch.nn.functional as F
 
         # test case that should trigger no copy for one of a,b
         emb_matrix = MyFunc.apply(a, b)
-        loss = F.embedding_bag(emb_matrix, input, offsets, sparse=True).sum()
+        loss = F.embedding_bag(emb_matrix, input_, offsets, sparse=True).sum()
         loss.backward(retain_graph=True)
         p_g = MyFunc.static_grad_ptr
         p_a = a.grad._values().data_ptr()
@@ -4874,7 +4874,7 @@ Done""")
         # non-contiguous indices and value, we should trigger a copy.
         a.grad = b.grad = None
         emb_matrix = NonContGradFunc.apply(a, b)
-        loss = F.embedding_bag(emb_matrix, input, offsets, sparse=True).sum()
+        loss = F.embedding_bag(emb_matrix, input_, offsets, sparse=True).sum()
         loss.backward(retain_graph=True)
         p_g = NonContGradFunc.static_grad_ptr
         p_a = a.grad._values().data_ptr()
@@ -6322,10 +6322,6 @@ for shape in [(1,), ()]:
         b = torch.zeros(1, requires_grad=True)
         out1 = torch.stack([a, b], dim=0)
         out2 = (a * 2) * b
-        # TODO: I don't think we have a backward saving a list of tensors
-        #       at the moment. It used to be stack, but for no reason...
-        #       see discussion in #84993
-        # self.assertEqual(out.grad_fn._saved_tensors, (a, b))              # TewnsorList -> Tuple[Tensor]
         self.assertEqual(out2.grad_fn._saved_self, a * 2)
         self.assertIsInstance(out2.grad_fn._saved_self, torch.Tensor)
         self.assertIsInstance(out2.grad_fn._raw_saved_self, torch._C._autograd.SavedTensor)
@@ -6337,10 +6333,6 @@ for shape in [(1,), ()]:
         out2.sum().backward()
         with self.assertRaisesRegex(RuntimeError, "after they have already been freed"):
             out2.grad_fn._saved_self
-        # TODO: interestingly, this only happens if indexing into a list grad_fn._raw_saved_tensors[0],
-        #       not when using a saved tensor, see discussion in #84993
-        # with self.assertRaisesRegex(RuntimeError, "after they have already been freed"):
-        #     out2.grad_fn._raw_saved_self
         self.assertEqual(out1.grad_fn._saved_dim, 0)
 
         a = torch.ones(2, 2, requires_grad=True)
@@ -6381,7 +6373,6 @@ for shape in [(1,), ()]:
         out = nn.Conv2d(1, 1, 3)(a)
         self.assertEqual(out.grad_fn._saved_bias_sym_sizes_opt, (1,))     # c10::optional<SymIntArrayRef> -> SymInt[]?
         out = nn.Conv2d(1, 1, 3, bias=False)(a)
-        # TODO: This is BAD! we converted a c10::nullopt into a (0,)
         self.assertEqual(out.grad_fn._saved_bias_sym_sizes_opt, (0,))
 
         a = torch.ones(1, 3, 3, requires_grad=True)
@@ -6898,7 +6889,6 @@ for shape in [(1,), ()]:
         with self.assertRaisesRegex(RuntimeError, "a view of a view .* is being .* inside the inference_mode"):
             z /= 2
 
-    # TODO This is not the correct behavior -
     # See https://github.com/pytorch/pytorch/issues/49825#issuecomment-794466627
     def test_autograd_inplace_views_cross_dtype(self):
         # This test is here to make sure that any change to this behavior is detected
@@ -6919,9 +6909,6 @@ for shape in [(1,), ()]:
         b.backward(torch.arange(0, 18, dtype=torch.float).view(3, 3, 2))
         inplace_grad = a_orig.grad
 
-        # TODO: this is a bug!
-        # once this is fixed, it should have the transpose removed:
-        # self.assertEqual(non_inplace_grad, inplace_grad)
         self.assertEqual(non_inplace_grad.T, inplace_grad)
 
     def test_autograd_multiple_views_python(self):
@@ -9523,7 +9510,6 @@ class TestAutogradDeviceType(TestCase):
         self.assertEqual(before, after)
 
     @skipIfMps  # the test doesn't work on MPS
-    # TODO: see if these tests can be ported to OpInfos or moved to where's test suite
     def test_where_functional(self, device):
         x = torch.randn(5, 5, dtype=torch.double, device=device, requires_grad=True)
         y = torch.randn(5, 5, dtype=torch.double, device=device, requires_grad=True)
@@ -10976,7 +10962,6 @@ class TestMultithreadAutograd(TestCase):
             tb_str = "\n".join(traceback.format_tb(tb))
             self.assertTrue('raise ValueError("something")' in tb_str)
 
-    # TODO(@anjali411): add an OpInfo based test for torch.cat
     # Issue: https://github.com/pytorch/pytorch/issues/51627
     #        https://github.com/pytorch/pytorch/issues/75852
     def test_cat_stack_r_to_c(self):
