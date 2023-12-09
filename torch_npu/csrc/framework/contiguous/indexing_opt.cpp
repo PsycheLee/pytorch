@@ -117,7 +117,7 @@ private:
                               const ContiguousTensorDesc &src_desc) {
     const auto &base_size = src_desc.base_sizes_;
     // recover contiguous base tensor
-    at::Tensor temp_src = at::empty(src_desc.base_sizes_, src.options());
+    auto temp_src =  TransContiguous::GetCachedTensor(src_desc.base_sizes_, src.options());
     temp_src.set_(src.storage(), temp_src.storage_offset(), temp_src.sizes(),
                   temp_src.strides());
 

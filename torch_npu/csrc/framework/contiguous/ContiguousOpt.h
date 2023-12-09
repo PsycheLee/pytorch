@@ -54,6 +54,11 @@ public:
     static bool cached_contiguous_optimize_with_anyformat_(
             at::Tensor &self, const at::Tensor &src, ContiguousTensorDesc &src_desc);
     static ska::flat_hash_map<size_t, CachedContiguousOpt> cached_contiguous_opt;
+    static at::Tensor& GetCachedTensor(c10::IntArrayRef sizes, const c10::TensorOptions &options, bool combined = false);
+    static at::Tensor& GetCachedCombinedFormatTensor(c10::IntArrayRef sizes, const c10::TensorOptions &options,
+                                                     int64_t format);
+    static ska::flat_hash_map<size_t, at::Tensor> cached_storage_hash;
+    static ska::flat_hash_map<size_t, at::Tensor> combined_format_storage_hash;
 
 private:
   static OptimizationCases optCasesDefault;

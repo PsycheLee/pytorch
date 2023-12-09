@@ -7,7 +7,8 @@ namespace native {
 OptimizationCases TransContiguous::optCasesDefault = {};
 OptimizationCases TransContiguous::optCasesAnyFormat = {"reshape", "slice"};
 ska::flat_hash_map<size_t, CachedContiguousOpt> TransContiguous::cached_contiguous_opt;
-
+    ska::flat_hash_map<size_t, at::Tensor> TransContiguous::cached_storage_hash;
+    ska::flat_hash_map<size_t, at::Tensor> TransContiguous::combined_format_storage_hash;
 
 ContiguousTensorDesc TransContiguous::GetTensorDescInfo(
     const at::Tensor &src, const OptimizationCases &opt_cases) {
@@ -98,6 +99,15 @@ bool TransContiguous::contiguous_optimize_with_anyformat_(
         return seed;
     }
 
+    size_t GetHash_(c10::IntArrayRef small_vector_size)
+    {
+        size_t seed = 0;
+        for (auto i = 0; i < small_vector_size.size(); i++) {
+            seed ^= small_vector_size[i] + (seed << 6) + (seed >> 2);
+        }
+        return seed;
+    }
+
     size_t GetHash_(const ContiguousTensorDesc &src_desc)
     {
         size_t hash_src_desc = (GetHash_(src_desc.sizes_)<<52) +
@@ -120,6 +130,53 @@ bool TransContiguous::contiguous_optimize_with_anyformat_(
             return true;
         }
         return false;
+    }
+
+    at::Tensor& TransContiguous::GetCachedTensor(c10::IntArrayRef sizes, const c10::TensorOptions &options, bool combined)
+    {
+        size_t hash_src_desc;
+        if (combined) {
+            hash_src_desc = (GetHash_(sizes) << 48) + hash_value(options.dtype().id());
+        } else {
+            hash_src_desc = (GetHash_(sizes) << 16) + hash_value(options.dtype().id());
+        }
+        auto it = TransContiguous::cached_storage_hash.find(hash_src_desc);
+        if (it == TransContiguous::cached_storage_hash.end()) {
+            auto  temp_src = at::empty(sizes, options);
+            TransContiguous::cached_storage_hash[hash_src_desc] = std::move(temp_src);
+            return TransContiguous::cached_storage_hash[hash_src_desc];
+        } else {
+            auto src_base_info = torch_npu::NPUBridge::GetNpuStorageImpl(it->second)->get_npu_desc();
+            if (src_base_info.base_sizes_ == sizes && src_base_info.data_type_.id() == options.dtype().id()) {
+                return it->second;
+            }
+            auto  temp_src = at::empty(sizes, options);
+            TransContiguous::cached_storage_hash[hash_src_desc] = std::move(temp_src);
+            return TransContiguous::cached_storage_hash[hash_src_desc];
+        }
+    }
+
+    at::Tensor& TransContiguous::GetCachedCombinedFormatTensor(
+        c10::IntArrayRef sizes, const c10::TensorOptions &options, int64_t format)
+    {
+        size_t hash_src_desc = (GetHash_(sizes)<< 16) + hash_value(options.dtype().id());
+        auto it = TransContiguous::combined_format_storage_hash.find(hash_src_desc);
+        if (it == TransContiguous::combined_format_storage_hash.end()) {
+            auto  temp_src = OpPreparation::ApplyTensorWithFormat(sizes, options, format);
+            TransContiguous::combined_format_storage_hash[hash_src_desc] = std::move(temp_src);
+            return TransContiguous::combined_format_storage_hash[hash_src_desc];
+        } else {
+            auto src_base_info = torch_npu::NPUBridge::GetNpuStorageImpl(it->second)->get_npu_desc();
+            if (src_base_info.base_sizes_ == sizes) {
+                RECORD_FUNCTION("SkipApplyTensorWithFormat", std::vector<c10::IValue>({sizes}));
+                at::Tensor& src = it->second;
+                NPUNativeFunctions::set_(src, src.storage(), src_base_info.base_offset_, src_base_info.base_sizes_, src_base_info.base_strides_);
+                return src;
+            }
+            auto temp_src = OpPreparation::ApplyTensorWithFormat(sizes, options, format);
+            TransContiguous::combined_format_storage_hash[hash_src_desc] = std::move(temp_src);
+            return TransContiguous::combined_format_storage_hash[hash_src_desc];
+        }
     }
 
     bool TransContiguous::cached_contiguous_optimize_with_anyformat_(
