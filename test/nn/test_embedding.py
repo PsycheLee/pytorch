@@ -5,6 +5,9 @@ import itertools
 from itertools import product
 
 import torch
+import torch.nn.functional as F
+import torch.nn as nn
+import torch_npu
 from torch.testing._internal.common_utils import run_tests, set_default_dtype, skipIfTorchDynamo, \
     instantiate_parametrized_tests, parametrize as parametrize_test, _assertGradAndGradgradChecks, IS_JETSON
 from torch.testing._internal.common_cuda import TEST_CUDA
@@ -13,8 +16,6 @@ from torch.testing._internal.common_device_type import dtypes as mdtype
 from torch.testing._internal.common_device_type import onlyNativeDeviceTypes, dtypes, \
     instantiate_device_type_tests, dtypesIfCUDA, onlyCUDA, \
     TEST_WITH_ROCM, skipCUDAIf, skipMeta
-import torch.nn.functional as F
-import torch.nn as nn
 from torch.testing._internal.common_utils import dtype2prec_DONTUSE
 
 
