@@ -130,7 +130,7 @@ public:
             auto ret = hcclGetCommAsyncError(hcclComm_, &hcclAsyncErr_);
             if (ret != HCCL_SUCCESS) {
                 TORCH_NPU_WARN("hcclGetCommAsyncError interface query error");
-                ASCEND_LOGD("hcclGetCommAsyncError interface query error");  
+                ASCEND_LOGD("hcclGetCommAsyncError interface query error"); 
                 return HCCL_SUCCESS;
             }
         }
