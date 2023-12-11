@@ -2,7 +2,6 @@ from pathlib import Path
 from typing import List, Dict
 import yaml
 
-import torch
 from torchgen.model import NativeFunction, FunctionSchema
 from torchgen.api.autograd import (
     match_differentiability_info, NativeFunctionWithDifferentiabilityInfo,
@@ -10,13 +9,14 @@ from torchgen.api.autograd import (
 )
 from torchgen.packaged.autograd.load_derivatives import load_derivatives
 
+import torch_npu
 from codegen.utils import get_torchgen_dir, CUSTOM_YAML_NAME, PathManager
 from codegen.gen_backend_stubs import parse_native_and_custom_yaml
 
 
 AUTOGRAD_BLACK_LIST = {'npu_format_cast.Tensor', 'npu_format_cast_', 'npu_format_cast_.acl_format'}
 
-VERSION_PART = torch.__version__.split('.')
+VERSION_PART = torch_npu.__version__.split('.')
 
 
 def parse_derivatives(
