@@ -6181,8 +6181,8 @@ for shape in [(1,), ()]:
 
         class MyFunc(Function):
             @staticmethod
-            def forward(ctx, input):
-                return input
+            def forward(ctx, input_):
+                return input_
 
             @staticmethod
             @once_differentiable
@@ -6209,35 +6209,35 @@ for shape in [(1,), ()]:
 
         class MyFunc(Function):
             @staticmethod
-            def forward(ctx, input):
-                return input
+            def forward(ctx, input_):
+                return input_
 
             @staticmethod
             @once_differentiable
-            def backward(ctx, input):
+            def backward(ctx, input_):
                 if 1 in install_callbacks_in_depths:
                     # Add a callback to execute.
                     Variable._execution_engine.queue_callback(inc_inner_counter)
 
-                return input
+                return input_
 
         class MyReentrantFunc(Function):
             @staticmethod
-            def forward(ctx, input):
-                return input
+            def forward(ctx, input_):
+                return input_
 
             @staticmethod
             @once_differentiable
-            def backward(ctx, input):
+            def backward(ctx, input_):
                 if 0 in install_callbacks_in_depths:
                     # Add a callback to execute.
                     Variable._execution_engine.queue_callback(inc_outer_counter)
                 # Reentrant backward call.
-                tmp_inp = input.detach().requires_grad_()
+                tmp_inp = input_.detach().requires_grad_()
                 with torch.enable_grad():
                     tmp_out = (MyFunc.apply(tmp_inp)).sum()
                 tmp_out.backward()
-                return input
+                return input_
 
         t1 = torch.rand((3, 3), requires_grad=True)
         t2 = MyReentrantFunc.apply(t1)
@@ -6833,7 +6833,7 @@ for shape in [(1,), ()]:
         multi_view_err = "function that returns multiple views"
         custom_err = "view was created inside a custom Function"
 
-        def run_tests(fn):
+        def run_tests_(fn):
             for fn_type in ("normal", "multi_view", "custom"):
                 for grad_mode_view in (True, False):
                     for grad_mode_iview in (True, False):
@@ -6864,13 +6864,13 @@ for shape in [(1,), ()]:
         # This list was created by logging gen_inplace_or_view_type.py
         #   detach_ is excluded for this test because it cannot be applied to
         #   views and thus does not return a view
-        run_tests(lambda v: v.as_strided_((1, 0), (2, 2)))
-        run_tests(lambda v: v.transpose_(0, 0))
-        run_tests(lambda v: v.t_())
-        run_tests(lambda v: v.squeeze_(0))
-        run_tests(lambda v: v.unsqueeze_(0))
-        run_tests(lambda v: v.swapdims_(0, 0))
-        run_tests(lambda v: v.swapaxes_(0, 0))
+        run_tests_(lambda v: v.as_strided_((1, 0), (2, 2)))
+        run_tests_(lambda v: v.transpose_(0, 0))
+        run_tests_(lambda v: v.t_())
+        run_tests_(lambda v: v.squeeze_(0))
+        run_tests_(lambda v: v.unsqueeze_(0))
+        run_tests_(lambda v: v.swapdims_(0, 0))
+        run_tests_(lambda v: v.swapaxes_(0, 0))
 
     def test_autograd_inplace_view_of_view(self):
         x = torch.zeros(2)
@@ -8455,6 +8455,7 @@ def index_perm_variable(shape, max_indices):
     index = torch.randperm(max_indices).narrow(0, 0, reduce(mul, shape)).view(shape)
     return index
 
+
 def bernoulli_scalar():
     return torch.tensor(0, dtype=torch.uint8).bernoulli_()
 
@@ -8469,26 +8470,26 @@ class TestAutogradForwardModeBatchedGrad(TestCase):
                                   check_batched_forward_grad=True))
 
     def test_out_of_place_not_same_layout(self):
-        input = torch.zeros([2, 2]).transpose(0, 1)
+        input_ = torch.zeros([2, 2]).transpose(0, 1)
         tangent = torch.zeros([2, 2, 2])
 
         def jvp(tangent):
             with fwAD.dual_level():
-                x = fwAD.make_dual(input, tangent)
+                x = fwAD.make_dual(input_, tangent)
                 return fwAD.unpack_dual(x)[1]
         x_tangent = torch._vmap_internals._vmap(jvp, 0, 0)(tangent)
 
         self.assertIsNot(x_tangent, tangent)
 
     def test_inplace_on_view_same_layout(self):
-        input = torch.zeros([2, 2])
+        input_ = torch.zeros([2, 2])
         tangent = torch.zeros([2, 2, 2])
         base = torch.zeros([2, 2])
         view = base.view_as(base)
 
         def jvp(tangent):
             with fwAD.dual_level():
-                x = fwAD.make_dual(input, tangent)
+                x = fwAD.make_dual(input_, tangent)
                 view.copy_(x)
                 return fwAD.unpack_dual(x)[1], fwAD.unpack_dual(view)[1], fwAD.unpack_dual(view._base)[1]
         x_tangent, view_tangent, base_tangent = torch._vmap_internals._vmap(jvp, 0, 0)(tangent)
@@ -8498,13 +8499,13 @@ class TestAutogradForwardModeBatchedGrad(TestCase):
         self.assertIs(x_tangent, tangent)
 
     def test_inplace_on_view_not_same_layout(self):
-        input = torch.zeros([2, 2])
+        input_ = torch.zeros([2, 2])
         tangent = torch.zeros([2, 2, 2])
         view = torch.zeros([2, 2]).transpose(0, 1)
 
         def jvp(tangent):
             with fwAD.dual_level():
-                x = fwAD.make_dual(input, tangent)
+                x = fwAD.make_dual(input_, tangent)
                 view.copy_(x)
                 return fwAD.unpack_dual(x)[1], fwAD.unpack_dual(view)[1], fwAD.unpack_dual(view._base)[1]
         x_tangent, view_tangent, base_tangent = torch._vmap_internals._vmap(jvp, 0, 0)(tangent)
@@ -8613,9 +8614,9 @@ class TestAutogradForwardMode(TestCase):
             dual = fwAD.make_dual(a, b)
             torch.diagonal(dual, offset=0)
 
-        input = torch.rand([0, 1], dtype=torch.complex128, requires_grad=True)
+        input_ = torch.rand([0, 1], dtype=torch.complex128, requires_grad=True)
         func = partial(torch.diagonal, offset=0)
-        torch.autograd.gradcheck(func, (input,), check_forward_ad=True)
+        torch.autograd.gradcheck(func, (input_,), check_forward_ad=True)
 
     def test_metadata_check_when_primal_has_conj_bit(self):
         # Make sure the _has_same_storage_numel is a fallthrough, so that
@@ -9205,6 +9206,7 @@ class TestAutogradForwardMode(TestCase):
         # context manager. If you do, there is something wrong with the
         # locking of the forward ad level most likely
 
+
 # Generic device type autograd tests.
 class TestAutogradDeviceType(TestCase):
 
@@ -9225,26 +9227,26 @@ class TestAutogradDeviceType(TestCase):
         fns = (torch.scatter_reduce, torch.index_reduce)
         reduces = ('amin', 'amax')
         for fn, reduction in product(fns, reduces):
-            input = torch.randn((2, 3), device=device, dtype=torch.float64, requires_grad=True)
-            src = input.clone().detach_().requires_grad_(True)
+            input_ = torch.randn((2, 3), device=device, dtype=torch.float64, requires_grad=True)
+            src = input_.clone().detach_().requires_grad_(True)
             idx = torch.arange(2).to(dtype=torch.long, device=device)
             if fn == torch.scatter_reduce:
                 idx = idx.unsqueeze(-1).expand((2, 3))
 
-            gradcheck(fn, (input, 0, idx, src, reduction), check_batched_grad=False)
+            gradcheck(fn, (input_, 0, idx, src, reduction), check_batched_grad=False)
 
     def test_scatter_index_reduce_prod_gradgrad_error(self, device):
         # test that double backward raises an error for the case where 2 zeros in src
         # are scattered to the same position in self
-        input = torch.tensor([1.], device=device, dtype=torch.float64, requires_grad=True)
+        input_ = torch.tensor([1.], device=device, dtype=torch.float64, requires_grad=True)
         src = torch.tensor([0., 0.], device=device, dtype=torch.float64, requires_grad=True)
         idx = torch.tensor([0, 0], device=device, dtype=torch.long)
 
         for fn in (torch.scatter_reduce, torch.index_reduce):
             # check that this case passes on gradcheck
-            gradcheck(fn, (input, 0, idx, src, 'prod'), check_batched_grad=False)
+            gradcheck(fn, (input_, 0, idx, src, 'prod'), check_batched_grad=False)
             with self.assertRaisesRegex(RuntimeError, "Double backward is unsupported for"):
-                gradgradcheck(fn, (input, 0, idx, src, 'prod'))
+                gradgradcheck(fn, (input_, 0, idx, src, 'prod'))
 
     @skipIfMps  # the test doesn't work on MPS as double types are not supported
     def test_parameter_resize(self, device):
@@ -9281,8 +9283,6 @@ class TestAutogradDeviceType(TestCase):
                 return z.coalesce().values()
 
             gradcheck(fn, (inp,), check_batched_grad=False)
-            # FIXME: make gradgradcheck work.
-            # gradgradcheck(fn, (inp,), check_batched_grad=False)
 
             # assert that _values is non-differentiable
             with self.assertRaisesRegex(RuntimeError, "does not have a grad_fn"):
@@ -9352,10 +9352,10 @@ class TestAutogradDeviceType(TestCase):
     def test_pyscalar_conversions(self, device):
         def _test_pyscalar_conversions(t, integral_conv):
             # integral -> integral
-            l = t(torch.zeros(1, 1, 1, dtype=torch.long))
+            data = t(torch.zeros(1, 1, 1, dtype=torch.long))
             pyscalar = -12345
-            l[0] = pyscalar
-            self.assertEqual(integral_conv(l), pyscalar)
+            data[0] = pyscalar
+            self.assertEqual(integral_conv(data), pyscalar)
 
             # floating point -> floating point
             f = Variable(t(torch.randn(1, 1, dtype=torch.double)))
@@ -9373,8 +9373,8 @@ class TestAutogradDeviceType(TestCase):
             # check we can convert something that loses precision
             pyscalar = 1234567890123456789
             self.assertNotEqual(pyscalar, integral_conv(float(pyscalar)))
-            l[0] = pyscalar
-            self.assertEqual(float(l), float(pyscalar))
+            data[0] = pyscalar
+            self.assertEqual(float(data), float(pyscalar))
 
             # floating point -> integral
             f[0] = nan
@@ -9392,14 +9392,13 @@ class TestAutogradDeviceType(TestCase):
                 self.assertEqual(expected, bool(tensor))
                 self.assertEqual(expected, True if tensor else False)
 
-            test_nonzero(l, 0, False)
-            test_nonzero(l, -2, True)
+            test_nonzero(data, 0, False)
+            test_nonzero(data, -2, True)
             test_nonzero(f, 0.0, False)
             test_nonzero(f, sys.float_info.min, True)
             test_nonzero(f, nan, bool(nan))
             test_nonzero(f, inf, bool(inf))
             test_nonzero(f, -inf, bool(-inf))
-
 
         _test_pyscalar_conversions(lambda x: x.to(device), lambda x: int(x))
 
@@ -9583,11 +9582,11 @@ class TestAutogradDeviceType(TestCase):
     def test_rnn_backward_to_input_but_not_parameters(self, device):
         # this checks whether it is possible to not require
         # weight parameters, but require inputs, see #7722
-        l = torch.nn.LSTM(2, 3).to(device)
-        for p in l.parameters():
+        lstm = torch.nn.LSTM(2, 3).to(device)
+        for p in lstm.parameters():
             p.requires_grad = False
         s = torch.randn(1, 1, 2, requires_grad=True, device=device)
-        out, _ = l(s)
+        out, _ = lstm(s)
         out.sum().backward()
         self.assertFalse(s.grad is None or s.grad.abs().sum().item() == 0)
 
@@ -9683,8 +9682,8 @@ class TestAutogradDeviceType(TestCase):
 
     @deviceCountAtLeast(2)
     def test_inputbuffer_add_multidevice(self, devices):
-        input = torch.randn(1, device=devices[0], requires_grad=True)
-        output = input.to(device=devices[1]) + input.to(device=devices[1])
+        input_ = torch.randn(1, device=devices[0], requires_grad=True)
+        output = input_.to(device=devices[1]) + input_.to(device=devices[1])
         output.backward()
 
     @onlyCPU
@@ -10298,6 +10297,7 @@ class TestAllowMutationOnSaved(TestCase):
             with self.assertRaisesRegex(RuntimeError, msg):
                 with torch.autograd.graph.allow_mutation_on_saved_tensors() as ctx:
                     pass
+
 
 class TestAutogradInferenceMode(TestCase):
     def _is_inference_tensor(self, tensor):
@@ -10946,8 +10946,8 @@ class TestMultithreadAutograd(TestCase):
     def test_preserve_backtrace(self):
         class Foo(torch.autograd.Function):
             @staticmethod
-            def forward(ctx, input):
-                return input
+            def forward(ctx, input_):
+                return input_
 
             @staticmethod
             def backward(ctx, *grad):
@@ -11000,6 +11000,7 @@ class TestMultithreadAutograd(TestCase):
 
         torch.autograd.set_multithreading_enabled(True)
         self.assertTrue(torch.autograd.is_multithreading_enabled())
+
 
 class TestNestedCheckpoint(TestCase):
     @staticmethod
@@ -11104,11 +11105,10 @@ class TestNestedCheckpoint(TestCase):
                         self.assertTrue(torch.allclose(expected, actual))
                         self.check_graph_dies(actual_fn)
 
-
     @parametrize("early_stop", [True, False])
     def test_nested_checkpoint_two_children(self, early_stop):
         with torch.utils.checkpoint.set_checkpoint_early_stop(early_stop):
-            grad, sum, c = self.grad, self.sum, self.checkpoint
+            grad, sum_, c = self.grad, self.sum, self.checkpoint
 
             def f(x):
                 return x.sin().exp().sin()
@@ -11123,16 +11123,16 @@ class TestNestedCheckpoint(TestCase):
                 return g(f(x))
 
             a = torch.randn(3, 3, requires_grad=True)
-            expected = grad(sum(grad(sum(h))))(a)
-            actual = grad(sum(grad(sum(c(hc)))))(a)
+            expected = grad(sum_(grad(sum_(h))))(a)
+            actual = grad(sum_(grad(sum_(c(hc)))))(a)
             self.assertTrue(torch.allclose(expected, actual))
 
-            actual = grad(sum(c(grad(sum(c(hc))))))(a)
+            actual = grad(sum_(c(grad(sum_(c(hc))))))(a)
             self.assertTrue(torch.allclose(expected, actual))
 
             self.check_graph_dies(grad(c(hc)))
-            self.check_graph_dies(grad(sum(grad(sum(c(hc))))))
-            self.check_graph_dies(grad(sum(c(grad(sum(c(hc)))))))
+            self.check_graph_dies(grad(sum_(grad(sum_(c(hc))))))
+            self.check_graph_dies(grad(sum_(c(grad(sum_(c(hc)))))))
 
     @parametrize("early_stop", [True, False])
     def test_nested_checkpoint_non_tensor_inputs_and_outputs(self, early_stop):

@@ -14,8 +14,6 @@ from torch.testing._internal.logging_tensor import LoggingTensor
 
 # Utilities for parametrizing the tensor constructors used in autograd tests
 #
-# TODO: maybe move somewhere so other tests can also use
-#
 # NB: Not all factory functions included. A complete(?) list can be found here:
 #     https://pytorch.org/cppdocs/notes/tensor_creation.html
 base_ctors_dict = {
@@ -26,6 +24,7 @@ base_ctors_dict = {
     "tensor": torch.tensor,
 }
 base_ctors = types.SimpleNamespace(**base_ctors_dict)
+
 
 def wrap_with_logging_tensor(ctor):
     def wrapper(*args, **kwargs):
@@ -1413,6 +1412,7 @@ class TestAutogradFunctional(TestCase):
 
         self.assertEqual(hvp, torch.mm(hes, v.unsqueeze(1)).squeeze(1))
         self.assertEqual(vhp, torch.mm(v.unsqueeze(0), hes).squeeze(0))
+
 
 instantiate_parametrized_tests(TestAutogradFunctional)
 
