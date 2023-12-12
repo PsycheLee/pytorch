@@ -29,6 +29,7 @@ from torch.nn.utils.fusion import fuse_linear_bn_weights
 from torch.nn import Parameter
 from torch.nn.parallel._functions import Broadcast
 from torch.types import _TensorOrTensors
+from url import get_url
 import torch_npu
 from torch.testing._internal.common_dtype import integral_types, get_all_math_dtypes, floating_types
 from torch.testing._internal.common_utils import freeze_rng_state, run_tests, TestCase, skipIfNoLapack, skipIfRocm, \
@@ -165,7 +166,7 @@ class TestNN(NNTestCase):
 
     def test_module_backcompat(self):
         from torch.serialization import SourceChangeWarning
-        path = download_file('https://download.pytorch.org/test_data/linear.pt')
+        path = download_file(get_url('linear'))
         with warnings.catch_warnings():
             warnings.simplefilter('ignore', SourceChangeWarning)
             m = torch.load(path)
@@ -11277,7 +11278,7 @@ class TestNNDeviceType(NNTestCase):
 
     # Merge into OpInfo?
     @skipCUDAIf(True, """Test is flaky on Linux and Windows, typical error message:
-                          https://github.com/pytorch/pytorch/issues/34870""")
+                          pytorch issue 34870""")
     def test_ctc_loss(self, device):
         batch_size = 64
         num_labels = 101
