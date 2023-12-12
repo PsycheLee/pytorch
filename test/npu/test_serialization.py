@@ -14,7 +14,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 torch_npu.npu.set_device("npu:0")
 
 
-# acl format
+# acl format 
 FORMAT_NCHW = 0
 FORMAT_ND = 2
 FORMAT_NC1HWC0 = 3
