@@ -80,9 +80,9 @@ void ProfilerMgr::Start(const NpuTraceConfig &npu_config, bool cpu_trace) {
       NPU_LOGE("Get Device ID failed.");
       return;
     }
-    const uint32_t deviceNum = 1;
-    uint32_t deviceIdList[deviceNum] = {deviceId};
-    EnableMsProfiler(deviceIdList, deviceNum, aic_metrics, datatype_config);
+    const uint32_t deviceNumber = 1;
+    uint32_t deviceIdList[deviceNumber] = {deviceId};
+    EnableMsProfiler(deviceIdList, deviceNumber, aic_metrics, datatype_config);
   }
 
   if (cpu_trace == true) {
