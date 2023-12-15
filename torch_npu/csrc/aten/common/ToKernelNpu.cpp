@@ -54,7 +54,7 @@ static inline at::Tensor to_impl_npu(
        self.suggest_memory_format() == memory_format)) {
     return self;
   }
-
+  //  test
   if (memory_format == c10::MemoryFormat::Preserve) {
     if (self.is_non_overlapping_and_dense()) {
       // Copy all strides
