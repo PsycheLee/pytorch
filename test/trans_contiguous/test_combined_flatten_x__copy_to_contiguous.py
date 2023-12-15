@@ -55,7 +55,7 @@ class CombinedFlattenXCopyToContiguous(TestCase):
             # case 1: flatten+strideslice ==> can be optimized as slice(contiguous with offset) + select
             with torch.autograd.profiler.profile(use_device='npu') as prof:
                 npu_out1 = npu_input.flatten()[2:100:10].contiguous()
-            self.assertEqual(check_operators_in_prof(['contiguous_d_Reshape', 'contiguous_d_StridedSlice'], prof),
+            self.assertEqual(check_operators_in_prof(['contiguous_h_memRepoint', 'contiguous_d_StridedSlice'], prof),
                              True, "Error operators called!")
             cpu_out1 = cpu_input.flatten()[2:100:10].contiguous()
             self.assertRtolEqual(npu_out1.to("cpu").numpy(), cpu_out1.numpy())
@@ -67,6 +67,27 @@ class CombinedFlattenXCopyToContiguous(TestCase):
                              True, "Error operators called!")
             cpu_out2 = cpu_input[:, 2:20:3].flatten().contiguous()
             self.assertRtolEqual(npu_out2.to("cpu").numpy(), cpu_out2.numpy())
+
+    def test_flatten_reshape_strideslice_contiguous(self, device="npu"):
+        dtype_list3 = [np.complex64, np.complex128]
+        format_list3 = [-1]
+        shape_list3 = [
+            [20, 30, 40, 16],
+        ]
+
+        shape_format3 = []
+        for i in dtype_list3:
+            for j in format_list3:
+                for k in shape_list3:
+                    shape_format3.append([i, j, k])
+
+        for item in shape_format3:
+            cpu_input, npu_input = create_common_tensor(item, 0, 100)
+            # case 1: flatten+strideslice ==> can be optimized as slice(contiguous with offset) + select
+            with torch.autograd.profiler.profile(use_device='npu') as prof:
+                npu_out1 = npu_input.flatten()[2:100:10].contiguous()
+            self.assertEqual(check_operators_in_prof(['contiguous_d_Reshape', 'contiguous_d_StridedSlice'], prof),
+                             True, "Error operators called!")
 
 
 if __name__ == "__main__":
