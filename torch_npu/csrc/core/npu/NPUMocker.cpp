@@ -4,12 +4,14 @@
 #include "torch_npu/csrc/framework/NPUDefine.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/toolkit/mocker/inc/mocker_defines.h"
+#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/core/npu/THNPUCachingHostAllocator.h"
 
 #include "ATen/record_function.h"
 
 #include <dlfcn.h>
 #include <queue>
-#include <shared_mutex>
+#include <mutex>
 #include <utility>
 
 #include "acl/acl_op_compiler.h"
@@ -37,6 +39,7 @@ public:
   aclrtStream stream;
   std::vector<uint8_t> data;
   std::string label;
+  queue::EventAllocatorType allocatorType = queue::RESERVED;
 };
 
 class TorchQueueTaskHandle {
@@ -142,7 +145,11 @@ public:
     switch (task.type) {
     case queue::QueueParamType::RECORD_EVENT: {
       aclrtRecordEvent(event, stream_);
-      c10_npu::NPUEventManager::GetInstance().DecreaseUnrecordedCount(event);
+      if (task.allocatorType == c10_npu::queue::HOST_ALLOCATOR_EVENT) {
+        THNPUCachingHostAllocator_insertCompleteEvent(event);
+      } else if (task.allocatorType == c10_npu::queue::NPU_ALLOCATOR_EVENT) {
+        c10_npu::NPUCachingAllocator::NpuAllocatorInsertRecordedEvent(event);
+      }
       aclrtSynchronizeStream(stream_);
       break;
     }
@@ -168,6 +175,7 @@ public:
   void Pack(Task &task, queue::QueueParamType type, void *data,
             size_t size) override {
     auto param = static_cast<c10_npu::queue::EventParas *>(data);
+    task.allocatorType =  param->eventAllocatorType;
     task.data.resize(sizeof(aclrtEvent), 0U);
     memcpy(task.data.data(), &param->event, sizeof(aclrtEvent));
   }
@@ -241,7 +249,7 @@ public:
   }
 
   int Launch(queue::QueueParamType type, void *data, size_t size) {
-    std::shared_lock<std::shared_mutex> sharedLock(launch_mutex_);
+    std::unique_lock<std::mutex> sharedLock(launch_mutex_);
     auto task = GetHandle(type)->PackTask(type, data, size);
     M_DLOG() << "Stream " << stream_ << " launch " << task.label;
     RECORD_FUNCTION("Launch@" + task.label, std::vector<c10::IValue>{});
@@ -258,7 +266,7 @@ public:
   }
 
   void Sync() {
-    std::unique_lock<std::shared_mutex> sharedLock(launch_mutex_);
+    std::unique_lock<std::mutex> sharedLock(launch_mutex_);
     while (pendingTaskNum_ > 0 && !cancel_) {
     }
   }
@@ -289,7 +297,7 @@ private:
   std::mutex mutex_;
   std::condition_variable cond_;
 
-  std::shared_mutex launch_mutex_;
+  std::mutex launch_mutex_;
 };
 
 class StreamManager {

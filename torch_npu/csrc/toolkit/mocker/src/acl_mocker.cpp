@@ -37,6 +37,7 @@ DEF_MOCK_ORIGIN(aclrtEventElapsedTime, float *ms, aclrtEvent start,
                 aclrtEvent end);
 DEF_MOCK_ORIGIN(aclrtMemcpy, void *dst, size_t destMax, const void *src,
                 size_t count, aclrtMemcpyKind kind);
+DEF_MOCK_ORIGIN(aclrtQueryDeviceStatus, int32_t deviceId, aclrtDeviceStatus *deviceStatus);
 
 __attribute__((constructor)) void InitMockAcl() {
   if (initialized) {
@@ -62,6 +63,7 @@ __attribute__((constructor)) void InitMockAcl() {
   LOAD_MOCK_ORIGIN(aclrtSynchronizeEvent);
   LOAD_MOCK_ORIGIN(aclrtEventElapsedTime);
   LOAD_MOCK_ORIGIN(aclrtMemcpy);
+  LOAD_MOCK_ORIGIN(aclrtQueryDeviceStatus);
 
   initialized = true;
   RECORD_MOCKER_LOADED("acl");
@@ -99,19 +101,19 @@ extern "C" {
 
 aclError aclrtMalloc(void **devPtr, size_t size, aclrtMemMallocPolicy policy) {
   RECORD_MOCK();
-  *devPtr = malloc(size);
+  *devPtr = malloc(32U);
   M_DLOG() << "Mocking malloc " << size << " bytes to " << *devPtr;
-  memset(*devPtr, 0, size);
+  memset(*devPtr, 0, 32U);
   return ACL_SUCCESS;
 }
 
 aclError aclrtMallocAlign32(void **devPtr, size_t size,
                             aclrtMemMallocPolicy policy) {
   RECORD_MOCK();
-  *devPtr = malloc((size + 31U) / 32U * 32U);
+  *devPtr = malloc(32U);
   M_DLOG() << "Mocking malloc " << size << " bytes to " << *devPtr
            << ", align32";
-  memset(*devPtr, 0, size);
+  memset(*devPtr, 0, 32U);
   return ACL_SUCCESS;
 }
 
@@ -128,8 +130,6 @@ aclError aclrtMemcpy(void *dst, size_t destMax, const void *src, size_t count,
     M_DLOG() << "Mocking copy from device " << src << " to host " << dst
              << " size " << count;
     memset(dst, 0, count);
-  } else {
-    CALL_ORIGIN(aclrtMemcpy, dst, destMax, src, count, kind);
   }
   return ACL_SUCCESS;
 }
@@ -191,6 +191,13 @@ aclError aclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag) {
   M_DLOG() << "Create event " << *event << " with flag " << flag;
   return ret;
 }
+
+aclError aclrtQueryDeviceStatus(int32_t deviceId, aclrtDeviceStatus *deviceStatus) {
+  M_DLOG() << "Query device " << deviceId << " status";
+  *deviceStatus = ACL_RT_DEVICE_STATUS_NORMAL;
+  return ACL_SUCCESS;
+}
+
 aclError aclrtResetEvent(aclrtEvent event, aclrtStream stream) {
   return CALL_ORIGIN(aclrtResetEvent, event, stream);
 }
@@ -202,7 +209,7 @@ aclError aclrtRecordEvent(aclrtEvent event, aclrtStream stream) {
   return CALL_ORIGIN(aclrtRecordEvent, event, stream);
 }
 aclError aclrtStreamWaitEvent(aclrtStream stream, aclrtEvent event) {
-  return CALL_ORIGIN(aclrtStreamWaitEvent, stream, event);
+  return ACL_SUCCESS;
 }
 aclError aclrtSynchronizeEvent(aclrtEvent event) {
   return CALL_ORIGIN(aclrtSynchronizeEvent, event);

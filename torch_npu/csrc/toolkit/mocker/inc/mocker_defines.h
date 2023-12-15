@@ -1,12 +1,14 @@
 #pragma once
 #include <iostream>
 #include <sstream>
+#include <sys/types.h>
+#include <sys/syscall.h>
 #include <unistd.h>
 
 namespace mocker {
 class Logger : public std::basic_ostringstream<char> {
 public:
-  Logger() { *this << "PID:" << getpid() << " TID:" << gettid() << " "; }
+  Logger() { *this << "PID:" << getpid() << " TID:" << syscall(SYS_gettid) << " "; }
   ~Logger() override { std::cerr << str() << std::endl; }
 };
 } // namespace mocker
