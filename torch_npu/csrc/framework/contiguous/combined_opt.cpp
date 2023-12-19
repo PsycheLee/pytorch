@@ -73,8 +73,7 @@ private:
         // Record src infos for recovering after trans-contiguous
         auto src_storage_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->get_npu_desc();
 
-        at::Tensor base_tensor =
-                at::empty(src_storage_desc.base_sizes_, src.options());
+        at::Tensor base_tensor =  TransContiguous::GetCachedTensor(src_storage_desc.base_sizes_, src.options(), true);
         base_tensor.set_(src.storage());
 
         // Reconstruct combined discontiguous tensor ==trans==> contiguous tensor
@@ -446,8 +445,7 @@ Inference order: permute, select, slice.
       } else if (can_be_optimize_from_default_cases(src_desc_)) {
         // case 2: The first tensor is discontiguous-type,
         // conduct the standard optimization procedure.
-        auto transfer_tensor = OpPreparation::ApplyTensorWithFormat(
-            src.sizes(), src.options(),
+        auto transfer_tensor = TransContiguous::GetCachedCombinedFormatTensor(src.sizes(), src.options(),
             torch_npu::NPUBridge::GetNpuStorageImpl(src)->get_npu_desc().npu_format_);
         return (copy_optimize_contiguous_by_given_cases(transfer_tensor, src,
                                                         opt_cases_first) &&
