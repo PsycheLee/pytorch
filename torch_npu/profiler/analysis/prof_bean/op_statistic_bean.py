@@ -2,7 +2,7 @@ class OpStatisticBean:
     HEADERS = ["OP Type", "Core Type", "Count", "Total Time(us)", "Min Time(us)", "Avg Time(us)",
                "Max Time(us)", "Ratio(%)"]
 
-    def __init__(self, data: list):
+    def __init__(self, data: dict):
         self._data = data
 
     @property

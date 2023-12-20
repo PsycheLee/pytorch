@@ -4,7 +4,7 @@ from ..prof_common_func.csv_headers import CsvHeaders
 class OpSummaryBean:
     headers = []
 
-    def __init__(self, data: list):
+    def __init__(self, data: dict):
         self._data = data
 
     @property
