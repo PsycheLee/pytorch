@@ -27,5 +27,7 @@ TORCH_NPU_API at::Tensor npu_format_cast(const at::Tensor &tensor, int64_t acl_f
 TORCH_NPU_API at::Tensor empty_with_format(c10::IntArrayRef sizes, const c10::TensorOptions &options,
                                            int64_t format, bool keep_format = false);
 
+TORCH_NPU_API c10::SmallVector<int64_t, 5> get_storage_sizes(const at::Tensor& self);
+
 } // namespace native
 } // namespace at_npu
