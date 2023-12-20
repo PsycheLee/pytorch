@@ -37,5 +37,10 @@ at::Tensor empty_with_format(c10::IntArrayRef sizes, const c10::TensorOptions &o
     return OpPreparation::ApplyTensorWithFormat(sizes, options, format, keep_format);
 }
 
+c10::SmallVector<int64_t, 5> get_storage_sizes(const at::Tensor& self)
+{
+    return NPUNativeFunctions::get_storage_sizes(self);
+}
+
 } // namespace native
 } // namespace at_npu
