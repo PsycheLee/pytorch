@@ -297,6 +297,15 @@ aclrtContext NpuSysCtrl::InitializedContext(int device_index)
     return nullptr;
 }
 
+int64_t NpuSysCtrl::InitializedDeviceCount()
+{
+    if (GetInitFlag()) {
+        return static_cast<int64_t>(device_count_);
+    }
+    TORCH_CHECK(false, "no npu device has been initialized!");
+    return -1;
+}
+
 void NpuSysCtrl::RegisterReleaseFn(ReleaseFn release_fn,
                                    ReleasePriority priority) {
     const auto& iter = this->release_fn_.find(priority);

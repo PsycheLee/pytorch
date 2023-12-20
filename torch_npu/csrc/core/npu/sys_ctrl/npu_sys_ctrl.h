@@ -60,6 +60,8 @@ public:
 
     aclrtContext InitializedContext(int device_index);
 
+    int64_t InitializedDeviceCount();
+
     // Register fn to be called during stage of exit and
     // the callability of fn is guaranteed by the caller.
      void RegisterReleaseFn(ReleaseFn release_fn,
