@@ -456,11 +456,6 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
         // Block the current stream on the HCCL stream
         (*hcclEndEvents_)[i].block(currentStream);
         ASCEND_LOGI("Event: block hccl work is successfully executed.");
-        // If we use the work to do barrier, we should block here
-        if (!barrierTensors_.empty()) {
-            c10_npu::NPUGuard npuGuard(devices_[i]);
-            c10_npu::npuSynchronizeDevice();
-        }
     }
 
     if (!recorded_inputs_.empty()) {
@@ -511,6 +506,14 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
             abort();
             // Throw exception (from main thread here)
             handleException(TearDown);
+        }
+    }
+    
+    if (!barrierTensors_.empty()) {
+        // If we use the work to do barrier, we should block here
+        for (const auto i : c10::irange(devices_.size())) {
+            c10_npu::NPUGuard npuGuard(devices_[i]);
+            c10_npu::npuSynchronizeDevice();
         }
     }
 }
@@ -576,23 +579,10 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     ASCEND_LOGI(
         "Get env HCCL_EXEC_TIMEOUT value %u, and set op wait timeout to %u.", hccl_exec_timeout, kOpWaitTimeout);
 
-    char* blockingWait = getenv(HCCL_BLOCKING_WAIT);
-    try {
-        if (blockingWait != nullptr) {
-            auto val = std::stoi(blockingWait);
-            if (val == 1) {
-                // Make wait() and synchronize() a blocking call.
-                blockingWait_ = true;
-            } else if (val != 0) {
-                throw std::runtime_error("Invalid value for environment variable: " + std::string(HCCL_BLOCKING_WAIT));
-            }
-        }
-    } catch (std::exception& e) {
-        throw std::runtime_error("Invalid value for environment variable: " + std::string(HCCL_BLOCKING_WAIT));
-    }
+    blockingWait_ = c10_npu::option::OptionsManager::CheckUseHcclBlockingWait();
     asyncErrorHandling_ =
         static_cast<ErrorHandlingMode>(c10_npu::option::OptionsManager::CheckUseHcclAsyncErrorHandleEnable());
-    desyncDebug_ = static_cast<bool>(c10_npu::option::OptionsManager::CheckUseDesyncDebugEnable());
+    desyncDebug_ = c10_npu::option::OptionsManager::CheckUseDesyncDebugEnable();
 
     if (blockingWait_) {
         if (asyncErrorHandling_ != NoHandling || desyncDebug_) {

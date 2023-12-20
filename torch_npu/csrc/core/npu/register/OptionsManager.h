@@ -23,8 +23,9 @@ public:
     static uint32_t GetHCCLExecTimeout();
     static std::string CheckDisableDynamicPath();
     static int32_t GetACLExecTimeout();
+    static bool CheckUseHcclBlockingWait();
     static uint32_t CheckUseHcclAsyncErrorHandleEnable();
-    static uint32_t CheckUseDesyncDebugEnable();
+    static bool CheckUseDesyncDebugEnable();
     C10_NPU_API static bool isACLGlobalLogOn(aclLogLevel level);
 
 private:
