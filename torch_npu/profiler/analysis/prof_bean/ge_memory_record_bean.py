@@ -20,7 +20,7 @@ from ..prof_common_func.constant import convert_us2ns
 
 class GeMemoryRecordBean:
 
-    def __init__(self, data: list):
+    def __init__(self, data: dict):
         self._data = data
 
     @property
