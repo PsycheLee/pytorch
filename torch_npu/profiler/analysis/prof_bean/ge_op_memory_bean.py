@@ -7,7 +7,7 @@ from ..prof_common_func.constant import convert_ns2us_str
 
 
 class GeOpMemoryBean:
-    def __init__(self, data: list):
+    def __init__(self, data: dict):
         self._data = data
 
     @property
