@@ -57,6 +57,56 @@ def _is_npu(self):
     return torch_npu._C.is_npu(self)
 
 
+class NPUDtypeCache(object):
+    init = False
+    dtype_list = []
+    dtype_dict = {}
+
+    @classmethod
+    def dtype_list_dict_init(cls):
+        if cls.init:
+            cls.dtype_list += [
+                torch_npu.npu.BoolTensor,
+                torch_npu.npu.ByteTensor,
+                torch_npu.npu.CharTensor,
+                torch_npu.npu.DoubleTensor,
+                torch_npu.npu.FloatTensor,
+                torch_npu.npu.HalfTensor,
+                torch_npu.npu.IntTensor,
+                torch_npu.npu.LongTensor,
+                torch_npu.npu.ShortTensor,
+            ]
+
+            for dtype in cls.dtype_list:
+                cls.dtype_dict[str(dtype).split("'")[1]] = dtype
+                
+            for k in cls.dtype_dict:
+                cls.dtype_dict[k.replace('torch_npu', 'torch.')] = cls.dtype_dict[k]
+            cls.init = True
+
+    @classmethod
+    def get_dtype_list(cls):
+        return cls.dtype_list
+
+    @classmethod
+    def get_dtype_dict(cls):
+        return cls.dtype_dict
+
+
+def npu_type(self, dtype=None, non_blocking=False, **kwargs):
+    if dtype is None:
+        return self.type_raw(dtype, non_blocking, **kwargs)
+    
+    NPUDtypeCache.dtype_list_dict_init()
+    if isinstance(dtype, str) and dtype in NPUDtypeCache.get_dtype_dict():
+        dtype_class = NPUDtypeCache.get_dtype_dict()[dtype]
+        return self.to(dtype=dtype_class.dtype, device='npu', non_blocking=non_blocking)
+    elif dtype in NPUDtypeCache.get_dtype_list():
+        return self.to(dtype=dtype.dtype, device='npu', non_blocking=non_blocking)
+    else:
+        return self.type_raw(dtype, non_blocking, **kwargs)
+
+
 def add_tensor_methods():
     torch.Tensor.npu_format_cast_ = npu_format_cast_
     torch.Tensor.npu_format_cast = npu_format_cast
@@ -65,3 +115,5 @@ def add_tensor_methods():
     torch.Tensor.copy_memory_ = copy_memory_
     torch.Tensor.one_ = one_
     torch.Tensor.npu_confusion_transpose = npu_confusion_transpose
+    torch.Tensor.type_raw = torch.Tensor.type
+    torch.Tensor.type = npu_type
