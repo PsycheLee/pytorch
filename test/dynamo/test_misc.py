@@ -181,10 +181,10 @@ class MiscTests(torch._dynamo.test_case.TestCase):
 
     def test_inplace(self):
         def inplace1(a, b):
-            o = torch.empty((10, 10))
-            o.copy_(a)
-            o -= b
-            return o
+            res = torch.empty((10, 10))
+            res.copy_(a)
+            res -= b
+            return res
 
         torch._dynamo.testing.standard_test(self, inplace1, 2, expected_ops=3)
 
@@ -193,9 +193,9 @@ class MiscTests(torch._dynamo.test_case.TestCase):
             a = a[:5, :]
             b = b[:5, :]
             x, y = a.size()
-            o = torch.empty((x, y))
-            o.copy_(a / b)
-            return o
+            res = torch.empty((x, y))
+            res.copy_(a / b)
+            return res
 
         torch._dynamo.testing.standard_test(
             self,
@@ -210,9 +210,9 @@ class MiscTests(torch._dynamo.test_case.TestCase):
             a = a[:5, :]
             b = b[:5, :]
             x, y = a.shape
-            o = torch.empty((x, y))
-            o.copy_(a / b)
-            return o
+            res = torch.empty((x, y))
+            res.copy_(a / b)
+            return res
 
         torch._dynamo.testing.standard_test(
             self,
@@ -994,7 +994,7 @@ class MiscTests(torch._dynamo.test_case.TestCase):
         cnts = torch._dynamo.testing.CompileCounter()
         opt_fn = torch._dynamo.optimize(cnts)(fn)
         self.assertEqual(opt_fn(2), [None] * 4)
-        # TODO: the captured frame here is a bit goofy, because we don't
+        # Do for later: the captured frame here is a bit goofy, because we don't
         # output anything and none of the traced operations have side
         # effects.  Probably need better heuristic for bailing on
         # dynamo if there are no outputs
@@ -1325,7 +1325,6 @@ class MiscTests(torch._dynamo.test_case.TestCase):
             if t2_np:
                 t2 = t2.numpy()
             try:
-                # TODO try a bit harder
                 result = op(t1, t2)
             except (RuntimeError, TypeError, IndexError):
                 continue
