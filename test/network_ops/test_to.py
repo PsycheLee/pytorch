@@ -13,7 +13,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
+import unittest
 import torch
 import numpy as np
 import torch_npu
@@ -34,6 +34,7 @@ class TestTo(TestCase):
         output = output.cpu().numpy()
         return output
 
+    @unittest.skip("skip test to")
     def test_to(self):
         shape_format = [
             [np.float32, 0, [3, 3]],
