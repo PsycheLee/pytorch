@@ -4104,15 +4104,15 @@ def fn():
             self.assertTrue(same(real, dynamo_result))
 
     def test_error_on_nested_fx_trace(self):
-        input = torch.rand(2, 3)
+        input1 = torch.rand(2, 3)
 
         def f(x):
             x + x
 
-        real = f(input)
+        real = f(input1)
 
         optimized = torch._dynamo.optimize("eager")(f)
-        self.assertTrue(same(optimized(input), real))
+        self.assertTrue(same(optimized(input1), real))
 
         with self.assertRaisesRegex(RuntimeError, "Detected that you are using FX"):
             gm = torch.fx.symbolic_trace(optimized)
@@ -5807,8 +5807,8 @@ def fn():
     @torch._dynamo.config.patch(automatic_dynamic_shapes=False)
     def test_compile_profiler(self):
         class Model(torch.nn.Module):
-            def forward(self, input):
-                return input + input
+            def forward(self, input1):
+                return input1 + input1
 
         model = Model()
         with CompileProfiler() as prof:
