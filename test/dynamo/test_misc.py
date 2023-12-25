@@ -5839,9 +5839,9 @@ def fn():
             _ = compiled(new_shape_input)
 
             base_checker().check("Recompile Reasons").check("'forward'").check(
-                "tensor 'L['input']' size mismatch at index 0. expected 2, actual 3"
+                "tensor 'L['input1']' size mismatch at index 0. expected 2, actual 3"
             ).check(
-                "tensor 'L['input']' size mismatch at index 0. expected 3, actual 4"
+                "tensor 'L['input1']' size mismatch at index 0. expected 3, actual 4"
             ).run(
                 prof.report()
             )
