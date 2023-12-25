@@ -15,9 +15,7 @@
 
 
 namespace c10d_npu {
-// Environment variable which controls whether or not wait() is blocking or
-// non-blocking.
-constexpr const char* HCCL_BLOCKING_WAIT = "HCCL_BLOCKING_WAIT";
+
 constexpr const char* HCCL_BACKEND_NAME = "hccl";
 
 // Environment variable which controls whether or not we perform Async Error

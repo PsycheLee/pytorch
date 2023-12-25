@@ -3,6 +3,7 @@
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include <c10d/Utils.hpp>
 
 namespace c10_npu {
 namespace option {
@@ -101,19 +102,24 @@ int32_t OptionsManager::GetACLExecTimeout()
     return static_cast<int32_t>(envFlag);
 }
 
-uint32_t OptionsManager::CheckUseHcclAsyncErrorHandleEnable()
+// Environment variable which controls whether or not wait() is blocking or
+// non-blocking.
+static std::vector<std::string> HCCL_BLOCKING_WAIT = {"HCCL_BLOCKING_WAIT"};
+bool OptionsManager::CheckUseHcclBlockingWait()
 {
-    char* asyncErrorHandling_val = std::getenv("HCCL_ASYNC_ERROR_HANDLING");
-    int64_t asyncErrorHandlingFlag =
-        (asyncErrorHandling_val != nullptr) ? strtol(asyncErrorHandling_val, nullptr, 10) : 1;
-    return static_cast<uint32_t>(asyncErrorHandlingFlag);
+    return c10d::getCvarBool(HCCL_BLOCKING_WAIT, false);
 }
 
-uint32_t OptionsManager::CheckUseDesyncDebugEnable()
+static std::vector<std::string> HCCL_ASYNC_ERROR_HANDLING = {"HCCL_ASYNC_ERROR_HANDLING"};
+uint32_t OptionsManager::CheckUseHcclAsyncErrorHandleEnable()
 {
-    char* desyncDebug_val = std::getenv("HCCL_DESYNC_DEBUG");
-    int64_t desyncDebugFlag = (desyncDebug_val != nullptr) ? strtol(desyncDebug_val, nullptr, 10) : 0;
-    return static_cast<uint32_t>(desyncDebugFlag);
+    return static_cast<uint32_t>(c10d::getCvarInt(HCCL_ASYNC_ERROR_HANDLING, 1));
+}
+
+static std::vector<std::string> HCCL_DESYNC_DEBUG = {"HCCL_DESYNC_DEBUG"};
+bool OptionsManager::CheckUseDesyncDebugEnable()
+{
+    return c10d::getCvarBool(HCCL_DESYNC_DEBUG, false);
 }
 
 bool OptionsManager::isACLGlobalLogOn(aclLogLevel level)
