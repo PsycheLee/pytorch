@@ -153,5 +153,7 @@ std::mutex* getFreeMutex();
 void FreeDeviceCachedMemory(int device);
 
 void NpuAllocatorInsertRecordedEvent(aclrtEvent event);
+
+std::string name();
 } // namespace NPUCachingAllocator
 } // namespace c10_npu
