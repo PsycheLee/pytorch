@@ -1296,6 +1296,48 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
         c10d::OpType::ALLREDUCE);
 }
 
+
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
+    std::vector<std::string>& op_type,
+    std::vector<at::Tensor>& tensors,
+    std::vector<uint32_t> remote_rank_list)
+{
+    HcclSendRecvItem sendRecvInfo[op_type.size()];
+    HcclSendRecvType currType;
+    for (size_t i = 0; i < op_type.size(); ++i) {
+        if (op_type[i] == "isend") {
+            currType = HcclSendRecvType::HCCL_SEND;
+        } else if (op_type[i] == "irecv") {
+            currType = HcclSendRecvType::HCCL_RECV;
+        } else {
+            currType = HcclSendRecvType::HCCL_SEND_RECV_RESERVED;
+        }
+        sendRecvInfo[i] = HcclSendRecvItem{currType,
+                                           tensors[i].data_ptr(),
+                                           getNumelForHCCL(tensors[i]),
+                                           getHcclDataType(tensors[i].scalar_type()),
+                                           remote_rank_list[i]
+                                           };
+    }
+    std::vector<at::Tensor> tensors_tmp = {tensors[0]};
+    return collective(
+        tensors_tmp,
+        tensors_tmp,
+        [&](at::Tensor& input, at::Tensor& output, HcclComm comm, c10_npu::NPUStream& stream) {
+            RECORD_FUNCTION("HcclBatchSendRecv", std::vector<c10::IValue>({input}));
+			auto itemNum = static_cast<uint32_t>(op_type.size());
+			auto hccl_call = [&sendRecvInfo, itemNum, comm, stream]() -> int {
+			    return hcclBatchIsendIrecv(sendRecvInfo, itemNum, comm, stream.stream(false));
+			};
+			at_npu::native::OpCommand cmd;
+            cmd.Name("HcclBatchSendRecv");
+            cmd.SetCustomHandler(hccl_call);
+            cmd.Run();
+            return HCCL_SUCCESS;
+        },
+        c10d::OpType::UNKNOWN);
+}
+
 int g_broadcastID = 100000;
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::broadcast(
     std::vector<at::Tensor>& tensors,
