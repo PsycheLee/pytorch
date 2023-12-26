@@ -678,6 +678,16 @@ class NPUMmAllReduceBaseOP(torch.autograd.Function):
                     reduce_op, bias, comm_turn)
 
 
+class NPUQuantMatmulOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_quant_matmul(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, x1: torch.Tensor, x2: torch.Tensor, scale: torch.Tensor, offset: Optional[Tensor] = None,
+                 bias: Optional[Tensor] = None):
+        return g.op("npu::QuantMatmul", x1, x2, scale, offset, bias)
 
 def wrapper_npu_masked_softmax_with_rel_pos_bias(x, atten_mask, relative_pos_bias, scale_value, inner_precision_mode):
     return NPUMaskedSoftmaxWithRelPosBiasOP.apply(x, atten_mask, relative_pos_bias, scale_value, inner_precision_mode)
@@ -925,6 +935,8 @@ def wrapper_npu_incre_flash_attention(self, query, key, value, padding_mask, att
 def wrapper_npu_mm_all_reduce_base(self, x2, hcom, reduce_op, bias, comm_turn):
     return NPUMmAllReduceBaseOP.apply(self, x2, hcom, reduce_op, bias, comm_turn)
 
+def wrapper_npu_quant_matmul(x1, x2, scale, offset, bias):
+    return NPUQuantMatmulOP.apply(x1, x2, scale, offset, bias)
 
 def add_onnx_ops():
     torch_npu.npu_one_hot = wrapper_npu_one_hot
@@ -977,3 +989,4 @@ def add_onnx_ops():
     torch_npu.npu_incre_flash_attention = wrapper_npu_incre_flash_attention
     torch_npu.npu_masked_softmax_with_rel_pos_bias = wrapper_npu_masked_softmax_with_rel_pos_bias
     torch_npu.npu_mm_all_reduce_base = wrapper_npu_mm_all_reduce_base
+    torch_npu.npu_quant_matmul = wrapper_npu_quant_matmul
