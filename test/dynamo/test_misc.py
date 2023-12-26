@@ -5942,7 +5942,7 @@ def fn():
         try:
             from .utils import outer_func
         except ImportError:
-            from .utils import outer_func
+            from utils import outer_func
 
         def gn(x, y):
             return x + y
