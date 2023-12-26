@@ -990,9 +990,9 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
   if (rank_ == 0) {
     HCCL_CHECK_ERROR(HcclGetRootInfo(&hcclID));
   }
-  ASCEND_LOGE("start broadcast master id----------");
+  ASCEND_LOGE("<HCCLInit> start broadcast master id");
   broadcastMasterID(&hcclID);
-  ASCEND_LOGE("end broadcast master id----------");
+  ASCEND_LOGE("<HCCLInit> end broadcast master id");
   c10_npu::OptionalNPUGuard npuGuard;
   std::vector<c10_npu::NPUStream> streamVal;
   streamVal.reserve(devices.size());
@@ -1002,13 +1002,13 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
     int rank = getRank() * devices.size() + i;
 
     npuGuard.set_index(devices[i].index());
-    ASCEND_LOGE("start create hccl com, rank %d ----------", rank);
+    ASCEND_LOGE("<HCCLInit> start create hccl communication, rank %d", rank);
     hcclComms[i] = HCCLComm::create(numRanks, rank, hcclID);
-    ASCEND_LOGE("end create hccl com, rank %d ----------", rank);
+    ASCEND_LOGE("<HCCLInit> end create hccl communication, rank %d", rank);
     // Creates the HCCL streams
     streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
   }
-  ASCEND_LOGE("end hccl com ----------");
+  ASCEND_LOGE("<HCCLInit> end hccl communication");
   hcclStreams_.emplace(devicesKey, std::move(streamVal));
 
   // Note: these events are created with the (default) cudaEventDisableTiming
