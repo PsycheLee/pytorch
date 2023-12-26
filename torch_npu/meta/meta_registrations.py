@@ -22,6 +22,13 @@ def npu_prompt_flash_attention_forward(query, key, value, *, padding_mask=None, 
     return torch.empty_like(query, dtype=query.dtype)
 
 
+@impl(m, "npu_fused_infer_attention_score")
+def npu_scend_infer_attention_forward(query, key, value, *, pse_shift=None, atten_mask=None,
+                                       actual_seq_lengths=None, num_heads=1, scale_value=1.0, pre_tokens=2147473647,
+                                       next_tokens=0, input_layout="BSH", num_key_value_heads=0):
+    return torch.empty_like(query)
+
+
 @impl(m, "npu_fusion_attention")
 def npu_fusion_attention_forward(query, key, value, head_num, input_layout, *, pse=None, padding_mask=None,
                                 atten_mask=None, scale=1.0, keep_prob=1.0, pre_tockens=2147483647, next_tockens=2147483647,
