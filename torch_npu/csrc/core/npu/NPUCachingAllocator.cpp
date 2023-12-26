@@ -2183,5 +2183,9 @@ void NpuAllocatorInsertRecordedEvent(aclrtEvent event) {
   return caching_allocator.device_allocator[device]->insertRecordedEvent(event);
 }
 
+std::string name(){
+    return "native";
+}
+
 } // namespace NPUCachingAllocator
 } // namespace c10_npu
