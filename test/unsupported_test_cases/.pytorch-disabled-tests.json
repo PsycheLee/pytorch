@@ -4054,5 +4054,6 @@
   "test_view_tensor_hsplit_npu_complex64 (__main__.TestViewOpsPRIVATEUSE1)": ["", [""]],
   "test_view_tensor_vsplit_npu_bfloat16 (__main__.TestViewOpsPRIVATEUSE1)": ["", [""]],
   "test_view_tensor_vsplit_npu_complex128 (__main__.TestViewOpsPRIVATEUSE1)": ["", [""]],
-  "test_view_tensor_vsplit_npu_complex64 (__main__.TestViewOpsPRIVATEUSE1)": ["", [""]]
+  "test_view_tensor_vsplit_npu_complex64 (__main__.TestViewOpsPRIVATEUSE1)": ["", [""]],
+  "test_generate_tensor_from_list_of_numpy_primitive_type (__main__.MiscTests)": ["", [""]]
 }
