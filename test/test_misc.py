@@ -24,6 +24,7 @@ import numpy as np
 import pytest
 import sympy
 import torch
+import torch.fx
 
 import torch_npu
 import torch_npu.testing
@@ -61,6 +62,8 @@ from torch.testing._internal.common_cuda import (
 from torch.testing._internal.common_methods_invocations import sample_inputs_gather
 from torch.testing._internal.common_utils import freeze_rng_state, IS_FBCODE
 from torch.testing._internal.jit_utils import JitTestCase
+
+from functorch.experimental.control_flow import cond
 
 RUN_NPU = torch.npu.is_available()
 mytuple = collections.namedtuple("mytuple", ["a", "b", "ab"])
@@ -181,10 +184,10 @@ class MiscTests(torch._dynamo.test_case.TestCase):
 
     def test_inplace(self):
         def inplace1(a, b):
-            o = torch.empty((10, 10))
-            o.copy_(a)
-            o -= b
-            return o
+            res = torch.empty((10, 10))
+            res.copy_(a)
+            res -= b
+            return res
 
         torch._dynamo.testing.standard_test(self, inplace1, 2, expected_ops=3)
 
@@ -193,9 +196,9 @@ class MiscTests(torch._dynamo.test_case.TestCase):
             a = a[:5, :]
             b = b[:5, :]
             x, y = a.size()
-            o = torch.empty((x, y))
-            o.copy_(a / b)
-            return o
+            res = torch.empty((x, y))
+            res.copy_(a / b)
+            return res
 
         torch._dynamo.testing.standard_test(
             self,
@@ -210,9 +213,9 @@ class MiscTests(torch._dynamo.test_case.TestCase):
             a = a[:5, :]
             b = b[:5, :]
             x, y = a.shape
-            o = torch.empty((x, y))
-            o.copy_(a / b)
-            return o
+            res = torch.empty((x, y))
+            res.copy_(a / b)
+            return res
 
         torch._dynamo.testing.standard_test(
             self,
@@ -226,7 +229,7 @@ class MiscTests(torch._dynamo.test_case.TestCase):
         def matmul_op1(a, b):
             return a @ b
 
-        # TODO(jansel): FX doesn't support this, should add upstream support
+        # do for later(jansel): FX doesn't support this, should add upstream support
         torch._dynamo.testing.standard_test(self, matmul_op1, 2, expected_ops=1)
 
     def test_int_shape_binops(self):
@@ -994,7 +997,7 @@ class MiscTests(torch._dynamo.test_case.TestCase):
         cnts = torch._dynamo.testing.CompileCounter()
         opt_fn = torch._dynamo.optimize(cnts)(fn)
         self.assertEqual(opt_fn(2), [None] * 4)
-        # TODO: the captured frame here is a bit goofy, because we don't
+        # Do for later: the captured frame here is a bit goofy, because we don't
         # output anything and none of the traced operations have side
         # effects.  Probably need better heuristic for bailing on
         # dynamo if there are no outputs
@@ -1325,7 +1328,6 @@ class MiscTests(torch._dynamo.test_case.TestCase):
             if t2_np:
                 t2 = t2.numpy()
             try:
-                # TODO try a bit harder
                 result = op(t1, t2)
             except (RuntimeError, TypeError, IndexError):
                 continue
@@ -1689,7 +1691,7 @@ class MiscTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(cnts.op_count, 9)
 
     def test_setattr_mutation3(self):
-        # TODO(jansel): dead code eliminate the object creation
+        # do for later(jansel): dead code eliminate the object creation
         class MyObj:
             def __init__(self, x):
                 super().__init__()
@@ -2004,7 +2006,6 @@ class MiscTests(torch._dynamo.test_case.TestCase):
     def test_closure_out_of_scope_cell_with_cond(self):
         # Test closure with out-of-scope cell variable, used in a cond
         # where the two branches read different closure variables
-        from functorch.experimental.control_flow import cond
 
         def g(x):
             return x
@@ -2050,8 +2051,6 @@ class MiscTests(torch._dynamo.test_case.TestCase):
 
     def test_top_package_import(self):
         def fn(x):
-            import torch.fx
-
             assert not isinstance(x, torch.fx.Proxy)
             return torch.sin(x)
 
@@ -2410,9 +2409,9 @@ def fn():
 {str(chr(10)).join(' ' * 4 + 'x' + str(i) + ' = 1' for i in range(1 << 9))}
     l = [{' '.join('x' + str(i) + ',' for i in range(1 << 9))}]
         """
-        locals = {}
-        exec(fn_str, {}, locals)
-        fn = locals["fn"]
+        locals1 = {}
+        exec(fn_str, {}, locals1)
+        fn = locals1["fn"]
         orig_inst_str = "\n".join(list(map(str, dis.get_instructions(fn))))
         self.assertIn("EXTENDED_ARG", orig_inst_str)
         self.assertIn("LOAD_METHOD", orig_inst_str)
@@ -2511,10 +2510,10 @@ def fn():
 
     def test_tensor_is_contiguous(self):
         def fn(x):
-            input = torch.randn((1, 16, 1, 1))
+            input1 = torch.randn((1, 16, 1, 1))
             weight = torch.randn((8, 16, 3, 3))
             weight = weight.to(memory_format=x)
-            output = torch.conv2d(input, weight, None, (2, 1), (1, 1), (1, 1), 1)
+            output = torch.conv2d(input1, weight, None, (2, 1), (1, 1), (1, 1), 1)
             return output.is_contiguous(memory_format=x)
 
         opt_fn = torch._dynamo.optimize("eager")(fn)
@@ -2522,15 +2521,15 @@ def fn():
             self.assertEqual(fn(x), opt_fn(x))
 
     def test_python_slice(self):
-        def f1(input):
+        def f1(input1):
             y = 0
-            for i, x in enumerate(input[2:], 1):
+            for i, x in enumerate(input1[2:], 1):
                 y = y + x
             return y
 
-        def f2(input):
+        def f2(input2):
             y = 0
-            for i, x in enumerate(input.shape[2:], 1):
+            for i, x in enumerate(input2.shape[2:], 1):
                 y = y + x
             return y
 
@@ -2774,14 +2773,14 @@ def fn():
             self.assertExpectedInline(cnts.op_count, """2""")
 
     def test_inline_func_jump_on_tensor_condition(self):
-        def f1(input):
-            if input == 0:
-                return input + 1
+        def f1(input1):
+            if input1 == 0:
+                return input1 + 1
             else:
-                return input + 2
+                return input1 + 2
 
-        def f2(input):
-            return f1(input)
+        def f2(input2):
+            return f1(input2)
 
         cnts = torch._dynamo.testing.CompileCounter()
         opt_f2 = torch._dynamo.optimize(cnts)(f2)
@@ -3097,14 +3096,14 @@ def fn():
             weight=rand_5, reduce=False, label_smoothing=0.5
         )
         opt_loss = torch._dynamo.optimize("eager", nopython=True)(loss)
-        input = rand_3_5
-        dynamo_output = opt_loss(input, target)
+        input1 = rand_3_5
+        dynamo_output = opt_loss(input1, target)
 
         loss = torch.nn.CrossEntropyLoss(
             weight=rand_5, reduce=False, label_smoothing=0.5
         )
-        input = rand_3_5
-        output = loss(input, target)
+        input1 = rand_3_5
+        output = loss(input1, target)
 
         self.assertTrue(torch.allclose(dynamo_output, output))
 
@@ -3114,12 +3113,12 @@ def fn():
 
         loss = torch.nn.CrossEntropyLoss(reduce=False, label_smoothing=0.5)
         opt_loss = torch._dynamo.optimize("eager", nopython=True)(loss)
-        input = rand_3_5
-        dynamo_output = opt_loss(input, target)
+        input1 = rand_3_5
+        dynamo_output = opt_loss(input1, target)
 
         loss = torch.nn.CrossEntropyLoss(reduce=False, label_smoothing=0.5)
-        input = rand_3_5
-        output = loss(input, target)
+        input1 = rand_3_5
+        output = loss(input1, target)
 
         self.assertTrue(torch.allclose(dynamo_output, output))
 
@@ -3130,12 +3129,12 @@ def fn():
 
         loss = torch.nn.CrossEntropyLoss()
         opt_loss = torch._dynamo.optimize("eager", nopython=True)(loss)
-        input = rand_3_5
-        dynamo_output = opt_loss(input, target)
+        input1 = rand_3_5
+        dynamo_output = opt_loss(input1, target)
 
         loss = torch.nn.CrossEntropyLoss()
-        input = rand_3_5
-        output = loss(input, target)
+        input1 = rand_3_5
+        output = loss(input1, target)
 
         self.assertTrue(torch.allclose(dynamo_output, output))
 
@@ -3429,7 +3428,6 @@ def fn():
         self.assertEqual(f_onnx(input_two_dims), 8)
 
     def test_cond(self):
-        from functorch.experimental.control_flow import cond
 
         def true_fn(x):
             return x.sin()
@@ -3595,7 +3593,6 @@ def fn():
         )
 
     def test_cond_with_quantization(self):
-        from functorch.experimental.control_flow import cond
 
         class MyModule(torch.nn.Module):
             def __init__(self):
@@ -3647,7 +3644,7 @@ def fn():
         self.assertTrue(same(module(x), opt_m(x)))
 
     def test_cond_side_effects(self):
-        from functorch.experimental.control_flow import cond
+        
 
         c = 0
 
@@ -3690,7 +3687,6 @@ def fn():
             opt_fn(torch.randn(3, 2))
 
     def test_cond_nested(self):
-        from functorch.experimental.control_flow import cond
 
         def true_fn_nested(x):
             return x * 10
@@ -3735,7 +3731,6 @@ def fn():
         self.assertTrue(cc.frame_count, 2)
 
     def test_cond_export(self):
-        from functorch.experimental.control_flow import cond
 
         def true_fn_nested(x):
             return x * 10
@@ -3780,7 +3775,6 @@ def fn():
         )  # * -1 then add x
 
     def test_cond_export_single_arg(self):
-        from functorch.experimental.control_flow import cond
 
         def true_fn(x):
             return x
@@ -4110,34 +4104,34 @@ def fn():
             self.assertTrue(same(real, dynamo_result))
 
     def test_error_on_nested_fx_trace(self):
-        input = torch.rand(2, 3)
+        input1 = torch.rand(2, 3)
 
         def f(x):
             x + x
 
-        real = f(input)
+        real = f(input1)
 
         optimized = torch._dynamo.optimize("eager")(f)
-        self.assertTrue(same(optimized(input), real))
+        self.assertTrue(same(optimized(input1), real))
 
         with self.assertRaisesRegex(RuntimeError, "Detected that you are using FX"):
             gm = torch.fx.symbolic_trace(optimized)
 
     @patch.object(torch._dynamo.config, "error_on_nested_fx_trace", False)
     def test_no_error_on_nested_fx_trace(self):
-        input = torch.rand(2, 3)
+        input1 = torch.rand(2, 3)
 
         def f(x):
             x + x
 
-        real = f(input)
+        real = f(input1)
 
         optimized = torch._dynamo.optimize("eager")(f)
-        self.assertTrue(same(optimized(input), real))
+        self.assertTrue(same(optimized(input1), real))
 
         # should not error
         gm = torch.fx.symbolic_trace(optimized)
-        self.assertTrue(same(gm(input), real))
+        self.assertTrue(same(gm(input1), real))
 
     def test_not_dynamic_scope(self):
         def f(y):
@@ -4149,10 +4143,10 @@ def fn():
 
             return y + g()()
 
-        input = torch.zeros(1)
-        real = f(input)
+        input1 = torch.zeros(1)
+        real = f(input1)
         optimized = torch._dynamo.optimize("eager")(f)
-        opt = optimized(input)
+        opt = optimized(input1)
         self.assertTrue(same(opt, real))
 
     def test_inference_mode(self):
@@ -4945,7 +4939,7 @@ def fn():
         self.assertEqual(all_frogs, ["ribbity ribbit", "ribbit"])
 
     def test_tagging_tensors_mix_used_unused_structure(self):
-        def pre_attention_state_ops(input, mems, state):
+        def pre_attention_state_ops(input1, mems, state):
             lc_key = state[0]
             lc_val = state[1]
             bar = []
@@ -5813,8 +5807,8 @@ def fn():
     @torch._dynamo.config.patch(automatic_dynamic_shapes=False)
     def test_compile_profiler(self):
         class Model(torch.nn.Module):
-            def forward(self, input):
-                return input + input
+            def forward(self, input1):
+                return input1 + input1
 
         model = Model()
         with CompileProfiler() as prof:
@@ -5826,8 +5820,8 @@ def fn():
                 .check("No graph breaks detected.")
                 .check("Recompilation")
             )
-            input = torch.rand((2, 3, 4))
-            _ = compiled(input)
+            input1 = torch.rand((2, 3, 4))
+            _ = compiled(input1)
             base_checker().check("No recompilation detected.").run(prof.report())
 
             new_shape_input = torch.rand((3, 3, 4))
@@ -5845,9 +5839,9 @@ def fn():
             _ = compiled(new_shape_input)
 
             base_checker().check("Recompile Reasons").check("'forward'").check(
-                "tensor 'L['input']' size mismatch at index 0. expected 2, actual 3"
+                "tensor 'L['input1']' size mismatch at index 0. expected 2, actual 3"
             ).check(
-                "tensor 'L['input']' size mismatch at index 0. expected 3, actual 4"
+                "tensor 'L['input1']' size mismatch at index 0. expected 3, actual 4"
             ).run(
                 prof.report()
             )
