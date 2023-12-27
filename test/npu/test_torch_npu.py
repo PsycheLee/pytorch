@@ -82,6 +82,13 @@ class TorchNPUDeviceTestCase(TestCase):
         res = torch_npu.npu.get_device_capability(device)
         self.assertEqual(res, None)
 
+    @skipIfUnsupportMultiNPU(2)
+    def test_npu_to_other_npu(self):
+        a = torch.randn(2).to('npu:0')
+        b = torch.randn(2).to('npu:1')
+        self.assertEqual(a.storage().device, torch.device("npu:0"))
+        self.assertEqual(b.storage().device, torch.device("npu:1"))
+
 
 def test_npu_mem_get_info(self):
     before_free_memory, before_total_memory = torch_npu.npu.mem_get_info(0)
