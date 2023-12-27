@@ -430,6 +430,7 @@ at::Tensor NPUNativeFunctions::empty_strided(
                                      device_opt,
                                      pin_memory_opt,
                                      optional_memory_format);
+  c10_npu::NPUGuard guard(c10::device_or_default(device_opt));
   StorageDescHelper::SetDesc(t, unsymbolic_size, unsymbolic_stride);
   at_npu::native::resize_impl_npu_(t.unsafeGetTensorImpl(), unsymbolic_size, unsymbolic_stride);
   return t;
