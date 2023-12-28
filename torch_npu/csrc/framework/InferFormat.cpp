@@ -9,7 +9,13 @@ namespace native {
 
     aclFormat InferFormat::GuessFormatWhenContiguous(const at::Tensor &tensor)
     {
-        auto desc = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;
+        // fix: when input tensor is a FakeTensor without desc.
+        auto tensor_storage_impl = torch_npu::NPUBridge::GetNpuStorageImpl(tensor);
+        if (tensor_storage_impl->data_ptr() == nullptr)
+        {
+            return ACL_FORMAT_ND;
+        }
+        auto desc = tensor_storage_impl->npu_desc_;
         // fix: NCDHW -> default format
         if ((desc.origin_format_ == ACL_FORMAT_NCDHW))
         {
