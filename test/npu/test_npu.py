@@ -16,6 +16,7 @@ class TestNpu(TestCase):
     FIFTY_MIL_CYCLES = 50000000
 
     def _check_memory_stat_consistency(self):
+        # hello
         snapshot = torch_npu.npu.memory_snapshot()
 
         expected_each_device = collections.defaultdict(lambda: collections.defaultdict(int))
