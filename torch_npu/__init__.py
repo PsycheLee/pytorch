@@ -74,7 +74,7 @@ from .version import __version__ as __version__
 
 torch_npu.npu_fusion_attention = fusion_attention.npu_fusion_attention
 torch_npu.npu_fusion_attention_grad = fusion_attention.npu_fusion_attention_grad
-
+torch_npu.npu_var_len_flash_attention = fusion_attention.npu_var_len_flash_attention
 
 cann_pytorch_version_map = {
     "6.3.RC2" : ["1.8.1.post2", "1.11.0.post3", "2.0.0.rc1"],
