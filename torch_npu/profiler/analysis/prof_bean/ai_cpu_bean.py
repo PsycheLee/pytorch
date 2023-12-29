@@ -17,7 +17,7 @@ class AiCpuBean:
     HEADERS = ["Timestamp", "Node", "Compute_time(ms)", "Memcpy_time(us)", "Task_time(ms)", "Dispatch_time(ms)",
                "Total_time(ms)", "Stream ID", "Task ID"]
 
-    def __init__(self, data: list):
+    def __init__(self, data: dict):
         self._data = data
 
     @property
