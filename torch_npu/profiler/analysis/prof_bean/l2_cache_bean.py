@@ -1,7 +1,7 @@
 class L2CacheBean:
     HEADERS = ["Stream Id", "Task Id", "Hit Rate", "Victim Rate", "Op Name"]
 
-    def __init__(self, data: list):
+    def __init__(self, data: dict):
         self._data = data
 
     @property

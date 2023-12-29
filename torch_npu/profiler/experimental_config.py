@@ -3,14 +3,21 @@ import torch_npu._C
 from .analysis.prof_common_func.constant import Constant, print_warn_msg
 
 
+def get_attr_set(class_inst: any) -> set:
+    attr_set = set()
+    for attr in dir(class_inst):
+        attr_val = getattr(class_inst, attr)
+        if not callable(attr_val) and not attr.startswith("__"):
+            attr_set.add(attr_val)
+    return attr_set
+
+
 def supported_profiler_level():
-    return set((ProfilerLevel.Level0, ProfilerLevel.Level1, ProfilerLevel.Level2))
+    return get_attr_set(ProfilerLevel())
 
 
 def supported_ai_core_metrics():
-    return set((AiCMetrics.PipeUtilization, AiCMetrics.ArithmeticUtilization,
-                AiCMetrics.Memory, AiCMetrics.MemoryL0, AiCMetrics.MemoryUB,
-                AiCMetrics.ResourceConflictRatio, AiCMetrics.L2Cache))
+    return get_attr_set(AiCMetrics())
 
 
 class ProfilerLevel:

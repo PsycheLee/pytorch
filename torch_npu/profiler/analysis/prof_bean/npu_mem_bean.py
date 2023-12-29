@@ -4,7 +4,7 @@ from ..prof_common_func.constant import Constant
 class NpuMemoryBean:
     SHOW_HEADERS = ["event", "timestamp(us)", "allocated(KB)", "memory(KB)"]
 
-    def __init__(self, data: list):
+    def __init__(self, data: dict):
         self._data = data
 
     @property
