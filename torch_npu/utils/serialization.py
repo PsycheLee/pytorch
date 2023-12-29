@@ -3,10 +3,12 @@ import pickle
 from typing import Any, Optional
 
 import torch
+import torch_npu
 
 from torch.serialization import _check_dill_version, _open_file_like, _is_zipfile,\
     _open_zipfile_reader, _is_torchscript_zip, _weights_only_unpickler,\
     _legacy_load, _load, FILE_LIKE, MAP_LOCATION, DEFAULT_PROTOCOL
+from torch.storage import _warn_typed_storage_removal
 
 ALWAYS_WARN_LEGACY_SERIALIZATION = False
 RE_MAP_CPU = False
@@ -204,6 +206,16 @@ def load(
                 return _legacy_load(opened_file, "cpu", pickle_module, **pickle_load_args)
 
 
+false_nbytes = torch.storage.UntypedStorage.nbytes
+
+def true_nbytes(self):
+    if self.device.type != 'cpu':
+        src_tensor = torch_npu._C._tensor_construct_from_storage(self)
+        return torch_npu.get_npu_base_nbytes(src_tensor)
+    else:
+        return false_nbytes(self)
+
+
 def save(
     obj: object,
     f: FILE_LIKE,
@@ -218,7 +230,10 @@ def save(
             "if it is necessary to use this, please convert the npu tensor to cpu tensor for saving"
         )
         _warn_legacy_serialization(warn_massage, "save")
-    return torch.serialization.save(obj, f, pickle_module, pickle_protocol, True, _disable_byteorder_record)
+    torch.storage.UntypedStorage.nbytes = true_nbytes
+    result = torch.serialization.save(obj, f, pickle_module, pickle_protocol, True, _disable_byteorder_record)
+    torch.storage.UntypedStorage.nbytes = false_nbytes
+    return result
 
 
 def add_serialization_methods():
