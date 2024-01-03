@@ -12,31 +12,6 @@
 
 namespace torch_npu {
 namespace profiler {
-namespace python_tracer {
-enum CallType { kPyCall = 0, kPyModuleCall, kCCall };
-struct PyTraceEvent {
-  int64_t startTime_;
-  int64_t endTime_;
-  std::string name_;
-
-  uint64_t thread_id_;
-  PyTraceEvent* parent_;
-  CallType call_type_;
-  size_t module_id_;  // Only set call_type_ == kPyModuleCall
-
-  // Index in the list of raw call and return events. This allows one to
-  // convert a vector of PyTraceEvents back into the constituent call and
-  // return events, even when events share the same timestamp.
-  size_t call_idx_;
-  size_t return_idx_;
-};
-
-enum Command { kStartOne = 0, kStartAll, kStop, kClear };
-using CallFn = void (*)(Command);
-
-void registerFunctions(CallFn call);
-int64_t now();
-} // python_tracer
 enum class NpuActivityType {
   NONE = 0,
   CPU,

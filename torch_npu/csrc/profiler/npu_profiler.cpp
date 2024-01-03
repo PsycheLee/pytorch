@@ -10,25 +10,6 @@
 #include "torch_npu/csrc/toolkit/profiler/inc/data_reporter.h"
 namespace torch_npu {
 namespace profiler {
-namespace python_tracer {
-namespace {
-CallFn call_fn;
-}
-
-void registerFunctions(CallFn call) {
-    call_fn = call;
-}
-
-int64_t now() {
-  return static_cast<int64_t>(torch_npu::toolkit::profiler::Utils::GetClockTime());
-}
-
-void call(Command c) {
-    if (call_fn != nullptr) {
-      call_fn(c);
-    }
-}
-} // python_tracer
 using torch_npu::toolkit::profiler::Utils;
 
 struct NpuObserverContext : public at::ObserverContext {
@@ -213,9 +194,6 @@ void startNpuProfiler(const NpuProfilerConfig &config,
   NpuTraceConfig npu_config = {experimental_config.trace_level, experimental_config.metrics,
       config.profile_memory, experimental_config.l2_cache, experimental_config.record_op_args};
   ProfilerMgr::GetInstance()->Start(npu_config, cpu_trace);
-  if (state->tracePython()) {
-      python_tracer::call(python_tracer::Command::kStartOne);
-  }
   if (cpu_trace) {
     registerCallback(scopes);
   }
@@ -230,10 +208,6 @@ void stopNpuProfiler() {
   }
   if (state_ptr->hasCallbackHandle()) {
     at::removeCallback(state_ptr->callbackHandle());
-  }
-  if (state_ptr->tracePython()) {
-    python_tracer::call(python_tracer::Command::kStop);
-    python_tracer::call(python_tracer::Command::kClear);
   }
   ProfilerMgr::GetInstance()->Stop();
 }
