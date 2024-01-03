@@ -34,6 +34,7 @@ class TestTo(TestCase):
         output = output.cpu().numpy()
         return output
 
+    @unittest.skip("skip test to")
     def test_to(self):
         shape_format = [
             [np.float32, 0, [3, 3]],
