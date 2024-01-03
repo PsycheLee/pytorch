@@ -27,28 +27,34 @@
 PyObject *THNPEventClass = nullptr;
 
 static PyObject* THNPEvent_pynew(PyTypeObject *type, PyObject *args, PyObject *kwargs) {
-  HANDLE_TH_ERRORS
-  unsigned char enable_timing = 0;
-  unsigned char blocking = 0;
-  unsigned char interprocess = 0;
+    HANDLE_TH_ERRORS
+    unsigned char enable_timing = 0;
+    unsigned char blocking = 0;
+    unsigned char interprocess = 0;
 
-  static char *kwlist[] = {"enable_timing", "blocking", "interprocess", nullptr};
-  if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|bbb", kwlist,
-      &enable_timing, &blocking, &interprocess)) {
-    return nullptr;
-  }
+    static char *kwlist[] = {"enable_timing", "blocking", "interprocess", nullptr};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|bbb", kwlist,
+        &enable_timing, &blocking, &interprocess)) {
+        return nullptr;
+    }
 
-  THPObjectPtr ptr(type->tp_alloc(type, 0));
-  if (!ptr) {
-    return nullptr;
-  }
+    THPObjectPtr ptr(type->tp_alloc(type, 0));
+    if (!ptr) {
+        return nullptr;
+    }
 
-  THNPEvent* self = (THNPEvent *)ptr.get();
+    THNPEvent* self = (THNPEvent *)ptr.get();
 
-  new (&self->npu_event) c10_npu::NPUEvent();
+    unsigned int flags = 0;
+    if (c10_npu::acl::IsExistCreateEventExWithFlag()) {
+        flags = enable_timing ? (ACL_EVENT_TIME_LINE | ACL_EVENT_SYNC) : ACL_EVENT_SYNC;
+    } else {
+        flags = enable_timing ? ACL_EVENT_TIME_LINE : ACL_EVENT_DEFAULT;
+    }
+    new (&self->npu_event) c10_npu::NPUEvent(flags);
 
-  return (PyObject *)ptr.release();
-  END_HANDLE_TH_ERRORS
+    return (PyObject *)ptr.release();
+    END_HANDLE_TH_ERRORS
 }
 
 static void THNPEvent_dealloc(THNPEvent *self) {
@@ -75,6 +81,7 @@ static PyObject* THNPEvent_get_device(THNPEvent *self, void *unused) {
 static PyObject* THNPEvent_record(THNPEvent *self, THNPStream *stream) {
   HANDLE_TH_ERRORS
   self->npu_event.record(stream->npu_stream);
+  ASCEND_LOGI("Event: record api is successfully executed.");
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
@@ -84,6 +91,7 @@ static PyObject* THNPEvent_wait(THNPEvent *self, THNPStream *stream) {
   {
     pybind11::gil_scoped_release no_gil;
     self->npu_event.block(stream->npu_stream);
+    ASCEND_LOGI("Event: wait api is successfully executed.");
   }
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
@@ -106,6 +114,7 @@ static PyObject* THNPEvent_synchronize(THNPEvent *self, PyObject *noargs) {
   {
     pybind11::gil_scoped_release no_gil;
     self->npu_event.synchronize();
+    ASCEND_LOGI("Event: synchronize api is successfully executed.");
   }
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS

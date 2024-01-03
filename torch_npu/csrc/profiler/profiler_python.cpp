@@ -1,10 +1,14 @@
 #include "torch_npu/csrc/profiler/profiler_python.h"
 
+#include <memory>
+
 #include <Python.h>
 #include <frameobject.h>
 
 #include "torch_npu/csrc/profiler/npu_profiler.h"
+#include "torch_npu/csrc/profiler/profiler_mgr.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
+#include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 
 #include <torch/csrc/utils/python_strings.h>
 #include <torch/csrc/utils/pybind.h>
@@ -12,6 +16,19 @@
 namespace torch_npu {
 namespace profiler {
 namespace python_tracer {
+
+std::string trimPrefix(std::string s)
+{
+    static std::vector<std::string> prefixes = py::module::import("torch.profiler.python_tracer")
+        .attr("_prefix_regex")().cast<std::vector<std::string>>();
+    for (const auto& p : prefixes) {
+        if (s.compare(0, p.size(), p) == 0) {
+            s.erase(0, p.size());
+            return s;
+        }
+    }
+    return s;
+}
 
 struct TraceContext {
     PyObject_HEAD
@@ -71,33 +88,33 @@ enum TraceTag {
 
 struct RawEvent {
     RawEvent(TraceTag tag, int lasti, TraceContext* ctx)
-            : tag_(static_cast<uint8_t>(tag)),
-              thread_id_(ctx->thread_id_),
-              lasti_(static_cast<uint16_t>(lasti)),
-              misc_() {
-        int64_t t = now() - ctx->initial_us_;
-        t_ = static_cast<uint32_t>(t);
+        : tag_(static_cast<uint8_t>(tag)),
+          thread_id_(ctx->thread_id_),
+          lasti_(static_cast<uint16_t>(lasti)),
+          misc_() {
+        t_ = torch_npu::toolkit::profiler::Utils::GetClockTime();
 
         TORCH_INTERNAL_ASSERT_DEBUG_ONLY(lasti <= std::numeric_limits<uint16_t>::max());
-        TORCH_INTERNAL_ASSERT_DEBUG_ONLY(t <= std::numeric_limits<uint32_t>::max());
     }
 
     RawEvent(TraceTag tag, int lasti, TraceContext* ctx, PyCodeObject* f_code)
-            : RawEvent(tag, lasti, ctx) {
+        : RawEvent(tag, lasti, ctx)
+    {
         TORCH_INTERNAL_ASSERT_DEBUG_ONLY(tag == TraceTag::kPy_Call);
         misc_.f_code_ = f_code;
     }
 
     RawEvent(TraceTag tag, int lasti, TraceContext* ctx, PyObject* arg)
-            : RawEvent(tag, lasti, ctx) {
+        : RawEvent(tag, lasti, ctx)
+    {
         TORCH_INTERNAL_ASSERT_DEBUG_ONLY(tag == TraceTag::kC_Call);
         misc_.arg_ = arg;
     }
 
-    uint8_t tag_;
-    uint8_t thread_id_;
-    uint16_t lasti_;
-    uint32_t t_;
+    uint8_t tag_{0};
+    uint8_t thread_id_{0};
+    uint16_t lasti_{0};
+    uint64_t t_{0};
     union {
         // TraceTag::kPy_Call
         PyCodeObject* f_code_;
@@ -109,28 +126,72 @@ struct RawEvent {
         // TraceTag::kC_Return
         // ** Unused (placeholder) **
         void* null_;
-    } misc_;
+    } misc_{};
 
-    C10_NODISCARD TraceTag tag() const {
+    C10_NODISCARD TraceTag tag() const
+    {
         return static_cast<TraceTag>(tag_);
     }
 
-    C10_NODISCARD int lasti() const {
+    C10_NODISCARD int32_t lasti() const
+    {
         // f_lasti is positive, with one exception: CPython intializes frames
         // with `f_lasti = -1`. We don't want to give up half of the range by
         // switching to int16_t. So instead we do the fast (underflowing) cast
         // in the ctor, and rectify the value in this accessor which should
         // only be called during trace post processing.
         return lasti_ == std::numeric_limits<uint16_t>::max()
-            ? (int)(-1)
-            : (int)lasti_;
+            ? static_cast<int32_t>(-1)
+            : static_cast<int32_t>(lasti_);
+    }
+
+    C10_NODISCARD std::string get_func_name() const
+    {
+        if (tag() == TraceTag::kC_Call) {
+            return py::repr(misc_.arg_);
+        } else if (tag() == TraceTag::kPy_Call) {
+            auto f_code = misc_.f_code_;
+            auto line_no = PyCode_Addr2Line(f_code, lasti_);
+            auto file_name = trimPrefix(THPUtils_unpackString(f_code->co_filename));
+            auto func_name = THPUtils_unpackString(f_code->co_name);
+            std::stringstream name_stream;
+            name_stream << file_name << "(" << line_no << "): " << func_name;
+            return name_stream.str();
+        }
+        return "";
     }
 };
 
-static_assert(sizeof(RawEvent) <= 16, "RawEvent is too large");
+void reportPythonFuncCallDataToNpuProfiler(const RawEvent& event)
+{
+    ProfilerMgr::GetInstance()->Upload(std::make_unique<torch_npu::toolkit::profiler::PythonFuncCallData>(
+        event.t_,
+        torch_npu::toolkit::profiler::Utils::GetTid(),
+        torch_npu::toolkit::profiler::Utils::GetPid(),
+        event.tag_,
+        event.get_func_name()
+    ));
+}
+
+void reportPythonModuleCallDataToNpuProfiler(PyObject* mod_class, uint64_t idx)
+{
+    std::stringstream name_stream;
+    auto py_class_name = py::handle(mod_class).attr("__class__").attr("__name__");
+    name_stream << "nn.Module: " << py::str(py_class_name);
+
+    ProfilerMgr::GetInstance()->Upload(std::make_unique<torch_npu::toolkit::profiler::PythonModuleCallData>(
+        idx,
+        torch_npu::toolkit::profiler::Utils::GetTid(),
+        torch_npu::toolkit::profiler::Utils::GetPid(),
+        std::to_string(reinterpret_cast<uintptr_t>(mod_class)),
+        name_stream.str()
+    ));
+}
+
 struct hash_pair {
     template <class T1, class T2>
-    size_t operator() (const std::pair<T1, T2>& pair) const {
+    size_t operator() (const std::pair<T1, T2>& pair) const
+    {
         return std::hash<T1>()(pair.first) ^ std::hash<T2>()(pair.second);
     }
 };
@@ -138,7 +199,7 @@ struct hash_pair {
 constexpr size_t max_py_threads = std::numeric_limits<uint8_t>::max() + 1;
 
 class PythonTracer final {
- public:
+public:
     static void call(Command c);
 
     static int pyProfileFn(
@@ -147,10 +208,9 @@ class PythonTracer final {
         int what,
         PyObject* arg);
 
- private:
+private:
     PythonTracer();
     static PythonTracer& singleton();
-    friend class PyTraceReplay;
 
     void start(size_t max_threads = max_py_threads);
     void stop();
@@ -160,48 +220,22 @@ class PythonTracer final {
     void recordCCall(TraceContext* ctx, PyFrameObject* frame, PyObject* arg);
     void recordReturn(TraceContext* ctx, PyFrameObject* frame, TraceTag tag);
 
-    void storeDescription(PyFrameObject* frame);
     void trackModule(PyFrameObject* frame);
 
-    struct CodeDescription {
-        CodeDescription(int line_no, std::string filename, std::string funcname)
-            : line_no_(line_no),
-              filename_(std::move(filename)),
-              funcname_(std::move(funcname)) {}
-        int line_no_;
-        std::string filename_;
-        std::string funcname_;
-    };
-
-    struct ModuleForward {
-        ModuleForward(size_t event_index, PyObject* self)
-            : event_index_(event_index), self_(self) {}
-        size_t event_index_;
-        PyObject* self_;
-    };
-
-    bool active_;
-    PyObject* module_call_code_;
-    std::vector<std::string> path_prefixes_;
+    bool active_{false};
+    int64_t event_count_{0};
+    PyObject* module_call_code_{nullptr};
     std::vector<TraceContext*> trace_contexts_;
-
-    std::vector<RawEvent> events_;
-    std::vector<ModuleForward> module_calls_;
-
-    using DescriptionKey = std::pair</*f_code=*/PyCodeObject*, /*f_lasti=*/int>;
-    ska::flat_hash_map<DescriptionKey, CodeDescription, hash_pair> code_descriptions_;
-    ska::flat_hash_map<PyObject*, std::string> c_function_reprs_;
 };
 
-PythonTracer& PythonTracer::singleton() {
+PythonTracer& PythonTracer::singleton()
+{
     static PythonTracer singleton_;
     return singleton_;
 }
 
-PythonTracer::PythonTracer() : active_(false) {
-    path_prefixes_ = py::module::import("torch.profiler.python_tracer")
-        .attr("_prefix_regex")().cast<std::vector<std::string>>();
-
+PythonTracer::PythonTracer() : active_(false)
+{
     module_call_code_ = py::module::import("torch.nn")
         .attr("Module")
         .attr("__call__")
@@ -209,7 +243,8 @@ PythonTracer::PythonTracer() : active_(false) {
         .ptr();
 }
 
-void PythonTracer::start(size_t max_threads) {
+void PythonTracer::start(size_t max_threads)
+{
     TORCH_CHECK(!active_, "PythonTracer is already active")
     TORCH_CHECK(!trace_contexts_.size(), "PythonTracer should not have active contexts");
     TORCH_CHECK(max_threads > 0, "max_threads must be positive, got ", max_threads);
@@ -231,12 +266,13 @@ void PythonTracer::start(size_t max_threads) {
         }
 
         if (thread_states.size() > max_threads) {
-            std::cout << "Warning: can only trace " << max_threads << " threads. "
-                    << thread_states.size() << " are currently active." << std::endl;
+            NPU_LOGW("Warning: can only trace %zu thread. %zu are currently active.", max_threads, thread_states.size());
             thread_states.resize(max_threads);
         }
     }
 
+    const size_t STACK_MAX_DEPTH = 128;
+    // Register the tracer in each thread.
     for (const auto i : c10::irange(thread_states.size())) {
         PyThreadState* thread_state = thread_states[i];
         PyThreadState_Swap(thread_state);
@@ -247,10 +283,13 @@ void PythonTracer::start(size_t max_threads) {
         ctx->initial_us_ = t0;
         trace_contexts_.push_back(ctx);
 
+        // When we begin profiling there are already frames on the Python
+        // interpreter stack. To ensure a complete trace, we must push calls
+        // to all the prior frames onto our event stack. (We stop at depth=128)
         std::vector<PyFrameObject*> current_stack;
         auto frame = PyEval_GetFrame();
         size_t depth = 0;  // Make sure we can't infinite loop.
-        while (frame != nullptr && depth <= 128) {
+        while (frame != nullptr && depth <= STACK_MAX_DEPTH) {
             current_stack.push_back(frame);
             frame = frame->f_back;
             depth++;
@@ -263,12 +302,11 @@ void PythonTracer::start(size_t max_threads) {
     }
 
     PyThreadState_Swap(thread_states[0]);
-
     active_ = true;
-    NPU_LOGW("PythonTracer::start, events length: %d", static_cast<int>(events_.size()));
-};
+}
 
-void PythonTracer::stop() {
+void PythonTracer::stop()
+{
     TORCH_INTERNAL_ASSERT(active_, "PythonTracer is not running.")
 
     pybind11::gil_scoped_acquire gil;
@@ -280,75 +318,57 @@ void PythonTracer::stop() {
     }
     PyThreadState_Swap(initial_thread_state);
     active_ = false;
-    NPU_LOGW("PythonTracer::stop, events length: %d", static_cast<int>(events_.size()));
 }
 
 
-void PythonTracer::clear() {
+void PythonTracer::clear()
+{
     TORCH_CHECK(!active_, "Cannot clear state while PythonTracer is active.");
     for (auto i : trace_contexts_) {
         Py_DECREF((PyObject*) i);
     }
     trace_contexts_.clear();
-    events_.clear();
-    code_descriptions_.clear();
-    c_function_reprs_.clear();
-    for (auto& i : module_calls_) {
-        Py_DECREF(i.self_);
-    }
-    module_calls_.clear();
 }
 
-void PythonTracer::recordPyCall(TraceContext* ctx, PyFrameObject* frame) {
-    events_.emplace_back(TraceTag::kPy_Call, frame->f_lasti, ctx, frame->f_code);
-    storeDescription(frame);
+void PythonTracer::recordPyCall(TraceContext* ctx, PyFrameObject* frame)
+{
+    ++event_count_;
     trackModule(frame);
+    auto event = RawEvent(TraceTag::kPy_Call, frame->f_lasti, ctx, frame->f_code);
+    reportPythonFuncCallDataToNpuProfiler(event);
 }
 
-void PythonTracer::recordCCall(TraceContext* ctx, PyFrameObject* frame, PyObject* arg) {
-    events_.emplace_back(TraceTag::kC_Call, frame->f_lasti, ctx, arg);
-    const auto& it = c_function_reprs_.find(arg);
-    if C10_UNLIKELY(it == c_function_reprs_.end()) {
-        c_function_reprs_[arg] = py::repr(arg);
-    }
+void PythonTracer::recordCCall(TraceContext* ctx, PyFrameObject* frame, PyObject* arg)
+{
+    ++event_count_;
+    auto event = RawEvent(TraceTag::kC_Call, frame->f_lasti, ctx, arg);
+    reportPythonFuncCallDataToNpuProfiler(event);
 }
 
-void PythonTracer::recordReturn(TraceContext* ctx, PyFrameObject* frame, TraceTag tag) {
-    events_.emplace_back(tag, frame->f_lasti, ctx);
+void PythonTracer::recordReturn(TraceContext* ctx, PyFrameObject* frame, TraceTag tag)
+{
+    ++event_count_;
+    auto event = RawEvent(tag, frame->f_lasti, ctx);
+    reportPythonFuncCallDataToNpuProfiler(event);
 }
 
-void PythonTracer::storeDescription(PyFrameObject* frame) {
-    const auto& it = code_descriptions_.find({ frame->f_code, frame->f_lasti });
-    if C10_UNLIKELY(it == code_descriptions_.end()) {
-        code_descriptions_.insert({
-            { frame->f_code, frame->f_lasti },
-            {
-                /*line_no=*/ PyCode_Addr2Line(frame->f_code, frame->f_lasti),
-                /*filename=*/ THPUtils_unpackString(frame->f_code->co_filename),
-                /*funcname=*/ THPUtils_unpackString(frame->f_code->co_name)
-            }
-        });
-    }
-}
-
-void PythonTracer::trackModule(PyFrameObject* frame) {
+void PythonTracer::trackModule(PyFrameObject* frame)
+{
     if ((PyObject*)(frame->f_code) == module_call_code_) {
         PyFrame_FastToLocals(frame);
         auto self = PyDict_GetItemString(frame->f_locals, "self");
         Py_INCREF(self);
-        module_calls_.emplace_back(
-            /*event_index=*/events_.size() - 1,
-            /*self=*/self
-        );
         PyFrame_LocalsToFast(frame, 0);
+        reportPythonModuleCallDataToNpuProfiler(self, event_count_ - 1);
     }
 };
 
 int PythonTracer::pyProfileFn(
-        PyObject* obj,
-        PyFrameObject* frame,
-        int what,
-        PyObject* arg) {
+    PyObject* obj,
+    PyFrameObject* frame,
+    int what,
+    PyObject* arg)
+{
     auto ctx = reinterpret_cast<TraceContext*>(obj);
     switch (what) {
         case PyTrace_CALL:
@@ -368,11 +388,15 @@ int PythonTracer::pyProfileFn(
         case PyTrace_C_RETURN:
             PythonTracer::singleton().recordReturn(ctx, frame, TraceTag::kC_Return);
             break;
+
+        default:
+            break;
     }
     return 0;
 }
 
-void PythonTracer::call(Command c) {
+void PythonTracer::call(Command c)
+{
     switch (c) {
         case Command::kStartOne:
             PythonTracer::singleton().start(1);
@@ -395,10 +419,14 @@ void PythonTracer::call(Command c) {
     }
 };
 
-void init() {
+void init()
+{
     pybind11::gil_scoped_acquire gil;
     TORCH_CHECK(PyType_Ready(&TraceContextType) == 0);
-    registerFunctions(&PythonTracer::call);
+    registerFunctions(
+        // call
+        &PythonTracer::call
+    );
 }
 } // python_tracer
 } // profiler
