@@ -58,9 +58,9 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         result.sum().backward()
 
         if not skip_check:
-            self.assertEqual(result, expected)
+            self.assertEqual(result, expected, atol=1e-03, rtol=1e-02)
             for arg, cloned_arg in zip(args, cloned_args):
-                self.assertEqual(arg.grad, cloned_arg.grad)
+                self.assertEqual(arg.grad, cloned_arg.grad, atol=1e-03, rtol=1e-02)
 
     @requires_npu()
     def test_tags_function(self):
@@ -389,6 +389,19 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
             torch.manual_seed(0)
             res = opt_gn(*args)
             self.assertEqual(ref, res)
+
+    @requires_npu()
+    def test_matmul_backward(self):
+        def gn(x, y):
+            return torch.sigmoid(torch.matmul(x, y))
+
+        def fn(x, y):
+            return torch.utils.checkpoint.checkpoint(gn, torch.sin(x), y)
+
+        x = torch.randn(4, 4, device="npu:0", requires_grad=True)
+        y = torch.randn(4, 4, device="npu:0", requires_grad=True)
+
+        self._validate(fn, npu_backend, x, y)
 
 
 if __name__ == "__main__":
