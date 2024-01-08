@@ -6,12 +6,16 @@
 #include <chrono>
 #include <iomanip>
 #include <sstream>
+#include <string>
+#include <unistd.h>
+#include <unordered_map>
 #include <c10/macros/Macros.h>
 #include <c10/util/Exception.h>
 #include <third_party/acl/inc/acl/acl_base.h>
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/NPUErrorCodes.h"
+
 
 #define C10_NPU_SHOW_ERR_MSG()                                           \
     do {                                                                 \
@@ -125,46 +129,14 @@ enum class ErrCode {
     GE = 300
 };
 
-static std::string getCurrentTimestamp()
-{
-    auto now = std::chrono::system_clock::now();
-    auto micros = std::chrono::duration_cast<std::chrono::microseconds>(now.time_since_epoch());
+static std::string getCurrentTimestamp();
+std::string formatErrorCode(SubModule submodule, ErrCode errorCode);
 
-    std::time_t currentTime = std::chrono::system_clock::to_time_t(now);
-    std::tm* timeInfo = std::localtime(&currentTime);
-
-    auto milliseconds = std::chrono::duration_cast<std::chrono::milliseconds>(micros).count() % 1000;
-    auto microseconds = micros.count() % 1000;
-
-    std::ostringstream oss;
-    oss << std::put_time(timeInfo, "%Y-%m-%d-%H:%M:%S") << '.' << std::setw(3) << std::setfill('0') << milliseconds
-        << '.' << std::setw(3) << std::setfill('0') << microseconds;
-    return oss.str();
-}
-
-static std::string formatErrorCode(const char *format, ...)
-{
-    std::ostringstream oss;
-    
-    oss << "\n[ERROR] " << getCurrentTimestamp() << " (PID:" << getpid() << ") ";
-    static const size_t ERROR_BUF_SIZE = 10;
-    char error_buf[ERROR_BUF_SIZE];
-
-    va_list fmt_args;
-    va_start(fmt_args, format);
-    vsnprintf(error_buf, ERROR_BUF_SIZE, format, fmt_args);
-    va_end(fmt_args);
-
-    error_buf[sizeof(error_buf) / sizeof(*error_buf) - 1] = 0;
-    oss << error_buf;
-    return oss.str();
-}
-
-#define PTA_ERROR(error) formatErrorCode("ERR%02d%03d", SubModule::PTA, error)
-#define OPS_ERROR(error) formatErrorCode("ERR%02d%03d", SubModule::OPS, error)
-#define DIST_ERROR(error) formatErrorCode("ERR%02d%03d", SubModule::DIST, error)
-#define GRAPH_ERROR(error) formatErrorCode("ERR%02d%03d", SubModule::GRAPH, error)
-#define PROF_ERROR(error) formatErrorCode("ERR%02d%03d", SubModule::PROF, error)
+#define PTA_ERROR(error) formatErrorCode(SubModule::PTA, error)
+#define OPS_ERROR(error) formatErrorCode(SubModule::OPS, error)
+#define DIST_ERROR(error) formatErrorCode(SubModule::DIST, error)
+#define GRAPH_ERROR(error) formatErrorCode(SubModule::GRAPH, error)
+#define PROF_ERROR(error) formatErrorCode(SubModule::PROF, error)
 
 namespace c10_npu {
 
