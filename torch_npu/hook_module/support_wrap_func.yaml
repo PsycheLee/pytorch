@@ -1,0 +1,4 @@
+functional:
+  - embedding
+  - linear
+  - layer_norm
