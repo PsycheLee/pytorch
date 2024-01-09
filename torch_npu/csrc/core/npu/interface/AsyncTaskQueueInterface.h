@@ -16,19 +16,12 @@ struct CopyParas {
   static std::map<int64_t, std::string> COPY_PARAS_MAP;
 };
 
-enum EventAllocatorType {
-  HOST_ALLOCATOR_EVENT = 1,
-  NPU_ALLOCATOR_EVENT = 2,
-  RESERVED = -1,
-};
-
 struct EventParas {
-  explicit EventParas(aclrtEvent aclEvent, EventAllocatorType allocatorType)
-      : event(aclEvent), eventAllocatorType(allocatorType) {}
+  explicit EventParas(aclrtEvent aclEvent)
+      : event(aclEvent) {}
   EventParas() = default;
   aclrtEvent event = nullptr;
   void Copy(EventParas& other);
-  EventAllocatorType eventAllocatorType = RESERVED;
   static std::map<int64_t, std::string> EVENT_PARAS_MAP;
 };
 
@@ -38,7 +31,6 @@ enum QueueParamType {
   RECORD_EVENT = 3,
   WAIT_EVENT = 4,
   LAZY_DESTROY_EVENT = 5,
-  RESET_EVENT = 6,
 };
 
 struct QueueParas {

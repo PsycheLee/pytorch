@@ -308,8 +308,7 @@ void NpuUtils::DqueueCompileExcute(c10_npu::queue::QueueParas * para, uint32_t c
   torch_npu::profiler::reportMarkDataToNpuProfiler(category, std::string(param_val->opType), para->correlation_id);
 }
 void NpuUtils::DqueueEvent(c10_npu::queue::QueueParas * para, uint32_t category) {
-  auto param_val = static_cast<c10_npu::queue::EventParas *>(para->paramVal);
-  torch_npu::profiler::reportMarkDataToNpuProfiler(category, c10_npu::queue::EventParas::EVENT_PARAS_MAP[param_val->eventAllocatorType], para->correlation_id);
+  torch_npu::profiler::reportMarkDataToNpuProfiler(category, c10_npu::queue::EventParas::EVENT_PARAS_MAP[para->paramType], para->correlation_id);
 }
 void NpuUtils::DqueueAnyncMemcpy(c10_npu::queue::QueueParas * para, uint32_t category) {
   auto param_val = static_cast<c10_npu::queue::CopyParas *>(para->paramVal);
@@ -332,7 +331,6 @@ void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, si
       {c10_npu::queue::RECORD_EVENT, &DqueueEvent},
       {c10_npu::queue::WAIT_EVENT, &DqueueEvent},
       {c10_npu::queue::LAZY_DESTROY_EVENT, &DqueueEvent},
-      {c10_npu::queue::RESET_EVENT, &DqueueEvent},
     };
     void *cur_addr = (uint8_t *)data + (sizeof(c10_npu::queue::QueueParas) + at_npu::native::MAX_PARAS_BYTE_SIZE) * offset;
     auto cur_param = static_cast<c10_npu::queue::QueueParas *>(cur_addr);
