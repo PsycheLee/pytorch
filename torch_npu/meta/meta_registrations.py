@@ -239,3 +239,9 @@ def npu_trans_quant_param_meta(scale, offset=None):
         dim_offset = offset.size(0)
         dim_max = max(dim_max, dim_offset)
     return scale.new_empty((dim_max), dtype=torch.int64)
+
+@impl(m, "npu_anti_quant")
+def npu_anti_quant_meta(x, scale, offset, *, dstDtype = None):
+    if dstDtype is None:
+        return torch.empty_like(x, dtype=torch.float16)
+    return torch.empty_like(x, dtype=dstDtype)
