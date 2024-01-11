@@ -365,8 +365,7 @@ namespace at_npu
       auto cur_paras = static_cast<c10_npu::queue::EventParas* >(in->paramVal);
       aclError ret = aclrtRecordEvent(cur_paras->event, stream);
       if (ret != ACL_ERROR_NONE) {
-        ASCEND_LOGE("aclrtRecordEvent error! ret = %d, eventAllocatorType = %d",
-                    ret, cur_paras->eventAllocatorType);
+        ASCEND_LOGE("aclrtRecordEvent error! ret = %d", ret);
         C10_NPU_SHOW_ERR_MSG();
       }
       c10_npu::NPUEventManager::GetInstance().DecreaseUnrecordedCount(cur_paras->event);
@@ -379,8 +378,7 @@ namespace at_npu
       auto cur_paras = static_cast<c10_npu::queue::EventParas* >(in->paramVal);
       aclError ret = aclrtStreamWaitEvent(stream, cur_paras->event);
       if (ret != ACL_ERROR_NONE) {
-        ASCEND_LOGE("aclrtStreamWaitEvent error! ret = %d, eventAllocatorType = %d",
-                    ret, cur_paras->eventAllocatorType);
+        ASCEND_LOGE("aclrtStreamWaitEvent error! ret = %d", ret);
         C10_NPU_SHOW_ERR_MSG();
       }
       ASCEND_LOGI("Event: aclrtStreamWaitEvent dequeue is successfully executed.");
@@ -391,8 +389,7 @@ namespace at_npu
       auto cur_paras = static_cast<c10_npu::queue::EventParas* >(in->paramVal);
       aclError ret = c10_npu::NPUEventManager::GetInstance().LazyDestroy(cur_paras->event);
       if (ret != ACL_ERROR_NONE) {
-        ASCEND_LOGE("LazyDestroy error! ret = %d, eventAllocatorType = %d",
-                    ret, cur_paras->eventAllocatorType);
+        ASCEND_LOGE("LazyDestroy error! ret = %d", ret);
         C10_NPU_SHOW_ERR_MSG();
       }
       ASCEND_LOGI("Event: LazyDestroyEventFunc dequeue is successfully executed.");
