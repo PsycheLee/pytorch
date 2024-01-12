@@ -1783,7 +1783,7 @@ class DeviceCachingAllocator {
     for (auto& stream : streams) {
       NPU_CHECK_ERROR(c10_npu::SetDevice(stream.device_index()));
 
-      NPUEvent event;
+      NPUEvent event(ACL_EVENT_CAPTURE_STREAM_PROGRESS);
       event.record(stream);
       ASCEND_LOGI("Event: record DeviceAllocator is successfully executed.");
 
@@ -1982,7 +1982,7 @@ class THNCachingAllocator {
           AT_ERROR("invalid device pointer: ", ptr.get());
       }
 
-      if (block->stream != c10_npu::getCurrentNPUStream(block->device)) {
+      if (block->stream != c10_npu::getCurrentNPUStream(block->device).stream(false)) {
           // If the Stream applying for tensor block different from
           // the stream of submiting event wait task in HCCL synchronize()
           // method, the recordSteam can not be erased.
