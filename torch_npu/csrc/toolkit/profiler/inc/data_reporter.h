@@ -180,6 +180,8 @@ struct MemoryData : BaseReportData {
     int64_t alloc_size{0};
     int64_t total_allocated{0};
     int64_t total_reserved{0};
+    int64_t total_active{0};
+    int64_t stream_ptr{0};
     int8_t device_type{0};
     uint8_t device_index{0};
     uint64_t thread_id{0};
@@ -190,6 +192,8 @@ struct MemoryData : BaseReportData {
         int64_t alloc_size,
         int64_t total_allocated,
         int64_t total_reserved,
+        int64_t total_active,
+        int64_t stream_ptr,
         int8_t device_type,
         uint8_t device_index,
         uint64_t thread_id,
@@ -200,6 +204,8 @@ struct MemoryData : BaseReportData {
           alloc_size(alloc_size),
           total_allocated(total_allocated),
           total_reserved(total_reserved),
+          total_active(total_active),
+          stream_ptr(stream_ptr),
           device_type(device_type),
           device_index(device_index),
           thread_id(thread_id),
