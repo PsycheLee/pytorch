@@ -922,16 +922,14 @@ class DeviceCachingAllocator {
       stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
       stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
 
-    torch_npu::profiler::reportMemoryDataToNpuProfiler(
-        torch_npu::profiler::MemoryUsage(
-            reinterpret_cast<int64_t>(block->ptr),
-            block->size,
-            stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-            stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-            stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-            reinterpret_cast<int64_t>(block->stream),
-            c10::Device(at_npu::key::NativeDeviceType, block->device)
-        )
+    torch_npu::profiler::reportMemoryDataToNpuProfiler({
+        reinterpret_cast<int64_t>(block->ptr),
+        block->size,
+        stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        reinterpret_cast<int64_t>(block->stream),
+        c10::Device(at_npu::key::NativeDeviceType, block->device)}
     );
 
   return block;
@@ -967,16 +965,14 @@ class DeviceCachingAllocator {
         stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
 
-    torch_npu::profiler::reportMemoryDataToNpuProfiler(
-        torch_npu::profiler::MemoryUsage(
-            reinterpret_cast<int64_t>(orig_block_ptr),
-            -orig_block_size,
-            stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-            stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-            stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-            reinterpret_cast<int64_t>(block->stream),
-            c10::Device(at_npu::key::NativeDeviceType, block->device)
-        )
+    torch_npu::profiler::reportMemoryDataToNpuProfiler({
+        reinterpret_cast<int64_t>(orig_block_ptr),
+        -orig_block_size,
+        stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        reinterpret_cast<int64_t>(block->stream),
+        c10::Device(at_npu::key::NativeDeviceType, block->device)}
     );
   }
 

@@ -93,7 +93,7 @@ void ProfilerMgr::Start(const NpuTraceConfig &npu_config, bool cpu_trace) {
     dataReceiver_.Init(fwk_path, capacity);
     dataReceiver_.Start();
     report_enable_.store(true);
-    profile_memory_.sotre(npu_config.npu_memory);
+    profile_memory_.store(npu_config.npu_memory);
   }
   if (npu_config.record_op_args) {
     record_op_args_.store(true);
