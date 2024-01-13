@@ -81,19 +81,20 @@ class MemoryPrepareParser(BaseParser):
     def _combine_memory_record(self: any, allocate_record: MemoryUseBean,
                                release_record: MemoryUseBean, torch_ops: list) -> list:
         if not allocate_record:
-            return ["", release_record.alloc_size, None, convert_ns2us_str(release_record.time_ns, "\t"), None, None, None,
-                    release_record.total_allocated, release_record.total_reserved, release_record.device_tag]
+            return ["", release_record.alloc_size, None, convert_ns2us_str(release_record.time_ns, "\t"), None, None, None, None, None,
+                    release_record.total_allocated, release_record.total_reserved, release_record.total_active, release_record.stream_ptr, release_record.device_tag]
         torch_name = self._find_matched_torch_op_name(allocate_record.time_ns, torch_ops)
         if release_record:
             return [torch_name, allocate_record.alloc_size, convert_ns2us_str(allocate_record.time_ns, "\t"),
                     convert_ns2us_str(release_record.time_ns, "\t"),
                     convert_ns2us_float(release_record.time_ns - allocate_record.time_ns),
-                    allocate_record.total_allocated, allocate_record.total_reserved, release_record.total_allocated,
-                    release_record.total_reserved, allocate_record.device_tag]
+                    allocate_record.total_allocated, allocate_record.total_reserved, allocate_record.total_active, allocate_record.stream_ptr,
+                    release_record.total_allocated, release_record.total_reserved, release_record.total_active, release_record.stream_ptr,
+                    allocate_record.device_tag]
         else:
             return [torch_name, allocate_record.alloc_size, convert_ns2us_str(allocate_record.time_ns, "\t"), None, None,
-                    allocate_record.total_allocated, allocate_record.total_reserved, None, None,
-                    allocate_record.device_tag]
+                    allocate_record.total_allocated, allocate_record.total_reserved, allocate_record.total_active, allocate_record.stream_ptr,
+                    None, None, None, None, allocate_record.device_tag]
 
     def _add_pta_memory_data(self):
         pta_memory_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.MEMORY)
