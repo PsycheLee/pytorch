@@ -1116,7 +1116,6 @@ class TestOnnxOps(TestCase):
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
                                             onnx_model_name)))
 
-    @unittest.skip("skipping")
     def test_wrapper_npu_dropout_with_add_softmax(self):
         class Model(torch.nn.Module):
             def __init__(self):
@@ -1179,6 +1178,31 @@ class TestOnnxOps(TestCase):
             self.onnx_export(model, input_, onnx_model_name, ["input_"])
 
         onnx_model_name = "model_npu_mish.onnx"
+        export_onnx(onnx_model_name)
+        assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
+                                            onnx_model_name)))
+
+    @unittest.skipIf(DEVICE_NAME != 'Ascend910B', "OP `npu_deep_norm` is only supported on 910B, skip this ut!")
+    def test_wrapper_npu_deep_norm(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super(Model, self).__init__()
+
+            def forward(self, x, gx, beta, gamma):
+                alpha = 0.3
+                epsilon = 1e-6
+                mean, rstd, y = torch_npu.npu_deep_norm(x, gx, beta, gamma, alpha, epsilon)
+                return mean, rstd, y
+
+        def export_onnx(onnx_model_name):
+            x = torch.rand([10, 1024], dtype=torch.float32).npu()
+            gx = torch.rand([10, 1024], dtype=torch.float32).npu()
+            beta = torch.rand([1024], dtype=torch.float32).npu()
+            gamma = torch.rand([1024], dtype=torch.float32).npu()
+            model = Model().to("npu")
+            model(x, gx, beta, gamma)
+            self.onnx_export(model, (x, gx, beta, gamma), onnx_model_name)
+        onnx_model_name = "model_npu_deep_norm.onnx"
         export_onnx(onnx_model_name)
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
                                             onnx_model_name)))
@@ -1255,8 +1279,8 @@ class TestOnnxOps(TestCase):
             def __init__(self):
                 super().__init__()
 
-            def forward(self, x, weight, antiquant_scale, antiquant_offset, quant_scale, quant_offset, bias):
-                return torch_npu.npu_weight_quant_batchmatmul(x, weight, antiquant_scale, antiquant_offset, quant_scale, quant_offset, bias)
+            def forward(self, x, weight, antiquant_scale, antiquant_offset, quant_scale, quant_offset, bias, antiquant_group_size):
+                return torch_npu.npu_weight_quant_batchmatmul(x, weight, antiquant_scale, antiquant_offset, quant_scale, quant_offset, bias, antiquant_group_size)
 
         def export_onnx(onnx_model_name):
             x = torch.randn((8192, 320), dtype=torch.bfloat16).npu()
@@ -1264,8 +1288,8 @@ class TestOnnxOps(TestCase):
             antiquantscale = torch.randn((1, 256), dtype=torch.bfloat16).npu()
             antiquantoffset = torch.randn((1, 256), dtype=torch.bfloat16).npu()
             model = Model().to("npu")
-            model(x, weight, antiquantscale, antiquantoffset, None, None, None)
-            self.onnx_export(model, (x, weight, antiquantscale, antiquantoffset, None, None, None), onnx_model_name)
+            model(x, weight, antiquantscale, antiquantoffset, None, None, None, 0)
+            self.onnx_export(model, (x, weight, antiquantscale, antiquantoffset, None, None, None, 0), onnx_model_name)
 
         onnx_model_name = "model_npu_weight_quant_batchmatmul.onnx"
         export_onnx(onnx_model_name)

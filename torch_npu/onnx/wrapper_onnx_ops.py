@@ -160,6 +160,17 @@ class NPUMultiHeadAttentionOP(torch.autograd.Function):
                     outputs=8)
 
 
+class NPUDeepNormOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_deep_norm(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, self: Tensor, gx: Tensor, beta: Tensor, gamma: Tensor, alpha: float = 0.3, epsilon: float = 1e-6):
+        return g.op("npu::NPUDeepNorm", self, gx, beta, gamma, alpha_f=alpha, epsilon_f=epsilon, outputs=3)
+
+
 class NPURmsNormOP(torch.autograd.Function):
 
     @staticmethod
@@ -625,12 +636,12 @@ class NPUPromptFlashAttentionOP(torch.autograd.Function):
 
     @staticmethod
     def symbolic(g, query: torch.Tensor, key: torch.Tensor, value: torch.Tensor,
-                 padding_mask: Optional[Tensor], atten_mask: Optional[Tensor],
+                 padding_mask: Optional[Tensor], atten_mask: Optional[Tensor], pse_shift: Optional[Tensor],
                  actual_seq_lengths: Optional[Tensor], num_heads: int = 1,
                  scale_value: float = 1.0, pre_tokens: int = 2147473647, next_tokens: int = 0,
                  input_layout: str = "BSH", num_key_value_heads: int = 0):
         return g.op("npu::NPUPromptFlashAttention", self, query, key, value,
-                    padding_mask, atten_mask, actual_seq_lengths,
+                    pse_shift, atten_mask, actual_seq_lengths,
                     num_heads, scale_value, pre_tokens, next_tokens,
                     input_layout, num_key_value_heads)
 
@@ -695,7 +706,8 @@ class NPUWeightQuantBatchMatmulOP(torch.autograd.Function):
                  antiquant_offset: Optional[Tensor], 
                  quant_scale: Optional[Tensor],
                  quant_offset: Optional[Tensor],
-                 bias: Optional[Tensor]):
+                 bias: Optional[Tensor],
+                 antiquant_group_size: int = 0):
         if antiquant_offset is None:
             antiquant_offset = g.op("Constant", value_t=torch.tensor([]).to(torch.float))
         if quant_scale is None:
@@ -711,7 +723,8 @@ class NPUWeightQuantBatchMatmulOP(torch.autograd.Function):
                     antiquant_offset, 
                     quant_scale, 
                     quant_offset, 
-                    bias)
+                    bias,
+                    antiquant_group_size_i=antiquant_group_size)
     
 class NPUAntiQuantOP(torch.autograd.Function):
 
@@ -806,6 +819,10 @@ def wrapper_npu_format_cast(self, acl_format):
 
 def wrapper_npu_softmax_cross_entropy_with_logits(self, labels):
     return NPUSoftmaxCrossEntropyWithLogitsOP.apply(self, labels)
+
+
+def wrapper_npu_deep_norm(self, gx, beta, gamma, alpha=0.3, epsilon=1e-6):
+    return NPUDeepNormOP.apply(self, gx, beta, gamma, alpha, epsilon)
 
 
 def wrapper_npu_ps_roi_pooling(self, rois, spatial_scale, group_size, output_dim):
@@ -959,9 +976,9 @@ def wrapper_npu_rotary_mul(x, r1, r2):
     return NPURotaryMulOP.apply(x, r1, r2)
 
 
-def wrapper_npu_prompt_flash_attention(self, query, key, value, padding_mask, atten_mask, actual_seq_lengths,
+def wrapper_npu_prompt_flash_attention(self, query, key, value, padding_mask, atten_mask, pse_shift, actual_seq_lengths,
                                        num_heads, scale_value, pre_tokens, next_tokens, input_layout, num_key_value_heads):
-    return NPUPromptFlashAttentionOP.apply(self, query, key, value, padding_mask, atten_mask, actual_seq_lengths,
+    return NPUPromptFlashAttentionOP.apply(self, query, key, value, padding_mask, atten_mask, pse_shift, actual_seq_lengths,
                                            num_heads, scale_value, pre_tokens, next_tokens, input_layout, num_key_value_heads)
 
 
@@ -979,9 +996,9 @@ def wrapper_npu_mm_all_reduce_base(self, x2, hcom, reduce_op, bias, comm_turn):
 
 
 def wrapper_npu_weight_quant_batchmatmul(x, weight, antiquant_scale, antiquant_offset, 
-                                           quant_scale, quant_offset, bias):
+                                           quant_scale, quant_offset, bias, antiquant_group_size):
     return NPUWeightQuantBatchMatmulOP.apply(x, weight, antiquant_scale, antiquant_offset, 
-                                               quant_scale, quant_offset, bias)
+                                               quant_scale, quant_offset, bias, antiquant_group_size)
 
 def wrapper_npu_anti_quant(x, scale, offset, dstDtype, srcDtype):
     return NPUAntiQuantOP.apply(x, scale, offset, dstDtype, srcDtype)
@@ -1014,6 +1031,7 @@ def add_onnx_ops():
     torch_npu.npu_bounding_box_decode = wrapper_npu_bounding_box_decode
     torch_npu.npu_bounding_box_encode = wrapper_npu_bounding_box_encode
     torch_npu.npu_nms_with_mask = wrapper_npu_nms_with_mask
+    torch_npu.npu_deep_norm = wrapper_npu_deep_norm
     torch_npu.npu_rotated_iou = wrapper_npu_rotated_iou
     torch_npu.npu_rotated_overlaps = wrapper_npu_rotated_overlaps
     torch_npu.npu_rotated_box_decode = wrapper_npu_rotated_box_decode
@@ -1038,4 +1056,3 @@ def add_onnx_ops():
     torch_npu.npu_masked_softmax_with_rel_pos_bias = wrapper_npu_masked_softmax_with_rel_pos_bias
     torch_npu.npu_mm_all_reduce_base = wrapper_npu_mm_all_reduce_base
     torch_npu.npu_weight_quant_batchmatmul = wrapper_npu_weight_quant_batchmatmul
-    torch_npu.npu_anti_quant = wrapper_npu_anti_quant

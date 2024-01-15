@@ -20,7 +20,7 @@ def npu_incre_flash_attention_forward(query, key, value, *, padding_mask=None, a
 
 
 @impl(m, "npu_prompt_flash_attention")
-def npu_prompt_flash_attention_forward(query, key, value, *, padding_mask=None, atten_mask=None, actual_seq_lengths=None, num_heads=1, scale_value=1.0, pre_tokens=2147473647, next_tokens=0, input_layout="BSH", num_key_value_heads=0, actual_seq_lengths_kv=None, sparse_mode=0):
+def npu_prompt_flash_attention_forward(query, key, value, *, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None, num_heads=1, scale_value=1.0, pre_tokens=2147473647, next_tokens=0, input_layout="BSH", num_key_value_heads=0, actual_seq_lengths_kv=None, sparse_mode=0):
     return torch.empty_like(query, dtype=query.dtype)
 
 
@@ -81,6 +81,19 @@ def npu_bmmV2_meta(self, mat2, output_sizes):
 def npu_transpose_meta(self, perm, require_contiguous=True):
     output = self.permute(perm)
     return torch.empty_like(output, dtype=self.dtype)
+
+
+@impl(m, "npu_deep_norm")
+def npu_deep_norm_meta(self, gx, beta, gamma, alpha=0.3, epsilon=1e-6):
+    rstd_dim = self.dim() - gamma.dim()
+    ret = []
+    for i in range(self.dim()):
+        if i < rstd_dim:
+            ret.append(self.size(i))
+        else:
+            ret.append(1)
+    rstd = torch.empty(ret, dtype=torch.float32, device='meta')
+    return (torch.empty_like(rstd), torch.empty_like(rstd), torch.empty_like(self, dtype=self.dtype))
 
 
 @impl(m, "scatter_update")
@@ -148,7 +161,10 @@ def npu_ffn_meta(x, weight1, weight2, activation, *, expert_tokens=None, bias1=N
     for i in range(0, x.dim() - 1):
         dim_list.append(x.size(i))
     dim_list.append(weight2.size(weight2.dim() - 1))
-    return x.new_empty(tuple(dim_list))
+    if x.dtype == torch.int8:
+        return x.new_empty(tuple(dim_list), dtype=torch.float16)
+    else:
+        return x.new_empty(tuple(dim_list))
 
 
 @impl(m, "npu_group_norm_silu")
@@ -201,7 +217,7 @@ def npu_all_gather_base_mm_meta(self, x2, hcom, world_size, bias=None,
 
 
 @impl(m, "npu_weight_quant_batchmatmul")
-def npu_weight_quant_batchmatmul_meta(x, weight, antiquant_scale, antiquant_offset=None, quant_offset=None, quant_scale=None, bias=None):
+def npu_weight_quant_batchmatmul_meta(x, weight, antiquant_scale, antiquant_offset=None, quant_offset=None, quant_scale=None, bias=None, antiquant_group_size=0):
     dimm = x.size(0)
     dimn = weight.size(1)
     if quant_scale is not None:
