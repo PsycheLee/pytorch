@@ -1,4 +1,7 @@
 {
+  "test_export_dynamo_config (__main__.TestExport)": ["", [""]],
+  "test_views_op_having_view_copy (__main__.TestPasses)": ["", [""]],
+  "test_custom_class (__main__.TestSerializeCustomClass)": ["", [""]],
   "test_generate_tensor_from_list_of_numpy_primitive_type (__main__.DynamicShapesMiscTests)": ["", [""]],
   "test_generate_tensor_from_list_of_numpy_primitive_type_dynamic_shapes (__main__.DynamicShapesMiscTests)": ["", [""]],
   "test_autocast_float64 (__main__.CtxManagerTests)": ["", [""]],
