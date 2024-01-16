@@ -1,5 +1,6 @@
+import random
 from unittest.mock import patch, Mock, MagicMock
-from torch_npu.profiler.analysis.prof_common_func.constant import Constant
+from torch_npu.profiler.analysis.prof_common_func.constant import Constant, convert_ns2us_str, convert_ns2us_float
 from torch_npu.profiler.analysis.prof_common_func.trace_event_manager import TraceEventManager
 from torch_npu.testing.testcase import TestCase, run_tests
 
@@ -86,6 +87,35 @@ class TestTraceEventManager(TestCase):
              "tid": 444, "ts": "4.000", "cat": "fwdbwd"}
         ]
         self.assertEqual(expect, TraceEventManager.create_fwd_flow(events))
+
+    def test_python_event(self):
+        process_id = random.randint(1, 2**64 - 1)
+        thread_id = random.randint(1, 2**64 - 1)
+        start_time = int(random.random() * 1e8)
+        end_time = start_time + int(random.random() * 1e5)
+        args = {
+            "Call type": "kPyCall",
+            "Call idx": random.randint(10, 100),
+            "Return idx": random.randint(10, 100),
+            "Python id": random.randint(10, 100),
+            "Python parent id": random.randint(10, 100)
+        }
+        
+        py_event = MagicMock()
+        py_event.name = 'python_event'
+        py_event.process_id = process_id
+        py_event.thread_id = thread_id
+        py_event.start_time = start_time
+        py_event.end_time = end_time
+        py_event.args = args
+
+        expect = {
+            "ph": "X", "name": 'python_event', "pid": process_id, "tid": thread_id,
+            "ts": convert_ns2us_str(start_time),
+            "dur": convert_ns2us_float(end_time - start_time),
+            "cat": "python_function", "args": args
+        }
+        self.assertEqual(expect, TraceEventManager.create_python_event(py_event))
 
 
 if __name__ == "__main__":

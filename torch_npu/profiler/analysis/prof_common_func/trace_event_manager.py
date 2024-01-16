@@ -66,3 +66,9 @@ class TraceEventManager:
                     {"ph": "f", "bp": "e", "name": "fwdbwd", "id": flow_id, "pid": node['end']['pid'],
                     "tid": node['end']['tid'], "ts": convert_ns2us_str(node['end']['ts']), "cat": "fwdbwd"}])
         return fwd_list
+
+    @classmethod
+    def create_python_event(cls, py_event: any) -> dict:
+        return {"ph": "X", "name": py_event.show_name, "pid": py_event.process_id, "tid": py_event.thread_id,
+                "ts": convert_ns2us_str(py_event.start_time), "dur": convert_ns2us_float(py_event.end_time - py_event.start_time),
+                "cat": "python_function", "args": py_event.args}
