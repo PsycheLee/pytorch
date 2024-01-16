@@ -726,6 +726,20 @@ class NPUWeightQuantBatchMatmulOP(torch.autograd.Function):
                     bias,
                     antiquant_group_size_i=antiquant_group_size)
     
+class NPUAntiQuantOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_anti_quant(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, x: torch.Tensor, scale: torch.Tensor, offset: Optional[Tensor],
+                 dstDtype: Optional[int], srcDtype: Optional[int]):
+        if offset is None:
+            offset = g.op("Constant", value_t=torch.ones_like(scale))
+        if dstDtype is None:
+            dstDtype = torch.float16
+        return g.op("npu::NPUAntiQuant", x, scale, offset, dstDtype, srcDtype, outputs=1)
 
 def wrapper_npu_masked_softmax_with_rel_pos_bias(x, atten_mask, relative_pos_bias, scale_value=1.0, inner_precision_mode=0):
     return NPUMaskedSoftmaxWithRelPosBiasOP.apply(x, atten_mask, relative_pos_bias, scale_value, inner_precision_mode)
@@ -986,6 +1000,8 @@ def wrapper_npu_weight_quant_batchmatmul(x, weight, antiquant_scale, antiquant_o
     return NPUWeightQuantBatchMatmulOP.apply(x, weight, antiquant_scale, antiquant_offset, 
                                                quant_scale, quant_offset, bias, antiquant_group_size)
 
+def wrapper_npu_anti_quant(x, scale, offset, dstDtype, srcDtype):
+    return NPUAntiQuantOP.apply(x, scale, offset, dstDtype, srcDtype)
 
 def add_onnx_ops():
     torch_npu.npu_one_hot = wrapper_npu_one_hot
