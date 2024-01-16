@@ -94,9 +94,6 @@ class TestTraceEventManager(TestCase):
         start_time = int(random.random() * 1e8)
         end_time = start_time + int(random.random() * 1e5)
         args = {
-            "Call type": "kPyCall",
-            "Call idx": random.randint(10, 100),
-            "Return idx": random.randint(10, 100),
             "Python id": random.randint(10, 100),
             "Python parent id": random.randint(10, 100)
         }
