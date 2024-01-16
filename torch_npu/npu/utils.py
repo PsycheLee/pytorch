@@ -155,6 +155,27 @@ def can_device_access_peer(device_id, peer_device_id):
     return torch_npu._C._npu_canDeviceAccessPeer(device_id, peer_device_id)
 
 
+
+def print_error_plog(err_msg):
+    torch_npu.npu._lazy_init()
+    return torch_npu._C._npu_printErrorPlog(err_msg)
+
+
+def print_warning_plog(err_msg):
+    torch_npu.npu._lazy_init()
+    return torch_npu._C._npu_printWarningPlog(err_msg)
+
+
+def print_info_plog(err_msg):
+    torch_npu.npu._lazy_init()
+    return torch_npu._C._npu_printInfoPlog(err_msg)
+
+
+def print_debug_plog(err_msg):
+    torch_npu.npu._lazy_init()
+    return torch_npu._C._npu_printDebugPlog(err_msg)
+
+
 def set_device(device):
     check_is_valid_ordinal(device)
     if isinstance(device, str) and device.startswith("npu"):

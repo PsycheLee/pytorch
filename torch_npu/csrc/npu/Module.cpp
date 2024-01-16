@@ -597,9 +597,72 @@ PyObject* THNPModule_setOption_wrap(PyObject* self, PyObject* arg) {
   END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_printErrorPlog(PyObject* _unused, PyObject* arg)
+{
+    HANDLE_TH_ERRORS
+    if (!THPUtils_checkString(arg)) {
+        THPUtils_setError("Error message must be string");
+    }
+    std::string err_log = THPUtils_unpackString(arg);
+    {
+        pybind11::gil_scoped_release no_gil;
+        aclAppLog(ACL_ERROR, __FILENAME__, __FUNCTION__, __LINE__, "[PTA]: %s", err_log.c_str());
+    }
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+
+PyObject* THNPModule_printWarningPlog(PyObject* _unused, PyObject* arg)
+{
+    HANDLE_TH_ERRORS
+    if (!THPUtils_checkString(arg)) {
+        THPUtils_setError("Error message must be string");
+    }
+    std::string warning_log = THPUtils_unpackString(arg);
+    {
+        pybind11::gil_scoped_release no_gil;
+        aclAppLog(ACL_WARNING, __FILENAME__, __FUNCTION__, __LINE__, "[PTA]: %s", warning_log.c_str());
+    }
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+
+PyObject* THNPModule_printInfoPlog(PyObject* _unused, PyObject* arg)
+{
+    HANDLE_TH_ERRORS
+    if (!THPUtils_checkString(arg)) {
+        THPUtils_setError("Error message must be string");
+    }
+    std::string info_log = THPUtils_unpackString(arg);
+    {
+        pybind11::gil_scoped_release no_gil;
+        aclAppLog(ACL_INFO, __FILENAME__, __FUNCTION__, __LINE__, "[PTA]: %s", info_log.c_str());
+    }
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+
+PyObject* THNPModule_printDebugPlog(PyObject* _unused, PyObject* arg)
+{
+    HANDLE_TH_ERRORS
+    if (!THPUtils_checkString(arg)) {
+        THPUtils_setError("Error message must be string");
+    }
+    std::string debug_log = THPUtils_unpackString(arg);
+    {
+        pybind11::gil_scoped_release no_gil;
+        aclAppLog(ACL_DEBUG, __FILENAME__, __FUNCTION__, __LINE__, "[PTA]: %s", debug_log.c_str());
+    }
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+
 PyObject* THNPModule_prof_start(PyObject* self, PyObject* args) {
   HANDLE_TH_ERRORS
-
   PyObject *value_1 = nullptr;
   PyObject *value_2 = nullptr;
   if (!PyArg_ParseTuple(args, "OO", &value_1, &value_2)) {
@@ -832,6 +895,10 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_unlock_mutex", (PyCFunction)THNPModule_npuUnlockMutex, METH_NOARGS,  nullptr},
     {"_npu_initDump", (PyCFunction)THNPModule_initDump, METH_NOARGS, nullptr},
     {"_npu_setDump", (PyCFunction)THNPModule_setDump, METH_O, nullptr},
+    {"_npu_printErrorPlog", (PyCFunction)THNPModule_printErrorPlog, METH_O, nullptr},
+    {"_npu_printWarningPlog", (PyCFunction)THNPModule_printWarningPlog, METH_O, nullptr},
+    {"_npu_printInfoPlog", (PyCFunction)THNPModule_printInfoPlog, METH_O, nullptr},
+    {"_npu_printDebugPlog", (PyCFunction)THNPModule_printDebugPlog, METH_O, nullptr},
     {"_npu_finalizeDump", (PyCFunction)THNPModule_finalizeDump, METH_NOARGS, nullptr},
     {"_npu_setOption", (PyCFunction)THNPModule_setOption_wrap, METH_O, nullptr},
     {"_prof_start", (PyCFunction)THNPModule_prof_start, METH_VARARGS, nullptr},
