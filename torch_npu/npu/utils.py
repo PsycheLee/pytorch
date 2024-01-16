@@ -430,6 +430,11 @@ def set_dump(cfg_file):
     return torch_npu._C._npu_setDump(cfg_file_path)
 
 
+def print_error_plog(err_msg):
+    torch_npu.npu._lazy_init()
+    return torch_npu._C._npu_printErrorPlog(err_msg)
+
+
 def finalize_dump():
     torch_npu.npu._lazy_init()
     return torch_npu._C._npu_finalizeDump()

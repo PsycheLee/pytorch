@@ -563,6 +563,21 @@ PyObject* THNPModule_finalizeDump(PyObject* _unused, PyObject* noargs) {
   END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_printErrorPlog(PyObject* _unused, PyObject* arg)
+{
+    HANDLE_TH_ERRORS
+    if (!THPUtils_checkString(arg)) {
+      THPUtils_setError("Error message must be string");
+    }
+    std::string err_msg = THPUtils_unpackString(arg);
+    {
+      pybind11::gil_scoped_release no_gil;
+      ASCEND_LOGE("%s", err_msg.c_str());
+    }
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
 PyObject* THNPModule_setOption_wrap(PyObject* self, PyObject* arg) {
   HANDLE_TH_ERRORS
 
@@ -832,6 +847,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_unlock_mutex", (PyCFunction)THNPModule_npuUnlockMutex, METH_NOARGS,  nullptr},
     {"_npu_initDump", (PyCFunction)THNPModule_initDump, METH_NOARGS, nullptr},
     {"_npu_setDump", (PyCFunction)THNPModule_setDump, METH_O, nullptr},
+    {"_npu_printErrorPlog", (PyCFunction)THNPModule_printErrorPlog, METH_O, nullptr},
     {"_npu_finalizeDump", (PyCFunction)THNPModule_finalizeDump, METH_NOARGS, nullptr},
     {"_npu_setOption", (PyCFunction)THNPModule_setOption_wrap, METH_O, nullptr},
     {"_prof_start", (PyCFunction)THNPModule_prof_start, METH_VARARGS, nullptr},
