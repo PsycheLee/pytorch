@@ -12,7 +12,7 @@ m = Library("npu", "IMPL", "Meta")
 
 
 @impl(m, "npu_incre_flash_attention")
-def npu_incre_flash_attention_forward(query, key, value, *, padding_mask=None, atten_mask=None, actual_seq_lengths=None,
+def npu_incre_flash_attention_forward(query, key, value, *, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None,
                                       num_heads=1, scale_value=1.0, input_layout="BSH", num_key_value_heads=0):
     return torch.empty_like(query)
 
@@ -139,6 +139,16 @@ def scatter_list_meta(self, indices, updates, mask, reduce='update', axis=-2):
     for item in self:
         var_list.append(torch.empty_like(item))
     return var_list
+
+
+@impl(m, "npu_geglu")
+def npu_geglu_meta(self, dim, approximate, activate_left=False):
+    return (torch.empty_like(self, dtype=self.dtype), torch.empty_like(self, dtype=self.dtype))
+
+
+@impl(m, "npu_geglu_grad")
+def npu_geglu_backward_meta(grad_output, self, gelu, dim, approximate, activate_left=False):
+    return (torch.empty_like(self, dtype=self.dtype), torch.empty_like(self, dtype=self.dtype))
 
 
 @impl(m, "npu_dropout_backward")

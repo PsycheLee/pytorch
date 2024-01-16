@@ -83,6 +83,18 @@ class NPUFastGeluOP(torch.autograd.Function):
         return g.op("npu::NPUFastGelu", self)
 
 
+class NPUGeGluOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_geglu(*args, **kwargs)
+    
+    @staticmethod
+    def symbolic(g, self: torch.Tensor, dim: int = -1, approximate: int = 1, activate_left: bool = False):
+        return g.op("npu::NPUGeGlu", self, dim_i=dim, approximate_i=approximate, 
+                    activate_left_i=activate_left, outputs=2)
+
+
 class NPUFusedAttentionScoreOP(torch.autograd.Function):
 
     @staticmethod
@@ -654,12 +666,13 @@ class NPUIncreFlashAttentionOP(torch.autograd.Function):
 
     @staticmethod
     def symbolic(g, query: torch.Tensor, key: torch.Tensor, value: torch.Tensor,
-                 padding_mask: Optional[Tensor], atten_mask: Optional[Tensor],
+                 padding_mask: Optional[Tensor], atten_mask: Optional[Tensor], 
+                 pse_shift: Optional[Tensor],
                  actual_seq_lengths: Optional[Tensor],
                  num_heads: int = 1, scale_value: float = 1.0,
                  input_layout: str = "BSH", num_key_value_heads: int = 0):
         return g.op("npu::NPUIncreFlashAttention", self, query, key, value,
-                    padding_mask, atten_mask, actual_seq_lengths,
+                    pse_shift, atten_mask, actual_seq_lengths,
                     num_heads, scale_value, input_layout, num_key_value_heads)
 
 
@@ -756,6 +769,10 @@ def wrapper_npu_batch_nms(self, scores, score_threshold, iou_threshold,
 
 def wrapper_npu_fast_gelu(self):
     return NPUFastGeluOP.apply(self)
+
+
+def wrapper_npu_geglu(self, dim=-1, approximate=1, activate_left=False):
+    return NPUGeGluOP.apply(self, dim, approximate, activate_left)
 
 
 def wrapper_npu_fused_attention_score(query_layer, key_layer, value_layer, attention_mask,
@@ -964,9 +981,9 @@ def wrapper_npu_prompt_flash_attention(self, query, key, value, padding_mask, at
                                            num_heads, scale_value, pre_tokens, next_tokens, input_layout, num_key_value_heads)
 
 
-def wrapper_npu_incre_flash_attention(self, query, key, value, padding_mask, atten_mask, actual_seq_lengths,
+def wrapper_npu_incre_flash_attention(self, query, key, value, padding_mask, atten_mask, pse_shift, actual_seq_lengths,
                                       num_heads, scale_value, input_layout, num_key_value_heads):
-    return NPUIncreFlashAttentionOP.apply(self, query, key, value, padding_mask, atten_mask, actual_seq_lengths,
+    return NPUIncreFlashAttentionOP.apply(self, query, key, value, padding_mask, atten_mask, pse_shift, actual_seq_lengths,
                                           num_heads, scale_value, input_layout, num_key_value_heads)
 
 
@@ -989,6 +1006,7 @@ def add_onnx_ops():
     torch_npu.npu_batch_nms = wrapper_npu_batch_nms
     torch_npu.fast_gelu = wrapper_npu_fast_gelu
     torch_npu.npu_fast_gelu = wrapper_npu_fast_gelu
+    torch_npu.npu_geglu = wrapper_npu_geglu
     torch_npu.npu_fused_attention_score = wrapper_npu_fused_attention_score
     torch_npu.npu_ciou = wrapper_npu_ciou
     torch_npu.npu_multi_head_attention = wrapper_npu_multi_head_attention
