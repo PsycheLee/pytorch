@@ -41,6 +41,12 @@ def can_device_access_peer(device_id, peer_device_id):
     return torch_npu._C._npu_canDeviceAccessPeer(device_id, peer_device_id)
 
 
+
+def print_error_plog(err_msg):
+    torch_npu.npu._lazy_init()
+    return torch_npu._C._npu_printErrorPlog(err_msg)
+
+
 def set_device(device):
     device_id = _get_device_index(device, optional=True)
     if device_id >= 0:
