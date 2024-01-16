@@ -21,8 +21,8 @@ from ..prof_common_func.file_manager import FileManager
 from ..prof_common_func.path_manager import ProfilerPathManager
 from ..prof_common_func.trace_event_manager import TraceEventManager
 from ..prof_common_func.tree_builder import TreeBuilder
-from ..prof_parse.fwk_cann_relation_parser import FwkCANNRelationParser
 from ..profiler_config import ProfilerConfig
+from ..prof_parse.fwk_cann_relation_parser import FwkCANNRelationParser
 from ..prof_parse.cann_file_parser import CANNFileParser
 from ..prof_parse.fwk_file_parser import FwkFileParser
 
@@ -85,6 +85,9 @@ class TraceViewParser(BaseParser):
                 self._prune_trace_by_level(msprof_timeline_data))
             if self._torch_op_node:
                 self._trace_data.extend(self._get_flow_event(msprof_timeline_data))
+        python_trace_data = FwkFileParser(self._profiler_path).get_python_trace_data()
+        if python_trace_data:
+            self._trace_data.extend(python_trace_data)
         if os.path.exists(self._temp_trace_file_path):
             FileManager.append_trace_json_by_path(self._temp_trace_file_path, self._trace_data, self._trace_file_path)
         else:
