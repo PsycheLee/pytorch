@@ -46,6 +46,7 @@ class FakeTensorTest(TestCase):
         self.assertEqual(t.device.type, device_str)
         self.assertEqual(list(t.size()), size)
 
+
     @unittest.skipIf(not RUN_NPU, "requires npu")
     def test_npu_initialized(self):
         # doesnt error
@@ -100,7 +101,7 @@ class FakeTensorTest(TestCase):
 
     @unittest.skipIf(not dist.is_available(), "requires distributed")
     def test_fsdp_flat_param(self):
-        from torch.distributed.fsdp.flat_param import FlatParameter
+        from torch.distributed.fsdp._flat_param import FlatParameter
         with FakeTensorMode() as m:
             data = torch.randn(2, 2)
             param = FlatParameter(data, requires_grad=True)
@@ -284,7 +285,7 @@ class FakeTensorTest(TestCase):
             x = torch.empty([2, 2], dtype=torch.float)
             y = torch.empty([2, 2], dtype=torch.int64)
             try:
-                out = x / y
+                out = x / y     
             except ZeroDivisionError:
                 print("Error: Division by zero is not allowed")
             self.assertEqual(out.dtype, torch.float)
@@ -360,6 +361,7 @@ class FakeTensorTest(TestCase):
 
             with self.assertRaisesRegex(Exception, "found two different devices"):
                 x.add_(y)
+
 
     @unittest.skipIf(TEST_WITH_TORCHDYNAMO, "isinstance check for FakeTensor won't work with compile")
     @unittest.skipIf(not RUN_NPU, "requires npu")
@@ -498,8 +500,8 @@ class FakeTensorTest(TestCase):
             H_out = proj_size if proj_size > 0 else hidden_size
 
             lstm = torch.nn.LSTM(input_size=H_in, hidden_size=hidden_size,
-                                 num_layers=num_layers, proj_size=proj_size, batch_first=False,
-                                 bias=True, bidirectional=bidir, device='npu')
+                                    num_layers=num_layers, proj_size=proj_size, batch_first=False,
+                                    bias=True, bidirectional=bidir, device='npu')
 
             h_0 = torch.randn((num_layers * D, N, H_out), requires_grad=False, device='npu')
             c_0 = torch.randn((num_layers * D, N, hidden_size), requires_grad=False, device='npu')
@@ -611,7 +613,7 @@ class FakeTensorTest(TestCase):
             def forward(self, ipt):
                 running_std = torch.sqrt(self.bn.running_var + self.bn.eps)
                 try:
-                    scale_factor = self.bn.weight / running_std
+                    scale_factor = self.bn.weight / running_std    
                 except ZeroDivisionError:
                     print("Error: Division by zero is not allowed")
                 weight_shape = [1] * len(self.conv.weight.shape)
@@ -622,7 +624,7 @@ class FakeTensorTest(TestCase):
                 zero_bias = torch.zeros_like(self.conv.bias, dtype=ipt.dtype)
                 conv = self.conv._conv_forward(ipt, scaled_weight, zero_bias)
                 try:
-                    conv_orig = conv / scale_factor.reshape(bias_shape)
+                    conv_orig = conv / scale_factor.reshape(bias_shape)  
                 except ZeroDivisionError:
                     print("Error: Division by zero is not allowed")
                 conv_orig = conv_orig + self.conv.bias.reshape(bias_shape)
@@ -796,16 +798,11 @@ def contains_type(type_tmp: torch._C.Type, maybe_contained_type: torch._C.Type):
 class FakeTensorOpInfoTest(TestCase):
     @ops(custom_op_db, dtypes=OpDTypes.any_one)
     def test_fake(self, device, dtype, op):
-        data_dependent_outputs = {
-            'NumpyNMSCustomOp',
-            'NumpyNonzeroCustomOp',
-        }
-
         sample_inputs_itr = op.sample_inputs(device, dtype, requires_grad=False)
         for sample_input in sample_inputs_itr:
             args = (sample_input.input,) + sample_input.args
             kwargs = sample_input.kwargs
-            optests.fake_check(op, args, kwargs, op.name in data_dependent_outputs)
+            optests.fake_check(op, args, kwargs)
 
 
 class FakeTensorConverterTest(TestCase):
@@ -818,8 +815,7 @@ class FakeTensorConverterTest(TestCase):
         x = torch.rand(2, 2).to(device="meta")
         mode = FakeTensorMode()
         converter = mode.fake_tensor_converter
-        self.assertTrue(
-            converter.from_meta_and_device(mode, x, "cpu") is converter.from_meta_and_device(mode, x, "cpu"))
+        self.assertTrue(converter.from_meta_and_device(mode, x, "cpu") is converter.from_meta_and_device(mode, x, "cpu"))
 
     def test_separate_tensor_storages_view(self):
         x = torch.rand(2, 2, 2)
@@ -922,11 +918,12 @@ class FakeTensorOperatorInvariants(TestCase):
     def get_aten_op(schema):
         namespace, name = schema.name.split("::")
         overload = schema.overload_name if schema.overload_name else "default"
-        try:
+        try: 
             namespace == "aten"
         except AttributeError:
             print("AttributeError: torch.ops.aten has no attribute")
         return getattr(getattr(torch.ops.aten, name), overload)
+        
 
     @staticmethod
     def get_all_aten_schemas():
@@ -940,8 +937,8 @@ class FakeTensorOperatorInvariants(TestCase):
         for schema in self.get_all_aten_schemas():
             ten_type = torch._C.TensorType.get()
             if not any(
-                    contains_type(arg.type, ten_type)
-                    for arg in itertools.chain(schema.arguments, schema.returns)
+                contains_type(arg.type, ten_type)
+                for arg in itertools.chain(schema.arguments, schema.returns)
             ):
                 continue
 
@@ -1052,8 +1049,7 @@ class FakeTensorOperatorInvariants(TestCase):
             # We expect the cross ref to succed for the first output to fail
             # for the rng state, see Note [Seed and Offset]
             self.assertTrue("output[0]" not in str(e))
-            self.assertTrue(
-                "found mismatched tensor metadata for output[6]: Devices cpu and cuda:0 are not equal!" in str(e))
+            self.assertTrue("found mismatched tensor metadata for output[6]: Devices cpu and cuda:0 are not equal!" in str(e))
 
     @skipIfRocm
     @unittest.skipIf(not RUN_NPU, "requires npu")
@@ -1141,7 +1137,7 @@ class FakeTensorPropTest(TestCase):
                 for k, v in chain_iter
             }
             with torch.nn.utils.stateless._reparametrize_module(
-                    graph_model, fake_parameters_and_buffers
+                graph_model, fake_parameters_and_buffers
             ):
                 # This case uses the **same** fake tensor mode to
                 #  1. create fake parameters and fake buffers, and
@@ -1161,6 +1157,7 @@ class FakeTensorPropTest(TestCase):
                     # AssertionError: tensor's device must be `meta`, got cpu instead
                     failed = True
                 self.assertTrue(failed)
+
 
     def test_fake_tensor_prop_on_nn_module_with_optional_args(self):
         class OptionalArgumentInBetween(torch.nn.Module):
@@ -1342,6 +1339,20 @@ class TestMaskedSoftmaxWithRelPosBias(TestCase):
             self.assertTrue(x.shape == res.shape)
 
 
+class TestGeGlu(TestCase):
+    # meta shape infer
+    def TestGeGlu(self):
+        with FakeTensorMode():
+            x = torch.randn(2, 10, 1024, dtype=torch.float)
+            dim = -1
+            approximate = 1
+            activate_left = False
+            atten_mask.requires_grad = True
+            relative_pos_bias.requires_grad = True
+            res = torch.ops.npu.npu_geglu(x, dim, approximate, activate_left)
+            self.assertTrue(x.shape == res.shape)
+
+
 class TestScatterUpdateMeta(TestCase):
 
     def test_scatter_update_meta(self):
@@ -1447,8 +1458,23 @@ class TestFFN(TestCase):
             res = torch_npu.npu_ffn(x, w1, w2, activation, inner_precise=1)
             self.assertTrue(x.shape == res.shape)
 
+
+class TestAntiQuant(TestCase):
+    def test_npu_anti_quant_meta(self):
+        with FakeTensorMode():
+            x = torch.randint(low=-128, hight=127, size=(20, 100), dtype=torch.int8).npu()
+            scale = torch.randn(100, dtype=torch.float).npu()
+            offset = torch.randn(100, dtye=torch.float).npu()
+            dstType = torch.float16
+            res = torch_npu.npu_anti_quant(x, scale, offset=offset, dstDtype=dstType)
+            
+            self.assertTrue(x.shape == res.shape)
+            x = x.to(dstType)
+            self.assertTrue(x.numel() * x.element_size() == res.numel() * res.element_size())
+
 instantiate_parametrized_tests(FakeTensorTest)
 instantiate_device_type_tests(FakeTensorOpInfoTest, globals(), only_for="cpu")
+
 
 if __name__ == "__main__":
     run_tests()
