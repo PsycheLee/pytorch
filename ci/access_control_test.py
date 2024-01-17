@@ -128,7 +128,8 @@ class DirectoryMappingStrategy(AccurateTest):
         'rpc': 'test/distributed/rpc',
     }
 
-    def get_module_name(self, modify_file):
+    @staticmethod
+    def get_module_name(modify_file):
         module_name = str(Path(modify_file).parts[1])
         if module_name == 'csrc':
             module_name = str(Path(modify_file).parts[2])
@@ -197,14 +198,20 @@ class TestMgr:
     def load_distributed_ut(self):
         self.test_files['ut_files'] += [str(i) for i in (BASE_DIR / 'test/distributed').rglob('test_*.py')]
 
-    def load_ut_in_parallel(self, rank, world_size):
+    def load_all_ut(self, exclude_distributed_case=True):
+        all_files = [str(i) for i in (BASE_DIR / 'test').rglob('test_*.py')
+                     if 'distributed' not in str(i) and 'test_ops.py' not in str(i)]
+        self.test_files['ut_files'] = all_files
+        if not exclude_distributed_case:
+            self.load_distributed_ut()
+
+    def segment_test_files(self, rank, world_size):
         if rank > world_size:
             raise Exception(f'rank {rank} is greater than world_size {world_size}')
-        all_files = [str(i) for i in (BASE_DIR / 'test').rglob('test_*.py')
-                      if 'distributed' not in str(i) and 'test_ops.py' not in str(i)]
-        begin = (rank - 1) * len(all_files) // world_size
-        end = rank * len(all_files) // world_size
-        self.test_files['ut_files'] = all_files[begin:end]
+        ut_files_num = len(self.test_files['ut_files'])
+        begin = (rank - 1) * ut_files_num // world_size
+        end = rank * ut_files_num // world_size
+        self.test_files['ut_files'] = self.test_files['ut_files'][begin:end]
 
     def exclude_test_files(self, block_list):
         def remove_test_files(key):
@@ -328,27 +335,25 @@ def exec_ut(files):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Control needed ut cases')
-    parser.add_argument(
-        '--only_distributed', action="store_true", help='Only run distributed cases')
-    parser.add_argument(
-        '--rank', default=0, type=int, help='Index of current ut nodes')
-    parser.add_argument(
-        '--world_size', default=0, type=int, help='Number of ut nodes')
+    parser.add_argument('--distributed', action="store_true", help='Only run distributed cases')
+    parser.add_argument('--rank', default=0, type=int, help='Index of current ut nodes')
+    parser.add_argument('--world_size', default=0, type=int, help='Number of ut nodes')
     options = parser.parse_args()
     cur_modify_files = str(BASE_DIR / 'modify_files.txt')
-    test_mgr = TestMgr()
-    if options.only_distributed:
-        test_mgr.load_distributed_ut()
-    else:
-        if options.rank > 0 and options.world_size > 0:
-            test_mgr.load_ut_in_parallel(options.rank, options.world_size)
-        else:
-            if os.path.exists(cur_modify_files):
-                test_mgr.load(cur_modify_files)
-                test_mgr.analyze()
-            else:
-                test_mgr.load_core_ut()
 
+    test_mgr = TestMgr()
+    if options.all:
+        test_mgr.load_all_ut(options.distributed)
+    elif options.distributed:
+        test_mgr.load_distributed_ut()
+    elif os.path.exists(cur_modify_files):
+        test_mgr.load(cur_modify_files)
+        test_mgr.analyze()
+    else:
+        test_mgr.load_core_ut()
+
+    if options.rank > 0 and options.world_size > 0:
+        test_mgr.segment_test_files(options.rank, options.world_size)
     cur_test_files = test_mgr.get_test_files()
 
     test_mgr.print_modify_files()
