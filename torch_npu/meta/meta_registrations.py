@@ -13,9 +13,7 @@ m = Library("npu", "IMPL", "Meta")
 
 @impl(m, "npu_incre_flash_attention")
 def npu_incre_flash_attention_forward(query, key, value, *, padding_mask=None, atten_mask=None, actual_seq_lengths=None,
-                                      antiquant_scale=None, antiquant_offset=None, block_table=None, num_heads=1,
-                                      scale_value=1.0, input_layout="BSH", num_key_value_heads=0, block_size=0,
-                                      inner_precise=1):
+                                      num_heads=1, scale_value=1.0, input_layout="BSH", num_key_value_heads=0):
     return torch.empty_like(query)
 
 
@@ -96,16 +94,6 @@ def npu_deep_norm_meta(self, gx, beta, gamma, alpha=0.3, epsilon=1e-6):
     return (torch.empty_like(rstd), torch.empty_like(rstd), torch.empty_like(self, dtype=self.dtype))
 
 
-@impl(m, "scatter_update")
-def scatter_update_meta(self, indices, updates, axis):
-    return torch.empty_like(self)
-
-
-@impl(m, "scatter_update_")
-def scatter_update__meta(self, indices, updates, axis):
-    return self
-
-
 @impl(m, "npu_rms_norm")
 def npu_rms_norm_meta(self, gamma, epsilon=1e-6):
     rstd_dim = self.dim() - gamma.dim()
@@ -122,6 +110,16 @@ def npu_rms_norm_meta(self, gamma, epsilon=1e-6):
 @impl(m, "npu_rms_norm_backward")
 def npu_rms_norm_backward_meta(dy, self, gamma, rstd):
     return (torch.empty_like(self, dtype=self.dtype), torch.empty_like(gamma, dtype=gamma.dtype))
+
+
+@impl(m, "scatter_update")
+def scatter_update_meta(self, indices, updates, axis):
+    return torch.empty_like(self)
+
+
+@impl(m, "scatter_update_")
+def scatter_update__meta(self, indices, updates, axis):
+    return self
 
 
 @impl(m, "_npu_dropout")
@@ -141,6 +139,16 @@ def scatter_list_meta(self, indices, updates, mask, reduce='update', axis=-2):
     for item in self:
         var_list.append(torch.empty_like(item))
     return var_list
+
+
+@impl(m, "npu_geglu")
+def npu_geglu_meta(self, dim, approximate, activate_left=False):
+    return (torch.empty_like(self, dtype=self.dtype), torch.empty_like(self, dtype=self.dtype))
+
+
+@impl(m, "npu_geglu_grad")
+def npu_geglu_backward_meta(grad_output, self, gelu, dim, approximate, activate_left=False):
+    return (torch.empty_like(self, dtype=self.dtype), torch.empty_like(self, dtype=self.dtype))
 
 
 @impl(m, "npu_dropout_backward")
@@ -185,44 +193,13 @@ def npu_mm_all_reduce_base_forward(self, x2, hcom, reduce_op='sum', bias=None, c
     return self.new_empty(tuple(dim_list))
 
 
-@impl(m, "npu_mm_reduce_scatter_base")
-def npu_mm_reduce_scatter_base_meta(self, x2, hcom, world_size, reduce_op='sum',
-                                    bias=None, comm_turn=0):
-    if world_size <= 0:
-        world_size = 1
-    out_m = math.floor(self.size(0) / world_size)
-    return self.new_empty(out_m, x2.size(1))
-
-
-@impl(m, "npu_all_gather_base_mm")
-def npu_all_gather_base_mm_meta(self, x2, hcom, world_size, bias=None,
-                                gather_index=0, gather_output=True, comm_turn=0):
-    if world_size <= 0:
-        world_size = 1
-    # out_gather_mm
-    out_x = self.size(0)
-    if gather_index == 0:
-        out_x = self.size(0) * world_size
-    out_y = x2.size(1)
-    # out_gather
-    out_gather_x = x2.size(0) * world_size
-    out_gather_y = x2.size(1)
-    if gather_index == 0:
-        out_gather_x = self.size(0) * world_size
-        out_gather_y = self.size(1)
-    if gather_output:
-        return (self.new_empty((out_x, out_y)), self.new_empty(out_gather_x, out_gather_y))
-    else:
-        return (self.new_empty((out_x, out_y)), self.new_empty(0))
-
-
 @impl(m, "npu_weight_quant_batchmatmul")
 def npu_weight_quant_batchmatmul_meta(x, weight, antiquant_scale, antiquant_offset=None, quant_offset=None, quant_scale=None, bias=None, antiquant_group_size=0):
-    dimm = x.size(0)
-    dimn = weight.size(1)
+    dim_m = x.size(0)
+    dim_n = weight.size(1)
     if quant_scale is not None:
-        return x.new_empty((dimm, dimn), dtype=torch.int8)
-    return x.new_empty((dimm, dimn), dtype=x.dtype)
+        return x.new_empty((dim_m, dim_n), dtype=torch.int8)
+    return x.new_empty((dim_m, dim_n), dtype=x.dtype)
 
 
 @impl(m, "npu_quant_matmul")
@@ -266,3 +243,10 @@ def npu_quantize_meta(self, scales, zero_points, dtype, axis=1):
     elif dtype == torch.qint32:
         return torch.empty_like(self, dtype=torch.int32)
     return torch.empty_like(self, dtype=torch.int8)
+
+
+@impl(m, "npu_anti_quant")
+def npu_anti_quant_meta(x, scale, *, offset=None, dstDtype=None, srcDtype=None):
+    if dstDtype is None:
+        return torch.empty_like(x, dtype=torch.float16)
+    return torch.empty_like(x, dtype=dstDtype)
