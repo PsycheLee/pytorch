@@ -259,6 +259,8 @@ def init():
 
     if IS_TORCHAIR_INSTALLED:
         torch.compile = wrapper_compile(torch.compile)
+        
+    a = 1
 
 
 init()
