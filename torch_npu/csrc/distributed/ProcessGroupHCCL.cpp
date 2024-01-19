@@ -1545,7 +1545,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather(
             for (const auto i : c10::irange(outputTensors.size())) {
                 c10_npu::NPUStreamGuard guard(hcclStreams[i]);
                 for (const auto j : c10::irange(outputTensors[0].size())) {
-                    // See [Sync Streams].
+                    // See [Sync Streams]. aasd
                     c10_npu::NPUCachingAllocator::recordStream(
                         outputTensors[i][j].storage().data_ptr(), hcclStreams[i]);
 
