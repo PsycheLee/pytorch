@@ -223,6 +223,8 @@ public:
         std::vector<std::pair<c10::weak_intrusive_ptr<c10::StorageImpl>, c10_npu::NPUStream>> recorded_outputs_;
 
         std::vector<at::Tensor> lazy_destory_tensors_;
+		
+        std::vector<at::Tensor> stashed_for_allocator_safety_;
 
         friend class ProcessGroupHCCL;
     };
@@ -296,6 +298,11 @@ public:
     c10::intrusive_ptr<c10d::Work>reduce(
         std::vector<at::Tensor>& tensors,
         const c10d::ReduceOptions& opts = c10d::ReduceOptions()) override;
+
+    c10::intrusive_ptr<c10d::Work>batch_isend_irecv(
+	    std::vector<std::string>& op_type,
+	    std::vector<at::Tensor>& tensors,
+	    std::vector<uint32_t> remote_rank_list);
 
     at::Tensor byte_alignment(at::Tensor& tensors);
 
