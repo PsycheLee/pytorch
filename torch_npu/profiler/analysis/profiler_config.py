@@ -145,7 +145,7 @@ class ProfilerConfig:
         self._l2_cache = experimental_config.get(Constant.L2_CACHE, self._l2_cache)
         self._data_simplification = experimental_config.get(Constant.DATA_SIMPLIFICATION, self._data_simplification)
         if self._data_simplification is None:
-            self._data_simplification = self._get_default_state()
+            self._data_simplification = True
 
     def get_parser_bean(self):
         return self.LEVEL_PARSER_CONFIG.get(self._profiler_level) + self._get_l2_cache_bean()
