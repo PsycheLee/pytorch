@@ -145,7 +145,7 @@ class ProfilerConfig:
         self._l2_cache = experimental_config.get(Constant.L2_CACHE, self._l2_cache)
         self._data_simplification = experimental_config.get(Constant.DATA_SIMPLIFICATION, self._data_simplification)
         if self._data_simplification is None:
-            self._data_simplification = self._get_default_state()
+            self._data_simplification = True
 
     def get_parser_bean(self):
         return self.LEVEL_PARSER_CONFIG.get(self._profiler_level) + self._get_l2_cache_bean()
@@ -167,6 +167,3 @@ class ProfilerConfig:
 
     def _get_l2_cache_bean(self):
         return [(CANNDataEnum.L2_CACHE, L2CacheBean)] if self._l2_cache else []
-
-    def _get_default_state(self):
-        return self._is_cluster
