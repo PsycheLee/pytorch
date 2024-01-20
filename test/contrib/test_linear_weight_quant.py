@@ -1,9 +1,12 @@
+import unittest
 import numpy as np
 import torch
 import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.contrib.module import LinearWeightQuant
+
+DEVICE_NAME = torch_npu.npu.get_device_name(0)[:10]
 
 
 def f32_2_s9(array):
@@ -21,25 +24,27 @@ class TestLinearWeightQuant(TestCase):
         cpu_out = cpu_out.astype("float16")
         return cpu_out
 
-    def npu_linear_weight_quant(self, in_features, out_features, antiquant_scale, weight, x, antiquant_offset=None):
-        model = LinearWeightQuant(in_features,
-                                  out_features,
-                                  bias=False,
-                                  dtype=x.dtype,
-                                  antiquant_offset=True,
-                                  quant_scale=False,
-                                  quant_offset=False,
-                                  antiquant_group_size=0,
-                                  device=torch.device(f'npu:0')
-                                  )
-        model = model.npu()
-        model.weight.data = weight
-        model.antiquant_scale.data = antiquant_scale
-        model.antiquant_offset.data = antiquant_offset
-        npu_out = model(x)
+    # def npu_linear_weight_quant(self, in_features, out_features, antiquant_scale, weight, x, antiquant_offset=None):
+    #     model = LinearWeightQuant(in_features,
+    #                               out_features,
+    #                               bias=False,
+    #                               dtype=x.dtype,
+    #                               antiquant_offset=True,
+    #                               quant_scale=False,
+    #                               quant_offset=False,
+    #                               antiquant_group_size=0,
+    #                               device=torch.device(f'npu:0')
+    #                               )
+    #     model = model.npu()
+    #     model.weight.data = weight
+    #     model.antiquant_scale.data = antiquant_scale
+    #     model.antiquant_offset.data = antiquant_offset
+    #     npu_out = model(x)
 
-        return npu_out
+    #     return npu_out
 
+    @unittest.skipIf(DEVICE_NAME != 'Ascend910B',
+        "OP `WeightQuantBatchMatmulV2` is only supported on 910B, skip this ut for this device type!")
     def test_npu_linear_weight_quant(self):
         m = 1024
         k = 11264
@@ -57,8 +62,25 @@ class TestLinearWeightQuant(TestCase):
         antiquant_scale_npu = antiquant_scale_cpu.npu()
         antiquant_offset_npu = antiquant_offset_cpu.npu()
 
-        npu_out = self.npu_linear_weight_quant(k, n, antiquant_scale_npu, weight_npu, x_npu, antiquant_offset_npu)
+        # npu_out = self.npu_linear_weight_quant(k, n, antiquant_scale_npu, weight_npu, x_npu, antiquant_offset_npu)
         cpu_out = self.cpu_linear_weight_quant(weight_cpu_trans, x_cpu, antiquant_scale_cpu, antiquant_offset_cpu)
+
+        model = LinearWeightQuant(k,
+                                  n,
+                                  bias=False,
+                                  dtype=x_npu.dtype,
+                                  antiquant_offset=True,
+                                  quant_scale=False,
+                                  quant_offset=False,
+                                  antiquant_group_size=0,
+                                  device=torch.device(f'npu:0')
+                                  )
+        model = model.npu()
+        model.weight.data = weight_npu
+        model.antiquant_scale.data = antiquant_scale_npu
+        model.antiquant_offset.data = antiquant_offset_npu
+        npu_out = model(x_npu)
+
         npu_out = npu_out.cpu()
         self.assertRtolEqual(cpu_out, npu_out.numpy(), 0.01)
 
