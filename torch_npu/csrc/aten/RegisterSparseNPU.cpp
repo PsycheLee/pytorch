@@ -17,5 +17,8 @@ TORCH_LIBRARY_IMPL(aten, SparsePrivateUse1, m) {
     m.impl("neg", at::native::neg_sparse);
     m.impl("neg_", at::native::neg_sparse_);
     m.impl("neg.out", at::native::neg_out_sparse);
+    m.impl("_to_dense", at::native::sparse_to_dense);
+    m.impl("add.Tensor", at::native::add_sparse);
+    m.impl("add_.Tensor", at::native::add_sparse_);
 }
 }
