@@ -27,14 +27,16 @@ class MemoryEnum(Enum):
     ALLOC_SIZE = 2
     TOTAL_ALLOCATED = 3
     TOTAL_RESERVED = 4
-    DEVICE_TYPE = 5
-    DEVICE_INDEX = 6
-    THREAD_ID = 7
-    PROCESS_ID = 8
+    TOTAL_ACTIVE = 5
+    STREAM_PTR = 6
+    DEVICE_TYPE = 7
+    DEVICE_INDEX = 8
+    THREAD_ID = 9
+    PROCESS_ID = 10
 
 
 class MemoryUseBean:
-    CONSTANT_STRUCT = "<5qbB2Q"
+    CONSTANT_STRUCT = "<7qbB2Q"
     NPU_ID = 9
     CPU_ID = 0
 
@@ -62,6 +64,14 @@ class MemoryUseBean:
     @property
     def total_reserved(self) -> int:
         return int(self._constant_data[MemoryEnum.TOTAL_RESERVED.value]) / Constant.B_TO_MB
+    
+    @property
+    def total_active(self) -> int:
+        return int(self._constant_data[MemoryEnum.TOTAL_ACTIVE.value]) / Constant.B_TO_MB
+    
+    @property
+    def stream_ptr(self) -> int:
+        return int(self._constant_data[MemoryEnum.STREAM_PTR.value])
 
     @property
     def device_type(self) -> int:
@@ -91,4 +101,4 @@ class MemoryUseBean:
 
     @property
     def row(self) -> list:
-        return [Constant.PTA, convert_ns2us_str(self.time_ns, tail="\t"), self.total_allocated, self.total_reserved, self.device_tag]
+        return [Constant.PTA, convert_ns2us_str(self.time_ns, tail="\t"), self.total_allocated, self.total_reserved, self.total_active, self.stream_ptr, self.device_tag]

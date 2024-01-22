@@ -70,6 +70,18 @@ void stopNpuProfiler();
 void finalizeNpuProfiler();
 
 void reportMarkDataToNpuProfiler(uint32_t category, const std::string &msg, uint64_t correlation_id);
+
+struct MemoryUsage {
+    int64_t ptr;
+    int64_t alloc_size;
+    int64_t total_allocated;
+    int64_t total_reserved;
+    int64_t total_active;
+    int64_t stream_ptr;
+    c10::Device device;
+};
+
+void reportMemoryDataToNpuProfiler(const MemoryUsage& data);
 } // profiler
 } // torch_npu
 #endif

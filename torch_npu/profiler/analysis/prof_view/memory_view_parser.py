@@ -31,8 +31,8 @@ from ..prof_parse.cann_file_parser import CANNFileParser, CANNDataEnum
 
 class MemoryViewParser(BaseParser):
     HEADERS_OPERATOR = ["Name", "Size(KB)", "Allocation Time(us)", "Release Time(us)", "Duration(us)",
-                        "Allocation Total Allocated(MB)", "Allocation Total Reserved(MB)",
-                        "Release Total Allocated(MB)", "Release Total Reserved(MB)", "Device Type"]
+                        "Allocation Total Allocated(MB)", "Allocation Total Reserved(MB)", "Allocation Total Active(MB)", "Allocation Stream Ptr",
+                        "Release Total Allocated(MB)", "Release Total Reserved(MB)", "Release Total Active(MB)", "Release Stream Ptr", "Device Type"]
     HEADERS_RECORD = ["Component", "Timestamp(us)", "Total Allocated(MB)", "Total Reserved(MB)", "Device Type"]
     OPERATOR_MEMORY = "operator_memory.csv"
     MEMORY_RECORD = "memory_record.csv"

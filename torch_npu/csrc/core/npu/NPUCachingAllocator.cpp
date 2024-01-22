@@ -39,6 +39,7 @@
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
+#include "torch_npu/csrc/profiler/npu_profiler.h"
 
 namespace c10_npu {
 namespace NPUCachingAllocator {
@@ -921,13 +922,15 @@ class DeviceCachingAllocator {
       stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
       stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
 
-  c10::reportMemoryUsageToProfiler(
-      block->ptr,
-      block->size,
-      stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-      stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-      c10::Device(at_npu::key::NativeDeviceType, block->device)
-  );
+    torch_npu::profiler::reportMemoryDataToNpuProfiler({
+        reinterpret_cast<int64_t>(block->ptr),
+        block->size,
+        stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        reinterpret_cast<int64_t>(block->stream),
+        c10::Device(at_npu::key::NativeDeviceType, block->device)}
+    );
 
   return block;
 }
@@ -962,12 +965,14 @@ class DeviceCachingAllocator {
         stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
 
-    c10::reportMemoryUsageToProfiler(
-        orig_block_ptr,
+    torch_npu::profiler::reportMemoryDataToNpuProfiler({
+        reinterpret_cast<int64_t>(orig_block_ptr),
         -orig_block_size,
         stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        c10::Device(at_npu::key::NativeDeviceType, block->device)
+        stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        reinterpret_cast<int64_t>(block->stream),
+        c10::Device(at_npu::key::NativeDeviceType, block->device)}
     );
   }
 
