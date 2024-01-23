@@ -4,8 +4,8 @@ from .function import npu_iou, npu_ptiou, npu_giou, npu_diou, npu_ciou, npu_mult
      roll, matmul_transpose, npu_fused_attention_with_layernorm, npu_fused_attention
 from .module import ChannelShuffle, Prefetcher, LabelSmoothingCrossEntropy, ROIAlign, DCNv2, \
      ModulatedDeformConv, Mish, BiLSTM, PSROIPool, SiLU, Swish, NpuFairseqDropout, NpuCachedDropout, \
-     MultiheadAttention, FusedColorJitter, NpuDropPath, Focus, FastBatchNorm1d, FastBatchNorm2d, \
-     FastBatchNorm3d, FastSyncBatchNorm, LinearA8W8Quant
+     MultiheadAttention, FusedColorJitter, NpuDropPath, Focus, _FastBatchNorm1d, _FastBatchNorm2d, \
+     _FastBatchNorm3d, _FastSyncBatchNorm, LinearA8W8Quant
 
 __all__ = [
     # from function
