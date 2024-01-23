@@ -95,7 +95,7 @@ class _BatchNorm(_NormBase):
             self.weight, self.bias, bn_training, exponential_average_factor, self.eps)
 
 
-class FastBatchNorm1d(_BatchNorm):
+class _FastBatchNorm1d(_BatchNorm):
     r"""Applies Batch Normalization over a 2D or 3D input1 (a mini-batch of 1D
     inputs with optional additional channel dimension).
     .. math::
@@ -130,7 +130,7 @@ class FastBatchNorm1d(_BatchNorm):
                              .format(input1.dim()))
 
 
-class FastBatchNorm2d(_BatchNorm):
+class _FastBatchNorm2d(_BatchNorm):
     r"""Applies Batch Normalization over a 4D input1 (a mini-batch of 2D inputs
     with additional channel dimension).
 
@@ -166,7 +166,7 @@ class FastBatchNorm2d(_BatchNorm):
                              .format(input1.dim()))
 
 
-class FastBatchNorm3d(_BatchNorm):
+class _FastBatchNorm3d(_BatchNorm):
     r"""Applies Batch Normalization over a 5D input1 (a mini-batch of 3D inputs
     with additional channel dimension).
 
@@ -202,7 +202,7 @@ class FastBatchNorm3d(_BatchNorm):
                              .format(input1.dim()))
 
 
-class FastSyncBatchNorm(_BatchNorm):
+class _FastSyncBatchNorm(_BatchNorm):
     r"""Applies Batch Normalization over a N-Dimensional input1 (a mini-batch of [N-2]D inputs
     with additional channel dimension).
 
@@ -247,7 +247,7 @@ class FastSyncBatchNorm(_BatchNorm):
         dtype=None
     ) -> None:
         factory_kwargs = {'device': device, 'dtype': dtype}
-        super(FastSyncBatchNorm, self).__init__(
+        super(_FastSyncBatchNorm, self).__init__(
             num_features, eps, momentum, affine, track_running_stats, **factory_kwargs
         )
         self.process_group = process_group
