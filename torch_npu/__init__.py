@@ -50,6 +50,8 @@ from torch_npu.distributed.rpc.backend_registry import rpc_backend_registry
 from torch_npu.utils import cann_package_check, add_intercept_methods
 from torch_npu.utils import register_ops_under_dtensor_rules
 from torch_npu.utils.exposed_api import public_npu_functions
+from torch_npu.hook_module.hook_module import functional_patch
+from torch_npu.hook_module.wrap_optimizer import wrap_optimizer
 from .version import __version__ as __version__
 from .meta import meta_registrations
 
@@ -159,6 +161,10 @@ torch.distributed.batch_isend_irecv = torch_npu.distributed.batch_isend_irecv
 # set default device type for gradient checkpointing
 DefaultDeviceType.set_device_type("npu")
 del DefaultDeviceType
+
+if os.environ.get("SILENT_FAULT_CHECK") == "1":
+    functional_patch()
+    wrap_optimizer()
 
 
 # NPU exit, need to synchronize devices
