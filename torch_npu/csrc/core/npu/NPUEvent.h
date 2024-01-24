@@ -14,6 +14,8 @@
 // limitations under the License.
 #pragma once
 
+#include <c10/core/impl/GPUTrace.h>
+#include <c10/macros/Macros.h>
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "third_party/acl/inc/acl/acl.h"
@@ -43,6 +45,10 @@ struct NPUEvent {
         try {
             if (is_created_ && (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag())) {
                 NPU_CHECK_ERROR(c10_npu::queue::LaunchLazyDestroyEventTask(event_, device_index_));
+                const c10::impl::PyInterpreter* interp = c10::impl::GPUTrace::get_trace();
+                if (C10_UNLIKELY(interp)) {
+                  (*interp)->trace_gpu_event_deletion(reinterpret_cast<uintptr_t>(event_));
+                }
                 if (!c10_npu::acl::IsExistCreateEventExWithFlag()) {
                     NPU_CHECK_ERROR(c10_npu::NPUEventManager::GetInstance().QueryAndDestroyEvent());
                 }
@@ -111,6 +117,13 @@ struct NPUEvent {
         " does not match recording stream's device ", stream.device_index(), ".");
     NPUGuard guard(device_index_);
     NPU_CHECK_ERROR(c10_npu::queue::LaunchRecordEventTask(event_, stream));
+    const c10::impl::PyInterpreter* interp = c10::impl::GPUTrace::get_trace();
+    if (C10_UNLIKELY(interp)) {
+      (*interp)->trace_gpu_event_record(
+          reinterpret_cast<uintptr_t>(event_),
+          reinterpret_cast<uintptr_t>(stream.stream())
+      );
+    }
     was_recorded_ = true;
   }
 
@@ -118,6 +131,13 @@ struct NPUEvent {
     if (is_created_) {
       NPUGuard guard(stream.device_index());
       NPU_CHECK_ERROR(c10_npu::queue::LaunchWaitEventTask(event_, stream));
+      const c10::impl::PyInterpreter* interp = c10::impl::GPUTrace::get_trace();
+      if (C10_UNLIKELY(interp)) {
+        (*interp)->trace_gpu_event_wait(
+            reinterpret_cast<uintptr_t>(event_),
+            reinterpret_cast<uintptr_t>(stream.stream())
+        );
+      }
     }
   }
 
@@ -145,6 +165,10 @@ struct NPUEvent {
       if (ret != SUCCESS) {
         NPU_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
       }
+      const c10::impl::PyInterpreter* interp = c10::impl::GPUTrace::get_trace();
+      if (C10_UNLIKELY(interp)) {
+          (*interp)->trace_gpu_event_synchronization(reinterpret_cast<uintptr_t>(event_));
+      }
       NPU_CHECK_ERROR(aclrtSynchronizeEvent(event_));
       ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed.");
     }
@@ -164,6 +188,10 @@ private:
     NPUGuard guard(device_index_);
     NPU_CHECK_ERROR(c10_npu::acl::AclrtCreateEventWithFlag(&event_, flags_));
     ASCEND_LOGI("Event: aclrtCreateEvent is successfully executed.");
+    const c10::impl::PyInterpreter* interp = c10::impl::GPUTrace::get_trace();
+    if (C10_UNLIKELY(interp)) {
+      (*interp)->trace_gpu_event_creation(reinterpret_cast<uintptr_t>(event_));
+    }
     is_created_ = true;
   }
 

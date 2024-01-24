@@ -236,6 +236,9 @@ def apply_class_patches():
     apply_autocast_patch()
     add_dynamo_patch()
     add_collect_env_methods()
+    if 'TORCH_CUDA_SANITIZER' in os.environ:
+        from torch_npu.npu._sanitizer import apply_sanitizer_patch
+        apply_sanitizer_patch()
 
 
 # Apply monkey-patches.

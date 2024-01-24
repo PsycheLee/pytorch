@@ -14,6 +14,8 @@
 // limitations under the License.
 #pragma once
 
+#include <c10/core/impl/GPUTrace.h>
+#include <c10/macros/Macros.h>
 #include <c10/core/impl/DeviceGuardImplInterface.h>
 #include <c10/macros/Macros.h>
 #include <c10/util/Exception.h>
@@ -84,6 +86,11 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
       auto flag_ = c10_npu::acl::IsExistCreateEventExWithFlag() ? ACL_EVENT_SYNC : ACL_EVENT_DEFAULT;
       NPU_CHECK_ERROR(c10_npu::acl::AclrtCreateEventWithFlag(acl_event, flag_));
       ASCEND_LOGI("Event: aclrtCreateEvent is successfully executed.");
+      const c10::impl::PyInterpreter* interp = c10::impl::GPUTrace::get_trace();
+      if (C10_UNLIKELY(interp)) {
+        (*interp)->trace_gpu_event_creation(
+            reinterpret_cast<uintptr_t>(acl_event));
+      }
   }
 
   void destroyEvent(void* event, const c10::DeviceIndex device_index)
@@ -91,6 +98,11 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
     if (!event)
       return;
     auto acl_event = static_cast<aclrtEvent>(event);
+    const c10::impl::PyInterpreter* interp = c10::impl::GPUTrace::get_trace();
+    if (C10_UNLIKELY(interp)) {
+      (*interp)->trace_gpu_event_deletion(
+          reinterpret_cast<uintptr_t>(acl_event));
+    }
     NPU_CHECK_WARN(c10_npu::NPUEventManager::GetInstance().LazyDestroy(acl_event));
     ASCEND_LOGI("Event: aclrtDestroyEvent is successfully executed, acl_event=%p.", acl_event);
   }
@@ -125,6 +137,12 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
     ASCEND_LOGI("Event: aclrtRecordEvent is successfully executed, npu_event=%p.", npu_event);
     // Makes the void* point to the (possibly just allocated) NPU event
     *event = npu_event;
+    const c10::impl::PyInterpreter* interp = c10::impl::GPUTrace::get_trace();
+    if (C10_UNLIKELY(interp)) {
+      (*interp)->trace_gpu_event_record(
+          reinterpret_cast<uintptr_t>(npu_event),
+          reinterpret_cast<uintptr_t>(npu_stream.stream()));
+    }
 
     // Resets device
     c10_npu::SetDevice(orig_device.index());
@@ -139,6 +157,12 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
     c10_npu::SetDevice(stream.device_index());
     NPU_CHECK_ERROR(aclrtStreamWaitEvent(npu_stream, npu_event));
     ASCEND_LOGI("Event: aclrtStreamWaitEvent is successfully executed, npu_event=%p.", npu_event);
+    const c10::impl::PyInterpreter* interp = c10::impl::GPUTrace::get_trace();
+    if (C10_UNLIKELY(interp)) {
+      (*interp)->trace_gpu_event_wait(
+          reinterpret_cast<uintptr_t>(npu_event),
+          reinterpret_cast<uintptr_t>(npu_stream.stream()));
+    }
     c10_npu::SetDevice(orig_device.index());
   }
 

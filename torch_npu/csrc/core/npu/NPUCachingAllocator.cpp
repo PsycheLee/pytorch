@@ -25,6 +25,8 @@
 #include <set>
 #include <vector>
 
+#include <c10/core/impl/GPUTrace.h>
+#include <c10/macros/Macros.h>
 #include <c10/core/Allocator.h>
 #include <c10/util/flat_hash_map.h>
 #include <c10/util/irange.h>
@@ -1945,6 +1947,11 @@ class THNCachingAllocator {
     Block* block = device_allocator[device]->malloc(device, size, stream);
     add_allocated_block(block);
     *devPtr = static_cast<void*>(block->ptr);
+    const c10::impl::PyInterpreter* interp = c10::impl::GPUTrace::get_trace();
+    if (C10_UNLIKELY(interp)) {
+      (*interp)->trace_gpu_memory_allocation(
+          reinterpret_cast<uintptr_t>(*devPtr));
+    }
   }
 
   void free(void* ptr) {
@@ -1954,6 +1961,11 @@ class THNCachingAllocator {
     Block* block = get_allocated_block(ptr, true);
     if (!block) {
       AT_ERROR("invalid device pointer: ", ptr);
+    }
+    const c10::impl::PyInterpreter* interp = c10::impl::GPUTrace::get_trace();
+    if (C10_UNLIKELY(interp)) {
+      (*interp)->trace_gpu_memory_deallocation(
+          reinterpret_cast<uintptr_t>(block->ptr));
     }
     device_allocator[block->device]->free(block);
   }

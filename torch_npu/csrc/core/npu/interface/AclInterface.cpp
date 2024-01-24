@@ -1,3 +1,5 @@
+#include <c10/core/impl/GPUTrace.h>
+#include <c10/macros/Macros.h>
 #include "AclInterface.h"
 
 #include "c10/util/Exception.h"
@@ -353,6 +355,11 @@ aclError AclrtSynchronizeStreamWithTimeout(aclrtStream stream) {
   if (C10_UNLIKELY(
       c10_npu::warning_state().get_sync_debug_mode() != SyncDebugMode::L_DISABLED)) {
     c10_npu::warn_or_error_on_sync();
+  }
+  const c10::impl::PyInterpreter* interp = c10::impl::GPUTrace::get_trace();
+  if (C10_UNLIKELY(interp)) {
+    (*interp)->trace_gpu_stream_synchronization(
+        reinterpret_cast<uintptr_t>(stream));
   }
   typedef aclError (*AclrtSynchronizeStreamWithTimeout)(aclrtStream, int32_t);
   static AclrtSynchronizeStreamWithTimeout func = (AclrtSynchronizeStreamWithTimeout)GET_FUNC(aclrtSynchronizeStreamWithTimeout);
