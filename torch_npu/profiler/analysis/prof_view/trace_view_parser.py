@@ -6,8 +6,8 @@ from ..prof_common_func.file_manager import FileManager
 from ..prof_common_func.path_manager import ProfilerPathManager
 from ..prof_common_func.trace_event_manager import TraceEventManager
 from ..prof_common_func.tree_builder import TreeBuilder
-from ..prof_parse.fwk_cann_relation_parser import FwkCANNRelationParser
 from ..profiler_config import ProfilerConfig
+from ..prof_parse.fwk_cann_relation_parser import FwkCANNRelationParser
 from ..prof_parse.cann_file_parser import CANNFileParser
 from ..prof_parse.fwk_file_parser import FwkFileParser
 
