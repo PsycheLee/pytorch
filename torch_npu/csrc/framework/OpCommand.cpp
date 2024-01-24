@@ -93,12 +93,12 @@ OpCommand& OpCommand::InputWithoutContiguous(
     const at::Tensor &input,
     const string &descName,
     const string &realData) {
-  if (input.storage_offset() != 0) {
-    TORCH_WARN_ONCE(
-        "[Check][offset] Check input storage_offset[%ld] = 0 failed, result is untrustworthy",
-        input.storage_offset());
-  }
-  return AddTensorInput(const_cast<at::Tensor &>(input));
+    if (input.storage_offset() != 0) {
+        TORCH_WARN_ONCE(
+            "[Check][offset] Check input storage_offset[%ld] = 0 failed, result is untrustworthy",
+            input.storage_offset());
+    }
+    return AddTensorInput(const_cast<at::Tensor &>(input), c10::ScalarType::Undefined, descName, realData);
 }
 
 OpCommand& OpCommand::Input(const c10::IntArrayRef &dimListRef, at::ScalarType toType,
