@@ -363,7 +363,7 @@ void ProcessGroupHCCL::WorkHCCL::checkAndSetException()
     }
 
     std::unique_lock<std::mutex> lock(mutex_);
-    exception_ = (hcclErrorException) ? (hcclErrorException) : (rt_device_status);;
+    exception_ = (hcclErrorException) ? (hcclErrorException) : (rt_device_status);
 }
 
 void ProcessGroupHCCL::WorkHCCL::setException(std::exception_ptr exception_ptr)
@@ -548,8 +548,8 @@ std::exception_ptr ProcessGroupHCCL::rts_device_error_query(int32_t devId)
     aclrtDeviceStatus deviceStatus = ACL_RT_DEVICE_STATUS_NORMAL;
     auto ret = c10_npu::acl::AclrtQueryDeviceStatus(devId, &deviceStatus);
     if (ret != 0) {
-        TORCH_NPU_WARN("AclrtQueryDeviceStatus interface query error, device[%d] error code[%d]", ret, devId);
-        ASCEND_LOGD("AclrtQueryDeviceStatus interface query error, device[%d] error code[%d]", ret, devId);
+        TORCH_NPU_WARN("AclrtQueryDeviceStatus interface unexpected query, query[", ret, "] status code[", devId, "]");
+        ASCEND_LOGD("AclrtQueryDeviceStatus interface unexpected query, query[", ret, "] status code[", devId, "]");
     }
 
     if (ret == 0 && deviceStatus != ACL_RT_DEVICE_STATUS_NORMAL) {
@@ -692,7 +692,7 @@ void ProcessGroupHCCL::hcclCommWatchdogInternal()
                     LOG(INFO) << "[Rank " << rank_ << "] Received HCCL errors for communicators in the cache: \n"
                               << "HCCL error: \n"
                               << getExceptionMsgFromExceptionPtr(hcclErrorException);
-                              
+
                     if (hcclErrorException && (blockingWait_ || asyncErrorHandling_ != NoHandling)) {
                         LOG(INFO) << "[Rank " << rank_ << "] Aborting communicators that received errors";
                         // We abort HCCL communicators that have received errors from this
