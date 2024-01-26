@@ -4,6 +4,7 @@ import torch
 
 import torch_npu
 
+
 def _npu(self, *args, **kwargs):
     return torch_npu._C.npu(self, *args, **kwargs)
 
