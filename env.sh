@@ -29,6 +29,7 @@ export HCCL_WHITELIST_DISABLE=1
 #export ACL_DUMP_DATA=1 # 算子数据dump功能，调试时使用，可选，开启设置为1
 
 # log
+# log test
 export ASCEND_SLOG_PRINT_TO_STDOUT=0   #日志打屏, 可选
 export ASCEND_GLOBAL_LOG_LEVEL=3       #日志级别常用 1 INFO级别; 3 ERROR级别
 export ASCEND_GLOBAL_EVENT_ENABLE=0    #默认不使能event日志信息
