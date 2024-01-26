@@ -548,8 +548,8 @@ std::exception_ptr ProcessGroupHCCL::rts_device_error_query(int32_t devId)
     aclrtDeviceStatus deviceStatus = ACL_RT_DEVICE_STATUS_NORMAL;
     auto ret = c10_npu::acl::AclrtQueryDeviceStatus(devId, &deviceStatus);
     if (ret != 0) {
-        TORCH_NPU_WARN("AclrtQueryDeviceStatus interface unexpected query, query[", ret, "] status code[", devId, "]");
-        ASCEND_LOGD("AclrtQueryDeviceStatus interface unexpected query, query[", ret, "] status code[", devId, "]");
+        TORCH_NPU_WARN("Device[", devId, "] AclrtQueryDeviceStatus interface get unexpected query, query code is [", ret, "]");
+        ASCEND_LOGD("Device[", devId, "] AclrtQueryDeviceStatus interface get unexpected query, query code is [", ret, "]");
     }
 
     if (ret == 0 && deviceStatus != ACL_RT_DEVICE_STATUS_NORMAL) {
