@@ -683,7 +683,7 @@ void ProcessGroupHCCL::hcclCommWatchdogInternal()
                               << "RTS error: \n"
                               << getExceptionMsgFromExceptionPtr(rt_device_status);
                 } else {
-                    hcclErrorException = checkForHCCLErrors(hcclComms_);
+                    hcclErrorException = checkForHCCLErrors(hcclComms);
                 }
                 rts_hccl_exception_ = (hcclErrorException) ? (hcclErrorException) : (rt_device_status);
                 
@@ -693,7 +693,7 @@ void ProcessGroupHCCL::hcclCommWatchdogInternal()
                               << "HCCL error: \n"
                               << getExceptionMsgFromExceptionPtr(hcclErrorException);
 
-                    if (hcclErrorException && (blockingWait_ || asyncErrorHandling_ != NoHandling)) {
+                    if (blockingWait_ || asyncErrorHandling_ != NoHandling) {
                         LOG(INFO) << "[Rank " << rank_ << "] Aborting communicators that received errors";
                         // We abort HCCL communicators that have received errors from this
                         // thread, and exceptions are set on the corresponding work objects.
