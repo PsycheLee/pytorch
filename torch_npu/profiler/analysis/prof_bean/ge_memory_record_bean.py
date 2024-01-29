@@ -36,5 +36,9 @@ class GeMemoryRecordBean:
         return 0
 
     @property
+    def stream_ptr(self) -> int:
+        return None
+
+    @property
     def device_tag(self) -> float:
         return self._data.get("Device", "")

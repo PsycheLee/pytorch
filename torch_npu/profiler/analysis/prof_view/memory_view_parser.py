@@ -54,11 +54,12 @@ class MemoryViewParser(BaseParser):
                                   cur_record.total_allocated + last_record.total_allocated,
                                   cur_record.total_reserved + last_record.total_reserved,
                                   cur_record.total_active + last_record.total_active,
+                                  cur_record.stream_ptr if cur_record.stream_ptr else last_record.stream_ptr,
                                   cur_record.device_tag]
         else:
             pta_ge_record_list = [Constant.PTA_GE, convert_ns2us_str(cur_record.time_ns, tail="\t"),
                                   cur_record.total_allocated, cur_record.total_reserved, cur_record.total_active,
-                                  cur_record.device_tag]
+                                  cur_record.stream_ptr, cur_record.device_tag]
         return [cur_record_list, pta_ge_record_list]
 
     def run(self, deps_data: dict):
