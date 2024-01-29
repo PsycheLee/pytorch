@@ -11,7 +11,7 @@ class GeMemoryRecordBean:
     @property
     def row(self) -> list:
         return [Constant.GE, convert_ns2us_str(self.time_ns, "\t"), self.total_allocated,
-                self.total_reserved, None, self.device_tag]
+                self.total_reserved, None, None, self.device_tag]
 
     @property
     def component(self) -> str:

@@ -19,7 +19,7 @@ class MemoryViewParser(BaseParser):
                         "Duration(us)", "Active Duration(us)", "Allocation Total Allocated(MB)",
                         "Allocation Total Reserved(MB)", "Allocation Total Active(MB)", "Release Total Allocated(MB)",
                         "Release Total Reserved(MB)", "Release Total Active(MB)", "Stream Ptr", "Device Type"]
-    HEADERS_RECORD = ["Component", "Timestamp(us)", "Total Allocated(MB)", "Total Reserved(MB)", "Total Active(MB)", "Device Type"]
+    HEADERS_RECORD = ["Component", "Timestamp(us)", "Total Allocated(MB)", "Total Reserved(MB)", "Total Active(MB)", "Stream Ptr", "Device Type"]
     OPERATOR_MEMORY = "operator_memory.csv"
     MEMORY_RECORD = "memory_record.csv"
     MAX_FIND_LAYERS = 100
