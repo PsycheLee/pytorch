@@ -6,7 +6,7 @@ import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import create_common_tensor
-from torch_npu.contrib.module import FastBatchNorm1d, FastBatchNorm2d, FastBatchNorm3d
+from torch_npu.contrib.module import _FastBatchNorm1d, _FastBatchNorm2d, _FastBatchNorm3d
 
 
 class TestBatchNormWithInt32Count(TestCase):
@@ -17,7 +17,7 @@ class TestBatchNormWithInt32Count(TestCase):
         return output.cpu().detach().numpy()
 
     def npu_fast_batchnorm1d_op_exec(self, num_features, input1):
-        fast_batchnorm1d = FastBatchNorm1d(num_features).npu()
+        fast_batchnorm1d = _FastBatchNorm1d(num_features).npu()
         output = fast_batchnorm1d(input1)
         output.sum().backward()
         return output.cpu().detach().numpy()
@@ -55,7 +55,7 @@ class TestBatchNormWithInt32Count(TestCase):
         return output.cpu().detach().numpy()
 
     def npu_fast_batchnorm2d_op_exec(self, num_features, input1):
-        fast_batchnorm2d = FastBatchNorm2d(num_features).npu()
+        fast_batchnorm2d = _FastBatchNorm2d(num_features).npu()
         output = fast_batchnorm2d(input1)
         output.sum().backward()
         return output.cpu().detach().numpy()
@@ -93,7 +93,7 @@ class TestBatchNormWithInt32Count(TestCase):
         return output.cpu().detach().numpy()
 
     def npu_fast_batchnorm3d_op_exec(self, num_features, input1):
-        fast_batchnorm3d = FastBatchNorm3d(num_features).npu()
+        fast_batchnorm3d = _FastBatchNorm3d(num_features).npu()
         output = fast_batchnorm3d(input1)
         output.sum().backward()
         return output.cpu().detach().numpy()
