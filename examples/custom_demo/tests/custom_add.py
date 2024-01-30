@@ -1,3 +1,4 @@
+# Copyright (c) 2023, Huawei Technologies Co., Ltd
 import torch
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
