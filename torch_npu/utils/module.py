@@ -343,6 +343,10 @@ def _ddp_init_helper(
     self._passing_sync_batchnorm_handle(self.module)
 
 
+def is_hccl_available():
+    return torch.distributed.is_backend_available('hccl')
+
+
 def mpdl_iter_init(self, *args, **kwargs):
     torch_npu.npu.synchronize()
     origin_mpdl_iter_init(self, *args, **kwargs)
@@ -355,3 +359,4 @@ def apply_module_patch():
     torch.nn.modules.rnn.LSTM.forward = lstm_forward
     torch.nn.modules.batchnorm.SyncBatchNorm.forward = syncbn_forward
     torch.utils.data.dataloader._MultiProcessingDataLoaderIter.__init__ = mpdl_iter_init
+    torch.distributed.is_hccl_available = is_hccl_available
