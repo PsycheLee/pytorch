@@ -25,7 +25,6 @@
 #include <Python.h>
 
 // Undefine the copysign macro so that at::copysign works as intended with MSVC
-// https://github.com/python/cpython/blob/c60394c7fc9cc09b16e9675a3eeb5844b6d8523f/PC/pyconfig.h#L196
 #ifdef _MSC_VER
 #undef copysign
 #endif // _MSC_VER
@@ -53,15 +52,13 @@
 #include <stdexcept>
 #include <utility>
 
+#include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/utils/LazyInit.h"
 #include "torch_npu/csrc/utils/DeviceParser.h"
 #include "torch_npu/csrc/aten/VariableType.h"
 #include "torch_npu/csrc/framework/autograd/wrap_outputs.h"
-
-#ifdef USE_OPPLUGIN
 #include "op_plugin/OpInterface.h"
-#endif
 
 using at::Tensor;
 using at::Device;
@@ -520,7 +517,7 @@ static PyTypeObject THPVariableFunctions = {
   0                                      /* tp_new */
 };
 
-void initTorchFunctions(PyObject* module) {
+TORCH_NPU_API void initTorchFunctions(PyObject* module) {
   if (PyType_Ready(&THPVariableFunctions) < 0) {
     throw python_error();
   }

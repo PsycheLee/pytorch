@@ -28,7 +28,6 @@ def _replace_by_prefix(
 def _pack_kwargs(*args: Any, **kwargs: Any) -> Tuple[Tuple[Any, ...], Tuple[str, ...]]:
     """
     Turn argument list into separate key list and value list (unpack_kwargs does the opposite)
-    Inspiration: https://github.com/facebookresearch/fairscale/blob/eeb6684/fairscale/internal/containers.py#L70
     Usage::
 
         kwarg_keys, flat_args = pack_kwargs(1, 2, a=3, b=4)
@@ -55,7 +54,8 @@ def _pack_kwargs(*args: Any, **kwargs: Any) -> Tuple[Tuple[Any, ...], Tuple[str,
 
 def _unpack_kwargs(flat_args: Tuple[Any, ...], kwarg_keys: Tuple[str, ...]) -> Tuple[Tuple[Any, ...], Dict[str, Any]]:
     """See _pack_kwargs."""
-    assert len(kwarg_keys) <= len(flat_args), f"too many keys {len(kwarg_keys)} vs. {len(flat_args)}"
+    if not (len(kwarg_keys) <= len(flat_args)):
+        raise RuntimeError(f"too many keys {len(kwarg_keys)} vs. {len(flat_args)}")
     if len(kwarg_keys) == 0:
         return flat_args, {}
     args = flat_args[: -len(kwarg_keys)]

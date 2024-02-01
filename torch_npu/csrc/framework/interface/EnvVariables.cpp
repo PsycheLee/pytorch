@@ -14,11 +14,12 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-#include <limits.h>
+#include <climits>
 #include <c10/util/Exception.h>
 
 #include "third_party/acl/inc/acl/acl_mdl.h"
 #include "torch_npu/csrc/framework/utils/ForceJitCompileList.h"
+#include "torch_npu/csrc/framework/utils/ForceAclnnList.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #include "torch_npu/csrc/framework/aoe/AoeUtils.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
@@ -49,7 +50,7 @@ REGISTER_OPTION_HOOK(autotunegraphdumppath, [](const std::string& val) {
 REGISTER_OPTION_INIT_BY_ENV(bmmv2_enable)
 REGISTER_OPTION_BOOL_FUNCTION(CheckBmmV2Enable, bmmv2_enable, "0", "1")
 
-REGISTER_OPTION_HOOK(mdldumpswitch, [](const std::string &val){
+REGISTER_OPTION_HOOK(mdldumpswitch, [](const std::string &val) {
   if (val == "enable") {
     aclmdlInitDump();
   } else {
@@ -136,6 +137,10 @@ REGISTER_OPTION_HOOK(ACL_OPTYPELIST_FOR_IMPLMODE, [](const std::string &val) {
 
 REGISTER_OPTION_HOOK(NPU_FUZZY_COMPILE_BLACKLIST, [](const std::string &val) {
   ForceJitCompileList::GetInstance().RegisterJitlist(val);
+})
+
+REGISTER_OPTION_HOOK(FORCE_ACLNN_OP_LIST, [](const std::string &val) {
+  ForceAclnn::GetInstance().RegisterOp(val);
 })
 
 REGISTER_OPTION(MM_BMM_ND_ENABLE)

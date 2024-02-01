@@ -1,5 +1,5 @@
 # Copyright (c) 2020 Huawei Technologies Co., Ltd
-# Copyright (c) 2019, Facebook CORPORATION. 
+# Copyright (c) 2019, Facebook CORPORATION.
 # All rights reserved.
 #
 # Licensed under the BSD 3-Clause License  (the "License");
@@ -42,7 +42,7 @@ import numpy as np
 
 from torch._six import string_classes, inf
 
-from torch_npu.testing.common_utils import set_npu_device, is_iterable, iter_indices, IS_WINDOWS
+from torch_npu.testing.common_utils import set_npu_device, is_iterable, iter_indices
 from torch_npu.testing.common_utils import PERF_TEST_ENABLE, PerfBaseline
 
 # Environment variables set in ci script.
@@ -65,11 +65,12 @@ def run_tests():
         test_report_path = os.path.join(TEST_REPORT_PATH, test_filename)
         verbose = '--verbose' in argv or '-v' in argv
         if verbose:
-            print('Test results will be stored in {}'.format(test_report_path))
+            print(f'Test results will be stored in {test_report_path}')
         unittest.main(argv=argv, testRunner=xmlrunner.XMLTestRunner(output=test_report_path,
                                                                     verbosity=2 if verbose else 1))
     else:
         unittest.main(argv=argv)
+
 
 class TestCase(expecttest.TestCase):
     _precision = 1e-5
@@ -88,8 +89,8 @@ class TestCase(expecttest.TestCase):
         self._precision = prec
 
     @classmethod
-    def setUpClass(self):
-        self.npu_device = set_npu_device()
+    def setUpClass(cls):
+        cls.npu_device = set_npu_device()
 
     def setUp(self):
         seed = int(os.getenv('SEED', "666"))
@@ -111,7 +112,8 @@ class TestCase(expecttest.TestCase):
     def genSparseTensor(self, size, sparse_dim, nnz, is_uncoalesced, device='cpu'):
         # Assert not given impossible combination, where the sparse dims have
         # empty numel, but nnz > 0 makes the indices containing values.
-        assert all(size[d] > 0 for d in range(sparse_dim)) or nnz == 0, 'invalid arguments'
+        if not (all(size[d] > 0 for d in range(sparse_dim)) or nnz == 0):
+            raise ValueError('invalid arguments')
 
         v_size = [nnz] + list(size[sparse_dim:])
         v = torch.randn(*v_size, device=device)
@@ -127,10 +129,6 @@ class TestCase(expecttest.TestCase):
         if not is_uncoalesced:
             x = x.coalesce()
         else:
-            # FIXME: `x` is a sparse view of `v`. Currently rebase_history for
-            #        sparse views is not implemented, so this workaround is
-            #        needed for inplace operations done on `x`, e.g., copy_().
-            #        Remove after implementing something equivalent to CopySlice for sparse views.
             # NOTE: We do clone() after detach() here because we need to be able to change size/storage of x afterwards
             x = x.detach().clone()
         return x, x._indices().clone(), x._values().clone()
@@ -177,7 +175,7 @@ class TestCase(expecttest.TestCase):
             self.assertEqual(tc._values(), t._values())
 
         return tg
-    
+
     def assertRtolEqual(self, x, y, prec=1.e-4, prec16=1.e-3, auto_trans_dtype=False, message=None):
 
         def _assertRtolEqual(x, y, prec, prec16, message):
@@ -207,7 +205,7 @@ class TestCase(expecttest.TestCase):
                 if auto_trans_dtype:
                     x = x.to(y.dtype)
                 x = x.detach().cpu().numpy()
-                y = y.detach().cpu().numpy()  
+                y = y.detach().cpu().numpy()
             elif isinstance(x, Number) and isinstance(y, Number):
                 x = np.array(x)
                 y = np.array(y)
@@ -217,11 +215,11 @@ class TestCase(expecttest.TestCase):
                 self.fail("shape error")
             if (x.dtype != y.dtype):
                 self.fail("dtype error")
-            dtype_list = [np.bool, np.uint16, np.int16, np.int32, np.float16, 
-                        np.float32, np.int8, np.uint8, np.int64, np.float64]
+            dtype_list = [np.bool, np.uint16, np.int16, np.int32, np.float16,
+                          np.float32, np.int8, np.uint8, np.int64, np.float64]
             if x.dtype not in dtype_list:
                 self.fail("required dtype in [np.bool, np.uint16, np.int16, " +
-                        "np.int32, np.float16, np.float32, np.int8, np.uint8, np.int64]")
+                          "np.int32, np.float16, np.float32, np.int8, np.uint8, np.int64]")
             if x.dtype == np.bool:
                 result = np.equal(x, y)
                 if result.all() is False:
@@ -266,8 +264,6 @@ class TestCase(expecttest.TestCase):
                     inf_sign = inf_mask.sign()
                     self.assertTrue(torch.equal(inf_sign, torch.isinf(b).sign()), message)
                     diff[inf_mask] = 0
-            # TODO: implement abs on CharTensor (int8)
-            # TODO: modify abs to return float/double for ComplexFloat/ComplexDouble
             if diff.is_signed() and diff.dtype != torch.int8:
                 diff = diff.abs()
                 # if diff is complex, the imaginary component for diff will be 0
@@ -317,29 +313,29 @@ class TestCase(expecttest.TestCase):
             self._assert_tensor_equal(x._values(), y._values(), message, exact_dtype, allow_inf, prec)
         elif x.is_quantized and y.is_quantized:
             self.assertEqual(x.qscheme(), y.qscheme(), prec=prec,
-                                message=message, allow_inf=allow_inf,
-                                exact_dtype=exact_dtype)
+                             message=message, allow_inf=allow_inf,
+                             exact_dtype=exact_dtype)
             if x.qscheme() == torch.per_tensor_affine:
                 self.assertEqual(x.q_scale(), y.q_scale(), prec=prec,
-                                    message=message, allow_inf=allow_inf,
-                                    exact_dtype=exact_dtype)
+                                 message=message, allow_inf=allow_inf,
+                                 exact_dtype=exact_dtype)
                 self.assertEqual(x.q_zero_point(), y.q_zero_point(),
-                                    prec=prec, message=message,
-                                    allow_inf=allow_inf, exact_dtype=exact_dtype)
+                                 prec=prec, message=message,
+                                 allow_inf=allow_inf, exact_dtype=exact_dtype)
             elif x.qscheme() == torch.per_channel_affine:
                 self.assertEqual(x.q_per_channel_scales(), y.q_per_channel_scales(), prec=prec,
-                                    message=message, allow_inf=allow_inf,
-                                    exact_dtype=exact_dtype)
+                                 message=message, allow_inf=allow_inf,
+                                 exact_dtype=exact_dtype)
                 self.assertEqual(x.q_per_channel_zero_points(), y.q_per_channel_zero_points(),
-                                    prec=prec, message=message,
-                                    allow_inf=allow_inf, exact_dtype=exact_dtype)
+                                 prec=prec, message=message,
+                                 allow_inf=allow_inf, exact_dtype=exact_dtype)
                 self.assertEqual(x.q_per_channel_axis(), y.q_per_channel_axis(),
-                                    prec=prec, message=message)
+                                 prec=prec, message=message)
             self.assertEqual(x.dtype, y.dtype)
             self.assertEqual(x.int_repr().to(torch.int32),
-                                y.int_repr().to(torch.int32), prec=prec,
-                                message=message, allow_inf=allow_inf,
-                                exact_dtype=exact_dtype)
+                             y.int_repr().to(torch.int32), prec=prec,
+                             message=message, allow_inf=allow_inf,
+                             exact_dtype=exact_dtype)
         else:
             self._assert_tensor_equal(x, y, message, exact_dtype, allow_inf, prec)
 
@@ -359,10 +355,10 @@ class TestCase(expecttest.TestCase):
                                         allow_inf=allow_inf, exact_dtype=exact_dtype)
             elif isinstance(x, np.bool_) or isinstance(y, np.bool_):
                 self._assertBoolEqual(x, y, prec=prec, message=message,
-                                    allow_inf=allow_inf, exact_dtype=exact_dtype)
+                                      allow_inf=allow_inf, exact_dtype=exact_dtype)
             elif isinstance(x, torch.Tensor) and isinstance(y, torch.Tensor):
                 self._assertTensorsEqual(x, y, prec=prec, message=message,
-                                        allow_inf=allow_inf, exact_dtype=exact_dtype)
+                                         allow_inf=allow_inf, exact_dtype=exact_dtype)
             elif isinstance(x, string_classes) and isinstance(y, string_classes):
                 super(TestCase, self).assertEqual(x, y, message)
             elif type(x) == set and type(y) == set:
@@ -394,7 +390,7 @@ class TestCase(expecttest.TestCase):
     def assertAlmostEqual(self, x, y, places=None, msg=None, delta=None, allow_inf=None):
         prec = delta
         if places:
-            prec = 10**(-places)
+            prec = 10 ** (-places)
         self.assertEqual(x, y, prec, msg, allow_inf)
 
     def assertNotEqual(self, x, y, prec=None, message=''):
@@ -418,8 +414,6 @@ class TestCase(expecttest.TestCase):
                 if diff.is_signed():
                     diff = diff.abs()
                 diff[nan_mask] = 0
-                # Use `item()` to work around:
-                # https://github.com/pytorch/pytorch/issues/22301
                 max_err = diff.max().item()
                 self.assertGreaterEqual(max_err, prec, message)
         elif type(x) == str and type(y) == str:
@@ -440,7 +434,6 @@ class TestCase(expecttest.TestCase):
                 return
         raise AssertionError("object not found in iterable")
 
-    # TODO: Support context manager interface
     # NB: The kwargs forwarding to callable robs the 'subname' parameter.
     # If you need it, manually apply your call_fn in a lambda instead.
     def assertExpectedRaises(self, exc_type, call_fn, *args, **kwargs):
@@ -473,18 +466,6 @@ class TestCase(expecttest.TestCase):
             warnings.simplefilter("always")  # allow any warning to be raised
             call_fn()
             self.assertTrue(len(ws) > 0, msg)
-
-    def assertWarnsRegex(self, call_fn, regex, msg=''):
-        r"""
-        Test if :attr:`call_fn` raises any warning with message that contains
-        the regex pattern :attr:`regex`.
-        """
-        with self._reset_warning_registry(), warnings.catch_warnings(record=True) as ws:
-            warnings.simplefilter("always")  # allow any warning to be raised
-            call_fn()
-            self.assertTrue(len(ws) > 0, msg)
-            found = any(re.search(regex, str(w.message)) is not None for w in ws)
-            self.assertTrue(found, msg)
 
     @contextmanager
     def maybeWarnsRegex(self, category, regex=''):
@@ -524,22 +505,10 @@ class TestCase(expecttest.TestCase):
         s = re.sub(r'__torch__[^ ]+', '', s)
         self.assertExpected(s, subname)
 
-    # returns captured stderr
-    @staticmethod
-    def runWithPytorchAPIUsageStderr(code):
-        env = os.environ.copy()
-        env["PYTORCH_API_USAGE_STDERR"] = "1"
-        pipes = subprocess.Popen(
-            [sys.executable, '-c', code],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            env=env)
-        return pipes.communicate()[1].decode('ascii')
-
     def run(self, result=None):
         # run test to precompile operators
         super(TestCase, self).run(result)
-        
+
         if PERF_TEST_ENABLE:
             performanceResult = TestResult()
             startTime = time.perf_counter()
@@ -551,11 +520,11 @@ class TestCase(expecttest.TestCase):
                 methodId = strclass(self.__class__) + "." + self._testMethodName
                 baseline = PerfBaseline.get_baseline(methodId)
 
-                if baseline and runtime > baseline*1.2:
-                        errMsg = "Performance test failed. Performance baseline: " \
-                                + str(baseline) + "s, current time: " + str(runtime) + "s"
-                        perfErr = (self.failureException, self.failureException(errMsg), None)
-                        self._feedErrorsToResult(result, [(self, perfErr)])
+                if baseline and runtime > baseline * 1.2:
+                    errMsg = "Performance test failed. Performance baseline: " \
+                             + str(baseline) + "s, current time: " + str(runtime) + "s"
+                    perfErr = (self.failureException, self.failureException(errMsg), None)
+                    self._feedErrorsToResult(result, [(self, perfErr)])
 
-                if baseline is None or runtime < baseline*0.9:
+                if baseline is None or runtime < baseline * 0.9:
                     PerfBaseline.set_baseline(methodId, runtime)

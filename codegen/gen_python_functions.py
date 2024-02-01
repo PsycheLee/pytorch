@@ -21,7 +21,6 @@
 
 
 import argparse
-import os
 import re
 from collections import defaultdict, namedtuple
 from typing import Dict, Optional, List, Tuple, Set, Sequence, Callable
@@ -41,14 +40,14 @@ from codegen.api.python import (PythonSignature,
                                 dispatch_lambda_return_str,
                                 has_tensor_options,
                                 namedtuple_fieldnames, signature)
-from codegen.gen import cpp_string, FileManager, error_check_native_functions
+from codegen.gen import cpp_string, FileManager
 from codegen.context import with_native_function
 from codegen.model import (BaseOperatorName, NativeFunction,
-                           Type, Variant, BackendIndex,
-                           BackendMetadata, DispatchKey, OperatorName)
-from codegen.utils import (context, parse_npu_yaml, gen_custom_yaml_path,
-                           filed_tag, parse_opplugin_yaml)
+                           Type, Variant)
+from codegen.utils import (context, gen_custom_yaml_path, parse_npu_yaml,
+                           field_tag, parse_opplugin_yaml, PathManager)
 from codegen.autograd.utils import NPU_AUTOGRAD_FUNCTION
+from codegen.custom_functions import parse_custom_yaml
 
 # These functions require manual Python bindings or are not exposed to Python
 _SKIP_PYTHON_BINDINGS = [
@@ -83,7 +82,10 @@ SKIP_PYTHON_BINDINGS = list(map(lambda pattern: re.compile(rf'^{pattern}$'), _SK
 
 # These function signatures are not exposed to Python. Note that this signature
 # list does not support regex.
-SKIP_PYTHON_BINDINGS_SIGNATURES = []
+SKIP_PYTHON_BINDINGS_SIGNATURES = [
+    'npu_transpose_trans_contiguous.out(Tensor self, int[] perm, bool require_contiguous=True, *, Tensor(a!) out) -> Tensor(a!)',
+    'npu_indexing_trans_contiguous.out(Tensor self, int[] begin, int[] end, int[] strides, int begin_mask=0, int end_mask=0, int ellipsis_mask=0, int new_axis_mask=0, int shrink_axis_mask=0, *, Tensor(a!) out) -> Tensor(a!)'
+]
 
 DONT_RECORD_TRACE = []
 
@@ -97,33 +99,6 @@ def should_trace(f: NativeFunction) -> bool:
     if not any(r.type.is_tensor_like() for r in f.func.returns):
         return False
     return f.func.name.name.base not in DONT_RECORD_TRACE
-
-# Parse native_functions.yaml into a sequence of NativeFunctions and Backend Indices.
-ParsedYaml = namedtuple('ParsedYaml', ['native_functions', 'backend_indices'])
-def parse_custom_yaml(custom_path: str) -> ParsedYaml:
-    rs: List[NativeFunction] = []
-    bs: Dict[DispatchKey, Dict[OperatorName, BackendMetadata]] = defaultdict(dict)
-    # Filter the custom native yaml file, and extract the functions we defined.
-    source_es = parse_npu_yaml(custom_path)
-    custom_es = source_es.get('custom', []) + source_es.get('custom_autograd', [])
-    custom_es = filed_tag(custom_es)
-
-    for e_with_vars in custom_es:
-        funcs = e_with_vars.get('func')
-        with context(lambda: f'in {custom_path}:\n  {funcs}'):
-            func, m = NativeFunction.from_yaml(e_with_vars)
-            func.variants.discard(Variant.method)
-            rs.append(func)
-            BackendIndex.grow_index(bs, m)
-
-    error_check_native_functions(rs)
-    # Default dict is to prevent the codegen from barfing when we have a dispatch key that has no kernels yet.
-    indices: Dict[DispatchKey, BackendIndex] = defaultdict(lambda: BackendIndex(
-        dispatch_key=DispatchKey.Undefined, use_out_as_primary=True, external=False, index={}))
-    for k, v in bs.items():
-        # All structured in-tree operators are implemented in terms of their out operator.
-        indices[k] = BackendIndex(dispatch_key=k, use_out_as_primary=True, external=False, index=v)
-    return ParsedYaml(rs, indices)
 
 
 @with_native_function
@@ -140,8 +115,10 @@ def should_generate_py_binding(f: NativeFunction) -> bool:
 
     return True
 
+
 def get_pycname(name: BaseOperatorName) -> str:
     return f'THPVariable_{name}'
+
 
 def group_filter_overloads(
     pairs: Sequence[PythonSignatureNativeFunctionPair],
@@ -152,6 +129,7 @@ def group_filter_overloads(
         if pred(pair.function):
             grouped[pair.function.func.name.name].append(pair)
     return grouped
+
 
 def create_python_bindings(
     fm: FileManager,
@@ -241,6 +219,7 @@ def _${name}(*args, **kwargs):
     })
 
     def query_methods(filepath):
+        PathManager.check_directory_path_readable(filepath)
         with open(filepath, 'r', encoding='UTF-8') as f:
             read_lines = f.readlines()
         def_methods = []
@@ -253,6 +232,7 @@ def _${name}(*args, **kwargs):
     if len(device_methods) != len(set(device_methods)):
         raise RuntimeError("In device methods file " + 
                     str(fm.install_dir + filename) + " has multi-definition function.")
+
 
 def load_signatures(
     native_functions: List[NativeFunction],
@@ -271,11 +251,13 @@ def load_signatures(
     pairs = list(map(gen_signature_pairs, native_functions))
     return pairs
 
+
 @with_native_function
 def gen_namedtuple_typename_key(f: NativeFunction) -> str:
     name = cpp.name(f.func)
     fieldnames = namedtuple_fieldnames(f.func.returns)
     return '_'.join([name] + fieldnames)
+
 
 def emit_namedtuple_typedefs(
     overloads: Sequence[PythonSignatureNativeFunctionPair]
@@ -383,6 +365,7 @@ static PyObject * ${pycname}(PyObject* self_, PyObject* args)
 }
 """)
 
+
 def method_impl(
     name: BaseOperatorName,
     module: Optional[str],
@@ -405,7 +388,7 @@ def method_impl(
 
     method_footer = ['Py_RETURN_NONE;'] + ['END_HANDLE_TH_ERRORS']
 
-    traceable = 'true' if all(should_trace(o.function) for o in overloads) else 'false'
+    traceable = 'true' if all(should_trace(overload.function) for overload in overloads) else 'false'
 
     grouped_overloads: Sequence[PythonSignatureGroup] = group_overloads(overloads)
     is_singleton = len(grouped_overloads) == 1
@@ -428,7 +411,7 @@ def method_impl(
         name=name,
         pycname=pycname,
         method_header=method_header,
-        max_args=max(map(lambda o: o.signature.arguments_count(), overloads)),
+        max_args=max(map(lambda overload: overload.signature.arguments_count(), overloads)),
         signatures=signatures,
         traceable=traceable,
         dispatch=dispatch,
@@ -577,11 +560,7 @@ def sort_overloads(
     def is_arg_smaller(t1: Type, t2: Type) -> bool:
         return (str(t1) == 'Scalar' and str(t2) == 'Tensor' or
                 'Dimname' in str(t1) and 'Dimname' not in str(t2) or
-                # In the discussion https://github.com/pytorch/pytorch/issues/54555 it has been
-                # discussed why it is important to prioritize int/int? over int[]
                 str(t1) == 'int[]' and (str(t2) == 'int' or str(t2) == 'int?') or
-                # TensorList currently throws an error during argument parsing, that's why it needs to be
-                # last in signature ordering. See discussion: https://github.com/pytorch/pytorch/issues/58087
                 str(t1) == 'Tensor[]' and str(t2).find("[]") != -1)
 
 
@@ -627,7 +606,7 @@ def sort_overloads(
 
 
 def emit_single_dispatch(
-    ps: PythonSignature, f: NativeFunction, namedtuple_typenames: Dict[str, str], custom = True
+    ps: PythonSignature, f: NativeFunction, namedtuple_typenames: Dict[str, str], custom=True
 ) -> str:
     """
     Emit dispatch code for a single native function.
@@ -702,16 +681,19 @@ return wrap({namedtuple_typeref}dispatch_{name}({lambda_args}){set_requires_grad
 
     return go(f)
 
+
 # Parse native_functions.yaml into a sequence of NativeFunctions
 def parse_native_yaml(path: str) -> List[NativeFunction]:
     from io import StringIO
     f_str = StringIO()
+    PathManager.check_directory_path_readable(path)
     with open(path, 'r') as f:
         for line in f:
             f_str.write(line)
     f_str.seek(0)
     es = yaml.safe_load(f_str)
-    assert isinstance(es, list)
+    if not isinstance(es, list):
+        raise TypeError("es is not list.")
     rs: List[NativeFunction] = []
     with_device_base_operator = set()
 
@@ -731,6 +713,7 @@ def parse_native_yaml(path: str) -> List[NativeFunction]:
             func.variants.discard(Variant.method)
             rs.append(func)
     return rs
+
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description='Generate functions binding files')
@@ -763,8 +746,11 @@ if __name__ == "__main__":
 
     create_python_bindings(file_manager, functions, device_native_functions, lambda f: Variant.function in f.variants,
                            'torch_npu', 'python_custom_functions.cpp', method=False)
-    
-    file_device_manager=FileManager(install_dir=options.output_dir +"../../utils/", 
-                                    template_dir=options.template_path, dry_run=False)
+
+    file_device_manager = FileManager(
+        install_dir=f"{options.output_dir}../../utils/",
+        template_dir=options.template_path,
+        dry_run=False,
+    )
     create_python_device_bindings(file_device_manager, device_native_functions, 
                             lambda f: Variant.function in f.variants, 'torch_npu', 'torch_funcs.py', method=False)

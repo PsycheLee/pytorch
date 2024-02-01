@@ -2,10 +2,10 @@
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
-#ifndef BUILD_LIBTORCH
+#include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include <Python.h>
-#endif
 
+#include <ATen/record_function.h>
 #include <unistd.h>
 #include <sys/time.h>
 #include <sys/eventfd.h>
@@ -170,19 +170,17 @@ NPUStatus Repository::MakeSureQueueEmpty() {
     ASCEND_LOGE("Task queue is not initialized, shouldn't call MakeSureQueueEmpty(). !!");
     return FAILED;
   }
-
+    RECORD_FUNCTION("MakeSureQueueEmpty", std::vector<c10::IValue>({}));
   // While waiting for ACL thread to launch tasks,
   // the current thread should not hold GIL.
   // When the operator compilation is triggered in the ACL thread,
   // the TE module attempts to obtain the GIL.
   // If the current thread does not release the GIL, a deadlock will
   // occur.
-#ifndef BUILD_LIBTORCH
   PyThreadState *gilState = nullptr;
-  if(PyGILState_Check()) {
+  if (PyGILState_Check()) {
     gilState = PyEval_SaveThread();
   }
-#endif
 
   if (consumer.joinable()) {
     ssize_t s;
@@ -198,12 +196,10 @@ NPUStatus Repository::MakeSureQueueEmpty() {
             continue;
           }
           ASCEND_LOGE("eventfd_read failed. s=%zd, errno=%s.", s, strerror(errno));
-#ifndef BUILD_LIBTORCH
           // Get the GIL
-          if(gilState) {
+          if (gilState) {
             PyEval_RestoreThread(gilState);
           }
-#endif
           return INTERNEL_ERROR;
         }
       }
@@ -211,12 +207,19 @@ NPUStatus Repository::MakeSureQueueEmpty() {
     }
   }
 
-#ifndef BUILD_LIBTORCH
+  if (GetStatus() == RepoStatus::ERROR_EXIT) {
+    // Avoid repeatedly throwing exceptions
+    SetStatus(CAN_EXIT);
+    throw std::runtime_error("The Inner error is reported as above.\n "\
+                             "Since the operator is called asynchronously, the stacktrace may be inaccurate. "\
+                             "If you want to get the accurate stacktrace, "\
+                             "pleace set the environment variable ASCEND_LAUNCH_BLOCKING=1.");
+  }
+
   // Get the GIL
-  if(gilState) {
+  if (gilState) {
     PyEval_RestoreThread(gilState);
   }
-#endif
 
   return SUCCESS;
 }
@@ -241,13 +244,9 @@ bool Repository::ReadQueue() {
   }
 
   __sync_synchronize();
-#ifndef BUILD_LIBTORCH
   at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(2, datas, read_idx.idx);
   auto ret = manager().Call(datas, read_idx.idx);
   at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(3, datas, read_idx.idx);
-#else
-  auto ret = manager().Call(datas, read_idx.idx);
-#endif
 
   if (ret != 0) {
     ASCEND_LOGE("---Thread---%llu: device = %d, write_idx = %u, read_idx = %u, status = %d, ret = %d",
@@ -256,10 +255,13 @@ bool Repository::ReadQueue() {
       manager().Release(datas, read_idx.idx, releaseQueue);
       read_idx.idx = (read_idx.idx + 1) & (kQueueCapacity - 1);
     }
-    ReleaseResource();
-    throw std::runtime_error("ASCEND kernel errors might be asynchronously reported at some other API call, "\
-                             "so the stacktrace below is not the root cause of the problem.\n" \
-                             "For getting the stacktrace of OP in PyTorch, consider passing ASCEND_LAUNCH_BLOCKING=1.");
+
+    SetStatus(ERROR_EXIT);
+    read_idx.idx = write_idx.idx;
+    __sync_synchronize();
+    eventfd_write(efd_empty, 1);
+    eventfd_write(efd_write, 1);
+    return false;
   }
 
   manager().Release(datas, read_idx.idx, releaseQueue);
@@ -275,6 +277,16 @@ void Repository::Enqueue(void* cur_paras) {
     ASCEND_LOGE("Task queue is not initialized, shouldn't call Enqueue(). !!");
     return;
   }
+
+  if (GetStatus() == RepoStatus::ERROR_EXIT) {
+    // Avoid repeatedly throwing exceptions
+    SetStatus(CAN_EXIT);
+    throw std::runtime_error("The Inner error is reported as above.\n "\
+                             "Since the operator is called asynchronously, the stacktrace may be inaccurate. "\
+                             "If you want to get the accurate stacktrace, "\
+                             "pleace set the environment variable ASCEND_LAUNCH_BLOCKING=1.");
+  }
+
   if (GetStatus() != RUN && GetStatus() != INIT) {
     ASCEND_LOGE("Task queue thread is exit, cann't call Enqueue(). !!");
     return;
@@ -290,7 +302,6 @@ void Repository::Enqueue(void* cur_paras) {
       SetWriteWorking(false);
       __sync_synchronize();
       if (IsFullQueue()) {
-#ifndef BUILD_LIBTORCH
         // double check the current thread hold a Gil lock
         if (PyGILState_Check()) {
           Py_BEGIN_ALLOW_THREADS s = eventfd_read(efd_write, &u);
@@ -298,9 +309,7 @@ void Repository::Enqueue(void* cur_paras) {
         } else {
           s = eventfd_read(efd_write, &u);
         }
-#else
-        s = eventfd_read(efd_write, &u);
-#endif
+
         if (s != 0) {
           if (errno == EINTR) {
             continue;
@@ -345,6 +354,10 @@ void Repository::Dequeue() {
     if (ret == false) {
       if (GetStatus() == RepoStatus::NEED_EXIT) {
         ChangeStatus(NEED_EXIT, CAN_EXIT);
+        break;
+      }
+
+      if (GetStatus() == RepoStatus::ERROR_EXIT) {
         break;
       }
 
@@ -430,20 +443,20 @@ bool Repository::CheckInit() const {
 }
 
 void StartConsume(Repository* repo, c10::DeviceIndex device_id) {
-  if (prctl(PR_SET_NAME, ("ACL_thread")) != 0) {
-    ASCEND_LOGE("set thread name failed!");
-  }
+    if (prctl(PR_SET_NAME, ("ACL_thread")) != 0) {
+        ASCEND_LOGE("set thread name failed!");
+    }
 
-  aclError ret = aclrtSetDevice(device_id);
-  if (ret != 0) {
-    C10_NPU_SHOW_ERR_MSG();
-    ASCEND_LOGE("***Thread*%d: set device (%d): ret = %d", std::this_thread::get_id(), device_id, ret);
-  }
+    aclError ret = c10_npu::SetDevice(device_id);
+    if (ret != 0) {
+        C10_NPU_SHOW_ERR_MSG();
+        ASCEND_LOGE("***Thread*%d: set device (%d): ret = %d", std::this_thread::get_id(), device_id, ret);
+    }
 
-  while (repo->GetStatus() != RepoStatus::CAN_EXIT) {
-    repo->Dequeue();
-  }
-  return;
+    while (repo->GetStatus() != RepoStatus::CAN_EXIT and repo->GetStatus() != RepoStatus::ERROR_EXIT) {
+        repo->Dequeue();
+    }
+    return;
 }
 
 void Repository::InitRepo(c10::DeviceIndex device_id) {

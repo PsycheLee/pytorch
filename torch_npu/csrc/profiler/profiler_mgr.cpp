@@ -4,31 +4,33 @@
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
+#include "torch_npu/csrc/core/npu/NPUFunctions.h"
 
 namespace torch_npu {
 namespace profiler {
 std::map<std::string, aclprofAicoreMetrics> ProfilerMgr::npu_metrics_map_ = {
-  {"ACL_AICORE_PIPE_UTILIZATION", ACL_AICORE_PIPE_UTILIZATION},
-  {"ACL_AICORE_ARITHMETIC_UTILIZATION", ACL_AICORE_ARITHMETIC_UTILIZATION},
-  {"ACL_AICORE_MEMORY_BANDWIDTH", ACL_AICORE_MEMORY_BANDWIDTH},
-  {"ACL_AICORE_L0B_AND_WIDTH", ACL_AICORE_L0B_AND_WIDTH},
-  {"ACL_AICORE_RESOURCE_CONFLICT_RATIO", ACL_AICORE_RESOURCE_CONFLICT_RATIO},
-  {"ACL_AICORE_MEMORY_UB", ACL_AICORE_MEMORY_UB},
-  {"ACL_AICORE_L2_CACHE", ACL_AICORE_L2_CACHE},
-  {"ACL_AICORE_NONE", ACL_AICORE_NONE},
+    {"ACL_AICORE_PIPE_UTILIZATION", ACL_AICORE_PIPE_UTILIZATION},
+    {"ACL_AICORE_ARITHMETIC_UTILIZATION", ACL_AICORE_ARITHMETIC_UTILIZATION},
+    {"ACL_AICORE_MEMORY_BANDWIDTH", ACL_AICORE_MEMORY_BANDWIDTH},
+    {"ACL_AICORE_L0B_AND_WIDTH", ACL_AICORE_L0B_AND_WIDTH},
+    {"ACL_AICORE_RESOURCE_CONFLICT_RATIO", ACL_AICORE_RESOURCE_CONFLICT_RATIO},
+    {"ACL_AICORE_MEMORY_UB", ACL_AICORE_MEMORY_UB},
+    {"ACL_AICORE_L2_CACHE", ACL_AICORE_L2_CACHE},
+    {"ACL_AICORE_NONE", ACL_AICORE_NONE},
 };
 
 std::map<std::string, uint64_t> ProfilerMgr::trace_level_map_ = {
-  {"Level0", Level0},
-  {"Level1", Level1},
-  {"Level2", Level2},
+    {"Level0", Level0},
+    {"Level1", Level1},
+    {"Level2", Level2},
 };
 
 ProfilerMgr::ProfilerMgr()
-  : report_enable_(false),
-    npu_trace_(false),
-    record_op_args_(false),
-    profConfig_(nullptr) {}
+    : report_enable_(false),
+      npu_trace_(false),
+      record_op_args_(false),
+      profile_memory_(false),
+      profConfig_(nullptr) {}
 
 void ProfilerMgr::Init(const std::string &path, bool npu_trace) {
   if (npu_trace == true) {
@@ -75,7 +77,7 @@ void ProfilerMgr::Start(const NpuTraceConfig &npu_config, bool cpu_trace) {
       }
     }
     int32_t deviceId = 0;
-    auto ret = aclrtGetDevice(&deviceId);
+    auto ret = c10_npu::GetDevice(&deviceId);
     if (ret != ACL_ERROR_NONE) {
       NPU_LOGE("Get Device ID failed.");
       return;
@@ -91,6 +93,7 @@ void ProfilerMgr::Start(const NpuTraceConfig &npu_config, bool cpu_trace) {
     dataReceiver_.Init(fwk_path, capacity);
     dataReceiver_.Start();
     report_enable_.store(true);
+    profile_memory_.store(npu_config.npu_memory);
   }
   if (npu_config.record_op_args) {
     record_op_args_.store(true);
@@ -103,12 +106,18 @@ void ProfilerMgr::Start(const NpuTraceConfig &npu_config, bool cpu_trace) {
 void ProfilerMgr::Stop() {
   c10_npu::npuSynchronizeDevice();
   if (report_enable_.load() == true) {
-    dataReceiver_.Flush();
     dataReceiver_.Stop();
+    dataReceiver_.UnInit();
+    profile_memory_.store(false);
   }
   report_enable_.store(false);
   if (npu_trace_.load() == true) {
     at_npu::native::AclProfilingStop(profConfig_);
+    auto ret = at_npu::native::AclProfilingDestroyConfig(profConfig_);
+    if (ret != ACL_SUCCESS) {
+        NPU_LOGE("AclProfDestoryConfig fail, error code: %d", ret);
+    }
+    profConfig_ = nullptr;
   }
   if (record_op_args_.load() == true) {
     at_npu::native::AclopStopDumpArgs(ACL_OP_DUMP_OP_AICORE_ARGS);

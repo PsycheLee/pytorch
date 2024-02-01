@@ -30,6 +30,7 @@ import torch_npu
 
 MP_STATUS_CHECK_INTERVAL = 5.0
 
+
 def _pin_memory_loop(in_queue, out_queue, device_id, done_event):
     # This setting is thread local, and prevents the copy in pin_memory from
     # consuming all CPU cores.
@@ -63,17 +64,19 @@ def _pin_memory_loop(in_queue, out_queue, device_id, done_event):
                 continue
         del r  # save memory
 
+
 def npu_worker_loop(dataset_kind, dataset, index_queue, data_queue, done_event,
-                  auto_collation, collate_fn, drop_last, base_seed, init_fn, worker_id,
-                  num_workers, persistent_workers):
+                    auto_collation, collate_fn, drop_last, base_seed, init_fn, worker_id,
+                    num_workers, persistent_workers):
     # valid only in DVPP acceleration scenario
-    os.environ["TE_PARALLEL_COMPILER"] = "1" # set the number of operator compilation processes to 1
+    os.environ["TE_PARALLEL_COMPILER"] = "1"  # set the number of operator compilation processes to 1
     torch_npu.npu.set_device(dataset.device)
     torch_npu.npu.current_stream().set_data_preprocess_stream(True)
     torch.npu.set_compile_mode(jit_compile=False)
     _utils.worker._worker_loop(dataset_kind, dataset, index_queue, data_queue, done_event,
                                auto_collation, collate_fn, drop_last, base_seed, init_fn, worker_id,
                                num_workers, persistent_workers)
+
 
 class DataLoader(SrcDataLoader):
     def _get_iterator(self) -> '_BaseDataLoaderIter':
@@ -82,7 +85,7 @@ class DataLoader(SrcDataLoader):
         else:
             self.check_worker_number_rationality()
             return _MultiProcessingDataLoaderIter(self)
-        
+
     def __setattr__(self, attr, val):
         if self.__initialized and attr in (
                 'batch_size', 'batch_sampler', 'sampler', 'drop_last', 'dataset', 'persistent_workers'):
@@ -91,20 +94,28 @@ class DataLoader(SrcDataLoader):
 
         super(SrcDataLoader, self).__setattr__(attr, val)
 
+
 class _SingleProcessDataLoaderIter(SrcSingleProcessDataLoaderIter):
     def __init__(self, loader):
         super(_SingleProcessDataLoaderIter, self).__init__(loader)
         self._pin_memory = loader.pin_memory and torch_npu.npu.is_available()
-        assert self._timeout == 0
-        assert self._num_workers == 0
+        if self._timeout != 0:
+            raise ValueError("self._timeout != 0")
+        if self._num_workers != 0:
+            raise ValueError("self._num_workers != 0")
 
         self._dataset_fetcher = _DatasetKind.create_fetcher(
             self._dataset_kind, self._dataset, self._auto_collation, self._collate_fn, self._drop_last)
+
 
 class _MultiProcessingDataLoaderIter(SrcMultiProcessingDataLoaderIter):
     r"""Iterates once over the DataLoader's dataset, as specified by the sampler"""
 
     def __init__(self, loader):
+        try:
+            torch_npu.npu.synchronize()
+        except:
+            pass
         self._dataset = loader.dataset
         self._dataset_kind = loader._dataset_kind
         self._IterableDataset_len_called = loader._IterableDataset_len_called
@@ -122,8 +133,10 @@ class _MultiProcessingDataLoaderIter(SrcMultiProcessingDataLoaderIter):
         self._num_yielded = 0
         self._profile_name = "enumerate(DataLoader)#{}.__next__".format(self.__class__.__name__)
 
-        assert self._num_workers > 0
-        assert self._prefetch_factor > 0
+        if self._num_workers <= 0:
+            raise ValueError("self._num_workers <= 0")
+        if self._prefetch_factor <= 0:
+            raise ValueError("self._prefetch_factor <= 0")
 
         worker_loop = _utils.worker._worker_loop
         daemon = True
@@ -132,7 +145,7 @@ class _MultiProcessingDataLoaderIter(SrcMultiProcessingDataLoaderIter):
             # if enable dvpp, worker process start method should be spawn and cannot be daemonic
             if hasattr(self._dataset, 'accelerate_enable') and self._dataset.accelerate_enable:
                 multiprocessing_context = multiprocessing.get_context('spawn')
-                worker_loop = npu_worker_loop # set device and priority
+                worker_loop = npu_worker_loop  # set device and priority
                 daemon = False
         else:
             multiprocessing_context = loader.multiprocessing_context
@@ -251,10 +264,6 @@ class _MultiProcessingDataLoaderIter(SrcMultiProcessingDataLoaderIter):
                 # `Event.set()`. So we need to guard this with SIGCHLD handler,
                 # and remove pids from the C side data structure only at the
                 # end.
-                #
-                # FIXME: Unfortunately, for Windows, we are missing a worker
-                #        error detection mechanism here in this function, as it
-                #        doesn't provide a SIGCHLD handler.
                 if self._worker_pids_set:
                     _utils.signal_handling._remove_worker_pids(id(self))
                     self._worker_pids_set = False
@@ -277,7 +286,8 @@ class _MultiProcessingDataLoaderIter(SrcMultiProcessingDataLoaderIter):
 
     def __del__(self):
         self._shutdown_workers()
-        
+
+
 def add_dataloader_method():
     torch.utils.data.DataLoader = DataLoader
     torch.utils.data.dataloader.DataLoader = DataLoader

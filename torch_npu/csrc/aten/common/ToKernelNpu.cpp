@@ -49,7 +49,6 @@ static inline at::Tensor to_impl_npu(
     bool copy) {
   auto memory_format = options.memory_format_opt().value_or(
       c10::MemoryFormat::Contiguous); // Here cpu's default value is Preserve
-
   if (self.dtype() == options.dtype() && self.layout() == options.layout() &&
       self.device() == options.device() && !copy &&
       (memory_format == c10::MemoryFormat::Preserve ||
@@ -57,11 +56,14 @@ static inline at::Tensor to_impl_npu(
     return self;
   }
 
+    bool pin_out = non_blocking && torch_npu::utils::is_npu(self) && options.device().is_cpu() &&
+                    (options.layout() == c10::kStrided);
+
   if (memory_format == c10::MemoryFormat::Preserve) {
     if (self.is_non_overlapping_and_dense()) {
       // Copy all strides
       auto r = at::empty_strided(
-          self.sizes(), self.strides(), options.memory_format(c10::nullopt));
+          self.sizes(), self.strides(), options.memory_format(c10::nullopt).pinned_memory(pin_out));
       r.copy_(self, non_blocking);
       return r;
     } else {
@@ -70,7 +72,7 @@ static inline at::Tensor to_impl_npu(
   }
   // See Note [Explicit nullopt c10::MemoryFormat argument]
   auto r = at::empty(
-      self.sizes(), options.memory_format(memory_format), c10::nullopt);
+      self.sizes(), options.memory_format(memory_format).pinned_memory(pin_out), c10::nullopt);
   r.copy_(self, non_blocking);
   return r;
 }
@@ -87,10 +89,9 @@ at::Tensor NPUNativeFunctions::to(
   TORCH_CHECK(
       !optional_memory_format.has_value(),
       "NPU not support specify memory_format.");
-  c10::TensorOptions options_;
-  options_ = options_.dtype(dtype)
-                  .layout(layout)
-                  .device(device);
+  c10::TensorOptions options_ = c10::TensorOptions().dtype(dtype)
+                                                    .layout(layout)
+                                                    .device(device);
   TORCH_CHECK(
       !(options_.has_memory_format() && optional_memory_format.has_value()),
       "Cannot set memory_format both in c10::TensorOptions and explicit argument; please delete "
@@ -180,7 +181,6 @@ at::Tensor _to_copy(
     .layout(layout)
     .device(device)
     .pinned_memory(pin_memory);
-
   if (options.has_device()) {
     options = options.device(ensure_has_index(options.device()));
   }
@@ -193,8 +193,7 @@ at::Tensor _to_copy(
 
   if (memory_format == c10::MemoryFormat::Preserve) {
     if (self.is_non_overlapping_and_dense()) {
-      at::Tensor r;
-      r = at::empty_strided(
+      at::Tensor r = at::empty_strided(
           self.sizes(),
           self.strides(),
           options.pinned_memory(pin_out));

@@ -237,13 +237,13 @@ class RegisterDispatchKey:
     def gen_structured(self, g: NativeFunctionsGroup) -> List[str]:
         metadata = self.backend_index.get_kernel(g)
         if self.backend_index.dispatch_key == DispatchKey.Meta:
-            assert not self.backend_index.has_kernel(g.out), \
-                "Do not explicitly specify Meta dispatch key on structured " \
-                "functions, they will be automatically generated for you"
+            if self.backend_index.has_kernel(g.out):
+                raise ValueError("Do not explicitly specify Meta dispatch key on structured " \
+                                 "functions, they will be automatically generated for you")
         elif self.backend_index.dispatch_key == DispatchKey.CompositeExplicitAutograd:
-            assert not self.backend_index.has_kernel(g.out), \
-                "Do not explicitly specify CompositeExplicitAutograd dispatch key on structured " \
-                "functions, they will be automatically generated for you"
+            if self.backend_index.has_kernel(g.out):
+                raise ValueError("Do not explicitly specify CompositeExplicitAutograd dispatch key on structured " \
+                                 "functions, they will be automatically generated for you")
         elif metadata is None or not metadata.structured:
             return list(map_maybe(lambda f: self.gen_unstructured(f, g), g.functions()))
 
@@ -264,22 +264,6 @@ class RegisterDispatchKey:
             gets_out_inplace_wrapper = False
             if not self.backend_index.has_kernel(f):
                 return None
-                '''
-                if (self.backend_index.dispatch_key == DispatchKey.Meta and
-                        f.func.kind() is SchemaKind.inplace and
-                        # Defer to composites for meta implementation
-                        not f.has_composite_kernel and
-                        # Inplace list operations are not supported
-                        len(f.func.returns) == 1):
-                    inplace_meta = True
-                elif (not self.backend_index.use_out_as_primary and
-                        g is not None
-                        and gets_generated_out_inplace_wrapper(f, g, self.backend_index)):
-                    # We want to generate inplace/out wrappers, that don't have a kernel for the backend.
-                    gets_out_inplace_wrapper = True
-                else:
-                    return None
-                '''
             if f.manual_kernel_registration:
                 return None
 
@@ -292,6 +276,9 @@ class RegisterDispatchKey:
             returns_type = sig.returns_type().cpp_type()
             args = sig.arguments()
             args_str = ', '.join(a.defn() for a in args)
+
+            op_name = str(f.func.name.name)
+            force_aclnn = f"at_npu::native::ForceAclnn::GetInstance().IsForceAclnnOp(\"{op_name}\")"
 
             # See Note [Direct dispatch bindings]
             cpp_sig_group = CppSignatureGroup.from_native_function(f, method=False, fallback_binding=False)
@@ -315,9 +302,9 @@ return {sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), si
             elif self.target is Target.ANONYMOUS_DEFINITION:
                 # short circuit for inplace_meta
                 if inplace_meta:
-                    assert f.func.arguments.self_arg is not None
+                    if f.func.arguments.self_arg is None:
+                        raise ValueError("f.func.arguments.self_arg is None")
                     self_arg_name = f.func.arguments.self_arg.argument.name
-                    # TODO: handle in place on tensor list
                     return f"""
 {returns_type} {name}({args_str}) {{
   TORCH_CHECK_NOT_IMPLEMENTED({self_arg_name}.is_meta(),
@@ -355,9 +342,7 @@ return {sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), si
 
                 device_guard = "// DeviceGuard omitted"  # default
                 record_func_def = """
-#ifndef BUILD_LIBTORCH
 torch_npu::profiler::NPURecordFunction guard;
-#endif
 """
                 if f.device_guard and is_cuda_dispatch_key(self.backend_index.dispatch_key):
                     has_tensor_options = any(isinstance(a.argument, TensorOptionsArguments) for a in args)
@@ -381,7 +366,7 @@ torch_npu::profiler::NPURecordFunction guard;
                         device_of = next((f'{a.name}' for a in candidate_args if a.type.is_tensor_like()), None)
                         if device_of is not None:
                             device_guard = f"const OptionalDeviceGuard device_guard(device_of({device_of}));"
-                
+
                 tensor_check_str = ""
                 tensor_check_list = []
                 for a in args:
@@ -392,7 +377,7 @@ torch_npu::profiler::NPURecordFunction guard;
 
                 if f.op_api and not is_op_valid(str(f.func.name)):
                     return_code = f"""\
-if (at_npu::native::env::CheckJitDisable(){tensor_check_str} && !c10_npu::NpuRunMode::IsGraphMode()) {{
+if (({force_aclnn} || at_npu::native::env::CheckJitDisable()){tensor_check_str}) {{
         return {op_api_impl_name}({args_exprs_str});
     }} else {{
         return {impl_name}({args_exprs_str});
@@ -483,9 +468,12 @@ if (C10_UNLIKELY(current_device.has_value())) {
             maybe_set_guard_line = maybe_set_guard = ''
 
         if k is SchemaKind.functional:
-            assert self.backend_index.dispatch_key in (
+            if self.backend_index.dispatch_key not in (
                 DispatchKey.Meta, DispatchKey.CPU, DispatchKey.CUDA,
-                DispatchKey.CompositeExplicitAutograd)
+                DispatchKey.CompositeExplicitAutograd):
+                raise KeyError("dispatch_key not in DispatchKey.Meta, \
+                               DispatchKey.CPU, DispatchKey.CUDA, \
+                               DispatchKey.CompositeExplicitAutograd")
             return f"""{maybe_set_guard_line}
 outputs_[output_idx] = create_out(sizes, strides, options);"""
         elif k is SchemaKind.inplace:
@@ -505,7 +493,6 @@ resize_out(out, sizes, strides, options);"""
         if k is SchemaKind.functional:
             return ""
         elif k is SchemaKind.inplace:
-            # TODO: Make sure out argument is guaranteed to be self
             return f"{class_name}(Tensor& self) : outputs_{{std::ref(self)}} {{}}"
         elif k is SchemaKind.out:
             out_args = ', '.join(f"Tensor& out{i}" for i in range(returns))
@@ -553,22 +540,12 @@ resize_out(out, sizes, strides, options);"""
 
     @method_with_native_function
     def gen_one(self, f: NativeFunction) -> Optional[str]:
-        assert not f.manual_kernel_registration
+        if f.manual_kernel_registration:
+            raise ValueError("f.manual_kernel_registration")
 
         if self.target is Target.REGISTRATION and not self.selector.is_native_function_selected(f):
             return None
 
-        # TODO: Now, there is something interesting going on here.  In the code below,
-        # we generate CompositeExplicitAutograd implementations of functional and inplace
-        # based on the out implementation.  But in fact, out is definable by
-        # functional too (just not very efficiently), and this is honestly the
-        # MORE likely situation for a backend implementor.  How do we pick?
-        # Well, taking a page from Haskell type classes and default methods,
-        # we could conceivably register a circular definition (out in terms
-        # of functional, and functional in terms of out) and just require
-        # someone to implement one or the other.  We'd have to do a little bit
-        # of work to not register one of these "weak" definitions unless there
-        # is a strong definition somewhere in the DAG!  So it's not implemented yet.
         if self.backend_index.dispatch_key == DispatchKey.CompositeExplicitAutograd and f.func.kind() is SchemaKind.out:
             # Never generate a default implementation for out, that's what you
             # have to define as a backend implementor
@@ -577,8 +554,7 @@ resize_out(out, sizes, strides, options);"""
         # Note [Direct dispatch bindings]
         # ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
         # Signature of the non-dispatched function we'll expose in a header
-        # (e.g., at::cpu::add).  We don't generate methods (TODO: do this
-        # when CPUTensor class is a thing); nor do we generate fallback
+        # (e.g., at::cpu::add).  We don't generate methods; nor do we generate fallback
         # bindings for manual_cpp_binding functions.
         cpp_sig_group = CppSignatureGroup.from_native_function(f, method=False, fallback_binding=False)
 
@@ -619,12 +595,12 @@ return {sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), si
                 class_name = f"structured_{meta.name(self.g)}_meta_{k.name}"
                 parent_class = f"at::meta::structured_{meta.name(self.g)}"
             elif self.backend_index.dispatch_key is DispatchKey.CompositeExplicitAutograd:
-                # TODO: dedup this branch
                 class_name = f"structured_{meta.name(self.g)}_default_backend_{k.name}"
                 parent_class = f"at::meta::structured_{meta.name(self.g)}"
             else:
                 metadata = self.backend_index.get_kernel(self.g)
-                assert metadata is not None
+                if metadata is None:
+                    raise ValueError("metadata is None")
                 class_name = f"structured_{metadata.kernel}_{k.name}"
                 parent_class = f"{self.cpp_namespace}::structured_{metadata.kernel}"
 
@@ -682,19 +658,16 @@ return {sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), si
             out_args = structured.out_arguments(self.g)
             maybe_star = '*' if k is SchemaKind.functional else ''
             for i, out_arg in enumerate(out_args):
-                assert ConstRefCType(BaseCType(tensorT)) == out_arg.nctype.type
+                if ConstRefCType(BaseCType(tensorT)) != out_arg.nctype.type:
+                    raise ValueError("ConstRefCType(BaseCType(tensorT)) != out_arg.nctype.type")
                 context.append(Expr(
                     expr=f"{maybe_star}op.outputs_[{i}]",
-                    # TODO: Stop hardcoding that the output type is a Tensor.  Note
-                    # that for the codegen here this is fine because outputs_ is
-                    # hardcoded to be tensor already
                     type=NamedCType(out_arg.nctype.name, MutRefCType(BaseCType(tensorT)))
                 ))
 
             # With the expanded context, do the impl call (if not a meta
             # function)
             if self.backend_index.dispatch_key == DispatchKey.CompositeExplicitAutograd:
-                # TODO: https://github.com/pytorch/pytorch/issues/53023
                 out_sig_group = CppSignatureGroup.from_native_function(
                     self.g.out, method=False, fallback_binding=f.manual_cpp_binding)
                 out_sig = out_sig_group.most_faithful_signature()
@@ -706,7 +679,6 @@ return {sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), si
                         method=False
                     )
                 )
-                # TODO: I think this means structured won't work with method
                 # only functions (but maybe you're saved by faithful? iunno.)
                 # NB: Originally I wrote this as an at::redispatch call, but
                 # I got in trouble because that meant I needed a DispatchKeySet
@@ -728,7 +700,6 @@ return {sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), si
                 sig_body.append(f"op.impl({impl_exprs});")
 
             # Destructively return the final tensors
-            # TODO: Do this in translate instead
             if k is SchemaKind.functional:
                 if len(f.func.returns) == 1:
                     ret_expr = "std::move(op.outputs_[0]).take()"  # small optimization
@@ -747,8 +718,6 @@ return {sig.name()}({', '.join(e.expr for e in translate(cpp_sig.arguments(), si
 
             sig_body_str = "\n".join(sig_body)
 
-            # For an overview of what this template code looks like, see
-            # https://github.com/pytorch/rfcs/pull/9
             return f"""\
 {self.gen_class(
 f, k,

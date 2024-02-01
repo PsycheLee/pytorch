@@ -73,7 +73,7 @@ def _lazy_init():
                 queued_call()
             except Exception as e:
                 msg = (f"NPU call failed lazily at initialization with error: {str(e)}\n\n"
-                        f"NPU call was originally invoked at:\n\n{orig_traceback}")
+                       f"NPU call was originally invoked at:\n\n{orig_traceback}")
                 raise DeferredNpuCallError(msg) from e
 
     global _initialized, _original_pid, _queued_calls
@@ -120,7 +120,8 @@ def _after_fork(arg):
     if _initialized and _original_pid != os.getpid():
         _initialized = False
         _in_bad_fork = True
-        torch._C._npu_set_run_yet_variable_to_false()
+        torch_npu._C._npu_set_run_yet_variable_to_false()
+
 
 _register_after_fork(_after_fork, _after_fork)
 
@@ -174,6 +175,7 @@ def current_device():
     torch_npu.npu._lazy_init()
     return torch_npu._C._npu_getDevice()
 
+
 def get_device_name(device_name=None):
     device_id = _get_device_index(device_name, optional=True)
     if device_id < 0 or device_id >= device_count():
@@ -181,6 +183,7 @@ def get_device_name(device_name=None):
     torch_npu.npu._lazy_init()
     device_prop = torch_npu._C._npu_getDeviceProperties(device_id)
     return device_prop.name
+
 
 def get_device_properties(device_name=None):
     device_id = _get_device_index(device_name, optional=True)
@@ -190,12 +193,24 @@ def get_device_properties(device_name=None):
     return torch_npu._C._npu_getDeviceProperties(device_id)
 
 
+def mem_get_info(device=None):
+    if device is None:
+        device = torch_npu.npu.current_device()
+    device_id = _get_device_index(device)
+    if device_id < 0 or device_id >= device_count():
+        raise AssertionError("Invalid device id")
+    torch_npu.npu._lazy_init()
+    device_prop = torch_npu._C._npu_getDeviceMemories(device_id)
+    return device_prop.free_memory, device_prop.total_memory
+    
+
 def get_device_capability(device=None):
     r"""Query the minor and major data of device. Cann does not 
     have a corresponding concept and is not supported. By default, it returns None
     """
     warnings.warn("torch_npu.npu.get_device_capability isn't implemented!")
     return None
+
 
 def utilization(device=None):
     r"""Query the comprehensive utilization rate of device
@@ -205,6 +220,7 @@ def utilization(device=None):
         raise AssertionError("Invalid device id")
     torch_npu.npu._lazy_init()
     return torch_npu._C._npu_getDeviceUtilizationRate(device_id)
+
 
 def _get_device_index(device, optional=False):
     r"""Gets the device index from :attr:`device`, which can be a torch.device
@@ -400,6 +416,7 @@ def _dummy_type(name):
         class_name = self.__class__.__name__
         raise RuntimeError(
             "Tried to instantiate dummy base class {}".format(class_name))
+
     return type(name, (object,), {"__init__": init_err})
 
 
@@ -408,22 +425,22 @@ if not hasattr(torch_npu._C, '_NPUStreamBase'):
     torch_npu._C.__dict__['_NPUStreamBase'] = _dummy_type('NPUStreamBase')
     torch_npu._C.__dict__['_NPUEventBase'] = _dummy_type('NPUEventBase')
 
-if not hasattr(torch_npu._C, '_NPUReplayGraphBase'):
-    # Define dummy base classes
-    torch_npu._C.__dict__['_NPUReplayGraphBase'] = _dummy_type('NPUReplayGraphBase')
-
 
 def init_dump():
     torch_npu.npu._lazy_init()
     return torch_npu._C._npu_initDump()
 
+
 def set_dump(cfg_file):
     torch_npu.npu._lazy_init()
-    return torch_npu._C._npu_setDump(cfg_file)
+    cfg_file_path = os.path.realpath(cfg_file)
+    return torch_npu._C._npu_setDump(cfg_file_path)
+
 
 def finalize_dump():
     torch_npu.npu._lazy_init()
     return torch_npu._C._npu_finalizeDump()
+
 
 def get_soc_version():
     torch_npu.npu._lazy_init()
@@ -434,6 +451,11 @@ def get_soc_version():
 def is_support_inf_nan():
     torch_npu.npu._lazy_init()
     return torch_npu._C._npu_is_support_inf_nan()
+
+
+def is_bf16_supported():
+    torch_npu.npu._lazy_init()
+    return torch_npu._C._npu_is_bf16_supported()
 
 
 def get_npu_overflow_flag():
@@ -478,4 +500,3 @@ def clear_npu_overflow_flag():
 def current_blas_handle():
     warnings.warn("NPU does not use blas handle.")
     return None
-

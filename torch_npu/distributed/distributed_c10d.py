@@ -45,9 +45,7 @@ from torch._C._distributed_c10d import (
     Store,
 )
 
-
 # This module is wildcard imported from torch.distributed.
-# TODO: specify __all__
 
 _pickler = pickle.Pickler
 _unpickler = pickle.Unpickler
@@ -78,11 +76,9 @@ try:
 except ImportError:
     _HCCL_AVAILABLE = False
 
-
 logger = logging.getLogger(__name__)
 
 PG_WRAPPER_STORE_PREFIX = "pg_wrapper"
-
 
 __all__ = [
     "Backend", "_backend", "Group", "GroupMember", "is_hccl_available", "is_initialized",
@@ -93,6 +89,7 @@ __all__ = [
     "_get_default_group", "_get_global_rank", "all_gather_object", "all_gather_togather",
     "_reduce_scatter_base", "_all_gather_base", "_pg_map", "_pg_names", "_pg_group_ranks", "_new_process_group_helper"
 ]
+
 
 # Some reduce ops are not supported by complex numbers and will result in an error.
 # We currently provide complex support to the distributed API by viewing
@@ -167,19 +164,17 @@ class Backend(object):
         .. note:: This support of 3rd party backend is experimental and subject to change.
 
         """
-        assert not hasattr(Backend, name.upper()), (
-            f"{name.upper()} c10d backend already exist")
-        assert name.upper() not in Backend._plugins, (
-            f"{name.upper()} c10d backend creator function already exist")
+        if hasattr(Backend, name.upper()):
+            raise RuntimeError(f"{name.upper()} c10d backend already exist")
+        if name.upper() in Backend._plugins:
+            raise RuntimeError(f"{name.upper()} c10d backend creator function already exist")
 
         setattr(Backend, name.upper(), name.upper())
         Backend._plugins[name.upper()] = func
 
 
-
 # `_backend`, `dist_backend`, and `reduce_op` are here to maintain backward
 # compatibility with pre-c10d distributed package.
-# TODO: remove them when users are ready to take a hard dependency on PyTorch 1.
 _backend: str = Backend.UNDEFINED
 dist_backend = Backend
 
@@ -202,6 +197,7 @@ class _reduce_op(object):
         warnings.warn("torch.distributed.reduce_op is deprecated, please use "
                       "torch.distributed.ReduceOp instead")
         return object.__getattribute__(self, key)
+
 
 reduce_op = _reduce_op()
 
@@ -234,6 +230,7 @@ _group_count = 0
 
 STORE_BASED_BARRIER_PREFIX = "store_based_barrier_key"
 
+
 def _store_based_barrier(rank, store, timeout):
     """
     Barrier based on store which is used for synchronizing processes after
@@ -243,7 +240,6 @@ def _store_based_barrier(rank, store, timeout):
     store_key = "{}:{}".format(STORE_BASED_BARRIER_PREFIX, _group_count)
     store.add(store_key, 1)
     logger.info('Added key: {} to store for rank: {}'.format(store_key, rank))
-
 
     # Now wait for all workers to check in with the store.
     world_size = get_world_size()
@@ -276,6 +272,7 @@ def _store_based_barrier(rank, store, timeout):
     logger.info(
         f"Rank {rank}: Completed store-based barrier for key:{store_key} with {world_size} nodes.")
 
+
 def _rank_not_in_group(group: ProcessGroup):
     """
     Helper that checks if the current process's rank is not in a given group.
@@ -284,11 +281,13 @@ def _rank_not_in_group(group: ProcessGroup):
         return False
     return group == GroupMember.NON_GROUP_MEMBER
 
+
 def _warn_not_in_group(op_name):
     global_rank = -1 if GroupMember.WORLD is None else GroupMember.WORLD.rank()
     warnings.warn(
         f"Running {op_name} on global rank {global_rank} which does not "
         "belong to the given group.")
+
 
 def _get_group_rank(group: ProcessGroup, rank):
     """
@@ -346,7 +345,7 @@ def _check_tensor_list(param, param_name):
     Helper to check that the parameter ``param_name`` is a list of tensors.
     """
     if not isinstance(param, list) or \
-       not all(isinstance(p, torch.Tensor) for p in param):
+            not all(isinstance(p, torch.Tensor) for p in param):
         raise RuntimeError("Invalid function argument. Expected parameter `{}` "
                            "to be of type List[torch.Tensor].".format(param_name))
 
@@ -360,16 +359,16 @@ def _check_op(op):
                            "to be of type ``torch.distributed.isend`` or "
                            "``torch.distributed.irecv``.")
 
+
 def _check_p2p_op_list(p2p_op_list):
     """
     Helper to check that the ``p2p_op_list`` is a list of P2POp instances and
     all ops use the same backend.
     """
     if not isinstance(p2p_op_list, list) or \
-       not all(isinstance(p2p_op, P2POp) for p2p_op in p2p_op_list):
+            not all(isinstance(p2p_op, P2POp) for p2p_op in p2p_op_list):
         raise RuntimeError("Invalid ``p2p_op_list``. Each op is expected to "
                            "to be of type ``torch.distributed.P2POp``.")
-
 
     backend = get_backend(p2p_op_list[0].group)
     if not all(backend == get_backend(p2p_op.group) for p2p_op in p2p_op_list):
@@ -396,6 +395,7 @@ def is_gloo_available():
     """
     return _GLOO_AVAILABLE
 
+
 def is_hccl_available():
     """
     Checks if the HCCL backend is available.
@@ -403,11 +403,13 @@ def is_hccl_available():
     """
     return _HCCL_AVAILABLE
 
+
 def is_initialized():
     """
     Checking if the default process group has been initialized
     """
     return GroupMember.WORLD is not None
+
 
 def is_torchelastic_launched():
     """
@@ -419,6 +421,7 @@ def is_torchelastic_launched():
     non-null value indicating the job id for peer discovery purposes..
     """
     return os.getenv("TORCHELASTIC_RUN_ID") is not None
+
 
 def _get_default_group():
     """
@@ -440,6 +443,7 @@ def _get_default_store():
     default_pg = _get_default_group()
     _, default_store = _pg_map[default_pg]
     return default_store
+
 
 def _update_default_pg(pg):
     GroupMember.WORLD = Group.WORLD = pg
@@ -465,7 +469,8 @@ def get_backend(group=None):
     if _rank_not_in_group(pg):
         raise RuntimeError("Invalid process group specified")
     pg_store = _pg_map.get(pg, None)
-    assert pg_store is not None
+    if not (pg_store is not None):
+        raise RuntimeError('pg_store is None')
     return pg_store[0]
 
 
@@ -548,12 +553,14 @@ def init_process_group(backend, init_method=None, timeout=default_pg_timeout,
         raise RuntimeError("trying to initialize the default process group "
                            "twice!")
 
-    assert (store is None) or (init_method is None), \
-        "Cannot specify both init_method and store."
+    if not ((store is None) or (init_method is None)):
+        raise RuntimeError("Cannot specify both init_method and store.")
 
     if store is not None:
-        assert world_size > 0, 'world_size must be positive if using store'
-        assert rank >= 0, 'rank must be non-negative if using store'
+        if not (world_size > 0):
+            raise RuntimeError('world_size must be positive if using store')
+        if not (rank >= 0):
+            raise RuntimeError('rank must be non-negative if using store')
     elif init_method is None:
         init_method = "env://"
 
@@ -581,7 +588,7 @@ def init_process_group(backend, init_method=None, timeout=default_pg_timeout,
             # Use a PrefixStore to avoid accidental overrides of keys used by
             # different systems (e.g. RPC) in case the store is multi-tenant.
             store = PrefixStore("default_pg", store)
-        default_pg = _new_process_group_helper(world_size, rank, [], backend, store,  pg_options=pg_options,
+        default_pg = _new_process_group_helper(world_size, rank, [], backend, store, pg_options=pg_options,
                                                group_name=group_name, timeout=timeout)
         _update_default_pg(default_pg)
 
@@ -704,7 +711,8 @@ def destroy_process_group(group=None):
     else:
         pg = group
 
-    assert pg is not None
+    if pg is None:
+        raise RuntimeError('process group is None')
     if _pg_map.get(pg, None) is None:
         raise RuntimeError("Invalid process group specified")
 
@@ -946,6 +954,7 @@ class P2POp(object):
             the default process group will be used.
         tag (int, optional): Tag to match send with recv.
     """
+
     def __init__(self, op, tensor, peer, group=None, tag=0):
         self.op = op
         self.tensor = tensor
@@ -975,7 +984,7 @@ def batch_isend_irecv(p2p_op_list):
     Send or Receive a batch of tensors asynchronously and return a list of requests.
 
     Process each of the operations in p2p_op_list and return the corresponding
-    requests. NCCL and Gloo backend are currently supported.
+    requests. HCCL, NCCL and Gloo backend are currently supported.
 
     Args:
         p2p_op_list: A list of point-to-point operations(type of each operator is
@@ -999,25 +1008,38 @@ def batch_isend_irecv(p2p_op_list):
         tensor([2, 3])     # Rank 0
         tensor([0, 1])     # Rank 1
 
-    .. note:: Note that when this API is used with the NCCL PG backend, users must set
-        the current GPU device with `torch.cuda.set_device`, otherwise it will
+    .. note:: Note that when this API is used with the HCCL PG backend, users must set
+        the current NPU device with `torch.npu.set_device`, otherwise it will
         lead to unexpected hang issues.
     """
-    _check_p2p_op_list(p2p_op_list)
-    backend = get_backend(p2p_op_list[0].group)
-    reqs = []
-    with _batch_p2p_manager(backend):
+    group = p2p_op_list[0].group
+    device = p2p_op_list[0].tensor.device
+    is_multi_pg = True
+    if device.type == "cuda":
+        with _coalescing_manager(group, device, async_ops=True) as cm:
+            for p2p_op in p2p_op_list:
+                p2p_op.op(p2p_op.tensor, p2p_op.peer, p2p_op.group, p2p_op.tag)
+        return cm.works
+    elif device.type == "npu":
+        if group is None:
+            group = _get_default_group()
+            is_multi_pg = False
+        op_type = []
+        tensors = []
+        remote_rank_list = []
         for p2p_op in p2p_op_list:
-            op = p2p_op.op
-            tensor = p2p_op.tensor
-            peer = p2p_op.peer
-            curr_group = p2p_op.group
-            tag = p2p_op.tag
-
-            ret = op(tensor, peer, curr_group, tag)
-
-            if ret is not None:
-                reqs.append(ret)
+            op_type.append(p2p_op.op.__name__)
+            tensors.append(p2p_op.tensor)
+            rank_for_op = _get_group_rank(group, p2p_op.peer) if is_multi_pg else p2p_op.peer
+            remote_rank_list.append(rank_for_op)
+        return [group.batch_isend_irecv(op_type, tensors, remote_rank_list)]
+    else:
+        # Backward support for Gloo
+        reqs = []
+        for p2p_op in p2p_op_list:
+            work = p2p_op.op(p2p_op.tensor, p2p_op.peer, p2p_op.group, p2p_op.tag)
+            if work:
+                reqs.append(work)
     return reqs
 
 
@@ -1306,10 +1328,11 @@ def all_gather(tensor_list,
     else:
         work.wait()
 
+
 def all_gather_togather(tensor_ouput,
-               tensor,
-               group=None,
-               async_op=False):
+                        tensor,
+                        group=None,
+                        async_op=False):
     """
     Gathers tensors from the whole group to a whole tensor.
     This API is only used for `syncbn`, so use with caution.
@@ -1377,10 +1400,11 @@ def all_gather_togather(tensor_ouput,
     else:
         work.wait()
 
+
 def _all_gather_base(output_tensor,
-               input_tensor,
-               group=None,
-               async_op=False):
+                     input_tensor,
+                     group=None,
+                     async_op=False):
     """
     Gathers tensors from the whole group to a whole tensor.
     This API is only used for `syncbn`, so use with caution.
@@ -1433,6 +1457,7 @@ def _all_gather_base(output_tensor,
         return work
     else:
         work.wait()
+
 
 def all_gather_coalesced(output_tensor_lists,
                          input_tensor_list,
@@ -1690,12 +1715,12 @@ def reduce_scatter(output,
         work.wait()
 
 
-def _reduce_scatter_base(output, input, op=ReduceOp.SUM, group=None, async_op=False):
+def _reduce_scatter_base(output, input1, op=ReduceOp.SUM, group=None, async_op=False):
     """
     Reduces, then scatters a flattened tensor to all processes in a group.
     Args:
         output (Tensor): Output tensor.
-        input (Tensor): Input tensor that is of size output tensor size times world size
+        input1 (Tensor): Input tensor that is of size output tensor size times world size
         group (ProcessGroup, optional): The process group to work on. If None,
             the default process group will be used.
         async_op (bool, optional): Whether this op should be an async op.
@@ -1704,7 +1729,7 @@ def _reduce_scatter_base(output, input, op=ReduceOp.SUM, group=None, async_op=Fa
         None, if not async_op or if not part of the group.
     """
     _check_single_tensor(output, "output")
-    _check_single_tensor(input, "input")
+    _check_single_tensor(input1, "input1")
 
     if _rank_not_in_group(group):
         _warn_not_in_group("_reduce_scatter_base")
@@ -1715,9 +1740,9 @@ def _reduce_scatter_base(output, input, op=ReduceOp.SUM, group=None, async_op=Fa
 
     if group is None:
         default_pg = _get_default_group()
-        work = default_pg._reduce_scatter_base(output, input, opts)
+        work = default_pg._reduce_scatter_base(output, input1, opts)
     else:
-        work = group._reduce_scatter_base(output, input, opts)
+        work = group._reduce_scatter_base(output, input1, opts)
 
     if async_op:
         return work
@@ -1811,10 +1836,8 @@ def all_to_all_single(output_tensor,
     input_split_sizes = [] if input_split_sizes is None else input_split_sizes
     input_format = torch.get_npu_format(input_tensor)
     output_format = torch.get_npu_format(output_tensor)
-    judge_format = input_format != 0 and  input_format != 2
+    judge_format = (input_format != 0 and input_format != 2) or (output_format != 0 and output_format != 2)
 
-    if input_format != output_format:
-        raise RuntimeError("Input and output formats should be the same!")
     in_tensor = input_tensor
     out_tensor = output_tensor
     if judge_format:
@@ -1826,7 +1849,7 @@ def all_to_all_single(output_tensor,
         work = default_pg.alltoall_base(out_tensor, in_tensor, output_split_sizes, input_split_sizes, opts)
     else:
         work = group.alltoall_base(out_tensor, in_tensor, output_split_sizes, input_split_sizes, opts)
-    
+
     if async_op:
         if judge_format:
             raise RuntimeError("This format can't be operated asynchronously, please convert to ND or NCHW!")
@@ -1836,6 +1859,7 @@ def all_to_all_single(output_tensor,
         work.wait()
         if judge_format:
             output_tensor.copy_(out_tensor)
+
 
 def all_to_all(output_tensor_list,
                input_tensor_list,
@@ -1953,10 +1977,10 @@ def all_to_all(output_tensor_list,
     else:
         work.wait()
 
+
 def barrier(group=GroupMember.WORLD,
             async_op=False,
             device_ids=None):
-
     """
     Synchronizes all processes.
 
@@ -2000,13 +2024,14 @@ def barrier(group=GroupMember.WORLD,
     else:
         work.wait()
 
+
 def _create_process_group_wrapper(
-    wrapped_pg: ProcessGroup,
-    store_prefix: str,
-    store: Store,
-    rank: int,
-    world_size: int,
-    timeout: timedelta = default_pg_timeout,
+        wrapped_pg: ProcessGroup,
+        store_prefix: str,
+        store: Store,
+        rank: int,
+        world_size: int,
+        timeout: timedelta = default_pg_timeout,
 ):
     # Create a separate prefix store for the helper process group.
     prefix = f"{PG_WRAPPER_STORE_PREFIX}:{store_prefix}"
@@ -2015,6 +2040,7 @@ def _create_process_group_wrapper(
     # Wrap the underlying pg with ProcessGroupWrapper.
     wrapped_pg = _ProcessGroupWrapper(wrapped_pg, helper_pg)
     return wrapped_pg
+
 
 def new_group(ranks=None, timeout=default_pg_timeout, backend=None, pg_options=None):
     """
@@ -2032,9 +2058,6 @@ def new_group(ranks=None, timeout=default_pg_timeout, backend=None, pg_options=N
         This means collectives from one process group should have completed
         execution on the device (not just enqueued since CUDA execution is
         async) before collectives from another process group are enqueued.
-        See `Using multiple NCCL communicators concurrently <https://docs.nvid
-        ia.com/deeplearning/nccl/user-guide/docs/usage/communicators.html#using
-        -multiple-nccl-communicators-concurrently>`_ for more details.
 
     Args:
         ranks (list[int]): List of ranks of group members. If ``None``, will be
@@ -2052,7 +2075,6 @@ def new_group(ranks=None, timeout=default_pg_timeout, backend=None, pg_options=N
     Returns:
         A handle of distributed group that can be given to collective calls.
     """
-
 
     global _pg_group_ranks
 
@@ -2122,13 +2144,13 @@ def new_group(ranks=None, timeout=default_pg_timeout, backend=None, pg_options=N
 
     return pg
 
+
 def _object_to_tensor(obj):
     f = io.BytesIO()
     _pickler(f).dump(obj)
     byte_storage = torch.ByteStorage.from_buffer(f.getvalue())  # type: ignore[attr-defined]
     # Do not replace `torch.ByteTensor` or `torch.LongTensor` with torch.tensor and specifying dtype.
     # Otherwise, it will casue 100X slowdown.
-    # See: https://github.com/pytorch/pytorch/issues/65696
     byte_tensor = torch.ByteTensor(byte_storage)
     local_size = torch.LongTensor([byte_tensor.numel()])
     return byte_tensor, local_size
@@ -2145,8 +2167,8 @@ def _check_for_hccl_backend(group):
         pg = pg.wrapped_pg
 
     return (
-        is_hccl_available() and
-        isinstance(pg, ProcessGroupHCCL)
+            is_hccl_available() and
+            isinstance(pg, ProcessGroupHCCL)
     )
 
 
@@ -2235,7 +2257,7 @@ def all_gather_object(object_list, obj, group=None):
         )
     # Output tensors are nonoverlapping views of coalesced_output_tensor
     output_tensors = [
-        coalesced_output_tensor[max_object_size * i : max_object_size * (i + 1)]
+        coalesced_output_tensor[max_object_size * i: max_object_size * (i + 1)]
         for i in range(group_size)
     ]
     all_gather(output_tensors, input_tensor, group=group)
@@ -2328,7 +2350,7 @@ def broadcast_object_list(object_list, src=0, group=None, device=None):
     offset = 0
     if my_rank != src:
         for i, obj_size in enumerate(object_sizes_tensor):
-            obj_view = object_tensor[offset : offset + obj_size]
+            obj_view = object_tensor[offset: offset + obj_size]
             obj_view = obj_view.type(torch.uint8)
             if obj_view.device != torch.device("cpu"):
                 obj_view = obj_view.cpu()

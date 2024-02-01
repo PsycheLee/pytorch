@@ -30,12 +30,12 @@
 
 PyObject *THNPStreamClass = nullptr;
 
-static PyObject * THNPStream_pynew(
+static PyObject* THNPStream_pynew(
     PyTypeObject *type, PyObject *args, PyObject *kwargs) {
   HANDLE_TH_ERRORS
 
   int current_device;
-  NPU_CHECK_ERROR(aclrtGetDevice(&current_device));
+  NPU_CHECK_ERROR(c10_npu::GetDevice(&current_device));
 
   int priority = 0;
   uint64_t cdata = 0;
@@ -69,37 +69,37 @@ static void THNPStream_dealloc(THNPStream *self) {
   Py_TYPE(self)->tp_free((PyObject*)self);
 }
 
-static PyObject * THNPStream_get_device(THNPStream *self, void *unused) {
+static PyObject* THNPStream_get_device(THNPStream *self, void *unused) {
   HANDLE_TH_ERRORS
   return THPDevice_New(self->npu_stream.device());
   END_HANDLE_TH_ERRORS
 }
 
-static PyObject * THNPStream_get_npu_stream(THNPStream *self, void *unused) {
+static PyObject* THNPStream_get_npu_stream(THNPStream *self, void *unused) {
   HANDLE_TH_ERRORS
   return PyLong_FromVoidPtr(self->npu_stream.stream());
   END_HANDLE_TH_ERRORS
 }
 
-static PyObject * THNPStream_get_priority(THNPStream *self, void *unused) {
+static PyObject* THNPStream_get_priority(THNPStream *self, void *unused) {
   HANDLE_TH_ERRORS
   TORCH_CHECK(false, "NPU dose not support Stream.get_priority() currently.");
   END_HANDLE_TH_ERRORS
 }
 
-static PyObject * THNPStream_priority_range() {
+static PyObject* THNPStream_priority_range() {
   HANDLE_TH_ERRORS
   TORCH_CHECK(false, "NPU does not support Stream.priority_range() currently.");
   END_HANDLE_TH_ERRORS
 }
 
-static PyObject * THNPStream_query(THNPStream *self, PyObject *noargs) {
+static PyObject* THNPStream_query(THNPStream *self, PyObject *noargs) {
   HANDLE_TH_ERRORS
   return PyBool_FromLong(self->npu_stream.query());
   END_HANDLE_TH_ERRORS
 }
 
-static PyObject * THNPStream_synchronize(THNPStream *self, PyObject *noargs) {
+static PyObject* THNPStream_synchronize(THNPStream *self, PyObject *noargs) {
   HANDLE_TH_ERRORS
   {
     pybind11::gil_scoped_release no_gil;
@@ -109,7 +109,7 @@ static PyObject * THNPStream_synchronize(THNPStream *self, PyObject *noargs) {
   END_HANDLE_TH_ERRORS
 }
 
-static PyObject * THNPStream_set_data_preprocess_stream(THNPStream *self, PyObject *arg) {
+static PyObject* THNPStream_set_data_preprocess_stream(THNPStream *self, PyObject *arg) {
   HANDLE_TH_ERRORS
   {
     pybind11::gil_scoped_release no_gil;
@@ -120,31 +120,31 @@ static PyObject * THNPStream_set_data_preprocess_stream(THNPStream *self, PyObje
   END_HANDLE_TH_ERRORS
 }
 
-static PyObject * THNPStream_eq(THNPStream *self, THNPStream *other) {
+static PyObject* THNPStream_eq(THNPStream *self, THNPStream *other) {
   HANDLE_TH_ERRORS
   return PyBool_FromLong(self->npu_stream == other->npu_stream);
   END_HANDLE_TH_ERRORS
 }
 
 static struct PyMemberDef THNPStream_members[] = {
-  {(char*)"_cdata", T_ULONGLONG, offsetof(THNPStream, cdata), READONLY, nullptr},
-  {nullptr}
+    {(char*)"_cdata", T_ULONGLONG, offsetof(THNPStream, cdata), READONLY, nullptr},
+    {nullptr}
 };
 
 static struct PyGetSetDef THNPStream_properties[] = {
-  {"device", (getter)THNPStream_get_device, nullptr, nullptr, nullptr},
-  {"npu_stream", (getter)THNPStream_get_npu_stream, nullptr, nullptr, nullptr},
-  {"priority", (getter)THNPStream_get_priority, nullptr, nullptr, nullptr},
-  {nullptr}
+    {"device", (getter)THNPStream_get_device, nullptr, nullptr, nullptr},
+    {"npu_stream", (getter)THNPStream_get_npu_stream, nullptr, nullptr, nullptr},
+    {"priority", (getter)THNPStream_get_priority, nullptr, nullptr, nullptr},
+    {nullptr}
 };
 
 static PyMethodDef THNPStream_methods[] = {
-  {(char*)"query", (PyCFunction)THNPStream_query, METH_NOARGS, nullptr},
-  {(char*)"synchronize", (PyCFunction)THNPStream_synchronize, METH_NOARGS, nullptr},
-  {(char*)"priority_range", (PyCFunction)(void(*)(void))THNPStream_priority_range, METH_STATIC | METH_NOARGS, nullptr},
-  {(char*)"__eq__", (PyCFunction)THNPStream_eq, METH_O, nullptr},
-  {(char*)"set_data_preprocess_stream", (PyCFunction)THNPStream_set_data_preprocess_stream, METH_O, nullptr},
-  {nullptr}
+    {(char*)"query", (PyCFunction)THNPStream_query, METH_NOARGS, nullptr},
+    {(char*)"synchronize", (PyCFunction)THNPStream_synchronize, METH_NOARGS, nullptr},
+    {(char*)"priority_range", (PyCFunction)(void(*)(void))THNPStream_priority_range, METH_STATIC | METH_NOARGS, nullptr},
+    {(char*)"__eq__", (PyCFunction)THNPStream_eq, METH_O, nullptr},
+    {(char*)"set_data_preprocess_stream", (PyCFunction)THNPStream_set_data_preprocess_stream, METH_O, nullptr},
+    {nullptr}
 };
 
 PyTypeObject THNPStreamType = {

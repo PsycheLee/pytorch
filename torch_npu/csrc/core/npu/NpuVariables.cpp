@@ -38,11 +38,13 @@ static std::map<std::string, SocVersion> socVersionMap = {
     {"Ascend310P4", SocVersion::Ascend310P4},
     {"Ascend910B1", SocVersion::Ascend910B1},
     {"Ascend910B2", SocVersion::Ascend910B2},
+    {"Ascend910B2C", SocVersion::Ascend910B2C},
     {"Ascend910B3", SocVersion::Ascend910B3},
     {"Ascend910B4", SocVersion::Ascend910B4},
     {"Ascend310B1", SocVersion::Ascend310B1},
     {"Ascend310B2", SocVersion::Ascend310B2},
     {"Ascend310B3", SocVersion::Ascend310B3},
+    {"Ascend310B4", SocVersion::Ascend310B4},
     {"Ascend910C1", SocVersion::Ascend910C1},
     {"Ascend910C2", SocVersion::Ascend910C2},
     {"Ascend910C3", SocVersion::Ascend910C3},
@@ -70,8 +72,13 @@ bool SetSocVersion(const char* const socVersion) {
 const SocVersion& GetSocVersion() { return g_curSocVersion; }
 
 bool IsSupportInfNan() {
-  return c10_npu::option::OptionsManager::CheckInfNanModeEnable() &&
-         (GetSocVersion() >= SocVersion::Ascend910B1);
+    return c10_npu::option::OptionsManager::CheckInfNanModeEnable() &&
+           (((GetSocVersion() >= SocVersion::Ascend910B1) && (GetSocVersion() < SocVersion::Ascend310B1)) ||
+           (GetSocVersion() >= SocVersion::Ascend910C1));
+}
+
+bool IsBF16Supported()
+{
+    return GetSocVersion() >= SocVersion::Ascend910B1;
 }
 }  // namespace c10_npu
-

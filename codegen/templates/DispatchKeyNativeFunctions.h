@@ -22,6 +22,7 @@
 #include <ATen/Tensor.h>
 #include <ATen/ATen.h>
 #include <c10/core/Device.h>
+#include "torch_npu/csrc/core/npu/NPUMacros.h"
 ${include_npu_native_functions}
 
 ${static_define}

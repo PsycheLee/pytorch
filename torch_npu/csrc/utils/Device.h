@@ -14,14 +14,11 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// required for old g++ to compile PRId64 macros, see
-// https://github.com/pytorch/pytorch/issues/3571
-// for context
-
 #pragma once
 
 #include <torch/csrc/python_headers.h>
 #include <torch/csrc/Export.h>
+#include "torch_npu/csrc/core/npu/NPUMacros.h"
 
 #include <ATen/Device.h>
 
@@ -38,6 +35,6 @@ inline bool TNPDevice_Check(PyObject *obj) {
   return Py_TYPE(obj) == &TNPDeviceType;
 }
 
-PyObject * TNPDevice_New(const at::Device& device);
+PyObject* TNPDevice_New(const at::Device& device);
 
-void TNPDevice_init(PyObject *module);
+TORCH_NPU_API void TNPDevice_init(PyObject *module);

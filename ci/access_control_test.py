@@ -20,8 +20,11 @@ import sys
 import subprocess
 import threading
 import queue
+import argparse
 from abc import ABCMeta, abstractmethod
 from pathlib import Path
+import psutil
+from torch_npu.utils.path_manager import PathManager
 
 BASE_DIR = Path(__file__).absolute().parent.parent
 TEST_DIR = BASE_DIR / 'test'
@@ -41,7 +44,7 @@ class AccurateTest(metaclass=ABCMeta):
         cmd = "find {} -name {}".format(str(TEST_DIR), regex)
         status, output = subprocess.getstatusoutput(cmd)
         if status or not output:
-            pass # 对于找不到的暂时不作处理
+            pass  # 对于找不到的暂时不作处理
         else:
             files = output.split('\n')
             for ut_file in files:
@@ -54,6 +57,7 @@ class OpStrategy(AccurateTest):
     """
     通过对适配层的代码的识别
     """
+
     def identify(self, modify_file):
         """
         通过对于算子实现文件的文件名解析获取其单元测试的名字，比如：
@@ -63,7 +67,7 @@ class OpStrategy(AccurateTest):
         具体方法：通过大写字母切分关键字，再识别包含所有这些关键字的测试文件名。
         """
         filename = Path(modify_file).name
-        if filename.find('KernelNpu') >= 0: 
+        if filename.find('KernelNpu') >= 0:
             feature_line = filename.split('KernelNpu')[0]
             features = re.findall('[A-Z][^A-Z]*', feature_line)
             regex = '*' + '*'.join([f"{feature.lower()}" for feature in features]) + '*'
@@ -75,48 +79,54 @@ class DirectoryStrategy(AccurateTest):
     """
     Determine whether the modified files are test cases
     """
+
     def identify(self, modify_file):
         is_test_file = str(Path(modify_file).parts[0]) == "test" \
             and re.match("test_(.+).py", Path(modify_file).name)
         return [(str(BASE_DIR / modify_file))] if is_test_file else []
+
 
 class CoreTestStrategy(AccurateTest):
     """
     Determine whether the core tests should be runned
     """
     block_list = ['test', 'docs']
-    core_test_cases = [str(i) for i in (BASE_DIR / 'test/test_npu').rglob('test_*.py')]
+    core_test_cases = [str(i) for i in (BASE_DIR / 'test/npu').rglob('test_*.py')]
+
     def identify(self, modify_file):
         modified_module = str(Path(modify_file).parts[0])
         if modified_module not in self.block_list:
             return self.core_test_cases
         return []
 
+
 class CopyOptStrategy(AccurateTest):
     """
     通过识别非连续转连续的测试用例
     """
+
     def identify(self, modify_file):
         if modify_file.find('contiguous') > 0:
             regex = '*contiguous*'
             return AccurateTest.find_ut_by_regex(regex)
         return []
 
+
 class DirectoryMappingStrategy(AccurateTest):
     """
     Map the modified files to the corresponding test cases
     """
     mapping_list = {
-    'contrib': 'test/test_contrib',
-    'cpp_extension': 'test/test_cpp_extension', 
-    'distributed': 'test/test_distributed', 
-    'fx': 'test/test_fx',
-    'hooks': 'test/test_hooks', 
-    'optim': 'test/test_optim',
-    'profiler': 'test/test_profiler',
-    'onnx': 'test/test_onnx',
-    'utils': 'test/test_utils',
-    'testing': 'test/test_testing.py',
+        'contrib': 'test/contrib',
+        'cpp_extension': 'test/cpp_extension',
+        'distributed': 'test/distributed',
+        'fx': 'test/test_fx.py',
+        'optim': 'test/optim',
+        'profiler': 'test/profiler',
+        'onnx': 'test/onnx',
+        'utils': 'test/test_utils.py',
+        'testing': 'test/test_testing.py',
+        'jit': 'test/jit',
     }
 
     def identify(self, modify_file):
@@ -131,13 +141,14 @@ class DirectoryMappingStrategy(AccurateTest):
             file_name = str(Path(modify_file).stem)
             if file_name in self.mapping_list:
                 mapped_ut_path.append(self.mapping_list[file_name])
-            
+
             for mapped_path in mapped_ut_path:
                 if Path.is_file(BASE_DIR / mapped_path):
                     current_all_ut_path.append(str(BASE_DIR / mapped_path))
                 else:
                     current_all_ut_path += [str(i) for i in (BASE_DIR / mapped_path).rglob('test_*.py')]
         return current_all_ut_path
+
 
 class TestMgr():
     def __init__(self):
@@ -148,6 +159,7 @@ class TestMgr():
         }
 
     def load(self, modify_files):
+        PathManager.check_directory_path_readable(modify_files)
         with open(modify_files) as f:
             for line in f:
                 line = line.strip()
@@ -176,6 +188,21 @@ class TestMgr():
         ]
         self.test_files['ut_files'] = exist_ut_file
 
+    def load_core_ut(self):
+        self.test_files['ut_files'] += [str(i) for i in (BASE_DIR / 'test/npu').rglob('test_*.py')]
+
+    def load_distributed_ut(self):
+        self.test_files['ut_files'] += [str(i) for i in (BASE_DIR / 'test/distributed').rglob('test_*.py')]
+
+    def load_ut_in_parallel(self, rank, world_size):
+        if rank > world_size:
+            raise Exception(f'rank {rank} is greater than world_size {world_size}')
+        all_files = [str(i) for i in (BASE_DIR / 'test').rglob('test_*.py')
+                      if 'distributed' not in str(i)]
+        begin = (rank - 1) * len(all_files) // world_size
+        end = rank * len(all_files) // world_size
+        self.test_files['ut_files'] = all_files[begin:end]
+
     def get_test_files(self):
         return self.test_files
 
@@ -188,7 +215,7 @@ class TestMgr():
         print("ut files:")
         for ut_file in self.test_files['ut_files']:
             print(ut_file)
-    
+
     def print_op_ut_files(self):
         print("op ut files:")
         for op_ut_file in self.test_files['op_ut_files']:
@@ -199,8 +226,12 @@ def exec_ut(files):
     """
     执行单元测试文件，其中存在失败，则标识异常并打印相关信息
     """
+
     def get_op_name(ut_file):
-        return ut_file.split('/')[-1].split('.')[0].lstrip('test_')
+        result = ut_file.split('/')[-1].split('.')[0]
+        if result.startswith('test_'):
+            return result[5:]
+        return result
     
     def get_ut_name(ut_file):
         return str(Path(ut_file).relative_to(TEST_DIR))[:-3]
@@ -235,7 +266,7 @@ def exec_ut(files):
         stdout_queue = queue.Queue()
         event_timer = threading.Event()
 
-        p = subprocess.Popen(cmd, stdin= subprocess.PIPE, stderr=subprocess.STDOUT, stdout=subprocess.PIPE)
+        p = subprocess.Popen(cmd, stdin=subprocess.PIPE, stderr=subprocess.STDOUT, stdout=subprocess.PIPE)
         start_thread(wait_thread, p, event_timer)
         start_thread(enqueue_output, p.stdout, stdout_queue)
 
@@ -246,6 +277,9 @@ def exec_ut(files):
                 print_subprocess_log(stdout_queue)
             if not event_timer.is_set():
                 ret = 1
+                parent_process = psutil.Process(p.pid)
+                for children_process in parent_process.children(recursive=True):
+                    children_process.kill()
                 p.kill()
                 p.terminate()
                 print("Timeout: Command '{}' timed out after 2000 seconds".format(" ".join(cmd)))
@@ -279,10 +313,28 @@ def exec_ut(files):
 
 
 if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description='Control needed ut cases')
+    parser.add_argument(
+        '--only_distributed', action="store_true", help='Only run distributed cases')
+    parser.add_argument(
+        '--rank', default=0, type=int, help='Index of current ut nodes')
+    parser.add_argument(
+        '--world_size', default=0, type=int, help='Number of ut nodes')
+    options = parser.parse_args()
     cur_modify_files = str(BASE_DIR / 'modify_files.txt')
     test_mgr = TestMgr()
-    test_mgr.load(cur_modify_files)
-    test_mgr.analyze()
+    if options.only_distributed:
+        test_mgr.load_distributed_ut()
+    else:
+        if options.rank > 0 and options.world_size > 0:
+            test_mgr.load_ut_in_parallel(options.rank, options.world_size)
+        else:
+            if os.path.exists(cur_modify_files):
+                test_mgr.load(cur_modify_files)
+                test_mgr.analyze()
+            else:
+                test_mgr.load_core_ut()
+
     cur_test_files = test_mgr.get_test_files()
 
     test_mgr.print_modify_files()

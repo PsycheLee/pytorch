@@ -1,137 +1,240 @@
-import os
-import shutil
+# Copyright (c) 2023, Huawei Technologies.
+# All rights reserved.
+#
+# Licensed under the BSD 3-Clause License  (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+# https://opensource.org/licenses/BSD-3-Clause
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+import os.path
 import time
-from warnings import warn
+import json
+from sys import getsizeof
+from typing import Optional, Iterable, Callable, Any
 
-from torch_npu.npu.utils import _lazy_init
+from torch.futures import Future
+import torch.autograd.profiler as prof
+from torch_npu._C._profiler import ProfilerActivity
 
-from .analysis.npu_profiler import NpuProfiler
-from .analysis.prof_common_func.constant import Constant
-from .analysis.prof_common_func.file_manager import FileManager
 from .experimental_config import _ExperimentalConfig
-from .profiler_action_controller import ActionController
-from .profiler_action_controller import NpuProfCreator
-from .msprofiler_c_interface import MsProfilerInterface, supported_ms_activities, ProfilerActivity
-from .scheduler import CLOSE_STEP, ProfilerAction
+from .profiler_path_creator import ProfPathCreator
+from .profiler_interface import ProfInterface, supported_activities
+from .profiler_action_controller import ProfActionController
+from .scheduler import default_schedule_fn, ProfilerAction
+from .analysis.prof_common_func.constant import Constant
+from .analysis.prof_common_func.constant import print_warn_msg
+from .analysis.npu_profiler import NpuProfiler
+from .analysis.prof_common_func.path_manager import ProfilerPathManager
+from ..utils.path_manager import PathManager
 
 
-def tensorboard_trace_handler(dir_name: str = None, worker_name: str = None, use_gzip: bool = False):
-    if dir_name is None:
-        dir_name = os.getenv(Constant.ASCEND_WORK_PATH, default=None)
-        dir_name = os.path.join(os.path.abspath(dir_name), Constant.PROFILING_WORK_PATH) if dir_name else os.getcwd()
-    return NpuProfCreator(worker_name, dir_name)
+class _KinetoProfile:
+    def __init__(
+        self,
+        *,
+        activities: Optional[Iterable[ProfilerActivity]] = None,
+        record_shapes: bool = False,
+        profile_memory: bool = False,
+        with_stack: bool = False,
+        with_flops: bool = False,
+        with_modules: bool = False,
+        experimental_config: Optional[_ExperimentalConfig] = None,
+    ):
+        self.metadata = {}
+        self.prof_if = ProfInterface(
+            activities=activities,
+            record_shapes=record_shapes,
+            profile_memory=profile_memory,
+            with_stack=with_stack,
+            with_flops=with_flops,
+            with_modules=with_modules,
+            experimental_config=experimental_config,
+            metadata=self.metadata
+        )
+        self.max_meta_size = 50 * 1024
+        self.max_str_len = 4096
+
+    def __del__(self):
+        ProfPathCreator().delete_export_only_prof()
+
+    def start(self):
+        ProfPathCreator().init(export_only_mode=True)
+        self.prof_if.init_trace()
+        self.prof_if.start_trace()
+
+    def stop(self):
+        self.prof_if.stop_trace()
+        self.prof_if.finalize_trace()
+
+    def export_chrome_trace(self, output_path: str):
+        output_path = ProfilerPathManager.get_realpath(output_path)
+        PathManager.check_input_file_path(output_path)
+        file_name = os.path.basename(output_path)
+        if not file_name.endswith(".json"):
+            raise RuntimeError("Invalid parameter output_path, which must be a json file.")
+        if not self.prof_if.prof_path:
+            print_warn_msg("Invalid profiling path.")
+            return
+        self.prof_if.analyse(Constant.EXPORT_CHROME_TRACE, output_path)
+
+    def add_metadata(self, key: str, value: str):
+        if not ProfPathCreator().is_prof_inited:
+            print_warn_msg("Profiler is not initialized. Skip this metadata.")
+            return
+        if not isinstance(key, str) or not isinstance(value, str):
+            print_warn_msg("The key and value of metadata must be string. Skip this metadata.")
+            return
+        if not self._check_str_valid(key) or not self._check_str_valid(value):
+            print_warn_msg("Invalid input key or value. Skip this metadata.")
+            return
+        add_size = getsizeof(key) + getsizeof(value)
+        if getsizeof(self.metadata) + add_size < self.max_meta_size:
+            if key in self.metadata.keys():
+                print_warn_msg(f"{key} is already saved as metadata, override it.")
+            self.metadata[key] = value
+        else:
+            print_warn_msg("Too many metadata added. Skip this metadata")
+
+    def add_metadata_json(self, key: str, value: str):
+        if not ProfPathCreator().is_prof_inited:
+            print_warn_msg("Profiler is not initialized. Skip this metadata.")
+            return
+        if not isinstance(key, str) or not isinstance(value, str):
+            print_warn_msg("The key and value of metadata must be string. Skip this metadata.")
+            return
+        if not self._check_str_valid(key) or not self._check_str_valid(value):
+            print_warn_msg("Invalid input key or value. Skip this metadata.")
+            return
+        add_size = getsizeof(key) + getsizeof(value)
+        if getsizeof(self.metadata) + add_size < self.max_meta_size:
+            try:
+                if key in self.metadata.keys():
+                    print_warn_msg(f"{key} is already saved as metadata, override it.")
+                self.metadata[key] = json.loads(value)
+            except ValueError:
+                print_warn_msg("The metadata value must be json format string. Skip this metadata")
+        else:
+            print_warn_msg("Too many metadata added. Skip this metadata")
+
+    def export_stacks(self, output_path: str, metric: str = Constant.METRIC_CPU_TIME):
+        if not self.prof_if.with_stack:
+            print_warn_msg("Function export_stacks() requires with_stack=True.")
+            return
+        if metric not in self._support_export_stacks_metrics():
+            print_warn_msg("Metric should be self_cpu_time_total or self_npu_time_total."
+                  "Here it is presumed to be self_cpu_time_total.")
+            metric = Constant.METRIC_CPU_TIME
+        if not self.prof_if.prof_path:
+            print_warn_msg("Invalid profiling path.")
+            return
+        self.prof_if.analyse(Constant.EXPORT_STACK, output_path, metric=metric)
+
+    def _check_str_valid(self, input_str: str):
+        if len(input_str) > self.max_str_len:
+            return False
+        return True
+
+    def _support_export_stacks_metrics(self):
+        return [Constant.METRIC_CPU_TIME, Constant.METRIC_NPU_TIME]
+
+
+def tensorboard_trace_handler(dir_name: str = None, worker_name: str = None):
+    ProfPathCreator().init(worker_name=worker_name, dir_name=dir_name)
+
+    def handler_fn(prof_inst) -> None:
+        prof_inst.analyse()
+
+    return handler_fn
+
+
+class profile(_KinetoProfile):
+    def __init__(
+        self,
+        *,
+        activities: Optional[Iterable[ProfilerActivity]] = None,
+        schedule: Optional[Callable[[int], ProfilerAction]] = None,
+        on_trace_ready: Optional[Callable[..., Any]] = None,
+        record_shapes: bool = False,
+        profile_memory: bool = False,
+        with_stack: bool = False,
+        with_flops: bool = False,
+        with_modules: bool = False,
+        experimental_config: Optional[_ExperimentalConfig] = None,
+        # deprecated:
+        use_cuda: Optional[bool] = None,
+    ):
+        super().__init__()
+        activities_set = set(activities) if activities else supported_activities()
+        if schedule:
+            self.schedule = schedule
+            # add step markers into the trace and table view
+            self.record_steps = True
+        else:
+            self.schedule = default_schedule_fn
+            self.record_steps = False
+        self.prof_if = ProfInterface(
+            activities=activities_set,
+            record_shapes=record_shapes,
+            profile_memory=profile_memory,
+            with_stack=with_stack,
+            with_flops=with_flops,
+            with_modules=with_modules,
+            experimental_config=experimental_config,
+            schedule=self.schedule,
+            metadata=self.metadata
+        )
+        self.on_trace_ready = on_trace_ready
+        self.step_num = 0
+        self.current_action = self.schedule(self.step_num)
+        self.step_rec_fn: Optional[prof.record_function] = None
+        if use_cuda is not None:
+            print_warn_msg("This is npu environment, use_cuda is invalid")
+        self.stopped = False
+        self.action_controller = ProfActionController(self.prof_if, self.on_trace_ready)
+
+    def __enter__(self):
+        self.start()
+        return self
+
+    def __exit__(self, exe_type, exe_val, exc_tb):
+        self.stop()
+
+    def start(self):
+        self.stopped = False
+        if not self.on_trace_ready:
+            ProfPathCreator().init(export_only_mode=True)
+        self.action_controller.transit_action(ProfilerAction.NONE, self.current_action)
+        if self.record_steps:
+            self.step_rec_fn = prof.record_function("ProfilerStep#" + str(self.step_num))
+            self.step_rec_fn.__enter__()
+
+    def stop(self):
+        if self.record_steps and self.step_rec_fn:
+            self.step_rec_fn.__exit__(None, None, None)
+        self.action_controller.transit_action(self.current_action, None)
+        self.stopped = True
+
+    def step(self):
+        if self.stopped:
+            print_warn_msg("Profiler is stopped, step takes no effect!")
+            return
+        if self.record_steps and self.step_rec_fn:
+            self.step_rec_fn.__exit__(None, None, None)
+        prev_action = self.current_action
+        self.step_num += 1
+        self.current_action = self.schedule(self.step_num)
+        self.action_controller.transit_action(prev_action, self.current_action)
+        if self.record_steps:
+            self.step_rec_fn = prof.record_function("ProfilerStep#" + str(self.step_num))
+            self.step_rec_fn.__enter__()
 
 
 def analyse(profiler_path: str):
     NpuProfiler.analyse(profiler_path)
-
-
-class profile:
-    def __init__(
-            self,
-            activities=None,
-            schedule=None,
-            on_trace_ready=None,
-            record_shapes=False,
-            profile_memory=False,
-            with_stack=False,
-            with_flops=False,
-            with_modules=False,
-            experimental_config=None,
-            use_cuda=None
-    ):
-        self._activities = set(activities) if activities else supported_ms_activities()
-        self._schedule = schedule
-        self._record_shapes = record_shapes
-        self._with_flops = with_flops
-        self._record_shapes |= self._with_flops
-        if ProfilerActivity.NPU not in self._activities and experimental_config is not None:
-            warn("Experimental config will not be uesd while ProfilerActivity.NPU is not set.")
-        if experimental_config is None:
-            experimental_config = _ExperimentalConfig()
-        self._experimental_config = experimental_config
-        self._msprofiler_interface = MsProfilerInterface([self._record_shapes, profile_memory,
-                                                          with_stack, self._with_flops, with_modules,
-                                                          self._experimental_config()], self._activities)
-        self._action_controller = ActionController(self._msprofiler_interface, schedule, self, on_trace_ready)
-        self._use_cuda = use_cuda
-        self._on_trace_ready = on_trace_ready
-        self._profile_memory = profile_memory
-        self._with_stack = with_stack
-        self._with_modules = with_modules
-        self._check_params()
-        _lazy_init()
-
-    def __enter__(self):
-        self._action_controller.transit_action()
-        return self
-
-    def __exit__(self, exe_type, exe_val, exc_tb):
-        prev_step = self._action_controller.next_step - 1
-        self._action_controller.next_step = CLOSE_STEP
-        self._action_controller.transit_action()
-        if self._schedule and prev_step > 0:
-            prev_action = self._schedule(prev_step)
-            if prev_action == ProfilerAction.NONE:
-                return
-            FileManager.remove_file_safety(self._msprofiler_interface.path)
-
-    def step(self):
-        if self._schedule:
-            self._action_controller.transit_action()
-
-    def start(self):
-        self._action_controller.init()
-        self._msprofiler_interface.start_profiler()
-
-    def stop(self):
-        self._msprofiler_interface.stop_profiler()
-        self._msprofiler_interface.finalize_profiler()
-        self.dump_profiler_info()
-        self._action_controller.trace_ready()
-
-    def export_chrome_trace(self, output_path: str):
-        if isinstance(self._action_controller._on_trace_ready, NpuProfCreator):
-            print(f"[WARNING] [{os.getpid()}] profiler.py: "
-                  "Already generate result files for TensorBoard, export_chrome_trace not producing any effect")
-            return
-        if not self._msprofiler_interface.path:
-            print(f"[WARNING] [{os.getpid()}] profiler.py: Invalid profiling path.")
-            return
-        try:
-            NpuProfiler.analyse(self._msprofiler_interface.path, Constant.EXPORT_CHROME_TRACE, output_path)
-        except Exception:
-            print(f"[WARNING] [{os.getpid()}] profiler.py: Profiling data parsing failed.")
-            return
-        try:
-            shutil.rmtree(self._msprofiler_interface.path)
-        except Exception:
-            print(f"[WARNING] [{os.getpid()}] profiler.py: Can't remove directory: {self._msprofiler_interface.path}")
-
-    def dump_profiler_info(self):
-        if not self._msprofiler_interface:
-            return
-
-        def _trans_obj2cfg(obj):
-            if not obj:
-                return None
-            obj_attr = getattr(obj, "__dict__", {})
-            return obj_attr
-
-        common_config = {"activities": list(map(str, list(self._activities))),
-                         "schedule": _trans_obj2cfg(self._schedule),
-                         "on_trace_ready": _trans_obj2cfg(self._on_trace_ready),
-                         "record_shapes": self._record_shapes,
-                         "profile_memory": self._profile_memory,
-                         "with_stack": self._with_stack,
-                         "with_flops": self._with_flops,
-                         "with_modules": self._with_modules}
-        experimental_config = _trans_obj2cfg(self._experimental_config)
-        config = {Constant.COMMON_CONFIG: common_config, Constant.EXPERIMENTAL_CONFIG: experimental_config}
-        end_info = {Constant.FWK_END_TIME: time.time_ns(), Constant.FWK_END_MONOTONIC: time.monotonic_ns()}
-        total_info = {Constant.CONFIG: config, Constant.END_INFO: end_info}
-        self._msprofiler_interface.dump_info(total_info)
-
-    def _check_params(self):
-        if self._use_cuda is not None:
-            warn("This is npu environment, use_cuda is invalid")

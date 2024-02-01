@@ -1,5 +1,5 @@
 // Copyright (c) 2020 Huawei Technologies Co., Ltd
-// Copyright (c) 2019, Facebook CORPORATION. 
+// Copyright (c) 2019, Facebook CORPORATION.
 // All rights reserved.
 //
 // Licensed under the BSD 3-Clause License  (the "License");
@@ -39,7 +39,6 @@
 #include <torch/csrc/distributed/c10d/logger.hpp>
 #include <torch/csrc/distributed/c10d/debug.h>
 
-#include "torch_npu/csrc/core/npu/NPURunMode.h"
 
 namespace c10d_npu {
 
@@ -206,11 +205,7 @@ public:
   // buckets once after the first iteration and never rebuild them if
   // find_unused_parameters_.
   inline bool should_rebuild_buckets() const {
-    if (!c10_npu::NpuRunMode::IsGraphMode()) {
-      return (static_graph_ || !find_unused_parameters_) && !has_rebuilt_bucket_;
-    } else {
-      return false;
-    }
+    return (static_graph_ || !find_unused_parameters_) && !has_rebuilt_bucket_;
   }
 
   // Pushes all parameters to be rebuilt.
@@ -357,7 +352,7 @@ protected:
           value,
       "");
 #endif
-  void runGradCallbackForVariable(at::Tensor& variable, GradCallback&& cb);
+  void runGradCallbackForVariable(at::Tensor& variable, GradCallback && cb);
 
   // A bucket replica represents [1..N] gradients to be reduced,
   // with the same dtype, on the same device.
@@ -403,7 +398,6 @@ protected:
     // Number of tensors to be added before this bucket is complete.
     // This is reset to `variables.size()` every iteration.
     size_t pending;
-
   };
 
   // This function is called inside `initialize_buckets`, it initializes both
@@ -523,7 +517,7 @@ protected:
     ContextPtr context_ptr_holder;
     std::atomic<ContextPtr::element_type*> context_ptr{nullptr};
 
-    void set(ContextPtr&& new_context_ptr);
+    void set(ContextPtr && new_context_ptr);
   };
   RpcContext rpc_context_;
 #endif
@@ -535,7 +529,7 @@ protected:
     at::Tensor resultTensor;
     // whether we should divide by the initial world_size or the no. of
     // remaining DDP ranks.
-    bool useStaticWorldSize;
+    bool useStaticWorldSize = false;
   };
 
   // Handle for the currently scheduled allreduce in the forward pass, if

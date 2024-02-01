@@ -87,11 +87,11 @@ Tensor toNonOptTensor(const c10::optional<Tensor>& t) {
 }
 
 Tensor toNonOptFwGrad(const c10::optional<Tensor>& t) {
-  return (t.has_value() && t->defined()) ? t->_fw_grad(/*level */ 0) : Tensor();
+  return (t.has_value() && t->defined()) ? t->_fw_grad(/* level */ 0) : Tensor();
 }
 
 Tensor toNonOptPrimal(const c10::optional<Tensor>& t) {
-  return (t.has_value() && t->defined()) ? t->_fw_primal(/*level */ 0) : Tensor();
+  return (t.has_value() && t->defined()) ? t->_fw_primal(/* level */ 0) : Tensor();
 }
 
 void copy_range(variable_list& out, IndexRange range, const Tensor& t) {
@@ -127,7 +127,7 @@ Tensor maybe_multiply(const Tensor & t, const Scalar & s) {
   bool is_one = false;
   if (s.isFloatingPoint()) {
     is_one = s.toDouble() == 1;
-  } else if(s.isIntegral(true)) {
+  } else if (s.isIntegral(true)) {
     is_one = s.toLong() == 1;
   }
 

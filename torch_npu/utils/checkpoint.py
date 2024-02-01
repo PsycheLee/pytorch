@@ -27,6 +27,7 @@ CKPT_OVERFLOW_FLAG = False
 CKPT_CONST_VAR = None
 FLAG_SUPPORT_INF_NAN = False
 
+
 def detach_variable(inputs: Tuple[Any, ...]) -> Tuple[torch.Tensor, ...]:
     if isinstance(inputs, tuple):
         out = []
@@ -160,8 +161,8 @@ class CheckpointFunction(torch.autograd.Function):
             if not FLAG_SUPPORT_INF_NAN:
                 CKPT_OVERFLOW_FLAG = torch_npu.npu.get_npu_overflow_flag()
             with torch.enable_grad(), \
-                 torch.npu.amp.autocast(**ctx.npu_autocast_kwargs), \
-                 torch.cpu.amp.autocast(**ctx.cpu_autocast_kwargs):
+                    torch.npu.amp.autocast(**ctx.npu_autocast_kwargs), \
+                    torch.cpu.amp.autocast(**ctx.cpu_autocast_kwargs):
                 outputs = ctx.run_function(*detached_inputs)
                 if not FLAG_SUPPORT_INF_NAN:
                     torch_npu.npu.clear_npu_overflow_flag()
@@ -281,7 +282,7 @@ def checkpoint(function, *args, use_reentrant: bool = True, **kwargs):
         )
 
 
-def checkpoint_sequential(functions, segments, input, **kwargs):
+def checkpoint_sequential(functions, segments, input1, **kwargs):
     r"""A helper function for checkpointing sequential models.
 
     Sequential models execute a list of modules/functions in order
@@ -311,7 +312,7 @@ def checkpoint_sequential(functions, segments, input, **kwargs):
         functions: A :class:`torch.nn.Sequential` or the list of modules or
             functions (comprising the model) to run sequentially.
         segments: Number of chunks to create in the model
-        input: A Tensor that is input to :attr:`functions`
+        input1: A Tensor that is input to :attr:`functions`
         preserve_rng_state(bool, optional, default=True):  Omit stashing and restoring
             the RNG state during each checkpoint.
 
@@ -328,10 +329,11 @@ def checkpoint_sequential(functions, segments, input, **kwargs):
         raise ValueError("Unexpected keyword arguments: " + ",".join(arg for arg in kwargs))
 
     def run_function(start, end, functions):
-        def forward(input):
+        def forward(input1):
             for j in range(start, end + 1):
-                input = functions[j](input)
-            return input
+                input1 = functions[j](input1)
+            return input1
+
         return forward
 
     if isinstance(functions, torch.nn.Sequential):
@@ -342,9 +344,9 @@ def checkpoint_sequential(functions, segments, input, **kwargs):
     end = -1
     for start in range(0, segment_size * (segments - 1), segment_size):
         end = start + segment_size - 1
-        input = checkpoint(run_function(start, end, functions), input,
-                           preserve_rng_state=preserve)
-    return run_function(end + 1, len(functions) - 1, functions)(input)
+        input1 = checkpoint(run_function(start, end, functions), input1, preserve_rng_state=preserve)
+    return run_function(end + 1, len(functions) - 1, functions)(input1)
+
 
 def _checkpoint_without_reentrant(function, preserve_rng_state=True, *args):
     """Checkpointining without re-entrant autograd
@@ -378,8 +380,6 @@ def _checkpoint_without_reentrant(function, preserve_rng_state=True, *args):
     def pack(x):
         nonlocal counter
         counter += 1
-        # TODO(varal7): Instead of returning indices, we can return things metadata (such as
-        # size, device, ...) to catch certain cases of undeterministic behavior of the forward
         return counter - 1
 
     def unpack(x):
@@ -420,6 +420,7 @@ def _checkpoint_without_reentrant(function, preserve_rng_state=True, *args):
                 "if you need this feature.")
 
     return output
+
 
 def add_checkpoint_methods():
     r"""Overwrite the original functions for pulg-in adaptation."""

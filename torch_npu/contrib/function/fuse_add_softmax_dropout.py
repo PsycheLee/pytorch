@@ -16,11 +16,9 @@ import math
 import torch
 import torch_npu
 
+
 def fuse_add_softmax_dropout(training, dropout, attn_mask, attn_scores, attn_head_size, p=0.5, dim=-1):
     """Using NPU custom operator to replace the native writing method to improve performance
-
-    Reference implementation link:
-    https://github.com/huggingface/transformers/blob/7999ec125fc31428ed6879bf01bb013483daf704/src/transformers/models/bert/modeling_bert.py#L346
 
     Examples::
     >>> training = True
@@ -51,7 +49,7 @@ def fuse_add_softmax_dropout(training, dropout, attn_mask, attn_scores, attn_hea
         if training:
             drop_p = p
         else:
-            drop_p = 0
+            drop_p = 0.
         _, _, attn_probs = torch.npu_dropout_with_add_softmax(attn_scores, attn_mask,
                                                                 1 / math.sqrt(attn_head_size), drop_p, -1)
     else:                  

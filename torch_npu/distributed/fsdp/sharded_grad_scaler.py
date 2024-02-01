@@ -3,15 +3,15 @@ import logging
 from typing import Dict, List, Optional, Union
 
 import torch
-import torch_npu
 from torch.cuda import FloatTensor  # type: ignore[attr-defined]
-from torch_npu.npu.amp.grad_scaler import GradScaler, OptState, _NpuMultiDeviceReplicator
 from torch.distributed.distributed_c10d import ProcessGroup
 import torch.distributed as dist
 from torch.optim.sgd import SGD
-
+import torch_npu
+from torch_npu.npu.amp.grad_scaler import GradScaler, OptState, _NpuMultiDeviceReplicator
 
 logger = logging.getLogger(__name__)
+
 
 def _refresh_per_optimizer_state():
     return {"stage": OptState.READY, "found_inf_per_device": {}}
@@ -26,8 +26,10 @@ class _GeneralMultiDeviceReplicator(_NpuMultiDeviceReplicator):
     Lazily serves tensor to request device. This class extends
     _NpuMultiDeviceReplicator to allow support for "cpu" as a device.
     """
+
     def __init__(self, master_tensor: torch.Tensor) -> None:
-        assert _is_supported_device(master_tensor)
+        if not _is_supported_device(master_tensor):
+            raise RuntimeError("Device is not supported")
         self.master = master_tensor
         self._per_device_tensors: Dict[torch.device, torch.Tensor] = {}
 
@@ -80,15 +82,16 @@ class ShardedGradScaler(GradScaler):
         process_group (ProcessGroup, optional, default=torch.distributed.group.WORLD):
             process group for sharding
     """
+
     def __init__(
-        self,
-        init_scale: float = 2.0 ** 16,
-        backoff_factor: float = 0.5,
-        growth_factor: float = 2.0,
-        growth_interval: int = 2000,
-        enabled: bool = True,
-        process_group: Optional[ProcessGroup] = dist.group.WORLD,
-        dynamic: bool = True
+            self,
+            init_scale: float = 2.0 ** 16,
+            backoff_factor: float = 0.5,
+            growth_factor: float = 2.0,
+            growth_interval: int = 2000,
+            enabled: bool = True,
+            process_group: Optional[ProcessGroup] = dist.group.WORLD,
+            dynamic: bool = True
     ):
         super().__init__(
             init_scale=init_scale,
@@ -105,21 +108,23 @@ class ShardedGradScaler(GradScaler):
     def scale(self, outputs: Union[torch.Tensor, List[torch.Tensor]]) -> Union[torch.Tensor, List[torch.Tensor]]:
         if not self._enabled:
             return outputs
-        
+
         if self._dist_overflow_count is None:
             self._lazy_init_dist_flag_and_dist_overflow_count()
-            assert self._dist_overflow_count is not None
-
+            if self._dist_overflow_count is None:
+                raise RuntimeError("Attribute _dist_overflow_count is abnormal")
         if self._dynamic and not self._clear_overflow_flag:
             if not torch_npu.npu.utils.is_support_inf_nan():
                 GradScaler.clear_npu_overflow_flag()
             self._clear_overflow_flag = True
 
         if isinstance(outputs, torch.Tensor):
-            assert _is_supported_device(outputs)
+            if not _is_supported_device(outputs):
+                raise RuntimeError("Device is not supported")
             if self._scale is None:
                 self._lazy_init_scale_growth_tracker(outputs.device)
-            assert self._scale is not None
+            if self._scale is None:
+                raise RuntimeError("Attribute _scale is abnormal")
             scaled_output = outputs * self._scale.to(device=outputs.device, non_blocking=True)
             # Here we ensure the return dtype is the same as the outputs dtype.
             # For the FSDP + Mixed Precision use case, the loss output is in the Mixed Precision
@@ -130,11 +135,13 @@ class ShardedGradScaler(GradScaler):
 
         def apply_scale(val: Union[torch.Tensor, abc.Iterable]) -> Union[torch.Tensor, abc.Iterable]:
             if isinstance(val, torch.Tensor):
-                assert _is_supported_device(val)
+                if not _is_supported_device(val):
+                    raise RuntimeError("Device is not supported")
                 if len(stash) == 0:
                     if self._scale is None:
                         self._lazy_init_scale_growth_tracker(val.device)
-                    assert self._scale is not None
+                    if self._scale:
+                        raise RuntimeError("Attribute _scale is abnormal")
                     stash.append(_GeneralMultiDeviceReplicator(self._scale))
                 scaled_val = val * stash[0].get(val.device)
                 # Here we ensure the return dtype is the same as the outputs dtype.
@@ -153,13 +160,14 @@ class ShardedGradScaler(GradScaler):
         return apply_scale(outputs)  # type: ignore[return-value]
 
     def _foreach_non_finite_check_and_unscale_cpu_(
-        self, grads: List, found_inf: torch.Tensor, inv_scale: torch.Tensor
+            self, grads: List, found_inf: torch.Tensor, inv_scale: torch.Tensor
     ) -> None:
         if len(grads) == 0:
             return
-        assert inv_scale.numel() == 1, "inv_scale must be a 1-element tensor."
-        assert found_inf.numel() == 1, "found_inf must be a 1-element tensor."
-
+        if inv_scale.numel() != 1:
+            raise ValueError("inv_scale must be a 1-element tensor.")
+        if found_inf.numel() != 1:
+            raise ValueError("found_inf must be a 1-element tensor.")
         expected_device = grads[0].device
         for grad in grads:
             for tensor in grad:
@@ -176,7 +184,7 @@ class ShardedGradScaler(GradScaler):
                     tensor.data *= inv_scale.item()
 
     def _unscale_grads_(
-        self, optimizer: SGD, inv_scale: torch.Tensor, found_inf: torch.Tensor, allow_fp16: bool = True
+            self, optimizer: SGD, inv_scale: torch.Tensor, found_inf: torch.Tensor, allow_fp16: bool = True
     ) -> Dict[torch.device, torch.Tensor]:
         per_device_inv_scale = _GeneralMultiDeviceReplicator(inv_scale)
         per_device_found_inf = _GeneralMultiDeviceReplicator(found_inf)
@@ -185,7 +193,6 @@ class ShardedGradScaler(GradScaler):
         # There could be thousands of grads, so we'd like to iterate through them just once.
         # However, we don't know their devices or dtypes in advance.
 
-        # https://stackoverflow.com/questions/5029934/defaultdict-of-defaultdict
         # Google says mypy struggles with defaultdicts type annotations.
         per_device_and_dtype_grads = defaultdict(lambda: defaultdict(list))  # type: ignore[var-annotated]
         with torch.no_grad():
@@ -221,8 +228,8 @@ class ShardedGradScaler(GradScaler):
                     else:
                         if self._dynamic:
                             torch._amp_foreach_non_finite_check_and_unscale_(grads,
-                                                                            per_device_found_inf.get(device),
-                                                                            per_device_inv_scale.get(device))
+                                                                             per_device_found_inf.get(device),
+                                                                             per_device_inv_scale.get(device))
                             if per_device_found_inf.get(device)[0].item() > 0:
                                 self._has_overflow = True
                         else:
@@ -250,7 +257,8 @@ class ShardedGradScaler(GradScaler):
             raise RuntimeError("unscale_() is being called after step().")
 
         # FP32 division can be imprecise for certain compile options, so we carry out the reciprocal in FP64.
-        assert self._scale is not None
+        if self._scale is None:
+            raise RuntimeError("Attribute _scale is abnormal")
         inv_scale = self._scale.double().reciprocal().float()
         found_inf = torch.full((1,), 0.0, dtype=torch.float32, device=self._scale.device)
 

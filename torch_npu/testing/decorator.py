@@ -17,7 +17,6 @@
 from functools import wraps, partialmethod
 
 import os
-import logging
 import inspect
 import itertools
 import torch
@@ -27,16 +26,17 @@ def feed_data(func, new_name, *args, **kwargs):
     """
     This internal method decorator feeds the test data item to the test.
     """
+
     @wraps(func)
     def wrapper(self):
         return func(self, *args, **kwargs)
+
     wrapper.__name__ = new_name
     wrapper.__wrapped__ = func
     return wrapper
 
 
 def instantiate_tests(arg=None, **kwargs):
-
     def wrapper(cls):
         def gen_testcase(cls, func, name, key_list, func_args, value):
             new_kwargs = dict(device="npu") if "device" in func_args else {}
@@ -49,7 +49,8 @@ def instantiate_tests(arg=None, **kwargs):
                     test_name += ("_" + str(v).split('.')[1])
                 for _func_key in func_args:
                     if k in _func_key:
-                        assert func_key is None, f"Multiple matches for {k}"
+                        if func_key is not None:
+                            raise ValueError(f"Multiple matches for {k}")
                         func_key = _func_key
                 new_kwargs[func_key] = v
             setattr(cls, test_name, feed_data(func, test_name, **new_kwargs))
@@ -97,7 +98,7 @@ def gen_ops_testcase(cls, func, name, keys, value, op_info):
 
 def gen_op_input(testcase, func, op_info):
     data = {
-        'dtype': func.dtypes if hasattr(func, "dtypes") else op_info.dtypesIfNPU, 
+        'dtype': func.dtypes if hasattr(func, "dtypes") else op_info.dtypesIfNPU,
         'npu_format': func.formats if hasattr(func, "formats") else op_info.formats
     }
 
@@ -111,10 +112,9 @@ def gen_op_input(testcase, func, op_info):
 
 
 def instantiate_ops_tests(op_db):
-
     def wrapper(cls):
         testcases = [x for x in dir(cls) if x.startswith('test_')]
-        for testcase in testcases: 
+        for testcase in testcases:
             if hasattr(cls, testcase):
                 func = getattr(cls, testcase)
                 for op_info in op_db:
@@ -128,32 +128,17 @@ def instantiate_ops_tests(op_db):
                 delattr(cls, testcase)
 
         return cls
-        
-    return wrapper
 
-
-def graph_mode(func):
-    if os.getenv("GRAPH_MODE_TEST") == '1':
-        logging.basicConfig(level=logging.INFO, format="%(message)s")
-        logging.info("graph mode on")
-        def wrapper(*args, **kw):
-            logging.info("runing: {}".format(func.__name__))
-            torch.npu.enable_graph_mode()
-            func(*args, **kw)
-            logging.info("graph mode off")
-            torch.npu.disable_graph_mode()
-        return wrapper
-    
-    def wrapper(*args, **kw):
-        func(*args, **kw)
     return wrapper
 
 
 class Dtypes(object):
 
     def __init__(self, *args):
-        assert args is not None and len(args) != 0, "No dtypes given"
-        assert all(isinstance(arg, torch.dtype) for arg in args), "Unknown dtype in {0}".format(str(args))
+        if args is None or len(args) == 0:
+            raise ValueError("No dtypes given")
+        if not all(isinstance(arg, torch.dtype) for arg in args):
+            raise ValueError("Unknown dtype in {0}".format(str(args)))
         self.args = args
 
     def __call__(self, fn):
@@ -164,7 +149,8 @@ class Dtypes(object):
 class Formats(object):
 
     def __init__(self, *args):
-        assert args is not None and len(args) != 0, "No formats given"
+        if args is None or len(args) == 0:
+            raise ValueError("No formats given")
         self.args = args
 
     def __call__(self, fn):

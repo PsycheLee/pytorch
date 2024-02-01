@@ -13,15 +13,20 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-from ..prof_common_func.file_manager import FileManager
-from ..prof_view.base_view_parser import BaseViewParser
-from ..prof_parse.cann_file_parser import CANNFileParser
-from ..prof_parse.cann_file_parser import CANNDataEnum
-from ..prof_common_func.global_var import GlobalVar
+import re
 from collections import defaultdict
 
+from .base_parser import BaseParser
+from ..prof_bean.torch_op_node import TorchOpNode
+from ..prof_common_func.constant import Constant, print_error_msg, print_warn_msg
+from ..prof_common_func.file_manager import FileManager
+from ..prof_parse.cann_file_parser import CANNFileParser
+from ..prof_parse.cann_file_parser import CANNDataEnum
+from ..prof_common_func.constant import convert_us2ns
+from ..prof_parse.fwk_cann_relation_parser import FwkCANNRelationParser
 
-class CommunicationParser(BaseViewParser):
+
+class CommunicationParser(BaseParser):
     """
     load and split communication info by step
     """
@@ -30,6 +35,9 @@ class CommunicationParser(BaseViewParser):
     COMMUNICATION_BANDWIDTH_INFO = "Communication Bandwidth Info"
     HCOM_SEND = "hcom_send"
     HCOM_RECEIVE = "hcom_receive"
+    HCOM_BATCHRECV = "hcom_batchsendrecv"
+    HCCL_PATTERN = r"send|reduce|invalid|broadcast|allreduce|" \
+                   "receive|allgather|reducescatter|scatter|alltoall|alltoallv|alltoallvc|batchsendrecv"
     TOTAL = "Total"
     SYNCHRONIZATION_TIME_RATIO = "Synchronization Time Ratio"
     SYNCHRONIZATION_TIME_MS = "Synchronization Time(ms)"
@@ -45,9 +53,11 @@ class CommunicationParser(BaseViewParser):
     COLLECTIVE = "collective"
     TRANSPORT_TYPE = "Transport Type"
 
-    def __init__(self, profiler_path: str):
-        self._profiler_path = profiler_path
-        self.step_list = GlobalVar.get_step_id_list()
+    def __init__(self, name: str, param_dict: dict):
+        super().__init__(name, param_dict)
+        self._root_node = TorchOpNode()
+        self._kernel_dict = {}
+        self.step_list = []
 
     @staticmethod
     def combine_size_distribution(op_dict: dict, total_dict: dict):
@@ -62,9 +72,18 @@ class CommunicationParser(BaseViewParser):
         else:
             return round(dividend / divisor, 4)
 
-    def generate_view(self, output_path, **kwargs) -> None:
-        self.generate_communication(output_path)
-        self.generate_matrix(output_path)
+    def run(self, deps_data: dict):
+        try:
+            self._init_step_list(deps_data)
+            self.generate_view()
+        except Exception:
+            print_error_msg("Failed to generate communication.json or communication_matrix.json.")
+            return Constant.FAIL, None
+        return Constant.SUCCESS, None
+
+    def generate_view(self) -> None:
+        self.generate_communication(self._output_path)
+        self.generate_matrix(self._output_path)
 
     def generate_communication(self, output_path: str):
         communication_data = CANNFileParser(self._profiler_path).get_analyze_communication_data(
@@ -85,7 +104,7 @@ class CommunicationParser(BaseViewParser):
         matrix_data_by_step = self.split_matrix_by_step(matrix_data)
         output_matrix_data = {}
         for step, comm_matrix_data in matrix_data_by_step.items():
-            output_matrix_data[step] = self.get_matrix_ops_dict(matrix_data_by_step[step])
+            output_matrix_data[step] = self.get_matrix_ops_dict(comm_matrix_data)
         FileManager.create_json_file(output_path, output_matrix_data, self.COMMUNICATION_MATRIX)
 
     def split_comm_op_by_step(self, communication_data: dict):
@@ -93,6 +112,7 @@ class CommunicationParser(BaseViewParser):
             self.step_list[0]["comm_ops"] = communication_data
         for communication_op, communication_op_info in communication_data.items():
             start_time = communication_op_info.get(self.COMMUNICATION_TIME_INFO, {}).get(self.START_TIMESTAMP)
+            start_time = convert_us2ns(start_time)
             for step_info in self.step_list:
                 if step_info.get("start_ts", -1) <= start_time <= step_info.get("end_ts", -1):
                     step_info.get("comm_ops", {})[communication_op] = communication_op_info
@@ -101,7 +121,8 @@ class CommunicationParser(BaseViewParser):
     def split_communication_p2p_ops(self, op_data: dict):
         comm_op_dict = {self.P2P: {}, self.COLLECTIVE: {}}
         for communication_op, communication_info in op_data.items():
-            if communication_op.startswith(self.HCOM_SEND) or communication_op.startswith(self.HCOM_RECEIVE):
+            if communication_op.startswith(self.HCOM_SEND) or communication_op.startswith(self.HCOM_RECEIVE) \
+                    or communication_op.startswith(self.HCOM_SEND):
                 comm_op_dict[self.P2P][communication_op] = communication_info
             elif communication_op.startswith(self.TOTAL):
                 continue
@@ -111,10 +132,10 @@ class CommunicationParser(BaseViewParser):
 
     def compute_total_link_info(self, op_matrix_data: dict):
         total_op_info = defaultdict(lambda: {
-                self.TRANSPORT_TYPE: '',
-                self.TRANSIT_TIME_MS: 0,
-                self.TRANSIT_SIZE_MB: 0
-            })
+            self.TRANSPORT_TYPE: '',
+            self.TRANSIT_TIME_MS: 0,
+            self.TRANSIT_SIZE_MB: 0
+        })
         for op_name, link_dict in op_matrix_data.items():
             for link, link_info in link_dict.items():
                 total_op_info[link][self.TRANSIT_TIME_MS] += link_info.get(self.TRANSIT_TIME_MS, 0)
@@ -149,8 +170,56 @@ class CommunicationParser(BaseViewParser):
 
     def get_matrix_ops_dict(self, op_data: dict) -> dict:
         comm_op_dict = self.split_communication_p2p_ops(op_data)
-        self.compute_total_link_info(comm_op_dict[self.P2P])
-        self.compute_total_link_info(comm_op_dict[self.COLLECTIVE])
+        comm_op_dict[self.P2P] = self.integrate_matrix_data(self.get_comm_type(comm_op_dict[self.P2P]))
+        comm_op_dict[self.COLLECTIVE] = self.integrate_matrix_data(self.get_comm_type(comm_op_dict[self.COLLECTIVE]))
+        return comm_op_dict
+
+    def get_comm_type(self, op_data: dict) -> dict:
+        new_comm_op_dict = defaultdict(list)
+        for communication_op, communication_info in op_data.items():
+            match_obj = re.compile(self.HCCL_PATTERN).search((communication_op.lower()))
+            if match_obj:
+                comm_op_type = match_obj.group()
+            else:
+                comm_op_type = communication_op.split("__")[0]
+                print_warn_msg("Unknown communication op type：{comm_op_type}")
+            for link, data in communication_info.items():
+                new_comm_op_name = (comm_op_type, communication_op.split("@")[-1], link)
+                data['op_name'] = communication_op.split("@")[0]
+                new_comm_op_dict[new_comm_op_name].append(data)
+        return new_comm_op_dict
+
+    def integrate_matrix_data(self, new_comm_op_dict: dict):
+        """integrate the matrix data"""
+        comm_op_dict = defaultdict(dict)
+        for new_comm_op_name, data in new_comm_op_dict.items():
+            data = sorted(data, key=lambda x: x[self.BANDWIDTH_GB_S], reverse=True)
+            t_type = data[0].get(self.TRANSPORT_TYPE, '')
+            t_size = sum([x.get(self.TRANSIT_SIZE_MB, 0) for x in data])
+            t_time = sum([x.get(self.TRANSIT_TIME_MS, 0) for x in data])
+            bandwidth = self.compute_ratio(t_size, t_time)
+
+            link = new_comm_op_name[2]
+            new_comm_op_name_top1 = f'{new_comm_op_name[0]}-top1@{new_comm_op_name[1]}'
+            new_comm_op_name_middle = f'{new_comm_op_name[0]}-middle@{new_comm_op_name[1]}'
+            new_comm_op_name_bottom1 = f'{new_comm_op_name[0]}-bottom1@{new_comm_op_name[1]}'
+            new_comm_op_name_bottom2 = f'{new_comm_op_name[0]}-bottom2@{new_comm_op_name[1]}'
+            new_comm_op_name_bottom3 = f'{new_comm_op_name[0]}-bottom3@{new_comm_op_name[1]}'
+            new_comm_op_name_total = f'{new_comm_op_name[0]}-total@{new_comm_op_name[1]}'
+            comm_op_dict[new_comm_op_name_top1].update({link: data[0]})
+            comm_op_dict[new_comm_op_name_middle].update({link: data[len(data) // 2]})
+            comm_op_dict[new_comm_op_name_bottom1].update({link: data[-1]})
+            comm_op_dict[new_comm_op_name_total].update({link: {
+                self.TRANSPORT_TYPE: t_type,
+                self.TRANSIT_SIZE_MB: t_size,
+                self.TRANSIT_TIME_MS: t_time,
+                self.BANDWIDTH_GB_S: bandwidth
+            }})
+            if len(data) == 2:
+                comm_op_dict[new_comm_op_name_bottom2].update({link: data[-2]})
+                continue
+            comm_op_dict[new_comm_op_name_bottom3].update({link: data[-3]})
+
         return comm_op_dict
 
     def is_step_list_empty(self):
@@ -200,7 +269,7 @@ class CommunicationParser(BaseViewParser):
                     self.combine_size_distribution(value, total_bandwidth_info_dict[transport_type][bandwidth_msg])
 
     def compute_time_ratio(self, total_time_info_dict: dict):
-        total_time_info_dict[self.WAIT_TIME_RATIO] =\
+        total_time_info_dict[self.WAIT_TIME_RATIO] = \
             self.compute_ratio(total_time_info_dict.get(self.WAIT_TIME_MS, 0),
                                total_time_info_dict.get(self.WAIT_TIME_MS, 0) +
                                total_time_info_dict.get(self.TRANSIT_TIME_MS, 0))
@@ -212,3 +281,11 @@ class CommunicationParser(BaseViewParser):
     def compute_bandwidth_ratio(self, total_bandwidth_info_dict: dict):
         for transport_type, bandwidth_dict in total_bandwidth_info_dict.items():
             self.compute_ratio(bandwidth_dict.get(self.TRANSIT_SIZE_MB, 0), bandwidth_dict.get(self.TRANSIT_TIME_MS, 0))
+
+    def _init_step_list(self, deps_data: dict):
+        torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
+        if torch_op_node:
+            self.step_list = FwkCANNRelationParser(self._profiler_path).get_step_range(torch_op_node[0], deps_data.get(
+                Constant.RELATION_PARSER, {}))
+        if not self.step_list:
+            self.step_list = [{"step_id": None, "start_ts": 0, "end_ts": float('inf'), "comm_ops": {}}]

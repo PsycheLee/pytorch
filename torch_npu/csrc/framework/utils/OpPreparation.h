@@ -16,6 +16,7 @@
 #ifndef __PULGIN_NATIVE_NPU_UTILS_OP_PREPARATION__
 #define __PULGIN_NATIVE_NPU_UTILS_OP_PREPARATION__
 
+#include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/framework/utils/NPUDefinition.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
 
@@ -23,7 +24,7 @@ namespace at_npu {
 namespace native {
 
 class OpPreparation {
- public:
+public:
   static UnifiedResult binary_op_check(at::Tensor &out, const at::Tensor &a, const at::Tensor &b,
                                        bool check_mem_overlap);
   static UnifiedResult binary_op_check(at::Tensor &out, const at::Tensor &a, const c10::Scalar b,
@@ -58,16 +59,16 @@ class OpPreparation {
   static at::Tensor &CastBackToOriFormat(at::Tensor &tensor);
   static int8_t get_cube_math_type(bool allowHf32);
   // DEPRECATED: ApplyTensor will be deprecated, please use apply_tensor instead.
-  static at::Tensor ApplyTensor(const at::Tensor &src);
-  static at::Tensor ApplyTensor(const at::Tensor &src, c10::IntArrayRef sizes);
-  static at::Tensor ApplyTensor(const at::Tensor &src, const c10::TensorOptions &options);
+  TORCH_NPU_API static at::Tensor ApplyTensor(const at::Tensor &src);
+  TORCH_NPU_API static at::Tensor ApplyTensor(const at::Tensor &src, c10::IntArrayRef sizes);
+  TORCH_NPU_API static at::Tensor ApplyTensor(const at::Tensor &src, const c10::TensorOptions &options);
+  TORCH_NPU_API static at::Tensor ApplyTensor(c10::IntArrayRef sizes, const c10::TensorOptions &options, const at::Tensor &src);
   // DEPRECATED: ApplyTensorWithFormat will be deprecated, please use apply_tensor_with_format instead.
-  static at::Tensor ApplyTensor(c10::IntArrayRef sizes, const c10::TensorOptions &options, const at::Tensor &src);
-  static at::Tensor ApplyTensorWithFormat(const at::Tensor &src, int64_t format, bool keep_format = false);
-  static at::Tensor ApplyTensorWithFormat(const at::Tensor &src, c10::IntArrayRef sizes, int64_t format,
-                                          bool keep_format = false);
-  static at::Tensor ApplyTensorWithFormat(c10::IntArrayRef sizes, const c10::TensorOptions &options, int64_t format,
-                                          bool keep_format = false);
+  TORCH_NPU_API static at::Tensor ApplyTensorWithFormat(const at::Tensor &src, int64_t format, bool keep_format = false);
+  TORCH_NPU_API static at::Tensor ApplyTensorWithFormat(const at::Tensor &src, c10::IntArrayRef sizes, int64_t format,
+                                                        bool keep_format = false);
+  TORCH_NPU_API static at::Tensor ApplyTensorWithFormat(c10::IntArrayRef sizes, const c10::TensorOptions &options, int64_t format,
+                                                        bool keep_format = false);
 
   // DEPRECATED: ApplyTensorWithSizes will be deprecated, please use apply_tensor_with_sizes instead.
   static at::Tensor ApplyTensorWithSizes(c10::IntArrayRef sizes, const c10::TensorOptions &options);

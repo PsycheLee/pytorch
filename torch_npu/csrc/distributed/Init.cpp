@@ -57,8 +57,7 @@ public:
       default;
   IntrusivePtrNoGilDestructor(c10::intrusive_ptr<T> impl)
       : impl_(std::move(impl)) {}
-  // This ctor is very important; see
-  // https://github.com/pybind/pybind11/issues/2957
+  // This ctor is very important;
   explicit IntrusivePtrNoGilDestructor(T* impl)
       : impl_(c10::intrusive_ptr<T>::unsafe_steal_from_new(impl)) {}
   ~IntrusivePtrNoGilDestructor() {
@@ -132,7 +131,7 @@ public:
     auto output_tensors = torch::utils::unflatten_dense_tensors(
         flat_tensor_.front(), cast_tensors_);
     TORCH_INTERNAL_ASSERT(output_tensors.size() == bucket_tensors_.size());
-    for(const auto i : c10::irange(output_tensors.size())) {
+    for (const auto i : c10::irange(output_tensors.size())) {
       bucket_tensors_[i].copy_(output_tensors[i], true);
     }
   }
@@ -295,7 +294,6 @@ PyObject* c10d_init(PyObject* _unused, PyObject* noargs) {
            py::arg("reducer"),
            py::arg("comm_hook_type"));
 
-
   shared_ptr_class_<c10d_npu::Reducer>(module, "Reducer")
       .def(py::init<
                std::vector<at::Tensor>,
@@ -333,7 +331,7 @@ PyObject* c10d_init(PyObject* _unused, PyObject* noargs) {
       .def("get_backward_stats", &c10d_npu::Reducer::get_backward_stats)
       .def("_install_post_backward_futures", [](::c10d_npu::Reducer& reducer, const std::vector<std::shared_ptr<torch::jit::PythonFutureWrapper>>& futs) {
               c10::List<c10::intrusive_ptr<c10::ivalue::Future>> futures(c10::FutureType::create(c10::TensorType::get()));
-              for (const auto & fut : futs) {
+              for (const auto& fut : futs) {
               futures.push_back(fut->fut);
               }
               reducer.install_futures(std::move(futures));
@@ -383,7 +381,6 @@ PyObject* c10d_init(PyObject* _unused, PyObject* noargs) {
              reducer.set_logger(logger_weakref);
            });
 
-
   py::module_ dist = py::module_::import("torch.distributed");
   auto processGroupHCCL = intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupHCCL>(
       module, "ProcessGroupHCCL", dist.attr("ProcessGroup"))
@@ -408,7 +405,9 @@ PyObject* c10d_init(PyObject* _unused, PyObject* noargs) {
            py::arg("size"),
            py::arg("timeout") = kProcessGroupDefaultTimeout,
            py::call_guard<py::gil_scoped_release>())
-          .def_property_readonly("options", &::c10d_npu::ProcessGroupHCCL::getOptions)
+      .def("get_hccl_comm", &::c10d_npu::ProcessGroupHCCL::getHcclComm)
+      .def("get_hccl_comm_name", &::c10d_npu::ProcessGroupHCCL::getHcclCommName)
+      .def_property_readonly("options", &::c10d_npu::ProcessGroupHCCL::getOptions)
       .def("allgather_togather",
            [](const c10::intrusive_ptr<::c10d_npu::ProcessGroupHCCL>& self,
               std::vector<at::Tensor>& output_tensors,
@@ -425,6 +424,15 @@ PyObject* c10d_init(PyObject* _unused, PyObject* noargs) {
                int64_t fusion_id,
                const c10d::AllreduceOptions& opts) -> c10::intrusive_ptr<c10d::ProcessGroup::Work> {
                  return pg.allreduce_out(inputs, outputs, fusion_id, opts);
+           },
+           py::call_guard<py::gil_scoped_release>())
+      .def("batch_isend_irecv",
+           [](
+               ::c10d_npu::ProcessGroupHCCL &pg,
+               std::vector<std::string> &op_type,
+               std::vector<at::Tensor> &tensors,
+               std::vector<uint32_t> remote_rank_list) -> c10::intrusive_ptr<c10d::ProcessGroup::Work> {
+               return pg.batch_isend_irecv(op_type, tensors, remote_rank_list);
            },
            py::call_guard<py::gil_scoped_release>());
 

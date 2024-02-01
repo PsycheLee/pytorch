@@ -81,7 +81,7 @@ public:
             HcclCommInitRootInfo(numRanks, &rootInfo, rank, &(comm->hcclComm_)));
         c10_npu::NpuSysCtrl::GetInstance().RegisterReleaseFn([=]() ->void {
             comm->destropyHcclComm();
-        }, c10_npu::ReleasePriority::PriorityMiddle);
+            }, c10_npu::ReleasePriority::PriorityMiddle);
 
         comm->hcclId_ = rootInfo;
         return comm;
@@ -127,7 +127,12 @@ public:
           return hcclAsyncErr_;
         }
         if (hcclComm_ != nullptr) {
-            C10D_HCCL_CHECK(hcclGetCommAsyncError(hcclComm_, &hcclAsyncErr_));
+            auto ret = hcclGetCommAsyncError(hcclComm_, &hcclAsyncErr_);
+            if (ret != HCCL_SUCCESS) {
+                TORCH_NPU_WARN("hcclGetCommAsyncError interface query error");
+                ASCEND_LOGD("hcclGetCommAsyncError interface query error");
+                return HCCL_SUCCESS;
+            }
         }
         return hcclAsyncErr_;
 #else
@@ -139,7 +144,7 @@ public:
 protected:
     HcclComm hcclComm_;
     mutable std::mutex mutex_;
-    HcclRootInfo hcclId_;
+    HcclRootInfo hcclId_ = {""};
     c10::optional<std::string> commFailureReason_;
     HcclResult hcclAsyncErr_;
 };

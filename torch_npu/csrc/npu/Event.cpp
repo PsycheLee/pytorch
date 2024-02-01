@@ -26,29 +26,35 @@
 
 PyObject *THNPEventClass = nullptr;
 
-static PyObject * THNPEvent_pynew(PyTypeObject *type, PyObject *args, PyObject *kwargs) {
-  HANDLE_TH_ERRORS
-  unsigned char enable_timing = 0;
-  unsigned char blocking = 0;
-  unsigned char interprocess = 0;
+static PyObject* THNPEvent_pynew(PyTypeObject *type, PyObject *args, PyObject *kwargs) {
+    HANDLE_TH_ERRORS
+    unsigned char enable_timing = 0;
+    unsigned char blocking = 0;
+    unsigned char interprocess = 0;
 
-  static char *kwlist[] = {"enable_timing", "blocking", "interprocess", nullptr};
-  if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|bbb", kwlist,
-      &enable_timing, &blocking, &interprocess)) {
-    return nullptr;
-  }
+    static char *kwlist[] = {"enable_timing", "blocking", "interprocess", nullptr};
+    if (!PyArg_ParseTupleAndKeywords(args, kwargs, "|bbb", kwlist,
+        &enable_timing, &blocking, &interprocess)) {
+        return nullptr;
+    }
 
-  THPObjectPtr ptr(type->tp_alloc(type, 0));
-  if (!ptr) {
-    return nullptr;
-  }
+    THPObjectPtr ptr(type->tp_alloc(type, 0));
+    if (!ptr) {
+        return nullptr;
+    }
 
-  THNPEvent* self = (THNPEvent *)ptr.get();
+    THNPEvent* self = (THNPEvent *)ptr.get();
 
-  new (&self->npu_event) c10_npu::NPUEvent();
+    unsigned int flags = 0;
+    if (c10_npu::acl::IsExistCreateEventExWithFlag()) {
+        flags = enable_timing ? (ACL_EVENT_TIME_LINE | ACL_EVENT_SYNC) : ACL_EVENT_SYNC;
+    } else {
+        flags = enable_timing ? ACL_EVENT_TIME_LINE : ACL_EVENT_DEFAULT;
+    }
+    new (&self->npu_event) c10_npu::NPUEvent(flags);
 
-  return (PyObject *)ptr.release();
-  END_HANDLE_TH_ERRORS
+    return (PyObject *)ptr.release();
+    END_HANDLE_TH_ERRORS
 }
 
 static void THNPEvent_dealloc(THNPEvent *self) {
@@ -56,13 +62,13 @@ static void THNPEvent_dealloc(THNPEvent *self) {
   Py_TYPE(self)->tp_free((PyObject*)self);
 }
 
-static PyObject * THNPEvent_get_npu_event(THNPEvent *self, void *unused) {
+static PyObject* THNPEvent_get_npu_event(THNPEvent *self, void *unused) {
   HANDLE_TH_ERRORS
   return PyLong_FromVoidPtr(self->npu_event.event());
   END_HANDLE_TH_ERRORS
 }
 
-static PyObject * THNPEvent_get_device(THNPEvent *self, void *unused) {
+static PyObject* THNPEvent_get_device(THNPEvent *self, void *unused) {
   HANDLE_TH_ERRORS
   at::optional<at::Device> device = self->npu_event.device();
   if (!device) {
@@ -72,58 +78,61 @@ static PyObject * THNPEvent_get_device(THNPEvent *self, void *unused) {
   END_HANDLE_TH_ERRORS
 }
 
-static PyObject * THNPEvent_record(THNPEvent *self, THNPStream *stream) {
+static PyObject* THNPEvent_record(THNPEvent *self, THNPStream *stream) {
   HANDLE_TH_ERRORS
   self->npu_event.record(stream->npu_stream);
+  ASCEND_LOGI("Event: record api is successfully executed, event=%p", self->npu_event.event());
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
 
-static PyObject * THNPEvent_wait(THNPEvent *self, THNPStream *stream) {
+static PyObject* THNPEvent_wait(THNPEvent *self, THNPStream *stream) {
   HANDLE_TH_ERRORS
   {
     pybind11::gil_scoped_release no_gil;
     self->npu_event.block(stream->npu_stream);
+    ASCEND_LOGI("Event: wait api is successfully executed, event=%p", self->npu_event.event());
   }
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
 
-static PyObject * THNPEvent_query(THNPEvent *self, PyObject *noargs) {
+static PyObject* THNPEvent_query(THNPEvent *self, PyObject *noargs) {
   HANDLE_TH_ERRORS
   return PyBool_FromLong(self->npu_event.query());
   END_HANDLE_TH_ERRORS
 }
 
-static PyObject * THNPEvent_elapsed_time(THNPEvent *self, THNPEvent *other) {
+static PyObject* THNPEvent_elapsed_time(THNPEvent *self, THNPEvent *other) {
   HANDLE_TH_ERRORS
   return PyFloat_FromDouble(self->npu_event.elapsed_time(other->npu_event));
   END_HANDLE_TH_ERRORS
 }
 
-static PyObject * THNPEvent_synchronize(THNPEvent *self, PyObject *noargs) {
+static PyObject* THNPEvent_synchronize(THNPEvent *self, PyObject *noargs) {
   HANDLE_TH_ERRORS
   {
     pybind11::gil_scoped_release no_gil;
     self->npu_event.synchronize();
+    ASCEND_LOGI("Event: synchronize api is successfully executed, event=%p", self->npu_event.event());
   }
   Py_RETURN_NONE;
   END_HANDLE_TH_ERRORS
 }
 
 static struct PyGetSetDef THNPEvent_properties[] = {
-  {"device", (getter)THNPEvent_get_device, nullptr, nullptr, nullptr},
-  {"npu_event", (getter)THNPEvent_get_npu_event, nullptr, nullptr, nullptr},
-  {nullptr}
+    {"device", (getter)THNPEvent_get_device, nullptr, nullptr, nullptr},
+    {"npu_event", (getter)THNPEvent_get_npu_event, nullptr, nullptr, nullptr},
+    {nullptr}
 };
 
 static PyMethodDef THNPEvent_methods[] = {
-  {(char*)"record", (PyCFunction)THNPEvent_record, METH_O, nullptr},
-  {(char*)"wait", (PyCFunction)THNPEvent_wait, METH_O, nullptr},
-  {(char*)"query", (PyCFunction)THNPEvent_query, METH_NOARGS, nullptr},
-  {(char*)"elapsed_time", (PyCFunction)THNPEvent_elapsed_time, METH_O, nullptr},
-  {(char*)"synchronize", (PyCFunction)THNPEvent_synchronize, METH_NOARGS, nullptr},
-  {nullptr}
+    {(char*)"record", (PyCFunction)THNPEvent_record, METH_O, nullptr},
+    {(char*)"wait", (PyCFunction)THNPEvent_wait, METH_O, nullptr},
+    {(char*)"query", (PyCFunction)THNPEvent_query, METH_NOARGS, nullptr},
+    {(char*)"elapsed_time", (PyCFunction)THNPEvent_elapsed_time, METH_O, nullptr},
+    {(char*)"synchronize", (PyCFunction)THNPEvent_synchronize, METH_NOARGS, nullptr},
+    {nullptr}
 };
 
 PyTypeObject THNPEventType = {

@@ -29,13 +29,15 @@ public:
   void Stop();
   void Finalize();
   void Upload(std::unique_ptr<torch_npu::toolkit::profiler::BaseReportData> data);
-  bool NpuProfEnable() {
-    return npu_trace_.load();
+
+  std::atomic<bool>& ReportEnable() {
+    return report_enable_;
   }
 
-  bool ReportEnable() {
-    return report_enable_.load();
-  }
+    std::atomic<bool>& ReportMemEnable()
+    {
+        return profile_memory_;
+    }
 
 private:
   ProfilerMgr();
@@ -51,6 +53,7 @@ private:
   std::atomic<bool> report_enable_;
   std::atomic<bool> npu_trace_;
   std::atomic<bool> record_op_args_;
+  std::atomic<bool> profile_memory_;
   std::string path_;
   aclprofConfig *profConfig_;
   torch_npu::toolkit::profiler::DataDumper dataReceiver_;

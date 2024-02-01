@@ -21,6 +21,7 @@ namespace acl {
 REGISTER_LIBRARY(libascendcl)
 LOAD_FUNCTION(aclGetRecentErrMsg)
 LOAD_FUNCTION(aclrtCreateEventWithFlag)
+LOAD_FUNCTION(aclrtCreateEventExWithFlag)
 LOAD_FUNCTION(aclrtQueryEventWaitStatus)
 LOAD_FUNCTION(aclrtQueryEventStatus)
 LOAD_FUNCTION(aclprofCreateStepInfo)
@@ -49,12 +50,18 @@ LOAD_FUNCTION(aclrtDeviceCanAccessPeer)
 LOAD_FUNCTION(aclrtSynchronizeStream)
 LOAD_FUNCTION(aclrtStreamQuery)
 LOAD_FUNCTION(aclrtQueryDeviceStatus)
+LOAD_FUNCTION(aclrtReserveMemAddress)
+LOAD_FUNCTION(aclrtReleaseMemAddress)
+LOAD_FUNCTION(aclrtMallocPhysical)
+LOAD_FUNCTION(aclrtFreePhysical)
+LOAD_FUNCTION(aclrtMapMem)
+LOAD_FUNCTION(aclrtUnmapMem)
 
 
-aclprofStepInfoPtr init_stepinfo(){
+aclprofStepInfoPtr init_stepinfo() {
   typedef aclprofStepInfoPtr(*npdInitFunc)();
   static npdInitFunc func = nullptr;
-  if(func == nullptr){
+  if (func == nullptr) {
       func = (npdInitFunc)GET_FUNC(aclprofCreateStepInfo);
   }
   TORCH_CHECK(func, "Failed to find function ", "aclprofCreateStepInfo");
@@ -62,10 +69,10 @@ aclprofStepInfoPtr init_stepinfo(){
   return ret;
 }
 
-NpdStatus destroy_stepinfo(aclprofStepInfoPtr stepInfo){
+NpdStatus destroy_stepinfo(aclprofStepInfoPtr stepInfo) {
   typedef NpdStatus(*npdDestroyFunc)(aclprofStepInfoPtr);
   static npdDestroyFunc func = nullptr;
-  if(func == nullptr){
+  if (func == nullptr) {
       func = (npdDestroyFunc)GET_FUNC(aclprofDestroyStepInfo);
   }
   TORCH_CHECK(func, "Failed to find function ", "aclprofDestroyStepInfo");
@@ -73,10 +80,10 @@ NpdStatus destroy_stepinfo(aclprofStepInfoPtr stepInfo){
   return ret;
 }
 
-NpdStatus start_deliver_op(aclprofStepInfoPtr stepInfo, aclprofStepTag stepTag, aclrtStream stream){
+NpdStatus start_deliver_op(aclprofStepInfoPtr stepInfo, aclprofStepTag stepTag, aclrtStream stream) {
   typedef NpdStatus(*npdStartProfiling)(aclprofStepInfoPtr, aclprofStepTag, aclrtStream);
   static npdStartProfiling func = nullptr;
-  if(func == nullptr){
+  if (func == nullptr) {
       func = (npdStartProfiling)GET_FUNC(aclprofGetStepTimestamp);
   }
   TORCH_CHECK(func, "Failed to find function ", "aclprofGetStepTimestamp");
@@ -84,10 +91,10 @@ NpdStatus start_deliver_op(aclprofStepInfoPtr stepInfo, aclprofStepTag stepTag, 
   return ret;
 }
 
-NpdStatus stop_deliver_op(aclprofStepInfoPtr stepInfo, aclprofStepTag stepTag, aclrtStream stream){
+NpdStatus stop_deliver_op(aclprofStepInfoPtr stepInfo, aclprofStepTag stepTag, aclrtStream stream) {
   typedef NpdStatus(*npdStopProfiling)(aclprofStepInfoPtr, aclprofStepTag, aclrtStream);
   static npdStopProfiling func = nullptr;
-  if(func == nullptr){
+  if (func == nullptr) {
       func = (npdStopProfiling)GET_FUNC(aclprofGetStepTimestamp);
   }
   TORCH_CHECK(func, "Failed to find function ", "aclprofGetStepTimestamp");
@@ -123,8 +130,7 @@ aclError AclrtCreateStreamWithConfig(aclrtStream *stream, uint32_t priority, uin
     ret = aclrtCreateStream(stream);
   }
   if (ret == ACL_SUCCESS && stream != nullptr) {
-    if (!c10_npu::option::OptionsManager::CheckInfNanModeEnable() &&
-        (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1)) {
+    if (!c10_npu::IsSupportInfNan()) {
       TORCH_CHECK(AclrtSetStreamOverflowSwitch(*stream, 1) == ACL_SUCCESS, "SET StreamOverflowSwitch Failed.");
     }
     return AclrtSetStreamFailureMode(*stream, ACL_STOP_ON_FAILURE);
@@ -155,14 +161,29 @@ aclError AclrtSetOpWaitTimeout(uint32_t timeout) {
   return func(timeout);
 }
 
-aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag) {
-  typedef aclError(*AclrtCreateEventWithFlagFunc)(aclrtEvent*, uint32_t);
-  static AclrtCreateEventWithFlagFunc func = nullptr;
-  if (func == nullptr) {
-    func = (AclrtCreateEventWithFlagFunc)GET_FUNC(aclrtCreateEventWithFlag);
-  }
-  TORCH_CHECK(func, "Failed to find function ", "aclrtCreateEventWithFlag");
-  return func(event, flag);
+bool IsExistCreateEventExWithFlag()
+{
+    typedef aclError(*AclrtCreateEventWithFlagFunc)(aclrtEvent*, uint32_t);
+    static AclrtCreateEventWithFlagFunc func = (AclrtCreateEventWithFlagFunc)GET_FUNC(aclrtCreateEventExWithFlag);
+    return func != nullptr;
+}
+
+aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag)
+{
+    typedef aclError(*AclrtCreateEventWithFlagFunc)(aclrtEvent*, uint32_t);
+    // Recommend aclrtCreateEventExWithFlag.
+    // Differences from aclrtCreateEventWithFlag:
+    //   1. Event can be reused naturally, aclrtResetEvent is not supported.
+    //   2. There is no limit on the number of events.
+    //   3. Only support query event record status, aclrtQueryEvent and aclrtQueryEventWaitStatus are not supported.
+    //   4. aclrtDestroyEvent change to asynchronous destroy event.
+    static AclrtCreateEventWithFlagFunc func = (AclrtCreateEventWithFlagFunc)GET_FUNC(aclrtCreateEventExWithFlag);
+    if (func == nullptr) {
+        TORCH_NPU_WARN_ONCE(func, "Failed to find function ", "aclrtCreateEventExWithFlag");
+        func = (AclrtCreateEventWithFlagFunc)GET_FUNC(aclrtCreateEventWithFlag);
+    }
+    TORCH_CHECK(func, "Failed to find function ", "aclrtCreateEventWithFlag");
+    return func(event, flag);
 }
 
 aclError AclrtSetOpExecuteTimeOut(uint32_t timeout) {
@@ -289,7 +310,7 @@ const char *AclrtGetSocName() {
 }
 
 const char *AclGetSocName() {
-  typedef const char * (*AclGetSoc) ();
+  typedef const char *(*AclGetSoc) ();
   static AclGetSoc func = nullptr;
   if (func == nullptr) {
     func = (AclGetSoc)GET_FUNC(aclrtGetSocName);
@@ -332,7 +353,7 @@ aclError AclrtGetStreamOverflowSwitch(aclrtStream stream, uint32_t *flag) {
 
 aclError AclrtSynchronizeStreamWithTimeout(aclrtStream stream) {
   if (C10_UNLIKELY(
-          c10_npu::warning_state().get_sync_debug_mode() != SyncDebugMode::L_DISABLED)) {
+      c10_npu::warning_state().get_sync_debug_mode() != SyncDebugMode::L_DISABLED)) {
     c10_npu::warn_or_error_on_sync();
   }
   typedef aclError (*AclrtSynchronizeStreamWithTimeout)(aclrtStream, int32_t);
@@ -399,7 +420,7 @@ aclError AclrtQueryDeviceStatus(int32_t deviceId, aclrtDeviceStatus *deviceStatu
       func = (AclrtQueryDeviceStatus)GET_FUNC(aclrtQueryDeviceStatus);
     }
     TORCH_CHECK(func, "Failed to find function aclrtQueryDeviceStatus, Please upgrade CANN version.");
-    return func(deviceId, deviceStatus);  
+    return func(deviceId, deviceStatus);
 }
 
 bool can_device_access_peer(c10::DeviceIndex device_id, c10::DeviceIndex peer_device_id) {
@@ -419,6 +440,67 @@ bool can_device_access_peer(c10::DeviceIndex device_id, c10::DeviceIndex peer_de
   TORCH_CHECK(func, "Failed to find function ", "aclrtDeviceCanAccessPeer");
   NPU_CHECK_ERROR(func(&can_access_peer, device_id, peer_device_id));
   return can_access_peer != 0;
+}
+
+aclError AclrtReserveMemAddress(void **virPtr, size_t size, size_t alignment, void *expectPtr, uint64_t flags) {
+  typedef aclError (*AclrtReserveMemAddress)(void**, size_t, size_t, void*, uint64_t);
+  static AclrtReserveMemAddress func = nullptr;
+  if (func == nullptr) {
+    func = (AclrtReserveMemAddress)GET_FUNC(aclrtReserveMemAddress);
+  }
+  TORCH_CHECK(func, "Failed to find function ", "aclrtReserveMemAddress");
+  return func(virPtr, size, alignment, expectPtr, flags);
+}
+
+aclError AclrtReleaseMemAddress(void *virPtr) {
+  typedef aclError (*AclrtReleaseMemAddress)(void*);
+  static AclrtReleaseMemAddress func = nullptr;
+  if (func == nullptr) {
+    func = (AclrtReleaseMemAddress)GET_FUNC(aclrtReleaseMemAddress);
+  }
+  TORCH_CHECK(func, "Failed to find function ", "aclrtReleaseMemAddress");
+  return func(virPtr);
+}
+
+aclError AclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t size, const aclrtPhysicalMemProp *prop,
+    uint64_t flags) {
+  typedef aclError (*AclrtMallocPhysical)(aclrtDrvMemHandle*, size_t, const aclrtPhysicalMemProp*, uint64_t);
+  static AclrtMallocPhysical func = nullptr;
+  if (func == nullptr) {
+    func = (AclrtMallocPhysical)GET_FUNC(aclrtMallocPhysical);
+  }
+  TORCH_CHECK(func, "Failed to find function ", "aclrtMallocPhysical");
+  return func(handle, size, prop, flags);
+}
+
+aclError AclrtFreePhysical(aclrtDrvMemHandle handle) {
+  typedef aclError (*AclrtFreePhysical)(aclrtDrvMemHandle);
+  static AclrtFreePhysical func = nullptr;
+  if (func == nullptr) {
+    func = (AclrtFreePhysical)GET_FUNC(aclrtFreePhysical);
+  }
+  TORCH_CHECK(func, "Failed to find function ", "aclrtFreePhysical");
+  return func(handle);
+}
+
+aclError AclrtMapMem(void *virPtr, size_t size, size_t offset, aclrtDrvMemHandle handle, uint64_t flags) {
+  typedef aclError (*AclrtMapMem)(void*, size_t, size_t, aclrtDrvMemHandle, uint64_t);
+  static AclrtMapMem func = nullptr;
+  if (func == nullptr) {
+    func = (AclrtMapMem)GET_FUNC(aclrtMapMem);
+  }
+  TORCH_CHECK(func, "Failed to find function ", "aclrtMapMem");
+  return func(virPtr, size, offset, handle, flags);
+}
+
+aclError AclrtUnmapMem(void *virPtr) {
+  typedef aclError (*AclrtUnmapMem)(void*);
+  static AclrtUnmapMem func = nullptr;
+  if (func == nullptr) {
+    func = (AclrtUnmapMem)GET_FUNC(aclrtUnmapMem);
+  }
+  TORCH_CHECK(func, "Failed to find function ", "aclrtUnmapMem");
+  return func(virPtr);
 }
 
 } // namespace acl

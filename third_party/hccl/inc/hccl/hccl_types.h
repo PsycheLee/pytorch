@@ -93,6 +93,20 @@ typedef enum {
     HCCL_DATA_TYPE_RESERVED     /**< reserved */
 } HcclDataType;
 
+typedef enum {
+    HCCL_SEND = 0,
+    HCCL_RECV = 1,
+    HCCL_SEND_RECV_RESERVED
+} HcclSendRecvType;
+
+typedef struct HcclSendRecvItemDef {
+    HcclSendRecvType sendRecvType;
+    void *buf;
+    uint64_t count;
+    HcclDataType dataType;
+    uint32_t remoteRank;
+} HcclSendRecvItem;
+
 const uint32_t HCCL_ROOT_INFO_BYTES =  4108; // 4108: root info length
 
 /**
@@ -102,6 +116,19 @@ typedef struct HcclRootInfoDef {
     char internal[HCCL_ROOT_INFO_BYTES];
 } HcclRootInfo;
 
+/**
+ * @brief HCCL set config type
+ */
+typedef enum {
+    HCCL_DETERMINISTIC = 0,
+    HCCL_CONFIG_RESERVED
+} HcclConfig;
+
+union  HcclConfigValue {
+    int32_t value;
+};
+
+const uint32_t MAX_GROUP_NAME = 128; // group name max length
 #ifdef __cplusplus
 }
 #endif // __cplusplus

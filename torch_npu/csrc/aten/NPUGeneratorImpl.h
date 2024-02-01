@@ -6,6 +6,8 @@
 #include <ATen/Context.h>
 #include <limits>
 
+#include "torch_npu/csrc/core/npu/NPUMacros.h"
+
 
 namespace at_npu {
 /**
@@ -114,11 +116,11 @@ struct PhiloxNpuState {
 
   uint64_t seed_;
   Payload offset_;
-  uint32_t offset_intragraph_;
+  uint32_t offset_intragraph_{0};
   bool captured_ = false;
 };
 
-struct NPUGeneratorImpl : public c10::GeneratorImpl {
+struct TORCH_NPU_API NPUGeneratorImpl : public c10::GeneratorImpl {
   // Constructors
   NPUGeneratorImpl(c10::DeviceIndex device_index = -1);
   ~NPUGeneratorImpl() = default;
@@ -145,15 +147,15 @@ private:
   NPUGeneratorImpl* clone_impl() const override;
   uint64_t seed_ = c10::default_rng_seed_val;
   uint64_t philox_offset_per_thread_ = 0;
-  int64_t* offset_extragraph_;
+  int64_t* offset_extragraph_ = nullptr;
   uint32_t offset_intragraph_ = 0;
   bool graph_expects_this_gen_ = false;
 };
 
 namespace detail {
-const at::Generator& getDefaultNPUGenerator(
+TORCH_NPU_API const at::Generator& getDefaultNPUGenerator(
     c10::DeviceIndex device_index = -1);
-at::Generator createNPUGenerator(c10::DeviceIndex device_index = -1);
+TORCH_NPU_API at::Generator createNPUGenerator(c10::DeviceIndex device_index = -1);
 
 } // namespace detail
 } // namespace at_npu

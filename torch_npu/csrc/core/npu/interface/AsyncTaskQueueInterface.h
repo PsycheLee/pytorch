@@ -23,8 +23,8 @@ enum EventAllocatorType {
 };
 
 struct EventParas {
-  explicit EventParas(aclrtEvent aclEvent, EventAllocatorType allocatorType) :
-      event(aclEvent), eventAllocatorType(allocatorType) {}
+  explicit EventParas(aclrtEvent aclEvent, EventAllocatorType allocatorType)
+      : event(aclEvent), eventAllocatorType(allocatorType) {}
   EventParas() = default;
   aclrtEvent event = nullptr;
   void Copy(EventParas& other);
@@ -38,8 +38,7 @@ enum QueueParamType {
   RECORD_EVENT = 3,
   WAIT_EVENT = 4,
   LAZY_DESTROY_EVENT = 5,
-  LAMBDA_EXECUTE = 6,
-  RESET_EVENT = 7,
+  RESET_EVENT = 6,
 };
 
 struct QueueParas {
@@ -54,19 +53,11 @@ struct QueueParas {
 
 aclError LaunchAsyncCopyTask(void* dst, size_t dstLen, void* src, size_t srcLen, aclrtMemcpyKind kind);
 
-aclError HostAllocatorLaunchRecordEventTask(aclrtEvent event,
-                                            c10_npu::NPUStream npuStream);
-
-aclError NpuAllocatorLaunchRecordEventTask(aclrtEvent event,
-                                           c10_npu::NPUStream npuStream);
-
 aclError LaunchRecordEventTask(aclrtEvent event, c10_npu::NPUStream npuStream);
 
 aclError LaunchWaitEventTask(aclrtEvent event, c10_npu::NPUStream npuStream);
 
-aclError LaunchResetEventTask(aclrtEvent event, c10_npu::NPUStream npuStream);
-
-aclError LaunchLazyDestroyEventTask(aclrtEvent event);
+aclError LaunchLazyDestroyEventTask(aclrtEvent event, c10::DeviceIndex device_index);
 
 } // namespace queue
 } // namespace c10_npu

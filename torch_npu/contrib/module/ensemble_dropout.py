@@ -40,9 +40,6 @@ class DropOutTask:
 class NpuCachedDropout(torch.nn.Dropout):
     r"""FairseqDropout using on npu device
 
-    Reference implementation link:
-    https://github.com/facebookresearch/fairseq/blob/e0884db9a7ce83670e21af39bf785b616ce5e3e3/fairseq/modules/fairseq_dropout.py#L16
-
     .. note::
         Dynamic shapes are not supported.
 
@@ -114,7 +111,9 @@ class NpuCachedDropout(torch.nn.Dropout):
 
         model.register_forward_hook(mask_gen_hook_func())
 
+
 NpuFairseqDropout = NpuCachedDropout
+
 
 class PreGenDropoutTask:
     def __init__(self, device, p):
@@ -196,15 +195,15 @@ class NpuPreGenDropout(torch.nn.Dropout):
         for p in cls.prob:
             init_task = PreGenDropoutTask(model_device, p)
 
-            init_task.mask = torch.npu_dropout_gen_mask([init_task.max_mb, 1024, 1024], p=p, dtype=torch.float32
-                                                        , device=model_device)
+            init_task.mask = torch.npu_dropout_gen_mask([init_task.max_mb, 1024, 1024], p=p, dtype=torch.float32,
+                                                        device=model_device)
             cls.task_dict[p] = init_task
 
         def mask_gen_hook_func():
             def hook_function(module, inputs, outputs):
                 for task in cls.task_dict.values():
-                    task.mask = torch.npu_dropout_gen_mask([task.max_mb, 1024, 1024], p=task.p, dtype=torch.float32
-                                                           , device=task.device)
+                    task.mask = torch.npu_dropout_gen_mask([task.max_mb, 1024, 1024], p=task.p, dtype=torch.float32,
+                                                           device=task.device)
                     task.idx = 0
 
             return hook_function

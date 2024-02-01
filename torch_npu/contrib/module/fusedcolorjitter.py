@@ -39,7 +39,6 @@ class FusedColorJitterApply(object):
     def hue_saturation_matrix(self, hue, saturation):
         """
         Single matrix transform for both hue and saturation change.
-        Matrix taken from https://beesbuzz.biz/code/16-hsv-color-transforms.
         Derived by transforming first to YIQ, then do the modification, and transform back to RGB.
         """
         const_mat = np.array([[0.299, 0.299, 0.299],
@@ -78,7 +77,7 @@ class FusedColorJitterApply(object):
             elif C == 1:
                 img = img.repeat(3, axis=-1)
             else:
-                raise ('Unknow format using.. Currnet shape is {}'.format(img.shape))
+                raise ValueError('Unknow format using.. Currnet shape is {}'.format(img.shape))
             H, W, C = img.shape
         img = np.matmul(img.reshape(-1, 3), transform_matrix) + transform_offset
         return img.reshape(H, W, C)
@@ -128,11 +127,6 @@ class FusedColorJitter(torch.nn.Module):
             hue_factor is chosen uniformly from [-hue, hue] or the given [min, max].
             Should have 0<= hue <= 0.5 or -0.5 <= min <= max <= 0.5.
 
-    .. Reference 1: Affine HSV color manipulation
-        https://beesbuzz.biz/code/16-hsv-color-transforms
-    .. Reference 2: Affine HSV color manipulation
-        https://github.com/NVIDIA/DALI/blob/release_v1.15/dali/operators/image/color/color_twist.h#L155
-
     """
 
     def __init__(self, brightness=0, contrast=0, saturation=0, hue=0):
@@ -175,11 +169,3 @@ class FusedColorJitter(torch.nn.Module):
         format_string += ', saturation={0}'.format(self.saturation)
         format_string += ', hue={0})'.format(self.hue)
         return format_string
-
-
-if __name__ == '__main__':
-    from PIL import Image
-
-    image = Image.fromarray(torch.randint(0, 256, size=(224, 224, 3)).numpy().astype(np.uint8))
-    fcj = FusedColorJitter(0.1, 0.1, 0.1, 0.1)
-    image = fcj(image)

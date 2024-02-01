@@ -26,6 +26,7 @@ from torch.distributed.algorithms.join import Join
 from torch.nn.parameter import Parameter, UninitializedParameter, UninitializedBuffer
 from torch.nn.modules.batchnorm import _NormBase, _LazyNormBase
 from torch.nn.modules.module import Module
+from torch.utils.data.dataloader import _MultiProcessingDataLoaderIter
 from torch.nn.parallel._functions import _streams
 from torch.nn.utils.rnn import PackedSequence
 from torch._C._nn import _parse_to as torch_parse_to
@@ -35,8 +36,8 @@ import torch_npu.distributed as dist
 from torch_npu.utils.syncbatchnorm import SyncBatchNorm as sync_batch_norm
 from torch_npu.utils.tensor_methods import torch_device_guard
 
-
 logger = logging.getLogger(__name__)
+
 
 def npu(self, device=None):
     r"""Moves all model parameters and buffers to the npu.
@@ -54,15 +55,10 @@ def npu(self, device=None):
     """
     device = torch.device("npu")
     if torch_npu.npu.is_available():
-        # Ref [cast weight in single op mode]
-        is_graph_mode = torch_npu.npu.is_graph_mode()
-        if is_graph_mode:
-            torch_npu.npu.disable_graph_mode()
         with torch.no_grad():
             self.cast_weight(device)
-        if is_graph_mode:
-            torch_npu.npu.enable_graph_mode()
     return self._apply(lambda t: t.npu(device))
+
 
 def to(self, *args, **kwargs):
     device, dtype, non_blocking, convert_to_format = torch._C._nn._parse_to(*args, **kwargs)
@@ -74,19 +70,10 @@ def to(self, *args, **kwargs):
         if dtype.is_complex:
             warnings.warn(
                 "Complex modules are a new feature under active development whose design may change, "
-                "and some modules might not work as expected when using complex tensors as parameters or buffers. "
-                "Please file an issue at https://github.com/pytorch/pytorch/issues/new?template=bug-report.md "
-                "if a complex module does not work as expected.")
+                "and some modules might not work as expected when using complex tensors as parameters or buffers. ")
     if torch_npu.npu.is_available():
         with torch.no_grad():
-            # Ref [cast weight in single op mode]
-            is_graph_mode = torch_npu.npu.is_graph_mode()
-            if is_graph_mode:
-                torch_npu.npu.disable_graph_mode()
-            with torch.no_grad():
-                self.cast_weight(device)
-            if is_graph_mode:
-                torch_npu.npu.enable_graph_mode()
+            self.cast_weight(device)
 
     def convert(t):
         if convert_to_format is not None and t.dim() == 4:
@@ -101,11 +88,10 @@ def cast_weight(self, device):
     def _format_cast(module, class_name):
         if issubclass(class_name, torch.nn.Linear) and not torch.npu.get_mm_bmm_format_nd():
             module.weight.data = module.weight.data.to(device)
-            module.weight.data = torch_npu.npu_format_cast(module.weight.data, 29) # ACL_FORMAT_FRACTAL_NZ
-        if "MultiheadAttention" in str(class_name) and \
-                hasattr(module,"q_proj_weight") and module.q_proj_weight is not None and \
-                hasattr(module,"k_proj_weight") and module.k_proj_weight is not None and \
-                hasattr(module,"v_proj_weight") and module.v_proj_weight is not None and \
+            module.weight.data = torch_npu.npu_format_cast(module.weight.data, 29)  # ACL_FORMAT_FRACTAL_NZ
+
+        if issubclass(class_name, torch.nn.MultiheadAttention) and \
+                module.q_proj_weight is not None and \
                 not torch.npu.get_mm_bmm_format_nd():
             module.q_proj_weight.data = module.q_proj_weight.data.to(device)
             module.q_proj_weight.data = torch_npu.npu_format_cast(module.q_proj_weight.data, 29)
@@ -134,11 +120,11 @@ def cast_weight(self, device):
             if module.groups > 1:
                 return
             if hasattr(module, "weight") and module.weight is not None and \
-                "weight" in dict(module.named_parameters()):
+                    "weight" in dict(module.named_parameters()):
                 module.weight.data = module.weight.data.to(device)
                 module.weight.data = torch_npu.npu_format_cast(module.weight.data, 4)  # ACL_FORMAT_FRACTAL_Z
         if issubclass(class_name, torch.nn.LazyConv3d):
-            return     
+            return
         if issubclass(class_name, torch.nn.Conv3d):
             module.weight.data = module.weight.data.to(device)
             module.weight.data = torch_npu.npu_format_cast(module.weight.data.half(), 33).float()  # ACL_FRACTAL_Z_3D
@@ -152,19 +138,19 @@ def cast_weight(self, device):
     _format_cast(self, current_class)
 
     if not self.children:
-        return 
+        return
 
     for sub_module in self.children():
         if isinstance(sub_module, torch.nn.Module):
             sub_module.cast_weight(device)
 
 
-def layernorm_forward(self, input: torch.Tensor) -> torch.Tensor:
-    if self.training or (not input.is_npu):
+def layernorm_forward(self, input1: torch.Tensor) -> torch.Tensor:
+    if self.training or (not input1.is_npu):
         return torch.nn.functional.layer_norm(
-            input, self.normalized_shape, self.weight, self.bias, self.eps)
+            input1, self.normalized_shape, self.weight, self.bias, self.eps)
     else:
-        return torch_npu.npu_layer_norm_eval(input, self.normalized_shape, self.weight, self.bias, self.eps)
+        return torch_npu.npu_layer_norm_eval(input1, self.normalized_shape, self.weight, self.bias, self.eps)
 
 
 def ddp_forward(self, *inputs, **kwargs):
@@ -177,9 +163,7 @@ def ddp_forward(self, *inputs, **kwargs):
         # needed
         work = Join.notify_join_context(self)
         if work:
-            self.reducer._set_forward_pass_work_handle(
-                work, self._divide_by_initial_world_size
-            )
+            self.reducer._set_forward_pass_work_handle(work, self._divide_by_initial_world_size)
 
         # Calling _rebuild_buckets before forward compuation,
         # It may allocate new buckets before deallocating old buckets
@@ -226,21 +210,21 @@ def ddp_forward(self, *inputs, **kwargs):
     return output
 
 
-def lstm_forward(self, input, hx=None):
-    orig_input = input
-    # xxx: isinstance check needs to be in conditional for TorchScript to compile
+def lstm_forward(self, input1, hx=None):
+    orig_input = input1
+    # isinstance check needs to be in conditional for TorchScript to compile
     batch_sizes = None
     if isinstance(orig_input, torch.nn.utils.rnn.PackedSequence):
-        input, batch_sizes, sorted_indices, unsorted_indices = input
+        input1, batch_sizes, sorted_indices, unsorted_indices = input1
         max_batch_size = batch_sizes[0]
         max_batch_size = int(max_batch_size)
     else:
         batch_sizes = None
-        is_batched = input.dim() == 3
+        is_batched = input1.dim() == 3
         batch_dim = 0 if self.batch_first else 1
         if not is_batched:
-            input = input.unsqueeze(batch_dim)
-        max_batch_size = input.size(0) if self.batch_first else input.size(1)
+            input1 = input1.unsqueeze(batch_dim)
+        max_batch_size = input1.size(0) if self.batch_first else input1.size(1)
         sorted_indices = None
         unsorted_indices = None
 
@@ -248,23 +232,23 @@ def lstm_forward(self, input, hx=None):
         num_directions = 2 if self.bidirectional else 1
         real_hidden_size = self.proj_size if self.proj_size > 0 else self.hidden_size
         h_zeros = torch.zeros(self.num_layers * num_directions,
-                                max_batch_size, real_hidden_size,
-                                dtype=input.dtype, device=input.device)
+                              max_batch_size, real_hidden_size,
+                              dtype=input1.dtype, device=input1.device)
         c_zeros = torch.zeros(self.num_layers * num_directions,
-                                max_batch_size, self.hidden_size,
-                                dtype=input.dtype, device=input.device)
+                              max_batch_size, self.hidden_size,
+                              dtype=input1.dtype, device=input1.device)
         hx = (h_zeros, c_zeros)
     else:
         if batch_sizes is None:
             if is_batched:
                 if (hx[0].dim() != 3 or hx[1].dim() != 3):
                     msg = ("For batched 3-D input, hx and cx should "
-                            f"also be 3-D but got ({hx[0].dim()}-D, {hx[1].dim()}-D) tensors")
+                           f"also be 3-D but got ({hx[0].dim()}-D, {hx[1].dim()}-D) tensors")
                     raise RuntimeError(msg)
             else:
                 if hx[0].dim() != 2 or hx[1].dim() != 2:
                     msg = ("For unbatched 2-D input, hx and cx should "
-                            f"also be 2-D but got ({hx[0].dim()}-D, {hx[1].dim()}-D) tensors")
+                           f"also be 2-D but got ({hx[0].dim()}-D, {hx[1].dim()}-D) tensors")
                     raise RuntimeError(msg)
                 hx = (hx[0].unsqueeze(1), hx[1].unsqueeze(1))
 
@@ -272,29 +256,27 @@ def lstm_forward(self, input, hx=None):
         # the user believes he/she is passing in.
         hx = self.permute_hidden(hx, sorted_indices)
 
-    self.check_forward_args(input, hx, batch_sizes)
+    self.check_forward_args(input1, hx, batch_sizes)
     if batch_sizes is None:
-        result = torch._VF.lstm(input, hx, self._flat_weights, self.bias, self.num_layers,
+        result = torch._VF.lstm(input1, hx, self._flat_weights, self.bias, self.num_layers,
                                 self.dropout, self.training, self.bidirectional, self.batch_first)
     else:
-        if batch_sizes.device != input.device:
-            batch_sizes_npu = batch_sizes.to(input.device)
-            result = torch._VF.lstm(input, batch_sizes_npu, hx, self._flat_weights, self.bias,
-                                    self.num_layers, self.dropout, self.training, self.bidirectional)
+        if batch_sizes.device != input1.device:
+            batch_sizes_npu = batch_sizes.to(input1.device)
+            result_tmp = torch._VF.lstm(input1, batch_sizes_npu, hx, self._flat_weights, self.bias,
+                                        self.num_layers, self.dropout, self.training, self.bidirectional)
             # when pack-lstm-pad，remain valid pads in T0 because lstm can only support fixed length in npu.
             if isinstance(orig_input, torch.nn.utils.rnn.PackedSequence):
-                result = list(result)
-                shape = [result[0].shape[0] * result[0].shape[1]]
-                if result[0].dim() > 2:
-                    shape = shape + list(result[0].shape[2:])
-                result[0] = result[0].reshape(shape)
-                result = tuple(result)
+                shape = [result_tmp[0].shape[0] * result_tmp[0].shape[1]]
+                if result_tmp[0].dim() > 2:
+                    shape = shape + list(result_tmp[0].shape[2:])
+                result = (result_tmp[0].reshape(shape),) + result_tmp[1:]
         else:
-            result = torch._VF.lstm(input, batch_sizes, hx, self._flat_weights, self.bias,
+            result = torch._VF.lstm(input1, batch_sizes, hx, self._flat_weights, self.bias,
                                     self.num_layers, self.dropout, self.training, self.bidirectional)
     output = result[0]
     hidden = result[1:]
-    # xxx: isinstance check needs to be in conditional for TorchScript to compile
+    # isinstance check needs to be in conditional for TorchScript to compile
     if isinstance(orig_input, torch.nn.utils.rnn.PackedSequence):
         output_packed = torch.nn.utils.rnn.PackedSequence(output, batch_sizes, sorted_indices, unsorted_indices)
         return output_packed, self.permute_hidden(hidden, unsorted_indices)
@@ -345,7 +327,8 @@ def syncbn_forward(self, input1: torch.Tensor) -> torch.Tensor:
         exponential_average_factor = self.momentum
 
     if self.training and self.track_running_stats:
-        assert self.num_batches_tracked is not None
+        if self.num_batches_tracked is None:
+            raise ValueError("self.num_batches_tracked is None")
         self.num_batches_tracked.add_(1)
         if self.momentum is None:  # use cumulative moving average
             exponential_average_factor = 1.0 / self.num_batches_tracked.item()
@@ -389,7 +372,8 @@ def syncbn_forward(self, input1: torch.Tensor) -> torch.Tensor:
             input1, running_mean, running_var, self.weight, self.bias,
             bn_training, exponential_average_factor, self.eps)
     else:
-        assert bn_training
+        if not bn_training:
+            raise ValueError("not bn_training")
         return sync_batch_norm.apply(
             input1, self.weight, self.bias, running_mean, running_var,
             self.eps, exponential_average_factor, process_group, world_size)
@@ -399,17 +383,16 @@ def DDPJoinHook__init__(self, ddp, divide_by_initial_world_size):
     """
     Sets config variables for internal usage.
     """
-    assert isinstance(ddp, torch.nn.parallel.DistributedDataParallel), (
-        "DDP join hook requires passing in a DistributedDataParallel "
-        "instance as the state"
-    )
+    if not isinstance(ddp, torch.nn.parallel.DistributedDataParallel):
+        raise TypeError("DDP join hook requires passing in a DistributedDataParallel "
+                        "instance as the state")
     self.ddp = ddp
     self.ddp._divide_by_initial_world_size = divide_by_initial_world_size
     super(torch.nn.parallel.distributed._DDPJoinHook, self).__init__()
 
 
 def ddp_ddp_init_helper(
-    self, parameters, expect_sparse_gradient, param_to_name_mapping):
+        self, parameters, expect_sparse_gradient, param_to_name_mapping):
     """
     Initialization helper function that does the following:
     (1) bucketing the parameters for reductions
@@ -557,8 +540,8 @@ def _normbase_init_(self, num_features: int, eps: float = 1e-5, momentum: float 
         self.running_mean: Optional[Tensor]
         self.running_var: Optional[Tensor]
         self.register_buffer('num_batches_tracked',
-                                torch.tensor(0, dtype=torch.int32,
-                                            **{k: v for k, v in factory_kwargs.items() if k != 'dtype'}))
+                             torch.tensor(0, dtype=torch.int32,
+                                          **{k: v for k, v in factory_kwargs.items() if k != 'dtype'}))
         self.num_batches_tracked: Optional[Tensor]
     else:
         self.register_buffer('running_mean', None)
@@ -612,6 +595,7 @@ def _lazynormbase__init__(self, eps=1e-5, momentum=0.1, affine=True, track_runni
         self.running_var = UninitializedBuffer(**factory_kwargs)
         self.num_batches_tracked = torch.tensor(
             0, dtype=torch.int32, **{k: v for k, v in factory_kwargs.items() if k != 'dtype'})
+
 
 def gru_forward(self, input_tensor, hx=None):
     orig_input = input_tensor
@@ -676,11 +660,11 @@ def gru_forward(self, input_tensor, hx=None):
                 start = 0
                 cur = start
                 shape = [1] + list(result[0].shape[1:])
-                pad_tensor = torch.zeros(shape, device = input_tensor.device)
+                pad_tensor = torch.zeros(shape, device=input_tensor.device)
                 cat_list = []
                 for i in batch_list:
                     if (i < batch_list[0]):
-                        slice_tensor = result[0][start : cur + i, :]
+                        slice_tensor = result[0][start: cur + i, :]
                         start = cur + i
                         cur = start
                         cat_list.append(slice_tensor)
@@ -705,9 +689,11 @@ def gru_forward(self, input_tensor, hx=None):
             hidden = hidden.squeeze(1)
         return output, self.permute_hidden(hidden, unsorted_indices)
 
+
 @torch_device_guard
 def _parse_to(*args, **kwargs):
     return torch_parse_to(*args, **kwargs)
+
 
 def apply_module_patch():
     torch.nn.Module.npu = npu

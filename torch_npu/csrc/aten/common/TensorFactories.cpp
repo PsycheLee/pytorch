@@ -30,7 +30,6 @@
 #include <ATen/NamedTensorUtils.h>
 #include <c10/util/irange.h>
 #include <c10/util/Exception.h>
-#include <torch_npu/csrc/framework/graph/util/NPUGraphContextManager.h>
 #include <ATen/record_function.h>
 
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
@@ -126,14 +125,6 @@ namespace at_npu
 
       auto tensor =
           at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
-
-      // NB
-      // Store weak intrusive ptr of storage impl in both graph mode and single op mode
-      // because we need to get all live tensor in context in mode change scene
-      // we want to manage all storage without affect their life cycle
-      // so in graph mode, we can get all live tensor storage
-      NpuGraphContextManager::GetInstance().AddOutputStorage(
-          storage_impl);
 
       // Default at::TensorImpl has size [0]
       if (size.size() != 1 || size[0] != 0)
@@ -313,12 +304,7 @@ namespace at_npu
       aclFormat format = InferFormat::GuessStorageFormat(size, (aclFormat)dst_format);
       int64_t nelements = StorageDescHelper::GetMemorySize(size, format);
       auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
-
-      // In graph mode, empty with format is used to make inner tensor,
-      // ASCEND-GE will take charge of the memory of them
-      int64_t size_bytes =
-          c10_npu::NpuRunMode::IsGraphMode() ? 0 : nelements * dtype.itemsize();
-
+      int64_t size_bytes = nelements * dtype.itemsize();
       c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
           c10::StorageImpl::use_byte_size_t(),
           size_bytes,
@@ -328,11 +314,6 @@ namespace at_npu
 
       auto tensor =
           at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
-
-      // NB Store weak intrusive ptr of storage impl in graph mode
-      // see note above
-      NpuGraphContextManager::GetInstance().AddOutputStorage(
-          storage_impl);
 
       // Default NPUTensorImpl has size [0]
       if (size.size() != 1 || size[0] != 0)
@@ -377,11 +358,7 @@ namespace at_npu
       aclFormat format = InferFormat::GuessStorageFormat(size, (aclFormat)dst_format);
       int64_t nelements = StorageDescHelper::GetMemorySize(size, format);
       auto dtype = options.dtype();
-      // In graph mode, empty with format is used to make inner tensor,
-      // ASCEND-GE will take charge of the memory of them
-      auto size_bytes =
-          c10_npu::NpuRunMode::IsGraphMode() ? 0 : nelements * dtype.itemsize();
-
+      auto size_bytes = nelements * dtype.itemsize();
       c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
           c10::StorageImpl::use_byte_size_t(),
           size_bytes,
@@ -390,11 +367,6 @@ namespace at_npu
           true);
       auto tensor =
           at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
-
-      // NB Store weak intrusive ptr of storage impl in graph mode
-      // see note above
-      NpuGraphContextManager::GetInstance().AddOutputStorage(
-          storage_impl);
 
       // Default at::TensorImpl has size [0]
       if (size.size() != 1 || size[0] != 0)
@@ -509,7 +481,6 @@ namespace at_npu
                                                    c10::optional<c10::Device> device_opt,
                                                    c10::optional<bool> pin_memory_opt)
     {
-
       c10::TensorOptions options = c10::TensorOptions().dtype(dtype_opt)
                                           .device(device_opt)
                                           .layout(layout_opt)
@@ -551,7 +522,6 @@ namespace at_npu
         c10::optional<c10::Device> device_opt,
         c10::optional<bool> pin_memory_opt)
     {
-
       c10::TensorOptions options = c10::TensorOptions().dtype(dtype_opt)
                                           .device(device_opt)
                                           .layout(layout_opt)
@@ -582,7 +552,6 @@ namespace at_npu
                                                    c10::optional<c10::Device> device_opt,
                                                    c10::optional<bool> pin_memory_opt)
     {
-
       return bartlett_window(window_length, true, dtype_opt, layout_opt, device_opt, pin_memory_opt);
     }
 
@@ -595,7 +564,6 @@ namespace at_npu
         c10::optional<c10::Device> device_opt,
         c10::optional<bool> pin_memory_opt)
     {
-
       c10::TensorOptions options = c10::TensorOptions().dtype(dtype_opt)
                                           .device(device_opt)
                                           .layout(layout_opt)
@@ -625,7 +593,6 @@ namespace at_npu
         c10::optional<c10::Device> device_opt,
         c10::optional<bool> pin_memory_opt)
     {
-
       c10::TensorOptions options = c10::TensorOptions().dtype(dtype_opt)
                                           .device(device_opt)
                                           .layout(layout_opt)
@@ -842,7 +809,8 @@ namespace at_npu
       //    sequentially, and then transpose it.
       // fill the Tensor with correct values
       int64_t i = 0;
-      int64_t r = std::max<int64_t>(0, -offset), c = 0;
+      int64_t r = std::max<int64_t>(0, -offset);
+      int64_t c = 0;
 
       while (i < tril_size) {
         result[i] = r;
@@ -885,7 +853,8 @@ namespace at_npu
       // not typing std::max with scalar_t as it could be an unsigned type
       // NOTE: no need to check if the returned value of std::max overflows
       // scalar_t, as i and triu_size act as a guard.
-      int64_t c = std::max<int64_t>(0, offset), r = 0;
+      int64_t c = std::max<int64_t>(0, offset);
+      int64_t r = 0;
       while (i < triu_size) {
         result[i] = r;
         result[triu_size + i++] = c;

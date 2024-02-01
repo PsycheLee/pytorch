@@ -61,6 +61,16 @@ extern HcclResult HcclGetRootInfo(HcclRootInfo *rootInfo);
 extern HcclResult HcclCommInitRootInfo(uint32_t nRanks, const HcclRootInfo *rootInfo, uint32_t rank, HcclComm *comm);
 
 /**
+ * @brief get hccl comm name
+ *
+ * @param commHandle [IN]    query hccl commHandle
+ * @param commName [OUT]     hccl come name
+ *
+ * @return HcclResult
+ */
+extern HcclResult HcclGetCommName(HcclComm commHandle, char* commName);
+
+/**
  * @brief AllReduce operator.
  *
  * @param sendBuf A pointer identifying the input data address of the operator.
@@ -118,6 +128,8 @@ HcclReduceOp op, HcclComm comm, aclrtStream stream);
 extern HcclResult HcclAllGather(void *sendBuf, void *recvBuf, uint64_t sendCount, HcclDataType dataType, 
 HcclComm comm, aclrtStream stream);
 
+extern HcclResult HcclBatchSendRecv(HcclSendRecvItemDef *sendRecvInfo, uint32_t itemNum, HcclComm comm, aclrtStream stream);
+
 /**
  * @brief Destroy HCCL comm
  *
@@ -156,6 +168,24 @@ extern HcclResult HcclAlltoAllV(const void *sendBuf, const void *sendCounts, con
 
 extern HcclResult HcclReduce(void *sendBuf, void *recvBuf, uint64_t count, HcclDataType sendType,
     HcclReduceOp op, uint32_t root, HcclComm comm, aclrtStream stream);
+
+extern HcclResult HcclAlltoAll(const void *sendBuf, uint64_t sendCount, HcclDataType sendType,
+    const void *recvBuf, uint64_t recvCount, HcclDataType recvType, HcclComm comm, aclrtStream stream);
+
+/**
+ * @ingroup AscendCL
+ * @brief set hccl config option value
+ *
+ * @param config [IN]      hccl set config type
+ * @param configValue [IN]   hccl set config value
+ *
+ * @retval HCCL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+extern HcclResult HcclSetConfig(HcclConfig config, HcclConfigValue configValue);
+
+extern HcclResult HcclScatter(void *sendBuf, void *recvBuf, uint64_t count, HcclDataType dataType, uint32_t root,
+    HcclComm comm, aclrtStream stream);
 
 #ifdef __cplusplus
 }

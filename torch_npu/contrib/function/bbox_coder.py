@@ -15,6 +15,7 @@
 import torch
 import torch_npu
 
+
 def box_dtype_check(box):
     if box not in [torch.float, torch.half]:
         return box.float()
@@ -30,9 +31,6 @@ def stride_dtype_check(stride):
 def npu_bbox_coder_encode_yolo(bboxes, gt_bboxes, stride):
     """Using NPU OP to Get box regression transformation deltas
     that can be used to transform the ``bboxes`` into the ``gt_bboxes``.
-
-    Reference implementation link:
-    https://github.com/open-mmlab/mmdetection/blob/master/mmdet/core/bbox/coder/yolo_bbox_coder.py#L26
 
     .. note::
         Does not support dynamic shape, because of the semantics of operators, only supports 
@@ -50,8 +48,10 @@ def npu_bbox_coder_encode_yolo(bboxes, gt_bboxes, stride):
         torch.Tensor: Box transformation deltas
     """
 
-    assert bboxes.size(0) == gt_bboxes.size(0)
-    assert bboxes.size(-1) == gt_bboxes.size(-1) == 4
+    if bboxes.size(0) != gt_bboxes.size(0):
+        raise ValueError("Expected bboxes.size(0) == gt_bboxes.size(0)")
+    if not (bboxes.size(-1) == gt_bboxes.size(-1) == 4):
+        raise ValueError("Expected bboxes.size(-1) == gt_bboxes.size(-1) == 4")
 
     bboxes = box_dtype_check(bboxes)
     gt_bboxes = box_dtype_check(gt_bboxes)
@@ -76,11 +76,6 @@ def npu_bbox_coder_encode_xyxy2xywh(bboxes,
                                     ):
     """ Applies an NPU based bboxes's format-encode operation from xyxy to xywh.
 
-    Following the practice in `R-CNN <https://arxiv.org/abs/1311.2524>`.
-
-    Reference implementation link:
-    https://github.com/open-mmlab/mmdetection/blob/master/mmdet/core/bbox/coder/delta_xywh_bbox_coder.py#L98
-
     .. note::
         Because this interface on the NPU is provided for conventional coordinate values,
         if the coordinate values have been regularized,
@@ -104,8 +99,10 @@ def npu_bbox_coder_encode_xyxy2xywh(bboxes,
     if stds is None:
         stds = [1., 1., 1., 1.]
 
-    assert bboxes.size(0) == gt_bboxes.size(0)
-    assert bboxes.size(-1) == gt_bboxes.size(-1) == 4
+    if bboxes.size(0) != gt_bboxes.size(0):
+        raise ValueError("Expected bboxes.size(0) == gt_bboxes.size(0)")
+    if not (bboxes.size(-1) == gt_bboxes.size(-1) == 4):
+        raise ValueError("Expected bboxes.size(-1) == gt_bboxes.size(-1) == 4")
 
     bboxes = box_dtype_check(bboxes)
     gt_bboxes = box_dtype_check(gt_bboxes)
@@ -129,11 +126,6 @@ def npu_bbox_coder_decode_xywh2xyxy(bboxes,
                                     wh_ratio_clip=16 / 1000,
                                     ):
     """ Applies an NPU based bboxes's format-encode operation from xywh to xyxy.
-
-    Following the practice in `R-CNN <https://arxiv.org/abs/1311.2524>`.
-
-    Reference implementation link:
-    https://github.com/open-mmlab/mmdetection/blob/master/mmdet/core/bbox/coder/delta_xywh_bbox_coder.py#L144
 
     .. note::
         Supports dynamic shape, because of the semantics of operators, only supports 2D (n,4) scenes, 
@@ -165,8 +157,10 @@ def npu_bbox_coder_decode_xywh2xyxy(bboxes,
     if max_shape is None:
         max_shape = [9999, 9999]
 
-    assert bboxes.size(0) == pred_bboxes.size(0)
-    assert bboxes.size(-1) == pred_bboxes.size(-1) == 4
+    if bboxes.size(0) != pred_bboxes.size(0):
+        raise ValueError("Expected bboxes.size(0) == pred_bboxes.size(0)")
+    if not (bboxes.size(-1) == pred_bboxes.size(-1) == 4):
+        raise ValueError("Expected bboxes.size(-1) == pred_bboxes.size(-1) == 4")
 
     bboxes = box_dtype_check(bboxes)
     pred_bboxes = box_dtype_check(pred_bboxes)
@@ -178,56 +172,3 @@ def npu_bbox_coder_decode_xywh2xyxy(bboxes,
     )
 
     return bboxes_decoded
-
-
-def _npu_bbox_coder_encode_yolo():
-    A = 1024
-    bboxes = torch.randint(0, 512, size=(A, 4))
-    gt_bboxes = torch.randint(0, 512, size=(A, 4))
-    stride = torch.randint(0, 32, size=(A,))
-
-    torch.npu.set_device(0)
-    bboxes = bboxes.npu()
-    gt_bboxes = gt_bboxes.npu()
-    stride = stride.npu()
-
-    out = npu_bbox_coder_encode_yolo(bboxes, gt_bboxes, stride)
-
-    torch.npu.synchronize()
-    print('_npu_bbox_coder_encode_yolo done. output shape is ', out.shape)
-
-
-def _npu_bbox_coder_encode_xyxy2xywh():
-    A = 1024
-    bboxes = torch.randint(0, 512, size=(A, 4))
-    gt_bboxes = torch.randint(0, 512, size=(A, 4))
-
-    torch.npu.set_device(0)
-    bboxes = bboxes.npu()
-    gt_bboxes = gt_bboxes.npu()
-
-    out = npu_bbox_coder_encode_xyxy2xywh(bboxes, gt_bboxes)
-    out = npu_bbox_coder_encode_xyxy2xywh(bboxes/512., gt_bboxes/512., is_normalized=True, normalized_scale=512.)
-    torch.npu.synchronize()
-    print('_npu_bbox_coder_encode_xyxy2xywh done. output shape is ', out.shape)
-
-
-def _npu_bbox_coder_decode_xywh2xyxy():
-    A = 1024
-    max_shape = 512
-    bboxes = torch.randint(0, max_shape, size=(A, 4))
-    pred_bboxes = torch.randn(A, 4)
-
-    torch.npu.set_device(0)
-    bboxes = bboxes.npu()
-    pred_bboxes = pred_bboxes.npu()
-
-    out = npu_bbox_coder_decode_xywh2xyxy(bboxes, pred_bboxes, max_shape=(max_shape, max_shape))
-    torch.npu.synchronize()
-    print('_npu_bbox_coder_decode_xywh2xyxy done. output shape is ', out.shape)
-
-
-if __name__ == "__main__":
-    _npu_bbox_coder_encode_yolo()
-    _npu_bbox_coder_encode_xyxy2xywh()
-    _npu_bbox_coder_decode_xywh2xyxy()

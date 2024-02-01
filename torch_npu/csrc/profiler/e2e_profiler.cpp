@@ -22,11 +22,13 @@
 #include <torch/csrc/jit/frontend/tracer.h>
 #include <torch/csrc/jit/runtime/interpreter.h>
 #include "torch_npu/csrc/core/npu/NPUStream.h"
+#include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/profiler/e2e_profiler.h"
 #include "torch_npu/csrc/profiler/profiler_legacy.h"
 #include "torch_npu/csrc/framework/interface/MsProfilerInterface.h"
 #include "torch_npu/csrc/framework/interface/AclInterface.h"
 #include "torch_npu/csrc/framework/OpParamMaker.h"
+#include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 std::atomic<bool> global_enable_profiling(false);
 
 std::atomic<bool>& get_global_enable_profiling() {
@@ -176,9 +178,15 @@ void PutMarkStamp(const std::string &opName) {
     }
     static const std::string tag_name = "torch_cann_op";
     do {
-      if (AclprofSetStampTagName(local_stamp, tag_name.c_str(), tag_name.size()) != ACL_ERROR_NONE) break;
-      if (AclprofSetStampTraceMessage(local_stamp, opName.c_str(), opName.size()) != ACL_ERROR_NONE) break;
-      if (at_npu::native::AclprofMark(local_stamp) != ACL_ERROR_NONE) break;
+        if (AclprofSetStampTagName(local_stamp, tag_name.c_str(), tag_name.size()) != ACL_ERROR_NONE) {
+            break;
+        }
+        if (AclprofSetStampTraceMessage(local_stamp, opName.c_str(), opName.size()) != ACL_ERROR_NONE) {
+            break;
+        }
+        if (at_npu::native::AclprofMark(local_stamp) != ACL_ERROR_NONE) {
+            break;
+        }
     } while (0);
     at_npu::native::AclprofDestroyStamp(local_stamp);
   } else {
@@ -188,19 +196,22 @@ void PutMarkStamp(const std::string &opName) {
     }
     // get idle node index
     static std::mutex markStampMtx;
-    markStampMtx.lock();
-    int index = g_markStamp.idleNodeInd;
-    g_markStamp.idleNodeInd = (g_markStamp.idleNodeInd + 1) & (STAMP_QUEUE_LEN - 1);
-    markStampMtx.unlock();
+    int index;
+    do {
+        std::lock_guard<std::mutex> lk(markStampMtx);
+        index = g_markStamp.idleNodeInd;
+        g_markStamp.idleNodeInd = (g_markStamp.idleNodeInd + 1) % STAMP_QUEUE_LEN;
+    } while (0);
+
     // set tid/time/opname
     static thread_local int tid = syscall(SYS_gettid);
     g_markStamp.nodes[index].threadId = tid;
     g_markStamp.nodes[index].eventType = 0;
-    g_markStamp.nodes[index].startTime = static_cast<unsigned long long>(getClockMonotonicRaw());
+    g_markStamp.nodes[index].startTime = static_cast<unsigned long long>(torch_npu::toolkit::profiler::Utils::GetClockTime());
     g_markStamp.nodes[index].endTime = g_markStamp.nodes[index].startTime;
     std::strncpy(g_markStamp.nodes[index].message, opName.c_str(), OP_NAME_LEN);
     // report data
-    if ((index & (ONCE_REPORT_NUM - 1)) == (ONCE_REPORT_NUM - 1)) {
+    if ((index % ONCE_REPORT_NUM) == (ONCE_REPORT_NUM - 1)) {
       int ret = at_npu::native::AclprofReportStamp("torch_cann_op", strlen("torch_cann_op"),
         (unsigned char *)&g_markStamp.nodes[index + 1 - ONCE_REPORT_NUM],
         sizeof(struct Stamp) * ONCE_REPORT_NUM);
@@ -274,9 +285,9 @@ void PutPipelineStamp(uint32_t category, const std::string &op_name) {
     g_pipelineStamp.idleNodeInd = (g_pipelineStamp.idleNodeInd + 1) & (STAMP_QUEUE_LEN - 1);
     static thread_local int tid = syscall(SYS_gettid);
     g_pipelineStamp.nodes[index].threadId = tid;
-    g_pipelineStamp.nodes[index].category = category;
+    g_pipelineStamp.nodes[index].category = static_cast<int>(category);
     g_pipelineStamp.nodes[index].eventType = 0;
-    g_pipelineStamp.nodes[index].startTime = static_cast<unsigned long long>(getClockMonotonicRaw());
+    g_pipelineStamp.nodes[index].startTime = static_cast<unsigned long long>(torch_npu::toolkit::profiler::Utils::GetClockTime());
     g_pipelineStamp.nodes[index].endTime = g_pipelineStamp.nodes[index].startTime;
     std::strncpy(g_pipelineStamp.nodes[index].message, op_name.c_str(), OP_NAME_LEN);
     if ((index & (ONCE_REPORT_NUM - 1)) == (ONCE_REPORT_NUM - 1)) {
@@ -395,8 +406,8 @@ void InitMsPorf(const std::string dump_path, uint64_t npu_event,
   // 5. init local stamp info
 
   int deviceIndex = 0;
-  aclError ret = aclrtGetDevice(&deviceIndex);
-  if(ret){
+  aclError ret = c10_npu::GetDevice(&deviceIndex);
+  if (ret) {
     NPU_LOGE("In npu e2e profiling, aclrtGetDevice fail, error code: %d", ret);
     C10_NPU_SHOW_ERR_MSG();
     return;
@@ -424,7 +435,7 @@ void InitMsPorf(const std::string dump_path, uint64_t npu_event,
     return;
   }
   ret = at_npu::native::AclProfilingStart(local_profCfg);
-  if(ret){
+  if (ret) {
     NPU_LOGE("In npu e2e profiling, AclProfStart fail, error code: %d", ret);
     C10_NPU_SHOW_ERR_MSG();
     (void)at_npu::native::AclProfilingFinalize();
@@ -486,7 +497,7 @@ void PushStartTime(at::RecordFunction& fn) {
     }
     static thread_local int tid = syscall(SYS_gettid);
     node->threadId = tid;
-    node->startTime = static_cast<unsigned long long>(getClockMonotonicRaw());
+    node->startTime = static_cast<unsigned long long>(torch_npu::toolkit::profiler::Utils::GetClockTime());
     int nameLen = strlen(fn.name());
     std::strncpy(node->message, fn.name(), OP_NAME_LEN);
     fn.setForwardThreadId(reinterpret_cast<uint64_t>(node));
@@ -500,7 +511,7 @@ void PopEndTime(const at::RecordFunction& fn) {
     at_npu::native::AclprofDestroyStamp((void*)fn.forwardThreadId());
   } else {
     struct Stamp *node = reinterpret_cast<struct Stamp *>(fn.forwardThreadId());
-    node->endTime = static_cast<unsigned long long>(getClockMonotonicRaw());
+    node->endTime = static_cast<unsigned long long>(torch_npu::toolkit::profiler::Utils::GetClockTime());
     node->eventType = 2;  // msproftx data envent type: START_OR_STOP
     PutRangeStamp(node);
   }
@@ -530,6 +541,11 @@ void FinalizeE2eProfiler() {
     NPU_LOGE("In npu e2e profiling, AclProfStop fail, error code: %d", ret);
     C10_NPU_SHOW_ERR_MSG();
   }
+    ret = at_npu::native::AclProfilingDestroyConfig(local_profCfg);
+    if (ret != ACL_SUCCESS) {
+        NPU_LOGE("AclProfDestoryConfig fail, error code: %d", ret);
+    }
+    local_profCfg = nullptr;
   if (g_concatenateReport) {
     FlushRangeStamp();
     FlushMarkStamp();

@@ -31,8 +31,9 @@ class OpSummaryBean:
         return row
 
     @property
-    def ts(self) -> float:
-        return float(self._data.get(CsvHeaders.TASK_START_TIME, 0))
+    def ts(self) -> str:
+        # Time us str
+        return self._data.get(CsvHeaders.TASK_START_TIME, "0")
 
     @property
     def all_headers(self) -> list:
