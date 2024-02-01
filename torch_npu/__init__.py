@@ -159,6 +159,9 @@ torch.distributed.Backend.register_backend("hccl", lambda store, group_rank, gro
 
 # PGHCCL batch_isend_irecv
 torch.distributed.batch_isend_irecv = torch_npu.distributed.batch_isend_irecv
+# Implement gather with allgather op
+torch.distributed.gather = torch_npu.distributed.gather
+torch.distributed.gather_object = torch_npu.distributed.gather_object
 
 # set default device type for gradient checkpointing
 DefaultDeviceType.set_device_type("npu")
