@@ -29,4 +29,4 @@ from torch_npu._C._distributed_c10d import (
     _broadcast_coalesced
 )
 
-from .distributed_c10d import batch_isend_irecv
+from .distributed_c10d import batch_isend_irecv, gather, gather_object
