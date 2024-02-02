@@ -259,5 +259,6 @@ class TorchNPUApiTestCase(TestCase):
                 raise result_queue.get()
 
 
+
 if __name__ == "__main__":
     run_tests()
