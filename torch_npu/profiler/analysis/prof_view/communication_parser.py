@@ -215,10 +215,10 @@ class CommunicationParser(BaseParser):
                 self.TRANSIT_TIME_MS: t_time,
                 self.BANDWIDTH_GB_S: bandwidth
             }})
-            if len(data) == 2:
+            if len(data) >= 2:
                 comm_op_dict[new_comm_op_name_bottom2].update({link: data[-2]})
-                continue
-            comm_op_dict[new_comm_op_name_bottom3].update({link: data[-3]})
+            if len(data) >= 3:
+                comm_op_dict[new_comm_op_name_bottom3].update({link: data[-3]})
 
         return comm_op_dict
 
