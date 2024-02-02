@@ -19,13 +19,13 @@ Install **PyTorch** through pip.
 **For Aarch64:**
 
 ```Python
-pip3 install torch==2.1.0
+pip3 install torch==2.2.0
 ```
 
 **For x86:**
 
 ```Python
-pip3 install torch==2.1.0+cpu  --index-url https://download.pytorch.org/whl/cpu
+pip3 install torch==2.2.0+cpu  --index-url https://download.pytorch.org/whl/cpu
 ```
 
 2. **Install torch-npu dependencies**
@@ -39,19 +39,19 @@ pip3 install setuptools
 
 If the installation fails, use the download link or visit the [PyTorch official website](https://pytorch.org/) to download the installation package of the corresponding version.
 
-| OS arch | Python version | link                                                         |
-| ------- | -------------- | ------------------------------------------------------------ |
-| x86     | Python3.8      | [link](https://download.pytorch.org/whl/cpu/torch-2.1.0%2Bcpu-cp38-cp38-linux_x86_64.whl#sha256=9e5cfd931a65b38d222755a45dabb53b836be31bc620532bc66fee77e3ff67dc) |
-| x86     | Python3.9      | [link](https://download.pytorch.org/whl/cpu/torch-2.1.0%2Bcpu-cp39-cp39-linux_x86_64.whl#sha256=86cc28df491fa84738affe752f9870791026565342f69e4ab63e5b935f00a495) |
-| x86     | Python3.10     | [link](https://download.pytorch.org/whl/cpu/torch-2.1.0%2Bcpu-cp310-cp310-linux_x86_64.whl#sha256=5077921fc2b54e69a534f3a9c0b98493c79a5547c49d46f5e77e42da3610e011) |
-| aarch64 | Python3.8      | [link](https://download.pytorch.org/whl/cpu/torch-2.1.0-cp38-cp38-manylinux_2_17_aarch64.manylinux2014_aarch64.whl#sha256=761822761fffaa1c18a62c5deb13abaa780862577d3eadc428f1daa632536905) |
-| aarch64 | Python3.9      | [link](https://download.pytorch.org/whl/cpu/torch-2.1.0-cp39-cp39-manylinux_2_17_aarch64.manylinux2014_aarch64.whl#sha256=de7d63c6ecece118684415a3dbd4805af4a4c1ee1490cccf7405d8c240a481b4) |
-| aarch64 | Python3.10     | [link](https://download.pytorch.org/whl/cpu/torch-2.1.0-cp310-cp310-manylinux_2_17_aarch64.manylinux2014_aarch64.whl#sha256=a04a0296d47f28960f51c18c5489a8c3472f624ec3b5bcc8e2096314df8c3342) |
+| OS arch | Python version | link                                                                                                                                                                                          |
+|---------|----------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| x86     | Python3.8      | [link](https://download.pytorch.org/whl/cpu/torch-2.2.0%2Bcpu-cp38-cp38-linux_x86_64.whl#sha256=f72e7ce8010aa8797665ff6c4c1d259c28f3a51f332762d9de77f8a20277817f)                             |
+| x86     | Python3.9      | [link](https://download.pytorch.org/whl/cpu/torch-2.2.0%2Bcpu-cp39-cp39-linux_x86_64.whl#sha256=4ddaf3393f5123da4a83a53f98fb9c9c64c53d0061da3c7243f982cdfe9eb888)                             |
+| x86     | Python3.10     | [link](https://download.pytorch.org/whl/cpu/torch-2.2.0%2Bcpu-cp310-cp310-linux_x86_64.whl#sha256=5f907293f5a58619c1c520380f17641f76400a136474a4b1a66c363d2563fe5e)                           |
+| aarch64 | Python3.8      | [link](https://download.pytorch.org/whl/cpu/torch-2.2.0-cp38-cp38-manylinux_2_17_aarch64.manylinux2014_aarch64.whl#sha256=a5f9772bb95efafd906de683104af2301ef18608d0c7f372ff1a5a61bf792b88)   |
+| aarch64 | Python3.9      | [link](https://download.pytorch.org/whl/cpu/torch-2.2.0-cp39-cp39-manylinux_2_17_aarch64.manylinux2014_aarch64.whl#sha256=e6d2550a8beadf79ce48271aa2a281175e91a3065fed385d2a8b9802c2a744db)   |
+| aarch64 | Python3.10     | [link](https://download.pytorch.org/whl/cpu/torch-2.2.0-cp310-cp310-manylinux_2_17_aarch64.manylinux2014_aarch64.whl#sha256=19e89763bdd9df0bf5e39462e9410c612a7a46aff72ea285b97929ac2045123f) |
 
 3. **Install torch-npu**
 
 ```
-pip3 install torch-npu==2.1.0
+pip3 install torch-npu==2.2.0
 ```
 
 ### From Source
@@ -61,7 +61,7 @@ In some special scenarios, users may need to compile **torch-npu** by themselves
 1. **Clone torch-npu**
 
    ```
-   git clone https://github.com/ascend/pytorch.git -b v2.1.0-5.0.0 --depth 1
+   git clone https://github.com/ascend/pytorch.git -b v2.2.0 --depth 1
    ```
 
 2. **Build Docker Image**
@@ -120,10 +120,11 @@ Refer to [API of PyTorch Ascend Adapter](docs/api/torch_npu_apis.md) for more de
 ## PyTorch and Python Version Matching Table
 
 | PyTorch Version | Python Version                                            |
-| ------------- | :----------------------------------------------------------- |
-| PyTorch1.11.0 | Python3.7.x(>=3.7.5),Python3.8.x,Python3.9.x,Python3.10.x |
-| PyTorch2.0.1  | Python3.8.x,Python3.9.x,Python3.10.x                       |
-| PyTorch2.1.0  | Python3.8.x,Python3.9.x,Python3.10.x                       |
+|-----------------|:----------------------------------------------------------|
+| PyTorch1.11.0   | Python3.7.x(>=3.7.5),Python3.8.x,Python3.9.x,Python3.10.x |
+| PyTorch2.0.1    | Python3.8.x,Python3.9.x,Python3.10.x                      |
+| PyTorch2.1.0    | Python3.8.x,Python3.9.x,Python3.10.x                      |
+| PyTorch2.2.0    | Python3.8.x,Python3.9.x,Python3.10.x                      |
 
 ## Ascend Auxiliary Software
 
