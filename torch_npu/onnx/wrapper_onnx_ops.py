@@ -669,11 +669,13 @@ class NPUIncreFlashAttentionOP(torch.autograd.Function):
                  pse_shift: Optional[Tensor],
                  actual_seq_lengths: Optional[Tensor], antiquant_scale: Optional[Tensor],
                  antiquant_offset: Optional[Tensor], block_table: Optional[Tensor],
+                 dequant_scale1: Optional[Tensor], quant_scale1: Optional[Tensor], dequant_scale2: Optional[Tensor],
+                 quant_scale2: Optional[Tensor], quant_offset2: Optional[Tensor],
                  num_heads: int = 1, scale_value: float = 1.0, input_layout: str = "BSH", 
                  num_key_value_heads: int = 0, block_size: int = 0, inner_precise: int = 1):
-        return g.op("npu::NPUIncreFlashAttention", self, query, key, value,
-                    pse_shift, atten_mask, actual_seq_lengths, antiquant_scale, antiquant_offset,
-                    block_table, num_heads, scale_value, input_layout, num_key_value_heads,
+        return g.op("npu::NPUIncreFlashAttention", self, query, key, value, pse_shift, atten_mask, actual_seq_lengths,
+                    dequant_scale1, quant_scale1, dequant_scale2, quant_scale2, quant_offset2, antiquant_scale,
+                    antiquant_offset, block_table, num_heads, scale_value, input_layout, num_key_value_heads,
                     block_size, inner_precise)
 
 
@@ -1014,10 +1016,12 @@ def wrapper_npu_prompt_flash_attention(self, query, key, value, padding_mask, at
 
 
 def wrapper_npu_incre_flash_attention(self, query, key, value, padding_mask, atten_mask, pse_shift, actual_seq_lengths,
-                                      antiquant_scale, antiquant_offset, block_table, num_heads, scale_value,
+                                      antiquant_scale, antiquant_offset, block_table, dequant_scale1, quant_scale1,
+                                      dequant_scale2, quant_scale2, quant_offset2, num_heads, scale_value,
                                       input_layout, num_key_value_heads, block_size, inner_precise):
     return NPUIncreFlashAttentionOP.apply(self, query, key, value, padding_mask, atten_mask, pse_shift, actual_seq_lengths,
-                                          antiquant_scale, antiquant_offset, block_table, num_heads, scale_value,
+                                          antiquant_scale, antiquant_offset, block_table, dequant_scale1, quant_scale1,
+                                          dequant_scale2, quant_scale2, quant_offset2, num_heads, scale_value,
                                           input_layout, num_key_value_heads, block_size, inner_precise)
 
 
