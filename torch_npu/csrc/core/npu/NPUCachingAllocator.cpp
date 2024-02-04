@@ -1082,8 +1082,14 @@ class DeviceCachingAllocator {
     release_cached_blocks(check_error);
   }
 
-  void devSetShutdownStats() {
+  void setDevShutdownStats() {
+    std::lock_guard<std::recursive_mutex> lock(mutex);
     shutdown_stats = true;
+  }
+
+  bool getDevShutdownStats() {
+    std::lock_guard<std::recursive_mutex> lock(mutex);
+    return shutdown_stats;
   }
 
   /** Retrieves info (total size + largest block) of the memory cache **/
@@ -2005,7 +2011,7 @@ class THNCachingAllocator {
   void THNSetShutdownStats() {
     int count = static_cast<int>(device_allocator.size());
     for (int i = 0; i < count; i++)
-      device_allocator[i]->devSetShutdownStats();
+      device_allocator[i]->setDevShutdownStats();
   }
 
   void* getBaseAllocation(void* ptr, size_t* outSize) {
@@ -2238,6 +2244,14 @@ size_t GetBlockSize(const void *handle) {
   const Block* block = reinterpret_cast<const Block*>(handle);
   AT_ASSERT(block);
   return block->size;
+}
+
+bool GetDeviceShutDownStatusByHandle(const void *handle) {
+  const Block *block = reinterpret_cast<const Block *>(handle);
+  AT_ASSERT(block);
+  assertValidDevice(block->device);
+  AT_ASSERT(caching_allocator.device_allocator[block->device]);
+  return caching_allocator.device_allocator[block->device]->getDevShutdownStats();
 }
 
 std::string name() {
