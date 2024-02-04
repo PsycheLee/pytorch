@@ -44,6 +44,11 @@ class ProfilerConfig:
         Constant.LEVEL1: ['HBM', 'LLC', 'NPU_MEM'],
         Constant.LEVEL2: []
     }
+    LEVEL_PROCESS_PRUNE_CONFIG = {
+        Constant.LEVEL0: ['CANN', 'HBM', 'LLC', 'NPU_MEM'],
+        Constant.LEVEL1: ['HBM', 'LLC', 'NPU_MEM'],
+        Constant.LEVEL2: []
+    }
     LEVEL_TRACE_PRUNE_CONFIG = {
         Constant.LEVEL0: ['HostToDevice'],
         Constant.LEVEL1: ['Runtime', 'GE', 'Node', 'Model', 'Hccl'],
