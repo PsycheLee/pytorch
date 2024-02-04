@@ -134,12 +134,12 @@ class NPUGroupNormSiluOP(torch.autograd.Function):
 
     @staticmethod
     def symbolic(g, self: Tensor, gamma: Optional[Tensor], beta: Optional[Tensor],
-                 group: int, eps: float = 0.00001):
+                 group: int, eps: float = 0.00001, activate_silu=True):
         if gamma is None:
             gamma = g.op("Constant", value_t=torch.tensor([]).to(torch.float))
         if beta is None:
             beta = g.op("Constant", value_t=torch.tensor([]).to(torch.float))
-        return g.op("npu::NPUGroupNormSilu", self, gamma, beta, group_i=group, eps_f=eps,
+        return g.op("npu::NPUGroupNormSilu", self, gamma, beta, group_i=group, eps_f=eps, activate_silu_i=activate_silu,
                     outputs=3)
 
 
@@ -877,8 +877,8 @@ def wrapper_npu_deep_norm(self, gx, beta, gamma, alpha=0.3, epsilon=1e-6):
     return NPUDeepNormOP.apply(self, gx, beta, gamma, alpha, epsilon)
 
 
-def wrapper_npu_group_norm_silu(x, gamma, beta, group, eps=0.00001):
-    return NPUGroupNormSiluOP.apply(x, gamma, beta, group, eps)
+def wrapper_npu_group_norm_silu(x, gamma, beta, group, eps=0.00001, activate_silu=True):
+    return NPUGroupNormSiluOP.apply(x, gamma, beta, group, eps, activate_silu)
 
 
 def wrapper_npu_ifmr(data, data_min, data_max, cumsum, min_percentile, max_percentile,
