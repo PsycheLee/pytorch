@@ -33,20 +33,16 @@ except ImportError as e:
     if "libhccl.so" in str(e):
         ei = sys.exc_info()
         if ("ASCEND_OPP_PATH" in os.environ):
-            newErr = ImportError(str(ei[1]) + ". Please check that the compiler package is installed. " \
+            raise ImportError(str(ei[1]) + ". Please check that the compiler package is installed. " \
                                  "Please run 'source set_env.sh' in the CANN installation path.")
         else :
-            newErr = ImportError(str(ei[1]) + ". Please check that the cann package is installed. " \
+            raise ImportError(str(ei[1]) + ". Please check that the cann package is installed. " \
                                  "Please run 'source set_env.sh' in the CANN installation path.")
-        traceback.print_exception(ei[0], newErr, ei[2])
-        sys.exit()
 
     if "libascendcl.so" in str(e):
         ei = sys.exc_info()
-        newErr = ImportError(str(ei[1]) + ". Please check that the runtime package is installed. " \
+        raise ImportError(str(ei[1]) + ". Please check that the runtime package is installed. " \
                              "Please run 'source set_env.sh' in the CANN installation path.")
-        traceback.print_exception(ei[0], newErr, ei[2])
-        sys.exit()
 
     else:
         traceback.print_exc()
