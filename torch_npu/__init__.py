@@ -40,7 +40,6 @@ except ImportError as e:
                                  "Please run 'source set_env.sh' in the CANN installation path.".foramt(e))
 
     if "libascendcl.so" in str(e):
-        ei = sys.exc_info()
         raise ImportError("{}. Please check that the runtime package is installed. " \
                              "Please run 'source set_env.sh' in the CANN installation path.".foramt(e))
     else:
