@@ -56,7 +56,7 @@ class TestPromptFlashAttention(TestCase):
             self.assertRtolEqual(fake_result.shape, query.shape)
             self.assertRtolEqual(fake_result.dtype, query.dtype)
             self.assertRtolEqual(fake_result.device, query.device)
-            self.assertTrue(isinstance(fake_result,FakeTensor))
+            self.assertTrue(isinstance(fake_result, FakeTensor))
 
     @SupportedDevices(['Ascend910B'])
     def test_npu_prompt_flash_attention(self, device="npu"):
@@ -82,7 +82,7 @@ class TestPromptFlashAttention(TestCase):
         custom_output = self.vcustom_op_exec_test_int8(query_test2, key_test2, value_test2, head_dim)
         self.assertRtolEqual(supported_output, custom_output)
 
-        custom_output = self.custom_op_exec_test_int8_fake_tensor(query_test2, key_test2, value_test2, head_dim)
+        self.custom_op_exec_test_int8_fake_tensor(query_test2, key_test2, value_test2, head_dim)
 
 if __name__ == "__main__":
     run_tests()
