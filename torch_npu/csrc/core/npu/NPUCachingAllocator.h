@@ -136,6 +136,7 @@ public:
     virtual std::vector<SegmentInfo> snapshot() = 0;
     virtual void FreeDeviceCachedMemory(int device) = 0;
     virtual std::string name() = 0;
+    virtual void setShutdownStats() = 0;
 };
 
 // Allocator object, statically initialized
@@ -232,6 +233,10 @@ inline void FreeDeviceCachedMemory(int device)
 inline std::string name()
 {
     return get()->name();
+}
+
+void setShutdownStats() {
+  get()->setShutdownStats();
 }
 
 } // namespace NPUCachingAllocator
