@@ -32,5 +32,12 @@ C10_NPU_API void* GetBlockPtr(const void *handle);
 /// @param [in] handle: the block handle to query size
 /// @return size: the device memory size managed by block
 C10_NPU_API size_t GetBlockSize(const void *handle);
+
+/// @ingroup torch_npu
+/// @brief Get device shut_down status of the block according to handle
+/// @param [in] handle: the block handle to query device shut down status
+/// @return size: true  : means device is shutdown
+///               false : means device is activate when query
+C10_NPU_API bool GetDeviceShutDownStatusByHandle(const void *handle);
 } // namespace NPUCachingAllocator
 } // namespace c10_npu
