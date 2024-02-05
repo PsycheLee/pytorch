@@ -68,6 +68,9 @@ from torch_npu.distributed.hccl_dtype_wraper import wrap_dtype_for_hccl
 from torch_npu.npu.amp.autocast_mode import apply_autocast_patch
 from torch_npu.distributed import fsdp_patches
 from torch_npu.utils.exposed_api import public_npu_functions
+from torch_npu.utils.silent_error import get_silent_flag, set_silent_flag, silent_fault_check
+from torch_npu.hook_module.hook_module import HOOKModule
+from torch_npu.hook_module.register_hook import register_hook_core
 
 from .version import __version__ as __version__
 
@@ -254,6 +257,140 @@ def apply_class_patches():
 _apply_patches(all_monkey_patches)
 apply_class_patches()
 torch_npu._C._initExtension()
+
+def wrap_step(func):
+    def wrapper(*args, **kwargs):
+        is_check_error = silent_fault_check()
+        if torch.distributed.is_initialized():
+            silent_tensor = torch.tensor(is_check_error, dtype = torch.float32).npu()
+            if (silent_tensor.item() != 0):
+                print(f"warning: SilentFault occured in npu:{torch_npu.npu.current_device()}, skip this step!")
+            torch.distributed.all_reduce(silent_tensor)
+            if silent_tensor.item() != 0:
+                return
+        else:
+            if is_check_error:
+                return
+
+        func(*args, **kwargs)
+    return wrapper
+
+
+torch_optim_list = [
+    torch.optim.Adadelta,
+    torch.optim.Adagrad,
+    torch.optim.Adam,
+    torch.optim.AdamW,
+    torch.optim.SparseAdam,
+    torch.optim.Adamax,
+    torch.optim.ASGD,
+    torch.optim.SGD,
+    torch.optim.RAdam,
+    torch.optim.Rprop,
+    torch.optim.RMSprop,
+    torch.optim.NAdam,
+    torch.optim.LBFGS
+]
+
+
+torch_npu_optim_list = [
+    torch_npu.optim.NpuFusedOptimizerBase,
+    torch_npu.optim.NpuFusedSGD,
+    torch_npu.optim.NpuFusedAdadelta,
+    torch_npu.optim.NpuFusedLamb,
+    torch_npu.optim.NpuFusedAdam,
+    torch_npu.optim.NpuFusedAdamW,
+    torch_npu.optim.NpuFusedAdamP,
+    torch_npu.optim.NpuFusedBertAdam,
+    torch_npu.optim.NpuFusedRMSprop,
+    torch_npu.optim.NpuFusedRMSpropTF
+]
+
+
+def hook_linear(grad):
+    # global linear_list
+    # linear_list.append(torch.max(grad))
+    # torch.max(grad)
+    HOOKModule.linear_list.append(torch.max(grad))
+    return
+
+def hook_embedding(grad):
+    # global embedding_list
+    # embedding_list.append(torch.max(grad))
+    HOOKModule.embedding_list.append(torch.max(grad))
+    return
+
+def hook_layernorm(grad):
+    # global layernorm_list
+    # layernorm_list.append(torch.max(grad))
+    HOOKModule.layernorm_list.append(torch.max(grad))
+    return
+
+class MyLinear(torch.nn.Linear):
+    def __init__(self, in_features: int, out_features: int, bias: bool = True,
+                 device=None, dtype=None) -> None:
+        super(MyLinear, self).__init__(in_features, out_features, bias, device, dtype)
+        if self.weight is not None and self.weight.requires_grad and self.weight._backward_hooks is None:
+            self.weight.register_hook(hook_linear)
+        # if bias:
+        #     self.bias.register_hook(hook_test)
+
+from typing import Optional
+class MyEmbedding(torch.nn.Embedding):
+    def __init__(self, num_embeddings: int, embedding_dim: int, padding_idx: Optional[int] = None,
+                 max_norm: Optional[float] = None, norm_type: float = 2., scale_grad_by_freq: bool = False,
+                 sparse: bool = False, _weight: Optional[torch.Tensor] = None,
+                 device=None, dtype=None) -> None:
+        super(MyEmbedding, self).__init__(num_embeddings, embedding_dim, padding_idx, max_norm, norm_type, scale_grad_by_freq, sparse, _weight, device, dtype)
+        if self.weight is not None and self.weight.requires_grad and self.weight._backward_hooks is None:
+            self.weight.register_hook(hook_embedding)
+
+from typing import Union, List
+_shape_t = Union[int, List[int], torch.Size]
+class MyLayerNorm(torch.nn.LayerNorm):
+    def __init__(self, normalized_shape: _shape_t, eps: float = 1e-5, elementwise_affine: bool = True,
+                 device=None, dtype=None) -> None:
+        super(MyLayerNorm, self).__init__(normalized_shape, eps, elementwise_affine, device, dtype)
+        if self.weight is not None and self.weight.requires_grad and self.weight._backward_hooks is None:
+            self.weight.register_hook(hook_layernorm)
+
+torch.nn.Linear = MyLinear
+torch.nn.Embedding = MyEmbedding
+torch.nn.LayerNorm = MyLayerNorm
+
+from torch.nn.functional import linear as origin_linear
+from torch.nn.functional import layer_norm as origin_layernorm
+from torch.nn.functional import embedding as origin_embedding
+
+def my_linear(input, weight, bias):
+    if weight is not None and weight.requires_grad and weight._backward_hooks is None:
+        weight.register_hook(hook_linear)
+    return origin_linear(input, weight, bias)
+
+def my_layernorm(input, normalized_shape, weight, bias, eps):
+    if weight is not None and weight.requires_grad and weight._backward_hooks is None:
+        weight.register_hook(hook_layernorm)
+    return origin_layernorm(input, normalized_shape, weight, bias, eps)
+
+def my_embedding(input, weight, padding_idx, max_norm,
+            norm_type, scale_grad_by_freq, sparse):
+    if weight is not None and weight.requires_grad and weight._backward_hooks is None:
+        weight.register_hook(hook_embedding)
+    return origin_embedding(input, weight, padding_idx, max_norm,
+            norm_type, scale_grad_by_freq, sparse)
+
+# torch.nn.functional.linear = my_linear
+# torch.nn.functional.layer_norm = my_layernorm
+# torch.nn.functional.embedding = my_embedding
+
+
+
+alg_enable_value = os.environ.get('ALG_ENABLE')
+if alg_enable_value and alg_enable_value=="1":
+    register_hook_core()
+    optim_list = torch_optim_list + torch_npu_optim_list
+    for opt in optim_list:
+        opt.step = wrap_step(opt.step)
 
 
 # NPU exit, need to synchronize devices
