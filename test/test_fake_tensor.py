@@ -1236,6 +1236,7 @@ class TestIncreFlashAttention(TestCase):
 
             print("q.shape: ", q.shape)
             print("res.shape: ", res.shape)
+            print("res.dtype: ", res.dtype)
             self.assertTrue(q.shape == res.shape)
             self.assertTrue(res.dtype == torch.half)
 
