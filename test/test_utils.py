@@ -275,21 +275,21 @@ class TestCheckpoint(TestCase):
     @unittest.skipIf(not HAS_CUDA, 'No NPU')
     def test_checkpoint_rng_cuda(self):
         for _ in range(5):
-            inp = torch.randn(20000, device='npu').requires_grad_()
+            inp = torch.randn(20000, device='cuda').requires_grad_()
             phase1 = torch.nn.Dropout()
             phase2 = torch.nn.Dropout()
 
             def run_fn(input_):
                 return phase2(input_)
 
-            state = torch.npu.get_rng_state()
+            state = torch.cuda.get_rng_state()
 
             out = phase1(inp)
             out = checkpoint(run_fn, out, use_reentrant=True)
             out.sum().backward()
             grad_with_checkpointing = inp.grad
 
-            torch.npu.set_rng_state(state)
+            torch.cuda.set_rng_state(state)
 
             inp.grad = None
 
