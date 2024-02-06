@@ -101,6 +101,11 @@ bool StorageDescHelper::CheckDescInit(const c10::Storage &storage) {
 
 void StorageDescHelper::GetDescForSerialization(const at::Tensor &tensor, std::unordered_map<std::string, bool> &desc_map)
 {
+    // fix: when input tensor is a FakeTensor without desc.
+    auto tensor_storage_impl = torch_npu::NPUBridge::GetNpuStorageImpl(tensor);
+    if (tensor_storage_impl->data_ptr() == nullptr) {
+        return;
+    }
     auto &desc = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor);
     // Record all NPUStorageDesc information
     // Due to the limitation of pytorch extension, it is decided to store information in the key
