@@ -5,6 +5,7 @@
 #include <unordered_map>
 #include <ATen/ATen.h>
 
+#include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/framework/utils/NPUDefinition.h"
 
@@ -34,9 +35,9 @@ namespace at_npu
 
       // Set Part
       // StorageDesc Init/Set
-      static void SetDesc(at::Tensor &dst);
-      static void SetDesc(at::Tensor &dst, const c10::IntArrayRef& size, const c10::IntArrayRef& strides);
-      static void SetDesc(at::Tensor &dst, const c10::IntArrayRef& size, const c10::IntArrayRef& strides, aclFormat format);
+      TORCH_NPU_API static void SetDesc(at::Tensor &dst);
+      TORCH_NPU_API static void SetDesc(at::Tensor &dst, const c10::IntArrayRef& size, const c10::IntArrayRef& strides);
+      TORCH_NPU_API static void SetDesc(at::Tensor &dst, const c10::IntArrayRef& size, const c10::IntArrayRef& strides, aclFormat format);
       static bool CheckDescInit(const c10::Storage &storage);
 
       // For Serialization to Get and Set NpuStorageDesc
