@@ -100,7 +100,7 @@ public:
         return operands_;
     }
 
-    /// Construction
+    // Construction
     void add_output(const at::Tensor& output) {
         operands_.emplace_back(output);
         num_outputs_++;
@@ -121,7 +121,7 @@ public:
     void compute_types();
     std::tuple<at::ScalarType, bool> compute_common_type();
 
-    private:
+private:
     c10::SmallVector<NPUOperandInfo, 4> operands_;
     int num_outputs_ = 0;
     bool promote_npu_output_dtypes_ = false;
@@ -132,6 +132,6 @@ public:
 }; // class NPUTensorIterator
 
 } // namespace native
-} // namespace at
+} // namespace at_npu
 
 #endif
