@@ -265,7 +265,7 @@ public:
         const aclTensorDesc** aclTensorOutputDescArr = reinterpret_cast<const aclTensorDesc** >(basePtr);
         basePtr += outputTensorDescArrLen;
         aclDataBuffer** aclDataOutputBuffArr = reinterpret_cast<aclDataBuffer** >(basePtr);
-        
+
         std::copy(
             execParam.inDesc.begin(),
             execParam.inDesc.end(),
@@ -356,7 +356,7 @@ private:
     void InitAttr()
     {
         if (execParam.attr == nullptr) {
-          execParam.attr = aclopCreateAttr();
+            execParam.attr = aclopCreateAttr();
         }
     }
 
