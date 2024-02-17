@@ -132,6 +132,6 @@ private:
 }; // class NPUTensorIterator
 
 } // namespace native
-} // namespace at
+} // namespace at_npu
 
 #endif
