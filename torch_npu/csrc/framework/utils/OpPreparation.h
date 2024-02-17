@@ -1,7 +1,6 @@
 #ifndef __PULGIN_NATIVE_NPU_UTILS_OP_PREPARATION__
 #define __PULGIN_NATIVE_NPU_UTILS_OP_PREPARATION__
 
-#include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/framework/utils/NPUDefinition.h"
 #include "torch_npu/csrc/framework/OpCommand.h"
 
@@ -42,7 +41,7 @@ public:
                              const at::Tensor &expect_tensor, c10::IntArrayRef expect_size);
     // check memory overlaps
     static void check_memory(const std::initializer_list<at::Tensor> &inputs,
-                            const std::initializer_list<at::Tensor> &outputs);
+                             const std::initializer_list<at::Tensor> &outputs);
     // cast format
     static at::Tensor cast_to_ori_format(const at::Tensor &tensor);
     static at::Tensor &cast_to_ori_format(at::Tensor &tensor);
@@ -71,10 +70,10 @@ public:
     static at::Tensor CastBackToOriFormat(const at::Tensor &tensor);
     static at::Tensor &CastBackToOriFormat(at::Tensor &tensor);
     // DEPRECATED: ApplyTensor will be deprecated, please use apply_tensor instead.
-    TORCH_NPU_API static at::Tensor ApplyTensor(const at::Tensor &src);
-    TORCH_NPU_API static at::Tensor ApplyTensor(const at::Tensor &src, c10::IntArrayRef sizes);
-    TORCH_NPU_API static at::Tensor ApplyTensor(const at::Tensor &src, const c10::TensorOptions &options);
-    TORCH_NPU_API static at::Tensor ApplyTensor(c10::IntArrayRef sizes, const c10::TensorOptions &options, const at::Tensor &src);
+    static at::Tensor ApplyTensor(const at::Tensor &src);
+    static at::Tensor ApplyTensor(const at::Tensor &src, c10::IntArrayRef sizes);
+    static at::Tensor ApplyTensor(const at::Tensor &src, const c10::TensorOptions &options);
+    static at::Tensor ApplyTensor(c10::IntArrayRef sizes, const c10::TensorOptions &options, const at::Tensor &src);
     // DEPRECATED: ApplyTensorWithFormat will be deprecated, please use apply_tensor_with_format instead.
     static at::Tensor ApplyTensorWithFormat(const at::Tensor &src, int64_t format, bool keep_format = false);
     static at::Tensor ApplyTensorWithFormat(const at::Tensor &src, c10::IntArrayRef sizes, int64_t format,
@@ -91,7 +90,7 @@ public:
     static void CheckMemory(const std::initializer_list<at::Tensor> &inputs,
                             const std::initializer_list<at::Tensor> &outputs);
     static bool IsCPUScalar(const at::Tensor &tensor);
-};  // namespace OpPreparation
+}; // namespace OpPreparation
 
 }  // namespace native
 }  // namespace at_npu
