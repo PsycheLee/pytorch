@@ -289,20 +289,20 @@ void Repository::Enqueue(void* cur_paras) {
   }
 
   if (GetStatus() != RUN && GetStatus() != INIT) {
-    auto queueParam = static_cast<c10_npu::queue::QueueParas *>(cur_paras);
-    auto type = queueParam->paramType;
-    if (type ==c10_npu::queue::COMPILE_AND_EXECUTE) {
-      auto cur_paras = static_cast<at_npu::native::ExecuteParas *>(queueParam->paramVal);
-      auto op_param = cur_paras->opType;
-      ASCEND_LOGE("Task queue thread is exit, cann't call Enqueue(). op name is=%s", *op_name);
-    } else if (type ==c10_npu::queue::ASYNC_MEMCPY) {
-      auto cur_paras = static_cast<c10_npu::queue::CopyParas *>(queueParam->paramVal);
-      ASCEND_LOGE("Task queue thread is exit, cann't call Enqueue(). src=%p, dst=%p", cur_paras->src, cur_paras->dst);
-    } else {
-      auto cur_paras = static_cast<c10_npu::queue::EventParas *>(queueParam->paramVal);
-      ASCEND_LOGE("Task queue thread is exit, cann't call Enqueue(). event is=%p", cur_paras->event);
-    }
-    return;
+      auto queueParam = static_cast<c10_npu::queue::QueueParas *>(cur_paras);
+      auto type = queueParam->paramType;
+      if (type ==c10_npu::queue::COMPILE_AND_EXECUTE) {
+          auto cur_paras = static_cast<at_npu::native::ExecuteParas *>(queueParam->paramVal);
+          auto op_param = cur_paras->opType;
+          ASCEND_LOGE("Task queue thread is exit, cann't call Enqueue(). op name is=%s", *op_name);
+      } else if (type ==c10_npu::queue::ASYNC_MEMCPY) {
+          auto cur_paras = static_cast<c10_npu::queue::CopyParas *>(queueParam->paramVal);
+          ASCEND_LOGE("Task queue thread is exit, cann't call Enqueue(). src=%p, dst=%p", cur_paras->src, cur_paras->dst);
+      } else {
+          auto cur_paras = static_cast<c10_npu::queue::EventParas *>(queueParam->paramVal);
+          ASCEND_LOGE("Task queue thread is exit, cann't call Enqueue(). event is=%p", cur_paras->event);
+      }
+      return;
   }
   bool ret = false;
   ssize_t s;
