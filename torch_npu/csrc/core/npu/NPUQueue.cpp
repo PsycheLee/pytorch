@@ -91,11 +91,11 @@ public:
     }
 
     void DeInit(void* ptr) {
-      if (ptr != nullptr) {
-          TORCH_CHECK(this->deleteFunc, "Failed to find delete function.");
-          this->deleteFunc(ptr);
-          ptr = nullptr;
-      }
+        if (ptr != nullptr) {
+            TORCH_CHECK(this->deleteFunc, "Failed to find delete function.");
+            this->deleteFunc(ptr);
+            ptr = nullptr;
+        }
     }
 private:
     int sizePerParams = 0;
@@ -452,13 +452,13 @@ void Repository::ReleaseResource() {
 
 Repository::~Repository() {
     if (initialized) {
-      if (consumer.joinable()) {
-          SetStatus(NEED_EXIT);
-          (void)eventfd_write(efd_read, 1); // escape wait
-          consumer.join();
-      }
-      eventfd_write(efd_empty, 1);
-      ReleaseResource();
+        if (consumer.joinable()) {
+            SetStatus(NEED_EXIT);
+            (void)eventfd_write(efd_read, 1); // escape wait
+            consumer.join();
+        }
+        eventfd_write(efd_empty, 1);
+        ReleaseResource();
     }
 }
 
