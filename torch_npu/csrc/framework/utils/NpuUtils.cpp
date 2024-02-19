@@ -147,7 +147,7 @@ at::Tensor metadata_convert_match(const at::Tensor &src, bool numelEq) {
 at::Tensor metadata_convert_match_without_copy_optimize(const at::Tensor &src) {
   TORCH_CHECK(src.device().type() == c10::DeviceType::PrivateUse1,
       "Expected all tensors to be on the same device. "
-      "Expected NPU tensor, please check whether the input tensor device is correct.");
+      "Expected NPU tensor, please check whether the input tensor device is correct.", OPS_ERROR(ErrCode::PARAM));
   auto &src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
   bool numelEq = (src.numel() == c10::multiply_integers(src_desc.base_sizes_));
   return metadata_convert_match(src, numelEq);
@@ -156,7 +156,7 @@ at::Tensor metadata_convert_match_without_copy_optimize(const at::Tensor &src) {
 at::Tensor metadata_convert_match_with_copy_optimize(const at::Tensor &src) {
   TORCH_CHECK(src.device().type() == c10::DeviceType::PrivateUse1,
       "Expected all tensors to be on the same device. "
-      "Expected NPU tensor, please check whether the input tensor device is correct.");
+      "Expected NPU tensor, please check whether the input tensor device is correct.", OPS_ERROR(ErrCode::PARAM));
   auto &src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
   bool numelEq = (src.numel() == c10::multiply_integers(src_desc.base_sizes_));
 
@@ -262,7 +262,7 @@ bool NpuUtils::IsOomError(aclError ret, int index) {
 
 void NpuUtils::check_1d(const at::Tensor &t, const char *arg, const char *fn) {
   TORCH_CHECK(t.dim() == 1, fn, ": Expected 1-D argument ", arg, ", but got ",
-              t.dim(), "-D");
+              t.dim(), "-D", OPS_ERROR(ErrCode::PARAM));
 }
 
 #ifndef BUILD_LIBTORCH
