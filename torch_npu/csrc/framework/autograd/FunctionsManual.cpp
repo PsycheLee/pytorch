@@ -70,7 +70,7 @@ T not_implemented_base(const char* name, const char* reason) {
   if (strlen(reason) > 0) {
     msg = c10::str(msg, " ", reason);
   };
-  TORCH_CHECK_NOT_IMPLEMENTED(false, msg);
+  TORCH_CHECK_NOT_IMPLEMENTED(false, msg, OPS_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 Tensor not_implemented(const char* name, const char* reason) {
