@@ -141,5 +141,18 @@ bool OptionsManager::isACLGlobalLogOn(aclLogLevel level)
     return (getACLGlobalLogLevel <= level);
 }
 
+bool OptionsManager::CheckNslbEnable()
+{
+    char* nslb_enable = std::getenv("NSLB_CP");
+    return (nslb_enable == nullptr) ? false : true;
+}
+
+uint32_t OptionsManager::GetNslbCntVal()
+{
+    char* nslb_num = std::getenv("NSLB_MAX_RECORD_NUM");
+    int64_t nslb_val = (nslb_num != nullptr) ? strtol(nslb_num, nullptr, 1000) : 0;
+    return static_cast<uint32_t>(nslb_val);
+}
+
 } // namespace option
 } // namespace c10_npu
