@@ -106,9 +106,98 @@ at::Tensor &scatter_update__functionalization(
     return self;
 }
 
+// Regster functionalization for custom op npu_scatter_list_.
+// To Get these mutable operators to work with functionalization requires some extra work.
+// We need to register a corresponding out-of-place variant of the op,
+// and register a functionalization kernel that performs some boilerplate to
+// teach functionalization how to map from the mutable op to the out-of-place op.
+at::TensorList npu_scatter_list__functionalization(
+    at::TensorList self,
+    const at::Tensor& indices,
+    const at::Tensor& updates,
+    const c10::optional<at::Tensor>& mask,
+    c10::string_view reduce,
+    int64_t axis)
+{
+    {
+        // Before converting the mutable op to its functional variant, run meta tensors through the original op.
+        // This will help us catch shape errors that apply to inplace ops that wouldn't apply to their functional
+        // variants. (We can only do this for inplace ops today though, because they technicaly all support meta
+        // tensors).
+        auto self_meta = to_meta(self);
+        auto indices_meta = to_meta(indices);
+        auto updates_meta = to_meta(updates);
+        at::Tensor mask_meta;
+        if (mask.has_value()) {
+            mask_meta = to_meta(mask.value());
+        }
+
+        at::AutoDispatchSkipFunctionalize func_guard;
+        c10::impl::ExcludeDispatchKeyGuard guard(exclude_keys_for_meta_dispatch);
+        static auto npu_scatter_list__handle = c10::Dispatcher::singleton()
+            // specify namespace::op_name, op_overload_name
+            .findSchemaOrThrow("npu::npu_scatter_list_", "")
+            // specify the C++ schema of the original mutable op
+            .typed<at::TensorList (at::TensorList, const at::Tensor &, const at::Tensor &,
+                                   const c10::optional<at::Tensor> &, c10::string_view, int64_t)>();
+
+        npu_scatter_list__handle.call(self_meta, indices_meta, updates_meta, mask_meta, reduce, axis);
+    }
+
+    // Expect that all input tensors of mutable op are functional tensors
+    TORCH_INTERNAL_ASSERT(at::functionalization::impl::isFunctionalTensor(self));
+    TORCH_INTERNAL_ASSERT(at::functionalization::impl::isFunctionalTensor(indices));
+    TORCH_INTERNAL_ASSERT(at::functionalization::impl::isFunctionalTensor(updates));
+    if (mask.has_value()) {
+        TORCH_INTERNAL_ASSERT(at::functionalization::impl::isFunctionalTensor(mask.value()));
+    }
+
+    // Sync and unwrap functional tensors
+    at::functionalization::impl::sync(self);
+    at::functionalization::impl::sync(indices);
+    at::functionalization::impl::sync(updates);
+    if (mask.has_value()) {
+        at::functionalization::impl::sync(mask.value());
+    }
+    auto self_unwrap = at::functionalization::impl::from_functional_tensor(self);
+    auto indices_unwrap = at::functionalization::impl::from_functional_tensor(indices);
+    auto updates_unwrap = at::functionalization::impl::from_functional_tensor(updates);
+    at::Tensor mask_unwrap;
+    if (mask.has_value()) {
+        mask_unwrap = at::functionalization::impl::from_functional_tensor(mask.value());
+    }
+
+    // Grab the dispatcher entry corresponding out-of-place variant of the mutable op
+    static auto npu_scatter_list_handle = c10::Dispatcher::singleton()
+        // specify namespace::op_name, op_overload_name
+        .findSchemaOrThrow("npu::npu_scatter_list", "")
+        // specify the C++ schema of the corresponding out-of-place op
+        .typed<std::vector<at::Tensor> (at::TensorList, const at::Tensor &, const at::Tensor &,
+                                        const c10::optional<at::Tensor> &, c10::string_view, int64_t)>();
+
+    // Redispath to the out-of-place op when mutable op is called by user
+    at::Tensor tmp_output;
+    {
+        at::AutoDispatchSkipFunctionalize func_guard;
+        tmp_output = npu_scatter_list_handle.call(self_unwrap, indices_unwrap, updates_unwrap, mask_unwrap, reduce,
+                                                  axis);
+    }
+
+    // Finally, tell functionalization about the mutation
+    at::functionalization::impl::replace_(self, tmp_output);
+    at::functionalization::impl::commit_update(self);
+    at::functionalization::impl::sync(self);
+    return self;
+}
+
 TORCH_LIBRARY_IMPL(npu, Functionalize, m)
 {
     m.impl("scatter_update_", scatter_update__functionalization);
+}
+
+TORCH_LIBRARY_IMPL(npu, Functionalize, m)
+{
+    m.impl("npu_scatter_list_", npu_scatter_list__functionalization);
 }
 
 }  // namespace native
