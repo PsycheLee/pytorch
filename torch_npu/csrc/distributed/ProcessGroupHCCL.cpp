@@ -1197,12 +1197,22 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
 {
     check_npu_tensors_different_devices(outputTensors);
 
-    auto inputFlattened = flatten_for_scatter_gather(inputTensors, outputTensors, size_);
+    uint64_t out_num = static_cast<uint64_t>(outputTensors[0].numel());
+
+    std::vector<at::Tensor> byte_alignment_outputTensors_ = {byte_alignment(outputTensors[0])};
+    std::vector<at::Tensor> byte_alignment_inputTensors_;
+    for (unsigned int i = 0; i < inputTensors[0].size(); i++) {
+        byte_alignment_inputTensors_.push_back(byte_alignment(inputTensors[0][i]));
+    }
+    std::vector<std::vector<at::Tensor>> byte_alignment_inputTensors;
+    byte_alignment_inputTensors.push_back(byte_alignment_inputTensors_);
+
+    auto inputFlattened = flatten_for_scatter_gather(byte_alignment_inputTensors, byte_alignment_outputTensors_, size_);
     check_npu_tensors_different_devices(inputFlattened);
 
     return collective(
         inputFlattened,
-        outputTensors,
+        byte_alignment_outputTensors_,
         [&](at::Tensor& input, at::Tensor& output, HcclComm comm, c10_npu::NPUStream& stream) {
             auto hcclType = getHcclDataType(input.scalar_type());
             checkSupportedDataTypeOfAllReduce(hcclType);
@@ -1235,11 +1245,30 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                                 std::make_pair(inputTensors[i][j].storage().getWeakStorageImpl(), hcclStreams[i]));
                         }
                     }
-                    inputFlattened[i][j].copy_(inputTensors[i][j], true);
+                    inputFlattened[i][j].copy_(byte_alignment(inputTensors[i][j]), true);
                 }
             }
         },
-        [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {});
+        [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {
+            work->lazyDestory(byte_alignment_outputTensors_);
+            for (const auto i : c10::irange(outputTensors.size())) {
+                c10_npu::NPUStreamGuard guard(hcclStreams[i]);
+                if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::AVOID_RECORD_STREAM) {
+                    work->stashed_for_allocator_safety_.push_back(outputTensors[i]);
+                } else {
+                    c10_npu::NPUCachingAllocator::recordStream(
+                        outputTensors[i].storage().data_ptr(), hcclStreams[i]);
+
+                    if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
+                        work->recorded_outputs_.push_back(
+                            std::make_pair(outputTensors[i].storage().getWeakStorageImpl(), hcclStreams[i]));
+                    }
+                }
+                at::Tensor output_tensor = byte_alignment_outputTensors_[i].slice(1, 0, out_num);
+                at::Tensor output_tensor_shape = at::reshape(output_tensor, outputTensors[i].sizes());
+                outputTensors[i].copy_(output_tensor_shape, true);
+            }
+        });
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base(
