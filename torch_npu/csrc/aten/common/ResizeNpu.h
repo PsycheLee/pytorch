@@ -161,22 +161,32 @@ static at::Tensor npu_storage_resize(const at::Tensor& self, int64_t size)
     return self;
 }
 
+template <typename T>
+T maybe_convert_symint(c10::SymInt) = delete;
+
+template <>
+inline c10::SymInt maybe_convert_symint(c10::SymInt x) { return x; }
+
+template <>
+inline int64_t maybe_convert_symint(c10::SymInt x) { return x.guard_int(__FILE__, __LINE__); }
+
+template <typename T>
 static inline void checkInBoundsForStorage(
-    c10::IntArrayRef size,
-    c10::IntArrayRef stride,
-    int64_t storage_offset,
+    c10::ArrayRef<T> size,
+    c10::ArrayRef<T> stride,
+    T storage_offset,
     const caffe2::TypeMeta data_type,
     const c10::Storage& new_storage)
 {
-    int64_t storage_size_bytes =
-        static_cast<int64_t>(at::detail::computeStorageNbytes(size, stride, data_type.itemsize()));
-    int64_t storage_offset_bytes = storage_offset * static_cast<int64_t>(data_type.itemsize());
+    T storage_size_bytes =
+        at::detail::computeStorageNbytes(size, stride, data_type.itemsize());
+    T storage_offset_bytes = storage_offset * data_type.itemsize();
     if (storage_size_bytes == 0) {
         // NB: (a tensor with arbitrary 0 dims)'s storage can have any numel.
         return;
     }
 
-    int64_t new_storage_size_bytes = static_cast<int64_t>(new_storage.nbytes());
+    T new_storage_size_bytes = maybe_convert_symint<T>(new_storage.sym_nbytes());
     TORCH_CHECK(
         storage_size_bytes + storage_offset_bytes <= new_storage_size_bytes,
         "setStorage: sizes ",
@@ -189,7 +199,7 @@ static inline void checkInBoundsForStorage(
         ", and itemsize ",
         data_type.itemsize(),
         " requiring a storage size of ",
-        storage_size_bytes,
+        storage_size_bytes + storage_offset_bytes,
         " are out of bounds for storage of size ",
         new_storage_size_bytes);
 }
