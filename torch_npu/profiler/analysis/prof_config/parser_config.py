@@ -31,30 +31,47 @@ from ..prof_view.communication_parser import CommunicationParser
 
 class ParserConfig:
     COMMON_CONFIG = {
-        Constant.TENSORBOARD_TRACE_HANDLER: [
-            TracePreParser,
-            TreeBuildParser,
-            CANNExportParser,
-            CANNTimelineParser,
-            RelationParser,
-            MemoryPrepareParser,
-            CANNAnalyzeParser,
-            OperatorViewParser,
-            TraceViewParser,
-            KernelViewParser,
-            TraceStepTimeParser,
-            MemoryViewParser,
-            IntegrateParser,
-            CommunicationParser
-        ],
-        Constant.EXPORT_CHROME_TRACE: [TracePreParser, TreeBuildParser, CANNExportParser, CANNTimelineParser,
-                                       TraceViewParser],
-        Constant.EXPORT_STACK: [TreeBuildParser, CANNExportParser, CANNTimelineParser, StackViewParser]
+        Constant.Text: {
+            Constant.TENSORBOARD_TRACE_HANDLER: [
+                TracePreParser,
+                TreeBuildParser,
+                CANNExportParser,
+                CANNTimelineParser,
+                RelationParser,
+                MemoryPrepareParser,
+                CANNAnalyzeParser,
+                OperatorViewParser,
+                TraceViewParser,
+                KernelViewParser,
+                TraceStepTimeParser,
+                MemoryViewParser,
+                IntegrateParser,
+                CommunicationParser
+            ],
+            Constant.EXPORT_CHROME_TRACE: [TracePreParser, TreeBuildParser, CANNExportParser, CANNTimelineParser,
+                                        TraceViewParser],
+            Constant.EXPORT_STACK: [TreeBuildParser, CANNExportParser, CANNTimelineParser, StackViewParser]
+        },
+        Constant.Db: {
+            Constant.TENSORBOARD_TRACE_HANDLER: [],
+            Constant.EXPORT_CHROME_TRACE: [TracePreParser, TreeBuildParser, CANNExportParser, CANNTimelineParser,
+                                        TraceViewParser],
+            Constant.EXPORT_STACK: [TreeBuildParser, CANNExportParser, CANNTimelineParser, StackViewParser]
+        }
     }
 
-    ONLY_FWK_CONFIG = {Constant.TENSORBOARD_TRACE_HANDLER: [OperatorViewParser, TraceViewParser, MemoryViewParser],
-                       Constant.EXPORT_CHROME_TRACE: [TraceViewParser],
-                       Constant.EXPORT_STACK: [StackViewParser]}
+    ONLY_FWK_CONFIG = {
+        Constant.Text: {
+            Constant.TENSORBOARD_TRACE_HANDLER: [OperatorViewParser, TraceViewParser, MemoryViewParser],
+            Constant.EXPORT_CHROME_TRACE: [TraceViewParser],
+            Constant.EXPORT_STACK: [StackViewParser]
+        },
+        Constant.Db: {
+            Constant.TENSORBOARD_TRACE_HANDLER: [],
+            Constant.EXPORT_CHROME_TRACE: [TraceViewParser],
+            Constant.EXPORT_STACK: [StackViewParser]
+        }
+    }
 
     PARSER_NAME_MAP = {
         TracePreParser: Constant.TRACE_PRE_PARSER,
