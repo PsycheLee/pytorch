@@ -83,6 +83,7 @@ class Constant(object):
     AI_CORE_METRICS = '_aic_metrics'
     L2_CACHE = '_l2_cache'
     DATA_SIMPLIFICATION = '_data_simplification'
+    TYPE = '_type'
     LEVEL0 = "Level0"
     LEVEL1 = "Level1"
     LEVEL2 = "Level2"
@@ -94,6 +95,8 @@ class Constant(object):
     AicResourceConflictRatio = "ACL_AICORE_RESOURCE_CONFLICT_RATIO"
     AicL2Cache = "ACL_AICORE_L2_CACHE"
     AicMetricsNone = "ACL_AICORE_NONE"
+    Db = "db"
+    Text = "text"
 
     # profiler end info
     END_INFO = "end_info"
@@ -148,6 +151,12 @@ class Constant(object):
 
     TRACE_VIEW_TEMP = "trace_view_temp.json"
 
+    # db data type
+    SQL_TEXT_TYPE = "TEXT"
+    SQL_INTEGER_TYPE = "INTEGER"
+    SQL_NUMERIC_TYPE = "NUMERIC"
+    SQL_REAL_TYPE = "REAL"
+
 
 def print_info_msg(message: str):
     time_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
@@ -201,3 +210,68 @@ def convert_us2ns(us: Union[str, float, int], tail="\t") -> int:
     else:
         raise RuntimeError("Invalid input us!")
     return result
+
+class DbNameConstant():
+    # db name
+    DB_ASCEND_PYTORCH = "ascend_pytorch.db"
+    DB_ANALYSIS = "analysis.db"
+
+    # table name
+    TABLE_OP_RANGE = "PytorchOpRange"
+    TABLE_OP_MARK = "PytorchOpMark"
+    TABLE_MEMORY_USAGE = "PytorchMemoryUsage"
+    TABLE_PYTHON_MODULE_CALL = "PytorchModuleCall"
+    TABLE_PYTHON_FUNC_CALL = "PythonFuncCall"
+
+class TableColumnsManager():    
+    TableColumns = {
+        DbNameConstant.TABLE_OP_RANGE : [
+            ("start_time", Constant.SQL_INTEGER_TYPE),
+            ("end_time", Constant.SQL_INTEGER_TYPE),
+            ("sequence_number", Constant.SQL_INTEGER_TYPE),
+            ("process_id", Constant.SQL_INTEGER_TYPE),
+            ("start_thread_id", Constant.SQL_INTEGER_TYPE),
+            ("end_thread_id", Constant.SQL_INTEGER_TYPE),
+            ("forward_thread_id", Constant.SQL_INTEGER_TYPE),
+            ("is_async", Constant.SQL_INTEGER_TYPE),
+            ("op_name", Constant.SQL_TEXT_TYPE),
+            ("input_dtypes", Constant.SQL_TEXT_TYPE),
+            ("input_shapes", Constant.SQL_TEXT_TYPE),
+            ("call_stack", Constant.SQL_TEXT_TYPE),
+            ("module_hierarchy", Constant.SQL_TEXT_TYPE),
+            ("flops", Constant.SQL_TEXT_TYPE)
+        ],
+        DbNameConstant.TABLE_OP_MARK : {
+            ("timestamp", Constant.SQL_INTEGER_TYPE),
+            ("category", Constant.SQL_INTEGER_TYPE),
+            ("correction_id", Constant.SQL_INTEGER_TYPE),
+            ("thread_id", Constant.SQL_INTEGER_TYPE),
+            ("process_id", Constant.SQL_INTEGER_TYPE),
+            ("name", Constant.SQL_TEXT_TYPE)
+        },
+        DbNameConstant.TABLE_MEMORY_USAGE : {
+            ("memory_ptr", Constant.SQL_INTEGER_TYPE),
+            ("timestamp", Constant.SQL_INTEGER_TYPE),
+            ("alloc_size", Constant.SQL_INTEGER_TYPE),
+            ("total_allocted_size", Constant.SQL_INTEGER_TYPE),
+            ("total_resetved_size", Constant.SQL_INTEGER_TYPE),
+            ("device_type", Constant.SQL_INTEGER_TYPE),
+            ("device_id", Constant.SQL_INTEGER_TYPE),
+            ("thread_id", Constant.SQL_INTEGER_TYPE),
+            ("process_id", Constant.SQL_INTEGER_TYPE)
+        },
+        DbNameConstant.TABLE_PYTHON_MODULE_CALL : {
+            ("module_call_id", Constant.SQL_INTEGER_TYPE),
+            ("thread_id", Constant.SQL_INTEGER_TYPE),
+            ("process_id", Constant.SQL_INTEGER_TYPE),
+            ("module_uid", Constant.SQL_TEXT_TYPE),
+            ("module_name", Constant.SQL_TEXT_TYPE)
+        },
+        DbNameConstant.TABLE_PYTHON_FUNC_CALL : {
+            ("start_time", Constant.SQL_INTEGER_TYPE),
+            ("thread_id", Constant.SQL_INTEGER_TYPE),
+            ("process_id", Constant.SQL_INTEGER_TYPE),
+            ("trace_tag", Constant.SQL_INTEGER_TYPE),
+            ("func_name", Constant.SQL_TEXT_TYPE)
+        }
+    }

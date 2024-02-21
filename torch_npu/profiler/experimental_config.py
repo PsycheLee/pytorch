@@ -1,6 +1,7 @@
 import torch_npu._C
 
 from .analysis.prof_common_func.constant import Constant, print_warn_msg
+from .analysis.prof_common_func.cann_package_manager import CannPackageManager
 
 
 def supported_profiler_level():
@@ -28,6 +29,10 @@ class AiCMetrics:
     ResourceConflictRatio = Constant.AicResourceConflictRatio
     L2Cache = Constant.AicL2Cache
 
+class ExportType:
+    Db = Constant.Db
+    Text = Constant.Text
+
 
 class _ExperimentalConfig:
     def __init__(self,
@@ -35,7 +40,8 @@ class _ExperimentalConfig:
                  aic_metrics: int = Constant.AicMetricsNone,
                  l2_cache: bool = False,
                  data_simplification: bool = True,
-                 record_op_args: bool = False):
+                 record_op_args: bool = False,
+                 type: int = Constant.Text):
         self._profiler_level = profiler_level
         self._aic_metrics = aic_metrics
         if self._profiler_level != Constant.LEVEL0 and self._aic_metrics == Constant.AicMetricsNone:
@@ -43,6 +49,7 @@ class _ExperimentalConfig:
         self._l2_cache = l2_cache
         self._data_simplification = data_simplification
         self.record_op_args = record_op_args
+        self._type = type
         self._check_params()
 
     def __call__(self) -> torch_npu._C._profiler._ExperimentalConfig:
@@ -51,6 +58,13 @@ class _ExperimentalConfig:
                                                           l2_cache=self._l2_cache,
                                                           record_op_args=self.record_op_args)
 
+    def _check_export_type_param(self):
+        if self._type not in (ExportType.Text, ExportType.Db):
+            raise ValueError("Invalid parameter type, which must be set to text or db!")
+        if self._type == Constant.Text:
+            return
+        CannPackageManager.check_cann_package_support_export_db()
+    
     def _check_params(self):
         if self._profiler_level == Constant.LEVEL0 and self._aic_metrics != Constant.AicMetricsNone:
             print_warn_msg("Please use level1 or level2 if you want to collect aic metrics, reset aic metrics to None!")
@@ -76,3 +90,4 @@ class _ExperimentalConfig:
                 self._aic_metrics = Constant.AicMetricsNone
             else:
                 self._aic_metrics = AiCMetrics.PipeUtilization
+        self._check_export_type_param()
