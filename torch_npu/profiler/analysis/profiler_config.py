@@ -41,15 +41,10 @@ class ProfilerConfig:
         self._freq = 100.0
         self._time_offset = 0
         self._start_cnt = 0
-        self._export_type = Constant.Text
 
     @property
     def data_simplification(self):
         return self._data_simplification
-    
-    @property
-    def export_type(self):
-        return self._export_type
 
     def is_number(self, string):
         pattern = re.compile(r'^[-+]?[0-9]*\.?[0-9]+([eE][-+]?[0-9]+)?$')
@@ -129,7 +124,6 @@ class ProfilerConfig:
         self._ai_core_metrics = experimental_config.get(Constant.AI_CORE_METRICS, self._ai_core_metrics)
         self._l2_cache = experimental_config.get(Constant.L2_CACHE, self._l2_cache)
         self._data_simplification = experimental_config.get(Constant.DATA_SIMPLIFICATION, self._data_simplification)
-        self._export_type = experimental_config.get(Constant.TYPE, self._export_type)
 
     def get_parser_bean(self):
         return self.LEVEL_PARSER_CONFIG.get(self._profiler_level) + self._get_l2_cache_bean()

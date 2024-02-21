@@ -153,7 +153,3 @@ class ProfilerPathManager:
                 for cann_rm_dir in cann_rm_dirs:
                     target_path = os.path.join(cann_path, cann_rm_dir)
                     PathManager.remove_path_safety(target_path)
-
-    @classmethod
-    def check_db_path_valid():
-        

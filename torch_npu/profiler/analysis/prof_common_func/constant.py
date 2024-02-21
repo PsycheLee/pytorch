@@ -1,6 +1,4 @@
 import os
-import shutil
-import subprocess
 from datetime import datetime
 from typing import Union
 
@@ -74,7 +72,6 @@ class Constant(object):
     AI_CORE_METRICS = '_aic_metrics'
     L2_CACHE = '_l2_cache'
     DATA_SIMPLIFICATION = '_data_simplification'
-    TYPE = '_type'
     LEVEL0 = "Level0"
     LEVEL1 = "Level1"
     LEVEL2 = "Level2"
@@ -86,8 +83,6 @@ class Constant(object):
     AicResourceConflictRatio = "ACL_AICORE_RESOURCE_CONFLICT_RATIO"
     AicL2Cache = "ACL_AICORE_L2_CACHE"
     AicMetricsNone = "ACL_AICORE_NONE"
-    Db = "db"
-    Text = "text"
 
     # profiler end info
     END_INFO = "end_info"
@@ -195,25 +190,3 @@ def convert_us2ns(us: Union[str, float, int], tail="\t") -> int:
     else:
         raise RuntimeError("Invalid input us!")
     return result
-
-def check_cann_package_support_export_db():
-    err_msg = "Failed to check if current CANN package version support export db!"
-    try:
-        msprof_path = shutil.which("msprof")
-        if not msprof_path:
-            print_error_msg(f"{err_msg} msprof command not found!")
-            raise RuntimeError(f"{err_msg} msprof command not found!")
-        
-        COMMAND_SUCCESS = 0
-        completed_process = subprocess.run([msprof_path, "--help"], capture_output=True, shell=False, text=True)
-        if completed_process.returncode != COMMAND_SUCCESS:
-            print_error_msg(f"{err_msg} Failed to run command: msprof --help!")
-            raise RuntimeError(f"{err_msg} Failed to run command: msprof --help!")
-        if "--type" not in completed_process.stdout:
-            unsupported_msg = "Current CANN package version does not support export db, \
-                you cann install supported version or set type in experimental_config to text."
-            print_error_msg(unsupported_msg)
-            raise RuntimeError(unsupported_msg)
-    except Exception:
-        print_error_msg(err_msg)
-        raise RuntimeError(err_msg)
