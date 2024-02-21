@@ -6,6 +6,7 @@
 #include "torch_npu/csrc/aten/CustomFunctions.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
+#include "torch_npu/csrc/core/npu/NPUGuard.h"
 
 namespace at_npu
 {
@@ -109,9 +110,10 @@ namespace at_npu
       return CalcuOpUtil::ConvertToAclDataType(data_type, realDataType);
     }
 
-    at::Tensor OpPreparation::copy_scalar_to_device(const c10::Scalar &cpu_scalar,
-                                                    at::ScalarType scalar_data_type)
+    at::Tensor OpPreparation::copy_scalar_to_device(const c10::Scalar &cpu_scalar, at::ScalarType scalar_data_type,
+                                                    c10::Device device)
     {
+      c10_npu::NPUGuard guard(device);
       return CalcuOpUtil::CopyScalarToDevice(cpu_scalar, scalar_data_type);
     }
 
