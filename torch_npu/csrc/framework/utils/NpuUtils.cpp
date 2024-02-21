@@ -17,6 +17,7 @@
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/CustomFunctions.h"
+#include "torch_npu/csrc/profiler/npu_profiler.h"
 #ifndef BUILD_LIBTORCH
 #endif
 
@@ -264,14 +265,6 @@ void NpuUtils::check_1d(const at::Tensor &t, const char *arg, const char *fn) {
 }
 
 #ifndef BUILD_LIBTORCH
-void NpuUtils::ProfReportMarkData(const std::string &msg) {
-  if (msg.empty()) {
-    return;
-  }
-  if (get_global_enable_profiling().load(std::memory_order_relaxed)) {
-    torch_npu::profiler::PutMarkStamp(msg);
-  }
-}
 
 void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, const std::string &data, uint64_t correlation_id) {
   if (data.empty()) {
