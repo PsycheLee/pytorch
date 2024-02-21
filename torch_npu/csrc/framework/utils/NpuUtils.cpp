@@ -33,8 +33,6 @@
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/CustomFunctions.h"
-#include "torch_npu/csrc/profiler/e2e_profiler.h"
-#include "torch_npu/csrc/profiler/npu_profiler.h"
 
 namespace at_npu {
 namespace native {
@@ -293,11 +291,6 @@ void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, const std::str
   if (data.empty()) {
     return;
   }
-  if (get_global_enable_profiling().load(std::memory_order_relaxed)) {
-    uint32_t e2e_category = (category == 0 || category == 1) ? 0 : 1;
-    torch_npu::profiler::MarkQueueStamp(e2e_category, data);
-    return;
-  }
   if (torch_npu::profiler::profDataReportEnable().load(std::memory_order_relaxed)) {
     torch_npu::profiler::reportMarkDataToNpuProfiler(category, data, correlation_id);
   }
@@ -318,11 +311,6 @@ void NpuUtils::DqueueAnyncMemcpy(c10_npu::queue::QueueParas * para, uint32_t cat
 
 void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, size_t offset) {
   if (C10_UNLIKELY(!data)) {
-    return;
-  }
-  if (get_global_enable_profiling().load(std::memory_order_relaxed)) {
-    uint32_t e2e_category = (category == 2 || category == 3) ? 1 : 0;
-    torch_npu::profiler::MarkQueueStamp(e2e_category, data, offset);
     return;
   }
   if (torch_npu::profiler::profDataReportEnable().load(std::memory_order_relaxed)) {
