@@ -72,7 +72,7 @@ std::map<HcclDataType, std::string> kHcclDataTypeToStringMap = {
     {HCCL_DATA_TYPE_BFP16, "at::kBFloat16"},
 };
 
-int64_t physical_numel(at::Tensor& self)
+int64_t physical_numel(const at::Tensor& self)
 {
     auto sizes = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_.storage_sizes_;
     int64_t n = 1;
@@ -83,7 +83,7 @@ int64_t physical_numel(at::Tensor& self)
 }
 
 // use tensor numel when the format is ACL_FORMAT_ND or ACL_FORMAT_NCHW
-uint64_t getNumelForHCCL(at::Tensor& self)
+uint64_t getNumelForHCCL(const at::Tensor& self)
 {
     aclFormat format = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_.npu_format_;
     if (format != ACL_FORMAT_ND and format != ACL_FORMAT_NCHW) {
@@ -204,9 +204,9 @@ void syncStreams(
         c10_npu::NPUStream& hcclStream = hcclStreams[i];
         c10_npu::NPUEvent& hcclEvent = hcclEvents[i];
         hcclEvent.record(c10_npu::getCurrentNPUStream(devices[i].index()));
-        ASCEND_LOGI("Event: record hccl group is successfully executed.");
+        ASCEND_LOGI("Event: record hccl group is successfully executed, event=%p", hcclEvent.event());
         hcclEvent.block(hcclStream);
-        ASCEND_LOGI("Event: block hccl group is successfully executed.");
+        ASCEND_LOGI("Event: block hccl group is successfully executed, event=%p", hcclEvent.event());
     }
 }
 
@@ -455,7 +455,7 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
         auto currentStream = c10_npu::getCurrentNPUStream(devices_[i].index());
         // Block the current stream on the HCCL stream
         (*hcclEndEvents_)[i].block(currentStream);
-        ASCEND_LOGI("Event: block hccl work is successfully executed.");
+        ASCEND_LOGI("Event: block hccl work is successfully executed, event=%p", (*hcclEndEvents_)[i].event());
         // If we use the work to do barrier, we should block here
         if (!barrierTensors_.empty()) {
             c10_npu::NPUGuard npuGuard(devices_[i]);
@@ -1228,7 +1228,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     for (size_t i = 0; i < inputs.size(); ++i) {
         c10_npu::NPUStream& hcclStream = hcclStreams_[key][i];
         (*(work->hcclEndEvents_))[i].record(hcclStream);
-        ASCEND_LOGI("Event: record hccl work is successfully executed.");
+        ASCEND_LOGI("Event: record hccl work is successfully executed, event=%p", (*(work->hcclEndEvents_))[i].event());
         work->hcclComms_[i] = hcclComms[i];
     }
     work->blockingWait_ = blockingWait_;
@@ -1303,6 +1303,56 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
             }
         },
         c10d::OpType::ALLREDUCE);
+}
+
+
+c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
+    std::vector<std::string>& op_type,
+    std::vector<at::Tensor>& tensors,
+    std::vector<uint32_t> remote_rank_list)
+{
+    std::vector<at::Tensor> tensors_tmp = {tensors[0]};
+    return collective(
+        tensors_tmp,
+        tensors_tmp,
+        [&](at::Tensor& input, at::Tensor& output, HcclComm comm, c10_npu::NPUStream& stream) {
+            RECORD_FUNCTION("HcclBatchSendRecv", std::vector<c10::IValue>({input}));
+			auto itemNum = static_cast<uint32_t>(op_type.size());
+			std::vector<void *> tensor_ptr_list;
+			std::vector<uint64_t> numel_list;
+			std::vector<HcclDataType> type_list;
+			for (size_t i = 0; i < op_type.size(); ++i) {
+			    tensor_ptr_list.push_back(tensors[i].data_ptr());
+			    numel_list.push_back(getNumelForHCCL(tensors[i]));
+			    type_list.push_back(getHcclDataType(tensors[i].scalar_type()));
+			}
+			auto hccl_call = [tensor_ptr_list, numel_list, type_list, remote_rank_list, op_type, itemNum, comm, stream]() -> int {
+			    HcclSendRecvItem sendRecvInfo[itemNum];
+			    HcclSendRecvType currType;
+			    for (size_t i = 0; i < op_type.size(); ++i) {
+			        if (op_type[i] == "isend") {
+			            currType = HcclSendRecvType::HCCL_SEND;
+			        } else if (op_type[i] == "irecv") {
+			            currType = HcclSendRecvType::HCCL_RECV;
+			        } else {
+			            currType = HcclSendRecvType::HCCL_SEND_RECV_RESERVED;
+			        }
+			        sendRecvInfo[i] = HcclSendRecvItem{currType,
+			                                           tensor_ptr_list[i],
+			                                           numel_list[i],
+			                                           type_list[i],
+			                                           remote_rank_list[i]
+			                                           };
+			    }
+			    return hcclBatchIsendIrecv(sendRecvInfo, itemNum, comm, stream.stream(false));
+			};
+			at_npu::native::OpCommand cmd;
+            cmd.Name("HcclBatchSendRecv");
+            cmd.SetCustomHandler(hccl_call);
+            cmd.Run();
+            return HCCL_SUCCESS;
+        },
+        c10d::OpType::UNKNOWN);
 }
 
 int g_broadcastID = 100000;

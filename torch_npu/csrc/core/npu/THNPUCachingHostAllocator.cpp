@@ -269,7 +269,7 @@ struct HostAllocator {
 
             EventPool::Event event = event_pool_.get(it->device_index());
             event->record(*it);
-            ASCEND_LOGI("Event: record HostAllocator is successfully executed.");
+            ASCEND_LOGI("Event: record HostAllocator is successfully executed, event=%p", event.get());
 
             block.event_count++;
             npu_events.emplace_back(std::move(event), block.ptr);
@@ -346,6 +346,11 @@ struct THNPUCachingHostAllocator final : public at::Allocator {
     at::DeleterFnPtr raw_deleter() const override
     {
         return &THNPUCachingHostDeleter;
+    }
+    // Note [COW/lazy_clone is not supported yet]
+    void copy_data(void* dest, const void* src, std::size_t count) const
+    {
+        TORCH_CHECK_NOT_IMPLEMENTED(false, "Not implemented for THNPUCachingHostAllocator");
     }
 };
 
