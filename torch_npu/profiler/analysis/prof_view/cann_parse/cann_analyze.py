@@ -20,6 +20,7 @@ import subprocess
 from ...prof_common_func.constant import print_warn_msg, Constant, print_error_msg
 from ...prof_common_func.path_manager import ProfilerPathManager
 from ...prof_view.base_parser import BaseParser
+from ...profiler_config import ProfilerConfig
 
 
 class CANNAnalyzeParser(BaseParser):
@@ -32,14 +33,16 @@ class CANNAnalyzeParser(BaseParser):
 
     def run(self, deps_data: dict):
         try:
+            ProfilerConfig().load_info(self._profiler_path)
             if not os.path.isdir(self._cann_path):
                 return Constant.SUCCESS, None
             if not self.msprof_path:
                 err_msg = "Export CANN Profiling data faile! msprof command not found!"
                 print_error_msg(err_msg)
                 raise RuntimeError(err_msg)
+            analyze_type = "text" if ProfilerConfig().export_type == Constant.Text else "db"
             completed_analysis = subprocess.run(
-                [self.msprof_path, "--analyze=on", f"--output={self._cann_path}"], capture_output=True, shell=False)
+                [self.msprof_path, "--analyze=on", f"--output={self._cann_path}", f"--type={analyze_type}"], capture_output=True, shell=False)
             if completed_analysis.returncode != self.COMMAND_SUCCESS:
                 print_warn_msg("Failed to analyze CANN Profiling data.")
         except Exception:
