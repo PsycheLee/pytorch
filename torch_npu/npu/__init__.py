@@ -58,9 +58,7 @@ from .memory import (caching_allocator_alloc, caching_allocator_delete,
                      memory_cached, max_memory_cached, memory_snapshot, memory_summary)
 from .streams import Stream, Event
 from . import profiler
-from .npu_frontend_enhance import (set_option, set_aoe, profile, prof_init,
-                                   prof_start, prof_stop, prof_finalize, iteration_start, iteration_end,
-                                   profileConfig, set_compile_mode, set_mm_bmm_format_nd, get_mm_bmm_format_nd,
+from .npu_frontend_enhance import (set_option, set_aoe, set_compile_mode, set_mm_bmm_format_nd, get_mm_bmm_format_nd,
                                    is_jit_compile_false)
 from .backends import *
 
