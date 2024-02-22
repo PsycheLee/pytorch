@@ -47,6 +47,8 @@ __all__ = [
     "memory_snapshot",
     "memory_summary",
     "get_allocator_backend",
+    "NPUPluggableAllocator",
+    "change_current_allocator",
     "Stream",
     "Event",
     "set_option",
@@ -93,13 +95,14 @@ __all__ = [
     "IntTensor",
     "LongTensor",
     "ShortTensor",
+    "BFloat16Tensor",
     "current_blas_handle",
     "config",
     "matmul",
     "conv",
 ]
 
-from typing import Tuple
+from typing import Tuple, Union
 from multiprocessing.util import register_after_fork as _register_after_fork
 import traceback
 import threading

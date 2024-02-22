@@ -543,19 +543,6 @@ class NPUScatterOP(torch.autograd.Function):
         return g.op("npu::NPUScatter", self, indices, updates, dim_i=dim)
 
 
-class NPUQuantUpdateScatterOP(torch.autograd.Function):
-
-    @staticmethod
-    def forward(ctx, *args, **kwargs):
-        return torch.ops.npu.npu_quant_update_scatter(*args, **kwargs)
-
-    @staticmethod
-    def symbolic(g, self: Tensor, indices: Tensor, updates: Tensor, quant_scales: Tensor,
-                 quant_zero_points: Optional[Tensor], reduce: str = 'update', axis: int = 0, quant_axis: int = 1):
-        return g.op("npu::NPUQuantUpdateScatter", self, indices, updates, quant_scales, quant_zero_points, reduce, axis,
-                    quant_axis)
-
-
 class NPULstmOP(torch.autograd.Function):
 
     @staticmethod
@@ -708,10 +695,13 @@ class NPUMmAllReduceBaseOP(torch.autograd.Function):
         return torch.ops.npu.npu_mm_all_reduce_base(*args, **kwargs)
 
     @staticmethod
-    def symbolic(g, self: torch.Tensor, x2: torch.Tensor, hcom: str,
-                 reduce_op: str = 'sum', bias: Optional[Tensor] = None, comm_turn: int = 0):
-        return g.op("npu::NPUMmAllReduceBase", self, x2, hcom,
-                    reduce_op, bias, comm_turn)
+    def symbolic(g, x1: torch.Tensor, x2: torch.Tensor, hcom: str,
+                 reduce_op: str = 'sum', bias: Optional[Tensor] = None, antiquant_scale: Optional[Tensor] = None,
+                 antiquant_offset: Optional[Tensor] = None, x3: Optional[Tensor] = None,
+                 dequant_scale: Optional[Tensor] = None, antiquant_group_size: int = 0, comm_turn: int = 0):
+        return g.op("npu::NPUMmAllReduceBase", x1, x2, hcom, reduce_op, bias, antiquant_scale, antiquant_offset, x3,
+                    dequant_scale, antiquant_group_size, comm_turn)
+
 
 
 class NPUWeightQuantBatchMatmulOP(torch.autograd.Function):
@@ -990,11 +980,6 @@ def wrapper_npu_scatter(self, indices, updates, dim):
     return NPUScatterOP.apply(self, indices, updates, dim)
 
 
-def wrapper_npu_quant_update_scatter(self, indices, updates, quant_scales, quant_zero_points, reduce, axis, quant_axis):
-    return NPUQuantUpdateScatterOP.apply(self, indices, updates, quant_scales, quant_zero_points, reduce, axis,
-                                         quant_axis)
-
-
 def wrapper_npu_stride_add(self, other, offset1, offset2, c1_len):
     return NPUStrideAddOP.apply(self, other, offset1, offset2, c1_len)
 
@@ -1033,8 +1018,11 @@ def wrapper_npu_incre_flash_attention(self, query, key, value, padding_mask, att
                                           num_heads, scale_value, input_layout, num_key_value_heads)
 
 
-def wrapper_npu_mm_all_reduce_base(self, x2, hcom, reduce_op, bias, comm_turn):
-    return NPUMmAllReduceBaseOP.apply(self, x2, hcom, reduce_op, bias, comm_turn)
+def wrapper_npu_mm_all_reduce_base(x1, x2, hcom, reduce_op, bias, antiquant_scale, antiquant_offset, x3,
+                                   dequant_scale, antiquant_group_size, comm_turn):
+    return NPUMmAllReduceBaseOP.apply(x1, x2, hcom, reduce_op, bias, antiquant_scale, antiquant_offset, x3,
+                                      dequant_scale, antiquant_group_size, comm_turn)
+
 
 
 def wrapper_npu_weight_quant_batchmatmul(x, weight, antiquant_scale, antiquant_offset, 
@@ -1087,7 +1075,6 @@ def add_onnx_ops():
     torch_npu.npu_stride_add = wrapper_npu_stride_add
     torch_npu.npu_deep_norm = wrapper_npu_deep_norm
     torch_npu.npu_scatter = wrapper_npu_scatter
-    torch_npu.npu_quant_update_scatter = wrapper_npu_quant_update_scatter
     torch_npu.npu_lstm = wrapper_npu_lstm
     torch_npu.npu_rms_norm = wrapper_npu_rms_norm
     torch_npu.npu_add_rms_norm = wrapper_npu_add_rms_norm

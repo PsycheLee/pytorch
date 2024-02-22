@@ -106,20 +106,20 @@ at::Tensor &scatter_update__functionalization(
     return self;
 }
 
-// Regster functionalization for custom op npu_quant_update_scatter_.
+// Regster functionalization for custom op npu_quant_scatter_.
 // To Get these mutable operators to work with functionalization requires some extra work.
 // We need to register a corresponding out-of-place variant of the op,
 // and register a functionalization kernel that performs some boilerplate to
 // teach functionalization how to map from the mutable op to the out-of-place op.
-at::Tensor &npu_quant_update_scatter__functionalization(
+at::Tensor &npu_quant_scatter__functionalization(
     at::Tensor& self,
     const at::Tensor& indices,
     const at::Tensor& updates,
     const at::Tensor& quant_scales,
     const c10::optional<at::Tensor>& quant_zero_points,
-    c10::string_view reduce,
     int64_t axis,
-    int64_t quant_axis)
+    int64_t quant_axis,
+    c10::string_view reduce)
 {
     {
         // Before converting the mutable op to its functional variant, run meta tensors through the original op.
@@ -137,15 +137,15 @@ at::Tensor &npu_quant_update_scatter__functionalization(
 
         at::AutoDispatchSkipFunctionalize func_guard;
         c10::impl::ExcludeDispatchKeyGuard guard(exclude_keys_for_meta_dispatch);
-        static auto npu_quant_update_scatter__handle = c10::Dispatcher::singleton()
+        static auto npu_quant_scatter__handle = c10::Dispatcher::singleton()
             // specify namespace::op_name, op_overload_name
-            .findSchemaOrThrow("npu::npu_quant_update_scatter_", "")
+            .findSchemaOrThrow("npu::npu_quant_scatter_", "")
             // specify the C++ schema of the original mutable op
             .typed<at::Tensor & (at::Tensor &, const at::Tensor &, const at::Tensor &, const at::Tensor &,
-                                 const c10::optional<at::Tensor> &, c10::string_view, int64_t, int64_t)>();
+                                 const c10::optional<at::Tensor> &, int64_t, int64_t, c10::string_view)>();
 
-        npu_quant_update_scatter__handle.call(self_meta, indices_meta, updates_meta, quant_scales_meta,
-                                              quant_zero_points_meta, reduce, axis, quant_axis);
+        npu_quant_scatter__handle.call(self_meta, indices_meta, updates_meta, quant_scales_meta, quant_zero_points_meta,
+                                       axis, quant_axis, reduce);
     }
 
     // Expect that all input tensors of mutable op are functional tensors
@@ -175,20 +175,19 @@ at::Tensor &npu_quant_update_scatter__functionalization(
     }
 
     // Grab the dispatcher entry corresponding out-of-place variant of the mutable op
-    static auto npu_quant_update_scatter_handle = c10::Dispatcher::singleton()
+    static auto npu_quant_scatter_handle = c10::Dispatcher::singleton()
         // specify namespace::op_name, op_overload_name
-        .findSchemaOrThrow("npu::npu_quant_update_scatter", "")
+        .findSchemaOrThrow("npu::npu_quant_scatter", "")
         // specify the C++ schema of the corresponding out-of-place op
         .typed<at::Tensor (const at::Tensor &, const at::Tensor &, const at::Tensor &, const at::Tensor &,
-                           const c10::optional<at::Tensor> &, c10::string_view, int64_t, int64_t)>();
+                           const c10::optional<at::Tensor> &, int64_t, int64_t, c10::string_view)>();
 
     // Redispath to the out-of-place op when mutable op is called by user
     at::Tensor tmp_output;
     {
         at::AutoDispatchSkipFunctionalize func_guard;
-        tmp_output = npu_quant_update_scatter_handle.call(self_unwrap, indices_unwrap, updates_unwrap,
-                                                          quant_scales_unwrap, quant_zero_points_unwrap, reduce, axis,
-                                                          quant_axis);
+        tmp_output = npu_quant_scatter_handle.call(self_unwrap, indices_unwrap, updates_unwrap, quant_scales_unwrap,
+                                                   quant_zero_points_unwrap, axis, quant_axis, reduce);
     }
 
     // Finally, tell functionalization about the mutation
@@ -205,7 +204,7 @@ TORCH_LIBRARY_IMPL(npu, Functionalize, m)
 
 TORCH_LIBRARY_IMPL(npu, Functionalize, m)
 {
-    m.impl("npu_quant_update_scatter_", npu_quant_update_scatter__functionalization);
+    m.impl("npu_quant_scatter_", npu_quant_scatter__functionalization);
 }
 
 }  // namespace native
