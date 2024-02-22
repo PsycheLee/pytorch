@@ -482,3 +482,19 @@ def npu_anti_quant_meta(x, scale, *, offset=None, dst_dtype=None, src_dtype=None
     if dst_dtype is None:
         return torch.empty_like(x, dtype=torch.float16)
     return torch.empty_like(x, dtype=dst_dtype)
+
+@impl(m, "npu_quant_conv2d")
+def npu_quant_conv2d(input, weight, scale, bias, offset, dtype, stride, pads, dilations,
+                     groups=1, offset_x=0, round_mode='rint'):
+    dim_num = 4
+    input_dim_num = input.dim()
+    weight_dim_num = weight.dim()
+
+    nout = input_dim_num[0]
+    cout = weight_dim_num[0]
+    hout = (input[2] + pads[0] + pads[1] - dilations[0] * (weight[2] - 1) - 1)/stride[0] + 1
+    wout = (input[3] + pads[2] + pads[3] - dilations[1] * (weight[3] - 1) - 1)/stride[1] + 1
+
+    output_dim_list = [nout, cout, hout, wout]
+
+    return torch.empty_like(tuple(output_dim_list), dtype=torch.float16)
