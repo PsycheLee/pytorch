@@ -385,4 +385,5 @@ def add_dynamo_methods():
     TensorVariable.call_method = TensorVariable_call_method
     patch_higher_order_ops()
     patch_functionalize_rng_ops()
+    print("test")
 
