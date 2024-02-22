@@ -291,6 +291,7 @@ void NpuUtils::DqueueAnyncMemcpy(c10_npu::queue::QueueParas * para, uint32_t cat
 void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, size_t offset) {
   if (C10_UNLIKELY(!data)) {
     return;
+  }
   if (torch_npu::profiler::profDataReportEnable().load(std::memory_order_relaxed)) {
     static const std::map<int64_t, DqueueCall> DEQUEUE_CALL_FUNC_MAP{
       {c10_npu::queue::COMPILE_AND_EXECUTE, &DqueueCompileExcute},
