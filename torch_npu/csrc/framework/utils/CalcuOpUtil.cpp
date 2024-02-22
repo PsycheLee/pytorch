@@ -27,7 +27,7 @@ constexpr float EPSILON = 1e-6;
 // check all at::ScalarType is not negative
 #define ENUM_PAIR_FUNC(_1, n)                                                  \
   static_assert(static_cast<int64_t>(at::ScalarType::n) >= 0,                  \
-                #n " is negative");
+                #n " is negative" + OPS_ERROR(ErrCode::PARAM));
 AT_FORALL_SCALAR_TYPES_WITH_COMPLEX_AND_QINTS(ENUM_PAIR_FUNC)
 #undef ENUM_PAIR_FUNC
 
@@ -85,7 +85,7 @@ constexpr aclDataType kATenScalarTypeToAclDataTypeTable
       kATenScalarTypeToAclDataTypeTable[static_cast<int64_t>(at_dtype)] ==     \
           (acl_dtype),                                                         \
       #at_dtype " and " #acl_dtype " is not match any more, please check "       \
-                "AT_ALL_SCALAR_TYPE_AND_ACL_DATATYPE_PAIR and modify it");
+                "AT_ALL_SCALAR_TYPE_AND_ACL_DATATYPE_PAIR and modify it" + OPS_ERROR(ErrCode::TYPE));
 AT_ALL_SCALAR_TYPE_AND_ACL_DATATYPE_PAIR(ENUM_PAIR_FUNC)
 #undef DEFINE_ENUM
 
@@ -156,7 +156,7 @@ c10::Scalar CalcuOpUtil::ConvertTensorToScalar(const at::Tensor &tensor) {
     expScalar = scalar;
   } else {
     ASCEND_LOGE("unsupport scalar type! ");
-    NPU_CHECK_ERROR(ACL_ERROR_UNSUPPORTED_DATA_TYPE);
+    NPU_CHECK_ERROR(ACL_ERROR_UNSUPPORTED_DATA_TYPE, OPS_ERROR(ErrCode::NOT_SUPPORT));
   }
 
   return expScalar;
@@ -171,7 +171,7 @@ at::Tensor CalcuOpUtil::CopyScalarToDevice(const c10::Scalar &cpu_scalar,
 at::Tensor CalcuOpUtil::CopyTensorHostToDevice(const at::Tensor &cpu_tensor) {
   at::Tensor cpuPinMemTensor = cpu_tensor.pin_memory();
   int deviceIndex = 0;
-  NPU_CHECK_ERROR(c10_npu::GetDevice(&deviceIndex));
+  NPU_CHECK_ERROR(c10_npu::GetDevice(&deviceIndex), PTA_ERROR(ErrCode::ACL));
   return cpuPinMemTensor.to(
       c10::Device(c10::DeviceType::PrivateUse1, deviceIndex),
       cpuPinMemTensor.scalar_type(), true, true);
@@ -187,7 +187,7 @@ NPUStatus CalcuOpUtil::AclrtMemcpyAsync(
   void *src_ptr = reinterpret_cast<uint8_t *>(src.first.data_ptr()) +
                   src.second * src.first.itemsize();
   NPU_CHECK_ERROR(c10_npu::queue::LaunchAsyncCopyTask(
-      dst_ptr, dst_size, const_cast<void *>(src_ptr), src_size, kind));
+      dst_ptr, dst_size, const_cast<void *>(src_ptr), src_size, kind), PTA_ERROR(ErrCode::ACL));
 
   return "SUCCESS";
 }

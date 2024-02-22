@@ -9,11 +9,11 @@
 
 int main(int argc, const char* argv[]) {
   if (argc != 2) {
-    TORCH_CHECK(false, "Please input the model name!");
+    TORCH_CHECK(false, "Please input the model name!", PTA_ERROR(ErrCode::PARAM));
   }
 
   if (!argv[1]) {
-    TORCH_CHECK(false, "Got invalid model name!");
+    TORCH_CHECK(false, "Got invalid model name!", PTA_ERROR(ErrCode::PARAM));
   }
 
   std::cout << "module: " << argv[1] << std::endl;

@@ -59,7 +59,7 @@ aclrtContext GetDeviceContext(int32_t device);
 
 C10_NPU_API inline c10::DeviceIndex current_device() {
   int cur_device = 0;
-  NPU_CHECK_ERROR(c10_npu::GetDevice(&cur_device));
+  NPU_CHECK_ERROR(c10_npu::GetDevice(&cur_device), PTA_ERROR(ErrCode::ACL));
   return static_cast<c10::DeviceIndex>(cur_device);
 }
 

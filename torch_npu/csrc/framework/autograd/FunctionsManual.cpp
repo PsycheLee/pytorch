@@ -53,14 +53,14 @@ Tensor toNonOptPrimal(const c10::optional<Tensor>& t) {
 }
 
 void copy_range(variable_list& out, IndexRange range, const Tensor& t) {
-  AT_ASSERT(range.second <= out.size());
-  AT_ASSERTM(range.second - range.first == 1, "inconsistent range for Tensor output");
+  AT_ASSERT(range.second <= out.size(), OPS_ERROR(ErrCode::VALUE));
+  AT_ASSERTM(range.second - range.first == 1, "inconsistent range for Tensor output" + OPS_ERROR(ErrCode::VALIE));
   out[range.first] = t;
 }
 
 void copy_range(variable_list& out, IndexRange range, at::ArrayRef<Tensor> t) {
-  AT_ASSERT(range.second <= out.size());
-  AT_ASSERTM(range.second - range.first == t.size(), "inconsistent range for TensorList output");
+  AT_ASSERT(range.second <= out.size(), OPS_ERROR(ErrCode::VALUE));
+  AT_ASSERTM(range.second - range.first == t.size(), "inconsistent range for TensorList output" + OPS_ERROR(ErrCode::VALIE));
   std::copy(t.begin(), t.end(), out.begin() + range.first);
 }
 

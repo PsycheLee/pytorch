@@ -71,7 +71,7 @@ NPUDeviceProp* GetDeviceProperties(int64_t deviceid)
     } else {
       prop.name = std::string(device_name);
     }
-    NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total), PTA_ERROR(ErrCode::ACL));
     prop.totalGlobalMem = device_total;
     return &prop;
 }
@@ -98,7 +98,7 @@ NPUDeviceMem* GetDeviceMemories(int64_t deviceid)
     c10_npu::NPUGuard guard(deviceid);
     size_t device_free;
     size_t device_total;
-    NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total), PTA_ERROR(ErrCode::ACL));
     memory.totalGlobalMem = device_total;
     memory.freeMem = device_free;
     return &memory;
@@ -211,18 +211,18 @@ static PyObject* THNPModule_initExtension(PyObject* self, PyObject* noargs)
           c10_npu::NpuSysCtrl::GetInstance().Initialize();
       if (status !=
           c10_npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
-        throw python_error();
+        throw python_error() + PTA_ERROR(ErrCode::GE);
       }
     }
     auto m = THPObjectPtr(PyImport_ImportModule("torch.npu"));
     if (!m) {
-        throw python_error();
+        throw python_error() + PTA_ERROR(ErrCode::NOT_FOUND);
     }
 
     auto set_module_attr = [&](const char* name, PyObject* v) {
       // PyObject_SetAttrString doesn't steal reference. So no need to incref.
       if (PyObject_SetAttrString(m, name, v) < 0) {
-        throw python_error();
+        throw python_error() + PTA_ERROR(ErrCode::PARAM);
       }
     };
     auto num_npus = c10_npu::device_count();
@@ -250,7 +250,7 @@ PyObject* THNPModule_npuSynchronize(PyObject* _unused, PyObject* noargs)
 
 void THNPModule_setDevice(int device)
 {
-    NPU_CHECK_ERROR(c10_npu::SetDevice(device));
+    NPU_CHECK_ERROR(c10_npu::SetDevice(device), PTA_ERROR(ErrCode::ACL));
 }
 
 PyObject* THNPModule_setDevice_wrap(PyObject* self, PyObject* arg)
@@ -269,7 +269,7 @@ PyObject* THNPModule_setDevice_wrap(PyObject* self, PyObject* arg)
     int pre_device = 0;
     auto ret = c10_npu::GetDevice(&pre_device);
     if (ret != ACL_ERROR_NONE) {
-        NPU_CHECK_ERROR(c10_npu::SetDevice(device));
+        NPU_CHECK_ERROR(c10_npu::SetDevice(device), PTA_ERROR(ErrCode::ACL));
     } else if (pre_device != device) {
         c10_npu::NpuSysCtrl::GetInstance().ExchangeDevice(pre_device, device);
     }
@@ -283,7 +283,7 @@ PyObject* THNPModule_getDevice_wrap(PyObject* self, PyObject* noargs)
     HANDLE_TH_ERRORS
     int device;
     torch_npu::utils::npu_lazy_init();
-    NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+    NPU_CHECK_ERROR(c10_npu::GetDevice(&device), PTA_ERROR(ErrCode::ACL));
     return PyLong_FromLong(device);
     END_HANDLE_TH_ERRORS
 }
@@ -301,7 +301,7 @@ PyObject* THNPModule_npuCanDeviceAccessPeer_wrap(PyObject* self, PyObject* args)
     PyObject *value_1 = nullptr;
     PyObject *value_2 = nullptr;
     if (!PyArg_ParseTuple(args, "OO", &value_1, &value_2)) {
-      throw torch::TypeError("Pybind failed to parse parameters.");
+      throw torch::TypeError("Pybind failed to parse parameters.") + PTA_ERROR(ErrCode::PARAM);
     }
     int32_t device_id = THPUtils_unpackInt(value_1);
     int32_t peer_device_id = THPUtils_unpackInt(value_2);
@@ -319,7 +319,7 @@ PyObject* THNPModule_getDeviceUtilizationRate_wrap(PyObject* self, PyObject* dev
     util_info.cubeUtilization = 0;
     util_info.vectorUtilization = 0;
     util_info.utilizationExtend = nullptr;
-    NPU_CHECK_ERROR(c10_npu::acl::AclrtGetDeviceUtilizationRate(device, &util_info));
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtGetDeviceUtilizationRate(device, &util_info), PTA_ERROR(ErrCode::ACL));
     int32_t cube = util_info.cubeUtilization;
     int32_t vector = util_info.vectorUtilization;
     int32_t util_rate = 0;
@@ -407,7 +407,7 @@ PyObject* THNPModule_setStream_wrap(
         stream_id, device_index, static_cast<c10::DeviceType>(device_type));
 
     int device;
-    NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+    NPU_CHECK_ERROR(c10_npu::GetDevice(&device), PTA_ERROR(ErrCode::ACL));
     if (device != stream.device_index()) {
       THNPModule_setDevice(stream.device_index());
     }
@@ -647,7 +647,7 @@ PyObject* THNPModule_npuUnlockMutex(PyObject *module, PyObject *noargs)
 PyObject* THNPModule_initDump(PyObject* _unused, PyObject* noargs) {
     HANDLE_TH_ERRORS
     pybind11::gil_scoped_release no_gil;
-    NPU_CHECK_ERROR(aclmdlInitDump());
+    NPU_CHECK_ERROR(aclmdlInitDump(), PTA_ERROR(ErrCode::ACL));
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
 }
@@ -660,7 +660,7 @@ PyObject* THNPModule_setDump(PyObject* _unused, PyObject* arg) {
     std::string cfg_file = THPUtils_unpackString(arg);
     {
       pybind11::gil_scoped_release no_gil;
-      NPU_CHECK_ERROR(aclmdlSetDump(cfg_file.c_str()));
+      NPU_CHECK_ERROR(aclmdlSetDump(cfg_file.c_str()), PTA_ERROR(ErrCode::ACL));
     }
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
@@ -669,7 +669,7 @@ PyObject* THNPModule_setDump(PyObject* _unused, PyObject* arg) {
   PyObject* THNPModule_finalizeDump(PyObject* _unused, PyObject* noargs) {
     HANDLE_TH_ERRORS
     pybind11::gil_scoped_release no_gil;
-    NPU_CHECK_ERROR(aclmdlFinalizeDump());
+    NPU_CHECK_ERROR(aclmdlFinalizeDump(), PTA_ERROR(ErrCode::ACL));
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
 }
@@ -678,7 +678,7 @@ PyObject* THNPModule_setOption_wrap(PyObject* self, PyObject* arg) {
     HANDLE_TH_ERRORS
 
     if (!PyDict_Check(arg)) {
-      throw torch::TypeError("npu option must be a dict.");
+      throw torch::TypeError("npu option must be a dict.") + PTA_ERROR(ErrCode::PARAM);
     }
 
     PyObject *key = nullptr;
@@ -688,11 +688,11 @@ PyObject* THNPModule_setOption_wrap(PyObject* self, PyObject* arg) {
 
     while (PyDict_Next(arg, &pos, &key, &value)) {
       if (key == nullptr || !PyUnicode_Check(key)) {
-        throw torch::TypeError("option name is nullptr or is not string.");
+        throw torch::TypeError("option name is nullptr or is not string.") + PTA_ERROR(ErrCode::PARAM);
       }
 
       if (value == nullptr || !PyUnicode_Check(value)) {
-        throw torch::TypeError("option value is nullptr or is not string.");
+        throw torch::TypeError("option value is nullptr or is not string.") + PTA_ERROR(ErrCode::PARAM);
       }
 
       const char *pKey = PyUnicode_AsUTF8(key);
@@ -714,7 +714,7 @@ PyObject* THNPModule_setOption_wrap(PyObject* self, PyObject* arg) {
     PyObject *value_1 = nullptr;
     PyObject *value_2 = nullptr;
     if (!PyArg_ParseTuple(args, "OO", &value_1, &value_2)) {
-      throw torch::TypeError("prof_start npu_event type or aicore_metrics set error.");
+      throw torch::TypeError("prof_start npu_event type or aicore_metrics set error.") + PROF_ERROR(ErrCode::PARAM);
     }
     uint64_t npu_event = static_cast<uint64_t>(THPUtils_unpackLong(value_1));
     uint64_t aicore_metrics = static_cast<uint64_t>(THPUtils_unpackLong(value_2));
@@ -732,11 +732,11 @@ PyObject* THNPModule_enable_e2eProfiler(PyObject* self, PyObject* args) {
     PyObject *value_3 = nullptr;
     PyObject *value_4 = nullptr;
     if (!PyArg_ParseTuple(args, "OOOO", &value_1, &value_2, &value_3, &value_4)) {
-      throw torch::TypeError("e2eProfiler set path or option error.");
+      throw torch::TypeError("e2eProfiler set path or option error.") + PROF_ERROR(ErrCode::PARAM);
     }
     const char *dump_path = PyUnicode_AsUTF8(value_1);
     if (dump_path == nullptr) {
-      throw torch::TypeError("e2eProfiler path can not be nullptr.");
+      throw torch::TypeError("e2eProfiler path can not be nullptr.") + PROF_ERROR(ErrCode::PARAM);
     }
     uint64_t npu_event = static_cast<uint64_t>(THPUtils_unpackLong(value_2));
     uint64_t aicore_metrics = static_cast<uint64_t>(THPUtils_unpackLong(value_3));

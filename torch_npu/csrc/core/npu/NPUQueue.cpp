@@ -54,44 +54,44 @@ public:
   }
 
   int Call(void* head, int offset) {
-    TORCH_CHECK(this->execFunc, "Failed to find execution function.");
+    TORCH_CHECK(this->execFunc, "Failed to find execution function.", PTA_ERROR(ErrCode::NOT_FOUND));
     auto dstPtr = (uint8_t*)head + sizePerParams * offset;
     return this->execFunc(dstPtr);
   }
 
   void Copy(void* dstHead, int offset, void* src) {
-    TORCH_CHECK(this->copyFunc, "Failed to find copy function.");
+    TORCH_CHECK(this->copyFunc, "Failed to find copy function.", PTA_ERROR(ErrCode::NOT_FOUND));
     auto dstPtr = (uint8_t*)dstHead + sizePerParams * offset;
     return this->copyFunc(dstPtr, src);
   }
 
   void Release(void* head, int offset, ReleaseQueue& releaseQueue) {
-    TORCH_CHECK(this->releaseFunc, "Failed to find release function.");
+    TORCH_CHECK(this->releaseFunc, "Failed to find release function.", PTA_ERROR(ErrCode::NOT_FOUND));
     auto ptr = (uint8_t*)head +  sizePerParams * offset;
     return this->releaseFunc(ptr, releaseQueue);
   }
 
   void CopyRealseParam(void* dstHead, int offset, void* src) {
-    TORCH_CHECK(this->copyReleaseParamFunc, "Failed to find copy release params function.");
+    TORCH_CHECK(this->copyReleaseParamFunc, "Failed to find copy release params function.", PTA_ERROR(ErrCode::NOT_FOUND));
     auto dstPtr = (uint8_t*)dstHead + sizePerParams * offset;
     return this->copyReleaseParamFunc(dstPtr, src);
   }
 
   void ReleaseParam(void* head, int offset) {
-    TORCH_CHECK(this->releaseParamFunc, "Failed to find release params function.");
+    TORCH_CHECK(this->releaseParamFunc, "Failed to find release params function.", PTA_ERROR(ErrCode::NOT_FOUND));
     auto ptr = (uint8_t*)head +  sizePerParams * offset;
     return this->releaseParamFunc(ptr);
   }
 
   void* Init(int capacity) {
-    TORCH_CHECK(this->newFunc, "Failed to find new function.");
+    TORCH_CHECK(this->newFunc, "Failed to find new function.", PTA_ERROR(ErrCode::NOT_FOUND));
     void* ptr = this->newFunc(capacity, sizePerParams); // not check as CUDA
     return ptr;
   }
 
   void DeInit(void* ptr) {
     if (ptr != nullptr) {
-      TORCH_CHECK(this->deleteFunc, "Failed to find delete function.");
+      TORCH_CHECK(this->deleteFunc, "Failed to find delete function.", PTA_ERROR(ErrCode::NOT_FOUND));
       this->deleteFunc(ptr);
       ptr = nullptr;
     }
@@ -220,7 +220,7 @@ NPUStatus Repository::MakeSureQueueEmpty() {
     throw std::runtime_error("The Inner error is reported as above.\n "\
                              "Since the operator is called asynchronously, the stacktrace may be inaccurate. "\
                              "If you want to get the accurate stacktrace, "\
-                             "pleace set the environment variable ASCEND_LAUNCH_BLOCKING=1.");
+                             "pleace set the environment variable ASCEND_LAUNCH_BLOCKING=1.") + OPS_ERROR(ErrCode::INTERNAL);
   }
 
 #ifndef BUILD_LIBTORCH
@@ -296,7 +296,7 @@ void Repository::Enqueue(void* cur_paras) {
     throw std::runtime_error("The Inner error is reported as above.\n "\
                              "Since the operator is called asynchronously, the stacktrace may be inaccurate. "\
                              "If you want to get the accurate stacktrace, "\
-                             "pleace set the environment variable ASCEND_LAUNCH_BLOCKING=1.");
+                             "pleace set the environment variable ASCEND_LAUNCH_BLOCKING=1.") + OPS_ERROR(ErrCode::INTERNAL);
   }
 
   if (GetStatus() != RUN && GetStatus() != INIT) {

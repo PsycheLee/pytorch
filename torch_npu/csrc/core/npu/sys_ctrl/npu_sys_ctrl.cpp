@@ -111,7 +111,7 @@ std::string GetTorchNpuFile() {
     pybind11::gil_scoped_acquire get_gil;
     auto torch = THPObjectPtr(PyImport_ImportModule("torch"));
     if (!torch) {
-      throw python_error();
+      throw python_error() + PTA_ERROR(ErrCode::NOT_FOUND);
     }
     file_attr = PyObject_GetAttrString(torch, "__file__");
   }
@@ -166,10 +166,10 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
     std::string json_path = GetAclConfigJsonPath();
     const char *json_path_ptr = json_path == "" ? nullptr : json_path.c_str();
     ASCEND_LOGD("get acl json path:%s.", json_path_ptr);
-    NPU_CHECK_ERROR(aclInit(json_path_ptr));
+    NPU_CHECK_ERROR(aclInit(json_path_ptr), PTA_ERROR(ErrCode::ACL));
 
     if (c10_npu::option::OptionsManager::CheckAclDumpDateEnable()) {
-        NPU_CHECK_ERROR(aclmdlInitDump());
+        NPU_CHECK_ERROR(aclmdlInitDump(), PTA_ERROR(ErrCode::ACL));
         ASCEND_LOGD("dump init success");
     }
 
@@ -178,10 +178,10 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
 
     // There's no need to call c10_npu::GetDevice at the start of the process, because device 0 may not be needed
     auto ret = aclrtGetDevice(&device_id_);
-    NPU_CHECK_ERROR(aclrtGetDeviceCount(&device_count_));
+    NPU_CHECK_ERROR(aclrtGetDeviceCount(&device_count_), PTA_ERROR(ErrCode::ACL));
     if (ret != ACL_ERROR_NONE) {
         device_id_ = (device_id == -1) ? 0 : device_id;
-        NPU_CHECK_ERROR(c10_npu::SetDevice(device_id_));
+        NPU_CHECK_ERROR(c10_npu::SetDevice(device_id_), PTA_ERROR(ErrCode::ACL));
     } else {
         ASCEND_LOGW("Npu device %d has been set before global init.", device_id_);
     }
@@ -189,7 +189,7 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
 
     if (c10_npu::option::OptionsManager::CheckAclDumpDateEnable()) {
       const char *aclConfigPath = "acl.json";
-      NPU_CHECK_ERROR(aclmdlSetDump(aclConfigPath));
+      NPU_CHECK_ERROR(aclmdlSetDump(aclConfigPath), PTA_ERROR(ErrCode::ACL));
       ASCEND_LOGD("set dump config success");
     }
 
@@ -206,7 +206,7 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
   // set ACL_PRECISION_MODE by SocVersion("allow_fp32_to_fp16" or "must_keep_origin_dtype").
   auto precision_mode = c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1 ?
       "must_keep_origin_dtype" : "allow_fp32_to_fp16";
-  NPU_CHECK_ERROR(at_npu::native::AclSetCompileopt(aclCompileOpt::ACL_PRECISION_MODE, precision_mode));
+  NPU_CHECK_ERROR(at_npu::native::AclSetCompileopt(aclCompileOpt::ACL_PRECISION_MODE, precision_mode), PTA_ERROR(ErrCode::ACL));
 
   // set default compile cache mode and dir for users to improve op compile time
   MakeCompileCacheDirAndSetOption();
@@ -215,8 +215,8 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
 
   SetHF32DefaultValue();
 
-  NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0));
-  NPU_CHECK_SUPPORTED_OR_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOut(kMaxOpExecuteTimeOut));
+  NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0), PTA_ERROR(ErrCode::ACL));
+  NPU_CHECK_SUPPORTED_OR_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOut(kMaxOpExecuteTimeOut), PTA_ERROR(ErrCode::ACL));
   init_flag_ = true;
   ASCEND_LOGD("Npu sys ctrl initialize successfully.");
 
@@ -224,13 +224,13 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0) {}
 }
 
  NpuSysCtrl::SysStatus NpuSysCtrl::ExchangeDevice(int pre_device, int device) {
-    NPU_CHECK_ERROR(c10_npu::SetDevice(device));
+    NPU_CHECK_ERROR(c10_npu::SetDevice(device), PTA_ERROR(ErrCode::ACL));
     device_id_ = device;
     return INIT_SUCC;
 }
 
  NpuSysCtrl::SysStatus NpuSysCtrl::BackwardsInit() {
-    NPU_CHECK_ERROR(c10_npu::SetDevice(device_id_));
+    NPU_CHECK_ERROR(c10_npu::SetDevice(device_id_), PTA_ERROR(ErrCode::ACL));
     return INIT_SUCC;
 }
 

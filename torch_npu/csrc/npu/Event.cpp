@@ -163,10 +163,10 @@ PyTypeObject THNPEventType = {
 void THNPEvent_init(PyObject *module) {
   THNPEventClass = (PyObject*)&THNPEventType;
   if (PyType_Ready(&THNPEventType) < 0) {
-    throw python_error();
+    throw python_error() + PTA_ERROR(ErrCode::PARAM);
   }
   Py_INCREF(&THNPEventType);
   if (PyModule_AddObject(module, "_NPUEventBase", (PyObject *)&THNPEventType) < 0) {
-    throw python_error();
+    throw python_error() + PTA_ERROR(ErrCode::NOT_FOUND);
   }
 }

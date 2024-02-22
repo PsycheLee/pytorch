@@ -104,7 +104,7 @@ HcclDataType getHcclDataType(at::ScalarType type)
     try {
         return kScalarTypeToHcclDataType.at(type);
     } catch (std::out_of_range& e) {
-        throw std::runtime_error("Unsupported data type for HCCL process group");
+        throw std::runtime_error("Unsupported data type for HCCL process group" + , DIST_ERROR(ErrCode::NOT_SUPPORT));
     }
 }
 
@@ -215,7 +215,7 @@ std::string getExceptionMsgFromExceptionPtr(const std::exception_ptr& exceptionP
 {
     TORCH_CHECK(exceptionPtr != nullptr, DIST_ERROR(ErrCode::PTR));
     try {
-        std::rethrow_exception(exceptionPtr);
+        std::rethrow_exception(exceptionPtr + , DIST_ERROR(ErrCode::PTR));
     } catch (const std::exception& e) {
         return e.what();
     } catch (...) {
@@ -575,7 +575,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
             kOpWaitTimeout = UINT_MAX;
         }
     }
-    NPU_CHECK_SUPPORTED_OR_ERROR(c10_npu::acl::AclrtSetOpWaitTimeout(kOpWaitTimeout));
+    NPU_CHECK_SUPPORTED_OR_ERROR(c10_npu::acl::AclrtSetOpWaitTimeout(kOpWaitTimeout), DIST_ERROR(ErrCode::ACL));
     ASCEND_LOGI(
         "Get env HCCL_EXEC_TIMEOUT value %u, and set op wait timeout to %u.", hccl_exec_timeout, kOpWaitTimeout);
 
@@ -587,11 +587,11 @@ ProcessGroupHCCL::ProcessGroupHCCL(
                 // Make wait() and synchronize() a blocking call.
                 blockingWait_ = true;
             } else if (val != 0) {
-                throw std::runtime_error("Invalid value for environment variable: " + std::string(HCCL_BLOCKING_WAIT));
+                throw std::runtime_error("Invalid value for environment variable: " + std::string(HCCL_BLOCKING_WAIT) + DIST_ERROR(ErrCode::VALUE));
             }
         }
     } catch (std::exception& e) {
-        throw std::runtime_error("Invalid value for environment variable: " + std::string(HCCL_BLOCKING_WAIT));
+        throw std::runtime_error("Invalid value for environment variable: " + std::string(HCCL_BLOCKING_WAIT) + DIST_ERROR(ErrCode::VALUE));
     }
     asyncErrorHandling_ =
         static_cast<ErrorHandlingMode>(c10_npu::option::OptionsManager::CheckUseHcclAsyncErrorHandleEnable());
@@ -757,7 +757,7 @@ void ProcessGroupHCCL::workCleanupLoop()
              /* no increment */) {
             auto& work = *it;
             if (needSetDevice) {
-                NPU_CHECK_ERROR(c10_npu::SetDevice(static_cast<int>(work.devices_[0].index())));
+                NPU_CHECK_ERROR(c10_npu::SetDevice(static_cast<int>(work.devices_[0].index())), DIST_ERROR(ErrCode::ACL));
                 needSetDevice = false;
             }
             work.checkAndSetException();
@@ -863,9 +863,9 @@ void ProcessGroupHCCL::broadcastMasterID(HcclRootInfo* hcclID)
             TORCH_CHECK(vec.size() == HCCL_ROOT_INFO_BYTES, DIST_ERROR(ErrCode::PARAM));
             std::memcpy(hcclID, vec.data(), vec.size());
         } catch (const std::exception& e) {
-            throw std::runtime_error("store->get() got error: " + std::string(HCCL_BLOCKING_WAIT));
+            throw std::runtime_error("store->get() got error: " + std::string(HCCL_BLOCKING_WAIT) + DIST_ERROR(ErrCode::INTERNAL));
         } catch (...) {
-            throw std::runtime_error("Unknown exception: " + std::string(HCCL_BLOCKING_WAIT));
+            throw std::runtime_error("Unknown exception: " + std::string(HCCL_BLOCKING_WAIT) + DIST_ERROR(ErrCode::INTERNAL));
         }
         auto main_list = store_->get(ver_key);
         if (main_list != ver_list) {
@@ -882,7 +882,7 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
     if (devicesKey.empty()) {
         throw std::runtime_error(
             "Not able to create/get the HCCL Communicator since "
-            "the NPU devices are not known");
+            "the NPU devices are not known" + DIST_ERROR(ErrCode::PARAM));
     }
 
     for (auto& device : devices) {
@@ -1095,7 +1095,7 @@ c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL> ProcessGroupHCCL::initWork(
     c10d::OpType opType)
 {
     if (devices.size() != 1) {
-        throw std::runtime_error("ProcessGroupHCCL support one device per process only");
+        throw std::runtime_error("ProcessGroupHCCL support one device per process only" + DIST_ERROR(ErrCode::NOT_SUPPORT));
     }
     return c10::make_intrusive<ProcessGroupHCCL::WorkHCCL>(devices, rank, opType, seq_, desyncDebug_);
 }
@@ -1388,7 +1388,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce_coalesced(
     std::vector<at::Tensor>& /* unused */,
     const c10d::AllreduceCoalescedOptions& /* unused */)
 {
-    throw std::runtime_error("ProcessGroupHCCL does not support allreduce_coalesced");
+    throw std::runtime_error("ProcessGroupHCCL does not support allreduce_coalesced" + DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce(
@@ -1813,7 +1813,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::gather(
     std::vector<at::Tensor>& /* unused */,
     const c10d::GatherOptions& /* unused */)
 {
-    throw std::runtime_error("ProcessGroupHCCL does not support gather");
+    throw std::runtime_error("ProcessGroupHCCL does not support gather" + DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(

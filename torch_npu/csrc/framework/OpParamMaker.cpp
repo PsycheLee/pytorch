@@ -149,7 +149,7 @@ aclError OpCommandImpl::InnerRun(
     SetDeterministic();
     bool reset_flag = false;
     if (ForceJitCompileList::GetInstance().Inlist(name) && env::CheckJitDisable()) {
-        NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "enable"));
+        NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "enable"), PTA_ERROR(ErrCode::ACL));
         reset_flag = true;
     }
     int index = 0;
@@ -197,7 +197,7 @@ aclError OpCommandImpl::InnerRun(
                 ACL_COMPILE_SYS,
                 NULL,
                 stream);
-            NPU_CHECK_ERROR(ret);
+            NPU_CHECK_ERROR(ret, PTA_ERROR(ErrCode::ACL));
         } else {
             int64_t dimSize;
             ret = AclopCompileAndExecuteV2(
@@ -213,11 +213,11 @@ aclError OpCommandImpl::InnerRun(
                 ACL_COMPILE_SYS,
                 NULL,
                 stream);
-            NPU_CHECK_ERROR(ret);
+            NPU_CHECK_ERROR(ret, PTA_ERROR(ErrCode::ACL));
             for (size_t i = 0; i < sync_index.size(); i++) {
                 c10::SmallVector<int64_t, N> real_shape;
                 for (int64_t j = 0; j < outputTensor[sync_index[i]].dim(); j++) {
-                    NPU_CHECK_ERROR(aclGetTensorDescDimV2(params.outDesc[sync_index[i]], j, &dimSize));
+                    NPU_CHECK_ERROR(aclGetTensorDescDimV2(params.outDesc[sync_index[i]], j, &dimSize), PTA_ERROR(ErrCode::ACL));
                     real_shape.emplace_back(dimSize);
                 }
                 outputTensor[sync_index[i]].resize_(real_shape);
@@ -226,7 +226,7 @@ aclError OpCommandImpl::InnerRun(
         ++index;
     } while (NpuUtils::IsOomError(ret, index) && (index < NPU_MAX_OP_EXEC_TRY_NUM));
     if (reset_flag) {
-        NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "disable"));
+        NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "disable"), PTA_ERROR(ErrCode::ACL));
     }
     return ret;
 }
