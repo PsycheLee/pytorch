@@ -44,6 +44,8 @@ public:
     static uint32_t CheckUseDesyncDebugEnable();
     static std::string CheckDisableDynamicPath();
     static int32_t GetACLExecTimeout();
+    static bool CheckNslbEnable();
+    static uint32_t GetNslbCntVal();
 
 private:
     static int GetBoolTypeOption(const char* env_str, int defaultVal = 0);
