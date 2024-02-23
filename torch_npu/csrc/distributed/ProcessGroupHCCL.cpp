@@ -1202,6 +1202,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
     std::vector<at::Tensor> byte_alignment_outputTensors_ = {byte_alignment(outputTensors[0])};
     std::vector<at::Tensor> byte_alignment_inputTensors_;
     for (unsigned int i = 0; i < inputTensors[0].size(); i++) {
+        std::cout<<"inputTensors[0]["<<i<<"].numel() * inputTensors[0][i].element_size():"<<inputTensors[0][i].numel()<<" * "<<inputTensors[0][i].element_size()<<std::endl;
         byte_alignment_inputTensors_.push_back(byte_alignment(inputTensors[0][i]));
     }
     std::vector<std::vector<at::Tensor>> byte_alignment_inputTensors;
@@ -1220,6 +1221,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
             if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() != c10_npu::option::AVOID_RECORD_STREAM) {
                 c10_npu::NPUCachingAllocator::recordStream(output.storage().data_ptr(), stream);
             }
+            std::cout<<"input.numel() * input.element_size():"<<input.numel()<<" * "<<input.element_size()<<std::endl;
             return HcclReduceScatter(
                 input.data_ptr(),
                 output.data_ptr(),
