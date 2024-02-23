@@ -25,6 +25,7 @@ import torch_npu
 def get_device_npu(args, kwargs):
     if kwargs.get("device"):
         device = kwargs.get("device")
+        
         if isinstance(device, str):
             device = torch.device(device)
         return device.type
