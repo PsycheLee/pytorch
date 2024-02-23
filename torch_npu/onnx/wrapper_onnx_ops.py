@@ -651,6 +651,19 @@ class NPURotaryMulOP(torch.autograd.Function):
         return g.op("npu::NPURotaryMul", x, r1, r2)
 
 
+class NPUTomeUnmergeOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_tome_unmerge(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, atten_out: Tensor, ori_indice_a: Tensor, ori_indice_b: Tensor, topk_indice: Tensor,
+                 arg_max: Tensor, top_r_rate: float = 0.5):
+        return g.op("npu::NPUTomeUnmerge", atten_out, ori_indice_a, ori_indice_b, topk_indice, arg_max,
+                    top_r_rate_f=top_r_rate)
+    
+
 class NPUPromptFlashAttentionOP(torch.autograd.Function):
 
     @staticmethod
@@ -812,6 +825,11 @@ def wrapper_npu_batch_nms(self, scores, score_threshold, iou_threshold,
 
 def wrapper_npu_fast_gelu(self):
     return NPUFastGeluOP.apply(self)
+
+def wrapper_npu_tome_unmerge(self, atten_out, ori_indice_a, ori_indice_b, topk_indice,
+                 arg_max, top_r_rate=0.5):
+    return NPUTomeUnmergeOP.apply(self, atten_out, ori_indice_a, ori_indice_b, topk_indice,
+                 arg_max, top_r_rate)
 
 
 def wrapper_npu_geglu(self, dim=-1, approximate=1, activate_left=False):
@@ -1060,6 +1078,7 @@ def add_onnx_ops():
     torch_npu.npu_batch_nms = wrapper_npu_batch_nms
     torch_npu.fast_gelu = wrapper_npu_fast_gelu
     torch_npu.npu_fast_gelu = wrapper_npu_fast_gelu
+    torch_npu.npu_tome_unmerge = wrapper_npu_tome_unmerge
     torch_npu.npu_geglu = wrapper_npu_geglu
     torch_npu.npu_fused_attention_score = wrapper_npu_fused_attention_score
     torch_npu.npu_ciou = wrapper_npu_ciou

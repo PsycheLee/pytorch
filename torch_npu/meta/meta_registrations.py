@@ -224,6 +224,14 @@ def npu_mm_all_reduce_base_forward(x1, x2, hcom, reduce_op='sum', bias=None, ant
         return x1.new_empty(tuple(dim_list))
 
 
+@impl(m, "npu_tome_unmerge")
+def npu_tome_unmerge_meta(atten_out, ori_indice_a, ori_indice_b, topk_indice, arg_max, top_r_rate=0.5):
+    dim_list = []
+    dim_list.append(atten_out.size(0))
+    dim_list.append(ori_indice_a.size(1) + ori_indice_b.size(1))
+    dim_list.append(atten_out.size(2))
+    return atten_out.new_empty(tuple(dim_list))
+
 
 @impl(m, "npu_weight_quant_batchmatmul")
 def npu_weight_quant_batchmatmul_meta(x, weight, antiquant_scale, antiquant_offset=None, quant_scale=None, quant_offset=None, bias=None, antiquant_group_size=0):
