@@ -31,6 +31,7 @@ def get_device_npu(args, kwargs):
 
     devices = {arg.device.type for arg in args if isinstance(arg, torch.Tensor)}
     if any(dev == "cuda" for dev in devices):
+        
         return "cuda"
     elif any(dev == "npu" for dev in devices):
         return "npu"
