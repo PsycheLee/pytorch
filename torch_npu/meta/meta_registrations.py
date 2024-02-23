@@ -224,6 +224,15 @@ def npu_ffn_meta(x, weight1, weight2, activation, *, expert_tokens=None, bias1=N
         return x.new_empty(tuple(dim_list))
 
 
+@impl(m, "npu_tome_unmerge")
+def npu_tome_unmerge_meta(atten_out, ori_indice_a, ori_indice_b, topk_indice, arg_max, top_r_rate=0.5):
+    dim_list = []
+    dim_list.append(atten_out.size(0))
+    dim_list.append(ori_indice_a.size(1) + ori_indice_b.size(1))
+    dim_list.append(atten_out.size(2))
+    return atten_out.new_empty(tuple(dim_list))
+
+
 @impl(m, "npu_group_norm_silu")
 def group_norm_silu_meta(self, gemma, beta, group, eps=0.00001):
     N = self.size(1)
