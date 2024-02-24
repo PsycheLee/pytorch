@@ -64,7 +64,7 @@ std::vector<c10::Device> getDevicesForTensors(const std::vector<torch::Tensor> &
         } else {
             const auto deviceIter = deviceMap.find(t.device());
             TORCH_CHECK(deviceIter != deviceMap.end(), errStr, " for device ", t.device(),
-                        " but received a tensor on that device.");
+                        " but received a tensor on that device.", DIST_ERROR(ErrCode::PARAM));
             devices.push_back(deviceIter->second);
             hasMappedDevice = true;
         }
@@ -84,7 +84,7 @@ std::vector<c10::Stream> getStreamsFromPoolForDevices(const std::vector<c10::Dev
     std::vector<c10::Stream> streams;
     streams.reserve(devices.size());
     for (const c10::Device &device : devices) {
-        TORCH_INTERNAL_ASSERT(device.type() == impl.type());
+        TORCH_INTERNAL_ASSERT(device.type() == impl.type(), DIST_ERROR(ErrCode::TYPE));
         streams.push_back(impl.getStreamFromGlobalPool(device));
     }
     return streams;
@@ -99,7 +99,7 @@ std::vector<c10::Stream> getCurrentStreamsForDevices(const std::vector<c10::Devi
     std::vector<c10::Stream> streams;
     streams.reserve(devices.size());
     for (const c10::Device &device : devices) {
-        TORCH_INTERNAL_ASSERT(device.type() == impl.type());
+        TORCH_INTERNAL_ASSERT(device.type() == impl.type(), DIST_ERROR(ErrCode::TYPE));
         streams.push_back(impl.getStream(device));
     }
     return streams;
@@ -117,8 +117,8 @@ std::vector<c10::Device> getDevicesOfTensors(const std::vector<torch::Tensor> &t
                 impl.emplace(device.type());
                 indexBitset.resize(impl->deviceCount());
             }
-            TORCH_INTERNAL_ASSERT(device.type() == impl->type());
-            TORCH_INTERNAL_ASSERT(device.has_index());
+            TORCH_INTERNAL_ASSERT(device.type() == impl->type(), DIST_ERROR(ErrCode::TYPE));
+            TORCH_INTERNAL_ASSERT(device.has_index(), DIST_ERROR(ErrCode::INTERNAL));
             if (!indexBitset[device.index()]) {
                 deviceCount++;
                 indexBitset[device.index()] = true;
@@ -702,12 +702,12 @@ c10::intrusive_ptr<JitFuture> TensorPipeAgent::send(const WorkerInfo &toWorkerIn
                                                     c10::intrusive_ptr<Message> requestMessage,
                                                     const float rpcTimeoutSeconds, const DeviceMap &deviceMap)
 {
-    TORCH_CHECK(requestMessage->isRequest(), "TensorPipeAgent::send(..) is only for sending requests.");
+    TORCH_CHECK(requestMessage->isRequest(), "TensorPipeAgent::send(..) is only for sending requests.", DIST_ERROR(ErrCode::UNAVAIL));
 
     if (!rpcAgentRunning_.load()) {
         auto err = c10::str("Node ", RpcAgent::getWorkerInfo().id_, "tried to send() a message of type ",
                             requestMessage->type(), " but RPC is no longer running on this node.");
-        TORCH_CHECK(false, err);
+        TORCH_CHECK(false, err, DIST_ERROR(ErrCode::UNAVAIL));
     }
 
     const auto &url = findWorkerURL(toWorkerInfo);
@@ -754,7 +754,8 @@ c10::intrusive_ptr<JitFuture> TensorPipeAgent::send(const WorkerInfo &toWorkerIn
     }
 
     futureResponseMessage->jitFuture->addCallback([this](JitFuture & /* unused */) {
-        TORCH_INTERNAL_ASSERT(this->threadPool_.inThreadPool(), "Future marked complete from outside the thread pool");
+        TORCH_INTERNAL_ASSERT(this->threadPool_.inThreadPool(), "Future marked complete from outside the thread pool",
+                              DIST_ERROR(ErrCode::INTERNAL));
     });
 
     increaseCallCount(clientActiveCalls_);
@@ -834,10 +835,10 @@ c10::intrusive_ptr<JitFuture> TensorPipeAgent::send(const WorkerInfo &toWorkerIn
                     std::lock_guard<std::mutex> lock(clientPipe.mutex_);
                     // A read error will lead all following callbacks to be
                     // invoked with error, and shouldn't reach here.
-                    TORCH_INTERNAL_ASSERT(!clientPipe.inError_, "Shouldn't be in error state");
+                    TORCH_INTERNAL_ASSERT(!clientPipe.inError_, "Shouldn't be in error state", DIST_ERROR(ErrCode:INTERNAL));
                     auto it = clientPipe.pendingResponseMessage_.find(messageId);
                     TORCH_INTERNAL_ASSERT(it != clientPipe.pendingResponseMessage_.end(), "message ID ",
-                                          messageId, " is not recognized");
+                                          messageId, " is not recognized", DIST_ERROR(ErrCode::INTERNAL));
                     futureResponseMessage = std::move(it->second);
                     clientPipe.pendingResponseMessage_.erase(it);
                 }
@@ -1256,7 +1257,7 @@ std::vector<c10::Device> TensorPipeAgent::getDevicesForRemote(const std::string 
     const auto &iter = deviceMaps.find(remoteName);
     if (iter == deviceMaps.end()) {
         for (const auto &t : message.tensors()) {
-            TORCH_CHECK(t.device().is_cpu(), errStr, ", but found tensor on device: ", t.device());
+            TORCH_CHECK(t.device().is_cpu(), errStr, ", but found tensor on device: ", t.device(), DIST_ERROR(ErrCode::PARAM));
         }
         return {};
     } else {

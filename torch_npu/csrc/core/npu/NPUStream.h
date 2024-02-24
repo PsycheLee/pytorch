@@ -21,7 +21,7 @@ public:
   enum Unchecked { UNCHECKED };
 
   explicit NPUStream(c10::Stream stream) : stream_(stream) {
-    TORCH_CHECK(stream_.device_type() == c10::DeviceType::PrivateUse1);
+    TORCH_CHECK(stream_.device_type() == c10::DeviceType::PrivateUse1, PTA_ERROR(ErrCode::PARAM));
   }
 
   explicit NPUStream(Unchecked, c10::Stream stream) : stream_(stream) {}
@@ -69,7 +69,7 @@ public:
   bool query() const {
     c10::DeviceGuard guard{stream_.device()};
     acl::aclrtStreamStatus status = acl::ACL_STREAM_STATUS_RESERVED;
-    NPU_CHECK_ERROR(acl::AclrtStreamQuery(stream(), &status));
+    NPU_CHECK_ERROR(acl::AclrtStreamQuery(stream(), &status), PTA_ERROR(ErrCode::ACL));
     if (status == acl::ACL_STREAM_STATUS_COMPLETE) {
       return true;
     }
@@ -78,7 +78,7 @@ public:
 
   void synchronize() const {
     c10::DeviceGuard guard{stream_.device()};
-    NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream()));
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream()), PTA_ERROR(ErrCode::ACL));
   }
 
   /// Explicit conversion to rtStream_t.

@@ -34,7 +34,7 @@ struct TORCH_NPU_API NPUOperandInfo {
     void validate() {
         TORCH_CHECK(
             !tensor.defined() || tensor.layout() == at::kStrided,
-            "unsupported tensor layout: ", tensor.layout());
+            "unsupported tensor layout: ", tensor.layout(), PTA_ERROR(ErrCode::NOT_SUPPORT));
     }
 
     StrideVector stride_bytes;

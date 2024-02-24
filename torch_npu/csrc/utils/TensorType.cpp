@@ -51,7 +51,7 @@ struct PyTensorType {
   }
 };
 
-static_assert(std::is_standard_layout<PyTensorType>::value, "PyTensorType must be standard layout");
+static_assert(std::is_standard_layout<PyTensorType>::value, "PyTensorType must be standard layout", OPS_ERROR(ErrCode::PARAM));
 
 static void py_bind_tensor_types(const std::vector<PyTensorType>& tensor_types);
 
@@ -71,7 +71,7 @@ static PyObject* Tensor_new(PyTypeObject *type, PyObject *args, PyObject *kwargs
     }();
   }
   if (tensor_type.is_npu && c10_npu::device_count() == 0) {
-    throw unavailable_type(tensor_type);
+    throw unavailable_type(tensor_type) + OPS_ERROR(ErrCode::TYPE);
   }
   torch_npu::utils::npu_lazy_init();
   return THPVariable_Wrap(torch::utils::legacy_tensor_ctor(tensor_type.get_dispatch_key(),
@@ -147,7 +147,7 @@ static void py_initialize_metaclass(PyTypeObject& metaclass) {
   metaclass.tp_getset = metaclass_properties;
   metaclass.tp_base = &PyType_Type;
   if (PyType_Ready(&metaclass) < 0) {
-    throw python_error();
+    throw python_error() + OPS_ERROR(ErrCode::INTERNAL);
   }
 }
 
@@ -169,10 +169,10 @@ static void py_initialize_tensor_type(PyTypeObject& type, const char* name, PyOb
   type.tp_name = name;
   type.tp_new = Tensor_new;
   if (PyType_Ready(&type) < 0) {
-    throw python_error();
+    throw python_error() + OPS_ERROR(ErrCode::INTERNAL);
   }
   if (PyDict_Merge(type.tp_dict, tp_dict, 0) < 0) {
-    throw python_error();
+    throw python_error() + OPS_ERROR(ErrCode::INTERNAL);
   }
 }
 
@@ -217,27 +217,27 @@ static void set_name(PyTensorType& type_obj, const std::string& name) {
 static THPObjectPtr get_tensor_dict() {
   auto torch = THPObjectPtr(PyImport_ImportModule("torch"));
   if (!torch) {
-      throw python_error();
+      throw python_error() + OPS_ERROR(ErrCode::NOT_FOUND);
   }
 
   auto tensor_class = THPObjectPtr(PyObject_GetAttrString(torch, "Tensor"));
   if (!tensor_class) {
-      throw python_error();
+      throw python_error() + OPS_ERROR(ErrCode::NOT_FOUND);
   }
 
   auto tensor_type = (PyTypeObject*)tensor_class.get();
-  TORCH_CHECK(tensor_type->tp_base, "missing base type for Tensor");
+  TORCH_CHECK(tensor_type->tp_base, "missing base type for Tensor", OPS_ERROR(ErrCode::TYPE));
 
   auto res = THPObjectPtr(PyDict_New());
   if (!res) {
-      throw python_error();
+      throw python_error() + OPS_ERROR(ErrCode::INTERNAL);
   }
 
   if (PyDict_Merge(res.get(), tensor_type->tp_dict, 0) < 0) {
-    throw python_error();
+    throw python_error() + OPS_ERROR(ErrCode::TYPE);
   }
   if (PyDict_Merge(res.get(), tensor_type->tp_base->tp_dict, 0) < 0) {
-    throw python_error();
+    throw python_error() + OPS_ERROR(ErrCode::TYPE);
   }
 
   return res;
@@ -287,10 +287,10 @@ void _initialize_python_bindings() {
 
 static void py_bind_tensor_types(const std::vector<PyTensorType>& tensor_types) {
   auto torch_module = THPObjectPtr(PyImport_ImportModule("torch"));
-  if (!torch_module) throw python_error();
+  if (!torch_module) throw python_error() + OPS_ERROR(ErrCode::NOT_FOUND);
 
   auto tensor_classes = THPObjectPtr(PyObject_GetAttrString(torch_module.get(), "_tensor_classes"));
-  if (!tensor_classes) throw python_error();
+  if (!tensor_classes) throw python_error() + OPS_ERROR(ErrCode::NOT_FOUND);
 
   for (auto& tensor_type : tensor_types) {
     auto name = std::string(tensor_type.name);
@@ -299,15 +299,15 @@ static void py_bind_tensor_types(const std::vector<PyTensorType>& tensor_types) 
     auto module_name = name.substr(0, idx);
 
     auto module_obj = THPObjectPtr(PyImport_ImportModule(module_name.c_str()));
-    if (!module_obj) throw python_error();
+    if (!module_obj) throw python_error() + OPS_ERROR(ErrCode::NOT_FOUND);
 
     PyObject* type_obj = (PyObject*)&tensor_type;
     Py_INCREF(type_obj);
     if (PyModule_AddObject(module_obj.get(), type_name.c_str(), type_obj) < 0) {
-      throw python_error();
+      throw python_error() + OPS_ERROR(ErrCode::TYPE);
     }
     if (PySet_Add(tensor_classes.get(), type_obj) < 0) {
-      throw python_error();
+      throw python_error() + OPS_ERROR(ErrCode::TYPE);
     }
   }
 }

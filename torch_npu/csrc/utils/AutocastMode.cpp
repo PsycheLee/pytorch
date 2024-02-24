@@ -11,7 +11,7 @@ namespace autocast {
 static PyObject* set_autocast_enabled(PyObject* _unused, PyObject* arg) {
   HANDLE_TH_ERRORS
   if (!PyBool_Check(arg)) {
-    throw torch::TypeError("enabled must be a bool (got %s)", Py_TYPE(arg)->tp_name);
+    throw torch::TypeError("enabled must be a bool (got %s)", Py_TYPE(arg)->tp_name) + PTA_ERROR(ErrCode::TYPE);
   }
   at::autocast::set_privateuseone_enabled(arg == Py_True);
   Py_RETURN_NONE;
@@ -32,7 +32,7 @@ static PyObject* set_autocast_dtype(PyObject* _unused, PyObject* arg) {
   HANDLE_TH_ERRORS
   if (!THPDtype_Check(arg)) {
     throw torch::TypeError(
-        "dtype must be a torch.dtype (got %s)", Py_TYPE(arg)->tp_name);
+        "dtype must be a torch.dtype (got %s)", Py_TYPE(arg)->tp_name) + PTA_ERROR(ErrCode::TYPE);
   }
   at::ScalarType targetType = reinterpret_cast<THPDtype*>(arg)->scalar_type;
   at::autocast::set_autocast_privateuseone_dtype(targetType);

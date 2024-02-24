@@ -59,7 +59,7 @@ aclrtContext GetDeviceContext(int32_t device);
 
 C10_NPU_API inline c10::DeviceIndex current_device() {
   int cur_device = 0;
-  NPU_CHECK_ERROR(c10_npu::GetDevice(&cur_device));
+  NPU_CHECK_ERROR(c10_npu::GetDevice(&cur_device), PTA_ERROR(ErrCode::ACL));
   return static_cast<c10::DeviceIndex>(cur_device);
 }
 
@@ -96,7 +96,7 @@ C10_NPU_API inline WarningState& warning_state() {
 // operations, to raise proper error or warning
 C10_NPU_API inline void warn_or_error_on_sync() {
   if (warning_state().get_sync_debug_mode() == SyncDebugMode::L_ERROR) {
-    TORCH_CHECK(false, "called a synchronizing NPU operation");
+    TORCH_CHECK(false, "called a synchronizing NPU operation", PTA_ERROR(ErrCode::ACL));
   } else if (warning_state().get_sync_debug_mode() == SyncDebugMode::L_WARN) {
     TORCH_NPU_WARN("called a synchronizing NPU operation");
   }

@@ -85,7 +85,7 @@ private:
         case Event::kBackwardCommEnd:
             return backward_comm_end;
         default:
-            TORCH_INTERNAL_ASSERT(false);
+            TORCH_INTERNAL_ASSERT(false, DIST_ERROR(ErrCode::INTERNAL));
     }
   }
 };

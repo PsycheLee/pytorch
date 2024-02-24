@@ -12,7 +12,7 @@ NpuProfiling& NpuProfiling::Instance() {
 }
 
 void NpuProfiling::Init(const std::string &path) {
-  TORCH_CHECK(status == PROFILING_FINALIZE, "init current profile status is: ", status, " error!");
+  TORCH_CHECK(status == PROFILING_FINALIZE, "init current profile status is: ", status, " error!", PROF_ERROR(ErrCode::INTERNAL));
   c10_npu::npuSynchronizeDevice();
   auto ret = at_npu::native::AclProfilingInit(path.c_str(), path.length());
   if (ret && (ret != ACL_ERROR_PROF_ALREADY_RUN)) {
@@ -25,7 +25,7 @@ void NpuProfiling::Init(const std::string &path) {
 
 void NpuProfiling::Start(uint64_t npu_event, uint64_t aicore_metrics) {
   TORCH_CHECK(status == PROFILING_INIT || status == PROFILING_STOP,
-      "start current profile status is: ", status, " error!");
+      "start current profile status is: ", status, " error!", PROF_ERROR(ErrCode::INTERNAL));
   int deviceIndex = 0;
   aclError ret = c10_npu::GetDevice(&deviceIndex);
   if (ret) {
@@ -60,7 +60,7 @@ void NpuProfiling::Start(uint64_t npu_event, uint64_t aicore_metrics) {
 }
 
 void NpuProfiling::Stop() {
-  TORCH_CHECK(status == PROFILING_START, "stop current profile status is: ", status, " error!");
+  TORCH_CHECK(status == PROFILING_START, "stop current profile status is: ", status, " error!", PROF_ERROR(ErrCode::INTERNAL));
   c10_npu::npuSynchronizeDevice();
   auto ret = at_npu::native::AclProfilingStop(profCfg);
   if (ret && (ret != ACL_ERROR_PROF_ALREADY_RUN)) {

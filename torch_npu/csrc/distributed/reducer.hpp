@@ -339,7 +339,7 @@ protected:
           GradCallback,
           torch::distributed::autograd::DistAutogradContext::GradCallback>::
           value,
-      "");
+      "" + DIST_ERROR(ErrCode::INTERNAL));
 #endif
   void runGradCallbackForVariable(at::Tensor& variable, GradCallback && cb);
 

@@ -24,7 +24,7 @@ REGISTER_OPTION_HOOK(profiling, [](const std::string &val) {
   } else if (val.compare("finalize") == 0) {
     torch_npu::profiler::NpuProfiling::NpuProfiling::Instance().Finalize();
   } else {
-    TORCH_CHECK(false, "profiling input: (", val, " ) error!")
+    TORCH_CHECK(false, "profiling input: (", val, " ) error!", PROF_ERROR(ErrCode::PARAM))
   }
 })
 

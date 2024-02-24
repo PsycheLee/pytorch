@@ -149,7 +149,7 @@ aclError OpCommandImpl::InnerRun(
     SetDeterministic();
     bool reset_flag = false;
     if (ForceJitCompileList::GetInstance().Inlist(name) && env::CheckJitDisable()) {
-        NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "enable"));
+        NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "enable"), PTA_ERROR(ErrCode::ACL));
         reset_flag = true;
     }
     int index = 0;
@@ -158,7 +158,7 @@ aclError OpCommandImpl::InnerRun(
             ret = params.customHandler();
             if (ret != ACL_ERROR_NONE) {
                 C10_NPU_SHOW_ERR_MSG();
-                TORCH_CHECK(false, "Custom hand fail!");
+                TORCH_CHECK(false, "Custom hand fail!", OPS_ERROR(ErrCode::PTR));
             }
             index++;
             continue;
@@ -180,7 +180,7 @@ aclError OpCommandImpl::InnerRun(
                 nullptr);
             if (ret != ACL_ERROR_NONE) {
                 C10_NPU_SHOW_ERR_MSG();
-                TORCH_CHECK(false, "In aoe mode, AclGenGraphAndDumpForOp failed!");
+                TORCH_CHECK(false, "In aoe mode, AclGenGraphAndDumpForOp failed!", PTA_ERROR(ErrCode::ACL));
             }
         }
         if (!sync) {
@@ -197,7 +197,7 @@ aclError OpCommandImpl::InnerRun(
                 ACL_COMPILE_SYS,
                 NULL,
                 stream);
-            NPU_CHECK_ERROR(ret);
+            NPU_CHECK_ERROR(ret, PTA_ERROR(ErrCode::ACL));
         } else {
             int64_t dimSize;
             ret = AclopCompileAndExecuteV2(
@@ -213,11 +213,11 @@ aclError OpCommandImpl::InnerRun(
                 ACL_COMPILE_SYS,
                 NULL,
                 stream);
-            NPU_CHECK_ERROR(ret);
+            NPU_CHECK_ERROR(ret, PTA_ERROR(ErrCode::ACL));
             for (size_t i = 0; i < sync_index.size(); i++) {
                 c10::SmallVector<int64_t, N> real_shape;
                 for (int64_t j = 0; j < outputTensor[sync_index[i]].dim(); j++) {
-                    NPU_CHECK_ERROR(aclGetTensorDescDimV2(params.outDesc[sync_index[i]], j, &dimSize));
+                    NPU_CHECK_ERROR(aclGetTensorDescDimV2(params.outDesc[sync_index[i]], j, &dimSize), PTA_ERROR(ErrCode::ACL));
                     real_shape.emplace_back(dimSize);
                 }
                 outputTensor[sync_index[i]].resize_(real_shape);
@@ -226,7 +226,7 @@ aclError OpCommandImpl::InnerRun(
         ++index;
     } while (NpuUtils::IsOomError(ret, index) && (index < NPU_MAX_OP_EXEC_TRY_NUM));
     if (reset_flag) {
-        NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "disable"));
+        NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "disable"), PTA_ERROR(ErrCode::ACL));
     }
     return ret;
 }
@@ -305,7 +305,7 @@ int ExecFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
             at_npu::native::aoe::aoe_manager().GetDumpGraphPath().c_str(),
             nullptr);
         if (ret != ACL_ERROR_NONE) {
-            ASCEND_LOGE("In aoe mode, AclGenGraphAndDumpForOp failed!");
+            ASCEND_LOGE("In aoe mode, AclGenGraphAndDumpForOp failed!", PTA_ERROR(ErrCode::ACL));
             C10_NPU_SHOW_ERR_MSG();
             return ret;
         }
@@ -436,7 +436,7 @@ void *NewFunc(int caption, int &size)
 {
     size = static_cast<int>(sizeof(c10_npu::queue::QueueParas) + MAX_PARAS_BYTE_SIZE);
     void *ptr = malloc(size * caption);
-    TORCH_CHECK(ptr != nullptr, "OpCommand new buffer must be not NULL");
+    TORCH_CHECK(ptr != nullptr, "OpCommand new buffer must be not NULL", PTA_ERROR(ErrCode::PTR));
     memset(ptr, 0, size * caption);
     return ptr;
 }
@@ -506,13 +506,13 @@ void OpCommandImpls::Push(OpCommandImpl *&ptr)
         OpCommandImpl impl;
         objs.emplace_back(std::move(impl));
     }
-    TORCH_CHECK(objs.size() > offset, "OpCommand size (", objs.size(), ") is smaller than offset (", offset, ")");
+    TORCH_CHECK(objs.size() > offset, "OpCommand size (", objs.size(), ") is smaller than offset (", offset, ")", OPS_ERROR(ErrCode::PARAM));
     ptr = &objs[offset];
 }
 
 void OpCommandImpls::Pop()
 {
-    TORCH_CHECK(offset >= 0, "OpCommand current offset should not be less than ", offset);
+    TORCH_CHECK(offset >= 0, "OpCommand current offset should not be less than ", offset, OPS_ERROR(ErrCode::PARAM));
     offset -= 1;
 }
 }  // namespace native

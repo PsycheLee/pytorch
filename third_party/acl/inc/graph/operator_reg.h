@@ -474,7 +474,8 @@ class OpReg {
   }                                                                                                                \
   static_assert(                                                                                                   \
       std::is_same<x, _THIS_TYPE>::value,                                                                          \
-      "The class name entered into the OP_END_FACTORY_REG needs to be the same as the operator name you define."); \
+      "The class name entered into the OP_END_FACTORY_REG needs to be the same as the operator name you define."   \
+      + OPS_ERROR(ErrCode::PARAM)); \
   }                                                                                                                \
   ;                                                                                                                \
   static const OperatorCreatorRegister PASTE(g_register, y)(#x, [](const AscendString &name) { return x(name); }); \

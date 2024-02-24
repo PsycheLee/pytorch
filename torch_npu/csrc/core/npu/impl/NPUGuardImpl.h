@@ -32,18 +32,18 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
     TORCH_INTERNAL_ASSERT(d.type() == c10::DeviceType::PrivateUse1);
     c10::Device old_device = getDevice();
     if (old_device.index() != d.index()) {
-      NPU_CHECK_ERROR(c10_npu::SetDevice(d.index()));
+      NPU_CHECK_ERROR(c10_npu::SetDevice(d.index()), PTA_ERROR(ErrCode::ACL));
     }
     return old_device;
   }
   c10::Device getDevice() const override {
     int device = 0;
-    NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+    NPU_CHECK_ERROR(c10_npu::GetDevice(&device), PTA_ERROR(ErrCode::ACL));
     return c10::Device(c10::DeviceType::PrivateUse1, device);
   }
   void setDevice(c10::Device d) const override{
     TORCH_INTERNAL_ASSERT(d.type() == c10::DeviceType::PrivateUse1);
-    NPU_CHECK_ERROR(c10_npu::SetDevice(d.index()));
+    NPU_CHECK_ERROR(c10_npu::SetDevice(d.index()), PTA_ERROR(ErrCode::ACL));
   }
   void uncheckedSetDevice(c10::Device d) const noexcept override {
     NPU_CHECK_WARN(c10_npu::SetDevice(d.index()));
@@ -74,7 +74,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
   // Event-related functions
   void createEvent(aclrtEvent* acl_event, const c10::EventFlag flag) const {
       auto flag_ = c10_npu::acl::IsExistCreateEventExWithFlag() ? ACL_EVENT_SYNC : ACL_EVENT_DEFAULT;
-      NPU_CHECK_ERROR(c10_npu::acl::AclrtCreateEventWithFlag(acl_event, flag_));
+      NPU_CHECK_ERROR(c10_npu::acl::AclrtCreateEventWithFlag(acl_event, flag_), PTA_ERROR(ErrCode::ACL));
       ASCEND_LOGI("Event: aclrtCreateEventWithFlag is successfully executed, event=%p", *acl_event);
   }
 
@@ -98,7 +98,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
         device_index,
         " does not match recording stream's device index ",
         stream.device_index(),
-        ".");
+        ".", PTA_ERROR(ErrCode::VALUE));
 
     aclrtEvent npu_event = static_cast<aclrtEvent>(*event);
     NPUStream npu_stream{stream};
@@ -110,10 +110,10 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
     // Creates the event (lazily)
     if (!npu_event) {
         auto flag_ = c10_npu::acl::IsExistCreateEventExWithFlag() ? ACL_EVENT_SYNC : ACL_EVENT_DEFAULT;
-        NPU_CHECK_ERROR(c10_npu::acl::AclrtCreateEventWithFlag(&npu_event, flag_));
+        NPU_CHECK_ERROR(c10_npu::acl::AclrtCreateEventWithFlag(&npu_event, flag_), PTA_ERROR(ErrCode::ACL));
         ASCEND_LOGI("Event: aclrtCreateEventWithFlag is successfully executed, event=%p", npu_event);
     }
-    NPU_CHECK_ERROR(aclrtRecordEvent(npu_event, npu_stream));
+    NPU_CHECK_ERROR(aclrtRecordEvent(npu_event, npu_stream), PTA_ERROR(ErrCode::ACL));
     ASCEND_LOGI("Event: aclrtRecordEvent is successfully executed, stream=%p, event=%p", npu_stream.stream(false), npu_event);
     // Makes the void* point to the (possibly just allocated) NPU event
     *event = npu_event;
@@ -142,7 +142,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
     aclrtEventRecordedStatus status = ACL_EVENT_RECORDED_STATUS_NOT_READY;
     aclError err = aclrtQueryEventStatus(npu_event, &status);
     if (err != ACL_ERROR_NONE) {
-      NPU_CHECK_ERROR(err);
+      NPU_CHECK_ERROR(err, PTA_ERROR(ErrCode::ACL));
     }
     return (status == ACL_EVENT_RECORDED_STATUS_COMPLETE);
   }

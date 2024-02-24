@@ -148,7 +148,8 @@ static void initGlobalStreamState() {
   npu_counters[device_id] = 0;
   auto& default_streamsi = default_streams[device_id];
   NPU_CHECK_SUPPORTED_OR_ERROR(
-      acl::AclrtCreateStreamWithConfig(&default_streamsi.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
+      acl::AclrtCreateStreamWithConfig(&default_streamsi.stream, 0,
+      (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)), PTA_ERROR(ErrCode::ACL));
   if (c10_npu::option::OptionsManager::CheckQueueEnable()) {
     default_streamsi.repo->InitRepo(device_id);
   }
@@ -156,7 +157,8 @@ static void initGlobalStreamState() {
   secondary_streams[device_id].device_index = device_id;
   auto &secondary_streamsi = secondary_streams[device_id];
   NPU_CHECK_SUPPORTED_OR_ERROR(
-      acl::AclrtCreateStreamWithConfig(&secondary_streamsi.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
+      acl::AclrtCreateStreamWithConfig(&secondary_streamsi.stream, 0,
+      (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)), PTA_ERROR(ErrCode::ACL));
 }
 
 static void initDeviceStreamState(c10::DeviceIndex device_index) {
@@ -169,7 +171,8 @@ static void initDeviceStreamState(c10::DeviceIndex device_index) {
     npu_streami.device_index = device_index;
 
     NPU_CHECK_SUPPORTED_OR_ERROR(
-        acl::AclrtCreateStreamWithConfig(&npu_streami.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
+        acl::AclrtCreateStreamWithConfig(&npu_streami.stream, 0,
+        (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)), PTA_ERROR(ErrCode::ACL));
   }
 }
 
@@ -359,7 +362,7 @@ bool npuSynchronizeDevice(bool check_error) {
 
   auto acl_ret = aclrtSynchronizeDevice();
   if (check_error) {
-    NPU_CHECK_ERROR(acl_ret);
+    NPU_CHECK_ERROR(acl_ret, PTA_ERROR(ErrCode::ACL));
   } else {
     NPU_CHECK_WARN(acl_ret);
   }

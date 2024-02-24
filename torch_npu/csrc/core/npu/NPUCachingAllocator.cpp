@@ -291,13 +291,13 @@ struct ExpandableSegment {
         segment_size_(size) {
     size_t device_free;
     size_t device_total;
-    NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total), PTA_ERROR(ErrCode::ACL));
     // we allocate enough address space for 1 1/8 the total memory on the NPU.
     // This allows for some cases where we have to unmap pages earlier in the
     // segment to put them at the end.
     max_handles_ = numSegments(device_total + device_total / 8);
     NPU_CHECK_ERROR(c10_npu::acl::AclrtReserveMemAddress(
-        &ptr_, segment_size_ * max_handles_, 0, NULL, 1));
+        &ptr_, segment_size_ * max_handles_, 0, NULL, 1), PTA_ERROR(ErrCode::ACL));
   }
   // begin must be aligned to segment_size_.
   // returns the actual range mapped, which may be
@@ -329,12 +329,12 @@ struct ExpandableSegment {
         for (auto j : c10::irange(begin, i)) {
           auto h = handles_.at(j).value();
           handles_.at(j) = c10::nullopt;
-          NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h));
+          NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h), PTA_ERROR(ErrCode::ACL));
         }
         trimHandles();
         return rangeFromHandles(begin, begin);
       }
-      NPU_CHECK_ERROR(status);
+      NPU_CHECK_ERROR(status, PTA_ERROR(ErrCode::ACL));
       handles_.at(i) = handle;
     }
     for (auto i : c10::irange(begin, end)) {
@@ -343,7 +343,7 @@ struct ExpandableSegment {
           segment_size_,
           0,
           handles_.at(i).value(),
-          0));
+          0), PTA_ERROR(ErrCode::ACL));
     }
     return rangeFromHandles(begin, end);
   }
@@ -372,7 +372,7 @@ struct ExpandableSegment {
   ~ExpandableSegment() {
     forEachAllocatedRange(
         [&](size_t begin, size_t end) { unmapHandles(begin, end); });
-    NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr_));
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr_), PTA_ERROR(ErrCode::ACL));
   }
 
  private:
@@ -384,12 +384,12 @@ struct ExpandableSegment {
     // cannot call c10::npu::stream_synchronize because
     // it might grab the GIL which can lead to a deadlock
     // Locking order must be GIL -> Allocator Lock
-    NPU_CHECK_ERROR(aclrtSynchronizeStream(stream_));
+    NPU_CHECK_ERROR(aclrtSynchronizeStream(stream_), PTA_ERROR(ErrCode::ACL));
     for (auto i : c10::irange(begin, end)) {
       aclrtDrvMemHandle h = handles_.at(i).value();
       handles_.at(i) = c10::nullopt;
-      NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem(ptr_ + segment_size_ * i));
-      NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h));
+      NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem(ptr_ + segment_size_ * i), PTA_ERROR(ErrCode::ACL));
+      NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h), PTA_ERROR(ErrCode::ACL));
     }
     trimHandles();
   }
@@ -595,7 +595,7 @@ class CachingAllocatorConfig {
             void* ptr = nullptr;
             auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, NULL, 1);
             if (status == ACL_ERROR_NONE) {
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr));
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr), PTA_ERROR(ErrCode::ACL));
             } else {
                 TORCH_NPU_WARN_ONCE("expandable_segments feature is not supportted \
                     and the possible cause is that driver and firmware packages do not match.");
@@ -645,7 +645,7 @@ void CachingAllocatorConfig::consumeToken(
     const char c) {
   TORCH_CHECK(
       i < config.size() && config[i].compare(std::string(1, c)) == 0,
-      "Error parsing CachingAllocator settings, expected ", c);
+      "Error parsing CachingAllocator settings, expected ", c, PTA_ERROR(ErrCode::VALUE));
 }
 
 size_t CachingAllocatorConfig::parseMaxSplitSize(
@@ -657,12 +657,12 @@ size_t CachingAllocatorConfig::parseMaxSplitSize(
     TORCH_CHECK(
         val1 > kLargeBuffer / (1024 * 1024),
         "CachingAllocator option max_split_size_mb too small, must be > ",
-        kLargeBuffer / (1024 * 1024));
+        kLargeBuffer / (1024 * 1024), PTA_ERROR(ErrCode::VALUE));
     val1 = std::max(val1, kLargeBuffer / (1024 * 1024));
     val1 = std::min(val1, (std::numeric_limits<size_t>::max() / (1024 * 1024)));
     m_max_split_size = val1 * 1024 * 1024;
   } else {
-    TORCH_CHECK(false, "Error, expecting max_split_size_mb value");
+    TORCH_CHECK(false, "Error, expecting max_split_size_mb value", PTA_ERROR(ErrCode::VALUE));
   }
   return i;
 }
@@ -674,13 +674,13 @@ size_t CachingAllocatorConfig::parseGarbageCollectionThreshold(
   if (++i < config.size()) {
     double val1 = stod(config[i]);
     TORCH_CHECK(
-        val1 > 0, "garbage_collect_threshold too small, set it 0.0~1.0");
+        val1 > 0, "garbage_collect_threshold too small, set it 0.0~1.0", PTA_ERROR(ErrCode::VALUE));
     TORCH_CHECK(
-        val1 < 1.0, "garbage_collect_threshold too big, set it 0.0~1.0");
+        val1 < 1.0, "garbage_collect_threshold too big, set it 0.0~1.0", PTA_ERROR(ErrCode::VALUE));
     m_garbage_collection_threshold = val1;
   } else {
     TORCH_CHECK(
-        false, "Error, expecting garbage_collection_threshold value");
+        false, "Error, expecting garbage_collection_threshold value", PTA_ERROR(ErrCode::VALUE));
   }
   return i;
 }
@@ -692,22 +692,22 @@ size_t CachingAllocatorConfig::parseExpandableSegments(
   if (++i < config.size()) {
     TORCH_CHECK(
         i < config.size() && (config[i] == "True" || config[i] == "False"),
-        "Expected a single True/False argument for expandable_segments");
+        "Expected a single True/False argument for expandable_segments", PTA_ERROR(ErrCode::VALUE));
     m_expandable_segments = (config[i] == "True");
     if (m_expandable_segments) {
         void* ptr = nullptr;
         auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, NULL, 1);
         if (status == ACL_ERROR_NONE) {
-            NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr));
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr), PTA_ERROR(ErrCode::ACL));
         } else {
-            NPU_CHECK_SUPPORTED_OR_ERROR(status);
+            NPU_CHECK_SUPPORTED_OR_ERROR(status, PTA_ERROR(ErrCode::ACL));
             TORCH_NPU_WARN_ONCE("expandable_segments setting failure, now change to expandable_segments = false.");
             m_expandable_segments = false;
         }
     }
   } else {
     TORCH_CHECK(
-        false, "Error, expecting expandable_segments value");
+        false, "Error, expecting expandable_segments value", PTA_ERROR(ErrCode::VALUE));
   }
   return i;
 }
@@ -732,7 +732,7 @@ void CachingAllocatorConfig::parseArgs(const char* env) {
     } else if (config[i] == "expandable_segments") {
       i = parseExpandableSegments(config, i);
     } else {
-      TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i]);
+      TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], PTA_ERROR(ErrCode::VALUE));
     }
 
     if (i + 1 < config.size()) {
@@ -792,7 +792,7 @@ class DeviceCachingAllocator {
     std::unique_lock<std::recursive_mutex> lock(mutex);
 
     if (device == -1) {
-        NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+        NPU_CHECK_ERROR(c10_npu::GetDevice(&device), PTA_ERROR(ErrCode::ACL));
     }
 
     // process outstanding npuEvents
@@ -831,7 +831,7 @@ class DeviceCachingAllocator {
       if (params.err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
         size_t device_free;
         size_t device_total;
-        NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+        NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total), PTA_ERROR(ErrCode::ACL));
 
         std::string allowed_info;
         if (set_fraction) {
@@ -873,7 +873,7 @@ class DeviceCachingAllocator {
             " reserved in total by PyTorch)",
             " If reserved memory is >> allocated memory try setting max_split_size_mb to avoid fragmentation.");
       } else {
-        NPU_CHECK_ERROR(params.err);
+        NPU_CHECK_ERROR(params.err, PTA_ERROR(ErrCode::PARAM));
       }
     }
     
@@ -1074,7 +1074,7 @@ class DeviceCachingAllocator {
   void setMemoryFraction(double fraction) {
     size_t device_free;
     size_t device_total;
-    NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total), PTA_ERROR(ErrCode::ACL));
     allowed_memory_maximum = static_cast<size_t>(fraction * device_total);
     set_fraction = true;
   }
@@ -1833,7 +1833,7 @@ class DeviceCachingAllocator {
         Block* block = e.second;
 
         if (check_error) {
-          NPU_CHECK_ERROR(aclrtSynchronizeEvent(*event));
+          NPU_CHECK_ERROR(aclrtSynchronizeEvent(*event)), PTA_ERROR(ErrCode::ACL);
         } else {
           NPU_CHECK_WARN(aclrtSynchronizeEvent(*event));
         }
@@ -1852,12 +1852,12 @@ class DeviceCachingAllocator {
   void insert_events(Block* block) {
     aclrtContext compiler_ctx = aclrtContext();
     aclError ret_ctx = aclrtGetCurrentContext(&compiler_ctx);
-    NPU_CHECK_ERROR(aclrtSetCurrentContext(c10_npu::GetDeviceContext(block->device)));
+    NPU_CHECK_ERROR(aclrtSetCurrentContext(c10_npu::GetDeviceContext(block->device)), PTA_ERROR(ErrCode::ACL));
 
     stream_set streams(std::move(block->stream_uses));
     AT_ASSERT(block->stream_uses.empty());
     for (auto& stream : streams) {
-      NPU_CHECK_ERROR(c10_npu::SetDevice(stream.device_index()));
+      NPU_CHECK_ERROR(c10_npu::SetDevice(stream.device_index()), PTA_ERROR(ErrCode::ACL));
 
       EventPool::Event event = create_event_internal(stream.device_index());
       event->record(stream);
@@ -1867,7 +1867,7 @@ class DeviceCachingAllocator {
       npu_events[stream].emplace_back(std::move(event), block);
     }
     if (ret_ctx == ACL_ERROR_NONE) {
-      NPU_CHECK_ERROR(aclrtSetCurrentContext(compiler_ctx));
+      NPU_CHECK_ERROR(aclrtSetCurrentContext(compiler_ctx), PTA_ERROR(ErrCode::ACL));
     }
   }
 
@@ -2083,7 +2083,7 @@ class NpuCachingAllocator : public NPUAllocator {
   c10::DataPtr allocate(size_t size) const override
   {
     int device = 0;
-    NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+    NPU_CHECK_ERROR(c10_npu::GetDevice(&device), PTA_ERROR(ErrCode::ACL));
     void* r = nullptr;
     if (size != 0) {
       const_cast<NpuCachingAllocator*>(this)->malloc(&r, device, size, c10_npu::getCurrentNPUStreamNoWait(device));
@@ -2131,7 +2131,7 @@ class NpuCachingAllocator : public NPUAllocator {
       return nullptr;
     }
     int device = 0;
-    NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+    NPU_CHECK_ERROR(c10_npu::GetDevice(&device), PTA_ERROR(ErrCode::ACL));
     void* r = nullptr;
     malloc(&r, device, nbytes, c10_npu::getCurrentNPUStreamNoWait(device));
     return r;
@@ -2143,7 +2143,7 @@ class NpuCachingAllocator : public NPUAllocator {
       return nullptr;
     }
     int device;
-    NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+    NPU_CHECK_ERROR(c10_npu::GetDevice(&device), PTA_ERROR(ErrCode::ACL));
     void* r = nullptr;
     malloc(&r, device, nbytes, stream);
     return r;
@@ -2182,7 +2182,7 @@ void local_raw_delete(void* ptr)
 
 void* MallocBlock(size_t size, void *stream, int device) {
   if (device == -1) {
-    NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+    NPU_CHECK_ERROR(c10_npu::GetDevice(&device), PTA_ERROR(ErrCode::ACL));
   }
   if ((device < 0) || (device > static_cast<int>(caching_allocator.device_allocator.size()))) {
     return nullptr;

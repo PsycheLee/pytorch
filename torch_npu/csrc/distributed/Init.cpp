@@ -116,7 +116,7 @@ public:
     work_->wait();
     auto output_tensors = torch::utils::unflatten_dense_tensors(
         flat_tensor_.front(), cast_tensors_);
-    TORCH_INTERNAL_ASSERT(output_tensors.size() == bucket_tensors_.size());
+    TORCH_INTERNAL_ASSERT(output_tensors.size() == bucket_tensors_.size(), DIST_ERROR(ErrCode::VALUE));
     for (const auto i : c10::irange(output_tensors.size())) {
       bucket_tensors_[i].copy_(output_tensors[i], true);
     }
@@ -199,7 +199,7 @@ void _register_builtin_comm_hook(
 PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs) {
   auto torch_npu_C_module = THPObjectPtr(PyImport_ImportModule("torch_npu._C"));
   if (!torch_npu_C_module) {
-    throw python_error();
+    throw python_error() + DIST_ERROR(ErrCode::GE);
   }
   auto torch_npu_C_m = py::handle(torch_npu_C_module).cast<py::module>();
   

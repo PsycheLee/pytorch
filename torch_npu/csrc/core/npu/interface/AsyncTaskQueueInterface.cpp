@@ -95,7 +95,7 @@ void AsyncCopyTask::LaunchCopyTask() {
         copyParam_.src,
         copyParam_.srcLen,
         copyParam_.kind,
-        stream));
+        stream), PTA_ERROR(ErrCode::ACL));
   }
 }
 
@@ -127,7 +127,7 @@ void EventTask::LaunchRecordTask(c10_npu::NPUStream npuStream) {
     at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, EventParas::EVENT_PARAS_MAP[RECORD_EVENT], params.correlation_id);
 #endif
   } else {
-    NPU_CHECK_ERROR(aclrtRecordEvent(eventParam_.event, npuStream));
+    NPU_CHECK_ERROR(aclrtRecordEvent(eventParam_.event, npuStream), PTA_ERROR(ErrCode::ACL));
     ASCEND_LOGI("Event: aclrtRecordEvent is successfully executed, stream=%p, event=%p", npuStream.stream(false), eventParam_.event);
   }
 }
@@ -154,7 +154,7 @@ void EventTask::LaunchWaitTask(c10_npu::NPUStream npuStream) {
     at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, EventParas::EVENT_PARAS_MAP[WAIT_EVENT], params.correlation_id);
 #endif
   } else {
-    NPU_CHECK_ERROR(aclrtStreamWaitEvent(npuStream, eventParam_.event));
+    NPU_CHECK_ERROR(aclrtStreamWaitEvent(npuStream, eventParam_.event), PTA_ERROR(ErrCode::ACL));
     ASCEND_LOGI("Event: aclrtStreamWaitEvent is successfully executed, stream=%p, event=%p", npuStream.stream(false), eventParam_.event);
   }
 }
@@ -179,7 +179,7 @@ void EventTask::LaunchLazyDestroyTask(c10::DeviceIndex device_index) {
 #endif
   } else {
     NPU_CHECK_ERROR(c10_npu::NPUEventManager::GetInstance().LazyDestroy(
-        eventParam_.event));
+        eventParam_.event), PTA_ERROR(ErrCode::ACL));
   }
 }
 

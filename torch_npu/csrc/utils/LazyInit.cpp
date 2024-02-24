@@ -19,11 +19,11 @@ void npu_lazy_init() {
   if (!npu_run_yet) {
     auto module = THPObjectPtr(PyImport_ImportModule("torch_npu.npu"));
     if (!module) {
-        throw python_error();
+        throw python_error() + PTA_ERROR(ErrCode::NOT_FOUND);
     }
     auto res = THPObjectPtr(PyObject_CallMethod(module.get(), "_lazy_init", ""));
     if (!res) {
-        throw python_error();
+        throw python_error() + PTA_ERROR(ErrCode::NOT_FOUND);
     }
     npu_run_yet = true;
   }

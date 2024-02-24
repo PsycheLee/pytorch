@@ -55,11 +55,11 @@ at::Tensor& NPUNativeFunctions::copy_memory_(at::Tensor& self, const at::Tensor&
       src,
       dst_size * self.itemsize(),
       ACL_MEMCPY_DEVICE_TO_DEVICE);
-  NPU_CHECK_ERROR(ret);
+  NPU_CHECK_ERROR(ret, PTA_ERROR(ErrCode::ACL));
 
   if (!non_blocking) {
     c10_npu::NPUStream stream = c10_npu::getCurrentNPUStream();
-    NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream), PTA_ERROR(ErrCode::ACL));
   }
   return self;
 }

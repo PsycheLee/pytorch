@@ -9,11 +9,11 @@
 
 int main(int argc, char*argv[]) {
     if (1 == argc || argc > 2) {
-        TORCH_CHECK(false, "Please input the model name!")
+        TORCH_CHECK(false, "Please input the model name!", PTA_ERROR(ErrCode::PARAM))
     }
 
     if (!argv[1]) {
-        TORCH_CHECK(false, "Got invalid model name!")
+        TORCH_CHECK(false, "Got invalid model name!", PTA_ERROR(ErrCode::PARAM))
     }
     std::string pt_model_path = argv[1];
 

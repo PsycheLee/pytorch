@@ -20,7 +20,7 @@ static inline void npuCheck(aclError result, const char * file, int line) {
   if (result != ACL_ERROR_NONE) {
     std::stringstream ss;
     ss << file << ":" << line << ": " << ", aclError id:" << result << ".";
-    throw std::runtime_error(ss.str());
+    throw std::runtime_error(ss.str()) + PROF_ERROR(ErrCode::ACL);
   }
 }
 #define TORCH_NPU_CHECK(result) npuCheck(result, __FILE__, __LINE__);

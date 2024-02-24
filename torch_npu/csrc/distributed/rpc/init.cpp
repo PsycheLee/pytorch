@@ -40,7 +40,7 @@ PyObject *rpc_npu_init(PyObject *_unused, PyObject *noargs)
 {
     auto torch_npu_C_module = THPObjectPtr(PyImport_ImportModule("torch_npu._C"));
     if (!torch_npu_C_module) {
-        throw python_error();
+        throw python_error() + DIST_ERROR(ErrCode::GE);
     }
     auto torch_npu_C_m = py::handle(torch_npu_C_module).cast<py::module>();
     auto m = torch_npu_C_m.def_submodule("_distributed_rpc", "distributed rpc bindings");

@@ -163,7 +163,7 @@ OpCommand& OpCommand::Sync(c10::SmallVector<int64_t, N> &index) {
 
 OpCommand& OpCommand::Sync() {
   c10_npu::NPUStream stream = c10_npu::getCurrentNPUStream();
-  NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream));
+  NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream), PTA_ERROR(ErrCode::TIMEOUT));
   return *this;
 }
 
@@ -247,7 +247,7 @@ at::Tensor OpCommand::CopyHostToDevice(const c10::Scalar& scalar, at::ScalarType
 at::Tensor OpCommand::CopyHostToDevice(const at::Tensor& cpuTensor) {
   at::Tensor cpuPinMemTensor = cpuTensor.pin_memory();
   int deviceIndex = 0;
-  NPU_CHECK_ERROR(c10_npu::GetDevice(&deviceIndex));
+  NPU_CHECK_ERROR(c10_npu::GetDevice(&deviceIndex), PTA_ERROR(ErrCode::ACL));
   auto tensor = cpuPinMemTensor.to(
       c10::Device(c10::DeviceType::PrivateUse1, deviceIndex),
       cpuPinMemTensor.scalar_type(),

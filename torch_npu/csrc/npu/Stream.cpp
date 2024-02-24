@@ -19,7 +19,7 @@ static PyObject* THNPStream_pynew(
   HANDLE_TH_ERRORS
 
   int current_device;
-  NPU_CHECK_ERROR(c10_npu::GetDevice(&current_device));
+  NPU_CHECK_ERROR(c10_npu::GetDevice(&current_device), PTA_ERROR(ErrCode::ACL));
 
   int priority = 0;
   int64_t stream_id = 0;
@@ -88,13 +88,13 @@ static PyObject* THNPStream_get_npu_stream(THNPStream *self, void *unused) {
 
 static PyObject* THNPStream_get_priority(THNPStream *self, void *unused) {
   HANDLE_TH_ERRORS
-  TORCH_CHECK(false, "NPU dose not support Stream.get_priority() currently.");
+  TORCH_CHECK(false, "NPU dose not support Stream.get_priority() currently.", PTA_ERROR(ErrCode::NOT_SUPPORT));
   END_HANDLE_TH_ERRORS
 }
 
 static PyObject* THNPStream_priority_range() {
   HANDLE_TH_ERRORS
-  TORCH_CHECK(false, "NPU does not support Stream.priority_range() currently.");
+  TORCH_CHECK(false, "NPU does not support Stream.priority_range() currently.", PTA_ERROR(ErrCode::NOT_SUPPORT));
   END_HANDLE_TH_ERRORS
 }
 
@@ -202,7 +202,7 @@ void THNPStream_init(PyObject *module)
   THNPStreamType.tp_base = THPStreamClass;
   THNPStreamClass = (PyObject*)&THNPStreamType;
   if (PyType_Ready(&THNPStreamType) < 0) {
-    throw python_error();
+    throw python_error() + PTA_ERROR(ErrCode::PARAM);
   }
   Py_INCREF(&THNPStreamType);
   if (PyModule_AddObject(module, "_NPUStreamBase", (PyObject *)&THNPStreamType) < 0) {
