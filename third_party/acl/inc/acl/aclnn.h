@@ -11,6 +11,8 @@
 #ifndef INC_EXTERNAL_ACL_ACLNN_H_
 #define INC_EXTERNAL_ACL_ACLNN_H_
 
+#include "acl_base.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
