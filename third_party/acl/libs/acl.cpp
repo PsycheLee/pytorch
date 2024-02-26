@@ -21,6 +21,7 @@ extern "C" {
 // 资源初始化，申请与释放
 aclError aclInit(const char *configPath){return 0;}
 aclError aclFinalize(){return 0;}
+aclnnStatus aclnnFinalize(){return 0;}
 aclError aclrtFree(void *devPtr){return 0;}
 aclError aclrtGetDevice(int32_t *deviceId){return 0;}
 aclError aclrtResetDevice(int32_t deviceId){return 0;}
