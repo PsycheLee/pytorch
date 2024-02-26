@@ -31,6 +31,7 @@
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "third_party/acl/inc/acl/acl_op_compiler.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
+#include "third_party/acl/inc/acl/acl_nn.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include  "torch_npu/csrc/toolkit/profiler/common/utils.h"
