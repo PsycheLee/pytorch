@@ -47,7 +47,7 @@ ACL_FUNC_VISIBILITY aclError aclInit(const char *configPath);
  * @retval OtherValues Failure
  */
 ACL_FUNC_VISIBILITY aclError aclFinalize();
-ACL_FUNC_VISIBILITY aclnnStatus aclFinalize();
+ACL_FUNC_VISIBILITY aclnnStatus aclnnFinalize();
 /**
  * @ingroup AscendCL
  * @brief query ACL interface version
