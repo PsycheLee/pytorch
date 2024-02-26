@@ -3,6 +3,7 @@
 import os
 import re
 import sys
+import time
 import subprocess
 import threading
 import queue
@@ -10,8 +11,9 @@ import argparse
 from abc import ABCMeta, abstractmethod
 from pathlib import Path
 import psutil
+import torch
 from torch_npu.utils.path_manager import PathManager
-
+import torch_npu
 
 BASE_DIR = Path(__file__).absolute().parent.parent
 TEST_DIR = BASE_DIR / 'test'
@@ -310,6 +312,8 @@ def exec_ut(files):
         has_failed = 0
         for ut_type, ut_files in files.items():
             for ut_file in ut_files:
+                torch.npu.synchronize()
+                start = time.time()
                 cmd = get_ut_cmd(ut_type, ut_file)
                 ut_info = str(cmd[-1])
                 if ut_type == "op_ut_files":
@@ -320,6 +324,9 @@ def exec_ut(files):
                     exec_infos.append("exec ut {} failed.".format(ut_info))
                 else:
                     exec_infos.append("exec ut {} success.".format(ut_info))
+                torch.npu.synchronize()
+                end = time.time()
+                print(f'exec ut {ut_info} time {end-start:.2f}s')
         return has_failed, exec_infos
 
     ret_status, exec_infos = run_tests(files)
