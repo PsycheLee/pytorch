@@ -111,7 +111,6 @@ def _apply_patches(monkey_patches):
 
 
 def _apply_distributed_patches():
-    torch.nn.parallel.DistributedDataParallel._ddp_init_helper = torch_npu.utils.module._ddp_init_helper
     _apply_patches([["distributed", torch_npu.distributed]])
 
 
@@ -143,7 +142,6 @@ torch.utils.generate_methods_for_privateuse1_backend(for_tensor=True, for_module
 _apply_patches(all_monkey_patches)
 _apply_distributed_patches()
 apply_class_patches()
-torch.distributed.is_hccl_available = lambda : True
 
 # this must be placed at the end
 torch_npu._C._initExtension()
