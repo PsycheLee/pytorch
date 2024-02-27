@@ -34,7 +34,6 @@ __all__ = [
     "get_npu_overflow_flag", "clear_npu_overflow_flag", "get_rng_state", "set_rng_state",
     "get_rng_state_all", "set_rng_state_all", "make_replay_graph", "is_jit_compile_false",
     "current_blas_handle", "config", "matmul", "conv",
-    "print_error_plog", "print_warning_plog", "print_info_plog", "print_debug_plog",
 ]
 
 from typing import Tuple
@@ -45,7 +44,6 @@ import torch_npu
 from .device import __device__ as native_device
 from .device import __npu_device__ as npu_device
 from .utils import (is_initialized, _lazy_call, _lazy_init, init, set_dump,
-                    print_error_plog, print_warning_plog, print_info_plog, print_debug_plog,
                     synchronize, device_count, can_device_access_peer, set_device, current_device, get_device_name,
                     get_device_properties, get_device_capability, _get_device_index, is_available, device, device_of,
                     stream, current_stream, default_stream, set_sync_debug_mode, get_sync_debug_mode,
