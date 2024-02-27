@@ -537,3 +537,7 @@ def npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
     output_dim_list = [nout, cout, hout, wout]
 
     return scale.new_empty(tuple(output_dim_list), dtype=torch.float16)
+
+@impl(m, "npu_apply_rotary_pos_emb")
+def npu_apply_rotary_pos_emb_meta(query, key, cos, sin, layout=1):
+    return (torch.empty_like(query, dtype=query.dtype), torch.empty_like(key, dtype=key.dtype))
