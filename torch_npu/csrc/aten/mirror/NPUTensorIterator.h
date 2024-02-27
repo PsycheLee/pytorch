@@ -24,12 +24,10 @@
 #include <bitset>
 #include <c10/util/TypeCast.h>
 
-#include "torch_npu/csrc/core/npu/NPUMacros.h"
-
 namespace at_npu {
 namespace native {
 
-struct TORCH_NPU_API NPUOperandInfo {
+struct NPUOperandInfo {
     using StrideVector = c10::SmallVector<int64_t, 6>;
     NPUOperandInfo() {}
     explicit NPUOperandInfo(const at::Tensor& t) : tensor(t) {
@@ -68,7 +66,7 @@ enum class CommonDTypeStrategy : uint8_t {
     PROMOTE // Promote to common dtype.
 };
 
-class TORCH_NPU_API NPUTensorIterator {
+class NPUTensorIterator {
 public:
     NPUTensorIterator() {}
     ~NPUTensorIterator() {}

@@ -28,7 +28,6 @@
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "third_party/acl/inc/acl/acl_op.h"
 
-#include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
@@ -48,8 +47,7 @@ const int NPU_HALF_MAX = 65504;
 const int NPU_HALF_MIN = -65504;
 const int NPU_MAX_OP_EXEC_TRY_NUM = 2;
 
-typedef enum CompileType
-{
+typedef enum CompileType {
     MEMORY_HOST_COMPILE_DEPENDENT = 1,
     MEMORY_HOST_COMPILE_INDEPENDENT = 2,
 } CompileType;
@@ -57,7 +55,7 @@ typedef enum CompileType
 class NpuUtils {
 public:
     static bool check_match(const at::Tensor *tensor);
-    TORCH_NPU_API static at::Tensor format_contiguous(const at::Tensor &src);
+    static at::Tensor format_contiguous(const at::Tensor &src);
     static at::Tensor format_contiguous_add_copy_optimize(const at::Tensor &src);
     static void RefreshFormat(const at::Tensor &tensor);
     static void format_fresh_view(at::Tensor &x, const at::Tensor &y);
@@ -76,6 +74,7 @@ private:
     static void DqueueEvent(c10_npu::queue::QueueParas *para, uint32_t category);
     static void DqueueCompileExcuteBs(c10_npu::queue::QueueParas *para, uint32_t category);
 };
+
 const std::string AclDateTypeToString(aclDataType descDType);
 const std::string AclFormatToString(aclFormat descFormat);
 
