@@ -43,14 +43,8 @@ class HcclAlltoAllSingleTest(TestCase):
         input1 = torch_npu.npu_format_cast(input1, 29)
         output = torch.empty(200, 1).float().npu()
         output = torch_npu.npu_format_cast(output, 29)
-        inputsize1 = [100, 100]
-        inputsize2 = [100, 100]
-        outsize1 = [100, 100]
-        outsize2 = [100, 100]
-        inputsize = [inputsize1, inputsize2]
-        outsize = [outsize1, outsize2]
         cout = 1
-        pg.all_to_all_single(output, input1, outsize[rank], inputsize[rank])
+        pg.all_to_all_single(output, input1)
         if torch_npu.get_npu_format(output.npu()) != 29:
             raise RuntimeError("format error!")
         c2p.put((rank, output.cpu(), cout))
