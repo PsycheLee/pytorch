@@ -23,7 +23,7 @@ class NpuModuleMemoryBean(CommonBean):
     def __init__(self, data: dict):
         super().__init__(data)
         total_reverved = float(data.get("Total Reserved(KB)", 0))
-        self._data["Total Reserved(MB)"] = str(total_reverved / Constant.KB_TO_MB)
+        self.data["Total Reserved(MB)"] = str(total_reverved / Constant.KB_TO_MB)
 
     @property
     def row(self) -> list:
