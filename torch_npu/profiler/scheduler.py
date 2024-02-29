@@ -33,6 +33,8 @@ class Schedule:
     ``active`` steps and then repeat the cycle starting with ``wait`` steps. The optional number
     of cycles is specified with the ``repeat`` parameter, the zero value means that
     the cycles will continue until the profiling is finished.
+
+    test
     """
     def __init__(self, wait: int, active: int, warmup: int = 0, repeat: int = 0, skip_first: int = 0) -> None:
         self.wait = wait
