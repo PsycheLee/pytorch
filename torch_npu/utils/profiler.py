@@ -63,6 +63,7 @@ class Profile(object):
                 self.prof = torch.autograd.profiler.profile(use_npu=self.use_npu, **kwargs)
             elif self.profile_type == "CANN" or "GE":
                 if not set(kwargs.keys()).issubset(cann_ge_args_set):
+<<<<<<< HEAD
                     raise ValueError("Args '%s' invaild, expect args '%s' ." % (kwargs.keys(), cann_ge_args_set))
                 self.prof = torch_npu.profiler.profile(
                     on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(self.save_path),
@@ -70,6 +71,17 @@ class Profile(object):
                         profiler_level=torch_npu.profiler.ProfilerLevel.Level1
                     )
                 )
+=======
+                    raise ValueError("Args '%s' invaild, expect args '%s' ." % (kwargs.keys(), cann_ge_args_set) +
+                                     prof_error(ErrCode.VALUE))
+                self.prof = torch.npu.profile(self.save_path, self.use_e2e_profiler, **kwargs)
+            elif self.profile_type == "GE":
+                if not set(kwargs.keys()).issubset(cann_ge_args_set):
+                    raise ValueError("Args '%s' invaild, expect args '%s' ." % (kwargs.keys(), cann_ge_args_set) +
+                                     prof_error(ErrCode.VALUE))
+                self.prof = torch.npu.profile(self.save_path, self.use_e2e_profiler, **kwargs)
+
+>>>>>>> upstream/master
             try:
                 os.makedirs(self.save_path, exist_ok=True)
             except Exception as e:
