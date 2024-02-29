@@ -13,16 +13,20 @@ import torch_npu
 try:
     import torch_npu.npu
 except ImportError as e:
+    from torch_npu.utils.error_code import ErrCode, pta_error
     if "libhccl.so" in str(e):
         if "ASCEND_OPP_PATH" in os.environ:
             e.msg += ". Please check that the compiler package is installed. "\
-                       "Please run 'source set_env.sh' in the CANN installation path."
+                       "Please run 'source set_env.sh' in the CANN installation path."\
+                        + pta_error(ErrCode.NOT_FOUND)
         else:
             e.msg += ". Please check that the cann package is installed. "\
-                       "Please run 'source set_env.sh' in the CANN installation path."
+                       "Please run 'source set_env.sh' in the CANN installation path."\
+                        + pta_error(ErrCode.NOT_FOUND)
     elif "libascendcl.so" in str(e):
         e.msg += ". Please check that the runtime package is installed. "\
-                   "Please run 'source set_env.sh' in the CANN installation path."
+                   "Please run 'source set_env.sh' in the CANN installation path."\
+                        + pta_error(ErrCode.NOT_FOUND)
     raise
 
 import torch_npu.npu.amp
@@ -43,6 +47,7 @@ from torch_npu.utils import cann_package_check, add_intercept_methods
 from torch_npu.utils import _register_ops_under_dtensor_rules
 from torch_npu.utils.exposed_api import public_npu_functions
 from torch_npu.distributed.optim.zero_redundancy_optimizer import _get_optimizer_constructor
+from torch_npu.distributed.checkpoint.checkpoint import apply_dcp_patch
 from .version import __version__ as __version__
 from .meta import meta_registrations
 from . import _op_plugin_docs
@@ -130,6 +135,7 @@ def apply_class_patches():
     add_dynamo_methods()
     add_optim_method()
     apply_zero_patch()
+    apply_dcp_patch()
 
 
 
