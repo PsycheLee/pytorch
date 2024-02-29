@@ -111,7 +111,6 @@ def _apply_patches(monkey_patches):
 
 
 def _apply_distributed_patches():
-    torch.nn.parallel.DistributedDataParallel._ddp_init_helper = torch_npu.utils.module._ddp_init_helper
     _apply_patches([["distributed", torch_npu.distributed]])
 
 
