@@ -68,7 +68,7 @@ from torch_npu.distributed.hccl_dtype_wraper import wrap_dtype_for_hccl
 from torch_npu.npu.amp.autocast_mode import apply_autocast_patch
 from torch_npu.distributed import fsdp_patches
 from torch_npu.utils.exposed_api import public_npu_functions
-
+from torch_npu.hook_module.hook_module import functional_patch
 from .version import __version__ as __version__
 
 
@@ -253,8 +253,9 @@ def apply_class_patches():
 # Apply monkey-patches.
 _apply_patches(all_monkey_patches)
 apply_class_patches()
+if int(os.getenv("NPU_DETECT", "0")):
+    functional_patch()
 torch_npu._C._initExtension()
-
 
 # NPU exit, need to synchronize devices
 def _npu_shutdown():

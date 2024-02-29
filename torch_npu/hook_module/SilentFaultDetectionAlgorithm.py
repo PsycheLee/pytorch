@@ -1,0 +1,32 @@
+import os
+from enum import Enum
+import numpy as np
+
+import torch
+import torch_npu
+
+
+def parse_thresh(env_var_name, default_value, min_value):
+    env_var = os.environ.get(env_var_name, default=default_value)
+    thresh = [value.strip() for value in env_var.split(",")]
+    if len(thresh) != 2 or not all(value.isdigit() for value in thresh):
+        thresh = default_value.split(",")
+    thresh = [max(int(value), min_value) for value in thresh]
+    if thresh[0] <= thresh[1]:
+        thresh = [int(value) for value in default_value.split(",")]
+        
+    return thresh
+
+
+def get_thresh():
+    upper_thresh = parse_thresh("NPU_UPPER_THRESH", "1000000,10000", 3)
+    sigma_thresh = parse_thresh("NPU_SIGMA_THRESH", "100000,100", 3)
+    return upper_thresh, sigma_thresh
+
+
+class SilentFaultDetectionAlgorithm:
+    def __init__(self):
+        self.pre_val = torch.tensor(0).npu()
+        self.max_val = torch.tensor(-10 ** 10).npu()
+        self.min_val = torch.tensor(10 ** 10).npu()
+        self.upper_thresh, self.sigma_thresh = get_thresh()
