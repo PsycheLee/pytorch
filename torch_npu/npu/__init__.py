@@ -21,6 +21,7 @@ __all__ = [
     "stream", "current_stream", "default_stream", "set_sync_debug_mode", "get_sync_debug_mode",
     "init_dump", "utilization", "finalize_dump", "set_dump", "manual_seed", "manual_seed_all",
     "seed", "seed_all", "initial_seed", "caching_allocator_alloc",
+    "print_error_plog", "print_warning_plog", "print_info_plog", "print_debug_plog",
     "caching_allocator_delete", "set_per_process_memory_fraction", "empty_cache", "memory_stats",
     "memory_stats_as_nested_dict", "reset_accumulated_memory_stats",
     "reset_peak_memory_stats", "reset_max_memory_allocated", "reset_max_memory_cached",
@@ -43,7 +44,7 @@ import torch_npu
 
 from .device import __device__ as native_device
 from .device import __npu_device__ as npu_device
-from .utils import (is_initialized, _lazy_call, _lazy_init, init, set_dump,
+from .utils import (is_initialized, _lazy_call, _lazy_init, init, set_dump, print_error_plog, print_warning_plog, print_info_plog, print_debug_plog,
                     synchronize, device_count, can_device_access_peer, set_device, current_device, get_device_name,
                     get_device_properties, get_device_capability, _get_device_index, is_available, device, device_of,
                     stream, current_stream, default_stream, set_sync_debug_mode, get_sync_debug_mode,
