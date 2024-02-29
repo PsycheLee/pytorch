@@ -50,6 +50,8 @@ from torch_npu.distributed.rpc.backend_registry import rpc_backend_registry
 from torch_npu.utils import cann_package_check, add_intercept_methods
 from torch_npu.utils import register_ops_under_dtensor_rules
 from torch_npu.utils.exposed_api import public_npu_functions
+from torch_npu.hook_module.hook_module import functional_patch
+from torch_npu.hook_module.wrap_optimizer import wrap_optimizer
 from .version import __version__ as __version__
 from .meta import meta_registrations
 
@@ -143,6 +145,9 @@ torch.utils.generate_methods_for_privateuse1_backend(for_tensor=True, for_module
 _apply_patches(all_monkey_patches)
 _apply_distributed_patches()
 apply_class_patches()
+if int(os.getenv("NPU_DETECT", "0")):
+    functional_patch()
+    wrap_optimizer()
 torch.distributed.is_hccl_available = lambda : True
 
 # this must be placed at the end
