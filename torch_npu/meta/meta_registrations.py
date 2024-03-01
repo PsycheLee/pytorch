@@ -461,3 +461,10 @@ def npu_anti_quant_meta(x, scale, *, offset=None, dst_dtype=None, src_dtype=None
     if dst_dtype is None:
         return torch.empty_like(x, dtype=torch.float16)
     return torch.empty_like(x, dtype=dst_dtype)
+
+@impl(m, "npu_grouped_matmul")
+def npu_grouped_matmul_meta(x, weight, *, bias=None, group_list=None, split_item=0):
+    empty_list = []
+    for item in x:
+        empty_list.append(torch.empty_like(item))
+    return empty_list
