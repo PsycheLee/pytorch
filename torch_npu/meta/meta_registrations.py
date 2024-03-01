@@ -456,3 +456,116 @@ def npu_anti_quant_meta(x, scale, *, offset=None, dst_dtype=None, src_dtype=None
 @impl(m, "npu_apply_rotary_pos_emb")
 def npu_apply_rotary_pos_emb_meta(query, key, cos, sin, layout=1):
     return (torch.empty_like(query, dtype=query.dtype), torch.empty_like(key, dtype=key.dtype))
+
+
+@impl(m, "npu_quant_conv2d")
+def npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups=1, offset_x=0, round_mode='rint', bias=None, offset=None):
+
+    input_shape = input.size()
+    weight_shape = weight.size()
+    scale_shape = scale.size()
+
+    input_dim = input.dim()
+    weight_dim = weight.dim()
+    scale_dim = scale.dim()
+
+    def check_basic_inputs_dim_shape():
+
+        torch._check(
+            input_dim == weight_dim and weight_dim == INPUTS_DIM_LIMIT_QUANTCONV2D,
+            lambda: "input dim and weight dim should equal to 4",
+        )
+
+        torch._check(
+            scale_dim == 1,
+            lambda: "scale dim should equal to 1",
+        )
+
+        torch._check(
+            input_shape[1] == weight_shape[1] ,
+            lambda: "input cin should equal to weight cin",
+        )
+
+        torch._check(
+            scale_shape[0] == weight_shape[0] ,
+            lambda: "scale shape should equal to cout",
+        )
+
+    def check_basic_inputs_dtype():
+        torch._check(
+            input.dtype == torch.int8 and weight.dtype == torch.int8,
+            lambda: "input's dtype and weight's dtype should be int8, but input.dtype is " + str(input.dtype) + " and weight.dtype is " +
+                    str(weight.dtype),
+        )
+
+        torch._check(
+            scale.dtype == torch.int64 or scale.dtype == torch.float32,
+            lambda: "scale's dtype should be int8, uint64 int64, but scale.dtype is " + str(input.dtype),
+        )
+
+        torch._check(
+            dtype == 1,
+            lambda: "output dtype should be 1(float16), but now dtype is " + str(dtype),
+        )
+
+    def check_bias_dim_shape_dtype():
+        bias_dim = bias.dim()
+        bias_shape = bias.size()
+        torch._check(
+            bias_dim == 1,
+            lambda: "bias dim should equal to 1",
+        )
+
+        torch._check(
+            bias.dtype == torch.int32,
+            lambda: "bias's dtype should be int32, but bias.dtype is " + str(input.dtype),
+        )
+
+        torch._check(
+            bias_shape[0] == weight_shape[0] ,
+            lambda: "bias shape should equal to cout",
+        )
+
+    def check_attrs():
+        pads_dim = pads.dim()
+        strides_dim = strides.dim()
+        dilations_dim = dilations.dim()
+        torch._check(
+            pads_dim == ATTR_DIM_LIMIT_QUANTCONV2D and strides_dim == ATTR_DIM_LIMIT_QUANTCONV2D and
+            dilations_dim == ATTR_DIM_LIMIT_QUANTCONV2D,
+            lambda: "attrs's dim should be 2, but pads dim is " + str(pads_dim) + ", strides dim is" 
+                    + str(strides_dim) + ", dilations dim is" + str(dilations_dim),
+        )
+        torch._check(
+            groups == 1,
+            lambda: "groups should be 1, but now " + str(groups),
+        )
+        torch._check(
+            offset_x <= 128 and offset_x >= -127,
+            lambda: "offset_x should be [-127,128], but offset_x is " + str(offset_x),
+        )
+        torch._check(
+            round_mode == 'rint',
+            lambda: "round_mode should be rint, but round_mode is " + str(round_mode),
+        )
+
+    check_basic_inputs_dim_shape()
+    check_basic_inputs_dtype()
+    if bias != None:
+        check_bias_dim_shape_dtype()
+    check_attrs()
+
+    nout = input_shape[0]
+    cout = weight_shape[0]
+    hout = (input_shape[2] + pads[0] * 2 - dilations[0] * (weight_shape[2] - 1) - 1)//strides[0] + 1
+    wout = (input_shape[3] + pads[1] * 2 - dilations[1] * (weight_shape[3] - 1) - 1)//strides[1] + 1
+
+    torch._check(
+        hout > 0 and wout > 0,
+        lambda: "ho, wo should larger than 0",
+    )
+
+    output_dim_list = [nout, cout, hout, wout]
+
+    return scale.new_empty(tuple(output_dim_list), dtype=torch.float16)
