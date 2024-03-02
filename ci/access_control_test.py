@@ -16,11 +16,17 @@ from torch._decomp import decomposition_table
 from torch_npu.utils.path_manager import PathManager
 import torch_npu
 
+
 src_div_meta_func = decomposition_table[torch.ops.aten.div.Tensor]
+
+
 def div_func(*args, **kwargs):
     print("dck: torch.div func use once")
     return src_div_meta_func(*args, **kwargs)
+
+
 decomposition_table[torch.ops.aten.div.Tensor] = div_func
+
 
 BASE_DIR = Path(__file__).absolute().parent.parent
 TEST_DIR = BASE_DIR / 'test'
