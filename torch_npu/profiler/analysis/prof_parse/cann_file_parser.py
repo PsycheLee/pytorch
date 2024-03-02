@@ -46,8 +46,8 @@ class CANNDataEnum(Enum):
 class CANNFileParser:
     START_FLOW = "s"
     END_FLOW = "f"
-    SUMMARY = "summary"
-    TIMELINE = "timeline"
+    # msprof output folder name
+    MINDSTUDIO_PROFILER_OUTPUT = "mindstudio_profiler_output"
     ANALYZE = "analyze"
     HOST_TO_DEVICE = "HostToDevice"
     CANN_DATA_MATCH = {
