@@ -33,6 +33,7 @@ class CANNFileParser:
     END_FLOW = "f"
     SUMMARY = "summary"
     TIMELINE = "timeline"
+
     ANALYZE = "analyze"
     HOST_TO_DEVICE = "HostToDevice"
     CANN_DATA_MATCH = {
