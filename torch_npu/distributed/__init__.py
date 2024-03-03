@@ -32,6 +32,7 @@ if is_available() and not torch_npu._C._c10d_init():
 
 
 from torch_npu._C._distributed_c10d import (
+    ParallelStore,
     Reducer,
     _DEFAULT_FIRST_BUCKET_BYTES,
     _register_comm_hook,
@@ -60,3 +61,5 @@ fsdp_patches = [
     ["distributed.fsdp", fsdp]
 ]
 
+import torch_npu.distributed.rendezvous as rendezvous
+rendezvous.rendezvous_init()
