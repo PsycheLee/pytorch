@@ -106,7 +106,7 @@ Reducer::Reducer(
       first_bucket_bytes_cap_(first_bucket_bytes_cap) {
   C10_LOG_API_USAGE_ONCE("torch.distributed.ddp.reducer");
   TORCH_INTERNAL_ASSERT(
-      params_.size() >= 1, "Expected at least one parameter.");
+      params_.size() >= 1, "Expected at least one parameter.", DIST_ERROR(ErrCode::PARAM));
 
   if (ddp_debug_level_ != c10d::DebugLevel::Off) {
     LOG(INFO) << "Reducer initialized with bucket_bytes_cap: "
@@ -139,7 +139,7 @@ Reducer::Reducer(
   if (expect_sparse_gradients_.empty()) {
     expect_sparse_gradients_ = std::vector<bool>(params_.size(), false);
   }
-  TORCH_INTERNAL_ASSERT(expect_sparse_gradients_.size() == params_.size());
+  TORCH_INTERNAL_ASSERT(expect_sparse_gradients_.size() == params_.size(), DIST_ERROR(ErrCode::PARAM));
 
   // Initialize variable bucketing.
   // This can be reinitialized later after capturing runtime information.
@@ -258,7 +258,7 @@ Reducer::~Reducer() noexcept(false) {
     auto& grad_accumulator = hook.second;
     TORCH_INTERNAL_ASSERT(
         grad_accumulator->del_post_hook(key),
-        "Reducer attempts to delete a non-existing hook.");
+        "Reducer attempts to delete a non-existing hook.", DIST_ERROR(ErrCode::INTERNAL));
   }
 }
 
@@ -305,7 +305,7 @@ void Reducer::check_grad_layout(
       logger_,
       c10::str("Expected ", bucket_view.toString(), ", got ", grad.toString()),
       DIST_ERROR(ErrCode::PARAM));
-  TORCH_INTERNAL_ASSERT(grad.device() == bucket_view.device());
+  TORCH_INTERNAL_ASSERT(grad.device() == bucket_view.device(), DIST_ERROR(ErrCode::PARAM));
   // AccumulateGrad doesn't HAVE to obey the grad layout contract.
   // The penalty for disobedience is reduced performance, not numerical
   // death. Warnings here help diagnose poor DDP performance.
@@ -327,7 +327,7 @@ void Reducer::check_grad_layout(
         bucket_view.strides());
   }
   if (!gradient_as_bucket_view_) {
-    TORCH_INTERNAL_ASSERT(!grad.is_alias_of(bucket_view));
+    TORCH_INTERNAL_ASSERT(!grad.is_alias_of(bucket_view), DIST_ERROR(ErrCode::PARAM));
   }
 }
 
@@ -506,7 +506,7 @@ void Reducer::set_divide_factor() {
       workHandle->wait();
       auto results = workHandle->result();
       // Guard against the results being empty
-      TORCH_INTERNAL_ASSERT(results.size() > 0);
+      TORCH_INTERNAL_ASSERT(results.size() > 0, DIST_ERROR(ErrCode::INTERNAL));
       at::Tensor& res = results.front();
       div_factor_ = res.item().to<int>();
     }
@@ -675,7 +675,7 @@ void Reducer::checkAndRaiseMarkedTwiceError(size_t index) {
     TORCH_INTERNAL_ASSERT(
         ddp_debug_level_ == c10d::DebugLevel::Off ||
             found_param_name,
-        "Expected to find parameter name in debug mode.");
+        "Expected to find parameter name in debug mode.", DIST_ERROR(ErrCode::PARAM));
     std::string paramInfo = c10::str(
         "Parameter at index ",
         index,
@@ -780,7 +780,7 @@ void Reducer::mark_variable_ready(size_t variable_index) {
         record_backward_compute_end_time();
       }
       // Check that all buckets were completed and had their work kicked off.
-      TORCH_INTERNAL_ASSERT(next_bucket_ == buckets_.size());
+      TORCH_INTERNAL_ASSERT(next_bucket_ == buckets_.size(), DIST_ERROR(ErrCode::INTERNAL));
       if (static_graph_after_first_iteration() && should_rebuild_buckets()) {
         for (const auto& unused_index : unused_parameters_) {
           push_rebuilt_params(unused_index);
@@ -852,7 +852,7 @@ std::vector<at::Tensor> Reducer::get_variables_for_bucket(
   if (has_rebuilt_bucket_) {
     TORCH_INTERNAL_ASSERT_DEBUG_ONLY(
         cached_variables_for_bucket_.find(bucket_index) ==
-        cached_variables_for_bucket_.end());
+        cached_variables_for_bucket_.end(), DIST_ERROR(ErrCode::PARAM));
     cached_variables_for_bucket_.insert(
         {bucket_index, std::move(variables_for_bucket)});
     return cached_variables_for_bucket_[bucket_index];
@@ -863,7 +863,7 @@ std::vector<at::Tensor> Reducer::get_variables_for_bucket(
 
 // Called when the bucket at the specified index is ready to be reduced.
 void Reducer::mark_bucket_ready(size_t bucket_index) {
-  TORCH_INTERNAL_ASSERT(bucket_index >= next_bucket_);
+  TORCH_INTERNAL_ASSERT(bucket_index >= next_bucket_, DIST_ERROR(ErrCode::PARAM));
 
   // Buckets are reduced in sequence. Ignore this bucket if
   // it's not its turn to be reduced.
@@ -927,7 +927,7 @@ void Reducer::initialize_buckets(
   // Iterate over buckets.
   const auto bucket_count = bucket_indices.size();
   buckets_.reserve(bucket_count);
-  TORCH_INTERNAL_ASSERT(bucket_count == per_bucket_sizes.size());
+  TORCH_INTERNAL_ASSERT(bucket_count == per_bucket_sizes.size(), DIST_ERROR(ErrCode::PARAM));
   for (const auto bucket_index : c10::irange(bucket_count)) {
     Bucket bucket;
     bucket.bucket_size_limit = per_bucket_sizes[bucket_index];
@@ -957,7 +957,7 @@ void Reducer::initialize_buckets(
     if (bucket.expect_sparse_gradient) {
       const auto variable_index = bucket_indices[bucket_index].front();
       const auto& variable = params_[variable_index];
-      TORCH_INTERNAL_ASSERT(bucket_indices[bucket_index].size() == 1);
+      TORCH_INTERNAL_ASSERT(bucket_indices[bucket_index].size() == 1, DIST_ERROR(ErrCode::PARAM));
       replica.variables = {variable};
     } else {
       at::TensorOptions options;
@@ -976,7 +976,7 @@ void Reducer::initialize_buckets(
       for (const auto variable_index : bucket_indices[bucket_index]) {
         TORCH_INTERNAL_ASSERT(
             variable_index < params_.size(),
-            "Out of range variable index specified.");
+            "Out of range variable index specified.", DIST_ERROR(ErrCode::PARAM));
         const auto& variable = params_[variable_index];
         if (!options.has_device()) {
           options = options.device(variable.device());
@@ -1056,7 +1056,7 @@ void Reducer::initialize_buckets(
     for (const auto variable_index : bucket_indices[bucket_index]) {
       TORCH_INTERNAL_ASSERT(
           variable_index < variable_locators_.size(),
-          "Out of range variable index specified.");
+          "Out of range variable index specified.", DIST_ERROR(ErrCode::PARAM));
       variable_locators_[variable_index] =
           VariableLocator(bucket_index, intra_bucket_index++);
     }
@@ -1199,7 +1199,7 @@ void Reducer::search_unused_parameters(
             param_info != param_names_.end(),
             "Did not find variable index ",
             it.second,
-            " in DDP parameter name mapping!");
+            " in DDP parameter name mapping!", DIST_ERROR(ErrCode::PARAM));
         const auto param_name = param_info->second;
         LOG(INFO) << "[Rank " << process_group_->getRank() << "]: "
                   << "Parameter " << param_name << " at index " << it.second
@@ -1412,11 +1412,11 @@ void Reducer::finalize_bucket_dense(Bucket& bucket) {
 
 void Reducer::finalize_backward() {
   // No longer expect autograd hooks to fire after this function returns.
-  TORCH_INTERNAL_ASSERT(expect_autograd_hooks_);
+  TORCH_INTERNAL_ASSERT(expect_autograd_hooks_, DIST_ERROR(ErrCode::INTERNAL));
   expect_autograd_hooks_ = false;
 
   // No longer require call to finalize after this function returns.
-  TORCH_INTERNAL_ASSERT(require_finalize_);
+  TORCH_INTERNAL_ASSERT(require_finalize_, DIST_ERROR(ErrCode::INTERNAL));
   require_finalize_ = false;
 
   // Wait for asynchronous reduction to complete and unflatten contents.
@@ -1426,7 +1426,7 @@ void Reducer::finalize_backward() {
       TORCH_INTERNAL_ASSERT(
           bucket.future_work,
           "Expected bucket.work not to be null. "
-          "This may indicate that allreduce hooks were not properly installed.");
+          "This may indicate that allreduce hooks were not properly installed.", DIST_ERROR(ErrCode::PARAM));
       bucket.future_work->wait();
       auto future_result =
         c10d::detail::parseCppCommHookResult(bucket.future_work->value());
@@ -1442,7 +1442,7 @@ void Reducer::finalize_backward() {
       TORCH_INTERNAL_ASSERT(
           bucket.future_work,
           "Expected bucket.future_work not to be null. "
-          "This may indicate that communication hook was not properly installed.");
+          "This may indicate that communication hook was not properly installed.", DIST_ERROR(ErrCode::PARAM));
       bucket.future_work->wait();
       auto future_result = comm_hook_->parseHookResult(bucket.future_work->value());
       auto& replica = bucket.replicas[0];
@@ -1617,7 +1617,7 @@ bool Reducer::rebuild_buckets() {
           "rebuilt parameter tensors size is not same as rebuilt parameter indices size: ",
           rebuilt_params_.size(),
           " versus ",
-          rebuilt_param_indices_.size()));
+          rebuilt_param_indices_.size()), DIST_ERROR(ErrCode::PARAM));
   TORCH_INTERNAL_ASSERT(
       params_.size() == rebuilt_param_indices_.size(),
       c10::str(
@@ -1625,7 +1625,7 @@ bool Reducer::rebuild_buckets() {
           "Original model param size is: ",
           params_.size(),
           " versus rebuilt params size of: ",
-          rebuilt_param_indices_.size()));
+          rebuilt_param_indices_.size()), DIST_ERROR(ErrCode::PARAM));
   std::vector<std::vector<size_t>> rebuilt_bucket_indices;
   std::vector<size_t> bucket_size_limits;
   bucket_size_limits.push_back(first_bucket_bytes_cap_);
@@ -1659,7 +1659,7 @@ bool Reducer::rebuild_buckets() {
 
   if (ddp_debug_level_ != c10d::DebugLevel::Off) {
     TORCH_INTERNAL_ASSERT(
-        rebuilt_bucket_indices.size() == per_bucket_size_limits.size())
+        rebuilt_bucket_indices.size() == per_bucket_size_limits.size(), DIST_ERROR(ErrCode::PARAM))
     LOG(INFO) << rebuilt_bucket_indices.size()
               << " buckets rebuilt with size limits: "
               << c10::Join(", ", per_bucket_size_limits)
@@ -1724,7 +1724,7 @@ void Reducer::ensure_prior_reduction_finished() {
     auto unmarked_param_indices = getUnmarkedParamIndicesForIteration();
     // We should have some unmarked parameter indices, otherwise we would not
     // have run into this error branch.
-    TORCH_INTERNAL_ASSERT(unmarked_param_indices.size() > 0);
+    TORCH_INTERNAL_ASSERT(unmarked_param_indices.size() > 0, DIST_ERROR(ErrCode::PARAM));
     const std::string unmarkedParamIndices =
         c10::Join(", ", unmarked_param_indices);
 
@@ -1792,7 +1792,7 @@ void Reducer::ensure_prior_reduction_finished() {
     } else {
       // Retrieve set of parameter names that did not receive gradient.
       auto unmarkedParams = getUnmarkedParamsForIteration();
-      TORCH_INTERNAL_ASSERT(unmarkedParams.size() > 0);
+      TORCH_INTERNAL_ASSERT(unmarkedParams.size() > 0, DIST_ERROR(ErrCode::PARAM));
       for (const auto& s : unmarkedParams) {
         LOG(INFO) << "[Rank " << process_group_->getRank() << "] "
                   << "Parameter: " << s
@@ -1906,8 +1906,8 @@ std::tuple<std::vector<std::vector<size_t>>, std::vector<size_t>> compute_bucket
   // as the vector with tensors.
   TORCH_INTERNAL_ASSERT(
       expect_sparse_gradient.empty() ||
-      (tensors.size() == expect_sparse_gradient.size()));
-  TORCH_INTERNAL_ASSERT(tensors.size() > 0);
+      (tensors.size() == expect_sparse_gradient.size()), DIST_ERROR(ErrCode::PARAM));
+  TORCH_INTERNAL_ASSERT(tensors.size() > 0, DIST_ERROR(ErrCode::PARAM));
   // Store bucket indices and their sizes together, because we later sort the
   // resulting indices by minimum tensor index and want to keep sizes
   // consistent.
