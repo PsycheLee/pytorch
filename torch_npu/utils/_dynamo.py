@@ -389,7 +389,6 @@ def patch_register_fast_op_impl():
         disable_ops = [aten.div.Tensor]
 
         def impl_decorator(op_impl):
-            # if func not in disable_ops:
             _subclasses_fake_tensor.FAST_OP_IMPLEMENTATIONS[func] = op_impl
             return op_impl
 
