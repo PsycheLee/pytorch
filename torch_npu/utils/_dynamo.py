@@ -394,7 +394,7 @@ def patch_register_fast_op_impl():
             return op_impl
 
         return impl_decorator
-    _subclasses_fake_tensor.register_fast_op_impl = npu_register_fast_op_impl
+    # _subclasses_fake_tensor.register_fast_op_impl = npu_register_fast_op_impl
 
 
 def add_dynamo_methods():
