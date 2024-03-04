@@ -389,12 +389,12 @@ def patch_register_fast_op_impl():
         disable_ops = [aten.div.Tensor]
 
         def impl_decorator(op_impl):
-            if func not in disable_ops:
-                _subclasses_fake_tensor.FAST_OP_IMPLEMENTATIONS[func] = op_impl
+            # if func not in disable_ops:
+            _subclasses_fake_tensor.FAST_OP_IMPLEMENTATIONS[func] = op_impl
             return op_impl
 
         return impl_decorator
-    # _subclasses_fake_tensor.register_fast_op_impl = npu_register_fast_op_impl
+    _subclasses_fake_tensor.register_fast_op_impl = npu_register_fast_op_impl
 
 
 def add_dynamo_methods():
