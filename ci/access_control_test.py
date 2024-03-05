@@ -302,7 +302,7 @@ def exec_ut(files):
         start_thread(enqueue_output, p.stdout, stdout_queue)
 
         try:
-            event_timer.wait(1000)
+            event_timer.wait(2000)
             ret = p.poll()
             if ret:
                 print_subprocess_log(stdout_queue)

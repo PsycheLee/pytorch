@@ -1,6 +1,7 @@
 import inspect
 import itertools
 import operator
+import functools
 from typing import Dict, List
 
 import torch
@@ -20,6 +21,9 @@ from torch._prims.rng_prims import run_and_save_rng_state, run_with_rng_state
 from torch._subclasses.fake_tensor import FakeTensorMode
 from torch._functorch import partitioners
 from torch._ops import OpOverload, OpOverloadPacket
+from torch._refs import div as refs_div
+from torch._subclasses.fake_tensor import get_fast_op_impls, register_fast_op_impl, FAST_OP_IMPLEMENTATIONS, \
+                                          make_fast_binary_impl
 from torch._subclasses import fake_tensor as _subclasses_fake_tensor
 import torch_npu
 
@@ -379,22 +383,38 @@ def TensorVariable_call_method(self, tx, name, args, kwargs):
     else:
         return TensorVariable.call_method_raw(self, tx, name, args, kwargs)
 
-
 def patch_register_fast_op_impl():
-    # torch community makes some ops in torch/_subclass/fake_tensor.py step
-    # into fast_op_impl instead of decomposition, which will make infer dtype
-    # error when SymInt in args. So patch it to make sure some ops like
-    # aten.div.Tensor enter decomposition correctly.
-    def npu_register_fast_op_impl(func: OpOverload):
-        disable_ops = [aten.div.Tensor]
 
-        def impl_decorator(op_impl):
-            _subclasses_fake_tensor.FAST_OP_IMPLEMENTATIONS[func] = op_impl
-            return op_impl
+    def is_int(dtype):
+        if dtype in [torch.int8, torch.uint8, torch.int16, torch.int32, torch.int64]:
+            return True
+        return False
+    
+    src_impl = make_fast_binary_impl(refs_div)
 
-        return impl_decorator
-    _subclasses_fake_tensor.register_fast_op_impl = npu_register_fast_op_impl
+    def make_div_binary_impl(mode, *args, **kwargs):
+        result = src_impl(mode, *args, **kwargs)
+        operands = args
+        all_int = True
+        has_symint = False
+        for op in operands:
+            if isinstance(op, torch.SymInt):
+                has_symint = True
+            if isinstance(op, torch.Tensor) and not is_int(op.dtype):
+                all_int = False
+            if all_int and has_symint:
+                result = result.to(torch.float)
+            return result
 
+    src_get_fast_op_impls = get_fast_op_impls
+
+    @functools.lru_cache(None)
+    def new_get_fast_op_impls():
+        src_get_fast_op_impls()
+        register_fast_op_impl(aten.div.Tensor)(make_div_binary_impl)
+        return FAST_OP_IMPLEMENTATIONS
+    
+    _subclasses_fake_tensor.get_fast_op_impls = new_get_fast_op_impls
 
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
