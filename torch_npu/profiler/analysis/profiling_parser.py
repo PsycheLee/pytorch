@@ -39,6 +39,7 @@ class ProfilingParser:
         if self._kwargs:
             param_dict.update(self._kwargs)
         if ProfilerPathManager.get_cann_path(self._profiler_path):
+            CANNFileParser(self._profiler_path).del_summary_and_timeline_data()
             parser_list = ParserConfig.COMMON_CONFIG.get(self._analysis_type)
         else:
             parser_list = ParserConfig.ONLY_FWK_CONFIG.get(self._analysis_type)

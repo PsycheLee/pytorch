@@ -165,6 +165,15 @@ class CANNFileParser:
             print_warn_msg("Failed to get CANN localtime diff.")
         return localtime_diff
 
+    def del_summary_and_timeline_data(self):
+        device_path = ProfilerPathManager.get_device_path(self._cann_path)
+        if not device_path:
+            return
+        summary_path = os.path.join(device_path, "summary")
+        timeline_path = os.path.join(device_path, "timeline")
+        PathManager.remove_path_safety(summary_path)
+        PathManager.remove_path_safety(timeline_path)
+
     def _file_dispatch(self):
         all_file_list = ProfilerPathManager.get_output_all_file_list_by_type(self._cann_path, self.MINDSTUDIO_PROFILER_OUTPUT)
         all_file_list += ProfilerPathManager.get_analyze_all_file(self._cann_path, self.ANALYZE)
