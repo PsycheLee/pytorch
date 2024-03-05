@@ -777,6 +777,9 @@ class DeviceCachingAllocator {
 
   bool set_fraction = false;
 
+  // whether shutdown
+  bool shutdown_stats = false;
+
  public:
 
   DeviceCachingAllocator() :
@@ -1083,6 +1086,18 @@ class DeviceCachingAllocator {
   void emptyCache(bool check_error) {
     std::lock_guard<std::recursive_mutex> lock(mutex);
     release_cached_blocks(check_error);
+  }
+
+  /** set device shut down status is true **/
+  void setShutdownStats() {
+    std::lock_guard<std::recursive_mutex> lock(mutex);
+    shutdown_stats = true;
+  }
+
+  /** set device shut down status is true **/
+  bool getShutdownStats() {
+    std::lock_guard<std::recursive_mutex> lock(mutex);
+    return shutdown_stats;
   }
 
   /** Retrieves info (total size + largest block) of the memory cache **/
@@ -2163,6 +2178,13 @@ class NpuCachingAllocator : public NPUAllocator {
   {
     return "native";
   }
+
+  void setShutdownStats() {
+    auto count = device_allocator.size();
+    for (size_t i = 0U; i < count; ++i) {
+      device_allocator[i]->setShutdownStats();
+    }
+  }
 };
 
 NpuCachingAllocator caching_allocator;
@@ -2207,6 +2229,14 @@ size_t GetBlockSize(const void *handle) {
   const Block* block = reinterpret_cast<const Block*>(handle);
   AT_ASSERT(block, PTA_ERROR(ErrCode::PTR));
   return block->size;
+}
+
+bool GetDeviceShutDownStatusByHandle(const void *handle) {
+  const Block *block = reinterpret_cast<const Block *>(handle);
+  AT_ASSERT(block);
+  caching_allocator.assertValidDevice(block->device);
+  AT_ASSERT(caching_allocator.device_allocator[block->device]);
+  return caching_allocator.device_allocator[block->device]->getShutdownStats();
 }
 
 struct BackendStaticInitializer {
