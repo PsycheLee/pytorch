@@ -394,6 +394,7 @@ def patch_register_fast_op_impl():
     src_impl = make_fast_binary_impl(refs_div)
 
     def make_div_binary_impl(mode, *args, **kwargs):
+        
         result = src_impl(mode, *args, **kwargs)
         operands = args
         all_int = True
@@ -403,9 +404,10 @@ def patch_register_fast_op_impl():
                 has_symint = True
             if isinstance(op, torch.Tensor) and not is_int(op.dtype):
                 all_int = False
-            if all_int and has_symint:
-                result = result.to(torch.float)
-            return result
+        if all_int and has_symint:
+            print("ddddddddddddddddddddd")
+            result = result.to(torch.float)
+        return result
 
     src_get_fast_op_impls = get_fast_op_impls
 
