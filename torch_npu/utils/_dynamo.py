@@ -383,6 +383,7 @@ def TensorVariable_call_method(self, tx, name, args, kwargs):
     else:
         return TensorVariable.call_method_raw(self, tx, name, args, kwargs)
 
+
 def patch_register_fast_op_impl():
 
     def is_int(dtype):
@@ -415,6 +416,7 @@ def patch_register_fast_op_impl():
         return FAST_OP_IMPLEMENTATIONS
     
     _subclasses_fake_tensor.get_fast_op_impls = new_get_fast_op_impls
+
 
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
