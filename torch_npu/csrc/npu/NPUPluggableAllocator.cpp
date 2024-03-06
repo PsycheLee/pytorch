@@ -5,6 +5,7 @@
 #include "torch_npu/csrc/npu/NPUPluggableAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
+#include "torch_npu/csrc/core/npu/NPUException.h"
 
 namespace torch::npu::NPUPluggableAllocator {
 
@@ -74,6 +75,24 @@ void NPUPluggableAllocator::set_erase_stream_fn(
     erase_stream_fn_ = std::move(erase_stream_fn);
 }
 
+void NPUPluggableAllocator::set_get_device_stats_fn(
+    std::function<c10_npu::NPUCachingAllocator::DeviceStats(int)> get_device_stats_fn)
+{
+    get_device_stats_fn_ = std::move(get_device_stats_fn);
+}
+
+void NPUPluggableAllocator::set_reset_peak_status_fn(
+    std::function<void(int)> reset_peak_status_fn)
+{
+    reset_peak_status_fn_ = std::move(reset_peak_status_fn);
+}
+
+void NPUPluggableAllocator::set_snapshot_fn(
+    std::function<c10_npu::NPUCachingAllocator::SnapshotInfo()> snapshot_fn)
+{
+    snapshot_fn_ = std::move(snapshot_fn);
+}
+
 void* NPUPluggableAllocator::malloc(
     size_t size,
     int device,
@@ -134,7 +153,7 @@ void NPUPluggableAllocator::raw_delete(void* ptr)
         const std::lock_guard<std::mutex> lock(allocator_mutex_);
         TORCH_CHECK(
             allocation_metadata_.count(ptr),
-            "Trying to free a pointer not allocated here");
+            "Trying to free a pointer not allocated here", PTA_ERROR(ErrCode::PTR));
         _AllocationMetadata& metadata = allocation_metadata_[ptr];
         size = metadata.size;
         device_idx = metadata.device_idx;
@@ -206,8 +225,11 @@ void NPUPluggableAllocator::eraseStream(
 
 c10_npu::NPUCachingAllocator::DeviceStats NPUPluggableAllocator::getDeviceStats(int device)
 {
-    TORCH_NPU_WARN("NPUPluggableAllocator does not yet support getDeviceStats. "
-                  "If you need it, please file an issue describing your use case.");
+    if (get_device_stats_fn_) {
+        return get_device_stats_fn_(device);
+    } else {
+        TORCH_CHECK(false, "get_device_stats_fn_ is not define, please set by set_get_device_stats_fn", PTA_ERROR(ErrCode::INTERNAL));
+    }
 }
 
 void NPUPluggableAllocator::resetAccumulatedStats(int device)
@@ -218,14 +240,20 @@ void NPUPluggableAllocator::resetAccumulatedStats(int device)
 
 void NPUPluggableAllocator::resetPeakStats(int device)
 {
-    TORCH_NPU_WARN("NPUPluggableAllocator does not yet support resetPeakStats. "
-                  "If you need it, please file an issue describing your use case.");
+    if (reset_peak_status_fn_) {
+        reset_peak_status_fn_(device);
+    } else {
+        TORCH_CHECK(false, "reset_peak_status_fn_ is not define, please set by set_reset_peak_status_fn", PTA_ERROR(ErrCode::INTERNAL));
+    }
 }
 
-std::vector<c10_npu::NPUCachingAllocator::SegmentInfo> NPUPluggableAllocator::snapshot()
+c10_npu::NPUCachingAllocator::SnapshotInfo NPUPluggableAllocator::snapshot()
 {
-    TORCH_NPU_WARN("NPUPluggableAllocator does not yet support snapshot. "
-                  "If you need it, please file an issue describing your use case.");
+    if (snapshot_fn_) {
+        return snapshot_fn_();
+    } else {
+        TORCH_CHECK(false, "snapshot_fn_ is not define, please set by set_snapshot_fn", PTA_ERROR(ErrCode::INTERNAL));
+    }
 }
 
 void NPUPluggableAllocator::FreeDeviceCachedMemory(int device)
@@ -237,6 +265,25 @@ void NPUPluggableAllocator::FreeDeviceCachedMemory(int device)
 std::string NPUPluggableAllocator::name()
 {
     return "pluggable";
+}
+
+void NPUPluggableAllocator::recordHistory(
+    bool enabled,
+    c10_npu::NPUCachingAllocator::CreateContextFn context_recorder,
+    size_t alloc_trace_max_entries,
+    c10_npu::NPUCachingAllocator::RecordContext when)
+{
+    TORCH_NPU_WARN(
+        "NPUPluggableAllocator does not yet support recordHistory. "
+        "If you need it, please file an issue describing your use case.");
+}
+
+void NPUPluggableAllocator::attachOutOfMemoryObserver(
+    c10_npu::NPUCachingAllocator::OutOfMemoryObserver observer)
+{
+    TORCH_NPU_WARN(
+        "NPUPluggableAllocator does not yet support attachOutOfMemoryObserver. "
+        "If you need it, please file an issue describing your use case.");
 }
 
 std::shared_ptr<c10_npu::NPUCachingAllocator::NPUAllocator>
@@ -264,7 +311,7 @@ void changeCurrentAllocator(
 {
     TORCH_CHECK(
         !c10_npu::NPUCachingAllocator::allocator.load()->initialized(),
-        "Can't swap an already initialized allocator");
+        "Can't swap an already initialized allocator", PTA_ERROR(ErrCode::INTERNAL));
     c10_npu::NPUCachingAllocator::allocator.store(allocator.get());
     current_custom_allocator = allocator;
 }

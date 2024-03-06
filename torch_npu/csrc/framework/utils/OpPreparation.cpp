@@ -6,6 +6,7 @@
 #include "torch_npu/csrc/aten/CustomFunctions.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
+#include "torch_npu/csrc/core/npu/NPUGuard.h"
 
 namespace at_npu
 {
@@ -115,6 +116,13 @@ namespace at_npu
       return CalcuOpUtil::CopyScalarToDevice(cpu_scalar, scalar_data_type);
     }
 
+    at::Tensor OpPreparation::copy_scalar_to_device(const c10::Scalar &cpu_scalar, at::ScalarType scalar_data_type,
+                                                    const c10::Device device)
+    {
+        c10_npu::NPUGuard guard(device);
+        return copy_scalar_to_device(cpu_scalar, scalar_data_type);
+    }
+
     at::Tensor OpPreparation::copy_tensor_host_to_device(const at::Tensor &cpu_tensor) {
       return CalcuOpUtil::CopyTensorHostToDevice(cpu_tensor);
     }
@@ -155,7 +163,7 @@ namespace at_npu
       // Preserve legacy resizing behavior of out=... arguments
       if (!dst.sizes().equals(expect_size)) {
         TORCH_CHECK(!is_inplace, "output with shape ", dst.sizes(), " doesn't match the broadcast shape ",
-                    expect_size);
+                    expect_size, OPS_ERROR(ErrCode::PARAM));
         dst.resize_(expect_size);
       }
       return;
@@ -166,9 +174,9 @@ namespace at_npu
     {
       check_memory(src_list, {dst});
       TORCH_CHECK(torch_npu::utils::is_npu(dst), "output with device ", dst.device(),
-                  " doesn't match the desired device NPU");
+                  " doesn't match the desired device NPU", OPS_ERROR(ErrCode::PARAM));
       TORCH_CHECK(dst.scalar_type() == expect_dtype, "expected dtype ", expect_dtype, " but got dtype ",
-                  dst.scalar_type());
+                  dst.scalar_type(), OPS_ERROR(ErrCode::PARAM));
       check_tensor_size(src_list, dst, expect_size);
     }
 
@@ -177,7 +185,7 @@ namespace at_npu
     {
       check_memory(src_list, {dst});
       TORCH_CHECK(torch_npu::utils::is_npu(dst), "output with device ", dst.device(),
-                  " doesn't match the desired device NPU");
+                  " doesn't match the desired device NPU", OPS_ERROR(ErrCode::PARAM));
       check_tensor_size(src_list, dst, expect_size);
     }
 
@@ -252,7 +260,8 @@ namespace at_npu
     {
       TORCH_CHECK(options.device().type() == c10::DeviceType::PrivateUse1,
           "Expected all tensors to be on the same device. "
-          "Expected NPU tensor, please check whether the input tensor device is correct.");
+          "Expected NPU tensor, please check whether the input tensor device is correct.",
+          OPS_ERROR(ErrCode::TYPE));
       auto fixFormat = InferFormat::GuessStorageFormat(sizes, (aclFormat)format);
       return NPUNativeFunctions::unsafe_empty_with_format(
           sizes, optTypeMetaToScalarType(options.dtype_opt()), options.layout_opt(),
@@ -306,9 +315,11 @@ namespace at_npu
       c10::SmallVector<at::Tensor, N> outputs = {output};
       CalcuOpUtil::CheckMemoryOverLaps(inputs, outputs);
       TORCH_CHECK(torch_npu::utils::is_npu(output), "output with device ",
-                  output.device(), " doesn't match the desired device NPU");
+                  output.device(), " doesn't match the desired device NPU",
+                  OPS_ERROR(ErrCode::PARAM));
       TORCH_CHECK(output.scalar_type() == dtype, "expected dtype ",
-                  dtype, " but got dtype ", output.scalar_type());
+                  dtype, " but got dtype ", output.scalar_type(),
+                  OPS_ERROR(ErrCode::TYPE));
 
       bool is_read_write = false;
       // check if output is also an input
@@ -325,13 +336,13 @@ namespace at_npu
       if (!output.sizes().equals(shape))
       {
         TORCH_CHECK(!is_read_write, "output with shape ", output.sizes(),
-                    " doesn't match the broadcast shape ", shape);
+                    " doesn't match the broadcast shape ", shape, OPS_ERROR(ErrCode::PARAM));
         output.resize_(shape);
       }
 
       if (CalcuOpUtil::GetTensorNpuFormat(output) != format)
       {
-        TORCH_CHECK(!is_read_write, "can not cast format when output is input");
+        TORCH_CHECK(!is_read_write, "can not cast format when output is input", OPS_ERROR(ErrCode::NOT_SUPPORT));
         NPUNativeFunctions::npu_format_cast_(output, format);
       }
     }
@@ -356,9 +367,13 @@ namespace at_npu
     }
 
     inline at::Tensor apply_tensor_use_empty(c10::IntArrayRef sizes, const c10::TensorOptions &options) {
-      return NPUNativeFunctions::empty(
-          sizes, options.dtype().toScalarType(), c10::nullopt,
-          at::Device(c10::DeviceType::PrivateUse1), false, c10::MemoryFormat::Contiguous);
+        c10::optional<c10::Device> device_opt = options.device_opt();
+        if (c10::device_or_default(device_opt).type() != c10::DeviceType::PrivateUse1) {
+            device_opt = at::Device(c10::DeviceType::PrivateUse1);
+        }
+        return NPUNativeFunctions::empty(
+            sizes, options.dtype().toScalarType(), c10::nullopt,
+            device_opt, false, c10::MemoryFormat::Contiguous);
     }
 
     at::Tensor OpPreparation::apply_tensor_without_format(const at::Tensor &src) {
@@ -424,7 +439,8 @@ namespace at_npu
     {
       TORCH_CHECK(options.device().type() == c10::DeviceType::PrivateUse1,
           "Expected all tensors to be on the same device. "
-          "Expected NPU tensor, please check whether the input tensor device is correct.");
+          "Expected NPU tensor, please check whether the input tensor device is correct.",
+          OPS_ERROR(ErrCode::TYPE));
       auto fixFormat = InferFormat::GuessStorageFormat(sizes, (aclFormat)format);
       return NPUNativeFunctions::unsafe_empty_with_format(
           sizes, optTypeMetaToScalarType(options.dtype_opt()), options.layout_opt(),

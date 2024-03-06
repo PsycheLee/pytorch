@@ -4,7 +4,10 @@ from collections import defaultdict
 import torch
 from torch.optim.optimizer import required
 from torch_npu.utils import npu_combine_tensors
+from torch_npu.utils.error_code import ErrCode, pta_error
 from .npu_fused_optim_base import NpuFusedOptimizerBase
+
+__all__ = ["NpuFusedBertAdam"]
 
 
 WARMUP_DEFAULT = 0.002
@@ -21,35 +24,35 @@ def _clip_grad_norm_(combined_param, combined_grad, max_norm):
         combined_grad.mul_(clip_coef)
 
 
-def warmup_cosine(x, warmup=WARMUP_DEFAULT):
+def _warmup_cosine(x, warmup=WARMUP_DEFAULT):
     if x < warmup:
         return x / warmup
     return 0.5 * (1.0 + torch.cos(math.pi * x))
 
 
-def warmup_constant(x, warmup=WARMUP_DEFAULT):
+def _warmup_constant(x, warmup=WARMUP_DEFAULT):
     if x < warmup:
         return x / warmup
     return 1.0
 
 
-def warmup_linear(x, warmup=WARMUP_DEFAULT):
+def _warmup_linear(x, warmup=WARMUP_DEFAULT):
     if x < warmup:
         return x / warmup
     return max((x - 1.) / (warmup - 1.), 0.)
 
 
-def warmup_poly(x, warmup=WARMUP_DEFAULT, degree=DEGREE_DEFAULT):
+def _warmup_poly(x, warmup=WARMUP_DEFAULT, degree=DEGREE_DEFAULT):
     if x < warmup:
         return x / warmup
-    return (1.0 - x)**degree
+    return (1.0 - x) ** degree
 
 
 SCHEDULES = {
-    'warmup_cosine':warmup_cosine,
-    'warmup_constant':warmup_constant,
-    'warmup_linear':warmup_linear,
-    'warmup_poly':warmup_poly,
+    'warmup_cosine': _warmup_cosine,
+    'warmup_constant': _warmup_constant,
+    'warmup_linear': _warmup_linear,
+    'warmup_poly': _warmup_poly,
 }
 
 
@@ -72,17 +75,17 @@ class NpuFusedBertAdam(NpuFusedOptimizerBase):
                  b1=0.9, b2=0.999, e=1e-6, weight_decay=0.01,
                  max_grad_norm=1.0):
         if lr is not required and lr < 0.0:
-            raise ValueError("Invalid learning rate: {}".format(lr))
+            raise ValueError("Invalid learning rate: {}".format(lr) + pta_error(ErrCode.VALUE))
         if (warmup < 0.0 and warmup != -1) or warmup >= 1.0:
-            raise ValueError("Invalid warmup: {}".format(warmup))
+            raise ValueError("Invalid warmup: {}".format(warmup) + pta_error(ErrCode.VALUE))
         if schedule not in SCHEDULES:
-            raise ValueError("Invalid schedule parameter: {}".format(schedule))
+            raise ValueError("Invalid schedule parameter: {}".format(schedule) + pta_error(ErrCode.VALUE))
         if b1 < 0.0 or b1 >= 1.0:
-            raise ValueError("Invalid b1 parameter: {}".format(b1))
+            raise ValueError("Invalid b1 parameter: {}".format(b1) + pta_error(ErrCode.VALUE))
         if b2 < 0.0 or b2 >= 1.0:
-            raise ValueError("Invalid b2 parameter: {}".format(b2))
+            raise ValueError("Invalid b2 parameter: {}".format(b2) + pta_error(ErrCode.VALUE))
         if e < 0.0:
-            raise ValueError("Invalid epsilon value: {}".format(e))
+            raise ValueError("Invalid epsilon value: {}".format(e) + pta_error(ErrCode.VALUE))
         defaults = dict(lr=lr, schedule=schedule, warmup=warmup, t_total=t_total,
                         b1=b1, b2=b2, e=e, weight_decay=weight_decay,
                         max_grad_norm=max_grad_norm)

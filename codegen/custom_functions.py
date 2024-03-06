@@ -22,11 +22,6 @@ CUSTOM_FUNCTIONS_DECLARATION = CodeTemplate("""\
 ${return_type} ${func_name}(${args_str});
 """)
 
-EXPORT_CUSTOM_FUNCTIONS_DECLARATION = CodeTemplate("""\
-__attribute__((__visibility__("default"))) \
-${return_type} ${func_name}(${args_str});
-""")
-
 CUSTOM_FUNCTIONS_DEFINITION = CodeTemplate("""\
 ${return_type} ${func_name}(${args_str}) {
     static auto op = c10::Dispatcher::singleton().findSchemaOrThrow("npu::${base_name}", "${overload}").typed<${schema}>();
@@ -103,7 +98,8 @@ def compute_op_definition(f: NativeFunction):
     if enable_opplugin() and is_op_valid(str(f.func.name)):
         impl_name = f"op_plugin::{get_opplugin_wrap_name(f)}"
 
-    check_out = [f'TORCH_CHECK(out.size() == {out_num}, "expected tuple of {out_num} elements but got ", out.size());']
+    check_out = [f'TORCH_CHECK(out.size() == {out_num}, "expected tuple of {out_num} elements but got ", out.size(), '
+                 f'OPS_ERROR(ErrCode::PARAM));']
     unpack_out = check_out + [f'at::Tensor {args[-out_num + i].name} = out[{i}];' for i in range(out_num)] \
         if out_num > 1 else ''
     out_return_type = '::std::tuple<{}>'.format(', '.join(['at::Tensor'] * out_num))
@@ -178,12 +174,6 @@ def compute_custom_functions_declaration(f: NativeFunction, func_type: str):
             args_str = ', '.join(a.decl() for a in args)
         if func_type == 'redispatch':
             args_str = 'c10::DispatchKeySet dispatchKeySet, ' + ', '.join(a.decl() for a in args)
-
-        if (func_type == 'call') and (name == 'npu_slice_out'):
-            return [EXPORT_CUSTOM_FUNCTIONS_DECLARATION.substitute(
-                    return_type=cpp.returns_type(f.func.returns).cpp_type(),
-                    func_name=name,
-                    args_str=args_str,)]
 
         return [CUSTOM_FUNCTIONS_DECLARATION.substitute(
                 return_type=cpp.returns_type(f.func.returns).cpp_type(),

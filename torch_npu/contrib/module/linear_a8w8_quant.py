@@ -4,6 +4,8 @@ from torch import Tensor
 from torch.nn.parameter import Parameter
 import torch_npu
 
+__all__ = ["LinearA8W8Quant"]
+
 
 class LinearA8W8Quant(nn.Module):
     r"""Applies a linear transformation to the incoming data: :math:`y = xA + b`
@@ -71,9 +73,9 @@ class LinearA8W8Quant(nn.Module):
 
     def forward(self, linear_quant_input: Tensor) -> Tensor:
         scale_quant = self.scale
-        first_last_dim = self.weight.dim() - 1
-        second_last_dim = self.weight.dim() - 2
+        weight_k_dim = self.weight.dim() - 1
+        weight_n_dim = self.weight.dim() - 2
         if self.scale.dtype == torch.float32:
             scale_quant = torch_npu.npu_trans_quant_param(self.scale, self.offset)
-        return torch_npu.npu_quant_matmul(linear_quant_input, self.weight.transpose(second_last_dim, first_last_dim),
+        return torch_npu.npu_quant_matmul(linear_quant_input, self.weight.transpose(weight_n_dim, weight_k_dim),
                                           scale_quant, self.offset, self.bias, self.output_dtype)

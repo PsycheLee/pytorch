@@ -12,31 +12,75 @@ m = Library("npu", "IMPL", "Meta")
 
 
 @impl(m, "npu_incre_flash_attention")
-def npu_incre_flash_attention_forward(query, key, value, *, padding_mask=None, atten_mask=None, actual_seq_lengths=None,
-                                      antiquant_scale=None, antiquant_offset=None, block_table=None, num_heads=1,
-                                      scale_value=1.0, input_layout="BSH", num_key_value_heads=0, block_size=0,
-                                      inner_precise=1):
-    return torch.empty_like(query)
+def npu_incre_flash_attention_forward(query, key, value, *, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None,
+                                      antiquant_scale=None, antiquant_offset=None, block_table=None,
+                                      dequant_scale1=None, quant_scale1=None, dequant_scale2=None, quant_scale2=None,
+                                      quant_offset2=None, kv_padding_size=None, num_heads=1, scale_value=1.0, input_layout="BSH",
+                                      num_key_value_heads=0, block_size=0, inner_precise=1):
+    if quant_scale2 is not None:
+        return torch.empty_like(query, dtype=torch.int8)
+    elif query.dtype == torch.int8:
+        return torch.empty_like(query, dtype=torch.half)
+    else:
+        return torch.empty_like(query)
 
 
 @impl(m, "npu_prompt_flash_attention")
-def npu_prompt_flash_attention_forward(query, key, value, *, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None, num_heads=1, scale_value=1.0, pre_tokens=2147473647, next_tokens=0, input_layout="BSH", num_key_value_heads=0, actual_seq_lengths_kv=None, sparse_mode=0):
-    return torch.empty_like(query, dtype=query.dtype)
+def npu_prompt_flash_attention_forward(query, key, value, *, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None, deq_scale1=None, quant_scale1=None, deq_scale2=None, quant_scale2=None, quant_offset2=None, num_heads=1, scale_value=1.0, pre_tokens=2147473647, next_tokens=0, input_layout="BSH", num_key_value_heads=0, actual_seq_lengths_kv=None, sparse_mode=0):
+    if quant_scale2 is not None:
+        return torch.empty_like(query, dtype=torch.int8)
+    elif query.dtype == torch.int8:
+        return torch.empty_like(query, dtype=torch.half)
+    else:
+        return torch.empty_like(query, dtype=query.dtype)
 
 
 @impl(m, "npu_fusion_attention")
 def npu_fusion_attention_forward(query, key, value, head_num, input_layout, *, pse=None, padding_mask=None,
                                 atten_mask=None, scale=1.0, keep_prob=1.0, pre_tockens=2147483647, next_tockens=2147483647,
-                                inner_precise=0, prefix=None, sparse_mode=0, gen_mask_parallel=True, sync=False):
-    return torch.empty_like(query)
+                                inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False):
+    B = query.size(0)
+    N = head_num
+    S1 = query.size(2)
+    S2 = key.size(2)
+
+    if input_layout == "BSH":
+        B = query.size(0)
+        S1 = query.size(1)
+        S2 = key.size(1)
+
+    if input_layout == "SBH":
+        B = query.size(1)
+        S1 = query.size(0)
+        S2 = key.size(0)
+
+    seed = 0
+    offset = 0
+    numels = 0
+    attention_score = torch.empty_like(query, dtype=query.dtype, device='meta')
+    softmax_max = torch.empty([B, head_num, S1, 8], dtype=torch.float32, device='meta')
+    softmax_sum = torch.empty([B, head_num, S1, 8], dtype=torch.float32, device='meta')
+    softmax_out = torch.empty([0], dtype=query.dtype, device='meta')
+    return (torch.empty_like(attention_score),
+            torch.empty_like(softmax_max),
+            torch.empty_like(softmax_sum),
+            torch.empty_like(softmax_out),
+            seed,
+            offset,
+            numels)
+
 
 
 @impl(m, "npu_fusion_attention_grad")
 def npu_fusion_attention_backward(query, key, value, dy, head_num, input_layout, *, pse=None, padding_mask=None, atten_mask=None,
                                   softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, scale_value=1.0,
                                   keep_prob=1.0, pre_tockens=2147483647, next_tockens=2147483647, inner_precise=0, seed=0, offset=0,
-                                  numels=0, prefix=None, sparse_mode=0, gen_mask_parallel=True, sync=False):
-    return torch.empty_like(query)
+                                  numels=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False):
+    dq = torch.empty_like(query, dtype=query.dtype, device='meta')
+    dk = torch.empty_like(key, dtype=query.dtype, device='meta')
+    dv = torch.empty_like(value, dtype=query.dtype, device='meta')
+    dpse = torch.empty([0], dtype=query.dtype, device='meta')
+    return (torch.empty_like(dq), torch.empty_like(dk), torch.empty_like(dv), torch.empty_like(dpse))
 
 
 @impl(m, "npu_rotary_mul")
@@ -143,6 +187,18 @@ def _npu_dropout_meta(self, p):
     return (torch.empty_like(self, dtype=self.dtype), torch.empty(mask, dtype=torch.uint8, device='meta'))
 
 
+@impl(m, "npu_quant_scatter")
+def npu_quant_scatter_meta(self, indices, updates, quant_scales, quant_zero_points=None, axis=0, quant_axis=1,
+                           reduce='update'):
+    return torch.empty_like(self)
+
+
+@impl(m, "npu_quant_scatter_")
+def npu_quant_scatter__meta(self, indices, updates, quant_scales, quant_zero_points=None, axis=0, quant_axis=1,
+                            reduce='update'):
+    return self
+
+
 @impl(m, "npu_scatter_list_")
 def scatter_list__meta(self, indices, updates, mask, reduce='update', axis=-2):
     return self
@@ -169,15 +225,28 @@ def npu_masked_softmax_with_rel_pos_bias_meta(x, atten_mask, relative_pos_bias, 
 @impl(m, "npu_ffn")
 def npu_ffn_meta(x, weight1, weight2, activation, *, expert_tokens=None, bias1=None, bias2=None, scale=None,
                  offset=None, deq_scale1=None, deq_scale2=None, antiquant_scale1=None, antiquant_scale2=None,
-                 antiquant_offset1=None, antiquant_offset2=None, inner_precise=0):
+                 antiquant_offset1=None, antiquant_offset2=None, inner_precise=0, output_dtype=None):
     dim_list = []
     for i in range(0, x.dim() - 1):
         dim_list.append(x.size(i))
     dim_list.append(weight2.size(weight2.dim() - 1))
     if x.dtype == torch.int8:
-        return x.new_empty(tuple(dim_list), dtype=torch.float16)
+        if output_dtype is not None and output_dtype == torch.bfloat16:
+            return x.new_empty(tuple(dim_list), dtype=torch.bfloat16)
+        else:
+            return x.new_empty(tuple(dim_list), dtype=torch.float16)
     else:
         return x.new_empty(tuple(dim_list))
+
+
+@impl(m, "npu_scatter_nd_update")
+def scatter_nd_update_meta(self, indices, updates):
+    return torch.empty_like(self, dtype=self.dtype)
+
+
+@impl(m, "npu_scatter_nd_update_")
+def scatter_nd_update__meta(self, indices, updates):
+    return self
 
 
 @impl(m, "npu_group_norm_silu")
@@ -190,12 +259,18 @@ def group_norm_silu_meta(self, gemma, beta, group, eps=0.00001):
 
 
 @impl(m, "npu_mm_all_reduce_base")
-def npu_mm_all_reduce_base_forward(self, x2, hcom, reduce_op='sum', bias=None, comm_turn=0):
+def npu_mm_all_reduce_base_forward(x1, x2, hcom, reduce_op='sum', bias=None, antiquant_scale=None,
+                                   antiquant_offset=None, x3=None, dequant_scale=None, antiquant_group_size=0,
+                                   comm_turn=0):
     dim_list = []
-    for i in range(self.dim()):
-        dim_list.append(self.size(i))
+    for i in range(x1.dim()):
+        dim_list.append(x1.size(i))
     dim_list[-1] = x2.size(1)
-    return self.new_empty(tuple(dim_list))
+    if dequant_scale is not None:
+        return x1.new_empty(tuple(dim_list), dtype=torch.float16)
+    else:
+        return x1.new_empty(tuple(dim_list))
+
 
 
 @impl(m, "npu_mm_reduce_scatter_base")
@@ -230,16 +305,133 @@ def npu_all_gather_base_mm_meta(self, x2, hcom, world_size, bias=None,
 
 
 @impl(m, "npu_weight_quant_batchmatmul")
-def npu_weight_quant_batchmatmul_meta(x, weight, antiquant_scale, antiquant_offset=None, quant_offset=None, quant_scale=None, bias=None, antiquant_group_size=0):
-    dimm = x.size(0)
-    dimn = weight.size(1)
+def npu_weight_quant_batchmatmul_meta(x, weight, antiquant_scale, antiquant_offset=None, quant_scale=None, quant_offset=None, bias=None, antiquant_group_size=0):
+    dim_m = x.size(0)
+    dim_n = weight.size(1)
     if quant_scale is not None:
-        return x.new_empty((dimm, dimn), dtype=torch.int8)
-    return x.new_empty((dimm, dimn), dtype=x.dtype)
+        return x.new_empty((dim_m, dim_n), dtype=torch.int8)
+    return x.new_empty((dim_m, dim_n), dtype=x.dtype)
+
+
+def bias_shape_check(x2, bias, batch_val):
+    bias_dim_num = bias.dim()
+    torch._check(
+        bias_dim_num == 1 or bias_dim_num == 3,
+        lambda: "bias_dim_num should be 1 or 3, please check bias dim num ",
+    )
+    x2_dim_num = x2.dim()
+    x2_n_dim = x2.size(x2_dim_num - 1)
+    bias_first_dim = bias.size(0)
+    if bias_dim_num == 1:
+        torch._check(
+            bias_first_dim == x2_n_dim,
+            lambda: "bias_first_dim should be equal to x2 n dim, please check bias 1st dim value ",
+        )
+        return
+    bias_second_dim = bias.size(1)
+    bias_third_dim = bias.size(2)
+    torch._check(
+        bias_first_dim == batch_val,
+        lambda: "infered batch value should be equal to bias batch dim value, please check bias batch dim value",
+    )
+    torch._check(
+        bias_second_dim == 1,
+        lambda: "bias_second_dim should be 1, please check bias second dim value ",
+    )
+    torch._check(
+        bias_third_dim == x2_n_dim,
+        lambda: "bias_third_dim should be equal to x2_n_dim, please check bias third dim value ",
+    )
+
+
+def quant_matmul_shape_check(x1, x2, scale, offset):
+    X_MAX_DIM = 6
+    X_MIN_DIM = 2
+    x1_dim_num = x1.dim()
+    x2_dim_num = x2.dim()
+    x1_k_dim = x1.size(x1_dim_num - 1)
+    x2_k_dim = x2.size(x2_dim_num - 2)
+    x2_n_dim = x2.size(x2_dim_num - 1)
+    torch._check(
+        x1_dim_num >= X_MIN_DIM and x1_dim_num <= X_MAX_DIM,
+        lambda: "x1 dim num should be 2 ~ 6, please check x1 dim num",
+    )
+    torch._check(
+        x2_dim_num >= X_MIN_DIM and x2_dim_num <= X_MAX_DIM,
+        lambda: "x2 dim num should be 2 ~ 6, please check x2 dim num",
+    )
+    torch._check(
+        x1_k_dim == x2_k_dim,
+        lambda: "k dim of x1 and x2 need be same, please check k dim of x1 and x2",
+    )
+    if offset is not None:
+        offset_dim_num = offset.dim()
+        torch._check(
+            offset_dim_num == 1,
+            lambda: "the offset dim num must be 1, please check offset dim num ",
+        )
+        offset_first_dim = offset.size(0)
+        torch._check(
+            offset_first_dim == 1 or offset_first_dim == x2_n_dim,
+            lambda: "the offset 1st dim value must be 1 or x2 n dim value, please check offset 1st dim value",
+        )
+    scale_dim_num = scale.dim()
+    torch._check(
+        scale_dim_num == 1,
+        lambda: "the scale dim num must be 1, please check scale dim num",
+    )
+    scale_first_dim = scale.size(0)
+    torch._check(
+        scale_first_dim == 1 or scale_first_dim == x2_n_dim,
+        lambda: "the scale 1st dim value must be 1 or x2 n dim value, please check scale 1st dim value ",
+    )
+
+
+def quant_matmul_dtype_check(x1, x2, scale, offset, bias):
+    torch._check(
+        x1.dtype == torch.int8 and x2.dtype == torch.int8,
+        lambda: "x1'type and x2's type should be int8, but x1.dtype is " + str(x1.dtype) + " and x2.dtype is " +
+                str(x2.dtype),
+    )
+    scale_dtype_supported_lst = [torch.float32, torch.int64, torch.bfloat16]
+    torch._check(
+        scale.dtype in scale_dtype_supported_lst,
+        lambda: "scale's type supported for float32, int64 and bfloat16, but scale.dtype is " + str(scale.dtype),
+    )
+    if offset is not None:
+        torch._check(
+            offset.dtype == torch.float32,
+            lambda: "offset's type supported for float32, but offset.dtype is " + str(offset.dtype),
+        )
+    if bias is not None:
+        torch._check(
+            bias.dtype == torch.int32 or bias.dtype == torch.bfloat16,
+            lambda: "offset's type supported for int32 and bfloat16, but bias.dtype is " + str(bias.dtype),
+        )
+
+
+def quant_matmul_scale_offset_out_check(scale, offset, output_dtype):
+    if scale.dtype == torch.bfloat16:
+        torch._check(
+            output_dtype == "bfloat16",
+            lambda: "When scale's dtype is bfloat16, output_dtype must be bfloat16, but output_dtype is " + output_dtype,
+        )
+    if output_dtype == "bfloat16":
+        torch._check(
+            scale.dtype == torch.bfloat16,
+            lambda: "When output_dtype is bfloat16, scale's dtype must be bfloat16, but scale's dtype is " +
+            str(scale.dtype),
+        )
+    if offset is not None:
+        torch._check(
+            output_dtype is None or output_dtype == "int8",
+            lambda: "offset only exists when output_dtype is int8, but output_dtype is " + output_dtype,
+        )
 
 
 @impl(m, "npu_quant_matmul")
 def npu_quant_matmul_meta(x1, x2, scale, offset=None, bias=None, output_dtype=None):
+    batch_val = 1
     x1_dim_num = x1.dim()
     x2_dim_num = x2.dim()
     out_dim_num = max(x1_dim_num, x2_dim_num)
@@ -250,12 +442,27 @@ def npu_quant_matmul_meta(x1, x2, scale, offset=None, bias=None, output_dtype=No
     for i in range(0, out_dim_num - 2):
         short_dim = 1 if i < vaild_offset else shape_short.size(i - vaild_offset)
         long_dim = shape_long.size(i)
+        torch._check(
+            not (short_dim > 1 and long_dim > 1 and short_dim != long_dim),
+            lambda: "the batch shape cannnot be boardcast",
+        )
         cur_batch_val = max(short_dim, long_dim)
+        batch_val = batch_val * cur_batch_val
         dim_list.append(cur_batch_val)
     dimm = x1.size(x1.dim() - 2)
     dimn = x2.size(x2.dim() - 1)
     dim_list.append(dimm)
     dim_list.append(dimn)
+    quant_matmul_shape_check(x1, x2, scale, offset)
+    if bias is not None:
+        if bias.dim() == 3:
+            torch._check(
+                len(dim_list) == 3,
+                lambda:"when bias dim is 3, out dim need to be 3",
+            )
+        bias_shape_check(x2, bias, batch_val)
+    quant_matmul_dtype_check(x1, x2, scale, offset, bias)
+    quant_matmul_scale_offset_out_check(scale, offset, output_dtype)
     if output_dtype == "float16":
         return shape_long.new_empty(tuple(dim_list), dtype=torch.float16)
     elif output_dtype == "bfloat16":
@@ -265,11 +472,31 @@ def npu_quant_matmul_meta(x1, x2, scale, offset=None, bias=None, output_dtype=No
 
 @impl(m, "npu_trans_quant_param")
 def npu_trans_quant_param_meta(scale, offset=None):
-    dim_max = scale.size(0)
-    if offset is not None:
-        dim_offset = offset.size(0)
-        dim_max = max(dim_max, dim_offset)
-    return scale.new_empty((dim_max), dtype=torch.int64)
+    scale_dim_num = scale.dim()
+    torch._check(
+        scale_dim_num == 1 or (scale_dim_num == 2 and scale.size(0) == 1),
+        lambda: "the scale shape support only (1, ) and (1, n)",
+    )
+    output_shape = scale.size()
+    if scale_dim_num == 1:
+        scale_first_dim = scale.size(0)
+        dim_max = scale_first_dim
+        if offset is not None:
+            offset_first_dim = offset.size(0)
+            dim_max = max(dim_max, offset_first_dim)
+            if offset_first_dim != 1 and scale_first_dim != 1:
+                torch._check(
+                    offset_first_dim == scale_first_dim,
+                    lambda: "offset first dim should be equal to scale first dim if none of them are equal to one",
+                )
+        output_shape = (dim_max)
+    else:
+        if offset is not None:
+            torch._check(
+                scale.size() == offset.size(),
+                lambda: "when the input shape of scale is (1, n), shape of scale and offset should be equal",
+            )
+    return scale.new_empty(output_shape, dtype=torch.int64)
 
 
 @impl(m, "npu_quantize")
@@ -281,3 +508,15 @@ def npu_quantize_meta(self, scales, zero_points, dtype, axis=1):
     elif dtype == torch.qint32:
         return torch.empty_like(self, dtype=torch.int32)
     return torch.empty_like(self, dtype=torch.int8)
+
+
+@impl(m, "npu_anti_quant")
+def npu_anti_quant_meta(x, scale, *, offset=None, dst_dtype=None, src_dtype=None):
+    if dst_dtype is None:
+        return torch.empty_like(x, dtype=torch.float16)
+    return torch.empty_like(x, dtype=dst_dtype)
+
+
+@impl(m, "npu_apply_rotary_pos_emb")
+def npu_apply_rotary_pos_emb_meta(query, key, cos, sin, layout=1):
+    return (torch.empty_like(query, dtype=query.dtype), torch.empty_like(key, dtype=key.dtype))
