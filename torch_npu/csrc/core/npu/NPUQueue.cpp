@@ -217,11 +217,11 @@ NPUStatus Repository::MakeSureQueueEmpty() {
 
   if (GetStatus() == RepoStatus::ERROR_EXIT) {
     // Avoid repeatedly throwing exceptions
-    SetStatus(CAN_EXIT);
     throw std::runtime_error("The Inner error is reported as above.\n "\
                              "Since the operator is called asynchronously, the stacktrace may be inaccurate. "\
                              "If you want to get the accurate stacktrace, "\
                              "pleace set the environment variable ASCEND_LAUNCH_BLOCKING=1.");
+    SetStatus(CAN_EXIT);
   }
 
 #ifndef BUILD_LIBTORCH
@@ -293,11 +293,11 @@ void Repository::Enqueue(void* cur_paras) {
 
   if (GetStatus() == RepoStatus::ERROR_EXIT) {
     // Avoid repeatedly throwing exceptions
-    SetStatus(CAN_EXIT);
     throw std::runtime_error("The Inner error is reported as above.\n "\
                              "Since the operator is called asynchronously, the stacktrace may be inaccurate. "\
                              "If you want to get the accurate stacktrace, "\
                              "pleace set the environment variable ASCEND_LAUNCH_BLOCKING=1.");
+    SetStatus(CAN_EXIT);
   }
 
     if (GetStatus() != RUN && GetStatus() != INIT) {
