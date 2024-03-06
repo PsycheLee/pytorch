@@ -37,8 +37,6 @@
 
 #include "third_party/acl/inc/acl/acl.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
-#include "torch_npu/csrc/profiler/cann_profiling.h"
-#include "torch_npu/csrc/profiler/e2e_profiler.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 #include "torch_npu/csrc/utils/LazyInit.h"
@@ -222,7 +220,8 @@ PyObject* THNPModule_npuCanDeviceAccessPeer_wrap(PyObject* self, PyObject* args)
     PyObject *value_1 = nullptr;
     PyObject *value_2 = nullptr;
     if (!PyArg_ParseTuple(args, "OO", &value_1, &value_2)) {
-      throw torch::TypeError("Pybind failed to parse parameters.");
+        throw torch::TypeError("Pybind failed to parse parameters." +
+                               PTA_ERROR(ErrCode::TYPE));
     }
     int32_t device_id = THPUtils_unpackInt(value_1);
     int32_t peer_device_id = THPUtils_unpackInt(value_2);
@@ -234,7 +233,9 @@ PyObject* THNPModule_npuCanDeviceAccessPeer_wrap(PyObject* self, PyObject* args)
 PyObject* THNPModule_getDeviceUtilizationRate_wrap(PyObject* self, PyObject* device_index)
 {
     HANDLE_TH_ERRORS
-    THPUtils_assert(THPUtils_checkLong(device_index), "invalid argument to getDeviceUtilizationRate");
+    THPUtils_assert(THPUtils_checkLong(device_index),
+                    "invalid argument to getDeviceUtilizationRate",
+                    PTA_ERROR(ErrCode::PARAM));
     int32_t device = static_cast<int32_t>(THPUtils_unpackUInt32(device_index));
     aclrtUtilizationInfo util_info;
     util_info.cubeUtilization = 0;
@@ -253,7 +254,7 @@ PyObject* THNPModule_getDeviceUtilizationRate_wrap(PyObject* self, PyObject* dev
     } else if (cube != DEVICE_UTILIZATION_NOT_SUPPORT && vector != DEVICE_UTILIZATION_NOT_SUPPORT) {
       util_rate = (cube + vector) / 2;
     }
-    THPUtils_assert(util_rate <=100 && util_rate >= 0, "invalid result to util_rate");
+    THPUtils_assert(util_rate <=100 && util_rate >= 0, "invalid result to util_rate", PTA_ERROR(ErrCode::VALUE));
     return PyLong_FromLong(util_rate);
     END_HANDLE_TH_ERRORS
 }
@@ -263,7 +264,7 @@ PyObject* THNPModule_getCurrentStream_wrap(
 {
     HANDLE_TH_ERRORS
     THPUtils_assert(
-      THPUtils_checkLong(device_index), "invalid argument to getCurrentStream");
+      THPUtils_checkLong(device_index), "invalid argument to getCurrentStream", PTA_ERROR(ErrCode::PARAM));
     int64_t device = THPUtils_unpackLong(device_index);
     return PyLong_FromUnsignedLongLong(
         c10_npu::getCurrentNPUStream(device).pack());
@@ -273,7 +274,7 @@ PyObject* THNPModule_getCurrentStream_wrap(
 PyObject* THNPModule_getDefaultStream_wrap(PyObject *self /* unused */, PyObject *device_index)
 {
     HANDLE_TH_ERRORS
-    THPUtils_assert(THPUtils_checkLong(device_index), "invalid argument to getDefaultStream");
+    THPUtils_assert(THPUtils_checkLong(device_index), "invalid argument to getDefaultStream", PTA_ERROR(ErrCode::PARAM));
     int64_t device = THPUtils_unpackLong(device_index);
     return PyLong_FromUnsignedLongLong(c10_npu::getDefaultNPUStream(device).pack());
     END_HANDLE_TH_ERRORS
@@ -345,7 +346,7 @@ PyObject* THNPModule_emptyCache(PyObject *_unused, PyObject *noargs)
 PyObject* THNPModule_memoryStats(PyObject *_unused, PyObject *arg)
 {
     HANDLE_TH_ERRORS
-    THPUtils_assert(THPUtils_checkLong(arg), "invalid argument to memory_allocated");
+    THPUtils_assert(THPUtils_checkLong(arg), "invalid argument to memory_allocated", PTA_ERROR(ErrCode::PARAM));
     const int device = (int) THPUtils_unpackLong(arg);
 
     using c10_npu::NPUCachingAllocator::StatType;
@@ -398,7 +399,7 @@ PyObject* THNPModule_memoryStats(PyObject *_unused, PyObject *arg)
 PyObject* THNPModule_resetAccumulatedMemoryStats(PyObject *_unused, PyObject *arg)
 {
     HANDLE_TH_ERRORS
-    THPUtils_assert(THPUtils_checkLong(arg), "invalid argument to reset_accumulated_memory_stats");
+    THPUtils_assert(THPUtils_checkLong(arg), "invalid argument to reset_accumulated_memory_stats", PTA_ERROR(ErrCode::PARAM));
     const int device = (int) THPUtils_unpackLong(arg);
     c10_npu::NPUCachingAllocator::resetAccumulatedStats(device);
     END_HANDLE_TH_ERRORS
@@ -408,7 +409,7 @@ PyObject* THNPModule_resetAccumulatedMemoryStats(PyObject *_unused, PyObject *ar
 PyObject* THNPModule_resetPeakMemoryStats(PyObject *_unused, PyObject *arg)
 {
     HANDLE_TH_ERRORS
-    THPUtils_assert(THPUtils_checkLong(arg), "invalid argument to reset_peak_memory_stats");
+    THPUtils_assert(THPUtils_checkLong(arg), "invalid argument to reset_peak_memory_stats", PTA_ERROR(ErrCode::PARAM));
     const int device = (int) THPUtils_unpackLong(arg);
     c10_npu::NPUCachingAllocator::resetPeakStats(device);
     END_HANDLE_TH_ERRORS
@@ -545,6 +546,7 @@ PyObject* THNPModule_setDump(PyObject* _unused, PyObject* arg)
 
 PyObject* THNPModule_finalizeDump(PyObject* _unused, PyObject* noargs)
 {
+    c10_npu::npuSynchronizeDevice();
     HANDLE_TH_ERRORS
     pybind11::gil_scoped_release no_gil;
     NPU_CHECK_ERROR(aclmdlFinalizeDump());
@@ -557,7 +559,7 @@ PyObject* THNPModule_setOption_wrap(PyObject* self, PyObject* arg)
     HANDLE_TH_ERRORS
 
     if (!PyDict_Check(arg)) {
-      throw torch::TypeError("npu option must be a dict.");
+        throw torch::TypeError("npu option must be a dict." + PTA_ERROR(ErrCode::TYPE));
     }
 
     PyObject *key = nullptr;
@@ -567,11 +569,11 @@ PyObject* THNPModule_setOption_wrap(PyObject* self, PyObject* arg)
 
     while (PyDict_Next(arg, &pos, &key, &value)) {
       if (key == nullptr || !PyUnicode_Check(key)) {
-        throw torch::TypeError("option name is nullptr or is not string.");
+        throw torch::TypeError("option name is nullptr or is not string." + PTA_ERROR(ErrCode::TYPE));
       }
 
       if (value == nullptr || !PyUnicode_Check(value)) {
-        throw torch::TypeError("option value is nullptr or is not string.");
+        throw torch::TypeError("option value is nullptr or is not string." + PTA_ERROR(ErrCode::TYPE));
       }
 
       const char *pKey = PyUnicode_AsUTF8(key);
@@ -583,56 +585,6 @@ PyObject* THNPModule_setOption_wrap(PyObject* self, PyObject* arg)
       pybind11::gil_scoped_release no_gil;
       c10_npu::option::SetOption(option);
     }
-    Py_RETURN_NONE;
-    END_HANDLE_TH_ERRORS
-}
-
-PyObject* THNPModule_prof_start(PyObject* self, PyObject* args)
-{
-    HANDLE_TH_ERRORS
-
-    PyObject *value_1 = nullptr;
-    PyObject *value_2 = nullptr;
-    if (!PyArg_ParseTuple(args, "OO", &value_1, &value_2)) {
-      throw torch::TypeError("prof_start npu_event type or aicore_metrics set error.");
-    }
-    uint64_t npu_event = static_cast<uint64_t>(THPUtils_unpackLong(value_1));
-    uint64_t aicore_metrics = static_cast<uint64_t>(THPUtils_unpackLong(value_2));
-    pybind11::gil_scoped_release no_gil;
-    torch_npu::profiler::NpuProfiling::Instance().Start(npu_event, aicore_metrics);
-    Py_RETURN_NONE;
-    END_HANDLE_TH_ERRORS
-}
-
-PyObject* THNPModule_enable_e2eProfiler(PyObject* self, PyObject* args)
-{
-    HANDLE_TH_ERRORS
-
-    PyObject *value_1 = nullptr;
-    PyObject *value_2 = nullptr;
-    PyObject *value_3 = nullptr;
-    PyObject *value_4 = nullptr;
-    if (!PyArg_ParseTuple(args, "OOOO", &value_1, &value_2, &value_3, &value_4)) {
-      throw torch::TypeError("e2eProfiler set path or option error.");
-    }
-    const char *dump_path = PyUnicode_AsUTF8(value_1);
-    if (dump_path == nullptr) {
-      throw torch::TypeError("e2eProfiler path can not be nullptr.");
-    }
-    uint64_t npu_event = static_cast<uint64_t>(THPUtils_unpackLong(value_2));
-    uint64_t aicore_metrics = static_cast<uint64_t>(THPUtils_unpackLong(value_3));
-    pybind11::gil_scoped_release no_gil;
-    bool call_stack = THPUtils_unpackBool(value_4);
-    torch_npu::profiler::InitE2eProfiler(dump_path, npu_event, aicore_metrics, call_stack);
-    Py_RETURN_NONE;
-    END_HANDLE_TH_ERRORS
-}
-
-PyObject* THNPModule_disable_e2eProfiler(PyObject* _unused, PyObject* noargs)\
-{
-    HANDLE_TH_ERRORS
-    pybind11::gil_scoped_release no_gil;
-    torch_npu::profiler::FinalizeE2eProfiler();
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
 }
@@ -661,6 +613,17 @@ PyObject* THNPModule_npu_is_support_inf_nan(PyObject* self, PyObject* noargs)
       Py_RETURN_TRUE;
     } else {
       Py_RETURN_FALSE;
+    }
+    END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_npu_is_bf16_supported(PyObject* self, PyObject* noargs)
+{
+    HANDLE_TH_ERRORS
+    if (c10_npu::IsBF16Supported()) {
+        Py_RETURN_TRUE;
+    } else {
+        Py_RETURN_FALSE;
     }
     END_HANDLE_TH_ERRORS
 }
@@ -705,7 +668,7 @@ PyObject* THNPModule_clear_overflow_npu(
 PyObject* THNPModule_getOption_wrap(PyObject* self, PyObject* option_type)
 {
     HANDLE_TH_ERRORS
-    THPUtils_assert(THPUtils_checkString(option_type), "invalid argument to option_type,option_type must string!");
+    THPUtils_assert(THPUtils_checkString(option_type), "invalid argument to option_type,option_type must string!", PTA_ERROR(ErrCode::PARAM));
     std::string option_type_str = THPUtils_unpackString(option_type);
     auto option_key = c10_npu::option::GetOption(option_type_str);
     if (option_key.has_value()) {
@@ -722,11 +685,11 @@ PyObject* THNPModule_npu_set_sync_debug_mode(PyObject* _unused, PyObject* arg)
         "Synchronization debug mode is a prototype feature and does not yet detect all "
         "synchronizing operations");
     THPUtils_assert(
-        THPUtils_checkLong(arg), "invalid argument to set_sync_debug_mode, debug_mode type must long");
+        THPUtils_checkLong(arg), "invalid argument to set_sync_debug_mode, debug_mode type must long", PTA_ERROR(ErrCode::PARAM));
     int64_t debug_mode = THPUtils_unpackLong(arg);
     TORCH_CHECK(
         debug_mode >= 0 && debug_mode <= 2,
-        "invalid value of debug_mode, expected one of 0,1,2");
+        "invalid value of debug_mode, expected one of 0,1,2", PTA_ERROR(ErrCode::PARAM));
     c10_npu::SyncDebugMode level;
     switch (debug_mode) {
         case 0:
@@ -791,12 +754,10 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_setDump", (PyCFunction)THNPModule_setDump, METH_O, nullptr},
     {"_npu_finalizeDump", (PyCFunction)THNPModule_finalizeDump, METH_NOARGS, nullptr},
     {"_npu_setOption", (PyCFunction)THNPModule_setOption_wrap, METH_O, nullptr},
-    {"_prof_start", (PyCFunction)THNPModule_prof_start, METH_VARARGS, nullptr},
-    {"_enable_e2e_profiler", (PyCFunction)THNPModule_enable_e2eProfiler, METH_VARARGS, nullptr},
-    {"_disable_e2e_profiler", (PyCFunction)THNPModule_disable_e2eProfiler, METH_NOARGS, nullptr},
     {"_npu_get_soc_version", (PyCFunction)THNPModule_npu_get_soc_version, METH_NOARGS, nullptr},
     {"_enable_overflow_npu", (PyCFunction)THNPModule_enable_overflow_npu, METH_NOARGS, nullptr},
     {"_npu_is_support_inf_nan", (PyCFunction)THNPModule_npu_is_support_inf_nan, METH_NOARGS, nullptr},
+    {"_npu_is_bf16_supported", (PyCFunction)THNPModule_npu_is_bf16_supported, METH_NOARGS, nullptr},
     {"_check_overflow_npu", (PyCFunction)THNPModule_check_overflow_npu, METH_NOARGS, nullptr},
     {"_clear_overflow_npu", (PyCFunction)THNPModule_clear_overflow_npu, METH_NOARGS, nullptr},
     {"_npu_getOption", (PyCFunction)THNPModule_getOption_wrap, METH_O, nullptr},

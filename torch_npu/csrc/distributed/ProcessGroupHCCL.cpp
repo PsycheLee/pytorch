@@ -19,6 +19,9 @@
 #include <map>
 #include <tuple>
 #include <unordered_set>
+#include <unistd.h>
+#include <fstream>
+#include <iostream>
 
 #include <c10/util/Optional.h>
 #include <c10/util/irange.h>
@@ -111,6 +114,8 @@ std::map<HcclDataType, std::string> kHcclDataTypeToStringMap = {
     {HCCL_DATA_TYPE_BFP16, "at::kBFloat16"},
 };
 
+bool nslb_is_end = false;
+
 int64_t physical_numel(const at::Tensor& self)
 {
     auto sizes = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_.storage_sizes_;
@@ -143,7 +148,7 @@ HcclDataType getHcclDataType(at::ScalarType type)
     try {
         return kScalarTypeToHcclDataType.at(type);
     } catch (std::out_of_range& e) {
-        throw std::runtime_error("Unsupported data type for HCCL process group");
+        throw std::runtime_error("Unsupported data type for HCCL process group" + DIST_ERROR(ErrCode::NOT_SUPPORT));
     }
 }
 
@@ -183,7 +188,7 @@ void checkSupportedDataTypeOfAllReduce(HcclDataType type)
     TORCH_CHECK(
         allReduceSupportedDataTypes.count(type) != 0,
         "HCCL AllReduce & Reduce: Unsupported data type ",
-        getHcclDataTypeSerialString(type));
+        getHcclDataTypeSerialString(type), DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 // Get the deviceList String from the list of devices
@@ -214,7 +219,7 @@ std::vector<at::Device> getDeviceList(const std::vector<at::Tensor>& tensors)
 // Return device with ordinal given by input rank.
 at::Device getDeviceForRank(int rank)
 {
-    TORCH_CHECK(rank >= 0, "Invalid rank ", rank);
+    TORCH_CHECK(rank >= 0, "Invalid rank ", rank, DIST_ERROR(ErrCode::VALUE));
     auto numNPUs = c10_npu::device_count();
     if (numNPUs == 0) {
         AT_ERROR("Number of NPU devices on the machine is zero. Please check it");
@@ -245,9 +250,9 @@ void syncStreams(
         c10_npu::NPUStream& hcclStream = hcclStreams[i];
         c10_npu::NPUEvent& hcclEvent = hcclEvents[i];
         hcclEvent.record(c10_npu::getCurrentNPUStream(devices[i].index()));
-        ASCEND_LOGI("Event: record hccl group is successfully executed.");
+        ASCEND_LOGI("Event: record hccl group is successfully executed, event=%p", hcclEvent.event());
         hcclEvent.block(hcclStream);
-        ASCEND_LOGI("Event: block hccl group is successfully executed.");
+        ASCEND_LOGI("Event: block hccl group is successfully executed, event=%p", hcclEvent.event());
     }
 }
 
@@ -261,7 +266,7 @@ void exceptionCallback(aclrtExceptionInfo* exceptionInfo)
 // Returns exception's what() given an exception_ptr instance.
 std::string getExceptionMsgFromExceptionPtr(const std::exception_ptr& exceptionPtr)
 {
-    TORCH_CHECK(exceptionPtr != nullptr);
+    TORCH_CHECK(exceptionPtr != nullptr, DIST_ERROR(ErrCode::PTR));
     try {
         std::rethrow_exception(exceptionPtr);
     } catch (const std::exception& e) {
@@ -344,14 +349,25 @@ void ProcessGroupHCCL::WorkHCCL::checkAndSetException()
         // We already have an exception.
         return;
     }
-    auto exception_ptr = checkForHCCLErrors(hcclComms_);
-    std::unique_lock<std::mutex> lock(mutex_);
-    exception_ = exception_ptr;
-    if (exception_) {
+
+    // Check rts error for specific devices. If no rts error found, then check hccl error of specific hcclcomms.
+    std::exception_ptr rt_device_status = checkForRTSErrors(devices_);
+    std::exception_ptr hcclErrorException = nullptr;
+    if (!rt_device_status) {
+        hcclErrorException = checkForHCCLErrors(hcclComms_);
+    } else {
+        LOG(INFO) << "[Rank " << rank_ << "]"
+                  << " found exception when checking for RTS errors: "
+                  << getExceptionMsgFromExceptionPtr(rt_device_status);
+    }
+    if (hcclErrorException) {
         LOG(INFO) << "[Rank " << rank_ << "]"
                   << " found async exception when checking for HCCL errors: "
-                  << getExceptionMsgFromExceptionPtr(exception_);
+                  << getExceptionMsgFromExceptionPtr(hcclErrorException);
     }
+
+    std::unique_lock<std::mutex> lock(mutex_);
+    exception_ = (hcclErrorException) ? (hcclErrorException) : (rt_device_status);
 }
 
 void ProcessGroupHCCL::WorkHCCL::setException(std::exception_ptr exception_ptr)
@@ -390,7 +406,7 @@ bool ProcessGroupHCCL::WorkHCCL::finishedNPUExecutionInternal() const
         }
     } catch (const std::exception& e) {
         if (std::string(e.what()).find("driver shutting down") == std::string::npos) {
-            throw;
+            throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
         }
         LOG(INFO) << "[Rank " << rank_ << "] Event query failed with exception: " << e.what();
     }
@@ -415,7 +431,7 @@ void ProcessGroupHCCL::WorkHCCL::synchronize()
         auto currentStream = c10_npu::getCurrentNPUStream(devices_[i].index());
         // Block the current stream on the HCCL stream
         (*npuEvents_)[i].block(currentStream);
-        ASCEND_LOGI("Event: block hccl work is successfully executed.");
+        ASCEND_LOGI("Event: block hccl work is successfully executed, event=%p", (*npuEvents_)[i].event());
         // If we use the work to do barrier, we should block here
         if (!barrierTensors_.empty()) {
             c10_npu::NPUGuard npuGuard(devices_[i]);
@@ -452,7 +468,7 @@ void ProcessGroupHCCL::WorkHCCL::synchronize()
         while (!isCompleted()) {
             auto currentTimepoint = std::chrono::steady_clock::now();
             if (std::chrono::duration_cast<std::chrono::milliseconds>(currentTimepoint - workStartTime_) > opTimeout_) {
-                throw std::runtime_error("Operation timed out!");
+                throw std::runtime_error("Operation timed out!" + DIST_ERROR(ErrCode::TIMEOUT));
             }
             // Check for errors and throw appropriate exception.
             checkAndThrowException();
@@ -462,16 +478,16 @@ void ProcessGroupHCCL::WorkHCCL::synchronize()
     }
 }
 
-void ProcessGroupHCCL::WorkHCCL::handleHCCLGuard(ErrorHandlingMode asyncErrorHandling)
+void ProcessGroupHCCL::WorkHCCL::handleExceptionGuard(ErrorHandlingMode asyncErrorHandling)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     if (exception_) {
         auto exceptionMsg = c10::str(
-            "Some HCCL operations have failed or timed out. Due to the ",
+            "Some RTS or HCCL operations have failed or timed out. Due to the ",
             "asynchronous nature of NPU kernels, subsequent NPU operations ",
             "might run on corrupted/incomplete data.");
         LOG(ERROR) << exceptionMsg;
-        C10_LOG_API_USAGE_ONCE("ProcessGroupHCCL.WorkHCCL.handleHCCLGuard");
+        C10_LOG_API_USAGE_ONCE("ProcessGroupHCCL.WorkHCCL.handleExceptionGuard");
         if (asyncErrorHandling == TearDown) {
             auto tearDownMsg = c10::str("To avoid data inconsistency, we are taking the entire process down.");
             LOG(ERROR) << tearDownMsg;
@@ -540,14 +556,36 @@ std::exception_ptr ProcessGroupHCCL::rts_device_error_query(int32_t devId)
     aclrtDeviceStatus deviceStatus = ACL_RT_DEVICE_STATUS_NORMAL;
     auto ret = c10_npu::acl::AclrtQueryDeviceStatus(devId, &deviceStatus);
     if (ret != 0) {
-        TORCH_NPU_WARN("AclrtQueryDeviceStatus interface query error, device[%d] error code[%d]", ret, devId);
-        ASCEND_LOGD("AclrtQueryDeviceStatus interface query error, device[%d] error code[%d]", ret, devId);
+        TORCH_NPU_WARN("Device[", devId, "] AclrtQueryDeviceStatus interface get unexpected query, query code is [", ret, "]");
+        ASCEND_LOGD("Device[", devId, "] AclrtQueryDeviceStatus interface get unexpected query, query code is [", ret, "]");
     }
 
     if (ret == 0 && deviceStatus != ACL_RT_DEVICE_STATUS_NORMAL) {
         return std::make_exception_ptr(std::runtime_error(c10::str("rts error: ", deviceStatus)));
     }
     return nullptr;
+}
+
+std::exception_ptr ProcessGroupHCCL::WorkHCCL::checkForRTSErrors(
+    const std::vector<at::Device>& devicelist) const
+{
+    return checkForRTSErrorsInternal(devicelist);
+}
+
+std::exception_ptr ProcessGroupHCCL::checkForRTSErrors(const std::vector<at::Device>& devicelist)
+{
+    return checkForRTSErrorsInternal(devicelist);
+}
+
+std::exception_ptr ProcessGroupHCCL::checkForRTSErrorsInternal(const std::vector<at::Device>& devicelist)
+{
+    std::exception_ptr rt_device_status = nullptr;
+    for (const auto& device : devicelist) {
+        rt_device_status = rts_device_error_query(device.index());
+        if (rt_device_status)
+            break;
+    }
+    return rt_device_status;
 }
 
 std::exception_ptr ProcessGroupHCCL::WorkHCCL::checkForHCCLErrors(
@@ -641,40 +679,34 @@ void ProcessGroupHCCL::hcclCommWatchdogInternal()
                     allCommIds.emplace(buildHcclUniqueIdStr(hcclComm->getHcclId()));
                 }
 
-                // check rts error for specific device
-                std::exception_ptr rt_device_status = nullptr;
+                // Check rts error for specific devices. If no rts error found, then check hccl error of specific hcclcomms.
                 std::vector<at::Device> devicelist = get_device_list_from_devicekey(it.first);
-                for (const auto& device : devicelist) {
-                    rt_device_status = rts_device_error_query(device.index());
-                    if (rt_device_status)
-                        break;
-                }
-
-                // get hccl error of specific hcclcomms
+                std::exception_ptr rt_device_status = checkForRTSErrors(devicelist);
                 std::exception_ptr hcclErrorException = nullptr;
                 if (!rt_device_status) {
                     hcclErrorException = checkForHCCLErrors(hcclComms);
+                } else {
+                    LOG(INFO) << "[Rank " << rank_ << "] Received RTS errors for communicators in the cache: \n"
+                              << "RTS error: \n"
+                              << getExceptionMsgFromExceptionPtr(rt_device_status);
+                }
+                if (hcclErrorException) {
+                    LOG(INFO) << "[Rank " << rank_ << "] Received HCCL errors for communicators in the cache: \n"
+                              << "HCCL error: \n"
+                              << getExceptionMsgFromExceptionPtr(hcclErrorException);
                 }
 
-                // deal with hcclErrorException
-                if (rt_device_status || hcclErrorException) {
-                    rts_hccl_exception_ = (hcclErrorException) ? (hcclErrorException) : (rt_device_status);
-                    auto exceptionMsg = getExceptionMsgFromExceptionPtr(rts_hccl_exception_);
-                    LOG(INFO) << "[Rank " << rank_ << "] Received HCCL or RTS errors for communicators in the cache: \n"
-                              << "HCCL or RTS error: \n"
-                              << exceptionMsg;
-
-                    if (hcclErrorException && (blockingWait_ || asyncErrorHandling_ != NoHandling)) {
-                        LOG(INFO) << "[Rank " << rank_ << "] Aborting communicators that received errors";
-                        // We abort HCCL communicators that have received errors from this
-                        // thread, and exceptions are set on the corresponding work objects.
-                        // The workCleanupThread will then loop through the unfinished
-                        // collectives and throw exceptions if an exception has been set on
-                        // any of the work objects from this thread.
-                        for (const auto& hcclComm : hcclComms) {
-                            hcclComm->destropyHcclComm();
-                            abortedCommIds.emplace(buildHcclUniqueIdStr(hcclComm->getHcclId()));
-                        }
+                if ((hcclErrorException || rt_device_status) && (blockingWait_ || asyncErrorHandling_ != NoHandling)) {
+                    LOG(INFO) << "[Rank " << rank_ << "] Aborting communicators that received errors";
+                    // We abort HCCL communicators that have received errors
+                    // or where the devices have received errors from this thread,
+                    // and exceptions are set on the corresponding work objects.
+                    // The workCleanupThread will then loop through the unfinished
+                    // collectives and throw exceptions if an exception has been set on
+                    // any of the work objects from the thread.
+                    for (const auto& hcclComm : hcclComms) {
+                        hcclComm->destropyHcclComm();
+                        abortedCommIds.emplace(buildHcclUniqueIdStr(hcclComm->getHcclId()));
                     }
                 }
             }
@@ -783,11 +815,11 @@ ProcessGroupHCCL::ProcessGroupHCCL(
                 // Make wait() and synchronize() a blocking call.
                 blockingWait_ = true;
             } else if (val != 0) {
-                throw std::runtime_error("Invalid value for environment variable: " + std::string(HCCL_BLOCKING_WAIT));
+                throw std::runtime_error("Invalid value for environment variable: " + std::string(HCCL_BLOCKING_WAIT) + DIST_ERROR(ErrCode::VALUE));
             }
         }
     } catch (std::exception& e) {
-        throw std::runtime_error("Invalid value for environment variable: " + std::string(HCCL_BLOCKING_WAIT));
+        throw std::runtime_error("Invalid value for environment variable: " + std::string(HCCL_BLOCKING_WAIT) + DIST_ERROR(ErrCode::VALUE));
     }
 
     asyncErrorHandling_ =
@@ -865,7 +897,7 @@ void ProcessGroupHCCL::workCleanupLoop()
                     // Handle Exceptions on failed GPU operations and remove completed
                     // workHCCL objects from work vector.
                     if (!terminateProcessGroup_.load()) {
-                        work.handleHCCLGuard(asyncErrorHandling_);
+                        work.handleExceptionGuard(asyncErrorHandling_);
                     }
                     doneWorks.emplace_back(std::move(*it));
                     it = workMetaList_.erase(it);
@@ -949,18 +981,38 @@ void ProcessGroupHCCL::broadcastMasterID(HcclRootInfo* hcclID)
     } else {
         try {
             auto vec = store_->get(storeKey);
-            TORCH_CHECK(vec.size() == HCCL_ROOT_INFO_BYTES);
+            TORCH_CHECK(vec.size() == HCCL_ROOT_INFO_BYTES, DIST_ERROR(ErrCode::PARAM));
             std::memcpy(hcclID, vec.data(), vec.size());
         } catch (const std::exception& e) {
-            throw std::runtime_error("store->get() got error: " + std::string(HCCL_BLOCKING_WAIT));
+            throw std::runtime_error("store->get() got error: " + std::string(HCCL_BLOCKING_WAIT) + DIST_ERROR(ErrCode::INTERNAL));
         } catch (...) {
-            throw std::runtime_error("Unknown exception: " + std::string(HCCL_BLOCKING_WAIT));
+            throw std::runtime_error("Unknown exception: " + std::string(HCCL_BLOCKING_WAIT) + DIST_ERROR(ErrCode::INTERNAL));
         }
         auto main_list = store_->get(ver_key);
         if (main_list != ver_list) {
             TORCH_WARN("PTA version mismatch");
         }
     }
+}
+
+// record data volume for HCCL op.
+void ProcessGroupHCCL::recordDataVol(std::string opName, const std::string dataVol, const int currRank,
+    std::vector<std::shared_ptr<HCCLComm>>& hcclComms)
+{
+    std::ofstream outfile;
+    std::stringstream fileName;
+    std::string commName = getHcclCommNameWithoutInit(currRank, hcclComms);
+    auto master_addr = getenv("MASTER_ADDR");
+    TORCH_CHECK(master_addr != nullptr, "Unable to fetch master IP addr, environment variable is null.");
+    fileName << master_addr << "_" << commName << "_" << std::to_string(currRank) << ".log";
+    try {
+        outfile.open(c10::str(getenv("NSLB_CP"), "/", fileName.str()), std::ios::app);
+    } catch (std::exception& e) {
+        throw std::runtime_error("Open shared directory failed. Please check whether input path is valid.");
+    }
+    std::transform(opName.begin(), opName.end(), opName.begin(), ::tolower);
+    outfile << opName << " " << dataVol << " " << std::to_string(currRank) << "\n";
+    outfile.close();
 }
 
 std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
@@ -971,7 +1023,7 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
     if (devicesKey.empty()) {
         throw std::runtime_error(
             "Not able to create/get the HCCL Communicator since "
-            "the NPU devices are not known");
+            "the NPU devices are not known" + DIST_ERROR(ErrCode::HCCL));
     }
 
     for (auto& device : devices) {
@@ -1043,11 +1095,11 @@ namespace {
 void check_npu_tensors_different_devices(const std::vector<at::Tensor>& tensors)
 {
     if (tensors.size() == 0) {
-        TORCH_CHECK(false, "Tensor list must be nonempty");
+        TORCH_CHECK(false, "Tensor list must be nonempty", DIST_ERROR(ErrCode::PARAM));
     }
     // HCCL support one NPU per process only
     if (tensors.size() != 1) {
-        TORCH_CHECK(false, "Tensor list mustn't be larger than the number of available NPUs");
+        TORCH_CHECK(false, "Tensor list mustn't be larger than the number of available NPUs", DIST_ERROR(ErrCode::PARAM));
     }
     const auto& first = tensors.front();
     // Set for ensuring that tensors are on separate devices.
@@ -1056,23 +1108,23 @@ void check_npu_tensors_different_devices(const std::vector<at::Tensor>& tensors)
 
     for (const auto& t : tensors) {
         if (!torch_npu::utils::is_npu(t) || t.is_sparse()) {
-            TORCH_CHECK(false, "Tensors must be NPU and dense");
+            TORCH_CHECK(false, "Tensors must be NPU and dense", DIST_ERROR(ErrCode::TYPE));
         }
         if (t.scalar_type() != first.scalar_type()) {
-            TORCH_CHECK(false, "Tensors must have identical type");
+            TORCH_CHECK(false, "Tensors must have identical type", DIST_ERROR(ErrCode::TYPE));
         }
         if (t.sizes() != first.sizes()) {
-            TORCH_CHECK(false, "Tensors must have identical size");
+            TORCH_CHECK(false, "Tensors must have identical size", DIST_ERROR(ErrCode::TYPE));
         }
         if (t.strides() != first.strides()) {
-            TORCH_CHECK(false, "Tensors must have identical strides");
+            TORCH_CHECK(false, "Tensors must have identical strides", DIST_ERROR(ErrCode::TYPE));
         }
         if (!t.is_contiguous(t.suggest_memory_format())) {
-            TORCH_CHECK(false, "Tensors must be contiguous");
+            TORCH_CHECK(false, "Tensors must be contiguous", DIST_ERROR(ErrCode::TYPE));
         }
         const auto inserted = usedDevices.insert(t.get_device()).second;
         if (!inserted) {
-            TORCH_CHECK(false, "Tensors must be on distinct NPU devices");
+            TORCH_CHECK(false, "Tensors must be on distinct NPU devices", DIST_ERROR(ErrCode::TYPE));
         }
     }
 }
@@ -1081,10 +1133,10 @@ void check_npu_tensors_different_devices(const std::vector<at::Tensor>& tensors)
 void check_npu_single_tensor(const at::Tensor& tensor)
 {
     if (!torch_npu::utils::is_npu(tensor) || tensor.is_sparse()) {
-        TORCH_CHECK(false, "Tensors must be NPU and dense");
+        TORCH_CHECK(false, "Tensors must be NPU and dense", DIST_ERROR(ErrCode::TYPE));
     }
     if (!tensor.is_contiguous(tensor.suggest_memory_format())) {
-        TORCH_CHECK(false, "Tensors must be contiguous");
+        TORCH_CHECK(false, "Tensors must be contiguous", DIST_ERROR(ErrCode::TYPE));
     }
 }
 
@@ -1134,7 +1186,7 @@ std::vector<at::Tensor> flatten_for_scatter_gather(
     size_t world_size)
 {
     if (tensor_lists.size() != other.size()) {
-        TORCH_CHECK(false, "Tensor list operands to scatter/gather must have the same length");
+        TORCH_CHECK(false, "Tensor list operands to scatter/gather must have the same length", DIST_ERROR(ErrCode::PARAM));
     }
     const auto num_devices = tensor_lists.size();
 
@@ -1146,7 +1198,7 @@ std::vector<at::Tensor> flatten_for_scatter_gather(
             TORCH_CHECK(
                 false,
                 "Tensor list input to scatter/gather must match number of collective"
-                " participants");
+                " participants", DIST_ERROR(ErrCode::PARAM));
         }
 
         // Only check device match for the first tensor in the list; the call to
@@ -1155,18 +1207,31 @@ std::vector<at::Tensor> flatten_for_scatter_gather(
             TORCH_CHECK(
                 false,
                 "Corresponding input/output tensors to scatter/gather must all reside"
-                " on the same device");
+                " on the same device", DIST_ERROR(ErrCode::PARAM));
         }
 
         for (const auto& t : tensor_lists[i]) {
             if (t.numel() != other[i].numel()) {
-                TORCH_CHECK(false, "All tensor operands to scatter/gather must have the same size");
+                TORCH_CHECK(false, "All tensor operands to scatter/gather must have the same size", DIST_ERROR(ErrCode::PARAM));
             }
         }
         // Flatten the tensors (from all ranks) into a single big tensor.
         flattened[i] = c10d::newLikeFlat(tensor_lists, i);
     }
     return flattened;
+}
+
+void nslb_record_end()
+{
+    std::string end_file_path;
+    std::ofstream endfile;
+    end_file_path = c10::str(getenv("NSLB_CP"), "/end_", getenv("MASTER_ADDR"), "_", getpid(), ".log");
+    try {
+        endfile.open(end_file_path, std::ios::out);
+        endfile.close();
+    } catch (std::exception& e) {
+        throw std::runtime_error("NSLB set end failed.");
+    }
 }
 
 } // namespace
@@ -1177,7 +1242,7 @@ c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL> ProcessGroupHCCL::initWork(
     c10d::OpType opType)
 {
     if (devices.size() != 1) {
-        throw std::runtime_error("ProcessGroupHCCL support one device per process only");
+        throw std::runtime_error("ProcessGroupHCCL support one device per process only" + DIST_ERROR(ErrCode::NOT_SUPPORT));
     }
     return c10::make_intrusive<ProcessGroupHCCL::WorkHCCL>(devices, rank, opType, seq_, desyncDebug_);
 }
@@ -1193,7 +1258,7 @@ int64_t ProcessGroupHCCL::getHcclComm(int rankid) {
   const auto key = getKeyFromDevices(devices);
   auto& hcclComms = getHCCLComm(key, devices);
   TORCH_CHECK(hcclComms.size() == 1, "expect hcclComms.size() = 1, but hcclComms.size() = ",
-      hcclComms.size());
+      hcclComms.size(), DIST_ERROR(ErrCode::PARAM));
   auto ret_hcom = hcclComms[0]->getHcclComm();
   int64_t hccl_comm = static_cast<int64_t>(reinterpret_cast<intptr_t>(ret_hcom));
   return hccl_comm; 
@@ -1204,13 +1269,19 @@ std::string ProcessGroupHCCL::getHcclCommName(int rankid) {
   std::vector<at::Device> devices = {device};
   const auto key = getKeyFromDevices(devices);
   auto& hcclComms = getHCCLComm(key, devices);
-  TORCH_CHECK(hcclComms.size() == 1, "expect hcclComms.size() = 1, but hcclComms.size() = ",
-      hcclComms.size());
-  HcclComm ret_hcom = hcclComms[0]->getHcclComm();
-  char commName[MAX_GROUP_NAME];
-  HCCL_CHECK_ERROR(at_npu::native::hccl::HcclGetCommNameFace(ret_hcom, commName));
-  std::string name_str(commName);
+  auto name_str = getHcclCommNameWithoutInit(rankid, hcclComms);
   return name_str;
+}
+
+std::string ProcessGroupHCCL::getHcclCommNameWithoutInit(int rankid, std::vector<std::shared_ptr<HCCLComm>>& hcclComms)
+{
+    TORCH_CHECK(hcclComms.size() == 1, "expect hcclComms.size() = 1, but hcclComms.size() = ",
+        hcclComms.size(), DIST_ERROR(ErrCode::PARAM));
+    HcclComm ret_hcom = hcclComms[0]->getHcclComm();
+    char commName[MAX_GROUP_NAME];
+    HCCL_CHECK_ERROR(at_npu::native::hccl::HcclGetCommNameFace(ret_hcom, commName));
+    std::string name_str(commName);
+    return name_str;
 }
 
 template <typename Fn, typename PreProcess, typename PostProcess>
@@ -1245,6 +1316,25 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::collective(
     }
 
     pre(hcclStreams, work);
+
+    bool nslb_enable = c10_npu::option::OptionsManager::CheckNslbEnable();
+    if (nslb_enable && !nslb_is_end) {
+        auto nslb_num = c10_npu::option::OptionsManager::GetNslbCntVal();
+        if (seq_ <= nslb_num) {
+            auto dataVol = 0;
+            for (auto tensor:inputs) {
+                dataVol += tensor.storage().nbytes();
+            }
+            char* global_rank = getenv("RANK");
+            TORCH_CHECK(global_rank != nullptr, "Unable to fetch global rank for NSLB.");
+            recordDataVol(opTypeToString(opType), std::to_string(dataVol), atoi(global_rank), hcclComms);
+        }
+        if (seq_ >= nslb_num) {
+            nslb_is_end = true;
+            nslb_record_end();
+
+        }
+    }
 
     for (const auto i : c10::irange(inputs.size())) {
         npuGuard.set_index(devices[i].index());
@@ -1288,7 +1378,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::collective(
     for (size_t i = 0; i < inputs.size(); ++i) {
         c10_npu::NPUStream& hcclStream = hcclStreams_[key][i];
         (*work->npuEvents_)[i].record(hcclStream);
-        ASCEND_LOGI("Event: record hccl work is successfully executed.");
+        ASCEND_LOGI("Event: record hccl work is successfully executed, event=%p", (*(work->npuEvents_))[i].event());
         work->hcclComms_[i] = hcclComms[i];
     }
     work->blockingWait_ = blockingWait_;
@@ -1463,7 +1553,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allreduce_coalesc
     std::vector<at::Tensor>& /* unused */,
     const c10d::AllreduceCoalescedOptions& /* unused */)
 {
-    throw std::runtime_error("ProcessGroupHCCL does not support allreduce_coalesced");
+    throw std::runtime_error("ProcessGroupHCCL does not support allreduce_coalesced" + DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::reduce(
@@ -1649,10 +1739,10 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::_allgather_base(
     const c10d::AllgatherOptions& opts)
 {
     if (inputTensor.dtype() != outputTensor.dtype()) {
-        TORCH_CHECK(false, "output tensor must have the same type as input tensor");
+        TORCH_CHECK(false, "output tensor must have the same type as input tensor", DIST_ERROR(ErrCode::PARAM));
     }
     if (inputTensor.numel() * size_ != outputTensor.numel()) {
-        TORCH_CHECK(false, "output tensor size must be equal to world_size times input tensor size");
+        TORCH_CHECK(false, "output tensor size must be equal to world_size times input tensor size", DIST_ERROR(ErrCode::PARAM));
     }
     std::vector<at::Tensor> inputTensors = {inputTensor};
     std::vector<at::Tensor> outputTensors = {outputTensor};
@@ -1752,11 +1842,11 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::_reduce_scatter_b
     const c10d::ReduceScatterOptions& opts)
 {
     if (inputTensor.dtype() != outputTensor.dtype()) {
-        TORCH_CHECK(false, "input tensor must be the same type as the output tensor.");
+        TORCH_CHECK(false, "input tensor must be the same type as the output tensor.", DIST_ERROR(ErrCode::TYPE));
     }
 
     if (inputTensor.numel() != outputTensor.numel() * size_) {
-        TORCH_CHECK(false, "input tensor must be the same size as output size times world size");
+        TORCH_CHECK(false, "input tensor must be the same size as output size times world size", DIST_ERROR(ErrCode::PARAM));
     }
 
     auto inputs = std::vector<at::Tensor>{inputTensor};
@@ -1820,7 +1910,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::barrier(const c10
 
     // Work will take over barrierTensors
     auto hcclWork = dynamic_cast<ProcessGroupHCCL::WorkHCCL*>(work.get());
-    TORCH_CHECK(hcclWork);
+    TORCH_CHECK(hcclWork, DIST_ERROR(ErrCode::HCCL));
     hcclWork->barrierTensors_ = std::move(barrierTensors);
 
     return work;
@@ -1831,7 +1921,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::gather(
     std::vector<at::Tensor>& /* unused */,
     const c10d::GatherOptions& /* unused */)
 {
-    throw std::runtime_error("ProcessGroupHCCL does not support gather");
+    throw std::runtime_error("ProcessGroupHCCL does not support gather" + DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::scatter(
@@ -2014,16 +2104,18 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::recvAnysource(
     std::vector<at::Tensor>& /* unused */,
     int /* unused */)
 {
-    TORCH_CHECK(false, "ProcessGroupHCCL does not support recv");
+    TORCH_CHECK(false, "ProcessGroupHCCL does not support recv", DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 void check_split_sizes(const std::vector<int64_t>& split_sizes, const at::Tensor& tensor, int group_size)
 {
     if (split_sizes.empty()) {
-        TORCH_CHECK(tensor.size(0) % group_size == 0, "Tensor's dim 0 does not divide equally across group size");
+        TORCH_CHECK(tensor.size(0) % group_size == 0, "Tensor's dim 0 does not divide equally across group size",
+                    DIST_ERROR(ErrCode::VALUE));
     } else {
         TORCH_CHECK(
-            split_sizes.size() == static_cast<size_t>(group_size), "Number of tensor splits not equal to group size");
+            split_sizes.size() == static_cast<size_t>(group_size), "Number of tensor splits not equal to group size",
+            DIST_ERROR(ErrCode::VALUE));
     }
 }
 
@@ -2039,13 +2131,13 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall_base(
     std::vector<at::Tensor> inputTensors = {inputTensor};
     std::vector<at::Tensor> outputTensors = {outputTensor};
     int ranks = getSize();
-    TORCH_CHECK(ranks > 0, "Invalid ranks", ranks);
+    TORCH_CHECK(ranks > 0, "Invalid ranks", ranks, DIST_ERROR(ErrCode::VALUE));
     if (inputSplitSizes.empty() && outputSplitSizes.empty()) {
         // We can use alltoall
         TORCH_CHECK(
             outputTensor.numel() == inputTensor.numel() && outputTensor.type() == inputTensor.type(),
-            "Tensors are not equal in size or data type");
-        TORCH_CHECK(outputTensor.size(0) % ranks == 0, "Tensor's dim 0 does not divide equally across group size");
+            "Tensors are not equal in size or data type", DIST_ERROR(ErrCode::PARAM));
+        TORCH_CHECK(outputTensor.size(0) % ranks == 0, "Tensor's dim 0 does not divide equally across group size", DIST_ERROR(ErrCode::PARAM));
         uint64_t output_counts = static_cast<uint64_t>(outputTensor.numel() / ranks);
         uint64_t input_counts = static_cast<uint64_t>(inputTensor.numel() / ranks);
 
@@ -2177,7 +2269,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::alltoall(
         check_npu_single_tensor(input_tensors[r]);
         TORCH_CHECK(
             device == output_tensors[r].device() && device == input_tensors[r].device(),
-            "tensors must be on the same device");
+            "tensors must be on the same device", DIST_ERROR(ErrCode::PARAM));
     }
     std::vector<int64_t> output_split_sizes;
     std::vector<int64_t> input_split_sizes;

@@ -265,7 +265,7 @@ namespace at_npu
       // export op execute params
       void ExportParams(ExecuteParas &params)
       {
-        TORCH_CHECK(sizeof(ExecuteParas::opType) >= opName.length() + 1, "Too long Ascend IR Name: ", opName);
+        TORCH_CHECK(sizeof(ExecuteParas::opType) >= opName.length() + 1, "Too long Ascend IR Name: ", opName, OPS_ERROR(ErrCode::GE));
         memset(params.opType, '\0', sizeof(params.opType));
         opName.copy(params.opType, opName.length() + 1);
         params.attr = execParam.attr;
@@ -283,7 +283,7 @@ namespace at_npu
                               outputTensorDescArrLen + outputDataBuffArrLen;
 
         char* basePtr = static_cast<char* >(malloc(totalMemLen));
-        AT_ASSERT(basePtr != nullptr);
+        AT_ASSERT(basePtr != nullptr, OPS_ERROR(ErrCode::PTR));
         const aclTensorDesc** aclTensorInputDescArr = reinterpret_cast<const aclTensorDesc** >(basePtr);
         basePtr += inputTensorDescArrLen;
         const aclDataBuffer** aclDataInputBuffArr = reinterpret_cast<const aclDataBuffer** >(basePtr);

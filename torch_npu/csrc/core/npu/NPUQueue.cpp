@@ -3,6 +3,7 @@
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/framework/OpParamMaker.h"
 #include <Python.h>
 
 #include <ATen/record_function.h>
@@ -51,44 +52,44 @@ public:
   }
 
   int Call(void* head, int offset) {
-    TORCH_CHECK(this->execFunc, "Failed to find execution function.");
+    TORCH_CHECK(this->execFunc, "Failed to find execution function.", PTA_ERROR(ErrCode::NOT_FOUND));
     auto dstPtr = (uint8_t*)head + sizePerParams * offset;
     return this->execFunc(dstPtr);
   }
 
   void Copy(void* dstHead, int offset, void* src) {
-    TORCH_CHECK(this->copyFunc, "Failed to find copy function.");
+    TORCH_CHECK(this->copyFunc, "Failed to find copy function.", PTA_ERROR(ErrCode::NOT_FOUND));
     auto dstPtr = (uint8_t*)dstHead + sizePerParams * offset;
     return this->copyFunc(dstPtr, src);
   }
 
   void Release(void* head, int offset, ReleaseQueue& releaseQueue) {
-    TORCH_CHECK(this->releaseFunc, "Failed to find release function.");
+    TORCH_CHECK(this->releaseFunc, "Failed to find release function.", PTA_ERROR(ErrCode::NOT_FOUND));
     auto ptr = (uint8_t*)head +  sizePerParams * offset;
     return this->releaseFunc(ptr, releaseQueue);
   }
 
   void CopyRealseParam(void* dstHead, int offset, void* src) {
-    TORCH_CHECK(this->copyReleaseParamFunc, "Failed to find copy release params function.");
+    TORCH_CHECK(this->copyReleaseParamFunc, "Failed to find copy release params function.", PTA_ERROR(ErrCode::NOT_FOUND));
     auto dstPtr = (uint8_t*)dstHead + sizePerParams * offset;
     return this->copyReleaseParamFunc(dstPtr, src);
   }
 
   void ReleaseParam(void* head, int offset) {
-    TORCH_CHECK(this->releaseParamFunc, "Failed to find release params function.");
+    TORCH_CHECK(this->releaseParamFunc, "Failed to find release params function.", PTA_ERROR(ErrCode::NOT_FOUND));
     auto ptr = (uint8_t*)head +  sizePerParams * offset;
     return this->releaseParamFunc(ptr);
   }
 
   void* Init(int capacity) {
-    TORCH_CHECK(this->newFunc, "Failed to find new function.");
+    TORCH_CHECK(this->newFunc, "Failed to find new function.", PTA_ERROR(ErrCode::NOT_FOUND));
     void* ptr = this->newFunc(capacity, sizePerParams); // not check as CUDA
     return ptr;
   }
 
   void DeInit(void* ptr) {
     if (ptr != nullptr) {
-      TORCH_CHECK(this->deleteFunc, "Failed to find delete function.");
+      TORCH_CHECK(this->deleteFunc, "Failed to find delete function.", PTA_ERROR(ErrCode::NOT_FOUND));
       this->deleteFunc(ptr);
       ptr = nullptr;
     }
@@ -170,7 +171,7 @@ NPUStatus Repository::MakeSureQueueEmpty() {
     ASCEND_LOGE("Task queue is not initialized, shouldn't call MakeSureQueueEmpty(). !!");
     return FAILED;
   }
-    RECORD_FUNCTION("MakeSureQueueEmpty", std::vector<c10::IValue>({}));
+    ASCEND_LOGI("Begin to makesure queue empty.");
   // While waiting for ACL thread to launch tasks,
   // the current thread should not hold GIL.
   // When the operator compilation is triggered in the ACL thread,
@@ -213,7 +214,7 @@ NPUStatus Repository::MakeSureQueueEmpty() {
     throw std::runtime_error("The Inner error is reported as above.\n "\
                              "Since the operator is called asynchronously, the stacktrace may be inaccurate. "\
                              "If you want to get the accurate stacktrace, "\
-                             "pleace set the environment variable ASCEND_LAUNCH_BLOCKING=1.");
+                             "pleace set the environment variable ASCEND_LAUNCH_BLOCKING=1." + PTA_ERROR(ErrCode::INTERNAL));
   }
 
   // Get the GIL
@@ -284,13 +285,26 @@ void Repository::Enqueue(void* cur_paras) {
     throw std::runtime_error("The Inner error is reported as above.\n "\
                              "Since the operator is called asynchronously, the stacktrace may be inaccurate. "\
                              "If you want to get the accurate stacktrace, "\
-                             "pleace set the environment variable ASCEND_LAUNCH_BLOCKING=1.");
+                             "pleace set the environment variable ASCEND_LAUNCH_BLOCKING=1." + PTA_ERROR(ErrCode::INTERNAL));
   }
 
-  if (GetStatus() != RUN && GetStatus() != INIT) {
-    ASCEND_LOGE("Task queue thread is exit, cann't call Enqueue(). !!");
-    return;
-  }
+    if (GetStatus() != RUN && GetStatus() != INIT) {
+        auto queueParam = static_cast<c10_npu::queue::QueueParas *>(cur_paras);
+        auto type = queueParam->paramType;
+        if (type == c10_npu::queue::COMPILE_AND_EXECUTE) {
+            auto cur_paras = static_cast<at_npu::native::ExecuteParas *>(queueParam->paramVal);
+            auto op_name = cur_paras->opType;
+            ASCEND_LOGE("Task queue thread is exit, cann't call Enqueue() for executing and op name is=%s.", *op_name);
+        } else if (type == c10_npu::queue::ASYNC_MEMCPY) {
+            auto cur_paras = static_cast<c10_npu::queue::CopyParas *>(queueParam->paramVal);
+            ASCEND_LOGE("Task queue thread is exit, cann't call Enqueue() for copy, srclen=%zu, dstlen is %zu, kind=%d",
+                        cur_paras->srcLen, cur_paras->dstLen, cur_paras->kind);
+        } else {
+            auto cur_paras = static_cast<c10_npu::queue::EventParas *>(queueParam->paramVal);
+            ASCEND_LOGE("Task queue thread is exit, cann't call Enqueue() for event, event is=%p", cur_paras->event);
+        }
+        return;
+    }
   bool ret = false;
   ssize_t s;
   uint64_t u = 1;

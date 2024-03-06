@@ -31,26 +31,22 @@ import torch_npu
 try:
     import torch_npu.npu
 except ImportError as e:
+    from torch_npu.utils.error_code import ErrCode, pta_error
     if "libhccl.so" in str(e):
-        ei = sys.exc_info()
-        if ("ASCEND_OPP_PATH" in os.environ):
-            newErr = ImportError(str(ei[1]) + ". Please check that the compiler package is installed. " \
-                                 "Please run 'source set_env.sh' in the CANN installation path.")
-        else :
-            newErr = ImportError(str(ei[1]) + ". Please check that the cann package is installed. " \
-                                 "Please run 'source set_env.sh' in the CANN installation path.")
-        traceback.print_exception(ei[0], newErr, ei[2])
-        sys.exit()
-
-    if "libascendcl.so" in str(e):
-        ei = sys.exc_info()
-        newErr = ImportError(str(ei[1]) + ". Please check that the runtime package is installed. " \
-                             "Please run 'source set_env.sh' in the CANN installation path.")
-        traceback.print_exception(ei[0], newErr, ei[2])
-        sys.exit()
-
-    else:
-        traceback.print_exc()
+        if "ASCEND_OPP_PATH" in os.environ:
+            e.msg += ". Please check that the compiler package is installed. "\
+                       "Please run 'source set_env.sh' in the CANN installation path."\
+                        + pta_error(ErrCode.NOT_FOUND)
+        else:
+            e.msg += ". Please check that the cann package is installed. "\
+                       "Please run 'source set_env.sh' in the CANN installation path."\
+                        + pta_error(ErrCode.NOT_FOUND)
+    elif "libascendcl.so" in str(e):
+        e.msg += ". Please check that the runtime package is installed. "\
+                   "Please run 'source set_env.sh' in the CANN installation path."\
+                    + pta_error(ErrCode.NOT_FOUND)
+    raise
+    
 import torch_npu.npu.amp
 import torch_npu.npu.aclnn
 import torch_npu.distributed
@@ -68,9 +64,9 @@ from torch_npu.distributed.hccl_dtype_wraper import wrap_dtype_for_hccl
 from torch_npu.npu.amp.autocast_mode import apply_autocast_patch
 from torch_npu.distributed import fsdp_patches
 from torch_npu.utils.exposed_api import public_npu_functions
-
+from torch_npu.utils.error_code import ErrCode, pta_error
+from torch_npu.asd.asd import asd_patch
 from .version import __version__ as __version__
-
 
 torch_npu.npu_fusion_attention = fusion_attention.npu_fusion_attention
 torch_npu.npu_fusion_attention_grad = fusion_attention.npu_fusion_attention_grad
@@ -229,7 +225,7 @@ def _apply_patches(monkey_patches):
             continue
 
         if not hasattr(patch, '__all__'):
-            raise NotImplementedError("Patch module must have __all__ definition.")
+            raise NotImplementedError("Patch module must have __all__ definition." + pta_error(ErrCode.NOT_SUPPORT))
         dest_module = getattr(dest_module, last_module_level)
         for attr in patch.__all__:
             setattr(dest_module, attr, getattr(patch, attr))
@@ -253,7 +249,13 @@ def apply_class_patches():
 # Apply monkey-patches.
 _apply_patches(all_monkey_patches)
 apply_class_patches()
+asd_patch()
+
 torch_npu._C._initExtension()
+
+# Add __doc__ for ops
+from . import _op_plugin_docs
+del _op_plugin_docs
 
 
 # NPU exit, need to synchronize devices

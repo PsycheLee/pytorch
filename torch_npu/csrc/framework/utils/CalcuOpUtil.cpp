@@ -116,7 +116,7 @@ aclDataType CalcuOpUtil::ConvertToAclDataType(const at::ScalarType &data_type) {
   auto acl_dtype =
       kATenScalarTypeToAclDataTypeTable[static_cast<int64_t>(data_type)];
   TORCH_CHECK(acl_dtype != ACL_DT_UNDEFINED,
-              std::string(c10::toString(data_type)) + " has not been supported")
+              std::string(c10::toString(data_type)) + " has not been supported", OPS_ERROR(ErrCode::NOT_SUPPORT))
   return acl_dtype;
 }
 
@@ -125,7 +125,7 @@ aclDataType CalcuOpUtil::ConvertToAclDataType(
     const string &realDataType) {
   auto acl_dtype = kATenScalarTypeToAclDataTypeTable[static_cast<int64_t>(data_type)];
   TORCH_CHECK(acl_dtype != ACL_DT_UNDEFINED,
-              std::string(c10::toString(data_type)) + " has not been supported")
+              std::string(c10::toString(data_type)) + " has not been supported", OPS_ERROR(ErrCode::NOT_SUPPORT))
   if (!realDataType.empty()) {
     return STRING_SCALAR_TYPE_TO_ACL_TYPE_MAP[realDataType];
   }
@@ -262,8 +262,8 @@ aclError CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(
 int64_t CalcuOpUtil::GetTensorNpuFormat(const at::Tensor &tensor) {
   TORCH_CHECK(tensor.device().type() == at_npu::key::NativeDeviceType,
               "Expected all tensors to be on the same device. "
-              "Expected NPU tensor, please check whether the input tensor "
-              "device is correct.");
+              "Expected NPU tensor, please check whether the input tensor device is correct.",
+              OPS_ERROR(ErrCode::TYPE));
   if (NpuUtils::check_match(&tensor) || NpuUtils::check_5d_5d_match(tensor)) {
     const torch_npu::NPUStorageDesc &tensor_desc =
         torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_;

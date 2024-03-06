@@ -50,7 +50,7 @@ ReuseMode OptionsManager::GetMultiStreamMemoryReuse()
                 mode = AVOID_RECORD_STREAM;
                 break;
             default:
-                TORCH_CHECK(false, "MULTI_STREAM_MEMORY_REUSE only allow 0, 1, 2");
+                TORCH_CHECK(false, "MULTI_STREAM_MEMORY_REUSE only allow 0, 1, 2", PTA_ERROR(ErrCode::VALUE));
         }
         return mode;
     }();
@@ -144,6 +144,26 @@ uint32_t OptionsManager::CheckUseDesyncDebugEnable()
     char* desyncDebug_val = std::getenv("HCCL_DESYNC_DEBUG");
     int64_t desyncDebugFlag = (desyncDebug_val != nullptr) ? strtol(desyncDebug_val, nullptr, 10) : 0;
     return static_cast<uint32_t>(desyncDebugFlag);
+}
+
+uint32_t OptionsManager::GetRankId()
+{
+    char* rankId_val = std::getenv("RANK");
+    int64_t rankId = (rankId_val != nullptr) ? strtol(rankId_val, nullptr, 10) : -1;
+    return static_cast<uint32_t>(rankId);
+}
+
+bool OptionsManager::CheckNslbEnable()
+{
+    char* nslb_enable = std::getenv("NSLB_CP");
+    return (nslb_enable == nullptr) ? false : true;
+}
+
+uint32_t OptionsManager::GetNslbCntVal()
+{
+    char* nslb_num = std::getenv("NSLB_MAX_RECORD_NUM");
+    int64_t nslb_val = (nslb_num != nullptr) ? strtol(nslb_num, nullptr, 10) : 1000;
+    return static_cast<uint32_t>(nslb_val);
 }
 
 } // namespace option
