@@ -88,4 +88,4 @@ class CANNTimelineParser(BaseParser):
         while True:
             if os.path.exists(summary_path):
                 return Constant.SUCCESS, None
-            time.sleep(1)
+            time.sleep(0.1)
