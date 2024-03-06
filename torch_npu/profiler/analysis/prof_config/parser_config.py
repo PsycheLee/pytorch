@@ -31,6 +31,8 @@ from ..prof_view.prof_db_parse.fwk_api_db_parser import FwkApiDbParser
 from ..prof_view.prof_db_parse.memory_db_parser import MemoryDbParser
 from ..prof_view.prof_db_parse.db_parser import DbParser
 
+__all__ = []
+
 
 class ParserConfig:
     COMMON_CONFIG = {

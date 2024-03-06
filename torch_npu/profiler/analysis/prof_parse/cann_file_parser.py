@@ -5,12 +5,15 @@ import re
 from enum import Enum
 from json import JSONDecodeError
 
+from torch_npu.utils.error_code import ErrCode, prof_error
 from ....utils.path_manager import PathManager
 from ..prof_bean.event_bean import EventBean
 from ..prof_common_func.constant import Constant, print_warn_msg
 from ..prof_common_func.constant import convert_us2ns
 from ..prof_common_func.path_manager import ProfilerPathManager
 from ..prof_common_func.file_manager import FileManager
+
+__all__ = []
 
 
 class CANNDataEnum(Enum):
@@ -33,32 +36,19 @@ class CANNDataEnum(Enum):
 class CANNFileParser:
     START_FLOW = "s"
     END_FLOW = "f"
-    SUMMARY = "summary"
-    TIMELINE = "timeline"
+    # msprof output folder name
+    MINDSTUDIO_PROFILER_OUTPUT = "mindstudio_profiler_output"
     ANALYZE = "analyze"
     HOST_TO_DEVICE = "HostToDevice"
     CANN_DATA_MATCH = {
-        CANNDataEnum.OP_SUMMARY: [r"^op_summary_\d+_\d+\.csv", r"^op_summary_\d+_\d+_\d+\.csv",
-                                  r"^op_summary_\d+_\d+_\d+_\d+\.csv"],
-        CANNDataEnum.NPU_MEMORY: [r"^npu_mem_\d+_\d+\.csv", r"^npu_mem_\d+_\d+_\d+\.csv",
-                                  r"^npu_mem_\d+_\d+_\d+_\d+\.csv"],
-        CANNDataEnum.MSPROF_TIMELINE: [r"^msprof_\d+_\d+\.json", r"^msprof_\d+_\d+_\d+\.json",
-                                       r"^msprof_\d+_\d+_\d+_\d+\.json", r"^msprof_\d+_\d+_slice_\d+\.json",
-                                       r"^msprof_\d+_\d+_slice_\d+_\d+\.json",
-                                       r"^msprof_\d+_\d+_\d+_slice_\d+\.json",
-                                       r"^msprof_\d+_\d+_\d+_slice_\d+_\d+\.json"],
-        CANNDataEnum.STEP_TRACE: [r"^step_trace_\d+_\d+\.csv", r"^step_trace_\d+_\d+_\d+\.csv",
-                                  r"^step_trace_\d+_\d+_\d+_\d+\.csv"],
-        CANNDataEnum.GE_MEMORY_RECORD: [r"^ge_memory_record_\d+_\d+\.csv", r"^ge_memory_record_\d+_\d+_\d+\.csv",
-                                        r"^ge_memory_record_\d+_\d+_\d+_\d+\.csv", r"^memory_record_\d+_\d+\.csv",
-                                        r"^memory_record_\d+_\d+_\d+\.csv", r"^memory_record_\d+_\d+_\d+_\d+\.csv"],
-        CANNDataEnum.GE_OPERATOR_MEMORY: [r"^ge_operator_memory_\d+_\d+\.csv", r"^ge_operator_memory_\d+_\d+_\d+\.csv",
-                                          r"^ge_operator_memory_\d+_\d+_\d+_\d+\.csv", r"^operator_memory_\d+_\d+\.csv",
-                                          r"^operator_memory_\d+_\d+_\d+\.csv",
-                                          r"^operator_memory_\d+_\d+_\d+_\d+\.csv"],
-        CANNDataEnum.L2_CACHE: [r"^l2_cache_\d+_\d+\.csv", r"^l2_cache_\d+_\d+_\d+\.csv",
-                                r"^l2_cache_\d+_\d+_\d+_\d+\.csv"],
-        CANNDataEnum.AI_CPU: [r"^aicpu_\d+_\d+\.csv", r"^aicpu_\d+_\d+_\d+\.csv", r"^aicpu_\d+_\d+_\d+_\d+\.csv"],
+        CANNDataEnum.OP_SUMMARY: [r"^op_summary_\d+.*\.csv"],
+        CANNDataEnum.NPU_MEMORY: [r"^npu_mem_\d+.*\.csv"],
+        CANNDataEnum.MSPROF_TIMELINE: [r"^msprof_\d+.*\.json"],
+        CANNDataEnum.STEP_TRACE: [r"^step_trace_\d+.*\.csv"],
+        CANNDataEnum.GE_MEMORY_RECORD: [r"^ge_memory_record_\d+.*\.csv", r"^memory_record_\d+.*\.csv"],
+        CANNDataEnum.GE_OPERATOR_MEMORY: [r"^ge_operator_memory_\d+.*\.csv", r"^operator_memory_\d+.*\.csv"],
+        CANNDataEnum.L2_CACHE: [r"^l2_cache_\d+.*\.csv"],
+        CANNDataEnum.AI_CPU: [r"^aicpu_\d+.*\.csv"],
         CANNDataEnum.COMMUNICATION: [r"^communication\.json"],
         CANNDataEnum.MATRIX: [r"^communication_matrix\.json"],
         CANNDataEnum.OP_STATISTIC: [r"^op_statistic_\d+_\d+\.csv", r"^op_statistic_\d+_\d+_\d+\.csv",
@@ -80,7 +70,7 @@ class CANNFileParser:
         try:
             data = json.loads(data)
         except JSONDecodeError as e:
-            raise RuntimeError("Invalid CANN trace data.") from e
+            raise RuntimeError("Invalid CANN trace data." + prof_error(ErrCode.VALUE)) from e
         if not isinstance(data, list):
             return []
         if data and not isinstance(data[0], dict):
@@ -94,7 +84,7 @@ class CANNFileParser:
         try:
             data = json.loads(data)
         except JSONDecodeError as e:
-            raise RuntimeError("Invalid communication data.") from e
+            raise RuntimeError("Invalid communication data." + prof_error(ErrCode.VALUE)) from e
         if not isinstance(data, dict):
             return {}
         return data
@@ -178,8 +168,7 @@ class CANNFileParser:
         PathManager.remove_path_safety(timeline_path)
 
     def _file_dispatch(self):
-        all_file_list = ProfilerPathManager.get_device_all_file_list_by_type(self._cann_path, self.SUMMARY)
-        all_file_list += ProfilerPathManager.get_device_all_file_list_by_type(self._cann_path, self.TIMELINE)
+        all_file_list = ProfilerPathManager.get_output_all_file_list_by_type(self._cann_path, self.MINDSTUDIO_PROFILER_OUTPUT)
         all_file_list += ProfilerPathManager.get_analyze_all_file(self._cann_path, self.ANALYZE)
         all_file_list += ProfilerPathManager.get_database_all_file(self._cann_path)
         for file_path in all_file_list:

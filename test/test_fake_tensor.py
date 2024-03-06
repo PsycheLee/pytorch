@@ -1134,6 +1134,24 @@ class TestIncreFlashAttention(TestCase):
             self.assertTrue(q.shape == res.shape)
             self.assertTrue(res.dtype == torch.half)
 
+    def test_incre_flash_attention_kv_padding_size(self):
+        with FakeTensorMode():
+            q = torch.randn(1, 40, 1, 128, dtype=torch.float16).npu()
+            k = torch.randn(1, 40, 1, 128, dtype=torch.float16).npu()
+            v = torch.randn(1, 40, 1, 128, dtype=torch.float16).npu()
+            kv_padding_size = torch.randint(1, 2, (1,)).npu()
+
+            s_min = 1
+            s_max = 1
+            actual_seq_shape = [1]
+            actual_seq = np.random.uniform(1, 1, actual_seq_shape).astype(np.int64).tolist()
+            res = torch.ops.npu.npu_incre_flash_attention(q, k, v, actual_seq_lengths=actual_seq,
+                                                          kv_padding_size=kv_padding_size)
+
+            print("q.shape: ", q.shape)
+            print("res.shape: ", res.shape)
+            self.assertTrue(q.shape == res.shape)
+
 
 class TestNpuBmmV2(TestCase):
     def test_npu_bmmV2(self):
@@ -1303,6 +1321,96 @@ class TestScatterUpdateMeta(TestCase):
             self.assertIsNot(fake_result, in_self)
 
 
+class TestNpuQuantScatterMeta(TestCase):
+
+    def test_npu_quant_scatter_meta(self):
+        with FakeTensorMode() as mode:
+            data_var = np.random.uniform(0, 1, [1, 1, 32]).astype(np.int8)
+            in_var = torch.from_numpy(data_var).to(torch.int8).npu()
+            data_indices = np.random.uniform(0, 1, [1]).astype(np.int32)
+            in_indices = torch.from_numpy(data_indices).to(torch.int32).npu()
+            data_updates = np.random.uniform(1, 2, [1, 1, 32]).astype(np.float16)
+            in_updates = torch.from_numpy(data_updates).to(torch.bfloat16).npu()
+            data_quant_scales = np.random.uniform(0, 1, [1, 1, 32]).astype(np.float16)
+            in_quant_scales = torch.from_numpy(data_quant_scales).to(torch.bfloat16).npu()
+            fake_var = mode.from_tensor(in_var)
+            fake_indices = mode.from_tensor(in_indices)
+            fake_updates = mode.from_tensor(in_updates)
+            fake_quant_scales = mode.from_tensor(in_quant_scales)
+            self.assertIsNotNone(fake_var)
+            self.assertIsNotNone(fake_indices)
+            self.assertIsNotNone(fake_updates)
+            self.assertIsNotNone(fake_quant_scales)
+            fake_result = torch.ops.npu.npu_quant_scatter(fake_var, fake_indices, fake_updates, fake_quant_scales, None,
+                                                          -2, -1, "update")
+
+            self.assertEqual(fake_result.shape, in_var.shape)
+            self.assertEqual(fake_result.dtype, in_var.dtype)
+            self.assertEqual(fake_result.device, in_var.device)
+            self.assertTrue(isinstance(fake_result, FakeTensor))
+            self.assertIsNot(fake_result, fake_var)
+            self.assertIsNot(fake_result, in_var)
+
+    def test_npu_quant_scatter__meta(self):
+        with FakeTensorMode() as mode:
+            data_var = np.random.uniform(0, 1, [1, 1, 32]).astype(np.int8)
+            in_var = torch.from_numpy(data_var).to(torch.int8).npu()
+            data_indices = np.random.uniform(0, 1, [1]).astype(np.int32)
+            in_indices = torch.from_numpy(data_indices).to(torch.int32).npu()
+            data_updates = np.random.uniform(1, 2, [1, 1, 32]).astype(np.float16)
+            in_updates = torch.from_numpy(data_updates).to(torch.bfloat16).npu()
+            data_quant_scales = np.random.uniform(0, 1, [1, 1, 32]).astype(np.float16)
+            in_quant_scales = torch.from_numpy(data_quant_scales).to(torch.bfloat16).npu()
+            fake_var = mode.from_tensor(in_var)
+            fake_indices = mode.from_tensor(in_indices)
+            fake_updates = mode.from_tensor(in_updates)
+            fake_quant_scales = mode.from_tensor(in_quant_scales)
+            self.assertIsNotNone(fake_var)
+            self.assertIsNotNone(fake_indices)
+            self.assertIsNotNone(fake_updates)
+            self.assertIsNotNone(fake_quant_scales)
+            fake_result = torch.ops.npu.npu_quant_scatter_(fake_var, fake_indices, fake_updates, fake_quant_scales,
+                                                           None, -2, -1, "update")
+
+            self.assertEqual(fake_result.shape, in_var.shape)
+            self.assertEqual(fake_result.dtype, in_var.dtype)
+            self.assertEqual(fake_result.device, in_var.device)
+            self.assertTrue(isinstance(fake_result, FakeTensor))
+            self.assertIs(fake_result, fake_var)
+            self.assertIsNot(fake_result, in_var)
+
+
+class TestNpuApplyRotoryPosEmbMeta(TestCase):
+
+    def test_npu_apply_rotary_pos_emb_meta(self):
+        with FakeTensorMode() as mode:
+            query_var = np.random.uniform(0, 1, [4, 1024, 16, 128]).astype(np.float16)
+            data_query = torch.from_numpy(query_var).to(torch.float16).npu()
+            key_var = np.random.uniform(0, 1, [4, 1024, 16, 128]).astype(np.float16)
+            data_key = torch.from_numpy(key_var).to(torch.float16).npu()
+            cos_var = np.random.uniform(0, 1, [4, 1024, 1, 128]).astype(np.float16)
+            data_cos = torch.from_numpy(cos_var).to(torch.float16).npu()
+            sin_var = np.random.uniform(0, 1, [4, 1024, 1, 128]).astype(np.float16)
+            data_sin = torch.from_numpy(sin_var).to(torch.float16).npu()
+            fake_query = mode.from_tensor(data_query)
+            fake_key = mode.from_tensor(data_key)
+            fake_cos = mode.from_tensor(data_cos)
+            fake_sin = mode.from_tensor(data_sin)
+            self.assertIsNotNone(fake_query)
+            self.assertIsNotNone(fake_key)
+            self.assertIsNotNone(fake_cos)
+            self.assertIsNotNone(fake_sin)
+            fake_query_result, fake_key_result = torch.ops.npu.npu_apply_rotary_pos_emb(fake_query, fake_key, fake_cos, fake_sin, "BSH")
+            self.assertEqual(fake_query_result.shape, data_query.shape)
+            self.assertEqual(fake_query_result.dtype, data_query.dtype)
+            self.assertEqual(fake_query_result.device, data_query.device)
+            self.assertEqual(fake_key_result.shape, data_key.shape)
+            self.assertEqual(fake_key_result.dtype, data_key.dtype)
+            self.assertEqual(fake_key_result.device, data_key.device)
+            self.assertTrue(isinstance(fake_query_result, FakeTensor))
+            self.assertTrue(isinstance(fake_key_result, FakeTensor))
+
+
 class TestMmAllReduce(TestCase):
     def test_mm_all_reduce(self):
         with FakeTensorMode():
@@ -1404,7 +1512,7 @@ class TestFFN(TestCase):
             w1 = torch.randn(320, 2560, dtype=torch.float16).npu()
             w2 = torch.randn(2560, 320, dtype=torch.float16).npu()
             activation = "gelu"
-            res = torch_npu.npu_ffn(x, w1, w2, activation, inner_precise=1)
+            res = torch_npu.npu_ffn(x, w1, w2, activation, inner_precise=1, output_dtype=torch.float16)
             self.assertTrue(x.shape == res.shape)
 
 
@@ -1415,11 +1523,18 @@ class TestQuantMatmul(TestCase):
             x2 = torch.randint(-1, 1, (1, 1024, 100), dtype=torch.int8).npu()
             expect_ret = torch.randint(-1, 1, (1, 1, 100), dtype=torch.int8).npu()
             scale = torch.randn(1, dtype=torch.bfloat16).npu()
+            scale = torch.randn(1, dtype=torch.float32).npu()
             offset = torch.randn(1, dtype=torch.float32).npu()
             bias = torch.randint(-1, -1, (1, 1, 100), dtype=torch.int32).npu()
             res = torch_npu.npu_quant_matmul(x1, x2, scale, offset, bias)
             self.assertTrue(expect_ret.shape == res.shape)
             self.assertTrue(expect_ret.dtype == res.dtype)
+
+            expect_ret_bf16 = torch.randint(-1, 1, (1, 1, 100), dtype=torch.bfloat16).npu()
+            scale_bf16 = torch.randn(1, dtype=torch.bfloat16).npu()
+            res_bf16 = torch_npu.npu_quant_matmul(x1, x2, scale_bf16, None, bias, "bfloat16")
+            self.assertTrue(expect_ret_bf16.shape == res_bf16.shape)
+            self.assertTrue(expect_ret_bf16.dtype == res_bf16.dtype)
 
 
 class TestTranQuantParam(TestCase):

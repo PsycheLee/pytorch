@@ -14,6 +14,8 @@ from ..prof_common_func.id_manager import ApiIdManager
 from ..prof_config.fwk_file_parser_config import FwkFileParserConfig
 from .python_trace_parser import PythonTraceParser
 
+__all__ = []
+
 
 class FwkFileParser:
     def __init__(self, profiler_path: str):

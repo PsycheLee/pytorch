@@ -26,6 +26,8 @@ from ..prof_common_func.constant import Constant, print_error_msg, print_warn_ms
 from ..prof_common_func.constant import convert_ns2us_float, convert_ns2us_str
 from ..profiler_config import ProfilerConfig
 
+__all__ = []
+
 
 class MemoryPrepareParser(BaseParser):
 
