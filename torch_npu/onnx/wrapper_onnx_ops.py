@@ -658,6 +658,19 @@ class NPUPromptFlashAttentionOP(torch.autograd.Function):
                     input_layout, num_key_value_heads)
 
 
+class NPUTomeUnmergeOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_tome_unmerge(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, atten_out: Tensor, ori_indice_a: Tensor, ori_indice_b: Tensor, topk_indice: Tensor,
+                 arg_max: Tensor, top_r_rate: float = 0.5):
+        return g.op("npu::NPUTomeUnmerge", atten_out, ori_indice_a, ori_indice_b, topk_indice, arg_max,
+                    top_r_rate_f=top_r_rate)
+
+
 class NPUIncreFlashAttentionOP(torch.autograd.Function):
 
     @staticmethod
@@ -793,6 +806,12 @@ def wrapper_npu_roi_align(self, rois, spatial_scale, pooled_height, pooled_width
 
 def wrapper_npu_iou(bboxes, gtboxes, mode=0):
     return NPUIouOP.apply(bboxes, gtboxes, mode)
+
+
+def wrapper_npu_tome_unmerge(self, atten_out, ori_indice_a, ori_indice_b, topk_indice,
+                 arg_max, top_r_rate=0.5):
+    return NPUTomeUnmergeOP.apply(self, atten_out, ori_indice_a, ori_indice_b, topk_indice,
+                 arg_max, top_r_rate)
 
 
 def wrapper_npu_batch_nms(self, scores, score_threshold, iou_threshold,
@@ -1050,6 +1069,7 @@ def add_onnx_ops():
     torch_npu.npu_roi_align = wrapper_npu_roi_align
     torch_npu.npu_group_norm_silu = wrapper_npu_group_norm_silu
     torch_npu.npu_iou = wrapper_npu_iou
+    torch_npu.npu_tome_unmerge = wrapper_npu_tome_unmerge
     torch_npu.npu_batch_nms = wrapper_npu_batch_nms
     torch_npu.fast_gelu = wrapper_npu_fast_gelu
     torch_npu.npu_fast_gelu = wrapper_npu_fast_gelu
