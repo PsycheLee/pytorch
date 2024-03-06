@@ -20,5 +20,5 @@ class CommonBean:
     def __init__(self, data: dict):
         for col in FILTER_COL_LIST:
             if col in data:
-                data.pop('Device_id')
+                data.pop(col)
         self._data = data
