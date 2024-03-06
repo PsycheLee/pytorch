@@ -26,6 +26,7 @@ class DbManager:
     FETCH_SIZE = 10000
     MAX_ROW_COUNT = 100000000
 
+    @classmethod
     def create_connect_db(cls, db_path: str) -> tuple:
         """
         create and connect database
@@ -43,7 +44,8 @@ class DbManager:
             return conn, curs
         except sqlite3.Error as err:
             return EmptyClass("empty conn"), EmptyClass("empty curs")
-        
+
+    @classmethod
     def destroy_db_connect(cls, conn: sqlite3.Connection, cur: sqlite3.Cursor):
         """
         destroy connect to db
@@ -53,13 +55,14 @@ class DbManager:
         try:
             cur.close()
         except sqlite3.Error as err:
-            raise RuntimeError(f"Falied to close db connection cursor {err}")
+            raise RuntimeError(f"Falied to close db connection cursor") from err
         
         try:
             conn.close()
         except sqlite3.Error as err:
-            raise RuntimeError(f"Falied to close db connection {err}")
-        
+            raise RuntimeError(f"Falied to close db connection") from err
+
+    @classmethod
     def execute_sql(cls, conn: sqlite3.Connection, sql: str) -> bool:
         """
         execute sql
@@ -70,7 +73,8 @@ class DbManager:
             return True
         except sqlite3.Error:
             return False
-    
+
+    @classmethod
     def executemany_sql(cls, conn: sqlite3.Connection, sql: str, param: any) -> bool:
         """
         executemany sql
@@ -82,6 +86,7 @@ class DbManager:
         except sqlite3.Error:
             return False
 
+    @classmethod
     def judge_table_exit(cls, cur: sqlite3.Cursor, table_name: str) -> bool:
         """
         judge table if exit
@@ -91,8 +96,8 @@ class DbManager:
             cur.execute(sql, (table_name,))
             return cur.fetchone()[0]
         except sqlite3.Error as err:
-            raise RuntimeError(f"Falied to judge table in db file {err}")
-    
+            raise RuntimeError(f"Falied to judge table in db file") from err
+
     @classmethod
     def create_table_with_headers(cls, conn: sqlite3.Connection, cur: sqlite3.Cursor, table_name: str, headers: list) -> None:
         """
@@ -113,7 +118,7 @@ class DbManager:
         index = 0
         if not data:
             return
-        sql = "insert into {table_name} values({value_form})".format(table_name = table_name, value_form="?," * (len(data[0]) - 1) + "?")
+        sql = "insert into {table_name} values ({value_form})".format(table_name = table_name, value_form = "?, " * (len(data[0]) - 1) + "?")
         while index < len(data):
             if not cls.executemany_sql(conn, sql, data[index:index + cls.INSERT_SIZE]):
                 raise RuntimeError("Failed to insert data into profiler db file")

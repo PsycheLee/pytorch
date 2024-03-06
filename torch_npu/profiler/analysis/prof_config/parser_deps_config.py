@@ -63,5 +63,12 @@ class ParserDepsConfig:
         Constant.OPERATOR_VIEW_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS, Constant.DEPS: []},
         Constant.TRACE_VIEW_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS, Constant.DEPS: []},
         Constant.MEMORY_VIEW_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS, Constant.DEPS: []},
-        Constant.STACK_VIEW_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS, Constant.DEPS: []}
+        Constant.STACK_VIEW_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS, Constant.DEPS: []},
+        Constant.CANN_EXPORT_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS, Constant.DEPS: []},
+        Constant.DB_PARSER: {Constant.MODE: ConcurrentMode.PTHREAD,
+                                  Constant.DEPS: [Constant.CANN_EXPORT_PARSER]},
+        Constant.FWK_API_DB_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS,
+                                     Constant.DEPS: [Constant.DB_PARSER]},
+        Constant.MEMORY_DB_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS,
+                                    Constant.DEPS: [Constant.DB_PARSER, Constant.MEMORY_PREPARE]}
     }

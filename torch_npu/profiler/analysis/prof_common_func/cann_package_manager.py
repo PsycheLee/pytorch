@@ -4,7 +4,8 @@ import subprocess
 from .constant import print_error_msg
 
 
-class CannPackageManager():
+class CannPackageManager:
+    @classmethod
     def cann_package_support_export_db(cls) -> bool:
         err_msg = "Failed to check if current CANN package version support export db!"
         try:
@@ -20,4 +21,4 @@ class CannPackageManager():
                 raise RuntimeError(f"{err_msg} Failed to run command: msprof --help!")
             return "--type" in completed_process.stdout
         except Exception as err:
-            raise RuntimeError(f"{err_msg} {err}") 
+            raise RuntimeError(err_msg) from err

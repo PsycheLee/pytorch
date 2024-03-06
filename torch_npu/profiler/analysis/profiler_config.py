@@ -141,13 +141,13 @@ class ProfilerConfig:
         self.load_timediff_info(profiler_path, info_json)
         self.load_syscnt_info(profiler_path, info_json)
 
+    def load_rank_info(self, info_json: dict):
+        self._rank_id = info_json.get(Constant.RANK_ID, -1)
+
     def load_is_cluster(self, profiler_path: str):
         info_file_path = ProfilerPathManager.get_info_file_path(profiler_path)
         if info_file_path:
             self._is_cluster = re.match(r"^profiler_info_\d+\.json", os.path.basename(info_file_path))
-
-    def load_rank_info(self, info_json: dict):
-        self._rank_id = info_json.get(Constant.RANK_ID, -1)
 
     def load_timediff_info(self, profiler_path: str, info_json: dict):
         self._localtime_diff = CANNFileParser(profiler_path).get_localtime_diff()

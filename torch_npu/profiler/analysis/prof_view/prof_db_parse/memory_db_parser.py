@@ -13,7 +13,7 @@ from ..base_parser import BaseParser
 
 class MemoryRecordTableRow(Enum):
     COMPONENT = 0
-    TIME_STAMP =1
+    TIME_STAMP = 1
     TOTAL_ALLOCATED = 2
     TOTAL_RESERVED = 3
     TOTAL_ACTIVATE = 4

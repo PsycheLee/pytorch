@@ -140,7 +140,7 @@ class PathManager:
         except FileExistsError:
             return
         except Exception as err:
-            raise RuntimeError(msg + pta_error(ErrCode.SYSCALL)) from err
+            raise RuntimeError(msg) from err
 
     @classmethod
     def make_dir_safety(cls, path: str):
