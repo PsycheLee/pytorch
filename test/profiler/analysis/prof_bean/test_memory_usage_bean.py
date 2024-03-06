@@ -30,9 +30,10 @@ class TestMemoryUsageBean(TestCase):
             Constant.CONSTANT_BYTES: struct.pack(
                 "<5qbB2Q", ptr, time_ns, alloc_size, total_alloc,
                 total_reserve, device_type, device_index, thread_id, process_id),
-            "ptr": ptr, "time_ns": time_ns, "alloc_size": alloc_size / Constant.B_TO_KB, "total_alloc": total_alloc / Constant.B_TO_MB,
-            "total_reserve": total_reserve / Constant.B_TO_MB, "dev_type": device_type, "dev_id": device_index,
-            "thread_id": thread_id, "process_id": process_id
+            "ptr": ptr, "time_ns": time_ns, "alloc_size": alloc_size / Constant.B_TO_KB, "alloc_size_for_db": alloc_size,
+            "total_alloc": total_alloc / Constant.B_TO_MB, "total_alloc_for_db": total_alloc,
+            "total_reserve": total_reserve / Constant.B_TO_MB, "total_reserve_for_db": total_reserve,
+            "dev_type": device_type, "dev_id": device_index, "thread_id": thread_id, "process_id": process_id
         }
         sample["is_npu"] = True if device_type == cls.npu_id else False
 
@@ -43,8 +44,11 @@ class TestMemoryUsageBean(TestCase):
             memory_usage_bean = MemoryUseBean(sample)
             self.assertEqual(sample.get("ptr"), memory_usage_bean.ptr)
             self.assertEqual(sample.get("alloc_size"), memory_usage_bean.alloc_size)
+            self.assertEqual(sample.get("alloc_size_for_db"), memory_usage_bean.alloc_size_for_db)
             self.assertEqual(sample.get("total_alloc"), memory_usage_bean.total_allocated)
+            self.assertEqual(sample.get("total_alloc_for_db"), memory_usage_bean.total_allocated_for_db)
             self.assertEqual(sample.get("total_reserve"), memory_usage_bean.total_reserved)
+            self.assertEqual(sample.get("total_reserve_for_db"), memory_usage_bean.total_reserved_for_db)
             self.assertEqual(sample.get("dev_type"), memory_usage_bean.device_type)
             self.assertEqual(sample.get("dev_id"), memory_usage_bean.device_index)
             self.assertEqual(sample.get("thread_id"), memory_usage_bean.tid)

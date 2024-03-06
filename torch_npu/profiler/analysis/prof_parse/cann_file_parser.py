@@ -41,6 +41,8 @@ class CANNDataEnum(Enum):
     MATRIX = 9
     OP_STATISTIC = 10
     NPU_MODULE_MEM = 11
+    REPORT_DB = 12
+    ANALYSIS_DB = 13
 
 
 class CANNFileParser:
@@ -77,6 +79,8 @@ class CANNFileParser:
         CANNDataEnum.OP_STATISTIC: [r"^op_statistic_\d+_\d+\.csv", r"^op_statistic_\d+_\d+_\d+\.csv",
                                     r"^op_statistic_\d+_\d+_\d+_\d+\.csv"],
         CANNDataEnum.NPU_MODULE_MEM: [r"^npu_module_mem_\d_\d_\d+\.csv"],
+        CANNDataEnum.REPORT_DB: [r"^report_\d+\.db"],
+        CANNDataEnum.ANALYSIS_DB: [r"communication_analyzer.db"]
     }
 
     def __init__(self, profiler_path: str):
@@ -192,6 +196,7 @@ class CANNFileParser:
         all_file_list = ProfilerPathManager.get_device_all_file_list_by_type(self._cann_path, self.SUMMARY)
         all_file_list += ProfilerPathManager.get_device_all_file_list_by_type(self._cann_path, self.TIMELINE)
         all_file_list += ProfilerPathManager.get_analyze_all_file(self._cann_path, self.ANALYZE)
+        all_file_list += ProfilerPathManager.get_database_all_file(self._cann_path)
         for file_path in all_file_list:
             if not os.path.isfile(file_path):
                 continue

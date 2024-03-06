@@ -23,6 +23,7 @@ from ..prof_parse.fwk_file_parser import FwkFileParser
 from ..prof_bean.memory_use_bean import MemoryUseBean
 from ..prof_common_func.constant import Constant, print_error_msg
 from ..prof_common_func.constant import convert_ns2us_float, convert_ns2us_str
+from ..profiler_config import ProfilerConfig
 
 
 class MemoryPrepareParser(BaseParser):
@@ -60,11 +61,12 @@ class MemoryPrepareParser(BaseParser):
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
             self.generate_view()
         except Exception:
-            print_error_msg("Failed to generate operator_memory.csv or memory_record.csv.")
+            print_error_msg("Failed to generate pytorch memory data.")
             return Constant.FAIL, {}
         return Constant.SUCCESS, {"pta_record_list": self.pta_record_list, "memory_data": self.memory_data}
 
     def generate_view(self) -> None:
+        ProfilerConfig().load_info(self._profiler_path)
         self._init_torch_op()
         self._add_pta_memory_data()
 
@@ -80,20 +82,35 @@ class MemoryPrepareParser(BaseParser):
 
     def _combine_memory_record(self: any, allocate_record: MemoryUseBean,
                                release_record: MemoryUseBean, torch_ops: list) -> list:
-        if not allocate_record:
-            return ["", release_record.alloc_size, None, convert_ns2us_str(release_record.time_ns, "\t"), None, None, None,
-                    release_record.total_allocated, release_record.total_reserved, release_record.device_tag]
-        torch_name = self._find_matched_torch_op_name(allocate_record.time_ns, torch_ops)
-        if release_record:
-            return [torch_name, allocate_record.alloc_size, convert_ns2us_str(allocate_record.time_ns, "\t"),
-                    convert_ns2us_str(release_record.time_ns, "\t"),
-                    convert_ns2us_float(release_record.time_ns - allocate_record.time_ns),
-                    allocate_record.total_allocated, allocate_record.total_reserved, release_record.total_allocated,
-                    release_record.total_reserved, allocate_record.device_tag]
+        if ProfilerConfig().export_type == Constant.Text:
+            if not allocate_record:
+                return ["", release_record.alloc_size, None, convert_ns2us_str(release_record.time_ns, "\t"), None, None, None,
+                        release_record.total_allocated, release_record.total_reserved, release_record.device_tag]
+            torch_name = self._find_matched_torch_op_name(allocate_record.time_ns, torch_ops)
+            if release_record:
+                return [torch_name, allocate_record.alloc_size, convert_ns2us_str(allocate_record.time_ns, "\t"),
+                        convert_ns2us_str(release_record.time_ns, "\t"),
+                        convert_ns2us_float(release_record.time_ns - allocate_record.time_ns),
+                        allocate_record.total_allocated, allocate_record.total_reserved, release_record.total_allocated,
+                        release_record.total_reserved, allocate_record.device_tag]
+            else:
+                return [torch_name, allocate_record.alloc_size, convert_ns2us_str(allocate_record.time_ns, "\t"), None, None,
+                        allocate_record.total_allocated, allocate_record.total_reserved, None, None,
+                        allocate_record.device_tag]
         else:
-            return [torch_name, allocate_record.alloc_size, convert_ns2us_str(allocate_record.time_ns, "\t"), None, None,
-                    allocate_record.total_allocated, allocate_record.total_reserved, None, None,
-                    allocate_record.device_tag]
+            if not allocate_record:
+                return ["", release_record.alloc_size_for_db, None, release_record.time_ns, None, None, None,
+                        release_record.total_allocated_for_db, release_record.total_reserved_for_db, release_record.device_index]
+            torch_name = self._find_matched_torch_op_name(allocate_record.time_ns, torch_ops)
+            if release_record:
+                return [torch_name, allocate_record.alloc_size_for_db, allocate_record.time_ns,
+                        release_record.time_ns, release_record.time_ns - allocate_record.time_ns,
+                        allocate_record.total_allocated_for_db, allocate_record.total_reserved_for_db, release_record.total_allocated_for_db,
+                        release_record.total_reserved_for_db, allocate_record.device_index]
+            else:
+                return [torch_name, allocate_record.alloc_size_for_db, allocate_record.time_ns, None, None,
+                        allocate_record.total_allocated_for_db, allocate_record.total_reserved_for_db, None, None,
+                        allocate_record.device_index]
 
     def _add_pta_memory_data(self):
         pta_memory_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.MEMORY)
