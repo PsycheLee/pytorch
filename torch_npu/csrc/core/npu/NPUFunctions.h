@@ -17,23 +17,9 @@
 
 namespace c10_npu {
 
-C10_NPU_API inline c10::DeviceIndex device_count() noexcept {
-  unsigned int count = 1;
-  // NB: In the past, we were inconsistent about whether or not this reported
-  // an error if there were driver problems are not.  Based on experience
-  // interacting with users, it seems that people basically ~never want this
-  // function to fail; it should just return zero if things are not working.
-  // Oblige them.
-  aclError error = aclrtGetDeviceCount(&count);
-  if (error != ACL_ERROR_NONE) {
-    // Clear out the error state, so we don't spuriously trigger someone else.
-    // (This shouldn't really matter, since we won't be running very much CUDA
-    // code in this regime.)
-    NPU_LOGE("get device count of NPU failed");
-    return 0;
-  }
-  return static_cast<c10::DeviceIndex>(count);
-}
+C10_NPU_API c10::DeviceIndex device_count() noexcept;
+
+C10_NPU_API c10::DeviceIndex device_count_ensure_non_zero();
 
 /**
  * @ingroup torch_npu
@@ -74,8 +60,11 @@ C10_NPU_API inline c10::DeviceIndex current_device() {
   return static_cast<c10::DeviceIndex>(cur_device);
 }
 
-C10_NPU_API inline void set_device(c10::DeviceIndex device) {
-}
+C10_NPU_API void set_device(c10::DeviceIndex device);
+
+C10_NPU_API void device_synchronize();
+
+C10_NPU_API int ExchangeDevice(int device);
 
 enum class SyncDebugMode { L_DISABLED = 0, L_WARN, L_ERROR };
 
@@ -104,7 +93,7 @@ C10_NPU_API inline WarningState& warning_state() {
 // operations, to raise proper error or warning
 C10_NPU_API inline void warn_or_error_on_sync() {
   if (warning_state().get_sync_debug_mode() == SyncDebugMode::L_ERROR) {
-    TORCH_CHECK(false, "called a synchronizing NPU operation");
+    TORCH_CHECK(false, "called a synchronizing NPU operation", PTA_ERROR(ErrCode::ACL));
   } else if (warning_state().get_sync_debug_mode() == SyncDebugMode::L_WARN) {
     TORCH_NPU_WARN("called a synchronizing NPU operation");
   }

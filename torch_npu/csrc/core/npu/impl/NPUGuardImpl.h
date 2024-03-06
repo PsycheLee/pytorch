@@ -37,13 +37,13 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
 
   NPUGuardImpl() {}
   explicit NPUGuardImpl(c10::DeviceType t) {
-    TORCH_INTERNAL_ASSERT(t == at_npu::key::NativeDeviceType);
+    TORCH_INTERNAL_ASSERT(t == at_npu::key::NativeDeviceType, PTA_ERROR(ErrCode::PARAM));
   }
   c10::DeviceType type() const override {
     return at_npu::key::NativeDeviceType;
   }
   c10::Device exchangeDevice(c10::Device d) const override {
-    TORCH_INTERNAL_ASSERT(d.type() == at_npu::key::NativeDeviceType);
+    TORCH_INTERNAL_ASSERT(d.type() == at_npu::key::NativeDeviceType, PTA_ERROR(ErrCode::PARAM));
     c10::Device old_device = getDevice();
     if (old_device.index() != d.index()) {
       NPU_CHECK_ERROR(c10_npu::SetDevice(d.index()));
@@ -56,7 +56,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
     return c10::Device(at_npu::key::NativeDeviceType, device);
   }
   void setDevice(c10::Device d) const override {
-    TORCH_INTERNAL_ASSERT(d.type() == at_npu::key::NativeDeviceType);
+    TORCH_INTERNAL_ASSERT(d.type() == at_npu::key::NativeDeviceType, PTA_ERROR(ErrCode::PARAM));
     c10_npu::NpuSysCtrl::GetInstance().BackwardsInit();
   }
   void uncheckedSetDevice(c10::Device d) const noexcept override {
@@ -83,7 +83,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
   void createEvent(aclrtEvent* acl_event, const c10::EventFlag flag) const {
       auto flag_ = c10_npu::acl::IsExistCreateEventExWithFlag() ? ACL_EVENT_SYNC : ACL_EVENT_DEFAULT;
       NPU_CHECK_ERROR(c10_npu::acl::AclrtCreateEventWithFlag(acl_event, flag_));
-      ASCEND_LOGI("Event: aclrtCreateEvent is successfully executed.");
+      ASCEND_LOGI("Event: aclrtCreateEventWithFlag is successfully executed, event=%p", *acl_event);
   }
 
   void destroyEvent(void* event, const c10::DeviceIndex device_index)
@@ -92,7 +92,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
       return;
     auto acl_event = static_cast<aclrtEvent>(event);
     NPU_CHECK_WARN(c10_npu::NPUEventManager::GetInstance().LazyDestroy(acl_event));
-    ASCEND_LOGI("Event: aclrtDestroyEvent is successfully executed, acl_event=%p.", acl_event);
+    ASCEND_LOGI("Event: aclrtDestroyEvent is successfully executed, event=%p", acl_event);
   }
 
   void record(
@@ -106,7 +106,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
         device_index,
         " does not match recording stream's device index ",
         stream.device_index(),
-        ".");
+        ".", PTA_ERROR(ErrCode::PARAM));
 
     aclrtEvent npu_event = static_cast<aclrtEvent>(*event);
     NPUStream npu_stream{stream};
@@ -119,10 +119,10 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
     if (!npu_event) {
         auto flag_ = c10_npu::acl::IsExistCreateEventExWithFlag() ? ACL_EVENT_SYNC : ACL_EVENT_DEFAULT;
         NPU_CHECK_ERROR(c10_npu::acl::AclrtCreateEventWithFlag(&npu_event, flag_));
-        ASCEND_LOGI("Event: aclrtCreateEvent is successfully executed");
+        ASCEND_LOGI("Event: aclrtCreateEventWithFlag is successfully executed, event=%p", npu_event);
     }
     NPU_CHECK_ERROR(aclrtRecordEvent(npu_event, npu_stream));
-    ASCEND_LOGI("Event: aclrtRecordEvent is successfully executed, npu_event=%p.", npu_event);
+    ASCEND_LOGI("Event: aclrtRecordEvent is successfully executed, stream=%p, event=%p", npu_stream.stream(false), npu_event);
     // Makes the void* point to the (possibly just allocated) NPU event
     *event = npu_event;
 
@@ -138,7 +138,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
     const auto orig_device = getDevice();
     c10_npu::SetDevice(stream.device_index());
     NPU_CHECK_ERROR(aclrtStreamWaitEvent(npu_stream, npu_event));
-    ASCEND_LOGI("Event: aclrtStreamWaitEvent is successfully executed, npu_event=%p.", npu_event);
+    ASCEND_LOGI("Event: aclrtStreamWaitEvent is successfully executed, stream=%p, event=%p", npu_stream.stream(false), npu_event);
     c10_npu::SetDevice(orig_device.index());
   }
 

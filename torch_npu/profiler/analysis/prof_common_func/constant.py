@@ -17,10 +17,13 @@ import os
 from datetime import datetime
 from typing import Union
 
+from torch_npu.utils.error_code import ErrCode, prof_error
+
 
 class Constant(object):
     INVALID_VALUE = -1
     NULL_VALUE = 0
+    DEFAULT_PROCESS_NUMBER = os.cpu_count() // 2
 
     # dir name
     FRAMEWORK_DIR = "FRAMEWORK"
@@ -52,6 +55,8 @@ class Constant(object):
     MODULE_HIERARCHY = "Module Hierarchy"
     FLOPS = "flops"
     NAME = "name"
+    MODULE_UID = "module_uid"
+    MODULE_NAME = "module_name"
 
     # trace constant
     PROCESS_NAME = "process_name"
@@ -78,6 +83,14 @@ class Constant(object):
     B_TO_KB = 1024.0
     KB_TO_MB = 1024.0
     B_TO_MB = 1024.0 ** 2
+    CANN_OP_MEM_LEN = 10
+    PTA_OP_MEM_LEN = 14
+    CANN_MEM_RECORD_LEN = 4
+    PTA_MEM_RECORD_LEN = 5
+    PTA_RECORD_TYPE_NUM = 3
+    MEMORY_MALLOC = 0
+    MEMORY_FREE = 1
+    MEMORY_BLOCK_FREE = 2
 
     # profiler config
     CONFIG = "config"
@@ -173,7 +186,7 @@ def convert_ns2us_float(ns) -> float:
     if abs(ns) == float("inf"):
         return ns
     if not isinstance(ns, int):
-        raise RuntimeError("Input must be integer.")
+        raise RuntimeError("Input must be integer." + prof_error(ErrCode.TYPE))
     us = float(ns / Constant.NS_TO_US)
     return us
 
@@ -183,7 +196,7 @@ def convert_ns2us_str(ns, tail="") -> str:
     if abs(ns) == float("inf"):
         return str(ns)
     if not isinstance(ns, int):
-        raise RuntimeError("Input must be integer.")
+        raise RuntimeError("Input must be integer." + prof_error(ErrCode.TYPE))
     ns = str(ns)
     if len(ns) <= 3:
         result = "0." + (3 - len(ns)) * "0" + ns
@@ -203,5 +216,5 @@ def convert_us2ns(us: Union[str, float, int], tail="\t") -> int:
     elif len(int_dcm) == 1:
         result = int(int_dcm[0] + 3 * "0")
     else:
-        raise RuntimeError("Invalid input us!")
+        raise RuntimeError("Invalid input us!" + prof_error(ErrCode.PARAM))
     return result
