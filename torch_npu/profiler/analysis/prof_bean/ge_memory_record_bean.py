@@ -1,16 +1,20 @@
+from .common_bean import CommonBean
 from ..prof_common_func.constant import Constant
 from ..prof_common_func.constant import convert_ns2us_str
 from ..prof_common_func.constant import convert_us2ns
 
+__all__ = []
 
-class GeMemoryRecordBean:
+ 
+class GeMemoryRecordBean(CommonBean):
 
-    def __init__(self, data: list):
-        self._data = data
+    def __init__(self, data: dict):
+        super().__init__(data)
 
     @property
     def row(self) -> list:
-        return [Constant.GE, convert_ns2us_str(self.time_ns, "\t"), self.total_allocated, self.total_reserved, self.device_tag]
+        return [Constant.GE, convert_ns2us_str(self.time_ns, "\t"), self.total_allocated,
+                self.total_reserved, None, None, self.device_tag]
 
     @property
     def component(self) -> str:
@@ -29,6 +33,14 @@ class GeMemoryRecordBean:
     @property
     def total_reserved(self) -> float:
         return float(self._data.get("Total Reserved(KB)", 0)) / Constant.KB_TO_MB
+
+    @property
+    def total_active(self) -> float:
+        return 0
+
+    @property
+    def stream_ptr(self) -> int:
+        return None
 
     @property
     def device_tag(self) -> float:

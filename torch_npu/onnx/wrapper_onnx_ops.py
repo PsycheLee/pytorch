@@ -5,6 +5,7 @@ from torch import Tensor
 import torch.onnx.symbolic_helper as sym_help
 
 import torch_npu
+from torch_npu.utils.error_code import ErrCode, pta_error
 
 
 class NPUOneHotOP(torch.autograd.Function):
@@ -333,7 +334,7 @@ class NPUSignBitsUnpackOP(torch.autograd.Function):
         elif dtype == torch.float16:
             dtype = 1
         else:
-            raise ValueError("The argument 'dtype' must be torch.float32 or torch.float16")
+            raise TypeError("The argument 'dtype' must be torch.float32 or torch.float16" + pta_error(ErrCode.TYPE))
         return g.op("npu::NPUSignBitsUnpack", inputs, size_i=size, dtype_i=dtype)
 
 
@@ -543,6 +544,30 @@ class NPUScatterOP(torch.autograd.Function):
         return g.op("npu::NPUScatter", self, indices, updates, dim_i=dim)
 
 
+class NPUQuantUpdateScatterOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_quant_update_scatter(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, self: Tensor, indices: Tensor, updates: Tensor, quant_scales: Tensor,
+                 quant_zero_points: Optional[Tensor], reduce: str = 'update', axis: int = 0, quant_axis: int = 1):
+        return g.op("npu::NPUQuantUpdateScatter", self, indices, updates, quant_scales, quant_zero_points, reduce, axis,
+                    quant_axis)
+
+
+class NPUScatterNdUpdateOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_scatter_nd_update(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, self: Tensor, indices: Tensor, updates: Tensor):
+        return g.op("npu::NPUScatterNdUpdate", self, indices, updates)
+
+
 class NPULstmOP(torch.autograd.Function):
 
     @staticmethod
@@ -554,7 +579,7 @@ class NPULstmOP(torch.autograd.Function):
                  c: Tensor, has_biases: bool, num_layers: int, dropout: float, train: bool,
                  bidirectional: bool, batch_first: bool, flagSeq: bool, direction: bool):
         if train:
-            raise ValueError("Value of param 'train' must be False.")
+            raise ValueError("Value of param 'train' must be False." + pta_error(ErrCode.VALUE))
         return g.op("npu::NPULstm", inputs, weight, bias, seqMask, h, c, has_biases_i=has_biases,
                     num_layers_i=num_layers, dropout_f=dropout, train_i=train, bidirectional_i=bidirectional,
                     batch_first_i=batch_first, flagSeq_i=flagSeq, direction_i=direction, outputs=8)
@@ -666,11 +691,12 @@ class NPUIncreFlashAttentionOP(torch.autograd.Function):
     @staticmethod
     def symbolic(g, query: torch.Tensor, key: torch.Tensor, value: torch.Tensor,
                  padding_mask: Optional[Tensor], atten_mask: Optional[Tensor],
+                 pse_shift: Optional[Tensor],
                  actual_seq_lengths: Optional[Tensor],
                  num_heads: int = 1, scale_value: float = 1.0,
                  input_layout: str = "BSH", num_key_value_heads: int = 0):
         return g.op("npu::NPUIncreFlashAttention", self, query, key, value,
-                    padding_mask, atten_mask, actual_seq_lengths,
+                    pse_shift, atten_mask, actual_seq_lengths,
                     num_heads, scale_value, input_layout, num_key_value_heads)
 
 
@@ -694,10 +720,13 @@ class NPUMmAllReduceBaseOP(torch.autograd.Function):
         return torch.ops.npu.npu_mm_all_reduce_base(*args, **kwargs)
 
     @staticmethod
-    def symbolic(g, self: torch.Tensor, x2: torch.Tensor, hcom: str,
-                 reduce_op: str = 'sum', bias: Optional[Tensor] = None, comm_turn: int = 0):
-        return g.op("npu::NPUMmAllReduceBase", self, x2, hcom,
-                    reduce_op, bias, comm_turn)
+    def symbolic(g, x1: torch.Tensor, x2: torch.Tensor, hcom: str,
+                 reduce_op: str = 'sum', bias: Optional[Tensor] = None, antiquant_scale: Optional[Tensor] = None,
+                 antiquant_offset: Optional[Tensor] = None, x3: Optional[Tensor] = None,
+                 dequant_scale: Optional[Tensor] = None, antiquant_group_size: int = 0, comm_turn: int = 0):
+        return g.op("npu::NPUMmAllReduceBase", x1, x2, hcom, reduce_op, bias, antiquant_scale, antiquant_offset, x3,
+                    dequant_scale, antiquant_group_size, comm_turn)
+
 
 
 class NPUWeightQuantBatchMatmulOP(torch.autograd.Function):
@@ -733,6 +762,36 @@ class NPUWeightQuantBatchMatmulOP(torch.autograd.Function):
                     quant_offset, 
                     bias,
                     antiquant_group_size_i=antiquant_group_size)
+    
+
+class NPUAntiQuantOP(torch.autograd.Function):
+    
+    @staticmethod
+    def forward(ctx, x, scale, offset, dst_dtype, src_dtype):
+        return torch.ops.npu.npu_anti_quant(x, scale, offset=offset, dst_dtype=dst_dtype, src_dtype=src_dtype)
+
+    @staticmethod
+    def symbolic(g,
+                 x: torch.Tensor,
+                 scale: torch.Tensor,
+                 offset: Optional[Tensor],
+                 dst_dtype: Optional[int],
+                 src_dtype: Optional[int]
+                 ):
+        if dst_dtype is None or dst_dtype == torch.float16:
+            dst_dtype = 1
+        elif dst_dtype == torch.bfloat16:
+            dst_dtype = 27
+        else:
+            raise TypeError("The argument 'dst_dtype' must be torch.float16 or torch.bfloat16." +
+                            pta_error(ErrCode.TYPE))
+        
+        if src_dtype is None or src_dtype == torch.int8:
+            src_dtype = 2
+        else:
+            raise TypeError("The argument 'src_dtype' must be torch.int8." + pta_error(ErrCode.TYPE))
+        
+        return g.op("npu::NPUAntiQuant", x, scale, offset, dst_dtype_i=dst_dtype, src_dtype_i=src_dtype)
 
 
 def wrapper_npu_masked_softmax_with_rel_pos_bias(x, atten_mask, relative_pos_bias, scale_value=1.0, inner_precision_mode=0):
@@ -947,6 +1006,15 @@ def wrapper_npu_scatter(self, indices, updates, dim):
     return NPUScatterOP.apply(self, indices, updates, dim)
 
 
+def wrapper_npu_quant_update_scatter(self, indices, updates, quant_scales, quant_zero_points, reduce, axis, quant_axis):
+    return NPUQuantUpdateScatterOP.apply(self, indices, updates, quant_scales, quant_zero_points, reduce, axis,
+                                         quant_axis)
+
+
+def wrapper_npu_scatter_nd_update(self, indices, updates):
+    return NPUScatterNdUpdateOP.apply(self, indices, updates)
+
+
 def wrapper_npu_stride_add(self, other, offset1, offset2, c1_len):
     return NPUStrideAddOP.apply(self, other, offset1, offset2, c1_len)
 
@@ -979,20 +1047,27 @@ def wrapper_npu_prompt_flash_attention(self, query, key, value, padding_mask, at
                                            num_heads, scale_value, pre_tokens, next_tokens, input_layout, num_key_value_heads)
 
 
-def wrapper_npu_incre_flash_attention(self, query, key, value, padding_mask, atten_mask, actual_seq_lengths,
+def wrapper_npu_incre_flash_attention(self, query, key, value, padding_mask, atten_mask, pse_shift, actual_seq_lengths,
                                       num_heads, scale_value, input_layout, num_key_value_heads):
-    return NPUIncreFlashAttentionOP.apply(self, query, key, value, padding_mask, atten_mask, actual_seq_lengths,
+    return NPUIncreFlashAttentionOP.apply(self, query, key, value, padding_mask, atten_mask, pse_shift, actual_seq_lengths,
                                           num_heads, scale_value, input_layout, num_key_value_heads)
 
 
-def wrapper_npu_mm_all_reduce_base(self, x2, hcom, reduce_op, bias, comm_turn):
-    return NPUMmAllReduceBaseOP.apply(self, x2, hcom, reduce_op, bias, comm_turn)
+def wrapper_npu_mm_all_reduce_base(x1, x2, hcom, reduce_op, bias, antiquant_scale, antiquant_offset, x3,
+                                   dequant_scale, antiquant_group_size, comm_turn):
+    return NPUMmAllReduceBaseOP.apply(x1, x2, hcom, reduce_op, bias, antiquant_scale, antiquant_offset, x3,
+                                      dequant_scale, antiquant_group_size, comm_turn)
+
 
 
 def wrapper_npu_weight_quant_batchmatmul(x, weight, antiquant_scale, antiquant_offset, 
                                            quant_scale, quant_offset, bias, antiquant_group_size):
     return NPUWeightQuantBatchMatmulOP.apply(x, weight, antiquant_scale, antiquant_offset, 
                                                quant_scale, quant_offset, bias, antiquant_group_size)
+
+
+def wrapper_npu_anti_quant(x, scale, offset=None, dst_dtype=None, src_dtype=None):
+    return NPUAntiQuantOP.apply(x, scale, offset, dst_dtype, src_dtype)
 
 
 def add_onnx_ops():
@@ -1035,6 +1110,8 @@ def add_onnx_ops():
     torch_npu.npu_stride_add = wrapper_npu_stride_add
     torch_npu.npu_deep_norm = wrapper_npu_deep_norm
     torch_npu.npu_scatter = wrapper_npu_scatter
+    torch_npu.npu_quant_update_scatter = wrapper_npu_quant_update_scatter
+    torch_npu.npu_scatter_nd_update = wrapper_npu_scatter_nd_update
     torch_npu.npu_lstm = wrapper_npu_lstm
     torch_npu.npu_rms_norm = wrapper_npu_rms_norm
     torch_npu.npu_add_rms_norm = wrapper_npu_add_rms_norm
@@ -1049,3 +1126,4 @@ def add_onnx_ops():
     torch_npu.npu_masked_softmax_with_rel_pos_bias = wrapper_npu_masked_softmax_with_rel_pos_bias
     torch_npu.npu_mm_all_reduce_base = wrapper_npu_mm_all_reduce_base
     torch_npu.npu_weight_quant_batchmatmul = wrapper_npu_weight_quant_batchmatmul
+    torch_npu.npu_anti_quant = wrapper_npu_anti_quant

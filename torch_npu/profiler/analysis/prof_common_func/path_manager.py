@@ -1,8 +1,11 @@
 import os
 import re
 
+from torch_npu.utils.error_code import ErrCode, prof_error
 from ....utils.path_manager import PathManager
 from ..prof_common_func.constant import Constant
+
+__all__ = []
 
 
 class ProfilerPathManager:
@@ -100,9 +103,9 @@ class ProfilerPathManager:
         return profiler_path_list
 
     @classmethod
-    def get_device_all_file_list_by_type(cls, profiler_path: str, summary_or_timeline: str) -> list:
+    def get_output_all_file_list_by_type(cls, profiler_path: str, mindstudio_profiler_output: str) -> list:
         file_list = []
-        _path = os.path.join(cls.get_device_path(profiler_path), summary_or_timeline)
+        _path = os.path.join(profiler_path, mindstudio_profiler_output)
         if not os.path.isdir(_path):
             return file_list
         sub_files = os.listdir(os.path.realpath(_path))
@@ -128,7 +131,7 @@ class ProfilerPathManager:
     @classmethod
     def get_realpath(cls, path: str) -> str:
         if os.path.islink(path):
-            msg = f"Invalid input path is a soft chain: {path}"
+            msg = f"Invalid input path is a soft chain: {path}" + prof_error(ErrCode.UNAVAIL)
             raise RuntimeError(msg)
         return os.path.realpath(path)
     

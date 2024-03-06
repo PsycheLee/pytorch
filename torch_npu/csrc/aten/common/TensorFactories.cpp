@@ -41,18 +41,18 @@ void window_function_checks(
       options.layout() != at::kSparse,
       function_name,
       " is not implemented for sparse types, got: ",
-      options);
+      options, OPS_ERROR(ErrCode::NOT_SUPPORT));
   TORCH_CHECK(
       at::isFloatingType(c10::typeMetaToScalarType(options.dtype())) ||
           at::isComplexType(c10::typeMetaToScalarType(options.dtype())),
       function_name,
       " expects floating point dtypes, got: ",
-      options);
+      options, OPS_ERROR(ErrCode::TYPE));
   TORCH_CHECK(
       window_length >= 0,
       function_name,
       " requires non-negative window_length, got window_length=",
-      window_length);
+      window_length, OPS_ERROR(ErrCode::VALUE));
 }
 
 size_t computeStorageNbytes(
@@ -76,11 +76,15 @@ size_t computeStorageNbytes(
 
 at::Tensor NPUNativeFunctions::scalar_tensor(const c10::Scalar& s, c10::optional<at::ScalarType> dtype, c10::optional<at::Layout> layout,
                                              c10::optional<at::Device> device, c10::optional<bool> pin_memory) {
-  at::tracer::impl::NoTracerDispatchMode tracer_guard;
-  at::AutoNonVariableTypeMode non_var_type_mode(true);
-  auto result = at::native::empty_cpu({}, dtype, layout, c10::make_optional(c10::Device(at::kCPU)), pin_memory);
-  at::native::fill_(result, s);
-  return result.to(at::device(c10::DeviceType::PrivateUse1));
+    at::tracer::impl::NoTracerDispatchMode tracer_guard;
+    at::AutoNonVariableTypeMode non_var_type_mode(true);
+    auto result = at::native::empty_cpu({}, dtype, layout, c10::make_optional(c10::Device(at::kCPU)), pin_memory);
+    at::native::fill_(result, s);
+    if (device.has_value()) {
+        AT_ASSERT(device.value().type() == c10::DeviceType::PrivateUse1);
+        return result.to(device.value());
+    }
+    return result.to(at::device(c10::DeviceType::PrivateUse1));
 }
 
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ empty ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -91,9 +95,10 @@ at::Tensor NPUNativeFunctions::empty(c10::IntArrayRef size,
                                      c10::optional<bool> pin_memory_opt,
                                      c10::optional<c10::MemoryFormat> memory_format_opt) {
   auto device_ = c10::device_or_default(device_opt);
-  AT_ASSERT(device_.type() == c10::DeviceType::PrivateUse1);
+  AT_ASSERT(device_.type() == c10::DeviceType::PrivateUse1, OPS_ERROR(ErrCode::PARAM));
   torch_npu::utils::maybe_initialize_npu(device_);
-  TORCH_CHECK(!c10::pinned_memory_or_default(pin_memory_opt), "Only dense CPU tensors can be pinned");
+  TORCH_CHECK(!c10::pinned_memory_or_default(pin_memory_opt), "Only dense CPU tensors can be pinned",
+              OPS_ERROR(ErrCode::NOT_SUPPORT));
   check_size_nonnegative(size);
   c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
   int64_t nelements = c10::multiply_integers(size);
@@ -118,7 +123,8 @@ at::Tensor NPUNativeFunctions::empty(c10::IntArrayRef size,
       memory_format_opt.value_or(c10::MemoryFormat::Contiguous);
   TORCH_CHECK(
       memory_format == c10::MemoryFormat::Contiguous,
-      "Only c10::MemoryFormat::Contiguous is supported for creating a npu tensor");
+      "Only c10::MemoryFormat::Contiguous is supported for creating a npu tensor",
+      OPS_ERROR(ErrCode::NOT_SUPPORT));
   tensor.unsafeGetTensorImpl()->empty_tensor_restride(memory_format);
   StorageDescHelper::SetDesc(tensor, size, tensor.strides());
 
@@ -132,14 +138,14 @@ at::Tensor empty_like_npu(
   TORCH_CHECK(
       !(options_.has_memory_format() && optional_memory_format.has_value()),
       "Cannot set memory_format both in TensorOptions and explicit argument; please delete "
-      "the redundant setter.");
+      "the redundant setter.", OPS_ERROR(ErrCode::PARAM));
 
   c10::TensorOptions options = self.options().merge_in(options_).merge_in(
       c10::TensorOptions().memory_format(optional_memory_format));
 
   TORCH_CHECK(
       !(options.layout() != at::kStrided && optional_memory_format.has_value()),
-      "memory format option is only supported by strided tensors");
+      "memory format option is only supported by strided tensors", OPS_ERROR(ErrCode::NOT_SUPPORT));
   if (options.layout() == at::kSparse && self.is_sparse()) {
     auto result = at::empty({0}, options); // to be resized
     result.sparse_resize_and_clear_(
@@ -181,7 +187,7 @@ at::Tensor empty_like_npu(
         "the input tensor's dtype via empty_like.  Specified: ",
         options.dtype(),
         " Input tensor's dtype: ",
-        self.dtype());
+        self.dtype(), OPS_ERROR(ErrCode::TYPE));
     auto qscheme = self.qscheme();
     if (qscheme == at::kPerTensorAffine) {
       return at::_empty_affine_quantized(
@@ -204,7 +210,7 @@ at::Tensor empty_like_npu(
           c10::nullopt);
     }
     else {
-      TORCH_CHECK(false, "Unsupported qscheme: ", toString(qscheme));
+      TORCH_CHECK(false, "Unsupported qscheme: ", toString(qscheme), OPS_ERROR(ErrCode::NOT_SUPPORT));
     }
   }
 
@@ -268,7 +274,8 @@ at::Tensor NPUNativeFunctions::empty_with_format(c10::IntArrayRef size,
   auto device_ = c10::device_or_default(device_opt);
   torch_npu::utils::torch_check_npu(device_);
   torch_npu::utils::maybe_initialize_npu(device_);
-  TORCH_CHECK(!c10::pinned_memory_or_default(pin_memory_opt), "Only dense CPU tensors can be pinned");
+  TORCH_CHECK(!c10::pinned_memory_or_default(pin_memory_opt), "Only dense CPU tensors can be pinned",
+              OPS_ERROR(ErrCode::NOT_SUPPORT));
   check_size_nonnegative(size);
   c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
   // when the shape and format are not match, fix format here.
@@ -319,10 +326,11 @@ at::Tensor empty_with_format_npu(c10::IntArrayRef size,
                                  const c10::TensorOptions &options,
                                  int64_t dst_format) {
   torch_npu::utils::torch_check_npu(options);
-  AT_ASSERT(options.device().type() == c10::DeviceType::PrivateUse1);
-  AT_ASSERT(options.backend() == c10::Backend::PrivateUse1);
+  AT_ASSERT(options.device().type() == c10::DeviceType::PrivateUse1, OPS_ERROR(ErrCode::PARAM));
+  AT_ASSERT(options.backend() == c10::Backend::PrivateUse1, OPS_ERROR(ErrCode::PARAM));
   torch_npu::utils::maybe_initialize_npu(options);
-  TORCH_CHECK(!options.pinned_memory(), "Only dense CPU tensors can be pinned");
+  TORCH_CHECK(!options.pinned_memory(), "Only dense CPU tensors can be pinned",
+              OPS_ERROR(ErrCode::NOT_SUPPORT));
   check_size_nonnegative(size);
   static c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
   // when the shape and format are not match, fix format here.
@@ -438,7 +446,8 @@ at::Tensor &empty_out_npu(
   // generator requires the out and non-out overloads to match exactly
   TORCH_CHECK(
       !optional_memory_format.has_value(),
-      "'memory_format' argument is incompatible with 'out' tensor argument");
+      "'memory_format' argument is incompatible with 'out' tensor argument",
+      OPS_ERROR(ErrCode::PARAM));
   check_size_nonnegative(size);
   if (result.is_sparse()) {
     result.sparse_resize_and_clear_(size, size.size(), 0);
@@ -627,7 +636,7 @@ template <typename T>
 at::Tensor tensor_npu(c10::ArrayRef<T> values, const c10::TensorOptions &options)
 {
   auto result = at::empty(values.size(), options);
-  AT_ASSERT(result.is_contiguous());
+  AT_ASSERT(result.is_contiguous(), OPS_ERROR(ErrCode::VALUE));
   AT_DISPATCH_ALL_TYPES_AND_COMPLEX(result.scalar_type(), "tensor_npu", [&]
                                     { std::copy(
                                         values.begin(), values.end(), result.template data_ptr<scalar_t>()); });
@@ -695,7 +704,8 @@ at::Tensor NPUNativeFunctions::full(
                                       .pinned_memory(pin_memory_opt);
   TORCH_CHECK(
       options.layout() != at::kSparse,
-      "full(...) is not implemented for sparse layout");
+      "full(...) is not implemented for sparse layout",
+      OPS_ERROR(ErrCode::NOT_SUPPORT));
 
   if (!dtype_opt.has_value()) {
     if (fill_value.isBoolean()) {

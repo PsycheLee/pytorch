@@ -13,26 +13,21 @@ import torch_npu
 try:
     import torch_npu.npu
 except ImportError as e:
+    from torch_npu.utils.error_code import ErrCode, pta_error
     if "libhccl.so" in str(e):
-        ei = sys.exc_info()
         if "ASCEND_OPP_PATH" in os.environ:
-            newErr = ImportError(str(ei[1]) + ". Please check that the compiler package is installed. "
-                                 "Please run 'source set_env.sh' in the CANN installation path.")
+            e.msg += ". Please check that the compiler package is installed. "\
+                       "Please run 'source set_env.sh' in the CANN installation path."\
+                        + pta_error(ErrCode.NOT_FOUND)
         else:
-            newErr = ImportError(str(ei[1]) + ". Please check that the cann package is installed. "
-                                 "Please run 'source set_env.sh' in the CANN installation path.")
-        traceback.print_exception(ei[0], newErr, ei[2])
-        sys.exit()
-
-    if "libascendcl.so" in str(e):
-        ei = sys.exc_info()
-        newErr = ImportError(str(ei[1]) + ". Please check that the runtime package is installed. "
-                             "Please run 'source set_env.sh' in the CANN installation path.")
-        traceback.print_exception(ei[0], newErr, ei[2])
-        sys.exit()
-
-    else:
-        traceback.print_exc()
+            e.msg += ". Please check that the cann package is installed. "\
+                       "Please run 'source set_env.sh' in the CANN installation path."\
+                        + pta_error(ErrCode.NOT_FOUND)
+    elif "libascendcl.so" in str(e):
+        e.msg += ". Please check that the runtime package is installed. "\
+                   "Please run 'source set_env.sh' in the CANN installation path."\
+                        + pta_error(ErrCode.NOT_FOUND)
+    raise
 
 import torch_npu.npu.amp
 import torch_npu.npu.aclnn
@@ -47,12 +42,18 @@ from torch_npu.utils import apply_module_patch, add_tensor_methods, add_collect_
     _dynamo_register_interface_for_device, add_optim_method
 import torch_npu.utils.custom_ops
 import torch_npu.distributed.rpc
-from torch_npu.distributed.rpc.backend_registry import rpc_backend_registry
+from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
 from torch_npu.utils import cann_package_check, add_intercept_methods
-from torch_npu.utils import register_ops_under_dtensor_rules
+from torch_npu.utils import _register_ops_under_dtensor_rules
 from torch_npu.utils.exposed_api import public_npu_functions
+from torch_npu.distributed.optim.zero_redundancy_optimizer import _get_optimizer_constructor
+from torch_npu.distributed.checkpoint.checkpoint import apply_dcp_patch
+from torch_npu.utils.error_code import ErrCode, pta_error
+from torch_npu.asd.asd import asd_patch
 from .version import __version__ as __version__
 from .meta import meta_registrations
+from . import _op_plugin_docs
+del _op_plugin_docs
 
 cann_package_check()
 
@@ -64,7 +65,7 @@ def wrap_torch_error_func(func):
     @wraps(func)
     def wrapper(*args, **kwargs):
         raise RuntimeError(f"torch.{func.__name__} is deprecated and will be removed in future version. "
-                           f"Use torch_npu.{func.__name__} instead.")
+                           f"Use torch_npu.{func.__name__} instead." + pta_error(ErrCode.NOT_SUPPORT))
     return wrapper
 
 
@@ -110,7 +111,7 @@ def _apply_patches(monkey_patches):
             continue
 
         if not hasattr(patch, '__all__'):
-            raise NotImplementedError("Patch module must have __all__ definition.")
+            raise NotImplementedError("Patch module must have __all__ definition." + pta_error(ErrCode.NOT_SUPPORT))
         dest_module = getattr(dest_module, last_module_level)
         for attr in patch.__all__:
             setattr(dest_module, attr, getattr(patch, attr))
@@ -119,6 +120,10 @@ def _apply_patches(monkey_patches):
 def _apply_distributed_patches():
     torch.nn.parallel.DistributedDataParallel._ddp_init_helper = torch_npu.utils.module._ddp_init_helper
     _apply_patches([["distributed", torch_npu.distributed]])
+
+
+def apply_zero_patch():
+    torch.distributed.optim.ZeroRedundancyOptimizer._get_optimizer_constructor = _get_optimizer_constructor
 
 
 def apply_class_patches():
@@ -131,6 +136,8 @@ def apply_class_patches():
     add_collect_env_methods()
     add_dynamo_methods()
     add_optim_method()
+    apply_zero_patch()
+    apply_dcp_patch()
 
 
 
@@ -145,14 +152,16 @@ torch.utils.generate_methods_for_privateuse1_backend(for_tensor=True, for_module
 _apply_patches(all_monkey_patches)
 _apply_distributed_patches()
 apply_class_patches()
+asd_patch()
 torch.distributed.is_hccl_available = lambda : True
-
+    
 # this must be placed at the end
 torch_npu._C._initExtension()
 
 # init and register hccl backend
 torch.distributed.Backend.register_backend("hccl", lambda store, group_rank, group_size, timeout:
     torch_npu._C._distributed_c10d.ProcessGroupHCCL(store, group_rank, group_size, timeout), devices=["npu"])
+
 
 # set default device type for gradient checkpointing
 DefaultDeviceType.set_device_type("npu")
@@ -169,12 +178,12 @@ atexit.register(_npu_shutdown)
 
 
 # init and register rpc npu backend
-rpc_backend_registry()
+_rpc_backend_registry()
 
 torch._dynamo.skipfiles.add(torch_npu.utils._device)
 
 # register rules for ops in dtensor
-register_ops_under_dtensor_rules()
+_register_ops_under_dtensor_rules()
 
 # register npu device interface for dynamo
 _dynamo_register_interface_for_device()

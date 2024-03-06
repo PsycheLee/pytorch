@@ -18,7 +18,7 @@ from torch.utils.data.dataloader import _MultiProcessingDataLoaderIter
 
 import torch_npu
 from torch_npu.utils.syncbatchnorm import SyncBatchNorm as sync_batch_norm
-import torch_npu.distributed as dist
+from torch_npu.utils.error_code import ErrCode, pta_error
 
 origin_mpdl_iter_init = _MultiProcessingDataLoaderIter.__init__
 
@@ -50,7 +50,7 @@ def to(self, *args, **kwargs):
     if dtype is not None:
         if not (dtype.is_floating_point or dtype.is_complex):
             raise TypeError('nn.Module.to only accepts floating point or complex '
-                            'dtypes, but got desired dtype={}'.format(dtype))
+                            'dtypes, but got desired dtype={}'.format(dtype) + pta_error(ErrCode.TYPE))
         if dtype.is_complex:
             warnings.warn(
                 "Complex modules are a new feature under active development whose design may change, "
@@ -184,7 +184,7 @@ def lstm_forward(self, input1, hx=None):
 def syncbn_forward(self, input1: torch.Tensor) -> torch.Tensor:
     # currently only NPU or GPU input is supported
     if (not input1.is_cuda) and (not input1.is_npu):
-        raise ValueError('SyncBatchNorm expected input tensor to be on NPU or GPU')
+        raise ValueError('SyncBatchNorm expected input tensor to be on NPU or GPU' + pta_error(ErrCode.VALUE))
 
     self._check_input_dim(input1)
     self._check_non_zero_input_channels(input1)
@@ -199,7 +199,7 @@ def syncbn_forward(self, input1: torch.Tensor) -> torch.Tensor:
 
     if self.training and self.track_running_stats:
         if self.num_batches_tracked is None:
-            raise ValueError("self.num_batches_tracked is None")
+            raise ValueError("self.num_batches_tracked is None" + pta_error(ErrCode.VALUE))
         self.num_batches_tracked.add_(1)
         if self.momentum is None:  # use cumulative moving average
             exponential_average_factor = 1.0 / self.num_batches_tracked.item()
@@ -244,7 +244,7 @@ def syncbn_forward(self, input1: torch.Tensor) -> torch.Tensor:
             bn_training, exponential_average_factor, self.eps)
     else:
         if not bn_training:
-            raise ValueError("not bn_training")
+            raise ValueError("not bn_training" + pta_error(ErrCode.VALUE))
         return sync_batch_norm.apply(
             input1, self.weight, self.bias, running_mean, running_var,
             self.eps, exponential_average_factor, process_group, world_size)
@@ -271,7 +271,7 @@ def _ddp_init_helper(
             pytorch_dist._DEFAULT_FIRST_BUCKET_BYTES,
             self.bucket_bytes_cap,
         ]
-    (bucket_indices, per_bucket_size_limits) = dist._compute_bucket_assignment_by_size(
+    (bucket_indices, per_bucket_size_limits) = torch_npu.distributed._compute_bucket_assignment_by_size(
         parameters,
         bucket_size_limits,
         expect_sparse_gradient)
@@ -279,7 +279,7 @@ def _ddp_init_helper(
     # Note: reverse list of buckets because we want to approximate the
     # order in which their gradients are produced, and assume they
     # are used in the forward pass in the order they are defined.
-    self.reducer = dist.Reducer(
+    self.reducer = torch_npu.distributed.Reducer(
         parameters,
         list(reversed(bucket_indices)),
         list(reversed(per_bucket_size_limits)),

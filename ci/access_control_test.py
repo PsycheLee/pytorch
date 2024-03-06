@@ -126,6 +126,8 @@ class DirectoryMappingStrategy(AccurateTest):
         'testing': 'test/test_testing.py',
         'jit': 'test/jit',
         'rpc': 'test/distributed/rpc',
+        'dynamo': 'test/dynamo',
+        'checkpoint': 'test/distributed/checkpoint',
     }
 
     def get_module_name(self, modify_file):
@@ -133,10 +135,12 @@ class DirectoryMappingStrategy(AccurateTest):
         if module_name == 'csrc':
             module_name = str(Path(modify_file).parts[2])
         for part in Path(modify_file).parts:
-            if part == 'rpc':
-                module_name = 'rpc'
+            if part == 'rpc' or part == 'checkpoint':
+                module_name = part
         if module_name == 'utils' and Path(modify_file).parts[2] == 'cpp_extension.py':
             module_name = 'cpp_extension'
+        if module_name == 'utils' and 'dynamo' in Path(modify_file).parts[2]:
+            module_name = 'dynamo'
         return module_name
 
     def identify(self, modify_file):
@@ -242,7 +246,8 @@ def exec_ut(files):
     执行单元测试文件，其中存在失败，则标识异常并打印相关信息
     """
     def get_op_name(ut_file):
-        return ut_file.split('/')[-1].split('.')[0].lstrip('test_')
+        op_name = str(ut_file.split('/')[-1].split('.')[0])
+        return op_name[5:] if op_name.startswith("test_") else op_name
 
     def get_ut_name(ut_file):
         return str(Path(ut_file).relative_to(TEST_DIR))[:-3]
@@ -251,7 +256,7 @@ def exec_ut(files):
         cmd = [sys.executable, "run_test.py", "-v"]
         if ut_type == "op_ut_files":
             # do not skip ops related test entries
-            return cmd + ["-e"] + SLOW_TEST_BLOCKLIST[1:] + ["-i", "test_ops", "--", "-k", get_op_name(ut_file)]
+            return cmd + ["-e"] + SLOW_TEST_BLOCKLIST[1:] + ["-i", "test_ops", "--", "-k", "_" + get_op_name(ut_file)]
         return cmd + ["-i", get_ut_name(ut_file)]
 
     def wait_thread(process, event_timer):

@@ -1,5 +1,7 @@
 #include "NPUMemoryOverlap.h"
+#include "torch_npu/csrc/core/npu/NPUException.h"
 #include <c10/core/Layout.h>
+#include "torch_npu/csrc/core/npu/NPUException.h"
 
 namespace at_npu { namespace native {
 
@@ -8,21 +10,21 @@ MemOverlap has_internal_overlap(const at::Tensor& tensor) {
 }
 
 MemOverlap has_internal_overlap(at::TensorImpl* t) {
-  AT_ASSERT(t->layout() == at::kStrided);
+    AT_ASSERT(t->layout() == at::kStrided, PTA_ERROR(ErrCode::PARAM));
 
-  if (t->is_contiguous()) {
-    return MemOverlap::NO;
-  }
-
-  auto strides = t->strides();
-  auto sizes = t->sizes();
-  for (size_t i = 0; i < strides.size(); ++i) {
-    if (strides[i] == 0 && sizes[i] > 1) {
-      return MemOverlap::YES;
+    if (t->is_contiguous()) {
+        return MemOverlap::NO;
     }
-  }
 
-  return MemOverlap::TOO_HARD;
+    auto strides = t->strides();
+    auto sizes = t->sizes();
+    for (size_t i = 0; i < strides.size(); ++i) {
+        if (strides[i] == 0 && sizes[i] > 1) {
+            return MemOverlap::YES;
+        }
+    }
+
+    return MemOverlap::TOO_HARD;
 }
 
 void assert_no_internal_overlap(const at::Tensor& t) {
@@ -33,7 +35,7 @@ void assert_no_internal_overlap(at::TensorImpl* t) {
   TORCH_CHECK(has_internal_overlap(t) != MemOverlap::YES,
       "unsupported operation: more than one element of the written-to tensor "
       "refers to a single memory location. Please clone() the tensor before "
-      "performing the operation.");
+      "performing the operation.", OPS_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 MemOverlapStatus get_overlap_status(const at::Tensor& a, const at::Tensor& b) {
@@ -73,7 +75,7 @@ void assert_no_partial_overlap(at::TensorImpl* a, at::TensorImpl* b) {
   TORCH_CHECK(get_overlap_status(a, b) != MemOverlapStatus::PARTIAL,
       "unsupported operation: some elements of the input tensor and "
       "the written-to tensor refer to a single memory location. "
-      "Please clone() the tensor before performing the operation.");
+      "Please clone() the tensor before performing the operation.", OPS_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 }}

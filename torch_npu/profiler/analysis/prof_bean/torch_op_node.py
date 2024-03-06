@@ -2,6 +2,8 @@ from math import ceil
 
 from ..prof_common_func.constant import Constant
 
+__all__ = []
+
 
 class TorchOpNode:
     def __init__(self, event=None, parent_node=None):
@@ -29,7 +31,7 @@ class TorchOpNode:
 
     @property
     def call_stack(self):
-        return self._event.args.get(Constant.CALL_STACK, "")
+        return self._event.call_stack
 
     @property
     def start_time(self) -> int:

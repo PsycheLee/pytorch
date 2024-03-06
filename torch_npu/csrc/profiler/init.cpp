@@ -13,9 +13,11 @@
 #include <torch/csrc/utils/pycfunction_helpers.h>
 
 #include "torch_npu/csrc/profiler/init.h"
+#include "torch_npu/csrc/profiler/profiler_python.h"
 #include "torch_npu/csrc/profiler/npu_profiler.h"
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #include "torch_npu/csrc/framework/interface/LibAscendHal.h"
+#include "torch_npu/csrc/core/npu/NPUException.h"
 
 namespace torch_npu {
 namespace profiler {
@@ -46,7 +48,7 @@ PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused) {
           },
           [](py::tuple t) {
               if (t.size() < 4) {
-                  throw std::runtime_error("Expected atleast 3 values in state");
+                  throw std::runtime_error("Expected atleast 3 values in state" + PROF_ERROR(ErrCode::PARAM));
               }
               return ExperimentalConfig(
                   t[0].cast<std::string>(),
@@ -80,6 +82,7 @@ PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused) {
   m.def("_get_syscnt", torch_npu::toolkit::profiler::Utils::getClockSyscnt);
   m.def("_get_monotonic", torch_npu::toolkit::profiler::Utils::GetClockMonotonicRawNs);
 
+  torch_npu::profiler::python_tracer::init();
   Py_RETURN_TRUE;
 }
 

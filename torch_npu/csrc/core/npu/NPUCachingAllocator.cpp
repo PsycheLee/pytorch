@@ -21,6 +21,9 @@
 #include "NPUBlockHandle.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
+#ifndef BUILD_LIBTORCH
+#include "torch_npu/csrc/profiler/npu_profiler.h"
+#endif
 
 namespace c10_npu {
 namespace NPUCachingAllocator {
@@ -181,13 +184,13 @@ struct Block {
 
   void splice(Block* before, Block* after) {
     if (before) {
-      TORCH_INTERNAL_ASSERT(before->next == after);
-      before->next = this;
+        TORCH_INTERNAL_ASSERT(before->next == after, PTA_ERROR(ErrCode::PTR));
+        before->next = this;
     }
     prev = before;
     if (after) {
-      TORCH_INTERNAL_ASSERT(after->prev == before);
-      after->prev = this;
+        TORCH_INTERNAL_ASSERT(after->prev == before, PTA_ERROR(ErrCode::PTR));
+        after->prev = this;
     }
     next = after;
   }
@@ -303,7 +306,7 @@ struct ExpandableSegment {
   SegmentRange map(SegmentRange range) {
     auto begin = segmentLeft(range.ptr);
     auto end = segmentRight(range.ptr + range.size);
-    TORCH_INTERNAL_ASSERT(ptr() + begin * segment_size_ == range.ptr);
+    TORCH_INTERNAL_ASSERT(ptr() + begin * segment_size_ == range.ptr, PTA_ERROR(ErrCode::PTR));
     if (begin == end) {
       return rangeFromHandles(begin, end);
     }
@@ -311,17 +314,17 @@ struct ExpandableSegment {
       handles_.emplace_back(c10::nullopt);
     }
     for (auto i : c10::irange(begin, end)) {
-      TORCH_INTERNAL_ASSERT(!handles_.at(i));
-      aclrtDrvMemHandle handle = nullptr;
-      aclrtPhysicalMemProp prop = {};
-      prop.handleType = ACL_MEM_HANDLE_TYPE_NONE;
-      prop.allocationType = ACL_MEM_ALLOCATION_TYPE_PINNED;
-      prop.memAttr = ACL_HBM_MEM_HUGE;
-      prop.location.type = ACL_MEM_LOCATION_TYPE_DEVICE;
-      prop.location.id = device_;
-      prop.reserve = 0;
-      auto status =
-          c10_npu::acl::AclrtMallocPhysical(&handle, segment_size_, &prop, 0);
+        TORCH_INTERNAL_ASSERT(!handles_.at(i), PTA_ERROR(ErrCode::VALUE));
+        aclrtDrvMemHandle handle = nullptr;
+        aclrtPhysicalMemProp prop = {};
+        prop.handleType = ACL_MEM_HANDLE_TYPE_NONE;
+        prop.allocationType = ACL_MEM_ALLOCATION_TYPE_PINNED;
+        prop.memAttr = ACL_HBM_MEM_HUGE;
+        prop.location.type = ACL_MEM_LOCATION_TYPE_DEVICE;
+        prop.location.id = device_;
+        prop.reserve = 0;
+        auto status =
+            c10_npu::acl::AclrtMallocPhysical(&handle, segment_size_, &prop, 0);
       if (status == ACL_ERROR_RT_MEMORY_ALLOCATION) {
         for (auto j : c10::irange(begin, i)) {
           auto h = handles_.at(j).value();
@@ -510,8 +513,8 @@ public:
   EventPool() : pools_(c10_npu::device_count()) {}
 
   Event get(int device) {
-    TORCH_INTERNAL_ASSERT(0 <= device);
-    TORCH_INTERNAL_ASSERT(device < static_cast<int>(pools_.size()));
+    TORCH_INTERNAL_ASSERT(0 <= device, PTA_ERROR(ErrCode::VALUE));
+    TORCH_INTERNAL_ASSERT(device < static_cast<int>(pools_.size()), PTA_ERROR(ErrCode::VALUE));
     auto& pool = pools_[device];
     auto destructor = [&pool](c10_npu::NPUEvent* event) {
       std::lock_guard<std::mutex> g(pool.mutex_);
@@ -587,7 +590,18 @@ class CachingAllocatorConfig {
   CachingAllocatorConfig()
       : m_max_split_size(std::numeric_limits<size_t>::max()),
         m_garbage_collection_threshold(0),
-        m_expandable_segments(false) {}
+        m_expandable_segments(true)
+        {
+            void* ptr = nullptr;
+            auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, NULL, 1);
+            if (status == ACL_ERROR_NONE) {
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr));
+            } else {
+                TORCH_NPU_WARN_ONCE("expandable_segments feature is not supportted \
+                    and the possible cause is that driver and firmware packages do not match.");
+                m_expandable_segments = false;
+            }
+        }
 
   void lexArgs(const char* env, std::vector<std::string>& config);
   void consumeToken(
@@ -631,7 +645,7 @@ void CachingAllocatorConfig::consumeToken(
     const char c) {
   TORCH_CHECK(
       i < config.size() && config[i].compare(std::string(1, c)) == 0,
-      "Error parsing CachingAllocator settings, expected ", c);
+      "Error parsing CachingAllocator settings, expected ", c, PTA_ERROR(ErrCode::PARAM));
 }
 
 size_t CachingAllocatorConfig::parseMaxSplitSize(
@@ -643,12 +657,12 @@ size_t CachingAllocatorConfig::parseMaxSplitSize(
     TORCH_CHECK(
         val1 > kLargeBuffer / (1024 * 1024),
         "CachingAllocator option max_split_size_mb too small, must be > ",
-        kLargeBuffer / (1024 * 1024));
+        kLargeBuffer / (1024 * 1024), PTA_ERROR(ErrCode::VALUE));
     val1 = std::max(val1, kLargeBuffer / (1024 * 1024));
     val1 = std::min(val1, (std::numeric_limits<size_t>::max() / (1024 * 1024)));
     m_max_split_size = val1 * 1024 * 1024;
   } else {
-    TORCH_CHECK(false, "Error, expecting max_split_size_mb value");
+    TORCH_CHECK(false, "Error, expecting max_split_size_mb value", PTA_ERROR(ErrCode::VALUE));
   }
   return i;
 }
@@ -660,13 +674,13 @@ size_t CachingAllocatorConfig::parseGarbageCollectionThreshold(
   if (++i < config.size()) {
     double val1 = stod(config[i]);
     TORCH_CHECK(
-        val1 > 0, "garbage_collect_threshold too small, set it 0.0~1.0");
+        val1 > 0, "garbage_collect_threshold too small, set it 0.0~1.0", PTA_ERROR(ErrCode::VALUE));
     TORCH_CHECK(
-        val1 < 1.0, "garbage_collect_threshold too big, set it 0.0~1.0");
+        val1 < 1.0, "garbage_collect_threshold too big, set it 0.0~1.0", PTA_ERROR(ErrCode::VALUE));
     m_garbage_collection_threshold = val1;
   } else {
     TORCH_CHECK(
-        false, "Error, expecting garbage_collection_threshold value");
+        false, "Error, expecting garbage_collection_threshold value", PTA_ERROR(ErrCode::VALUE));
   }
   return i;
 }
@@ -678,15 +692,22 @@ size_t CachingAllocatorConfig::parseExpandableSegments(
   if (++i < config.size()) {
     TORCH_CHECK(
         i < config.size() && (config[i] == "True" || config[i] == "False"),
-        "Expected a single True/False argument for expandable_segments");
+        "Expected a single True/False argument for expandable_segments", PTA_ERROR(ErrCode::PARAM));
     m_expandable_segments = (config[i] == "True");
-    void* ptr = nullptr;
-    auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, NULL, 1);
-    NPU_CHECK_SUPPORTED_OR_ERROR(status);
-    NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr));
+    if (m_expandable_segments) {
+        void* ptr = nullptr;
+        auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, NULL, 1);
+        if (status == ACL_ERROR_NONE) {
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr));
+        } else {
+            NPU_CHECK_SUPPORTED_OR_ERROR(status);
+            TORCH_NPU_WARN_ONCE("expandable_segments setting failure, now change to expandable_segments = false.");
+            m_expandable_segments = false;
+        }
+    }
   } else {
     TORCH_CHECK(
-        false, "Error, expecting expandable_segments value");
+        false, "Error, expecting expandable_segments value", PTA_ERROR(ErrCode::VALUE));
   }
   return i;
 }
@@ -711,7 +732,7 @@ void CachingAllocatorConfig::parseArgs(const char* env) {
     } else if (config[i] == "expandable_segments") {
       i = parseExpandableSegments(config, i);
     } else {
-      TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i]);
+      TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], PTA_ERROR(ErrCode::PARAM));
     }
 
     if (i + 1 < config.size()) {
@@ -755,9 +776,6 @@ class DeviceCachingAllocator {
   std::vector<ExpandableSegment*> expandable_segments_;
 
   bool set_fraction = false;
-
-  // whether shutdown.
-  bool shutdown_stats = false;
 
  public:
 
@@ -875,7 +893,7 @@ class DeviceCachingAllocator {
 
   TORCH_INTERNAL_ASSERT(
       params.err == ACL_ERROR_NONE && params.block != nullptr &&
-      params.block->ptr != nullptr);
+      params.block->ptr != nullptr, PTA_ERROR(ErrCode::PTR));
   Block* block = params.block;
   Block* remaining = nullptr;
 
@@ -949,13 +967,19 @@ class DeviceCachingAllocator {
       stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
       stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
 
-  c10::reportMemoryUsageToProfiler(
-      block->ptr,
-      block->size,
-      stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-      stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-      c10::Device(c10::DeviceType::PrivateUse1, block->device)
-  );
+#ifndef BUILD_LIBTORCH
+    torch_npu::profiler::reportMemoryDataToNpuProfiler({
+        static_cast<int8_t>(c10::DeviceType::PrivateUse1),
+        block->device,
+        static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_MALLOC),
+        reinterpret_cast<int64_t>(block->ptr),
+        block->size,
+        stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        reinterpret_cast<int64_t>(block->stream)}
+    );
+#endif
 
   return block;
 }
@@ -979,7 +1003,7 @@ class DeviceCachingAllocator {
     if (block->size >= CachingAllocatorConfig::max_split_size())
       update_stat(stats.oversize_allocations, -1);
 
-    if (!block->stream_uses.empty() && !shutdown_stats) {
+    if (!block->stream_uses.empty() && c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
       insert_events(block);
     } else {
       free_block(block);
@@ -990,13 +1014,19 @@ class DeviceCachingAllocator {
         stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
 
-    c10::reportMemoryUsageToProfiler(
-        orig_block_ptr,
+#ifndef BUILD_LIBTORCH
+    torch_npu::profiler::reportMemoryDataToNpuProfiler({
+        static_cast<int8_t>(c10::DeviceType::PrivateUse1),
+        block->device,
+        static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_FREE),
+        reinterpret_cast<int64_t>(orig_block_ptr),
         -orig_block_size,
         stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        c10::Device(c10::DeviceType::PrivateUse1, block->device)
+        stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        reinterpret_cast<int64_t>(block->stream)}
     );
+#endif
   }
 
   void* getBaseAllocation(Block* block, size_t* outSize) {
@@ -1053,10 +1083,6 @@ class DeviceCachingAllocator {
   void emptyCache(bool check_error) {
     std::lock_guard<std::recursive_mutex> lock(mutex);
     release_cached_blocks(check_error);
-  }
-
-  void devSetShutdownStats() {
-    shutdown_stats = true;
   }
 
   /** Retrieves info (total size + largest block) of the memory cache **/
@@ -1234,7 +1260,7 @@ class DeviceCachingAllocator {
   bool map_block(
       Block* to_map,
       size_t size) {
-    TORCH_INTERNAL_ASSERT(!to_map->mapped && size <= to_map->size);
+    TORCH_INTERNAL_ASSERT(!to_map->mapped && size <= to_map->size, PTA_ERROR(ErrCode::VALUE));
     auto mapped_range =
         to_map->expandable_segment_->map(SegmentRange{to_map->ptr, size});
     // failed to map the memory
@@ -1242,7 +1268,7 @@ class DeviceCachingAllocator {
       return false;
     }
     TORCH_INTERNAL_ASSERT(
-        mapped_range.ptr == to_map->ptr && mapped_range.size >= size);
+        mapped_range.ptr == to_map->ptr && mapped_range.size >= size, PTA_ERROR(ErrCode::VALUE));
 
     BlockPool& pool = *to_map->pool;
     pool.unmapped.erase(to_map);
@@ -1293,7 +1319,7 @@ class DeviceCachingAllocator {
         !map_block(candidate, std::min(candidate->size, size))) {
       return nullptr;
     }
-    TORCH_INTERNAL_ASSERT(candidate->mapped);
+    TORCH_INTERNAL_ASSERT(candidate->mapped, PTA_ERROR(ErrCode::VALUE));
 
     while (candidate->size < size) {
       // invariant: free -> unmapped -> *
@@ -1312,7 +1338,7 @@ class DeviceCachingAllocator {
 
   /** moves a block into a pool of cached free blocks **/
   void free_block(Block* block) {
-    AT_ASSERT(!block->allocated && block->event_count == 0);
+    AT_ASSERT(!block->allocated && block->event_count == 0, PTA_ERROR(ErrCode::VALUE));
 
     size_t original_block_size = block->size;
     size_t requested_size = block->requested_size;
@@ -1359,6 +1385,19 @@ class DeviceCachingAllocator {
           stats.requested_bytes[stat_type],
           -static_cast<std::int64_t>(requested_size));
     });
+#ifndef BUILD_LIBTORCH
+    torch_npu::profiler::reportMemoryDataToNpuProfiler({
+        static_cast<int8_t>(c10::DeviceType::PrivateUse1),
+        block->device,
+        static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_BLOCK_FREE),
+        reinterpret_cast<int64_t>(block->ptr),
+        -original_block_size,
+        stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        reinterpret_cast<int64_t>(block->stream)}
+    );
+#endif
   }
 
   /** combine previously split blocks. returns the size of the subsumed block, or 0 on failure. **/
@@ -1368,7 +1407,7 @@ class DeviceCachingAllocator {
       return 0;
     }
 
-    AT_ASSERT(dst->is_split() && src->is_split());
+    AT_ASSERT(dst->is_split() && src->is_split(), PTA_ERROR(ErrCode::VALUE));
 
     if (dst->prev == src) {
       dst->ptr = src->ptr;
@@ -1592,6 +1631,7 @@ class DeviceCachingAllocator {
     }
 
     if (p.err != ACL_ERROR_NONE) {
+      p.err = ACL_ERROR_RT_MEMORY_ALLOCATION;
       return false;
     }
 
@@ -1668,13 +1708,13 @@ class DeviceCachingAllocator {
   void release_expandable_segment(Block* block) {
     TORCH_INTERNAL_ASSERT(
         block->size == block->expandable_segment_->size(),
-        "block disagrees with segment");
-    TORCH_INTERNAL_ASSERT(!block->mapped);
+        "block disagrees with segment", PTA_ERROR(ErrCode::VALUE));
+    TORCH_INTERNAL_ASSERT(!block->mapped, PTA_ERROR(ErrCode::VALUE));
     auto it = std::find(
         expandable_segments_.begin(),
         expandable_segments_.end(),
         block->expandable_segment_);
-    TORCH_INTERNAL_ASSERT(it != expandable_segments_.end());
+    TORCH_INTERNAL_ASSERT(it != expandable_segments_.end(), PTA_ERROR(ErrCode::VALUE));
     expandable_segments_.erase(it);
     block->pool->unmapped.erase(block);
     delete block->expandable_segment_;
@@ -1684,7 +1724,7 @@ class DeviceCachingAllocator {
   }
 
   void release_block(Block* block) {
-    TORCH_INTERNAL_ASSERT(!block->expandable_segment_);
+    TORCH_INTERNAL_ASSERT(!block->expandable_segment_, PTA_ERROR(ErrCode::VALUE));
     aclrtFree((void*)block->ptr);
     total_allocated_memory -= block->size;
 
@@ -1797,7 +1837,7 @@ class DeviceCachingAllocator {
         } else {
           NPU_CHECK_WARN(aclrtSynchronizeEvent(*event));
         }
-        ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed.");
+        ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event.get());
 
         block->event_count--;
         if (block->event_count == 0) {
@@ -1815,13 +1855,13 @@ class DeviceCachingAllocator {
     NPU_CHECK_ERROR(aclrtSetCurrentContext(c10_npu::GetDeviceContext(block->device)));
 
     stream_set streams(std::move(block->stream_uses));
-    AT_ASSERT(block->stream_uses.empty());
+    AT_ASSERT(block->stream_uses.empty(), PTA_ERROR(ErrCode::VALUE));
     for (auto& stream : streams) {
       NPU_CHECK_ERROR(c10_npu::SetDevice(stream.device_index()));
 
       EventPool::Event event = create_event_internal(stream.device_index());
       event->record(stream);
-      ASCEND_LOGI("Event: record DeviceAllocator is successfully executed.");
+      ASCEND_LOGI("Event: record DeviceAllocator is successfully executed, event=%p", event.get());
 
       block->event_count++;
       npu_events[stream].emplace_back(std::move(event), block);
@@ -1875,16 +1915,15 @@ class DeviceCachingAllocator {
   }
 };
 
-class THNCachingAllocator {
+void local_raw_delete(void* ptr);
+
+class NpuCachingAllocator : public NPUAllocator {
  private:
 
   std::mutex mutex;
 
   // allocated blocks by device pointer
   ska::flat_hash_map<void*, Block*> allocated_blocks;
-
-  // lock around calls to aclFree (to prevent deadlocks with HCCL)
-  mutable std::mutex npu_free_mutex;
 
   void add_allocated_block(Block* block) {
     std::lock_guard<std::mutex> lock(mutex);
@@ -1894,10 +1933,6 @@ class THNCachingAllocator {
  public:
 
   std::vector<std::unique_ptr<DeviceCachingAllocator>> device_allocator;
-
-  std::mutex* getNpuFreeMutex() const {
-    return &npu_free_mutex;
-  }
 
   Block* get_allocated_block(void* ptr, bool remove = false) {
     std::lock_guard<std::mutex> lock(mutex);
@@ -1912,7 +1947,8 @@ class THNCachingAllocator {
     return block;
   }
 
-  void init(int device_count) {
+  void init(int device_count) override
+    {
     int size = static_cast<int>(device_allocator.size());
     if (size < device_count) {
       device_allocator.resize(device_count);
@@ -1922,6 +1958,10 @@ class THNCachingAllocator {
     }
   }
 
+    bool initialized() override
+    {
+        return !device_allocator.empty();
+    }
   /** allocates a block which is safe to use from the provided stream */
   void malloc(void** devPtr, int device, size_t size, aclrtStream stream) {
     Block* block = device_allocator[device]->malloc(device, size, stream);
@@ -1940,36 +1980,33 @@ class THNCachingAllocator {
     device_allocator[block->device]->free(block);
   }
 
-  void setMemoryFraction(double fraction, int device) {
+  void setMemoryFraction(double fraction, int device) override
+  {
     TORCH_INTERNAL_ASSERT(
         0 <= device && device < device_allocator.size(),
         "Allocator not initialized for device ",
         device,
-        ": did you call init?");
+        ": did you call init?", PTA_ERROR(ErrCode::PARAM));
     TORCH_INTERNAL_ASSERT(
         0 <= fraction  && fraction <= 1,
         "invalid fraction:",
         fraction,
-        ". Please set within (0, 1).");
+        ". Please set within (0, 1).", PTA_ERROR(ErrCode::PARAM));
 
     c10_npu::SetDevice(device);
 
     device_allocator[device]->setMemoryFraction(fraction);
   }
 
-  void emptyCache(bool check_error) {
+  void emptyCache(bool check_error) override
+  {
     int count = static_cast<int>(device_allocator.size());
     for (int i = 0; i < count; i++)
       device_allocator[i]->emptyCache(check_error);
   }
 
-  void THNSetShutdownStats() {
-    int count = static_cast<int>(device_allocator.size());
-    for (int i = 0; i < count; i++)
-      device_allocator[i]->devSetShutdownStats();
-  }
-
-  void* getBaseAllocation(void* ptr, size_t* outSize) {
+  void* getBaseAllocation(void* ptr, size_t* outSize) override
+  {
     Block* block = get_allocated_block(ptr);
     if (!block) {
       AT_ERROR("invalid device pointer: ", ptr);
@@ -1977,7 +2014,8 @@ class THNCachingAllocator {
     return device_allocator[block->device]->getBaseAllocation(block, outSize);
   }
 
-  void recordStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream) {
+  void recordStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream) override
+  {
     // Empty tensor's storage().data() might be a null ptr. As there is no
     // blocks associated with those tensors, it is fine to do nothing here.
     if (!ptr.get()) {
@@ -1989,13 +2027,13 @@ class THNCachingAllocator {
     // we have implemented reference counting based sharing mechanism to
     // guarantee tensors won't be accidentally freed by one process while
     // they are still being used in another
-    if (ptr.get_deleter() != &raw_delete) {
+    if (ptr.get_deleter() != &local_raw_delete) {
       return;
     }
 
     Block* block = get_allocated_block(ptr.get());
     // block must not be null reaching here
-    TORCH_INTERNAL_ASSERT(block != nullptr, "No allocated block can be found");
+    TORCH_INTERNAL_ASSERT(block != nullptr, "No allocated block can be found", PTA_ERROR(ErrCode::NOT_FOUND));
     device_allocator[block->device]->recordStream(block, stream);
   }
 
@@ -2010,7 +2048,7 @@ class THNCachingAllocator {
       // we have implemented reference counting based sharing mechanism to
       // guarantee tensors won't be accidentally freed by one process while
       // they are still being used in another
-      if (ptr.get_deleter() != &raw_delete) {
+      if (ptr.get_deleter() != &local_raw_delete) {
           TORCH_NPU_WARN_ONCE("Tensor not is not allocated by NPUCachingAllocator, skip eraseStream.");
           return;
       }
@@ -2031,136 +2069,110 @@ class THNCachingAllocator {
       device_allocator[block->device]->eraseStream(block, stream);
   }
 
-  std::vector<SegmentInfo> snapshot() {
+  std::vector<SegmentInfo> snapshot() override
+  {
     std::vector<SegmentInfo> result;
     int count = static_cast<int>(device_allocator.size());
     for (int i = 0; i < count; i++) {
       auto snap = device_allocator[i]->snapshot();
       result.insert(result.end(), snap.begin(), snap.end());
     }
-
     return result;
   }
-};
 
-THNCachingAllocator caching_allocator;
-
-// NB: I decided not to fold this into THNCachingAllocator, because the latter
-// has a lot more methods and it wasn't altogether clear that they should
-// actually be publically exposed
-struct NpuCachingAllocator : public c10::Allocator {
-  c10::DataPtr allocate(size_t size) const override {
+  c10::DataPtr allocate(size_t size) const override
+  {
     int device = 0;
     NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
     void* r = nullptr;
     if (size != 0) {
-      caching_allocator.malloc(&r, device, size, c10_npu::getCurrentNPUStreamNoWait(device));
+      const_cast<NpuCachingAllocator*>(this)->malloc(&r, device, size, c10_npu::getCurrentNPUStreamNoWait(device));
     }
-    return {r, r, &raw_delete, c10::Device(c10::DeviceType::PrivateUse1, device)};
+    return {r, r, &local_raw_delete, c10::Device(c10::DeviceType::PrivateUse1, device)};
   }
-  c10::DeleterFnPtr raw_deleter() const override {
-    return &raw_delete;
+
+  c10::DeleterFnPtr raw_deleter() const override
+  {
+      return &local_raw_delete;
+  }
+
+  void cacheInfo(int dev_id, size_t* cachedAndFree, size_t* largestBlock) override
+  {
+      device_allocator[dev_id]->cacheInfo(cachedAndFree, largestBlock);
+  }
+
+  void assertValidDevice(int device)
+  {
+      int device_num = c10_npu::device_count();
+      AT_ASSERTM(0 <= device && device < device_num, "Invalid device argument.", PTA_ERROR(ErrCode::PARAM));
+  }
+
+  DeviceStats getDeviceStats(int device) override
+  {
+      assertValidDevice(device);
+      return device_allocator[device]->getStats();
+  }
+
+  void resetAccumulatedStats(int device) override
+  {
+      assertValidDevice(device);
+      device_allocator[device]->resetAccumulatedStats();
+  }
+
+  void resetPeakStats(int device) override
+  {
+      assertValidDevice(device);
+      device_allocator[device]->resetPeakStats();
+  }
+    
+  void* raw_alloc(size_t nbytes) override
+  {
+    if (nbytes == 0) {
+      return nullptr;
+    }
+    int device = 0;
+    NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+    void* r = nullptr;
+    malloc(&r, device, nbytes, c10_npu::getCurrentNPUStreamNoWait(device));
+    return r;
+  }
+
+  void* raw_alloc_with_stream(size_t nbytes, aclrtStream stream) override
+  {
+    if (nbytes == 0) {
+      return nullptr;
+    }
+    int device;
+    NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+    void* r = nullptr;
+    malloc(&r, device, nbytes, stream);
+    return r;
+  }
+
+  void raw_delete(void* ptr) override
+  {
+    this->free(ptr);
+  }
+
+  void FreeDeviceCachedMemory(int device) override
+  {
+    device_allocator[device]->emptyCache(true);
+  }
+
+  std::string name() override
+  {
+    return "native";
   }
 };
 
-static NpuCachingAllocator device_allocator;
+NpuCachingAllocator caching_allocator;
 
-REGISTER_ALLOCATOR(c10::DeviceType::PrivateUse1, &device_allocator);
+REGISTER_ALLOCATOR(c10::DeviceType::PrivateUse1, &caching_allocator);
 
-c10::Allocator* get(void) {
-  return &device_allocator;
-}
 
-void init() {
-  uint32_t device_count = 0;
-  NPU_CHECK_ERROR(aclrtGetDeviceCount(&device_count));
-  caching_allocator.init(device_count);
-}
-
-void setMemoryFraction(double fraction, int device) {
-  caching_allocator.setMemoryFraction(fraction, device);
-}
-
-void emptyCache(bool check_error) {
-  caching_allocator.emptyCache(check_error);
-}
-
-void setShutdownStats() {
-  caching_allocator.THNSetShutdownStats();
-}
-
-void cacheInfo(int dev_id, size_t* cachedAndFree, size_t* largestBlock) {
-  caching_allocator.device_allocator[dev_id]->cacheInfo(cachedAndFree, largestBlock);
-}
-
-void* getBaseAllocation(void* ptr, size_t* size) {
-  return caching_allocator.getBaseAllocation(ptr, size);
-}
-
-void recordStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream) {
-  caching_allocator.recordStream(ptr, stream);
-}
-
-void eraseStream(const c10::DataPtr& ptr, c10_npu::NPUStream stream) {
-  caching_allocator.eraseStream(ptr, stream);
-}
-
-std::mutex* getFreeMutex() {
-  return caching_allocator.getNpuFreeMutex();
-}
-
-static inline void assertValidDevice(int device) {
-  int device_num = c10_npu::device_count();
-  AT_ASSERTM(0 <= device && device < device_num, "Invalid device argument.");
-}
-
-DeviceStats getDeviceStats(int device) {
-  assertValidDevice(device);
-  return caching_allocator.device_allocator[device]->getStats();
-}
-
-void resetAccumulatedStats(int device) {
-  assertValidDevice(device);
-  caching_allocator.device_allocator[device]->resetAccumulatedStats();
-}
-
-void resetPeakStats(int device) {
-  assertValidDevice(device);
-  caching_allocator.device_allocator[device]->resetPeakStats();
-}
-
-std::vector<SegmentInfo> snapshot() {
-  return caching_allocator.snapshot();
-}
-
-void* raw_alloc(size_t nbytes) {
-  if (nbytes == 0) {
-    return nullptr;
-  }
-  int device = 0;
-  NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
-  void* r = nullptr;
-  caching_allocator.malloc(&r, device, nbytes, c10_npu::getCurrentNPUStreamNoWait(device));
-  return r;
-}
-
-void* raw_alloc_with_stream(size_t nbytes, aclrtStream stream) {
-  if (nbytes == 0) {
-    return nullptr;
-  }
-  int device;
-  NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
-  void* r = nullptr;
-  caching_allocator.malloc(&r, device, nbytes, stream);
-  return r;
-}
-
-void raw_delete(void* ptr) {
+void local_raw_delete(void* ptr)
+{
   caching_allocator.free(ptr);
-}
-
-void FreeDeviceCachedMemory(int device) {
-  caching_allocator.device_allocator[device]->emptyCache(true);
 }
 
 void* MallocBlock(size_t size, void *stream, int device) {
@@ -2170,35 +2182,47 @@ void* MallocBlock(size_t size, void *stream, int device) {
   if ((device < 0) || (device > static_cast<int>(caching_allocator.device_allocator.size()))) {
     return nullptr;
   }
-  AT_ASSERT(caching_allocator.device_allocator[device]);
-  AT_ASSERT(stream);
+  AT_ASSERT(caching_allocator.device_allocator[device], PTA_ERROR(ErrCode::NOT_FOUND));
+  AT_ASSERT(stream, PTA_ERROR(ErrCode::NOT_FOUND));
   auto block = caching_allocator.device_allocator[device]->malloc(device, size, stream);
-  AT_ASSERT(block);
+  AT_ASSERT(block, PTA_ERROR(ErrCode::NOT_FOUND));
   return reinterpret_cast<void*>(block);
 }
 
 void FreeBlock(void *handle) {
   Block* block = reinterpret_cast<Block*>(handle);
-  AT_ASSERT(block);
-  assertValidDevice(block->device);
-  AT_ASSERT(caching_allocator.device_allocator[block->device]);
+  AT_ASSERT(block, PTA_ERROR(ErrCode::PTR));
+  caching_allocator.assertValidDevice(block->device);
+  AT_ASSERT(caching_allocator.device_allocator[block->device], PTA_ERROR(ErrCode::NOT_FOUND));
   return caching_allocator.device_allocator[block->device]->free(block);
 }
 
 void* GetBlockPtr(const void *handle) {
   const Block* block = reinterpret_cast<const Block*>(handle);
-  AT_ASSERT(block);
+  AT_ASSERT(block, PTA_ERROR(ErrCode::PTR));
   return block->ptr;
 }
 
 size_t GetBlockSize(const void *handle) {
   const Block* block = reinterpret_cast<const Block*>(handle);
-  AT_ASSERT(block);
+  AT_ASSERT(block, PTA_ERROR(ErrCode::PTR));
   return block->size;
 }
 
-std::string name() {
-    return "native";
+struct BackendStaticInitializer {
+    BackendStaticInitializer()
+    {
+      allocator.store(&caching_allocator);
+    }
+};
+
+std::atomic<NPUAllocator*> allocator;
+BackendStaticInitializer backend_static_initializer;
+
+std::mutex* getFreeMutex() {
+  static std::mutex npu_free_mutex;
+  return &npu_free_mutex;
 }
+
 } // namespace NPUCachingAllocator
 } // namespace c10_npu

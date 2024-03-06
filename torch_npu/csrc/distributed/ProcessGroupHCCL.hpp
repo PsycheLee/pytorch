@@ -299,6 +299,11 @@ public:
         std::vector<at::Tensor>& tensors,
         const c10d::ReduceOptions& opts = c10d::ReduceOptions()) override;
 
+    c10::intrusive_ptr<c10d::Work>batch_isend_irecv(
+	    std::vector<std::string>& op_type,
+	    std::vector<at::Tensor>& tensors,
+	    std::vector<uint32_t> remote_rank_list);
+
     at::Tensor byte_alignment(at::Tensor& tensors);
 
     c10::intrusive_ptr<c10d::Work> allgather(
@@ -385,6 +390,7 @@ public:
     // instead of relying on ProcessGroupHCCL destructor.
     void abort(c10::optional<std::string> abortReason = c10::nullopt);
 
+    std::string getHcclCommNameWithoutInit(int rankid, std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
 protected:
     // Helper that broadcasts HCCL Master ID to all ranks through the store
     void broadcastMasterID(HcclRootInfo* hcclID);
@@ -394,6 +400,10 @@ protected:
     std::vector<std::shared_ptr<HCCLComm>>& getHCCLComm(
         const std::string& devicesKey,
         const std::vector<at::Device>& devices);
+
+    // Get the data vol for HCCL operators.
+    void recordDataVol(std::string opName, const std::string dataVol, const int currRank,
+    std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
 
     // Wrapper method which can be overridden for tests.
     virtual std::exception_ptr checkForHCCLErrors(

@@ -18,7 +18,6 @@
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
 #include "torch_npu/csrc/aten/CustomFunctions.h"
 #ifndef BUILD_LIBTORCH
-#include "torch_npu/csrc/profiler/e2e_profiler.h"
 #include "torch_npu/csrc/profiler/npu_profiler.h"
 #endif
 
@@ -147,7 +146,8 @@ at::Tensor metadata_convert_match(const at::Tensor &src, bool numelEq) {
 at::Tensor metadata_convert_match_without_copy_optimize(const at::Tensor &src) {
   TORCH_CHECK(src.device().type() == c10::DeviceType::PrivateUse1,
       "Expected all tensors to be on the same device. "
-      "Expected NPU tensor, please check whether the input tensor device is correct.");
+      "Expected NPU tensor, please check whether the input tensor device is correct.",
+      OPS_ERROR(ErrCode::TYPE));
   auto &src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
   bool numelEq = (src.numel() == c10::multiply_integers(src_desc.base_sizes_));
   return metadata_convert_match(src, numelEq);
@@ -156,7 +156,8 @@ at::Tensor metadata_convert_match_without_copy_optimize(const at::Tensor &src) {
 at::Tensor metadata_convert_match_with_copy_optimize(const at::Tensor &src) {
   TORCH_CHECK(src.device().type() == c10::DeviceType::PrivateUse1,
       "Expected all tensors to be on the same device. "
-      "Expected NPU tensor, please check whether the input tensor device is correct.");
+      "Expected NPU tensor, please check whether the input tensor device is correct.",
+      OPS_ERROR(ErrCode::TYPE));
   auto &src_desc = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_;
   bool numelEq = (src.numel() == c10::multiply_integers(src_desc.base_sizes_));
 
@@ -262,26 +263,12 @@ bool NpuUtils::IsOomError(aclError ret, int index) {
 
 void NpuUtils::check_1d(const at::Tensor &t, const char *arg, const char *fn) {
   TORCH_CHECK(t.dim() == 1, fn, ": Expected 1-D argument ", arg, ", but got ",
-              t.dim(), "-D");
+              t.dim(), "-D", OPS_ERROR(ErrCode::PARAM));
 }
 
 #ifndef BUILD_LIBTORCH
-void NpuUtils::ProfReportMarkData(const std::string &msg) {
-  if (msg.empty()) {
-    return;
-  }
-  if (get_global_enable_profiling().load(std::memory_order_relaxed)) {
-    torch_npu::profiler::PutMarkStamp(msg);
-  }
-}
-
 void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, const std::string &data, uint64_t correlation_id) {
   if (data.empty()) {
-    return;
-  }
-  if (get_global_enable_profiling().load(std::memory_order_relaxed)) {
-    uint32_t e2e_category = (category == 0 || category == 1) ? 0 : 1;
-    torch_npu::profiler::MarkQueueStamp(e2e_category, data);
     return;
   }
   if (torch_npu::profiler::profDataReportEnable().load(std::memory_order_relaxed)) {
@@ -294,8 +281,8 @@ void NpuUtils::DqueueCompileExcute(c10_npu::queue::QueueParas * para, uint32_t c
   torch_npu::profiler::reportMarkDataToNpuProfiler(category, std::string(param_val->opType), para->correlation_id);
 }
 void NpuUtils::DqueueEvent(c10_npu::queue::QueueParas * para, uint32_t category) {
-  auto param_val = static_cast<c10_npu::queue::EventParas *>(para->paramVal);
-  torch_npu::profiler::reportMarkDataToNpuProfiler(category, c10_npu::queue::EventParas::EVENT_PARAS_MAP[param_val->eventAllocatorType], para->correlation_id);
+    torch_npu::profiler::reportMarkDataToNpuProfiler(category,
+        c10_npu::queue::EventParas::EVENT_PARAS_MAP[para->paramType], para->correlation_id);
 }
 void NpuUtils::DqueueAnyncMemcpy(c10_npu::queue::QueueParas * para, uint32_t category) {
   auto param_val = static_cast<c10_npu::queue::CopyParas *>(para->paramVal);
@@ -304,11 +291,6 @@ void NpuUtils::DqueueAnyncMemcpy(c10_npu::queue::QueueParas * para, uint32_t cat
 
 void NpuUtils::ProfReportMarkDataToNpuProfiler(uint32_t category, void *data, size_t offset) {
   if (C10_UNLIKELY(!data)) {
-    return;
-  }
-  if (get_global_enable_profiling().load(std::memory_order_relaxed)) {
-    uint32_t e2e_category = (category == 2 || category == 3) ? 1 : 0;
-    torch_npu::profiler::MarkQueueStamp(e2e_category, data, offset);
     return;
   }
   if (torch_npu::profiler::profDataReportEnable().load(std::memory_order_relaxed)) {
