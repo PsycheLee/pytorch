@@ -86,6 +86,8 @@ class CANNTimelineParser(BaseParser):
             return Constant.SUCCESS, None
         output_path = os.path.join(self._cann_path, "mindstudio_profiler_output")
         while True:
+            if not os.path.exists(output_path):
+                continue
             for file_name in os.listdir(output_path):
                 if file_name.endswith('.csv'):
                     return Constant.SUCCESS, None
