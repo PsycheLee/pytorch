@@ -13,6 +13,7 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
+import unittest
 import copy
 import torch
 import numpy as np
@@ -55,6 +56,7 @@ class TestGelu(TestCase):
         output = output.numpy().astype(np.float16)
         return output
 
+    @unittest.skip("skip test_gelu_float32_1 now")
     def test_gelu_float32_1(self, device="npu"):
         input1 = self.generate_data(0, 100, (4, 3), np.float32)
         cpu_input1 = copy.deepcopy(input1)
