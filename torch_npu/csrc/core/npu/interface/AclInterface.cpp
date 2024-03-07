@@ -1,3 +1,5 @@
+#include <c10/macros/Macros.h>
+
 #include "AclInterface.h"
 
 #include "c10/util/Exception.h"
@@ -7,6 +9,7 @@
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/sanitizer/NPUTrace.h"
 
 namespace c10_npu {
 
@@ -356,6 +359,11 @@ aclError AclrtSynchronizeStreamWithTimeout(aclrtStream stream) {
   if (C10_UNLIKELY(
       c10_npu::warning_state().get_sync_debug_mode() != SyncDebugMode::L_DISABLED)) {
     c10_npu::warn_or_error_on_sync();
+  }
+  const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::get_trace();
+  if (C10_UNLIKELY(trigger)) {
+    (*trigger)->trace_npu_stream_synchronization(
+        reinterpret_cast<uintptr_t>(stream));
   }
   typedef aclError (*AclrtSynchronizeStreamWithTimeout)(aclrtStream, int32_t);
   static AclrtSynchronizeStreamWithTimeout func = (AclrtSynchronizeStreamWithTimeout)GET_FUNC(aclrtSynchronizeStreamWithTimeout);

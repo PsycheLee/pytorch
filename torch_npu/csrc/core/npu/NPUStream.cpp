@@ -13,6 +13,7 @@
 // WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 // See the License for the specific language governing permissions and
 // limitations under the License.
+#include <c10/macros/Macros.h>
 
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
@@ -20,6 +21,7 @@
 #include "torch_npu/csrc/core/npu/NPUQueue.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
+#include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #include <c10/util/Exception.h>
 #include "third_party/acl/inc/acl/acl_rt.h"
 
@@ -187,6 +189,12 @@ static void initDeviceStreamState(c10::DeviceIndex device_index) {
 
     NPU_CHECK_SUPPORTED_OR_ERROR(
         acl::AclrtCreateStreamWithConfig(&npu_streami.stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
+    const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::get_trace();
+    if (C10_UNLIKELY(trigger)) {
+      (*trigger)->trace_npu_stream_creation(
+          reinterpret_cast<uintptr_t>(npu_streami.stream));
+      npu_counters[device_index] = 0;
+    }
   }
 }
 
@@ -373,7 +381,10 @@ bool npuSynchronizeDevice(bool check_error) {
       NPU_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
     }
   }
-
+  const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::get_trace();
+  if (C10_UNLIKELY(trigger)) {
+    (*trigger)->trace_npu_device_synchronization();
+  }
   auto acl_ret = aclrtSynchronizeDevice();
   if (check_error) {
     NPU_CHECK_ERROR(acl_ret);
