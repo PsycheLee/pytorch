@@ -1,5 +1,4 @@
 import logging as logger
-from torch_npu.utils.error_code import ErrCode, dist_error
 
 from torch.distributed.optim import (
     _FunctionalAdadelta,
@@ -11,6 +10,8 @@ from torch.distributed.optim import (
     _FunctionalRprop,
     _FunctionalSGD
 )
+
+from torch_npu.utils.error_code import ErrCode, dist_error
 
 functional_optim_map = {
     "Adagrad": _FunctionalAdagrad,
