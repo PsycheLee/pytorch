@@ -18,6 +18,9 @@ from ...prof_parse.fwk_cann_relation_parser import FwkCANNRelationParser
 from ...prof_view.base_parser import BaseParser
 
 
+__all__ = []
+
+
 class RelationParser(BaseParser):
     def __init__(self, name: str, param_dict: dict):
         super().__init__(name, param_dict)

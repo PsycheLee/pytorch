@@ -29,6 +29,9 @@ from ..prof_view.integrate_parser import IntegrateParser
 from ..prof_view.communication_parser import CommunicationParser
 
 
+__all__ = []
+
+
 class ParserConfig:
     COMMON_CONFIG = {
         Constant.TENSORBOARD_TRACE_HANDLER: [

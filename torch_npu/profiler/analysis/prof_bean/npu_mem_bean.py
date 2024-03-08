@@ -17,6 +17,9 @@ from .common_bean import CommonBean
 from ..prof_common_func.constant import Constant
 
 
+__all__ = []
+
+
 class NpuMemoryBean(CommonBean):
     SHOW_HEADERS = ["event", "timestamp(us)", "allocated(KB)", "memory(KB)", "active", "stream_ptr"]
 

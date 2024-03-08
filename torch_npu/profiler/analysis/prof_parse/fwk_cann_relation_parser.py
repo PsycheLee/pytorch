@@ -19,6 +19,9 @@ from ..prof_common_func.constant import Constant, print_error_msg
 from ..prof_parse.cann_file_parser import CANNFileParser
 
 
+__all__ = []
+
+
 class FwkCANNRelationParser:
     def __init__(self, profiler_path: str):
         self._profiler_path = profiler_path

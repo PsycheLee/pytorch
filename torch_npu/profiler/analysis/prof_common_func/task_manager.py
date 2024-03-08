@@ -12,6 +12,9 @@ from torch_npu.utils.error_code import ErrCode, prof_error
 from .constant import print_error_msg
 
 
+__all__ = []
+
+
 # 并发模式，非互斥的属性可以通过|同时设置
 class ConcurrentMode:
     MAIN_PROCESS = 0  # 在主进程中执行，阻塞式，建议用于公共前置任务或好事很短的任务

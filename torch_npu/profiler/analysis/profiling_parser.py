@@ -10,6 +10,9 @@ from .profiler_config import ProfilerConfig
 from ...utils.path_manager import PathManager
 
 
+__all__ = []
+
+
 class ProfilingParser:
     def __init__(self, profiler_path: str, analysis_type: str, output_path: str, kwargs: dict):
         self._profiler_path = profiler_path

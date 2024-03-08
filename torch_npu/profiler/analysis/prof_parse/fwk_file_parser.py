@@ -29,6 +29,9 @@ from ..prof_config.fwk_file_parser_config import FwkFileParserConfig
 from .python_trace_parser import PythonTraceParser
 
 
+__all__ = []
+
+
 class FwkFileParser:
     def __init__(self, profiler_path: str):
         self._fwk_path = ProfilerPathManager.get_fwk_path(profiler_path)

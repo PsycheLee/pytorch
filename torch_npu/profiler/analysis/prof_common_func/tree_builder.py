@@ -19,6 +19,9 @@ from ..prof_bean.op_mark_bean import OpMarkBean
 from ..prof_bean.torch_op_node import TorchOpNode
 
 
+__all__ = []
+
+
 class TreeBuilder:
     @classmethod
     def build_tree(cls, event_list: list, enqueue_list: list) -> TorchOpNode:

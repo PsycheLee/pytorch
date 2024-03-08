@@ -24,6 +24,10 @@ from torch_npu.utils import npu_combine_tensors
 from torch_npu.utils.error_code import ErrCode, pta_error
 from .npu_fused_optim_base import NpuFusedOptimizerBase
 
+
+__all__ = ["NpuFusedSGD"]
+
+
 LR_MIN = 0.0
 MOMENTUM_MIN = 0.0
 DAMPENING_DEFAULT = 0.0

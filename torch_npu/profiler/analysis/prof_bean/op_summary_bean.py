@@ -17,6 +17,9 @@ from .common_bean import CommonBean
 from ..prof_common_func.csv_headers import CsvHeaders
 
 
+__all__ = []
+
+
 class OpSummaryBean(CommonBean):
     headers = []
 

@@ -22,6 +22,9 @@ from ..prof_common_func.constant import Constant
 from ..prof_common_func.constant import convert_ns2us_str
 
 
+__all__ = []
+
+
 class MemoryEnum(Enum):
     PTR = 0
     TIME_NS = 1

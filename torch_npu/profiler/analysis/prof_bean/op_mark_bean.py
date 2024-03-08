@@ -20,6 +20,9 @@ from ..profiler_config import ProfilerConfig
 from ..prof_common_func.constant import Constant
 
 
+__all__ = []
+
+
 class OpMarkEnum(Enum):
     TIME_NS = 0
     CATEGORY = 1

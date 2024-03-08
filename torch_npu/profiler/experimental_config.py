@@ -18,6 +18,9 @@ import torch_npu._C
 from .analysis.prof_common_func.constant import Constant, print_warn_msg
 
 
+__all__ = []
+
+
 def supported_profiler_level():
     return set(ProfilerLevel.__members__.values())
 

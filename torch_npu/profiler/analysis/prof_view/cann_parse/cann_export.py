@@ -25,6 +25,9 @@ from ...prof_common_func.path_manager import ProfilerPathManager
 from ...prof_view.base_parser import BaseParser
 
 
+__all__ = []
+
+
 class CANNExportParser(BaseParser):
     COMMAND_SUCCESS = 0
     error_msg = f"Export CANN Profiling data failed, please verify that the ascend-toolkit is installed and " \

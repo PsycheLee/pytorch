@@ -34,6 +34,9 @@ from .analysis.prof_common_func.path_manager import ProfilerPathManager
 from ..utils.path_manager import PathManager
 
 
+__all__ = []
+
+
 class _KinetoProfile:
     def __init__(
             self,

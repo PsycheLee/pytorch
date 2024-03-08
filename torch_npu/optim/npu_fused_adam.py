@@ -23,6 +23,9 @@ from torch_npu.utils.error_code import ErrCode, pta_error
 from .npu_fused_optim_base import NpuFusedOptimizerBase
 
 
+__all__ = ["NpuFusedAdam"]
+
+
 class NpuFusedAdam(NpuFusedOptimizerBase):
 
     """Implements Adam algorithm.

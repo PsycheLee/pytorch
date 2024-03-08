@@ -26,6 +26,9 @@ from ..prof_common_func.constant import Constant, print_error_msg, print_warn_ms
 from ..prof_common_func.constant import convert_ns2us_float, convert_ns2us_str
 
 
+__all__ = []
+
+
 class MemoryPrepareParser(BaseParser):
 
     def __init__(self, name: str, param_dict: dict):

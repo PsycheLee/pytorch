@@ -21,6 +21,9 @@ from ....utils.path_manager import PathManager
 from ..prof_common_func.constant import Constant
 
 
+__all__ = []
+
+
 class ProfilerPathManager:
     @classmethod
     def get_fwk_path(cls, profiler_path: str) -> str:

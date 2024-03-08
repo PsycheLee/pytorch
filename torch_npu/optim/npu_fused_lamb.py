@@ -30,6 +30,9 @@ from torch_npu.utils.error_code import ErrCode, pta_error
 from .npu_fused_optim_base import NpuFusedOptimizerBase
 
 
+__all__ = ["NpuFusedLamb"]
+
+
 class NpuFusedLamb(NpuFusedOptimizerBase):
     r"""Implements NpuFusedLamb algorithm.
 

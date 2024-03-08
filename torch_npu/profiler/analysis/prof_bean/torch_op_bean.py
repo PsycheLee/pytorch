@@ -20,6 +20,9 @@ from ..profiler_config import ProfilerConfig
 from ..prof_common_func.constant import Constant
 
 
+__all__ = []
+
+
 class TorchOpEnum(Enum):
     START_NS = 0
     END_NS = 1

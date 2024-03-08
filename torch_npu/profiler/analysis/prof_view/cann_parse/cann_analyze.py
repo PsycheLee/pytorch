@@ -23,6 +23,9 @@ from ...prof_common_func.path_manager import ProfilerPathManager
 from ...prof_view.base_parser import BaseParser
 
 
+__all__ = []
+
+
 class CANNAnalyzeParser(BaseParser):
     COMMAND_SUCCESS = 0
 
