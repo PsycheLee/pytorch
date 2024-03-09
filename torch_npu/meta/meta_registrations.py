@@ -521,6 +521,21 @@ def npu_quantize_meta(self, scales, zero_points, dtype, axis=1):
     return torch.empty_like(self, dtype=torch.int8)
 
 
+@impl(m, "npu_tome_merge")
+def npu_tome_merge(token_a, token_b, topk_indice, arg_max, top_rate=0.5):
+    batch = token_a.size(0)
+    seq_len_a = token_a.size(1)
+    hidden_size = token_a.size(2)
+    seq_len_b = token_b.size(1)
+    topR = math.floor((seq_len_a + seq_len_b) * top_rate)
+    heads = 8
+    unmerge_token_a_dim_list = [batch, seq_len_a - topR, hidden_size]
+    unmerge_token_b_dim_list = [batch, heads, seq_len_b, hidden_size]
+    unreduce_count_dim_list = [batch, heads, seq_len_b]
+    unreduce_count = torch.empty(unreduce_count_dim_list, dtype=torch.float32, device='meta')
+    return (token_a.new_empty(tuple(unmerge_token_a_dim_list)), token_a.new_empty(tuple(unmerge_token_b_dim_list)), torch.empty_like(unreduce_count))
+
+
 @impl(m, "npu_anti_quant")
 def npu_anti_quant_meta(x, scale, *, offset=None, dst_dtype=None, src_dtype=None):
     if dst_dtype is None:

@@ -1571,6 +1571,31 @@ class TestNpuAddRmsNorm(TestCase):
             self.assertEqual(result_x.device, npu_x1.device)
 
 
+class TestNpuTomeMerge(TestCase):
+    def test_npu_tome_merge(self):
+        with FakeTensorMode():
+            tokenA = torch.randn((4, 3072, 320)).npu().to(torch.float16)
+            tokenB = torch.randn((4, 1024, 320)).npu().to(torch.float16)
+            indices = torch.randn((4, 3072)).npu().to(torch.int64)
+            argmax = torch.randn((4, 3072)).npu().to(torch.int64)
+
+            output1 = torch.randn((4, 1024, 320)).npu().to(torch.float16)
+            output2 = torch.randn((4, 8, 1024, 320)).npu().to(torch.float16)
+            output3 = torch.randn((4, 8, 1024)).npu().to(torch.float32)
+
+            actual1, actual2, actual3 = torch_npu.npu_tome_merge(tokenA, tokenB, indices, argmax, 0.5)
+
+            self.assertEqual(actual1.dtype, output1.dtype)
+            self.assertEqual(actual1.shape, output1.shape)
+            self.assertEqual(actual1.device, output1.device)
+            self.assertEqual(actual2.dtype, output2.dtype)
+            self.assertEqual(actual2.shape, output2.shape)
+            self.assertEqual(actual2.device, output2.device)
+            self.assertEqual(actual3.dtype, output3.dtype)
+            self.assertEqual(actual3.shape, output3.shape)
+            self.assertEqual(actual3.device, output3.device)
+
+
 class TestFFN(TestCase):
     def test_npu_ffn_meta(self):
         with FakeTensorMode():
