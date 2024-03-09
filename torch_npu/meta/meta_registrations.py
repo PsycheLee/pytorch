@@ -282,7 +282,19 @@ def npu_mm_all_reduce_base_forward(x1, x2, hcom, reduce_op='sum', bias=None, ant
     else:
         return x1.new_empty(tuple(dim_list))
 
-
+@impl(m, "npu_tome_merge")
+def npu_tome_merge(token_a, token_b, topk_indice, arg_max, top_rate=0.5):
+    batch = token_a.size(0)
+    seq_len_a = token_a.size(1)
+    hidden_size = token_a.size(2)
+    seq_len_b = token_b.size(1)
+    topR = (seq_len_a + seq_len_b) * top_rate
+    heads = 8
+    unmerge_token_a_dim_list = [batch, seq_len_a - topR, hidden_size]
+    unmerge_token_b_dim_list = [batch, heads, seq_len_b, hidden_size]
+    unreduce_count_dim_list = [batch, heads, seq_len_b]
+    unreduce_count = torch.empty(unreduce_count_dim_list, dtype=torch.float32, device='meta')
+    return (token_a.new_empty(tuple(unmerge_token_a_dim_list)), token_a.new_empty(tuple(unmerge_token_b_dim_list)), torch.empty_like(unreduce_count))
 
 @impl(m, "npu_mm_reduce_scatter_base")
 def npu_mm_reduce_scatter_base_meta(self, x2, hcom, world_size, reduce_op='sum',

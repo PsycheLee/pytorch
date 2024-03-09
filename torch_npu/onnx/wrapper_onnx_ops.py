@@ -689,6 +689,18 @@ class NPUIncreFlashAttentionOP(torch.autograd.Function):
                     block_size, inner_precise)
 
 
+class NPUTomeMergeOp(torch.autogard.Function):
+    
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_tome_merge(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, token_a: Tensor, token_b: Tensor, token_indice: Tensor, arg_max: Tensor, top_rate: float = 1.0):
+        return g.op("npu::NPUTomeMerge", token_a, token_b, token_indice, arg_max, top_rate) 
+
+
+
 class NPUMaskedSoftmaxWithRelPosBiasOP(torch.autograd.Function):
 
     @staticmethod
@@ -917,6 +929,10 @@ def wrapper_npu_rms_norm(self, gamma, epsilon=1e-6):
     return NPURmsNormOP.apply(self, gamma, epsilon)
 
 
+def wrapper_npu_tome_merge(self, token_a, token_b, token_indice, arg_max, top_rate = 1.0):
+    return NPUTomeMergeOp.apply(self, token_a, token_b, token_indice, arg_max, top_rate)
+
+
 def wrapper_npu_add_rms_norm(x1, x2, gamma, epsilon=1e-6):
     return NPUAddRmsNormOP.apply(x1, x2, gamma, epsilon)
 
@@ -1115,3 +1131,4 @@ def add_onnx_ops():
     torch_npu.npu_mm_all_reduce_base = wrapper_npu_mm_all_reduce_base
     torch_npu.npu_weight_quant_batchmatmul = wrapper_npu_weight_quant_batchmatmul
     torch_npu.npu_anti_quant = wrapper_npu_anti_quant
+    torch_npu.npu_tome_merge = wrapper_npu_tome_merge
