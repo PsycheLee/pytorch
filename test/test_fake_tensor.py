@@ -1730,6 +1730,152 @@ class TestAntiQuant(TestCase):
             x = x.to(dstType)
             self.assertTrue(x.numel() * x.element_size() == res.numel() * res.element_size())
 
+class TestQuantConv2D(TestCase):
+    @unittest.skipIf(torch.__version__ != "2.1.0" and torch.__version__ != "2.2.0",
+                     "OP `AntiQuant` is only supported on torch v2.1.0, skip this ut for this torch version")
+    def test_npu_quant_conv2d(self):
+        with FakeTensorMode():
+            input = torch.randint(low=-128, high=127, size=(1, 1, 64, 64), dtype=torch.int8).npu()
+            weight = torch.randint(low=-128, high=127, size=(64, 1, 3, 3), dtype=torch.int8).npu()
+            scale = torch.randn(64, dtype=torch.int64).npu()
+            bias = torch.randn(64, dtype=torch.int32).npu()
+            offset = None
+            offset_x = 100
+            groups = 1
+            dtype = "float16"
+            strides = [1,1]
+            pads = [10,10]
+            dilations = [1,1]
+            round_mode='rint'
+            res = torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+
+            res_shape=[1, 64, 82, 82]
+            self.assertTrue(res.shape == res_shape)
+            self.assertTrue(res.dtype == torch.float16)
+
+
+            input = torch.randint(low=-128, high=127, size=(1, 64, 64, 64), dtype=torch.int8).npu()
+            try:
+                torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+            except RuntimeError as e:
+                # We expect the cross ref to succed for the first output to fail
+                # for the rng state, see Note [Seed and Offset]
+                self.assertTrue("input cin should equal to weight cin" in str(e))
+            
+            input = torch.randint(low=-128, high=127, size=(1, 1, 1, 64, 64), dtype=torch.int8).npu()
+            try:
+                torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+            except RuntimeError as e:
+                self.assertTrue("input dim or weight dim is not equal to 4" in str(e))
+
+            input = torch.randint(low=-128, high=127, size=(1, 1, 64, 64), dtype=torch.int32).npu()
+            try:
+                torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+            except RuntimeError as e:
+                self.assertTrue("input's dtype and weight's dtype should be int8" in str(e))
+
+            input = torch.randint(low=-128, high=127, size=(1, 1, 64, 64), dtype=torch.int8).npu()
+            scale = torch.randn((1,1), dtype=torch.int64).npu()
+            try:
+                torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+            except RuntimeError as e:
+                self.assertTrue("scale dim is not equal to 1" in str(e))
+            scale = torch.randn((1), dtype=torch.int64).npu()
+            try:
+                torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+            except RuntimeError as e:
+                self.assertTrue("scale shape should equal to cout" in str(e))
+            scale = torch.randn(64, dtype=torch.int32).npu()
+            try:
+                torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+            except RuntimeError as e:
+                self.assertTrue("scale's dtype should be int64" in str(e))
+
+            scale = torch.randn(64, dtype=torch.int64).npu()
+            bias = torch.randn((64, 64), dtype=torch.int32).npu()
+            try:
+                torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+            except RuntimeError as e:
+                self.assertTrue("bias dim is not equal to 1" in str(e))
+            bias = torch.randn(1, dtype=torch.int32).npu()
+            try:
+                torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+            except RuntimeError as e:
+                self.assertTrue("bias shape should equal to cout" in str(e))
+            bias = torch.randn(64, dtype=torch.int64).npu()
+            try:
+                torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+            except RuntimeError as e:
+                self.assertTrue("bias' dtype should be int32" in str(e))
+            
+            bias = torch.randn(64, dtype=torch.int32).npu()
+            dtype = "float32"
+            try:
+                torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+            except RuntimeError as e:
+                self.assertTrue("output dtype should be float16" in str(e))
+            
+            dtype = "float16"
+            pads = [1,1,1,1]
+            try:
+                torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+            except RuntimeError as e:
+                self.assertTrue("attrs's dim should be 2, but pads dim" in str(e))
+            pads = [-1,-1]
+            try:
+                torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+            except RuntimeError as e:
+                self.assertTrue("pads's value should large or equal to 0" in str(e))
+            pads = [0,0]
+            strides = [-1,-1]
+            try:
+                torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+            except RuntimeError as e:
+                self.assertTrue("strides's value should large than 0" in str(e))
+            strides = [1,1]
+            dilations = [-1,-1]
+            try:
+                torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+            except RuntimeError as e:
+                self.assertTrue("dilations's value should large than 0" in str(e))
+            dilations = [1,1]
+            groups = 2
+            try:
+                torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+            except RuntimeError as e:
+                self.assertTrue("groups should be 1, but now" in str(e))
+            groups = 1
+            offset_x= -1000
+            try:
+                torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+            except RuntimeError as e:
+                self.assertTrue("offset_x should be [-128,127]" in str(e))
+            offset_x = -1
+            round_mode = "round"
+            try:
+                torch_npu.npu_quant_conv2d(input, weight, scale, dtype, strides, pads, dilations,
+                     groups, offset_x, round_mode, bias, offset)
+            except RuntimeError as e:
+                self.assertTrue("round_mode should be rint, but round_mode is" in str(e))
+
+
 instantiate_parametrized_tests(FakeTensorTest)
 instantiate_device_type_tests(FakeTensorOpInfoTest, globals(), only_for="cpu")
 
