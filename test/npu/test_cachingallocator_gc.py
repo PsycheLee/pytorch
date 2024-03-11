@@ -2,7 +2,7 @@ import os
 
 import torch
 
-import torch_npu
+import torch_npu  
 from torch_npu.testing.testcase import TestCase, run_tests
 
 os.environ["PYTORCH_NPU_ALLOC_CONF"] = "garbage_collection_threshold:0.1"
