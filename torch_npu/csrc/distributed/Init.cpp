@@ -382,15 +382,15 @@ PyObject* c10d_init(PyObject* _unused, PyObject* noargs) {
              reducer.set_logger(logger_weakref);
            });
 
-  py::module_ dist = py::module_::import("torch.distributed");
-  auto processGroupHCCL = intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupHCCL>(
-      module, "ProcessGroupHCCL", dist.attr("ProcessGroup"))
-      .def(py::init<c10::intrusive_ptr<::c10d::Store>&,
+    py::module_ dist = py::module_::import("torch.distributed");
+    auto processGroupHCCL = intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupHCCL>(
+        module, "ProcessGroupHCCL", dist.attr("ProcessGroup"))
+        .def(py::init<c10::intrusive_ptr<::c10d::Store>&,
                     int,
                     int,
                     c10::intrusive_ptr<::c10d_npu::ProcessGroupHCCL::Options>>(),
-           py::call_guard<py::gil_scoped_release>())
-      .def(py::init([](const c10::intrusive_ptr<::c10d::Store>& store,
+        py::call_guard<py::gil_scoped_release>())
+        .def(py::init([](const c10::intrusive_ptr<::c10d::Store>& store,
                        int rank,
                        int size,
                        const std::chrono::milliseconds& timeout) {
@@ -401,11 +401,11 @@ PyObject* c10d_init(PyObject* _unused, PyObject* noargs) {
                                store, rank, size, options);
                         }
                    ),
-           py::arg("store"),
-           py::arg("rank"),
-           py::arg("size"),
-           py::arg("timeout") = kProcessGroupDefaultTimeout,
-           py::call_guard<py::gil_scoped_release>())
+        py::arg("store"),
+        py::arg("rank"),
+        py::arg("size"),
+        py::arg("timeout") = kProcessGroupDefaultTimeout,
+        py::call_guard<py::gil_scoped_release>())
       .def("get_hccl_comm", &::c10d_npu::ProcessGroupHCCL::getHcclComm)
       .def("get_hccl_comm_name", &::c10d_npu::ProcessGroupHCCL::getHcclCommName)
       .def_property_readonly("options", &::c10d_npu::ProcessGroupHCCL::getOptions)
@@ -442,9 +442,9 @@ PyObject* c10d_init(PyObject* _unused, PyObject* noargs) {
       .def(py::init<>())
       .def_readwrite("op_timeout", &::c10d_npu::ProcessGroupHCCL::Options::opTimeout);
 
-  auto cDist = py::module_::import("torch._C._distributed_c10d");
-  auto parallelStore = intrusive_ptr_no_gil_destructor_class_<::c10d::ParallelTcpStore>(
-      module, "ParallelStore", cDist.attr("Store"), R"(
+    auto cDist = py::module_::import("torch._C._distributed_c10d");
+    auto parallelStore = intrusive_ptr_no_gil_destructor_class_<::c10d::ParallelTcpStore>(
+        module, "ParallelStore", cDist.attr("Store"), R"(
 A TCP-Parallel-Epoll-based distributed key-value store implementation. The server store holds
 the data, while the client stores can connect to the server store over TCP and
 perform actions such as :meth:`~torch.distributed.store.set` to insert a key-value
@@ -485,7 +485,7 @@ Example::
 
             ::c10d::TCPStoreOptions opts{ port, isServer, numWorkers, waitWorkers, timeout, multiTenant };
             return c10::make_intrusive <::c10d::ParallelTcpStore>(host, opts);
-        }), py::arg("host") = "127.0.0.1", py::arg("port") = 29500, py::arg("world_size") = -1,
+         }), py::arg("host") = "127.0.0.1", py::arg("port") = 29500, py::arg("world_size") = -1,
          py::arg("is_server") = false, py::arg("timeout") = std::chrono::milliseconds(300000),
          py::arg("wait_workers") = true, py::arg("multi_tenant") = false);
 

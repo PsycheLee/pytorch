@@ -100,7 +100,9 @@ int TcpClient::SyncCall(const StoreMessage &request, StoreMessage &response) noe
     uint8_t buffer[READ_BUF_SZ];
     std::vector<uint8_t> responseBuf;
 
-    while (true) {
+    bool finished = false;
+    int result = -1;
+    while (!finished) {
         do {
             ret = read(socketFd_, buffer, READ_BUF_SZ);
             if (ret < 0) {
@@ -115,15 +117,21 @@ int TcpClient::SyncCall(const StoreMessage &request, StoreMessage &response) noe
         auto unpackRet = StoreMessagePacker::Unpack(responseBuf, response);
         if (unpackRet < 0L) {
             LOG(ERROR) << "unpack response data from server(" << host_ << ":" << port_ << ") failed " << unpackRet;
-            return -1;
+            finished = true;
+            result = -1;
+            continue;
         }
 
         if (response.mt == request.mt) {
-            return 0;
+            finished = true;
+            result = 0;
+            continue;
         }
 
         responseBuf.erase(responseBuf.begin(), responseBuf.begin() + unpackRet);
     }
+
+    return result;
 }
 
 int TcpClient::SetReceiveTimeout(const std::chrono::milliseconds &value) const noexcept

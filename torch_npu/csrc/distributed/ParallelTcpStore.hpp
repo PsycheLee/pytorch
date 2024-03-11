@@ -49,7 +49,7 @@ private:
     bool CheckAllKeysExistInLock(const std::vector<std::string> &keys) noexcept;
 
 private:
-    typedef pta::StoreMessage (ParallelStoreServer::*RequestHandler)(int, const pta::StoreMessage &);
+    using RequestHandler = std::function<pta::StoreMessage(int, const pta::StoreMessage &)>;
     std::unique_ptr<pta::ParallelTcpServer> server_;
     std::unordered_map<pta::MessageType, RequestHandler> requestHandlers_;
     std::unordered_map<std::string, std::vector<uint8_t>> keyStore_;
@@ -89,8 +89,6 @@ private:
         c10::optional<std::size_t> numWorkers);
 
 private:
-    typedef pta::StoreMessage (ParallelTcpStore::*RequestHandler)(int, const pta::StoreMessage &);
-
     pta::TcpClient client_;
     std::shared_ptr<pta::ParallelStoreServer> server_;
     std::mutex clientMutex_;

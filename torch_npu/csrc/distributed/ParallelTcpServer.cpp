@@ -30,14 +30,16 @@ static constexpr uint32_t BUFFER_EXPEND_SIZE = 256;
 
 void ClientIoContext::ReceiveData() noexcept
 {
-    while (true) {
+    bool finished = false;
+    while (!finished) {
         if (recBuf_.size() - recSize_ < BUFFER_LOW_LEVEL) {
             recBuf_.resize(recBuf_.size() + BUFFER_EXPEND_SIZE);
         }
 
         auto count = read(fd_, recBuf_.data() + recSize_, recBuf_.size() - recSize_);
         if (count <= 0) {
-            break;
+            finished = true;
+            continue;
         }
 
         recSize_ += static_cast<uint32_t>(count);
@@ -122,6 +124,7 @@ int ParallelTcpServer::Start() noexcept
     epCtlFd_ = CreateEpoll(listenSocket_);
     if (epCtlFd_ < 0) {
         close(listenSocket_);
+        listenSocket_ = -1;
         delete[] buffer_;
         buffer_ = nullptr;
         return -1;
@@ -166,8 +169,13 @@ void ParallelTcpServer::Stop() noexcept
 
     ctlThread_.join();
     close(epCtlFd_);
+    epCtlFd_ = -1;
+
     close(listenSocket_);
+    listenSocket_ = -1;
+
     delete[] buffer_;
+    buffer_ = nullptr;
 }
 
 void ParallelTcpServer::WakeupWaitingClients(const std::string &key) noexcept
@@ -321,7 +329,7 @@ void ParallelTcpServer::ProcessListenEvent(uint32_t event) noexcept
     socklen_t sockLen;
     struct sockaddr_in cliAddr {};
 
-    while (true) {
+    while (running_) {
         sockLen = sizeof(cliAddr);
         connFd = accept(listenSocket_, reinterpret_cast<struct sockaddr *>(&cliAddr), &sockLen);
         if (connFd < 0) {
@@ -354,6 +362,7 @@ void ParallelTcpServer::ProcessClientEvent(int epFd, int fd, uint32_t event,
     if (event & (EPOLLRDHUP | EPOLLHUP)) {
         epoll_ctl(epFd, EPOLL_CTL_DEL, fd, nullptr);
         close(fd);
+        fd = -1;
         ctx.erase(fd);
         return;
     }

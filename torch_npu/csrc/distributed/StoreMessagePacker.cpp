@@ -21,15 +21,11 @@ namespace pta {
  * size  mt  keyN  keys       vN    values
  * +----+----+----+----------+----+------------+
  * | 8B | 1B | 8B | KEYS = ? | 8B | VALUES = ? |
- *
  * each key in keys:
- *
  * KeyL  key
  * +----+-------+
  * | 8B | bytes |
- *
  * each value in values:
- *
  * vL    value
  * +----+-------+
  * | 8B | bytes |
@@ -101,7 +97,7 @@ int64_t StoreMessagePacker::Unpack(const std::vector<uint8_t> &buffer, StoreMess
     for (auto i = 0UL; i < keyCount; i++) {
         auto keySize = *reinterpret_cast<const uint64_t *>(ptr);
         ptr += sizeof(uint64_t);
-        message.keys.emplace_back( reinterpret_cast<const char *>(ptr), keySize );
+        message.keys.emplace_back(reinterpret_cast<const char *>(ptr), keySize);
         ptr += keySize;
     }
 
@@ -111,7 +107,7 @@ int64_t StoreMessagePacker::Unpack(const std::vector<uint8_t> &buffer, StoreMess
     for (auto i = 0UL; i < valueCount; i++) {
         auto valueSize = *reinterpret_cast<const uint64_t *>(ptr);
         ptr += sizeof(uint64_t);
-        message.values.emplace_back( ptr, ptr + valueSize );
+        message.values.emplace_back(ptr, ptr + valueSize);
         ptr += valueSize;
     }
 

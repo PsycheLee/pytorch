@@ -1,6 +1,18 @@
-//
-// Created by l00391713 on 2024/3/5.
-//
+/**
+ * @copyright Copyright (c) 2024 Huawei Technologies Co., Ltd. All rights reserved.
+ *
+ * Licensed under the BSD 3-Clause License  (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ * https://opensource.org/licenses/BSD-3-Clause
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
 #include "ParallelTcpServer.hpp"
 #include "ParallelTcpStore.hpp"
 
@@ -56,7 +68,7 @@ pta::StoreMessage ParallelStoreServer::ProcessRequest(int fd, const pta::StoreMe
 {
     auto pos = requestHandlers_.find(request.mt);
     if (pos != requestHandlers_.end()) {
-        return (this->*pos->second)(fd, request);
+        return pos->second(fd, request);
     }
 
     LOG(ERROR) << "unsupported message type " << static_cast<uint32_t>(request.mt);
@@ -213,14 +225,22 @@ pta::StoreMessage ParallelStoreServer::ProcessWaitKeysRequest(int fd, const pta:
 
 void ParallelStoreServer::InitializeHandlers() noexcept
 {
-    requestHandlers_.emplace(pta::MessageType::SET, &ParallelStoreServer::ProcessSetRequest);
-    requestHandlers_.emplace(pta::MessageType::COMPARE_SET, &ParallelStoreServer::ProcessCompareSetRequest);
-    requestHandlers_.emplace(pta::MessageType::GET, &ParallelStoreServer::ProcessGetRequest);
-    requestHandlers_.emplace(pta::MessageType::ADD, &ParallelStoreServer::ProcessAddRequest);
-    requestHandlers_.emplace(pta::MessageType::CHECK, &ParallelStoreServer::ProcessCheckRequest);
-    requestHandlers_.emplace(pta::MessageType::WAIT, &ParallelStoreServer::ProcessWaitKeysRequest);
-    requestHandlers_.emplace(pta::MessageType::GET_NUM_KEYS, &ParallelStoreServer::ProcessGetNumKeyRequest);
-    requestHandlers_.emplace(pta::MessageType::DELETE_KEY, &ParallelStoreServer::ProcessDeleteRequest);
+    requestHandlers_.emplace(pta::MessageType::SET,
+        [this](int fd, const pta::StoreMessage &req) { return ProcessSetRequest(fd, req); });
+    requestHandlers_.emplace(pta::MessageType::COMPARE_SET,
+        [this](int fd, const pta::StoreMessage &req) { return ProcessCompareSetRequest(fd, req); });
+    requestHandlers_.emplace(pta::MessageType::GET,
+        [this](int fd, const pta::StoreMessage &req) { return ProcessGetRequest(fd, req); });
+    requestHandlers_.emplace(pta::MessageType::ADD,
+        [this](int fd, const pta::StoreMessage &req) { return ProcessAddRequest(fd, req); });
+    requestHandlers_.emplace(pta::MessageType::CHECK,
+        [this](int fd, const pta::StoreMessage &req) { return ProcessCheckRequest(fd, req); });
+    requestHandlers_.emplace(pta::MessageType::WAIT,
+        [this](int fd, const pta::StoreMessage &req) { return ProcessWaitKeysRequest(fd, req); });
+    requestHandlers_.emplace(pta::MessageType::GET_NUM_KEYS,
+        [this](int fd, const pta::StoreMessage &req) { return ProcessGetNumKeyRequest(fd, req); });
+    requestHandlers_.emplace(pta::MessageType::DELETE_KEY,
+        [this](int fd, const pta::StoreMessage &req) { return ProcessDeleteRequest(fd, req); });
 }
 
 bool ParallelStoreServer::CheckAllKeysExistInLock(const std::vector<std::string> &keys) noexcept

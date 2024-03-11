@@ -1,9 +1,9 @@
 try:
     from urllib.parse import urlparse, urlunparse
-except ImportError:
+except ImportError as e:
     raise ImportError(
         "urllib cannot be found, urlparse from python2 is no longer supported."
-    )
+    ) from e
 
 import os
 import logging
@@ -11,12 +11,12 @@ from datetime import timedelta
 from typing import Dict, Optional, Union, cast, Tuple
 from torch.distributed.rendezvous import register_rendezvous_handler as register_rendezvous_handler
 from torch._C._distributed_c10d import _DEFAULT_PG_TIMEOUT
-from torch_npu.distributed import ParallelStore
 from torch.distributed import Store, PrefixStore
 from torch.distributed.elastic.rendezvous.api import RendezvousParameters, RendezvousHandler
 from torch.distributed.elastic.rendezvous.api import rendezvous_handler_registry as handler_registry
 from torch.distributed.elastic.rendezvous.utils import parse_rendezvous_endpoint
 from torch.distributed.run import parse_args as torch_parse_cmd_args
+from torch_npu.distributed import ParallelStore
 
 log = logging.getLogger(__name__)
 
@@ -81,8 +81,6 @@ def _parallel_rendezvous_handler(
 
     rank = int(query["rank"])
     world_size = int(query["world_size"])
-    assert result.hostname is not None
-
     store = _create_c10d_store(result.hostname, result.port, rank, world_size, timeout)
 
     yield (store, rank, world_size)
@@ -148,16 +146,17 @@ class ParallelTCPRendezvous(RendezvousHandler):
     def shutdown(self) -> bool:
         return True
 
+
 def _create_parallel_handler(params: RendezvousParameters) -> RendezvousHandler:
     origin_args = torch_parse_cmd_args(args=None)
-    if not 'node_rank' in origin_args:
+    if 'node_rank' not in origin_args:
         raise ValueError(
             "rank is absent in RendezvousParameters."
             "Try add --node_rank to the cmd request"
         )
     params.config["rank"] = origin_args.node_rank
 
-    if not 'master_addr' in origin_args or not 'master_port' in origin_args:
+    if 'master_addr' not in origin_args or 'master_port' not in origin_args:
         raise ValueError(
             "endpoint is absent in RendezvousParameters"
             "Try add --master_port and --master_addr to the cmd request"
@@ -181,6 +180,7 @@ def _create_parallel_handler(params: RendezvousParameters) -> RendezvousHandler:
     return ParallelTCPRendezvous(
         master_addr, master_port, rank, world_size, run_id, timeout
     )
+
 
 def rendezvous_init():
     register_rendezvous_handler("parallel", _parallel_rendezvous_handler)

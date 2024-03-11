@@ -41,6 +41,9 @@ from torch_npu._C._distributed_c10d import (
     _compute_bucket_assignment_by_size,
     _verify_params_across_processes,
 )
+
+from torch_npu.distributed import rendezvous
+
 from .distributed_c10d import Group as group
 from .distributed_c10d import (
     _backend, Backend, GroupMember, is_hccl_available, is_initialized, get_backend,
@@ -61,5 +64,4 @@ fsdp_patches = [
     ["distributed.fsdp", fsdp]
 ]
 
-import torch_npu.distributed.rendezvous as rendezvous
 rendezvous.rendezvous_init()
