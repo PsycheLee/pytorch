@@ -116,7 +116,6 @@ def _apply_patches(monkey_patches):
 
 
 def _apply_distributed_patches():
-    torch.nn.parallel.DistributedDataParallel._ddp_init_helper = torch_npu.utils.module._ddp_init_helper
     _apply_patches([["distributed", torch_npu.distributed]])
 
 
@@ -148,8 +147,6 @@ _apply_patches(all_monkey_patches)
 _apply_distributed_patches()
 apply_class_patches()
 asd_patch()
-torch.distributed.is_hccl_available = lambda: True
-    
 # this must be placed at the end
 torch_npu._C._initExtension()
 
@@ -179,3 +176,9 @@ _register_ops_under_dtensor_rules()
 
 # register npu device interface for dynamo
 _dynamo_register_interface_for_device()
+
+# Enable NPU Sanitizer
+if 'TORCH_NPU_SANITIZER' in os.environ:
+    import torch_npu.npu._sanitizer as csan
+
+    csan.enable_npu_sanitizer()
