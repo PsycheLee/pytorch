@@ -23,13 +23,13 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
 
   NPUGuardImpl() {}
   explicit NPUGuardImpl(c10::DeviceType t) {
-    TORCH_INTERNAL_ASSERT(t == c10::DeviceType::PrivateUse1);
+    TORCH_INTERNAL_ASSERT(t == c10::DeviceType::PrivateUse1, PTA_ERROR(ErrCode::PARAM));
   }
   c10::DeviceType type() const override {
     return c10::DeviceType::PrivateUse1;
   }
   c10::Device exchangeDevice(c10::Device d) const override {
-    TORCH_INTERNAL_ASSERT(d.type() == c10::DeviceType::PrivateUse1);
+    TORCH_INTERNAL_ASSERT(d.type() == c10::DeviceType::PrivateUse1, PTA_ERROR(ErrCode::PARAM));
     c10::Device old_device = getDevice();
     if (old_device.index() != d.index()) {
       NPU_CHECK_ERROR(c10_npu::SetDevice(d.index()));
@@ -42,7 +42,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
     return c10::Device(c10::DeviceType::PrivateUse1, device);
   }
   void setDevice(c10::Device d) const override{
-    TORCH_INTERNAL_ASSERT(d.type() == c10::DeviceType::PrivateUse1);
+    TORCH_INTERNAL_ASSERT(d.type() == c10::DeviceType::PrivateUse1, PTA_ERROR(ErrCode::PARAM));
     NPU_CHECK_ERROR(c10_npu::SetDevice(d.index()));
   }
   void uncheckedSetDevice(c10::Device d) const noexcept override {
@@ -98,7 +98,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
         device_index,
         " does not match recording stream's device index ",
         stream.device_index(),
-        ".");
+        ".", PTA_ERROR(ErrCode::PARAM));
 
     aclrtEvent npu_event = static_cast<aclrtEvent>(*event);
     NPUStream npu_stream{stream};

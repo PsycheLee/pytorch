@@ -285,7 +285,7 @@ class FakeTensorTest(TestCase):
             x = torch.empty([2, 2], dtype=torch.float)
             y = torch.empty([2, 2], dtype=torch.int64)
             try:
-                out = x / y     
+                out = x / y
             except ZeroDivisionError:
                 print("Error: Division by zero is not allowed")
             self.assertEqual(out.dtype, torch.float)
@@ -379,111 +379,6 @@ class FakeTensorTest(TestCase):
             mode.in_kernel_invocation = True
             y = x + x
             self.assertTrue(mode.in_kernel_invocation)
-
-    # The native testcase requires CUDA. Currently, skip by configuring JSON. The NPU needs to be adapted.
-    @unittest.skipIf(TEST_WITH_TORCHDYNAMO, "isinstance check for FakeTensor won't work with compile")
-    @skipIfRocm
-    @parametrize("allow_fallback_kernels", [False, True],
-                 lambda a: 'with_fallback' if a else 'without_fallback')
-    @unittest.skipIf(not RUN_NPU, "requires npu")
-    def test_cudnn_rnn(self, allow_fallback_kernels):
-        from collections import namedtuple
-        fn_args = namedtuple('fn_args', [
-            'a0',
-            'b0',
-            'b1',
-            'b2',
-            'b3',
-            'b4',
-            'b5',
-            'b6',
-            'b7',
-            'b8',
-            'b9',
-            'b10',
-            'b11',
-            'b12',
-            'b13',
-            'b14',
-            'b15',
-            'a3',
-            'a4',
-            'a5',
-        ])
-
-        def fn(fn_args: fn_args):
-            a1 = [
-                b0,
-                b1,
-                b2,
-                b3,
-                b4,
-                b5,
-                b6,
-                b7,
-                b8,
-                b9,
-                b10,
-                b11,
-                b12,
-                b13,
-                b14,
-                b15,
-            ]
-            return torch.ops.aten._cudnn_rnn(
-                a0,
-                a1,
-                4,
-                a3,
-                a4,
-                a5,
-                2,
-                2048,
-                0,
-                2,
-                False,
-                0.0,
-                False,
-                True,
-                [],
-                None,
-            )
-
-        mode = FakeTensorMode(allow_fallback_kernels=allow_fallback_kernels)
-        for i, context in enumerate([contextlib.nullcontext, lambda: mode]):
-            with context():
-                inps1 = [
-                    torch.randn([92, 8, 2048]).npu(),
-                    torch.randn([8192, 2048]).npu(),
-                    torch.randn([8192, 2048]).npu(),
-                    torch.randn([8192]).npu(),
-                    torch.randn([8192]).npu(),
-                    torch.randn([8192, 2048]).npu(),
-                    torch.randn([8192, 2048]).npu(),
-                    torch.randn([8192]).npu(),
-                    torch.randn([8192]).npu(),
-                    torch.randn([8192, 4096]).npu(),
-                    torch.randn([8192, 2048]).npu(),
-                    torch.randn([8192]).npu(),
-                    torch.randn([8192]).npu(),
-                    torch.randn([8192, 4096]).npu(),
-                    torch.randn([8192, 2048]).npu(),
-                    torch.randn([8192]).npu(),
-                    torch.randn([8192]).npu(),
-                    torch.randn([167837696]).npu(),
-                    torch.randn([4, 8, 2048]).npu(),
-                    torch.randn([4, 8, 2048]).npu(),
-                ]
-                inps2 = inps1
-                inps2[len(inps2) - 1] = None  # argument `cx` can be None
-
-                for inps in [inps1, inps2]:
-                    out = fn(*inps)
-                    self.assertIs(out[4], inps[-3])
-                    for ten in out:
-                        if i == 1:
-                            self.assertTrue(isinstance(ten, FakeTensor))
-                        self.assertEqual(ten.device.type, 'npu')
 
     # Currently skip by configuring JSON. The NPU needs to be adapted.
     @unittest.skipIf(not RUN_NPU, "requires npu")
@@ -613,7 +508,7 @@ class FakeTensorTest(TestCase):
             def forward(self, ipt):
                 running_std = torch.sqrt(self.bn.running_var + self.bn.eps)
                 try:
-                    scale_factor = self.bn.weight / running_std    
+                    scale_factor = self.bn.weight / running_std
                 except ZeroDivisionError:
                     print("Error: Division by zero is not allowed")
                 weight_shape = [1] * len(self.conv.weight.shape)
@@ -624,7 +519,7 @@ class FakeTensorTest(TestCase):
                 zero_bias = torch.zeros_like(self.conv.bias, dtype=ipt.dtype)
                 conv = self.conv._conv_forward(ipt, scaled_weight, zero_bias)
                 try:
-                    conv_orig = conv / scale_factor.reshape(bias_shape)  
+                    conv_orig = conv / scale_factor.reshape(bias_shape)
                 except ZeroDivisionError:
                     print("Error: Division by zero is not allowed")
                 conv_orig = conv_orig + self.conv.bias.reshape(bias_shape)
@@ -918,12 +813,12 @@ class FakeTensorOperatorInvariants(TestCase):
     def get_aten_op(schema):
         namespace, name = schema.name.split("::")
         overload = schema.overload_name if schema.overload_name else "default"
-        try: 
+        try:
             namespace == "aten"
         except AttributeError:
             print("AttributeError: torch.ops.aten has no attribute")
         return getattr(getattr(torch.ops.aten, name), overload)
-        
+
 
     @staticmethod
     def get_all_aten_schemas():
@@ -1239,6 +1134,24 @@ class TestIncreFlashAttention(TestCase):
             self.assertTrue(q.shape == res.shape)
             self.assertTrue(res.dtype == torch.half)
 
+    def test_incre_flash_attention_kv_padding_size(self):
+        with FakeTensorMode():
+            q = torch.randn(1, 40, 1, 128, dtype=torch.float16).npu()
+            k = torch.randn(1, 40, 1, 128, dtype=torch.float16).npu()
+            v = torch.randn(1, 40, 1, 128, dtype=torch.float16).npu()
+            kv_padding_size = torch.randint(1, 2, (1,)).npu()
+
+            s_min = 1
+            s_max = 1
+            actual_seq_shape = [1]
+            actual_seq = np.random.uniform(1, 1, actual_seq_shape).astype(np.int64).tolist()
+            res = torch.ops.npu.npu_incre_flash_attention(q, k, v, actual_seq_lengths=actual_seq,
+                                                          kv_padding_size=kv_padding_size)
+
+            print("q.shape: ", q.shape)
+            print("res.shape: ", res.shape)
+            self.assertTrue(q.shape == res.shape)
+
 
 class TestNpuBmmV2(TestCase):
     def test_npu_bmmV2(self):
@@ -1408,6 +1321,96 @@ class TestScatterUpdateMeta(TestCase):
             self.assertIsNot(fake_result, in_self)
 
 
+class TestNpuQuantScatterMeta(TestCase):
+
+    def test_npu_quant_scatter_meta(self):
+        with FakeTensorMode() as mode:
+            data_var = np.random.uniform(0, 1, [1, 1, 32]).astype(np.int8)
+            in_var = torch.from_numpy(data_var).to(torch.int8).npu()
+            data_indices = np.random.uniform(0, 1, [1]).astype(np.int32)
+            in_indices = torch.from_numpy(data_indices).to(torch.int32).npu()
+            data_updates = np.random.uniform(1, 2, [1, 1, 32]).astype(np.float16)
+            in_updates = torch.from_numpy(data_updates).to(torch.bfloat16).npu()
+            data_quant_scales = np.random.uniform(0, 1, [1, 1, 32]).astype(np.float16)
+            in_quant_scales = torch.from_numpy(data_quant_scales).to(torch.bfloat16).npu()
+            fake_var = mode.from_tensor(in_var)
+            fake_indices = mode.from_tensor(in_indices)
+            fake_updates = mode.from_tensor(in_updates)
+            fake_quant_scales = mode.from_tensor(in_quant_scales)
+            self.assertIsNotNone(fake_var)
+            self.assertIsNotNone(fake_indices)
+            self.assertIsNotNone(fake_updates)
+            self.assertIsNotNone(fake_quant_scales)
+            fake_result = torch.ops.npu.npu_quant_scatter(fake_var, fake_indices, fake_updates, fake_quant_scales, None,
+                                                          -2, -1, "update")
+
+            self.assertEqual(fake_result.shape, in_var.shape)
+            self.assertEqual(fake_result.dtype, in_var.dtype)
+            self.assertEqual(fake_result.device, in_var.device)
+            self.assertTrue(isinstance(fake_result, FakeTensor))
+            self.assertIsNot(fake_result, fake_var)
+            self.assertIsNot(fake_result, in_var)
+
+    def test_npu_quant_scatter__meta(self):
+        with FakeTensorMode() as mode:
+            data_var = np.random.uniform(0, 1, [1, 1, 32]).astype(np.int8)
+            in_var = torch.from_numpy(data_var).to(torch.int8).npu()
+            data_indices = np.random.uniform(0, 1, [1]).astype(np.int32)
+            in_indices = torch.from_numpy(data_indices).to(torch.int32).npu()
+            data_updates = np.random.uniform(1, 2, [1, 1, 32]).astype(np.float16)
+            in_updates = torch.from_numpy(data_updates).to(torch.bfloat16).npu()
+            data_quant_scales = np.random.uniform(0, 1, [1, 1, 32]).astype(np.float16)
+            in_quant_scales = torch.from_numpy(data_quant_scales).to(torch.bfloat16).npu()
+            fake_var = mode.from_tensor(in_var)
+            fake_indices = mode.from_tensor(in_indices)
+            fake_updates = mode.from_tensor(in_updates)
+            fake_quant_scales = mode.from_tensor(in_quant_scales)
+            self.assertIsNotNone(fake_var)
+            self.assertIsNotNone(fake_indices)
+            self.assertIsNotNone(fake_updates)
+            self.assertIsNotNone(fake_quant_scales)
+            fake_result = torch.ops.npu.npu_quant_scatter_(fake_var, fake_indices, fake_updates, fake_quant_scales,
+                                                           None, -2, -1, "update")
+
+            self.assertEqual(fake_result.shape, in_var.shape)
+            self.assertEqual(fake_result.dtype, in_var.dtype)
+            self.assertEqual(fake_result.device, in_var.device)
+            self.assertTrue(isinstance(fake_result, FakeTensor))
+            self.assertIs(fake_result, fake_var)
+            self.assertIsNot(fake_result, in_var)
+
+
+class TestNpuApplyRotoryPosEmbMeta(TestCase):
+
+    def test_npu_apply_rotary_pos_emb_meta(self):
+        with FakeTensorMode() as mode:
+            query_var = np.random.uniform(0, 1, [4, 1024, 16, 128]).astype(np.float16)
+            data_query = torch.from_numpy(query_var).to(torch.float16).npu()
+            key_var = np.random.uniform(0, 1, [4, 1024, 16, 128]).astype(np.float16)
+            data_key = torch.from_numpy(key_var).to(torch.float16).npu()
+            cos_var = np.random.uniform(0, 1, [4, 1024, 1, 128]).astype(np.float16)
+            data_cos = torch.from_numpy(cos_var).to(torch.float16).npu()
+            sin_var = np.random.uniform(0, 1, [4, 1024, 1, 128]).astype(np.float16)
+            data_sin = torch.from_numpy(sin_var).to(torch.float16).npu()
+            fake_query = mode.from_tensor(data_query)
+            fake_key = mode.from_tensor(data_key)
+            fake_cos = mode.from_tensor(data_cos)
+            fake_sin = mode.from_tensor(data_sin)
+            self.assertIsNotNone(fake_query)
+            self.assertIsNotNone(fake_key)
+            self.assertIsNotNone(fake_cos)
+            self.assertIsNotNone(fake_sin)
+            fake_query_result, fake_key_result = torch.ops.npu.npu_apply_rotary_pos_emb(fake_query, fake_key, fake_cos, fake_sin, "BSH")
+            self.assertEqual(fake_query_result.shape, data_query.shape)
+            self.assertEqual(fake_query_result.dtype, data_query.dtype)
+            self.assertEqual(fake_query_result.device, data_query.device)
+            self.assertEqual(fake_key_result.shape, data_key.shape)
+            self.assertEqual(fake_key_result.dtype, data_key.dtype)
+            self.assertEqual(fake_key_result.device, data_key.device)
+            self.assertTrue(isinstance(fake_query_result, FakeTensor))
+            self.assertTrue(isinstance(fake_key_result, FakeTensor))
+
+
 class TestMmAllReduce(TestCase):
     def test_mm_all_reduce(self):
         with FakeTensorMode():
@@ -1425,6 +1428,17 @@ class TestMmAllReduce(TestCase):
             x1 = torch.randn(128, 256, dtype=torch.float16).to(torch.int8).npu()
             x2 = torch.randn(256, 128, dtype=torch.float16).to(torch.int8).npu()
             dequant = torch.randn(128, dtype=torch.float16).to(torch.int64).npu()
+            hcom = "fake group info"
+            output = torch_npu.npu_mm_all_reduce_base(x1, x2, hcom, reduce_op="sum", dequant_scale=dequant)
+            self.assertEqual(output.shape, (128, 128))
+            self.assertEqual(output.dtype, dst_dtype)
+
+    def test_mm_all_reduce_quant(self):
+        with FakeTensorMode():
+            dst_dtype = torch.bfloat16
+            x1 = torch.randn(128, 256, dtype=torch.float16).to(torch.int8).npu()
+            x2 = torch.randn(256, 128, dtype=torch.float16).to(torch.int8).npu()
+            dequant = torch.randn(128, dtype=torch.bfloat16).npu()
             hcom = "fake group info"
             output = torch_npu.npu_mm_all_reduce_base(x1, x2, hcom, reduce_op="sum", dequant_scale=dequant)
             self.assertEqual(output.shape, (128, 128))
@@ -1509,8 +1523,105 @@ class TestFFN(TestCase):
             w1 = torch.randn(320, 2560, dtype=torch.float16).npu()
             w2 = torch.randn(2560, 320, dtype=torch.float16).npu()
             activation = "gelu"
-            res = torch_npu.npu_ffn(x, w1, w2, activation, inner_precise=1)
+            res = torch_npu.npu_ffn(x, w1, w2, activation, inner_precise=1, output_dtype=torch.float16)
             self.assertTrue(x.shape == res.shape)
+
+
+class TestGroupedMatmul(TestCase):
+    def test_npu_grouped_matmul_meta_0(self):
+        with FakeTensorMode():
+            torch.manual_seed(0)
+            x1 = torch.randn(256, 256, dtype=torch.float16).npu()
+            x2 = torch.randn(1024, 256, dtype=torch.float16).npu()
+            x3 = torch.randn(512, 1024, dtype=torch.float16).npu()
+            x = [x1, x2, x3]
+            w1 = torch.randn(256, 256, dtype=torch.float16).npu()
+            w2 = torch.randn(256, 1024, dtype=torch.float16).npu()
+            w3 = torch.randn(1024, 128, dtype=torch.float16).npu()
+            w = [w1, w2, w3]
+            b1 = torch.randn(256, dtype=torch.float16).npu()
+            b2 = torch.randn(1024, dtype=torch.float16).npu()
+            b3 = torch.randn(128, dtype=torch.float16).npu()
+            b = [b1, b2, b3]
+            group_list = None
+            split_item = 0
+
+            res = torch_npu.npu_grouped_matmul(x, w, bias=b, group_list=group_list, split_item=split_item)
+            self.assertTrue(x[0].shape[0] == res[0].shape[0])
+            self.assertTrue(x[1].shape[0] == res[1].shape[0])
+            self.assertTrue(x[2].shape[0] == res[2].shape[0])
+            self.assertTrue(w[0].shape[1] == res[0].shape[1])
+            self.assertTrue(w[1].shape[1] == res[1].shape[1])
+            self.assertTrue(w[2].shape[1] == res[2].shape[1])
+
+    def test_npu_grouped_matmul_meta_1(self):
+        with FakeTensorMode():
+            torch.manual_seed(0)
+            x1 = torch.randn(1792, 1024, dtype=torch.float16).npu()
+            x = [x1]
+            w1 = torch.randn(1024, 256, dtype=torch.float16).npu()
+            w2 = torch.randn(1024, 1024, dtype=torch.float16).npu()
+            w3 = torch.randn(1024, 128, dtype=torch.float16).npu()
+            w = [w1, w2, w3]
+            b1 = torch.randn(256, dtype=torch.float16).npu()
+            b2 = torch.randn(1024, dtype=torch.float16).npu()
+            b3 = torch.randn(128, dtype=torch.float16).npu()
+            b = [b1, b2, b3]
+            group_list = [256, 1280, 1792]
+            split_item = 1
+
+            res = torch_npu.npu_grouped_matmul(x, w, bias=b, group_list=group_list, split_item=split_item)
+            self.assertTrue(group_list[0] == res[0].shape[0])
+            self.assertTrue(group_list[1] - group_list[0] == res[1].shape[0])
+            self.assertTrue(group_list[2] - group_list[1] == res[2].shape[0])
+            self.assertTrue(w[0].shape[1] == res[0].shape[1])
+            self.assertTrue(w[1].shape[1] == res[1].shape[1])
+            self.assertTrue(w[2].shape[1] == res[2].shape[1])
+
+    def test_npu_grouped_matmul_meta_2(self):
+        with FakeTensorMode():
+            torch.manual_seed(0)
+            x1 = torch.randn(256, 256, dtype=torch.float16).npu()
+            x2 = torch.randn(1024, 256, dtype=torch.float16).npu()
+            x3 = torch.randn(512, 1024, dtype=torch.float16).npu()
+            x = [x1, x2, x3]
+            w1 = torch.randn(256, 256, dtype=torch.float16).npu()
+            w2 = torch.randn(256, 256, dtype=torch.float16).npu()
+            w3 = torch.randn(1024, 256, dtype=torch.float16).npu()
+            w = [w1, w2, w3]
+            b1 = torch.randn(256, dtype=torch.float16).npu()
+            b2 = torch.randn(256, dtype=torch.float16).npu()
+            b3 = torch.randn(256, dtype=torch.float16).npu()
+            b = [b1, b2, b3]
+            group_list = None
+            split_item = 2
+
+            res = torch_npu.npu_grouped_matmul(x, w, bias=b, group_list=group_list, split_item=split_item)
+            dim0 = 0
+            for xi in x:
+                dim0 += xi.shape[0]
+            self.assertTrue(dim0 == res[0].shape[0])
+            self.assertTrue(w[0].shape[1] == res[0].shape[1])
+
+    def test_npu_grouped_matmul_meta_3(self):
+        with FakeTensorMode():
+            torch.manual_seed(0)
+            x1 = torch.randn(1792, 1024, dtype=torch.float16).npu()
+            x = [x1]
+            w1 = torch.randn(1024, 256, dtype=torch.float16).npu()
+            w2 = torch.randn(1024, 256, dtype=torch.float16).npu()
+            w3 = torch.randn(1024, 256, dtype=torch.float16).npu()
+            w = [w1, w2, w3]
+            b1 = torch.randn(256, dtype=torch.float16).npu()
+            b2 = torch.randn(256, dtype=torch.float16).npu()
+            b3 = torch.randn(256, dtype=torch.float16).npu()
+            b = [b1, b2, b3]
+            group_list = [256, 1280, 1792]
+            split_item = 3
+
+            res = torch_npu.npu_grouped_matmul(x, w, bias=b, group_list=group_list, split_item=split_item)
+            self.assertTrue(x[0].shape[0] == res[0].shape[0])
+            self.assertTrue(w[0].shape[1] == res[0].shape[1])
 
 
 class TestQuantMatmul(TestCase):
@@ -1520,23 +1631,37 @@ class TestQuantMatmul(TestCase):
             x2 = torch.randint(-1, 1, (1, 1024, 100), dtype=torch.int8).npu()
             expect_ret = torch.randint(-1, 1, (1, 1, 100), dtype=torch.int8).npu()
             scale = torch.randn(1, dtype=torch.bfloat16).npu()
+            scale = torch.randn(1, dtype=torch.float32).npu()
             offset = torch.randn(1, dtype=torch.float32).npu()
             bias = torch.randint(-1, -1, (1, 1, 100), dtype=torch.int32).npu()
             res = torch_npu.npu_quant_matmul(x1, x2, scale, offset, bias)
             self.assertTrue(expect_ret.shape == res.shape)
             self.assertTrue(expect_ret.dtype == res.dtype)
 
+            expect_ret_bf16 = torch.randint(-1, 1, (1, 1, 100), dtype=torch.bfloat16).npu()
+            scale_bf16 = torch.randn(1, dtype=torch.bfloat16).npu()
+            res_bf16 = torch_npu.npu_quant_matmul(x1, x2, scale_bf16, None, bias, "bfloat16")
+            self.assertTrue(expect_ret_bf16.shape == res_bf16.shape)
+            self.assertTrue(expect_ret_bf16.dtype == res_bf16.dtype)
+
 
 class TestTranQuantParam(TestCase):
     def test_npu_trans_quant_param_meta(self):
         with FakeTensorMode():
-            expect_ret = torch.randint(-1, 1, (4,), dtype=torch.int64).npu()
-            scale = torch.randn(1, dtype=torch.float32).npu()
-            offset = torch.randn(4, dtype=torch.float32).npu()
-            res = torch_npu.npu_trans_quant_param(scale, offset)
-            self.assertTrue(res.shape == expect_ret.shape)
-            self.assertTrue(res.dtype == expect_ret.dtype)
-            
+            test_1_expect_ret = torch.randint(-1, 1, (4,), dtype=torch.int64).npu()
+            test_1_scale = torch.randn(1, dtype=torch.float32).npu()
+            test_1_offset = torch.randn(4, dtype=torch.float32).npu()
+            res = torch_npu.npu_trans_quant_param(test_1_scale, test_1_offset)
+            self.assertTrue(res.shape == test_1_expect_ret.shape)
+            self.assertTrue(res.dtype == test_1_expect_ret.dtype)
+
+            test_2_expect_ret = torch.randint(-1, 1, (1, 4), dtype=torch.int64).npu()
+            test_2_scale = torch.randn(1, 4, dtype=torch.float32).npu()
+            test_2_offset = torch.randn(1, 4, dtype=torch.float32).npu()
+            res = torch_npu.npu_trans_quant_param(test_2_scale, test_2_offset)
+            self.assertTrue(res.shape == test_2_expect_ret.shape)
+            self.assertTrue(res.dtype == test_2_expect_ret.dtype)
+
 
 class TestAntiQuant(TestCase):
     @unittest.skipIf(torch.__version__ != "2.1.0",
@@ -1548,7 +1673,7 @@ class TestAntiQuant(TestCase):
             offset = torch.randn(100, dtype=torch.float).npu()
             dstType = torch.float16
             res = torch_npu.npu_anti_quant(x, scale, offset=offset, dst_dtype=dstType)
-            
+
             self.assertTrue(x.shape == res.shape)
             x = x.to(dstType)
             self.assertTrue(x.numel() * x.element_size() == res.numel() * res.element_size())

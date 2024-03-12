@@ -131,36 +131,6 @@ static void resize_nd_npu(
     resize_impl_npu_(self, sizes, strides);
 }
 
-static void _npu_storage_resize(at::TensorImpl* self, ptrdiff_t size)
-{
-    if (!self->storage().unsafeGetStorageImpl()) {
-        AT_ERROR("Try to resize a tensor with null storage");
-        return;
-    }
-
-    size_t itemsize = self->itemsize();
-    if (itemsize == 0) {
-        AT_ERROR("When resizing, item size of storage cannot be zero.");
-        return;
-    }
-    std::vector<int64_t> new_size = {size / (ptrdiff_t)itemsize};
-    storage_resize_npu(
-        *torch_npu::NPUBridge::GetNpuStorageImpl(self->storage().unsafeGetStorageImpl()),
-        size,
-        new_size);
-}
-
-static at::Tensor npu_storage_resize(const at::Tensor& self, int64_t size)
-{
-    if (!FormatHelper::IsBaseFormatType(self)) {
-        AT_ERROR("Try to resize a tensor without base format");
-    }
-    int64_t new_size_bytes = (size + self.storage_offset()) * static_cast<int64_t>(self.dtype().itemsize());
-    auto* self_impl = self.unsafeGetTensorImpl();
-    _npu_storage_resize(self_impl, new_size_bytes);
-    return self;
-}
-
 static inline void checkInBoundsForStorage(
     c10::IntArrayRef size,
     c10::IntArrayRef stride,
@@ -191,7 +161,7 @@ static inline void checkInBoundsForStorage(
         " requiring a storage size of ",
         storage_size_bytes,
         " are out of bounds for storage of size ",
-        new_storage_size_bytes);
+        new_storage_size_bytes, OPS_ERROR(ErrCode::PARAM));
 }
 
 inline void setStrided(
@@ -200,13 +170,13 @@ inline void setStrided(
     c10::IntArrayRef stride,
     int64_t storage_offset)
 {
-    TORCH_CHECK(size.size() == stride.size(), "mismatch in length of strides and shape");
+    TORCH_CHECK(size.size() == stride.size(), "mismatch in length of strides and shape", OPS_ERROR(ErrCode::PARAM));
     auto* self_ = self.unsafeGetTensorImpl();
     checkInBoundsForStorage(
         size, stride, storage_offset, self_->dtype(), self_->storage());
 
     /* storage offset */
-    TORCH_CHECK(storage_offset >= 0, "Tensor: invalid storage offset ", storage_offset);
+    TORCH_CHECK(storage_offset >= 0, "Tensor: invalid storage offset ", storage_offset, OPS_ERROR(ErrCode::VALUE));
     self_->set_storage_offset(storage_offset);
 
     /* size and stride */
@@ -216,7 +186,7 @@ inline void setStrided(
     for (auto val : stride) {
         TORCH_CHECK(val >= 0,
                     "as_strided: Negative strides are not supported at the moment, "
-                    "got strides: ", stride);
+                    "got strides: ", stride, OPS_ERROR(ErrCode::NOT_SUPPORT));
     }
     self_->set_sizes_and_strides(size, stride);
 }
