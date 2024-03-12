@@ -1,4 +1,5 @@
 import inspect
+import functools
 from typing import Dict, List
 
 import torch
@@ -11,7 +12,14 @@ from torch._dynamo.variables.misc import SkipFilesVariable
 from torch._dynamo.variables.constant import ConstantVariable
 from torch._dynamo.variables.tensor import TensorVariable
 from torch._dynamo.variables.lists import TupleVariable
+from torch._ops import OpOverload, OpOverloadPacket
+from torch._refs import div as refs_div
+from torch._subclasses.fake_tensor import get_fast_op_impls, register_fast_op_impl, FAST_OP_IMPLEMENTATIONS, \
+                                          make_fast_binary_impl
+from torch._subclasses import fake_tensor as _subclasses_fake_tensor
 import torch_npu
+
+aten = torch.ops.aten
 
 
 class NPUTorchCtxManagerClassVariable(TorchCtxManagerClassVariable):
@@ -106,6 +114,39 @@ def TensorVariable_call_method(self, tx, name, args, kwargs):
         return TensorVariable.call_method_raw(self, tx, name, args, kwargs)
 
 
+def patch_register_fast_op_impl():
+    def is_int(dtype):
+        if dtype in [torch.int8, torch.uint8, torch.int16, torch.int32, torch.int64]:
+            return True
+        return False
+
+    src_impl = make_fast_binary_impl(refs_div)
+
+    def make_div_binary_impl(mode, *args, **kwargs):
+        result = src_impl(mode, *args, **kwargs)
+        operands = args
+        all_int = True
+        has_symint = False
+        for op in operands:
+            if isinstance(op, torch.SymInt):
+                has_symint = True
+            if isinstance(op, torch.Tensor) and not is_int(op.dtype):
+                all_int = False
+        if all_int and has_symint:
+            result = result.to(torch.float)
+        return result
+
+    src_get_fast_op_impls = get_fast_op_impls
+
+    @functools.lru_cache(None)
+    def new_get_fast_op_impls():
+        src_get_fast_op_impls()
+        register_fast_op_impl(aten.div.Tensor)(make_div_binary_impl)
+        return FAST_OP_IMPLEMENTATIONS
+
+    _subclasses_fake_tensor.get_fast_op_impls = new_get_fast_op_impls
+
+
 def add_dynamo_methods():
     UserDefinedClassVariable.__new__raw = UserDefinedClassVariable.__new__
     UserDefinedClassVariable.__new__ = UserDefinedClassVariable__new__
@@ -113,3 +154,5 @@ def add_dynamo_methods():
     SkipFilesVariable.__new__ = SkipFilesVariable__new__
     TensorVariable.call_method_raw = TensorVariable.call_method
     TensorVariable.call_method = TensorVariable_call_method
+    patch_register_fast_op_impl()
+
