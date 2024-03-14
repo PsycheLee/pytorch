@@ -595,6 +595,9 @@ setup(
                 extra_link_args=extra_link_args + ['-Wl,-rpath,$ORIGIN/lib'],
             ),
     ],
+    install_requires=[
+        'protobuf >= 3.13, < 4',
+      ],
     extras_require={
     },
     package_data={
