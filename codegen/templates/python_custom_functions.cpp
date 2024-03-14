@@ -203,7 +203,7 @@ static PyObject * THPVariable_asarray(PyObject* self_, PyObject* args, PyObject*
     HANDLE_TH_ERRORS
     static torch::PythonArgParser parser({
       "asarray(PyObject* obj, *, ScalarType? dtype=None, Device? device=None, bool? copy=None, bool requires_grad=False)",
-    }, false);
+        }, false);
 
     torch::ParsedArgs<5> parsed_args;
     auto r = parser.parse(args, kwargs, parsed_args);
