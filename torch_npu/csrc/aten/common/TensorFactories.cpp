@@ -113,6 +113,9 @@ at::Tensor NPUNativeFunctions::empty(
     c10::optional<c10::MemoryFormat> memory_format_opt) {
     AT_ASSERT(c10::device_or_default(device_opt).type() == at_npu::key::NativeDeviceType, OPS_ERROR(ErrCode::PARAM));
     TORCH_CHECK(!pinned_memory_or_default(pin_memory_opt), "Only dense CPU tensors can be pinned", OPS_ERROR(ErrCode::PARAM));
+    TORCH_CHECK(at::isComplexType(dtype_or_default(dtype_opt)) && at_npu::native::env::CheckJitDisable(), 
+              "Current settings do not support Complex dtype. Please try again with jit_compile=False.",
+              OPS_ERROR(ErrCode::NOT_SUPPORT));
     auto unsymbolic_size = asIntArrayRefUnchecked(size);
     check_size_nonnegative(unsymbolic_size);
     c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
@@ -282,6 +285,9 @@ at::Tensor NPUNativeFunctions::empty_with_format(
     int64_t dst_format) {
   torch_npu::utils::torch_check_npu(c10::device_or_default(device_opt));
   TORCH_CHECK(!pinned_memory_or_default(pin_memory_opt), "Only dense CPU tensors can be pinned", OPS_ERROR(ErrCode::NOT_SUPPORT));
+  TORCH_CHECK(at::isComplexType(dtype_or_default(dtype_opt)) && at_npu::native::env::CheckJitDisable(), 
+              "Current settings do not support Complex dtype. Please try again with jit_compile=False.",
+              OPS_ERROR(ErrCode::NOT_SUPPORT));
   check_size_nonnegative(size);
   c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
   // when the shape and format are not match, fix format here.
@@ -328,40 +334,6 @@ at::Tensor NPUNativeFunctions::unsafe_empty_with_format(
   return NPUNativeFunctions::empty_with_format(size, dtype_opt, layout_opt, device_opt, pin_memory_opt, dst_format);
 }
 
-at::Tensor empty_with_format_npu(
-    c10::IntArrayRef size,
-    const c10::TensorOptions &options,
-    int64_t dst_format) {
-  torch_npu::utils::torch_check_npu(options);
-  AT_ASSERT(options.backend() == at_npu::key::NativeBackend, OPS_ERROR(ErrCode::PARAM));
-  TORCH_CHECK(!options.pinned_memory(), "Only dense CPU tensors can be pinned", OPS_ERROR(ErrCode::NOT_SUPPORT));
-  check_size_nonnegative(size);
-  static c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
-  // when the shape and format are not match, fix format here.
-  aclFormat format = InferFormat::GuessStorageFormat(size, (aclFormat)dst_format);
-  int64_t nelements = StorageDescHelper::GetMemorySize(size, format);
-  auto dtype = options.dtype();
-  auto size_bytes = nelements * dtype.itemsize();
-  c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
-      c10::StorageImpl::use_byte_size_t(),
-      size_bytes,
-      allocator->allocate(size_bytes),
-      allocator,
-      true);
-  auto tensor =
-      at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
-
-  // Default at::TensorImpl has size [0]
-  if (size.size() != 1 || size[0] != 0) {
-    tensor.unsafeGetTensorImpl()->set_sizes_contiguous(size);
-  }
-  auto memory_format = c10::MemoryFormat::Contiguous;
-  tensor.unsafeGetTensorImpl()->empty_tensor_restride(memory_format);
-  StorageDescHelper::SetDesc(tensor, size, tensor.strides(), format);
-
-  return tensor;
-}
-
 at::Tensor NPUNativeFunctions::empty_with_format(
     c10::IntArrayRef size,
     c10::optional<at::DimnameList> names,
@@ -376,19 +348,6 @@ at::Tensor NPUNativeFunctions::empty_with_format(
                                       .device(device_opt)
                                       .layout(layout_opt)
                                       .pinned_memory(pin_memory_opt);
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(size, options, dst_format);
-  if (names.has_value()) {
-    internal_set_names_inplace(result, names);
-  }
-
-  return result;
-}
-
-at::Tensor empty_with_format_npu(
-    c10::IntArrayRef size,
-    c10::optional<at::DimnameList> names,
-    const c10::TensorOptions &options,
-    int64_t dst_format) {
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(size, options, dst_format);
   if (names.has_value()) {
     internal_set_names_inplace(result, names);
