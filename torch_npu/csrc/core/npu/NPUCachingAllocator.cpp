@@ -2068,6 +2068,10 @@ class DeviceCachingAllocator {
 
   void process_events(const std::shared_ptr<c10::GatheredContext>& context)
   {
+      char* p = getenv("PROCESS_EVENT");
+      if (p) {
+          return;
+      }
     // Process outstanding npuEvents. Events that are completed are removed
     // from the queue, and the 'event_count' for the corresponding allocation
     // is decremented. Stops at the first event which has not been completed.
