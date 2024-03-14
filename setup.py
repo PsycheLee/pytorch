@@ -570,6 +570,7 @@ classifiers = [
 ]
 
 requirements = ['torch==2.1.0+cpu' if platform.machine() == 'x86_64' else 'torch==2.1.0']
+requirements.append('protobuf >= 3.13, < 4')
 
 setup(
     name=os.environ.get('TORCH_NPU_PACKAGE_NAME', 'torch_npu'),
