@@ -14,6 +14,7 @@ namespace at_npu
     {
 
       constexpr int BLOCKSIZE = 16;
+      constexpr int BLOCKSIZE_ = 32;
 
       // base format is ND/NCHW
       FormatShape InferShapeLessTo4(c10::IntArrayRef dims);
@@ -275,10 +276,12 @@ namespace at_npu
           res.emplace_back(dim[i]);
         }
 
-        res.emplace_back((dim[i + 1] + 15) / BLOCKSIZE);
+        // only for int8
+        // BLOCKSIZE_ is 32
+        res.emplace_back((dim[i + 1] + 31) / BLOCKSIZE_);
         res.emplace_back((dim[i] + 15) / BLOCKSIZE);
         res.emplace_back(BLOCKSIZE);
-        res.emplace_back(BLOCKSIZE);
+        res.emplace_back(BLOCKSIZE_);
 
         return res;
       }
