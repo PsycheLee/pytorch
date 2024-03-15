@@ -60,6 +60,20 @@ class TorchBackendsApiTestCase(TestCase):
         res = torch.npu.conv.allow_hf32
         self.assertEqual(res, False)
 
+    def test_aclnn_to_conv_allow_hf32(self):
+        torch.npu.conv.allow_hf32 = True
+        res = torch.npu.aclnn.allow_hf32
+        self.assertEqual(res, True)
+        torch.npu.conv.allow_hf32 = False
+        res = torch.npu.aclnn.allow_hf32
+        self.assertEqual(res, False)
+        torch.npu.aclnn.allow_hf32 = True
+        res = torch.npu.conv.allow_hf32
+        self.assertEqual(res, True)
+        torch.npu.aclnn.allow_hf32 = False
+        res = torch.npu.conv.allow_hf32
+        self.assertEqual(res, False)
+
     def test_matmul_allow_hf32(self):
         res = torch.npu.matmul.allow_hf32
         self.assertEqual(res, False)
