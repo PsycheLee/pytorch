@@ -20,7 +20,8 @@ __all__ = [
 
 import sys
 
-from torch.backends import ContextProp, PropModule
+from contextlib import contextmanager
+from torch.backends import __allow_nonbracketed_mutation, ContextProp, PropModule
 
 import torch_npu._C
 from .backends import version
@@ -40,6 +41,25 @@ def _get_allow_conv_hf32() -> bool:
     """
     hf32_value = torch_npu._C._npu_getOption("ALLOW_CONV_HF32")
     return (hf32_value is None) or (hf32_value.decode() == "") or (hf32_value.decode() == "enable")
+
+
+def set_flags(_allow_hf32=None, ):
+    orig_flags = (_get_allow_conv_hf32(),)
+    if _allow_hf32 is not None:
+        _set_allow_conv_hf32(_allow_hf32)
+    return orig_flags
+
+
+@contextmanager
+def flags(allow_hf32=True, ):
+    with __allow_nonbracketed_mutation():
+        orig_flags = set_flags(allow_hf32)
+    try:
+        yield
+    finally:
+        # recover the previous values
+        with __allow_nonbracketed_mutation():
+            set_flags(*orig_flags)
 
 
 class AclnnModule(PropModule):
