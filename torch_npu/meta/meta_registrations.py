@@ -319,11 +319,12 @@ def bias_shape_check(x2, bias, batch_val):
     )
 
 
-def quant_matmul_shape_check(x1, x2, scale, offset):
+def quant_matmul_shape_check(x1, x2, scale, offset, per_token_optional):
     X_MAX_DIM = 6
     X_MIN_DIM = 2
     x1_dim_num = x1.dim()
     x2_dim_num = x2.dim()
+    x1_m_dim = x1.size(x1_dim_num - 2)
     x1_k_dim = x1.size(x1_dim_num - 1)
     x2_k_dim = x2.size(x2_dim_num - 2)
     x2_n_dim = x2.size(x2_dim_num - 1)
@@ -350,6 +351,18 @@ def quant_matmul_shape_check(x1, x2, scale, offset):
             offset_first_dim == 1 or offset_first_dim == x2_n_dim,
             lambda: "the offset 1st dim value must be 1 or x2 n dim value, please check offset 1st dim value",
         )
+    if per_token_optional is not None:
+        per_token_optional_dim_num = per_token_optional.dim()
+        torch._check(
+            per_token_optional_dim_num == 1,
+            lambda: "the per_token_optional dim num must be 1, please check scale dim num",
+        )
+        per_token_optional_first_dim = per_token_optional.size(0)
+        torch._check(
+            per_token_optional_first_dim == 1 or per_token_optional_first_dim == x1_m_dim,
+            lambda: "the per_token_optional 1st dim value must be 1 or x1 m dim value, please check scale 1st dim value ",
+        )
+
     scale_dim_num = scale.dim()
     torch._check(
         scale_dim_num == 1,
@@ -362,7 +375,7 @@ def quant_matmul_shape_check(x1, x2, scale, offset):
     )
 
 
-def quant_matmul_dtype_check(x1, x2, scale, offset, bias):
+def quant_matmul_dtype_check(x1, x2, scale, offset, per_token_optional, bias):
     torch._check(
         x1.dtype == torch.int8 and x2.dtype == torch.int8,
         lambda: "x1'type and x2's type should be int8, but x1.dtype is " + str(x1.dtype) + " and x2.dtype is " +
@@ -378,6 +391,11 @@ def quant_matmul_dtype_check(x1, x2, scale, offset, bias):
             offset.dtype == torch.float32,
             lambda: "offset's type supported for float32, but offset.dtype is " + str(offset.dtype),
         )
+    if per_token_optional is not None:
+        torch._check(
+            per_token_optional.dtype == torch.float32,
+            lambda: "per_token_optional's type supported for float32, but per_token_optional.dtype is " + str(offset.dtype),
+        )
     if bias is not None:
         torch._check(
             bias.dtype == torch.int32 or bias.dtype == torch.bfloat16,
@@ -385,7 +403,7 @@ def quant_matmul_dtype_check(x1, x2, scale, offset, bias):
         )
 
 
-def quant_matmul_scale_offset_out_check(scale, offset, output_dtype):
+def quant_matmul_scale_offset_out_check(scale, offset, per_token_optional, output_dtype):
     if scale.dtype == torch.bfloat16:
         torch._check(
             output_dtype == "bfloat16",
@@ -402,10 +420,22 @@ def quant_matmul_scale_offset_out_check(scale, offset, output_dtype):
             output_dtype is None or output_dtype == "int8",
             lambda: "offset only exists when output_dtype is int8, but output_dtype is " + output_dtype,
         )
+    if per_token_optional is not None:
+        if output_dtype == "float16":
+            torch._check(
+                scale.dtype == torch.float32,
+                lambda: "When output_dtype is float16 and per_token_optional is not none, scale's dtype must be float32, but scale's dtype is " +
+                str(scale.dtype),
+            )
+        torch._check(
+            output_dtype == "int8",
+            lambda: "When per_token_optional is not none, output_dtype must be float16 or bfloat16, but output_dtype is " +
+            str(scale.dtype),
+        )
 
 
 @impl(m, "npu_quant_matmul")
-def npu_quant_matmul_meta(x1, x2, scale, offset=None, bias=None, output_dtype=None):
+def npu_quant_matmul_meta(x1, x2, scale, *, offset=None, per_token_optional=None, bias=None, output_dtype=None):
     batch_val = 1
     x1_dim_num = x1.dim()
     x2_dim_num = x2.dim()
@@ -428,7 +458,7 @@ def npu_quant_matmul_meta(x1, x2, scale, offset=None, bias=None, output_dtype=No
     dimn = x2.size(x2.dim() - 1)
     dim_list.append(dimm)
     dim_list.append(dimn)
-    quant_matmul_shape_check(x1, x2, scale, offset)
+    quant_matmul_shape_check(x1, x2, scale, offset, per_token_optional)
     if bias is not None:
         if bias.dim() == 3:
             torch._check(
@@ -436,8 +466,8 @@ def npu_quant_matmul_meta(x1, x2, scale, offset=None, bias=None, output_dtype=No
                 lambda:"when bias dim is 3, out dim need to be 3",
             )
         bias_shape_check(x2, bias, batch_val)
-    quant_matmul_dtype_check(x1, x2, scale, offset, bias)
-    quant_matmul_scale_offset_out_check(scale, offset, output_dtype)
+    quant_matmul_dtype_check(x1, x2, scale, offset, per_token_optional, bias)
+    quant_matmul_scale_offset_out_check(scale, offset, per_token_optional, output_dtype)
     if output_dtype == "float16":
         return shape_long.new_empty(tuple(dim_list), dtype=torch.float16)
     elif output_dtype == "bfloat16":
