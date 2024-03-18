@@ -22,7 +22,7 @@ class TestLinearFunctions(TestCase):
         self.assertRtolEqual(cpu_output.numpy(), npu_output.cpu().numpy())
 
     @unittest.skipIf(DEVICE_NAME == 'Ascend910A',
-        "fp32 is only supported on 910A, skip this ut for this device type!")
+        "fp32 is not supported on 910A, skip this ut for this device type!")
     def test_linear_32(self):
         input1 = torch.randn(2, 3, 4)
         weight = torch.randn(3, 4)
@@ -51,7 +51,7 @@ class TestLinearFunctions(TestCase):
         self.assertRtolEqual(cpu_output.numpy(), npu_output.cpu().numpy())
 
     @unittest.skipIf(DEVICE_NAME == 'Ascend910A',
-        "fp32 is only supported on 910A, skip this ut for this device type!")
+        "fp32 is not supported on 910A, skip this ut for this device type!")
     def test_bilinear_32(self):
         input1 = torch.randn(10, 30)
         input2 = torch.randn(10, 40)
