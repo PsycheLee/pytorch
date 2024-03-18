@@ -100,7 +100,7 @@ class FwkApiDbParser(BaseParser):
             self._max_cann_connection_id = connectionIds[0] + 1
   
     def init_db_connect(self) -> None:
-        self._db_path = os.path.join(self._output_path, DbConstant.DB_ASCEND_PYTORCH)
+        self._db_path = os.path.join(self._output_path, DbConstant.DB_ASCEND_PYTORCH_PROFILER)
         self._conn, self._cur = DbManager.create_connect_db(self._db_path)
         if not (self._conn and self._cur):
             raise RuntimeError(f"Failed to connect to db file: {self._db_path}")

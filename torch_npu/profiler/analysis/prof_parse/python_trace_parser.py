@@ -1,5 +1,5 @@
 from enum import Enum
-from ..prof_common_func.constant import convert_ns2us_float
+from ..prof_common_func.constant import DbConstant, contact_2num
 from ..prof_common_func.trace_event_manager import TraceEventManager
 
 __all__ = []

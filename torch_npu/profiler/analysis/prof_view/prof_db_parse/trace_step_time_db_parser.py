@@ -112,7 +112,7 @@ class TraceStepTimeDbParser(BaseParser):
         self.step_range = deps_data.get(Constant.STEP_INFO_DB_PARSER, [])
     
     def _init_task_info_from_db(self):
-        db_path = os.path.join(self._output_path, DbConstant.DB_ASCEND_PYTORCH)
+        db_path = os.path.join(self._output_path, DbConstant.DB_ASCEND_PYTORCH_PROFILER)
         conn, curs = DbManager.create_connect_db(db_path)
         if not (conn and curs):
             print_warn_msg(f"Failed to connect to db file: {db_path}")
