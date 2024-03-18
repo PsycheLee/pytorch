@@ -53,8 +53,8 @@ class LinearA8W8Quant(nn.Module):
     scale: Tensor
     offset: Tensor
 
-    def __init__(self, in_features: int, out_features: int, bias: bool = True, offset: bool = False,
-                 device=None, dtype=None, output_dtype=None) -> None:
+    def __init__(self, in_features: int, out_features: int, *, bias: bool = True, pertoken_scale: bool = False,
+                 offset: bool = False, device=None, dtype=None, output_dtype=None) -> None:
 
         super(LinearA8W8Quant, self).__init__()
         self.in_features = in_features
@@ -66,6 +66,12 @@ class LinearA8W8Quant(nn.Module):
             self.offset = Parameter(torch.empty(out_features, dtype=torch.float32), False)
         else:
             self.register_parameter('offset', None)
+
+        if pertoken_scale:
+            self.pertoken_scale = Parameter(torch.empty(out_features, dtype=torch.float32), False)
+        else:
+            self.register_parameter('pertoken_scale', None)
+
         if bias:
             self.bias = Parameter(torch.empty(out_features, dtype=torch.int32), False)
         else:
@@ -75,7 +81,7 @@ class LinearA8W8Quant(nn.Module):
         scale_quant = self.scale
         first_last_dim = self.weight.dim() - 1
         second_last_dim = self.weight.dim() - 2
-        if self.scale.dtype == torch.float32:
+        if self.scale.dtype == torch.float32 and self.pertoken_scale is None:
             scale_quant = torch_npu.npu_trans_quant_param(self.scale, self.offset)
         return torch_npu.npu_quant_matmul(linear_quant_input, self.weight.transpose(second_last_dim, first_last_dim),
-                                          scale_quant, self.offset, self.bias, self.output_dtype)
+                                          scale_quant, self.offset, self.pertoken_scale, self.bias, self.output_dtype)
