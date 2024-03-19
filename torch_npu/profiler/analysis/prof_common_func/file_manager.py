@@ -77,6 +77,7 @@ class FileManager:
                 if headers:
                     writer.writerow(headers)
                 writer.writerows(data)
+                os.chmod(file_path, Constant.FILE_AUTHORITY)
         except Exception as err:
             raise RuntimeError(f"Can't create file: {file_path}" + prof_error(ErrCode.SYSCALL)) from err
 
@@ -99,6 +100,7 @@ class FileManager:
             with open(output_path, "w") as file:
                 data = json.dumps(data, indent=indent, ensure_ascii=False)
                 file.write(data)
+                os.chmod(output_path, Constant.FILE_AUTHORITY)
         except Exception as err:
             raise RuntimeError(f"Can't create file: {output_path}" + prof_error(ErrCode.SYSCALL)) from err
 
@@ -109,6 +111,7 @@ class FileManager:
                 data = json.dumps(data, ensure_ascii=False)
                 data = f",{data[1:]}"
                 file.write(data)
+                os.chmod(output_path, Constant.FILE_AUTHORITY)
         except Exception as err:
             raise RuntimeError(f"Can't create file: {output_path}" + prof_error(ErrCode.SYSCALL)) from err
         if output_path != new_name:
@@ -126,6 +129,7 @@ class FileManager:
             with open(output_path, "w") as file:
                 data = json.dumps(data, ensure_ascii=False)
                 file.write(data[:-1])
+                os.chmod(output_path, Constant.FILE_AUTHORITY)
         except Exception as err:
             raise RuntimeError(f"Can't create file: {output_path}" + prof_error(ErrCode.SYSCALL)) from err
 
