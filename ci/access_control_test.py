@@ -215,7 +215,7 @@ class TestMgr:
             for test_name in block_list:
                 test_files_copy = self.test_files[key][:]
                 for test_file in test_files_copy:
-                    if test_name in test_file:
+                    if test_name == test_file:
                         print(f'Excluding slow test: {test_name}')
                         self.test_files[key].remove(test_file)
 
