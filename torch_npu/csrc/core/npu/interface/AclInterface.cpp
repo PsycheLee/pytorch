@@ -43,6 +43,7 @@ LOAD_FUNCTION(aclrtSetDeviceSatMode)
 LOAD_FUNCTION(aclrtSetStreamOverflowSwitch)
 LOAD_FUNCTION(aclrtGetStreamOverflowSwitch)
 LOAD_FUNCTION(aclrtSynchronizeStreamWithTimeout)
+LOAD_FUNCTION(aclrtSynchronizeEventWithTimeout)
 LOAD_FUNCTION(aclrtDestroyStreamForce)
 LOAD_FUNCTION(aclrtGetDeviceUtilizationRate)
 LOAD_FUNCTION(aclrtMallocAlign32)
@@ -361,7 +362,7 @@ aclError AclrtSynchronizeStreamWithTimeout(aclrtStream stream) {
   }
   typedef aclError (*AclrtSynchronizeStreamWithTimeout)(aclrtStream, int32_t);
   static AclrtSynchronizeStreamWithTimeout func = (AclrtSynchronizeStreamWithTimeout)GET_FUNC(aclrtSynchronizeStreamWithTimeout);
-  int32_t timeout = c10_npu::option::OptionsManager::GetACLExecTimeout();
+  int32_t timeout = c10_npu::option::OptionsManager::GetACLStreamExecTimeout();
   if (func != nullptr) {
     return func(stream, timeout);
   } else {
@@ -374,6 +375,29 @@ aclError AclrtSynchronizeStreamWithTimeout(aclrtStream stream) {
     TORCH_CHECK(func_backup, "Failed to find function", "aclrtSynchronizeStreamWithTimeout and aclrtSynchronizeStream", PTA_ERROR(ErrCode::NOT_FOUND));
     return func_backup(stream);
   }
+}
+
+aclError AclrtSynchronizeEventWithTimeout(aclrtEvent event)
+{
+    if (C10_UNLIKELY(
+        c10_npu::warning_state().get_sync_debug_mode() != SyncDebugMode::L_DISABLED)) {
+            c10_npu::warn_or_error_on_sync();
+        }
+    typedef aclError (*AclrtSynchronizeEventWithTimeout)(aclrtEvent, int32_t);
+    static AclrtSynchronizeEventWithTimeout func = (AclrtSynchronizeEventWithTimeout)GET_FUNC(aclrtSynchronizeEventWithTimeout);
+    int32_t timeout = c10_npu::option::OptionsManager::GetACLEventExecTimeout();
+    if (func != nullptr) {
+        return func(event, timeout);
+    } else {
+        TORCH_WARN_ONCE(func, "Failed to find function", "aclrtSynchronizeEventWithTimeout");
+        typedef aclError (*AclrtSynchronizeEvent)(aclrtEvent);
+        static AclrtSynchronizeEvent func_backup = nullptr;
+        if (func_backup == nullptr) {
+            func_backup = (AclrtSynchronizeEvent)GET_FUNC(aclrtSynchronizeEvent);
+        }
+        TORCH_CHECK(func_backup, "Failed to find function", "aclrtSynchronizeEventWithTimeout and aclrtSynchronizeEvent", PTA_ERROR(ErrCode::NOT_FOUND));
+        return func_backup(event);
+    }
 }
 
 aclError AclrtDestroyStreamForce(aclrtStream stream) {

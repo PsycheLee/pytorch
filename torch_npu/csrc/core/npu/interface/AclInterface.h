@@ -133,6 +133,8 @@ aclError AclrtGetStreamOverflowSwitch(aclrtStream stream, uint32_t *flag);
 
 aclError AclrtSynchronizeStreamWithTimeout(aclrtStream stream);
 
+aclError AclrtSynchronizeEventWithTimeout(aclrtEvent event);
+
 aclError AclrtDestroyStreamForce(aclrtStream stream);
 
 aclError AclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *utilizationInfo);

@@ -656,6 +656,19 @@ ACL_FUNC_VISIBILITY aclError aclrtSynchronizeEvent(aclrtEvent event);
 
 /**
  * @ingroup AscendCL
+ * @brief Block Host Running, wait event to be complete
+ *
+ * @param  stream [IN]   event to wait
+ * @param  timeout [IN]   timeout threshold. allow users to set through environment variable.
+ *                       default setting is -1.
+ *
+ * @retval ACL_SUCCESS   function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclrtSynchronizeEventWithTimeout(aclrtEvent event, int32_t timeout);
+
+/**
+ * @ingroup AscendCL
  * @brief computes the elapsed time between events.
  *
  * @param ms [OUT]     time between start and end in ms
