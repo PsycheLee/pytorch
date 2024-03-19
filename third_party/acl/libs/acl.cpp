@@ -50,6 +50,7 @@ aclError aclrtDestroyEvent(aclrtEvent event){return 0;}
 aclError aclrtRecordEvent(aclrtEvent event, aclrtStream stream){return 0;}
 aclError aclrtStreamWaitEvent(aclrtStream stream, aclrtEvent event){return 0;}
 aclError aclrtSynchronizeEvent(aclrtEvent event){return 0;}
+aclError aclrtSynchronizeEventWithTimeout(aclrtEvent event, int32_t timeout){return 0;}
 aclError aclrtEventElapsedTime(float *ms, aclrtEvent start, aclrtEvent end){return 0;}
 
 // memory相关操作
