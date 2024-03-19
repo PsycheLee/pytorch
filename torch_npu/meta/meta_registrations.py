@@ -428,9 +428,8 @@ def quant_matmul_scale_offset_out_check(scale, offset, pertoken_scale, output_dt
                 str(scale.dtype),
             )
         torch._check(
-            output_dtype == "int8",
-            lambda: "When pertoken_scale is not none, output_dtype must be float16 or bfloat16, but output_dtype is " +
-            str(scale.dtype),
+            output_dtype != "int8",
+            lambda: "When pertoken_scale is not none, output_dtype must be float16 or bfloat16, but output_dtype is " + str(output_dtype),
         )
 
 
