@@ -1633,9 +1633,9 @@ class TestQuantMatmul(TestCase):
             # scale = torch.randn(1, dtype=torch.bfloat16).npu()
             scale = torch.randn(1, dtype=torch.float32).npu()
             offset = torch.randn(1, dtype=torch.float32).npu()
-            per_token_optional = torch.randn(1, dtype=torch.float32).npu()
+            pertoken_scale = torch.randn(1, dtype=torch.float32).npu()
             bias = torch.randint(-1, -1, (1, 1, 100), dtype=torch.int32).npu()
-            res = torch_npu.npu_quant_matmul(x1 = x1, x2 = x2, scale = scale, offset = offset, per_token_optional = per_token_optional, bias = bias)
+            res = torch_npu.npu_quant_matmul(x1 = x1, x2 = x2, scale = scale, offset = offset, pertoken_scale = pertoken_scale, bias = bias)
             self.assertTrue(expect_ret.shape == res.shape)
             self.assertTrue(expect_ret.dtype == res.dtype)
 
