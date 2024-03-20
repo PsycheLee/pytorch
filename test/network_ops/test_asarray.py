@@ -31,7 +31,7 @@ class TestAsarray(TestCase):
         npu_input_device = npu_input.device
         npu_output = torch.asarray(npu_input)
         npu_output_device = npu_output.device
-        self.assertRtolEqual(npu_input_device, npu_output_device)
+        assert npu_input_device == npu_output_device
 
 if __name__ == "__main__":
     run_tests()
