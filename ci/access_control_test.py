@@ -89,11 +89,12 @@ class CoreTestStrategy(AccurateTest):
     Determine whether the core tests should be runned
     """
     block_list = ['test', 'docs']
+    unblock_file_list = ['unsupported_ops_info_base.yaml']
     core_test_cases = [str(i) for i in (BASE_DIR / 'test/npu').rglob('test_*.py')]
 
     def identify(self, modify_file):
         modified_module = str(Path(modify_file).parts[0])
-        if modified_module not in self.block_list:
+        if modified_module not in self.block_list or Path(modify_file).parts[-1] in self.unblock_file_list:
             return self.core_test_cases
         return []
 
