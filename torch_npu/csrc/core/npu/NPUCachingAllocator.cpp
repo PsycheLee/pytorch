@@ -305,6 +305,10 @@ struct ExpandableSegment {
     max_handles_ = numSegments(device_total + device_total / 8);
     NPU_CHECK_ERROR(c10_npu::acl::AclrtReserveMemAddress(
         &ptr_, segment_size_ * max_handles_, 0, NULL, 1));
+    ASCEND_LOGI(
+        "NPUCachingAllocator malloc by AclrtReserveMemAddress: ptr=%p, size=%zu",
+        ptr_,
+        segment_size_ * max_handles_);
   }
   // begin must be aligned to segment_size_.
   // returns the actual range mapped, which may be
@@ -352,6 +356,11 @@ struct ExpandableSegment {
           handles_.at(i).value(),
           0));
     }
+    ASCEND_LOGI(
+        "NPUCachingAllocator map: begin_ptr=%p, end_ptr=%p, segment_size=%zu",
+        (ptr_ + begin * segment_size_),
+        (ptr_ + (end - 1) * segment_size_),
+        segment_size_);
     return rangeFromHandles(begin, end);
   }
 
@@ -380,6 +389,7 @@ struct ExpandableSegment {
     forEachAllocatedRange(
         [&](size_t begin, size_t end) { unmapHandles(begin, end); });
     NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr_));
+    ASCEND_LOGI("NPUCachingAllocator free by AclrtReleaseMemAddress: ptr=%p", ptr_);
   }
 
  private:
@@ -398,6 +408,11 @@ struct ExpandableSegment {
       NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem(ptr_ + segment_size_ * i));
       NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h));
     }
+      ASCEND_LOGI(
+          "NPUCachingAllocator unmap: begin_ptr=%p, end_ptr=%p, segment_size=%zu",
+          (ptr_ + begin * segment_size_),
+          (ptr_ + (end - 1) * segment_size_),
+          segment_size_);
     trimHandles();
   }
 
@@ -1754,6 +1769,7 @@ class DeviceCachingAllocator {
       p.err = ACL_ERROR_RT_MEMORY_ALLOCATION;
       return false;
     }
+    ASCEND_LOGI("NPUCachingAllocator malloc by AclrtMallocAlign32: ptr=%p, size=%zu", ptr, size);
 
     total_allocated_memory += size;
     p.block = new Block(p.device(), p.stream(), size, p.pool, (char*)ptr);
@@ -1870,6 +1886,7 @@ class DeviceCachingAllocator {
         block->device,
         context ? context : block->context_when_segment_allocated);
 
+    ASCEND_LOGI("NPUCachingAllocator free by aclrtFree: ptr=%p, size=%zu", block->ptr, block->size);
     aclrtFree((void*)block->ptr);
     total_allocated_memory -= block->size;
 
@@ -2156,6 +2173,7 @@ class NpuCachingAllocator : public NPUAllocator {
     }
   /** allocates a block which is safe to use from the provided stream */
   void malloc(void** devPtr, int device, size_t size, aclrtStream stream) {
+    ASCEND_LOGI("Begin to malloc for pta");
     Block* block = device_allocator[device]->malloc(device, size, stream);
 #ifndef BUILD_LIBTORCH
     torch_npu::profiler::reportMemoryDataToNpuProfiler({
@@ -2169,8 +2187,10 @@ class NpuCachingAllocator : public NPUAllocator {
       device_allocator[device]->get_stats().active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
       reinterpret_cast<int64_t>(block->stream)}
     );
+    ASCEND_LOGI("malloc ptr %d for pta", reinterpret_cast<int64_t>(block->ptr));
 #endif
     add_allocated_block(block);
+    ASCEND_LOGI("End to malloc for pta");
     *devPtr = static_cast<void*>(block->ptr);
   }
 
@@ -2178,6 +2198,7 @@ class NpuCachingAllocator : public NPUAllocator {
     if (!ptr) {
       return;
     }
+    ASCEND_LOGI("Begin to free for pta");
     Block* block = get_allocated_block(ptr, true);
     if (!block) {
       AT_ERROR("invalid device pointer: ", ptr);
@@ -2196,6 +2217,7 @@ class NpuCachingAllocator : public NPUAllocator {
         device_allocator[block->device]->get_stats().active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         reinterpret_cast<int64_t>(block->stream)}
       );
+      ASCEND_LOGI("free block ptr %d for pta", reinterpret_cast<int64_t>(block->ptr));
     }
 
     torch_npu::profiler::reportMemoryDataToNpuProfiler({
@@ -2209,7 +2231,9 @@ class NpuCachingAllocator : public NPUAllocator {
         device_allocator[block->device]->get_stats().active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         reinterpret_cast<int64_t>(block->stream)}
     );
+    ASCEND_LOGI("free ptr %d for pta", reinterpret_cast<int64_t>(block->ptr));
 #endif
+    ASCEND_LOGI("End to free for pta");
   }
 
   void setMemoryFraction(double fraction, int device) override
@@ -2433,6 +2457,7 @@ void local_raw_delete(void* ptr)
 }
 
 void* MallocBlock(size_t size, void *stream, int device) {
+  ASCEND_LOGI("Begin to malloc for ge");
   if (device == -1) {
     NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
   }
@@ -2443,14 +2468,17 @@ void* MallocBlock(size_t size, void *stream, int device) {
   AT_ASSERT(stream, PTA_ERROR(ErrCode::NOT_FOUND));
   auto block = caching_allocator.device_allocator[device]->malloc(device, size, stream);
   AT_ASSERT(block, PTA_ERROR(ErrCode::NOT_FOUND));
+  ASCEND_LOGI("End to malloc for ge");
   return reinterpret_cast<void*>(block);
 }
 
 void FreeBlock(void *handle) {
+  ASCEND_LOGI("Begin to free for ge");
   Block* block = reinterpret_cast<Block*>(handle);
   AT_ASSERT(block, PTA_ERROR(ErrCode::PTR));
   caching_allocator.assertValidDevice(block->device);
   AT_ASSERT(caching_allocator.device_allocator[block->device], PTA_ERROR(ErrCode::NOT_FOUND));
+  ASCEND_LOGI("End to free for ge");
   return caching_allocator.device_allocator[block->device]->free(block);
 }
 
