@@ -636,3 +636,8 @@ def npu_linear_meta(input, weight, bias=None):
     dimm = input.size(0)
     dimn = weight.size(0)
     return input.new_empty((dimm, dimn))
+
+@impl(m, "npu_dynamic_quant")
+def npu_dynamic_quant(input):
+    scale_shape = input.shape[:-1]
+    return (torch.empty_like(input, dtype=torch.int8), torch.empty(scale_shape, dtype=torch.float32))
