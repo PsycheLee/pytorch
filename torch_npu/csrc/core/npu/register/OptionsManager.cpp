@@ -124,10 +124,17 @@ uint32_t OptionsManager::GetHCCLExecTimeout()
     return static_cast<uint32_t>(envFlag);
 }
 
-int32_t OptionsManager::GetACLExecTimeout()
+int32_t OptionsManager::GetACLStreamExecTimeout()
 {
     char* env_val = std::getenv("ACL_STREAM_TIMEOUT");
     int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : -1;
+    return static_cast<int32_t>(envFlag);
+}
+
+int32_t OptionsManager::GetACLEventExecTimeout()
+{
+    char* env_val = std::getenv("ACL_EVENT_TIMEOUT");
+    int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 10;
     return static_cast<int32_t>(envFlag);
 }
 
