@@ -29,7 +29,7 @@ class TestAsarray(TestCase):
     def test_asarray_device_none(self):
         npu_input = torch.tensor([1, 2, 3]).npu()
         npu_input_device = npu_input.device
-        npu_output = torch.asarray(npu)
+        npu_output = torch.asarray(npu_input)
         npu_output_device = npu_output.device
         self.assertRtolEqual(npu_input_device, npu_output_device)
 
