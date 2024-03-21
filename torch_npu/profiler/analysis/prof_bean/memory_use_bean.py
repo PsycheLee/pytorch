@@ -30,6 +30,8 @@ class MemoryUseBean(CommonBean):
     NPU_ID = 20
     CPU_ID = 0
 
+    INNER_ALLOCATOR = 0
+
     def __init__(self, data: dict):
         super().__init__(data)
         self._constant_data = struct.unpack(self.CONSTANT_STRUCT, self._data.get(Constant.CONSTANT_BYTES))
@@ -105,6 +107,9 @@ class MemoryUseBean(CommonBean):
 
     def is_npu(self) -> bool:
         return self.device_type == self.NPU_ID
+    
+    def is_inner_allocator(self) -> bool:
+        return self.allocator_type == self.INNER_ALLOCATOR
 
     @property
     def device_tag(self) -> str:
