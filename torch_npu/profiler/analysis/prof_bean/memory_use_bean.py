@@ -20,12 +20,13 @@ class MemoryEnum(Enum):
     DEVICE_TYPE = 7
     DEVICE_INDEX = 8
     DATA_TYPE = 9
-    THREAD_ID = 10
-    PROCESS_ID = 11
+    ALLOCATOR_TYPE = 10
+    THREAD_ID = 11
+    PROCESS_ID = 12
 
 
 class MemoryUseBean(CommonBean):
-    CONSTANT_STRUCT = "<7qb2B2Q"
+    CONSTANT_STRUCT = "<7qb3B2Q"
     NPU_ID = 20
     CPU_ID = 0
 
@@ -89,6 +90,10 @@ class MemoryUseBean(CommonBean):
     @property
     def data_type(self) -> int:
         return int(self._constant_data[MemoryEnum.DATA_TYPE.value])
+
+    @property
+    def allocator_type(self) -> int:
+        return int(self._constant_data[MemoryEnum.ALLOCATOR_TYPE.value])
 
     @property
     def tid(self) -> int:
