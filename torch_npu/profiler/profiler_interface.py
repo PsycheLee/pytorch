@@ -27,6 +27,7 @@ from .analysis.prof_common_func.constant import print_warn_msg
 from .analysis.prof_common_func.file_manager import FileManager
 from .analysis.prof_common_func.path_manager import ProfilerPathManager
 from ..utils.path_manager import PathManager
+from .analysis.prof_common_func.cann_package_manager import CannPackageManager
 
 __all__ = ['supported_activities']
 
@@ -125,6 +126,11 @@ class ProfInterface:
         if ProfilerActivity.NPU not in self.activities and self.experimental_config is not None:
             print_warn_msg("Experimental config will not be uesd while ProfilerActivity.NPU is not set.")
 
+        if ProfilerActivity.NPU in self.activities and self.experimental_config.export_type == Constant.Db:
+            if not CannPackageManager.cann_package_support_export_db():
+                raise RuntimeError("Current cann package does not support export db. "
+                                   "If you want to export db, you can install supported CANN package version.")
+
     def _dump_profiler_info(self):
         def _trans_obj2cfg(obj):
             if not obj:
@@ -155,12 +161,14 @@ class ProfInterface:
             Constant.CONFIG: config,
             Constant.START_INFO: start_info,
             Constant.END_INFO: end_info}
-        if torch.distributed.is_available() and torch.distributed.is_initialized():
+        rank_id = os.environ.get('RANK')
+        if rank_id is None and torch.distributed.is_available() and torch.distributed.is_initialized():
             rank_id = torch.distributed.get_rank()
+        if rank_id is None:
+            path = os.path.join(os.path.realpath(self.prof_path), 'profiler_info.json')
+        else:
             path = os.path.join(os.path.realpath(self.prof_path), f'profiler_info_{rank_id}.json')
             total_info["rank_id"] = rank_id
-        else:
-            path = os.path.join(os.path.realpath(self.prof_path), 'profiler_info.json')
         FileManager.create_json_file_by_path(path, total_info, indent=4)
 
     def _dump_metadata(self):
