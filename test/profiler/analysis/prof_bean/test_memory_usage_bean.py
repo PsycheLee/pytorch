@@ -33,7 +33,7 @@ class TestMemoryUsageBean(TestCase):
         sample = {
             Constant.CONSTANT_BYTES: struct.pack(
                 "<7qb3B2Q", ptr, time_ns, alloc_size, total_alloc, total_reserve, total_active, stream_ptr, device_type,
-                device_index, data_type, thread_id, process_id),
+                device_index, data_type, allocator_type, thread_id, process_id),
             "ptr": ptr, "time_ns": time_ns, "alloc_size": alloc_size / Constant.B_TO_KB, "alloc_size_for_db": alloc_size,
             "total_alloc": total_alloc / Constant.B_TO_MB, "total_alloc_for_db": total_alloc,
             "total_reserve": total_reserve / Constant.B_TO_MB, "total_reserve_for_db": total_reserve,
