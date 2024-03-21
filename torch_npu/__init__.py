@@ -177,6 +177,9 @@ _register_ops_under_dtensor_rules()
 # register npu device interface for dynamo
 _dynamo_register_interface_for_device()
 
+# register npu device op overrides for inductor
+_inductor_register_device_op_overrides()
+
 # Enable NPU Sanitizer
 if 'TORCH_NPU_SANITIZER' in os.environ:
     import torch_npu.npu._sanitizer as csan
