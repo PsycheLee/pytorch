@@ -1071,20 +1071,6 @@ class DeviceCachingAllocator {
       stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
       stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
 
-#ifndef BUILD_LIBTORCH
-    torch_npu::profiler::reportMemoryDataToNpuProfiler({
-        static_cast<int8_t>(c10::DeviceType::PrivateUse1),
-        block->device,
-        static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_MALLOC),
-        reinterpret_cast<int64_t>(block->ptr),
-        block->size,
-        stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        reinterpret_cast<int64_t>(block->stream)}
-    );
-#endif
-
   return block;
 }
 
@@ -1128,20 +1114,6 @@ class DeviceCachingAllocator {
         orig_block_size,
         stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
-
-#ifndef BUILD_LIBTORCH
-    torch_npu::profiler::reportMemoryDataToNpuProfiler({
-        static_cast<int8_t>(c10::DeviceType::PrivateUse1),
-        block->device,
-        static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_FREE),
-        reinterpret_cast<int64_t>(orig_block_ptr),
-        -orig_block_size,
-        stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        reinterpret_cast<int64_t>(block->stream)}
-    );
-#endif
   }
 
   void* getBaseAllocation(Block* block, size_t* outSize) {
@@ -1331,6 +1303,12 @@ class DeviceCachingAllocator {
     } else {
       return kMinBlockSize * ((size + kMinBlockSize - 1) / kMinBlockSize);
     }
+  }
+
+  // get stats
+  DeviceStats get_stats()
+  {
+    return stats;
   }
 
  private:
@@ -1551,19 +1529,6 @@ class DeviceCachingAllocator {
           stats.requested_bytes[stat_type],
           -static_cast<std::int64_t>(requested_size));
     });
-#ifndef BUILD_LIBTORCH
-    torch_npu::profiler::reportMemoryDataToNpuProfiler({
-        static_cast<int8_t>(c10::DeviceType::PrivateUse1),
-        block->device,
-        static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_BLOCK_FREE),
-        reinterpret_cast<int64_t>(block->ptr),
-        -original_block_size,
-        stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        reinterpret_cast<int64_t>(block->stream)}
-    );
-#endif
   }
 
   /** combine previously split blocks. returns the size of the subsumed block, or 0 on failure. **/
@@ -2208,8 +2173,24 @@ class NpuCachingAllocator : public NPUAllocator {
     }
   /** allocates a block which is safe to use from the provided stream */
   void malloc(void** devPtr, int device, size_t size, aclrtStream stream) {
+    ASCEND_LOGI("Begin to malloc for pta");
     Block* block = device_allocator[device]->malloc(device, size, stream);
+#ifndef BUILD_LIBTORCH
+    torch_npu::profiler::reportMemoryDataToNpuProfiler({
+      static_cast<int8_t>(c10::DeviceType::PrivateUse1),
+      block->device,
+      static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_MALLOC),
+      reinterpret_cast<int64_t>(block->ptr),
+      block->size,
+      device_allocator[device]->get_stats().allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+      device_allocator[device]->get_stats().reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+      device_allocator[device]->get_stats().active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+      reinterpret_cast<int64_t>(block->stream)}
+    );
+    ASCEND_LOGI("malloc ptr %d for pta", reinterpret_cast<int64_t>(block->ptr));
+#endif
     add_allocated_block(block);
+    ASCEND_LOGI("End to malloc for pta");
     *devPtr = static_cast<void*>(block->ptr);
   }
 
@@ -2217,11 +2198,42 @@ class NpuCachingAllocator : public NPUAllocator {
     if (!ptr) {
       return;
     }
+    ASCEND_LOGI("Begin to free for pta");
     Block* block = get_allocated_block(ptr, true);
     if (!block) {
       AT_ERROR("invalid device pointer: ", ptr);
     }
     device_allocator[block->device]->free(block);
+#ifndef BUILD_LIBTORCH
+    if (block->stream_uses.empty() || !c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
+      torch_npu::profiler::reportMemoryDataToNpuProfiler({
+        static_cast<int8_t>(c10::DeviceType::PrivateUse1),
+        block->device,
+        static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_BLOCK_FREE),
+        reinterpret_cast<int64_t>(block->ptr),
+        -(block->size),
+        device_allocator[block->device]->get_stats().allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        device_allocator[block->device]->get_stats().reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        device_allocator[block->device]->get_stats().active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        reinterpret_cast<int64_t>(block->stream)}
+      );
+      ASCEND_LOGI("free block ptr %d for pta", reinterpret_cast<int64_t>(block->ptr));
+    }
+
+    torch_npu::profiler::reportMemoryDataToNpuProfiler({
+        static_cast<int8_t>(c10::DeviceType::PrivateUse1),
+        block->device,
+        static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_FREE),
+        reinterpret_cast<int64_t>(block->ptr),
+        -(block->size),
+        device_allocator[block->device]->get_stats().allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        device_allocator[block->device]->get_stats().reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        device_allocator[block->device]->get_stats().active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        reinterpret_cast<int64_t>(block->stream)}
+    );
+    ASCEND_LOGI("free ptr %d for pta", reinterpret_cast<int64_t>(block->ptr));
+#endif
+    ASCEND_LOGI("End to free for pta");
   }
 
   void setMemoryFraction(double fraction, int device) override
@@ -2445,6 +2457,7 @@ void local_raw_delete(void* ptr)
 }
 
 void* MallocBlock(size_t size, void *stream, int device) {
+  ASCEND_LOGI("Begin to malloc for ge");
   if (device == -1) {
     NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
   }
@@ -2455,14 +2468,17 @@ void* MallocBlock(size_t size, void *stream, int device) {
   AT_ASSERT(stream, PTA_ERROR(ErrCode::NOT_FOUND));
   auto block = caching_allocator.device_allocator[device]->malloc(device, size, stream);
   AT_ASSERT(block, PTA_ERROR(ErrCode::NOT_FOUND));
+  ASCEND_LOGI("End to malloc for ge");
   return reinterpret_cast<void*>(block);
 }
 
 void FreeBlock(void *handle) {
+  ASCEND_LOGI("Begin to free for ge");
   Block* block = reinterpret_cast<Block*>(handle);
   AT_ASSERT(block, PTA_ERROR(ErrCode::PTR));
   caching_allocator.assertValidDevice(block->device);
   AT_ASSERT(caching_allocator.device_allocator[block->device], PTA_ERROR(ErrCode::NOT_FOUND));
+  ASCEND_LOGI("End to free for ge");
   return caching_allocator.device_allocator[block->device]->free(block);
 }
 
