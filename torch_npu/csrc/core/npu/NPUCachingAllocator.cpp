@@ -965,7 +965,8 @@ class DeviceCachingAllocator {
         stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        reinterpret_cast<int64_t>(block->stream)}
+        reinterpret_cast<int64_t>(block->stream),
+        static_cast<uint8_t>(torch_npu::profiler::MemoryAllocatorType::INNER_ALLOCATOR)}
     );
 
   return block;
@@ -1010,7 +1011,8 @@ class DeviceCachingAllocator {
         stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        reinterpret_cast<int64_t>(block->stream)}
+        reinterpret_cast<int64_t>(block->stream),
+        static_cast<uint8_t>(torch_npu::profiler::MemoryAllocatorType::INNER_ALLOCATOR)}
     );
   }
 
@@ -1383,7 +1385,8 @@ class DeviceCachingAllocator {
         stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        reinterpret_cast<int64_t>(block->stream)}
+        reinterpret_cast<int64_t>(block->stream),
+        static_cast<uint8_t>(torch_npu::profiler::MemoryAllocatorType::INNER_ALLOCATOR)}
     );
   }
 
