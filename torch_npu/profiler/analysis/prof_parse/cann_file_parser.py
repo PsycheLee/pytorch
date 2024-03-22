@@ -166,6 +166,10 @@ class CANNFileParser:
         PathManager.remove_path_safety(summary_path)
         PathManager.remove_path_safety(timeline_path)
 
+    def del_output_path_data(self):
+        output_path = os.path.join(self._cann_path, self.MINDSTUDIO_PROFILER_OUTPUT)
+        PathManager.remove_path_safety(output_path)
+
     def _file_dispatch(self):
         all_file_list = ProfilerPathManager.get_output_all_file_list_by_type(self._cann_path, self.MINDSTUDIO_PROFILER_OUTPUT)
         all_file_list += ProfilerPathManager.get_analyze_all_file(self._cann_path, self.ANALYZE)
