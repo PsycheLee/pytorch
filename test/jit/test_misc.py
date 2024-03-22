@@ -320,10 +320,10 @@ class TestMisc(JitTestCase):
             return torch.LongTensor(2, 3, 4)
 
         eager = empty_overload()
-        jit = torch.jit.script(empty_overload)()
+        jit_sc = torch.jit.script(empty_overload)()
         eager[:] = 1
-        jit[:] = 1
-        self.assertEqual(eager, jit)
+        jit_sc[:] = 1
+        self.assertEqual(eager, jit_sc)
 
         def no_inputs():
             return torch.DoubleTensor()

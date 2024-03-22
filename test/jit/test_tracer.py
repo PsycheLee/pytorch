@@ -2084,8 +2084,8 @@ class TestMixTracingScripting(JitTestCase):
 
         class TraceModule(torch.nn.Module):
             def forward(self, input_):
-                dict = return_dict(input_)
-                return dict["foo"] + dict["foo"]
+                dict_ = return_dict(input_)
+                return dict_["foo"] + dict_["foo"]
 
         x = torch.ones(1)
         tm = torch.jit.trace(TraceModule(), x)
@@ -2361,8 +2361,8 @@ class TestMixTracingScripting(JitTestCase):
 
     def test_script_inline_trace_multiple_args(self):
         class M(torch.nn.Module):
-            def forward(self, input_, input2):
-                return input_ + input2
+            def forward(self, input_, input2_):
+                return input_ + input2_
 
         class M2(torch.jit.ScriptModule):
             def __init__(self):
@@ -2440,7 +2440,7 @@ class TestMixTracingScripting(JitTestCase):
                 foo = self.returns_dict(input_)
                 return self.checks_dict(foo)
 
-        input1 = {
+        inputs1 = {
             "1000": (
                 torch.tensor([0]),
                 torch.tensor([], dtype=torch.int64),
@@ -2448,7 +2448,7 @@ class TestMixTracingScripting(JitTestCase):
             )
         }
 
-        input2 = {
+        inputs2 = {
             "1000": (
                 torch.tensor([0]),
                 torch.tensor([1500000, 1500004], dtype=torch.int64),
@@ -2459,9 +2459,9 @@ class TestMixTracingScripting(JitTestCase):
         checks_dict = torch.jit.script(ChecksDict())
         returns_dict = torch.jit.script(ReturnsDict())
         eager_module = TestModule(checks_dict, returns_dict)
-        traced_module = torch.jit.trace(eager_module, input1)
-        self.assertEqual(traced_module(input1), eager_module(input1))
-        self.assertEqual(traced_module(input2), eager_module(input2))
+        traced_module = torch.jit.trace(eager_module, inputs1)
+        self.assertEqual(traced_module(inputs1), eager_module(inputs1))
+        self.assertEqual(traced_module(inputs2), eager_module(inputs2))
 
     def test_trace_returning_dict_with_tensor_tuples(self):
         """Tracing over a module returning a dictionary whose values are tuples of tensors

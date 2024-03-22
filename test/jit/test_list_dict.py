@@ -645,18 +645,18 @@ class TestList(JitTestCase):
         self.checkScript(test_append, ())
 
     def test_comprehensions_basic(self):
-        def comp(l: List[int]) -> List[int]:
+        def comp(data: List[int]) -> List[int]:
 
-            n = [x * 3 for x in l]
+            n = [x * 3 for x in data]
             return n
 
         comp([1, 2, 3])
         self.checkScript(comp, ([1, 2, 3],))
 
     def test_comprehensions_basic_float(self):
-        def comp(l: List[float]) -> List[float]:
+        def comp(data: List[float]) -> List[float]:
 
-            n = [x * 3 for x in l]
+            n = [x * 3 for x in data]
             return n
 
         self.checkScript(comp, ([1.0, 2.0, 3.0],))
@@ -1762,8 +1762,8 @@ class TestDict(JitTestCase):
     @skipIfTorchDynamo("TorchDynamo fails for this test for unknown reason")
     def test_view(self):
         def fn(x, y):
-            l = {"a": x}
-            x_view = l["a"]
+            data = {"a": x}
+            x_view = data["a"]
             a = x + x
             x_view.add_(y)
             b = x + x
@@ -1851,8 +1851,8 @@ class TestDict(JitTestCase):
         key and value types produces an error.
         """
         # This function uses a type comment.
-        def fn_with_comment(input: Dict) -> Any:
-            return input
+        def fn_with_comment(input_: Dict) -> Any:
+            return input_
 
         # This function uses Python3 style type annotations.
         def annotated_fn(input_: Dict) -> Any:
@@ -2377,17 +2377,17 @@ class TestScriptList(JitTestCase):
     torch._C.ScriptList behave like lists do so that they are fungible
     in almost all cirumstances with regular list.
     """
-    def _script_list_add(self, l: torch._C.ScriptList, e: int):
+    def _script_list_add(self, data: torch._C.ScriptList, e: int):
         """
         This is a helper function that inserts the element e into the
         list l in TorchScript. It is used for testing reference
         semantics.
         """
         @torch.jit.script
-        def list_add(l: List[int], e: int):
-            l.append(e)
+        def list_add(x: List[int], e: int):
+            x.append(e)
 
-        list_add(l, e)
+        list_add(data, e)
 
     def _compare_eager_and_script(self, fn, input_list, script_input_list=None):
         """

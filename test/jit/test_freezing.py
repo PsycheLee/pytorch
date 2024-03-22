@@ -397,8 +397,6 @@ class TestFreezing(JitTestCase):
         output_f = mf.forward(input_)
         self.assertEqual(output_s, output_f)
 
-    # FIXME: JIT is not honoring aliasing. 'Sub' module is copied. As a result
-    # Eager and Script modules produce different output.
     def test_freeze_module_with_nestedaliasingscalar(self):
         class SubModule(nn.Module):
             def __init__(self):
@@ -650,8 +648,7 @@ class TestFreezing(JitTestCase):
         m_s.a[1] += 3.0
         m_s.eval()
         m_f = torch._C._freeze_module(m_s._c)
-        # Post-freezing tensor attribute mutations affect m_f.
-        # FIXME: deep copy all folded attributes so that m_f has full ownership.
+
         m_s.a[0] += 5.0
         self.assertFalse(m_f.hasattr('a'))
         out = m_f.forward(torch.tensor([5]))
@@ -846,7 +843,7 @@ class TestFreezing(JitTestCase):
         m_s = torch.jit.script(m)
         m_s.eval()
         m_f = torch._C._freeze_module(m_s._c)
-        # FIXME: It should be assertTrue. Currently scripting is making a copy for setting self.b (see #33034)
+
         self.assertFalse(m_f.hasattr('a'))
         self.assertFalse(m_f.hasattr('c'))
         inp = torch.tensor([5])
@@ -1136,7 +1133,7 @@ class TestFreezing(JitTestCase):
         self.assertFalse(fmod.hasattr('weight'))
         inp = torch.ones(1, 8, 32, 32)
         out1 = fmod.forward(inp)
-        # FIXME: frozen module mutated from outside (original module).
+
         with torch.no_grad():
             smod.weight[0, 0, 0, 0] += 100.0
         out2 = fmod.forward(inp)
