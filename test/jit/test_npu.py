@@ -4,9 +4,9 @@ import os
 import sys
 import gc
 import unittest
+from typing import NamedTuple
 
 import torch
-from typing import NamedTuple
 from torch.testing import FileCheck
 from torch.testing._internal.jit_utils import JitTestCase
 from torch.testing._internal.common_utils import skipIfRocm, skipCUDANonDefaultStreamIf, NoTest, TEST_CUDA
@@ -37,6 +37,7 @@ if __name__ == "__main__":
         "\tpython test/test_jit.py TESTNAME\n\n"
         "instead."
     )
+
 
 class TestCUDA(JitTestCase):
     """
@@ -144,8 +145,6 @@ class TestCUDA(JitTestCase):
         self.assertEqual(0, d2)
         self.assertEqual(d0, d2)
 
-        # Test current_stream API by passing device ID as an argument and
-        # and check if the stream device index matches with the device ID
         @torch.jit.script
         def fn_with_device_index_args():
             device_index = torch.npu.current_device()
@@ -168,8 +167,6 @@ class TestCUDA(JitTestCase):
     @skipCUDANonDefaultStreamIf(True)
     def test_streams_and_events(self):
 
-        # Test default_stream API by passing device ID as an argument and
-        # and check if the stream device index matches with the device ID
         @torch.jit.script
         def test_default_streams_with_device_index_args():
             s0 = torch.npu.default_stream(0)
@@ -283,7 +280,6 @@ class TestCUDA(JitTestCase):
 
             # Check if the current and default streams are the same on the device
             is_current_and_default_stream_same = current_stream.id() == default_stream.id()
-            # Check if user stream and default stream are not the same on the device
             is_default_and_user_stream_not_same = default_stream.id() != user_stream.id()
 
             with torch.npu.stream(user_stream):
@@ -315,8 +311,6 @@ class TestCUDA(JitTestCase):
         self.assertEqual(result.default_stream_id, 0)  # Check if the default stream ID is always 0
         self.assertNotEqual(result.user_stream_id, 0)  # Check if the user stream is always non zero
 
-        # Test the stream context manager. This test checks if the stream is switched
-        # to the user stream on using the stream context manager.
         @torch.jit.script
         def test_stream_context():
             device_index = torch.npu.current_device()

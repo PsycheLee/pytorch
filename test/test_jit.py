@@ -149,11 +149,12 @@ RUN_CUDA = torch.npu.is_available()
 def canonical(graph):
     return torch._C._jit_pass_canonicalize(graph).str(False)
 
+
 def LSTMCellF(input, hx, cx, *params):
     return LSTMCell(input, (hx, cx), *params)
 
+
 def doAutodiffCheck(testname):
-    # TODO: setting false on test itself is not working
     if "test_t_" in testname or testname == "test_t":
         return False
 
@@ -205,6 +206,7 @@ def doAutodiffCheck(testname):
 # TODO: enable TE in PE when all tests are fixed
 torch._C._jit_set_texpr_fuser_enabled(GRAPH_EXECUTOR == ProfilingMode.PROFILING)
 torch._C._jit_set_profiling_executor(GRAPH_EXECUTOR != ProfilingMode.LEGACY)
+
 
 def LSTMCell(input, hidden, w_ih, w_hh, b_ih=None, b_hh=None):
     hx, cx = hidden
@@ -294,6 +296,7 @@ def get_fn(file_name, script_path):
     fn = module.fn
     return fn
 
+
 def get_grad_executor(plan_state, diff_graph_idx=None, skip_check=False):
     if diff_graph_idx is None:
         nodes = list(plan_state.graph.nodes())
@@ -324,8 +327,6 @@ def backward_graph(script_module, diff_graph_idx=None, skip_check=False):
     fwd_plan = get_execution_plan(ge_state)
     grad_executor_state = get_grad_executor(fwd_plan, diff_graph_idx=diff_graph_idx, skip_check=skip_check)
     bwd_plan = get_execution_plan(grad_executor_state)
-    # Running JIT passes requires that we own the graph (with a shared_ptr).
-    # The debug state struct does not own its graph so we make a copy of it.
     return bwd_plan.graph.copy()
 
 
@@ -337,7 +338,6 @@ def _sum_of_list(tensorlist):
     return s
 
 
-# has to be at top level or Pickle complains
 class FooToPickle(torch.nn.Module):
     def __init__(self):
         super().__init__()
@@ -11543,7 +11543,7 @@ dedent """
         none_type = torch._C.NoneType.get()
         g = {'NoneType' : type(None)}
         python_type = eval(none_type.annotation_str, g)
-        assert python_type is type(None)
+        assert isinstance(python_type, type(None))
 
     @skipIfTorchDynamo("TorchDynamo fails with unknown reason")
     def test_zip_enumerate_modulelist(self):
@@ -16118,6 +16118,7 @@ UBSAN_DISABLED_TESTS = [
 L = 20
 M = 10
 S = 5
+
 
 def add_nn_module_test(*args, **kwargs):
     no_grad = False if 'no_grad' not in kwargs else kwargs['no_grad']

@@ -5,6 +5,11 @@ import io
 import os
 import sys
 import copy
+# Standard library
+from collections import namedtuple
+from itertools import chain
+from typing import Dict, List, Optional, Tuple
+import warnings
 
 import torch
 import torch.nn as nn
@@ -23,11 +28,6 @@ from torch.testing._internal.jit_utils import JitTestCase, enable_cpu_fuser, \
 from torch.testing._internal.common_cuda import with_tf32_off
 from torch import Tensor
 
-# Standard library
-from collections import namedtuple
-from itertools import chain
-from typing import Dict, List, Optional, Tuple
-import warnings
 
 RUN_CUDA = torch.npu.is_avaiblable()
 RUN_CUDA_MULTI_GPU = RUN_CUDA and torch.npu.device_count() > 1
@@ -48,16 +48,16 @@ class TestTracer(JitTestCase):
                 super().__init__()
                 self.seq_len = seq_len
 
-            def forward(self, input):
-                input = input.transpose(0, 1)
+            def forward(self, input_):
+                input_ = input_.transpose(0, 1)
 
                 # Main loop
                 output = []
                 for i in range(self.seq_len):
-                    b = input[i] * 2
+                    b = input_[i] * 2
                     output.append(b)
 
-                output = torch.cat(output, 0).view(input.size(0), *output[0].size())
+                output = torch.cat(output, 0).view(input_.size(0), *output[0].size())
                 output = output.transpose(0, 1)
                 return output
 
@@ -66,13 +66,13 @@ class TestTracer(JitTestCase):
         seq_len = 130
 
         rec = Recurrence(seq_len)
-        input = torch.rand(batch_size, seq_len, input_size)
+        input_ = torch.rand(batch_size, seq_len, input_size)
 
         torch.npu.set_device(0)
         rec = rec.npu()
-        input = input.npu()
+        input_ = input_.npu()
 
-        traced_rec = torch.jit.trace(rec, (input))
+        traced_rec = torch.jit.trace(rec, (input_))
 
     def test_trace_legacy_ctor(self):
         class MyModule(nn.Module):
@@ -584,10 +584,10 @@ class TestTracer(JitTestCase):
             input_kwargs = kwargs.copy()
             if 'out' in input_kwargs:
                 del input_kwargs['out']
-            input = torch.ones(2, 3, **input_kwargs)
-            self.checkTrace(fn, (input,), inputs_require_grads=inputs_require_grads)
+            input_ = torch.ones(2, 3, **input_kwargs)
+            self.checkTrace(fn, (input_,), inputs_require_grads=inputs_require_grads)
             # check we recorded 'ones' and did not just record a constant
-            tfn = torch.jit.trace(fn, input)
+            tfn = torch.jit.trace(fn, input_)
             self.assertTrue("ones" in str(tfn.graph))
         run()
         run(dtype=torch.int, inputs_require_grads=False)
@@ -605,7 +605,6 @@ class TestTracer(JitTestCase):
         example = torch.rand(3, 4)
         self.checkTrace(stuff, (example, example[0] + 1))
 
-    # TODO: implement
     @unittest.expectedFailure
     def test_output_unflatten(self):
         """Check that outputs of traced functions retain the original structure and nesting"""
@@ -738,8 +737,8 @@ class TestTracer(JitTestCase):
         torch.jit.trace(Test(), inputs)
 
     def test_input_list_of_tuples(self):
-        def test(l):
-            return l[0][0]
+        def test(data):
+            return data[0][0]
         inputs = [(torch.ones(2, 2),)]
         self.checkTrace(test, (inputs,))
 
@@ -1093,7 +1092,6 @@ class TestTracer(JitTestCase):
             return y
 
         x, w = torch.rand(3, 4), torch.rand(4, 5, requires_grad=True)
-        # With `check_trace=True` it will run with `@torch.no_grad()` and break assert.
         torch.jit.trace(foo, (x, w), check_trace=False)
 
     def test_trace_detach_inplace(self):
@@ -1250,8 +1248,8 @@ class TestTracer(JitTestCase):
             with TemporaryFileName() as fname:
                 func.save(fname)
                 loaded = torch.jit.load(fname)
-                input = torch.randn(2, 2)
-                self.assertEqual(func(input), loaded(input))
+                input_ = torch.randn(2, 2)
+                self.assertEqual(func(input_), loaded(input_))
 
         out = torch.jit.trace(fn, (torch.ones(2, 2),))
         check(out)
@@ -1358,8 +1356,8 @@ class TestTracer(JitTestCase):
             def addTwo(self, x):
                 return x + 2
 
-            def forward(self, input):
-                return (lambda a: a + 1)(input)
+            def forward(self, input_):
+                return (lambda a: a + 1)(input_)
 
         # When tracing Bar as a submodule, we only want to script the
         # exported methods, and we want to keep the forwards still
@@ -1385,8 +1383,8 @@ class TestTracer(JitTestCase):
     def test_trace_autograd_function(self):
         class TestFunc(torch.autograd.Function):
             @staticmethod
-            def forward(ctx, input):
-                return torch.neg(input)
+            def forward(ctx, input_):
+                return torch.neg(input_)
 
             @staticmethod
             def backward(ctx, grad_output):
@@ -1652,13 +1650,13 @@ class TestTracer(JitTestCase):
             torch.jit.trace(foo, torch.rand(3, 4), check_inputs=[torch.rand(5, 6)])
 
     def test_trace_checker_dropout_notrain(self):
-        input = torch.rand(3, 4)
+        input_ = torch.rand(3, 4)
 
-        @_trace(input)
+        @_trace(input_)
         def foo(x):
             return torch.dropout(x, p=0.5, train=False)
 
-        self.assertEqual(foo(input), input)
+        self.assertEqual(foo(input_), input_)
 
     def test_trace_contiguous(self):
         def foo(x):
@@ -1803,21 +1801,21 @@ class TestTracer(JitTestCase):
             eager_out = n(eager_input)
 
             fc.run(module.forward.graph)
-            input = torch.tensor(1.0)
-            output = module(input)
+            input_ = torch.tensor(1.0)
+            output = module(input_)
 
-            self.assertEqual(input, eager_input)
+            self.assertEqual(input_, eager_input)
             self.assertEqual(output, eager_out)
 
-        def hook_no_return(mod, input, output):
-            input[0].add_(1)
+        def hook_no_return(mod, input_, output):
+            input_[0].add_(1)
             output.sub_(1)
 
         fc = FileCheck().check("add(").check("add_(").check("sub_(")
         test_hook(True, hook_no_return, fc)
 
-        def hook_return(mod, input, output):
-            input[0].add_(1)
+        def hook_return(mod, input_, output):
+            input_[0].add_(1)
             return output - 3
 
         fc = FileCheck().check("add(").check("add_(").check("sub(")
@@ -1825,20 +1823,20 @@ class TestTracer(JitTestCase):
 
         b = torch.tensor(3.0)
 
-        def captured_hook(mod, input, output):
+        def captured_hook(mod, input_, output):
             return output - b
 
         fc = FileCheck().check("add(").check("sub(")
         test_hook(True, captured_hook, fc)
 
-        def pre_hook_no_ret(mod, input):
-            input[0].add_(3)
+        def pre_hook_no_ret(mod, input_):
+            input_[0].add_(3)
 
         fc = FileCheck().check("add_(").check("add(")
         test_hook(False, pre_hook_no_ret, fc)
 
-        def pre_hook_ret(mod, input):
-            return input[0] - 4
+        def pre_hook_ret(mod, input_):
+            return input_[0] - 4
 
         fc = FileCheck().check("sub(").check("add(")
         test_hook(False, pre_hook_ret, fc)
@@ -1871,7 +1869,7 @@ class TestTracer(JitTestCase):
 
         example_weight = torch.rand(1, 1, 3, 3)
         example_forward_input = torch.rand(1, 1, 3, 3)
-        inputs = {'forward' : example_forward_input, 'weighted_kernel_sum' : example_weight}
+        inputs = {'forward': example_forward_input, 'weighted_kernel_sum': example_weight}
         n = Net()
         module = torch.jit.trace_module(n, inputs)
 
@@ -2081,12 +2079,12 @@ class TestMixTracingScripting(JitTestCase):
 
     def test_trace_mixed_by_script_with_dict_output(self):
         @torch.jit.script
-        def return_dict(input: torch.Tensor) -> Dict[str, torch.Tensor]:
-            return {"foo" : input + 1}
+        def return_dict(input_: torch.Tensor) -> Dict[str, torch.Tensor]:
+            return {"foo": input_ + 1}
 
         class TraceModule(torch.nn.Module):
-            def forward(self, input):
-                dict = return_dict(input)
+            def forward(self, input_):
+                dict = return_dict(input_)
                 return dict["foo"] + dict["foo"]
 
         x = torch.ones(1)
@@ -2363,8 +2361,8 @@ class TestMixTracingScripting(JitTestCase):
 
     def test_script_inline_trace_multiple_args(self):
         class M(torch.nn.Module):
-            def forward(self, input, input2):
-                return input + input2
+            def forward(self, input_, input2):
+                return input_ + input2
 
         class M2(torch.jit.ScriptModule):
             def __init__(self):
@@ -2428,8 +2426,8 @@ class TestMixTracingScripting(JitTestCase):
                 return result
 
         class ChecksDict(torch.nn.Module):
-            def forward(self, input: Dict[str, Tuple[torch.Tensor, torch.Tensor, torch.Tensor]]):
-                v = input["1000"]
+            def forward(self, input_: Dict[str, Tuple[torch.Tensor, torch.Tensor, torch.Tensor]]):
+                v = input_["1000"]
                 return v[1] + 1
 
         class TestModule(torch.nn.Module):
@@ -2438,8 +2436,8 @@ class TestMixTracingScripting(JitTestCase):
                 self.checks_dict = checks_dict
                 self.returns_dict = returns_dict
 
-            def forward(self, input: Dict[str, Tuple[torch.Tensor, torch.Tensor, torch.Tensor]]):
-                foo = self.returns_dict(input)
+            def forward(self, input_: Dict[str, Tuple[torch.Tensor, torch.Tensor, torch.Tensor]]):
+                foo = self.returns_dict(input_)
                 return self.checks_dict(foo)
 
         input1 = {
@@ -2539,20 +2537,20 @@ class TestMixTracingScripting(JitTestCase):
                 super().__init__()
                 self.weight = torch.nn.Parameter(torch.rand(19))
 
-            def forward(self, input: torch.Tensor):
-                return input + self.weight
+            def forward(self, input_: torch.Tensor):
+                return input_ + self.weight
 
         class LowerModuleImpl(torch.nn.Module):
             def __init__(self) -> None:
                 super().__init__()
                 self.leaf = LeafModule()
 
-            def forward(self, input: torch.Tensor) -> torch.Tensor:
-                return self.leaf(input)
+            def forward(self, input_: torch.Tensor) -> torch.Tensor:
+                return self.leaf(input_)
 
         @torch.jit.interface
         class LowerModuleInterface(torch.nn.Module):
-            def forward(self, input: torch.Tensor) -> torch.Tensor:
+            def forward(self, input_: torch.Tensor) -> torch.Tensor:
                 pass
 
         class MiddleModule(torch.nn.Module):
@@ -2562,16 +2560,16 @@ class TestMixTracingScripting(JitTestCase):
                 super().__init__()
                 self.lower = LowerModuleImpl()
 
-            def forward(self, input):
-                return self.lower(input)
+            def forward(self, input_):
+                return self.lower(input_)
 
         class WrapperModule(torch.nn.Module):
             def __init__(self, m):
                 super().__init__()
                 self.middle = m
 
-            def forward(self, input):
-                return self.middle(input)
+            def forward(self, input_):
+                return self.middle(input_)
 
         class TopModule(torch.nn.Module):
             def __init__(self):
@@ -2581,8 +2579,8 @@ class TestMixTracingScripting(JitTestCase):
                 self.sub1 = m
                 self.sub2 = WrapperModule(m)
 
-            def forward(self, input: torch.Tensor):
-                return self.sub1(input) + self.sub2(input)
+            def forward(self, input_: torch.Tensor):
+                return self.sub1(input_) + self.sub2(input_)
 
         top = TopModule()
         top_example_input = torch.ones(1)

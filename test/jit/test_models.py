@@ -36,6 +36,7 @@ except RuntimeError:
     HAS_TORCHVISION = False
 skipIfNoTorchVision = unittest.skipIf(not HAS_TORCHVISION, "no torchvision")
 
+
 class MnistNet(nn.Module):
     def __init__(self):
         super().__init__()
@@ -53,6 +54,7 @@ class MnistNet(nn.Module):
         x = F.dropout(x, training=self.training)
         x = self.fc2(x)
         return F.log_softmax(x, dim=1)
+
 
 class TestModels(JitTestCase):
     @staticmethod
@@ -83,8 +85,8 @@ class TestModels(JitTestCase):
                     # state size. (nc) x 64 x 64
                 )
 
-            def forward(self, input):
-                return self.main(input)
+            def forward(self, input_):
+                return self.main(input_)
 
         class DCGANDiscriminator(nn.Module):
             def __init__(self, nc, ndf):
@@ -110,8 +112,8 @@ class TestModels(JitTestCase):
                     nn.Sigmoid()
                 )
 
-            def forward(self, input):
-                return self.main(input).view(-1, 1).squeeze(1)
+            def forward(self, input_):
+                return self.main(input_).view(-1, 1).squeeze(1)
 
         bs, nz, ngf, nc, ndf = 5, 6, 9, 3, 10
         self.checkTrace(DCGANGenerator(nz, ngf, nc).to(device),
@@ -130,7 +132,6 @@ class TestModels(JitTestCase):
     def test_dcgan_models_cuda(self):
         # Note: Can sometimes fail with low precision if run with float dtype
         with set_default_dtype(torch.double):
-            # XXX: export_import on NPU modules doesn't work (#11480)
             self._test_dcgan_models(self, device='npu', check_export_import=False)
 
     @staticmethod
@@ -211,7 +212,6 @@ class TestModels(JitTestCase):
             """UpsampleConvLayer
             Upsamples the input and then does a convolution. This method gives better results
             compared to ConvTranspose2d.
-            ref: http://distill.pub/2016/deconv-checkerboard/
             """
 
             def __init__(self, in_channels, out_channels, kernel_size, stride, upsample=None):
@@ -239,7 +239,6 @@ class TestModels(JitTestCase):
 
     @unittest.skipIf(not RUN_CUDA, "no NPU")
     def test_neural_style_cuda(self):
-        # XXX: export_import on NPU modules doesn't work (#11480)
         self._test_neural_style(self, device='npu', check_export_import=False)
 
     @unittest.skipIf(GRAPH_EXECUTOR == ProfilingMode.LEGACY, "Bug found in deprecated executor")
@@ -255,7 +254,6 @@ class TestModels(JitTestCase):
 
     @unittest.skipIf(not RUN_CUDA, "no NPU")
     def test_mnist_cuda(self):
-        # XXX: export_import on NPU modules doesn't work (#11480)
         self._test_mnist(self, device='npu', check_export_import=False)
 
     @unittest.skipIf(not RUN_CUDA, "no NPU")
@@ -305,18 +303,17 @@ class TestModels(JitTestCase):
 
     @unittest.skipIf(not RUN_CUDA, "no NPU")
     def test_reinforcement_learning_cuda(self):
-        # XXX: export_import on NPU modules doesn't work (#11480)
         self._test_reinforcement_learning(self, device='npu', test_export_import=False)
 
     @staticmethod
     def _test_snli(self, device, check_export_import=True, quantized=False):
         class Bottle(nn.Module):
 
-            def forward(self, input):
-                if len(input.size()) <= 2:
-                    return super().forward(input)
-                size = input.size()[:2]
-                out = super().forward(input.view(size[0] * size[1], -1))
+            def forward(self, input_):
+                if len(input_.size()) <= 2:
+                    return super().forward(input_)
+                size = input_.size()[:2]
+                out = super().forward(input_.view(size[0] * size[1], -1))
                 return out.view(size[0], size[1], -1)
 
         class Linear(Bottle, nn.Linear):
@@ -384,7 +381,7 @@ class TestModels(JitTestCase):
             n_embed = 100
             d_embed = 100
             d_proj = 300
-            dp_ratio = 0.0  # For deterministic testing TODO: change by fixing seed in checkTrace?
+            dp_ratio = 0.0
             d_hidden = 30
             birnn = True
             d_out = 300
@@ -419,7 +416,6 @@ class TestModels(JitTestCase):
 
     @unittest.skipIf(not RUN_CUDA, "no NPU")
     def test_snli_cuda(self):
-        # XXX: export_import on NPU modules doesn't work (#11480)
         self._test_snli(self, device='npu', check_export_import=False)
 
     @staticmethod
@@ -453,7 +449,6 @@ class TestModels(JitTestCase):
 
     @unittest.skipIf(not RUN_CUDA, 'no NPU')
     def test_super_resolution_cuda(self):
-        # XXX: export_import on NPU modules doesn't work (#11480)
         self._test_super_resolution(self, device='npu', check_export_import=False)
 
     @suppress_warnings
@@ -466,9 +461,8 @@ class TestModels(JitTestCase):
                 self.linear = nn.Linear(51, 1)
 
             @torch.jit.script_method
-            def forward(self, input):
-                # TODO: add future as input with default val
-                # see https://github.com/pytorch/pytorch/issues/8724
+            def forward(self, input_):
+
                 outputs = torch.empty((3, 0))
                 h_t = torch.zeros((3, 51))
                 c_t = torch.zeros((3, 51))
@@ -478,9 +472,7 @@ class TestModels(JitTestCase):
                 output = torch.zeros([3, 51])
                 future = 2
 
-                # TODO: chunk call should appear as the for loop iterable
-                # We hard-code it to 4 for now.
-                a, b, c, d = input.chunk(input.size(1), dim=1)
+                a, b, c, d = input_.chunk(input_.size(1), dim=1)
                 for input_t in (a, b, c, d):
                     h_t, c_t = self.lstm1(input_t, (h_t, c_t))
                     h_t2, c_t2 = self.lstm2(h_t, (h_t2, c_t2))
@@ -498,12 +490,11 @@ class TestModels(JitTestCase):
                 super().__init__()
                 self.seq = Sequence()
 
-            def forward(self, input):
-                return self.seq.forward(input)
+            def forward(self, input_):
+                return self.seq.forward(input_)
 
         # disabled due to a jitter issues that will be fixed by using load/store in the compiler
         with torch._jit_internal._disable_emit_hooks():
-            # TODO: toggle export_import once above issues are fixed
             self.checkTrace(Traced(), (torch.rand(3, 4),),
                             export_import=False)
 
@@ -565,7 +556,6 @@ class TestModels(JitTestCase):
 
     @unittest.skipIf(not RUN_CUDA, "no NPU")
     def test_vae_cuda(self):
-        # XXX: export_import on NPU modules doesn't work (#11480)
         self._test_vae(self, device='npu', check_export_import=False)
 
     @slowTest
@@ -575,15 +565,15 @@ class TestModels(JitTestCase):
         m_orig = torch.jit.trace(torchvision.models.resnet18(), torch.ones(1, 3, 224, 224))
         m_import = self.getExportImportCopy(m_orig)
 
-        input = torch.randn(1, 3, 224, 224, requires_grad=True)
-        output_orig = m_orig(input)
+        input_ = torch.randn(1, 3, 224, 224, requires_grad=True)
+        output_orig = m_orig(input_)
         output_orig.sum().backward()
-        grad_orig = input.grad.clone()
-        input.grad.zero_()
+        grad_orig = input_.grad.clone()
+        input_.grad.zero_()
 
-        output_import = m_import(input)
+        output_import = m_import(input_)
         output_import.sum().backward()
-        grad_import = input.grad.clone()
+        grad_import = input_.grad.clone()
 
         self.assertEqual(output_orig, output_import)
         self.assertEqual(grad_orig, grad_import)
@@ -696,14 +686,14 @@ class TestModels(JitTestCase):
 
         resnet18_imported = self.getExportImportCopy(resnet18)
 
-        input = torch.randn(1, 3, 224, 224, requires_grad=True)
-        output_orig = resnet18(input)
+        input_ = torch.randn(1, 3, 224, 224, requires_grad=True)
+        output_orig = resnet18(input_)
         output_orig.sum().backward()
-        grad_orig = input.grad.clone()
-        input.grad.zero_()
-        output_import = resnet18_imported(input)
+        grad_orig = input_.grad.clone()
+        input_.grad.zero_()
+        output_import = resnet18_imported(input_)
         output_import.sum().backward()
-        grad_import = input.grad.clone()
+        grad_import = input_.grad.clone()
 
         self.assertEqual(output_orig, output_import)
         self.assertEqual(grad_orig, grad_import)

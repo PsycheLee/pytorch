@@ -47,16 +47,16 @@ class TestBuiltins(JitTestCase):
 
             def forward(self):
                 # use a list to encode hasattr results
-                l = torch.jit.annotate(List[int], [])
+                data = torch.jit.annotate(List[int], [])
                 for mod in self.mods:
-                    l.append(int(hasattr(mod, "a")))
-                    l.append(int(hasattr(mod, "b")))
+                    data.append(int(hasattr(mod, "a")))
+                    data.append(int(hasattr(mod, "b")))
                     # actually retrieve the attr to test static refinement
                     if hasattr(mod, "a"):
-                        l.append(mod.a)
+                        data.append(mod.a)
                     if hasattr(mod, "b"):
-                        l.append(mod.b)
-                return l
+                        data.append(mod.b)
+                return data
 
         self.checkModule(Mod(), ())
 

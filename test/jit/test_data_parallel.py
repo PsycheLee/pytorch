@@ -20,6 +20,7 @@ if __name__ == '__main__':
                        "\tpython test/test_jit.py TESTNAME\n\n"
                        "instead.")
 
+
 class TestDataParallel(JitTestCase):
     class Mpy(torch.nn.Module):
         def __init__(self):
@@ -28,8 +29,8 @@ class TestDataParallel(JitTestCase):
                                    nn.ReLU(), nn.Linear(2, 2))
 
         @torch.jit.ignore
-        def forward(self, input):
-            return self.m(input)
+        def forward(self, input_):
+            return self.m(input_)
 
     class Mpy1(torch.nn.Module):
         def __init__(self, block):
@@ -37,8 +38,8 @@ class TestDataParallel(JitTestCase):
             self.m = block
 
         @torch.jit.ignore
-        def forward(self, input):
-            return self.m.forward(input)
+        def forward(self, input_):
+            return self.m.forward(input_)
 
     class Mpy2(torch.nn.Module):
         def __init__(self, block1, block2):
@@ -47,8 +48,8 @@ class TestDataParallel(JitTestCase):
             self.m2 = block2
 
         @torch.jit.ignore
-        def forward(self, input):
-            x = self.m1.forward(input)
+        def forward(self, input_):
+            x = self.m1.forward(input_)
             return self.m2(x)
 
     class Msm(torch.jit.ScriptModule):
@@ -61,8 +62,8 @@ class TestDataParallel(JitTestCase):
                                    nn.ReLU(), nn.Linear(2, 2))
 
         @torch.jit.script_method
-        def forward(self, input):
-            return self.m(input)
+        def forward(self, input_):
+            return self.m(input_)
 
     class Msm1(torch.jit.ScriptModule):
         def __init__(self, block):
@@ -70,19 +71,19 @@ class TestDataParallel(JitTestCase):
             self.block = block
 
         @torch.jit.script_method
-        def forward(self, input):
-            x = self.block(input)
+        def forward(self, input_):
+            x = self.block(input_)
             return x
 
     def check_replicas(self, module, replicas, input_shape=(2, 2)):
-        input = torch.randn(input_shape).npu()
-        expected_output = module(input).data
+        input_ = torch.randn(input_shape).npu()
+        expected_output = module(input_).data
         for i, replica in enumerate(replicas):
             for p in replica.parameters():
                 self.assertEqual(p.get_device(), i)
             for b in replica.buffers():
                 self.assertEqual(b.get_device(), i)
-            replica_input = input.npu(i)
+            replica_input = input_.npu(i)
             self.assertEqual(replica(replica_input).data, expected_output)
 
     @skipIfUnsupportMultiNPU(2)

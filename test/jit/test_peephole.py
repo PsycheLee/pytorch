@@ -1,12 +1,12 @@
 # Owner(s): ["oncall: jit"]
+from typing import Callable, List
+import unittest
 
 import torch
 from torch.testing._internal.jit_utils import JitTestCase, _inline_everything
 from torch import nn
 from torch.testing import FileCheck
-from typing import Callable, List
 
-import unittest
 
 RUN_CUDA = torch.npu.is_available()
 
@@ -14,6 +14,7 @@ if __name__ == '__main__':
     raise RuntimeError("This test file is not meant to be run directly, use:\n\n"
                        "\tpython test/test_jit.py TESTNAME\n\n"
                        "instead.")
+
 
 class TestPeephole(JitTestCase):
     def test_peephole_with_writes(self):
@@ -341,7 +342,7 @@ class TestPeephole(JitTestCase):
                 x1 = True
             else:
                 x1 = len(b) != 4
-            assert x1 == False  # noqa: E712 TODO: canonicalize x is False to aten::eq
+            assert x1 == False
             return len(x), len(b)
 
         torch._C._jit_pass_peephole_list_idioms(foo.graph, refine_list_len=True)
@@ -355,7 +356,7 @@ class TestPeephole(JitTestCase):
                 x1 = False
             else:
                 x1 = len(b) != 4
-            assert x1 == False  # noqa: E712 TODO: canonicalize x is False to aten::eq
+            assert x1 == False
             return len(x), len(b)
 
         torch._C._jit_pass_peephole_list_idioms(foo.graph, refine_list_len=True)
@@ -369,7 +370,7 @@ class TestPeephole(JitTestCase):
                 x1 = True
             else:
                 x1 = len(b) == 4
-            assert x1 == False  # noqa: E712 TODO: canonicalize x is False to aten::eq
+            assert x1 == False
             return len(x), len(b)
 
         torch._C._jit_pass_peephole_list_idioms(foo.graph, refine_list_len=True)
@@ -383,7 +384,7 @@ class TestPeephole(JitTestCase):
                 x1 = True
             else:
                 x1 = len(b) != 4
-            assert x1 == False  # noqa: E712 TODO: canonicalize x is False to aten::eq
+            assert x1 == False
             return len(x), len(b)
 
         torch._C._jit_pass_peephole_list_idioms(foo.graph, refine_list_len=True)
@@ -398,7 +399,7 @@ class TestPeephole(JitTestCase):
                 x1 = len(b) != 4
             else:
                 x1 = True
-            assert x1 == False  # noqa: E712 TODO: canonicalize x is False to aten::eq
+            assert x1 == False
             return len(x), len(b)
 
         torch._C._jit_pass_peephole_list_idioms(foo.graph, refine_list_len=True)

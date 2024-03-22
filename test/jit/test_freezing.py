@@ -34,9 +34,11 @@ if __name__ == '__main__':
 
 TEST_ROCM = torch.npu.is_available() and torch.version.hip is not None
 
+
 def removeExceptions(graph):
     for n in graph.findAllNodes('prim::RaiseException'):
         n.destroy()
+
 
 class TestFreezing(JitTestCase):
     def test_freeze_module(self):
@@ -63,23 +65,16 @@ class TestFreezing(JitTestCase):
                     str(self.e) + str(self.f) + str(self.f2) + str(self.g) +        \
                     str(self.h) + str(self.h2) + str(self.t) + str(self.ts) + str(self.tt)
 
-
         m = torch.jit.script(M())
         m.eval()
-        input = torch.randn(2, 2)
-        output_s = m.forward(input)
+        input_ = torch.randn(2, 2)
+        output_s = m.forward(input_)
         m._c = torch._C._freeze_module(m._c)
         buffer = io.BytesIO()
         torch.jit.save(m._c, buffer)
         buffer.seek(0)
         m2 = torch.jit.load(buffer)
-        # Check if frozen module looks as below:
-        # module m {
-        #   attributes {
-        #     tt = ...
-        #   }
-        #   ...
-        # }
+
         self.assertFalse(m2._c.hasattr('a'))
         self.assertFalse(m2._c.hasattr('b'))
         self.assertFalse(m2._c.hasattr('c'))
@@ -94,7 +89,7 @@ class TestFreezing(JitTestCase):
         self.assertFalse(m2._c.hasattr('t'))
         self.assertFalse(m2._c.hasattr('ts'))
         self.assertFalse(m2._c.hasattr('tt'))
-        output_f = m2.forward(input)
+        output_f = m2.forward(input_)
         self.assertEqual(output_s, output_f)
 
     def test_freeze_module_with_submodule(self):
@@ -131,27 +126,10 @@ class TestFreezing(JitTestCase):
 
         m = torch.jit.script(TestModule())
         m.eval()
-        input = torch.randn(2, 2)
-        output_s = m.forward(input)
+        input_ = torch.randn(2, 2)
+        output_s = m.forward(input_)
         mf = torch.jit.freeze(m)
 
-        # Check if frozen module looks as below:
-        # module m {
-        #   attributes {
-        #     sub2 = ...
-        #      b =
-        #   }
-        #   ...
-        #   submodule {
-        #     module m {
-        #       attributes {
-        #         sub2 = ...
-        #         b =
-        #       }
-        #       ...
-        #     }
-        #   }
-        # }
         mf = mf._c
         self.assertFalse(mf.hasattr('sub1'))
         self.assertFalse(mf.hasattr('a'))
@@ -159,7 +137,7 @@ class TestFreezing(JitTestCase):
         self.assertTrue(mf.hasattr('sub2'))
         self.assertTrue(mf.sub2.hasattr('b'))   # verify b is preserved in sub2
         self.assertFalse(mf.sub2.hasattr('a'))  # verify a is removed in sub2
-        output_f = mf.forward(input)
+        output_f = mf.forward(input_)
         self.assertEqual(output_s, output_f)
 
     def test_freeze_module_with_fork(self):
@@ -185,21 +163,13 @@ class TestFreezing(JitTestCase):
 
         m = torch.jit.script(TestModule())
         m.eval()
-        input = torch.randn(20, 20)
-        output_s = m.forward(input)
+        input_ = torch.randn(20, 20)
+        output_s = m.forward(input_)
         mf = torch._C._freeze_module(m._c)
 
-        # Check if frozen module looks as below:
-        # module m {
-        #   attributes {
-        #   }
-        #   ...
-        #   submodule {
-        #   }
-        # }
         self.assertFalse(mf.hasattr('a'))
         self.assertFalse(mf.hasattr('b'))
-        output_f = mf.forward(input)
+        output_f = mf.forward(input_)
         self.assertEqual(output_s, output_f)
 
     def test_freeze_module_with_nested_fork(self):
@@ -239,24 +209,16 @@ class TestFreezing(JitTestCase):
 
         m = torch.jit.script(TestModule())
         m.eval()
-        input = torch.randn(20, 20)
-        output_s = m.forward(input)
+        input_ = torch.randn(20, 20)
+        output_s = m.forward(input_)
         mf = torch._C._freeze_module(m._c)
-        # Check if frozen module looks as below:
-        # module m {
-        #   attributes {
-        #   }
-        #   ...
-        #   submodule {
-        #   }
-        # }
+
         self.assertFalse(mf.hasattr('a'))
         self.assertFalse(mf.hasattr('b'))
         self.assertFalse(mf.hasattr('c'))
         self.assertTrue(mf.hasattr('d'))
-        output_f = mf.forward(input)
+        output_f = mf.forward(input_)
         self.assertEqual(output_s, output_f)
-
 
     def test_freeze_module_with_fork2(self):
         @torch.jit.script
@@ -277,26 +239,13 @@ class TestFreezing(JitTestCase):
 
         m = torch.jit.script(TestModule())
         m.eval()
-        input = torch.randn(2, 2)
-        output_s = m.forward(input)
+        input_ = torch.randn(2, 2)
+        output_s = m.forward(input_)
         mf = torch._C._freeze_module(m._c)
 
-        # Check if frozen module looks as below:
-        # module m {
-        #   attributes {
-        #     self.a = ...
-        #     self.b = ..
-        #   }
-        #   ...
-        #   submodule {
-        #   }
-        # }
-        # TODO:  Although there are no mutation, the alias analysis
-        # conservatively assumes there is a mutation because attributes are
-        # passed to fork subgraph. both 'a' and 'b' are preserved.
         self.assertTrue(mf.hasattr('a'))
         self.assertFalse(mf.hasattr('b'))
-        output_f = mf.forward(input)
+        output_f = mf.forward(input_)
         self.assertEqual(output_s, output_f)
 
     def test_freeze_module_with_fork_calling_module_method(self):
@@ -326,21 +275,13 @@ class TestFreezing(JitTestCase):
 
         m = torch.jit.script(TestModule())
         m.eval()
-        input = torch.randn(2, 2)
-        output_s = m.forward(input)
+        input_ = torch.randn(2, 2)
+        output_s = m.forward(input_)
         mf = torch._C._freeze_module(m._c)
-        # Check if frozen module looks as below:
-        # module m {
-        #   attributes {
-        #     self.b = ..
-        #   }
-        #   ...
-        # TODO:  Although there are no mutation, the alias analysis
-        # conservatively assumes there is a mutation because attributes are
-        # passed to fork subgraph. 'b' is preserved.
+
         self.assertFalse(mf.hasattr('a'))
         self.assertTrue(mf.hasattr('b'))
-        output_f = mf.forward(input)
+        output_f = mf.forward(input_)
         self.assertEqual(output_s, output_f)
 
     def test_freeze_module_with_sharedclasstype(self):
@@ -386,42 +327,9 @@ class TestFreezing(JitTestCase):
 
         m = torch.jit.script(TestModule())
         m.eval()
-        input = torch.randn(2, 2)
-        output_s = m.forward(input)
+        input_ = torch.randn(2, 2)
+        output_s = m.forward(input_)
         mf = torch._C._freeze_module(m._c)
-
-        # Checking if  Frozen module looks as  below
-        # module mf {
-        #   attributes {
-        #     sub1 = ...
-        #     sub2 = ...
-        #   }
-        #   ...
-        #   submodules {
-        #     module sub1 {
-        #       attributes {
-        #         a = ...
-        #         b = ...
-        #       }
-        #       ...
-        #     }
-        #     module sub2 {
-        #       attributes {
-        #         sub = ...
-        #       }
-        #       ...
-        #       submodule {
-        #         module sub {
-        #           attributes {
-        #             a = ...
-        #             b = ...
-        #           }
-        #           ...
-        #         }
-        #       }
-        #     }
-        #   }
-        # }
 
         self.assertTrue(mf.hasattr('sub1'))
         self.assertTrue(mf.sub1.hasattr('a'))
@@ -432,7 +340,7 @@ class TestFreezing(JitTestCase):
         self.assertFalse(mf.sub2.hasattr('b'))
         self.assertTrue(mf.sub2.sub.hasattr('a'))
         self.assertTrue(mf.sub2.sub.hasattr('b'))
-        output_f = mf.forward(input)
+        output_f = mf.forward(input_)
         self.assertEqual(output_s, output_f)
 
     def test_freeze_module_with_nestedaliasing(self):
@@ -484,9 +392,9 @@ class TestFreezing(JitTestCase):
         self.assertTrue(mf.sub2.hasattr('sub'))
         self.assertTrue(mf.sub2.sub.hasattr('a'))  # Freezing detects that self.sub2.sub.a and self.sub1.a are alias
         self.assertFalse(mf.sub2.sub.hasattr('b'))
-        input = torch.randn(2, 2)
-        output_s = m.forward(input)
-        output_f = mf.forward(input)
+        input_ = torch.randn(2, 2)
+        output_s = m.forward(input_)
+        output_f = mf.forward(input_)
         self.assertEqual(output_s, output_f)
 
     # FIXME: JIT is not honoring aliasing. 'Sub' module is copied. As a result
@@ -538,10 +446,10 @@ class TestFreezing(JitTestCase):
         self.assertFalse(mf.sub1.hasattr('b'))
         # sub2 is fully folded becasue self.sub1 and self.sub2.sub are not alias (Scripting bug)
         self.assertFalse(mf.hasattr('sub2'))
-        input = torch.randn(2, 2)
-        output = m.forward(input)
-        output_s = ms.forward(input)
-        output_f = mf.forward(input)
+        input_ = torch.randn(2, 2)
+        output = m.forward(input_)
+        output_s = ms.forward(input_)
+        output_f = mf.forward(input_)
         # Should be equal
         self.assertNotEqual(output, output_s)
         self.assertEqual(output_s, output_f)
@@ -575,9 +483,9 @@ class TestFreezing(JitTestCase):
         self.assertTrue(mf.sub1.hasattr('a'))
         self.assertTrue(mf.sub1.hasattr('b'))
         self.assertFalse(mf.hasattr('sub2'))
-        input = torch.randn(2, 2)
-        output_s = ms.forward(input)
-        output_f = mf.forward(input)
+        input_ = torch.randn(2, 2)
+        output_s = ms.forward(input_)
+        output_f = mf.forward(input_)
         self.assertEqual(output_s, output_f)
 
     def test_freeze_module_with_preserve_sub_module_and_mutation(self):
@@ -612,11 +520,10 @@ class TestFreezing(JitTestCase):
         self.assertTrue(mf.hasattr('sub2'))
         self.assertTrue(mf.sub2.hasattr('a'))
         self.assertTrue(mf.sub2.hasattr('b'))
-        input = torch.randn(2, 2)
-        output_s = ms.forward(input)
-        output_f = mf.forward(input)
+        input_ = torch.randn(2, 2)
+        output_s = ms.forward(input_)
+        output_f = mf.forward(input_)
         self.assertEqual(output_s, output_f)
-
 
     def test_freeze_module_with_helperfunction(self):
         class SubModule(nn.Module):
@@ -643,7 +550,7 @@ class TestFreezing(JitTestCase):
                 return self.sub(x)
         m = torch.jit.script(TestModule())
         m.eval()
-        input = torch.randn(2, 2)
+        input_ = torch.randn(2, 2)
         mf = torch._C._freeze_module(m._c)
         self.assertFalse(mf.hasattr('sub'))
         self.assertFalse(mf.hasattr('a'))
@@ -1072,9 +979,8 @@ class TestFreezing(JitTestCase):
         m_s = torch.jit.script(m)
         m_s.eval()
         m_f = torch._C._freeze_module(m_s._c, preservedAttrs=['foo'])
-        input = torch.ones(10)
-        self.assertEqual(m_s.foo(input), m_f.foo(input))
-
+        input_ = torch.ones(10)
+        self.assertEqual(m_s.foo(input_), m_f.foo(input_))
 
     def test_freeze_no_forward(self):
 
@@ -1091,9 +997,8 @@ class TestFreezing(JitTestCase):
         m_s = torch.jit.script(m)
         m_s.eval()
         m_f = torch.jit.freeze(m_s, preserved_attrs=['foo'])
-        input = torch.ones(10)
-        self.assertEqual(m_s.foo(input), m_f.foo(input))
-
+        input_ = torch.ones(10)
+        self.assertEqual(m_s.foo(input_), m_f.foo(input_))
 
     def test_freeze_module_in_training_mode(self):
         class Net(nn.Module):
@@ -1282,9 +1187,9 @@ class TestFreezing(JitTestCase):
         # Both attribute "a" and method "modify_a" are preserved
         self.assertTrue(fm.hasattr("a"))
         self.assertFalse(fm.hasattr("b"))
-        input = torch.randn(2, 2)
-        expected = m.forward(input)
-        out = fm.forward(input)
+        input_ = torch.randn(2, 2)
+        expected = m.forward(input_)
+        out = fm.forward(input_)
         self.assertEqual(out, expected)
 
     def test_freeze_module_with_user_preserved_method2(self):
@@ -1915,8 +1820,8 @@ class TestFreezing(JitTestCase):
                 # type: (float) -> None
                 self.bbox_xform_clip = bbox_xform_clip
 
-            def decode(self, input):
-                return input * self.bbox_xform_clip
+            def decode(self, input_):
+                return input_ * self.bbox_xform_clip
 
         class MyModule(torch.nn.Module):
             __annotations__ = {
@@ -1927,8 +1832,8 @@ class TestFreezing(JitTestCase):
                 super().__init__()
                 self.box_coder = BoxCoder(50.)
 
-            def forward(self, input):
-                return self.box_coder.decode(input)
+            def forward(self, input_):
+                return self.box_coder.decode(input_)
 
         model = MyModule()
         model.eval()
@@ -2073,7 +1978,6 @@ class TestFrozenOptimizations(JitTestCase):
         torch._C._jit_pass_inline(scripted_mod.make_prediction.graph)
         FileCheck().check("conv").check("aten::batch_norm").run(scripted_mod.make_prediction.graph)
 
-        # _jit_pass_optimize_frozen_graph should not be called on non-method attributes (e.g. "amt")
         scripted_mod = torch.jit.freeze(scripted_mod, preserved_attrs=["make_prediction", "amt"])
         FileCheck().check("conv").check_not("aten::batch_norm").run(scripted_mod.make_prediction.graph)
 
@@ -2206,14 +2110,14 @@ class TestFrozenOptimizations(JitTestCase):
             def forward(self, x):
                 return self.bn(torch.add(torch.mul(self.conv(x), self.tensor1), self.tensor2))
 
-        input = torch.randn(8, 3, 64, 64)
+        input_ = torch.randn(8, 3, 64, 64)
         model = Conv_Mul_Add_Bn(3, 32, kernel_size=3, stride=1).eval()
 
         with torch.no_grad():
-            result = model(input)
-            traced_model = torch.jit.trace(model, input).eval()
+            result = model(input_)
+            traced_model = torch.jit.trace(model, input_).eval()
             traced_model = torch.jit.freeze(traced_model)
-            tresult = traced_model(input)
+            tresult = traced_model(input_)
             self.assertEqual(result, tresult)
             FileCheck().check("conv").check_not("aten::batch_norm").run(traced_model.graph)
             FileCheck().check("conv").check_not("aten::add").run(traced_model.graph)
@@ -2480,9 +2384,9 @@ class TestFrozenOptimizations(JitTestCase):
         frozen_mod = torch.jit.freeze(mod.eval())
         FileCheck().check_not("aten::dropout").run(frozen_mod.graph)
 
-        input = torch.randn(2)
-        output_s = mod.forward(input)
-        output_f = frozen_mod.forward(input)
+        input_ = torch.randn(2)
+        output_s = mod.forward(input_)
+        output_f = frozen_mod.forward(input_)
         self.assertEqual(output_s, output_f)
 
     def test_freeze_remove_feature_dropout(self):
@@ -2501,9 +2405,9 @@ class TestFrozenOptimizations(JitTestCase):
         frozen_mod = torch.jit.freeze(mod)
         FileCheck().check_not("aten::feature_dropout").run(frozen_mod.graph)
 
-        input = torch.randn(2, 2, 1, 1)
-        output_s = mod.forward(input)
-        output_f = frozen_mod.forward(input)
+        input_ = torch.randn(2, 2, 1, 1)
+        output_s = mod.forward(input_)
+        output_f = frozen_mod.forward(input_)
         self.assertEqual(output_s, output_f)
 
     @unittest.skipIf(not torch.backends.mkldnn.is_available(), "MKL-DNN build is disabled")
@@ -2575,7 +2479,7 @@ class TestFrozenOptimizations(JitTestCase):
         self.check_linear_optimizations_2(mod_eager, 1, 1, "transpose_frozen_linear", (test_val, test_weight))
 
     def check_linear_optimizations_2(self, eager_mod, orig_linears, new_linears, opt_pass, test_vals):
-        # TODO: merge with check_linear_optimizations once both diffs land
+
         mod_to_device = eager_mod
         test_vals_to_device = test_vals
 

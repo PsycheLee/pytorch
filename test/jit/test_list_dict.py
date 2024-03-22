@@ -4,6 +4,7 @@ import os
 import sys
 import inspect
 import unittest
+import types
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 from textwrap import dedent
 from collections import OrderedDict
@@ -11,7 +12,6 @@ from collections import OrderedDict
 from torch import Tensor
 import torch
 import torch.nn as nn
-import types
 from torch.testing import FileCheck
 
 # Make the helper files in test/ importable
@@ -25,12 +25,13 @@ if __name__ == '__main__':
                        "\tpython test/test_jit.py TESTNAME\n\n"
                        "instead.")
 
+
 class TestList(JitTestCase):
     def test_list_bool_conversion(self):
-        def if_predicate(l: List[int]):
-            if l:
+        def if_predicate(data: List[int]):
+            if data:
                 s = 0
-                for n in l:
+                for n in data:
                     s += n
 
                 return s
@@ -40,17 +41,17 @@ class TestList(JitTestCase):
         self.checkScript(if_predicate, ([1, 2, 3],))
         self.checkScript(if_predicate, ([],))
 
-        def while_predicate(l: List[int]):
+        def while_predicate(data: List[int]):
             s = 0
 
-            while l:
-                s += l.pop()
+            while data:
+                s += data.pop()
 
         self.checkScript(while_predicate, ([1, 2, 3],))
         self.checkScript(while_predicate, ([],))
 
-        def ternary_predicate(l: List[int]):
-            return "non-empty" if l else "empty"
+        def ternary_predicate(data: List[int]):
+            return "non-empty" if data else "empty"
 
         self.checkScript(ternary_predicate, ([1, 2, 3],))
         self.checkScript(ternary_predicate, ([],))
@@ -139,7 +140,6 @@ class TestList(JitTestCase):
         lists, and 2) the inner type of the lhs list is a subtype of the
         inner type of the rhs list.
 
-        # This should pass
         x: List[Optional[int]] = [None, None, None]
 
         # This should fail
@@ -1059,9 +1059,9 @@ class TestList(JitTestCase):
             a.extend(b)
             return a
 
-        for l in [[], [torch.rand(2)], [torch.rand(2), torch.rand(2), torch.rand(2)]]:
+        for data in [[], [torch.rand(2)], [torch.rand(2), torch.rand(2), torch.rand(2)]]:
             for r in [[], [torch.rand(2)], [torch.rand(2), torch.rand(2), torch.rand(2)]]:
-                self.assertEqual(extend_list(l, r), l + r)
+                self.assertEqual(extend_list(data, r), data + r)
 
     def test_extend_list_immutable(self):
         @torch.jit.script
@@ -1070,25 +1070,25 @@ class TestList(JitTestCase):
             a.extend(b)
             return a
 
-        for l in [[], [1], [1, 2, 3]]:
+        for data in [[], [1], [1, 2, 3]]:
             for r in [[], [1], [1, 2, 3]]:
-                self.assertEqual(extend_list(l, r), l + r)
+                self.assertEqual(extend_list(data, r), data + r)
 
     def test_copy_list_mutable(self):
         @torch.jit.script
         def copy_list(a: List[Tensor]) -> List[Tensor]:
             return a.copy()
 
-        for l in [[], [torch.rand(2)], [torch.rand(2), torch.rand(2), torch.rand(2)]]:
-            self.assertEqual(copy_list(l), l)
+        for data in [[], [torch.rand(2)], [torch.rand(2), torch.rand(2), torch.rand(2)]]:
+            self.assertEqual(copy_list(data), data)
 
     def test_copy_list_immutable(self):
         @torch.jit.script
         def copy_list(a: List[int]) -> List[int]:
             return a.copy()
 
-        for l in [[], [1], [1, 2, 3]]:
-            self.assertEqual(copy_list(l), l)
+        for data in [[], [1], [1, 2, 3]]:
+            self.assertEqual(copy_list(data), data)
 
     def test_min_max_single_list(self):
         def min_intlist(li: List[int]) -> int:
@@ -1855,8 +1855,8 @@ class TestDict(JitTestCase):
             return input
 
         # This function uses Python3 style type annotations.
-        def annotated_fn(input: Dict) -> Any:
-            return input
+        def annotated_fn(input_: Dict) -> Any:
+            return input_
 
         with self.assertRaisesRegex(RuntimeError, r"Attempted to use Dict without contained types"):
             cu = torch.jit.CompilationUnit()
@@ -2435,15 +2435,15 @@ class TestScriptList(JitTestCase):
         """
         Test the __repr__ method.
         """
-        self._compare_eager_and_script(lambda l: repr(l), [1])
+        self._compare_eager_and_script(lambda data: repr(data), [1])
 
     def test_bool(self):
         """
         Test the __bool__ method. This should return True
         if the list is non-empty and False otherwise.
         """
-        self._compare_eager_and_script(lambda l: bool(l), [1])
-        self._compare_eager_and_script(lambda l: bool(l), [])
+        self._compare_eager_and_script(lambda data: bool(data), [1])
+        self._compare_eager_and_script(lambda data: bool(data), [])
 
     def test_iter(self):
         """
@@ -2465,22 +2465,22 @@ class TestScriptList(JitTestCase):
         data = [1, 2, 3, 4]
 
         # Test regular indexing.
-        self._compare_eager_and_script(lambda l: l[1], data)
-        self._compare_eager_and_script(lambda l: l[3], data)
-        self._compare_eager_and_script(lambda l: l[-1], data)
+        self._compare_eager_and_script(lambda x: x[1], data)
+        self._compare_eager_and_script(lambda x: x[3], data)
+        self._compare_eager_and_script(lambda x: x[-1], data)
 
         # Test slicing.
-        self._compare_eager_and_script(lambda l: l[1:3], data)
-        self._compare_eager_and_script(lambda l: l[:], data)
-        self._compare_eager_and_script(lambda l: l[1:], data)
-        self._compare_eager_and_script(lambda l: l[:2], data)
-        self._compare_eager_and_script(lambda l: l[-1], data)
-        self._compare_eager_and_script(lambda l: l[-1::-1], data)
+        self._compare_eager_and_script(lambda x: x[1:3], data)
+        self._compare_eager_and_script(lambda x: x[:], data)
+        self._compare_eager_and_script(lambda x: x[1:], data)
+        self._compare_eager_and_script(lambda x: x[:2], data)
+        self._compare_eager_and_script(lambda x: x[-1], data)
+        self._compare_eager_and_script(lambda x: x[-1::-1], data)
 
         # Test errors.
-        self._compare_eager_and_script(lambda l: l[5], data)
-        self._compare_eager_and_script(lambda l: l[-7], data)
-        self._compare_eager_and_script(lambda l: l["key"], data)
+        self._compare_eager_and_script(lambda x: x[5], data)
+        self._compare_eager_and_script(lambda x: x[-7], data)
+        self._compare_eager_and_script(lambda x: x["key"], data)
 
     def test_setitem(self):
         """
@@ -2496,10 +2496,6 @@ class TestScriptList(JitTestCase):
 
         self._compare_eager_and_script(setitem, data.copy())
 
-        # Test slice assignment.
-        # TODO: Something like input_list[:1] = [1, 2, 3, 4, 5]
-        # is allowed in Python, but pybind11/stl_bind.h does not
-        # allow it. Should we?
         def setitem_slice(input_list):
             input_list[:4:2] = [10, 11]
             input_list[-2:] = [15, 16]
@@ -2569,14 +2565,14 @@ class TestScriptList(JitTestCase):
         """
         Test len() builtin function.
         """
-        self._compare_eager_and_script(lambda l: len(l), [1, 2, 3, 4])
-        self._compare_eager_and_script(lambda l: len(l), [])
+        self._compare_eager_and_script(lambda x: len(x), [1, 2, 3, 4])
+        self._compare_eager_and_script(lambda x: len(x), [])
 
     def test_count(self):
         """
         Test count method.
         """
-        self._compare_eager_and_script(lambda l: l.count(3), [1, 2, 3, 3])
+        self._compare_eager_and_script(lambda x: x.count(3), [1, 2, 3, 3])
 
         # Check that using a value of an incorrect type throws TypeError.
         script_data = torch.jit.script([1])
@@ -2588,8 +2584,8 @@ class TestScriptList(JitTestCase):
         """
         Test remove method.
         """
-        self._compare_eager_and_script(lambda l: l.remove(1), [1, 2, 3])
-        self._compare_eager_and_script(lambda l: l.remove(10), [1, 2, 3])
+        self._compare_eager_and_script(lambda x: x.remove(1), [1, 2, 3])
+        self._compare_eager_and_script(lambda x: x.remove(10), [1, 2, 3])
 
         # Check that using a value of an incorrect type throws TypeError.
         script_data = torch.jit.script([1])
@@ -2601,7 +2597,7 @@ class TestScriptList(JitTestCase):
         """
         Test append method.
         """
-        self._compare_eager_and_script(lambda l: l.append(1), [4, 3, 2])
+        self._compare_eager_and_script(lambda x: x.append(1), [4, 3, 2])
 
         # Check that using a value of an incorrect type throws TypeError.
         script_data = torch.jit.script([1])
@@ -2609,12 +2605,12 @@ class TestScriptList(JitTestCase):
         with self.assertRaises(TypeError):
             script_data.append("str")
 
-    @skipIfTorchDynamo("https://github.com/pytorch/torchdynamo/issues/1991")
+    @skipIfTorchDynamo("torchdynamo issues 1991")
     def test_clear(self):
         """
         Test clear.
         """
-        self._compare_eager_and_script(lambda l: l.clear(), [4, 3, 2])
+        self._compare_eager_and_script(lambda x: x.clear(), [4, 3, 2])
 
     def test_extend(self):
         """
@@ -2666,9 +2662,9 @@ class TestScriptList(JitTestCase):
         """
         data = [1, 2, 4]
 
-        self._compare_eager_and_script(lambda l: l.insert(3, 3), data.copy())
-        self._compare_eager_and_script(lambda l: l.insert(0, 3), data.copy())
-        self._compare_eager_and_script(lambda l: l.insert(-2, 3), data)
+        self._compare_eager_and_script(lambda x: x.insert(3, 3), data.copy())
+        self._compare_eager_and_script(lambda x: x.insert(0, 3), data.copy())
+        self._compare_eager_and_script(lambda x: x.insert(-2, 3), data)
 
         # Check that using a value of an incorrect type throws TypeError.
         script_data = torch.jit.script([1])
@@ -2683,12 +2679,12 @@ class TestScriptList(JitTestCase):
         data = [1, 2, 3, 4, 5]
 
         # Test normal cases.
-        self._compare_eager_and_script(lambda l: l.pop(), data.copy())
-        self._compare_eager_and_script(lambda l: l.pop(2), data.copy())
-        self._compare_eager_and_script(lambda l: l.pop(-3), data.copy())
+        self._compare_eager_and_script(lambda x: x.pop(), data.copy())
+        self._compare_eager_and_script(lambda x: x.pop(2), data.copy())
+        self._compare_eager_and_script(lambda x: x.pop(-3), data.copy())
 
         # Test error cases.
-        self._compare_eager_and_script(lambda l: l.pop(10), data)
+        self._compare_eager_and_script(lambda x: x.pop(10), data)
 
     @unittest.skip("Cannot pass until all list returned from TorchScript are ScriptLists")
     def test_nested(self):
@@ -2717,9 +2713,9 @@ class TestScriptList(JitTestCase):
         Test that reference semantics are honoured; that modifications made
         to a ScriptList in TorchScript are visible in Python.
         """
-        l = torch.jit.script([1, 2])
-        self._script_list_add(l, 3)
+        data = torch.jit.script([1, 2])
+        self._script_list_add(data, 3)
 
-        self.assertEqual(len(l), 3)
-        self.assertTrue(3 in l)
-        self.assertEqual(l[2], 3)
+        self.assertEqual(len(data), 3)
+        self.assertTrue(3 in data)
+        self.assertEqual(data[2], 3)

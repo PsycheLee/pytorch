@@ -2,10 +2,9 @@
 
 import os
 import sys
+from typing import Tuple, List
 
 import torch
-
-from typing import Tuple, List
 
 # Make the helper files in test/ importable
 pytorch_test_dir = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
@@ -16,6 +15,7 @@ if __name__ == "__main__":
     raise RuntimeError("This test file is not meant to be run directly, use:\n\n"
                        "\tpython test/test_jit.py TESTNAME\n\n"
                        "instead.")
+
 
 class TestHash(JitTestCase):
     def test_hash_tuple(self):
