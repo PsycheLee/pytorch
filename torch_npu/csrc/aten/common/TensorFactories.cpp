@@ -16,6 +16,7 @@
 #include <ATen/record_function.h>
 
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/aten/common/ResizeNpu.h"
 #include "torch_npu/csrc/framework/StorageDescHelper.h"
 #include "torch_npu/csrc/framework/InferFormat.h"
@@ -94,40 +95,44 @@ at::Tensor NPUNativeFunctions::empty(c10::IntArrayRef size,
                                      c10::optional<c10::Device> device_opt,
                                      c10::optional<bool> pin_memory_opt,
                                      c10::optional<c10::MemoryFormat> memory_format_opt) {
-  auto device_ = c10::device_or_default(device_opt);
-  AT_ASSERT(device_.type() == c10::DeviceType::PrivateUse1, OPS_ERROR(ErrCode::PARAM));
-  torch_npu::utils::maybe_initialize_npu(device_);
-  TORCH_CHECK(!c10::pinned_memory_or_default(pin_memory_opt), "Only dense CPU tensors can be pinned",
-              OPS_ERROR(ErrCode::NOT_SUPPORT));
-  check_size_nonnegative(size);
-  c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
-  int64_t nelements = c10::multiply_integers(size);
-  auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
-  int64_t size_bytes = nelements * dtype.itemsize();
-  c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
-      c10::StorageImpl::use_byte_size_t(),
-      size_bytes,
-      allocator->allocate(size_bytes),
-      allocator,
-      true);
+    auto device_ = c10::device_or_default(device_opt);
+    AT_ASSERT(device_.type() == c10::DeviceType::PrivateUse1, OPS_ERROR(ErrCode::PARAM));
+    torch_npu::utils::maybe_initialize_npu(device_);
+    TORCH_CHECK(!c10::pinned_memory_or_default(pin_memory_opt), "Only dense CPU tensors can be pinned",
+                OPS_ERROR(ErrCode::NOT_SUPPORT));
+    TORCH_CHECK(!(at::isComplexType(dtype_or_default(dtype_opt)) && !at_npu::native::env::CheckJitDisable()),
+                "Current settings do not support Complex dtype. Please try again with jit_compile=False.",
+                OPS_ERROR(ErrCode::NOT_SUPPORT));
+    check_size_nonnegative(size);
+    c10_npu::NPUGuard guard(device_);
+    c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
+    int64_t nelements = c10::multiply_integers(size);
+    auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
+    int64_t size_bytes = nelements * dtype.itemsize();
+    c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
+        c10::StorageImpl::use_byte_size_t(),
+        size_bytes,
+        allocator->allocate(size_bytes),
+        allocator,
+        true);
 
-  auto tensor =
-      at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
+    auto tensor =
+        at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
 
-  // Default at::TensorImpl has size [0]
-  if (size.size() != 1 || size[0] != 0)
-  {
-    tensor.unsafeGetTensorImpl()->set_sizes_contiguous(size);
-  }
-  auto memory_format =
-      memory_format_opt.value_or(c10::MemoryFormat::Contiguous);
-  TORCH_CHECK(
-      memory_format == c10::MemoryFormat::Contiguous,
-      "Only c10::MemoryFormat::Contiguous is supported for creating a npu tensor", OPS_ERROR(ErrCode::NOT_SUPPORT));
-  tensor.unsafeGetTensorImpl()->empty_tensor_restride(memory_format);
-  StorageDescHelper::SetDesc(tensor, size, tensor.strides());
+    // Default at::TensorImpl has size [0]
+    if (size.size() != 1 || size[0] != 0)
+    {
+        tensor.unsafeGetTensorImpl()->set_sizes_contiguous(size);
+    }
+    auto memory_format =
+        memory_format_opt.value_or(c10::MemoryFormat::Contiguous);
+    TORCH_CHECK(
+        memory_format == c10::MemoryFormat::Contiguous,
+        "Only c10::MemoryFormat::Contiguous is supported for creating a npu tensor", OPS_ERROR(ErrCode::NOT_SUPPORT));
+    tensor.unsafeGetTensorImpl()->empty_tensor_restride(memory_format);
+    StorageDescHelper::SetDesc(tensor, size, tensor.strides());
 
-  return tensor;
+    return tensor;
 }
 
 at::Tensor empty_like_npu(
@@ -270,35 +275,39 @@ at::Tensor NPUNativeFunctions::empty_with_format(c10::IntArrayRef size,
                                                  c10::optional<c10::Device> device_opt,
                                                  c10::optional<bool> pin_memory_opt,
                                                  int64_t dst_format) {
-  auto device_ = c10::device_or_default(device_opt);
-  torch_npu::utils::torch_check_npu(device_);
-  torch_npu::utils::maybe_initialize_npu(device_);
-  TORCH_CHECK(!c10::pinned_memory_or_default(pin_memory_opt), "Only dense CPU tensors can be pinned", OPS_ERROR(ErrCode::TYPE));
-  check_size_nonnegative(size);
-  c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
-  // when the shape and format are not match, fix format here.
-  aclFormat format = InferFormat::GuessStorageFormat(size, (aclFormat)dst_format);
-  int64_t nelements = StorageDescHelper::GetMemorySize(size, format);
-  auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
-  int64_t size_bytes = nelements * dtype.itemsize();
-  c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
-      c10::StorageImpl::use_byte_size_t(),
-      size_bytes,
-      allocator->allocate(size_bytes),
-      allocator,
-      true);
+    auto device_ = c10::device_or_default(device_opt);
+    torch_npu::utils::torch_check_npu(device_);
+    torch_npu::utils::maybe_initialize_npu(device_);
+    TORCH_CHECK(!c10::pinned_memory_or_default(pin_memory_opt), "Only dense CPU tensors can be pinned", OPS_ERROR(ErrCode::TYPE));
+    TORCH_CHECK(!(at::isComplexType(dtype_or_default(dtype_opt)) && !at_npu::native::env::CheckJitDisable()),
+                "Current settings do not support Complex dtype. Please try again with jit_compile=False.",
+                OPS_ERROR(ErrCode::NOT_SUPPORT));
+    check_size_nonnegative(size);
+    c10_npu::NPUGuard guard(device_);
+    c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
+    // when the shape and format are not match, fix format here.
+    aclFormat format = InferFormat::GuessStorageFormat(size, (aclFormat)dst_format);
+    int64_t nelements = StorageDescHelper::GetMemorySize(size, format);
+    auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
+    int64_t size_bytes = nelements * dtype.itemsize();
+    c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
+        c10::StorageImpl::use_byte_size_t(),
+        size_bytes,
+        allocator->allocate(size_bytes),
+        allocator,
+        true);
 
-  auto tensor =
-      at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
+    auto tensor =
+        at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
 
-  // Default NPUTensorImpl has size [0]
-  if (size.size() != 1 || size[0] != 0)
-  {
-    tensor.unsafeGetTensorImpl()->set_sizes_contiguous(size);
-  }
-  tensor.unsafeGetTensorImpl()->empty_tensor_restride(c10::MemoryFormat::Contiguous);
-  StorageDescHelper::SetDesc(tensor, size, tensor.strides(), format);
-  return tensor;
+    // Default NPUTensorImpl has size [0]
+    if (size.size() != 1 || size[0] != 0)
+    {
+        tensor.unsafeGetTensorImpl()->set_sizes_contiguous(size);
+    }
+    tensor.unsafeGetTensorImpl()->empty_tensor_restride(c10::MemoryFormat::Contiguous);
+    StorageDescHelper::SetDesc(tensor, size, tensor.strides(), format);
+    return tensor;
 }
 
 at::Tensor NPUNativeFunctions::unsafe_empty_with_format(c10::IntArrayRef size,
@@ -320,42 +329,6 @@ at::Tensor NPUNativeFunctions::unsafe_empty_with_format(c10::IntArrayRef size,
   return NPUNativeFunctions::empty_with_format(size, dtype_opt, layout_opt, device_opt, pin_memory_opt, dst_format);
 }
 
-at::Tensor empty_with_format_npu(c10::IntArrayRef size,
-                                 const c10::TensorOptions &options,
-                                 int64_t dst_format) {
-  torch_npu::utils::torch_check_npu(options);
-  AT_ASSERT(options.device().type() == c10::DeviceType::PrivateUse1, OPS_ERROR(ErrCode::PARAM));
-  AT_ASSERT(options.backend() == c10::Backend::PrivateUse1, OPS_ERROR(ErrCode::PARAM));
-  torch_npu::utils::maybe_initialize_npu(options);
-  TORCH_CHECK(!options.pinned_memory(), "Only dense CPU tensors can be pinned", OPS_ERROR(ErrCode::TYPE));
-  check_size_nonnegative(size);
-  static c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
-  // when the shape and format are not match, fix format here.
-  aclFormat format = InferFormat::GuessStorageFormat(size, (aclFormat)dst_format);
-  int64_t nelements = StorageDescHelper::GetMemorySize(size, format);
-  auto dtype = options.dtype();
-  auto size_bytes = nelements * dtype.itemsize();
-  c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
-      c10::StorageImpl::use_byte_size_t(),
-      size_bytes,
-      allocator->allocate(size_bytes),
-      allocator,
-      true);
-  auto tensor =
-      at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
-
-  // Default at::TensorImpl has size [0]
-  if (size.size() != 1 || size[0] != 0)
-  {
-    tensor.unsafeGetTensorImpl()->set_sizes_contiguous(size);
-  }
-  auto memory_format = c10::MemoryFormat::Contiguous;
-  tensor.unsafeGetTensorImpl()->empty_tensor_restride(memory_format);
-  StorageDescHelper::SetDesc(tensor, size, tensor.strides(), format);
-
-  return tensor;
-}
-
 at::Tensor NPUNativeFunctions::empty_with_format(c10::IntArrayRef size,
                                                  c10::optional<at::DimnameList> names,
                                                  c10::optional<at::ScalarType> dtype_opt,
@@ -369,19 +342,6 @@ at::Tensor NPUNativeFunctions::empty_with_format(c10::IntArrayRef size,
                                       .device(device_opt)
                                       .layout(layout_opt)
                                       .pinned_memory(pin_memory_opt);
-  at::Tensor result = OpPreparation::ApplyTensorWithFormat(size, options, dst_format);
-  if (names.has_value())
-  {
-    internal_set_names_inplace(result, names);
-  }
-
-  return result;
-}
-
-at::Tensor empty_with_format_npu(c10::IntArrayRef size,
-                                 c10::optional<at::DimnameList> names,
-                                 const c10::TensorOptions &options,
-                                 int64_t dst_format) {
   at::Tensor result = OpPreparation::ApplyTensorWithFormat(size, options, dst_format);
   if (names.has_value())
   {
@@ -411,17 +371,13 @@ at::Tensor NPUNativeFunctions::empty_strided(
     c10::optional<c10::Layout> layout_opt,
     c10::optional<c10::Device> device_opt,
     c10::optional<bool> pin_memory_opt) {
-  check_size_nonnegative(size);
-  c10::optional<c10::MemoryFormat> optional_memory_format = c10::nullopt;
-  auto t = NPUNativeFunctions::empty({0},
-                                     dtype_opt,
-                                     layout_opt,
-                                     device_opt,
-                                     pin_memory_opt,
-                                     optional_memory_format);
-  StorageDescHelper::SetDesc(t, size, stride);
-  at_npu::native::resize_impl_npu_(t.unsafeGetTensorImpl(), size, stride);
-  return t;
+    check_size_nonnegative(size);
+    c10::optional<c10::MemoryFormat> optional_memory_format = c10::nullopt;
+    auto t = NPUNativeFunctions::empty({0}, dtype_opt, layout_opt, device_opt, pin_memory_opt, optional_memory_format);
+    c10_npu::NPUGuard guard(c10::device_or_default(device_opt));
+    StorageDescHelper::SetDesc(t, size, stride);
+    at_npu::native::resize_impl_npu_(t.unsafeGetTensorImpl(), size, stride);
+    return t;
 }
 
 at::Tensor NPUNativeFunctions::new_empty_strided_symint(
@@ -664,27 +620,23 @@ at::Tensor tensor_npu(c10::ArrayRef<T> values, const c10::TensorOptions &options
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ clone ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 at::Tensor NPUNativeFunctions::clone(const at::Tensor &src,
                                      c10::optional<c10::MemoryFormat> format) {
-  OptimizationCases opt_cases{"reshape", "slice"};
-  if (TransContiguous::CanOptimize(src, opt_cases))
-  {
-    // clone with any npu formats
-    auto formatTempTensor =
-        TransContiguous::ContiguousOptimizeWithAnyFormat(src, opt_cases);
-    return formatTempTensor.value();
-  }
-  else
-  {
-    // clone with base formats
-    auto baseSelf =
-        OpPreparation::ApplyTensorWithSizes(src.sizes(), src.options());
-    at::Tensor baseSrc = src;
-    if (!FormatHelper::IsBaseFormatType(src))
-    {
-      baseSrc = FormatCastHelper::ApplyBaseFormatTensorBy(src);
+    c10_npu::NPUGuard guard(src.device());
+    OptimizationCases opt_cases{"reshape", "slice"};
+    if (TransContiguous::CanOptimize(src, opt_cases)) {
+        // clone with any npu formats
+        auto formatTempTensor = TransContiguous::ContiguousOptimizeWithAnyFormat(src, opt_cases);
+        return formatTempTensor.value();
+    } else {
+        // clone with base formats
+        auto baseSelf = OpPreparation::ApplyTensorWithSizes(src.sizes(), src.options());
+        at::Tensor baseSrc = src;
+        if (!FormatHelper::IsBaseFormatType(src))
+        {
+          baseSrc = FormatCastHelper::ApplyBaseFormatTensorBy(src);
+        }
+        copy_d2d_dtype_baseformat(baseSelf, baseSrc, false);
+        return baseSelf;
     }
-    copy_d2d_dtype_baseformat(baseSelf, baseSrc, false);
-    return baseSelf;
-  }
 }
 
 at::Tensor NPUNativeFunctions::full(

@@ -241,11 +241,6 @@ class DbConstant():
 
     TABLE_STRING_IDS = "STRING_IDS"
 
-    # api table name
-    TABLE_API = "API"
-    # api info table name
-    TABLE_API_INFO = "PYTORCH_API_INFO"
-
     # pytorch api table name
     TABLE_PYTORCH_API = "PYTORCH_API"
     # api connection ids table name
@@ -261,18 +256,13 @@ class DbConstant():
     # communication task table name
     TABLE_COMMUNICATION_TASK_INFO = "COMMUNICATION_TASK_INFO"
 
-    # pytorch api type
-    PYTORCH_API_TYPE = "pytorch"
-    # pytorch api level id
-    PYTORCH_API_TYPE_ID = 30000
-
     # profiler data table name
     TABLE_MEMORY_RECORD = "MEMORY_RECORD"
     TABLE_OPERATOR_MEMORY = "OP_MEMORY"
     TABLE_NPU_OP_MEM = "NPU_OP_MEM"
 
     # rank device map table name
-    TABLE_RANK_DEVICE_MAP = "rank_device_map"
+    TABLE_RANK_DEVICE_MAP = "RANK_DEVICE_MAP"
 
     # analyzer table name
     TABLE_ANALYZER_BANDWIDTH = "CommAnalyzerBandwidth"
@@ -290,23 +280,6 @@ class TableColumnsManager():
         DbConstant.TABLE_STRING_IDS : [
             ("id", Constant.SQL_INTEGER_TYPE),
             ("value", Constant.SQL_TEXT_TYPE)
-        ],
-        DbConstant.TABLE_API : [
-            ("startNs", Constant.SQL_TEXT_TYPE),
-            ("endNs", Constant.SQL_TEXT_TYPE),
-            ("type", Constant.SQL_INTEGER_TYPE),
-            ("globalTid", Constant.SQL_INTEGER_TYPE),
-            ("connectionId", Constant.SQL_INTEGER_TYPE),
-            ("name", Constant.SQL_INTEGER_TYPE),
-            ("apiId", Constant.SQL_INTEGER_TYPE)
-        ],
-        DbConstant.TABLE_API_INFO : [
-            ("apiId", Constant.SQL_INTEGER_TYPE),
-            ("sequenceNumber", Constant.SQL_INTEGER_TYPE),
-            ("fwdThreadId", Constant.SQL_INTEGER_TYPE),
-            ("inputDtypes", Constant.SQL_INTEGER_TYPE),
-            ("inputShapes", Constant.SQL_INTEGER_TYPE),
-            ("stack", Constant.SQL_TEXT_TYPE)
         ],
         DbConstant.TABLE_CONNECTION_IDS : [
             ("id", Constant.SQL_INTEGER_TYPE),
@@ -359,10 +332,6 @@ class TableColumnsManager():
             ("release_total_active", Constant.SQL_INTEGER_TYPE),
             ("stream_ptr", Constant.SQL_INTEGER_TYPE),
             ("device_id", Constant.SQL_INTEGER_TYPE),
-        ],
-        DbConstant.TABLE_ENUM_API_TYPE : [
-            ("id", Constant.SQL_INTEGER_TYPE),
-            ("name", Constant.SQL_TEXT_TYPE)
         ],
         DbConstant.TABLE_ANALYZER_BANDWIDTH : [
             ("hccl_op_name", Constant.SQL_TEXT_TYPE),
