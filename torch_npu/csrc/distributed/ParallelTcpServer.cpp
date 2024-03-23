@@ -295,6 +295,7 @@ void ParallelTcpServer::LoopProcessListenFd() noexcept
         for (auto i = 0; i < count; i++) {
             if (events[i].data.fd == listenSocket_) {
                 ProcessListenEvent(events[i].events);
+                break;
             }
         }
     }
