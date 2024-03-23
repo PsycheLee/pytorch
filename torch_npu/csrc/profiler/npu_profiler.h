@@ -31,6 +31,12 @@ enum class MemoryDataType {
     MEMORY_INVALID
 };
 
+enum class MemoryAllocatorType {
+    INNER_ALLOCATOR = 0,
+    EXTERNAL_ALLOCATOR,
+    INVALID_ALLOCATOR
+};
+
 struct MemoryUsage {
     int8_t device_type{0};
     uint8_t device_index{0};
@@ -41,6 +47,7 @@ struct MemoryUsage {
     int64_t total_reserved{0};
     int64_t total_active{0};
     int64_t stream_ptr{0};
+    uint8_t allocator_type{static_cast<uint8_t>(MemoryAllocatorType::INVALID_ALLOCATOR)};
 };
 
 struct ExperimentalConfig {
