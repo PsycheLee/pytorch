@@ -1893,6 +1893,7 @@ class TestFreezing(JitTestCase):
             mod.forward(x), unscripted_mod.forward(x), atol=1e-5, rtol=1e-5
         )
 
+
 class TestFrozenOptimizations(JitTestCase):
     def setUp(self):
         super().setUp()
@@ -2882,6 +2883,7 @@ class TestFrozenOptimizations(JitTestCase):
         inp = torch.randn((2, 2))
         FileCheck().check("aten::detach").run(frozen_mod.graph)
         self.assertEqual(frozen_mod(inp), mod(inp))
+
 
 @unittest.skipIf(not torch.backends.mkldnn.is_available(), "MKL-DNN build is disabled")
 class TestMKLDNNReinplacing(JitTestCase):
