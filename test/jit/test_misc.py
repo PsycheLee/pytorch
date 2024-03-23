@@ -417,7 +417,7 @@ class TestMisc(JitTestCase):
 
     @unittest.skipIf(not RUN_CUDA_HALF, "need NPU half support")
     def test_pow_multiple_dtype(self):
-        # https://github.com/pytorch/pytorch/issues/75476
+
         def fn(p: torch.Tensor, gamma: float = 2.0) -> torch.Tensor:
             p = torch.sigmoid(p)
             result = p ** gamma
@@ -434,12 +434,6 @@ class TestMisc(JitTestCase):
         self.assertEqual(ref, res)
 
     def test_jit_get_operation_order(self):
-        # See https://github.com/pytorch/pytorch/pull/107138.
-        # Depending on order of operator registration, you can get different
-        # order of overloads in the JIT operator registry.
-        # This is to verify that the order of operators returned by
-        # _jit_get_operation always puts aten ops first (i.e. by sorting
-        # to put them first)
 
         # Make sure that this chooses a "scalar" overload not a "complex" overload
         ret = torch.ops.aten.add(4, 3.3)

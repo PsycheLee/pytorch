@@ -189,8 +189,8 @@ class TestModels(JitTestCase):
 
         class ResidualBlock(torch.nn.Module):
             """ResidualBlock
-            introduced in: https://arxiv.org/abs/1512.03385
-            recommended architecture: http://torch.ch/blog/2016/02/04/resnets.html
+            introduced in: abs 1512.03385
+            recommended architecture: torch.ch/blog/2016/02/04/resnets.html
             """
 
             def __init__(self, channels):

@@ -29,7 +29,7 @@ from torch.testing._internal.common_cuda import with_tf32_off
 from torch import Tensor
 
 
-RUN_CUDA = torch.npu.is_avaiblable()
+RUN_CUDA = torch.npu.is_available()
 RUN_CUDA_MULTI_GPU = RUN_CUDA and torch.npu.device_count() > 1
 
 
@@ -445,8 +445,6 @@ class TestTracer(JitTestCase):
         self.assertEqual(ge(y).shape, y.shape)
         self.assertEqual(ge(x).shape, x.shape)
 
-    # Test that the trace of setitem doesn't store shapes as constants
-    # Fix https://github.com/pytorch/pytorch/issues/43548
     def test_trace_slice_setitem_dynamic_shape(self):
         def slice_setitem(x, y):
             x[:, 2] = y + 1
@@ -948,7 +946,7 @@ class TestTracer(JitTestCase):
         self.assertEqual(foo(x), x + x + x)
 
     @unittest.skipIf(not RUN_CUDA, "calls .npu()")
-    # By default, on Ampere or later GPUs, nn.Linear computes float tensors at TF32 precision.
+    # By default, on Ampere or later NPUs, nn.Linear computes float tensors at TF32 precision.
     # We want float tensors to be computed at full precision in order to use the default precision
     @with_tf32_off
     def test_traced_module_cuda(self):

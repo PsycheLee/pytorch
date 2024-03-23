@@ -290,7 +290,7 @@ class TestDeviceAnalysis(JitTestCase):
     def test_loop_device_change(self):
         def test_fn(x, z: int):
             for _ in range(z):
-                x = x.cuda()
+                x = x.npu()
             return x
 
         self.assert_device_equal(test_fn, [self.cpu, None], None)
@@ -301,7 +301,7 @@ class TestDeviceAnalysis(JitTestCase):
     def test_while_change(self):
         def test_fn(x, z: int):
             while z > 0:
-                x = x.cuda()
+                x = x.npu()
                 z = 0
             return x
 
