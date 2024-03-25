@@ -1,9 +1,13 @@
 import os
+import importlib
+import inspect
 import warnings
 import logging as logger
 import functools
 from functools import wraps
+from packaging.version import Version
 import torch
+from torch.utils._device import _device_constructors
 import torch_npu
 try:
     import torchair
@@ -11,6 +15,8 @@ except ImportError:
     IS_TORCHAIR_INSTALLED = False
 else:
     IS_TORCHAIR_INSTALLED = True
+
+_device_constructors()
 
 warnings.filterwarnings(action='once')
 
@@ -22,17 +28,46 @@ torch_fn_white_list = ['logspace', 'randint', 'hann_window', 'rand', 'full_like'
                        'eye', '_sparse_csr_tensor_unsafe', 'empty', '_sparse_coo_tensor_unsafe', 'blackman_window',
                        'zeros_like', 'range', 'sparse_csr_tensor', 'randn_like', 'from_file',
                        '_cudnn_init_dropout_state', '_empty_affine_quantized', 'linspace', 'hamming_window',
-                       'empty_quantized', '_pin_memory', 'autocast', 'load']
+                       'empty_quantized', '_pin_memory', 'autocast', 'load', "Generator"]
 torch_tensor_fn_white_list = ['new_empty', 'new_empty_strided', 'new_full', 'new_ones', 'new_tensor', 'new_zeros', 'to']
 torch_module_fn_white_list = ['to', 'to_empty']
 torch_cuda_fn_white_list = [
     'get_device_properties', 'get_device_name', 'get_device_capability', 'list_gpu_processes', 'set_device',
     'synchronize', 'mem_get_info', 'memory_stats', 'memory_summary', 'memory_allocated', 'max_memory_allocated',
     'reset_max_memory_allocated', 'memory_reserved', 'max_memory_reserved', 'reset_max_memory_cached',
-    'reset_peak_memory_stats'
+    'reset_peak_memory_stats', 'device'
 ]
 torch_distributed_fn_white_list = ['__init__']
 device_kwargs_list = ['device', 'device_type', 'map_location']
+libraries_info_dict = {"transformers": "4.32.0", "accelerate": "0.22.0", "peft": "0.5.0", "trl": "0.5.0"}
+path_by_libraries_list = [[torch.cuda, "is_available", torch.cuda.is_available, torch.npu.is_available]]
+not_patch_libraries_list = []
+
+
+def append_no_patch_module():
+    for lib, version in libraries_info_dict.items():
+        try:
+            imported_module = importlib.import_module(lib)
+            if Version(imported_module.__version__) >= Version(version):
+                not_patch_libraries_list.append(os.path.dirname(imported_module.__file__))
+        except Exception:
+            pass
+
+
+def wrapper_by_module(fn_cuda, fn_npu):
+    @wraps(fn_cuda)
+    def decorated(*args, **kwargs):
+        if not not_patch_libraries_list:
+            return fn_npu(*args, **kwargs)
+        current_stack = inspect.stack()
+        caller_frame = current_stack[1]
+        caller_file_path = caller_frame.filename
+        for item in not_patch_libraries_list:
+            if item in caller_file_path:
+                return fn_cuda(*args, **kwargs)
+        return fn_npu(*args, **kwargs)
+
+    return decorated
 
 
 def wrapper_cuda(fn):
@@ -222,10 +257,14 @@ def init():
         ['torch.' + i for i in torch_fn_white_list] + ['torch.Tensor.' + i for i in torch_tensor_fn_white_list] +
         ['torch.nn.Module.' + i for i in torch_module_fn_white_list]))
     )
+    append_no_patch_module()
 
     # torch.cuda.*
     patch_cuda()
     device_wrapper(torch.cuda, torch_cuda_fn_white_list)
+    if not_patch_libraries_list:
+        for item in path_by_libraries_list:
+            setattr(item[0], item[1], wrapper_by_module(item[2], item[3]))
 
     # torch.profiler.*
     patch_profiler()
@@ -247,6 +286,7 @@ def init():
     # torch.distributed.init_process_group
     torch.distributed.init_process_group = wrapper_hccl(torch.distributed.init_process_group)
     torch.distributed.is_nccl_available = torch.distributed.is_hccl_available
+    torch.distributed.ProcessGroup._get_backend = wrapper_cuda(torch.distributed.ProcessGroup._get_backend)
 
     # torch.nn.parallel.DistributedDataParallel
     device_wrapper(torch.nn.parallel.DistributedDataParallel, torch_distributed_fn_white_list)

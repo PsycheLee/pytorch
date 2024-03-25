@@ -544,6 +544,30 @@ class NPUScatterOP(torch.autograd.Function):
         return g.op("npu::NPUScatter", self, indices, updates, dim_i=dim)
 
 
+class NPUQuantUpdateScatterOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_quant_update_scatter(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, self: Tensor, indices: Tensor, updates: Tensor, quant_scales: Tensor,
+                 quant_zero_points: Optional[Tensor], reduce: str = 'update', axis: int = 0, quant_axis: int = 1):
+        return g.op("npu::NPUQuantUpdateScatter", self, indices, updates, quant_scales, quant_zero_points, reduce, axis,
+                    quant_axis)
+
+
+class NPUScatterNdUpdateOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_scatter_nd_update(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, self: Tensor, indices: Tensor, updates: Tensor):
+        return g.op("npu::NPUScatterNdUpdate", self, indices, updates)
+
+
 class NPULstmOP(torch.autograd.Function):
 
     @staticmethod
@@ -769,7 +793,32 @@ class NPUAntiQuantOP(torch.autograd.Function):
         
         return g.op("npu::NPUAntiQuant", x, scale, offset, dst_dtype_i=dst_dtype, src_dtype_i=src_dtype)
 
+    
+class NPUQuantizeOP(torch.autograd.Function):
 
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_quantize(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g,
+                 inputs: torch.Tensor,
+                 scales: torch.Tensor,
+                 zero_points: torch.Tensor,
+                 dtype: torch.dtype,
+                 axis: int = 0):
+        acl_dtype = 2
+        if dtype == torch.quint8:
+            acl_dtype = 4
+        elif dtype == torch.qint8:
+            acl_dtype = 2
+        elif dtype == torch.qint32:
+            acl_dtype = 3
+        else:
+            raise ValueError("The argument 'dtype' must be torch.quint8, torch.qint8 or torch.qint32")
+        return g.op("npu::NPUQuantize", inputs, scales, zero_points, dtype_i=acl_dtype, axis_i=axis)
+    
+    
 def wrapper_npu_masked_softmax_with_rel_pos_bias(x, atten_mask, relative_pos_bias, scale_value=1.0, inner_precision_mode=0):
     return NPUMaskedSoftmaxWithRelPosBiasOP.apply(x, atten_mask, relative_pos_bias, scale_value, inner_precision_mode)
 
@@ -982,6 +1031,15 @@ def wrapper_npu_scatter(self, indices, updates, dim):
     return NPUScatterOP.apply(self, indices, updates, dim)
 
 
+def wrapper_npu_quant_update_scatter(self, indices, updates, quant_scales, quant_zero_points, reduce, axis, quant_axis):
+    return NPUQuantUpdateScatterOP.apply(self, indices, updates, quant_scales, quant_zero_points, reduce, axis,
+                                         quant_axis)
+
+
+def wrapper_npu_scatter_nd_update(self, indices, updates):
+    return NPUScatterNdUpdateOP.apply(self, indices, updates)
+
+
 def wrapper_npu_stride_add(self, other, offset1, offset2, c1_len):
     return NPUStrideAddOP.apply(self, other, offset1, offset2, c1_len)
 
@@ -1037,6 +1095,10 @@ def wrapper_npu_anti_quant(x, scale, offset=None, dst_dtype=None, src_dtype=None
     return NPUAntiQuantOP.apply(x, scale, offset, dst_dtype, src_dtype)
 
 
+def wrapper_npu_quantize(inputs, scales, zero_points, dtype, axis):
+    return NPUQuantizeOP.apply(inputs, scales, zero_points, dtype, axis)
+
+
 def add_onnx_ops():
     torch_npu.npu_one_hot = wrapper_npu_one_hot
     torch_npu.npu_slice = wrapper_npu_slice
@@ -1077,6 +1139,8 @@ def add_onnx_ops():
     torch_npu.npu_stride_add = wrapper_npu_stride_add
     torch_npu.npu_deep_norm = wrapper_npu_deep_norm
     torch_npu.npu_scatter = wrapper_npu_scatter
+    torch_npu.npu_quant_update_scatter = wrapper_npu_quant_update_scatter
+    torch_npu.npu_scatter_nd_update = wrapper_npu_scatter_nd_update
     torch_npu.npu_lstm = wrapper_npu_lstm
     torch_npu.npu_rms_norm = wrapper_npu_rms_norm
     torch_npu.npu_add_rms_norm = wrapper_npu_add_rms_norm
@@ -1092,3 +1156,4 @@ def add_onnx_ops():
     torch_npu.npu_mm_all_reduce_base = wrapper_npu_mm_all_reduce_base
     torch_npu.npu_weight_quant_batchmatmul = wrapper_npu_weight_quant_batchmatmul
     torch_npu.npu_anti_quant = wrapper_npu_anti_quant
+    torch_npu.npu_quantize = wrapper_npu_quantize

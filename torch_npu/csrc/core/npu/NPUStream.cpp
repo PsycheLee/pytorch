@@ -196,7 +196,8 @@ static void initNPUStreamsOnce() {
 }
 
 static inline void check_npu(c10::DeviceIndex device_index) {
-    AT_ASSERT(device_index >= 0 && device_index < num_npus, PTA_ERROR(ErrCode::PARAM));
+    AT_ASSERT(device_index >= 0 && device_index < num_npus, "Invalid device_index : ", device_index,
+              ", valid device_index range is [0, ", num_npus, ")", PTA_ERROR(ErrCode::VALUE));
 }
 
 static uint32_t get_idx(std::atomic<uint32_t>& counter) {
@@ -364,6 +365,23 @@ bool npuSynchronizeDevice(bool check_error) {
     NPU_CHECK_WARN(acl_ret);
   }
   return acl_ret == ACL_ERROR_NONE;
+}
+
+bool npuSynchronizeUsedDevices(bool check_error) {
+    if (c10_npu::option::OptionsManager::CheckQueueEnable()) {
+        NPUStatus ret = c10_npu::emptyAllNPUStream();
+        if (ret != SUCCESS) {
+            ASCEND_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
+        }
+    }
+
+    auto acl_ret = SynchronizeUsedDevices();
+    if (check_error) {
+        NPU_CHECK_ERROR(acl_ret);
+    } else {
+        NPU_CHECK_WARN(acl_ret);
+    }
+    return acl_ret == ACL_ERROR_NONE;
 }
 
 void enCurrentNPUStream(

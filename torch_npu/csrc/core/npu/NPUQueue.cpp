@@ -214,14 +214,20 @@ NPUStatus Repository::MakeSureQueueEmpty() {
     }
   }
 
-  if (GetStatus() == RepoStatus::ERROR_EXIT) {
-    // Avoid repeatedly throwing exceptions
-    SetStatus(CAN_EXIT);
-    throw std::runtime_error("The Inner error is reported as above.\n "\
-                             "Since the operator is called asynchronously, the stacktrace may be inaccurate. "\
-                             "If you want to get the accurate stacktrace, "\
-                             "pleace set the environment variable ASCEND_LAUNCH_BLOCKING=1." + PTA_ERROR(ErrCode::INTERNAL));
-  }
+    if (GetStatus() == RepoStatus::ERROR_EXIT) {
+        // Avoid repeatedly throwing exceptions
+        SetStatus(CAN_EXIT);
+#ifndef BUILD_LIBTORCH
+        if (gilState) {
+            PyEval_RestoreThread(gilState);
+        }
+#endif
+        throw std::runtime_error("The Inner error is reported as above.\n "
+                                "Since the operator is called asynchronously, the stacktrace may be inaccurate. "
+                                "If you want to get the accurate stacktrace, "
+                                "pleace set the environment variable ASCEND_LAUNCH_BLOCKING=1." +
+                                PTA_ERROR(ErrCode::ACL));
+    }
 
 #ifndef BUILD_LIBTORCH
   // Get the GIL
@@ -457,21 +463,22 @@ bool Repository::CheckInit() const {
   return initialized;
 }
 
-void StartConsume(Repository* repo, c10::DeviceIndex device_id) {
-  if (prctl(PR_SET_NAME, ("ACL_thread")) != 0) {
-    ASCEND_LOGE("set thread name failed!");
-  }
+void StartConsume(Repository* repo, c10::DeviceIndex device_id)
+{
+    if (prctl(PR_SET_NAME, ("ACL_thread")) != 0) {
+        ASCEND_LOGE("set thread name failed!");
+    }
 
-  aclError ret = c10_npu::SetDevice(device_id);
-  if (ret != 0) {
-    C10_NPU_SHOW_ERR_MSG();
-    ASCEND_LOGE("***Thread*%d: set device (%d): ret = %d", std::this_thread::get_id(), device_id, ret);
-  }
+    aclError ret = c10_npu::SetDevice(device_id);
+    if (ret != 0) {
+        C10_NPU_SHOW_ERR_MSG();
+        ASCEND_LOGE("***Thread*%d: set device (%d): ret = %d", std::this_thread::get_id(), device_id, ret);
+    }
 
-  while (repo->GetStatus() != RepoStatus::CAN_EXIT and repo->GetStatus() != RepoStatus::ERROR_EXIT) {
-    repo->Dequeue();
-  }
-  return;
+    while (repo->GetStatus() != RepoStatus::CAN_EXIT and repo->GetStatus() != RepoStatus::ERROR_EXIT) {
+        repo->Dequeue();
+    }
+    return;
 }
 
 void Repository::InitRepo(c10::DeviceIndex device_id) {
