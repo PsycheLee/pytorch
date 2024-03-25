@@ -112,8 +112,8 @@ public:
 
         int64_t range[arryDim][2];
         for (int i = 0, j = 0; i < arryDim; i++, j += 2) {
-          range[i][0] = rangs[j];
-          range[i][1] = rangs[j + 1];
+            range[i][0] = rangs[j];
+            range[i][1] = rangs[j + 1];
         }
 
         aclSetTensorShapeRange(desc, arryDim, range);
@@ -217,8 +217,8 @@ public:
     const string &GetName() const { return opName; }
 
     void AddInput(
-          const aclTensorDesc *desc,
-          const aclDataBuffer *buffer)
+        const aclTensorDesc *desc,
+        const aclDataBuffer *buffer)
     {
         execParam.inDesc.emplace_back(std::move(desc));
         execParam.inBuffer.emplace_back(std::move(buffer));
@@ -393,9 +393,9 @@ private:
 // the object is
 class OpCommandImpls {
 public:
-    TORCH_NPU_API static OpCommandImpls *GetInstanceByTid(std::thread::id tid);
-    TORCH_NPU_API void Push(OpCommandImpl *&ptr);
-    TORCH_NPU_API void Pop();
+    static OpCommandImpls *GetInstanceByTid(std::thread::id tid);
+    void Push(OpCommandImpl *&ptr);
+    void Pop();
 
 private:
     int32_t offset = -1;

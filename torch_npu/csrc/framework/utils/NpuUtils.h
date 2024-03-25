@@ -28,7 +28,6 @@
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "third_party/acl/inc/acl/acl_op.h"
 
-#include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
@@ -40,7 +39,7 @@ namespace at_npu {
 namespace native {
 
 // smallvector max size
-TORCH_NPU_EXPORT const int N = 32;
+const int N = 32;
 // npu tensor max size
 const int SHAPE_SIZE = 8;
 // HALF_MAX and HALF_MIN of NPU support
@@ -55,11 +54,11 @@ typedef enum CompileType {
 
 class NpuUtils {
 public:
-    TORCH_NPU_API static bool check_match(const at::Tensor *tensor);
-    TORCH_NPU_API static at::Tensor format_contiguous(const at::Tensor &src);
+    static bool check_match(const at::Tensor *tensor);
+    static at::Tensor format_contiguous(const at::Tensor &src);
     static at::Tensor format_contiguous_add_copy_optimize(const at::Tensor &src);
     static void RefreshFormat(const at::Tensor &tensor);
-    TORCH_NPU_API static void format_fresh_view(at::Tensor &x, const at::Tensor &y);
+    static void format_fresh_view(at::Tensor &x, const at::Tensor &y);
 
     static bool check_5d_5d_match(const at::Tensor &tensor);
     static bool IsOomError(aclError ret, int index);

@@ -113,7 +113,7 @@ float NPUEvent::elapsed_time(const NPUEvent& other) const
     float time_ms = 0;
     NPUStatus ret = c10_npu::emptyAllNPUStream();
     if (ret != SUCCESS) {
-      NPU_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
+        NPU_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
     }
 
     NPU_CHECK_ERROR(aclrtSynchronizeEvent(event_));

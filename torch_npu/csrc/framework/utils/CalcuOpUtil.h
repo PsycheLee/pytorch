@@ -30,7 +30,6 @@
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
-#include "torch_npu/csrc/core/npu/NPUMacros.h"
 
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "third_party/acl/inc/acl/acl.h"
@@ -77,7 +76,7 @@ public:
                                             const string &realDataType);
     static c10::Scalar ConvertTensorToScalar(const at::Tensor &tensor);
     static at::Tensor CopyScalarToDevice(const c10::Scalar &cpu_scalar,
-                                        at::ScalarType scalar_data_type);
+                                         at::ScalarType scalar_data_type);
     static at::Tensor CopyTensorHostToDevice(const at::Tensor &cpu_tensor);
     static NPUStatus AclrtMemcpyAsync(const std::pair<at::Tensor, int64_t> &dst,
                                       size_t dst_size,
@@ -113,7 +112,7 @@ public:
                                     c10::ArrayRef<at::Tensor> outputs);
     static bool IsScalarWrappedToTensor(const at::Tensor &tensor);
     static float GetScalarFloatValue(const c10::Scalar &scalar);
-    TORCH_NPU_API static int64_t GetTensorNpuFormat(const at::Tensor &tensor);
+    static int64_t GetTensorNpuFormat(const at::Tensor &tensor);
     static c10::SmallVector<int64_t, SHAPE_SIZE> ConvertIntArrayRefToSmallVector(c10::IntArrayRef intArray);
     // used by aclnn to reduce time cost of alloc workspace
     static at::Tensor UnsafeEmptyWorkspace(uint64_t size);

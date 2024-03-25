@@ -139,7 +139,7 @@ C10_NPU_API NPUStream getDefaultNPUStream(c10::DeviceIndex device_index = -1);
 
 C10_NPU_API NPUStream getCurrentNPUStream(c10::DeviceIndex device_index = -1);
 
-C10_NPU_API NPUStream getCurrentSecondaryStream(c10::DeviceIndex device_index = -1);
+NPUStream getCurrentSecondaryStream(c10::DeviceIndex device_index = -1);
 
 aclrtStream getCurrentNPUStreamNoWait(c10::DeviceIndex device_index = -1);
 
