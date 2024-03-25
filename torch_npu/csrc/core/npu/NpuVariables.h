@@ -41,7 +41,7 @@ enum class SocVersion {
   Ascend910C2,
   Ascend910C3,
   Ascend910C4,
-  Ascend910C1 = 260
+  Ascend910D1 = 260
 };
 
 bool SetSocVersion(const char* const socVersion);
