@@ -282,6 +282,7 @@ int ExecFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
             ASCEND_LOGE("Custom hand error:%s", e.what());
         }
         if (ret != ACL_ERROR_NONE) {
+            OPS_SHOW_ERR_MSG(cur_paras->opType)
             ASCEND_LOGE("Custom hand fail! name=%s, ret=0x%#x", cur_paras->opType, ret);
             C10_NPU_SHOW_ERR_MSG();
         }
@@ -330,6 +331,7 @@ int ExecFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
     }
 
     if (ret != ACL_ERROR_NONE) {
+        OPS_SHOW_ERR_MSG(cur_paras->opType)
         printErrorLog(cur_paras);
         C10_NPU_SHOW_ERR_MSG();
     }

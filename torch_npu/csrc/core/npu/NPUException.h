@@ -23,6 +23,11 @@
         std::cout<< c10_npu::c10_npu_get_error_message() << std::endl;   \
     } while (0)
 
+#define OPS_SHOW_ERR_MSG(fmt)                                           \
+    do {                                                                 \
+        std::cout<< "ops:" #fmt " error:" << std::endl;   \
+    } while (0)
+
 #define NPU_CHECK_WARN(err_code)                                             \
     do {                                                                     \
         auto Error = err_code;                                               \
