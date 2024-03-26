@@ -817,6 +817,7 @@ class NPUQuantizeOP(torch.autograd.Function):
             raise ValueError("The argument 'dtype' must be torch.quint8, torch.qint8 or torch.qint32")
         return g.op("npu::NPUQuantize", inputs, scales, zero_points, dtype_i=acl_dtype, axis_i=axis)
 
+
 class NPUDynamicQuantOp(torch.autograd.Function):
     
     @staticmethod
@@ -824,8 +825,8 @@ class NPUDynamicQuantOp(torch.autograd.Function):
         return torch.ops.npu.npu_dynamic_quant(*args, **kwargs)
 
     @staticmethod
-    def symbolic(g, input: Tensor):
-        return g.op("npu::NPUDynamicQuant", input, outputs=2)
+    def symbolic(g, input_dummy: Tensor):
+        return g.op("npu::NPUDynamicQuant", input_dummy, outputs=2)
 
 
 def wrapper_npu_masked_softmax_with_rel_pos_bias(x, atten_mask, relative_pos_bias, scale_value=1.0, inner_precision_mode=0):
@@ -1107,8 +1108,8 @@ def wrapper_npu_quantize(inputs, scales, zero_points, dtype, axis):
     return NPUQuantizeOP.apply(inputs, scales, zero_points, dtype, axis)
 
 
-def wrapper_npu_dynamic_quant(input):
-    return NPUDynamicQuantOp.apply(input)
+def wrapper_npu_dynamic_quant(input_dummy):
+    return NPUDynamicQuantOp.apply(input_dummy)
 
 
 def add_onnx_ops():

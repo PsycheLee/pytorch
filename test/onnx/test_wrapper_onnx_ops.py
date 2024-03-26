@@ -1389,15 +1389,15 @@ class TestOnnxOps(TestCase):
             def __init__(self):
                 super(Model, self).__init__()
 
-            def forward(self, input):
-                output, scale = torch_npu.npu_dynamic_quant(input)
+            def forward(self, input_dummy):
+                output, scale = torch_npu.npu_dynamic_quant(input_dummy)
                 return output, scale
             
         def export_onnx(onnx_model_name):
-            input = torch.rand(4, 1024, 512).uniform_(-3, 3).npu().to(torch.float16)
+            input_dummy = torch.rand(4, 1024, 512).uniform_(-3, 3).npu().to(torch.float16)
             model = Model().to("npu")
-            model(input)
-            self.onnx_export(model, (input), onnx_model_name)
+            model(input_dummy)
+            self.onnx_export(model, (input_dummy), onnx_model_name)
         onnx_model_name = "model_npu_dynamic_quant.onnx"
         export_onnx(onnx_model_name)
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path, onnx_model_name)))
