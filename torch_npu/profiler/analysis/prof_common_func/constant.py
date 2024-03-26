@@ -156,6 +156,7 @@ class Constant(object):
     STACK_VIEW_PARSER = "export_stack"
     MEMORY_PREPARE = "memory_prepare"
 
+    FWK_API_DB_PREPARE_PARSER = "fwk_api_db_prepare"
     DB_PARSER = "cann_db"
     FWK_API_DB_PARSER = "fwk_api_db"
     MEMORY_DB_PARSER = "memory_db"

@@ -17,7 +17,7 @@ from ..prof_common_func.constant import Constant
 from ..prof_view.cann_parse.cann_analyze import CANNAnalyzeParser
 from ..prof_view.cann_parse.cann_export import CANNExportParser, CANNTimelineParser
 from ..prof_view.memory_prepare_parser import MemoryPrepareParser
-from ..prof_view.prepare_parse.fwk_pre_parser import TracePreParser, TreeBuildParser
+from ..prof_view.prepare_parse.fwk_pre_parser import TracePreParser, TreeBuildParser, FwkApiDbPreParser
 from ..prof_view.kernel_view_parser import KernelViewParser
 from ..prof_view.operator_view_parser import OperatorViewParser
 from ..prof_view.prepare_parse.relation_parser import RelationParser
@@ -62,6 +62,7 @@ class ParserConfig:
         },
         Constant.Db: {
             Constant.TENSORBOARD_TRACE_HANDLER: [
+                FwkApiDbPreParser,
                 CANNExportParser,
                 DbParser,
                 CANNTimelineParser,
@@ -84,7 +85,7 @@ class ParserConfig:
             Constant.EXPORT_STACK: [StackViewParser]
         },
         Constant.Db: {
-            Constant.TENSORBOARD_TRACE_HANDLER: [CANNExportParser, DbParser, FwkApiDbParser, MemoryDbParser]
+            Constant.TENSORBOARD_TRACE_HANDLER: [FwkApiDbPreParser, CANNExportParser, DbParser, FwkApiDbParser, MemoryDbParser]
         }
     }
 
@@ -107,6 +108,7 @@ class ParserConfig:
         MemoryPrepareParser: Constant.MEMORY_PREPARE,
 
         # db parser
+        FwkApiDbPreParser: Constant.FWK_API_DB_PREPARE_PARSER,
         DbParser: Constant.DB_PARSER,
         FwkApiDbParser: Constant.FWK_API_DB_PARSER,
         MemoryDbParser: Constant.MEMORY_DB_PARSER,

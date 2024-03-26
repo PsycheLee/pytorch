@@ -22,6 +22,7 @@ __all__ = []
 class ParserDepsConfig:
     COMMON_CONFIG = {
         Constant.TRACE_PRE_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS, Constant.DEPS: []},
+        Constant.FWK_API_DB_PREPARE_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS, Constant.DEPS: []},
         Constant.TREE_BUILD_PARSER: {Constant.MODE: ConcurrentMode.PTHREAD, Constant.DEPS: []},
         Constant.CANN_EXPORT_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS, Constant.DEPS: []},
         Constant.CANN_TIMELINE_PARSER: {Constant.MODE: ConcurrentMode.NON_BLOCKING | ConcurrentMode.PTHREAD,
@@ -56,7 +57,7 @@ class ParserDepsConfig:
         Constant.DB_PARSER: {Constant.MODE: ConcurrentMode.PTHREAD,
                                   Constant.DEPS: [Constant.CANN_EXPORT_PARSER]},
         Constant.FWK_API_DB_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS,
-                                     Constant.DEPS: [Constant.DB_PARSER]},
+                                     Constant.DEPS: [Constant.DB_PARSER, Constant.FWK_API_DB_PREPARE_PARSER]},
         Constant.MEMORY_DB_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS,
                                     Constant.DEPS: [Constant.DB_PARSER, Constant.MEMORY_PREPARE]},
         Constant.STEP_INFO_DB_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS,
@@ -73,11 +74,12 @@ class ParserDepsConfig:
         Constant.TRACE_VIEW_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS, Constant.DEPS: []},
         Constant.MEMORY_VIEW_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS, Constant.DEPS: []},
         Constant.STACK_VIEW_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS, Constant.DEPS: []},
+        Constant.FWK_API_DB_PREPARE_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS, Constant.DEPS: []},
         Constant.CANN_EXPORT_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS, Constant.DEPS: []},
         Constant.DB_PARSER: {Constant.MODE: ConcurrentMode.PTHREAD,
                                   Constant.DEPS: [Constant.CANN_EXPORT_PARSER]},
         Constant.FWK_API_DB_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS,
-                                     Constant.DEPS: [Constant.DB_PARSER]},
+                                     Constant.DEPS: [Constant.DB_PARSER, Constant.FWK_API_DB_PREPARE_PARSER]},
         Constant.MEMORY_DB_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS,
                                     Constant.DEPS: [Constant.DB_PARSER]}
     }
