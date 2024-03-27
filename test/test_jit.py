@@ -204,7 +204,6 @@ def doAutodiffCheck(testname):
     return True
 
 
-# TODO: enable TE in PE when all tests are fixed
 torch._C._jit_set_texpr_fuser_enabled(GRAPH_EXECUTOR == ProfilingMode.PROFILING)
 torch._C._jit_set_profiling_executor(GRAPH_EXECUTOR != ProfilingMode.LEGACY)
 
@@ -241,11 +240,9 @@ def LSTMCellS(x, hx, cx, w_ih, w_hh, b_ih, b_hh):
     return hy, cy
 
 
-# Code reference: https://github.com/pytorch/translate/blob/master/pytorch_translate/rnn_cell.py#L27:44
 def MiLSTMCell(x, hx, cx, w_ih, w_hh, alpha, beta_i, beta_h, bias):
     Wx = x.mm(w_ih.t())
     Uz = hx.mm(w_hh.t())
-    # Section 2.1 in https://arxiv.org/pdf/1606.06630.pdf
     gates = alpha * Wx * Uz + beta_i * Wx + beta_h * Uz + bias
     # Same as LSTMCell after this point
     ingate, forgetgate, cellgate, outgate = gates.chunk(4, 1)
@@ -350,7 +347,7 @@ class TestJitProfiler(JitTestCase):
     """
     This runs tests that requires setting some global states like torch._C._set_graph_executor_optimize
     and restore the values afterward, i.e. test_profiler. This is to address the flaky issue in
-    https://github.com/pytorch/pytorch/issues/91483 in which test_profiler was flaky and failed in the
+    pytorch/pytorch/issues/91483 in which test_profiler was flaky and failed in the
     middle without the chance to restore torch._C._set_graph_executor_optimize to its original value.
     This causes issues for all future tests running after.
 
@@ -783,7 +780,7 @@ class TestJit(JitTestCase):
     def test_attrs(self):
         def foo(x):
             return (
-                # x.dtype, TODO: dtype long -> instance conversion
+                # x.dtype,
                 x.device,
                 x.shape,
                 x.is_cuda,
@@ -794,7 +791,7 @@ class TestJit(JitTestCase):
                 x.mT,
                 x.H,
                 x.mH
-                # x.layout TODO: layout long -> instance conversion
+                # x.layout
             )
 
         scripted = torch.jit.script(foo)
@@ -1238,7 +1235,6 @@ class TestJit(JitTestCase):
         self.assertEqual(count_constants(graph), 1)
         self.assertEqual(count_constants(nodes[1].g('Subgraph')), 1)
 
-    # TODO: adapt this test to check that GraphExecutor treats them differently
     @unittest.skip("Need to be adjusted to Graph Executor")
     def test_arg_configurations(self):
         """Different arg configurations should trigger different traces"""
@@ -1693,7 +1689,6 @@ graph(%Ra, %Rb):
         torch._C._jit_pass_complete_shape_analysis(graph, (x, mask), False)
         FileCheck().run(input_str, graph)
 
-    # TODO: update verify to work with GraphExecutors
     @unittest.skip("verify needs to be updated to work with GraphExecutors")
     def test_verify(self):
         x = torch.tensor([0.4], requires_grad=True)
@@ -1707,7 +1702,6 @@ graph(%Ra, %Rb):
 
         torch.jit.verify(f, (x, y), loss_fn=lambda z, w: z * w, devices=[])
 
-    # TODO: adapt to a GraphExecutor test
     @unittest.skip("Need to instrument GraphExecutors a bit more")
     def test_flags(self):
         x, y = torch.randn(2, 2)
@@ -1970,12 +1964,6 @@ graph(%Ra, %Rb):
                 out = func(x)
                 grad = torch.autograd.grad(out.sum(), x)
 
-            # TODO(#40882): previously we assert exact matches between eager and JIT result:
-            #  self.assertEqual(out, out_ref)
-            #  self.assertEqual(grad, grad_ref)
-            # This test was disabled during legacy -> profiling executor transition.
-            # Currently JIT fused results doesn't match eager result exactly due to some changes merged in between.
-            # We temporarily only check statstical difference but it should be reverted once the issue is fixed.
             self.assertEqual(_zero_rate(out), _zero_rate(out_ref), rtol=1e-3, atol=1e-4)
             self.assertEqual(_zero_rate(grad[0]), _zero_rate(grad_ref[0]), rtol=1e-3, atol=1e-4)
 
@@ -2417,7 +2405,6 @@ graph(%Ra, %Rb):
         self.run_pass('constant_propagation', graph)
         self.assertTrue(graph.findNode("prim::Loop").outputsSize() == 2)
 
-    # TODO(gmagogsfm): Refactor this test to reduce complexity.
     def test_constant_insertion(self):
         funcs_template = dedent('''
         def func():
@@ -2879,7 +2866,7 @@ graph(%Ra, %Rb):
         warns = [str(w.message) for w in warns]
         self.assertEqual(len(warns), 0)
 
-    @unittest.skipIf(True, "TODO: re-enable with https://github.com/pytorch/pytorch/pull/29339")
+    @unittest.skipIf(True, "TODO: re-enable with pytorch/pytorch/pull/29339")
     def test_torch_load_error(self):
         class J(torch.jit.ScriptModule):
             @torch.jit.script_method
@@ -4600,7 +4587,7 @@ def foo(xyz):
 
     def test_circular_dependency(self):
         """
-        https://github.com/pytorch/pytorch/issues/25871
+        pytorch/pytorch/issues/25871
         """
         class A(torch.jit.ScriptModule):
             @torch.jit.script_method
@@ -5692,10 +5679,6 @@ a")
         loop_outputs = list(loop_body.outputs())
 
         if GRAPH_EXECUTOR == ProfilingMode.PROFILING:
-            # TODO: simplify this test as it's very sensitive
-            # the optimized graph will have 3 loops
-            # the original loop is peeled
-            # peeled loop also gets unrolled
             index_of_x_in_peeled_unrolled_loop = -2
             self.assertTrue(loop_inputs[index_of_x_in_peeled_unrolled_loop].requires_grad())
             bailouts_in_outer_block = graph.findAllNodes("prim::BailOut", False)
@@ -6565,7 +6548,6 @@ a")
                         if isinstance(res_python, float) and math.isnan(res_python) and math.isnan(res_script):
                             continue
                     msg = (f"Failed on {func_name} with inputs {a} {b}. Python: {res_python}, Script: {res_script}")
-                    # math.pow() behavior has changed in 3.11, see https://docs.python.org/3/library/math.html#math.pow
                     if sys.version_info >= (3, 11) and func_name == "pow" and a == 0.0 and b == -math.inf:
                         self.assertTrue(res_python == math.inf and type(res_script) is RuntimeError)
                     else:
@@ -6944,8 +6926,6 @@ a")
             return 2 * x
 
         def complicated_arithmetic_operation():
-            # TODO we need to test exponent operator '**' and bitwise not
-            # operator '~' once they are properly supported.
             list = [0, 1, 2, 3]
             result = list[1:3][0] + double(4) + (-3 + 8) * 6 // 2 % 4 << 2 + 1 >> 1 | 23 & 16 + 3 ^ 4
             return result
@@ -7620,8 +7600,6 @@ dedent """
         self._test_tensor_number_math(device='npu')
 
     def test_not(self):
-        # test not operator in python
-        # TODO: add more tests when bool conversions ready
         def test_not_op(a):
             return not bool(a > 1)
 
@@ -8952,7 +8930,6 @@ dedent """
             Foo4()
 
     def test_script_module_param_buffer_mutation(self):
-        # TODO: add param mutation test case after JIT support it
         class ModuleBufferMutate(torch.jit.ScriptModule):
             def __init__(self):
                 super().__init__()
@@ -10869,10 +10846,6 @@ dedent """
                (expanded) dimension of the bias term.
             4. The correct symbolic representation for the backward pass of the
                mm operator was emitted (x.t() -> mm)
-
-            TODO: we should actually check these conditions once we have a way
-            to dump the GraphExecutor state. Namely the processed forward graph
-            and the backward graph.
         """
         @torch.jit.script
         def addmm_grad_test(b, x, w):
@@ -11150,8 +11123,6 @@ dedent """
 
         # After the pass, the output type should've been updated.
         self.assertTrue('(Float(123), Float(4, 5, 6))' in str(graph.findNode('prim::TupleConstruct').output()))
-
-    # TODO(henrytu): Add test for RefineTypes for NamedTuple when it's supported by IR parser.
 
     def test_remove_dropout(self):
         weight_0_shape = (20, 5)
@@ -12802,7 +12773,7 @@ dedent """
         self.assertIsInstance(z, float)
         self.assertEqual(z, 8.)
 
-    @unittest.skip('https://github.com/pytorch/pytorch/issues/9595')
+    @unittest.skip('pytorch/pytorch/issues/9595')
     def test_inline_and_run_annotated_script_fn(self):
         @torch.jit.script
         def to_inline(x, y):
@@ -13013,7 +12984,6 @@ dedent """
                 # type: (int, int, int) -> Tensor
                 return a + b + c
 
-        # TODO: this should be supported but is difficult to parse
         with self.assertRaisesRegex(RuntimeError, "Number of type annotations"):
             @torch.jit.script
             def missing_type(a,  # type: Tensor
@@ -13369,7 +13339,7 @@ dedent """
         self.checkScript(foo, (torch.rand(2, 3), torch.rand(3)))
 
     def test_bool_dispatch(self):
-        with torch._jit_internal._disable_emit_hooks():  # TODO: Python print broadcasting list
+        with torch._jit_internal._disable_emit_hooks():
             def kwarg_false(x):
                 # type: (Tensor) -> Tensor
                 return F.max_pool1d(x, 1, 1, return_indices=False)
@@ -14435,14 +14405,6 @@ dedent """
         def fn(x: Pair) -> Pair:
             return x
 
-        # TODO: We can't use `checkScript` with the NamedTuple factory
-        # constructor. Using the factory constructor with TorchScript
-        # TorchScript creates an anonymous `NamedTuple` class instead of
-        # preserving the actual name. For example, the actual generated
-        # signature in this case is:
-        #   graph(%x.1 : NamedTuple(x : Tensor, y : Tensor))
-        # It looks like similar test cases have had this issue as well
-        # (see: `test_namedtuple_python`).
         FileCheck().check(r"NamedTuple(x : Tensor = 1, y : Tensor = 2))")   \
                    .check_next(r"return (%x.1)")    \
                    .run(fn.graph)
@@ -14463,9 +14425,6 @@ dedent """
         self.assertEqual(foo(None), 0)
 
     def test_function_overloads(self):
-        # TODO: pyflakes currently does not compose @overload annotation with other
-        # decorators. This is fixed on master but not on version 2.1.1.
-        # Next version update remove noqa and add @typing.overload annotation
 
         @torch.jit._overload  # noqa: F811
         def test_simple(x1):  # noqa: F811
@@ -14518,9 +14477,6 @@ dedent """
 
         self.assertEqual(fn(), 7)
 
-        # currently we take the default values have to be specified in the
-        # overload as well - TODO take them from implementation and apply
-        # where the type is valid.
         @torch.jit._overload  # noqa: F811
         def identity(x1):  # noqa: F811
             # type: (str) -> str
@@ -15240,8 +15196,6 @@ dedent """
                 return self.table[key] + self.x
 
         with torch._jit_internal._disable_emit_hooks():
-            # TODO: re-enable module hook when Python printing of attributes is
-            # supported
             m = M({char : torch.ones(1) + ord(char) - ord("a") for char in "abcdefg"})
             self.assertEqual(m("c"), torch.tensor([103.]))
 
@@ -16098,8 +16052,6 @@ EXCLUDE_ALIAS = {
     # aliases, which may appear in method_tests but are tested elsewhere
     'true_divide',
 
-    # Disable tests for lu from common_methods_invocations.py
-    # TODO(@nikitaved) Enable jit tests once autograd.Function does support scripting
     'lu'
 }
 
@@ -16266,10 +16218,6 @@ def add_nn_module_test(*args, **kwargs):
             args_variable, kwargs_variable = create_input(input, dtype=dtype)
             f_args_variable = deepcopy(unpack_variables(args_variable))
 
-            # TODO(issue#52052) Neither this nor no_grad should be required
-            # if check_against_reference() is updated to check gradients
-            # w.r.t. weights and then only check w.r.t. inputs if any
-            # inputs require it.
             any_requires_grad = any(input.requires_grad for input in f_args_variable)
 
             # Check against Python module as reference

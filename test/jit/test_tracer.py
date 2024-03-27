@@ -971,7 +971,6 @@ class TestTracer(JitTestCase):
         # still get the __repr__()
         model.__repr__()
 
-        # XXX: indexing sequentials is broken
         linear_submodule = next(iter(traced_model.submodule._modules.values()))
 
         # All attributes that aren't parameters should raise

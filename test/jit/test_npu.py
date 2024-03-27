@@ -50,7 +50,7 @@ class TestCUDA(JitTestCase):
 
     @skipIfRocm
     @unittest.skipIf(not TEST_MULTIGPU, "detected only one NPU")
-    def test_cuda_synchronize(self):
+    def test_npu_synchronize(self):
         # Test device synchronization.
 
         @torch.jit.script

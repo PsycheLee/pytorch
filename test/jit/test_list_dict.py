@@ -4,6 +4,7 @@ import os
 import sys
 import inspect
 import unittest
+import types
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 from textwrap import dedent
 from collections import OrderedDict
@@ -11,7 +12,6 @@ from collections import OrderedDict
 from torch import Tensor
 import torch
 import torch.nn as nn
-import types
 from torch.testing import FileCheck
 
 # Make the helper files in test/ importable
