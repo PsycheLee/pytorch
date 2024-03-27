@@ -662,8 +662,8 @@ class TestFuser(JitTestCase):
             torch.randn(4, 4, dtype=torch.float),
             torch.randn(4, 4, dtype=torch.float),
         ]
-        inputs_cuda0 = [x.cuda(0) for x in inputs_cpu]
-        inputs_cuda1 = [y.cuda(1) for y in inputs_cpu]
+        inputs_cuda0 = [x.npu(0) for x in inputs_cpu]
+        inputs_cuda1 = [y.npu(1) for y in inputs_cpu]
 
         # Should not crash; these should compile different kernels.
         ge = self.checkScript(fn, inputs_cpu)
@@ -779,7 +779,7 @@ class TestFuser(JitTestCase):
             .check_next("return").check_not("FusionGroup_2").run(str(graph))
 
     @unittest.skipIf(IS_SANDCASTLE, "NYI: fuser CPU support for Sandcastle")
-    @unittest.skip("Test is flaky, see https://github.com/pytorch/pytorch/issues/8746")
+    @unittest.skip("Test is flaky, see pytorch/pytorch/issues/8746")
     @enable_cpu_fuser
     def test_lstm_traced_cpu(self):
         inputs = get_lstm_inputs('cpu')

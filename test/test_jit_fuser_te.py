@@ -824,8 +824,8 @@ class TestTEFuser(JitTestCase):
             torch.randn(4, 4, dtype=torch.float),
             torch.randn(4, 4, dtype=torch.float),
         ]
-        inputs_cuda0 = [x.cuda(0) for x in inputs_cpu]
-        inputs_cuda1 = [y.cuda(1) for y in inputs_cpu]
+        inputs_cuda0 = [x.npu(0) for x in inputs_cpu]
+        inputs_cuda1 = [y.npu(1) for y in inputs_cpu]
 
         # Should not crash; these should compile different kernels.
         ge = self.checkScript(fn, inputs_cpu)
@@ -1827,11 +1827,6 @@ class TestTEFuser(JitTestCase):
         if not LLVM_ENABLED:
             devices.remove("cpu")
         for device in devices:
-            # Test extracted from Super-SloMo: https://github.com/avinashpaliwal/Super-SloMo
-            # A few interesting things happen here: strided inputs of mixed size,
-            # plus outputs of mixed shapes.  The latter characteristic happened to
-            # expose a memory corruption bug due to not properly guarding the
-            # outputs.
             def eager(t0, t1, t2, t3, t4):
                 t5 = torch.mul(t0, t4)
                 t6 = torch.mul(t2, t3)
@@ -2412,7 +2407,6 @@ class TestTEFuser(JitTestCase):
 
     @unittest.skipIf(not RUN_CUDA_HALF, "half-precision NNC fusion requires NPU")
     def test_pow_multiple_dtype(self):
-        # https://github.com/pytorch/pytorch/issues/75476
         def fn(p: torch.Tensor, gamma: float = 2.0) -> torch.Tensor:
             p = torch.sigmoid(p)
             result = p ** gamma
@@ -2680,10 +2674,6 @@ def f({', '.join(param_names)}):
                 rtol = 2e-1 if dtype == torch.bfloat16 else 1e-5
                 self.assertEqual(ref, val, atol=atol, rtol=rtol)
 
-            # https://github.com/pytorch/pytorch/issues/35600
-            # each torch.jit.trace adds state to the _python_cu compilation unit
-            # since this test traces a lot of functions, out-of-memory can occur
-            # if the CU is not cleared.
             torch.jit._state._python_cu.drop_all_functions()
 
 
