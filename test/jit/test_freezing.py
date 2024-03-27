@@ -648,8 +648,6 @@ class TestFreezing(JitTestCase):
         m_s.a[1] += 3.0
         m_s.eval()
         m_f = torch._C._freeze_module(m_s._c)
-        # Post-freezing tensor attribute mutations affect m_f.
-        # FIXME: deep copy all folded attributes so that m_f has full ownership.
         m_s.a[0] += 5.0
         self.assertFalse(m_f.hasattr('a'))
         out = m_f.forward(torch.tensor([5]))
@@ -844,7 +842,6 @@ class TestFreezing(JitTestCase):
         m_s = torch.jit.script(m)
         m_s.eval()
         m_f = torch._C._freeze_module(m_s._c)
-        # FIXME: It should be assertTrue. Currently scripting is making a copy for setting self.b (see #33034)
         self.assertFalse(m_f.hasattr('a'))
         self.assertFalse(m_f.hasattr('c'))
         inp = torch.tensor([5])
@@ -1136,7 +1133,6 @@ class TestFreezing(JitTestCase):
         self.assertFalse(fmod.hasattr('weight'))
         inp = torch.ones(1, 8, 32, 32)
         out1 = fmod.forward(inp)
-        # FIXME: frozen module mutated from outside (original module).
         with torch.no_grad():
             smod.weight[0, 0, 0, 0] += 100.0
         out2 = fmod.forward(inp)
@@ -1896,6 +1892,7 @@ class TestFreezing(JitTestCase):
             mod.forward(x), unscripted_mod.forward(x), atol=1e-5, rtol=1e-5
         )
 
+
 @skipIfTorchDynamo("somehow causing hanging during python shutdown")
 class TestFrozenOptimizations(JitTestCase):
     def setUp(self):
@@ -2445,9 +2442,9 @@ class TestFrozenOptimizations(JitTestCase):
         frozen_mod = torch.jit.freeze(mod.eval())
         FileCheck().check_not("aten::dropout").run(frozen_mod.graph)
 
-        input = torch.randn(2)
-        output_s = mod.forward(input)
-        output_f = frozen_mod.forward(input)
+        input_ = torch.randn(2)
+        output_s = mod.forward(input_)
+        output_f = frozen_mod.forward(input_)
         self.assertEqual(output_s, output_f)
 
     def test_freeze_remove_feature_dropout(self):
@@ -2466,9 +2463,9 @@ class TestFrozenOptimizations(JitTestCase):
         frozen_mod = torch.jit.freeze(mod)
         FileCheck().check_not("aten::feature_dropout").run(frozen_mod.graph)
 
-        input = torch.randn(2, 2, 1, 1)
-        output_s = mod.forward(input)
-        output_f = frozen_mod.forward(input)
+        input_ = torch.randn(2, 2, 1, 1)
+        output_s = mod.forward(input_)
+        output_f = frozen_mod.forward(input_)
         self.assertEqual(output_s, output_f)
 
     @unittest.skipIf(not torch.backends.mkldnn.is_available(), "MKL-DNN build is disabled")
@@ -2540,7 +2537,6 @@ class TestFrozenOptimizations(JitTestCase):
         self.check_linear_optimizations_2(mod_eager, 1, 1, "transpose_frozen_linear", (test_val, test_weight))
 
     def check_linear_optimizations_2(self, eager_mod, orig_linears, new_linears, opt_pass, test_vals):
-        # TODO: merge with check_linear_optimizations once both diffs land
         mod_to_device = eager_mod
         test_vals_to_device = test_vals
 
@@ -2946,6 +2942,7 @@ class TestFrozenOptimizations(JitTestCase):
         inp = torch.randn((2, 2))
         FileCheck().check("aten::detach").run(frozen_mod.graph)
         self.assertEqual(frozen_mod(inp), mod(inp))
+
 
 @skipIfTorchDynamo("somehow causing hanging during python shutdown")
 @unittest.skipIf(not torch.backends.mkldnn.is_available(), "MKL-DNN build is disabled")

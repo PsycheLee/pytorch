@@ -7,11 +7,11 @@ import unittest
 from typing import Any, Dict, List, NamedTuple, Optional, Tuple
 from textwrap import dedent
 from collections import OrderedDict
+import types
 
 from torch import Tensor
 import torch
 import torch.nn as nn
-import types
 from torch.testing import FileCheck
 
 # Make the helper files in test/ importable
@@ -2493,10 +2493,6 @@ class TestScriptList(JitTestCase):
 
         self._compare_eager_and_script(setitem, data.copy())
 
-        # Test slice assignment.
-        # TODO: Something like input_list[:1] = [1, 2, 3, 4, 5]
-        # is allowed in Python, but pybind11/stl_bind.h does not
-        # allow it. Should we?
         def setitem_slice(input_list):
             input_list[:4:2] = [10, 11]
             input_list[-2:] = [15, 16]

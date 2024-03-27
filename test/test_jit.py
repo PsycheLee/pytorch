@@ -241,11 +241,9 @@ def LSTMCellS(x, hx, cx, w_ih, w_hh, b_ih, b_hh):
     return hy, cy
 
 
-# Code reference: https://github.com/pytorch/translate/blob/master/pytorch_translate/rnn_cell.py#L27:44
 def MiLSTMCell(x, hx, cx, w_ih, w_hh, alpha, beta_i, beta_h, bias):
     Wx = x.mm(w_ih.t())
     Uz = hx.mm(w_hh.t())
-    # Section 2.1 in https://arxiv.org/pdf/1606.06630.pdf
     gates = alpha * Wx * Uz + beta_i * Wx + beta_h * Uz + bias
     # Same as LSTMCell after this point
     ingate, forgetgate, cellgate, outgate = gates.chunk(4, 1)
@@ -349,7 +347,7 @@ class TestJitProfiler(JitTestCase):
     """
     This runs tests that requires setting some global states like torch._C._set_graph_executor_optimize
     and restore the values afterward, i.e. test_profiler. This is to address the flaky issue in
-    https://github.com/pytorch/pytorch/issues/91483 in which test_profiler was flaky and failed in the
+    github.com/pytorch/pytorch/issues/91483 in which test_profiler was flaky and failed in the
     middle without the chance to restore torch._C._set_graph_executor_optimize to its original value.
     This causes issues for all future tests running after.
 
@@ -2817,7 +2815,7 @@ graph(%Ra, %Rb):
         warns = [str(w.message) for w in warns]
         self.assertEqual(len(warns), 0)
 
-    @unittest.skipIf(True, "TODO: re-enable with https://github.com/pytorch/pytorch/pull/29339")
+    @unittest.skipIf(True, "TODO: re-enable with github.com/pytorch/pytorch/pull/29339")
     def test_torch_load_error(self):
         class J(torch.jit.ScriptModule):
             @torch.jit.script_method
@@ -4536,7 +4534,7 @@ def foo(xyz):
 
     def test_circular_dependency(self):
         """
-        https://github.com/pytorch/pytorch/issues/25871
+        pytorch/pytorch/issues/25871
         """
         class A(torch.jit.ScriptModule):
             @torch.jit.script_method
@@ -6501,7 +6499,6 @@ a")
                         if isinstance(res_python, float) and math.isnan(res_python) and math.isnan(res_script):
                             continue
                     msg = (f"Failed on {func_name} with inputs {a} {b}. Python: {res_python}, Script: {res_script}")
-                    # math.pow() behavior has changed in 3.11, see https://docs.python.org/3/library/math.html#math.pow
                     if sys.version_info >= (3, 11) and func_name == "pow" and a == 0.0 and b == -math.inf:
                         self.assertTrue(res_python == math.inf and type(res_script) is RuntimeError)
                     else:
@@ -12738,7 +12735,7 @@ dedent """
         self.assertIsInstance(z, float)
         self.assertEqual(z, 8.)
 
-    @unittest.skip('https://github.com/pytorch/pytorch/issues/9595')
+    @unittest.skip('pytorch/issues/9595')
     def test_inline_and_run_annotated_script_fn(self):
         @torch.jit.script
         def to_inline(x, y):
@@ -14399,9 +14396,6 @@ dedent """
         self.assertEqual(foo(None), 0)
 
     def test_function_overloads(self):
-        # TODO: pyflakes currently does not compose @overload annotation with other
-        # decorators. This is fixed on master but not on version 2.1.1.
-        # Next version update remove noqa and add @typing.overload annotation
 
         @torch.jit._overload  # noqa: F811
         def test_simple(x1):  # noqa: F811
