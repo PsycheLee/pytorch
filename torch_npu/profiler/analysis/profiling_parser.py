@@ -44,7 +44,7 @@ class ProfilingParser:
         if not cann_path:
             return
         if self._analysis_type == Constant.TENSORBOARD_TRACE_HANDLER and ProfilerConfig().export_type == Constant.Db:
-            patten = r'report_\d+\.db$'
+            patten = r'^msprof_\d+\.db$'
             for filename in os.listdir(cann_path):
                 if re.match(patten, filename) and os.path.isfile(os.path.join(cann_path, filename)):
                     PathManager.remove_file_safety(os.path.join(cann_path, filename))
@@ -69,6 +69,7 @@ class ProfilingParser:
             param_dict.update(self._kwargs)
         if ProfilerPathManager.get_cann_path(self._profiler_path):
             CANNFileParser(self._profiler_path).del_summary_and_timeline_data()
+            CANNFileParser(self._profiler_path).del_output_path_data() 
             parser_list = ParserConfig.COMMON_CONFIG.get(ProfilerConfig().export_type).get(self._analysis_type)
         else:
             parser_list = ParserConfig.ONLY_FWK_CONFIG.get(ProfilerConfig().export_type).get(self._analysis_type)
