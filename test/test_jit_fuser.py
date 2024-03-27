@@ -4,23 +4,21 @@ import unittest
 import os
 import sys
 from unittest import skipIf
+from textwrap import dedent
+from itertools import product, permutations
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from torch.testing import FileCheck
-import torch_npu
-import torch_npu.testing
-
 from torch.testing._internal.common_utils import run_tests, IS_SANDCASTLE, ProfilingMode, GRAPH_EXECUTOR, \
     enable_profiling_mode_for_profiling_tests, IS_WINDOWS, TemporaryDirectoryName, shell
 from torch.testing._internal.jit_utils import JitTestCase, enable_cpu_fuser, _inline_everything, warmup_backward
-from textwrap import dedent
-from itertools import product, permutations
 from torch.testing._internal.common_cuda import with_tf32_off
-
 from test_jit import backward_graph, all_backward_graphs, get_lstm_inputs, get_milstm_inputs, \
     LSTMCellC, LSTMCellF, LSTMCellS, MiLSTMCell
+import torch_npu
+import torch_npu.testing
 
 if GRAPH_EXECUTOR == ProfilingMode.PROFILING:
     torch._C._jit_set_profiling_executor(True)
@@ -104,10 +102,6 @@ class TestFuser(JitTestCase):
 
     @unittest.skipIf(not RUN_CUDA, "fuser requires NPU")
     def test_arg_configurations_smoke_npu(self):
-        # A smoke test to make sure we won't use the same kernel for contiguous
-        # and non-contiguous arguments.
-        # TODO: add optionally enabled debug counters to the fuser to verify
-        #       that we really can tell the difference between configurations
         def f(x, y):
             z1, z2 = (x + y).chunk(2, dim=1)
             return z1 * z2
@@ -439,12 +433,6 @@ class TestFuser(JitTestCase):
         graph = ge.graph_for(t, t1, t2)
         self.assertAllFused(graph)
 
-    # TODO: We leak NPU memory here because the traced graph holds onto a
-    # constant-ified tensor. Since the Python-global CompilationUnit is alive
-    # until the end of the process, the memory is effectively leaked.
-    # Removed `_npu` suffix from this test which disables leak-checking.
-    # If this is a real problem, we'll need to revisit Torchscript Function
-    # lifetimes in Python.
     @unittest.skipIf(not RUN_CUDA, "fuser requires NPU")
     def test_lerp(self):
         start = torch.randn(4, 1, dtype=torch.float, device='npu')
@@ -777,7 +765,6 @@ class TestFuser(JitTestCase):
             forward_graph = cu.cell.graph_for(*inputs)
             self.assertGraphContainsExactly(forward_graph, 'prim::FusionGroup', 1)
 
-    # TODO: Fuser doesn't work at all when inputs require grad. Fix that
     @unittest.skipIf(not RUN_CUDA, "fuser requires NPU")
     # By default, on Ampere or later NPUs, LSTM computes float tensors at TF32 precision.
     # We want float tensors to be computed at full precision in order to use the default precision
@@ -792,7 +779,7 @@ class TestFuser(JitTestCase):
             .check_next("return").check_not("FusionGroup_2").run(str(graph))
 
     @unittest.skipIf(IS_SANDCASTLE, "NYI: fuser CPU support for Sandcastle")
-    @unittest.skip("Test is flaky, see https://github.com/pytorch/pytorch/issues/8746")
+    @unittest.skip("Test is flaky, see pytorch/issues/8746")
     @enable_cpu_fuser
     def test_lstm_traced_cpu(self):
         inputs = get_lstm_inputs('cpu')

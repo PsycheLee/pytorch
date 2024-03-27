@@ -24,11 +24,14 @@ PLATFORM_SUPPORTS_FUSED_SDPA = True
 def FlopCounterMode(*args, **kwargs):
     return torch.utils.flop_counter.FlopCounterMode(*args, **kwargs, display=False)
 
+
 def get_total_flops(mode):
     return str(sum([v for _, v in mode.flop_counts["Global"].items()]))
 
+
 def T(*shape, requires_grad=False):
     return torch.randn(*shape, requires_grad=requires_grad)
+
 
 @unittest.skipIf(TEST_WITH_TORCHDYNAMO, "torchdynamo doesn't work with __torch_dispatch__ right now")
 class TestFlopCounter(TestCase):
@@ -120,8 +123,8 @@ class TestFlopCounter(TestCase):
     def test_autograd_op(self):
         class _CustomOp(torch.autograd.Function):
             @staticmethod
-            def forward(ctx, input: torch.Tensor) -> torch.Tensor:
-                return torch.mm(input, input)
+            def forward(ctx, input_: torch.Tensor) -> torch.Tensor:
+                return torch.mm(input_, input_)
 
             @staticmethod
             def backward(ctx, grad_output: torch.Tensor) -> torch.Tensor:
