@@ -1,17 +1,15 @@
 # Owner(s): ["oncall: jit"]
+import unittest
+from typing import Optional, Tuple
 
 import torch
-from torch_npu.npu.amp import autocast
-from typing import Optional, Tuple
-import torch_npu
-import torch_npu.testing
-
-import unittest
 from test_jit import JitTestCase
 from torch.testing._internal.common_utils import run_tests, skipIfTorchDynamo
 from torch.testing import FileCheck
+from torch_npu.npu.amp import autocast
+import torch_npu
+import torch_npu.testing
 from jit.test_models import MnistNet
-
 TEST_CUDA = torch.npu.is_available()
 TEST_BFLOAT16 = TEST_CUDA and torch.npu.is_bf16_supported()
 
@@ -303,8 +301,6 @@ class TestAutocast(JitTestCase):
         self.assertEqual(f.dtype, torch.float16)
         self.assertEqual(g.dtype, torch.float16)
 
-    # TODO: fix and enable this test?
-    #   (we could technically fix this, but is it really worth it?)
     @unittest.skipIf(True, "unsuported autocast syntax")
     def test_reused_autocast_expr(self):
         @torch.jit.script
@@ -452,15 +448,15 @@ class TestAutocast(JitTestCase):
                 self.weight = torch.nn.Parameter(torch.rand((N, M), dtype=torch.float32))
                 self.linear = torch.nn.Linear(N, M).float()
 
-            def forward(self, input):
+            def forward(self, input_):
                 with autocast(enabled=True):
-                    output = self.weight.mv(input)
+                    output = self.weight.mv(input_)
                     output = self.linear(output)
                     return output
 
         scripted_module = torch.jit.script(TestModule(2, 3)).npu()
-        input = torch.rand(3, dtype=torch.float32, device='npu')
-        result = scripted_module(input)
+        inputs = torch.rand(3, dtype=torch.float32, device='npu')
+        result = scripted_module(inputs)
         self.assertEqual(result.dtype, torch.float16)
 
     @unittest.skipIf(True, "autocast decorators not supported")
@@ -500,11 +496,11 @@ class TestAutocast(JitTestCase):
 
     def _test_autocast(self, func, cast_op, *args):
         jit_func = torch.jit.script(func)
-        o = func(*args)
+        out = func(*args)
         jit_o = jit_func(*args)
         if cast_op is not None:
             FileCheck().check(cast_op).run(jit_func.graph_for(*args))
-        for o0, o1 in zip(o, jit_o):
+        for o0, o1 in zip(out, jit_o):
             self.assertEqual(o0.dtype, o1.dtype)
 
     @unittest.skipIf(not TEST_CUDA, "No npu")
@@ -599,8 +595,8 @@ class TestAutocast(JitTestCase):
     @unittest.skipIf(not TEST_CUDA, "No npu")
     def test_autocast_autodiff(self):
         def t(t0, t1):
-            o = torch.mm(t0, t1)
-            return o.relu()
+            out = torch.mm(t0, t1)
+            return out.relu()
 
         jit_t = torch.jit.script(t)
         t0 = torch.randn(5, 5, device="npu", dtype=torch.float32).requires_grad_()
@@ -618,14 +614,14 @@ class TestAutocast(JitTestCase):
         ref_t1 = t1.detach().requires_grad_()
 
         with torch.autocast("npu", torch.float16):
-            o = t(ref_t0, ref_t1)
+            out = t(ref_t0, ref_t1)
             jit_o = jit_t(t0, t1)
         jit_o.sum().backward()
-        o.sum().backward()
-        self.assertEqual(o, jit_o)
+        out.sum().backward()
+        self.assertEqual(out, jit_o)
         self.assertEqual(t0.grad, ref_t0.grad)
         self.assertEqual(t1.grad, ref_t1.grad)
-        self.assertEqual(o.dtype, jit_o.dtype)
+        self.assertEqual(out.dtype, jit_o.dtype)
         self.assertEqual(t0.grad.dtype, ref_t0.grad.dtype)
         self.assertEqual(t1.grad.dtype, ref_t1.grad.dtype)
 
@@ -752,6 +748,7 @@ class TestAutocast(JitTestCase):
         g = torch.jit.last_executed_optimized_graph()
         FileCheck().check_not("_autocast_to_reduced").run(g)
 
+
 class convbn(torch.nn.Module):
     def __init__(self, bias_enabled=True):
         super().__init__()
@@ -760,6 +757,7 @@ class convbn(torch.nn.Module):
 
     def forward(self, x):
         return self.bn(self.conv(x))
+
 
 @skipIfTorchDynamo("Not a TorchDynamo suitable test")
 class TestJitTraceAutocast(JitTestCase):

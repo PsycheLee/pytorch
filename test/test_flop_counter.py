@@ -24,11 +24,14 @@ PLATFORM_SUPPORTS_FLASH_ATTENTION = True
 def FlopCounterMode(*args, **kwargs):
     return torch.utils.flop_counter.FlopCounterMode(*args, **kwargs, display=False)
 
+
 def get_total_flops(mode):
     return str(sum([v for _, v in mode.flop_counts["Global"].items()]))
 
+
 def T(*shape, requires_grad=False):
     return torch.randn(*shape, requires_grad=requires_grad)
+
 
 @unittest.skipIf(TEST_WITH_TORCHDYNAMO, "torchdynamo doesn't work with __torch_dispatch__ right now")
 class TestFlopCounter(TestCase):
@@ -120,8 +123,8 @@ class TestFlopCounter(TestCase):
     def test_autograd_op(self):
         class _CustomOp(torch.autograd.Function):
             @staticmethod
-            def forward(ctx, input: torch.Tensor) -> torch.Tensor:
-                return torch.mm(input, input)
+            def forward(ctx, input_: torch.Tensor) -> torch.Tensor:
+                return torch.mm(input_, input_)
 
             @staticmethod
             def backward(ctx, grad_output: torch.Tensor) -> torch.Tensor:
@@ -223,7 +226,6 @@ class TestFlopCounter(TestCase):
         self.assertEqual(flops_fw_math * 7 // 2, flops_fw_bw_flash)
         self.assertEqual(flops_fw_bw_flash, flops_fw_bw_efficient)
 
-
         run_nonuniform_flops = functools.partial(get_flops, batch_size, n_heads, seq_len_q, seq_len_k, head_dim, head_dim_v, dtype)
         # Flash does not support non-uniform attention, i.e. seq_len_q != seq_len_k or dim_q != dim_v"
         non_uniform_backends = ["math", "mem_efficient"]
@@ -281,9 +283,6 @@ class TestFlopCounter(TestCase):
         with mode:
             mod(torch.randn(10, 10, requires_grad=True))[0].sum().backward()
         self.assertExpectedInline((mode.flop_counts['Mod2'][torch.ops.aten.mm]), """6000""")
-
-
-
 
 
 if __name__ == '__main__':
