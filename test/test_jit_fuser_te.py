@@ -5,13 +5,16 @@ import os
 import unittest
 import contextlib
 import math
-import torch
-import torch_npu
-import torch_npu.testing
-import torch.nn.functional as F
-from torch.testing import FileCheck
 from typing import List
 import warnings
+from textwrap import dedent
+from itertools import product, permutations, combinations
+import torch
+import torch.nn.functional as F
+from torch.testing import FileCheck
+
+import torch_npu
+import torch_npu.testing
 
 # these needs to be set before `common_utils`
 # infers `GRAPH_EXECUTOR`.
@@ -34,9 +37,6 @@ from torch.testing._internal.common_device_type import ops, onlyCPU, instantiate
 from torch.testing._internal.common_jit import JitCommonTestCase
 from torch.testing._internal.jit_metaprogramming_utils import create_traced_fn
 
-from textwrap import dedent
-from itertools import product, permutations, combinations
-
 from test_jit import backward_graph, get_lstm_inputs, get_milstm_inputs, \
     LSTMCellC, LSTMCellF, LSTMCellS, MiLSTMCell
 
@@ -56,11 +56,13 @@ def strip_profiling_nodes(nodes):
     profiling_opcodes = {'prim::BailoutTemplate', 'prim::BailOut'}
     return [n for n in nodes if n.kind() not in profiling_opcodes]
 
+
 def warmup_forward(f, *args, profiling_count=2):
     for i in range(profiling_count):
         results = f(*args)
 
     return results
+
 
 @contextlib.contextmanager
 def texpr_reductions_enabled():
@@ -70,6 +72,7 @@ def texpr_reductions_enabled():
     finally:
         torch._C._jit_set_texpr_reductions_enabled(old)
 
+
 @contextlib.contextmanager
 def texpr_enable_strategy(strategy):
     old = torch._C._jit_set_fusion_strategy(strategy)
@@ -77,6 +80,7 @@ def texpr_enable_strategy(strategy):
         yield
     finally:
         torch._C._jit_set_fusion_strategy(old)
+
 
 @contextlib.contextmanager
 def inline_fusion_groups():
@@ -122,7 +126,6 @@ class TestTEFuser(JitTestCase):
 
     def assertAllFused(self, graph, except_for=None):
         except_for = except_for if except_for is not None else set()
-        # TODO - upstream
         guards = "prim::TypeCheck", "prim::RequiresGradCheck", "prim::TensorExprDynamicGuard"
         guard_found = False
 
@@ -268,10 +271,6 @@ class TestTEFuser(JitTestCase):
         if self.dynamic_shapes:
             self.skipTest("TODO: chunk dynamic shapes")
 
-        # A smoke test to make sure we won't use the same kernel for contiguous
-        # and non-contiguous arguments.
-        # TODO: add optionally enabled debug counters to the fuser to verify
-        #       that we really can tell the difference between configurations
         for device in self.devices:
             def f(x, y):
                 z1, z2 = (x + y).chunk(2, dim=1)
@@ -414,9 +413,6 @@ class TestTEFuser(JitTestCase):
 
             ge = self.checkTrace(f, (x, y))
             graph = ge.graph_for(x, y)
-            # XXX: The old fuser does broadcast_tensors but the new fuser doesn't.
-            # FileCheck().check("broadcast_tensors").check('with ' + FUSION_GROUP + '_') \
-            #     .check_count('ConstantChunk', 2, exactly=True).run(str(graph))
             FileCheck().check("with " + FUSION_GROUP + "_").check_count(
                 "ConstantChunk", 1, exactly=True
             ).run(str(graph))
@@ -702,12 +698,6 @@ class TestTEFuser(JitTestCase):
             self.assertEqual(len(fusion_groups), 1)
             FileCheck().check("aten::add(").check("aten::addcmul(").run(str(fusion_groups[0]))
 
-    # TODO: We leak NPU memory here because the traced graph holds onto a
-    # constant-ified tensor. Since the Python-global CompilationUnit is alive
-    # until the end of the process, the memory is effectively leaked.
-    # Removed `_npu` suffix from this test which disables leak-checking.
-    # If this is a real problem, we'll need to revisit Torchscript Function
-    # lifetimes in Python.
     def test_lerp(self):
         for device in self.devices:
             start = torch.randn(4, 1, dtype=torch.float, device=device)
@@ -726,10 +716,6 @@ class TestTEFuser(JitTestCase):
             graph = ge_weight_scalar.graph_for(start, end)
             self.assertAllFused(graph)
 
-            # TODO: uncomment when TE enables support for scalar tensors
-            # ge_weight_tensor = self.checkTrace(foo_weight_tensor, (start, end))
-            # graph = ge_weight_tensor.graph_for(start, end)
-            # self.assertAllFused(graph)
 
     def test_concat(self):
         # disabling concat causes error with single concat node
@@ -744,8 +730,6 @@ class TestTEFuser(JitTestCase):
                 ge = self.checkTrace(foo, (hx, cx))
                 graph = ge.graph_for(hx, cx)
                 self.assertAllFused(graph)
-                # XXX: TE fuser can handle concats in a fusion group.
-                # FileCheck().check("FusedConcat").check_next("return").run(str(graph))
 
     def test_remove_output_used_only_in_size(self):
         for device in self.devices:
@@ -784,8 +768,6 @@ class TestTEFuser(JitTestCase):
             ge = self.checkTrace(fn, (x, y, z))
             graph = ge.graph_for(x, y, z)
             self.assertAllFused(graph, except_for={'aten::add'})
-            # XXX: TE fuser can handle concats inside a fusion group.
-            # FileCheck().check("FusedConcat").check_next("return").run(str(graph))
 
     @staticmethod
     def fn_test_exp(x, y):
@@ -851,8 +833,6 @@ class TestTEFuser(JitTestCase):
         ge(*inputs_cuda0)
         ge(*inputs_cuda1)
 
-    # TODO: we're currently not checking 'device' in the type info when pulling
-    # nodes into a fusion group. We should fix that and re-enable this test.
     @unittest.skipIf(not RUN_CUDA, "fuser requires NPU")
     @unittest.skipIf(not RUN_CUDA_MULTI_GPU, "needs non-zero device")
     def test_kernel_cache_multi_gpu(self):
@@ -879,9 +859,6 @@ class TestTEFuser(JitTestCase):
         self.assertGraphContainsExactly(
             ge.graph_for(*inputs), FUSION_GROUP, 3, True)
         new_cache_size = torch._C._jit_debug_fuser_num_cached_kernel_specs()
-        # XXX: This assumes that the same kernel isn't already used by another test
-        # FIXME: Use the TE fuser's way of querying the cache.
-        # self.assertEqual(new_cache_size - prev_cache_size, 1)
 
     @unittest.skipIf(not RUN_CUDA_MULTI_GPU, "needs non-zero device")
     def test_nonzero_device_npu(self):
@@ -909,12 +886,9 @@ class TestTEFuser(JitTestCase):
                 ge = self.checkTrace(LSTMCellC, inputs)
                 graph = ge.graph_for(*inputs)
                 except_nodes = {"prim::TupleConstruct", "aten::linear"}
-                # TODO... Chunk
                 if self.dynamic_shapes:
                     except_nodes = except_nodes.union({"aten::add", "prim::ConstantChunk"})
                 self.assertAllFused(ge.graph_for(*inputs), except_for=except_nodes)
-                # XXX: TE fuser can handle concats inside a fusion group.
-                # FileCheck().check("FusedConcat").check_next("return").run(str(graph))
 
     def test_lstm_gates_permutations(self):
         for device in self.devices:
@@ -938,14 +912,12 @@ class TestTEFuser(JitTestCase):
                 forward_graph = cu.cell.graph_for(*inputs)
                 self.assertGraphContainsExactly(forward_graph, FUSION_GROUP, fusion_group_len)
 
-    # TODO: Fuser doesn't work at all when inputs require grad. Fix that
     def test_lstm_traced(self):
         for device in self.devices:
             inputs = get_lstm_inputs(device)
             ge = self.checkTrace(LSTMCellF, inputs)
             graph = ge.graph_for(*inputs)
             fusion_groups = self.findFusionGroups(graph)
-            # TODO: chunk
             fusion_group_len = 2 if self.dynamic_shapes else 1
             self.assertEqual(len(fusion_groups), fusion_group_len)
             f = FileCheck()
@@ -961,7 +933,6 @@ class TestTEFuser(JitTestCase):
             inputs = get_milstm_inputs(device, training=True)
             module = self.checkScript(MiLSTMCell, inputs)
             forward_graph = module.graph_for(*inputs)
-            # TODO: chunk
             fusion_group_len = 2 if self.dynamic_shapes else 1
             self.assertGraphContainsExactly(
                 forward_graph, FUSION_GROUP, fusion_group_len, consider_subgraphs=True)
@@ -1114,12 +1085,6 @@ class TestTEFuser(JitTestCase):
             ge = self.checkTrace(fn_test_small_constant, (x, y))
             self.assertAllFused(ge.graph_for(x, y))
 
-    # Currently we don't pull constants into fusion groups, because in some
-    # cases it could remove the constant from the original graph and now our
-    # fusion group needs to return that constant for its other users.
-    # Instead of never pulling constants into the fusion group, we should just
-    # be more careful at how we rewrite its users.
-    # TODO: fix that and reenable the test.
     def test_tensor_scalar_ops(self):
         for device in self.devices:
             def should_fuse(x):
@@ -1252,7 +1217,6 @@ class TestTEFuser(JitTestCase):
 
         bad_dtypes = []
         for dtype, output_dtype, device, size in product(dtypes, dtypes, self.devices, sizes):
-            # TODO: Add back when https://github.com/pytorch/pytorch/issues/55905 is closed
             if dtype in [torch.float16, torch.bfloat16] and device == "cpu":
                 continue
             if dtype == output_dtype:
@@ -1274,8 +1238,6 @@ class TestTEFuser(JitTestCase):
             torch.int16,
             torch.int32,
             torch.int64,
-            # TODO: Add back when https://github.com/pytorch/pytorch/issues/55905 is closed
-            # torch.float16,
             torch.float32,
             torch.float64,
             torch.bool,
@@ -1316,7 +1278,6 @@ class TestTEFuser(JitTestCase):
         ]
 
         for inp, device, dtype in product(inputs, self.devices, dtypes):
-            # TODO: Add back when https://github.com/pytorch/pytorch/issues/55905 is closed
             if dtype in [torch.float16, torch.bfloat16] and device == "cpu":
                 continue
             inp = inp.to(device=device, dtype=dtype)
@@ -1339,7 +1300,6 @@ class TestTEFuser(JitTestCase):
         ]
         sizes = [(1,), (2,), (4, 4)]
         for dtype, op, device, size in product(self.dtypes, unary_ops, self.devices, sizes):
-            # TODO: Add back when https://github.com/pytorch/pytorch/issues/55905 is closed
             if dtype in [torch.float16, torch.bfloat16] and device == "cpu":
                 continue
             try:
@@ -1400,28 +1360,15 @@ class TestTEFuser(JitTestCase):
                 torch.sqrt,
                 torch.rsqrt,
                 torch.abs,
-                # TODO broken on int8 since
-                # https://github.com/pytorch/pytorch/pull/85144
-                # RuntimeError: Invalid integral op_type: 23
-                # torch.ceil,
-                # torch.floor,
-                # torch.round,
-                # torch.trunc,
                 torch.frac,
-                # TODO: broken on ROCm?
-                # F.hardshrink,
                 F.leaky_relu,
                 lambda x: torch.threshold(x, 0, -10),
-                # TODO: broken since type promotion was added
-                # lambda x: torch.clamp(x, -10, 10),
             ]
             gpu_only = {torch.erf, torch.erfc}
             sizes = [(1,), (2,), (4, 4)]
             for dtype, op, device, size in product(self.dtypes, unary_ops, self.devices, sizes):
-                # TODO: Add back when https://github.com/pytorch/pytorch/issues/55905 is closed
                 if dtype in [torch.float16, torch.bfloat16] and device == "cpu":
                     continue
-                # todo - re-enable. fails with .500
                 if dtype == torch.bfloat16 and op == torch.round:
                     continue
                 if op in gpu_only and device == "cpu":
@@ -1572,10 +1519,6 @@ class TestTEFuser(JitTestCase):
                  [[10, 3, 4], [4, 5]],
                  ]
 
-        # Only 2D x 2D matrix multiply is supported. For non-supported sizes we
-        # still want to run results verification to test that we didn't
-        # accidentally fuse it, but we skip the 'is-fused' check.
-        # TODO: add support for other shape combinations and make this set empty:
         skip_is_fused_check_sizes = ["[[128], [128]]",
                                      "[[128], [128, 128]]",
                                      "[[3], [3]]",
@@ -1967,8 +1910,6 @@ class TestTEFuser(JitTestCase):
         b = torch.rand(1, dtype=torch.float)
         s = b.item()
         script = self.checkScript(eager_tt, (a, b))
-        # TODO: re-enable fusion, which doesn't work right now. just test correctness for now
-        # self.assertAllFused(script.graph_for(a, b))
         script = self.checkScript(eager_ts, (a, s))
         # self.assertAllFused(script.graph_for(a, s))
         script = self.checkScript(eager_st, (s, b))
@@ -1979,28 +1920,28 @@ class TestTEFuser(JitTestCase):
         if self.dynamic_shapes:
             self.skipTest("don't run conv with dynamic shapes")
 
-        def eager(input, weight, bias):
-            return torch.conv2d(input, weight, bias, stride=1, padding=1, groups=72)
+        def eager(input_, weight, bias):
+            return torch.conv2d(input_, weight, bias, stride=1, padding=1, groups=72)
 
-        input = torch.rand((1, 72, 56, 56), dtype=torch.float)
+        input_ = torch.rand((1, 72, 56, 56), dtype=torch.float)
         weight = torch.rand((72, 1, 3, 3), dtype=torch.float)
         bias = torch.rand((72), dtype=torch.float)
 
-        script = self.checkScript(eager, (input, weight, bias))
-        self.assertAllFused(script.graph_for(input, weight, bias))
+        script = self.checkScript(eager, (input_, weight, bias))
+        self.assertAllFused(script.graph_for(input_, weight, bias))
 
     def test_conv2d(self):
         if self.dynamic_shapes:
             self.skipTest("don't run conv with dynamic shapes")
 
-        def eager(input, weight, bias):
-            return torch.conv2d(input, weight, bias, stride=1, padding=1, groups=1)
+        def eager(input_, weight, bias):
+            return torch.conv2d(input_, weight, bias, stride=1, padding=1, groups=1)
 
-        input = torch.rand((1, 64, 56, 56), dtype=torch.float)
+        input_ = torch.rand((1, 64, 56, 56), dtype=torch.float)
         weight = torch.rand((64, 64, 3, 3), dtype=torch.float)
         bias = torch.rand((64), dtype=torch.float)
 
-        script = self.checkScript(eager, (input, weight, bias))
+        script = self.checkScript(eager, (input_, weight, bias))
         FileCheck().check_not("TensorExpr").run(torch.jit.last_executed_optimized_graph())
 
     def test_type_as_cat(self):
@@ -2051,9 +1992,9 @@ class TestTEFuser(JitTestCase):
             for subset in combinations(indices, i):
                 sets.append(subset)  # noqa: PERF402
 
-        for set in sets:
+        for set_ in sets:
             size = [2, 3, 4, 5]
-            for index in set:
+            for index in set_:
                 size[index] = 1
             inp = torch.rand(size).to(memory_format=torch.channels_last).npu()
             with texpr_enable_strategy([("DYNAMIC", 20)]):
@@ -2130,7 +2071,6 @@ class TestTEFuser(JitTestCase):
             return torch.log(torch.cat([x, y, z]))
 
         self.checkScript(foo, (torch.rand([5, 5]), torch.rand([2, 5]), torch.rand([1, 5])))
-        # TODO: not sure why not updated graph isn't reflected in last_optimized_graph
         self.assertLastGraphAllFused()
 
     def test_dynamic_cat(self):
@@ -2167,8 +2107,6 @@ class TestTEFuser(JitTestCase):
             self.assertEqual(len(fusion_groups), 0)
 
     def test_adaptive_avg_pool2d(self):
-        # TODO: once the adaptive_avg_pool2d is available in OpInfo DB, this
-        # test should be moved there
         with inline_fusion_groups():
             def foo1(x):
                 return torch.nn.functional.adaptive_avg_pool2d(x, (2, 2))
@@ -2212,8 +2150,6 @@ class TestTEFuser(JitTestCase):
         def test(fn, args):
             trace = torch.jit.trace(fn, args)
             self.assertAllFused(trace.graph_for(*args))
-            # TODO: Are `NaN`'s actually ok here or did this pass silently before, because `equal_nan=True` was the
-            #  default?
             torch.testing.assert_close(fn(*args), trace(*args), equal_nan=True)
 
         def bn(i, x):
@@ -2295,7 +2231,7 @@ class TestTEFuser(JitTestCase):
             funcs = [foo, fi, fum]
             with inline_fusion_groups():
                 for device in self.devices:
-                    I = partial(torch.randint, 0, 100, device=device)
+                    int_partial = partial(torch.randint, 0, 100, device=device)
                     R = partial(torch.randn, device=device)
 
                     for i, func in enumerate(funcs):
@@ -2496,8 +2432,10 @@ class TestTEFuser(JitTestCase):
 class TestTEFuserStatic(TestTEFuser):
     dynamic_shapes = False
 
+
 class TestTEFuserDynamic(TestTEFuser):
     dynamic_shapes = True
+
 
 del TestTEFuser
 
@@ -2623,11 +2561,13 @@ skip_ops = [
     'conj'
 ]
 
+
 def get_name(op):
-    l = [op.name]
+    lp = [op.name]
     if op.variant_test_name != '':
-        l.append(op.variant_test_name)
-    return '.'.join(l)
+        lp.append(op.variant_test_name)
+    return '.'.join(lp)
+
 
 # Purpose of this class is to allow super() calls.
 # super() [with no arguments] fails, presumably because of how instantiate_device_type_tests works.
@@ -2635,6 +2575,7 @@ def get_name(op):
 # super(JitCommonTestCase, self).fn() would skip JitCommonTestCase.fn() implementation
 class TestNNCOpInfoParent(JitCommonTestCase):
     pass
+
 
 class TestNNCOpInfo(TestNNCOpInfoParent):
     def setUp(self):
@@ -2745,13 +2686,16 @@ def f({', '.join(param_names)}):
             # if the CU is not cleared.
             torch.jit._state._python_cu.drop_all_functions()
 
+
 # CPU fuser not currently used in fbcode
 only_for = ("cuda") if IS_FBCODE else ("cpu", "cuda")
 instantiate_device_type_tests(TestNNCOpInfo, globals(), only_for=only_for)
 
+
 # Purpose of this class is to allow super() calls. (See TestNNCOpInfoParent)
 class TestLoopnestRandomizationParent(JitTestCase):
     pass
+
 
 class TestLoopnestRandomization(TestLoopnestRandomizationParent):
     def setUp(self):
@@ -2761,8 +2705,6 @@ class TestLoopnestRandomization(TestLoopnestRandomizationParent):
         self.old_gpu_fuser_state = torch._C._jit_can_fuse_on_gpu()
 
         torch._C._jit_override_can_fuse_on_cpu(True)
-        # TODO: force LLVM. need to add it to asan, mac, windows builds + sandcastle
-        # torch._C._jit_set_te_must_use_llvm_cpu(True)
         torch._C._jit_override_can_fuse_on_gpu(True)
 
         self.old_profiling_executor = torch._C._jit_set_profiling_executor(True)

@@ -124,8 +124,8 @@ class TestFlopCounter(TestCase):
     def test_autograd_op(self):
         class _CustomOp(torch.autograd.Function):
             @staticmethod
-            def forward(ctx, input: torch.Tensor) -> torch.Tensor:
-                return torch.mm(input, input)
+            def forward(ctx, input_: torch.Tensor) -> torch.Tensor:
+                return torch.mm(input_, input_)
 
             @staticmethod
             def backward(ctx, grad_output: torch.Tensor) -> torch.Tensor:
