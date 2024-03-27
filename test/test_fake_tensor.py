@@ -1689,13 +1689,13 @@ class TestQuantMatmul(TestCase):
             scale = torch.randn(1, dtype=torch.float32).npu()
             offset = torch.randn(1, dtype=torch.float32).npu()
             bias = torch.randint(-1, -1, (1, 1, 100), dtype=torch.int32).npu()
-            res = torch_npu.npu_quant_matmul(x1, x2, scale, offset, bias)
+            res = torch_npu.npu_quant_matmul(x1, x2, scale, offset=offset, bias=bias)
             self.assertTrue(expect_ret.shape == res.shape)
             self.assertTrue(expect_ret.dtype == res.dtype)
 
             expect_ret_bf16 = torch.randint(-1, 1, (1, 1, 100), dtype=torch.bfloat16).npu()
             scale_bf16 = torch.randn(1, dtype=torch.bfloat16).npu()
-            res_bf16 = torch_npu.npu_quant_matmul(x1, x2, scale_bf16, None, bias, "bfloat16")
+            res_bf16 = torch_npu.npu_quant_matmul(x1, x2, scale_bf16, offset=None, bias=bias, output_dtype=torch.bfloat16)
             self.assertTrue(expect_ret_bf16.shape == res_bf16.shape)
             self.assertTrue(expect_ret_bf16.dtype == res_bf16.dtype)
 
@@ -1732,6 +1732,18 @@ class TestAntiQuant(TestCase):
             self.assertTrue(x.shape == res.shape)
             x = x.to(dstType)
             self.assertTrue(x.numel() * x.element_size() == res.numel() * res.element_size())
+
+
+class TestNpuLinear(TestCase):
+    def test_npu_linear_meta(self):
+        with FakeTensorMode():
+            npu_input1 = torch.randn(16, 128).npu()
+            npu_input2 = torch.randn(32, 128).npu()
+            npu_bias = torch.randn(32,).npu()
+            result = torch_npu.npu_linear(npu_input1, npu_input2, npu_bias)
+
+            self.assertEqual(result.dtype, npu_input1.dtype)
+            self.assertEqual(result.shape, torch.nn.functional.linear(npu_input1, npu_input2, npu_bias).shape)
 
 instantiate_parametrized_tests(FakeTensorTest)
 instantiate_device_type_tests(FakeTensorOpInfoTest, globals(), only_for="cpu")
