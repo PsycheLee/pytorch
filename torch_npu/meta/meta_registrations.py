@@ -84,6 +84,9 @@ def npu_fusion_attention_backward(query, key, value, dy, head_num, input_layout,
     dpse = torch.empty([0], dtype=query.dtype, device='meta')
     return (torch.empty_like(dq), torch.empty_like(dk), torch.empty_like(dv), torch.empty_like(dpse))
 
+@impl(m, "moe_compute_expert_tokens")
+def moe_compute_expert_tokens_meta(sorted_experts, num_experts):
+    return torch.empty_like(sorted_experts)
 
 @impl(m, "npu_rotary_mul")
 def npu_rotary_mul_meta(embedding, cosine, sine):
