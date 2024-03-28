@@ -18,12 +18,6 @@ int64_t NPUNativeFunctions::npu_change_data_ptr(const at::Tensor& dst, const at:
       "Expect src and dst tensors having the same dtype, got: ",
       "src with dtype ", src_scalar_type,
       ", dst with dtype ", dst_scalar_type, PTA_ERROR(ErrCode::TYPE));
-  TORCH_CHECK(
-      (src_scalar_type == at::ScalarType::Half) ||
-      (src_scalar_type == at::ScalarType::Float) ||
-      (src_scalar_type == at::ScalarType::BFloat16),
-      "Only supports src and dst tensors with dtype float32, float16 or bfloat16, got: ", src_scalar_type,
-      PTA_ERROR(ErrCode::NOT_SUPPORT));
 
   auto dst_sizes = torch_npu::NPUBridge::GetNpuStorageImpl(dst)->npu_desc_.storage_sizes_;
   auto src_sizes = torch_npu::NPUBridge::GetNpuStorageImpl(src)->npu_desc_.storage_sizes_;
