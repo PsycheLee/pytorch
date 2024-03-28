@@ -28,6 +28,16 @@ SLOW_TEST_BLOCKLIST = [
     'test_ops_jit'
 ]
 
+# exclude some not run directly test files
+NOT_RUN_DIRECTLY = {
+    "jit": "test_jit.py",
+}
+
+# include some files
+INCLUDE_FILES = [
+    'jit/test_complexity.py',
+]
+
 
 class AccurateTest(metaclass=ABCMeta):
     @abstractmethod
@@ -125,7 +135,7 @@ class DirectoryMappingStrategy(AccurateTest):
         'onnx': 'test/onnx',
         'utils': 'test/test_utils.py',
         'testing': 'test/test_testing.py',
-        'jit': 'test/jit',
+        'jit': 'test/test_jit.py',
         'rpc': 'test/distributed/rpc',
         'dynamo': 'test/dynamo',
         'checkpoint': 'test/distributed/checkpoint',
@@ -216,14 +226,36 @@ class TestMgr:
             for test_name in block_list:
                 test_files_copy = self.test_files[key][:]
                 for test_file in test_files_copy:
-                    if test_name + '.py' in test_file:
+                    if test_name + ".py" in test_file:
                         print(f'Excluding slow test: {test_name}')
                         self.test_files[key].remove(test_file)
 
         for test_files_key in self.test_files.keys():
             remove_test_files(test_files_key)
 
+    def exclude_not_run_directly_test_files(self, not_run_files):
+        def remove_test_files(key):
+            for test_name in not_run_files.keys():
+                test_files_copy = self.test_files[key][:]
+                for test_file in test_files_copy:
+                    # remove not run directly files
+                    is_folder_in = not test_name.endswith(".py") and "/" + test_name + "/" in test_file
+                    is_file_in = test_name.endswith(".py") and test_name in test_file
+                    if is_folder_in or is_file_in:
+                        if test_name in ["jit"] and re.search("|".join(INCLUDE_FILES), test_file):
+                            continue
+                        self.test_files[key].remove(test_file)
+                        # add instead file
+                        instead_files.add(str(TEST_DIR / not_run_files[test_name]))
+        for test_files_key in self.test_files.keys():
+            instead_files = set()
+            remove_test_files(test_files_key)
+            for instead_file in instead_files:
+                if instead_file not in self.test_files[test_files_key]:
+                    self.test_files[test_files_key].append(instead_file)
+
     def get_test_files(self):
+        self.exclude_not_run_directly_test_files(NOT_RUN_DIRECTLY)
         return self.test_files
 
     def print_modify_files(self):
