@@ -66,6 +66,7 @@ constexpr size_t kMinBlockSize = 512; // all sizes are rounded to at least 512 b
 constexpr size_t kSmallSize = 1048576; // largest "small" allocation is 1 MiB
 constexpr size_t kSmallBuffer = 2097152; // "small" allocations are packed in 2 MiB blocks
 constexpr size_t kLargeBuffer = 20971520; // "large" allocations may be packed in 20 MiB blocks
+constexpr size_t kExtraLargeBuffer = 1073741824; // "extra large" allocations may be packed in 1 GB blocks
 constexpr size_t kMinLargeAlloc = 10485760; // allocations between 1 and 10 MiB may use kLargeBuffer
 constexpr size_t kRoundLarge = 2097152; // round up large allocs to 2 MiB
 
@@ -303,8 +304,12 @@ struct ExpandableSegment {
     // This allows for some cases where we have to unmap pages earlier in the
     // segment to put them at the end.
     max_handles_ = numSegments(device_total + device_total / 8);
+    uint64_t flags = 1;
+    if (segment_size_ == kExtraLargeBuffer) {
+        flags = 2;
+    }
     NPU_CHECK_ERROR(c10_npu::acl::AclrtReserveMemAddress(
-        &ptr_, segment_size_ * max_handles_, 0, NULL, 1));
+        &ptr_, segment_size_ * max_handles_, 0, NULL, flags));
   }
   // begin must be aligned to segment_size_.
   // returns the actual range mapped, which may be
@@ -327,9 +332,13 @@ struct ExpandableSegment {
         prop.handleType = ACL_MEM_HANDLE_TYPE_NONE;
         prop.allocationType = ACL_MEM_ALLOCATION_TYPE_PINNED;
         prop.memAttr = ACL_HBM_MEM_HUGE;
+        if (segment_size_ == kExtraLargeBuffer) {
+            prop.memAttr = ACL_HBM_MEM_EXTRA_HUGE;
+        }
         prop.location.type = ACL_MEM_LOCATION_TYPE_DEVICE;
         prop.location.id = device_;
         prop.reserve = 0;
+        ASCEND_LOGE("AclrtMallocPhysical size:%zu, memAttr:%zu", segment_size_, prop.memAttr);
         auto status =
             c10_npu::acl::AclrtMallocPhysical(&handle, segment_size_, &prop, 0);
       if (status == ACL_ERROR_RT_MEMORY_ALLOCATION) {
@@ -1355,7 +1364,10 @@ class DeviceCachingAllocator {
         return c;
       }
     }
-    auto segment_size = pool->is_small ? kSmallBuffer : kLargeBuffer;
+    auto segment_size = kSmallBuffer;
+    if (!pool->is_small) {
+        segment_size = c10_npu::option::OptionsManager::IsExtraLargePageEnable() ? kExtraLargeBuffer : kLargeBuffer;
+    }
     expandable_segments_.emplace_back(new ExpandableSegment(
         device, stream, segment_size));
 
