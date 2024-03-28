@@ -37,8 +37,9 @@ private:
   std::string path_;
   std::atomic<bool> start_;
   std::atomic<bool> init_;
-  RingBuffer<std::unique_ptr<BaseReportData>> data_chunk_buf_;
+  std::atomic<uint64_t> total_data_len_;
   std::map<std::string, FILE*> fd_map_;
+  RingBuffer<std::unique_ptr<BaseReportData>> data_chunk_buf_;
 };
 } // profiler
 } // toolkit

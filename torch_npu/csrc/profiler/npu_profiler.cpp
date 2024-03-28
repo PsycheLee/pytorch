@@ -136,15 +136,15 @@ void initNpuProfiler(const std::string &path, const std::set<NpuActivityType> &a
   }
   std::string absPath = Utils::RelativeToAbsPath(path);
   if (Utils::IsSoftLink(absPath)) {
-    NPU_LOGE("Path %s is soft link.", absPath.c_str());
+    ASCEND_LOGE("Path %s is soft link.", absPath.c_str());
     return;
   }
   if (!Utils::IsFileExist(absPath) && !Utils::CreateDir(absPath)) {
-    NPU_LOGE("Path %s not exist and create failed.", absPath.c_str());
+    ASCEND_LOGE("Path %s not exist and create failed.", absPath.c_str());
     return;
   }
   if (!Utils::IsDir(absPath) || !Utils::IsFileWritable(absPath)) {
-    NPU_LOGE("%s is not a directory or is not writable.", absPath.c_str());
+    ASCEND_LOGE("%s is not a directory or is not writable.", absPath.c_str());
     return;
   }
   bool npu_trace = false;
@@ -152,6 +152,7 @@ void initNpuProfiler(const std::string &path, const std::set<NpuActivityType> &a
     npu_trace = true;
   }
   ProfilerMgr::GetInstance()->Init(Utils::RealPath(absPath), npu_trace);
+  ASCEND_LOGI("Init Ascend PyTorch Profiler success.");
 }
 
 static void parseInputShapesAndDtypes(const at::RecordFunction &fn,
@@ -239,7 +240,7 @@ void startNpuProfiler(const NpuProfilerConfig &config,
 {
     auto state = std::make_shared<NpuProfilerThreadLocalState>(config, activities);
     if (c10::ThreadLocalDebugInfo::get(c10::DebugInfoKind::PROFILER_STATE) != nullptr) {
-        NPU_LOGE("Profiler is already enabled.");
+        ASCEND_LOGE("Profiler is already enabled.");
         return;
     }
     c10::ThreadLocalDebugInfo::_push(c10::DebugInfoKind::PROFILER_STATE, state);
@@ -254,6 +255,7 @@ void startNpuProfiler(const NpuProfilerConfig &config,
     if (cpu_trace) {
         registerCallback(scopes);
     }
+    ASCEND_LOGI("Start Ascend PyTorch Profiler success.");
 }
 
 void stopNpuProfiler()
@@ -261,7 +263,7 @@ void stopNpuProfiler()
     auto state = c10::ThreadLocalDebugInfo::_pop(c10::DebugInfoKind::PROFILER_STATE);
     auto state_ptr = static_cast<NpuProfilerThreadLocalState *>(state.get());
     if (state_ptr == nullptr) {
-        NPU_LOGE("Can't disable Ascend Pytorch Profiler when it's not running.");
+        ASCEND_LOGE("Can't disable Ascend Pytorch Profiler when it's not running.");
         return;
     }
     if (state_ptr->hasCallbackHandle()) {
@@ -272,11 +274,13 @@ void stopNpuProfiler()
         python_tracer::call(python_tracer::Command::kClear);
     }
     ProfilerMgr::GetInstance()->Stop();
+    ASCEND_LOGI("Stop Ascend PyTorch Profiler success.");
 }
 
 void finalizeNpuProfiler()
 {
     ProfilerMgr::GetInstance()->Finalize();
+    ASCEND_LOGI("Finalize Ascend PyTorch Profiler success.");
 }
 
 void reportMarkDataToNpuProfiler(uint32_t category, const std::string &msg, uint64_t correlation_id)

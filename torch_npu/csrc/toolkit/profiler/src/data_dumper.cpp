@@ -6,6 +6,7 @@
 #include <sys/types.h>
 #include <sys/stat.h>
 
+#include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/toolkit/profiler/inc/data_dumper.h"
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 
@@ -15,7 +16,8 @@ namespace profiler {
 DataDumper::DataDumper()
     : path_(""),
       start_(false),
-      init_(false) {}
+      init_(false),
+      total_data_len_(0) {}
 
 DataDumper::~DataDumper() {
   UnInit();
@@ -25,6 +27,7 @@ void DataDumper::Init(const std::string &path, size_t capacity = kDefaultRingBuf
   path_ = path;
   data_chunk_buf_.Init(capacity);
   init_.store(true);
+  ASCEND_LOGI("Init DataDumper success.");
 }
 
 void DataDumper::UnInit()
@@ -41,6 +44,7 @@ void DataDumper::UnInit()
         }
         fd_map_.clear();
     }
+    ASCEND_LOGI("UnInit DataDumper success, the total size of data to dump is %ld.", total_data_len_.load());
 }
 
 void DataDumper::Start() {
@@ -48,6 +52,7 @@ void DataDumper::Start() {
         return;
     }
     start_.store(true);
+    ASCEND_LOGI("Start DataDumper success.");
 }
 
 void DataDumper::Stop() {
@@ -56,6 +61,7 @@ void DataDumper::Stop() {
     Thread::Stop();
   }
   Flush();
+  ASCEND_LOGI("Stop DataDumper success.");
 }
 
 void DataDumper::GatherAndDumpData() {
@@ -83,6 +89,7 @@ void DataDumper::GatherAndDumpData() {
         }
         Dump(dataMap);
     }
+    total_data_len_ += batchSize;
 }
 
 void DataDumper::Run() {

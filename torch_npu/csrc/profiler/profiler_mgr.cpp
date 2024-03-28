@@ -43,12 +43,12 @@ void ProfilerMgr::Init(const std::string &path, bool npu_trace) {
 void ProfilerMgr::EnableMsProfiler(uint32_t *deviceIdList, uint32_t deviceNum, aclprofAicoreMetrics aicMetrics, uint64_t dataTypeConfig) {
   profConfig_ = at_npu::native::AclProfilingCreateConfig(deviceIdList, deviceNum, aicMetrics, nullptr, dataTypeConfig);
   if (profConfig_ == nullptr) {
-    NPU_LOGE("Create Prof Config failed.");
+    ASCEND_LOGE("Create Prof Config failed.");
     return;
   }
   auto ret = at_npu::native::AclProfilingStart(profConfig_);
   if (ret != ACL_ERROR_NONE) {
-    NPU_LOGE("Profiling start failed.");
+    ASCEND_LOGE("Profiling start failed.");
     return;
   }
 }
@@ -73,13 +73,13 @@ void ProfilerMgr::Start(const NpuTraceConfig &npu_config, bool cpu_trace) {
       const std::string freq = "50";
       auto prof_ret = at_npu::native::AclprofSetConfig(ACL_PROF_SYS_HARDWARE_MEM_FREQ, freq.c_str(), freq.size());
       if (prof_ret == ACL_ERROR_PROF_MODULES_UNSUPPORTED) {
-        NPU_LOGW("not support to set config for sys-hardware-mem.");
+        ASCEND_LOGW("not support to set config for sys-hardware-mem.");
       }
     }
     int32_t deviceId = 0;
     auto ret = c10_npu::GetDevice(&deviceId);
     if (ret != ACL_ERROR_NONE) {
-      NPU_LOGE("Get Device ID failed.");
+      ASCEND_LOGE("Get Device ID failed.");
       return;
     }
     const uint32_t deviceNum = 1;
@@ -115,7 +115,7 @@ void ProfilerMgr::Stop() {
     at_npu::native::AclProfilingStop(profConfig_);
     auto ret = at_npu::native::AclProfilingDestroyConfig(profConfig_);
     if (ret != ACL_SUCCESS) {
-        NPU_LOGE("AclProfDestoryConfig fail, error code: %d", ret);
+        ASCEND_LOGE("AclProfDestoryConfig fail, error code: %d", ret);
     }
     profConfig_ = nullptr;
   }
