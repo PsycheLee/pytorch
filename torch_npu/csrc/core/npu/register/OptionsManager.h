@@ -19,6 +19,7 @@ enum ReuseMode {
 class OptionsManager {
 public:
     static bool IsResumeModeEnable();
+    static bool IsExtraLargePageEnable();
     static ReuseMode GetMultiStreamMemoryReuse();
     static bool CheckInfNanModeEnable();
     static bool CheckBlockingEnable();
