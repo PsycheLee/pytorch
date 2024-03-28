@@ -239,8 +239,9 @@ class TestMgr:
                 test_files_copy = self.test_files[key][:]
                 for test_file in test_files_copy:
                     # remove not run directly files
-                    if (not test_name.endswith(".py") and "/" + test_name + "/" in test_file) or \
-                            (test_name.endswith(".py") and test_name in test_file):
+                    is_folder_in = not test_name.endswith(".py") and "/" + test_name + "/" in test_file
+                    is_file_in = test_name.endswith(".py") and test_name in test_file
+                    if is_folder_in or is_file_in:
                         if test_name in ["jit"] and re.search("|".join(INCLUDE_FILES), test_file):
                             continue
                         self.test_files[key].remove(test_file)
