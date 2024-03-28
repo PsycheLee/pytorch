@@ -233,7 +233,7 @@ class TestMgr:
         for test_files_key in self.test_files.keys():
             remove_test_files(test_files_key)
 
-    def exlcude_not_run_directly_test_files(self, not_run_files):
+    def exclude_not_run_directly_test_files(self, not_run_files):
         def remove_test_files(key):
             for test_name in not_run_files.keys():
                 test_files_copy = self.test_files[key][:]
@@ -255,7 +255,7 @@ class TestMgr:
                     self.test_files[test_files_key].append(instead_file)
 
     def get_test_files(self):
-        self.exlcude_not_run_directly_test_files(NOT_RUN_DIRECTLY)
+        self.exclude_not_run_directly_test_files(NOT_RUN_DIRECTLY)
         return self.test_files
 
     def print_modify_files(self):
