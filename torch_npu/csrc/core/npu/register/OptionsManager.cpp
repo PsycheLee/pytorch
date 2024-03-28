@@ -27,6 +27,15 @@ bool OptionsManager::IsInt8FormatNZEnable()
     return isInt8FormatNZEnable;
 }
 
+bool OptionsManager::IsExtraLargePageEnable()
+{
+    const static bool isExtraLargePageEnable = []() -> bool {
+        int32_t enable = OptionsManager::GetBoolTypeOption("EXTRA_LARGE_PAGE_ENABLE", 0);
+        return enable != 0;
+    }();
+    return isExtraLargePageEnable;
+}
+
 ReuseMode OptionsManager::GetMultiStreamMemoryReuse()
 {
     const static ReuseMode reuseMode = []() -> ReuseMode {
