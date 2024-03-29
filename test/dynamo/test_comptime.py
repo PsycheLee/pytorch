@@ -4,8 +4,10 @@ import re
 import sys
 from io import StringIO
 
+
 import torch
 import torch_npu
+
 
 import torch._dynamo.test_case
 import torch._dynamo.testing
@@ -233,13 +235,6 @@ y = TensorVariable()
             'obj_weakref': None
             'guarded_class': None
         }
-        global '' CONFIG_HASH_MATCH
-        {
-            'guard_types': None,
-            'code': None,
-            'obj_weakref': None
-            'guarded_class': None
-        }
         shape_env '' SHAPE_ENV
         {
             'guard_types': None,
@@ -299,7 +294,7 @@ y = TensorVariable()
                 y = ctx.get_local("y")
                 SELF.assertEqual(y.as_fake().size(0), 2)
                 SELF.assertEqual(y.size(0), 2)
-                # Trigger a graph write (do for later: this is not so
+                # Trigger a graph write (TODO: this is not so
                 # useful right now as there's no way to make use
                 # of the output proxy; maybe it's useful for inserting
                 # side-effectful operations into the graph)

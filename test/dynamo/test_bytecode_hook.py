@@ -11,8 +11,6 @@ class BytecodeHookTests(torch._dynamo.test_case.TestCase):
             return a - b * 10
 
         def hook(code, out_code):
-            print(code)
-            print(out_code)
             return code
 
         torch._dynamo.reset()
