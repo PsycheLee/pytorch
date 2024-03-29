@@ -123,10 +123,10 @@ from .deterministic import enable_deterministic_with_backward, disable_determini
 if not torch_npu._C._profiler_init():
     raise RuntimeError("proflier initialization failed" + prof_error(ErrCode.UNAVAIL))
 
-config = npu_config.npuConfig()
+config = npu_config._npuConfig()
 
-matmul = npu_config.allowHF32Matmul()
-conv = npu_config.allowHF32Conv()
+matmul = npu_config._allowHF32Matmul()
+conv = npu_config._allowHF32Conv()
 
 default_generators: Tuple[torch._C.Generator] = ()  # type: ignore[assignment]
 
@@ -155,7 +155,7 @@ def _lazy_call(cb):
         _queued_calls.append((cb, traceback.format_stack()))
 
 
-class DeferredNpuCallError(Exception):
+class _DeferredNpuCallError(Exception):
     pass
 
 
