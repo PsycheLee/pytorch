@@ -1813,12 +1813,21 @@ class DeviceCachingAllocator {
         NPUEvent event = std::move(e.first);
         Block* block = e.second;
 
-        if (check_error) {
-          NPU_CHECK_ERROR(aclrtSynchronizeEvent(event));
+        if (shutdown_stats) {
+          if (check_error) {
+            NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeEventWithTimeout(event));
+          } else {
+            NPU_CHECK_WARN(c10_npu::acl::AclrtSynchronizeEventWithTimeout(event));
+          }
+          ASCEND_LOGI("Event: AclrtSynchronizeEventWithTimeout is successfully executed, event=%p", event.event());
         } else {
-          NPU_CHECK_WARN(aclrtSynchronizeEvent(event));
+          if (check_error) {
+            NPU_CHECK_ERROR(aclrtSynchronizeEvent(event));
+          } else {
+            NPU_CHECK_WARN(aclrtSynchronizeEvent(event));
+          }
+          ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event.event());
         }
-        ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event.event());
 
         block->event_count--;
         if (block->event_count == 0) {

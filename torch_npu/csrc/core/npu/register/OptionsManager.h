@@ -44,7 +44,8 @@ public:
     static uint32_t CheckUseHcclAsyncErrorHandleEnable();
     static uint32_t CheckUseDesyncDebugEnable();
     static std::string CheckDisableDynamicPath();
-    static int32_t GetACLExecTimeout();
+    static int32_t GetACLStreamExecTimeout();
+    static int32_t GetACLEventExecTimeout();
     static uint32_t GetRankId();
     static bool CheckNslbEnable();
     static uint32_t GetNslbCntVal();
