@@ -1015,7 +1015,7 @@ SeqNr|OrigAten|SrcFn
         self.assertTrue(len(bwd_set), 13)
 
     def test_aot_grad_mode_mutation(self):
-        for compiler in ["aot_eager", "npu"]:
+        for compiler in ["aot_eager", "inductor"]:
 
             def f(x):
                 y = x * x
