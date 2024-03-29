@@ -1,6 +1,6 @@
 # Owner(s): ["module: dynamo"]
-import unittest
 import functools
+import unittest
 import torch
 import torch_npu
 import torch._dynamo
@@ -99,9 +99,9 @@ class TestOptimizations(torch._dynamo.test_case.TestCase):
 
     def _check_backend_works(self, backend):
         model = Seq().eval()
-        input = torch.randn(2, 10)
-        r1 = model(input)
-        r2 = torch.compile(model, backend=backend)(input)
+        ipt = torch.randn(2, 10)
+        r1 = model(ipt)
+        r2 = torch.compile(model, backend=backend)(ipt)
         self.assertTrue(same(r1, r2.float(), tol=0.01))
 
     def test_eager(self):

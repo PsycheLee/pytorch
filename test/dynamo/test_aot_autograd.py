@@ -34,7 +34,7 @@ lib.impl("maybe_dupe_op", maybe_dupe_op, "Meta")
 
 class AotAutogradFallbackTests(torch._dynamo.test_case.TestCase):
     def test_LSTM(self):
-        # see torchdynamo/issues/1147
+        # See pytorch/torchdynamo/issues/1147
         class Repro(torch.nn.Module):
             def __init__(self):
                 super().__init__()
@@ -61,7 +61,7 @@ class AotAutogradFallbackTests(torch._dynamo.test_case.TestCase):
         self.assertTrue(torch._dynamo.testing.same(eager_result, aot_result))
 
     def test_mutation(self):
-        # see torchdynamo/issues/1301
+        # See pytorch/torchdynamo/issues/1301
         def fn(param, y):
             prev_grad = torch.is_grad_enabled()
             try:
@@ -709,7 +709,7 @@ class AotAutogradFallbackTests(torch._dynamo.test_case.TestCase):
         out = compiled_fn(x, y)
         out.sum().backward()
 
-    @expectedFailureDynamic  # see pytorch/issues/103539
+    @expectedFailureDynamic  # See pytorch/pytorch/issues/103539
     @torch._dynamo.config.patch(automatic_dynamic_shapes=False)
     @patch("torch._functorch.config.debug_assert", True)
     def test_multiple_aot_autograd_calls_dupe_args(self):
@@ -763,7 +763,7 @@ class AotAutogradFallbackTests(torch._dynamo.test_case.TestCase):
         f(torch.ones(6))
 
     def test_nn_parameter_construction(self):
-        # see pytorch/issues/99569
+        # See pytorch/pytorch/issues/99569
         def fn(x):
             y = x.sin()
             z = torch.nn.Parameter(torch.ones(1))
@@ -926,7 +926,7 @@ SeqNr|OrigAten|SrcFn
         self.assertNotIn("grad_fn_seq_nr", fx_traceback.current_meta)
         self.assertNotIn("in_grad_fn", fx_traceback.current_meta)
 
-    # see pytorch/issues/110121
+    # See pytorch/pytorch/issues/110121
     def test_aot_export_joint_simple_repro(self):
         class Mod(torch.nn.Module):
             def __init__(self, *args, **kwargs) -> None:

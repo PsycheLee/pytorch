@@ -91,8 +91,8 @@ class Module6(torch.nn.Module):
 class LinearFunction(torch.autograd.Function):
     # Note that forward, setup_context, and backward are @staticmethods
     @staticmethod
-    def forward(input, weight, bias):
-        output = input.mm(weight.t())
+    def forward(ipt, weight, bias):
+        output = ipt.mm(weight.t())
         if bias is not None:
             output += bias.unsqueeze(0).expand_as(output)
         return output
@@ -101,18 +101,18 @@ class LinearFunction(torch.autograd.Function):
     # inputs is a Tuple of all of the inputs passed to forward.
     # output is the output of the forward().
     def setup_context(ctx, inputs, output):
-        input, weight, bias = inputs
-        ctx.save_for_backward(input, weight, bias)
+        ipt, weight, bias = inputs
+        ctx.save_for_backward(ipt, weight, bias)
 
     # This function has only a single output, so it gets only one gradient
     @staticmethod
     def backward(ctx, grad_output):
-        input, weight, bias = ctx.saved_tensors
+        ipt, weight, bias = ctx.saved_tensors
         grad_input = grad_weight = grad_bias = None
         if ctx.needs_input_grad[0]:
             grad_input = grad_output.mm(weight)
         if ctx.needs_input_grad[1]:
-            grad_weight = grad_output.t().mm(input)
+            grad_weight = grad_output.t().mm(ipt)
         if bias is not None and ctx.needs_input_grad[2]:
             grad_bias = grad_output.sum(0)
 
@@ -120,8 +120,8 @@ class LinearFunction(torch.autograd.Function):
 
 
 class ModuleLinear(torch.nn.Module):
-    def forward(self, input, weight, bias=None):
-        return LinearFunction.apply(input, weight, bias)
+    def forward(self, ipt, weight, bias=None):
+        return LinearFunction.apply(ipt, weight, bias)
 
 
 class MaterializingGradFunction(torch.autograd.Function):
@@ -256,10 +256,10 @@ class AutogradFunctionTests(torch._dynamo.test_case.TestCase):
     def test_linear_setup_context(self):
         model = ModuleLinear()
         opt_model = torch._dynamo.optimize("eager")(model)
-        input = torch.randn(2, 2, dtype=torch.double, requires_grad=True)
+        ipt = torch.randn(2, 2, dtype=torch.double, requires_grad=True)
         weight = torch.randn(3, 2, dtype=torch.double, requires_grad=True)
-        optim_result = opt_model(input, weight)
-        eager_result = model(input, weight)
+        optim_result = opt_model(ipt, weight)
+        eager_result = model(ipt, weight)
         self.assertEqual(optim_result, eager_result)
 
     def test_materialize_grad(self):
@@ -450,13 +450,13 @@ class AutogradFunctionTests(torch._dynamo.test_case.TestCase):
 
         class MyMM(torch.autograd.Function):
             @staticmethod
-            @torch.cuda.amp.custom_fwd
+            @torch.npu.amp.custom_fwd
             def forward(ctx, a, b):
                 ctx.save_for_backward(a, b)
                 return a.mm(b)
 
             @staticmethod
-            @torch.cuda.amp.custom_bwd
+            @torch.npu.amp.custom_bwd
             def backward(ctx, grad):
                 a, b = ctx.saved_tensors
                 return grad.mm(b.t()), a.t().mm(grad)

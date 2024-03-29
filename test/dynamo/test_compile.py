@@ -35,9 +35,9 @@ class InPlaceCompilationTests(TestCase):
     def test_overwrite_call_impl(self):
         torch._dynamo.reset()
         model = ToyModel()
-        self.assertTrue(model._compiled_call_impl is None)
+        self.assertIsNone(model._compiled_call_impl)
         model.compile()
-        self.assertTrue(model._compiled_call_impl is not None)
+        self.assertIsNotNone(model._compiled_call_impl)
 
     def test_save(self):
         torch._dynamo.reset()
