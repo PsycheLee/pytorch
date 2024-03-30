@@ -29,7 +29,7 @@ def _npu_format_cast(self, format_or_tensor):
 
 
 @_wrap_tensor_error_func
-def _npu_dtype_cast(self, dtype):
+def npu_dtype_cast(self, dtype):
     return torch_npu.npu_dtype_cast(self, dtype)
 
 
@@ -128,7 +128,7 @@ def _npu_type(self, dtype=None, non_blocking=False, **kwargs):
 def _add_tensor_methods():
     torch.Tensor.npu_format_cast_ = _npu_format_cast_
     torch.Tensor.npu_format_cast = _npu_format_cast
-    torch.Tensor.npu_dtype_cast = _npu_dtype_cast
+    torch.Tensor.npu_dtype_cast = npu_dtype_cast
     torch.Tensor.npu_dtype_cast_ = _npu_dtype_cast_
     torch.Tensor.copy_memory_ = _copy_memory_
     torch.Tensor.one_ = _one_
