@@ -6,8 +6,8 @@ import torch
 from test_jit import JitTestCase
 from torch.testing._internal.common_utils import run_tests, skipIfTorchDynamo
 from torch.testing import FileCheck
-from torch_npu.npu.amp import autocast
 from jit.test_models import MnistNet
+from torch_npu.npu.amp import autocast
 import torch_npu
 import torch_npu.testing
 
