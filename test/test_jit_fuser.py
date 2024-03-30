@@ -519,7 +519,6 @@ class TestFuser(JitTestCase):
             x = torch.randn(2, 16, 8, 8, device='npu')
             y = torch.randn(2, 16, 8, 8, device='npu')
 
-            # FIXME: We need differentiation for CNNs for this optimization to trigger
             with torch.no_grad():
                 out = model(x, y)
                 graph = model.graph_for(x, y)
@@ -698,7 +697,6 @@ class TestFuser(JitTestCase):
         self.assertGraphContainsExactly(
             ge.graph_for(*inputs), 'prim::FusionGroup', 3, True)
         new_cache_size = torch._C._jit_debug_fuser_num_cached_kernel_specs()
-        # XXX: This assumes that the same kernel isn't already used by another test
         self.assertEqual(new_cache_size - prev_cache_size, 1)
 
     @unittest.skipIf(not RUN_CUDA_MULTI_GPU, "needs non-zero device")
@@ -908,8 +906,6 @@ class TestFuser(JitTestCase):
             y = x + z
             return x * y
 
-        # XXX: right now we only support fusing scalars if
-        # they're constant (#9940)
         def should_not_fuse(x, z):
             y = x + int(z)
             return x * y
