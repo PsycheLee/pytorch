@@ -7,9 +7,9 @@ from test_jit import JitTestCase
 from torch.testing._internal.common_utils import run_tests, skipIfTorchDynamo
 from torch.testing import FileCheck
 from torch_npu.npu.amp import autocast
+from jit.test_models import MnistNet
 import torch_npu
 import torch_npu.testing
-from jit.test_models import MnistNet
 
 TEST_CUDA = torch.npu.is_available()
 TEST_BFLOAT16 = TEST_CUDA and torch.npu.is_bf16_supported()

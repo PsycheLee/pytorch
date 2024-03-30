@@ -13,8 +13,6 @@ import torch
 import torch.nn.functional as F
 from torch.testing import FileCheck
 
-import torch_npu
-import torch_npu.testing
 
 # these needs to be set before `common_utils`
 # infers `GRAPH_EXECUTOR`.
@@ -29,15 +27,16 @@ from torch.testing._internal.common_utils import run_tests, ProfilingMode, GRAPH
     enable_profiling_mode_for_profiling_tests, slowTest, skipIfTorchDynamo, TEST_WITH_ASAN
 from torch.testing._internal.jit_utils import JitTestCase, warmup_backward, set_fusion_group_inlining, \
     clone_inputs, get_traced_sample_variant_pairs, TensorExprTestOptions, NoTracerWarnContextManager
-
 from torch.testing._internal.common_methods_invocations import op_db
-from torch.testing._internal.common_device_type import ops, onlyCPU, instantiate_device_type_tests, \
-    OpDTypes
 from torch.testing._internal.common_jit import JitCommonTestCase
 from torch.testing._internal.jit_metaprogramming_utils import create_traced_fn
-
 from test_jit import backward_graph, get_lstm_inputs, get_milstm_inputs, \
     LSTMCellC, LSTMCellF, LSTMCellS, MiLSTMCell
+import torch_npu
+import torch_npu.testing
+from torch.testing._internal.common_device_type import ops, onlyCPU, instantiate_device_type_tests, \
+    OpDTypes
+
 
 from jit.test_fuser_common import TestFuserCommon  # noqa: F401
 
