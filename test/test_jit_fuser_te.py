@@ -32,13 +32,12 @@ from torch.testing._internal.common_jit import JitCommonTestCase
 from torch.testing._internal.jit_metaprogramming_utils import create_traced_fn
 from test_jit import backward_graph, get_lstm_inputs, get_milstm_inputs, \
     LSTMCellC, LSTMCellF, LSTMCellS, MiLSTMCell
+from jit.test_fuser_common import TestFuserCommon  # noqa: F401
 import torch_npu
 import torch_npu.testing
 from torch.testing._internal.common_device_type import ops, onlyCPU, instantiate_device_type_tests, \
     OpDTypes
 
-
-from jit.test_fuser_common import TestFuserCommon  # noqa: F401
 
 FUSION_GROUP = 'prim::TensorExprGroup'
 LLVM_ENABLED = torch._C._llvm_enabled()
