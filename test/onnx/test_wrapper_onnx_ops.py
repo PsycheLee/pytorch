@@ -1273,6 +1273,30 @@ class TestOnnxOps(TestCase):
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path, onnx_model_name)))
 
     @SupportedDevices(['Ascend910B'])
+    def test_wrapper_npu_moe_compute_expert_tokens(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super(Model, self).__init__()
+
+            def forward(self, sorted_experts):
+                num_experts = 0
+                x = torch_npu.npu_moe_compute_expert_tokens(sorted_experts, num_experts)
+                return x
+            
+        def export_onnx(onnx_model_name):
+            experts = torch.rand([10], dtype=torch.int32).npu()
+            sorted_experts = torch.sort(experts)
+			num_experts = 3
+            model = Model().to("npu")
+            model(sorted_experts, num_experts)
+            self.onnx_export(model, (sorted_experts, num_experts), onnx_model_name)
+        onnx_model_name = "model_moe_compute_expert_tokens.onnx"
+        export_onnx(onnx_model_name)
+        assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
+                                            onnx_model_name)))
+
+
+    @SupportedDevices(['Ascend910B'])
     def test_wrapper_npu_masked_softmax_with_rel_pos_bias(self):
         class Model(torch.nn.Module):
             def __init__(self):

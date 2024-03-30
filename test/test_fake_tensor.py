@@ -1238,6 +1238,17 @@ class TestNpuRotaryMulBackward(TestCase):
             self.assertEqual(ret[2].shape, sine.shape)
 
 
+class TestNpuMoeComputeExpertTokens(TestCase):
+    @unittest.skipIf(torch.__version__ != "2.1.0",
+                     "OP `MoeComputeExpertTokens` is only supported on torch v2.1.0, skip this ut for this torch version")
+    def test_npu_moe_compute_expert_tokens(self):
+        with FakeTensorMode():
+            sorted_experts = torch.randn(10, dtype=torch.int32, requires_grad=True).npu()
+            ret = torch.ops.npu.npu_moe_compute_expert_tokens(sorted_experts)
+
+            self.assertEqual(sorted_experts.shape, ret.shape)
+            self.assertEqual(sorted_experts.dtype, ret.dtype)
+
 class TestNpuTranspose(TestCase):
     def test_npu_transpose(self):
         with FakeTensorMode():
