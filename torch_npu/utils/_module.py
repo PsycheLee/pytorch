@@ -351,7 +351,7 @@ def _mpdl_iter_init(self, *args, **kwargs):
     origin_mpdl_iter_init(self, *args, **kwargs)
 
 
-def apply_module_patch():
+def _apply_module_patch():
     torch.nn.Module.npu = npu
     torch.nn.Module.to = to
     torch.nn.Module.cast_weight = cast_weight
