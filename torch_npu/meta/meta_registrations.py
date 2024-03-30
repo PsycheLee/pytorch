@@ -608,8 +608,6 @@ def npu_apply_rotary_pos_emb_meta(query, key, cos, sin, layout=1):
 
 @impl(m, "npu_moe_compute_expert_tokens")
 def npu_moe_finalize_routing_meta(sorted_experts, num_experts):
-    print('====== zdd, num_expert is: ', num_experts)
-    print('====== zdd, sorted_experts is: ', sorted_experts)
 
     return torch.empty_like(sorted_experts)
 
