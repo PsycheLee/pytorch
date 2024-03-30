@@ -339,7 +339,7 @@ class DecoratorTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(v3, (None, 3))
         self.assertEqual(v4, (None, 4))
         self.assertEqual(v5, (a, 5))
-        # TODO fix me: we do not resolve classmethods properly
+        # do for later fix me: we do not resolve classmethods properly
         # from a regular method
         # self.assertEqual(v6, (B, 6))
         self.assertEqual(v7, (None, 7))

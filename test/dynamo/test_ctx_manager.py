@@ -524,7 +524,7 @@ class CtxManagerTests(torch._dynamo.test_case.TestCase):
         real_device = real.device
         real_dtype = real.dtype
 
-        opt_mod = torch._dynamo.optimize("inductor")(module)
+        opt_mod = torch._dynamo.optimize("npu")(module)
         compiled = opt_mod(query, key, value)
 
         self.assertEqual(compiled.device, real_device)

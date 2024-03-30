@@ -1,7 +1,7 @@
 # Owner(s): ["module: dynamo"]
 
 import unittest
-
+import functools
 import torch
 import torch_npu
 from functorch import make_fx

@@ -31,6 +31,7 @@ class InteropTests(torch._dynamo.test_case.TestCase):
         trace_fn = torch.jit.trace(fn, [torch.zeros(10), torch.zeros(10)])
         self._common(lambda a, b: trace_fn(a, b) + 1)
 
+    @torch._dynamo.config.patch(capture_func_transforms=True)
     def test_vmap_in_graph(self):
         from functools import wraps
 
@@ -48,13 +49,13 @@ class InteropTests(torch._dynamo.test_case.TestCase):
         cnts = torch._dynamo.testing.CompileCounter()
         x = torch.randn(3, 5, 3)
 
-        def fn1(x):
+        def fn(x):
             return torch.vmap(torch.Tensor.t)(x)
 
-        fn_opt = torch.compile(fn1, backend=cnts, fullgraph=True)
-        fn_opt_traceable = torch.compile(traceable(fn1), backend=cnts, fullgraph=True)
+        fn_opt = torch.compile(fn, backend=cnts, fullgraph=True)
+        fn_opt_traceable = torch.compile(traceable(fn), backend=cnts, fullgraph=True)
 
-        self.assertEqual(fn1(x), fn_opt(x))
+        self.assertEqual(fn(x), fn_opt(x))
         self.assertEqual(cnts.frame_count, 1)
         self.assertEqual(fn_opt(x), fn_opt_traceable(x))
         self.assertEqual(cnts.frame_count, 2)

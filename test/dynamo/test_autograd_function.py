@@ -10,14 +10,10 @@ import torch._dynamo.test_case
 import torch._dynamo.testing
 import torch._dynamo.utils
 from torch.testing._internal.common_utils import skipIfRocm
-import triton
-from torch.testing._internal.triton_utils import add_kernel
-
 
 
 requires_npu = functools.partial(unittest.skipIf, not torch.npu.is_available(), "requires npu")
 requires_triton = functools.partial(unittest.skip, "requires cuda and trion")
-
 
 
 class CustomFunc1(torch.autograd.Function):

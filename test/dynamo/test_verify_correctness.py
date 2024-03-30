@@ -3,11 +3,11 @@ import operator
 
 import torch
 import torch_npu
-
 import torch._dynamo
 import torch._dynamo.config as config
 import torch._dynamo.test_case
 from torch._dynamo.testing import same
+from torch.fx._lazy_graph_module import _force_skip_lazy_graph_module
 
 
 class Seq(torch.nn.Module):
@@ -36,10 +36,7 @@ class Conv_Bn_Relu(torch.nn.Module):
 
 
 def toy_example(a, b):
-    try:
-        x = a / (torch.abs(a) + 1)
-    except ZeroDivisionError:
-        return "ZeroDivisionError: Division by zero is not allowed"
+    x = a / (torch.abs(a) + 1)
     if b.sum() < 0:
         b = b * -1
     return x * b
@@ -67,10 +64,7 @@ class TestVerifyCorrectness(torch._dynamo.test_case.TestCase):
     def test_example_inputs(self):
         def fn(a, bc, d):
             b, c = bc
-            try:
-                return a / d - b / c
-            except ZeroDivisionError:
-                return "ZeroDivisionError: Division by zero is not allowed"
+            return a / d - b / c
 
         def compiler_fn(graph, example_inputs):
             nonlocal r1
@@ -93,6 +87,7 @@ class TestVerifyCorrectness(torch._dynamo.test_case.TestCase):
         self.assertEqual(r1.device, r2.device)
         self.assertEqual(r1.device, r3.device)
 
+    @_force_skip_lazy_graph_module()
     def test_torchscript(self):
         s = Seq()
         i = torch.randn(10)

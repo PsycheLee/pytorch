@@ -404,7 +404,7 @@ class AotAutogradFallbackTests(torch._dynamo.test_case.TestCase):
         fxy = torch._dynamo.optimize(cc, guard_fail_fn=guard_fail_fn)(F())
         # Note: to prevent a recompilation between the two calls,
         # we need to clone x and y on each use.
-        # fxy mutates the input's metadata, so otherwise dynamo will end up recompiling.
+        # fxy mutates the ipt's metadata, so otherwise dynamo will end up recompiling.
         fxy(x1, y1)
         fxy(x2, y2)
 
@@ -829,7 +829,7 @@ class AotAutogradFallbackTests(torch._dynamo.test_case.TestCase):
         param_and_buf_len = len(full_args)
         full_args.extend([x, target])
 
-        # aot_export requires a graph mod input of fwd graph
+        # aot_export requires a graph mod ipt of fwd graph
         # returns the full fwd/bwd graph in graph mod format
         with torch.enable_grad(), fx_traceback.preserve_node_meta():
             fx_g, _, _, _ = _aot_export_function(
@@ -1040,7 +1040,7 @@ SeqNr|OrigAten|SrcFn
             self.assertIsNotNone(y_ref[1].grad_fn)
             self.assertIsNotNone(y[1].grad_fn)
 
-            # Check that the grad computed for the inputs, given the input, is the same
+            # Check that the grad computed for the inputs, given the ipt, is the same
             # The tangent to `y[0]`, which has grad_required=False, is irrelevant
             self.assertEqual(
                 sum(y_ref[1].grad_fn(torch.tensor([-1.0, 2.0, 0.0]))),

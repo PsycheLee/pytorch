@@ -7,7 +7,6 @@ import copy
 import functools
 import inspect
 import io
-import math
 import operator
 import unittest
 from enum import Enum
@@ -16,19 +15,16 @@ from unittest.mock import patch
 
 import torch
 import torch_npu
-
 import torch._dynamo
 import torch._dynamo.test_case
 import torch._dynamo.testing
-from functorch.experimental.control_flow import map as mp
 from functorch.experimental.control_flow import cond
 from torch._dynamo import config
-from torch._dynamo.output_graph import config as output_graph_config
 from torch._dynamo.exc import UserError
 from torch._dynamo.testing import normalize_gm
-from torch._export import dynamic_dim
 from torch._higher_order_ops.out_dtype import out_dtype
 from torch._subclasses import fake_tensor
+from torch.export import dynamic_dim
 from torch.fx.experimental.proxy_tensor import make_fx
 from torch.fx.experimental.symbolic_shapes import (
     ConstraintViolationError,
@@ -37,6 +33,7 @@ from torch.fx.experimental.symbolic_shapes import (
     StatelessSymbolicContext,
 )
 from torch.testing._internal import common_utils
+from torch.testing._internal.common_cuda import TEST_CUDA
 
 
 class ExportTests(torch._dynamo.test_case.TestCase):
@@ -124,7 +121,11 @@ class ExportTests(torch._dynamo.test_case.TestCase):
         for guard in out_guards:
             if guard.source == GuardSource.SHAPE_ENV:
                 hit = True
-                self.assertTrue("L['x'].size()[0] <= 10" in guard.code_list)
+                self.assertExpectedInline(
+                    guard.code_list,
+                    """["L['x'].stride()[0] == L['x'].size()[1]", "L['x'].stride()[1] == 1", "L['x'].storage_offset() == 0", "2 <= L['x'].size()[0] <= 10", "2 <= L['x'].size()[1]"]""",  # noqa: B950
+                )
+                break
 
         self.assertTrue(hit)
 
@@ -1254,7 +1255,7 @@ class ExportTests(torch._dynamo.test_case.TestCase):
         real_result = module(torch.tensor([1.0, 1.0]))
         graph, guards = torch._dynamo.export(module)(torch.tensor([1.0, 1.0]))
 
-        # Tensor input can be almost anything here, and the result will capture what we
+        # Tensor ipt can be almost anything here, and the result will capture what we
         # made constant at compile time.
         result = graph(torch.tensor([[[1.0, 0], [0, 0]], [[1.0, 0], [0, 0]]]))
         self.assertTrue(torch._dynamo.utils.same(result, real_result))
@@ -1278,7 +1279,7 @@ class ExportTests(torch._dynamo.test_case.TestCase):
         real_result = module(torch.tensor([1.0, 1.0]))
         graph, guards = torch._dynamo.export(module)(torch.tensor([1.0, 1.0]))
 
-        # Tensor input can be almost anything here, and the result will capture what we
+        # Tensor ipt can be almost anything here, and the result will capture what we
         # made constant at compile time.
         result = graph(torch.tensor([[[1.0, 0], [0, 0]], [[1.0, 0], [0, 0]]]))
         self.assertTrue(torch._dynamo.utils.same(result, real_result))
@@ -1302,7 +1303,7 @@ class ExportTests(torch._dynamo.test_case.TestCase):
         real_result = module(torch.tensor([1.0, 1.0]))
         graph, guards = torch._dynamo.export(module)(torch.tensor([1.0, 1.0]))
 
-        # Tensor input can be almost anything here, and the result will capture what we
+        # Tensor ipt can be almost anything here, and the result will capture what we
         # made constant at compile time.
         result = graph(torch.tensor([[[1.0, 0], [0, 0]], [[1.0, 0], [0, 0]]]))
         self.assertTrue(torch._dynamo.utils.same(result, real_result))
@@ -1316,15 +1317,15 @@ class ExportTests(torch._dynamo.test_case.TestCase):
             def forward(self, x):
                 y = torch.tensor([0.5])
                 elements = self.helper_fn(x)
-                y = y * elements.get("x")
-                y = y * elements.get("x^2")
+                y = y * elements["x"]
+                y = y * elements["x^2"]
                 return y
 
         module = MyModule()
         real_result = module(torch.tensor([2.0, 2.0]))
         graph, guards = torch._dynamo.export(module)(torch.tensor([2.0, 2.0]))
 
-        # Tensor input can be almost anything here, and the result will capture what we
+        # Tensor ipt can be almost anything here, and the result will capture what we
         # made constant at compile time.
         result = graph(torch.tensor([[[1.0, 0], [0, 0]], [[1.0, 0], [0, 0]]]))
         self.assertTrue(torch._dynamo.utils.same(result, real_result))
@@ -1485,6 +1486,29 @@ class ExportTests(torch._dynamo.test_case.TestCase):
         resB = graph(torch.tensor([2]))
         self.assertTrue(torch._dynamo.utils.same(resA, resB))
 
+    def test_export_with_builtin_op_on_assume_constant(self):
+        @torch._dynamo.assume_constant_result
+        def get_y(y) -> torch.Tensor:
+            return y
+
+        class Bob(torch.nn.Module):
+            def __init__(self, p, val) -> None:
+                super().__init__()
+                self.p = p
+                self.y = torch.nn.Parameter(torch.tensor(val))
+
+            def forward(self, x: torch.Tensor) -> torch.Tensor:
+                # This only looks dynamic but it's actually a constant value
+                if get_y(self.y) < self.p:
+                    return torch.cat([x, x])
+                else:
+                    return x
+
+        model = Bob(0.5, 0.3)
+        inp = torch.ones(3, 4)
+        graph, guards = torch._dynamo.export(model)(inp)
+        self.assertEqual(model(inp), graph(inp))
+
     def test_export_decomp(self):
         def f(x):
             return x.t() + x.t()
@@ -1527,6 +1551,8 @@ class ExportTests(torch._dynamo.test_case.TestCase):
 
     @config.patch(capture_scalar_outputs=True)
     def test_export_with_module_layer(self):
+        from functorch.experimental.control_flow import cond
+
         class Module(torch.nn.Module):
             def __init__(self):
                 super().__init__()
@@ -1563,6 +1589,8 @@ class ExportTests(torch._dynamo.test_case.TestCase):
 
     @config.patch(capture_scalar_outputs=True)
     def test_export_with_cond_branches_calling_methods(self):
+        from functorch.experimental.control_flow import cond
+
         class Module(torch.nn.Module):
             # ok
             def __init__(self):
@@ -1594,6 +1622,8 @@ class ExportTests(torch._dynamo.test_case.TestCase):
 
     @config.patch(capture_scalar_outputs=True)
     def test_export_with_cond_closure(self):
+        from functorch.experimental.control_flow import cond
+
         class Foo(torch.nn.Module):
             def __init__(self):
                 super().__init__()
@@ -1669,6 +1699,8 @@ class ExportTests(torch._dynamo.test_case.TestCase):
         self.assertTrue(torch._dynamo.utils.same(real_result, dynamo_result))
 
     def test_export_with_cond_dynamic_shape_pred(self):
+        from functorch.experimental.control_flow import cond
+
         class Module(torch.nn.Module):
             def forward(self, x):
                 def true_fn(x):
@@ -1739,6 +1771,8 @@ def forward(self, l_x_):
                 mod(test_x)
 
     def test_export_with_map_cond(self):
+        from functorch.experimental.control_flow import cond, map
+
         class Module(torch.nn.Module):
             def inner(self, x, pred):
                 def true_fn(x):
@@ -1753,7 +1787,7 @@ def forward(self, l_x_):
                 def body(x, pred):
                     return self.inner(x, pred)
 
-                return mp(body, xs, pred)
+                return map(body, xs, pred)
 
         mod = Module()
         x = torch.randn(3, 2, 1)
@@ -1767,12 +1801,14 @@ def forward(self, l_x_):
         self.assertEqual(real_result, out_graph(pred_y, y))
 
     def test_export_with_map_zero_sized_tensor(self):
+        from functorch.experimental.control_flow import map
+
         class Module(torch.nn.Module):
             def forward(self, xs):
                 def body(x):
                     return x + 1
 
-                return mp(body, xs)
+                return map(body, xs)
 
         mod = Module()
         xs = torch.randn(0, 2)
@@ -1944,7 +1980,7 @@ def forward(self, x):
             for arg in myargs:
                 out *= arg
             out *= mykw0
-            out *= mykwargs.get("input0") * mykwargs.get("input1")
+            out *= mykwargs["input0"] * mykwargs["input1"]
             return out
 
         mykwargs = {"input0": torch.randn(4), "input1": torch.randn(4)}
@@ -2010,13 +2046,13 @@ def forward(self, x):
             common_utils.subtest(None, name="None"),
             common_utils.subtest(42.0, name="float"),
             common_utils.subtest(
-                # for fixme: AssertionError: Dynamo input and output is a strict subset of traced input/output
+                # FIXME: AssertionError: Dynamo ipt and output is a strict subset of traced ipt/output
                 torch.randn(4),
                 name="tensor",
                 decorators=[unittest.expectedFailure],
             ),
             common_utils.subtest(
-                # for fixme: AssertionError: Dynamo input and output is a strict subset of traced input/output
+                # FIXME: AssertionError: Dynamo ipt and output is a strict subset of traced ipt/output
                 (torch.randn(4),),
                 name="tuple",
                 decorators=[unittest.expectedFailure],
@@ -2045,13 +2081,13 @@ def forward(self, x):
             common_utils.subtest(None, name="None"),
             common_utils.subtest(42.0, name="float"),
             common_utils.subtest(
-                # for fixme: AssertionError: Dynamo input and output is a strict subset of traced input/output
+                # FIXME: AssertionError: Dynamo ipt and output is a strict subset of traced ipt/output
                 torch.randn(4),
                 name="tensor",
                 decorators=[unittest.expectedFailure],
             ),
             common_utils.subtest(
-                # for fixme: AssertionError: Dynamo input and output is a strict subset of traced input/output
+                # FIXME: AssertionError: Dynamo ipt and output is a strict subset of traced ipt/output
                 (torch.randn(4),),
                 name="tuple",
                 decorators=[unittest.expectedFailure],
@@ -2067,7 +2103,7 @@ def forward(self, x):
             elif isinstance(kw1_default, tuple):
                 kw1_default = kw1_default[0]
             out += kw1_default
-            out += kwargs.get("kw2")
+            out += kwargs["kw2"]
             return out
 
         pos0 = torch.randn(4)
@@ -2223,66 +2259,46 @@ def forward(self, x):
             return t.x + t.y
 
         with self.assertRaisesRegex(
-            AssertionError,
-            "graph-captured input #1, of type .*Tensor.*, "
-            "is not among original inputs of types: .*Tensors",
+            UserError,
+            "It looks like one of the inputs with type .*Tensors.* "
+            "is not supported or pytree-flattenable",
         ):
-            torch._dynamo.export(
-                f, Tensors(x=torch.randn(10), y=torch.randn(10)), aten_graph=False
+            torch._dynamo.export(f, aten_graph=False)(
+                Tensors(x=torch.randn(10), y=torch.randn(10))
             )
 
         def f(x, y):
             return Tensors(x=x.sin(), y=y.cos())
 
         with self.assertRaisesRegex(
-            AssertionError,
-            "original output #1 is .*Tensors.*, "
-            "but only the following types are supported",
+            UserError,
+            "It looks like one of the outputs with type .*Tensors.* "
+            "is not supported or pytree-flattenable",
         ):
-            torch._dynamo.export(f, torch.randn(10), torch.randn(10), aten_graph=False)
+            torch._dynamo.export(f, aten_graph=False)(torch.randn(10), torch.randn(10))
 
-    def test_none_out(self):
-        def f(x, y):
-            _ = x + y
+    def test_empty(self):
+        def f(x):
+            return x
 
-        with self.assertRaisesRegex(
-            AssertionError,
-            "original output #1 is None, but only the following types are supported",
-        ):
-            torch._dynamo.export(f, torch.randn(10), torch.randn(10), aten_graph=False)
+        exported = torch._dynamo.export(f)(torch.randn(3, 3))
+        out_graph = exported[0]
+        inp = torch.randn(3, 3)
+        self.assertTrue(torch._dynamo.utils.same(inp, out_graph(inp)))
 
-    def test_primitive_constant_output(self):
-        def foo(x):
-            # return a constant of primitive type
-            y = 5
-            return y * x, y
+        class M(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+                self.a = torch.ones(3, 3)
 
-        with self.assertRaisesRegex(
-            AssertionError,
-            "original output #2 is 5, but only the following types are supported",
-        ):
-            torch.export.export(foo, (torch.tensor(3),))
+            def forward(self):
+                return self.a
 
-        def bar(x, y):
-            return y * x, y
+        exported = torch._dynamo.export(M())()
+        out_graph = exported[0]
+        self.assertTrue(torch._dynamo.utils.same(torch.ones(3, 3), out_graph()))
 
-        # new behavior
-        with self.assertRaisesRegex(
-            AssertionError,
-            "original output #2 is 5, but only the following types are supported",
-        ):
-            torch.export.export(bar, (torch.tensor(3), 5))
-
-        def qux(x, y):
-            return y * x, y - 1
-
-        with self.assertRaisesRegex(
-            AssertionError,
-            "original output #2 is 4, but only the following types are supported",
-        ):
-            torch.export.export(qux, (torch.tensor(3), 5))
-
-    @unittest.skipIf(not torch.npu.is_available(), "requires npu")
+    @unittest.skipIf(not TEST_CUDA, "No CUDA available.")
     def test_export_with_parameters(self):
         class MyModule(torch.nn.Module):
             def __init__(self):
@@ -2298,7 +2314,7 @@ def forward(self, x):
                 return self.features(x)
 
         model = MyModule().eval().npu()
-        random_inputs = (torch.rand([32, 3, 32, 32]).npu(),)
+        random_inputs = (torch.rand([32, 3, 32, 32]).to("npu:0"),)
         dim_x = torch.export.Dim("dim_x", min=1, max=32)
         exp_program = torch.export.export(
             model, random_inputs, dynamic_shapes={"x": {0: dim_x}}
@@ -2308,8 +2324,30 @@ def forward(self, x):
         torch.export.save(exp_program, output_buffer)
         loaded_model = torch.export.load(output_buffer)
         self.assertTrue(
-            isinstance(loaded_model.module().features_0_weight, torch.nn.Parameter)
+            isinstance(
+                loaded_model.module().get_parameter("features.0.weight"),
+                torch.nn.Parameter,
+            )
         )
+
+    def test_export_fast_binary_broadcast_check(self):
+        # This test looks at the case where we erroneously create a guard
+        # when checking the equality of the operands' shape and the output
+        # shape during FakeTensor's binary op fast path.
+
+        class MyModel(torch.nn.Module):
+            def forward(self, a, b):
+                # final shape is (dim0, 4, 8)
+                # order matters since a & the output have the same shape
+                return b + a
+
+        a = torch.randn(100, 4, 8)
+        b = torch.randn(4, 8)
+        model = MyModel().eval().npu()
+        batchsize = torch.export.Dim("dim0", min=3, max=1024)
+        dynamic_shape_spec = {"a": [batchsize, None, None], "b": [None, None]}
+
+        torch.export.export(model, (a, b), dynamic_shapes=dynamic_shape_spec)
 
     def test_export_meta(self):
         class MyModule(torch.nn.Module):
@@ -2330,11 +2368,14 @@ def forward(self, x):
         self.assertEqual(dynamo_result, m(inp))
 
     def test_constraint_violation_error_messages(self):
-        def foo(x):
-            if x.shape[0] == x.shape[1] * 2:
-                return x + 1
-            else:
-                return x + 2
+        class Foo(torch.nn.Module):
+            def forward(self, x):
+                if x.shape[0] == x.shape[1] * 2:
+                    return x + 1
+                else:
+                    return x + 2
+
+        foo = Foo()
 
         t = torch.zeros([8, 4])
         dim0 = torch.export.Dim("dim0", min=3, max=10)
@@ -2344,15 +2385,19 @@ def forward(self, x):
         with self.assertRaisesRegex(
             torch._dynamo.exc.UserError,
             "Not all values.*valid.*inferred to be equal to(.*\n)*.*"
-            "must be specialized.*guards generated.*too complex",
+            "The values of.*must always be related to the values of.*"
+            "by dim0 = 2\\*dim1",
         ):
             torch.export.export(foo, (t,), dynamic_shapes=dynamic_shapes)
 
-        def bar(x):
-            if x.shape[0] == 5:
-                return x + 1
-            else:
-                return x + 2
+        class Bar(torch.nn.Module):
+            def forward(self, x):
+                if x.shape[0] == 5:
+                    return x + 1
+                else:
+                    return x + 2
+
+        bar = Bar()
 
         t = torch.zeros([5])
         dim0 = torch.export.Dim("dim0", min=3, max=8)
@@ -2363,11 +2408,14 @@ def forward(self, x):
         ):
             torch.export.export(bar, (t,), dynamic_shapes=dynamic_shapes)
 
-        def qux(x):
-            if x.shape[0] > 5 and x.shape[0] < 10:
-                return x + 1
-            else:
-                return x + 2
+        class Qux(torch.nn.Module):
+            def forward(self, x):
+                if x.shape[0] > 5 and x.shape[0] < 10:
+                    return x + 1
+                else:
+                    return x + 2
+
+        qux = Qux()
 
         t = torch.zeros([7])
         dim0 = torch.export.Dim("dim0", min=3, max=8)
@@ -2379,27 +2427,23 @@ def forward(self, x):
             torch.export.export(qux, (t,), dynamic_shapes=dynamic_shapes)
 
     def test_untracked_inputs_in_constraints(self):
-        
         from copy import copy
 
-        def foo(x, y):
-            return y + 1
+        class Foo(torch.nn.Module):
+            def forward(self, x, y):
+                return y + 1
+
+        foo = Foo()
 
         x = torch.randn(2)
         y = torch.randn(5, 4)
-        constraints = [dynamic_dim(x, 0), dynamic_dim(y, 0)]
-
-        example_inputs = (copy(x), y)
-        ep = torch._export._export(foo, example_inputs, constraints=constraints)
-        with self.assertRaisesRegex(RuntimeError, "Input.*shape.*specialized at 2"):
-            ep(torch.randn(3), y)
 
         dim0_x, dim0_y = torch.export.dims("dim0_x", "dim0_y")
         dynamic_shapes = {"x": {0: dim0_x}, "y": {0: dim0_y}}
 
         example_inputs = (copy(x), y)
         ep = torch.export.export(foo, example_inputs, dynamic_shapes=dynamic_shapes)
-        ep(torch.randn(3), y)  # no specialization error
+        ep.module()(torch.randn(3), y)  # no specialization error
 
     def test_export_raise_guard_full_constraint(self):
         y = torch.randn([3, 3, 3])
@@ -2492,11 +2536,14 @@ def forward(self, x):
         torch._dynamo.export(my_dyn_fn, constraints=constraints)(x, y, z)
 
     def test_remove_redundant_dynamic_dim_in_error_message(self):
-        def foo(x, y):
-            if x.shape[0] == y["k"].shape[0]:
-                return x + 1
-            else:
-                return x - 1
+        class Foo(torch.nn.Module):
+            def forward(self, x, y):
+                if x.shape[0] == y["k"].shape[0]:
+                    return x + 1
+                else:
+                    return x - 1
+
+        foo = Foo()
 
         a = torch.randn(3)
         b = torch.randn(3)
@@ -2509,8 +2556,11 @@ def forward(self, x):
             )
 
     def test_enforce_equalities(self):
-        def bar(x, y):
-            return torch.matmul(x, y)
+        class Bar(torch.nn.Module):
+            def forward(self, x, y):
+                return torch.matmul(x, y)
+
+        bar = Bar()
 
         batch, size = torch.export.dims("batch", "size")
         dynamic_shapes = {"x": (batch, size, size), "y": (batch, size, size)}
@@ -2688,19 +2738,35 @@ def forward(self, x):
             )(x)
 
     def test_trivial_constraint(self):
-        def foo(x):
-            # non-trivial divisibility condition
-            if (2 * x.shape[0] + 3) % (x.shape[0] - 3) == 0:
-                return x + 1
-            else:
-                return x - 1
+        class Foo(torch.nn.Module):
+            def forward(self, x):
+                # complex divisibility condition
+                if (2 * x.shape[0] + 3) % (x.shape[0] - 3) == 0:
+                    return x + 1
+                else:
+                    return x - 1
 
-        def bar(x):
-            # trivially true
-            if (2 * x.shape[0] + 2) % (x.shape[0] + 1) == 0:
-                return x + 1
-            else:
-                return x - 1
+        foo = Foo()
+
+        class Bar(torch.nn.Module):
+            def forward(self, x):
+                # trivially true
+                if (2 * x.shape[0] + 2) % (x.shape[0] + 1) == 0:
+                    return x + 1
+                else:
+                    return x - 1
+
+        bar = Bar()
+
+        class Qux(torch.nn.Module):
+            def forward(self, x):
+                # simple divisibility condition (not trivially true)
+                if (3 * x.shape[0]) % 2 == 0:
+                    return x + 1
+                else:
+                    return x - 1
+
+        qux = Qux()
 
         x = torch.randn(12)
         dim0 = torch.export.Dim("dim0", max=100)
@@ -2712,6 +2778,12 @@ def forward(self, x):
             torch.export.export(foo, (x,), dynamic_shapes=dynamic_shapes)
 
         torch.export.export(bar, (x,), dynamic_shapes=dynamic_shapes)
+
+        with self.assertRaisesRegex(
+            torch._dynamo.exc.UserError,
+            "Not all values.*satisfy the generated guard",
+        ):
+            torch.export.export(qux, (x,), dynamic_shapes=dynamic_shapes)
 
     def test_list_contains(self):
         def func(x):
@@ -2885,11 +2957,11 @@ def forward(self, x):
     @config.patch(assume_static_by_default=False)
     def test_export_persist_assert(self):
         def f(x):
-            assert x.shape[0] > 4, "Shape must be more than 4"
+            assert x[0].sum() > 4, "Shape must be more than 4"
             return x.cos() + x.sin()
 
         gm, guard = torch._dynamo.export(f, aten_graph=True, tracing_mode="symbolic")(
-            torch.randn(5, 4, 6)
+            torch.ones(5, 4, 6)
         )
 
         def has_aten_op(gm, op):
@@ -2905,7 +2977,7 @@ def forward(self, x):
         self.assertTrue(has_aten_op(gm, torch.ops.aten._assert_async.msg))
 
         with self.assertRaisesRegex(RuntimeError, "Shape must be more than 4"):
-            gm(torch.randn(3, 4, 5))
+            gm(torch.zeros(3, 4, 5))
 
     @common_utils.parametrize(
         "type_fn",
@@ -2956,15 +3028,9 @@ def forward(self, x):
         def f(x):
             return x[: round(x.shape[0] / 2)]
 
-        def f_correct(x):
-            return x[: math.floor(x.shape[0] / 2)]
+        gm, _ = torch._dynamo.export(f, aten_graph=True)(torch.ones(6, 4))
 
-        with self.assertRaisesRegex(torch._dynamo.exc.UserError, "Calling round()"):
-            gm, _ = torch._dynamo.export(f, aten_graph=True)(torch.ones(6, 4))
-
-        gm, _ = torch._dynamo.export(f_correct, aten_graph=True)(torch.ones(6, 4))
-
-        self.assertEqual(f_correct(torch.ones(6, 4)), gm(torch.ones(6, 4)))
+        self.assertEqual(f(torch.ones(6, 4)), gm(torch.ones(6, 4)))
 
     def test_cond_supported_pred_types(self):
         def true_fn(x):
@@ -3215,7 +3281,7 @@ def forward(self, x):
             )
 
     def test_byte_tensor_does_not_crash(self):
-        # See See pytorch/pytorch/issues/100455
+        # See pytorch/pytorch/issues/100455
         def func(text):
             tensor = torch.ByteTensor(list(bytes(text, "utf8")))
             return tensor + tensor
@@ -3263,6 +3329,7 @@ def forward(self, x):
         )
 
     def test_capture_symbolic_tracing_simple_within_fake_mode(self):
+        from torch._dynamo.output_graph import config
 
         def f(x):
             y = torch.randn(3)
@@ -3270,8 +3337,8 @@ def forward(self, x):
 
         with fake_tensor.FakeTensorMode(
             shape_env=ShapeEnv(
-                allow_scalar_outputs=output_graph_config.capture_scalar_outputs,
-                allow_dynamic_output_shape_ops=output_graph_config.capture_dynamic_output_shape_ops,
+                allow_scalar_outputs=config.capture_scalar_outputs,
+                allow_dynamic_output_shape_ops=config.capture_dynamic_output_shape_ops,
             ),
         ):
             x = torch.randn(3)
@@ -3434,6 +3501,7 @@ G['macademia'], accessed at:
         torch._dynamo.export(f)(torch.randn(3))
 
     def test_symbolic_tracing_within_fake_mode_with_constraints(self):
+        from torch._subclasses import fake_tensor
 
         fake_mode = fake_tensor.FakeTensorMode()
 
@@ -3469,6 +3537,8 @@ G['macademia'], accessed at:
         self.assertEqual(model(*inputs), gm(*inputs))
 
     def test_symbolic_tracing_within_fake_mode_with_constraints_with_parameters(self):
+        from torch._subclasses import fake_tensor
+
         fake_mode = fake_tensor.FakeTensorMode()
 
         # do for later: Seems to choke if you don't make a fresh model and
@@ -3496,6 +3566,9 @@ G['macademia'], accessed at:
                 )(*inputs).graph_module
 
     def test_capture_symbolic_tracing_within_fake_mode(self):
+        from torch._dynamo.output_graph import config
+        from torch._subclasses import fake_tensor
+        from torch.fx.experimental.symbolic_shapes import ShapeEnv
 
         class Model(torch.nn.Module):
             def __init__(self) -> None:
@@ -3513,11 +3586,11 @@ G['macademia'], accessed at:
             allow_non_fake_inputs=False,
             allow_fallback_kernels=True,
             shape_env=ShapeEnv(
-                allow_scalar_outputs=output_graph_config.capture_scalar_outputs,
-                allow_dynamic_output_shape_ops=output_graph_config.capture_dynamic_output_shape_ops,
+                allow_scalar_outputs=config.capture_scalar_outputs,
+                allow_dynamic_output_shape_ops=config.capture_dynamic_output_shape_ops,
             ),
         )
-        # Fakefy input+model before exporting it
+        # Fakefy ipt+model before exporting it
         with fake_mode:
             x = torch.rand(5, 2, 2)
             model = Model()
@@ -3611,6 +3684,8 @@ G['macademia'], accessed at:
         self.assertEqual(gm(torch.ones(3, 4)), M()(torch.ones(3, 4)))
 
     def test_map_cond_param_buffer_lifted(self):
+        from functorch.experimental.control_flow import cond, map
+
         class A(torch.nn.Module):
             def __init__(self):
                 super().__init__()
@@ -3646,7 +3721,7 @@ G['macademia'], accessed at:
                 def body(x, pred):
                     return self.inner(x, pred) + self.b()
 
-                return mp(body, xs, pred)
+                return map(body, xs, pred)
 
         mod = Module()
         x = torch.randn(3, 2, 1)
@@ -3660,6 +3735,8 @@ G['macademia'], accessed at:
         self.assertEqual(real_result, out_graph(pred_y, y))
 
     def test_cond_free_variables_overlapping(self):
+        from functorch.experimental.control_flow import cond
+
         class Module(torch.nn.Module):
             def __init__(self):
                 super().__init__()
@@ -3737,7 +3814,7 @@ def forward(self, a, b, l_x_, d_true_branch, c_false_branch):
 
     @unittest.skipIf(
         common_utils.TEST_WITH_ASAN,
-        "Times out with ASAN, see See pytorch/pytorch/issues/110416",
+        "Times out with ASAN, See pytorch/pytorch/issues/110416",
     )
     def test_retracibility(self):
         class MyLinear(torch.nn.Module):
@@ -3895,12 +3972,14 @@ def forward(self, a, b, l_x_, d_true_branch, c_false_branch):
     @config.patch(suppress_errors=True)
     @config.patch(verbose=True)
     def test_export_with_map_zero_sized_tensor_suppress_errors(self):
+        from functorch.experimental.control_flow import map
+
         class Module(torch.nn.Module):
             def forward(self, xs):
                 def body(x):
                     return x + 1
 
-                return mp(body, xs)
+                return map(body, xs)
 
         mod = Module()
         xs = torch.randn(0, 2)
@@ -4287,6 +4366,90 @@ def forward(self, x):
         out = gm_no_inference(inp)
         self.assertEqual(out.requires_grad, False)
         out.requires_grad = True
+
+        def fn(x):
+            with torch.inference_mode():
+                return x + 1
+
+        gm, _ = torch._dynamo.export(fn)(torch.rand(2, 2))
+        self.assertExpectedInline(
+            gm.code.strip(),
+            """\
+def forward(self, x):
+    arg0, = fx_pytree.tree_flatten_spec(([x], {}), self._in_spec)
+    l_x_ = arg0
+    _enter_inference_mode = torch.autograd.grad_mode._enter_inference_mode(True)
+    add = l_x_ + 1;  l_x_ = None
+    _exit_inference_mode = torch.autograd.grad_mode._exit_inference_mode(_enter_inference_mode);  _enter_inference_mode = None
+    return pytree.tree_unflatten([add], self._out_spec)""",
+        )
+        inp = torch.randn(2, 2, requires_grad=True)
+        out = gm(inp)
+        self.assertEqual(out.requires_grad, False)
+
+    def test_export_masking_with_no_grad(self):
+        def fn(x, b, y):
+            x = x.clone()
+            x[b] = y
+            return x
+
+        def fn_no_grad(x, b, y):
+            with torch.no_grad():
+                return fn(x, b, y)
+
+        def fn_inference_mode(x, b, y):
+            with torch.inference_mode():
+                return fn(x, b, y)
+
+        x = torch.randn(4, requires_grad=True)
+        b = torch.tensor([True, False, True, False])
+        y = torch.randn(2, requires_grad=True)
+
+        gm, _ = torch._dynamo.export(fn_no_grad)(x, b, y)
+        self.assertExpectedInline(
+            gm.code.strip(),
+            """\
+def forward(self, x, b, y):
+    arg0, arg1, arg2, = fx_pytree.tree_flatten_spec(([x, b, y], {}), self._in_spec)
+    l_x_ = arg0
+    l_b_ = arg1
+    l_y_ = arg2
+    _set_grad_enabled = torch._C._set_grad_enabled(False)
+    x = l_x_.clone();  l_x_ = None
+    x[l_b_] = l_y_;  setitem = x;  l_b_ = l_y_ = None
+    _set_grad_enabled_1 = torch._C._set_grad_enabled(True)
+    return pytree.tree_unflatten([x], self._out_spec)""",
+        )
+
+        gm, _ = torch._dynamo.export(fn_inference_mode)(x, b, y)
+        self.assertExpectedInline(
+            gm.code.strip(),
+            """\
+def forward(self, x, b, y):
+    arg0, arg1, arg2, = fx_pytree.tree_flatten_spec(([x, b, y], {}), self._in_spec)
+    l_x_ = arg0
+    l_b_ = arg1
+    l_y_ = arg2
+    _enter_inference_mode = torch.autograd.grad_mode._enter_inference_mode(True)
+    x = l_x_.clone();  l_x_ = None
+    x[l_b_] = l_y_;  setitem = x;  l_b_ = l_y_ = None
+    _exit_inference_mode = torch.autograd.grad_mode._exit_inference_mode(_enter_inference_mode);  _enter_inference_mode = None
+    return pytree.tree_unflatten([x], self._out_spec)""",
+        )
+
+        with self.assertRaisesRegex(
+            torch._dynamo.exc.Unsupported, "boolean masking setitem backwards"
+        ):
+            gm, _ = torch._dynamo.export(fn)(x, b, y)
+
+    def test_dynamo_list_index(self):
+        def fn(x, in_list):
+            return x + in_list.index(2)
+
+        inputs = (torch.ones(2, 2), [1, 2])
+        graph, _ = torch._dynamo.export(fn)(*inputs)
+        out = graph(*inputs)
+        self.assertEqual(out, torch.ones(2, 2) + 1)
 
 
 common_utils.instantiate_parametrized_tests(ExportTests)

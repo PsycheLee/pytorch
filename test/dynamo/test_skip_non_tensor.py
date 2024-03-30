@@ -161,7 +161,7 @@ class SkipNonTensorTests(torch._dynamo.test_case.TestCase):
         assert counter.op_count == 0
 
     def test_do_not_skip_side_effects(self):
-        # see  pytorch issue 110765
+        # See pytorch/pytorch/issues/110765
 
         # By invoking torch._utils.is_compiling(),
         # there may be side-effects inconsistent with eager when
