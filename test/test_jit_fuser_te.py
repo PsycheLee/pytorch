@@ -475,11 +475,11 @@ class TestTEFuser(JitTestCase):
             b = torch.randn(4, 4, dtype=torch.float)
             nan = torch.tensor(float('nan'), dtype=torch.float)
 
-            for f, inputs, device in product(
+            for f, inputs, device_ in product(
                     (tmax, tmin),
                     ([a, b], [a, nan], [b, nan]),
                     self.devices):
-                inputs = [t.to(device) for t in inputs]
+                inputs = [t.to(device_) for t in inputs]
                 s = self.checkScript(f, inputs)
                 self.assertAllFused(s.graph_for(*inputs))
 
@@ -1557,7 +1557,6 @@ class TestTEFuser(JitTestCase):
             def apply_with_scalar(fn, scalar):
                 return lambda x: fn(x, scalar)
 
-            # FIXME: Fails in IR Eval: torch.int64 and_ cpu
             binary_ops = [
                 operator.__and__,
                 operator.__or__,
@@ -1634,8 +1633,6 @@ class TestTEFuser(JitTestCase):
             return lambda x: fn(x, scalar)
 
         dtypes = [
-            # FIXME: 'pow' fails with dtype=torch.float16/device=npu/scalar=0
-            # torch.float16,
             torch.float32,
             torch.float64,
             # torch.bool intentionally not included
@@ -1730,7 +1727,6 @@ class TestTEFuser(JitTestCase):
                     " ".join(["Failed:", str(dtype), op.__name__, device])
                 ) from e
 
-
     @unittest.skip("FIXME: fuser doesn't include ListConstruct nodes to the group causing a failure")
     def test_list_ops(self):
         def apply(fn):
@@ -1767,13 +1763,13 @@ class TestTEFuser(JitTestCase):
         def apply(fn):
             return lambda cond, x, y: fn(cond, x, y)
 
-        ops = [
+        ops_ = [
             torch.where,
             lambda cond, x, y: torch.where(cond, x, 3.1415),
             lambda cond, x, y: torch.where(cond, 42, y),
         ]
         devices = self.devices
-        for dtype, op, device in product(self.dtypes, ops, devices):
+        for dtype, op, device in product(self.dtypes, ops_, devices):
             if dtype in [torch.float16, torch.bfloat16] and device == "cpu":
                 continue
             try:
