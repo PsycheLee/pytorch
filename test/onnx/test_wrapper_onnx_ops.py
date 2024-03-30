@@ -1286,7 +1286,7 @@ class TestOnnxOps(TestCase):
         def export_onnx(onnx_model_name):
             experts = torch.rand([10], dtype=torch.int32).npu()
             sorted_experts = torch.sort(experts)
-			num_experts = 3
+            num_experts = 3
             model = Model().to("npu")
             model(sorted_experts, num_experts)
             self.onnx_export(model, (sorted_experts, num_experts), onnx_model_name)
