@@ -563,6 +563,12 @@ def npu_apply_rotary_pos_emb_meta(query, key, cos, sin, layout=1):
     return (torch.empty_like(query, dtype=query.dtype), torch.empty_like(key, dtype=key.dtype))
 
 
+@impl(m, "npu_moe_compute_expert_tokens")
+def npu_moe_compute_expert_tokens_meta(sorted_experts, num_experts=1):
+    output_shape = (len(num_experts))
+    return torch.empty_like(output_shape)
+
+
 @impl(m, "npu_quant_conv2d")
 def npu_quant_conv2d(input, weight, scale, strides, pads, dilations,
                      groups=1, offset_x=0, round_mode='rint', output_dtype=None, bias=None, offset=None):
