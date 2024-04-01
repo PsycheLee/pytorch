@@ -3,6 +3,7 @@ import unittest
 import warnings
 import torch
 import torch_npu
+
 from torch._dynamo import config
 from torch._dynamo.testing import make_test_cls_with_patches
 from torch.fx.experimental import _config as fx_config
