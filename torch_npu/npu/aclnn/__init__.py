@@ -8,7 +8,7 @@ import sys
 from contextlib import contextmanager
 from torch.backends import __allow_nonbracketed_mutation, ContextProp, PropModule
 
-import torch_npu._C
+import torch_npu
 from .backends import version
 
 
@@ -18,7 +18,7 @@ def _set_allow_conv_hf32(_enabled: bool):
         Switch for hf32.
     """
     option = {"ALLOW_CONV_HF32": "enable" if _enabled else "disable"}
-    torch_npu._C._npu_setOption(option)
+    torch_npu.npu.npu_config._lazy_npu_setOption(option)
 
 
 def _get_allow_conv_hf32() -> bool:
