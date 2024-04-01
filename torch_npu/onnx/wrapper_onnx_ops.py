@@ -1082,7 +1082,7 @@ def wrapper_npu_rotary_mul(x, r1, r2):
     return NPURotaryMulOP.apply(x, r1, r2)
 
 
-def wrapper_npu_moe_compute_expert_tokens(sorted_experts, num_experts=0):
+def wrapper_npu_moe_compute_expert_tokens(sorted_experts, num_experts=1):
     return NPUMoeComputeExpertTokensOP.apply(sorted_experts, num_experts)
 
 
