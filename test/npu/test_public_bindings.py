@@ -361,4 +361,4 @@ class TestPublicBindings(TestCase):
 
 
 if __name__ == '__main__':
-    pass
+    run_tests()
