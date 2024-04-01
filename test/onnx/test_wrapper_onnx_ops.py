@@ -1295,6 +1295,29 @@ class TestOnnxOps(TestCase):
         export_onnx(onnx_model_name)
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path, onnx_model_name)))
 
+    @SupportedDevices(['Ascend910B'])
+    def test_wrapper_npu_tome_merge(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super(Model, self).__init__()
+
+            def forward(self, tokenA, tokenB, indices, argmax):
+                topRate = 0.5
+                x = torch_npu.npu_tome_merge(tokenA, tokenB, indices, argmax, topRate)
+                return x
+            
+        def export_onnx(onnx_model_name):
+            tokenA = torch.rand(4, 3072, 320).uniform_(-3, 3).npu().to(torch.float16)
+            tokenB = torch.rand(4, 1024, 320).uniform_(-3, 3).npu().to(torch.float16)
+            indices = torch.rand(4, 3072).uniform_(-3, 3).npu().to(torch.int64)
+            argmax = torch.rand(4, 3072).uniform_(-3, 3).npu().to(torch.int64)
+            model = Model().to("npu")
+            model(tokenA, tokenB, indices, argmax)
+            self.onnx_export(model, (tokenA, tokenB, indices, argmax), onnx_model_name)
+        onnx_model_name = "model_npu_tome_merge.onnx"
+        export_onnx(onnx_model_name)
+        assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path, onnx_model_name)))
+
     @SupportedDevices(['Ascend910B'])      
     def test_wrapper_npu_weight_quant_batchmatmul(self):
         class Model(torch.nn.Module):
