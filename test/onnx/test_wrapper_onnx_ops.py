@@ -1279,8 +1279,7 @@ class TestOnnxOps(TestCase):
                 super(Model, self).__init__()
 
             def forward(self, sorted_experts, num_experts):
-                x = torch_npu.npu_moe_compute_expert_tokens(sorted_experts, num_experts)
-                return x
+                return torch_npu.npu_moe_compute_expert_tokens(sorted_experts, num_experts)
             
         def export_onnx(onnx_model_name):
             data = list(range(10))
