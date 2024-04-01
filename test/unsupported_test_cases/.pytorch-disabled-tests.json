@@ -17,6 +17,8 @@
   "test_graph_break_inlining_autocast_dynamic_shapes (__main__.DynamicShapesCtxManagerTests)": ["", [""]],
   "test_graph_breaks (__main__.LoggingTests)": ["", [""]],
   "test_schedule (__main__.LoggingTests)": ["", [""]],
+  "test_print_readable_with_symints (__main__.TestPySymInt)": ["", [""]],
+  "test_sdpa (__main__.TestFlopCounter)": ["", [""]],
   "test_external_module_and_backend_register (__main__.TestExtensionUtils)": ["", [""]],
   "test_load_standalone (__main__.TestStandaloneCPPJIT)": ["", [""]],
   "test_bottleneck_cuda (__main__.TestBottleneck)": ["", [""]],
