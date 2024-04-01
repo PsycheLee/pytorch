@@ -1249,6 +1249,7 @@ class TestNpuMoeComputeExpertTokens(TestCase):
             self.assertEqual(sorted_experts.shape, ret.shape)
             self.assertEqual(sorted_experts.dtype, ret.dtype)
 
+
 class TestNpuTranspose(TestCase):
     def test_npu_transpose(self):
         with FakeTensorMode():
