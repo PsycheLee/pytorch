@@ -1278,13 +1278,12 @@ class TestOnnxOps(TestCase):
             def __init__(self):
                 super(Model, self).__init__()
 
-            def forward(self, sorted_experts):
-                num_experts = 2
+            def forward(self, sorted_experts, num_experts):
                 x = torch_npu.npu_moe_compute_expert_tokens(sorted_experts, num_experts)
                 return x
             
         def export_onnx(onnx_model_name):
-            experts = torch.rand([10], dtype=torch.int32).npu()
+            experts = torch.rand(8).npu().to(torch.int32)
             sorted_experts = torch.sort(experts)
             num_experts = 5
             model = Model().to("npu")
