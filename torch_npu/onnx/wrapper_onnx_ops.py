@@ -809,6 +809,19 @@ class NPUQuantizeOP(torch.autograd.Function):
         return g.op("npu::NPUQuantize", inputs, scales, zero_points, dtype_i=acl_dtype, axis_i=axis)
 
 
+class NPUMoeComputeExpertTokensOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_moe_compute_expert_tokens(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g,
+                 sorted_experts: torch.Tensor,
+                 num_experts: int = 1):
+        return g.op("npu::NPUMoeComputeExpertTokens", sorted_experts, num_experts)
+
+
 class NPUMoeInitRoutingOP(torch.autograd.Function):
 
     @staticmethod
