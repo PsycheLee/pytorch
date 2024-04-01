@@ -78,7 +78,7 @@ struct NpuProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
   }
 
   bool tracePython() {
-    return config_.with_stack && activities_.count(NpuActivityType::CPU);
+    return (config_.with_stack || config_.with_modules) && activities_.count(NpuActivityType::CPU);
   }
 
   void setCallbackHandle(at::CallbackHandle handle) {
@@ -112,6 +112,7 @@ struct NpuProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
                 0,
                 static_cast<int8_t>(device.type()),
                 device.index(),
+                0,
                 0,
                 Utils::GetTid(),
                 Utils::GetPid()
@@ -309,6 +310,7 @@ void reportMemoryDataToNpuProfiler(const MemoryUsage& data)
         data.device_type,
         data.device_index,
         data.data_type,
+        data.allocator_type,
         Utils::GetTid(),
         Utils::GetPid()
     ));

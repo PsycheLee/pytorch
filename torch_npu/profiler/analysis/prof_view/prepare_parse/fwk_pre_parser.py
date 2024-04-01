@@ -51,7 +51,8 @@ class TreeBuildParser(BaseParser):
             print_error_msg("Failed to build torch op tree.")
             return Constant.FAIL, []
         return Constant.SUCCESS, torch_op_node
-    
+
+
 class FwkApiDbPreParser(BaseParser):
 
     def __init__(self, name: str, param_dict: dict):

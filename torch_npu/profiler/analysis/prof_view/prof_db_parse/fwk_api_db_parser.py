@@ -52,6 +52,13 @@ class PythonTraceApiDataOri(Enum):
     NAME = 3
 
 
+class CannNodeLaunchApiOri(Enum):
+    START_NS = 0
+    END_NS = 1
+    GLOBAL_TID = 2
+    CORRELATION_ID = 3
+
+
 class FwkApiDbParser(BaseParser):
 
     def __init__(self, name: str, param_dict: dict):
@@ -146,17 +153,22 @@ class FwkApiDbParser(BaseParser):
         dequeue_len = len(dequeue_list)
         for node_launch_api in node_lauch_apis:
             for idx in range(last_dequeue_index, dequeue_len):
-                if node_launch_api[0] > dequeue_list[idx][TaskQueueDataOri.START_NS.value] and node_launch_api[1] < dequeue_list[idx][TaskQueueDataOri.END_NS.value]:
+                if node_launch_api[CannNodeLaunchApiOri.START_NS.value] > dequeue_list[idx][TaskQueueDataOri.START_NS.value] and \
+                    node_launch_api[CannNodeLaunchApiOri.END_NS.value] < dequeue_list[idx][TaskQueueDataOri.END_NS.value]:
                     last_dequeue_index = idx
                     enqeue = enqueue_list[idx]
-                    last_torch_op_index = self.get_torch_op_connection_ids_with_enqueue(torch_op_apis, torch_op_len, enqeue, last_torch_op_index, node_launch_api[3])
+                    last_torch_op_index = self.get_torch_op_connection_ids_with_enqueue(torch_op_apis,
+                                                                                        torch_op_len,
+                                                                                        enqeue,
+                                                                                        last_torch_op_index,
+                                                                                        node_launch_api[CannNodeLaunchApiOri.CORRELATION_ID.value])
                     break
 
     def get_torch_op_connection_ids_with_enqueue(self, torch_op_apis: list, torch_op_len: int, enqeue: list, last_torch_op_index: int, connection_id: int) -> int:
         last_op_api = None
         for idx in range(last_torch_op_index, torch_op_len):
             if enqeue[0] > torch_op_apis[idx][TorchOpDataOri.END_NS.value]:
-                    continue
+                continue
             if enqeue[0] > torch_op_apis[idx][TorchOpDataOri.START_NS.value] and enqeue[1] < torch_op_apis[idx][TorchOpDataOri.END_NS.value]:
                 last_op_api = torch_op_apis[idx]
                 last_torch_op_index = idx
@@ -170,15 +182,16 @@ class FwkApiDbParser(BaseParser):
         last_op_index = 0
         for node_launch_api in node_lauch_apis:
             for idx in range(last_op_index, torch_op_len):
-                if torch_op_apis[idx][TorchOpDataOri.GLOBAL_TID.value] != node_launch_api[2]:
+                if torch_op_apis[idx][TorchOpDataOri.GLOBAL_TID.value] != node_launch_api[CannNodeLaunchApiOri.GLOBAL_TID.value]:
                     continue
-                if node_launch_api[0] > torch_op_apis[idx][TorchOpDataOri.END_NS.value]:
+                if node_launch_api[CannNodeLaunchApiOri.START_NS.value] > torch_op_apis[idx][TorchOpDataOri.END_NS.value]:
                     continue
-                if node_launch_api[0] > torch_op_apis[idx][TorchOpDataOri.START_NS.value] and node_launch_api[1] < torch_op_apis[idx][TorchOpDataOri.END_NS.value]:
+                if node_launch_api[CannNodeLaunchApiOri.START_NS.value] > torch_op_apis[idx][TorchOpDataOri.START_NS.value] and \
+                    node_launch_api[CannNodeLaunchApiOri.END_NS.value] < torch_op_apis[idx][TorchOpDataOri.END_NS.value]:
                     last_op_api = torch_op_apis[idx]
                     last_op_index = idx
                 elif last_op_api:
-                    torch_op_apis[last_op_index][TorchOpDataOri.CONNECTION_ID.value].append(node_launch_api[3])
+                    torch_op_apis[last_op_index][TorchOpDataOri.CONNECTION_ID.value].append(node_launch_api[CannNodeLaunchApiOri.CORRELATION_ID.value])
                     last_op_api = None
                     break
 

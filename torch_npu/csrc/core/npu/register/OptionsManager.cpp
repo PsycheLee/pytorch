@@ -18,6 +18,15 @@ bool OptionsManager::IsResumeModeEnable()
     return isResumeModeEnable;
 }
 
+bool OptionsManager::IsInt8FormatNZEnable()
+{
+    const static bool isInt8FormatNZEnable = []() -> bool {
+        int32_t enable = OptionsManager::GetBoolTypeOption("INT8_FORMAT_NZ_ENABLE", 0);
+        return enable != 0;
+    }();
+    return isInt8FormatNZEnable;
+}
+
 ReuseMode OptionsManager::GetMultiStreamMemoryReuse()
 {
     const static ReuseMode reuseMode = []() -> ReuseMode {
@@ -141,11 +150,11 @@ bool OptionsManager::isACLGlobalLogOn(aclLogLevel level)
     return (getACLGlobalLogLevel <= level);
 }
 
-uint32_t OptionsManager::GetRankId()
+int64_t OptionsManager::GetRankId()
 {
     char* rankId_val = std::getenv("RANK");
     int64_t rankId = (rankId_val != nullptr) ? strtol(rankId_val, nullptr, 10) : -1;
-    return static_cast<uint32_t>(rankId);
+    return rankId;
 }
 
 bool OptionsManager::CheckNslbEnable()
