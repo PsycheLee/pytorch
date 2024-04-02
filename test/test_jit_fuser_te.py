@@ -2670,7 +2670,6 @@ def f({', '.join(param_names)}):
             torch.jit._state._python_cu.drop_all_functions()
 
 
-# CPU fuser not currently used in fbcode
 only_for = ("cuda") if IS_FBCODE else ("cpu", "cuda")
 instantiate_device_type_tests(TestNNCOpInfo, globals(), only_for=only_for)
 

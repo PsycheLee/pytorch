@@ -777,7 +777,7 @@ class TestFuser(JitTestCase):
             .check_next("return").check_not("FusionGroup_2").run(str(graph))
 
     @unittest.skipIf(IS_SANDCASTLE, "NYI: fuser CPU support for Sandcastle")
-    @unittest.skip("Test is flaky, see pytorch/pytorch/issues/8746")
+    @unittest.skip("Test is flaky, see pytorch/issues/8746")
     @enable_cpu_fuser
     def test_lstm_traced_cpu(self):
         inputs = get_lstm_inputs('cpu')
@@ -787,7 +787,7 @@ class TestFuser(JitTestCase):
             FileCheck.check("FusionGroup").run(str(graph))
         except RuntimeError as e:
             if 'Failed to compile' in e.args[0]:
-                warnings.warn('CPU fuser test has failed! This is not a hard failure, '  # noqa: F821
+                warnings.warn('CPU fuser test has failed! This is not a hard failure, ' 
                               'because the kernels sometimes trigger bugs in compilers '
                               '(most notably GCC 7.2).')
                 raise unittest.SkipTest('Failed to compile') from e
