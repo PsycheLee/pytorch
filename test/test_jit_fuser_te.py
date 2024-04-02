@@ -2548,6 +2548,7 @@ skip_ops = [
     'conj'
 ]
 
+
 def get_name(op):
     lp = [op.name]
     if op.variant_test_name != '':
@@ -2671,7 +2672,6 @@ def f({', '.join(param_names)}):
             torch.jit._state._python_cu.drop_all_functions()
 
 
-# CPU fuser not currently used in fbcode
 only_for = ("cuda") if IS_FBCODE else ("cpu", "cuda")
 instantiate_device_type_tests(TestNNCOpInfo, globals(), only_for=only_for)
 
