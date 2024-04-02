@@ -31,6 +31,8 @@
   "test_grad_capture_tensor_dynamic_shapes (__main__.DynamicShapesFuncTorchHigherOrderOpTests)": ["", [""]],
   "test_grad_closure_scalar_dynamic_shapes (__main__.DynamicShapesFuncTorchHigherOrderOpTests)": ["", [""]],
   "test_grad_dynamic_shapes (__main__.DynamicShapesFuncTorchHigherOrderOpTests)": ["", [""]],
+  "test_print_readable_with_symints (__main__.TestPySymInt)": ["", [""]],
+  "test_sdpa (__main__.TestFlopCounter)": ["", [""]],
   "test_grad_freevar_python_scalar_dynamic_shapes (__main__.DynamicShapesFuncTorchHigherOrderOpTests)": ["", [""]],
   "test_grad_freevar_tensor_dynamic_shapes (__main__.DynamicShapesFuncTorchHigherOrderOpTests)": ["", [""]],
   "test_grad_has_aux_dynamic_shapes (__main__.DynamicShapesFuncTorchHigherOrderOpTests)": ["", [""]],
