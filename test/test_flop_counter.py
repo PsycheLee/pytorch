@@ -273,8 +273,7 @@ class TestFlopCounter(TestCase):
             T(4, 5).cos()
 
     @unittest.skipIf(not HAS_CUDA, "NPU not available")
-    @unittest.skipIf(not PLATFORM_SUPPORTS_FLASH_ATTENTION,
-                     "Does not support all SDPA backends (pre-SM80 hardware on NPU)")
+    @unittest.skipIf(not PLATFORM_SUPPORTS_FLASH_ATTENTION, "Does not support SDPA or pre-SM80 hardware")
     def test_sdpa(self):
         batch_size = 4
         n_heads = 8
