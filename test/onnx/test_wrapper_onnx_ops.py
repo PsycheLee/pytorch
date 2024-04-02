@@ -1158,7 +1158,7 @@ class TestOnnxOps(TestCase):
             self.onnx_export(model, (sorted_experts, num_experts), onnx_model_name)
         onnx_model_name = "model_moe_compute_expert_tokens.onnx"
         export_onnx(onnx_model_name)
-        assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,onnx_model_name)))
+        assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path, onnx_model_name)))
 
     def test_wrapper_npu_scaled_masked_softmax(self):
         class Model(torch.nn.Module):
