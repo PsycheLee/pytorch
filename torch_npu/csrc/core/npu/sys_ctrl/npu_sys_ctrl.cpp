@@ -225,6 +225,15 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0), repeat_init_acl_fla
 
   NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0));
   NPU_CHECK_SUPPORTED_OR_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOut(kMaxOpExecuteTimeOut));
+
+    // lazy call for the setoptin
+    for (const auto& iter : lazy_fn_) {
+        const auto& call_ = iter.first;
+        const auto& in = iter.second;
+        call_(in);
+    }
+    lazy_fn_.clear();
+
   init_flag_ = true;
   ASCEND_LOGD("Npu sys ctrl initialize successfully.");
 
@@ -288,6 +297,11 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0), repeat_init_acl_fla
 
  bool NpuSysCtrl::GetInitFlag() {
     return init_flag_;
+}
+
+void NpuSysCtrl::RegisterLazyFn(const option::OptionCallBack& call_, const std::string& in)
+{
+    lazy_fn_.emplace_back(std::make_pair(call_, in));
 }
 
 void NpuSysCtrl::RegisterReleaseFn(ReleaseFn release_fn,
