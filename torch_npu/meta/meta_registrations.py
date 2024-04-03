@@ -534,7 +534,8 @@ def npu_apply_rotary_pos_emb_meta(query, key, cos, sin, layout=1):
 
 @impl(m, "npu_moe_compute_expert_tokens")
 def npu_moe_compute_expert_tokens_meta(sorted_experts, num_experts=1):
-    return torch.empty_like(sorted_experts)
+    out = torch.zeros(num_experts, dtype=torch.int32, device='meta')
+    return torch.empty_like(out)
 
 
 @impl(m, "npu_quant_conv2d")
