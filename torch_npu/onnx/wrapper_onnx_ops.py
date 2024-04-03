@@ -791,6 +791,19 @@ class NPUAntiQuantOP(torch.autograd.Function):
             raise TypeError("The argument 'src_dtype' must be torch.int8." + pta_error(ErrCode.TYPE))
         
         return g.op("npu::NPUAntiQuant", x, scale, offset, dst_dtype_i=dst_dtype, src_dtype_i=src_dtype)
+    
+
+class NPUMoeComputeExpertTokensOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_moe_compute_expert_tokens(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g,
+                 sorted_experts: torch.Tensor,
+                 num_experts: int = 1):
+        return g.op("npu::NPUMoeComputeExpertTokens", sorted_experts, num_experts)
 
     
 class NPUQuantizeOP(torch.autograd.Function):
@@ -1079,6 +1092,10 @@ def wrapper_npu_rotary_mul(x, r1, r2):
     return NPURotaryMulOP.apply(x, r1, r2)
 
 
+def wrapper_npu_moe_compute_expert_tokens(sorted_experts, num_experts=1):
+    return NPUMoeComputeExpertTokensOP.apply(sorted_experts, num_experts)
+
+
 def wrapper_npu_prompt_flash_attention(self, query, key, value, padding_mask, atten_mask, pse_shift, actual_seq_lengths,
                                        num_heads, scale_value, pre_tokens, next_tokens, input_layout, num_key_value_heads):
     return NPUPromptFlashAttentionOP.apply(self, query, key, value, padding_mask, atten_mask, pse_shift, actual_seq_lengths,
@@ -1169,6 +1186,7 @@ def add_onnx_ops():
     torch_npu.npu_scaled_masked_softmax = wrapper_npu_scaled_masked_softmax
     torch_npu.npu_mish = wrapper_npu_mish
     torch_npu.npu_rotary_mul = wrapper_npu_rotary_mul
+    torch_npu.npu_moe_compute_expert_tokens = wrapper_npu_moe_compute_expert_tokens
     torch_npu.npu_prompt_flash_attention = wrapper_npu_prompt_flash_attention
     torch_npu.npu_incre_flash_attention = wrapper_npu_incre_flash_attention
     torch_npu.npu_masked_softmax_with_rel_pos_bias = wrapper_npu_masked_softmax_with_rel_pos_bias
