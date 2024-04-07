@@ -347,7 +347,7 @@ class Build(build_ext, object):
         self.library_dirs.append(
             os.path.relpath(os.path.join(BASE_DIR, "build/packages/torch_npu/lib")))
         super(Build, self).run()
-        if which('eu-strip') is not None:
+        if not DEBUG and which('eu-strip') is not None:
             generate_dbg_files_and_strip()
 
 
@@ -504,6 +504,7 @@ setup(
             extra_compile_args=extra_compile_args + ['-fstack-protector-all'] + ['-D__FILENAME__=\"InitNpuBindings.cpp\"'],
             library_dirs=["lib"],
             extra_link_args=extra_link_args + ['-Wl,-rpath,$ORIGIN/lib'],
+            define_macros=[('_GLIBCXX_USE_CXX11_ABI', '0'), ('GLIBCXX_USE_CXX11_ABI', '0')]
         ),
     ],
     extras_require={
