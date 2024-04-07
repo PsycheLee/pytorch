@@ -857,8 +857,10 @@ def wrapper_npu_one_hot(self, num_classes=-1, depth=1, on_value=1, off_value=0):
 def wrapper_npu_slice(self, offsets, size):
     return NPUSliceOP.apply(self, offsets, size)
 
+
 def wrapper_npu_moe_compute_expert_tokens(sorted_experts, num_experts=1):
     return NPUMoeComputeExpertTokensOP.apply(sorted_experts, num_experts)
+
 
 def wrapper_npu_roi_align(self, rois, spatial_scale, pooled_height, pooled_width,
                           sample_num, roi_end_mode):
