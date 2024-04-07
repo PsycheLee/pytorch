@@ -50,7 +50,7 @@ from torch_npu.distributed.checkpoint.checkpoint import apply_dcp_patch
 from torch_npu.utils.error_code import ErrCode, pta_error
 from torch_npu.asd.asd import _asd_patch
 from .version import __version__ as __version__
-from .meta import meta_registrations
+from .meta import _meta_registrations
 from . import _op_plugin_docs
 del _op_plugin_docs
 
