@@ -31,6 +31,7 @@
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "third_party/acl/inc/acl/acl_op_compiler.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
+#include "third_party/acl/inc/acl/aclnn.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include  "torch_npu/csrc/toolkit/profiler/common/utils.h"
@@ -268,8 +269,13 @@ NpuSysCtrl::SysStatus NpuSysCtrl::OverflowSwitchEnable() {
         c10_npu::NPUEventManager::GetInstance().ClearEvent();
         auto stream = c10_npu::getCurrentNPUStream();
         NPU_CHECK_WARN(c10_npu::acl::AclrtDestroyStreamForce(stream));
+        ASCEND_LOGD("Npu sys ctrl begin");
+        NPU_CHECK_WARN(aclnnFinalize());
+        ASCEND_LOGD("Npu sys aclnnFinalize successfully");
         NPU_CHECK_WARN(c10_npu::ResetUsedDevices());
+        ASCEND_LOGD("Npu sys ResetUsedDevices successfully");
         NPU_CHECK_WARN(aclFinalize());
+        ASCEND_LOGD("Npu sys aclFinalize successfully");
         }, ReleasePriority::PriorityLast);
 
     init_flag_ = false;

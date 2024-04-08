@@ -23,7 +23,6 @@ extern "C" {
 #define ACL_MAJOR_VERSION    1
 #define ACL_MINOR_VERSION    2
 #define ACL_PATCH_VERSION    0
-
 /**
  * @ingroup AscendCL
  * @brief acl initialize
@@ -47,7 +46,6 @@ ACL_FUNC_VISIBILITY aclError aclInit(const char *configPath);
  * @retval OtherValues Failure
  */
 ACL_FUNC_VISIBILITY aclError aclFinalize();
-
 /**
  * @ingroup AscendCL
  * @brief query ACL interface version
