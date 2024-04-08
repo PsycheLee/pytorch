@@ -99,6 +99,7 @@ typedef enum aclrtMemAttr {
     ACL_DDR_MEM_P2P_NORMAL,
     ACL_HBM_MEM_P2P_HUGE,
     ACL_HBM_MEM_P2P_NORMAL,
+    ACL_HBM_MEM_EXTRA_HUGE,
 } aclrtMemAttr;
 
 typedef enum aclrtGroupAttr {
