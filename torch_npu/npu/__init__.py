@@ -88,12 +88,21 @@ __all__ = [
     "LongTensor",
     "ShortTensor",
     "BFloat16Tensor",
+    "BFloat16Storage",
     "current_blas_handle",
     "config",
     "matmul",
     "conv",
     "enable_deterministic_with_backward",
-    "disable_deterministic_with_backward"
+    "disable_deterministic_with_backward",
+    "enable_flash_sdp",
+    "enable_math_sdp",
+    "enable_mem_efficient_sdp",
+    "flash_sdp_enabled",
+    "math_sdp_enabled",
+    "mem_efficient_sdp_enabled",
+    "preferred_linalg_library",
+    "sdp_kernel"
 ]
 
 from typing import Tuple, Union

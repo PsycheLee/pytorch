@@ -11,4 +11,5 @@ from ._dynamo import add_dynamo_methods
 from ._optim import add_optim_method
 from .asd_detector import set_asd_loss_scale, register_asd_hook
 
-__all__ = ["save_async"]
+__all__ = ["save_async", "npu_combine_tensors", "get_part_combined_tensor", "is_combined_tensor_valid",
+           "register_asd_hook", "set_asd_loss_scale"]

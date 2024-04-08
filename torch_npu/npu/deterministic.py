@@ -5,8 +5,10 @@ from torch.autograd.function import Function
 from torch._subclasses.fake_tensor import FakeTensor
 from torch_npu.utils.error_code import ErrCode, pta_error
 
+__all__ = ["enable_deterministic_with_backward", "disable_deterministic_with_backward"]
 
-class DeterministicAlgorithmsBenginOp(Function):
+
+class _DeterministicAlgorithmsBenginOp(Function):
 
     @staticmethod
     def forward(ctx, tensor):
@@ -29,7 +31,7 @@ class DeterministicAlgorithmsBenginOp(Function):
         return grad_outputs
 
 
-class DeterministicAlgorithmsEndOp(Function):
+class _DeterministicAlgorithmsEndOp(Function):
     @staticmethod
     def forward(ctx, tensor):
         if isinstance(tensor, FakeTensor):
@@ -52,8 +54,8 @@ class DeterministicAlgorithmsEndOp(Function):
 
 
 def enable_deterministic_with_backward(tensor: Tensor):
-    return DeterministicAlgorithmsBenginOp.apply(tensor)
+    return _DeterministicAlgorithmsBenginOp.apply(tensor)
 
 
 def disable_deterministic_with_backward(tensor: Tensor):
-    return DeterministicAlgorithmsEndOp.apply(tensor)
+    return _DeterministicAlgorithmsEndOp.apply(tensor)
