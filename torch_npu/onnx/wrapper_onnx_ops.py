@@ -1171,7 +1171,6 @@ def wrapper_npu_mm_all_reduce_base(x1, x2, hcom, reduce_op, bias, antiquant_scal
                                       dequant_scale, antiquant_group_size, comm_turn)
 
 
-
 def wrapper_npu_weight_quant_batchmatmul(x, weight, antiquant_scale, antiquant_offset, 
                                            quant_scale, quant_offset, bias, antiquant_group_size):
     return NPUWeightQuantBatchMatmulOP.apply(x, weight, antiquant_scale, antiquant_offset, 
