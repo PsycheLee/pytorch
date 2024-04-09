@@ -58,7 +58,7 @@ del _op_plugin_docs
 _cann_package_check()
 
 
-__all__ = ["ErrCode", "pta_error"]
+__all__ = ["ErrCode"]
 
 
 def _wrap_torch_error_func(func):
