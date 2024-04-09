@@ -152,11 +152,7 @@ aclError OpCommandImpl::InnerRun(
     int index = 0;
     do {
         if (params.customHandler) {
-            ret = params.customHandler();
-            if (ret != ACL_ERROR_NONE) {
-                C10_NPU_SHOW_ERR_MSG();
-                TORCH_CHECK(false, "Custom hand fail!", OPS_ERROR(ErrCode::ACL));
-            }
+            OPS_CHECK_ERROR(params.customHandler());
             index++;
             continue;
         }
