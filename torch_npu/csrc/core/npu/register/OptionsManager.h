@@ -37,6 +37,8 @@ public:
     static bool CheckNslbEnable();
     static uint32_t GetNslbCntVal();
     static bool CheckGeInitDisable();
+    static bool CheckPerfDumpEnable();
+    static std::string GetPerfDumpPath();
 
 private:
     static int GetBoolTypeOption(const char* env_str, int defaultVal = 0);
