@@ -38,9 +38,12 @@ from torch_npu import profiler
 from torch_npu.contrib.function import npu_functional
 from torch_npu.contrib.module import npu_modules
 <<<<<<< HEAD
+<<<<<<< HEAD
 from torch_npu.utils import _apply_module_patch, _add_tensor_methods, _add_collect_env_methods,\
      _add_storage_methods, _add_serialization_methods, apply_device_patch, add_dynamo_methods, add_optim_method
 =======
+=======
+>>>>>>> e7a96d3bc (add step time)
 from torch_npu.utils import apply_module_patch, add_tensor_methods, add_collect_env_methods, add_step_patch,\
      add_storage_methods, add_serialization_methods, apply_device_patch, add_dynamo_methods, add_optim_method
 >>>>>>> 294fe3aaf (add step time)
