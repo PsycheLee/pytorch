@@ -619,8 +619,13 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     oss << "perf_dump_" << pid << "_" << device_id << ".log";
     std::string log_file_name = oss.str();
     // auto log_file_name = os.path.join(perf_dump_path, f"perf_dump_{pid}_{node_ip}_{device_id}.log")
+<<<<<<< HEAD
     auto perfDumpPath = c10_npu::option::OptionsManager::GetPerfDumpPath();
     filepath = c10::str(perfDumpPath, "/", log_file_name);
+=======
+    auto perfDumpPath = c10_npu::option::OptionsManager::GetPerfDumpPath()
+    filepath = c10::str(perfDumpPath, "/", log_file_name.str());
+>>>>>>> 294fe3aaf (add step time)
     char abs_path[PATH_MAX] = {'\0'};
     if (realpath(filepath.c_str(), abs_path) == nullptr) {
         TORCH_CHECK(0, "perfDumpPath is not realpath.", DIST_ERROR(ErrCode::NOT_FOUND));
