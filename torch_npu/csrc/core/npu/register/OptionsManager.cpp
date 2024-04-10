@@ -184,5 +184,22 @@ bool OptionsManager::CheckGeInitDisable()
     return Check_Ge_Init_Disable;
 }
 
+bool OptionsManager::CheckPerfDumpEnable()
+{
+    char* perf_dump_enable = std::getenv("PERF_DUMP_ENABLE");
+    return (perf_dump_enable == nullptr) ? false : true;
+}
+
+std::string OptionsManager::GetPerfDumpPath()
+{
+    char* perf_dump_path = std::getenv("PERF_DUMP_PATH");
+    if (perf_dump_path != nullptr) {
+        return std::string(perf_dump_path);
+    } else {
+        return "";
+    }
+}
+
+
 } // namespace option
 } // namespace c10_npu

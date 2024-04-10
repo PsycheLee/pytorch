@@ -1067,7 +1067,6 @@ PyObject* THNPModule_tensor_storage_resize(PyObject* self, PyObject* args)
     at::Tensor tensor = _r.tensor(0);
     int64_t new_size = _r.toInt64(1);
     return THPVariable_Wrap(at_npu::native::npu_storage_resize(tensor, new_size));
-
     END_HANDLE_TH_ERRORS
 }
 
