@@ -3555,7 +3555,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
                 x = torch.randn(3)
                 return x * 2
 
-            self.assertEqual(f().device.type, "npu:0")
+            self.assertEqual(f().device.type, "npu")
             self.assertEqual(counter.frame_count, 1)
 
             torch.set_default_device("cpu")
@@ -3651,7 +3651,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
                 return z
 
         model = Repro()
-        params = {"ipt": torch.tensor([[0.0, 1, 2, 4]])}
+        params = {"input": torch.tensor([[0.0, 1, 2, 4]])}
         params["out"] = [
             torch.empty(0, dtype=torch.float32),  # mantissa
             torch.empty(0, dtype=torch.int32),  # exponent
@@ -3696,7 +3696,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
                 return self.fn(**inp)
 
         inputs = {
-            "ipt": torch.randn([2, 9]).uniform_(0, 1),
+            "input": torch.randn([2, 9]).uniform_(0, 1),
             "target": torch.randn([2, 9]).uniform_(0, 1),
             "reduction": "mean",
         }
