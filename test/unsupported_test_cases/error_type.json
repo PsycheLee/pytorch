@@ -4,6 +4,6 @@
   "MEMORY": "memory error",
   "NOT_SUPPORT": "feature or operators cannot be supported",
   "HCCL": "hccl error",
-  "AssertRaisesRegex_Error": "the RuntimeError string does not match",
+  "ERROR_MSG_UNMATCH": "the RuntimeError string does not match",
   "OTHER": "other errors"
 }
