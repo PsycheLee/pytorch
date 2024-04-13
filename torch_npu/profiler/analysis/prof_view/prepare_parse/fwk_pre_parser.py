@@ -51,3 +51,17 @@ class TreeBuildParser(BaseParser):
             print_error_msg("Failed to build torch op tree.")
             return Constant.FAIL, []
         return Constant.SUCCESS, torch_op_node
+
+
+class FwkApiDbPreParser(BaseParser):
+
+    def __init__(self, name: str, param_dict: dict):
+        super().__init__(name, param_dict)
+    
+    def run(self, deps_data: dict):
+        try:
+            fwk_api_data = FwkFileParser(self._profiler_path).get_fwk_api()
+        except Exception:
+            print_error_msg("Failed to get fwk api data.")
+            return Constant.FAIL, {}
+        return Constant.SUCCESS, fwk_api_data

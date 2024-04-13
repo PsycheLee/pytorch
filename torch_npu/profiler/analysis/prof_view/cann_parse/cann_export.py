@@ -104,4 +104,4 @@ class CANNTimelineParser(BaseParser):
                 for file in os.listdir(self._output_path):
                     if re.match(patten, file) and os.path.isfile(os.path.join(self._output_path, file)):
                         return Constant.SUCCESS, None
-                time.sleep(0.5)
+                time.sleep(0.1)
