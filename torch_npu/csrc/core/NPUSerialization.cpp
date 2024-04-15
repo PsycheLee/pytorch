@@ -20,6 +20,7 @@ std::unordered_map<std::string, aclFormat> FORMAT_INFO = {
     {"FRACTAL_Z_3D", ACL_FRACTAL_Z_3D},
 };
 
+
 void npu_info_serialization(const at::Tensor& t, std::unordered_map<std::string, bool>& map) {
   at_npu::native::StorageDescHelper::GetDescForSerialization(t, map);
 }
