@@ -150,7 +150,7 @@ std::string GetAclConfigJsonPath() {
 
 namespace c10_npu {
 
-NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0), repeat_init_acl_flag_(true) {}
+NpuSysCtrl::NpuSysCtrl() : repeat_init_acl_flag_(true), init_flag_(false), device_id_(0) {}
 
 // Get NpuSysCtrl singleton instance
  NpuSysCtrl& NpuSysCtrl::GetInstance() {
@@ -174,7 +174,7 @@ NpuSysCtrl::NpuSysCtrl() : init_flag_(false), device_id_(0), repeat_init_acl_fla
         repeat_init_acl_flag_ = false;
         ASCEND_LOGI("acl has allready init by other component.");
     } else if (init_ret != ACL_ERROR_NONE) {
-        NPU_CHECK_ERROR(init_ret);
+        NPU_CHECK_ERROR(init_ret, "aclInit");
     }
 
     if (c10_npu::option::OptionsManager::CheckAclDumpDateEnable()) {

@@ -29,12 +29,35 @@ def npu_incre_flash_attention_forward(query, key, value, *, padding_mask=None, a
 
 @impl(m, "npu_prompt_flash_attention")
 def npu_prompt_flash_attention_forward(query, key, value, *, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None, deq_scale1=None, quant_scale1=None, deq_scale2=None, quant_scale2=None, quant_offset2=None, num_heads=1, scale_value=1.0, pre_tokens=2147473647, next_tokens=0, input_layout="BSH", num_key_value_heads=0, actual_seq_lengths_kv=None, sparse_mode=0):
+    tmp_out = torch.empty_like(query, dtype=query.dtype, device='meta')
+    if input_layout == "BNSD_BSND":
+        tmp_out = torch.empty([query.size(0), query.size(2), query.size(1), query.size(3)], dtype=query.dtype, device='meta')
+
     if quant_scale2 is not None:
-        return torch.empty_like(query, dtype=torch.int8)
+        return torch.empty_like(tmp_out, dtype=torch.int8)
     elif query.dtype == torch.int8:
-        return torch.empty_like(query, dtype=torch.half)
+        return torch.empty_like(tmp_out, dtype=torch.half)
     else:
-        return torch.empty_like(query, dtype=query.dtype)
+        return torch.empty_like(tmp_out, dtype=query.dtype)
+
+
+@impl(m, "npu_fused_infer_attention_score")
+def npu_fused_infer_attention_score_forward(query, key, value, *, pse_shift = None, atten_mask = None, actual_seq_lengths = None, actual_seq_lengths_kv = None,
+                                      dequant_scale1 = None, quant_scale1 = None, dequant_scale2 = None, quant_scale2 = None,
+                                      quant_offset2 = None, antiquant_scale = None, antiquant_offset = None, block_table = None,
+                                      query_padding_size = None, kv_padding_size = None,
+                                      num_heads = 1, scale = 1.0, pre_tokens = 2147483647, next_tokens = 2147483647, input_layout = "BSH", num_key_value_heads = 0,
+                                      sparse_mode = 0, inner_precise = 0, block_size = 0, antiquant_mode = 0, softmax_lse_flag = False):
+    tmp_out = torch.empty_like(query, dtype=query.dtype, device='meta')
+    if input_layout == "BNSD_BSND":
+        tmp_out = torch.empty([query.size(0), query.size(2), query.size(1), query.size(3)], dtype=query.dtype, device='meta')
+
+    if quant_scale2 is not None:
+        return (torch.empty_like(tmp_out, dtype=torch.int8), torch.empty_like(query))
+    elif query.dtype == torch.int8:
+        return (torch.empty_like(tmp_out, dtype=torch.half), torch.empty_like(query))
+    else:
+        return (torch.empty_like(tmp_out), torch.empty_like(query))
 
 
 @impl(m, "npu_fusion_attention")
@@ -386,6 +409,7 @@ def bias_shape_check(x2, bias, batch_val):
 def quant_matmul_shape_check(x1, x2, scale, offset, pertoken_scale):
     X_MAX_DIM = 6
     X_MIN_DIM = 2
+    LAST_DIM_LIMIT = 65535
     x1_dim_num = x1.dim()
     x2_dim_num = x2.dim()
     x1_m_dim = x1.size(x1_dim_num - 2)
@@ -403,6 +427,10 @@ def quant_matmul_shape_check(x1, x2, scale, offset, pertoken_scale):
     torch._check(
         x1_k_dim == x2_k_dim,
         lambda: "k dim of x1 and x2 need be same, please check k dim of x1 and x2",
+    )
+    torch._check(
+        x1_k_dim <= LAST_DIM_LIMIT and x2_n_dim <= LAST_DIM_LIMIT,
+        lambda: "k dim or n dim is larger than 65535, please check k dim and n dim",
     )
     if offset is not None:
         offset_dim_num = offset.dim()
