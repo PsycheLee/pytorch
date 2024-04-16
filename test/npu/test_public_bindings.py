@@ -276,10 +276,18 @@ class TestPublicBindings(TestCase):
                 return False
         return True
 
-
     def test_modules_can_be_imported(self):
         failures = []
         for _, modname, _ in _discover_path_importables(str(torch.__path__), "torch"):
+            try:
+                if "__main__" in modname:
+                    continue
+                import_module(modname)
+            except Exception as e:
+                # Some current failures are not ImportError
+                failures.append((modname, type(e)))
+
+        for _, modname, _ in _discover_path_importables(str(torch_npu.__path__), "torch_npu"):
             try:
                 if "__main__" in modname:
                     continue
@@ -552,4 +560,4 @@ class TestPublicBindings(TestCase):
 
 
 if __name__ == '__main__':
-    pass
+    run_tests()
