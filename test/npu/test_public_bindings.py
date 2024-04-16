@@ -52,6 +52,7 @@ tempFilter = {
     "torch_npu.profiler.analysis.prof_view.prof_db_parse.fwk_api_db_parser.TaskQueueDataOri",
     "torch_npu.profiler.analysis.prof_view.prof_db_parse.fwk_api_db_parser.TorchOpDataOri",
     "torch_npu.profiler.analysis.prof_view.prof_db_parse.memory_db_parser.GeOpMemRecordsOri",
+    "torch_npu.profiler.analysis.prof_view.prof_db_parse.fwk_api_db_parser.CannNodeLaunchApiOri",
     "torch_npu.utils.collect_env.PathManager",
     "torch_npu.utils.collect_env.namedtuple",
     "torch_npu.npu_add_rms_norm",
