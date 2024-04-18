@@ -41,6 +41,7 @@ public:
     static bool CheckTriCombinedOptimizerEnable();
     static bool CheckAclDumpDateEnable();
     static uint32_t GetHCCLExecTimeout();
+    static uint32_t GetEventWaitTimeout();
     static uint32_t CheckUseHcclAsyncErrorHandleEnable();
     static uint32_t CheckUseDesyncDebugEnable();
     static std::string CheckDisableDynamicPath();
