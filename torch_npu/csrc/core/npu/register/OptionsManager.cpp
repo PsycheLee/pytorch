@@ -118,9 +118,9 @@ uint32_t OptionsManager::GetHCCLExecTimeout()
     return static_cast<uint32_t>(envFlag);
 }
 
-uint32_t OptionsManager::GetEventWaitTimeout()
+uint32_t OptionsManager::GetHCCLEventTimeout()
 {
-    char* env_val = std::getenv("EVENT_WAIT_TIMEOUT");
+    char* env_val = std::getenv("HCCL_EVENT_TIMEOUT");
     int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 0;
     return static_cast<uint32_t>(envFlag);
 }
