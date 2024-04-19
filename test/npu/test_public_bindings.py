@@ -246,7 +246,8 @@ tempFilter = {
     "torch_npu.npu_swiglu",
     "torch_npu.npu_trans_quant_param",
     "torch_npu.one_",
-    "torch_npu.pta_error"
+    "torch_npu.pta_error",
+    "torch_npu.npu_moe_compute_expert_tokens"
 }
 
 
