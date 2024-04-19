@@ -1749,6 +1749,59 @@ class TestGroupedMatmul(TestCase):
             self.assertTrue(w[0].shape[1] == res[0].shape[1])
 
 
+class TestGMMTensor(TestCase):
+    def test_npu_gmm_tensor_meta(self):
+        with FakeTensorMode():
+            torch.manual_seed(0)
+            x = torch.randn(6, 256, dtype=torch.float16).npu()
+            w = torch.randn(3, 256, 128, dtype=torch.float16).npu()
+            b = torch.randn(3, 128, dtype=torch.float16).npu()
+            group_list = torch.zeros(3)
+            group_list[0] = 1
+            group_list[1] = 3
+            group_list[2] = 6
+            group_type = 0
+
+            res = torch_npu.npu_gmm_tensor(x, w, group_list.npu(), bias=b, group_type=group_type)
+            self.assertTrue(x.shape[0] == res.shape[0])
+            self.assertTrue(w.shape[2] == res.shape[1])
+            self.assertTrue(b.shape[1] == res.shape[1])
+
+    def test_npu_gmm_tensor_meta_x_transposed(self):
+        with FakeTensorMode():
+            torch.manual_seed(0)
+            x = torch.randn(256, 6, dtype=torch.float16).npu()
+            w = torch.randn(3, 256, 128, dtype=torch.float16).npu()
+            b = torch.randn(3, 128, dtype=torch.float16).npu()
+            group_list = torch.zeros(3)
+            group_list[0] = 1
+            group_list[1] = 3
+            group_list[2] = 6
+            group_type = 0
+
+            res = torch_npu.npu_gmm_tensor(x, w, group_list.npu(), bias=b, group_type=group_type)
+            self.assertTrue(x.shape[1] == res.shape[0])
+            self.assertTrue(w.shape[2] == res.shape[1])
+            self.assertTrue(b.shape[1] == res.shape[1])
+
+    def test_npu_gmm_tensor_meta_weight_transposed(self):
+        with FakeTensorMode():
+            torch.manual_seed(0)
+            x = torch.randn(6, 256, dtype=torch.float16).npu()
+            w = torch.randn(3, 128, 256, dtype=torch.float16).npu()
+            b = torch.randn(3, 128, dtype=torch.float16).npu()
+            group_list = torch.zeros(3)
+            group_list[0] = 1
+            group_list[1] = 3
+            group_list[2] = 6
+            group_type = 0
+
+            res = torch_npu.npu_gmm_tensor(x, w, group_list.npu(), bias=b, group_type=group_type)
+            self.assertTrue(x.shape[0] == res.shape[0])
+            self.assertTrue(w.shape[1] == res.shape[1])
+            self.assertTrue(b.shape[1] == res.shape[1])
+
+
 class TestQuantMatmul(TestCase):
     def test_npu_quant_matmul_meta(self):
         with FakeTensorMode():

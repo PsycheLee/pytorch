@@ -298,6 +298,19 @@ def npu_grouped_matmul_meta(x, weight, *, bias, scale=None, offset=None, antiqua
     return y
 
 
+@impl(m, "npu_gmm_tensor")
+def npu_gmm_tensor_meta(x, weight, group_list, *, bias=None, group_type=-1):
+    BM = x.shape[0]
+    N = weight.shape[2]
+    if x.shape[0] == weight.shape[1]:
+        BM = x.shape[1]
+    elif x.shape[1] == weight.shape[2]:
+        N = weight.shape[1]
+
+    y = x.new_empty((BM, N), dtype=x.dtype)
+    return y
+
+
 @impl(m, "npu_scatter_nd_update")
 def scatter_nd_update_meta(self, indices, updates):
     return torch.empty_like(self, dtype=self.dtype)
