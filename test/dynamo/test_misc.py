@@ -2112,7 +2112,7 @@ utils_device.CURRENT_DEVICE == None""".split(
             return np.take_along_axis(x, i, a)
 
         def sample_to_args(s):
-            args = (s.ipt, *sample.args)
+            args = (s.input, *sample.args)
             return tuple(a.numpy() if isinstance(a, torch.Tensor) else a for a in args)
 
         samples = list(
@@ -2669,7 +2669,7 @@ utils_device.CURRENT_DEVICE == None""".split(
             input_tensor1 = torch.randn(vec1)
             input_tensor2 = torch.randn(vec2)
             out_tensor = torch.empty(shape)
-            args = {"ipt": input_tensor1, "vec2": input_tensor2, "out": out_tensor}
+            args = {"input": input_tensor1, "vec2": input_tensor2, "out": out_tensor}
             res = compile_fn(args)
             opt_res = res.clone()  # cuz this is out and we mutate it
             res = CustomModel()(args)
@@ -4316,8 +4316,8 @@ def fn():
         from torch.testing._internal.common_methods_invocations import SampleInput
 
         def fn(sample):
-            if isinstance(sample.ipt, torch.Tensor):
-                return sample.ipt * 2
+            if isinstance(sample.input, torch.Tensor):
+                return sample.input * 2
             return torch.zeros(())
 
         sample = SampleInput(torch.ones(2))
