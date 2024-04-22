@@ -2100,7 +2100,7 @@ class GraphModule(torch.nn.Module):
 
     def test_fn_with_kwargs_in_torch_ops(self):
         def fn(x):
-            return wrap(lambda z: torch.cos(ipt=z), x)
+            return wrap(lambda z: torch.cos(input=z), x)
 
         x = torch.randn(3)
         self._test_wrap_simple(fn, default_args_generator((x,)), 2)

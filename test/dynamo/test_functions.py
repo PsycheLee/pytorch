@@ -540,7 +540,7 @@ class FunctionTests(torch._dynamo.test_case.TestCase):
     @make_test
     def test_is_floating_point(x):
         y = x + 1
-        return torch.is_floating_point(y), torch.is_floating_point(ipt=y)
+        return torch.is_floating_point(y), torch.is_floating_point(input=y)
 
     @make_test
     def test_dtype(x):
