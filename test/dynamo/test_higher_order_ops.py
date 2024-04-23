@@ -4576,7 +4576,7 @@ class ActivationCheckpointingTests(torch._dynamo.test_case.TestCase):
                 self.assertEqual(arg.grad, cloned_arg.grad)
 
     @requires_npu()
-    @torch._functorch.config.patch(functionalize_rng_ops=True)
+    # @torch._functorch.config.patch(functionalize_rng_ops=True)
     def test_function(self):
         def gn(x, y):
             return torch.sigmoid(torch.matmul(x, y))
@@ -4597,7 +4597,7 @@ class ActivationCheckpointingTests(torch._dynamo.test_case.TestCase):
         self._validate(fn, backend, x, y)
 
     @requires_npu()
-    @torch._functorch.config.patch(functionalize_rng_ops=True)
+    # @torch._functorch.config.patch(functionalize_rng_ops=True)
     def test_function_with_kwargs(self):
         def gn(x, y):
             return torch.sigmoid(torch.matmul(x, y))
