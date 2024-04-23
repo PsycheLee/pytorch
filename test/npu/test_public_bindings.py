@@ -6,12 +6,12 @@ from typing import Callable
 import inspect
 import json
 import os
+from pathlib import Path
 import unittest
 from torch.testing._internal.common_utils import TestCase, run_tests, IS_JETSON, IS_WINDOWS
 import torch
 import torch_npu
 import torch_npu.testing
-
 
 tempFilter = {
     "torch_npu.contrib.FastBatchNorm1d",
@@ -93,6 +93,31 @@ NOT_IMPORTED_WHEN_TEST_WRITTEN = {
     "torch_npu.npu_fused_attention_layernorm_qkv_fwd",
     "torch_npu.npu_fused_attention_score_fwd"
 }
+
+
+def _discover_path_importables(pkg_pth, pkg_name):
+    """Yield all importables under a given path and package.
+
+    This is like pkgutil.walk_packages, but does *not* skip over namespace
+    packages. Taken from init-py-required-for-pkgutil-walk-packages-in-python3
+    """
+    for dir_path, _d, file_names in os.walk(pkg_pth):
+        pkg_dir_path = Path(dir_path)
+
+        if pkg_dir_path.parts[-1] == '__pycache__':
+            continue
+
+        if all(Path(_).suffix != '.py' for _ in file_names):
+            continue
+
+        rel_pt = pkg_dir_path.relative_to(pkg_pth)
+        pkg_pref = '.'.join((pkg_name,) + rel_pt.parts)
+        yield from (
+            pkg_path
+            for _, pkg_path, _ in pkgutil.walk_packages(
+            (str(pkg_dir_path),), prefix=f'{pkg_pref}.',
+        )
+        )
 
 
 class TestPublicBindings(TestCase):
@@ -347,11 +372,11 @@ class TestPublicBindings(TestCase):
                 # if there is a "from foo import a" inside the "bar.py".
                 modname = allow_dict["being_migrated"].get(modname, modname)
                 elem_modname_starts_with_mod = elem_module is not None and \
-                    elem_module.startswith(modname) and \
-                    '._' not in elem_module
+                                               elem_module.startswith(modname) and \
+                                               '._' not in elem_module
                 if not why_not_looks_public and not elem_modname_starts_with_mod:
                     why_not_looks_public = f"because its `__module__` attribute (`{elem_module}`) is not within the " \
-                        f"torch library or does not start with the submodule where it is defined (`{modname}`)"
+                                           f"torch library or does not start with the submodule where it is defined (`{modname}`)"
                 # elem's name must NOT begin with an `_` and it's module name
                 # SHOULD start with it's current module since it's a public API
                 looks_public = not elem.startswith('_') and elem_modname_starts_with_mod
@@ -379,13 +404,13 @@ class TestPublicBindings(TestCase):
 
                     if looks_public:
                         why_looks_public = "it does look public because it follows the rules from the doc above " \
-                            "(does not start with `_` and has a proper `__module__`)."
+                                           "(does not start with `_` and has a proper `__module__`)."
                         fix_looks_public = "make its name start with `_`"
                     else:
                         why_looks_public = why_not_looks_public
                         if not elem_modname_starts_with_mod:
-                            fix_looks_public = "make sure the `__module__` is properly set and points to a submodule "\
-                                f"of `{modname}`"
+                            fix_looks_public = "make sure the `__module__` is properly set and points to a submodule " \
+                                               f"of `{modname}`"
                         else:
                             fix_looks_public = "remove the `_` at the beginning of the name"
 
@@ -410,7 +435,8 @@ class TestPublicBindings(TestCase):
                 for elem in all_api:
                     if not elem.startswith('_'):
                         check_one_element(elem, modname, mod, is_public=True, is_all=False)
-        for _, modname, ispkg in pkgutil.walk_packages(path=torch.__path__, prefix=torch.__name__ + '.'):
+
+        for _, modname, ispkg in _discover_path_importables(str(torch.__path__), "torch"):
             test_module(modname)
 
         for _, modname, ispkg in pkgutil.walk_packages(path=torch_npu.__path__, prefix=torch_npu.__name__ + '.'):
@@ -422,8 +448,8 @@ class TestPublicBindings(TestCase):
         msg = "All the APIs below do not meet our guidelines for public API from " \
               "pytorch wiki Public-API-definition-and-documentation.\n"
         msg += "Make sure that everything that is public is expected (in particular that the module " \
-            "has a properly populated `__all__` attribute) and that everything that is supposed to be public " \
-            "does look public (it does not start with `_` and has a `__module__` that is properly populated)."
+               "has a properly populated `__all__` attribute) and that everything that is supposed to be public " \
+               "does look public (it does not start with `_` and has a `__module__` that is properly populated)."
         msg += "\n\nFull list:\n"
         msg += "\n".join(map(str, failure_list))
 
