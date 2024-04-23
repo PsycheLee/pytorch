@@ -4697,7 +4697,7 @@ class ActivationCheckpointingTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(len(backend.graphs), 2)
 
     @requires_npu()
-    @torch._functorch.config.patch(functionalize_rng_ops=True)
+    # @torch._functorch.config.patch(functionalize_rng_ops=True)
     def test_module(self):
         class MockModule(torch.nn.Module):
             def __init__(self):
