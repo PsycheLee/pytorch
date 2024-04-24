@@ -1,5 +1,7 @@
 import os
 import warnings
+import json
+import importlib.metadata
 import logging as logger
 import functools
 from functools import wraps
@@ -12,6 +14,10 @@ except ImportError:
     IS_TORCHAIR_INSTALLED = False
 else:
     IS_TORCHAIR_INSTALLED = True
+try:
+    from packaging.version import Version as Version
+except ImportError:
+    from distutils.version import LooseVersion as Version
 
 _device_constructors()
 
@@ -36,6 +42,10 @@ torch_cuda_fn_white_list = [
 ]
 torch_distributed_fn_white_list = ['__init__']
 device_kwargs_list = ['device', 'device_type', 'map_location']
+is_available = torch.cuda.is_available
+cur_path = os.path.dirname(os.path.realpath(__file__))
+config_path = os.path.join(cur_path, 'apis_config.json')
+
 
 
 def wrapper_cuda(fn):
@@ -211,6 +221,96 @@ def warning_fn(msg, rank0=True):
         warnings.warn(msg, ImportWarning)
 
 
+def _get_function_from_string(attribute_string):
+    try:
+        module_path, _, attr_name = attribute_string.rpartition('.')
+        module = importlib.import_module(module_path)
+        return [module, attr_name]
+    except Exception:
+        return []
+    
+
+def _get_method_from_string(attribute_string):
+    try:
+        parts = attribute_string.split('.')
+        module_path = '.'.join(parts[:-2])
+        class_name = parts[-2]
+        attr_name = parts[-1]
+        module = getattr(importlib.import_module(module_path), class_name)
+        return [module, attr_name]
+    except Exception:
+        return []
+    
+
+def _get_package_version(package_name):
+    try:
+        return importlib.metadata.version(package_name)
+    except importlib.metadata.PackageNotFoundError:
+        return None
+    
+
+def _compare_versions(current_version, version):
+    return Version(current_version) >= Version(version)
+
+
+def _check_input_file_valid(file_path):
+    if os.path.islink(os.path.abspath(file_path)):
+        return False
+    input_path = os.path.realpath(file_path)
+    if not os.path.exists(input_path):
+        return False
+    if not os.access(input_path, os.R_OK):
+        return False
+    if not len(os.path.basename(input_path)) <= 200:
+        return False
+    if os.path.getsize(input_path) > 10 * 1024 ** 2:
+        return False
+    return True
+
+
+def _load_json_file(file_path):
+    if not _check_input_file_valid(file_path):
+        return {}
+    try:
+        with open(file_path, 'r') as file:
+            file_dict = json.load(file)
+            if not isinstance(file_dict, dict):
+                return {}
+            return file_dict
+    except json.JSONDecodeError:
+        return {}
+    
+
+def _wrapper_libraries_func(fn):
+    @wraps(fn)
+    def decorated(*args, **kwargs):
+        patched_is_available = torch.cuda.is_available
+        torch.cuda.is_available = is_available
+        result = fn(*args, **kwargs)
+        torch.cuda.is_available = patched_is_available
+        return result
+    
+    return decorated
+
+
+def _do_wrapper_libraries_func(json_dict):
+    for key, value in json_dict.items():
+        current_version = _get_package_version(key)
+        if not current_version:
+            continue
+        version = value.get('version')
+        apis = value.get('apis')
+        if version and apis and _compare_versions(current_version, version):
+            for full_name, api_type in apis.items():
+                modules = None
+                if api_type == 'method':
+                    modules = _get_method_from_string(full_name)
+                elif api_type == 'function':
+                    modules = _get_function_from_string(full_name)
+                if modules and getattr(modules[0], modules[1], None):
+                    setattr(modules[0], modules[1], _wrapper_libraries_func(getattr(modules[0], modules[1])))
+
+
 def init():
     warning_fn('''
     *************************************************************************************************************
@@ -260,6 +360,8 @@ def init():
     torch.utils.data.DataLoader.__init__ = wrapper_data_loader(torch.utils.data.DataLoader.__init__)
 
     torch.jit.script = jit_script
+
+    _do_wrapper_libraries_func(_load_json_file(config_path))
 
     torch._dynamo.allowed_functions._disallowed_function_ids.function_ids = None
 
