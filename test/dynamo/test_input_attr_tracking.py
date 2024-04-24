@@ -2,7 +2,6 @@
 # flake8: noqa
 import torch
 import torch_npu
-
 import torch._dynamo
 import torch._dynamo.test_case
 import torch._dynamo.testing
@@ -70,7 +69,7 @@ class TestInputAttrTracking(torch._dynamo.test_case.TestCase):
             if node.op == "placeholder":
                 placeholder_cnt += 1
 
-        # y is already an input
+        # y is already an ipt
         self.assertEqual(placeholder_cnt, 2)
 
     def test_const_property_on_tensor(self):

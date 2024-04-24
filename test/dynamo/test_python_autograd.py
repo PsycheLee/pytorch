@@ -3,7 +3,6 @@ from typing import Callable, Dict, List, NamedTuple, Optional
 
 import torch
 import torch_npu
-
 import torch._dynamo
 from torch._dynamo.test_case import run_tests, TestCase
 from torch._dynamo.testing import CompileCounter, same
@@ -96,15 +95,15 @@ def grad(L, desired_results: List[Variable]) -> List[Variable]:
         # perform chain rule propagation specific to each compute
         dL_dinputs = entry.propagate(dL_doutputs)
 
-        # Accumulate the gradient produced for each input.
+        # Accumulate the gradient produced for each ipt.
         # Each use of a variable produces some gradient dL_dinput for that
         # use. The multivariate chain rule tells us it is safe to sum
         # all the contributions together.
-        for input1, dL_dinput in zip(entry.inputs, dL_dinputs):
-            if input1 not in dL_d:
-                dL_d[input1] = dL_dinput
+        for ipt, dL_dinput in zip(entry.inputs, dL_dinputs):
+            if ipt not in dL_d:
+                dL_d[ipt] = dL_dinput
             else:
-                dL_d[input1].value += dL_dinput.value
+                dL_d[ipt].value += dL_dinput.value
 
     # print some information to understand the values of each intermediate
     # for name, value in dL_d.items():

@@ -1,7 +1,6 @@
 # Owner(s): ["module: dynamo"]
 import torch
 import torch_npu
-
 import torch._dynamo.test_case
 import torch._dynamo.testing
 from torch._dynamo.testing import same
@@ -125,7 +124,7 @@ class TestGlobals(torch._dynamo.test_case.TestCase):
     def test_store_global_dict(self):
         def fn(x):
             global g_dict
-            val = x + g_dict.get("b")
+            val = x + g_dict["b"]
             """
             Strictly speaking, we are not testing STORE_GLOBAL
             here, since STORE_SUBSCR is actually used to store.
