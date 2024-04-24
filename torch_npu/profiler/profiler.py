@@ -118,6 +118,7 @@ class _KinetoProfile:
     def stop_trace(self):
         _stop_profiler()
 
+
     def finalize_trace(self):
         _finalize_profiler()
         self._dump_profiler_info()
