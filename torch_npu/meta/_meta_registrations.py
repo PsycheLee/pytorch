@@ -407,7 +407,7 @@ def quant_matmul_dtype_check(*args):
     if bias is not None:
         torch._check(
             bias.dtype == torch.int32 or bias.dtype == torch.bfloat16,
-            lambda: "offset's type supported for int32 and bfloat16, but bias.dtype is " + str(bias.dtype),
+            lambda: "bias's type supported for int32 and bfloat16, but bias.dtype is " + str(bias.dtype),
         )
 
 
@@ -467,6 +467,11 @@ def npu_quant_matmul_meta(x1, x2, scale, *, offset=None, pertoken_scale=None, bi
     dim_list.append(dimn)
     quant_matmul_shape_check(x1, x2, scale, offset, pertoken_scale)
     if bias is not None:
+        if bias.dtype == torch.bfloat16:
+            torch._check(
+                output_dtype == torch.bfloat16,
+                lambda: "When bias dtype is bfloat16, output_dtype must be bfloat16, but it is " + str(output_dtype),
+            )
         if bias.dim() == 3:
             torch._check(
                 len(dim_list) == 3,
@@ -523,6 +528,12 @@ def npu_quantize_meta(self, scales, zero_points, dtype, axis=1):
     elif dtype == torch.qint32:
         return torch.empty_like(self, dtype=torch.int32)
     return torch.empty_like(self, dtype=torch.int8)
+
+
+@impl(m, "npu_moe_compute_expert_tokens")
+def npu_moe_compute_expert_tokens_meta(sorted_experts, num_experts=1):
+    out = torch.zeros(num_experts, dtype=torch.int32, device='meta')
+    return torch.empty_like(out)
 
 
 @impl(m, "npu_anti_quant")

@@ -92,7 +92,7 @@ int64_t physical_numel(const at::Tensor& self)
 uint64_t getNumelForHCCL(const at::Tensor& self)
 {
     aclFormat format = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_.npu_format_;
-    if (format != ACL_FORMAT_ND and format != ACL_FORMAT_NCHW) {
+    if (!at_npu::native::FormatHelper::IsBaseFormatType(format)) {
         if (self.storage().data_ptr().get() != self.data_ptr()) {
             TORCH_NPU_WARN_ONCE(
                 "The storage data_ptr is different from tensor data_ptr."
@@ -573,18 +573,23 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     traceKeyEnd_("HCCL_" + std::to_string(rank) + "_trace_end"),
     terminateProcessGroup_(false)
 {
-    uint32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
-    // When no env, the default value is 0
-    if (hccl_exec_timeout > 0) {
-        kOpWaitTimeout = hccl_exec_timeout + kOpWaitTimeoutOffset;
-        if (kOpWaitTimeout <= hccl_exec_timeout) {
-            kOpWaitTimeout = UINT_MAX;
+    uint32_t hccl_event_timeout = c10_npu::option::OptionsManager::GetHCCLEventTimeout();
+    if (hccl_event_timeout > 0) {
+        kOpWaitTimeout = hccl_event_timeout;
+        ASCEND_LOGI("Set op wait timeout to %u.", hccl_event_timeout);
+    } else {
+        uint32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
+        // When no env, the default value is 0
+        if (hccl_exec_timeout > 0) {
+            kOpWaitTimeout = hccl_exec_timeout + kOpWaitTimeoutOffset;
+            if (kOpWaitTimeout <= hccl_exec_timeout) {
+                kOpWaitTimeout = UINT_MAX;
+            }
         }
+        ASCEND_LOGI(
+            "Get env HCCL_EXEC_TIMEOUT value %u, and set op wait timeout to %u.", hccl_exec_timeout, kOpWaitTimeout);
     }
     NPU_CHECK_SUPPORTED_OR_ERROR(c10_npu::acl::AclrtSetOpWaitTimeout(kOpWaitTimeout));
-    ASCEND_LOGI(
-        "Get env HCCL_EXEC_TIMEOUT value %u, and set op wait timeout to %u.", hccl_exec_timeout, kOpWaitTimeout);
-
     char* blockingWait = getenv(HCCL_BLOCKING_WAIT);
     try {
         if (blockingWait != nullptr) {

@@ -1240,6 +1240,19 @@ class TestPromptFlashAttention(TestCase):
             self.assertTrue(q.shape == res.shape)
 
 
+class TestNpuMoeComputeExpertTokens(TestCase):
+    def test_npu_moe_compute_expert_tokens(self):
+        with FakeTensorMode():
+            data = list(range(10))
+            experts = torch.tensor(data, dtype=torch.int32).npu()
+            sorted_experts = torch.sort(experts)[0]
+            num_experts = 10
+            ret = torch.ops.npu.npu_moe_compute_expert_tokens(sorted_experts, num_experts)
+
+            self.assertEqual(sorted_experts.shape, ret.shape)
+            self.assertEqual(sorted_experts.dtype, ret.dtype)
+
+
 class TestMaskedSoftmaxWithRelPosBias(TestCase):
     # meta shape推导
     def testMaskedSoftmaxWithRelPosBias(self):
@@ -1632,7 +1645,8 @@ class TestQuantMatmul(TestCase):
 
             expect_ret_bf16 = torch.randint(-1, 1, (1, 1, 100), dtype=torch.bfloat16).npu()
             scale_bf16 = torch.randn(1, dtype=torch.bfloat16).npu()
-            res_bf16 = torch_npu.npu_quant_matmul(x1, x2, scale_bf16, offset=None, bias=bias, output_dtype=torch.bfloat16)
+            bias_bf16 = torch.randint(-1, -1, (1, 1, 100), dtype=torch.bfloat16).npu()
+            res_bf16 = torch_npu.npu_quant_matmul(x1, x2, scale_bf16, offset=None, bias=bias_bf16, output_dtype=torch.bfloat16)
             self.assertTrue(expect_ret_bf16.shape == res_bf16.shape)
             self.assertTrue(expect_ret_bf16.dtype == res_bf16.dtype)
 
