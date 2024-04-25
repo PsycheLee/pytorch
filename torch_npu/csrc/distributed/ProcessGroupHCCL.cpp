@@ -775,6 +775,7 @@ void ProcessGroupHCCL::workCleanupLoop()
     bool done = false;
     std::list<ProcessGroupHCCL::WorkHCCL> completedWorkList;
     while (!done || !terminateProcessGroup_.load()) {
+        c10_npu::getRepoInfo();
         std::unique_lock<std::mutex> lock(workMetaListMutex_);
         // We busy-poll the work vector every kWatchdogThreadSleepMillis
         // milliseconds as long as the atomic is True.
