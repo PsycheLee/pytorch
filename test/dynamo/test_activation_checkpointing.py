@@ -148,7 +148,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
             )
         torch.manual_seed(0)
         compiled_orig_fn = torch.compile(
-            orig_fn, fullgraph=fullgraph, backend="inductor"
+            orig_fn, fullgraph=fullgraph, backend="npu"
         )
         result_orig_fn = compiled_orig_fn(*cloned_args_orig_fn)
         result_orig_fn.sum().backward()
@@ -161,7 +161,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
             )
         torch.manual_seed(0)
         compiled_checkpointed_fn = torch.compile(
-            checkpointed_fn, fullgraph=fullgraph, backend="inductor"
+            checkpointed_fn, fullgraph=fullgraph, backend="npu"
         )
         result_checkpointed_fn = compiled_checkpointed_fn(*cloned_args_checkpointed_fn)
         result_checkpointed_fn.sum().backward()
