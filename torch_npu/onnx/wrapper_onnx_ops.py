@@ -792,7 +792,27 @@ class NPUAntiQuantOP(torch.autograd.Function):
         
         return g.op("npu::NPUAntiQuant", x, scale, offset, dst_dtype_i=dst_dtype, src_dtype_i=src_dtype)
 
+class NPUAscendQuantOP(torch.autograd.Function):
     
+    @staticmethod
+    def forward(ctx, x, scale, offset, dst_dtype):
+        return torch.ops.npu.npu_ascend_quant(x, scale, offset=offset, dst_dtype=dst_dtype)
+
+    @staticmethod
+    def symbolic(g,
+                 x: torch.Tensor,
+                 scale: torch.Tensor,
+                 offset: Optional[Tensor],
+                 dst_dtype: Optional[int]
+                 ):
+        if dst_dtype is None or dst_dtype == torch.int8:
+            dst_dtype = 2
+        else:
+            raise TypeError("The argument 'dst_dtype' must be torch.int8." +
+                            pta_error(ErrCode.TYPE))
+
+        return g.op("npu::NPUAscendQuant", x, scale, offset, dst_dtype_i=dst_dtype)
+
 class NPUQuantizeOP(torch.autograd.Function):
 
     @staticmethod
@@ -1124,6 +1144,8 @@ def wrapper_npu_weight_quant_batchmatmul(x, weight, antiquant_scale, antiquant_o
 def wrapper_npu_anti_quant(x, scale, offset=None, dst_dtype=None, src_dtype=None):
     return NPUAntiQuantOP.apply(x, scale, offset, dst_dtype, src_dtype)
 
+def wrapper_npu_ascend_quant(x, scale, offset=None, dst_dtype=None):
+    return NPUAscendQuantOP.apply(x, scale, offset, dst_dtype)
 
 def wrapper_npu_quantize(inputs, scales, zero_points, dtype, axis):
     return NPUQuantizeOP.apply(inputs, scales, zero_points, dtype, axis)
@@ -1192,6 +1214,7 @@ def add_onnx_ops():
     torch_npu.npu_mm_all_reduce_base = wrapper_npu_mm_all_reduce_base
     torch_npu.npu_weight_quant_batchmatmul = wrapper_npu_weight_quant_batchmatmul
     torch_npu.npu_anti_quant = wrapper_npu_anti_quant
+    torch_npu.npu_ascend_quant = wrapper_npu_ascend_quant
     torch_npu.npu_quantize = wrapper_npu_quantize
     torch_npu.npu_moe_compute_expert_tokens = wrapper_npu_moe_compute_expert_tokens
     torch_npu.npu_moe_finalize_routing = wrapper_npu_moe_finalize_routing
