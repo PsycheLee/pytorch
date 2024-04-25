@@ -1,3 +1,8 @@
 {
-    "test_autocast_float64 (__main__.CtxManagerTests)": {"DTYPE": "unsupport float64"}
+    "test_autocast_float64 (__main__.CtxManagerTests)": {"DTYPE": "unsupport float64"},
+    "test_autocast_float64_dynamic_shapes (__main__.DynamicShapesCtxManagerTests)": {"DTYPE": "unsupport float64"},
+    "test_npu_amp_autocast (__main__.CtxManagerTests)": {"DTYPE": "unsupport float64"},
+    "test_npu_amp_autocast_dynamic_shapes (__main__.DynamicShapesCtxManagerTests)": {"DTYPE": "unsupport float64"},
+    "test_autocast_flash_attention (__main__.ActivationCheckpointingViaTagsTests)": {"NOT_SUPPORT": "unsupport aten SDPA for graph module"},
+    "test_compile_selective_checkpoint_outplace_op (__main__.ActivationCheckpointingViaTagsTests)": {"NOT_SUPPORT": "failed on both GPU and NPU"}
 }

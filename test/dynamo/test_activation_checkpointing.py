@@ -113,11 +113,11 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         for arg in args:
             cloned_args.append(arg.clone().detach().requires_grad_(arg.requires_grad))
 
-        torch.manual_seed(0)
+        torch_npu.npu.manual_seed(0)
         expected = fn(*args)
         expected.sum().backward()
 
-        torch.manual_seed(0)
+        torch_npu.npu.manual_seed(0)
         result = torch.compile(fn, fullgraph=fullgraph, backend=backend)(*cloned_args)
         result.sum().backward()
 
@@ -146,7 +146,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
             cloned_args_orig_fn.append(
                 arg.clone().detach().requires_grad_(arg.requires_grad)
             )
-        torch.manual_seed(0)
+        torch_npu.npu.manual_seed(0)
         compiled_orig_fn = torch.compile(
             orig_fn, fullgraph=fullgraph, backend="npu"
         )
@@ -159,7 +159,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
             cloned_args_checkpointed_fn.append(
                 arg.clone().detach().requires_grad_(arg.requires_grad)
             )
-        torch.manual_seed(0)
+        torch_npu.npu.manual_seed(0)
         compiled_checkpointed_fn = torch.compile(
             checkpointed_fn, fullgraph=fullgraph, backend="npu"
         )
@@ -346,7 +346,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         #     count_ops, freq=6, op=torch.ops.aten.mm.default
         # )  # mm recomputed in the bwd
         # backend = aot_autograd(fw_compiler=fw_compiler, bw_compiler=bw_compiler)
-        backend = "inductor"
+        backend = "npu"
         self._validate(fn, backend, x, y)
 
     @requires_npu()
@@ -373,7 +373,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         # )  # mm recomputed in the bwd
         # backend = aot_autograd(fw_compiler=fw_compiler, bw_compiler=bw_compiler)
         # backend = "aot_eager"
-        backend = "inductor"
+        backend = "npu"
         self._validate(fn, backend, x, y)
 
     @requires_npu()
@@ -395,7 +395,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
             return torch.utils.checkpoint.checkpoint(mod, x, use_reentrant=True)
 
         x = torch.randn(10, 10, device="npu:0", requires_grad=True)
-        backend = "inductor"
+        backend = "npu"
         # rand decomps do not have have numerical results as eager
         self._validate(fn, backend, x, skip_check=True)
 
@@ -956,11 +956,11 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
             z = torch.randn(4, 2, 16, 32, device="npu:0", requires_grad=True)
             args = (x, y, z)
 
-            torch.manual_seed(0)
+            torch_npu.npu.manual_seed(0)
             ref = gn(*args)
 
             opt_gn = torch.compile(gn)
-            torch.manual_seed(0)
+            torch_npu.npu.manual_seed(0)
             res = opt_gn(*args)
             self.assertEqual(ref, res)
 
