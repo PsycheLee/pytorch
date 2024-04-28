@@ -536,6 +536,18 @@ protected:
     // the perfdump path
     std::string filepath;
 
+    struct commStruct {
+        std::string comm_name;
+        std::string op_name;
+        std::string group_ranks;
+
+        bool operator<(const commStruct& other) const {
+            return std::tie(comm_name, op_name, group_ranks) < std::tie(other.comm_name, other.op_name, other.group_ranks);
+        }
+    };
+
+    std::set<commStruct> commset;
+
     // Temporarily not implemented: std::unordered_set<std::string> abortedComms_;
 
     // The number of active hcclGroupStart() calls. This counter will be increased

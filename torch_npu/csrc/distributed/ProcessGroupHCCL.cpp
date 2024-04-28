@@ -6,7 +6,6 @@
 #include <unistd.h>
 #include <linux/limits.h>
 #include <fstream>
-#include <iostream>
 
 #include <c10/util/Optional.h>
 #include <c10/util/irange.h>
@@ -605,18 +604,30 @@ ProcessGroupHCCL::ProcessGroupHCCL(
         static_cast<ErrorHandlingMode>(c10_npu::option::OptionsManager::CheckUseHcclAsyncErrorHandleEnable());
     desyncDebug_ = static_cast<bool>(c10_npu::option::OptionsManager::CheckUseDesyncDebugEnable());
 
-    auto pid = getpid();
-    auto device_id = c10_npu::current_device();
-    std::ostringstream oss;
-    oss << "perf_dump_" << pid << "_" << device_id << ".log";
-    std::string log_file_name = oss.str();
-    // auto log_file_name = os.path.join(perf_dump_path, f"perf_dump_{pid}_{node_ip}_{device_id}.log")
-    auto perfDumpPath = c10_npu::option::OptionsManager::GetPerfDumpPath();
-    filepath = c10::str(perfDumpPath, "/", log_file_name);
-    char abs_path[PATH_MAX] = {'\0'};
-    if (realpath(filepath.c_str(), abs_path) == nullptr) {
-        TORCH_CHECK(0, "perfDumpPath is not realpath.", DIST_ERROR(ErrCode::NOT_FOUND));
-    }
+    // bool perf_dump_enable = c10_npu::option::OptionsManager::CheckPerfDumpEnable();
+    // if (perf_dump_enable) {
+    //     auto pid = getpid();
+    //     int device_id = c10_npu::current_device();
+    //     auto node_ip = getIPAddress();
+    //     std::ostringstream oss;
+    //     oss << "perf_dump_" << node_ip << "_" << pid << "_" << device_id << ".log";
+    //     std::string log_file_name = oss.str();
+    //     auto perfDumpPath = c10_npu::option::OptionsManager::GetPerfDumpPath();
+    //     char abs_path[PATH_MAX] = {'\0'};
+    //     if (realpath(perfDumpPath.c_str(), abs_path) == nullptr) {
+    //         TORCH_CHECK(0, "perfDumpPath is not realpath.", DIST_ERROR(ErrCode::NOT_FOUND));
+    //     }
+    //     filepath = c10::str(perfDumpPath, "/", log_file_name);
+    //     std::ofstream outfile;
+    //     try {
+    //         outfile.open(filepath, std::ios::app);
+    //     } catch (std::exception& e) {
+    //         throw std::runtime_error("Open shared directory failed. Please check whether filepath is valid." + DIST_ERROR(ErrCode::NOT_FOUND));
+    //     }
+        
+    //     outfile << "[GLOBAL RANKID]:" << rank_ << "\n";
+    //     outfile.close();
+    // }
 
     if (blockingWait_) {
         if (asyncErrorHandling_ != NoHandling || desyncDebug_) {
@@ -939,8 +950,19 @@ void ProcessGroupHCCL::recordComm(std::string filename, std::string opName, cons
 {
     std::ofstream outfile;
     std::string commName = getHcclCommNameWithoutInit(currRank, hcclComms);
-
-    
+    try {
+        outfile.open(filename, std::ios::app);
+    } catch (std::exception& e) {
+        throw std::runtime_error("Open shared directory failed. Please check whether filename is valid." + DIST_ERROR(ErrCode::NOT_FOUND));
+    }
+    std::transform(opName.begin(), opName.end(), opName.begin(), ::tolower);
+    auto group_ranks = "1,2,3,4";
+    commStruct commStruct1 {commName, opName, group_ranks};
+    if (commset.find(commStruct1) == commset.end()) {
+        outfile << "[COMM]:" << commName << ", " << opName << ", " << group_ranks << "\n";
+        outfile.close();
+        commset.insert(commStruct1);
+    }
 }
 
 std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
@@ -1293,13 +1315,35 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
         if (seq_ >= nslb_num) {
             nslb_is_end = true;
             nslb_record_end();
-
         }
     }
 
     bool perf_dump_enable = c10_npu::option::OptionsManager::CheckPerfDumpEnable();
     if (perf_dump_enable) {
-        recordComm(filepath, opTypeToString(opType), atoi(global_rank), hcclComms);
+        if (filepath.empty()) {
+            auto pid = getpid();
+            int device_id = c10_npu::current_device();
+            auto node_ip = getIPAddress();
+            std::ostringstream oss;
+            oss << "perf_dump_" << node_ip << "_" << pid << "_" << device_id << ".log";
+            std::string log_file_name = oss.str();
+            auto perfDumpPath = c10_npu::option::OptionsManager::GetPerfDumpPath();
+            char abs_path[PATH_MAX] = {'\0'};
+            if (realpath(perfDumpPath.c_str(), abs_path) == nullptr) {
+                TORCH_CHECK(0, "perfDumpPath is not realpath.", DIST_ERROR(ErrCode::NOT_FOUND));
+            }
+            filepath = c10::str(perfDumpPath, "/", log_file_name);
+            std::ofstream outfile;
+            try {
+                outfile.open(filepath, std::ios::app);
+            } catch (std::exception& e) {
+                throw std::runtime_error("Open shared directory failed. Please check whether filepath is valid." + DIST_ERROR(ErrCode::NOT_FOUND));
+            }
+            
+            outfile << "[GLOBAL RANKID]:" << rank_ << "\n";
+            outfile.close();
+        }
+        recordComm(filepath, opTypeToString(opType), rank_, hcclComms);
     }
 
     for (const auto i : c10::irange(inputs.size())) {
