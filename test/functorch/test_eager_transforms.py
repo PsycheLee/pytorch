@@ -1,11 +1,5 @@
 # Owner(s): ["module: functorch"]
 
-# Copyright (c) Facebook, Inc. and its affiliates.
-# All rights reserved.
-#
-# This source code is licensed under the BSD-style license found in the
-# LICENSE file in the root directory of this source tree.
-
 import copy
 from torch.testing._internal.common_utils import (
     TestCase, run_tests, parametrize, subtest, instantiate_parametrized_tests,
@@ -14,6 +8,8 @@ from torch.testing._internal.common_utils import (
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
+import torch_npu
+import torch_npu.testing
 import os
 import subprocess
 import sys
@@ -154,6 +150,7 @@ class TestSliceArgnums(TestCase):
         res = _slice_argnums(args, (1, 0))
         self.assertEqual(res, (args[1], args[0]))
 
+
 def _get_weights_and_functional_call(net, mechanism):
     if mechanism == "make_functional":
         return make_functional(net)
@@ -165,6 +162,7 @@ def _get_weights_and_functional_call(net, mechanism):
             return functional_call(net, weights, (data,))
 
         return net_func, dict(net.named_parameters())
+
 
 def _get_weights_and_functional_call_with_buffers(net, mechanism):
     if mechanism == "make_functional":
@@ -312,7 +310,7 @@ class TestGradTransform(TestCase):
         result = grad(grad(torch.sin))(x)
         self.assertEqual(result, -torch.sin(x))
 
-    @skipIfTorchDynamo("Ref: https://github.com/pytorch/pytorch/issues/103613")
+    @skipIfTorchDynamo("see pytorch torchdynamo issue 103613")
     def test_escaped_wrappers_are_marked_as_dead(self, device):
         x = torch.randn([], device=device)
         escaped = []
@@ -325,7 +323,7 @@ class TestGradTransform(TestCase):
         grad(foo)(x)
         self.assertEqual(torch._C._functorch.dlevel(escaped[0]), -1)
 
-    @skipIfTorchDynamo("Ref: https://github.com/pytorch/pytorch/issues/103613")
+    @skipIfTorchDynamo("see pytorch torchdynamo issue 103613")
     def test_escaped_wrappers_are_ignored(self, device):
         x = torch.randn([], device=device)
         escaped = []
@@ -617,7 +615,6 @@ class TestGradTransform(TestCase):
         expected = (torch.zeros_like(x), torch.ones_like(x))
         self.assertEqual(result, expected)
 
-    # TODO: https://github.com/zou3519/functorch/issues/12
     @onlyCPU
     def test_unrelated_hessian(self, device):
         N = 5
@@ -1113,7 +1110,6 @@ class TestAutogradFunction(TestCase):
             if mark_dirty:
                 self.assertTrue(a is b)
             if not (mark_dirty and save_for == "vjp" and save_tensors in ("input", "output")):
-                # TODO(soulitzer): https://github.com/pytorch/pytorch/issues/97827
                 with fwAD.dual_level():
                     a_dual = fwAD.make_dual(a, a_t)
                     b_dual = A.apply(a_dual)
@@ -1145,9 +1141,9 @@ class TestAutogradFunction(TestCase):
     def _get_NumpyCubeNotComposable(self):
         class NumpyCubeNotComposable(torch.autograd.Function):
             @staticmethod
-            def forward(input):
-                input_np = input.cpu().numpy()
-                return torch.tensor(input_np ** 3, device=input.device), input_np
+            def forward(input1):
+                input_np = input1.cpu().numpy()
+                return torch.tensor(input_np ** 3, device=input1.device), input_np
 
             @staticmethod
             def setup_context(ctx, inputs, output):
@@ -1178,9 +1174,6 @@ class TestAutogradFunction(TestCase):
         with self.assertRaisesRegex(RuntimeError, "marked with @once_differentiable"):
             gx.backward()
 
-    # TODO: support torch.autograd.function.once_differentiable
-    # (or, if impossible, figure out how to raise a nice error)
-    # https://github.com/pytorch/pytorch/issues/90224
     @unittest.expectedFailure
     def test_once_differentiable_grad_vjp(self, device):
         NumpyCubeNotComposable = self._get_NumpyCubeNotComposable()
@@ -1226,10 +1219,10 @@ class TestAutogradFunctionVmapAPI(TestCase):
     def test_no_vmap_staticmethod_and_no_generate_vmap_rule(self, device):
         class NumpyCube(torch.autograd.Function):
             @staticmethod
-            def forward(input):
-                input_np = to_numpy(input)
-                dinput = torch.tensor(3 * input_np ** 2, device=input.device)
-                return torch.tensor(input_np ** 3, device=input.device), dinput
+            def forward(input1):
+                input_np = to_numpy(input1)
+                dinput = torch.tensor(3 * input_np ** 2, device=input1.device)
+                return torch.tensor(input_np ** 3, device=input1.device), dinput
 
             @staticmethod
             def setup_context(ctx, inputs, output):
@@ -1248,14 +1241,14 @@ class TestAutogradFunctionVmapAPI(TestCase):
             generate_vmap_rule = True
 
             @staticmethod
-            def forward(input):
-                input_np = to_numpy(input)
-                dinput = torch.tensor(3 * input_np ** 2, device=input.device)
-                return torch.tensor(input_np ** 3, device=input.device), dinput
+            def forward(input1):
+                input_np = to_numpy(input1)
+                dinput = torch.tensor(3 * input_np ** 2, device=input1.device)
+                return torch.tensor(input_np ** 3, device=input1.device), dinput
 
             @staticmethod
-            def setup_context(ctx, outputs, input):
-                ctx.save_for_backward(input, outputs[1])
+            def setup_context(ctx, outputs, input1):
+                ctx.save_for_backward(input1, outputs[1])
 
             @staticmethod
             def backward(ctx, grad_output, grad_saved):
@@ -1274,7 +1267,7 @@ class TestAutogradFunctionVmapAPI(TestCase):
 
         class Id(torch.autograd.Function):
             @staticmethod
-            def forward(input):
+            def forward(input1):
                 pass
 
             @staticmethod
@@ -1286,10 +1279,10 @@ class TestAutogradFunctionVmapAPI(TestCase):
                 pass
 
             @staticmethod
-            def vmap(info, in_dims, input):
+            def vmap(info, in_dims, input1):
                 self.assertEqual(info.batch_size, batch_size)
                 self.assertEqual(info.randomness, randomness)
-                return input, in_dims[0]
+                return input1, in_dims[0]
 
         x = torch.randn(batch_size, 3, device=device)
 
@@ -1299,7 +1292,7 @@ class TestAutogradFunctionVmapAPI(TestCase):
     def test_in_dims_single_input(self, device):
         class Id(torch.autograd.Function):
             @staticmethod
-            def forward(input):
+            def forward(input1):
                 pass
 
             @staticmethod
@@ -1311,9 +1304,9 @@ class TestAutogradFunctionVmapAPI(TestCase):
                 pass
 
             @staticmethod
-            def vmap(info, in_dims, input):
+            def vmap(info, in_dims, input1):
                 self.assertEqual(in_dims, (1,))
-                return input, in_dims[0]
+                return input1, in_dims[0]
 
         B = 10
         x = torch.randn(3, B, device=device)
@@ -1347,8 +1340,8 @@ class TestAutogradFunctionVmapAPI(TestCase):
     def test_skips_empty_layer(self, device):
         class Id(torch.autograd.Function):
             @staticmethod
-            def forward(input):
-                return input
+            def forward(input1):
+                return input1
 
             @staticmethod
             def setup_context(ctx, inputs, output):
@@ -1359,7 +1352,7 @@ class TestAutogradFunctionVmapAPI(TestCase):
                 pass
 
             @staticmethod
-            def vmap(info, in_dims, input):
+            def vmap(info, in_dims, input1):
                 raise RuntimeError("expected to not be called")
 
         def f(x):
@@ -1373,17 +1366,17 @@ class TestAutogradFunctionVmapAPI(TestCase):
     def test_none_returns(self, device):
         class Zeros(torch.autograd.Function):
             @staticmethod
-            def forward(input):
-                return torch.zeros(input.shape, device=input.device)
+            def forward(input1):
+                return torch.zeros(input1.shape, device=input1.device)
 
             @staticmethod
             def setup_context(ctx, inputs, output):
                 pass
 
             @staticmethod
-            def vmap(info, in_dims, input):
+            def vmap(info, in_dims, input1):
                 assert in_dims == (0,)
-                return torch.zeros(input.shape[1:], device=input.device), None
+                return torch.zeros(input1.shape[1:], device=input1.device), None
 
         B = 2
         x = torch.randn(B, 3)
@@ -1392,8 +1385,8 @@ class TestAutogradFunctionVmapAPI(TestCase):
 
         class TwoZeros(torch.autograd.Function):
             @staticmethod
-            def forward(input):
-                r = torch.zeros(input.shape, device=input.device)
+            def forward(input1):
+                r = torch.zeros(input1.shape, device=input1.device)
                 return r, r
 
             @staticmethod
@@ -1401,9 +1394,9 @@ class TestAutogradFunctionVmapAPI(TestCase):
                 pass
 
             @staticmethod
-            def vmap(info, in_dims, input):
+            def vmap(info, in_dims, input1):
                 assert in_dims == (0,)
-                r = torch.zeros(input.shape[1:], device=input.device)
+                r = torch.zeros(input1.shape[1:], device=input1.device)
                 return (r, r), None
 
         B = 2
@@ -1418,8 +1411,8 @@ class TestAutogradFunctionVmapAPI(TestCase):
     def test_should_have_two_returns(self, device):
         class Zeros(torch.autograd.Function):
             @staticmethod
-            def forward(input):
-                r = torch.zeros(input.shape, device=input.device)
+            def forward(input1):
+                r = torch.zeros(input1.shape, device=input1.device)
                 return r
 
             @staticmethod
@@ -1427,8 +1420,8 @@ class TestAutogradFunctionVmapAPI(TestCase):
                 pass
 
             @staticmethod
-            def vmap(info, in_dims, input):
-                r = torch.zeros(input.shape[1:], device=input.device)
+            def vmap(info, in_dims, input1):
+                r = torch.zeros(input1.shape[1:], device=input1.device)
                 return r
 
         B = 2
@@ -1438,8 +1431,8 @@ class TestAutogradFunctionVmapAPI(TestCase):
 
         class TwoZeros(torch.autograd.Function):
             @staticmethod
-            def forward(input):
-                r = torch.zeros(input.shape, device=input.device)
+            def forward(input1):
+                r = torch.zeros(input1.shape, device=input1.device)
                 return r, r
 
             @staticmethod
@@ -1447,8 +1440,8 @@ class TestAutogradFunctionVmapAPI(TestCase):
                 pass
 
             @staticmethod
-            def vmap(info, in_dims, input):
-                r = torch.zeros(input.shape[1:], device=input.device)
+            def vmap(info, in_dims, input1):
+                r = torch.zeros(input1.shape[1:], device=input1.device)
                 return r, r, 0, 0
 
         B = 2
@@ -1459,8 +1452,8 @@ class TestAutogradFunctionVmapAPI(TestCase):
     def test_incompatible_out_dims_error_msg(self, device):
         class Zeros(torch.autograd.Function):
             @staticmethod
-            def forward(input):
-                r = torch.zeros(input.shape, device=input.device)
+            def forward(input1):
+                r = torch.zeros(input1.shape, device=input1.device)
                 return r
 
             @staticmethod
@@ -1468,8 +1461,8 @@ class TestAutogradFunctionVmapAPI(TestCase):
                 pass
 
             @staticmethod
-            def vmap(info, in_dims, input):
-                r = torch.zeros(input.shape[1:], device=input.device)
+            def vmap(info, in_dims, input1):
+                r = torch.zeros(input1.shape[1:], device=input1.device)
                 return r, (None,)
 
         B = 2
@@ -1479,8 +1472,8 @@ class TestAutogradFunctionVmapAPI(TestCase):
 
         class Zeros(torch.autograd.Function):
             @staticmethod
-            def forward(input):
-                r = torch.zeros(input.shape, device=input.device)
+            def forward(input1):
+                r = torch.zeros(input1.shape, device=input1.device)
                 return [r]
 
             @staticmethod
@@ -1488,8 +1481,8 @@ class TestAutogradFunctionVmapAPI(TestCase):
                 pass
 
             @staticmethod
-            def vmap(info, in_dims, input):
-                r = torch.zeros(input.shape[1:], device=input.device)
+            def vmap(info, in_dims, input1):
+                r = torch.zeros(input1.shape[1:], device=input1.device)
                 return [r], (None,)
 
         B = 2
@@ -1511,7 +1504,6 @@ class TestVmapOfGrad(TestCase):
         result = vmap(partial(grad(compute_loss), weight))(x, t)
         expected = [grad(compute_loss)(weight, x[i], t[i]) for i in range(64)]
         expected = torch.stack(expected)
-        # TODO: Check if the rtol is a problem
         self.assertEqual(result, expected, atol=0, rtol=5e-4)
 
     def test_new_zeros_materializes_tensor(self, device):
@@ -1553,7 +1545,6 @@ class TestVmapOfGrad(TestCase):
         result = vmap(partial(grad(compute_loss), weight))(x, t)
         expected = [grad(compute_loss)(weight, x[i], t[i]) for i in range(64)]
         expected = torch.stack(expected)
-        # TODO: Check if the rtol is a problem
         self.assertEqual(result, expected, atol=0, rtol=5e-4)
 
     def _compare_expected_and_result(self, expected, result, mechanism):
@@ -1561,14 +1552,12 @@ class TestVmapOfGrad(TestCase):
             expected = zip(*expected)
             expected = tuple(torch.stack(shards) for shards in expected)
             for r, e in zip(result, expected):
-                # TODO: Check if the rtol is a problem
                 self.assertEqual(r, e, atol=0, rtol=1e-3)
         else:
             assert mechanism == "functional_call"
             expected = {k: tuple(d[k] for d in expected) for k, v in expected[0].items()}
             expected = {k: torch.stack(shards) for k, shards in expected.items()}
             for key in result:
-                # TODO: Check if the rtol is a problem
                 self.assertEqual(result[key], expected[key], atol=0, rtol=1e-3)
 
     @parametrize("mechanism", ["make_functional", "functional_call"])
@@ -2195,8 +2184,8 @@ class TestJac(TestCase):
         # This should cause jacrev/vmap(vjp) to fail.
         class IdentityWithDynamicBackwardOp(torch.autograd.Function):
             @staticmethod
-            def forward(input):
-                return input
+            def forward(input1):
+                return input1
 
             @staticmethod
             def setup_context(ctx, inputs, output):
@@ -2260,6 +2249,7 @@ class TestJac(TestCase):
         expected = torch.autograd.functional.jacobian(partial(f, int_x=3), t)
         self.assertEqual(actual, expected)
 
+
 class TestHessian(TestCase):
     def _test_against_reference(self, f, inputs):
         def foo(inputs):
@@ -2304,7 +2294,7 @@ class TestHessian(TestCase):
 
     def test_jacfwd_different_levels(self, device):
         # Test case from:
-        # https://github.com/pytorch/functorch/issues/597
+        # pytorch functorch issues 597
         b = 8
         n = 100
         d = 2
@@ -2646,8 +2636,9 @@ class TestJvp(TestCase):
         # Should not error
         vmap(vmap(push_jvp, (0, None)))(dummy, x)
 
+
 class TestLinearize(TestCase):
-    @skipIfTorchDynamo("https://github.com/pytorch/pytorch/issues/96559")
+    @skipIfTorchDynamo("see pytorch torchdynamo issue 96559")
     @dtypes(torch.float)
     def test_linearize_basic(self, device, dtype):
         x_p = make_tensor((3, 1), device=device, dtype=dtype)
@@ -2662,7 +2653,7 @@ class TestLinearize(TestCase):
         self.assertEqual(actual_output, expected_output)
         self.assertEqual(actual_jvp, expected_jvp)
 
-    @skipIfTorchDynamo("https://github.com/pytorch/pytorch/issues/96559")
+    @skipIfTorchDynamo("see pytorch torchdynamo issue 96559")
     @dtypes(torch.float)
     def test_linearize_return(self, device, dtype):
         x_p = make_tensor((3, 1), device=device, dtype=dtype)
@@ -2677,7 +2668,7 @@ class TestLinearize(TestCase):
         self.assertEqual(actual_output, expected_output)
         self.assertEqual(actual_jvp, expected_jvp)
 
-    @skipIfTorchDynamo("https://github.com/pytorch/pytorch/issues/96559")
+    @skipIfTorchDynamo("see pytorch torchdynamo issue 96559")
     @dtypes(torch.float)
     def test_linearize_composition(self, device, dtype):
         x_p = make_tensor((3, 1), device=device, dtype=dtype)
@@ -2696,7 +2687,7 @@ class TestLinearize(TestCase):
         self.assertEqual(actual_batched_jvp, expected_batched_jvp)
 
     @dtypes(torch.float)
-    @skipIfTorchDynamo("https://github.com/pytorch/pytorch/issues/96559")
+    @skipIfTorchDynamo("see pytorch torchdynamo issue 96559")
     def test_linearize_nested_input_nested_output(self, device, dtype):
         x_p = make_tensor((3, 1), device=device, dtype=dtype)
         x_t = make_tensor((3, 1), device=device, dtype=dtype)
@@ -2723,7 +2714,7 @@ class TestLinearize(TestCase):
         self.assertEqual(actual_jvp, expected_jvp)
 
     @onlyCUDA
-    @skipIfTorchDynamo("https://github.com/pytorch/pytorch/issues/96559")
+    @skipIfTorchDynamo("see pytorch torchdynamo issue 96559")
     def test_linearize_errors(self):
         dtype = torch.float
         device = torch.device('cpu')
@@ -2745,10 +2736,10 @@ class TestLinearize(TestCase):
             jvp_fn(x_t.to(torch.double))
 
         with self.assertRaisesRegex(RuntimeError, "in flattened pytree doesn't match the device"):
-            jvp_fn(x_t.to(torch.device('cuda')))
+            jvp_fn(x_t.to(torch.device('npu')))
+
 
 # The tests here follow the cases in [Forward Grad View/inplace]
-# https://github.com/pytorch/pytorch/blob/master/torch/csrc/autograd/autograd_meta.cpp#L18-L43
 class TestVmapJvpInplaceView(TestCase):
     # Case 1 in [Forward Grad View/inplace]
     def test_all_dual_no_view(self, device):
@@ -3135,8 +3126,6 @@ class TestComposability(TestCase):
         y = vmap(foo)(x)
         self.assertEqual(y, vjp_fn(x))
 
-        # TODO: there's a very interesting error message when the following
-        # is on CPU
         xs = torch.randn(5, 3, device=device)
         expected = torch.stack([vjp_fn(x)[0] for x in xs])
         result = vmap(lambda x: vjp_fn(x)[0])(xs)
@@ -3750,6 +3739,7 @@ class TestMakeFunctional(TestCase):
         self.assertEqual(old_state_linear_weight, new_state_linear_weight)
         self.assertEqual(old_state_linear_bias, new_state_linear_bias)
 
+
 class TestExamplesCorrectness(TestCase):
     def _update_params(self, params, grads, alpha, mechanism):
         if mechanism == "make_functional":
@@ -3777,7 +3767,6 @@ class TestExamplesCorrectness(TestCase):
                 x = self.fc3(x)
                 return x
 
-        # TODO: should replace with F.mse_loss
         def mse_loss(x, y):
             return torch.mean((x - y) ** 2)
 
@@ -3846,10 +3835,8 @@ class TestExamplesCorrectness(TestCase):
 
     @parametrize("mechanism", ["make_functional", "functional_call"])
     def test_maml_omniglot(self, device, mechanism):
-        # TODO: there appears to be precision issues for float32
         dtype = torch.double
 
-        # TODO: We don't support inplace relu?
         inplace_relu = False
         n_way = 5
         n_inner_iter = 2
@@ -4185,7 +4172,7 @@ class TestExamplesCorrectness(TestCase):
         self.assertNotEqual(tuple(weight[0] for weight in result_weights),
                             tuple(weight[1] for weight in result_weights))
 
-    @with_tf32_off  # https://github.com/pytorch/pytorch/issues/86798
+    @with_tf32_off  # pytorch issues 86798
     @unittest.skipIf(not USE_TORCHVISION, "test requires torchvision")
     @parametrize('mechanism', ["make_functional", "functional_call"])
     def test_resnet18_per_sample_grads(self, device, mechanism):
@@ -4220,6 +4207,7 @@ class TestExamplesCorrectness(TestCase):
 
         self.assertEqual(result_grads, expected_grads, atol=1e-3, rtol=1.)
 
+
 def normalize_devices(fx_g):
     for node in fx_g.graph.nodes:
         args = list(node.args)
@@ -4235,6 +4223,7 @@ def normalize_devices(fx_g):
         node.kwargs = new_kwargs
     fx_g.recompile()
     return fx_g
+
 
 class TestFunctionalize(TestCase):
     def _check_functionalize_correctness(self, f, inpt, *, skip_vmap=False):
@@ -4290,7 +4279,7 @@ class TestFunctionalize(TestCase):
             return y
         self._check_functionalize_correctness(f, torch.zeros(4, 2, device=device), skip_vmap=True)
 
-    # See https://github.com/pytorch/functorch/issues/780
+    # See pytorch functorch issues 780
     def test_linear(self, device):
 
         def f(x, y, z) -> torch.Tensor:
@@ -4320,7 +4309,7 @@ class TestFunctionalize(TestCase):
         self._check_functionalize_correctness(f, torch.zeros(4, 2, device=device), skip_vmap=True)
 
     # Ensure functionalize works with List[Optional[Tensor]] arguments.
-    # See the fix / discussion at https://github.com/pytorch/pytorch/pull/76085
+    # See the fix / discussion at pytorch pull 76085
     def test_functionalize_opt_tensor_list(self, device):
 
         def f(x: torch.Tensor, indices: torch.Tensor) -> torch.Tensor:
@@ -4377,8 +4366,6 @@ def forward(self, x_1, indices_1) -> torch.Tensor:
         out2 = vmap(functionalize(jvp_wrapper))(x, t)
         self.assertEqual(out1, out2)
 
-    # TODO: move this test into test_fake_tensor.py
-    # once functionalize() can be used in core tests.
     def test_functionalize_fake_tensors(self, device):
 
         def f(x: torch.Tensor) -> torch.Tensor:
@@ -4555,7 +4542,7 @@ def forward(self, a_1, b_1) -> torch.Tensor:
     def test_functionalize_optional_tensorlist2(self, device):
 
         def f(a, b) -> torch.Tensor:
-            # See https://github.com/pytorch/pytorch/pull/77846
+            # See pytorch pull 77846
             return torch.ops.aten.index(a, b)
 
         a = torch.arange(4).reshape(2, 2)
@@ -4644,10 +4631,16 @@ def construct_sum_pyop():
     @mysum.py_impl(torch._C.DispatchKey.AutogradCUDA)
     def mysum_autograd_cuda(x, dim):
         return torch.sum(x, dim)
+    
+    @mysum.py_impl(torch._C.DispatchKey.AutogradPrivateUse1)
+    def mysum_autograd_npu(x, dim):
+        return torch.sum(x, dim)
 
     return mysum
 
+
 sum_pyop = construct_sum_pyop()
+
 
 class TestHigherOrderOperatorInteraction(TestCase):
 
@@ -4724,6 +4717,7 @@ class TestHigherOrderOperatorInteraction(TestCase):
         params = ({'weight': torch.zeros(1, 1)}, {'bias': torch.ones(1)})
         functional_call(mod, params, x)
 
+
 def traceable(f):
     f = allow_in_graph(f)
 
@@ -4739,9 +4733,6 @@ class TestCompileTransforms(TestCase):
     # Triton only supports GPU with SM70 or later.
     @expectedFailureIf((IS_ARM64 and not IS_MACOS) or IS_WINDOWS or (TEST_CUDA and not SM70OrLater))
     def test_compile_vmap_hessian(self, device):
-        # The model and inputs are a smaller version
-        # of code at benchmark repo:
-        # https://github.com/pytorch/benchmark/blob/main/userbenchmark/functorch/vmap_hessian_fc.py
         D = 2
         B = 4
 
@@ -4789,7 +4780,7 @@ class TestCompileTransforms(TestCase):
         expected = torch.compile(wrapper_fn, backend='eager', fullgraph=True)(x, y)
         self.assertEqual(actual, expected)
 
-only_for = ("cpu", "cuda")
+only_for = ("privateuse1")
 instantiate_device_type_tests(
     TestGradTransform,
     globals(),
