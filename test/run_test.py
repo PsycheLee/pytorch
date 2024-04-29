@@ -264,8 +264,8 @@ def _test_cpp_extensions_aot(test_directory, options, use_ninja):
 
     test_module = "test_cpp_extensions_aot" + ("_ninja" if use_ninja else "_no_ninja")
     copyfile(
-        cpp_extensions_test_tests_dir + "/test_cpp_extensions_aot.py",
-        cpp_extensions_test_tests_dir + "/" + test_module + ".py",
+        os.path.join(cpp_extensions_test_tests_dir, "test_cpp_extensions_aot.py"),
+        os.path.join(cpp_extensions_test_tests_dir, test_module + ".py")
     )
     try:
         install_directory = ""
