@@ -45,6 +45,7 @@ LOAD_FUNCTION(aclprofPop)
 LOAD_FUNCTION(aclprofRangeStart)
 LOAD_FUNCTION(aclprofRangeStop)
 LOAD_FUNCTION(aclprofSetConfig)
+LOAD_FUNCTION(aclprofGetSupportedFeatures)
 
 
 void *AclprofCreateStamp() {
@@ -219,5 +220,19 @@ aclError AclprofSetConfig(aclprofConfigType configType, const char* config, size
     TORCH_CHECK(func, "Failed to find function ", "aclprofSetConfig", PROF_ERROR(ErrCode::NOT_FOUND));
     return func(configType, config, configLength);
 }
+
+aclError AclprofGetSupportedFeatures(size_t* featuresSize, void** featuresData)
+{
+    typedef aclError(*AclprofGetSupportedFeaturesFunc)(size_t*, void**);
+    static AclprofGetSupportedFeaturesFunc func = nullptr;
+    if (func == nullptr) {
+        func = (AclprofGetSupportedFeaturesFunc)GET_FUNC(aclprofGetSupportedFeatures);
+        if (func == nullptr) {
+            return ACL_ERROR_PROF_MODULES_UNSUPPORTED;
+        }
+    }
+    return func(featuresSize, featuresData);
+}
+
 }
 }
