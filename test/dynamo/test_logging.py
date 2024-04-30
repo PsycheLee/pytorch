@@ -218,7 +218,7 @@ LoweringException: AssertionError:
 
         os.environ["MASTER_ADDR"] = "localhost"
         os.environ["MASTER_PORT"] = str(find_free_port())
-        dist.init_process_group("gloo", rank=0, world_size=1)
+        dist.init_process_group("hccl", rank=0, world_size=1)
 
         ddp_model = torch._dynamo.optimize("npu")(
             DDP(ToyModel().to("npu:0"), device_ids=[0], bucket_cap_mb=4)
