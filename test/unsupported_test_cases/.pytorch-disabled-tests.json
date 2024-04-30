@@ -25749,5 +25749,16 @@
   "test_against_reference_multi_input_multi_output_jacfwd_npu (__main__.TestJacPRIVATEUSE1)": ["", [""]],
   "test_against_reference_multi_input_jacfwd_npu (__main__.TestJacPRIVATEUSE1)": ["", [""]],
   "test_complex_error_npu (__main__.TestJacPRIVATEUSE1)": ["", [""]],
-  "test_hessian_vectorize_correctness_multi_input_npu (__main__.TestHessianPRIVATEUSE1)": ["", [""]]
+  "test_against_reference_default_arg_jacfwd_npu (main.TestJacPRIVATEUSE1)": ["", [""]],
+  "test_against_reference_simple_jacfwd_npu (main.TestJacPRIVATEUSE1)": ["", [""]],
+  "test_argnums_defaults_to_zero_jacfwd_npu (main.TestJacPRIVATEUSE1)": ["", [""]],
+  "test_multiple_inputs_outputs_pytree_jacfwd_npu (main.TestJacPRIVATEUSE1)": ["", [""]],
+  "test_multiple_inputs_pytree_jacfwd_npu (main.TestJacPRIVATEUSE1)": ["", [""]],
+  "test_multiple_outputs_multiple_argnums_jacfwd_npu (main.TestJacPRIVATEUSE1)": ["", [""]],
+  "test_multiple_outputs_pytree_jacfwd_npu (main.TestJacPRIVATEUSE1)": ["", [""]],
+  "test_multiple_outputs_single_argnums_jacfwd_npu (main.TestJacPRIVATEUSE1)": ["", [""]],
+  "test_multiple_inputs_outputs_npu (main.TestJvpPRIVATEUSE1)": ["", [""]],
+  "test_pytree_inputs_npu (main.TestJvpPRIVATEUSE1)": ["", [""]],
+  "test_hessian_vectorize_correctness_multi_input_npu (__main__.TestHessianPRIVATEUSE1)": ["", [""]],
+  "test_hessian_vectorize_correctness_simple_npu (main.TestHessianPRIVATEUSE1)": ["", [""]]
 }
