@@ -27,9 +27,11 @@ class TestCppExtensionAOT(TestCase):
 
         z = npu_extension.tanh_add(x.npu(), y.npu())
         expect_out = x.npu().tanh() + y.npu().tanh()
+
         self.assertEqual(z.cpu(), expect_out.cpu())
 
         npu_z = npu_extension.npu_add(x.npu(), y.npu())
+
         self.assertEqual(npu_z.cpu(), (x + y))
 
 
