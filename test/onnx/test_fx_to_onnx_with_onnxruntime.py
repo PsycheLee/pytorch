@@ -303,8 +303,8 @@ class TestFxToOnnxWithOnnxRuntime(onnx_test_common._TestONNXRuntime):
             def forward(self, x):
                 return self.m(x)
 
-        input = torch.randn(2)
-        self.run_test_with_fx_to_onnx_exporter_and_onnx_runtime(Model(), (input,))
+        input_ = torch.randn(2)
+        self.run_test_with_fx_to_onnx_exporter_and_onnx_runtime(Model(), (input_,))
 
     @skip_if_no_torchvision
     def test_resnet18(self):
@@ -426,7 +426,7 @@ class TestFxToOnnxWithOnnxRuntime(onnx_test_common._TestONNXRuntime):
     def test_squeeze_runtime_dim(self):
         class Squeeze(torch.nn.Module):
             def forward(self, d1, d2):
-                t = torch.zeros(d1[0], d2[0])  # problematic user code for dynamo
+                t = torch.zeros(d1[0], d2[0]) 
                 return t.squeeze(0)
 
         d1 = torch.tensor([1])
@@ -470,11 +470,11 @@ class TestFxToOnnxWithOnnxRuntime(onnx_test_common._TestONNXRuntime):
 
     def test_arange(self):
         class ArangeModel(torch.nn.Module):
-            def forward(self, input):
+            def forward(self, input_):
                 return (
-                    torch.arange(input.shape[0]),
+                    torch.arange(input_.shape[0]),
                     torch.arange(12),
-                    torch.arange(start=input.shape[0], end=input.shape[0] + 5),
+                    torch.arange(start=input_.shape[0], end=input_.shape[0] + 5),
                 )
 
         x = torch.randn(5, 3, 2)
@@ -569,9 +569,9 @@ class TestFxToOnnxWithOnnxRuntime(onnx_test_common._TestONNXRuntime):
     # to demonstrate in FX and FX exporter.
     def test_view_dynamic_zero_dim(self):
         class ViewModel(torch.nn.Module):
-            def forward(self, input):
-                input = input.view(-1, 2)
-                return input.view(1, -1)
+            def forward(self, input_):
+                input_ = input_.view(-1, 2)
+                return input_.view(1, -1)
 
         x = torch.ones(2)
         # y = torch.empty(0)
