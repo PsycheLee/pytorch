@@ -280,8 +280,7 @@ class _TestONNXRuntime(pytorch_test_common.ExportTestCase):
             ref_model = torch.export.export(ref_model, args=ref_input_args)
             if (
                 self.dynamic_shapes
-            ):  # TODO: Support dynamic shapes for torch.export.ExportedProgram
-                #       https://github.com/pytorch/pytorch/issues/113705
+            ):
                 pytest.xfail(
                     reason="torch.export.ExportedProgram does not support dynamic shapes"
                 )
