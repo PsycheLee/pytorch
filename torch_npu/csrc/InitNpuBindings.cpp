@@ -62,7 +62,7 @@ PyObject* THPModule_npu_shutdown(PyObject* /* unused */)
 
     ASCEND_LOGI("NPU shutdown ReleaseHcclCommList.");
     torch_npu::data_parallel::ReleaseHcclCommList();
-    ASCEND_LOGI("NPU shutdown ReleaseHcclCommList Finalize.");
+    ASCEND_LOGI("NPU shutdown ReleaseHcclCommList success.");
 
     THNPUCachingHostAllocator_emptyCache();
     try {
