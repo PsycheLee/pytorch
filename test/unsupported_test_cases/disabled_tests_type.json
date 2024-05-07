@@ -6,5 +6,8 @@
     "test_autocast_flash_attention (__main__.ActivationCheckpointingViaTagsTests)": {"NOT_SUPPORT": "unsupport aten SDPA for graph module"},
     "test_compile_selective_checkpoint_outplace_op (__main__.ActivationCheckpointingViaTagsTests)": {"NOT_SUPPORT": "failed on both GPU and NPU"},
     "test_tvm (__main__.TestOptimizations)": {"OTHER": "skipped in original pytorch too"},
-    "test_tags_decomps (__main__.ActivationCheckpointingViaTagsTests)": {"OTHER": "there is a precision problem on NPU"}
+    "test_tags_decomps (__main__.ActivationCheckpointingViaTagsTests)": {"OTHER": "there is a precision problem on NPU"},
+    "test_after_dynamo_cuda_accuracy_error (__main__.MinifierTests)": {"NOT_SUPPORT": "CUDA related function"},
+    "test_after_dynamo_cuda_compile_error (__main__.MinifierTests)": {"NOT_SUPPORT": "CUDA related function"},
+    "test_cpu_cuda_module_after_dynamo (__main__.MinifierTests)": {"NOT_SUPPORT": "CUDA related function"}
 }
