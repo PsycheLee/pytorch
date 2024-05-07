@@ -844,6 +844,20 @@ class NPUMoeFinalizeRoutingOP(torch.autograd.Function):
                  scales, expanded_src_to_dst_row, expert_for_source_row)
 
 
+class NPUMoeGatingTopKSoftmaxOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_moe_gating_top_k_softmax(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g,
+                 x: torch.Tensor,
+                 finished: Optional[Tensor],
+                 k: int = 1):
+        return g.op("npu::NPUMoeGatingTopKSoftmax", x, finished, k_i=k, outputs=3)
+
+
 class NPUMoeComputeExpertTokensOP(torch.autograd.Function):
 
     @staticmethod
@@ -1126,6 +1140,9 @@ def wrapper_npu_mm_all_reduce_base(x1, x2, hcom, reduce_op, bias, antiquant_scal
                                       dequant_scale, antiquant_group_size, comm_turn)
 
 
+def wrapper_npu_moe_gating_top_k_softmax(x, finished, k):
+    return NPUMoeGatingTopKSoftmaxOP.apply(x, finished, k)
+
 
 def wrapper_npu_weight_quant_batchmatmul(x, weight, antiquant_scale, antiquant_offset, 
                                            quant_scale, quant_offset, bias, antiquant_group_size):
@@ -1212,3 +1229,4 @@ def add_onnx_ops():
     torch_npu.npu_quantize = wrapper_npu_quantize
     torch_npu.npu_moe_compute_expert_tokens = wrapper_npu_moe_compute_expert_tokens
     torch_npu.npu_moe_finalize_routing = wrapper_npu_moe_finalize_routing
+    torch_npu.npu_moe_gating_top_k_softmax = wrapper_npu_moe_gating_top_k_softmax
