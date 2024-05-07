@@ -843,6 +843,20 @@ class NPUMoeFinalizeRoutingOP(torch.autograd.Function):
                  scales, expanded_src_to_dst_row, expert_for_source_row)
 
 
+class NPUMoeGatingTopKSoftmaxOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_moe_gating_top_k_softmax(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g,
+                 x: torch.Tensor,
+                 finished: Optional[Tensor],
+                 k: int = 1):
+        return g.op("npu::NPUMoeGatingTopKSoftmax", x, finished, k_i=k, outputs=3)
+
+
 def wrapper_npu_masked_softmax_with_rel_pos_bias(x, atten_mask, relative_pos_bias, scale_value=1.0, inner_precision_mode=0):
     return NPUMaskedSoftmaxWithRelPosBiasOP.apply(x, atten_mask, relative_pos_bias, scale_value, inner_precision_mode)
 
@@ -1099,6 +1113,10 @@ def wrapper_npu_prompt_flash_attention(self, query, key, value, padding_mask, at
                                            num_heads, scale_value, pre_tokens, next_tokens, input_layout, num_key_value_heads)
 
 
+def wrapper_npu_moe_gating_top_k_softmax(x, finished, k):
+    return NPUMoeGatingTopKSoftmaxOP.apply(x, finished, k)
+
+
 def wrapper_npu_incre_flash_attention(self, query, key, value, padding_mask, atten_mask, pse_shift, actual_seq_lengths,
                                       num_heads, scale_value, input_layout, num_key_value_heads):
     return NPUIncreFlashAttentionOP.apply(self, query, key, value, padding_mask, atten_mask, pse_shift, actual_seq_lengths,
@@ -1192,3 +1210,4 @@ def add_onnx_ops():
     torch_npu.npu_anti_quant = wrapper_npu_anti_quant
     torch_npu.npu_quantize = wrapper_npu_quantize
     torch_npu.npu_moe_finalize_routing = wrapper_npu_moe_finalize_routing
+    torch_npu.npu_moe_gating_top_k_softmax = wrapper_npu_moe_gating_top_k_softmax
