@@ -78,10 +78,13 @@ class _SilentFaultDetector:
 _silent_fault_detector = _SilentFaultDetector()
 
 
-def _patch_layernorm(input_layernorm, *args, **kwargs):
+def _patch_layernorm(input_layernorm, normalized_shape, *args, **kwargs):
     if input_layernorm is not None and input_layernorm.requires_grad and input_layernorm._backward_hooks is None:
-        input_layernorm.register_hook(_silent_fault_detector.silent_fault_check_hook(weight))
-    return origin_layernorm(input_layernorm, *args, **kwargs)
+        if "weight" in kwargs:
+            input_layernorm.register_hook(_silent_fault_detector.silent_fault_check_hook(kwargs["weight"]))
+        elif len(args) > 0:
+            input_layernorm.register_hook(_silent_fault_detector.silent_fault_check_hook(args[0]))
+    return origin_layernorm(input_layernorm, normalized_shape, *args, **kwargs)
 
 
 def _patch_embedding(input_embedding, weight, *args, **kwargs):
