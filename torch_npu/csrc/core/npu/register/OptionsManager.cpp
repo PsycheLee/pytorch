@@ -207,6 +207,5 @@ std::string OptionsManager::GetPerfDumpPath()
     }
 }
 
-
 } // namespace option
 } // namespace c10_npu

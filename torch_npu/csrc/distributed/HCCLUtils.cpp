@@ -21,4 +21,32 @@ std::string getHcclErrorDetailStr(HcclResult error, c10::optional<std::string> p
     }
     return interpret;
 }
+
+std::string getIPAddress()
+{
+    char hname[128];
+    struct hostent *hent;
+    int i;
+
+    gethostname(hname, sizeof(hname));
+
+    hent = gethostbyname(hname);
+
+    std::string ip_addresses;
+    for (i = 0; hent->h_addr_list[i]; i++) {
+        std::string ip_address = inet_ntoa(*(struct in_addr*)(hent->h_addr_list[i]));
+        ip_addresses += ip_address;
+        if (hent->h_addr_list[i + 1]) {
+            ip_addresses += ".";
+        }
+    }
+
+    return ip_addresses;
+}
+
+bool isFileExists(std::string& name)
+{
+    std::ifstream f(name.c_str());
+    return f.good();
+}
 }
