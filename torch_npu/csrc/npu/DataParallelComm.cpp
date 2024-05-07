@@ -14,6 +14,7 @@
 #include <torch/csrc/autograd/variable.h>
 
 #include "torch_npu/csrc/distributed/HCCLUtils.hpp"
+#include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/DeviceUtils.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
@@ -70,8 +71,7 @@ struct HcclCommList {
     }
 };
 
-static constexpr size_t MAX_NPU_DEVICES = 64;
-using device_set = std::bitset<MAX_NPU_DEVICES>;
+using device_set = std::bitset<C10_COMPILE_TIME_MAX_NPUS>;
 
 using device_list = std::vector<int>;
 static std::unordered_map<device_list, HcclCommList, c10::hash<device_list>> _communicators;
