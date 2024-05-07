@@ -304,6 +304,7 @@ PyObject* THNPModule_setDevice_wrap(PyObject* self, PyObject* arg)
         }
     }
 
+    torch_npu::utils::npu_lazy_init();
     int pre_device = 0;
     auto ret = c10_npu::GetDevice(&pre_device);
     if (ret != ACL_ERROR_NONE) {
@@ -890,7 +891,6 @@ PyObject* THNPModule_setOption_wrap(PyObject* self, PyObject* arg)
         const char* pValue = PyUnicode_AsUTF8(value);
         option[pKey] = pValue;
     }
-    torch_npu::utils::npu_lazy_init();
     {
         pybind11::gil_scoped_release no_gil;
         c10_npu::option::SetOption(option);

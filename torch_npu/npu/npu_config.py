@@ -24,6 +24,12 @@ _option_map = {"ACL_PRECISION_MODE": ["allow_fp32_to_fp16", "must_keep_origin_dt
 _deprecated_option_set = {"ACL_OP_SELECT_IMPL_MODE", "ACL_OPTYPELIST_FOR_IMPLMODE"}
 
 
+def _lazy_npu_setOption(option):
+    def cb():
+        torch_npu._C._npu_setOption(option)
+    torch_npu.npu._lazy_call(cb)
+
+
 def _check_compile_option(name, value) -> bool:
     if name in _option_map.keys():
         if _option_map[name] is None:
@@ -59,12 +65,12 @@ def set_option(option):
             warnings.warn(f"{option_name} will be deprecated in future version. The accuracy or performance "
                           f"may not be the optimal when configuring this option. We do not recommend setting it.")
 
-    torch_npu._C._npu_setOption(option)
+    _lazy_npu_setOption(option)
 
 
 def init_dump():
     option = {"mdldumpswitch": "enable"}
-    torch_npu._C._npu_setOption(option)
+    _lazy_npu_setOption(option)
 
 
 def set_dump(cfg_file):
@@ -72,17 +78,17 @@ def set_dump(cfg_file):
         raise AssertionError("cfg_file %s path does not exists." % (cfg_file) + pta_error(ErrCode.NOT_FOUND))
     cfg_file = os.path.realpath(cfg_file)
     option = {"mdldumpconfigpath": cfg_file}
-    torch_npu._C._npu_setOption(option)
+    _lazy_npu_setOption(option)
 
 
 def finalize_dump():
     option = {"mdldumpswitch": "disable"}
-    torch_npu._C._npu_setOption(option)
+    _lazy_npu_setOption(option)
 
 
 def set_compile_mode(jit_compile=False):
     option = {"jitCompile": "enable" if jit_compile else "disable"}
-    torch_npu._C._npu_setOption(option)
+    _lazy_npu_setOption(option)
 
 
 def set_aoe(dump_path):
@@ -94,7 +100,7 @@ def set_aoe(dump_path):
         except OSError:
             raise OSError("Value of dump_path is invalid." + pta_error(ErrCode.SYSCALL)) from None
     option = {"autotune": "enable", "autotunegraphdumppath": dump_path}
-    torch_npu._C._npu_setOption(option)
+    _lazy_npu_setOption(option)
 
 
 """
@@ -126,7 +132,6 @@ def get_mm_bmm_format_nd():
 
 
 def is_jit_compile_false() -> bool:
-    torch_npu.npu._lazy_init()
     return torch_npu._C._npu_is_jit_compile_false()
 
 
@@ -135,7 +140,7 @@ class _npuConfig:
     def __setattr__(cls, name, value):
         if name == "allow_internal_format":
             option = {"ALLOW_INTERNAL_FORMAT": "enable" if value else "disable"}
-            torch_npu._C._npu_setOption(option)
+            _lazy_npu_setOption(option)
 
 
 class _allowHF32Matmul:
@@ -143,7 +148,7 @@ class _allowHF32Matmul:
     def __setattr__(cls, name, value):
         if name == "allow_hf32":
             option = {"ALLOW_MATMUL_HF32": "enable" if value else "disable"}
-            torch_npu._C._npu_setOption(option)
+            _lazy_npu_setOption(option)
 
     @classmethod
     def __getattr__(cls, name):
@@ -158,7 +163,7 @@ class _allowHF32Conv:
     def __setattr__(cls, name, value):
         if name == "allow_hf32":
             option = {"ALLOW_CONV_HF32": "enable" if value else "disable"}
-            torch_npu._C._npu_setOption(option)
+            _lazy_npu_setOption(option)
 
     @classmethod
     def __getattr__(cls, name):
