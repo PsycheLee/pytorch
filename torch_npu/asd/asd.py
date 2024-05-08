@@ -41,10 +41,7 @@ class SilentFaultDetector:
             self.low_step = torch.tensor(0, dtype=torch.int32).npu()
             self.high_step = torch.tensor(self.min_step, dtype=torch.int32).npu()
         if grad.dtype == torch.float16:
-            if not self.set_loss_scale_flag:
-                return 
-            else:
-                grad = grad.float() / self.loss_scale
+            return
 
         val = torch.norm(grad)
         idx = self.idx
