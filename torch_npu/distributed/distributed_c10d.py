@@ -174,5 +174,6 @@ def gather_object(obj, object_gather_list=None, dst=0, group=None):
         object_gather_list[i] = _tensor_to_object(tensor, tensor_size, group)
 
 
+
 def is_hccl_available():
     return "hccl" in Backend.backend_list
