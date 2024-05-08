@@ -25,27 +25,17 @@ class SilentFaultDetector:
         self.loss_scale = 1.0
         self.global_step = 0
         self.min_step = 7
-        self.set_loss_scale_flag = False
         self.idx = None
         self.step = 0
         self.low_step = None
         self.high_step = None
-
-    def set_asd_loss_scale(self, loss_scale=1.0):
-        if loss_scale == 0:
-            raise ValueError("loss scale cannot be 0." + pta_error(ErrCode.VALUE))
-        self.set_loss_scale_flag = True
-        self.loss_scale = loss_scale
 
     def silent_fault_check(self, grad):
         if self.low_step is None or self.high_step is None:
             self.low_step = torch.tensor(0, dtype=torch.int32).npu()
             self.high_step = torch.tensor(self.min_step, dtype=torch.int32).npu()
         if grad.dtype == torch.float16:
-            if not self.set_loss_scale_flag:
-                return 
-            else:
-                grad = grad.float() / self.loss_scale
+            return
 
         val = torch.norm(grad)
         idx = self.idx
