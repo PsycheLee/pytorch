@@ -426,7 +426,7 @@ class TestFxToOnnxWithOnnxRuntime(onnx_test_common._TestONNXRuntime):
     def test_squeeze_runtime_dim(self):
         class Squeeze(torch.nn.Module):
             def forward(self, d1, d2):
-                t = torch.zeros(d1[0], d2[0]) 
+                t = torch.zeros(d1[0], d2[0])
                 return t.squeeze(0)
 
         d1 = torch.tensor([1])

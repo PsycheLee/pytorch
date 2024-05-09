@@ -83,3 +83,4 @@ test/onnx/test_export_modes.py
 test/onnx/test_fx_op_consistency.py
 test/onnx/test_fx_passes.py
 test/onnx/test_fx_to_onnx.py
+test/onnx/error_reproduction.py
