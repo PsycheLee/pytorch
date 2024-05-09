@@ -27,6 +27,8 @@ class Net(nn.Module):
         _fc1 = self.fc1(x)
         _fc1 = fcol.all_reduce(_fc1, "sum", group=group)
         _fc1 = fcol.reduce_scatter_tensor(_fc1, "sum", scatter_dim=0, group=group)
+        _fc1 = fcol.all_gather_tensor(_fc1, 0, group=group)
+        _fc1 = fcol.all_to_all_single(_fc1, None, None, group=[0, 1])
         _fc1 = _fc1.reshape(2, -1)[0]
         return _fc1
 
@@ -86,9 +88,17 @@ class GraphModule(torch.nn.Module):
 
         _fc1_2 = torch.ops.c10d_functional.wait_tensor(tensor_1);  tensor_1 = None
 
-        reshape = _fc1_2.reshape(2, -1);  _fc1_2 = None
-        _fc1_3 = reshape[0];  reshape = None
-        return (_fc1_3,)
+        tensor_2 = torch.ops.c10d_functional.all_gather_into_tensor(_fc1_2, 'ptd:0', [0, 1], 2);  _fc1_2 = None
+
+        _fc1_3 = torch.ops.c10d_functional.wait_tensor(tensor_2);  tensor_2 = None
+
+        tensor_3 = torch.ops.c10d_functional.all_to_all_single(_fc1_3, None, None, '', [0, 1], 2);  _fc1_3 = None
+
+        _fc1_4 = torch.ops.c10d_functional.wait_tensor(tensor_3);  tensor_3 = None
+
+        reshape = _fc1_4.reshape(2, -1);  _fc1_4 = None
+        _fc1_5 = reshape[0];  reshape = None
+        return (_fc1_5,)
 """
         if expect != graph:
             raise RuntimeError('TestCommConverter Failed, fx graph is not expected')
