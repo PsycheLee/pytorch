@@ -47,7 +47,7 @@ def _test_compile(
     def compiler_fn(gm):
         def inner_compiler(gm_, example_inputs_):
             nonlocal graph
-            if not graph is None:
+            if graph is not None:
                 raise AssertionError('TestCommConverter Failed, before run, graph should be None')
             graph = gm_
             graph = normalize_gm(graph.print_readable(False))
@@ -68,9 +68,9 @@ def _test_compile(
     ret = []
     for i in range(3):
         torch.manual_seed(123 + rank + i)
-        input = torch.randn([DIM, DIM], device=device)
-        compiled_output = compiled_model(input, group)
-        loss_output = model(input, group)
+        input_tensor = torch.randn([DIM, DIM], device=device)
+        compiled_output = compiled_model(input_tensor, group)
+        loss_output = model(input_tensor, group)
         expect = """\
 class GraphModule(torch.nn.Module):
     def forward(self, L_x_ : torch.Tensor):
