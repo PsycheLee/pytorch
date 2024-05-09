@@ -7,6 +7,7 @@ import re
 import unittest.mock
 
 import torch
+import torch_npu
 import torch._dynamo.test_case
 import torch._dynamo.testing
 import torch.distributed as dist
@@ -26,7 +27,7 @@ from torch.testing._internal.logging_utils import (
     make_settings_test,
 )
 
-requires_cuda = unittest.skipUnless(HAS_CUDA, "requires cuda")
+requires_npu = functools.partial(unittest.skipIf, not torch.npu.is_available(), "requires npu")
 requires_distributed = functools.partial(
     unittest.skipIf, not dist.is_available(), "requires distributed"
 )
@@ -50,7 +51,7 @@ def inductor_error_fn(a):
 
 
 def inductor_schedule_fn(a):
-    output = a.add(torch.ones(1000, 1000, device="cuda"))
+    output = a.add(torch.ones(1000, 1000, device="npu:0"))
     return output
 
 
@@ -87,27 +88,27 @@ class LoggingTests(LoggingTestCase):
     test_output_code = multi_record_test(2, output_code=True)
     test_aot_graphs = multi_record_test(2, aot_graphs=True)
 
-    @requires_cuda
+    @requires_npu()
     @make_logging_test(schedule=True)
     def test_schedule(self, records):
-        fn_opt = torch._dynamo.optimize("inductor")(inductor_schedule_fn)
-        fn_opt(torch.ones(1000, 1000, device="cuda"))
+        fn_opt = torch._dynamo.optimize("npu")(inductor_schedule_fn)
+        fn_opt(torch.ones(1000, 1000, device="npu:0"))
         self.assertGreater(len(records), 0)
         self.assertLess(len(records), 5)
 
-    @requires_cuda
+    @requires_npu()
     @make_logging_test(fusion=True)
     def test_fusion(self, records):
-        fn_opt = torch._dynamo.optimize("inductor")(inductor_schedule_fn)
-        fn_opt(torch.ones(1000, 1000, device="cuda"))
+        fn_opt = torch._dynamo.optimize("npu")(inductor_schedule_fn)
+        fn_opt(torch.ones(1000, 1000, device="npu:0"))
         self.assertGreater(len(records), 0)
         self.assertLess(len(records), 8)
 
-    @requires_cuda
+    @requires_npu()
     @make_logging_test(cudagraphs=True)
     def test_cudagraphs(self, records):
         fn_opt = torch.compile(mode="reduce-overhead")(inductor_schedule_fn)
-        fn_opt(torch.ones(1000, 1000, device="cuda"))
+        fn_opt(torch.ones(1000, 1000, device="npu:0"))
         self.assertGreater(len(records), 0)
         self.assertLess(len(records), 8)
 
@@ -201,7 +202,7 @@ LoweringException: AssertionError:
         exitstack.close()
 
     @requires_distributed()
-    @requires_cuda
+    @requires_npu()
     @make_logging_test(ddp_graphs=True)
     def test_ddp_graphs(self, records):
         class ToyModel(torch.nn.Module):
@@ -217,13 +218,13 @@ LoweringException: AssertionError:
 
         os.environ["MASTER_ADDR"] = "localhost"
         os.environ["MASTER_PORT"] = str(find_free_port())
-        dist.init_process_group("gloo", rank=0, world_size=1)
+        dist.init_process_group("hccl", rank=0, world_size=1)
 
-        ddp_model = torch._dynamo.optimize("inductor")(
-            DDP(ToyModel().to("cuda:0"), device_ids=[0], bucket_cap_mb=4)
+        ddp_model = torch._dynamo.optimize("npu")(
+            DDP(ToyModel().to("npu:0"), device_ids=[0], bucket_cap_mb=4)
         )
 
-        ddp_model(torch.randn(1024, 1024, device="cuda:0"))
+        ddp_model(torch.randn(1024, 1024, device="npu:0"))
 
         dist.destroy_process_group()
         self.assertEqual(len([r for r in records if "__ddp_graphs" in r.name]), 4)
@@ -353,8 +354,8 @@ LoweringException: AssertionError:
         self.assertIsNotNone(handler)
         for record in records:
             r = handler.format(record)
-            for l in r.splitlines():
-                self.assertIn("I", l)
+            for l_ in r.splitlines():
+                self.assertIn("I", l_)
 
     test_trace_source_simple = within_range_record_test(1, 100, trace_source=True)
 

@@ -21,7 +21,7 @@ from typing import List
 
 import numpy as np
 import torch
-
+import torch_npu
 import torch._dynamo.test_case
 import torch._dynamo.testing
 import torch._dynamo.utils
@@ -49,7 +49,7 @@ lib.define("foo(Tensor self) -> Tensor")
 lib.impl("foo", torch.sin, "CPU")
 
 
-requires_cuda = unittest.skipUnless(torch.cuda.is_available(), "requires cuda")
+requires_npu = functools.partial(unittest.skipIf, not torch.npu.is_available(), "requires npu")
 
 
 _GLOBAL_CPU_TENSOR = torch.randn(3)
@@ -576,10 +576,10 @@ def softmax_backward_data(parent, grad_output, output, dim, self):
 class XSoftmax(torch.autograd.Function):
     # transformers.models.deberta.modeling_deberta.XSoftmax
     @staticmethod
-    def forward(self, input, mask, dim):
+    def forward(self, input0, mask, dim):
         self.dim = dim
         rmask = ~(mask.to(torch.bool))
-        output = input.masked_fill(rmask, torch.tensor(torch.finfo(input.dtype).min))
+        output = input0.masked_fill(rmask, torch.tensor(torch.finfo(input0.dtype).min))
         output = torch.softmax(output, self.dim)
         output.masked_fill_(rmask, 0)
         self.save_for_backward(output, rmask)
@@ -960,25 +960,25 @@ class ReproTests(torch._dynamo.test_case.TestCase):
             self.assertExpectedInline(cnt.op_count, """6""")
 
     def _reformer(self, nopython):
-        input = torch.randn([1, 64, 256])
+        input0 = torch.randn([1, 64, 256])
         model = ReformerEncoder()
         torch.manual_seed(1337)
-        correct = copy.deepcopy(model)(input)
+        correct = copy.deepcopy(model)(input0)
         cnt = torch._dynamo.testing.CompileCounter()
         torch.manual_seed(1337)
         opt_model = torch._dynamo.optimize(cnt, nopython=nopython)(model)
-        self.assertTrue(same(opt_model(input), correct))
+        self.assertTrue(same(opt_model(input0), correct))
         return cnt
 
-    @requires_cuda
+    @requires_npu()
     def test_sub_alpha_scalar_repro(self):
         @torch.compile(backend="aot_eager")
         def f(x):
             return x.sub(1, alpha=2)
 
-        f(torch.ones(2, device="cuda", dtype=torch.float64))
+        f(torch.ones(2, device="npu:0", dtype=torch.float64))
 
-    # https://github.com/pytorch/pytorch/issues/113010
+    # See pytorch/pytorch/issues/113010
     def test_out_overload_non_contiguous(self):
         def f(x, y):
             return torch.abs(x, out=y.T)
@@ -995,7 +995,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(out_ref, out_test)
         self.assertEqual(y_ref, y_test)
 
-    # https://github.com/pytorch/pytorch/issues/109053
+    # See pytorch/pytorch/issues/109053
     def test_view_dtype_overload(self):
         def f(x):
             return x.view(torch.int32)
@@ -1012,7 +1012,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         out_test = f_compiled(x2)
         self.assertEqual(out_ref, out_test)
 
-    # https://github.com/pytorch/pytorch/issues/90552
+    # See pytorch/pytorch/issues/90552
     def test_intermediate_leaf_requires_grad(self):
         def f(x):
             leaf = torch.ones(2, requires_grad=True)
@@ -1027,7 +1027,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         out_test.sum().backward()
         self.assertEqual(leaf.grad, leaf_test.grad)
 
-    # See https://github.com/pytorch/pytorch/issues/97745
+    # See pytorch/pytorch/issues/97745
     def test_gan_repro_trying_to_backward_through_the_graph_a_second_time(self):
         def f(a, b):
             c = torch.ones(2, 2)
@@ -1051,7 +1051,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(a_ref.grad, a_test.grad)
         self.assertEqual(b_ref.grad, b_test.grad)
 
-    # https://github.com/pytorch/pytorch/issues/111603
+    # See pytorch/pytorch/issues/111603
     def test_tuple_enum_as_key_dict(self):
         class MyEnum(Enum):
             A = "a"
@@ -1134,12 +1134,12 @@ class ReproTests(torch._dynamo.test_case.TestCase):
             self.assertExpectedInline(cnt.op_count, """35""")
 
     def test_hf_t5_forward(self):
-        input = torch.randn([1, 2048, 512])
+        input0 = torch.randn([1, 2048, 512])
         model = PartialT5()
-        correct = model(input)
+        correct = model(input0)
         cnt = torch._dynamo.testing.CompileCounter()
         opt_model = torch._dynamo.optimize_assert(cnt)(model)
-        self.assertTrue(same(opt_model(input), correct))
+        self.assertTrue(same(opt_model(input0), correct))
 
         if torch._dynamo.config.assume_static_by_default:
             self.assertExpectedInline(cnt.frame_count, """1""")
@@ -1194,17 +1194,17 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         self.assertTrue(same(ref, res))
 
     def test_chunk_reformer_ff(self):
-        input = torch.randn([1, 4096, 256])
+        input0 = torch.randn([1, 4096, 256])
         model = ChunkReformerFeedForward()
-        correct = model(input)
+        correct = model(input0)
         cnt = torch._dynamo.testing.CompileCounter()
         opt_model = torch._dynamo.optimize_assert(cnt)(model)
-        self.assertTrue(same(opt_model(input), correct))
+        self.assertTrue(same(opt_model(input0), correct))
 
         self.assertEqual(cnt.frame_count, 1)
         self.assertLessEqual(cnt.op_count, 10)
 
-    # see: https://github.com/pytorch/pytorch/issues/80067
+    # see: See pytorch/pytorch/issues/80067
     # NB: When you remove the expectedFailure, don't forget to
     # uncomment/adjust the assertEqual below
     @unittest.expectedFailure
@@ -1227,10 +1227,10 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         #     self.assertExpectedInline(cnt.frame_count, """2""")
         # else:
         #     self.assertExpectedInline(cnt.frame_count, """3""")
-        # TODO(jansel): figure out why op count depends on imports
+        # do for later(jansel): figure out why op count depends on imports
         self.assertIn(cnt.op_count, (36, 35, 34, 29, 28, 27))
 
-    # see: https://github.com/pytorch/pytorch/issues/80067
+    # see: See pytorch/pytorch/issues/80067
     @torch._dynamo.config.patch(capture_scalar_outputs=False)
     def test_maml_no_item_capture(self):
         a = torch.randn(5, 1, 28, 28)
@@ -1314,7 +1314,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(cnt.op_count, 2)  # rand, rand
         try:
             graph, _ = torch._dynamo.export(fn)()
-            # See https://github.com/pytorch/pytorch/pull/87490
+            # See pytorch/pytorch/pull/87490
             self.fail("unexpected export success")
         except torch._dynamo.exc.Unsupported:
             pass
@@ -1416,7 +1416,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         opt_test_fn = torch._dynamo.optimize(cnt)(test_fn)
         opt_test_fn()
 
-    # See https://github.com/pytorch/pytorch/issues/100067
+    # See pytorch/pytorch/issues/100067
     def test_copy_weird_strides(self):
         # This test requires inductor's copy() decomp to preserve strides properly.
         def test_fn(a):
@@ -1495,7 +1495,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
             self.assertExpectedInline(cnt.op_count, """27""")
 
     def test_recursive_map(self):
-        # https://github.com/pytorch/torchdynamo/issues/132
+        # See pytorch/torchdynamo/issues/132
         def _recursive_map(struct, batch_dim=0):
             for k, v in struct.items():
                 if v is not None:
@@ -1650,7 +1650,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
             res = opt_fn(x)
         self.assertTrue(same(ref, res))
 
-    # https://github.com/pytorch/torchdynamo/issues/1446
+    # See pytorch/torchdynamo/issues/1446
     def test_grad_mode_carrying_correct_state_after_graph_break(self):
         def fn(x):
             with torch.no_grad():
@@ -1668,7 +1668,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
     def test_abc_setattr(self):
         # tests that we correctly bail out of __setattr__ calls
 
-        # TODO: does not ensure ABC classes are correctly inferred as ClassVariables
+        # do for later: does not ensure ABC classes are correctly inferred as ClassVariables
         # (doesn't test the fix for 'super()')
 
         class BaseModule(torch.nn.Module, ABC):
@@ -1860,8 +1860,8 @@ class ReproTests(torch._dynamo.test_case.TestCase):
                 super().__init__()
                 self.act = nn.functional.gelu
 
-            def forward(self, input):
-                return self.act(input)
+            def forward(self, input0):
+                return self.act(input0)
 
         @torch._dynamo.optimize("eager", nopython=True)
         def fn(x):
@@ -2116,9 +2116,9 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(f(), torch._dynamo.optimize("eager")(f)())
 
     def test_out_none(self):
-        # https://github.com/pytorch/pytorch/issues/92814
-        def fn(input):
-            return torch.nn.functional.normalize(input, dim=0, out=None)
+        # See pytorch/pytorch/issues/92814
+        def fn(input0):
+            return torch.nn.functional.normalize(input0, dim=0, out=None)
 
         x = torch.rand([1])
         self.assertEqual(fn(x), torch._dynamo.optimize("eager")(fn)(x))
@@ -2299,7 +2299,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         self.assertTrue(same_two_models(mod, opt_mod, args))
 
     def test_optimized_deepcopy(self):
-        # See https://github.com/pytorch/pytorch/pull/88629
+        # See pytorch/pytorch/pull/88629
         class Foo(torch.nn.Module):
             def __init__(self):
                 super().__init__()
@@ -2451,7 +2451,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(cnt.frame_count, 1)
 
     def test_tensor_data_kwarg(self):
-        # https://github.com/pytorch/pytorch/issues/96278
+        # See pytorch/pytorch/issues/96278
         def f():
             return torch.tensor(data=[[1.0, -1.0]])
 
@@ -2460,7 +2460,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         self.assertTrue(same(f(), opt_fn()))
         self.assertEqual(cnt.frame_count, 1)
 
-    @requires_cuda
+    @requires_npu()
     def test_norm_dtype(self):
         def foo(_stack0):
             getitem = _stack0[(slice(None, None, None), -1)]
@@ -2469,14 +2469,14 @@ class ReproTests(torch._dynamo.test_case.TestCase):
             getitem = None
             return (normalize,)
 
-        args = [((2, 50, 256), (1, 256, 1), torch.float16, "cuda", False)]
+        args = [((2, 50, 256), (1, 256, 1), torch.float16, "npu:0", False)]
         args = [
             rand_strided(sh, st, dt, dev).requires_grad_(rg)
             for (sh, st, dt, dev, rg) in args
         ]
 
         opt_foo = torch._dynamo.optimize("aot_eager_decomp_partition")(foo)
-        with torch.cuda.amp.autocast(enabled=True):
+        with torch.npu.amp.autocast(enabled=True):
             ref = foo(*args)[0]
             res = foo(*args)[0]
             self.assertEqual(ref.dtype, res.dtype)
@@ -2671,7 +2671,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
     def test_exception_in_dynamo_handling(self):
         hit_handler = False
 
-        # See https://github.com/pytorch/pytorch/pull/96488
+        # See pytorch/pytorch/pull/96488
         @contextlib.contextmanager
         def ctx():
             try:
@@ -2693,7 +2693,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         self.assertTrue(hit_handler)
 
     def test_generator_dealloc(self):
-        # See https://github.com/pytorch/pytorch/pull/96488
+        # See pytorch/pytorch/pull/96488
         #
         # NB: yes, [(...)] is intentional, this is a list containing a
         # generator
@@ -2704,7 +2704,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         def g(x):
             return x + 2
 
-        # TODO: This test is pretty delicate.  To test if it's actually doing
+        # do for later: This test is pretty delicate.  To test if it's actually doing
         # anything, rebuild eval_frame.c with '#define TORCHDYNAMO_DEBUG 1'
         # and then look at the logs for:
         #
@@ -2736,7 +2736,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(counter.op_count, 1)
 
     def test_error_return_without_exception_set(self):
-        # https://github.com/pytorch/pytorch/issues/93781
+        # See pytorch/pytorch/issues/93781
         @torch.compile
         def f():
             _generator_type = type(_ for _ in ())
@@ -2753,16 +2753,16 @@ class ReproTests(torch._dynamo.test_case.TestCase):
 
         l1 = list_cls([torch.nn.ReLU(), torch.nn.Sigmoid()])
         l2 = list_cls([])
-        input = torch.randn(16)
-        result = f(input, l1, l2)
-        self.assertEqual(result, l1(input))
+        input0 = torch.randn(16)
+        result = f(input0, l1, l2)
+        self.assertEqual(result, l1(input0))
         self.assertEqual(cnt.frame_count, 1)
         self.assertEqual(cnt.op_count, 2)
 
         cnt.clear()
         l3 = list_cls([torch.nn.SiLU()])
-        expected = l3(l1(input))
-        result = f(input, l1, l3)
+        expected = l3(l1(input0))
+        result = f(input0, l1, l3)
         self.assertEqual(len(l1), 3)
         self.assertEqual(result, expected)
         self.assertEqual(cnt.frame_count, 1)
@@ -2779,13 +2779,13 @@ class ReproTests(torch._dynamo.test_case.TestCase):
 
         @torch.compile(backend=cnt, fullgraph=True)
         def fn(a, b):
-            l = CustomList2()
-            l.extend([True])
-            l.append(a)
-            l.extend([b])
-            l.pop(0)
-            l.append(l.length_times_10())
-            return sum(l)
+            l_ = CustomList2()
+            l_.extend([True])
+            l_.append(a)
+            l_.extend([b])
+            l_.pop(0)
+            l_.append(l_.length_times_10())
+            return sum(l_)
 
         x = torch.randn(10)
         y = torch.randn(10)
@@ -2822,16 +2822,16 @@ class ReproTests(torch._dynamo.test_case.TestCase):
 
         x = torch.randn(10)
         y = torch.randn(10)
-        l = CustomList2([x, y])
-        self.assertIs(fn(l, l), l)
-        self.assertEqual(len(l), 7)
-        self.assertIs(l[0], x)
-        self.assertIs(l[1], y)
-        self.assertIs(l[2], x)
-        self.assertIs(l[3], y)
-        self.assertEqual(l[4], x + 1)
-        self.assertIs(l[5], l[4])
-        self.assertEqual(l[6], y + 2)
+        l_ = CustomList2([x, y])
+        self.assertIs(fn(l_, l_), l_)
+        self.assertEqual(len(l_), 7)
+        self.assertIs(l_[0], x)
+        self.assertIs(l_[1], y)
+        self.assertIs(l_[2], x)
+        self.assertIs(l_[3], y)
+        self.assertEqual(l_[4], x + 1)
+        self.assertIs(l_[5], l_[4])
+        self.assertEqual(l_[6], y + 2)
 
     def test_rewrite_assert_with_msg(self):
         def f(x):
@@ -2859,11 +2859,11 @@ class ReproTests(torch._dynamo.test_case.TestCase):
             return a
 
         x = torch.randn(10)
-        l = [x]
-        self.assertIs(fn(l), l)
-        self.assertEqual(len(l), 2)
-        self.assertIs(l[0], x)
-        self.assertEqual(l[1], torch.sin(x))
+        l_ = [x]
+        self.assertIs(fn(l_), l_)
+        self.assertEqual(len(l_), 2)
+        self.assertIs(l_[0], x)
+        self.assertEqual(l_[1], torch.sin(x))
         self.assertEqual(cnt.frame_count, 1)
         self.assertEqual(cnt.op_count, 1)
 
@@ -3005,8 +3005,8 @@ class ReproTests(torch._dynamo.test_case.TestCase):
     def test_ephemeral_module(self):
         # hf activations.py
         class ReLUSquaredActivation(nn.Module):
-            def forward(self, input):
-                relu_applied = torch.nn.functional.relu(input)
+            def forward(self, input0):
+                relu_applied = torch.nn.functional.relu(input0)
                 squared = torch.square(relu_applied)
                 return squared
 
@@ -3101,7 +3101,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
 
     @torch._dynamo.config.patch("specialize_int", False)
     def test_maybe_multiply_symint(self):
-        # https://github.com/pytorch/pytorch/issues/97346
+        # See pytorch/pytorch/issues/97346
         from torch._functorch.aot_autograd import aot_module_simplified
 
         def my_aot_compiler(gm, example_inputs):
@@ -3337,8 +3337,8 @@ class ReproTests(torch._dynamo.test_case.TestCase):
                 )
 
     def test_hf_xsoftmax_inference(self):
-        def fn(input, mask):
-            return XSoftmax.apply(input + 1, mask, 1) + 2
+        def fn(input0, mask):
+            return XSoftmax.apply(input0 + 1, mask, 1) + 2
 
         fn_opt = torch.compile(fn, backend="eager", fullgraph=True)
 
@@ -3355,8 +3355,8 @@ class ReproTests(torch._dynamo.test_case.TestCase):
 
         counters.clear()
 
-        def fn(input, mask):
-            return XSoftmax.apply(input, mask, 1)
+        def fn(input0, mask):
+            return XSoftmax.apply(input0, mask, 1)
 
         cnt = torch._dynamo.testing.CompileCounter()
         fn_opt = torch.compile(fn, backend=cnt, fullgraph=False)
@@ -3543,10 +3543,10 @@ class ReproTests(torch._dynamo.test_case.TestCase):
 
         self.assertEqual(f(), _GLOBAL_CPU_TENSOR + _GLOBAL_CPU_TENSOR)
 
-    @requires_cuda
+    @requires_npu()
     def test_guard_default_device(self):
         try:
-            torch.set_default_device("cuda")
+            torch.set_default_device("npu:0")
 
             counter = torch._dynamo.testing.CompileCounter()
 
@@ -3555,7 +3555,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
                 x = torch.randn(3)
                 return x * 2
 
-            self.assertEqual(f().device.type, "cuda")
+            self.assertEqual(f().device.type, "npu")
             self.assertEqual(counter.frame_count, 1)
 
             torch.set_default_device("cpu")
@@ -3567,7 +3567,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
             torch.set_default_device(None)
 
     def test_list_self_reference(self):
-        # Issue - https://github.com/pytorch/pytorch/issues/100150
+        # Issue - See pytorch/pytorch/issues/100150
         root = []
         root[:] = [root, root, None, None]
 
@@ -3589,10 +3589,10 @@ class ReproTests(torch._dynamo.test_case.TestCase):
 
             b = torch_bmm_nd(inp3, inp4, 4)
             b.unsqueeze_(2)
-            l = a + b
+            l_ = a + b
 
             out = torch.cat([a, b, c], dim=2)
-            return out, l
+            return out, l_
 
         inp1 = torch.rand(1, 64, 448)
         inp2 = torch.rand(1, 448, 64)
@@ -3622,7 +3622,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         res = opt_check_type(torch.randn(4), [torch.Tensor])
         self.assertEqual(ref, res)
 
-    # Test for https://github.com/pytorch/pytorch/issues/103132
+    # Test for See pytorch/pytorch/issues/103132
     @torch._dynamo.config.patch("assume_static_by_default", False)
     def test_inference_mode_dynamic_shapes(self):
         class Repro(torch.nn.Module):
@@ -3707,7 +3707,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(ref, res)
 
     def test_call_finally_python_3_8(self):
-        # Issue - https://github.com/pytorch/pytorch/issues/97811
+        # Issue - See pytorch/pytorch/issues/97811
         def make_fn(g):
             def fn():
                 while True:
@@ -3746,8 +3746,8 @@ class ReproTests(torch._dynamo.test_case.TestCase):
     # Repro of torch._dynamo.exc.InternalTorchDynamoError: 'NoneType' object has no attribute 'guards'
     # due to bad empty list handling
     def test_empty_list_contains_with_jump(self):
-        def fn(x, l):
-            if x in l:
+        def fn(x, l_):
+            if x in l_:
                 return x.cos()
             return x.sin()
 
@@ -3850,7 +3850,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
                 self.assertEqual(backend.frame_count, 2)  # graph breaks
 
     def test_dynamic_shapes_double_not_equal(self):
-        # https://github.com/pytorch/pytorch/issues/113393
+        # See pytorch/pytorch/issues/113393
         def fn(x):
             if x.size() != (5, 1, 2, 3):
                 return x.cos()
@@ -3874,7 +3874,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         )
 
     def test_user_defined_object_callable(self):
-        # https://github.com/pytorch/pytorch/issues/114019
+        # See pytorch/pytorch/issues/114019
         class MyCallable:
             def __call__(self, x):
                 return x + 1
@@ -3916,7 +3916,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         )
         self.assertLess(total_shape_env_guards, AMT * 8)
 
-    # https://github.com/pytorch/pytorch/issues/118799
+    # See pytorch/pytorch/issues/118799
     def test_subclass_graph_output_repro(self):
         @torch._dynamo.allow_in_graph
         def to_subclass(x):
@@ -3971,7 +3971,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(cnt.frame_count, 4)
 
     def test_tensor_set_data(self):
-        # https://github.com/pytorch/pytorch/issues/113030
+        # See pytorch/pytorch/issues/113030
         def func1(x, y):
             x.data = y
             x.add_(1)
@@ -4055,7 +4055,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
                 torch.tensor(1, dtype=torch.int64),
             )
 
-        inps_cuda = gen_inputs("cuda")
+        inps_cuda = gen_inputs("npu:0")
         inps_meta = gen_inputs("meta")
         (
             out1_ref,

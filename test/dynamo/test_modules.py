@@ -11,7 +11,7 @@ from typing import Dict, NamedTuple, Tuple
 from unittest.mock import patch
 
 import torch
-
+import torch_npu
 import torch._dynamo.test_case
 import torch._dynamo.testing
 import torch.nn.functional as F
@@ -356,7 +356,7 @@ class ModuleDict(torch.nn.Module):
         )
 
     def forward(self, x):
-        # TODO(future PR): handle more logic
+        # do for later(future PR): handle more logic
         x = self.layers["0"](x)
         return x
 
@@ -575,8 +575,8 @@ class LazyMLP(torch.nn.Module):
         self.fc2 = torch.nn.LazyLinear(1)
         self.relu2 = torch.nn.ReLU()
 
-    def forward(self, input):
-        x = self.relu1(self.fc1(input))
+    def forward(self, input0):
+        x = self.relu1(self.fc1(input0))
         y = self.relu2(self.fc2(x))
         return y
 
@@ -590,17 +590,17 @@ class LazyLayerWithNamedTupleInput(LazyModuleMixin, torch.nn.Module):
     def __init__(self):
         super().__init__()
 
-    def initialize_parameters(self, input):
+    def initialize_parameters(self, input0):
         with torch.no_grad():
             self._param = torch.nn.Parameter(
-                torch.empty(input.x["a"][0].shape).fill_(0.5)
+                torch.empty(input0.x["a"][0].shape).fill_(0.5)
             )
 
-    def forward(self, input):
-        input = input.x["a"]
+    def forward(self, input0):
+        input0 = input0.x["a"]
         x = 0
-        for i in range(len(input)):
-            x = x + input[i]
+        for i in range(len(input0)):
+            x = x + input0[i]
         return x
 
 
@@ -609,22 +609,22 @@ class LazyModuleWithNamedTupleInput(torch.nn.Module):
         super().__init__()
         self.layer = LazyLayerWithNamedTupleInput()
 
-    def forward(self, input):
-        return self.layer(input)
+    def forward(self, input0):
+        return self.layer(input0)
 
 
 class LazyLayerWithListInput(LazyModuleMixin, torch.nn.Module):
     def __init__(self):
         super().__init__()
 
-    def initialize_parameters(self, input):
+    def initialize_parameters(self, input0):
         with torch.no_grad():
-            self._param = torch.nn.Parameter(torch.empty(input[0].shape).fill_(0.5))
+            self._param = torch.nn.Parameter(torch.empty(input0[0].shape).fill_(0.5))
 
-    def forward(self, input):
+    def forward(self, input0):
         x = 0
-        for i in range(len(input)):
-            x = x + input[i]
+        for i in range(len(input0)):
+            x = x + input0[i]
         return x
 
 
@@ -633,15 +633,15 @@ class LazyModuleWithListInput(torch.nn.Module):
         super().__init__()
         self.layer = LazyLayerWithListInput()
 
-    def forward(self, input):
-        return self.layer(input[:-1])
+    def forward(self, input0):
+        return self.layer(input0[:-1])
 
 
 class LazyModuleWithLazySubmodule(LazyModuleMixin, torch.nn.Module):
     def __init__(self):
         super().__init__()
 
-    def initialize_parameters(self, input):
+    def initialize_parameters(self, input0):
         with torch.no_grad():
             self.layer = LazyLayerWithListInput()
 
@@ -695,7 +695,7 @@ class LazyChildModuleNoClsToBecome(LazyParentModule):
     def forward(self, x):
         return super().impl(x.sin())
 
-    def initialize_parameters(self, input):
+    def initialize_parameters(self, input0):
         self._val = torch.nn.Parameter(torch.ones(2, 2))
 
 
@@ -962,7 +962,7 @@ class ModuleForwardHasGraphBreak(torch.nn.Module):
         This is used to test if the results of functions like `named_parameters`
         can be reconstructed correctly after graph break.
 
-        https://github.com/pytorch/torchdynamo/issues/1931
+        See pytorch/torchdynamo/issues/1931
         """
         x = self.layer1(x)
         params1 = dict(self.named_parameters())
@@ -995,7 +995,7 @@ class ModuleGuardNameIsValid(torch.nn.ModuleDict):
     def __init__(self):
         super().__init__()
         for i in range(2):
-            self.add_module("l@yer-%d" % (i + 1), BasicModule())
+            self.add_module("l_@yer-%d" % (i + 1), BasicModule())
 
     def forward(self, x):
         for layer in self.values():
@@ -1272,7 +1272,7 @@ class NNModuleTests(torch._dynamo.test_case.TestCase):
                 def __torch_function__(cls, func, types, args=(), kwargs=None):
                     nonlocal counter
                     # for now, only support reads from closure cells
-                    # TODO(future PR): support writes as well
+                    # do for later(future PR): support writes as well
                     counter + 1
                     return super().__torch_function__(func, types, args, kwargs)
 
@@ -1353,8 +1353,8 @@ class NNModuleTests(torch._dynamo.test_case.TestCase):
         module = LazyModule()
 
         def test_static_module():
-            input = torch.ones(*input_shape)
-            module(input)
+            input0 = torch.ones(*input_shape)
+            module(input0)
 
         # test no graph break
         opt_test_static_module = torch._dynamo.optimize(cnt, nopython=True)(
@@ -1374,8 +1374,8 @@ class NNModuleTests(torch._dynamo.test_case.TestCase):
         def test_unspecialized():
             nonlocal module
             module = LazyModule()
-            input = torch.ones(*input_shape)
-            module(input)
+            input0 = torch.ones(*input_shape)
+            module(input0)
 
         opt_test_unspecialized = torch._dynamo.optimize(cnt)(test_unspecialized)
         opt_test_unspecialized()
@@ -1396,8 +1396,8 @@ class NNModuleTests(torch._dynamo.test_case.TestCase):
         torch._dynamo.reset()
 
         def test_torch_static():
-            input = torch.ones(*input_shape)
-            return module(input)  # fully materialized
+            input0 = torch.ones(*input_shape)
+            return module(input0)  # fully materialized
 
         # test no graph break
         opt_test_torch_static = torch._dynamo.optimize(cnt, nopython=True)(
@@ -1429,7 +1429,7 @@ class NNModuleTests(torch._dynamo.test_case.TestCase):
 
     # RuntimeError: SymIntArrayRef expected to contain only concrete integers
     @expectedFailureDynamic
-    @unittest.skipIf(not torch.cuda.is_available(), "requires cuda")
+    @unittest.skipIf(not torch.npu.is_available(), "requires npu")
     def test_lazy_module3(self):
         m = LazyMLP()
         x = torch.rand([10, 10])
@@ -1439,9 +1439,9 @@ class NNModuleTests(torch._dynamo.test_case.TestCase):
         res = opt_m(x)
         ref = m(x)
         self.assertTrue(torch.allclose(ref, res))
-        # move to cuda and second iteration
-        m = m.to("cuda")
-        x = x.to("cuda")
+        # move to npu and second iteration
+        m = m.to("npu:0")
+        x = x.to("npu:0")
         res = opt_m(x)
         ref = m(x)
         self.assertTrue(torch.allclose(ref, res))
@@ -2349,7 +2349,7 @@ class OptimizedModuleTest(torch._dynamo.test_case.TestCase):
         self.assertEqual(actual, expected)
 
     def test_no_guard_on_torch_nn_modules(self):
-        # https://github.com/pytorch/pytorch/issues/110048
+        # See pytorch/pytorch/issues/110048
 
         class MockModule(torch.nn.Module):
             def __init__(self):

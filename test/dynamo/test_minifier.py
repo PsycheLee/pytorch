@@ -1,10 +1,12 @@
 # Owner(s): ["module: dynamo"]
+import functools
 import unittest
-
+import torch
+import torch_npu
 import torch._dynamo
 from torch._dynamo.test_minifier_common import MinifierTestBase
 
-requires_cuda = unittest.skipUnless(torch.cuda.is_available(), "requires cuda")
+requires_npu = functools.partial(unittest.skipIf, not torch.npu.is_available(), "requires npu")
 
 
 class MinifierTests(MinifierTestBase):
@@ -39,22 +41,22 @@ inner(torch.randn(20, 20).to("{device}"))
             "cpu", "relu_accuracy_error_TESTING_ONLY", "AccuracyError"
         )
 
-    @requires_cuda
+    @requires_npu()
     def test_after_dynamo_cuda_compile_error(self):
         self._test_after_dynamo(
-            "cuda", "relu_compile_error_TESTING_ONLY", "ReluCompileError"
+            "npu", "relu_compile_error_TESTING_ONLY", "ReluCompileError"
         )
 
-    @requires_cuda
+    @requires_npu()
     def test_after_dynamo_cuda_runtime_error(self):
         self._test_after_dynamo(
-            "cuda", "relu_runtime_error_TESTING_ONLY", "ReluRuntimeError"
+            "npu", "relu_runtime_error_TESTING_ONLY", "ReluRuntimeError"
         )
 
-    @requires_cuda
+    @requires_npu()
     def test_after_dynamo_cuda_accuracy_error(self):
         self._test_after_dynamo(
-            "cuda", "relu_accuracy_error_TESTING_ONLY", "AccuracyError"
+            "npu", "relu_accuracy_error_TESTING_ONLY", "AccuracyError"
         )
 
     def test_after_dynamo_non_leaf_compile_error(self):
@@ -92,37 +94,37 @@ inner(torch.randn(20, 20, requires_grad=True) + 1)
             "cpu", "relu_accuracy_error_TESTING_ONLY"
         )
 
-    @requires_cuda
+    @requires_npu()
     def test_after_dynamo_cuda_compile_backend_passes(self):
         self._test_after_dynamo_backend_passes(
-            "cuda", "relu_compile_error_TESTING_ONLY"
+            "npu", "relu_compile_error_TESTING_ONLY"
         )
 
-    @requires_cuda
+    @requires_npu()
     def test_after_dynamo_cuda_runtime_backend_passes(self):
         self._test_after_dynamo_backend_passes(
-            "cuda", "relu_runtime_error_TESTING_ONLY"
+            "npu", "relu_runtime_error_TESTING_ONLY"
         )
 
-    @requires_cuda
+    @requires_npu()
     def test_after_dynamo_cuda_accuracy_backend_passes(self):
         self._test_after_dynamo_backend_passes(
-            "cuda", "relu_accuracy_error_TESTING_ONLY"
+            "npu", "relu_accuracy_error_TESTING_ONLY"
         )
 
-    # Test that a module with mixed cpu/cuda parts with an error after dynamo can be repro'd
-    @requires_cuda
+    # Test that a module with mixed cpu/npu parts with an error after dynamo can be repro'd
+    @requires_npu()
     def test_cpu_cuda_module_after_dynamo(self):
         backend_name = "relu_compile_error_TESTING_ONLY"
         run_code = f"""\
 class CpuCudaModule(torch.nn.Module):
     def __init__(self):
         super().__init__()
-        self.m_x = torch.nn.Linear(20, 20).cuda()
+        self.m_x = torch.nn.Linear(20, 20).npu()
         self.m_y = torch.nn.Linear(20, 20)
-        self.p_x = torch.nn.Parameter(torch.randn(20, 20).cuda())
+        self.p_x = torch.nn.Parameter(torch.randn(20, 20).npu())
         self.p_y = torch.nn.Parameter(torch.randn(20, 20))
-        self.register_buffer("b_x", torch.ones(20, 20).cuda())
+        self.register_buffer("b_x", torch.ones(20, 20).npu())
         self.register_buffer("b_y", torch.ones(20, 20))
 
     def forward(self, x, y):
@@ -132,12 +134,12 @@ mod = CpuCudaModule()
 
 @torch._dynamo.optimize({backend_name!r})
 def inner(x1, y1):
-    x2 = torch.randn(20, 20).cuda()
+    x2 = torch.randn(20, 20).npu()
     y2 = torch.randn(20, 20)
     x3, y3 = mod(x1 + x2, y1 + y2)
     return torch.relu(x3.cpu() + y3)
 
-inner(torch.randn(20, 20).cuda(), torch.randn(20, 20))
+inner(torch.randn(20, 20).npu(), torch.randn(20, 20))
 """
 
         res = self._run_full_test(run_code, "dynamo", "ReluCompileError", isolate=False)
@@ -148,18 +150,18 @@ inner(torch.randn(20, 20).cuda(), torch.randn(20, 20))
 class Repro(torch.nn.Module):
     def __init__(self):
         super().__init__()
-        self.G__mod___m_x = Linear(in_features=20, out_features=20, bias=True).cuda()
+        self.G__mod___m_x = Linear(in_features=20, out_features=20, bias=True).npu()
         self.G__mod___m_y = Linear(in_features=20, out_features=20, bias=True)
-        self.register_buffer('G__mod___b_x', torch.randn([20, 20], dtype=torch.float32).cuda())
+        self.register_buffer('G__mod___b_x', torch.randn([20, 20], dtype=torch.float32).npu())
         self.register_buffer('G__mod___b_y', torch.randn([20, 20], dtype=torch.float32))
-        self.G__mod___p_x = torch.nn.Parameter(torch.randn([20, 20], dtype=torch.float32, device="cuda"))
+        self.G__mod___p_x = torch.nn.Parameter(torch.randn([20, 20], dtype=torch.float32, device="npu:0"))
         self.G__mod___p_y = torch.nn.Parameter(torch.randn([20, 20], dtype=torch.float32))
 
     def forward(self, L_x1_ : torch.Tensor, L_y1_ : torch.Tensor):
         l_x1_ = L_x1_
         l_y1_ = L_y1_
         randn = torch.randn(20, 20)
-        x2 = randn.cuda();  randn = None
+        x2 = randn.npu();  randn = None
         y2 = torch.randn(20, 20)
         add = l_x1_ + x2;  l_x1_ = x2 = None
         add_1 = l_y1_ + y2;  l_y1_ = y2 = None
