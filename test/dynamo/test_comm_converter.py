@@ -2,8 +2,6 @@ import os
 from copy import deepcopy
 
 import torch
-import torch_npu
-import torchair
 
 import torch.distributed as dist
 from torch import nn
@@ -14,8 +12,11 @@ import torch.distributed._functional_collectives as fcol
 from torch._dynamo.test_case import TestCase
 from torch._dynamo.testing import normalize_gm
 
+import torch_npu
+
 
 DIM = 200
+
 
 class Net(nn.Module):
     def __init__(self):
@@ -50,6 +51,7 @@ def _test_compile(
                 raise AssertionError('TestCommConverter Failed, before run, graph should be None')
             graph = gm_
             graph = normalize_gm(graph.print_readable(False))
+            import torchair
             return torchair.get_npu_backend()(gm_, example_inputs_)
 
         return torch.compile(
