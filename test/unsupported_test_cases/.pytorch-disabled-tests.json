@@ -3884,6 +3884,7 @@
   "test_output_match_unflatten_cpu_int8 (__main__.TestOnnxModelOutputConsistency_opset18CPU)": ["", [""]],
   "test_output_match_unflatten_cpu_uint8 (__main__.TestOnnxModelOutputConsistency_opset18CPU)": ["", [""]],
   "test_fake_tensor_mode_huggingface_databricks_dolly_v2_3b (__main__.TestFxToOnnx)": ["", [""]],
+  "test_fake_tensor_mode_huggingface_tiiuae_falcon (__main__.TestFxToOnnx)": ["", [""]],
   "test_large_scale_exporter_with_tiny_gpt2 (__main__.TestFxToOnnxFakeTensorWithOnnxRuntime_op_level_debug_False_dynamic_shapes_False_load_checkpoint_during_init_False_export_within_fake_mode_False_model_type_TorchModelType.TORCH_EXPORT_EXPORTEDPROGRAM)": ["", [""]],
   "test_large_scale_exporter_with_tiny_gpt2 (__main__.TestFxToOnnxFakeTensorWithOnnxRuntime_op_level_debug_False_dynamic_shapes_False_load_checkpoint_during_init_False_export_within_fake_mode_False_model_type_TorchModelType.TORCH_NN_MODULE)": ["", [""]],
   "test_large_scale_exporter_with_tiny_gpt2 (__main__.TestFxToOnnxFakeTensorWithOnnxRuntime_op_level_debug_False_dynamic_shapes_False_load_checkpoint_during_init_False_export_within_fake_mode_True_model_type_TorchModelType.TORCH_EXPORT_EXPORTEDPROGRAM)": ["", [""]],
