@@ -7,23 +7,23 @@ import sys
 import tempfile
 import unittest
 
-import torch
-import torch_npu
 import torch._dynamo.test_case
+
 from torch._dynamo.repro.after_aot import InputReader, InputWriter, save_graph_repro
+
 from torch.fx.experimental.proxy_tensor import make_fx
 from torch.testing._internal.common_utils import IS_FBCODE
 from torch.utils._traceback import report_compile_source_on_error
 
 
 def strip_trailing_whitespace(r):
-    return "\n".join([l_str.rstrip() for l_str in r.split("\n")])
+    return "\n".join([l.rstrip() for l in r.split("\n")])
 
 
 class TestAfterAot(torch._dynamo.test_case.TestCase):
     @unittest.skipIf(IS_FBCODE, "NotImplementedError")
     def test_save_graph_repro(self):
-        # do for later: This triggers CUDA context initialization, even though
+        # TODO: This triggers CUDA context initialization, even though
         # it is CPU only
         buf = io.StringIO()
         args = [torch.randn(4)]
@@ -53,7 +53,7 @@ class TestAfterAot(torch._dynamo.test_case.TestCase):
                 self.assertExpectedInline("\n".join(writer._lines), expected, skip=1)
                 reader = InputReader(d)
                 env = {"reader": reader, "torch": torch}
-                # do for later: assert no logs
+                # TODO: assert no logs
                 exec("\n".join(writer._lines), env)
                 self.assertEqual(reader.args[0], tensor)
 

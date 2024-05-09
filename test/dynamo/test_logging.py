@@ -1,5 +1,4 @@
 # Owner(s): ["module: dynamo"]
-import atexit
 import contextlib
 import functools
 import logging
@@ -8,28 +7,29 @@ import re
 import unittest.mock
 
 import torch
-import torch_npu
-import torchair
 import torch._dynamo.test_case
 import torch._dynamo.testing
-import torch._inductor.lowering
 import torch.distributed as dist
 from torch._dynamo.testing import skipIfNotPy311
 
 from torch.nn.parallel import DistributedDataParallel as DDP
 
-from torch.testing._internal.common_utils import find_free_port, munge_exc
+from torch.testing._internal.common_utils import (
+    find_free_port,
+    munge_exc,
+    skipIfTorchDynamo,
+)
+from torch.testing._internal.inductor_utils import HAS_CUDA
 from torch.testing._internal.logging_utils import (
     LoggingTestCase,
     make_logging_test,
     make_settings_test,
 )
 
-requires_npu = functools.partial(unittest.skipIf, not torch.npu.is_available(), "requires npu")
+requires_cuda = unittest.skipUnless(HAS_CUDA, "requires cuda")
 requires_distributed = functools.partial(
     unittest.skipIf, not dist.is_available(), "requires distributed"
 )
-npu_backend = torchair.get_npu_backend()
 
 
 def example_fn(a):
@@ -49,9 +49,8 @@ def inductor_error_fn(a):
     return output
 
 
-def npubackend_schedule_fn(a):
-    # official func is inductor_schedule_fn
-    output = a.add(torch.ones(1000, 1000, device="npu:0"))
+def inductor_schedule_fn(a):
+    output = a.add(torch.ones(1000, 1000, device="cuda"))
     return output
 
 
@@ -88,19 +87,27 @@ class LoggingTests(LoggingTestCase):
     test_output_code = multi_record_test(2, output_code=True)
     test_aot_graphs = multi_record_test(2, aot_graphs=True)
 
-    @requires_npu()
+    @requires_cuda
     @make_logging_test(schedule=True)
     def test_schedule(self, records):
-        fn_opt = torch._dynamo.optimize(npu_backend)(npubackend_schedule_fn)
-        fn_opt(torch.ones(1000, 1000, device="npu:0"))
+        fn_opt = torch._dynamo.optimize("inductor")(inductor_schedule_fn)
+        fn_opt(torch.ones(1000, 1000, device="cuda"))
         self.assertGreater(len(records), 0)
         self.assertLess(len(records), 5)
 
-    @requires_npu()
+    @requires_cuda
     @make_logging_test(fusion=True)
     def test_fusion(self, records):
-        fn_opt = torch._dynamo.optimize(npu_backend)(npubackend_schedule_fn)
-        fn_opt(torch.ones(1000, 1000, device="npu:0"))
+        fn_opt = torch._dynamo.optimize("inductor")(inductor_schedule_fn)
+        fn_opt(torch.ones(1000, 1000, device="cuda"))
+        self.assertGreater(len(records), 0)
+        self.assertLess(len(records), 8)
+
+    @requires_cuda
+    @make_logging_test(cudagraphs=True)
+    def test_cudagraphs(self, records):
+        fn_opt = torch.compile(mode="reduce-overhead")(inductor_schedule_fn)
+        fn_opt(torch.ones(1000, 1000, device="cuda"))
         self.assertGreater(len(records), 0)
         self.assertLess(len(records), 8)
 
@@ -117,6 +124,7 @@ class LoggingTests(LoggingTestCase):
     test_dynamo_debug = within_range_record_test(30, 90, dynamo=logging.DEBUG)
     test_dynamo_info = within_range_record_test(2, 10, dynamo=logging.INFO)
 
+    @skipIfTorchDynamo("too slow")
     @make_logging_test(dynamo=logging.DEBUG)
     def test_dynamo_debug_default_off_artifacts(self, records):
         fn_opt = torch._dynamo.optimize("inductor")(example_fn)
@@ -147,12 +155,13 @@ from user code:
         )
 
     test_aot = within_range_record_test(2, 6, aot=logging.INFO)
-    test_inductor_debug = within_range_record_test(3, 15, inductor=logging.DEBUG)
+    test_inductor_debug = within_range_record_test(3, 17, inductor=logging.DEBUG)
     test_inductor_info = within_range_record_test(2, 4, inductor=logging.INFO)
 
     @make_logging_test()
     def test_inductor_error(self, records):
         exitstack = contextlib.ExitStack()
+        import torch._inductor.lowering
 
         def throw(x):
             raise AssertionError()
@@ -192,7 +201,7 @@ LoweringException: AssertionError:
         exitstack.close()
 
     @requires_distributed()
-    @requires_npu()
+    @requires_cuda
     @make_logging_test(ddp_graphs=True)
     def test_ddp_graphs(self, records):
         class ToyModel(torch.nn.Module):
@@ -208,13 +217,13 @@ LoweringException: AssertionError:
 
         os.environ["MASTER_ADDR"] = "localhost"
         os.environ["MASTER_PORT"] = str(find_free_port())
-        dist.init_process_group("hccl", rank=0, world_size=1)
+        dist.init_process_group("gloo", rank=0, world_size=1)
 
-        ddp_model = torch._dynamo.optimize(npu_backend)(
-            DDP(ToyModel().to("npu:0"), device_ids=[0], bucket_cap_mb=4)
+        ddp_model = torch._dynamo.optimize("inductor")(
+            DDP(ToyModel().to("cuda:0"), device_ids=[0], bucket_cap_mb=4)
         )
 
-        ddp_model(torch.randn(1024, 1024, device="npu:0"))
+        ddp_model(torch.randn(1024, 1024, device="cuda:0"))
 
         dist.destroy_process_group()
         self.assertEqual(len([r for r in records if "__ddp_graphs" in r.name]), 4)
@@ -280,8 +289,10 @@ LoweringException: AssertionError:
     def test_dump_compile_times(self, records):
         fn_opt = torch._dynamo.optimize("inductor")(example_fn)
         fn_opt(torch.ones(1000, 1000))
-        # explicitly invoke the atexit registered functions
-        atexit._run_exitfuncs()
+        # This function runs during exit via atexit.register.
+        # We're not actually going to run atexit._run_exit_funcs() here,
+        # because it'll destroy state necessary for other tests.
+        torch._dynamo.utils.dump_compile_times()
         self.assertEqual(
             len(
                 [r for r in records if "TorchDynamo compilation metrics" in str(r.msg)]
@@ -324,7 +335,7 @@ LoweringException: AssertionError:
             if torch._logging._internal._is_torch_handler(handler):
                 break
         self.assertIsNotNone(handler)
-        self.assertIn("[INFO]", handler.format(records[0]))
+        self.assertIn("I", handler.format(records[0]))
         self.assertEqual("custom format", handler.format(records[1]))
 
     @make_logging_test(dynamo=logging.INFO)
@@ -342,8 +353,8 @@ LoweringException: AssertionError:
         self.assertIsNotNone(handler)
         for record in records:
             r = handler.format(record)
-            for l_str in r.splitlines():
-                self.assertIn("[INFO]", l_str)
+            for l in r.splitlines():
+                self.assertIn("I", l)
 
     test_trace_source_simple = within_range_record_test(1, 100, trace_source=True)
 
@@ -632,6 +643,7 @@ L['zs'][0] == 3.0                                             # for y, z in zip(
             record_str,
         )
 
+    @skipIfTorchDynamo("too slow")
     @make_logging_test(**torch._logging.DEFAULT_LOGGING)
     def test_default_logging(self, records):
         def fn(a):
@@ -654,10 +666,33 @@ L['zs'][0] == 3.0                                             # for y, z in zip(
             len([r for r in records if "return a + 1" in r.getMessage()]), 0
         )
 
+    def test_logs_out(self):
+        import tempfile
+
+        with tempfile.NamedTemporaryFile() as tmp:
+            env = dict(os.environ)
+            env["TORCH_LOGS"] = "dynamo"
+            env["TORCH_LOGS_OUT"] = tmp.name
+            stdout, stderr = self.run_process_no_exception(
+                """\
+import torch
+@torch.compile(backend="eager")
+def fn(a):
+    return a.sum()
+
+fn(torch.randn(5))
+                """,
+                env=env,
+            )
+            with open(tmp.name) as fd:
+                lines = fd.read()
+                self.assertEqual(lines, stderr.decode("utf-8"))
+
 
 # single record tests
 exclusions = {
     "bytecode",
+    "cudagraphs",
     "output_code",
     "schedule",
     "fusion",
@@ -678,6 +713,8 @@ exclusions = {
     "onnx_diagnostics",
     "guards",
     "verbose_guards",
+    "sym_node",
+    "export",
 }
 for name in torch._logging._internal.log_registry.artifact_names:
     if name not in exclusions:
