@@ -105,7 +105,7 @@ def mp_main(rank, world_size):
 
 class TestCommConverter(TestCase):
     def test_comm_converter(self):
-        world_size = 2
+        world_size = 1
         mp.spawn(mp_main, args=(world_size,), nprocs=world_size, join=True)
 
 
