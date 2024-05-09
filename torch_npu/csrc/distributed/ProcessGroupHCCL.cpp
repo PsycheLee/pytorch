@@ -881,9 +881,7 @@ void ProcessGroupHCCL::recordDataVol(std::string opName, const std::string dataV
     std::string out_file_path = c10::str(getenv("NSLB_CP"), "/", fileName.str());
     try {
         char abs_path[PATH_MAX] = {'\0'};
-        if (realpath(out_file_path.c_str(), abs_path) == nullptr) {
-            TORCH_CHECK(0, "NSLB_CP path is not realpath.", DIST_ERROR(ErrCode::NOT_FOUND));
-        }
+        realpath(out_file_path.c_str(), abs_path);
         outfile.open(abs_path, std::ios::app);
     } catch (std::exception& e) {
         throw std::runtime_error("Open shared directory failed. Please check whether input path is valid." + DIST_ERROR(ErrCode::NOT_FOUND));
@@ -1113,9 +1111,7 @@ void nslb_record_end()
     end_file_path = c10::str(getenv("NSLB_CP"), "/end_", getenv("MASTER_ADDR"), "_", getpid(), ".log");
     try {
         char abs_path[PATH_MAX] = {'\0'};
-        if (realpath(end_file_path.c_str(), abs_path) == nullptr) {
-            TORCH_CHECK(0, "NSLB_CP path is not realpath.", DIST_ERROR(ErrCode::NOT_FOUND));
-        }
+        realpath(end_file_path.c_str(), abs_path);
         endfile.open(abs_path, std::ios::out);
         endfile.close();
     } catch (std::exception& e) {
