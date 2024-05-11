@@ -13,22 +13,28 @@ _global_npu_backend = None
 __all__ = []
 
 
+class _TorchariImportError(Exception):
+    def __init__(self):
+        super().__init__(self)
+        self.err_header = (
+            "\nAn error occured when import `torchair` and the above is the specific error message. \n"
+            "This error message was generated when import torchair, but throwed asynchronously here. \n"
+            "Please check the error message above. \n") + pta_error(ErrCode.INTERNAL)
+    
+    def __str__(self):
+        return self.err_header
+
+
 class _LazyException:
     def __init__(self, e):
-        err_header = (
-            "\n   An error occured when import `torchair` and the following is the specific error message. \n"
-            "   This error message is generated when import torchair, but throwed asynchronously here. \n"
-            "   Please check the reason for import error. \n"
-            "   Origin Error Message: \n"
-            "       ")
-        e.msg = err_header + e.msg + pta_error(ErrCode.INTERNAL)
+        self._header = _TorchariImportError()
         self._e = e
 
     def __getattr__(self, name):
-        raise self._e
+        raise self._header from self._e
 
     def __call__(self, *args, **kwargs):
-        raise self._e
+        raise self._header from self._e
 
 
 def _eager_npu_backend(gm, *args, **kwargs):
@@ -50,10 +56,11 @@ def _get_global_npu_backend():
 class _LazyTorchair:
     def __init__(self):
         self._torchair = None
+        self._exception = None
 
     def __getattr__(self, name):
-        if isinstance(self._torchair, _LazyException):
-            return self._torchair()
+        if self._exception is not None:
+            return self._exception()
 
         if self._torchair is not None:
             return getattr(self._torchair, name)
@@ -66,6 +73,7 @@ class _LazyTorchair:
             # replay it later (when this func is invoked again).
             self._torchair = _LazyException(e)
             raise
+
         self._torchair = torchair
         return getattr(torchair, name)
 
