@@ -57,6 +57,14 @@ def npu_rotary_mul_meta(embedding, cosine, sine):
     return torch.empty_like(embedding)
 
 
+@impl(m, "npu_rotary_mul_backward")
+def npu_rotary_mul_backward(grad, embedding, cosine, sine):
+    dx = torch.empty_like(embedding, dtype=embedding.dtype, device='meta')
+    dr1 = torch.empty_like(cosine, dtype=embedding.dtype, device='meta')
+    dr2 = torch.empty_like(sine, dtype=embedding.dtype, device='meta')
+    return (dx, dr1, dr2)
+
+
 @impl(m, "fast_gelu")
 def fast_gelu_meta(self):
     return torch.empty_like(self)
@@ -212,9 +220,10 @@ def npu_masked_softmax_with_rel_pos_bias_meta(x, atten_mask, relative_pos_bias, 
 
 
 @impl(m, "npu_ffn")
-def npu_ffn_meta(x, weight1, weight2, activation, *, expert_tokens=None, bias1=None, bias2=None, scale=None,
-                 offset=None, deq_scale1=None, deq_scale2=None, antiquant_scale1=None, antiquant_scale2=None,
-                 antiquant_offset1=None, antiquant_offset2=None, inner_precise=0, output_dtype=None):
+def npu_ffn_meta(x, weight1, weight2, activation, *, expert_tokens=None, expert_tokens_index=None, bias1=None,
+                 bias2=None, scale=None, offset=None, deq_scale1=None, deq_scale2=None, antiquant_scale1=None,
+                 antiquant_scale2=None, antiquant_offset1=None, antiquant_offset2=None, inner_precise=0,
+                 output_dtype=None):
     dim_list = []
     for i in range(0, x.dim() - 1):
         dim_list.append(x.size(i))
@@ -324,7 +333,6 @@ def bias_shape_check(x2, bias, batch_val):
 def quant_matmul_shape_check(x1, x2, scale, offset, pertoken_scale):
     X_MAX_DIM = 6
     X_MIN_DIM = 2
-    LAST_DIM_LIMIT = 65535
     x1_dim_num = x1.dim()
     x2_dim_num = x2.dim()
     x1_m_dim = x1.size(x1_dim_num - 2)
@@ -342,10 +350,6 @@ def quant_matmul_shape_check(x1, x2, scale, offset, pertoken_scale):
     torch._check(
         x1_k_dim == x2_k_dim,
         lambda: "k dim of x1 and x2 need be same, please check k dim of x1 and x2",
-    )
-    torch._check(
-        x1_k_dim <= LAST_DIM_LIMIT and x2_n_dim <= LAST_DIM_LIMIT,
-        lambda: "k dim or n dim is larger than 65535, please check k dim and n dim",
     )
     if offset is not None:
         offset_dim_num = offset.dim()
@@ -520,7 +524,7 @@ def npu_trans_quant_param_meta(scale, offset=None):
 
 
 @impl(m, "npu_quantize")
-def npu_quantize_meta(self, scales, zero_points, dtype, axis=1):
+def npu_quantize_meta(self, scales, zero_points, dtype, axis=1, div_mode=True):
     if dtype == torch.quint8:
         return torch.empty_like(self, dtype=torch.uint8)
     elif dtype == torch.qint8:
@@ -528,6 +532,12 @@ def npu_quantize_meta(self, scales, zero_points, dtype, axis=1):
     elif dtype == torch.qint32:
         return torch.empty_like(self, dtype=torch.int32)
     return torch.empty_like(self, dtype=torch.int8)
+
+
+@impl(m, "npu_dynamic_quant")
+def npu_dynamic_quant(input_dummy, *, smooth_scales=None):
+    return (torch.empty_like(input_dummy, dtype=torch.int8),
+             torch.empty_like(input_dummy.sum(dim=-1), dtype=torch.float32))
 
 
 @impl(m, "npu_anti_quant")

@@ -1221,6 +1221,20 @@ class TestNpuRotaryMul(TestCase):
             self.assertEqual(embedding.dtype, ret.dtype)
 
 
+class TestNpuRotaryMulBackward(TestCase):
+    def test_npu_rotary_mul_backward(self):
+        with FakeTensorMode():
+            grad = torch.randn(4, 2048, 40, 128, dtype=torch.float16).npu()
+            embedding = torch.randn(4, 2048, 40, 128, dtype=torch.float16).npu()
+            cosine = torch.randn(1, 2048, 1, 128, dtype=torch.float16).npu()
+            sine = torch.randn(1, 2048, 1, 128, dtype=torch.float16).npu()
+            ret = torch.ops.npu.npu_rotary_mul_backward(grad, embedding, cosine, sine)
+
+            self.assertEqual(ret[0].shape, embedding.shape)
+            self.assertEqual(ret[1].shape, cosine.shape)
+            self.assertEqual(ret[2].shape, sine.shape)
+
+
 class TestNpuTranspose(TestCase):
     def test_npu_transpose(self):
         with FakeTensorMode():
@@ -1525,6 +1539,25 @@ class TestFFN(TestCase):
             activation = "gelu"
             res = torch_npu.npu_ffn(x, w1, w2, activation, inner_precise=1, output_dtype=torch.float16)
             self.assertTrue(x.shape == res.shape)
+
+
+class TestNpuDynamicQuant(TestCase):
+    def test_npu_dynamic_quant(self):
+        with FakeTensorMode():
+            input_npu = torch.randn((4, 2048, 1024)).npu().to(torch.float16)
+            smooth_scales_npu = torch.randn((1024)).npu().to(torch.float16)
+
+            output = torch.randn((4, 2048, 1024)).npu().to(torch.int8)
+            scale = torch.randn((4, 2048)).npu().to(torch.float32)
+
+            actual_output, actual_scale = torch_npu.npu_dynamic_quant(input_npu, smooth_scales=smooth_scales_npu)
+
+            self.assertEqual(actual_output.dtype, output.dtype)
+            self.assertEqual(actual_output.shape, output.shape)
+            self.assertEqual(actual_output.device, output.device)
+            self.assertEqual(actual_scale.dtype, scale.dtype)
+            self.assertEqual(actual_scale.shape, scale.shape)
+            self.assertEqual(actual_scale.device, scale.device)
 
 
 class TestGroupedMatmul(TestCase):

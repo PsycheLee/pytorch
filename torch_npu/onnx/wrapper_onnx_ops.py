@@ -727,6 +727,16 @@ class NPUMmAllReduceBaseOP(torch.autograd.Function):
                     dequant_scale, antiquant_group_size, comm_turn)
 
 
+class NPUDynamicQuantOp(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_dynamic_quant(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, input_dummy: Tensor, smooth_scales_dummy: Optional[Tensor] = None):
+        return g.op("npu::NPUDynamicQuant", input_dummy, smooth_scales_dummy, outputs=2)
+
 
 class NPUWeightQuantBatchMatmulOP(torch.autograd.Function):
 
@@ -805,7 +815,8 @@ class NPUQuantizeOP(torch.autograd.Function):
                  scales: torch.Tensor,
                  zero_points: torch.Tensor,
                  dtype: torch.dtype,
-                 axis: int = 0):
+                 axis: int = 0,
+                 div_mode: bool = True):
         acl_dtype = 2
         if dtype == torch.quint8:
             acl_dtype = 4
@@ -815,7 +826,7 @@ class NPUQuantizeOP(torch.autograd.Function):
             acl_dtype = 3
         else:
             raise ValueError("The argument 'dtype' must be torch.quint8, torch.qint8 or torch.qint32")
-        return g.op("npu::NPUQuantize", inputs, scales, zero_points, dtype_i=acl_dtype, axis_i=axis)
+        return g.op("npu::NPUQuantize", inputs, scales, zero_points, dtype_i=acl_dtype, axis_i=axis, div_mode_i=div_mode)
     
 
 class NPUMoeFinalizeRoutingOP(torch.autograd.Function):
@@ -1057,6 +1068,10 @@ def wrapper_npu_stride_add(self, other, offset1, offset2, c1_len):
     return NPUStrideAddOP.apply(self, other, offset1, offset2, c1_len)
 
 
+def wrapper_npu_dynamic_quant(input_dummy, smooth_scales_dummy):
+    return NPUDynamicQuantOp.apply(input_dummy, smooth_scales_dummy)
+
+
 def wrapper_npu_gru(inputs, hx, weight_input, weight_hidden, bias_input, bias_hidden,
                     seq_length, has_biases, num_layers, dropout, train, bidirectional, batch_first):
     return NPUGruOP.apply(inputs, hx, weight_input, weight_hidden, bias_input, bias_hidden,
@@ -1108,8 +1123,8 @@ def wrapper_npu_anti_quant(x, scale, offset=None, dst_dtype=None, src_dtype=None
     return NPUAntiQuantOP.apply(x, scale, offset, dst_dtype, src_dtype)
 
 
-def wrapper_npu_quantize(inputs, scales, zero_points, dtype, axis):
-    return NPUQuantizeOP.apply(inputs, scales, zero_points, dtype, axis)
+def wrapper_npu_quantize(inputs, scales, zero_points, dtype, axis, div_mode=True):
+    return NPUQuantizeOP.apply(inputs, scales, zero_points, dtype, axis, div_mode)
 
 
 def wrapper_npu_moe_finalize_routing(expanded_permuted_rows, skip1, skip2_optional, bias,
@@ -1161,6 +1176,7 @@ def add_onnx_ops():
     torch_npu.npu_scatter = wrapper_npu_scatter
     torch_npu.npu_scatter_nd_update = wrapper_npu_scatter_nd_update
     torch_npu.npu_lstm = wrapper_npu_lstm
+    torch_npu.npu_dynamic_quant = wrapper_npu_dynamic_quant
     torch_npu.npu_rms_norm = wrapper_npu_rms_norm
     torch_npu.npu_add_rms_norm = wrapper_npu_add_rms_norm
     torch_npu.npu_lstm_cell = wrapper_npu_lstm_cell

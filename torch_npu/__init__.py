@@ -47,7 +47,7 @@ from torch_npu.utils import _cann_package_check, _add_intercept_methods
 from torch_npu.utils import _register_ops_under_dtensor_rules
 from torch_npu.utils.exposed_api import public_npu_functions
 from torch_npu.distributed.optim.zero_redundancy_optimizer import _get_optimizer_constructor
-from torch_npu.utils.error_code import ErrCode, pta_error
+from torch_npu.utils.error_code import ErrCode, pta_error, _except_handler
 from torch_npu.asd.asd import _asd_patch
 from .version import __version__ as __version__
 from .meta import _meta_registrations
@@ -149,6 +149,7 @@ _apply_patches(all_monkey_patches)
 _apply_distributed_patches()
 _apply_class_patches()
 _asd_patch()
+_except_handler.patch_excepthook()
 # this must be placed at the end
 torch_npu._C._initExtension()
 
@@ -157,10 +158,11 @@ def _new_process_group_hccl_helper(dist_backend_opts, pg_options):
     store = dist_backend_opts.store
     group_rank = dist_backend_opts.group_rank
     group_size = dist_backend_opts.group_size
-    timeout = dist_backend_opts.timeout
-    # global_ranks_in_group is used for further processGroup code updates and is not currently used.
-    global_ranks_in_group = dist_backend_opts.global_ranks_in_group
-    return torch_npu._C._distributed_c10d.ProcessGroupHCCL(store, group_rank, group_size, timeout)
+    pg_options = torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options()
+    pg_options.is_high_priority_stream = False
+    pg_options._timeout = dist_backend_opts.timeout
+    pg_options.global_ranks_in_group = dist_backend_opts.global_ranks_in_group
+    return torch_npu._C._distributed_c10d.ProcessGroupHCCL(store, group_rank, group_size, pg_options)
 
 
 # init and register hccl backend
@@ -175,6 +177,7 @@ del DefaultDeviceType
 
 # NPU exit, need to synchronize devices
 def _npu_shutdown():
+    _except_handler.handle_exception()
     torch_npu._C._npu_shutdown()
 
 
