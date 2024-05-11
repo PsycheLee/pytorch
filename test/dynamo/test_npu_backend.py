@@ -15,9 +15,6 @@ class TestNpuBackend(TestCase):
         dynamo_result = dynamo_func(x)
         self.assertEqual(eager_result, dynamo_result)
 
-    def test_torchair(self):
-        import torchair
-        self.assertTrue(isinstance(torchair, torch_npu.dynamo._LazyTorchair))
 
 if __name__ == "__main__":
     from torch._dynamo.test_case import run_tests

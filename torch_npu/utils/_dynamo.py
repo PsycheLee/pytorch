@@ -1,5 +1,5 @@
 import inspect
-from typing import Dict, List
+from typing import Dict, List, Any
 from functools import lru_cache
 import torch
 from torch._dynamo.utils import tensortype_to_dtype, proxy_args_kwargs
@@ -127,6 +127,7 @@ def patch_dynamo_optimize():
             _get_global_npu_backend()
         return src_optimize(*args, **kwargs)
     torch._dynamo.optimize = npu_optimize
+
 
 def UserDefinedClassVariable_call_function(
     self, tx, args: "List[VariableTracker]", kwargs: "Dict[str, VariableTracker]"
