@@ -62,7 +62,7 @@ class ProfInterface:
         self.schedule = schedule
         self.metadata = metadata
         self._check_params()
-        _lazy_init()
+        # _lazy_init()
 
     def init_trace(self):
         ProfPathCreator().create_prof_dir()
