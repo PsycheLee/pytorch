@@ -2,18 +2,19 @@
 
 import copy
 import math
+import functools
+import unittest
 
 import torch
-
 import torch._dynamo.test_case
 import torch._dynamo.testing
 import torch._dynamo.utils
 from torch.testing._internal.common_utils import skipIfRocm
-from torch.testing._internal.triton_utils import HAS_CUDA, requires_cuda
+import torch_npu
 
-if HAS_CUDA:
-    import triton
-    from torch.testing._internal.triton_utils import add_kernel
+
+requires_npu = functools.partial(unittest.skipIf, not torch.npu.is_available(), "requires npu")
+requires_triton = functools.partial(unittest.skip, "requires cuda and trion")
 
 
 class CustomFunc1(torch.autograd.Function):
@@ -87,8 +88,8 @@ class Module6(torch.nn.Module):
 class LinearFunction(torch.autograd.Function):
     # Note that forward, setup_context, and backward are @staticmethods
     @staticmethod
-    def forward(input, weight, bias):
-        output = input.mm(weight.t())
+    def forward(input0, weight, bias):
+        output = input0.mm(weight.t())
         if bias is not None:
             output += bias.unsqueeze(0).expand_as(output)
         return output
@@ -97,18 +98,18 @@ class LinearFunction(torch.autograd.Function):
     # inputs is a Tuple of all of the inputs passed to forward.
     # output is the output of the forward().
     def setup_context(ctx, inputs, output):
-        input, weight, bias = inputs
-        ctx.save_for_backward(input, weight, bias)
+        input0, weight, bias = inputs
+        ctx.save_for_backward(input0, weight, bias)
 
     # This function has only a single output, so it gets only one gradient
     @staticmethod
     def backward(ctx, grad_output):
-        input, weight, bias = ctx.saved_tensors
+        input0, weight, bias = ctx.saved_tensors
         grad_input = grad_weight = grad_bias = None
         if ctx.needs_input_grad[0]:
             grad_input = grad_output.mm(weight)
         if ctx.needs_input_grad[1]:
-            grad_weight = grad_output.t().mm(input)
+            grad_weight = grad_output.t().mm(input0)
         if bias is not None and ctx.needs_input_grad[2]:
             grad_bias = grad_output.sum(0)
 
@@ -116,8 +117,8 @@ class LinearFunction(torch.autograd.Function):
 
 
 class ModuleLinear(torch.nn.Module):
-    def forward(self, input, weight, bias=None):
-        return LinearFunction.apply(input, weight, bias)
+    def forward(self, input0, weight, bias=None):
+        return LinearFunction.apply(input0, weight, bias)
 
 
 class MaterializingGradFunction(torch.autograd.Function):
@@ -252,10 +253,10 @@ class AutogradFunctionTests(torch._dynamo.test_case.TestCase):
     def test_linear_setup_context(self):
         model = ModuleLinear()
         opt_model = torch._dynamo.optimize("eager")(model)
-        input = torch.randn(2, 2, dtype=torch.double, requires_grad=True)
+        input0 = torch.randn(2, 2, dtype=torch.double, requires_grad=True)
         weight = torch.randn(3, 2, dtype=torch.double, requires_grad=True)
-        optim_result = opt_model(input, weight)
-        eager_result = model(input, weight)
+        optim_result = opt_model(input0, weight)
+        eager_result = model(input0, weight)
         self.assertEqual(optim_result, eager_result)
 
     def test_materialize_grad(self):
@@ -446,13 +447,13 @@ class AutogradFunctionTests(torch._dynamo.test_case.TestCase):
 
         class MyMM(torch.autograd.Function):
             @staticmethod
-            @torch.cuda.amp.custom_fwd
+            @torch.npu.amp.custom_fwd
             def forward(ctx, a, b):
                 ctx.save_for_backward(a, b)
                 return a.mm(b)
 
             @staticmethod
-            @torch.cuda.amp.custom_bwd
+            @torch.npu.amp.custom_bwd
             def backward(ctx, grad):
                 a, b = ctx.saved_tensors
                 return grad.mm(b.t()), a.t().mm(grad)
@@ -902,7 +903,7 @@ class AutogradFunctionTests(torch._dynamo.test_case.TestCase):
         foo(torch.randn(2))
         foo(torch.randn(2, requires_grad=True))
 
-    @requires_cuda
+    @requires_triton()
     @skipIfRocm
     def test_triton_kernel_basic(self):
         class Add(torch.autograd.Function):
@@ -922,19 +923,19 @@ class AutogradFunctionTests(torch._dynamo.test_case.TestCase):
                 x, y = ctx.saved_tensors
                 return x * grad_output, y * grad_output
 
-        @torch.compile(fullgraph=True, backend="inductor")
+        @torch.compile(fullgraph=True, backend="npu")
         def f(x, y):
             z = Add.apply(x, y)
             return z
 
-        x = torch.randn(10, device="cuda", requires_grad=True)
-        y = torch.randn(10, device="cuda", requires_grad=True)
+        x = torch.randn(10, device="npu:0", requires_grad=True)
+        y = torch.randn(10, device="npu:0", requires_grad=True)
         z = f(x, y)
         loss = z.sum()
         loss.backward()
         self.assertEqual(x + y, z)
 
-    @requires_cuda
+    @requires_triton()
     @skipIfRocm
     def test_triton_kernel_multiple_out(self):
         class Add(torch.autograd.Function):
@@ -958,13 +959,13 @@ class AutogradFunctionTests(torch._dynamo.test_case.TestCase):
                 y1 = ctx.t2
                 return old_x * x * x1 * grad_output, y * y1 * grad_output
 
-        @torch.compile(fullgraph=True, backend="inductor")
+        @torch.compile(fullgraph=True, backend="npu")
         def f(x, y):
             z = Add.apply(x, y)
             return z
 
-        x = torch.randn(10, device="cuda", requires_grad=True)
-        y = torch.randn(10, device="cuda", requires_grad=True)
+        x = torch.randn(10, device="npu:0", requires_grad=True)
+        y = torch.randn(10, device="npu:0", requires_grad=True)
         z, _ = f(x, y)
         loss = z.sum()
         loss.backward()

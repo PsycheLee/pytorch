@@ -16,6 +16,7 @@ from unittest.mock import patch
 import numpy as np
 
 import torch
+import torch_npu
 
 import torch._dynamo.test_case
 import torch._dynamo.testing
@@ -494,19 +495,19 @@ class FunctionTests(torch._dynamo.test_case.TestCase):
                 return x * 2
             return x + 1
 
-        input = torch.randn(4)
+        input0 = torch.randn(4)
 
         for f in [fn1, fn2]:
-            self.assertEqual(f(input, NotCallableClass()), input + 1)
+            self.assertEqual(f(input0, NotCallableClass()), input0 + 1)
             self.assertEqual(
-                f(input, CallableClass()), input if f is fn1 else input * 2
+                f(input0, CallableClass()), input0 if f is fn1 else input0 * 2
             )
 
             # passing tensor and scalars
-            self.assertEqual(f(input, 1), input + 1)
-            self.assertEqual(f(input, 1.1), input + 1)
-            self.assertEqual(f(input, True), input + 1)
-            self.assertEqual(f(input, input), input + 1)
+            self.assertEqual(f(input0, 1), input0 + 1)
+            self.assertEqual(f(input0, 1.1), input0 + 1)
+            self.assertEqual(f(input0, True), input0 + 1)
+            self.assertEqual(f(input0, input0), input0 + 1)
 
     @make_test
     def test_len_constant_misc_iterables(x):
@@ -567,7 +568,7 @@ class FunctionTests(torch._dynamo.test_case.TestCase):
 
     @make_test
     def test_cublas_allow_tf32(x):
-        if torch.backends.cuda.matmul.allow_tf32:
+        if torch.backends.npu.matmul.allow_tf32:
             return x.sin() + 1
 
         return x.cos() - 1
@@ -593,14 +594,14 @@ class FunctionTests(torch._dynamo.test_case.TestCase):
 
     @make_test
     def test_device(x):
-        if not x.is_cuda:
+        if not x.is_npu:
             return x + 1
 
-    @unittest.skipIf(not torch.cuda.is_available(), "requires cuda")
+    @unittest.skipIf(not torch.npu.is_available(), "requires npu")
     @make_test
     def test_get_device_properties_tensor_device(a):
-        x = a.to("cuda")
-        prop = torch.cuda.get_device_properties(x.device)
+        x = a.to("npu:0")
+        prop = torch.npu.get_device_properties(x.device)
         if prop.major == 8:
             return x + prop.multi_processor_count
         return x + prop.max_threads_per_multi_processor
@@ -610,10 +611,10 @@ class FunctionTests(torch._dynamo.test_case.TestCase):
         m = a.to(torch.float16)
         return b.type(m.type())
 
-    @unittest.skipIf(not torch.cuda.is_available(), "requires cuda")
+    @unittest.skipIf(not torch.npu.is_available(), "requires npu")
     @make_test
     def test_tensor_type2(a, b):
-        m = a.to("cuda")
+        m = a.to("npu:0")
         return m + b.type(m.type())
 
     @make_test
@@ -626,10 +627,10 @@ class FunctionTests(torch._dynamo.test_case.TestCase):
         m = a.type("torch.HalfTensor")
         return b.type(m.type())
 
-    @unittest.skipIf(not torch.cuda.is_available(), "requires cuda")
+    @unittest.skipIf(not torch.npu.is_available(), "requires npu")
     @make_test
     def test_tensor_type5(a, b):
-        m = a.type(torch.cuda.HalfTensor)
+        m = a.type(torch.npu.HalfTensor)
         return b.type(m.type())
 
     @make_test
@@ -1199,7 +1200,7 @@ class FunctionTests(torch._dynamo.test_case.TestCase):
         if tmp.startswith("1.23"):
             return a + b
 
-    # https://github.com/pytorch/pytorch/issues/103602
+    # See pytorch/pytorch/issues/103602
     @expectedFailureDynamic
     @make_test
     def test_fstrings2(x):
@@ -1930,10 +1931,10 @@ class GraphModule(torch.nn.Module):
         cnts = torch._dynamo.testing.CompileCounter()
         opt_fn = torch._dynamo.optimize(cnts)(forward)
 
-        input = torch.rand([2])
-        _ = opt_fn(input)
-        _ = opt_fn(input)
-        _ = opt_fn(input)
+        input0 = torch.rand([2])
+        _ = opt_fn(input0)
+        _ = opt_fn(input0)
+        _ = opt_fn(input0)
         # Should not have recompiled
         self.assertEqual(cnts.frame_count, 1)
 
@@ -1946,10 +1947,10 @@ class GraphModule(torch.nn.Module):
         cnts = torch._dynamo.testing.CompileCounter()
         opt_fn = torch._dynamo.optimize(cnts)(forward)
 
-        input = torch.rand([2])
-        _ = opt_fn(input)
-        _ = opt_fn(input)
-        _ = opt_fn(input)
+        input0 = torch.rand([2])
+        _ = opt_fn(input0)
+        _ = opt_fn(input0)
+        _ = opt_fn(input0)
         # Should not have recompiled
         self.assertEqual(cnts.frame_count, 1)
 
@@ -2353,8 +2354,8 @@ class DefaultsTests(torch._dynamo.test_case.TestCase):
             inner_a: Any = field(default_factory=list)
 
         def fn(x):
-            l = Derived(1, 2)
-            return l.outer_a * x
+            l_ = Derived(1, 2)
+            return l_.outer_a * x
 
         opt_fn = torch.compile(fn, backend="eager", fullgraph=True)
         x = torch.randn(4)

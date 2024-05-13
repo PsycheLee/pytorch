@@ -16,11 +16,11 @@ from torch._dynamo.backends.common import aot_autograd
 from torch._dynamo.testing import CompileCounterWithBackend
 from torch._higher_order_ops.wrap import tag_activation_checkpoint
 from torch.testing._internal.common_utils import IS_WINDOWS, skipIfRocm
-from torch.testing._internal.inductor_utils import HAS_CUDA
 from torch.testing._internal.two_tensor import TwoTensor
 from torch.utils.checkpoint import _pt2_selective_checkpoint_context_fn_gen, checkpoint
+import torch_npu
 
-requires_cuda = unittest.skipUnless(HAS_CUDA, "requires cuda")
+requires_npu = functools.partial(unittest.skipIf, not torch.npu.is_available(), "requires npu")
 
 
 def checkpoint_wrapper(fn):
@@ -113,11 +113,11 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         for arg in args:
             cloned_args.append(arg.clone().detach().requires_grad_(arg.requires_grad))
 
-        torch.manual_seed(0)
+        torch_npu.npu.manual_seed(0)
         expected = fn(*args)
         expected.sum().backward()
 
-        torch.manual_seed(0)
+        torch_npu.npu.manual_seed(0)
         result = torch.compile(fn, fullgraph=fullgraph, backend=backend)(*cloned_args)
         result.sum().backward()
 
@@ -146,9 +146,9 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
             cloned_args_orig_fn.append(
                 arg.clone().detach().requires_grad_(arg.requires_grad)
             )
-        torch.manual_seed(0)
+        torch_npu.npu.manual_seed(0)
         compiled_orig_fn = torch.compile(
-            orig_fn, fullgraph=fullgraph, backend="inductor"
+            orig_fn, fullgraph=fullgraph, backend="npu"
         )
         result_orig_fn = compiled_orig_fn(*cloned_args_orig_fn)
         result_orig_fn.sum().backward()
@@ -159,9 +159,9 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
             cloned_args_checkpointed_fn.append(
                 arg.clone().detach().requires_grad_(arg.requires_grad)
             )
-        torch.manual_seed(0)
+        torch_npu.npu.manual_seed(0)
         compiled_checkpointed_fn = torch.compile(
-            checkpointed_fn, fullgraph=fullgraph, backend="inductor"
+            checkpointed_fn, fullgraph=fullgraph, backend="npu"
         )
         result_checkpointed_fn = compiled_checkpointed_fn(*cloned_args_checkpointed_fn)
         result_checkpointed_fn.sum().backward()
@@ -181,7 +181,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
                 msg="Gradient mismatch between the original version and the checkpointed version of the same function",
             )
 
-    @requires_cuda
+    @requires_npu()
     def test_tags_function(self):
         def gn(x, y):
             return torch.sigmoid(torch.matmul(x, y))
@@ -191,8 +191,8 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
                 gn, torch.sin(x), y, use_reentrant=True
             )
 
-        x = torch.randn(4, 4, device="cuda", requires_grad=True)
-        y = torch.randn(4, 4, device="cuda", requires_grad=True)
+        x = torch.randn(4, 4, device="npu:0", requires_grad=True)
+        y = torch.randn(4, 4, device="npu:0", requires_grad=True)
 
         fw_compiler = functools.partial(count_ops, freq=1, op=torch.ops.aten.mm.default)
         bw_compiler = functools.partial(
@@ -201,7 +201,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         backend = aot_autograd(fw_compiler=fw_compiler, bw_compiler=bw_compiler)
         self._validate(fn, backend, x, y)
 
-    @requires_cuda
+    @requires_npu()
     def test_tags_function_via_global_checkpoint(self):
         def gn(x, y):
             return torch.sigmoid(torch.matmul(x, y))
@@ -210,8 +210,8 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
             # This goes through VariableBuilder
             return checkpoint(gn, torch.sin(x), y, use_reentrant=True)
 
-        x = torch.randn(4, 4, device="cuda", requires_grad=True)
-        y = torch.randn(4, 4, device="cuda", requires_grad=True)
+        x = torch.randn(4, 4, device="npu:0", requires_grad=True)
+        y = torch.randn(4, 4, device="npu:0", requires_grad=True)
 
         fw_compiler = functools.partial(count_ops, freq=1, op=torch.ops.aten.mm.default)
         bw_compiler = functools.partial(
@@ -220,7 +220,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         backend = aot_autograd(fw_compiler=fw_compiler, bw_compiler=bw_compiler)
         self._validate(fn, backend, x, y)
 
-    @requires_cuda
+    @requires_npu()
     def test_tags_function_with_kwargs(self):
         def gn(x, y):
             return torch.sigmoid(torch.matmul(x, y))
@@ -230,8 +230,8 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
                 gn, torch.sin(x), y, use_reentrant=True, preserve_rng_state=False
             )
 
-        x = torch.randn(4, 4, device="cuda", requires_grad=True)
-        y = torch.randn(4, 4, device="cuda", requires_grad=True)
+        x = torch.randn(4, 4, device="npu:0", requires_grad=True)
+        y = torch.randn(4, 4, device="npu:0", requires_grad=True)
 
         fw_compiler = functools.partial(count_ops, freq=1, op=torch.ops.aten.mm.default)
         bw_compiler = functools.partial(
@@ -240,7 +240,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         backend = aot_autograd(fw_compiler=fw_compiler, bw_compiler=bw_compiler)
         self._validate(fn, backend, x, y)
 
-    @requires_cuda
+    @requires_npu()
     def test_tags_multiple_checkpoints(self):
         def gn(x, y):
             return torch.sigmoid(torch.matmul(x, y))
@@ -252,8 +252,8 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
             z = torch.utils.checkpoint.checkpoint(gn, x, y, use_reentrant=True)
             return z
 
-        x = torch.randn(4, 4, device="cuda", requires_grad=True)
-        y = torch.randn(4, 4, device="cuda", requires_grad=True)
+        x = torch.randn(4, 4, device="npu:0", requires_grad=True)
+        y = torch.randn(4, 4, device="npu:0", requires_grad=True)
 
         fw_compiler = functools.partial(count_ops, freq=2, op=torch.ops.aten.mm.default)
         bw_compiler = functools.partial(
@@ -262,7 +262,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         backend = aot_autograd(fw_compiler=fw_compiler, bw_compiler=bw_compiler)
         self._validate(fn, backend, x, y)
 
-    @requires_cuda
+    @requires_npu()
     def test_tags_module(self):
         class MockModule(torch.nn.Module):
             def __init__(self):
@@ -272,14 +272,14 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
             def forward(self, x):
                 return torch.sigmoid(self.linear(x))
 
-        mod = MockModule().cuda()
+        mod = MockModule().npu()
 
         def fn(x):
             return torch.utils.checkpoint.checkpoint(
                 mod, torch.sin(x), use_reentrant=True
             )
 
-        x = torch.randn(10, 10, device="cuda", requires_grad=True)
+        x = torch.randn(10, 10, device="npu:0", requires_grad=True)
 
         fw_compiler = functools.partial(
             count_ops, freq=1, op=torch.ops.aten.sigmoid.default
@@ -290,7 +290,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         backend = aot_autograd(fw_compiler=fw_compiler, bw_compiler=bw_compiler)
         self._validate(fn, backend, x)
 
-    @requires_cuda
+    @requires_npu()
     def test_tags_decomps(self):
         # Ensures that tags are passed on through decompositions as well
         class MockModule(torch.nn.Module):
@@ -301,14 +301,14 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
             def forward(self, x):
                 return torch.nn.functional.gelu(self.linear(x))
 
-        mod = MockModule().cuda()
+        mod = MockModule().npu()
 
         def fn(x):
             return torch.utils.checkpoint.checkpoint(
                 mod, torch.sin(x), use_reentrant=True
             )
 
-        x = torch.randn(10, 10, device="cuda", requires_grad=True)
+        x = torch.randn(10, 10, device="npu:0", requires_grad=True)
 
         fw_compiler = functools.partial(
             count_ops, freq=1, op=torch.ops.aten.erf.default
@@ -325,7 +325,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         )
         self._validate(fn, backend, x)
 
-    @requires_cuda
+    @requires_npu()
     @torch._inductor.config.patch(fallback_random=True)
     def test_tags_recomputed_rand(self):
         def gn(x, y):
@@ -338,18 +338,18 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
             z = torch.utils.checkpoint.checkpoint(gn, x, y, use_reentrant=True)
             return z
 
-        x = torch.randn(4, 4, device="cuda", requires_grad=True)
-        y = torch.randn(4, 4, device="cuda", requires_grad=True)
+        x = torch.randn(4, 4, device="npu:0", requires_grad=True)
+        y = torch.randn(4, 4, device="npu:0", requires_grad=True)
 
         # fw_compiler = functools.partial(count_ops, freq=2, op=torch.ops.aten.mm.default)
         # bw_compiler = functools.partial(
         #     count_ops, freq=6, op=torch.ops.aten.mm.default
         # )  # mm recomputed in the bwd
         # backend = aot_autograd(fw_compiler=fw_compiler, bw_compiler=bw_compiler)
-        backend = "inductor"
+        backend = "npu"
         self._validate(fn, backend, x, y)
 
-    @requires_cuda
+    @requires_npu()
     @torch._inductor.config.patch(fallback_random=True)
     def test_tags_rand(self):
         def gn(x, y):
@@ -364,8 +364,8 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
             # x = torch.utils.checkpoint.checkpoint(gn, x, y, use_reentrant=True)
             return x
 
-        x = torch.randn(4, 4, device="cuda", requires_grad=True)
-        y = torch.randn(4, 4, device="cuda", requires_grad=True)
+        x = torch.randn(4, 4, device="npu:0", requires_grad=True)
+        y = torch.randn(4, 4, device="npu:0", requires_grad=True)
 
         # fw_compiler = functools.partial(count_ops, freq=2, op=torch.ops.aten.mm.default)
         # bw_compiler = functools.partial(
@@ -373,10 +373,10 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         # )  # mm recomputed in the bwd
         # backend = aot_autograd(fw_compiler=fw_compiler, bw_compiler=bw_compiler)
         # backend = "aot_eager"
-        backend = "inductor"
+        backend = "npu"
         self._validate(fn, backend, x, y)
 
-    @requires_cuda
+    @requires_npu()
     @torch._inductor.config.patch(fallback_random=True)
     def test_tags_dropout(self):
         # Figure out a way to test the number of inductor_random calls
@@ -389,17 +389,17 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
             def forward(self, x):
                 return self.dropout(self.linear(x))
 
-        mod = MockModule().cuda()
+        mod = MockModule().npu()
 
         def fn(x):
             return torch.utils.checkpoint.checkpoint(mod, x, use_reentrant=True)
 
-        x = torch.randn(10, 10, device="cuda", requires_grad=True)
-        backend = "inductor"
+        x = torch.randn(10, 10, device="npu:0", requires_grad=True)
+        backend = "npu"
         # rand decomps do not have have numerical results as eager
         self._validate(fn, backend, x, skip_check=True)
 
-    @requires_cuda
+    @requires_npu()
     def test_fallback(self):
         def gn(x, y):
             torch._dynamo.graph_break()
@@ -427,7 +427,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(cnt.op_count, 2)
         self.assertEqual(len(cnt.graphs), 2)
 
-    @requires_cuda
+    @requires_npu()
     def test_kwargs(self):
         def gn(x, y, z=None):
             a = torch.matmul(x, y)
@@ -461,7 +461,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         body_function = getattr(cnt.graphs[0], wrap_node.args[0].name)
         self.assertEqual(op_count(body_function), 2)
 
-    @requires_cuda
+    @requires_npu()
     def test_symints_location(self):
         def gn(x, y):
             return torch.matmul(x, torch.nn.functional.dropout(y, 0.5))
@@ -491,7 +491,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         wrap_node = find_first_node(cnt.graphs[0], tag_activation_checkpoint)
         self.assertEqual(len(wrap_node.args), 3)
 
-    @requires_cuda
+    @requires_npu()
     @unittest.skipIf(IS_WINDOWS, "torch.compile doesn't work with windows")
     @unittest.skipIf(
         sys.version_info >= (3, 12), "torch.compile is not supported on python 3.12+"
@@ -520,8 +520,8 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
                 context_fn=selective_checkpointing_context_fn,
             )
 
-        x = torch.randn(4, 4, requires_grad=True, device="cuda")
-        y = torch.randn(4, 4, requires_grad=True, device="cuda")
+        x = torch.randn(4, 4, requires_grad=True, device="npu:0")
+        y = torch.randn(4, 4, requires_grad=True, device="npu:0")
 
         fw_compiler = functools.partial(
             count_ops,
@@ -544,7 +544,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         self._validate(fn, backend, x, y)
         self._compare_orig_and_checkpointed_fns(gn, fn, x, y)
 
-    @requires_cuda
+    @requires_npu()
     @unittest.skipIf(IS_WINDOWS, "torch.compile doesn't work with windows")
     @unittest.skipIf(
         sys.version_info >= (3, 12), "torch.compile is not supported on python 3.12+"
@@ -573,7 +573,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
                 context_fn=selective_checkpointing_context_fn,
             )
 
-        rand_tensor = torch.randn(4, 4, requires_grad=True, device="cuda")
+        rand_tensor = torch.randn(4, 4, requires_grad=True, device="npu:0")
 
         # tensor subclasses as inputs
         x = TwoTensor(rand_tensor, rand_tensor.clone())
@@ -600,7 +600,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         self._validate(fn, backend, x, y)
         self._compare_orig_and_checkpointed_fns(gn, fn, x, y)
 
-    @requires_cuda
+    @requires_npu()
     @unittest.skipIf(IS_WINDOWS, "torch.compile doesn't work with windows")
     @unittest.skipIf(
         sys.version_info >= (3, 12), "torch.compile is not supported on python 3.12+"
@@ -646,8 +646,8 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
                 context_fn=selective_checkpointing_context_fn,
             )
 
-        x = torch.randn(4, 4, requires_grad=True, device="cuda")
-        y = torch.randn(4, 4, requires_grad=True, device="cuda")
+        x = torch.randn(4, 4, requires_grad=True, device="npu:0")
+        y = torch.randn(4, 4, requires_grad=True, device="npu:0")
 
         fw_compiler = functools.partial(
             count_ops,
@@ -671,7 +671,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         self._validate(fn, backend, x, y)
         self._compare_orig_and_checkpointed_fns(gn, fn, x, y)
 
-    @requires_cuda
+    @requires_npu()
     @unittest.skipIf(IS_WINDOWS, "torch.compile doesn't work with windows")
     @unittest.skipIf(
         sys.version_info >= (3, 12), "torch.compile is not supported on python 3.12+"
@@ -699,8 +699,8 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
                 ),
             )
 
-        x = torch.randn(4, 4, requires_grad=True, device="cuda")
-        y = torch.randn(4, 4, requires_grad=True, device="cuda")
+        x = torch.randn(4, 4, requires_grad=True, device="npu:0")
+        y = torch.randn(4, 4, requires_grad=True, device="npu:0")
 
         fw_compiler = functools.partial(
             count_ops,
@@ -723,7 +723,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         self._validate(fn, backend, x, y)
         self._compare_orig_and_checkpointed_fns(gn, fn, x, y)
 
-    @requires_cuda
+    @requires_npu()
     @unittest.skipIf(IS_WINDOWS, "torch.compile doesn't work with windows")
     @unittest.skipIf(
         sys.version_info >= (3, 12), "torch.compile is not supported on python 3.12+"
@@ -753,8 +753,8 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
                 context_fn=selective_checkpointing_context_fn,
             )
 
-        x = torch.randn(4, 4, requires_grad=True, device="cuda")
-        y = torch.randn(4, 4, requires_grad=True, device="cuda")
+        x = torch.randn(4, 4, requires_grad=True, device="npu:0")
+        y = torch.randn(4, 4, requires_grad=True, device="npu:0")
 
         fw_compiler = functools.partial(
             count_ops,
@@ -774,7 +774,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         self._validate(fn, backend, x, y)
         self._compare_orig_and_checkpointed_fns(gn, fn, x, y)
 
-    @requires_cuda
+    @requires_npu()
     @unittest.skipIf(IS_WINDOWS, "torch.compile doesn't work with windows")
     @unittest.skipIf(
         sys.version_info >= (3, 12), "torch.compile is not supported on python 3.12+"
@@ -810,8 +810,8 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
                 context_fn=selective_checkpointing_context_fn,
             )
 
-        x = torch.randn(4, 4, requires_grad=True, device="cuda")
-        y = torch.randn(4, 4, requires_grad=True, device="cuda")
+        x = torch.randn(4, 4, requires_grad=True, device="npu:0")
+        y = torch.randn(4, 4, requires_grad=True, device="npu:0")
 
         fw_compiler = functools.partial(
             count_ops,
@@ -831,7 +831,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         self._validate(fn, backend, x, y)
         self._compare_orig_and_checkpointed_fns(gn, fn, x, y)
 
-    @requires_cuda
+    @requires_npu()
     @unittest.skipIf(IS_WINDOWS, "torch.compile doesn't work with windows")
     @unittest.skipIf(
         sys.version_info >= (3, 12), "torch.compile is not supported on python 3.12+"
@@ -864,7 +864,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
                     context_fn=selective_checkpointing_context_fn,
                 )
 
-            x = torch.randn(4, 4, requires_grad=True, device="cuda")
+            x = torch.randn(4, 4, requires_grad=True, device="npu:0")
 
             fw_compiler = functools.partial(
                 count_ops,
@@ -939,7 +939,7 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         ):
             self._validate(fn, backend, x, y)
 
-    @requires_cuda
+    @requires_npu()
     @skipIfRocm
     def test_autocast_flash_attention(self):
         def fn(primals_1, primals_2, primals_3):
@@ -950,21 +950,21 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         def gn(*args):
             return torch.utils.checkpoint.checkpoint(fn, *args, use_reentrant=True)
 
-        with torch.cuda.amp.autocast():
-            x = torch.randn(4, 2, 16, 32, device="cuda", requires_grad=True)
-            y = torch.randn(4, 2, 16, 32, device="cuda", requires_grad=True)
-            z = torch.randn(4, 2, 16, 32, device="cuda", requires_grad=True)
+        with torch.npu.amp.autocast():
+            x = torch.randn(4, 2, 16, 32, device="npu:0", requires_grad=True)
+            y = torch.randn(4, 2, 16, 32, device="npu:0", requires_grad=True)
+            z = torch.randn(4, 2, 16, 32, device="npu:0", requires_grad=True)
             args = (x, y, z)
 
-            torch.manual_seed(0)
+            torch_npu.npu.manual_seed(0)
             ref = gn(*args)
 
             opt_gn = torch.compile(gn)
-            torch.manual_seed(0)
+            torch_npu.npu.manual_seed(0)
             res = opt_gn(*args)
             self.assertEqual(ref, res)
 
-    @requires_cuda
+    @requires_npu()
     def test_error_msg(self):
         class MockModule(torch.nn.Module):
             def __init__(self):
@@ -976,19 +976,19 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
                 x = torch.cos(x)
                 return x
 
-        mod = MockModule().cuda()
+        mod = MockModule().npu()
 
         def fn(x):
             return torch.utils.checkpoint.checkpoint(mod, x, use_reentrant=True)
 
-        x = torch.randn(4, 4).cuda()
+        x = torch.randn(4, 4).npu()
         opt_fn = torch.compile(fn, fullgraph=True)
         with self.assertRaisesRegex(
             torch._dynamo.exc.Unsupported, "skip function graph_break in file"
         ):
             opt_fn(x)
 
-    @requires_cuda
+    @requires_npu()
     def test_list_inputs(self):
         class MockModule(torch.nn.Module):
             def __init__(self):
@@ -1000,20 +1000,20 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
                 c = torch.cos(ys[1])
                 return (x, [b, c])
 
-        mod = MockModule().cuda()
+        mod = MockModule().npu()
 
         def fn(x, ys):
             return torch.utils.checkpoint.checkpoint(mod, x, ys, use_reentrant=True)
 
-        x = torch.randn(4, 4).cuda()
-        y = torch.randn(4, 4).cuda()
-        z = torch.randn(4, 4).cuda()
+        x = torch.randn(4, 4).npu()
+        y = torch.randn(4, 4).npu()
+        z = torch.randn(4, 4).npu()
         ref = fn(x, [y, z])
         opt_fn = torch.compile(fn, backend="eager", fullgraph=True)
         res = opt_fn(x, [y, z])
         self.assertEqual(ref, res)
 
-    @requires_cuda
+    @requires_npu()
     def test_pattern_matcher(self):
         # Check that the sdpa op is recomputed in the backward graph
         # tests percolate_tags
@@ -1036,9 +1036,9 @@ class ActivationCheckpointingViaTagsTests(torch._dynamo.test_case.TestCase):
         tensor_shape = (4, 2, 16, 32)
         dtype = torch.float16
         args1 = [
-            torch.randn(tensor_shape, device="cuda", dtype=dtype, requires_grad=True),
-            torch.randn(tensor_shape, device="cuda", dtype=dtype, requires_grad=True),
-            torch.randn(tensor_shape, device="cuda", dtype=dtype, requires_grad=True),
+            torch.randn(tensor_shape, device="npu:0", dtype=dtype, requires_grad=True),
+            torch.randn(tensor_shape, device="npu:0", dtype=dtype, requires_grad=True),
+            torch.randn(tensor_shape, device="npu:0", dtype=dtype, requires_grad=True),
         ]
 
         # Save the AOT graphs

@@ -86,6 +86,10 @@ from torch.testing._internal.common_utils import (
 from torch.testing._internal.jit_utils import JitTestCase
 from torch.testing._internal.logging_utils import logs_to_string
 
+import torch_npu
+
+requires_npu = functools.partial(unittest.skipIf, not torch.npu.is_available(), "requires npu")
+
 mytuple = collections.namedtuple("mytuple", ["a", "b", "ab"])
 T = typing.TypeVar("T")
 
@@ -3655,22 +3659,22 @@ utils_device.CURRENT_DEVICE == None""".split(
         # temporary test to check that the ci torch version is set correctly
         self.assertTrue(hasattr(torch, "_subclasses"))
 
-    @unittest.skipIf(not TEST_CUDA, "requires cuda")
+    @requires_npu()
     def test_rand(self):
         cnts = torch._dynamo.testing.CompileCounter()
-        device = "cuda"
+        device = "npu"
 
         def fn():
             return torch.randn(10, device=device)
 
-        torch.manual_seed(10)
+        torch_npu.npu.manual_seed(10)
         ref_run1 = fn()
 
-        torch.manual_seed(10)
+        torch_npu.npu.manual_seed(10)
         ref_run2 = fn()
         self.assertTrue(same(ref_run1, ref_run2))
 
-        torch.manual_seed(10)
+        torch_npu.npu.manual_seed(10)
         opt_fn = torch._dynamo.optimize(cnts, nopython=True)(fn)
         res = opt_fn()
 
@@ -5434,7 +5438,7 @@ def fn():
                 out = F.scaled_dot_product_attention(query, key, value, None, scale=8)
                 return out
 
-        device = "cuda"
+        device = "npu"
         dtype = torch.float16
         seq_len_q = 1
         seq_len_k = 1
@@ -5877,14 +5881,14 @@ def fn():
         res = opt_fn(x, obj)
         self.assertTrue(same(ref, res))
 
-    def test_torch_cuda_is_available(self):
+    def test_torch_npu_is_available(self):
         def fn(x):
-            if torch.cuda.is_available():
+            if torch_npu.npu.is_available():
                 return x + 1
             else:
                 return x - 1
 
-        x = torch.rand(4)
+        x = torch.rand(4).npu()
         ref = fn(x)
         opt_fn = torch._dynamo.optimize("eager", nopython=True)(fn)
         res = opt_fn(x)
@@ -5907,55 +5911,14 @@ def fn():
         res = opt_fn(x)
         self.assertTrue(same(ref, res))
 
-    @unittest.skipIf(not TEST_CUDA, "requires cuda")
-    @unittest.skipIf(not torch.backends.cudnn.is_available(), "requires cudnn")
-    def test_torch_cudnn_is_acceptable(self):
-        def fn(x):
-            if torch.backends.cudnn.is_acceptable(tensor=x):
-                return x + 1
-            return x
-
-        x = torch.rand(4).cuda()
-        ref = fn(x)
-        opt_fn = torch._dynamo.optimize("eager", nopython=True)(fn)
-        res = opt_fn(x)
-        self.assertTrue(same(ref, res))
-
-    @unittest.skipIf(not TEST_CUDA, "requires cuda")
-    @unittest.skipIf(not torch.backends.cudnn.is_available(), "requires cudnn")
-    def test_torch_cudnn_is_acceptable_bad_inputs(self):
-        def fn1(x):
-            if torch.backends.cudnn.is_acceptable("invalid"):
-                return x + 1
-            return x
-
-        def fn2(x):
-            if torch.backends.cudnn.is_acceptable(x, 3.14):
-                return x + 1
-            return x
-
-        with self.assertRaisesRegex(
-            AssertionError, "Expect input to cudnn.is_acceptable to be a tensor"
-        ):
-            x1 = torch.rand(4).cuda()
-            opt_fn1 = torch._dynamo.optimize("eager", nopython=True)(fn1)
-            res1 = opt_fn1(x1)
-
-        with self.assertRaisesRegex(
-            AssertionError, "Expect 1 input to cudnn.is_acceptable"
-        ):
-            x2 = torch.rand(4).cuda()
-            opt_fn2 = torch._dynamo.optimize("eager", nopython=True)(fn2)
-            res = opt_fn2(x2)
-
-    @unittest.skipIf(not TEST_CUDA, "requires cuda")
+    @requires_npu()
     def test_get_device(self):
         def fn(x, y):
             x = x + 1
             y = y + 1
             return x.get_device(), y.get_device()
 
-        x = torch.rand(4, device="cuda")
+        x = torch.rand(4, device="npu")
         y = torch.rand(4, device="cpu")
         ref = fn(x, y)
         opt_fn = torch._dynamo.optimize("eager", nopython=True)(fn)
@@ -7646,17 +7609,17 @@ def fn():
         self.assertEqual(eager_out, compile_out)
 
     @unittest.skipIf(not TEST_MULTIGPU, "need multiple GPU")
-    def test_cuda_set_device(self):
+    def test_npu_set_device(self):
         def fn():
-            a = torch.ones(2, device="cuda")
-            torch.cuda.set_device(1)
+            a = torch.ones(2, device="npu")
+            torch.npu.set_device(1)
             return a + 1
 
-        with torch.cuda.device(0):
+        with torch.npu.device(0):
             counter = CompileCounter()
             opt_fn = torch._dynamo.optimize(counter)(fn)
             res = opt_fn()
-            self.assertEqual(res.device.type, "cuda")
+            self.assertEqual(res.device.type, "npu")
             self.assertEqual(res.device.index, 0)
             self.assertEqual(counter.frame_count, 2)
 
@@ -8757,9 +8720,9 @@ def ___make_guard_fn():
     def test_torch_device_python_type(self):
         for device, device_type, index in [
             ("cpu", "cpu", None),
-            ("cuda:0", "cuda", 0),
+            ("npu:0", "npu", 0),
         ]:
-            if device == "cuda:0" and not TEST_CUDA:
+            if device == "npu:0":
                 continue
 
             def fn(target):

@@ -20,9 +20,10 @@ from torch._logging._internal import TorchLogsFormatter
 from torch.nn.parallel import DistributedDataParallel as DDP
 
 from torch.testing._internal.common_utils import find_free_port, TestCase
-from torch.testing._internal.inductor_utils import HAS_CUDA
 
-requires_cuda = unittest.skipUnless(HAS_CUDA, "requires cuda")
+import torch_npu
+
+requires_npu = functools.partial(unittest.skipIf, not torch.npu.is_available(), "requires npu")
 requires_distributed = functools.partial(
     unittest.skipIf, not dist.is_available(), "requires distributed"
 )
@@ -46,7 +47,7 @@ def inductor_error_fn(a):
 
 
 def inductor_schedule_fn(a):
-    output = a.add(torch.ones(1000, 1000, device="cuda"))
+    output = a.add(torch.ones(1000, 1000, device="npu:0"))
     return output
 
 
@@ -65,7 +66,7 @@ class StructuredTraceTestingFormatter(logging.Formatter):
         metadata = copy.deepcopy(record.metadata)
 
         # Stub out values that are not stable across runs
-        # TODO: Check that these match schema
+        # do for later: Check that these match schema
         if "has_payload" in metadata:
             metadata["has_payload"] = "HASH"
         if "dynamo_start" in metadata:
@@ -123,10 +124,10 @@ class StructuredTraceTest(TestCase):
         finally:
             shutil.rmtree(out, ignore_errors=True)
 
-    @requires_cuda
+    @requires_npu()
     def test_schedule(self):
         fn_opt = torch._dynamo.optimize("inductor")(inductor_schedule_fn)
-        fn_opt(torch.ones(1000, 1000, device="cuda"))
+        fn_opt(torch.ones(1000, 1000, device="npu:0"))
         self.assertExpectedInline(
             self.buffer.getvalue(),
             """\
@@ -141,10 +142,10 @@ class StructuredTraceTest(TestCase):
 
         self.assertParses()
 
-    @requires_cuda
+    @requires_npu()
     def test_cudagraphs(self):
         fn_opt = torch.compile(mode="reduce-overhead")(inductor_schedule_fn)
-        fn_opt(torch.ones(1000, 1000, device="cuda"))
+        fn_opt(torch.ones(1000, 1000, device="npu:0"))
         self.assertExpectedInline(
             self.buffer.getvalue(),
             """\
@@ -253,7 +254,7 @@ class StructuredTraceTest(TestCase):
         self.assertParses()
 
     @requires_distributed()
-    @requires_cuda
+    @requires_npu()
     def test_ddp_graphs(self):
         class ToyModel(torch.nn.Module):
             def __init__(self):
@@ -266,16 +267,16 @@ class StructuredTraceTest(TestCase):
             def forward(self, x):
                 return self.layers(x)
 
-        # TODO: this isn't safely bracketed, will leak
+        # do for later: this isn't safely bracketed, will leak
         os.environ["MASTER_ADDR"] = "localhost"
         os.environ["MASTER_PORT"] = str(find_free_port())
-        dist.init_process_group("gloo", rank=0, world_size=1)
+        dist.init_process_group("hccl", rank=0, world_size=1)
 
-        ddp_model = torch._dynamo.optimize("inductor")(
-            DDP(ToyModel().to("cuda:0"), device_ids=[0], bucket_cap_mb=4)
+        ddp_model = torch._dynamo.optimize("npu")(
+            DDP(ToyModel().to("npu:0"), device_ids=[0], bucket_cap_mb=4)
         )
 
-        ddp_model(torch.randn(1024, 1024, device="cuda:0"))
+        ddp_model(torch.randn(1024, 1024, device="npu:0"))
 
         dist.destroy_process_group()
 
@@ -329,7 +330,7 @@ class StructuredTraceTest(TestCase):
 
         self.assertParses()
 
-    # TODO: bring in the trace_source tests once we start emitting bytecode
+    # do for later: bring in the trace_source tests once we start emitting bytecode
 
     def test_graph_sizes_dynamic(self):
         def fn(a, b):

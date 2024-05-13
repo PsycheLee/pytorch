@@ -1,15 +1,16 @@
 # Owner(s): ["module: dynamo"]
 
 import unittest
-
+import functools
 import torch
+
 from functorch import make_fx
 from torch._dynamo import debug_utils
 from torch._dynamo.debug_utils import aot_graph_input_parser
 from torch._dynamo.test_case import TestCase
-from torch.testing._internal.inductor_utils import HAS_CUDA
+import torch_npu
 
-requires_cuda = unittest.skipUnless(HAS_CUDA, "requires cuda")
+requires_npu = functools.partial(unittest.skipIf, not torch.npu.is_available(), "requires npu")
 
 f32 = torch.float32
 i64 = torch.int64
@@ -59,7 +60,7 @@ def forward(self, x_1):
     """,  # NOQA: B950
         )
 
-    @requires_cuda
+    @requires_npu()
     def test_aot_graph_parser(self):
         from torch import device
 
@@ -111,7 +112,7 @@ def forward(self, x_1):
                 1,
                 dtype=torch.int32,
                 layout=torch.strided,
-                device=device(type="cuda", index=0),
+                device=device(type="npu", index=0),
                 pin_memory=False,
             )
 
@@ -120,7 +121,7 @@ def forward(self, x_1):
                 start=0,
                 step=1,
                 dtype=torch.int32,
-                device=device(type="cuda"),
+                device=device(type="npu"),
                 requires_grad=False,
             )
 
@@ -132,7 +133,7 @@ def forward(self, x_1):
                 start=0,
                 step=1001,
                 dtype=torch.int32,
-                device=device(type="cuda", index=0),
+                device=device(type="npu", index=0),
                 requires_grad=False,
             )
             view: "i32[6150144]" = torch.ops.aten.reshape.default(mul, [-1])
@@ -145,11 +146,11 @@ def forward(self, x_1):
 
             return _embedding_bag
 
-        kwargs = aot_graph_input_parser(forward, device="cuda")
+        kwargs = aot_graph_input_parser(forward, device="npu:0")
         # runs successfully
         forward(**kwargs)
 
-    @requires_cuda
+    @requires_npu()
     def test_sym_aot_graph_parser(self):
         def forward(
             self,
@@ -162,7 +163,7 @@ def forward(self, x_1):
             _tensor_constant0: "i64[4190]" = self._tensor_constant0
 
         kwargs = aot_graph_input_parser(
-            forward, device="cuda", sym_shapes={"s0": 10}, default_sym_shape=5
+            forward, device="npu:0", sym_shapes={"s0": 10}, default_sym_shape=5
         )
 
         self.assertEqual(list(kwargs["primals_2"].shape), [10])

@@ -12,6 +12,8 @@ import torch.nn.functional as F
 from torch._dynamo.comptime import comptime
 from torch._dynamo.testing import CompileCounter, same
 
+import torch_npu
+
 
 # The intention of this test file is you should put test cases specifically
 # for assume_static_by_default=False, aka you want to YOLO make everything as
@@ -136,7 +138,7 @@ class UnspecTests(torch._dynamo.test_case.TestCase):
     def test_compiled_random_calls_are_random(self):
         # For compiled functions with random calls,
         # it should return different values for every iteration.
-        # https://github.com/pytorch/pytorch/issues/95425
+        # See pytorch/pytorch/issues/95425
         @torch.compile(backend="eager", fullgraph=True)
         def fn(x):
             return (x + 1) * random.uniform(0, 1)
@@ -213,7 +215,7 @@ class UnspecTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(cnt.op_count, 1)
 
     def test_no_recompiles_prod_backward(self):
-        # https://github.com/pytorch/pytorch/issues/120608
+        # See pytorch/pytorch/issues/120608
         cnt = CompileCounter()
 
         @torch.compile(backend=cnt, fullgraph=True, dynamic=True)
@@ -230,14 +232,14 @@ class UnspecTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(cnt.frame_count, 1)
         self.assertEqual(cnt.op_count, 1)
 
-    @unittest.skipIf(not torch.cuda.is_available(), "requires cuda")
+    @unittest.skipIf(not torch.npu.is_available(), "requires npu")
     def test_builtin_functions_on_cuda(self):
         def fn(x, scaler):
             m = torch.nn.ReLU()
             y = m(x) * scaler
             return y
 
-        x = torch.randn([3, 6], device="cuda")
+        x = torch.randn([3, 6], device="npu:0")
         scaler = 0.23  # 0.23 is unspecialized
         ref = fn(x, scaler)
         cnts = torch._dynamo.testing.CompileCounter()
@@ -339,7 +341,7 @@ class UnspecTests(torch._dynamo.test_case.TestCase):
             out = F.conv1d(x, kernel, padding=padding, stride=2)
             return out
 
-        # TODO: NameError: name 's1' is not defined when dynamic=True
+        # do for later: NameError: name 's1' is not defined when dynamic=True
         opt_func = torch.compile(func)
 
         x = torch.randn(1, 1, 175)
@@ -422,7 +424,7 @@ class UnspecTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(fn(x), compl_fn(x))
         self.assertEqual(fn(y), compl_fn(y))
 
-    # https://github.com/pytorch/pytorch/issues/104812
+    # See pytorch/pytorch/issues/104812
     def test_argmin_coerces_symint_to_intlist_spec(self):
         def fn(x, dim):
             # the python arg parser coerces dim into a vector<int>
@@ -491,7 +493,7 @@ class UnspecTests(torch._dynamo.test_case.TestCase):
 
         # To ensure that the continuation frame is compiled,
         # have to write the test function in this funny way.
-        # See https://github.com/pytorch/pytorch/issues/111918
+        # See pytorch/pytorch/issues/111918
         def test(y):
             if y > 2:
                 return True

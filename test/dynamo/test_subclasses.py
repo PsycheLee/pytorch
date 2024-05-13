@@ -4,7 +4,6 @@ import itertools
 import unittest
 
 import torch
-
 import torch._dynamo.test_case
 import torch._dynamo.testing
 import torch._functorch.config
@@ -29,12 +28,11 @@ from torch.testing._internal.common_utils import (
     parametrize,
     subtest,
 )
-from torch.testing._internal.inductor_utils import HAS_CUDA
 from torch.testing._internal.two_tensor import TwoTensor
 
+import torch_npu
 
-requires_cuda = unittest.skipUnless(HAS_CUDA, "requires cuda")
-
+requires_npu = functools.partial(unittest.skipIf, not torch.npu.is_available(), "requires npu")
 compile_full_eager = torch.compile(backend="eager", fullgraph=True)
 
 
@@ -213,18 +211,18 @@ class SubclassTests(torch._dynamo.test_case.TestCase):
             def fn(x):
                 return torch.add(x, 1)
 
-            input = torch.ones(2, 2).as_subclass(BadNewTorchFunction)
+            input0 = torch.ones(2, 2).as_subclass(BadNewTorchFunction)
 
-            res = fn(input)
+            res = fn(input0)
             self.assertIsInstance(res, BadNewTorchFunction)
 
     def test_base_torch_function_tracing(self):
         def fn(x):
             return torch.add(x, 1)
 
-        input = torch.ones(2, 2).as_subclass(BaseTorchFunction)
-        out = fn(input)
-        out_opt = compile_full_eager(fn)(input)
+        input0 = torch.ones(2, 2).as_subclass(BaseTorchFunction)
+        out = fn(input0)
+        out_opt = compile_full_eager(fn)(input0)
         self.assertIsInstance(out, BaseTorchFunction)
         self.assertEqual(out, out_opt)
 
@@ -235,8 +233,8 @@ class SubclassTests(torch._dynamo.test_case.TestCase):
                 torch._dynamo.graph_break()
                 return torch._C._is_torch_function_enabled(), torch.add(x, 1.0)
 
-        input = torch.ones(2, 2)
-        res, _ = fn(input)
+        input0 = torch.ones(2, 2)
+        res, _ = fn(input0)
         self.assertFalse(res)
 
     def test_torch_function_state_nested(self):
@@ -248,8 +246,8 @@ class SubclassTests(torch._dynamo.test_case.TestCase):
                 # Should reset to the outer state (disabled) after exiting ctx manager
                 return torch._C._is_torch_function_enabled(), torch.add(x, 1.0)
 
-        input = torch.ones(2, 2)
-        res, _ = fn(input)
+        input0 = torch.ones(2, 2)
+        res, _ = fn(input0)
         self.assertFalse(res)
 
     def test_torch_function_state_tracing(self):
@@ -258,9 +256,9 @@ class SubclassTests(torch._dynamo.test_case.TestCase):
             with torch._C.DisableTorchFunctionSubclass():
                 torch.add(x, 1.0)
 
-        input = torch.ones(2, 2)
+        input0 = torch.ones(2, 2)
 
-        res = fn(input)
+        res = fn(input0)
 
     def test_torch_function_state_guards(self):
         cnt = torch._dynamo.testing.CompileCounter()
@@ -269,12 +267,12 @@ class SubclassTests(torch._dynamo.test_case.TestCase):
         def fn(x):
             torch.add(x, 1.0)
 
-        input = torch.ones(2, 2)
+        input0 = torch.ones(2, 2)
 
         with torch._C.DisableTorchFunctionSubclass():
-            res = fn(input)
+            res = fn(input0)
 
-        res = fn(input)
+        res = fn(input0)
 
         self.assertEqual(cnt.frame_count, 2)
 
@@ -283,9 +281,9 @@ class SubclassTests(torch._dynamo.test_case.TestCase):
         def fn(x):
             return MockSubclass(torch.add(x, 1.0))
 
-        input = torch.ones(2, 2)
+        input0 = torch.ones(2, 2)
 
-        res = fn(input)
+        res = fn(input0)
         self.assertIsInstance(res, MockSubclass)
 
     def test_return_as_subclass(self):
@@ -293,9 +291,9 @@ class SubclassTests(torch._dynamo.test_case.TestCase):
         def fn(x):
             return torch.add(x, 1.0).as_subclass(MockSubclass)
 
-        input = torch.ones(2, 2)
+        input0 = torch.ones(2, 2)
 
-        res = fn(input)
+        res = fn(input0)
         self.assertIsInstance(res, MockSubclass)
 
     def test_return_local_subclass(self):
@@ -312,9 +310,9 @@ class SubclassTests(torch._dynamo.test_case.TestCase):
             def fn(x):
                 return LocalSubclass(torch.add(x, 1.0))
 
-            input = torch.ones(2, 2)
+            input0 = torch.ones(2, 2)
 
-            res = fn(input)
+            res = fn(input0)
             self.assertIsInstance(res, LocalSubclass)
 
     @parametrize(
@@ -341,9 +339,9 @@ class SubclassTests(torch._dynamo.test_case.TestCase):
                 else:
                     return torch.zeros(2, 2)
 
-            input = torch.ones(2, 2).as_subclass(input_type)
-            exp_res = fn(input)
-            act_res = torch.compile(backend="eager", fullgraph=True)(fn)(input)
+            input0 = torch.ones(2, 2).as_subclass(input_type)
+            exp_res = fn(input0)
+            act_res = torch.compile(backend="eager", fullgraph=True)(fn)(input0)
             self.assertEqual(exp_res, act_res)
 
     def test_torch_function_call_on_method(self):
@@ -787,7 +785,7 @@ class GraphModule(torch.nn.Module):
                 # Double the outer-most dimension
                 outer_shape = (inner.shape[0] * 2,) + inner.shape[1:]
                 return torch.Tensor._make_wrapper_subclass(
-                    # TODO: right now, _make_wrapper_subclass's dynamic shape interaction is not great.
+                    # do for later: right now, _make_wrapper_subclass's dynamic shape interaction is not great.
                     # Calling the overload that has kwargs causes us to go down the first overload path,
                     # which will **always** specialize sizes.
                     # We should probably eventually fix this so that the first overload can just handle dynamic shapes.
@@ -1161,13 +1159,13 @@ class TestNestedTensor(torch._dynamo.test_case.TestCase):
         nt3, _ = self._get_jagged_tensor(((2, 3, 4), 5), None)
         self._check_recompiles(binary, (nt1, nt2), (nt1, nt3), True)
 
-    # TODO: cannot parametrize this test class with device for some reason
+    # do for later: cannot parametrize this test class with device for some reason
     def _test_autograd(self, backend):
         a = torch.randn(2, 3, requires_grad=True, dtype=torch.float64)
         b = torch.randn(3, 3, requires_grad=True, dtype=torch.float64)
         c = torch.randn(4, 3, requires_grad=True, dtype=torch.float64)
         nt = torch.nested.as_nested_tensor([a, b, c], layout=torch.jagged)
-        # TODO: Switch to public API when it exists
+        # do for later: Switch to public API when it exists
         nt2, _ = jagged_from_list([a, b, c], nt.offsets())
 
         def fn1(nt1, nt2):
@@ -1189,7 +1187,7 @@ class TestNestedTensor(torch._dynamo.test_case.TestCase):
     def test_basic_autograd(self):
         self._test_autograd("aot_eager")
 
-    @requires_cuda
+    @requires_npu()
     def test_basic_autograd_inductor(self):
         self._test_autograd("inductor")
 
