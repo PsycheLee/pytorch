@@ -11,6 +11,8 @@
 
 namespace c10_npu {
 
+void set_stop_flag(bool flag);
+
 struct sring_idx {
   bool working = false;
   volatile unsigned int idx = 0;
@@ -22,6 +24,7 @@ enum RepoStatus {
   NEED_EXIT = 2,
   CAN_EXIT = 3,
   ERROR_EXIT = 4,
+  STOP_EXIT = 5,
 };
 
 // c10::SmallVector max size

@@ -73,9 +73,17 @@ static std::string getCurrentTimestamp()
 
 namespace c10_npu {
 
+char* recent_err_msg;
+
 const char *c10_npu_get_error_message()
 {
-    return c10_npu::acl::AclGetErrMsg();
+    recent_err_msg = c10_npu::acl::AclGetErrMsg();
+    return recent_err_msg;
+}
+
+std::string getRecentErrMsg()
+{
+    return recent_err_msg;
 }
 
 } // namespace c10_npu

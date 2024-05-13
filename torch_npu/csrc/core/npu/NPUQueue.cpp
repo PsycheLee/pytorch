@@ -19,6 +19,12 @@
 
 namespace c10_npu {
 
+bool stop_flag = false;
+
+void set_stop_flag(bool flag) {
+  stop_flag = flag;
+}
+
 struct timeval delay = {0, 1};
 
 namespace {
@@ -252,6 +258,14 @@ NPUStatus Repository::MakeSureQueueEmpty() {
         }
 #endif
         read_idx.idx = write_idx.idx;
+        if (aclrtGetUceAddr() != nullptr) {
+            throw std::runtime_error("UCE ERROR");
+        }
+
+        if (getRecentErrMsg().find("force_stop") != string::npos) {
+            throw std::runtime_error("FORCE_STOP");
+        }
+
         throw std::runtime_error("The Inner error is reported as above. "
                                  "The process exits for this inner error, and " + repo_error + ".\n" +
                                  "Since the operator is called asynchronously, the stacktrace may be inaccurate. "
@@ -329,10 +343,25 @@ void Repository::Enqueue(void* cur_paras) {
     return;
   }
 
+  if (GetStatus() == RepoStatus::STOP_EXIT) {
+    read_idx.idx = write_idx.idx;
+    throw std::runtime_error("FORCE_STOP");
+    return;
+  }
+
   if (GetStatus() == RepoStatus::ERROR_EXIT) {
     // Avoid repeatedly throwing exceptions
     SetStatus(CAN_EXIT);
     read_idx.idx = write_idx.idx;
+
+    if (aclrtGetUceAddr() != nullptr) {
+        throw std::runtime_error("UCE ERROR");
+    }
+
+    if (getRecentErrMsg().find("force_stop") != string::npos) {
+        throw std::runtime_error("FORCE_STOP");
+    }
+
     throw std::runtime_error("The Inner error is reported as above. "
                              "The process exits for this inner error, and " + repo_error + ".\n" +
                              "Since the operator is called asynchronously, the stacktrace may be inaccurate. "
@@ -516,7 +545,7 @@ void StartConsume(Repository* repo, c10::DeviceIndex device_id) {
     if (prctl(PR_SET_NAME, ("ACL_thread")) != 0) {
         ASCEND_LOGE("set thread name failed!");
     }
-
+ 
     aclError ret = c10_npu::SetDevice(device_id);
     if (ret != 0) {
         C10_NPU_SHOW_ERR_MSG();
@@ -524,6 +553,10 @@ void StartConsume(Repository* repo, c10::DeviceIndex device_id) {
     }
 
     while (repo->GetStatus() != RepoStatus::CAN_EXIT and repo->GetStatus() != RepoStatus::ERROR_EXIT) {
+        if (stop_flag) {
+          repo->SetStatus(STOP_EXIT);
+          stop_flag = false;
+        }
         repo->Dequeue();
     }
     return;

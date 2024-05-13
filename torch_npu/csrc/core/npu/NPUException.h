@@ -176,4 +176,6 @@ namespace c10_npu {
 
 C10_NPU_API const char *c10_npu_get_error_message();
 
+std::string getRecentErrMsg();
+
 } // namespace c10_npu
