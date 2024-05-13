@@ -22,6 +22,7 @@
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
+#include "torch_npu/csrc/core/npu/NPUQueue.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
@@ -325,6 +326,34 @@ PyObject* THNPModule_getDevice_wrap(PyObject* self, PyObject* noargs)
     torch_npu::utils::npu_lazy_init();
     NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
     return PyLong_FromLong(device);
+    END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_stopDevice_wrap(PyObject* self, PyObject* arg)
+{
+    HANDLE_TH_ERRORS
+    int device = THPUtils_unpackLong(arg);
+    // {
+    //     pybind11::gil_scoped_release no_gil;
+    //     c10_npu::NpuSysCtrl::SysStatus status =
+    //         c10_npu::NpuSysCtrl::GetInstance().Initialize(device);
+    //     if (status != c10_npu::NpuSysCtrl::SysStatus::INIT_SUCC) {
+    //         ASCEND_LOGE("Npu init fail.");
+    //     }
+    // }
+
+    // int pre_device = 0;
+    // auto ret = c10_npu::GetDevice(&pre_device);
+    // if (ret != ACL_ERROR_NONE) {
+    //     NPU_CHECK_ERROR(c10_npu::SetDevice(device));
+    // } else if (pre_device != device) {
+    //     c10_npu::NpuSysCtrl::GetInstance().ExchangeDevice(pre_device, device);
+    // }
+    c10_npu::set_stop_flag(true);
+    NPU_CHECK_ERROR(aclrtStopDevice(device));
+    HCCL_CHECK_ERROR(hcclStopDevice(device));
+
+    Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
 }
 
@@ -1079,6 +1108,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_synchronize", (PyCFunction)THNPModule_npuSynchronize, METH_NOARGS, nullptr},
     {"_npu_setDevice", (PyCFunction)THNPModule_setDevice_wrap, METH_O, nullptr},
     {"_npu_getDevice", (PyCFunction)THNPModule_getDevice_wrap, METH_NOARGS, nullptr},
+    {"_npu_stopDevice", (PyCFunction)THNPModule_stopDevice_wrap, METH_O, nullptr},
     {"_npu_getDeviceCount", (PyCFunction)THNPModule_getDeviceCount_wrap, METH_NOARGS, nullptr},
     {"_npu_canDeviceAccessPeer", (PyCFunction)THNPModule_npuCanDeviceAccessPeer_wrap, METH_VARARGS, nullptr},
     {"_npu_getDeviceUtilizationRate", (PyCFunction)THNPModule_getDeviceUtilizationRate_wrap, METH_O, nullptr},

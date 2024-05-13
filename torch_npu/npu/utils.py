@@ -382,3 +382,8 @@ def clear_npu_overflow_flag():
 def current_blas_handle():
     warnings.warn("NPU does not use blas handle.")
     return None
+
+
+def stop_device(device: Any):
+    torch_npu.npu._lazy_init()
+    torch_npu._C._npu_stopDevice()

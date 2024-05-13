@@ -174,6 +174,10 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
     } while (0)
 namespace c10_npu {
 
+char* recent_err_msg;
+
 C10_NPU_API const char *c10_npu_get_error_message();
+
+const char *getRecentErrMsg();
 
 } // namespace c10_npu
