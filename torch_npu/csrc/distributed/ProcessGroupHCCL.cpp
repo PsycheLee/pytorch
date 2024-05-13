@@ -50,32 +50,6 @@ std::map<c10d::ReduceOp, HcclReduceOp> hcclOp = {
     {c10d::ReduceOp::PRODUCT, HCCL_REDUCE_PROD},
 };
 
-// HCCL DataType mapping
-std::map<at::ScalarType, HcclDataType> kScalarTypeToHcclDataType = {
-    {at::kByte, HCCL_DATA_TYPE_UINT8},
-    {at::kChar, HCCL_DATA_TYPE_INT8},
-    {at::kShort, HCCL_DATA_TYPE_INT16},
-    {at::kInt, HCCL_DATA_TYPE_INT32},
-    {at::kLong, HCCL_DATA_TYPE_INT64},
-    {at::kHalf, HCCL_DATA_TYPE_FP16},
-    {at::kFloat, HCCL_DATA_TYPE_FP32},
-    {at::kDouble, HCCL_DATA_TYPE_FP64},
-    {at::kBool, HCCL_DATA_TYPE_UINT8},
-    {at::kBFloat16, HCCL_DATA_TYPE_BFP16},
-};
-
-std::map<HcclDataType, std::string> kHcclDataTypeToStringMap = {
-    {HCCL_DATA_TYPE_UINT8, "at::kByte/at::kBool"},
-    {HCCL_DATA_TYPE_INT8, "at::kChar"},
-    {HCCL_DATA_TYPE_INT16, "at::kShort"},
-    {HCCL_DATA_TYPE_INT32, "at::kInt"},
-    {HCCL_DATA_TYPE_INT64, "at::kLong"},
-    {HCCL_DATA_TYPE_FP16, "at::kHalf"},
-    {HCCL_DATA_TYPE_FP32, "at::kFloat"},
-    {HCCL_DATA_TYPE_FP64, "at::kDouble"},
-    {HCCL_DATA_TYPE_BFP16, "at::kBFloat16"},
-};
-
 bool nslb_is_end = false;
 
 int64_t physical_numel(const at::Tensor& self)
@@ -101,27 +75,6 @@ uint64_t getNumelForHCCL(const at::Tensor& self)
         return physical_numel(self);
     } else {
         return self.numel();
-    }
-}
-
-// Helper function that gets the data type and issues error if not supported
-HcclDataType getHcclDataType(at::ScalarType type)
-{
-    try {
-        return kScalarTypeToHcclDataType.at(type);
-    } catch (std::out_of_range& e) {
-        throw std::runtime_error("Unsupported data type for HCCL process group" + DIST_ERROR(ErrCode::NOT_SUPPORT));
-    }
-}
-
-std::string getHcclDataTypeSerialString(HcclDataType type)
-{
-    const auto& iter = kHcclDataTypeToStringMap.find(type);
-    if (iter != kHcclDataTypeToStringMap.end()) {
-        return iter->second;
-    } else {
-        TORCH_NPU_WARN_ONCE("Can not serialize undefined hccl data type.");
-        return "";
     }
 }
 
@@ -560,6 +513,8 @@ std::vector<at::Tensor> ProcessGroupHCCL::WorkHCCL::result()
     return *outputs_;
 }
 
+static std::atomic<size_t> process_group_id = 0;
+
 ProcessGroupHCCL::ProcessGroupHCCL(
     const c10::intrusive_ptr<c10d::Store>& store,
     int rank,
@@ -571,7 +526,8 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     hcclCommCounter_(0),
     traceKeyStart_("HCCL_" + std::to_string(rank) + "_trace_start"),
     traceKeyEnd_("HCCL_" + std::to_string(rank) + "_trace_end"),
-    terminateProcessGroup_(false)
+    terminateProcessGroup_(false),
+    uid_(process_group_id++)
 {
     uint32_t hccl_event_timeout = c10_npu::option::OptionsManager::GetHCCLEventTimeout();
     if (hccl_event_timeout > 0) {
@@ -752,6 +708,16 @@ void ProcessGroupHCCL::logWorkEnd(WorkHCCL& work)
     }
 
     storeError_ = !c10d::traceUpdate(store_, traceKeyEnd_, work.seq_, opTypeToString(work.opType_));
+}
+
+const std::vector<uint64_t>& ProcessGroupHCCL::groupRanks() const
+{
+    if (options_->global_ranks_in_group.empty() && uid_ == 0) {
+        static std::vector<uint64_t> globalRanks(size_);
+        std::iota(globalRanks.begin(), globalRanks.end(), 0);
+        return globalRanks;
+    }
+    return options_->global_ranks_in_group;
 }
 
 void ProcessGroupHCCL::workCleanupLoop()
@@ -2156,13 +2122,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
             },
             c10d::OpType::ALLTOALL);
     } else {
-        uint64_t index = static_cast<uint64_t>(outputTensor.numel() / ranks);
+        uint64_t index = static_cast<uint64_t>(outputTensor.size(0) / ranks);
         if (outputSplitSizes.empty()) {
             for (int i = 0; i < ranks; i++) {
                 outputSplitSizes.push_back(index);
             }
         }
-        index = static_cast<uint64_t>(inputTensor.numel() / ranks);
+        index = static_cast<uint64_t>(inputTensor.size(0) / ranks);
         if (inputSplitSizes.empty()) {
             for (int i = 0; i < ranks; i++) {
                 inputSplitSizes.push_back(index);
@@ -2173,6 +2139,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
 
         int inputSize = static_cast<int>(inputSplitSizes.size());
         int outSize = static_cast<int>(outputSplitSizes.size());
+        int inputRowSize = static_cast<int>(inputTensor.size(0) ? inputTensor.numel() / inputTensor.size(0) : 1);
+        int outputRowSize = static_cast<int>(outputTensor.size(0) ? outputTensor.numel() / outputTensor.size(0) : 1);
         std::vector<uint64_t> inputCounts;
         std::vector<uint64_t> inputSpl;
         std::vector<uint64_t> outputCounts;
@@ -2180,13 +2148,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
         inputSpl.push_back(0);
         outputSpl.push_back(0);
         for (int i = 0; i < outSize; i++) {
-            outputCounts.push_back(static_cast<uint64_t>(outputSplitSizes[i]));
+            outputCounts.push_back(static_cast<uint64_t>(outputSplitSizes[i] * outputRowSize));
             if (i > 0) {
                 outputSpl.push_back(outputSpl[i - 1] + outputCounts[i - 1]);
             }
         }
         for (int i = 0; i < inputSize; i++) {
-            inputCounts.push_back(static_cast<uint64_t>(inputSplitSizes[i]));
+            inputCounts.push_back(static_cast<uint64_t>(inputSplitSizes[i] * inputRowSize));
             if (i > 0) {
                 inputSpl.push_back(inputSpl[i - 1] + inputCounts[i - 1]);
             }
