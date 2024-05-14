@@ -88,7 +88,7 @@ def _get_default_backend():
     def _lazy_exec(*args, **kwargs):
         return _get_global_npu_backend()(*args, **kwargs)
 
-    sys.modules['torchair'] = _LazyTorchair()
+    # sys.modules['torchair'] = _LazyTorchair()
     return _lazy_exec
 
 
