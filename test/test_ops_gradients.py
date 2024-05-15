@@ -2,6 +2,7 @@
 from functools import partial
 
 import torch
+from torch.testing._internal.common_utils import unMarkDynamoStrictTest
 import torch_npu
 import torch_npu.testing
 from torch.testing._internal.common_utils import TestGradients, run_tests
@@ -18,6 +19,7 @@ _gradcheck_ops = partial(ops, dtypes=OpDTypes.supported,
                          allowed_dtypes=[torch.double, torch.cdouble])
 
 
+@unMarkDynamoStrictTest
 class TestBwdGradients(TestGradients):
     # Tests that gradients are computed correctly
     @_gradcheck_ops(op_db + control_flow_opinfo_db + custom_op_db)
