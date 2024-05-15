@@ -418,7 +418,11 @@ protected:
 
     // Get the data vol for HCCL operators.
     void recordDataVol(std::string opName, const std::string dataVol, const int currRank,
-    std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
+        std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
+
+    // Get the comm for HCCL operators.
+    void recordComm(std::string filename, std::string opName, const int currRank,
+        std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
 
     // Wrapper method which can be overridden for tests.
     virtual std::exception_ptr checkForHCCLErrors(
@@ -543,6 +547,22 @@ protected:
 
     // Whether or not to enable timeout root cause analysis.
     bool desyncDebug_;
+
+    // the perfdump path
+    std::string filepath;
+
+    struct commStruct {
+        std::string comm_name;
+        std::string op_name;
+        std::string group_ranks;
+
+        bool operator<(const commStruct& other) const
+        {
+            return std::tie(comm_name, op_name, group_ranks) < std::tie(other.comm_name, other.op_name, other.group_ranks);
+        }
+    };
+
+    std::set<commStruct> commset;
 
     // Temporarily not implemented: std::unordered_set<std::string> abortedComms_;
 
