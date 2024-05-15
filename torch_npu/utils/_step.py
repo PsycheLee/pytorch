@@ -1,0 +1,111 @@
+import os
+import logging
+import uuid
+import socket
+import time
+import torch
+from torch.nn import Module
+
+import torch_npu
+from torch_npu.utils.error_code import ErrCode, pta_error
+
+
+original_call = Module.__call__
+
+
+class PerfDumpState:
+    def __init__(self):
+        self.module_dict = {}
+        self.is_outer_call = True
+        self.log_file_name = ""
+        self.last_time = None
+        self.has_log = False
+perf_dump_state = PerfDumpState()
+
+
+def is_child_module(module):
+    for item in perf_dump_state.module_dict.items():
+        if module in item[1]:
+            return True
+    return False
+
+
+def get_ip_address():
+    hostname = socket.gethostname()
+    ip_address = socket.gethostbyname(hostname)
+    
+    return ip_address
+
+
+def validate_path(path):
+    if os.path.isabs(path) and os.path.exists(path):
+        return True
+    else:
+        return False
+    
+
+def get_perf_dump_path():
+    perf_dump_path = os.environ.get("PTASavePath")
+    if perf_dump_path and validate_path(perf_dump_path):
+        return perf_dump_path
+    else:
+        raise RuntimeError("PTASavePath is empty or invalid." + pta_error(ErrCode.VALUE))
+
+
+def custom_call(self, *args, **kwargs):
+    global perf_dump_state
+
+    if not torch.npu.is_initialized():
+        return original_call(self, *args, **kwargs)
+    
+    if not perf_dump_state.has_log:
+        perf_dump_path = get_perf_dump_path()
+        pid = os.getpid()
+        node_ip = get_ip_address()
+        device_id = torch_npu.npu.current_device()
+        random_uuid = uuid.uuid4()
+        perf_dump_state.log_file_name = os.path.join(perf_dump_path, f"perf_{node_ip}_{pid}_{device_id}.log")
+        logging.basicConfig(filename=perf_dump_state.log_file_name, format="%(message)s", level=logging.INFO)
+        logging.info(f"[UUID]:{random_uuid}")
+        logging.info("[FRAMEWORK]:PyTorch")
+        perf_dump_state.has_log = True
+
+    if perf_dump_state.is_outer_call:
+        if not is_child_module(self):
+            current_time = int(time.time() * 1000)
+            logging.basicConfig(filename=perf_dump_state.log_file_name, format="%(message)s", level=logging.INFO)
+            logging.info(f"[STEPTIME]:{perf_dump_state.last_time},{current_time}")
+            perf_dump_state.last_time = current_time
+            module_list = []
+            for _, module in self.named_modules():
+                if self != module:
+                    module_list.append(module)
+            perf_dump_state.module_dict[self] = module_list
+        perf_dump_state.is_outer_call = False
+        self.visited = True
+
+    tmp = original_call(self, *args, **kwargs)
+
+    if hasattr(self, "visited") and self.visited:
+        perf_dump_state.is_outer_call = True
+        self.visited = False
+    return tmp
+
+
+def add_perf_dump_patch():
+    perf_config = os.getenv("PerfConfig")
+    config_dict = {}
+
+    if perf_config:
+        config_items = perf_config.split(',')
+        for item in config_items:
+            key_value = item.split(':')
+            if len(key_value) == 2:
+                key, value = key_value
+                config_dict[key] = value
+
+    enable_value = config_dict.get("enable", "false")
+    perf_dump_enable = enable_value.lower() == "true"
+
+    if perf_dump_enable:
+        Module.__call__ = custom_call
