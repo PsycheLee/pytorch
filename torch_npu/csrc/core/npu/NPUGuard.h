@@ -13,62 +13,52 @@ namespace c10_npu {
 // This code is kind of boilerplatey.  See Note [Whither the DeviceGuard
 // boilerplate]
 
-/// A variant of DeviceGuard that is specialized for NPU.  It accepts
-/// integer indices (interpreting them as NPU devices) and is a little
-/// more efficient than DeviceGuard (it compiles to straight line
-/// NPUSetDevice/NPUGetDevice calls); however, it can only be used
-/// from code that links against NPU directly.
-struct NPUGuard {
-  /// No default constructor; see Note [Omitted default constructor from RAII]
-  explicit NPUGuard() = delete;
+// A variant of DeviceGuard that is specialized for NPU.  It accepts
+// integer indices (interpreting them as NPU devices) and is a little
+// more efficient than DeviceGuard (it compiles to straight line
+// NPUSetDevice/NPUGetDevice calls); however, it can only be used
+// from code that links against NPU directly.
+struct C10_NPU_EXPORT NPUGuard {
+    // No default constructor; see Note [Omitted default constructor from RAII]
+    explicit NPUGuard() = delete;
 
-  /// Set the current NPU device to the passed device index.
-  explicit NPUGuard(c10::DeviceIndex device_index) : guard_(device_index) {}
+    // Set the current NPU device to the given device index.
+    explicit NPUGuard(c10::DeviceIndex device_index) : guard_(device_index) {}
 
-  /// Sets the current NPU device to the passed device.  Errors if the passed
-  /// device is not a NPU device.
-  explicit NPUGuard(c10::Device device) : guard_(device) {}
+    // Set the current NPU device to the given device. Errors if the given
+    // device is not a NPU device.
+    explicit NPUGuard(c10::Device device) : guard_(device) {}
 
-  // Copy is not allowed
-  NPUGuard(const NPUGuard&) = delete;
-  NPUGuard& operator=(const NPUGuard&) = delete;
+    // Copy is not allowed
+    NPUGuard(const NPUGuard&) = delete;
+    NPUGuard& operator=(const NPUGuard&) = delete;
 
-  // Move is not allowed (there is no uninitialized state)
-  NPUGuard(NPUGuard&& other) = delete;
-  NPUGuard& operator=(NPUGuard&& other) = delete;
+    // Move is not allowed (there is no uninitialized state)
+    NPUGuard(NPUGuard&& other) = delete;
+    NPUGuard& operator=(NPUGuard&& other) = delete;
 
-  /// Sets the NPU device to the given device.  Errors if the given device
-  /// is not a NPU device.
-  void set_device(c10::Device device) {
-    guard_.set_device(device);
-  }
+    // Set the NPU device to the given device.  Errors if the given device
+    // is not a NPU device.
+    void set_device(c10::Device device);
 
-  /// Sets the NPU device to the given device.  Errors if the given device
-  /// is not a NPU device.  (This method is provided for uniformity with
-  /// DeviceGuard).
-  void reset_device(c10::Device device) {
-    guard_.reset_device(device);
-  }
+    // Set the NPU device to the given device.  Errors if the given device
+    // is not a NPU device.  (This method is provided for uniformity with
+    // DeviceGuard).
+    void reset_device(c10::Device device);
 
-  /// Sets the NPU device to the given device index.
-  void set_index(c10::DeviceIndex device_index) {
-    guard_.set_index(device_index);
-  }
+    // Set the NPU device to the given device index.
+    void set_index(c10::DeviceIndex device_index);
 
-  /// Returns the device that was set upon construction of the guard
-  c10::Device original_device() const {
-    return guard_.original_device();
-  }
+    // Return the device that was set upon construction of the guard
+    c10::Device original_device() const;
 
-  /// Returns the last device that was set via `set_device`, if any, otherwise
-  /// the device passed during construction.
-  c10::Device current_device() const {
-    return guard_.current_device();
-  }
+    // Return the last device that was set via `set_device`, if any, otherwise
+    // the device given during construction.
+    c10::Device current_device() const;
 
 private:
-  /// The guard for the current device.
-  c10::impl::InlineDeviceGuard<c10_npu::impl::NPUGuardImpl> guard_;
+    // The guard for the current device.
+    c10::impl::InlineDeviceGuard<c10_npu::impl::NPUGuardImpl> guard_;
 };
 
 /// A variant of OptionalDeviceGuard that is specialized for NPU.  See
