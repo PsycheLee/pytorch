@@ -61,6 +61,7 @@ def get_submodule_folders():
         ]
 
 
+
 def check_submodules():
     def not_exists_or_empty(folder):
         return not os.path.exists(folder) or (
