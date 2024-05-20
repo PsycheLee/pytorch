@@ -48,7 +48,7 @@ struct ExperimentalConfig {
       : trace_level(level),
         metrics(metrics),
         l2_cache(l2_cache),
-        record_op_args(record_op_args)
+        record_op_args(record_op_args),
         op_attr(op_attr) {}
   ~ExperimentalConfig() = default;
 

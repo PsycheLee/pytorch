@@ -78,7 +78,7 @@ void ProfilerMgr::Start(const NpuTraceConfig &npu_config, bool cpu_trace) {
         NPU_LOGW("not support to set config for sys-hardware-mem.");
       }
     }
-    if (npu_config.op_attr){
+    if (npu_config.op_attr) {
         datatype_config |= ACL_PROF_OP_ATTR;
     }
     datatype_config = CheckFeatureConfig(datatype_config);
