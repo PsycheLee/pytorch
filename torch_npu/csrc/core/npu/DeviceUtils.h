@@ -24,34 +24,41 @@
 namespace torch_npu {
 namespace utils {
 
-static bool is_npu(const at::Tensor& tensor) {
+static bool is_npu(const at::Tensor& tensor)
+{
   return tensor.is_xla();
 }
 
-static bool is_npu(const at::TensorOptions& options) {
+static bool is_npu(const at::TensorOptions& options)
+{
   return options.device().type() == c10::DeviceType::XLA;
 }
 
-static bool is_npu(const at::Device& device) {
+static bool is_npu(const at::Device& device)
+{
   return device.type() == c10::DeviceType::XLA;
 }
 
-inline void torch_check_npu(const at::Tensor& tensor) {
+inline void torch_check_npu(const at::Tensor& tensor)
+{
   TORCH_CHECK(is_npu(tensor),
               "Expected NPU tensor, please check whether the input tensor device is correct.", PTA_ERROR(ErrCode::PARAM));
 }
 
-inline void torch_check_npu(const at::TensorOptions& options) {
+inline void torch_check_npu(const at::TensorOptions& options)
+{
   TORCH_CHECK(is_npu(options),
               "Expected NPU tensor, please check whether the input tensor device is correct.", PTA_ERROR(ErrCode::PARAM));
 }
 
-inline void torch_check_npu(const at::Device& device) {
+inline void torch_check_npu(const at::Device& device)
+{
   TORCH_CHECK(is_npu(device),
               "Expected NPU tensor, please check whether the input tensor device is correct.", PTA_ERROR(ErrCode::PARAM));
 }
 
-inline c10::DeviceType get_npu_device_type() {
+inline constexpr c10::DeviceType get_npu_device_type()
+{
   return c10::DeviceType::XLA;
 }
 
