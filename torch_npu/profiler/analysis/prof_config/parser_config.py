@@ -35,6 +35,9 @@ from ..prof_view.prof_db_parse.communication_db_parser import CommunicationDbPar
 from ..prof_view.prof_db_parse.trace_step_time_db_parser import TraceStepTimeDbParser
 
 
+__all__ = []
+
+
 class ParserConfig:
     COMMON_CONFIG = {
         Constant.Text: {

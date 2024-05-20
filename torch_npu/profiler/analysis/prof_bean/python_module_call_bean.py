@@ -4,6 +4,9 @@ from ..profiler_config import ProfilerConfig
 from ..prof_common_func.constant import Constant
 
 
+__all__ = []
+
+
 class PythonModuleCallEnum(Enum):
     IDX = 0
     THREAD_ID = 1

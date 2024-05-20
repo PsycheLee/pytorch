@@ -27,6 +27,9 @@ from ..prof_parse.cann_file_parser import CANNFileParser
 from ..prof_parse.fwk_file_parser import FwkFileParser
 
 
+__all__ = []
+
+
 class TraceViewParser(BaseParser):
     TRACE_VIEW = "trace_view.json"
 

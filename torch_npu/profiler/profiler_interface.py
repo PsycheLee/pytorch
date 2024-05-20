@@ -45,6 +45,9 @@ from ..utils.path_manager import PathManager
 from .analysis.prof_common_func.cann_package_manager import CannPackageManager
 
 
+__all__ = []
+
+
 class ProfInterface:
     def __init__(
         self,

@@ -59,4 +59,5 @@ __all__ = [
     "NpuDropPath",
     "Focus",
     "LinearWeightQuant",
+    "FusedColorJitter"
 ]

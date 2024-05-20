@@ -22,6 +22,9 @@ from ..prof_common_func.constant import convert_us2ns
 from ..prof_common_func.constant import convert_ns2us_str
 
 
+__all__ = []
+
+
 class GeOpMemoryBean(CommonBean):
     def __init__(self, data: dict):
         super().__init__(data)

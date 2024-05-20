@@ -16,6 +16,9 @@
 import multiprocessing
 
 
+__all__ = []
+
+
 class ProfProcess(multiprocessing.Process):
     @property
     def daemon(self):

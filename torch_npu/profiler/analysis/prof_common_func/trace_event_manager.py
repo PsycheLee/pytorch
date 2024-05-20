@@ -18,6 +18,9 @@ from .constant import convert_ns2us_str
 from .constant import convert_ns2us_float
 
 
+__all__ = []
+
+
 class TraceEventManager:
     @classmethod
     def create_x_event(cls, event: any, cat: str) -> dict:

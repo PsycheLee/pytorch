@@ -21,6 +21,9 @@ from ..prof_bean.python_module_call_bean import PythonModuleCallBean
 from ..prof_bean.python_func_call_bean import PythonFuncCallBean
 
 
+__all__ = []
+
+
 class FwkFileParserConfig:
     FILE_DISPATCH_MAP = {
         FileTag.TORCH_OP: r"^torch\.op_range",

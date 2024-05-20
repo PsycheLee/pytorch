@@ -22,6 +22,9 @@ from torch_npu.utils.error_code import ErrCode, pta_error
 from .npu_fused_optim_base import NpuFusedOptimizerBase
 
 
+__all__ = ["NpuFusedRMSprop"]
+
+
 class NpuFusedRMSprop(NpuFusedOptimizerBase):
     """Implements NpuFusedRMSprop algorithm.
     The implementation here takes the square root of the gradient average before

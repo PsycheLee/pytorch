@@ -24,6 +24,9 @@ from ...prof_view.base_parser import BaseParser
 from ...profiler_config import ProfilerConfig
 
 
+__all__ = []
+
+
 class CANNAnalyzeParser(BaseParser):
     COMMAND_SUCCESS = 0
 

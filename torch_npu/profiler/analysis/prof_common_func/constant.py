@@ -20,6 +20,9 @@ from typing import Union
 from torch_npu.utils.error_code import ErrCode, prof_error
 
 
+__all__ = []
+
+
 class Constant(object):
     INVALID_VALUE = -1
     NULL_VALUE = 0

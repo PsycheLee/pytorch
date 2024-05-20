@@ -19,6 +19,9 @@ from ..prof_common_func.constant import Constant
 from ..prof_common_func.constant import convert_us2ns
 
 
+__all__ = []
+
+
 class EventBean:
 
     def __init__(self, data: dict):

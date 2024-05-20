@@ -17,6 +17,9 @@ from ..prof_common_func.constant import Constant
 from ..prof_common_func.task_manager import ConcurrentMode
 
 
+__all__ = []
+
+
 class ParserDepsConfig:
     COMMON_CONFIG = {
         Constant.TRACE_PRE_PARSER: {Constant.MODE: ConcurrentMode.SUB_PROCESS, Constant.DEPS: []},

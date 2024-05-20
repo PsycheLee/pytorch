@@ -31,6 +31,9 @@ from .prof_bean.op_statistic_bean import OpStatisticBean
 from .prof_bean.npu_module_mem_bean import NpuModuleMemoryBean
 
 
+__all__ = []
+
+
 @Singleton
 class ProfilerConfig:
     LEVEL_PARSER_CONFIG = {

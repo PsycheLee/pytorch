@@ -30,6 +30,9 @@ from torch_npu.utils.error_code import ErrCode, pta_error
 from .npu_fused_optim_base import NpuFusedOptimizerBase
 
 
+__all__ = ["NpuFusedAdamP"]
+
+
 class NpuFusedAdamP(NpuFusedOptimizerBase):
     """Implements AdamP algorithm.
 

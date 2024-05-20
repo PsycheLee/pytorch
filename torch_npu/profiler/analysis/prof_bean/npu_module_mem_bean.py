@@ -17,6 +17,9 @@ from .common_bean import CommonBean
 from ..prof_common_func.constant import Constant
 
 
+__all__ = []
+
+
 class NpuModuleMemoryBean(CommonBean):
     SHOW_HEADERS = ["Component", "Timestamp(us)", "Total Reserved(MB)", "Device"]
 

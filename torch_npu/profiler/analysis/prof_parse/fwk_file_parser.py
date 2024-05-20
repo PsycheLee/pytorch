@@ -30,6 +30,9 @@ from .python_trace_parser import PythonTraceParser
 from ..prof_common_func.id_manager import ApiIdManager
 
 
+__all__ = []
+
+
 class FwkFileParser:
     def __init__(self, profiler_path: str):
         self._fwk_path = ProfilerPathManager.get_fwk_path(profiler_path)
