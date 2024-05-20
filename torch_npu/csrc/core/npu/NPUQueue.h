@@ -11,6 +11,7 @@
 
 namespace c10_npu {
 
+#define TASK_ARRIVAL_LOOP_CNT (3030000) // about 10ms
 struct sring_idx {
   bool working = false;
   volatile unsigned int idx = 0;
@@ -97,6 +98,7 @@ private:
   bool IsReadWorking() const {return read_idx.working;};
   bool WriteQueue(void* cur_paras);
   bool ReadQueue();
+  void WaitForTaskArrival();
 
 private:
   void* datas = nullptr;
