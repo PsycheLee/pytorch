@@ -60,7 +60,8 @@ class _ExperimentalConfig:
                  l2_cache: bool = False,
                  data_simplification: bool = True,
                  record_op_args: bool = False,
-                 export_type: str = Constant.Text):
+                 export_type: str = Constant.Text,
+                 op_attr:bool = False):
         self._profiler_level = profiler_level
         self._aic_metrics = aic_metrics
         if self._profiler_level != Constant.LEVEL0 and self._aic_metrics == Constant.AicMetricsNone:
@@ -69,6 +70,7 @@ class _ExperimentalConfig:
         self._data_simplification = data_simplification
         self.record_op_args = record_op_args
         self._export_type = export_type
+        self.op_attr = op_attr
         self._check_params()
 
     def __call__(self) -> torch_npu._C._profiler._ExperimentalConfig:
@@ -109,3 +111,6 @@ class _ExperimentalConfig:
         if self._export_type not in (ExportType.Text, ExportType.Db):
             print_warn_msg("Invalid parameter type, reset it to text.")
             self._export_type = ExportType.Text
+        if self.op_attr and self._export_type != ExportType.Db:
+            print_warn_msg("Invalid parameter op_attr, reset it to db.")
+            self._op_attr = False
