@@ -354,6 +354,20 @@ NPUStatus emptyAllNPUStream() {
   return SUCCESS;
 }
 
+void getRepoInfo()
+{
+    initNPUStreamsOnce();
+    for (auto i = decltype(num_npus){0}; i < num_npus; ++i) {
+        auto& default_streamsi = default_streams[i];
+        if (default_streamsi.stream == nullptr) {
+            continue;
+        }
+        if (default_streamsi.stream != nullptr &&default_streamsi.repo->CheckInit()) {
+            default_streamsi.repo->ShowPara();
+        }
+    }
+}
+
 bool npuSynchronizeDevice(bool check_error) {
   if (c10_npu::option::OptionsManager::CheckQueueEnable()) {
     NPUStatus ret = c10_npu::emptyAllNPUStream();

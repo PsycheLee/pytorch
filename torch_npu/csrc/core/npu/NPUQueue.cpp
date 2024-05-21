@@ -72,6 +72,12 @@ public:
     return this->copyFunc(dstPtr, src);
   }
 
+    void* GetPtr(void* head, int offset)
+    {
+        auto dstPtr = (uint8_t*)head + sizePerParams * offset;
+        return dstPtr;
+    }
+
   void Release(void* head, int offset, ReleaseQueue& releaseQueue) {
     TORCH_CHECK(this->releaseFunc, "Failed to find release function.", PTA_ERROR(ErrCode::NOT_FOUND));
     auto ptr = (uint8_t*)head +  sizePerParams * offset;
@@ -546,6 +552,30 @@ void Repository::InitRepo(c10::DeviceIndex device_id) {
   consumer = std::move(cur_consumer);
 
   releaseQueue.InitReleaseQueue();
+}
+
+void Repository::ShowPara()
+{
+    if (IsFullQueue()) {
+      return;
+    }
+    __sync_synchronize();
+    auto data = manager().GetPtr(datas, read_idx.idx);
+    auto queueParam = static_cast<c10_npu::queue::QueueParas *>(data);
+    auto type = queueParam->paramType;
+    if (type == c10_npu::queue::COMPILE_AND_EXECUTE) {
+        auto cur_paras = static_cast<at_npu::native::ExecuteParas *>(queueParam->paramVal);
+        auto op_name = cur_paras->opType;
+        ASCEND_LOGI("Task queue read for executing and op name is=%s.", op_name);
+    } else if (type == c10_npu::queue::ASYNC_MEMCPY) {
+        auto cur_paras = static_cast<c10_npu::queue::CopyParas *>(queueParam->paramVal);
+        ASCEND_LOGI("Task queue read for copy, srclen=%zu, dstlen is %zu, kind=%d",
+                    cur_paras->srcLen, cur_paras->dstLen, cur_paras->kind);
+    } else {
+        auto cur_paras = static_cast<c10_npu::queue::EventParas *>(queueParam->paramVal);
+        ASCEND_LOGI("Task queue read for event, event is=%p", cur_paras->event);
+    }
+    __sync_synchronize();
 }
 
 static constexpr size_t kReleaseQueueCapacity = 8192;
