@@ -18,6 +18,7 @@ struct NpuTraceConfig {
   std::string metrics;
   bool npu_memory;
   bool l2_cache;
+  bool op_attr;
   bool record_op_args;
 };
 
