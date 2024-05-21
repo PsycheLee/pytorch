@@ -75,8 +75,8 @@ PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused) {
               return py::make_tuple(p.trace_level, p.metrics, p.l2_cache, p.record_op_args, p.op_attr);
           },
           [](py::tuple t) {
-              if (t.size() < 4) {
-                  throw std::runtime_error("Expected atleast 3 values in state" + PROF_ERROR(ErrCode::PARAM));
+              if (t.size() < 5) {
+                  throw std::runtime_error("Expected atleast 4 values in state" + PROF_ERROR(ErrCode::PARAM));
               }
               return ExperimentalConfig(
                   t[0].cast<std::string>(),
