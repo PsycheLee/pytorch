@@ -61,7 +61,7 @@ class _ExperimentalConfig:
                  data_simplification: bool = True,
                  record_op_args: bool = False,
                  export_type: str = Constant.Text,
-                 op_attr:bool = False):
+                 op_attr: bool = False):
         self._profiler_level = profiler_level
         self._aic_metrics = aic_metrics
         if self._profiler_level != Constant.LEVEL0 and self._aic_metrics == Constant.AicMetricsNone:
@@ -77,8 +77,8 @@ class _ExperimentalConfig:
         return torch_npu._C._profiler._ExperimentalConfig(trace_level=self._profiler_level,
                                                           metrics=self._aic_metrics,
                                                           l2_cache=self._l2_cache,
-                                                          op_attr=self._op_attr,
-                                                          record_op_args=self.record_op_args)
+                                                          record_op_args=self.record_op_args,
+                                                          op_attr=self._op_attr)
 
     @property
     def export_type(self):
