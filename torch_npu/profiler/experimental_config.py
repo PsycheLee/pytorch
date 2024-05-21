@@ -112,5 +112,5 @@ class _ExperimentalConfig:
             print_warn_msg("Invalid parameter type, reset it to text.")
             self._export_type = ExportType.Text
         if self.op_attr and self._export_type != ExportType.Db:
-            print_warn_msg("Invalid parameter op_attr, reset it to db.")
+            print_warn_msg("op_attr switch is invalid with export type set as text.")
             self._op_attr = False
