@@ -12,6 +12,7 @@ from torch.testing._internal.common_utils import TestCase, run_tests, IS_WINDOWS
 import torch
 import torch_npu
 
+
 class TestPublicBindings(TestCase):
     def test_no_new_bindings(self):
         """
