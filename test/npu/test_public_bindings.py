@@ -1,16 +1,16 @@
 # -*- coding: utf-8 -*-
 # Owner(s): ["module: autograd"]
 
-from torch.testing._internal.common_utils import TestCase, run_tests, IS_WINDOWS
 import pkgutil
-import torch
-import torch_npu
 import sys
 from typing import Callable
 import inspect
 import json
 import os
 import unittest
+from torch.testing._internal.common_utils import TestCase, run_tests, IS_WINDOWS
+import torch
+import torch_npu
 
 
 class TestPublicBindings(TestCase):
@@ -57,7 +57,7 @@ class TestPublicBindings(TestCase):
             "ComplexType",
             "ConcreteModuleType",
             "ConcreteModuleTypeBuilder",
-            "COV_BN_FUSION",
+            "CONV_BN_FUSION",
             "cpp",
             "CudaBFloat16TensorBase",
             "CudaBoolTensorBase",
