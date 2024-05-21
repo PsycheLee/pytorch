@@ -63,7 +63,7 @@ PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused) {
 
   py::class_<ExperimentalConfig>(m, "_ExperimentalConfig")
       .def(
-          py::init<std::string, std::string, bool, bool>(),
+          py::init<std::string, std::string, bool, bool, bool>(),
           py::arg("trace_level") = "Level0",
           py::arg("metrics") = "ACL_AICORE_NONE",
           py::arg("l2_cache") = false,
