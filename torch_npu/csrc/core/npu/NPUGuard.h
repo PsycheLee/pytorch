@@ -1,5 +1,5 @@
 #pragma once
-
+#pragma GCC visibility push(default)
 #include <c10/core/DeviceType.h>
 #include <c10/core/impl/InlineDeviceGuard.h>
 #include <c10/core/impl/InlineStreamGuard.h>
@@ -299,3 +299,4 @@ private:
 };
 
 } // namespace c10_npu
+#pragma GCC visibility pop
