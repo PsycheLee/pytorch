@@ -57,7 +57,7 @@ class TestPublicBindings(TestCase):
             "ComplexType",
             "ConcreteModuleType",
             "ConcreteModuleTypeBuilder",
-            "COV_BN_FUSION",
+            "CONV_BN_FUSION",
             "cpp",
             "CudaBFloat16TensorBase",
             "CudaBoolTensorBase",
