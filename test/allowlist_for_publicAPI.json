@@ -2913,12 +2913,16 @@
   "torch_npu.profiler.analysis.prof_view.prof_db_parse.fwk_api_db_parser": [
     "FwkApiDbParser",
     "FwkApiInfoTableRow",
-    "FwkApiTableRow"
+    "FwkApiTableRow",
+    "PythonTraceApiDataOri",
+    "TaskQueueDataOri",
+    "TorchOpDataOri"
   ],
   "torch_npu.profiler.analysis.prof_view.prof_db_parse.memory_db_parser": [
     "MemoryDbParser",
     "MemoryRecordTableRow",
-    "OpMemoryTableRow"
+    "OpMemoryTableRow",
+    "GeOpMemRecordsOri"
   ],
   "torch_npu.profiler.analysis.prof_view.prof_db_parse.step_info_db_parser": [
     "StepInfoDbParser"
