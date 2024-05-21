@@ -101,6 +101,7 @@ class Constant(object):
     PROFILER_LEVEL = '_profiler_level'
     AI_CORE_METRICS = '_aic_metrics'
     L2_CACHE = '_l2_cache'
+    OP_ATTR = "_op_attr"
     DATA_SIMPLIFICATION = '_data_simplification'
     EXPORT_TYPE = '_export_type'
     LEVEL0 = "Level0"
