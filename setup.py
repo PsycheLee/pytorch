@@ -35,6 +35,7 @@ with open(os.path.join(BASE_DIR, "version.txt")) as version_f:
 UNKNOWN = "Unknown"
 BUILD_PERMISSION = stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR | stat.S_IRGRP | stat.S_IXGRP
 
+
 DISABLE_TORCHAIR = "FALSE"
 if os.environ.get("DISABLE_INSTALL_TORCHAIR") is not None:
     DISABLE_TORCHAIR = os.environ.get("DISABLE_INSTALL_TORCHAIR")
