@@ -17,6 +17,8 @@ import torch_npu
 from torch_npu.dynamo import _get_global_npu_backend
 
 
+_x = 1
+
 
 class NPUTorchCtxManagerClassVariable(TorchCtxManagerClassVariable):
     def call_function(self, tx, args, kwargs):
