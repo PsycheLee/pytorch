@@ -13,6 +13,8 @@ from torch_npu.utils.error_code import ErrCode, pta_error
 _global_npu_backend = None
 __all__ = []
 
+_x = 1
+
 
 class _TorchairImportError(Exception):
     def __init__(self):
