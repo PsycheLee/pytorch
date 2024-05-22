@@ -36,6 +36,7 @@ UNKNOWN = "Unknown"
 VERSION = '2.2.0.post1'
 BUILD_PERMISSION = stat.S_IRUSR | stat.S_IWUSR | stat.S_IXUSR | stat.S_IRGRP | stat.S_IXGRP
 
+
 DISABLE_TORCHAIR = "FALSE"
 if os.environ.get("DISABLE_INSTALL_TORCHAIR") is not None:
     DISABLE_TORCHAIR = os.environ.get("DISABLE_INSTALL_TORCHAIR")
@@ -60,6 +61,7 @@ def get_submodule_folders():
             for line in f.readlines()
             if line.strip().startswith("path")
         ]
+
 
 
 def check_submodules():
