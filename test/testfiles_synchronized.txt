@@ -56,7 +56,6 @@ test/jit/test_remove_mutation.py
 test/jit/test_save_load.py
 test/jit/test_save_load_for_op_version.py
 test/jit/test_script_profile.py
-test/jit/test_scriptmod_ann.py
 test/jit/test_slice.py
 test/jit/test_sparse.py
 test/jit/test_string_formatting.py
