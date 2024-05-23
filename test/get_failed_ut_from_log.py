@@ -19,10 +19,11 @@ def get_error_or_fail_ut(file):
 
 def write_to_json(ut_list=None):
     file1 = ".pytorch-disabled-tests.json"
+    fr = open(file1)
     content = json.load(open(file1))
     for line in ut_list:
         content[line] = ["", [""]]
-    with open("./pytorch-disabled-tests.json", "w") as fp:
+    with open("./pytorch-disabled-tests.json", mode="w") as fp:
         fp.write("{\n")
         length = len(content.keys()) - 1
         for i, (key, (_, _)) in enumerate(content.items()):
@@ -31,6 +32,7 @@ def write_to_json(ut_list=None):
             else:
                 fp.write(f"  \"{key}\": [\"\", [\"\"]]" + "\n")
         fp.write("}\n")
+    fr.close()
 
 
 if __name__ == "__main__":
