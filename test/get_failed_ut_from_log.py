@@ -20,7 +20,7 @@ def get_error_or_fail_ut(file):
 def write_to_json(ut_list=None):
     file1 = ".pytorch-disabled-tests.json"
     fr = open(file1)
-    content = json.load(open(file1))
+    content = json.load(fr)
     for line in ut_list:
         content[line] = ["", [""]]
     with open("./pytorch-disabled-tests.json", mode="w") as fp:

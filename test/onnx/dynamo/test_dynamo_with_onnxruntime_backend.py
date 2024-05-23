@@ -22,12 +22,11 @@ from torch.onnx import (
 )
 
 from torch.testing._internal import common_utils
+import onnx_test_common
 import torch_npu
 import torch_npu.testing
 
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
-import onnx_test_common
 
 
 def make_aot_ort(dynamic: bool = False):
@@ -225,11 +224,11 @@ class TestDynamoWithONNXRuntime(onnx_test_common._TestONNXRuntime):
         ) in backend._all_ort_execution_info.execution_info_per_graph_module.values():
             for onnx_session_info in onnx_session_infos:
                 inputs_have_dynamic_shapes = False
-                for input in onnx_session_info.input_value_infos:
-                    if hasattr(input.type, "tensor_type") and hasattr(
-                        input.type.tensor_type, "shape"
+                for input_ in onnx_session_info.input_value_infos:
+                    if hasattr(input_.type, "tensor_type") and hasattr(
+                        input_.type.tensor_type, "shape"
                     ):
-                        for dim in input.type.tensor_type.shape.dim:
+                        for dim in input_.type.tensor_type.shape.dim:
                             inputs_have_dynamic_shapes = (
                                 inputs_have_dynamic_shapes or hasattr(dim, "dim_param")
                             )
