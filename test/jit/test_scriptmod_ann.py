@@ -159,13 +159,13 @@ class TestScriptModuleInstanceAttributeTypeAnnotation(JitTestCase):
                 self.x = x
                 return 1
 
-        # with self.assertRaisesRegexWithHighlight(RuntimeError,
-        #                                          "Tried to set nonexistent attribute",
-        #                                          "self.x = x"):
-        #     with self.assertWarnsRegex(UserWarning, "doesn't support "
-        #                                "instance-level annotations on "
-        #                                "empty non-base types"):
-        torch.jit.script(M())
+        with self.assertRaisesRegexWithHighlight(RuntimeError,
+                                                 "Tried to set nonexistent attribute",
+                                                 "self.x = x"):
+            # with self.assertWarnsRegex(UserWarning, "doesn't support "
+            #                            "instance-level annotations on "
+            #                            "empty non-base types"):
+            torch.jit.script(M())
 
     def test_annotated_empty_optional(self):
         class M(torch.nn.Module):
