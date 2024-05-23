@@ -51,6 +51,7 @@ std::map<c10d::ReduceOp, HcclReduceOp> hcclOp = {
 };
 
 bool nslb_is_end = false;
+bool uce_error_flag = false;
 
 int64_t physical_numel(const at::Tensor& self)
 {
@@ -310,6 +311,10 @@ bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal() const {
             }
         }
     } catch (const std::exception& e) {
+        if (std::string(e.what()).find("UCE ERROR") == std::string::npos) {
+            uce_error_flag = true;
+            return false;
+        }
         if (std::string(e.what()).find("driver shutting down") == std::string::npos) {
             throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
         }
@@ -1144,6 +1149,9 @@ void ProcessGroupHCCL::workEnqueue(c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL
         // View tensors' destruction invokes autograd_meta, which
         // needs to be destructed in user thread. Otherwise will
         // get deadlock. Here we enqueue work without outputs_.
+        if (uce_error_flag) {
+            throw std::runtime_error("UCE ERROR");
+        }
         workMetaList_.emplace_back(*work);
     }
 }

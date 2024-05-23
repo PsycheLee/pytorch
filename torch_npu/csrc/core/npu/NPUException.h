@@ -104,6 +104,15 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
         auto Error = err_code;                                               \
         static c10_npu::acl::AclErrorCode err_map;                           \
         if ((Error) != ACL_ERROR_NONE) {                                     \
+            if (aclrtGetUceAddr() != nullptr) {
+                throw std::runtime_error("UCE ERROR");
+            }
+
+            auto err_msg = c10_npu::c10_npu_get_error_message();
+            if (err_msg.find("force_stop") != string::npos) {
+                throw std::runtime_error("FORCE_STOP");
+            }
+
             TORCH_CHECK(                                                     \
                 false,                                                       \
                 __func__,                                                    \
@@ -117,7 +126,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
                 (err_map.error_code_map.find(Error) !=                       \
                 err_map.error_code_map.end() ?                               \
                 "\n[Error]: " + err_map.error_code_map[Error] : "."),        \
-                "\n", c10_npu::c10_npu_get_error_message());                 \
+                "\n", err_msg);                                              \
         }                                                                    \
     } while (0)
 
@@ -126,6 +135,14 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
         auto Error = err_code;                                               \
         static c10_npu::acl::AclErrorCode err_map;                           \
         if ((Error) != ACL_ERROR_NONE) {                                     \
+            if (aclrtGetUceAddr() != nullptr) {
+                throw std::runtime_error("UCE ERROR");
+            }
+
+            auto err_msg = c10_npu::c10_npu_get_error_message();
+            if (err_msg.find("force_stop") != string::npos) {
+                throw std::runtime_error("FORCE_STOP");
+            }
             TORCH_CHECK(                                                     \
                 false,                                                       \
                 __func__,                                                    \
@@ -139,7 +156,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
                 (err_map.error_code_map.find(Error) !=                       \
                 err_map.error_code_map.end() ?                               \
                 "\n[Error]: " + err_map.error_code_map[Error] : "."),        \
-                "\n", c10_npu::c10_npu_get_error_message());                 \
+                "\n", err_msg);                                              \
         }                                                                    \
     } while (0)
 
@@ -157,6 +174,14 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
                     return true;                                                 \
                 }();                                                             \
             } else {                                                             \
+                if (aclrtGetUceAddr() != nullptr) {
+                    throw std::runtime_error("UCE ERROR");
+                }
+
+                auto err_msg = c10_npu::c10_npu_get_error_message();
+                if (err_msg.find("force_stop") != string::npos) {
+                    throw std::runtime_error("FORCE_STOP");
+                }
                 TORCH_CHECK(                                                     \
                     false,                                                       \
                     __func__,                                                    \
@@ -168,11 +193,13 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
                     (err_map.error_code_map.find(Error) !=                       \
                     err_map.error_code_map.end() ?                               \
                     "\n[Error]: " + err_map.error_code_map[Error] : "."),        \
-                    "\n", c10_npu::c10_npu_get_error_message());                 \
+                    "\n", err_msg);                                              \ 
             }                                                                    \
         }                                                                        \
     } while (0)
 namespace c10_npu {
+
+char* recent_err_msg;
 
 C10_NPU_API const char *c10_npu_get_error_message();
 
