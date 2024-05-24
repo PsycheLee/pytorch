@@ -174,15 +174,15 @@ class TestModels(pytorch_test_common.ExportTestCase):
     def test_dcgan_netD(self):
         netD = _netD(1)
         netD.apply(weights_init)
-        input = Variable(torch.empty(bsz, 3, imgsz, imgsz).normal_(0, 1))
-        self.exportTest(toC(netD), toC(input))
+        input_ = Variable(torch.empty(bsz, 3, imgsz, imgsz).normal_(0, 1))
+        self.exportTest(toC(netD), toC(input_))
 
     @skipScriptTest()
     def test_dcgan_netG(self):
         netG = _netG(1)
         netG.apply(weights_init)
-        input = Variable(torch.empty(bsz, nz, 1, 1).normal_(0, 1))
-        self.exportTest(toC(netG), toC(input))
+        input_ = Variable(torch.empty(bsz, nz, 1, 1).normal_(0, 1))
+        self.exportTest(toC(netG), toC(input_))
 
     @skipIfUnsupportedMinOpsetVersion(10)
     def test_fake_quant(self):

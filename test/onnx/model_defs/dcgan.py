@@ -49,11 +49,11 @@ class _netG(nn.Module):
             # state size. (nc) x 64 x 64
         )
 
-    def forward(self, input):
-        if self.ngpu > 1 and isinstance(input.data, torch.npu.FloatTensor):
-            output = nn.parallel.data_parallel(self.main, input, range(self.ngpu))
+    def forward(self, input_):
+        if self.ngpu > 1 and isinstance(input_.data, torch.npu.FloatTensor):
+            output = nn.parallel.data_parallel(self.main, input_, range(self.ngpu))
         else:
-            output = self.main(input)
+            output = self.main(input_)
         return output
 
 
@@ -82,10 +82,10 @@ class _netD(nn.Module):
             nn.Sigmoid(),
         )
 
-    def forward(self, input):
-        if self.ngpu > 1 and isinstance(input.data, torch.npu.FloatTensor):
-            output = nn.parallel.data_parallel(self.main, input, range(self.ngpu))
+    def forward(self, input_):
+        if self.ngpu > 1 and isinstance(input_.data, torch.npu.FloatTensor):
+            output = nn.parallel.data_parallel(self.main, input_, range(self.ngpu))
         else:
-            output = self.main(input)
+            output = self.main(input_)
 
         return output.view(-1, 1)
