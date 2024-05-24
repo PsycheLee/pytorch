@@ -73,6 +73,16 @@ test/jit/test_unsupported_ops.py
 test/jit/test_upgraders.py
 test/jit/test_warn.py
 test/jit/test_with.py
+test/onnx/model_defs/__init__.py
+test/onnx/model_defs/emb_seq.py
+test/onnx/model_defs/lstm_flattening_result.py
+test/onnx/model_defs/mnist.py
+test/onnx/model_defs/op_test.py
+test/onnx/model_defs/rnn_model_with_packed_sequence.py
+test/onnx/model_defs/squeezenet.py
+test/onnx/model_defs/srresnet.py
+test/onnx/model_defs/super_resolution.py
+test/onnx/model_defs/word_language_model.py
 test/onnx/test_autograd_funs.py
 test/onnx/test_custom_ops.py
 test/onnx/test_export_modes.py
