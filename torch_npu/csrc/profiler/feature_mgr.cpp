@@ -12,11 +12,13 @@ const static char* VERSION = "2.1.0\0";
 
 static std::unordered_map<std::string, FeatureType> NAME_TABLE = {
     {"ATTR", FeatureType::FEATURE_ATTR},
+    {"PYTORCH_GRAPH_MEM", FeatureType::FEATURE_PYTORCH_GRAPH_MEM},
 };
 
 // featureName, featureVersion
 static std::unordered_map<FeatureType, std::string> FMK_FEATURES = {
     {FeatureType::FEATURE_ATTR, "1"},
+    {FeatureType::FEATURE_PYTORCH_GRAPH_MEM, "1"},
 };
 }
 

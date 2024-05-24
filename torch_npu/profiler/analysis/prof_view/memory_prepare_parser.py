@@ -25,6 +25,7 @@ from ..prof_bean.memory_use_bean import MemoryUseBean
 from ..prof_common_func.constant import Constant, print_error_msg, print_warn_msg
 from ..prof_common_func.constant import convert_ns2us_float, convert_ns2us_str
 from ..profiler_config import ProfilerConfig
+from ..prof_common_func.feature_manager import _FeatureManager
 
 __all__ = []
 
@@ -85,7 +86,11 @@ class MemoryPrepareParser(BaseParser):
             if record.is_npu():
                 if record.is_inner_allocator():
                     npu_memory_dict.setdefault(record.pid, []).append(record)
-                self.pta_record_list.append(record)
+                    featureMgr = _FeatureManager()
+                    if featureMgr.is_supported_feature("PYTORCH_GRAPH_MEM"):
+                        self.pta_record_list.append(record)
+                else:
+                    self.pta_record_list.append(record)
         for torch_op in self._torch_op_node:
             torch_op_dict.setdefault(torch_op.pid, []).append(torch_op)
         for pid_key, memory_records in npu_memory_dict.items():
