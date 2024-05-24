@@ -6,6 +6,7 @@ __all__ = []
 
 class _FeatureName:
     ATTR = "ATTR"
+    PYTORCH_GRAPH_MEM = "PYTORCH_GRAPH_MEM"
 
 
 @Singleton
@@ -23,9 +24,16 @@ class _FeatureManager:
 
     def load_feature_info(self, feature_info: dict):
         self.cannFeature = feature_info
+        feature_cann = set(feature_info.keys())
+        feature_pta = set(self.fmkFeature.keys())
+        extra_feature_cann = feature_cann - feature_pta
+        for key in extra_feature_cann:
+            print(f"Feature '{key} is supported in CANN, but the current Pytorch does not support feature '{key}'.")
 
     def _init_fmk_feature(self):
         self.fmkFeature.setdefault(_FeatureName.ATTR, {Constant.FeatureVersion: "0", Constant.Compatibility: self.YES})
+        self.fmkFeature.setdefault(_FeatureName.PYTORCH_GRAPH_MEM,
+                                   {Constant.FeatureVersion: "1", Constant.Compatibility: self.YES})
 
     def is_supported_feature(self, feature_name: str) -> bool:
         """
