@@ -119,6 +119,14 @@ class _ExperimentalConfig:
         if self._export_type not in (ExportType.Text, ExportType.Db):
             print_warn_msg("Invalid parameter type, reset it to text.")
             self._export_type = ExportType.Text
-        if self._op_attr and self._export_type != ExportType.Db:
-            print_warn_msg("op_attr switch is invalid with export type set as text.")
-            self._op_attr = False
+        if self._op_attr:
+            invalid_conditions = [
+                (self._export_type != ExportType.Db, "op_attr switch is invalid with export type set as text."),
+                (self._profiler_level == ProfilerLevel.Level_none,
+                 "op_attr switch is invalid with profiler level set as level none.")
+            ]
+            for condition, message in invalid_conditions:
+                if condition:
+                    print_warn_msg(message)
+                    self._op_attr = False
+                    break
