@@ -79,6 +79,7 @@ test/onnx/test_fx_op_consistency.py
 test/onnx/test_fx_passes.py
 test/onnx/test_fx_to_onnx.py
 test/onnx/test_fx_to_onnx_with_onnxruntime.py
+test/onnx/test_pytorch_onnx_onnxruntime.py
 test/functorch/common_utils.py
 test/functorch/functorch_additional_op_db.py
 test/test_jit_string.py
