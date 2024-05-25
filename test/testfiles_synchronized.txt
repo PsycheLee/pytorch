@@ -97,6 +97,7 @@ test/onnx/test_onnxscript_no_runtime.py
 test/onnx/test_onnxscript_runtime.py
 test/onnx/test_op_consistency.py
 test/onnx/test_operators.py
+test/onnx/verify.py
 test/functorch/common_utils.py
 test/functorch/functorch_additional_op_db.py
 test/test_jit_string.py
