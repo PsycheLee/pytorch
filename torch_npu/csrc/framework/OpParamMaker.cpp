@@ -278,7 +278,7 @@ int ExecFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
     }
     bool reset_flag = false;
     if (!cur_paras->isJitDisable) {
-        NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "enable"));
+        NPU_CHECK_ERROR_WITHOUT_UCE(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "enable"));
         reset_flag = true;
     }
     if (at_npu::native::aoe::aoe_manager().IsAoeEnabled() &&
@@ -315,7 +315,7 @@ int ExecFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
         nullptr,
         stream);
     if (reset_flag) {
-        NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "disable"));
+        NPU_CHECK_ERROR_WITHOUT_UCE(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "disable"));
     }
 
     if (ret != ACL_ERROR_NONE) {

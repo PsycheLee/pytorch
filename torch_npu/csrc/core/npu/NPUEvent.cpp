@@ -82,7 +82,8 @@ void NPUEvent::record(const NPUStream& stream)
         " does not match recording stream's device ", stream.device_index(), ".",
         PTA_ERROR(ErrCode::PARAM));
     NPUGuard guard(device_index_);
-    NPU_CHECK_ERROR(c10_npu::queue::LaunchRecordEventTask(event_, stream));
+    // NPU_CHECK_ERROR(c10_npu::queue::LaunchRecordEventTask(event_, stream));
+    c10_npu::queue::LaunchRecordEventTask(event_, stream);
     was_recorded_ = true;
 }
 
@@ -90,7 +91,8 @@ void NPUEvent::block(const NPUStream& stream)
 {
     if (is_created_) {
         NPUGuard guard(stream.device_index());
-        NPU_CHECK_ERROR(c10_npu::queue::LaunchWaitEventTask(event_, stream));
+        // NPU_CHECK_ERROR(c10_npu::queue::LaunchWaitEventTask(event_, stream));
+        c10_npu::queue::LaunchWaitEventTask(event_, stream);
     }
 }
 

@@ -22,10 +22,9 @@ std::string getHcclErrorDetailStr(HcclResult error, c10::optional<std::string> p
     return interpret;
 }
 
-bool isFileExists(std::string& name)
+bool isFileExists(std::string& path)
 {
-    std::ifstream f(name.c_str());
-    return f.good();
+    return std::filesystem::exists(path) && std::filesystem::is_regular_file(path);
 }
 
 // HCCL DataType mapping

@@ -51,8 +51,14 @@ void copy_between_host_and_device_opapi(at::Tensor& dst, const at::Tensor& src, 
         auto ret = CalcuOpUtil::AclrtMemcpyWithModeSwitch(
             std::make_pair(dst.storage().unsafeGetStorageImpl(), dst.storage_offset() * dst.itemsize()), nbytes,
             std::make_pair(src.storage().unsafeGetStorageImpl(), src.storage_offset() * src.itemsize()), nbytes, kind);
+        c10_npu::set_has_throw_error(false);
         NPU_CHECK_ERROR(ret, "aclrtMemcpy");
         if (error != ACL_ERROR_NONE) {
+            if (error == ACL_ERROR_RT_DEVICE_TASK_ABORT) {  
+                c10_npu::set_has_throw_error(true);                          
+                throw std::runtime_error("FORCE STOP");
+                return;                                                     
+            }
             C10_NPU_SHOW_ERR_MSG();
             if (c10_npu::option::OptionsManager::IsResumeModeEnable()) {
                 TORCH_NPU_WARN("ACL stream synchronize failed, error code:", error,

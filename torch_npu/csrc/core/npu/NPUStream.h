@@ -16,6 +16,27 @@
 
 namespace c10_npu {
 
+struct LeakyStreamInternals {
+    LeakyStreamInternals() {
+        repo = ::std::make_unique<Repository>();
+    }
+    C10_DISABLE_COPY_AND_ASSIGN(LeakyStreamInternals);
+
+    ~LeakyStreamInternals() {
+        // NB: this code is invoked only in the destruction of global variables
+        // (since we never shrink the corresponding vectors). At this point the NPU
+        // runtime might be already destroyed and invoking npuStreamDestroy leads
+        // to a crash. It's likely an issue in NPU, but to be safe - let's just
+        // "forget" the destruction.
+    }
+
+    c10::DeviceIndex device_index = -1;
+    int32_t stream_id = -1;
+    aclrtStream stream = nullptr;
+    ::std::unique_ptr<NPUQueueBase> repo = nullptr;
+    bool is_data_preprocess_stream = false;
+};
+
 class C10_NPU_API NPUStream {
 public:
     enum Unchecked { UNCHECKED };
@@ -79,7 +100,7 @@ public:
     {
         c10::DeviceGuard guard{stream_.device()};
         acl::aclrtStreamStatus status = acl::ACL_STREAM_STATUS_RESERVED;
-        NPU_CHECK_ERROR(acl::AclrtStreamQuery(stream(), &status));
+        NPU_CHECK_ERROR_WITHOUT_UCE(acl::AclrtStreamQuery(stream(), &status));
         if (status == acl::ACL_STREAM_STATUS_COMPLETE) {
         return true;
         }
@@ -89,7 +110,7 @@ public:
     void synchronize() const
     {
         c10::DeviceGuard guard{stream_.device()};
-        NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream()));
+        NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream()));
     }
 
     // Explicit conversion to rtStream_t.
@@ -126,6 +147,8 @@ public:
 private:
     c10::Stream stream_;
 };
+
+C10_NPU_API LeakyStreamInternals* NPUStream_internals(NPUStream s);
 
 C10_NPU_API NPUStream getNPUStreamFromPool(c10::DeviceIndex device = -1);
 
