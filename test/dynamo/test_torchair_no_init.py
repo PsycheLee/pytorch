@@ -45,6 +45,8 @@ class TestTorchairNoInit(TestCase):
         self._check_torchair_no_init()
 
     def test_getattr(self):
+        beartype = sys.modules.get('beartype', None)
+        getattr(beartype, '__warningregistry__', None)
         for m in sys.modules.values():
             if getattr(m, '__warningregistry__', None):
                 m.__warningregistry__ = {}
