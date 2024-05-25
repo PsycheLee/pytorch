@@ -858,6 +858,28 @@ class DeviceCachingAllocator {
       oom_observers_.emplace_back(std::move(observer));
   }
 
+  bool checkUceInMem(int device)
+  {
+    aclrtMemUceInfo info[MAX_MEM_UCE_INFO_ARRAY_SIZE];
+    size_t retSize = 0;
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtGetMemUceInfo(device, info, sizeof(info) / sizeof(aclrtMemUceInfo), &retSize));
+    const auto all_blocks = get_all_blocks();
+
+    for (int i = 0; i < retSize; ++i) {
+      size_t length = info[i].len;
+      void* addr = info[i].addr;
+      for (int j = 0; j < length; ++j) {
+        for (const Block* const head_block : all_blocks) {
+          if (head_block->ptr <= addr && addr < head_block->ptr + head_block->size) {
+            return true;
+          }
+        }
+        addr += 1;
+      }
+    }
+    return false;
+  }
+
   // Must be called outside of `mutex` or deadlocks are possible with Python
   std::shared_ptr<c10::GatheredContext> maybeGatherContext(RecordContext level)
   {
@@ -2326,6 +2348,11 @@ class NpuCachingAllocator : public NPUAllocator {
       for (auto& allocator : device_allocator) {
           allocator->attachOutOfMemoryObserver(std::move(observer));
       }
+  }
+
+  bool checkUceInMem(int device) override
+  {
+    return device_allocator[device]-> checkUceInMem(device);
   }
 
   void emptyCache(bool check_error) override

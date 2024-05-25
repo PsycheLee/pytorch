@@ -17,6 +17,11 @@ namespace c10_npu {
         // initialize number of devices only once
         if (dev_count == 0) {
             aclError error = aclrtGetDeviceCount(&dev_count);
+            if (error == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {  
+                c10_npu::set_has_throw_error(true);                          
+                throw std::runtime_error("FORCE STOP");
+                return 0;                                                     
+            }
             if (error != ACL_ERROR_NONE) {
                 ASCEND_LOGE("get device count of NPU failed");
                 return 0;
@@ -43,6 +48,11 @@ namespace c10_npu {
             return ACL_ERROR_NONE;
         }
         aclError err =  aclrtGetDevice(device);
+        if (err == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {  
+            c10_npu::set_has_throw_error(true);                          
+            throw std::runtime_error("FORCE STOP");
+            return err;                                                     
+        }
         if (err == ACL_ERROR_NONE) {
             local_device = *device;
         } else if (err == ACL_ERROR_RT_CONTEXT_NULL && aclrtSetDevice(0) == ACL_ERROR_NONE) {
@@ -68,6 +78,11 @@ namespace c10_npu {
         }
 
         aclError err = aclrtSetDevice(device);
+        if (err == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {  
+            c10_npu::set_has_throw_error(true);                          
+            throw std::runtime_error("FORCE STOP");
+            return err;                                                     
+        }
         if (err == ACL_ERROR_NONE) {
             local_device = device;
             if (used_devices.find(local_device) == used_devices.end()) {
@@ -84,6 +99,11 @@ namespace c10_npu {
     {
         for (const auto it : used_devices) {
             aclError err = aclrtResetDevice(it.first);
+            if (err == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {  
+                c10_npu::set_has_throw_error(true);                          
+                throw std::runtime_error("FORCE STOP");
+                return err;                                                     
+            }
             if (err != ACL_ERROR_NONE) {
                 return err;
             }
@@ -100,6 +120,11 @@ namespace c10_npu {
             NPU_CHECK_ERROR(SetDevice(it.first));
             NPUStream stream = getCurrentNPUStream(it.first);
             aclError acl_ret = acl::AclrtDestroyStreamForce(stream);
+            if (acl_ret == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {  
+                c10_npu::set_has_throw_error(true);                          
+                throw std::runtime_error("FORCE STOP");
+                return acl_ret;                                                     
+            }
             if (acl_ret != ACL_ERROR_NONE) {
                 return acl_ret;
             }
@@ -115,6 +140,11 @@ namespace c10_npu {
         for (const auto it : used_devices) {
             NPU_CHECK_ERROR(SetDevice(it.first));
             aclError acl_ret = aclrtSynchronizeDevice();
+            if (acl_ret == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {  
+                c10_npu::set_has_throw_error(true);                          
+                throw std::runtime_error("FORCE STOP");
+                return acl_ret;                                                     
+            }
             if (acl_ret != ACL_ERROR_NONE) {
                 return acl_ret;
             }

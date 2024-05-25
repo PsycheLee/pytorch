@@ -348,6 +348,11 @@ int RecordEventFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
     auto cur_paras = static_cast<c10_npu::queue::EventParas *>(in->paramVal);
 
     aclError ret = aclrtRecordEvent(cur_paras->event, stream);
+    if (ret == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {  
+        c10_npu::set_has_throw_error(true);                          
+        throw std::runtime_error("FORCE STOP");
+        return ret;                                                     
+    }
     if (ret != ACL_ERROR_NONE) {
         ASCEND_LOGE("aclrtRecordEvent error! ret = %d, eventAllocatorType = %d", ret, cur_paras->eventAllocatorType);
         C10_NPU_SHOW_ERR_MSG();

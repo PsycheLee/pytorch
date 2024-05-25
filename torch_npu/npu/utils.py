@@ -16,7 +16,8 @@ __all__ = ["synchronize", "device_count", "can_device_access_peer", "set_device"
            "get_device_properties", "mem_get_info", "get_device_capability", "utilization", "device", "device_of",
            "stream", "set_stream", "current_stream", "default_stream", "set_sync_debug_mode", "get_sync_debug_mode",
            "init_dump", "set_dump", "finalize_dump", "get_soc_version", "is_support_inf_nan", "is_bf16_supported",
-           "get_npu_overflow_flag", "npu_check_overflow", "clear_npu_overflow_flag", "current_blas_handle"]
+           "get_npu_overflow_flag", "npu_check_overflow", "clear_npu_overflow_flag", "current_blas_handle",
+           "stop_device", "restart_device", "discard_remain_task", "check_uce_in_memory"]
 
 
 def synchronize(device=None):
@@ -382,3 +383,23 @@ def clear_npu_overflow_flag():
 def current_blas_handle():
     warnings.warn("NPU does not use blas handle.")
     return None
+
+
+def stop_device(device: Any):
+    torch_npu.npu._lazy_init()
+    torch_npu._C._npu_stopDevice(device)
+
+
+def restart_device(device: Any):
+    torch_npu.npu._lazy_init()
+    torch_npu._C._npu_restart_device(device)
+
+
+def discard_remain_task(device: Any):
+    torch_npu.npu._lazy_init()
+    torch_npu._C._npu_discard_remain_task(device)
+
+
+def check_uce_in_memory(device: Any):
+    torch_npu.npu._lazy_init()
+    return torch_npu._C._npu_check_uce_in_memory(device)
