@@ -52,6 +52,8 @@ std::map<c10d::ReduceOp, HcclReduceOp> hcclOp = {
 };
 
 bool nslb_is_end = false;
+bool uce_error_flag = false;
+bool force_stop_error_flag = false;
 char* nslb_path = c10_npu::option::OptionsManager::GetNslbPath();
 
 int64_t physical_numel(const at::Tensor& self)
@@ -314,6 +316,16 @@ bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal() const {
             }
         }
     } catch (const std::exception& e) {
+        if (std::string(e.what()).find("UCE ERROR") == std::string::npos) {
+            uce_error_flag = true;
+            return false;
+        }
+
+        if (std::string(e.what()).find("FORCE STOP") == std::string::npos) {
+            force_stop_error_flag = true;
+            return false;
+        }
+
         if (std::string(e.what()).find("driver shutting down") == std::string::npos) {
             throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
         }
@@ -1185,6 +1197,16 @@ void ProcessGroupHCCL::workEnqueue(c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL
         // View tensors' destruction invokes autograd_meta, which
         // needs to be destructed in user thread. Otherwise will
         // get deadlock. Here we enqueue work without outputs_.
+        if (uce_error_flag and !c10_npu::get_has_throw_error()) {
+            c10_npu::set_has_throw_error(true);
+            throw std::runtime_error("UCE ERROR");
+            return;
+        }
+        if (force_stop_error_flag and !c10_npu::get_has_throw_error()) {
+            c10_npu::set_has_throw_error(true);
+            throw std::runtime_error("FORCE ERROR");
+            return;
+        }
         workMetaList_.emplace_back(*work);
     }
 }
