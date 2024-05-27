@@ -533,11 +533,13 @@ void Repository::InitRepo(c10::DeviceIndex device_id) {
 
 std::string Repository::GetPara()
 {
-    if (IsEmptyQueue()) {
+    ASCEND_LOGE("TaskQueue get para.")
+    auto reading_idx = read_idx.idx;
+    if (reading_idx == write_idx.idx) {
         return "EmptyQueue";
     }
     __sync_synchronize();
-    std::string repo_para = get_func_error_msg(manager().getCurrentParams(datas, read_idx.idx));
+    std::string repo_para = get_func_error_msg(manager().getCurrentParams(datas, reading_idx));
     __sync_synchronize();
     return repo_para;
 }

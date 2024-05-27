@@ -538,6 +538,7 @@ void ProcessGroupHCCL::WorkHCCL::checkDispatch()
         auto currentTimepoint = std::chrono::steady_clock::now();
         auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(currentTimepoint - workStartTime_);
         if (timeElapsed > dispatchTimeout_) {
+            ASCEND_LOGE("checkDispatch.")
             std::string repo_info = c10_npu::getRepoInfo();
             ASCEND_LOGE("Process group work %s, seq_num %u dispatch timeout. %s", opTypeToString(opType_).c_str(), seq_, repo_info.c_str());
             is_reported = true;
