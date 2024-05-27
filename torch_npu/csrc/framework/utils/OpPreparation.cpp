@@ -402,6 +402,27 @@ namespace at_npu
       return tensor;
     }
 
+    void *OpPreparation::apply_workspace(uint64_t size) {
+        static uint64_t workspace_size = 0;
+        static void *workspace_addr = nullptr;
+        if (workspace_size < size + 32) {
+            workspace_size = 1024 * 1024;
+            while (workspace_size < size + 32) workspace_size = workspace_size << 1;
+
+            if (workspace_addr != nullptr) {
+                c10_npu::npuSynchronizeDevice(true);
+                aclrtFree(workspace_addr);
+            }
+
+            // 待修改，当前先用同一个workspace
+            workspace_size = 2059404776;
+            auto ret = c10_npu::acl::AclrtMallocAlign32(
+                &workspace_addr, workspace_size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST);
+        }
+
+        return workspace_addr;
+    }
+
     at::Tensor OpPreparation::ApplyTensor(const at::Tensor &src)
     {
       return ApplyTensor(src, src.sizes());
