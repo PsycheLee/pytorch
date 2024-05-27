@@ -7,7 +7,7 @@ import unittest
 from torch.testing._internal.jit_utils import JitTestCase, make_global
 from torch.testing import FileCheck
 from torch import jit
-from jit.test_module_interface import TestModuleInterface  # noqa: F401
+from jit.test_module_interface import TestModuleInterface  
 
 import torch
 import torch.testing._internal.jit_utils
