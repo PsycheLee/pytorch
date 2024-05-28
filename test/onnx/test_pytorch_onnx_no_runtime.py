@@ -902,7 +902,6 @@ class TestONNXExport(pytorch_test_common.ExportTestCase):
                 mask = torch.arange(mask_start_point, x.shape[1])
                 seq_lens = seq_lens[mask]
                 x = pack_padded_sequence(x, seq_lens)
-                # Calculate sizes and prepare views to our zero buffer to pass as hx
                 max_batch_size = x.batch_sizes[0]
                 hx = torch.randn(num_layers, max_batch_size, C)
                 cx = torch.randn(num_layers, max_batch_size, C)

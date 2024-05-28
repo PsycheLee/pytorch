@@ -62,7 +62,7 @@ class _BaseTestCase(pytorch_test_common.ExportTestCase):
     def _model_to_graph(
         self,
         model,
-        input,
+        input_,
         do_constant_folding=True,
         training=TrainingMode.EVAL,
         operator_export_type=OperatorExportTypes.ONNX,
@@ -77,7 +77,7 @@ class _BaseTestCase(pytorch_test_common.ExportTestCase):
         utils._validate_dynamic_axes(dynamic_axes, model, None, None)
         graph, params_dict, torch_out = utils._model_to_graph(
             model,
-            input,
+            input_,
             do_constant_folding=do_constant_folding,
             _disable_torch_constant_prop=True,
             operator_export_type=operator_export_type,
@@ -249,7 +249,7 @@ class TestUtilityFuns(_BaseTestCase):
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
         x = torch.ones(3, 2)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             TransposeModule(), (x,), input_names=["x"], dynamic_axes={"x": [0, 1]}
         )
 
@@ -268,7 +268,7 @@ class TestUtilityFuns(_BaseTestCase):
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
         x = torch.ones(2, 3)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             ReduceModule(), (x,), input_names=["x"], dynamic_axes={"x": [0, 1]}
         )
 
@@ -285,7 +285,7 @@ class TestUtilityFuns(_BaseTestCase):
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
         x = torch.ones(2, 3)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             NormModule(), (x,), input_names=["x"], dynamic_axes={"x": [0, 1]}
         )
 
@@ -302,7 +302,7 @@ class TestUtilityFuns(_BaseTestCase):
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
         x = torch.ones(1, 3)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             NarrowModule(), (x,), input_names=["x"], dynamic_axes={"x": [0, 1]}
         )
 
@@ -321,7 +321,7 @@ class TestUtilityFuns(_BaseTestCase):
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
         x = torch.ones(1, 3)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             SliceIndexExceedsDimModule(),
             (x,),
             input_names=["x"],
@@ -345,7 +345,7 @@ class TestUtilityFuns(_BaseTestCase):
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
         x = torch.ones(1, 3)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             SliceNegativeIndexModule(),
             (x,),
             input_names=["x"],
@@ -369,7 +369,7 @@ class TestUtilityFuns(_BaseTestCase):
         x = torch.ones(1, 3)
         model = GatherModule()
         model(x)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             GatherModule(), (x,), input_names=["x"], dynamic_axes={"x": [0, 1]}
         )
 
@@ -386,7 +386,7 @@ class TestUtilityFuns(_BaseTestCase):
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
         x = torch.ones(1, 2, 3)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             UnsqueezeModule(), (x,), input_names=["x"], dynamic_axes={"x": [0, 1, 2]}
         )
 
@@ -408,7 +408,7 @@ class TestUtilityFuns(_BaseTestCase):
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
         x = torch.randn(2, 3, 4, 5, 8, 7)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             PReluModel(), x, input_names=["x"], dynamic_axes={"x": [0, 1, 2, 3, 4, 5]}
         )
 
@@ -426,7 +426,7 @@ class TestUtilityFuns(_BaseTestCase):
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
         x = torch.ones(2, 3)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             SqueezeModule(), (x,), input_names=["x"], dynamic_axes={"x": [0, 1]}
         )
         for node in graph.nodes():
@@ -443,7 +443,7 @@ class TestUtilityFuns(_BaseTestCase):
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
         x = torch.ones(2, 3)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             SqueezeAxesModule(), (x,), input_names=["x"], dynamic_axes={"x": [0, 1]}
         )
 
@@ -479,7 +479,7 @@ class TestUtilityFuns(_BaseTestCase):
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
         x = torch.ones(2, 3)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             ConcatModule(), (x,), input_names=["x"], dynamic_axes={"x": [0, 1]}
         )
 
@@ -494,16 +494,16 @@ class TestUtilityFuns(_BaseTestCase):
                 super().__init__()
                 self.mygru = torch.nn.GRU(7, 3, 1, bidirectional=False)
 
-            def forward(self, input, initial_state):
-                return self.mygru(input, initial_state)
+            def forward(self, input_, initial_state):
+                return self.mygru(input_, initial_state)
 
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
-        input = torch.randn(5, 3, 7)
+        input_ = torch.randn(5, 3, 7)
         h0 = torch.randn(1, 3, 3)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             GruNet(),
-            (input, h0),
+            (input_, h0),
             input_names=["input", "h0"],
             dynamic_axes={"input": [0, 1, 2], "h0": [0, 1, 2]},
         )
@@ -531,7 +531,7 @@ class TestUtilityFuns(_BaseTestCase):
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
         A = torch.randn(2, 3)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             MatMulNet(), (A,), input_names=["A"], dynamic_axes={"A": [0, 1]}
         )
 
@@ -554,7 +554,7 @@ class TestUtilityFuns(_BaseTestCase):
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
         x = torch.randn(4, 5)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             ReshapeModule(), (x,), input_names=["x"], dynamic_axes={"x": [0, 1]}
         )
 
@@ -577,7 +577,7 @@ class TestUtilityFuns(_BaseTestCase):
         x = torch.randn(2, 5)
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             Module(), (x,), input_names=["x"], dynamic_axes={"x": [0, 1]}
         )
 
@@ -600,7 +600,7 @@ class TestUtilityFuns(_BaseTestCase):
         x = torch.randn(2, 5)
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             Module(), (x,), input_names=["x"], dynamic_axes={"x": [0, 1]}
         )
 
@@ -623,7 +623,7 @@ class TestUtilityFuns(_BaseTestCase):
         x = torch.randn(2, 5)
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
-        graph, params_dict, __ = self._model_to_graph(
+        graph, params_dict, _ = self._model_to_graph(
             Module(),
             (x,),
             do_constant_folding=True,
@@ -654,7 +654,7 @@ class TestUtilityFuns(_BaseTestCase):
         x = torch.randn(2, 5)
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
-        graph, params_dict, __ = self._model_to_graph(
+        graph, params_dict, _ = self._model_to_graph(
             Module(),
             (x,),
             do_constant_folding=True,
@@ -685,7 +685,7 @@ class TestUtilityFuns(_BaseTestCase):
         x = torch.randn(2, 5)
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             Module(), (x,), input_names=["x"], dynamic_axes={"x": [0, 1]}
         )
         for node in graph.nodes():
@@ -705,7 +705,7 @@ class TestUtilityFuns(_BaseTestCase):
         x = torch.randn(2, 5)
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             ShapeModule(), (x,), input_names=["x"], dynamic_axes={"x": [0, 1]}
         )
         for node in graph.nodes():
@@ -724,8 +724,8 @@ class TestUtilityFuns(_BaseTestCase):
 
     def test_verbose(self):
         class MyModule(torch.nn.Module):
-            def forward(self, input):
-                return torch.exp(input)
+            def forward(self, input_):
+                return torch.exp(input_)
 
         x = torch.randn(3, 4)
 
@@ -1272,15 +1272,15 @@ class TestUtilityFuns(_BaseTestCase):
 
         x = torch.randn(2, 3, 4)
         GLOBALS.export_onnx_opset_version = self.opset_version
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             Module(),
             (x,),
             operator_export_type=OperatorExportTypes.ONNX_FALLTHROUGH,
             input_names=["x"],
             dynamic_axes={"x": [0, 1, 2]},
         )
-        iter = graph.nodes()
-        self.assertEqual(next(iter).kind(), "aten::erfc")
+        iter_ = graph.nodes()
+        self.assertEqual(next(iter_).kind(), "aten::erfc")
 
     def test_custom_op_fallthrough(self):
         # Test custom op
@@ -1303,22 +1303,22 @@ class TestUtilityFuns(_BaseTestCase):
         )
 
         class FooModel(torch.nn.Module):
-            def forward(self, input, other):
+            def forward(self, input_, other):
                 # Calling custom op
-                return torch.ops.custom_namespace.custom_op(input, other)
+                return torch.ops.custom_namespace.custom_op(input_, other)
 
         x = torch.randn(2, 3, 4, requires_grad=False)
         y = torch.randn(2, 3, 4, requires_grad=False)
         model = FooModel()
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             model,
             (x, y),
             operator_export_type=torch.onnx.OperatorExportTypes.ONNX_FALLTHROUGH,
             input_names=["x", "y"],
             dynamic_axes={"x": [0, 1, 2], "y": [0, 1, 2]},
         )
-        iter = graph.nodes()
-        self.assertEqual(next(iter).kind(), "custom_namespace::custom_op")
+        iter_ = graph.nodes()
+        self.assertEqual(next(iter_).kind(), "custom_namespace::custom_op")
 
     def test_custom_opsets_gelu(self):
         self.addCleanup(torch.onnx.unregister_custom_op_symbolic, "::gelu", 9)
@@ -1396,15 +1396,15 @@ class TestUtilityFuns(_BaseTestCase):
                 return torch.digamma(x)
 
         x = torch.randn(100, 128)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             Module(),
             (x,),
             operator_export_type=OperatorExportTypes.ONNX_FALLTHROUGH,
             input_names=["x"],
             dynamic_axes={"x": [0, 1]},
         )
-        iter = graph.nodes()
-        self.assertEqual(next(iter).kind(), "aten::digamma")
+        iter_ = graph.nodes()
+        self.assertEqual(next(iter_).kind(), "aten::digamma")
 
     # prim::ListConstruct is exported as onnx::SequenceConstruct for opset >= 11
     @skipIfUnsupportedMaxOpsetVersion(10)
@@ -1422,29 +1422,29 @@ class TestUtilityFuns(_BaseTestCase):
         x = torch.tensor([2])
         model = PrimModule()
         model.eval()
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             model,
             (x,),
             operator_export_type=OperatorExportTypes.ONNX_FALLTHROUGH,
             input_names=["x"],
             dynamic_axes={"x": [0]},
         )
-        iter = graph.nodes()
-        self.assertEqual(next(iter).kind(), "prim::ListConstruct")
+        iter_ = graph.nodes()
+        self.assertEqual(next(iter_).kind(), "prim::ListConstruct")
 
     def test_custom_layer_tuple(self):
         class CustomFunction(torch.autograd.Function):
             @staticmethod
-            def symbolic(g, input):
-                return g.op("CustomNamespace::Custom", input, outputs=2)
+            def symbolic(g, input_):
+                return g.op("CustomNamespace::Custom", input_, outputs=2)
 
             @staticmethod
-            def forward(ctx, input):
-                return input, input
+            def forward(ctx, input_):
+                return input_, input_
 
         class Custom(torch.nn.Module):
-            def forward(self, input):
-                return CustomFunction.apply(input)
+            def forward(self, input_):
+                return CustomFunction.apply(input_)
 
         model = Custom()
         batch = torch.FloatTensor(1, 3)
@@ -1452,26 +1452,26 @@ class TestUtilityFuns(_BaseTestCase):
         graph, _, _ = self._model_to_graph(
             model, batch, input_names=["batch"], dynamic_axes={"batch": [0, 1]}
         )
-        iter = graph.nodes()
-        self.assertEqual(next(iter).kind(), "CustomNamespace::Custom")
+        iter_ = graph.nodes()
+        self.assertEqual(next(iter_).kind(), "CustomNamespace::Custom")
 
     def test_autograd_onnx_fallthrough(self):
         class CustomFunction(torch.autograd.Function):
             @staticmethod
-            def forward(ctx, input):
-                ctx.save_for_backward(input)
-                return input.clamp(min=0)
+            def forward(ctx, input_):
+                ctx.save_for_backward(input_)
+                return input_.clamp(min=0)
 
             @staticmethod
             def backward(ctx, grad_output):
-                (input,) = ctx.saved_tensors
+                (input_,) = ctx.saved_tensors
                 grad_input = grad_output.clone()
-                grad_input[input < 0] = 0
+                grad_input[input_ < 0] = 0
                 return grad_input
 
         class Custom(torch.nn.Module):
-            def forward(self, input):
-                return CustomFunction.apply(input)
+            def forward(self, input_):
+                return CustomFunction.apply(input_)
 
         model = Custom()
         batch = torch.FloatTensor(1, 3)
@@ -1483,26 +1483,26 @@ class TestUtilityFuns(_BaseTestCase):
             input_names=["batch"],
             dynamic_axes={"batch": [0, 1]},
         )
-        iter = graph.nodes()
-        self.assertEqual(next(iter).kind(), "prim::PythonOp")
+        iter_ = graph.nodes()
+        self.assertEqual(next(iter_).kind(), "prim::PythonOp")
 
     def test_autograd_module_name(self):
         class CustomFunction(torch.autograd.Function):
             @staticmethod
-            def forward(ctx, input):
-                ctx.save_for_backward(input)
-                return input.clamp(min=0)
+            def forward(ctx, input_):
+                ctx.save_for_backward(input_)
+                return input_.clamp(min=0)
 
             @staticmethod
             def backward(ctx, grad_output):
-                (input,) = ctx.saved_tensors
+                (input_,) = ctx.saved_tensors
                 grad_input = grad_output.clone()
-                grad_input[input < 0] = 0
+                grad_input[input_ < 0] = 0
                 return grad_input
 
         class Custom(torch.nn.Module):
-            def forward(self, input):
-                return CustomFunction.apply(input) + CustomFunction2.apply(input)
+            def forward(self, input_):
+                return CustomFunction.apply(input_) + CustomFunction2.apply(input_)
 
         model = Custom()
         batch = torch.FloatTensor(1, 3)
@@ -1514,9 +1514,9 @@ class TestUtilityFuns(_BaseTestCase):
             input_names=["batch"],
             dynamic_axes={"batch": [0, 1]},
         )
-        iter = graph.nodes()
-        autograd1 = next(iter)
-        autograd2 = next(iter)
+        iter_ = graph.nodes()
+        autograd1 = next(iter_)
+        autograd2 = next(iter_)
         self.assertEqual(autograd1.kind(), "prim::PythonOp")
         self.assertEqual(autograd2.kind(), "prim::PythonOp")
         self.assertNotEqual(autograd1.s("module"), autograd2.s("module"))
@@ -1537,7 +1537,7 @@ class TestUtilityFuns(_BaseTestCase):
         x = torch.randn(20, 16, 50, 100)
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
-        _, params_dict, __ = self._model_to_graph(
+        _, params_dict, _ = self._model_to_graph(
             Model(),
             (x,),
             do_constant_folding=False,
@@ -1566,7 +1566,7 @@ class TestUtilityFuns(_BaseTestCase):
         x = torch.randn(10, 3, 128, 128)
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             model,
             (x,),
             do_constant_folding=True,
@@ -1617,7 +1617,7 @@ class TestUtilityFuns(_BaseTestCase):
                 return self.bn(out)
 
         x = torch.randn(2, 3, 2, 2, requires_grad=True)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             Fuse(),
             (x,),
             training=TrainingMode.EVAL,
@@ -1633,7 +1633,7 @@ class TestUtilityFuns(_BaseTestCase):
     def test_fuse_resnet18(self):
         model = torchvision.models.resnet18(pretrained=False)
         x = torch.randn(2, 3, 224, 224, requires_grad=True)
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             model,
             (x,),
             training=TrainingMode.EVAL,
@@ -1658,7 +1658,7 @@ class TestUtilityFuns(_BaseTestCase):
         input_2 = torch.tensor([12])
         GLOBALS.export_onnx_opset_version = self.opset_version
         GLOBALS.operator_export_type = OperatorExportTypes.ONNX
-        graph, _, __ = self._model_to_graph(
+        graph, _, _ = self._model_to_graph(
             MyModule(),
             (input_1, input_2),
             do_constant_folding=True,
