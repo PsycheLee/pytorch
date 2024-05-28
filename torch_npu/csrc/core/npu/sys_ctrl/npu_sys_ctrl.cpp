@@ -45,31 +45,44 @@ namespace {
 const uint32_t kMaxOpExecuteTimeOut = 547U;
 const size_t kMaxPathLen = 4096U;
 
-void MakeCompileCacheDirAndSetOption() {
-  char* compile_cache_mode_val = std::getenv("ACL_OP_COMPILER_CACHE_MODE");
-  std::string compile_cache_mode = (compile_cache_mode_val == nullptr) ? std::string("enable")
-                                                                      : std::string(compile_cache_mode_val);
-  if (compile_cache_mode != "enable" && compile_cache_mode != "disable" && compile_cache_mode != "force") {
-    compile_cache_mode = std::string("enable");
-  }
-  c10_npu::option::register_options::OptionRegister::GetInstance()->Set("ACL_OP_COMPILER_CACHE_MODE", compile_cache_mode);
-
-  char* compile_cache_dir_val = std::getenv("ACL_OP_COMPILER_CACHE_DIR");
-  if (compile_cache_dir_val != nullptr) {
-    std::string compile_cache_dir = std::string(compile_cache_dir_val);
-    // mode : 750
-    auto ret = Mkdir(compile_cache_dir.c_str(), S_IRWXU | S_IRGRP | S_IXGRP);
-    if (ret == -1) {
-      if (errno != EEXIST) {
-        TORCH_NPU_WARN("make compile cache directory error: ", strerror(errno));
-        return;
-      }
+void MakeCompileCacheDirAndSetOption()
+{
+    char* compile_cache_mode_val = std::getenv("ACL_OP_COMPILER_CACHE_MODE");
+    std::string compile_cache_mode = (compile_cache_mode_val == nullptr) ? std::string("enable")
+                                                                        : std::string(compile_cache_mode_val);
+    if (compile_cache_mode != "enable" && compile_cache_mode != "disable" && compile_cache_mode != "force") {
+        compile_cache_mode = std::string("enable");
     }
-    c10_npu::option::register_options::OptionRegister::GetInstance()->Set("ACL_OP_COMPILER_CACHE_DIR", compile_cache_dir);
-  }
+    auto compile_mode = c10_npu::option::GetOption("ACL_OP_COMPILER_CACHE_MODE");
+    if (!compile_mode.has_value() || compile_mode.value() == "") {
+        c10_npu::option::register_options::OptionRegister::GetInstance()->Set("ACL_OP_COMPILER_CACHE_MODE", compile_cache_mode);
+    }
+
+    char* compile_cache_dir_val = std::getenv("ACL_OP_COMPILER_CACHE_DIR");
+    if (compile_cache_dir_val != nullptr) {
+        std::string compile_cache_dir = std::string(compile_cache_dir_val);
+        // mode : 750
+        auto ret = Mkdir(compile_cache_dir.c_str(), S_IRWXU | S_IRGRP | S_IXGRP);
+        if (ret == -1) {
+            if (errno != EEXIST) {
+                TORCH_NPU_WARN("make compile cache directory error: ", strerror(errno));
+                return;
+            }
+        }
+        auto compile_dir = c10_npu::option::GetOption("ACL_OP_COMPILER_CACHE_DIR");
+        if (!compile_dir.has_value() || compile_dir.value() == "") {
+            c10_npu::option::register_options::OptionRegister::GetInstance()->Set("ACL_OP_COMPILER_CACHE_DIR", compile_cache_dir);
+        }
+    }
 }
 
-void GetAndSetDefaultJitCompileByAcl() {
+void GetAndSetDefaultJitCompileByAcl()
+{
+    auto jit_compile = c10_npu::option::GetOption("jitCompile");
+    if (jit_compile.has_value() && jit_compile.value() != "") {
+        return;
+    }
+
   auto opt_size = at_npu::native::AclGetCompileoptSize(ACL_OP_JIT_COMPILE);
   if (!opt_size.has_value()) {
     ASCEND_LOGW("Get ACL JitCompile default value size failed, use PTA default value: True");
