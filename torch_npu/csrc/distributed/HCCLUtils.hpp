@@ -1,5 +1,17 @@
 #pragma once
 
+#include <string>
+#include <unistd.h>
+#include <netdb.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include <fstream>
+#include <iostream>
+#include <random>
+#include <sstream>
+#include <iomanip>
+
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
@@ -56,6 +68,10 @@ std::string getHcclErrorDetailStr(
 HcclDataType getHcclDataType(at::ScalarType type);
 
 std::string getHcclDataTypeSerialString(HcclDataType type);
+
+std::string getIPAddress();
+
+bool isFileExists(std::string& name);
 
 // RAII wrapper for HCCL communicator
 class HCCLComm {
