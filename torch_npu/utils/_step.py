@@ -48,11 +48,11 @@ def _validate_path(path):
     
 
 def _get_perf_dump_path():
-    perf_dump_path = os.environ.get("PTASavePath")
+    perf_dump_path = os.environ.get("PTA_SAVE_PATH")
     if perf_dump_path and _validate_path(perf_dump_path):
         return perf_dump_path
     else:
-        raise RuntimeError("PTASavePath is empty or invalid." + pta_error(ErrCode.VALUE))
+        raise RuntimeError("PTA_SAVE_PATH is empty or invalid." + pta_error(ErrCode.VALUE))
     
 
 def _setup_logger(name, path):
@@ -106,7 +106,7 @@ def _custom_call(self, *args, **kwargs):
 
 
 def _parse_perf_config():
-    perf_config = os.getenv("PerfConfig")
+    perf_config = os.getenv("PERF_CONFIG")
     config_dict = {}
     if perf_config:
         config_items = perf_config.split(',')
