@@ -216,7 +216,7 @@ std::unordered_map<std::string, std::string> OptionsManager::ParsePerfConfig(con
 
 bool OptionsManager::CheckPerfDumpEnable()
 {
-    char* perf_config = std::getenv("PerfConfig");
+    char* perf_config = std::getenv("PERF_CONFIG");
     if (perf_config != nullptr) {
         std::unordered_map<std::string, std::string> config_dict = ParsePerfConfig(perf_config);
         auto it = config_dict.find("enable");
@@ -229,7 +229,7 @@ bool OptionsManager::CheckPerfDumpEnable()
 
 std::string OptionsManager::GetPerfDumpPath()
 {
-    char* perf_dump_path = std::getenv("PTASavePath");
+    char* perf_dump_path = std::getenv("PTA_SAVE_PATH");
     if (perf_dump_path != nullptr) {
         return std::string(perf_dump_path);
     } else {
