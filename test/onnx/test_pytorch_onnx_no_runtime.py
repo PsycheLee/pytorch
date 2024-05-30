@@ -354,10 +354,10 @@ class TestONNXExport(pytorch_test_common.ExportTestCase):
 
         mod = DynamicSliceExportMod()
 
-        input = torch.rand(3, 4, 5)
+        input_ = torch.rand(3, 4, 5)
 
         torch.onnx.export_to_pretty_string(
-            DynamicSliceExportMod(), (input,), opset_version=10
+            DynamicSliceExportMod(), (input_,), opset_version=10
         )
 
     def test_export_dict(self):
@@ -381,8 +381,8 @@ class TestONNXExport(pytorch_test_common.ExportTestCase):
                 # Will be expanded during ONNX export
                 self.ln = torch.nn.LayerNorm([1])
 
-            def forward(self, input):
-                return self.ln(input)
+            def forward(self, input_):
+                return self.ln(input_)
 
         mod = ExpandingModule()
 
@@ -608,8 +608,8 @@ class TestONNXExport(pytorch_test_common.ExportTestCase):
             def forward(self, x, y):
                 return torch.add(x, y)
 
-        def symbolic_custom_invalid_add(g, input, other, alpha=None):
-            return g.op("Add", input, other, invalid_attr_i=1)
+        def symbolic_custom_invalid_add(g, input_, other, alpha=None):
+            return g.op("Add", input_, other, invalid_attr_i=1)
 
         torch.onnx.register_custom_op_symbolic(
             "::add", symbolic_custom_invalid_add, opset_version=9
@@ -1213,8 +1213,8 @@ class TestQuantizeEagerONNXExport(common_utils.TestCase):
         _ = model(data)
         input_names = ["x"]
 
-        def _export_to_onnx(model, input, input_names):
-            traced = torch.jit.trace(model, input)
+        def _export_to_onnx(model, input_, input_names):
+            traced = torch.jit.trace(model, input_)
             buf = io.BytesIO()
             torch.jit.save(traced, buf)
             buf.seek(0)
@@ -1223,7 +1223,7 @@ class TestQuantizeEagerONNXExport(common_utils.TestCase):
             f = io.BytesIO()
             torch.onnx.export(
                 model,
-                input,
+                input_,
                 f,
                 input_names=input_names,
                 operator_export_type=torch.onnx.OperatorExportTypes.ONNX_ATEN_FALLBACK,
