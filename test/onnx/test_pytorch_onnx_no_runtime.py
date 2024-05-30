@@ -29,7 +29,7 @@ import torch_npu.testing
 
 def export_to_onnx(
     model: Union[torch.nn.Module, torch.jit.ScriptFunction],
-    input: Union[torch.Tensor, Tuple[torch.Tensor]],
+    inputs: Union[torch.Tensor, Tuple[torch.Tensor]],
     custom_ops: Optional[
         Iterable[Union[contextlib.AbstractContextManager, contextlib.ContextDecorator]]
     ] = None,
@@ -44,7 +44,7 @@ def export_to_onnx(
 
     Args:
         model: model to export
-        input: model input with same format as `torch.onnx.export(..,args,...)`
+        inputs: model input with same format as `torch.onnx.export(..,args,...)`
         custom_ops: list of custom operators to use during export
         mocks: list of mocks to use during export
         operator_export_type: export type as described by `torch.onnx.export(...operator_export_type,...)`
@@ -62,7 +62,7 @@ def export_to_onnx(
         f = io.BytesIO()
         torch.onnx.export(
             model,
-            input,
+            inputs,
             f,
             operator_export_type=operator_export_type,
             opset_version=opset_version,
@@ -971,7 +971,6 @@ class TestONNXExport(pytorch_test_common.ExportTestCase):
                 defg = torch.linalg.qr(abcd)
                 return defg
 
-        # TODO: Refactor common_utils._decide_skip_caffe2 to support parametrize
         for operator_export_type in (
             OperatorExportTypes.ONNX_ATEN,
             OperatorExportTypes.ONNX_ATEN_FALLBACK,
@@ -997,7 +996,6 @@ class TestONNXExport(pytorch_test_common.ExportTestCase):
             def forward(self, x, y):
                 return torch.fmod(x, y)
 
-        # TODO: Refactor common_utils._decide_skip_caffe2 to support parametrize
         for operator_export_type in (
             OperatorExportTypes.ONNX_ATEN_FALLBACK,
             OperatorExportTypes.ONNX_ATEN,
@@ -1102,7 +1100,6 @@ class TestONNXExport(pytorch_test_common.ExportTestCase):
                 return torch.cat((torch.Tensor([]), x))
 
         x = torch.randn(4, 5, 6)
-        # TODO: Parametrize this test for opset_version
         for opset_version in {9, 11}:
             f = io.BytesIO()
             torch.onnx.export(NoopConcat(), (x,), f, opset_version=opset_version)
