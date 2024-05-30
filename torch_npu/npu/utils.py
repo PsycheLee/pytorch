@@ -503,3 +503,7 @@ def clear_npu_overflow_flag():
 def current_blas_handle():
     warnings.warn("NPU does not use blas handle.")
     return None
+
+
+def enable_kernel_memcheck():
+    torch_npu._C._npu_enable_kernel_memcheck()

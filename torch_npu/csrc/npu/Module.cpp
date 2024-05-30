@@ -43,6 +43,7 @@
 #include "torch_npu/csrc/npu/Module.h"
 #include "torch_npu/csrc/core/OverflowUtils.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
+#include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
 #include "torch_npu/csrc/profiler/msprof_tx.h"
 
 struct NPUDeviceProp {
@@ -744,6 +745,20 @@ PyObject* THNPModule_npu_get_sync_debug_mode(PyObject* self, PyObject* noargs)
     END_HANDLE_TH_ERRORS
 }
 
+PyObject *THNPModule_npu_enable_kernel_memcheck(PyObject *self, PyObject *noargs)
+{
+    HANDLE_TH_ERRORS
+    {
+        pybind11::gil_scoped_release no_gil;
+        NPU_CHECK_ERROR(
+            at_npu::native::AclSetCompileopt(aclCompileOpt::ACL_OP_DEBUG_OPTION, "oom, -g"));
+        NPU_CHECK_ERROR(
+            at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_ENABLE_DEBUG_KERNEL, 1));
+    }
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
 static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
     {"_npu_set_run_yet_variable_to_false", (PyCFunction)THNPModule_set_run_yet_variable_to_false_wrap, METH_NOARGS, nullptr},
@@ -781,6 +796,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_getOption", (PyCFunction)THNPModule_getOption_wrap, METH_O, nullptr},
     {"_npu_set_sync_debug_mode", (PyCFunction)THNPModule_npu_set_sync_debug_mode, METH_O, nullptr},
     {"_npu_get_sync_debug_mode", (PyCFunction)THNPModule_npu_get_sync_debug_mode, METH_NOARGS, nullptr},
+    {"_npu_enable_kernel_memcheck", (PyCFunction)THNPModule_npu_enable_kernel_memcheck, METH_NOARGS, nullptr},
     {"_mark", (PyCFunction)THNPModule_msTxMark, METH_VARARGS, nullptr},
     {nullptr}};
 
