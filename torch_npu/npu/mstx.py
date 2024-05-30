@@ -16,5 +16,5 @@ import torch_npu._C
 
 
 class mstx:
-    def mark(self, message:str = ""):
+    def mark(self, message:str = "", pure_host_mark: int = False):
         torch_npu._C._mark(message)
