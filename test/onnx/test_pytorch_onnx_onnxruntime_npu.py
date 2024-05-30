@@ -82,19 +82,19 @@ class TestONNXRuntime_npu(onnx_test_common._TestONNXRuntime):
                 self.m = torch.nn.LogSoftmax(dim=1)
 
             @autocast()
-            def forward(self, input, target):
-                output = self.loss(self.m(2 * input), target)
+            def forward(self, input_, target):
+                output = self.loss(self.m(2 * input_), target)
                 return output
 
         N, C = 5, 4
-        input = torch.randn(N, 16, dtype=torch.float16, device=torch.device("npu"))
+        input_ = torch.randn(N, 16, dtype=torch.float16, device=torch.device("npu"))
         target = torch.empty(N, dtype=torch.long, device=torch.device("npu")).random_(
             0, C
         )
 
         # using test data containing default ignore_index=-100
         target[target == 1] = -100
-        self.run_test(FusionModel(), (input, target))
+        self.run_test(FusionModel(), (input_, target))
 
     @skipIfNoCuda
     @skipScriptTest()
@@ -111,9 +111,10 @@ class TestONNXRuntime_npu(onnx_test_common._TestONNXRuntime):
             from apex import amp
         except Exception as e:
             raise unittest.SkipTest("Apex is not available") from e
-        input = torch.randn(3, 3, device=torch.device("npu"))
-        model = amp.initialize(LinearModel(), opt_level="O2")
-        self.run_test(model, input)
+        input_ = torch.randn(3, 3, device=torch.device("npu"))
+        model = LinearModel().npu()
+        model = amp.initialize(model, opt_level="O2")
+        self.run_test(model, input_)
 
     # ONNX supports bfloat16 for opsets >= 13
     # Add, Sub and Mul ops don't support bfloat16 cpu in onnxruntime.
