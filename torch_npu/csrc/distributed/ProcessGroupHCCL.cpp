@@ -1333,7 +1333,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
             auto pid = getpid();
             int device_id = c10_npu::current_device();
             std::ostringstream oss;
-            oss << "perf_" << pid << "_" << device_id << ".log";
+            oss << "perf_pt_" << pid << "_" << device_id << ".log";
             std::string log_file_name = oss.str();
             auto perfDumpPath = c10_npu::option::OptionsManager::GetPerfDumpPath();
             char abs_path[PATH_MAX] = {'\0'};

@@ -48,11 +48,11 @@ def _validate_path(path):
     
 
 def _get_perf_dump_path():
-    perf_dump_path = os.environ.get("PTA_SAVE_PATH")
+    perf_dump_path = os.environ.get("PERF_DUMP_PATH")
     if perf_dump_path and _validate_path(perf_dump_path):
         return perf_dump_path
     else:
-        raise RuntimeError("PTA_SAVE_PATH is empty or invalid." + pta_error(ErrCode.VALUE))
+        raise RuntimeError("PERF_DUMP_PATH is empty or invalid." + pta_error(ErrCode.VALUE))
     
 
 def _setup_logger(name, path):
@@ -80,7 +80,7 @@ def _custom_call(self, *args, **kwargs):
         pid = os.getpid()
         device_id = torch_npu.npu.current_device()
         random_uuid = uuid.uuid4()
-        perf_dump_state.log_file_name = os.path.join(perf_dump_path, f"perf_{pid}_{device_id}.log")
+        perf_dump_state.log_file_name = os.path.join(perf_dump_path, f"perf_pt_{pid}_{device_id}.log")
         _setup_logger("perf_logger", perf_dump_state.log_file_name)
         logger = logging.getLogger("perf_logger")
         logger.info(f"[UUID]:{random_uuid}")

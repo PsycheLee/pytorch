@@ -229,7 +229,7 @@ bool OptionsManager::CheckPerfDumpEnable()
 
 std::string OptionsManager::GetPerfDumpPath()
 {
-    char* perf_dump_path = std::getenv("PTA_SAVE_PATH");
+    char* perf_dump_path = std::getenv("PERF_DUMP_PATH");
     if (perf_dump_path != nullptr) {
         return std::string(perf_dump_path);
     } else {
