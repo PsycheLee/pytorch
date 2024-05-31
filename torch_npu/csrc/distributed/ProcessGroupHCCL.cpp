@@ -940,11 +940,11 @@ void ProcessGroupHCCL::recordComm(std::string filename, std::string opName, cons
     }
 
     std::string group_ranks = ss.str();
-    commStruct commStruct1 {commName, opName, group_ranks};
-    if (commset.find(commStruct1) == commset.end()) {
+    CommStruct comm_struct {commName, opName};
+    if (commset.find(comm_struct) == commset.end()) {
         outfile << "[COMM]:" << commName << ", " << opName << ", " << group_ranks << "\n";
         outfile.close();
-        commset.insert(commStruct1);
+        commset.insert(comm_struct);
     }
 }
 
