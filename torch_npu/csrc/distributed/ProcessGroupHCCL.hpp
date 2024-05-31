@@ -551,18 +551,17 @@ protected:
     // the perfdump path
     std::string filepath;
 
-    struct commStruct {
+    struct CommStruct {
         std::string comm_name;
         std::string op_name;
-        std::string group_ranks;
 
-        bool operator<(const commStruct& other) const
+        bool operator<(const CommStruct& other) const
         {
-            return std::tie(comm_name, op_name, group_ranks) < std::tie(other.comm_name, other.op_name, other.group_ranks);
+            return std::tie(comm_name, op_name) < std::tie(other.comm_name, other.op_name);
         }
     };
 
-    std::set<commStruct> commset;
+    std::set<CommStruct> commset;
 
     // Temporarily not implemented: std::unordered_set<std::string> abortedComms_;
 
