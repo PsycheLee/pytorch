@@ -106,10 +106,10 @@ def _custom_call(self, *args, **kwargs):
 
 
 def _parse_perf_config():
-    perf_config = os.getenv("PERF_CONFIG")
+    perf_dump_config = os.getenv("PERF_DUMP_CONFIG")
     config_dict = {}
-    if perf_config:
-        config_items = perf_config.split(',')
+    if perf_dump_config:
+        config_items = perf_dump_config.split(',')
         for item in config_items:
             key_value = item.split(':')
             if len(key_value) == 2:

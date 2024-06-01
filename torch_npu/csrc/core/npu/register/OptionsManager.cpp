@@ -216,9 +216,9 @@ std::unordered_map<std::string, std::string> OptionsManager::ParsePerfConfig(con
 
 bool OptionsManager::CheckPerfDumpEnable()
 {
-    char* perf_config = std::getenv("PERF_CONFIG");
-    if (perf_config != nullptr) {
-        std::unordered_map<std::string, std::string> config_dict = ParsePerfConfig(perf_config);
+    char* perf_dump_config = std::getenv("PERF_DUMP_CONFIG");
+    if (perf_dump_config != nullptr) {
+        std::unordered_map<std::string, std::string> config_dict = ParsePerfConfig(perf_dump_config);
         auto it = config_dict.find("enable");
         if (it != config_dict.end()) {
             return it->second == "true";
