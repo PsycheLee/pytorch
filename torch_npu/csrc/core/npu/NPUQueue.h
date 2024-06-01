@@ -71,6 +71,7 @@ public:
   virtual void InitRepo(c10::DeviceIndex device_id) = 0;
   virtual bool CheckInit() const = 0;
   virtual std::string GetPara() = 0;
+  virtual void CheckDispatch() = 0;
   virtual void ClearQueue() = 0;
 };
 
@@ -93,6 +94,7 @@ public:
   void InitRepo(c10::DeviceIndex device_id) override;
   bool CheckInit() const override;
   std::string GetPara() override;
+  void CheckDispatch() override;
   void ClearQueue() override;
 
 private:
@@ -126,6 +128,11 @@ private:
   // case.
   std::mutex mu_enqueue;
   ReleaseQueue releaseQueue;
+  volatile unsigned int current_read_idx = 0;
+  std::chrono::time_point<std::chrono::steady_clock> startTime;
+  std::chrono::time_point<std::chrono::steady_clock> laststartTime;
+  std::chrono::time_point<std::chrono::steady_clock> lasterrorTime;
+  std::chrono::time_point<std::chrono::steady_clock> noneTime;
 };
 
 using ACL_EXEC_FUNC     = std::function<int(void*)>;

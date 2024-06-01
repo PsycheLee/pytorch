@@ -316,6 +316,8 @@ bool Repository::ReadQueue()
     }
 
     __sync_synchronize();
+    current_read_idx = read_idx.idx;
+    startTime = std::chrono::steady_clock::now();
 #ifndef BUILD_LIBTORCH
     at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(2, datas, read_idx.idx);
     auto ret = manager().Call(datas, read_idx.idx);
@@ -323,6 +325,7 @@ bool Repository::ReadQueue()
 #else
     auto ret = manager().Call(datas, read_idx.idx);
 #endif
+    startTime = noneTime;
     if (ret != 0) {
         repo_error = get_func_error_msg(manager().getCurrentParams(datas, read_idx.idx));
         ASCEND_LOGE("---Thread---%llu: device = %d, write_idx = %u, read_idx = %u, status = %d, ret = %d",
@@ -607,6 +610,34 @@ std::string Repository::GetPara()
     std::string repo_para = get_func_error_msg(manager().getCurrentParams(datas, read_idx.idx));
     __sync_synchronize();
     return repo_para;
+}
+
+void Repository::CheckDispatch()
+{
+    if (startTime == noneTime) {
+        laststartTime = noneTime;
+        if (lasterrorTime != noneTime) {
+            ASCEND_LOGE("dispatch success.");
+            lasterrorTime = noneTime;
+        }
+    } else {
+        if (startTime == laststartTime) {
+            if (startTime != lasterrorTime) {
+                auto currentTime = std::chrono::steady_clock::now();
+                auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(currentTime - startTime);
+                if (timeElapsed >= std::chrono::microseconds(1000)) {
+                    ASCEND_LOGE("dispatch %u timeout.", current_read_idx);
+                    lasterrorTime = startTime;
+                }
+            }
+        } else {
+            laststartTime = startTime;
+            if (lasterrorTime != noneTime) {
+                ASCEND_LOGE("dispatch success.");
+                lasterrorTime = noneTime;
+            }
+        }
+    }
 }
 
 static constexpr size_t kReleaseQueueCapacity = 8192;
