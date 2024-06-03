@@ -72,6 +72,7 @@ test/jit/test_unsupported_ops.py
 test/jit/test_upgraders.py
 test/jit/test_warn.py
 test/jit/test_with.py
+test/onnx/autograd_helper.py
 test/onnx/test_autograd_funs.py
 test/onnx/test_custom_ops.py
 test/onnx/test_export_modes.py
