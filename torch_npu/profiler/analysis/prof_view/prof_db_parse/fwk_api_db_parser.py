@@ -8,6 +8,11 @@ from ..base_parser import BaseParser
 from ...prof_parse.fwk_file_parser import FwkFileParser
 
 
+class OpType(Enum):
+    TORCH = 0
+    MARK_TX = 1
+
+
 class FwkApiTableRow(Enum):
     START_NS = 0
     END_NS = 1
@@ -123,6 +128,28 @@ class FwkApiDbParser(BaseParser):
                                    None if not torch_op_api[TorchOpDataOri.INPUT_DIMS.value] else Str2IdManager().get_id_from_str(torch_op_api[TorchOpDataOri.INPUT_DIMS.value]),
                                    None if not torch_op_api[TorchOpDataOri.INPUT_SHAPES.value] else Str2IdManager().get_id_from_str(torch_op_api[TorchOpDataOri.INPUT_SHAPES.value]),
                                    None if not torch_op_api[TorchOpDataOri.CALL_STACK.value] else CallChainIdManager().get_callchain_id_from_callstack(torch_op_api[TorchOpDataOri.CALL_STACK.value])])
+        mstx_mark_apis = fwk_api_data.get("mstx_op", [])
+        if not mstx_mark_apis:
+            return
+        self.get_mstx_mark_op_connection_ids_with_cann_api(task_queues, mstx_mark_apis)
+        for mstx_mark_api in mstx_mark_apis:
+            self._fwk_apis.append([mstx_mark_api[TorchOpDataOri.START_NS.value], mstx_mark_api[TorchOpDataOri.END_NS.value], mstx_mark_api[TorchOpDataOri.GLOBAL_TID.value],
+                                   None if not mstx_mark_api[TorchOpDataOri.CONNECTION_ID.value] else ConnectionIdManager().get_id_from_connection_ids(mstx_mark_api[TorchOpDataOri.CONNECTION_ID.value]),
+                                   Str2IdManager().get_id_from_str(mstx_mark_api[TorchOpDataOri.NAME.value]),
+                                   None, mstx_mark_api[TorchOpDataOri.FWD_THREAD_ID.value], None, None, None])
+
+    def get_mstx_mark_op_connection_ids_with_cann_api(self, task_queues: list, mstx_mark_apis: list):
+        if DbManager.judge_table_exist(self._cur, DbConstant.MSTX_EVENTS):
+            print_warn_msg("MSTX_EVENTS db is not exist.")
+            return
+        sql = "select startNs, endNs, globalTid, connectionId from {} order by startNs".format(DbConstant.MSTX_EVENTS)
+        cann_tx_apis = DbManager.fetch_all_data(self._cur, sql)
+        if not cann_tx_apis:
+            raise RuntimeWarning("Failed to get msprof_tx apis")
+        mstx_mark_apis.sort(key=lambda x: x[TorchOpDataOri.START_NS.value])
+        mstx_op_len = len(mstx_mark_apis)
+        if task_queues:
+            self.get_torch_op_connection_ids_with_task_queue(task_queues, mstx_mark_apis, mstx_op_len, cann_tx_apis, OpType.MARK_TX)
 
     def get_torch_op_connection_ids_with_cann_api(self, task_queues: list, torch_op_apis: list):
         sql = "select id from {} where value = 'launch'".format(DbConstant.TABLE_STRING_IDS)
@@ -143,7 +170,7 @@ class FwkApiDbParser(BaseParser):
         else:
             self.get_torch_op_connection_ids_without_task_queue(torch_op_apis, torch_op_len, node_lauch_apis)
 
-    def get_torch_op_connection_ids_with_task_queue(self, task_queues: list, torch_op_apis: list, torch_op_len: int, node_lauch_apis: list):
+    def get_torch_op_connection_ids_with_task_queue(self, task_queues: list, torch_op_apis: list, torch_op_len: int, node_lauch_apis: list, op_type: int = OpType.TORCH):
         mid_queue_idx = len(task_queues) // 2
         enqueue_list = task_queues[:mid_queue_idx]
         dequeue_list = task_queues[mid_queue_idx:]
@@ -156,6 +183,11 @@ class FwkApiDbParser(BaseParser):
                     node_launch_api[CannNodeLaunchApiOri.END_NS.value] < dequeue_list[idx][TaskQueueDataOri.END_NS.value]:
                     last_dequeue_index = idx
                     enqeue = enqueue_list[idx]
+                    if op_type == OpType.MARK_TX:
+                        last_torch_op_index = \
+                        self.get_torch_op_connection_ids_with_enqueue(torch_op_apis, torch_op_len, enqeue, last_torch_op_index,
+                                                                      node_launch_api[CannNodeLaunchApiOri.CORRELATION_ID.value])
+                        continue
                     last_torch_op_index = self.get_torch_op_connection_ids_with_enqueue(torch_op_apis,
                                                                                         torch_op_len,
                                                                                         enqeue,
@@ -173,6 +205,17 @@ class FwkApiDbParser(BaseParser):
                 last_torch_op_index = idx
             elif last_op_api:
                 torch_op_apis[last_torch_op_index][TorchOpDataOri.CONNECTION_ID.value].append(connection_id)
+                break
+        return last_torch_op_index
+
+    def get_mark_tx_connection_ids_with_enqueue(self, torch_op_apis: list, torch_op_len: int, enqeue: list, last_torch_op_index: int, connection_id: int) -> int:
+        last_op_api = None
+        for idx in range(last_torch_op_index, torch_op_len):
+            if enqeue[TaskQueueDataOri.START_NS.value] > torch_op_apis[idx][TorchOpDataOri.END_NS.value]:
+                continue
+            if enqeue[TaskQueueDataOri.START_NS.value] > torch_op_apis[idx][TorchOpDataOri.START_NS.value] and enqeue[TaskQueueDataOri.END_NS.value] < torch_op_apis[idx][TorchOpDataOri.END_NS.value]:
+                last_torch_op_index = idx
+                torch_op_apis[idx][TorchOpDataOri.CONNECTION_ID.value].append(connection_id)
                 break
         return last_torch_op_index
 
