@@ -41,6 +41,7 @@ public:
     static std::string GetPerfDumpPath();
     static uint32_t GetP2PBufferSize();
     static uint32_t GetBindCpuConf();
+    static bool CheckForceUncached();
 
 private:
     static int GetBoolTypeOption(const char* env_str, int defaultVal = 0);

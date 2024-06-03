@@ -258,5 +258,18 @@ uint32_t OptionsManager::GetBindCpuConf()
     return bind_cpu_conf;
 }
 
+bool OptionsManager::CheckForceUncached()
+{
+    const static bool force_uncached = []() -> bool {
+        bool force_uncached = OptionsManager::GetBoolTypeOption("PYTORCH_NO_NPU_MEMORY_CACHING");
+        return force_uncached;
+    }();
+    if (force_uncached) {
+        TORCH_NPU_WARN_ONCE(
+            "PYTORCH_NO_NPU_MEMORY_CACHING is enabled, and the `expandable_segments` is changed to false by default.");
+    }
+    return force_uncached;
+}
+
 } // namespace option
 } // namespace c10_npu

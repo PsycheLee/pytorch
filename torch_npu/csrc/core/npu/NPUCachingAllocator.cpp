@@ -2155,16 +2155,6 @@ class DeviceCachingAllocator {
 
 };
 
-bool force_uncached_allocator()
-{
-    static bool force_uncached = getenv("PYTORCH_NO_NPU_MEMORY_CACHING") != nullptr;
-    if (force_uncached) {
-        TORCH_NPU_WARN_ONCE(
-            "PYTORCH_NO_NPU_MEMORY_CACHING is enabled, and the `expandable_segments` is changed to false by default.");
-    }
-    return force_uncached;
-}
-
 static void uncached_delete(void* ptr)
 {
     c10_npu::npuSynchronizeDevice(true);
@@ -2424,7 +2414,7 @@ class NpuCachingAllocator : public NPUAllocator {
       void* devPtr = nullptr;
       void (*deleteFunc)(void*) = &local_raw_delete;
 
-      if (force_uncached_allocator()) {
+      if (c10_npu::option::OptionsManager::CheckForceUncached()) {
           deleteFunc = &uncached_delete;
           size_t alloc_size = size + 32;
           NPU_CHECK_ERROR(
@@ -2440,7 +2430,7 @@ class NpuCachingAllocator : public NPUAllocator {
 
   c10::DeleterFnPtr raw_deleter() const override
   {
-      if (force_uncached_allocator()) {
+      if (c10_npu::option::OptionsManager::CheckForceUncached()) {
           return &uncached_delete;
       } else {
           return &local_raw_delete;
