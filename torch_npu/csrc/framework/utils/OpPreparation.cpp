@@ -415,7 +415,8 @@ namespace at_npu
             }
 
             // 待修改，当前先用同一个workspace
-            workspace_size = 2059404776;
+            char* env_val = std::getenv("PTA_WORKSPACE_SIZE");
+            workspace_size = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 2147483647;
             auto ret = c10_npu::acl::AclrtMallocAlign32(
                 &workspace_addr, workspace_size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST);
         }
