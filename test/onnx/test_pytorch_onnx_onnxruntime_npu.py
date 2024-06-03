@@ -16,8 +16,6 @@ from pytorch_test_common import (
 )
 from test_pytorch_onnx_onnxruntime import (
     _parameterized_class_attrs_and_values,
-    MAX_ONNX_OPSET_VERSION,
-    MIN_ONNX_OPSET_VERSION,
 )
 from torch.npu.amp import autocast
 from torch.testing._internal import common_utils
@@ -27,7 +25,7 @@ import torch_npu.testing
 
 @parameterized.parameterized_class(
     **_parameterized_class_attrs_and_values(
-        MIN_ONNX_OPSET_VERSION, MAX_ONNX_OPSET_VERSION
+        onnx_test_common.MIN_ONNX_OPSET_VERSION, onnx_test_common.MAX_ONNX_OPSET_VERSION
     ),
     class_name_func=onnx_test_common.parameterize_class_name,
 )
