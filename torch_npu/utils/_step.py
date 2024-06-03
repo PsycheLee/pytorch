@@ -6,7 +6,7 @@ import torch
 from torch.nn import Module
 
 import torch_npu
-from torch_npu.utils.error_code import ErrCode, pta_error
+from torch_npu.utils.error_code import _ErrCode, _pta_error
 
 
 original_call = Module.__call__
@@ -52,7 +52,7 @@ def _get_perf_dump_path():
     if perf_dump_path and _validate_path(perf_dump_path):
         return perf_dump_path
     else:
-        raise RuntimeError("PERF_DUMP_PATH is empty or invalid." + pta_error(ErrCode.VALUE))
+        raise RuntimeError("PERF_DUMP_PATH is empty or invalid." + _pta_error(_ErrCode.VALUE))
     
 
 def _setup_logger(name, path):

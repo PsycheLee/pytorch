@@ -4,7 +4,7 @@ from torch.nn.functional import layer_norm as origin_layernorm
 from torch.nn.functional import embedding as origin_embedding
 
 import torch_npu
-from torch_npu.utils.error_code import ErrCode, pta_error
+from torch_npu.utils.error_code import _ErrCode, _pta_error
 from .silent_fault_data import SilentFaultData
 
 __all__ = []
@@ -35,7 +35,7 @@ class _SilentFaultDetector:
 
     def set_asd_loss_scale(self, loss_scale=1.0):
         if loss_scale == 0:
-            raise ValueError("loss scale cannot be 0." + pta_error(ErrCode.VALUE))
+            raise ValueError("loss scale cannot be 0." + _pta_error(_ErrCode.VALUE))
         self.set_loss_scale_flag = True
         self.loss_scale = loss_scale
 
@@ -96,7 +96,7 @@ def _patch_embedding(input_embedding, weight, *args, **kwargs):
 def _asd_patch():
     env_value = os.getenv("NPU_ASD_ENABLE", "0")
     if env_value not in ["0", "1"]:
-        raise ValueError("NPU_ASD_ENABLE should be 0 or 1!" + pta_error(ErrCode.VALUE))
+        raise ValueError("NPU_ASD_ENABLE should be 0 or 1!" + _pta_error(_ErrCode.VALUE))
 
     if int(env_value):
         torch.nn.functional.layer_norm = _patch_layernorm

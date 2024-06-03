@@ -2,7 +2,7 @@ from collections import defaultdict
 
 import torch
 from torch_npu.utils import npu_combine_tensors
-from torch_npu.utils.error_code import ErrCode, pta_error
+from torch_npu.utils.error_code import _ErrCode, _pta_error
 from .npu_fused_optim_base import NpuFusedOptimizerBase
 
 __all__ = ["NpuFusedRMSpropTF"]
@@ -32,15 +32,15 @@ class NpuFusedRMSpropTF(NpuFusedOptimizerBase):
     def __init__(self, params, lr=1e-2, alpha=0.9, eps=1e-10, weight_decay=0, momentum=0., centered=False,
                  decoupled_decay=False, lr_in_momentum=True):
         if lr < 0.0:
-            raise ValueError("Invalid learning rate: {}".format(lr) + pta_error(ErrCode.VALUE))
+            raise ValueError("Invalid learning rate: {}".format(lr) + _pta_error(_ErrCode.VALUE))
         if eps < 0.0:
-            raise ValueError("Invalid epsilon value: {}".format(eps) + pta_error(ErrCode.VALUE))
+            raise ValueError("Invalid epsilon value: {}".format(eps) + _pta_error(_ErrCode.VALUE))
         if momentum < 0.0:
-            raise ValueError("Invalid momentum value: {}".format(momentum) + pta_error(ErrCode.VALUE))
+            raise ValueError("Invalid momentum value: {}".format(momentum) + _pta_error(_ErrCode.VALUE))
         if weight_decay < 0.0:
-            raise ValueError("Invalid weight_decay value: {}".format(weight_decay) + pta_error(ErrCode.VALUE))
+            raise ValueError("Invalid weight_decay value: {}".format(weight_decay) + _pta_error(_ErrCode.VALUE))
         if alpha < 0.0:
-            raise ValueError("Invalid alpha value: {}".format(alpha) + pta_error(ErrCode.VALUE))
+            raise ValueError("Invalid alpha value: {}".format(alpha) + _pta_error(_ErrCode.VALUE))
 
         defaults = dict(lr=lr, momentum=momentum, alpha=alpha, eps=eps, centered=centered, weight_decay=weight_decay,
                         decoupled_decay=decoupled_decay, lr_in_momentum=lr_in_momentum)
@@ -96,7 +96,7 @@ class NpuFusedRMSpropTF(NpuFusedOptimizerBase):
                 grad = p.grad
                 if grad.is_sparse:
                     raise RuntimeError('NpuFusedRMSpropTF does not support sparse gradients.' +
-                                       pta_error(ErrCode.NOT_SUPPORT))
+                                       _pta_error(_ErrCode.NOT_SUPPORT))
 
                 self._init_param_state(p, momentum, centered)
                 state = self.state[p]
@@ -146,7 +146,7 @@ class NpuFusedRMSpropTF(NpuFusedOptimizerBase):
             grad = p.grad
             if grad.is_sparse:
                 raise RuntimeError('NpuFusedRMSpropTF does not support sparse gradients' +
-                                   pta_error(ErrCode.NOT_SUPPORT))
+                                   _pta_error(_ErrCode.NOT_SUPPORT))
 
             state_p = self.state[p]
             state_p['step'] += 1

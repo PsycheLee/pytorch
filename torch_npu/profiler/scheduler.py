@@ -1,6 +1,6 @@
 from enum import Enum
 
-from torch_npu.utils.error_code import ErrCode, prof_error
+from torch_npu.utils.error_code import _ErrCode, prof_error
 from .analysis.prof_common_func.constant import print_warn_msg
 
 __all__ = []
@@ -31,7 +31,7 @@ class Schedule:
 
     def __call__(self, step: int) -> ProfilerAction:
         if step < 0:
-            raise ValueError("Invalid parameter step, which must be not less than 0." + prof_error(ErrCode.VALUE))
+            raise ValueError("Invalid parameter step, which must be not less than 0." + prof_error(_ErrCode.VALUE))
         if step < self.skip_first:
             return ProfilerAction.NONE
         else:

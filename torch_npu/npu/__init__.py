@@ -116,7 +116,7 @@ from torch.storage import _LegacyStorage, _warn_typed_storage_removal
 from torch._utils import classproperty
 
 import torch_npu
-from torch_npu.utils.error_code import ErrCode, pta_error, prof_error
+from torch_npu.utils.error_code import _ErrCode, _pta_error, prof_error
 from .utils import (synchronize, device_count, can_device_access_peer, set_device, current_device, get_device_name,
                     get_device_properties, get_device_capability, _get_device_index,
                     device, device_of, stream, set_stream, current_stream, default_stream, set_sync_debug_mode,
@@ -131,7 +131,7 @@ from .deterministic import enable_deterministic_with_backward, disable_determini
 
 # init profiler
 if not torch_npu._C._profiler_init():
-    raise RuntimeError("proflier initialization failed" + prof_error(ErrCode.UNAVAIL))
+    raise RuntimeError("proflier initialization failed" + prof_error(_ErrCode.UNAVAIL))
 
 config = npu_config._npuConfig()
 
@@ -190,7 +190,7 @@ def _lazy_init():
             except Exception as e:
                 msg = (f"NPU call failed lazily at initialization with error: {str(e)}\n\n"
                        f"NPU call was originally invoked at:\n\n{orig_traceback}")
-                raise DeferredNpuCallError(msg + pta_error(ErrCode.INTERNAL)) from e
+                raise DeferredNpuCallError(msg + _pta_error(_ErrCode.INTERNAL)) from e
 
     global _initialized, _original_pid, _queued_calls
     if _initialized or hasattr(_tls, 'is_initializing'):
@@ -328,15 +328,15 @@ class _NPULegacyStorage(_LegacyStorage):
     @classmethod
     def from_buffer(cls, *args, **kwargs):
         _warn_typed_storage_removal()
-        raise RuntimeError('from_buffer: Not available for NPU storage' + pta_error(ErrCode.UNAVAIL))
+        raise RuntimeError('from_buffer: Not available for NPU storage' + _pta_error(_ErrCode.UNAVAIL))
 
     @classmethod
     def _new_with_weak_ptr(cls, *args, **kwargs):
-        raise RuntimeError('_new_with_weak_ptr: Not available for NPU storage' + pta_error(ErrCode.UNAVAIL))
+        raise RuntimeError('_new_with_weak_ptr: Not available for NPU storage' + _pta_error(_ErrCode.UNAVAIL))
 
     @classmethod
     def _new_shared_filename(cls, manager, obj, size, *, device=None, dtype=None):
-        raise RuntimeError('_new_shared_filename: Not available for NPU storage' + pta_error(ErrCode.UNAVAIL))
+        raise RuntimeError('_new_shared_filename: Not available for NPU storage' + _pta_error(_ErrCode.UNAVAIL))
 
 
 class ByteStorage(_NPULegacyStorage):

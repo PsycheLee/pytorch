@@ -1,5 +1,5 @@
 import torch_npu
-from torch_npu.utils.error_code import ErrCode, dist_error
+from torch_npu.utils.error_code import _ErrCode, dist_error
 
 __all__ = [
     "batch_isend_irecv", "gather", "gather_object", "is_hccl_available", "_verify_params_across_processes"
@@ -19,7 +19,7 @@ def is_available():
 
 
 if is_available() and not torch_npu._C._c10d_npu_init():
-    raise RuntimeError("Failed to initialize torch_npu.distributed" + dist_error(ErrCode.INTERNAL))
+    raise RuntimeError("Failed to initialize torch_npu.distributed" + dist_error(_ErrCode.INTERNAL))
 
 
 from torch_npu._C._distributed_c10d import (

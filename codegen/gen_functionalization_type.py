@@ -173,7 +173,7 @@ def emit_inplace_functionalization_body(
             // case 1: trying to mutate a non functional tensor with a functional tensor is an error
             TORCH_INTERNAL_ASSERT(false,
             "mutating a non-functional tensor with a functional tensor is not allowed.",
-            " Please ensure that all of your inputs are wrapped inside of a functionalize() call.", PTA_ERROR(ErrCode::PARAM));
+            " Please ensure that all of your inputs are wrapped inside of a functionalize() call.", PTA_ERROR(_ErrCode::PARAM));
         }} else {{
             // case 2: arguments are not functional tensors, so we no-op and redispatch.
             at::AutoDispatchSkipFunctionalize guard;

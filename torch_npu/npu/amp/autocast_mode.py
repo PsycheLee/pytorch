@@ -11,7 +11,10 @@ except ModuleNotFoundError:
 
 import torch
 import torch_npu
-from torch_npu.utils.error_code import ErrCode, pta_error
+from torch_npu.utils.error_code import _ErrCode, _pta_error
+
+
+__all__ = ["autocast", "custom_fwd", "custom_bwd"]
 
 
 class autocast(torch.amp.autocast_mode.autocast):
@@ -95,7 +98,7 @@ def custom_fwd(fwd=None, **kwargs):
             cast_inputs = None
         else:
             if len(kwargs) != 1:
-                raise ValueError("More than one keyword argument." + pta_error(ErrCode.PARAM))
+                raise ValueError("More than one keyword argument." + _pta_error(_ErrCode.PARAM))
             cast_inputs = kwargs.get("cast_inputs", None)
         return functools.partial(custom_fwd, cast_inputs=cast_inputs)
 
@@ -103,7 +106,7 @@ def custom_fwd(fwd=None, **kwargs):
         cast_inputs = None
     else:
         if len(kwargs) != 1:
-            raise ValueError("More than one keyword argument." + pta_error(ErrCode.PARAM))
+            raise ValueError("More than one keyword argument." + _pta_error(_ErrCode.PARAM))
         cast_inputs = kwargs.get("cast_inputs", None)
 
     @functools.wraps(fwd)

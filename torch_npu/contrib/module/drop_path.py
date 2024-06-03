@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 import torch_npu
-from torch_npu.utils.error_code import ErrCode, ops_error
+from torch_npu.utils.error_code import _ErrCode, ops_error
 
 __all__ = ['NpuDropPath']
 
@@ -66,7 +66,7 @@ class NpuDropPath(nn.Module):
             device = x.device
             ndim = x.ndim
         else:
-            raise RuntimeError("input type error!" + ops_error(ErrCode.TYPE))
+            raise RuntimeError("input type error!" + ops_error(_ErrCode.TYPE))
 
         key = (shape, device, dtype, ndim)
         if key not in NpuDropPath.task_dict:

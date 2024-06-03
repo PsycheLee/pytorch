@@ -4,7 +4,7 @@ import re
 import time
 from enum import Enum
 
-__all__ = ['ErrCode', 'pta_error', 'ops_error', 'dist_error', 'graph_error', 'prof_error']
+__all__ = ['ops_error', 'dist_error', 'graph_error', 'prof_error']
 
 
 class _SubModuleID(Enum):
@@ -16,7 +16,7 @@ class _SubModuleID(Enum):
     UNKNOWN = 99
 
 
-class ErrCode(Enum):
+class _ErrCode(Enum):
     SUCCESS = (0, "success")
     PARAM = (1, "invalid parameter")
     TYPE = (2, "invalid type")
@@ -72,23 +72,23 @@ def _format_error_msg(submodule, error_code):
             error_code_msg=error_code.msg)
 
 
-def pta_error(error: ErrCode) -> str:
+def _pta_error(error: _ErrCode) -> str:
     return _format_error_msg(_SubModuleID.PTA, error)
 
 
-def ops_error(error: ErrCode) -> str:
+def ops_error(error: _ErrCode) -> str:
     return _format_error_msg(_SubModuleID.OPS, error)
 
 
-def dist_error(error: ErrCode) -> str:
+def dist_error(error: _ErrCode) -> str:
     return _format_error_msg(_SubModuleID.DIST, error)
 
 
-def graph_error(error: ErrCode) -> str:
+def graph_error(error: _ErrCode) -> str:
     return _format_error_msg(_SubModuleID.GRAPH, error)
 
 
-def prof_error(error: ErrCode) -> str:
+def prof_error(error: _ErrCode) -> str:
     return _format_error_msg(_SubModuleID.PROF, error)
 
 
@@ -113,7 +113,7 @@ class _NPUExceptionHandler(object):
     def handle_exception(self):
         # exception raised by other component, such as original PyTorch, third-party library, or application code.
         if self.exception and not self._is_npu_exception():
-            print(_format_error_msg(_SubModuleID.UNKNOWN, ErrCode.EXCEPT).lstrip())
+            print(_format_error_msg(_SubModuleID.UNKNOWN, _ErrCode.EXCEPT).lstrip())
 
 
 _except_handler = _NPUExceptionHandler()

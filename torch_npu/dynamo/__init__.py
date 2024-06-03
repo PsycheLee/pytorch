@@ -8,7 +8,7 @@ from torch._dynamo import register_backend as _register_backend
 from torch._dynamo.backends.registry import _BACKENDS
 from torch.library import Library, impl
 
-from torch_npu.utils.error_code import ErrCode, pta_error
+from torch_npu.utils.error_code import _ErrCode, _pta_error
 
 _global_npu_backend = None
 __all__ = []
@@ -20,7 +20,7 @@ class _TorchairImportError(Exception):
         self.err_info = (
             "\nAn error occured when import `torchair` and the above is the specific error message. \n"
             "This error message was generated when import torchair, but throwed asynchronously here. \n"
-            "Please check the error message above. \n") + pta_error(ErrCode.INTERNAL)
+            "Please check the error message above. \n") + _pta_error(_ErrCode.INTERNAL)
 
     def __str__(self):
         return self.err_info
@@ -48,7 +48,7 @@ def _get_global_npu_backend():
         return _global_npu_backend
     if 'torchair' not in sys.modules:
         raise AssertionError("Could not find module torchair. "
-                             "Please check if torchair is removed from sys.modules." + pta_error(ErrCode.NOT_FOUND))
+                             "Please check if torchair is removed from sys.modules." + _pta_error(_ErrCode.NOT_FOUND))
     import torchair
     _global_npu_backend = torchair.get_npu_backend()
     return _global_npu_backend
@@ -69,7 +69,7 @@ class _LazyTorchair:
 
         if name not in self._allowed_list:
             raise AttributeError(f"Try to get torchair's attr `{name}` before torchair is initialized."
-                                    + self._pta_error_code())
+                                    + self.__pta_error_code())
 
         try:
             from . import torchair
@@ -83,8 +83,8 @@ class _LazyTorchair:
         self._torchair = torchair
         return getattr(torchair, name)
 
-    def _pta_error_code(self):
-        # Use static error code here because pta_error will lazy init the torch_npu's submodule,
+    def __pta_error_code(self):
+        # Use static error code here because _pta_error will lazy init the torch_npu's submodule,
         # which will cause error in `for loop` of sys.modules, code like:
         # - for m in sys.modules.values():
         # -     getattr(m, name, None)

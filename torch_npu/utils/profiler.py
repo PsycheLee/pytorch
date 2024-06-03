@@ -5,7 +5,7 @@ from typing import Optional
 
 import torch
 import torch_npu
-from torch_npu.utils.error_code import ErrCode, prof_error
+from torch_npu.utils.error_code import _ErrCode, prof_error
 from torch_npu.profiler import _ExperimentalConfig
 
 
@@ -65,12 +65,12 @@ class Profile(object):
             if self.profile_type == "TORCH":
                 if not set(kwargs.keys()).issubset(torch_args_set):
                     raise ValueError("Args '%s' invaild, expect args '%s' ." % (kwargs.keys(), torch_args_set) +
-                                     prof_error(ErrCode.VALUE))
+                                     prof_error(_ErrCode.VALUE))
                 self.prof = torch.autograd.profiler.profile(use_npu=self.use_npu, **kwargs)
             elif self.profile_type == "ASCEND_PROFILER":
                 if not set(kwargs.keys()).issubset(ascend_profiler_args_set):
                     raise ValueError("Args '%s' invaild, expect args '%s' ." % (kwargs.keys(), ascend_profiler_args_set) +
-                                     prof_error(ErrCode.VALUE))
+                                     prof_error(_ErrCode.VALUE))
                 self.prof = torch_npu.profiler.profile(
                     on_trace_ready=torch_npu.profiler.tensorboard_trace_handler(self.save_path), 
                     experimental_config=self.experimental_config, 
@@ -81,7 +81,7 @@ class Profile(object):
             try:
                 os.makedirs(self.save_path, exist_ok=True)
             except Exception as e:
-                raise ValueError("the path of '%s' is invaild." % (self.save_path) + prof_error(ErrCode.VALUE)) from e
+                raise ValueError("the path of '%s' is invaild." % (self.save_path) + prof_error(_ErrCode.VALUE)) from e
 
     def __del__(self):
         if self.count != 0:
@@ -89,7 +89,7 @@ class Profile(object):
 
     def start(self):
         if self.count != 0:
-            raise RuntimeError("start interface can only be called once" + prof_error(ErrCode.INTERNAL))
+            raise RuntimeError("start interface can only be called once" + prof_error(_ErrCode.INTERNAL))
         self.count = self.count + 1
 
         if self.enable:
@@ -99,7 +99,7 @@ class Profile(object):
 
     def end(self):
         if self.count == 0:
-            raise RuntimeError("start interface must be called after end" + prof_error(ErrCode.INTERNAL))
+            raise RuntimeError("start interface must be called after end" + prof_error(_ErrCode.INTERNAL))
         self.count = 0
 
         if self.enable and self.step_count == self.start_step:
