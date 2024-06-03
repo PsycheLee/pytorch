@@ -1,7 +1,9 @@
 #include <mutex>
+#include <unistd.h>
 #include <unordered_map>
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
+#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
@@ -60,12 +62,46 @@ aclError GetDevice(int32_t *device)
     return err;
 }
 
+inline bool has_set_pthread_affinity()
+{
+    int core_nums = sysconf(_SC_NPROCESSORS_ONLN);
+    int count = 0;
+
+    cpu_set_t mask;
+    pthread_setaffinity_np(pthread_self(), sizeof(mask), &mask);
+    for (int i = 0; i < core_nums; i++) {
+        count += CPU_ISSET(i, &mask);
+    }
+
+    return count == core_nums;
+}
+
 aclError SetDevice(c10::DeviceIndex device)
 {
     TORCH_CHECK(device >= 0, "device id must be positive!", PTA_ERROR(ErrCode::VALUE));
 
     if (local_device == device) {
         return ACL_ERROR_NONE;
+    }
+
+    static const bool set_pthread_affinity = has_set_pthread_affinity();
+    if (!set_pthread_affinity) {
+        uint32_t bind_conf = c10_npu::option::OptionsManager::GetBindCpuConf();
+        // bind_conf=1, bind cores averagely based on device_id
+        if (bind_conf == 1) {
+            int core_nums = sysconf(_SC_NPROCESSORS_ONLN);
+            int device_nums = device_count_ensure_non_zero();
+            int block_size = (core_nums + device_nums - 1) / device_nums;
+            int start_core = device * block_size;
+            int end_core = std::min((device + 1) * block_size, core_nums);
+
+            cpu_set_t mask;
+            CPU_ZERO(&mask);
+            for (int i = start_core; i < end_core; i++) {
+                CPU_SET(i, &mask);
+            }
+            pthread_setaffinity_np(pthread_self(), sizeof(mask), &mask);
+        }
     }
 
     aclError err = aclrtSetDevice(device);
