@@ -5,6 +5,7 @@
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/CustomFunctions.h"
+#include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
@@ -398,7 +399,7 @@ namespace at_npu
         torch_npu::profiler::NPURecordFunction profiler_guard;
 #endif
         ASCEND_LOGD("Alloc workspace %zu bytes unsafely.", workspace_size);
-        c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
+        c10::Allocator *allocator = c10_npu::NPUWorkspaceAllocator::get();
         c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
             c10::StorageImpl::use_byte_size_t(), workspace_size,
             allocator->allocate(workspace_size), allocator, true);
