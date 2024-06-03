@@ -1222,7 +1222,7 @@ def _wrapper_npu_moe_gating_top_k_softmax(x, finished, k):
     return _NPUMoeGatingTopKSoftmaxOP.apply(x, finished, k)
 
 
-def add_onnx_ops():
+def _add_onnx_ops():
     torch_npu.npu_one_hot = _wrapper_npu_one_hot
     torch_npu.npu_slice = _wrapper_npu_slice
     torch_npu.npu_roi_align = _wrapper_npu_roi_align

@@ -272,7 +272,7 @@ class _NPUFusedAttentionLayernormQkvFwdOP(object):
                                 seq_len=seq_len, num_heads=num_heads, eps=eps)
 
 
-def add_ops_combined_for_onnx():
+def _add_ops_combined_for_onnx():
     torch_npu.npu_linear = _NPULinearOP.forward
     torch_npu.npu_transpose = _NPUTransposeOP.forward
     torch_npu.npu_broadcast = _NPUBroadcastOP.forward
