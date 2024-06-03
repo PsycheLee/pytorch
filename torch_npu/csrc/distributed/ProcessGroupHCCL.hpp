@@ -245,7 +245,8 @@ public:
 
         std::chrono::milliseconds opTimeout;
         // Schedule HCCL operations on high priority CUDA streams
-        bool is_high_priority_stream;
+        bool is_high_priority_stream = false;
+        int qos = 0;
 
         std::vector<uint64_t> global_ranks_in_group;
     };
