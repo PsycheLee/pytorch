@@ -40,4 +40,8 @@ __all__ = [
     "LinearA8W8Quant",
     "LinearWeightQuant",
     "QuantConv2d",
+    "FastBatchNorm1d",
+    "FastBatchNorm2d",
+    "FastBatchNorm3d",
+    "FastSyncBatchNorm",
 ]
