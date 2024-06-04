@@ -30,25 +30,17 @@ tempFilter = {
     "torch_npu.dynamo.torchair.save_graph",
     "torch_npu.dynamo.torchair.use_internal_format_weight",
     "torch_npu.npu.amp.autocast_mode.Any",
-    "torch_npu.npu.amp.autocast_mode.ErrCode",
-    "torch_npu.npu.amp.autocast_mode.pta_error",
     "torch_npu.npu.amp.grad_scaler.Cuda_GradScaler",
-    "torch_npu.npu.amp.grad_scaler.ErrCode",
     "torch_npu.npu.amp.grad_scaler.List",
     "torch_npu.npu.amp.grad_scaler.OptState",
     "torch_npu.npu.amp.grad_scaler.amp_definitely_not_available",
     "torch_npu.npu.amp.grad_scaler.defaultdict",
-    "torch_npu.npu.amp.grad_scaler.pta_error",
     "torch_npu.npu.deterministic.Function",
     "torch_npu.npu.deterministic.Tensor",
     "torch_npu.npu.deterministic.forbid_in_graph",
-    "torch_npu.onnx.wrapper_onnx_ops.ErrCode",
     "torch_npu.onnx.wrapper_onnx_ops.List",
     "torch_npu.onnx.wrapper_onnx_ops.Optional",
     "torch_npu.onnx.wrapper_onnx_ops.Tensor",
-    "torch_npu.onnx.wrapper_onnx_ops.pta_error",
-    "torch_npu.onnx.wrapper_ops_combined.ErrCode",
-    "torch_npu.onnx.wrapper_ops_combined.pta_error",
     "torch_npu.profiler.analysis.prof_view.prof_db_parse.fwk_api_db_parser.PythonTraceApiDataOri",
     "torch_npu.profiler.analysis.prof_view.prof_db_parse.fwk_api_db_parser.TaskQueueDataOri",
     "torch_npu.profiler.analysis.prof_view.prof_db_parse.fwk_api_db_parser.TorchOpDataOri",
@@ -78,7 +70,6 @@ tempFilter = {
     "torch_npu.npu_stride_copy",
     "torch_npu.npu_swiglu",
     "torch_npu.one_",
-    "torch_npu.pta_error"
 }
 
 NOT_IMPORTED_WHEN_TEST_WRITTEN = {
@@ -361,8 +352,8 @@ class TestPublicBindings(TestCase):
                 if is_public != looks_public:
                     if modname in NOT_IMPORTED_WHEN_TEST_WRITTEN:
                         return
-                    if f"{modname}.{elem}" in tempFilter:
-                        return
+                    # if f"{modname}.{elem}" in tempFilter:
+                    #     return
                     if modname in allow_dict and elem in allow_dict[modname]:
                         return
 

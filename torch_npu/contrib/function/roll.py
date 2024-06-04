@@ -1,6 +1,6 @@
 import torch
 import torch_npu
-from torch_npu.utils.error_code import ErrCode, ops_error
+from torch_npu.utils.error_code import _ErrCode, ops_error
 
 
 __all__ = ["roll"]
@@ -61,11 +61,11 @@ class _NpuRollWithIndexSelect():
 
     def __call__(self, x, shifts, dims):
         if x.dim() != 4:
-            raise ValueError("Expected x.dim() == 4" + ops_error(ErrCode.VALUE))
+            raise ValueError("Expected x.dim() == 4" + ops_error(_ErrCode.VALUE))
         if len(shifts) != 2:
-            raise ValueError("Expected len(shifts) == 2" + ops_error(ErrCode.VALUE))
+            raise ValueError("Expected len(shifts) == 2" + ops_error(_ErrCode.VALUE))
         if len(dims) != 2:
-            raise ValueError("Expected len(dims) == 2" + ops_error(ErrCode.VALUE))
+            raise ValueError("Expected len(dims) == 2" + ops_error(_ErrCode.VALUE))
         N, H, W, C = x.shape
         key = (H, W, shifts, dims)
         if key not in self.index_dict:

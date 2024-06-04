@@ -25,7 +25,7 @@ from torch.nn.parallel.replicate import replicate
 import torch_npu
 from torch_npu.npu.amp.autocast_mode import autocast
 from torch_npu.utils.syncbatchnorm import SyncBatchNorm as sync_batch_norm
-from torch_npu.utils.error_code import ErrCode, pta_error
+from torch_npu.utils.error_code import _ErrCode, _pta_error
 
 origin_mpdl_iter_init = _MultiProcessingDataLoaderIter.__init__
 
@@ -57,7 +57,7 @@ def to(self, *args, **kwargs):
     if dtype is not None:
         if not (dtype.is_floating_point or dtype.is_complex):
             raise TypeError('nn.Module.to only accepts floating point or complex '
-                            'dtypes, but got desired dtype={}'.format(dtype) + pta_error(ErrCode.TYPE))
+                            'dtypes, but got desired dtype={}'.format(dtype) + _pta_error(_ErrCode.TYPE))
         if dtype.is_complex:
             warnings.warn(
                 "Complex modules are a new feature under active development whose design may change, "
@@ -191,7 +191,7 @@ def _lstm_forward(self, input1, hx=None):
 def _syncbn_forward(self, input1: torch.Tensor) -> torch.Tensor:
     # currently only NPU or GPU input is supported
     if (not input1.is_cuda) and (not input1.is_npu):
-        raise ValueError('SyncBatchNorm expected input tensor to be on NPU or GPU' + pta_error(ErrCode.VALUE))
+        raise ValueError('SyncBatchNorm expected input tensor to be on NPU or GPU' + _pta_error(_ErrCode.VALUE))
 
     self._check_input_dim(input1)
     self._check_non_zero_input_channels(input1)
@@ -206,7 +206,7 @@ def _syncbn_forward(self, input1: torch.Tensor) -> torch.Tensor:
 
     if self.training and self.track_running_stats:
         if self.num_batches_tracked is None:
-            raise ValueError("self.num_batches_tracked is None" + pta_error(ErrCode.VALUE))
+            raise ValueError("self.num_batches_tracked is None" + _pta_error(_ErrCode.VALUE))
         self.num_batches_tracked.add_(1)
         if self.momentum is None:  # use cumulative moving average
             exponential_average_factor = 1.0 / self.num_batches_tracked.item()
@@ -251,7 +251,7 @@ def _syncbn_forward(self, input1: torch.Tensor) -> torch.Tensor:
             bn_training, exponential_average_factor, self.eps)
     else:
         if not bn_training:
-            raise ValueError("not bn_training" + pta_error(ErrCode.VALUE))
+            raise ValueError("not bn_training" + _pta_error(_ErrCode.VALUE))
         return sync_batch_norm.apply(
             input1, self.weight, self.bias, running_mean, running_var,
             self.eps, exponential_average_factor, process_group, world_size)
@@ -367,19 +367,19 @@ def _parallel_apply(
     if len(modules) != len(inputs):
         raise AssertionError(
             f'The number of modules {len(modules)} is not equal to the number of inputs {len(inputs)}' +
-            pta_error(ErrCode.PARAM))
+            _pta_error(_ErrCode.PARAM))
     if kwargs_tup is not None:
         if len(modules) != len(kwargs_tup):
             raise AssertionError(
                 f'The number of modules {len(modules)} is not equal to the number of kwargs_tup {len(kwargs_tup)}' +
-                pta_error(ErrCode.PARAM))
+                _pta_error(_ErrCode.PARAM))
     else:
         kwargs_tup = (cast(Dict[str, Any], {}),) * len(modules)
     if devices is not None:
         if len(modules) != len(devices):
             raise AssertionError(
                 f'The number of modules {len(modules)} is not equal to the number of devices {len(devices)}' +
-                pta_error(ErrCode.PARAM))
+                _pta_error(_ErrCode.PARAM))
     else:
         devices = [None] * len(modules)
     devices = [_get_device_index(x, True) for x in devices]
@@ -461,13 +461,13 @@ def npu_data_parallel(
     device_type = _get_available_device_type()
 
     if device_type is None:
-        raise RuntimeError("device type could not be determined" + pta_error(ErrCode.PARAM))
+        raise RuntimeError("device type could not be determined" + _pta_error(_ErrCode.PARAM))
 
     if device_ids is None:
         device_ids = _get_all_device_indices()
 
     if device_ids is None:
-        raise RuntimeError("no available devices were found" + pta_error(ErrCode.PARAM))
+        raise RuntimeError("no available devices were found" + _pta_error(_ErrCode.PARAM))
 
     if output_device is None:
         output_device = device_ids[0]
@@ -480,7 +480,7 @@ def npu_data_parallel(
         if t.device != src_device_obj:
             raise RuntimeError("module must have its parameters and buffers "
                                "on device {} (device_ids[0]) but found one of "
-                               "them on device: {}".format(src_device_obj, t.device) + pta_error(ErrCode.VALUE))
+                               "them on device: {}".format(src_device_obj, t.device) + _pta_error(_ErrCode.VALUE))
 
     inputs, module_kwargs = scatter_kwargs(inputs, module_kwargs, device_ids, dim)
 
@@ -489,7 +489,7 @@ def npu_data_parallel(
         module_kwargs = ({},)
 
     if module_kwargs is None:
-        raise AssertionError(f'The module_kwargs is None' + pta_error(ErrCode.VALUE))
+        raise AssertionError(f'The module_kwargs is None' + _pta_error(_ErrCode.VALUE))
 
     if len(device_ids) == 1:
         return module(*inputs[0], **module_kwargs[0])

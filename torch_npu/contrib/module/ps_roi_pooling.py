@@ -1,7 +1,7 @@
 import torch
 from torch import nn
 import torch_npu
-from torch_npu.utils.error_code import ErrCode, ops_error
+from torch_npu.utils.error_code import _ErrCode, ops_error
 
 __all__ = ['PSROIPool']
 
@@ -27,7 +27,7 @@ class PSROIPool(nn.Module):
         super(PSROIPool, self).__init__()
 
         if not (pooled_height == pooled_width == group_size):
-            raise ValueError("only pooled_height == pooled_width == group_size supported." + ops_error(ErrCode.VALUE))
+            raise ValueError("only pooled_height == pooled_width == group_size supported." + ops_error(_ErrCode.VALUE))
 
         self.group_size = group_size
         self.spatial_scale = spatial_scale

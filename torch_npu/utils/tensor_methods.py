@@ -3,7 +3,7 @@ from functools import wraps
 import torch
 
 import torch_npu
-from torch_npu.utils.error_code import ErrCode, pta_error
+from torch_npu.utils.error_code import _ErrCode, _pta_error
 
 
 __all__ = ["npu_dtype_cast", "npu_confusion_transpose"]
@@ -14,7 +14,7 @@ def _wrap_tensor_error_func(func):
     def wrapper(*args, **kwargs):
         raise RuntimeError(f"torch.Tensor.{func.__name__} is deprecated and "
                            f"will be removed in future version. Use torch_npu.{func.__name__} instead." +
-                           pta_error(ErrCode.NOT_SUPPORT))
+                           _pta_error(_ErrCode.NOT_SUPPORT))
     return wrapper
 
 
