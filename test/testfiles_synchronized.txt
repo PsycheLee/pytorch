@@ -74,6 +74,7 @@ test/jit/test_upgraders.py
 test/jit/test_warn.py
 test/jit/test_with.py
 test/onnx/torch_export/test_torch_export_with_onnxruntime.py
+test/onnx/autograd_helper.py
 test/onnx/test_autograd_funs.py
 test/onnx/test_custom_ops.py
 test/onnx/test_export_modes.py
