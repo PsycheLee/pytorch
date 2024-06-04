@@ -3,10 +3,12 @@ import sys
 import types
 import atexit
 import traceback
+import ctypes
 
 from functools import wraps
 
 import torch
+from torch.distributed.fsdp import sharded_grad_scaler
 from torch.utils.checkpoint import DefaultDeviceType
 import torch_npu
 
@@ -39,14 +41,13 @@ from torch_npu.contrib.function import npu_functional
 from torch_npu.contrib.module import npu_modules
 from torch_npu.utils import _apply_module_patch, _add_tensor_methods, _add_collect_env_methods,\
     _add_storage_methods, _add_serialization_methods, apply_device_patch, add_dynamo_methods,\
-    _dynamo_register_interface_for_device, add_optim_method
+    _dynamo_register_interface_for_device, add_optim_method, add_perf_dump_patch
 import torch_npu.utils.custom_ops
 import torch_npu.distributed.rpc
 from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
 from torch_npu.utils import _cann_package_check, _add_intercept_methods
 from torch_npu.utils import _register_ops_under_dtensor_rules
 from torch_npu.utils.exposed_api import public_npu_functions
-from torch_npu.distributed.optim.zero_redundancy_optimizer import _get_optimizer_constructor
 from torch_npu.distributed.checkpoint.checkpoint import _apply_dcp_patch
 from torch_npu.npu._stream_check import apply_sanitizer_patch
 from torch_npu.utils.error_code import ErrCode, pta_error, _except_handler
@@ -122,8 +123,8 @@ def _apply_distributed_patches():
     _apply_patches([["distributed", torch_npu.distributed]])
 
 
-def _apply_zero_patch():
-    torch.distributed.optim.ZeroRedundancyOptimizer._get_optimizer_constructor = _get_optimizer_constructor
+def _apply_sharded_grad_scaler_patch():
+    torch.distributed.fsdp.sharded_grad_scaler.ShardedGradScaler = torch_npu.npu.amp.ShardedGradScaler
 
 
 def _apply_class_patches():
@@ -136,9 +137,18 @@ def _apply_class_patches():
     _add_collect_env_methods()
     add_dynamo_methods()
     add_optim_method()
-    _apply_zero_patch()
     _apply_dcp_patch()
+    _apply_sharded_grad_scaler_patch()
+    add_perf_dump_patch()
 
+
+def _try_preload_opapi():
+    try:
+        ctypes.CDLL("libopapi.so")
+    except OSError as exception:
+        exception.args = (exception.args[0] + ". Please check that the opp package is installed. "\
+                "Please run 'source set_env.sh' in the CANN installation path." + pta_error(ErrCode.NOT_FOUND),)
+        raise
 
 torch.utils.rename_privateuse1_backend("npu")
 # rename device name to 'npu' and register funcs
@@ -153,6 +163,7 @@ _apply_distributed_patches()
 _apply_class_patches()
 _asd_patch()
 _except_handler.patch_excepthook()
+_try_preload_opapi()
 # this must be placed at the end
 torch_npu._C._initExtension()
 
