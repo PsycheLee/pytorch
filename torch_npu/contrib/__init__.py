@@ -47,4 +47,8 @@ __all__ = [
     "LinearA8W8Quant",
     "FusedColorJitter",
     "LinearWeightQuant",
+    "FastBatchNorm1d",
+    "FastBatchNorm2d",
+    "FastBatchNorm3d",
+    "FastSyncBatchNorm"
 ]

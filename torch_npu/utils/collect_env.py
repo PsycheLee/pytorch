@@ -9,8 +9,11 @@ from torch.utils import collect_env as torch_collect_env
 from torch_npu.utils.path_manager import PathManager
 
 
+__all__ = []
+
+
 # System Environment Information
-SystemEnv = namedtuple('SystemEnv', [
+_SystemEnv = namedtuple('_SystemEnv', [
     'torch_version',
     'torch_npu_version',
     'is_debug_build',
@@ -31,7 +34,7 @@ SystemEnv = namedtuple('SystemEnv', [
 ])
 
 
-def get_cann_version():
+def _get_cann_version():
     ascend_home_path = os.environ.get("ASCEND_HOME_PATH", "")
     cann_version = "not known"
     PathManager.check_directory_path_readable(os.path.realpath(ascend_home_path))
@@ -48,7 +51,7 @@ def get_cann_version():
     return cann_version
 
 
-def get_torch_npu_version():
+def _get_torch_npu_version():
     try:
         import torch_npu
         TORCH_NPU_AVAILABLE = True
@@ -62,7 +65,7 @@ def get_torch_npu_version():
     return torch_npu_version_str
 
 
-def get_env_info():
+def _get_env_info():
     run_lambda = torch_collect_env.run
     pip_version, pip_list_output = torch_collect_env.get_pip_packages(run_lambda)
 
@@ -71,9 +74,9 @@ def get_env_info():
 
     sys_version = sys.version.replace("\n", " ")
 
-    return SystemEnv(
+    return _SystemEnv(
         torch_version=version_str,
-        torch_npu_version=get_torch_npu_version(),
+        torch_npu_version=_get_torch_npu_version(),
         is_debug_build=debug_mode_str,
         python_version='{} ({}-bit runtime)'.format(sys_version, sys.maxsize.bit_length() + 1),
         python_platform=torch_collect_env.get_python_platform(),
@@ -90,7 +93,7 @@ def get_env_info():
         if hasattr(torch_collect_env, "is_xnnpack_available") else "not known",
         cpu_info=torch_collect_env.get_cpu_info(run_lambda)
         if hasattr(torch_collect_env, "get_cpu_info") else "not known",
-        cann_version=get_cann_version(),
+        cann_version=_get_cann_version(),
     )
 
 
@@ -120,7 +123,7 @@ Versions of relevant libraries:
 """.strip()
 
 
-def pretty_str(envinfo):
+def _pretty_str(envinfo):
     def replace_nones(dct, replacement='Could not collect'):
         for key in dct.keys():
             if dct[key] is not None:
@@ -176,17 +179,17 @@ def pretty_str(envinfo):
     return env_info_fmt.format(**mutable_dict)
 
 
-def get_pretty_env_info():
-    return pretty_str(get_env_info())
+def _get_pretty_env_info():
+    return _pretty_str(_get_env_info())
 
 
 def _add_collect_env_methods():
-    torch.version.cann = get_cann_version()
+    torch.version.cann = _get_cann_version()
 
 
-def main():
+def _test():
     print("Collecting environment information...")
-    output = get_pretty_env_info()
+    output = _get_pretty_env_info()
     print(output)
 
     if hasattr(torch, 'utils') and hasattr(torch.utils, '_crash_handler'):
@@ -202,4 +205,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    _test()
