@@ -13,9 +13,6 @@ from torch_npu.utils._error_code import ErrCode, pta_error
 from .common import amp_definitely_not_available
 
 
-__all__ = ["GradScaler"]
-
-
 class _NpuMultiDeviceReplicator(_MultiDeviceReplicator):
     """
     Lazily serves copies of a tensor to requested devices.  Copies are cached per-device.
