@@ -691,8 +691,8 @@ class TestPublicBindings(TestCase):
                     why_not_looks_public = f"because it starts with `_` (`{elem}`)"
 
                 if is_public != looks_public:
-                    if f"{modname}.{elem}" in tempFilter:
-                        return
+                    # if f"{modname}.{elem}" in tempFilter:
+                    #     return
 
                     if modname in allow_dict and elem in allow_dict[modname]:
                         return

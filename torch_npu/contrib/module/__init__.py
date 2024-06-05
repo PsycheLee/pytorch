@@ -38,4 +38,8 @@ __all__ = [
     "Focus",
     "LinearA8W8Quant",
     "LinearWeightQuant",
+    "FastBatchNorm1d",
+    "FastBatchNorm2d",
+    "FastBatchNorm3d",
+    "FastSyncBatchNorm",
 ]
