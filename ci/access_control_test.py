@@ -395,18 +395,23 @@ def exec_ut(files):
     def run_tests(test_files):
         test_infos = []
         has_failed = 0
+        init_method = 1
         for ut_type, ut_files in test_files.items():
             for ut_file in ut_files:
                 cmd = get_ut_cmd(ut_type, ut_file)
                 ut_info = str(cmd[-1])
                 if ut_type == "op_ut_files":
                     ut_info = "test_ops " + ut_info
+                else:
+                    cmd = cmd + ["--init_method={}".format(init_method)]
+                print(f"cmd: {cmd}")
                 ret = run_cmd_with_timeout(cmd)
                 if ret:
                     has_failed = ret
                     test_infos.append("exec ut {} failed.".format(ut_info))
                 else:
                     test_infos.append("exec ut {} success.".format(ut_info))
+                init_method = 2 if init_method == 1 else 1
         return has_failed, test_infos
 
     ret_status, exec_infos = run_tests(files)
@@ -448,6 +453,5 @@ if __name__ == "__main__":
     test_mgr.print_ut_files()
     test_mgr.print_op_ut_files()
 
-    # ret_ut = exec_ut(cur_test_files)
-    # sys.exit(ret_ut)
-    sys.exit(0)
+    ret_ut = exec_ut(cur_test_files)
+    sys.exit(ret_ut)
