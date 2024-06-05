@@ -252,6 +252,8 @@ class DbConstant():
 
     TABLE_STRING_IDS = "STRING_IDS"
 
+    TABLE_MSTX_EVENTS = "MSTX_EVENTS"
+
     # pytorch api table name
     TABLE_PYTORCH_API = "PYTORCH_API"
     # api connection ids table name
@@ -278,6 +280,9 @@ class DbConstant():
     TABLE_RANK_DEVICE_MAP = "RANK_DEVICE_MAP"
     # host info
     TABLE_HOST_INFO = "HOST_INFO"
+
+    # step time
+    TABLE_STEP_TIME = "STEP_TIME"
 
     # analyzer table name
     TABLE_ANALYZER_BANDWIDTH = "CommAnalyzerBandwidth"
@@ -409,5 +414,10 @@ class TableColumnsManager():
         DbConstant.TABLE_HOST_INFO : [
             ('hostUid', Constant.SQL_INTEGER_TYPE),
             ('hostName', Constant.SQL_TEXT_TYPE)
+        ],
+        DbConstant.TABLE_STEP_TIME : [
+            ("id", Constant.SQL_INTEGER_TYPE),
+            ("startNs", Constant.SQL_INTEGER_TYPE),
+            ("endNs", Constant.SQL_INTEGER_TYPE)
         ]
     }
