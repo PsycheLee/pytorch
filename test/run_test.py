@@ -216,13 +216,11 @@ def run_test(test, test_directory, options):
 def run_distributed_test(test, test_directory, options):
     config = DISTRIBUTED_TESTS_CONFIG
     for backend, env_vars in config.items():
-        methods = {}
+        methods = {True, False}
         if options.init_method == 1:
             methods = {False}
         elif options.init_method == 2:
             methods = {True}
-        else:
-            methods = {True, False}
         print(f"methods: {methods}")         
         for with_init_file in methods:
             tmp_dir = tempfile.mkdtemp()
