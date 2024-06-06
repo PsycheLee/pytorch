@@ -149,7 +149,7 @@ def parse_args():
     parser.add_argument(
         "--init_method",
         default=0,
-        type=1,
+        type=int,
         help="when specifying the init_method, 1 indicates the use of the \"env\" approach, "
         "2 indicates the use of the \"shared file\" approach, and 0 indicates running both approaches",
     )
