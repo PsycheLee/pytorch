@@ -43,6 +43,7 @@ tempFilter = {
     "torch_npu.npu_masked_softmax_with_rel_pos_bias",
     "torch_npu.npu_moe_gating_top_k_softmax",
     "torch_npu.npu_moe_init_routing",
+    "torch_npu.pta_error"
 }
 
 NOT_IMPORTED_WHEN_TEST_WRITTEN = {
