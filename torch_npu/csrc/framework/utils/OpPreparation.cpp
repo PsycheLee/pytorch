@@ -4,6 +4,7 @@
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/CustomFunctions.h"
+#include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
@@ -388,18 +389,19 @@ namespace at_npu
       return apply_tensor_use_empty(sizes, options);
     }
 
-    at::Tensor OpPreparation::unsafe_empty_workspace(uint64_t workspace_size) {
-      ASCEND_LOGD("Alloc workspace %zu bytes unsafely.", workspace_size);
-      c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
-      c10::intrusive_ptr<c10::StorageImpl> storage_impl =
-          c10::make_intrusive<torch_npu::NPUStorageImpl>(
-            c10::StorageImpl::use_byte_size_t(), workspace_size,
-            allocator->allocate(workspace_size), allocator, true);
-      static auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(at::kByte));
-      auto tensor = at::detail::make_tensor<torch_npu::NPUTensorImpl>(
-          storage_impl, dtype);
-      tensor.unsafeGetTensorImpl()->empty_tensor_restride(c10::MemoryFormat::Contiguous);
-      return tensor;
+    at::Tensor OpPreparation::unsafe_empty_workspace(uint64_t workspace_size)
+    {
+        ASCEND_LOGD("Alloc workspace %zu bytes unsafely.", workspace_size);
+        c10::Allocator *allocator = c10_npu::NPUWorkspaceAllocator::get();
+        c10::intrusive_ptr<c10::StorageImpl> storage_impl =
+            c10::make_intrusive<torch_npu::NPUStorageImpl>(
+                c10::StorageImpl::use_byte_size_t(), workspace_size,
+                allocator->allocate(workspace_size), allocator, true);
+        static auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(at::kByte));
+        auto tensor = at::detail::make_tensor<torch_npu::NPUTensorImpl>(
+            storage_impl, dtype);
+        tensor.unsafeGetTensorImpl()->empty_tensor_restride(c10::MemoryFormat::Contiguous);
+        return tensor;
     }
 
     at::Tensor OpPreparation::ApplyTensor(const at::Tensor &src)
