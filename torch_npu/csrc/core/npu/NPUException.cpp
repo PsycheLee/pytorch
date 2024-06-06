@@ -73,9 +73,49 @@ static std::string getCurrentTimestamp()
 
 namespace c10_npu {
 
+bool has_throw_error = false;
+
 const char *c10_npu_get_error_message()
 {
     return c10_npu::acl::AclGetErrMsg();
+}
+
+bool isUceErr()
+{
+    int device = 0;
+    auto err = c10_npu::GetDevice(&device);
+    if (err != ACL_ERROR_NONE) {
+        TORCH_CHECK(false, "ERROR happend in GetDevice.", PTA_ERROR(ErrCode::ACL))
+    }
+
+    aclrtMemUceInfo info[MAX_MEM_UCE_INFO_ARRAY_SIZE];
+    size_t retSize = 0;
+
+    err = c10_npu::acl::AclrtGetMemUceInfo(device, info, sizeof(info) / sizeof(aclrtMemUceInfo), &retSize);
+    if (err == ACL_ERROR_NONE) {
+        if (retSize > 0) {
+            return true;
+        } else {
+            return false;
+        }
+    } else {
+        static c10_npu::acl::AclErrorCode err_map;
+        TORCH_CHECK(false, __func__, ":", __FILE__, ":", __LINE__, " NPU error, error code is ", err, PTA_ERROR(ErrCode::ACL),
+                    (err_map.error_code_map.find(err) != err_map.error_code_map.end() ?
+                    "\n[Error]: " + err_map.error_code_map[err] : "."), "\n", c10_npu::c10_npu_get_error_message());
+    }
+
+    return false;
+}
+
+bool get_has_throw_error()
+{
+    return has_throw_error;
+}
+
+void set_has_throw_error(bool flag)
+{
+    has_throw_error = flag;
 }
 
 } // namespace c10_npu

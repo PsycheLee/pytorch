@@ -104,6 +104,16 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
         auto Error = err_code;                                               \
         static c10_npu::acl::AclErrorCode err_map;                           \
         if ((Error) != ACL_ERROR_NONE) {                                     \
+            if (err_code == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {  \
+                c10_npu::set_has_throw_error(true);                          \
+                throw std::runtime_error("FORCE STOP");                      \
+                break;                                                       \
+            }                                                                \
+            if (c10_npu::isUceErr() and !c10_npu::get_has_throw_error()) {   \
+                c10_npu::set_has_throw_error(true);                          \
+                throw std::runtime_error("UCE ERROR");                       \
+                break;                                                       \
+            }                                                                \
             TORCH_CHECK(                                                     \
                 false,                                                       \
                 __func__,                                                    \
@@ -126,6 +136,16 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
         auto Error = err_code;                                               \
         static c10_npu::acl::AclErrorCode err_map;                           \
         if ((Error) != ACL_ERROR_NONE) {                                     \
+            if (err_code == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {  \
+                c10_npu::set_has_throw_error(true);                          \
+                throw std::runtime_error("FORCE STOP");                      \
+                break;                                                       \
+            }                                                                \
+            if (c10_npu::isUceErr() and !c10_npu::get_has_throw_error()) {   \
+                c10_npu::set_has_throw_error(true);                          \
+                throw std::runtime_error("UCE ERROR");                       \
+                break;                                                       \
+            }                                                                \
             TORCH_CHECK(                                                     \
                 false,                                                       \
                 __func__,                                                    \
@@ -148,6 +168,11 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
         auto Error = err_code;                                                   \
         static c10_npu::acl::AclErrorCode err_map;                               \
         if ((Error) != ACL_ERROR_NONE) {                                         \
+            if (err_code == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {   \
+                c10_npu::set_has_throw_error(true);                              \
+                throw std::runtime_error("FORCE STOP");                          \
+                break;                                                           \
+            }                                                                    \
             if ((Error) == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) {                   \
                 static auto feature_not_support_warn_once = []() {               \
                     printf("[WARN]%s,%s:%u:%s\n",                                \
@@ -157,6 +182,11 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
                     return true;                                                 \
                 }();                                                             \
             } else {                                                             \
+                if (c10_npu::isUceErr() and !c10_npu::get_has_throw_error()) {   \
+                    c10_npu::set_has_throw_error(true);                          \
+                    throw std::runtime_error("UCE ERROR");                       \
+                    break;                                                       \
+                }                                                                \
                 TORCH_CHECK(                                                     \
                     false,                                                       \
                     __func__,                                                    \
@@ -176,4 +206,9 @@ namespace c10_npu {
 
 C10_NPU_API const char *c10_npu_get_error_message();
 
+bool isUceErr();
+
+bool get_has_throw_error();
+
+void set_has_throw_error(bool flag);
 } // namespace c10_npu

@@ -243,6 +243,13 @@ NPUStatus Repository::MakeSureQueueEmpty() {
     }
   }
 
+    if (GetStatus() == RepoStatus::STOP_EXIT and !get_has_throw_error()) {
+        ClearQueue();
+        set_has_throw_error(true);
+        throw std::runtime_error("FORCE STOP");
+        return FAILED;
+    }
+
     if (GetStatus() == RepoStatus::ERROR_EXIT) {
         // Avoid repeatedly throwing exceptions
         SetStatus(CAN_EXIT);
@@ -252,6 +259,12 @@ NPUStatus Repository::MakeSureQueueEmpty() {
         }
 #endif
         read_idx.idx = write_idx.idx;
+        if (isUceErr() and !get_has_throw_error()) {
+            set_has_throw_error(true);
+            throw std::runtime_error("UCE ERROR");
+            return FAILED;
+        }
+
         throw std::runtime_error("The Inner error is reported as above. "
                                  "The process exits for this inner error, and " + repo_error + ".\n" +
                                  "Since the operator is called asynchronously, the stacktrace may be inaccurate. "
@@ -329,10 +342,24 @@ void Repository::Enqueue(void* cur_paras) {
     return;
   }
 
+    if (GetStatus() == RepoStatus::STOP_EXIT and !get_has_throw_error()) {
+        ClearQueue();
+        set_has_throw_error(true);
+        throw std::runtime_error("FORCE STOP");
+        return;
+    }
+
   if (GetStatus() == RepoStatus::ERROR_EXIT) {
     // Avoid repeatedly throwing exceptions
     SetStatus(CAN_EXIT);
     read_idx.idx = write_idx.idx;
+
+    if (isUceErr() and !get_has_throw_error()) {
+        set_has_throw_error(true);
+        throw std::runtime_error("UCE ERROR");
+        return;
+    }
+
     throw std::runtime_error("The Inner error is reported as above. "
                              "The process exits for this inner error, and " + repo_error + ".\n" +
                              "Since the operator is called asynchronously, the stacktrace may be inaccurate. "
@@ -490,6 +517,13 @@ void Repository::ReleaseResource() {
     close(efd_empty);
     efd_empty = -1;
   }
+}
+
+void Repository::ClearQueue()
+{
+    read_idx.idx = write_idx.idx;
+    eventfd_write(efd_empty, 1);
+    eventfd_write(efd_write, 1);
 }
 
 Repository::~Repository() {
