@@ -72,6 +72,9 @@ test/jit/test_unsupported_ops.py
 test/jit/test_upgraders.py
 test/jit/test_warn.py
 test/jit/test_with.py
+<<<<<<< HEAD
+test/onnx/autograd_helper.py
+=======
 test/onnx/model_defs/__init__.py
 test/onnx/model_defs/emb_seq.py
 test/onnx/model_defs/lstm_flattening_result.py
@@ -82,6 +85,7 @@ test/onnx/model_defs/squeezenet.py
 test/onnx/model_defs/srresnet.py
 test/onnx/model_defs/super_resolution.py
 test/onnx/model_defs/word_language_model.py
+>>>>>>> f4070940d8203f55ece3dccb80a10ac925563a39
 test/onnx/test_autograd_funs.py
 test/onnx/test_custom_ops.py
 test/onnx/test_export_modes.py
@@ -89,6 +93,10 @@ test/onnx/test_fx_op_consistency.py
 test/onnx/test_fx_passes.py
 test/onnx/test_fx_to_onnx.py
 test/onnx/test_fx_to_onnx_with_onnxruntime.py
+test/onnx/test_pytorch_onnx_onnxruntime.py
+test/onnx/test_pytorch_onnx_shape_inference.py
+test/onnx/test_symbolic_helper.py
+test/onnx/test_verification.py
 test/onnx/test_fx_type_promotion.py
 test/onnx/test_models_onnxruntime.py
 test/onnx/test_models_quantized_onnxruntime.py
