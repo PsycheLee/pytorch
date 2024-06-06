@@ -7,7 +7,7 @@ import torch
 import torch_npu
 from torch_npu.utils.error_code import ErrCode, pta_error
 from .unsupport_api import unsupported_Tensor_api, unsupported_nn_api, unsupported_nested_api
-from .collect_env import get_cann_version
+from .collect_env import _get_cann_version
 
 
 cann_pytorch_version_map = {
@@ -59,7 +59,7 @@ def _cann_package_check():
                             pta_error(ErrCode.NOT_FOUND))
 
         # get the cann version
-        cann_version = get_cann_version()
+        cann_version = _get_cann_version()
 
         # check whether the CANN package version matches the pytorch version
         if cann_version in cann_pytorch_version_map and \
