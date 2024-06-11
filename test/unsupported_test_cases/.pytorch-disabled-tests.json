@@ -28540,6 +28540,7 @@
   "test_copy_tensor_npu_int8 (__main__.TestAsArrayPRIVATEUSE1)": ["", [""]],
   "test_copy_tensor_npu_uint8 (__main__.TestAsArrayPRIVATEUSE1)": ["", [""]],
   "test_retain_autograd_history_npu_complex64 (__main__.TestAsArrayPRIVATEUSE1)": ["", [""]],
+  "test_diagnostics_records_python_call_stack (__main__.TestTorchScriptOnnxDiagnostics)": ["", [""]],
   "test_full_like_inference_npu (__main__.TestLikeTensorCreationPRIVATEUSE1)": ["", [""]],
   "test_dsplit_npu_complex64 (__main__.TestTensorCreationPRIVATEUSE1)": ["", [""]],
   "test_hsplit_npu_complex64 (__main__.TestTensorCreationPRIVATEUSE1)": ["", [""]],
