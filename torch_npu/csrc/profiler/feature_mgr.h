@@ -16,6 +16,7 @@ namespace profiler {
 enum class FeatureType {
     FEATURE_MIN = 0,
     FEATURE_ATTR,
+    FEATURE_PYTORCH_GRAPH_MEM,
     FEATURE_MAX,
 };
 

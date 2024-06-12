@@ -14,6 +14,7 @@ from .prof_bean.l2_cache_bean import L2CacheBean
 from .prof_bean.api_statistic_bean import ApiStatisticBean
 from .prof_bean.op_statistic_bean import OpStatisticBean
 from .prof_bean.npu_module_mem_bean import NpuModuleMemoryBean
+from .prof_common_func.feature_manager import _FeatureManager
 
 __all__ = []
 
@@ -140,6 +141,7 @@ class ProfilerConfig:
         self.load_experimental_cfg_info(info_json)
         self.load_timediff_info(profiler_path, info_json)
         self.load_syscnt_info(profiler_path, info_json)
+        _FeatureManager().load_feature_info(self._get_json_data(ProfilerPathManager.get_feature_json_path(profiler_path)))
 
     def load_is_cluster(self, profiler_path: str):
         info_file_path = ProfilerPathManager.get_info_file_path(profiler_path)
