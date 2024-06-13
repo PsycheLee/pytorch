@@ -28542,6 +28542,7 @@
   "test_retain_autograd_history_npu_complex64 (__main__.TestAsArrayPRIVATEUSE1)": ["", [""]],
   "test_diagnostics_records_python_call_stack (__main__.TestTorchScriptOnnxDiagnostics)": ["", [""]],
   "test_full_like_inference_npu (__main__.TestLikeTensorCreationPRIVATEUSE1)": ["", [""]],
+  "test_log_softmax_half_to_float (__main__.TestJITIRToONNX_opset14)": ["", [""]],
   "test_dsplit_npu_complex64 (__main__.TestTensorCreationPRIVATEUSE1)": ["", [""]],
   "test_hsplit_npu_complex64 (__main__.TestTensorCreationPRIVATEUSE1)": ["", [""]],
   "test_linspace_device_vs_cpu_npu_complex128 (__main__.TestTensorCreationPRIVATEUSE1)": ["", [""]],
