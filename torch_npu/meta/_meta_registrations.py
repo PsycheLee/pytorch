@@ -528,6 +528,15 @@ def npu_moe_compute_expert_tokens_meta(sorted_experts, num_experts=1):
     return torch.empty_like(out)
 
 
+@impl(m, "npu_tome_unmerge")
+def npu_tome_unmerge_meta(atten_out, ori_indice_a, ori_indice_b, topk_indice, arg_max, top_r_rate=0.5):
+    dim_list = []
+    dim_list.append(atten_out.size(0))
+    dim_list.append(ori_indice_a.size(1) + ori_indice_b.size(1))
+    dim_list.append(atten_out.size(2))
+    return atten_out.new_empty(tuple(dim_list))
+
+
 @impl(m, "npu_trans_quant_param")
 def npu_trans_quant_param_meta(scale, offset=None):
     scale_dim_num = scale.dim()
