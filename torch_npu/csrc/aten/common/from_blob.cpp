@@ -4,6 +4,7 @@
 #include <c10/core/Allocator.h>
 #include "torch_npu/csrc/aten/common/from_blob.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/framework/StorageDescHelper.h"
 #include "torch_npu/csrc/framework/utils/OpAdapter.h"
@@ -23,9 +24,6 @@ at::Tensor fake_blob(const at::Tensor &tensor)
     auto device = tensor.options().device();
     auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(optTypeMetaToScalarType(tensor.options().dtype_opt())));
 
-    c10_npu::NPUGuard guard(device);
-    c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
-
     size_t size_bytes = tensor.storage().nbytes();
     void* data = tensor.data_ptr() - tensor.storage_offset() * tensor.itemsize();
     c10::DataPtr data_ptr{data, device};
@@ -33,13 +31,11 @@ at::Tensor fake_blob(const at::Tensor &tensor)
             c10::StorageImpl::use_byte_size_t(),
             size_bytes,
             std::move(data_ptr),
-            allocator,
-            true);
+            nullptr,
+            false);
 
     auto result =
         at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
-
-    at_npu::native::StorageDescHelper::CopyDesc(result, tensor);
 
     at::TensorImpl* result_impl = result.unsafeGetTensorImpl();
     result_impl->set_sizes_and_strides(tensor.sizes(), tensor.strides());

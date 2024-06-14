@@ -206,4 +206,15 @@ void emptyCache(bool check_error)
 }
 
 } // namespace NPUWorkspaceAllocator
+
+namespace NPUFakeAllocator {
+
+NpuFakeAllocator fake_allocator;
+
+c10::Allocator* get()
+{
+    return &fake_allocator;
+}
+
+} // namespace NPUFakeAllocator
 } // namespace c10_npu
