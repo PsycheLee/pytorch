@@ -15,6 +15,39 @@ namespace at_npu {
 
 namespace native {
 
+at::Tensor fake_blob(const at::Tensor &tensor)
+{
+    if (!tensor.defined()) {
+        return tensor;
+    }
+    auto device = tensor.options().device();
+    auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(optTypeMetaToScalarType(tensor.options().dtype_opt())));
+
+    c10_npu::NPUGuard guard(device);
+    c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
+
+    size_t size_bytes = tensor.storage().nbytes();
+    void* data = tensor.data_ptr() - tensor.storage_offset() * tensor.itemsize();
+    c10::DataPtr data_ptr{data, device};
+    c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
+            c10::StorageImpl::use_byte_size_t(),
+            size_bytes,
+            std::move(data_ptr),
+            allocator,
+            true);
+
+    auto result =
+        at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
+
+    at_npu::native::StorageDescHelper::CopyDesc(result, tensor);
+
+    at::TensorImpl* result_impl = result.unsafeGetTensorImpl();
+    result_impl->set_sizes_and_strides(tensor.sizes(), tensor.strides());
+    result_impl->set_storage_offset(tensor.storage_offset());
+
+    return result;
+}
+
 at::Tensor TensorMaker::make_tensor()
 {
     if (device_ == c10::nullopt) {
