@@ -41,7 +41,7 @@ def _is_loss_module(module):
 
 
 def _validate_path(path):
-    if os.path.isabs(path) and os.path.exists(path):
+    if os.path.isabs(path) and os.path.exists(path) and not os.path.islink(path):
         return True
     else:
         return False
@@ -56,8 +56,12 @@ def _get_perf_dump_path():
 
 
 def _get_uuid():
-    master_addr = os.environ.get("MASTER_ADDR", "127.0.0.1")
-    master_port = os.environ.get("MASTER_PORT", "8888")
+    master_addr = os.environ.get("MASTER_ADDR")
+    master_port = os.environ.get("MASTER_PORT")
+
+    if master_addr is None or master_port is None:
+        return "127.0.0.1_8888"
+    
     return master_addr + "_" + master_port
     
 
