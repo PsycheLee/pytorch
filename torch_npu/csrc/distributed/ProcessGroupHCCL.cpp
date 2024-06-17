@@ -1378,7 +1378,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
 
     static bool perf_dump_enable = c10_npu::option::OptionsManager::CheckPerfDumpEnable();
     if (perf_dump_enable) {
-        if (filepath.empty()) {
+        if (ProcessGroupHCCL::filepath.empty()) {
             auto pid = getpid();
             int device_id = c10_npu::current_device();
             std::ostringstream oss;
@@ -1391,19 +1391,25 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
             }
             auto path_temp = c10::str(perfDumpPath, "/", log_file_name);
             if (isFileExists(path_temp)) {
-                filepath = path_temp;
+                ProcessGroupHCCL::filepath = path_temp;
                 std::ofstream outfile;
                 try {
-                    outfile.open(filepath, std::ios::app);
+                    outfile.open(ProcessGroupHCCL::filepath, std::ios::app);
                 } catch (std::exception& e) {
                     throw std::runtime_error("Open shared directory failed. Please check whether filepath is valid." + DIST_ERROR(ErrCode::NOT_FOUND));
                 }
                 
-                outfile << "[GLOBAL RANKID]:" << rank_ << "\n";
+                const char* global_rank = getenv("RANK");
+                if (global_rank) {
+                    outfile << "[GLOBAL RANKID]:" << std::stoi(global_rank) << "\n";
+                } else {
+                    outfile << "[GLOBAL RANKID]:-1" << "\n";
+                }
+
                 outfile.close();
             }
         } else {
-            recordComm(filepath, opTypeToString(opType), rank_, hcclComms);
+            recordComm(ProcessGroupHCCL::filepath, opTypeToString(opType), rank_, hcclComms);
         }
     }
 
