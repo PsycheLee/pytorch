@@ -1,5 +1,6 @@
 import os
 import logging
+from logging.handlers import RotatingFileHandler
 import uuid
 import time
 import torch
@@ -19,6 +20,8 @@ class PerfDumpState:
         self.log_file_name = ""
         self.last_time = None
         self.has_log = False
+        self.local_uuid = ""
+        self.uuid = ""
 
     def add_module_dict(self, module):
         module_list = []
@@ -36,12 +39,22 @@ class PerfDumpState:
 perf_dump_state = PerfDumpState()
 
 
+class CustomRotatingFileHandler(RotatingFileHandler):
+    def doRollover(self):
+        super().doRollover()
+        with open(self.baseFilename, 'w') as file:
+            file.write(f"[LOCALUUID]:{perf_dump_state.local_uuid}\n")
+            file.write("[FRAMEWORK]:PyTorch\n")
+            file.write(f"[UUID]:{perf_dump_state.uuid}\n")
+        os.chmod(self.baseFilename, 0o640)
+
+
 def _is_loss_module(module):
     return isinstance(module, torch.nn.modules.loss._Loss)
 
 
 def _validate_path(path):
-    if os.path.isabs(path) and os.path.exists(path):
+    if os.path.isabs(path) and os.path.exists(path) and not os.path.islink(path):
         return True
     else:
         return False
@@ -69,7 +82,7 @@ def _setup_logger(name, path):
     logger = logging.getLogger(name)
     logger.setLevel(logging.INFO)
 
-    file_handler = logging.FileHandler(path)
+    file_handler = CustomRotatingFileHandler(path, maxBytes=20*1024*1024, backupCount=5)
     file_handler.setLevel(logging.INFO)
 
     formatter = logging.Formatter("%(message)s")
@@ -89,13 +102,10 @@ def _custom_call(self, *args, **kwargs):
         perf_dump_path = _get_perf_dump_path()
         pid = os.getpid()
         device_id = torch_npu.npu.current_device()
-        local_uuid = uuid.uuid4()
+        perf_dump_state.local_uuid = uuid.uuid4()
+        perf_dump_state.uuid = _get_uuid()
         perf_dump_state.log_file_name = os.path.join(perf_dump_path, f"perf_pt_{pid}_{device_id}.log")
         _setup_logger("perf_logger", perf_dump_state.log_file_name)
-        logger = logging.getLogger("perf_logger")
-        logger.info(f"[LOCALUUID]:{local_uuid}")
-        logger.info("[FRAMEWORK]:PyTorch")
-        logger.info(f"[UUID]:{_get_uuid()}")
 
         perf_dump_state.has_log = True
 
