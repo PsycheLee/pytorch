@@ -36,6 +36,7 @@ namespace c10d_npu {
 namespace {
 static constexpr uint32_t kOpWaitTimeoutOffset = 30U; // second
 static uint32_t kOpWaitTimeout = 1868U; // second
+constexpr const char* P2P_DEVICE_KEY = "_p2p";
 
 using hcclUs = std::chrono::steady_clock::time_point;
 #define DURATION_US(x) (std::chrono::duration_cast<std::chrono::microseconds>(x))
@@ -92,9 +93,9 @@ HcclReduceOp getHcclReduceOp(const c10d::ReduceOp reduceOp, at::Tensor& input)
 }
 
 // AllGather & Broadcast support all data type, no need do more check.
-void checkSupportedDataTypeOfAllReduce(HcclDataType type)
+void checkSupportedDataType(HcclDataType type, std::string functionName)
 {
-    static std::set<HcclDataType> allReduceSupportedDataTypes = {
+    static std::set<HcclDataType> supportedDataTypes = {
         HCCL_DATA_TYPE_INT8,
         HCCL_DATA_TYPE_INT16,
         HCCL_DATA_TYPE_INT32,
@@ -103,8 +104,8 @@ void checkSupportedDataTypeOfAllReduce(HcclDataType type)
         HCCL_DATA_TYPE_BFP16,
         HCCL_DATA_TYPE_INT64};
     TORCH_CHECK(
-        allReduceSupportedDataTypes.count(type) != 0,
-        "HCCL AllReduce & Reduce: Unsupported data type ",
+        supportedDataTypes.count(type) != 0,
+        "HCCL "+functionName+": Unsupported data type ",
         getHcclDataTypeSerialString(type), DIST_ERROR(ErrCode::NOT_SUPPORT));
 }
 
@@ -203,6 +204,7 @@ constexpr int64_t maxOpNumPerSyncPoint = 2;
 const int64_t ProcessGroupHCCL::kProcessGroupHCCLOpTimeoutMillis = 10 * 1000;
 thread_local uint64_t ProcessGroupHCCL::hcclActiveGroupCounter_ = 0;
 const int64_t ProcessGroupHCCL::kWatchdogThreadSleepMillis = 1000;
+std::string ProcessGroupHCCL::perfdumppath = "";
 // const int64_t ProcessGroupHCCL::kProcessGroupHCCLOpTimeoutMillis = 10 * 1000;
 
 std::ostream& operator<<(std::ostream& output, const ProcessGroupHCCL::WorkHCCL& workHCCL)
@@ -891,9 +893,28 @@ void ProcessGroupHCCL::broadcastMasterID(HcclRootInfo* hcclID)
             TORCH_CHECK(vec.size() == HCCL_ROOT_INFO_BYTES, DIST_ERROR(ErrCode::PARAM));
             std::memcpy(hcclID, vec.data(), vec.size());
         } catch (const std::exception& e) {
-            throw std::runtime_error("store->get() got error: " + std::string(HCCL_BLOCKING_WAIT) + DIST_ERROR(ErrCode::INTERNAL));
+            std::string exceptionMsg = c10::str(
+                "[",
+                rank_,
+                "] is setting up HCCL communicator and "
+                "retrieving hcclUniqueId from [0] via c10d key-value store by key '",
+                storeKey,
+                "', but store->get('",
+                storeKey,
+                "') got error: ");
+            throw std::runtime_error(exceptionMsg + e.what() +
+                ". This may indicate a possible application crash on rank 0 or a network set up issue." +
+                DIST_ERROR(ErrCode::INTERNAL));
         } catch (...) {
-            throw std::runtime_error("Unknown exception: " + std::string(HCCL_BLOCKING_WAIT) + DIST_ERROR(ErrCode::INTERNAL));
+            throw std::runtime_error(c10::str(
+                "Unknown exception while [",
+                rank_,
+                "] is setting up HCCL communicator and "
+                "retrieving hcclUniqueId from [0] via c10d key-value store by key '",
+                storeKey,
+                "'",
+                ". This may indicate a possible application crash on rank 0 or a network set up issue.") +
+                DIST_ERROR(ErrCode::INTERNAL));
         }
         auto main_list = store_->get(ver_key);
         if (main_list != ver_list) {
@@ -948,7 +969,7 @@ void ProcessGroupHCCL::recordComm(std::string filename, std::string opName, cons
     std::string group_ranks = ss.str();
     CommStruct comm_struct {commName, opName};
     if (commset.find(comm_struct) == commset.end()) {
-        outfile << "[COMM]:" << commName << ", " << opName << ", " << group_ranks << "\n";
+        outfile << "[COMM]:" << commName << "," << opName << "," << group_ranks << "\n";
         outfile.close();
         commset.insert(comm_struct);
     }
@@ -1036,6 +1057,21 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
     // Move the HCCL resource to cache
     devHCCLCommMap_.emplace(devicesKey, std::move(hcclComms));
     return devHCCLCommMap_[devicesKey];
+}
+
+int64_t ProcessGroupHCCL::getStreamId(bool p2p)
+{
+    int device;
+    NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+    std::vector<at::Device> devices = {at::Device(c10::DeviceType::PrivateUse1, device)};
+    auto key = getKeyFromDevices(devices);
+    if (p2p && hcclCommInitRootInfoConfigExist() && (c10_npu::option::OptionsManager::GetP2PBufferSize() != 0)) {
+        key = key + P2P_DEVICE_KEY;
+    }
+    if ((!hcclStreams_.count(key)) || hcclStreams_[key].empty()) {
+        return -1;
+    }
+    return hcclStreams_[key][0].id();
 }
 
 namespace {
@@ -1296,7 +1332,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     auto key = getKeyFromDevices(devices);
     auto hcclComms = getHCCLComm(key, devices);
     if (hcclCommInitRootInfoConfigExist() && c10_npu::option::OptionsManager::GetP2PBufferSize() != 0) {
-        auto key_p2p = key + "_p2p";
+        auto key_p2p = key + P2P_DEVICE_KEY;
         auto hcclComms_p2p = getHCCLComm(key_p2p, devices, HcclCommType::P2P);
         // OpType::UNKNOWN represents batch_isend_irecv now
         if (opType == c10d::OpType::SEND || opType == c10d::OpType::RECV || opType == c10d::OpType::UNKNOWN) {
@@ -1343,7 +1379,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
 
     static bool perf_dump_enable = c10_npu::option::OptionsManager::CheckPerfDumpEnable();
     if (perf_dump_enable) {
-        if (filepath.empty()) {
+        if (perfdumppath.empty()) {
             auto pid = getpid();
             int device_id = c10_npu::current_device();
             std::ostringstream oss;
@@ -1356,19 +1392,21 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
             }
             auto path_temp = c10::str(perfDumpPath, "/", log_file_name);
             if (isFileExists(path_temp)) {
-                filepath = path_temp;
+                perfdumppath = path_temp;
                 std::ofstream outfile;
                 try {
-                    outfile.open(filepath, std::ios::app);
+                    outfile.open(perfdumppath, std::ios::app);
                 } catch (std::exception& e) {
-                    throw std::runtime_error("Open shared directory failed. Please check whether filepath is valid." + DIST_ERROR(ErrCode::NOT_FOUND));
+                    throw std::runtime_error("Open shared directory failed. Please check whether perfdumppath is valid." + DIST_ERROR(ErrCode::NOT_FOUND));
                 }
+
+                const std::vector<uint64_t>& ranks = groupRanks();
+                outfile << "[GLOBAL RANKID]:" << ranks[rank_] << "\n";
                 
-                outfile << "[GLOBAL RANKID]:" << rank_ << "\n";
                 outfile.close();
             }
         } else {
-            recordComm(filepath, opTypeToString(opType), rank_, hcclComms);
+            recordComm(perfdumppath, opTypeToString(opType), rank_, hcclComms);
         }
     }
 
@@ -1457,6 +1495,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
 {
     check_npu_tensors_different_devices(tensors);
     std::vector<at::Tensor> tensors_cp = {tensors[0]};
+    std::string functionName = __FUNCTION__;
     return collective(
         tensors_cp,
         tensors_cp,
@@ -1464,7 +1503,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
             aclrtSetExceptionInfoCallback(exceptionCallback);
 
             auto hcclType = getHcclDataType(input.scalar_type());
-            checkSupportedDataTypeOfAllReduce(hcclType);
+            checkSupportedDataType(hcclType, functionName);
             RECORD_FUNCTION("HcclAllreduce", std::vector<c10::IValue>({input}));
 
             auto inputDataPtr = input.data_ptr();
@@ -1595,6 +1634,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce(
     const c10d::ReduceOptions& opts)
 {
     check_npu_tensors_different_devices(tensors);
+    std::string functionName = __FUNCTION__;
     uint64_t rank = opts.rootRank;
     std::vector<at::Tensor> tensors_cp = {tensors[0]};
     return collective(
@@ -1602,7 +1642,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce(
         tensors_cp,
         [&](at::Tensor& input, at::Tensor& output, HcclComm comm, c10_npu::NPUStream& stream, std::shared_ptr<bool> is_dispatched) {
             auto hcclType = getHcclDataType(input.scalar_type());
-            checkSupportedDataTypeOfAllReduce(hcclType);
+            checkSupportedDataType(hcclType, functionName);
             RECORD_FUNCTION("HcclReduce", std::vector<c10::IValue>({input}));
 
             auto inputDataPtr = input.data_ptr();
@@ -1649,12 +1689,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_oop(
     uint64_t rank = opts.rootRank;
     std::vector<at::Tensor> inputTensors = {inputTensor};
     std::vector<at::Tensor> outputTensors = {outputTensor};
+    std::string functionName = __FUNCTION__;
     return collective(
         inputTensors,
         outputTensors,
         [&](at::Tensor& input, at::Tensor& output, HcclComm comm, c10_npu::NPUStream& stream, std::shared_ptr<bool> is_dispatched) {
             auto hcclType = getHcclDataType(input.scalar_type());
-            checkSupportedDataTypeOfAllReduce(hcclType);
+            checkSupportedDataType(hcclType, functionName);
             RECORD_FUNCTION("HcclReduce", std::vector<c10::IValue>({input}));
 
             auto inputDataPtr = input.data_ptr();
@@ -1945,13 +1986,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
     if (same_size) {
         auto inputFlattened = flatten_for_scatter_gather(inputTensors, outputTensors, size_);
         check_npu_tensors_different_devices(inputFlattened);
-
+    std::string functionName = __FUNCTION__;
     return collective(
         inputFlattened,
         outputTensors,
         [&](at::Tensor& input, at::Tensor& output, HcclComm comm, c10_npu::NPUStream& stream, std::shared_ptr<bool> is_dispatched) {
             auto hcclType = getHcclDataType(input.scalar_type());
-            checkSupportedDataTypeOfAllReduce(hcclType);
+            checkSupportedDataType(hcclType, functionName);
             RECORD_FUNCTION("HcclReduceScatter", std::vector<c10::IValue>({input}));
             if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() != c10_npu::option::AVOID_RECORD_STREAM) {
                 c10_npu::NPUCachingAllocator::recordStream(output.storage().data_ptr(), stream);
@@ -2038,7 +2079,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base(
 
     auto inputs = std::vector<at::Tensor>{inputTensor};
     auto outputs = std::vector<at::Tensor>{outputTensor};
-
+    std::string functionName = __FUNCTION__;
     return collective(
         inputs,
         outputs,
@@ -2047,7 +2088,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base(
                 c10_npu::NPUCachingAllocator::recordStream(output.storage().data_ptr(), stream);
             }
             auto hcclType = getHcclDataType(input.scalar_type());
-            checkSupportedDataTypeOfAllReduce(hcclType);
+            checkSupportedDataType(hcclType, functionName);
             RECORD_FUNCTION("HcclReduceScatterBase", std::vector<c10::IValue>({input}));
             auto inputDataPtr = input.data_ptr();
             auto outputDataPtr = output.data_ptr();
@@ -2300,6 +2341,8 @@ void check_split_sizes(const std::vector<int64_t>& split_sizes, const at::Tensor
         TORCH_CHECK(
             split_sizes.size() == static_cast<size_t>(group_size), "Number of tensor splits not equal to group size",
             DIST_ERROR(ErrCode::TYPE));
+        const auto sum = c10::sum_integers(split_sizes);
+        TORCH_CHECK(sum == tensor.size(0), "Split sizes dosen't match total dim 0 size", DIST_ERROR(ErrCode::TYPE));
     }
 }
 
@@ -2486,8 +2529,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
     for (const auto r : c10::irange(output_tensors.size())) {
         check_npu_single_tensor(output_tensors[r]);
         check_npu_single_tensor(input_tensors[r]);
-        TORCH_CHECK(
-            device == output_tensors[r].device() && device == input_tensors[r].device(),
+        TORCH_CHECK(device == output_tensors[r].device() && device == input_tensors[r].device(),
             "tensors must be on the same device", DIST_ERROR(ErrCode::PARAM));
     }
     std::vector<int64_t> output_split_sizes;

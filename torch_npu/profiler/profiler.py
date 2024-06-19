@@ -5,7 +5,7 @@ from typing import Optional, Iterable, Callable, Any
 
 import torch.autograd.profiler as prof
 from torch_npu._C._profiler import ProfilerActivity
-from torch_npu.utils.error_code import ErrCode, prof_error
+from torch_npu.utils._error_code import ErrCode, prof_error
 
 from .experimental_config import _ExperimentalConfig
 from .profiler_path_creator import ProfPathCreator
@@ -18,7 +18,7 @@ from .analysis.npu_profiler import NpuProfiler
 from .analysis.prof_common_func.path_manager import ProfilerPathManager
 from ..utils.path_manager import PathManager
 
-__all__ = ["_KinetoProfile", "tensorboard_trace_handler", "profile", "analyse"]
+__all__ = ["supported_activities", "_KinetoProfile", "tensorboard_trace_handler", "profile", "analyse"]
 
 
 class _KinetoProfile:

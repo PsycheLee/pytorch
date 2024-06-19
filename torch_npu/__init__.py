@@ -15,7 +15,7 @@ import torch_npu
 try:
     import torch_npu.npu
 except ImportError as e:
-    from torch_npu.utils.error_code import ErrCode, pta_error
+    from torch_npu.utils._error_code import ErrCode, pta_error
     if "libhccl.so" in str(e):
         if "ASCEND_OPP_PATH" in os.environ:
             e.msg += ". Please check that the compiler package is installed. "\
@@ -50,7 +50,7 @@ from torch_npu.utils import _register_ops_under_dtensor_rules
 from torch_npu.utils.exposed_api import public_npu_functions
 from torch_npu.distributed.checkpoint.checkpoint import _apply_dcp_patch
 from torch_npu.npu._stream_check import apply_sanitizer_patch
-from torch_npu.utils.error_code import ErrCode, pta_error, _except_handler
+from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.asd.asd import _asd_patch
 from .version import __version__ as __version__
 from .meta import _meta_registrations
@@ -60,7 +60,7 @@ del _op_plugin_docs
 _cann_package_check()
 
 
-__all__ = ["ErrCode"]
+__all__ = []
 
 
 def _wrap_torch_error_func(func):
@@ -142,14 +142,6 @@ def _apply_class_patches():
     add_perf_dump_patch()
 
 
-def _try_preload_opapi():
-    try:
-        ctypes.CDLL("libopapi.so")
-    except OSError as exception:
-        exception.args = (exception.args[0] + ". Please check that the opp package is installed. "\
-                "Please run 'source set_env.sh' in the CANN installation path." + pta_error(ErrCode.NOT_FOUND),)
-        raise
-
 torch.utils.rename_privateuse1_backend("npu")
 # rename device name to 'npu' and register funcs
 torch._register_device_module('npu', torch_npu.npu)
@@ -163,7 +155,6 @@ _apply_distributed_patches()
 _apply_class_patches()
 _asd_patch()
 _except_handler.patch_excepthook()
-_try_preload_opapi()
 # this must be placed at the end
 torch_npu._C._initExtension()
 
@@ -191,8 +182,8 @@ del DefaultDeviceType
 
 # NPU exit, need to synchronize devices
 def _npu_shutdown():
-    _except_handler.handle_exception()
     torch_npu._C._npu_shutdown()
+    _except_handler.handle_exception()
 
 
 # register npu shutdown hook on exit
