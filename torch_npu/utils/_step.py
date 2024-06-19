@@ -1,4 +1,5 @@
 import os
+import stat
 import logging
 from logging.handlers import RotatingFileHandler
 import uuid
@@ -13,7 +14,7 @@ from torch_npu.utils.error_code import ErrCode, pta_error
 
 original_call = Module.__call__
 DEFAULT_FALGS = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
-DEFAULT_PERMISSION = 0o640
+DEFAULT_PERMISSION = stat.S_IRUSR | stat.S_IWUSR | stat.S_IRGRP
 
 
 class PerfDumpState:
