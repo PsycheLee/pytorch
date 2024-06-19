@@ -9,8 +9,8 @@ import parameterized
 
 import torch
 from pytorch_test_common import (
-    skipIfNoBFloat16Cuda,
-    skipIfNoCuda,
+    skipIfNoBFloat16NPU,
+    skipIfNoNPU,
     skipIfUnsupportedMinOpsetVersion,
     skipScriptTest,
 )
@@ -31,7 +31,7 @@ import torch_npu.testing
 )
 class TestONNXRuntime_npu(onnx_test_common._TestONNXRuntime):
     @skipIfUnsupportedMinOpsetVersion(9)
-    @skipIfNoCuda
+    @skipIfNoNPU
     def test_gelu_fp16(self):
         class GeluModel(torch.nn.Module):
             def forward(self, x):
@@ -49,7 +49,7 @@ class TestONNXRuntime_npu(onnx_test_common._TestONNXRuntime):
         self.run_test(GeluModel(), x, rtol=1e-3, atol=1e-5)
 
     @skipIfUnsupportedMinOpsetVersion(9)
-    @skipIfNoCuda
+    @skipIfNoNPU
     @skipScriptTest()
     def test_layer_norm_fp16(self):
         class LayerNormModel(torch.nn.Module):
@@ -73,7 +73,7 @@ class TestONNXRuntime_npu(onnx_test_common._TestONNXRuntime):
         self.run_test(LayerNormModel().npu(), x, rtol=1e-3, atol=1e-5)
 
     @skipIfUnsupportedMinOpsetVersion(12)
-    @skipIfNoCuda
+    @skipIfNoNPU
     @skipScriptTest()
     def test_softmaxCrossEntropy_fusion_fp16(self):
         class FusionModel(torch.nn.Module):
@@ -97,7 +97,7 @@ class TestONNXRuntime_npu(onnx_test_common._TestONNXRuntime):
         target[target == 1] = -100
         self.run_test(FusionModel(), (input_, target))
 
-    @skipIfNoCuda
+    @skipIfNoNPU
     @skipScriptTest()
     def test_apex_o2(self):
         class LinearModel(torch.nn.Module):
@@ -120,7 +120,7 @@ class TestONNXRuntime_npu(onnx_test_common._TestONNXRuntime):
     # ONNX supports bfloat16 for opsets >= 13
     # Add, Sub and Mul ops don't support bfloat16 cpu in onnxruntime.
     @skipIfUnsupportedMinOpsetVersion(13)
-    @skipIfNoBFloat16Cuda
+    @skipIfNoBFloat16NPU
     def test_arithmetic_bfp16(self):
         class MyModule(torch.nn.Module):
             def forward(self, x):
@@ -135,7 +135,7 @@ class TestONNXRuntime_npu(onnx_test_common._TestONNXRuntime):
         )
         self.run_test(MyModule(), x, rtol=1e-3, atol=1e-5)
 
-    @skipIfNoCuda
+    @skipIfNoNPU
     def test_deduplicate_initializers_diff_devices(self):
         class Model(torch.nn.Module):
             def __init__(self):
