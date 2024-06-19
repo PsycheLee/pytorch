@@ -12,7 +12,8 @@ from torch_npu.utils._error_code import ErrCode, pta_error
 
 
 original_call = Module.__call__
-file_permissions = 0o640
+DEFAULT_FALGS = os.O_WRONLY | os.O_CREAT | os.O_TRUNC
+DEFAULT_PERMISSION = 0o640
 
 
 class PerfDumpState:
@@ -45,7 +46,7 @@ class CustomRotatingFileHandler(RotatingFileHandler):
     def doRollover(self):
         super().doRollover()
 
-        with os.fdopen(os.open(self.baseFilename, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, file_permissions), 'w') as f:
+        with os.fdopen(os.open(self.baseFilename, DEFAULT_FALGS, DEFAULT_PERMISSION), 'w') as f:
             f.write(f"[LOCALUUID]:{perf_dump_state.local_uuid}\n")
             f.write("[FRAMEWORK]:PyTorch\n")
             f.write(f"[UUID]:{perf_dump_state.uuid}\n")
@@ -127,7 +128,7 @@ def _custom_call(self, *args, **kwargs):
         logger.info(f"[LOCALUUID]:{perf_dump_state.local_uuid}")
         logger.info("[FRAMEWORK]:PyTorch")
         logger.info(f"[UUID]:{perf_dump_state.uuid}")
-        os.chmod(perf_dump_state.log_file_name, file_permissions)
+        os.chmod(perf_dump_state.log_file_name, DEFAULT_PERMISSION)
         perf_dump_state.has_log = True
 
     if perf_dump_state.is_outer_call:
