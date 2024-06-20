@@ -79,10 +79,6 @@ for name in dir(torch.ops.npu):
         __all__.append(name)
     setattr(torch, name, _wrap_torch_error_func(getattr(torch.ops.npu, name)))
 
-all_monkey_patches = [
-    ["nn.functional", npu_functional],
-    ["nn", npu_modules],
-]
 
 
 def _apply_patches(monkey_patches):
@@ -150,7 +146,6 @@ torch.utils.generate_methods_for_privateuse1_backend(for_tensor=True, for_module
                                                      unsupported_dtype=unsupported_dtype)
 
 # Apply monkey-patches.
-_apply_patches(all_monkey_patches)
 _apply_distributed_patches()
 _apply_class_patches()
 _asd_patch()
