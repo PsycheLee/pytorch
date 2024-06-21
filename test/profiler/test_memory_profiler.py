@@ -11,6 +11,8 @@ from torch.profiler import _memory_profiler, _utils
 from torch.testing._internal.common_utils import run_tests, skipIfTorchDynamo, TestCase
 from torch.utils._pytree import tree_flatten
 
+import torch_npu
+import torch_npu.testing
 
 profile = functools.partial(
     torch.profiler.profile, record_shapes=True, profile_memory=True, with_stack=True
@@ -253,7 +255,6 @@ class TestIdentifyGradients(TestCase):
             # Inspected state is cached, so if we replace gradients (as is the
             # case for `set_to_none=True`) our python instrumentation will not
             # see them.
-            # TODO(robieta): Should `.step()` be excluded from caching?
             self.assertNotEqual(
                 self.gradient_detected(prof, _EventType.PyCall, w0.grad, w0),
                 set_to_none,
@@ -723,100 +724,6 @@ class TestDataFlow(TestCase):
         )
 
         return
-
-        x = torch.ones((25,))
-        w0 = torch.ones((1,), requires_grad=True)
-        w1 = torch.ones((1,), requires_grad=True)
-
-        with profile() as prof_no_grad:
-            with torch.no_grad():
-                x.mul(w0).relu().mul(w1).relu().sum()
-
-        # TODO: one with `.logsumexp(dim=0)`
-
-        self.assertExpectedInline(
-            self._format_graph(prof_no_grad),
-            """\
-            aten::mul                 T0(v0), T1(v0)   ->  T2(v0)
-            aten::relu                T2(v0)           ->  T3(v0)
-            [memory]                  T2(v0*)          ->
-            aten::mul                 T3(v0), T4(v0)   ->  T5(v0)
-            [memory]                  T3(v0*)          ->
-            aten::relu                T5(v0)           ->  T6(v0)
-            [memory]                  T5(v0*)          ->
-            aten::sum                 T6(v0)           ->  T7(v0)
-            [memory]                  T6(v0*)          ->
-            [memory]                  T7(v0*)          ->""",
-        )
-
-        with profile() as prof_grad:
-            loss = x.mul(w0).relu().mul(w1).relu().sum()
-            loss.backward()
-
-        self.assertExpectedInline(
-            self._format_graph(prof_grad),
-            """\
-            aten::mul                 T0(v0), T1(v0)   ->  T2(v0)
-            aten::relu                T2(v0)           ->  T3(v0)
-            [memory]                  T2(v0*)          ->
-            aten::mul                 T3(v0), T4(v0)   ->  T5(v0)
-            aten::relu                T5(v0)           ->  T6(v0)
-            [memory]                  T5(v0*)          ->
-            aten::sum                 T6(v0)           ->  T7(v0)
-            aten::ones_like           T7(v0)           ->  T8(v0)
-            SumBackward0              T8(v0)           ->  T8(v1)
-            ReluBackward0             T6(v0), T8(v1)   ->  T8(v2), T9(v0)
-            [memory]                  T6(v0*)          ->
-            MulBackward0              T3(v0), T4(v0), T9(v0)  ->  T9(v1), T10(v0), T11(v0)
-            aten::sum                 T10(v0)          ->  T12(v0)
-            [memory]                  T10(v0*)         ->
-            [memory]                  T9(v1*)          ->
-            AccumulateGrad            T12(v0)          ->  T12(v1)
-            ReluBackward0             T3(v0), T11(v0)  ->  T11(v1), T13(v0)
-            [memory]                  T11(v1*)         ->
-            [memory]                  T3(v0*)          ->
-            MulBackward0              T0(v0), T13(v0)  ->  T13(v1), T14(v0)
-            aten::sum                 T14(v0)          ->  T15(v0)
-            [memory]                  T14(v0*)         ->
-            [memory]                  T13(v1*)         ->
-            AccumulateGrad            T15(v0)          ->  T15(v1)
-            [memory]                  T8(v2*)          ->""",
-        )
-
-        # Second time grads are already initialized.
-        with profile() as prof_grad:
-            loss = x.mul(w0).relu().mul(w1).relu().sum()
-            loss.backward()
-
-        self.assertExpectedInline(
-            self._format_graph(prof_grad),
-            """\
-            aten::mul                 T0(v0), T1(v0)   ->  T2(v0)
-            aten::relu                T2(v0)           ->  T3(v0)
-            [memory]                  T2(v0*)          ->
-            aten::mul                 T3(v0), T4(v0)   ->  T5(v0)
-            aten::relu                T5(v0)           ->  T6(v0)
-            [memory]                  T5(v0*)          ->
-            aten::sum                 T6(v0)           ->  T7(v0)
-            aten::ones_like           T7(v0)           ->  T8(v0)
-            SumBackward0              T8(v0)           ->  T8(v1)
-            ReluBackward0             T6(v0), T8(v1)   ->  T8(v2), T9(v0)
-            [memory]                  T6(v0*)          ->
-            MulBackward0              T3(v0), T4(v0), T9(v0)  ->  T9(v1), T10(v0), T11(v0)
-            aten::sum                 T10(v0)          ->  T12(v0)
-            [memory]                  T10(v0*)         ->
-            [memory]                  T9(v1*)          ->
-            AccumulateGrad            T12(v0*), T13(v0)  ->  T13(v1)
-            ReluBackward0             T3(v0), T11(v0)  ->  T11(v1), T14(v0)
-            [memory]                  T11(v1*)         ->
-            [memory]                  T3(v0*)          ->
-            MulBackward0              T0(v0), T14(v0)  ->  T14(v1), T15(v0)
-            aten::sum                 T15(v0)          ->  T16(v0)
-            [memory]                  T15(v0*)         ->
-            [memory]                  T14(v1*)         ->
-            AccumulateGrad            T16(v0*), T17(v0)  ->  T17(v1)
-            [memory]                  T8(v2*)          ->""",
-        )
 
 
 @skipIfTorchDynamo("TorchDynamo changes Python calls that memory profiling relies on.")
@@ -1554,9 +1461,9 @@ class TestMemoryProfilerE2E(TestCase):
         # means that when we free `x` the allocator doesn't actually know how
         # many bytes are in the allocation, and thus there's no point to
         # calling `c10::reportMemoryUsageToProfiler`. So in order to test that
-        # memory profiler processes this case correctly we need to use CUDA
+        # memory profiler processes this case correctly we need to use NPU
         # where we do always keep a record.
-        x = torch.ones((1024,), device="cuda" if torch.cuda.is_available() else "cpu")
+        x = torch.ones((1024,), device="npu" if torch.npu.is_available() else "cpu")
 
         with profile() as prof:
             # We never see `x` used so we don't know the storage is for a
@@ -1591,7 +1498,7 @@ class TestMemoryProfilerE2E(TestCase):
         actual = [(action, size) for _, action, _, size in memory_profile.timeline]
 
         # See above.
-        if not torch.cuda.is_available():
+        if not torch.npu.is_available():
             expected = expected[2:]
             for event in expected:
                 self.assertTrue(event in actual, f"event: {event} was not found in actual.")
