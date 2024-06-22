@@ -692,9 +692,14 @@ def npu_quantize_meta(self, scales, zero_points, dtype, axis=1, div_mode=True):
 
 
 @impl(m, "npu_dynamic_quant")
-def npu_dynamic_quant(input_dummy, *, smooth_scales=None):
-    return (torch.empty_like(input_dummy, dtype=torch.int8),
-             torch.empty_like(input_dummy.sum(dim=-1), dtype=torch.float32))
+def npu_dynamic_quant(input_dummy, *, smooth_scales=None, is_symmetrical=True, dst_type=torch.int8):
+    if is_symmetrical:
+        return (torch.empty_like(input_dummy, dtype=torch.int8),
+                torch.empty_like(input_dummy.sum(dim=-1), dtype=torch.float32))
+    else:
+        return (torch.empty_like(input_dummy, dtype=torch.int8),
+                torch.empty_like(input_dummy.sum(dim=-1), dtype=torch.float32),
+                torch.empty_like(input_dummy.sum(dim=-1), dtype=torch.float32))
 
 
 @impl(m, "npu_anti_quant")
