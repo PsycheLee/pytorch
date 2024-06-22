@@ -21,7 +21,10 @@ from torch.testing._internal.common_utils import (
 )
 from torch.utils._pytree import tree_map
 
-# These functions can vary from based on platform and build (e.g. with CUDA)
+import torch_npu
+import torch_npu.testing
+
+# These functions can vary from based on platform and build (e.g. with NPU)
 # and generally distract from rather than adding to the test.
 PRUNE_ALL = 1
 KEEP_ELLIPSES = 2
@@ -34,20 +37,10 @@ PRUNE_FUNCTIONS = {
     "torch/profiler/profiler.py(...): _transit_action": KEEP_ELLIPSES,
     "<built-in method __exit__ of torch._C.DisableTorchFunctionSubclass object at 0xXXXXXXXXXXXX>": PRUNE_ALL,
     "cudaStreamIsCapturing": PRUNE_ALL,
-    # These show up only on CUDA, prune them so the CUDA and CPU expected results can be the same
+    # These show up only on NPU, prune them so the NPU and CPU expected results can be the same
     "cudaGetDeviceCount": PRUNE_ALL,
     "cudaGetDeviceProperties_v2": PRUNE_ALL,
 }
-
-# ROCTracer is currently not producing events that profiler can extract. We
-# should bring it up to parity with CUPTI Kineto / profiler integration, but in
-# the mean time there is still utility in running tests but not checking that
-# the values match expected value.
-#  1) We will still catch runtime errors and assert failures
-#  2) We can diff the output to see how far we are from parity
-#
-# TODO: We also fail to capture events for Windows on some platforms.
-ALLOW_CUDA_FAILURE = (torch.version.hip is not None) or IS_WINDOWS
 
 
 class TorchFunctionTensor(torch.Tensor):
@@ -130,7 +123,7 @@ class ProfilerTree:
         flat_nodes = flatten(profiler.kineto_results.experimental_event_tree())
 
         # Profiler inserts a `cudaDeviceSynchronize` at the end of profiling.
-        # and may also insert 'Context Sync' CUDA synchronization event.
+        # and may also insert 'Context Sync' NPU synchronization event.
         if flat_nodes and flat_nodes[-2][1] == "cudaDeviceSynchronize":
             flat_nodes = flat_nodes[:-2]
 
@@ -257,9 +250,8 @@ class TestProfilerTree(TestCase):
                 else:
                     raise
 
-    # TODO: Add logic for CUDA version of test
     @ProfilerTree.test
-    @unittest.skipIf(torch.cuda.is_available(), "Test not working for CUDA")
+    @unittest.skipIf(torch.npu.is_available(), "Test not working for NPU")
     def test_profiler_experimental_tree(self):
         t1, t2 = torch.ones(1, requires_grad=True), torch.ones(1, requires_grad=True)
         with torch.profiler.profile() as p:
@@ -312,9 +304,8 @@ class TestProfilerTree(TestCase):
                   detach""",
         )
 
-    # TODO: Add logic for CUDA version of test
     @ProfilerTree.test
-    @unittest.skipIf(torch.cuda.is_available(), "Test not working for CUDA")
+    @unittest.skipIf(torch.npu.is_available(), "Test not working for NPU")
     def test_profiler_experimental_tree_with_record_function(self):
         with torch.profiler.profile() as p:
             with torch.autograd.profiler.record_function("Top level Annotation"):
@@ -362,9 +353,8 @@ class TestProfilerTree(TestCase):
                       aten::copy_""",
         )
 
-    # TODO: Add logic for CUDA version of test
     @ProfilerTree.test
-    @unittest.skipIf(torch.cuda.is_available(), "Test not working for CUDA")
+    @unittest.skipIf(torch.npu.is_available(), "Test not working for NPU")
     def test_profiler_experimental_tree_with_memory(self):
         t1, t2 = torch.ones(1, requires_grad=True), torch.ones(1, requires_grad=True)
         with torch.profiler.profile(profile_memory=True) as p:
@@ -738,359 +728,6 @@ class TestProfilerTree(TestCase):
               torch/profiler/profiler.py(...): __exit__
                 torch/profiler/profiler.py(...): stop
                   ...""",
-        )
-
-    @unittest.skip("https://github.com/pytorch/pytorch/issues/83606")
-    @unittest.skipIf(not torch.cuda.is_available(), "CUDA is required")
-    @ProfilerTree.test
-    def test_profiler_experimental_tree_cuda(self):
-        with torch.profiler.profile(profile_memory=True) as p:
-            weight = torch.ones(1, device="cuda", requires_grad=True)
-            x = torch.ones(1, device="cuda")
-            y = torch.add(weight, x)
-            loss = torch.pow(y, 2)
-            loss.backward()
-            torch.optim.SGD([weight], lr=0.01, momentum=0.9).step()
-
-        self.assertTreesMatch(
-            ProfilerTree.format(p.profiler, 12),
-            """\
-            aten::ones
-              aten::empty
-                [memory]
-              aten::fill_
-                cudaLaunchKernel
-                  void at::native::vectorized_elementwise_kernel<...>(...)
-            aten::ones
-              aten::empty
-                [memory]
-              aten::fill_
-                cudaLaunchKernel
-                  void at::native::vectorized_elementwise_kernel<...>(...)
-            aten::add
-              cudaLaunchKernel
-                void at::native::vectorized_elementwise_kernel<...>(...)
-              [memory]
-            aten::pow
-              cudaLaunchKernel
-                void at::native::vectorized_elementwise_kernel<...>(...)
-              aten::result_type
-              aten::to
-              [memory]
-            aten::ones_like
-              aten::empty_like
-                aten::empty_strided
-                  [memory]
-              aten::fill_
-                cudaLaunchKernel
-                  void at::native::vectorized_elementwise_kernel<...>(...)
-            autograd::engine::evaluate_function: PowBackward0
-              PowBackward0
-                aten::pow
-                  aten::result_type
-                  aten::to
-                  [memory]
-                  aten::copy_
-                    cudaMemcpyAsync
-                      Memcpy DtoD (Device -> Device)
-                aten::mul
-                  [memory]
-                  aten::mul
-                    cudaLaunchKernel
-                      void at::native::vectorized_elementwise_kernel<...>(...)
-                    [memory]
-                  [memory]
-                aten::mul
-                  cudaLaunchKernel
-                    void at::native::vectorized_elementwise_kernel<...>(...)
-                  [memory]
-                [memory]
-                [memory]
-            autograd::engine::evaluate_function: AddBackward0
-              AddBackward0
-            autograd::engine::evaluate_function: torch::autograd::AccumulateGrad
-              torch::autograd::AccumulateGrad
-                aten::detach
-                  detach
-            [memory]
-            aten::zeros
-              aten::zeros
-                aten::empty
-                  [memory]
-                aten::zero_
-            Optimizer.step#SGD.step
-              aten::empty
-                [memory]
-              [memory]
-              [memory]
-              aten::clone
-                aten::empty_strided
-                  [memory]
-                aten::copy_
-                  cudaMemcpyAsync
-                    Memcpy DtoD (Device -> Device)
-              aten::detach
-                detach
-              aten::add_
-                cudaLaunchKernel
-                  void at::native::vectorized_elementwise_kernel<...>(...)
-            [memory]""",  # noqa: B950
-            allow_failure=ALLOW_CUDA_FAILURE,
-        )
-
-    @unittest.skip("https://github.com/pytorch/pytorch/issues/83606")
-    @unittest.skipIf(not torch.cuda.is_available(), "CUDA is required")
-    @ProfilerTree.test
-    def test_profiler_experimental_tree_cuda_with_stream(self):
-        streams = [torch.cuda.Stream() for _ in range(3)]
-        results = []
-        with torch.profiler.profile(profile_memory=True) as p:
-            x = torch.ones((4, 4), device="cuda")
-            for stream in streams:
-                with torch.cuda.stream(stream):
-                    results.append(torch.tanh(x) - x)
-        del results
-        for s in streams:
-            torch.cuda.current_stream().wait_stream(s)
-
-        self.assertTreesMatch(
-            ProfilerTree.format(p.profiler, 12),
-            """\
-            aten::ones
-              aten::empty
-                [memory]
-              aten::fill_
-                cudaLaunchKernel
-                  void at::native::vectorized_elementwise_kernel<...>(...)
-            aten::tanh
-              cudaMalloc
-              cudaLaunchKernel
-                void at::native::vectorized_elementwise_kernel<...>(...)
-              [memory]
-            aten::sub
-              cudaLaunchKernel
-                void at::native::vectorized_elementwise_kernel<...>(...)
-              [memory]
-            [memory]
-            aten::tanh
-              cudaMalloc
-              cudaLaunchKernel
-                void at::native::vectorized_elementwise_kernel<...>(...)
-              [memory]
-            aten::sub
-              cudaLaunchKernel
-                void at::native::vectorized_elementwise_kernel<...>(...)
-              [memory]
-            [memory]
-            aten::tanh
-              cudaMalloc
-              cudaLaunchKernel
-                void at::native::vectorized_elementwise_kernel<...>(...)
-              [memory]
-            aten::sub
-              cudaLaunchKernel
-                void at::native::vectorized_elementwise_kernel<...>(...)
-              [memory]
-            [memory]""",
-            allow_failure=ALLOW_CUDA_FAILURE,
-        )
-
-    @unittest.skip("https://github.com/pytorch/pytorch/issues/83606")
-    @unittest.skipIf(
-        TEST_WITH_CROSSREF, "crossref intercepts calls and changes the callsite."
-    )
-    @unittest.skipIf(not torch.cuda.is_available(), "CUDA is required")
-    @ProfilerTree.test
-    def test_profiler_experimental_tree_cuda_detailed(self):
-        model = torch.nn.modules.Linear(1, 1, device="cuda")
-        model.train()
-        opt = torch.optim.SGD(model.parameters(), lr=0.01, momentum=0.9)
-
-        def step():
-            x = torch.ones((1, 1), device="cuda")
-            loss = model(x)
-            loss.backward()
-            opt.step()
-
-        # Warmup
-        for _ in range(3):
-            step()
-
-        with torch.profiler.profile(profile_memory=True, with_stack=True) as p:
-            step()
-
-        self.assertTreesMatch(
-            ProfilerTree.format(p.profiler, 12),
-            """\
-            test_profiler_tree.py(...): test_profiler_experimental_tree_cuda_detailed
-              torch/profiler/profiler.py(...): __enter__
-                ...
-              test_profiler_tree.py(...): step
-                <built-in method ones of type object at 0xXXXXXXXXXXXX>
-                  aten::ones
-                    aten::empty
-                      [memory]
-                    aten::fill_
-                      cudaLaunchKernel
-                        void at::native::vectorized_elementwise_kernel<...>(...)
-                nn.Module: Linear_0
-                  <built-in method _get_tracing_state of PyCapsule object at 0xXXXXXXXXXXXX>
-                  torch/nn/modules/linear.py(...): forward
-                    torch/nn/modules/module.py(...): __getattr__
-                    torch/nn/modules/module.py(...): __getattr__
-                    <built-in function linear>
-                      aten::linear
-                        aten::t
-                          aten::transpose
-                            aten::as_strided
-                        aten::addmm
-                          cudaMemcpyAsync
-                            Memcpy DtoD (Device -> Device)
-                          cudaLaunchKernel
-                            void ..._kernel<...>(...)
-                          [memory]
-                          aten::expand
-                            aten::as_strided
-                torch/_tensor.py(...): backward
-                  <built-in function _has_torch_function_unary>
-                  torch/autograd/__init__.py(...): backward
-                    <built-in function isinstance>
-                    <built-in function isinstance>
-                    <built-in function len>
-                    torch/autograd/__init__.py(...): _tensor_or_tensors_to_tuple
-                    torch/autograd/__init__.py(...): _make_grads
-                      <built-in function isinstance>
-                      <built-in method numel of Tensor object at 0xXXXXXXXXXXXX>
-                      <built-in method ones_like of type object at 0xXXXXXXXXXXXX>
-                        aten::ones_like
-                          aten::empty_like
-                            aten::empty_strided
-                              [memory]
-                          aten::fill_
-                            cudaLaunchKernel
-                              void at::native::vectorized_elementwise_kernel<...>(...)
-                      <built-in method append of list object at 0xXXXXXXXXXXXX>
-                    <built-in method run_backward of torch._C._EngineBase object at 0xXXXXXXXXXXXX>
-                      autograd::engine::evaluate_function: AddmmBackward0
-                        AddmmBackward0
-                          aten::t
-                            aten::transpose
-                              aten::as_strided
-                          aten::mm
-                            cudaLaunchKernel
-                              void ..._kernel<...>(...)
-                            [memory]
-                          aten::t
-                            aten::transpose
-                              aten::as_strided
-                        aten::sum
-                          aten::sum
-                            cudaLaunchKernel
-                              void at::native::reduce_kernel<...>(...)
-                            [memory]
-                        aten::view
-                          aten::view
-                      autograd::engine::evaluate_function: torch::autograd::AccumulateGrad
-                        torch::autograd::AccumulateGrad
-                          aten::add_
-                            cudaLaunchKernel
-                              void at::native::vectorized_elementwise_kernel<...>(...)
-                          [memory]
-                      autograd::engine::evaluate_function: TBackward0
-                        TBackward0
-                          aten::t
-                            aten::transpose
-                              aten::as_strided
-                      autograd::engine::evaluate_function: torch::autograd::AccumulateGrad
-                        torch::autograd::AccumulateGrad
-                          aten::add_
-                            cudaLaunchKernel
-                              void at::native::vectorized_elementwise_kernel<...>(...)
-                          [memory]
-                  [memory]
-                torch/optim/optimizer.py(...): wrapper
-                  <built-in method format of str object at 0xXXXXXXXXXXXX>
-                  torch/autograd/profiler.py(...): __init__
-                    <built-in method zeros of type object at 0xXXXXXXXXXXXX>
-                      aten::zeros
-                        aten::zeros
-                          aten::empty
-                            [memory]
-                          aten::zero_
-                  torch/autograd/profiler.py(...): __enter__
-                    torch/_ops.py(...): __call__
-                      <built-in method _record_function_enter of PyCapsule object at 0xXXXXXXXXXXXX>
-                        Optimizer.step#SGD.step
-                          aten::empty
-                            [memory]
-                          [memory]
-                    [memory]
-                  torch/optim/optimizer.py(...): _use_grad
-                    <built-in function is_grad_enabled>
-                    torch/autograd/grad_mode.py(...): __init__
-                      <built-in function is_grad_enabled>
-                      <built-in function _set_grad_enabled>
-                    torch/optim/sgd.py(...): step
-                      <built-in method append of list object at 0xXXXXXXXXXXXX>
-                      <built-in method append of list object at 0xXXXXXXXXXXXX>
-                      torch/_tensor.py(...): __hash__
-                        <built-in function id>
-                      <built-in method append of list object at 0xXXXXXXXXXXXX>
-                      <built-in method append of list object at 0xXXXXXXXXXXXX>
-                      <built-in method append of list object at 0xXXXXXXXXXXXX>
-                      torch/_tensor.py(...): __hash__
-                        <built-in function id>
-                      <built-in method append of list object at 0xXXXXXXXXXXXX>
-                      torch/optim/sgd.py(...): sgd
-                        torch/optim/sgd.py(...): _single_tensor_sgd
-                          <built-in method mul_ of Tensor object at 0xXXXXXXXXXXXX>
-                            [memory]
-                            aten::mul_
-                              cudaLaunchKernel
-                                void at::native::vectorized_elementwise_kernel<...>(...)
-                            [memory]
-                          <built-in method add_ of Tensor object at 0xXXXXXXXXXXXX>
-                            aten::add_
-                              cudaLaunchKernel
-                                void at::native::vectorized_elementwise_kernel<...>(...)
-                          <built-in method add_ of Tensor object at 0xXXXXXXXXXXXX>
-                            aten::add_
-                              cudaLaunchKernel
-                                void at::native::vectorized_elementwise_kernel<...>(...)
-                          <built-in method mul_ of Tensor object at 0xXXXXXXXXXXXX>
-                            [memory]
-                            aten::mul_
-                              cudaLaunchKernel
-                                void at::native::vectorized_elementwise_kernel<...>(...)
-                            [memory]
-                          <built-in method add_ of Tensor object at 0xXXXXXXXXXXXX>
-                            aten::add_
-                              cudaLaunchKernel
-                                void at::native::vectorized_elementwise_kernel<...>(...)
-                          <built-in method add_ of Tensor object at 0xXXXXXXXXXXXX>
-                            aten::add_
-                              cudaLaunchKernel
-                                void at::native::vectorized_elementwise_kernel<...>(...)
-                      torch/_tensor.py(...): __hash__
-                        <built-in function id>
-                      torch/_tensor.py(...): __hash__
-                        <built-in function id>
-                    torch/autograd/grad_mode.py(...): __init__
-                      <built-in function is_grad_enabled>
-                      <built-in function _set_grad_enabled>
-                  torch/autograd/profiler.py(...): __exit__
-                    torch/_ops.py(...): __call__
-                      <built-in method _record_function_exit of PyCapsule object at 0xXXXXXXXXXXXX>
-              [memory]
-              [memory]
-              torch/profiler/profiler.py(...): __exit__
-                torch/profiler/profiler.py(...): stop
-                  torch/profiler/profiler.py(...): _transit_action
-                    <built-in method get of dict object at 0xXXXXXXXXXXXX>
-                      enum.py(...): __hash__
-                        <built-in function hash>
-                    ...""",  # noqa: B950
-            allow_failure=ALLOW_CUDA_FAILURE,
         )
 
 
