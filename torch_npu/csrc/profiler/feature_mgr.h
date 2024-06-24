@@ -6,6 +6,7 @@
 #include <unordered_map>
 #include <vector>
 #include <tuple>
+#include <string.h>
 
 #include "third_party/acl/inc/acl/acl_prof.h"
 
@@ -30,15 +31,20 @@ struct FeatureInfo {
                 const char* tempAffectedComponentVersion, const char* tempInfoLog)
     {
         // 0 tempData, 1 structData
-        std::vector<std::tuple<const char*, char*>> copyList = {
-            {tempCompatibility, compatibility},
-            {tempFeatureVersion, featureVersion},
-            {tempAffectedComponent, affectedComponent},
-            {tempAffectedComponentVersion, affectedComponentVersion},
-            {tempInfoLog, infoLog},
+        std::vector<std::tuple<const char*, char*, size_t>> copyList = {
+            {tempCompatibility, compatibility, sizeof(compatibility)},
+            {tempFeatureVersion, featureVersion, sizeof(featureVersion)},
+            {tempAffectedComponent, affectedComponent, sizeof(affectedComponent)},
+            {tempAffectedComponentVersion, affectedComponentVersion, sizeof(affectedComponentVersion)},
+            {tempInfoLog, infoLog, sizeof(infoLog)},
         };
-        std::all_of(copyList.begin(), copyList.end(), [](std::tuple<const char*, char*>& copyNode) {
-            std::strcpy(std::get<1>(copyNode), std::get<0>(copyNode));
+        std::all_of(copyList.begin(), copyList.end(), [](std::tuple<const char*, char*, size_t>& copyNode) {
+            const char* src = std::get<0>(copyNode);
+            char* dest = std::get<1>(copyNode);
+            size_t destSize = std::get<2>(copyNode);
+            if (strcpy_s(dest, destSize, src) != 0) {
+                return false;
+            }
             return true;
         });
     }
