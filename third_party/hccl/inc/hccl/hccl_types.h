@@ -18,6 +18,8 @@ const uint32_t HCCL_COMM_CONFIG_MAGIC_WORD = 0xf0f0f0f0;
 const uint32_t HCCL_COMM_CONFIG_VERSION = 1;
 const uint32_t HCCL_COMM_DEFAULT_BUFFSIZE = 200;                // 200MB buffer size
 const uint32_t HCCL_COMM_DEFAULT_DETERMINISTIC = 0;             // Disable deterministic calculations
+const uint32_t HCCL_COMM_DEFAULT_TRAFFIC_CLASS = 132;
+const uint32_t HCCL_COMM_DEFAULT_SERVICE_LEVEL = 4;
 
 /**
  * @brief HCCL functions return value definition
@@ -123,6 +125,11 @@ typedef struct HcclCommConfigDef {
     uint32_t hcclBufferSize;
     uint32_t hcclDeterministic;
 } HcclCommConfig;
+
+typedef struct HcclCommConfigDef_qos : public HcclCommConfigDef {
+    uint32_t hcclRdmaTrafficClass;
+    uint32_t hcclrdmaServerLevel;
+} HcclCommConfig_qos;
 #ifdef __cplusplus
 }
 #endif // __cplusplus

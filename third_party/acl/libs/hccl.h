@@ -75,6 +75,11 @@ typedef struct HcclCommConfigDef {
     u32 hcclDeterministic;
 } HcclCommConfig;
 
+typedef struct HcclCommConfigDef_qos : public HcclCommConfigDef {
+    u32 hcclRdmaTrafficClass;
+    u32 hcclrdmaServerLevel;
+} HcclCommConfig_qos;
+
 /* handle to communicator */
 typedef void *hcclComm_t;
 typedef void *rtStream_t;
