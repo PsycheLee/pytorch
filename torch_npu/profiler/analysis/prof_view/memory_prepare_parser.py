@@ -85,7 +85,7 @@ class MemoryPrepareParser(BaseParser):
             if record.is_npu():
                 if record.is_inner_allocator():
                     npu_memory_dict.setdefault(record.pid, []).append(record)
-                self.pta_record_list.append(record)
+                    self.pta_record_list.append(record)
         for torch_op in self._torch_op_node:
             torch_op_dict.setdefault(torch_op.pid, []).append(torch_op)
         for pid_key, memory_records in npu_memory_dict.items():
