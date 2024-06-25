@@ -130,17 +130,45 @@ class MemoryViewParser(BaseParser):
             pta_ptr += 1
 
     def _add_device_type_for_npu(self, npu_app_memory_file_set: set):
-        if npu_app_memory_file_set:
-            sub_file = next(iter(npu_app_memory_file_set))
+        # get device id from npu memory file
+        def get_device_id_from_file(file_set: set) -> list:
+            from ....utils.path_manager import PathManager
+            import csv
+
+            device_id_list = []
+            if not file_set:
+                return device_id_list
+            
+            # only need to read one file if there exist more than one files
+            sub_file = next(iter(file_set))
+            # all_data = FileManager.read_csv_file(sub_file, file_type_bean)
+            PathManager.check_directory_path_readable(sub_file)
+            if not os.path.isfile(sub_file):
+                return device_id_list
+            file_size = os.path.getsize(sub_file)
+            if file_size <= 0:
+                return device_id_list
+            if file_size > Constant.MAX_CSV_SIZE:
+                warn(f"The file size exceeds the preset value, please check the file: {sub_file}")
+                return device_id_list
+            
             try:
-                device_id = os.path.basename(sub_file).split(".")[0].split("_")[2]
-            except IndexError:
-                warn(f"Can't get npu memory device id!")
-                return
-            device_tag = f"NPU:{device_id}"
-            for record in self.size_record_list:
-                if record[0] == Constant.APP:
-                    record.append(device_tag)
+                with open(sub_file, newline="") as csv_file:
+                    reader = csv.DictReader(csv_file)
+                    for row in reader:
+                        if row.get("event") == Constant.APP:
+                            device_id_list.append(row.get("Device_id"))
+            except Exception as err:
+                raise RuntimeError(f"Failed to read the file: {sub_file}" + prof_error(ErrCode.UNAVAIL)) from err
+            
+            return device_id_list
+        
+        device_tag_list = get_device_id_from_file(npu_app_memory_file_set)
+        if len(device_tag_list) != len(self.size_record_list):
+            warn("The device id list can't match the size record list!")
+        for record, device_tag in zip(self.size_record_list, device_tag_list):
+            if record[0] == Constant.APP:
+                record.append(f"NPU:{device_tag}")
 
     def split_component_ge(self, data: list):
         for row in data:
