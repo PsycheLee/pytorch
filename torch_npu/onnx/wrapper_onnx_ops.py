@@ -714,7 +714,7 @@ class _NPUFusedInferAttentionScoreOP(torch.autograd.Function):
                  num_heads: int = 1, scale: float = 1.0,
                  pre_tokens: int = 2147483647, next_tokens: int = 2147483647,
                  input_layout: str = "BSH", num_key_value_heads: int = 0,
-                 sparse_mode: int = 0, inner_precise: int = 0, block_size: int = 0,
+                 sparse_mode: int = 0, inner_precise: int = 2, block_size: int = 0,
                  antiquant_mode: int = 0, softmax_lse_flag: bool = False,
                  key_antiquant_mode: int = 0, value_antiquant_mode: int = 0):
         return g.op("npu::NPUFusedInferAttentionScoreOP", self, query, key, value,
