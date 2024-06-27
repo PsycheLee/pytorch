@@ -2,7 +2,7 @@
 
 import os
 import re
-import sys
+
 import subprocess
 import threading
 import queue
