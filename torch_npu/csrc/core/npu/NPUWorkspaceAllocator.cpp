@@ -10,6 +10,7 @@
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
 
 namespace c10_npu {
@@ -60,12 +61,7 @@ public:
             aclError err = c10_npu::acl::AclrtMallocAlign32(
                 &block_ptr, block_size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST);
             if (err != ACL_ERROR_NONE) {
-                int device = 0;
-                NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
-                TORCH_CHECK(false,
-                    "NPU out of memory. NPUWorkingAllocator tried to allocate ",
-                    alloc_size,
-                    "bytes in NPU ", device, ". ", PTA_ERROR(ErrCode::MEMORY));
+                return nullptr;
             }
 
             ASCEND_LOGD("NPUWorkingAllocator malloc by AclrtMallocAlign32: size=%zu", block_size);
@@ -141,6 +137,23 @@ public:
     {
         void* old_ptr = device_allocator[device]->get_current_ptr();
         *new_ptr = static_cast<void*>(device_allocator[device]->malloc(size));
+
+        // Free all cached blocks and try again.
+        if ((*new_ptr) == nullptr) {
+            empty_cache(true);
+            c10_npu::NPUCachingAllocator::emptyCache(true);
+            *new_ptr = static_cast<void*>(device_allocator[device]->malloc(size));
+        }
+
+        if ((*new_ptr) == nullptr) {
+            int device = 0;
+            NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+            TORCH_CHECK(false,
+                "NPU out of memory. NPUWorkingAllocator tried to allocate ",
+                size,
+                "bytes in NPU ", device, ". ", PTA_ERROR(ErrCode::MEMORY));
+        }
+
         if (old_ptr != (*new_ptr)) {
             remove_allocated_block(old_ptr);
             add_allocated_block(*new_ptr, device);
