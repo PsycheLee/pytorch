@@ -59,7 +59,6 @@ std::map<c10d::ReduceOp, std::string> unsupportedOp = {
     {c10d::ReduceOp::BXOR, "BXOR"}
 };
 
-bool nslb_is_end = false;
 char* nslb_path = c10_npu::option::OptionsManager::GetNslbPath();
 
 int64_t physical_numel(const at::Tensor& self)
@@ -1396,7 +1395,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
 
     pre(hcclStreams, work);
 
-    if (nslb_path != nullptr && !nslb_is_end) {
+    if (nslb_path != nullptr && !nslb_is_end_) {
         auto nslb_num = c10_npu::option::OptionsManager::GetNslbCntVal();
         if (seq_ <= nslb_num) {
             size_t dataVol = 0;
@@ -1408,7 +1407,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
             recordDataVol(opTypeToString(opType), std::to_string(dataVol), atoi(global_rank), hcclComms);
         }
         if (seq_ >= nslb_num) {
-            nslb_is_end = true;
+            nslb_is_end_ = true;
             nslb_record_end();
         }
     }
