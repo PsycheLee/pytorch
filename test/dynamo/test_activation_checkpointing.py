@@ -1,6 +1,5 @@
 # Owner(s): ["module: dynamo"]
 import functools
-import unittest
 from importlib import import_module
 
 import torch
