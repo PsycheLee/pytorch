@@ -29,12 +29,21 @@ def npu_incre_flash_attention_forward(query, key, value, *, padding_mask=None, a
 
 @impl(m, "npu_prompt_flash_attention")
 def npu_prompt_flash_attention_forward(query, key, value, *, padding_mask=None, atten_mask=None, pse_shift=None, actual_seq_lengths=None, deq_scale1=None, quant_scale1=None, deq_scale2=None, quant_scale2=None, quant_offset2=None, num_heads=1, scale_value=1.0, pre_tokens=2147473647, next_tokens=0, input_layout="BSH", num_key_value_heads=0, actual_seq_lengths_kv=None, sparse_mode=0):
-    if quant_scale2 is not None:
-        return torch.empty_like(query, dtype=torch.int8)
-    elif query.dtype == torch.int8:
-        return torch.empty_like(query, dtype=torch.half)
+    tmp_out = torch.empty_like(query, dtype=query.dtype, device='meta')
+    if input_layout == "BNSD_BSND":
+        tmp_out = torch.empty([query.size(0), query.size(2), query.size(1), query.size(3)], dtype=query.dtype, device='meta')
+    elif input_layout == "SH":
+        tmp_out = torch.empty([query.size(0), query.size(1)], dtype=query.dtype, device='meta')
+    elif input_layout == "BSH" or input_layout == "NSD":
+        tmp_out = torch.empty([query.size(0), query.size(1), query.size(2)], dtype=query.dtype, device='meta')
     else:
-        return torch.empty_like(query, dtype=query.dtype)
+        tmp_out = torch.empty([query.size(0), query.size(1), query.size(2), query.size(3)], dtype=query.dtype, device='meta')
+    if quant_scale2 is not None:
+        return torch.empty_like(tmp_out, dtype=torch.int8)
+    elif query.dtype == torch.int8:
+        return torch.empty_like(tmp_out, dtype=torch.half)
+    else:
+        return torch.empty_like(tmp_out, dtype=query.dtype)
 
 
 @impl(m, "npu_fusion_attention")
