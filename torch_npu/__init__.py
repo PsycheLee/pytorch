@@ -190,8 +190,6 @@ all_monkey_patches = [
     ["nn.parallel.distributed._get_device_index", torch_npu.npu._get_device_index],
     ["distributed.distributed_c10d", torch_npu.distributed.distributed_c10d],
     ["nn.parallel.distributed._get_default_group", torch_npu.distributed.distributed_c10d._get_default_group],
-    ["nn.functional", npu_functional],
-    ["nn", npu_modules],
     ["device", torch_npu._C.device],
 ]
 
