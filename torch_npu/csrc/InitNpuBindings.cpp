@@ -14,6 +14,7 @@
 #include "torch_npu/csrc/npu/Module.h"
 #include "torch_npu/csrc/utils/TensorType.h"
 #include "torch_npu/csrc/utils/AutocastMode.h"
+#include "torch_npu/csrc/pyqueue/init.h"
 #include "third_party/profiler/python/combined_traceback.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
@@ -129,6 +130,8 @@ PyObject* initModule() {
     AddPyMethodDefs(methods, torch_npu::distributed::python_functions());
     AddPyMethodDefs(methods, torch_npu::utils::npu_extension_functions());
     AddPyMethodDefs(methods, torch_npu::autocast::autocast_mode_functions());
+    AddPyMethodDefs(methods, torch_npu::pyqueue::pyqueue_functions());
+
     static struct PyModuleDef torchnpu_module = {
         PyModuleDef_HEAD_INIT,
         "torch_npu._C",
@@ -150,6 +153,7 @@ PyObject* initModule() {
     RegisterNPUDeviceMemories(module);
     BindGetDeviceMemories(module);
     RegisterNpuPluggableAllocator(module);
+
     initCommMethods();
     torch::installCapturedTracebackPython();
     return module;
