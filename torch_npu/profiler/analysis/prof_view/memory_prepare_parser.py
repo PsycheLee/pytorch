@@ -129,6 +129,7 @@ class MemoryPrepareParser(BaseParser):
 
     def _complete_record_entry(self, ptr_records: list, torch_ops: list) -> list:
         ret_list = list()
+        torch_ops = [torch_op for torch_op in torch_ops if torch_op.name != "empty_tensor"]
         for records in ptr_records:
             combine_data = list()
             records_len = len(records)
