@@ -562,9 +562,6 @@
     "nested_tensor",
     "to_padded_tensor"
   ],
-  "torch.nn": [
-    "DropoutWithByteMask"
-  ],
   "torch.nn.common_types": [
     "Optional",
     "Tensor",
@@ -596,7 +593,6 @@
     "conv_transpose2d",
     "conv_transpose3d",
     "cosine_similarity",
-    "dropout_with_byte_mask",
     "elu_",
     "gelu",
     "handle_torch_function",
