@@ -785,11 +785,16 @@ class NPUAntiQuantOP(torch.autograd.Function):
         else:
             raise TypeError("The argument 'dst_dtype' must be torch.float16 or torch.bfloat16." +
                             pta_error(ErrCode.TYPE))
-        
+
         if src_dtype is None or src_dtype == torch.int8:
             src_dtype = 2
         else:
             raise TypeError("The argument 'src_dtype' must be torch.int8." + pta_error(ErrCode.TYPE))
+        # elif src_dtype == torch.quint4x2:
+        #     src_dtype = 29
+        # else:
+        #     raise TypeError("The argument 'src_dtype' must be torch.int8 or torch.quint4x2. " +
+        #                     pta_error(ErrCode.TYPE))
         
         return g.op("npu::NPUAntiQuant", x, scale, offset, dst_dtype_i=dst_dtype, src_dtype_i=src_dtype)
 

@@ -583,6 +583,20 @@ def npu_anti_quant_meta(x, scale, *, offset=None, dst_dtype=None, src_dtype=None
         return torch.empty_like(x, dtype=torch.float16)
     return torch.empty_like(x, dtype=dst_dtype)
 
+    # if dst_dtype is None:
+    #     dst_dtype = torch.float16
+    
+    # if x.dtype == torch.qint32:
+    #     x_shape = x.size()
+    #     if len(x_shape) == 0:
+    #         y_shape = (8,)
+    #     else:
+    #         y_shape = (*(x_shape[:-1]), x_shape[-1] * 8)
+    #     y = x.new_empty(y_shape, dtype=dst_dtype)
+    #     return torch.empty_like(y)
+    # else:
+    #     return torch.empty_like(x, dtype=dst_dtype)
+
 
 @impl(m, "npu_apply_rotary_pos_emb")
 def npu_apply_rotary_pos_emb_meta(query, key, cos, sin, layout=1):
