@@ -10,6 +10,7 @@ unsupported_Tensor_api = {
   "share_memory_": torch.Tensor
 }
 
+
 unsupported_nn_api = {
   "__init__": torch.nn.DataParallel,
   "data_parallel": torch.nn.parallel,
