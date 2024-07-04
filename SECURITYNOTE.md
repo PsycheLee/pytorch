@@ -10,6 +10,8 @@ PyTorch 2.2.0以下版本存在CVE-2024-31580漏洞，该漏洞在torch/csrc/jit
 
 PyTorch 2.2.0以下版本存在CVE-2024-31584漏洞，该漏洞在torch/csrc/jit/mobile/flatbuffer_loader.cpp组件中存在越界读取问题。 如需要使用jit相关功能，建议用户使用2.2.0及以上的修复版本。
 
+PyTorch目前所有版本均存在CVE-2024-5480漏洞，该漏洞因torch.distributed.rpc.rpc_sync缺乏安全过滤，存在命令注入风险。社区issue链接如下：https://github.com/pytorch/pytorch/issues/129228，在此增加安全风险提示。
+
 ## 系统安全加固
 
 建议用户在系统中配置开启ASLR（级别2 ），又称**全随机地址空间布局随机化**，可参考以下方式进行配置：
