@@ -323,17 +323,6 @@ class CPPLibBuild(build_clib, object):
             '-DTORCH_VERSION=' + VERSION,
             '-DPYTORCH_INSTALL_DIR=' + get_pytorch_dir()]
 
-        if DISABLE_TORCHAIR == 'FALSE':
-            if check_torchair_valid(BASE_DIR):
-                cmake_args.append('-DBUILD_TORCHAIR=on')
-                torchair_install_prefix = os.path.join(build_type_dir, "packages/torch_npu/dynamo/torchair")
-                cmake_args.append(f'-DTORCHAIR_INSTALL_PREFIX={torchair_install_prefix}')
-                cmake_args.append(f'-DTORCHAIR_TARGET_PYTHON={sys.executable}')
-
-        if DISABLE_RPC == 'FALSE':
-            if check_tensorpipe_valid(BASE_DIR):
-                cmake_args.append('-DBUILD_TENSORPIPE=on')
-
         build_args = ['-j', str(multiprocessing.cpu_count())]
 
         subprocess.check_call([self.cmake, BASE_DIR] + cmake_args, cwd=build_type_dir, env=os.environ)
