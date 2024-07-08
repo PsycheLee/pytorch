@@ -342,6 +342,49 @@ PyObject* THNPModule_getDevice_wrap(PyObject* self, PyObject* noargs)
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_stressDetect_wrap(PyObject* self, PyObject* noargs)
+{
+    HANDLE_TH_ERRORS
+    int device;
+    torch_npu::utils::npu_lazy_init();
+    NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+    int64_t device = THPUtils_unpackLong(device_index);
+    auto stream = c10_npu::getCurrentNPUStream(device);
+    uint64_t workspaceSize = 0;
+    aclOpExecutor* executor;
+    ret = aclnnStressDetectGetWorkspaceSize(&workspaceSize, &executor);
+    if (ret != ACL_ERROR_NONE) {
+        return Py_RETURN_FALSE;
+    }
+    void* workspaceAddr = nullptr;
+    if (workspaceSize > 0) {
+        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        // CHECK_RET(ret == ACL_SUCCESS, LOG_PRINT("allocate workspace failed. ERROR: %d\n", ret); return ret);
+        if (ret != ACL_ERROR_NONE) {
+            c10_npu::NPUCachingAllocator::emptyCache();
+            ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+            if (ret != ACL_ERROR_NONE) {
+                return Py_RETURN_TRUE;
+            }
+        }
+    }
+    // 调用aclnnStressDetect第二段接口
+    ret = aclnnStressDetect(workspaceAddr, workspaceSize, executor, stream);
+    if (ret != ACL_ERROR_NONE) {
+        return Py_RETURN_FALSE;
+    }
+    // return PyLong_FromLong(device);
+    ret = aclrtSynchronizeStream(stream);
+    if (ret != ACL_ERROR_NONE) {
+        return Py_RETURN_FALSE;
+    }
+    if (workspaceSize > 0) {
+        aclrtFree(workspaceAddr);
+    }
+    return Py_RETURN_TRUE;
+    END_HANDLE_TH_ERRORS
+}
+
 PyObject* THNPModule_getDeviceCount_wrap(PyObject* self, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
@@ -1099,6 +1142,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_synchronize", (PyCFunction)THNPModule_npuSynchronize, METH_NOARGS, nullptr},
     {"_npu_setDevice", (PyCFunction)THNPModule_setDevice_wrap, METH_O, nullptr},
     {"_npu_getDevice", (PyCFunction)THNPModule_getDevice_wrap, METH_NOARGS, nullptr},
+    {"_npu_stress_detect", (PyCFunction)THNPModule_stressDetect_wrap, METH_NOARGS, nullptr},
     {"_npu_getLocalDevice", (PyCFunction)THNPModule_getLocalDevice_wrap, METH_NOARGS, nullptr},
     {"_npu_getDeviceCount", (PyCFunction)THNPModule_getDeviceCount_wrap, METH_NOARGS, nullptr},
     {"_npu_canDeviceAccessPeer", (PyCFunction)THNPModule_npuCanDeviceAccessPeer_wrap, METH_VARARGS, nullptr},
