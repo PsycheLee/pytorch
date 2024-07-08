@@ -58,6 +58,7 @@ __all__ = [
     "get_mm_bmm_format_nd",
     "get_npu_overflow_flag",
     "clear_npu_overflow_flag",
+    "stress_detect",
     "get_rng_state",
     "set_rng_state",
     "get_rng_state_all",
