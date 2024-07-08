@@ -59,7 +59,7 @@ HcclDataType getHcclDataType(at::ScalarType type);
 
 std::string getHcclDataTypeSerialString(HcclDataType type);
 
-bool isFileExists(std::string& path);
+bool isFileExists(const std::string& path);
 
 // RAII wrapper for HCCL communicator
 class HCCLComm {

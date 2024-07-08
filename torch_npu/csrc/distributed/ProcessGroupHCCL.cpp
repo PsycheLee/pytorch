@@ -52,6 +52,13 @@ std::map<c10d::ReduceOp, HcclReduceOp> hcclOp = {
     {c10d::ReduceOp::PRODUCT, HCCL_REDUCE_PROD},
 };
 
+std::map<c10d::ReduceOp, std::string> unsupportedOp = {
+    {c10d::ReduceOp::AVG, "AVG"},
+    {c10d::ReduceOp::BAND, "BAND"},
+    {c10d::ReduceOp::BOR, "BOR"},
+    {c10d::ReduceOp::BXOR, "BXOR"}
+};
+
 bool nslb_is_end = false;
 bool uce_error_flag = false;
 bool force_stop_error_flag = false;
@@ -90,6 +97,14 @@ HcclReduceOp getHcclReduceOp(const c10d::ReduceOp reduceOp, at::Tensor& input)
         // This is to prevent overflow issues with sum, since we use uint8 to
         // represent a bool (see hcclDataType mapping).
         return HCCL_REDUCE_MAX;
+    }
+    
+    if (unsupportedOp.find(reduceOp) != unsupportedOp.end()) {
+        TORCH_CHECK(false,
+            "Cannot use ReduceOp." + unsupportedOp[reduceOp] + " with HCCL",
+            DIST_ERROR(ErrCode::NOT_SUPPORT));
+    } else if (hcclOp.find(reduceOp) == hcclOp.end()) {
+        TORCH_CHECK(false, "Unhandled ReduceOp", DIST_ERROR(ErrCode::NOT_FOUND));
     }
     return hcclOp[reduceOp];
 }
@@ -206,6 +221,7 @@ constexpr int64_t maxOpNumPerSyncPoint = 2;
 const int64_t ProcessGroupHCCL::kProcessGroupHCCLOpTimeoutMillis = 10 * 1000;
 thread_local uint64_t ProcessGroupHCCL::hcclActiveGroupCounter_ = 0;
 const int64_t ProcessGroupHCCL::kWatchdogThreadSleepMillis = 1000;
+std::string ProcessGroupHCCL::perfdumppath = "";
 // const int64_t ProcessGroupHCCL::kProcessGroupHCCLOpTimeoutMillis = 10 * 1000;
 
 std::ostream& operator<<(std::ostream& output, const ProcessGroupHCCL::WorkHCCL& workHCCL)
@@ -957,9 +973,11 @@ void ProcessGroupHCCL::recordDataVol(std::string opName, const std::string dataV
     std::stringstream fileName;
     std::string commName = getHcclCommNameWithoutInit(currRank, hcclComms);
     auto master_addr = getenv("MASTER_ADDR");
+    auto hccl_algo = getenv("HCCL_ALGO");
     TORCH_CHECK(master_addr != nullptr, "Unable to fetch master IP addr, environment variable is null.", DIST_ERROR(ErrCode::NOT_FOUND));
     fileName << master_addr << "_" << commName << "_" << std::to_string(currRank) << ".log";
     std::string out_file_path = c10::str(nslb_path, "/", fileName.str());
+    bool need_algo = hccl_algo != nullptr && access(out_file_path.c_str(), W_OK) != 0;
     try {
         if (access(nslb_path, W_OK) != 0 && mkdir(nslb_path, S_IRWXU | S_IRGRP | S_IXGRP) != 0) {
             throw std::exception();
@@ -969,6 +987,9 @@ void ProcessGroupHCCL::recordDataVol(std::string opName, const std::string dataV
         throw std::runtime_error("Open shared directory failed. Please check whether input path is valid." + DIST_ERROR(ErrCode::NOT_FOUND));
     }
     std::transform(opName.begin(), opName.end(), opName.begin(), ::tolower);
+    if (need_algo) {
+        outfile << "HCCL_ALGO=" << hccl_algo << "\n";
+    }
     outfile << opName << " " << dataVol << " " << std::to_string(currRank) << "\n";
     outfile.close();
 }
@@ -977,11 +998,16 @@ void ProcessGroupHCCL::recordComm(std::string filename, std::string opName, cons
 {
     std::ofstream outfile;
     std::string commName = getHcclCommNameWithoutInit(currRank, hcclComms);
-    try {
-        outfile.open(filename, std::ios::app);
-    } catch (std::exception& e) {
-        throw std::runtime_error("Open shared directory failed. Please check whether filename is valid." + DIST_ERROR(ErrCode::NOT_FOUND));
+    if (isFileExists(filename)) {
+        try {
+            outfile.open(filename, std::ios::app);
+        } catch (std::exception& e) {
+            throw std::runtime_error("Open shared directory failed. Please check whether file is valid." + DIST_ERROR(ErrCode::UNAVAIL));
+        }
+    } else {
+        TORCH_CHECK(false, filename, " is not exist!", DIST_ERROR(ErrCode::NOT_FOUND));
     }
+
     std::transform(opName.begin(), opName.end(), opName.begin(), ::tolower);
     const std::vector<uint64_t>& ranks = groupRanks();
     std::stringstream ss;
@@ -1285,7 +1311,7 @@ void ProcessGroupHCCL::workEnqueue(c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL
             throw std::runtime_error("UCE ERROR");
             return;
         }
-        if (force_stop_error_flag and !c10_npu::get_has_throw_error()) {
+        if (force_stop_error_flag) {
             c10_npu::set_has_throw_error(true);
             throw std::runtime_error("FORCE ERROR");
             return;
@@ -1435,7 +1461,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
 
     static bool perf_dump_enable = c10_npu::option::OptionsManager::CheckPerfDumpEnable();
     if (perf_dump_enable) {
-        if (filepath.empty()) {
+        if (perfdumppath.empty()) {
             auto pid = getpid();
             int device_id = c10_npu::current_device();
             std::ostringstream oss;
@@ -1448,19 +1474,21 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
             }
             auto path_temp = c10::str(perfDumpPath, "/", log_file_name);
             if (isFileExists(path_temp)) {
-                filepath = path_temp;
+                perfdumppath = path_temp;
                 std::ofstream outfile;
                 try {
-                    outfile.open(filepath, std::ios::app);
+                    outfile.open(perfdumppath, std::ios::app);
                 } catch (std::exception& e) {
-                    throw std::runtime_error("Open shared directory failed. Please check whether filepath is valid." + DIST_ERROR(ErrCode::NOT_FOUND));
+                    throw std::runtime_error("Open shared directory failed. Please check whether perfdumppath is valid." + DIST_ERROR(ErrCode::NOT_FOUND));
                 }
+
+                const std::vector<uint64_t>& ranks = groupRanks();
+                outfile << "[GLOBAL RANKID]:" << ranks[rank_] << "\n";
                 
-                outfile << "[GLOBAL RANKID]:" << rank_ << "\n";
                 outfile.close();
             }
         } else {
-            recordComm(filepath, opTypeToString(opType), rank_, hcclComms);
+            recordComm(perfdumppath, opTypeToString(opType), rank_, hcclComms);
         }
     }
 
@@ -2099,7 +2127,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
         auto inputTensors_ = inputTensors.back();
         const auto num_reduces = inputTensors_.size();
         std::vector<c10::intrusive_ptr<c10d::Work>> works;
-        for (const int i : c10::irange(num_reduces)) {
+        for (const auto i : c10::irange(num_reduces)) {
             auto& input = inputTensors_[i];
             auto& output = (i == rank_) ? outputTensor : input;
             auto reduceOpts = c10d::ReduceOptions{

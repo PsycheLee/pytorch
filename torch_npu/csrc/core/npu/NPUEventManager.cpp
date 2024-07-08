@@ -25,10 +25,10 @@ void NPUEventManager::run(aclrtEvent event)
 #endif
     int err = aclrtDestroyEvent(event);
     if (err != ACL_ERROR_NONE) {
-        if (err == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {  
-            c10_npu::set_has_throw_error(true);                          
+        if (err == ACL_ERROR_RT_DEVICE_TASK_ABORT) {
+            c10_npu::set_has_throw_error(true);
             throw std::runtime_error("FORCE STOP");
-            return;                                                     
+            return;
         }
         C10_NPU_SHOW_ERR_MSG();
         return;
@@ -69,10 +69,10 @@ aclError NPUEventManager::LazyDestroy(aclrtEvent npu_event)
         if (err == ACL_ERROR_NONE) {
             ASCEND_LOGI("Event: aclrtDestroyEvent is successfully executed, event=%p", npu_event);
         }
-        if (err == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {  
-            c10_npu::set_has_throw_error(true);                          
+        if (err == ACL_ERROR_RT_DEVICE_TASK_ABORT) {
+            c10_npu::set_has_throw_error(true);
             throw std::runtime_error("FORCE STOP");
-            return err;                                                     
+            return err;
         }
         return err;
     }
@@ -96,10 +96,10 @@ void NPUEventManager::ClearEvent()
         }
 #endif
         auto err = aclrtDestroyEvent(event);
-        if (err == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {  
-            c10_npu::set_has_throw_error(true);                          
+        if (err == ACL_ERROR_RT_DEVICE_TASK_ABORT) {
+            c10_npu::set_has_throw_error(true);
             throw std::runtime_error("FORCE STOP");
-            return;                                                  
+            return;
         }
         if (err != ACL_ERROR_NONE) {
             NPU_CHECK_WARN(err);

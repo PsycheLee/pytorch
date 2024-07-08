@@ -105,7 +105,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
         auto Error = err_code;                                               \
         static c10_npu::acl::AclErrorCode err_map;                           \
         if ((Error) != ACL_ERROR_NONE) {                                     \
-            if (err_code == ACL_ERROR_RT_DEVICE_TASK_ABORT) {                 \
+            if ((Error) == ACL_ERROR_RT_DEVICE_TASK_ABORT) {                 \
                 c10_npu::set_has_throw_error(true);                          \
                 throw std::runtime_error("FORCE STOP");                      \
                 break;                                                       \
@@ -159,7 +159,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
         auto Error = err_code;                                               \
         static c10_npu::acl::AclErrorCode err_map;                           \
         if ((Error) != ACL_ERROR_NONE) {                                     \
-            if (err_code == ACL_ERROR_RT_DEVICE_TASK_ABORT) {  \
+            if ((Error) == ACL_ERROR_RT_DEVICE_TASK_ABORT) {                 \
                 c10_npu::set_has_throw_error(true);                          \
                 throw std::runtime_error("FORCE STOP");                      \
                 break;                                                       \
@@ -191,7 +191,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
         auto Error = err_code;                                                   \
         static c10_npu::acl::AclErrorCode err_map;                               \
         if ((Error) != ACL_ERROR_NONE) {                                         \
-            if (err_code == ACL_ERROR_RT_DEVICE_TASK_ABORT) {   \
+            if ((Error) == ACL_ERROR_RT_DEVICE_TASK_ABORT) {                     \
                 c10_npu::set_has_throw_error(true);                              \
                 throw std::runtime_error("FORCE STOP");                          \
                 break;                                                           \
@@ -227,8 +227,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
     } while (0)
 namespace c10_npu {
 
-struct MemUceInfo
-{
+struct MemUceInfo {
     int device = 0;
     std::vector<aclrtMemUceInfo> info;
     size_t retSize = 0;

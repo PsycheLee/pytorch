@@ -37,7 +37,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
                           "DeviceType must be NPU. Actual DeviceType is: ", d.type(), PTA_ERROR(ErrCode::PARAM));
     c10::Device old_device = getDevice();
     if (old_device.index() != d.index()) {
-      NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::SetDevice(d.index()));
+        NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::SetDevice(d.index()));
     }
     return old_device;
   }

@@ -379,10 +379,10 @@ bool npuSynchronizeDevice(bool check_error)
     }
   }
   auto acl_ret = aclrtSynchronizeDevice();
-    if (acl_ret == ACL_ERROR_RT_DEVICE_TASK_ABORT) {  
-        c10_npu::set_has_throw_error(true);                          
+    if (acl_ret == ACL_ERROR_RT_DEVICE_TASK_ABORT) {
+        c10_npu::set_has_throw_error(true);
         throw std::runtime_error("FORCE STOP");
-        return false;                                                   
+        return false;
     }
 #ifndef BUILD_LIBTORCH
   if (acl_ret == ACL_ERROR_NONE) {
@@ -464,15 +464,15 @@ bool NPUStream::isDataPreprocessStream()
     return ptr->is_data_preprocess_stream;
 }
 
- aclrtStream NPUStream::stream(const bool need_empty) const
- {
+aclrtStream NPUStream::stream(const bool need_empty) const
+{
     if (!need_empty) {
         auto cur_ptr = c10_npu::NPUStream_internals(*this);
         AT_ASSERT(cur_ptr, PTA_ERROR(ErrCode::PTR));
         return cur_ptr->stream;
     }
-    
-    return stream();
+  
+  return stream();
 }
 
 } // namespace c10_npu

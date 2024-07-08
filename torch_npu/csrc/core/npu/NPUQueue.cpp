@@ -243,7 +243,7 @@ NPUStatus Repository::MakeSureQueueEmpty() {
     }
   }
 
-    if (GetStatus() == RepoStatus::STOP_EXIT and !get_has_throw_error()) {
+    if (GetStatus() == RepoStatus::STOP_EXIT) {
         ClearQueue();
         set_has_throw_error(true);
         throw std::runtime_error("FORCE STOP");
@@ -342,11 +342,11 @@ void Repository::Enqueue(void* cur_paras) {
     return;
   }
 
-    if (GetStatus() == RepoStatus::STOP_EXIT and !get_has_throw_error()) {
+    if (GetStatus() == RepoStatus::STOP_EXIT) {
         auto queueParam = static_cast<c10_npu::queue::QueueParas *>(cur_paras);
         auto type = queueParam->paramType;
         if (type == c10_npu::queue::LAZY_DESTROY_EVENT) {
-          return;
+            return;
         }
         ClearQueue();
         set_has_throw_error(true);

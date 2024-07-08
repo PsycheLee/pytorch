@@ -20,10 +20,10 @@ c10::DeviceIndex device_count() noexcept
     // initialize number of devices only once
     if (dev_count == 0) {
         aclError error = aclrtGetDeviceCount(&dev_count);
-        if (error == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {  
-            c10_npu::set_has_throw_error(true);                          
+        if (error == ACL_ERROR_RT_DEVICE_TASK_ABORT) {
+            c10_npu::set_has_throw_error(true);
             throw std::runtime_error("FORCE STOP");
-            return 0;                                                     
+            return 0;
         }
         if (error != ACL_ERROR_NONE) {
             ASCEND_LOGE("get device count of NPU failed");
@@ -51,10 +51,10 @@ aclError GetDevice(int32_t *device)
         return ACL_ERROR_NONE;
     }
     aclError err =  aclrtGetDevice(device);
-    if (err == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {  
-        c10_npu::set_has_throw_error(true);                          
+    if (err == ACL_ERROR_RT_DEVICE_TASK_ABORT) {
+        c10_npu::set_has_throw_error(true);
         throw std::runtime_error("FORCE STOP");
-        return err;                                                     
+        return err;
     }
     if (err == ACL_ERROR_NONE) {
         local_device = *device;
@@ -74,16 +74,16 @@ aclError GetDevice(int32_t *device)
 
 inline bool has_set_pthread_affinity()
 {
-    int core_nums = sysconf(_SC_NPROCESSORS_ONLN);
-    int count = 0;
+    unsigned int core_nums = static_cast<unsigned int>(sysconf(_SC_NPROCESSORS_ONLN));
 
     cpu_set_t mask;
     pthread_getaffinity_np(pthread_self(), sizeof(mask), &mask);
-    for (int i = 0; i < core_nums; i++) {
-        count += CPU_ISSET(i, &mask);
+    for (unsigned int i = 0; i < core_nums; i++) {
+        if (!CPU_ISSET(i, &mask)) {
+            return true;
+        }
     }
-
-    return count != core_nums;
+    return false;
 }
 
 aclError SetDevice(c10::DeviceIndex device)
@@ -102,12 +102,12 @@ aclError SetDevice(c10::DeviceIndex device)
             int core_nums = sysconf(_SC_NPROCESSORS_ONLN);
             int device_nums = device_count_ensure_non_zero();
             int block_size = (core_nums + device_nums - 1) / device_nums;
-            int start_core = device * block_size;
-            int end_core = std::min((device + 1) * block_size, core_nums);
+            unsigned int start_core = static_cast<unsigned int>(device * block_size);
+            unsigned int end_core = static_cast<unsigned int>(std::min((device + 1) * block_size, core_nums));
 
             cpu_set_t mask;
             CPU_ZERO(&mask);
-            for (int i = start_core; i < end_core; i++) {
+            for (unsigned int i = start_core; i < end_core; i++) {
                 CPU_SET(i, &mask);
             }
             pthread_setaffinity_np(pthread_self(), sizeof(mask), &mask);
@@ -162,10 +162,10 @@ aclError SynchronizeUsedDevices()
     for (const auto it : used_devices) {
         NPU_CHECK_ERROR_WITHOUT_UCE(SetDevice(it.first));
         aclError acl_ret = aclrtSynchronizeDevice();
-        if (acl_ret == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {  
-            c10_npu::set_has_throw_error(true);                          
+        if (acl_ret == ACL_ERROR_RT_DEVICE_TASK_ABORT) {
+            c10_npu::set_has_throw_error(true);
             throw std::runtime_error("FORCE STOP");
-            return acl_ret;                                                     
+            return acl_ret;
         }
         if (acl_ret != ACL_ERROR_NONE) {
             return acl_ret;

@@ -342,9 +342,7 @@ PyObject* THNPModule_stopDevice_wrap(PyObject* self, PyObject* arg)
     if (ptr->repo->CheckInit()) {
         ptr->repo->SetStatus(c10_npu::RepoStatus::STOP_EXIT);
     }
-    // 停止设备
     c10_npu::acl::AclrtDeviceTaskAbort(device);
-    // HCCL_CHECK_ERROR(hcclStopDevice(device));
 
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
@@ -368,15 +366,7 @@ PyObject* THNPModule_restart_device_wrap(PyObject* self, PyObject* arg)
     HANDLE_TH_ERRORS
     int device = THPUtils_unpackLong(arg);
     aclrtMemUceInfo info[MAX_MEM_UCE_INFO_ARRAY_SIZE];
-    // size_t retSize = 0;
-    // NPU_CHECK_ERROR(c10_npu::acl::AclrtGetMemUceInfo(device, info, sizeof(info) / sizeof(aclrtMemUceInfo), &retSize));
-    // NPU_CHECK_ERROR(c10_npu::acl::AclrtMemUceRepair(device, info, retSize));
 
-    // auto memUceInfo_ = c10_npu::get_mem_uce_info();
-    // if (memUceInfo_.retSize && device == memUceInfo_.device) {
-    //     c10_npu::acl::AclrtMemUceRepair(device, memUceInfo_.info.data(), memUceInfo_.retSize);
-    //     c10_npu::clear_mem_uce_info();
-    // }
     c10_npu::clear_mem_uce_info();
     auto ptr = c10_npu::NPUStream_internals(c10_npu::getDefaultNPUStream(device));
     AT_ASSERT(ptr, PTA_ERROR(ErrCode::PTR));

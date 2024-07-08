@@ -130,11 +130,11 @@ struct HostAllocator {
 
         // allocate a new block if no cached allocation is found
         err = aclrtMallocHost(ptr, size);
-        if (err == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {  
-            c10_npu::set_has_throw_error(true);                          
+        if (err == ACL_ERROR_RT_DEVICE_TASK_ABORT) {
+            c10_npu::set_has_throw_error(true);
             throw std::runtime_error("FORCE STOP");
-            return err;                                                     
-        }   
+            return err;
+        }
         if (err != ACL_ERROR_NONE) {
             return err;
         }
@@ -162,11 +162,11 @@ struct HostAllocator {
 
         // insert npu events for each stream on which this block was used. This
         aclError err = insertEvents(block);
-        if (err == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {  
-            c10_npu::set_has_throw_error(true);                          
+        if (err == ACL_ERROR_RT_DEVICE_TASK_ABORT) {
+            c10_npu::set_has_throw_error(true);
             throw std::runtime_error("FORCE STOP");
-            return err;                                         
-        } 
+            return err;
+        }
         if (err != ACL_ERROR_NONE) {
             return err;
         }
@@ -186,7 +186,7 @@ struct HostAllocator {
         if (it == blocks.end()) {
             // Sync when host memory is allocated by malloc
             aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
-            if (error == ACL_ERROR_RT_DEVICE_TASK_ABORT and !c10_npu::get_has_throw_error()) {
+            if (error == ACL_ERROR_RT_DEVICE_TASK_ABORT) {
                 c10_npu::set_has_throw_error(true);
                 throw std::runtime_error("FORCE STOP");
                 return error;
@@ -354,8 +354,10 @@ struct THNPUCachingHostAllocator final : public at::Allocator {
     {
         AT_ASSERT(size >= 0, PTA_ERROR(ErrCode::VALUE));
         void *ptr = nullptr;
-        if (allocator.malloc(&ptr, size) != ACL_ERROR_NONE) {
-            ASCEND_LOGE("allocate host pinned memory fail");
+        if (size > 0) {
+            if (allocator.malloc(&ptr, size) != ACL_ERROR_NONE) {
+                ASCEND_LOGE("allocate host pinned memory fail");
+            }
         }
         return {ptr, ptr, &THNPUCachingHostDeleter, at::DeviceType::CPU};
     }

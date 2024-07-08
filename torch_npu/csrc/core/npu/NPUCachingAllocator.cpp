@@ -591,6 +591,8 @@ class CachingAllocatorConfig {
     return instance().m_expandable_segments;
   }
 
+  static bool align_hugepages() { return instance().m_align_hugepages; }
+
   static CachingAllocatorConfig &instance() {
     static CachingAllocatorConfig *s_instance = ([]() {
       auto inst = new CachingAllocatorConfig();
@@ -609,11 +611,13 @@ class CachingAllocatorConfig {
   double m_garbage_collection_threshold;
   bool m_expandable_segments;
   bool set_expandable_segments_flag = false;
+  bool m_align_hugepages = false;
 
   CachingAllocatorConfig()
       : m_max_split_size(std::numeric_limits<size_t>::max()),
         m_garbage_collection_threshold(0),
-        m_expandable_segments(true)
+        m_expandable_segments(true),
+        m_align_hugepages(false)
         {
             void* ptr = nullptr;
             auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, NULL, 1);
@@ -636,6 +640,9 @@ class CachingAllocatorConfig {
       const std::vector<std::string>& config,
       size_t i);
   size_t parseExpandableSegments(
+      const std::vector<std::string>& config,
+      size_t i);
+  size_t parseAlignHugepages(
       const std::vector<std::string>& config,
       size_t i);
 };
@@ -735,6 +742,19 @@ size_t CachingAllocatorConfig::parseExpandableSegments(
   return i;
 }
 
+size_t CachingAllocatorConfig::parseAlignHugepages(const std::vector<std::string>& config, size_t i)
+{
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        TORCH_CHECK(i < config.size() && (config[i] == "True" || config[i] == "False"),
+                    "Expected a single True/False argument for align_hugepages", OPS_ERROR(ErrCode::PARAM));
+        m_align_hugepages = (config[i] == "True");
+    } else {
+        TORCH_CHECK(false, "Error, expecting align_hugepages value", OPS_ERROR(ErrCode::VALUE));
+    }
+    return i;
+}
+
 void CachingAllocatorConfig::parseArgs(const char* env) {
   // If empty, set the default values
   m_max_split_size = std::numeric_limits<size_t>::max();
@@ -755,6 +775,8 @@ void CachingAllocatorConfig::parseArgs(const char* env) {
     } else if (config[i] == "expandable_segments") {
       set_expandable_segments_flag = true;
       i = parseExpandableSegments(config, i);
+    } else if (config[i] == "align_hugepages") {
+      i = parseAlignHugepages(config, i);
     } else {
       TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], OPS_ERROR(ErrCode::PARAM));
     }
@@ -860,9 +882,6 @@ class DeviceCachingAllocator {
 
   bool checkUceInMem(int device)
   {
-    // aclrtMemUceInfo info[MAX_MEM_UCE_INFO_ARRAY_SIZE];
-    // size_t retSize = 0;
-    // NPU_CHECK_ERROR(c10_npu::acl::AclrtGetMemUceInfo(device, info, sizeof(info) / sizeof(aclrtMemUceInfo), &retSize));
     auto memUceInfo_ = c10_npu::get_mem_uce_info();
     if (memUceInfo_.retSize == 0) {
       return false;
@@ -1019,7 +1038,32 @@ class DeviceCachingAllocator {
         NPU_CHECK_ERROR(params.err);
       }
     }
-    
+
+    int64_t ori_block_ptr = int64_t(params.block->ptr);
+    if (params.size() >= kRoundLarge && CachingAllocatorConfig::expandable_segments() &&
+        ori_block_ptr % kRoundLarge != 0 && CachingAllocatorConfig::align_hugepages()) {
+        char* align_ptr = reinterpret_cast<char*>((ori_block_ptr + kRoundLarge) - (ori_block_ptr % kRoundLarge));
+        size_t offset_size = align_ptr - (char*)params.block->ptr;
+        if (offset_size + params.size() <= params.block->size) {
+            auto size = params.block->size;
+            Block* remaining = params.block;
+
+            Block* block = new Block(params.device(), params.stream(), size - offset_size, params.pool, align_ptr);
+            block->expandable_segment_ = remaining->expandable_segment_;
+            block->next = remaining->next;
+            if (block->next) {
+                block->next->prev = block;
+            }
+            block->prev = remaining;
+
+            remaining->next = block;
+            remaining->size = offset_size;
+            params.pool->blocks.insert(remaining);
+
+            params.block = block;
+        }
+    }
+
     bool split_remainder = should_split(params.block, params.size());
     return alloc_found_block(
         std::move(params), orig_size, std::move(context), split_remainder);
@@ -2196,6 +2240,7 @@ bool force_uncached_allocator()
 static void uncached_delete(void* ptr)
 {
     c10_npu::npuSynchronizeDevice(true);
+    ASCEND_LOGD("Without NPUCachingAllocator, free by aclrtFree.");
     NPU_CHECK_ERROR(aclrtFree(ptr));
 }
 
@@ -2248,7 +2293,10 @@ class NpuCachingAllocator : public NPUAllocator {
     }
   /** allocates a block which is safe to use from the provided stream */
   void malloc(void** devPtr, int device, size_t size, aclrtStream stream) {
-    Block* block = device_allocator[device]->malloc(device, size, stream);
+      TORCH_INTERNAL_ASSERT(0 <= device && static_cast<size_t>(device) < device_allocator.size(),
+                            "Allocator not initialized for device ", device, ": did you call init?",
+                            PTA_ERROR(ErrCode::PARAM));
+      Block* block = device_allocator[device]->malloc(device, size, stream);
 #ifndef BUILD_LIBTORCH
     torch_npu::profiler::reportMemoryDataToNpuProfiler({
       static_cast<int8_t>(c10::DeviceType::PrivateUse1),
@@ -2457,13 +2505,16 @@ class NpuCachingAllocator : public NPUAllocator {
       void* devPtr = nullptr;
       void (*deleteFunc)(void*) = &local_raw_delete;
 
-      if (force_uncached_allocator()) {
-          deleteFunc = &uncached_delete;
-          size_t alloc_size = size + 32;
-          NPU_CHECK_ERROR(
-              c10_npu::acl::AclrtMallocAlign32(&devPtr, alloc_size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
-      } else {
-          if (size != 0) {
+      if (size != 0) {
+          if (force_uncached_allocator()) {
+              deleteFunc = &uncached_delete;
+              size_t alloc_size = size + 32;
+              NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&devPtr, alloc_size,
+                                                               aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
+              ASCEND_LOGD("Without NPUCachingAllocator, malloc by "
+                          "AclrtMallocAlign32: size=%zu",
+                          alloc_size);
+          } else {
               const_cast<NpuCachingAllocator*>(this)->malloc(&devPtr, device, size,
                                                              c10_npu::getCurrentNPUStreamNoWait(device));
           }
@@ -2487,8 +2538,9 @@ class NpuCachingAllocator : public NPUAllocator {
 
   void assertValidDevice(int device)
   {
-      int device_num = c10_npu::device_count();
-      AT_ASSERTM(0 <= device && device < device_num, "Invalid device argument.", PTA_ERROR(ErrCode::PARAM));
+      const auto device_num = device_allocator.size();
+      TORCH_CHECK(0 <= device && device < static_cast<int64_t>(device_num), "Invalid device argument ", device,
+                  ": did you call init?", PTA_ERROR(ErrCode::PARAM));
   }
 
   DeviceStats getDeviceStats(int device) override
