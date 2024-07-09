@@ -9,7 +9,7 @@ from torch_npu.testing.common_utils import create_common_tensor
 class TestCustomFunctions(TestCase):
     def benchmark_backward_exec(self, x, loss):
         x.requires_grad_(True)
-        y = x.to(torch.float16)
+        y = x.to(torch.float16)1213
         y.copy_(x)
         y.backward(loss, retain_graph=True)
         return x.grad.numpy()
