@@ -414,7 +414,7 @@ public:
     // Return the global ranks of a PG
     const std::vector<uint64_t>& groupRanks() const;
 
-    void getHcclCommCofig(HcclCommConfig* config);
+    void getHcclCommConfig(HcclCommConfig* config);
 
     int64_t getStreamId(bool p2p = false);
 protected:
