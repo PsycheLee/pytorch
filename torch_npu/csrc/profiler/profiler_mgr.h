@@ -1,6 +1,7 @@
 #pragma once
 
 #include <atomic>
+#include <mutex>
 #include <map>
 
 #include "third_party/acl/inc/acl/acl_prof.h"
@@ -29,6 +30,8 @@ public:
   void Stop();
   void Finalize();
   void Upload(std::unique_ptr<torch_npu::toolkit::profiler::BaseReportData> data);
+  void UploadTraceData(std::unique_ptr<torch_npu::toolkit::profiler::BaseReportData> data);
+  void UploadMarkData(std::unique_ptr<torch_npu::toolkit::profiler::OpMarkData> data);
 
     std::atomic<bool>& ReportEnable()
     {
@@ -47,6 +50,8 @@ private:
   explicit ProfilerMgr(ProfilerMgr &&obj) = delete;
   ProfilerMgr& operator=(ProfilerMgr &&obj) = delete;
   void EnableMsProfiler(uint32_t *deviceIdList, uint32_t deviceNum, aclprofAicoreMetrics aicMetrics, uint64_t dataTypeConfig);
+  void StartDataReceiver();
+  void StopDataReceiver();
 
 private:
   static std::map<std::string, aclprofAicoreMetrics> npu_metrics_map_;
@@ -58,6 +63,9 @@ private:
   std::string path_;
   aclprofConfig *profConfig_;
   torch_npu::toolkit::profiler::DataDumper dataReceiver_;
+  torch_npu::toolkit::profiler::DataDumper traceDataReceiver_;
+  std::mutex markDataMutex_;
+  torch_npu::toolkit::profiler::DataDumper markDataReceiver_;
 };
 } // profiler
 } // torch_npu

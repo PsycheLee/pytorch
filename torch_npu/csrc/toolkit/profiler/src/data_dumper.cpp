@@ -8,6 +8,7 @@
 
 #include "torch_npu/csrc/toolkit/profiler/inc/data_dumper.h"
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
+#include "torch_npu/csrc/core/npu/npu_log.h"
 
 namespace torch_npu {
 namespace toolkit {
@@ -108,7 +109,9 @@ void DataDumper::Report(std::unique_ptr<BaseReportData> data)
     if (C10_UNLIKELY(!start_.load() || data == nullptr)) {
         return;
     }
-    data_chunk_buf_.Push(std::move(data));
+    if (!data_chunk_buf_.Push(std::move(data))) {
+        ASCEND_LOGE("DataDumper report data failed");
+    }
 }
 
 void DataDumper::Dump(const std::map<std::string, std::vector<uint8_t>> &dataMap)
@@ -123,13 +126,19 @@ void DataDumper::Dump(const std::map<std::string, std::vector<uint8_t>> &dataMap
             }
             fd = fopen(dump_file.c_str(), "ab");
             if (fd == nullptr) {
-              continue;
+                ASCEND_LOGE("DataDumper open file failed: %s", dump_file.c_str());
+                continue;
             }
             fd_map_.insert({dump_file, fd});
         } else {
             fd = iter->second;
         }
-        fwrite(reinterpret_cast<const char*>(data.second.data()), sizeof(char), data.second.size(), fd);
+        const auto& data_vec = dataMap.at(data.first);
+        size_t expect_size = data_vec.size();
+        size_t actual_size = fwrite(reinterpret_cast<const char*>(data_vec.data()), sizeof(char), expect_size, fd);
+        if (actual_size != expect_size) {
+            ASCEND_LOGE("DataDumper write file failed, expect val: %zu, actual val: %zu", expect_size, actual_size);
+        }
     }
 }
 } // profiler

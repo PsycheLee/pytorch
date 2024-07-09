@@ -78,7 +78,7 @@ struct NpuProfilerThreadLocalState : public c10::MemoryReportingInfoBase {
   }
 
   bool tracePython() {
-    return config_.with_stack && activities_.count(NpuActivityType::CPU);
+    return (config_.with_stack || config_.with_modules) && activities_.count(NpuActivityType::CPU);
   }
 
   void setCallbackHandle(at::CallbackHandle handle) {
@@ -283,7 +283,7 @@ void finalizeNpuProfiler()
 
 void reportMarkDataToNpuProfiler(uint32_t category, const std::string &msg, uint64_t correlation_id)
 {
-    ProfilerMgr::GetInstance()->Upload(std::make_unique<torch_npu::toolkit::profiler::OpMarkData>(
+    ProfilerMgr::GetInstance()->UploadMarkData(std::make_unique<torch_npu::toolkit::profiler::OpMarkData>(
         static_cast<int64_t>(Utils::GetClockTime()),
         category,
         correlation_id,
