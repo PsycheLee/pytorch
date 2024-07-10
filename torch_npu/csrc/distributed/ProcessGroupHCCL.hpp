@@ -401,6 +401,8 @@ public:
 
     int64_t getHcclComm(int rankid);
 
+    void resumeHcclComm(int device_id);
+
     std::string getHcclCommName(int rankid);
 
     // Provides an API to abort the ProcessGroup (similar to hcclCommAbort)
@@ -629,5 +631,8 @@ private:
 
     // Desync debug helper
     void logWorkEnd(WorkHCCL& work);
+
+    void silenceCheck(at::Tensor &input, c10d::OpType opType);
+    std::unordered_map<c10d::OpType, std::pair<at::Tensor, at::Tensor>> silenceCheckCache_;
 };
 } // namespace c10d_npu
