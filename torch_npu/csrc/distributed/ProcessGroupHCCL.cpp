@@ -1082,8 +1082,6 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
                     getP2PHcclCommConfig(&config);
                 } else {
                     getQoSHcclCommConfig(&config);
-                    std::cout<<"tpq_test::hcclRdmaTrafficClass"<<config.hcclRdmaTrafficClass<<std::endl;
-                    std::cout<<"tpq_test::hcclrdmaServerLevel"<<config.hcclrdmaServerLevel<<std::endl;
                 }
                 hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
                 break;
