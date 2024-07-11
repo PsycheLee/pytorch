@@ -1072,14 +1072,18 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
         npuGuard.set_index(devices[i].index());
         switch (commType) {
             case HcclCommType::DEFAULT:
+                std::cout<<"tpq_test::DEFAULT"<<std::endl;
                 hcclComms[i] = HCCLComm::create(numRanks, rank, hcclID);
                 break;
             case HcclCommType::CONFIG:
+                std::cout<<"tpq_test::CONFIG"<<std::endl;
                 HcclCommConfig_qos config;
                 if (options_->qos == -1) {
                     getP2PHcclCommConfig(&config);
                 } else {
                     getQoSHcclCommConfig(&config);
+                    std::cout<<"tpq_test::hcclRdmaTrafficClass"<<config.hcclRdmaTrafficClass<<std::endl;
+                    std::cout<<"tpq_test::hcclrdmaServerLevel"<<config.hcclrdmaServerLevel<<std::endl;
                 }
                 hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
                 break;
