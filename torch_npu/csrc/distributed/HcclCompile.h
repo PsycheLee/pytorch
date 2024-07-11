@@ -126,9 +126,10 @@ HcclResult hcclCommInitRootInfoConfig(uint32_t nRanks, const HcclRootInfo *rootI
         func = (HcclCommInitRootInfoConfigFunc)GET_FUNC(HcclCommInitRootInfoConfig)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclCommInitRootInfoConfig", DIST_ERROR(ErrCode::NOT_FOUND));
-    std::cout<<"tpq_test::config.hcclRdmaTrafficClass"<<config->hcclRdmaTrafficClass<<std::endl;
-    std::cout<<"tpq_test::config.hcclrdmaServerLevel"<<config->hcclrdmaServerLevel<<std::endl;
-    auto ret = func(nRanks, rootInfo, rank, config, comm);
+    HcclCommConfig_qos* config_qos = dynamic_cast<HcclCommConfig_qos*>(config);
+    std::cout<<"tpq_test::config.hcclRdmaTrafficClass"<<config_qos->hcclRdmaTrafficClass<<std::endl;
+    std::cout<<"tpq_test::config.hcclrdmaServerLevel"<<config_qos->hcclrdmaServerLevel<<std::endl;
+    auto ret = func(nRanks, rootInfo, rank, config_qos, comm);
     return ret;
 }
 } // namespace c10d_npu
