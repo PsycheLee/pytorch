@@ -126,7 +126,7 @@ HcclResult hcclCommInitRootInfoConfig(uint32_t nRanks, const HcclRootInfo *rootI
         func = (HcclCommInitRootInfoConfigFunc)GET_FUNC(HcclCommInitRootInfoConfig)
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclCommInitRootInfoConfig", DIST_ERROR(ErrCode::NOT_FOUND));
-    HcclCommConfig_qos* config_qos = dynamic_cast<HcclCommConfig_qos*>(config);
+    HcclCommConfig_qos* config_qos = static_cast<HcclCommConfig_qos*>(config);
     std::cout<<"tpq_test::config.hcclRdmaTrafficClass"<<config_qos->hcclRdmaTrafficClass<<std::endl;
     std::cout<<"tpq_test::config.hcclrdmaServerLevel"<<config_qos->hcclrdmaServerLevel<<std::endl;
     auto ret = func(nRanks, rootInfo, rank, config_qos, comm);
