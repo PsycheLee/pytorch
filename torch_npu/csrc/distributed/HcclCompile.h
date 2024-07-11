@@ -129,7 +129,7 @@ HcclResult hcclCommInitRootInfoConfig(uint32_t nRanks, const HcclRootInfo *rootI
     HcclCommConfig_qos* config_qos = static_cast<HcclCommConfig_qos*>(config);
     std::cout<<"tpq_test::config.hcclRdmaTrafficClass"<<config_qos->hcclRdmaTrafficClass<<std::endl;
     std::cout<<"tpq_test::config.hcclrdmaServerLevel"<<config_qos->hcclrdmaServerLevel<<std::endl;
-    auto ret = func(nRanks, rootInfo, rank, config_qos, comm);
+    auto ret = func(nRanks, rootInfo, rank, config, comm);
     return ret;
 }
 } // namespace c10d_npu
