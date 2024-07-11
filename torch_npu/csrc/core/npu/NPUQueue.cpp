@@ -287,7 +287,23 @@ bool Repository::WriteQueue(void* cur_paras) {
 bool Repository::ReadQueue()
 {
     if (IsEmptyQueue()) {
-        return false;
+        int statusQueue = 0;
+        clock_t start;
+        clock_t end;
+        start = clock();
+        for (int i = 0; i <= 2000000; ++i) { // 2.7GHZ -> 3600000 == 1ms
+            if (!IsEmptyQueue() || GetStatus() != RUN) {
+                statusQueue = IsEmptyQueue() ? 0 : 1;
+                ASCEND_LOGI("IsEmptyQueue executes %d times before break.", i);
+                break;
+            }
+        }
+        end = clock();
+        double duration = static_cast<double>(end - start) / CLOCKS_PER_SEC * 1000;
+        ASCEND_LOGI("IsEmptyQueue break for loop duration = %lf ms", duration);
+        if (!statusQueue) {
+            return false;
+        }
     }
 
     __sync_synchronize();
