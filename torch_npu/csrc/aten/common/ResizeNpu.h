@@ -31,57 +31,58 @@ namespace native {
 static void storage_resize_npu(
     torch_npu::NPUStorageImpl& storage,
     ptrdiff_t size,
-    c10::IntArrayRef new_size) {
-  if (!storage.resizable()) {
-    AT_ERROR("Trying to resize storage that is not resizable");
-    return;
-  }
-
-  at::DataPtr new_data;
-  auto storage_desc = torch_npu::NPUBridge::GetNpuStorageImpl(&storage)->npu_desc_;
-  size_t itemsize = storage_desc.data_type_.itemsize();
-  if (size != 0) {
-    new_data = storage.allocator()->allocate(size);
-  }
-  at::DataPtr old_data = storage.set_data_ptr(std::move(new_data));
-  ptrdiff_t old_size = static_cast<ptrdiff_t>(storage.nbytes());
-  storage.set_nbytes(size);
-
-  if (itemsize == 0) {
-    AT_ERROR("When resizing, item size of storage cannot be zero.");
-    return;
-  }
-  if ((size % static_cast<ptrdiff_t>(itemsize)) != 0) {
-    AT_ERROR("The specified storage nbytes cannot be divided by item size.",
-             "Please check the input parameter size.");
-    return;
-  }
-  std::vector<int64_t> resize_shape = {
-      size/static_cast<ptrdiff_t>(itemsize)
-  };
-  // It is necessary to properly refresh the storage according to sizes and strides,
-  // not just new sizes.
-  StorageDescHelper::UpdateDesc(
-      torch_npu::NPUBridge::GetNpuStorageImpl(&storage)->npu_desc_, resize_shape, new_size);
-
-  if (old_data != nullptr) {
-    ptrdiff_t copy_size = old_size;
-    if (static_cast<ptrdiff_t>(storage.nbytes()) < copy_size) {
-      copy_size = static_cast<ptrdiff_t>(storage.nbytes());
-    }
-    if (copy_size > 0) {
-      aclError error = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(
-          storage,
-          copy_size,
-          old_data.get(),
-          copy_size,
-          ACL_MEMCPY_DEVICE_TO_DEVICE);
-      if (error != ACL_ERROR_NONE) {
-        AT_ERROR("ACL_Memcpy device to device error.");
+    c10::IntArrayRef new_size)
+{
+    if (!storage.resizable()) {
+        AT_ERROR("Trying to resize storage that is not resizable");
         return;
-      }
     }
-  }
+
+    at::DataPtr new_data;
+    auto storage_desc = torch_npu::NPUBridge::GetNpuStorageImpl(&storage)->npu_desc_;
+    size_t itemsize = storage_desc.data_type_.itemsize();
+    if (size != 0) {
+        new_data = storage.allocator()->allocate(size);
+    }
+    at::DataPtr old_data = storage.set_data_ptr(std::move(new_data));
+    ptrdiff_t old_size = static_cast<ptrdiff_t>(storage.nbytes());
+    storage.set_nbytes(size);
+
+    if (itemsize == 0) {
+        AT_ERROR("When resizing, item size of storage cannot be zero.");
+        return;
+    }
+    if ((size % static_cast<ptrdiff_t>(itemsize)) != 0) {
+        AT_ERROR("The specified storage nbytes cannot be divided by item size.",
+                "Please check the input parameter size.");
+        return;
+    }
+    std::vector<int64_t> resize_shape = {
+        size/static_cast<ptrdiff_t>(itemsize)
+    };
+    // It is necessary to properly refresh the storage according to sizes and strides,
+    // not just new sizes.
+    StorageDescHelper::UpdateDesc(
+        torch_npu::NPUBridge::GetNpuStorageImpl(&storage)->npu_desc_, resize_shape, new_size);
+
+    if (old_data != nullptr) {
+        ptrdiff_t copy_size = old_size;
+        if (static_cast<ptrdiff_t>(storage.nbytes()) < copy_size) {
+            copy_size = static_cast<ptrdiff_t>(storage.nbytes());
+        }
+        if (copy_size > 0) {
+            aclError error = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(
+                storage,
+                copy_size,
+                old_data.get(),
+                copy_size,
+                ACL_MEMCPY_DEVICE_TO_DEVICE);
+            if (error != ACL_ERROR_NONE) {
+                AT_ERROR("ACL_Memcpy device to device error.");
+                return;
+            }
+        }
+    }
 }
 
 static inline void maybe_resize_storage_npu(
