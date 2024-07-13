@@ -85,9 +85,8 @@ std::vector<uint8_t> MemoryData::encode()
 std::vector<uint8_t> PythonFuncCallData::encode()
 {
     std::vector<uint8_t> result;
-    encodeFixedData<uint64_t>({start_ns, thread_id, process_id}, result);
+    encodeFixedData<uint64_t>({start_ns, thread_id, process_id, key}, result);
     encodeFixedData<uint8_t>({trace_tag}, result);
-    encodeStrData(static_cast<uint16_t>(PythonFuncCallDataType::NAME), func_name, result);
 
     std::vector<uint8_t> resultTLV;
     uint16_t dataType = static_cast<uint16_t>(PythonFuncCallDataType::PYTHON_FUNC_CALL_DATA);
@@ -102,15 +101,14 @@ std::vector<uint8_t> PythonFuncCallData::encode()
     return resultTLV;
 }
 
-std::vector<uint8_t> PythonModuleCallData::encode()
+std::vector<uint8_t> PythonCallHashData::encode()
 {
     std::vector<uint8_t> result;
-    encodeFixedData<uint64_t>({idx, thread_id, process_id}, result);
-    encodeStrData(static_cast<uint16_t>(PythonModuleCallDataType::MODULE_UID), module_uid, result);
-    encodeStrData(static_cast<uint16_t>(PythonModuleCallDataType::MODULE_NAME), module_name, result);
+    encodeFixedData<uint64_t>({key}, result);
+    encodeStrData(static_cast<uint16_t>(PythonCallHashDataType::VALUE), value, result);
 
     std::vector<uint8_t> resultTLV;
-    uint16_t dataType = static_cast<uint16_t>(PythonModuleCallDataType::PYTHON_MODULE_CALL_DATA);
+    uint16_t dataType = static_cast<uint16_t>(PythonCallHashDataType::PYTHON_CALL_HASH_DATA);
     for (size_t i = 0; i < sizeof(uint16_t); ++i) {
         resultTLV.push_back((dataType >> (i * 8)) & 0xff);
     }

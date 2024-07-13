@@ -154,9 +154,9 @@ class FwkFileParser:
         other_event_list = TraceEventManager.create_m_event(pid, tid_dict)
         other_event_list.extend(TraceEventManager.create_fwd_flow(fwd_dict))
         fwk_x_event_list.extend(other_event_list)
-        python_trace_data = self.get_python_trace_data()
-        if python_trace_data:
-            fwk_x_event_list.extend(python_trace_data)
+        # python_trace_data = self.get_python_trace_data()
+        # if python_trace_data:
+        #     fwk_x_event_list.extend(python_trace_data)
         return fwk_x_event_list
 
     def get_python_trace_data(self) -> list:
