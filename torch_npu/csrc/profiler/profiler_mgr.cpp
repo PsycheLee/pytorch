@@ -28,7 +28,7 @@ std::map<std::string, uint64_t> ProfilerMgr::trace_level_map_ = {
 };
 
 constexpr uint32_t capacity_ = 262144;
-constexpr uint32_t trace_capacity_ = 1048576;
+constexpr uint32_t trace_capacity_ = 65536;
 
 ProfilerMgr::ProfilerMgr()
     : report_enable_(false),
@@ -152,7 +152,6 @@ void ProfilerMgr::StartDataReceiver()
     markDataReceiver_.Init(fwk_path, capacity_);
     markDataReceiver_.Start();
     traceDataReceiver_.Init(fwk_path, trace_capacity_);
-    traceDataReceiver_.Start();
 }
 
 void ProfilerMgr::StopDataReceiver()
@@ -161,7 +160,7 @@ void ProfilerMgr::StopDataReceiver()
     dataReceiver_.UnInit();
     markDataReceiver_.Stop();
     markDataReceiver_.UnInit();
-    traceDataReceiver_.Stop();
+    traceDataReceiver_.Flush();
     traceDataReceiver_.UnInit();
 }
 

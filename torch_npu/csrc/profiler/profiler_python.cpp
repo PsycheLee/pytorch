@@ -13,7 +13,6 @@
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 
 #include <c10/util/hash.h>
-#include <c10/util/flat_hash_map.h>
 #include <ATen/record_function.h>
 #include <torch/csrc/utils/python_strings.h>
 #include <torch/csrc/utils/pybind.h>
@@ -24,6 +23,8 @@ namespace python_tracer {
 
 const std::string EXIT_EVENT_DESC = "__torch_npu_profiler_python_tracer_exit";
 const size_t EXIT_EVENT_HASH_ID = c10::get_hash(EXIT_EVENT_DESC);
+const std::string MODULE_NAME_DELIMITER = "######";
+constexpr size_t BLOCK_SIZE = 1024;
 
 std::string trimPrefix(std::string s)
 {
@@ -86,12 +87,12 @@ static PyTypeObject TraceContextType = {
 };
 
 struct PyCallInfo {
-    PyCallInfo(PyFrameObject* frame)
+    PyCallInfo() = default;
+    PyCallInfo(PyFrameObject* frame) : line_no_(PyFrame_GetLineNumber(frame))
     {
         auto f_code = frame->f_code;
         file_name_ = THPUtils_unpackStringView(f_code->co_filename).data();
         func_name_ = THPUtils_unpackStringView(f_code->co_name).data();
-        line_no_ = PyFrame_GetLineNumber(frame);
     }
 
     size_t get_hash_id()
@@ -112,21 +113,20 @@ struct PyCallInfo {
 };
 
 struct ModuleInfo {
-    ModuleInfo(PyObject* mod_class)
+    ModuleInfo(PyObject* mod_class) : moudle_id_(reinterpret_cast<uintptr_t>(mod_class))
     {
         auto py_class_name = py::handle(mod_class).attr("__class__").attr("__name__");
-        module_name_ = "nn.Module: " + std::string(py::str(py_class_name));
-        moudle_id_ = reinterpret_cast<uintptr_t>(mod_class);
+        module_name_ = at::StringView(py::str(py_class_name));
     }
 
     std::string get_name()
     {
         std::stringstream name_stream;
-        name_stream << module_name_ << "&&&" << moudle_id_;
+        name_stream << module_name_ << MODULE_NAME_DELIMITER << moudle_id_;
         return name_stream.str();
     }
 
-    std::string module_name_;
+    at::StringView module_name_;
     uintptr_t moudle_id_{0};
 };
 
@@ -143,6 +143,9 @@ struct RawEvent {
         : tag_(tag),
           key_(key),
           t_(torch_npu::toolkit::profiler::Utils::GetClockTime()) {}
+    
+    RawEvent(const RawEvent&) = default;
+    RawEvent& operator=(const RawEvent&) = default;
 
     TraceTag tag_{};
     size_t key_{0};
@@ -156,22 +159,11 @@ struct RawEvent {
 
 void reportPythonCallHashDataToNpuProfiler(size_t key, const std::string& value)
 {
-    return;
-    // ProfilerMgr::GetInstance()->UploadTraceData(
-    //     std::make_unique<torch_npu::toolkit::profiler::PythonCallHashData>(
-    //         key, value
-    //     )
-    // );
-}
-
-void reportPythonCallHashDataToNpuProfiler(size_t key, at::StringView& value)
-{
-    return;
-    // ProfilerMgr::GetInstance()->UploadTraceData(
-    //     std::make_unique<torch_npu::toolkit::profiler::PythonCallHashData>(
-    //         key, value
-    //     )
-    // );
+    ProfilerMgr::GetInstance()->UploadTraceData(
+        std::make_unique<torch_npu::toolkit::profiler::PythonCallHashData>(
+            key, value
+        )
+    );
 }
 
 constexpr size_t max_py_threads = std::numeric_limits<uint8_t>::max() + 1;
@@ -204,8 +196,7 @@ private:
     std::unordered_map<size_t, PyCallInfo> py_call_cache_;
     std::unordered_map<size_t, at::StringView> pyc_call_cache_;
     std::unordered_map<size_t, ModuleInfo> module_info_cache_;
-    // std::vector<RawEvent> events_;
-    AppendOnlyList<RawEvent, 1024> events_;
+    AppendOnlyList<RawEvent, BLOCK_SIZE> events_;
 };
 
 PythonTracer& PythonTracer::singleton()
@@ -226,7 +217,7 @@ PythonTracer::PythonTracer() : active_(false)
 
 void PythonTracer::start(size_t max_threads)
 {
-    TORCH_CHECK(!active_, "PythonTracer is already active", PROF_ERROR(ErrCode::INTERNAL))
+    TORCH_CHECK(!active_, "PythonTracer is already active", PROF_ERROR(ErrCode::INTERNAL));
     TORCH_CHECK(!trace_contexts_.size(), "PythonTracer should not have active contexts", PROF_ERROR(ErrCode::PARAM));
     TORCH_CHECK(max_threads > 0, "max_threads must be positive, got ", max_threads, PROF_ERROR(ErrCode::VALUE));
     TORCH_CHECK(max_threads <= max_py_threads, "max_threads must be less equal to ", max_py_threads, PROF_ERROR(ErrCode::VALUE));
@@ -285,7 +276,7 @@ void PythonTracer::stop()
     }
     PyThreadState_Swap(initial_thread_state);
     active_ = false;
-    // dumpTraceData();
+    dumpTraceData();
 }
 
 void PythonTracer::clear()
@@ -304,26 +295,23 @@ void PythonTracer::dumpTraceData()
 {
     auto pid = torch_npu::toolkit::profiler::Utils::GetPid();
     auto tid = torch_npu::toolkit::profiler::Utils::GetTid();
-    for (auto& event : events_)
-    {
+    for (auto& event : events_) {
         ProfilerMgr::GetInstance()->UploadTraceData(
             std::make_unique<torch_npu::toolkit::profiler::PythonFuncCallData>(
                 event.t_, tid, pid, event.tag(), event.key_
             )
         );
     }
-    for (auto& item : py_call_cache_)
-    {
+    for (auto& item : py_call_cache_) {
         auto module_call_it = module_info_cache_.find(item.first);
         if (module_call_it == module_info_cache_.end()) {
-            reportPythonCallHashDataToNpuProfiler(item.first, item.second.get_name());
+            reportPythonCallHashDataToNpuProfiler(item.first, trimPrefix(item.second.get_name()));
         } else {
             reportPythonCallHashDataToNpuProfiler(item.first, module_call_it->second.get_name());
         }
     }
-    for (auto& item : pyc_call_cache_)
-    {
-        reportPythonCallHashDataToNpuProfiler(item.first, item.second);
+    for (auto& item : pyc_call_cache_) {
+        reportPythonCallHashDataToNpuProfiler(item.first, std::string(item.second.str()));
     }
     reportPythonCallHashDataToNpuProfiler(EXIT_EVENT_HASH_ID, EXIT_EVENT_DESC);
 }

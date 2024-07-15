@@ -77,7 +77,7 @@ private:
     std::string path_;
     aclprofConfig *profConfig_;
     torch_npu::toolkit::profiler::DataDumper dataReceiver_;
-    torch_npu::toolkit::profiler::DataDumper traceDataReceiver_;
+    torch_npu::toolkit::profiler::TraceDataDumper traceDataReceiver_;
     std::mutex markDataMutex_;
     torch_npu::toolkit::profiler::DataDumper markDataReceiver_;
 };
