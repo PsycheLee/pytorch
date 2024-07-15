@@ -206,12 +206,6 @@ void exceptionCallback(aclrtExceptionInfo* exceptionInfo)
     // notice: Do not raise error, otherwise we will get call stacks of the rts callback function.
     fprintf(stdout, "Inner error, see details in Ascend logs.");
 }
-
-void getP2PHcclCommConfig(HcclCommConfig* config)
-{
-    HcclCommConfigInit(config);
-    config->hcclBufferSize = c10_npu::option::OptionsManager::GetP2PBufferSize();
-}
 } // namespace
 
 constexpr int64_t kSynchronizeBusyWaitMillis = 10;
@@ -796,16 +790,21 @@ const std::vector<uint64_t>& ProcessGroupHCCL::groupRanks() const
     return options_->global_ranks_in_group;
 }
 
-void ProcessGroupHCCL::getQoSHcclCommConfig(HcclCommConfig_qos* config)
+void getP2PHcclCommConfig(HcclCommConfig* config)
 {
-    HcclCommConfigInit_qos(config);
-    if (c10_npu::option::OptionsManager::GetP2PBufferSize() != 0) {
-        config->hcclBufferSize = c10_npu::option::OptionsManager::GetP2PBufferSize();
-    }
+    HcclCommConfigInit(config);
+    config->hcclBufferSize = c10_npu::option::OptionsManager::GetP2PBufferSize();
     if (options_->qos != -1) {
         config->hcclRdmaTrafficClass = options_->qos * 32;
         config->hcclrdmaServerLevel = options_->qos;
     }
+}
+
+void ProcessGroupHCCL::getQoSHcclCommConfig(HcclCommConfig_qos* config)
+{
+    HcclCommConfigInit_qos(config);
+    config->hcclRdmaTrafficClass = options_->qos * 32;
+    config->hcclrdmaServerLevel = options_->qos;
 }
 
 void ProcessGroupHCCL::workCleanupLoop()
@@ -1075,14 +1074,19 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
                 std::cout<<"tpq_test::DEFAULT"<<std::endl;
                 hcclComms[i] = HCCLComm::create(numRanks, rank, hcclID);
                 break;
-            case HcclCommType::CONFIG:
-                std::cout<<"tpq_test::CONFIG"<<std::endl;
+            case HcclCommType::P2P:
+                std::cout<<"tpq_test::P2P"<<std::endl;
                 HcclCommConfig_qos config;
                 if (options_->qos == -1) {
                     getP2PHcclCommConfig(&config);
                 } else {
                     getQoSHcclCommConfig(&config);
                 }
+                hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
+                break;
+             case HcclCommType::QOS:
+                std::cout<<"tpq_test::P2P"<<std::endl;
+                HcclCommConfig_qos config = getQoSHcclCommConfig(&config);
                 hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
                 break;
             default:
@@ -1390,10 +1394,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     auto key = getKeyFromDevices(devices);
     std::vector<std::shared_ptr<HCCLComm>> hcclComms;
     if (hcclCommInitRootInfoConfigExist()) {
-        hcclComms = (options_->qos != -1) ? getHCCLComm(key, devices, HcclCommType::CONFIG) : getHCCLComm(key, devices);
+        hcclComms = (options_->qos != -1) ? getHCCLComm(key, devices, HcclCommType::QOS) : getHCCLComm(key, devices);
         if (c10_npu::option::OptionsManager::GetP2PBufferSize() != 0) {
             auto key_p2p = key + P2P_DEVICE_KEY;
-            auto hcclComms_p2p = getHCCLComm(key_p2p, devices, HcclCommType::CONFIG);
+            auto hcclComms_p2p = getHCCLComm(key_p2p, devices, HcclCommType::P2P);
             // OpType::UNKNOWN represents batch_isend_irecv now
             if (opType == c10d::OpType::SEND || opType == c10d::OpType::RECV || opType == c10d::OpType::UNKNOWN) {
                 hcclComms = hcclComms_p2p;

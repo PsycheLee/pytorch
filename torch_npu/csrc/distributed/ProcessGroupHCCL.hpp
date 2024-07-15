@@ -44,7 +44,8 @@ enum ErrorHandlingMode {
 
 enum class HcclCommType {
     DEFAULT = 0,
-    CONFIG = 1,
+    P2P = 1,
+    QOS = 2,
 };
 
 #define SHOULD_CLEAN_UP(a) ((a) != NoHandling && (a) != SkipCleanUp)
