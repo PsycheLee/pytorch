@@ -417,6 +417,8 @@ public:
 
     void getQoSHcclCommConfig(HcclCommConfig_qos* config);
 
+    void getP2PHcclCommConfig(HcclCommConfig* config);
+
     int64_t getStreamId(bool p2p = false);
 protected:
     // Helper that broadcasts HCCL Master ID to all ranks through the store

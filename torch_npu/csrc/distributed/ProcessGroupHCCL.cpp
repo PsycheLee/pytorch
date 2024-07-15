@@ -790,7 +790,7 @@ const std::vector<uint64_t>& ProcessGroupHCCL::groupRanks() const
     return options_->global_ranks_in_group;
 }
 
-void getP2PHcclCommConfig(HcclCommConfig* config)
+void ProcessGroupHCCL::getP2PHcclCommConfig(HcclCommConfig* config)
 {
     if (options_->qos != -1) {
         HcclCommConfigInit_qos(config);
