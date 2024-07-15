@@ -1080,13 +1080,17 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
                 break;
             case HcclCommType::P2P:
                 std::cout<<"tpq_test::P2P"<<std::endl;
-                HcclCommConfig_qos config;
+                HcclCommConfig* config_p2p
                 if (options_->qos == -1) {
-                    getP2PHcclCommConfig(&config);
+                    HcclCommConfig config;
+                    config_p2p = &config;
+                    getP2PHcclCommConfig(config_p2p);
                 } else {
-                    getHcclCommConfig(&config);
+                    HcclCommConfig_qos config;
+                    config_p2p = static_cast<HcclCommConfig*>(&config);
+                    getHcclCommConfig(config_p2p);
                 }
-                hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
+                hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, config_p2p);
                 break;
              case HcclCommType::QOS:
                 std::cout<<"tpq_test::QOS"<<std::endl;
