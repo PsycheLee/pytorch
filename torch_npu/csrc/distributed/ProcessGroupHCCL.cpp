@@ -792,15 +792,8 @@ const std::vector<uint64_t>& ProcessGroupHCCL::groupRanks() const
 
 void ProcessGroupHCCL::getP2PHcclCommConfig(HcclCommConfig* config)
 {
-    if (options_->qos != -1) {
-        HcclCommConfigInit_qos(config);
-        config->hcclBufferSize = c10_npu::option::OptionsManager::GetP2PBufferSize();
-        config->hcclRdmaTrafficClass = options_->qos * 32;
-        config->hcclrdmaServerLevel = options_->qos;
-    } else {
-        HcclCommConfigInit(config);
-        config->hcclBufferSize = c10_npu::option::OptionsManager::GetP2PBufferSize();
-    }
+    HcclCommConfigInit(config);
+    config->hcclBufferSize = c10_npu::option::OptionsManager::GetP2PBufferSize();
 }
 
 void ProcessGroupHCCL::getQoSHcclCommConfig(HcclCommConfig_qos* config)
@@ -808,6 +801,14 @@ void ProcessGroupHCCL::getQoSHcclCommConfig(HcclCommConfig_qos* config)
     HcclCommConfigInit_qos(config);
     config->hcclRdmaTrafficClass = options_->qos * 32;
     config->hcclrdmaServerLevel = options_->qos;
+}
+
+void ProcessGroupHCCL::getHcclCommConfig(HcclCommConfig_qos* config)
+{
+    HcclCommConfigInit_qos(config);
+    config->hcclRdmaTrafficClass = options_->qos * 32;
+    config->hcclrdmaServerLevel = options_->qos;
+    config->hcclBufferSize = c10_npu::option::OptionsManager::GetP2PBufferSize();
 }
 
 void ProcessGroupHCCL::workCleanupLoop()
@@ -1083,12 +1084,12 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
                 if (options_->qos == -1) {
                     getP2PHcclCommConfig(&config);
                 } else {
-                    getQoSHcclCommConfig(&config);
+                    getHcclCommConfig(&config);
                 }
                 hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
                 break;
              case HcclCommType::QOS:
-                std::cout<<"tpq_test::P2P"<<std::endl;
+                std::cout<<"tpq_test::QOS"<<std::endl;
                 HcclCommConfig_qos config = getQoSHcclCommConfig(&config);
                 hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
                 break;
