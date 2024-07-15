@@ -1087,7 +1087,7 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
                     getP2PHcclCommConfig(config_p2p);
                 } else {
                     HcclCommConfig_qos config;
-                    config_p2p = static_cast<HcclCommConfig*>(&config);
+                    config_p2p = &config;
                     getHcclCommConfig(config_p2p);
                 }
                 hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, config_p2p);
