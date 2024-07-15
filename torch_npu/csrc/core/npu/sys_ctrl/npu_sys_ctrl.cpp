@@ -240,8 +240,9 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0));
     NPU_CHECK_SUPPORTED_OR_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOut(kMaxOpExecuteTimeOut));
 
-    // lazy call for the setoptin
+    // lazy call for the setoption
     for (const auto& iter : lazy_fn_) {
+        ASCEND_LOGD("start setoption for the lazy call.");
         const auto& call_ = iter.first;
         const auto& in = iter.second;
         call_(in);
