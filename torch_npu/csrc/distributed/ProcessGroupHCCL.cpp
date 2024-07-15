@@ -1080,7 +1080,7 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
                 break;
             case HcclCommType::P2P:
                 std::cout<<"tpq_test::P2P"<<std::endl;
-                HcclCommConfig* config_p2p
+                HcclCommConfig* config_p2p;
                 if (options_->qos == -1) {
                     HcclCommConfig config;
                     config_p2p = &config;
