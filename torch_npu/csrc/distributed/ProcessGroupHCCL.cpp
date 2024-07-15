@@ -792,11 +792,14 @@ const std::vector<uint64_t>& ProcessGroupHCCL::groupRanks() const
 
 void getP2PHcclCommConfig(HcclCommConfig* config)
 {
-    HcclCommConfigInit(config);
-    config->hcclBufferSize = c10_npu::option::OptionsManager::GetP2PBufferSize();
     if (options_->qos != -1) {
+        HcclCommConfigInit_qos(config);
+        config->hcclBufferSize = c10_npu::option::OptionsManager::GetP2PBufferSize();
         config->hcclRdmaTrafficClass = options_->qos * 32;
         config->hcclrdmaServerLevel = options_->qos;
+    } else {
+        HcclCommConfigInit(config);
+        config->hcclBufferSize = c10_npu::option::OptionsManager::GetP2PBufferSize();
     }
 }
 
