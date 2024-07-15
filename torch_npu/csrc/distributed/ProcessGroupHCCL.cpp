@@ -1090,7 +1090,8 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
                 break;
              case HcclCommType::QOS:
                 std::cout<<"tpq_test::QOS"<<std::endl;
-                HcclCommConfig_qos config = getQoSHcclCommConfig(&config);
+                HcclCommConfig_qos config;
+                getQoSHcclCommConfig(&config);
                 hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
                 break;
             default:
