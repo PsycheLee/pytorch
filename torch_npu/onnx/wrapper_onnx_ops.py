@@ -760,14 +760,21 @@ class _NPUMmAllReduceBaseOP(torch.autograd.Function):
 class _NPUDynamicQuantOp(torch.autograd.Function):
 
     @staticmethod
-    def forward(ctx, input_dummy, smooth_scales):
-        return torch.ops.npu.npu_dynamic_quant(input_dummy, smooth_scales=smooth_scales)
+    def forward(ctx, input_dummy, smooth_scales, group_index):
+        output, scale = torch.ops.npu.npu_dynamic_quant(input_dummy,
+                                                        smooth_scales=smooth_scales, group_index=group_index)
+        return output, scale
 
     @staticmethod
-    def symbolic(g, input_dummy: Tensor, smooth_scales: Optional[Tensor] = None):
+    def symbolic(g, input_dummy: Tensor, smooth_scales: Optional[Tensor] = None, group_index: Optional[Tensor] = None):
         if smooth_scales is None:
             smooth_scales = g.op("Constant", value_t=torch.tensor([]).to(input_dummy.type().dtype()))
-        return g.op("npu::NPUDynamicQuant", input_dummy, smooth_scales, outputs=2)
+        if group_index is None:
+            group_index = g.op("Constant", value_t=torch.tensor([]).to(input_dummy.type().dtype()))
+        is_symmetrical = True # 当前仅支持对称量化
+        dst_type = 2 # DT_INT8=2，当前仅支持INT8量化
+        return g.op("npu::NPUDynamicQuant", input_dummy, smooth_scales, group_index,
+                     is_symmetrical_i=is_symmetrical, dst_type_i=dst_type, outputs=2)
 
 
 class _NPUWeightQuantBatchMatmulOP(torch.autograd.Function):
@@ -1140,8 +1147,8 @@ def _wrapper_npu_stride_add(self, other, offset1, offset2, c1_len):
     return _NPUStrideAddOP.apply(self, other, offset1, offset2, c1_len)
 
 
-def _wrapper_npu_dynamic_quant(input_dummy, smooth_scales=None):
-    return _NPUDynamicQuantOp.apply(input_dummy, smooth_scales)
+def _wrapper_npu_dynamic_quant(input_dummy, smooth_scales=None, group_index=None):
+    return _NPUDynamicQuantOp.apply(input_dummy, smooth_scales, group_index)
 
 
 def _wrapper_npu_gru(inputs, hx, weight_input, weight_hidden, bias_input, bias_hidden,
