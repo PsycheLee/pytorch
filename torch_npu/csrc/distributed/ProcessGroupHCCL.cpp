@@ -1088,6 +1088,7 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
                 } else {
                     HcclCommConfig_qos config;
                     config_p2p = &config;
+                    std::cout << "tpq_test::Size of config_p2p1: " << sizeof(*config_p2p) << " bytes" << std::endl;
                     getHcclCommConfig(static_cast<HcclCommConfig_qos*>(config_p2p));
                 }
                 std::cout << "tpq_test::Size of config_p2p: " << sizeof(*config_p2p) << " bytes" << std::endl;
