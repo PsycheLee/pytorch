@@ -1087,18 +1087,14 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
                     getP2PHcclCommConfig(config_p2p);
                 } else {
                     HcclCommConfig_qos config;
-                    std::cout << "tpq_test::Size of config_p2p1: " << sizeof(config) << " bytes" << std::endl;
                     config_p2p = &config;
-                    std::cout << "tpq_test::Size of config_p2p2: " << sizeof(*config_p2p) << " bytes" << std::endl;
                     getHcclCommConfig(static_cast<HcclCommConfig_qos*>(config_p2p));
                 }
-                std::cout << "tpq_test::Size of config_p2p3: " << sizeof(*config_p2p) << " bytes" << std::endl;
                 hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, config_p2p);
                 break;
              case HcclCommType::QOS:
                 std::cout<<"tpq_test::QOS"<<std::endl;
                 HcclCommConfig_qos config_qos;
-                std::cout << "tpq_test::Size of config_qos: " << sizeof(config_qos) << " bytes" << std::endl;
                 getQoSHcclCommConfig(&config_qos);
                 hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config_qos);
                 break;
