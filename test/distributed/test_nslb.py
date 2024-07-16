@@ -1,5 +1,6 @@
 import unittest
 import os
+import time
 
 import tempfile
 import torch
@@ -27,8 +28,9 @@ class HcclNslbTest(TestCase):
     def _test_all_reduce(cls, rank, input1, world_size, init_pg):
         dist_group = init_pg(rank, world_size)
         input1 = input1.npu()
-        for _ in range(11):
-            dist_group.all_reduce(input1)
+        dist_group.all_reduce(input1)
+        time.sleep(61)
+        dist_group.all_reduce(input1)
 
     def _test_multiprocess(self, f, init_pg, input1, world_size, nslb_dir):
         
@@ -56,7 +58,7 @@ class HcclNslbTest(TestCase):
         tmp_dir = tempfile.mkdtemp()
         nslb_dir = os.path.join(tmp_dir, 'nslb')
         os.environ['NSLB_CP'] = nslb_dir
-        os.environ['NSLB_MAX_RECORD_NUM'] = '10'
+        os.environ['NSLB_TIMEOUT'] = '1'
         try:
             os.mkdir(nslb_dir)
             self._test_multiprocess(HcclNslbTest._test_all_reduce,
