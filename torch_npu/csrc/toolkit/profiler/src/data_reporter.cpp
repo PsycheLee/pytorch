@@ -101,7 +101,7 @@ std::vector<uint8_t> PythonFuncCallData::encode()
     return resultTLV;
 }
 
-std::vector<uint8_t> PythonCallHashData::encode()
+std::vector<uint8_t> PythonTracerHashData::encode()
 {
     std::vector<uint8_t> result;
     encodeFixedData<uint64_t>({key}, result);

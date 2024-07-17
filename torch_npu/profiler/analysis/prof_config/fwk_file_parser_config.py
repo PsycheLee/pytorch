@@ -2,7 +2,7 @@ from ..prof_common_func.file_tag import FileTag
 from ..prof_bean.memory_use_bean import MemoryUseBean
 from ..prof_bean.op_mark_bean import OpMarkBean
 from ..prof_bean.torch_op_bean import TorchOpBean
-from ..prof_bean.python_module_call_bean import PythonModuleCallBean
+from ..prof_bean.python_tracer_hash_bean import PythonTracerHashBean
 from ..prof_bean.python_func_call_bean import PythonFuncCallBean
 
 __all__ = []
@@ -21,6 +21,6 @@ class FwkFileParserConfig:
         FileTag.TORCH_OP: {"bean": TorchOpBean, "is_tlv": True, "struct_size": 57},
         FileTag.OP_MARK: {"bean": OpMarkBean, "is_tlv": True, "struct_size": 40},
         FileTag.MEMORY: {"bean": MemoryUseBean, "is_tlv": True, "struct_size": 76},
-        FileTag.PYTHON_FUNC_CALL: {"bean": PythonFuncCallBean, "is_tlv": True, "struct_size": 25},
-        FileTag.PYTHON_MODULE_CALL: {"bean": PythonModuleCallBean, "is_tlv": True, "struct_size": 24}
+        FileTag.PYTHON_FUNC_CALL: {"bean": PythonFuncCallBean, "is_tlv": False, "struct_size": 33},
+        FileTag.PYTHON_TRACER_HASH: {"bean": PythonTracerHashBean, "is_tlv": True, "struct_size": 8}
     }

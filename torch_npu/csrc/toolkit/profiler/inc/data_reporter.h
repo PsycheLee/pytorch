@@ -246,12 +246,12 @@ enum class PythonCallHashDataType {
     VALUE = 2
 };
 
-struct PythonCallHashData : BaseReportData {
+struct PythonTracerHashData : BaseReportData {
     uint64_t key{0};
     std::string value;
-    PythonCallHashData(uint64_t key,
+    PythonTracerHashData(uint64_t key,
         std::string value)
-        : BaseReportData(0, "torch.python_call_hash"),
+        : BaseReportData(0, "torch.python_tracer_hash"),
           key(key),
           value(std::move(value)) {}
     std::vector<uint8_t> encode();

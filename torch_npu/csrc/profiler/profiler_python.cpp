@@ -157,10 +157,10 @@ struct RawEvent {
     }
 };
 
-void reportPythonCallHashDataToNpuProfiler(size_t key, const std::string& value)
+void reportPythonTracerHashDataToNpuProfiler(size_t key, const std::string& value)
 {
     ProfilerMgr::GetInstance()->UploadTraceData(
-        std::make_unique<torch_npu::toolkit::profiler::PythonCallHashData>(
+        std::make_unique<torch_npu::toolkit::profiler::PythonTracerHashData>(
             key, value
         )
     );
@@ -298,22 +298,22 @@ void PythonTracer::dumpTraceData()
     for (auto& event : events_) {
         ProfilerMgr::GetInstance()->UploadTraceData(
             std::make_unique<torch_npu::toolkit::profiler::PythonFuncCallData>(
-                event.t_, tid, pid, event.tag(), event.key_
+                event.t_, tid, pid, event.key_, event.tag()
             )
         );
     }
     for (auto& item : py_call_cache_) {
         auto module_call_it = module_info_cache_.find(item.first);
         if (module_call_it == module_info_cache_.end()) {
-            reportPythonCallHashDataToNpuProfiler(item.first, trimPrefix(item.second.get_name()));
+            reportPythonTracerHashDataToNpuProfiler(item.first, trimPrefix(item.second.get_name()));
         } else {
-            reportPythonCallHashDataToNpuProfiler(item.first, module_call_it->second.get_name());
+            reportPythonTracerHashDataToNpuProfiler(item.first, module_call_it->second.get_name());
         }
     }
     for (auto& item : pyc_call_cache_) {
-        reportPythonCallHashDataToNpuProfiler(item.first, std::string(item.second.str()));
+        reportPythonTracerHashDataToNpuProfiler(item.first, std::string(item.second.str()));
     }
-    reportPythonCallHashDataToNpuProfiler(EXIT_EVENT_HASH_ID, EXIT_EVENT_DESC);
+    reportPythonTracerHashDataToNpuProfiler(EXIT_EVENT_HASH_ID, EXIT_EVENT_DESC);
 }
 
 void PythonTracer::recordPyCall(TraceContext* ctx, PyFrameObject* frame)

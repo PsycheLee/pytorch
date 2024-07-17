@@ -1459,7 +1459,7 @@
     "OpSummaryBean"
   ],
   "torch_npu.profiler.analysis.prof_bean.python_module_call_bean": [
-    "PythonModuleCallBean",
+    "PythonTracerHashBean",
     "PythonModuleCallEnum"
   ],
   "torch_npu.profiler.analysis.prof_bean.python_func_call_bean": [

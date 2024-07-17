@@ -1,11 +1,11 @@
 import random
 import struct
-from torch_npu.profiler.analysis.prof_bean.python_module_call_bean import PythonModuleCallBean
+from torch_npu.profiler.analysis.prof_bean.python_tracer_hash_bean import PythonTracerHashBean
 from torch_npu.profiler.analysis.prof_common_func.constant import Constant
 from torch_npu.testing.testcase import TestCase, run_tests
 
 
-class TestPythonModuleCallBean(TestCase):
+class TestPythonTracerHashBean(TestCase):
 
     @classmethod
     def setUpClass(cls):
@@ -26,7 +26,7 @@ class TestPythonModuleCallBean(TestCase):
 
     def test_property(self):
         for test_case in self.test_cases:
-            python_mudole_call_bean = PythonModuleCallBean(test_case)
+            python_mudole_call_bean = PythonTracerHashBean(test_case)
             self.assertEqual(test_case.get("idx"), python_mudole_call_bean.idx)
             self.assertEqual(test_case.get("thread_id"), python_mudole_call_bean.tid)
             self.assertEqual(test_case.get("process_id"), python_mudole_call_bean.pid)
