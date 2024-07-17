@@ -7,8 +7,10 @@ from ...prof_common_func.file_manager import FileManager
 from ...prof_common_func.constant import Constant, DbConstant, TableColumnsManager, print_error_msg, print_warn_msg
 from ...prof_common_func.db_manager import DbManager
 from ...prof_common_func.host_info import _get_host_info
+from ...prof_common_func.utils import collect_env_vars
 from ..base_parser import BaseParser
 from ...profiler_config import ProfilerConfig
+
 
 __all__ = []
 
@@ -32,6 +34,7 @@ class DbParser(BaseParser):
             self.create_ascend_db()
             self.save_rank_info_to_db()
             self.save_host_info_to_db()
+            self.save_env_vars_info_to_db()
             DbManager.destroy_db_connect(self._conn, self._cur)
         except RuntimeError:
             print_error_msg("Failed to generate ascend_pytorch_profiler db file.")
@@ -71,3 +74,10 @@ class DbParser(BaseParser):
         host_info = _get_host_info()
         DbManager.create_table_with_headers(self._conn, self._cur, DbConstant.TABLE_HOST_INFO, TableColumnsManager.TableColumns.get(DbConstant.TABLE_HOST_INFO))
         DbManager.insert_data_into_table(self._conn, DbConstant.TABLE_HOST_INFO, [[host_info.get('host_uid'), host_info.get('host_name')]])
+
+    def save_env_vars_info_to_db(self):
+        env_vars_dict = collect_env_vars()
+        DbManager.create_table_with_headers(self._conn, self._cur, DbConstant.ENV_VARIABLES_INFO, TableColumnsManager.TableColumns.get(DbConstant.ENV_VARIABLES_INFO))
+        for key, value in env_vars_dict.get("ENV_VARIABLES").items():
+            DbManager.insert_data_into_table(self._conn, DbConstant.ENV_VARIABLES_INFO, [[key, value]])
+
