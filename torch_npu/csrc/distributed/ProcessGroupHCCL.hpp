@@ -549,6 +549,9 @@ protected:
     // for the operation to complete.
     bool blockingWait_ = false;
 
+    // Flag of nslb end
+    bool nslb_is_end_ = false;
+
     // Whether or not the workCleanupThread is used to perform async error
     // handling.
     ErrorHandlingMode asyncErrorHandling_ = NoHandling;
