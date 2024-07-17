@@ -1,3 +1,4 @@
+import json
 import os
 import re
 import shutil
@@ -77,7 +78,5 @@ class DbParser(BaseParser):
 
     def save_env_vars_info_to_db(self):
         env_vars_dict = collect_env_vars()
-        DbManager.create_table_with_headers(self._conn, self._cur, DbConstant.ENV_VARIABLES_INFO, TableColumnsManager.TableColumns.get(DbConstant.ENV_VARIABLES_INFO))
-        for key, value in env_vars_dict.get("ENV_VARIABLES").items():
-            DbManager.insert_data_into_table(self._conn, DbConstant.ENV_VARIABLES_INFO, [[key, value]])
+        DbManager.insert_data_into_table(self._conn, DbConstant.META_DATA_INFO, [['ENV_VARIABLES', json.dumps(env_vars_dict.get('ENV_VARIABLES'))]])
 

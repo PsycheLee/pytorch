@@ -177,6 +177,8 @@ class ProfInterface:
         FileManager.create_json_file_by_path(path, total_info, indent=4)
 
     def _dump_metadata(self):
+        if self.experimental_config.export_type == Constant.Text:
+            self.metadata.update(collect_env_vars())
         if not self.metadata:
             return
         metadata_path = os.path.join(self.prof_path, "profiler_metadata.json")
