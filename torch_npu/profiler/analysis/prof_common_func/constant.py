@@ -275,6 +275,7 @@ class DbConstant():
     TABLE_MEMORY_RECORD = "MEMORY_RECORD"
     TABLE_OPERATOR_MEMORY = "OP_MEMORY"
     TABLE_NPU_OP_MEM = "NPU_OP_MEM"
+    ENV_VARIABLES_INFO = "ENV_VARIABLES"
 
     # rank device map table name
     TABLE_RANK_DEVICE_MAP = "RANK_DEVICE_MAP"
@@ -419,5 +420,9 @@ class TableColumnsManager():
             ("id", Constant.SQL_INTEGER_TYPE),
             ("startNs", Constant.SQL_INTEGER_TYPE),
             ("endNs", Constant.SQL_INTEGER_TYPE)
+        ],
+        DbConstant.ENV_VARIABLES_INFO : [
+            ("name", Constant.SQL_TEXT_TYPE),
+            ("value", Constant.SQL_TEXT_TYPE)
         ]
     }
