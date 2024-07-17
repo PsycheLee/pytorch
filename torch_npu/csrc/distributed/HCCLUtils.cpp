@@ -24,19 +24,18 @@ std::string getHcclErrorDetailStr(HcclResult error, c10::optional<std::string> p
 
 bool isFileExists(const std::string& path)
 {
-    // std::filesystem::path filePath(path);
+    std::filesystem::path filePath(path);
 
-    // if (!filePath.is_absolute()) {
-    //     TORCH_CHECK(false, "Path is not absolute.", DIST_ERROR(ErrCode::UNAVAIL))
-    //     return false;
-    // }
+    if (!filePath.is_absolute()) {
+        TORCH_CHECK(false, "Path is not absolute.", DIST_ERROR(ErrCode::UNAVAIL))
+        return false;
+    }
 
-    // if (std::filesystem::exists(filePath) && std::filesystem::is_regular_file(filePath)) {
-    //     return true;
-    // } else {
-    //     return false;
-    // }
-    return true;
+    if (std::filesystem::exists(filePath) && std::filesystem::is_regular_file(filePath)) {
+        return true;
+    } else {
+        return false;
+    }
 }
 
 // HCCL DataType mapping
