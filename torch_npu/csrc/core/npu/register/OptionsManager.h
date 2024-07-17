@@ -3,6 +3,7 @@
 #include <map>
 #include <string>
 #include <unordered_map>
+#include <filesystem>
 
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
@@ -41,6 +42,8 @@ public:
     static std::string GetPerfDumpPath();
     static uint32_t GetP2PBufferSize();
     static uint32_t GetCpuAffinityConf();
+    static std::filesystem::path GetOomSnapshotDumpPath();
+    static void IsOomSnapshotEnable();
 
 private:
     static int GetBoolTypeOption(const char* env_str, int defaultVal = 0);

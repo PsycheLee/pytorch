@@ -1,8 +1,18 @@
 #include <string>
+#include <unistd.h>
+#include <iomanip>
+#include <filesystem>
+#include <fstream>
 
+#include <third_party/acl/inc/acl/acl_prof.h>
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/framework/interface/AclInterface.h"
+#include "torch_npu/csrc/framework/interface/MsProfilerInterface.h"
+#include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/npu/memory_snapshot.h"
 
 namespace c10_npu {
 namespace option {
@@ -256,6 +266,88 @@ uint32_t OptionsManager::GetCpuAffinityConf()
         return static_cast<uint32_t>(cpu_affinity_conf);
     }();
     return cpu_affinity_conf;
+}
+
+std::filesystem::path OptionsManager::GetOomSnapshotDumpPath()
+{
+    char* sanpshot_dump_path = std::getenv("OOM_SNAPSHOT_PATH");
+    if (sanpshot_dump_path != nullptr) {
+        std::filesystem::path dump_path(sanpshot_dump_path);
+        return dump_path;
+    } else {
+        return std::filesystem::current_path();
+    }
+}
+
+void oom_observer(int64_t device, int64_t allocated, int64_t device_total, int64_t device_free)
+{
+    auto dumppath = c10_npu::option::OptionsManager::GetOomSnapshotDumpPath();
+    std::stringstream filename;
+    auto now = std::chrono::system_clock::now();
+    std::time_t currentTime = std::chrono::system_clock::to_time_t(now);
+    std::tm* timeInfo = std::localtime(&currentTime);
+    filename << "oom_snapshot_" << getpid() << "_" << std::put_time(timeInfo, "%Y%m%d%H%M%S") << ".pickle";
+    std::filesystem::path savefilepath = dumppath / filename.str();
+
+#ifndef BUILD_LIBTORCH
+    auto result = torch_npu::_memory_snapshot_pickled();
+    std::ofstream outfile;
+    outfile.open(savefilepath.string(), std::ios::binary);
+    if (outfile.is_open()) {
+        outfile.write(result.data(), result.size());
+        outfile.close();
+    } else {
+        TORCH_WARN("Failed to save oom snapshot, save path is ", savefilepath.string());
+    }
+#endif
+
+    at_npu::native::AclProfilingInit(dumppath.string().c_str(), dumppath.string().size());
+    const std::string freq = "50";
+    auto prof_ret = at_npu::native::AclprofSetConfig(ACL_PROF_SYS_HARDWARE_MEM_FREQ, freq.c_str(), freq.size());
+    if (prof_ret == ACL_ERROR_PROF_MODULES_UNSUPPORTED) {
+        ASCEND_LOGW("not support to set config for sys-hardware-mem.");
+    }
+    int32_t deviceId = 0;
+    auto ret = c10_npu::GetDevice(&deviceId);
+    if (ret != ACL_ERROR_NONE) {
+        ASCEND_LOGE("Get Device ID failed.");
+        return;
+    }
+    const uint32_t deviceNum = 1;
+    uint32_t deviceIdList[deviceNum] = {deviceId};
+    aclprofConfig* profConfig_ = at_npu::native::AclProfilingCreateConfig(
+        deviceIdList, deviceNum, ACL_AICORE_PIPE_UTILIZATION, nullptr, ACL_PROF_TASK_MEMORY);
+    if (profConfig_ == nullptr) {
+        ASCEND_LOGE("Create Prof Config failed.");
+        return;
+    }
+    ret = at_npu::native::AclProfilingStart(profConfig_);
+    if (ret != ACL_ERROR_NONE) {
+        ASCEND_LOGE("Profiling start failed.");
+        return;
+    }
+
+    at_npu::native::AclProfilingStop(profConfig_);
+    ret = at_npu::native::AclProfilingDestroyConfig(profConfig_);
+    if (ret != ACL_SUCCESS) {
+        ASCEND_LOGE("AclProfDestoryConfig fail, error code: %d", ret);
+    }
+    profConfig_ = nullptr;
+    at_npu::native::AclProfilingFinalize();
+}
+
+void OptionsManager::IsOomSnapshotEnable()
+{
+    const static bool isOomSnapshotEnable = []() -> bool {
+        int32_t enable = OptionsManager::GetBoolTypeOption("OOM_SNAPSHOT_ENABLE", 0);
+        return enable != 0;
+    }();
+    if (isOomSnapshotEnable) {
+        c10_npu::NPUCachingAllocator::attachOutOfMemoryObserver(std::move(oom_observer));
+#ifndef BUILD_LIBTORCH
+        torch_npu::_record_memory_history("all", "all", "python", UINT64_MAX);
+#endif
+    }
 }
 
 } // namespace option
