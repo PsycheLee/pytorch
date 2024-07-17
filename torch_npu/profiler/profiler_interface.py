@@ -28,6 +28,7 @@ from .analysis.prof_common_func.file_manager import FileManager
 from .analysis.prof_common_func.path_manager import ProfilerPathManager
 from ..utils.path_manager import PathManager
 from .analysis.prof_common_func.cann_package_manager import CannPackageManager
+from .analysis.prof_common_func.utils import collect_env_vars
 
 __all__ = ["supported_activities"]
 
@@ -175,6 +176,8 @@ class ProfInterface:
         FileManager.create_json_file_by_path(path, total_info, indent=4)
 
     def _dump_metadata(self):
+        if self.experimental_config.export_type == Constant.Text:
+            self.metadata.update(collect_env_vars())
         if not self.metadata:
             return
         metadata_path = os.path.join(self.prof_path, "profiler_metadata.json")
