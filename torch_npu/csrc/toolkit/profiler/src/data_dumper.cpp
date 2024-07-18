@@ -133,12 +133,7 @@ void DataDumper::Dump(const std::map<std::string, std::vector<uint8_t>> &dataMap
         } else {
             fd = iter->second;
         }
-        const auto& data_vec = dataMap.at(data.first);
-        size_t expect_size = data_vec.size();
-        size_t actual_size = fwrite(reinterpret_cast<const char*>(data_vec.data()), sizeof(char), expect_size, fd);
-        if (actual_size != expect_size) {
-            ASCEND_LOGE("DataDumper write file failed, expect val: %zu, actual val: %zu", expect_size, actual_size);
-        }
+        fwrite(reinterpret_cast<const char*>(data.second.data()), sizeof(char), data.second.size(), fd);
     }
 }
 
@@ -221,12 +216,7 @@ void TraceDataDumper::Dump(const std::map<std::string, std::vector<uint8_t>> &da
         } else {
             fd = iter->second;
         }
-        const auto& data_vec = dataMap.at(data.first);
-        size_t expect_size = data_vec.size();
-        size_t actual_size = fwrite(reinterpret_cast<const char*>(data_vec.data()), sizeof(char), expect_size, fd);
-        if (actual_size != expect_size) {
-            ASCEND_LOGE("TraceDataDumper write file failed, expect val: %zu, actual val: %zu", expect_size, actual_size);
-        }
+        fwrite(reinterpret_cast<const char*>(data.second.data()), sizeof(char), data.second.size(), fd);
     }
 }
 } // profiler

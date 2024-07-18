@@ -6,7 +6,7 @@ __all__ = []
 
 
 class PythonTraceHashEnum(Enum):
-    KEY = 1
+    KEY = 0
 
 
 class PythonTracerHashBean:

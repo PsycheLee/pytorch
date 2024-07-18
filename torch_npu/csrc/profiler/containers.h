@@ -8,8 +8,6 @@
 #include <new>
 #include <utility>
 
-#include <c10/util/ArrayRef.h>
-
 namespace torch_npu {
 namespace profiler {
 
@@ -40,25 +38,6 @@ public:
             *next_ = T{std::forward<Args>(args)...};
         }
         return next_++;
-    }
-
-    template <typename D>
-    typename std::enable_if<std::is_same<D, T>::value && std::is_trivially_copyable<T>::value>::type
-    copy(c10::ArrayRef<D> src)
-    {
-        size_t n = src.size();
-        if (n == 0) {
-            return;
-        }
-        try_growup();
-        if (next_ && (next_ + n <= end_)) {
-            std::memcpy((void*)next_, (void*)src.begin(), n * sizeof(D));
-            next_ += n;
-        } else {
-            for (auto i : src) {
-                emplace_back(i);
-            }
-        }
     }
 
     void clear()

@@ -1,6 +1,7 @@
 import struct
 from enum import Enum
 from ..profiler_config import ProfilerConfig
+from ..prof_common_func.constant import Constant
 
 __all__ = []
 
@@ -18,7 +19,7 @@ class PythonFuncCallBean:
     CONSTANT_STRUCT = "<4QB"
 
     def __init__(self, data):
-        self._constant_data = struct.unpack(self.CONSTANT_STRUCT, data)
+        self._constant_data = struct.unpack(self.CONSTANT_STRUCT, data.get(Constant.CONSTANT_BYTES))
         self._start_ns = ProfilerConfig().get_local_time(
             ProfilerConfig().get_timestamp_from_syscnt(self._constant_data[PythonFuncCallEnum.START_NS.value]))
         self._tid = int(self._constant_data[PythonFuncCallEnum.THREAD_ID.value])

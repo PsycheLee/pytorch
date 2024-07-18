@@ -119,6 +119,11 @@ struct ModuleInfo {
         module_name_ = at::StringView(py::str(py_class_name));
     }
 
+    size_t get_hash_id()
+    {
+        return c10::get_hash(moudle_id_, module_name_.str());
+    }
+
     std::string get_name()
     {
         std::stringstream name_stream;
@@ -187,7 +192,7 @@ private:
     void recordPyCall(TraceContext* ctx, PyFrameObject* frame);
     void recordCCall(TraceContext* ctx, PyFrameObject* frame, PyObject* arg);
     void recordReturn(TraceContext* ctx, PyFrameObject* frame, TraceTag tag);
-    void trackModule(size_t key, PyFrameObject* frame);
+    void trackModule(size_t idx, PyFrameObject* frame);
     void dumpTraceData();
 
     bool active_{false};
@@ -196,6 +201,7 @@ private:
     std::unordered_map<size_t, PyCallInfo> py_call_cache_;
     std::unordered_map<size_t, at::StringView> pyc_call_cache_;
     std::unordered_map<size_t, ModuleInfo> module_info_cache_;
+    std::unordered_map<size_t, size_t> module_call_idx_map_;
     AppendOnlyList<RawEvent, BLOCK_SIZE> events_;
 };
 
@@ -288,6 +294,8 @@ void PythonTracer::clear()
     trace_contexts_.clear();
     py_call_cache_.clear();
     pyc_call_cache_.clear();
+    module_info_cache_.clear();
+    module_call_idx_map_.clear();
     events_.clear();
 }
 
@@ -295,23 +303,28 @@ void PythonTracer::dumpTraceData()
 {
     auto pid = torch_npu::toolkit::profiler::Utils::GetPid();
     auto tid = torch_npu::toolkit::profiler::Utils::GetTid();
-    for (auto& event : events_) {
+    size_t idx = 0;
+    for (auto it = events_.begin(); it != events_.end(); ++it) {
+        uint64_t key = it->key_;
+        auto module_call_it = module_call_idx_map_.find(idx);
+        if (module_call_it != module_call_idx_map_.end()) {
+            key = module_call_it->second;
+        }
         ProfilerMgr::GetInstance()->UploadTraceData(
             std::make_unique<torch_npu::toolkit::profiler::PythonFuncCallData>(
-                event.t_, tid, pid, event.key_, event.tag()
+                it->t_, tid, pid, key, it->tag()
             )
         );
+        ++idx;
     }
     for (auto& item : py_call_cache_) {
-        auto module_call_it = module_info_cache_.find(item.first);
-        if (module_call_it == module_info_cache_.end()) {
-            reportPythonTracerHashDataToNpuProfiler(item.first, trimPrefix(item.second.get_name()));
-        } else {
-            reportPythonTracerHashDataToNpuProfiler(item.first, module_call_it->second.get_name());
-        }
+        reportPythonTracerHashDataToNpuProfiler(item.first, trimPrefix(item.second.get_name()));
     }
     for (auto& item : pyc_call_cache_) {
         reportPythonTracerHashDataToNpuProfiler(item.first, std::string(item.second.str()));
+    }
+    for (auto& item : module_info_cache_) {
+        reportPythonTracerHashDataToNpuProfiler(item.first, item.second.get_name());
     }
     reportPythonTracerHashDataToNpuProfiler(EXIT_EVENT_HASH_ID, EXIT_EVENT_DESC);
 }
@@ -324,7 +337,7 @@ void PythonTracer::recordPyCall(TraceContext* ctx, PyFrameObject* frame)
         py_call_cache_.insert({hash_id, call_info});
     }
     events_.emplace_back(TraceTag::kPy_Call, hash_id);
-    trackModule(hash_id, frame);
+    trackModule(events_.size() - 1, frame);
 }
 
 void PythonTracer::recordCCall(TraceContext* ctx, PyFrameObject* frame, PyObject* arg)
@@ -342,19 +355,21 @@ void PythonTracer::recordReturn(TraceContext* ctx, PyFrameObject* frame, TraceTa
     events_.emplace_back(tag, EXIT_EVENT_HASH_ID);
 }
 
-void PythonTracer::trackModule(size_t key, PyFrameObject* frame)
+void PythonTracer::trackModule(size_t idx, PyFrameObject* frame)
 {
     auto f_code = (PyObject*)frame->f_code;
     if (f_code != module_call_code_) {
         return;
     }
     PyFrame_FastToLocals(frame);
-    auto self = PyDict_GetItemString(frame->f_locals, "self");
+    auto mod_class = PyDict_GetItemString(frame->f_locals, "self");
     PyFrame_LocalsToFast(frame, 0);
-    auto module_info = ModuleInfo(self);
-    if (module_info_cache_.find(key) == module_info_cache_.end()) {
-        module_info_cache_.insert({key, module_info});
+    auto module_info = ModuleInfo(mod_class);
+    auto hash_id = module_info.get_hash_id();
+    if (module_info_cache_.find(hash_id) == module_info_cache_.end()) {
+        module_info_cache_.insert({hash_id, module_info});
     }
+    module_call_idx_map_.insert({idx, hash_id});
 };
 
 int PythonTracer::pyProfileFn(

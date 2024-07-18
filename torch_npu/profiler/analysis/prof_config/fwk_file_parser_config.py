@@ -14,13 +14,13 @@ class FwkFileParserConfig:
         FileTag.OP_MARK: r"^torch\.op_mark",
         FileTag.MEMORY: r"^torch\.memory_usage",
         FileTag.PYTHON_FUNC_CALL: r"^torch\.python_func_call",
-        FileTag.PYTHON_MODULE_CALL: r"^torch\.python_module_call"
+        FileTag.PYTHON_TRACER_HASH: r"^torch\.python_tracer_hash"
     }
 
     FILE_BEAN_MAP = {
         FileTag.TORCH_OP: {"bean": TorchOpBean, "is_tlv": True, "struct_size": 57},
         FileTag.OP_MARK: {"bean": OpMarkBean, "is_tlv": True, "struct_size": 40},
         FileTag.MEMORY: {"bean": MemoryUseBean, "is_tlv": True, "struct_size": 76},
-        FileTag.PYTHON_FUNC_CALL: {"bean": PythonFuncCallBean, "is_tlv": False, "struct_size": 33},
+        FileTag.PYTHON_FUNC_CALL: {"bean": PythonFuncCallBean, "is_tlv": True, "struct_size": 33},
         FileTag.PYTHON_TRACER_HASH: {"bean": PythonTracerHashBean, "is_tlv": True, "struct_size": 8}
     }

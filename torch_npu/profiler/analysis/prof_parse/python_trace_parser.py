@@ -75,7 +75,7 @@ class PyTraceEvent:
     @property
     def name(self) -> str:
         if self._call_type == CallType.kPyModuleCall:
-            return "%s_%s" % (self._name, self._module_id)
+            return "%s %s_%s" % ("nn.Module:", self._name, self._module_id)
         return self._name
 
     @property
@@ -120,8 +120,6 @@ class PythonTraceParser:
         self._hash_data = hash_data
         self._python_call_data = python_call_data
         self._hash_map = {}
-        self._module_name_map = {}
-        self._module_id_map = {}
 
     def get_python_trace_data(self) -> list:
         self._gen_hash_map()
@@ -195,8 +193,7 @@ class PythonTraceParser:
         return output
 
     def _gen_hash_map(self):
-        for hash_bean in self._hash_data:
-            self._hash_map[hash_bean.key] = hash_bean.value
+        self._hash_map = {hash_bean.key: hash_bean.value for hash_bean in self._hash_data}
     
     @staticmethod
     def get_module_info_from_value(name: str, module_name_counter: dict, module_uid_map: dict):
