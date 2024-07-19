@@ -48,7 +48,7 @@ AT_FORALL_SCALAR_TYPES_WITH_COMPLEX_AND_QINTS(ENUM_PAIR_FUNC)
   _(at::ScalarType::QUInt8, ACL_DT_UNDEFINED)                                  \
   _(at::ScalarType::QInt32, ACL_DT_UNDEFINED)                                  \
   _(at::ScalarType::BFloat16, ACL_BF16)                                        \
-  _(at::ScalarType::QUInt4x2, ACL_DT_UNDEFINED)                                \
+  _(at::ScalarType::QUInt4x2, ACL_INT4)                                \
   _(at::ScalarType::QUInt2x4, ACL_DT_UNDEFINED)                                \
   _(at::ScalarType::Bits1x8, ACL_DT_UNDEFINED)                                 \
   _(at::ScalarType::Bits2x4, ACL_DT_UNDEFINED)                                 \
