@@ -83,6 +83,7 @@ custom:
   - func: npu_format_cast(Tensor self, int acl_format) -> Tensor
     exposed: True
   - func: _npu_format_cast(Tensor self, int acl_format) -> Tensor
+  - func: npu_rms_norm(Tensor self, Tensor gamma, float epsilon) -> (Tensor, Tensor)
 
 symint:
   - as_strided_
