@@ -21,6 +21,7 @@ from torch_npu.npu import _lazy_init
 from ._profiler_path_creator import ProfPathCreator
 from .scheduler import ProfilerAction
 from .experimental_config import _ExperimentalConfig
+from .analysis.prof_common_func.utils import collect_env_vars
 from .analysis.prof_common_func._constant import Constant
 from .analysis._npu_profiler import NpuProfiler
 from .analysis.prof_common_func._constant import print_warn_msg
@@ -176,6 +177,8 @@ class _ProfInterface:
         FileManager.create_json_file_by_path(path, total_info, indent=4)
 
     def _dump_metadata(self):
+        if self.experimental_config.export_type == Constant.Text:
+            self.metadata.update(collect_env_vars())
         if not self.metadata:
             return
         if not ProfPathCreator().is_prof_inited:
