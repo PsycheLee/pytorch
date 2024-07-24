@@ -65,6 +65,9 @@ inline TensorMaker for_blob(void* data, at::IntArrayRef sizes) noexcept
     return TensorMaker{data, sizes};
 }
 
+TORCH_NPU_API at::Tensor fake_blob(
+    const at::Tensor &tensor);
+
 TORCH_NPU_API at::Tensor from_blob(
     void* data,
     at::IntArrayRef sizes,
