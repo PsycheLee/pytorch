@@ -44,7 +44,9 @@ enum ErrorHandlingMode {
 
 enum class HcclCommType {
     DEFAULT = 0,
-    P2P = 1
+    P2P = 1,
+    CONFIG = 2
+
 };
 
 #define SHOULD_CLEAN_UP(a) ((a) != NoHandling && (a) != SkipCleanUp)
@@ -136,7 +138,7 @@ public:
         std::vector<at::Tensor> result() override;
 
         // Extend tensors lifecycle to work.synchronize, the tensors is local
-        // variable and recordStream.  
+        // variable and recordStream.
         void lazyDestory(std::vector<at::Tensor> tensors);
 
         // Helper function that sets an exception_ptr on the WorkHCCL object.
@@ -191,7 +193,7 @@ public:
         // for tests.
         virtual std::exception_ptr checkForHCCLErrors(
             const std::vector<std::shared_ptr<HCCLComm>>& hcclComms) const;
-        
+
         friend std::ostream& operator<<(
         std::ostream& output,
         const WorkHCCL& workHCCL);
@@ -233,7 +235,7 @@ public:
         std::vector<std::pair<c10::weak_intrusive_ptr<c10::StorageImpl>, c10_npu::NPUStream>> recorded_outputs_;
 
         std::vector<at::Tensor> lazy_destory_tensors_;
-		
+
         std::vector<at::Tensor> stashed_for_allocator_safety_;
 
         friend class ProcessGroupHCCL;
@@ -399,7 +401,7 @@ public:
     // may indicate that there is some sort of collective desynchronization.
     uint64_t getSequenceNumberForGroup() override;
 
-    int64_t getHcclComm(int rankid);
+    int64_t getHcclComm(int rankid, std::string groupName = "");
 
     void resumeHcclComm(int device_id);
 
@@ -424,7 +426,8 @@ protected:
     std::vector<std::shared_ptr<HCCLComm>>& getHCCLComm(
         const std::string& devicesKey,
         const std::vector<at::Device>& devices,
-        HcclCommType commType = HcclCommType::DEFAULT);
+        HcclCommType commType = HcclCommType::DEFAULT,
+        std::string groupName = "");
 
     // Get the data vol for HCCL operators.
     void recordDataVol(std::string opName, const std::string dataVol, const int currRank,
