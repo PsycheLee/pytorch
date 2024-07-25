@@ -1486,8 +1486,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     if (c10_npu::model_state().get_model_mode() == c10_npu::ModelMode::L_TRAIN
         && c10_npu::option::OptionsManager::GetSilenceCheckFlag() != c10_npu::option::CHECK_CLOSE) {
         for (const auto i : c10::irange(inputs.size())) {
-            npuGuard.set_index(devices[i].index());
-            c10_npu::NPUStreamGuard guard(hcclStreams[i]);
             silenceCheck(inputs[i], opType);
         }
     }
