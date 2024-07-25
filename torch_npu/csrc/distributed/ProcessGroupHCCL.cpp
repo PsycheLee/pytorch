@@ -1432,9 +1432,11 @@ void ProcessGroupHCCL::silenceCheck(at::Tensor &input, c10d::OpType opType)
         at::Tensor cacheTensor = at::zeros({3}, input.options().dtype(at::kFloat));
         silenceCheckCache_.emplace(opType, std::make_pair(std::move(stepTensor), std::move(cacheTensor)));
     }
-    at::Tensor val = at::norm(input);
+    at::Tensor x_pow = op_plugin::pow(input, 2);
+    at::Tensor tmp = op_plugin::mean(x_pow, -1, false);
+    at::Tensor x_mean = op_plugin::mean(tmp);
     static double min_steps = 100.0;
-    op_plugin::_npu_silent_check_v2(val, input, silenceCheckCache_[opType].second, silenceCheckCache_[opType].first, min_steps,
+    op_plugin::_npu_silent_check_v2(x_mean, input, silenceCheckCache_[opType].second, silenceCheckCache_[opType].first, min_steps,
         c10_npu::option::OptionsManager::GetSilenceUpperThresh().first, c10_npu::option::OptionsManager::GetSilenceSigmaThresh().first,
         c10_npu::option::OptionsManager::GetSilenceUpperThresh().second, c10_npu::option::OptionsManager::GetSilenceSigmaThresh().second,
         static_cast<int64_t>(c10_npu::option::OptionsManager::GetSilenceCheckFlag()));
@@ -1486,6 +1488,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     if (c10_npu::model_state().get_model_mode() == c10_npu::ModelMode::L_TRAIN
         && c10_npu::option::OptionsManager::GetSilenceCheckFlag() != c10_npu::option::CHECK_CLOSE) {
         for (const auto i : c10::irange(inputs.size())) {
+            npuGuard.set_index(devices[i].index());
+            c10_npu::NPUStreamGuard guard(hcclStreams[i]);
             silenceCheck(inputs[i], opType);
         }
     }

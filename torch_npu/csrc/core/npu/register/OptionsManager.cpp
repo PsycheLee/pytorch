@@ -380,7 +380,12 @@ std::filesystem::path OptionsManager::GetOomSnapshotDumpPath()
 #ifndef BUILD_LIBTORCH
 void oom_observer(int64_t device, int64_t allocated, int64_t device_total, int64_t device_free)
 {
-    auto dumppath = c10_npu::option::OptionsManager::GetOomSnapshotDumpPath();
+    std::filesystem::path dumppath = std::filesystem::current_path();
+    char* sanpshot_dump_path = std::getenv("OOM_SNAPSHOT_PATH");
+    if (sanpshot_dump_path != nullptr) {
+        std::filesystem::path dump_path(sanpshot_dump_path);
+        dumppath = dump_path;
+    }
     std::stringstream filename;
     auto now = std::chrono::system_clock::now();
     std::time_t currentTime = std::chrono::system_clock::to_time_t(now);
