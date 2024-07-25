@@ -5,19 +5,12 @@ import os
 from collections import namedtuple
 
 from torch.utils import collect_env as torch_collect_env
-import torch_npu.utils.path_manager
 
 try:
     import torch
     TORCH_AVAILABLE = True
 except (ImportError, NameError, AttributeError, OSError):
     TORCH_AVAILABLE = False
-
-try:
-    import torch_npu
-    TORCH_NPU_AVAILABLE = True
-except (ImportError, NameError, AttributeError, OSError):
-    TORCH_NPU_AVAILABLE = False
 
 
 # System Environment Information
@@ -45,12 +38,10 @@ SystemEnv = namedtuple('SystemEnv', [
 def get_cann_version():
     ascend_home_path = os.environ.get("ASCEND_HOME_PATH", "")
     cann_version = "not known"
-    torch_npu.utils.path_manager.PathManager.check_directory_path_readable(os.path.realpath(ascend_home_path))
     for dirpath, _, filenames in os.walk(os.path.realpath(ascend_home_path)):
         install_files = [file for file in filenames if re.match(r"ascend_.*_install\.info", file)]
         if install_files:
             filepath = os.path.realpath(os.path.join(dirpath, install_files[0]))
-            torch_npu.utils.path_manager.PathManager.check_directory_path_readable(filepath)
             with open(filepath, "r") as f:
                 for line in f:
                     if line.find("version") != -1:
@@ -61,10 +52,13 @@ def get_cann_version():
 
 def get_torch_npu_version():
     torch_npu_version_str = 'N/A'
-    if TORCH_NPU_AVAILABLE:
-        torch_npu_version_str = torch_npu.__version__
-        if hasattr(torch_npu, "version") and hasattr(torch_npu.version, "git_version"):
-            torch_npu_version_str = torch_npu_version_str + "+git" + torch_npu.version.git_version[:7]
+    torch_npu_root = os.path.dirname(os.path.realpath(__file__))
+    version_path = torch_npu_root + "/version.txt"
+    with open(version_path, "r") as f:
+        for line in f:
+            if line.find("version") != -1:
+                torch_npu_version_str = line.strip().split("=")[-1]
+                break
     return torch_npu_version_str
 
 
