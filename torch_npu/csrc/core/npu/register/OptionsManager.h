@@ -51,6 +51,7 @@ public:
     static uint32_t GetTaskQueueEnable();
     static uint32_t GetCpuAffinityConf();
     static bool CheckForceUncached();
+    std::string GetOomSnapshotDumpPath();
     static void IsOomSnapshotEnable();
 
 private:
