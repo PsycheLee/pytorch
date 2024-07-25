@@ -366,17 +366,6 @@ bool OptionsManager::CheckForceUncached()
     return force_uncached;
 }
 
-std::filesystem::path OptionsManager::GetOomSnapshotDumpPath()
-{
-    char* sanpshot_dump_path = std::getenv("OOM_SNAPSHOT_PATH");
-    if (sanpshot_dump_path != nullptr) {
-        std::filesystem::path dump_path(sanpshot_dump_path);
-        return dump_path;
-    } else {
-        return std::filesystem::current_path();
-    }
-}
-
 #ifndef BUILD_LIBTORCH
 void oom_observer(int64_t device, int64_t allocated, int64_t device_total, int64_t device_free)
 {
