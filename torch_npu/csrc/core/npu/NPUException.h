@@ -155,7 +155,29 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
         }                                                                    \
     } while (0)
 
-#define NPU_CHECK_ERROR_WITHOUT_UCE(err_code, ...) NPU_CHECK_ERROR_CHECK_UCE(err_code, false, ##__VA_ARGS__)
+#define NPU_CHECK_ERROR_WITHOUT_UCE(err_code, ...)                           \
+    do {                                                                     \
+        auto Error = err_code;                                               \
+        static c10_npu::acl::AclErrorCode err_map;                           \
+        if ((Error) != ACL_ERROR_NONE) {                                     \                                     
+            TORCH_CHECK(                                                     \
+                false,                                                       \
+                __func__,                                                    \
+                ":",                                                         \
+                __FILE__,                                                    \
+                ":",                                                         \
+                __LINE__,                                                    \
+                " NPU function error: ", getErrorFunction(#err_code, ##__VA_ARGS__),    \
+                ", error code is ", Error,                                   \
+                PTA_ERROR(ErrCode::ACL),                                     \
+                (err_map.error_code_map.find(Error) !=                       \
+                err_map.error_code_map.end() ?                               \
+                "\n[Error]: " + err_map.error_code_map[Error] : "."),        \
+                "\n", c10_npu::c10_npu_get_error_message());                 \
+        }                                                                    \
+    } while (0)
+
+// #define NPU_CHECK_ERROR_WITHOUT_UCE(err_code, ...) NPU_CHECK_ERROR_CHECK_UCE(err_code, false, ##__VA_ARGS__)
 #define NPU_CHECK_ERROR(err_code, ...) NPU_CHECK_ERROR_CHECK_UCE(err_code, true, ##__VA_ARGS__)
 
 #define OPS_CHECK_ERROR(err_code, ...)                                       \
