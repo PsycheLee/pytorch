@@ -3,4 +3,7 @@ import torch
 import torch_npu
 
 
-${custom_ops}
+${custom_ops_func}
+
+
+${custom_ops_patch}
