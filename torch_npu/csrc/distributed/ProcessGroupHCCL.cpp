@@ -1432,7 +1432,9 @@ void ProcessGroupHCCL::silenceCheck(at::Tensor &input, c10d::OpType opType)
         at::Tensor cacheTensor = at::zeros({3}, input.options().dtype(at::kFloat));
         silenceCheckCache_.emplace(opType, std::make_pair(std::move(stepTensor), std::move(cacheTensor)));
     }
-    at::Tensor val = at::norm(input);
+    at::Tensor x_pow = op_plugin::pow(input, 2);
+    at::Tensor tmp = op_plugin::mean(x_pow, -1, false);
+    at::Tensor val = op_plugin::mean(tmp);
     static double min_steps = 100.0;
     op_plugin::_npu_silent_check_v2(val, input, silenceCheckCache_[opType].second, silenceCheckCache_[opType].first, min_steps,
         c10_npu::option::OptionsManager::GetSilenceUpperThresh().first, c10_npu::option::OptionsManager::GetSilenceSigmaThresh().first,
