@@ -1380,6 +1380,27 @@ class TestOnnxOps(TestCase):
         export_onnx(onnx_model_name)
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path, onnx_model_name)))
 
+    # @SupportedDevices(['Ascend910B'])
+    # def test_wrapper_npu_anti_quant_s42bf16(self):
+    #     class Model(torch.nn.Module):
+    #         def __init__(self):
+    #             super().__init__()
+
+    #         def forward(self, x, scale, offset=None, dst_dtype=torch.bfloat16, src_dtype=torch.quint4x2):
+    #             return torch_npu.npu_anti_quant(x, scale, offset=offset, dst_dtype=dst_dtype, src_dtype=src_dtype)
+
+    #     def export_onnx(onnx_model_name):
+    #         x = torch.randint(low=-128, high=127, size=(10, 1), dtype=torch.int32).npu()
+    #         scale = torch.randn((1,), dtype=torch.bfloat16).npu()
+    #         offset = torch.randn((1,), dtype=torch.bfloat16).npu()
+    #         model = Model().to("npu")
+    #         model(x, scale, offset, None, None)
+    #         self.onnx_export(model, (x, scale, offset, None, None), onnx_model_name)
+
+    #     onnx_model_name = "mode_npu_anti_quant_s42bf16.onnx"
+    #     export_onnx(onnx_model_name)
+    #     assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path, onnx_model_name)))
+
     def test_wrapper_npu_quantize(self):            
         class Model(torch.nn.Module):
             def __init__(self):
