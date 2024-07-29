@@ -61,10 +61,13 @@ def get_cann_version():
 
 def get_torch_npu_version():
     torch_npu_version_str = 'N/A'
-    if TORCH_NPU_AVAILABLE:
-        torch_npu_version_str = torch_npu.__version__
-        if hasattr(torch_npu, "version") and hasattr(torch_npu.version, "git_version"):
-            torch_npu_version_str = torch_npu_version_str + "+git" + torch_npu.version.git_version[:7]
+    torch_npu_root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    version_path = torch_npu_root + "/version.txt"
+    with open(version_path, "r") as f:
+        for line in f:
+            if line.find("version") != -1:
+                torch_npu_version_str = line.strip().split("=")[-1]
+                break
     return torch_npu_version_str
 
 
