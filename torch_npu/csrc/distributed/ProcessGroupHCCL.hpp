@@ -403,6 +403,8 @@ public:
 
     void resumeHcclComm(int device_id);
 
+    void setWatchdogStatus(bool status);
+
     std::string getHcclCommName(int rankid);
 
     // Provides an API to abort the ProcessGroup (similar to hcclCommAbort)
@@ -634,5 +636,7 @@ private:
 
     void silenceCheck(at::Tensor &input, c10d::OpType opType);
     std::unordered_map<c10d::OpType, std::pair<at::Tensor, at::Tensor>> silenceCheckCache_;
+
+    bool watchdogStatus;
 };
 } // namespace c10d_npu
