@@ -398,7 +398,7 @@ def stop_device(device_id):
     for pg in _pg_map:
         if (torch.device('npu') in pg._device_types):
             pg._get_backend(torch.device('npu')).resume_hccl_comm(device_id)
-            pg._get_backend(torch.device('npu')).set_watchdog_status(True)
+            pg._get_backend(torch.device('npu')).set_watchdog_status(2)
 
 
 def restart_device(device_id):
@@ -407,7 +407,7 @@ def restart_device(device_id):
     _except_handler.set_force_stop_exception(False)
     for pg in _pg_map:
         if (torch.device('npu') in pg._device_types):
-            pg._get_backend(torch.device('npu')).set_watchdog_status(False)
+            pg._get_backend(torch.device('npu')).set_watchdog_status(1)
 
 
 def check_uce_in_memory(device_id):

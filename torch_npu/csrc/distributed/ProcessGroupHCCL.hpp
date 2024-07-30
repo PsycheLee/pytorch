@@ -47,6 +47,12 @@ enum class HcclCommType {
     P2P = 1
 };
 
+enum class WatchdogStatus {
+    INIT = 0,
+    RUN = 1,
+    STOP = 2
+};
+
 #define SHOULD_CLEAN_UP(a) ((a) != NoHandling && (a) != SkipCleanUp)
 
 #define SHOULD_TEAR_DOWN(a) ((a) != NoHandling && (a) != CleanUpOnly)
@@ -403,7 +409,7 @@ public:
 
     void resumeHcclComm(int device_id);
 
-    void setWatchdogStatus(bool status);
+    void setWatchdogStatus(WatchdogStatus status);
 
     std::string getHcclCommName(int rankid);
 
@@ -637,6 +643,6 @@ private:
     void silenceCheck(at::Tensor &input, c10d::OpType opType);
     std::unordered_map<c10d::OpType, std::pair<at::Tensor, at::Tensor>> silenceCheckCache_;
 
-    bool watchdogStatus;
+    WatchdogStatus watchdogStatus;
 };
-} // namespace c10d_npu
+} // namespace c10d_npud

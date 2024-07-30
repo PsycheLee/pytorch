@@ -799,7 +799,7 @@ void ProcessGroupHCCL::workCleanupLoop()
     std::list<ProcessGroupHCCL::WorkHCCL> completedWorkList;
     while (!terminateProcessGroup_.load()) {
         std::unique_lock<std::mutex> lock(workMetaListMutex_);
-        if (watchdogStatus) {
+        if (watchdogStatus == WatchdogStatus::STOP) {
             workMetaList_.clear();
             continue;
         }
@@ -1360,7 +1360,7 @@ void ProcessGroupHCCL::resumeHcclComm(int device_id)
     }
 }
 
-void ProcessGroupHCCL::setWatchdogStatus(bool status)
+void ProcessGroupHCCL::setWatchdogStatus(WatchdogStatus status)
 {
     watchdogStatus = status;
 }
