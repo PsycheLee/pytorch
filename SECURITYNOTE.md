@@ -4,6 +4,8 @@
 
 PyTorch 1.11.0存在CVE-2022-45907漏洞，该漏洞因torch.jit.annotations.parse_type_line方法中不安全使用eval方法，存在可以执行任意代码风险。torch_npu已参考[LINK](https://github.com/pytorch/pytorch/issues/88868)进行修复。
 
+PyTorch目前所有版本均存在CVE-2024-5480漏洞，该漏洞因torch.distributed.rpc.rpc_sync缺乏安全过滤，存在命令注入风险。社区issue链接如下：https://github.com/pytorch/pytorch/issues/129228，在此增加安全风险提示。
+
 ## 系统安全加固
 
 建议用户在系统中配置开启ASLR（级别2 ），又称**全随机地址空间布局随机化**，可参考以下方式进行配置：
