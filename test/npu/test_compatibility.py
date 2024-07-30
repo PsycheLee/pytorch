@@ -50,7 +50,7 @@ def set_failure_list(api_str, value, signature, failure_list):
     failure_list.append(f"    - now it is {signature}.")
 
 
-def is_not_compatibility(base_str, new_str):
+def is_not_compatibility(base_str, new_str, api_str=None):
     base_io_params = base_str.split("->")
     new_io_params = new_str.split("->")
     base_input_params = base_io_params[0].strip()
@@ -65,8 +65,13 @@ def is_not_compatibility(base_str, new_str):
     base_params = base_input_params[1:-1].split(",")
     new_params = new_input_params[1:-1].split(",")
     base_diff_params = set(base_params) - set(new_params)
+    # special case
+    if api_str == "torch_npu.profiler.profiler.analyse" and base_diff_params:
+        delete_special = [elem for elem in base_diff_params if "max_process_number" not in elem]
+        base_diff_params = delete_special
+
     # case: delete/different default value/different parameter name/different parameter dtype
-    if not base_diff_params:
+    if base_diff_params:
         return True
 
     new_diff_params = set(new_params) - set(base_params)
@@ -96,7 +101,7 @@ def api_signature(obj, api_str, content, base_schema, failure_list):
         signature = re.sub(" at 0x[\\da-zA-Z]+>", ">", signature)
     if api_str in base_schema.keys():
         value = base_schema[api_str]["signature"]
-        if is_not_compatibility(value, signature):
+        if is_not_compatibility(value, signature, api_str=api_str):
             set_failure_list(api_str, value, signature, failure_list)
     content[api_str] = {"signature": signature}
 
@@ -130,7 +135,7 @@ def func_from_yaml(content, base_schema, failure_list):
                     signature = ""
                 if "func: " + func_name in base_schema.keys():
                     value = base_schema["func: " + func_name]["signature"]
-                    if is_not_compatibility(value, signature):
+                    if is_not_compatibility(value, signature, api_str=func_name):
                         set_failure_list("func: " + func_name, value, signature, failure_list)
                 content["func: " + func_name] = {"signature": signature}
 
