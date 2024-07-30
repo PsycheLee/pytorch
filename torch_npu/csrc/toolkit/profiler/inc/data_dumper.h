@@ -40,6 +40,25 @@ private:
   RingBuffer<std::unique_ptr<BaseReportData>> data_chunk_buf_;
   std::map<std::string, FILE*> fd_map_;
 };
+
+class TraceDataDumper {
+public:
+    explicit TraceDataDumper();
+    virtual ~TraceDataDumper();
+    void Init(const std::string &path, size_t capacity);
+    void UnInit();
+    void Report(std::unique_ptr<BaseReportData> data);
+    void Flush();
+
+private:
+    void Dump(const std::map<std::string, std::vector<uint8_t>> &dataMap);
+
+private:
+    std::string path_;
+    size_t cur_index;
+    std::vector<std::unique_ptr<BaseReportData>> data_chunk_buf_;
+    std::map<std::string, FILE*> fd_map_;
+};
 } // profiler
 } // toolkit
 } // torch_npu

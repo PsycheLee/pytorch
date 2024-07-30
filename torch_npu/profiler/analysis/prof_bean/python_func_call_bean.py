@@ -10,24 +10,22 @@ class PythonFuncCallEnum(Enum):
     START_NS = 0
     THREAD_ID = 1
     PROCESS_ID = 2
-    TRACE_TAG = 3
+    HASH_KEY = 3
+    TRACE_TAG = 4
 
 
 class PythonFuncCallBean:
-    CONSTANT_STRUCT = "<3QB"
-    TLV_TYPE_DICT = {
-        Constant.NAME: 2
-    }
 
-    def __init__(self, data: dict):
-        self._origin_data = data
+    CONSTANT_STRUCT = "<4QB"
+
+    def __init__(self, data):
         self._constant_data = struct.unpack(self.CONSTANT_STRUCT, data.get(Constant.CONSTANT_BYTES))
         self._start_ns = ProfilerConfig().get_local_time(
             ProfilerConfig().get_timestamp_from_syscnt(self._constant_data[PythonFuncCallEnum.START_NS.value]))
         self._tid = int(self._constant_data[PythonFuncCallEnum.THREAD_ID.value])
         self._pid = int(self._constant_data[PythonFuncCallEnum.PROCESS_ID.value])
+        self._key = int(self._constant_data[PythonFuncCallEnum.HASH_KEY.value])
         self._trace_tag = int(self._constant_data[PythonFuncCallEnum.TRACE_TAG.value])
-        self._name = self._origin_data.get(self.TLV_TYPE_DICT.get(Constant.NAME), "")
 
     @property
     def start_ns(self) -> int:
@@ -46,5 +44,5 @@ class PythonFuncCallBean:
         return self._trace_tag
 
     @property
-    def name(self) -> str:
-        return self._name
+    def key(self) -> int:
+        return self._key

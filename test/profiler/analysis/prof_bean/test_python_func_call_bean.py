@@ -18,10 +18,12 @@ class TestPythonFuncCallBean(TestCase):
         start_ns = random.randint(0, 2**64 - 1)
         thread_id = random.randint(0, 2**64 - 1)
         process_id = random.randint(0, 2**64 - 1)
+        key = random.randint(0, 2**64 - 1)
         trace_tag = random.randint(0, 3)
         sample = {
-            Constant.CONSTANT_BYTES: struct.pack("<3QB", start_ns, thread_id, process_id, trace_tag),
-            "start_ns": start_ns, "thread_id": thread_id, "process_id": process_id, "trace_tag": trace_tag
+            Constant.CONSTANT_BYTES: struct.pack("<4QB", start_ns, thread_id, process_id, key, trace_tag),
+            "start_ns": start_ns, "thread_id": thread_id, "process_id": process_id,
+            "key": key, "trace_tag": trace_tag
         }
         return sample
 
@@ -32,7 +34,7 @@ class TestPythonFuncCallBean(TestCase):
             self.assertEqual(test_case.get("thread_id"), python_func_call_bean.tid)
             self.assertEqual(test_case.get("process_id"), python_func_call_bean.pid)
             self.assertEqual(test_case.get("trace_tag"), python_func_call_bean.trace_tag)
-            self.assertEqual(test_case.get("name", ""), python_func_call_bean.name)
+            self.assertEqual(test_case.get("key"), python_func_call_bean.key)
 
 
 if __name__ == "__main__":

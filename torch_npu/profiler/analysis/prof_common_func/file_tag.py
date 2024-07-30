@@ -9,4 +9,4 @@ class FileTag(Enum):
     OP_MARK = 2
     MEMORY = 3
     PYTHON_FUNC_CALL = 4
-    PYTHON_MODULE_CALL = 5
+    PYTHON_TRACER_HASH = 5
