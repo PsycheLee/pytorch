@@ -954,7 +954,9 @@ class DeviceCachingAllocator {
             allowed_info,
             format_size(stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current),
             " reserved in total by PyTorch)",
-            " If reserved memory is >> allocated memory try setting max_split_size_mb to avoid fragmentation.");
+            " If reserved but unallocated memory is large try setting",
+            " PYTORCH_NPU_ALLOC_CONF=expandable_segments:True to avoid"
+            " fragmentation.");
       } else {
         NPU_CHECK_ERROR(params.err);
       }
