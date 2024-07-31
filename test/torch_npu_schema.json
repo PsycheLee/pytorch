@@ -224,9 +224,6 @@
   "torch_npu.contrib.roll": {
     "signature": "(x, shifts, dims)"
   },
-  "torch_npu.contrib.function.dropout_with_byte_mask": {
-    "signature": "(input1, p=0.5, training=True, inplace=False)"
-  },
   "torch_npu.contrib.function.fuse_add_softmax_dropout": {
     "signature": "(training, dropout, attn_mask, attn_scores, attn_head_size, p=0.5, dim=-1)"
   },
@@ -367,12 +364,6 @@
   },
   "torch_npu.contrib.module.DCNv2.forward": {
     "signature": "(self, x)"
-  },
-  "torch_npu.contrib.module.DropoutWithByteMask": {
-    "signature": "(p=0.5, inplace=False, max_seed=1023)"
-  },
-  "torch_npu.contrib.module.DropoutWithByteMask.forward": {
-    "signature": "(self, input1)"
   },
   "torch_npu.contrib.module.Focus": {
     "signature": "(c1, c2, k=1, s=1, p=None, g=1, act=True)"
@@ -884,12 +875,6 @@
   "torch_npu.dynamo.torchair.get_npu_backend": {
     "signature": "(*, compiler_config: torchair.configs.compiler_config.CompilerConfig = None, custom_decompositions: Dict = {})"
   },
-  "torch_npu.dynamo.torchair.patch_for_hcom": {
-    "signature": "()"
-  },
-  "torch_npu.dynamo.torchair.register_fx_node_ge_converter": {
-    "signature": "(aten_op)"
-  },
   "torch_npu.dynamo.torchair.use_internal_format_weight": {
     "signature": "(model: torch.nn.modules.module.Module)"
   },
@@ -1060,9 +1045,6 @@
   },
   "torch_npu.npu.change_current_allocator": {
     "signature": "(allocator: torch_npu.npu.memory._NPUAllocator) -> None"
-  },
-  "torch_npu.npu.check_uce_in_memory": {
-    "signature": "(device_id)"
   },
   "torch_npu.npu.clear_npu_overflow_flag": {
     "signature": "()"
@@ -1235,9 +1217,6 @@
   "torch_npu.npu.reset_peak_memory_stats": {
     "signature": "(device=None)"
   },
-  "torch_npu.npu.restart_device": {
-    "signature": "(device_id)"
-  },
   "torch_npu.npu.sdp_kernel": {
     "signature": "(enable_flash: bool = True, enable_math: bool = True, enable_mem_efficient: bool = True)"
   },
@@ -1286,14 +1265,8 @@
   "torch_npu.npu.set_sync_debug_mode": {
     "signature": "(debug_mode)"
   },
-  "torch_npu.npu.stop_device": {
-    "signature": "(device_id)"
-  },
   "torch_npu.npu.stream": {
     "signature": "(stream)"
-  },
-  "torch_npu.npu.stress_detect": {
-    "signature": "()"
   },
   "torch_npu.npu.synchronize": {
     "signature": "(device=None)"
@@ -1679,9 +1652,6 @@
   "torch_npu.npu.utils.can_device_access_peer": {
     "signature": "(device_id, peer_device_id)"
   },
-  "torch_npu.npu.utils.check_uce_in_memory": {
-    "signature": "(device_id)"
-  },
   "torch_npu.npu.utils.clear_npu_overflow_flag": {
     "signature": "()"
   },
@@ -1742,9 +1712,6 @@
   "torch_npu.npu.utils.npu_check_overflow": {
     "signature": "(grad)"
   },
-  "torch_npu.npu.utils.restart_device": {
-    "signature": "(device_id)"
-  },
   "torch_npu.npu.utils.set_device": {
     "signature": "(device)"
   },
@@ -1757,23 +1724,14 @@
   "torch_npu.npu.utils.set_sync_debug_mode": {
     "signature": "(debug_mode)"
   },
-  "torch_npu.npu.utils.stop_device": {
-    "signature": "(device_id)"
-  },
   "torch_npu.npu.utils.stream": {
     "signature": "(stream)"
-  },
-  "torch_npu.npu.utils.stress_detect": {
-    "signature": "()"
   },
   "torch_npu.npu.utils.synchronize": {
     "signature": "(device=None)"
   },
   "torch_npu.npu.utils.utilization": {
     "signature": "(device=None)"
-  },
-  "torch_npu.onnx.native_layer_norm": {
-    "signature": "(g, inputs, normalized_shape, weight, bias, eps)"
   },
   "torch_npu.onnx.register_aten_ops_to_onnx.native_layer_norm": {
     "signature": "(g, inputs, normalized_shape, weight, bias, eps)"
@@ -2217,7 +2175,7 @@
     "signature": "()"
   },
   "torch_npu.profiler._ExperimentalConfig": {
-    "signature": "(profiler_level: int = 'Level0', aic_metrics: int = 'ACL_AICORE_NONE', l2_cache: bool = False, msprof_tx: bool = False, data_simplification: bool = True, record_op_args: bool = False, op_attr: bool = False, gc_detect_threshold: float = None, export_type: str = 'text')"
+    "signature": "(profiler_level: int = 'Level0', aic_metrics: int = 'ACL_AICORE_NONE', l2_cache: bool = False, msprof_tx: bool = False, data_simplification: bool = True, record_op_args: bool = False, op_attr: bool = False, export_type: str = 'text')"
   },
   "torch_npu.profiler._ExperimentalConfig._check_params": {
     "signature": "(self)"
@@ -2271,7 +2229,7 @@
     "signature": "()"
   },
   "torch_npu.profiler.experimental_config._ExperimentalConfig": {
-    "signature": "(profiler_level: int = 'Level0', aic_metrics: int = 'ACL_AICORE_NONE', l2_cache: bool = False, msprof_tx: bool = False, data_simplification: bool = True, record_op_args: bool = False, op_attr: bool = False, gc_detect_threshold: float = None, export_type: str = 'text')"
+    "signature": "(profiler_level: int = 'Level0', aic_metrics: int = 'ACL_AICORE_NONE', l2_cache: bool = False, msprof_tx: bool = False, data_simplification: bool = True, record_op_args: bool = False, op_attr: bool = False, export_type: str = 'text')"
   },
   "torch_npu.profiler.experimental_config._ExperimentalConfig._check_params": {
     "signature": "(self)"
@@ -2316,7 +2274,7 @@
     "signature": "(profiler_path: str, max_process_number: int = 36)"
   },
   "torch_npu.profiler.profiler.profile": {
-    "signature": "(*, activities: Union[Iterable[torch_npu._C._profiler.ProfilerActivity], NoneType] = None, schedule: Union[Callable[[int],  torch_npu.profiler.scheduler.ProfilerAction], NoneType] = None, on_trace_ready: Union[Callable[..., Any], NoneType] = None, record_shapes: bool = False, profile_memory: bool = False, with_stack: bool = False, with_flops: bool = False, with_modules: bool = False, experimental_config: Union[torch_npu.profiler.experimental_config._ExperimentalConfig, NoneType] = None, use_cuda: Union[bool, NoneType] = None)"
+    "signature": "(*, activities: Union[Iterable[torch_npu._C._profiler.ProfilerActivity], NoneType] = None, schedule: Union[Callable[[int], torch_npu.profiler.scheduler.ProfilerAction], NoneType] = None, on_trace_ready: Union[Callable[..., Any], NoneType] = None, record_shapes: bool = False, profile_memory: bool = False, with_stack: bool = False, with_flops: bool = False, with_modules: bool = False, experimental_config: Union[torch_npu.profiler.experimental_config._ExperimentalConfig, NoneType] = None, use_cuda: Union[bool, NoneType] = None)"
   },
   "torch_npu.profiler.profiler.profile.start": {
     "signature": "(self)"
@@ -2532,7 +2490,7 @@
     "signature": "(loss_scale=1.0)"
   },
   "torch_npu.utils.collect_env.SystemEnv": {
-    "signature": "(torch_version,  torch_npu.version, is_debug_build, gcc_version, clang_version, cmake_version, os, libc_version, python_version, python_platform, pip_version, pip_packages, conda_packages, caching_allocator_config, is_xnnpack_available, cpu_info, cann_version)"
+    "signature": "(torch_version,  torch_npu_version, is_debug_build, gcc_version, clang_version, cmake_version, os, libc_version, python_version, python_platform, pip_version, pip_packages, conda_packages, caching_allocator_config, is_xnnpack_available, cpu_info, cann_version)"
   },
   "torch_npu.utils.collect_env.SystemEnv._make": {
     "signature": "(iterable)"
@@ -2552,7 +2510,7 @@
   "torch_npu.utils.collect_env.get_pretty_env_info": {
     "signature": "()"
   },
-  "torch_npu.utils.collect_env.get_torch_npu.version": {
+  "torch_npu.utils.collect_env.get_torch_npu_version": {
     "signature": "()"
   },
   "torch_npu.utils.collect_env.main": {
@@ -2719,9 +2677,6 @@
   },
   "torch_npu.npu_fused_attention_score": {
     "signature": "(query_layer, key_layer, value_layer, attention_mask, scale, keep_prob, query_transpose=False, key_transpose=False, bmm_score_transpose_a=False, bmm_score_transpose_b=False, value_transpose=False, dx_transpose=False)"
-  },
-  "torch_npu.npu_fused_infer_attention_score": {
-    "signature": "(*args, **kwargs)"
   },
   "torch_npu.npu_fusion_attention": {
     "signature": "(*args, **kwargs)"
@@ -3369,10 +3324,7 @@
     "signature": "(Tensor self, Tensor gtboxes, bool trans=False, bool is_cross=True, int mode=0, bool atan_sub_flag=False) -> (Tensor, Tensor)"
   },
   "func: npu_prompt_flash_attention": {
-    "signature": "(Tensor query, Tensor key, Tensor value, *, Tensor? padding_mask=None, Tensor? atten_mask=None, Tensor? pse_shift=None, int[]? actual_seq_lengths=None, Tensor? deq_scale1=None, Tensor? quant_scale1=None, Tensor? deq_scale2=None, Tensor? quant_scale2=None, Tensor? quant_offset2=None, int num_heads=1, float scale_value=1.0, int pre_tokens=2147473647, int next_tokens=0, str input_layout=\"BSH\", int num_key_value_heads=0, int[]? actual_seq_lengths_kv=None, int sparse_mode=0) -> Tensor"
-  },
-  "func: npu_fused_infer_attention_score": {
-    "signature": "(Tensor query, Tensor key, Tensor value, *, Tensor? pse_shift=None, Tensor? atten_mask=None, SymInt[]? actual_seq_lengths=None, SymInt[]? actual_seq_lengths_kv=None, Tensor? dequant_scale1=None, Tensor? quant_scale1=None, Tensor? dequant_scale2=None, Tensor? quant_scale2=None, Tensor? quant_offset2=None, Tensor? antiquant_scale=None, Tensor? antiquant_offset=None, Tensor? key_antiquant_scale=None, Tensor? key_antiquant_offset=None, Tensor? value_antiquant_scale=None, Tensor? value_antiquant_offset=None, Tensor? block_table=None, Tensor? query_padding_size=None, Tensor? kv_padding_size=None, Tensor? key_shared_prefix=None, Tensor? value_shared_prefix=None, SymInt[]? actual_shared_prefix_len=None, int num_heads=1, float scale=1.0, int pre_tokens=2147483647, int next_tokens=2147483647, str input_layout=\"BSH\", int num_key_value_heads=0, int sparse_mode=0, int inner_precise=0, int block_size=0, int antiquant_mode=0, int key_antiquant_mode=0, int value_antiquant_mode=0, bool softmax_lse_flag=False) -> (Tensor, Tensor)"
+    "signature": "(Tensor query, Tensor key, Tensor value, *, Tensor? padding_mask=None, Tensor? atten_mask=None, int[]? actual_seq_lengths=None, int num_heads=1, float scale_value=1.0, int pre_tokens=2147473647, int next_tokens=0, str input_layout=\"BSH\", int num_key_value_heads=0) -> Tensor"
   },
   "func: npu_incre_flash_attention": {
     "signature": "(Tensor query, Tensor key, Tensor value, *, Tensor? padding_mask=None, Tensor? atten_mask=None, int[]? actual_seq_lengths=None, Tensor? antiquant_scale=None, Tensor? antiquant_offset=None, Tensor? block_table=None, Tensor? dequant_scale1=None, Tensor? quant_scale1=None, Tensor? dequant_scale2=None, Tensor? quant_scale2=None, Tensor? quant_offset2=None, Tensor? kv_padding_size=None, int num_heads=1, float scale_value=1.0, str input_layout=\"BSH\", int num_key_value_heads=0, int block_size=0, int inner_precise=1) -> Tensor"
@@ -3499,9 +3451,6 @@
   },
   "func: _npu_silent_check": {
     "signature": "(Tensor(a!) input_grad, Tensor val, Tensor(b!) pre_val, Tensor(c!) min_val, Tensor(d!) max_val, Tensor val_counter, int c_min_steps, float c_thresh_l1, float c_coeff_l1, float c_thresh_l2, float c_coeff_l2) -> Tensor"
-  },
-  "func: _npu_silent_check_v2": {
-    "signature": "(Tensor val, Tensor(a!) input_grad, Tensor(b!) sfda, Tensor(c!) step, int c_min_steps, float c_thresh_l1, float c_coeff_l1, float c_thresh_l2, float c_coeff_l2, int npu_asd_detect) -> Tensor"
   },
   "func: npu_quant_conv2d": {
     "signature": "(Tensor input, Tensor weight, Tensor scale, int[2] strides=1, int[2] pads=0, int[2] dilations=1, int groups=1, int offset_x=0, str round_mode='rint', ScalarType? output_dtype=None, Tensor? bias=None, Tensor? offset=None) -> Tensor"
@@ -3713,9 +3662,6 @@
   "func: _unique2": {
     "signature": "(Tensor self, bool sorted=True, bool return_inverse=False, bool return_counts=False) -> (Tensor, Tensor, Tensor)"
   },
-  "func: _unique": {
-    "signature": "(Tensor self, bool sorted=True, bool return_inverse=False) -> (Tensor, Tensor)"
-  },
   "func: abs": {
     "signature": "(Tensor self) -> Tensor"
   },
@@ -3922,9 +3868,6 @@
   },
   "func: argsort.dimname": {
     "signature": "(Tensor self, Dimname dim, bool descending=False) -> Tensor"
-  },
-  "func: argsort.stable": {
-    "signature": "(Tensor self, bool stable=False, int dim=-1, bool descending=False) -> Tensor"
   },
   "func: asin": {
     "signature": "(Tensor self) -> Tensor"
@@ -6161,78 +6104,6 @@
   "func: index_copy": {
     "signature": "(Tensor self, int dim, Tensor index, Tensor source) -> Tensor"
   },
-  "func: _foreach_lerp_.Scalar": {
-    "signature": "(Tensor(a!)[] self, Tensor[] tensors1, Scalar weight) -> ()"
-  },
-  "func: _foreach_lerp.Scalar": {
-    "signature": "(Tensor[] self, Tensor[] tensors1, Scalar weight) -> Tensor[]"
-  },
-  "func: _foreach_lerp_.List": {
-    "signature": "(Tensor(a!)[] self, Tensor[] tensors1, Tensor[] weights) -> ()"
-  },
-  "func: _foreach_lerp.List": {
-    "signature": "(Tensor[] self, Tensor[] tensors1, Tensor[] weights) -> Tensor[]"
-  },
-  "func: _foreach_erf": {
-    "signature": "(Tensor[] tensors) -> Tensor[]"
-  },
-  "func: _foreach_erf_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_erfc": {
-    "signature": "(Tensor[] tensors) -> Tensor[]"
-  },
-  "func: _foreach_erfc_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_acos_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_acos": {
-    "signature": "(Tensor[] tensors) -> Tensor[]"
-  },
-  "func: _foreach_asin_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_asin": {
-    "signature": "(Tensor[] tensors) -> Tensor[]"
-  },
-  "func: _foreach_atan_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_atan": {
-    "signature": "(Tensor[] tensors) -> Tensor[]"
-  },
-  "func: _foreach_cosh_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_cosh": {
-    "signature": "(Tensor[] tensors) -> Tensor[]"
-  },
-  "func: _foreach_sin_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_sin": {
-    "signature": "(Tensor[] tensors) -> Tensor[]"
-  },
-  "func: _foreach_sinh_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_sinh": {
-    "signature": "(Tensor[] tensors) -> Tensor[]"
-  },
-  "func: _foreach_tan_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_tan": {
-    "signature": "(Tensor[] tensors) -> Tensor[]"
-  },
-  "func: _foreach_tanh": {
-    "signature": "(Tensor[] tensors) -> Tensor[]"
-  },
-  "func: _foreach_tanh_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
   "func: _foreach_maximum.Scalar": {
     "signature": "(Tensor[] self, Scalar scalar) -> Tensor[]"
   },
@@ -6419,9 +6290,6 @@
   "func: _foreach_pow_.ScalarList": {
     "signature": "(Tensor(a!)[] self, Scalar[] exponent) -> ()"
   },
-  "func: _foreach_pow.ScalarAndTensor": {
-    "signature": "(Scalar self, Tensor[] exponent) -> Tensor[]"
-  },
   "func: _foreach_addcdiv_.ScalarList": {
     "signature": "(Tensor(a!)[] self, Tensor[] tensor1, Tensor[] tensor2, Scalar[] scalars) -> ()"
   },
@@ -6452,76 +6320,10 @@
   "func: _foreach_exp": {
     "signature": "(Tensor[] tensors) -> Tensor[]"
   },
-  "func: _foreach_expm1_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_expm1": {
-    "signature": "(Tensor[] tensors) -> Tensor[]"
-  },
-  "func: _foreach_log1p_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_log1p": {
-    "signature": "(Tensor[] tensors) -> Tensor[]"
-  },
-  "func: _foreach_log_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_log": {
-    "signature": "(Tensor[] tensors) -> Tensor[]"
-  },
-  "func: _foreach_log10_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_log10": {
-    "signature": "(Tensor[] tensors) -> Tensor[]"
-  },
-  "func: _foreach_log2_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_log2": {
-    "signature": "(Tensor[] tensors) -> Tensor[]"
-  },
   "func: _foreach_neg": {
     "signature": "(Tensor[] tensors) -> Tensor[]"
   },
   "func: _foreach_neg_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_reciprocal_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_reciprocal": {
-    "signature": "(Tensor[] tensors) -> Tensor[]"
-  },
-  "func: _foreach_zero_": {
-    "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_clamp_min.ScalarList": {
-    "signature": "(Tensor[] self, Scalar[] scalars) -> Tensor[]"
-  },
-  "func: _foreach_clamp_min_.ScalarList": {
-    "signature": "(Tensor(a!)[] self, Scalar[] scalars) -> ()"
-  },
-  "func: _foreach_clamp_min.List": {
-    "signature": "(Tensor[] self, Tensor[] other) -> Tensor[]"
-  },
-  "func: _foreach_clamp_min_.List": {
-    "signature": "(Tensor(a!)[] self, Tensor[] other) -> ()"
-  },
-  "func: _foreach_clamp_max.ScalarList": {
-    "signature": "(Tensor[] self, Scalar[] scalars) -> Tensor[]"
-  },
-  "func: _foreach_clamp_max_.ScalarList": {
-    "signature": "(Tensor(a!)[] self, Scalar[] scalars) -> ()"
-  },
-  "func: _foreach_clamp_max.List": {
-    "signature": "(Tensor[] self, Tensor[] other) -> Tensor[]"
-  },
-  "func: _foreach_clamp_max_.List": {
-    "signature": "(Tensor(a!)[] self, Tensor[] other) -> ()"
-  },
-  "func: _foreach_abs_": {
     "signature": "(Tensor(a!)[] self) -> ()"
   },
   "func: _foreach_abs": {
@@ -6550,6 +6352,5 @@
   },
   "func: polar.out": {
     "signature": "(Tensor abs, Tensor angle, *, Tensor(a!) out) -> Tensor(a!)"
-
-  },
+  }
 }
