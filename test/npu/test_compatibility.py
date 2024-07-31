@@ -43,13 +43,6 @@ NOT_IMPORT_LIST = [
 ]
 
 
-def write_to_json(content):
-    for key, value in content.items():
-        print(key + "\n")
-        print(value)
-        print("\n")
-
-
 def set_failure_list(api_str, value, signature, failure_list):
     failure_list.append(f"# {api_str}:")
     failure_list.append(f"  - function signature is different: ")
@@ -224,10 +217,9 @@ class TestPublicApiCompatibility(TestCase):
             allow_dict.update(update_allow_dict_torchair)
 
         # load torch_npu_schema.json
-        # fp = open(get_file_path_2(os.path.dirname(os.path.dirname(__file__)), "torch_npu_schema.json"))
-        # base_schema = json.load(fp)
-        # fp.close()
-        base_schema = {}
+        fp = open(get_file_path_2(os.path.dirname(os.path.dirname(__file__)), "torch_npu_schema.json"))
+        base_schema = json.load(fp)
+        fp.close()
 
         content = {}
 
@@ -300,13 +292,11 @@ class TestPublicApiCompatibility(TestCase):
             failure_list.append(f"# {func}:")
             failure_list.append(f"  - {func} has been deleted.")
 
-        write_to_json(content)
         msg = "All the APIs below do not meet the compatibility guidelines. "
         msg += "If the change timeline has been reached, you can modify the torch_npu_schema.json to make it OK."
         msg += "\n\nFull list:\n"
         msg += "\n".join(map(str, failure_list))
         # empty lists are considered false in python
-        failure_list.append("torch_npu.Tensor")
         self.assertTrue(not failure_list, msg)
 
 
