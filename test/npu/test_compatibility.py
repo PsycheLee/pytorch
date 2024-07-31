@@ -46,7 +46,8 @@ NOT_IMPORT_LIST = [
 def write_to_json(content):
     for key, value in content.items():
         print(key + "\n")
-        print(value + "\n")
+        print(value)
+        print("\n")
 
 
 def set_failure_list(api_str, value, signature, failure_list):
