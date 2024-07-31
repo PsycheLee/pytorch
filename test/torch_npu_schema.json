@@ -2490,7 +2490,7 @@
     "signature": "(loss_scale=1.0)"
   },
   "torch_npu.utils.collect_env.SystemEnv": {
-    "signature": "(torch_version,  torch_npu_version, is_debug_build, gcc_version, clang_version, cmake_version, os, libc_version, python_version, python_platform, pip_version, pip_packages, conda_packages, caching_allocator_config, is_xnnpack_available, cpu_info, cann_version)"
+    "signature": "(torch_version, torch_npu_version, is_debug_build, gcc_version, clang_version, cmake_version, os, libc_version, python_version, python_platform, pip_version, pip_packages, conda_packages, caching_allocator_config, is_xnnpack_available, cpu_info, cann_version)"
   },
   "torch_npu.utils.collect_env.SystemEnv._make": {
     "signature": "(iterable)"
@@ -6325,9 +6325,6 @@
   },
   "func: _foreach_neg_": {
     "signature": "(Tensor(a!)[] self) -> ()"
-  },
-  "func: _foreach_abs": {
-    "signature": "(Tensor[] tensors) -> Tensor[]"
   },
   "func: native_group_norm": {
     "signature": "(Tensor input, Tensor? weight, Tensor? bias, int N, int C, int HxW, int group, float eps) -> (Tensor, Tensor, Tensor)"
