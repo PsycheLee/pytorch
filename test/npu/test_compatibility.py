@@ -306,6 +306,7 @@ class TestPublicApiCompatibility(TestCase):
         msg += "\n\nFull list:\n"
         msg += "\n".join(map(str, failure_list))
         # empty lists are considered false in python
+        failure_list.append("torch_npu.Tensor")
         self.assertTrue(not failure_list, msg)
 
 
