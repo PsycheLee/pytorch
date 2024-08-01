@@ -1026,7 +1026,8 @@ void ProcessGroupHCCL::recordComm(std::string filename, std::string opName, cons
 std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
     const std::string& devicesKey,
     const std::vector<at::Device>& devices,
-    HcclCommType commType)
+    HcclCommType commType,
+    std::string groupName)
 {
     // Sanity check
     if (devicesKey.empty()) {
@@ -1066,13 +1067,20 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
         int rank = getRank() * static_cast<int>(devices.size()) + static_cast<int>(i);
 
         npuGuard.set_index(devices[i].index());
+        HcclCommConfig config;
         switch (commType) {
             case HcclCommType::DEFAULT:
                 hcclComms[i] = HCCLComm::create(numRanks, rank, hcclID);
                 break;
             case HcclCommType::P2P:
-                HcclCommConfig config;
                 getP2PHcclCommCofig(&config);
+                hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
+                break;
+            case HcclCommType::CONFIG:
+                HcclCommConfigInit(&config);
+                if (groupName != "") {
+                    std::strcpy(config.hcclCommName, groupName.c_str());
+                }
                 hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
                 break;
             default:
@@ -1324,12 +1332,13 @@ ProcessGroupHCCL::Options::Options(bool is_high_priority_stream)
 {
 }
 
-int64_t ProcessGroupHCCL::getHcclComm(int rankid)
+int64_t ProcessGroupHCCL::getHcclComm(int rankid, std::string group_name)
 {
     at::Device device = getDeviceForRank(rankid);
     std::vector<at::Device> devices = {device};
     const auto key = getKeyFromDevices(devices);
-    auto& hcclComms = getHCCLComm(key, devices);
+    auto hcclCommType = group_name == "" ? HcclCommType::DEFAULT : HcclCommType::CONFIG;
+    auto& hcclComms = getHCCLComm(key, devices, hcclCommType, group_name);
     TORCH_CHECK(hcclComms.size() == 1, "expect hcclComms.size() = 1, but hcclComms.size() = ",
                 hcclComms.size(), DIST_ERROR(ErrCode::VALUE));
     auto ret_hcom = hcclComms[0]->getHcclComm();
