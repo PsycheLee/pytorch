@@ -99,6 +99,11 @@ void AsyncCopyTask::LaunchCopyTask() {
         copyParam_.srcLen,
         copyParam_.kind,
         stream));
+    ASCEND_LOGW(
+        "LaunchCopyTask warn! dstLen = %zu, srcLen = %zu, kind = %d",
+        copyParam_.dstLen,
+        copyParam_.srcLen,
+        copyParam_.kind);
   }
 }
 
