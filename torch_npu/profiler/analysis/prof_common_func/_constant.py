@@ -332,7 +332,8 @@ class TableColumnsManager():
             ("fwdThreadId", Constant.SQL_INTEGER_TYPE),
             ("inputDtypes", Constant.SQL_INTEGER_TYPE),
             ("inputShapes", Constant.SQL_INTEGER_TYPE),
-            ("callchainId", Constant.SQL_INTEGER_TYPE)
+            ("callchainId", Constant.SQL_INTEGER_TYPE),
+            ("type", Constant.SQL_INTEGER_TYPE)
         ],
         DbConstant.TABLE_MEMORY_RECORD : [
             ("component", Constant.SQL_INTEGER_TYPE),
