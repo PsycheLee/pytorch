@@ -403,7 +403,7 @@ public:
 
     void resumeHcclComm(int device_id);
 
-    std::string getHcclCommName(int rankid);
+    std::string getHcclCommName(int rankid, bool create_if_not_find = true);
 
     // Provides an API to abort the ProcessGroup (similar to hcclCommAbort)
     // instead of relying on ProcessGroupHCCL destructor.
@@ -415,6 +415,8 @@ public:
     const std::vector<uint64_t>& groupRanks() const;
 
     int64_t getStreamId(bool p2p = false);
+
+    bool isInitedHccl(const std::string& devicesKey);
 protected:
     // Helper that broadcasts HCCL Master ID to all ranks through the store
     void broadcastMasterID(HcclRootInfo* hcclID);

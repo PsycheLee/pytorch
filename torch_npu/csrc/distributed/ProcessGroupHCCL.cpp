@@ -1122,6 +1122,12 @@ int64_t ProcessGroupHCCL::getStreamId(bool p2p)
     return hcclStreams_[key][0].id();
 }
 
+bool ProcessGroupHCCL::isInitedHccl(const std::string& devicesKey)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    return devHCCLCommMap_.find(devicesKey) != devHCCLCommMap_.end();
+}
+
 namespace {
 
 // Check that all `tensors' have the same type and shape and are distributed
@@ -1356,7 +1362,8 @@ void ProcessGroupHCCL::resumeHcclComm(int device_id)
     }
 }
 
-std::string ProcessGroupHCCL::getHcclCommName(int rankid) {
+std::string ProcessGroupHCCL::getHcclCommName(int rankid, bool create_if_not_find)
+{
     TORCH_CHECK(rankid >= 0, "Invalid rank ", rankid, DIST_ERROR(ErrCode::VALUE));
     auto numNPUs = c10_npu::device_count();
     TORCH_CHECK(numNPUs > 0, "Invalid device number", numNPUs, DIST_ERROR(ErrCode::VALUE));
@@ -1370,10 +1377,12 @@ std::string ProcessGroupHCCL::getHcclCommName(int rankid) {
         "If it's incorrect, it might have introduced an error.";
         TORCH_WARN_ONCE(warning_message);
     }
-
     at::Device device = at::Device(c10::DeviceType::PrivateUse1, indexFromCurDevice);
     std::vector<at::Device> devices = {device};
     const auto key = getKeyFromDevices(devices);
+    if (!create_if_not_find && !isInitedHccl(key)) {
+        return "";
+    }
     auto& hcclComms = getHCCLComm(key, devices);
     TORCH_CHECK(hcclComms.size() == 1, "expect hcclComms.size() = 1, but hcclComms.size() = ",
         hcclComms.size(), DIST_ERROR(ErrCode::VALUE));
