@@ -194,7 +194,7 @@ class NPUMultiHeadAttentionFunction : public torch::autograd::Function<NPUMultiH
                 OPS_ERROR(ErrCode::PARAM));
     TORCH_CHECK(value.dim() == 3, "The shapes of the input value should be 3-dimensional, but got ", value.dim(), "-dimensional",
                 OPS_ERROR(ErrCode::PARAM));
-    TORCH_CHECK(keep_prob >= 0 && keep_prob <= 1, "The keep_prob value must be in range of [0, 1], but got ", keep_prob,
+    TORCH_CHECK(keep_prob > 0 && keep_prob <= 1, "The keep_prob value must be in range of (0, 1], but got ", keep_prob,
                 OPS_ERROR(ErrCode::VALUE));
     std::string input_layout_str = std::string(input_layout);
     for (auto &c : input_layout_str) {
@@ -336,7 +336,7 @@ std::vector<at::Tensor> NPUNativeFunctions::npu_multi_head_attention_grad(
               "-dimensional, but got ", value.dim(), "-dimensional", OPS_ERROR(ErrCode::PARAM));
   TORCH_CHECK(dy.dim() == DIM_SUPPORT, "The shapes of the input dy should be ", DIM_SUPPORT, "-dimensional, but got ",
               dy.dim(), "-dimensional", OPS_ERROR(ErrCode::PARAM));
-  TORCH_CHECK(keep_prob >= 0 && keep_prob <= 1, "The keep_prob value must be in range of [0, 1], but got ", keep_prob,
+  TORCH_CHECK(keep_prob > 0 && keep_prob <= 1, "The keep_prob value must be in range of (0, 1], but got ", keep_prob,
               OPS_ERROR(ErrCode::VALUE));
   std::string input_layout_str = std::string(input_layout);
   for (auto& c : input_layout_str) {
