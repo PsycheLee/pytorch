@@ -16,18 +16,21 @@
 from collections import defaultdict
 from warnings import warn
 from math import ceil
+import os
 
 from ._base_parser import BaseParser
 from ..prof_common_func._file_tag import FileTag
 from ..prof_common_func._path_manager import ProfilerPathManager
 from ..prof_parse._fwk_file_parser import FwkFileParser
 from ..prof_bean._memory_use_bean import MemoryUseBean
+from ..prof_bean._op_mark_bean import OpMarkBean
 from ..prof_common_func._constant import Constant, print_error_msg, print_warn_msg
 from ..prof_common_func._constant import convert_ns2us_float, convert_ns2us_str
 from .._profiler_config import ProfilerConfig
 
 __all__ = []
 
+TASK_QUEUE_ENABLE = 'TASK_QUEUE_ENABLE'
 
 class MemoryPrepareParser(BaseParser):
 
@@ -37,6 +40,11 @@ class MemoryPrepareParser(BaseParser):
         self.memory_data = []
         self._torch_op_node = []
         self._incomplete_num = 0
+        self._is_malloc_workspace_in_dequeue_enabled = False
+        self._dequeue_record_dict = defaultdict(list) # {(pid, tid): [dequeue_records]}
+        self._enqueue_record_dict = {} # {corrid: enqueue}
+        self._dequeue_pids = set()
+        self._dequeue_tids = set()
 
     @staticmethod
     def _find_torch_ops_by_binary_search(ts: int, torch_ops: list):
@@ -75,8 +83,26 @@ class MemoryPrepareParser(BaseParser):
                 warn(f"Can't find matched torch ops for a memory record!")
                 return ""
         return matched_torch_op.name
+    
+    def _init_workspace_alloc_position_info(self):
+        self._is_malloc_workspace_in_dequeue_enabled = (TASK_QUEUE_ENABLE in os.environ and os.getenv(TASK_QUEUE_ENABLE) == '2')
+    
+    def _init_queue_info(self):
+        enqueue_records = FwkFileParser(self._profiler_path).get_enqueue_data()
+        for enqueue_record in enqueue_records:
+            self._enqueue_record_dict[enqueue_record.corr_id] = enqueue_record
+        
+        dequeue_records = FwkFileParser(self._profiler_path).get_dequeue_data()
+        for dequeue_record in dequeue_records:
+            self._dequeue_pids.add(dequeue_record.pid)
+            self._dequeue_tids.add(dequeue_record.tid)
+            key = (dequeue_record.pid, dequeue_record.tid)
+            self._dequeue_record_dict.setdefault(key, []).append(dequeue_record)
 
     def _add_pta_memory_data(self):
+        self._init_workspace_alloc_position_info()
+        if self._is_malloc_workspace_in_dequeue_enabled:
+            self._init_queue_info()
         pta_memory_data = FwkFileParser(self._profiler_path).get_file_data_by_tag(FileTag.MEMORY)
         npu_memory_dict = {}
         torch_op_dict = {}
@@ -129,6 +155,40 @@ class MemoryPrepareParser(BaseParser):
         if data_buf:
             ret_list.append(data_buf[:])
         return ret_list
+    
+    def _find_dequeue_record_by_binary_search(ts: int, dequeue_records: list)-> OpMarkBean:
+        right = len(dequeue_records) - 1
+        left = 0
+        while right > left:
+            mid = left + ceil((right - left) / 2)
+            if ts >= dequeue_records[mid].time_ns:
+                left = mid
+            else:
+                right = mid - 1
+        return left
+    
+    def _find_related_dequeue_record(self, record:MemoryUseBean)->OpMarkBean:
+        if not (record.pid in self._dequeue_pids and record.tid in self._dequeue_tids):
+            return None
+        return self._find_dequeue_record_by_binary_search(record.time_ns, self._dequeue_record_dict[(record.pid, record.tid)])
+    
+    def _find_related_enqueue_record(self, dequeue_record:OpMarkBean)->OpMarkBean:
+        return self._enqueue_record_dict[dequeue_record.corr_id]
+    
+    def _get_aten_op_name_by_enqueue_record(self, enqueue_record:OpMarkBean, torch_ops: list)->str:
+        torch_ops_reversed = reversed(torch_ops)
+        for torch_op in torch_ops_reversed:
+            if torch_op.name.startswith("aten") and torch_op.start_time < enqueue_record.time_ns:
+                return torch_op.name
+        warn("Unable to find a matched aten operator according to enqueue record.")
+        return ""    
+    
+    def _find_real_op_name_of_record(self, dequeue_record:OpMarkBean, torch_ops:list)->str:
+        enqueue_record = self._find_related_enqueue_record(dequeue_record)
+        if enqueue_record is None:
+            warn("Unable to find enqueue record according to dequeue record.")
+            return ""
+        return self._get_aten_op_name_by_enqueue_record(enqueue_record, torch_ops)
 
     def _complete_record_entry_for_db(self, ptr_records: list, torch_ops: list) -> list:
         ret_list = list()
@@ -138,7 +198,14 @@ class MemoryPrepareParser(BaseParser):
             records_len = len(records)
             if not records or records_len > 3:
                 continue
-            op_name = self._find_matched_torch_op_name(records[0].time_ns, torch_ops)
+            if self._is_malloc_workspace_in_dequeue_enabled:
+                dequeue_record = self._find_related_dequeue_record(records[0])
+                if dequeue_record is None:
+                    op_name = self._find_matched_torch_op_name(records[0].time_ns, torch_ops)
+                else:
+                    op_name = self._find_real_op_name_of_record(dequeue_record,torch_ops)
+            else:
+                op_name = self._find_matched_torch_op_name(records[0].time_ns, torch_ops)
             if records_len == 1:
                 self._incomplete_num += 2
                 combine_data = [op_name, records[0].alloc_size_for_db, records[0].time_ns, None, None, None, None,
@@ -175,7 +242,14 @@ class MemoryPrepareParser(BaseParser):
             records_len = len(records)
             if not records or records_len > 3:
                 continue
-            op_name = self._find_matched_torch_op_name(records[0].time_ns, torch_ops)
+            if self._is_malloc_workspace_in_dequeue_enabled:
+                dequeue_record = self._find_related_dequeue_record(records[0])
+                if dequeue_record is None:
+                    op_name = self._find_matched_torch_op_name(records[0].time_ns, torch_ops)
+                else:
+                    op_name = self._find_real_op_name_of_record(dequeue_record,torch_ops)
+            else:
+                op_name = self._find_matched_torch_op_name(records[0].time_ns, torch_ops)
             if records_len == 1:
                 self._incomplete_num += 2
                 combine_data = [op_name, records[0].alloc_size, convert_ns2us_str(records[0].time_ns, "\t"), None, None, None, None,
