@@ -12,6 +12,11 @@
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
 
+#ifndef BUILD_LIBTORCH
+#include "torch_npu/csrc/profiler/npu_profiler.h"
+#include "torch_npu/csrc/sanitizer/NPUTrace.h"
+#endif
+
 namespace c10_npu {
 namespace NPUWorkspaceAllocator {
 
@@ -67,8 +72,12 @@ public:
         return block->data_ptr;
     }
 
+#ifndef BUILD_LIBTORCH
+    void empty_cache(bool check_error, int device)
+#else
     // return to the system allocator
     void empty_cache(bool check_error)
+#endif
     {
         auto acl_ret = aclrtSynchronizeDevice();
         if (check_error) {
@@ -81,15 +90,51 @@ public:
             if (block_pair.second->data_ptr != nullptr) {
                 ASCEND_LOGI("NPUWorkspaceAllocator free by aclrtFree: size=%zu", block_pair.second->size);
                 NPU_CHECK_ERROR(aclrtFree(block_pair.second->data_ptr));
+#ifndef BUILD_LIBTORCH
+    record_mem_size_decrement(block_pair.second->size);
+    const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
+    if (C10_UNLIKELY(trigger)) {
+        trigger->traceNpuMemoryDeallocation(
+            reinterpret_cast<uintptr_t>(block_pair.second->data_ptr));
+    }
+    torch_npu::profiler::reportMemoryDataToNpuProfiler({
+      static_cast<int8_t>(c10::DeviceType::PrivateUse1),
+      device,
+      static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_FREE),
+      static_cast<uint8_t>(torch_npu::profiler::MemoryAllocatorType::ALLOCATOR_INNER),
+      reinterpret_cast<int64_t>(block_pair.second->data_ptr),
+      -block_pair.second->size,
+      get_mem_size(),
+      0, // reserved_bytes not used
+      0, // active_bytes not used
+      reinterpret_cast<int64_t>(block_pair.first)}
+    );
+
+#endif
             }
             delete block_pair.second;
         }
 
         blocks.clear();
     }
+#ifndef BUILD_LIBTORCH
+     void record_mem_size_increment(size_t size) {
+        this->sum_mem += size;
+     }
 
+     void record_mem_size_decrement(size_t size) {
+        this->sum_mem -= size;
+     }
+
+     uint64_t get_mem_size() {
+        return sum_mem;
+     }
+#endif
 private:
     ska::flat_hash_map<aclrtStream, WorkspaceBlock*> blocks;
+#ifndef BUILD_LIBTORCH
+    uint64_t sum_mem = 0;
+#endif
 }; // class DeviceworkspaceAllocator
 
 static void uncached_delete(void* ptr)
@@ -146,13 +191,38 @@ public:
                 " free)",
                 PTA_ERROR(ErrCode::MEMORY));
         }
+#ifndef BUILD_LIBTORCH
+    device_allocator[device]->record_mem_size_increment(size);
+
+    torch_npu::profiler::reportMemoryDataToNpuProfiler({
+      static_cast<int8_t>(c10::DeviceType::PrivateUse1),
+      device,
+      static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_MALLOC),
+      static_cast<uint8_t>(torch_npu::profiler::MemoryAllocatorType::ALLOCATOR_INNER),
+      reinterpret_cast<int64_t>(*new_ptr),
+      size,
+      device_allocator[device]->get_mem_size(),
+      0, // reserved_bytes not used
+      0, // active_bytes not used
+      reinterpret_cast<int64_t>(stream)}
+    );
+    const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
+    if (C10_UNLIKELY(trigger)) {
+        trigger->traceNpuMemoryAllocation(
+            reinterpret_cast<uintptr_t>(*new_ptr));
+    }
+#endif
     }
 
     void empty_cache(bool check_error)
     {
         int count = static_cast<int>(device_allocator.size());
         for (int i = 0; i < count; i++) {
+#ifndef BUILD_LIBTORCH
+            device_allocator[i]->empty_cache(check_error, i);
+#else
             device_allocator[i]->empty_cache(check_error);
+#endif
         }
     }
 
