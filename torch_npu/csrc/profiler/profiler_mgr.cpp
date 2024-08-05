@@ -9,6 +9,12 @@
 
 namespace torch_npu {
 namespace profiler {
+std::map<std::string, int8_t> trace_level_to_int_ = {
+    {"Level0", 0},
+    {"Level1", 1},
+    {"Level2", 2},
+};
+
 std::map<std::string, aclprofAicoreMetrics> ProfilerMgr::npu_metrics_map_ = {
     {"ACL_AICORE_PIPE_UTILIZATION", ACL_AICORE_PIPE_UTILIZATION},
     {"ACL_AICORE_ARITHMETIC_UTILIZATION", ACL_AICORE_ARITHMETIC_UTILIZATION},
@@ -37,6 +43,12 @@ ProfilerMgr::ProfilerMgr()
       profile_memory_(false),
       msprof_tx_(false),
       profConfig_(nullptr) {}
+
+ProfilerMgr *ProfilerMgr::GetInstance()
+{
+    static ProfilerMgr instance;
+    return &instance;
+}
 
 void ProfilerMgr::Init(const std::string &path, bool npu_trace) {
   if (npu_trace == true) {
@@ -99,6 +111,9 @@ void ProfilerMgr::Start(const NpuTraceConfig &npu_config, bool cpu_trace)
         const uint32_t deviceNum = 1;
         uint32_t deviceIdList[deviceNum] = {deviceId};
         EnableMsProfiler(deviceIdList, deviceNum, aic_metrics, datatype_config);
+        int8_t level_int = trace_level_to_int_.find(npu_config.trace_level) != trace_level_to_int_.end() ?
+            trace_level_to_int_[npu_config.trace_level] : -1;
+        trace_level_.store(level_int);
     }
 
     if (cpu_trace == true) {
@@ -193,6 +208,19 @@ uint64_t ProfilerMgr::CheckFeatureConfig(uint64_t datatype_config)
         return datatype_config & ~(ACL_PROF_OP_ATTR);
     }
     return datatype_config;
+}
+
+int8_t ProfilerMgr::GetTraceLevel()
+{
+    if (npu_trace_.load()) {
+        return trace_level_.load();
+    }
+    return -1;
+}
+
+int8_t GetTraceLevel()
+{
+    return ProfilerMgr::GetInstance()->GetTraceLevel();
 }
 } // profiler
 } // torch_npu
