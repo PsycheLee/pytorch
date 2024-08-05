@@ -58,7 +58,7 @@ def get_cann_version():
 def get_torch_npu_version():
     torch_npu_version_str = 'N/A'
     torch_npu_root = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
-    version_path = torch_npu_root + "/version.txt"
+    version_path = os.path.join(torch_npu_root, "version.py")
     with open(version_path, "r") as f:
         for line in f:
             if line.find("version") != -1:
