@@ -5,7 +5,7 @@ import json
 from json import JSONDecodeError
 import os
 import socket
-
+fd = os.open(mmap_path, os.O_EXCL | os.O_RDWR)
 from torch_npu._C._profiler import ProfilerActivity
 from .profiler import tensorboard_trace_handler, profile
 from .experimental_config import _ExperimentalConfig, ProfilerLevel, AiCMetrics
