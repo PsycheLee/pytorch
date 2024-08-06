@@ -59,6 +59,7 @@ def get_cann_version():
 
 
 def get_torch_npu_version():
+
     torch_npu_version_str = 'N/A'
     if TORCH_NPU_AVAILABLE:
         torch_npu_version_str = torch_npu.__version__
