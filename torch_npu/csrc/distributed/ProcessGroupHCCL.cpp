@@ -60,6 +60,8 @@ std::map<c10d::ReduceOp, std::string> unsupportedOp = {
 };
 
 bool nslb_is_end = false;
+bool uce_error_flag = false;
+bool force_stop_error_flag = false;
 char* nslb_path = c10_npu::option::OptionsManager::GetNslbPath();
 
 int64_t physical_numel(const at::Tensor& self)
@@ -337,6 +339,16 @@ bool ProcessGroupHCCL::WorkHCCL::startedNPUExecutionInternal() const {
             }
         }
     } catch (const std::exception& e) {
+        if (std::string(e.what()).find("UCE ERROR") == std::string::npos) {
+            uce_error_flag = true;
+            return false;
+        }
+
+        if (std::string(e.what()).find("FORCE STOP") == std::string::npos) {
+            force_stop_error_flag = true;
+            return false;
+        }
+
         if (std::string(e.what()).find("driver shutting down") == std::string::npos) {
             throw std::runtime_error(DIST_ERROR(ErrCode::INTERNAL));
         }
@@ -784,9 +796,8 @@ const std::vector<uint64_t>& ProcessGroupHCCL::groupRanks() const
 void ProcessGroupHCCL::workCleanupLoop()
 {
     bool needSetDevice = true;
-    bool done = false;
     std::list<ProcessGroupHCCL::WorkHCCL> completedWorkList;
-    while (!done || !terminateProcessGroup_.load()) {
+    while (!terminateProcessGroup_.load()) {
         std::unique_lock<std::mutex> lock(workMetaListMutex_);
         // We busy-poll the work vector every kWatchdogThreadSleepMillis
         // milliseconds as long as the atomic is True.
@@ -796,9 +807,19 @@ void ProcessGroupHCCL::workCleanupLoop()
         for (auto it = workMetaList_.begin(); it != workMetaList_.end();
              /* no increment */) {
             auto& work = *it;
-            if (needSetDevice) {
-                NPU_CHECK_ERROR(c10_npu::SetDevice(static_cast<int>(work.devices_[0].index())));
-                needSetDevice = false;
+            try {
+                if (needSetDevice) {
+                    NPU_CHECK_ERROR(c10_npu::SetDevice(static_cast<int>(work.devices_[0].index())));
+                    needSetDevice = false;
+                }
+            } catch (const std::exception& e) {
+                if (std::string(e.what()).find("UCE ERROR") == std::string::npos) {
+                    uce_error_flag = true;
+                }
+
+                if (std::string(e.what()).find("FORCE STOP") == std::string::npos) {
+                    force_stop_error_flag = true;
+                }
             }
             work.checkAndSetException();
             work.checkDispatch();
@@ -853,8 +874,10 @@ void ProcessGroupHCCL::workCleanupLoop()
                 ++it;
             }
         }
-
-        done = workMetaList_.empty();
+    }
+    if (terminateProcessGroup_.load()) {
+        std::unique_lock<std::mutex> lock(workMetaListMutex_);
+        workMetaList_.clear();
     }
 }
 
@@ -946,9 +969,11 @@ void ProcessGroupHCCL::recordDataVol(std::string opName, const std::string dataV
     std::stringstream fileName;
     std::string commName = getHcclCommNameWithoutInit(currRank, hcclComms);
     auto master_addr = getenv("MASTER_ADDR");
+    auto hccl_algo = getenv("HCCL_ALGO");
     TORCH_CHECK(master_addr != nullptr, "Unable to fetch master IP addr, environment variable is null.", DIST_ERROR(ErrCode::NOT_FOUND));
     fileName << master_addr << "_" << commName << "_" << std::to_string(currRank) << ".log";
     std::string out_file_path = c10::str(nslb_path, "/", fileName.str());
+    bool need_algo = hccl_algo != nullptr && access(out_file_path.c_str(), W_OK) != 0;
     try {
         if (access(nslb_path, W_OK) != 0 && mkdir(nslb_path, S_IRWXU | S_IRGRP | S_IXGRP) != 0) {
             throw std::exception();
@@ -958,6 +983,9 @@ void ProcessGroupHCCL::recordDataVol(std::string opName, const std::string dataV
         throw std::runtime_error("Open shared directory failed. Please check whether input path is valid." + DIST_ERROR(ErrCode::NOT_FOUND));
     }
     std::transform(opName.begin(), opName.end(), opName.begin(), ::tolower);
+    if (need_algo) {
+        outfile << "HCCL_ALGO=" << hccl_algo << "\n";
+    }
     outfile << opName << " " << dataVol << " " << std::to_string(currRank) << "\n";
     outfile.close();
 }
@@ -1274,6 +1302,17 @@ void ProcessGroupHCCL::workEnqueue(c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL
         // View tensors' destruction invokes autograd_meta, which
         // needs to be destructed in user thread. Otherwise will
         // get deadlock. Here we enqueue work without outputs_.
+        if (uce_error_flag) {
+            uce_error_flag = false;
+            c10_npu::set_has_throw_error(true);
+            throw std::runtime_error("UCE ERROR.");
+            return;
+        }
+        if (force_stop_error_flag) {
+            force_stop_error_flag = false;
+            CHECK_AND_THROW_FORCE_STOP(ACL_ERROR_RT_DEVICE_TASK_ABORT);
+            return;
+        }
         workMetaList_.emplace_back(*work);
     }
 }
@@ -1296,6 +1335,25 @@ int64_t ProcessGroupHCCL::getHcclComm(int rankid)
     auto ret_hcom = hcclComms[0]->getHcclComm();
     int64_t hccl_comm = static_cast<int64_t>(reinterpret_cast<intptr_t>(ret_hcom));
     return hccl_comm;
+}
+
+void ProcessGroupHCCL::resumeHcclComm(int device_id)
+{
+    at::Device device = at::Device(c10::DeviceType::PrivateUse1, device_id);
+    std::vector<at::Device> devices = {device};
+    const auto key = getKeyFromDevices(devices);
+
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (devHCCLCommMap_.find(key) != devHCCLCommMap_.end()) {
+            // Reuse the cached communicator if there is one.
+            auto& hcclComms = devHCCLCommMap_[key];
+            for (const auto& hcclComm : hcclComms) {
+                auto comm = hcclComm->getHcclComm();
+                HCCL_CHECK_ERROR(at_npu::hccl::HcclCommResumeFace(comm));
+            }
+        }
+    }
 }
 
 std::string ProcessGroupHCCL::getHcclCommName(int rankid) {
@@ -1334,6 +1392,38 @@ std::string ProcessGroupHCCL::getHcclCommNameWithoutInit(int rankid, std::vector
     HCCL_CHECK_ERROR(at_npu::hccl::HcclGetCommNameFace(ret_hcom, commName));
     std::string name_str(commName);
     return name_str;
+}
+
+void ProcessGroupHCCL::silenceCheck(at::Tensor &input, c10d::OpType opType)
+{
+    if (input.scalar_type() != at::kFloat && input.scalar_type() != at::kBFloat16) {
+        return;
+    }
+
+    if (input.requires_grad()) {
+        return;
+    }
+
+    if (opType != c10d::OpType::SEND && opType != c10d::OpType::RECV && opType != c10d::OpType::UNKNOWN) {
+        if (c10_npu::model_state().get_call_state() != c10_npu::CallStateMode::L_BACKWARD) {
+            return;
+        }
+        // Barrier will call allreduce. This is used to filter out invalid allreduce operator calls.
+        if (opType == c10d::OpType::ALLREDUCE && input.numel() <= 1) {
+            return;
+        }
+    }
+    if (silenceCheckCache_.find(opType) == silenceCheckCache_.end()) {
+        at::Tensor stepTensor = at::zeros({1}, input.options().dtype(at::kLong));
+        at::Tensor cacheTensor = at::zeros({3}, input.options().dtype(at::kFloat));
+        silenceCheckCache_.emplace(opType, std::make_pair(std::move(stepTensor), std::move(cacheTensor)));
+    }
+    at::Tensor val = at::norm(input);
+    static double min_steps = 100.0;
+    op_plugin::_npu_silent_check_v2(val, input, silenceCheckCache_[opType].second, silenceCheckCache_[opType].first, min_steps,
+        c10_npu::option::OptionsManager::GetSilenceUpperThresh().first, c10_npu::option::OptionsManager::GetSilenceSigmaThresh().first,
+        c10_npu::option::OptionsManager::GetSilenceUpperThresh().second, c10_npu::option::OptionsManager::GetSilenceSigmaThresh().second,
+        static_cast<int64_t>(c10_npu::option::OptionsManager::GetSilenceCheckFlag()));
 }
 
 template <typename Fn, typename PreProcess, typename PostProcess>
@@ -1375,6 +1465,15 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
         for (const auto i : c10::irange(devices.size())) {
             c10_npu::NPUStream& hcclStream = hcclStreams[i];
             (*(work->hcclStartEvents_))[i].record(hcclStream);
+        }
+    }
+
+    if (c10_npu::model_state().get_model_mode() == c10_npu::ModelMode::L_TRAIN
+        && c10_npu::option::OptionsManager::GetSilenceCheckFlag() != c10_npu::option::CHECK_CLOSE) {
+        for (const auto i : c10::irange(inputs.size())) {
+            npuGuard.set_index(devices[i].index());
+            c10_npu::NPUStreamGuard guard(hcclStreams[i]);
+            silenceCheck(inputs[i], opType);
         }
     }
 
@@ -2063,7 +2162,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
         auto inputTensors_ = inputTensors.back();
         const auto num_reduces = inputTensors_.size();
         std::vector<c10::intrusive_ptr<c10d::Work>> works;
-        for (const int i : c10::irange(num_reduces)) {
+        for (const auto i : c10::irange(num_reduces)) {
             auto& input = inputTensors_[i];
             auto& output = (i == rank_) ? outputTensor : input;
             auto reduceOpts = c10d::ReduceOptions{
@@ -2435,7 +2534,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                     }
                 }
             },
-            c10d::OpType::ALLTOALL);
+            c10d::OpType::ALLTOALL_BASE);
     } else {
         uint64_t index = static_cast<uint64_t>(outputTensor.size(0) / ranks);
         if (outputSplitSizes.empty()) {

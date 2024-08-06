@@ -1,8 +1,19 @@
 #include <string>
+#include <unistd.h>
+#include <iomanip>
+
+#ifndef BUILD_LIBTORCH
+#include <Python.h>
+#include <torch/csrc/utils/object_ptr.h>
+#include <torch/csrc/Exceptions.h>
+#endif
 
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/core/npu/NPUFunctions.h"
+#include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/npu/memory_snapshot.h"
 
 namespace c10_npu {
 namespace option {
@@ -58,18 +69,6 @@ bool OptionsManager::CheckBlockingEnable()
         return blocking_enable != 0;
     }();
     return checkBlockingEnable;
-}
-
-bool OptionsManager::CheckQueueEnable()
-{
-    if (CheckBlockingEnable()) {
-        return false;
-    }
-    const static bool checkQueueEnable = []() -> bool {
-        int32_t queue_enable = OptionsManager::GetBoolTypeOption("TASK_QUEUE_ENABLE", 1);
-        return queue_enable != 0;
-    }();
-    return checkQueueEnable;
 }
 
 bool OptionsManager::CheckCombinedOptimizerEnable()
@@ -237,6 +236,92 @@ std::string OptionsManager::GetPerfDumpPath()
     }
 }
 
+uint32_t OptionsManager::GetSilenceCheckFlag()
+{
+    const static uint32_t silence_check_flag = []() -> uint32_t {
+        char* silence_check_flag_str = std::getenv("NPU_ASD_ENABLE");
+        int64_t silence_check_flag = (silence_check_flag_str != nullptr) ? strtol(silence_check_flag_str, nullptr, 10) : 0;
+        SilenceCheckMode mode = CHECK_CLOSE;
+        switch (silence_check_flag) {
+            case 0:
+                mode = CHECK_CLOSE;
+                break;
+            case 1:
+                mode = PRINT_WARN_LOG;
+                break;
+            case 2:
+                mode = REPORT_ALARM;
+                break;
+            case 3:
+                mode = PRINT_ALL_LOG;
+                break;
+            default:
+                TORCH_CHECK(false, "NPU_ASD_ENABLE only allow 0, 1, 2 or 3", PTA_ERROR(ErrCode::VALUE));
+        }
+        return static_cast<uint32_t>(silence_check_flag);
+    }();
+    return silence_check_flag;
+}
+
+std::vector<std::string> OptionsManager::Split(const std::string& input, char delimiter)
+{
+    std::vector<std::string> result;
+    size_t start = 0;
+    size_t end = input.find(delimiter);
+
+    while (end != std::string::npos) {
+        result.push_back(input.substr(start, end - start));
+        start = end + 1;
+        end = input.find(delimiter, start);
+    }
+
+    if (start < input.length()) {
+        result.push_back(input.substr(start));
+    }
+
+    return result;
+}
+
+std::pair<double, double> OptionsManager::GetSilenceThresh(const std::string& env_str,
+    std::pair<double, double> defaultThresh)
+{
+    char* upper_thresh_ptr = std::getenv(env_str.c_str());
+    std::string upper_thresh_str = (upper_thresh_ptr != nullptr) ? std::string(upper_thresh_ptr) : "";
+    std::vector<std::string> split_result = Split(upper_thresh_str, ',');
+    if (split_result.size() != 2) {
+        return defaultThresh;
+    }
+    try {
+        double value1 = std::stod(split_result[0]);
+        value1 = value1 >= 3 ? value1 : 3;
+        double value2 = std::stod(split_result[1]);
+        value2 = value2 >= 3 ? value2 : 3;
+        if (value1 <= value2) {
+            return defaultThresh;
+        }
+        return std::make_pair(value1, value2);
+    } catch (std::exception& e) {
+        TORCH_NPU_WARN("Invalid value for environment variable: ", env_str, ". Use default values");
+    }
+    return defaultThresh;
+}
+
+std::pair<double, double> OptionsManager::GetSilenceUpperThresh()
+{
+    const static std::pair<double, double> upper_thresh = []() -> std::pair<double, double> {
+        return GetSilenceThresh("NPU_ASD_UPPER_THRESH", std::make_pair(1000000.0, 10000.0));
+    }();
+    return upper_thresh;
+}
+
+std::pair<double, double> OptionsManager::GetSilenceSigmaThresh()
+{
+    const static std::pair<double, double> sigma_thresh = []() -> std::pair<double, double> {
+        return GetSilenceThresh("NPU_ASD_SIGMA_THRESH", std::make_pair(100000.0, 5000.0));
+    }();
+    return sigma_thresh;
+}
+
 uint32_t OptionsManager::GetP2PBufferSize()
 {
     const static uint32_t buf_size = []() -> uint32_t {
@@ -256,6 +341,82 @@ uint32_t OptionsManager::GetCpuAffinityConf()
         return static_cast<uint32_t>(cpu_affinity_conf);
     }();
     return cpu_affinity_conf;
+}
+
+uint32_t OptionsManager::GetTaskQueueEnable()
+{
+    if (CheckBlockingEnable()) {
+        return 0;
+    }
+    const static uint32_t task_queue_enable = []() -> uint32_t {
+        char* env_val = std::getenv("TASK_QUEUE_ENABLE");
+        int64_t task_queue_enable = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 1;
+        return static_cast<uint32_t>(task_queue_enable);
+    }();
+    return task_queue_enable;
+}
+
+bool OptionsManager::CheckForceUncached()
+{
+    const static bool force_uncached = []() -> bool {
+        bool force_uncached = OptionsManager::GetBoolTypeOption("PYTORCH_NO_NPU_MEMORY_CACHING");
+        return force_uncached;
+    }();
+    return force_uncached;
+}
+
+std::string OptionsManager::GetOomSnapshotDumpPath()
+{
+    char* sanpshot_dump_path = std::getenv("OOM_SNAPSHOT_PATH");
+    std::string dump_path = "./";
+    if (sanpshot_dump_path != nullptr) {
+        dump_path = std::string(sanpshot_dump_path);
+    }
+    char dump_abs_path[PATH_MAX] = {'\0'};
+    if (realpath(dump_path.c_str(), dump_abs_path) == nullptr) {
+        TORCH_CHECK(false, "`OOM_SNAPSHOT_PATH` is invalid.", PTA_ERROR(ErrCode::NOT_FOUND));
+    }
+    return dump_abs_path;
+}
+
+#ifndef BUILD_LIBTORCH
+void oom_observer(int64_t device, int64_t allocated, int64_t device_total, int64_t device_free)
+{
+    auto dumppath = c10_npu::option::OptionsManager::GetOomSnapshotDumpPath();
+    std::stringstream filename;
+    auto now = std::chrono::system_clock::now();
+    std::time_t currentTime = std::chrono::system_clock::to_time_t(now);
+    std::tm* timeInfo = std::localtime(&currentTime);
+    filename << "oom_snapshot_" << getpid() << "_" << std::put_time(timeInfo, "%Y%m%d%H%M%S") << ".pickle";
+    auto savefilepath = c10::str(dumppath, "/", filename.str());
+
+    pybind11::gil_scoped_acquire g;
+    auto module = THPObjectPtr(PyImport_ImportModule("torch_npu.npu.memory"));
+    if (!module) {
+        throw python_error();
+    }
+    PyObject* p_func = PyObject_GetAttrString(module, "_dump_snapshot");
+    if (!module) {
+        throw python_error();
+    }
+    PyObject* p_args = PyTuple_New(1);
+    PyTuple_SetItem(p_args, 0, PyUnicode_FromString(savefilepath.c_str()));
+    PyObject* p_res = PyObject_CallObject(p_func, p_args);
+}
+#endif
+
+void OptionsManager::IsOomSnapshotEnable()
+{
+    const static bool isOomSnapshotEnable = []() -> bool {
+        int32_t enable = OptionsManager::GetBoolTypeOption("OOM_SNAPSHOT_ENABLE", 0);
+        return enable != 0;
+    }();
+#ifndef BUILD_LIBTORCH
+    if (isOomSnapshotEnable) {
+        c10_npu::NPUCachingAllocator::attachOutOfMemoryObserver(std::move(oom_observer));
+        torch_npu::_record_memory_history("all", "all", "python", UINT64_MAX);
+    }
+#endif
 }
 
 } // namespace option

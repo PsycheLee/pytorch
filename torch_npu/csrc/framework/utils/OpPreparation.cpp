@@ -5,12 +5,14 @@
 #include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
 #include "torch_npu/csrc/aten/NPUNativeFunctions.h"
 #include "torch_npu/csrc/aten/CustomFunctions.h"
+#include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/profiler/utils.h"
 #endif
+#include "torch_npu/csrc/core/npu/npu_log.h"
 
 
 namespace at_npu
@@ -263,14 +265,18 @@ namespace at_npu
     at::Tensor OpPreparation::apply_tensor_with_format(c10::IntArrayRef sizes, const c10::TensorOptions &options,
                                                        int64_t format, bool keep_format)
     {
-      TORCH_CHECK(options.device().type() == c10::DeviceType::PrivateUse1,
-          "Expected all tensors to be on the same device. "
-          "Expected NPU tensor, please check whether the input tensor device is correct.",
-          OPS_ERROR(ErrCode::TYPE));
-      auto fixFormat = InferFormat::GuessStorageFormat(sizes, (aclFormat)format);
-      return NPUNativeFunctions::unsafe_empty_with_format(
-          sizes, c10::optTypeMetaToScalarType(options.dtype_opt()), options.layout_opt(),
-          options.device_opt(), options.pinned_memory_opt(), fixFormat, keep_format);
+        TORCH_CHECK(options.device().type() == c10::DeviceType::PrivateUse1,
+            "Expected all tensors to be on the same device. "
+            "Expected NPU tensor, please check whether the input tensor device is correct.",
+            OPS_ERROR(ErrCode::TYPE));
+        auto fixFormat = InferFormat::GuessStorageFormat(sizes, (aclFormat)format);
+        if (options.dtype_opt() == at::ScalarType::Double && !FormatHelper::IsBaseFormatType((aclFormat)format)) {
+            ASCEND_LOGW("NPU don't support create double dtype tensor with inner format, repalce with base format.");
+            fixFormat = FormatHelper::GetBaseFormat((aclFormat)format);
+        }
+        return NPUNativeFunctions::unsafe_empty_with_format(
+            sizes, c10::optTypeMetaToScalarType(options.dtype_opt()), options.layout_opt(),
+            options.device_opt(), options.pinned_memory_opt(), fixFormat, keep_format);
     }
 
     at::Tensor OpPreparation::apply_tensor_with_sizes(c10::IntArrayRef sizes, const c10::TensorOptions &options)
@@ -402,6 +408,23 @@ namespace at_npu
         c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
             c10::StorageImpl::use_byte_size_t(), workspace_size,
             allocator->allocate(workspace_size), allocator, true);
+        static auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(at::kByte));
+        auto tensor = at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
+        tensor.unsafeGetTensorImpl()->empty_tensor_restride(c10::MemoryFormat::Contiguous);
+        return tensor;
+    }
+
+    at::Tensor OpPreparation::unsafe_empty_workspace(uint64_t workspace_size, aclrtStream stream)
+    {
+#ifndef BUILD_LIBTORCH
+        torch_npu::profiler::NPURecordFunction profiler_guard;
+#endif
+        ASCEND_LOGD("Alloc workspace %zu bytes unsafely.", workspace_size);
+        c10::Allocator *allocator = c10_npu::NPUWorkspaceAllocator::get();
+        c10::intrusive_ptr<c10::StorageImpl> storage_impl = c10::make_intrusive<torch_npu::NPUStorageImpl>(
+            c10::StorageImpl::use_byte_size_t(), workspace_size,
+            c10_npu::NPUWorkspaceAllocator::malloc_with_stream(workspace_size, stream),
+            allocator, true);
         static auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(at::kByte));
         auto tensor = at::detail::make_tensor<torch_npu::NPUTensorImpl>(storage_impl, dtype);
         tensor.unsafeGetTensorImpl()->empty_tensor_restride(c10::MemoryFormat::Contiguous);

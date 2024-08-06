@@ -4,7 +4,7 @@ from torch.nn.functional import layer_norm as origin_layernorm
 from torch.nn.functional import embedding as origin_embedding
 
 import torch_npu
-from torch_npu.utils.error_code import ErrCode, pta_error
+from torch_npu.utils._error_code import ErrCode, pta_error
 from .silent_fault_data import SilentFaultData
 
 __all__ = []
@@ -95,6 +95,9 @@ def _patch_embedding(input_embedding, weight, *args, **kwargs):
 
 def _asd_patch():
     env_value = os.getenv("NPU_ASD_ENABLE", "0")
+    if int(env_value) and torch_npu._C._npu_support_silentClientV2():
+        return
+
     if env_value not in ["0", "1"]:
         raise ValueError("NPU_ASD_ENABLE should be 0 or 1!" + pta_error(ErrCode.VALUE))
 

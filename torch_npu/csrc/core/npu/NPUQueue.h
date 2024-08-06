@@ -22,10 +22,14 @@ enum RepoStatus {
   NEED_EXIT = 2,
   CAN_EXIT = 3,
   ERROR_EXIT = 4,
+  STOP_EXIT = 5,
 };
 
 // c10::SmallVector max size
 const int N = 32;
+// When task queue is empty, poll the read queue for at most 1ms till more tasks sent in.
+// In terms of time granularity, executing query function--IsEmptyQueue() for 200000 times is equal to 1ms.
+const int READ_QUEUE_POLL_MAX_LOOP = 200000;
 
 class ReleaseQueue {
 public:
@@ -67,6 +71,7 @@ public:
   virtual void InitRepo(c10::DeviceIndex device_id) = 0;
   virtual bool CheckInit() const = 0;
   virtual std::string GetPara() = 0;
+  virtual void ClearQueue() = 0;
 };
 
 class NPUQueueFactoryBase {
@@ -88,6 +93,7 @@ public:
   void InitRepo(c10::DeviceIndex device_id) override;
   bool CheckInit() const override;
   std::string GetPara() override;
+  void ClearQueue() override;
 
 private:
   void ReleaseResource();

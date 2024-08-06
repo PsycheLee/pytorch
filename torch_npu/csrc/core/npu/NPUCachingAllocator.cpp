@@ -17,6 +17,7 @@
 #include "third_party/acl/inc/acl/acl_rt.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "NPUBlockHandle.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
@@ -25,6 +26,26 @@
 #include "torch_npu/csrc/profiler/npu_profiler.h"
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
+
+std::string format_size(uint64_t size)
+{
+    std::ostringstream os;
+    os.precision(2);
+    os << std::fixed;
+    if (size <= 1024) {
+        os << size << " bytes";
+    } else if (size <= 1048576) {
+        os << (size / 1024.0);
+        os << " KiB";
+    } else if (size <= 1073741824ULL) {
+        os << (size / 1048576.0);
+        os << " MiB";
+    } else {
+        os << (size / 1073741824.0);
+        os << " GiB";
+    }
+    return os.str();
+}
 
 namespace c10_npu {
 namespace NPUCachingAllocator {
@@ -69,6 +90,7 @@ constexpr size_t kSmallBuffer = 2097152; // "small" allocations are packed in 2 
 constexpr size_t kLargeBuffer = 20971520; // "large" allocations may be packed in 20 MiB blocks
 constexpr size_t kMinLargeAlloc = 10485760; // allocations between 1 and 10 MiB may use kLargeBuffer
 constexpr size_t kRoundLarge = 2097152; // round up large allocs to 2 MiB
+constexpr size_t kAlignRoundLarge = 16384; // round up large allocs to 16 KB
 
 using StatTypes = std::array<bool, static_cast<size_t>(StatType::NUM_TYPES)>;
 
@@ -482,26 +504,6 @@ static bool BlockComparatorAddress(const Block* a, const Block* b) {
       reinterpret_cast<uintptr_t>(b->ptr);
 }
 
-
-static std::string format_size(uint64_t size) {
-  std::ostringstream os;
-  os.precision(2);
-  os << std::fixed;
-  if (size <= 1024) {
-    os << size << " bytes";
-  } else if (size <= 1048576) {
-    os << (size / 1024.0);
-    os << " KiB";
-  } else if (size <= 1073741824ULL) {
-    os << (size / 1048576.0);
-    os << " MiB";
-  } else {
-    os << (size / 1073741824.0);
-    os << " GiB";
-  }
-  return os.str();
-}
-
 struct AllocParams {
   AllocParams(
       int device,
@@ -723,7 +725,7 @@ size_t CachingAllocatorConfig::parseExpandableSegments(
         if (status == ACL_ERROR_NONE) {
             NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr));
         } else {
-            NPU_CHECK_SUPPORTED_OR_ERROR(status);
+            NPU_CHECK_SUPPORTED_OR_ERROR(status, "aclrtReserveMemAddress");
             TORCH_NPU_WARN_ONCE("expandable_segments setting failure, now change to expandable_segments = false.");
             m_expandable_segments = false;
         }
@@ -858,6 +860,31 @@ class DeviceCachingAllocator {
       oom_observers_.emplace_back(std::move(observer));
   }
 
+  bool checkUceInMem()
+  {
+      auto memUceInfo_ = c10_npu::get_mem_uce_info();
+      if (memUceInfo_.retSize == 0) {
+          return false;
+      }
+
+      auto info = memUceInfo_.info.data();
+      const auto all_blocks = get_all_blocks();
+
+      for (int i = 0; i < memUceInfo_.retSize; ++i) {
+          size_t length = info[i].len;
+          void* addr = info[i].addr;
+          for (int j = 0; j < length; ++j) {
+              for (const Block* const head_block : all_blocks) {
+                  if (head_block->ptr <= addr && addr < head_block->ptr + head_block->size) {
+                      return true;
+                  }
+              }
+              addr += 1;
+          }
+      }
+      return false;
+  }
+
   // Must be called outside of `mutex` or deadlocks are possible with Python
   std::shared_ptr<c10::GatheredContext> maybeGatherContext(RecordContext level)
   {
@@ -916,6 +943,7 @@ class DeviceCachingAllocator {
             "Get a block from the existing pool failed. Try to free cached blocks and reallocate. This error log "
             "can be ignored.");
         // Free all non-split cached blocks and retry alloc.
+        c10_npu::NPUWorkspaceAllocator::emptyCache(true);
         block_found = (release_cached_blocks(true, context) && alloc_block(params, true, context, lock));
     }
 
@@ -991,7 +1019,32 @@ class DeviceCachingAllocator {
         NPU_CHECK_ERROR(params.err);
       }
     }
-    
+
+    int64_t ori_block_ptr = int64_t(params.block->ptr);
+    if (params.size() >= kRoundLarge && CachingAllocatorConfig::expandable_segments() &&
+        ori_block_ptr % kAlignRoundLarge != 0) {
+        char* align_ptr = reinterpret_cast<char*>((ori_block_ptr + kAlignRoundLarge) - (ori_block_ptr % kAlignRoundLarge));
+        size_t offset_size = align_ptr - (char*)params.block->ptr;
+        if (offset_size + params.size() <= params.block->size) {
+            auto size = params.block->size;
+            Block* remaining = params.block;
+
+            Block* block = new Block(params.device(), params.stream(), size - offset_size, params.pool, align_ptr);
+            block->expandable_segment_ = remaining->expandable_segment_;
+            block->next = remaining->next;
+            if (block->next) {
+                block->next->prev = block;
+            }
+            block->prev = remaining;
+
+            remaining->next = block;
+            remaining->size = offset_size;
+            params.pool->blocks.insert(remaining);
+
+            params.block = block;
+        }
+    }
+
     bool split_remainder = should_split(params.block, params.size());
     return alloc_found_block(
         std::move(params), orig_size, std::move(context), split_remainder);
@@ -2155,16 +2208,6 @@ class DeviceCachingAllocator {
 
 };
 
-bool force_uncached_allocator()
-{
-    static bool force_uncached = getenv("PYTORCH_NO_NPU_MEMORY_CACHING") != nullptr;
-    if (force_uncached) {
-        TORCH_NPU_WARN_ONCE(
-            "PYTORCH_NO_NPU_MEMORY_CACHING is enabled, and the `expandable_segments` is changed to false by default.");
-    }
-    return force_uncached;
-}
-
 static void uncached_delete(void* ptr)
 {
     c10_npu::npuSynchronizeDevice(true);
@@ -2338,6 +2381,11 @@ class NpuCachingAllocator : public NPUAllocator {
       }
   }
 
+  bool checkUceInMem(int device) override
+  {
+      return device_allocator[device]-> checkUceInMem();
+  }
+
   void emptyCache(bool check_error) override
   {
     int count = static_cast<int>(device_allocator.size());
@@ -2429,7 +2477,7 @@ class NpuCachingAllocator : public NPUAllocator {
       void (*deleteFunc)(void*) = &local_raw_delete;
 
       if (size != 0) {
-          if (force_uncached_allocator()) {
+          if (c10_npu::option::OptionsManager::CheckForceUncached()) {
               deleteFunc = &uncached_delete;
               size_t alloc_size = size + 32;
               NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&devPtr, alloc_size,
@@ -2446,7 +2494,7 @@ class NpuCachingAllocator : public NPUAllocator {
 
   c10::DeleterFnPtr raw_deleter() const override
   {
-      if (force_uncached_allocator()) {
+      if (c10_npu::option::OptionsManager::CheckForceUncached()) {
           return &uncached_delete;
       } else {
           return &local_raw_delete;

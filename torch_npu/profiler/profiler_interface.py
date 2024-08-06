@@ -18,21 +18,23 @@ from torch_npu._C._profiler import (
 )
 from torch_npu.npu import _lazy_init
 
-from .profiler_path_creator import ProfPathCreator
+from ._profiler_path_creator import ProfPathCreator
+from ._profiler_gc_detect import ProfGCDetector
 from .scheduler import ProfilerAction
 from .experimental_config import _ExperimentalConfig
-from .analysis.prof_common_func.constant import Constant
-from .analysis.npu_profiler import NpuProfiler
-from .analysis.prof_common_func.constant import print_warn_msg
-from .analysis.prof_common_func.file_manager import FileManager
-from .analysis.prof_common_func.path_manager import ProfilerPathManager
+from .analysis.prof_common_func._constant import Constant
+from .analysis._npu_profiler import NpuProfiler
+from .analysis.prof_common_func._constant import print_warn_msg
+from .analysis.prof_common_func._file_manager import FileManager
+from .analysis.prof_common_func._utils import collect_env_vars
+from .analysis.prof_common_func._path_manager import ProfilerPathManager
 from ..utils.path_manager import PathManager
-from .analysis.prof_common_func.cann_package_manager import CannPackageManager
+from .analysis.prof_common_func._cann_package_manager import CannPackageManager
 
 __all__ = ['supported_activities']
 
 
-class ProfInterface:
+class _ProfInterface:
     def __init__(
         self,
         activities: Optional[Iterable[ProfilerActivity]] = None,
@@ -61,6 +63,7 @@ class ProfInterface:
         self.experimental_config = experimental_config
         self.schedule = schedule
         self.metadata = metadata
+        self.gc_detector = None
         self._check_params()
         _lazy_init()
 
@@ -79,9 +82,11 @@ class ProfInterface:
             self.start_cnt = _get_syscnt()
         self.start_monotonic = _get_monotonic()
         _start_profiler(npu_prof_config, self.activities)
+        self.start_gc_detect()
 
     def stop_trace(self):
         _stop_profiler()
+        self.stop_gc_detect()
 
     def finalize_trace(self):
         _finalize_profiler()
@@ -97,6 +102,16 @@ class ProfInterface:
             NpuProfiler.analyse(self.prof_path, analysis_type, output_path, **kwargs)
         except Exception:
             print_warn_msg("Profiling data parsing failed.")
+
+    def start_gc_detect(self):
+        if self.experimental_config.with_gc:
+            self.gc_detector = ProfGCDetector(self.experimental_config.gc_detect_threshold)
+            self.gc_detector.start()
+
+    def stop_gc_detect(self):
+        if self.experimental_config.with_gc and self.gc_detector is not None:
+            self.gc_detector.stop()
+            self.gc_detector = None
 
     def _check_params(self):
         for activity in self.activities:
@@ -175,7 +190,12 @@ class ProfInterface:
         FileManager.create_json_file_by_path(path, total_info, indent=4)
 
     def _dump_metadata(self):
+        if self.experimental_config.export_type == Constant.Text:
+            self.metadata.update(collect_env_vars())
         if not self.metadata:
+            return
+        if not ProfPathCreator().is_prof_inited:
+            print_warn_msg("Profiler is not initialized. Skip this metadata.")
             return
         metadata_path = os.path.join(self.prof_path, "profiler_metadata.json")
         FileManager.create_json_file_by_path(metadata_path, self.metadata, indent=4)

@@ -9,6 +9,7 @@
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/core/npu/NPUEventManager.h"
+#include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #define NpuSysStatus c10_npu::NpuSysCtrl::SysStatus
 
 namespace c10_npu {
@@ -41,7 +42,7 @@ public:
      SysStatus Initialize(int device_id = -1);
 
     // Change current device from pre_device to device
-     SysStatus ExchangeDevice(int pre_device, int device);
+     SysStatus ExchangeDevice(int device);
 
     // Init backwards thread
      SysStatus BackwardsInit();
@@ -57,6 +58,8 @@ public:
 
     int InitializedDeviceID();
 
+    void RegisterLazyFn(const option::OptionCallBack& call_, const std::string& in);
+
     // Register fn to be called during stage of exit and
     // the callability of fn is guaranteed by the caller.
      void RegisterReleaseFn(ReleaseFn release_fn,
@@ -69,6 +72,7 @@ private:
     bool init_flag_;
     int device_id_;
     std::map<ReleasePriority, std::vector<ReleaseFn>> release_fn_;
+    std::vector<std::pair<option::OptionCallBack, std::string>> lazy_fn_;
 };
 
 aclError SetCurrentDevice();

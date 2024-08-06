@@ -4,6 +4,7 @@
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/framework/OpParamMaker.h"
+#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 
 #ifndef BUILD_LIBTORCH
 #include <Python.h>
@@ -243,6 +244,12 @@ NPUStatus Repository::MakeSureQueueEmpty() {
     }
   }
 
+    if (GetStatus() == RepoStatus::STOP_EXIT) {
+        ClearQueue();
+        set_has_throw_error(true);
+        throw std::runtime_error("FORCE STOP." + PTA_ERROR(ErrCode::ACL));
+    }
+
     if (GetStatus() == RepoStatus::ERROR_EXIT) {
         // Avoid repeatedly throwing exceptions
         SetStatus(CAN_EXIT);
@@ -252,6 +259,11 @@ NPUStatus Repository::MakeSureQueueEmpty() {
         }
 #endif
         read_idx.idx = write_idx.idx;
+        if (checkUceErrAndRepair()) {
+            set_has_throw_error(true);
+            throw std::runtime_error("UCE ERROR." + PTA_ERROR(ErrCode::ACL));
+        }
+
         throw std::runtime_error("The Inner error is reported as above. "
                                  "The process exits for this inner error, and " + repo_error + ".\n" +
                                  "Since the operator is called asynchronously, the stacktrace may be inaccurate. "
@@ -287,7 +299,20 @@ bool Repository::WriteQueue(void* cur_paras) {
 bool Repository::ReadQueue()
 {
     if (IsEmptyQueue()) {
-        return false;
+        static const auto task_queue_enable = c10_npu::option::OptionsManager::GetTaskQueueEnable();
+        if (task_queue_enable == 2) {
+            // read queue polls for at most 1 ms when queue is empty.
+            for (int i = 0; i < READ_QUEUE_POLL_MAX_LOOP; ++i) {
+                if (!IsEmptyQueue()) {
+                    break;
+                }
+            }
+            if (IsEmptyQueue()) {
+                return false;
+            }
+        } else {
+            return false;
+        }
     }
 
     __sync_synchronize();
@@ -306,8 +331,9 @@ bool Repository::ReadQueue()
             manager().Release(datas, read_idx.idx, releaseQueue);
             read_idx.idx = (read_idx.idx + 1) & (kQueueCapacity - 1);
         }
-
-        SetStatus(ERROR_EXIT);
+        if (GetStatus() != STOP_EXIT) {
+            SetStatus(ERROR_EXIT);
+        }
         read_idx.idx = write_idx.idx;
         __sync_synchronize();
         eventfd_write(efd_empty, 1);
@@ -329,10 +355,27 @@ void Repository::Enqueue(void* cur_paras) {
     return;
   }
 
+    if (GetStatus() == RepoStatus::STOP_EXIT) {
+        auto queueParam = static_cast<c10_npu::queue::QueueParas *>(cur_paras);
+        auto type = queueParam->paramType;
+        if (type == c10_npu::queue::LAZY_DESTROY_EVENT) {
+            return;
+        }
+        ClearQueue();
+        set_has_throw_error(true);
+        throw std::runtime_error("FORCE STOP." + PTA_ERROR(ErrCode::ACL));
+    }
+
   if (GetStatus() == RepoStatus::ERROR_EXIT) {
     // Avoid repeatedly throwing exceptions
     SetStatus(CAN_EXIT);
     read_idx.idx = write_idx.idx;
+
+    if (checkUceErrAndRepair()) {
+        set_has_throw_error(true);
+        throw std::runtime_error("UCE ERROR" + PTA_ERROR(ErrCode::ACL));
+    }
+
     throw std::runtime_error("The Inner error is reported as above. "
                              "The process exits for this inner error, and " + repo_error + ".\n" +
                              "Since the operator is called asynchronously, the stacktrace may be inaccurate. "
@@ -477,6 +520,13 @@ void Repository::ReleaseResource() {
     close(efd_empty);
     efd_empty = -1;
   }
+}
+
+void Repository::ClearQueue()
+{
+    read_idx.idx = write_idx.idx;
+    eventfd_write(efd_empty, 1);
+    eventfd_write(efd_write, 1);
 }
 
 Repository::~Repository() {

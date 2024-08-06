@@ -2,7 +2,7 @@ __all__ = ["DropoutWithByteMask"]
 
 
 from torch.nn import Module
-from torch_npu.utils.error_code import ErrCode, ops_error
+from torch_npu.utils._error_code import ErrCode, ops_error
 from ..function import npu_functional as F
 
 
@@ -26,7 +26,7 @@ class DropoutWithByteMask(Module):
 
     Examples::
 
-        >>> m = nn.DropoutWithByteMask(p=0.5)
+        >>> m = torch_npu.contrib.module.DropoutWithByteMask(p=0.5)
         >>> input = torch.randn(16, 16)
         >>> output = m(input)
     """

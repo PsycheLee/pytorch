@@ -4,6 +4,7 @@ import types
 import atexit
 import traceback
 import ctypes
+import warnings
 
 from functools import wraps
 
@@ -15,7 +16,7 @@ import torch_npu
 try:
     import torch_npu.npu
 except ImportError as e:
-    from torch_npu.utils.error_code import ErrCode, pta_error
+    from torch_npu.utils._error_code import ErrCode, pta_error
     if "libhccl.so" in str(e):
         if "ASCEND_OPP_PATH" in os.environ:
             e.msg += ". Please check that the compiler package is installed. "\
@@ -49,7 +50,7 @@ from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
 from torch_npu.utils import _cann_package_check, _add_intercept_methods
 from torch_npu.utils import _register_ops_under_dtensor_rules
 from torch_npu.utils.exposed_api import public_npu_functions
-from torch_npu.utils.error_code import ErrCode, pta_error, _except_handler
+from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.asd.asd import _asd_patch
 from .version import __version__ as __version__
 from .meta import _meta_registrations
@@ -58,7 +59,7 @@ del _op_plugin_docs
 
 _cann_package_check()
 
-__all__ = ["ErrCode"]
+__all__ = []
 
 
 def _wrap_torch_error_func(func):
@@ -152,6 +153,21 @@ _apply_distributed_patches()
 _apply_class_patches()
 _asd_patch()
 _except_handler.patch_excepthook()
+
+_warn_msg = {
+    "DropoutWithByteMask" : "torch.nn.DropoutWithByteMask is deprecated and will be removed in future version. Use torch_npu.contrib.module.DropoutWithByteMask instead.",
+    "dropout_with_byte_mask" : "torch.nn.functional.dropout_with_byte_mask is deprecated and will be removed in future version. Use torch_npu.contrib.function.dropout_with_byte_mask instead.",
+}
+
+
+def _wrap_torch_patch_warning_func(func):
+    @wraps(func)
+    def wrapper(*args, **kwargs):
+        warnings.warn(_warn_msg[func.__name__])
+        return func(*args, **kwargs)
+    return wrapper
+setattr(torch.nn, "DropoutWithByteMask", _wrap_torch_patch_warning_func(torch.nn.DropoutWithByteMask))
+setattr(torch.nn.functional, "dropout_with_byte_mask", _wrap_torch_patch_warning_func(torch.nn.functional.dropout_with_byte_mask))
 # this must be placed at the end
 torch_npu._C._initExtension()
 
