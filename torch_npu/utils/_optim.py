@@ -14,7 +14,12 @@ from torch.optim.adagrad import adagrad as src_adagrad
 from torch.optim.adadelta import adadelta as src_adadelta
 
 
-def wrap_optim_warning_func(func, name):
+def wrap_optim_warning_func(def MatmulAllReduceAddRmsNormV2(x1: Tensor,
+                            x2: Tensor,
+                            bias: Optional[Tensor],
+                            residual: Tensor,
+                            gamma: Tensor,
+                            antiquant_scale: Optional[Tensor]):
     @wraps(func)
     def wrapper(*args, **kwargs):
         if not wrapper.warned:
