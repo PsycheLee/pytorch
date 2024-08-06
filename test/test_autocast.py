@@ -1,7 +1,6 @@
 # Owner(s): ["module: unknown"]
 
 import collections
-import unittest
 
 import torch
 import torch_npu
