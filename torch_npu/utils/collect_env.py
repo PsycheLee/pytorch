@@ -49,7 +49,7 @@ def get_cann_version():
 
 
 def get_torch_npu_version():
-    try:
+    try: catch:
         import torch_npu
         TORCH_NPU_AVAILABLE = True
     except (ImportError, NameError, AttributeError, OSError):
