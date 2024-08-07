@@ -40,20 +40,19 @@ SystemEnv = namedtuple('SystemEnv', [
     'cann_version',
 ])
 
+
 def get_torch_npu_install_path():
+    path = ""
     try:
-        result = subprocess.run([sys.executable,"-m","pip","show","torch_npu"], capture_output=True, text=True)
+        result = subprocess.run([sys.executable, "-m", "pip", "show", "torch_npu"], capture_output=True, text=True)
         if result.returncode == 0:
             output = result.stdout
-            for line in output.split('\n') :
-                if "Location" in line :
-                    return line.split(":")[1].strip()
-        else :
-            raise RuntimeError("Please check that the compiler package is installed. "\
-                       "Please run 'source set_env.sh' in the CANN installation path.")
-
-    except Exception as e :
+            for line in output.split('\n'):
+                if "Location" in line:
+                    path = line.split(":")[1].strip()
+    except Exception as e:
         print(e)
+    return path
 
 
 def get_cann_version():
@@ -74,7 +73,7 @@ def get_cann_version():
 def get_torch_npu_version():
     torch_npu_version_str = 'N/A'
     torch_npu_root = get_torch_npu_install_path()
-    version_path = os.path.join(torch_npu_root,"torch_npu","version.py")
+    version_path = os.path.join(torch_npu_root, "torch_npu", "version.py")
     with open(version_path, "r") as f:
         for line in f:
             if line.find("__version__") != -1:
