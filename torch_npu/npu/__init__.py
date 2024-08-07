@@ -39,7 +39,6 @@ from typing import Tuple
 import torch
 import torch_npu
 
-from .mstx import mstx
 from .device import __device__ as native_device
 from .device import __npu_device__ as npu_device
 from .utils import (is_initialized, _lazy_call, _lazy_init, init, set_dump,
@@ -59,6 +58,7 @@ from .memory import (caching_allocator_alloc, caching_allocator_delete,
                      memory_cached, max_memory_cached, memory_snapshot, memory_summary)
 from .streams import Stream, Event
 from . import profiler
+from . import mstx
 from .npu_frontend_enhance import (set_option, set_aoe, set_compile_mode, set_mm_bmm_format_nd, get_mm_bmm_format_nd,
                                    is_jit_compile_false)
 from .backends import *
