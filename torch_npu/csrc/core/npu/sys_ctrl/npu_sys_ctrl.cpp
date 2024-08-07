@@ -207,10 +207,10 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     auto ret = aclrtGetDevice(&device_id_);
     if (ret != ACL_ERROR_NONE) {
         device_id_ = (device_id == -1) ? 0 : device_id;
-        NPU_CHECK_ERROR(c10_npu::SetDevice(device_id_));
     } else {
         ASCEND_LOGW("Npu device %d has been set before global init.", device_id_);
     }
+    NPU_CHECK_ERROR(c10_npu::SetDevice(device_id_));
 
 
     if (c10_npu::option::OptionsManager::CheckAclDumpDateEnable()) {
