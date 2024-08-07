@@ -128,7 +128,6 @@ from .utils import (synchronize, device_count, can_device_access_peer, set_devic
                     utilization, finalize_dump, set_dump, get_npu_overflow_flag, clear_npu_overflow_flag, mem_get_info,
                     check_uce_in_memory, stop_device, restart_device, stress_detect)
 from .streams import Stream, Event
-from .mstx import mstx
 from .npu_config import *  # noqa: F403
 from .autocast_utils import *  # noqa: F403
 from .backends import *  # noqa: F403
@@ -137,6 +136,12 @@ from .deterministic import enable_deterministic_with_backward, disable_determini
 # init profiler
 if not torch_npu._C._profiler_init():
     raise RuntimeError("proflier initialization failed" + prof_error(ErrCode.UNAVAIL))
+
+# init mstx
+if not torch_npu._C._mstx_init():
+    raise RuntimeError("mstx initialization failed" + prof_error(ErrCode.UNAVAIL))
+
+from .mstx import mstx
 
 config = npu_config._npuConfig()
 
