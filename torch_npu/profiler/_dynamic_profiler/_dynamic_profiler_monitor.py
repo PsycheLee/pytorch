@@ -1,13 +1,14 @@
 import os
 import mmap
+import stat
 import time
 import json
 import struct
 import multiprocessing
 
-from .dynamic_profiler_log import logger, logger_monitor, init_logger
-from .dynamic_profiler_config_context import ConfigContext
-from .dynamic_profiler_monitor_shm import DynamicProfilerShareMemory
+from ._dynamic_profiler_log import logger, logger_monitor, init_logger
+from ._dynamic_profiler_config_context import ConfigContext
+from ._dynamic_profiler_monitor_shm import DynamicProfilerShareMemory
 
 
 class DynamicProfilerMonitor:
@@ -30,19 +31,29 @@ class DynamicProfilerMonitor:
             self._config_path,
             self._rank_id,
             self._buffer_size)
-        self._cur_time = int(os.stat(self._config_path).st_mtime)
+        self._cur_time = int(time.time())
         self._create_process()
 
     def shm_to_prof_conf_context(self):
         if self._shm_obj is None:
             logger.warning('Rank %d shared memory is None !', self._rank_id)
             return None
-        time_bytes_data = self._shm_obj.read_bytes(read_time=True)
-        shm_cfg_change_time = struct.unpack("<I", time_bytes_data)[0]
+        try:
+            time_bytes_data = self._shm_obj.read_bytes(read_time=True)
+            shm_cfg_change_time = struct.unpack("<I", time_bytes_data)[0]
+        except Exception as ex:
+            logger.error("Share memory read error: %s", ex)
+            return None
+
         if shm_cfg_change_time <= self._cur_time:
             return None
         self._cur_time = shm_cfg_change_time
-        json_data = ConfigContext.bytes_to_profiler_cfg_json(self._shm_obj.read_bytes())
+        try:
+            json_data = ConfigContext.bytes_to_profiler_cfg_json(self._shm_obj.read_bytes())
+        except Exception as ex:
+            logger.error("Share memory bytes to json error: %s", ex)
+            return None
+
         self.prof_cfg_context = ConfigContext(json_data)
         if not self.prof_cfg_context.valid():
             return None
@@ -100,11 +111,11 @@ def worker_func(params_dict):
     mmap_obj = None
     if is_mmap and mmap_path is not None:
         try:
-            fd = os.open(mmap_path, os.O_EXCL | os.O_RDWR)
+            fd = os.open(mmap_path, os.O_EXCL | os.O_RDWR, stat.S_IWUSR | stat.S_IRUSR | stat.S_IRGRP)
             f = os.fdopen(fd, 'rb')
             mmap_obj = mmap.mmap(f.fileno(), length=max_size)
-        except Exception as err:
-            logger_monitor.info("Dynamic profiler process start failed, %s occurred!", str(err))
+        except Exception as ex:
+            logger_monitor.info("Dynamic profiler process start failed, %s occurred!", str(ex))
             return
 
     last_file_t = file_stat_time
@@ -130,10 +141,13 @@ def worker_func(params_dict):
                     logger_monitor.warning("Dynamic profiler process load json failed, "
                                            "because of cfg bytes size over max_size")
                     continue
-                if is_mmap and mmap is not None:
-                    DynamicProfilerShareMemory.write_bytes_py37(mmap_obj, prof_cfg_bytes, max_size)
-                elif shm is not None:
-                    shm.write_bytes_over_py38(prof_cfg_bytes)
+                try:
+                    if is_mmap and mmap is not None:
+                        DynamicProfilerShareMemory.write_bytes_py37(mmap_obj, prof_cfg_bytes, max_size)
+                    elif shm is not None:
+                        shm.write_bytes_over_py38(prof_cfg_bytes)
+                except Exception as ex:
+                    logger_monitor.warning("Dynamic profiler cfg bytes write failed, %s has occur!", str(ex))
         else:
             logger_monitor.error("Dynamic profiler cfg json not exists")
         time.sleep(poll_interval)

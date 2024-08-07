@@ -2,14 +2,15 @@ import os
 import pickle
 import random
 import sys
+import stat
 import mmap
 import time
 import struct
 from datetime import datetime
 
 from ...utils.path_manager import PathManager
-from ..analysis.prof_common_func._file_manager import FileManager
-from .dynamic_profiler_log import logger
+from ..analysis.prof_common_func.file_manager import FileManager
+from ._dynamic_profiler_log import logger
 
 
 class DynamicProfilerShareMemory:
@@ -62,13 +63,13 @@ class DynamicProfilerShareMemory:
     @staticmethod
     def _get_pid_st_ctime(pid):
         try:
-            fd = os.open("/proc/" + str(pid), os.O_RDONLY)
+            fd = os.open("/proc/" + str(pid), os.O_RDONLY, stat.S_IRUSR | stat.S_IRGRP)
             stat_ino = os.fstat(fd)
             os.close(fd)
             create_time = stat_ino.st_ctime
             return create_time
-        except Exception as err:
-            logger.warning("An error is occurred: %s", str(err))
+        except Exception as ex:
+            logger.warning("An error is occurred: %s", str(ex))
             return None
 
     def _clean_shm_for_killed(self):
@@ -179,7 +180,7 @@ class DynamicProfilerShareMemory:
         while try_times:
             try:
                 # Step 1: try to open fd, first time fd not exists.
-                fd = os.open(self.shm_path, os.O_EXCL | os.O_RDWR)
+                fd = os.open(self.shm_path, os.O_EXCL | os.O_RDWR, stat.S_IRUSR | stat.S_IWGRP | stat.S_IRGRP)
                 f = os.fdopen(fd, 'rb')
                 self.shm = mmap.mmap(f.fileno(), length=self._shm_buf_bytes_size)
                 self.is_create_process = False
@@ -195,12 +196,13 @@ class DynamicProfilerShareMemory:
                     if not os.path.exists(basedir):
                         os.makedirs(basedir, exist_ok=True)
                     byte_data = self._get_default_cfg_bytes()
-                    fd = os.open(self.shm_path, os.O_CREAT | os.O_EXCL | os.O_RDWR)
+                    fd = os.open(self.shm_path,
+                                 os.O_CREAT | os.O_EXCL | os.O_RDWR, stat.S_IRUSR | stat.S_IWGRP | stat.S_IRGRP)
                     with os.fdopen(fd, 'wb') as f:
                         f.write(byte_data)
 
                     # create mmap
-                    fd = os.open(self.shm_path, os.O_EXCL | os.O_RDWR)
+                    fd = os.open(self.shm_path, os.O_EXCL | os.O_RDWR, stat.S_IRUSR | stat.S_IWGRP | stat.S_IRGRP)
                     f = os.fdopen(fd, 'rb')
                     self.shm = mmap.mmap(f.fileno(), length=self._shm_buf_bytes_size)
                     self.is_create_process = True
@@ -217,8 +219,7 @@ class DynamicProfilerShareMemory:
             raise RuntimeError("Failed to create shared memory.")
 
     def read_bytes(self, read_time=False):
-
-        """Write bytes to shared memory"""
+        """Read bytes from shared memory"""
         if sys.version_info >= (3, 8):
             if read_time:
                 res = self.shm.buf[:self._time_bytes_size]

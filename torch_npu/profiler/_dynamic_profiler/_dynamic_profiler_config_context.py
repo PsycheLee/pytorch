@@ -4,21 +4,22 @@ from torch_npu._C._profiler import ProfilerActivity
 from ..experimental_config import _ExperimentalConfig, ProfilerLevel, AiCMetrics
 
 
-class ConfigContext():
+class ConfigContext:
     DEFAULT_ACTIVE_NUM = 1
 
     def __init__(self, json_data: dict):
         self.activity_set = set()
         self.prof_path = str()
-        self.analyse = False
+        self._analyse = False
         self.record_shapes = False
         self.profile_memory = False
         self.with_stack = False
         self.with_flops = False
         self.with_modules = False
         self.experimental_config = None
-        self.active = 1
+        self._active = 1
         self.is_valid = False
+        self._meta_data = {}
         self.parse(json_data)
 
     def parse(self, json_data: dict):
@@ -30,13 +31,14 @@ class ConfigContext():
                 if activity:
                     self.activity_set.add(activity)
         self.prof_path = json_data.get('prof_dir')
-        self.analyse = json_data.get('analyse', False)
+        self._meta_data = json_data.get('metadata', {})
+        self._analyse = json_data.get('analyse', False)
         self.record_shapes = json_data.get('record_shapes', False)
         self.profile_memory = json_data.get('profile_memory', False)
         self.with_stack = json_data.get('with_stack', False)
         self.with_flops = json_data.get('with_flops', False)
         self.with_modules = json_data.get('with_modules', False)
-        self.active = json_data.get('active', self.DEFAULT_ACTIVE_NUM)
+        self._active = json_data.get('active', self.DEFAULT_ACTIVE_NUM)
         exp_config = json_data.get('experimental_config')
         if not exp_config:
             self.experimental_config = None
@@ -67,6 +69,11 @@ class ConfigContext():
     def valid(self) -> bool:
         return self.is_valid
 
+    def meta_data(self):
+        if not isinstance(self._meta_data, dict):
+            return {}
+        return self._meta_data
+
     def activities(self) -> list:
         return list(self.activity_set)
 
@@ -74,7 +81,9 @@ class ConfigContext():
         return self.prof_path
 
     def analyse(self) -> bool:
-        return self.analyse
+        if isinstance(self._analyse, bool):
+            return self._analyse
+        return False
 
     def record_shapes(self) -> bool:
         return self.record_shapes
@@ -92,9 +101,9 @@ class ConfigContext():
         return self.with_modules
 
     def active(self) -> int:
-        if not isinstance(self.active, int) or self.active <= 0:
+        if not isinstance(self._active, int) or self._active <= 0:
             return self.DEFAULT_ACTIVE_NUM
-        return self.active
+        return self._active
 
     def experimental_config(self) -> _ExperimentalConfig:
         return self.experimental_config

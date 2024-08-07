@@ -1,8 +1,13 @@
 import os
+import json
 import atexit
 from .profiler import tensorboard_trace_handler, profile
 from .scheduler import Schedule as schedule
-from .analysis.prof_common_func._singleton import Singleton
+
+from .analysis.prof_common_func.singleton import Singleton
+from ..utils.path_manager import PathManager
+from .analysis.prof_common_func.constant import print_warn_msg
+from .analysis.prof_common_func.constant import print_error_msg
 from ._dynamic_profiler import logger, init_logger, DynamicProfilerMonitor
 
 __all__ = [
@@ -12,30 +17,36 @@ __all__ = [
 
 
 @Singleton
-class _DynamicProfile():
+class _DynamicProfile:
     def __init__(self) -> None:
-        self.config_path = None
         self.prof = None
         self.cfg_ctx = None
         self.cur_mtime = None
         self.step_num = 0
         self.cur_step = 0
         self._dynamic_monitor = None
+        self.repeat_init = False
 
     def init(self, path: str, buffer_size: int = 1024, poll_interval: int = 2):
+        if self.repeat_init:
+            print_warn_msg("Init dynamic profiling repeatedly")
+            return
         self._dynamic_monitor = DynamicProfilerMonitor(path, buffer_size, poll_interval)
+        self.repeat_init = True
         atexit.register(self._dynamic_monitor.clean_resource)
 
-    def _dynamic_profiler_vaild(self):
+    def _dynamic_profiler_valid(self):
         prof_cfg_ctx = self._dynamic_monitor.shm_to_prof_conf_context()
         if prof_cfg_ctx is None:
             return None
         else:
             return prof_cfg_ctx
 
+    def is_repeat_init(self):
+        return self.repeat_init
+
     def step(self):
         self.cur_step += 1
-        self.cfg_ctx = self._dynamic_profiler_vaild()
         if self.prof:
             self.prof.step()
             self.step_num -= 1
@@ -43,19 +54,19 @@ class _DynamicProfile():
                 self.prof.stop()
                 self.prof = None
                 logger.info(f"Stop Dynamic Profiler at {self.cur_step} step.")
-            if self.cfg_ctx is not None:
-                logger.warning(f"Change cfg josn before during last dynamic profiler, not vaild !")
-                self.cfg_ctx = None
-        elif self.prof is None and self.cfg_ctx is not None:
-            self.step_num = self.cfg_ctx.active
+        elif self.prof is None:
+            self.cfg_ctx = self._dynamic_profiler_valid()
+            if self.cfg_ctx is None:
+                return
+            self.step_num = self.cfg_ctx.active()
             self.enable_prof()
             self.cfg_ctx = None
 
     def enable_prof(self):
         self.prof = profile(
             activities=self.cfg_ctx.activities(),
-            schedule=schedule(wait=0, warmup=0, active=self.cfg_ctx.active, repeat=1, skip_first=0),
-            on_trace_ready=tensorboard_trace_handler(self.cfg_ctx.prof_path, analyse_flag=self.cfg_ctx.analyse),
+            schedule=schedule(wait=0, warmup=0, active=self.cfg_ctx.active(), repeat=1, skip_first=0),
+            on_trace_ready=tensorboard_trace_handler(self.cfg_ctx.prof_path, analyse_flag=self.cfg_ctx.analyse()),
             record_shapes=self.cfg_ctx.record_shapes,
             profile_memory=self.cfg_ctx.profile_memory,
             with_stack=self.cfg_ctx.with_stack,
@@ -64,13 +75,20 @@ class _DynamicProfile():
             experimental_config=self.cfg_ctx.experimental_config
         )
         self.prof.start()
+        for key, value in self.cfg_ctx.meta_data().items():
+            self.prof.add_metadata_json(str(key), json.dumps(value))
         logger.info(f"Start Dynamic Profiler at {self.cur_step} step.")
 
 
-def init(path: str, buffer_size: int = 1024, poll_interval: int = 2):
+def init(path: str):
+    try:
+        PathManager.check_input_directory_path(path)
+    except RuntimeError:
+        print_error_msg(f"The path '{path}' is invalid, and profiler will not be enabled.")
+        return
     dp_path = os.path.abspath(path)
     init_logger(logger, dp_path)
-    _DynamicProfile().init(dp_path, buffer_size, poll_interval)
+    _DynamicProfile().init(dp_path)
 
 
 def step():
