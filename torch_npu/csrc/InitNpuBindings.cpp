@@ -123,6 +123,7 @@ PyObject* initModule() {
     AddPyMethodDefs(methods, TorchSanitizerMethods);
     AddPyMethodDefs(methods, THNPModule_get_methods());
     AddPyMethodDefs(methods, torch_npu::profiler::profiler_functions());
+    AddPyMethodDefs(methods, torch_npu::profiler::mstx_functions());
     AddPyMethodDefs(methods, torch_npu::distributed::python_functions());
     AddPyMethodDefs(methods, torch_npu::utils::npu_extension_functions());
     AddPyMethodDefs(methods, torch_npu::autocast::autocast_mode_functions());
