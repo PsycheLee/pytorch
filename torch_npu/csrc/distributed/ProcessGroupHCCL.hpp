@@ -206,6 +206,9 @@ public:
         // Helper function for synchronize
         void synchronizeInternal(std::chrono::milliseconds timeout);
 
+        // Checks for rts errors in main thread
+        std::exception_ptr checkForRTSErrors(const std::vector<at::Device>& devicelist);
+
         // Checks for HCCL errors and sets an appropriate exception_ptr.
         void checkAndSetException();
 
@@ -619,6 +622,8 @@ private:
     // Checks for HCCL errors on each of the communicators and returns an
     // appropriate exception_ptr (nullptr if no errors).
     static std::exception_ptr checkForHCCLErrorsInternal(const std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
+
+    static std::exception_ptr rts_device_error_query(int32_t devId);
 
     // Function that runs as part of a separate thread and checks for errors on
     // HCCL communicators. We need a separate thread to check for HCCL errors

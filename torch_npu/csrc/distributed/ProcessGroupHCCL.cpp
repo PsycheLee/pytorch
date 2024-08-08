@@ -301,6 +301,32 @@ bool ProcessGroupHCCL::WorkHCCL::isSuccess() const
     return !checkForHCCLErrors(hcclComms_) && finishedNPUExecutionInternal();
 }
 
+std::exception_ptr ProcessGroupHCCL::rts_device_error_query(int32_t devId)
+{
+    aclrtDeviceStatus deviceStatus = ACL_RT_DEVICE_STATUS_NORMAL;
+    auto ret = c10_npu::acl::AclrtQueryDeviceStatus(devId, &deviceStatus);
+    if (ret != 0) {
+        TORCH_NPU_WARN("Device[", devId, "] AclrtQueryDeviceStatus interface get unexpected query, query code is [", ret, "]");
+        ASCEND_LOGD("Device[", devId, "] AclrtQueryDeviceStatus interface get unexpected query, query code is [", ret, "]");
+    }
+
+    if (ret == 0 && deviceStatus != ACL_RT_DEVICE_STATUS_NORMAL) {
+        return std::make_exception_ptr(std::runtime_error(c10::str("rts error: ", deviceStatus)));
+    }
+    return nullptr;
+}
+
+std::exception_ptr ProcessGroupHCCL::WorkHCCL::checkForRTSErrors(const std::vector<at::Device>& devicelist)
+{
+    std::exception_ptr rt_device_status = nullptr;
+    for (const auto& device : devicelist) {
+        rt_device_status = rts_device_error_query(device.index());
+        if (rt_device_status)
+            break;
+    }
+    return rt_device_status;
+}
+
 void ProcessGroupHCCL::WorkHCCL::checkAndSetException()
 {
     if (exception()) {
@@ -839,6 +865,10 @@ void ProcessGroupHCCL::workCleanupLoop()
                 if (std::string(e.what()).find("FORCE STOP") == std::string::npos) {
                     force_stop_error_flag = true;
                 }
+            }
+            auto rtsError = work.checkForRTSErrors(work.devices_);
+            if (rtsError) {
+                break;
             }
             work.checkAndSetException();
             work.checkDispatch();
