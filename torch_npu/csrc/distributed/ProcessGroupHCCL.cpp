@@ -678,6 +678,12 @@ ProcessGroupHCCL::ProcessGroupHCCL(
 #endif
 }
 
+void ProcessGroupHCCL::getHcclCommConfig(HcclCommConfig* config)
+{
+    HcclCommConfigInit(config);
+    config->hcclBufferSize = options_->bufferSize;
+}
+
 void ProcessGroupHCCL::setSequenceNumberForGroup() {}
 
 uint64_t ProcessGroupHCCL::getSequenceNumberForGroup()
@@ -1086,11 +1092,12 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
 
         npuGuard.set_index(devices[i].index());
         switch (commType) {
+            HcclCommConfig config;
             case HcclCommType::DEFAULT:
-                hcclComms[i] = HCCLComm::create(numRanks, rank, hcclID);
+                getHcclCommConfig(&config);
+                hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
                 break;
             case HcclCommType::P2P:
-                HcclCommConfig config;
                 getP2PHcclCommCofig(&config);
                 hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
                 break;
