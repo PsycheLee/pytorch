@@ -2,10 +2,11 @@ import datetime
 import re
 import sys
 import os
-import subprocess
+import site
 from collections import namedtuple
 
 from torch.utils import collect_env as torch_collect_env
+import torch_npu.utils.path_manager
 
 try:
     import torch
@@ -43,25 +44,21 @@ SystemEnv = namedtuple('SystemEnv', [
 
 def get_torch_npu_install_path():
     path = ""
-    try:
-        result = subprocess.run([sys.executable, "-m", "pip", "show", "torch_npu"], capture_output=True, text=True)
-        if result.returncode == 0:
-            output = result.stdout
-            for line in output.split('\n'):
-                if "Location" in line:
-                    path = line.split(":")[1].strip()
-    except Exception as e:
-        print(e)
+    site_packages = site.getsitepackages()
+    if site_packages:
+        path = site_packages[0]
     return path
 
 
 def get_cann_version():
     ascend_home_path = os.environ.get("ASCEND_HOME_PATH", "")
     cann_version = "not known"
+    torch_npu.utils.path_manager.PathManager.check_directory_path_readable(os.path.realpath(ascend_home_path))
     for dirpath, _, filenames in os.walk(os.path.realpath(ascend_home_path)):
         install_files = [file for file in filenames if re.match(r"ascend_.*_install\.info", file)]
         if install_files:
             filepath = os.path.realpath(os.path.join(dirpath, install_files[0]))
+            torch_npu.utils.path_manager.PathManager.check_directory_path_readable(filepath)
             with open(filepath, "r") as f:
                 for line in f:
                     if line.find("version") != -1:
