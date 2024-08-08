@@ -6,7 +6,7 @@ import site
 from collections import namedtuple
 
 from torch.utils import collect_env as torch_collect_env
-import torch_npu.utils.path_manager
+import warnings
 
 try:
     import torch
@@ -50,15 +50,33 @@ def get_torch_npu_install_path():
     return path
 
 
+def check_path_owner_consistent(path: str):
+    if not os.path.exists(path):
+        msg = f"The path does not exist: {path}"
+        raise RuntimeError(msg)
+    if os.stat(path).st_uid != os.getuid():
+        warnings.warn(f"Warning: The {path} owner does not match the current user.")
+
+
+def check_directory_path_readable(path):
+    check_path_owner_consistent(path)
+    if os.path.islink(path):
+        msg = f"Invalid path is a soft chain: {path}"
+        raise RuntimeError(msg)
+    if not os.access(path, os.R_OK):
+        msg = f"The path permission check failed: {path}"
+        raise RuntimeError(msg)
+
+
 def get_cann_version():
     ascend_home_path = os.environ.get("ASCEND_HOME_PATH", "")
     cann_version = "not known"
-    torch_npu.utils.path_manager.PathManager.check_directory_path_readable(os.path.realpath(ascend_home_path))
+    check_directory_path_readable(os.path.realpath(ascend_home_path))
     for dirpath, _, filenames in os.walk(os.path.realpath(ascend_home_path)):
         install_files = [file for file in filenames if re.match(r"ascend_.*_install\.info", file)]
         if install_files:
             filepath = os.path.realpath(os.path.join(dirpath, install_files[0]))
-            torch_npu.utils.path_manager.PathManager.check_directory_path_readable(filepath)
+            check_directory_path_readable(filepath)
             with open(filepath, "r") as f:
                 for line in f:
                     if line.find("version") != -1:
@@ -71,7 +89,7 @@ def get_torch_npu_version():
     torch_npu_version_str = 'N/A'
     torch_npu_root = get_torch_npu_install_path()
     version_path = os.path.join(torch_npu_root, "torch_npu", "version.py")
-    torch_npu.utils.path_manager.PathManager.check_directory_path_readable(version_path)
+    check_directory_path_readable(version_path)
     with open(version_path, "r") as f:
         for line in f:
             if line.find("__version__") != -1:
