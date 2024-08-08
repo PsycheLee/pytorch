@@ -188,9 +188,6 @@ class _DynamicProfile():
         file_stat = os.stat(self.config_path)
         self.cur_mtime = file_stat.st_mtime
 
-    def is_repeat_init(self):
-        return self.repeat_init
-
     def step(self):
         self.cur_step += 1
         if self.prof:
