@@ -14,7 +14,27 @@
 # limitations under the License.
 import torch_npu._C
 
+__all__ = ["range_start", "range_end", "mstx_range"]
+
 
 class mstx:
     def mark(self, message:str = ""):
         torch_npu._C._mark(message)
+
+
+def range_start(msg: str = "", stream=None) -> int:
+    return torch_npu._C._mstx._range_start(msg)
+
+
+def range_end(range_id: int):
+    torch_npu._C._mstx._range_end(range_id)
+
+
+def mstx_range(msg: str = "", stream=None):
+    def wrapper(func):
+        def inner(*args, **kargs):
+            range_id = range_start(msg, stream)
+            func(*args, **kargs)
+            range_end(range_id)
+        return inner
+    return wrapper

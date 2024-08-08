@@ -34,6 +34,7 @@
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #include "torch_npu/csrc/framework/interface/LibAscendHal.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/npu/Stream.h"
 
 namespace torch_npu {
 namespace profiler {
@@ -182,5 +183,86 @@ PyMethodDef* profiler_functions() {
     return TorchProfilerMethods;
 }
 
+PyObject* mstx_initExtension(PyObject* _unused, PyObject *unused)
+{
+    auto torch_npu_C_module = THPObjectPtr(PyImport_ImportModule("torch_npu._C"));
+    if (!torch_npu_C_module) {
+        return nullptr;
+    }
+    auto torch_npu_C_m = py::handle(torch_npu_C_module).cast<py::module>();
+    auto m = torch_npu_C_m.def_submodule("_mstx", "_mstx bindings");
+    m.def("_range_start",
+        &mstxRangeStart,
+        py::arg("message"),
+        py::arg("stream") = nullptr);
+    m.def("_range_end",
+        &mstxRangeEnd,
+        py::arg("id"));
+
+    Py_RETURN_TRUE;
+}
+
+
+static PyMethodDef TorchMstxMethods[] = {
+    {"_mstx_init", mstx_initExtension, METH_NOARGS, nullptr},
+    {nullptr, nullptr, 0, nullptr}
+};
+
+PyMethodDef* mstx_functions()
+{
+    return TorchMstxMethods;
+}
+
+PyObject* MSTXMudule_rangeStart(PyObject* self, PyObject* args)
+{
+    HANDLE_TH_ERRORS
+    const char* message = nullptr;
+    PyObject* stream_o = nullptr;
+    if (!PyArg_ParseTuple(args, "s|O", &message, &stream_o)) {
+        return nullptr;
+    }
+    aclrtStream stream = nullptr;
+    if (stream_o != nullptr) {
+        stream = static_cast<aclrtStream>(PyLong_AsVoidPtr(stream_o));
+    }
+    mstxRangeId id = mstxRangeStart(message, stream);
+    return PyLong_FromUnsignedLong(id);
+    END_HANDLE_TH_ERRORS
+}
+
+PyObject* MSTXMudule_rangeEnd(PyObject* self, PyObject* args)
+{
+    HANDLE_TH_ERRORS
+    PyObject* rangeId_o = nullptr;
+    if (!PyArg_ParseTuple(args, "O", &rangeId_o)) {
+        return nullptr;
+    }
+    mstxRangeId id = PyLong_AsUnsignedLong(rangeId_o);
+    mstxRangeEnd(id);
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+static std::vector<PyMethodDef> mstxMethods = {
+    {"_range_start", (PyCFunction)MSTXMudule_rangeStart, METH_VARARGS, nullptr},
+    {"_range_end", (PyCFunction)MSTXMudule_rangeEnd, METH_VARARGS, nullptr},
+    {nullptr, nullptr, 0, nullptr}
+};
+
+void initMstx(PyObject *module)
+{
+    static struct PyModuleDef mstx_module = {
+        PyModuleDef_HEAD_INIT,
+        "_mstx",
+        nullptr,
+        -1,
+        mstxMethods.data()
+    };
+    PyObject* mstxModule = PyModule_Create(&mstx_module);
+    if (mstxModule == nullptr) {
+        return;
+    }
+    PyModule_AddObject(module, "_mstx", mstxModule);
+}
 }
 }
