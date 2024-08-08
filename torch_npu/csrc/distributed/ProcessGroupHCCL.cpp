@@ -214,6 +214,20 @@ void getP2PHcclCommCofig(HcclCommConfig* config)
     HcclCommConfigInit(config);
     config->hcclBufferSize = c10_npu::option::OptionsManager::GetP2PBufferSize();
 }
+
+void geHcclCommCofig(HcclCommConfig *config, std::string hcclCommName)
+{
+    HcclCommConfigInit(config);
+    if (hcclCommName != "") {
+        TORCH_CHECK(HcclCommConfigCapability::HCCL_COMM_CONFIG_COMM_NAME <= hcclGetCommConfigCapability(),
+                    "tThe current version of CANN does not support the HCCL_COMM_CONFIG_COMM_NAME field",
+                    DIST_ERROR(ErrCode::NOT_SUPPORT));
+        std::strcpy(config->hcclCommName, hcclCommName.c_str());
+    }
+    if (c10_npu::option::OptionsManager::GetP2PBufferSize() != 0) {
+        config->hcclBufferSize = c10_npu::option::OptionsManager::GetP2PBufferSize();
+    }
+}
 } // namespace
 
 constexpr int64_t kSynchronizeBusyWaitMillis = 10;
@@ -1030,7 +1044,8 @@ void ProcessGroupHCCL::recordComm(std::string filename, std::string opName, cons
 std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
     const std::string& devicesKey,
     const std::vector<at::Device>& devices,
-    HcclCommType commType)
+    HcclCommType commType,
+    std::string hcclCommName)
 {
     // Sanity check
     if (devicesKey.empty()) {
@@ -1070,13 +1085,17 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
         int rank = getRank() * static_cast<int>(devices.size()) + static_cast<int>(i);
 
         npuGuard.set_index(devices[i].index());
+        HcclCommConfig config;
         switch (commType) {
             case HcclCommType::DEFAULT:
                 hcclComms[i] = HCCLComm::create(numRanks, rank, hcclID);
                 break;
             case HcclCommType::P2P:
-                HcclCommConfig config;
                 getP2PHcclCommCofig(&config);
+                hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
+                break;
+            case HcclCommType::CONFIG:
+                geHcclCommCofig(&config,hcclCommName);
                 hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
                 break;
             default:
@@ -1331,6 +1350,38 @@ ProcessGroupHCCL::Options::Options(bool is_high_priority_stream)
       opTimeout(kProcessGroupHCCLOpTimeoutMillis),
       is_high_priority_stream(is_high_priority_stream)
 {
+}
+
+int64_t ProcessGroupHCCL::createHcclComm(std::string name)
+{
+    TORCH_CHECK(name != "", "expect name is not ''！", DIST_ERROR(ErrCode::VALUE));
+    c10::DeviceIndex indexFromCurDevice = c10_npu::current_device();
+    at::Device device = at::Device(c10::DeviceType::PrivateUse1, indexFromCurDevice);
+    std::vector <at::Device> devices = {device};
+    const auto key = getKeyFromDevices(devices);
+    std::vector<std::shared_ptr<HCCLComm>> hcclComms;
+    {
+        std::lock_guard <std::mutex> lock(mutex_);
+        if (devHCCLCommMap_.find(key) != devHCCLCommMap_.end()) {
+            hcclComms = devHCCLCommMap_[key];
+        }
+    }
+    if (!hcclComms.empty()) {
+        HcclComm ret_hcom = hcclComms[0]->getHcclComm();
+        char commName[MAX_GROUP_NAME_LEN] = {};
+        HCCL_CHECK_ERROR(at_npu::hccl::HcclGetCommNameFace(ret_hcom, commName));
+        string newCommName = std::string(commName);
+        TORCH_CHECK((name != "" && name == newCommName),
+                    "The current ProcessGroup has been initialized,failed to create ProcessGroup by name=",
+                    name, DIST_ERROR(ErrCode::INTERNAL));
+
+        return static_cast<int64_t>(reinterpret_cast<intptr_t>(ret_hcom));
+    }
+    hcclComms = getHCCLComm(key, devices, HcclCommType::CONFIG, name);
+    TORCH_CHECK(hcclComms.size() == 1, "expect hcclComms.size() = 1, but hcclComms.size() = ",
+                hcclComms.size(), DIST_ERROR(ErrCode::VALUE));
+    auto ret_hcom = hcclComms[0]->getHcclComm();
+    return static_cast<int64_t>(reinterpret_cast<intptr_t>(ret_hcom));
 }
 
 int64_t ProcessGroupHCCL::getHcclComm(int rankid)
