@@ -30,6 +30,19 @@ std::unordered_map<ErrCode, std::string> errCodeMap = {
     {ErrCode::GE, "call ge api failed"}
 };
 
+bool should_print_warning()
+{
+    static bool should_print = []() {
+        char* disabled_warning = std::getenv("NPU_DISABLED_WARNING");
+        if (disabled_warning != nullptr && strtol(disabled_warning, nullptr, 10) == 1) {
+            return false;
+        }
+        const auto rank_id = c10_npu::option::OptionsManager::GetRankId();
+        return rank_id == 0 || rank_id == -1;
+    }();
+    return should_print;
+}
+
 c10::WarningHandler* getBaseHandler_()
 {
     static c10::WarningHandler warning_handler_ = c10::WarningHandler();
@@ -38,6 +51,9 @@ c10::WarningHandler* getBaseHandler_()
 
 void warn_(const ::c10::Warning& warning)
 {
+    if (!should_print_warning()) {
+        return;
+    }
   getBaseHandler_()->process(warning);
 }
 

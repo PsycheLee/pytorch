@@ -38,6 +38,7 @@
     } while (0)
 
 void warn_(const ::c10::Warning& warning);
+bool should_print_warning();
 
 #define TORCH_NPU_WARN(...)                                      \
     warn_(::c10::Warning(                                        \
