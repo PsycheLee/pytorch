@@ -7,6 +7,7 @@
 #include <linux/limits.h>
 #include <fstream>
 #include <iostream>
+#include <functional>
 
 #include <c10/util/Optional.h>
 #include <c10/util/irange.h>
@@ -222,7 +223,10 @@ const int64_t ProcessGroupHCCL::kProcessGroupHCCLOpTimeoutMillis = 10 * 1000;
 thread_local uint64_t ProcessGroupHCCL::hcclActiveGroupCounter_ = 0;
 const int64_t ProcessGroupHCCL::kWatchdogThreadSleepMillis = 1000;
 std::string ProcessGroupHCCL::perfdumppath = "";
-// const int64_t ProcessGroupHCCL::kProcessGroupHCCLOpTimeoutMillis = 10 * 1000;
+std::weak_ptr<HCCLComm> ProcessGroupHCCL::global_hccl_comm_;
+std::unordered_map<std::string, uint32_t> ProcessGroupHCCL::global_hccl_infos_;
+std::mutex ProcessGroupHCCL::global_hccl_mutex_;
+ProcessGroupHCCL* ProcessGroupHCCL::global_ = nullptr;
 
 std::ostream& operator<<(std::ostream& output, const ProcessGroupHCCL::WorkHCCL& workHCCL)
 {
@@ -602,6 +606,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     terminateProcessGroup_(false),
     uid_(process_group_id++)
 {
+    TORCH_NPU_WARN("TESTWANG --- ", __FUNCTION__, ":", __LINE__, ", pid:", getpid(), ", uid_:", uid_, ", rank:", rank, ", size:", size, ", rank_:", rank_, ", getSize():", getSize());
     uint32_t hccl_event_timeout = c10_npu::option::OptionsManager::GetHCCLEventTimeout();
     uint32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
     if (hccl_event_timeout > 0) {
@@ -676,6 +681,33 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     }
     hcclCommWatchdogThread_ = std::thread(&ProcessGroupHCCL::hcclCommWatchdog, this);
 #endif
+
+    const std::vector<uint64_t>& ranks = groupRanks();
+    std::stringstream ss;
+    for (size_t i = 0; i < ranks.size(); ++i) {
+        ss << ranks[i];
+        if (i != ranks.size() - 1) {
+            ss << ", ";
+        }
+    }
+    std::string group_ranks = ss.str();
+
+    {
+        std::lock_guard<std::mutex> lock(global_hccl_mutex_);
+        auto it = global_hccl_infos_.find(group_ranks);
+        if (it != global_hccl_infos_.end()) {
+            global_hccl_infos_[group_ranks]++;
+        } else {
+            global_hccl_infos_[group_ranks] = 0;
+        }
+
+        global_hccl_id_ = group_ranks + "_" + std::to_string(global_hccl_infos_[group_ranks]);
+        TORCH_NPU_WARN("TESTWANG --- ", __FUNCTION__, ":", __LINE__, ", pid:", getpid(), ", uid_:", uid_, ", global_hccl_id_:", global_hccl_id_);
+    }
+
+    if (options_->global_ranks_in_group.empty() && uid_ == 0) {
+        global_ = this;
+    }
 }
 
 void ProcessGroupHCCL::setSequenceNumberForGroup() {}
@@ -1065,21 +1097,22 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
             return devHCCLCommMap_[devicesKey];
         }
     }
+    return createHCCLComm(devicesKey, devices, commType);
+}
 
-    // HCCL communicator not cached, create a new entry
-    std::vector<std::shared_ptr<HCCLComm>> hcclComms;
-    hcclComms.resize(devices.size());
-
+void ProcessGroupHCCL::createHCCLComm(const std::vector<at::Device>& devices,
+    HcclCommType commType,
+    std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
+    std::vector<c10_npu::NPUStream> &streamVal)
+{
     HcclRootInfo hcclID;
     if (rank_ == 0) {
         HCCL_CHECK_ERROR(HcclGetRootInfo(&hcclID));
     }
     broadcastMasterID(&hcclID);
+    TORCH_NPU_WARN("TESTWANG --- ", __FUNCTION__, ":", __LINE__, ", pid:", getpid(), ", hcclID: ", hcclID.internal);
 
     c10_npu::OptionalNPUGuard npuGuard;
-    std::vector<c10_npu::NPUStream> streamVal;
-    streamVal.reserve(devices.size());
-
     for (size_t i = 0; i < devices.size(); ++i) {
         int numRanks = getSize();
         int rank = getRank() * static_cast<int>(devices.size()) + static_cast<int>(i);
@@ -1100,8 +1133,103 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
                     std::to_string((int)commType) + DIST_ERROR(ErrCode::PARAM));
         }
 
+        if (options_->global_ranks_in_group.empty()) {
+            global_hccl_comm_ = hcclComms[i];
+        }
+
         // Creates the HCCL streams
         streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
+    }
+}
+
+bool ProcessGroupHCCL::createHCCLCommEx(const std::vector<at::Device>& devices,
+    HcclCommType commType,
+    std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
+    std::vector<c10_npu::NPUStream> &streamVal)
+{
+    c10_npu::OptionalNPUGuard npuGuard;
+    // global process group 
+    if (options_->global_ranks_in_group.empty()) {
+        if (options_->rank_table_file.empty() || !hcclCommInitClusterInfoConfigExist()) {
+            TORCH_NPU_WARN("TESTWANG --- ", __FUNCTION__, ":", __LINE__, ", pid:", getpid(), ", createHCCLCommEx failed!");
+            return false;
+        }
+        for (size_t i = 0; i < devices.size(); ++i) {
+            int rank = getRank() * static_cast<int>(devices.size()) + static_cast<int>(i);
+
+            npuGuard.set_index(devices[i].index());
+            HcclCommConfig config;
+            HcclCommConfigInit(&config);
+            auto comm = HCCLComm::createGlobalHcclComm(options_->rank_table_file.c_str(), rank, &config);
+            if (comm == nullptr) {
+                TORCH_NPU_WARN("TESTWANG --- ", __FUNCTION__, ":", __LINE__, ", pid:", getpid(), ", createHCCLCommEx failed!");
+                return false;
+            }
+            hcclComms[i] = comm;
+            global_hccl_comm_ = comm;
+            // Creates the HCCL streams
+            streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
+        }
+        return true;
+    }
+
+    // sub process group
+    if (!hcclCreateSubCommConfigExist()) {
+        TORCH_NPU_WARN("TESTWANG --- ", __FUNCTION__, ":", __LINE__, ", pid:", getpid(), ", createHCCLCommEx failed!");
+        return false;
+    }
+    if (global_hccl_comm_.expired()) {
+        try {
+            (void)global_->getHcclComm(global_->getRank());
+        } catch (const std::exception& e) {
+            throw std::runtime_error("create the global HCCL Communicator failed!" + std::string(e.what()));
+        }
+    }
+    std::shared_ptr<HCCLComm> globalHcclComm = global_hccl_comm_.lock();
+    if (!globalHcclComm) {
+        TORCH_NPU_WARN("TESTWANG --- ", __FUNCTION__, ":", __LINE__, ", pid:", getpid(), ", createHCCLCommEx failed!");
+        return false;
+    }
+
+    uint32_t hcclid = static_cast<uint32_t>(std::hash<string>{}(global_hccl_id_));
+    TORCH_NPU_WARN("TESTWANG --- ", __FUNCTION__, ":", __LINE__, ", pid:", getpid(), ", global_hccl_id_: " + global_hccl_id_ + ", hcclid: ", hcclid);
+    for (size_t i = 0; i < devices.size(); ++i) {
+        int numRanks = getSize();
+        int rank = getRank() * static_cast<int>(devices.size()) + static_cast<int>(i);
+
+        npuGuard.set_index(devices[i].index());
+        HcclCommConfig config;
+        HcclCommConfigInit(&config);
+        if (commType == HcclCommType::P2P) {
+            config.hcclBufferSize = c10_npu::option::OptionsManager::GetP2PBufferSize();
+        }
+
+        auto subComm = HCCLComm::createSubHcclComm(globalHcclComm, numRanks, options_->global_ranks_in_group.data(), hcclid, rank, &config);
+        if (subComm == nullptr) {
+            TORCH_NPU_WARN("TESTWANG --- ", __FUNCTION__, ":", __LINE__, ", pid:", getpid(), ", createHCCLCommEx failed!");
+            return false;
+        }
+        hcclComms[i] = subComm;
+        // Creates the HCCL streams
+        streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
+    }
+    return true;
+}
+
+std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::createHCCLComm(
+    const std::string& devicesKey,
+    const std::vector<at::Device>& devices,
+    HcclCommType commType)
+{
+    // HCCL communicator not cached, create a new entry
+    std::vector<std::shared_ptr<HCCLComm>> hcclComms;
+    hcclComms.resize(devices.size());
+    std::vector<c10_npu::NPUStream> streamVal;
+    streamVal.reserve(devices.size());
+
+    TORCH_NPU_WARN("TESTWANG --- ", __FUNCTION__, ":", __LINE__, ", pid:", getpid(), ", devicesKey:", devicesKey, ", commType:", static_cast<int>(commType), ", rank_:", rank_, ", getRank():", getRank(), ", getSize():", getSize());
+    if (!createHCCLCommEx(devices, commType, hcclComms, streamVal)) {
+        createHCCLComm(devices, commType, hcclComms, streamVal);
     }
 
     hcclStreams_.emplace(devicesKey, std::move(streamVal));

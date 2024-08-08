@@ -259,6 +259,8 @@ public:
         bool is_high_priority_stream;
 
         std::vector<uint64_t> global_ranks_in_group;
+
+        std::string rank_table_file;
     };
 
     // If you wish to create multiple process groups, each with a potentially
@@ -616,6 +618,21 @@ private:
         PostProcess post,
         c10d::OpType opType);
 
+    std::vector<std::shared_ptr<HCCLComm>>& createHCCLComm(
+        const std::string& devicesKey,
+        const std::vector<at::Device>& devices,
+        HcclCommType commType = HcclCommType::DEFAULT);
+
+    void createHCCLComm(const std::vector<at::Device>& devices,
+        HcclCommType commType,
+        std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
+        std::vector<c10_npu::NPUStream> &streamVal);
+
+    bool createHCCLCommEx(const std::vector<at::Device>& devices,
+        HcclCommType commType,
+        std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
+        std::vector<c10_npu::NPUStream> &streamVal);
+
     // Checks for HCCL errors on each of the communicators and returns an
     // appropriate exception_ptr (nullptr if no errors).
     static std::exception_ptr checkForHCCLErrorsInternal(const std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
@@ -646,5 +663,13 @@ private:
     std::unordered_map<c10d::OpType, std::pair<at::Tensor, at::Tensor>> silenceCheckCache_;
 
     WatchdogStatus watchdogStatus;
+
+    static std::weak_ptr<HCCLComm> global_hccl_comm_;
+
+    static std::mutex global_hccl_mutex_;
+    static std::unordered_map<std::string, uint32_t> global_hccl_infos_;
+    std::string global_hccl_id_;
+
+    static ProcessGroupHCCL* global_;
 };
 } // namespace c10d_npu

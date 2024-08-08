@@ -409,7 +409,9 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs) {
       .def_readwrite("is_high_priority_stream",
                      &::c10d_npu::ProcessGroupHCCL::Options::is_high_priority_stream)
       .def_readwrite("global_ranks_in_group",
-                     &::c10d_npu::ProcessGroupHCCL::Options::global_ranks_in_group);
+                     &::c10d_npu::ProcessGroupHCCL::Options::global_ranks_in_group)
+      .def_readwrite("rank_table_file",
+                     &::c10d_npu::ProcessGroupHCCL::Options::rank_table_file);
 
   Py_RETURN_TRUE;
 }

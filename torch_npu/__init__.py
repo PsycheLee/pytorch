@@ -183,6 +183,13 @@ def _new_process_group_hccl_helper(dist_backend_opts, pg_options):
     pg_options.is_high_priority_stream = False
     pg_options._timeout = dist_backend_opts.timeout
     pg_options.global_ranks_in_group = dist_backend_opts.global_ranks_in_group
+    pg_options.rank_table_file = ""
+    # global process group need ranktable file
+    if len(pg_options.global_ranks_in_group) == 0:
+        rank_table_file = os.environ.get('RANK_TABLE_FILE', default="")
+        if os.path.exists(rank_table_file):
+            pg_options.rank_table_file = rank_table_file
+    print(f"TESTWANG --- pid: {os.getpid()}, group_rank: {group_rank}, group_size: {group_size}, _timeout: {pg_options._timeout}, global_ranks_in_group: {pg_options.global_ranks_in_group}, rank_table_file: {pg_options.rank_table_file}")
     return torch_npu._C._distributed_c10d.ProcessGroupHCCL(store, group_rank, group_size, pg_options)
 
 
