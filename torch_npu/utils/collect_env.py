@@ -2,12 +2,19 @@ import datetime
 import re
 import sys
 import os
+import site
 from collections import namedtuple
 
 import torch
 from torch.utils import collect_env as torch_collect_env
 from torch_npu.utils.path_manager import PathManager
 
+
+try:
+    import torch_npu
+    TORCH_NPU_AVAILABLE = True
+except (ImportError, NameError, AttributeError, OSError):
+    TORCH_NPU_AVAILABLE = False
 
 # System Environment Information
 SystemEnv = namedtuple('SystemEnv', [
@@ -31,6 +38,14 @@ SystemEnv = namedtuple('SystemEnv', [
 ])
 
 
+def get_torch_npu_install_path():
+    path = ""
+    site_packages = site.getsitepackages()
+    if site_packages:
+        path = site_packages[0]
+    return path
+
+
 def get_cann_version():
     ascend_home_path = os.environ.get("ASCEND_HOME_PATH", "")
     cann_version = "not known"
@@ -49,16 +64,15 @@ def get_cann_version():
 
 
 def get_torch_npu_version():
-    try:
-        import torch_npu
-        TORCH_NPU_AVAILABLE = True
-    except (ImportError, NameError, AttributeError, OSError):
-        TORCH_NPU_AVAILABLE = False
     torch_npu_version_str = 'N/A'
-    if TORCH_NPU_AVAILABLE:
-        torch_npu_version_str = torch_npu.__version__
-        if hasattr(torch_npu, "version") and hasattr(torch_npu.version, "git_version"):
-            torch_npu_version_str = torch_npu_version_str + "+git" + torch_npu.version.git_version[:7]
+    torch_npu_root = get_torch_npu_install_path()
+    version_path = os.path.join(torch_npu_root, "torch_npu", "version.py")
+    torch_npu.utils.path_manager.PathManager.check_directory_path_readable(version_path)
+    with open(version_path, "r") as f:
+        for line in f:
+            if line.find("__version__") != -1:
+                torch_npu_version_str = line.strip().split("=")[-1]
+                break
     return torch_npu_version_str
 
 
