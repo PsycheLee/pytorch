@@ -17,4 +17,6 @@ import torch_npu._C
 
 class mstx:
     def mark(self, message:str = ""):
+        print("test1")
+        print("test2")
         torch_npu._C._mark(message)
