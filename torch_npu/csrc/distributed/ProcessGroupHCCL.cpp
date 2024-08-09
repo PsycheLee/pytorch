@@ -1313,7 +1313,7 @@ int64_t ProcessGroupHCCL::getHcclComm(int rankid)
     return hccl_comm;
 }
 
-std::string ProcessGroupHCCL::getHcclCommName(int rankid) {
+std::string ProcessGroupHCCL::getHcclCommName(int rankid, bool init_comm) {
     TORCH_CHECK(rankid >= 0, "Invalid rank ", rankid, DIST_ERROR(ErrCode::VALUE));
     auto numNPUs = c10_npu::device_count();
     TORCH_CHECK(numNPUs > 0, "Invalid device number", numNPUs, DIST_ERROR(ErrCode::VALUE));
@@ -1331,6 +1331,12 @@ std::string ProcessGroupHCCL::getHcclCommName(int rankid) {
     at::Device device = at::Device(c10::DeviceType::PrivateUse1, indexFromCurDevice);
     std::vector<at::Device> devices = {device};
     const auto key = getKeyFromDevices(devices);
+    if (!init_comm) {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (devHCCLCommMap_.find(key) == devHCCLCommMap_.end()) {
+            return "";
+        }
+    }
     auto& hcclComms = getHCCLComm(key, devices);
     TORCH_CHECK(hcclComms.size() == 1, "expect hcclComms.size() = 1, but hcclComms.size() = ",
         hcclComms.size(), DIST_ERROR(ErrCode::VALUE));
@@ -1435,7 +1441,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
                 } catch (std::exception& e) {
                     throw std::runtime_error("Open shared directory failed. Please check whether perfdumppath is valid." + DIST_ERROR(ErrCode::NOT_FOUND));
                 }
-                
+
                 const std::vector<uint64_t>& ranks = groupRanks();
                 outfile << "[GLOBAL RANKID]:" << ranks[rank_] << "\n";
 

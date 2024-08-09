@@ -401,7 +401,7 @@ public:
 
     int64_t getHcclComm(int rankid);
 
-    std::string getHcclCommName(int rankid);
+    std::string getHcclCommName(int rankid, bool init_comm = true);
 
     // Provides an API to abort the ProcessGroup (similar to hcclCommAbort)
     // instead of relying on ProcessGroupHCCL destructor.
