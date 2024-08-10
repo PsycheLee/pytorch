@@ -612,12 +612,12 @@ std::string Repository::GetPara()
     return repo_para;
 }
 
-void Repository::CheckDispatch()
+void Repository::CheckDispatch(c10::DeviceIndex device_id)
 {
     if (startTime == noneTime) {
         laststartTime = noneTime;
         if (lasterrorTime != noneTime) {
-            ASCEND_LOGE("dispatch success.");
+            ASCEND_LOGE("device %d, %s dispatch success. This error log can be ignored.", (int)device_id, timeout_paras.c_str());
             lasterrorTime = noneTime;
         }
     } else {
@@ -626,14 +626,17 @@ void Repository::CheckDispatch()
                 auto currentTime = std::chrono::steady_clock::now();
                 auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(currentTime - startTime);
                 if (timeElapsed >= std::chrono::microseconds(1000)) {
-                    ASCEND_LOGE("dispatch %u timeout.", current_read_idx);
+                    __sync_synchronize();
+                    timeout_paras = get_func_error_msg(manager().getCurrentParams(datas, current_read_idx));
+                    __sync_synchronize();
+                    ASCEND_LOGE("device %d, %s dispatch timeout.", (int)device_id, timeout_paras.c_str());
                     lasterrorTime = startTime;
                 }
             }
         } else {
             laststartTime = startTime;
             if (lasterrorTime != noneTime) {
-                ASCEND_LOGE("dispatch success.");
+                ASCEND_LOGE("device %d, %s dispatch success. This error log can be ignored.", (int)device_id, timeout_paras.c_str());
                 lasterrorTime = noneTime;
             }
         }

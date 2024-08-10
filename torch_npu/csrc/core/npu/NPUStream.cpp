@@ -418,7 +418,7 @@ void checkQueueDispatch()
             continue;
         }
         if (default_streamsi.stream != nullptr &&default_streamsi.repo->CheckInit()) {
-            default_streamsi.repo->CheckDispatch();
+            default_streamsi.repo->CheckDispatch(i);
         }
     }
 }
