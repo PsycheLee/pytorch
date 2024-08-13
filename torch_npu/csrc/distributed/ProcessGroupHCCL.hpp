@@ -44,7 +44,8 @@ enum ErrorHandlingMode {
 
 enum class HcclCommType {
     DEFAULT = 0,
-    P2P = 1
+    P2P = 1,
+    CONFIG = 2
 };
 
 enum WatchdogStatus {
@@ -407,6 +408,8 @@ public:
 
     int64_t getHcclComm(int rankid);
 
+    int64_t createHcclComm(std::string name);
+
     void resumeHcclComm(int device_id);
 
     void setWatchdogStatus(int status);
@@ -435,7 +438,8 @@ protected:
     std::vector<std::shared_ptr<HCCLComm>>& getHCCLComm(
         const std::string& devicesKey,
         const std::vector<at::Device>& devices,
-        HcclCommType commType = HcclCommType::DEFAULT);
+        HcclCommType commType = HcclCommType::DEFAULT,
+        std::string hcclCommName = "");
 
     // Get the data vol for HCCL operators.
     void recordDataVol(std::string opName, const std::string dataVol, const int currRank,
