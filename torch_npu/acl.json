@@ -1,1 +1,9 @@
-{"dump":{"dump_scene":"lite_exception"}}
+{
+    "dump": {
+        "dump_scene": "lite_exception"
+    },
+    "defaultDevice": {
+        "enable_flag": "1",
+        "default_device": "0"
+    }
+}
