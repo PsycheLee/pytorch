@@ -50,6 +50,8 @@ aclError GetDevice(int32_t *device)
     } else if (err == ACL_ERROR_RT_CONTEXT_NULL && aclrtSetDevice(0) == ACL_ERROR_NONE) {
         *device = 0;
         local_device = 0;
+    }
+    if (local_device >= 0) {
         if (used_devices.find(local_device) == used_devices.end()) {
             std::lock_guard<std::mutex> lock(mtx);
             if (used_devices.find(local_device) == used_devices.end()) {
