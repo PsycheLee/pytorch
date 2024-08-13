@@ -12,33 +12,31 @@ MstxMgr::MstxMgr()
 {
 }
 
-void MstxMgr::mark(const char* message, const aclrtStream stream)
+void MstxMgr::mark(const char* message, const aclrtStream acl_stream)
 {
     if (!isMstxEnable()) {
         return;
     }
     int id = ptRangeId_++;
-    if (stream == nullptr) {
+    if (acl_stream == nullptr) {
         (void)at_npu::native::MstxMarkA(message, nullptr);
         return;
     }
-    auto mark_call = [msg_ptr = std::make_shared<std::string>(message), stream]() -> int {
-        (void)at_npu::native::MstxMarkA(msg_ptr->c_str(), stream);
+    auto mstx_call = [msg_ptr = std::make_shared<std::string>(message), acl_stream]() -> int {
+        (void)at_npu::native::MstxMarkA(msg_ptr->c_str(), acl_stream);
         return 0;
     };
-    at_npu::native::OpCommand cmd;
-    cmd.Name("mstx_mark_op");
-    cmd.SetCustomHandler(mark_call);
-    cmd.Run();
+    auto stream = c10_npu::getCurrentNPUStream();
+    at_npu::native::OpCommand::RunOpApi("mstx_mark_op", mstx_call, stream.isSyncLaunchStream());
 }
 
-int MstxMgr::rangeStart(const char* message, const aclrtStream stream)
+int MstxMgr::rangeStart(const char* message, const aclrtStream acl_stream)
 {
     if (!isMstxEnable()) {
         return 0;
     }
     int id = ptRangeId_++;
-    if (stream == nullptr) {
+    if (acl_stream == nullptr) {
         int res = at_npu::native::MstxRangeStartA(message, nullptr, id);
         return id;
     }
@@ -46,14 +44,12 @@ int MstxMgr::rangeStart(const char* message, const aclrtStream stream)
         std::lock_guard<std::mutex> lock(mtx_);
         ptRangeIdsWithStream_.insert(id);
     }
-    auto range_start_call = [msg_ptr = std::make_shared<std::string>(message), stream, id]() -> int {
-        int taskId = at_npu::native::MstxRangeStartA(msg_ptr->c_str(), stream, id);
+    auto mstx_call = [msg_ptr = std::make_shared<std::string>(message), acl_stream, id]() -> int {
+        int taskId = at_npu::native::MstxRangeStartA(msg_ptr->c_str(), acl_stream, id);
         return 0;
     };
-    at_npu::native::OpCommand cmd;
-    cmd.Name("mstx_range_start_op");
-    cmd.SetCustomHandler(range_start_call);
-    cmd.Run();
+    auto stream = c10_npu::getCurrentNPUStream();
+    at_npu::native::OpCommand::RunOpApi("mstx_range_start_op", mstx_call, stream.isSyncLaunchStream());
     return id;
 }
 
@@ -75,14 +71,12 @@ void MstxMgr::rangeEnd(int ptRangeId)
         at_npu::native::MstxRangeEnd(ptRangeId);
         return;
     }
-    auto range_end_call = [ptRangeId]() -> int {
+    auto mstx_call = [ptRangeId]() -> int {
         at_npu::native::MstxRangeEnd(ptRangeId);
         return 0;
     };
-    at_npu::native::OpCommand cmd;
-    cmd.Name("mstx_range_end_op");
-    cmd.SetCustomHandler(range_end_call);
-    cmd.Run();
+    auto stream = c10_npu::getCurrentNPUStream();
+    at_npu::native::OpCommand::RunOpApi("mstx_range_end_op", mstx_call, stream.isSyncLaunchStream());
 }
 
 int MstxMgr::getRangeId()
