@@ -383,7 +383,7 @@ uint32_t OptionsManager::GetPrintLevel()
 {
     const static uint32_t print_level = []() -> uint32_t {
         char* env_val = std::getenv("PRINT_LEVEL");
-        int64_t print_level = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 1;
+        int64_t print_level = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 0;
         return static_cast<uint32_t>(print_level);
     }();
     return print_level;

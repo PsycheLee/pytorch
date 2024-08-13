@@ -119,7 +119,7 @@ public:
   // Run a single op
   void Run();
 
-  void RunV3(const string &name, PROC_FUNC func);
+    static void RunV3(const string &op_name, PROC_FUNC func);
 
   OpCommand& Sync(c10::SmallVector<int64_t, N> &sync_index);
 
