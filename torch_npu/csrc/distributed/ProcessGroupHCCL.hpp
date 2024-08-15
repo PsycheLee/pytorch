@@ -255,6 +255,7 @@ public:
         }
 
         std::chrono::milliseconds opTimeout;
+        int bufferSize;
         // Schedule HCCL operations on high priority CUDA streams
         bool is_high_priority_stream;
 
@@ -399,6 +400,8 @@ public:
     // Agrees on an initial sequence number for the whole group by having rank 0
     // create it and broadcast it to other ranks using the store.
     void setSequenceNumberForGroup() override;
+
+    void getHcclCommConfig(HcclCommConfig* config);
 
     // Retrieves the current sequence number for the whole group, which should be
     // in sync. If the returned number is not consistent across the group, it
