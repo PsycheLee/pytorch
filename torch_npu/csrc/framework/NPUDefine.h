@@ -89,6 +89,16 @@ namespace at_npu
             PROCESS_FUNC customHandler;
         };
 
+        struct ExecuteParasV3
+        {
+            using PROCESS_FUNC = std::function<int()>;
+            char opType[50]{};
+            PROCESS_FUNC customHandler;
+            ExecuteParasV3() = default;
+            void Release();
+            void Copy(ExecuteParasV3 &other);
+        };
+
         NPUStatus DestroyAclParams(ACL_PARAMS &params);
         void DestroyConstParams(CONST_PARAMS &params);
     } // namespace native

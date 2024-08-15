@@ -379,6 +379,16 @@ std::string OptionsManager::GetOomSnapshotDumpPath()
     return dump_abs_path;
 }
 
+uint32_t OptionsManager::GetPrintLevel()
+{
+    const static uint32_t print_level = []() -> uint32_t {
+        char* env_val = std::getenv("PRINT_LEVEL");
+        int64_t print_level = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 0;
+        return static_cast<uint32_t>(print_level);
+    }();
+    return print_level;
+}
+
 #ifndef BUILD_LIBTORCH
 void oom_observer(int64_t device, int64_t allocated, int64_t device_total, int64_t device_free)
 {

@@ -171,7 +171,6 @@ include_directories(${PROJECT_SOURCE_DIR})
 include_directories(${PROJECT_SOURCE_DIR}/torch_npu/csrc/aten)
 include_directories(${PROJECT_SOURCE_DIR}/third_party/hccl/inc)
 include_directories(${PROJECT_SOURCE_DIR}/third_party/acl/inc)
-include_directories(${PROJECT_SOURCE_DIR}/third_party/Tensorpipe)
 include_directories(${PROJECT_SOURCE_DIR}/third_party/profiler)
 
 # Set installed PyTorch dir
@@ -229,13 +228,6 @@ add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/profiler)
 include_directories(${PROJECT_SOURCE_DIR}/third_party/op-plugin)
 add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/op-plugin/op_plugin)
 
-if (DEFINED BUILD_TENSORPIPE)
-  add_definitions(-DUSE_RPC_FRAMEWORK)
-  set(BUILD_SHARED_LIBS ON)
-  add_subdirectory(${PROJECT_SOURCE_DIR}/third_party/Tensorpipe)
-  set(BUILD_SHARED_LIBS OFF)
-endif()
-
 if (DEFINED BUILD_LIBTORCH)
   set(CPP_SRCS ${ATEN_SRCS} ${CORE_SRCS} ${OPS_PLUGIN_SRCS} ${FRAMEWORK_SRCS} ${NPU_CPP_LIBS_SRCS})
 else()
@@ -248,11 +240,6 @@ include(CheckCXXCompilerFlag)
 check_cxx_compiler_flag("-fvisibility=hidden" COMPILER_SUPPORTS_HIDDEN_VISIBILITY)
 if(${COMPILER_SUPPORTS_HIDDEN_VISIBILITY})
   target_compile_options(${PLUGIN_NAME} PRIVATE "-fvisibility=hidden")
-endif()
-
-if (DEFINED BUILD_TORCHAIR)
-  add_subdirectory(${TORCHNPU_THIRD_PARTY_ROOT}/torchair)
-  add_dependencies(${PLUGIN_NAME} copy_torchair_pyfiles)
 endif()
 
 link_directories(${PYTORCH_INSTALL_DIR}/lib)
@@ -268,10 +255,6 @@ target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/lib
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libacl_op_compiler.so)
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libge_runner.so)
 target_link_libraries(${PLUGIN_NAME} PUBLIC ${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs/libgraph.so)
-
-if (DEFINED BUILD_TENSORPIPE)
-  target_link_libraries(${PLUGIN_NAME} PUBLIC ${PROJECT_SOURCE_DIR}/build/packages/torch_npu/lib/libtensorpipe.so)
-endif()
 
 target_link_libraries(${PLUGIN_NAME} PUBLIC torch torch_cpu c10)
 
