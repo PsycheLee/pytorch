@@ -25,15 +25,19 @@
 #include <unordered_map>
 
 #include "c10d/TCPStore.hpp"
-#include "TcpClient.hpp"
+#include "Client.hpp"
+#include "Proxy.hpp"
 #include "ParallelTcpServer.hpp"
 namespace c10d {
 namespace pta {
 class ParallelStoreServer {
 public:
+    using MessageCallback = std::function<StoreMessage(const StoreMessage&)>;
     ParallelStoreServer(std::string initKey, uint16_t port, c10::optional<std::size_t> numWorkers);
+    ParallelStoreServer(std::string socketPath, ProxyCallback callback);
     virtual ~ParallelStoreServer() noexcept;
     void WaitWorkers(const std::chrono::milliseconds &timeout) noexcept;
+    void setMessageCallback(MessageCallback callback);
 
 private:
     pta::StoreMessage ProcessRequest(int fd, const pta::StoreMessage &request) noexcept;
@@ -49,6 +53,8 @@ private:
     bool CheckAllKeysExistInLock(const std::vector<std::string> &keys) noexcept;
 
 private:
+    ProxyCallback proxyCallback_;
+    std::string socketPath_;
     using RequestHandler = std::function<pta::StoreMessage(int, const pta::StoreMessage &)>;
     std::unique_ptr<pta::ParallelTcpServer> server_;
     std::unordered_map<pta::MessageType, RequestHandler> requestHandlers_;
@@ -89,7 +95,8 @@ private:
         c10::optional<std::size_t> numWorkers);
 
 private:
-    pta::TcpClient client_;
+    std::unique_ptr<pta::Proxy> proxy_;
+    std::unique_ptr<pta::Client> localClient_; 
     std::shared_ptr<pta::ParallelStoreServer> server_;
     std::mutex clientMutex_;
     std::condition_variable initWaitCond_;

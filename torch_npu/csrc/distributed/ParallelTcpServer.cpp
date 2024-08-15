@@ -106,6 +106,10 @@ ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, uint16_t port, ServerPr
     : threadNum_{ std::max(4U, threadNum) }, port_{ port }, process_{ std::move(process) }
 {}
 
+ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, const std::string& socketPath, CallBackFn callback) noexcept
+    : threadNum_{ std::max(4U, threadNum) }, socketPath_{ socketPath }, callback_{ std::move(callback) }
+{}
+
 int ParallelTcpServer::Start() noexcept
 {
     buffer_ = new (std::nothrow) uint8_t[4096];
@@ -115,6 +119,55 @@ int ParallelTcpServer::Start() noexcept
     }
 
     listenSocket_ = CreateSocket(port_);
+    if (listenSocket_ < 0) {
+        delete[] buffer_;
+        buffer_ = nullptr;
+        return -1;
+    }
+
+    epCtlFd_ = CreateEpoll(listenSocket_);
+    if (epCtlFd_ < 0) {
+        close(listenSocket_);
+        listenSocket_ = -1;
+        delete[] buffer_;
+        buffer_ = nullptr;
+        return -1;
+    }
+
+    running_ = true;
+    epClientFds_.reserve(threadNum_);
+    clientThreads_.reserve(threadNum_);
+    auto initializeFailed = false;
+    for (auto i = 0U; i < threadNum_; i++) {
+        auto clientEpFd = CreateEpoll();
+        if (clientEpFd < 0) {
+            LOG(ERROR) << "create new client epoll fd for index: " << i << " failed.";
+            initializeFailed = true;
+            break;
+        }
+        epClientFds_.emplace_back(clientEpFd);
+        clientThreads_.emplace_back([clientEpFd](ParallelTcpServer *server) { server->LoopProcessClients(clientEpFd); },
+            this);
+    }
+
+    ctlThread_ = std::thread{ [](ParallelTcpServer *server) { server->LoopProcessListenFd(); }, this };
+    if (initializeFailed) {
+        Stop();
+        return -1;
+    }
+
+    return 0;
+}
+
+int ParallelTcpServer::LocalStart() noexcept
+{
+    buffer_ = new (std::nothrow) uint8_t[4096];
+    if (buffer_ == nullptr) {
+        LOG(ERROR) << "allocate buffer failed.";
+        return -1;
+    }
+
+    listenSocket_ = CreateLocalSocket(socketPath_);
     if (listenSocket_ < 0) {
         delete[] buffer_;
         buffer_ = nullptr;
@@ -227,6 +280,42 @@ int ParallelTcpServer::CreateSocket(uint16_t port) noexcept
     ret = listen(sockFd, MAX_EVENT_COUNT);
     if (ret != 0) {
         LOG(ERROR) << "listen server socket fd failed " << errno << " : " << strerror(errno);
+        close(sockFd);
+        return -1;
+    }
+
+    if (SetNonBlocking(sockFd) != 0) {
+        close(sockFd);
+        return -1;
+    }
+
+    return sockFd;
+}
+
+int ParallelTcpServer::CreateLocalSocket(const std::string& socketPath) noexcept
+{
+    struct sockaddr_un servAddr {};
+    servAddr.sun_family = AF_UNIX;
+    strncpy(servAddr.sun_path, socketPath.c_str(), sizeof(servAddr.sun_path) - 1);
+
+    auto sockFd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    if (sockFd < 0) {
+        LOG(ERROR) << "create local  socket fd failed " << errno << " : " << strerror(errno);
+        return -1;
+    }
+
+    unlink(socketPath.c_str());  // Remove any existing socket file
+
+    auto ret = ::bind(sockFd, reinterpret_cast<struct sockaddr *>(&servAddr), sizeof(servAddr));
+    if (ret != 0) {
+        LOG(ERROR) << "bind local socket fd failed " << errno << " : " << strerror(errno);
+        close(sockFd);
+        return -1;
+    }
+
+    ret = listen(sockFd, MAX_EVENT_COUNT);
+    if (ret != 0) {
+        LOG(ERROR) << "listen local socket fd failed " << errno << " : " << strerror(errno);
         close(sockFd);
         return -1;
     }
