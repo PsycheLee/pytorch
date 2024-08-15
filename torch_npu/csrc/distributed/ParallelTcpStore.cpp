@@ -252,31 +252,30 @@ bool ParallelStoreServer::CheckAllKeysExistInLock(const std::vector<std::string>
 std::mutex ParallelTcpStore::cacheServerMutex_;
 std::unordered_map<uint16_t, std::weak_ptr<pta::ParallelStoreServer>> ParallelTcpStore::cachedServers_;
 
-ParallelTcpStore::ParallelTcpStore(const std::string &host, const c10d::TCPStoreOptions &opts)
-    : Store(opts.timeout), client_{ host, opts.port }
+ParallelTcpStore::ParallelTcpStore(const std::string& host, const TCPStoreOptions& opts)
+    : Store(opts.timeout)
 {
-    if (opts.isServer) {
+    if (opts.is_server) {
         if (opts.multiTenant) {
             server_ = GetSharedServer(initKey_, opts.port, opts.numWorkers);
         } else {
             server_ = std::make_shared<pta::ParallelStoreServer>(initKey_, opts.port, opts.numWorkers);
         }
+    } 
+        // 检查环境变量 local_rank
+    char* local_rank_env = std::getenv("LOCAL_RANK");
+        
+    if (local_rank_env == nullptr) {
+            // 如果 LOCAL_RANK 环境变量不存在，则为 Proxy
+        proxy_ = std::make_unique<pta::Proxy>("/tmp/torch_dist_store", host, opts.port);
+        proxy_->Start();
+    } else {
+            // 如果 LOCAL_RANK 环境变量存在，则为 Worker
+        localClient_ = std::make_unique<pta::LocalClient>("/tmp/torch_dist_store");
+        localClient_->Connect();
     }
 
-    if (client_.Connect() != 0) {
-        throw std::runtime_error{ std::string("connect tcp client to server(")
-                                      .append(host)
-                                      .append(":")
-                                      .append(std::to_string(opts.port))
-                                      .append(" failed.") };
-    }
-
-    if (opts.waitWorkers) {
-        IncreaseKey(initKey_, 1);
-        if (opts.isServer) {
-            server_->WaitWorkers(timeout_);
-        }
-    }
+    // ... 其他初始化逻辑 ...
 }
 
 ParallelTcpStore::~ParallelTcpStore() noexcept
