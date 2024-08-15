@@ -73,6 +73,8 @@ typedef struct HcclCommConfigDef {
     char reserved[24];
     u32 hcclBufferSize;
     u32 hcclDeterministic;
+    u32 hcclRdmaTrafficClass;
+    u32 hcclrdmaServerLevel;
 } HcclCommConfig;
 
 /* handle to communicator */

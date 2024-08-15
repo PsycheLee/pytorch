@@ -197,6 +197,8 @@ inline void HcclCommConfigInit(HcclCommConfig *config)
 
     config->hcclBufferSize = HCCL_COMM_DEFAULT_BUFFSIZE;
     config->hcclDeterministic = HCCL_COMM_DEFAULT_DETERMINISTIC;
+    config->hcclRdmaTrafficClass = HCCL_COMM_DEFAULT_TRAFFIC_CLASS;
+    config->hcclrdmaServerLevel = HCCL_COMM_DEFAULT_SERVICE_LEVEL;
 }
 
 #ifdef __cplusplus
