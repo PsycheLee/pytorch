@@ -44,7 +44,8 @@ enum ErrorHandlingMode {
 
 enum class HcclCommType {
     DEFAULT = 0,
-    P2P = 1
+    P2P = 1,
+    QOS = 2,
 };
 
 enum WatchdogStatus {
@@ -256,9 +257,11 @@ public:
 
         std::chrono::milliseconds opTimeout;
         // Schedule HCCL operations on high priority CUDA streams
-        bool is_high_priority_stream;
+        bool is_high_priority_stream = false;
 
         std::vector<uint64_t> global_ranks_in_group;
+
+        int qos = -1;
     };
 
     // If you wish to create multiple process groups, each with a potentially
@@ -423,6 +426,12 @@ public:
 
     // Return the global ranks of a PG
     const std::vector<uint64_t>& groupRanks() const;
+
+    void getQoSHcclCommConfig(HcclCommConfig_qos* config);
+
+    void getP2PHcclCommConfig(HcclCommConfig* config);
+
+    void getHcclCommConfig(HcclCommConfig_qos* config);
 
     int64_t getStreamId(bool p2p = false);
 

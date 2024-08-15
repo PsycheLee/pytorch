@@ -199,6 +199,32 @@ inline void HcclCommConfigInit(HcclCommConfig *config)
     config->hcclDeterministic = HCCL_COMM_DEFAULT_DETERMINISTIC;
 }
 
+/**
+ * @brief Initialize the comm configuration with qos.
+ * @param config Pointer to the comm configuration that needs to be initialized.
+*/
+inline void HcclCommConfigInit_qos(HcclCommConfig_qos *config)
+{
+    typedef struct {
+        size_t size;
+        uint32_t magicWord;
+        uint32_t version;
+        uint64_t reserved;
+    } configInfo_t;
+
+    configInfo_t *info = (configInfo_t *)config;
+
+    info->size = sizeof(HcclCommConfig_qos);
+    info->magicWord = HCCL_COMM_CONFIG_MAGIC_WORD;
+    info->version = HCCL_COMM_CONFIG_VERSION;
+    info->reserved = 0;
+
+    config->hcclBufferSize = HCCL_COMM_DEFAULT_BUFFSIZE;
+    config->hcclDeterministic = HCCL_COMM_DEFAULT_DETERMINISTIC;
+    config->hcclRdmaTrafficClass = HCCL_COMM_DEFAULT_TRAFFIC_CLASS;
+    config->hcclrdmaServerLevel = HCCL_COMM_DEFAULT_SERVICE_LEVEL;
+}
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus
