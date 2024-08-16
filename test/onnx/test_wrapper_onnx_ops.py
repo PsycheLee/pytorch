@@ -1337,6 +1337,30 @@ class TestOnnxOps(TestCase):
         export_onnx(onnx_model_name)
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path, onnx_model_name)))
 
+    @SupportedDevices(['Ascend910B'])
+    def test_wrapper_npu_dynamic_quant_group(self):
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super(Model, self).__init__()
+
+            def forward(self, input_dummy, smooth_scales_dummy, group_index_dummpy):
+                output, scale = torch_npu.npu_dynamic_quant(input_dummy,
+                                                            smooth_scales=smooth_scales_dummy,
+                                                            group_index=group_index_dummpy)
+                return output, scale
+            
+        def export_onnx(onnx_model_name):
+            input_dummy = torch.rand(4, 1024, 512).uniform_(-3, 3).npu().to(torch.float16)
+            smooth_scales_dummy = torch.rand(4, 512).uniform_(-3, 3).npu().to(torch.float16)
+            group_index_dummpy = torch.tensor([4, 512, 2048, 4096]).npu().to(torch.int32)
+            model = Model().to("npu")
+            model(input_dummy, smooth_scales_dummy, group_index_dummpy)
+            self.onnx_export(model, (input_dummy, smooth_scales_dummy, group_index_dummpy), onnx_model_name,
+                             ["input", "smooth_scale_dummy", "group_index_dummpy"], ["output", "scale"])
+        onnx_model_name = "model_npu_dynamic_quant_group.onnx"
+        export_onnx(onnx_model_name)
+        assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path, onnx_model_name)))
+
     @SupportedDevices(['Ascend910B'])      
     def test_wrapper_npu_weight_quant_batchmatmul(self):
         class Model(torch.nn.Module):
