@@ -139,6 +139,7 @@ class FakeTensorTest(TestCase):
             x = torch.empty(2, 2, device="meta")
             self.assertEqual(repr(x), "FakeTensor(..., device='meta', size=(2, 2))")
 
+
     @unittest.skipIf(not RUN_NPU, "requires npu")
     def test_zero_dim(self):
         with FakeTensorMode() as mode:
