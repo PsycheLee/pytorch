@@ -59,21 +59,19 @@ class QuantConv2d(nn.Module):
         offset (Tensor): Requant calculation parameter of shape (out_channels)
 
     Examples::
-        >>> quant_conv2d_input = torch.randint(-1, 1, (1, 1, 4, 4), dtype=torch.int8)
-        >>> weight = torch.randint(-1, 1, (1, 1, 3, 3), dtype=torch.int8)
-        >>> scale = torch.randint(-1, 1, (1,), dtype=torch.int64)
-        >>> bias = torch.randint(-1, 1, (1,), dtype=torch.int32)
-        >>> model = QuantConv2d(in_channels, out_channels, k_size, output_dtype)
+        >>> quant_conv2d_input = torch.randint(-1, 1, (1, 1, 4, 4), dtype=torch.int8).npu()
+        >>> weight = torch.randint(-1, 1, (1, 1, 3, 3), dtype=torch.int8).npu()
+        >>> scale = torch.randint(-1, 1, (1,), dtype=torch.int64).npu()
+        >>> bias = torch.randint(-1, 1, (1,), dtype=torch.int32).npu()
+        >>> model = QuantConv2d(in_channels=1, out_channels=1, kernel_size=(3, 3), output_dtype=torch.float16).npu()
         >>> model = model.npu()
         >>> model.weight.data = weight
         >>> model.scale.data = scale
         >>> model.bias.data = bias
-        >>> config = CompilerConfig()
-        >>> npu_backend = tng.get_npu_backend(compiler_config=config)
-        >>> static_graph_model = torch.compile(model, backend=npu_backend, dynamic=False)
+        >>> static_graph_model = torch.compile(model, backend="npu", dynamic=False)
         >>> output = static_graph_model(quant_conv2d_input)
         >>> print(output.size())
-        torch.Size(1, 1, 2, 2)
+        torch.Size([1, 1, 2, 2])
     """
     in_channels: int
     out_channels: int
