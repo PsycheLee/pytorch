@@ -77,10 +77,6 @@ int Client::Connect() {
     }
 
     return -1;
-    if (CreateSocket() != 0) {
-        return -1;
-    }
-    return ConnectSocket();
 }
 
 int Client::LocalConnect() {
