@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include <sys/un.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -80,15 +81,14 @@ int Client::Connect() {
 }
 
 int Client::LocalConnect() {
-    socketFd_ = socket(AF_INET, SOCK_STREAM, 0);
+    socketFd_ = socket(AF_UNIX, SOCK_STREAM, 0);
     if (socketFd_ < 0) {
         LOG(ERROR) << "Create local socket failed: " << strerror(errno);
         return -1;
     }
     struct sockaddr_un servAddr {};
     servAddr.sun_family = AF_UNIX;
-    const auto& path = std::get<std::string>(address_);
-    strncpy(servAddr.sun_path, path.c_str(), sizeof(servAddr.sun_path) - 1);
+    strncpy(servAddr.sun_path, path_.c_str(), sizeof(servAddr.sun_path) - 1);
 
     int lastError = 0;
     auto endTime = std::chrono::steady_clock::now() + std::chrono::minutes(1);
@@ -112,6 +112,9 @@ int Client::LocalConnect() {
             continue;
         }
     }
+
+    return -1;
+
 }
 
 int Client::Close() {
