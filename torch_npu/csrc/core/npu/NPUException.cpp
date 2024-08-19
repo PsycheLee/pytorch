@@ -118,13 +118,16 @@ bool checkUceErrAndRepair()
     err = c10_npu::acl::AclrtGetMemUceInfo(device, info, sizeof(info) / sizeof(aclrtMemUceInfo), &retSize);
     if (err == ACL_ERROR_NONE) {
         if (retSize > 0) {
-            ASCEND_LOGE("AclrtGetMemUceInfo get UCE ERROR, retSize is %d", retSize);
+            ASCEND_LOGE("AclrtGetMemUceInfo get UCE ERROR, retSize is %d.", retSize);
             MemUceInfo memUceInfo_;
             memUceInfo_.device = device;
             memUceInfo_.info.assign(info, info + retSize);
             memUceInfo_.retSize = retSize;
             set_mem_uce_info(memUceInfo_);
-            NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtMemUceRepair(device, info, retSize));
+            if (c10_npu::NPUCachingAllocator::checkUceInMem(device) == false) {
+                ASCEND_LOGE("Uce address not in memory pool.", retSize);
+                return false;
+            }
             return true;
         } else {
             return false;

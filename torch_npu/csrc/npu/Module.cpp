@@ -334,6 +334,10 @@ PyObject* THNPModule_stopDevice_wrap(PyObject* self, PyObject* arg)
     int device = THPUtils_unpackLong(arg);
     setDefaultStreamsStatus(device, c10_npu::RepoStatus::STOP_EXIT);
     c10_npu::acl::AclrtDeviceTaskAbort(device);
+    auto memInfo = c10_npu::get_mem_uce_info();
+    if (memInfo.retSize > 0) {
+        NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtMemUceRepair(memInfo.device, memInfo.info.data(), memInfo.retSize));
+    }
 
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
