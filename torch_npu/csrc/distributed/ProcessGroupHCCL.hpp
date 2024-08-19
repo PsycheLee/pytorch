@@ -258,7 +258,7 @@ public:
         // Schedule HCCL operations on high priority CUDA streams
         bool is_high_priority_stream;
 
-        std::vector<uint64_t> global_ranks_in_group;
+        std::vector<uint32_t> global_ranks_in_group;
 
         std::string rank_table_file;
     };
@@ -424,7 +424,7 @@ public:
     std::string getHcclCommNameWithoutInit(int rankid, std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
 
     // Return the global ranks of a PG
-    const std::vector<uint64_t>& groupRanks() const;
+    const std::vector<uint32_t>& groupRanks() const;
 
     int64_t getStreamId(bool p2p = false);
 protected:

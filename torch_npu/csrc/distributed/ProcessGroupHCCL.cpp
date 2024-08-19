@@ -682,7 +682,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     hcclCommWatchdogThread_ = std::thread(&ProcessGroupHCCL::hcclCommWatchdog, this);
 #endif
 
-    const std::vector<uint64_t>& ranks = groupRanks();
+    const std::vector<uint32_t>& ranks = groupRanks();
     std::stringstream ss;
     for (size_t i = 0; i < ranks.size(); ++i) {
         ss << ranks[i];
@@ -830,10 +830,10 @@ void ProcessGroupHCCL::logWorkEnd(WorkHCCL& work)
     storeError_ = !c10d::traceUpdate(store_, traceKeyEnd_, work.seq_, opTypeToString(work.opType_));
 }
 
-const std::vector<uint64_t>& ProcessGroupHCCL::groupRanks() const
+const std::vector<uint32_t>& ProcessGroupHCCL::groupRanks() const
 {
     if (options_->global_ranks_in_group.empty() && uid_ == 0) {
-        static std::vector<uint64_t> globalRanks(size_);
+        static std::vector<uint32_t> globalRanks(size_);
         std::iota(globalRanks.begin(), globalRanks.end(), 0);
         return globalRanks;
     }
@@ -1056,7 +1056,7 @@ void ProcessGroupHCCL::recordComm(std::string filename, std::string opName, cons
     }
 
     std::transform(opName.begin(), opName.end(), opName.begin(), ::tolower);
-    const std::vector<uint64_t>& ranks = groupRanks();
+    const std::vector<uint32_t>& ranks = groupRanks();
     std::stringstream ss;
     for (size_t i = 0; i < ranks.size(); ++i) {
         ss << ranks[i];
@@ -1191,7 +1191,7 @@ bool ProcessGroupHCCL::createHCCLCommEx(const std::vector<at::Device>& devices,
         return false;
     }
 
-    uint32_t hcclid = static_cast<uint32_t>(std::hash<string>{}(global_hccl_id_));
+    uint64_t hcclid = (std::hash<string>{}(global_hccl_id_));
     TORCH_NPU_WARN("TESTWANG --- ", __FUNCTION__, ":", __LINE__, ", pid:", getpid(), ", global_hccl_id_: " + global_hccl_id_ + ", hcclid: ", hcclid);
     for (size_t i = 0; i < devices.size(); ++i) {
         int numRanks = getSize();
@@ -1684,7 +1684,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
                     throw std::runtime_error("Open shared directory failed. Please check whether perfdumppath is valid." + DIST_ERROR(ErrCode::NOT_FOUND));
                 }
 
-                const std::vector<uint64_t>& ranks = groupRanks();
+                const std::vector<uint32_t>& ranks = groupRanks();
                 outfile << "[GLOBAL RANKID]:" << ranks[rank_] << "\n";
                 
                 outfile.close();
