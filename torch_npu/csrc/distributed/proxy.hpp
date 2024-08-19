@@ -18,7 +18,7 @@ public:
 private:
     void HandleLocalServerMessage(const StoreMessage& message);
 
-    std::unique_ptr<ParallelTcpStore> localServer_;
+    std::unique_ptr<ParallelStoreServer> localServer_;
     std::unique_ptr<Client> tcpClient_;
 };
 

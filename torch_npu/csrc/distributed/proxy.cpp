@@ -6,13 +6,11 @@ namespace c10d {
 namespace pta {
 
 Proxy::Proxy(const std::string& localSocketPath, const std::string& tcpHost, uint16_t tcpPort)
-    : localServer_(std::make_unique<ParallelTcpStore>(localSocketPath)),
+    : localServer_(std::make_unique<ParallelStoreServer>(localSocketPath,
+    [this](const StoreMessage& msg) { return this->HandleLocalServerMessage(msg); }
+    )),
     tcpClient_(std::make_unique<Client>(tcpHost, tcpPort))
 {
-    localServer_->setProxyCallback([this](const StoreMessage& msg) {
-        return this->HandleLocalServerMessage(msg);
-    });
-
 }
 
 Proxy::~Proxy()
@@ -22,7 +20,6 @@ Proxy::~Proxy()
 
 void Proxy::Start()
 {
-    localServer_->LocalStart();
     if (tcpClient_->Connect() != 0) {
         throw std::runtime_error("Failed to connect to TCP server");
     }
@@ -30,7 +27,6 @@ void Proxy::Start()
 
 void Proxy::Stop()
 {
-    localServer_->Stop();
     tcpClient_->Close();
 }
 

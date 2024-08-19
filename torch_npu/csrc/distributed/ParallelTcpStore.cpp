@@ -34,7 +34,7 @@ ParallelStoreServer::ParallelStoreServer(std::string initKey, uint16_t port, c10
 
     InitializeHandlers();
     server_ = std::make_unique<pta::ParallelTcpServer>(threadNum, port,
-        [this](int fd, const pta::StoreMessage &request) { return return this->proxyCallback_(request); });
+        [this](int fd, const pta::StoreMessage &request) { return ProcessLocalRequest(fd, request); });
     if (server_->Start() != 0) {
         throw std::runtime_error{
             std::string("start tcp server on port ").append(std::to_string(port)).append(" failed.")
@@ -42,12 +42,12 @@ ParallelStoreServer::ParallelStoreServer(std::string initKey, uint16_t port, c10
     }
 }
 
-ParallelStoreServer::ParallelStoreServer(std::string socketPath, ProxyCallback callback)
-    : socketPath_(std::move(socketPath)), proxyCallback_(std::move(callback))
+ParallelStoreServer::ParallelStoreServer(std::string socketPath, CallBackFn callback)
+    : socketPath_(std::move(socketPath)), callback_(std::move(callback))
 {
     auto threadNum = 4U;
     server_ = std::make_unique<pta::ParallelTcpServer>(threadNum, socketPath_,
-        [this](int fd, const pta::StoreMessage &request) { return ProcessLocalRequest(fd, request); });
+        [this](const pta::StoreMessage &request) { return this->callback_(request); });
     if (server_->LocalStart() != 0) {
         throw std::runtime_error{
             std::string("start local server on socket ").append(socketPath_).append(" failed.")

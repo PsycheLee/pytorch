@@ -92,12 +92,13 @@ private:
 };
 
 using ServerProcFn = std::function<StoreMessage(int fd, const StoreMessage &req)>;
+using CallBackFn = std::function<StoreMessage(const StoreMessage&)>;
 
 /**
  * @brief epoll based TCP server with registered message processor.
  */
 class ParallelTcpServer {
-public:
+public:   
     explicit ParallelTcpServer(uint32_t threadNum, uint16_t port, ServerProcFn process) noexcept;
     explicit ParallelTcpServer(uint32_t threadNum, const std::string& socketPath, CallBackFn callback) noexcept;     
 

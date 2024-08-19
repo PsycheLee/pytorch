@@ -32,12 +32,11 @@ namespace c10d {
 namespace pta {
 class ParallelStoreServer {
 public:
-    using MessageCallback = std::function<StoreMessage(const StoreMessage&)>;
+    using CallBackFn = std::function<StoreMessage(const StoreMessage&)>;
     ParallelStoreServer(std::string initKey, uint16_t port, c10::optional<std::size_t> numWorkers);
-    ParallelStoreServer(std::string socketPath, ProxyCallback callback);
+    ParallelStoreServer(std::string socketPath, CallBackFn callback);
     virtual ~ParallelStoreServer() noexcept;
     void WaitWorkers(const std::chrono::milliseconds &timeout) noexcept;
-    void setMessageCallback(MessageCallback callback);
 
 private:
     pta::StoreMessage ProcessRequest(int fd, const pta::StoreMessage &request) noexcept;
@@ -53,7 +52,7 @@ private:
     bool CheckAllKeysExistInLock(const std::vector<std::string> &keys) noexcept;
 
 private:
-    ProxyCallback proxyCallback_;
+    CallBackFn callback_;
     std::string socketPath_;
     using RequestHandler = std::function<pta::StoreMessage(int, const pta::StoreMessage &)>;
     std::unique_ptr<pta::ParallelTcpServer> server_;
