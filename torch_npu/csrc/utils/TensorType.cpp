@@ -61,6 +61,9 @@ static PyObject* Tensor_new(PyTypeObject *type, PyObject *args, PyObject *kwargs
     auto& tensor_type = *((PyTensorType*)type);
     if (tensor_type.is_npu) {
         static auto warn_once = []() {
+            if (!should_print_warning()) {
+                return true;
+            }
             std::cout << "Warning: The torch.npu.*DtypeTensor constructors are no longer recommended. " \
                          "It's best to use methods such as torch.tensor(data, dtype=*, device='npu') " \
                          "to create tensors." << std::endl;
