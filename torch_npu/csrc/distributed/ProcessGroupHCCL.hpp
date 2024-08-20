@@ -403,8 +403,6 @@ public:
 
     void setHcclCommName(const std::string& hccl_comm_name);
 
-    bool isSupportHcclCommName();
-
     std::string getHcclCommName(int rankid, bool init_comm = true);
 
     // Provides an API to abort the ProcessGroup (similar to hcclCommAbort)

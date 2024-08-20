@@ -16,5 +16,17 @@ namespace hccl {
 extern HcclResult HcclGetCommNameFace(HcclComm commHandle, char* commName);
 
 
+/**
+ * @ingroup AscendCL
+ * @brief checkout hccl config Feature Supported
+ *
+ * @param configParameter [IN] config Feature enum
+ * @param bool [OUT] feature supported status
+ *
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+extern bool isHcclFeatureSupported(HcclCommConfigCapability configParameter);
+
 } // namespace native
 } // namespace at_npu
