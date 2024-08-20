@@ -1,6 +1,7 @@
 import math
 import torch
 from torch.library import Library, impl
+from torch.fx.node import has_side_effect
 from torch_npu.utils._error_code import ErrCode, ops_error
 
 '''
@@ -920,3 +921,12 @@ def npu_linear_meta(input_, weight, bias=None):
 def npu_moe_finalize_routing_meta(expanded_permuted_rows, skip1, skip2_optional, bias, scales, expanded_src_to_dst_row,
                                   expert_for_source_row):
     return torch.empty_like(skip1, dtype=skip1.dtype)
+
+
+has_side_effect(torch.ops.npu.npu_prefetch.default)
+@impl(m, "npu_prefetch")
+def npu_prefetch_meta(self, dependency, max_size):
+    torch._check(
+        max_size > 0,
+        lambda: f"The max_size should be greater than zero, but got {max_size}.",
+    )
