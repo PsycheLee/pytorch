@@ -38,24 +38,27 @@
 namespace c10_npu {
 namespace {
 struct LeakyStreamInternals {
-  LeakyStreamInternals() {
-    repo = ::std::make_unique<Repository>();
-  }
-  C10_DISABLE_COPY_AND_ASSIGN(LeakyStreamInternals);
+    LeakyStreamInternals()
+    {
+        repo = ::std::make_unique<Repository>();
+    }
+    C10_DISABLE_COPY_AND_ASSIGN(LeakyStreamInternals);
 
-  ~LeakyStreamInternals() {
-    // NB: this code is invoked only in the destruction of global variables
-    // (since we never shrink the corresponding vectors). At this point the NPU
-    // runtime might be already destroyed and invoking npuStreamDestroy leads
-    // to a crash. It's likely an issue in NPU, but to be safe - let's just
-    // "forget" the destruction.
-  }
+    ~LeakyStreamInternals()
+    {
+        // NB: this code is invoked only in the destruction of global variables
+        // (since we never shrink the corresponding vectors). At this point the NPU
+        // runtime might be already destroyed and invoking npuStreamDestroy leads
+        // to a crash. It's likely an issue in NPU, but to be safe - let's just
+        // "forget" the destruction.
+    }
 
-  c10::DeviceIndex device_index = -1;
-  int32_t stream_id = -1;
-  aclrtStream stream = nullptr;
-  ::std::unique_ptr<NPUQueueBase> repo = nullptr;
-  bool is_data_preprocess_stream = false;
+    c10::DeviceIndex device_index = -1;
+    int32_t stream_id = -1;
+    aclrtStream stream = nullptr;
+    ::std::unique_ptr<NPUQueueBase> repo = nullptr;
+    bool is_data_preprocess_stream = false;
+    bool is_sync_stream = false;
 };
 
 // Global stream state and constants
@@ -267,7 +270,7 @@ NPUStream NPUStream_fromInternals(const LeakyStreamInternals* ptr) {
  aclrtStream NPUStream::stream() const {
   auto ptr = NPUStream_internals(getDefaultNPUStream());
   AT_ASSERT(ptr, PTA_ERROR(ErrCode::PTR));
-  if (ptr->repo->CheckInit()) {
+  if (!this->isSyncLaunchStream() && ptr->repo->CheckInit()) {
     NPUStatus ret = ptr->repo->MakeSureQueueEmpty();
     if (ret != SUCCESS) {
       NPU_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
@@ -439,6 +442,20 @@ bool NPUStream::isDataPreprocessStream() {
   auto ptr = NPUStream_internals(getCurrentNPUStream());
   AT_ASSERT(ptr, PTA_ERROR(ErrCode::PTR));
   return ptr->is_data_preprocess_stream;
+}
+
+void NPUStream::setSyncLaunchStream(bool is_sync_stream)
+{
+    auto ptr = NPUStream_internals(*this);
+    AT_ASSERT(ptr, PTA_ERROR(ErrCode::PTR));
+    ptr->is_sync_stream = is_sync_stream;
+}
+
+bool NPUStream::isSyncLaunchStream() const
+{
+    auto ptr = NPUStream_internals(*this);
+    AT_ASSERT(ptr, PTA_ERROR(ErrCode::PTR));
+    return ptr->is_sync_stream;
 }
 
 bool StreamInitFlag() {
