@@ -45,6 +45,7 @@ struct LeakyStreamInternals {
     ::std::unique_ptr<NPUQueueBase> repo = nullptr;
     bool is_data_preprocess_stream = false;
     bool is_repo_stop = false;
+    bool is_sync_stream = false;
 };
 // Global stream state and constants
 static c10::DeviceIndex num_npus = -1;
@@ -512,6 +513,20 @@ bool NPUStream::getRepoStopFlag()
     auto ptr = NPUStream_internals(getCurrentNPUStream());
     AT_ASSERT(ptr, PTA_ERROR(ErrCode::PTR));
     return ptr->is_repo_stop;
+}
+
+void NPUStream::setSyncLaunchStream(bool is_sync_stream)
+{
+    auto ptr = NPUStream_internals(*this);
+    AT_ASSERT(ptr, PTA_ERROR(ErrCode::PTR));
+    ptr->is_sync_stream = is_sync_stream;
+}
+
+bool NPUStream::isSyncLaunchStream()
+{
+    auto ptr = NPUStream_internals(*this);
+    AT_ASSERT(ptr, PTA_ERROR(ErrCode::PTR));
+    return ptr->is_sync_stream;
 }
 
 aclrtStream NPUStream::stream(const bool need_empty) const
