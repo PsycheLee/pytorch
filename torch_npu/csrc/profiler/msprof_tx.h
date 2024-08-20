@@ -21,17 +21,11 @@ aclError profMark(const char *message, aclrtStream stream)
         TORCH_WARN_ONCE("Profiling mark is unsupported, please upgrade CANN version");
         return MARK_SUCCESS;
     }
-    return markRet;
+    return MARK_SUCCESS;
 }
 
 void Mark(const char *message)
 {
-    if (!ProfilerMgr::GetInstance()->GetNpuTrace().load()) {
-        return;
-    }
-    if (!ProfilerMgr::GetInstance()->GetMsprofTx().load()) {
-        return;
-    }
     RECORD_FUNCTION("mark_op", std::vector<c10::IValue>({}));
     c10::DeviceIndex device_id = -1;
     aclrtStream stream = c10_npu::getCurrentNPUStreamNoWait(device_id);
