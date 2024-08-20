@@ -522,7 +522,7 @@ at::Tensor& gather_out(at::TensorList tensors, at::Tensor& out_tensor, int64_t d
                 " has invalid shape ",
                 tensor.sizes(),
                 ", but expected ",
-                at::IntArrayRef(expected_size)，PTA_ERROR(ErrCode::VALUE));
+                at::IntArrayRef(expected_size), PTA_ERROR(ErrCode::VALUE));
         }
         total_size += tensor.size(dim);
     }
