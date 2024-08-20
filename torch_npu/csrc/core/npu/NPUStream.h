@@ -109,7 +109,11 @@ public:
 
     bool getRepoStopFlag();
 
-    // Explicit conversion to rtStream_t， with out empty taskQ.
+    void setSyncLaunchStream(bool is_sync_stream);
+
+    bool isSyncLaunchStream();
+
+    // Explicit conversion to rtStream_t, with out empty taskQ.
     aclrtStream stream(const bool need_empty) const;
 
 private:
