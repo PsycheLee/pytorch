@@ -107,12 +107,17 @@ void reportMemoryDataToNpuProfiler(const MemoryUsage& data);
 
 inline int mstxRangeStart(const char* message, const aclrtStream stream)
 {
-    return MstxMgr::GetInstance()->RangeStart(message, stream);
+    return MstxMgr::GetInstance()->rangeStart(message, stream);
 }
 
 inline void mstxRangeEnd(int id)
 {
-    MstxMgr::GetInstance()->RangeEnd(id);
+    MstxMgr::GetInstance()->rangeEnd(id);
+}
+
+inline bool mstxEnable()
+{
+    return MstxMgr::GetInstance()->isEnable();
 }
 } // profiler
 } // torch_npu

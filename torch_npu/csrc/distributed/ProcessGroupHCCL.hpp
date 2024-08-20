@@ -570,6 +570,15 @@ private:
 
     void hcclCommWatchdogInternal();
 
+    int mstxRecordHcclStart(
+        const std::string &opName,
+        HcclComm comm,
+        HcclDataType &dataType,
+        uint64_t &dataCnt,
+        aclrtStream stream);
+
+    void mstxRecordHcclEnd(int rangeId);
+
     void silenceCheck(at::Tensor &input, c10d::OpType opType);
     std::unordered_map<c10d::OpType, std::pair<at::Tensor, at::Tensor>> silenceCheckCache_;
 };
