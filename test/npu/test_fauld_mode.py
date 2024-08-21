@@ -12,22 +12,25 @@ import torch_npu
 class TestMode(TestCase):
 
     def test_aclopCompile(self):
-        # path = os.path.join(os.path.dirname(__file__), '_fault_mode_cases/error_aclopCompileAndExecute.py')
-        process = subprocess.Popen(["python", os.path.join(os.path.dirname(__file__),
-                                                           '_fault_mode_cases/error_aclopCompileAndExecute.py')],
-                                   shell=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-        message = process.stdout.read()
+        def error_aclop():
+            torch.npu.set_compile_mode(jit_compile=True)
+            x1 = torch.randn(3).float().npu()
+            x2 = torch.randn(1).long().npu()
+            x3 = torch.randn(1).float().npu()
+            y = torch.addcmul(x1, x2, x3)
+
+        error_aclop()
         print("=========++++")
-        print(process.stdout.read())
+        # print(process.stdout.read())
         print("=====+++++")
-        print(process.stderr.read())
-        process.stderr.close()
-        process.stdout.close()
-        process.terminate()
-        process.wait()
+        # print(process.stderr.read())
+        # process.stderr.close()
+        # process.stdout.close()
+        # process.terminate()
+        # process.wait()
         self.assertIn(
             "EZ9999",
-            message
+            ""
         )
 
 
