@@ -5,6 +5,7 @@
 #include <torch/script.h>
 
 #include "torch_npu/torch_npu.h"
+#include "torch_npu/csrc/core/npu/NPUException.h"
 
 
 int main(int argc, char*argv[]) {
