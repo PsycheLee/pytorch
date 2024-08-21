@@ -120,7 +120,7 @@ int Client::LocalClose() {
         return 0;
     }
 
-    LOG(ERROR) << "close socket to server(" << path_ << ") failed " << errno << " : " <<
+    LOG(ERROR) << "close socket to server(" << localSocketPath_ << ") failed " << errno << " : " <<
         strerror(errno);
     return ret;
 }
