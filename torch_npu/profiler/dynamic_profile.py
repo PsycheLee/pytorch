@@ -79,9 +79,9 @@ class _ConfigContext():
             self.experimental_config = None
         else:
             profiler_level = exp_config.get('profiler_level', 'Level0')
-            profiler_level = getattr(ProfilerLevel, profiler_level)
+            profiler_level = getattr(ProfilerLevel, profiler_level, ProfilerLevel.Level0)
             aic_metrics = exp_config.get('aic_metrics', 'AiCoreNone')
-            aic_metrics = getattr(AiCMetrics, aic_metrics)
+            aic_metrics = getattr(AiCMetrics, aic_metrics, AiCMetrics.AiCoreNone)
             l2_cache = exp_config.get('l2_cache', False)
             op_attr = exp_config.get('op_attr', False)
             data_simplification = exp_config.get('data_simplification', True)
