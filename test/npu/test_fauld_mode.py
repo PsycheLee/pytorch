@@ -12,9 +12,10 @@ import torch_npu
 class TestMode(TestCase):
 
     def test_aclopCompile(self):
-        path = os.path.join(os.path.dirname(__file__), '_fault_mode_cases/error_aclopCompileAndExecute.py')
-        process = subprocess.Popen(["python", f"{path}"], shell=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                                   text=True)
+        # path = os.path.join(os.path.dirname(__file__), '_fault_mode_cases/error_aclopCompileAndExecute.py')
+        process = subprocess.Popen(["python", os.path.join(os.path.dirname(__file__),
+                                                           '_fault_mode_cases/error_aclopCompileAndExecute.py')],
+                                   shell=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         message = process.stdout.read()
         print("=========++++")
         print(process.stdout.read())
