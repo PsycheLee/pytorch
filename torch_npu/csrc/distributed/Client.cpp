@@ -114,7 +114,6 @@ int Client::LocalConnect() {
 }
 
 int Client::LocalClose() {
-    if (socketFd_ >= 0) {
     auto ret = close(socketFd_);
     if (ret == 0) {
         socketFd_ = -1;
