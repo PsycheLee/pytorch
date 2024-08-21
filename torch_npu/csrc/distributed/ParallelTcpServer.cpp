@@ -108,7 +108,9 @@ ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, uint16_t port, ServerPr
 
 ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, const std::string& socketPath, CallBackFn callback) noexcept
     : threadNum_{ std::max(4U, threadNum) }, socketPath_{ socketPath }, callback_{ std::move(callback) }
-{}
+{
+    isLocalServer_ = true;
+}
 
 int ParallelTcpServer::Start() noexcept
 {
@@ -118,56 +120,11 @@ int ParallelTcpServer::Start() noexcept
         return -1;
     }
 
-    listenSocket_ = CreateSocket(port_);
-    if (listenSocket_ < 0) {
-        delete[] buffer_;
-        buffer_ = nullptr;
-        return -1;
-    }
-
-    epCtlFd_ = CreateEpoll(listenSocket_);
-    if (epCtlFd_ < 0) {
-        close(listenSocket_);
-        listenSocket_ = -1;
-        delete[] buffer_;
-        buffer_ = nullptr;
-        return -1;
-    }
-
-    running_ = true;
-    epClientFds_.reserve(threadNum_);
-    clientThreads_.reserve(threadNum_);
-    auto initializeFailed = false;
-    for (auto i = 0U; i < threadNum_; i++) {
-        auto clientEpFd = CreateEpoll();
-        if (clientEpFd < 0) {
-            LOG(ERROR) << "create new client epoll fd for index: " << i << " failed.";
-            initializeFailed = true;
-            break;
-        }
-        epClientFds_.emplace_back(clientEpFd);
-        clientThreads_.emplace_back([clientEpFd](ParallelTcpServer *server) { server->LoopProcessClients(clientEpFd); },
-            this);
-    }
-
-    ctlThread_ = std::thread{ [](ParallelTcpServer *server) { server->LoopProcessListenFd(); }, this };
-    if (initializeFailed) {
-        Stop();
-        return -1;
-    }
-
-    return 0;
-}
-
-int ParallelTcpServer::LocalStart() noexcept
-{
-    buffer_ = new (std::nothrow) uint8_t[4096];
-    if (buffer_ == nullptr) {
-        LOG(ERROR) << "allocate buffer failed.";
-        return -1;
-    }
-
-    listenSocket_ = CreateLocalSocket(socketPath_);
+    if(isLocalServer_){
+       listenSocket_ = CreateLocalSocket(socketPath_); 
+    }else{
+        listenSocket_ = CreateSocket(port_);
+    } 
     if (listenSocket_ < 0) {
         delete[] buffer_;
         buffer_ = nullptr;

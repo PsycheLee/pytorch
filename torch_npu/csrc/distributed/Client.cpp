@@ -37,10 +37,6 @@ Client::Client(const std::string& socketPath)
 Client::Client(const std::string& host, uint16_t port)
     : host_{ std::move(host) }, port_{ port }, socketFd_(-1) {}
 
-Client::~Client() {
-    Close();
-}
-
 int Client::Connect() {
     socketFd_ = socket(AF_INET, SOCK_STREAM, 0);
     if (socketFd_ < 0) {
@@ -117,17 +113,17 @@ int Client::LocalConnect() {
 
 }
 
-int Client::Close() {
+int Client::LocalClose() {
     if (socketFd_ >= 0) {
-        int ret = close(socketFd_);
-        if (ret == 0) {
-            socketFd_ = -1;
-        } else {
-            LOG(ERROR) << "Close socket failed: " << strerror(errno);
-        }
-        return ret;
+    auto ret = close(socketFd_);
+    if (ret == 0) {
+        socketFd_ = -1;
+        return 0;
     }
-    return 0;
+
+    LOG(ERROR) << "close socket to server(" << path_ << ") failed " << errno << " : " <<
+        strerror(errno);
+    return ret;
 }
 
 int Client::Close() noexcept

@@ -1,4 +1,5 @@
 #include "Proxy.hpp"
+#include "ParallelStoreServer.hpp"
 #include "c10/util/Exception.h"
 #include <stdexcept>
 

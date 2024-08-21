@@ -30,9 +30,9 @@
 #include "ParallelTcpServer.hpp"
 namespace c10d {
 namespace pta {
+using CallBackFn = std::function<StoreMessage(const StoreMessage&)>;
 class ParallelStoreServer {
-public:
-    using CallBackFn = std::function<StoreMessage(const StoreMessage&)>;
+public:    
     ParallelStoreServer(std::string initKey, uint16_t port, c10::optional<std::size_t> numWorkers);
     ParallelStoreServer(std::string socketPath, CallBackFn callback);
     virtual ~ParallelStoreServer() noexcept;
@@ -95,7 +95,7 @@ private:
 
 private:
     std::unique_ptr<pta::Proxy> proxy_;
-    std::unique_ptr<pta::Client> localClient_; 
+    std::unique_ptr<pta::Client> Client_; 
     std::shared_ptr<pta::ParallelStoreServer> server_;
     std::mutex clientMutex_;
     std::condition_variable initWaitCond_;

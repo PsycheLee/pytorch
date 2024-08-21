@@ -141,6 +141,7 @@ private:
     const CallBackFn callback_;
     int listenSocket_{ -1 };
     int epCtlFd_{ -1 };
+    bool isLocalServer_{ false };
     std::thread ctlThread_;
     std::vector<int> epClientFds_;
     std::vector<std::thread> clientThreads_;

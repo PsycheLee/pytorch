@@ -34,7 +34,7 @@ ParallelStoreServer::ParallelStoreServer(std::string initKey, uint16_t port, c10
 
     InitializeHandlers();
     server_ = std::make_unique<pta::ParallelTcpServer>(threadNum, port,
-        [this](int fd, const pta::StoreMessage &request) { return ProcessLocalRequest(fd, request); });
+        [this](int fd, const pta::StoreMessage &request) { return ProcessRequest(fd, request); });
     if (server_->Start() != 0) {
         throw std::runtime_error{
             std::string("start tcp server on port ").append(std::to_string(port)).append(" failed.")
@@ -48,7 +48,7 @@ ParallelStoreServer::ParallelStoreServer(std::string socketPath, CallBackFn call
     auto threadNum = 4U;
     server_ = std::make_unique<pta::ParallelTcpServer>(threadNum, socketPath_,
         [this](const pta::StoreMessage &request) { return this->callback_(request); });
-    if (server_->LocalStart() != 0) {
+    if (server_->Start() != 0) {
         throw std::runtime_error{
             std::string("start local server on socket ").append(socketPath_).append(" failed.")
         };
@@ -284,8 +284,8 @@ ParallelTcpStore::ParallelTcpStore(const std::string& host, const TCPStoreOption
         proxy_->Start();
     } else {
             // 如果 LOCAL_RANK 环境变量存在，则为 Worker
-        localClient_ = std::make_unique<pta::Client>("/tmp/torch_dist_store");
-        if (localClient_.LocalConnect() != 0) {
+        Client_ = std::make_unique<pta::Client>("/tmp/torch_dist_store");
+        if (Client_.LocalConnect() != 0) {
         throw std::runtime_error{ std::string("connect local client to server failed.") };
     }
     }
@@ -302,8 +302,8 @@ ParallelTcpStore::~ParallelTcpStore() noexcept
     if (proxy_) {
         proxy_->Stop();
     }
-    if (localClient_) {
-        localClient_->Close();
+    if (Client_) {
+        Client_->LocalClose();
     }
 }
 
@@ -312,7 +312,7 @@ void ParallelTcpStore::set(const std::string &key, const std::vector<uint8_t> &v
     pta::StoreMessage request{ pta::MessageType::SET, key, value };
     pta::StoreMessage response;
     std::lock_guard<std::mutex> lockGuard{ clientMutex_ };
-    auto ret = localClient_.SyncCall(request, response);
+    auto ret = Client_.SyncCall(request, response);
     if (ret != 0) {
         throw std::runtime_error{ std::string("set key ").append(key).append(" failed.") };
     }
@@ -421,8 +421,8 @@ int64_t ParallelTcpStore::IncreaseKey(const std::string &key, int64_t value)
     int ret = -1;
     if (proxy_) {
         ret = proxy_->SyncCall(request, response);
-    } else if (localClient_) {
-        ret = localClient_->SyncCall(request, response);
+    } else if (Client_) {
+        ret = Client_->SyncCall(request, response);
     } else {
         throw std::runtime_error{ "No valid client available for operation." };
     }

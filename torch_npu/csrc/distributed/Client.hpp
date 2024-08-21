@@ -27,7 +27,6 @@ class Client {
 public:
     Client(const std::string& socketPath);  // 用于 local client
     Client(const std::string& host, uint16_t port);  // 用于 tcp client
-    ~Client();
     int Connect() noexcept;
     int LocalConnect() noexcept;
     int Close() noexcept;

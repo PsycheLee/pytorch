@@ -13,7 +13,7 @@ public:
     Proxy(const std::string& localSocketPath, const std::string& tcpHost, uint16_t tcpPort);
     void Start();
     void Stop();
-    void SyncCall();
+    int SyncCall();
 
 private:
     void HandleLocalServerMessage(const StoreMessage& message);
