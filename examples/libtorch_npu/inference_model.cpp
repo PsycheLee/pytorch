@@ -5,16 +5,15 @@
 #include <torch/script.h>
 
 #include "torch_npu/torch_npu.h"
-#include "torch_npu/csrc/core/npu/NPUException.h"
 
 
 int main(int argc, char*argv[]) {
     if (1 == argc || argc > 2) {
-        TORCH_CHECK(false, "Please input the model name!", PTA_ERROR(ErrCode::PARAM))
+        TORCH_CHECK(false, "Please input the model name!")
     }
 
     if (!argv[1]) {
-        TORCH_CHECK(false, "Got invalid model name!", PTA_ERROR(ErrCode::VALUE))
+        TORCH_CHECK(false, "Got invalid model name!")
     }
     std::string pt_model_path = argv[1];
 
