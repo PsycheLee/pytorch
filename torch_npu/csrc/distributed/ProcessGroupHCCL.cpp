@@ -46,6 +46,7 @@
 #include "torch_npu/csrc/framework/FormatHelper.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
 #include "torch_npu/csrc/framework/interface/HcclInterface.h"
+#include "torch_npu/csrc/profiler/npu_profiler.h"
 #include <c10d/Utils.hpp>
 
 namespace c10d_npu {
@@ -1364,6 +1365,47 @@ std::string ProcessGroupHCCL::getHcclCommNameWithoutInit(int rankid, std::vector
     return name_str;
 }
 
+int ProcessGroupHCCL::mstxRecordHcclStart(
+    const std::string &opName,
+    HcclComm comm,
+    HcclDataType &dataType,
+    uint64_t &dataCnt,
+    aclrtStream stream)
+{
+    static std::map<HcclDataType, std::string> dataTypes = {
+        {HCCL_DATA_TYPE_INT8, "int8"},
+        {HCCL_DATA_TYPE_INT16, "int16"},
+        {HCCL_DATA_TYPE_INT32, "int32"},
+        {HCCL_DATA_TYPE_FP16, "fp16"},
+        {HCCL_DATA_TYPE_FP32, "fp32"},
+        {HCCL_DATA_TYPE_INT64, "int64"},
+        {HCCL_DATA_TYPE_UINT64, "uint64"},
+        {HCCL_DATA_TYPE_UINT8, "uint8"},
+        {HCCL_DATA_TYPE_UINT16, "uint16"},
+        {HCCL_DATA_TYPE_UINT32, "uint32"},
+        {HCCL_DATA_TYPE_FP64, "fp64"},
+        {HCCL_DATA_TYPE_BFP16, "bfp16"}
+    };
+    if (!torch_npu::profiler::mstxEnable()) {
+        return 0;
+    }
+    std::string data_type_str = "na";
+    auto iter = dataTypes.find(dataType);
+    if (iter != dataTypes.end()) {
+        data_type_str = dataTypes.at(dataType);
+    }
+    char commName[MAX_GROUP_NAME];
+    HCCL_CHECK_ERROR(at_npu::native::hccl::HcclGetCommNameFace(comm, commName));
+    std::string hccl_message_str = opName + "_" + std::string(commName) +
+                                   "_" + data_type_str + "_" + std::to_string(dataCnt);
+    return torch_npu::profiler::mstxRangeStart(hccl_message_str.c_str(), stream);
+}
+
+void ProcessGroupHCCL::mstxRecordHcclEnd(int rangeId)
+{
+    torch_npu::profiler::mstxRangeEnd(rangeId);
+}
+
 void ProcessGroupHCCL::silenceCheck(at::Tensor &input, c10d::OpType opType)
 {
     if (input.scalar_type() != at::kFloat && input.scalar_type() != at::kBFloat16) {
@@ -1547,6 +1589,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allreduce(
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(input);
             auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
+            auto rangeId = mstxRecordHcclStart("HcclAllreduce", comm, hcclType, numel, stream.stream(false));
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
                 auto hccl_result = HcclAllReduce(
                     inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream.stream(false));
@@ -1558,6 +1601,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allreduce(
             cmd.SetCustomHandler(hccl_call);
             cmd.Run();
 
+            mstxRecordHcclEnd(rangeId);
             return HCCL_SUCCESS;
         },
         c10d::OpType::ALLREDUCE);
@@ -1657,6 +1701,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::broadcast(
             auto inputDataPtr = input.data_ptr();
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
+            auto rangeId = mstxRecordHcclStart("HcclBroadcast", comm, hcclType, numel, stream.stream(false));
             auto hccl_call = [inputDataPtr, numel, hcclType, root, comm, stream, is_dispatched]() -> int {
                 auto hccl_result = HcclBroadcast(inputDataPtr, numel, hcclType, root, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -1667,6 +1712,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::broadcast(
             cmd.SetCustomHandler(hccl_call);
             cmd.Run();
 
+            mstxRecordHcclEnd(rangeId);
             return HCCL_SUCCESS;
         },
         c10d::OpType::BROADCAST);
@@ -1698,6 +1744,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::reduce(
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(input);
             auto reduceOp = getHcclReduceOp(opts.reduceOp, input);
+            auto rangeId = mstxRecordHcclStart("HcclReduce", comm, hcclType, numel, stream.stream(false));
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, reduceOp, rank, comm, stream, is_dispatched]() -> int {
                 auto hccl_result = hcclReduce(
                     inputDataPtr, outputDataPtr, numel, hcclType, reduceOp, rank, comm, stream.stream(false));
@@ -1709,6 +1756,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::reduce(
             cmd.SetCustomHandler(hccl_call);
             cmd.Run();
 
+            mstxRecordHcclEnd(rangeId);
             return HCCL_SUCCESS;
         },
         c10d::OpType::REDUCE);
@@ -1785,6 +1833,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather(
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
+            auto rangeId = mstxRecordHcclStart("HcclAllgather", comm, hcclType, numel, stream.stream(false));
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched]() -> int {
                 auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -1795,6 +1844,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather(
             cmd.SetCustomHandler(hccl_call);
             cmd.Run();
 
+            mstxRecordHcclEnd(rangeId);
             return HCCL_SUCCESS;
         },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {},
@@ -1846,6 +1896,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather_togathe
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
+            auto rangeId = mstxRecordHcclStart("HcclAllGather", comm, hcclType, numel, stream.stream(false));
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched]() -> int {
                 auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -1856,6 +1907,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::allgather_togathe
             cmd.SetCustomHandler(hccl_call);
             cmd.Run();
 
+            mstxRecordHcclEnd(rangeId);
             return HCCL_SUCCESS;
         },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {},
@@ -1892,6 +1944,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::_allgather_base(
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
+            auto rangeId = mstxRecordHcclStart("HcclAllGather", comm, hcclType, numel, stream.stream(false));
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched]() -> int {
                 auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -1902,6 +1955,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::_allgather_base(
             cmd.SetCustomHandler(hccl_call);
             cmd.Run();
 
+            mstxRecordHcclEnd(rangeId);
             return HCCL_SUCCESS;
         },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {},
@@ -1933,6 +1987,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::reduce_scatter(
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(output);
             auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
+            auto rangeId = mstxRecordHcclStart("HcclReduceScatter", comm, hcclType, numel, stream.stream(false));
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
                 auto hccl_result = HcclReduceScatter(
                     inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream.stream(false));
@@ -1944,6 +1999,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::reduce_scatter(
             cmd.SetCustomHandler(hccl_call);
             cmd.Run();
 
+            mstxRecordHcclEnd(rangeId);
             return HCCL_SUCCESS;
         },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {
@@ -2001,6 +2057,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::_reduce_scatter_b
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(output);
             auto hcclReduceOp = hcclOp[opts.reduceOp];
+            auto rangeId = mstxRecordHcclStart("HcclReduceScatter", comm, hcclType, numel, stream.stream(false));
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
                 auto hccl_result = HcclReduceScatter(
                     inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream.stream(false));
@@ -2012,6 +2069,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::_reduce_scatter_b
             cmd.SetCustomHandler(hccl_call);
             cmd.Run();
 
+            mstxRecordHcclEnd(rangeId);
             return HCCL_SUCCESS;
         },
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {},
@@ -2123,6 +2181,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::scatter(
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(output);
             auto hcclType = getHcclDataType(input.scalar_type());
+            auto rangeId = mstxRecordHcclStart("HcclScatter", comm, hcclType, numel, stream.stream(false));
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, root, comm, stream, is_dispatched]() -> int {
                 auto hccl_result = hcclScatter(inputDataPtr, outputDataPtr, numel, hcclType, root, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -2133,6 +2192,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::scatter(
             cmd.SetCustomHandler(hccl_call);
             cmd.Run();
 
+            mstxRecordHcclEnd(rangeId);
             return HCCL_SUCCESS;
         },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {
@@ -2175,6 +2235,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::send(
             auto inputDataPtr = input.data_ptr();
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
+            auto rangeId = mstxRecordHcclStart("HcclSend", comm, hcclType, numel, stream.stream(false));
             auto hccl_call = [inputDataPtr, numel, hcclType, dstRank, comm, stream, is_dispatched]() -> int {
                 auto hccl_result = HcclSend(inputDataPtr, numel, hcclType, dstRank, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -2185,6 +2246,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::send(
             cmd.SetCustomHandler(hccl_call);
             cmd.Run();
 
+            mstxRecordHcclEnd(rangeId);
             return HCCL_SUCCESS;
         },
         c10d::OpType::SEND);
@@ -2209,6 +2271,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::recv(
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(output);
             auto hcclType = getHcclDataType(output.scalar_type());
+            auto rangeId = mstxRecordHcclStart("HcclRecv", comm, hcclType, numel, stream.stream(false));
             auto hccl_call = [outputDataPtr, numel, hcclType, srcRank, comm, stream, is_dispatched]() -> int {
                 auto hccl_result = HcclRecv(outputDataPtr, numel, hcclType, srcRank, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -2219,6 +2282,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::recv(
             cmd.SetCustomHandler(hccl_call);
             cmd.Run();
 
+            mstxRecordHcclEnd(rangeId);
             return HCCL_SUCCESS;
         },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {},
