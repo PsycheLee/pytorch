@@ -2,6 +2,7 @@ from unittest.mock import MagicMock
 
 from torch_npu.profiler.profiler_action_controller import ProfActionController
 from torch_npu.profiler.profiler_interface import ProfInterface
+from torch_npu.profiler import profile
 from torch_npu.profiler import ProfilerAction
 from torch_npu.testing.testcase import TestCase, run_tests
 
@@ -9,6 +10,7 @@ from torch_npu.testing.testcase import TestCase, run_tests
 class TestActionController(TestCase):
 
     def setUp(self):
+        self.prof = profile()
         self.prof_if = ProfInterface()
         self.prof_if.init_trace = MagicMock(name='init_trace')
         self.prof_if.start_trace = MagicMock(name='start_trace')
@@ -16,7 +18,7 @@ class TestActionController(TestCase):
         self.prof_if.finalize_trace = MagicMock(name='finalize_trace')
         self.on_trace_ready = MagicMock(name='on_trace_ready')
         self.prof_if.delete_prof_dir = MagicMock(name='delete_prof_dir')
-        self.action_controller = ProfActionController(self.prof_if, self.on_trace_ready)
+        self.action_controller = ProfActionController(self.prof, self.prof_if, self.on_trace_ready)
         self.test_cases = [
             # call_cnt_list: [init_trace, start_trace, stop_trace, finalize_trace, on_trace_ready, delete_prof_dir]
             [ProfilerAction.NONE, ProfilerAction.NONE, [0, 0, 0, 0, 0, 0]],
