@@ -422,7 +422,7 @@ void ParallelTcpServer::ProcessClientEvent(int epFd, int fd, uint32_t event,
     if (event & EPOLLIN) {
         pos->second.ReceiveData();
         while (pos->second.HasNextReq()) {
-            auto response = socketPath_.empty() ? process_(fd, pos->second.NextRequest()) : callback_(pos->second.NextRequest());
+            auto response = isLocalServer_ ? callback_(pos->second.NextRequest()) : process_(fd, pos->second.NextRequest());
             pos->second.SendResponse(response);
         }
 
