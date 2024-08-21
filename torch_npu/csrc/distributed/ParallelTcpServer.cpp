@@ -106,8 +106,8 @@ ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, uint16_t port, ServerPr
     : threadNum_{ std::max(4U, threadNum) }, port_{ port }, process_{ std::move(process) }
 {}
 
-ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, const std::string& socketPath, CallBackFn callback) noexcept
-    : threadNum_{ std::max(4U, threadNum) }, socketPath_{ socketPath }, callback_{ std::move(callback) }
+ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, const std::string& localSocketPath, CallBackFn callback) noexcept
+    : threadNum_{ std::max(4U, threadNum) }, localSocketPath_{ localSocketPath }, callback_{ std::move(callback) }
 {
     isLocalServer_ = true;
 }
@@ -121,7 +121,7 @@ int ParallelTcpServer::Start() noexcept
     }
 
     if(isLocalServer_){
-       listenSocket_ = CreateLocalSocket(socketPath_); 
+       listenSocket_ = CreateLocalSocket(localSocketPath_); 
     }else{
         listenSocket_ = CreateSocket(port_);
     } 
@@ -249,11 +249,11 @@ int ParallelTcpServer::CreateSocket(uint16_t port) noexcept
     return sockFd;
 }
 
-int ParallelTcpServer::CreateLocalSocket(const std::string& socketPath) noexcept
+int ParallelTcpServer::CreateLocalSocket(const std::string& localSocketPath) noexcept
 {
     struct sockaddr_un servAddr {};
     servAddr.sun_family = AF_UNIX;
-    strncpy(servAddr.sun_path, socketPath.c_str(), sizeof(servAddr.sun_path) - 1);
+    strncpy(servAddr.sun_path, localSocketPath.c_str(), sizeof(servAddr.sun_path) - 1);
 
     auto sockFd = ::socket(AF_UNIX, SOCK_STREAM, 0);
     if (sockFd < 0) {
@@ -261,7 +261,7 @@ int ParallelTcpServer::CreateLocalSocket(const std::string& socketPath) noexcept
         return -1;
     }
 
-    unlink(socketPath.c_str());  // Remove any existing socket file
+    unlink(localSocketPath.c_str());  // Remove any existing socket file
 
     auto ret = ::bind(sockFd, reinterpret_cast<struct sockaddr *>(&servAddr), sizeof(servAddr));
     if (ret != 0) {

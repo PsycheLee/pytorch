@@ -10,7 +10,7 @@ namespace pta {
 
 class Proxy {
 public:
-    Proxy(const std::string& localSocketPath, const std::string& tcpHost, uint16_t tcpPort);
+    Proxy(const std::string& localSocketPath, const std::string& host, uint16_t port);
     void Start();
     void Stop();
     int SyncCall();

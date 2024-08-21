@@ -31,8 +31,8 @@ namespace c10d {
 namespace pta {
 static constexpr uint32_t READ_BUF_SZ = 256;
 
-Client::Client(const std::string& socketPath)
-    : path_(std::move(socketPath) ), socketFd_(-1) {}
+Client::Client(const std::string& localSocketPath)
+    : localSocketPath_(std::move(localSocketPath) ), socketFd_(-1) {}
 
 Client::Client(const std::string& host, uint16_t port)
     : host_{ std::move(host) }, port_{ port }, socketFd_(-1) {}
@@ -84,7 +84,7 @@ int Client::LocalConnect() {
     }
     struct sockaddr_un servAddr {};
     servAddr.sun_family = AF_UNIX;
-    strncpy(servAddr.sun_path, path_.c_str(), sizeof(servAddr.sun_path) - 1);
+    strncpy(servAddr.sun_path, localSocketPath_.c_str(), sizeof(servAddr.sun_path) - 1);
 
     int lastError = 0;
     auto endTime = std::chrono::steady_clock::now() + std::chrono::minutes(1);
@@ -95,7 +95,7 @@ int Client::LocalConnect() {
         }
 
         if (errno != lastError) {
-            LOG(ERROR) << "connect socket to local server(" << path << ") failed " << errno << " : " << strerror(errno);
+            LOG(ERROR) << "connect socket to local server(" << localSocketPath_ << ") failed " << errno << " : " << strerror(errno);
             lastError = errno;
         }
 

@@ -25,16 +25,17 @@ namespace c10d {
 namespace pta {
 class Client {
 public:
-    Client(const std::string& socketPath);  // 用于 local client
-    Client(const std::string& host, uint16_t port);  // 用于 tcp client
+    Client(const std::string& localSocketPath);  // for local client
+    Client(const std::string& host, uint16_t port);  // for tcp client
     int Connect() noexcept;
     int LocalConnect() noexcept;
     int Close() noexcept;
+    int LocalClose() noexcept;
     int SyncCall(const StoreMessage &request, StoreMessage &response) noexcept;
     int SetReceiveTimeout(const std::chrono::milliseconds &value) const noexcept;
 
 private:
-    const std::string path_;
+    const std::string localSocketPath_;
     const std::string host_;
     const uint16_t port_;
     int socketFd_;
