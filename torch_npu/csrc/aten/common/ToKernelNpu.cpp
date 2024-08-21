@@ -136,7 +136,7 @@ at::Tensor NPUNativeFunctions::to(
   if (at::ScalarType::Double == dtype) {
     static auto warn_once = []() {
         std::cout << "Warning: Device do not support double dtype now, " \
-                     "dtype cast repalce with float." << std::endl;
+                     "dtype cast replace with float." << std::endl;
         return true;
     }();
   }
