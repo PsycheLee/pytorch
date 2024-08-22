@@ -1364,6 +1364,49 @@ std::string ProcessGroupHCCL::getHcclCommNameWithoutInit(int rankid, std::vector
     return name_str;
 }
 
+std::string ProcessGroupHCCL::getMstxHcclMsg(
+    const std::string &opName, uint64_t dataCnt, HcclDataType dataType, HcclComm comm)
+{
+    static std::map<HcclDataType, std::string> dataTypes = {
+        {HCCL_DATA_TYPE_INT8, "int8"},
+        {HCCL_DATA_TYPE_INT16, "int16"},
+        {HCCL_DATA_TYPE_INT32, "int32"},
+        {HCCL_DATA_TYPE_FP16, "fp16"},
+        {HCCL_DATA_TYPE_FP32, "fp32"},
+        {HCCL_DATA_TYPE_INT64, "int64"},
+        {HCCL_DATA_TYPE_UINT64, "uint64"},
+        {HCCL_DATA_TYPE_UINT8, "uint8"},
+        {HCCL_DATA_TYPE_UINT16, "uint16"},
+        {HCCL_DATA_TYPE_UINT32, "uint32"},
+        {HCCL_DATA_TYPE_FP64, "fp64"},
+        {HCCL_DATA_TYPE_BFP16, "bfp16"}
+    };
+    static std::map<HcclComm, std::string> commNames;
+    if (!torch_npu::profiler::mstxEnable()) {
+        return "";
+    }
+    std::string hccl_message_str = opName + "@";
+    auto nameIter = commNames.find(comm);
+    if (nameIter == commNames.end()) {
+        char commName[MAX_GROUP_NAME_LEN];
+        HCCL_CHECK_ERROR(at_npu::hccl::HcclGetCommNameFace(comm, commName));
+        std::string name(commName);
+        commNames.insert({comm, name});
+        hccl_message_str += name;
+    } else {
+        hccl_message_str += nameIter->second;
+    }
+    hccl_message_str += "@";
+    std::string data_type_str = "na";
+    auto iter = dataTypes.find(dataType);
+    if (iter != dataTypes.end()) {
+        data_type_str = iter->second;
+    }
+    hccl_message_str = hccl_message_str + data_type_str + "@" + std::to_string(dataCnt);
+    data_type_str = "_";
+    return hccl_message_str;
+}
+
 void ProcessGroupHCCL::silenceCheck(at::Tensor &input, c10d::OpType opType)
 {
     if (input.scalar_type() != at::kFloat && input.scalar_type() != at::kBFloat16) {
