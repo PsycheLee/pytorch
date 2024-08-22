@@ -221,7 +221,6 @@ class TestMode(TestCase):
         with self.assertRaisesRegex(ValueError, "loaded state dict has a different number of parameter groups"):
             optimizer1.load_state_dict(optimizer2.state_dict())
 
-    # @unittest.skip("the stdout log cann't be got through `process.stdout.read()` in CI.")
     def test_aclopCompile(self):
         path = os.path.join(os.path.dirname(__file__), '_fault_mode_cases/error_aclopCompileAndExecute.py')
         process = subprocess.Popen(["python", f"{path}"], shell=False, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
