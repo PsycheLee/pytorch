@@ -15,6 +15,7 @@
  */
 #include "ParallelTcpServer.hpp"
 #include "ParallelTcpStore.hpp"
+#include "Proxy.hpp"
 
 namespace c10d {
 namespace pta {
@@ -265,7 +266,7 @@ bool ParallelStoreServer::CheckAllKeysExistInLock(const std::vector<std::string>
 std::mutex ParallelTcpStore::cacheServerMutex_;
 std::unordered_map<uint16_t, std::weak_ptr<pta::ParallelStoreServer>> ParallelTcpStore::cachedServers_;
 
-ParallelTcpStore::ParallelTcpStore(const std::string& host, const TCPStoreOptions& opts)
+ParallelTcpStore::ParallelTcpStore(const std::string &host, const c10d::TCPStoreOptions &opts)
     : Store(opts.timeout)
 {
     if (opts.isServer) {
@@ -279,10 +280,10 @@ ParallelTcpStore::ParallelTcpStore(const std::string& host, const TCPStoreOption
     char* local_rank_env = std::getenv("LOCAL_RANK");
         
     if (local_rank_env == nullptr) {           
-        proxy_ = std::make_unique<pta::Proxy>("/tmp/torch_dist_store", host, opts.port); // if LOCAL_RANK not exist,agent->proxy
+        proxy_ = std::make_unique<pta::Proxy>("/mnt/torch_dist_store", host, opts.port); // if LOCAL_RANK not exist,agent->proxy
         proxy_->Start();
     } else {
-        client_("/tmp/torch_dist_store"); // if LOCAL_RANK exist,worker->client
+        client_("/mnt/torch_dist_store"); // if LOCAL_RANK exist,worker->client
         if (client_.LocalConnect() != 0) {
         throw std::runtime_error{ std::string("connect local client to server failed.") };
     }

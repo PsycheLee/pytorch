@@ -134,11 +134,11 @@ private:
     static int SetNonBlocking(int fd) noexcept;
 
 private:
-    const uint32_t threadNum_;
-    const std::uint16_t port_;
-    const std::string localSocketPath_;
-    const ServerProcFn process_;
-    const CallBackFn callback_;
+    const uint32_t threadNum_{ 0 };
+    const std::uint16_t port_{ 0 };
+    const std::string localSocketPath_{};
+    const ServerProcFn process_{};
+    const CallBackFn callback_{};
     int listenSocket_{ -1 };
     int epCtlFd_{ -1 };
     bool isLocalServer_{ false };

@@ -26,10 +26,12 @@
 
 #include "c10d/TCPStore.hpp"
 #include "Client.hpp"
-#include "Proxy.hpp"
 #include "ParallelTcpServer.hpp"
 namespace c10d {
 namespace pta {
+    
+class Proxy;
+
 using CallBackFn = std::function<StoreMessage(const StoreMessage&)>;
 class ParallelStoreServer {
 public:    

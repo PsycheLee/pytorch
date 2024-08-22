@@ -1,8 +1,9 @@
 #include "Proxy.hpp"
-#include "ParallelTcpStorer.hpp"
+#include "ParallelTcpStore.hpp"
 #include "Client.hpp"
 #include "c10/util/Exception.h"
 #include <stdexcept>
+#include "StoreMessagePacker.hpp"
 
 namespace c10d {
 namespace pta {

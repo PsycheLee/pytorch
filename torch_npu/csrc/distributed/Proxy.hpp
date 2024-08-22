@@ -2,11 +2,13 @@
 
 #include <memory>
 #include <string>
-#include "ParallelTcpStore.hpp"
 #include "Client.hpp"
+#include "StoreMessagePacker.hpp"
 
 namespace c10d {
 namespace pta {
+
+class ParallelStoreServer;
 
 class Proxy {
 public:
