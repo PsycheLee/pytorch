@@ -242,7 +242,7 @@ class TestMode(TestCase):
         process.wait()
         self.assertIn(
             "EZ9999",
-            ""
+            error
         )
 
     def test_ascyn(self):
