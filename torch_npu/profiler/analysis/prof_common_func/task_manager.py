@@ -180,11 +180,11 @@ class ConcurrentTasksManager:
             self.__run_in_mainprocess(task_info)
 
     def __run_in_subprocess(self, task_info):
-        user_input = {}
+        task_input = {}
         for dep in task_info.task.deps:
             dep_task = self.task_infos.get(dep)
             if dep_task:
-                user_input[dep] = self.task_infos.get(dep).output
+                task_input[dep] = self.task_infos.get(dep).output
 
         def func_nop(*args, **kws):
             pass
@@ -204,11 +204,30 @@ class ConcurrentTasksManager:
             send_result_to_manager(info.pipe[1], ret_code, output)
 
         self.__add_listening(task_info)
-        p = multiprocessing.Process(target=process_task_func, args=(task_info, user_input))
-        task_info.handler = p
-        p.start()
-        os.close(task_info.pipe[1])
-        task_info.pipe = (task_info.pipe[0], -1)
+        if multiprocessing.current_process().daemon:
+            # parent process is a daemon process
+            try:
+                process_pid = os.fork()
+            except OSError as e:
+                print_error_msg(f"An error occurred: {e}")
+                raise OSError("Fork process failed!") from e
+            else:
+                if process_pid == 0:
+                    task_info.handler = multiprocessing.current_process()
+                    process_task_func(info=task_info, deps_input=task_input)
+                    os._exit(0)
+                elif process_pid < 0:
+                    print_error_msg("Fork process failed")
+                else:
+                    os.close(task_info.pipe[1])
+                    task_info.pipe = (task_info.pipe[0], -1)
+        else:
+            # parent process is not a daemon process
+            p = multiprocessing.Process(target=process_task_func, args=(task_info, task_input))
+            task_info.handler = p
+            p.start()
+            os.close(task_info.pipe[1])
+            task_info.pipe = (task_info.pipe[0], -1)
 
     def __run_in_pthread(self, task_info):
         user_input = {}
