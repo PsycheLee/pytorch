@@ -93,9 +93,9 @@ private:
     static std::shared_ptr<pta::ParallelStoreServer> GetSharedServer(const std::string &initKey, uint16_t port,
         c10::optional<std::size_t> numWorkers);
 
-private:
+private:  
+    pta::Client client_; 
     std::unique_ptr<pta::Proxy> proxy_;
-    std::unique_ptr<pta::Client> client_; 
     std::shared_ptr<pta::ParallelStoreServer> server_;
     std::mutex clientMutex_;
     std::condition_variable initWaitCond_;

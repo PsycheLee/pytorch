@@ -15,6 +15,7 @@
  */
 #include <sys/socket.h>
 #include <sys/epoll.h>
+#include <sys/un.h>
 #include <netinet/in.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -106,7 +107,7 @@ ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, uint16_t port, ServerPr
     : threadNum_{ std::max(4U, threadNum) }, port_{ port }, process_{ std::move(process) }
 {}
 
-ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, const std::string& localSocketPath, CallBackFn callback) noexcept
+ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, const std::string localSocketPath, CallBackFn callback) noexcept
     : threadNum_{ std::max(4U, threadNum) }, localSocketPath_{ localSocketPath }, callback_{ std::move(callback) }
 {
     isLocalServer_ = true;

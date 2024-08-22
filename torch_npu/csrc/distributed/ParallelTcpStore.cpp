@@ -282,7 +282,7 @@ ParallelTcpStore::ParallelTcpStore(const std::string& host, const TCPStoreOption
         proxy_ = std::make_unique<pta::Proxy>("/tmp/torch_dist_store", host, opts.port); // if LOCAL_RANK not exist,agent->proxy
         proxy_->Start();
     } else {
-        client_ = std::make_unique<pta::client>("/tmp/torch_dist_store"); // if LOCAL_RANK exist,worker->client
+        client_("/tmp/torch_dist_store"); // if LOCAL_RANK exist,worker->client
         if (client_.LocalConnect() != 0) {
         throw std::runtime_error{ std::string("connect local client to server failed.") };
     }
@@ -300,8 +300,8 @@ ParallelTcpStore::~ParallelTcpStore() noexcept
     if (proxy_) {
         proxy_->Stop();
     }
-    if (client_) {
-        client_->LocalClose();
+    else {
+        client_.LocalClose();
     }
 }
 
@@ -419,10 +419,8 @@ int64_t ParallelTcpStore::IncreaseKey(const std::string &key, int64_t value)
     int ret = -1;
     if (proxy_) {
         ret = proxy_->SyncCall(request, response);
-    } else if (client_) {
-        ret = client_->SyncCall(request, response);
     } else {
-        throw std::runtime_error{ "No valid client available for operation." };
+        ret = client_.SyncCall(request, response);
     }
 
     if (ret != 0) {

@@ -1,16 +1,17 @@
 #include "Proxy.hpp"
-#include "ParallelStoreServer.hpp"
+#include "ParallelTcpStorer.hpp"
+#include "Client.hpp"
 #include "c10/util/Exception.h"
 #include <stdexcept>
 
 namespace c10d {
 namespace pta {
 
-Proxy::Proxy(const std::string& localSocketPath, const std::string& host, uint16_t port)
-    : localServer_(std::make_unique<ParallelStoreServer>(localSocketPath,
+Proxy::Proxy(const std::string localSocketPath, const std::string host, uint16_t port)
+    : localServer_(std::make_unique<pta::ParallelStoreServer>(localSocketPath,
     [this](const StoreMessage& msg) { return this->HandleLocalServerMessage(msg); }
     )),
-    tcpClient_(std::make_unique<Client>(host, port))
+    tcpClient_(std::make_unique<pta::Client>(host, port))
 {
 }
 

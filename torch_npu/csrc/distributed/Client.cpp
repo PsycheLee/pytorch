@@ -31,13 +31,14 @@ namespace c10d {
 namespace pta {
 static constexpr uint32_t READ_BUF_SZ = 256;
 
-Client::Client(const std::string& localSocketPath)
+Client::Client(const std::string localSocketPath)
     : localSocketPath_(std::move(localSocketPath) ), socketFd_(-1) {}
 
-Client::Client(const std::string& host, uint16_t port)
+Client::Client(const std::string host, uint16_t port)
     : host_{ std::move(host) }, port_{ port }, socketFd_(-1) {}
 
-int Client::Connect() {
+int Client::Connect() noexcept 
+{
     socketFd_ = socket(AF_INET, SOCK_STREAM, 0);
     if (socketFd_ < 0) {
         LOG(ERROR) << "create tcp client socket failed " << errno << " : " << strerror(errno);
@@ -76,7 +77,21 @@ int Client::Connect() {
     return -1;
 }
 
-int Client::LocalConnect() {
+int Client::Close() noexcept
+{
+    auto ret = close(socketFd_);
+    if (ret == 0) {
+        socketFd_ = -1;
+        return 0;
+    }
+
+    LOG(ERROR) << "close socket to server(" << host_ << ":" << port_ << ") failed " << errno << " : " <<
+        strerror(errno);
+    return ret;
+}
+
+int Client::LocalConnect() noexcept 
+{
     socketFd_ = socket(AF_UNIX, SOCK_STREAM, 0);
     if (socketFd_ < 0) {
         LOG(ERROR) << "Create local socket failed: " << strerror(errno);
@@ -113,19 +128,7 @@ int Client::LocalConnect() {
 
 }
 
-int Client::LocalClose() {
-    auto ret = close(socketFd_);
-    if (ret == 0) {
-        socketFd_ = -1;
-        return 0;
-    }
-
-    LOG(ERROR) << "close socket to server(" << localSocketPath_ << ") failed " << errno << " : " <<
-        strerror(errno);
-    return ret;
-}
-
-int Client::Close() noexcept
+int Client::LocalClose() noexcept 
 {
     auto ret = close(socketFd_);
     if (ret == 0) {
@@ -133,7 +136,7 @@ int Client::Close() noexcept
         return 0;
     }
 
-    LOG(ERROR) << "close socket to server(" << host_ << ":" << port_ << ") failed " << errno << " : " <<
+    LOG(ERROR) << "close socket to server(" << localSocketPath_ << ") failed " << errno << " : " <<
         strerror(errno);
     return ret;
 }
