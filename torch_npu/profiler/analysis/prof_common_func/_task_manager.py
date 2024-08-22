@@ -8,9 +8,10 @@ import fcntl
 import pickle
 from enum import Enum
 from abc import ABC, abstractmethod
-
+import psutil
 from torch_npu.utils._error_code import ErrCode, prof_error
 from ._constant import print_error_msg
+
 
 __all__ = []
 
@@ -195,7 +196,7 @@ class ConcurrentTasksManager:
         def stdout_wrapper(text):
             send_print_req_to_manager(task_info.pipe[1], text)
 
-        def process_task_func(info, deps_input):
+        def child_process_task(info, deps_input):
             os.close(info.pipe[0])
             task = info.task
             # 父进程内有其他python线程，此处子进程对stdout操作可能导致死锁，因此打印信息统一发送给父进程处理
@@ -207,11 +208,25 @@ class ConcurrentTasksManager:
             send_result_to_manager(info.pipe[1], ret_code, output)
 
         self.__add_listening(task_info)
-        p = multiprocessing.Process(target=process_task_func, args=(task_info, user_input))
-        task_info.handler = p
-        p.start()
-        os.close(task_info.pipe[1])
-        task_info.pipe = (task_info.pipe[0], -1)
+        if multiprocessing.current_process().daemon:
+            # 父进程是守护进程
+            process_pid = os.fork()
+            if process_pid == 0:
+                process_task_func(info=task_info, deps_input=user_input)
+                task_info.handler = psutil.Process(pid=os.getpid())
+                os._exit(0)
+            elif process_pid < 0:
+                print_error_msg("Fork process error!")
+            else:
+                os.close(task_info.pipe[1])
+                task_info.pipe = (task_info.pipe[0], -1)
+        else:
+            # 父进程不是守护进程
+            p = multiprocessing.Process(target=process_task_func, args=(task_info, user_input))
+            task_info.handler = p
+            p.start()
+            os.close(task_info.pipe[1])
+            task_info.pipe = (task_info.pipe[0], -1)
 
     def __run_in_pthread(self, task_info):
         user_input = {}
@@ -359,8 +374,12 @@ class ConcurrentTasksManager:
     def __stop_task(self, task_info):
         if task_info.handler is None:
             return
-        if not task_info.handler.is_alive():
-            return
+        if ((task_info.task.mode & ConcurrentMode.SUB_PROCESS) != 0) and multiprocessing.current_process().daemon:
+            if not task_info.handler.is_running():
+                return
+        else:
+            if not task_info.handler.is_alive():
+                return
 
         if (task_info.task.mode & ConcurrentMode.SUB_PROCESS) != 0:
             task_info.handler.terminate()

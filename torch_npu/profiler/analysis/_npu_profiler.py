@@ -21,6 +21,10 @@ class NpuProfiler:
         profiler_path_list = ProfilerPathManager.get_profiler_path_list(input_path)
         if not profiler_path_list:
             return
+        #在线解析场景 or 离线解析一份profiling数据场景
+        if len(profiler_path_list) == 1:
+            ProfilingParser(profiler_path_list[0], analysis_type, output_path, kwargs).analyse_profiling_data()
+            return
         # 多profiling数据的解析
         multiprocessing.set_start_method("fork", force=True)
         process_number = min(kwargs.get("max_process_number", Constant.DEFAULT_PROCESS_NUMBER),
