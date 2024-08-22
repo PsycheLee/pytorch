@@ -26,7 +26,7 @@ from torch_npu.dynamo import _get_global_npu_backend
 
 
 def test_for():
-    pass
+    x = 1
 
 
 def get_device_npu(args, kwargs):
