@@ -100,7 +100,7 @@ using CallBackFn = std::function<StoreMessage(const StoreMessage&)>;
 class ParallelTcpServer {
 public:   
     explicit ParallelTcpServer(uint32_t threadNum, uint16_t port, ServerProcFn process) noexcept;
-    explicit ParallelTcpServer(uint32_t threadNum, const std::string& localSocketPath, CallBackFn callback) noexcept;     
+    explicit ParallelTcpServer(uint32_t threadNum, const std::string localSocketPath, CallBackFn callback) noexcept;     
 
     int Start() noexcept;
     int LocalStart() noexcept;
@@ -137,8 +137,8 @@ private:
     const uint32_t threadNum_{ 0 };
     const std::uint16_t port_{ 0 };
     const std::string localSocketPath_{};
-    const ServerProcFn process_{};
-    const CallBackFn callback_{};
+    const ServerProcFn process_{ nullptr };
+    const CallBackFn callback_{ nullptr };
     int listenSocket_{ -1 };
     int epCtlFd_{ -1 };
     bool isLocalServer_{ false };

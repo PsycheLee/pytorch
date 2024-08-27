@@ -25,11 +25,9 @@ namespace c10d {
 namespace pta {
 class Client {
 public:
-    Client(const std::string localSocketPath) noexcept;  // for local client
     Client(const std::string host, uint16_t port) noexcept;  // for tcp client
-    // Client() noexcept;
-    // void init(const std::string localSocketPath) noexcept;
-    // void init(const std::string host, uint16_t port) noexcept;
+    Client() noexcept;
+    void init(std::string localSocketPath) noexcept;
     int Connect() noexcept;
     int Close() noexcept;
     int LocalConnect() noexcept;
@@ -38,9 +36,9 @@ public:
     int SetReceiveTimeout(const std::chrono::milliseconds &value) const noexcept;
 
 private:
-    const std::string localSocketPath_;
-    const std::string host_;
-    const uint16_t port_;
+    std::string localSocketPath_{};
+    const std::string host_{};
+    const uint16_t port_{0};
     int socketFd_;
 };
 } // pta

@@ -32,25 +32,14 @@ namespace c10d {
 namespace pta {
 static constexpr uint32_t READ_BUF_SZ = 256;
 
-Client::Client(const std::string localSocketPath) noexcept
-    : host_{ "" }, port_{ 0 }, localSocketPath_{ std::move(localSocketPath) }, socketFd_(-1) {}
-
 Client::Client(const std::string host, uint16_t port) noexcept
-    : host_{ std::move(host) }, port_{ port }, localSocketPath_{""}, socketFd_(-1) {}
-// Client::Client() noexcept
-//     : host_{ "" }, port_{ 0 }, localSocketPath_{ "" }, socketFd(-1)
-// {}
+    : host_{ std::move(host) }, port_{ port }, socketFd_(-1) {}
+Client::Client() noexcept {}
 
-// void Client::init(const std::string localSocketPath) noexcept
-// {
-//     localSocketPath_ = localSocketPath;
-// }
-
-// void Client::init(const std::string host, uint16_t port) noexcept
-// {
-//     host_ = host;
-//     port_ = port;
-// }
+void Client::init(std::string localSocketPath) noexcept
+{
+    localSocketPath_ = localSocketPath;
+}
 
 int Client::Connect() noexcept 
 {

@@ -16,6 +16,7 @@
 #include "ParallelTcpServer.hpp"
 #include "ParallelTcpStore.hpp"
 #include "Proxy.hpp"
+#include "Client.hpp"
 
 namespace c10d {
 namespace pta {
@@ -283,10 +284,10 @@ ParallelTcpStore::ParallelTcpStore(const std::string &host, const c10d::TCPStore
         proxy_ = std::make_unique<pta::Proxy>("/mnt/torch_dist_store", host, opts.port); // if LOCAL_RANK not exist,agent->proxy
         proxy_->Start();
     } else {
-        client_("/mnt/torch_dist_store"); // if LOCAL_RANK exist,worker->client
+        client_.init("/mnt/torch_dist_store"); // if LOCAL_RANK exist,worker->client
         if (client_.LocalConnect() != 0) {
-        throw std::runtime_error{ std::string("connect local client to server failed.") };
-    }
+            throw std::runtime_error{ std::string("connect local client to server failed.") };
+        }
     }
     if (opts.waitWorkers) {
         IncreaseKey(initKey_, 1);
