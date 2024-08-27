@@ -24,7 +24,6 @@ class TestMode(TestCase):
             message
         )
 
-    @unittest.skip("not ok only in CI.")
     def test_dist_use_same_addr(self):
         path = os.path.join(os.path.dirname(__file__), '_fault_mode_cases/error_use_same_addr.py')
 
