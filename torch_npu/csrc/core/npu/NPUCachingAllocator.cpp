@@ -878,6 +878,7 @@ class DeviceCachingAllocator {
           for (int j = 0; j < length; ++j) {
               for (const Block* const head_block : all_blocks) {
                   if (head_block->ptr <= addr && addr < head_block->ptr + head_block->size) {
+                      const_cast<Block*>(head_block)->is_safe = false;
                       return true;
                   }
               }
