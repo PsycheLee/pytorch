@@ -13,7 +13,7 @@ def same_addr():
     rank = dist.get_rank()
     torch.npu.set_device(rank)
     input_ = torch.tensor(2).npu()
-    dist.all_reduce(input_)
+    dist.broadcast(input_, src=0)
 
 
 same_addr()
