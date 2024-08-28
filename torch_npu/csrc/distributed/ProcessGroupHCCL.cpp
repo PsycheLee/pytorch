@@ -193,17 +193,15 @@ void syncStreams(
 
 void syncHcclStreams(
     const std::vector<at::Device>& devices,
+    std::vector<c10_npu::NPUEvent>& hcclEvents,
     std::vector<c10_npu::NPUStream>& hcclStreams,
-    std::vector<c10_npu::NPUEvent>& hcclCheckEvents,
     std::vector<c10_npu::NPUStream>& hcclCheckStreams)
 {
     for (size_t i = 0; i < devices.size(); ++i) {
-        c10_npu::NPUStream& hcclCheckStream = hcclCheckStreams[i];
-        c10_npu::NPUEvent& hcclCheckEvent = hcclCheckEvents[i];
-        hcclCheckEvent.record(hcclStreams[i]);
-        ASCEND_LOGI("Event: record hccl check group is successfully executed, event=%p", hcclCheckEvent.event());
-        hcclCheckEvent.block(hcclCheckStream);
-        ASCEND_LOGI("Event: block hccl check group is successfully executed, event=%p", hcclCheckEvent.event());
+        c10_npu::NPUStream& hcclStream = hcclStreams[i];
+        c10_npu::NPUEvent& hcclEvent = hcclEvents[i];
+        hcclEvent.record(hcclCheckStreams[i]);
+        hcclEvent.block(hcclStream);
     }
 }
 
@@ -1638,7 +1636,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
             silenceCheck(inputs[i], opType);
         }
     }
-    syncHcclStreams(devices, hcclStreams, hcclCheckEvents_[key], hcclCheckStreams);
+    syncHcclStreams(devices, hcclEvents_[key], hcclStreams, hcclCheckStreams);
 
     pre(hcclStreams, work);
 
