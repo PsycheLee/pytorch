@@ -533,7 +533,7 @@ protected:
     std::unordered_map<std::string, std::vector<c10_npu::NPUStream>>
         hcclStreams_;
     std::unordered_map<std::string, std::vector<c10_npu::NPUStream>>
-        hcclcheckStreams_;
+        hcclCheckStreams_;
 
     // The NPU events used to sync HCCL streams
     std::unordered_map<std::string, std::vector<c10_npu::NPUEvent>> hcclEvents_;
