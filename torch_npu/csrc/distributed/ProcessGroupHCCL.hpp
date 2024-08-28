@@ -537,7 +537,6 @@ protected:
 
     // The NPU events used to sync HCCL streams
     std::unordered_map<std::string, std::vector<c10_npu::NPUEvent>> hcclEvents_;
-    std::unordered_map<std::string, std::vector<c10_npu::NPUEvent>> hcclCheckEvents_;
 
     // The NPU events used to control task rate to protect streams
     std::unordered_map<std::string, std::vector<c10_npu::NPUEvent>>
