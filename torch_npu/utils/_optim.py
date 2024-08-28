@@ -1,3 +1,4 @@
+import warnings
 import torch
 import torch.optim.optimizer as opt
 import torch_npu
@@ -9,8 +10,8 @@ def patch_supported_devices():
     if device_name > "Ascend910B" and device_name < "Ascend910P":
         return ["cuda", "xpu", torch._C._get_privateuse1_backend_name()]
     if should_print_warning():
-        print(f"Warning: NPU does not support argument 'foreach' in this device type, "
-              f"we set foreach=False by default. Please do not set any value for this argument.")
+        warnings.warn(f"Warning: NPU does not support argument 'foreach' in this device type, "
+                      f"we set foreach=False by default. Please do not set any value for this argument.")
     return ["cuda", "xpu"] 
 
 
