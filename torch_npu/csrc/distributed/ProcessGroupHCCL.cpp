@@ -1590,7 +1590,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
         }
     }
 
-    if (c10_npu::option::OptionsManager::GetSilenceCheckFlag() != c10_npu::option::CHECK_CLOSE 
+    if (c10_npu::option::OptionsManager::GetSilenceCheckFlag() != c10_npu::option::CHECK_CLOSE
         && c10_npu::model_state().get_model_mode() == c10_npu::ModelMode::L_TRAIN) {
         for (const auto i : c10::irange(inputs.size())) {
             silenceCheck(inputs[i], opType);
