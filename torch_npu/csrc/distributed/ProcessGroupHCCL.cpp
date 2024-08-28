@@ -191,6 +191,20 @@ void syncStreams(
     }
 }
 
+void syncHcclStreams(
+    const std::vector<at::Device>& devices,
+    std::vector<c10_npu::NPUEvent>& hcclEvents,
+    std::vector<c10_npu::NPUStream>& hcclStreams,
+    std::vector<c10_npu::NPUStream>& hcclCheckStreams)
+{
+    for (size_t i = 0; i < devices.size(); ++i) {
+        c10_npu::NPUStream& hcclStream = hcclStreams[i];
+        c10_npu::NPUEvent& hcclEvent = hcclEvents[i];
+        hcclEvent.record(hcclCheckStreams[i]);
+        hcclEvent.block(hcclStream);
+    }
+}
+
 // Returns exception's what() given an exception_ptr instance.
 std::string getExceptionMsgFromExceptionPtr(const std::exception_ptr& exceptionPtr)
 {
@@ -1097,6 +1111,8 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
     c10_npu::OptionalNPUGuard npuGuard;
     std::vector<c10_npu::NPUStream> streamVal;
     streamVal.reserve(devices.size());
+    std::vector<c10_npu::NPUStream> streamCheckVal;
+    streamCheckVal.reserve(devices.size());
 
     for (size_t i = 0; i < devices.size(); ++i) {
         int numRanks = getSize();
@@ -1125,9 +1141,11 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
 
         // Creates the HCCL streams
         streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
+        streamCheckVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
     }
 
     hcclStreams_.emplace(devicesKey, std::move(streamVal));
+    hcclCheckStreams_.emplace(devicesKey, std::move(streamCheckVal));
 
     // Note: these events are created with the (default) cudaEventDisableTiming
     // flag This flag provides the best performance when used with
@@ -1608,14 +1626,16 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
         }
     }
 
+    auto& hcclCheckStreams = hcclCheckStreams_[key];
     if (c10_npu::model_state().get_model_mode() == c10_npu::ModelMode::L_TRAIN
         && c10_npu::option::OptionsManager::GetSilenceCheckFlag() != c10_npu::option::CHECK_CLOSE) {
         for (const auto i : c10::irange(inputs.size())) {
             npuGuard.set_index(devices[i].index());
-            c10_npu::NPUStreamGuard guard(hcclStreams[i]);
+            c10_npu::NPUStreamGuard guard(hcclCheckStreams[i]);
             silenceCheck(inputs[i], opType);
         }
     }
+    syncHcclStreams(devices, hcclEvents_[key], hcclStreams, hcclCheckStreams);
 
     pre(hcclStreams, work);
 
