@@ -52,6 +52,7 @@ LOAD_FUNCTION(aclrtMallocAlign32)
 LOAD_FUNCTION(aclrtDeviceCanAccessPeer)
 LOAD_FUNCTION(aclrtSynchronizeStream)
 LOAD_FUNCTION(aclrtStreamQuery)
+LOAD_FUNCTION(aclrtQueryDeviceStatus)
 LOAD_FUNCTION(aclrtReserveMemAddress)
 LOAD_FUNCTION(aclrtReleaseMemAddress)
 LOAD_FUNCTION(aclrtMallocPhysical)
@@ -430,6 +431,16 @@ aclError AclrtStreamQuery(aclrtStream stream, aclrtStreamStatus *status) {
   }
   TORCH_CHECK(func, "Failed to find function aclrtStreamQuery, Please upgrade CANN version.", PTA_ERROR(ErrCode::NOT_FOUND));
   return func(stream, status);
+}
+
+aclError AclrtQueryDeviceStatus(int32_t deviceId, aclrtDeviceStatus *deviceStatus) {
+    typedef aclError (*AclrtQueryDeviceStatus)(int32_t, aclrtDeviceStatus*);
+    static AclrtQueryDeviceStatus func = nullptr;
+    if (func == nullptr) {
+      func = (AclrtQueryDeviceStatus)GET_FUNC(aclrtQueryDeviceStatus);
+    }
+    TORCH_CHECK(func, "Failed to find function aclrtQueryDeviceStatus, Please upgrade CANN version.", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(deviceId, deviceStatus);
 }
 
 bool can_device_access_peer(c10::DeviceIndex device_id, c10::DeviceIndex peer_device_id) {
