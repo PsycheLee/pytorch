@@ -37,6 +37,9 @@ if os.environ.get("DISABLE_INSTALL_TORCHAIR") is not None:
 DISABLE_RPC = "FALSE"
 if os.environ.get("DISABLE_RPC_FRAMEWORK") is not None:
     DISABLE_RPC = os.environ.get("DISABLE_RPC_FRAMEWORK")
+DISABLE_NPU_EXTEND = "FALSE"
+if os.environ.get("DISABLE_INSTALL_NPU_EXTEND") is not None:
+    DISABLE_NPU_EXTEND = os.environ.get("DISABLE_INSTALL_NPU_EXTEND")
 
 
 def get_submodule_folders():
@@ -208,6 +211,12 @@ def check_tensorpipe_valid(base_dir):
     return os.path.exists(tensorpipe_path)
 
 
+def check_npu_extend_valid(base_dir):
+    npu_extend_path = os.path.join(base_dir, "third_party", "npu_extend", "npu_extend")
+    return os.path.exists(npu_extend_path) and (os.path.isdir(npu_extend_path) and
+                                                len(os.listdir(npu_extend_path)) != 0)
+
+
 def generate_dbg_files_and_strip():
     library_dir = Path(BASE_DIR).joinpath("build/packages/torch_npu")
     dbg_dir = Path(BASE_DIR).joinpath("build/dbg")
@@ -333,6 +342,12 @@ class CPPLibBuild(build_clib, object):
         if DISABLE_RPC == 'FALSE':
             if check_tensorpipe_valid(BASE_DIR):
                 cmake_args.append('-DBUILD_TENSORPIPE=on')
+
+        if DISABLE_NPU_EXTEND == 'FALSE' and check_npu_extend_valid(BASE_DIR):
+            npu_extend_install_prefix = os.path.join(build_type_dir, "packages", "torch_npu", "contrib")
+            cmake_args.append(f'-DNPU_EXTEND_INSTALL_PREFIX={npu_extend_install_prefix}')
+            cmake_args.append('-DBUILD_NPU_EXTEND=on')
+
 
         build_args = ['-j', str(multiprocessing.cpu_count())]
 

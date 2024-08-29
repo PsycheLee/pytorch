@@ -11,3 +11,6 @@
 [submodule "third_party/Tensorpipe"]
 	path = third_party/Tensorpipe
 	url = https://gitee.com/ascend/Tensorpipe.git
+[submodule "third_party/npu_extend/npu_extend"]
+	path = third_party/npu_extend/npu_extend
+	url = https://gitee.com/ascend/torch-npu-extend.git
