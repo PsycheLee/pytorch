@@ -26,7 +26,7 @@ from .experimental_config import _ExperimentalConfig
 from .profiler_path_creator import ProfPathCreator
 from .profiler_interface import ProfInterface, supported_activities
 from .profiler_action_controller import ProfActionController
-from .scheduler import default_schedule_fn, ProfilerAction
+from .scheduler import default_schedule_fn, ProfilerAction, Schedule
 from .analysis.prof_common_func.constant import Constant
 from .analysis.prof_common_func.constant import print_warn_msg
 from .analysis.npu_profiler import NpuProfiler
@@ -186,6 +186,7 @@ class profile(_KinetoProfile):
         )
         self.on_trace_ready = on_trace_ready
         self.step_num = 0
+        self.prev_action = ProfilerAction.NONE
         self.current_action = self.schedule(self.step_num)
         self.step_rec_fn: Optional[prof.record_function] = None
         if use_cuda is not None:
@@ -208,15 +209,18 @@ class profile(_KinetoProfile):
         self.stopped = False
         if not self.on_trace_ready:
             ProfPathCreator().init(export_only_mode=True)
-        self.action_controller.transit_action(ProfilerAction.NONE, self.current_action)
+        self.action_controller.transit_action(self.prev_action, self.current_action)
         if self.record_steps:
             self.step_rec_fn = prof.record_function("ProfilerStep#" + str(self.step_num))
             self.step_rec_fn.__enter__()
 
     def stop(self):
-        if self.record_steps and self.step_rec_fn:
-            self.step_rec_fn.__exit__(None, None, None)
-        self.action_controller.transit_action(self.current_action, None)
+        if isinstance(self.schedule, Schedule) and self.current_action in (
+                ProfilerAction.RECORD, ProfilerAction.RECORD_AND_SAVE) and self.prev_action != ProfilerAction.RECORD:
+            self.action_controller.prof_inst.stop_trace()
+            self.action_controller.prof_inst.finalize_trace()
+        else:
+            self.action_controller.transit_action(self.current_action, None)
         self.stopped = True
 
     def step(self):
@@ -225,10 +229,10 @@ class profile(_KinetoProfile):
             return
         if self.record_steps and self.step_rec_fn:
             self.step_rec_fn.__exit__(None, None, None)
-        prev_action = self.current_action
+        self.prev_action = self.current_action
         self.step_num += 1
         self.current_action = self.schedule(self.step_num)
-        self.action_controller.transit_action(prev_action, self.current_action)
+        self.action_controller.transit_action(self.prev_action, self.current_action)
         if self.record_steps:
             self.step_rec_fn = prof.record_function("ProfilerStep#" + str(self.step_num))
             self.step_rec_fn.__enter__()
