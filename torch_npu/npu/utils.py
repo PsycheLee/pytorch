@@ -308,7 +308,6 @@ if not hasattr(torch_npu._C, '_NPUStreamBase'):
     # Define dummy base classes
     torch_npu._C.__dict__['_NPUStreamBase'] = _dummy_type('NPUStreamBase')
     torch_npu._C.__dict__['_NPUEventBase'] = _dummy_type('NPUEventBase')
-    torch_npu._C.__dict__['_NPUSyncLaunchStreamBase'] = _dummy_type('NPUSyncLaunchStreamBase')
 
 
 def init_dump():
