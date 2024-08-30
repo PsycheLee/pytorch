@@ -77,6 +77,7 @@ from torch.testing._internal.common_utils import (
     set_default_dtype,
 )
 from torch.testing._internal.jit_utils import JitTestCase
+from torch_npu.utils._error_code import ErrCode, pta_error
 
 TEST_NPU = torch.npu.is_available()
 mytuple = collections.namedtuple("mytuple", ["a", "b", "ab"])
@@ -982,7 +983,7 @@ utils_device.CURRENT_DEVICE == None""".split(
         @torch.compile(backend=cnts, fullgraph=True)
         def f(x):
             y = x.item()
-            torch._check(y >= 0)
+            torch._check(y >= 0, pta_error(ErrCode.VALUE))
             return torch.arange(0, y)
 
         f(torch.tensor([3]))
@@ -996,12 +997,12 @@ utils_device.CURRENT_DEVICE == None""".split(
         @torch.compile(backend=cnts, fullgraph=True)
         def f(x):
             y = x.item()
-            torch._check(x.shape[0] == 1)
-            torch._check(x.shape[0] != 2)
-            torch._check(x.shape[0] >= 0)
-            torch._check(x.shape[0] > 0)
-            torch._check(x.shape[0] < 4)
-            torch._check(x.shape[0] <= 3)
+            torch._check(x.shape[0] == 1, pta_error(ErrCode.VALUE))
+            torch._check(x.shape[0] != 2, pta_error(ErrCode.VALUE))
+            torch._check(x.shape[0] >= 0, pta_error(ErrCode.VALUE))
+            torch._check(x.shape[0] > 0, pta_error(ErrCode.VALUE))
+            torch._check(x.shape[0] < 4, pta_error(ErrCode.VALUE))
+            torch._check(x.shape[0] <= 3, pta_error(ErrCode.VALUE))
             return torch.arange(0, y)
 
         f(torch.tensor([3]))
@@ -1015,7 +1016,7 @@ utils_device.CURRENT_DEVICE == None""".split(
         @torch.compile(backend=cnts, fullgraph=True)
         def f(x):
             y = x.item()
-            torch._check_is_size(y)
+            torch._check_is_size(y, pta_error(ErrCode.VALUE))
             # unsound 0/1 specialization!
             if y == 0:
                 assert False
