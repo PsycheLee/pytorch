@@ -190,10 +190,10 @@ class Event(torch_npu._C._NPUEventBase, _EventBase):
             return '<torch_npu.npu.Event uninitialized>'
 
 
-class SyncLaunchStream(torch_npu._C._NPUSyncLaunchStreamBase, _StreamBase):
+class SyncLaunchStream(torch_npu._C._NPUStreamBase, _StreamBase):
     r"""Wrapper around a SyncLaunch NPU stream.
 
-    A Sync Launch NPU stream is a NPU stream which doesn't enable taskqueue.
+    A Sync Launch NPU stream is a NPU stream which doesn't enable taskqueue(implemented by is_sync_stream).
 
     Arguments:
         device(torch.device or int, optional): a device on which to allocate
@@ -205,7 +205,7 @@ class SyncLaunchStream(torch_npu._C._NPUSyncLaunchStreamBase, _StreamBase):
 
     def __new__(cls, device=None, priority=0, **kwargs):
         with torch_npu.npu.device(device):
-            return super(SyncLaunchStream, cls).__new__(cls, priority=priority, **kwargs)
+            return super(SyncLaunchStream, cls).__new__(cls, priority=priority, is_sync_stream=1, **kwargs)
 
     def wait_event(self, event):
         r"""Makes all future work submitted to the stream wait for an event.
