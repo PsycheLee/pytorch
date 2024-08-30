@@ -36,7 +36,6 @@ from torch.nn import functional as F
 from torch.testing._internal.common_utils import (
     disable_translation_validation_if_dynamic_shapes,
 )
-from torch_npu.utils._error_code import ErrCode, pta_error
 
 
 _orig_module_call = torch.nn.Module.__call__
@@ -3727,7 +3726,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         @torch.compile(backend="aot_eager", fullgraph=True)
         def f(x):
             y = x.item()
-            torch._check_is_size(y, pta_error(ErrCode.VALUE))
+            torch._check_is_size(y)
             if y >= 0:
                 return x * 2
             else:
