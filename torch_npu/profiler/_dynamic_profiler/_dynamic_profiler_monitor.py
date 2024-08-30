@@ -67,7 +67,7 @@ class DynamicProfilerMonitor:
 
     def modify_step_time(self, poll_interval_time: int):
         self._step_time.value = poll_interval_time
-        logger.info("Dynamic profiling monitor process query cfg file interval time change to %d", poll_interval_time)
+        logger.info("Dynamic profiling monitor process query cfg file interval time change to %d sec", poll_interval_time)
 
     def _monitor_process_params(self):
         shm = None if self._shm_obj.is_mmap else self._shm_obj
