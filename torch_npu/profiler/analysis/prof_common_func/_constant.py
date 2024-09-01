@@ -52,6 +52,7 @@ class Constant(object):
     FLOPS = "flops"
     NAME = "name"
     VALUE = "value"
+    PARAM = "parameter"
 
     # trace constant
     PROCESS_NAME = "process_name"

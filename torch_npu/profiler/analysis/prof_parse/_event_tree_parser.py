@@ -1,6 +1,6 @@
 from queue import PriorityQueue
 from collections import deque
-from typing import List, Set, Dict, Optional, Union, Tuple, Iterator
+from typing import Any, List, Set, Dict, Optional, Union, Tuple, Iterator
 from enum import Enum
 
 from ..prof_bean._torch_op_bean import TorchOpBean
@@ -8,6 +8,7 @@ from ..prof_bean._memory_use_bean import MemoryUseBean
 from ..prof_common_func._constant import Constant, print_error_msg
 from ..prof_common_func._file_tag import FileTag
 from ._fwk_file_parser import FwkFileParser
+from ._python_trace_parser import PythonTraceParser, PyTraceEvent, CallType
 
 __all__ = []
 
@@ -68,11 +69,12 @@ class _RawTensorInfo:
 
 
 class _TensorMetadata:
-    def __init__(self, impl: int, ptr: Optional[int], dtype: str, sizes: List[int],
-                 strides: List[int], device_type: int, device_index: int):
+    def __init__(self, impl: int, ptr: Optional[int], dtype: str, dtype_size: int,
+                 sizes: List[int], strides: List[int], device_type: int, device_index: int):
         self.impl = impl
         self.ptr = ptr
         self.dtype = dtype
+        self.dtype_size = dtype_size
         self.sizes = sizes
         self.strides = strides
         self.device_type = device_type
@@ -90,22 +92,24 @@ class _TensorMetadata:
 
 def parse_tensor_metadata(tensor_str: str) -> Optional[_TensorMetadata]:
     parts = tensor_str.split(';')
-    # A tensor info have 7 parts in string split by ";".
-    if len(parts) != 7:
+    # A tensor info have 8 parts in string split by ";".
+    if len(parts) != 8:
         return None
     
     impl = int(parts[0], BASE_16)                                       # part 0: TensorImpl
     ptr = int(parts[1], BASE_16) if parts[1] else None                  # part 1: memory address
     dtype = parts[2]                                                    # part 2: data type
-    sizes = list(map(int, parts[3].split(','))) if parts[3] else []     # part 3: tensor sizes
-    strides = list(map(int, parts[4].split(','))) if parts[4] else []   # part 4: tensor strides
-    device_type = int(parts[5])                                         # part 5: device type
-    device_index = int(parts[6])                                        # part 6: device index
+    dtype_size = int(parts[3])                                          # part 3: size of dtype
+    sizes = list(map(int, parts[4].split(','))) if parts[4] else []     # part 4: tensor sizes
+    strides = list(map(int, parts[5].split(','))) if parts[5] else []   # part 5: tensor strides
+    device_type = int(parts[6])                                         # part 6: device type
+    device_index = int(parts[7])                                        # part 7: device index
 
     return _TensorMetadata(
         impl=impl,
         ptr=ptr,
         dtype=dtype,
+        dtype_size=dtype_size,
         sizes=sizes,
         strides=strides,
         device_type=device_type,
@@ -132,6 +136,8 @@ def parse_input_from_string(types: Optional[str],
         elif t == "Scalar":
             inputs.append(input_scalars[scalars_index])
             scalars_index += 1
+        else:
+            inputs.append(t)
     return inputs
 
 
@@ -166,8 +172,88 @@ class _ExtraFields_Allocation:
         return self.id.allocation_id
 
 
+class _ModuleParam:
+    def __init__(self, name: str, tensor: _TensorMetadata, grad: Optional[_TensorMetadata]):
+        self.name = name
+        self.tensor = tensor
+        self.grad = grad
+
+
+class _NNModuleInfo:
+    def __init__(self, key: int, parameters: List[_ModuleParam]):
+        self.key = key
+        self.parameters = parameters
+
+
+class _OptimizerParam:
+    def __init__(self,
+                 tensor: _TensorMetadata,
+                 grad: Optional[_TensorMetadata],
+                 state: Optional[List[Tuple[str, _TensorMetadata]]]):
+        self.tensor = tensor
+        self.grad = grad
+        self.state = state
+
+
+class _OptimizerInfo:
+    def __init__(self, key: int, parameters: List[_OptimizerParam]):
+        self.key = key
+        self.parameters = parameters
+
+
+def parse_module_param(param_str: str) -> Optional[_ModuleParam]:
+    param_list = param_str.strip().split(')')
+    if len(param_list) != 3:                                                # 3 parts in a module parameters
+        return None
+    
+    name = param_list[0]                                                    # part 1: name
+    tensor = parse_tensor_metadata(param_list[1])                           # part 2: tensor metadata
+    grad = parse_tensor_metadata(param_list[2]) if param_list[2] else None  # part 3: gradient
+    return _ModuleParam(name, tensor, grad)
+
+
+def parse_state_param(state_str: str) -> Optional[List[Tuple[str, _TensorMetadata]]]:
+    state_list = state_str.strip().split(']')
+    state_pairs: List[Tuple[str, _TensorMetadata]] = []
+    for st in state_list:
+        if not st:
+            continue
+        state_pair = st.strip().split('>')
+        if len(state_pair) != 2:
+            return None
+        state_pairs.append(tuple([state_pair[0], parse_tensor_metadata(state_pair[1])]))
+    
+    return state_pairs
+
+
+def parse_optimizer_param(param_str: str) -> Optional[_OptimizerParam]:
+    param_list = param_str.strip().split(')')
+    if len(param_list) != 3:                                                # 3 parts in optimizer parameters
+        return None
+    
+    tensor = parse_tensor_metadata(param_list[0])                           # part 1: tensor metadata
+    grad = parse_tensor_metadata(param_list[1]) if param_list[1] else None  # part 2: gradient
+    state = parse_state_param(param_list[2]) if param_list[2] else []       # part 3: state, a dict
+    return _OptimizerParam(tensor, grad, state)
+
+
+class _ExtraFields_PyCall:
+    def __init__(self, bean: PyTraceEvent):
+        self.name = bean.name
+        self.end_time_ns = bean.end_time
+        self.module = None
+        self.optimizer = None
+
+        if bean._call_type == CallType.kPyModuleCall:
+            self.module = _NNModuleInfo(bean.key,
+                                        [parse_module_param(param) for param in bean.params])
+        elif bean._call_type == CallType.kPyOptimizerCall:
+            self.optimizer = _OptimizerInfo(bean.key,
+                                            [parse_optimizer_param(param) for param in bean.params])
+
+
 class _ProfilerEvent:
-    def __init__(self, bean: Union[TorchOpBean, MemoryUseBean]):
+    def __init__(self, bean: Union[TorchOpBean, MemoryUseBean, PyTraceEvent]):
         self.finished = False
         self.parent = None
         self.children: List['_ProfilerEvent'] = []
@@ -181,6 +267,11 @@ class _ProfilerEvent:
             self.tid = bean.tid
             self.start_time_ns = bean.time_ns
             self.extra_fields = _ExtraFields_Allocation(bean)
+        elif isinstance(bean, PyTraceEvent):
+            self.tag = _EventType.PyCall
+            self.tid = bean.tid
+            self.start_time_ns = bean.ts
+            self.extra_fields = _ExtraFields_PyCall(bean)
     
     @property
     def name(self) -> str:
@@ -188,6 +279,8 @@ class _ProfilerEvent:
             return str(self.extra_fields.name)
         elif self.tag == _EventType.Allocation:
             return "[Memory]"
+        elif self.tag == _EventType.PyCall:
+            return self.extra_fields.name
         
         return ""
     
@@ -197,8 +290,13 @@ class _ProfilerEvent:
             return self.extra_fields.end_time_ns
         elif self.tag == _EventType.Allocation:
             return self.start_time_ns
+        elif self.tag == _EventType.PyCall:
+            return self.extra_fields.end_time_ns
         
         return -1
+
+    def __lt__(self, other) -> bool:
+        return self.end_time_ns < other.end_time_ns
 
 
 def mark_finished(event: _ProfilerEvent) -> bool:
@@ -294,6 +392,8 @@ def build_event_tree(sorted_events: List[_ProfilerEvent]) -> None:
 def get_tensor_info(sorted_events: List[_ProfilerEvent]) -> List[_RawTensorInfo]:
     tensors: List[_RawTensorInfo] = []
 
+    seen_modules = set()
+    seen_optimizers = set()
     for ev in sorted_events:
         if ev.tag == _EventType.TorchOp:
             tensors.extend(
@@ -303,11 +403,36 @@ def get_tensor_info(sorted_events: List[_ProfilerEvent]) -> List[_RawTensorInfo]
             )
         elif ev.tag == _EventType.Allocation:
             tensors.append(_RawTensorInfo(None,
-                                            ev.extra_fields.ptr,
-                                            ev.extra_fields.device_type,
-                                            ev.extra_fields.device_index,
-                                            ev.extra_fields.alloc_size < 0,
-                                            ev.extra_fields.id))
+                                          ev.extra_fields.ptr,
+                                          ev.extra_fields.device_type,
+                                          ev.extra_fields.device_index,
+                                          ev.extra_fields.alloc_size < 0,
+                                          ev.extra_fields.id))
+        elif ev.tag == _EventType.PyCall:
+            if ev.extra_fields.module and ev.extra_fields.module.key not in seen_modules:
+                seen_modules.add(ev.extra_fields.module.key)
+                for p in ev.extra_fields.module.parameters:
+                    if p is None:
+                        continue
+                    tensors.append(_RawTensorInfo(p.tensor.impl, p.tensor.ptr, p.tensor.device_type,
+                                                  p.tensor.device_index, False, p.tensor.id))
+                    if p.grad:
+                        tensors.append(_RawTensorInfo(p.grad.impl, p.grad.ptr, p.grad.device_type,
+                                                      p.grad.device_index, False, p.grad.id))
+            elif ev.extra_fields.optimizer and ev.extra_fields.optimizer.key not in seen_optimizers:
+                seen_optimizers.add(ev.extra_fields.optimizer.key)
+                for p in ev.extra_fields.optimizer.parameters:
+                    if p is None:
+                        continue
+                    tensors.append(_RawTensorInfo(p.tensor.impl, p.tensor.ptr, p.tensor.device_type,
+                                                  p.tensor.device_index, False, p.tensor.id))
+                    if p.grad:
+                        tensors.append(_RawTensorInfo(p.grad.impl, p.grad.ptr, p.grad.device_type,
+                                                      p.grad.device_index, False, p.grad.id))
+                    tensors.extend(
+                        _RawTensorInfo(t.impl, t.ptr, t.device_type, t.device_index, False, t.id)
+                        for _, t in p.state
+                    )
     
     return tensors
 
@@ -358,6 +483,7 @@ class EventTree:
         self.events: List[_ProfilerEvent] = []
         self.fetch_op_events(FwkFileParser(self.profiler_path))
         self.fetch_allocation_events(FwkFileParser(self.profiler_path))
+        self.fetch_pycall_events(FwkFileParser(self.profiler_path))
 
         self.sorted_events: List[_ProfilerEvent] = sorted(self.events, key=lambda ev: ev.start_time_ns)
         build_event_tree(self.sorted_events)
@@ -391,6 +517,20 @@ class EventTree:
         
         self.events.extend(mem_events)
     
+    def fetch_pycall_events(self, fwk_file_parser: FwkFileParser) -> None:
+        trace_hash_data = fwk_file_parser.get_file_data_by_tag(FileTag.PYTHON_TRACER_HASH)
+        func_call_data = fwk_file_parser.get_file_data_by_tag(FileTag.PYTHON_TRACER_FUNC)
+        python_param_data = fwk_file_parser.get_file_data_by_tag(FileTag.PYTHON_PARAM)
+        python_trace_parser = PythonTraceParser(trace_hash_data, func_call_data, python_param_data)
+
+        pycall_bean_list = python_trace_parser.get_pycall_data()
+        if not pycall_bean_list:
+            return
+        
+        pycall_events = [_ProfilerEvent(pycall_bean) for pycall_bean in pycall_bean_list]
+
+        self.events.extend(pycall_events)
+    
     def validate_events(self) -> None:
         for ev in self.sorted_events:
             # Check the time of events is right
@@ -404,6 +544,20 @@ class EventTree:
                     if i is None:
                         print_error_msg(f"The inputs info of {ev.name} is wrong.")
                         return
+            elif ev.tag == _EventType.PyCall:
+                if ev.extra_fields.module and ev.extra_fields.optimizer:
+                    print_error_msg(f"{ev.name} has module parameters and optimizer parameters")
+                    return
+                if ev.extra_fields.module:
+                    for p in ev.extra_fields.module.parameters:
+                        if p is None:
+                            print_error_msg("Parameters Parse error")
+                            return
+                elif ev.extra_fields.optimizer:
+                    for p in ev.extra_fields.optimizer.parameters:
+                        if p is None or p.state is None:
+                            print_error_msg("Parameters Parse error")
+                            return
 
     def get_root_nodes(self) -> List[_ProfilerEvent]:
         events: List[_ProfilerEvent] = []

@@ -13,11 +13,13 @@
 #include "torch_npu/csrc/profiler/utils.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
+#include "torch_npu/csrc/toolkit/profiler/inc/data_reporter.h"
 
 #include <c10/util/hash.h>
 #include <ATen/record_function.h>
 #include <torch/csrc/utils/python_strings.h>
 #include <torch/csrc/utils/pybind.h>
+#include <torch/csrc/autograd/python_variable.h>
 
 namespace torch_npu {
 namespace profiler {
@@ -26,7 +28,13 @@ namespace python_tracer {
 const std::string EXIT_EVENT_DESC = "__torch_npu_profiler_python_tracer_exit";  // Special hash value for exit event
 const size_t EXIT_EVENT_HASH_ID = c10::get_hash(EXIT_EVENT_DESC);               // Special hash key for exit event
 const std::string MODULE_NAME_DELIMITER = "######";
+const std::string OPTIMIZER_NAME_DELIMITER = "$$$$$$";
 constexpr size_t TRACE_DUMP_THRESHOLD = 1024 * DEFAULT_BLOCK_SIZE;
+
+using TensorMetadata = torch_npu::toolkit::profiler::TensorMetadata;
+using ModuleParam = torch_npu::toolkit::profiler::ModuleParam;
+using OptimizerParam = torch_npu::toolkit::profiler::OptimizerParam;
+using ModuleAndOptimParam = torch_npu::toolkit::profiler::ModuleAndOptimParam;
 
 std::string trimPrefix(std::string s)
 {
@@ -133,6 +141,25 @@ struct ModuleInfo {
     at::StringView module_name_;
 };
 
+struct OptimizerInfo {
+    OptimizerInfo() = default;
+    explicit OptimizerInfo(PyObject* optimizer_class) : optimizer_id_(reinterpret_cast<uintptr_t>(optimizer_class))
+    {
+        auto py_class_name = py::handle(optimizer_class).attr("__class__").attr("__name__");
+        optimizer_name_ = at::StringView(py::str(py_class_name));
+    }
+
+    std::string get_name()
+    {
+        std::stringstream name_stream;
+        name_stream << optimizer_name_ << OPTIMIZER_NAME_DELIMITER << optimizer_id_;
+        return name_stream.str();
+    }
+
+    uintptr_t optimizer_id_{0};
+    at::StringView optimizer_name_;
+};
+
 constexpr size_t max_py_threads = std::numeric_limits<uint8_t>::max() + 1;
 
 class PythonTracer final {
@@ -157,13 +184,17 @@ private:
     void recordEvent(TraceTag tag, size_t hash_key);
     void reportTraceData();
     void reportHashData();
+    void reportParamData();
 
     bool active_{false};
     PyObject* module_call_code_{nullptr};
+    PyObject* optimizer_call_code_{nullptr};
     std::vector<TraceContext*> trace_contexts_;
     std::unordered_map<size_t, PyCallInfo> py_call_cache_;
     std::unordered_map<size_t, at::StringView> pyc_call_cache_;
     std::unordered_map<size_t, ModuleInfo> module_info_cache_;
+    std::unordered_map<size_t, OptimizerInfo> optimizer_info_cache_;
+    std::vector<std::pair<size_t, std::vector<ModuleAndOptimParam>>> param_cache_;
     AppendOnlyList<TraceEvent> events_;
 };
 
@@ -175,12 +206,26 @@ PythonTracer& PythonTracer::singleton()
 
 PythonTracer::PythonTracer() : active_(false)
 {
-    pybind11::gil_scoped_acquire gil;
-    module_call_code_ = py::module::import("torch.nn")
-        .attr("Module")
-        .attr("__call__")
-        .attr("__code__")
-        .ptr();
+    static auto module_call_code = []() {
+        pybind11::gil_scoped_acquire gil;
+        auto res = py::module::import("torch.nn")
+                    .attr("Module")
+                    .attr("__call__")
+                    .attr("__code__")
+                    .ptr();
+        return res;
+    }();
+    static auto optimizer_call_code = []() {
+        pybind11::gil_scoped_acquire gil;
+        auto res = py::module::import("torch.optim")
+                    .attr("Optimizer")
+                    .attr("_optimizer_step_code")
+                    .attr("__code__")
+                    .ptr();
+        return res;
+    }();
+    module_call_code_ = module_call_code;
+    optimizer_call_code_ = optimizer_call_code;
 }
 
 void PythonTracer::start(size_t max_threads)
@@ -247,6 +292,7 @@ void PythonTracer::stop()
     active_ = false;
     reportTraceData();
     reportHashData();
+    reportParamData();
 }
 
 void PythonTracer::clear()
@@ -259,6 +305,8 @@ void PythonTracer::clear()
     py_call_cache_.clear();
     pyc_call_cache_.clear();
     module_info_cache_.clear();
+    optimizer_info_cache_.clear();
+    param_cache_.clear();
     events_.clear();
 }
 
@@ -279,7 +327,11 @@ void PythonTracer::reportTraceData()
 void PythonTracer::reportHashData()
 {
     std::vector<std::pair<uint64_t, std::string>> hash_data;
-    hash_data.resize(py_call_cache_.size() + pyc_call_cache_.size() + module_info_cache_.size() + 1);
+    hash_data.resize(py_call_cache_.size()
+                     + pyc_call_cache_.size()
+                     + module_info_cache_.size()
+                     + optimizer_info_cache_.size()
+                     + 1);
     size_t idx = 0;
     for (auto& item : py_call_cache_) {
         hash_data[idx++] = std::make_pair(item.first, trimPrefix(item.second.get_name()));
@@ -288,6 +340,9 @@ void PythonTracer::reportHashData()
         hash_data[idx++] = std::make_pair(item.first, std::string(item.second.str()));
     }
     for (auto& item : module_info_cache_) {
+        hash_data[idx++] = std::make_pair(item.first, item.second.get_name());
+    }
+    for (auto item : optimizer_info_cache_) {
         hash_data[idx++] = std::make_pair(item.first, item.second.get_name());
     }
     hash_data[idx] = std::make_pair(EXIT_EVENT_HASH_ID, EXIT_EVENT_DESC);
@@ -299,12 +354,54 @@ void PythonTracer::reportHashData()
     );
 }
 
+void PythonTracer::reportParamData()
+{
+    if (param_cache_.size() > 0) {
+        ProfilerMgr::GetInstance()->UploadParamData(
+            std::make_unique<torch_npu::toolkit::profiler::PythonParamData>(
+                std::move(param_cache_)
+            )
+        );
+    }
+    param_cache_.clear();
+}
+
 void PythonTracer::recordEvent(TraceTag tag, size_t hash_key)
 {
     events_.emplace_back(torch_npu::toolkit::profiler::Utils::GetClockTime(), hash_key, tag);
     if (events_.size() >= TRACE_DUMP_THRESHOLD) {
         reportTraceData();
     }
+}
+
+TensorMetadata toTensorMetadata(PyObject* self)
+{
+    if (!THPVariable_CheckExact(self)) {
+        TensorMetadata m;
+        return m;
+    }
+    const auto& t = THPVariable_Unpack(self);
+    TensorMetadata m{t};
+    return m;
+}
+
+std::optional<TensorMetadata> recordIfTensor(py::handle p)
+{
+    return THPVariable_CheckExact(p.ptr())
+        ? std::optional<TensorMetadata>(toTensorMetadata(p.ptr()))
+        : std::nullopt;
+}
+
+std::vector<std::pair<std::string, TensorMetadata>> unpackTensorMap(const py::dict& tensor_map)
+{
+    std::vector<std::pair<std::string, TensorMetadata>> out;
+    for (auto& it : tensor_map) {
+        auto* value = it.second.ptr();
+        if (py::isinstance<py::str>(it.first) && THPVariable_CheckExact(value)) {
+            out.emplace_back(py::cast<std::string>(it.first), toTensorMetadata(value));
+        }
+    }
+    return out;
 }
 
 void PythonTracer::recordPyCall(TraceContext* ctx, PyFrameObject* frame)
@@ -323,6 +420,51 @@ void PythonTracer::recordPyCall(TraceContext* ctx, PyFrameObject* frame)
         hash_id = c10::get_hash(module_class);
         if (module_info_cache_.find(hash_id) == module_info_cache_.end()) {
             module_info_cache_.insert({hash_id, ModuleInfo(module_class)});
+
+            std::vector<ModuleAndOptimParam> module_params;
+            py::dict params = py::handle((PyObject*)module_class).attr("_parameters");
+            for (auto& it : params) {
+                auto* p = it.second.ptr();
+                if (py::isinstance<py::str>(it.first) && THPVariable_CheckExact(p)) {
+                    module_params.emplace_back(
+                        ModuleAndOptimParam{
+                            ModuleParam{
+                                it.first.cast<std::string>(),
+                                toTensorMetadata(p),
+                                recordIfTensor(py::getattr(it.second, "grad", py::none()))},
+                            std::nullopt}
+                    );
+                }
+            }
+            param_cache_.emplace_back(std::make_pair(hash_id, module_params));
+        }
+    }
+    // check optim.Optimizer call
+    if ((PyObject*)f_code.get() == optimizer_call_code_) {
+        auto f_locals = PyFrame_GetLocals_NPU(frame);
+        auto optimizer_class = PyDict_GetItemString(f_locals, "self");
+        hash_id = c10::get_hash(optimizer_class);
+        if (optimizer_info_cache_.find(hash_id) == optimizer_info_cache_.end()) {
+            optimizer_info_cache_.insert({hash_id, OptimizerInfo(optimizer_class)});
+
+            std::vector<ModuleAndOptimParam> optimizer_params;
+            const py::handle self{(PyObject*)optimizer_class};
+            for (const auto& it : (py::list)self.attr("param_groups")) {
+                for (auto& param : py::cast<py::dict>(it).attr("get")("params")) {
+                    if (THPVariable_CheckExact(param.ptr())) {
+                        optimizer_params.emplace_back(
+                            ModuleAndOptimParam{
+                                std::nullopt,
+                                OptimizerParam{
+                                    toTensorMetadata(param.ptr()),
+                                    recordIfTensor(py::getattr(param, "grad", py::none())),
+                                    unpackTensorMap(py::cast<py::dict>(self.attr("state"))
+                                                    .attr("get")(param, py::dict()))}}
+                        );
+                    }
+                }
+            }
+            param_cache_.emplace_back(std::make_pair(hash_id, optimizer_params));
         }
     }
     recordEvent(TraceTag::kPy_Call, hash_id);

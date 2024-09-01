@@ -5,7 +5,7 @@ from ..prof_bean._torch_op_bean import TorchOpBean
 from ..prof_bean._gc_record_bean import GCRecordBean
 from ..prof_bean._python_tracer_hash_bean import PythonTracerHashBean
 from ..prof_bean._python_tracer_func_bean import PythonTracerFuncBean
-
+from ..prof_bean._python_param_bean import PythonParamBean
 
 __all__ = []
 
@@ -18,6 +18,7 @@ class FwkFileParserConfig:
         FileTag.GC_RECORD: r"torch\.gc_record",
         FileTag.PYTHON_TRACER_FUNC: r"torch\.python_tracer_func",
         FileTag.PYTHON_TRACER_HASH: r"torch\.python_tracer_hash",
+        FileTag.PYTHON_PARAM: r"torch\.python_parameter",
     }
 
     FILE_BEAN_MAP = {
@@ -26,5 +27,6 @@ class FwkFileParserConfig:
         FileTag.MEMORY: {"bean": MemoryUseBean, "is_tlv": True, "struct_size": 76},
         FileTag.GC_RECORD: {"bean": GCRecordBean, "is_tlv": False, "struct_size": 24},
         FileTag.PYTHON_TRACER_FUNC: {"bean": PythonTracerFuncBean, "is_tlv": False, "struct_size": 33},
-        FileTag.PYTHON_TRACER_HASH: {"bean": PythonTracerHashBean, "is_tlv": True, "struct_size": 8}
+        FileTag.PYTHON_TRACER_HASH: {"bean": PythonTracerHashBean, "is_tlv": True, "struct_size": 8},
+        FileTag.PYTHON_PARAM: {"bean": PythonParamBean, "is_tlv": True, "struct_size": 8},
     }

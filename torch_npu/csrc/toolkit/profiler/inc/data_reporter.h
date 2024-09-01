@@ -11,6 +11,7 @@
 
 #include <ATen/core/ivalue.h>
 #include <ATen/record_function.h>
+#include <c10/core/ScalarType.h>
 
 namespace torch_npu {
 namespace toolkit {
@@ -105,10 +106,28 @@ struct TensorMetadata {
     c10::TensorImpl* impl_;
     const void* ptr_;
     std::string dtype_;
+    uint64_t dtype_size_{0};
     std::vector<int64_t> sizes_;
     std::vector<int64_t> strides_;
     int device_type_{0};
     int device_index_{-1};
+};
+
+struct ModuleParam {
+    std::string name_;
+    TensorMetadata metadata_;
+    std::optional<TensorMetadata> grad_;
+};
+
+struct OptimizerParam {
+    TensorMetadata metadata_;
+    std::optional<TensorMetadata> grad_;
+    std::vector<std::pair<std::string, TensorMetadata>> state_;
+};
+
+struct ModuleAndOptimParam {
+    std::optional<ModuleParam> module_param_;
+    std::optional<OptimizerParam> optimizer_param_;
 };
 
 inline void append_with_delimiter(std::ostringstream &oss, const std::string &str, char delimiter = ';')
@@ -135,8 +154,9 @@ inline void encodeTensor(const TensorMetadata &t, std::ostringstream &oss)
     append_with_delimiter(oss, to_string(t.impl_));
     append_with_delimiter(oss, (t.ptr_ == nullptr) ? "" : to_string(t.ptr_));
 
-    // append dtype, sizes and strides
+    // append dtype, dtype_size, sizes and strides
     append_with_delimiter(oss, t.dtype_);
+    append_with_delimiter(oss, to_string(t.dtype_size_));
     append_with_delimiter(oss, vector_to_string(t.sizes_));
     append_with_delimiter(oss, vector_to_string(t.strides_));
 
@@ -148,9 +168,50 @@ inline void encodeTensor(const TensorMetadata &t, std::ostringstream &oss)
 inline void encodeTensors(uint16_t type, std::vector<TensorMetadata> tensors, std::vector<uint8_t> &result)
 {
     std::ostringstream oss;
-    for (auto& t:tensors) {
+    for (auto& t: tensors) {
         encodeTensor(t, oss);
         oss << ")";
+    }
+
+    std::string str = oss.str();
+    if (!str.empty()) {
+        str.pop_back();
+    }
+    encodeStrData(type, str, result);
+}
+
+inline void encodeParamData(const ModuleAndOptimParam &param, std::ostringstream &oss)
+{
+    if (param.module_param_.has_value()) {
+        append_with_delimiter(oss, param.module_param_->name_, ')');
+        encodeTensor(param.module_param_->metadata_, oss);
+        oss << ")";
+        if (param.module_param_->grad_.has_value()) {
+            encodeTensor(*(param.module_param_->grad_), oss);
+        }
+    }
+    oss << "|";
+    if (param.optimizer_param_.has_value()) {
+        encodeTensor(param.optimizer_param_->metadata_, oss);
+        oss << ")";
+        if (param.optimizer_param_->grad_.has_value()) {
+            encodeTensor(*(param.optimizer_param_->grad_), oss);
+        }
+        oss << ")";
+        for (auto s : param.optimizer_param_->state_) {
+            append_with_delimiter(oss, s.first, '>');
+            encodeTensor(s.second, oss);
+            oss << "]";
+        }
+    }
+}
+
+inline void encodeParamsData(uint16_t type, std::vector<ModuleAndOptimParam> params, std::vector<uint8_t> &result)
+{
+    std::ostringstream oss;
+    for (auto& p: params) {
+        encodeParamData(p, oss);
+        oss << "}";
     }
 
     std::string str = oss.str();
@@ -325,6 +386,19 @@ struct PythonTracerHashData : BaseReportData {
     PythonTracerHashData(std::vector<std::pair<uint64_t, std::string>> hash_data)
         : BaseReportData(0, "torch.python_tracer_hash"),
           hash_data(std::move(hash_data)) {}
+    std::vector<uint8_t> encode();
+};
+
+enum class PythonParamDataType {
+    PYTHON_PARAM_DATA = 1,
+    PARAM = 2
+};
+
+struct PythonParamData : BaseReportData {
+    std::vector<std::pair<uint64_t, std::vector<ModuleAndOptimParam>>> param_data;
+    PythonParamData(std::vector<std::pair<uint64_t, std::vector<ModuleAndOptimParam>>> param_data)
+        : BaseReportData(0, "torch.python_parameter"),
+          param_data(std::move(param_data)) {}
     std::vector<uint8_t> encode();
 };
 } // profiler

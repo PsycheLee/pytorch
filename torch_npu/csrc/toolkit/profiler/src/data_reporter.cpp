@@ -11,6 +11,7 @@ TensorMetadata::TensorMetadata(const at::Tensor &t)
     device_type_ = static_cast<int>(t.device().type());
     device_index_ = static_cast<int>(t.device().index());
     dtype_ = std::string(scalarTypeToTypeMeta(t.scalar_type()).name());
+    dtype_size_ = static_cast<uint64_t>(c10::elementSize(t.scalar_type()));
     auto tensor_sizes = t.sizes();
     sizes_.assign(tensor_sizes.begin(), tensor_sizes.end());
     if (t.layout() == at::kStrided) {
@@ -125,6 +126,29 @@ std::vector<uint8_t> PythonTracerHashData::encode()
 
         std::vector<uint8_t> tlv_data;
         uint16_t dataType = static_cast<uint16_t>(PythonTracerHashDataType::PYTHON_TRACER_HASH_DATA);
+        for (size_t i = 0; i < sizeof(uint16_t); ++i) {
+            tlv_data.push_back((dataType >> (i * 8)) & 0xff);
+        }
+        uint32_t length = item_data.size();
+        for (size_t i = 0; i < sizeof(uint32_t); ++i) {
+            tlv_data.push_back((length >> (i * 8)) & 0xff);
+        }
+        tlv_data.insert(tlv_data.end(), item_data.cbegin(), item_data.cend());
+        result.insert(result.end(), tlv_data.cbegin(), tlv_data.cend());
+    }
+    return result;
+}
+
+std::vector<uint8_t> PythonParamData::encode()
+{
+    std::vector<uint8_t> result;
+    for (const auto& item : param_data) {
+        std::vector<uint8_t> item_data;
+        encodeFixedData<uint64_t>({item.first}, item_data);
+        encodeParamsData(static_cast<uint16_t>(PythonParamDataType::PARAM), item.second, item_data);
+
+        std::vector<uint8_t> tlv_data;
+        uint16_t dataType = static_cast<uint16_t>(PythonParamDataType::PYTHON_PARAM_DATA);
         for (size_t i = 0; i < sizeof(uint16_t); ++i) {
             tlv_data.push_back((dataType >> (i * 8)) & 0xff);
         }
