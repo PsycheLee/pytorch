@@ -109,7 +109,7 @@ public:
 
     bool getRepoStopFlag();
 
-    void setSyncLaunchStream(bool is_sync_stream);
+    void setSyncLaunchStream(bool is_sync_launch);
 
     bool isSyncLaunchStream() const;
 
