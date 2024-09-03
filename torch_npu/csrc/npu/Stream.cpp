@@ -38,13 +38,13 @@ static PyObject* THNPStream_pynew(
     int current_device;
     NPU_CHECK_ERROR(c10_npu::GetDevice(&current_device));
 
-    int is_sync_stream = 0;
+    int is_sync_launch = 0;
     int priority = 0;
     uint64_t cdata = 0;
 
-    static char *kwlist[] = {"priority", "is_sync_stream", "_cdata", nullptr};
+    static char *kwlist[] = {"priority", "is_sync_launch", "_cdata", nullptr};
     if (!PyArg_ParseTupleAndKeywords(
-        args, kwargs, "|iiK", kwlist, &priority, &is_sync_stream, &cdata)) {
+        args, kwargs, "|iiK", kwlist, &priority, &is_sync_launch, &cdata)) {
         return nullptr;
     }
 
@@ -58,7 +58,7 @@ static PyObject* THNPStream_pynew(
         c10_npu::NPUStream::unpack(cdata) :
         c10_npu::getNPUStreamFromPool();
 
-    stream.setSyncLaunchStream(is_sync_stream);
+    stream.setSyncLaunchStream(is_sync_launch);
 
     THNPStream* self = (THNPStream *)ptr.get();
     self->cdata = stream.pack();
