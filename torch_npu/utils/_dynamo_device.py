@@ -5,6 +5,7 @@ from ..npu.streams import Event, Stream
 from ..npu.utils import current_device, set_device, device_count, stream, current_stream, \
     set_stream, synchronize, get_device_capability
 from ..npu.utils import get_device_properties as get_device_properties_npu
+from torch_npu._C import _npu_getCurrentRawStream as get_npu_stream
 
 
 class NpuInterface(DeviceInterface):
@@ -55,7 +56,7 @@ class NpuInterface(DeviceInterface):
 
     # Currently, NPU does not support _set_stream_by_id and get_raw_stream.
     _set_stream_by_id = staticmethod(None)
-    get_raw_stream = staticmethod(None)
+    get_raw_stream = staticmethod(get_npu_stream)
 
     @staticmethod
     def is_available() -> bool:
