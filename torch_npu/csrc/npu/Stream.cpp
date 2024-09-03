@@ -22,7 +22,7 @@ static PyObject *THNPStream_pynew(
     int current_device;
     NPU_CHECK_ERROR(c10_npu::GetDevice(&current_device));
 
-    int is_sync_stream = 0;
+    int is_sync_launch = 0;
     int priority = 0;
     int64_t stream_id = 0;
     int64_t device_index = 0;
@@ -32,7 +32,7 @@ static PyObject *THNPStream_pynew(
     // NOLINTNEXTLINE(modernize-avoid-c-arrays,cppcoreguidelines-avoid-c-arrays)
     constexpr const char *kwlist[] = {
         "priority",
-        "is_sync_stream",
+        "is_sync_launch",
         "stream_id",
         "device_index",
         "device_type",
@@ -44,7 +44,7 @@ static PyObject *THNPStream_pynew(
         "|iiLLLK",
         const_cast<char **>(kwlist),
         &priority,
-        &is_sync_stream,
+        &is_sync_launch,
         &stream_id,
         &device_index,
         &device_type,
@@ -63,7 +63,7 @@ static PyObject *THNPStream_pynew(
             stream_id, device_index, static_cast<c10::DeviceType>(device_type)) :
         c10_npu::getNPUStreamFromPool();
 
-    stream.setSyncLaunchStream(is_sync_stream);
+    stream.setSyncLaunchStream(is_sync_launch);
 
     THNPStream *self = (THNPStream *)ptr.get();
     self->stream_id = static_cast<int64_t>(stream.id());
