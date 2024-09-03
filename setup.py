@@ -614,3 +614,4 @@ setup(
         'install': InstallCmd,
         'clean': Clean
     })
+
