@@ -1,20 +1,17 @@
-#include "Proxy.hpp"
+#include "ParallelStoreProxy.hpp"
 #include "ParallelTcpStore.hpp"
-#include "Client.hpp"
+#include "StoreClient.hpp"
 #include "c10/util/Exception.h"
 #include <stdexcept>
 #include "StoreMessagePacker.hpp"
 
 namespace c10d {
 namespace pta {
-
 Proxy::Proxy(const std::string localSocketPath, const std::string host, uint16_t port)
-    : localServer_{std::make_unique<pta::ParallelStoreServer>(localSocketPath,
-    [this](const StoreMessage& msg) { return this->HandleLocalServerMessage(msg); }
-    )},
-    tcpClient_{std::make_unique<pta::Client>(host, port)}
-{
-}
+    : localServer_{ std::make_unique<pta::ParallelStoreServer>(localSocketPath,
+    [this](const StoreMessage &msg) { return this->HandleLocalServerMessage(msg); }) },
+      tcpClient_{ std::make_unique<pta::Client>(host, port) }
+{}
 
 void Proxy::Start() noexcept
 {
@@ -28,11 +25,12 @@ void Proxy::Stop() noexcept
     tcpClient_->Close();
 }
 
-int Proxy::SyncCall(const pta::StoreMessage& request, pta::StoreMessage& response) noexcept {
+int Proxy::SyncCall(const pta::StoreMessage &request, pta::StoreMessage &response) noexcept
+{
     return tcpClient_->SyncCall(request, response);
 }
 
-StoreMessage Proxy::HandleLocalServerMessage(const StoreMessage& message) noexcept
+StoreMessage Proxy::HandleLocalServerMessage(const StoreMessage &message) noexcept
 {
     StoreMessage response;
     if (tcpClient_->SyncCall(message, response) != 0) {
@@ -40,6 +38,5 @@ StoreMessage Proxy::HandleLocalServerMessage(const StoreMessage& message) noexce
     }
     return response;
 }
-
 } // namespace pta
 } // namespace c10d

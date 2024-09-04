@@ -1,4 +1,4 @@
-/**
+/* *
  * @copyright Copyright (c) 2024 Huawei Technologies Co., Ltd. All rights reserved.
  *
  * Licensed under the BSD 3-Clause License  (the "License");
@@ -25,7 +25,7 @@ namespace c10d {
 namespace pta {
 class Client {
 public:
-    Client(const std::string host, uint16_t port) noexcept;  // for tcp client
+    Client(const std::string host, uint16_t port) noexcept; // for tcp client
     Client() noexcept;
     void init(std::string localSocketPath) noexcept;
     int Connect() noexcept;
@@ -38,9 +38,8 @@ public:
 private:
     std::string localSocketPath_{};
     const std::string host_{};
-    const uint16_t port_{0};
+    const uint16_t port_{ 0 };
     int socketFd_;
 };
 } // pta
 } // c10d
-

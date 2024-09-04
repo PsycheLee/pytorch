@@ -31,7 +31,7 @@ def _torchelastic_use_agent_store() -> bool:
     return os.environ.get("TORCH_NPU_ELASTIC_USE_AGENT_STORE", None) == str(True)
 
 
-def _create_c10d_store(hostname, port, rank, world_size, timeout) -> Store:
+def _create_c10d_store(hostname, port, rank, world_size, local_rank, timeout) -> Store:
     """
     Smartly creates a c10d Store object on ``rank`` based on whether
     we need to re-use agent store. The TCPStore server is assumed to be hosted
@@ -53,12 +53,12 @@ def _create_c10d_store(hostname, port, rank, world_size, timeout) -> Store:
 
     if _torchelastic_use_agent_store():
         attempt = os.environ["TORCHELASTIC_RESTART_COUNT"]
-        tcp_store = ParallelStore(hostname, port, world_size, False, timeout)
+        tcp_store = ParallelStore(hostname, port, world_size, local_rank, False, timeout)
         return PrefixStore(f"/worker/attempt_{attempt}", tcp_store)
     else:
         start_daemon = rank == 0
         return ParallelStore(
-            hostname, port, world_size, start_daemon, timeout, multi_tenant=True
+            hostname, port, world_size, local_rank, start_daemon, timeout, multi_tenant=True
         )
 
 
@@ -81,7 +81,8 @@ def _parallel_rendezvous_handler(
 
     rank = int(query["rank"])
     world_size = int(query["world_size"])
-    store = _create_c10d_store(result.hostname, result.port, rank, world_size, timeout)
+    local_rank = int(os.getenv('LOCAL_RANK', -1))
+    store = _create_c10d_store(result.hostname, result.port, rank, world_size, local_rank, timeout)
 
     yield (store, rank, world_size)
 
@@ -102,6 +103,7 @@ class ParallelTCPRendezvous(RendezvousHandler):
         master_port: int,
         rank: int,
         world_size: int,
+        local_rank: int,
         run_id: str,
         timeout: int,
     ):
@@ -109,6 +111,7 @@ class ParallelTCPRendezvous(RendezvousHandler):
         self.master_port = master_port
         self.rank = rank
         self.world_size = world_size
+        self.local_rank = local_rank
         self.run_id = run_id
         self.timeout = timedelta(seconds=timeout)
         self._store: Optional[Store] = None
@@ -124,6 +127,7 @@ class ParallelTCPRendezvous(RendezvousHandler):
                 self.master_addr,
                 self.master_port,
                 self.world_size,
+                self.local_rank,
                 is_master,
                 self.timeout,
                 multi_tenant=True,
@@ -177,8 +181,9 @@ def _create_parallel_handler(params: RendezvousParameters) -> RendezvousHandler:
         timeout = _default_timeout_seconds
 
     os.environ.setdefault("TORCH_NPU_ELASTIC_USE_AGENT_STORE", str(True))
+    local_rank = int(os.getenv('LOCAL_RANK', -1))
     return ParallelTCPRendezvous(
-        master_addr, master_port, rank, world_size, run_id, timeout
+        master_addr, master_port, rank, world_size, local_rank, run_id, timeout
     )
 
 

@@ -1,4 +1,4 @@
-/**
+/* *
  * @copyright Copyright (c) 2024 Huawei Technologies Co., Ltd. All rights reserved.
  *
  * Licensed under the BSD 3-Clause License  (the "License");
@@ -25,15 +25,15 @@
 #include <thread>
 
 #include "c10/util/Logging.h"
-#include "Client.hpp"
+#include "StoreClient.hpp"
 #include "StoreMessagePacker.hpp"
 
 namespace c10d {
 namespace pta {
 static constexpr uint32_t READ_BUF_SZ = 256;
 
-Client::Client(const std::string host, uint16_t port) noexcept
-    : host_{ std::move(host) }, port_{ port }, socketFd_(-1) {}
+Client::Client(const std::string host, uint16_t port) noexcept : host_{ std::move(host) }, port_{ port }, socketFd_(-1)
+{}
 Client::Client() noexcept {}
 
 void Client::init(std::string localSocketPath) noexcept
@@ -41,7 +41,7 @@ void Client::init(std::string localSocketPath) noexcept
     localSocketPath_ = localSocketPath;
 }
 
-int Client::Connect() noexcept 
+int Client::Connect() noexcept
 {
     socketFd_ = socket(AF_INET, SOCK_STREAM, 0);
     if (socketFd_ < 0) {
@@ -94,7 +94,7 @@ int Client::Close() noexcept
     return ret;
 }
 
-int Client::LocalConnect() noexcept 
+int Client::LocalConnect() noexcept
 {
     socketFd_ = socket(AF_UNIX, SOCK_STREAM, 0);
     if (socketFd_ < 0) {
@@ -103,18 +103,20 @@ int Client::LocalConnect() noexcept
     }
     struct sockaddr_un servAddr {};
     servAddr.sun_family = AF_UNIX;
-    strncpy(servAddr.sun_path, localSocketPath_.c_str(), sizeof(servAddr.sun_path) - 1);
+    servAddr.sun_path[0] = '\0';
+    strncpy(servAddr.sun_path + 1, localSocketPath_.c_str(), sizeof(servAddr.sun_path) - 1);
 
     int lastError = 0;
     auto endTime = std::chrono::steady_clock::now() + std::chrono::minutes(1);
     while (std::chrono::steady_clock::now() < endTime) {
-        auto ret = connect(socketFd_, reinterpret_cast<const struct sockaddr*>(&servAddr), sizeof(servAddr));
+        auto ret = connect(socketFd_, reinterpret_cast<const struct sockaddr *>(&servAddr), sizeof(servAddr));
         if (ret == 0) {
             return 0;
         }
 
         if (errno != lastError) {
-            LOG(ERROR) << "connect socket to local server(" << localSocketPath_ << ") failed " << errno << " : " << strerror(errno);
+            LOG(ERROR) << "connect socket to local server(" << localSocketPath_ << ") failed " << errno << " : " <<
+                strerror(errno);
             lastError = errno;
         }
 
@@ -129,10 +131,9 @@ int Client::LocalConnect() noexcept
     }
 
     return -1;
-
 }
 
-int Client::LocalClose() noexcept 
+int Client::LocalClose() noexcept
 {
     auto ret = close(socketFd_);
     if (ret == 0) {
@@ -140,8 +141,7 @@ int Client::LocalClose() noexcept
         return 0;
     }
 
-    LOG(ERROR) << "close socket to server(" << localSocketPath_ << ") failed " << errno << " : " <<
-        strerror(errno);
+    LOG(ERROR) << "close socket to server(" << localSocketPath_ << ") failed " << errno << " : " << strerror(errno);
     return ret;
 }
 

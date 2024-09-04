@@ -1,4 +1,4 @@
-/**
+/* *
  * @copyright Copyright (c) 2024 Huawei Technologies Co., Ltd. All rights reserved.
  *
  * Licensed under the BSD 3-Clause License  (the "License");
@@ -107,8 +107,9 @@ ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, uint16_t port, ServerPr
     : threadNum_{ std::max(4U, threadNum) }, port_{ port }, process_{ std::move(process) }
 {}
 
-ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, const std::string localSocketPath, CallBackFn callback) noexcept
-    : threadNum_{ std::max(4U, threadNum) }, localSocketPath_{ localSocketPath }, callback_{ std::move(callback) }
+ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, const std::string localSocketPath,
+    ServerProcFn process) noexcept
+    : threadNum_{ std::max(4U, threadNum) }, localSocketPath_{ localSocketPath }, process_{ std::move(process) }
 {
     isLocalServer_ = true;
 }
@@ -121,11 +122,11 @@ int ParallelTcpServer::Start() noexcept
         return -1;
     }
 
-    if(isLocalServer_){
-       listenSocket_ = CreateLocalSocket(localSocketPath_); 
-    }else{
+    if (isLocalServer_) {
+        listenSocket_ = CreateLocalSocket(localSocketPath_);
+    } else {
         listenSocket_ = CreateSocket(port_);
-    } 
+    }
     if (listenSocket_ < 0) {
         delete[] buffer_;
         buffer_ = nullptr;
@@ -207,8 +208,8 @@ void ParallelTcpServer::WakeupWaitingClients(const std::string &key) noexcept
     keyWaitingSockets_.erase(key);
     lockGuard.unlock();
 
-    std::vector<uint8_t> body{static_cast<uint8_t>(MessageWaitKeyRes::KEYS_STOP_WAITING)};
-    StoreMessage response{MessageType::WAIT, body};
+    std::vector<uint8_t> body{ static_cast<uint8_t>(MessageWaitKeyRes::KEYS_STOP_WAITING) };
+    StoreMessage response{ MessageType::WAIT, body };
     auto buf = StoreMessagePacker::Pack(response);
     for (auto socket : stopWaitingSockets) {
         write(socket, buf.data(), buf.size());
@@ -250,11 +251,12 @@ int ParallelTcpServer::CreateSocket(uint16_t port) noexcept
     return sockFd;
 }
 
-int ParallelTcpServer::CreateLocalSocket(const std::string& localSocketPath) noexcept
+int ParallelTcpServer::CreateLocalSocket(const std::string &localSocketPath) noexcept
 {
     struct sockaddr_un servAddr {};
     servAddr.sun_family = AF_UNIX;
-    strncpy(servAddr.sun_path, localSocketPath.c_str(), sizeof(servAddr.sun_path) - 1);
+    servAddr.sun_path[0] = '\0';
+    strncpy(servAddr.sun_path + 1, localSocketPath.c_str(), sizeof(servAddr.sun_path) - 1);
 
     auto sockFd = ::socket(AF_UNIX, SOCK_STREAM, 0);
     if (sockFd < 0) {
@@ -262,7 +264,7 @@ int ParallelTcpServer::CreateLocalSocket(const std::string& localSocketPath) noe
         return -1;
     }
 
-    unlink(localSocketPath.c_str());  // Remove any existing socket file
+    unlink(localSocketPath.c_str()); // Remove any existing socket file
 
     auto ret = ::bind(sockFd, reinterpret_cast<struct sockaddr *>(&servAddr), sizeof(servAddr));
     if (ret != 0) {
@@ -423,7 +425,7 @@ void ParallelTcpServer::ProcessClientEvent(int epFd, int fd, uint32_t event,
     if (event & EPOLLIN) {
         pos->second.ReceiveData();
         while (pos->second.HasNextReq()) {
-            auto response = isLocalServer_ ? callback_(pos->second.NextRequest()) : process_(fd, pos->second.NextRequest());
+            auto response = process_(fd, pos->second.NextRequest());
             pos->second.SendResponse(response);
         }
 
