@@ -116,7 +116,12 @@ class _SilentFaultDetectorV2:
         if grad.dtype != torch.bfloat16 and grad.dtype != torch.float32:
             return
 
-        val = torch.norm(grad)
+        if not torch_npu._C._npu_is_jit_compile_false() and grad.dtype == torch.bfloat16:
+            gradPow = torch.pow(grad, 2)
+            gradSum = torch.sum(gradPow)
+            val = torch.sqrt(gradSum)
+        else:
+            val = torch.norm(grad)
 
         if idx not in self.silent_data_dict:
             self.silent_data_dict[idx] = SilentFaultDataV2()
