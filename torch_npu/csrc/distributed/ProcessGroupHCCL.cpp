@@ -26,6 +26,7 @@
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/distributed/HCCLUtils.hpp"
 #include "torch_npu/csrc/distributed/HcclCompile.h"
 #include "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
@@ -1702,7 +1703,16 @@ void ProcessGroupHCCL::silenceCheck(at::Tensor &input, c10d::OpType opType)
         at::Tensor cacheTensor = at::zeros({3}, input.options().dtype(at::kFloat));
         silenceCheckCache_.emplace(opType, std::make_pair(std::move(stepTensor), std::move(cacheTensor)));
     }
-    at::Tensor val = at::norm(input);
+    at::Tensor val;
+    auto optionValue = c10_npu::option::GetOption("jitCompile");
+    if (optionValue.has_value() && optionValue.value() == "enable" &&
+        input.scalar_type() == at::kBFloat16) {
+        at::Tensor inputPow = op_plugin::pow(input, 2);
+        at::Tensor inputSum = op_plugin::sum(inputPow);
+        val = op_plugin::sqrt(inputSum);
+    } else {
+        val = at::norm(input);
+    }
     static double min_steps = 100.0;
     op_plugin::_npu_silent_check_v2(val, input, silenceCheckCache_[opType].second, silenceCheckCache_[opType].first, min_steps,
         c10_npu::option::OptionsManager::GetSilenceUpperThresh().first, c10_npu::option::OptionsManager::GetSilenceSigmaThresh().first,
