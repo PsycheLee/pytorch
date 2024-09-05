@@ -92,7 +92,6 @@ private:
 };
 
 using ServerProcFn = std::function<StoreMessage(int fd, const StoreMessage &req)>;
-using CallBackFn = std::function<StoreMessage(const StoreMessage &)>;
 
 /* *
  * @brief epoll based TCP server with registered message processor.
