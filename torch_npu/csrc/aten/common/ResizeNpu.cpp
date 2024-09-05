@@ -30,7 +30,7 @@ inline const at::Tensor& resize_named_tensor_(
         !format.has_value(),
         "Unsupported memory format for named tensor resize ",
         format.value(),
-        OPS_ERROR(ErrCode::PARAM));
+        OPS_ERROR(ErrCode::NOT_SUPPORT));
     return self;
 }
 
