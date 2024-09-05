@@ -1,4 +1,4 @@
-/**
+/* *
  * @copyright Copyright (c) 2024 Huawei Technologies Co., Ltd. All rights reserved.
  *
  * Licensed under the BSD 3-Clause License  (the "License");
@@ -27,7 +27,7 @@
 
 namespace c10d {
 namespace pta {
-/**
+/* *
  * @brief wrapper for pthread_spinlock_t
  */
 class SpinLock {
@@ -61,7 +61,7 @@ private:
     pthread_spinlock_t spinlock_{};
 };
 
-/**
+/* *
  * @brief store client IO context for server.
  */
 class ClientIoContext {
@@ -93,15 +93,16 @@ private:
 
 using ServerProcFn = std::function<StoreMessage(int fd, const StoreMessage &req)>;
 
-/**
+/* *
  * @brief epoll based TCP server with registered message processor.
  */
 class ParallelTcpServer {
 public:
     explicit ParallelTcpServer(uint32_t threadNum, uint16_t port, ServerProcFn process) noexcept;
+    explicit ParallelTcpServer(uint32_t threadNum, const std::string localSocketPath, ServerProcFn process) noexcept;
 
     int Start() noexcept;
-
+    int LocalStart() noexcept;
     void Stop() noexcept;
 
     inline void SetKeysWaitingSocket(const std::vector<std::string> &keys, int socket, int64_t waitCount) noexcept
@@ -117,6 +118,7 @@ public:
 
 private:
     static int CreateSocket(uint16_t port) noexcept;
+    static int CreateLocalSocket(const std::string &localSocketPath) noexcept;
 
     static int CreateEpoll(int targetFd = -1) noexcept;
 
@@ -131,11 +133,13 @@ private:
     static int SetNonBlocking(int fd) noexcept;
 
 private:
-    const uint32_t threadNum_;
-    const std::uint16_t port_;
-    const ServerProcFn process_;
+    const uint32_t threadNum_{ 0 };
+    const std::uint16_t port_{ 0 };
+    const std::string localSocketPath_{};
+    const ServerProcFn process_{ nullptr };
     int listenSocket_{ -1 };
     int epCtlFd_{ -1 };
+    bool isLocalServer_{ false };
     std::thread ctlThread_;
     std::vector<int> epClientFds_;
     std::vector<std::thread> clientThreads_;
