@@ -14,6 +14,7 @@
 #include <c10d/ParamCommsUtils.hpp>
 #include <c10d/TraceUtils.h>
 #include <c10d/Utils.hpp>
+#include <c10/util/CallOnce.h>
 
 #include "op_plugin/OpInterface.h"
 #include "third_party/acl/inc/acl/acl.h"
@@ -42,7 +43,7 @@ static uint32_t kOpWaitTimeout = 1868U; // second
 constexpr const char* P2P_DEVICE_KEY = "_p2p";
 
 using hcclUs = std::chrono::steady_clock::time_point;
-#define DURATION_US(x) (std::chrono::duration_cast<std::chrono::microseconds>(x))
+#define DURATION_MIN(x) (std::chrono::duration_cast<std::chrono::minutes>((x)))
 #define TIME_NOW() ({ std::chrono::steady_clock::now(); })
 
 #define MAX_GROUP_NAME_LEN 128
@@ -66,6 +67,9 @@ bool nslb_is_end = false;
 bool uce_error_flag = false;
 bool force_stop_error_flag = false;
 char* nslb_path = c10_npu::option::OptionsManager::GetNslbPath();
+static const uint32_t nslbTimeout = c10_npu::option::OptionsManager::GetNslbTimeout(); // minutes
+static c10::once_flag nslb_flag;
+hcclUs nslb_start;
 
 int64_t physical_numel(const at::Tensor& self)
 {
@@ -1032,10 +1036,17 @@ void ProcessGroupHCCL::recordDataVol(std::string opName, const std::string dataV
     std::string commName = getHcclCommNameWithoutInit(currRank, hcclComms);
     auto master_addr = getenv("MASTER_ADDR");
     auto hccl_algo = getenv("HCCL_ALGO");
+    auto hccl_buffsize = getenv("HCCL_BUFFSIZE");
     TORCH_CHECK(master_addr != nullptr, "Unable to fetch master IP addr, environment variable is null.", DIST_ERROR(ErrCode::NOT_FOUND));
     fileName << master_addr << "_" << commName << "_" << std::to_string(currRank) << ".log";
     std::string out_file_path = c10::str(nslb_path, "/", fileName.str());
-    bool need_algo = hccl_algo != nullptr && access(out_file_path.c_str(), W_OK) != 0;
+    bool need_env = access(out_file_path.c_str(), W_OK) != 0;
+    std::transform(opName.begin(), opName.end(), opName.begin(), ::tolower);
+    std::string content = opName + " " + dataVol + " " + std::to_string(currRank) + "\n";
+    if (nslb_contents_.find(content) != nslb_contents_.end()) {
+        return;
+    }
+
     try {
         if (access(nslb_path, W_OK) != 0 && mkdir(nslb_path, S_IRWXU | S_IRGRP | S_IXGRP) != 0) {
             throw std::exception();
@@ -1044,11 +1055,22 @@ void ProcessGroupHCCL::recordDataVol(std::string opName, const std::string dataV
     } catch (std::exception& e) {
         throw std::runtime_error("Open shared directory failed. Please check whether input path is valid." + DIST_ERROR(ErrCode::NOT_FOUND));
     }
-    std::transform(opName.begin(), opName.end(), opName.begin(), ::tolower);
-    if (need_algo) {
-        outfile << "HCCL_ALGO=" << hccl_algo << "\n";
+    
+    if (need_env) {
+        outfile << "NSLB_TIMEOUT=" << std::to_string(nslbTimeout) << "\n";
+        if (hccl_algo) {
+            outfile << "HCCL_ALGO=" << hccl_algo << "\n";
+        } else {
+            outfile << "HCCL_ALGO=" << "\n";
+        }
+        if (hccl_buffsize) {
+            outfile << "HCCL_BUFFSIZE=" << hccl_buffsize << "\n";
+        } else {
+            outfile << "HCCL_BUFFSIZE=" << "\n";
+        }
     }
-    outfile << opName << " " << dataVol << " " << std::to_string(currRank) << "\n";
+    outfile << content;
+    nslb_contents_.emplace(content);
     outfile.close();
 }
 
@@ -1458,7 +1480,7 @@ void nslb_record_end()
 {
     std::string end_file_path;
     std::ofstream endfile;
-    end_file_path = c10::str(nslb_path, "/end_", getenv("MASTER_ADDR"), "_", getpid(), ".log");
+    end_file_path = c10::str(nslb_path, "/end_", getenv("MASTER_ADDR"), "_", getpid(), "_", getenv("RANK"), ".log");
     try {
         if (access(nslb_path, W_OK) != 0 && mkdir(nslb_path, S_IRWXU | S_IRGRP | S_IXGRP) != 0) {
             throw std::exception();
@@ -1767,8 +1789,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     pre(hcclStreams, work);
 
     if (nslb_path != nullptr && !nslb_is_end) {
-        auto nslb_num = c10_npu::option::OptionsManager::GetNslbCntVal();
-        if (seq_ <= nslb_num) {
+        c10::call_once(nslb_flag, [&nslb_start]() {
+            nslb_start = std::chrono::steady_clock::now();
+        });
+        if (DURATION_MIN(std::chrono::steady_clock::now() - nslb_start).count() >= nslbTimeout) {
+            nslb_is_end = true;
+            nslb_record_end();
+            nslb_contents_.clear();
+        } else {
             size_t dataVol = 0;
             for (auto tensor:inputs) {
                 dataVol += tensor.storage().nbytes();
@@ -1776,10 +1804,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
             char* global_rank = getenv("RANK");
             TORCH_CHECK(global_rank != nullptr, "Unable to fetch global rank for NSLB.", DIST_ERROR(ErrCode::NOT_FOUND));
             recordDataVol(opTypeToString(opType), std::to_string(dataVol), atoi(global_rank), hcclComms);
-        }
-        if (seq_ >= nslb_num) {
-            nslb_is_end = true;
-            nslb_record_end();
         }
     }
 

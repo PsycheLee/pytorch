@@ -3,6 +3,7 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <c10d/ProcessGroup.hpp>
 #include <c10d/Store.hpp>
 #include <c10d/Utils.hpp>
@@ -601,6 +602,7 @@ protected:
     // Counting for the sequential number of HCCL collective call.
     uint64_t seq_{0};
 
+    std::unordered_set<std::string> nslb_contents_;
 
     std::exception_ptr watchDogException_ = nullptr;
 

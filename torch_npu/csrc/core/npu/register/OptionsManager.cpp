@@ -159,11 +159,11 @@ char *OptionsManager::GetNslbPath()
     return std::getenv("NSLB_CP");
 }
 
-uint32_t OptionsManager::GetNslbCntVal()
+uint32_t OptionsManager::GetNslbTimeout()
 {
     const static uint32_t nslb_val = []() -> uint32_t {
-        char* nslb_num = std::getenv("NSLB_MAX_RECORD_NUM");
-        int64_t nslb_val = (nslb_num != nullptr) ? strtol(nslb_num, nullptr, 10) : 1000;
+        char* nslb_timeout = std::getenv("NSLB_TIMEOUT");
+        int64_t nslb_val = (nslb_timeout != nullptr) ? strtol(nslb_timeout, nullptr, 10) : 30;
         return static_cast<uint32_t>(nslb_val);
     }();
     return nslb_val;
