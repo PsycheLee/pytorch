@@ -256,15 +256,13 @@ int ParallelTcpServer::CreateLocalSocket(const std::string &localSocketPath) noe
     struct sockaddr_un servAddr {};
     servAddr.sun_family = AF_UNIX;
     servAddr.sun_path[0] = '\0';
-    strncpy(servAddr.sun_path + 1, localSocketPath.c_str(), sizeof(servAddr.sun_path) - 1);
+    strncpy_s(servAddr.sun_path + 1, localSocketPath.c_str(), sizeof(servAddr.sun_path) - 1);
 
     auto sockFd = ::socket(AF_UNIX, SOCK_STREAM, 0);
     if (sockFd < 0) {
         LOG(ERROR) << "create local  socket fd failed " << errno << " : " << strerror(errno);
         return -1;
     }
-
-    unlink(localSocketPath.c_str()); // Remove any existing socket file
 
     auto ret = ::bind(sockFd, reinterpret_cast<struct sockaddr *>(&servAddr), sizeof(servAddr));
     if (ret != 0) {

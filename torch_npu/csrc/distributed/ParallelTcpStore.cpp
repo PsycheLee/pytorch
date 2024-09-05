@@ -44,8 +44,8 @@ ParallelStoreServer::ParallelStoreServer(std::string initKey, uint16_t port, c10
     }
 }
 
-ParallelStoreServer::ParallelStoreServer(std::string localSocketPath, CallBackFn callback)
-    : localSocketPath_(std::move(localSocketPath)), callback_(std::move(callback))
+ParallelStoreServer::ParallelStoreServer(std::string localSocketPath, CallBackFn callback, CallBackFn cacheCallBack)
+    : localSocketPath_(std::move(localSocketPath)), callback_(std::move(callback)), cacheCallback_(std::move(cacheCallBack))
 {
     auto threadNum = 1U;
     LocalInitializeHandlers();
@@ -268,7 +268,7 @@ void ParallelStoreServer::LocalInitializeHandlers() noexcept
     requestHandlers_.emplace(pta::MessageType::GET,
         [this](int fd, const pta::StoreMessage &req) { return callback_(req); });
     requestHandlers_.emplace(pta::MessageType::ADD,
-        [this](int fd, const pta::StoreMessage &req) { return callback_(req); });
+        [this](int fd, const pta::StoreMessage &req) { return cacheCallback_(req); });
     requestHandlers_.emplace(pta::MessageType::CHECK,
         [this](int fd, const pta::StoreMessage &req) { return callback_(req); });
     requestHandlers_.emplace(pta::MessageType::WAIT,
@@ -288,9 +288,11 @@ bool ParallelStoreServer::CheckAllKeysExistInLock(const std::vector<std::string>
 std::mutex ParallelTcpStore::cacheServerMutex_;
 std::unordered_map<uint16_t, std::weak_ptr<pta::ParallelStoreServer>> ParallelTcpStore::cachedServers_;
 
-ParallelTcpStore::ParallelTcpStore(const std::string &host, const int16_t &localRank, const c10d::TCPStoreOptions &opts)
+ParallelTcpStore::ParallelTcpStore(const std::string &host, const int16_t &localRank, const int16_t &agentPid,
+    const c10d::TCPStoreOptions &opts)
     : Store(opts.timeout)
 {
+    std::string socketName = "local_abstract_namespace" + std::to_string(agentPid);
     if (opts.isServer) {
         if (opts.multiTenant) {
             server_ = GetSharedServer(initKey_, opts.port, opts.numWorkers);
@@ -300,10 +302,10 @@ ParallelTcpStore::ParallelTcpStore(const std::string &host, const int16_t &local
     }
 
     if (localRank == -1) {
-        proxy_ = std::make_unique<pta::Proxy>("/mnt/proxy/torch_dist_store", host, opts.port);
+        proxy_ = std::make_unique<pta::Proxy>(socketName, host, opts.port);
         proxy_->Start();
     } else {
-        client_.init("/mnt/proxy/torch_dist_store");
+        client_.init(socketName);
         if (client_.LocalConnect() != 0) {
             throw std::runtime_error{ std::string("connect local client to server failed.") };
         }
