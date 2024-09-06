@@ -50,6 +50,7 @@ aclError aclrtFreeHost(void *hostPtr){return 0;}
 aclError aclrtGetMemInfo(aclrtMemAttr attr, size_t *free, size_t *total){return 0;}
 aclError aclrtGetMemUceInfo(int32_t deviceId, aclrtMemUceInfo* memUceInfoArray, size_t arraySize, size_t *retSize){return 0;}
 aclError aclrtMemUceRepair(int32_t deviceId, aclrtMemUceInfo* memUceInfoArray, size_t arraySize){return 0;}
+aclError aclrtGetLastError(int32_t flag){return 0;}
 
 
 // op相关操作
