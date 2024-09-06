@@ -20,8 +20,8 @@ c10::DeviceIndex device_count() noexcept
     // initialize number of devices only once
     if (dev_count == 0) {
         aclError error = aclrtGetDeviceCount(&dev_count);
-        CHECK_AND_THROW_FORCE_STOP(error);
         if (error != ACL_ERROR_NONE) {
+            CHECK_AND_THROW_FORCE_STOP();
             ASCEND_LOGE("get device count of NPU failed");
             return 0;
         }
@@ -47,7 +47,9 @@ aclError GetDevice(int32_t *device)
         return ACL_ERROR_NONE;
     }
     aclError err =  aclrtGetDevice(device);
-    CHECK_AND_THROW_FORCE_STOP(err);
+    if (err != ACL_ERROR_NONE) {
+        CHECK_AND_THROW_FORCE_STOP();
+    }
     if (err == ACL_ERROR_NONE) {
         local_device = *device;
     } else if (err == ACL_ERROR_RT_CONTEXT_NULL && aclrtSetDevice(0) == ACL_ERROR_NONE) {
@@ -154,8 +156,8 @@ aclError SynchronizeUsedDevices()
     for (const auto it : used_devices) {
         NPU_CHECK_ERROR_WITHOUT_UCE(SetDevice(it.first));
         aclError acl_ret = aclrtSynchronizeDevice();
-        CHECK_AND_THROW_FORCE_STOP(acl_ret);
         if (acl_ret != ACL_ERROR_NONE) {
+            CHECK_AND_THROW_FORCE_STOP();
             return acl_ret;
         }
     }

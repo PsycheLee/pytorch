@@ -250,9 +250,10 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error)
         ClearQueue();
         set_has_throw_error(true);
         if (check_error) {
+            ASCEND_LOGE("RepoStatus is STOP_EXIT when MakeSureQueueEmpty, throw FORCE STOP.");
             throw std::runtime_error("FORCE STOP." + PTA_ERROR(ErrCode::ACL));
         } else {
-            ASCEND_LOGE("FORCE STOP happend.");
+            ASCEND_LOGE("RepoStatus is STOP_EXIT when MakeSureQueueEmpty, FORCE STOP happend.");
         }
     }
 
@@ -269,9 +270,10 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error)
             set_has_throw_error(true);
             call_ret = 0;
             if (check_error) {
+                ASCEND_LOGE("RepoStatus is ERROR_EXIT when MakeSureQueueEmpty, throw UCE ERROR.");
                 throw std::runtime_error("UCE ERROR." + PTA_ERROR(ErrCode::ACL));
             } else {
-                ASCEND_LOGE("UCE ERROR happend.");
+                ASCEND_LOGE("RepoStatus is ERROR_EXIT when MakeSureQueueEmpty, UCE ERROR happend.");
             }
         }
 
@@ -379,6 +381,7 @@ void Repository::Enqueue(void* cur_paras) {
         }
         ClearQueue();
         set_has_throw_error(true);
+        ASCEND_LOGE("RepoStatus is STOP_EXIT when Enqueue, throw FORCE STOP.");
         throw std::runtime_error("FORCE STOP." + PTA_ERROR(ErrCode::ACL));
     }
 
@@ -390,6 +393,7 @@ void Repository::Enqueue(void* cur_paras) {
     if (call_ret == ACL_ERROR_RT_DEVICE_MTE_ERROR && checkUceErrAndRepair()) {
         set_has_throw_error(true);
         call_ret = 0;
+        ASCEND_LOGE("RepoStatus is ERROR_EXIT when Enqueue, throw UCE ERROR.");
         throw std::runtime_error("UCE ERROR" + PTA_ERROR(ErrCode::ACL));
     }
 

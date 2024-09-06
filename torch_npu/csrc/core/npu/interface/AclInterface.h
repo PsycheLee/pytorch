@@ -166,6 +166,8 @@ aclError AclrtDeviceTaskAbort(int32_t deviceId);
 
 aclError AclrtMemUceRepair(int32_t deviceId, aclrtMemUceInfo* memUceInfoArray, size_t arraySize);
 
+aclError AclrtGetLastError(int32_t flag);
+
 aclError AclStressDetect(int32_t deviceId, void *workspace, size_t workspaceSize);
 
 } // namespace acl

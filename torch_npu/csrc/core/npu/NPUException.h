@@ -100,8 +100,9 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
     return args;
 }
 
-#define CHECK_AND_THROW_FORCE_STOP(err_code)                                 \
-    if ((err_code) == ACL_ERROR_RT_DEVICE_TASK_ABORT) {                      \
+#define CHECK_AND_THROW_FORCE_STOP()                                         \
+    auto stop_error = c10_npu::acl::AclrtGetLastError(0);                                     \
+    if ((stop_error) == ACL_ERROR_RT_DEVICE_TASK_ABORT) {                      \
         c10_npu::set_has_throw_error(true);                                  \
         TORCH_CHECK(                                                         \
             false,                                                           \
@@ -111,12 +112,13 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
             ":",                                                             \
             __LINE__,                                                        \
             " NPU function error: FORCE STOP.",                              \
-            ", error code is ", err_code,                                    \
+            ", error code is ", stop_error,                                    \
             PTA_ERROR(ErrCode::ACL));                                        \
     }                                                                        \
 
-#define CHECK_AND_THROW_UCE_ERROR(err_code)                                  \
-    if ((err_code) == ACL_ERROR_RT_DEVICE_MTE_ERROR &&                       \
+#define CHECK_AND_THROW_UCE_ERROR()                                          \
+    auto uce_error = c10_npu::acl::AclrtGetLastError(0);                                     \
+    if ((uce_error) == ACL_ERROR_RT_DEVICE_MTE_ERROR &&                       \
         c10_npu::get_has_throw_error() == false && c10_npu::checkUceErrAndRepair()) { \
         c10_npu::set_has_throw_error(true);                                  \
         TORCH_CHECK(                                                         \
@@ -127,6 +129,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
             ":",                                                             \
             __LINE__,                                                        \
             " NPU function error: UCE ERROR.",                               \
+            ", error code is ", uce_error,                                    \
             PTA_ERROR(ErrCode::ACL));                                        \
     }                                                                        \
 
@@ -136,8 +139,8 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
         static c10_npu::acl::AclErrorCode err_map;                           \
         if ((Error) != ACL_ERROR_NONE) {                                     \
             if (check_uce) {                                                 \
-                CHECK_AND_THROW_FORCE_STOP(Error);                           \
-                CHECK_AND_THROW_UCE_ERROR(Error);                            \
+                CHECK_AND_THROW_FORCE_STOP();                           \
+                CHECK_AND_THROW_UCE_ERROR();                            \
             }                                                                \
             TORCH_CHECK(                                                     \
                 false,                                                       \
@@ -164,8 +167,8 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
         auto Error = err_code;                                               \
         static c10_npu::acl::AclErrorCode err_map;                           \
         if ((Error) != ACL_ERROR_NONE) {                                     \
-            CHECK_AND_THROW_FORCE_STOP(Error);                               \
-            CHECK_AND_THROW_UCE_ERROR(Error);                                \
+            CHECK_AND_THROW_FORCE_STOP();                               \
+            CHECK_AND_THROW_UCE_ERROR();                                \
             TORCH_CHECK(                                                     \
                 false,                                                       \
                 __func__,                                                    \
@@ -188,7 +191,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
         auto Error = err_code;                                                   \
         static c10_npu::acl::AclErrorCode err_map;                               \
         if ((Error) != ACL_ERROR_NONE) {                                         \
-            CHECK_AND_THROW_FORCE_STOP(Error);                                   \
+            CHECK_AND_THROW_FORCE_STOP();                                   \
             if ((Error) == ACL_ERROR_RT_FEATURE_NOT_SUPPORT) {                   \
                 static auto feature_not_support_warn_once = []() {               \
                     printf("[WARN]%s,%s:%u:%s\n",                                \
@@ -198,7 +201,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
                     return true;                                                 \
                 }();                                                             \
             } else {                                                             \
-                CHECK_AND_THROW_UCE_ERROR(Error);                                \
+                CHECK_AND_THROW_UCE_ERROR();                                \
                 TORCH_CHECK(                                                     \
                     false,                                                       \
                     __func__,                                                    \
