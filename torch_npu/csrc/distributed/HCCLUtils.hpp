@@ -48,6 +48,9 @@
 namespace c10d_npu {
 extern HcclResult hcclGetCommAsyncError(HcclComm comm, HcclResult* asyncError);
 extern HcclResult hcclCommInitRootInfoConfig(uint32_t nRanks, const HcclRootInfo *rootInfo, uint32_t rank, HcclCommConfig* config, HcclComm *comm);
+extern HcclResult hcclCommInitClusterInfoConfig(const char *clusterInfo, uint32_t rank, HcclCommConfig *config, HcclComm *comm);
+extern HcclResult hcclCreateSubCommConfig(HcclComm *comm, uint32_t rankNum, uint32_t *rankIds, uint64_t subCommId, uint32_t subCommRankId,
+    HcclCommConfig* config, HcclComm *subComm);
 
 // Provides additional detail into HCCL error codes based on when these are
 // thrown in the HCCL codebase.
@@ -61,6 +64,10 @@ std::string getHcclDataTypeSerialString(HcclDataType type);
 
 bool isFileExists(const std::string& path);
 
+bool checkFilePathReadable(const std::string& file);
+
+bool isSupportHcclCommName();
+
 // RAII wrapper for HCCL communicator
 class HCCLComm {
 public:
@@ -68,17 +75,19 @@ public:
 
     HCCLComm() : HCCLComm(nullptr) {}
 
-    ~HCCLComm() {
-        destropyHcclComm();
+    ~HCCLComm()
+    {
+        destroyHcclComm();
     }
 
     static std::shared_ptr<HCCLComm> create(
         int numRanks,
         int rank,
-        HcclRootInfo& rootInfo) {
+        HcclRootInfo& rootInfo)
+    {
         auto comm = std::make_shared<HCCLComm>();
         HCCL_CHECK_ERROR(HcclCommInitRootInfo(numRanks, &rootInfo, rank, &(comm->hcclComm_)));
-        c10_npu::NpuSysCtrl::GetInstance().RegisterReleaseFn([=]() ->void {comm->destropyHcclComm();},
+        c10_npu::NpuSysCtrl::GetInstance().RegisterReleaseFn([=]() ->void {comm->destroyHcclComm();},
                                                              c10_npu::ReleasePriority::PriorityMiddle);
         return comm;
     }
@@ -91,9 +100,41 @@ public:
     {
         auto comm = std::make_shared<HCCLComm>();
         HCCL_CHECK_ERROR(hcclCommInitRootInfoConfig(numRanks, &rootInfo, rank, config, &(comm->hcclComm_)));
-        c10_npu::NpuSysCtrl::GetInstance().RegisterReleaseFn([=]() ->void {comm->destropyHcclComm();},
+        c10_npu::NpuSysCtrl::GetInstance().RegisterReleaseFn([=]() ->void {comm->destroyHcclComm();},
                                                              c10_npu::ReleasePriority::PriorityMiddle);
         return comm;
+    }
+
+    static std::shared_ptr<HCCLComm> createGlobalHcclComm(
+        const char *clusterInfo,
+        uint32_t rank,
+        HcclCommConfig* config)
+    {
+        auto comm = std::make_shared<HCCLComm>();
+        if (hcclCommInitClusterInfoConfig(clusterInfo, rank, config, &(comm->hcclComm_)) != HCCL_SUCCESS) {
+            return nullptr;
+        }
+        c10_npu::NpuSysCtrl::GetInstance().RegisterReleaseFn([=]() ->void {comm->destroyHcclComm();},
+            c10_npu::ReleasePriority::PriorityMiddle);
+        return comm;
+    }
+
+    static std::shared_ptr<HCCLComm> createSubHcclComm(
+        std::shared_ptr<HCCLComm> comm,
+        uint32_t rankNum,
+        uint32_t *rankIds,
+        uint64_t subCommId,
+        uint32_t subCommRankId,
+        HcclCommConfig* config)
+    {
+        auto subComm = std::make_shared<HCCLComm>();
+        if (hcclCreateSubCommConfig(&(comm->hcclComm_), rankNum, rankIds, subCommId, subCommRankId,
+            config, &(subComm->hcclComm_)) != HCCL_SUCCESS) {
+            return nullptr;
+        }
+        c10_npu::NpuSysCtrl::GetInstance().RegisterReleaseFn([=]() ->void {subComm->destroyHcclComm();},
+                                                             c10_npu::ReleasePriority::PriorityMiddle);
+        return subComm;
     }
 
     // Must not be copyable
@@ -101,23 +142,27 @@ public:
     HCCLComm& operator=(const HCCLComm&) = delete;
 
     // Move constructable
-    HCCLComm(HCCLComm&& other) {
+    HCCLComm(HCCLComm&& other)
+    {
         std::swap(hcclComm_, other.hcclComm_);
         std::swap(hcclAsyncErr_, other.hcclAsyncErr_);
     }
 
     // Move assignable
-    HCCLComm& operator=(HCCLComm&& other) {
+    HCCLComm& operator=(HCCLComm&& other)
+    {
         std::swap(hcclComm_, other.hcclComm_);
         std::swap(hcclAsyncErr_, other.hcclAsyncErr_);
         return *this;
     }
 
-    HcclComm getHcclComm() const{
+    HcclComm getHcclComm() const
+    {
         return hcclComm_;
     }
 
-    void destropyHcclComm() {
+    void destroyHcclComm()
+    {
         std::unique_lock<std::mutex> lock(mutex_);
         if (hcclComm_) {
             HcclCommDestroy(hcclComm_);
@@ -125,7 +170,8 @@ public:
         }
     }
 
-    HcclResult checkForHcclError() {
+    HcclResult checkForHcclError()
+    {
         std::unique_lock<std::mutex> lock(mutex_);
 #ifdef ENABLE_HCCL_ERROR_CHECKING
         if (hcclAsyncErr_ != HCCL_SUCCESS) {

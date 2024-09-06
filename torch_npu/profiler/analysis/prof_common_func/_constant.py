@@ -3,6 +3,7 @@ from datetime import datetime
 from typing import Union
 
 from torch_npu.utils._error_code import ErrCode, prof_error
+from torch_npu.utils import should_print_warning
 
 __all__ = []
 
@@ -11,6 +12,7 @@ class Constant(object):
     INVALID_VALUE = -1
     NULL_VALUE = 0
     DEFAULT_PROCESS_NUMBER = os.cpu_count() // 2
+    SLEEP_TIME = 0.5
 
     # dir name
     FRAMEWORK_DIR = "FRAMEWORK"
@@ -38,11 +40,14 @@ class Constant(object):
     GC_RECORD_FORMAT = "<3Q"
 
     # field name
-    SEQUENCE_UNMBER = "Sequence number"
-    FORWORD_THREAD_ID = "Fwd thread id"
+    SEQUENCE_NUMBER = "Sequence number"
+    FORWARD_THREAD_ID = "Fwd thread id"
     OP_NAME = "op_name"
-    INPUT_SHAPES = "Input Dims"
     INPUT_DTYPES = "Input type"
+    INPUT_SHAPES = "Input Dims"
+    INPUT_TENSORS = "Input Tensors"
+    INPUT_SCALARS = "Input Scalars"
+    SCOPE = "Scope"
     CALL_STACK = "Call stack"
     MODULE_HIERARCHY = "Module Hierarchy"
     FLOPS = "flops"
@@ -194,6 +199,8 @@ def print_info_msg(message: str):
 
 
 def print_warn_msg(message: str):
+    if not should_print_warning():
+        return
     time_str = datetime.utcnow().strftime("%Y-%m-%d %H:%M:%S")
     print(f"{time_str} [WARNING] [{os.getpid()}] profiler.py: {message}")
 

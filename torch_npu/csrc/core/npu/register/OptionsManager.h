@@ -44,6 +44,7 @@ public:
     static bool CheckGeInitDisable();
     static bool CheckPerfDumpEnable();
     static std::string GetPerfDumpPath();
+    static std::string GetRankTableFilePath();
     static uint32_t GetSilenceCheckFlag();
     static std::pair<double, double> GetSilenceUpperThresh();
     static std::pair<double, double> GetSilenceSigmaThresh();
@@ -53,6 +54,7 @@ public:
     static bool CheckForceUncached();
     static std::string GetOomSnapshotDumpPath();
     static void IsOomSnapshotEnable();
+    static bool ShouldPrintWarning();
 
 private:
     static int GetBoolTypeOption(const char* env_str, int defaultVal = 0);

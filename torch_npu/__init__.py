@@ -19,14 +19,17 @@ except ImportError as e:
     from torch_npu.utils._error_code import ErrCode, pta_error
     if "libhccl.so" in str(e):
         if "ASCEND_OPP_PATH" in os.environ:
+            # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
             e.msg += ". Please check that the compiler package is installed. "\
                        "Please run 'source set_env.sh' in the CANN installation path."\
                         + pta_error(ErrCode.NOT_FOUND)
         else:
+            # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
             e.msg += ". Please check that the cann package is installed. "\
                        "Please run 'source set_env.sh' in the CANN installation path."\
                         + pta_error(ErrCode.NOT_FOUND)
     elif "libascendcl.so" in str(e):
+        # Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
         e.msg += ". Please check that the runtime package is installed. "\
                    "Please run 'source set_env.sh' in the CANN installation path."\
                     + pta_error(ErrCode.NOT_FOUND)
@@ -41,7 +44,8 @@ from torch_npu import profiler
 from torch_npu.contrib.function import npu_functional
 from torch_npu.contrib.module import npu_modules
 from torch_npu.utils import _apply_module_patch, _add_tensor_methods, _add_collect_env_methods, add_perf_dump_patch,\
-     _add_storage_methods, _add_serialization_methods, apply_device_patch, add_dynamo_methods, add_optim_method
+     _add_storage_methods, _add_serialization_methods, apply_device_patch, add_dynamo_methods, add_optim_method,\
+     _apply_npu_show_warning, _apply_clip_grad_norm_patch
 import torch_npu.utils.custom_ops
 import torch_npu.distributed.rpc
 from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
@@ -52,6 +56,7 @@ from torch_npu.distributed.checkpoint.checkpoint import _apply_dcp_patch
 from torch_npu.npu._stream_check import apply_sanitizer_patch
 from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.asd.asd import _asd_patch
+from torch_npu._C._distributed_c10d import ParallelStore
 from .version import __version__ as __version__
 from .meta import _meta_registrations
 from . import _op_plugin_docs
@@ -129,6 +134,7 @@ def _apply_sharded_grad_scaler_patch():
 
 
 def _apply_class_patches():
+    _apply_npu_show_warning()
     _add_storage_methods()
     _apply_module_patch()
     apply_device_patch()
@@ -141,6 +147,7 @@ def _apply_class_patches():
     _apply_dcp_patch()
     _apply_sharded_grad_scaler_patch()
     add_perf_dump_patch()
+    _apply_clip_grad_norm_patch()
 
 
 torch.utils.rename_privateuse1_backend("npu")
@@ -198,7 +205,9 @@ del DefaultDeviceType
 
 # NPU exit, need to synchronize devices
 def _npu_shutdown():
-    torch_npu._C._npu_shutdown()
+    success = torch_npu._C._npu_shutdown_synchronize()
+    torch_npu.distributed.distributed_c10d._destructor_process_group()
+    torch_npu._C._npu_shutdown(success)
     _except_handler.handle_exception()
 
 

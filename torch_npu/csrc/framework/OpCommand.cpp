@@ -38,7 +38,7 @@ namespace native {
 
 OpCommand::OpCommand()
 {
-    aclCmds = OpCommandImpls::GetInstanceByTid(std::this_thread::get_id());
+    aclCmds = OpCommandImpls::GetInstance();
     aclCmds->Push(aclCmd);
     aclCmd->SetCustomHandler(nullptr);
 }
@@ -137,7 +137,8 @@ void OpCommand::Run() {
 #ifndef BUILD_LIBTORCH
     const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
 #endif
-    if (c10_npu::option::OptionsManager::GetTaskQueueEnable() && !sync) {
+    auto stream = c10_npu::getCurrentNPUStream();
+    if (!stream.isSyncLaunchStream() && c10_npu::option::OptionsManager::GetTaskQueueEnable() && !sync) {
         RECORD_FUNCTION(op_name, std::vector<c10::IValue>({}));
 #ifndef BUILD_LIBTORCH
         at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(0, op_name);

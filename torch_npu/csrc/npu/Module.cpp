@@ -1,6 +1,7 @@
 #include <chrono>
 #include <sstream>
 #include <thread>
+#include <future>
 #include <unordered_map>
 
 #include <ATen/ATen.h>
@@ -37,7 +38,7 @@
 #include "torch_npu/csrc/aten/python_functions.h"
 #include "torch_npu/csrc/utils/LazyInit.h"
 #include "third_party/acl/inc/acl/acl.h"
-#include "third_party/profiler/python/combined_traceback.h"
+#include "torch_npu/csrc/profiler/python/combined_traceback.h"
 #include "torch_npu/csrc/profiler/msprof_tx.h"
 #include "torch_npu/csrc/core/npu/interface/OpInterface.h"
 
@@ -343,10 +344,23 @@ PyObject* THNPModule_check_uce_in_memory_wrap(PyObject* self, PyObject* arg)
 {
     HANDLE_TH_ERRORS
     int device = THPUtils_unpackLong(arg);
-    if (c10_npu::NPUCachingAllocator::checkUceInMem(device)) {
-        Py_RETURN_TRUE;
+    auto memUceInfo_ = c10_npu::get_mem_uce_info();
+    if (memUceInfo_.retSize == 0) {
+        // UCE error size is 0, return 0.
+        return PyLong_FromLong(0);
+    }
+    if (!c10_npu::NPUCachingAllocator::checkUceInMemPool(device)) {
+        // UCE error memory is not in PTA memory pool, return 1, can not recover from UCE error.
+        return PyLong_FromLong(1);
     } else {
-        Py_RETURN_FALSE;
+        c10_npu::NPUCachingAllocator::emptyCache(false);
+        if (!c10_npu::NPUCachingAllocator::checkUceInMemPool(device)) {
+            // UCE error memory is temporary memory in PTA memory pool, return 2, perform step-level re-execution.
+            return PyLong_FromLong(2);
+        } else {
+            // UCE error memory is persistent memory in PTA memory pool, return 3, load the checkpoint (ckpt) from healthy device.
+            return PyLong_FromLong(3);
+        }
     }
 
     END_HANDLE_TH_ERRORS
@@ -356,6 +370,11 @@ PyObject* THNPModule_restart_device_wrap(PyObject* self, PyObject* arg)
 {
     HANDLE_TH_ERRORS
     int device = THPUtils_unpackLong(arg);
+    auto memUceInfo_ = c10_npu::get_mem_uce_info();
+    if (memUceInfo_.retSize > 0) {
+        NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtMemUceRepair(memUceInfo_.device, memUceInfo_.info.data(), memUceInfo_.retSize));
+    }
+    
     c10_npu::clear_mem_uce_info();
     setDefaultStreamsStatus(device, c10_npu::RepoStatus::INIT);
     c10_npu::set_has_throw_error(false);
@@ -372,73 +391,6 @@ PyObject* THNPModule_getDevice_wrap(PyObject* self, PyObject* noargs)
     NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::GetDevice(&device));
     return PyLong_FromLong(device);
     END_HANDLE_TH_ERRORS
-}
-
-using GetWorkspaceSizeFunc = aclError (*)(uint64_t*, void**);
-using StressDetectFunc = aclError (*)(void*, uint64_t, void*, aclrtStream);
-
-aclError StressComm(const char* func_name, GetWorkspaceSizeFunc getWorkspaceSize, StressDetectFunc stressDetect)
-{
-    aclrtStream stream = nullptr;
-    NPU_CHECK_SUPPORTED_OR_ERROR(
-        c10_npu::acl::AclrtCreateStreamWithConfig(&stream, 0, (ACL_STREAM_FAST_LAUNCH | ACL_STREAM_FAST_SYNC)));
-    uint64_t workspaceSize = 0;
-    void* executor;
-    auto ret = getWorkspaceSize(&workspaceSize, &executor);
-    if (ret != ACL_ERROR_NONE) {
-        ASCEND_LOGE("call %sGetWorkspaceSize failed. ERROR : %d", func_name, ret);
-        NPU_CHECK_ERROR(c10_npu::acl::AclrtDestroyStreamForce(stream));
-        return ret;
-    }
-
-    void* workspaceAddr = nullptr;
-    if (workspaceSize > 0) {
-        ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        if (ret != ACL_ERROR_NONE) {
-            c10_npu::NPUCachingAllocator::emptyCache();
-            ret = aclrtMalloc(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-            if (ret != ACL_ERROR_NONE) {
-                ASCEND_LOGW("call aclrtMalloc failed, ERROR : %d. Skip %s.", ret, func_name);
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtDestroyStreamForce(stream));
-                return ACL_ERROR_NONE;
-            }
-        }
-    }
-
-    ret = stressDetect(workspaceAddr, workspaceSize, executor, stream);
-    if (ret != ACL_ERROR_NONE) {
-        ASCEND_LOGE("call %s failed. ERROR : %d", func_name, ret);
-        if (workspaceSize > 0) {
-            aclrtFree(workspaceAddr);
-        }
-        NPU_CHECK_ERROR(c10_npu::acl::AclrtDestroyStreamForce(stream));
-        return ret;
-    }
-    
-    if (workspaceSize > 0) {
-        aclrtFree(workspaceAddr);
-    }
-
-    NPU_CHECK_ERROR(c10_npu::acl::AclrtDestroyStreamForce(stream));
-    return ACL_ERROR_NONE;
-}
-
-aclError StressDetect()
-{
-    return StressComm("AclnnStressDetect", c10_npu::acl::AclnnStressDetectGetWorkspaceSize,
-                      c10_npu::acl::AclnnStressDetect);
-}
-
-aclError StressDetectWithPressure()
-{
-    return StressComm("AclnnStressDetectWithPressure", c10_npu::acl::AclnnStressDetectWithPressureGetWorkspaceSize,
-                      c10_npu::acl::AclnnStressDetectWithPressure);
-}
-
-aclError StressDetectRecover()
-{
-    return StressComm("AclnnStressDetectRecover", c10_npu::acl::AclnnStressDetectRecoverGetWorkspaceSize,
-                      c10_npu::acl::AclnnStressDetectRecover);
 }
 
 std::unordered_map<int, std::chrono::time_point<std::chrono::steady_clock>> last_call_times;
@@ -461,16 +413,30 @@ PyObject* THNPModule_stressDetect_wrap(PyObject* self, PyObject* noargs)
         ASCEND_LOGW("StressDetect can only be called once every hour for the given device_id:{%d}, Return 1.", device_id);
         return PyLong_FromLong(1);
     }
-
     last_call_times[device_id] = current_time;
 
-    auto ret = StressDetect();
-    if (ret == 0) {
-        ret = StressDetectWithPressure();
+    void* workspaceAddr = nullptr;
+    uint64_t size = 2;
+    size_t workspaceSize = size << 10 << 10 << 10;
+    if (workspaceSize > 0) {
+        auto ret = c10_npu::acl::AclrtMallocAlign32(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+        if (ret != ACL_ERROR_NONE) {
+            c10_npu::NPUCachingAllocator::emptyCache();
+            ret = c10_npu::acl::AclrtMallocAlign32(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+            if (ret != ACL_ERROR_NONE) {
+                ASCEND_LOGW("call AclrtMallocAlign32 failed, ERROR : %d. Skip StressDetect.", ret);
+                return PyLong_FromLong(ACL_ERROR_NONE);
+            }
+        }
     }
 
-    if (ret != 0) {
-        NPU_CHECK_ERROR_WITHOUT_UCE(StressDetectRecover());
+    std::future<int> result = std::async(std::launch::async, c10_npu::acl::AclStressDetect, device_id, workspaceAddr, workspaceSize);
+    int ret = result.get();
+
+    aclrtFree(workspaceAddr);
+    if (ret == ACL_CLEAR_DEVICE_STATE_FAIL) {
+        ASCEND_LOGE("call AclStressDetect failed, ERROR : %d, voltage recovery fail.", ret);
+        NPU_CHECK_ERROR(ACL_CLEAR_DEVICE_STATE_FAIL, "StressDetect");
     }
 
     return PyLong_FromLong(ret);
@@ -732,9 +698,9 @@ PyObject* THNPModule_resetPeakMemoryStats(PyObject *_unused, PyObject *arg)
     Py_RETURN_NONE;
 }
 
-torch::CapturedTraceback* getFromContext(const std::shared_ptr<c10::GatheredContext>& x)
+torch_npu::CapturedTraceback* getFromContext(const std::shared_ptr<c10::GatheredContext>& x)
 {
-    if (torch::CapturedTraceback* sc = dynamic_cast<torch::CapturedTraceback*>(x.get())) {
+    if (torch_npu::CapturedTraceback* sc = dynamic_cast<torch_npu::CapturedTraceback*>(x.get())) {
         return sc;
     }
     TORCH_CHECK(false, "attempting to gather stack context from the wrong StackContext type.", PTA_ERROR(ErrCode::INTERNAL));
@@ -769,7 +735,7 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
     py::str frames_s = "frames";
 
     py::list empty_frames;
-    std::vector<torch::CapturedTraceback*> to_gather_frames;
+    std::vector<torch_npu::CapturedTraceback*> to_gather_frames;
     std::vector<py::dict> to_gather_dest;
 
     auto add_frame_key = [&](const py::dict& d, const std::shared_ptr<c10::GatheredContext>& ctx) {
@@ -887,7 +853,7 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
     result["segments"] = segments;
     result["device_traces"] = traces;
 
-    auto frames = torch::py_symbolize(to_gather_frames);
+    auto frames = torch_npu::py_symbolize(to_gather_frames);
     for (auto i : c10::irange(frames.size())) {
         to_gather_dest.at(i)[frames_s] = frames.at(i);
     }

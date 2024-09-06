@@ -40,7 +40,7 @@ enum class MemoryAllocatorType {
 
 struct MemoryUsage {
     int8_t device_type{0};
-    uint8_t device_index{0};
+    int8_t device_index{0};
     uint8_t data_type{static_cast<uint8_t>(MemoryDataType::MEMORY_INVALID)};
     uint8_t allocator_type{static_cast<uint8_t>(MemoryAllocatorType::ALLOCATOR_INVALID)};
     int64_t ptr{0};
@@ -114,12 +114,37 @@ void reportMemoryDataToNpuProfiler(const MemoryUsage& data);
 
 inline int mstxRangeStart(const char* message, const aclrtStream stream)
 {
-    return MstxMgr::GetInstance()->RangeStart(message, stream);
+    return MstxMgr::GetInstance()->rangeStart(message, stream);
 }
 
 inline void mstxRangeEnd(int id)
 {
-    MstxMgr::GetInstance()->RangeEnd(id);
+    MstxMgr::GetInstance()->rangeEnd(id);
 }
+
+inline bool mstxEnable()
+{
+    return MstxMgr::GetInstance()->isMstxEnable();
+}
+
+struct MstxRange {
+    int rangeId{0};
+    MstxRange(const std::string &message, aclrtStream stream)
+    {
+        if (message.empty()) {
+            return;
+        }
+        rangeId = MstxMgr::GetInstance()->getRangeId();
+        at_npu::native::MstxRangeStartA(message.c_str(), stream, rangeId);
+    }
+
+    ~MstxRange()
+    {
+        if (rangeId == 0) {
+            return;
+        }
+        at_npu::native::MstxRangeEnd(rangeId);
+    }
+};
 } // profiler
 } // torch_npu

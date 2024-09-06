@@ -28,6 +28,8 @@ constexpr const char* HCCL_ASYNC_ERROR_HANDLING = "HCCL_ASYNC_ERROR_HANDLING";
 // This variable must be set together with HCCL_ASYNC_ERROR_HANDLING.
 constexpr const char* HCCL_DESYNC_DEBUG = "HCCL_DESYNC_DEBUG";
 
+constexpr const int DEFAULT_TIMEOUT = 30 * 60 * 1000;
+
 // NoHandling: do not handle asynchronous HCCL errors
 // TearDown: tear down process upon error, see `WorkHCCL::handleException`
 // CleanUpOnly: just clean up collectives and abort communicators without
@@ -143,7 +145,7 @@ public:
 
         // Extend tensors lifecycle to work.synchronize, the tensors is local
         // variable and recordStream.  
-        void lazyDestory(std::vector<at::Tensor> tensors);
+        void lazyDestroy(std::vector<at::Tensor> tensors);
 
         // Helper function that sets an exception_ptr on the WorkHCCL object.
         void setException(std::exception_ptr exception_ptr);
@@ -238,7 +240,7 @@ public:
         std::vector<std::pair<c10::weak_intrusive_ptr<c10::StorageImpl>, c10_npu::NPUStream>> recorded_inputs_;
         std::vector<std::pair<c10::weak_intrusive_ptr<c10::StorageImpl>, c10_npu::NPUStream>> recorded_outputs_;
 
-        std::vector<at::Tensor> lazy_destory_tensors_;
+        std::vector<at::Tensor> lazy_destroy_tensors_;
 		
         std::vector<at::Tensor> stashed_for_allocator_safety_;
 
@@ -258,7 +260,7 @@ public:
         // Schedule HCCL operations on high priority CUDA streams
         bool is_high_priority_stream;
 
-        std::vector<uint64_t> global_ranks_in_group;
+        std::vector<uint32_t> global_ranks_in_group;
     };
 
     // If you wish to create multiple process groups, each with a potentially
@@ -409,8 +411,6 @@ public:
 
     void setHcclCommName(const std::string& hccl_comm_name);
 
-    bool isSupportHcclCommName();
-
     void resumeHcclComm(int device_id);
 
     void setWatchdogStatus(int status);
@@ -426,7 +426,7 @@ public:
     std::string getHcclCommNameWithoutInit(int rankid, std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
 
     // Return the global ranks of a PG
-    const std::vector<uint64_t>& groupRanks() const;
+    const std::vector<uint32_t>& groupRanks() const;
 
     int64_t getStreamId(bool p2p = false);
 
@@ -624,6 +624,24 @@ private:
         PostProcess post,
         c10d::OpType opType);
 
+    std::vector<std::shared_ptr<HCCLComm>>& createHCCLComm(
+        const std::string& devicesKey,
+        const std::vector<at::Device>& devices,
+        HcclCommType commType = HcclCommType::DEFAULT,
+        HcclCommConfig* commConfig = nullptr);
+
+    void createHCCLComm(const std::vector<at::Device>& devices,
+        HcclCommType commType,
+        HcclCommConfig* commConfig,
+        std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
+        std::vector<c10_npu::NPUStream> &streamVal);
+
+    bool createHCCLCommEx(const std::vector<at::Device>& devices,
+        HcclCommType commType,
+        HcclCommConfig* commConfig,
+        std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
+        std::vector<c10_npu::NPUStream> &streamVal);
+
     // Checks for HCCL errors on each of the communicators and returns an
     // appropriate exception_ptr (nullptr if no errors).
     static std::exception_ptr checkForHCCLErrorsInternal(const std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
@@ -651,8 +669,22 @@ private:
     void logWorkEnd(WorkHCCL& work);
 
     void silenceCheck(at::Tensor &input, c10d::OpType opType);
+
+    static std::string getMstxHcclMsg(const std::string &opName,
+                                      uint64_t dataCnt,
+                                      HcclDataType hcclType,
+                                      HcclComm comm);
+
     std::unordered_map<c10d::OpType, std::pair<at::Tensor, at::Tensor>> silenceCheckCache_;
 
     WatchdogStatus watchdogStatus;
+
+    static std::weak_ptr<HCCLComm> global_hccl_comm_;
+
+    static std::mutex group_ranks_map_mutex_;
+    static std::unordered_map<std::string, uint32_t> group_ranks_map_;
+    std::string global_hccl_id_;
+
+    static ProcessGroupHCCL* global_;
 };
 } // namespace c10d_npu

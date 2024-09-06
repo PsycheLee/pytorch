@@ -236,6 +236,16 @@ std::string OptionsManager::GetPerfDumpPath()
     }
 }
 
+std::string OptionsManager::GetRankTableFilePath()
+{
+    char* rank_table_file = std::getenv("RANK_TABLE_FILE");
+    if (rank_table_file != nullptr) {
+        return std::string(rank_table_file);
+    } else {
+        return "";
+    }
+}
+
 uint32_t OptionsManager::GetSilenceCheckFlag()
 {
     const static uint32_t silence_check_flag = []() -> uint32_t {
@@ -377,6 +387,19 @@ std::string OptionsManager::GetOomSnapshotDumpPath()
         TORCH_CHECK(false, "`OOM_SNAPSHOT_PATH` is invalid.", PTA_ERROR(ErrCode::NOT_FOUND));
     }
     return dump_abs_path;
+}
+
+bool OptionsManager::ShouldPrintWarning()
+{
+    static bool should_print = []() {
+        char* disabled_warning = std::getenv("TORCH_NPU_DISABLED_WARNING");
+        if (disabled_warning != nullptr && strtol(disabled_warning, nullptr, 10) == 1) {
+            return false;
+        }
+        const auto rank_id = c10_npu::option::OptionsManager::GetRankId();
+        return rank_id == 0 || rank_id == -1;
+    }();
+    return should_print;
 }
 
 #ifndef BUILD_LIBTORCH

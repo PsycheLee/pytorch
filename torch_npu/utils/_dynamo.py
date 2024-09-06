@@ -20,7 +20,7 @@ from torch._prims.rng_prims import run_and_save_rng_state, run_with_rng_state
 from torch._subclasses.fake_tensor import FakeTensorMode
 from torch._functorch import partitioners
 from torch._dynamo import optimize
-from torch import _TorchCompileWrapper
+from torch import _TorchCompileWrapper, _TorchCompileInductorWrapper
 import torch_npu
 from torch_npu.dynamo import _get_global_npu_backend
 
@@ -395,11 +395,44 @@ def patch_dynamo_optimize():
         elif isinstance(backend, _TorchCompileWrapper):
             backend_name = backend.compiler_name
 
+        if isinstance(backend, _TorchCompileInductorWrapper) or \
+            backend_name == 'inductor':
+            patch_inductor_wrapper()
+
         if backend_name == 'npu':
             # Init torchair ahead of running model.
             _get_global_npu_backend()
         return src_optimize(*args, **kwargs)
     torch._dynamo.optimize = npu_optimize
+
+
+def patch_inductor_wrapper():
+    from torch._inductor.graph import GraphLowering
+    from torch._inductor.codegen.common import get_wrapper_codegen_for_device
+    from torch_npu.utils._error_code import ErrCode, pta_error
+
+    if hasattr(GraphLowering, 'src_init_wrapper_code'):
+        return
+
+    src_init_wrapper_code = GraphLowering.init_wrapper_code
+
+    def _check_wrapper_exist(self):
+        device_types = self.device_types.copy()
+        for buffer in self.buffers:
+            device_types.add(buffer.get_device().type)
+        device_types.discard("cpu")
+        only_cpu = len(device_types) == 0
+        device_type = "cpu" if only_cpu else device_types.pop()
+        wrapper_code_gen_cls = get_wrapper_codegen_for_device(device_type)
+        if wrapper_code_gen_cls is None:
+            raise AssertionError(f"Device {device_type} not supported" + pta_error(ErrCode.NOT_SUPPORT))
+
+    def new_init_wrapper_code(self):
+        _check_wrapper_exist(self)
+        return src_init_wrapper_code(self)
+
+    GraphLowering.src_init_wrapper_code = src_init_wrapper_code
+    GraphLowering.init_wrapper_code = new_init_wrapper_code
 
 
 def add_dynamo_methods():

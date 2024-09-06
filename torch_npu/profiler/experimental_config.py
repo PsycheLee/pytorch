@@ -109,7 +109,7 @@ class _ExperimentalConfig:
             self._msprof_tx = False
         if self._data_simplification is not None and not isinstance(self._data_simplification, bool):
             print_warn_msg("Invalid parameter data_simplification, which must be of boolean type, reset it to default.")
-            self._data_simplification = None
+            self._data_simplification = True
         if not isinstance(self.record_op_args, bool):
             print_warn_msg("Invalid parameter record_op_args, which must be of boolean type, reset it to False.")
             self.record_op_args = False
@@ -126,6 +126,9 @@ class _ExperimentalConfig:
                 self._aic_metrics = Constant.AicMetricsNone
             else:
                 self._aic_metrics = AiCMetrics.PipeUtilization
+        if not isinstance(self._op_attr, bool):
+            print_warn_msg("Invalid parameter op_attr, which must be of boolean type, reset it to False.")
+            self._op_attr = False
         if self._export_type not in (ExportType.Text, ExportType.Db):
             print_warn_msg("Invalid parameter type, reset it to text.")
             self._export_type = ExportType.Text

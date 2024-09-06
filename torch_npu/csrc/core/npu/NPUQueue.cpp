@@ -159,6 +159,7 @@ std::string get_func_error_msg(void* error_paras)
     if (type == c10_npu::queue::COMPILE_AND_EXECUTE) {
         auto cur_paras = static_cast<at_npu::native::ExecuteParas *>(queueParam->paramVal);
         auto op_name = cur_paras->opType;
+        // Warning: key logs in the fault mode library!!! Don't make arbitrary modifications!!!
         result << "the current working operator name is " << op_name;
     } else if (type == c10_npu::queue::ASYNC_MEMCPY) {
         auto cur_paras = static_cast<c10_npu::queue::CopyParas *>(queueParam->paramVal);
@@ -198,7 +199,8 @@ void Repository::ChangeStatus(RepoStatus expected, RepoStatus desired) {
   repo_status.compare_exchange_strong(expected, desired);
 }
 
-NPUStatus Repository::MakeSureQueueEmpty() {
+NPUStatus Repository::MakeSureQueueEmpty(bool check_error)
+{
   if (initialized == false) {
     ASCEND_LOGE("Task queue is not initialized, shouldn't call MakeSureQueueEmpty(). !!");
     return FAILED;
@@ -247,7 +249,11 @@ NPUStatus Repository::MakeSureQueueEmpty() {
     if (GetStatus() == RepoStatus::STOP_EXIT) {
         ClearQueue();
         set_has_throw_error(true);
-        throw std::runtime_error("FORCE STOP." + PTA_ERROR(ErrCode::ACL));
+        if (check_error) {
+            throw std::runtime_error("FORCE STOP." + PTA_ERROR(ErrCode::ACL));
+        } else {
+            ASCEND_LOGE("FORCE STOP happend.");
+        }
     }
 
     if (GetStatus() == RepoStatus::ERROR_EXIT) {
@@ -262,15 +268,23 @@ NPUStatus Repository::MakeSureQueueEmpty() {
         if (call_ret == ACL_ERROR_RT_DEVICE_MTE_ERROR && checkUceErrAndRepair()) {
             set_has_throw_error(true);
             call_ret = 0;
-            throw std::runtime_error("UCE ERROR." + PTA_ERROR(ErrCode::ACL));
+            if (check_error) {
+                throw std::runtime_error("UCE ERROR." + PTA_ERROR(ErrCode::ACL));
+            } else {
+                ASCEND_LOGE("UCE ERROR happend.");
+            }
         }
 
-        throw std::runtime_error("The Inner error is reported as above. "
-                                 "The process exits for this inner error, and " + repo_error + ".\n" +
-                                 "Since the operator is called asynchronously, the stacktrace may be inaccurate. "
-                                 "If you want to get the accurate stacktrace, "
-                                 "pleace set the environment variable ASCEND_LAUNCH_BLOCKING=1." +
-                                 PTA_ERROR(ErrCode::ACL));
+        if (check_error) {
+            throw std::runtime_error("The Inner error is reported as above. "
+                                    "The process exits for this inner error, and " + repo_error + ".\n" +
+                                    "Since the operator is called asynchronously, the stacktrace may be inaccurate. "
+                                    "If you want to get the accurate stacktrace, "
+                                    "pleace set the environment variable ASCEND_LAUNCH_BLOCKING=1." +
+                                    PTA_ERROR(ErrCode::ACL));
+        } else {
+            ASCEND_LOGE("Inner error happend, detail: %s", repo_error);
+        }
     }
 
 #ifndef BUILD_LIBTORCH
@@ -393,14 +407,14 @@ void Repository::Enqueue(void* cur_paras) {
         if (type == c10_npu::queue::COMPILE_AND_EXECUTE) {
             auto cur_paras = static_cast<at_npu::native::ExecuteParas *>(queueParam->paramVal);
             auto op_name = cur_paras->opType;
-            ASCEND_LOGE("Task queue thread is exit, cann't call Enqueue() for executing and op name is=%s.", op_name);
+            ASCEND_LOGW("Task queue thread is exit, cann't call Enqueue() for executing and op name is=%s.", op_name);
         } else if (type == c10_npu::queue::ASYNC_MEMCPY) {
             auto cur_paras = static_cast<c10_npu::queue::CopyParas *>(queueParam->paramVal);
-            ASCEND_LOGE("Task queue thread is exit, cann't call Enqueue() for copy, srclen=%zu, dstlen is %zu, kind=%d",
+            ASCEND_LOGW("Task queue thread is exit, cann't call Enqueue() for copy, srclen=%zu, dstlen is %zu, kind=%d",
                         cur_paras->srcLen, cur_paras->dstLen, cur_paras->kind);
         } else {
             auto cur_paras = static_cast<c10_npu::queue::EventParas *>(queueParam->paramVal);
-            ASCEND_LOGE("Task queue thread is exit, cann't call Enqueue() for event, event is=%p", cur_paras->event);
+            ASCEND_LOGW("Task queue thread is exit, cann't call Enqueue() for event, event is=%p", cur_paras->event);
         }
         return;
     }

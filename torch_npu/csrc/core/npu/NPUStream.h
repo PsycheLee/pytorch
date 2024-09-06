@@ -109,7 +109,11 @@ public:
 
     bool getRepoStopFlag();
 
-    // Explicit conversion to rtStream_t， with out empty taskQ.
+    void setSyncLaunchStream(bool is_sync_launch);
+
+    bool isSyncLaunchStream() const;
+
+    // Explicit conversion to rtStream_t, with out empty taskQ.
     aclrtStream stream(const bool need_empty) const;
 
 private:
@@ -128,7 +132,7 @@ NPUStream getCurrentSecondaryStream(c10::DeviceIndex device_index = -1);
 
 aclrtStream getCurrentNPUStreamNoWait(c10::DeviceIndex device_index = -1);
 
-NPUStatus emptyAllNPUStream();
+NPUStatus emptyAllNPUStream(bool check_error = true);
 
 std::string getRepoInfo();
 
@@ -144,6 +148,7 @@ C10_NPU_API void setCurrentNPUStream(NPUStream stream);
 
 std::ostream& operator<<(std::ostream& stream, const NPUStream& s);
 
+void recovery_all_npu_streams(c10::DeviceIndex device_index);
 } // namespace c10_npu
 
 namespace std {
