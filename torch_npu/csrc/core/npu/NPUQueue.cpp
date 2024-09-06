@@ -246,17 +246,18 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error)
     }
   }
 
-    if (GetStatus() == RepoStatus::STOP_EXIT) {
+    if (GetStatus() == RepoStatus::STOP_EXIT && get_has_throw_error() == false) {
         ClearQueue();
-        set_has_throw_error(true);
         if (check_error) {
+            set_has_throw_error(true);
+            ASCEND_LOGE("RepoStatus is STOP_EXIT when MakeSureQueueEmpty, throw FORCE STOP.");
             throw std::runtime_error("FORCE STOP." + PTA_ERROR(ErrCode::ACL));
         } else {
-            ASCEND_LOGE("FORCE STOP happend.");
+            ASCEND_LOGE("RepoStatus is STOP_EXIT when MakeSureQueueEmpty, FORCE STOP happend.");
         }
     }
 
-    if (GetStatus() == RepoStatus::ERROR_EXIT) {
+    if (GetStatus() == RepoStatus::ERROR_EXIT && get_has_throw_error() == false) {
         // Avoid repeatedly throwing exceptions
         SetStatus(CAN_EXIT);
 #ifndef BUILD_LIBTORCH
@@ -265,17 +266,19 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error)
         }
 #endif
         read_idx.idx = write_idx.idx;
-        if (call_ret == ACL_ERROR_RT_DEVICE_MTE_ERROR && checkUceErrAndRepair()) {
-            set_has_throw_error(true);
+        if (call_ret == ACL_ERROR_RT_DEVICE_MEM_ERROR && checkUceErrAndRepair()) {
             call_ret = 0;
             if (check_error) {
+                set_has_throw_error(true);
+                ASCEND_LOGE("RepoStatus is ERROR_EXIT when MakeSureQueueEmpty, throw UCE ERROR.");
                 throw std::runtime_error("UCE ERROR." + PTA_ERROR(ErrCode::ACL));
             } else {
-                ASCEND_LOGE("UCE ERROR happend.");
+                ASCEND_LOGE("RepoStatus is ERROR_EXIT when MakeSureQueueEmpty, UCE ERROR happend.");
             }
         }
 
         if (check_error) {
+            set_has_throw_error(true);
             throw std::runtime_error("The Inner error is reported as above. "
                                     "The process exits for this inner error, and " + repo_error + ".\n" +
                                     "Since the operator is called asynchronously, the stacktrace may be inaccurate. "
@@ -371,7 +374,7 @@ void Repository::Enqueue(void* cur_paras) {
     return;
   }
 
-    if (GetStatus() == RepoStatus::STOP_EXIT) {
+    if (GetStatus() == RepoStatus::STOP_EXIT && get_has_throw_error() == false) {
         auto queueParam = static_cast<c10_npu::queue::QueueParas *>(cur_paras);
         auto type = queueParam->paramType;
         if (type == c10_npu::queue::LAZY_DESTROY_EVENT) {
@@ -379,19 +382,24 @@ void Repository::Enqueue(void* cur_paras) {
         }
         ClearQueue();
         set_has_throw_error(true);
+        ASCEND_LOGE("RepoStatus is STOP_EXIT when Enqueue, throw FORCE STOP.");
         throw std::runtime_error("FORCE STOP." + PTA_ERROR(ErrCode::ACL));
     }
 
-  if (GetStatus() == RepoStatus::ERROR_EXIT) {
+  if (GetStatus() == RepoStatus::ERROR_EXIT && get_has_throw_error() == false) {
     // Avoid repeatedly throwing exceptions
     SetStatus(CAN_EXIT);
     read_idx.idx = write_idx.idx;
 
-    if (call_ret == ACL_ERROR_RT_DEVICE_MTE_ERROR && checkUceErrAndRepair()) {
+    if (call_ret == ACL_ERROR_RT_DEVICE_MEM_ERROR && checkUceErrAndRepair()) {
         set_has_throw_error(true);
         call_ret = 0;
+        ASCEND_LOGE("RepoStatus is ERROR_EXIT when Enqueue, throw UCE ERROR.");
         throw std::runtime_error("UCE ERROR" + PTA_ERROR(ErrCode::ACL));
     }
+
+    
+    set_has_throw_error(true);
 
     throw std::runtime_error("The Inner error is reported as above. "
                              "The process exits for this inner error, and " + repo_error + ".\n" +

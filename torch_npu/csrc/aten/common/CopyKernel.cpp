@@ -132,7 +132,7 @@ void copy_between_host_and_device(
             kind);
         NPU_CHECK_ERROR(ret, "aclrtMemcpy");
         if (error != ACL_ERROR_NONE) {
-            CHECK_AND_THROW_FORCE_STOP(error);
+            CHECK_AND_THROW_FORCE_STOP(ACL_ERROR_RT_DEVICE_TASK_ABORT);
             C10_NPU_SHOW_ERR_MSG();
             if (c10_npu::option::OptionsManager::IsResumeModeEnable()) {
                 TORCH_NPU_WARN("ACL stream synchronize failed, error code:", error,
