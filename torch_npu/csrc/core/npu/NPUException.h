@@ -80,6 +80,13 @@ enum class ErrCode {
     GE = 300
 };
 
+enum MemType {
+    NoError = 0,
+    NonRecoverableError = 1,
+    TemporaryError = 2,
+    PersistentError = 3
+};
+
 static std::string getCurrentTimestamp();
 std::string formatErrorCode(SubModule submodule, ErrCode errorCode);
 
@@ -101,6 +108,10 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
 }
 
 #define CHECK_AND_THROW_FORCE_STOP(err_code)                                 \
+    auto stop_error = c10_npu::acl::AclrtGetLastError(0);                    \
+    if ((stop_error) != ACL_ERROR_NONE) {                                    \
+        err_code = stop_error;                                               \
+    }                                                                        \
     if ((err_code) == ACL_ERROR_RT_DEVICE_TASK_ABORT) {                      \
         c10_npu::set_has_throw_error(true);                                  \
         TORCH_CHECK(                                                         \
@@ -116,7 +127,11 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
     }                                                                        \
 
 #define CHECK_AND_THROW_UCE_ERROR(err_code)                                  \
-    if ((err_code) == ACL_ERROR_RT_DEVICE_MTE_ERROR &&                       \
+    auto uce_error = c10_npu::acl::AclrtGetLastError(0);                     \
+    if ((uce_error) != ACL_ERROR_NONE) {                                     \
+        err_code = uce_error;                                                \
+    }                                                                        \
+    if ((err_code) == ACL_ERROR_RT_DEVICE_MEM_ERROR &&                       \
         c10_npu::get_has_throw_error() == false && c10_npu::checkUceErrAndRepair()) { \
         c10_npu::set_has_throw_error(true);                                  \
         TORCH_CHECK(                                                         \
@@ -127,6 +142,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
             ":",                                                             \
             __LINE__,                                                        \
             " NPU function error: UCE ERROR.",                               \
+            ", error code is ", err_code,                                    \
             PTA_ERROR(ErrCode::ACL));                                        \
     }                                                                        \
 
@@ -198,7 +214,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
                     return true;                                                 \
                 }();                                                             \
             } else {                                                             \
-                CHECK_AND_THROW_UCE_ERROR(Error);                                \
+                CHECK_AND_THROW_UCE_ERROR(err_code);                             \
                 TORCH_CHECK(                                                     \
                     false,                                                       \
                     __func__,                                                    \
@@ -219,10 +235,18 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
 namespace c10_npu {
 
 struct MemUceInfo {
-    int device = 0;
-    std::vector<aclrtMemUceInfo> info;
-    size_t retSize = 0;
-    int mem_type = 0;
+    int device;
+    aclrtMemUceInfo info[MAX_MEM_UCE_INFO_ARRAY_SIZE];
+    size_t retSize;
+    int mem_type;
+
+    void clear()
+    {
+        device = -1;
+        std::memset(info, 0, sizeof(info));
+        retSize = 0;
+        mem_type = MemType.NoError;
+    }
 };
 
 C10_NPU_API const char *c10_npu_get_error_message();

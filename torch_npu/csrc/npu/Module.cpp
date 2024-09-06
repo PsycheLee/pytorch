@@ -347,23 +347,23 @@ PyObject* THNPModule_check_uce_in_memory_wrap(PyObject* self, PyObject* arg)
     auto memUceInfo_ = c10_npu::get_mem_uce_info();
     if (memUceInfo_.retSize == 0) {
         // UCE error size is 0, return 0.
-        memUceInfo_.mem_type = 0;
-        return PyLong_FromLong(0);
+        memUceInfo_.mem_type = MemType.NoError;
+        return PyLong_FromLong(MemType.NoError);
     }
     if (!c10_npu::NPUCachingAllocator::checkUceInMemPool(device)) {
         // UCE error memory is not in PTA memory pool, return 1, can not recover from UCE error.
-        memUceInfo_.mem_type = 1;
-        return PyLong_FromLong(1);
+        memUceInfo_.mem_type = MemType.NonRecoverableError;
+        return PyLong_FromLong(MemType.NonRecoverableError);
     } else {
         c10_npu::NPUCachingAllocator::emptyCache(false);
         if (!c10_npu::NPUCachingAllocator::checkUceInMemPool(device)) {
             // UCE error memory is temporary memory in PTA memory pool, return 2, perform step-level re-execution.
-            memUceInfo_.mem_type = 2;
-            return PyLong_FromLong(2);
+            memUceInfo_.mem_type = MemType.TemporaryError;
+            return PyLong_FromLong(MemType.TemporaryError);
         } else {
             // UCE error memory is persistent memory in PTA memory pool, return 3, load the checkpoint (ckpt) from healthy device.
-            memUceInfo_.mem_type = 3;
-            return PyLong_FromLong(3);
+            memUceInfo_.mem_type = MemType.PersistentError;
+            return PyLong_FromLong(MemType.PersistentError);
         }
     }
 
@@ -375,8 +375,8 @@ PyObject* THNPModule_restart_device_wrap(PyObject* self, PyObject* arg)
     HANDLE_TH_ERRORS
     int device = THPUtils_unpackLong(arg);
     auto memUceInfo_ = c10_npu::get_mem_uce_info();
-    if (memUceInfo_.retSize > 0  && memUceInfo_.mem_type == 3) {
-        NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtMemUceRepair(memUceInfo_.device, memUceInfo_.info.data(), memUceInfo_.retSize));
+    if (memUceInfo_.retSize > 0 && memUceInfo_.mem_type == MemType.PersistentError) {
+        NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtMemUceRepair(memUceInfo_.device, memUceInfo_.info, memUceInfo_.retSize));
     }
     
     c10_npu::clear_mem_uce_info();
