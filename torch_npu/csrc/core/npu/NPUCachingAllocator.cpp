@@ -866,7 +866,7 @@ class DeviceCachingAllocator {
   bool checkUceInMemPool()
   {
       auto memUceInfo_ = c10_npu::get_mem_uce_info();
-      auto info = memUceInfo_.info.data();
+      auto info = memUceInfo_.info;
       const auto all_blocks = get_all_blocks();
 
       for (int i = 0; i < memUceInfo_.retSize; ++i) {
