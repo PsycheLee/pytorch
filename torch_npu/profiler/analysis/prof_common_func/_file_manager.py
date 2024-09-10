@@ -157,3 +157,17 @@ class FileManager:
         db_size = os.path.getsize(db_path)
         if db_size < 0 or db_size > Constant.MAX_FILE_SIZE:
             raise RuntimeError(f"Invalid db file size, please check the db file: {db_path}")
+
+    @classmethod
+    def create_html_file_by_path(cls, output_path: str, html: str) -> None:
+        if not html:
+            return
+        dir_name = os.path.dirname(output_path)
+        PathManager.make_dir_safety(dir_name)
+        PathManager.create_file_safety(output_path)
+        PathManager.check_directory_path_writeable(output_path)
+        try:
+            with open(output_path, "w") as file:
+                file.write(html)
+        except Exception as err:
+            raise RuntimeError(f"Can't create file: {output_path}" + prof_error(ErrCode.SYSCALL)) from err

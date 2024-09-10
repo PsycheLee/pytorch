@@ -834,3 +834,210 @@ class MemoryProfile:
             for key, version in node.outputs.items():
                 if version == 0 or self._categories.get(key, version - 1) in prior:
                     self._categories.setdefault_by_version(key, version, Category.AUTOGRAD_DETAIL)
+
+
+from ..prof_common_func._constant import print_error_msg
+import os
+from ..prof_common_func._file_manager import FileManager
+from ....utils.path_manager import PathManager
+import importlib.util
+import numpy as np
+import matplotlib.pyplot as plt
+from tempfile import NamedTemporaryFile
+from base64 import b64encode
+class MemoryProfileTimeline:
+    def __init__(self, memory_profile: MemoryProfile):
+        """
+        The timeline contains elements of the form [timestamp, action, (TensorKey, version),
+        numbytes], representing actions (pre-existing, create, destroy, or increment_version)
+        on a memory chunk associated with a specific Tensor (identified by (TensorKey, version)).
+        Categories map each (TensorKey, version) pair to a category, and the memory history
+        tracks peak memory usage.
+        """
+        self.timeline = memory_profile.timeline
+        self.categories = memory_profile._categories
+        self.memory_history = memory_profile.memory_history
+    
+    @staticmethod
+    def get_device_info(device_str: str) -> Optional[DeviceKey]:
+        # If the device is "cpu".
+        if device_str == "cpu":
+            return DeviceKey(_DEVICE_DICT.get(device_str), -1)
+        
+        # If the device is "npu:0".
+        device_str_list = device_str.strip().split(":")
+        if len(device_str_list) != 2:
+            print_error_msg(f"{device_str} is not in a valid format.")
+            return None
+        
+        device_type = _DEVICE_DICT.get(device_str_list[0])
+        if device_type is None:
+            print_error_msg(f"{device_str} is not in a valid format.")
+            return None
+        
+        try:
+            device_index = int(device_str_list[1])
+            return DeviceKey(device_type, device_index)
+        except ValueError:
+            return None
+    
+    @staticmethod
+    def get_absolute_path(path: str) -> str:
+        if os.path.isabs(path):
+            return path
+        elif path.startswith("./") or path.startswith("../"):
+            return os.path.abspath(path)
+        else:
+            return os.path.join(os.getcwd(), path)
+
+    def _update(self, sizes, key, version, delta):
+        category = self.categories.get(key, version) if isinstance(key, TensorKey) else None
+        index = _CATEGORY_TO_INDEX[category] + 1
+        sizes[-1][index] += int(delta)
+    
+    def _coalesce_timeline(self, device_str: str) -> Tuple[List[int], List[List[int]]]:
+        """
+        For each timestamp in the `times`, compute the storage size for each category
+        and store the results in the `sizes`. The `sizes` will have the same length
+        as the `times`, with each entry corresponding to a timestamp in times.
+        """
+        times: List[int] = []
+        sizes: List[List[int]] = []
+
+        device = self.get_device_info(device_str)
+        if device is None:
+            return times, sizes
+
+        ts_min = -1
+        for ts, action, (key, version), numbytes in self.timeline:
+            if key.device_type != device.device_type or key.device_index != device.device_index:
+                continue
+
+            # Convert timestamps from ns to us.
+            if ts != -1:
+                ts = int(ts / 1e3)
+            
+            # Save the smallest timestamp to populate pre-existing allocations.
+            if ts_min == -1 or (ts < ts_min and ts > 0):
+                ts_min = ts
+            
+            if len(times) == 0:
+                times.append(ts)
+                sizes.append([0] + [0 for _ in _CATEGORY_TO_INDEX])
+            elif ts != times[-1]:
+                times.append(ts)
+                sizes.append(sizes[-1].copy())
+
+            # For this timestamp, calculate storage size of each category according to action.
+            if action in (Action.PREEXISTING, Action.CREATE):
+                self._update(sizes, key, version, numbytes)
+            elif action == Action.INCREMENT_VERSION:
+                self._update(sizes, key, version, -numbytes)
+                self._update(sizes, key, version + 1, numbytes)
+            elif action == Action.DESTROY:
+                self._update(sizes, key, version, -numbytes)
+
+        times = [ts_min if t < 0 else t for t in times]
+        return times, sizes
+
+    def export_memory_timeline(self, path: str, device_str: str) -> None:
+        """
+        Saves the memory timeline as [times, sizes by category]
+        as a JSON formatted file to the given path for the given
+        device.
+        """
+        times, sizes = self._coalesce_timeline(device_str)
+        abs_path = self.get_absolute_path(path)
+        FileManager.create_json_file_by_path([times, sizes], abs_path)
+
+    def _get_category_index(self, key, version) -> int:
+        category = self.categories.get(key, version) if isinstance(key, TensorKey) else None
+        return _CATEGORY_TO_INDEX[category]
+    
+    def export_memory_timeline_raw(self, path: str, device_str: str) -> None:
+        """
+        Saves the memory timeline as raw memory event tuples in the
+        form of (timestamp, action, numbytes, category)
+        as a JSON formatted file to the given path for the given
+        device.
+        """
+        device = self.get_device_info(device_str)
+        if device is None:
+            return
+        
+        raw_events: List[Tuple[int, int, int, int]] = []
+        for ts, action, (key, version), numbytes in self.timeline:
+            if key.device_type != device.device_type or key.device_index != device.device_index:
+                continue
+
+            if action in (Action.PREEXISTING, Action.CREATE):
+                raw_events.append((ts, _ACTION_TO_INDEX[action], numbytes, self._get_category_index(key, version)))
+            elif action == Action.INCREMENT_VERSION:
+                raw_events.append((ts, _ACTION_TO_INDEX[action], -numbytes, self._get_category_index(key, version)))
+                raw_events.append((ts, _ACTION_TO_INDEX[action], numbytes, self._get_category_index(key, version + 1)))
+            elif action == Action.DESTROY:
+                raw_events.append((ts, _ACTION_TO_INDEX[action], -numbytes, self._get_category_index(key, version)))
+        
+        abs_path = self.get_absolute_path(path)
+        FileManager.create_json_file_by_path(raw_events, abs_path)
+
+    def export_memory_timeline_html(self, path, device_str, figsize=(20, 12), title=None) -> None:
+        """
+        Stores the memory timeline plot as PNG format in an HTML file.
+        """
+        matplotlib_spec = importlib.util.find_spec("matplotlib")
+        if matplotlib_spec is None:
+            print_error_msg("matplotlib was not found.")
+            return
+
+        memory_timeline = self._coalesce_timeline(device_str)
+        times, sizes = np.array(memory_timeline[0]), np.array(memory_timeline[1])
+        if len(times) == 0:
+            print_error_msg("No profiling data.")
+            return
+        
+        ts_min = min(times)
+        times -= ts_min                                  # For this timeline, start at 0.
+        stacked = np.cumsum(sizes, axis=1) / _B_TO_GB   # Convert from B to GB.
+        
+        # Find max allocated size and reserved size from memory history.
+        device = self.get_device_info(device_str)
+        max_memory_allocated = max((allocated for key, _, allocated, _ in self.memory_history
+                                    if key == device), default=0)
+        max_memory_reserved = max((reserved for key, _, _, reserved in self.memory_history
+                                   if key == device), default=0)
+
+        # Plot memory timeline as stacked data
+        fig = plt.figure(figsize=figsize, dpi=80)
+        axes = fig.gca()
+        for category, color in _CATEGORY_TO_COLORS.items():
+            idx = _CATEGORY_TO_INDEX[category]
+            axes.fill_between(times / 1e3, stacked[:, idx], stacked[:, idx + 1], color=color, alpha=0.7)
+        fig.legend(["Unknown" if category is None else category.name for category in _CATEGORY_TO_COLORS])
+        # Usually training steps are in magnitude of ms.
+        axes.set_xlabel("Time (ms)")
+        axes.set_ylabel("Memory (GB)")
+        title = "\n\n".join(
+            ([title] if title else [])
+            + [
+                f"Max memory allocated: {max_memory_allocated / _B_TO_GB:.2f} GiB \n"
+                f"Max memory reserved: {max_memory_reserved / _B_TO_GB:.2f} GiB"
+            ]
+        )
+        axes.set_title(title)
+
+        # Embed the memory timeline image into the HTML file
+        tempfile = NamedTemporaryFile("wb", suffix=".png", delete=False)
+        tempfile.close()
+        fig.savefig(tempfile.name, format="png")
+        with open(tempfile.name, "rb") as tmp:
+            encoded = b64encode(tmp.read()).decode("utf-8")
+            html = f"""<html>
+<head><meta charset="utf-8" /><title>Memory Timeline HTML</title></head>
+<body>
+  <img src='data:image/png;base64,{encoded}'>
+</body>
+</html>"""
+            
+            FileManager.create_html_file_by_path(self.get_absolute_path(path), html)
+        os.remove(tempfile.name)
