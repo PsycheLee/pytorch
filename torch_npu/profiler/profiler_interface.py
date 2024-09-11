@@ -3,6 +3,7 @@ import time
 from typing import Optional, Iterable, Callable, Dict
 
 import torch
+import torch_npu.npu
 from torch_npu._C._profiler import (
     ProfilerActivity,
     NpuProfilerConfig,
@@ -30,6 +31,7 @@ from .analysis.prof_common_func._utils import collect_env_vars, no_exception_fun
 from .analysis.prof_common_func._path_manager import ProfilerPathManager
 from ..utils.path_manager import PathManager
 from .analysis.prof_common_func._cann_package_manager import CannPackageManager
+from .analysis.prof_view._memory_timeline_parser import MemoryProfile, MemoryProfileTimeline
 
 __all__ = ['supported_activities']
 
@@ -206,6 +208,42 @@ class _ProfInterface:
         metadata_path = os.path.join(self.prof_path, Constant.PROFILER_META_DATA)
         FileManager.create_json_file_by_path(metadata_path, self.metadata, indent=4)
         self.metadata.clear()
+
+    def _memory_profile(self, data_path: str) -> Optional[MemoryProfile]:
+        missing = []
+        if not self.record_shapes:
+            missing.append("record_shapes=True")
+        if not self.profile_memory:
+            missing.append("profile_memory=True")
+        if not (self.with_stack or self.with_modules):
+            missing.append("with_stack=True or with_modules=True")
+        if missing:
+            print_warn_msg(f"{', '.join(missing)} required for memory profiling.")
+            return None
+        
+        return MemoryProfile(data_path)
+    
+    def export_memory_timeline(self, dir_name: str, path: str, device: Optional[str] = None) -> None:
+        ProfPathCreator().init(dir_name=dir_name)
+
+        if device is None:
+            device = "npu:0" if torch_npu.npu.is_available() else "cpu"
+
+        # Construct the memory timeline plot data
+        data_path = ProfPathCreator().get_prof_dir()
+        mem_profile = self._memory_profile(data_path)
+        if mem_profile is None:
+            return
+        mem_timeline = MemoryProfileTimeline(mem_profile)
+
+        # Depending on the file suffix, save the data as json.gz or json.
+        # For html, embed the image into an HTML file.
+        if path.endswith(".html"):
+            mem_timeline.export_memory_timeline_html(path, device)
+        elif path.endswith("raw.json.gz"):
+            mem_timeline.export_memory_timeline_raw(path, device)
+        else:
+            mem_timeline.export_memory_timeline(path, device)
 
 
 @no_exception_func(set())
