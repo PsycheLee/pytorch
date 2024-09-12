@@ -182,8 +182,6 @@ class DynamicProfilerShareMemory:
                        "please update to python 3.8+ for better performance.")
         try_times = 10
         while try_times:
-            fd = None
-            f = None
             try:
                 # Step 1: try to open fd, first time fd not exists.
                 fd = os.open(self.shm_path, os.O_EXCL | os.O_RDWR, stat.S_IRUSR | stat.S_IWGRP | stat.S_IRGRP)
@@ -220,11 +218,6 @@ class DynamicProfilerShareMemory:
                     logger.warning("Rank %d shared memory create failed, retry times = %d, %s has occur .",
                                    self._rank_id, try_times, str(ex))
                     time.sleep(random.uniform(0, 0.02))  # sleep 0 ~ 20 ms
-                finally:
-                    if f is not None and not f.closed:
-                        f.close()
-                    elif fd is not None:
-                        os.close(fd)
 
         if try_times <= 0:
             raise RuntimeError("Failed to create shared memory.")
