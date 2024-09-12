@@ -4,6 +4,7 @@ from sys import getsizeof
 from typing import Optional, Iterable, Callable, Any
 
 import torch.autograd.profiler as prof
+import torch_npu.npu
 from torch_npu._C._profiler import ProfilerActivity
 from torch_npu.utils._error_code import ErrCode, prof_error
 
@@ -17,6 +18,7 @@ from .analysis.prof_common_func._constant import print_warn_msg
 from .analysis.prof_common_func._utils import no_exception_func
 from .analysis._npu_profiler import NpuProfiler
 from .analysis.prof_common_func._path_manager import ProfilerPathManager
+from .analysis.prof_view._memory_timeline_parser import MemoryProfileNPU, MemoryProfileTimeline
 from ..utils.path_manager import PathManager
 
 __all__ = ["supported_activities", "_KinetoProfile", "tensorboard_trace_handler", "profile", "analyse"]
@@ -47,6 +49,11 @@ class _KinetoProfile:
         )
         self.max_meta_size = 50 * 1024
         self.max_str_len = 4096
+
+        self.record_shapes = record_shapes
+        self.profile_memory = profile_memory
+        self.with_stack = with_stack
+        self.with_modules = with_modules
 
     @no_exception_func()
     def __del__(self):
@@ -123,6 +130,40 @@ class _KinetoProfile:
             print_warn_msg("Invalid profiling path.")
             return
         self.prof_if.analyse(Constant.EXPORT_STACK, output_path, metric=metric)
+    
+    @no_exception_func()
+    def export_memory_timeline(self, path: str, device: Optional[str] = None) -> None:
+        if device is None:
+            device = "npu:0" if torch_npu.npu.is_available() else "cpu"
+
+        # Get profiling data path.
+        data_path = ProfPathCreator().get_prof_dir()
+        
+        # Check record_shapes, profile_memory, with_stack, with_modules.
+        missing = []
+        if not self.record_shapes:
+            missing.append("record_shapes=True")
+        if not self.profile_memory:
+            missing.append("profile_memory=True")
+        if not (self.with_stack or self.with_modules):
+            missing.append("with_stack=True or with_modules=True")
+        if missing:
+            print_warn_msg(f"{', '.join(missing)} required for memory profiling.")
+            return
+
+        # Construct memory timeline data from raw data in `data_path`.
+        mem_profile = MemoryProfileNPU(data_path)
+        if mem_profile is None:
+            return
+
+        # Depending on the file suffix, save the data as html, json or raw.json.gz.
+        mem_timeline = MemoryProfileTimeline(mem_profile)
+        if path.endswith(".html"):
+            mem_timeline.export_memory_timeline_html(path, device)
+        elif path.endswith("raw.json.gz"):
+            mem_timeline.export_memory_timeline_json_raw(path, device)
+        else:
+            mem_timeline.export_memory_timeline_json(path, device)
 
     def _check_str_valid(self, input_str: str):
         if len(input_str) > self.max_str_len:
@@ -139,7 +180,7 @@ def tensorboard_trace_handler(dir_name: str = None, worker_name: str = None, ana
 
     def handler_fn(prof_inst) -> None:
         if analyse_flag:
-            prof_inst.analyse()
+            prof_inst._analyse()
 
     return handler_fn
 
@@ -160,7 +201,13 @@ class profile(_KinetoProfile):
             # deprecated:
             use_cuda: Optional[bool] = None,
     ):
-        super().__init__()
+        super().__init__(activities=activities,
+                         record_shapes=record_shapes,
+                         profile_memory=profile_memory,
+                         with_stack=with_stack,
+                         with_flops=with_flops,
+                         with_modules=with_modules,
+                         experimental_config=experimental_config)
         activities_set = set(activities) if activities else supported_activities()
         if schedule:
             self.schedule = schedule
@@ -187,7 +234,7 @@ class profile(_KinetoProfile):
         if use_cuda is not None:
             print_warn_msg("This is npu environment, use_cuda is invalid")
         self.stopped = False
-        self.action_controller = ProfActionController(self.prof_if, self.on_trace_ready)
+        self.action_controller = ProfActionController(self, self.prof_if, self.on_trace_ready)
 
     @no_exception_func()
     def __enter__(self):
@@ -234,6 +281,10 @@ class profile(_KinetoProfile):
         if self.record_steps:
             self.step_rec_fn = prof.record_function("ProfilerStep#" + str(self.step_num))
             self.step_rec_fn.__enter__()
+    
+    @no_exception_func()
+    def _analyse(self):
+        return self.prof_if.analyse()
 
 
 @no_exception_func()

@@ -1,14 +1,21 @@
+import os
+import io
 import dataclasses
 import itertools as it
 from enum import Enum
 from collections import defaultdict
 from typing import List, Set, Dict, DefaultDict, Optional, Tuple, Iterator, Any, cast
+from base64 import b64encode
+import importlib.util
 
+import numpy as np
 import torch
 from torch._C import FunctionSchema
 from torch.profiler._utils import traverse_dfs
 
-from ..prof_common_func._constant import print_warn_msg
+from ....utils.path_manager import PathManager
+from ..prof_common_func._file_manager import FileManager
+from ..prof_common_func._constant import Constant, print_warn_msg, print_error_msg
 from ..prof_parse._event_tree_parser import (
     EventTree,
     _EventType,
@@ -29,29 +36,27 @@ _DEVICE_DICT = {
     "npu": _DeviceType.NPU.value,
 }
 
-_B_TO_GB = 1024**3
-
 DeviceKeyAndVersion = Tuple["DeviceKey", int]
 TensorKeyAndVersion = Tuple["TensorKey", int]
 
 
 class Category(Enum):
-    INPUT = 0
-    TEMPORARY = 1
-    ACTIVATION = 2
-    GRADIENT = 3
-    AUTOGRAD_DETAIL = 4
-    PARAMETER = 5
-    OPTIMIZER_STATE = 6
+    NPU_INPUT = 0
+    NPU_TEMPORARY = 1
+    NPU_ACTIVATION = 2
+    NPU_GRADIENT = 3
+    NPU_AUTOGRAD_DETAIL = 4
+    NPU_PARAMETER = 5
+    NPU_OPTIMIZER_STATE = 6
 
 _CATEGORY_TO_COLORS = {
-    Category.PARAMETER: "darkgreen",
-    Category.OPTIMIZER_STATE: "goldenrod",
-    Category.INPUT: "black",
-    Category.TEMPORARY: "mediumpurple",
-    Category.ACTIVATION: "red",
-    Category.GRADIENT: "mediumblue",
-    Category.AUTOGRAD_DETAIL: "royalblue",
+    Category.NPU_PARAMETER: "darkgreen",
+    Category.NPU_OPTIMIZER_STATE: "goldenrod",
+    Category.NPU_INPUT: "black",
+    Category.NPU_TEMPORARY: "mediumpurple",
+    Category.NPU_ACTIVATION: "red",
+    Category.NPU_GRADIENT: "mediumblue",
+    Category.NPU_AUTOGRAD_DETAIL: "royalblue",
     None: "grey",
 }
 _CATEGORY_TO_INDEX = {c: i for i, c in enumerate(_CATEGORY_TO_COLORS)}
@@ -85,18 +90,19 @@ class DeviceKey:
 class Storage:
     """
     Bundle storage pointer and allocation id.
-    The `allocation_id` is a unique id for each storage, calculated in calculate_unique_id().
-    While the allocation ID is sufficient for memory profiling, memory address pointers help
-    verify the accuracy of the results.
+    The `allocation_id` is a unique id for each storage, calculated in
+    calculate_unique_id(). Actually the allocation ID is sufficient for
+    memory profiling, sometimes however memory address pointers can help
+    verify the correctness of the results.
     """
     allocation_id: int
     ptr: int
 
-    def __eq__(self, other: object) -> bool:
-        return isinstance(other, Storage) and self.allocation_id == other.allocation_id
-    
     def __hash__(self) -> int:
         return hash(self.allocation_id)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, Storage) and self.allocation_id == other.allocation_id
 
 
 @dataclasses.dataclass(eq=True, unsafe_hash=True, frozen=True)
@@ -118,16 +124,19 @@ class TensorKey(DeviceKey):
               device_type: int, device_index: int) -> Optional["TensorKey"]:
         if tensor_id is None or storage_ptr is None or allocation_id is None:
             return None
-        return TensorKey(device_type, device_index, tensor_id, Storage(allocation_id, storage_ptr))
+        return TensorKey(device_type, device_index, tensor_id,
+                         Storage(allocation_id, storage_ptr))
     
     @classmethod
-    def from_allocation(cls, alloc: _ExtraFields_Allocation) -> Optional["TensorKey"]:
-        return cls._make(alloc.tensor_id, alloc.allocation_id, alloc.ptr, alloc.device_type, alloc.device_index)
+    def from_alloc(cls, alloc: _ExtraFields_Allocation) -> Optional["TensorKey"]:
+        return cls._make(alloc.tensor_id, alloc.allocation_id, alloc.ptr,
+                         alloc.device_type, alloc.device_index)
     
     @classmethod
-    def from_tensor(cls, t: Optional[_TensorMetadata]) -> Optional["TensorKey"]:
-        if t is not None:
-            return cls._make(t.tensor_id, t.allocation_id, t.ptr, t.device_type, t.device_index)
+    def from_tensor_metadata(cls, tensor: Optional[_TensorMetadata]) -> Optional["TensorKey"]:
+        if tensor is not None:
+            return cls._make(tensor.tensor_id, tensor.allocation_id, tensor.ptr,
+                             tensor.device_type, tensor.device_index)
         return None
     
     @property
@@ -165,37 +174,40 @@ def check_tensor_in_accumulategrad(node: _ProfilerEvent, child: _ProfilerEvent) 
     return True
 
 
-def extract_parameters_and_gradients(
+def extract_params_and_grads(
     node: _ProfilerEvent
 ) -> Iterator[Tuple[Optional[TensorKey], Optional[TensorKey]]]:
     children = node.children
-    # Extract the Tensor in "AccumulateGrad"
+    # Extract the gradient Tensors in "AccumulateGrad"
     if (node.tag == _EventType.TorchOp and children and check_tensor_in_accumulategrad(node, children[0])):
-        yield None, TensorKey.from_tensor(children[0].extra_fields.inputs[0])
-    # Extract Tensors in `torch.nn.Module` and `torch.optim.Optimizer`
+        yield None, TensorKey.from_tensor_metadata(children[0].extra_fields.inputs[0])
+    # Extract the Tensors in `torch.nn.Module` and `torch.optim.Optimizer`
     elif node.tag == _EventType.PyCall:
         typed_fields = node.extra_fields
         if typed_fields.module_parameters is not None:
             for param in typed_fields.module_parameters:
-                yield TensorKey.from_tensor(param.tensor), TensorKey.from_tensor(param.grad)
+                yield TensorKey.from_tensor_metadata(param.tensor), TensorKey.from_tensor_metadata(param.grad)
         if typed_fields.optimizer_parameters is not None:
             for param in typed_fields.optimizer_parameters:
-                yield TensorKey.from_tensor(param.tensor), TensorKey.from_tensor(param.grad)
+                yield TensorKey.from_tensor_metadata(param.tensor), TensorKey.from_tensor_metadata(param.grad)
 
 
-def extract_parameters(event: _ProfilerEvent) -> Iterator[TensorKey]:
-    for param, _ in extract_parameters_and_gradients(event):
+def extract_params(event: _ProfilerEvent) -> Iterator[TensorKey]:
+    for param, _ in extract_params_and_grads(event):
         if param is not None:
             yield param
 
 
-def extract_gradients(event: _ProfilerEvent) -> Iterator[Tuple[Optional[TensorKey], TensorKey]]:
-    for param, param_grad in extract_parameters_and_gradients(event):
+def extract_grads(event: _ProfilerEvent) -> Iterator[Tuple[Optional[TensorKey], TensorKey]]:
+    for _, param_grad in extract_params_and_grads(event):
         if param_grad is not None:
-            yield param, param_grad
+            yield param_grad
 
 
 def get_scopes(event: Optional[_ProfilerEvent]) -> Tuple[_RecordScope, ...]:
+    """
+    Get all scopes from the current node to the root node.
+    """
     scopes = []
     while event:
         if event.tag == _EventType.TorchOp:
@@ -225,7 +237,7 @@ class StorageSizeDict:
         allocations: Dict[TensorKey, int] = {}
         for ev in sorted_events:
             if ev.tag == _EventType.Allocation:
-                key = TensorKey.from_allocation(ev.extra_fields)
+                key = TensorKey.from_alloc(ev.extra_fields)
                 if key is not None:
                     allocations.setdefault(key, abs(ev.extra_fields.alloc_size))
         self._size_dict.update(allocations)
@@ -247,7 +259,7 @@ class StorageSizeDict:
                 self._update_size_dict(t)
             
     def _update_size_dict(self, t: Optional[_TensorMetadata]) -> None:
-        key = TensorKey.from_tensor(t)
+        key = TensorKey.from_tensor_metadata(t)
         if key is not None and t is not None:
             num_bytes = t.dtype_size
             for size in t.sizes:
@@ -262,7 +274,7 @@ class StorageSizeDict:
         return self._size_dict.get(key, 0)
 
 
-class SchemaMatcher:
+class PatternMatcher:
     """
     Lookup torch operation schema based on its name and arguments.
     Schema information includes key attributes of input tensors that are
@@ -271,7 +283,7 @@ class SchemaMatcher:
     to the registered schemas to obtain the schema information.
     """
     @classmethod
-    def inputs_are_mutable(cls, t: _ExtraFields_TorchOp) -> Tuple[Optional[bool], ...]:
+    def tensors_are_mutable(cls, t: _ExtraFields_TorchOp) -> Tuple[Optional[bool], ...]:
         """
         Determine which inputs may have mutated based on function schema.
         Usually, only one schema will match. If multiple schemas match,
@@ -287,7 +299,7 @@ class SchemaMatcher:
     
     @classmethod
     def match_schemas(cls, t: _ExtraFields_TorchOp) -> Tuple[FunctionSchema, ...]:
-        signature = tuple(TensorKey.from_tensor(i) if isinstance(i, _TensorMetadata) else i
+        signature = tuple(TensorKey.from_tensor_metadata(i) if isinstance(i, _TensorMetadata) else i
                           for i in t.inputs)
 
         schemas_with_same_name = cls.lookup_schemas(t.name)
@@ -336,7 +348,7 @@ class SchemaMatcher:
 
 
 @dataclasses.dataclass()
-class DataFlowEdge:
+class FlowEdge:
     """
     In the dataflow graph, edges represent the input and output tensors of operators.
     Each edge has two attributes: `is_allocation`, which indicates if the tensor required
@@ -355,33 +367,33 @@ class DataFlowEdge:
         return self.mutated is None
 
 
-class DataFlowNode:
-    def __init__(self, event: _ProfilerEvent, graph: "DataFlowGraph"):
+class FlowNode:
+    def __init__(self, event: _ProfilerEvent, graph: "FlowGraph"):
         self._event = event
         self._graph = graph
-        self._edges: Dict[TensorKey, DataFlowEdge] = self._determine_edges()
+        self._edges: Dict[TensorKey, FlowEdge] = self._determine_edges()
 
         for key, edge in self._edges.items():
             if edge.mutated and not edge.is_allocation:
                 self._graph.increase_version(key)
     
-    def _determine_edges(self) -> Optional[Dict[TensorKey, DataFlowEdge]]:
+    def _determine_edges(self) -> Optional[Dict[TensorKey, FlowEdge]]:
         subtree = tuple(traverse_dfs([self._event]))
 
         # Firstly, populating edges from op input tensors.
         mutable_by_key: Dict[Optional[TensorKey], Set[Optional[bool]]] = {}
         for op in (event.extra_fields for event in subtree if event.tag == _EventType.TorchOp):
-            for op_input, mutable in zip(op.inputs, SchemaMatcher.inputs_are_mutable(op)):
+            for op_input, mutable in zip(op.inputs, PatternMatcher.tensors_are_mutable(op)):
                 if isinstance(op_input, _TensorMetadata):
-                    key = TensorKey.from_tensor(op_input)
+                    key = TensorKey.from_tensor_metadata(op_input)
                     mutable_by_key.setdefault(key, set()).add(mutable)
         
-        edges: DefaultDict[Optional[TensorKey], DataFlowEdge] = defaultdict(DataFlowEdge)
+        edges: DefaultDict[Optional[TensorKey], FlowEdge] = defaultdict(FlowEdge)
         for key, mutable_set in mutable_by_key.items():
             if key is not None:
                 edges[key].input_version = self._graph.lookup(key) if key else -1
 
-                # Teh conservation view is that a tensor to be mutable if encounter
+                # The conservation view is that a tensor to be mutable if encounter
                 # a schema where it is a mutable argument OR if it is ambiguous.
                 # If a tensor is mutable, assume it is mutated by the operator.
                 mutated = (True in mutable_set) or (tuple(mutable_set) == (None,))
@@ -390,7 +402,7 @@ class DataFlowNode:
         # Then handle deletions. Note that deleting a Tensor implicitly adds it as an input edge.
         for event in subtree:
             if event.tag == _EventType.Allocation and event.extra_fields.alloc_size < 0:
-                key = TensorKey.from_allocation(event.extra_fields)
+                key = TensorKey.from_alloc(event.extra_fields)
                 edge = edges[key]
                 edge.mutated = None
                 edge.input_version = self._graph.lookup(key) if key else -1
@@ -399,7 +411,7 @@ class DataFlowNode:
         # as many input edges as possible, including tensors generated and released by the operator.
         for event in subtree:
             if event.tag == _EventType.Allocation and event.extra_fields.alloc_size > 0:
-                edges[TensorKey.from_allocation(event.extra_fields)].input_version = None
+                edges[TensorKey.from_alloc(event.extra_fields)].input_version = None
         
         return dict(sorted((key, edge) for key, edge in edges.items() if key is not None))
     
@@ -432,7 +444,7 @@ class DataFlowNode:
         return self._event.start_time_ns
 
 
-class DataFlowGraph:
+class FlowGraph:
     """
     A dataflow graph is a directed graph where the nodes represent torch ops or
     allocation events, and the edges represent the inputs and outputs of the operators.
@@ -441,16 +453,16 @@ class DataFlowGraph:
         self._root_nodes = root_nodes
         self._leaf_events = self._extract_leaf_events(self._root_nodes)
         self._active_version: Dict[TensorKey, Optional[int]] = {}
-        self._flow_nodes = [DataFlowNode(event, self) for event in self.leaf_events]
+        self._flow_nodes = [FlowNode(event, self) for event in self.leaf_events]
         self._flow_nodes.sort(key=lambda x: x.start_time)
         self.validate()
     
     @property
-    def flow_nodes(self) -> Tuple[DataFlowNode, ...]:
+    def flow_nodes(self) -> Tuple[FlowNode, ...]:
         return tuple(self._flow_nodes)
     
     def validate(self) -> None:
-        # Check that each (Tensor, version) pair has a unique creation node.
+        # Check that each (TensorKey, version) pair has a unique creation node.
         outputs: Set[Tuple[TensorKey, int]] = set()
         for node in self.flow_nodes:
             node_outputs = set(node.outputs.items())
@@ -468,7 +480,7 @@ class DataFlowGraph:
     def leaf_op(event: _ProfilerEvent) -> bool:
         return event.tag == _EventType.TorchOp and (
             event.extra_fields.scope == _RecordScope.BACKWARD_FUNCTION.value
-            or bool(SchemaMatcher.match_schemas(event.extra_fields)))
+            or bool(PatternMatcher.match_schemas(event.extra_fields)))
     
     def get_children(self, event: _ProfilerEvent) -> List[_ProfilerEvent]:
         if self.leaf_op(event) or event.tag == _EventType.Allocation:
@@ -477,23 +489,25 @@ class DataFlowGraph:
 
     def _extract_leaf_events(self, root_nodes: List[_ProfilerEvent]) -> Tuple[_ProfilerEvent, ...]:
         """
-        Partially traverse the op tree and extract top level ops.
+        Get nodes which are vertices in data flow graph by travesing
+        the event tree partially.
+
         Consider the following code:
         ```
-        with record_function("My annotation"):
+        with record_function("## Init ##"):
             x.zero_()
             y.zero_()
         ```
-        The op tree (assuming no Autograd) will look like:
+        The event tree will look like:
           <Python context>
-            TorchOp: "My annotation"
+            TorchOp: "## Init ##"
               TorchOp: zero_
                 TorchOp: fill_
               TorchOp: zero_
                 TorchOp: fill_
 
         It's important to select the right operator as a node in the
-        dataflow graph. In this case, choosing "My annotation" loses
+        dataflow graph. In this case, choosing "## Init ##" loses
         detail from subsequent calls, while `fill_` makes the graph
         too detailed. The best nodes are top-level torch ops matching
         the torch operator schema. Memory allocations and frees should
@@ -515,7 +529,7 @@ class DataFlowGraph:
 
 
 @dataclasses.dataclass
-class CategoryElement:
+class TensorCategory:
     """
     Set category by tensor id or TensorKey or (TensorKey, version).
     Note the PARAMETER, GRADIENT, OPTIMIZER_STATE are set by tensor id. 
@@ -529,9 +543,9 @@ class CategoryElement:
 
 
 @dataclasses.dataclass
-class CategoryDict:
-    _category_dict: DefaultDict[int, CategoryElement] = dataclasses.field(
-        default_factory=lambda: defaultdict(CategoryElement))
+class TensorCategoryDict:
+    _category_dict: DefaultDict[int, TensorCategory] = dataclasses.field(
+        default_factory=lambda: defaultdict(TensorCategory))
 
     def set_by_id(self, key: TensorKey, category: Category) -> None:
         self._category_dict[key.id].by_id = category
@@ -554,13 +568,13 @@ class CategoryDict:
         return element.by_id or element.by_key.get(key) or element.by_version.get((key, version))
 
 
-class MemoryProfile:
+class MemoryProfileNPU:
     def __init__(self, file_path: str) -> None:
         self._event_tree = EventTree(file_path)
         self._root_nodes = self._event_tree.get_root_nodes()
-        self._data_flow_graph = DataFlowGraph(self._root_nodes)
+        self._data_flow_graph = FlowGraph(self._root_nodes)
         self._storage_size_dict = StorageSizeDict(self._event_tree.sorted_events)
-        self._categories = CategoryDict()
+        self._categories = TensorCategoryDict()
 
         self._set_gradients_and_temporaries()
         self._set_parameters_using_python_tracer()
@@ -591,7 +605,7 @@ class MemoryProfile:
             is_allocation = alloc_size > 0
             ts = event.start_time_ns
 
-            tkey = TensorKey.from_allocation(alloc_fields)
+            tkey = TensorKey.from_alloc(alloc_fields)
             if tkey is not None:
                 allocation_times[(tkey, is_allocation)] = ts
                 continue
@@ -708,7 +722,7 @@ class MemoryProfile:
 
         # Get gradient Tensors from `AccumulateGrad` ops directly.
         for event in traverse_dfs(self._root_nodes):
-            for _, param_grad in extract_gradients(event):
+            for param_grad in extract_grads(event):
                 self._categories.set_by_id(param_grad, Category.GRADIENT)
 
         # Temporary Tensors denotes those Tensors only used in one operation.
@@ -718,7 +732,7 @@ class MemoryProfile:
 
     def _set_parameters_using_python_tracer(self) -> None:
         for event in traverse_dfs(self._root_nodes):
-            for param in extract_parameters(event):
+            for param in extract_params(event):
                 if param is not None:
                     self._categories.set_by_id(param, Category.PARAMETER)
 
@@ -767,9 +781,9 @@ class MemoryProfile:
             inputs = {(key, version) for key, (_, version) in node.inputs.items()}
             inputs_and_outputs = inputs | set(node.outputs.items())
             if (
-                # Don't check nodes in the backward propagation
+                # Don't check the node in the backward propagation
                 not self._is_backward(node._event)
-                # and don't check node produce gradient
+                # and don't check the node produced gradient
                 and not any(self._is_gradient(*i) for i in inputs_and_outputs)
                 # and only check nodes which depend on an input
                 and candidate_fwd_tensors.intersection(inputs)
@@ -820,7 +834,7 @@ class MemoryProfile:
             # Directly set OPTIMIZER_STATE in optimizer parameters.
             parameters = event.extra_fields.optimizer_parameters
             for _, tensor in it.chain(*[param.state for param in parameters]):
-                key = TensorKey.from_tensor(tensor)
+                key = TensorKey.from_tensor_metadata(tensor)
                 if key is not None:
                     self._categories.set_by_id(key, Category.OPTIMIZER_STATE)
 
@@ -834,3 +848,207 @@ class MemoryProfile:
             for key, version in node.outputs.items():
                 if version == 0 or self._categories.get(key, version - 1) in prior:
                     self._categories.setdefault_by_version(key, version, Category.AUTOGRAD_DETAIL)
+
+
+class MemoryProfileTimeline:
+    def __init__(self, mem_prof: MemoryProfileNPU):
+        """
+        The timeline contains elements of the form [timestamp, action, (TensorKey, version),
+        numbytes], representing actions (pre-existing, create, destroy, or increment_version)
+        on a memory chunk associated with a specific Tensor (identified by (TensorKey, version)).
+        Categories map each (TensorKey, version) pair to a category, and the memory history
+        tracks peak memory usage.
+        """
+        self.timeline = mem_prof.timeline
+        self.categories = mem_prof._categories
+        self.memory_history = mem_prof.memory_history
+    
+    @staticmethod
+    def get_device_info(device_str: str) -> Optional[DeviceKey]:
+        # If the device is "cpu".
+        if device_str == "cpu":
+            return DeviceKey(_DEVICE_DICT.get(device_str), -1)
+        
+        # If the device is "npu:0".
+        device_str_list = device_str.strip().split(":")
+        if len(device_str_list) != 2:
+            print_error_msg(f"{device_str} is not in a valid format.")
+            return None
+        
+        device_type = _DEVICE_DICT.get(device_str_list[0])
+        if device_type is None:
+            print_error_msg(f"{device_str} is not in a valid format.")
+            return None
+        
+        try:
+            device_index = int(device_str_list[1])
+            return DeviceKey(device_type, device_index)
+        except ValueError:
+            return None
+    
+    @staticmethod
+    def get_absolute_path(path: str) -> str:
+        if os.path.isabs(path):
+            return path
+        elif path.startswith("./") or path.startswith("../"):
+            return os.path.abspath(path)
+        else:
+            return os.path.join(os.getcwd(), path)
+
+    def _update(self, sizes, key, version, delta):
+        category = self.categories.get(key, version) if isinstance(key, TensorKey) else None
+        index = _CATEGORY_TO_INDEX[category] + 1
+        sizes[-1][index] += int(delta)
+    
+    def _construct_timeline(self, device_str: str) -> Tuple[List[int], List[List[int]]]:
+        """
+        For each timestamp in the `times`, compute the storage size for each category
+        and store the results in the `sizes`. The `sizes` will have the same length
+        as the `times`, with each entry corresponding to a timestamp in times.
+        """
+        times: List[int] = []
+        sizes: List[List[int]] = []
+
+        device = self.get_device_info(device_str)
+        if device is None:
+            return times, sizes
+
+        ts_min = -1
+        for ts, action, (key, version), numbytes in self.timeline:
+            if key.device_type != device.device_type or key.device_index != device.device_index:
+                continue
+
+            # Convert timestamps from ns to us.
+            if ts != -1:
+                ts = int(ts / Constant.NS_TO_US)
+            
+            # Save the smallest timestamp as the timestemp of pre-existing allocations.
+            if ts_min == -1 or (ts < ts_min and ts > 0):
+                ts_min = ts
+            
+            # Initialize the memory usage of the first timestamp.
+            if len(times) == 0:
+                times.append(ts)
+                sizes.append([0 for _ in _CATEGORY_TO_INDEX] + [0])
+            # Copy the memory usage of the last timestamp if the current timestamp
+            # is later than the last timestamp.
+            elif ts != times[-1]:
+                times.append(ts)
+                sizes.append(sizes[-1].copy())
+
+            # For this timestamp, calculate storage size of each category according to action.
+            if action in (Action.PREEXISTING, Action.CREATE):
+                self._update(sizes, key, version, numbytes)
+            elif action == Action.INCREMENT_VERSION:
+                self._update(sizes, key, version, -numbytes)
+                self._update(sizes, key, version + 1, numbytes)
+            elif action == Action.DESTROY:
+                self._update(sizes, key, version, -numbytes)
+
+        times = [ts_min if t < 0 else t for t in times]
+        return times, sizes
+
+    def export_memory_timeline_json(self, output_path: str, device_str: str) -> None:
+        """
+        Saves `times` and `sizes` as a json file. `times` is a list of timestamp
+        sorted in ascending order. For each timestamp, there is the memory usage
+        of each category in `sizes` list at the time of the current timestamp.
+        """
+        # Get memory timeline data in specified device.
+        times, sizes = self._construct_timeline(device_str)
+
+        # Get absolute path
+        abs_path = self.get_absolute_path(output_path)
+        if output_path.endswith(".gz"):
+            FileManager.create_json_gz_file_by_path(abs_path, [times, sizes])
+        else:
+            FileManager.create_json_file_by_path(abs_path, [times, sizes])
+
+    def _get_category_index(self, key, version) -> int:
+        category = self.categories.get(key, version) if isinstance(key, TensorKey) else None
+        return _CATEGORY_TO_INDEX[category]
+    
+    def export_memory_timeline_json_raw(self, output_path: str, device_str: str) -> None:
+        """
+        Saves raw memory events in a compressed json file. Each event consists of
+        (timestamp, action, memory bytes, category).
+        """
+        device = self.get_device_info(device_str)
+        if device is None:
+            return
+        
+        raw_events: List[Tuple[int, int, int, int]] = []
+        for ts, action, (key, version), numbytes in self.timeline:
+            if key.device_type != device.device_type or key.device_index != device.device_index:
+                continue
+
+            if action in (Action.PREEXISTING, Action.CREATE):
+                raw_events.append((ts, _ACTION_TO_INDEX[action], numbytes, self._get_category_index(key, version)))
+            elif action == Action.INCREMENT_VERSION:
+                raw_events.append((ts, _ACTION_TO_INDEX[action], -numbytes, self._get_category_index(key, version)))
+                raw_events.append((ts, _ACTION_TO_INDEX[action], numbytes, self._get_category_index(key, version + 1)))
+            elif action == Action.DESTROY:
+                raw_events.append((ts, _ACTION_TO_INDEX[action], -numbytes, self._get_category_index(key, version)))
+        
+        abs_path = self.get_absolute_path(output_path)
+        FileManager.create_json_gz_file_by_path(abs_path, raw_events)
+
+    def export_memory_timeline_html(self, output_path, device_str) -> None:
+        """
+        Stores the memory timeline plot as PNG format in an HTML file.
+        """
+        # Get memory timeline data.
+        memory_timeline = self._construct_timeline(device_str)
+        times, sizes = np.array(memory_timeline[0]), np.array(memory_timeline[1])
+        if len(times) == 0:
+            print_error_msg("No profiling data.")
+            return
+        
+        ts_min = min(times)
+        times -= ts_min                                         # For this timeline, start at 0.
+        stacked_sizes = np.cumsum(sizes, axis=1) / Constant.B_TO_GB   # Convert from B to GB.
+        
+        # Find max allocated size and max reserved size from memory history.
+        device = self.get_device_info(device_str)
+        max_memory_allocated = max((allocated for key, _, allocated, _ in self.memory_history
+                                    if key == device), default=0)
+        max_memory_reserved = max((reserved for key, _, _, reserved in self.memory_history
+                                   if key == device), default=0)
+
+        # Import matplotlib.pyplot as plt
+        module_name = "matplotlib.pyplot"
+        try:
+            plt = importlib.import_module(module_name)
+        except ModuleNotFoundError:
+            print_error_msg(f"{module_name} was not found.")
+            return
+        
+        # Draw memory timeline
+        fig = plt.figure(figsize=(20, 12), dpi=80)
+        axes = fig.gca()
+        for category, color in _CATEGORY_TO_COLORS.items():
+            idx = _CATEGORY_TO_INDEX[category]
+            axes.fill_between(times / Constant.US_TO_MS, stacked_sizes[:, idx], stacked_sizes[:, idx + 1],
+                              color=color, alpha=0.7)
+        
+        # Adds legends, title, axis information.
+        fig.legend(["Unknown" if category is None else category.name for category in _CATEGORY_TO_COLORS])
+        axes.set_ylabel("Memory (GB)")
+        axes.set_xlabel("Time (ms)")
+        title = "\n\n".join([
+                f"Max memory allocated: {max_memory_allocated / Constant.B_TO_GB:.2f} GB \n"
+                f"Max memory reserved: {max_memory_reserved / Constant.B_TO_GB:.2f} GB"])
+        axes.set_title(title)
+
+        # Embed the memory timeline image into the HTML file
+        buffer = io.BytesIO()
+        fig.savefig(buffer, format="png")
+        buffer.seek(0)
+        encoded = b64encode(buffer.read()).decode("utf-8")
+        html = f"""<html>
+<head><meta charset="utf-8" /><title>Memory Timeline HTML</title></head>
+<body>
+  <img src='data:image/png;base64,{encoded}'>
+</body>
+</html>"""
+        FileManager.create_text_file_by_path(self.get_absolute_path(output_path), html)
