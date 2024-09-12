@@ -34,6 +34,7 @@ class Constant(object):
     # tlv constant struct
     CONSTANT_BYTES = "constant_bytes"
     NS_TO_US = 1000
+    US_TO_MS = 1000
     NS_TO_MS = 1000 * 1000
 
     # gc record struct format
@@ -81,6 +82,7 @@ class Constant(object):
     B_TO_KB = 1024.0
     KB_TO_MB = 1024.0
     B_TO_MB = 1024.0 ** 2
+    B_TO_GB = 1024.0 ** 3
     CANN_OP_MEM_LEN = 10
     PTA_OP_MEM_LEN = 14
     CANN_MEM_RECORD_LEN = 4
