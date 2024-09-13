@@ -752,9 +752,10 @@ class _NPUMmAllReduceBaseOP(torch.autograd.Function):
                  reduce_op: str = 'sum', bias: Optional[Tensor] = None, antiquant_scale: Optional[Tensor] = None,
                  antiquant_offset: Optional[Tensor] = None, x3: Optional[Tensor] = None,
                  dequant_scale: Optional[Tensor] = None, pertoken_scale: Optional[Tensor] = None,
+                 comm_quant_scale_1: Optional[Tensor] = None, comm_quant_scale_2: Optional[Tensor] = None,
                  antiquant_group_size: int = 0, comm_turn: int = 0):
         return g.op("npu::NPUMmAllReduceBase", x1, x2, hcom, reduce_op, bias, antiquant_scale, antiquant_offset, x3,
-                    dequant_scale, pertoken_scale, antiquant_group_size, comm_turn)
+                    dequant_scale, pertoken_scale, comm_quant_scale_1, comm_quant_scale_2, antiquant_group_size, comm_turn)
 
 
 class _NPUDynamicQuantOp(torch.autograd.Function):
@@ -768,6 +769,25 @@ class _NPUDynamicQuantOp(torch.autograd.Function):
         if smooth_scales is None:
             smooth_scales = g.op("Constant", value_t=torch.tensor([]).to(input_dummy.type().dtype()))
         return g.op("npu::NPUDynamicQuant", input_dummy, smooth_scales, outputs=2)
+
+
+class _NPUDynamicQuantV2Op(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, input_dummy, smooth_scales, group_index, dst_type):
+        return torch.ops.npu.npu_dynamic_quant_asymmetric(input_dummy, smooth_scales=smooth_scales,
+                                                            group_index=group_index, dst_type=dst_type)
+
+    @staticmethod
+    def symbolic(g, input_dummy: Tensor, smooth_scales: Optional[Tensor] = None,
+                 group_index: Optional[Tensor] = None, dst_type: torch.dtype = torch.int8):
+        if smooth_scales is None:
+            smooth_scales = g.op("Constant", value_t=torch.tensor([]).to(input_dummy.type().dtype()))
+        if group_index is None:
+            group_index = g.op("Constant", value_t=torch.tensor([]).to(torch.int32))
+        dst_type_i = 2 # 当前仅支持int8
+        return g.op("npu::NPUDynamicQuantV2", input_dummy, smooth_scales,
+                    group_index, dst_type_i=dst_type_i, outputs=3)
 
 
 class _NPUWeightQuantBatchMatmulOP(torch.autograd.Function):
@@ -786,10 +806,14 @@ class _NPUWeightQuantBatchMatmulOP(torch.autograd.Function):
                  quant_offset: Optional[Tensor],
                  bias: Optional[Tensor],
                  antiquant_group_size: int = 0):
+        dtype = -1
         if antiquant_offset is None:
             antiquant_offset = g.op("Constant", value_t=torch.tensor([]).to(torch.float))
         if quant_scale is None:
             quant_scale = g.op("Constant", value_t=torch.tensor([]).to(torch.float))
+            dtype = 1 # ge DataType of float16
+        else:
+            dtype = 2 # ge DataType of int8
         if quant_offset is None:
             quant_offset = g.op("Constant", value_t=torch.tensor([]).to(torch.float))
         if bias is None:
@@ -802,7 +826,8 @@ class _NPUWeightQuantBatchMatmulOP(torch.autograd.Function):
                     quant_scale,
                     quant_offset,
                     bias,
-                    antiquant_group_size_i=antiquant_group_size)
+                    antiquant_group_size_i=antiquant_group_size,
+                    dtype_i=dtype)
 
 
 class _NPUAntiQuantOP(torch.autograd.Function):
@@ -1144,6 +1169,10 @@ def _wrapper_npu_dynamic_quant(input_dummy, smooth_scales=None):
     return _NPUDynamicQuantOp.apply(input_dummy, smooth_scales)
 
 
+def _wrapper_npu_dynamic_quant_asymmetric(input_dummy, smooth_scales=None, group_index=None, dst_type=torch.int8):
+    return _NPUDynamicQuantV2Op.apply(input_dummy, smooth_scales, group_index, dst_type)
+
+
 def _wrapper_npu_gru(inputs, hx, weight_input, weight_hidden, bias_input, bias_hidden,
                     seq_length, has_biases, num_layers, dropout, train, bidirectional, batch_first):
     return _NPUGruOP.apply(inputs, hx, weight_input, weight_hidden, bias_input, bias_hidden,
@@ -1208,9 +1237,11 @@ def _wrapper_npu_fused_infer_attention_score(self, query, key, value, pse_shift,
 
 
 def _wrapper_npu_mm_all_reduce_base(x1, x2, hcom, reduce_op, bias, antiquant_scale, antiquant_offset, x3,
-                                   dequant_scale, pertoken_scale, antiquant_group_size, comm_turn):
+                                   dequant_scale, pertoken_scale, comm_quant_scale_1, comm_quant_scale_2,
+                                   antiquant_group_size, comm_turn):
     return _NPUMmAllReduceBaseOP.apply(x1, x2, hcom, reduce_op, bias, antiquant_scale, antiquant_offset, x3,
-                                      dequant_scale, pertoken_scale, antiquant_group_size, comm_turn)
+                                      dequant_scale, pertoken_scale, comm_quant_scale_1, comm_quant_scale_2,
+                                      antiquant_group_size, comm_turn)
 
 
 def _wrapper_npu_weight_quant_batchmatmul(x, weight, antiquant_scale, antiquant_offset,
@@ -1288,6 +1319,7 @@ def _add_onnx_ops():
     torch_npu.npu_scatter_nd_update = _wrapper_npu_scatter_nd_update
     torch_npu.npu_lstm = _wrapper_npu_lstm
     torch_npu.npu_dynamic_quant = _wrapper_npu_dynamic_quant
+    torch_npu.npu_dynamic_quant_asymmetric = _wrapper_npu_dynamic_quant_asymmetric
     torch_npu.npu_rms_norm = _wrapper_npu_rms_norm
     torch_npu.npu_add_rms_norm = _wrapper_npu_add_rms_norm
     torch_npu.npu_lstm_cell = _wrapper_npu_lstm_cell

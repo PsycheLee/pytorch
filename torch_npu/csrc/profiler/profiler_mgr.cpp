@@ -117,9 +117,14 @@ void ProfilerMgr::Start(const NpuTraceConfig &npu_config, bool cpu_trace)
     }
 
     if (cpu_trace == true) {
-        StartDataReceiver();
-        report_enable_.store(true);
-        profile_memory_.store(npu_config.npu_memory);
+        std::string fwk_path = path_ + "/FRAMEWORK";
+        if (Utils::CreateDir(fwk_path)) {
+            StartDataReceiver(fwk_path);
+            report_enable_.store(true);
+            profile_memory_.store(npu_config.npu_memory);
+        } else {
+            ASCEND_LOGE("Profiler create FRAMEWORK directory failed: %s", fwk_path.c_str());
+        }
     }
     msprof_tx_.store(npu_config.msprof_tx);
     if (npu_config.record_op_args) {
@@ -159,9 +164,8 @@ void ProfilerMgr::Finalize() {
   npu_trace_.store(false);
 }
 
-void ProfilerMgr::StartDataReceiver()
+void ProfilerMgr::StartDataReceiver(const std::string &fwk_path)
 {
-    std::string fwk_path = path_ + "/FRAMEWORK";
     dataReceiver_.Init(fwk_path, capacity_);
     dataReceiver_.Start();
     traceDataReceiver_.Init(fwk_path, trace_capacity_);
@@ -199,6 +203,11 @@ void ProfilerMgr::UploadTraceEventData(std::unique_ptr<torch_npu::toolkit::profi
 void ProfilerMgr::UploadTraceHashData(std::unique_ptr<torch_npu::toolkit::profiler::PythonTracerHashData> data)
 {
     traceDataReceiver_.ReportHash(std::move(data));
+}
+
+void ProfilerMgr::UploadParamData(std::unique_ptr<torch_npu::toolkit::profiler::ParamTensorData> data)
+{
+    traceDataReceiver_.ReportParam(std::move(data));
 }
 
 uint64_t ProfilerMgr::CheckFeatureConfig(uint64_t datatype_config)

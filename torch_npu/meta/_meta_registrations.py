@@ -1,6 +1,7 @@
 import math
 import torch
 from torch.library import Library, impl
+from torch.fx.node import has_side_effect
 from torch_npu.utils._error_code import ErrCode, ops_error
 
 '''
@@ -368,7 +369,7 @@ def group_norm_silu_meta(self, gemma, beta, group, eps=0.00001):
 @impl(m, "npu_mm_all_reduce_base")
 def npu_mm_all_reduce_base_forward(x1, x2, hcom, reduce_op='sum', bias=None, antiquant_scale=None,
                                    antiquant_offset=None, x3=None, dequant_scale=None, pertoken_scale=None,
-                                   antiquant_group_size=0, comm_turn=0):
+                                   comm_quant_scale_1=None, comm_quant_scale_2=None, antiquant_group_size=0, comm_turn=0):
     dim_list = []
     for i in range(x1.dim()):
         dim_list.append(x1.size(i))
@@ -560,7 +561,7 @@ def quant_matmul_dtype_check(*args):
     if pertoken_scale is not None:
         torch._check(
             pertoken_scale.dtype == torch.float32,
-            lambda: "pertoken_scale's type supported for float32, but pertoken_scale.dtype is " + 
+            lambda: "pertoken_scale's type supported for float32, but pertoken_scale.dtype is " +
                     str(offset.dtype) + ops_error(ErrCode.TYPE),
         )
     if bias is not None:
@@ -574,13 +575,13 @@ def quant_matmul_scale_offset_out_check(scale, offset, pertoken_scale, output_dt
     if scale.dtype == torch.bfloat16:
         torch._check(
             output_dtype == torch.bfloat16,
-            lambda: "When scale's dtype is bfloat16, output_dtype must be bfloat16, but output_dtype is " + 
+            lambda: "When scale's dtype is bfloat16, output_dtype must be bfloat16, but output_dtype is " +
                     str(output_dtype) + ops_error(ErrCode.TYPE),
         )
     if output_dtype == torch.bfloat16:
         torch._check(
-            scale.dtype == torch.bfloat16,
-            lambda: "When output_dtype is bfloat16, scale's dtype must be bfloat16, but scale's dtype is " +
+            scale.dtype == torch.bfloat16 or scale.dtype == torch.float32,
+            lambda: "When output_dtype is bfloat16, scale's dtype must be bfloat16 or float32, but scale's dtype is " +
                     str(scale.dtype) + ops_error(ErrCode.TYPE),
         )
     if offset is not None:
@@ -597,13 +598,13 @@ def quant_matmul_scale_offset_out_check(scale, offset, pertoken_scale, output_dt
             )
         torch._check(
             output_dtype == torch.float16 or output_dtype == torch.bfloat16,
-            lambda: "When pertoken_scale is not none, output_dtype must be float16 or bfloat16, but output_dtype is " + 
+            lambda: "When pertoken_scale is not none, output_dtype must be float16 or bfloat16, but output_dtype is " +
                     str(output_dtype) + ops_error(ErrCode.TYPE),
         )
     if is_a4w4:
         torch._check(
             output_dtype == torch.float16,
-            lambda: "When input's dtype is int32, output_dtype must be float16, but output_dtype is " + 
+            lambda: "When input's dtype is int32, output_dtype must be float16, but output_dtype is " +
                     str(output_dtype) + ops_error(ErrCode.TYPE),
         )
 
@@ -647,7 +648,7 @@ def npu_quant_matmul_meta(x1, x2, scale, *, offset=None, pertoken_scale=None, bi
         if bias.dtype == torch.bfloat16:
             torch._check(
                 output_dtype == torch.bfloat16,
-                lambda: "When bias dtype is bfloat16, output_dtype must be bfloat16, but it is " + 
+                lambda: "When bias dtype is bfloat16, output_dtype must be bfloat16, but it is " +
                         str(output_dtype) + ops_error(ErrCode.TYPE),
             )
         if bias.dim() == 3:
@@ -752,8 +753,23 @@ def npu_quantize_meta(self, scales, zero_points, dtype, axis=1, div_mode=True):
 
 @impl(m, "npu_dynamic_quant")
 def npu_dynamic_quant(input_dummy, *, smooth_scales=None):
+    dim_num = input_dummy.dim()
+    scale_shape = []
+    for dim in range(dim_num - 1):
+        scale_shape.append(input_dummy.size(dim))
     return (torch.empty_like(input_dummy, dtype=torch.int8),
-             torch.empty_like(input_dummy.sum(dim=-1), dtype=torch.float32))
+             input_dummy.new_empty(scale_shape, dtype=torch.float32))
+
+
+@impl(m, "npu_dynamic_quant_asymmetric")
+def npu_dynamic_quant_asymmetric(input_dummy, *, smooth_scales=None, group_index=None, dst_type=torch.int8):
+    dim_num = input_dummy.dim()
+    scale_offset_shape = []
+    for dim in range(dim_num - 1):
+        scale_offset_shape.append(input_dummy.size(dim))
+    return (torch.empty_like(input_dummy, dtype=torch.int8),
+             input_dummy.new_empty(scale_offset_shape, dtype=torch.float32),
+             input_dummy.new_empty(scale_offset_shape, dtype=torch.float32))
 
 
 @impl(m, "npu_anti_quant")
@@ -919,4 +935,19 @@ def npu_linear_meta(input_, weight, bias=None):
 @impl(m, "npu_moe_finalize_routing")
 def npu_moe_finalize_routing_meta(expanded_permuted_rows, skip1, skip2_optional, bias, scales, expanded_src_to_dst_row,
                                   expert_for_source_row):
-    return torch.empty_like(skip1, dtype=skip1.dtype)
+    if scales is None:
+        return torch.empty_like(expanded_permuted_rows, dtype=expanded_permuted_rows.dtype)
+    dimm = scales.size(0)
+    dimn = expanded_permuted_rows.size(1)
+    return expanded_permuted_rows.new_empty((dimm, dimn))
+
+
+has_side_effect(torch.ops.npu.npu_prefetch.default)
+
+
+@impl(m, "npu_prefetch")
+def npu_prefetch_meta(self, dependency, max_size):
+    torch._check(
+        max_size > 0,
+        lambda: f"The max_size should be greater than zero, but got {max_size}.",
+    )

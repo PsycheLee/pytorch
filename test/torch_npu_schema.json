@@ -2778,7 +2778,7 @@
     "signature": "(self)"
   },
   "torch_npu.npu_mm_all_reduce_base": {
-    "signature": "(x1, x2, hcom, reduce_op, bias, antiquant_scale, antiquant_offset, x3, dequant_scale, pertoken_scale, antiquant_group_size, comm_turn)"
+    "signature": "(x1, x2, hcom, reduce_op, bias, antiquant_scale, antiquant_offset, x3, dequant_scale, pertoken_scale, comm_quant_scale_1, comm_quant_scale_2, antiquant_group_size, comm_turn)"
   },
   "torch_npu.npu_moe_compute_expert_tokens": {
     "signature": "(sorted_experts, num_experts=1)"
@@ -3465,7 +3465,7 @@
     "signature": "(Tensor self, Tensor x2, str hcom, int world_size, *, Tensor? bias=None, int gather_index=0, bool gather_output=True, int comm_turn=0) -> (Tensor, Tensor)"
   },
   "func: npu_mm_all_reduce_base": {
-    "signature": "(Tensor x1, Tensor x2, str hcom, *, str reduce_op='sum', Tensor? bias=None, Tensor? antiquant_scale=None, Tensor? antiquant_offset=None, Tensor? x3=None, Tensor? dequant_scale=None, Tensor? pertoken_scale=None, int antiquant_group_size=0, int comm_turn=0) -> Tensor"
+    "signature": "(Tensor x1, Tensor x2, str hcom, *, str reduce_op='sum', Tensor? bias=None, Tensor? antiquant_scale=None, Tensor? antiquant_offset=None, Tensor? x3=None, Tensor? dequant_scale=None, Tensor? pertoken_scale=None, Tensor? comm_quant_scale_1=None, Tensor? comm_quant_scale_2=None, int antiquant_group_size=0, int comm_turn=0) -> Tensor"
   },
   "func: npu_scatter_list": {
     "signature": "(Tensor[] self, Tensor indices, Tensor updates, Tensor? mask=None, str reduce='update', int axis=-2) -> Tensor[]"
@@ -3540,7 +3540,7 @@
     "signature": "(Tensor input, Tensor weight, Tensor scale, int[2] strides=1, int[2] pads=0, int[2] dilations=1, int groups=1, int offset_x=0, str round_mode='rint', ScalarType? output_dtype=None, Tensor? bias=None, Tensor? offset=None) -> Tensor"
   },
   "func: npu_moe_finalize_routing": {
-    "signature": "(Tensor expanded_permuted_rows, Tensor skip1, Tensor? skip2, Tensor bias, Tensor scales, Tensor expanded_src_to_dst_row, Tensor export_for_source_row) -> Tensor"
+    "signature": "(Tensor expanded_permuted_rows, Tensor? skip1, Tensor? skip2, Tensor? bias, Tensor? scales, Tensor expanded_src_to_dst_row, Tensor? export_for_source_row, int? drop_pad_mode=0) -> Tensor"
   },
   "func: matmul_double_backward": {
     "signature": "(Tensor? grad_self, Tensor? grad_other, Tensor grad_out, Tensor self, Tensor other, bool[3] mask) -> (Tensor, Tensor, Tensor)"
@@ -3775,9 +3775,6 @@
   },
   "func: adaptive_avg_pool2d.out": {
     "signature": "(Tensor self, SymInt[2] output_size, *, Tensor(a!) out) -> Tensor(a!)"
-  },
-  "func: adaptive_avg_pool3d": {
-    "signature": "(Tensor self, SymInt[3] output_size) -> Tensor"
   },
   "func: adaptive_avg_pool3d.out": {
     "signature": "(Tensor self, SymInt[3] output_size, *, Tensor(a!) out) -> Tensor(a!)"
