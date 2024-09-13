@@ -161,4 +161,12 @@ void NPUEvent::moveHelper(NPUEvent&& other)
     std::swap(event_, other.event_);
 }
 
+void NPUEvent::recover(int device_index)
+{
+    if (!is_created_) {
+        return;
+    }
+    createEvent(device_index);
+}
+
 } // namespace c10_npu

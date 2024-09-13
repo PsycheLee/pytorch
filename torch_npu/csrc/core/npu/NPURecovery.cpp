@@ -6,6 +6,7 @@
 
 #include "torch_npu/csrc/core/npu/DeviceUtils.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/core/npu/THNPUCachingHostAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/NPURecovery.h"
@@ -107,6 +108,12 @@ void check_and_update_npu_tensor_for_copy(const at::TensorList& dsts, const at::
     return;
 }
 
+void recovery_all_npu_event(int device_index)
+{
+    c10_npu::NPUCachingAllocator::recoverNpuevents(device_index);
+    THNPUCachingHostAllocator_eventrecover(device_index);
+}
+
 #ifndef BUILD_LIBTORCH
 void bind_npu_recovery_functions(PyObject* module)
 {
@@ -128,6 +135,9 @@ void bind_npu_recovery_functions(PyObject* module)
     });
     m.def("_recovery_all_npu_stream", [](int device) -> void {
         return c10_npu::recovery_all_npu_streams(device);
+    });
+    m.def("_recovery_all_npu_event", [](int device) -> void {
+        return recovery_all_npu_event(device);
     });
 }
 #endif

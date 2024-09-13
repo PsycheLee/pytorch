@@ -48,6 +48,7 @@ struct C10_NPU_API NPUEvent {
     void block(const NPUStream& stream);
     float elapsed_time(const NPUEvent& other) const;
     void synchronize() const;
+    void recover(int device_index);
 
     // npu do not support IpcEventHandle until now
 

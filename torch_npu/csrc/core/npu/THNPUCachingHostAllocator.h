@@ -15,3 +15,5 @@ bool THNPUCachingHostAllocator_isPinndPtr(void* ptr);
 TORCH_NPU_API void THNPUCachingHostAllocator_emptyCache(void);
 
 c10::Allocator* getPinnedMemoryAllocator(void);
+
+void THNPUCachingHostAllocator_eventrecover(int device);

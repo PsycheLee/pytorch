@@ -571,6 +571,14 @@ public:
     }
   }
 
+    void event_pool_recover(int device_index) {
+        auto& pool = pools_[device_index];
+        std::lock_guard<std::mutex> g(pool.mutex_);
+        for (auto& event : pool.event_pool_) {
+            event->recover(device_index);
+        }
+    }
+
 private:
   struct PerDevicePool {
     alignas(64) std::mutex mutex_;
@@ -832,6 +840,8 @@ class DeviceCachingAllocator {
 
   // XXX - maybe we should generalize and have multiple events
   std::vector<OutOfMemoryObserver> oom_observers_;
+
+    EventPool* event_pool_ = new EventPool();
 
  public:
 
@@ -1442,6 +1452,12 @@ class DeviceCachingAllocator {
       return kMinBlockSize * ((size + kMinBlockSize - 1) / kMinBlockSize);
     }
   }
+
+    void recovery_event_pool(int device_index)
+    {
+        // Ensure npu_events map is already clear to call event pool recover
+        event_pool_->event_pool_recover(device_index);
+    }
 
  private:
 
@@ -2144,9 +2160,7 @@ class DeviceCachingAllocator {
   }
 
   EventPool::Event create_event_internal(int idx) {
-    // Leak the event pool to avoid shutdown issues.
-    static auto* event_pool = new EventPool();
-    return event_pool->get(idx);
+    return event_pool_->get(idx);
   }
 
   void synchronize_and_free_events(bool check_error, const std::shared_ptr<c10::GatheredContext>& context)
@@ -2631,6 +2645,13 @@ class NpuCachingAllocator : public NPUAllocator {
   {
     return "native";
   }
+
+    void recoverNpuevents(int device)
+    {
+        TORCH_INTERNAL_ASSERT(0 <= device, PTA_ERROR(ErrCode::INTERNAL));
+        TORCH_INTERNAL_ASSERT(device < static_cast<int>(device_allocator.size()), PTA_ERROR(ErrCode::INTERNAL));
+        device_allocator[device]->recovery_event_pool(device);
+    }
 };
 
 NpuCachingAllocator caching_allocator;
