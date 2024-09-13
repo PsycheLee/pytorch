@@ -895,7 +895,7 @@ class DeviceCachingAllocator {
   // All public methods (except the above) acquire the allocator mutex.
   // Thus, do not call a public method from another public method.
 
-  Block* malloc(int device, size_t orig_size, aclrtStream stream, uint8_t prof_alloc_type = 0)
+  Block* malloc(int device, size_t orig_size, aclrtStream stream, uint8_t allocator_type = 0)
   {
     // done outside the lock because we don't know what locks the recorder needs
     // to have...
@@ -1045,7 +1045,7 @@ class DeviceCachingAllocator {
 
     bool split_remainder = should_split(params.block, params.size());
     return alloc_found_block(
-        std::move(params), orig_size, std::move(context), split_remainder, prof_alloc_type);
+        std::move(params), orig_size, std::move(context), split_remainder, allocator_type);
   }
 
   Block* alloc_found_block(
@@ -1053,7 +1053,7 @@ class DeviceCachingAllocator {
     size_t orig_size,
     std::shared_ptr<c10::GatheredContext> context,
     bool split_remainder,
-    uint8_t prof_alloc_type)
+    uint8_t allocator_type)
   {
   auto size = params.size();
   auto device = params.device();
@@ -1150,7 +1150,7 @@ class DeviceCachingAllocator {
       static_cast<int8_t>(c10::DeviceType::PrivateUse1),
       block->device,
       static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_MALLOC),
-      prof_alloc_type,
+      allocator_type,
       reinterpret_cast<int64_t>(block->ptr),
       block->size,
       stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
@@ -1164,7 +1164,7 @@ class DeviceCachingAllocator {
 }
 
 
-  void free(Block* block, uint8_t prof_alloc_type = 0)
+  void free(Block* block, uint8_t allocator_type = 0)
   {
     std::shared_ptr<c10::GatheredContext> context =
         maybeGatherContext(RecordContext::ALL);
@@ -1197,7 +1197,7 @@ class DeviceCachingAllocator {
     if (!block->stream_uses.empty() && c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
       insert_events(block);
     } else {
-      free_block(block, context, prof_alloc_type);
+      free_block(block, context, allocator_type);
     }
 
     ASCEND_LOGD("PTA CachingAllocator free: free = %zu, cached = %lu, allocated = %lu",
@@ -1209,7 +1209,7 @@ class DeviceCachingAllocator {
         static_cast<int8_t>(c10::DeviceType::PrivateUse1),
         block->device,
         static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_FREE),
-        prof_alloc_type,
+        allocator_type,
         reinterpret_cast<int64_t>(orig_block_ptr),
         -orig_block_size,
         stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
@@ -1576,7 +1576,7 @@ class DeviceCachingAllocator {
   void free_block(
       Block* block,
       const std::shared_ptr<c10::GatheredContext>& context,
-      uint8_t prof_alloc_type = 0)
+      uint8_t allocator_type = 0)
   {
     AT_ASSERT(!block->allocated && block->event_count == 0, PTA_ERROR(ErrCode::VALUE));
 
@@ -1590,6 +1590,7 @@ class DeviceCachingAllocator {
 
     block->context_when_allocated = nullptr;
     size_t original_block_size = block->size;
+    auto orig_block_ptr = block->ptr;
     size_t requested_size = block->requested_size;
 
     auto& pool = *block->pool;
@@ -1639,8 +1640,8 @@ class DeviceCachingAllocator {
         static_cast<int8_t>(c10::DeviceType::PrivateUse1),
         block->device,
         static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_BLOCK_FREE),
-        prof_alloc_type,
-        reinterpret_cast<int64_t>(block->ptr),
+        allocator_type,
+        reinterpret_cast<int64_t>(orig_block_ptr),
         -original_block_size,
         stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
