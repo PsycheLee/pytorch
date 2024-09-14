@@ -65,6 +65,7 @@ LOAD_FUNCTION(aclrtGetMemUceInfo)
 LOAD_FUNCTION(aclrtDeviceTaskAbort)
 LOAD_FUNCTION(aclrtMemUceRepair)
 LOAD_FUNCTION(aclrtCmoAsync)
+LOAD_FUNCTION(aclrtGetLastError)
 
 aclprofStepInfoPtr init_stepinfo() {
   typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -605,6 +606,20 @@ aclError AclrtCmoAsync(void* src, size_t size, aclrtCmoType cmoType, aclrtStream
     }
     TORCH_CHECK(func, "Failed to find function ", "aclrtCmoAsync", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(src, size, cmoType, stream);
+}
+
+aclError AclrtGetLastError(int32_t flag)
+{
+    typedef aclError (*AclrtGetLastError)(int32_t flag);
+    static AclrtGetLastError func = nullptr;
+    if (func == nullptr) {
+        func = (AclrtGetLastError) GET_FUNC(aclrtGetLastError);
+    }
+    if (func == nullptr) {
+        TORCH_NPU_WARN_ONCE(func, "Failed to find function ", "aclrtGetLastError");
+        return ACL_ERROR_NONE;
+    }
+    return func(flag);
 }
 
 aclError AclStressDetect(int32_t deviceId, void *workspace, size_t workspaceSize)
