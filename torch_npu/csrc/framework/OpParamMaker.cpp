@@ -177,6 +177,7 @@ aclError OpCommandImpl::InnerRun(
                 nullptr);
             if (ret != ACL_ERROR_NONE) {
                 CHECK_AND_THROW_FORCE_STOP(ret);
+                CHECK_AND_THROW_UCE_ERROR(ret);
                 C10_NPU_SHOW_ERR_MSG();
                 TORCH_CHECK(false, "In aoe mode, AclGenGraphAndDumpForOp failed!", PTA_ERROR(ErrCode::ACL));
             }
@@ -489,14 +490,10 @@ void ReleaseParamFunc(void *ptr)
 
 REGISTER_QUEUE_FUNC(AsncExecFunc, CopyFunc, ReleaseFunc, NewFunc, DeleteFunc, CopyReleaseParamFunc, ReleaseParamFunc)
 
-OpCommandImpls *OpCommandImpls::GetInstanceByTid(std::thread::id tid)
+OpCommandImpls *OpCommandImpls::GetInstance()
 {
-    if (opcommand_impls_map.find(tid) == opcommand_impls_map.end()) {
-        OpCommandImpls impl;
-        std::lock_guard<std::mutex> lock(map_mutex);
-        opcommand_impls_map[tid] = std::move(impl);
-    }
-    return &opcommand_impls_map[tid];
+    thread_local OpCommandImpls impl;
+    return &impl;
 }
 
 void OpCommandImpls::Push(OpCommandImpl *&ptr)

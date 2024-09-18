@@ -110,9 +110,7 @@ void DataDumper::Report(std::unique_ptr<BaseReportData> data)
     if (C10_UNLIKELY(!start_.load() || data == nullptr)) {
         return;
     }
-    if (!data_chunk_buf_.Push(std::move(data))) {
-        ASCEND_LOGE("DataDumper report data failed");
-    }
+    data_chunk_buf_.Push(std::move(data));
 }
 
 void DataDumper::Dump(const std::map<std::string, std::vector<uint8_t>> &dataMap)
@@ -123,6 +121,7 @@ void DataDumper::Dump(const std::map<std::string, std::vector<uint8_t>> &dataMap
         auto iter = fd_map_.find(dump_file);
         if (iter == fd_map_.end()) {
             if (!Utils::IsFileExist(dump_file) && !Utils::CreateFile(dump_file)) {
+                ASCEND_LOGE("DataDumper cerate file failed: %s", dump_file.c_str());
                 continue;
             }
             fd = fopen(dump_file.c_str(), "ab");
@@ -190,6 +189,7 @@ void TraceDataDumper::Stop()
         FlushTraceData();
     }
     FlushHashData();
+    FlushParamData();
 }
 
 void TraceDataDumper::Run()
@@ -211,9 +211,7 @@ void TraceDataDumper::Report(std::unique_ptr<PythonTracerFuncData> data)
     if (C10_UNLIKELY(!start_.load() || data == nullptr)) {
         return;
     }
-    if (!trace_data_buf_.Push(std::move(data))) {
-        ASCEND_LOGE("TraceDataDumper report data failed");
-    }
+    trace_data_buf_.Push(std::move(data));
 }
 
 void TraceDataDumper::ReportHash(std::unique_ptr<PythonTracerHashData> data)
@@ -222,6 +220,14 @@ void TraceDataDumper::ReportHash(std::unique_ptr<PythonTracerHashData> data)
         return;
     }
     trace_hash_data_ = std::move(data);
+}
+
+void TraceDataDumper::ReportParam(std::unique_ptr<ParamTensorData> data)
+{
+    if (C10_UNLIKELY(!start_.load() || data == nullptr)) {
+        return;
+    }
+    param_data_ = std::move(data);
 }
 
 void TraceDataDumper::CreateDumpDir()
@@ -258,6 +264,19 @@ void TraceDataDumper::FlushHashData()
     trace_hash_data_ = nullptr;
 }
 
+void TraceDataDumper::FlushParamData()
+{
+    if (param_data_ == nullptr) {
+        return;
+    }
+    auto encode_data = param_data_->encode();
+    if (!encode_data.empty()) {
+        CreateDumpDir();
+        Dump(param_data_->tag, encode_data);
+    }
+    param_data_ = nullptr;
+}
+
 void TraceDataDumper::Dump(const std::string& file_name, const std::vector<uint8_t>& encode_data)
 {
     FILE *fd = nullptr;
@@ -265,6 +284,7 @@ void TraceDataDumper::Dump(const std::string& file_name, const std::vector<uint8
     auto iter = fd_map_.find(dump_file);
     if (iter == fd_map_.end()) {
         if (!Utils::IsFileExist(dump_file) && !Utils::CreateFile(dump_file)) {
+            ASCEND_LOGE("TraceDataDumper cerate file failed: %s", dump_file.c_str());
             return;
         }
         fd = fopen(dump_file.c_str(), "ab");

@@ -1165,12 +1165,16 @@ bool ProcessGroupHCCL::createHCCLCommEx(const std::vector<at::Device>& devices,
     std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
     std::vector<c10_npu::NPUStream> &streamVal)
 {
+    std::string rankTableFile = c10_npu::option::OptionsManager::GetRankTableFilePath();
+    if (rankTableFile.empty() || !checkFilePathReadable(rankTableFile)) {
+        ASCEND_LOGI("The rank_table_file is not available, switch to original interface.");
+        return false;
+    }
     c10_npu::OptionalNPUGuard npuGuard;
     // global process group
     if (options_->global_ranks_in_group.empty() && uid_ == 0) {
-        std::string rankTableFile = c10_npu::option::OptionsManager::GetRankTableFilePath();
-        if (!hcclCommInitClusterInfoConfigExist() || rankTableFile.empty() || !checkFilePathReadable(rankTableFile)) {
-            ASCEND_LOGI("The rank_table_file is not available or the hcclCommInitClusterInfoConfig is not exist, switch to original interface.");
+        if (!hcclCommInitClusterInfoConfigExist()) {
+            ASCEND_LOGI("The hcclCommInitClusterInfoConfig is not exist, switch to original interface.");
             return false;
         }
         auto startTime = std::chrono::steady_clock::now();
@@ -1206,9 +1210,8 @@ bool ProcessGroupHCCL::createHCCLCommEx(const std::vector<at::Device>& devices,
     }
     if (global_hccl_comm_.expired()) {
         // only support create glabal process group by ranktable
-        std::string rankTableFile = c10_npu::option::OptionsManager::GetRankTableFilePath();
-        if (global_ == nullptr || !hcclCommInitClusterInfoConfigExist() || rankTableFile.empty() || !checkFilePathReadable(rankTableFile)) {
-            ASCEND_LOGI("The rank_table_file is not available or the hcclCommInitClusterInfoConfig is not exist, switch to original interface.");
+        if (global_ == nullptr || !hcclCommInitClusterInfoConfigExist()) {
+            ASCEND_LOGI("The hcclCommInitClusterInfoConfig is not exist, switch to original interface.");
             return false;
         }
         try {
@@ -1752,8 +1755,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
         }
     }
 
+    // No need to detect recv. batch_isend_irecv inputs is incorrect, need require special treatments.
     if (c10_npu::model_state().get_model_mode() == c10_npu::ModelMode::L_TRAIN
-        && c10_npu::option::OptionsManager::GetSilenceCheckFlag() != c10_npu::option::CHECK_CLOSE) {
+        && c10_npu::option::OptionsManager::GetSilenceCheckFlag() != c10_npu::option::CHECK_CLOSE
+        && opType != c10d::OpType::RECV && opType != c10d::OpType::UNKNOWN) {
         for (const auto i : c10::irange(inputs.size())) {
             npuGuard.set_index(devices[i].index());
             c10_npu::NPUStreamGuard guard(hcclStreams[i]);
@@ -1996,6 +2001,19 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
             cmd.Run();
             return HCCL_SUCCESS;
         },
+        [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
+            // No need to detect recv.
+            if (c10_npu::model_state().get_model_mode() == c10_npu::ModelMode::L_TRAIN
+                && c10_npu::option::OptionsManager::GetSilenceCheckFlag() != c10_npu::option::CHECK_CLOSE) {
+                for (size_t i = 0; i < op_type.size(); ++i) {
+                    if (op_type[i] != "irecv") {
+                        c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+                        silenceCheck(tensors[i], c10d::OpType::SEND);
+                    }
+                }
+            }
+        },
+        [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
         c10d::OpType::UNKNOWN);
 }
 

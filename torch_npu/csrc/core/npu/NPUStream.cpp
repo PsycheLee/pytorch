@@ -374,7 +374,7 @@ aclrtStream getCurrentNPUStreamNoWait(c10::DeviceIndex device_index)
     return ptr->stream;
 }
 
-NPUStatus emptyAllNPUStream()
+NPUStatus emptyAllNPUStream(bool check_error)
 {
     initNPUStreamsOnce();
     NPUStatus ret;
@@ -384,7 +384,7 @@ NPUStatus emptyAllNPUStream()
             continue;
         }
         if (default_streamsi.stream != nullptr && default_streamsi.repo->CheckInit()) {
-            ret = default_streamsi.repo->MakeSureQueueEmpty();
+            ret = default_streamsi.repo->MakeSureQueueEmpty(check_error);
             if (ret != SUCCESS) {
                 return ret;
             }
@@ -423,13 +423,14 @@ void setDefaultStreamsStatus(c10::DeviceIndex device_index, RepoStatus status)
 bool npuSynchronizeDevice(bool check_error)
 {
     if (c10_npu::option::OptionsManager::GetTaskQueueEnable()) {
-        NPUStatus ret = c10_npu::emptyAllNPUStream();
+        NPUStatus ret = c10_npu::emptyAllNPUStream(check_error);
         if (ret != SUCCESS) {
             ASCEND_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
         }
     }
     auto acl_ret = aclrtSynchronizeDevice();
     CHECK_AND_THROW_FORCE_STOP(acl_ret);
+    CHECK_AND_THROW_UCE_ERROR(acl_ret);
 #ifndef BUILD_LIBTORCH
     if (acl_ret == ACL_ERROR_NONE) {
         const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
