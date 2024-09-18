@@ -44,11 +44,16 @@ class PerfDumpState:
 
 perf_dump_state = PerfDumpState()
 perf_dump_enable = False
+asd_enable = 0
 IS_IN_BACKWARD = 0
 
 
 def input_hook(idx, asd_flag):
     def hook(grad):
+        global asd_enable
+        if not asd_enable:
+            return grad
+
         global IS_IN_BACKWARD
 
         if idx != "":
@@ -59,11 +64,15 @@ def input_hook(idx, asd_flag):
 
         if not IS_IN_BACKWARD:
             torch_npu._C._npu_set_call_state("forward")
-        return
+        return grad
     return hook
 
 
 def output_hook(grad):
+    global asd_enable
+    if not asd_enable:
+        return grad
+
     global IS_IN_BACKWARD
     IS_IN_BACKWARD = 3  # 011
     torch_npu._C._npu_set_call_state("backward")
@@ -80,6 +89,7 @@ class SilentCheckState:
         self.init_marks = {}
         self.weight_hook_flags = {}
         self.last_weight_hook_flags = {}
+        self.dtype_support = True
 
     def init_param(self):
         self.first_forward = True
@@ -100,6 +110,18 @@ class SilentCheckState:
             torch_npu._C._npu_set_module_train_state("train")
         else:
             torch_npu._C._npu_set_module_train_state("infer")
+
+    def check_tensor_dtype(self, tensor):
+        if not self.dtype_support:
+            return
+        if isinstance(tensor, torch.Tensor) and tensor.requires_grad and tensor.dtype == torch.float16:
+            self.dtype_support = False
+
+    def check_dtype(self, module, *args):
+        for x in args:
+            self.check_tensor_dtype(x)
+        for param_name, param in module._parameters.items():
+            self.check_tensor_dtype(param)
 
     def search_first_weight(self, module):
         # Search the first weight
@@ -153,11 +175,10 @@ class SilentCheckState:
                     if self.first_weight is not None:
                         self.first_weight.register_hook(input_hook("", asd_flag))
                         self.weight_hook_flags[self.first_module_id] = True
-                self.init_marks[self.first_module_id] = True
+            self.init_marks[self.first_module_id] = True
 
 
 silent_check = SilentCheckState()
-asd_enable = 0
 
 
 class CustomRotatingFileHandler(RotatingFileHandler):
@@ -274,6 +295,12 @@ def _custom_call(self, *args, **kwargs):
         if silent_check.first_forward:
             silent_check.init_module_info(id(self), self.training)
             self.outer = True
+
+        if not silent_check.init_marks.get(silent_check.first_module_id, False):
+            silent_check.check_dtype(self, *args)
+            if not silent_check.dtype_support:
+                asd_enable = 0
+                warnings.warn(f"Warning: Module has unsupported dtype tensor, silent check will be closed.")
 
         # Search the first tensor (if the first tensor is input)
         silent_check.register_input_hook_before_call(asd_enable, *args)
