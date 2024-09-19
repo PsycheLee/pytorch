@@ -18,6 +18,9 @@
 
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 
+#include "torch_npu/csrc/framework/utils/CalcuOpUtil.h"
+#include "torch_npu/csrc/core/npu/NPUMocker.h"
+
 namespace c10_npu {
 namespace option {
 
@@ -83,6 +86,12 @@ namespace register_function {
   }
 
   void* FunctionRegister::Get(const std::string& soName, const std::string& funcName) {
+    if (ASCEND_UNLIKELY(mocker::Enabled())) {
+      auto mock_handle = mocker::Get(soName, funcName);
+      if (mock_handle != nullptr) {
+        return mock_handle;
+      }
+    }
     auto itr = registry.find(soName);
     if (itr != registry.end()) {
       return itr->second->Get(funcName);

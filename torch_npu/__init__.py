@@ -27,6 +27,8 @@ from typing import Set, Type
 from functools import wraps
 
 import torch
+
+from torch_npu.mocker import mocker
 import torch_npu
 
 try:

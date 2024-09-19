@@ -1,3 +1,4 @@
+#include "torch_npu/csrc/core/npu/NPUMocker.h"
 #include "torch_npu/csrc/core/npu/NPUQueue.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
@@ -26,6 +27,10 @@ public:
   CallBackManager() {}
   ~CallBackManager() {}
   void SetExec(const ACL_EXEC_FUNC& func) {
+    if (mocker::Enabled()) {
+      this->execFunc = mocker::Launch;
+      return;
+    }
     this->execFunc = func;
   }
 
