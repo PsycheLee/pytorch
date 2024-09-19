@@ -1489,7 +1489,7 @@ c10::intrusive_ptr<c10d::ProcessGroup::Work> ProcessGroupHCCL::collective(
                 dataVol += tensor.storage().nbytes();
             }
             char* global_rank = getenv("RANK");
-            TORCH_CHECK(global_rank != nullptr, "Unable to fetch global rank for NSLB.");
+            TORCH_CHECK(global_rank != nullptr, "Unable to fetch global rank for NSLB.", DIST_ERROR(ErrCode::VALUE));
             recordDataVol(opTypeToString(opType), std::to_string(dataVol), atoi(global_rank), hcclComms);
         }
         if (seq_ >= nslb_num) {

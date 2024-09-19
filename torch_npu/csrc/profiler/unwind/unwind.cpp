@@ -1,5 +1,6 @@
 #include <c10/util/Exception.h>
 #include "torch_npu/csrc/profiler/unwind/unwind.h"
+#include "torch_npu/csrc/core/npu/NPUException.h"
 
 #if !defined(__linux__) || !defined(__x86_64__) || !defined(__has_include) ||  \
     !__has_include("ext/stdio_filebuf.h")
@@ -8,28 +9,28 @@ std::vector<void*> unwind()
 {
     TORCH_CHECK(
         false,
-        "record_context_cpp is not support on non-linux non-x86_64 platforms");
+        "record_context_cpp is not support on non-linux non-x86_64 platforms", PROF_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 c10::optional<std::pair<std::string, uint64_t> > libraryFor(void* addr)
 {
     TORCH_CHECK(
         false,
-        "record_context_cpp is not support on non-linux non-x86_64 platforms");
+        "record_context_cpp is not support on non-linux non-x86_64 platforms", PROF_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 std::vector<Frame> symbolize(const std::vector<void*>& frames)
 {
     TORCH_CHECK(
         false,
-        "record_context_cpp is not support on non-linux non-x86_64 platforms");
+        "record_context_cpp is not support on non-linux non-x86_64 platforms", PROF_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 Stats stats()
 {
     TORCH_CHECK(
         false,
-        "record_context_cpp is not support on non-linux non-x86_64 platforms");
+        "record_context_cpp is not support on non-linux non-x86_64 platforms", PROF_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 } // namespace torch_npu::unwind

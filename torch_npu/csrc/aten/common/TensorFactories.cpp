@@ -352,7 +352,7 @@ namespace at_npu
     {
         torch_npu::utils::torch_check_npu(options);
         AT_ASSERT(options.backend() == at_npu::key::NativeBackend);
-        TORCH_CHECK(!options.pinned_memory(), "Only dense CPU tensors can be pinned");
+        TORCH_CHECK(!options.pinned_memory(), "Only dense CPU tensors can be pinned", OPS_ERROR(ErrCode::NOT_SUPPORT));
         check_size_nonnegative(size);
         static c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
         // when the shape and format are not match, fix format here.
