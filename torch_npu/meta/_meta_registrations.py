@@ -951,3 +951,14 @@ def npu_prefetch_meta(self, dependency, max_size):
         max_size > 0,
         lambda: f"The max_size should be greater than zero, but got {max_size}.",
     )
+
+
+has_side_effect(torch.ops.npu.npu_writeback.default)
+
+
+@impl(m, "npu_writeback")
+def npu_writeback_meta(self, dependency, max_size):
+    torch._check(
+        max_size > 0,
+        lambda: f"The max_size should be greater than zero, but got {max_size}.",
+    )
