@@ -874,7 +874,9 @@ class DeviceCachingAllocator {
               for (const Block* const head_block : all_blocks) {
                   if (head_block->ptr <= addr && addr < head_block->ptr + head_block->size) {
                       const_cast<Block*>(head_block)->is_safe = false;
-                      c10_npu::set_npu_data_unsafe_flag(true);
+                      if (c10_npu::get_npu_data_unsafe_flag == false) {
+                          c10_npu::set_npu_data_unsafe_flag(true);
+                      }
                       found = true;
                       break;
                   }
