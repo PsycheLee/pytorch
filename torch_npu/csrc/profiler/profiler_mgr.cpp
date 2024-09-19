@@ -6,6 +6,9 @@
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/profiler/feature_mgr.h"
+#include <iostream>
+#include <chrono>
+#include <unistd.h>
 
 namespace torch_npu {
 namespace profiler {
@@ -42,22 +45,38 @@ void ProfilerMgr::Init(const std::string &path, bool npu_trace) {
   if (npu_trace == true) {
     at_npu::native::AclProfilingInit(path.c_str(), path.size());
     npu_trace_.store(true);
+    // 获取当前时间点
+    auto timeStamp = std::chrono::system_clock::now();
+    // 转换为微秒
+    auto targetTime = std::chrono::duration_cast<std::chrono::microseconds>(timeStamp.time_since_epoch()).count();
+    ASCEND_LOGE("FeatureMgr::GetInstance()->Init() begin, pid:", getpid(), " time: ", targetTime);
     FeatureMgr::GetInstance()->Init();
+    timeStamp = std::chrono::system_clock::now();
+    targetTime = std::chrono::duration_cast<std::chrono::microseconds>(timeStamp.time_since_epoch()).count();
+    ASCEND_LOGE("FeatureMgr::GetInstance()->Init() end, pid:", getpid(), " time: ", targetTime);
   }
   path_ = path;
 }
 
 void ProfilerMgr::EnableMsProfiler(uint32_t *deviceIdList, uint32_t deviceNum, aclprofAicoreMetrics aicMetrics, uint64_t dataTypeConfig) {
-  profConfig_ = at_npu::native::AclProfilingCreateConfig(deviceIdList, deviceNum, aicMetrics, nullptr, dataTypeConfig);
-  if (profConfig_ == nullptr) {
-    NPU_LOGE("Create Prof Config failed.");
-    return;
-  }
-  auto ret = at_npu::native::AclProfilingStart(profConfig_);
-  if (ret != ACL_ERROR_NONE) {
-    NPU_LOGE("Profiling start failed.");
-    return;
-  }
+    profConfig_ = at_npu::native::AclProfilingCreateConfig(deviceIdList, deviceNum, aicMetrics, nullptr, dataTypeConfig);
+    if (profConfig_ == nullptr) {
+        NPU_LOGE("Create Prof Config failed.");
+        return;
+    }
+    // 获取当前时间点
+    auto timeStamp = std::chrono::system_clock::now();
+    // 转换为微秒
+    auto targetTime = std::chrono::duration_cast<std::chrono::microseconds>(timeStamp.time_since_epoch()).count();
+    ASCEND_LOGE("ProfilerMgr::EnableMsProfiler begin, pid:", getpid(), " time: ", targetTime);
+    auto ret = at_npu::native::AclProfilingStart(profConfig_);
+    timeStamp = std::chrono::system_clock::now();
+    targetTime = std::chrono::duration_cast<std::chrono::microseconds>(timeStamp.time_since_epoch()).count();
+    ASCEND_LOGE("ProfilerMgr::EnableMsProfiler end, pid:", getpid(), " time: ", targetTime);
+    if (ret != ACL_ERROR_NONE) {
+        NPU_LOGE("Profiling start failed.");
+        return;
+    }
 }
 
 void ProfilerMgr::Start(const NpuTraceConfig &npu_config, bool cpu_trace) {

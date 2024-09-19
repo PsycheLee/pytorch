@@ -16,7 +16,8 @@
 import os
 import time
 from typing import Optional, Iterable, Callable, Dict
-
+import datetime
+import pytz
 import torch
 from torch_npu._C._profiler import (
     ProfilerActivity,
@@ -82,11 +83,16 @@ class ProfInterface:
         _lazy_init()
 
     def init_trace(self):
+        tz = pytz.timezone('Asia/Hong_Kong')
+        print("init start, pid: ", os.getpid(), " time: ", datetime.datetime.now(tz))
         ProfPathCreator().create_prof_dir()
         self.prof_path = ProfPathCreator().get_prof_dir()
         _init_profiler(self.prof_path, self.activities)
+        print("init end, pid: ", os.getpid(), " time: ", datetime.datetime.now(tz))
 
     def start_trace(self):
+        tz = pytz.timezone('Asia/Hong_Kong')
+        print("start start, pid: ", os.getpid(), " time: ", datetime.datetime.now(tz))
         prof_config = [self.prof_path, self.record_shapes, self.profile_memory,
                        self.with_stack, self.with_flops, self.with_modules, self.experimental_config()]
         npu_prof_config = NpuProfilerConfig(*tuple(prof_config))
@@ -97,6 +103,7 @@ class ProfInterface:
         self.start_monotonic = _get_monotonic()
         _start_profiler(npu_prof_config, self.activities)
         self.start_gc_detect()
+        print("start end, pid: ", os.getpid(), " time: ", datetime.datetime.now(tz))
 
     def stop_trace(self):
         _stop_profiler()
