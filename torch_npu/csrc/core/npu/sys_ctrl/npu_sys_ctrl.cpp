@@ -99,7 +99,7 @@ void GetAndSetDefaultJitCompileByAcl()
   ASCEND_LOGI("Get ACL JitCompile default value %s and set", value_str.c_str());
 }
 
-void SetDefaultAllowInternalFromatByAcl()
+void SetDefaultAllowInternalFromatDisable()
 {
     auto allow_internal_format = c10_npu::option::GetOption("ALLOW_INTERNAL_FORMAT");
     if (allow_internal_format.has_value() && allow_internal_format.value() != "") {
@@ -250,7 +250,9 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     // set default jit_Compile value from Get acl defalut value
     GetAndSetDefaultJitCompileByAcl();
     // set default allow_internal_format value
-    SetDefaultAllowInternalFromatByAcl();
+    if (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910_9391) {
+        SetDefaultAllowInternalFromatDisable();
+    }
 
     SetHF32DefaultValue();
 
