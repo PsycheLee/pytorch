@@ -1638,6 +1638,19 @@ std::string ProcessGroupHCCL::getHcclCommNameWithoutInit(int rankid, std::vector
     return name_str;
 }
 
+std::string MsgJoin(const std::vector<std::string> &elems, const std::string &sep)
+{
+    std::stringstream result;
+    for (size_t i = 0; i < elems.size(); ++i) {
+        if (i == 0) {
+            result << elems[i];
+        } else {
+            result << sep << elems[i];
+        }
+    }
+    return result.str();
+}
+
 std::string ProcessGroupHCCL::getMstxHcclMsg(
     const std::string &opName, uint64_t dataCnt, HcclDataType dataType, HcclComm comm)
 {
@@ -1659,25 +1672,28 @@ std::string ProcessGroupHCCL::getMstxHcclMsg(
     if (!torch_npu::profiler::mstxEnable()) {
         return "";
     }
-    std::string hccl_message_str = opName + "@";
+    std::vector<std::string> hccl_message_str;
+    hccl_message_str.push_back("comm");
+    hccl_message_str.push_back(opName);
+    hccl_message_str.push_back(std::to_string(rank_));
     auto nameIter = commNames.find(comm);
     if (nameIter == commNames.end()) {
         char commName[MAX_GROUP_NAME_LEN];
         HCCL_CHECK_ERROR(at_npu::hccl::HcclGetCommNameFace(comm, commName));
         std::string name(commName);
         commNames.insert({comm, name});
-        hccl_message_str += name;
+        hccl_message_str.push_back(name);
     } else {
-        hccl_message_str += nameIter->second;
+        hccl_message_str.push_back(nameIter->second);
     }
-    hccl_message_str += "@";
     std::string data_type_str = "na";
     auto iter = dataTypes.find(dataType);
     if (iter != dataTypes.end()) {
         data_type_str = iter->second;
     }
-    hccl_message_str = hccl_message_str + data_type_str + "@" + std::to_string(dataCnt);
-    return hccl_message_str;
+    hccl_message_str.push_back(data_type_str);
+    hccl_message_str.push_back(std::to_string(dataCnt));
+    return MsgJoin(hccl_message_str, ":");
 }
 
 void ProcessGroupHCCL::silenceCheck(at::Tensor &input, c10d::OpType opType)
