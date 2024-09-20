@@ -240,13 +240,13 @@ struct MemUceInfo {
 
     MemUceInfo() : device(-1), retSize(0), mem_type(0)
     {
-        std::memset(info, 0, sizeof(info));
+        std::memset_s(info, sizeof(info), 0, sizeof(info));
     }
 
     void clear()
     {
         device = -1;
-        std::memset(info, 0, sizeof(info));
+        std::memset_s(info, sizeof(info), 0, sizeof(info));
         retSize = 0;
         mem_type = 0;
     }
