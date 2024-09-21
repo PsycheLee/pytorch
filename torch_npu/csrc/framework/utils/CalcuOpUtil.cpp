@@ -86,6 +86,10 @@ static std::map<const string, const aclDataType>
 aclError AclrtMemcpyAsyncParamCheck(void *dst, size_t destMax, const void *src,
                                     size_t count, aclrtMemcpyKind kind,
                                     aclrtStream stream) {
+    std::cout << "dst: " << dst << std::endl;
+    std::cout << "src: " << src << std::endl;
+    std::cout << "count: " << count << std::endl;
+    ASCEND_LOGW("dst: %p, src: %p, cout: %u", dst, src, count);
   auto ret = aclrtMemcpyAsync(dst, destMax, src, count, kind, stream);
   return ret;
 }

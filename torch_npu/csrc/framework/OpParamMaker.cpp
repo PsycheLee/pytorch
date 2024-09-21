@@ -348,6 +348,13 @@ int ExecFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 int MemcopyAsyncFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 {
     auto cur_paras = static_cast<c10_npu::queue::CopyParas *>(in->paramVal);
+    ASCEND_LOGW(
+        "MemcopyAsyncFunc warn! dst = %p, dstLen = %zu, src = %p, srcLen = %zu, kind = %d",
+        cur_paras->dst,
+        cur_paras->dstLen,
+        cur_paras->src,
+        cur_paras->srcLen,
+        cur_paras->kind);
     aclError ret =
         aclrtMemcpyAsync(cur_paras->dst, cur_paras->dstLen, cur_paras->src, cur_paras->srcLen, cur_paras->kind, stream);
     if (ret != ACL_ERROR_NONE) {

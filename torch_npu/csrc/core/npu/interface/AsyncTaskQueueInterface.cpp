@@ -93,6 +93,13 @@ void AsyncCopyTask::LaunchCopyTask() {
 #endif
   } else {
     c10_npu::NPUStream stream = c10_npu::getCurrentNPUStream();
+    ASCEND_LOGW(
+        "LaunchCopyTask warn! dst = %p, dstLen = %zu, src = %p, srcLen = %zu, kind = %d",
+        copyParam_.dst,
+        copyParam_.dstLen,
+        copyParam_.src,
+        copyParam_.srcLen,
+        copyParam_.kind);
     NPU_CHECK_ERROR(aclrtMemcpyAsync(
         copyParam_.dst,
         copyParam_.dstLen,
