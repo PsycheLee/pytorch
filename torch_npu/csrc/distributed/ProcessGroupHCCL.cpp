@@ -892,6 +892,7 @@ void ProcessGroupHCCL::workCleanupLoop()
             }
             work.checkAndSetException();
             work.checkDispatch();
+            c10_npu::checkQueueDispatch();
             bool timedOut = work.checkTimeout();
 
             // If work hits an exception (either an error or timeout)
