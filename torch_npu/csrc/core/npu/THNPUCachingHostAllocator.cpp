@@ -80,7 +80,8 @@ public:
         }
     }
 
-    void event_pool_recover(int device_index) {
+    void event_pool_recover(int device_index)
+    {
         auto& pool = pools_[device_index];
         std::lock_guard<std::mutex> g(pool.mutex_);
         for (auto& event : pool.event_pool_) {
@@ -297,7 +298,7 @@ struct HostAllocator {
         return err;
     }
 
-    void recovery_event_pool(int device_index)
+    void recover_event_pool(int device_index)
     {
         // Ensure npu_events deque is already clear to call event pool recover
         event_pool_.event_pool_recover(device_index);
@@ -341,7 +342,7 @@ void THNPUCachingHostAllocator_emptyCache()
 
 void THNPUCachingHostAllocator_eventrecover(int device)
 {
-    allocator.recovery_event_pool(device);
+    allocator.recover_event_pool(device);
 }
 
 static void THNPUCachingHostDeleter(void *ptr)

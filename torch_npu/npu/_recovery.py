@@ -54,8 +54,8 @@ def _recovery_all_npu_stream(device: int) -> None:
     return torch_npu._C._recovery_all_npu_stream(device)
 
 
-def _recovery_all_npu_event(device: int) -> None:
-    return torch_npu._C._recovery_all_npu_event(device)
+def _recover_all_npu_event(device: int) -> None:
+    return torch_npu._C._recover_all_npu_event(device)
 
 
 def restart_device(device_id: int, rebuild_all_resources: int = False):
@@ -64,7 +64,7 @@ def restart_device(device_id: int, rebuild_all_resources: int = False):
         mark_all_npu_tensor_unsafe(device_id)
         set_npu_tensor_unsafe_check_flag(True)
         _recovery_all_npu_stream(device_id)
-        _recovery_all_npu_event(device_id)
+        _recover_all_npu_event(device_id)
     torch_npu._C._npu_restart_device(device_id)
     _except_handler.set_force_stop_exception(False)
     # pg recovery

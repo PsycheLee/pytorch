@@ -4,9 +4,14 @@
 #include <torch/csrc/utils/python_arg_parser.h>
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include <structmember.h>
+#include <unordered_set>
+#include <mutex>
 
 #include "torch_npu/csrc/npu/Event.h"
 #include "torch_npu/csrc/npu/Stream.h"
+
+std::unordered_set<c10_npu::NPUEvent*> UserEventSet;
+std::mutex mtx;
 
 PyObject *THNPEventClass = nullptr;
 
@@ -37,13 +42,23 @@ static PyObject* THNPEvent_pynew(PyTypeObject *type, PyObject *args, PyObject *k
     }
     new (&self->npu_event) c10_npu::NPUEvent(flags);
 
+    {
+        std::lock_guard<std::mutex> lock(mtx);
+        UserEventSet.insert(&self->npu_event);
+    }
+
     return (PyObject *)ptr.release();
     END_HANDLE_TH_ERRORS
 }
 
-static void THNPEvent_dealloc(THNPEvent *self) {
-  self->npu_event.~NPUEvent();
-  Py_TYPE(self)->tp_free((PyObject*)self);
+static void THNPEvent_dealloc(THNPEvent *self)
+{
+    {
+        std::lock_guard<std::mutex> lock(mtx);
+        UserEventSet.erase(&self->npu_event);
+    }
+    self->npu_event.~NPUEvent();
+    Py_TYPE(self)->tp_free((PyObject*)self);
 }
 
 static PyObject* THNPEvent_get_npu_event(THNPEvent *self, void *unused) {
@@ -169,4 +184,14 @@ void THNPEvent_init(PyObject *module) {
   if (PyModule_AddObject(module, "_NPUEventBase", (PyObject *)&THNPEventType) < 0) {
     throw python_error();
   }
+}
+
+namespace c10_npu {
+void Recover_User_NPUEvent(int device_index)
+{
+    std::lock_guard<std::mutex> lock(mtx);
+    for (auto& event : UserEventSet) {
+        event->recover(device_index);
+    }
+}
 }

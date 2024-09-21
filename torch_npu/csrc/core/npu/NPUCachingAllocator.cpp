@@ -571,7 +571,8 @@ public:
     }
   }
 
-    void event_pool_recover(int device_index) {
+    void event_pool_recover(int device_index)
+    {
         auto& pool = pools_[device_index];
         std::lock_guard<std::mutex> g(pool.mutex_);
         for (auto& event : pool.event_pool_) {
@@ -1453,7 +1454,7 @@ class DeviceCachingAllocator {
     }
   }
 
-    void recovery_event_pool(int device_index)
+    void recover_event_pool(int device_index)
     {
         // Ensure npu_events map is already clear to call event pool recover
         event_pool_->event_pool_recover(device_index);
@@ -2650,7 +2651,7 @@ class NpuCachingAllocator : public NPUAllocator {
     {
         TORCH_INTERNAL_ASSERT(0 <= device, PTA_ERROR(ErrCode::INTERNAL));
         TORCH_INTERNAL_ASSERT(device < static_cast<int>(device_allocator.size()), PTA_ERROR(ErrCode::INTERNAL));
-        device_allocator[device]->recovery_event_pool(device);
+        device_allocator[device]->recover_event_pool(device);
     }
 };
 
