@@ -229,7 +229,7 @@ def _renew_process_group(group: ProcessGroup):
     _clear_pg_cache_in_torch(group)
     group._get_backend(torch.device('npu')).abort_hccl_comm("reinit")
     group = None
-    pass
+    # new group
     pg, pg_store = dist_c10d._new_process_group_helper(
         group_world_size,
         group_rank,
