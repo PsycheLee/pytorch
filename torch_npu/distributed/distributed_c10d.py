@@ -210,6 +210,41 @@ def _clear_pg_cache_in_torch(group: ProcessGroup):
         del _world.pg_default_device[group]
 
 
+def _renew_process_group(group: ProcessGroup):
+    if not isinstance(group, torch.ProcessGroup):
+        return
+    # Prepare parameters
+    backend = dist_c10d.Backend(_world.pg_map[group][0])
+    ranks = dist_c10d.get_process_group_ranks(group)
+    group_rank = dist_c10d.get_group_rank(group)
+    group_world_size = len(ranks)
+    global_rank_map_group_rank = _world.pg_group_ranks[group]
+    pg_options = None
+    pg_tag = None
+    timeout = default_pg_timeout
+    group_name = _world.pg_names[group]
+    default_pg = dist_c10d._get_default_group()
+    _, default_store = _world.pg_map[default_pg]
+    # clear processgroup and map cache
+    _clear_pg_cache_in_torch(group)
+    group._get_backend(torch.device('npu')).abort_hccl_comm("reinit")
+    group = None
+    pass
+    pg, pg_store = dist_c10d._new_process_group_helper(
+        group_world_size,
+        group_rank,
+        ranks,
+        backend,
+        default_store,
+        pg_options,
+        group_name,
+        timeout,
+        pg_tag
+    )
+    _world.pg_group_ranks[pg] = global_rank_map_group_rank
+    group = pg
+
+
 def _reinit_process_group(group: ProcessGroup):
     # Prepare parameters
     backend = dist_c10d.Backend(_world.pg_map[group][0])
