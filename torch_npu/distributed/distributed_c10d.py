@@ -211,7 +211,7 @@ def _clear_pg_cache_in_torch(group: ProcessGroup):
 
 
 def _renew_process_group(group: ProcessGroup):
-    if not isinstance(group, torch.ProcessGroup):
+    if not isinstance(group, ProcessGroup):
         return
     # Prepare parameters
     backend = dist_c10d.Backend(_world.pg_map[group][0])
