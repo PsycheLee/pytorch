@@ -301,9 +301,10 @@ def reinit_process_group(group=None, rebuild_link=True):
             if (npu_device in pg._device_types):
                 pg._get_backend(npu_device).resume_hccl_comm(device_id)
     else:
-        group = _world.default_pg
-        _reinit_process_group(group)
-
+        if group == _world.default_pg:
+            _reinit_process_group(group)
+        else:
+            _renew_process_group(group)
 
 def _destructor_process_group():
     _update_default_pg(None)
