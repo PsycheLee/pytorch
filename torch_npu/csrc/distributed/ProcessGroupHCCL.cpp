@@ -900,6 +900,21 @@ void ProcessGroupHCCL::shutdown(c10::optional<std::string> reason)
     monitorWakeUpCV_.notify_one();
 }
 
+void ProcessGroupHCCL::deleteTCPStoreKey()
+{
+    try {
+        for (const auto &key : TCPStoreKeyList_) {
+            store_->deleteKey(key);
+        }
+    } catch(...) {
+        // different ranks may delete at the same time, which could cause exception
+        TCPStoreKeyList_.clear();
+        return;
+    }
+    
+    TCPStoreKeyList_.clear();
+}
+
 ProcessGroupHCCL::~ProcessGroupHCCL()
 {
     LOG(INFO) << logPrefix() << "ProcessGroupHCCL destructor entered.";
@@ -1524,10 +1539,12 @@ void ProcessGroupHCCL::broadcastMasterID(
             reinterpret_cast<uint8_t*>(hcclID), reinterpret_cast<uint8_t*>(hcclID) + HCCL_ROOT_INFO_BYTES);
         store_->set(storeKey, vec);
         store_->set(ver_key, ver_list);
+        TCPStoreKeyList_.emplace(storeKey);
     } else {
         try {
             auto vec = store_->get(storeKey);
             TORCH_CHECK(vec.size() == HCCL_ROOT_INFO_BYTES, DIST_ERROR(ErrCode::PARAM));
+            TCPStoreKeyList_.emplace(storeKey);
             std::memcpy(hcclID, vec.data(), vec.size());
         } catch (const std::exception& e) {
             std::string exceptionMsg = c10::str(
