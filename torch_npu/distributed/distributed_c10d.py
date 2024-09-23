@@ -216,7 +216,7 @@ def _renew_process_group(group: ProcessGroup):
     # Prepare parameters
     backend = dist_c10d.Backend(_world.pg_map[group][0])
     ranks = dist_c10d.get_process_group_ranks(group)
-    group_rank = dist_c10d.get_group_rank(group)
+    group_rank = dist.get_rank(group)
     group_world_size = len(ranks)
     global_rank_map_group_rank = _world.pg_group_ranks[group]
     pg_options = None
