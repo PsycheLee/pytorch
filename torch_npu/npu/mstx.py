@@ -22,19 +22,22 @@ class mstx:
     @staticmethod
     def range_start(message: str, stream=None) -> int:
         if not message:
-            print(Warning, "Invalid message for mstx.range_start func. Please input valid message string.")
+            print("Warning, Invalid message for mstx.range_start func. Please input valid message string.")
             return 0
-        if isinstance(stream, torch_npu.npu.streams.Stream):
-            stream = stream.npu_stream
+        if stream:
+            if isinstance(stream, torch_npu.npu.streams.Stream):
+                stream = stream.npu_stream
+                return torch_npu._C._mstx._range_start(message, stream)
+            else:
+                print("Warning, Invalid stream for mstx.range_start func. Please input valid stream.")
+                return 0
         else:
-            print(Warning, 'Invalid type for stream argument, must be `torch_npu.npu.Stream`')
-            return 0
-        return torch_npu._C._mstx._range_start(message, stream)
+            return torch_npu._C._mstx._range_start_on_host(message)
 
     @staticmethod
     def range_end(range_id: int):
         if not isinstance(range_id, int):
-            print(Warning, "Invalid message for mstx.range_start func. Please input return value from mstx.range_start().")
+            print("Warning, Invalid message for mstx.range_start func. Please input return value from mstx.range_start().")
             return
         torch_npu._C._mstx._range_end(range_id)
 
