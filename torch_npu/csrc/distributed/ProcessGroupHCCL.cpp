@@ -768,6 +768,32 @@ void ProcessGroupHCCL::abort(c10::optional<std::string> abortReason)
     store_->deleteKey("0");
 }
 
+void ProcessGroupHCCL::deleteTCPStoreKey()
+{
+    for (const auto &pa : TCPStoreMap_) {
+        if (store_->check({pa.first})) {
+            if (rank_ == 0) {
+                // rank 0 just delete
+                store_->deleteKey(pa.first);
+            } else {
+                try {
+                    // other ranks should compare current Store content with previous one
+                    // if getting stuck, wait for rank 0 to barrier
+                    auto vec = store_->get(pa.first);
+                    TORCH_CHECK(vec.size() == HCCL_ROOT_INFO_BYTES, DIST_ERROR(ErrCode::PARAM));
+                    if (std::memcmp(pa.second.data(), vec.data(), vec.size()) == 0) {
+                        store_->deleteKey(pa.first);
+                    }
+                } catch (...)  {
+                    // store->get may get "Connection reset" exception,
+                    // but we don't need to deal with it
+                    return;
+                }
+            }
+        }
+    }
+}
+
 ProcessGroupHCCL::~ProcessGroupHCCL()
 {
     if (options_->global_ranks_in_group.empty() && uid_ == 0) {
@@ -988,11 +1014,13 @@ void ProcessGroupHCCL::broadcastMasterID(HcclRootInfo* hcclID)
             reinterpret_cast<uint8_t*>(hcclID), reinterpret_cast<uint8_t*>(hcclID) + HCCL_ROOT_INFO_BYTES);
         store_->set(storeKey, vec);
         store_->set(ver_key, ver_list);
+        TCPStoreMap_.emplace(storeKey, vec);
     } else {
         try {
             auto vec = store_->get(storeKey);
             TORCH_CHECK(vec.size() == HCCL_ROOT_INFO_BYTES, DIST_ERROR(ErrCode::PARAM));
             std::memcpy(hcclID, vec.data(), vec.size());
+            TCPStoreMap_.emplace(storeKey, vec);
         } catch (const std::exception& e) {
             std::string exceptionMsg = c10::str(
                 "[",

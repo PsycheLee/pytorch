@@ -227,6 +227,7 @@ def _renew_process_group(group: ProcessGroup):
     _, default_store = _world.pg_map[default_pg]
     # clear processgroup and map cache
     _clear_pg_cache_in_torch(group)
+    group._get_backend(torch.device('npu'))._delete_tcpstore_key()
     group._get_backend(torch.device('npu')).abort_hccl_comm("reinit")
     group = None
     # new group
@@ -243,6 +244,8 @@ def _renew_process_group(group: ProcessGroup):
     )
     _world.pg_group_ranks[pg] = global_rank_map_group_rank
     group = pg
+    group.barrier()
+    return group
 
 
 def _reinit_process_group(group: ProcessGroup):
@@ -259,6 +262,7 @@ def _reinit_process_group(group: ProcessGroup):
     # clear processgroup and map cache
     _world.default_pg = None
     _clear_pg_cache_in_torch(group)
+    group._get_backend(torch.device('npu'))._delete_tcpstore_key()
     group._get_backend(torch.device('npu')).abort_hccl_comm("reinit")
     group = None
     # init store
@@ -291,9 +295,13 @@ def _reinit_process_group(group: ProcessGroup):
     dist_c10d._default_pg_init_method = init_method
     _world.pg_default_device[default_pg] = torch.device('npu')
     group = default_pg
+    group.barrier()
+    return group
 
 
 def reinit_process_group(group=None, rebuild_link=True):
+    if group == None:
+        group = _world.default_pg
     if not rebuild_link:
         device_id = torch.npu.current_device()
         npu_device = torch.device('npu')
@@ -302,9 +310,9 @@ def reinit_process_group(group=None, rebuild_link=True):
                 pg._get_backend(npu_device).resume_hccl_comm(device_id)
     else:
         if group == _world.default_pg:
-            _reinit_process_group(group)
+            return _reinit_process_group(group)
         else:
-            _renew_process_group(group)
+            return _renew_process_group(group)
 
 def _destructor_process_group():
     _update_default_pg(None)
