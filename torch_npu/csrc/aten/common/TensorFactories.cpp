@@ -14,6 +14,7 @@
 #include <ATen/NamedTensorUtils.h>
 #include <c10/util/irange.h>
 #include <ATen/record_function.h>
+#include <ATen/native/TensorFactories.h>
 
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
@@ -138,7 +139,10 @@ at::Tensor NPUNativeFunctions::empty(c10::IntArrayRef size,
         OPS_ERROR(ErrCode::NOT_SUPPORT));
     tensor.unsafeGetTensorImpl()->empty_tensor_restride(memory_format);
     StorageDescHelper::SetDesc(tensor, size, tensor.strides());
-
+    // See Note [Enabling Deterministic Operations]
+    if (C10_UNLIKELY(at::globalContext().deterministicAlgorithms())) {
+        at::native::fill_empty_deterministic_(tensor);
+    }
     return tensor;
 }
 
@@ -251,6 +255,10 @@ at::Tensor empty_like_npu(
       auto npu_format =
           torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_.npu_format_;
       result = OpPreparation::ApplyTensorWithFormat(self.sizes(), options, npu_format);
+      // See Note [Enabling Deterministic Operations]
+      if (C10_UNLIKELY(at::globalContext().deterministicAlgorithms())) {
+        at::native::fill_empty_deterministic_(result);
+      }
     }
   }
 
@@ -387,6 +395,10 @@ at::Tensor NPUNativeFunctions::empty_strided(
     c10_npu::NPUGuard guard(c10::device_or_default(device_opt));
     StorageDescHelper::SetDesc(t, size, stride);
     at_npu::native::resize_impl_npu_(t.unsafeGetTensorImpl(), size, stride);
+    // See Note [Enabling Deterministic Operations]
+    if (C10_UNLIKELY(at::globalContext().deterministicAlgorithms())) {
+        at::native::fill_empty_deterministic_(t);
+    }
     return t;
 }
 
