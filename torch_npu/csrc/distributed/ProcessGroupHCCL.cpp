@@ -765,7 +765,6 @@ void ProcessGroupHCCL::abort(c10::optional<std::string> abortReason)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     abortCommsFromMap(devHCCLCommMap_, rank_, abortReason);
-    // store_->deleteKey("0");
 }
 
 void ProcessGroupHCCL::deleteTCPStoreKey()

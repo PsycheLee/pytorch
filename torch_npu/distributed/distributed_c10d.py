@@ -212,7 +212,7 @@ def _clear_pg_cache_in_torch(group: ProcessGroup):
 
 def _renew_process_group(group: ProcessGroup):
     if not isinstance(group, ProcessGroup):
-        return
+        return None
     # Prepare parameters
     backend = dist_c10d.Backend(_world.pg_map[group][0])
     ranks = dist_c10d.get_process_group_ranks(group)
@@ -300,7 +300,7 @@ def _reinit_process_group(group: ProcessGroup):
 
 
 def reinit_process_group(group=None, rebuild_link=True):
-    if group == None:
+    if group is None:
         group = _world.default_pg
     if not rebuild_link:
         device_id = torch.npu.current_device()
@@ -308,11 +308,13 @@ def reinit_process_group(group=None, rebuild_link=True):
         for pg in _pg_map:
             if (npu_device in pg._device_types):
                 pg._get_backend(npu_device).resume_hccl_comm(device_id)
+        return None
     else:
         if group == _world.default_pg:
             return _reinit_process_group(group)
         else:
             return _renew_process_group(group)
+
 
 def _destructor_process_group():
     _update_default_pg(None)
