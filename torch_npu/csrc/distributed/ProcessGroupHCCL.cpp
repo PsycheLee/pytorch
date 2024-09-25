@@ -770,7 +770,7 @@ void ProcessGroupHCCL::abort(c10::optional<std::string> abortReason)
 void ProcessGroupHCCL::deleteTCPStoreKey()
 {
     for (const auto &pa : TCPStoreMap_) {
-        if (store_->check({pa.first})) {
+        if (store_->pa.first) {
             if (rank_ == 0) {
                 // rank 0 just delete
                 store_->deleteKey(pa.first);

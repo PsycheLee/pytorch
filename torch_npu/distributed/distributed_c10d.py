@@ -244,7 +244,7 @@ def _renew_process_group(group: ProcessGroup):
     )
     _world.pg_group_ranks[pg] = global_rank_map_group_rank
     group = pg
-    group.barrier()
+    dist.barrier(group=group)
     return group
 
 
@@ -272,10 +272,6 @@ def _reinit_process_group(group: ProcessGroup):
     store, rank, world_size = next(rendezvous_iterator)
     store.set_timeout(timeout)
     store = dist_c10d.PrefixStore("default_pg", store)
-    if store.num_keys() > 0:
-        # "0" is a key for hccl masterID.
-        # We need to refresh this value in reinit process.
-        store.delete_key("0")
     # new group
     default_pg, _ = dist_c10d._new_process_group_helper(
         world_size,
@@ -295,7 +291,7 @@ def _reinit_process_group(group: ProcessGroup):
     dist_c10d._default_pg_init_method = init_method
     _world.pg_default_device[default_pg] = torch.device('npu')
     group = default_pg
-    group.barrier()
+    dist.barrier()
     return group
 
 
