@@ -94,7 +94,17 @@ void copy_between_host_and_device(
         NPU_CHECK_ERROR(ret);
         ASCEND_LOGD("non_blocking copy without StreamSynchronize.");
         void* ptr = torch_npu::utils::is_npu(dst) ? src.data_ptr() : dst.data_ptr();
-        NPU_CHECK_ERROR(THNPUCachingHostAllocator_recordEvent(ptr, stream), "aclrtSynchronizeStreamWithTimeout");
+        bool pin_memory = torch_npu::utils::is_npu(dst) ? src.is_pinned() : dst.is_pinned();
+        THNPUCachingHostAllocator_recordEvent(ptr, stream);
+        if (!pin_memory) {
+            aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
+            if (error != ACL_ERROR_NONE) {
+                CHECK_AND_THROW_FORCE_STOP(error);
+                C10_NPU_SHOW_ERR_MSG();
+                AT_ERROR("ACL stream synchronize failed.");
+                return;
+            }
+        }
     } else {
         aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
         auto ret = CalcuOpUtil::AclrtMemcpyWithModeSwitch(

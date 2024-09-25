@@ -180,15 +180,6 @@ struct HostAllocator {
 
         auto it = blocks.find(ptr);
         if (it == blocks.end()) {
-            // Sync when host memory is allocated by malloc
-            aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
-            if (error != ACL_ERROR_NONE) {
-                CHECK_AND_THROW_FORCE_STOP(error);
-                CHECK_AND_THROW_UCE_ERROR(error);
-                C10_NPU_SHOW_ERR_MSG();
-                AT_ERROR("ACL stream synchronize failed.");
-                return error;
-            }
             return ACL_ERROR_NONE;
         }
 
