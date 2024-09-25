@@ -770,24 +770,22 @@ void ProcessGroupHCCL::abort(c10::optional<std::string> abortReason)
 void ProcessGroupHCCL::deleteTCPStoreKey()
 {
     for (const auto &pa : TCPStoreMap_) {
-        if (store_->pa.first) {
-            if (rank_ == 0) {
-                // rank 0 just delete
-                store_->deleteKey(pa.first);
-            } else {
-                try {
-                    // other ranks should compare current Store content with previous one
-                    // if getting stuck, wait for rank 0 to barrier
-                    auto vec = store_->get(pa.first);
-                    TORCH_CHECK(vec.size() == HCCL_ROOT_INFO_BYTES, DIST_ERROR(ErrCode::PARAM));
-                    if (std::memcmp(pa.second.data(), vec.data(), vec.size()) == 0) {
-                        store_->deleteKey(pa.first);
-                    }
-                } catch (...)  {
-                    // store->get may get "Connection reset" exception,
-                    // but we don't need to deal with it
-                    return;
+        if (rank_ == 0) {
+            // rank 0 just delete
+            store_->deleteKey(pa.first);
+        } else {
+            try {
+                // other ranks should compare current Store content with previous one
+                // if getting stuck, wait for rank 0 to barrier
+                auto vec = store_->get(pa.first);
+                TORCH_CHECK(vec.size() == HCCL_ROOT_INFO_BYTES, DIST_ERROR(ErrCode::PARAM));
+                if (std::memcmp(pa.second.data(), vec.data(), vec.size()) == 0) {
+                    store_->deleteKey(pa.first);
                 }
+            } catch (...)  {
+                // store->get may get "Connection reset" exception,
+                // but we don't need to deal with it
+                return;
             }
         }
     }
