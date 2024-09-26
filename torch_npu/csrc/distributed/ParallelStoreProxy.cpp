@@ -54,7 +54,7 @@ StoreMessage Proxy::HandleLocalCacheMessage(const StoreMessage &message) noexcep
 
         auto endTime = std::chrono::steady_clock::now();
         auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - cacheStartTime_);
-        if (duration.count() > cacheOutTime_.count()) {
+        if (duration.count() > cacheTimeout_.count()) {
             pta::StoreMessage request{pta::MessageType::ADD, message.keys[0], pta::StoreMessagePacker::PackPod(cacheAddValueCount_)};
             StoreMessage response;
             if (tcpClient_->SyncCall(request, response) != 0) {

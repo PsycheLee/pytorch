@@ -115,7 +115,7 @@ int Client::LocalConnect() noexcept
         }
 
         if (errno != lastError) {
-            LOG(ERROR) << "connect socket to local server(" << localSocketPath_ << ") failed " << errno << " : " <<
+            LOG(ERROR) << "connect socket to local server failed " << errno << " : " <<
                 strerror(errno);
             lastError = errno;
         }
@@ -141,7 +141,7 @@ int Client::LocalClose() noexcept
         return 0;
     }
 
-    LOG(ERROR) << "close socket to server(" << localSocketPath_ << ") failed " << errno << " : " << strerror(errno);
+    LOG(ERROR) << "close socket to server failed " << errno << " : " << strerror(errno);
     return ret;
 }
 
