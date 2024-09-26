@@ -17,6 +17,7 @@
 #include <torch/csrc/utils/python_strings.h>
 #include <torch/csrc/utils/python_numbers.h>
 
+
 #include "torch_npu/csrc/aten/NPUGeneratorImpl.h"
 #include "torch_npu/csrc/aten/common/SetNpu.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
@@ -35,6 +36,7 @@
 #include "torch_npu/csrc/npu/NPUPluggableAllocator.h"
 #include "torch_npu/csrc/npu/Stream.h"
 #include "torch_npu/csrc/npu/memory_snapshot.h"
+#include "torch_npu/csrc/npu/stress_detect.h"
 #include "torch_npu/csrc/aten/python_functions.h"
 #include "torch_npu/csrc/utils/LazyInit.h"
 #include "third_party/acl/inc/acl/acl.h"
@@ -397,8 +399,40 @@ PyObject* THNPModule_getDevice_wrap(PyObject* self, PyObject* noargs)
     END_HANDLE_TH_ERRORS
 }
 
-std::unordered_map<int, std::chrono::time_point<std::chrono::steady_clock>> last_call_times;
-const int interval_time = 3600;
+// std::unordered_map<int, std::chrono::time_point<std::chrono::steady_clock>> last_call_times;
+// const int interval_time = 3600;
+
+// std::queue<std::tuple<int, void*, size_t>> task_queue;
+// std::mutex queue_mutex;
+// std::condition_variable cv;
+// std::atomic<bool> stop_thread(false);
+// std::thread stress_detect_thread;
+
+// void worker_thread() {
+//     while (true) {
+//         std::unique_lock<std::mutex> lock(queue_mutex);
+//         cv.wait(lock, [] { return !task_queue.empty() || stop_thread.load(); });
+
+//         if (stop_thread.load() && task_queue.empty()) {
+//             break;  // 线程结束条件
+//         }
+
+//         // 取出任务
+//         auto [device_id, workspaceAddr, workspaceSize] = task_queue.front();
+//         task_queue.pop();
+//         lock.unlock();
+
+//         // 执行任务
+//         int ret = c10_npu::acl::AclStressDetect(device_id, workspaceAddr, workspaceSize);
+
+//         // 释放资源
+//         aclrtFree(workspaceAddr);
+
+//         if (ret == ACLNN_CLEAR_DEVICE_STATE_FAIL) {
+//             ASCEND_LOGE("call AclStressDetect failed, ERROR : %d, voltage recovery fail.", ret);
+//         }
+//     }
+// }
 
 PyObject* THNPModule_stressDetect_wrap(PyObject* self, PyObject* noargs)
 {
@@ -408,44 +442,77 @@ PyObject* THNPModule_stressDetect_wrap(PyObject* self, PyObject* noargs)
     int device_id;
     NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::GetDevice(&device_id));
 
-    auto current_time = std::chrono::steady_clock::now();
-
-    if (last_call_times.find(device_id) != last_call_times.end() &&
-        std::chrono::duration_cast<std::chrono::seconds>(current_time - last_call_times[device_id]).count() < interval_time)
-    {
-        // StressDetect can only be called once every hour for the given device_id, Return 1.
-        ASCEND_LOGW("StressDetect can only be called once every hour for the given device_id:{%d}, Return 1.", device_id);
-        return PyLong_FromLong(1);
-    }
-    last_call_times[device_id] = current_time;
-
-    void* workspaceAddr = nullptr;
-    uint64_t size = 2;
-    size_t workspaceSize = size << 10 << 10 << 10;
-    if (workspaceSize > 0) {
-        auto ret = c10_npu::acl::AclrtMallocAlign32(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        if (ret != ACL_ERROR_NONE) {
-            c10_npu::NPUCachingAllocator::emptyCache();
-            ret = c10_npu::acl::AclrtMallocAlign32(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-            if (ret != ACL_ERROR_NONE) {
-                ASCEND_LOGW("call AclrtMallocAlign32 failed, ERROR : %d. Skip StressDetect.", ret);
-                return PyLong_FromLong(ACL_ERROR_NONE);
-            }
-        }
-    }
-
-    std::future<int> result = std::async(std::launch::async, c10_npu::acl::AclStressDetect, device_id, workspaceAddr, workspaceSize);
-    int ret = result.get();
-
-    aclrtFree(workspaceAddr);
-    if (ret == ACLNN_CLEAR_DEVICE_STATE_FAIL) {
-        ASCEND_LOGE("call AclStressDetect failed, ERROR : %d, voltage recovery fail.", ret);
-        NPU_CHECK_ERROR(ACLNN_CLEAR_DEVICE_STATE_FAIL, "StressDetect");
-    }
-
+    int ret = StressDetector::perform_stress_detect(device_id);
     return PyLong_FromLong(ret);
     END_HANDLE_TH_ERRORS
+
+    // HANDLE_TH_ERRORS
+    // torch_npu::utils::npu_lazy_init();
+
+    // int device_id;
+    // NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::GetDevice(&device_id));
+
+    // auto current_time = std::chrono::steady_clock::now();
+
+    // if (last_call_times.find(device_id) != last_call_times.end() &&
+    //     std::chrono::duration_cast<std::chrono::seconds>(current_time - last_call_times[device_id]).count() < interval_time)
+    // {
+    //     // StressDetect can only be called once every hour for the given device_id, Return 1.
+    //     ASCEND_LOGW("StressDetect can only be called once every hour for the given device_id:{%d}, Return 1.", device_id);
+    //     return PyLong_FromLong(1);
+    // }
+    // last_call_times[device_id] = current_time;
+
+    // void* workspaceAddr = nullptr;
+    // uint64_t size = 2;
+    // size_t workspaceSize = size << 10 << 10 << 10;
+    // if (workspaceSize > 0) {
+    //     auto ret = c10_npu::acl::AclrtMallocAlign32(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+    //     if (ret != ACL_ERROR_NONE) {
+    //         c10_npu::NPUCachingAllocator::emptyCache();
+    //         ret = c10_npu::acl::AclrtMallocAlign32(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
+    //         if (ret != ACL_ERROR_NONE) {
+    //             ASCEND_LOGW("call AclrtMallocAlign32 failed, ERROR : %d. Skip StressDetect.", ret);
+    //             return PyLong_FromLong(ACL_ERROR_NONE);
+    //         }
+    //     }
+    // }
+
+    // // 如果线程尚未启动，则启动
+    // if (!stress_detect_thread.joinable()) {
+    //     stop_thread.store(false);
+    //     stress_detect_thread = std::thread(worker_thread);
+    // }
+
+    // // 将任务添加到队列
+    // {
+    //     std::lock_guard<std::mutex> lock(queue_mutex);
+    //     task_queue.push(std::make_tuple(device_id, workspaceAddr, workspaceSize));
+    // }
+    // cv.notify_one();  // 通知常驻线程执行任务
+
+    // // std::future<int> result = std::async(std::launch::async, c10_npu::acl::AclStressDetect, device_id, workspaceAddr, workspaceSize);
+    // // int ret = result.get();
+
+    // // if (ret == ACLNN_CLEAR_DEVICE_STATE_FAIL) {
+    // //     ASCEND_LOGE("call AclStressDetect failed, ERROR : %d, voltage recovery fail.", ret);
+    // //     NPU_CHECK_ERROR(ACLNN_CLEAR_DEVICE_STATE_FAIL, "StressDetect");
+    // // }
+
+    // return PyLong_FromLong(0);
+    // END_HANDLE_TH_ERRORS
 }
+
+// void stop_worker_thread() {
+//     {
+//         std::lock_guard<std::mutex> lock(queue_mutex);
+//         stop_thread.store(true);
+//     }
+//     cv.notify_one();  // 唤醒线程以结束
+//     if (stress_detect_thread.joinable()) {
+//         stress_detect_thread.join();
+//     }
+// }
 
 PyObject* THNPModule_getDeviceCount_wrap(PyObject* self, PyObject* noargs)
 {
