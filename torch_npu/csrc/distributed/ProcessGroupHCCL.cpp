@@ -452,11 +452,11 @@ void ProcessGroupHCCL::WorkHCCL::checkDispatch()
         auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(currentTimepoint - workStartTime_);
         if (timeElapsed > dispatchTimeout_) {
             std::string repo_info = c10_npu::getRepoInfo();
-            ASCEND_LOGE("Process group work %s, seq_num %u dispatch timeout. %s", opTypeToString(opType_).c_str(), seq_, repo_info.c_str());
+            ASCEND_LOGI("Process group work %s, seq_num %u dispatch timeout. %s", opTypeToString(opType_).c_str(), seq_, repo_info.c_str());
             is_reported = true;
         }
     } else if (*is_dispatched && is_reported) {
-        ASCEND_LOGE("Process group work %s, seq_num %u dispatch sucess. This error log can be ignored.", opTypeToString(opType_).c_str(), seq_);
+        ASCEND_LOGI("Process group work %s, seq_num %u dispatch sucess. This error log can be ignored.", opTypeToString(opType_).c_str(), seq_);
         is_reported = false;
     }
 }
@@ -926,7 +926,7 @@ void ProcessGroupHCCL::workCleanupLoop()
             // Clean up completed work
             if (work.isCompleted()) {
                 if (*(work.is_dispatched) && work.is_reported) {
-                    ASCEND_LOGE("Process group work %s, seq_num %u dispatch sucess. This error log can be ignored.", opTypeToString(work.opType_).c_str(), work.seq_);
+                    ASCEND_LOGI("Process group work %s, seq_num %u dispatch sucess. This error log can be ignored.", opTypeToString(work.opType_).c_str(), work.seq_);
                     work.is_reported = false;
                 }
                 it = workMetaList_.erase(it);
