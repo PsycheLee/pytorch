@@ -63,7 +63,7 @@ class _NonIntrusiveProfile:
         try:
             PathManager.check_input_directory_path(prof_config_path)
         except RuntimeError:
-            print_error_msg(f"The path '{prof_config_path}' is invalid, and profiler will not be enabled.")
+            print_error_msg(f"Env PROF_CONFIG_PATH is invalid, and profiler will not be enabled.")
             return
         dp_init(prof_config_path)
         if torch.__version__ >= "2.0.0":
