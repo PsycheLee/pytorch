@@ -153,7 +153,9 @@ class ConcurrentTasksManager:
         finally:
             self.finalize()
 
-    def finalize(self):
+    def finalize(self, signum=None, frame=None):
+        if signum and frame:
+            print_error_msg(f"Signal received: {signum}, frame: {frame}")
         for task_info in self.task_infos.values():
             if task_info.status != TaskStatus.Succeed:
                 print_error_msg("Task %s has not run successfully." % task_info.task.name)
