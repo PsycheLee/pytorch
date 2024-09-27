@@ -425,6 +425,8 @@ public:
 
     void deleteTCPStoreKey();
 
+    void finishRecover();
+
     std::string getHcclCommNameWithoutInit(int rankid, std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
 
     // Return the global ranks of a PG

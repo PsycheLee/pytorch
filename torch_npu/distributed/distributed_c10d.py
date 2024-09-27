@@ -245,6 +245,7 @@ def _renew_process_group(group: ProcessGroup):
     _world.pg_group_ranks[pg] = global_rank_map_group_rank
     group = pg
     dist.barrier(group=group)
+    group._get_backend(torch.device('npu'))._finish_recover()
     return group
 
 
@@ -292,6 +293,7 @@ def _reinit_process_group(group: ProcessGroup):
     _world.pg_default_device[default_pg] = torch.device('npu')
     group = default_pg
     dist.barrier()
+    group._get_backend(torch.device('npu'))._finish_recover()
     return group
 
 
