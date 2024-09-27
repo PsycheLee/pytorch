@@ -24,9 +24,11 @@ ParallelStoreServer::ParallelStoreServer(std::string initKey, uint16_t port, c10
     : initKey_{ std::move(initKey) }, numWorkers_{ numWorkers }
 {
     auto threadNum = 4U;
+    auto listenThreadNum = 1U;
     if (numWorkers != c10::nullopt) {
         if (*numWorkers >= 1024) {
             threadNum = 32U;
+            listenThreadNum = *numWorkers / 1024;
         } else if (*numWorkers >= 512) {
             threadNum = 16U;
         } else if (*numWorkers >= 256) {
@@ -35,7 +37,7 @@ ParallelStoreServer::ParallelStoreServer(std::string initKey, uint16_t port, c10
     }
 
     InitializeHandlers();
-    server_ = std::make_unique<pta::ParallelTcpServer>(threadNum, port,
+    server_ = std::make_unique<pta::ParallelTcpServer>(threadNum, port, listenThreadNum,
         [this](int fd, const pta::StoreMessage &request) { return ProcessRequest(fd, request); });
     if (server_->Start() != 0) {
         throw std::runtime_error{
@@ -48,8 +50,9 @@ ParallelStoreServer::ParallelStoreServer(std::string localSocketPath, CallBackFn
     : localSocketPath_(std::move(localSocketPath)), callback_(std::move(callback)), cacheCallback_(std::move(cacheCallBack))
 {
     auto threadNum = 1U;
+    auto listenThreadNum = 1U;
     LocalInitializeHandlers();
-    server_ = std::make_unique<pta::ParallelTcpServer>(threadNum, localSocketPath_,
+    server_ = std::make_unique<pta::ParallelTcpServer>(threadNum, localSocketPath_, listenThreadNum,
         [this](int fd, const pta::StoreMessage &request) { return ProcessRequest(fd, request); });
     if (server_->Start() != 0) {
         throw std::runtime_error{
