@@ -89,8 +89,8 @@ std::string formatErrorCode(SubModule submodule, ErrCode errorCode);
 #define GRAPH_ERROR(error) formatErrorCode(SubModule::GRAPH, error)
 #define PROF_ERROR(error) formatErrorCode(SubModule::PROF, error)
 
-#define DEVICE_TASK_ABORT "107022"
-#define DEVICE_MEM_ERROR "507053"
+#define DEVICE_TASK_ABORT "reason=[device task abort]"
+#define DEVICE_MEM_ERROR "reason=[device mem error]"
 
 inline const char* getErrorFunction(const char* msg)
 {

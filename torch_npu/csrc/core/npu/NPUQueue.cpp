@@ -475,7 +475,7 @@ void Repository::Dequeue() {
   uint64_t u = 1;
 
   SetReadWorking(true);
-  while (ret == false && GetStatus() != RepoStatus::CAN_EXIT) {
+  while (ret == false && GetStatus() != RepoStatus::CAN_EXIT && GetStatus() != RepoStatus::STOP_EXIT) {
     ret = ReadQueue();
     if (ret == false) {
       if (GetStatus() == RepoStatus::NEED_EXIT) {
@@ -483,9 +483,9 @@ void Repository::Dequeue() {
         break;
       }
 
-      if (GetStatus() == RepoStatus::ERROR_EXIT) {
-        break;
-      }
+        if (GetStatus() == RepoStatus::ERROR_EXIT) {
+          break;
+        }
 
       SetReadWorking(false);
       __sync_synchronize();
