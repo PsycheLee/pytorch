@@ -144,6 +144,7 @@ class _KinetoProfile:
         if not self.prof_if.prof_path:
             print_warn_msg("Invalid profiling path.")
             return
+        
         self.prof_if.analyse(Constant.EXPORT_MEMORY_TIMELINE, output_path, device=device)
 
     def _check_str_valid(self, input_str: str):
