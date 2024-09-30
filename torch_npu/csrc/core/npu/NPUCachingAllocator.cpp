@@ -2172,7 +2172,8 @@ class DeviceCachingAllocator {
           free_block(block, context);
       }
     }
-    npu_events.clear();
+    
+  }
   }
 
   void synchronize_and_free_events(bool check_error, const std::shared_ptr<c10::GatheredContext>& context)
@@ -2421,6 +2422,12 @@ class NpuCachingAllocator : public NPUAllocator {
           allocator->recordHistory(enabled, context_recorder,
                                    alloc_trace_max_entries, when);
       }
+  }
+
+  void clean_event() override {
+    int count = static_cast<int>(device_allocator.size());
+    for (int i = 0; i < count; i++)
+      device_allocator[i]->reslease_and_free_events();
   }
 
   bool isHistoryEnabled() override

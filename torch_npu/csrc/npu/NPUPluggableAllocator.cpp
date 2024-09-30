@@ -196,6 +196,11 @@ void NPUPluggableAllocator::cacheInfo(int dev_id, size_t* cachedAndFree, size_t*
                   "If you need it, please file an issue describing your use case.");
 }
 
+void CleanEvent()
+{
+    return;
+}
+
 void* NPUPluggableAllocator::getBaseAllocation(void* ptr, size_t* size)
 {
     if (base_alloc_fn_) {
