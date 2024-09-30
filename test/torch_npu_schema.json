@@ -3434,6 +3434,9 @@
   "func: npu_quantize": {
     "signature": "(Tensor self, Tensor scales, Tensor? zero_points, ScalarType dtype, int axis=1, bool div_mode=True) -> Tensor"
   },
+  "func: npu_group_quant": {
+    "signature": "(Tensor x, Tensor scale, Tensor group_index, *, Tensor? offset=None, ScalarType? dst_dtype=None) -> Tensor"
+  },
   "func: npu_anti_quant": {
     "signature": "(Tensor x, Tensor scale, *, Tensor? offset=None, ScalarType? dst_dtype=None, ScalarType? src_dtype=None) -> Tensor"
   },
