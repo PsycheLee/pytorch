@@ -110,6 +110,9 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
         Error_stop = stop_error;                                             \
     }                                                                        \
     if ((Error_stop) == ACL_ERROR_RT_DEVICE_TASK_ABORT) {                    \
+        int32_t id = 0;                                                      \                                                          
+        c10_npu::GetDevice(&id);                                              \
+        ASCEND_LOGE("getRepoStopFlag in Run, throw FORCE STOP. device = %d", id);       \
         TORCH_CHECK(                                                         \
             false,                                                           \
             __func__,                                                        \
