@@ -2196,6 +2196,20 @@ class DeviceCachingAllocator {
     return event_pool->get(idx);
   }
 
+  void reslease_and_free_events()
+  {
+    for (auto& st : npu_events) {
+      for (auto& e : st.second) {
+        EventPool::Event event = std::move(e.first);
+        Block* block = e.second;
+        block->event_count--;
+        if (block->event_count == 0) {
+          free_block(block, context);
+      }
+    }
+    npu_events.clear();
+  }
+
   void synchronize_and_free_events(bool check_error, const std::shared_ptr<c10::GatheredContext>& context)
   {
     // Synchronize on outstanding events and then free associated blocks.
