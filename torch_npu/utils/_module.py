@@ -117,7 +117,7 @@ def cast_weight(self, device):
             return
         if issubclass(class_name, torch.nn.Conv3d):
             module.weight.data = module.weight.data.to(device)
-            module.weight.data = torch_npu.npu_format_cast(module.weight.data.half(), 33).float()  # ACL_FRACTAL_Z_3D
+            module.weight.data = torch_npu.npu_format_cast(module.weight.data, 33)  # ACL_FRACTAL_Z_3D
 
     if device is None or "npu" not in str(device):
         return
