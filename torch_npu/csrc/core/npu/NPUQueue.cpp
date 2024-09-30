@@ -68,7 +68,7 @@ public:
   }
 
   void Copy(void* dstHead, int offset, void* src) {
-    TORCH_CHECK(this->copyFunc, "Failed to find copy function.");
+    TORCH_CHECK(this->copyFunc, "Failed to find copy function.", PTA_ERROR(ErrCode::NOT_FOUND));
     auto dstPtr = (uint8_t*)dstHead + sizePerParams * offset;
     return this->copyFunc(dstPtr, src);
   }
