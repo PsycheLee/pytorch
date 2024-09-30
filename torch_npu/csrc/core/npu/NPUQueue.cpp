@@ -257,6 +257,9 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error)
     if (GetStatus() == RepoStatus::STOP_EXIT) {
         ClearQueue();
         if (check_error) {
+            int32_t id = 0;                                                                                                            
+            c10_npu::GetDevice(&id);                                              
+            ASCEND_LOGE("getRepoStopFlag in Run, throw FORCE STOP. device = %d", id);       
             throw std::runtime_error("FORCE STOP." + PTA_ERROR(ErrCode::ACL));
         } else {
             ASCEND_LOGE("FORCE STOP happend.");
@@ -381,6 +384,9 @@ void Repository::Enqueue(void* cur_paras) {
             return;
         }
         ClearQueue();
+        int32_t id = 0;                                                                                                              
+        c10_npu::GetDevice(&id);                                              
+        ASCEND_LOGE("getRepoStopFlag in Run, throw FORCE STOP. device = %d", id);       
         throw std::runtime_error("FORCE STOP." + PTA_ERROR(ErrCode::ACL));
     }
 
