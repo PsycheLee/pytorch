@@ -345,7 +345,7 @@ inline void updateBlockToSafe(const c10::DataPtr& ptr)
 
 inline void CleanEvent()
 {
-    return get()->clean_event();
+    return get()->CleanEvent();
 }
 
 } // namespace NPUCachingAllocator
