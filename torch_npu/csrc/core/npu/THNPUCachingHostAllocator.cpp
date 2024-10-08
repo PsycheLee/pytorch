@@ -80,6 +80,15 @@ public:
         }
     }
 
+    void event_pool_recover(int device_index)
+    {
+        auto& pool = pools_[device_index];
+        std::lock_guard<std::mutex> g(pool.mutex_);
+        for (auto& event : pool.event_pool_) {
+            event->recover(device_index);
+        }
+    }
+
 private:
     struct PerDevicePool {
         alignas(64) std::mutex mutex_;
@@ -289,6 +298,12 @@ struct HostAllocator {
         return err;
     }
 
+    void recover_event_pool(int device_index)
+    {
+        // Ensure npu_events deque is already clear to call event pool recover
+        event_pool_.event_pool_recover(device_index);
+    }
+
 private:
     EventPool event_pool_;
 
@@ -323,6 +338,11 @@ bool THNPUCachingHostAllocator_isPinndPtr(void *ptr)
 void THNPUCachingHostAllocator_emptyCache()
 {
     allocator.emptyCache();
+}
+
+void THNPUCachingHostAllocator_eventrecover(int device)
+{
+    allocator.recover_event_pool(device);
 }
 
 static void THNPUCachingHostDeleter(void *ptr)

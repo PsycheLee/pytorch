@@ -17,4 +17,8 @@ inline bool THNPEvent_Check(PyObject* obj) {
   return THNPEventClass && PyObject_IsInstance(obj, THNPEventClass);
 }
 
+namespace c10_npu {
+void Recover_User_NPUEvent(int device_index);
+}
+
 #endif // THNP_EVENT_INC

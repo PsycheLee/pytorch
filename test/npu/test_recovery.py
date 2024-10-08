@@ -1,7 +1,12 @@
 import torch
 import torch_npu
 
-from torch_npu.npu._recovery import check_npu_tensor_is_safe, mark_all_npu_tensor_unsafe, set_npu_tensor_unsafe_check_flag
+from torch_npu.npu._recovery import (
+    check_npu_tensor_is_safe,
+    mark_all_npu_tensor_unsafe,
+    set_npu_tensor_unsafe_check_flag,
+    _recover_all_npu_event
+)
 from torch_npu.testing.testcase import TestCase, run_tests
 
 
@@ -35,6 +40,15 @@ class TestNpu(TestCase):
         # d2d copy can update the unsafe tag to safe
         tensor_b.copy_(tensor_a_new)
         self.assertTrue(check_npu_tensor_is_safe(tensor_b))
+
+    def test_user_event_recover(self):
+        torch.npu.set_device(0)
+        e = torch.npu.Event()
+        e.record()
+        e_repr1 = str(e.__repr__)
+        _recover_all_npu_event(0)
+        e_repr2 = str(e.__repr__)
+        self.assertNotEqual(e_repr1, e_repr2)
 
 
 if __name__ == '__main__':
