@@ -137,10 +137,10 @@ at::Tensor NPUNativeFunctions::to(
   }
   dtype = (at::ScalarType::Double == dtype) ? at::ScalarType::Float : dtype;
   return to_impl_npu(
-        self,
-        self.options().dtype(dtype).memory_format(optional_memory_format),
-        non_blocking,
-        copy);
+      self,
+      self.options().dtype(dtype).memory_format(optional_memory_format),
+      non_blocking,
+      copy);
 }
 
 at::Tensor NPUNativeFunctions::to(
