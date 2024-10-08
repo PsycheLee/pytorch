@@ -617,6 +617,8 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     traceKeyEnd_("HCCL_" + std::to_string(rank) + "_trace_end"),
     terminateProcessGroup_(false)
 {
+    ASCEND_LOGI("TESTWANG --- %s:%d start, pid:%d, rank_:%d, getSize():%d",
+        __FUNCTION__, __LINE__, getpid(), rank_, getSize());
     uint32_t hccl_event_timeout = c10_npu::option::OptionsManager::GetHCCLEventTimeout();
     uint32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
     if (hccl_event_timeout > 0) {
@@ -714,10 +716,14 @@ ProcessGroupHCCL::ProcessGroupHCCL(
         }
 
         global_hccl_id_ = group_ranks + "_" + std::to_string(group_ranks_map_[group_ranks]);
+        ASCEND_LOGI("TESTWANG --- %s:%d global_hccl_id_ =, pid:%d, rank_:%d, getSize():%d, hcclid: %s",
+            __FUNCTION__, __LINE__, getpid(), rank_, getSize(), global_hccl_id_.c_str());
     }
 
     if (options_->global_ranks_in_group.empty()) {
         global_ = this;
+        ASCEND_LOGI("TESTWANG --- %s:%d global_ = this, pid:%d, rank_:%d, getSize():%d, hcclid: %s",
+            __FUNCTION__, __LINE__, getpid(), rank_, getSize(), global_hccl_id_.c_str());
     }
 }
 
@@ -766,8 +772,12 @@ void ProcessGroupHCCL::abort(c10::optional<std::string> abortReason)
 
 ProcessGroupHCCL::~ProcessGroupHCCL()
 {
+    ASCEND_LOGI("TESTWANG --- %s:%d start, pid:%d, rank_:%d, getSize():%d, hcclid: %s",
+        __FUNCTION__, __LINE__, getpid(), rank_, getSize(), global_hccl_id_.c_str());
     if (options_->global_ranks_in_group.empty()) {
         global_ = nullptr;
+        ASCEND_LOGI("TESTWANG --- %s:%d global_ = nullptr, pid:%d, rank_:%d, getSize():%d, hcclid: %s",
+            __FUNCTION__, __LINE__, getpid(), rank_, getSize(), global_hccl_id_.c_str());
     }
 
     terminateProcessGroup_.store(true);
@@ -786,7 +796,10 @@ ProcessGroupHCCL::~ProcessGroupHCCL()
                 hcclComm->destroyHcclComm();
             }
         }
+        devHCCLCommMap_.clear();
     }
+    ASCEND_LOGI("TESTWANG --- %s:%d end, pid:%d, rank_:%d, getSize():%d, hcclid: %s",
+        __FUNCTION__, __LINE__, getpid(), rank_, getSize(), global_hccl_id_.c_str());
 }
 
 void ProcessGroupHCCL::hcclCommWatchdog()
@@ -1149,6 +1162,8 @@ void ProcessGroupHCCL::createHCCLComm(const std::vector<at::Device>& devices,
 
         if (options_->global_ranks_in_group.empty()) {
             global_hccl_comm_ = hcclComms[i];
+            ASCEND_LOGI("TESTWANG --- %s:%d global_hccl_comm_ = , pid:%d, rank_:%d, getSize():%d, hcclid: %s",
+                __FUNCTION__, __LINE__, getpid(), rank_, getSize(), global_hccl_id_.c_str());
         }
 
         // Creates the HCCL streams
@@ -1165,6 +1180,8 @@ bool ProcessGroupHCCL::createHCCLCommEx(const std::vector<at::Device>& devices,
     std::string rankTableFile = c10_npu::option::OptionsManager::GetRankTableFilePath();
     if (rankTableFile.empty() || !checkFilePathReadable(rankTableFile)) {
         ASCEND_LOGI("The rank_table_file is not available, switch to original interface.");
+        ASCEND_LOGI("TESTWANG --- %s:%d, pid:%d, rank_:%d, getSize():%d, hcclid: %s",
+            __FUNCTION__, __LINE__, getpid(), rank_, getSize(), global_hccl_id_.c_str());
         return false;
     }
     if (c10_npu::option::OptionsManager::GetHCCLConnectTimeout() < 300) {
@@ -1176,6 +1193,8 @@ bool ProcessGroupHCCL::createHCCLCommEx(const std::vector<at::Device>& devices,
     if (options_->global_ranks_in_group.empty()) {
         if (!hcclCommInitClusterInfoConfigExist()) {
             ASCEND_LOGI("The hcclCommInitClusterInfoConfig is not exist, switch to original interface.");
+            ASCEND_LOGI("TESTWANG --- %s:%d hcclCommInitClusterInfoConfig is not exist, pid:%d, rank_:%d, getSize():%d, hcclid: %s",
+                __FUNCTION__, __LINE__, getpid(), rank_, getSize(), global_hccl_id_.c_str());
             return false;
         }
         auto startTime = std::chrono::steady_clock::now();
@@ -1191,40 +1210,54 @@ bool ProcessGroupHCCL::createHCCLCommEx(const std::vector<at::Device>& devices,
             auto comm = HCCLComm::createGlobalHcclComm(rankTableFile.c_str(), rank, commConfig);
             if (comm == nullptr) {
                 ASCEND_LOGI("Create global hccl comm with ranktable failed.");
+                ASCEND_LOGI("TESTWANG --- %s:%d Create global hccl comm with ranktable failed, pid:%d, rank_:%d, getSize():%d, hcclid: %s",
+                    __FUNCTION__, __LINE__, getpid(), rank_, getSize(), global_hccl_id_.c_str());
                 return false;
             }
             hcclComms[i] = comm;
             global_hccl_comm_ = comm;
+            ASCEND_LOGI("TESTWANG --- %s:%d global_hccl_comm_ = comm, pid:%d, rank_:%d, getSize():%d, hcclid: %s",
+                __FUNCTION__, __LINE__, getpid(), rank_, getSize(), global_hccl_id_.c_str());
             // Creates the HCCL streams
             streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
         }
         auto endTime = std::chrono::steady_clock::now();
         auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
         ASCEND_LOGI("Create global hccl comm with ranktable success, take %d milliseconds", timeElapsed.count());
+        ASCEND_LOGI("TESTWANG --- %s:%d Create global hccl comm with ranktable success, pid:%d, rank_:%d, getSize():%d, hcclid: %s",
+            __FUNCTION__, __LINE__, getpid(), rank_, getSize(), global_hccl_id_.c_str());
         return true;
     }
 
     // sub process group
     if (!hcclCreateSubCommConfigExist()) {
         ASCEND_LOGI("The hcclCreateSubCommConfig is not exist, switch to original interface.");
+        ASCEND_LOGI("TESTWANG --- %s:%d hcclCreateSubCommConfig is not exist, pid:%d, rank_:%d, getSize():%d, hcclid: %s",
+            __FUNCTION__, __LINE__, getpid(), rank_, getSize(), global_hccl_id_.c_str());
         return false;
     }
     if (global_hccl_comm_.expired()) {
         // only support create glabal process group by ranktable
         if (global_ == nullptr || !hcclCommInitClusterInfoConfigExist()) {
             ASCEND_LOGI("The hcclCommInitClusterInfoConfig is not exist, switch to original interface.");
+            ASCEND_LOGI("TESTWANG --- %s:%d hcclCommInitClusterInfoConfig is not exist, pid:%d, rank_:%d, getSize():%d, hcclid: %s",
+                __FUNCTION__, __LINE__, getpid(), rank_, getSize(), global_hccl_id_.c_str());
             return false;
         }
         try {
             (void)global_->getHcclComm(global_->getRank());
         } catch (const std::exception& e) {
             ASCEND_LOGI("create the global HCCL Communicator failed, the exception info is %s.", e.what());
+            ASCEND_LOGI("TESTWANG --- %s:%d create the global HCCL Communicator failed, pid:%d, rank_:%d, getSize():%d, hcclid: %s",
+                __FUNCTION__, __LINE__, getpid(), rank_, getSize(), global_hccl_id_.c_str());
             return false;
         }
     }
     std::shared_ptr<HCCLComm> globalHcclComm = global_hccl_comm_.lock();
     if (!globalHcclComm) {
         ASCEND_LOGI("Create sub hccl comm by hcclCreateSubCommConfig failed, globalHcclComm is nullptr.");
+        ASCEND_LOGI("TESTWANG --- %s:%d globalHcclComm is nullptr, pid:%d, rank_:%d, getSize():%d, hcclid: %s",
+            __FUNCTION__, __LINE__, getpid(), rank_, getSize(), global_hccl_id_.c_str());
         return false;
     }
 
@@ -1246,6 +1279,8 @@ bool ProcessGroupHCCL::createHCCLCommEx(const std::vector<at::Device>& devices,
         auto subComm = HCCLComm::createSubHcclComm(globalHcclComm, numRanks, options_->global_ranks_in_group.data(), hcclid, rank, commConfig);
         if (subComm == nullptr) {
             ASCEND_LOGI("Create sub hccl comm by hcclCreateSubCommConfig failed.");
+            ASCEND_LOGI("TESTWANG --- %s:%d Create sub hccl comm by hcclCreateSubCommConfig failed, pid:%d, rank_:%d, getSize():%d, hcclid: %s",
+                __FUNCTION__, __LINE__, getpid(), rank_, getSize(), global_hccl_id_.c_str());
             return false;
         }
         hcclComms[i] = subComm;
@@ -1254,8 +1289,10 @@ bool ProcessGroupHCCL::createHCCLCommEx(const std::vector<at::Device>& devices,
     }
     auto subEndTime = std::chrono::steady_clock::now();
     auto subTimeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(subEndTime - subStartTime);
-    ASCEND_LOGI("Create sub hccl comm by hcclCreateSubCommConfig success, subCommId is %llu, take %d milliseconds.",
-        hcclid, subTimeElapsed.count());
+    ASCEND_LOGI("Create sub hccl comm by hcclCreateSubCommConfig success, subCommId is %llu[%s], take %d milliseconds.",
+        hcclid, global_hccl_id_.c_str(), subTimeElapsed.count());
+    ASCEND_LOGI("TESTWANG --- %s:%d Create sub hccl comm by hcclCreateSubCommConfig success, pid:%d, rank_:%d, getSize():%d, hcclid: %s",
+        __FUNCTION__, __LINE__, getpid(), rank_, getSize(), global_hccl_id_.c_str());
     return true;
 }
 

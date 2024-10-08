@@ -1355,6 +1355,23 @@ class DeviceCachingAllocator {
     release_cached_blocks(check_error, context);
   }
 
+  void reslease_and_free_events()
+  {
+    std::shared_ptr<c10::GatheredContext> context =
+        maybeGatherContext(RecordContext::ALL);
+    for (auto& st : npu_events) {
+      for (auto& e : st.second) {
+        EventPool::Event event = std::move(e.first);
+        Block* block = e.second;
+        block->event_count--;
+        if (block->event_count == 0) {
+          free_block(block, context);
+      }
+    }
+    
+  }
+  }
+
   /** Retrieves info (total size + largest block) of the memory cache **/
   void cacheInfo(size_t* total, size_t* largest) {
     std::lock_guard<std::recursive_mutex> lock(mutex);
@@ -2442,6 +2459,12 @@ class NpuCachingAllocator : public NPUAllocator {
           allocator->recordHistory(enabled, context_recorder,
                                    alloc_trace_max_entries, when);
       }
+  }
+
+  void CleanEvent() override {
+    int count = static_cast<int>(device_allocator.size());
+    for (int i = 0; i < count; i++)
+      device_allocator[i]->reslease_and_free_events();
   }
 
   bool isHistoryEnabled() override

@@ -257,6 +257,9 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error)
     if (GetStatus() == RepoStatus::STOP_EXIT) {
         ClearQueue();
         if (check_error) {
+            int32_t id = 0;                                                                                                            
+            c10_npu::GetDevice(&id);                                              
+            ASCEND_LOGE("getRepoStopFlag in Run, throw FORCE STOP. device = %d", id);       
             throw std::runtime_error("FORCE STOP." + PTA_ERROR(ErrCode::ACL));
         } else {
             ASCEND_LOGE("FORCE STOP happend.");
@@ -296,8 +299,11 @@ NPUStatus Repository::MakeSureQueueEmpty(bool check_error)
 }
 
 bool Repository::WriteQueue(void* cur_paras) {
+  int32_t id = 0;
+  c10_npu::GetDevice(&id);
   std::lock_guard<std::mutex> lock(mu_enqueue);
   if (IsFullQueue()) {
+    ASCEND_LOGE("getRepoStopFlag in Run, IsFullQueue. device = %d", id);
     return false;
   }
 
@@ -365,12 +371,16 @@ bool Repository::ReadQueue()
 }
 
 void Repository::Enqueue(void* cur_paras) {
+  int32_t id = 0;
+  c10_npu::GetDevice(&id);
+  ASCEND_LOGE("Enqueue, start . device = %d", id);
   if (initialized == false) {
     ASCEND_LOGE("Task queue is not initialized, shouldn't call Enqueue(). !!");
     return;
   }
 
     if (GetStatus() == RepoStatus::UCE_EXIT) {
+        ASCEND_LOGE("getRepoStopFlag in Run, throw UCE ERROR. device = %d", id);
         throw std::runtime_error("UCE ERROR" + PTA_ERROR(ErrCode::ACL));
     }
 
@@ -380,7 +390,8 @@ void Repository::Enqueue(void* cur_paras) {
         if (type == c10_npu::queue::LAZY_DESTROY_EVENT) {
             return;
         }
-        ClearQueue();
+        ClearQueue();                                         
+        ASCEND_LOGE("getRepoStopFlag in Run, throw FORCE STOP. device = %d", id);
         throw std::runtime_error("FORCE STOP." + PTA_ERROR(ErrCode::ACL));
     }
 
@@ -389,6 +400,7 @@ void Repository::Enqueue(void* cur_paras) {
     SetStatus(CAN_EXIT);
     read_idx.idx = write_idx.idx;
 
+    ASCEND_LOGE("getRepoStopFlag in Run, throw ERROR_EXIT. device = %d", id);
     throw std::runtime_error("The Inner error is reported as above. "
                              "The process exits for this inner error, and " + repo_error + ".\n" +
                              "Since the operator is called asynchronously, the stacktrace may be inaccurate. "
@@ -398,6 +410,7 @@ void Repository::Enqueue(void* cur_paras) {
   }
 
     if (GetStatus() != RUN && GetStatus() != INIT) {
+        ASCEND_LOGE("getRepoStopFlag in Run, GetStatus() != RUN && GetStatus() != INIT. device = %d", id);
         auto queueParam = static_cast<c10_npu::queue::QueueParas *>(cur_paras);
         auto type = queueParam->paramType;
         if (type == c10_npu::queue::COMPILE_AND_EXECUTE) {
@@ -475,7 +488,7 @@ void Repository::Dequeue() {
   uint64_t u = 1;
 
   SetReadWorking(true);
-  while (ret == false && GetStatus() != RepoStatus::CAN_EXIT) {
+  while (ret == false && GetStatus() != RepoStatus::CAN_EXIT && GetStatus() != RepoStatus::STOP_EXIT) {
     ret = ReadQueue();
     if (ret == false) {
       if (GetStatus() == RepoStatus::NEED_EXIT) {
@@ -483,9 +496,9 @@ void Repository::Dequeue() {
         break;
       }
 
-      if (GetStatus() == RepoStatus::ERROR_EXIT) {
-        break;
-      }
+        if (GetStatus() == RepoStatus::ERROR_EXIT) {
+          break;
+        }
 
       SetReadWorking(false);
       __sync_synchronize();
