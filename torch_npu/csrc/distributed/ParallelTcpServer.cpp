@@ -164,7 +164,7 @@ int ParallelTcpServer::Start() noexcept
             this);
     }
     for (auto j = 0U; j < listenThreadNum_; j++) {
-        listenThreads_.emplace_back([](ParallelTcpServer *server) { server->LoopProcessListenFd(); }, this);
+        listenThreads_.emplace_back([](ParallelTcpServer *server) { server->ProcessListenEvent(); }, this);
     }
     if (initializeFailed) {
         Stop();
