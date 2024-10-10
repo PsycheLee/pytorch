@@ -104,7 +104,8 @@ int Client::LocalConnect() noexcept
     struct sockaddr_un servAddr {};
     servAddr.sun_family = AF_UNIX;
     servAddr.sun_path[0] = '\0';
-    strncpy(servAddr.sun_path + 1, localSocketPath_.c_str(), sizeof(servAddr.sun_path) - 1);
+    strncpy(servAddr.sun_path + 1, localSocketPath_.c_str(), sizeof(servAddr.sun_path) - 2);
+    servAddr.sun_path[sizeof(servAddr.sun_path) - 1] = '\0';
 
     int lastError = 0;
     auto endTime = std::chrono::steady_clock::now() + std::chrono::minutes(1);

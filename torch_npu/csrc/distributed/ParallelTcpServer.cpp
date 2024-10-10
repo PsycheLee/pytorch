@@ -103,14 +103,26 @@ void ClientIoContext::FlushSendBuf() noexcept
 }
 
 
-ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, uint16_t port, uint32_t listenThreadNum,
-	ServerProcFn process) noexcept
-    : threadNum_{ std::max(4U, threadNum) }, port_{ port }, listenThreadNum_ { listenThreadNum }, process_{ std::move(process) }
-{}
-
-ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, const std::string localSocketPath, uint32_t listenThreadNum,
+ParallelTcpServer::ParallelTcpServer(
+    uint32_t threadNum,
+    uint16_t port,
+    uint32_t listenThreadNum,
     ServerProcFn process) noexcept
-    : threadNum_{ std::max(4U, threadNum) }, localSocketPath_{ localSocketPath }, listenThreadNum_ { listenThreadNum },
+    : threadNum_{ std::max(4U, threadNum) },
+      port_{ port },
+      listenThreadNum_ { listenThreadNum },
+      process_{ std::move(process) }
+{
+}
+
+ParallelTcpServer::ParallelTcpServer(
+    uint32_t threadNum,
+    const std::string localSocketPath,
+    uint32_t listenThreadNum,
+    ServerProcFn process) noexcept
+    : threadNum_{ std::max(4U, threadNum) },
+      localSocketPath_{ localSocketPath },
+      listenThreadNum_ { listenThreadNum },
       process_{ std::move(process) }
 {
     isLocalServer_ = true;
@@ -151,9 +163,9 @@ int ParallelTcpServer::Start() noexcept
         clientThreads_.emplace_back([clientEpFd](ParallelTcpServer *server) { server->LoopProcessClients(clientEpFd); },
             this);
     }
-	for (auto j = 0U; j < listenThreadNum_; j++) {
-          listenThreads_.emplace_back([](ParallelTcpServer *server) { server->LoopProcessListenFd(); }, this);
-	}
+    for (auto j = 0U; j < listenThreadNum_; j++) {
+        listenThreads_.emplace_back([](ParallelTcpServer *server) { server->LoopProcessListenFd(); }, this);
+    }
     if (initializeFailed) {
         Stop();
         return -1;
@@ -244,8 +256,8 @@ int ParallelTcpServer::CreateLocalSocket(const std::string &localSocketPath) noe
     struct sockaddr_un servAddr {};
     servAddr.sun_family = AF_UNIX;
     servAddr.sun_path[0] = '\0';
-    strncpy(servAddr.sun_path + 1, localSocketPath.c_str(), sizeof(servAddr.sun_path) - 1);
-
+    strncpy(servAddr.sun_path + 1, localSocketPath.c_str(), sizeof(servAddr.sun_path) - 2);
+    servAddr.sun_path[sizeof(servAddr.sun_path) - 1] = '\0';
     auto sockFd = ::socket(AF_UNIX, SOCK_STREAM, 0);
     if (sockFd < 0) {
         LOG(ERROR) << "create local  socket fd failed " << errno << " : " << strerror(errno);
