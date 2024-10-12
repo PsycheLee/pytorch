@@ -344,29 +344,30 @@ PyObject* THNPModule_stopDevice_wrap(PyObject* self, PyObject* arg)
 PyObject* THNPModule_check_uce_in_memory_wrap(PyObject* self, PyObject* arg)
 {
     HANDLE_TH_ERRORS
+    auto startTime = std::chrono::steady_clock::now();
     int device = THPUtils_unpackLong(arg);
     auto memUceInfo_ = c10_npu::get_mem_uce_info();
+    int memType = -1;
     if (memUceInfo_.retSize == 0) {
         // UCE error size is 0, return 0.
-        memUceInfo_.mem_type = 0;
-        return PyLong_FromLong(0);
-    }
-    if (!c10_npu::NPUCachingAllocator::checkUceInMemPool(device)) {
+        memType = 0;
+    } else if (!c10_npu::NPUCachingAllocator::checkUceInMemPool(device)) {
         // UCE error memory is not in PTA memory pool, return 1, can not recover from UCE error.
-        memUceInfo_.mem_type = 1;
-        return PyLong_FromLong(1);
+        memType = 1;
     } else {
         c10_npu::NPUCachingAllocator::emptyCache(false);
         if (!c10_npu::NPUCachingAllocator::checkUceInMemPool(device)) {
             // UCE error memory is temporary memory in PTA memory pool, return 2, perform step-level re-execution.
-            memUceInfo_.mem_type = 2;
-            return PyLong_FromLong(2);
+            memType = 2;
         } else {
             // UCE error memory is persistent memory in PTA memory pool, return 3, load the checkpoint (ckpt) from healthy device.
-            memUceInfo_.mem_type = 3;
-            return PyLong_FromLong(3);
+            memType = 2;
         }
     }
+    auto endTime = std::chrono::steady_clock::now();
+    auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
+    ASCEND_LOGI("check_uce_in_memory: uce mem type is %d, take %d milliseconds.", memType, timeElapsed);
+    return PyLong_FromLong(memType);
 
     END_HANDLE_TH_ERRORS
 }

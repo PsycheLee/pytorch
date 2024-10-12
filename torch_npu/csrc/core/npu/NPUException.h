@@ -235,9 +235,8 @@ struct MemUceInfo {
     int device;
     aclrtMemUceInfo info[MAX_MEM_UCE_INFO_ARRAY_SIZE];
     size_t retSize;
-    int mem_type;
 
-    MemUceInfo() : device(-1), retSize(0), mem_type(0)
+    MemUceInfo() : device(-1), retSize(0)
     {
         std::memset(info, 0, sizeof(info));
     }
@@ -247,7 +246,6 @@ struct MemUceInfo {
         device = -1;
         std::memset(info, 0, sizeof(info));
         retSize = 0;
-        mem_type = 0;
     }
 };
 

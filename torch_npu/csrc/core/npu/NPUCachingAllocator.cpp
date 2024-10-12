@@ -901,7 +901,10 @@ class DeviceCachingAllocator {
   {
       auto memUceInfo_ = c10_npu::get_mem_uce_info();
       auto info = memUceInfo_.info;
-      const auto all_blocks = get_all_blocks();
+      auto all_blocks = get_all_blocks();
+      std::sort(all_blocks.begin(), all_blocks.end(),[](const Block* block1, const Block* block2) {
+          return block1->ptr <= block2->ptr;
+      });
       bool any_found = false;
       aclrtMemUceInfo temp_info[memUceInfo_.retSize];
       size_t temp_retsize = 0;
@@ -928,6 +931,8 @@ class DeviceCachingAllocator {
                   if (c10_npu::get_npu_data_unsafe_flag() == false) {
                       c10_npu::set_npu_data_unsafe_flag(true);
                   }
+              } else if (found) {
+                  break;
               }
           }
 
