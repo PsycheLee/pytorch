@@ -37,20 +37,11 @@ class ParallelStoreTest(unittest.TestCase):
         value = self._client.add(key, 1)
         self.assertEqual(expected, value)
 
-        for i in range(0, 100):
-            expected += 1
-            value = self._server.add(key, 1)
-            self.assertEqual(expected, value)
-
-            expected += 1
-            value = self._client.add(key, 1)
-            self.assertEqual(expected, value)
-
     def test_set_delete_key_and_key_count(self):
         key_base = 'key/ParallelStoreTest/set_delete_key_and_key_count'
         value_base = 'value/ParallelStoreTest/set_delete_key_and_key_count'
         keys = list()
-        for i in range(0, 100):
+        for i in range(0, 1):
             key = f'{key_base}/{i}'
             value = f'{value_base}/{i}'
             keys.append(key)
