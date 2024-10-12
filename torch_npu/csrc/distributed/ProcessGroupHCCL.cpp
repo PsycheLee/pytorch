@@ -66,6 +66,7 @@ bool nslb_is_end = false;
 bool uce_error_flag = false;
 bool force_stop_error_flag = false;
 char* nslb_path = c10_npu::option::OptionsManager::GetNslbPath();
+char* ccae_path = c10_npu::option::OptionsManager::GetCCAEPath();
 
 int64_t physical_numel(const at::Tensor& self)
 {
@@ -226,6 +227,17 @@ void checkHcclCommConfigValid(const HcclCommConfig* config)
                     DIST_ERROR(ErrCode::NOT_SUPPORT));
     }
 }
+
+void checkAndMakePath(const char* path, std::string errormessage)
+{
+    try {
+        if (access(path, W_OK) != 0 && mkdir(path, S_IRWXU | S_IRGRP | S_IXGRP) != 0) {
+            throw std::exception();
+        }
+    } catch (std::exception& e) {
+        throw std::runtime_error(errormessage + DIST_ERROR(ErrCode::NOT_FOUND));
+    }
+}
 } // namespace
 
 constexpr int64_t kSynchronizeBusyWaitMillis = 10;
@@ -238,6 +250,8 @@ std::weak_ptr<HCCLComm> ProcessGroupHCCL::global_hccl_comm_;
 std::unordered_map<std::string, uint32_t> ProcessGroupHCCL::group_ranks_map_;
 std::mutex ProcessGroupHCCL::group_ranks_map_mutex_;
 ProcessGroupHCCL* ProcessGroupHCCL::global_ = nullptr;
+std::unordered_map<std::string, ProcessGroupHCCL::CCAEStruct> ProcessGroupHCCL::CCAEOutput_;
+int ProcessGroupHCCL::deviceId_ = -1;
 
 std::ostream& operator<<(std::ostream& output, const ProcessGroupHCCL::WorkHCCL& workHCCL)
 {
@@ -267,8 +281,12 @@ ProcessGroupHCCL::WorkHCCL::WorkHCCL(
     // Creates the npu event wrappers
     // Note: The actual events are lazily created when first recorded to with
     // DEFAULT_FLAGS = npuEventDisableTiming.
-    if (desyncDebug) {
-        hcclStartEvents_ = std::make_shared<std::vector<c10_npu::NPUEvent>>(devices.size());
+    if (desyncDebug || (ccae_path != nullptr)) {
+        hcclStartEvents_ = std::make_shared<std::vector<c10_npu::NPUEvent>>();
+        hcclStartEvents_->reserve(devices.size());
+        for (int i = 0; i < devices.size(); i++) {
+            hcclStartEvents_->emplace_back(ACL_EVENT_CAPTURE_STREAM_PROGRESS);
+        }
     }
 
     hcclEndEvents_ = std::make_shared<std::vector<c10_npu::NPUEvent>>(devices.size());
@@ -859,7 +877,17 @@ void ProcessGroupHCCL::workCleanupLoop()
 {
     bool needSetDevice = true;
     std::list<ProcessGroupHCCL::WorkHCCL> completedWorkList;
+    auto lastrecordtime = std::chrono::steady_clock::now();
+    auto timenow = std::chrono::steady_clock::now();
+    bool recordflag = false;
+    
     while (!terminateProcessGroup_.load()) {
+        if (ccae_path != nullptr){
+            checkAndMakePath(ccae_path, "Open shared directory failed. Please check whether input path is valid.");
+            timenow = std::chrono::steady_clock::now();
+            recordflag = ((timenow - lastrecordtime).count() > (c10_npu::option::OptionsManager::GetCCAETimeInterval() * 1000));
+        }
+        
         std::unique_lock<std::mutex> lock(workMetaListMutex_);
         // We busy-poll the work vector every kWatchdogThreadSleepMillis
         // milliseconds as long as the atomic is True.
@@ -876,6 +904,7 @@ void ProcessGroupHCCL::workCleanupLoop()
             try {
                 if (needSetDevice) {
                     NPU_CHECK_ERROR(c10_npu::SetDevice(static_cast<int>(work.devices_[0].index())));
+                    deviceId_ = static_cast<int>(work.devices_[0].index());
                     needSetDevice = false;
                 }
             } catch (const std::exception& e) {
@@ -926,13 +955,26 @@ void ProcessGroupHCCL::workCleanupLoop()
                     ASCEND_LOGE("Process group work %s, seq_num %u dispatch sucess. This error log can be ignored.", opTypeToString(work.opType_).c_str(), work.seq_);
                     work.is_reported = false;
                 }
+                if(ccae_path != nullptr) {
+                    refreshCCAEInfo(work, "end"); // Update CCAEinfo，but not write into the map
+                }
                 it = workMetaList_.erase(it);
             } else {
+                if(ccae_path != nullptr && work.isStarted()) {
+                    refreshCCAEInfo(work, "start"); // Update CCAEinfo，but not write into the map
+                }
                 // Increment the iterator if the current WorkHCCL object is not
                 // completed.
                 ++it;
             }
         }
+        // Every CCAE_TIME_INTERVAL seconds，only the watchdog of the default pg write
+        if (recordflag && recordHcclStatus(ccae_path)){
+            lastrecordtime = std::chrono::steady_clock::now();
+        }
+    }
+    if (ccae_path != nullptr) {
+        recordHcclStatus(ccae_path);
     }
     if (terminateProcessGroup_.load()) {
         std::unique_lock<std::mutex> lock(workMetaListMutex_);
@@ -1020,6 +1062,8 @@ void ProcessGroupHCCL::broadcastMasterID(HcclRootInfo* hcclID)
     }
 }
 
+
+
 // record data volume for HCCL op.
 void ProcessGroupHCCL::recordDataVol(std::string opName, const std::string dataVol, const int currRank,
     std::vector<std::shared_ptr<HCCLComm>>& hcclComms)
@@ -1033,14 +1077,8 @@ void ProcessGroupHCCL::recordDataVol(std::string opName, const std::string dataV
     fileName << master_addr << "_" << commName << "_" << std::to_string(currRank) << ".log";
     std::string out_file_path = c10::str(nslb_path, "/", fileName.str());
     bool need_algo = hccl_algo != nullptr && access(out_file_path.c_str(), W_OK) != 0;
-    try {
-        if (access(nslb_path, W_OK) != 0 && mkdir(nslb_path, S_IRWXU | S_IRGRP | S_IXGRP) != 0) {
-            throw std::exception();
-        }
-        outfile.open(out_file_path, std::ios::app);
-    } catch (std::exception& e) {
-        throw std::runtime_error("Open shared directory failed. Please check whether input path is valid." + DIST_ERROR(ErrCode::NOT_FOUND));
-    }
+    checkAndMakePath(nslb_path, "Open shared directory failed. Please check whether input path is valid.");
+    outfile.open(out_file_path, std::ios::app);
     std::transform(opName.begin(), opName.end(), opName.begin(), ::tolower);
     if (need_algo) {
         outfile << "HCCL_ALGO=" << hccl_algo << "\n";
@@ -1048,6 +1086,65 @@ void ProcessGroupHCCL::recordDataVol(std::string opName, const std::string dataV
     outfile << opName << " " << dataVol << " " << std::to_string(currRank) << "\n";
     outfile.close();
 }
+
+void ProcessGroupHCCL::refreshCCAEInfo(ProcessGroupHCCL::WorkHCCL work, std::string status)
+{
+    CCAEInfo.seq = work.seq_;
+    CCAEInfo.pgId = options_->group_name;
+    CCAEInfo.opType = opTypeToString(work.opType_);
+    if (CCAEInfo.commIds == "") {
+        for (auto i : options_->global_ranks_in_group) {
+            CCAEInfo.commIds += (std::to_string(i) + " ");
+        }
+    }
+    CCAEInfo.status = status;
+}
+
+void ProcessGroupHCCL::updateCCAEOutput()
+{
+    if (!CCAEInfo.pgId.empty()) {
+        CCAEOutput_[options_->group_name] = CCAEInfo;
+    }
+}
+
+bool ProcessGroupHCCL::recordHcclStatus(const char* path)
+{
+    std::unique_lock<std::mutex> lock(CCAEMapmutex_);
+    updateCCAEOutput();
+    if (!options_->global_ranks_in_group.empty()) {
+        return true;
+    } else if (!CCAEOutput_.empty()) {
+        static std::chrono::time_point<std::chrono::steady_clock> firstrecordtime = std::chrono::steady_clock::now();
+        auto duration = std::chrono::duration_cast<std::chrono::milliseconds>(firstrecordtime.time_since_epoch()).count();
+        std::ofstream outfile;
+        std::stringstream fileName;
+        auto master_addr = getenv("MASTER_ADDR");
+        TORCH_CHECK(master_addr != nullptr, "Unable to fetch master IP addr, environment variable is null.", DIST_ERROR(ErrCode::NOT_FOUND));
+        int numRanks = getSize();
+        fileName << std::to_string(rank_) << "_" << master_addr << "_" << std::to_string(deviceId_) << "_";
+        fileName << << std::to_string(numRanks) << "_" << std::to_string(duration) << ".log";
+        std::string isMaster = "false";
+        if (rank_ == 0) {
+            isMaster = "true";
+        }
+        std::string out_file_path = c10::str(ccae_path, "/", fileName.str());
+        checkAndMakePath(ccae_path, "Open shared directory failed. Please check whether input path is valid.");
+        outfile.open(out_file_path, std::ios::trunc);
+        for (auto info = CCAEOutput_.begin(); info != CCAEOutput_.end(); info++) {
+            outfile << "CANNEVENT:";
+            outfile << info->second.seq << "," << info->second.opType << "," << info->second.pgId << "," ;
+            outfile << info->second.commIds << "," << info->second.status <<std::endl;
+        }
+        outfile << "isMaster:" << isMaster << std::endl;
+        
+        outfile << "TimeStamp:" << duration << std::endl;
+        outfile.close();
+        return true;
+    }
+    return false;
+    
+}
+
 
 void ProcessGroupHCCL::recordComm(std::string filename, std::string opName, const int currRank, std::vector<std::shared_ptr<HCCLComm>>& hcclComms)
 {
@@ -1460,15 +1557,9 @@ void nslb_record_end()
     std::string end_file_path;
     std::ofstream endfile;
     end_file_path = c10::str(nslb_path, "/end_", getenv("MASTER_ADDR"), "_", getpid(), ".log");
-    try {
-        if (access(nslb_path, W_OK) != 0 && mkdir(nslb_path, S_IRWXU | S_IRGRP | S_IXGRP) != 0) {
-            throw std::exception();
-        }
-        endfile.open(end_file_path.c_str(), std::ios::out);
-        endfile.close();
-    } catch (std::exception& e) {
-        throw std::runtime_error("NSLB set end failed." + DIST_ERROR(ErrCode::NOT_FOUND));
-    }
+    checkAndMakePath(nslb_path, "NSLB set end failed.");
+    endfile.open(end_file_path.c_str(), std::ios::out);
+    endfile.close();
 }
 
 } // namespace
@@ -1750,7 +1841,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     
     c10_npu::OptionalNPUGuard npuGuard;
 
-    if (desyncDebug_) {
+    if (desyncDebug_ || (ccae_path != nullptr)) {
         for (const auto i : c10::irange(devices.size())) {
             c10_npu::NPUStream& hcclStream = hcclStreams[i];
             (*(work->hcclStartEvents_))[i].record(hcclStream);
