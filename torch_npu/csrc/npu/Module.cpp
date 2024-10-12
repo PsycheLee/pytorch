@@ -361,7 +361,7 @@ PyObject* THNPModule_check_uce_in_memory_wrap(PyObject* self, PyObject* arg)
             memType = 2;
         } else {
             // UCE error memory is persistent memory in PTA memory pool, return 3, load the checkpoint (ckpt) from healthy device.
-            memType = 2;
+            memType = 3;
         }
     }
     auto endTime = std::chrono::steady_clock::now();
