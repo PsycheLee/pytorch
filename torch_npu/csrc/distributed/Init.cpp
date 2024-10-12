@@ -456,6 +456,8 @@ Example::
       .def(py::init([](const std::string &host,
                       uint16_t port,
                       int worldSize,
+                      int16_t localRank,
+                      int16_t agentPid,
                       bool isServer,
                       std::chrono::milliseconds timeout,
                       bool waitWorkers,
@@ -466,11 +468,13 @@ Example::
               }
 
               ::c10d::TCPStoreOptions opts{ port, isServer, numWorkers, waitWorkers, timeout, multiTenant };
-              return c10::make_intrusive <::c10d::ParallelTcpStore>(host, opts);
+              return c10::make_intrusive <::c10d::ParallelTcpStore>(host, localRank, agentPid, opts);
            }),
            py::arg("host") = "127.0.0.1",
            py::arg("port") = 29500,
            py::arg("world_size") = -1,
+           py::arg("localRank") = -2
+           py::arg("agentPid") = -1,
            py::arg("is_server") = false,
            py::arg("timeout") = std::chrono::milliseconds(300000),
            py::arg("wait_workers") = true,
