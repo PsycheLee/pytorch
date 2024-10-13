@@ -12,6 +12,7 @@ class ParallelStoreServer;
 class Proxy {
 public:
     Proxy(std::string localSocketPath, const std::string host, uint16_t port);
+    virtual ~Proxy() noexcept;
     void Start() noexcept;
     void Stop() noexcept;
     int SyncCall(const pta::StoreMessage &request, pta::StoreMessage &response) noexcept;

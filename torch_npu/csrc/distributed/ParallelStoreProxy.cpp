@@ -15,6 +15,10 @@ Proxy::Proxy(const std::string localSocketPath, const std::string host, uint16_t
       tcpClient_{ std::make_unique<pta::Client>(host, port) }
 {}
 
+Proxy::~Proxy() noexcept
+{
+    localServer_->Stop();
+}
 void Proxy::Start() noexcept
 {
     if (tcpClient_->Connect() != 0) {

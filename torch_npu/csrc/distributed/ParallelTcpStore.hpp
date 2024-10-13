@@ -38,7 +38,7 @@ public:
     ParallelStoreServer(std::string localSocketPath, CallBackFn callback, CallBackFn callbackCache);
     virtual ~ParallelStoreServer() noexcept;
     void WaitWorkers(const std::chrono::milliseconds &timeout) noexcept;
-
+    void Stop() noexcept;
 private:
     pta::StoreMessage ProcessRequest(int fd, const pta::StoreMessage &request) noexcept;
     pta::StoreMessage ProcessGetRequest(int fd, const pta::StoreMessage &request) noexcept;

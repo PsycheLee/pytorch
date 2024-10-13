@@ -47,7 +47,9 @@ ParallelStoreServer::ParallelStoreServer(std::string initKey, uint16_t port, c10
 }
 
 ParallelStoreServer::ParallelStoreServer(std::string localSocketPath, CallBackFn callback, CallBackFn cacheCallBack)
-    : localSocketPath_(std::move(localSocketPath)), callback_(std::move(callback)), cacheCallback_(std::move(cacheCallBack))
+    : localSocketPath_(std::move(localSocketPath)),
+      callback_(std::move(callback)),
+      cacheCallback_(std::move(cacheCallBack))
 {
     auto threadNum = 1U;
     auto listenThreadNum = 1U;
@@ -66,6 +68,10 @@ ParallelStoreServer::~ParallelStoreServer() noexcept
     server_->Stop();
 }
 
+void ParallelStoreServer::Stop() noexcept
+{
+    server_->Stop();
+}
 void ParallelStoreServer::WaitWorkers(const std::chrono::milliseconds &timeout) noexcept
 {
     if (numWorkers_ == c10::nullopt) {
@@ -499,8 +505,8 @@ void ParallelTcpStore::DoWait(const pta::StoreMessage &req, pta::StoreMessage &r
     }
 }
 
-std::shared_ptr<pta::ParallelStoreServer> ParallelTcpStore::GetSharedServer(const std::string &initKey,
-    uint16_t port, c10::optional<std::size_t> numWorkers)
+std::shared_ptr<pta::ParallelStoreServer> ParallelTcpStore::GetSharedServer(const std::string &initKey, uint16_t port,
+    c10::optional<std::size_t> numWorkers)
 {
     std::unique_lock<std::mutex> lockGuard{ cacheServerMutex_ };
     auto pos = cachedServers_.find(port);
