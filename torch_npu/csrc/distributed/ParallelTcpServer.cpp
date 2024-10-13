@@ -103,27 +103,13 @@ void ClientIoContext::FlushSendBuf() noexcept
 }
 
 
-ParallelTcpServer::ParallelTcpServer(
-    uint32_t threadNum,
-    uint16_t port,
-    uint32_t listenThreadNum,
-    ServerProcFn process) noexcept
-    : threadNum_{ std::max(4U, threadNum) },
-      port_{ port },
-      listenThreadNum_ { listenThreadNum },
-      process_{ std::move(process) }
-{
-}
+ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, uint16_t port, ServerProcFn process) noexcept
+    : threadNum_{ std::max(4U, threadNum) }, port_{ port }, process_{ std::move(process) }
+{}
 
-ParallelTcpServer::ParallelTcpServer(
-    uint32_t threadNum,
-    const std::string localSocketPath,
-    uint32_t listenThreadNum,
+ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, const std::string localSocketPath,
     ServerProcFn process) noexcept
-    : threadNum_{ std::max(4U, threadNum) },
-      localSocketPath_{ localSocketPath },
-      listenThreadNum_ { listenThreadNum },
-      process_{ std::move(process) }
+    : threadNum_{ std::max(4U, threadNum) }, localSocketPath_{ localSocketPath }, process_{ std::move(process) }
 {
     isLocalServer_ = true;
 }
@@ -147,10 +133,18 @@ int ParallelTcpServer::Start() noexcept
         return -1;
     }
 
+    epCtlFd_ = CreateEpoll(listenSocket_);
+    if (epCtlFd_ < 0) {
+        close(listenSocket_);
+        listenSocket_ = -1;
+        delete[] buffer_;
+        buffer_ = nullptr;
+        return -1;
+    }
+
     running_ = true;
     epClientFds_.reserve(threadNum_);
     clientThreads_.reserve(threadNum_);
-    listenThreads_.reserve(listenThreadNum_);
     auto initializeFailed = false;
     for (auto i = 0U; i < threadNum_; i++) {
         auto clientEpFd = CreateEpoll();
@@ -163,9 +157,8 @@ int ParallelTcpServer::Start() noexcept
         clientThreads_.emplace_back([clientEpFd](ParallelTcpServer *server) { server->LoopProcessClients(clientEpFd); },
             this);
     }
-    for (auto j = 0U; j < listenThreadNum_; j++) {
-        listenThreads_.emplace_back([](ParallelTcpServer *server) { server->ProcessListenEvent(); }, this);
-    }
+
+    ctlThread_ = std::thread{ [](ParallelTcpServer *server) { server->LoopProcessListenFd(); }, this };
     if (initializeFailed) {
         Stop();
         return -1;
@@ -185,9 +178,10 @@ void ParallelTcpServer::Stop() noexcept
         close(fd);
     }
 
-    for (auto &th : listenThreads_) {
-        th.join();
-    }
+    ctlThread_.join();
+    close(epCtlFd_);
+    epCtlFd_ = -1;
+
     close(listenSocket_);
     listenSocket_ = -1;
 
@@ -248,6 +242,12 @@ int ParallelTcpServer::CreateSocket(uint16_t port) noexcept
         close(sockFd);
         return -1;
     }
+
+    if (SetNonBlocking(sockFd) != 0) {
+        close(sockFd);
+        return -1;
+    }
+
     return sockFd;
 }
 
@@ -277,6 +277,12 @@ int ParallelTcpServer::CreateLocalSocket(const std::string &localSocketPath) noe
         close(sockFd);
         return -1;
     }
+
+    if (SetNonBlocking(sockFd) != 0) {
+        close(sockFd);
+        return -1;
+    }
+
     return sockFd;
 }
 
@@ -322,6 +328,26 @@ int ParallelTcpServer::SetNonBlocking(int fd) noexcept
     return 0;
 }
 
+void ParallelTcpServer::LoopProcessListenFd() noexcept
+{
+    int count;
+    struct epoll_event events[MAX_EVENT_COUNT];
+    while (running_) {
+        count = epoll_wait(epCtlFd_, events, MAX_EVENT_COUNT, 1000);
+        if (count < 0) {
+            LOG(ERROR) << "epoll wait failed " << errno << " : " << strerror(errno);
+            continue;
+        }
+
+        for (auto i = 0; i < count; i++) {
+            if (events[i].data.fd == listenSocket_) {
+                ProcessListenEvent(events[i].events);
+                break;
+            }
+        }
+    }
+}
+
 void ParallelTcpServer::LoopProcessClients(int epollFd) noexcept
 {
     int count;
@@ -344,7 +370,7 @@ void ParallelTcpServer::LoopProcessClients(int epollFd) noexcept
     }
 }
 
-void ParallelTcpServer::ProcessListenEvent() noexcept
+void ParallelTcpServer::ProcessListenEvent(uint32_t event) noexcept
 {
     int connFd;
     socklen_t sockLen;
@@ -354,9 +380,7 @@ void ParallelTcpServer::ProcessListenEvent() noexcept
         sockLen = sizeof(cliAddr);
         connFd = accept(listenSocket_, reinterpret_cast<struct sockaddr *>(&cliAddr), &sockLen);
         if (connFd < 0) {
-            LOG(ERROR) << "accept new fd failed " << errno << " : " << strerror(errno);
-            close(connFd);
-            continue;
+            break;
         }
 
         auto ret = SetNonBlocking(connFd);

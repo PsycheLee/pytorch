@@ -98,12 +98,11 @@ using ServerProcFn = std::function<StoreMessage(int fd, const StoreMessage &req)
  */
 class ParallelTcpServer {
 public:
-    explicit ParallelTcpServer(uint32_t threadNum, uint16_t port, uint32_t listenThreadNum,
-		ServerProcFn process) noexcept;
-    explicit ParallelTcpServer(uint32_t threadNum, const std::string localSocketPath, uint32_t listenThreadNum,
-		ServerProcFn process) noexcept;
+    explicit ParallelTcpServer(uint32_t threadNum, uint16_t port, ServerProcFn process) noexcept;
+    explicit ParallelTcpServer(uint32_t threadNum, const std::string localSocketPath, ServerProcFn process) noexcept;
 
     int Start() noexcept;
+    int LocalStart() noexcept;
     void Stop() noexcept;
 
     inline void SetKeysWaitingSocket(const std::vector<std::string> &keys, int socket, int64_t waitCount) noexcept
@@ -123,25 +122,27 @@ private:
 
     static int CreateEpoll(int targetFd = -1) noexcept;
 
+    void LoopProcessListenFd() noexcept;
+
     void LoopProcessClients(int epollFd) noexcept;
 
-    void ProcessListenEvent() noexcept;
+    void ProcessListenEvent(uint32_t event) noexcept;
 
     void ProcessClientEvent(int epFd, int fd, uint32_t event, std::unordered_map<int, ClientIoContext> &ctx) noexcept;
 
     static int SetNonBlocking(int fd) noexcept;
 
 private:
-    const uint32_t listenThreadNum_{ 1 };
     const uint32_t threadNum_{ 0 };
     const std::uint16_t port_{ 0 };
     const std::string localSocketPath_{};
     const ServerProcFn process_{ nullptr };
     int listenSocket_{ -1 };
+    int epCtlFd_{ -1 };
     bool isLocalServer_{ false };
+    std::thread ctlThread_;
     std::vector<int> epClientFds_;
     std::vector<std::thread> clientThreads_;
-    std::vector<std::thread> listenThreads_;
     uint8_t *buffer_{ nullptr };
     std::atomic<bool> running_{ false };
 
