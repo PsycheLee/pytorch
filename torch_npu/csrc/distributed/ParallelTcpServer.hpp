@@ -131,7 +131,7 @@ private:
     void ProcessClientEvent(int epFd, int fd, uint32_t event, std::unordered_map<int, ClientIoContext> &ctx) noexcept;
 
     static int SetNonBlocking(int fd) noexcept;
-
+    static int SetBlockSocketTimeout(int fd) noexcept;
 private:
     const uint32_t listenThreadNum_{ 1 };
     const uint32_t threadNum_{ 0 };
