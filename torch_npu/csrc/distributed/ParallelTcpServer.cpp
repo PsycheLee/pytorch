@@ -164,7 +164,7 @@ int ParallelTcpServer::Start() noexcept
             this);
     }
     for (auto j = 0U; j < listenThreadNum_; j++) {
-        listenThreads_.emplace_back([](ParallelTcpServer *server) { server->LoopProcessListenFd(); }, this);
+        listenThreads_.emplace_back([](ParallelTcpServer *server) { server->ProcessListenEvent(); }, this);
     }
     if (initializeFailed) {
         Stop();
@@ -248,6 +248,12 @@ int ParallelTcpServer::CreateSocket(uint16_t port) noexcept
         close(sockFd);
         return -1;
     }
+
+    ret = SetBlockSocketTimeout(sockFd);
+    if (ret != 0) {
+        close(sockFd);
+        return -1;
+    }
     return sockFd;
 }
 
@@ -274,6 +280,12 @@ int ParallelTcpServer::CreateLocalSocket(const std::string &localSocketPath) noe
     ret = listen(sockFd, MAX_EVENT_COUNT);
     if (ret != 0) {
         LOG(ERROR) << "listen local socket fd failed " << errno << " : " << strerror(errno);
+        close(sockFd);
+        return -1;
+    }
+
+    ret = SetBlockSocketTimeout(sockFd);
+    if (ret != 0) {
         close(sockFd);
         return -1;
     }
@@ -322,6 +334,17 @@ int ParallelTcpServer::SetNonBlocking(int fd) noexcept
     return 0;
 }
 
+int ParallelTcpServer::SetBlockSocketTimeout(int fd) noexcept
+{
+    struct timeval timeout {6, 0};
+    if (setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<char *>(&timeout), sizeof(struct timeval)) != 0) {
+        LOG(ERROR) << "set block accept timeout failed " << errno << " : " << strerror(errno);
+        return -1;
+    }
+    
+    return 0;
+}
+
 void ParallelTcpServer::LoopProcessClients(int epollFd) noexcept
 {
     int count;
@@ -354,7 +377,9 @@ void ParallelTcpServer::ProcessListenEvent() noexcept
         sockLen = sizeof(cliAddr);
         connFd = accept(listenSocket_, reinterpret_cast<struct sockaddr *>(&cliAddr), &sockLen);
         if (connFd < 0) {
-            LOG(ERROR) << "accept new fd failed " << errno << " : " << strerror(errno);
+            if (errno != EAGAIN && errno != EWOULDBLOCK) {
+                LOG(ERROR) << "accept new fd failed " << errno << " : " << strerror(errno);
+            }
             close(connFd);
             continue;
         }
