@@ -1,4 +1,4 @@
-/**
+/* *
  * @copyright Copyright (c) 2024 Huawei Technologies Co., Ltd. All rights reserved.
  *
  * Licensed under the BSD 3-Clause License  (the "License");
@@ -15,6 +15,7 @@
  */
 #include <sys/socket.h>
 #include <sys/epoll.h>
+#include <sys/un.h>
 #include <netinet/in.h>
 #include <unistd.h>
 #include <fcntl.h>
@@ -106,6 +107,13 @@ ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, uint16_t port, ServerPr
     : threadNum_{ std::max(4U, threadNum) }, port_{ port }, process_{ std::move(process) }
 {}
 
+ParallelTcpServer::ParallelTcpServer(uint32_t threadNum, const std::string localSocketPath,
+    ServerProcFn process) noexcept
+    : threadNum_{ std::max(4U, threadNum) }, localSocketPath_{ localSocketPath }, process_{ std::move(process) }
+{
+    isLocalServer_ = true;
+}
+
 int ParallelTcpServer::Start() noexcept
 {
     buffer_ = new (std::nothrow) uint8_t[4096];
@@ -114,7 +122,11 @@ int ParallelTcpServer::Start() noexcept
         return -1;
     }
 
-    listenSocket_ = CreateSocket(port_);
+    if (isLocalServer_) {
+        listenSocket_ = CreateLocalSocket(localSocketPath_);
+    } else {
+        listenSocket_ = CreateSocket(port_);
+    }
     if (listenSocket_ < 0) {
         delete[] buffer_;
         buffer_ = nullptr;
@@ -196,8 +208,8 @@ void ParallelTcpServer::WakeupWaitingClients(const std::string &key) noexcept
     keyWaitingSockets_.erase(key);
     lockGuard.unlock();
 
-    std::vector<uint8_t> body{static_cast<uint8_t>(MessageWaitKeyRes::KEYS_STOP_WAITING)};
-    StoreMessage response{MessageType::WAIT, body};
+    std::vector<uint8_t> body{ static_cast<uint8_t>(MessageWaitKeyRes::KEYS_STOP_WAITING) };
+    StoreMessage response{ MessageType::WAIT, body };
     auto buf = StoreMessagePacker::Pack(response);
     for (auto socket : stopWaitingSockets) {
         write(socket, buf.data(), buf.size());
@@ -227,6 +239,41 @@ int ParallelTcpServer::CreateSocket(uint16_t port) noexcept
     ret = listen(sockFd, MAX_EVENT_COUNT);
     if (ret != 0) {
         LOG(ERROR) << "listen server socket fd failed " << errno << " : " << strerror(errno);
+        close(sockFd);
+        return -1;
+    }
+
+    if (SetNonBlocking(sockFd) != 0) {
+        close(sockFd);
+        return -1;
+    }
+
+    return sockFd;
+}
+
+int ParallelTcpServer::CreateLocalSocket(const std::string &localSocketPath) noexcept
+{
+    struct sockaddr_un servAddr {};
+    servAddr.sun_family = AF_UNIX;
+    servAddr.sun_path[0] = '\0';
+    strncpy(servAddr.sun_path + 1, localSocketPath.c_str(), sizeof(servAddr.sun_path) - 2);
+    servAddr.sun_path[sizeof(servAddr.sun_path) - 1] = '\0';
+    auto sockFd = ::socket(AF_UNIX, SOCK_STREAM, 0);
+    if (sockFd < 0) {
+        LOG(ERROR) << "create local  socket fd failed " << errno << " : " << strerror(errno);
+        return -1;
+    }
+
+    auto ret = ::bind(sockFd, reinterpret_cast<struct sockaddr *>(&servAddr), sizeof(servAddr));
+    if (ret != 0) {
+        LOG(ERROR) << "bind local socket fd failed " << errno << " : " << strerror(errno);
+        close(sockFd);
+        return -1;
+    }
+
+    ret = listen(sockFd, MAX_EVENT_COUNT);
+    if (ret != 0) {
+        LOG(ERROR) << "listen local socket fd failed " << errno << " : " << strerror(errno);
         close(sockFd);
         return -1;
     }
