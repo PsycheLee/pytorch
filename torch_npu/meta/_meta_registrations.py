@@ -862,3 +862,4 @@ def npu_swiglu_meta(x):
 @impl(m, "npu_swiglu_backward")
 def npu_swiglu_backward_meta(y, x):
     return torch.empty_like(x)
+    
