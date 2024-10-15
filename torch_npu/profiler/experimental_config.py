@@ -140,7 +140,7 @@ class _ExperimentalConfig:
                 print_warn_msg("Parameter gc_detect_threshold is not int or float type, reset it to default.")
                 self._gc_detect_threshold = None
             elif self._gc_detect_threshold < 0.0:
-                print_warn_msg("Parameter gc_detect_threshold can not be negetive, reset it to default.")
+                print_warn_msg("Parameter gc_detect_threshold can not be negative, reset it to default.")
                 self._gc_detect_threshold = None
             elif self._gc_detect_threshold == 0.0:
                 print_info_msg("Parameter gc_detect_threshold is set to 0, it will collect all gc events.")
