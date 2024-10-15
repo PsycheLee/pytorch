@@ -760,6 +760,8 @@ ProcessGroupHCCL::~ProcessGroupHCCL()
 {
     if (options_->global_ranks_in_group.empty()) {
         global_ = nullptr;
+        std::lock_guard<std::mutex> lock(group_ranks_map_mutex_);
+        group_ranks_map_.clear();
     }
 
     terminateProcessGroup_.store(true);
