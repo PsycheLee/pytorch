@@ -2500,6 +2500,7 @@
     "npu_rms_norm",
     "npu_convert_weight_to_int4pack",
     "npu_dynamic_quant",
+    "npu_dynamic_quant_asymmetric",
     "npu_fused_infer_attention_score",
     "npu_convert_weight_to_int4pack",
     "npu_ffn",
