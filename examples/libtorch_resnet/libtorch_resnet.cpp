@@ -6,6 +6,7 @@
 #include <torch/script.h>
 
 #include <torch_npu/torch_npu.h>
+#include "torch_npu/csrc/core/npu/NPUStream.h"
 
 int main(int argc, const char* argv[]) {
   if (argc != 2) {
