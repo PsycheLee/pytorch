@@ -48,9 +48,11 @@ from torch.testing._internal.common_dtype import floating_types_and
 from torch.utils._mode_utils import no_dispatch
 from torch.utils._python_dispatch import TorchDispatchMode
 
-DEVICE_NAME = torch_npu.npu.get_device_name(0)[:10]
+DEVICE_NAME = torch_npu.npu.get_device_name(0)
 
-device_is_910A = True if DEVICE_NAME in ["Ascend910A", "Ascend910P"] else False
+device_is_910A = False
+if "Ascend910A" in DEVICE_NAME or "Ascend910P" in DEVICE_NAME:
+    device_is_910A = True
 
 
 def graph_desc(fn):
