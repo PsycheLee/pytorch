@@ -1504,6 +1504,7 @@ int64_t ProcessGroupHCCL::getHcclComm(int rankid)
 
 void ProcessGroupHCCL::resumeHcclComm(int device_id)
 {
+    auto startTime = std::chrono::steady_clock::now();
     at::Device device = at::Device(c10::DeviceType::PrivateUse1, device_id);
     std::vector<at::Device> devices = {device};
     const auto key = getKeyFromDevices(devices);
@@ -1519,6 +1520,9 @@ void ProcessGroupHCCL::resumeHcclComm(int device_id)
             }
         }
     }
+    auto endTime = std::chrono::steady_clock::now();
+    auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
+    ASCEND_LOGI("resumeHcclComm success, device is %d, take %d ms", device_id, timeElapsed.count());
 }
 
 
