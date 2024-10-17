@@ -1542,6 +1542,7 @@ int64_t ProcessGroupHCCL::getHcclComm(int rankid)
 
 void ProcessGroupHCCL::resumeHcclComm(int device_id)
 {
+    ASCEND_LOGI("resumeHcclComm start, device is %d", device_id);
     at::Device device = at::Device(c10::DeviceType::PrivateUse1, device_id);
     std::vector<at::Device> devices = {device};
     const auto key = getKeyFromDevices(devices);
@@ -1557,6 +1558,7 @@ void ProcessGroupHCCL::resumeHcclComm(int device_id)
             }
         }
     }
+    ASCEND_LOGI("resumeHcclComm end, device is %d", device_id);
 }
 
 

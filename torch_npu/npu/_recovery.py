@@ -55,6 +55,7 @@ def _recovery_all_npu_stream(device: int) -> None:
 
 
 def restart_device(device_id: int, rebuild_all_resources: int = False):
+    print(f"restart_device start, rank is {device_id}")
     torch_npu.npu._lazy_init()
     if rebuild_all_resources:
         mark_all_npu_tensor_unsafe(device_id)
@@ -68,9 +69,11 @@ def restart_device(device_id: int, rebuild_all_resources: int = False):
         if (npu_device in pg._device_types):
             pg._get_backend(npu_device).clear_workmeta_list()
             pg._get_backend(npu_device).set_watchdog_status(WATCHDOG_STATUS_RUN)
+    print(f"restart_device end, rank is {device_id}")
 
 
 def stop_device(device_id):
+    print(f"stop_device start, rank is {device_id}")
     torch_npu.npu._lazy_init()
     torch_npu._C._npu_stopDevice(device_id)
     _except_handler.set_force_stop_exception(True)
@@ -78,3 +81,4 @@ def stop_device(device_id):
     for pg in _pg_map:
         if (npu_device in pg._device_types):
             pg._get_backend(npu_device).set_watchdog_status(WATCHDOG_STATUS_STOP)
+    print(f"stop_device end, rank is {device_id}")
