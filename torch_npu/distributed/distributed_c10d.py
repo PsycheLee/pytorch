@@ -259,6 +259,7 @@ def _reinit_process_group(group: ProcessGroup):
 
 
 def reinit_process_group(group=None, rebuild_link=True):
+    print(f"reinit_process_group start, rank is {get_rank()}")
     if not rebuild_link:
         device_id = torch.npu.current_device()
         npu_device = torch.device('npu')
@@ -268,6 +269,7 @@ def reinit_process_group(group=None, rebuild_link=True):
     else:
         group = _world.default_pg
         _reinit_process_group(group)
+    print(f"reinit_process_group end, rank is {get_rank()}")
 
 
 def _destructor_process_group():
