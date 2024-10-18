@@ -30004,5 +30004,6 @@
   "test_asgd (__main__.OptimizerTests)": ["", [""]],
   "test_nadam (__main__.OptimizerTests)": ["", [""]],
   "test_rmsprop (__main__.OptimizerTests)": ["", [""]],
-  "test_rprop (__main__.OptimizerTests)": ["", [""]]
+  "test_rprop (__main__.OptimizerTests)": ["", [""]],
+  "test_zerodim_gpu (jit.test_device_analysis.TestDeviceAnalysis)": ["", [""]]
 }
