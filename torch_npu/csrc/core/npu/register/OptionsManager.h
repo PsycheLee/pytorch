@@ -41,6 +41,8 @@ public:
     C10_NPU_API static bool isACLGlobalLogOn(aclLogLevel level);
     static int64_t GetRankId();
     static char *GetNslbPath();
+    static char *GetCCAEPath();
+    static uint32_t GetCCAETimeInterval();
     static uint32_t GetNslbCntVal();
     static bool CheckGeInitDisable();
     static bool CheckPerfDumpEnable();

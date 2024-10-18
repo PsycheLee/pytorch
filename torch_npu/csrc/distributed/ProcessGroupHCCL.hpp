@@ -261,6 +261,8 @@ public:
         bool is_high_priority_stream;
 
         std::vector<uint32_t> global_ranks_in_group;
+
+        std::string group_name;
     };
 
     // If you wish to create multiple process groups, each with a potentially
@@ -605,6 +607,28 @@ protected:
 
 
     std::exception_ptr watchDogException_ = nullptr;
+
+    struct CCAEStruct {
+        int seq = 0;
+        std::string pgId;
+        std::string opType;
+        std::string commIds;
+        std::string status;
+    };
+
+    CCAEStruct CCAEInfo;
+
+    void refreshCCAEInfo(ProcessGroupHCCL::WorkHCCL work, std::string status);
+
+    static std::unordered_map<std::string, CCAEStruct> CCAEOutput_;
+
+    std::mutex CCAEMapmutex_;
+
+    void updateCCAEOutput(); //刷新CCAEMap
+
+    bool recordHcclStatus(const char*); //打印CCAE信息
+
+    static int deviceId_;
 
 private:
     // Helper that encapsulates work shared across all collective communication

@@ -166,6 +166,21 @@ char *OptionsManager::GetNslbPath()
     return std::getenv("NSLB_CP");
 }
 
+char *OptionsManager::GetCCAEPath()
+{
+    return std::getenv("CCAE_CP");
+}
+
+uint32_t OptionsManager::GetCCAETimeInterval()
+{
+    const static uint32_t ccae_time_interval = []() -> uint32_t {
+        char* env_val = std::getenv("CCAE_TIME_INTERVAL");
+        int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 60;
+        return static_cast<uint32_t>(envFlag);
+    }();
+    return ccae_time_interval;
+}
+
 uint32_t OptionsManager::GetNslbCntVal()
 {
     const static uint32_t nslb_val = []() -> uint32_t {
