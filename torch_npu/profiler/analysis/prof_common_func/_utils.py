@@ -1,5 +1,6 @@
 import os
 import functools
+from collections import deque
 from ._constant import print_error_msg
 
 
@@ -30,3 +31,17 @@ def no_exception_func(default_ret=None):
             return result
         return wrapper
     return decorator
+
+
+def _traverse(tree, next_fn, children_fn=lambda x: x.children, reverse: bool = False):
+    order = reversed if reverse else lambda x: x
+    remaining = deque(order(tree))
+    while remaining:
+        curr_event = next_fn(remaining)
+        yield curr_event
+        for child_event in order(children_fn(curr_event)):
+            remaining.append(child_event)
+
+
+traverse_dfs = functools.partial(_traverse, next_fn=lambda x: x.pop(), reverse=True)
+traverse_bfs = functools.partial(_traverse, next_fn=lambda x: x.popleft(), reverse=False)
