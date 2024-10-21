@@ -31,6 +31,7 @@
 #include "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
 #include "torch_npu/csrc/framework/FormatHelper.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
+#include "torch_npu/csrc/profiler/msprof_tx.h"
 
 namespace c10d_npu {
 namespace {
@@ -57,6 +58,22 @@ std::map<c10d::ReduceOp, std::string> unsupportedOp = {
     {c10d::ReduceOp::BAND, "BAND"},
     {c10d::ReduceOp::BOR, "BOR"},
     {c10d::ReduceOp::BXOR, "BXOR"}
+};
+
+struct MstxMark {
+    std::string msg_;
+    aclrtStream stream_ = nullptr;
+    MstxMark(const std::string &message, aclrtStream stream)
+    {
+        msg_ = message;
+        stream_ = stream;
+        torch_npu::profiler::MarkWithStream(msg_.c_str(), stream_);
+    }
+
+    ~MstxMark()
+    {
+        torch_npu::profiler::MarkWithStream(msg_.c_str(), stream_);
+    }
 };
 
 bool nslb_is_end = false;
@@ -1351,6 +1368,58 @@ std::string ProcessGroupHCCL::getHcclCommNameWithoutInit(int rankid, std::vector
     return name_str;
 }
 
+std::string ProcessGroupHCCL::getMstxHcclMsg(
+    const std::string &opName, HcclReduceOp opType, uint64_t dataCnt, HcclDataType dataType, HcclComm comm)
+{
+    const static std::map<HcclDataType, std::string> dataTypes = {
+        {HCCL_DATA_TYPE_INT8, "torch.int8"},
+        {HCCL_DATA_TYPE_INT16, "torch.int16"},
+        {HCCL_DATA_TYPE_INT32, "torch.int32"},
+        {HCCL_DATA_TYPE_FP16, "torch.fp16"},
+        {HCCL_DATA_TYPE_FP32, "torch.fp32"},
+        {HCCL_DATA_TYPE_INT64, "torch.int64"},
+        {HCCL_DATA_TYPE_UINT64, "torch.uint64"},
+        {HCCL_DATA_TYPE_UINT8, "torch.uint8"},
+        {HCCL_DATA_TYPE_UINT16, "torch.uint16"},
+        {HCCL_DATA_TYPE_UINT32, "torch.uint32"},
+        {HCCL_DATA_TYPE_FP64, "torch.fp64"},
+        {HCCL_DATA_TYPE_BFP16, "torch.bfp16"}
+    };
+    const static std::map<HcclReduceOp, std::string> opTypes = {
+        {HCCL_REDUCE_SUM, "ReduceOp.SUM"},
+        {HCCL_REDUCE_PROD, "ReduceOp.PROD"},
+        {HCCL_REDUCE_MAX, "ReduceOp.MAX"},
+        {HCCL_REDUCE_MIN, "ReduceOp.MIN"}
+    };
+    static std::map<HcclComm, std::string> commNames;
+    std::string hccl_message_str = "comm:";
+    hccl_message_str += opName;
+    auto opTypeIter = opTypes.find(opType);
+    if (opTypeIter != opTypes.end()) {
+        hccl_message_str += "_";
+        hccl_message_str += opTypeIter->second;
+    }
+    hccl_message_str += ",";
+    auto nameIter = commNames.find(comm);
+    if (nameIter == commNames.end()) {
+        char commName[MAX_GROUP_NAME_LEN];
+        HCCL_CHECK_ERROR(at_npu::hccl::HcclGetCommNameFace(comm, commName));
+        std::string name(commName);
+        commNames.insert({comm, name});
+        hccl_message_str += name;
+    } else {
+        hccl_message_str += nameIter->second;
+    }
+    hccl_message_str += ",";
+    std::string data_type_str = "na";
+    auto iter = dataTypes.find(dataType);
+    if (iter != dataTypes.end()) {
+        data_type_str = iter->second;
+    }
+    hccl_message_str = hccl_message_str + data_type_str + "," + std::to_string(dataCnt);
+    return hccl_message_str;
+}
+
 template <typename Fn, typename PreProcess, typename PostProcess>
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     std::vector<at::Tensor>& inputs,
@@ -1547,6 +1616,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
             auto numel = getNumelForHCCL(input);
             auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
+                MstxMark markRecord(
+                    getMstxHcclMsg("HcclAllreduce", hcclReduceOp, numel, hcclType, comm), stream.stream(false));
                 auto hccl_result = HcclAllReduce(
                     inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -1614,6 +1685,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
 			                                           remote_rank_list[i]
 			                                           };
 			    }
+                MstxMark markRecord(
+                    getMstxHcclMsg("HcclBatchSendRecv", HCCL_REDUCE_RESERVED,
+                                   sendRecvInfo[0].count, sendRecvInfo[0].dataType, comm),
+                    stream.stream(false));
 			    auto hccl_result = hcclBatchIsendIrecv(sendRecvInfo, itemNum, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -1644,6 +1719,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::broadcast(
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
             auto hccl_call = [inputDataPtr, numel, hcclType, root, comm, stream, is_dispatched]() -> int {
+                MstxMark markRecord(
+                    getMstxHcclMsg("HcclBroadcast", HCCL_REDUCE_RESERVED, numel, hcclType, comm), stream.stream(false));
                 auto hccl_result = HcclBroadcast(inputDataPtr, numel, hcclType, root, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -1686,6 +1763,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce(
             auto numel = getNumelForHCCL(input);
             auto reduceOp = getHcclReduceOp(opts.reduceOp, input);
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, reduceOp, rank, comm, stream, is_dispatched]() -> int {
+                MstxMark markRecord(
+                    getMstxHcclMsg("HcclReduce", HCCL_REDUCE_RESERVED, numel, hcclType, comm), stream.stream(false));
                 auto hccl_result = hcclReduce(
                     inputDataPtr, outputDataPtr, numel, hcclType, reduceOp, rank, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -1739,6 +1818,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_oop(
             auto numel = getNumelForHCCL(input);
             auto reduceOp = getHcclReduceOp(opts.reduceOp, input);
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, reduceOp, rank, comm, stream, is_dispatched]() -> int {
+                MstxMark markRecord(
+                    getMstxHcclMsg("HcclReduce", HCCL_REDUCE_RESERVED, numel, hcclType, comm), stream.stream(false));
                 auto hccl_result = hcclReduce(
                     inputDataPtr, outputDataPtr, numel, hcclType, reduceOp, rank, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -1842,6 +1923,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                 auto numel = getNumelForHCCL(input);
                 auto hcclType = getHcclDataType(input.scalar_type());
                 auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched]() -> int {
+                    MstxMark markRecord(
+                        getMstxHcclMsg("HcclAllGather", HCCL_REDUCE_RESERVED, numel, hcclType, comm),
+                        stream.stream(false));
                     auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                     *is_dispatched = true;
                     return hccl_result;
@@ -1913,6 +1997,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                 auto inputDataPtr = input.data_ptr();
                 auto numel = getNumelForHCCL(input);
                 auto hcclType = getHcclDataType(input.scalar_type());
+                MstxMark markRecord(
+                    getMstxHcclMsg("HcclBroadcast", HCCL_REDUCE_RESERVED, numel, hcclType, comm), stream.stream(false));
                 auto hccl_result = HcclBroadcast(inputDataPtr, numel, hcclType, root, comm, stream.stream());
                 *is_dispatched = true;
                 return hccl_result;
@@ -1952,6 +2038,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_togather(
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched]() -> int {
+                MstxMark markRecord(
+                    getMstxHcclMsg("HcclAllGather", HCCL_REDUCE_RESERVED, numel, hcclType, comm), stream.stream(false));
                 auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -1998,6 +2086,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base(
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched]() -> int {
+                MstxMark markRecord(
+                    getMstxHcclMsg("HcclAllGather", HCCL_REDUCE_RESERVED, numel, hcclType, comm), stream.stream(false));
                 auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -2040,6 +2130,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
             auto numel = getNumelForHCCL(output);
             auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
+                MstxMark markRecord(
+                    getMstxHcclMsg("HcclReduceScatter", HCCL_REDUCE_RESERVED, numel, hcclType, comm),
+                    stream.stream(false));
                 auto hccl_result = HcclReduceScatter(
                     inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -2133,6 +2226,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base(
             auto numel = getNumelForHCCL(output);
             auto hcclReduceOp = hcclOp[opts.reduceOp];
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
+                MstxMark markRecord(
+                    getMstxHcclMsg("HcclReduceScatter", HCCL_REDUCE_RESERVED, numel, hcclType, comm),
+                    stream.stream(false));
                 auto hccl_result = HcclReduceScatter(
                     inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -2249,6 +2345,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
             auto numel = getNumelForHCCL(output);
             auto hcclType = getHcclDataType(input.scalar_type());
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, root, comm, stream, is_dispatched]() -> int {
+                MstxMark markRecord(
+                    getMstxHcclMsg("HcclScatter", HCCL_REDUCE_RESERVED, numel, hcclType, comm), stream.stream(false));
                 auto hccl_result = hcclScatter(inputDataPtr, outputDataPtr, numel, hcclType, root, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -2297,6 +2395,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::send(std::vector<at::Tensor>& t
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
             auto hccl_call = [inputDataPtr, numel, hcclType, dstRank, comm, stream, is_dispatched]() -> int {
+                MstxMark markRecord(
+                    getMstxHcclMsg("HcclSend", HCCL_REDUCE_RESERVED, numel, hcclType, comm), stream.stream(false));
                 auto hccl_result = HcclSend(inputDataPtr, numel, hcclType, dstRank, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -2327,6 +2427,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::recv(std::vector<at::Tensor>& t
             auto numel = getNumelForHCCL(output);
             auto hcclType = getHcclDataType(output.scalar_type());
             auto hccl_call = [outputDataPtr, numel, hcclType, srcRank, comm, stream, is_dispatched]() -> int {
+                MstxMark markRecord(
+                    getMstxHcclMsg("HcclRecv", HCCL_REDUCE_RESERVED, numel, hcclType, comm), stream.stream(false));
                 auto hccl_result = HcclRecv(outputDataPtr, numel, hcclType, srcRank, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -2417,6 +2519,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                 HcclComm comm,
                 c10_npu::NPUStream& stream, std::shared_ptr<bool> is_dispatched) {
                     RECORD_FUNCTION("HcclAlltoAll", std::vector<c10::IValue>({input}));
+                    MstxMark markRecord(
+                            getMstxHcclMsg("HcclAlltoAll", HCCL_REDUCE_RESERVED,
+                                           input_counts, getHcclDataType(input.scalar_type()), comm),
+                            stream.stream(false));
                     auto hccl_result = hcclAlltoAll(
                         input.data_ptr(),
                         input_counts,
@@ -2509,6 +2615,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                                   comm,
                                   stream,
                                   is_dispatched]() -> int {
+                    MstxMark markRecord(
+                        getMstxHcclMsg("HcclAlltoAllV", HCCL_REDUCE_RESERVED, static_cast<uint64_t>(inputCounts.size()),
+                                       inputhcclDataType, comm),
+                        stream.stream(false));
                     auto hccl_result = hcclAlltoAllV(
                         inputDataPtr,
                         inputCounts.data(),
@@ -2629,6 +2739,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
                               comm,
                               stream,
                               is_dispatched]() -> int {
+                MstxMark markRecord(
+                    getMstxHcclMsg("HcclAlltoAllV", HCCL_REDUCE_RESERVED, static_cast<uint64_t>(input_counts.size()),
+                                   inputhcclDataType, comm),
+                    stream.stream(false));
                 auto hccl_result = hcclAlltoAllV(
                     inputDataPtr,
                     input_counts.data(),

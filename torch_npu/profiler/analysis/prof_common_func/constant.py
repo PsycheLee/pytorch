@@ -427,7 +427,7 @@ class TableColumnsManager():
             ("preparing", Constant.SQL_NUMERIC_TYPE)
         ],
         DbConstant.TABLE_HOST_INFO : [
-            ('hostUid', Constant.SQL_INTEGER_TYPE),
+            ('hostUid', Constant.SQL_TEXT_TYPE),
             ('hostName', Constant.SQL_TEXT_TYPE)
         ],
         DbConstant.TABLE_STEP_TIME : [

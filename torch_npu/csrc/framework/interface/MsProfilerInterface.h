@@ -12,6 +12,11 @@ aclError AclprofSetConfig(aclprofConfigType configType, const char* config, size
 aclError AclprofGetSupportedFeatures(size_t* featuresSize, void** featuresData);
 
 aclError AclProfilingMarkEx(const char *msg, size_t msgLen, aclrtStream stream);
+
+void* AclprofCreateStamp();
+void AclprofDestroyStamp(void *stamp);
+aclError AclprofSetStampTraceMessage(void *stamp, const char *message, uint32_t msgLen);
+aclError AclprofMark(void *stamp);
 }
 }
 

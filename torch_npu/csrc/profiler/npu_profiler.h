@@ -9,6 +9,7 @@
 
 #include "torch_npu/csrc/toolkit/profiler/inc/data_reporter.h"
 #include "torch_npu/csrc/profiler/profiler_mgr.h"
+#include "torch_npu/csrc/profiler/msprof_tx.h"
 
 namespace torch_npu {
 namespace profiler {
@@ -110,5 +111,6 @@ void finalizeNpuProfiler();
 void reportMarkDataToNpuProfiler(uint32_t category, const std::string &msg, uint64_t correlation_id);
 
 void reportMemoryDataToNpuProfiler(const MemoryUsage& data);
+
 } // profiler
 } // torch_npu

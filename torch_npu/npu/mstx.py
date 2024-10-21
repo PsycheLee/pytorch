@@ -12,9 +12,18 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import warnings
 import torch_npu._C
 
 
 class mstx:
-    def mark(self, message:str = ""):
-        torch_npu._C._mark(message)
+    @staticmethod
+    def mark(message:str = "", stream=None):
+        if stream:
+            if isinstance(stream, torch_npu.npu.streams.Stream):
+                stream = stream.npu_stream
+                torch_npu._C._mark_with_stream(message, stream)
+            else:
+                warnings.warn("Invalid message for mstx.mark func. Please input valid stream.")
+        else:
+            torch_npu._C._mark_on_host(message)
