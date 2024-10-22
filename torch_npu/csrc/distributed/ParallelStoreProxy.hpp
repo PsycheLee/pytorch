@@ -11,7 +11,7 @@ namespace pta {
 class ParallelStoreServer;
 class Proxy {
 public:
-    Proxy(std::string localSocketPath, const std::string host, uint16_t port);
+    Proxy(const std::string& localSocketPath, const std::string& host, uint16_t port);
     void Start() noexcept;
     void Stop() noexcept;
     int SyncCall(const pta::StoreMessage &request, pta::StoreMessage &response) noexcept;

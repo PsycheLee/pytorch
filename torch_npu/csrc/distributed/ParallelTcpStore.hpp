@@ -35,7 +35,7 @@ using CallBackFn = std::function<StoreMessage(const StoreMessage &)>;
 class ParallelStoreServer {
 public:
     ParallelStoreServer(std::string initKey, uint16_t port, c10::optional<std::size_t> numWorkers);
-    ParallelStoreServer(std::string localSocketPath, CallBackFn callback, CallBackFn callbackCache);
+    ParallelStoreServer(const std::string localSocketPath, CallBackFn callback, CallBackFn callbackCache);
     virtual ~ParallelStoreServer() noexcept;
     void WaitWorkers(const std::chrono::milliseconds &timeout) noexcept;
 
@@ -56,7 +56,7 @@ private:
 private:
     CallBackFn callback_;
     CallBackFn cacheCallback_;
-    std::string localSocketPath_;
+    const std::string localSocketPath_;
     using RequestHandler = std::function<pta::StoreMessage(int, const pta::StoreMessage &)>;
     std::unique_ptr<pta::ParallelTcpServer> server_;
     std::unordered_map<pta::MessageType, RequestHandler> requestHandlers_;

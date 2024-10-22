@@ -8,7 +8,7 @@
 
 namespace c10d {
 namespace pta {
-Proxy::Proxy(const std::string localSocketPath, const std::string host, uint16_t port)
+Proxy::Proxy(const std::string& localSocketPath, const std::string& host, uint16_t port)
     : localServer_{ std::make_unique<pta::ParallelStoreServer>(localSocketPath,
     [this](const StoreMessage &msg) { return this->HandleLocalServerMessage(msg); },
     [this](const StoreMessage &msg) { return this->HandleLocalCacheMessage(msg); }) },
@@ -48,7 +48,6 @@ StoreMessage Proxy::HandleLocalCacheMessage(const StoreMessage &message) noexcep
     std::string barrierPrefix = "store_based_barrier_key";
     size_t prefixPos = message.keys[0].find(barrierPrefix);
     if (prefixPos != std::string::npos) {
-        std::lock_guard<std::mutex> localGuard{proxyMutex_};
         auto delta = pta::StoreMessagePacker::UnpackPod<int64_t>(message.values[0]);
         cacheAddValueCount_ += delta;
 
@@ -57,8 +56,11 @@ StoreMessage Proxy::HandleLocalCacheMessage(const StoreMessage &message) noexcep
         if (duration.count() > cacheTimeout_.count()) {
             pta::StoreMessage request{pta::MessageType::ADD, message.keys[0], pta::StoreMessagePacker::PackPod(cacheAddValueCount_)};
             StoreMessage response;
-            if (tcpClient_->SyncCall(request, response) != 0) {
-                throw std::runtime_error("Failed to sync call with TCP server");
+            {
+                std::lock_guard<std::mutex> localGuard{proxyMutex_};
+                if (tcpClient_->SyncCall(request, response) != 0) {
+                    throw std::runtime_error("Failed to sync call with TCP server");
+                }
             }
             auto rspDelta = pta::StoreMessagePacker::UnpackPod<int64_t>(response.values[0]);
             cacheGetValueCount_ = rspDelta;

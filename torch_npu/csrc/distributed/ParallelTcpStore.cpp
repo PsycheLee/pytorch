@@ -46,7 +46,7 @@ ParallelStoreServer::ParallelStoreServer(std::string initKey, uint16_t port, c10
     }
 }
 
-ParallelStoreServer::ParallelStoreServer(std::string localSocketPath, CallBackFn callback, CallBackFn cacheCallBack)
+ParallelStoreServer::ParallelStoreServer(const std::string localSocketPath, CallBackFn callback, CallBackFn cacheCallBack)
     : localSocketPath_(std::move(localSocketPath)), callback_(std::move(callback)), cacheCallback_(std::move(cacheCallBack))
 {
     auto threadNum = 1U;
@@ -295,7 +295,7 @@ ParallelTcpStore::ParallelTcpStore(const std::string &host, const int16_t &local
     const c10d::TCPStoreOptions &opts)
     : Store(opts.timeout)
 {
-    std::string socketName = "local_abstract_namespace" + std::to_string(agentPid);
+    const std::string socketName = "local_abstract_namespace" + std::to_string(agentPid);
     if (opts.isServer) {
         if (opts.multiTenant) {
             server_ = GetSharedServer(initKey_, opts.port, opts.numWorkers);

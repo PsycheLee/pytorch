@@ -96,6 +96,10 @@ int Client::Close() noexcept
 
 int Client::LocalConnect() noexcept
 {
+    if (localSocketPath_.empty()) {
+        LOG(ERROR) << "local socket path invalid." << errno << " : " << strerror(errno);
+        return -1;
+    }
     socketFd_ = socket(AF_UNIX, SOCK_STREAM, 0);
     if (socketFd_ < 0) {
         LOG(ERROR) << "Create local socket failed: " << strerror(errno);

@@ -25,7 +25,7 @@ namespace c10d {
 namespace pta {
 class Client {
 public:
-    Client(const std::string host, uint16_t port) noexcept; // for tcp client
+    Client(const std::string host, uint16_t port) noexcept;
     Client() noexcept;
     void init(std::string localSocketPath) noexcept;
     int Connect() noexcept;

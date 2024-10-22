@@ -259,6 +259,11 @@ int ParallelTcpServer::CreateSocket(uint16_t port) noexcept
 
 int ParallelTcpServer::CreateLocalSocket(const std::string &localSocketPath) noexcept
 {
+    if (localSocketPath.empty()) {
+        LOG(ERROR) << "local socket path invalid." << errno << " : " << strerror(errno);
+        return -1;
+    }
+    
     struct sockaddr_un servAddr {};
     servAddr.sun_family = AF_UNIX;
     servAddr.sun_path[0] = '\0';
@@ -380,7 +385,6 @@ void ParallelTcpServer::ProcessListenEvent() noexcept
             if (errno != EAGAIN && errno != EWOULDBLOCK) {
                 LOG(ERROR) << "accept new fd failed " << errno << " : " << strerror(errno);
             }
-            close(connFd);
             continue;
         }
 
