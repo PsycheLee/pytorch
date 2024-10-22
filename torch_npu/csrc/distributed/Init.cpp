@@ -440,7 +440,7 @@ Arguments:
     world_size (int, optional): The total number of store users (number of clients + 1 for the server). Default is -1 (a negative value indicates a non-fixed number of store users).
     localRank(int): The client, localRank is worker local rank number. The agent(no local rank), localRank is default -1.
     agentPid(int): Generally, a single `torch_run` is launched on a node. If multiple `torch_run` are launched on a node, the agentPid refers to the process ID (PID) of each `torch_run`.
-                   The pid to the worker through environment variable and is used for local socket communication.
+                   The pid transmit to the worker through environment variable and is used for local socket communication.
     is_master (bool, optional): True when initializing the server store and False for client stores. Default is False.
     timeout (timedelta, optional): Timeout used by the store during initialization and for methods such as :meth:`~torch.distributed.store.get` and :meth:`~torch.distributed.store.wait`. Default is timedelta(seconds=300)
     wait_for_worker (bool, optional): Whether to wait for all the workers to connect with the server store. This is only applicable when world_size is a fixed value. Default is True.
@@ -449,7 +449,7 @@ Example::
     >>> import torch_npu.distributed as dist
     >>> from datetime import timedelta
     >>> # Run on process 1 (server)
-    >>> server_store = dist.ParallelStore("127.0.0.1", 1234, 2, -1, 100, True, timedelta(30))
+    >>> server_store = dist.ParallelStore("127.0.0.1", 1234, 2, -1, 100, True)
     >>> # Run on process 2 (client)
     >>> client_store = dist.ParallelStore("127.0.0.1", 1234, 2, 1, 100, False)
     >>> # Use any of the store methods from either the client or server after initialization
