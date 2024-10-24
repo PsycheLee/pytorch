@@ -38,6 +38,7 @@ namespace {
 static constexpr uint32_t kOpWaitTimeoutOffset = 30U; // second
 static uint32_t kOpWaitTimeout = 1868U; // second
 constexpr const char* P2P_DEVICE_KEY = "_p2p";
+constexpr const int32_t HCCL_CONFIG_SIZE = 32;
 
 using hcclUs = std::chrono::steady_clock::time_point;
 #define DURATION_US(x) (std::chrono::duration_cast<std::chrono::microseconds>(x))
@@ -212,6 +213,12 @@ void getP2PHcclCommCofig(HcclCommConfig* config)
 {
     HcclCommConfigInit(config);
     config->hcclBufferSize = c10_npu::option::OptionsManager::GetP2PBufferSize();
+    // Compatible with the size check of the old version of HCCL, forcibly convert
+    // the config object to a size_t=32 object, and retain the N ± 2 version
+    if (!isHcclFeatureSupported(HcclCommConfigCapability::HCCL_COMM_CONFIG_COMM_NAME)) {
+        size_t *configSize = reinterpret_cast<size_t *>(config);
+        *configSize = HCCL_CONFIG_SIZE;
+    }
 }
 
 void checkHcclCommConfigValid(const HcclCommConfig* config)
@@ -600,8 +607,6 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     terminateProcessGroup_(false),
     uid_(process_group_id++)
 {
-    std::string groupName = "group_name_" + options->group_id;
-    this->setGroupName(groupName);
     uint32_t hccl_event_timeout = c10_npu::option::OptionsManager::GetHCCLEventTimeout();
     uint32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
     if (hccl_event_timeout > 0) {
