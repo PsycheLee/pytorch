@@ -863,3 +863,4 @@ def npu_swiglu_meta(x, dim=-1):
 @impl(m, "npu_swiglu_backward")
 def npu_swiglugrad_meta(y, x, dim=-1):
     return torch.empty_like(x)
+    
