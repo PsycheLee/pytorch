@@ -616,3 +616,4 @@ setup(
             'torch_npu_run = torch_npu.distributed.run:_main',
         ],
     })
+
