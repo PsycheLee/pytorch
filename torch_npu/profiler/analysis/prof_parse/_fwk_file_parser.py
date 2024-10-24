@@ -13,6 +13,7 @@ from ..prof_common_func._trace_event_manager import TraceEventManager
 from ..prof_common_func._tree_builder import TreeBuilder
 from ..prof_config._fwk_file_parser_config import FwkFileParserConfig
 from ._python_trace_parser import PythonTraceParser
+from ..prof_common_func._log import logger
 
 
 __all__ = []
@@ -28,6 +29,7 @@ class FwkFileParser:
     def get_file_data_by_tag(self, file_tag: int) -> list:
         file_path = self._file_list.get(file_tag)
         if not file_path:
+            logger.warning("Get file data path is empty, file tag: %d", file_tag)
             return []
         all_bytes = FileManager.file_read_all(file_path, "rb")
         file_bean = FwkFileParserConfig.FILE_BEAN_MAP.get(file_tag, {}).get("bean")
@@ -53,7 +55,9 @@ class FwkFileParser:
                 continue
             start_op_list = tid_op_dict.get(op_mark.tid, {}).get(op_mark.origin_name, [])
             if not start_op_list:
-                print_warn_msg("Enquque data match failed")
+                print_warn_msg("Enqueue data match failed")
+                logger.warning("Enqueue data match failed, "
+                               "op mark tid = %d, op mark name = %s", op_mark.tid, op_mark.origin_name)
                 continue
             start_op = start_op_list.pop()
             op_mark.ts = start_op.time_ns
@@ -77,7 +81,9 @@ class FwkFileParser:
                 continue
             start_op_list = tid_op_dict.get(op_mark.tid, {}).get(op_mark.origin_name, [])
             if not start_op_list:
-                print_warn_msg("Dequque data match failed")
+                print_warn_msg("Dequeue data match failed")
+                logger.warning("Dequeue data match failed, "
+                               "op mark tid = %d, op mark name = %s", op_mark.tid, op_mark.origin_name)
                 continue
             start_op = start_op_list.pop()
             op_mark.ts = start_op.time_ns
@@ -104,7 +110,9 @@ class FwkFileParser:
             if op_mark.is_enqueue_end:
                 start_op_list = enqueue_tid_op_dict.get(op_mark.tid, {}).get(op_mark.origin_name, [])
                 if not start_op_list:
-                    print_warn_msg("Enquque data match failed")
+                    print_warn_msg("Enqueue data match failed")
+                    logger.warning("Enqueue data match failed, "
+                                   "op mark tid = %d, op mark name = %s", op_mark.tid, op_mark.origin_name)
                     continue
                 start_op = start_op_list.pop()
                 op_mark.ts = start_op.time_ns
@@ -115,7 +123,9 @@ class FwkFileParser:
             if op_mark.is_dequeue_end:
                 start_op_list = dequeue_tid_op_dict.get(op_mark.tid, {}).get(op_mark.origin_name, [])
                 if not start_op_list:
-                    print_warn_msg("Dequque data match failed")
+                    print_warn_msg("Dequeue data match failed")
+                    logger.warning("Dequeue data match failed, "
+                                   "op mark tid = %d, op mark name = %s", op_mark.tid, op_mark.origin_name)
                     continue
                 start_op = start_op_list.pop()
                 op_mark.ts = start_op.time_ns
