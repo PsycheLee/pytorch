@@ -197,7 +197,7 @@ public:
         TORCH_CHECK(
             false, name(),
             " does not yet support recordHistory. "
-            "If you need it, please file an issue describing your use case.");
+            "If you need it, please file an issue describing your use case.", PTA_ERROR(ErrCode::NOT_SUPPORT));
     }
     virtual void recordHistory(bool enabled, CreateContextFn context_recorder,
                                size_t alloc_trace_max_entries,
@@ -207,6 +207,7 @@ public:
     virtual bool checkBlockIsSafe(const c10::DataPtr& ptr) = 0;
     virtual void markAllBlockUnsafe(int device) = 0;
     virtual void updateBlockToSafe(const c10::DataPtr &ptr) = 0;
+    virtual void cleanEvent() = 0;
 };
 
 // Allocator object, statically initialized
@@ -340,6 +341,11 @@ inline void markAllBlockUnsafe(int device)
 inline void updateBlockToSafe(const c10::DataPtr& ptr)
 {
     return get()->updateBlockToSafe(ptr);
+}
+
+inline void cleanEvent()
+{
+    return get()->cleanEvent();
 }
 
 } // namespace NPUCachingAllocator

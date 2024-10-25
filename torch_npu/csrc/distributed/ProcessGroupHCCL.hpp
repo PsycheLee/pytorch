@@ -256,11 +256,15 @@ public:
             return c10::make_intrusive<Options>(is_high_priority_stream);
         }
 
+        std::unordered_map<std::string, uint32_t> hccl_config;
+
         std::chrono::milliseconds opTimeout;
         // Schedule HCCL operations on high priority CUDA streams
         bool is_high_priority_stream;
 
         std::vector<uint32_t> global_ranks_in_group;
+
+        std::string group_id;
     };
 
     // If you wish to create multiple process groups, each with a potentially
@@ -407,6 +411,8 @@ public:
     // may indicate that there is some sort of collective desynchronization.
     uint64_t getSequenceNumberForGroup() override;
 
+    std::shared_ptr<HCCLComm> getHcclCommByDevices(const std::vector<at::Device>& devices);
+
     int64_t getHcclComm(int rankid);
 
     void setHcclCommName(const std::string& hccl_comm_name);
@@ -428,11 +434,15 @@ public:
     // Return the global ranks of a PG
     const std::vector<uint32_t>& groupRanks() const;
 
-    int64_t getStreamId(bool p2p = false);
+    int64_t getStreamId(bool p2p, int peer);
 
 protected:
     // Helper that broadcasts HCCL Master ID to all ranks through the store
-    void broadcastMasterID(HcclRootInfo* hcclID);
+    void broadcastMasterID(
+        HcclRootInfo* hcclID,
+        bool isSingleP2POp,
+        const std::string& devicesKey,
+        int p2pRank);
 
     // Helper that either looks up the cached HCCL communicators or creates
     // a new set of HCCL communicators as a cache entry
@@ -440,7 +450,8 @@ protected:
         const std::string& devicesKey,
         const std::vector<at::Device>& devices,
         HcclCommType commType = HcclCommType::DEFAULT,
-        HcclCommConfig* commConfig = nullptr);
+        HcclCommConfig* commConfig = nullptr,
+        int p2pRank = 0);
 
     // Get the data vol for HCCL operators.
     void recordDataVol(std::string opName, const std::string dataVol, const int currRank,
@@ -601,10 +612,7 @@ protected:
     // Counting for the sequential number of HCCL collective call.
     uint64_t seq_{0};
 
-
     std::exception_ptr watchDogException_ = nullptr;
-
-    size_t uid_;
 
 private:
     // Helper that encapsulates work shared across all collective communication
@@ -628,19 +636,44 @@ private:
         const std::string& devicesKey,
         const std::vector<at::Device>& devices,
         HcclCommType commType = HcclCommType::DEFAULT,
-        HcclCommConfig* commConfig = nullptr);
+        HcclCommConfig* commConfig = nullptr,
+        int p2pRank = 0);
 
-    void createHCCLComm(const std::vector<at::Device>& devices,
+    void createHCCLComm(
+        const std::string& devicesKey,
+        const std::vector<at::Device>& devices,
         HcclCommType commType,
         HcclCommConfig* commConfig,
         std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
-        std::vector<c10_npu::NPUStream> &streamVal);
+        std::vector<c10_npu::NPUStream> &streamVal,
+        int p2pRank);
 
-    bool createHCCLCommEx(const std::vector<at::Device>& devices,
+    bool createHCCLCommEx(
+        const std::vector<at::Device>& devices,
         HcclCommType commType,
         HcclCommConfig* commConfig,
         std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
-        std::vector<c10_npu::NPUStream> &streamVal);
+        std::vector<c10_npu::NPUStream> &streamVal,
+        int p2pRank);
+
+    // Helper that encapsulates work shared across point-to-point communication
+    // primitives. It is the same structure as the helper used for collective
+    // communication primitives.
+    template <typename Fn>
+    c10::intrusive_ptr<c10d::Work> pointToPoint(
+        std::vector<at::Tensor>& tensor,
+        Fn fn,
+        int peer,
+        c10d::OpType opType);
+
+    template <typename Fn, typename PreProcess, typename PostProcess>
+    c10::intrusive_ptr<c10d::Work> pointToPoint(
+        std::vector<at::Tensor>& tensor,
+        Fn fn,
+        int peer,
+        c10d::OpType opType,
+        PreProcess pre,
+        PostProcess post);
 
     // Checks for HCCL errors on each of the communicators and returns an
     // appropriate exception_ptr (nullptr if no errors).
@@ -670,6 +703,8 @@ private:
 
     void silenceCheck(at::Tensor &input, c10d::OpType opType);
 
+    HcclCommConfig createHcclCommConfigWithOptions();
+
     static std::string getMstxHcclMsg(const std::string &opName,
                                       uint64_t dataCnt,
                                       HcclDataType hcclType,
@@ -678,12 +713,6 @@ private:
     std::unordered_map<c10d::OpType, std::pair<at::Tensor, at::Tensor>> silenceCheckCache_;
 
     WatchdogStatus watchdogStatus;
-
-    static std::weak_ptr<HCCLComm> global_hccl_comm_;
-
-    static std::mutex group_ranks_map_mutex_;
-    static std::unordered_map<std::string, uint32_t> group_ranks_map_;
-    std::string global_hccl_id_;
 
     static ProcessGroupHCCL* global_;
 };

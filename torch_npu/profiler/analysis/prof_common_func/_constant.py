@@ -12,7 +12,7 @@ class Constant(object):
     INVALID_VALUE = -1
     NULL_VALUE = 0
     DEFAULT_PROCESS_NUMBER = os.cpu_count() // 2
-    SLEEP_TIME = 0.5
+    SLEEP_TIME = 0.1
 
     # dir name
     FRAMEWORK_DIR = "FRAMEWORK"
@@ -34,6 +34,7 @@ class Constant(object):
     # tlv constant struct
     CONSTANT_BYTES = "constant_bytes"
     NS_TO_US = 1000
+    US_TO_MS = 1000
     NS_TO_MS = 1000 * 1000
 
     # gc record struct format
@@ -46,6 +47,7 @@ class Constant(object):
     INPUT_DTYPES = "Input type"
     INPUT_SHAPES = "Input Dims"
     INPUT_TENSORS = "Input Tensors"
+    INPUT_TENSORLISTS = "Input TensorLists"
     INPUT_SCALARS = "Input Scalars"
     SCOPE = "Scope"
     CALL_STACK = "Call stack"
@@ -69,6 +71,7 @@ class Constant(object):
     TENSORBOARD_TRACE_HANDLER = "tensorboard_trace_handler"
     EXPORT_CHROME_TRACE = "export_chrome_trace"
     EXPORT_STACK = "export_stack"
+    EXPORT_MEMORY_TIMELINE = "export_memory_timeline"
 
     ACL_OP_EXE_NAME = ("AscendCL@aclopCompileAndExecute".lower(), "AscendCL@aclopCompileAndExecuteV2".lower())
     AI_CORE = "AI_CORE"
@@ -81,6 +84,7 @@ class Constant(object):
     B_TO_KB = 1024.0
     KB_TO_MB = 1024.0
     B_TO_MB = 1024.0 ** 2
+    B_TO_GB = 1024.0 ** 3
     CANN_OP_MEM_LEN = 10
     PTA_OP_MEM_LEN = 14
     CANN_MEM_RECORD_LEN = 4
@@ -177,6 +181,7 @@ class Constant(object):
     RELATION_PARSER = "relation"
     STACK_VIEW_PARSER = "export_stack"
     MEMORY_PREPARE = "memory_prepare"
+    MEMORY_TIMELINE_PARSER = "memory_timeline"
 
     DB_PARSER = "cann_db"
     FWK_API_DB_PARSER = "fwk_api_db"
@@ -280,8 +285,8 @@ class DbConstant():
     TABLE_CANN_API = "CANN_API"
     # task table name
     TABLE_TASK = "TASK"
-    # communicate op table name
-    TABLE_COMMUNICATE_OP = "COMMUNICATE_OP"
+    # communication op table name
+    TABLE_COMMUNICATION_OP = "COMMUNICATION_OP"
     # compute task table name
     TABLE_COMPUTE_TASK_INFO = "COMPUTE_TASK_INFO"
     # communication task table name
@@ -291,7 +296,7 @@ class DbConstant():
     TABLE_MEMORY_RECORD = "MEMORY_RECORD"
     TABLE_OPERATOR_MEMORY = "OP_MEMORY"
     TABLE_NPU_OP_MEM = "NPU_OP_MEM"
-    META_DATA_INFO = "META_DATA"
+    TABLE_META_DATA = "META_DATA"
     
     # rank device map table name
     TABLE_RANK_DEVICE_MAP = "RANK_DEVICE_MAP"
@@ -434,8 +439,12 @@ class TableColumnsManager():
             ("preparing", Constant.SQL_NUMERIC_TYPE)
         ],
         DbConstant.TABLE_HOST_INFO : [
-            ('hostUid', Constant.SQL_INTEGER_TYPE),
+            ('hostUid', Constant.SQL_TEXT_TYPE),
             ('hostName', Constant.SQL_TEXT_TYPE)
+        ],
+        DbConstant.TABLE_META_DATA : [
+            ('name', Constant.SQL_TEXT_TYPE),
+            ('value', Constant.SQL_TEXT_TYPE)
         ],
         DbConstant.TABLE_STEP_TIME : [
             ("id", Constant.SQL_INTEGER_TYPE),

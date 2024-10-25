@@ -17,6 +17,8 @@
     do {                                                                     \
         auto Error = err_code;                                               \
         if ((Error) != HCCL_SUCCESS) {                                       \
+            CHECK_AND_THROW_FORCE_STOP(Error);                               \
+            CHECK_AND_THROW_UCE_ERROR(Error);                                \
             TORCH_CHECK(                                                     \
                 false,                                                       \
                 __func__,                                                    \
@@ -41,7 +43,7 @@
             std::string err = "HCCL error in: " + std::string(__FILE__) + ":" +     \
             std::to_string(__LINE__) + ", " +                                       \
             "\n" + getHcclErrorDetailStr(result);                                   \
-            TORCH_CHECK(false, err);                                                \
+            TORCH_CHECK(false, err, DIST_ERROR(ErrCode::HCCL));                     \
         }                                                                           \
     } while (0)
 

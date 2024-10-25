@@ -887,6 +887,32 @@ class _NPUQuantizeOP(torch.autograd.Function):
                     div_mode_i=div_mode)
 
 
+class _NPUGroupQuantOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.npu_group_quant(*args[:-2], offset=args[-2], dst_dtype=args[-1], **kwargs)
+
+    @staticmethod
+    def symbolic(g,
+                 x: torch.Tensor,
+                 scale: torch.Tensor,
+                 group_index: torch.Tensor,
+                 offset: torch.Tensor,
+                 dst_dtype: torch.dtype = torch.qint8):
+        acl_dtype = 2
+        if dst_dtype == torch.quint8:
+            acl_dtype = 4
+        elif dst_dtype == torch.qint8 or dst_dtype == torch.int8:
+            acl_dtype = 2
+        elif dst_dtype == torch.quint4x2:
+            acl_dtype = 29
+        else:
+            raise TypeError("The argument 'dtype' must be torch.quint8, torch.qint8 or torch.quint4x2" +
+                            pta_error(ErrCode.TYPE))
+        return g.op("npu::NPUGroupQuant", x, scale, group_index, offset, dst_type_i=acl_dtype)
+
+
 class _NPUMoeInitRoutingOP(torch.autograd.Function):
 
     @staticmethod
@@ -922,12 +948,12 @@ class _NPUMoeFinalizeRoutingOP(torch.autograd.Function):
         return torch.ops.npu.npu_moe_finalize_routing(*args, **kwargs)
 
     @staticmethod
-    def symbolic(g, expanded_permuted_rows: Tensor, skip1: Tensor, skip2_optional: Optional[Tensor], bias: Tensor,
-                 scales: Tensor, expanded_src_to_dst_row: Tensor, expert_for_source_row: Tensor):
-        if skip2_optional is None:
-            skip2_optional = g.op("Constant", value_t=torch.tensor([]).to(torch.float))
-        return g.op("npu::NPUMoeFinalizeRouting", expanded_permuted_rows, skip1, skip2_optional, bias,
-                    scales, expanded_src_to_dst_row, expert_for_source_row)
+    def symbolic(g, expanded_permuted_rows: Tensor, skip1: Tensor, skip2: Optional[Tensor], bias: Tensor,
+                 scales: Tensor, expanded_src_to_dst_row: Tensor, export_for_source_row: Tensor):
+        if skip2 is None:
+            skip2 = g.op("Constant", value_t=torch.tensor([]).to(torch.float))
+        return g.op("npu::NPUMoeFinalizeRouting", expanded_permuted_rows, skip1, skip2, bias,
+                    scales, expanded_src_to_dst_row, export_for_source_row)
 
 
 class _NPUMoeGatingTopKSoftmaxOP(torch.autograd.Function):
@@ -1258,6 +1284,10 @@ def _wrapper_npu_quantize(inputs, scales, zero_points, dtype, axis, div_mode=Tru
     return _NPUQuantizeOP.apply(inputs, scales, zero_points, dtype, axis, div_mode)
 
 
+def _wrapper_npu_group_quant(x, scale, group_index, offset=None, dst_dtype=None):
+    return _NPUGroupQuantOP.apply(x, scale, group_index, offset, dst_dtype)
+
+
 def _wrapper_npu_moe_init_routing(x, row_idx, expert_idx, active_num):
     return _NPUMoeInitRoutingOP.apply(x, row_idx, expert_idx, active_num)
 
@@ -1266,10 +1296,10 @@ def _wrapper_npu_moe_compute_expert_tokens(sorted_experts, num_experts=1):
     return _NPUMoeComputeExpertTokensOP.apply(sorted_experts, num_experts)
 
 
-def _wrapper_npu_moe_finalize_routing(expanded_permuted_rows, skip1, skip2_optional, bias,
-                                     scales, expanded_src_to_dst_row, expert_for_source_row):
-    return _NPUMoeFinalizeRoutingOP.apply(expanded_permuted_rows, skip1, skip2_optional, bias,
-                                         scales, expanded_src_to_dst_row, expert_for_source_row)
+def _wrapper_npu_moe_finalize_routing(expanded_permuted_rows, skip1, skip2, bias,
+                                     scales, expanded_src_to_dst_row, export_for_source_row):
+    return _NPUMoeFinalizeRoutingOP.apply(expanded_permuted_rows, skip1, skip2, bias,
+                                         scales, expanded_src_to_dst_row, export_for_source_row)
 
 
 def _wrapper_npu_moe_gating_top_k_softmax(x, finished, k):
@@ -1336,6 +1366,7 @@ def _add_onnx_ops():
     torch_npu.npu_weight_quant_batchmatmul = _wrapper_npu_weight_quant_batchmatmul
     torch_npu.npu_anti_quant = _wrapper_npu_anti_quant
     torch_npu.npu_quantize = _wrapper_npu_quantize
+    torch_npu.npu_group_quant = _wrapper_npu_group_quant
     torch_npu.npu_moe_init_routing = _wrapper_npu_moe_init_routing
     torch_npu.npu_moe_compute_expert_tokens = _wrapper_npu_moe_compute_expert_tokens
     torch_npu.npu_moe_finalize_routing = _wrapper_npu_moe_finalize_routing

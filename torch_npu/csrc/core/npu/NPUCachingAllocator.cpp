@@ -23,8 +23,8 @@
 #include "NPUBlockHandle.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
-#ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/profiler/npu_profiler.h"
+#ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
 
@@ -596,6 +596,11 @@ class CachingAllocatorConfig {
     return instance().m_expandable_segments;
   }
 
+  static size_t base_addr_aligned_size()
+  {
+      return instance().m_base_addr_aligned_size;
+  }
+
   static CachingAllocatorConfig &instance() {
     static CachingAllocatorConfig *s_instance = ([]() {
       auto inst = new CachingAllocatorConfig();
@@ -614,11 +619,13 @@ class CachingAllocatorConfig {
   double m_garbage_collection_threshold;
   bool m_expandable_segments;
   bool set_expandable_segments_flag = false;
+  size_t m_base_addr_aligned_size = kAlignRoundLarge;
 
   CachingAllocatorConfig()
       : m_max_split_size(std::numeric_limits<size_t>::max()),
         m_garbage_collection_threshold(0),
-        m_expandable_segments(true)
+        m_expandable_segments(true),
+        m_base_addr_aligned_size(kAlignRoundLarge)
         {
             void* ptr = nullptr;
             auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, NULL, 1);
@@ -641,6 +648,9 @@ class CachingAllocatorConfig {
       const std::vector<std::string>& config,
       size_t i);
   size_t parseExpandableSegments(
+      const std::vector<std::string>& config,
+      size_t i);
+  size_t parseAddrAlignSize(
       const std::vector<std::string>& config,
       size_t i);
 };
@@ -729,7 +739,7 @@ size_t CachingAllocatorConfig::parseExpandableSegments(
             NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr));
         } else {
             NPU_CHECK_SUPPORTED_OR_ERROR(status, "aclrtReserveMemAddress");
-            TORCH_NPU_WARN_ONCE("expandable_segments setting failure, now change to expandable_segments = false.");
+            TORCH_NPU_WARN_ONCE("expandable_segments setting failure, now change to `False`.");
             m_expandable_segments = false;
         }
     }
@@ -738,6 +748,28 @@ size_t CachingAllocatorConfig::parseExpandableSegments(
         false, "Error, expecting expandable_segments value", OPS_ERROR(ErrCode::VALUE));
   }
   return i;
+}
+
+size_t CachingAllocatorConfig::parseAddrAlignSize(
+    const std::vector<std::string>& config,
+    size_t i)
+{
+    consumeToken(config, ++i, ':');
+    if (++i < config.size()) {
+        size_t val = static_cast<size_t>(stoi(config[i]));
+        TORCH_CHECK(config[i].length() == std::to_string(val).length(),
+                    "CachingAllocator option base_addr_aligned_kb error, must be [0~16], dtype is int",
+                    OPS_ERROR(ErrCode::VALUE));
+        TORCH_CHECK(val >= 0, "CachingAllocator option base_addr_aligned_kb error, must be [0~16], dtype is int",
+                    OPS_ERROR(ErrCode::VALUE));
+        TORCH_CHECK(val <= kAlignRoundLarge / 1024,
+                    "CachingAllocator option base_addr_aligned_kb error, must be [0~16], dtype is int",
+                    OPS_ERROR(ErrCode::VALUE));
+        m_base_addr_aligned_size = val * 1024;
+    } else {
+        TORCH_CHECK(false, "Error, expecting base_addr_aligned_kb value", OPS_ERROR(ErrCode::VALUE));
+    }
+    return i;
 }
 
 void CachingAllocatorConfig::parseArgs(const char* env) {
@@ -760,6 +792,8 @@ void CachingAllocatorConfig::parseArgs(const char* env) {
     } else if (config[i] == "expandable_segments") {
       set_expandable_segments_flag = true;
       i = parseExpandableSegments(config, i);
+    } else if (config[i] == "base_addr_aligned_kb") {
+      i = parseAddrAlignSize(config, i);
     } else {
       TORCH_CHECK(false, "Unrecognized CachingAllocator option: ", config[i], OPS_ERROR(ErrCode::PARAM));
     }
@@ -773,12 +807,12 @@ void CachingAllocatorConfig::parseArgs(const char* env) {
       if (set_expandable_segments_flag) {
           TORCH_CHECK(m_max_split_size == std::numeric_limits<size_t>::max() && m_garbage_collection_threshold == 0,
                       "`max_split_size_mb` or `garbage_collection_threshold`, cannot be enabled with "
-                      "`expandable_segments`, please set `expandable_segments` to `false`.",
+                      "`expandable_segments`, please set `expandable_segments` to `False`.",
                       OPS_ERROR(ErrCode::PARAM));
       } else if (m_max_split_size != std::numeric_limits<size_t>::max() || m_garbage_collection_threshold != 0) {
           m_expandable_segments = false;
           TORCH_NPU_WARN_ONCE("`max_split_size_mb` or `garbage_collection_threshold` is enabled, and the "
-                              "`expandable_segments` is changed to `false` by default.");
+                              "`expandable_segments` is changed to `False` by default.");
       }
   }
 }
@@ -847,7 +881,7 @@ class DeviceCachingAllocator {
                      size_t alloc_trace_max_entries, RecordContext when)
   {
       std::unique_lock<std::recursive_mutex> lock(mutex);
-      TORCH_CHECK(when == RecordContext::NEVER || context_recorder);
+      TORCH_CHECK(when == RecordContext::NEVER || context_recorder, PTA_ERROR(ErrCode::INTERNAL));
       record_history = enabled;
       context_recorder_.store(record_history ? context_recorder : nullptr);
       alloc_trace_max_entries_ = std::max(size_t(1), alloc_trace_max_entries);
@@ -866,28 +900,49 @@ class DeviceCachingAllocator {
   bool checkUceInMemPool()
   {
       auto memUceInfo_ = c10_npu::get_mem_uce_info();
-      auto info = memUceInfo_.info.data();
+      auto info = memUceInfo_.info;
       const auto all_blocks = get_all_blocks();
+      bool any_found = false;
+      aclrtMemUceInfo temp_info[memUceInfo_.retSize];
+      size_t temp_retsize = 0;
 
       for (int i = 0; i < memUceInfo_.retSize; ++i) {
-          size_t length = info[i].len;
           void* addr = info[i].addr;
-          for (int j = 0; j < length; ++j) {
-              bool found = false;
-              for (const Block* const head_block : all_blocks) {
-                  if (head_block->ptr <= addr && addr < head_block->ptr + head_block->size) {
-                      const_cast<Block*>(head_block)->is_safe = false;
+          size_t length = info[i].len;
+          bool found = false;
+
+          // Calculate the start and end address for info[i]
+          void* addr_end = static_cast<char*>(addr) + length - 1;
+
+          // Iterate through all blocks and check if there's an overlap with addr
+          for (const Block* const head_block : all_blocks) {
+              void* block_start = head_block->ptr;
+              void* block_end = static_cast<char*>(head_block->ptr) + head_block->size - 1;
+
+              // If there is an overlap, mark the block as unsafe
+              if (addr <= block_end && addr_end >= block_start) {
+                  const_cast<Block*>(head_block)->is_safe = false;
+                  found = true;
+                  any_found = true;
+                  // Set the unsafe flag only once
+                  if (c10_npu::get_npu_data_unsafe_flag() == false) {
                       c10_npu::set_npu_data_unsafe_flag(true);
-                      found = true;
-                      break;
                   }
               }
-
-              if (!found) {
-                return false;
-              }
-              addr += 1;
           }
+
+          if (found) {
+            // update memuceinfo
+            temp_info[temp_retsize++] = info[i];
+          }
+      }
+
+      std::memcpy(memUceInfo_.info, temp_info, temp_retsize * sizeof(aclrtMemUceInfo));
+      memUceInfo_.retSize = temp_retsize;
+
+      c10_npu::set_mem_uce_info(memUceInfo_);
+      if (!any_found) {
+          return false;
       }
       return true;
   }
@@ -912,7 +967,8 @@ class DeviceCachingAllocator {
   // All public methods (except the above) acquire the allocator mutex.
   // Thus, do not call a public method from another public method.
 
-  Block* malloc(int device, size_t orig_size, aclrtStream stream) {
+  Block* malloc(int device, size_t orig_size, aclrtStream stream, uint8_t allocator_type = 0)
+  {
     // done outside the lock because we don't know what locks the recorder needs
     // to have...
     auto context = maybeGatherContext(RecordContext::STATE);
@@ -1036,9 +1092,10 @@ class DeviceCachingAllocator {
     }
 
     int64_t ori_block_ptr = int64_t(params.block->ptr);
-    if (params.size() >= kRoundLarge && CachingAllocatorConfig::expandable_segments() &&
-        ori_block_ptr % kAlignRoundLarge != 0) {
-        char* align_ptr = reinterpret_cast<char*>((ori_block_ptr + kAlignRoundLarge) - (ori_block_ptr % kAlignRoundLarge));
+    size_t align_round = CachingAllocatorConfig::base_addr_aligned_size();
+    if (params.size() >= kRoundLarge && CachingAllocatorConfig::expandable_segments() && align_round != 0 &&
+        ori_block_ptr % align_round != 0) {
+        char* align_ptr = reinterpret_cast<char*>((ori_block_ptr + align_round) - (ori_block_ptr % align_round));
         size_t offset_size = align_ptr - (char*)params.block->ptr;
         if (offset_size + params.size() <= params.block->size) {
             auto size = params.block->size;
@@ -1062,14 +1119,16 @@ class DeviceCachingAllocator {
 
     bool split_remainder = should_split(params.block, params.size());
     return alloc_found_block(
-        std::move(params), orig_size, std::move(context), split_remainder);
+        std::move(params), orig_size, std::move(context), split_remainder, allocator_type);
   }
 
   Block* alloc_found_block(
     AllocParams params,
     size_t orig_size,
     std::shared_ptr<c10::GatheredContext> context,
-    bool split_remainder) {
+    bool split_remainder,
+    uint8_t allocator_type)
+  {
   auto size = params.size();
   auto device = params.device();
   auto pool = params.pool;
@@ -1161,11 +1220,27 @@ class DeviceCachingAllocator {
       stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
       stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
 
+#ifndef BUILD_LIBTORCH
+    torch_npu::profiler::reportMemoryDataToNpuProfiler({
+      static_cast<int8_t>(c10::DeviceType::PrivateUse1),
+      block->device,
+      static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_MALLOC),
+      allocator_type,
+      reinterpret_cast<int64_t>(block->ptr),
+      block->size,
+      stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+      stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+      stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+      reinterpret_cast<int64_t>(block->stream)}
+    );
+#endif
+
   return block;
 }
 
 
-  void free(Block* block) {
+  void free(Block* block, uint8_t allocator_type = 0)
+  {
     std::shared_ptr<c10::GatheredContext> context =
         maybeGatherContext(RecordContext::ALL);
     std::lock_guard<std::recursive_mutex> lock(mutex);
@@ -1197,13 +1272,27 @@ class DeviceCachingAllocator {
     if (!block->stream_uses.empty() && c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
       insert_events(block);
     } else {
-      free_block(block, context);
+      free_block(block, context, allocator_type);
     }
 
     ASCEND_LOGD("PTA CachingAllocator free: free = %zu, cached = %lu, allocated = %lu",
         orig_block_size,
         stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
         stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current);
+#ifndef BUILD_LIBTORCH
+    torch_npu::profiler::reportMemoryDataToNpuProfiler({
+        static_cast<int8_t>(c10::DeviceType::PrivateUse1),
+        block->device,
+        static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_FREE),
+        allocator_type,
+        reinterpret_cast<int64_t>(orig_block_ptr),
+        -orig_block_size,
+        stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        reinterpret_cast<int64_t>(block->stream)}
+    );
+#endif
   }
 
   void* getBaseAllocation(Block* block, size_t* outSize) {
@@ -1264,6 +1353,23 @@ class DeviceCachingAllocator {
         maybeGatherContext(RecordContext::ALL);
     std::lock_guard<std::recursive_mutex> lock(mutex);
     release_cached_blocks(check_error, context);
+  }
+
+  void release_and_free_events()
+  {
+      std::unique_lock<std::recursive_mutex> lock(mutex);
+      std::shared_ptr<c10::GatheredContext> context = maybeGatherContext(RecordContext::ALL);
+      for (auto& st : npu_events) {
+          for (auto& e : st.second) {
+              EventPool::Event event = std::move(e.first);
+              Block* block = e.second;
+              block->event_count--;
+              if (block->event_count == 0) {
+                  free_block(block, context);
+              }
+          }
+      }
+      npu_events.clear();
   }
 
   /** Retrieves info (total size + largest block) of the memory cache **/
@@ -1399,11 +1505,6 @@ class DeviceCachingAllocator {
     } else {
       return kMinBlockSize * ((size + kMinBlockSize - 1) / kMinBlockSize);
     }
-  }
-
-  DeviceStats get_stats()
-  {
-    return stats;
   }
 
  private:
@@ -1566,7 +1667,8 @@ class DeviceCachingAllocator {
   /** moves a block into a pool of cached free blocks **/
   void free_block(
       Block* block,
-      const std::shared_ptr<c10::GatheredContext>& context)
+      const std::shared_ptr<c10::GatheredContext>& context,
+      uint8_t allocator_type = 0)
   {
     AT_ASSERT(!block->allocated && block->event_count == 0, PTA_ERROR(ErrCode::VALUE));
 
@@ -1580,6 +1682,7 @@ class DeviceCachingAllocator {
 
     block->context_when_allocated = nullptr;
     size_t original_block_size = block->size;
+    auto orig_block_ptr = block->ptr;
     size_t requested_size = block->requested_size;
 
     auto& pool = *block->pool;
@@ -1624,6 +1727,20 @@ class DeviceCachingAllocator {
           stats.requested_bytes[stat_type],
           -static_cast<std::int64_t>(requested_size));
     });
+#ifndef BUILD_LIBTORCH
+    torch_npu::profiler::reportMemoryDataToNpuProfiler({
+        static_cast<int8_t>(c10::DeviceType::PrivateUse1),
+        block->device,
+        static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_BLOCK_FREE),
+        allocator_type,
+        reinterpret_cast<int64_t>(orig_block_ptr),
+        -original_block_size,
+        stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        stats.active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
+        reinterpret_cast<int64_t>(block->stream)}
+    );
+#endif
   }
 
   /** combine previously split blocks. returns the size of the subsumed block, or 0 on failure. **/
@@ -2226,7 +2343,9 @@ class DeviceCachingAllocator {
 
 static void uncached_delete(void* ptr)
 {
-    c10_npu::npuSynchronizeDevice(false);
+    if (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
+        c10_npu::npuSynchronizeDevice(false);
+    }
     ASCEND_LOGD("Without NPUCachingAllocator, free by aclrtFree.");
     NPU_CHECK_ERROR(aclrtFree(ptr));
 }
@@ -2284,20 +2403,7 @@ class NpuCachingAllocator : public NPUAllocator {
                             "Allocator not initialized for device ", device, ": did you call init?",
                             PTA_ERROR(ErrCode::PARAM));
       Block* block = device_allocator[device]->malloc(device, size, stream);
-#ifndef BUILD_LIBTORCH
-    torch_npu::profiler::reportMemoryDataToNpuProfiler({
-      static_cast<int8_t>(c10::DeviceType::PrivateUse1),
-      block->device,
-      static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_MALLOC),
-      static_cast<uint8_t>(torch_npu::profiler::MemoryAllocatorType::ALLOCATOR_INNER),
-      reinterpret_cast<int64_t>(block->ptr),
-      block->size,
-      device_allocator[device]->get_stats().allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-      device_allocator[device]->get_stats().reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-      device_allocator[device]->get_stats().active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-      reinterpret_cast<int64_t>(block->stream)}
-    );
-#endif
+
     add_allocated_block(block);
     *devPtr = static_cast<void*>(block->ptr);
 #ifndef BUILD_LIBTORCH
@@ -2327,34 +2433,6 @@ class NpuCachingAllocator : public NPUAllocator {
     auto orig_block_ptr = block->ptr;
     auto orig_block_size = block->size;
     device_allocator[block->device]->free(block);
-#ifndef BUILD_LIBTORCH
-    if (block->stream_uses.empty() || !c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
-      torch_npu::profiler::reportMemoryDataToNpuProfiler({
-        static_cast<int8_t>(c10::DeviceType::PrivateUse1),
-        block->device,
-        static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_BLOCK_FREE),
-        static_cast<uint8_t>(torch_npu::profiler::MemoryAllocatorType::ALLOCATOR_INNER),
-        reinterpret_cast<int64_t>(orig_block_ptr),
-        -orig_block_size,
-        device_allocator[block->device]->get_stats().allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        device_allocator[block->device]->get_stats().reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        device_allocator[block->device]->get_stats().active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-        reinterpret_cast<int64_t>(block->stream)}
-      );
-    }
-    torch_npu::profiler::reportMemoryDataToNpuProfiler({
-      static_cast<int8_t>(c10::DeviceType::PrivateUse1),
-      block->device,
-      static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_FREE),
-      static_cast<uint8_t>(torch_npu::profiler::MemoryAllocatorType::ALLOCATOR_INNER),
-      reinterpret_cast<int64_t>(orig_block_ptr),
-      -orig_block_size,
-      device_allocator[block->device]->get_stats().allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-      device_allocator[block->device]->get_stats().reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-      device_allocator[block->device]->get_stats().active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-      reinterpret_cast<int64_t>(block->stream)}
-    );
-#endif
   }
 
   void setMemoryFraction(double fraction, int device) override
@@ -2433,6 +2511,13 @@ class NpuCachingAllocator : public NPUAllocator {
       Block* block = get_allocated_block(ptr.get());
       TORCH_INTERNAL_ASSERT(block != nullptr, "No allocated block can be found", PTA_ERROR(ErrCode::NOT_FOUND));
       block->is_safe = true;
+  }
+
+  void cleanEvent() override
+  {
+      int count = static_cast<int>(device_allocator.size());
+      for (int i = 0; i < count; i++)
+          device_allocator[i]->release_and_free_events();
   }
 
   void emptyCache(bool check_error) override
@@ -2640,22 +2725,9 @@ void* MallocBlock(size_t size, void *stream, int device) {
   }
   AT_ASSERT(caching_allocator.device_allocator[device], PTA_ERROR(ErrCode::NOT_FOUND));
   AT_ASSERT(stream, PTA_ERROR(ErrCode::NOT_FOUND));
-  auto block = caching_allocator.device_allocator[device]->malloc(device, size, stream);
+  auto block = caching_allocator.device_allocator[device]->malloc(device, size, stream,
+    static_cast<uint8_t>(torch_npu::profiler::MemoryAllocatorType::ALLOCATOR_EXTERNAL));
   AT_ASSERT(block, PTA_ERROR(ErrCode::NOT_FOUND));
-#ifndef BUILD_LIBTORCH
-  torch_npu::profiler::reportMemoryDataToNpuProfiler({
-    static_cast<int8_t>(c10::DeviceType::PrivateUse1),
-    block->device,
-    static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_MALLOC),
-    static_cast<uint8_t>(torch_npu::profiler::MemoryAllocatorType::ALLOCATOR_EXTERNAL),
-    reinterpret_cast<int64_t>(block->ptr),
-    block->size,
-    caching_allocator.device_allocator[device]->get_stats().allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-    caching_allocator.device_allocator[device]->get_stats().reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-    caching_allocator.device_allocator[device]->get_stats().active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-    reinterpret_cast<int64_t>(block->stream)}
-  );
-#endif
   return reinterpret_cast<void*>(block);
 }
 
@@ -2666,35 +2738,8 @@ void FreeBlock(void *handle) {
   AT_ASSERT(caching_allocator.device_allocator[block->device], PTA_ERROR(ErrCode::NOT_FOUND));
   auto orig_block_ptr = block->ptr;
   auto orig_block_size = block->size;
-  caching_allocator.device_allocator[block->device]->free(block);
-#ifndef BUILD_LIBTORCH
-  if (block->stream_uses.empty() || !c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
-    torch_npu::profiler::reportMemoryDataToNpuProfiler({
-      static_cast<int8_t>(c10::DeviceType::PrivateUse1),
-      block->device,
-      static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_BLOCK_FREE),
-      static_cast<uint8_t>(torch_npu::profiler::MemoryAllocatorType::ALLOCATOR_EXTERNAL),
-      reinterpret_cast<int64_t>(orig_block_ptr),
-      -orig_block_size,
-      caching_allocator.device_allocator[block->device]->get_stats().allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-      caching_allocator.device_allocator[block->device]->get_stats().reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-      caching_allocator.device_allocator[block->device]->get_stats().active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-      reinterpret_cast<int64_t>(block->stream)}
-    );
-  }
-  torch_npu::profiler::reportMemoryDataToNpuProfiler({
-    static_cast<int8_t>(c10::DeviceType::PrivateUse1),
-    block->device,
-    static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_FREE),
-    static_cast<uint8_t>(torch_npu::profiler::MemoryAllocatorType::ALLOCATOR_EXTERNAL),
-    reinterpret_cast<int64_t>(orig_block_ptr),
-    -orig_block_size,
-    caching_allocator.device_allocator[block->device]->get_stats().allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-    caching_allocator.device_allocator[block->device]->get_stats().reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-    caching_allocator.device_allocator[block->device]->get_stats().active_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
-    reinterpret_cast<int64_t>(block->stream)}
-  );
-#endif
+  caching_allocator.device_allocator[block->device]->free(block,
+    static_cast<uint8_t>(torch_npu::profiler::MemoryAllocatorType::ALLOCATOR_EXTERNAL));
 }
 
 void* GetBlockPtr(const void *handle) {

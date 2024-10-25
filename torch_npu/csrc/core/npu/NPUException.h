@@ -16,6 +16,7 @@
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/NPUErrorCodes.h"
+#include "torch_npu/csrc/core/npu/npu_log.h"
 
 
 #define C10_NPU_SHOW_ERR_MSG()                                           \
@@ -89,6 +90,9 @@ std::string formatErrorCode(SubModule submodule, ErrCode errorCode);
 #define GRAPH_ERROR(error) formatErrorCode(SubModule::GRAPH, error)
 #define PROF_ERROR(error) formatErrorCode(SubModule::PROF, error)
 
+#define DEVICE_TASK_ABORT "reason=[device task abort]"
+#define DEVICE_MEM_ERROR "reason=[device mem error]"
+
 inline const char* getErrorFunction(const char* msg)
 {
     return msg;
@@ -101,8 +105,13 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
 }
 
 #define CHECK_AND_THROW_FORCE_STOP(err_code)                                 \
-    if ((err_code) == ACL_ERROR_RT_DEVICE_TASK_ABORT) {                      \
-        c10_npu::set_has_throw_error(true);                                  \
+    auto Error_stop = (int)(err_code);                                       \
+    auto stop_error = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);                 \
+    if ((stop_error) != ACL_ERROR_NONE) {                                    \
+        Error_stop = stop_error;                                             \
+    }                                                                        \
+    if ((Error_stop) == ACL_ERROR_RT_DEVICE_TASK_ABORT) {                    \
+        ASCEND_LOGE("getRepoStopFlag in Run, throw FORCE STOP.");            \
         TORCH_CHECK(                                                         \
             false,                                                           \
             __func__,                                                        \
@@ -111,14 +120,17 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
             ":",                                                             \
             __LINE__,                                                        \
             " NPU function error: FORCE STOP.",                              \
-            ", error code is ", err_code,                                    \
+            ", error code is ", Error_stop,                                  \
             PTA_ERROR(ErrCode::ACL));                                        \
     }                                                                        \
 
 #define CHECK_AND_THROW_UCE_ERROR(err_code)                                  \
-    if ((err_code) == ACL_ERROR_RT_DEVICE_MTE_ERROR &&                       \
-        c10_npu::get_has_throw_error() == false && c10_npu::checkUceErrAndRepair()) { \
-        c10_npu::set_has_throw_error(true);                                  \
+    auto Error_uce = (int)(err_code);                                        \
+    auto uce_error = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);                  \
+    if ((uce_error) != ACL_ERROR_NONE) {                                     \
+        Error_uce = uce_error;                                               \
+    }                                                                        \
+    if ((Error_uce) == ACL_ERROR_RT_DEVICE_MEM_ERROR && c10_npu::checkUceErrAndRepair()) {     \
         TORCH_CHECK(                                                         \
             false,                                                           \
             __func__,                                                        \
@@ -127,6 +139,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
             ":",                                                             \
             __LINE__,                                                        \
             " NPU function error: UCE ERROR.",                               \
+            ", error code is ", Error_uce,                                   \
             PTA_ERROR(ErrCode::ACL));                                        \
     }                                                                        \
 
@@ -208,6 +221,7 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
                     __LINE__,                                                    \
                     " NPU function error: ", getErrorFunction(#err_code, ##__VA_ARGS__),    \
                     ", error code is ", Error,                                   \
+                    PTA_ERROR(ErrCode::ACL),                                     \
                     (err_map.error_code_map.find(Error) !=                       \
                     err_map.error_code_map.end() ?                               \
                     "\n[Error]: " + err_map.error_code_map[Error] : "."),        \
@@ -219,10 +233,23 @@ inline const char* getErrorFunction(const char* /* msg */, const char* args)
 namespace c10_npu {
 
 struct MemUceInfo {
-    int device = 0;
-    std::vector<aclrtMemUceInfo> info;
-    size_t retSize = 0;
-    int mem_type = 0;
+    int device;
+    aclrtMemUceInfo info[MAX_MEM_UCE_INFO_ARRAY_SIZE];
+    size_t retSize;
+    int mem_type;
+
+    MemUceInfo() : device(-1), retSize(0), mem_type(0)
+    {
+        std::memset(info, 0, sizeof(info));
+    }
+
+    void clear()
+    {
+        device = -1;
+        std::memset(info, 0, sizeof(info));
+        retSize = 0;
+        mem_type = 0;
+    }
 };
 
 C10_NPU_API const char *c10_npu_get_error_message();
@@ -235,7 +262,4 @@ MemUceInfo get_mem_uce_info();
 
 void clear_mem_uce_info();
 
-bool get_has_throw_error();
-
-void set_has_throw_error(bool flag);
 } // namespace c10_npu

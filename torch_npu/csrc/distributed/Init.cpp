@@ -402,7 +402,8 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs) {
               return pg.getHcclCommName(rankid, init_comm);
            })
       .def("_get_stream_id", &::c10d_npu::ProcessGroupHCCL::getStreamId,
-           py::arg("p2p") = false)
+           py::arg("p2p") = false,
+           py::arg("peer") = -1)
       .def_property_readonly("options", &::c10d_npu::ProcessGroupHCCL::getOptions)
       .def("batch_isend_irecv",
            [](::c10d_npu::ProcessGroupHCCL &pg, std::vector<std::string> &op_type,
@@ -422,7 +423,10 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs) {
       .def_readwrite("is_high_priority_stream",
                      &::c10d_npu::ProcessGroupHCCL::Options::is_high_priority_stream)
       .def_readwrite("global_ranks_in_group",
-                     &::c10d_npu::ProcessGroupHCCL::Options::global_ranks_in_group);
+                     &::c10d_npu::ProcessGroupHCCL::Options::global_ranks_in_group)
+      .def_readwrite("hccl_config", &::c10d_npu::ProcessGroupHCCL::Options::hccl_config)
+      .def_readwrite("group_id",
+                     &::c10d_npu::ProcessGroupHCCL::Options::group_id);
 
     auto cDist = py::module_::import("torch._C._distributed_c10d");
     auto parallelStore = intrusive_ptr_no_gil_destructor_class_<::c10d::ParallelTcpStore>(

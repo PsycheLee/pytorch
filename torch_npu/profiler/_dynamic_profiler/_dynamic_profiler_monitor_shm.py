@@ -9,6 +9,7 @@ import struct
 from datetime import datetime
 
 from ...utils.path_manager import PathManager
+from ...utils._error_code import ErrCode, prof_error
 from ..analysis.prof_common_func._file_manager import FileManager
 from ._dynamic_profiler_log import logger
 
@@ -84,9 +85,10 @@ class DynamicProfilerShareMemory:
         time_shm = os.stat(shm_path).st_ctime
         pid_time = self._get_pid_st_ctime(os.getpid())
         eps = 60
-        if pid_time - time_shm > eps:
-            logger.error("There maybe exist share memory before this task, if you kill last task, "
-                         "dynamic profiler will not valid, please remove %s, and retry.", shm_path)
+        if pid_time and pid_time - time_shm > eps:
+            raise RuntimeError(f"There may exist shared memory before this task. If you kill the last task, "
+                               f"dynamic profiler will not be valid. Please remove: {shm_path}, and retry." +
+                               prof_error(ErrCode.VALUE)) from err
 
     def _create_prof_cfg(self):
         if not os.path.exists(self.config_path):
@@ -101,10 +103,12 @@ class DynamicProfilerShareMemory:
 
     def _create_shm(self):
         if sys.version_info >= (3, 8):
+            PathManager.check_input_directory_path(self.shm_path)
             self._create_shm_over_py38()
         else:
             self.is_mmap = True
             self.shm_path = os.path.join(self._path, "shm", self.shm_path)
+            PathManager.check_input_directory_path(self.shm_path)
             self._create_shm_py37()
 
     def _get_default_cfg_bytes(self):
@@ -115,14 +119,16 @@ class DynamicProfilerShareMemory:
 
     def _create_shm_over_py38(self):
         """Create a json monitor process based on whether the SharedMemory is successfully created py38"""
-        from multiprocessing import shared_memory, resource_tracker
+        from unittest.mock import patch
+        from multiprocessing import shared_memory
         try_times = 10
         while try_times:
             try:
                 # Step 1: try to open shm file, first time shm not exists.
-                self.shm = shared_memory.SharedMemory(name=self.shm_path)
+                with patch("multiprocessing.resource_tracker.register",
+                           lambda *args, **kwargs: None):
+                    self.shm = shared_memory.SharedMemory(name=self.shm_path)
                 self.is_create_process = False
-                resource_tracker.unregister(self.shm._name, 'shared_memory')
                 logger.info("Rank %d shared memory is connected.", self._rank_id)
                 break
             except FileNotFoundError:
@@ -168,6 +174,10 @@ class DynamicProfilerShareMemory:
         if self.shm:
             try:
                 self.shm.close()
+                if self._memory_mapped_file and not self._memory_mapped_file.closed:
+                    self._memory_mapped_file.close()
+                elif self.fd:
+                    os.close(self.fd)
                 logger.info("Rank %s unlink shm", self._rank_id)
             except Exception as ex:
                 logger.warning("Rank %s unlink shm failed, may be removed, %s has occur ", self._rank_id, str(ex))
@@ -180,11 +190,13 @@ class DynamicProfilerShareMemory:
                        "please update to python 3.8+ for better performance.")
         try_times = 10
         while try_times:
+            fd = None
+            f = None
             try:
                 # Step 1: try to open fd, first time fd not exists.
-                fd = os.open(self.shm_path, os.O_EXCL | os.O_RDWR, stat.S_IRUSR | stat.S_IWGRP | stat.S_IRGRP)
-                f = os.fdopen(fd, 'rb')
-                self.shm = mmap.mmap(f.fileno(), length=self._shm_buf_bytes_size)
+                self.fd = os.open(self.shm_path, os.O_EXCL | os.O_RDWR, stat.S_IRUSR | stat.S_IWGRP | stat.S_IRGRP)
+                self._memory_mapped_file = os.fdopen(self.fd, 'rb')
+                self.shm = mmap.mmap(self._memory_mapped_file.fileno(), length=self._shm_buf_bytes_size)
                 self.is_create_process = False
                 logger.info("Rank %d shared memory is connected.", self._rank_id)
                 break
@@ -204,9 +216,9 @@ class DynamicProfilerShareMemory:
                         f.write(byte_data)
 
                     # create mmap
-                    fd = os.open(self.shm_path, os.O_EXCL | os.O_RDWR, stat.S_IRUSR | stat.S_IWGRP | stat.S_IRGRP)
-                    f = os.fdopen(fd, 'rb')
-                    self.shm = mmap.mmap(f.fileno(), length=self._shm_buf_bytes_size)
+                    self.fd = os.open(self.shm_path, os.O_EXCL | os.O_RDWR, stat.S_IRUSR | stat.S_IWGRP | stat.S_IRGRP)
+                    self._memory_mapped_file = os.fdopen(self.fd, 'rb')
+                    self.shm = mmap.mmap(self._memory_mapped_file.fileno(), length=self._shm_buf_bytes_size)
                     self.is_create_process = True
                     logger.info("Rank %d shared memory is created.", self._rank_id)
                     break
@@ -216,6 +228,11 @@ class DynamicProfilerShareMemory:
                     logger.warning("Rank %d shared memory create failed, retry times = %d, %s has occur .",
                                    self._rank_id, try_times, str(ex))
                     time.sleep(random.uniform(0, 0.02))  # sleep 0 ~ 20 ms
+                finally:
+                    if f is not None and not f.closed:
+                        f.close()
+                    elif fd is not None:
+                        os.close(fd)
 
         if try_times <= 0:
             raise RuntimeError("Failed to create shared memory.")
