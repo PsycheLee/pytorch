@@ -1729,6 +1729,12 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
     if (options_->hccl_config.find("hcclBufferSize") != options_->hccl_config.end()) {
         config.hcclBufferSize = options_->hccl_config["hcclBufferSize"];
     }
+    // Compatible with the size check of the old version of HCCL, forcibly convert
+    // the config object to a size_t=32 object, and retain the N ± 2 version
+    if (!isHcclFeatureSupported(HcclCommConfigCapability::HCCL_COMM_CONFIG_COMM_NAME)) {
+        size_t *configSize = reinterpret_cast<size_t *>(&config);
+        *configSize = 32;
+    }
     return config;
 }
 
