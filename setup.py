@@ -195,6 +195,14 @@ def build_stub(base_dir):
         sys.exit(1)
 
 
+def build_dcmi_stub(base_dir):
+    build_dcmi_stub_cmd = ["sh", os.path.join(base_dir, 'third_party/dcmi/build_stub.sh')]
+    if subprocess.call(build_dcmi_stub_cmd) != 0:
+        print(
+            'Failed to build stub: {}'.format(build_dcmi_stub_cmd),
+            file=sys.stderr)
+
+
 def check_torchair_valid(base_dir):
     # build with submodule of torchair, if path of torchair is valid
     torchair_path = os.path.join(base_dir, 'third_party/torchair/torchair')
@@ -238,6 +246,7 @@ def CppExtension(name, sources, *args, **kwargs):
     temp_library_dirs = kwargs.get('library_dirs', [])
     temp_library_dirs.append(os.path.join(pytorch_dir, 'lib'))
     temp_library_dirs.append(os.path.join(BASE_DIR, "third_party/acl/libs"))
+    temp_library_dirs.append(os.path.join(BASE_DIR, "third_party/dcmi"))
     kwargs['library_dirs'] = temp_library_dirs
 
     libraries = kwargs.get('libraries', [])
@@ -460,7 +469,8 @@ class BdistWheelBuild(bdist_wheel):
 
         torch_dependencies = ["libc10.so", "libtorch.so", "libtorch_cpu.so", "libtorch_python.so"]
         cann_dependencies = ["libhccl.so", "libascendcl.so", "libacl_op_compiler.so", "libge_runner.so",
-                             "libgraph.so", "libacl_tdt_channel.so", "libfmk_parser.so", "libascend_protobuf.so"]
+                             "libgraph.so", "libacl_tdt_channel.so", "libfmk_parser.so", "libascend_protobuf.so",
+                             "libdcmi.so"]
         other_dependencies = ["libtorch_npu.so", "libnpu_profiler.so", "libgomp.so.1"]
 
         dependencies = torch_dependencies + cann_dependencies + other_dependencies
@@ -484,6 +494,7 @@ build_mode = _get_build_mode()
 if build_mode not in ['clean']:
     # Generate bindings code, including RegisterNPU.cpp & NPUNativeFunctions.h.
     generate_bindings_code(BASE_DIR)
+    build_dcmi_stub(BASE_DIR)
     if Path(BASE_DIR).joinpath("third_party/Tensorpipe/third_party/acl/libs").exists():
         build_stub(Path(BASE_DIR).joinpath("third_party/Tensorpipe"))
     build_stub(BASE_DIR)
