@@ -1,5 +1,6 @@
 import os
 import re
+import logging
 from datetime import datetime
 
 from .prof_common_func._constant import Constant, print_info_msg, print_error_msg, print_warn_msg
@@ -91,6 +92,7 @@ class ProfilingParser:
             self.run_parser()
         except Exception as err:
             print_error_msg(f"Failed to parsing profiling data. {err}")
+            logging.error("Failed to parsing profiling data, error: %s", str(err), exc_info=True)
         if self._analysis_type == Constant.TENSORBOARD_TRACE_HANDLER:
             self.simplify_data(self._profiler_path, ProfilerConfig().data_simplification)
         end_time = datetime.utcnow()

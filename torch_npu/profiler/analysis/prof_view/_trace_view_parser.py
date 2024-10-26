@@ -1,7 +1,8 @@
 import os
+import logging
 
 from ._base_parser import BaseParser
-from ..prof_common_func._constant import Constant, print_error_msg
+from ..prof_common_func._constant import Constant
 from ..prof_common_func._file_manager import FileManager
 from ..prof_common_func._path_manager import ProfilerPathManager
 from ..prof_common_func._trace_event_manager import TraceEventManager
@@ -51,8 +52,8 @@ class TraceViewParser(BaseParser):
                 self._root_node = torch_op_node[0]
                 self._torch_op_node = torch_op_node[1:]
             self.generate_view()
-        except Exception:
-            print_error_msg("Failed to generate trace_view.json.")
+        except Exception as e:
+            logging.error("Failed to generate trace_view.json, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         return Constant.SUCCESS, None
 

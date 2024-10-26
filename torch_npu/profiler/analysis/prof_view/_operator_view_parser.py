@@ -1,5 +1,6 @@
+import logging
 from ._base_parser import BaseParser
-from ..prof_common_func._constant import Constant, print_error_msg
+from ..prof_common_func._constant import Constant
 from ..prof_common_func._file_manager import FileManager
 
 from ..prof_common_func._constant import convert_ns2us_float
@@ -27,8 +28,8 @@ class OperatorViewParser(BaseParser):
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
             self._kernel_dict = deps_data.get(Constant.RELATION_PARSER, {})
             self.generate_view()
-        except Exception:
-            print_error_msg("Failed to generate operator_details.csv.")
+        except Exception as e:
+            logging.error("Failed to generate operator_details.csv, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         return Constant.SUCCESS, None
 

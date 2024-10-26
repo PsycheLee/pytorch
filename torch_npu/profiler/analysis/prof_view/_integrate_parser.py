@@ -1,3 +1,5 @@
+import logging
+
 from ._base_parser import BaseParser
 from ..prof_common_func._constant import Constant, print_error_msg
 from ..prof_common_func._file_manager import FileManager
@@ -26,8 +28,8 @@ class IntegrateParser(BaseParser):
         try:
             ProfilerConfig().load_info(self._profiler_path)
             self.generate_view()
-        except Exception:
-            print_error_msg("Failed to generate data_preprocess.csv or l2_cache.csv.")
+        except Exception as e:
+            logging.error("Failed to generate data_preprocess.csv or l2_cache.csv, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         return Constant.SUCCESS, None
 

@@ -17,6 +17,7 @@ import os
 import re
 import shutil
 import subprocess
+import logging
 import time
 from datetime import datetime
 
@@ -58,8 +59,9 @@ class CANNExportParser(BaseParser):
             if completed_process.returncode != self.COMMAND_SUCCESS:
                 print_warn_msg(f"{self.error_msg} --output={self._cann_path}")
                 raise RuntimeError("Failed to export CANN Profiling data." + prof_error(ErrCode.INTERNAL))
-        except Exception:
+        except Exception as e:
             print_error_msg("Failed to export CANN Profiling data.")
+            logging.error("Failed to export CANN Profiling data, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         end_time = datetime.utcnow()
         print_info_msg(f"CANN profiling data parsed in a total time of {end_time - start_time}")

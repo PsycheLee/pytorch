@@ -5,6 +5,7 @@ from multiprocessing.pool import Pool
 from .prof_common_func._constant import Constant, print_error_msg
 from .prof_common_func._path_manager import ProfilerPathManager
 from .prof_common_func._prof_process import ProfProcess
+from .prof_common_func._log import init_logger
 from ._profiling_parser import ProfilingParser
 from ...utils.path_manager import PathManager
 
@@ -29,6 +30,7 @@ class NpuProfiler:
             print_error_msg(message)
             return
 
+        init_logger(input_path)
         # 多profiling数据的解析
         multiprocessing.set_start_method("fork", force=True)
         process_number = min(kwargs.get("max_process_number", Constant.DEFAULT_PROCESS_NUMBER),

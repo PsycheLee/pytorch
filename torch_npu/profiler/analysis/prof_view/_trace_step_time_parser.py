@@ -1,6 +1,7 @@
+import logging
 from enum import Enum
 from ._base_parser import BaseParser
-from ..prof_common_func._constant import Constant, print_error_msg
+from ..prof_common_func._constant import Constant
 from ..prof_common_func._file_manager import FileManager
 from ..prof_common_func._constant import convert_ns2us_float
 from ..prof_parse._cann_file_parser import CANNFileParser
@@ -131,8 +132,8 @@ class TraceStepTimeParser(BaseParser):
         try:
             self._init_step_range(deps_data)
             self.generate_view()
-        except Exception:
-            print_error_msg("Failed to generate step_trace_time.csv.")
+        except Exception as e:
+            logging.error("Failed to generate step_trace_time.csv, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         return Constant.SUCCESS, None
 

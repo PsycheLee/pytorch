@@ -2,6 +2,7 @@ import ast
 import json
 import os
 import re
+import logging
 from enum import Enum
 from json import JSONDecodeError
 
@@ -112,6 +113,13 @@ class CANNFileParser:
                 ts = data.get("ts")
                 unique_id = f"{pid}-{tid}-{ts}"
                 event_dict[unique_id] = data
+
+        if not flow_dict:
+            logging.error("There is no HostToDevice flow events in msprof timeline.")
+
+        if not event_dict:
+            logging.error("There is no kernel events in msprof timeline.")
+
         acl_to_npu_dict = {}
         for flow in flow_dict.values():
             start_event = flow.get("start")
@@ -123,8 +131,11 @@ class CANNFileParser:
                 unique_id = f"{pid}-{tid}-{ts}"
                 kernel_event = event_dict.get(unique_id)
                 if not kernel_event:
+                    logging.warning("The kernel event of unique_id(pid: %d, tid: %d, ts: %d) is not exist in msprof timeline.", 
+                                    pid, tid, ts)
                     continue
                 acl_to_npu_dict.setdefault(convert_us2ns(start_event.get("ts", 0)), []).append(EventBean(kernel_event))
+                
         return acl_to_npu_dict
 
     def get_timeline_all_data(self) -> list:
@@ -133,6 +144,9 @@ class CANNFileParser:
         for msprof_file in msprof_file_list:
             data = self._json_load(FileManager.file_read_all(msprof_file, "rt"))
             timeline_data.extend(data)
+
+        if not timeline_data:
+            logging.error("Get timeline all data failed, the timeline data is empty.")
         return timeline_data
 
     def get_analyze_communication_data(self, file_type: Enum) -> dict:
@@ -153,9 +167,11 @@ class CANNFileParser:
     def get_localtime_diff(self) -> float:
         localtime_diff = 0
         if not self._cann_path:
+            logging.error("Get localtime diff failed, the CANN path is not exist.")
             return localtime_diff
         start_info_path = ProfilerPathManager.get_start_info_path(self._cann_path)
         if not start_info_path:
+            logging.error("Get localtime diff failed, the start info path is not exist.")
             return localtime_diff
         try:
             info_json = ast.literal_eval(FileManager.file_read_all(start_info_path, "rt"))
@@ -168,6 +184,7 @@ class CANNFileParser:
     def del_summary_and_timeline_data(self):
         device_path = ProfilerPathManager.get_device_path(self._cann_path)
         if not device_path:
+            logging.error("Delete summary and timeline data failed, the device path is not exist.")
             return
         summary_path = os.path.join(device_path, "summary")
         timeline_path = os.path.join(device_path, "timeline")

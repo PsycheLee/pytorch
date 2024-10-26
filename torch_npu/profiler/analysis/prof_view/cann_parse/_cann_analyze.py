@@ -15,6 +15,7 @@
 
 import os
 import shutil
+import logging
 import subprocess
 
 from torch_npu.utils._error_code import ErrCode, prof_error
@@ -49,7 +50,8 @@ class CANNAnalyzeParser(BaseParser):
             completed_analysis = subprocess.run(analyze_cmd_list, capture_output=True, shell=False)
             if completed_analysis.returncode != self.COMMAND_SUCCESS:
                 print_warn_msg("Failed to analyze CANN Profiling data.")
-        except Exception:
+        except Exception as e:
             print_error_msg("Failed to analyze CANN Profiling data.")
+            logging.error("Failed to analyze CANN Profiling data, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         return Constant.SUCCESS, None

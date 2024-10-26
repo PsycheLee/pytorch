@@ -12,6 +12,7 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
+import logging
 
 from ...prof_common_func._constant import Constant, print_error_msg
 from ...prof_parse._fwk_cann_relation_parser import FwkCANNRelationParser
@@ -27,7 +28,7 @@ class RelationParser(BaseParser):
     def run(self, deps_data: dict):
         try:
             kernel_dict = FwkCANNRelationParser(self._profiler_path).get_kernel_dict()
-        except Exception:
-            print_error_msg("Failed to get acl to npu flow dict.")
+        except Exception as e:
+            logging.error("Failed to get acl to npu flow dict, error: %s", str(e), exc_info=True)
             return Constant.FAIL, {}
         return Constant.SUCCESS, kernel_dict

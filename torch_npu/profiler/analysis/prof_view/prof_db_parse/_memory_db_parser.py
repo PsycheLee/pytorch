@@ -1,4 +1,5 @@
 import os
+import logging
 
 from enum import Enum
 from collections import namedtuple
@@ -86,8 +87,8 @@ class MemoryDbParser(BaseParser):
             self._pta_memory_bean_list = deps_data.get(Constant.MEMORY_PREPARE, {}).get("pta_record_list", [])
             self.init_pta_memory_data()
             self.save_memory_data_to_db()
-        except Exception:
-            print_error_msg("Failed to generate memory_record table or op_memory table.")
+        except Exception as e:
+            logging.error("Failed to generate memory_record table or op_memory table, error: %s", str(e), exc_info=True)
             DbManager.destroy_db_connect(self._conn, self._cur)
             return Constant.FAIL, None
         return Constant.SUCCESS, None

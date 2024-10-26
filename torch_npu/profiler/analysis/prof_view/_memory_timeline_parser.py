@@ -1,4 +1,5 @@
 import io
+import logging
 import dataclasses
 import itertools as it
 from enum import Enum
@@ -1078,7 +1079,7 @@ class MemoryTimelineParser(BaseParser):
                 mem_timeline.export_memory_timeline_json_raw(self._output_path, self._device)
             else:
                 mem_timeline.export_memory_timeline_json(self._output_path, self._device)
-        except Exception:
-            print_error_msg(f"Failed to generate {self._output_path}.")
+        except Exception as e:
+            logging.error("Failed to generate %s, error: %s", self._output_path, str(e), exc_info=True)
             return Constant.FAIL, None
         return Constant.SUCCESS, None

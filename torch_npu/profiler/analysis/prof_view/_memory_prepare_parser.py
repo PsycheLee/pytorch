@@ -16,7 +16,7 @@
 from collections import defaultdict
 from warnings import warn
 from math import ceil
-import os
+import logging
 
 from ._base_parser import BaseParser
 from ..prof_common_func._file_tag import FileTag
@@ -24,7 +24,7 @@ from ..prof_common_func._path_manager import ProfilerPathManager
 from ..prof_parse._fwk_file_parser import FwkFileParser
 from ..prof_bean._memory_use_bean import MemoryUseBean
 from ..prof_bean._op_mark_bean import OpMarkBean
-from ..prof_common_func._constant import Constant, print_error_msg, print_warn_msg
+from ..prof_common_func._constant import Constant, print_warn_msg
 from ..prof_common_func._constant import convert_ns2us_float, convert_ns2us_str
 from .._profiler_config import ProfilerConfig
 
@@ -63,8 +63,8 @@ class MemoryPrepareParser(BaseParser):
         try:
             self._torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
             self.generate_view()
-        except Exception:
-            print_error_msg("Failed to generate pytorch memory data.")
+        except Exception as e:
+            logging.error("Failed to generate pytorch memory data, error: %s", str(e), exc_info=True)
             return Constant.FAIL, {}
         if self._incomplete_num > 0:
             print_warn_msg(f"{self._incomplete_num} memory record(s) are incomplete.")

@@ -1,3 +1,4 @@
+import logging
 from warnings import warn
 
 from torch_npu.utils._error_code import ErrCode, prof_error
@@ -7,7 +8,7 @@ from ..prof_common_func._path_manager import ProfilerPathManager
 from ..prof_parse._fwk_file_parser import FwkFileParser
 from ..prof_common_func._file_manager import FileManager
 from ..prof_common_func._constant import convert_ns2us_str
-from ..prof_common_func._constant import Constant, print_error_msg
+from ..prof_common_func._constant import Constant
 from ..prof_bean._npu_mem_bean import NpuMemoryBean
 from ..prof_bean._ge_op_memory_bean import GeOpMemoryBean
 from ..prof_bean._ge_memory_record_bean import GeMemoryRecordBean
@@ -69,8 +70,8 @@ class MemoryViewParser(BaseParser):
             self.memory_data = deps_data.get(Constant.MEMORY_PREPARE, {}).get("memory_data", [])
             self.pta_record_list = deps_data.get(Constant.MEMORY_PREPARE, {}).get("pta_record_list", [])
             self.generate_view()
-        except Exception:
-            print_error_msg("Failed to generate operator_memory.csv or memory_record.csv.")
+        except Exception as e:
+            logging.error("Failed to generate operator_memory.csv or memory_record.csv, error: %s", str(e), exc_info=True)
             return Constant.FAIL, None
         return Constant.SUCCESS, None
 
