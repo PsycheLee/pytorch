@@ -24,6 +24,7 @@
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
 #include "torch_npu/csrc/profiler/npu_profiler.h"
+#include "torch_npu/csrc/core/npu/interface/DcmiInterface.h"
 
 std::string format_size(uint64_t size)
 {
@@ -571,6 +572,35 @@ private:
 
 } // namespace
 
+bool driverCompatibility()
+{
+    char driver_ver[64] = {0};
+    auto ret = c10_npu::dcmi::DcmiGetDriverVersion(driver_ver, sizeof(driver_ver));
+    if (ret != 0) {
+        TORCH_NPU_WARN("get driver version failed, ret: ", ret);
+        return false;
+    }
+    std::string driver_str = driver_ver;
+    try {
+        int driver_year = std::stoi(driver_str.substr(0, 2));
+        if (driver_year < 24) {
+            return false;
+        } else if (driver_year > 24) {
+            return true;
+        }
+        bool is_last_version_in_year = std::stoi(driver_str.substr(3, 1)) == 0;
+        if (is_last_version_in_year) {
+            return true;
+        } else if (driver_str.find("rc") != std::string::npos) {
+            return std::stoi(driver_str.substr(7, 1)) > 2;
+        }
+        return std::stoi(driver_str.substr(6, 2)) >= 15;
+    } catch (std::invalid_argument const& e) {
+        TORCH_NPU_WARN("invalid param in driver version, version: ", driver_str);
+        return false;
+    }
+}
+
 class CachingAllocatorConfig {
  public:
 
@@ -617,13 +647,9 @@ class CachingAllocatorConfig {
         m_expandable_segments(true),
         m_base_addr_aligned_size(kAlignRoundLarge)
         {
-            void* ptr = nullptr;
-            auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, NULL, 1);
-            if (status == ACL_ERROR_NONE) {
-                NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr));
-            } else {
-                TORCH_NPU_WARN_ONCE("expandable_segments feature is not supportted \
-                    and the possible cause is that driver and firmware packages do not match.");
+            if (!driverCompatibility()) {
+                TORCH_NPU_WARN_ONCE("expandable_segments feature is conflict with other features in current driver,",
+                    "so it will be set disabled");
                 m_expandable_segments = false;
             }
         }
@@ -727,6 +753,9 @@ size_t CachingAllocatorConfig::parseExpandableSegments(
         auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, NULL, 1);
         if (status == ACL_ERROR_NONE) {
             NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr));
+            if (!driverCompatibility()) {
+                TORCH_NPU_WARN_ONCE("expandable_segments feature is conflict with other features in current driver");
+            }
         } else {
             NPU_CHECK_SUPPORTED_OR_ERROR(status, "aclrtReserveMemAddress");
             TORCH_NPU_WARN_ONCE("expandable_segments setting failure, now change to `False`.");

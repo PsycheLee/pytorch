@@ -96,6 +96,14 @@ def build_stub(base_dir):
         sys.exit(1)
 
 
+def build_dcmi_stub(base_dir):
+    build_dcmi_stub_cmd = ["sh", os.path.join(base_dir, 'third_party/dcmi/build_stub.sh')]
+    if subprocess.call(build_dcmi_stub_cmd) != 0:
+        print(
+            'Failed to build stub: {}'.format(build_dcmi_stub_cmd),
+            file=sys.stderr)
+
+
 def clean_generated_files():
     f_ignore = open(os.path.join(BASE_DIR, '.gitignore'), 'r')
     ignores = f_ignore.read()
@@ -263,6 +271,7 @@ def copy_cmake():
 def build_libtorch_npu():
     clean_generated_files()
     generate_bindings_code(BASE_DIR)
+    build_dcmi_stub(BASE_DIR)
     if Path(BASE_DIR).joinpath("third_party/Tensorpipe/third_party/acl/libs").exists():
         build_stub(Path(BASE_DIR).joinpath("third_party/Tensorpipe"))
     build_stub(BASE_DIR)
