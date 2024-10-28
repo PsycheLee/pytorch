@@ -845,7 +845,6 @@ void ProcessGroupHCCL::workCleanupLoop()
     bool needSetDevice = true;
     std::list<ProcessGroupHCCL::WorkHCCL> completedWorkList;
     while (!terminateProcessGroup_.load()) {
-        std::unique_lock<std::mutex> lock(workMetaListMutex_);
         // We busy-poll the work vector every kWatchdogThreadSleepMillis
         // milliseconds as long as the atomic is True.
         workMetaListCV_.wait_for(lock, std::chrono::milliseconds(kWatchdogThreadSleepMillis),
@@ -854,6 +853,7 @@ void ProcessGroupHCCL::workCleanupLoop()
             continue;
         }
 
+        std::unique_lock<std::mutex> lock(workMetaListMutex_);
         for (auto it = workMetaList_.begin(); it != workMetaList_.end();
              /* no increment */) {
             auto& work = *it;
@@ -1564,8 +1564,10 @@ void ProcessGroupHCCL::resumeHcclComm(int device_id)
 
 void ProcessGroupHCCL::clearWorkMetaList()
 {
+    ASCEND_LOGI("clearWorkMetaList start, device is %d", rank_);
     std::unique_lock<std::mutex> lock(workMetaListMutex_);
     workMetaList_.clear();
+    ASCEND_LOGI("clearWorkMetaList end, device is %d", rank_);
 }
 
 void ProcessGroupHCCL::setWatchdogStatus(int status)
