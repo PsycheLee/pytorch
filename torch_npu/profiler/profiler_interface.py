@@ -30,6 +30,7 @@ from .analysis.prof_common_func._utils import collect_env_vars, no_exception_fun
 from .analysis.prof_common_func._path_manager import ProfilerPathManager
 from ..utils.path_manager import PathManager
 from .analysis.prof_common_func._cann_package_manager import CannPackageManager
+from .analysis.prof_common_func._log import logger, init_logger
 
 __all__ = ["supported_activities"]
 
@@ -71,6 +72,7 @@ class _ProfInterface:
         ProfPathCreator().create_prof_dir()
         self.prof_path = ProfPathCreator().get_prof_dir()
         _init_profiler(self.prof_path, self.activities)
+        init_logger(logger, self.prof_path)
 
     def start_trace(self):
         prof_config = [self.prof_path, self.record_shapes, self.profile_memory,

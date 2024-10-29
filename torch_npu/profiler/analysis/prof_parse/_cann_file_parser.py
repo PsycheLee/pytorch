@@ -12,6 +12,7 @@ from ..prof_common_func._constant import Constant, print_warn_msg
 from ..prof_common_func._constant import convert_us2ns
 from ..prof_common_func._path_manager import ProfilerPathManager
 from ..prof_common_func._file_manager import FileManager
+from ..prof_common_func._log import logger
 
 __all__ = []
 
@@ -153,9 +154,11 @@ class CANNFileParser:
     def get_localtime_diff(self) -> float:
         localtime_diff = 0
         if not self._cann_path:
+            logger.error("CANN path is empty.")
             return localtime_diff
         start_info_path = ProfilerPathManager.get_start_info_path(self._cann_path)
         if not start_info_path:
+            logger.error("Start info path is empty.")
             return localtime_diff
         try:
             info_json = ast.literal_eval(FileManager.file_read_all(start_info_path, "rt"))

@@ -2,6 +2,7 @@ from ._fwk_file_parser import FwkFileParser
 from ..prof_bean._torch_op_node import TorchOpNode
 from ..prof_common_func._constant import Constant, print_error_msg
 from ..prof_parse._cann_file_parser import CANNFileParser
+from ..prof_common_func._log import logger
 
 __all__ = []
 
@@ -13,6 +14,7 @@ class FwkCANNRelationParser:
     @classmethod
     def combine_kernel_dict(cls, acl_to_npu_dict: dict, dequeue_data_list: list):
         if not dequeue_data_list:
+            logger.warning("Dequeue data is empty.")
             return acl_to_npu_dict
         kernel_dict = {}
         index = 0
@@ -26,6 +28,9 @@ class FwkCANNRelationParser:
                         acl_to_npu_dict.get(acl_start_time, []))
                     break
                 index += 1
+
+        if not kernel_dict:
+            logger.warning("Failed to combine kernel_dict, kernel_dict is empty.")
         return kernel_dict
 
     @classmethod
@@ -45,6 +50,7 @@ class FwkCANNRelationParser:
     def get_kernel_dict(self) -> dict:
         acl_to_npu_dict = CANNFileParser(self._profiler_path).get_acl_to_npu_data()
         if not acl_to_npu_dict:
+            logger.warning("Host to device flow events is empty.")
             return acl_to_npu_dict
         dequeue_data_list = FwkFileParser(self._profiler_path).get_dequeue_data()
         return self.combine_kernel_dict(acl_to_npu_dict, dequeue_data_list)
@@ -58,6 +64,7 @@ class FwkCANNRelationParser:
             if level1_node.is_profiler_step():
                 step_node_list.append(level1_node)
         if not step_node_list:
+            logger.warning("Profiler step node is empty.")
             return []
         if not FwkFileParser(self._profiler_path).has_task_queue_data():
             acl_start_time_list = sorted(list(kernel_dict.keys()))
