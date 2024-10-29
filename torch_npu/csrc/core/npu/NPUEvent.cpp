@@ -19,6 +19,7 @@ NPUEvent::NPUEvent()
 
 NPUEvent::~NPUEvent()
 {
+    ASCEND_LOGI("NPUEvent::~NPUEvent start, device_index_=%d", device_index_);
     try {
         if (is_created_ && (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag())) {
             NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::queue::LaunchLazyDestroyEventTask(event_, device_index_));
@@ -30,6 +31,7 @@ NPUEvent::~NPUEvent()
     catch (...) {
         // stay consistent with pytorch, no throw
     }
+    ASCEND_LOGI("NPUEvent::~NPUEvent end, device_index_=%d", device_index_);
 }
 
 NPUEvent::NPUEvent(NPUEvent&& other)

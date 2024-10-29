@@ -844,18 +844,45 @@ void ProcessGroupHCCL::workCleanupLoop()
 {
     bool needSetDevice = true;
     std::list<ProcessGroupHCCL::WorkHCCL> completedWorkList;
+    bool start = false;
+    bool end = false;
     while (!terminateProcessGroup_.load()) {
         // We busy-poll the work vector every kWatchdogThreadSleepMillis
         // milliseconds as long as the atomic is True.
+        std::unique_lock<std::mutex> lock(workMetaListMutex_);
         workMetaListCV_.wait_for(lock, std::chrono::milliseconds(kWatchdogThreadSleepMillis),
                                  [&]() -> bool { return terminateProcessGroup_.load(); });
         if (watchdogStatus == WatchdogStatus::STOP) {
+            if (!start) {
+                ASCEND_LOGI("watchdogStatus is WatchdogStatus::STOP, group_id is %s", options_->group_id.c_str());
+                start = true;
+                end = false;
+            }
             continue;
+        } else {
+            if (!end) {
+                ASCEND_LOGI("watchdogStatus is WatchdogStatus::RUN, group_id is %s", options_->group_id.c_str());
+                end = true;
+                start = false;
+            }
         }
 
-        std::unique_lock<std::mutex> lock(workMetaListMutex_);
         for (auto it = workMetaList_.begin(); it != workMetaList_.end();
              /* no increment */) {
+            if (watchdogStatus == WatchdogStatus::STOP) {
+                if (!start) {
+                    ASCEND_LOGI("watchdogStatus is WatchdogStatus::STOP, group_id is %s", options_->group_id.c_str());
+                    start = true;
+                    end = false;
+                }
+                break;
+            } else {
+                if (!end) {
+                    ASCEND_LOGI("watchdogStatus is WatchdogStatus::RUN, group_id is %s", options_->group_id.c_str());
+                    end = true;
+                    start = false;
+                }
+            }
             auto& work = *it;
             try {
                 if (needSetDevice) {
@@ -1564,15 +1591,18 @@ void ProcessGroupHCCL::resumeHcclComm(int device_id)
 
 void ProcessGroupHCCL::clearWorkMetaList()
 {
-    ASCEND_LOGI("clearWorkMetaList start, device is %d", rank_);
+    ASCEND_LOGI("clearWorkMetaList start, group_id is %s", options_->group_id.c_str());
     std::unique_lock<std::mutex> lock(workMetaListMutex_);
+    ASCEND_LOGI("clearWorkMetaList start111, group_id is %s", options_->group_id.c_str());
     workMetaList_.clear();
-    ASCEND_LOGI("clearWorkMetaList end, device is %d", rank_);
+    ASCEND_LOGI("clearWorkMetaList end, group_id is %s", options_->group_id.c_str());
 }
 
 void ProcessGroupHCCL::setWatchdogStatus(int status)
 {
+    ASCEND_LOGI("setWatchdogStatus before, status is %d, group_id is %s", (int)watchdogStatus, options_->group_id.c_str());
     watchdogStatus = WatchdogStatus(status);
+    ASCEND_LOGI("setWatchdogStatus after, status is %d, group_id is %s", (int)watchdogStatus, options_->group_id.c_str());
 }
 
 void ProcessGroupHCCL::setHcclCommName(const std::string& hccl_comm_name)
