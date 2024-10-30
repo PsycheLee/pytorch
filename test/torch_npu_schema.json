@@ -6427,5 +6427,69 @@
   },
   "func: polar.out": {
     "signature": "(Tensor abs, Tensor angle, *, Tensor(a!) out) -> Tensor(a!)"
+  },
+  "torch_c_func: c10_npu::NPUEvent::NPUEvent()": {
+    "signature": "()",
+    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
+  },
+  "torch_c_func: c10_npu::NPUEvent::NPUEvent(unsigned int flags)": {
+    "signature": "(unsigned int flags)",
+    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
+  },
+  "torch_c_func: c10_npu::NPUEvent::~NPUEvent()": {
+    "signature": "()",
+    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
+  },
+  "torch_c_func: c10_npu::NPUEvent::NPUEvent(c10_npu::NPUEvent&& other)": {
+    "signature": "(c10_npu::NPUEvent&& other)",
+    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
+  },
+  "torch_c_func: c10_npu::NPUEvent::aclrtEvent": {
+    "signature": "() -> operator",
+    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
+  },
+  "torch_c_func: c10_npu::NPUEvent::device": {
+    "signature": "() -> c10::optional<at::Device>",
+    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
+  },
+  "torch_c_func: c10_npu::NPUEvent::isCreated": {
+    "signature": "() -> bool",
+    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
+  },
+  "torch_c_func: c10_npu::NPUEvent::device_index": {
+    "signature": "() -> c10::DeviceIndex",
+    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
+  },
+  "torch_c_func: c10_npu::NPUEvent::event": {
+    "signature": "() -> aclrtEvent",
+    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
+  },
+  "torch_c_func: c10_npu::NPUEvent::query": {
+    "signature": "() -> bool",
+    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
+  },
+  "torch_c_func: c10_npu::NPUEvent::record()": {
+    "signature": "() -> void",
+    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
+  },
+  "torch_c_func: c10_npu::NPUEvent::record(const c10_npu::NPUStream& stream)": {
+    "signature": "(const c10_npu::NPUStream& stream) -> void",
+    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
+  },
+  "torch_c_func: c10_npu::NPUEvent::recordOnce": {
+    "signature": "(const c10_npu::NPUStream& stream) -> void",
+    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
+  },
+  "torch_c_func: c10_npu::NPUEvent::block": {
+    "signature": "(const c10_npu::NPUStream& stream) -> void",
+    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
+  },
+  "torch_c_func: c10_npu::NPUEvent::elapsed_time": {
+    "signature": "(const c10_npu::NPUEvent& other) -> float",
+    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
+  },
+  "torch_c_func: c10_npu::NPUEvent::synchronize": {
+    "signature": "() -> void",
+    "file": "torch_npu/csrc/core/npu/NPUEvent.h"
   }
 }
