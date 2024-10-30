@@ -6441,7 +6441,7 @@
     "file": "torch_npu/csrc/core/npu/NPUEvent.h"
   },
   "torch_c_func: c10_npu::NPUEvent::NPUEvent(c10_npu::NPUEvent&& other)": {
-    "signature": "(c10_npu::NPUEvent&& other)",
+    "signature": "(NPUEvent&& other)",
     "file": "torch_npu/csrc/core/npu/NPUEvent.h"
   },
   "torch_c_func: c10_npu::NPUEvent::aclrtEvent": {
@@ -6473,19 +6473,19 @@
     "file": "torch_npu/csrc/core/npu/NPUEvent.h"
   },
   "torch_c_func: c10_npu::NPUEvent::record(const c10_npu::NPUStream& stream)": {
-    "signature": "(const c10_npu::NPUStream& stream) -> void",
+    "signature": "(const NPUStream& stream) -> void",
     "file": "torch_npu/csrc/core/npu/NPUEvent.h"
   },
   "torch_c_func: c10_npu::NPUEvent::recordOnce": {
-    "signature": "(const c10_npu::NPUStream& stream) -> void",
+    "signature": "(const NPUStream& stream) -> void",
     "file": "torch_npu/csrc/core/npu/NPUEvent.h"
   },
   "torch_c_func: c10_npu::NPUEvent::block": {
-    "signature": "(const c10_npu::NPUStream& stream) -> void",
+    "signature": "(const NPUStream& stream) -> void",
     "file": "torch_npu/csrc/core/npu/NPUEvent.h"
   },
   "torch_c_func: c10_npu::NPUEvent::elapsed_time": {
-    "signature": "(const c10_npu::NPUEvent& other) -> float",
+    "signature": "(const NPUEvent& other) -> float",
     "file": "torch_npu/csrc/core/npu/NPUEvent.h"
   },
   "torch_c_func: c10_npu::NPUEvent::synchronize": {
