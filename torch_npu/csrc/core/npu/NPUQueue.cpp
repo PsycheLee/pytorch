@@ -309,6 +309,7 @@ bool Repository::WriteQueue(void* cur_paras) {
     }
 
     if (IsFullQueue()) {
+        ASCEND_LOGI("---Thread---%llu: device = %d, WriteQueue taskqueue full", std::this_thread::get_id(), device_idx);
         return false;
     }
 
@@ -451,6 +452,8 @@ void Repository::Enqueue(void* cur_paras) {
           return;
         }
         SetWriteWorking(true);
+      } else {
+          ASCEND_LOGI("---Thread---%llu: device = %d, Enqueue taskqueue full", std::this_thread::get_id(), device_idx);
       }
       continue;
     }
