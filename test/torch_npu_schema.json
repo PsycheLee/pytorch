@@ -6590,6 +6590,7 @@
   },
   "torch_c_func: c10::Stream": {
     "signature": "() -> operator",
+    "namespace": "c10::",
     "file": "torch_npu/csrc/core/npu/NPUStream.h"
   },
   "torch_c_func: c10_npu::NPUStream::device_type": {
@@ -6688,8 +6689,8 @@
     "signature": "() -> OpCommand&",
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
-  "torch_c_func: at_npu::native::OpCommand::Input(const at::Tensor &input, const string &descName = \"\", const c10::optional &sensitive_format = c10::nullopt, const string &realData = \"\")": {
-    "signature": "(const at::Tensor &input, const string &descName = \"\", const c10::optional &sensitive_format = c10::nullopt, const string &realData = \"\") -> OpCommand&",
+  "torch_c_func: at_npu::native::OpCommand::Input(const at::Tensor &input, const string &descName = \"\", const c10::optional<aclFormat> &sensitive_format = c10::nullopt, const string &realData = \"\")": {
+    "signature": "(const at::Tensor &input, const string &descName = \"\", const c10::optional<aclFormat> &sensitive_format = c10::nullopt, const string &realData = \"\") -> OpCommand&",
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
   "torch_c_func: at_npu::native::OpCommand::InputWithoutContiguous": {
@@ -6721,7 +6722,7 @@
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
   "torch_c_func: at_npu::native::OpCommand::Output": {
-    "signature": "(at::Tensor &output, const string &descName = \"\", const c10::optional &sensitive_format = c10::nullopt, const string &realType = \"\") -> OpCommand&",
+    "signature": "(at::Tensor &output, const string &descName = \"\", const c10::optional<aclFormat> &sensitive_format = c10::nullopt, const string &realType = \"\") -> OpCommand&",
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
   "torch_c_func: at_npu::native::OpCommand::Attr(const string &name, dataType value)": {
@@ -6793,7 +6794,7 @@
     "file": "torch_npu/csrc/core/npu/NPUFormat.h"
   },
   "torch_c_func: c10_npu::c10_npu_get_error_message": {
-    "signature": "() -> char*",
+    "signature": "() -> char *",
     "file": "torch_npu/csrc/core/npu/NPUException.h"
   }
 }
