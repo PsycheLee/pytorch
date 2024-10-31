@@ -6430,27 +6430,27 @@
   },
   "torch_c_func: torch_npu::init_npu(const c10::DeviceIndex device_index = 0)": {
     "signature": "(const c10::DeviceIndex device_index = 0) -> void",
-    "file": "torch_npu\\csrc\\libs\\init_npu.h"
+    "file": "torch_npu/csrc/libs/init_npu.h"
   },
-  "torch_npu::init_npu(const std::string& device_str)": {
+  "torch_c_func: torch_npu::init_npu(const std::string& device_str)": {
     "signature": "(const std::string& device_str) -> void",
-    "file": "torch_npu\\csrc\\libs\\init_npu.h"
+    "file": "torch_npu/csrc/libs/init_npu.h"
   },
-  "torch_npu::init_npu(const at::Device& device)": {
+  "torch_c_func: torch_npu::init_npu(const at::Device& device)": {
     "signature": "(const at::Device& device) -> void",
-    "file": "torch_npu\\csrc\\libs\\init_npu.h"
+    "file": "torch_npu/csrc/libs/init_npu.h"
   },
-  "torch_npu::finalize_npu": {
+  "torch_c_func: torch_npu::finalize_npu": {
     "signature": "() -> void",
-    "file": "torch_npu\\csrc\\libs\\init_npu.h"
+    "file": "torch_npu/csrc/libs/init_npu.h"
   },
-  "torch::npu::synchronize": {
+  "torch_c_func: torch::npu::synchronize": {
     "signature": "(int64_t device_index = -1) -> void",
-    "file": "torch_npu\\csrc\\libs\\init_npu.h"
+    "file": "torch_npu/csrc/libs/init_npu.h"
   },
-  "c10::DeviceIndex c10::npu::current_device": {
-    "signature": "()",
-    "file": "torch_npu\\csrc\\libs\\init_npu.h"
+  "torch_c_func: c10::npu::current_device": {
+    "signature": "() -> DeviceIndex",
+    "file": "torch_npu/csrc/libs/init_npu.h"
   },
   "torch_c_func: c10_npu::NPUEvent::NPUEvent()": {
     "signature": "()",
