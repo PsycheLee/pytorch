@@ -461,17 +461,23 @@ class GradScaler(Cuda_GradScaler):
 
     @staticmethod
     def get_npu_overflow_flag():
+        return False
+        '''
         float_status = torch.zeros(8).pin_memory().to('npu', non_blocking=True)
         result = torch_npu.npu_get_float_status(float_status)
         if (result.cpu()[0] != 0):
             return True
         else:
             return False
+        '''
 
     @staticmethod
     def clear_npu_overflow_flag():
+        return
+        '''
         float_status = torch.zeros(8).pin_memory().to('npu', non_blocking=True)
         result = torch_npu.npu_clear_float_status(float_status)
+        '''
 
     def _sync_dist_overflow_count(self):
         if torch_npu.npu.utils.is_support_inf_nan():

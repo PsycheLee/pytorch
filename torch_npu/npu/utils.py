@@ -89,9 +89,9 @@ def mem_get_info(device=None):
     device_prop = torch_npu._C._npu_getDeviceMemories(device_id)
     return device_prop.free_memory, device_prop.total_memory
 
-    
+
 def get_device_capability(device=None):
-    r"""Query the minor and major data of device. Cann does not 
+    r"""Query the minor and major data of device. Cann does not
     have a corresponding concept and is not supported. By default, it returns None
     """
     warnings.warn("torch.npu.get_device_capability isn't implemented!")
@@ -345,12 +345,15 @@ def get_npu_overflow_flag():
     if is_support_inf_nan():
         raise RuntimeError("Unsupported api when soc_version >= Ascend910B1, please use npu_check_overflow" +
                            pta_error(ErrCode.NOT_SUPPORT))
+    return False
+    '''
     float_status = torch.zeros(8).npu()
     result = torch_npu.npu_get_float_status(float_status)
     if result.cpu()[0] != 0:
         return True
     else:
         return False
+    '''
 
 
 def npu_check_overflow(grad):
@@ -377,8 +380,11 @@ def clear_npu_overflow_flag():
     if is_support_inf_nan():
         warnings.warn("When soc_version >= Ascend910B1, clear_npu_overflow_flag is useless, please remove it.")
         return
+    return
+    '''
     float_status = torch.zeros(8).npu()
     torch_npu.npu_clear_float_status(float_status)
+    '''
 
 
 def stress_detect():

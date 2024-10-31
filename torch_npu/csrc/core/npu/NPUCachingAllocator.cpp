@@ -629,7 +629,7 @@ class CachingAllocatorConfig {
         {
             void* ptr = nullptr;
             auto status = c10_npu::acl::AclrtReserveMemAddress(&ptr, 512, 0, NULL, 1);
-            if (status == ACL_ERROR_NONE) {
+            if (status == ACL_ERROR_NONE && ptr != nullptr) {
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr));
             } else {
                 TORCH_NPU_WARN_ONCE("expandable_segments feature is not supportted \

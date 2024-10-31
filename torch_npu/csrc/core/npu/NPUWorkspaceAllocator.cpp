@@ -298,7 +298,7 @@ c10::Allocator* get()
 
 void init()
 {
-    uint32_t device_count = 0;
+    uint32_t device_count = 1;
     NPU_CHECK_ERROR(aclrtGetDeviceCount(&device_count));
     workspace_allocator.init(device_count);
 }

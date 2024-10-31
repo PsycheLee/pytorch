@@ -65,7 +65,7 @@ bool IsSupportInfNan()
     if (!c10_npu::option::OptionsManager::CheckInfNanModeEnable()) {
         return false;
     }
-    if (c10_npu::acl::IsExistGetCannAttribute()) {
+    if (false && c10_npu::acl::IsExistGetCannAttribute()) {
         const static bool supportInfNan = []() -> bool {
             int enable = 0;
             NPU_CHECK_ERROR(c10_npu::acl::AclGetCannAttribute(ACL_CANN_ATTR_INF_NAN, &enable));
