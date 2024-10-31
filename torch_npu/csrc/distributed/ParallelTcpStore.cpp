@@ -20,7 +20,7 @@
 
 namespace c10d {
 namespace pta {
-ParallelStoreServer::ParallelStoreServer(std::string initKey, uint16_t port, c10::optional<std::size_t> numWorkers)
+ParallelStoreServer::ParallelStoreServer(std::string initKey, uint16_t port, c10::optional<std::size_t> numWorkers) noexcept
     : initKey_{ std::move(initKey) }, numWorkers_{ numWorkers }
 {
     auto threadNum = 4U;
@@ -46,7 +46,7 @@ ParallelStoreServer::ParallelStoreServer(std::string initKey, uint16_t port, c10
     }
 }
 
-ParallelStoreServer::ParallelStoreServer(const std::string localSocketPath, CallBackFn callback, CallBackFn cacheCallBack)
+ParallelStoreServer::ParallelStoreServer(const std::string localSocketPath, CallBackFn callback, CallBackFn cacheCallBack) noexcept
     : localSocketPath_(std::move(localSocketPath)), callback_(std::move(callback)), cacheCallback_(std::move(cacheCallBack))
 {
     auto threadNum = 1U;
@@ -292,10 +292,9 @@ std::mutex ParallelTcpStore::cacheServerMutex_;
 std::unordered_map<uint16_t, std::weak_ptr<pta::ParallelStoreServer>> ParallelTcpStore::cachedServers_;
 
 ParallelTcpStore::ParallelTcpStore(const std::string &host, const int16_t &localRank, const int16_t &agentPid,
-    const c10d::TCPStoreOptions &opts)
+    const bool &enableTiered, const c10d::TCPStoreOptions &opts)
     : Store(opts.timeout)
 {
-    const std::string socketName = "local_abstract_namespace" + std::to_string(agentPid);
     if (opts.isServer) {
         if (opts.multiTenant) {
             server_ = GetSharedServer(initKey_, opts.port, opts.numWorkers);
@@ -303,16 +302,28 @@ ParallelTcpStore::ParallelTcpStore(const std::string &host, const int16_t &local
             server_ = std::make_shared<pta::ParallelStoreServer>(initKey_, opts.port, opts.numWorkers);
         }
     }
-
-    if (localRank == -1) {
-        proxy_ = std::make_unique<pta::Proxy>(socketName, host, opts.port);
-        proxy_->Start();
+    if (!enableTiered) {
+        client_= std::make_unique<pta::Client>(host, opts.port);
+        if (client_->Connect() != 0) {
+        throw std::runtime_error{ std::string("connect tcp client to server(")
+                                      .append(host)
+                                      .append(":")
+                                      .append(std::to_string(opts.port))
+                                      .append(" failed.") };
+        }
     } else {
-        client_.init(socketName);
-        if (client_.LocalConnect() != 0) {
-            throw std::runtime_error{ std::string("connect local client to server failed.") };
+        const std::string socketName = "local_abstract_namespace" + std::to_string(agentPid);
+        if (localRank == -1) {
+            proxy_ = std::make_unique<pta::Proxy>(socketName, host, opts.port);
+            proxy_->Start();
+        } else {
+            client_= std::make_unique<pta::Client>(socketName);
+            if (client_->LocalConnect() != 0) {
+                throw std::runtime_error{ std::string("connect local client to server failed.") };
+            }
         }
     }
+
     if (opts.waitWorkers) {
         IncreaseKey(initKey_, 1);
         if (opts.isServer) {
@@ -326,7 +337,7 @@ ParallelTcpStore::~ParallelTcpStore() noexcept
     if (proxy_) {
         proxy_->Stop();
     } else {
-        client_.LocalClose();
+        client_->LocalClose();
     }
 }
 
@@ -339,7 +350,7 @@ void ParallelTcpStore::set(const std::string &key, const std::vector<uint8_t> &v
     if (proxy_) {
         ret = proxy_->SyncCall(request, response);
     } else {
-        ret = client_.SyncCall(request, response);
+        ret = client_->SyncCall(request, response);
     }
     if (ret != 0) {
         throw std::runtime_error{ std::string("set key ").append(key).append(" failed.") };
@@ -356,7 +367,7 @@ std::vector<uint8_t> ParallelTcpStore::compareSet(const std::string &key, const 
     if (proxy_) {
         ret = proxy_->SyncCall(request, response);
     } else {
-        ret = client_.SyncCall(request, response);
+        ret = client_->SyncCall(request, response);
     }
     if (ret != 0) {
         throw std::runtime_error{ std::string("compare and set key ").append(key).append(" failed.") };
@@ -384,12 +395,12 @@ std::vector<uint8_t> ParallelTcpStore::get(const std::string &key)
             throw std::runtime_error{ std::string("proxy_ sync get msg ").append(" failed.") };
         }
     } else {
-        ret = client_.SyncCall(waitReq, waitResp);
+        ret = client_->SyncCall(waitReq, waitResp);
         if (ret != 0) {
             throw std::runtime_error{ std::string("get key ").append(key).append(" failed.") };
         }
 
-        ret = client_.SyncCall(getReq, getResp);
+        ret = client_->SyncCall(getReq, getResp);
         if (ret != 0) {
             throw std::runtime_error{ std::string("get key ").append(key).append(" failed.") };
         }
@@ -411,7 +422,7 @@ bool ParallelTcpStore::deleteKey(const std::string &key)
     if (proxy_) {
         ret = proxy_->SyncCall(request, response);
     } else {
-        ret = client_.SyncCall(request, response);
+        ret = client_->SyncCall(request, response);
     }
     if (ret != 0) {
         throw std::runtime_error{ std::string("delete key ").append(key).append(" failed.") };
@@ -434,7 +445,7 @@ int64_t ParallelTcpStore::getNumKeys()
     if (proxy_) {
         ret = proxy_->SyncCall(request, response);
     } else {
-        ret = client_.SyncCall(request, response);
+        ret = client_->SyncCall(request, response);
     }
     if (ret != 0) {
         throw std::runtime_error{ "get number keys failed." };
@@ -452,7 +463,7 @@ void ParallelTcpStore::wait(const std::vector<std::string> &keys, const std::chr
 {
     pta::StoreMessage request{ pta::MessageType::WAIT, keys };
     pta::StoreMessage response;
-    client_.SetReceiveTimeout(timeout);
+    client_->SetReceiveTimeout(timeout);
     std::lock_guard<std::mutex> lockGuard{ clientMutex_ };
     DoWait(request, response);
 }
@@ -476,7 +487,7 @@ int64_t ParallelTcpStore::IncreaseKey(const std::string &key, int64_t value)
     if (proxy_) {
         ret = proxy_->SyncCall(request, response);
     } else {
-        ret = client_.SyncCall(request, response);
+        ret = client_->SyncCall(request, response);
     }
 
     if (ret != 0) {
@@ -492,7 +503,7 @@ void ParallelTcpStore::DoWait(const pta::StoreMessage &req, pta::StoreMessage &r
     if (proxy_) {
         ret = proxy_->SyncCall(req, res);
     } else {
-        ret = client_.SyncCall(req, res);
+        ret = client_->SyncCall(req, res);
     }
     if (ret != 0) {
         throw std::runtime_error{ "get number keys failed." };

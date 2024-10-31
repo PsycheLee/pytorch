@@ -34,12 +34,8 @@ static constexpr uint32_t READ_BUF_SZ = 256;
 
 Client::Client(const std::string host, uint16_t port) noexcept : host_{ std::move(host) }, port_{ port }, socketFd_(-1)
 {}
-Client::Client() noexcept {}
-
-void Client::init(std::string localSocketPath) noexcept
-{
-    localSocketPath_ = localSocketPath;
-}
+Client::Client(const std::string localSocketPath) noexcept : localSocketPath_ { std::move(localSocketPath)}
+{}
 
 int Client::Connect() noexcept
 {

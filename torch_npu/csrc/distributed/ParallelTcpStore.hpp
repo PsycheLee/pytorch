@@ -34,8 +34,8 @@ class Proxy;
 using CallBackFn = std::function<StoreMessage(const StoreMessage &)>;
 class ParallelStoreServer {
 public:
-    ParallelStoreServer(std::string initKey, uint16_t port, c10::optional<std::size_t> numWorkers);
-    ParallelStoreServer(const std::string localSocketPath, CallBackFn callback, CallBackFn callbackCache);
+    explicit ParallelStoreServer(std::string initKey, uint16_t port, c10::optional<std::size_t> numWorkers) noexcept;
+    explicit ParallelStoreServer(const std::string localSocketPath, CallBackFn callback, CallBackFn callbackCache) noexcept;
     virtual ~ParallelStoreServer() noexcept;
     void WaitWorkers(const std::chrono::milliseconds &timeout) noexcept;
 
@@ -73,7 +73,8 @@ private:
 
 class ParallelTcpStore : public Store {
 public:
-    explicit ParallelTcpStore(const std::string &host, const int16_t &localRank, const int16_t &agentPid, const TCPStoreOptions &opts = {});
+    explicit ParallelTcpStore(const std::string &host, const int16_t &localRank, const int16_t &agentPid,
+        const bool &enableTiered, const TCPStoreOptions &opts = {});
     ~ParallelTcpStore() noexcept override;
 
 public:
@@ -97,7 +98,7 @@ private:
         c10::optional<std::size_t> numWorkers);
 
 private:
-    pta::Client client_;
+    std::unique_ptr<pta::Client> client_;
     std::unique_ptr<pta::Proxy> proxy_;
     std::shared_ptr<pta::ParallelStoreServer> server_;
     std::mutex clientMutex_;

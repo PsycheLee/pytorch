@@ -15,7 +15,7 @@ from torch.distributed import Store, PrefixStore
 from torch.distributed.elastic.rendezvous.api import RendezvousParameters, RendezvousHandler
 from torch.distributed.elastic.rendezvous.api import rendezvous_handler_registry as handler_registry
 from torch.distributed.elastic.rendezvous.utils import parse_rendezvous_endpoint
-from torch.distributed.run import parse_args as torch_parse_cmd_args
+from torch_npu.distributed.run import parse_args as torch_parse_cmd_args
 from torch_npu.distributed import ParallelStore
 
 log = logging.getLogger(__name__)
@@ -51,19 +51,19 @@ def _create_c10d_store(hostname, port, rank, world_size, timeout) -> Store:
     """
     local_rank = int(os.getenv('LOCAL_RANK', -1))
     agent_pid = int(os.getenv('PROXY_AGENT_PID_USE_LOCAL_SOCKET_PATH', -1))
-
+    enable_tiered = str(os.environ.get("ENABLE_TIERED_PARALLEL_TCPSTORE", None)).lower() == "true"
     # check if port is uint16_t
     if not 0 <= port < 2**16:
         raise ValueError(f"port must have value from 0 to 65535 but was {port}.")
 
     if _torchelastic_use_agent_store():
         attempt = os.environ["TORCHELASTIC_RESTART_COUNT"]
-        tcp_store = ParallelStore(hostname, port, world_size, local_rank, agent_pid, False, timeout)
+        tcp_store = ParallelStore(hostname, port, world_size, local_rank, agent_pid, False, enable_tiered, timeout)
         return PrefixStore(f"/worker/attempt_{attempt}", tcp_store)
     else:
         start_daemon = rank == 0
         return ParallelStore(
-            hostname, port, world_size, local_rank, agent_pid, start_daemon, timeout, multi_tenant=True
+            hostname, port, world_size, local_rank, agent_pid, start_daemon, enable_tiered, timeout, multi_tenant=True
         )
 
 
@@ -110,6 +110,7 @@ class _ParallelTCPRendezvous(RendezvousHandler):
         local_rank: int,
         agent_pid: int,
         run_id: str,
+        enable_tiered: bool,
         timeout: int,
     ):
         self.master_addr = master_addr
@@ -119,6 +120,7 @@ class _ParallelTCPRendezvous(RendezvousHandler):
         self.local_rank = local_rank
         self.agent_pid = agent_pid
         self.run_id = run_id
+        self.enable_tiered = enable_tiered
         self.timeout = timedelta(seconds=timeout)
         self._store: Optional[Store] = None
 
@@ -136,6 +138,7 @@ class _ParallelTCPRendezvous(RendezvousHandler):
                 self.local_rank,
                 self.agent_pid,
                 is_master,
+                self.enable_tiered,
                 self.timeout,
                 multi_tenant=True,
             )
@@ -165,6 +168,11 @@ def _create_parallel_handler(params: RendezvousParameters) -> RendezvousHandler:
             "rank is absent in RendezvousParameters."
             "Try add --node_rank to the cmd request"
         )
+    if 'enable_tiered_parallel_tcpstore' not in origin_args:
+        raise ValueError(
+            "rank is absent in RendezvousParameters."
+            "Try add --enable_tiered_parallel_tcpstore to the cmd request"
+        )
     params.config["rank"] = origin_args.node_rank
 
     if 'master_addr' not in origin_args or 'master_port' not in origin_args:
@@ -186,13 +194,14 @@ def _create_parallel_handler(params: RendezvousParameters) -> RendezvousHandler:
         timeout = int(params.config["timeout"])
     else:
         timeout = _default_timeout_seconds
-
+    os.environ.setdefault("ENABLE_TIERED_PARALLEL_TCPSTORE", str(origin_args.enable_tiered_parallel_tcpstore))
     os.environ.setdefault("TORCH_NPU_ELASTIC_USE_AGENT_STORE", str(True))
+    enable_tiered = str(origin_args.enable_tiered_parallel_tcpstore).lower() == "true"
     local_rank = int(os.getenv('LOCAL_RANK', -1))
     agent_pid = os.getpid()
     os.environ.setdefault("PROXY_AGENT_PID_USE_LOCAL_SOCKET_PATH", str(agent_pid))
     return _ParallelTCPRendezvous(
-        master_addr, master_port, rank, world_size, local_rank, agent_pid, run_id, timeout
+        master_addr, master_port, rank, world_size, local_rank, agent_pid, run_id, enable_tiered, timeout
     )
 
 

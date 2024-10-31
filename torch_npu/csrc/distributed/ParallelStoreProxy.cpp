@@ -8,7 +8,7 @@
 
 namespace c10d {
 namespace pta {
-Proxy::Proxy(const std::string& localSocketPath, const std::string& host, uint16_t port)
+Proxy::Proxy(const std::string& localSocketPath, const std::string& host, uint16_t port) noexcept
     : localServer_{ std::make_unique<pta::ParallelStoreServer>(localSocketPath,
     [this](const StoreMessage &msg) { return this->HandleLocalServerMessage(msg); },
     [this](const StoreMessage &msg) { return this->HandleLocalCacheMessage(msg); }) },
