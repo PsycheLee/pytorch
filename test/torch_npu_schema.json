@@ -6669,7 +6669,7 @@
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
   "torch_c_func: at_npu::native::OpCommand::Name": {
-    "signature": "(const string& name) -> OpCommand&",
+    "signature": "(const string &name) -> OpCommand&",
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
   "torch_c_func: at_npu::native::OpCommand::SetCustomHandler": {
@@ -6688,32 +6688,32 @@
     "signature": "() -> OpCommand&",
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
-  "torch_c_func: at_npu::native::OpCommand::Input(const at::Tensor& input, const string& descName = \"\", const c10::optional& sensitive_format = c10::nullopt, const string& realData = \"\")": {
-    "signature": "(const at::Tensor& input, const string& descName = \"\", const c10::optional& sensitive_format = c10::nullopt, const string& realData = \"\") -> OpCommand&",
+  "torch_c_func: at_npu::native::OpCommand::Input(const at::Tensor &input, const string &descName = \"\", const c10::optional &sensitive_format = c10::nullopt, const string &realData = \"\")": {
+    "signature": "(const at::Tensor &input, const string &descName = \"\", const c10::optional &sensitive_format = c10::nullopt, const string &realData = \"\") -> OpCommand&",
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
-  "torch_c_func: at_npu::native::OpCommand::InputWithoutContiguous(const at::Tensor& input, const string& descName = \"\", const string& realData = \"\")": {
-    "signature": "(const at::Tensor& input, const string& descName = \"\", const string& realData = \"\") -> OpCommand&",
+  "torch_c_func: at_npu::native::OpCommand::InputWithoutContiguous": {
+    "signature": "(const at::Tensor &input, const string &descName = \"\", const string &realData = \"\") -> OpCommand&",
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
-  "torch_c_func: at_npu::native::OpCommand::Input(const c10::ArrayRef& dimListRef, at::IntArrayRef realShape, at::ScalarType toType, CompileType compileType = CompileType::MEMORY_HOST_COMPILE_DEPENDENT, const string& realDtype = \"\", const string& descName = \"\")": {
-    "signature": "(const c10::ArrayRef& dimListRef, at::IntArrayRef realShape, at::ScalarType toType, CompileType compileType = CompileType::MEMORY_HOST_COMPILE_DEPENDENT, const string& realDtype = \"\", const string& descName = \"\") -> OpCommand&",
+  "torch_c_func: at_npu::native::OpCommand::Input(const c10::ArrayRef<T> &dimListRef, at::IntArrayRef realShape, at::ScalarType toType, CompileType compileType = CompileType::MEMORY_HOST_COMPILE_DEPENDENT, const string& realDtype = \"\", const string& descName = \"\")": {
+    "signature": "(const c10::ArrayRef<T> &dimListRef, at::IntArrayRef realShape, at::ScalarType toType, CompileType compileType = CompileType::MEMORY_HOST_COMPILE_DEPENDENT, const string& realDtype = \"\", const string& descName = \"\") -> OpCommand&",
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
-  "torch_c_func: at_npu::native::OpCommand::Input(const c10::IntArrayRef& dimListRef, at::ScalarType toType = at::kLong, CompileType compileType = CompileType::MEMORY_HOST_COMPILE_DEPENDENT, const string& realDtype = \"\", const string& descName = \"\")": {
-    "signature": "(const c10::IntArrayRef& dimListRef, at::ScalarType toType = at::kLong, CompileType compileType = CompileType::MEMORY_HOST_COMPILE_DEPENDENT, const string& realDtype = \"\", const string& descName = \"\") -> OpCommand&",
+  "torch_c_func: at_npu::native::OpCommand::Input(const c10::IntArrayRef &dimListRef, at::ScalarType toType = at::kLong, CompileType compileType = CompileType::MEMORY_HOST_COMPILE_DEPENDENT, const string& realDtype = \"\", const string& descName = \"\")": {
+    "signature": "(const c10::IntArrayRef &dimListRef, at::ScalarType toType = at::kLong, CompileType compileType = CompileType::MEMORY_HOST_COMPILE_DEPENDENT, const string& realDtype = \"\", const string& descName = \"\") -> OpCommand&",
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
-  "torch_c_func: at_npu::native::OpCommand::Input(const c10::ArrayRefdimListRef, at::IntArrayRef realShape, at::ScalarType toType = at::kDouble, CompileType compileType = CompileType::MEMORY_HOST_COMPILE_DEPENDENT, const string& realDtype = \"\")": {
-    "signature": "(const c10::ArrayRefdimListRef, at::IntArrayRef realShape, at::ScalarType toType = at::kDouble, CompileType compileType = CompileType::MEMORY_HOST_COMPILE_DEPENDENT, const string& realDtype = \"\") -> OpCommand&",
+  "torch_c_func: at_npu::native::OpCommand::Input(const c10::ArrayRef<double> &dimListRef, at::IntArrayRef realShape, at::ScalarType toType = at::kDouble, CompileType compileType = CompileType::MEMORY_HOST_COMPILE_DEPENDENT, const string& realDtype = \"\")": {
+    "signature": "(const c10::ArrayRef<double> &dimListRef, at::IntArrayRef realShape, at::ScalarType toType = at::kDouble, CompileType compileType = CompileType::MEMORY_HOST_COMPILE_DEPENDENT, const string& realDtype = \"\") -> OpCommand&",
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
-  "torch_c_func: at_npu::native::OpCommand::Input(const c10::Scalar& input, const at::ScalarType type, CompileType compileType = CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)": {
-    "signature": "(const c10::Scalar& input, const at::ScalarType type, CompileType compileType = CompileType::MEMORY_HOST_COMPILE_INDEPENDENT) -> OpCommand&",
+  "torch_c_func: at_npu::native::OpCommand::Input(const c10::Scalar &input, const at::ScalarType type, CompileType compileType = CompileType::MEMORY_HOST_COMPILE_INDEPENDENT)": {
+    "signature": "(const c10::Scalar &input, const at::ScalarType type, CompileType compileType = CompileType::MEMORY_HOST_COMPILE_INDEPENDENT) -> OpCommand&",
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
   "torch_c_func: at_npu::native::OpCommand::Inputs": {
-    "signature": "(const at::TensorList& inputs) -> OpCommand&",
+    "signature": "(const at::TensorList &inputs) -> OpCommand&",
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
   "torch_c_func: at_npu::native::OpCommand::InputScalarToNPUTensor": {
@@ -6721,23 +6721,23 @@
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
   "torch_c_func: at_npu::native::OpCommand::Output": {
-    "signature": "(at::Tensor& output, const string& descName = \"\", const c10::optional& sensitive_format = c10::nullopt, const string& realType = \"\") -> OpCommand&",
+    "signature": "(at::Tensor &output, const string &descName = \"\", const c10::optional &sensitive_format = c10::nullopt, const string &realType = \"\") -> OpCommand&",
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
-  "torch_c_func: at_npu::native::OpCommand::Attr(const string& name, dataType value)": {
-    "signature": "(const string& name, dataType value) -> OpCommand&",
+  "torch_c_func: at_npu::native::OpCommand::Attr(const string &name, dataType value)": {
+    "signature": "(const string &name, dataType value) -> OpCommand&",
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
-  "torch_c_func: at_npu::native::OpCommand::Attr(const string& name, dataType value, bool cond)": {
-    "signature": "(const string& name, dataType value, bool cond) -> OpCommand&",
+  "torch_c_func: at_npu::native::OpCommand::Attr(const string &name, dataType value, bool cond)": {
+    "signature": "(const string &name, dataType value, bool cond) -> OpCommand&",
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
   "torch_c_func: at_npu::native::OpCommand::Run": {
     "signature": "() -> void",
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
-  "torch_c_func: at_npu::native::OpCommand::Sync(c10::SmallVector<int64_t, N>& sync_index)": {
-    "signature": "(c10::SmallVector<int64_t, N>& sync_index) -> OpCommand&",
+  "torch_c_func: at_npu::native::OpCommand::Sync(c10::SmallVector<int64_t, N> &sync_index)": {
+    "signature": "(c10::SmallVector<int64_t, N> &sync_index) -> OpCommand&",
     "file": "torch_npu/csrc/framework/OpCommand.h"
   },
   "torch_c_func: at_npu::native::OpCommand::Sync()": {
