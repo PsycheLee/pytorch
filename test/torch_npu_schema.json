@@ -6792,8 +6792,8 @@
     "signature": "(c10::IntArrayRef sizes, const c10::TensorOptions& options, int64_t format, bool keep_format = false) -> at::Tensor",
     "file": "torch_npu/csrc/core/npu/NPUFormat.h"
   },
-  "char* c10_npu::c10_npu_get_error_message": {
-    "signature": "() -> const",
+  "torch_c_func: c10_npu::c10_npu_get_error_message": {
+    "signature": "() -> char*",
     "file": "torch_npu/csrc/core/npu/NPUException.h"
   }
 }
