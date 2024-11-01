@@ -1,3 +1,4 @@
+#include <iostream>
 #include <c10/util/Exception.h>
 #include <torch/csrc/profiler/util.h>
 #include <torch/csrc/profiler/api.h>
@@ -236,6 +237,16 @@ static void parseInputShapesAndDtypes(const at::RecordFunction &fn,
     }
 }
 
+void printCallStack(std::string name, std::vector<std::string> call_stack)
+{
+    std::cout<<std::endl;
+    std::cout<<name<<":"<<std::endl;
+    for (auto str : call_stack) {
+        std::cout<<str<<";";
+    }
+    std::cout<<std::endl;
+}
+
 static void registerCallback(const std::unordered_set<at::RecordScope> &scopes)
 {
     auto registeration_state_ptr = NpuProfilerThreadLocalState::getTLS();
@@ -264,6 +275,7 @@ static void registerCallback(const std::unordered_set<at::RecordScope> &scopes)
                     cs = cs.empty() ? torch::profiler::impl::prepareCallstack(torch::jit::tracer::pythonCallstack()) : cs;
                     data_ptr->stack = torch::profiler::impl::callstackStr(cs);
                 }
+                printCallStack(data_ptr->name, data_ptr->stack);
                 if (C10_UNLIKELY(config.with_modules && fn.scope() != at::RecordScope::BACKWARD_FUNCTION)) {
                     data_ptr->module_hierarchy = torch::jit::currentModuleHierarchy();
                 }
