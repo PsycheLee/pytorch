@@ -46,7 +46,7 @@ ReuseMode OptionsManager::GetMultiStreamMemoryReuse()
                 mode = AVOID_RECORD_STREAM;
                 break;
             default:
-                TORCH_CHECK(false, "MULTI_STREAM_MEMORY_REUSE only allow 0, 1, 2", PTA_ERROR(ErrCode::VALUE));
+                TORCH_CHECK(false, "MULTI_STREAM_MEMORY_REUSE should be 0, 1 or 2", PTA_ERROR(ErrCode::VALUE));
         }
         return mode;
     }();
@@ -134,6 +134,9 @@ uint32_t OptionsManager::CheckUseHcclAsyncErrorHandleEnable()
     char* asyncErrorHandling_val = std::getenv("HCCL_ASYNC_ERROR_HANDLING");
     int64_t asyncErrorHandlingFlag =
         (asyncErrorHandling_val != nullptr) ? strtol(asyncErrorHandling_val, nullptr, 10) : 1;
+    if(asyncErrorHandlingFlag != 0 && asyncErrorHandlingFlag != 1){
+        TORCH_CHECK(false, "HCCL_ASYNC_ERROR_HANDLING should be 0 or 1.", PTA_ERROR(ErrCode::VALUE));
+    }
     return static_cast<uint32_t>(asyncErrorHandlingFlag);
 }
 
@@ -141,6 +144,9 @@ uint32_t OptionsManager::CheckUseDesyncDebugEnable()
 {
     char* desyncDebug_val = std::getenv("HCCL_DESYNC_DEBUG");
     int64_t desyncDebugFlag = (desyncDebug_val != nullptr) ? strtol(desyncDebug_val, nullptr, 10) : 0;
+    if(desyncDebug_val != 0 && desyncDebug_val != 1){
+        TORCH_CHECK(false, "HCCL_DESYNC_DEBUG should be 0 or 1.", PTA_ERROR(ErrCode::VALUE));
+    }
     return static_cast<uint32_t>(desyncDebugFlag);
 }
 
@@ -149,6 +155,9 @@ bool OptionsManager::isACLGlobalLogOn(aclLogLevel level)
     const static int getACLGlobalLogLevel = []() -> int {
         char* env_val = std::getenv("ASCEND_GLOBAL_LOG_LEVEL");
         int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : ACL_ERROR;
+        if(envFlag != 0 && envFlag != 1 && envFlag != 2 && envFlag != 3 && envFlag != 4){
+            TORCH_CHECK(false, "ASCEND_GLOBAL_LOG_LEVEL should be 0, 1, 2, 3 or 4.", PTA_ERROR(ErrCode::VALUE));
+        }
         return static_cast<int>(envFlag);
     }();
     return (getACLGlobalLogLevel <= level);
@@ -273,7 +282,7 @@ uint32_t OptionsManager::GetSilenceCheckFlag()
                 mode = PRINT_ALL_LOG;
                 break;
             default:
-                TORCH_CHECK(false, "NPU_ASD_ENABLE only allow 0, 1, 2 or 3", PTA_ERROR(ErrCode::VALUE));
+                TORCH_CHECK(false, "NPU_ASD_ENABLE should be 0, 1, 2 or 3", PTA_ERROR(ErrCode::VALUE));
         }
         return static_cast<uint32_t>(silence_check_flag);
     }();
@@ -369,6 +378,9 @@ uint32_t OptionsManager::GetTaskQueueEnable()
     const static uint32_t task_queue_enable = []() -> uint32_t {
         char* env_val = std::getenv("TASK_QUEUE_ENABLE");
         int64_t task_queue_enable = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 1;
+        if(task_queue_enable != 0 && task_queue_enable != 1 && task_queue_enable != 2){
+            TORCH_CHECK(false, "TASK_QUEUE_ENABLE should be 0, 1, 2", PTA_ERROR(ErrCode::VALUE));
+        }
         return static_cast<uint32_t>(task_queue_enable);
     }();
     return task_queue_enable;
