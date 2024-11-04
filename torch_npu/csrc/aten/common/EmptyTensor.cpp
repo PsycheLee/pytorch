@@ -93,9 +93,6 @@ at::Tensor empty_memory_format(c10::IntArrayRef size, c10::optional<at::ScalarTy
 {
     at::Tensor result = empty_cpu(size, dtype_opt, layout_opt, device_opt, pin_memory_opt, memory_format_opt);
     std::cout << "empty_memory_format ==== " << std::endl;
-    // if (C10_UNLIKELY(at::globalContext().deterministicAlgorithms())) {
-    //     at::native::fill_empty_deterministic_(result);
-    // }
     return result;
 }
 
@@ -104,15 +101,8 @@ at::Tensor empty_strided(c10::IntArrayRef size, c10::IntArrayRef stride, c10::op
 {
     at::Tensor result = empty_strided_cpu(size, stride, dtype_opt, layout_opt, device_opt, pin_memory_opt);
     std::cout << "empty_strided ==== " << std::endl;
-    // if (C10_UNLIKELY(at::globalContext().deterministicAlgorithms())) {
-    //     at::native::fill_empty_deterministic_(result);
-    // }
     return result;
 }
 
-// TORCH_LIBRARY_IMPL(aten, CPU, m) {
-//   m.impl("empty.memory_format", TORCH_FN(empty_memory_format));
-//   m.impl("empty_strided", TORCH_FN(empty_strided));
-// }
 }
 }
