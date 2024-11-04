@@ -1880,6 +1880,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
 {
     check_npu_tensors_different_devices(tensors);
     std::vector<at::Tensor> tensors_cp = {tensors[0]};
+    ASCEND_LOGE("allreduce tensors_cp %p", tensors_cp[0].data_ptr());
     std::string functionName = __FUNCTION__;
     return collective(
         tensors_cp,
@@ -1893,9 +1894,11 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(input);
             auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
+            ASCEND_LOGE("allreduce fn inputDataPtr %p, outputDataPtr %p", inputDataPtr, outputDataPtr);
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclAllreduce", numel, hcclType, comm), stream.stream(false));
+                ASCEND_LOGE("allreduce hccl inputDataPtr %p, outputDataPtr %p", inputDataPtr, outputDataPtr);
                 auto hccl_result = HcclAllReduce(
                     inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream.stream(false));
                 *is_dispatched = true;
