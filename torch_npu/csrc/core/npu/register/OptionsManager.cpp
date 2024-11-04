@@ -144,7 +144,7 @@ uint32_t OptionsManager::CheckUseDesyncDebugEnable()
 {
     char* desyncDebug_val = std::getenv("HCCL_DESYNC_DEBUG");
     int64_t desyncDebugFlag = (desyncDebug_val != nullptr) ? strtol(desyncDebug_val, nullptr, 10) : 0;
-    if(desyncDebug_val != 0 && desyncDebug_val != 1){
+    if(desyncDebugFlag != 0 && desyncDebugFlag != 1){
         TORCH_CHECK(false, "HCCL_DESYNC_DEBUG should be 0 or 1.", PTA_ERROR(ErrCode::VALUE));
     }
     return static_cast<uint32_t>(desyncDebugFlag);
