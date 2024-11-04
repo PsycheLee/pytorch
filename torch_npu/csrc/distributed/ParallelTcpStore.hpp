@@ -73,7 +73,7 @@ private:
 
 class ParallelTcpStore : public Store {
 public:
-    explicit ParallelTcpStore(const std::string &host, const int16_t &localRank, const int16_t &agentPid,
+    explicit ParallelTcpStore(const std::string &host, const uint32_t &localRank, const uint32_t &agentPid,
         const bool &enableTiered, const TCPStoreOptions &opts = {});
     ~ParallelTcpStore() noexcept override;
 
