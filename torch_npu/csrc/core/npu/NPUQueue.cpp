@@ -17,6 +17,7 @@
 #include <sys/eventfd.h>
 #include <sys/prctl.h>
 #include <third_party/acl/inc/acl/acl_rt.h>
+#include <atomic>
 
 namespace c10_npu {
 
@@ -150,6 +151,7 @@ NPUCallBackRegisterBuilder::NPUCallBackRegisterBuilder(const ACL_EXEC_FUNC& exec
 // it does not make full use of concurrent design capabilities.
 static constexpr size_t kQueueCapacity = 4096;
 static std::string repo_error;
+static std::atomic<uint32_t> queue_write_wait = 0;
 
 std::string get_func_error_msg(void* error_paras)
 {
@@ -432,6 +434,7 @@ void Repository::Enqueue(void* cur_paras) {
       SetWriteWorking(false);
       __sync_synchronize();
       if (IsFullQueue()) {
+        queue_write_wait++;
 #ifndef BUILD_LIBTORCH
         // double check the current thread hold a Gil lock
         if (PyGILState_Check()) {
@@ -443,6 +446,7 @@ void Repository::Enqueue(void* cur_paras) {
 #else
         s = eventfd_read(efd_write, &u);
 #endif
+        queue_write_wait--;
         if (s != 0) {
           if (errno == EINTR) {
             continue;
@@ -484,7 +488,9 @@ void Repository::Dequeue() {
   SetReadWorking(true);
   while (ret == false && GetStatus() != RepoStatus::CAN_EXIT) {
     if (GetStatus() == RepoStatus::STOP_EXIT) {
-        ClearQueue();
+        while (queue_write_wait > 0) {
+            ClearQueue();
+        }
     }
     ret = ReadQueue();
     if (ret == false) {
