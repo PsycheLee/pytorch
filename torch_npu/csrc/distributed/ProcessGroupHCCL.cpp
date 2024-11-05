@@ -2656,7 +2656,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
             cmd.SetCustomHandler(hccl_call);
             cmd.Run();
 
-                return HCCL_SUCCESS;
+            return HCCL_SUCCESS;
         },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {
             work->lazyDestroy(inputFlattened);
@@ -2750,7 +2750,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base(
             cmd.Name("HcclReduceScatter");
             cmd.SetCustomHandler(hccl_call);
             cmd.Run();
-
+            // 测试
             return HCCL_SUCCESS;
         },
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
