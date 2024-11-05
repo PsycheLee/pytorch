@@ -291,7 +291,7 @@ bool ParallelStoreServer::CheckAllKeysExistInLock(const std::vector<std::string>
 std::mutex ParallelTcpStore::cacheServerMutex_;
 std::unordered_map<uint16_t, std::weak_ptr<pta::ParallelStoreServer>> ParallelTcpStore::cachedServers_;
 
-ParallelTcpStore::ParallelTcpStore(const std::string &host, const uint32_t &localRank, const uint32_t &agentPid,
+ParallelTcpStore::ParallelTcpStore(const std::string &host, const int32_t &localRank, const uint32_t &agentPid,
     const bool &enableTiered, const c10d::TCPStoreOptions &opts)
     : Store(opts.timeout)
 {

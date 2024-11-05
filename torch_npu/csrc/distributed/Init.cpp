@@ -474,7 +474,7 @@ Example::
       .def(py::init([](const std::string &host,
                       uint16_t port,
                       int worldSize,
-                      uint32_t localRank,
+                      int32_t localRank,
                       uint32_t agentPid,
                       bool isServer,
                       bool enable_tiered,
