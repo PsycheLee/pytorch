@@ -249,6 +249,9 @@ class TestPublicApiCompatibility(TestCase):
         fp.close()
         base_schema = {key: val for key, val in base_schema_.items() if not key.startswith("torch_c_func:")}
 
+        base_schema = {key: val for key, val in base_schema_.items() if not key.startswith("torch_c_func:")
+                       and not key.startswith("torch_npu_public_env:")}
+
         content = {}
 
         def test_module(modname):
@@ -366,6 +369,37 @@ class TestPublicApiCompatibility(TestCase):
         msg += "\n\nFull list:\n"
         msg += "\n".join(map(str, failure_list))
 
+        self.assertTrue(not failure_list, msg)
+
+
+
+    def test_public_environments(self):
+        torch_npu_path = os.path.abspath(os.path.dirname(torch_npu.__file__))
+
+        fp = open(get_file_path_2(os.path.dirname(os.path.dirname(__file__)), "torch_npu_schema.json"))
+        base_schema = json.load(fp)
+        fp.close()
+        failure_list = []
+
+        file = "torch_npu/csrc/core/npu/register/OptionsManager.h"
+        path = os.path.join(torch_npu_path, "include", file)
+        fp = open(path, mode='r')
+        context = fp.read()
+        fp.close()
+
+        for key, value in base_schema.items():
+            if key.startswith("torch_npu_public_env"):
+                base_mode = value["mode"]
+                if base_mode not in context:
+                    key = key.replace("torch_npu_public_env: ", "")
+                    failure_list.append(f"# {key}:")
+                    failure_list.append(f"  - the mode of the environment variable {key} has been changed.")
+
+        msg = "All the environment variable's mode below do not meet the compatibility guidelines. "
+        msg += "If the change timeline has been reached, you can modify the torch_npu_schema.json to make it OK."
+        msg += "\n\nFull list:\n"
+        msg += "\n".join(map(str, failure_list))
+        # empty lists are considered false in python
         self.assertTrue(not failure_list, msg)
 
 
