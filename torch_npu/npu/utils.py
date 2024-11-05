@@ -18,7 +18,7 @@ __all__ = ["synchronize", "device_count", "can_device_access_peer", "set_device"
            "stream", "set_stream", "current_stream", "default_stream", "set_sync_debug_mode", "get_sync_debug_mode",
            "init_dump", "set_dump", "finalize_dump", "get_soc_version", "is_support_inf_nan", "is_bf16_supported",
            "get_npu_overflow_flag", "npu_check_overflow", "clear_npu_overflow_flag", "current_blas_handle",
-           "check_uce_in_memory", "stress_detect"]
+           "check_uce_in_memory", "stress_detect", "set_threads_affinity","reset_threads_affinity"]
 
 
 def synchronize(device=None):
@@ -394,3 +394,13 @@ def current_blas_handle():
 def check_uce_in_memory(device_id):
     torch_npu.npu._lazy_init()
     return torch_npu._C._npu_check_uce_in_memory(device_id)
+
+def set_threads_affinity():
+    torch_npu.npu._lazy_init()
+    torch_npu._C._npu_set_threads_affinity()
+    return None
+
+def reset_threads_affinity():
+    torch_npu.npu._lazy_init()
+    torch_npu._C._npu_reset_threads_affinity()
+    return None
