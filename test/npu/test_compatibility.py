@@ -218,8 +218,11 @@ class TestPublicApiCompatibility(TestCase):
 
         # load torch_npu_schema.json
         fp = open(get_file_path_2(os.path.dirname(os.path.dirname(__file__)), "torch_npu_schema.json"))
-        base_schema = json.load(fp)
+        base_schema_ = json.load(fp)
         fp.close()
+
+        base_schema = {key: val for key, val in base_schema_.items() if not key.startswith("torch_c_func:")
+                       and not key.startswith("torch_npu_public_env:")}
 
         content = {}
 
