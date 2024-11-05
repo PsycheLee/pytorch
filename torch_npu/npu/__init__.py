@@ -59,6 +59,8 @@ __all__ = [
     "get_npu_overflow_flag",
     "clear_npu_overflow_flag",
     "stress_detect",
+    "set_threads_affinity",
+    "reset_threads_affinity",
     "get_rng_state",
     "set_rng_state",
     "get_rng_state_all",
@@ -128,7 +130,7 @@ from .utils import (synchronize, device_count, can_device_access_peer, set_devic
                     device, device_of, stream, set_stream, current_stream, default_stream, set_sync_debug_mode,
                     get_sync_debug_mode, init_dump, current_blas_handle, is_bf16_supported,
                     utilization, finalize_dump, set_dump, get_npu_overflow_flag, clear_npu_overflow_flag, mem_get_info,
-                    check_uce_in_memory, stress_detect)
+                    check_uce_in_memory, stress_detect, set_threads_affinity, reset_threads_affinity)
 from ._recovery import restart_device, stop_device
 from .streams import Stream, Event, SyncLaunchStream
 from .mstx import mstx
