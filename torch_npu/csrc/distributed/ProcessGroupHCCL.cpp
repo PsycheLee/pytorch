@@ -3057,7 +3057,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter_tensor_coalesced
             cmd.Name("HcclReduceScatter");
             cmd.SetCustomHandler(hccl_call);
             cmd.Run();
-
+            // 测试
             return HCCL_SUCCESS;
         },
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
