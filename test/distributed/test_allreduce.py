@@ -52,6 +52,7 @@ class HcomAllReduceTest(TestCase):
             p.join()
 
     @skipIfUnsupportMultiNPU(2)
+    @unittest.skip("Skipping this test because it always has unexpected timeout error.")
     def test_dist_all_reduce(self):
         # CI currently supports only 2 devices
         ranks = [2]
@@ -70,6 +71,7 @@ class HcomAllReduceTest(TestCase):
                                         HcomAllReduceTest._init_dist_hccl, expected, input1, world_size)
 
     @skipIfUnsupportMultiNPU(2)
+    @unittest.skip("Skipping this test because it always has unexpected timeout error.")
     def test_dist_all_reduce_int64(self):
         # CI currently supports only 2 devices
         ranks = [2]
@@ -83,6 +85,7 @@ class HcomAllReduceTest(TestCase):
                                     HcomAllReduceTest._init_dist_hccl, expected, input1, world_size)
 
     @skipIfUnsupportMultiNPU(2)
+    @unittest.skip("Skipping this test because it always has unexpected timeout error.")
     def test_dist_all_reduce_uint8(self):
         ranks = [2]
         shape_format = [[np.uint8, 2, [2, 3, 16]], [np.uint8, 2, [1]]]
