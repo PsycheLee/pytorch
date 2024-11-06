@@ -26,15 +26,13 @@ void Mark(const char *message)
     }
     RECORD_FUNCTION("mark_op", std::vector<c10::IValue>({}));
     c10::DeviceIndex device_id = -1;
-    aclrtStream stream = c10_npu::getCurrentNPUStreamNoWait(device_id);
-    auto mark_call = [msg_ptr = std::make_shared<std::string>(message), stream]() -> int {
-        (void)profMark(msg_ptr->c_str(), stream);
+    aclrtStream acl_stream = c10_npu::getCurrentNPUStreamNoWait(device_id);
+    auto mstx_call = [msg_ptr = std::make_shared<std::string>(message), acl_stream]() -> int {
+        (void)profMark(msg_ptr->c_str(), acl_stream);
         return 0;
     };
-    at_npu::native::OpCommand cmd;
-    cmd.Name("mstx_mark_op");
-    cmd.SetCustomHandler(mark_call);
-    cmd.Run();
+    auto stream = c10_npu::getCurrentNPUStream();
+    at_npu::native::OpCommand::RunOpApi("mstx_mark_op", mstx_call, stream.isSyncLaunchStream());
 }
 
 } // profiler
