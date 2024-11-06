@@ -255,6 +255,15 @@ if (DEFINED BUILD_TORCHAIR)
   add_dependencies(${PLUGIN_NAME} copy_torchair_pyfiles)
 endif()
 
+if (DEFINED BUILD_NPU_EXTEND)
+  if(NOT DEFINED NPU_EXTEND_INSTALL_PREFIX)
+    message(FATAL_ERROR, "npu_extend install prefix is not defined")
+  else()
+    execute_process(COMMAND bash ${TORCHNPU_THIRD_PARTY_ROOT}/npu_extend/install.sh ${NPU_EXTEND_INSTALL_PREFIX})
+    message("Copy npu_extend files to ${NPU_EXTEND_INSTALL_PREFIX}")
+  endif()
+endif()
+
 link_directories(${PYTORCH_INSTALL_DIR}/lib)
 link_directories(${TORCHNPU_THIRD_PARTY_ROOT}/acl/libs)
 

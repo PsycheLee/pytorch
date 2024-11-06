@@ -49,6 +49,10 @@ function parse_script_args() {
             export DISABLE_RPC_FRAMEWORK=TRUE
             shift
             ;;
+        --disable_npu_extend)
+            export DISABLE_INSTALL_NPU_EXTEND=TRUE
+            shift
+            ;;
         -*)
             echo "ERROR Unsupported parameters: ${1}"
             return 1
