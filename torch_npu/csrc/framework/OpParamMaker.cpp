@@ -345,6 +345,14 @@ int ExecFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
     return ret;
 }
 
+int ExecFuncV3(c10_npu::queue::QueueParas *in, aclrtStream stream)
+{
+    auto cur_paras = static_cast<ExecuteParasV3 *>(in->paramVal);
+    SetDeterministic();
+    auto ret = cur_paras->customHandler();
+    return ret;
+}
+
 int MemcopyAsyncFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 {
     auto cur_paras = static_cast<c10_npu::queue::CopyParas *>(in->paramVal);
@@ -440,7 +448,10 @@ void CopyFunc(void *dst, void *src)
     dstPtr->paramType = srcPtr->paramType;
     dstPtr->paramLen = srcPtr->paramLen;
     dstPtr->correlation_id = srcPtr->correlation_id;
-    if (srcPtr->paramType == c10_npu::queue::COMPILE_AND_EXECUTE) {
+    if (dstPtr->paramType == c10_npu::queue::COMPILE_AND_EXECUTE_V3) {
+        new (dstPtr->paramVal) ExecuteParasV3();
+        (static_cast<ExecuteParasV3 *>(dstPtr->paramVal))->Copy(*(static_cast<ExecuteParasV3 *>(srcPtr->paramVal)));
+    } else if (srcPtr->paramType == c10_npu::queue::COMPILE_AND_EXECUTE) {
         new (dstPtr->paramVal) ExecuteParas();
         (static_cast<ExecuteParas *>(dstPtr->paramVal))->Copy(*(static_cast<ExecuteParas *>(srcPtr->paramVal)));
     } else if ((srcPtr->paramType == c10_npu::queue::ASYNC_MEMCPY)) {
@@ -477,6 +488,7 @@ using Func = int (*)(c10_npu::queue::QueueParas *, aclrtStream);
 using AsyncFuncMap = std::map<c10_npu::queue::QueueParamType, Func>;
 AsyncFuncMap funcMap = {
     {c10_npu::queue::COMPILE_AND_EXECUTE, ExecFunc},
+    {c10_npu::queue::COMPILE_AND_EXECUTE_V3, ExecFuncV3},
     {c10_npu::queue::ASYNC_MEMCPY, MemcopyAsyncFunc},
     {c10_npu::queue::RECORD_EVENT, RecordEventFunc},
     {c10_npu::queue::WAIT_EVENT, WaitEventFunc},
@@ -508,7 +520,10 @@ void ReleaseParamFunc(void *ptr)
 {
     auto queueParam = static_cast<c10_npu::queue::QueueParas *>(ptr);
     auto type = queueParam->paramType;
-    if (type == c10_npu::queue::COMPILE_AND_EXECUTE) {
+    if (type == c10_npu::queue::COMPILE_AND_EXECUTE_V3) {
+        auto cur_paras = static_cast<ExecuteParasV3 *>(queueParam->paramVal);
+        cur_paras->Release();
+    } else if (type == c10_npu::queue::COMPILE_AND_EXECUTE) {
         auto cur_paras = static_cast<ExecuteParas *>(queueParam->paramVal);
         cur_paras->Release();
     }

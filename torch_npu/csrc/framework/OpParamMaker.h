@@ -19,6 +19,7 @@ namespace native {
 
 typedef union {
     ExecuteParas exeParas;
+    ExecuteParasV3 exeParasV3;
     c10_npu::queue::CopyParas copyParas;
     c10_npu::queue::EventParas eventParas;
 } TaskParas;

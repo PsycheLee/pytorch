@@ -171,6 +171,26 @@ void OpCommand::Run() {
     aclCmds->Pop();
 }
 
+void OpCommand::RunV3(const string &op_name, PROC_FUNC func)
+{
+    RECORD_FUNCTION(op_name, std::vector<c10::IValue>({}));
+#ifndef BUILD_LIBTORCH
+    at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(0, op_name);
+#endif
+
+    ExecuteParasV3 execParams;
+    memset(execParams.opType, '\0', sizeof(execParams.opType));
+    op_name.copy(execParams.opType, op_name.length() + 1);
+    execParams.customHandler = func;
+
+    c10_npu::queue::QueueParas params(c10_npu::queue::COMPILE_AND_EXECUTE_V3, sizeof(ExecuteParasV3), &execParams);
+    c10_npu::enCurrentNPUStream(&params);
+
+#ifndef BUILD_LIBTORCH
+    at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, op_name, params.correlation_id);
+#endif
+}
+
 OpCommand& OpCommand::Sync(c10::SmallVector<int64_t, N> &index) {
   sync_index = index;
   if (!index.empty()) {

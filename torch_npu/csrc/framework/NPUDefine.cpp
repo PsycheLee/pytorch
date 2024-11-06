@@ -43,6 +43,17 @@ namespace at_npu
       this->constParams = other.constParams;
     }
 
+    void ExecuteParasV3::Release()
+    {
+        customHandler = nullptr;
+    }
+
+    void ExecuteParasV3::Copy(ExecuteParasV3 &other)
+    {
+        strncpy(this->opType, other.opType, sizeof(ExecuteParasV3::opType) - 1);
+        this->customHandler = other.customHandler;
+    }
+
     NPUStatus DestroyAclParams(ACL_PARAMS& params)
     {
       if (params.input_num != 0) {
