@@ -507,24 +507,24 @@ class DataFlowGraph:
         the event tree partially.
         Consider the following code:
         ```
-        with record_function("## Init ##"):
+        with record_function("## My Annotation ##"):
             x.zero_()
             y.zero_()
         ```
         The event tree will look like:
           <Python context>
-            TorchOp: "## Init ##"
+            TorchOp: "## My Annotation ##"
               TorchOp: zero_
-                TorchOp: fill_
+                TorchOp: aclnnInplaceZero
               TorchOp: zero_
-                TorchOp: fill_
+                TorchOp: aclnnInplaceZero
 
         It's important to select the right operator as a node in the
-        dataflow graph. In this case, choosing "## Init ##" loses
-        detail from subsequent calls, while `fill_` makes the graph
-        too detailed. The best nodes are top-level torch ops matching
-        the torch operator schema. Memory allocations and frees should
-        also be included to capture all memory usage.
+        dataflow graph. In this case, choosing "## My Annotation ##"
+        loses detail from subsequent calls, while `aclnnInplaceZero`
+        makes the graph too detailed. The best nodes are top-level 
+        torch ops matching the torch operator schema. Memory allocations
+        and frees should also be included to capture all memory usage.
         """
         leaf_events: List[_ProfilerEvent] = []
         for event in traverse_dfs(root_nodes, children_fn=lambda e: self._get_children(e)):
