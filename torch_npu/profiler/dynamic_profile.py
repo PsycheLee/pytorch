@@ -40,6 +40,7 @@ def _init_logger(path: str):
 
 class _ConfigContext():
     DEFAULT_ACTIVE_NUM = 1
+    DEFAULT_START_STEP = 0
 
     def __init__(self, path: str):
         self.activity_set = set()
@@ -52,6 +53,7 @@ class _ConfigContext():
         self.with_modules = False
         self.experimental_config = None
         self.active = 1
+        self._start_step = 0
         self.parse(path)
 
     @_no_exception_func()
@@ -78,6 +80,10 @@ class _ConfigContext():
         self.with_flops = json_data.get('with_flops', False)
         self.with_modules = json_data.get('with_modules', False)
         self.active = json_data.get('active', self.DEFAULT_ACTIVE_NUM)
+        self._start_step = json_data.get("start_step", self.DEFAULT_START_STEP)
+        if not isinstance(self._start_step, int) or self._start_step < 0:
+            logger.info(f"Start is not valid, will be reset to {self.DEFAULT_START_STEP}.")
+            self._start_step = self.DEFAULT_START_STEP
         exp_config = json_data.get('experimental_config')
         if not exp_config:
             self.experimental_config = None
@@ -132,6 +138,9 @@ class _ConfigContext():
             return self.DEFAULT_ACTIVE_NUM
         return self.active
 
+    def start_step(self) -> int:
+        return self._start_step
+
     def experimental_config(self) -> _ExperimentalConfig:
         return self.experimental_config
 
@@ -145,6 +154,7 @@ class _DynamicProfile():
         self.cur_mtime = None
         self.step_num = 0
         self.cur_step = 0
+        self.profiler_step = 0
 
     @staticmethod
     def init_default_config(path: str):
@@ -157,6 +167,7 @@ class _DynamicProfile():
             "with_stack": False,
             "with_flops": False,
             "with_modules": False,
+            "start_step": 0,
             "active": 1,
             "experimental_config": {
                 "profiler_level": "Level0",
@@ -189,6 +200,9 @@ class _DynamicProfile():
     @_no_exception_func()
     def step(self):
         self.cur_step += 1
+        if os.path.exists(self.config_path) and self.file_changed():
+            self.cfg_ctx = _ConfigContext(self.config_path)
+
         if self.prof:
             self.prof.step()
             self.step_num += 1
@@ -197,9 +211,8 @@ class _DynamicProfile():
                 self.prof = None
                 self.cfg_ctx = None
                 logger.info(f"Stop Dynamic Profiler at {self.cur_step} step.")
-        elif os.path.exists(self.config_path) and self.file_changed():
+        elif self.cfg_ctx is not None and self.cur_step == self.cfg_ctx.start_step():
             self.step_num = 0
-            self.cfg_ctx = _ConfigContext(self.config_path)
             self.enable_prof()
 
     @_no_exception_func()
