@@ -193,7 +193,7 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     std::string json_path = GetAclConfigJsonPath();
     const char *json_path_ptr = json_path == "" ? nullptr : json_path.c_str();
     ASCEND_LOGD("get acl json path:%s.", json_path_ptr);
-    auto init_ret = aclInit(json_path_ptr);
+    auto init_ret = aclInit(nullptr);
     // The aclinit function is an important low-level aclInit interface that can only be called once in PTA.
     // However, because of the different business codes, aclinit may be successfully invoked by other frameworks or components.
     // ACL_ERROR_REPEAT_INITIALIZE means that aclInit is not called by PTA, so we save the flag variable to control aclFinalize.

@@ -1756,6 +1756,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
 
     const auto devices = getDeviceList(inputs);
     auto key = getKeyFromDevices(devices);
+    /*
     std::vector<std::shared_ptr<HCCLComm>> hcclComms;
     if (!options_->hccl_config.empty()) {
         HcclCommConfig config = createHcclCommConfigWithOptions();
@@ -1770,6 +1771,9 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     syncStreams(devices, hcclEvents_[key], hcclStreams);
     // Work itself will create the events on all NPUs of tensors
     auto work = initWork(devices, rank_, opType);
+    */
+    return initWork(devices, rank_, opType);
+    /*
     // Store references to outputs to be used by WorkHCCL::result and operator<<.
     work->outputs_ = std::make_shared<std::vector<at::Tensor>>(outputs);
     
@@ -1905,6 +1909,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
     }
     
     return work;
+    */
 }
 
 template <typename Fn, typename PreProcess, typename PostProcess>

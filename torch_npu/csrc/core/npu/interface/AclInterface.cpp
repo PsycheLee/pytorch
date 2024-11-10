@@ -161,12 +161,15 @@ aclError AclrtSetStreamFailureMode(aclrtStream stream, uint64_t mode) {
   if (stream == nullptr) { // default stream
     return ACL_ERROR_INVALID_PARAM;
   }
+  return ACL_SUCCESS;
+  /*
   typedef aclError(*aclrtSetStreamFailureModeFunc)(aclrtStream, uint64_t);
   static aclrtSetStreamFailureModeFunc func = (aclrtSetStreamFailureModeFunc)GET_FUNC(aclrtSetStreamFailureMode);
   if (func == nullptr) {
     return ACL_SUCCESS;
   }
   return func(stream, mode);
+  */
 }
 
 aclError AclrtSetOpWaitTimeout(uint32_t timeout) {

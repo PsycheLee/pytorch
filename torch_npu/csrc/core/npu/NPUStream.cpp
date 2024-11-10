@@ -307,7 +307,7 @@ aclrtStream NPUStream::stream() const
 {
     auto ptr = NPUStream_internals(getDefaultNPUStream());
     AT_ASSERT(ptr, PTA_ERROR(ErrCode::PTR));
-    if (!this->isSyncLaunchStream() && ptr->repo->CheckInit()) {
+    if (!this->isSyncLaunchStream() && ptr->repo->CheckInit() && false) {
         NPUStatus ret = ptr->repo->MakeSureQueueEmpty();
         if (ret != SUCCESS) {
             ASCEND_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
