@@ -1175,7 +1175,12 @@ void ProcessGroupHCCL::createHCCLComm(
         }
 
         // Creates the HCCL streams
-        streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
+        auto current_Stream = c10_npu::getCurrentNPUStream(devices[i].index());
+        if (!current_Stream.isSyncLaunchStream()) {
+            streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
+        } else {
+            streamVal.push_back(c10_npu::getNPUStreamFromSyncLaunchPool(devices[i].index()));
+        }
     }
 }
 
@@ -1220,7 +1225,12 @@ bool ProcessGroupHCCL::createHCCLCommEx(
             }
             hcclComms[i] = comm;
             // Creates the HCCL streams
-            streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
+            auto current_Stream = c10_npu::getCurrentNPUStream(devices[i].index());
+            if (!current_Stream.isSyncLaunchStream()) {
+                streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
+            } else {
+                streamVal.push_back(c10_npu::getNPUStreamFromSyncLaunchPool(devices[i].index()));
+            }
         }
         auto endTime = std::chrono::steady_clock::now();
         auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
@@ -1274,7 +1284,12 @@ bool ProcessGroupHCCL::createHCCLCommEx(
         }
         hcclComms[i] = subComm;
         // Creates the HCCL streams
-        streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
+        auto current_Stream = c10_npu::getCurrentNPUStream(devices[i].index());
+        if (!current_Stream.isSyncLaunchStream()) {
+            streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
+        } else {
+            streamVal.push_back(c10_npu::getNPUStreamFromSyncLaunchPool(devices[i].index()));
+        }
     }
     auto subEndTime = std::chrono::steady_clock::now();
     auto subTimeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(subEndTime - subStartTime);
