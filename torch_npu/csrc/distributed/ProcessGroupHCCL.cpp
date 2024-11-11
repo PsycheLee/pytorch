@@ -2154,6 +2154,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
                 *is_dispatched = true;
                 return hccl_result;
             };
+            ASCEND_LOGI("HcclAllreduce input.scalar_type=%d, output.scalar_type=%d", input.scalar_type(), output.scalar_type());
             at_npu::native::OpCommand::RunOpApi("HcclAllreduce", hccl_call);
 
             return HCCL_SUCCESS;
@@ -2262,6 +2263,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::broadcast(
                 *is_dispatched = true;
                 return hccl_result;
             };
+            ASCEND_LOGI("HcclBroadcast input.scalar_type=%d, output.scalar_type=%d", input.scalar_type(), output.scalar_type());
             at_npu::native::OpCommand::RunOpApi("HcclBroadcast", hccl_call);
 
             return HCCL_SUCCESS;
