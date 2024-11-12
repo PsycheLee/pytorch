@@ -256,7 +256,7 @@ public:
             return c10::make_intrusive<Options>(is_high_priority_stream);
         }
 
-        std::unordered_map<std::string, uint32_t> hccl_config;
+        std::unordered_map<std::string, std::string> hccl_config;
 
         std::chrono::milliseconds opTimeout;
         // Schedule HCCL operations on high priority CUDA streams

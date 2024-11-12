@@ -1737,7 +1737,18 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
     HcclCommConfig config;
     HcclCommConfigInit(&config);
     if (options_->hccl_config.find("hccl_buffer_size") != options_->hccl_config.end()) {
-        config.hcclBufferSize = options_->hccl_config["hccl_buffer_size"];
+        config.hcclBufferSize = static_cast<uint32_t>(std::stoi(options_->hccl_config["hccl_buffer_size"]));
+    }
+    if (options_->hccl_config.find("group_name") != options_->hccl_config.end()) {
+        auto groupName = options_->hccl_config["group_name"];
+        uint32_t commNameLength = groupName.length();
+        if (groupName.length() >= COMM_NAME_MAX_LENGTH) {
+            commNameLength = COMM_NAME_MAX_LENGTH - 1;
+            TORCH_NPU_WARN("If the length of group_name is greater than or equal to COMM_NAME_MAX_LENGTH,",
+            "it will be truncated to a string of length COMM_NAME_MAX_LENGTH - 1.");
+        }
+        strncpy(config.hcclCommName, groupName.c_str(), commNameLength);
+        config.hcclCommName[commNameLength] = '\0';
     }
     return config;
 }
