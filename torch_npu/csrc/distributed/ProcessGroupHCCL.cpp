@@ -444,11 +444,20 @@ std::chrono::milliseconds GetDispatchTimeout()
     uint32_t mindispatchTimeout_ = 120U;
 
     uint32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
+    uint32_t hccl_dispatch_timeout = c10_npu::option::OptionsManager::GetHCCLDispatchTimeout();
     if (hccl_exec_timeout > 0) {
         if (hccl_exec_timeout < dispatchTimeout_ + dispatchoffset && hccl_exec_timeout > mindispatchTimeout_ + dispatchoffset) {
             dispatchTimeout_ = hccl_exec_timeout - dispatchoffset;
         };
     };
+    if (hccl_dispatch_timeout > 0) {
+        dispatchTimeout_ = hccl_dispatch_timeout;
+        if (hccl_exec_timeout > 0 && hccl_exec_timeout < hccl_dispatch_timeout + dispatchoffset) {
+            dispatchTimeout_ = hccl_exec_timeout - dispatchoffset;
+        } else if (hccl_exec_timeout == 0 && hccl_dispatch_timeout > 1770) {
+            dispatchTimeout_ = 1770;
+        }
+    }
     ASCEND_LOGI("set dispatchTimeout_ %u s.", dispatchTimeout_);
     return std::chrono::milliseconds(dispatchTimeout_ * 1000U);
 }

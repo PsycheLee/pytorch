@@ -43,6 +43,7 @@ public:
     static uint32_t GetHCCLConnectTimeout();
     static uint32_t GetHCCLExecTimeout();
     static uint32_t GetHCCLEventTimeout();
+    static uint32_t GetHCCLDispatchTimeout();
     static std::string CheckDisableDynamicPath();
     static int32_t GetACLExecTimeout();
     static int32_t GetACLDeviceSyncTimeout();
