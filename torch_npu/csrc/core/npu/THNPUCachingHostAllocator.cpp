@@ -174,14 +174,32 @@ struct HostAllocator {
         return ACL_ERROR_NONE;
     }
 
-    aclError recordEvent(void *ptr, c10_npu::NPUStream stream)
-    {
-        std::lock_guard<std::mutex> lock(mutex);
+    aclError recordEvent(void *ptr, c10_npu::NPUStream stream) {
+        std::lock_guard <std::mutex> lock(mutex);
 
-        auto it = blocks.find(ptr);
-        if (it == blocks.end()) {
-            // Sync when host memory is allocated by malloc
-            aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
+        const auto it = blocks.find(ptr);
+        if (it != blocks.end()) {
+            // Ensure this passed-in pointer is valid and safe to access.
+            Block &block = it->second;
+            AT_ASSERT(block.allocated, PTA_ERROR(ErrCode::VALUE));
+
+            block.streams.insert(stream);
+            return ACL_ERROR_NONE;
+        }
+
+        // The remaining memory ptr do not correspond to a pinned host memory allocation.
+        // So we need to add stream sync to ensure the host memory is still valid during memory copy async.
+        static const auto exit_memcpy_async_with_condition = c10_npu::acl::IsExistMemcpyAsyncWithCondition();
+        if (exit_memcpy_async_with_condition) {
+            // The new API "aclrtMemcpyAsyncWithCondition" can do sync for memory that is allocated by malloc.
+            static const auto task_queue_enable = c10_npu::option::OptionsManager::GetTaskQueueEnable();
+            if (task_queue_enable) {
+                // Attention: when task queue is enabled，empty queue by "stream()" is enough
+                // for "aclrtMemcpyAsyncWithCondition", no need to sync stream.
+                stream.stream();
+            }
+        } else {
+            const aclError error = c10_npu::acl::AclrtSynchronizeStreamWithTimeout(stream);
             if (error != ACL_ERROR_NONE) {
                 CHECK_AND_THROW_FORCE_STOP(error);
                 CHECK_AND_THROW_UCE_ERROR(error);
@@ -189,13 +207,8 @@ struct HostAllocator {
                 AT_ERROR("ACL stream synchronize failed.");
                 return error;
             }
-            return ACL_ERROR_NONE;
         }
 
-        Block &block = it->second;
-        AT_ASSERT(block.allocated, PTA_ERROR(ErrCode::VALUE));
-
-        block.streams.insert(stream);
         return ACL_ERROR_NONE;
     }
 

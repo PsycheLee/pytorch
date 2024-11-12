@@ -82,19 +82,6 @@ static std::map<const string, const aclDataType>
                                           {"uint8", ACL_UINT8},
                                           {"uint64", ACL_UINT64},
                                           {"string", ACL_STRING}};
-
-aclError AclrtMemcpyAsyncParamCheck(void *dst, size_t destMax, const void *src,
-                                    size_t count, aclrtMemcpyKind kind,
-                                    aclrtStream stream) {
-  auto ret = aclrtMemcpyAsync(dst, destMax, src, count, kind, stream);
-  return ret;
-}
-
-aclError AclrtMemcpyParamCheck(void *dst, size_t destMax, const void *src,
-                               size_t count, aclrtMemcpyKind kind) {
-  auto ret = aclrtMemcpy(dst, destMax, src, count, kind);
-  return ret;
-}
 } // namespace
 
 namespace at_npu {
@@ -187,49 +174,29 @@ aclError CalcuOpUtil::AclrtMemcpyWithModeSwitch(
     size_t dstMax,
     const StorageAndOffsetMemSizePair &src,
     size_t count, aclrtMemcpyKind kind) {
-  void *dst_ptr = static_cast<void *>(
-      static_cast<uint8_t *>(const_cast<void*>(dst.first->data())) + dst.second);
-  void *src_ptr = static_cast<void *>(
-      static_cast<uint8_t *>(const_cast<void*>(src.first->data())) + src.second);
-  return AclrtMemcpyParamCheck(dst_ptr, dstMax, const_cast<void *>(src_ptr),
-                               count, kind);
+    void *dst_ptr = static_cast<void *>(
+        static_cast<uint8_t *>(const_cast<void *>(dst.first->data())) + dst.second);
+    void *src_ptr = static_cast<void *>(
+        static_cast<uint8_t *>(const_cast<void *>(src.first->data())) + src.second);
+    return aclrtMemcpy(dst_ptr, dstMax, const_cast<void *>(src_ptr), count, kind);
 }
 
 aclError CalcuOpUtil::AclrtMemcpyWithModeSwitch(
     const StorageAndOffsetMemSizePair &dst,
     size_t dstMax, const void *src,
     size_t count, aclrtMemcpyKind kind) {
-  void *dst_ptr = static_cast<void *>(
-      static_cast<uint8_t *>(const_cast<void*>(dst.first->data())) + dst.second);
-  return AclrtMemcpyParamCheck(dst_ptr, dstMax, src, count, kind);
+    void *dst_ptr = static_cast<void *>(
+        static_cast<uint8_t *>(const_cast<void *>(dst.first->data())) + dst.second);
+    return aclrtMemcpy(dst_ptr, dstMax, src, count, kind);
 }
 
 aclError CalcuOpUtil::AclrtMemcpyWithModeSwitch(
     void *dst, size_t dstMax,
     const StorageAndOffsetMemSizePair &src,
     size_t count, aclrtMemcpyKind kind) {
-  void *src_ptr = static_cast<void *>(
-      static_cast<uint8_t *>(const_cast<void*>(src.first->data())) + src.second);
-  return AclrtMemcpyParamCheck(dst, dstMax, const_cast<void *>(src_ptr), count,
-                               kind);
-}
-
-aclError CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(const at::Tensor &dst,
-                                                        size_t dstMax,
-                                                        const at::Tensor &src,
-                                                        size_t count,
-                                                        aclrtMemcpyKind kind) {
-  aclError ret = c10_npu::queue::LaunchAsyncCopyTask(
-      dst.data_ptr(), dstMax, src.data_ptr(), count, kind);
-  return ret;
-}
-
-aclError CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(
-    const c10::StorageImpl &dst, size_t dstMax, void *src, size_t count,
-    aclrtMemcpyKind kind) {
-  aclError ret =
-      c10_npu::queue::LaunchAsyncCopyTask(const_cast<void*>(dst.data()), dstMax, src, count, kind);
-  return ret;
+    void *src_ptr = static_cast<void *>(
+        static_cast<uint8_t *>(const_cast<void *>(src.first->data())) + src.second);
+    return aclrtMemcpy(dst, dstMax, const_cast<void *>(src_ptr), count, kind);
 }
 
 int64_t CalcuOpUtil::GetTensorNpuFormat(const at::Tensor &tensor) {

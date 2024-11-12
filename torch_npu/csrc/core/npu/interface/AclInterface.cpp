@@ -69,6 +69,7 @@ LOAD_FUNCTION(aclrtGetLastError)
 LOAD_FUNCTION(aclrtPeekAtLastError)
 LOAD_FUNCTION(aclrtSynchronizeDevice)
 LOAD_FUNCTION(aclrtSynchronizeDeviceWithTimeout)
+LOAD_FUNCTION(aclrtMemcpyAsyncWithCondition)
 
 aclprofStepInfoPtr init_stepinfo() {
   typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -665,6 +666,34 @@ aclError AclrtSynchronizeDeviceWithTimeout(void)
         TORCH_CHECK(func_backup, "Failed to find function ", "aclrtSynchronizeDeviceWithTimeout and aclrtSynchronizeDevice", PTA_ERROR(ErrCode::NOT_FOUND));
         return func_backup();
     }
+}
+
+bool IsExistMemcpyAsyncWithCondition()
+{
+    typedef aclError(*aclrtMemcpyAsyncWithConditionFunc)(void *, size_t, const void *, size_t, aclrtMemcpyKind,
+                                                         aclrtStream);
+    static aclrtMemcpyAsyncWithConditionFunc func =
+        (aclrtMemcpyAsyncWithConditionFunc) GET_FUNC(aclrtMemcpyAsyncWithCondition);
+    return func != nullptr;
+}
+
+aclError AclrtMemcpyAsyncWithCondition(void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind,
+                                       aclrtStream stream)
+{
+    typedef aclError(*aclrtMemcpyAsyncWithConditionFunc)(void *, size_t, const void *, size_t, aclrtMemcpyKind,
+                                                         aclrtStream);
+    static aclrtMemcpyAsyncWithConditionFunc func = nullptr;
+    if (func == nullptr) {
+        func = (aclrtMemcpyAsyncWithConditionFunc) GET_FUNC(aclrtMemcpyAsyncWithCondition);
+    }
+
+    aclError ret;
+    if (func != nullptr) {
+        ret = func(dst, destMax, src, count, kind, stream);
+    } else {
+        ret = aclrtMemcpyAsync(dst, destMax, src, count, kind, stream);
+    }
+    return ret;
 }
 
 } // namespace acl

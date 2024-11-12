@@ -80,15 +80,6 @@ public:
     AclrtMemcpyWithModeSwitch(void *dst, size_t dstMax,
                               const StorageAndOffsetMemSizePair &src,
                               size_t count, aclrtMemcpyKind kind);
-    static aclError LaunchAsyncCopyTaskWithModeSwitch(const at::Tensor &dst,
-                                                      size_t dstMax,
-                                                      const at::Tensor &src,
-                                                      size_t count,
-                                                      aclrtMemcpyKind kind);
-    static aclError LaunchAsyncCopyTaskWithModeSwitch(const c10::StorageImpl &dst,
-                                                      size_t dstMax, void *src,
-                                                      size_t count,
-                                                      aclrtMemcpyKind kind);
 
     static void CheckMemoryOverLaps(c10::ArrayRef<at::Tensor> inputs,
                                     c10::ArrayRef<at::Tensor> outputs);
