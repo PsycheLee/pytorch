@@ -870,6 +870,19 @@ class _NPUMoeComputeExpertTokensOP(torch.autograd.Function):
         return g.op("npu::NPUMoeComputeExpertTokens", sorted_experts, num_experts_i=num_experts)
 
 
+class _NPUGeluOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, x, approximate="none"):
+        return torch.ops.npu.npu_gelu(x, approximate=approximate)
+
+    @staticmethod
+    def symbolic(g,
+                 x: torch.Tensor,
+                 approximate: str = "none"):
+        return g.op("npu::NPUGeluV2", x, approximate_s=approximate)
+
+
 def _wrapper_npu_masked_softmax_with_rel_pos_bias(x, atten_mask, relative_pos_bias, scale_value=1.0,
                                                  inner_precision_mode=0):
     return _NPUMaskedSoftmaxWithRelPosBiasOP.apply(x, atten_mask, relative_pos_bias, scale_value, inner_precision_mode)
@@ -1170,6 +1183,10 @@ def _wrapper_npu_moe_finalize_routing(expanded_permuted_rows, skip1, skip2_optio
                                          scales, expanded_src_to_dst_row, expert_for_source_row)
 
 
+def _wrapper_npu_gelu(x, approximate="none"):
+    return _NPUGeluOP.apply(x, approximate)
+
+
 def _add_onnx_ops():
     torch_npu.npu_one_hot = _wrapper_npu_one_hot
     torch_npu.npu_slice = _wrapper_npu_slice
@@ -1231,3 +1248,4 @@ def _add_onnx_ops():
     torch_npu.npu_quantize = _wrapper_npu_quantize
     torch_npu.npu_moe_compute_expert_tokens = _wrapper_npu_moe_compute_expert_tokens
     torch_npu.npu_moe_finalize_routing = _wrapper_npu_moe_finalize_routing
+    torch_npu.npu_gelu = _wrapper_npu_gelu
