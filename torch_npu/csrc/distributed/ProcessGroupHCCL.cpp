@@ -1738,6 +1738,8 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
     HcclCommConfigInit(&config);
     if (options_->hccl_config.find("hccl_buffer_size") != options_->hccl_config.end()) {
         config.hcclBufferSize = static_cast<uint32_t>(std::stoi(options_->hccl_config["hccl_buffer_size"]));
+        std::cout<<"hccl_config hccl_buffer_size:"<< options_->hccl_config["hccl_buffer_size"] << std::endl;
+        std::cout<<"config.hcclBufferSize:"<< config.hcclBufferSize << std::endl;
     }
     if (options_->hccl_config.find("group_name") != options_->hccl_config.end()) {
         auto groupName = options_->hccl_config["group_name"];
@@ -1749,6 +1751,8 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
         }
         strncpy(config.hcclCommName, groupName.c_str(), commNameLength);
         config.hcclCommName[commNameLength] = '\0';
+        std::cout<<"hccl_config group_name:"<< groupName << std::endl;
+        std::cout<<"config.hcclCommName:"<< config.hcclCommName << std::endl;
     }
     return config;
 }
