@@ -1748,10 +1748,10 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
             TORCH_NPU_WARN("If the length of group_name is greater than or equal to COMM_NAME_MAX_LENGTH,",
             "it will be truncated to a string of length COMM_NAME_MAX_LENGTH - 1.");
         }
-        strncpy(config.hcclCommName, groupName.c_str(), commNameLength);
-        config.hcclCommName[commNameLength] = '\0';
+        strncpy(config.hcclUserGroupName, groupName.c_str(), commNameLength);
+        config.hcclUserGroupName[commNameLength] = '\0';
         std::cout<<"hccl_config group_name:"<< groupName << std::endl;
-        std::cout<<"config.hcclCommName:"<< config.hcclCommName << std::endl;
+        std::cout<<"config.hcclUserGroupName:"<< config.hcclUserGroupName << std::endl;
     }
     return config;
 }
