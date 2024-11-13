@@ -1737,12 +1737,11 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
     HcclCommConfig config;
     HcclCommConfigInit(&config);
     if (options_->hccl_config.find("hccl_buffer_size") != options_->hccl_config.end()) {
-        config.hcclBufferSize = static_cast<uint32_t>(std::stoi(options_->hccl_config["hccl_buffer_size"]));
-        std::cout<<"hccl_config hccl_buffer_size:"<< options_->hccl_config["hccl_buffer_size"] << std::endl;
+        config.hcclBufferSize = std::get<uint32_t>(options_->hccl_config["hccl_buffer_size"]);
         std::cout<<"config.hcclBufferSize:"<< config.hcclBufferSize << std::endl;
     }
     if (options_->hccl_config.find("group_name") != options_->hccl_config.end()) {
-        auto groupName = options_->hccl_config["group_name"];
+        auto groupName = std::get<std::string>(options_->hccl_config["group_name"]);
         uint32_t commNameLength = groupName.length();
         if (groupName.length() >= COMM_NAME_MAX_LENGTH) {
             commNameLength = COMM_NAME_MAX_LENGTH - 1;
