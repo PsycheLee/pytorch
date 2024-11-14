@@ -1,10 +1,8 @@
+import logging
 import multiprocessing
-import os
-from multiprocessing.pool import Pool
-
+from concurrent.futures import ProcessPoolExecutor, as_completed
 
 from .prof_common_func._constant import Constant, print_error_msg
-from .prof_common_func._prof_process import ProfProcess
 from .prof_common_func._path_manager import ProfilerPathManager
 from ._profiling_parser import ProfilingParser
 from ...utils.path_manager import PathManager
@@ -31,29 +29,31 @@ class NpuProfiler:
             return
 
         # 多profiling数据的解析
-        multiprocessing.set_start_method("fork", force=True)
         process_number = min(kwargs.get("max_process_number", Constant.DEFAULT_PROCESS_NUMBER),
                              len(profiler_path_list))
-        pool = ProfProcessPool(processes=process_number)
+        start_method = multiprocessing.get_start_method()
+        if start_method != "fork":
+            multiprocessing.set_start_method("fork", force=True)
+        with ProcessPoolExecutor(max_workers=process_number) as pool:
 
-        for profiler_path in profiler_path_list:
-            PathManager.check_directory_path_writeable(profiler_path)
-            profiling_parser = ProfilingParser(profiler_path, analysis_type, output_path, kwargs)
-            pool.apply_async(profiling_parser.analyse_profiling_data)
-        pool.close()
-        pool.join()
+            profiling_parser_list = []
+            for profiler_path in profiler_path_list:
+                PathManager.check_directory_path_writeable(profiler_path)
+                profiling_parser_list.append(ProfilingParser(profiler_path, analysis_type, output_path, kwargs))
+
+            futures = []
+            for profiling_parser in profiling_parser_list:
+                futures.append(pool.submit(profiling_parser.analyse_profiling_data))
+
+            for future in as_completed(futures):
+                try:
+                    future.result()
+                except ValueError as e:
+                    logging.error(e)
+        if start_method != "fork":
+            multiprocessing.set_start_method(start_method, force=True)
 
     @classmethod
     def _check_input_path(cls, path: str):
         PathManager.check_input_directory_path(path)
         PathManager.check_path_owner_consistent(path)
-
-
-class ProfContext(type(multiprocessing.get_context())):
-    Process = ProfProcess
-
-
-class ProfProcessPool(Pool):
-    def __init__(self, *args, **kwargs):
-        kwargs['context'] = ProfContext()
-        super(ProfProcessPool, self).__init__(*args, **kwargs)
