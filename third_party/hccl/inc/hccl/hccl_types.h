@@ -19,6 +19,7 @@ const uint32_t HCCL_COMM_CONFIG_VERSION = 3;
 const uint32_t HCCL_COMM_DEFAULT_BUFFSIZE = 200;                // 200MB buffer size
 const uint32_t HCCL_COMM_DEFAULT_DETERMINISTIC = 0;             // Disable deterministic calculations
 const uint32_t COMM_NAME_MAX_LENGTH = 128;
+const uint32_t UDI_MAX_LENGTH = 128;
 
 /**
  * @brief HCCL functions return value definition
@@ -124,7 +125,7 @@ typedef struct HcclCommConfigDef {
     uint32_t hcclBufferSize;
     uint32_t hcclDeterministic;
     char hcclCommName[COMM_NAME_MAX_LENGTH];
-    char hcclUserGroupName[COMM_NAME_MAX_LENGTH];
+    char hcclUDI[UDI_MAX_LENGTH];
 } HcclCommConfig;
 
 typedef enum {

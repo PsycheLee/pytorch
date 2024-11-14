@@ -1742,16 +1742,16 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
     }
     if (options_->hccl_config.find("group_name") != options_->hccl_config.end()) {
         auto groupName = std::get<std::string>(options_->hccl_config["group_name"]);
-        uint32_t commNameLength = groupName.length();
-        if (groupName.length() >= COMM_NAME_MAX_LENGTH) {
-            commNameLength = COMM_NAME_MAX_LENGTH - 1;
-            TORCH_NPU_WARN("If the length of group_name is greater than or equal to COMM_NAME_MAX_LENGTH,",
-            "it will be truncated to a string of length COMM_NAME_MAX_LENGTH - 1.");
+        uint32_t udiLength = groupName.length();
+        if (groupName.length() >= UDI_MAX_LENGTH) {
+            udiLength = UDI_MAX_LENGTH - 1;
+            TORCH_NPU_WARN("If the length of group_name is greater than or equal to UDI_MAX_LENGTH,",
+            "it will be truncated to a string of length UDI_MAX_LENGTH - 1.");
         }
-        strncpy(config.hcclUserGroupName, groupName.c_str(), commNameLength);
-        config.hcclUserGroupName[commNameLength] = '\0';
+        strncpy(config.hcclUDI, groupName.c_str(), udiLength);
+        config.hcclUDI[udiLength] = '\0';
         std::cout<<"hccl_config group_name:"<< groupName << std::endl;
-        std::cout<<"config.hcclUserGroupName:"<< config.hcclUserGroupName << std::endl;
+        std::cout<<"config.hcclUDI:"<< config.hcclUDI << std::endl;
     }
     return config;
 }
