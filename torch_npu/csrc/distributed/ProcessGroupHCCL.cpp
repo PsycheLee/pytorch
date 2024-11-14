@@ -1159,7 +1159,12 @@ void ProcessGroupHCCL::createHCCLComm(
         }
 
         // Creates the HCCL streams
-        streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
+        auto current_Stream = c10_npu::getCurrentNPUStream(devices[i].index());
+        if (!current_Stream.isSyncLaunchStream()) {
+            streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
+        } else {
+            streamVal.push_back(c10_npu::getNPUStreamFromSyncLaunchPool(devices[i].index()));
+        }
     }
 }
 
@@ -1204,7 +1209,12 @@ bool ProcessGroupHCCL::createHCCLCommEx(
             }
             hcclComms[i] = comm;
             // Creates the HCCL streams
-            streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
+            auto current_Stream = c10_npu::getCurrentNPUStream(devices[i].index());
+            if (!current_Stream.isSyncLaunchStream()) {
+                streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
+            } else {
+                streamVal.push_back(c10_npu::getNPUStreamFromSyncLaunchPool(devices[i].index()));
+            }
         }
         auto endTime = std::chrono::steady_clock::now();
         auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(endTime - startTime);
@@ -1258,7 +1268,12 @@ bool ProcessGroupHCCL::createHCCLCommEx(
         }
         hcclComms[i] = subComm;
         // Creates the HCCL streams
-        streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
+        auto current_Stream = c10_npu::getCurrentNPUStream(devices[i].index());
+        if (!current_Stream.isSyncLaunchStream()) {
+            streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
+        } else {
+            streamVal.push_back(c10_npu::getNPUStreamFromSyncLaunchPool(devices[i].index()));
+        }
     }
     auto subEndTime = std::chrono::steady_clock::now();
     auto subTimeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(subEndTime - subStartTime);
@@ -2139,6 +2154,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
                 *is_dispatched = true;
                 return hccl_result;
             };
+            ASCEND_LOGI("HcclAllreduce input.scalar_type=%d, output.scalar_type=%d", input.scalar_type(), output.scalar_type());
             at_npu::native::OpCommand::RunOpApi("HcclAllreduce", hccl_call);
 
             return HCCL_SUCCESS;
@@ -2247,6 +2263,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::broadcast(
                 *is_dispatched = true;
                 return hccl_result;
             };
+            ASCEND_LOGI("HcclBroadcast input.scalar_type=%d, output.scalar_type=%d", input.scalar_type(), output.scalar_type());
             at_npu::native::OpCommand::RunOpApi("HcclBroadcast", hccl_call);
 
             return HCCL_SUCCESS;
