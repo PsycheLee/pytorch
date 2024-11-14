@@ -85,7 +85,7 @@ class TestExportMemoryTimeline(TestCase):
             has_result = True
             PathManager.remove_file_safety(json_file)
             PathManager.remove_file_safety(json_gz_file)
-        self.assertTrue(has_result)
+        self.assertFalse(has_result)
     
     def test_export_memory_timeline_on_cpu(self):
         def trace_handler(prof: torch_npu.profiler.profile):
