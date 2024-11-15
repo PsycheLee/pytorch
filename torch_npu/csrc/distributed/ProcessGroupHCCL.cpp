@@ -2697,13 +2697,19 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
     std::vector<at::Tensor>& tensors,
     const c10d::AllreduceOptions& opts)
 {
+    ASCEND_LOGI("HcclAllreduce allreduce start input.scalar_type=%d, output.scalar_type=%d, group id is %s", tensors[0].scalar_type(),
+        tensors[0].scalar_type(), options_->group_id.c_str());
     check_npu_tensors_different_devices(tensors);
     std::vector<at::Tensor> tensors_cp = {tensors[0]};
     std::string functionName = __FUNCTION__;
+    ASCEND_LOGI("HcclAllreduce allreduce collective input.scalar_type=%d, output.scalar_type=%d, group id is %s", tensors_cp[0].scalar_type(),
+        tensors_cp[0].scalar_type(), options_->group_id.c_str());
     return collective(
         tensors_cp,
         tensors_cp,
         [&](at::Tensor& input, at::Tensor& output, HcclComm comm, c10_npu::NPUStream& stream, std::shared_ptr<bool> is_dispatched) {
+            ASCEND_LOGI("HcclAllreduce hccl_call enter input.scalar_type=%d, output.scalar_type=%d, group id is %s", input.scalar_type(),
+                output.scalar_type(), options_->group_id.c_str());
             auto hcclType = getHcclDataType(input.scalar_type());
             checkSupportedDataType(hcclType, functionName);
             RECORD_FUNCTION("HcclAllreduce", std::vector<c10::IValue>({input}));
@@ -2720,6 +2726,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
                 *is_dispatched = true;
                 return hccl_result;
             };
+            ASCEND_LOGI("HcclAllreduce hccl_call input.scalar_type=%d, output.scalar_type=%d, group id is %s", input.scalar_type(),
+                output.scalar_type(), options_->group_id.c_str());
             at_npu::native::OpCommand::RunOpApi("HcclAllreduce", hccl_call);
 
             return HCCL_SUCCESS;
@@ -2810,11 +2818,17 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::broadcast(
     std::vector<at::Tensor>& tensors,
     const c10d::BroadcastOptions& opts)
 {
+    ASCEND_LOGI("HcclBroadcast broadcast start input.scalar_type=%d, output.scalar_type=%d, group id is %s", tensors[0].scalar_type(),
+        tensors[0].scalar_type(), options_->group_id.c_str());
     check_npu_tensors_different_devices(tensors);
+    ASCEND_LOGI("HcclBroadcast broadcast collective input.scalar_type=%d, output.scalar_type=%d, group id is %s", tensors[0].scalar_type(),
+        tensors[0].scalar_type(), options_->group_id.c_str());
     return collective(
         tensors,
         tensors,
         [&](at::Tensor& input, at::Tensor& output, HcclComm comm, c10_npu::NPUStream& stream, std::shared_ptr<bool> is_dispatched) {
+            ASCEND_LOGI("HcclBroadcast hccl_call enter input.scalar_type=%d, output.scalar_type=%d, group id is %s", input.scalar_type(),
+                output.scalar_type(), options_->group_id.c_str());
             RECORD_FUNCTION("HcclBroadcast", std::vector<c10::IValue>({input}));
             const auto root = opts.rootRank * tensors.size() + opts.rootTensor;
 
@@ -2828,6 +2842,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::broadcast(
                 *is_dispatched = true;
                 return hccl_result;
             };
+            ASCEND_LOGI("HcclBroadcast hccl_call input.scalar_type=%d, output.scalar_type=%d, group id is %s", input.scalar_type(),
+                output.scalar_type(), options_->group_id.c_str());
             at_npu::native::OpCommand::RunOpApi("HcclBroadcast", hccl_call);
 
             return HCCL_SUCCESS;
