@@ -143,14 +143,6 @@ ACL_FUNC_VISIBILITY aclError AclrtCtxSetSysParamOpt(aclSysParamOpt opt, int64_t 
 ACL_FUNC_VISIBILITY aclError AclrtSetSysParamOpt(aclSysParamOpt opt, int64_t value);
 
 
-/**
- * @ingroup AscendCL
- * @brief determine whether aclrtSetSysParamOpt interface exists
- *
- * @retval True The aclrtSetSysParamOpt interface exist.
- * @retval False The aclrtSetSysParamOpt interface not exist.
- */
-bool IsAclrtSetSysParamOptExist();
 } // namespace native
 } // namespace at_npu
 

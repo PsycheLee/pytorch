@@ -103,15 +103,14 @@ inline void SetDeterministicOption(bool deterministicAlgorithmsStatus)
             AclSetCompileopt(aclCompileOpt::ACL_OP_DETERMINISTIC, deterministicAlgorithmsStatus ? "1" : "0"));
         NPU_CHECK_ERROR(
             AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, deterministicAlgorithmsStatus ? 1 : 0));
-        if (IsAclrtSetSysParamOptExist()) {
-            NPU_CHECK_ERROR(
-                AclrtSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, deterministicAlgorithmsStatus ? 1 : 0));
-        }
+        NPU_CHECK_ERROR(
+            AclrtSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, deterministicAlgorithmsStatus ? 1 : 0));
         HcclConfigValue configValue = {deterministicAlgorithmsStatus ? 1 : 0};
         HCCL_CHECK_ERROR(hccl::HcclSetConfig(HcclConfig::HCCL_DETERMINISTIC, configValue));
         deterministicaclnn_oldstatus = deterministicAlgorithmsStatus;
     }
 }
+
 void SetDeterministic()
 {
     auto deterministicAlgorithmsStatus = at::globalContext().deterministicAlgorithms();

@@ -159,16 +159,5 @@ aclError AclrtSetSysParamOpt(aclSysParamOpt opt, int64_t value)
   return ret;
 }
 
-bool IsAclrtSetSysParamOptExist()
-{
-  typedef aclError (*AclrtSetSysParamOptFunc)(aclSysParamOpt opt, int64_t value);
-  static AclrtSetSysParamOptFunc func = (AclrtSetSysParamOptFunc)GET_FUNC(aclrtSetSysParamOpt);
-  if (func == nullptr)
-  {
-    return false;
-  }
-  return true;
-}
-
   } // namespace native
 } // namespace at_npu
