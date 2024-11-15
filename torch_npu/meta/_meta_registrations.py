@@ -1021,4 +1021,15 @@ def npu_swiglu_meta(x, dim=-1):
 @impl(m, "npu_swiglu_backward")
 def npu_swiglugrad_meta(y, x, dim=-1):
     return torch.empty_like(x)
-    
+
+
+@impl(m, "npu_swiglu_quant")
+def npu_swiglu_quant_meta(x, quant_scale, quant_offset, activate_left=False, quant_mode=0):
+    y_size = []
+    scale_size = []
+    for i in range(x.dim() - 1):
+        y_size.append(x.size(i))
+        scale_size.append(x.size(i))
+    y_size.append(math.floor(x.size(x.dim() - 1) / 2))
+    return (torch.empty(y_size, dtype=torch.int8, device=x.device),
+            torch.empty(scale_size, dtype=torch.float32, device=x.device))
