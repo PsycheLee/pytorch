@@ -125,7 +125,7 @@ typedef struct HcclCommConfigDef {
     uint32_t hcclBufferSize;
     uint32_t hcclDeterministic;
     char hcclCommName[COMM_NAME_MAX_LENGTH];
-    char hcclUDI[UDI_MAX_LENGTH];
+    char hcclUdi[UDI_MAX_LENGTH];
 } HcclCommConfig;
 
 typedef enum {
