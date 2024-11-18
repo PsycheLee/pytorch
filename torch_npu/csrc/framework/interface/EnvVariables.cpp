@@ -52,6 +52,10 @@ REGISTER_OPTION_HOOK(jitCompile, [](const std::string &val) {
     SET_OPTION_WITH_CACHE(isJitDisable, ("disable" == val) ? true : false);
 })
 
+REGISTER_OPTION_HOOK(jitCompileInit, [](const std::string &val) {
+    SET_OPTION_WITH_CACHE(isJitDisable, ("disable" == val) ? true : false);
+})
+
 bool CheckJitDisable() {
     return GET_OPTION_WITH_CACHE(isJitDisable);
 }
