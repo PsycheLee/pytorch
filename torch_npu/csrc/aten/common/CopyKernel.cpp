@@ -252,6 +252,9 @@ void copy_d2d(at::Tensor& self, const at::Tensor& src, bool non_blocking) {
     auto self_device_idx = self.device().index();
     auto src_device_idx = src.device().index();
     if (self_device_idx != src_device_idx) {
+        TORCH_NPU_WARN_ONCE(
+            "The expandable_segments is changed to true by default since 6.0.RC3. "
+            "When you use multi devices in a single process, please use the matching HDK(Ascend HDK 24.1.RC3).");
         bool warning_flag = false;
         NpuP2pCtrl::get_instance().get_p2p_access(src_device_idx, self_device_idx, warning_flag);
         // In the same 'os', tensor can copy even if the enable fails
