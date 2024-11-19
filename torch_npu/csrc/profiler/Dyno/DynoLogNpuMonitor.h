@@ -1,0 +1,10 @@
+#ifndef PYTORCH_DYNOLOGNPUMONITOR_H
+#define PYTORCH_DYNOLOGNPUMONITOR_H
+
+
+class DynoLogNpuMonitor {
+
+};
+
+
+#endif //PYTORCH_DYNOLOGNPUMONITOR_H
