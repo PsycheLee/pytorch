@@ -2684,15 +2684,6 @@
   "torch_npu.utils.profiler.Singleton": {
     "signature": "(cls)"
   },
-  "torch_npu.utils.print_error_log": {
-    "signature": "(error_msg: str)"
-  },
-  "torch_npu.utils.print_info_log": {
-    "signature": "(info_msg: str)"
-  },
-  "torch_npu.utils.print_warn_log": {
-    "signature": "(warn_msg: str)"
-  },
   "torch_npu.utils.should_print_warning": {
     "signature": "()"
   },
@@ -2713,15 +2704,6 @@
   },
   "torch_npu.utils.syncbatchnorm.SyncBatchNorm.backward": {
     "signature": "(self, grad_output)"
-  },
-  "torch_npu.utils.utils.print_error_log": {
-    "signature": "(error_msg: str)"
-  },
-  "torch_npu.utils.utils.print_info_log": {
-    "signature": "(info_msg: str)"
-  },
-  "torch_npu.utils.utils.print_warn_log": {
-    "signature": "(warn_msg: str)"
   },
   "torch_npu._npu_dropout": {
     "signature": "(*args, **kwargs)"
