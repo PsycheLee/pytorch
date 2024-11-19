@@ -2582,15 +2582,6 @@
   "torch_npu.utils.npu_combine_tensors": {
     "signature": "(list_of_tensor, require_copy_value=True)"
   },
-  "torch_npu.utils.print_error_log": {
-    "signature": "(error_msg: str)"
-  },
-  "torch_npu.utils.print_info_log": {
-    "signature": "(info_msg: str)"
-  },
-  "torch_npu.utils.print_warn_log": {
-    "signature": "(warn_msg: str)"
-  },
   "torch_npu.utils.should_print_warning": {
     "signature": "()"
   },
@@ -2710,15 +2701,6 @@
   },
   "torch_npu.utils.syncbatchnorm.SyncBatchNorm.backward": {
     "signature": "(self, grad_output)"
-  },
-  "torch_npu.utils.utils.print_error_log": {
-    "signature": "(error_msg: str)"
-  },
-  "torch_npu.utils.utils.print_info_log": {
-    "signature": "(info_msg: str)"
-  },
-  "torch_npu.utils.utils.print_warn_log": {
-    "signature": "(warn_msg: str)"
   },
   "torch_npu.utils.utils.should_print_warning": {
     "signature": "()"
