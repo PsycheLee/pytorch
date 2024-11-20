@@ -111,9 +111,7 @@ namespace at_npu {
             RECORD_FUNCTION("LazyInitAclops", std::vector<c10::IValue>({}));
             static bool encounteredAclops = false;
             if (!encounteredAclops) {
-
                 SetHF32DefaultValue();
-
                 // set default compile cache mode and dir to improve op compile time
                 MakeCompileCacheDirAndSetOption();
                 // set default jit_Compile value from Get acl defalut value
