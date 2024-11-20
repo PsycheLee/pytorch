@@ -21,6 +21,7 @@
 #include "third_party/acl/inc/acl/acl_op_compiler.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
+#include "torch_npu/csrc/framework/LazyInitAclops.h"
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include  "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #ifdef SUCCESS
@@ -165,6 +166,8 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     if (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910_9391) {
         SetDefaultAllowInternalFromatDisable();
     }
+
+    at_npu::aclops::LazyInitAclops();
 
     NPU_CHECK_ERROR(at_npu::native::AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, 0));
     NPU_CHECK_SUPPORTED_OR_ERROR(c10_npu::acl::AclrtSetOpExecuteTimeOut(kMaxOpExecuteTimeOut));
