@@ -160,6 +160,12 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
         c10_npu::acl::AclrtSetDeviceSatMode(aclrtFloatOverflowMode::ACL_RT_OVERFLOW_MODE_SATURATION);
     }
 
+    // set ACL_PRECISION_MODE by SocVersion("allow_fp32_to_fp16" or
+    // "must_keep_origin_dtype").
+    auto precision_mode = c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1 ? "must_keep_origin_dtype"
+                                                                                        : "allow_fp32_to_fp16";
+    NPU_CHECK_ERROR(at_npu::native::AclSetCompileopt(aclCompileOpt::ACL_PRECISION_MODE, precision_mode));
+
     c10_npu::option::SetOption("jitCompileInit", "disable");
     // set default allow_internal_format value
     if (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910_9391) {

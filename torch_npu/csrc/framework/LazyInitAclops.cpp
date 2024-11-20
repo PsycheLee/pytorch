@@ -111,11 +111,6 @@ namespace at_npu {
             RECORD_FUNCTION("LazyInitAclops", std::vector<c10::IValue>({}));
             static bool encounteredAclops = false;
             if (!encounteredAclops) {
-                // set ACL_PRECISION_MODE by SocVersion("allow_fp32_to_fp16" or
-                // "must_keep_origin_dtype").
-                auto precision_mode = c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1 ? "must_keep_origin_dtype"
-                                                                                                   : "allow_fp32_to_fp16";
-                NPU_CHECK_ERROR(at_npu::native::AclSetCompileopt(aclCompileOpt::ACL_PRECISION_MODE, precision_mode));
 
                 SetHF32DefaultValue();
 
