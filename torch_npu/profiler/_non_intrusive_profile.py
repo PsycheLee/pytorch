@@ -10,16 +10,9 @@ from .dynamic_profile import init as dp_init
 from .dynamic_profile import step as dp_step
 from .analysis.prof_common_func._constant import print_error_msg
 
-
 __all__ = [
 
 ]
-
-
-if torch.__version__ >= "2.0.0":
-    _origin_patch_step_function = torch.optim.Optimizer._patch_step_function
-elif torch.__version__ >= "1.8.0":
-    _origin_patch_step_function = torch.optim.Optimizer._hook_for_profile
 
 
 class _NonIntrusiveProfile:
