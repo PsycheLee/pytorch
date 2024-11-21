@@ -34,7 +34,7 @@ namespace native {
 // the format of dst and src is base format now
 // the dtype of dst and src is same
 // and src and dst are contiguous
-void copy_between_host_and_device_opapi(at::Tensor& dst, const at::Tensor& src, aclrtMemcpyKind kind,
+void copy_between_host_and_device_opapi(at::Tensor& dst, const at::Tensor& src, aiclrtMemcpyKind kind,
                                         bool non_blocking)
 {
     int64_t nbytes = dst.numel() * dst.element_size();
@@ -45,9 +45,9 @@ void copy_between_host_and_device_opapi(at::Tensor& dst, const at::Tensor& src, 
         NPU_CHECK_ERROR(ret);
         ASCEND_LOGD("non_blocking copy without StreamSynchronize.");
         void* ptr = torch_npu::utils::is_npu(dst) ? get_base_data_ptr(src) : get_base_data_ptr(dst);
-        NPU_CHECK_ERROR(THNPUCachingHostAllocator_recordEvent(ptr, stream), "aclrtSynchronizeStreamWithTimeout");
+        NPU_CHECK_ERROR(THNPUCachingHostAllocator_recordEvent(ptr, stream), "aiclrtSynchronizeStreamWithTimeout");
     } else {
-        aclError error = aclrtSynchronizeStream(stream);
+        aclError error = aiclrtSynchronizeStream(stream);
         auto ret = CalcuOpUtil::AclrtMemcpyWithModeSwitch(
             std::make_pair(dst.storage().unsafeGetStorageImpl(), dst.storage_offset() * dst.itemsize()), nbytes,
             std::make_pair(src.storage().unsafeGetStorageImpl(), src.storage_offset() * src.itemsize()), nbytes, kind);
@@ -81,7 +81,7 @@ void copy_h2d_baseformat_dtype_contigous_opapi(at::Tensor& dst, const at::Tensor
 {
     c10_npu::OptionalNPUGuard device_guard;
     device_guard.set_device(dst.device());
-    aclrtMemcpyKind kind = aclrtMemcpyKind::ACL_MEMCPY_HOST_TO_DEVICE;
+    aiclrtMemcpyKind kind = aiclrtMemcpyKind::AICL_MEMCPY_HOST_TO_DEVICE;
     copy_between_host_and_device_opapi(dst, src, kind, non_blocking);
 }
 
@@ -92,7 +92,7 @@ void copy_d2h_baseformat_dtype_contigous_opapi(at::Tensor& dst, const at::Tensor
 {
     c10_npu::OptionalNPUGuard device_guard;
     device_guard.set_device(src.device());
-    aclrtMemcpyKind kind = aclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST;
+    aiclrtMemcpyKind kind = aiclrtMemcpyKind::ACL_MEMCPY_DEVICE_TO_HOST;
     copy_between_host_and_device_opapi(dst, src, kind, non_blocking);
 }
 

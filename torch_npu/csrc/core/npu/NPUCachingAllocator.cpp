@@ -324,7 +324,7 @@ struct ExpandableSegment {
         segment_size_(size) {
     size_t device_free;
     size_t device_total;
-    NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    NPU_CHECK_ERROR(aiclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
     // we allocate enough address space for 1 1/8 the total memory on the NPU.
     // This allows for some cases where we have to unmap pages earlier in the
     // segment to put them at the end.
@@ -423,7 +423,7 @@ struct ExpandableSegment {
     // cannot call c10::npu::stream_synchronize because
     // it might grab the GIL which can lead to a deadlock
     // Locking order must be GIL -> Allocator Lock
-    NPU_CHECK_ERROR(aclrtSynchronizeStream(stream_));
+    NPU_CHECK_ERROR(aiclrtSynchronizeStream(stream_));
 #ifndef BUILD_LIBTORCH
     const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
     if (C10_UNLIKELY(trigger)) {
@@ -1013,7 +1013,7 @@ class DeviceCachingAllocator {
       if (params.err == ACL_ERROR_RT_MEMORY_ALLOCATION) {
         size_t device_free;
         size_t device_total;
-        NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+        NPU_CHECK_ERROR(aiclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
 
         std::string allowed_info;
         if (set_fraction) {
@@ -1333,7 +1333,7 @@ class DeviceCachingAllocator {
   void setMemoryFraction(double fraction) {
     size_t device_free;
     size_t device_total;
-    NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    NPU_CHECK_ERROR(aiclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
     allowed_memory_maximum = static_cast<size_t>(fraction * device_total);
     set_fraction = true;
   }
@@ -2080,7 +2080,7 @@ class DeviceCachingAllocator {
       const std::shared_ptr<c10::GatheredContext>& context)
   {
     TORCH_INTERNAL_ASSERT(!block->expandable_segment_, PTA_ERROR(ErrCode::VALUE));
-    ASCEND_LOGD("NPUCachingAllocator free by aclrtFree: size=%zu", block->size);
+    ASCEND_LOGD("NPUCachingAllocator free by aiclrtFree: size=%zu", block->size);
 
     record_trace(
         TraceEntry::SEGMENT_FREE,
@@ -2090,7 +2090,7 @@ class DeviceCachingAllocator {
         block->device,
         context ? context : block->context_when_segment_allocated);
 
-    aclrtFree((void*)block->ptr);
+    aiclrtFree((void*)block->ptr);
     total_allocated_memory -= block->size;
 
     auto* pool = block->pool;
@@ -2212,9 +2212,9 @@ class DeviceCachingAllocator {
         EventPool::Event event = std::move(e.first);
         Block* block = e.second;
         if (check_error) {
-          NPU_CHECK_ERROR(aclrtSynchronizeEvent(*event));
+          NPU_CHECK_ERROR(aiclrtSynchronizeEvent(*event));
         } else {
-          NPU_CHECK_WARN(aclrtSynchronizeEvent(*event));
+          NPU_CHECK_WARN(aiclrtSynchronizeEvent(*event));
         }
 #ifndef BUILD_LIBTORCH
         const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
@@ -2222,7 +2222,7 @@ class DeviceCachingAllocator {
             trigger->traceNpuEventSynchronization(reinterpret_cast<uintptr_t>(event.get()));
         }
 #endif
-        ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event.get());
+        ASCEND_LOGI("Event: aiclrtSynchronizeEvent is successfully executed, event=%p", event.get());
 
         block->event_count--;
         if (block->event_count == 0) {
@@ -2236,7 +2236,7 @@ class DeviceCachingAllocator {
 
   void insert_events(Block* block) {
     aclrtContext compiler_ctx = aclrtContext();
-    aclError ret_ctx = aclrtGetCurrentContext(&compiler_ctx);
+    aclError ret_ctx = aiclrtGetCurrentContext(&compiler_ctx);
     NPU_CHECK_ERROR(aclrtSetCurrentContext(c10_npu::GetDeviceContext(block->device)));
 
     stream_set streams(std::move(block->stream_uses));
@@ -2337,8 +2337,8 @@ static void uncached_delete(void* ptr)
     if (c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
         c10_npu::npuSynchronizeDevice(false);
     }
-    ASCEND_LOGD("Without NPUCachingAllocator, free by aclrtFree.");
-    NPU_CHECK_ERROR(aclrtFree(ptr));
+    ASCEND_LOGD("Without NPUCachingAllocator, free by aiclrtFree.");
+    NPU_CHECK_ERROR(aiclrtFree(ptr));
 }
 
 void local_raw_delete(void* ptr);

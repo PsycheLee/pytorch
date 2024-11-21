@@ -45,14 +45,14 @@ struct NPUMethods : public ProfilerStubs {
         aclrtEvent npu_event = nullptr;
         TORCH_NPU_CHECK(c10_npu::acl::AclrtCreateEventWithFlag(&npu_event, ACL_EVENT_TIME_LINE));
         *event = std::shared_ptr<void>(npu_event, [](aclrtEvent ptr) {
-            TORCH_NPU_CHECK(aclrtDestroyEvent(ptr));
+            TORCH_NPU_CHECK(aiclrtDestroyEvent(ptr));
         });
         static auto stream = c10_npu::getCurrentNPUStream();
         if (cpu_ns) {
             *cpu_ns = c10::getTime();
         }
-        TORCH_NPU_CHECK(aclrtRecordEvent(npu_event, stream));
-        ASCEND_LOGI("Event: aclrtRecordEvent is successfully executed.");
+        TORCH_NPU_CHECK(aiclrtRecordEvent(npu_event, stream));
+        ASCEND_LOGI("Event: aiclrtRecordEvent is successfully executed.");
     }
 
     float elapsed(
@@ -61,12 +61,12 @@ struct NPUMethods : public ProfilerStubs {
     {
         auto event1 = event1_->get();
         auto event2 = event2_->get();
-        TORCH_NPU_CHECK(aclrtSynchronizeEvent(event1));
-        ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed for event1.");
-        TORCH_NPU_CHECK(aclrtSynchronizeEvent(event2));
-        ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed for event2.");
+        TORCH_NPU_CHECK(aiclrtSynchronizeEvent(event1));
+        ASCEND_LOGI("Event: aiclrtSynchronizeEvent is successfully executed for event1.");
+        TORCH_NPU_CHECK(aiclrtSynchronizeEvent(event2));
+        ASCEND_LOGI("Event:  is successfully executed for event2.");
         float ms;
-        TORCH_NPU_CHECK(aclrtEventElapsedTime(&ms, event1, event2));
+        TORCH_NPU_CHECK(aiclrtEventElapsedTime(&ms, event1, event2));
         return ms * 1000.0;
     }
 

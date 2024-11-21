@@ -99,7 +99,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
       return;
     auto acl_event = static_cast<aclrtEvent>(event);
     NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::queue::LaunchLazyDestroyEventTask(acl_event, device_index));
-    ASCEND_LOGI("Event: aclrtDestroyEvent is successfully executed, event=%p", acl_event);
+    ASCEND_LOGI("Event: aiclrtDestroyEvent is successfully executed, event=%p", acl_event);
   }
 
   void record(
@@ -135,7 +135,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
 #endif
     }
     NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::queue::LaunchRecordEventTask(npu_event, npu_stream));
-    ASCEND_LOGI("Event: aclrtRecordEvent is successfully executed, stream=%p, event=%p", npu_stream.stream(false), npu_event);
+    ASCEND_LOGI("Event: aiclrtRecordEvent is successfully executed, stream=%p, event=%p", npu_stream.stream(false), npu_event);
     // Makes the void* point to the (possibly just allocated) NPU event
     *event = npu_event;
 
@@ -151,7 +151,7 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
     const auto orig_device = getDevice();
     setDevice(stream.device());
     NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::queue::LaunchWaitEventTask(npu_event, npu_stream));
-    ASCEND_LOGI("Event: aclrtStreamWaitEvent is successfully executed, stream=%p, event=%p", npu_stream.stream(false), npu_event);
+    ASCEND_LOGI("Event: aiclrtStreamWaitEvent is successfully executed, stream=%p, event=%p", npu_stream.stream(false), npu_event);
     setDevice(orig_device);
   }
 

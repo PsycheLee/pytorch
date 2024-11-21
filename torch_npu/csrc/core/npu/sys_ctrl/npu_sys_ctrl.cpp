@@ -197,7 +197,7 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     std::string json_path = GetAclConfigJsonPath();
     const char *json_path_ptr = json_path == "" ? nullptr : json_path.c_str();
     ASCEND_LOGD("get acl json path:%s.", json_path_ptr);
-    auto init_ret = aclInit(json_path_ptr);
+    auto init_ret = aiclInit(json_path_ptr);
     // The aclinit function is an important low-level aclInit interface that can only be called once in PTA.
     // However, because of the different business codes, aclinit may be successfully invoked by other frameworks or components.
     // ACL_ERROR_REPEAT_INITIALIZE means that aclInit is not called by PTA, so we save the flag variable to control aclFinalize.
@@ -220,7 +220,7 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     c10_npu::option::OptionsManager::IsOomSnapshotEnable();
 
     // There's no need to call c10_npu::GetDevice at the start of the process, because device 0 may not be needed
-    auto ret = aclrtGetDevice(&device_id_);
+    auto ret = aiclrtGetDevice(&device_id_);
     if (ret != ACL_ERROR_NONE) {
         device_id_ = (device_id == -1) ? 0 : device_id;
         NPU_CHECK_ERROR(c10_npu::SetDevice(device_id_));
@@ -272,7 +272,7 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
         const auto& in = iter.second;
         call_(in);
     }
-    
+
     lazy_fn_.clear();
 
     SetThreadAffinity(device_id_);
@@ -317,7 +317,7 @@ NpuSysCtrl::SysStatus NpuSysCtrl::ExchangeDevice(int device)
         // Maintain a basic point of view, who applies for the resource, the resource is released by whom.
         // If aclInit is not a PTA call, then aclFinalize should not be a PTA call either.
         if (repeat_init_acl_flag_) {
-            NPU_CHECK_WARN(aclFinalize());
+            NPU_CHECK_WARN(aiclFinalize());
         }
         }, ReleasePriority::PriorityLast);
 
