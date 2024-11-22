@@ -600,6 +600,8 @@ void ProcessGroupHCCL::WorkHCCL::synchronizeInternal(std::chrono::milliseconds t
             handleException(TearDown);
         }
     }
+
+    // Why do HCCL testcase errors happen randomly?
 }
 
 void ProcessGroupHCCL::WorkHCCL::lazyDestroy(std::vector<at::Tensor> tensors)
