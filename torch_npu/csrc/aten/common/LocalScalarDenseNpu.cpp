@@ -29,7 +29,7 @@ c10::Scalar NPUNativeFunctions::_local_scalar_dense(const at::Tensor& self) {
                 sizeof(scalar_t),
                 std::make_pair(self.storage().unsafeGetStorageImpl(), self.storage_offset() * self.itemsize()),
                 sizeof(scalar_t),
-                ACL_MEMCPY_DEVICE_TO_HOST));
+                AICL_MEMCPY_DEVICE_TO_HOST));
             r = c10::Scalar(value);
         });
     return r;

@@ -6,6 +6,7 @@
 #include "torch_npu/csrc/core/npu/NPUMacros.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
+#include "torch_npu/csrc/aicl/aicl.h"
 
 
 #include <mutex>
@@ -242,7 +243,7 @@ inline void raw_delete(void* ptr)
 inline void init()
 {
     uint32_t device_count = 0;
-    NPU_CHECK_ERROR(aclrtGetDeviceCount(&device_count));
+    NPU_CHECK_ERROR(aiclrtGetDeviceCount(&device_count));
     return get()->init(device_count);
 }
 

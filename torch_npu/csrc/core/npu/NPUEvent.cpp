@@ -5,6 +5,7 @@
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/aicl/aicl.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
@@ -103,10 +104,10 @@ float NPUEvent::elapsed_time(const NPUEvent& other) const
     if (ret != SUCCESS) {
         ASCEND_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
     }
-    NPU_CHECK_ERROR_WITHOUT_UCE(aclrtSynchronizeEvent(event_));
-    ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event_);
-    NPU_CHECK_ERROR_WITHOUT_UCE(aclrtSynchronizeEvent(other.event_));
-    ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, other.event=%p", other.event_);
+    NPU_CHECK_ERROR_WITHOUT_UCE(aiclrtSynchronizeEvent(event_));
+    ASCEND_LOGI("Event: aiclrtSynchronizeEvent is successfully executed, event=%p", event_);
+    NPU_CHECK_ERROR_WITHOUT_UCE(aiclrtSynchronizeEvent(other.event_));
+    ASCEND_LOGI("Event: aiclrtSynchronizeEvent is successfully executed, other.event=%p", other.event_);
 #ifndef BUILD_LIBTORCH
     const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
     if (C10_UNLIKELY(trigger)) {
@@ -115,7 +116,7 @@ float NPUEvent::elapsed_time(const NPUEvent& other) const
     }
 #endif
     // raise error if either event is recorded but not yet completed
-    NPU_CHECK_ERROR_WITHOUT_UCE(aclrtEventElapsedTime(&time_ms, event_, other.event_));
+    NPU_CHECK_ERROR_WITHOUT_UCE(aiclrtEventElapsedTime(&time_ms, event_, other.event_));
     return time_ms;
 }
 
@@ -126,8 +127,8 @@ void NPUEvent::synchronize() const
         if (ret != SUCCESS) {
             ASCEND_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
         }
-        NPU_CHECK_ERROR_WITHOUT_UCE(aclrtSynchronizeEvent(event_));
-        ASCEND_LOGI("Event: aclrtSynchronizeEvent is successfully executed, event=%p", event_);
+        NPU_CHECK_ERROR_WITHOUT_UCE(aiclrtSynchronizeEvent(event_));
+        ASCEND_LOGI("Event: aiclrtSynchronizeEvent is successfully executed, event=%p", event_);
 #ifndef BUILD_LIBTORCH
         const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
         if (C10_UNLIKELY(trigger)) {

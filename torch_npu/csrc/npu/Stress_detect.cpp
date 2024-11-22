@@ -1,6 +1,7 @@
 #include "Stress_detect.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
+#include "torch_npu/csrc/aicl/aicl.h"
 
 std::unordered_map<int, std::chrono::time_point<std::chrono::steady_clock>> StressDetector::last_call_times;
 std::atomic<bool> StressDetector::task_in_progress(false);
@@ -39,7 +40,7 @@ void StressDetector::worker_thread()
         int ret = c10_npu::acl::AclStressDetect(device_id, workspaceAddr, workspaceSize);
 
         // Task complete, free memory
-        aclrtFree(workspaceAddr);
+        aiclrtFree(workspaceAddr);
 
         // Set task result and reset flags
         task_in_progress.store(false);
@@ -73,7 +74,7 @@ int StressDetector::perform_stress_detect(int deviceid)
 
     // Set task parameters
     task_in_progress.store(true);
-    
+
     // Allocate workspace memory
     workspaceAddr = nullptr;
     uint64_t size = 2;

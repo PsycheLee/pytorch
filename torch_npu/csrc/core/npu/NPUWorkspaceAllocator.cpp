@@ -11,6 +11,7 @@
 #include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
+#include "torch_npu/csrc/aicl/aicl.h"
 
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/profiler/npu_profiler.h"
@@ -49,9 +50,9 @@ public:
         WorkspaceBlock* block = blocks[stream];
         if (block->size < alloc_size) {
             if (block->data_ptr != nullptr) {
-                ASCEND_LOGI("NPUWorkspaceAllocator free by aclrtFree: size=%zu", block->size);
+                ASCEND_LOGI("NPUWorkspaceAllocator free by aiclrtFree: size=%zu", block->size);
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtSynchronizeDeviceWithTimeout());
-                NPU_CHECK_ERROR(aclrtFree(block->data_ptr));
+                NPU_CHECK_ERROR(aiclrtFree(block->data_ptr));
 #ifndef BUILD_LIBTORCH
                 record_mem_size_decrement(block->size);
                 const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
@@ -124,8 +125,8 @@ public:
 
         for (const auto& block_pair : blocks) {
             if (block_pair.second->data_ptr != nullptr) {
-                ASCEND_LOGI("NPUWorkspaceAllocator free by aclrtFree: size=%zu", block_pair.second->size);
-                NPU_CHECK_ERROR(aclrtFree(block_pair.second->data_ptr));
+                ASCEND_LOGI("NPUWorkspaceAllocator free by aiclrtFree: size=%zu", block_pair.second->size);
+                NPU_CHECK_ERROR(aiclrtFree(block_pair.second->data_ptr));
 #ifndef BUILD_LIBTORCH
                 record_mem_size_decrement(block_pair.second->size);
                 const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
@@ -184,7 +185,7 @@ private:
 static void uncached_delete(void* ptr)
 {
     NPU_CHECK_WARN(c10_npu::acl::AclrtSynchronizeDeviceWithTimeout());
-    NPU_CHECK_ERROR(aclrtFree(ptr));
+    NPU_CHECK_ERROR(aiclrtFree(ptr));
 }
 
 // Now we will reuse the allocated memory and not release immediately until
@@ -226,7 +227,7 @@ public:
         if ((*new_ptr) == nullptr) {
             size_t device_free;
             size_t device_total;
-            NPU_CHECK_ERROR(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+            NPU_CHECK_ERROR(aiclrtGetMemInfo(AICL_HBM_MEM, &device_free, &device_total));
 
             TORCH_CHECK(false,
                 "NPU out of memory. NPUWorkspaceAllocator tried to allocate ",
@@ -299,7 +300,7 @@ c10::Allocator* get()
 void init()
 {
     uint32_t device_count = 0;
-    NPU_CHECK_ERROR(aclrtGetDeviceCount(&device_count));
+    NPU_CHECK_ERROR(aiclrtGetDeviceCount(&device_count));
     workspace_allocator.init(device_count);
 }
 

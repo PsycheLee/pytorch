@@ -12,6 +12,7 @@
 #include "torch_npu/csrc/framework/OpCmdHelper.h"
 #include "torch_npu/csrc/framework/interface/HcclInterface.h"
 #include "torch_npu/csrc/distributed/HCCLUtils.hpp"
+#include "torch_npu/csrc/aicl/aicl.h"
 
 #ifndef BUILD_LIBTORCH
 #include <Python.h>
@@ -422,14 +423,14 @@ int MemcopyAsyncFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 {
     auto cur_paras = static_cast<c10_npu::queue::CopyParas *>(in->paramVal);
     aclError ret =
-        aclrtMemcpyAsync(cur_paras->dst, cur_paras->dstLen, cur_paras->src, cur_paras->srcLen, cur_paras->kind, stream);
+        aiclrtMemcpyAsync(cur_paras->dst, cur_paras->dstLen, cur_paras->src, cur_paras->srcLen, cur_paras->kind, stream);
     if (ret != ACL_ERROR_NONE) {
         auto ret_temp = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
         if (ret_temp != ACL_ERROR_NONE) {
             ret = ret_temp;
         }
         ASCEND_LOGE(
-            "aclrtMemcpyAsync error! ret = %d, dstLen = %zu, srcLen = %zu, kind = %d",
+            "aiclrtMemcpyAsync error! ret = %d, dstLen = %zu, srcLen = %zu, kind = %d",
             ret,
             cur_paras->dstLen,
             cur_paras->srcLen,
@@ -443,18 +444,18 @@ int RecordEventFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 {
     auto cur_paras = static_cast<c10_npu::queue::EventParas *>(in->paramVal);
 
-    aclError ret = aclrtRecordEvent(cur_paras->event, stream);
+    aclError ret = aiclrtRecordEvent(cur_paras->event, stream);
     if (ret != ACL_ERROR_NONE) {
         auto ret_temp = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
         if (ret_temp != ACL_ERROR_NONE) {
             ret = ret_temp;
         }
-        ASCEND_LOGE("aclrtRecordEvent error! ret = %d, eventAllocatorType = %d", ret, cur_paras->eventAllocatorType);
+        ASCEND_LOGE("aiclrtRecordEvent error! ret = %d, eventAllocatorType = %d", ret, cur_paras->eventAllocatorType);
         C10_NPU_SHOW_ERR_MSG();
     }
     c10_npu::NPUEventManager::GetInstance().DecreaseUnrecordedCount(cur_paras->event);
     ASCEND_LOGI(
-        "Event: aclrtRecordEvent dequeue is successfully executed, stream=%p, event=%p",
+        "Event: aiclrtRecordEvent dequeue is successfully executed, stream=%p, event=%p",
         stream,
         cur_paras->event);
 
@@ -464,20 +465,20 @@ int RecordEventFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 int WaitEventFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 {
     auto cur_paras = static_cast<c10_npu::queue::EventParas *>(in->paramVal);
-    aclError ret = aclrtStreamWaitEvent(stream, cur_paras->event);
+    aclError ret = aiclrtStreamWaitEvent(stream, cur_paras->event);
     if (ret != ACL_ERROR_NONE) {
         auto ret_temp = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
         if (ret_temp != ACL_ERROR_NONE) {
             ret = ret_temp;
         }
         ASCEND_LOGE(
-            "aclrtStreamWaitEvent error! ret = %d, eventAllocatorType = %d",
+            "aiclrtStreamWaitEvent error! ret = %d, eventAllocatorType = %d",
             ret,
             cur_paras->eventAllocatorType);
         C10_NPU_SHOW_ERR_MSG();
     }
     ASCEND_LOGI(
-        "Event: aclrtStreamWaitEvent dequeue is successfully executed, stream=%p, event=%p",
+        "Event: aiclrtStreamWaitEvent dequeue is successfully executed, stream=%p, event=%p",
         stream,
         cur_paras->event);
     return ret;

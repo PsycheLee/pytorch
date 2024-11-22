@@ -5,6 +5,7 @@
 #include "torch_npu/csrc/framework/utils/NpuUtils.h"
 #include "torch_npu/csrc/framework/NPUDefine.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
+#include "torch_npu/csrc/aicl/aicl.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
@@ -12,10 +13,10 @@ namespace c10_npu {
 namespace queue {
 std::atomic<uint64_t> QueueParas::g_correlation_id{0};
 std::map<int64_t, std::string> CopyParas::COPY_PARAS_MAP{
-  {ACL_MEMCPY_HOST_TO_HOST, "acl_memcpy_host_to_host"},
-  {ACL_MEMCPY_HOST_TO_DEVICE, "acl_memcpy_host_to_device"},
-  {ACL_MEMCPY_DEVICE_TO_HOST, "acl_memcpy_device_to_host"},
-  {ACL_MEMCPY_DEVICE_TO_DEVICE, "acl_memcpy_device_to_device"},
+  {AICL_MEMCPY_HOST_TO_HOST, "acl_memcpy_host_to_host"},
+  {AICL_MEMCPY_HOST_TO_DEVICE, "acl_memcpy_host_to_device"},
+  {AICL_MEMCPY_DEVICE_TO_HOST, "acl_memcpy_device_to_host"},
+  {AICL_MEMCPY_DEVICE_TO_DEVICE, "acl_memcpy_device_to_device"},
 };
 std::map<int64_t, std::string> EventParas::EVENT_PARAS_MAP{
     {RECORD_EVENT, "record_event"},
@@ -42,7 +43,7 @@ public:
       size_t dstLen,
       void* src,
       size_t srcLen,
-      aclrtMemcpyKind kind);
+      aiclrtMemcpyKind kind);
   ~AsyncCopyTask() = default;
   void LaunchCopyTask();
 
@@ -71,7 +72,7 @@ AsyncCopyTask::AsyncCopyTask(
     size_t dstLen,
     void* src,
     size_t srcLen,
-    aclrtMemcpyKind kind) {
+    aiclrtMemcpyKind kind) {
   copyParam_.dst = dst;
   copyParam_.dstLen = dstLen;
   copyParam_.src = src;
@@ -93,7 +94,7 @@ void AsyncCopyTask::LaunchCopyTask() {
 #endif
   } else {
     c10_npu::NPUStream stream = c10_npu::getCurrentNPUStream();
-    NPU_CHECK_ERROR(aclrtMemcpyAsync(
+    NPU_CHECK_ERROR(aiclrtMemcpyAsync(
         copyParam_.dst,
         copyParam_.dstLen,
         copyParam_.src,
@@ -108,7 +109,7 @@ aclError LaunchAsyncCopyTask(
     size_t dstLen,
     void* src,
     size_t srcLen,
-    aclrtMemcpyKind kind) {
+    aiclrtMemcpyKind kind) {
   AsyncCopyTask copyTask(dst, dstLen, src, srcLen, kind);
   copyTask.LaunchCopyTask();
   return ACL_ERROR_NONE;
@@ -131,8 +132,8 @@ void EventTask::LaunchRecordTask(c10_npu::NPUStream npuStream) {
     at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, EventParas::EVENT_PARAS_MAP[RECORD_EVENT], params.correlation_id);
 #endif
   } else {
-    NPU_CHECK_ERROR(aclrtRecordEvent(eventParam_.event, npuStream));
-    ASCEND_LOGI("Event: aclrtRecordEvent is successfully executed, stream=%p, event=%p", npuStream.stream(false), eventParam_.event);
+    NPU_CHECK_ERROR(aiclrtRecordEvent(eventParam_.event, npuStream));
+    ASCEND_LOGI("Event: aiclrtRecordEvent is successfully executed, stream=%p, event=%p", npuStream.stream(false), eventParam_.event);
   }
 }
 
@@ -166,8 +167,8 @@ void EventTask::LaunchWaitTask(c10_npu::NPUStream npuStream) {
     at_npu::native::NpuUtils::ProfReportMarkDataToNpuProfiler(1, EventParas::EVENT_PARAS_MAP[WAIT_EVENT], params.correlation_id);
 #endif
   } else {
-    NPU_CHECK_ERROR(aclrtStreamWaitEvent(npuStream, eventParam_.event));
-    ASCEND_LOGI("Event: aclrtStreamWaitEvent is successfully executed, stream=%p, event=%p", npuStream.stream(false), eventParam_.event);
+    NPU_CHECK_ERROR(aiclrtStreamWaitEvent(npuStream, eventParam_.event));
+    ASCEND_LOGI("Event: aiclrtStreamWaitEvent is successfully executed, stream=%p, event=%p", npuStream.stream(false), eventParam_.event);
   }
 }
 
@@ -200,7 +201,7 @@ void EventTask::LaunchLazyDestroyTask(c10::DeviceIndex device_index) {
 #endif
   } else {
     NPU_CHECK_ERROR(c10_npu::NPUEventManager::GetInstance().LazyDestroy(eventParam_.event),
-                    "aclrtDestroyEvent");
+                    "aiclrtDestroyEvent");
   }
 }
 

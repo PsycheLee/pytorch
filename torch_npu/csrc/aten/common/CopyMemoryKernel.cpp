@@ -56,7 +56,7 @@ at::Tensor& NPUNativeFunctions::copy_memory_(at::Tensor& self, const at::Tensor&
         dst_size * self.itemsize(),
         src,
         dst_size * self.itemsize(),
-        ACL_MEMCPY_DEVICE_TO_DEVICE);
+        AICL_MEMCPY_DEVICE_TO_DEVICE);
     NPU_CHECK_ERROR(ret);
 
     if (!non_blocking) {
