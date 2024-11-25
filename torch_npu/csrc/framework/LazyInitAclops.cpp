@@ -6,6 +6,8 @@
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
+#include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
+
 
 #if defined(_MSC_VER)
 #include <direct.h>
@@ -22,6 +24,8 @@
 
 namespace at_npu {
     namespace aclops {
+
+        bool encounteredAclops = false;
 
         void SetHF32DefaultValue()
         {
@@ -81,6 +85,15 @@ namespace at_npu {
             }
         }
 
+        void SetJitCompileModeforAclnn()
+        {
+            auto jit_compile = c10_npu::option::GetOption("jitCompile");
+            if (jit_compile.has_value() && jit_compile.value() != "") {
+                return;
+            }
+            c10_npu::option::SetOption("jitCompileInit", "disable");
+        }
+
         void GetAndSetDefaultJitCompileByAcl()
         {
             auto jit_compile = c10_npu::option::GetOption("jitCompile");
@@ -109,8 +122,7 @@ namespace at_npu {
         void LazyInitAclops()
         {
             RECORD_FUNCTION("LazyInitAclops", std::vector<c10::IValue>({}));
-            static bool encounteredAclops = false;
-            if (!encounteredAclops) {
+            if (!encounteredAclops && c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
                 // set ACL_PRECISION_MODE by SocVersion("allow_fp32_to_fp16" or
                 // "must_keep_origin_dtype").
                 auto precision_mode = c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1 ? "must_keep_origin_dtype"

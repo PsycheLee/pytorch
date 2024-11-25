@@ -395,6 +395,7 @@ private:
 }; // class OpCommandImpls
 
 void SetDeterministic();
+void SetDeterministic(bool isOpapi);
 void SetDeterministicOps(bool deterministicAlgorithmsStatus);
 static bool deterministicaclnn_oldstatus = false;
 

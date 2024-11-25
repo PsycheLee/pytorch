@@ -96,7 +96,7 @@ void OpCommandImpl::SetEnginePriority()
     }
 }
 
-inline void SetDeterministicOption(bool deterministicAlgorithmsStatus)
+inline void SetDeterministicOption(bool deterministicAlgorithmsStatus, bool isOpapi)
 {
     if (deterministicaclnn_oldstatus != deterministicAlgorithmsStatus) {
         if (!isOpapi) {
@@ -114,13 +114,18 @@ inline void SetDeterministicOption(bool deterministicAlgorithmsStatus)
 
 void SetDeterministic()
 {
+    SetDeterministic(true);
+}
+
+void SetDeterministic(bool isOpapi)
+{
     auto deterministicAlgorithmsStatus = at::globalContext().deterministicAlgorithms();
-    SetDeterministicOption(deterministicAlgorithmsStatus);
+    SetDeterministicOption(deterministicAlgorithmsStatus, isOpapi);
 }
 
 void SetDeterministicOps(bool deterministicAlgorithmsStatus)
 {
-    SetDeterministicOption(deterministicAlgorithmsStatus);
+    SetDeterministicOption(deterministicAlgorithmsStatus, true);
 }
 
 void OpCommandImpl::Run(
