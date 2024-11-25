@@ -545,6 +545,10 @@ public:
 
     void shutdown(c10::optional<std::string> reason = c10::nullopt);
 
+    void deleteTCPStoreKey();
+
+    void finishRecover();
+
     std::string getHcclCommNameWithoutInit(int rankid, std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
 
     // Return the global ranks of a PG
@@ -683,6 +687,7 @@ protected:
 
     std::unordered_map<std::string, std::string> devHCCLCommNameMap_;
 
+    std::unordered_map<std::string, std::vector<uint8_t>> TCPStoreMap_;
     // Mutex to guard maps like devHCCLCommMap_.
     std::mutex mutex_;
 

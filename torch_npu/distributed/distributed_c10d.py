@@ -210,6 +210,45 @@ def _clear_pg_cache_in_torch(group: ProcessGroup):
         del _world.pg_default_device[group]
 
 
+def _renew_process_group(group: ProcessGroup):
+    if not isinstance(group, ProcessGroup):
+        return None
+    # Prepare parameters
+    backend = dist_c10d.Backend(_world.pg_map[group][0])
+    ranks = dist_c10d.get_process_group_ranks(group)
+    group_rank = dist.get_rank(group)
+    group_world_size = len(ranks)
+    global_rank_map_group_rank = _world.pg_group_ranks[group]
+    pg_options = None
+    pg_tag = None
+    timeout = default_pg_timeout
+    group_name = _world.pg_names[group]
+    default_pg = dist_c10d._get_default_group()
+    _, default_store = _world.pg_map[default_pg]
+    # clear processgroup and map cache
+    _clear_pg_cache_in_torch(group)
+    group._get_backend(torch.device('npu'))._delete_tcpstore_key()
+    group._get_backend(torch.device('npu')).abort_hccl_comm("reinit")
+    group = None
+    # new group
+    pg, pg_store = dist_c10d._new_process_group_helper(
+        group_world_size,
+        group_rank,
+        ranks,
+        backend,
+        default_store,
+        pg_options,
+        group_name,
+        timeout,
+        pg_tag
+    )
+    _world.pg_group_ranks[pg] = global_rank_map_group_rank
+    group = pg
+    dist.barrier(group=group)
+    group._get_backend(torch.device('npu'))._finish_recover()
+    return group
+
+
 def _reinit_process_group(group: ProcessGroup):
     # Prepare parameters
     backend = dist_c10d.Backend(_world.pg_map[group][0])
@@ -224,6 +263,7 @@ def _reinit_process_group(group: ProcessGroup):
     # clear processgroup and map cache
     _world.default_pg = None
     _clear_pg_cache_in_torch(group)
+    group._get_backend(torch.device('npu'))._delete_tcpstore_key()
     group._get_backend(torch.device('npu')).abort_hccl_comm("reinit")
     group = None
     # init store
@@ -233,10 +273,6 @@ def _reinit_process_group(group: ProcessGroup):
     store, rank, world_size = next(rendezvous_iterator)
     store.set_timeout(timeout)
     store = dist_c10d.PrefixStore("default_pg", store)
-    if store.num_keys() > 0:
-        # "0" is a key for hccl masterID.
-        # We need to refresh this value in reinit process.
-        store.delete_key("0")
     # new group
     default_pg, _ = dist_c10d._new_process_group_helper(
         world_size,
@@ -256,18 +292,26 @@ def _reinit_process_group(group: ProcessGroup):
     dist_c10d._default_pg_init_method = init_method
     _world.pg_default_device[default_pg] = torch.device('npu')
     group = default_pg
+    dist.barrier()
+    group._get_backend(torch.device('npu'))._finish_recover()
+    return group
 
 
 def reinit_process_group(group=None, rebuild_link=True):
+    if group is None:
+        group = _world.default_pg
     if not rebuild_link:
         device_id = torch.npu.current_device()
         npu_device = torch.device('npu')
         for pg in _pg_map:
             if (npu_device in pg._device_types):
                 pg._get_backend(npu_device).resume_hccl_comm(device_id)
+        return None
     else:
-        group = _world.default_pg
-        _reinit_process_group(group)
+        if group == _world.default_pg:
+            return _reinit_process_group(group)
+        else:
+            return _renew_process_group(group)
 
 
 def _destructor_process_group():

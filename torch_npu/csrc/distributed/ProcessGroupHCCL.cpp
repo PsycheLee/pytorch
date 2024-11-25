@@ -900,6 +900,34 @@ void ProcessGroupHCCL::shutdown(c10::optional<std::string> reason)
     monitorWakeUpCV_.notify_one();
 }
 
+void ProcessGroupHCCL::deleteTCPStoreKey()
+{
+    if (rank_ == 0) {
+        // rank 0 delete and set reinit
+        for (const auto &pa : TCPStoreMap_) {
+            store_->deleteKey(pa.first);
+        }
+        std::vector<uint8_t> vec = {1};
+        store_->set("reinit", vec);
+    } else {
+        try {
+            // other ranks should wait for reinit to set
+            auto vec = store_->get("reinit");
+        } catch (...) {
+            // store->get may get "Connection reset" exception,
+            // but we don't need to deal with it
+            return;
+        }
+    }
+}
+
+void ProcessGroupHCCL::finishRecover()
+{
+    if (rank_ == 0) {
+        store_->deleteKey("reinit");
+    }
+}
+
 ProcessGroupHCCL::~ProcessGroupHCCL()
 {
     LOG(INFO) << logPrefix() << "ProcessGroupHCCL destructor entered.";
@@ -1524,11 +1552,13 @@ void ProcessGroupHCCL::broadcastMasterID(
             reinterpret_cast<uint8_t*>(hcclID), reinterpret_cast<uint8_t*>(hcclID) + HCCL_ROOT_INFO_BYTES);
         store_->set(storeKey, vec);
         store_->set(ver_key, ver_list);
+        TCPStoreMap_.emplace(storeKey, vec);
     } else {
         try {
             auto vec = store_->get(storeKey);
             TORCH_CHECK(vec.size() == HCCL_ROOT_INFO_BYTES, DIST_ERROR(ErrCode::PARAM));
             std::memcpy(hcclID, vec.data(), vec.size());
+            TCPStoreMap_.emplace(storeKey, vec);
         } catch (const std::exception& e) {
             std::string exceptionMsg = c10::str(
                 "[",
