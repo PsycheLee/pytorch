@@ -130,7 +130,7 @@ PyObject* THNPModule_rangeStartOnHost(PyObject* _unused, PyObject* args)
 PyObject* THNPModule_rangeEnd(PyObject* self, PyObject* args)
 {
     HANDLE_TH_ERRORS
-    mstxRangeId rangeId;
+    int rangeId;
     if (!PyArg_ParseTuple(args, "k", &rangeId)) {
         return nullptr;
     }
