@@ -1631,8 +1631,7 @@ std::string ProcessGroupHCCL::getHcclCommName(int rankid, bool init_comm)
         hcclCommName = devHCCLCommNameMap_[key];
     }
     if (!hcclCommName.empty()) {
-        HcclCommConfig config;
-        HcclCommConfigInit(&config);
+        HcclCommConfig config = createHcclCommConfigWithOptions();
         torch_npu::toolkit::profiler::Utils::safe_strcpy_s(config.hcclCommName, hcclCommName.c_str(),
                                                            COMM_NAME_MAX_LENGTH);
         hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
