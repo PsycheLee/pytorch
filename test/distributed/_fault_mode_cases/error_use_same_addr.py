@@ -17,7 +17,7 @@ def same_addr():
     for _ in range(20):
         result = torch.matmul(input_a, input_b)
         result_mean = result.mean()
-    dist.all_reduce(result_mean)
+    dist.all_reduce(input_a)
 
 
 same_addr()
