@@ -11,10 +11,17 @@
 #include <unordered_map>
 #include <cctype>
 #include <algorithm>
+#include <sstream>
+#include <vector>
+#include <cstdlib>
+#include <fstream>
+#include <regex>
+#include <sys/wait.h>
 
 namespace c10_npu {
 
     static pthread_t mainthread_tid;
+    static pid_t parentPid;
 
     const std::unordered_map<ThreadType, std::string> threadTypeToNameMap = {
         {releaseThread, "release_thread"},
@@ -33,6 +40,7 @@ namespace c10_npu {
     void RecordMainThreadTid()
     {
         mainthread_tid = pthread_self();
+        parentPid = getpid();
     }
 
     ThreadType getCurrentThreadType()
@@ -50,6 +58,25 @@ namespace c10_npu {
         return ThreadType::unknownThread;
     }
 
+    ThreadType getThreadType(pid_t tid)
+    {
+        char thread_name[16];
+        std::string commFile = "/proc/" + std::to_string(tid) + "/comm"; // Path to thread name
+
+        std::ifstream commStream(commFile);
+        if (commStream.is_open()) {
+            commStream.getline(thread_name, sizeof(thread_name));
+
+            std::string name(thread_name);
+            auto it = threadNameToTypeMap.find(name);
+            if (it != threadNameToTypeMap.end()) {
+                return it->second;
+            }
+        }
+
+        return ThreadType::unknownThread; // Default if not found
+    }
+
     aclError SetThreadAffinity(coreIdRange core_range, pthread_t thread)
     {
         cpu_set_t mask;
@@ -63,6 +90,22 @@ namespace c10_npu {
             return ACL_ERROR_NONE;
         }
         return ACL_ERROR_FEATURE_UNSUPPORTED;
+    }
+
+    void bindToCoreRange(pid_t pid, const coreIdRange &core_range)
+    {
+        cpu_set_t cpuset;
+        CPU_ZERO(&cpuset);
+
+        for (int core = core_range.start; core <= core_range.end; ++core) {
+            CPU_SET(core, &cpuset);
+        }
+
+        if (sched_setaffinity(pid, sizeof(cpu_set_t), &cpuset) == -1) {
+            ASCEND_LOGW("sched_setaffinity failed");
+        } else {
+            ASCEND_LOGD("Set Thread %d Affinity to %d-%d", pid, core_range.start, core_range.end);
+        }
     }
 
     coreIdRange GetCPUDefaultRange(c10::DeviceIndex device_id)
@@ -241,6 +284,50 @@ namespace c10_npu {
         }
     }
 
+    // Function to execute a shell command and capture its output
+    std::string executeCommand(const std::string &command) {
+        std::array<char, 128> buffer;
+        std::string result;
+        std::shared_ptr<FILE> pipe(popen(command.c_str(), "r"), pclose);
+        if (!pipe) throw std::runtime_error("popen() failed!");
+        while (fgets(buffer.data(), buffer.size(), pipe.get()) != nullptr) {
+            result += buffer.data();
+        }
+        return result;
+    }
+
+    // Function to parse PIDs and TIDs from pstree output
+    std::vector<pid_t> parsePIDsFromPstree(const std::string &pstreeOutput) {
+        std::vector<pid_t> pids;
+        std::regex pidRegex(R"(\((\d+)\))"); // Matches numbers inside parentheses
+        std::smatch match;
+        std::string::const_iterator searchStart(pstreeOutput.cbegin());
+        while (std::regex_search(searchStart, pstreeOutput.cend(), match, pidRegex)) {
+            pids.push_back(std::stoi(match[1]));
+            searchStart = match.suffix().first;
+        }
+        return pids;
+    }
+
+    void SetAffinityForRemainingTasks(coreIdRange core_range)
+    {
+         // Run pstree to get child processes and threads
+        std::string pstreeCommand = "pstree -p " + std::to_string(parentPid) + " -t";
+        std::string pstreeOutput = executeCommand(pstreeCommand);
+
+        // Parse PIDs/TIDs from the pstree output
+        std::vector<pid_t> pids = parsePIDsFromPstree(pstreeOutput);
+        ASCEND_LOGD("Parse %d PIDs/TIDs from the pstree output of parentPid %d", pids.size(), parentPid);
+
+        // Bind each PID/TID to the core range
+        for (pid_t pid : pids) {
+            ThreadType type = getThreadType(pid);
+            if (type == ThreadType::unknownThread && pid != parentPid) {
+                bindToCoreRange(pid, core_range);
+            }
+        }
+    }
+
     aclError SetThreadAffinity(c10::DeviceIndex device_id, ThreadType current_thread_type)
     {
         uint32_t bind_conf;
@@ -261,6 +348,10 @@ namespace c10_npu {
             // Therefore, the main thread should be rescheduled to the target device.
             if (current_thread_type == ThreadType::aclThread)
                 SetThreadAffinity(thread_core_map.at(ThreadType::mainThread), mainthread_tid);
+            // In addition to data-loading processes, users often have other hot threads and processes.
+            // To isolate interference, all such processes must be confined to separate regions before the dispatch phase.
+            if (current_thread_type == ThreadType::backwardThread || current_thread_type == ThreadType::unknownThread)
+                SetAffinityForRemainingTasks(thread_core_map.at(ThreadType::unknownThread));
             return SetThreadAffinity(thread_core_map.at(current_thread_type), pthread_self());
         } else {
             ASCEND_LOGD("Thread affinity setting is disabled.");
@@ -274,6 +365,7 @@ namespace c10_npu {
         if (!seted) {
             seted = true;
             if (syscall(SYS_gettid) != getpid()) {
+                ASCEND_LOGD("Set Backward Thread Name");
                 SetThreadName(ThreadType::backwardThread);
                 SetThreadAffinity(device_id);
             }
