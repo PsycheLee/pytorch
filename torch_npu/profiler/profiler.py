@@ -1,5 +1,7 @@
 import os.path
 import json
+import tempfile
+import gzip
 from sys import getsizeof
 from typing import Optional, Iterable, Callable, Any
 
@@ -66,13 +68,20 @@ class _KinetoProfile:
     def export_chrome_trace(self, output_path: str):
         output_path = ProfilerPathManager.get_realpath(output_path)
         PathManager.check_input_file_path(output_path)
-        file_name = os.path.basename(output_path)
-        if not file_name.endswith(".json"):
-            raise RuntimeError("Invalid parameter output_path, which must be a json file." + prof_error(ErrCode.VALUE))
         if not self.prof_if.prof_path:
             print_warn_msg("Invalid profiling path.")
-            return
-        self.prof_if.analyse(Constant.EXPORT_CHROME_TRACE, output_path)
+        if output_path.endswith(".gz"):
+            fp = tempfile.NamedTemporaryFile("w+t", suffix=".json", delete=False)
+            fp.close()
+            self.prof_if.analyse(Constant.EXPORT_CHROME_TRACE, fp.name)
+            with open(fp.name) as fin:
+                with gzip.open(output_path, "wt") as fout:
+                    fout.writelines(fin)
+            os.remove(fp.name)
+        elif output_path.endswith(".json"):
+            self.prof_if.analyse(Constant.EXPORT_CHROME_TRACE, output_path)
+        else:
+            raise RuntimeError("Invalid parameter output_path, which must be a json file or gz file." + prof_error(ErrCode.VALUE))
 
     @_no_exception_func()
     def add_metadata(self, key: str, value: str):
@@ -144,7 +153,7 @@ def tensorboard_trace_handler(dir_name: str = None, worker_name: str = None, ana
 
     def handler_fn(prof_inst) -> None:
         if analyse_flag:
-            prof_inst.analyse()
+            prof_inst.prof_if.analyse()
 
     return handler_fn
 
@@ -192,7 +201,7 @@ class profile(_KinetoProfile):
         if use_cuda is not None:
             print_warn_msg("This is npu environment, use_cuda is invalid")
         self.stopped = False
-        self.action_controller = ProfActionController(self.prof_if, self.on_trace_ready)
+        self.action_controller = ProfActionController(self, self.prof_if, self.on_trace_ready)
 
     @_no_exception_func()
     def __enter__(self):
