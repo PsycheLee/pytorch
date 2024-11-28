@@ -425,6 +425,79 @@ def npu_all_gather_base_mm_meta(self, x2, hcom, world_size, bias=None,
         return (self.new_empty((out_x, out_y)), self.new_empty(0))
 
 
+def CheckParamValid(x1, x2, scale, bias, pertoken_scale, output_dtype, world_size, gather_axis):
+    # 校验 dim num 为了空 tensor 判断
+    if x1.dim() != 3:
+        raise ValueError(f"Dim of x1 should be 3, but got {x1.dim()}.")
+    if x2.dim() != 2:
+        raise ValueError(f"Dim of x2 should be 2, but got {x2.dim()}.")
+    if scale.dim() != 1:
+        raise ValueError(f"Dim of scale should be 1, but got {scale.dim()}.")
+    if bias is not None and bias.dim() != 1:
+        raise ValueError(f"Dim of bias should be 1, but got {bias.dim()}.")
+    if pertoken_scale is not None:
+        if pertoken_scale.dim() != 1 and pertoken_scale.dim() != 2:
+            raise ValueError(f"Dim of pertoken_scale should be 1 or 2, but got {pertoken_scale.dim()}.")
+
+    if output_dtype != torch.int8 and output_dtype != torch.float16 and output_dtype != torch.bfloat16:
+        raise AssertionError(f'Dtype attr should be torch.int8 torch.float16 torch.bfloat16, but got {output_dtype}.')
+
+    if world_size != 2 and world_size != 4 and world_size != 8:
+        raise AssertionError(f'World size should be 2 4 8, but got {world_size}.')
+
+    if gather_axis != 0 and gather_axis != 1:
+        raise AssertionError(f'Gather axis should be 0: gather B axis (first dim of x1), 1: gather S axis '
+                             f'(second dim of x1), but got {gather_axis}.')
+
+
+def EmptyTensorCheck(x1, x2, scale, bias, pertoken_scale):
+    # pytorch 图模式空 tensor 在适配层拦截
+    # 前面校验了 dim num
+    if x1.size(0) == 0 or x1.size(1) == 0 or x1.size(2) == 0:
+        raise AssertionError(f'X1 dim value should not be 0, but got x1.shape {x1.shape}.')
+    if x2.size(0) == 0 or x2.size(1) == 0:
+        raise AssertionError(f'X2 dim value should not be 0, but got x2.shape {x2.shape}.')
+    if scale is not None and scale.size(0) == 0:
+        raise AssertionError(f'Scale dim value should not be 0, but got scale.shape {scale.shape}.')
+    if bias is not None and bias.size(0) == 0:
+        raise AssertionError(f'Bias dim value should not be 0, but got bias.shape {bias.shape}.')
+    if pertoken_scale is not None:
+        if pertoken_scale.size(0) == 0:
+            raise AssertionError(f'Pertoken_scale dim value should not be 0, but got pertoken_scale.shape '\
+                                f'{pertoken_scale.shape}.')
+        if pertoken_scale.dim() == 2 and pertoken_scale.size(1) == 0:
+            raise AssertionError(f'Pertoken_scale dim value should not be 0, but got pertoken_scale.shape '\
+                                f'{pertoken_scale.shape}.')
+
+
+@impl(m, "npu_all_gather_quant_bmm")
+def npu_all_gather_quant_bmm_meta(x1, x2, scale, hcom, world_size, bias=None, pertoken_scale=None,
+                                output_dtype=None, gather_axis=0, gather_output=False, comm_turn=0):
+    if output_dtype is None:
+        y_dtype = torch.float16
+    else:
+        y_dtype = output_dtype
+    CheckParamValid(x1, x2, scale, bias, pertoken_scale, y_dtype, world_size, gather_axis)
+    EmptyTensorCheck(x1, x2, scale, bias, pertoken_scale)
+
+    b = x1.size(0)
+    s = x1.size(1)
+    h = x1.size(2)
+    n = x2.size(1)
+
+    if gather_axis == 0: # Gather b
+        b = b * world_size
+    elif gather_axis == 1: # Gather s
+        s = s * world_size
+
+    empty_tensor = x1.new_empty((0), dtype=torch.int8)
+    pertoken_empty_tensor = x1.new_empty((0), dtype=torch.float)
+
+    return (x1.new_empty((b, s, n), dtype=y_dtype),
+            x1.new_empty((b, s, h), dtype=torch.int8) if gather_output else empty_tensor,
+            x1.new_empty((b, s), dtype=pertoken_scale.dtype) if gather_output and pertoken_scale is not None else pertoken_empty_tensor)
+
+
 @impl(m, "npu_weight_quant_batchmatmul")
 def npu_weight_quant_batchmatmul_meta(x, weight, antiquant_scale, antiquant_offset=None, quant_scale=None, quant_offset=None, bias=None, antiquant_group_size=0, inner_precise=0):
     dim_m = x.size(0)
