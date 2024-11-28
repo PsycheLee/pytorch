@@ -11,10 +11,17 @@
 #include <unordered_map>
 #include <cctype>
 #include <algorithm>
+#include <sstream>
+#include <vector>
+#include <cstdlib>
+#include <fstream>
+#include <regex>
+#include <sys/wait.h>
 
 namespace c10_npu {
 
     static pthread_t mainthread_tid;
+    static pid_t parentPid;
 
     const std::unordered_map<ThreadType, std::string> threadTypeToNameMap = {
         {releaseThread, "release_thread"},
@@ -33,6 +40,7 @@ namespace c10_npu {
     void RecordMainThreadTid()
     {
         mainthread_tid = pthread_self();
+        parentPid = getpid();
     }
 
     ThreadType getCurrentThreadType()
@@ -44,10 +52,29 @@ namespace c10_npu {
 
             auto it = threadNameToTypeMap.find(name);
             if (it != threadNameToTypeMap.end()) {
-                return it->second;
+                return std::get<1>(*it);
             }
         }
         return ThreadType::unknownThread;
+    }
+
+    ThreadType getThreadType(pid_t tid)
+    {
+        char thread_name[16];
+        std::string commFile = "/proc/" + std::to_string(tid) + "/comm"; // Path to thread name
+
+        std::ifstream commStream(commFile);
+        if (commStream.is_open()) {
+            commStream.getline(thread_name, sizeof(thread_name));
+
+            std::string name(thread_name);
+            auto it = threadNameToTypeMap.find(name);
+            if (it != threadNameToTypeMap.end()) {
+                return it->second;
+            }
+        }
+
+        return ThreadType::unknownThread; // Default if not found
     }
 
     aclError SetThreadAffinity(coreIdRange core_range, pthread_t thread)
@@ -59,10 +86,28 @@ namespace c10_npu {
             CPU_SET(i, &mask);
         }
         if (!pthread_setaffinity_np(thread, sizeof(mask), &mask)) {
-            ASCEND_LOGD("Set Thread Affinity to %d-%d", core_range.start, core_range.end);
+            ASCEND_LOGI("[affinity] Set Thread Affinity to %d-%d", core_range.start, core_range.end);
             return ACL_ERROR_NONE;
+        } else {
+            ASCEND_LOGW("[affinity] Set Thread Affinity to %d-%d failed", core_range.start, core_range.end);
         }
         return ACL_ERROR_FEATURE_UNSUPPORTED;
+    }
+
+    void bindToCoreRange(pid_t pid, const coreIdRange &core_range)
+    {
+        cpu_set_t cpuset;
+        CPU_ZERO(&cpuset);
+
+        for (int core = core_range.start; core <= core_range.end; ++core) {
+            CPU_SET(core, &cpuset);
+        }
+
+        if (sched_setaffinity(pid, sizeof(cpu_set_t), &cpuset) == -1) {
+            ASCEND_LOGW("[affinity] sched_setaffinity failed");
+        } else {
+            ASCEND_LOGI("[affinity] Set Thread %d Affinity to %d-%d", pid, core_range.start, core_range.end);
+        }
     }
 
     coreIdRange GetCPUDefaultRange(c10::DeviceIndex device_id)
@@ -114,7 +159,7 @@ namespace c10_npu {
         // calculate env2 default map
         coreId core_nums = current_core_range.end - current_core_range.start;
         if (core_nums < thread_types.size()) {
-            ASCEND_LOGW("Available core numbers (%d) are insufficient for all %zu thread types. Binding available cores to all threads.",
+            ASCEND_LOGW("[affinity] Available core numbers (%d) are insufficient for all %zu thread types. Binding available cores to all threads.",
                         core_nums, thread_types.size());
             for (auto thread_type : thread_types) {
                 threadToCoreidMap[thread_type] = current_core_range;
@@ -131,7 +176,7 @@ namespace c10_npu {
             }
         }
 
-        ASCEND_LOGD("Thread affinity map for device %d: %s", device_id, GetAffinityMapAsString(threadToCoreidMap, device_id).c_str());
+        ASCEND_LOGI("[affinity] Thread affinity map for device %d: %s", device_id, GetAffinityMapAsString(threadToCoreidMap, device_id).c_str());
 
         return threadToCoreidMap;
     }
@@ -150,7 +195,7 @@ namespace c10_npu {
             oss << "Device " << i << " Core Range: " << ranges[i].start << " - " << ranges[i].end << " ";
         }
 
-        ASCEND_LOGD("Core ranges: %s", oss.str().c_str());
+        ASCEND_LOGI("[affinity] Core ranges: %s", oss.str().c_str());
     }
 
     bool isAllDigits(const std::string &str)
@@ -205,7 +250,7 @@ namespace c10_npu {
                     if (isAllDigits(value)) {
                         mode = static_cast<uint32_t>(std::stoi(value));
                     } else {
-                        ASCEND_LOGW("mode is %s, should be all digits", value.c_str());
+                        ASCEND_LOGW("[affinity] mode is %s, should be all digits", value.c_str());
                     }
                 } else if (key.rfind("npu", 0) == 0) {
                     // Handle NPU core binding range
@@ -221,14 +266,14 @@ namespace c10_npu {
                                     coreId end = static_cast<coreId>(std::stoi(endStr));
                                     ranges[device_id] = {start, end};
                                 } else {
-                                    ASCEND_LOGW("core range is %s-%s, should be all digits", startStr.c_str(), endStr.c_str());
+                                    ASCEND_LOGW("[affinity] core range is %s-%s, should be all digits", startStr.c_str(), endStr.c_str());
                                 }
                             } else {
                                 if (isAllDigits(value)) {
                                     coreId singleCore = static_cast<coreId>(std::stoi(value));
                                     ranges[device_id] = {singleCore, singleCore};
                                 } else {
-                                    ASCEND_LOGW("core range is string : %s, should be all digits", value.c_str());
+                                    ASCEND_LOGW("[affinity] core range is string : %s, should be all digits", value.c_str());
                                 }
                             }
                         }
@@ -239,6 +284,64 @@ namespace c10_npu {
                 mode = static_cast<uint32_t>(std::stoi(option));
             }
         }
+    }
+
+    // Function to execute a shell command and capture its output
+    std::string executeCommand(const std::string &command)
+    {
+        std::array<char, 128> buffer;
+        std::string result;
+        std::shared_ptr<FILE> pipe(popen(command.c_str(), "r"), pclose);
+        if (!pipe) {
+            ASCEND_LOGE("[affinity] Failed to execute %s.", command.c_str());
+        }
+        while (fgets(buffer.data(), buffer.size(), pipe.get()) != nullptr) {
+            result += buffer.data();
+        }
+        return result;
+    }
+
+    // Function to parse PIDs and TIDs from pstree output
+    std::vector<pid_t> parsePIDsFromPstree(const std::string &pstreeOutput)
+    {
+        std::vector<pid_t> pids;
+        std::regex pidRegex(R"(\((\d+)\))"); // Matches numbers inside parentheses
+        std::smatch match;
+        std::string::const_iterator searchStart(pstreeOutput.cbegin());
+        while (std::regex_search(searchStart, pstreeOutput.cend(), match, pidRegex)) {
+            pids.push_back(std::stoi(match[1]));
+            searchStart = match.suffix().first;
+        }
+        return pids;
+    }
+
+    void SetAffinityForRemainingTasks(coreIdRange core_range)
+    {
+         // Check if the platform is Linux
+#ifdef __linux__
+            // Check if pstree command exists
+            if (access("/usr/bin/pstree", F_OK) == 0) {
+                // Run pstree to get child processes and threads
+                std::string pstreeCommand = "/usr/bin/pstree -p " + std::to_string(parentPid) + " -t";
+                std::string pstreeOutput = executeCommand(pstreeCommand);
+
+                // Parse PIDs/TIDs from the pstree output
+                std::vector<pid_t> pids = parsePIDsFromPstree(pstreeOutput);
+                ASCEND_LOGI("[affinity] Parse %d PIDs/TIDs from the pstree output of parentPid %d", pids.size(), parentPid);
+
+                // Bind each PID/TID to the core range
+                for (pid_t pid : pids) {
+                    ThreadType type = getThreadType(pid);
+                    if (type == ThreadType::unknownThread && pid != parentPid) {
+                        bindToCoreRange(pid, core_range);
+                    }
+                }
+            } else {
+                ASCEND_LOGW("[affinity] pstree not found. Please install pstree or check your PATH.");
+            }
+#else
+            ASCEND_LOGW("[affinity] This function is only supported on Linux platforms.");
+#endif
     }
 
     aclError SetThreadAffinity(c10::DeviceIndex device_id, ThreadType current_thread_type)
@@ -261,9 +364,13 @@ namespace c10_npu {
             // Therefore, the main thread should be rescheduled to the target device.
             if (current_thread_type == ThreadType::aclThread)
                 SetThreadAffinity(thread_core_map.at(ThreadType::mainThread), mainthread_tid);
+            // In addition to data-loading processes, users often have other hot threads and processes.
+            // To isolate interference, all such processes must be confined to separate regions before the dispatch phase.
+            if (current_thread_type == ThreadType::backwardThread || current_thread_type == ThreadType::unknownThread)
+                SetAffinityForRemainingTasks(thread_core_map.at(ThreadType::unknownThread));
             return SetThreadAffinity(thread_core_map.at(current_thread_type), pthread_self());
         } else {
-            ASCEND_LOGD("Thread affinity setting is disabled.");
+            ASCEND_LOGI("[affinity] Thread affinity setting is disabled.");
         }
         return ACL_ERROR_NONE;
     }
@@ -274,6 +381,7 @@ namespace c10_npu {
         if (!seted) {
             seted = true;
             if (syscall(SYS_gettid) != getpid()) {
+                ASCEND_LOGI("[affinity] Set Backward Thread Name");
                 SetThreadName(ThreadType::backwardThread);
                 SetThreadAffinity(device_id);
             }
@@ -284,7 +392,7 @@ namespace c10_npu {
     {
         // Ensure this is called at the start of the thread's execution to avoid frequent triggering of this function.
         if (prctl(PR_SET_NAME, threadTypeToNameMap.at(type).c_str()) != 0) {
-            ASCEND_LOGW("set thread name failed!");
+            ASCEND_LOGW("[affinity] set thread name failed!");
         }
     }
 
