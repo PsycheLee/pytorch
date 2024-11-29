@@ -2753,9 +2753,6 @@
   "torch_npu.utils.tensor_methods.npu_dtype_cast": {
     "signature": "(self, dtype)"
   },
-  "torch_npu.utils.utils.should_print_warning": {
-    "signature": "()"
-  },
   "torch_npu._npu_dropout": {
     "signature": "(*args, **kwargs)"
   },
