@@ -5,6 +5,7 @@ from warnings import _showwarnmsg_impl
 
 __all__ = []
 
+
 class _LogLevel:
     ERROR = "ERROR"
     WARNING = "WARNING"
@@ -21,12 +22,27 @@ def _print_info_log(info_msg: str):
     _print_log(_LogLevel.INFO, info_msg)
 
 
+def print_info_log(info_msg: str):
+    _print_info_log(info_msg)
+    _print_log(_LogLevel.WARNING, "torch_npu.utils.utils.print_info_log will be deprecated.")
+
+
 def _print_warn_log(warn_msg: str):
     _print_log(_LogLevel.WARNING, warn_msg)
 
 
+def print_warn_log(warn_msg: str):
+    _print_warn_log(warn_msg)
+    _print_log(_LogLevel.WARNING, "torch_npu.utils.utils.print_warn_log will be deprecated.")
+
+
 def _print_error_log(error_msg: str):
     _print_log(_LogLevel.ERROR, error_msg)
+
+
+def print_error_log(error_msg: str):
+    _print_error_log(error_msg)
+    _print_log(_LogLevel.WARNING, "torch_npu.utils.utils.print_error_log will be deprecated.")
 
 
 def _should_print_warning():
