@@ -1780,6 +1780,13 @@ class TestQuantMatmul(TestCase):
             self.assertTrue(expect_ret_fp16.shape == res_fp16.shape)
             self.assertTrue(expect_ret_fp16.dtype == res_fp16.dtype)
 
+            expect_ret_int32 = torch.randint(-1, 1, (1, 1, 100), dtype=torch.int32).npu()
+            bias_int32 = torch.randint(-1, -1, (1, 1, 100), dtype=torch.int32).npu()
+            res_int32 = torch_npu.npu_quant_matmul(x1, x2, scale, offset=None, pertoken_scale=None,
+                                                  bias=bias_int32, output_dtype=torch.int32)
+            self.assertTrue(expect_ret_int32.shape == res_int32.shape)
+            self.assertTrue(expect_ret_int32.dtype == res_int32.dtype)
+
             x1 = torch.randint(-1, 1, (16, 8), dtype=torch.int32).npu()
             x2 = torch.randint(-1, 1, (64, 5), dtype=torch.int32).npu()
             expect_ret = torch.randint(-1, 1, (16, 40), dtype=torch.float16).npu()
@@ -1856,17 +1863,6 @@ class TestMoeFinalizeRouting(TestCase):
 
             self.assertTrue(result.shape == skip1.shape)
             self.assertTrue(result.dtype == skip1.dtype)
-
-
-class TestSeluBackward(TestCase):
-    def test_selu_backward(self):
-        with FakeTensorMode():
-            npu_input1 = torch.randn(16, 128).npu()
-            npu_input2 = torch.randn(16, 128).npu()
-            result = torch.ops.npu.selu_backward(npu_input1, npu_input2)
-
-            self.assertEqual(result.dtype, npu_input1.dtype)
-            self.assertEqual(result.shape, npu_input1.shape)
 
 
 class TestNpuPrefetch(TestCase):

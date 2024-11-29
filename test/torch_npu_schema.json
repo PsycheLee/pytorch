@@ -2582,18 +2582,6 @@
   "torch_npu.utils.npu_combine_tensors": {
     "signature": "(list_of_tensor, require_copy_value=True)"
   },
-  "torch_npu.utils.register_asd_hook": {
-    "signature": "(x, weight)"
-  },
-  "torch_npu.utils.set_asd_loss_scale": {
-    "signature": "(loss_scale=1.0)"
-  },
-  "torch_npu.utils.asd_detector.register_asd_hook": {
-    "signature": "(x, weight)"
-  },
-  "torch_npu.utils.asd_detector.set_asd_loss_scale": {
-    "signature": "(loss_scale=1.0)"
-  },
   "torch_npu.utils.collect_env.SystemEnv": {
     "signature": "(torch_version, torch_npu_version, is_debug_build, gcc_version, clang_version, cmake_version, os, libc_version, python_version, python_platform, pip_version, pip_packages, conda_packages, caching_allocator_config, is_xnnpack_available, cpu_info, cann_version)"
   },
@@ -3487,9 +3475,6 @@
   },
   "func: npu_bmm_v2_mat2_backward": {
     "signature": "(Tensor grad, Tensor mat1, Tensor mat2, SymInt[] size) -> Tensor"
-  },
-  "func: selu_backward": {
-    "signature": "(Tensor grad_output, Tensor result) -> Tensor"
   },
   "func: npu_group_norm_silu": {
     "signature": "(Tensor input, Tensor? weight, Tensor? bias, int group, float eps=0.00001) -> (Tensor, Tensor, Tensor)"
@@ -6160,12 +6145,6 @@
   },
   "func: binary_cross_entropy_with_logits": {
     "signature": "(Tensor self, Tensor target, Tensor? weight=None, Tensor? pos_weight=None, int reduction=Mean) -> Tensor"
-  },
-  "func: selu": {
-    "signature": "(Tensor self) -> Tensor"
-  },
-  "func: selu_": {
-    "signature": "(Tensor(a!) self) -> Tensor(a!)"
   },
   "func: l1_loss": {
     "signature": "(Tensor self, Tensor target, int reduction=Mean) -> Tensor"
