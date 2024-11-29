@@ -825,8 +825,14 @@ void abortCommsFromMap(
         // their responsibility to destroy the process group and recreate
         // it to recover from errors.
 
-        LOG(INFO) << "[Rank " << rank << "] Destroyed " << hcclComms.size()
+        if (abortReason.has_value()) {
+            LOG(INFO) << "[Rank " << rank << "] Destroyed " << hcclComms.size()
+                << "communicators on ASCEND device " << devName
+                << " for reason: " << *abortReason;
+        } else {
+            LOG(INFO) << "[Rank " << rank << "] Destroyed " << hcclComms.size()
                 << "communicators on ASCEND device " << devName;
+        }
     }
 }
 
@@ -915,7 +921,7 @@ void ProcessGroupHCCL::deleteTCPStoreKey()
     TCPStoreKeyList_.clear();
 }
 
-void ProcessGroupHCCL::abort_and_clear(c10::optional<std::string> abortReason)
+void ProcessGroupHCCL::abortAndClearHcclComm(c10::optional<std::string> abortReason)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     abortCommsFromMap(devHCCLCommMap_, rank_, abortReason);

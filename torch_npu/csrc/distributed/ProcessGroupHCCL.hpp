@@ -547,7 +547,7 @@ public:
 
     void deleteTCPStoreKey();
 
-    void abort_and_clear(c10::optional<std::string> abortReason);
+    void abortAndClearHcclComm(c10::optional<std::string> abortReason);
 
     std::string getHcclCommNameWithoutInit(int rankid, std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
 
