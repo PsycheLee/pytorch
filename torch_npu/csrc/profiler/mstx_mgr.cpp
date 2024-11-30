@@ -17,9 +17,6 @@ MstxMgr::MstxMgr()
 
 void MstxMgr::mark(const char* message, const aclrtStream stream)
 {
-    if (!isMstxEnable()) {
-        return;
-    }
     int id = ptRangeId_++;
     if (stream == nullptr) {
         (void)at_npu::native::MstxMarkA(message, nullptr);
@@ -34,9 +31,6 @@ void MstxMgr::mark(const char* message, const aclrtStream stream)
 
 int MstxMgr::rangeStart(const char* message, const aclrtStream stream)
 {
-    if (!isMstxEnable()) {
-        return 0;
-    }
     int id = ptRangeId_++;
     if (stream == nullptr) {
         int res = at_npu::native::MstxRangeStartA(message, nullptr, id);
@@ -56,9 +50,6 @@ int MstxMgr::rangeStart(const char* message, const aclrtStream stream)
 
 void MstxMgr::rangeEnd(int ptRangeId)
 {
-    if (!isMstxEnable() || ptRangeId == 0) {
-        return;
-    }
     bool rangeIdWithStream = false;
     {
         std::lock_guard<std::mutex> lock(mtx_);
@@ -117,7 +108,7 @@ bool MstxMgr::isMsptiTxEnable()
 
 bool MstxMgr::isMstxEnable()
 {
-    return isProfTxEnable() || isMsptiTxEnable();
+    return true;
 }
 }
 }
