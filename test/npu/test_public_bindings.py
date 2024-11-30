@@ -18,14 +18,6 @@ from torch.testing._internal.common_utils import TestCase, run_tests, IS_JETSON,
 from torch._utils_internal import get_file_path_2
 
 tempFilter = {
-    "torch_npu.contrib.FastBatchNorm1d",
-    "torch_npu.contrib.FastBatchNorm2d",
-    "torch_npu.contrib.FastBatchNorm3d",
-    "torch_npu.contrib.FastSyncBatchNorm",
-    "torch_npu.contrib.module.FastBatchNorm1d",
-    "torch_npu.contrib.module.FastBatchNorm2d",
-    "torch_npu.contrib.module.FastBatchNorm3d",
-    "torch_npu.contrib.module.FastSyncBatchNorm",
     "torch_npu.npu.amp.autocast_mode.Any",
     "torch_npu.npu.amp.autocast_mode.ErrCode",
     "torch_npu.npu.amp.autocast_mode.pta_error",
@@ -74,7 +66,6 @@ tempFilter = {
     "torch_npu.utils.profiler.ErrCode",
     "torch_npu.utils.profiler.Optional",
     "torch_npu.utils.profiler.prof_error",
-    "torch_npu.utils.flops_count.FlopsCounter",
     "torch_npu.npu_add_rms_norm",
     "torch_npu.npu_deep_norm",
     "torch_npu.npu_dynamic_quant",
@@ -147,7 +138,21 @@ tempFilter = {
     "torch_npu.npu_silu",
     "torch_npu.npu_slice",
     "torch_npu.npu_softmax_cross_entropy_with_logits",
+}
+
+will_be_deprecated = {
     "torch_npu.one_",
+    "torch_npu.utils.flops_count.FlopsCounter",
+    "torch_npu.contrib.module.multihead_attention.NpuLinear",
+    "torch_npu.contrib.module.multihead_attention.MHAConfig",
+    "torch_npu.contrib.module.fusedcolorjitter.FusedColorJitterApply",
+    "torch_npu.contrib.module.ensemble_dropout.DropOutTask",
+    "torch_npu.contrib.module.ensemble_dropout.PreGenDropoutTask",
+    "torch_npu.contrib.module.ensemble_dropout.NpuPreGenDropout",
+    "torch_npu.contrib.module.batchnorm_with_int32_count.FastBatchNorm1d",
+    "torch_npu.contrib.module.batchnorm_with_int32_count.FastBatchNorm2d",
+    "torch_npu.contrib.module.batchnorm_with_int32_count.FastBatchNorm3d",
+    "torch_npu.contrib.module.batchnorm_with_int32_count.FastSyncBatchNorm"
 }
 
 
@@ -674,7 +679,8 @@ class TestPublicBindings(TestCase):
                 if is_public != looks_public:
                     # Skip some APIs which don't meet the guidelines for public API until they are fixed.
                     if f"{modname}.{elem}" in tempFilter or \
-                            modname.startswith("torch_npu.dynamo.torchair.ge_concrete_graph"):
+                            modname.startswith("torch_npu.dynamo.torchair.ge_concrete_graph") or \
+                            f"{modname}.{elem}" in will_be_deprecated:
                         return
 
                     if modname in allow_dict and elem in allow_dict[modname]:

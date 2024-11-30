@@ -1,4 +1,5 @@
 import random
+import warnings
 from math import sin, cos, pi
 import numbers
 import numpy as np
@@ -7,12 +8,11 @@ import torch
 from torch_npu.utils._error_code import ErrCode, ops_error
 
 __all__ = [
-    "FusedColorJitter",
-    "FusedColorJitterApply"
+    "FusedColorJitter"
 ]
 
 
-class FusedColorJitterApply(object):
+class _FusedColorJitterApply(object):
     def __init__(self,
                  hue=0.0,
                  saturation=1.0,
@@ -99,6 +99,25 @@ class FusedColorJitterApply(object):
         return img
 
 
+class FusedColorJitterApply(_FusedColorJitterApply):
+    def __init__(self,
+                 hue=0.0,
+                 saturation=1.0,
+                 contrast=0.0,
+                 brightness=0.0,
+                 is_normalized=False,
+                 force_return_array=False):
+        super().__init__(
+                 hue=hue,
+                 saturation=saturation,
+                 contrast=contrast,
+                 brightness=brightness,
+                 is_normalized=is_normalized,
+                 force_return_array=force_return_array)
+        warnings.warn("torch_npu.contrib.module.fusedcolorjitter.FusedColorJitterApply will be deprecated.",
+                      FutureWarning)
+
+
 class FusedColorJitter(torch.nn.Module):
     """Randomly change the brightness, contrast, saturation and hue of an image.
 
@@ -129,7 +148,7 @@ class FusedColorJitter(torch.nn.Module):
         self.hue = self._check_input(hue, 'hue', center=0, bound=(-0.5, 0.5),
                                      clip_first_on_zero=False)
 
-        self.transformer = FusedColorJitterApply(brightness, contrast, saturation, hue)
+        self.transformer = _FusedColorJitterApply(brightness, contrast, saturation, hue)
 
     @torch.jit.unused
     def _check_input(self, value, name, center=1, bound=(0, float('inf')), clip_first_on_zero=True):
