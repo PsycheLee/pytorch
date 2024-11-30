@@ -58,13 +58,13 @@ class _DynamicProfile:
 
     def _dynamic_profiler_valid(self):
         prof_cfg_ctx = self._dynamic_monitor.shm_to_prof_conf_context()
-        if prof_cfg_ctx is None:
-            return None
-        else:
-            return prof_cfg_ctx
+        return prof_cfg_ctx
 
     def step(self):
         self.cur_step += 1
+        cfg_ctx = self._dynamic_profiler_valid()
+        if cfg_ctx is not None:
+            self.cfg_ctx = cfg_ctx
         if self.cur_step == self.RECORD_TIME_STEP:
             self._step_record_time = time.time()
         elif self.cur_step - self.RECORD_TIME_STEP == 1:
@@ -77,10 +77,7 @@ class _DynamicProfile:
                 self.prof.stop()
                 self.prof = None
                 logger.info(f"Stop Dynamic Profiler at {self.cur_step} step.")
-        elif self.prof is None:
-            self.cfg_ctx = self._dynamic_profiler_valid()
-            if self.cfg_ctx is None:
-                return
+        elif self.prof is None and self.cfg_ctx is not None and self.cur_step == self.cfg_ctx.start_step():
             self.step_num = self.cfg_ctx.active()
             self.enable_prof()
             self.cfg_ctx = None
