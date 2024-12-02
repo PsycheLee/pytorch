@@ -187,4 +187,17 @@ HcclResult hcclCreateSubCommConfig(HcclComm *comm, uint32_t rankNum, uint32_t *r
     auto ret = func(comm, rankNum, rankIds, subCommId, subCommRankId, config, subComm);
     return ret;
 }
+
+HcclResult hcclSetGlobalCommInfo(uint32_t masterIp, uint32_t masterPort, uint32_t totalRankSize, uint32_t nodeID,
+    uint32_t localRankSize)
+{
+    typedef HcclResult(*HcclSetGlobalCommInfoFunc)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+    static HcclSetGlobalCommInfoFunc func = nullptr;
+    if (func == nullptr) {
+        func = (HcclSetGlobalCommInfoFunc)GET_FUNC(HcclSetGlobalCommInfo)
+    }
+    TORCH_CHECK(func, "Failed to find function ", "HcclSetGlobalCommInfo", DIST_ERROR(ErrCode::NOT_FOUND));
+    auto ret = func(masterIp, masterPort, totalRankSize, nodeID, localRankSize);
+    return ret;
+}
 } // namespace c10d_npu
