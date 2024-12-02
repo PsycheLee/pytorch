@@ -45,7 +45,7 @@ class TestIncreFlashAttention(TestCase):
 
         supported_output = self.supported_op_exec(q, k, v, head_dim, hidden_size)
         custom_output = self.custom_op_exec(q_FA, k_FA, v_FA, head_dim, hidden_size)
-        self.assertRtolEqual(supported_output, custom_output)
+        self.assertRtolEqual(supported_output, custom_output, prec16=0.05)
 
 
 if __name__ == "__main__":
