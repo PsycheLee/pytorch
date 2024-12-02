@@ -1690,7 +1690,6 @@ void ProcessGroupHCCL::createHCCLComm(
         struct sockaddr_in sa;
         inet_pton(AF_INET, masterAddr.c_str(), &(sa.sin_addr));
         uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
-        //uint32_t masterIp = std::stoi(getenv("MASTER_ADDR"));
         uint32_t masterPort = std::stoi(getenv("MASTER_PORT"));
         uint32_t totalRankSize = std::stoi(getenv("WORLD_SIZE"));
         uint32_t nodeID = std::stoi(getenv("GROUP_RANK"));
@@ -1766,7 +1765,6 @@ bool ProcessGroupHCCL::createHCCLCommEx(
             struct sockaddr_in sa;
             inet_pton(AF_INET, masterAddr.c_str(), &(sa.sin_addr));
             uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
-            //uint32_t masterIp = std::stoi(getenv("MASTER_ADDR"));
             uint32_t masterPort = std::stoi(getenv("MASTER_PORT"));
             uint32_t totalRankSize = std::stoi(getenv("WORLD_SIZE"));
             uint32_t nodeID = std::stoi(getenv("GROUP_RANK"));
