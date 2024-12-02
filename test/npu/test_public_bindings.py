@@ -13,14 +13,6 @@ import torch_npu
 import torch_npu.testing
 
 tempFilter = {
-    "torch_npu.contrib.FastBatchNorm1d",
-    "torch_npu.contrib.FastBatchNorm2d",
-    "torch_npu.contrib.FastBatchNorm3d",
-    "torch_npu.contrib.FastSyncBatchNorm",
-    "torch_npu.contrib.module.FastBatchNorm1d",
-    "torch_npu.contrib.module.FastBatchNorm2d",
-    "torch_npu.contrib.module.FastBatchNorm3d",
-    "torch_npu.contrib.module.FastSyncBatchNorm",
     "torch_npu.npu.amp.autocast_mode.Any",
     "torch_npu.npu.amp.autocast_mode.ErrCode",
     "torch_npu.npu.amp.autocast_mode.pta_error",
@@ -51,8 +43,6 @@ tempFilter = {
     "torch_npu.npu_stride_add",
     "torch_npu.utils.collect_env.main",
     "torch_npu.utils.collect_env.namedtuple",
-    "torch_npu.utils.flops_count.FlopsCounter",
-    "torch_npu.one_",
     "torch_npu.testing.common_distributed.Any",
     "torch_npu.testing.common_distributed.Dict",
     "torch_npu.testing.common_distributed.Tuple",
@@ -82,6 +72,21 @@ tempFilter = {
     "torch_npu.utils.profiler.ErrCode",
     "torch_npu.utils.profiler.Optional",
     "torch_npu.utils.profiler.prof_error",
+}
+
+will_be_deprecated = {
+    "torch_npu.one_",
+    "torch_npu.utils.flops_count.FlopsCounter",
+    "torch_npu.contrib.module.multihead_attention.NpuLinear",
+    "torch_npu.contrib.module.multihead_attention.MHAConfig",
+    "torch_npu.contrib.module.fusedcolorjitter.FusedColorJitterApply",
+    "torch_npu.contrib.module.ensemble_dropout.DropOutTask",
+    "torch_npu.contrib.module.ensemble_dropout.PreGenDropoutTask",
+    "torch_npu.contrib.module.ensemble_dropout.NpuPreGenDropout",
+    "torch_npu.contrib.module.batchnorm_with_int32_count.FastBatchNorm1d",
+    "torch_npu.contrib.module.batchnorm_with_int32_count.FastBatchNorm2d",
+    "torch_npu.contrib.module.batchnorm_with_int32_count.FastBatchNorm3d",
+    "torch_npu.contrib.module.batchnorm_with_int32_count.FastSyncBatchNorm"
 }
 
 NOT_IMPORTED_WHEN_TEST_WRITTEN = {
@@ -386,7 +391,7 @@ class TestPublicBindings(TestCase):
                 if is_public != looks_public:
                     if modname in NOT_IMPORTED_WHEN_TEST_WRITTEN:
                         return
-                    if f"{modname}.{elem}" in tempFilter:
+                    if f"{modname}.{elem}" in tempFilter or f"{modname}.{elem}" in will_be_deprecated:
                         return
                     if modname in allow_dict and elem in allow_dict[modname]:
                         return
