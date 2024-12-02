@@ -84,11 +84,6 @@ tempFilter = {
     "torch_npu.utils.profiler.prof_error",
 }
 
-will_be_deprecated = {
-    "torch_npu.utils.utils.print_info_log",
-    "torch_npu.utils.utils.print_warn_log",
-    "torch_npu.utils.utils.print_error_log"
-}
 
 NOT_IMPORTED_WHEN_TEST_WRITTEN = {
     "torch.fx.experimental.normalize",
