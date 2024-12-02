@@ -23,3 +23,5 @@ __all__ = ["save_async", "npu_combine_tensors", "get_part_combined_tensor", "is_
 # init flopcount
 if not _C._flops_count_init():
     raise RuntimeError("flopcount initialization failed" + prof_error(ErrCode.UNAVAIL))
+if not _C._fast_op_init():
+    raise RuntimeError("flopcount initialization failed" + prof_error(ErrCode.UNAVAIL))
