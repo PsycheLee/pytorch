@@ -84,11 +84,6 @@ tempFilter = {
     "torch_npu.utils.profiler.prof_error",
 }
 
-will_be_deprecated = {
-    "torch_npu.utils.utils.print_info_log",
-    "torch_npu.utils.utils.print_warn_log",
-    "torch_npu.utils.utils.print_error_log"
-}
 
 NOT_IMPORTED_WHEN_TEST_WRITTEN = {
     "torch.fx.experimental.normalize",
@@ -392,7 +387,7 @@ class TestPublicBindings(TestCase):
                 if is_public != looks_public:
                     if modname in NOT_IMPORTED_WHEN_TEST_WRITTEN:
                         return
-                    if f"{modname}.{elem}" in tempFilter or f"{modname}.{elem}" in will_be_deprecated:
+                    if f"{modname}.{elem}" in tempFilter:
                         return
                     if modname in allow_dict and elem in allow_dict[modname]:
                         return
