@@ -20,6 +20,8 @@
 #include <c10d/TraceUtils.h>
 #include <c10d/Utils.hpp>
 
+#include <arpa/inet.h>
+
 #include "op_plugin/OpInterface.h"
 #include "third_party/acl/inc/acl/acl.h"
 #include "third_party/acl/inc/acl/acl_base.h"
@@ -1684,6 +1686,19 @@ void ProcessGroupHCCL::createHCCLComm(
 
         HcclCommConfig config;
 
+        std::string masterAddr = getenv("MASTER_ADDR");
+        struct sockaddr_in sa;
+        inet_pton(AF_INET, masterAddr.c_str(), &(sa.sin_addr));
+        uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
+        uint32_t masterPort = std::stoi(getenv("MASTER_PORT"));
+        uint32_t totalRankSize = std::stoi(getenv("WORLD_SIZE"));
+        uint32_t nodeID = std::stoi(getenv("GROUP_RANK"));
+        uint32_t localRankSize = std::stoi(getenv("LOCAL_WORLD_SIZE"));
+        auto info = hcclSetGlobalCommInfo(masterIp, masterPort, totalRankSize, nodeID, localRankSize);
+        if (info != 0) {
+            ASCEND_LOGI("Failed to set global HCCL communication information.");
+        }
+
         npuGuard.set_index(devices[i].index());
         switch (commType) {
             case HcclCommType::DEFAULT:
@@ -1745,6 +1760,20 @@ bool ProcessGroupHCCL::createHCCLCommEx(
                 getHcclCommConfig(&config);
                 commConfig = &config;
             }
+
+            std::string masterAddr = getenv("MASTER_ADDR");
+            struct sockaddr_in sa;
+            inet_pton(AF_INET, masterAddr.c_str(), &(sa.sin_addr));
+            uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
+            uint32_t masterPort = std::stoi(getenv("MASTER_PORT"));
+            uint32_t totalRankSize = std::stoi(getenv("WORLD_SIZE"));
+            uint32_t nodeID = std::stoi(getenv("GROUP_RANK"));
+            uint32_t localRankSize = std::stoi(getenv("LOCAL_WORLD_SIZE"));
+            auto info = hcclSetGlobalCommInfo(masterIp, masterPort, totalRankSize, nodeID, localRankSize);
+            if (info != 0) {
+                ASCEND_LOGI("Failed to set global HCCL communication information.");
+            }
+
             auto comm = HCCLComm::createGlobalHcclComm(rankTableFile.c_str(), rank, commConfig);
             if (comm == nullptr) {
                 ASCEND_LOGI("Create global hccl comm with ranktable failed.");
