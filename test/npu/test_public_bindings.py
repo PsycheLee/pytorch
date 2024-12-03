@@ -146,12 +146,6 @@ temp_filter = {
     "torch_npu.one_",
 }
 
-will_be_deprecated = {
-    "torch_npu.utils.utils.print_error_log",
-    "torch_npu.utils.utils.print_info_log",
-    "torch_npu.utils.utils.print_warn_log"
-}
-
 
 def _find_all_importables(pkg):
     """Find all importables in the project.
@@ -554,6 +548,7 @@ class TestPublicBindings(TestCase):
             "torch_npu.dynamo.torchair._ge_concrete_graph.ge_converter.experimental.hcom_allreduce",
             "torch_npu.dynamo.torchair._ge_concrete_graph.ge_converter.experimental.hcom_alltoall",
             "torch_npu.dynamo.torchair._ge_concrete_graph.ge_converter.experimental.hcom_broadcast",
+            "torch_npu.dynamo.torchair._ge_concrete_graph.ge_converter.custom.npu_selu_backward",
             "torch_npu.dynamo.torchair._ge_concrete_graph.ge_ir_by_protoc_3_13_pb2",
             "torch_npu.utils.collect_hccl_info",
 
@@ -697,8 +692,7 @@ class TestPublicBindings(TestCase):
 
                 if is_public != looks_public:
                     # Skip some APIs which don't meet the guidelines for public API until they are fixed.
-                    if f"{modname}.{elem}" in temp_filter or f"{modname}.{elem}" in will_be_deprecated or \
-                            modname.startswith("torch_npu.dynamo.torchair.ge_concrete_graph"):
+                    if f"{modname}.{elem}" in temp_filter or modname.startswith("torch_npu.dynamo.torchair.ge_concrete_graph"):
                         return
 
                     if modname in allow_dict and elem in allow_dict[modname]:
