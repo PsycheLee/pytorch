@@ -1565,30 +1565,6 @@
   "torch_npu.npu.autocast_utils.set_autocast_enabled": {
     "signature": "(enable)"
   },
-  "torch_npu.npu.backends.enable_flash_sdp": {
-    "signature": "(enabled: bool)"
-  },
-  "torch_npu.npu.backends.enable_math_sdp": {
-    "signature": "(enabled: bool)"
-  },
-  "torch_npu.npu.backends.enable_mem_efficient_sdp": {
-    "signature": "(enabled: bool)"
-  },
-  "torch_npu.npu.backends.flash_sdp_enabled": {
-    "signature": "() -> bool"
-  },
-  "torch_npu.npu.backends.math_sdp_enabled": {
-    "signature": "() -> bool"
-  },
-  "torch_npu.npu.backends.mem_efficient_sdp_enabled": {
-    "signature": "() -> bool"
-  },
-  "torch_npu.npu.backends.preferred_linalg_library": {
-    "signature": "(backend: Union[NoneType, str, torch._C._LinalgBackend] = None) -> torch._C._LinalgBackend"
-  },
-  "torch_npu.npu.backends.sdp_kernel": {
-    "signature": "(enable_flash: bool = True, enable_math: bool = True, enable_mem_efficient: bool = True)"
-  },
   "torch_npu.npu.deterministic.disable_deterministic_with_backward": {
     "signature": "(tensor: torch.Tensor)"
   },
