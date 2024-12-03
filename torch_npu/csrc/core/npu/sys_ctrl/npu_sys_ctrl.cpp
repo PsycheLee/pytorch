@@ -30,10 +30,29 @@
 #undef FAILED
 #endif
 
+#include <csignal>
+#include <iostream>
+#include <execinfo.h>
+#include <unistd.h>
 
 namespace {
 const uint32_t kMaxOpExecuteTimeOut = 547U;
 const size_t kMaxPathLen = 4096U;
+
+void SignalHandler(int sig) {
+    std::cerr << "Caught signal " << sig << std::endl;
+
+    void *array[10];
+    size_t size = backtrace(array, 10);
+    char **symbols = backtrace_symbols(array, size);
+
+    for (size_t i = 0; i < size; i++) {
+        std::cerr << symbols[i] << std::endl;
+    }
+    free(symbols);
+
+    std::_Exit(1);
+}
 
 void SetDefaultAllowInternalFromatDisable()
 {
@@ -110,6 +129,7 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     if (init_flag_) {
         return INIT_SUCC;
     }
+    signal(SIGSEGV, SignalHandler);
     std::string json_path = GetAclConfigJsonPath();
     const char *json_path_ptr = json_path == "" ? nullptr : json_path.c_str();
     ASCEND_LOGD("get acl json path:%s.", json_path_ptr);
