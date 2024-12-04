@@ -22,7 +22,7 @@
 #include "StoreMessagePacker.hpp"
 
 namespace c10d {
-namespace pta {
+namespace torch_npu {
 constexpr uint32_t READ_BUF_SZ = 256;
 class Client {
 public:
@@ -42,5 +42,5 @@ private:
     int socketFd_;
     std::chrono::milliseconds timeout_;
 };
-} // pta
+} // torch_npu
 } // c10d

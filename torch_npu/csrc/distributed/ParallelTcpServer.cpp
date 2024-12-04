@@ -24,7 +24,7 @@
 #include "ParallelTcpServer.hpp"
 
 namespace c10d {
-namespace pta {
+namespace torch_npu {
 static constexpr uint32_t MAX_EVENT_COUNT = 128;
 static constexpr uint32_t BUFFER_LOW_LEVEL = 32;
 static constexpr uint32_t BUFFER_EXPEND_SIZE = 256;
@@ -459,5 +459,5 @@ void ParallelTcpServer::ProcessClientEvent(int epFd, int fd, uint32_t event,
         }
     }
 }
-} // pta
+} // torch_npu
 } // c10d
