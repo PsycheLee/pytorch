@@ -84,6 +84,7 @@ tempFilter = {
     "torch_npu.utils.profiler.prof_error",
 }
 
+
 NOT_IMPORTED_WHEN_TEST_WRITTEN = {
     "torch.fx.experimental.normalize",
     "torch.fx.experimental.proxy_tensor",
