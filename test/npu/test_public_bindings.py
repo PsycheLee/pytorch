@@ -66,9 +66,6 @@ temp_filter = {
     "torch_npu.testing.testcase.iter_indices",
     "torch_npu.testing.testcase.set_npu_device",
     "torch_npu.testing.testcase.strclass",
-    "torch_npu.utils.print_error_log",
-    "torch_npu.utils.print_info_log",
-    "torch_npu.utils.print_warn_log",
     "torch_npu.utils.collect_env.namedtuple",
     "torch_npu.utils.profiler.ErrCode",
     "torch_npu.utils.profiler.Optional",
@@ -692,8 +689,7 @@ class TestPublicBindings(TestCase):
 
                 if is_public != looks_public:
                     # Skip some APIs which don't meet the guidelines for public API until they are fixed.
-                    if f"{modname}.{elem}" in temp_filter or \
-                            modname.startswith("torch_npu.dynamo.torchair.ge_concrete_graph"):
+                    if f"{modname}.{elem}" in temp_filter or modname.startswith("torch_npu.dynamo.torchair.ge_concrete_graph"):
                         return
 
                     if modname in allow_dict and elem in allow_dict[modname]:
