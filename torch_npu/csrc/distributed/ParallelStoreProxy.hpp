@@ -8,7 +8,7 @@
 #include "ParallelTcpServer.hpp"
 
 namespace c10d {
-namespace pta {
+namespace torch_npu {
 class ParallelStoreServer;
 class Proxy {
 public:
@@ -16,8 +16,8 @@ public:
         const std::chrono::milliseconds timeout) noexcept;
     void Start() noexcept;
     void Stop() noexcept;
-    int SyncCall(const pta::StoreMessage &request, pta::StoreMessage &response) noexcept;
-    StoreMessage HandleLocalServerMessage(const int &fd, const pta::StoreMessage &message) noexcept;
+    int SyncCall(const torch_npu::StoreMessage &request, torch_npu::StoreMessage &response) noexcept;
+    StoreMessage HandleLocalServerMessage(const int &fd, const torch_npu::StoreMessage &message) noexcept;
     void WriteData(const int &fd, std::vector<uint8_t> &buf, int64_t &unpackSize) noexcept;
     int LoopProcessData() noexcept;
 
@@ -28,10 +28,10 @@ private:
     std::mutex proxyMutex_;
     std::mutex localMutex_;
     std::condition_variable localWaitCond_;
-    pta::StoreMessage proxyMsg_;
+    torch_npu::StoreMessage proxyMsg_;
     std::thread processThread_;
-    std::unique_ptr<pta::ParallelStoreServer> localServer_;
-    std::unique_ptr<pta::Client> tcpClient_;
+    std::unique_ptr<torch_npu::ParallelStoreServer> localServer_;
+    std::unique_ptr<torch_npu::Client> tcpClient_;
 };
-} // namespace pta
-} // namespace c10d
+} // torch_npu
+} // c10d
