@@ -8,12 +8,12 @@
 #include "ParallelTcpServer.hpp"
 
 namespace c10d {
-namespace pta {
+namespace torch_npu {
 Proxy::Proxy(const std::string &localSocketPath, const std::string &host, uint16_t port,
     std::chrono::milliseconds timeout) noexcept
-    : localServer_{ std::make_unique<pta::ParallelStoreServer>(localSocketPath,
+    : localServer_{ std::make_unique<torch_npu::ParallelStoreServer>(localSocketPath,
     [this](const int &fd, const StoreMessage &msg) { return this->HandleLocalServerMessage(fd, msg); }) },
-      tcpClient_{ std::make_unique<pta::Client>(host, port, timeout) },
+      tcpClient_{ std::make_unique<torch_npu::Client>(host, port, timeout) },
       host_{ host },
       port_{ port }
 {}
@@ -40,7 +40,7 @@ void Proxy::Stop() noexcept
     processThread_.join();
 }
 
-int Proxy::SyncCall(const pta::StoreMessage &request, pta::StoreMessage &response) noexcept
+int Proxy::SyncCall(const torch_npu::StoreMessage &request, torch_npu::StoreMessage &response) noexcept
 {
     std::unique_lock<std::mutex> lockGuard{ localMutex_ };
     HandleLocalServerMessage(-1, request);
@@ -52,7 +52,7 @@ int Proxy::SyncCall(const pta::StoreMessage &request, pta::StoreMessage &respons
     return 0;
 }
 
-StoreMessage Proxy::HandleLocalServerMessage(const int &fd, const pta::StoreMessage &message) noexcept
+StoreMessage Proxy::HandleLocalServerMessage(const int &fd, const torch_npu::StoreMessage &message) noexcept
 {
     std::lock_guard<std::mutex> localGuard{ proxyMutex_ };
     StoreMessage response;
@@ -129,5 +129,5 @@ int Proxy::LoopProcessData() noexcept
 
     return result;
 }
-} // namespace pta
-} // namespace c10d
+} // torch_npu
+} // c10d

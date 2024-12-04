@@ -27,7 +27,7 @@
 #include "StoreMessagePacker.hpp"
 
 namespace c10d {
-namespace pta {
+namespace torch_npu {
 using PI = std::pair<int, int>;
 /* *
  * @brief wrapper for pthread_spinlock_t
@@ -151,5 +151,5 @@ private:
     std::unordered_map<std::string, std::list<PI>> keyWaitingSockets_;
     std::map<PI, int64_t> socketWaitKeyNum_;
 };
+} // torch_npu
 } // c10d
-} // pta
