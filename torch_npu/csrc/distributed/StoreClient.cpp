@@ -29,7 +29,7 @@
 #include "StoreMessagePacker.hpp"
 
 namespace c10d {
-namespace pta {
+namespace torch_npu {
     
 Client::Client(const std::string host, uint16_t port, const std::chrono::milliseconds timeout) noexcept
     : host_{ std::move(host) }, port_{ port }, socketFd_(-1), timeout_{ timeout }
@@ -232,5 +232,5 @@ int Client::GetSocketFd() noexcept
 {
     return socketFd_;
 }
+} // torch_npu
 } // c10d
-} // pta

@@ -16,7 +16,7 @@
 #include "StoreMessagePacker.hpp"
 
 namespace c10d {
-namespace pta {
+namespace torch_npu {
 /*
  * size  mt  keyN  keys       vN    values
  * +----+----+----+----------+----+------------+
@@ -131,5 +131,5 @@ void StoreMessagePacker::PackBytes(std::vector<uint8_t> &dest, const std::vector
     PackValue(dest, static_cast<uint64_t>(bytes.size()));
     dest.insert(dest.end(), bytes.begin(), bytes.end());
 }
-}
+} // torch_npu
 } // c10d

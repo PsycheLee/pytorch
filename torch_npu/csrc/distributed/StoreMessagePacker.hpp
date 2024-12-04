@@ -22,7 +22,7 @@
 #include "c10/util/Optional.h"
 
 namespace c10d {
-namespace pta {
+namespace torch_npu {
 enum class MessageType : uint8_t {
     SET,
     COMPARE_SET,
@@ -124,5 +124,5 @@ private:
 
     static void PackBytes(std::vector<uint8_t> &dest, const std::vector<uint8_t> &bytes) noexcept;
 };
-}
+} // torch_npu
 } // c10d
