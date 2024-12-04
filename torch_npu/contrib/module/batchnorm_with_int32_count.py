@@ -1,4 +1,5 @@
 from typing import Optional, Any
+import warnings
 
 import torch
 from torch import Tensor
@@ -9,12 +10,7 @@ from torch.nn.modules._functions import SyncBatchNorm as sync_batch_norm
 import torch_npu
 from torch_npu.utils._error_code import ErrCode, ops_error
 
-__all__ = [
-    "FastBatchNorm1d",
-    "FastBatchNorm2d",
-    "FastBatchNorm3d",
-    "FastSyncBatchNorm"
-]
+__all__ = []
 
 
 class _NormBase(SrcNormBase):
@@ -105,7 +101,7 @@ class _BatchNorm(_NormBase):
             self.weight, self.bias, bn_training, exponential_average_factor, self.eps)
 
 
-class FastBatchNorm1d(_BatchNorm):
+class _FastBatchNorm1d(_BatchNorm):
     r"""Applies Batch Normalization over a 2D or 3D input1 (a mini-batch of 1D
     inputs with optional additional channel dimension).
     .. math::
@@ -140,7 +136,16 @@ class FastBatchNorm1d(_BatchNorm):
                              .format(input1.dim()) + ops_error(ErrCode.VALUE))
 
 
-class FastBatchNorm2d(_BatchNorm):
+class FastBatchNorm1d(_FastBatchNorm1d):
+    def __init__(self, num_features, eps=1e-5, momentum=0.1, affine=True,
+                 track_running_stats=True):
+        super().__init__(num_features, eps=eps, momentum=momentum, affine=affine,
+                         track_running_stats=track_running_stats)
+        warnings.warn("torch_npu.contrib.module.batchnorm_with_int32_count.FastBatchNorm1d will be deprecated.",
+                      FutureWarning)
+
+
+class _FastBatchNorm2d(_BatchNorm):
     r"""Applies Batch Normalization over a 4D input1 (a mini-batch of 2D inputs
     with additional channel dimension).
 
@@ -176,7 +181,16 @@ class FastBatchNorm2d(_BatchNorm):
                              .format(input1.dim()) + ops_error(ErrCode.VALUE))
 
 
-class FastBatchNorm3d(_BatchNorm):
+class FastBatchNorm2d(_FastBatchNorm2d):
+    def __init__(self, num_features, eps=1e-5, momentum=0.1, affine=True,
+                 track_running_stats=True):
+        super().__init__(num_features, eps=eps, momentum=momentum, affine=affine,
+                         track_running_stats=track_running_stats)
+        warnings.warn("torch_npu.contrib.module.batchnorm_with_int32_count.FastBatchNorm2d will be deprecated.",
+                      FutureWarning)
+
+
+class _FastBatchNorm3d(_BatchNorm):
     r"""Applies Batch Normalization over a 5D input1 (a mini-batch of 3D inputs
     with additional channel dimension).
 
@@ -212,7 +226,16 @@ class FastBatchNorm3d(_BatchNorm):
                              .format(input1.dim()) + ops_error(ErrCode.VALUE))
 
 
-class FastSyncBatchNorm(_BatchNorm):
+class FastBatchNorm3d(_FastBatchNorm3d):
+    def __init__(self, num_features, eps=1e-5, momentum=0.1, affine=True,
+                 track_running_stats=True):
+        super().__init__(num_features, eps=eps, momentum=momentum, affine=affine,
+                         track_running_stats=track_running_stats)
+        warnings.warn("torch_npu.contrib.module.batchnorm_with_int32_count.FastBatchNorm3d will be deprecated.",
+                      FutureWarning)
+
+
+class _FastSyncBatchNorm(_BatchNorm):
     r"""Applies Batch Normalization over a N-Dimensional input1 (a mini-batch of [N-2]D inputs
     with additional channel dimension).
 
@@ -257,8 +280,8 @@ class FastSyncBatchNorm(_BatchNorm):
         dtype=None
     ) -> None:
         factory_kwargs = {'device': device, 'dtype': dtype}
-        super(FastSyncBatchNorm, self).__init__(
-            num_features, eps, momentum, affine, track_running_stats, **factory_kwargs
+        super().__init__(
+            num_features, eps, momentum, affine, track_running_stats
         )
         self.process_group = process_group
 
@@ -422,3 +445,21 @@ class FastSyncBatchNorm(_BatchNorm):
             )
         del module
         return module_output
+
+
+class FastSyncBatchNorm(_FastSyncBatchNorm):
+    def __init__(self,
+                 num_features: int,
+                 eps: float = 1e-5,
+                 momentum: float = 0.1,
+                 affine: bool = True,
+                 track_running_stats: bool = True,
+                 process_group: Optional[Any] = None,
+                 device=None,
+                 dtype=None):
+        super().__init__(num_features, eps=eps, momentum=momentum, affine=affine,
+                         track_running_stats=track_running_stats, process_group=process_group,
+                         device=device,
+                         dtype=dtype)
+        warnings.warn("torch_npu.contrib.module.batchnorm_with_int32_count.FastSyncBatchNorm will be deprecated.",
+                      FutureWarning)

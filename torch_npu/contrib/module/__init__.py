@@ -7,13 +7,13 @@ from .activations import Mish, SiLU, Swish
 from .bidirectional_lstm import BiLSTM
 from .ps_roi_pooling import PSROIPool
 from .ensemble_dropout import NpuFairseqDropout, NpuCachedDropout
-from .ensemble_dropout import NpuPreGenDropout
+from .ensemble_dropout import _NpuPreGenDropout
 from .multihead_attention import MultiheadAttention
 from .fusedcolorjitter import FusedColorJitter
 from .drop_path import NpuDropPath
 from .focus import Focus
-from .batchnorm_with_int32_count import FastBatchNorm1d, \
-    FastBatchNorm2d, FastBatchNorm3d, FastSyncBatchNorm
+from .batchnorm_with_int32_count import _FastBatchNorm1d, \
+    _FastBatchNorm2d, _FastBatchNorm3d, _FastSyncBatchNorm
 from .linear_a8w8_quant import LinearA8W8Quant
 from .linear_quant import LinearQuant
 from .linear_weight_quant import LinearWeightQuant
@@ -33,7 +33,6 @@ __all__ = [
     "Swish",
     "NpuFairseqDropout",
     "NpuCachedDropout",
-    "NpuPreGenDropout",
     "MultiheadAttention",
     "FusedColorJitter",
     "NpuDropPath",
