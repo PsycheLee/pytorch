@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.16)
+project(dyno)
+FILE(GLOB _PROF_SRCS ./*.cpp ./*.h)
+LIST(APPEND PROF_SRC ${_PROF_SRCS})
+add_executable(dyno ${PROF_SRC})
+target_link_libraries(dyno fmt)
