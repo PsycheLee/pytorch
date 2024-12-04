@@ -1,6 +1,7 @@
 import logging
 from typing import List, Optional
 from functools import reduce
+import warnings
 
 import torch
 import torch.nn as nn
@@ -12,15 +13,12 @@ from torch_npu.utils._error_code import ErrCode, ops_error
 logger = logging.getLogger(__name__)
 
 __all__ = [
-    "DropOutTask",
     "NpuCachedDropout",
     "NpuFairseqDropout",
-    "PreGenDropoutTask",
-    "NpuPreGenDropout"
 ]
 
 
-class DropOutTask:
+class _DropOutTask:
     def __init__(self, shape, dtype, device, p):
         self.shape = shape
         self.dtype = dtype
@@ -29,7 +27,14 @@ class DropOutTask:
         self.request_count = 0
         self.mask_queue = []
                 
-                        
+
+class DropOutTask(_DropOutTask):
+    def __init__(self, shape, dtype, device, p):
+        super().__init__(shape, dtype, device, p)
+        warnings.warn("torch_npu.contrib.module.ensemble_dropout.DropOutTask will be deprecated.",
+                      FutureWarning)
+
+
 class NpuCachedDropout(torch.nn.Dropout):
     r"""FairseqDropout using on npu device
 
@@ -66,7 +71,7 @@ class NpuCachedDropout(torch.nn.Dropout):
             return return_obj
         key = (shape, dtype, device, self.p)
         if key not in NpuCachedDropout.task_dict:
-            dropout_task = DropOutTask(shape, dtype, device, self.p)
+            dropout_task = _DropOutTask(shape, dtype, device, self.p)
             dropout_task.request_count += 1
             NpuCachedDropout.task_dict[key] = dropout_task
             return return_obj
@@ -108,7 +113,7 @@ class NpuCachedDropout(torch.nn.Dropout):
 NpuFairseqDropout = NpuCachedDropout
 
 
-class PreGenDropoutTask:
+class _PreGenDropoutTask:
     def __init__(self, device, p):
         self.device = device
         self.p = p
@@ -117,8 +122,15 @@ class PreGenDropoutTask:
         self.max_mb = 16
 
 
-class NpuPreGenDropout(torch.nn.Dropout):
-    r"""NpuPreGenDropout using on npu device
+class PreGenDropoutTask(_PreGenDropoutTask):
+    def __init__(self, device, p):
+        super().__init__(device, p)
+        warnings.warn("torch_npu.contrib.module.ensemble_dropout.PreGenDropoutTask will be deprecated.",
+                      FutureWarning)
+
+
+class _NpuPreGenDropout(torch.nn.Dropout):
+    r"""_NpuPreGenDropout using on npu device
     .. note::
         pre-generate Dropout mask, all masks are generated once with a big tensor.
     Args:
@@ -133,7 +145,7 @@ class NpuPreGenDropout(torch.nn.Dropout):
     def __init__(self, p, module_name=None):
         super().__init__(p)
         self.module_name = module_name
-        NpuPreGenDropout.prob.add(p)
+        _NpuPreGenDropout.prob.add(p)
 
     def forward(self, x):
         if isinstance(x, torch.Tensor):
@@ -151,13 +163,13 @@ class NpuPreGenDropout(torch.nn.Dropout):
         if self.p == 0:
             return return_obj
 
-        if self.p not in NpuPreGenDropout.task_dict:
+        if self.p not in _NpuPreGenDropout.task_dict:
             raise RuntimeError(f"NpuPreGenDropout input prob error! "
                                "You Only Register prob:{NpuPreGenDropout.task_dict.keys()}" + ops_error(ErrCode.VALUE))
 
         tmp_len = reduce(lambda a, b: a * b, x.shape)
         mask_len = int(((tmp_len + 128 - 1) // 128 * 128) / 8)
-        task = NpuPreGenDropout.task_dict[self.p]
+        task = _NpuPreGenDropout.task_dict[self.p]
         end_idx = task.idx + mask_len
         mask = task.mask[task.idx:end_idx]
 
@@ -186,7 +198,7 @@ class NpuPreGenDropout(torch.nn.Dropout):
 
         model_device = f"npu:{torch.npu.current_device()}"
         for p in cls.prob:
-            init_task = PreGenDropoutTask(model_device, p)
+            init_task = _PreGenDropoutTask(model_device, p)
 
             init_task.mask = torch_npu.npu_dropout_gen_mask([init_task.max_mb, 1024, 1024], p=p, 
                                                             dtype=torch.float32, device=model_device)
@@ -202,3 +214,11 @@ class NpuPreGenDropout(torch.nn.Dropout):
             return hook_function
 
         model.register_forward_hook(mask_gen_hook_func())
+
+
+class NpuPreGenDropout(_NpuPreGenDropout):
+    def __init__(self, p, module_name=None):
+        super().__init__(p, module_name=module_name)
+        warnings.warn("torch_npu.contrib.module.ensemble_dropout.NpuPreGenDropout will be deprecated.",
+                      FutureWarning)
+
