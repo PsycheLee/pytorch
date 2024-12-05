@@ -330,7 +330,7 @@ struct ExpandableSegment {
     // segment to put them at the end.
     max_handles_ = numSegments(device_total + device_total / 8);
     NPU_CHECK_ERROR(c10_npu::acl::AclrtReserveMemAddress(
-        &ptr_, segment_size_ * max_handles_, 0, NULL, 1));
+        &ptr_, segment_size_ * max_handles_, 0, NULL, 1, getHcclComm()));
     ASCEND_LOGD(
         "NPUCachingAllocator malloc by AclrtReserveMemAddress: size=%zu",
         segment_size_ * max_handles_);
@@ -379,7 +379,8 @@ struct ExpandableSegment {
           segment_size_,
           0,
           handles_.at(i).value(),
-          0));
+          0,
+          getHcclComm()));
     }
     ASCEND_LOGD(
         "NPUCachingAllocator map: segment_size=%zu", segment_size_);
@@ -407,10 +408,26 @@ struct ExpandableSegment {
     return max_handles_ * segment_size_;
   }
 
+    void setHcclComm(std::shared_ptr<c10d_npu::HCCLComm> hcclComm)
+    {
+        TORCH_INTERNAL_ASSERT(!hcclComm_, "Build HCCL server group redundancy.", PTA_ERROR(ErrCode::INTERNAL));
+        hcclComm_ = hcclComm;
+        HCCL_CHECK_ERROR(at_npu::hccl::HcclCommReserveIpcMemoryFace(getHcclComm(), ptr_,
+                                                                    segment_size_ * max_handles_, 0, nullptr, 1));
+        for (int i = 0; i < handles_.size(); ++i) {
+            HCCL_CHECK_ERROR(at_npu::hccl::HcclValidIpcMemoryFace(getHcclComm(),
+                                                                  (char*)ptr_ + i * segment_size_,
+                                                                  segment_size_,
+                                                                  0,
+                                                                  handles_.at(i).value(),
+                                                                  0));
+        }
+    }
+
   ~ExpandableSegment() {
     forEachAllocatedRange(
         [&](size_t begin, size_t end) { unmapHandles(begin, end); });
-    NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr_));
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr_, getHcclComm()));
     ASCEND_LOGD("NPUCachingAllocator free by AclrtReleaseMemAddress");
   }
 
@@ -434,7 +451,7 @@ struct ExpandableSegment {
     for (auto i : c10::irange(begin, end)) {
       aclrtDrvMemHandle h = handles_.at(i).value();
       handles_.at(i) = c10::nullopt;
-      NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char*)ptr_ + segment_size_ * i));
+      NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char*)ptr_ + segment_size_ * i, getHcclComm()));
       NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h));
     }
       ASCEND_LOGD("NPUCachingAllocator unmap: segment_size=%zu", segment_size_);
@@ -478,12 +495,21 @@ struct ExpandableSegment {
         ptr() + segment_size_ * begin, segment_size_ * (end - begin));
   }
 
+    HcclComm getHcclComm()
+    {
+        if (hcclComm_) {
+            return hcclComm_->getHcclComm();
+        }
+        return nullptr;
+    }
+
   int device_;
   aclrtStream stream_;
   void* ptr_{};
   size_t max_handles_;
   size_t segment_size_;
   std::vector<c10::optional<aclrtDrvMemHandle>> handles_;
+  std::shared_ptr<c10d_npu::HCCLComm> hcclComm_;
 };
 
 static bool BlockComparatorSize(const Block* a, const Block* b) {
@@ -1345,6 +1371,16 @@ class DeviceCachingAllocator {
     std::lock_guard<std::recursive_mutex> lock(mutex);
     release_cached_blocks(check_error, context);
   }
+
+    void buildServerMemMapForHccl(std::shared_ptr<c10d_npu::HCCLComm> hcclComm)
+    {
+        TORCH_CHECK(CachingAllocatorConfig::expandable_segments(),
+                    "Hccl zero-copy is supported only on expandable-segments");
+        std::unique_lock<std::recursive_mutex> lock(mutex);
+        for (auto &expandable_segments: expandable_segments_) {
+            expandable_segments->setHcclComm(hcclComm);
+        }
+    }
 
   void release_and_free_events()
   {
@@ -2695,6 +2731,11 @@ class NpuCachingAllocator : public NPUAllocator {
   {
     return "native";
   }
+
+    void buildServerMemMapForHccl(int device, std::shared_ptr<c10d_npu::HCCLComm> hcclComm)
+    {
+        device_allocator[device]->buildServerMemMapForHccl(hcclComm);
+    }
 };
 
 NpuCachingAllocator caching_allocator;

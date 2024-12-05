@@ -29,5 +29,10 @@ extern HcclResult HcclCommResumeFace(HcclComm comm);
  */
 extern bool isHcclFeatureSupported(HcclCommConfigCapability configParameter);
 
+HcclResult HcclCommReserveIpcMemoryFace(HcclComm comm, void *virPtr, size_t size, size_t alignment, void *expectPtr, uint64_t flags);
+HcclResult HcclCommReleaseIpcMemoryFace(HcclComm comm, void *virPtr);
+HcclResult HcclValidIpcMemoryFace(HcclComm comm, void *virPtr, size_t size, size_t offset, aclrtDrvMemHandle handle, uint64_t flags);
+HcclResult HcclInvalidIpcMemoryFace(HcclComm comm, void *virPtr);
+
 } // namespace native
 } // namespace at_npu
