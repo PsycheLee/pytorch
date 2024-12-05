@@ -6,7 +6,9 @@
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/framework/interface/AclOpCompileInterface.h"
+#include "torch_npu/csrc/framework/LazyInitAclops.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
+#include <torch/csrc/utils/pybind.h>
 
 
 #if defined(_MSC_VER)
@@ -130,7 +132,8 @@ namespace at_npu {
             NPU_CHECK_ERROR(at_npu::native::AclSetCompileopt(aclCompileOpt::ACL_PRECISION_MODE, precision_mode));
         }
 
-        void LazyInitAclopsCore(){
+        void LazyInitAclopsCore()
+        {
             SetPrecisionMode();
             SetHF32DefaultValue();
             MakeCompileCacheDirAndSetOption();
@@ -139,12 +142,23 @@ namespace at_npu {
 
         void LazyInitAclops()
         {
+#ifndef BUILD_LIBTORCH
+            PyThreadState *gilState = nullptr;
+            if (PyGILState_Check()) {
+                gilState = PyEval_SaveThread();
+            }
+#endif
             RECORD_FUNCTION("LazyInitAclops", std::vector<c10::IValue>({}));
             if (!encounteredAclops && c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
                 LazyInitAclopsCore();
                 encounteredAclops = true;
                 ASCEND_LOGI("Lazy Init Aclops Success.")
             }
+#ifndef BUILD_LIBTORCH
+            if (gilState) {
+                PyEval_RestoreThread(gilState);
+            }
+#endif
         }
 
     }  // namespace aclops

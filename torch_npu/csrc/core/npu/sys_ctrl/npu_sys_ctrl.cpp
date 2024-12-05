@@ -39,7 +39,8 @@ namespace {
 const uint32_t kMaxOpExecuteTimeOut = 547U;
 const size_t kMaxPathLen = 4096U;
 
-void SignalHandler(int sig) {
+void SignalHandler(int sig)
+{
     std::cerr << "Caught signal " << sig << std::endl;
 
     void *array[10];
