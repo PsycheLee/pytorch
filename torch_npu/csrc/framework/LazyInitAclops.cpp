@@ -52,6 +52,7 @@ namespace at_npu {
             }
         }
 
+        // set default compile cache mode and dir to improve op compile time
         void MakeCompileCacheDirAndSetOption()
         {
             char *compile_cache_mode_val = std::getenv("ACL_OP_COMPILER_CACHE_MODE");
@@ -94,6 +95,7 @@ namespace at_npu {
             c10_npu::option::SetOption("jitCompileInit", "disable");
         }
 
+        // set default jit_Compile value from Get acl defalut value
         void GetAndSetDefaultJitCompileByAcl()
         {
             auto jit_compile = c10_npu::option::GetOption("jitCompile");
@@ -119,23 +121,27 @@ namespace at_npu {
             ASCEND_LOGI("Get ACL JitCompile default value %s and set", value_str.c_str());
         }
 
+        void SetPrecisionMode()
+        {
+            // set ACL_PRECISION_MODE by SocVersion("allow_fp32_to_fp16" or
+            // "must_keep_origin_dtype").
+            auto precision_mode = c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1 ? "must_keep_origin_dtype"
+                                                                                                : "allow_fp32_to_fp16";
+            NPU_CHECK_ERROR(at_npu::native::AclSetCompileopt(aclCompileOpt::ACL_PRECISION_MODE, precision_mode));
+        }
+
+        void LazyInitAclopsCore(){
+            SetPrecisionMode();
+            SetHF32DefaultValue();
+            MakeCompileCacheDirAndSetOption();
+            GetAndSetDefaultJitCompileByAcl();
+        }
+
         void LazyInitAclops()
         {
             RECORD_FUNCTION("LazyInitAclops", std::vector<c10::IValue>({}));
             if (!encounteredAclops && c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
-                // set ACL_PRECISION_MODE by SocVersion("allow_fp32_to_fp16" or
-                // "must_keep_origin_dtype").
-                auto precision_mode = c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910B1 ? "must_keep_origin_dtype"
-                                                                                                   : "allow_fp32_to_fp16";
-                NPU_CHECK_ERROR(at_npu::native::AclSetCompileopt(aclCompileOpt::ACL_PRECISION_MODE, precision_mode));
-
-                SetHF32DefaultValue();
-
-                // set default compile cache mode and dir to improve op compile time
-                MakeCompileCacheDirAndSetOption();
-                // set default jit_Compile value from Get acl defalut value
-                GetAndSetDefaultJitCompileByAcl();
-
+                LazyInitAclopsCore();
                 encounteredAclops = true;
                 ASCEND_LOGI("Lazy Init Aclops Success.")
             }
