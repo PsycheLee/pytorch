@@ -13,8 +13,6 @@ void DynoLogNpuMonitor::Init() {
 }
 std::string DynoLogNpuMonitor::Poll() {
     std::cout << "Polling DynologNpuMonitor..." << std::endl;
-    DataModel dataModel;
-    sleep(pollSecTime);
     std::string res = ipcClient.ipcClientNpuConfig();
     if (res.empty()) {
         std::cout << "Receive form dyno is Empty !" << std::endl;

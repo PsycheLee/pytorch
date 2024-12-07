@@ -11,7 +11,6 @@
 #include <vector>
 #include <string>
 #include <random>
-#include <fmt/format.h>
 namespace torch_npu{
 namespace profiler{
 namespace dyno{
@@ -22,8 +21,9 @@ static int32_t getProcessId(){
 }
 
 static std::pair<int32_t, std::string> getParentPidAndCommand(int32_t pid) {
+    std::string fileName = "/proc/" + std::to_string(pid) + "/stat";
     std::unique_ptr<FILE, decltype(&fclose)> statFile(
-            fopen(fmt::format("/proc/{}/stat", pid).c_str(), "r"), &fclose);
+            fopen(fileName.c_str(), "r"), &fclose);
     if (!statFile){
         return std::make_pair(0, "");
     }

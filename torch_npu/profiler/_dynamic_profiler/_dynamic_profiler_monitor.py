@@ -5,7 +5,7 @@ import time
 import json
 import struct
 import multiprocessing
-
+from torch_npu._C._profiler import ProfilerActivity
 from ._dynamic_profiler_log import logger, logger_monitor, init_logger
 from ._dynamic_profiler_config_context import ConfigContext
 from ._dynamic_profiler_monitor_shm import DynamicProfilerShareMemory

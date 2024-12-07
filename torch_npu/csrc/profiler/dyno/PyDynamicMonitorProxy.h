@@ -5,12 +5,11 @@
 #include "DynoLogNpuMonitor.h"
 namespace torch_npu{
 namespace profiler{
-namespace dyno{
 class PyDynamicMonitorProxy {
 public:
     PyDynamicMonitorProxy() = default;
     void InitDyno() {
-        monitor = DynoLogNpuMonitor::GetInstance();
+        monitor = dyno::DynoLogNpuMonitor::GetInstance();
         monitor->Init();
     };
     std::string pollDyno() {
@@ -18,9 +17,8 @@ public:
     };
 
 private:
-    MonitorBase* monitor = nullptr;
+    dyno::MonitorBase* monitor = nullptr;
 };
-}
 }
 }
 #endif //PYTORCH_PYDYNAMICMONITORPROXY_H
