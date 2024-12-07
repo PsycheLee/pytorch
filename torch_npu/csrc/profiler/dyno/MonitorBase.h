@@ -1,14 +1,14 @@
 #pragma once
 #ifndef PYTORCH_MONITORBASE_H
 #define PYTORCH_MONITORBASE_H
-#include "DataModel.h"
+#include <string>
 namespace torch_npu{
 namespace profiler{
 namespace dyno{
 class MonitorBase {
 public:
     virtual void Init() = 0;
-    virtual DataModel Poll() = 0;
+    virtual std::string Poll() = 0;
 };
 }
 }

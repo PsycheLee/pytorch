@@ -1,6 +1,7 @@
 #pragma once
 #ifndef PYTORCH_DYNOLOGNPUMONITOR_H
 #define PYTORCH_DYNOLOGNPUMONITOR_H
+#include <torch_npu/csrc/toolkit/profiler/common/singleton.h>
 #include "MonitorBase.h"
 #include "singleton.h"
 namespace torch_npu{
@@ -11,12 +12,15 @@ class DynoLogNpuMonitor : public MonitorBase,
     friend class Singleton<DynoLogNpuMonitor>;
 
 public:
-    DynoLogNpuMonitor() = default;
+    DynoLogNpuMonitor(int32_t npu, unsigned int pollSecTime): npu(npu), pollSecTime(pollSecTime) {};
     void Init() override;
-    DataModel Poll() override;
+    std::string Poll() override;
 
 private:
     bool isInitialized = false;
+    int32_t npu = 0;
+    unsigned int pollSecTime = 10;
+    IpcClient ipcClient;
 };
 }
 }
