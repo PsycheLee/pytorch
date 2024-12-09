@@ -469,7 +469,8 @@ PyObject* THNPModule_getCurrentStream_wrap(
 }
 
 PyObject* THNPModule_getCurrentStream_raw(
-    PyObject* /* unused */, PyObject* device_index) {
+    PyObject* /* unused */, PyObject* device_index)
+{
     HANDLE_TH_ERRORS
     TORCH_CHECK(
         THPUtils_checkLong(device_index), "invalid argument to getCurrentStream", PTA_ERROR(ErrCode::PARAM));
