@@ -3,7 +3,7 @@
 #define PYTORCH_DYNOLOGNPUMONITOR_H
 #include <torch_npu/csrc/toolkit/profiler/common/singleton.h>
 #include "MonitorBase.h"
-#include "IpcClient.h"
+#include "NpuIpcClient.h"
 namespace torch_npu{
 namespace profiler{
 namespace dyno{

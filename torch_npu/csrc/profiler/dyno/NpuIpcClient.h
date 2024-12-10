@@ -48,33 +48,34 @@ struct Message {
             static std::unique_ptr<Message> constructMessage(
                     const T& data,
                     const std::string& type) {
-                std::unique_ptr<Message> message = std::make_unique<Message>(Message());
-                memcpy(message->metadata.type, type.c_str(), type.size() + 1);
+                std::unique_ptr<Message> ipcNpuMessage = std::make_unique<Message>(Message());
+                memcpy(ipcNpuMessage->metadata.type, type.c_str(), type.size() + 1);
 #if __cplusplus >= 201703L
                 if constexpr (std::is_same<std::string, T>::value == true) {
-                    message->metadata.size = data.size();
-                    message->buf = std::make_unique<unsigned char[]>(message->metadata.size);
-                    memcpy(message->buf.get(), &data.c_str(), message->metadata.size);
+                    ipcNpuMessage->metadata.size = data.size();
+                    ipcNpuMessage->buf = std::make_unique<unsigned char[]>(ipcNpuMessage->metadata.size);
+                    memcpy(ipcNpuMessage->buf.get(), &data.c_str(), ipcNpuMessage->metadata.size);
+                    return ipcNpuMessage;
                 }
 #endif
                 static_assert(std::is_trivially_copyable<T>::value);
-                message->metadata.size = sizeof(data);
-                message->buf = std::make_unique<unsigned char[]>(message->metadata.size);
-                memcpy(message->buf.get(), &data, message->metadata.size);
-                return message;
+                ipcNpuMessage->metadata.size = sizeof(data);
+                ipcNpuMessage->buf = std::make_unique<unsigned char[]>(ipcNpuMessage->metadata.size);
+                memcpy(ipcNpuMessage->buf.get(), &data, ipcNpuMessage->metadata.size);
+                return ipcNpuMessage;
             }
 
     template<class T, class U>
             static std::unique_ptr<Message>
             constructMessage(const T& data, const std::string& type, int n) {
-                std::unique_ptr<Message> message = std::make_unique<Message>(Message());
-                memcpy(message->metadata.type, type.c_str(), type.size() + 1);
+                std::unique_ptr<Message> ipcNpuMessage = std::make_unique<Message>(Message());
+                memcpy(ipcNpuMessage->metadata.type, type.c_str(), type.size() + 1);
                 static_assert(std::is_trivially_copyable<T>::value);
                 static_assert(std::is_trivially_copyable<U>::value);
-                message->metadata.size = sizeof(data) + sizeof(U) * n;
-                message->buf = std::make_unique<unsigned char[]>(message->metadata.size);
-                memcpy(message->buf.get(), &data, message->metadata.size);
-                return message;
+                ipcNpuMessage->metadata.size = sizeof(data) + sizeof(U) * n;
+                ipcNpuMessage->buf = std::make_unique<unsigned char[]>(ipcNpuMessage->metadata.size);
+                memcpy(ipcNpuMessage->buf.get(), &data, ipcNpuMessage->metadata.size);
+                return ipcNpuMessage;
             }
 
 };

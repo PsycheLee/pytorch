@@ -15,6 +15,7 @@
 #include <string>
 #include <memory>
 #include <vector>
+#include <c10/util/Exception.h>
 namespace torch_npu{
 namespace profiler{
 namespace dyno{
@@ -22,9 +23,8 @@ using fileDesT = int;
 constexpr const char  strEndChar = '\0';
 constexpr static int socketFdChmod = 0666;
 // Define dyno work process terminate function and message
-[[noreturn]] inline void terminate_with_msg(const std::string& msg) {
-    std::fputs(msg.c_str(), stderr);
-    std::terminate();
+[[noreturn]] inline void terminate_by_torch_check(const std::string& msg) {
+    TORCH_CHECK(false, msg);
 }
 
 struct NpuPayLoad{
@@ -77,10 +77,10 @@ public:
             const std::vector<fileDesT>& fileDes){
 
         if (fileDes.size() > MaxNumFileDes){
-            throw std::invalid_argument("Request to fill more than max connections");
+            terminate_by_torch_check("Request to fill more than max connections");
         }
         if (desAddrName.empty()){
-            throw std::invalid_argument("Can not send to dest point, because dest socket name is empty");
+            terminate_by_torch_check("Can not send to dest point, because dest socket name is empty");
         }
         auto ctxt = buildNpuCtxt_(npuPayLoad, fileDes.size());
         ctxt->msghdr.msg_namelen = setSocketAdress(desAddrName, ctxt->messageName);
@@ -111,17 +111,17 @@ public:
     }
 
     [[nodiscard]] bool tryRcvMessage(Ctxt& ctxt) noexcept {
-        size_t ret = recvmsg(socketFd, &ctxt.msghdr, MSG_DONTWAIT);
-        if (ret > 0){
+        size_t retCode = recvmsg(socketFd, &ctxt.msghdr, MSG_DONTWAIT);
+        if (retCode > 0){
             return true;
         }
-        if (ret == 0){
+        if (retCode == 0){
             return false;
         }
-        if (errno == EAGAIN || errno == EWOULDBLOCK){
+        if (errno == EWOULDBLOCK || errno == EAGAIN){
             return false;
         }
-        terminate_with_msg("tryRcvMessage() occur " +  std::string(std::strerror(errno)));
+        terminate_by_torch_check("tryRcvMessage() occur " +  std::string(std::strerror(errno)));
     }
 
     [[nodiscard]] bool tryPeekMessage(Ctxt& ctxt){
@@ -135,12 +135,12 @@ public:
         if (errno == EAGAIN || errno == EWOULDBLOCK){
             return false;
         }
-        terminate_with_msg("tryPeekMessage() occur " + std::string(std::strerror(errno)));
+        terminate_by_torch_check("tryPeekMessage() occur " + std::string(std::strerror(errno)));
     }
 
     const char* getName(Ctxt const& ctxt) const noexcept{
         if (ctxt.messageName.sun_path[0] != strEndChar){
-            terminate_with_msg("getName() want to got abstract socket, but got "+
+            terminate_by_torch_check("getName() want to got abstract socket, but got "+
             std::string(ctxt.messageName.sun_path));
         }
         return ctxt.messageName.sun_path + 1;
@@ -158,7 +158,7 @@ protected:
     fileDesT socketFd;
     size_t setSocketAdress(const std::string& srcSocket, struct sockaddr_un& destSocket){
         if (srcSocket.size() > addressMaxLen){
-            throw std::invalid_argument("Abstract UNIX Socket path cannot be larger than addressMaxLen");
+            terminate_by_torch_check("Abstract UNIX Socket path cannot be larger than addressMaxLen");
         }
         destSocket.sun_family = AF_UNIX;
         destSocket.sun_path[0] = strEndChar;

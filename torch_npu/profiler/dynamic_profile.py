@@ -4,7 +4,6 @@ import atexit
 import time
 from .profiler import tensorboard_trace_handler, profile
 from .scheduler import Schedule as schedule
-from torch_npu._C._profiler import PyDynamicMonitorProxy
 from .analysis.prof_common_func._singleton import Singleton
 from ..utils.path_manager import PathManager
 from .analysis.prof_common_func._constant import print_info_msg

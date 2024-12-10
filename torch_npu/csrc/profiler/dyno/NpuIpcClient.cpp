@@ -1,4 +1,4 @@
-#include "IpcClient.h"
+#include "NpuIpcClient.h"
 #include <memory>
 
 namespace torch_npu{
