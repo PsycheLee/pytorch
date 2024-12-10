@@ -2633,9 +2633,6 @@
   "torch_npu.utils.print_warn_log": {
     "signature": "(warn_msg: str)"
   },
-  "torch_npu.utils.should_print_warning": {
-    "signature": "()"
-  },
   "torch_npu.utils.register_asd_hook": {
     "signature": "(x, weight)"
   },
@@ -2773,9 +2770,6 @@
   },
   "torch_npu.utils.utils.print_warn_log": {
     "signature": "(warn_msg: str)"
-  },
-  "torch_npu.utils.utils.should_print_warning": {
-    "signature": "()"
   },
   "torch_npu._npu_dropout": {
     "signature": "(*args, **kwargs)"
@@ -3604,9 +3598,6 @@
   },
   "func: npu_bmm_v2_mat2_backward": {
     "signature": "(Tensor grad, Tensor mat1, Tensor mat2, SymInt[] size) -> Tensor"
-  },
-  "func: selu_backward": {
-    "signature": "(Tensor grad_output, Tensor result) -> Tensor"
   },
   "func: npu_lstm_data_backward": {
     "signature": "(Tensor? grady_opt, Tensor? gradh_opt, Tensor? gradc_opt, Tensor input, Tensor batch_sizes, Tensor weight, Tensor bias, Tensor init_h, Tensor init_c, Tensor y, Tensor h, Tensor c, Tensor i, Tensor j, Tensor f, Tensor o, Tensor tanhc, bool flag_direction) -> (Tensor, Tensor, Tensor, Tensor, Tensor)"
@@ -6277,12 +6268,6 @@
   },
   "func: binary_cross_entropy_with_logits": {
     "signature": "(Tensor self, Tensor target, Tensor? weight=None, Tensor? pos_weight=None, int reduction=Mean) -> Tensor"
-  },
-  "func: selu": {
-    "signature": "(Tensor self) -> Tensor"
-  },
-  "func: selu_": {
-    "signature": "(Tensor(a!) self) -> Tensor(a!)"
   },
   "func: l1_loss": {
     "signature": "(Tensor self, Tensor target, int reduction=Mean) -> Tensor"

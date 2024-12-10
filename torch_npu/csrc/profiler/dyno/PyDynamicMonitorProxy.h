@@ -3,22 +3,25 @@
 #define PYTORCH_PYDYNAMICMONITORPROXY_H
 #include "MonitorBase.h"
 #include "DynoLogNpuMonitor.h"
-namespace torch_npu{
-namespace profiler{
+namespace torch_npu {
+namespace profiler {
 class PyDynamicMonitorProxy {
 public:
     PyDynamicMonitorProxy() = default;
-    void InitDyno() {
+    void InitDyno(int npuId)
+    {
         monitor = dyno::DynoLogNpuMonitor::GetInstance();
+        monitor->setNpuId(npuId);
         monitor->Init();
     };
-    std::string pollDyno() {
+    std::string pollDyno()
+    {
         return monitor->Poll();
     };
 
 private:
-    dyno::MonitorBase* monitor = nullptr;
+    dyno::MonitorBase *monitor = nullptr;
 };
-}
-}
-#endif //PYTORCH_PYDYNAMICMONITORPROXY_H
+} // namespace profiler
+} // namespace torch_npu
+#endif // PYTORCH_PYDYNAMICMONITORPROXY_H

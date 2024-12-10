@@ -1,26 +1,31 @@
 #include "DynoLogNpuMonitor.h"
 #include <iostream>
-namespace torch_npu{
-namespace profiler{
-namespace dyno{
-void DynoLogNpuMonitor::Init() {
+#include "utils.h"
+namespace torch_npu {
+namespace profiler {
+namespace dyno {
+void DynoLogNpuMonitor::Init()
+{
     if (isInitialized) {
-        std::cout << "Initialzed." << std::endl;
+        ASCEND_LOGW("DynoLog npu monitor is initialized !");
     }
-    ipcClient.registerInstance(npu);
+    int32_t res = ipcClient.RegisterInstance(npuId);
+    if (res < 0) {
+        TerminateByTorchCheck("DynoLog npu monitor initialized failed !")
+    }
     isInitialized = true;
-    std::cout << "Initialzing DynologNpuMonitor..." << std::endl;
+    ASCEND_LOGI("DynoLog npu monitor initialized success !");
 }
-std::string DynoLogNpuMonitor::Poll() {
-    std::cout << "Polling DynologNpuMonitor..." << std::endl;
-    std::string res = ipcClient.ipcClientNpuConfig();
+std::string DynoLogNpuMonitor::Poll()
+{
+    ASCEND_LOGI("DynoLog npu monitor polling...... ");
+    std::string res = ipcClient.IpcClientNpuConfig();
     if (res.empty()) {
-        std::cout << "Receive form dyno is Empty !" << std::endl;
+        ASCEND_LOGW("Request for dynolog server is empty !");
         return "";
     }
-    std::cout << "Receive from dyno is: " << res << std::endl;
     return res;
 }
-}
-}
-}
+} // namespace dyno
+} // namespace profiler
+} // namespace torch_npu

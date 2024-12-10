@@ -174,7 +174,6 @@ void initNpuProfiler(const std::string &path, const std::set<NpuActivityType> &a
     bool npu_trace = false;
     if (activities.count(NpuActivityType::NPU)) {
         npu_trace = true;
-
     }
     std::string realPath = Utils::RealPath(absPath);
     TORCH_CHECK(!realPath.empty(), "Invalid path", path, PROF_ERROR(ErrCode::PARAM));

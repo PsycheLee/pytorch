@@ -4,29 +4,25 @@
 #include <torch_npu/csrc/toolkit/profiler/common/singleton.h>
 #include "MonitorBase.h"
 #include "NpuIpcClient.h"
-namespace torch_npu{
-namespace profiler{
-namespace dyno{
-class DynoLogNpuMonitor : public MonitorBase,
-public torch_npu::toolkit::profiler::Singleton<DynoLogNpuMonitor>{
+namespace torch_npu {
+namespace profiler {
+namespace dyno {
+class DynoLogNpuMonitor : public MonitorBase, public torch_npu::toolkit::profiler::Singleton<DynoLogNpuMonitor> {
     friend class torch_npu::toolkit::profiler::Singleton<DynoLogNpuMonitor>;
 
 public:
     DynoLogNpuMonitor() = default;
     void Init() override;
     std::string Poll() override;
+    void setNpuId(int id) { npuId = id;}
 
 private:
     bool isInitialized = false;
-    int32_t npu = 0;
+    int32_t npuId = 0;
     unsigned int pollSecTime = 10;
     IpcClient ipcClient;
 };
-}
-}
-}
-
-
-
-
-#endif //PYTORCH_DYNOLOGNPUMONITOR_H
+} // namespace dyno
+} // namespace profiler
+} // namespace torch_npu
+#endif // PYTORCH_DYNOLOGNPUMONITOR_H
