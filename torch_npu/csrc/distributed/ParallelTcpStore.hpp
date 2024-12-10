@@ -1,4 +1,4 @@
-/**
+/* *
  * @copyright Copyright (c) 2024 Huawei Technologies Co., Ltd. All rights reserved.
  *
  * Licensed under the BSD 3-Clause License  (the "License");
@@ -25,13 +25,17 @@
 #include <unordered_map>
 
 #include "c10d/TCPStore.hpp"
-#include "TcpClient.hpp"
+#include "StoreClient.hpp"
 #include "ParallelTcpServer.hpp"
 namespace c10d {
 namespace pta {
+class Proxy;
+
+using CallBackFn = std::function<StoreMessage(const StoreMessage &)>;
 class ParallelStoreServer {
 public:
     ParallelStoreServer(std::string initKey, uint16_t port, c10::optional<std::size_t> numWorkers);
+    ParallelStoreServer(std::string localSocketPath, CallBackFn callback, CallBackFn callbackCache);
     virtual ~ParallelStoreServer() noexcept;
     void WaitWorkers(const std::chrono::milliseconds &timeout) noexcept;
 
@@ -46,9 +50,13 @@ private:
     pta::StoreMessage ProcessGetNumKeyRequest(int fd, const pta::StoreMessage &request) noexcept;
     pta::StoreMessage ProcessWaitKeysRequest(int fd, const pta::StoreMessage &request) noexcept;
     void InitializeHandlers() noexcept;
+    void LocalInitializeHandlers() noexcept;
     bool CheckAllKeysExistInLock(const std::vector<std::string> &keys) noexcept;
 
 private:
+    CallBackFn callback_;
+    CallBackFn cacheCallback_;
+    std::string localSocketPath_;
     using RequestHandler = std::function<pta::StoreMessage(int, const pta::StoreMessage &)>;
     std::unique_ptr<pta::ParallelTcpServer> server_;
     std::unordered_map<pta::MessageType, RequestHandler> requestHandlers_;
@@ -65,7 +73,7 @@ private:
 
 class ParallelTcpStore : public Store {
 public:
-    explicit ParallelTcpStore(const std::string &host, const TCPStoreOptions &opts = {});
+    explicit ParallelTcpStore(const std::string &host, const int16_t &localRank, const int16_t &agentPid, const TCPStoreOptions &opts = {});
     ~ParallelTcpStore() noexcept override;
 
 public:
@@ -89,7 +97,8 @@ private:
         c10::optional<std::size_t> numWorkers);
 
 private:
-    pta::TcpClient client_;
+    pta::Client client_;
+    std::unique_ptr<pta::Proxy> proxy_;
     std::shared_ptr<pta::ParallelStoreServer> server_;
     std::mutex clientMutex_;
     std::condition_variable initWaitCond_;
