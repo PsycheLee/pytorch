@@ -1,140 +1,136 @@
 #include "NpuIpcClient.h"
 #include <memory>
 
-namespace torch_npu{
-namespace profiler{
-namespace dyno{
-
-int32_t torch_npu::profiler::dyno::IpcClient::registerInstance(int32_t npu) {
-    NpuContext ctxt{
-        .gpu=npu,
-        .pid=getpid(),
-        .jobId=jobId,
+namespace torch_npu {
+namespace profiler {
+namespace dyno {
+int32_t torch_npu::profiler::dyno::IpcClient::RegisterInstance(int32_t id)
+{
+    NpuContext context{
+        .npu = id,
+        .pid = getpid(),
+        .jobId = jobId,
     };
-    std::unique_ptr<Message> message = Message::constructMessage<decltype(ctxt)>(ctxt, "ctxt");
+    std::unique_ptr<Message> message = Message::ConstructMessage<decltype(ctxt)>(context, "ctxt");
     try {
-        if (!syncSendMessage(*message, std::string(DynoIpcName))) {
-            std::cout << "Failed to register pid " << ctxt.pid << "with dyno" << std::endl;
+        if (!SyncSendMessage(*message, std::string(DynoIpcName))) {
+            ASCEND_LOGW("Failed to register pid %d with dyno", pid);
             return -1;
         }
-
-    }catch (const std::runtime_error &ex) {
+    } catch (const std::runtime_error &ex) {
         return -1;
     }
-    std::cout << "Resigterd instance with demon" << std::endl;
-    std::cout << "test........" << std::endl;
-    return *(int *) message->buf.get();
+    ASCEND_LOGI("Resigter pid %d for dynolog success !", pid);
+    return *(int *)message->buf.get();
 }
 
-std::string IpcClient::ipcClientNpuConfig() {
+std::string IpcClient::IpcClientNpuConfig()
+{
     int size = pids_.size();
-    std::cout << "SIZE IS :" << size << std::endl;
-    auto * req = (NpuRequest *) malloc(sizeof(NpuRequest) + sizeof(int32_t) * size);
-    req->type = 3;
+    auto *req = (NpuRequest *)malloc(sizeof(NpuRequest) + sizeof(int32_t) * size);
+    req->type = DynoIpcType;
     req->n = size;
     req->jobId = jobId;
-    for (int i=0; i<size; i++) {
+    for (int i = 0; i < size; i++) {
         req->pids[i] = pids_[i];
         std::cout << "PID IS: " << pids_[i] << std::endl;
     }
-    std::cout << "TEST IPC CLIENT npu config" << std::endl;
-    std::unique_ptr<Message> message = Message::constructMessage<NpuRequest, int32_t>(
-            *req, "req", size);
-    if (!syncSendMessage(*message, std::string(DynoIpcName))) {
-        std::cout << "Failed to send config type=" << req->type << "to dyno ipc syssend faill" << std::endl;
+    std::unique_ptr<Message> message = Message::ConstructMessage<NpuRequest, int32_t>(*req, "req", size);
+    if (!SyncSendMessage(*message, std::string(DynoIpcName))) {
+        ASCEND_LOGW("Failed to send config  to dyno server fail !");
         free(req);
         req = nullptr;
         return "";
     }
     free(req);
-    message = pollRecvMessage(maxIpcRetries, maxSleepUs);
+    message = PollRecvMessage(maxIpcRetries, maxSleepUs);
     if (!message) {
-        std::cout << "Failed to revceive ondemand config type=" << req->type << std::endl;
+        ASCEND_LOGW("\"Failed to revceive ondemand config !");
         return "";
     }
-    std::cout << "success receive poll message !" << std::endl;
-    std::string  res = std::string((char*)message->buf.get(), message->metadata.size);
+    ASCEND_LOGI("Success receive poll message !");
+    std::string res = std::string((char *)message->buf.get(), message->metadata.size);
     return res;
 }
 
-std::unique_ptr<Message> IpcClient::receiveMessage() {
+std::unique_ptr<Message> IpcClient::ReceiveMessage()
+{
     std::lock_guard<std::mutex> wguard(dequeLock_);
-    if (messageDeque_.empty()) {
+    if (msgDynoDeque_.empty()) {
         return nullptr;
     }
-    std::unique_ptr<Message> message = std::move(messageDeque_.front());
-    messageDeque_.pop_front();
+    std::unique_ptr<Message> message = std::move(msgDynoDeque_.front());
+    msgDynoDeque_.pop_front();
     return message;
 }
 
-bool IpcClient::syncSendMessage(const Message &message,
-                                const std::string &destName, int numRetry, int seepTimeUs) {
+bool IpcClient::SyncSendMessage(const Message &message, const std::string &destName, int numRetry, int seepTimeUs)
+{
     if (destName.empty()) {
-        std::cout << "Can not send to empty socket name " << std::endl;
+        ASCEND_LOGW("Can not send to empty socket name !");
         return false;
     }
     int i = 0;
-    std::vector<NpuPayLoad> npuPayLoad{
-            NpuPayLoad(sizeof(struct Metadata), (void *) &message.metadata),
-            NpuPayLoad(message.metadata.size, message.buf.get())};
+    std::vector<NpuPayLoad> npuPayLoad{ NpuPayLoad(sizeof(struct Metadata), (void *)&message.metadata),
+        NpuPayLoad(message.metadata.size, message.buf.get()) };
     try {
-        auto ctxt = ep_.buildSendNpuCtxt(destName, npuPayLoad, std::vector<int>());
-        while (!ep_.trySendMessage(*ctxt) && i < numRetry) {
+        auto ctxt = ep_.BuildSendNpuCtxt(destName, npuPayLoad, std::vector<int>());
+        while (!ep_.TrySendMessage(*ctxt) && i < numRetry) {
             i++;
             usleep(seepTimeUs);
             seepTimeUs *= 2;
         }
-    }catch (std::exception &e){
-        std::cout << "Error when send message" << e.what();
+    } catch (std::exception &e) {
+        ASCEND_LOGW("Error when SyncSendMessage %s !", e.what());
         return false;
     }
     return i < numRetry;
 }
 
-bool IpcClient::recv() {
-    try{
+bool IpcClient::Recv()
+{
+    try {
         Metadata recvMetadata;
-        std::vector<NpuPayLoad> peekNpuPayLoad{
-            NpuPayLoad(sizeof(struct Metadata), &recvMetadata)};
-        auto peekCtxt = ep_.buildNpuRcvCtxt(peekNpuPayLoad);
+        std::vector<NpuPayLoad> PeekNpuPayLoad{ NpuPayLoad(sizeof(struct Metadata), &recvMetadata) };
+        auto peekCtxt = ep_.BuildNpuRcvCtxt(peekNpuPayLoad);
         bool successFlag = false;
         try {
-            successFlag = ep_.tryPeekMessage(*peekCtxt);
-        } catch (std::exception &e){
-            std::cout << "ERROR when tryPeekMessage(): " << e.what();
+            successFlag = ep_.TryPeekMessage(*peekCtxt);
+        } catch (std::exception &e) {
+            ASCEND_LOGW("ERROR when TryPeekMessage: %s !", e.what());
             return false;
         }
         if (successFlag) {
-            std::unique_ptr<Message> message = std::make_unique<Message>(Message());
-            message->metadata = recvMetadata;
-            message->buf = std::unique_ptr<unsigned char[]>(
-                    new unsigned char[recvMetadata.size]);
-            message->src = std::string(ep_.getName(*peekCtxt));
+            std::unique_ptr<Message> npuMessage = std::make_unique<Message>(Message());
+            npuMessage->metadata = recvMetadata;
+            npuMessage->buf = std::unique_ptr<unsigned char[]>(new unsigned char[recvMetadata.size]);
+            npuMessage->src = std::string(ep_.GetName(*peekCtxt));
             std::vector<NpuPayLoad> npuPayLoad{
-                    NpuPayLoad(sizeof(struct Metadata), (void *) &message->metadata),
-                    NpuPayLoad(recvMetadata.size, message->buf.get())};
-            auto recvCtxt = ep_.buildNpuRcvCtxt(npuPayLoad);
-            try{
-                successFlag = ep_.tryRcvMessage(*recvCtxt);
+                NpuPayLoad(sizeof(struct Metadata), (void *)&npuMessage->metadata),
+                NpuPayLoad(recvMetadata.size, npuMessage->buf.get()) };
+            auto recvCtxt = ep_.BuildNpuRcvCtxt(npuPayLoad);
+            try {
+                successFlag = ep_.TryRcvMessage(*recvCtxt);
             } catch (std::exception &e) {
-                std::cout << "Error when tryRecvMsg: " << e.what();
+                ASCEND_LOGW("Error when TryRecvMsg: %s !", e.what());
                 return false;
             }
             if (successFlag) {
-                std::lock_guard<std::mutex>wguard(dequeLock_);
-                messageDeque_.push_back(std::move(message));
+                std::lock_guard<std::mutex> wguard(dequeLock_);
+                msgDynoDeque_.push_back(std::move(npuMessage));
                 return true;
             }
         }
     } catch (std::exception &e) {
-        std::cout << "Error in recv(): " << e.what();
+        ASCEND_LOGW("Error in Recv(): %s !", e.what());
         return false;
     }
     return false;
 }
 
-std::unique_ptr<Message> IpcClient::pollRecvMessage(int maxRetry, int sleeTimeUs) {
-    for (int i=0; i<maxRetry; i++) {
+std::unique_ptr<Message> IpcClient::PollRecvMessage(int maxRetry, int sleeTimeUs)
+{
+    for (int i = 0; i < maxRetry; i++) {
         if (recv()) {
             return receiveMessage();
         }
@@ -142,7 +138,6 @@ std::unique_ptr<Message> IpcClient::pollRecvMessage(int maxRetry, int sleeTimeUs
     }
     return nullptr;
 }
-
-}
-}
-}
+} // namespace dyno
+} // namespace profiler
+} // namespace torch_npu
