@@ -389,7 +389,8 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs) {
       .def("get_hccl_comm", &::c10d_npu::ProcessGroupHCCL::getHcclComm)
       .def("_set_hccl_comm_name", &::c10d_npu::ProcessGroupHCCL::setHcclCommName)
       .def("resume_hccl_comm", &::c10d_npu::ProcessGroupHCCL::resumeHcclComm)
-      .def("abort_hccl_comm", &::c10d_npu::ProcessGroupHCCL::abort)
+      .def("abort_hccl_comm", &::c10d_npu::ProcessGroupHCCL::abortAndClearHcclComm)
+      .def("_delete_tcpstore_key", &::c10d_npu::ProcessGroupHCCL::deleteTCPStoreKey)
       .def("set_watchdog_status", &::c10d_npu::ProcessGroupHCCL::setWatchdogStatus)
       .def("clear_workmeta_list", &::c10d_npu::ProcessGroupHCCL::clearWorkMetaList)
       .def("get_hccl_comm_name",
@@ -479,6 +480,11 @@ Example::
            py::arg("timeout") = std::chrono::milliseconds(300000),
            py::arg("wait_workers") = true,
            py::arg("multi_tenant") = false);
+
+    module.def("_dump_hccl_trace", []() {
+        return py::bytes(::c10d_npu::dump_hccl_trace(true, true, false));
+    });
+
   Py_RETURN_TRUE;
 }
 

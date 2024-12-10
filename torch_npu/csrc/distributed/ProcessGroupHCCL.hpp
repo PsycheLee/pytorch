@@ -3,6 +3,7 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <variant>
 #include <future>
 #include <atomic>
 #include <c10d/ProcessGroup.hpp>
@@ -342,7 +343,7 @@ public:
             return c10::make_intrusive<Options>(is_high_priority_stream);
         }
 
-        std::unordered_map<std::string, uint32_t> hccl_config;
+        std::unordered_map<std::string, std::variant<uint32_t, std::string>> hccl_config;
 
         std::chrono::milliseconds opTimeout;
         // Schedule HCCL operations on high priority CUDA streams
@@ -442,7 +443,7 @@ public:
         at::Tensor& inputTensors,
         const c10d::ReduceOptions& opts = c10d::ReduceOptions());
 
-    c10::intrusive_ptr<c10d::Work>batch_isend_irecv(
+    c10::intrusive_ptr<c10d::Work> batch_isend_irecv(
 	    std::vector<std::string>& op_type,
 	    std::vector<at::Tensor>& tensors,
 	    std::vector<uint32_t> remote_rank_list);
@@ -545,6 +546,10 @@ public:
 
     void shutdown(c10::optional<std::string> reason = c10::nullopt);
 
+    void deleteTCPStoreKey();
+
+    void abortAndClearHcclComm(c10::optional<std::string> abortReason);
+
     std::string getHcclCommNameWithoutInit(int rankid, std::vector<std::shared_ptr<HCCLComm>>& hcclComms);
 
     // Return the global ranks of a PG
@@ -616,7 +621,8 @@ protected:
     // operations, we might need to use a side thread to do it.
     bool dumpDebuggingInfo();
     void dumpTraceAndResetStatus();
-    void dumpPythonTraceback();
+    bool dumpPythonTraceback();
+    std::future<bool> launchAsyncPythonTracebackDump();
 
     // Function that runs as part of a separate thread aside from watchdog
     // thread because we need to check the heartbeat from watchdog thread
@@ -684,6 +690,8 @@ protected:
     std::unordered_map<std::string, std::vector<std::shared_ptr<HCCLComm>>> devHCCLCommMap_;
 
     std::unordered_map<std::string, std::string> devHCCLCommNameMap_;
+
+    std::unordered_set<std::string> TCPStoreKeyList_;
 
     // Mutex to guard maps like devHCCLCommMap_.
     std::mutex mutex_;
