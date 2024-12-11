@@ -57,6 +57,8 @@ extern bool isHcclFeatureSupported(HcclCommConfigCapability configParameter)
 HcclResult HcclCommReserveIpcMemoryFace(HcclComm comm, void *virPtr, size_t size, size_t alignment, void *expectPtr,
                                         uint64_t flags)
 {
+    ASCEND_LOGE("xxx HcclCommReserveIpcMemory comm: %p, virPtr: %p, size: %zu, alignment: %zu, expectPtr: %p, flags %zu", comm, virPtr, size, alignment, expectPtr, flags);
+    return HCCL_SUCCESS;
     typedef HcclResult (*HcclCommReserveIpcMemoryFace)(HcclComm comm, void *virPtr, size_t size, size_t alignment,
             void *expectPtr, uint64_t flags);
     static HcclCommReserveIpcMemoryFace func = nullptr;
@@ -70,6 +72,8 @@ HcclResult HcclCommReserveIpcMemoryFace(HcclComm comm, void *virPtr, size_t size
 
 HcclResult HcclCommReleaseIpcMemoryFace(HcclComm comm, void *virPtr)
 {
+    ASCEND_LOGE("xxx HcclCommReleaseIpcMemory comm: %p, virPtr: %p", comm, virPtr);
+    return HCCL_SUCCESS;
     typedef HcclResult (*HcclCommReleaseIpcMemoryFace)(HcclComm comm, void *virPtr);
     static HcclCommReleaseIpcMemoryFace func = nullptr;
     if (func == nullptr) {
@@ -83,6 +87,8 @@ HcclResult HcclCommReleaseIpcMemoryFace(HcclComm comm, void *virPtr)
 HcclResult HcclValidIpcMemoryFace(HcclComm comm, void *virPtr, size_t size, size_t offset, aclrtDrvMemHandle handle,
                                   uint64_t flags)
 {
+    ASCEND_LOGE("xxx HcclValidIpcMemory comm: %p, virPtr: %p, size: %zu, offset: %zu, handle: %p, flags %zu", comm, virPtr, size, offset, handle, flags);
+    return HCCL_SUCCESS;
     typedef HcclResult (*HcclValidIpcMemoryFace)(HcclComm comm, void *virPtr, size_t size, size_t offset,
             aclrtDrvMemHandle handle, uint64_t flags);
     static HcclValidIpcMemoryFace func = nullptr;
@@ -96,6 +102,8 @@ HcclResult HcclValidIpcMemoryFace(HcclComm comm, void *virPtr, size_t size, size
 
 HcclResult HcclInvalidIpcMemoryFace(HcclComm comm, void *virPtr)
 {
+    ASCEND_LOGE("xxx HcclInvalidIpcMemory comm: %p, virPtr: %p", comm, virPtr);
+    return HCCL_SUCCESS;
     typedef HcclResult (*HcclInvalidIpcMemoryFace)(HcclComm comm, void *virPtr);
     static HcclInvalidIpcMemoryFace func = nullptr;
     if (func == nullptr) {
