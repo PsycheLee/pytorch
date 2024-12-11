@@ -23,13 +23,13 @@ void NPUEventManager::run(aclrtEvent event)
         trigger->traceNpuEventDeletion(reinterpret_cast<uintptr_t>(event));
     }
 #endif
-    int err = aclrtDestroyEvent(event);
+    int err = aiclrtDestroyEvent(event);
     if (err != ACL_ERROR_NONE) {
         CHECK_AND_THROW_FORCE_STOP(err);
         C10_NPU_SHOW_ERR_MSG();
         return;
     }
-    ASCEND_LOGI("Event: aclrtDestroyEvent is successfully executed, event=%p", event);
+    ASCEND_LOGI("Event: aiclrtDestroyEvent is successfully executed, event=%p", event);
 }
 
 aclError NPUEventManager::QueryAndDestroyEvent()
@@ -61,9 +61,9 @@ aclError NPUEventManager::QueryAndDestroyEvent()
 aclError NPUEventManager::LazyDestroy(aclrtEvent npu_event)
 {
     if (c10_npu::acl::IsExistCreateEventExWithFlag()) {
-        int err = aclrtDestroyEvent(npu_event);
+        int err = aiclrtDestroyEvent(npu_event);
         if (err == ACL_ERROR_NONE) {
-            ASCEND_LOGI("Event: aclrtDestroyEvent is successfully executed, event=%p", npu_event);
+            ASCEND_LOGI("Event: aiclrtDestroyEvent is successfully executed, event=%p", npu_event);
         } else {
             CHECK_AND_THROW_FORCE_STOP(err);
         }
@@ -88,12 +88,12 @@ void NPUEventManager::ClearEvent()
             trigger->traceNpuEventDeletion(reinterpret_cast<uintptr_t>(event));
         }
 #endif
-        auto err = aclrtDestroyEvent(event);
+        auto err = aiclrtDestroyEvent(event);
         if (err != ACL_ERROR_NONE) {
             CHECK_AND_THROW_FORCE_STOP(err);
             NPU_CHECK_WARN(err);
         } else {
-            ASCEND_LOGI("Event: aclrtDestroyEvent is successfully executed, event=%p", event);
+            ASCEND_LOGI("Event: aiclrtDestroyEvent is successfully executed, event=%p", event);
         }
         npu_events_.pop_front();
     }

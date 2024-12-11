@@ -19,7 +19,7 @@ c10::DeviceIndex device_count() noexcept
 {
     // initialize number of devices only once
     if (dev_count == 0) {
-        aclError error = aclrtGetDeviceCount(&dev_count);
+        aclError error = aiclrtGetDeviceCount(&dev_count);
         if (error != ACL_ERROR_NONE) {
             CHECK_AND_THROW_FORCE_STOP(error);
             CHECK_AND_THROW_UCE_ERROR(error);
@@ -35,7 +35,7 @@ c10::DeviceIndex device_count_ensure_non_zero()
 {
     unsigned int count = 0;
 
-    NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetDeviceCount(&count));
+    NPU_CHECK_ERROR_WITHOUT_UCE(aiclrtGetDeviceCount(&count));
     TORCH_CHECK(count, "No NPUs are available", PTA_ERROR(ErrCode::UNAVAIL));
 
     return static_cast<c10::DeviceIndex>(count);
@@ -47,19 +47,19 @@ aclError GetDevice(int32_t *device)
         *device = local_device;
         return ACL_ERROR_NONE;
     }
-    aclError err =  aclrtGetDevice(device);
+    aclError err =  aiclrtGetDevice(device);
     if (err != ACL_ERROR_NONE) {
         CHECK_AND_THROW_FORCE_STOP(err);
         CHECK_AND_THROW_UCE_ERROR(err);
     }
     if (err == ACL_ERROR_NONE) {
         local_device = *device;
-    } else if (err == ACL_ERROR_RT_CONTEXT_NULL && aclrtSetDevice(0) == ACL_ERROR_NONE) {
+    } else if (err == ACL_ERROR_RT_CONTEXT_NULL && aiclrtSetDevice(0) == ACL_ERROR_NONE) {
         *device = 0;
         local_device = 0;
         std::lock_guard<std::recursive_mutex> lock(mtx);
         if (used_devices.find(local_device) == used_devices.end()) {
-            NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetCurrentContext(&used_devices[local_device]));
+            NPU_CHECK_ERROR_WITHOUT_UCE(aiclrtGetCurrentContext(&used_devices[local_device]));
         }
         return ACL_ERROR_NONE;
     }
@@ -74,12 +74,12 @@ aclError SetDevice(c10::DeviceIndex device)
         return ACL_ERROR_NONE;
     }
 
-    aclError err = aclrtSetDevice(device);
+    aclError err = aiclrtSetDevice(device);
     if (err == ACL_ERROR_NONE) {
         local_device = device;
         std::lock_guard<std::recursive_mutex> lock(mtx);
         if (used_devices.find(local_device) == used_devices.end()) {
-            NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetCurrentContext(&used_devices[local_device]));
+            NPU_CHECK_ERROR_WITHOUT_UCE(aiclrtGetCurrentContext(&used_devices[local_device]));
         }
     }
     return err;
@@ -89,7 +89,7 @@ aclError ResetUsedDevices()
 {
     std::lock_guard<std::recursive_mutex> lock(mtx);
     for (const auto it : used_devices) {
-        aclError err = aclrtResetDevice(it.first);
+        aclError err = aiclrtResetDevice(it.first);
         if (err != ACL_ERROR_NONE) {
             return err;
         }

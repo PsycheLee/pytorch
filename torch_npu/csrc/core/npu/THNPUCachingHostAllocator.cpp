@@ -131,7 +131,7 @@ struct HostAllocator {
         }
 
         // allocate a new block if no cached allocation is found
-        err = aclrtMallocHost(ptr, size);
+        err = aiclrtMallocHost(ptr, size);
         if (err != ACL_ERROR_NONE) {
             CHECK_AND_THROW_FORCE_STOP(err);
             CHECK_AND_THROW_UCE_ERROR(err);
@@ -246,7 +246,7 @@ struct HostAllocator {
         // free and erase non-allocated blocks
         for (auto it = blocks.begin(); it != blocks.end();) {
             Block &block = it->second;
-            if (aclrtFreeHost(block.ptr) != ACL_ERROR_NONE) {
+            if (aiclrtFreeHost(block.ptr) != ACL_ERROR_NONE) {
                 ASCEND_LOGE("free host pin failed!");
             }
             if (!block.allocated) {

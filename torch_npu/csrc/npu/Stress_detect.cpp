@@ -39,7 +39,7 @@ void StressDetector::worker_thread()
         int ret = c10_npu::acl::AclStressDetect(device_id, workspaceAddr, workspaceSize);
 
         // Task complete, free memory
-        aclrtFree(workspaceAddr);
+        aiclrtFree(workspaceAddr);
 
         // Set task result and reset flags
         task_in_progress.store(false);
@@ -73,7 +73,7 @@ int StressDetector::perform_stress_detect(int deviceid)
 
     // Set task parameters
     task_in_progress.store(true);
-    
+
     // Allocate workspace memory
     workspaceAddr = nullptr;
     uint64_t size = 2;

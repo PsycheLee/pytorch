@@ -91,7 +91,7 @@ NPUDeviceProp* GetDeviceProperties(int64_t deviceid)
     } else {
         prop.name = std::string(device_name);
     }
-    NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    NPU_CHECK_ERROR_WITHOUT_UCE(aiclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
     prop.totalGlobalMem = device_total;
     return &prop;
 }
@@ -118,7 +118,7 @@ NPUDeviceMem* GetDeviceMemories(int64_t deviceid)
     c10_npu::NPUGuard guard(deviceid);
     size_t device_free;
     size_t device_total;
-    NPU_CHECK_ERROR_WITHOUT_UCE(aclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
+    NPU_CHECK_ERROR_WITHOUT_UCE(aiclrtGetMemInfo(ACL_HBM_MEM, &device_free, &device_total));
     memory.totalGlobalMem = device_total;
     memory.freeMem = device_free;
     return &memory;
@@ -355,7 +355,7 @@ PyObject* THNPModule_restart_device_wrap(PyObject* self, PyObject* arg)
     if (memUceInfo_.retSize > 0) {
         NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::acl::AclrtMemUceRepair(memUceInfo_.device, memUceInfo_.info, memUceInfo_.retSize));
     }
-    
+
     c10_npu::clear_mem_uce_info();
     setDefaultStreamsStatus(device, c10_npu::RepoStatus::INIT);
     c10_npu::NPUCachingAllocator::cleanEvent();
