@@ -830,13 +830,17 @@ ProcessGroupHCCL::ProcessGroupHCCL(
 
     if (options_->global_ranks_in_group.empty()) {
         global_ = this;
-        auto new_feature = getenv("NEW_FEATURE");
+        auto new_feature = getenv("HCCL_ZERO_COPY");
 
         if (new_feature != nullptr || true) {
             std::unordered_map<std::string, std::string> envMap = checkEnvVarOrThrowError();
             std::vector<std::shared_ptr<HCCLComm>> hcclComms(1);
             std::cout << "rank" << envMap["local_rank"] << std::endl;
             createHCCLCommForNewFeature(hcclComms, envMap);
+            int device = -1;
+            NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+            ASCEND_LOGE("Build server group for device %zu", device);
+            c10_npu::NPUCachingAllocator::buildServerMemMapForHccl(device, hcclComms[0]);
         }
     }
     ASCEND_LOGI("process group created, group id is %s.", options_->group_id.c_str());
@@ -1898,7 +1902,7 @@ void ProcessGroupHCCL::createHCCLCommForNewFeature(
     std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
     std::unordered_map<std::string, std::string> &envMap)
 {
-    c10_npu::SetDevice(std::stoi(envMap["global_rank"]));
+//    c10_npu::SetDevice(std::stoi(envMap["global_rank"]));
     std::string localRootRank = "0";
     HcclRootInfo hcclID;
 
