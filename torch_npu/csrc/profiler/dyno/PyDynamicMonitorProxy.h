@@ -11,7 +11,7 @@ public:
     void InitDyno(int npuId)
     {
         monitor = dyno::DynoLogNpuMonitor::GetInstance();
-        monitor->setNpuId(npuId);
+        monitor->SetNpuId(npuId);
         monitor->Init();
     };
     std::string pollDyno()

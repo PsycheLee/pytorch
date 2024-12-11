@@ -14,7 +14,7 @@ public:
     DynoLogNpuMonitor() = default;
     void Init() override;
     std::string Poll() override;
-    void setNpuId(int id) { npuId = id;}
+    void SetNpuId(int id) override { npuId = id;}
 
 private:
     bool isInitialized = false;
