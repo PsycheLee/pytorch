@@ -46,15 +46,13 @@ struct Message {
         if (type.size() + 1 > sizeof(ipcNpuMessage->metadata.type)) {
             TerminateByTorchCheck("Type string is too long to fit in metadata.type");
         }
-        auto res = memcpy_s(ipcNpuMessage->metadata.type, sizeof(ipcNpuMessage->metadata.type), type.c_str(), type.size() + 1);
-        if (res != 0) {
-            TerminateByTorchCheck("Memmcpy message failed !");
-        }
+        memcpy(ipcNpuMessage->metadata.type, type.c_str(), type.size() + 1);
+        atuo res = 0;
 #if __cplusplus >= 201703L
         if constexpr (std::is_same<std::string, T>::value == true) {
             ipcNpuMessage->metadata.size = data.size();
             ipcNpuMessage->buf = std::make_unique<unsigned char[]>(ipcNpuMessage->metadata.size);
-            auto res = memcpy_s(ipcNpuMessage->buf.get(), ipcNpuMessage->metadata_size, data.c_str(), data.size());
+            res = memcpy(ipcNpuMessage->buf.get(), ipcNpuMessage->metadata.size, &data, sizeof(data));
             if (res != 0) {
                 TerminateByTorchCheck("Memmcpy message failed !");
             }
@@ -64,7 +62,7 @@ struct Message {
         static_assert(std::is_trivially_copyable<T>::value);
         ipcNpuMessage->metadata.size = sizeof(data);
         ipcNpuMessage->buf = std::make_unique<unsigned char[]>(ipcNpuMessage->metadata.size);
-        auto res = memcpy_s(ipcNpuMessage->buf.get(), ipcNpuMessage->metadata.size, &data, sizeof(data));
+        res = memcpy_s(ipcNpuMessage->buf.get(), ipcNpuMessage->metadata.size, &data, sizeof(data));
         if (res != 0) {
             TerminateByTorchCheck("Memmcpy message failed !");
         }
@@ -78,15 +76,13 @@ struct Message {
         if (type.size() + 1 > sizeof(ipcNpuMessage->metadata.type)) {
             TerminateByTorchCheck("Type string is too long to fit in metadata.type");
         }
-        auto res = memcpy_s(ipcNpuMessage->metadata.type, sizeof(ipcNpuMessage->metadata.type), type.c_str(), type.size() + 1);
-        if (res != 0) {
-            TerminateByTorchCheck("Memmcpy message failed !");
-        }
+        memcpy(ipcNpuMessage->metadata.type, type.c_str(), type.size() + 1);
+        auto res = 0;
         static_assert(std::is_trivially_copyable<T>::value);
         static_assert(std::is_trivially_copyable<U>::value);
         ipcNpuMessage->metadata.size = sizeof(data) + sizeof(U) * n;
         ipcNpuMessage->buf = std::make_unique<unsigned char[]>(ipcNpuMessage->metadata.size);
-        auto res = memcpy_s(ipcNpuMessage->buf.get(), ipcNpuMessage->metadata.size, &data, sizeof(data));
+        res = memcpy_s(ipcNpuMessage->buf.get(), ipcNpuMessage->metadata.size, &data, sizeof(data));
         if (res != 0) {
             TerminateByTorchCheck("Memmcpy message failed !");
         }

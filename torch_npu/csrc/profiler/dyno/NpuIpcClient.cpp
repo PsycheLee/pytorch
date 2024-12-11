@@ -11,7 +11,7 @@ int32_t torch_npu::profiler::dyno::IpcClient::RegisterInstance(int32_t id)
         .pid = getpid(),
         .jobId = JOB_ID,
     };
-    std::unique_ptr<Message> message = Message::ConstructMessage<decltype(ctxt)>(context, "ctxt");
+    std::unique_ptr<Message> message = Message::ConstructMessage<decltype(context)>(context, "ctxt");
     try {
         if (!SyncSendMessage(*message, std::string(DYNO_IPC_NAME))) {
             ASCEND_LOGW("Failed to register pid %d with dyno", context.pid);
@@ -92,7 +92,7 @@ bool IpcClient::Recv()
     try {
         Metadata recvMetadata;
         std::vector<NpuPayLoad> PeekNpuPayLoad{ NpuPayLoad(sizeof(struct Metadata), &recvMetadata) };
-        auto peekCtxt = ep_.BuildNpuRcvCtxt(peekNpuPayLoad);
+        auto peekCtxt = ep_.BuildNpuRcvCtxt(PeekNpuPayLoad);
         bool successFlag = false;
         try {
             successFlag = ep_.TryPeekMessage(*peekCtxt);
@@ -131,8 +131,8 @@ bool IpcClient::Recv()
 std::unique_ptr<Message> IpcClient::PollRecvMessage(int maxRetry, int sleeTimeUs)
 {
     for (int i = 0; i < maxRetry; i++) {
-        if (recv()) {
-            return receiveMessage();
+        if (Recv()) {
+            return ReceiveMessage();
         }
         usleep(sleeTimeUs);
     }

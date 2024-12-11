@@ -11,7 +11,7 @@ void DynoLogNpuMonitor::Init()
     }
     int32_t res = ipcClient.RegisterInstance(npuId);
     if (res < 0) {
-        TerminateByTorchCheck("DynoLog npu monitor initialized failed !")
+        TerminateByTorchCheck("DynoLog npu monitor initialized failed !");
     }
     isInitialized = true;
     ASCEND_LOGI("DynoLog npu monitor initialized success !");

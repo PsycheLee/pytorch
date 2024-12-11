@@ -54,9 +54,9 @@ public:
         if (address.sun_path[0] != STR_END_CHAR) {
             unlink(address.sun_path);
         }
-        int res = bind(socketFd, static_cast<const struct sockaddr *>(&address), addressLen);
+        int res = bind(socketFd, (const struct sockaddr *)&address, addressLen);
         if (res == -1) {
-            TerminateByTorchCheck("Bind socket failed !")
+            TerminateByTorchCheck("Bind socket failed !");
         }
         if (address.sun_path[0] != STR_END_CHAR) {
             chmod(address.sun_path, SOCKET_Fd_CHMOD);
@@ -78,12 +78,9 @@ public:
             TerminateByTorchCheck("Can not send to dest point, because dest socket name is empty");
         }
         auto ctxt = BuildNpuCtxt_(npuPayLoad, fileDes.size());
-        ctxt->msghdr.msg_namelen = setSocketAdress(desAddrName, ctxt->messageName);
+        ctxt->msghdr.msg_namelen = SetSocketAdress(desAddrName, ctxt->messageName);
         if (!fileDes.empty()) {
-            auto res = memcpy_s(ctxt->fileDesPtr, fileDes.size() * sizeof(int), fileDes.data(), fileDes.size() * sizeof(int));
-            if (res != 0) {
-                TerminateByTorchCheck("Memmcpy message failed !");
-            }
+            memcpy(ctxt->fileDesPtr, fileDes.data(), fileDes.size() * sizeof(int));
         }
         return ctxt;
     }
@@ -97,7 +94,7 @@ public:
         if ((errno == EAGAIN || errno == EWOULDBLOCK) && retCode == -1) {
             return false;
         }
-        if (retryOnConnRefused && errno == ECONNREFUSED && ret == -1) {
+        if (retryOnConnRefused && errno == ECONNREFUSED && retCode == -1) {
             return false;
         }
         TerminateByTorchCheck("TrySendMessage occur " + std::string(std::strerror(errno)));
@@ -194,7 +191,7 @@ protected:
         cmsg->cmsg_level = SOL_SOCKET;
         cmsg->cmsg_type = SCM_RIGHTS;
         cmsg->cmsg_len = CMSG_LEN(fileDesSize);
-        ctxt->fileDesPtr = static_cast<fileDesT *>(CMSG_DATA(cmsg));
+        ctxt->fileDesPtr = (fileDesT *)CMSG_DATA(cmsg);
         return ctxt;
     }
 };

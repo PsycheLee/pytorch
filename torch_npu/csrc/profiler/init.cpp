@@ -60,7 +60,7 @@ PyObject *profiler_initExtension(PyObject *_unused, PyObject *unused)
         .def(py::init<std::string, bool, bool, bool, bool, bool, ExperimentalConfig>());
     py::class_<dyno::PyDynamicMonitorProxy>(m, "PyDynamicMonitorProxy")
         .def(py::init<>())
-        .def("init_dyno", &PyDynamicMonitorProxy::InitDyno)
+        .def("init_dyno", &PyDynamicMonitorProxy::InitDyno, py::arg("npuId"))
         .def("poll_dyno", &PyDynamicMonitorProxy::pollDyno);
     m.def("_supported_npu_activities", []() {
         std::set<NpuActivityType> activities{ NpuActivityType::CPU, NpuActivityType::NPU };
