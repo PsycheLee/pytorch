@@ -1,4 +1,4 @@
-/**
+/* *
  * @copyright Copyright (c) 2024 Huawei Technologies Co., Ltd. All rights reserved.
  *
  * Licensed under the BSD 3-Clause License  (the "License");
@@ -13,6 +13,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+#include <sys/un.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -24,17 +25,19 @@
 #include <thread>
 
 #include "c10/util/Logging.h"
-#include "TcpClient.hpp"
+#include "StoreClient.hpp"
+#include "StoreMessagePacker.hpp"
 
 namespace c10d {
 namespace pta {
 static constexpr uint32_t READ_BUF_SZ = 256;
 
-TcpClient::TcpClient(std::string host, uint16_t port) noexcept
-    : host_{ std::move(host) }, port_{ port }, socketFd_{ -1 }
+Client::Client(const std::string host, uint16_t port) noexcept : host_{ std::move(host) }, port_{ port }, socketFd_(-1)
+{}
+Client::Client(const std::string localSocketPath) noexcept : localSocketPath_ { std::move(localSocketPath)}
 {}
 
-int TcpClient::Connect() noexcept
+int Client::Connect() noexcept
 {
     socketFd_ = socket(AF_INET, SOCK_STREAM, 0);
     if (socketFd_ < 0) {
@@ -74,7 +77,7 @@ int TcpClient::Connect() noexcept
     return -1;
 }
 
-int TcpClient::Close() noexcept
+int Client::Close() noexcept
 {
     auto ret = close(socketFd_);
     if (ret == 0) {
@@ -87,7 +90,63 @@ int TcpClient::Close() noexcept
     return ret;
 }
 
-int TcpClient::SyncCall(const StoreMessage &request, StoreMessage &response) noexcept
+int Client::LocalConnect() noexcept
+{
+    if (localSocketPath_.empty()) {
+        LOG(ERROR) << "local socket path invalid." << errno << " : " << strerror(errno);
+        return -1;
+    }
+    socketFd_ = socket(AF_UNIX, SOCK_STREAM, 0);
+    if (socketFd_ < 0) {
+        LOG(ERROR) << "Create local socket failed: " << strerror(errno);
+        return -1;
+    }
+    struct sockaddr_un servAddr {};
+    servAddr.sun_family = AF_UNIX;
+    servAddr.sun_path[0] = '\0';
+    strncpy(servAddr.sun_path + 1, localSocketPath_.c_str(), sizeof(servAddr.sun_path) - 2);
+    servAddr.sun_path[sizeof(servAddr.sun_path) - 1] = '\0';
+
+    int lastError = 0;
+    auto endTime = std::chrono::steady_clock::now() + std::chrono::minutes(1);
+    while (std::chrono::steady_clock::now() < endTime) {
+        auto ret = connect(socketFd_, reinterpret_cast<const struct sockaddr *>(&servAddr), sizeof(servAddr));
+        if (ret == 0) {
+            return 0;
+        }
+
+        if (errno != lastError) {
+            LOG(ERROR) << "connect socket to local server failed " << errno << " : " <<
+                strerror(errno);
+            lastError = errno;
+        }
+
+        if (errno == ETIMEDOUT) {
+            continue;
+        }
+
+        if (errno == ECONNREFUSED) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            continue;
+        }
+    }
+
+    return -1;
+}
+
+int Client::LocalClose() noexcept
+{
+    auto ret = close(socketFd_);
+    if (ret == 0) {
+        socketFd_ = -1;
+        return 0;
+    }
+
+    LOG(ERROR) << "close socket to server failed " << errno << " : " << strerror(errno);
+    return ret;
+}
+
+int Client::SyncCall(const StoreMessage &request, StoreMessage &response) noexcept
 {
     auto packedRequest = StoreMessagePacker::Pack(request);
     auto ret = write(socketFd_, packedRequest.data(), packedRequest.size());
@@ -134,7 +193,7 @@ int TcpClient::SyncCall(const StoreMessage &request, StoreMessage &response) noe
     return result;
 }
 
-int TcpClient::SetReceiveTimeout(const std::chrono::milliseconds &value) const noexcept
+int Client::SetReceiveTimeout(const std::chrono::milliseconds &value) const noexcept
 {
     if (value == std::chrono::milliseconds::zero()) {
         return 0;
