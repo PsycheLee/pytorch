@@ -354,5 +354,7 @@ inline void buildServerMemMapForHccl(int device, std::shared_ptr<c10d_npu::HCCLC
     return get()->buildServerMemMapForHccl(device, hcclComm);
 }
 
+bool checkConfigExpandableSegments();
+
 } // namespace NPUCachingAllocator
 } // namespace c10_npu

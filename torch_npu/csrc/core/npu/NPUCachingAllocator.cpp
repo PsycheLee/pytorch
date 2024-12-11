@@ -410,7 +410,6 @@ struct ExpandableSegment {
 
     void setHcclComm(std::shared_ptr<c10d_npu::HCCLComm> hcclComm)
     {
-        TORCH_INTERNAL_ASSERT(!hcclComm_, "Build HCCL server group redundancy.", PTA_ERROR(ErrCode::INTERNAL));
         hcclComm_ = hcclComm;
         HCCL_CHECK_ERROR(at_npu::hccl::HcclCommReserveIpcMemoryFace(getHcclComm(), ptr_,
                                                                     segment_size_ * max_handles_, 0, nullptr, 1));
@@ -834,6 +833,10 @@ void CachingAllocatorConfig::parseArgs(const char* env) {
   }
 }
 
+bool checkConfigExpandableSegments()
+{
+    return CachingAllocatorConfig::expandable_segments();
+}
 
 class DeviceCachingAllocator {
  private:
@@ -883,6 +886,7 @@ class DeviceCachingAllocator {
 
   // XXX - maybe we should generalize and have multiple events
   std::vector<OutOfMemoryObserver> oom_observers_;
+    std::shared_ptr<c10d_npu::HCCLComm> hcclComm_;
 
  public:
 
@@ -1374,9 +1378,9 @@ class DeviceCachingAllocator {
 
     void buildServerMemMapForHccl(std::shared_ptr<c10d_npu::HCCLComm> hcclComm)
     {
-        TORCH_CHECK(CachingAllocatorConfig::expandable_segments(),
-                    "Hccl zero-copy is supported only on expandable-segments");
         std::unique_lock<std::recursive_mutex> lock(mutex);
+        TORCH_INTERNAL_ASSERT(!hcclComm_, "Build HCCL server group redundancy.", PTA_ERROR(ErrCode::INTERNAL));
+        hcclComm_ = hcclComm;
         for (auto &expandable_segments: expandable_segments_) {
             expandable_segments->setHcclComm(hcclComm);
         }
@@ -1583,8 +1587,9 @@ class DeviceCachingAllocator {
       }
     }
     auto segment_size = pool->is_small ? kSmallBuffer : kLargeBuffer;
-    expandable_segments_.emplace_back(new ExpandableSegment(
-        device, stream, segment_size));
+    auto segment = new ExpandableSegment(device, stream, segment_size);
+    segment->setHcclComm(hcclComm_);
+    expandable_segments_.emplace_back(segment);
 
     ExpandableSegment* es = expandable_segments_.back();
     Block* candidate = new Block(device, stream, es->size(), pool, es->ptr());

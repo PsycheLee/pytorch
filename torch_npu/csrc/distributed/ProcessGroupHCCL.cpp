@@ -832,7 +832,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
         global_ = this;
         auto new_feature = getenv("HCCL_ZERO_COPY");
 
-        if (new_feature != nullptr || true) {
+        if ((new_feature != nullptr || true) && c10_npu::NPUCachingAllocator::checkConfigExpandableSegments()) {
             std::unordered_map<std::string, std::string> envMap = checkEnvVarOrThrowError();
             std::vector<std::shared_ptr<HCCLComm>> hcclComms(1);
             std::cout << "rank" << envMap["local_rank"] << std::endl;
