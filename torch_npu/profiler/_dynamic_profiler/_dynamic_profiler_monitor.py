@@ -5,8 +5,7 @@ import time
 import json
 import struct
 import multiprocessing
-
-from ._dynamic_profiler_utils import logger, logger_monitor, init_logger, _get_rank_id
+from ._dynamic_profiler_log import logger, logger_monitor, init_logger
 from ._dynamic_profiler_config_context import ConfigContext
 from ._dynamic_profiler_monitor_shm import DynamicProfilerShareMemory
 

@@ -1,5 +1,3 @@
-from torch_npu._C._profiler import ProfilerActivity
-
 from .profiler import (
     profile,
     _KinetoProfile,

@@ -18,11 +18,12 @@
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #include "torch_npu/csrc/framework/interface/LibAscendHal.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/profiler/dyno/PyDynamicMonitorProxy.h"
 
 namespace torch_npu {
 namespace profiler {
-
-PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused) {
+PyObject *profiler_initExtension(PyObject *_unused, PyObject *unused)
+{
     auto torch_npu_C_module = THPObjectPtr(PyImport_ImportModule("torch_npu._C"));
     if (!torch_npu_C_module) {
         return nullptr;
@@ -35,48 +36,38 @@ PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused) {
         .value("NPU", NpuActivityType::NPU);
 
     py::class_<ExperimentalConfig>(m, "_ExperimentalConfig")
-        .def(py::init<std::string, std::string, bool, bool, bool, bool>(),
-             py::arg("trace_level") = "Level0",
-             py::arg("metrics") = "ACL_AICORE_NONE",
-             py::arg("l2_cache") = false,
-             py::arg("record_op_args") = false,
-             py::arg("msprof_tx") = false,
-             py::arg("op_attr") = false
-        )
-        .def(py::pickle(
-            [](const ExperimentalConfig& p) {
-                return py::make_tuple(p.trace_level, p.metrics, p.l2_cache, p.record_op_args, p.msprof_tx, p.op_attr);
-            },
-            [](py::tuple t) {
-                if (t.size() < 6) {  // 6表示ExperimentalConfig的配置有六项
-                    throw std::runtime_error("Expected atleast 5 values in state" + PROF_ERROR(ErrCode::PARAM));
-                }
-                return ExperimentalConfig(
-                    t[0].cast<std::string>(),
-                    t[1].cast<std::string>(),
-                    t[2].cast<bool>(),
-                    t[3].cast<bool>(),
-                    t[4].cast<bool>(),
-                    t[5].cast<bool>()
-                );
-            }
-        ));
+            .def(py::init<std::string, std::string, bool, bool, bool, bool>(),
+                 py::arg("trace_level") = "Level0",
+                 py::arg("metrics") = "ACL_AICORE_NONE",
+                 py::arg("l2_cache") = false,
+                 py::arg("record_op_args") = false,
+                 py::arg("msprof_tx") = false,
+                 py::arg("op_attr") = false)
+            .def(py::pickle(
+                    [](const ExperimentalConfig &p) {
+                        return py::make_tuple(p.trace_level, p.metrics, p.l2_cache,
+                                              p.record_op_args, p.msprof_tx, p.op_attr);
+                    },
+                    [](py::tuple t) {
+                        if (t.size() < 6) { // 6表示ExperimentalConfig的配置有六项
+                            throw std::runtime_error("Expected at least 5 values in state" +
+                                                     PROF_ERROR(ErrCode::PARAM));
+                        }
+                    }
+            ));
 
     py::class_<NpuProfilerConfig>(m, "NpuProfilerConfig")
         .def(py::init<std::string, bool, bool, bool, bool, bool, ExperimentalConfig>());
-
+    py::class_<dyno::PyDynamicMonitorProxy>(m, "PyDynamicMonitorProxy")
+        .def(py::init<>())
+        .def("init_dyno", &PyDynamicMonitorProxy::InitDyno)
+        .def("poll_dyno", &PyDynamicMonitorProxy::pollDyno);
     m.def("_supported_npu_activities", []() {
-        std::set<NpuActivityType> activities {
-            NpuActivityType::CPU,
-            NpuActivityType::NPU
-        };
+        std::set<NpuActivityType> activities{ NpuActivityType::CPU, NpuActivityType::NPU };
         return activities;
     });
     m.def("_init_profiler", initNpuProfiler);
-    m.def("_start_profiler",
-        &startNpuProfiler,
-        py::arg("config"),
-        py::arg("activities"),
+    m.def("_start_profiler", &startNpuProfiler, py::arg("config"), py::arg("activities"),
         py::arg("scopes") = std::unordered_set<at::RecordScope>());
     m.def("_stop_profiler", stopNpuProfiler);
     m.def("_finalize_profiler", finalizeNpuProfiler);
@@ -97,15 +88,16 @@ static PyMethodDef TorchProfilerMethods[] = { // NOLINT
 };
 
 
-PyMethodDef* profiler_functions() {
+PyMethodDef *profiler_functions()
+{
     return TorchProfilerMethods;
 }
 
-PyObject* THNPModule_rangeStart(PyObject* _unused, PyObject* args)
+PyObject *THNPModule_rangeStart(PyObject *_unused, PyObject *args)
 {
     HANDLE_TH_ERRORS
     char *message;
-    PyObject* stream_o = nullptr;
+    PyObject *stream_o = nullptr;
     if (!PyArg_ParseTuple(args, "sO", &message, &stream_o)) {
         return nullptr;
     }
@@ -115,7 +107,7 @@ PyObject* THNPModule_rangeStart(PyObject* _unused, PyObject* args)
     END_HANDLE_TH_ERRORS
 }
 
-PyObject* THNPModule_rangeStartOnHost(PyObject* _unused, PyObject* args)
+PyObject *THNPModule_rangeStartOnHost(PyObject *_unused, PyObject *args)
 {
     HANDLE_TH_ERRORS
     char *message;
@@ -127,7 +119,7 @@ PyObject* THNPModule_rangeStartOnHost(PyObject* _unused, PyObject* args)
     END_HANDLE_TH_ERRORS
 }
 
-PyObject* THNPModule_rangeEnd(PyObject* self, PyObject* args)
+PyObject *THNPModule_rangeEnd(PyObject *self, PyObject *args)
 {
     HANDLE_TH_ERRORS
     mstxRangeId rangeId;
@@ -139,23 +131,16 @@ PyObject* THNPModule_rangeEnd(PyObject* self, PyObject* args)
     END_HANDLE_TH_ERRORS
 }
 
-static std::vector<PyMethodDef> mstxMethods = {
-    {"_range_start_on_host", (PyCFunction)THNPModule_rangeStartOnHost, METH_VARARGS, nullptr},
-    {"_range_start", (PyCFunction)THNPModule_rangeStart, METH_VARARGS, nullptr},
-    {"_range_end", (PyCFunction)THNPModule_rangeEnd, METH_VARARGS, nullptr},
-    {nullptr, nullptr, 0, nullptr}
-};
+static std::vector<PyMethodDef> mstxMethods = { { "_range_start_on_host", (PyCFunction)THNPModule_rangeStartOnHost,
+    METH_VARARGS, nullptr },
+    { "_range_start", (PyCFunction)THNPModule_rangeStart, METH_VARARGS, nullptr },
+    { "_range_end", (PyCFunction)THNPModule_rangeEnd, METH_VARARGS, nullptr },
+    { nullptr, nullptr, 0, nullptr } };
 
 void initMstx(PyObject *module)
 {
-    static struct PyModuleDef mstx_module = {
-        PyModuleDef_HEAD_INIT,
-        "_mstx",
-        nullptr,
-        -1,
-        mstxMethods.data()
-    };
-    PyObject* mstxModule = PyModule_Create(&mstx_module);
+    static struct PyModuleDef mstx_module = { PyModuleDef_HEAD_INIT, "_mstx", nullptr, -1, mstxMethods.data() };
+    PyObject *mstxModule = PyModule_Create(&mstx_module);
     if (mstxModule == nullptr) {
         return;
     }
