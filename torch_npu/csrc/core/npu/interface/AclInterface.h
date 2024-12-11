@@ -176,5 +176,10 @@ aclError AclStressDetect(int32_t deviceId, void *workspace, size_t workspaceSize
 
 aclError AclrtSynchronizeDeviceWithTimeout(void);
 
+bool IsExistMemcpyAsyncWithCondition();
+
+aclError AclrtMemcpyAsyncWithCondition(void *dst, size_t destMax, const void *src, size_t count, aclrtMemcpyKind kind,
+                                       aclrtStream stream);
+
 } // namespace acl
 } // namespace c10_npu

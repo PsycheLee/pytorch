@@ -51,10 +51,10 @@ at::Tensor& NPUNativeFunctions::copy_memory_(at::Tensor& self, const at::Tensor&
 
     // Designed for the gather of tensors, ignoring npu_format_ and
     // copying continuous memory between npu tensors.
-    auto ret = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(
-        self,
+    auto ret = c10_npu::queue::LaunchAsyncCopyTask(
+        self.data_ptr(),
         dst_size * self.itemsize(),
-        src,
+        src.data_ptr(),
         dst_size * self.itemsize(),
         ACL_MEMCPY_DEVICE_TO_DEVICE);
     NPU_CHECK_ERROR(ret);

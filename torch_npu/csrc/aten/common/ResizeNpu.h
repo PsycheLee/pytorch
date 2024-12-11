@@ -83,8 +83,8 @@ static void storage_resize_npu(
             copy_size = static_cast<ptrdiff_t>(storage.nbytes());
         }
         if (copy_size > 0) {
-            aclError error = CalcuOpUtil::LaunchAsyncCopyTaskWithModeSwitch(
-                storage,
+            aclError error = c10_npu::queue::LaunchAsyncCopyTask(
+                const_cast<void *>(storage.data()),
                 copy_size,
                 old_data.get(),
                 copy_size,

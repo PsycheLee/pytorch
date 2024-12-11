@@ -1,4 +1,5 @@
 #include "AsyncTaskQueueInterface.h"
+#include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/NPUEventManager.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include <ATen/record_function.h>
@@ -93,7 +94,7 @@ void AsyncCopyTask::LaunchCopyTask() {
 #endif
   } else {
     c10_npu::NPUStream stream = c10_npu::getCurrentNPUStream();
-    NPU_CHECK_ERROR(aclrtMemcpyAsync(
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtMemcpyAsyncWithCondition(
         copyParam_.dst,
         copyParam_.dstLen,
         copyParam_.src,
