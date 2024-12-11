@@ -47,7 +47,7 @@ void copy_d2d_by_memcpy(at::Tensor& dst, const at::Tensor& src, int64_t exceptSi
         size * dst.element_size(),
         src.data_ptr(),
         size * dst.element_size(),
-        ACL_MEMCPY_DEVICE_TO_DEVICE));
+        AICL_MEMCPY_DEVICE_TO_DEVICE));
 }
 } // namespace native
 } // namespace at_npu

@@ -16,6 +16,7 @@
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "third_party/acl/inc/acl/acl.h"
+#include "torch_npu/csrc/aicl/aicl.h"
 
 using std::string;
 using std::vector;
@@ -63,7 +64,7 @@ public:
     static NPUStatus AclrtMemcpyAsync(const std::pair<at::Tensor, int64_t> &dst,
                                       size_t dst_size,
                                       const std::pair<at::Tensor, int64_t> &src,
-                                      size_t src_size, aclrtMemcpyKind kind);
+                                      size_t src_size, aiclrtMemcpyKind kind);
 
     // Add some public interfaces for aclrtmemcpy process,
     // to launch graph in graph mode automatically.
@@ -71,24 +72,24 @@ public:
     AclrtMemcpyWithModeSwitch(const StorageAndOffsetMemSizePair &dst,
                               size_t dstMax,
                               const StorageAndOffsetMemSizePair &src,
-                              size_t count, aclrtMemcpyKind kind);
+                              size_t count, aiclrtMemcpyKind kind);
     static aclError
     AclrtMemcpyWithModeSwitch(const StorageAndOffsetMemSizePair &dst,
                               size_t dstMax, const void *src, size_t count,
-                              aclrtMemcpyKind kind);
+                              aiclrtMemcpyKind kind);
     static aclError
     AclrtMemcpyWithModeSwitch(void *dst, size_t dstMax,
                               const StorageAndOffsetMemSizePair &src,
-                              size_t count, aclrtMemcpyKind kind);
+                              size_t count, aiclrtMemcpyKind kind);
     static aclError LaunchAsyncCopyTaskWithModeSwitch(const at::Tensor &dst,
                                                       size_t dstMax,
                                                       const at::Tensor &src,
                                                       size_t count,
-                                                      aclrtMemcpyKind kind);
+                                                      aiclrtMemcpyKind kind);
     static aclError LaunchAsyncCopyTaskWithModeSwitch(const c10::StorageImpl &dst,
                                                       size_t dstMax, void *src,
                                                       size_t count,
-                                                      aclrtMemcpyKind kind);
+                                                      aiclrtMemcpyKind kind);
 
     static void CheckMemoryOverLaps(c10::ArrayRef<at::Tensor> inputs,
                                     c10::ArrayRef<at::Tensor> outputs);

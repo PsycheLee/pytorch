@@ -3,6 +3,7 @@
 #include "c10/core/Storage.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
+#include "torch_npu/csrc/aicl/aicl.h"
 
 namespace c10_npu {
 namespace queue {
@@ -11,7 +12,7 @@ struct CopyParas {
   size_t dstLen = 0;
   void *src = nullptr;
   size_t srcLen = 0;
-  aclrtMemcpyKind kind = ACL_MEMCPY_HOST_TO_HOST;
+  aiclrtMemcpyKind kind = AICL_MEMCPY_HOST_TO_HOST;
   void Copy(CopyParas& other);
   static std::map<int64_t, std::string> COPY_PARAS_MAP;
 };
@@ -52,7 +53,7 @@ struct QueueParas {
   uint64_t correlation_id = 0;
 };
 
-aclError LaunchAsyncCopyTask(void* dst, size_t dstLen, void* src, size_t srcLen, aclrtMemcpyKind kind);
+aclError LaunchAsyncCopyTask(void* dst, size_t dstLen, void* src, size_t srcLen, aiclrtMemcpyKind kind);
 
 aclError LaunchRecordEventTask(aclrtEvent event, c10_npu::NPUStream npuStream);
 
