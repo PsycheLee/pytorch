@@ -889,6 +889,10 @@ private:
         std::vector<c10_npu::NPUStream> &streamVal,
         int p2pRank);
 
+    void createHCCLCommForNewFeature(
+        std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
+        std::unordered_map<std::string, std::string> &envMap);
+
     bool createHCCLCommEx(
         const std::vector<at::Device>& devices,
         HcclCommType commType,

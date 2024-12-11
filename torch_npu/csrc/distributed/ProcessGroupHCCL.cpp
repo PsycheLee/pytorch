@@ -259,6 +259,34 @@ void checkHcclCommConfigValid(const HcclCommConfig* config)
                     DIST_ERROR(ErrCode::NOT_SUPPORT));
     }
 }
+
+std::unordered_map<std::string, std::string> checkEnvVarOrThrowError()
+{
+    std::unordered_map<std::string, std::string> map;
+
+    const char* local_rank_env = getenv("LOCAL_RANK");
+    TORCH_CHECK(local_rank_env != nullptr, "Environment variable 'LOCAL_RANK' is not set.",
+        "Please try to launch the process by using torchrun or configure the 'LOCAL_RANK' environment variable.");
+    map["local_rank"] = local_rank_env;
+
+    const char* global_rank_env = getenv("RANK");
+    TORCH_CHECK(global_rank_env != nullptr, "Environment variable 'RANK' is not set.",
+        "Please try to launch the process by using torchrun or configure the 'RANK' environment variable.");
+    map["global_rank"] = global_rank_env;
+
+    const char* nodes_rank_env = getenv("GROUP_RANK");
+    TORCH_CHECK(nodes_rank_env != nullptr, "Environment variable 'GROUP_RANK' is not set.",
+        "Please try to launch the process by using torchrun or configure the 'GROUP_RANK' environment variable.");
+    map["nodes_rank"] = nodes_rank_env;
+
+    const char* local_world_size_env = getenv("LOCAL_WORLD_SIZE");
+    TORCH_CHECK(local_world_size_env != nullptr, "Environment variable 'LOCAL_WORLD_SIZE' is not set.", 
+        "Please try to launch the process by using torchrun or configure the 'LOCAL_WORLD_SIZE' environment variable.");
+    map["local_world_size"] = local_world_size_env;
+
+    return map;
+}
+
 } // namespace
 
 constexpr int64_t kSynchronizeBusyWaitMillis = 10;
@@ -685,6 +713,10 @@ std::vector<at::Tensor> ProcessGroupHCCL::WorkHCCL::result()
 
 static std::atomic<size_t> process_group_id = 0;
 
+// void ProcessGroupHCCL::createHCCLCommForNewFeature(
+//     std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
+//     std::unordered_map<std::string, std::string> &envMap);
+
 ProcessGroupHCCL::ProcessGroupHCCL(
     const c10::intrusive_ptr<c10d::Store>& store,
     int rank,
@@ -798,6 +830,14 @@ ProcessGroupHCCL::ProcessGroupHCCL(
 
     if (options_->global_ranks_in_group.empty()) {
         global_ = this;
+        auto new_feature = getenv("NEW_FEATURE");
+
+        if (new_feature != nullptr || true) {
+            std::unordered_map<std::string, std::string> envMap = checkEnvVarOrThrowError();
+            std::vector<std::shared_ptr<HCCLComm>> hcclComms(1);
+            std::cout << "rank" << envMap["local_rank"] << std::endl;
+            createHCCLCommForNewFeature(hcclComms, envMap);
+        }
     }
     ASCEND_LOGI("process group created, group id is %s.", options_->group_id.c_str());
 }
@@ -1852,6 +1892,60 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::createHCCLComm(
     // Move the HCCL resource to cache
     devHCCLCommMap_.emplace(devicesKey, std::move(hcclComms));
     return devHCCLCommMap_[devicesKey];
+}
+
+void ProcessGroupHCCL::createHCCLCommForNewFeature(
+    std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
+    std::unordered_map<std::string, std::string> &envMap)
+{
+    c10_npu::SetDevice(std::stoi(envMap["global_rank"]));
+    std::string localRootRank = "0";
+    HcclRootInfo hcclID;
+
+    if (envMap["local_rank"] == localRootRank) {
+        std::cout << "get root info " << envMap["nodes_rank"] << std::endl;
+        HCCL_CHECK_ERROR(HcclGetRootInfo(&hcclID));
+    }
+    HcclRootInfo* hcclID_ = &hcclID;
+
+    std::string storeKey = "new_feature_" + envMap["nodes_rank"] + "_" + std::to_string(hcclCommCounter_);
+    std::cout << "storeKey" << storeKey << std::endl;
+    if (envMap["local_rank"] == localRootRank) {
+        auto vec = std::vector<uint8_t>(reinterpret_cast<uint8_t*>(hcclID_), reinterpret_cast<uint8_t*>(hcclID_) + HCCL_ROOT_INFO_BYTES);
+        store_->set(storeKey, vec);
+    } else {
+        try {
+            auto vec = store_->get(storeKey);
+            TORCH_CHECK(vec.size() == HCCL_ROOT_INFO_BYTES, DIST_ERROR(ErrCode::PARAM));
+            std::memcpy(hcclID_, vec.data(), vec.size());
+        } catch (const std::exception& e) {
+            std::string exceptionMsg = c10::str(
+                "[",
+                rank_,
+                "] is setting up HCCL communicator and "
+                "retrieving hcclUniqueId from [0] via c10d key-value store by key '",
+                storeKey,
+                "', but store->get('",
+                storeKey,
+                "') got error: ");
+            throw std::runtime_error(exceptionMsg + e.what() +
+                ". This may indicate a possible application crash on rank 0 or a network set up issue." +
+                DIST_ERROR(ErrCode::INTERNAL));
+        } catch (...) {
+            throw std::runtime_error(c10::str(
+                "Unknown exception while [",
+                rank_,
+                "] is setting up HCCL communicator and "
+                "retrieving hcclUniqueId from [0] via c10d key-value store by key '",
+                storeKey,
+                "'",
+                ". This may indicate a possible application crash on rank 0 or a network set up issue.") +
+                DIST_ERROR(ErrCode::INTERNAL));
+        }
+
+    }
+    hcclComms[0] = HCCLComm::create(std::stoi(envMap["local_world_size"]), std::stoi(envMap["local_rank"]), hcclID);
+    return;
 }
 
 int64_t ProcessGroupHCCL::getStreamId(bool p2p, int peer)
