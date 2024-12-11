@@ -153,7 +153,7 @@ def _apply_class_patches():
 
 
 def _apply_distributed_methods_patch():
-    torch._C._distributed_c10d._verify_params_across_processes = torch_npu.distributed._verify_params_across_processes
+    torch._C._distributed_c10d._verify_params_across_processes = torch_npu._C._distributed_c10d._verify_params_across_processes
     torch.distributed.batch_isend_irecv = torch_npu.distributed.distributed_c10d._batch_isend_irecv
     torch.distributed.distributed_c10d.batch_isend_irecv = torch_npu.distributed.distributed_c10d._batch_isend_irecv
     torch.distributed.gather = torch_npu.distributed.distributed_c10d._gather
