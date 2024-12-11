@@ -47,7 +47,7 @@ struct Message {
             TerminateByTorchCheck("Type string is too long to fit in metadata.type");
         }
         memcpy(ipcNpuMessage->metadata.type, type.c_str(), type.size() + 1);
-        atuo res = 0;
+        auto res = 0;
 #if __cplusplus >= 201703L
         if constexpr (std::is_same<std::string, T>::value == true) {
             ipcNpuMessage->metadata.size = data.size();
