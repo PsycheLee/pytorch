@@ -1715,8 +1715,7 @@ void ProcessGroupHCCL::createHCCLComm(
 
         HcclCommConfig config;
 
-        if (options_->global_ranks_in_group.empty())
-        {
+        if (options_->global_ranks_in_group.empty()){
             std::string masterAddr = getenv("MASTER_ADDR");
             struct sockaddr_in sa;
             inet_pton(AF_INET, masterAddr.c_str(), &(sa.sin_addr));
