@@ -75,15 +75,27 @@ int StressDetector::perform_stress_detect(int deviceid)
     task_in_progress.store(true);
     
     // Allocate workspace memory
+    // Support 6GB of memory. In the event of an allocation failure, fall back to requesting 4GB of memory.
+    // If the 4GB request also fails, further fall back to requesting 2GB of memory.
+    // If the 2GB requese also fails, return failed.
     workspaceAddr = nullptr;
-    uint64_t size = 2;
+    uint64_t size = 6;
+    uint64_t decSize = 2;
     workspaceSize = size << 10 << 10 << 10;  // Assume memory size
-    if (workspaceSize > 0) {
+    uint64_t decrementSize = decSize << 10 << 10 << 10;  // decrement memory size
+    for (auto index = 0; index <= 3; index++) {
         auto ret = c10_npu::acl::AclrtMallocAlign32(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-        if (ret != ACL_ERROR_NONE) {
+        if (ret == ACL_ERROR_NONE) {
+            ASCEND_LOGI("call AclrtMallocAlign32 success, work space size is %llu.", workspaceSize);
+            break;
+        }
+        if (index == 0) { // first time: need to empty cache
             c10_npu::NPUCachingAllocator::emptyCache();
-            ret = c10_npu::acl::AclrtMallocAlign32(&workspaceAddr, workspaceSize, ACL_MEM_MALLOC_HUGE_FIRST);
-            if (ret != ACL_ERROR_NONE) {
+        } else {
+            workspaceSize -= decrementSize;
+            if (workspaceSize > 0) {
+                ASCEND_LOGI("call AclrtMallocAlign32 failed, ERROR : %d. Change work space size to %llu.", ret, workspaceSize);
+            } else {
                 ASCEND_LOGW("call AclrtMallocAlign32 failed, ERROR : %d. Skip StressDetect.", ret);
                 task_in_progress.store(false); // Task ends
                 return ACL_ERROR_NONE;
