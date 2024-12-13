@@ -18,7 +18,7 @@
 
 namespace c10d {
 namespace pta {
-ParallelStoreServer::ParallelStoreServer(std::string initKey, const std::string host, port,
+ParallelStoreServer::ParallelStoreServer(std::string initKey, const std::string host, uint16_t port,
     c10::optional<std::size_t> numWorkers)
     : initKey_{ std::move(initKey) }, numWorkers_{ numWorkers }
 {
