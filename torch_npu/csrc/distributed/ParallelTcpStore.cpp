@@ -22,7 +22,8 @@
 
 namespace c10d {
 namespace torch_npu {
-ParallelStoreServer::ParallelStoreServer(std::string initKey, uint16_t port, c10::optional<std::size_t> numWorkers) noexcept
+ParallelStoreServer::ParallelStoreServer(std::string initKey, const std::string host, uint16_t port,
+    c10::optional<std::size_t> numWorkers) noexcept
     : initKey_{ std::move(initKey) }, numWorkers_{ numWorkers }
 {
     auto threadNum = 4U;
@@ -39,7 +40,7 @@ ParallelStoreServer::ParallelStoreServer(std::string initKey, uint16_t port, c10
     }
 
     InitializeHandlers();
-    server_ = std::make_unique<torch_npu::ParallelTcpServer>(threadNum, port, listenThreadNum,
+    server_ = std::make_unique<torch_npu::ParallelTcpServer>(threadNum, host, port,
         [this](int fd, const torch_npu::StoreMessage &request) { return ProcessRequest(fd, request); });
     if (server_->Start() != 0) {
         throw std::runtime_error{
@@ -299,9 +300,9 @@ ParallelTcpStore::ParallelTcpStore(const std::string &host, const bool &agentRun
 {
     if (opts.isServer) {
         if (opts.multiTenant) {
-            server_ = GetSharedServer(initKey_, opts.port, opts.numWorkers);
+            server_ = GetSharedServer(initKey_, host, opts.port, opts.numWorkers);
         } else {
-            server_ = std::make_shared<torch_npu::ParallelStoreServer>(initKey_, opts.port, opts.numWorkers);
+            server_ = std::make_shared<torch_npu::ParallelStoreServer>(initKey_, host, opts.port, opts.numWorkers);
         }
     }
     if (!enableTiered) {
@@ -517,7 +518,7 @@ void ParallelTcpStore::DoWait(const torch_npu::StoreMessage &req, torch_npu::Sto
 }
 
 std::shared_ptr<torch_npu::ParallelStoreServer> ParallelTcpStore::GetSharedServer(const std::string &initKey,
-    uint16_t port, c10::optional<std::size_t> numWorkers)
+    const std::string host, uint16_t port, c10::optional<std::size_t> numWorkers)
 {
     std::unique_lock<std::mutex> lockGuard{ cacheServerMutex_ };
     auto pos = cachedServers_.find(port);
@@ -530,7 +531,7 @@ std::shared_ptr<torch_npu::ParallelStoreServer> ParallelTcpStore::GetSharedServe
         cachedServers_.erase(pos);
     }
 
-    auto server = std::make_shared<torch_npu::ParallelStoreServer>(initKey, port, numWorkers);
+    auto server = std::make_shared<torch_npu::ParallelStoreServer>(initKey, host, port, numWorkers);
     cachedServers_.emplace(port, server);
     return server;
 }

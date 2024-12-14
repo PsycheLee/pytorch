@@ -100,10 +100,10 @@ using ServerProcFn = std::function<StoreMessage(int fd, const StoreMessage &req)
  */
 class ParallelTcpServer {
 public:
-    explicit ParallelTcpServer(uint32_t threadNum, uint16_t port, uint32_t listenThreadNum,
-		ServerProcFn process) noexcept;
     explicit ParallelTcpServer(uint32_t threadNum, const std::string localSocketPath, uint32_t listenThreadNum,
 		ServerProcFn process) noexcept;
+    explicit ParallelTcpServer(uint32_t threadNum, const std::string host, uint16_t port, uint32_t listenThreadNum,
+        ServerProcFn process) noexcept;
 
     int Start() noexcept;
     void Stop() noexcept;
@@ -120,8 +120,8 @@ public:
     void WakeupWaitingClients(const std::string &key) noexcept;
 
 private:
-    static int CreateSocket(uint16_t port) noexcept;
     static int CreateLocalSocket(const std::string &localSocketPath) noexcept;
+    static int CreateSocket(const std::string host, uint16_t port) noexcept;
 
     static int CreateEpoll(int targetFd = -1) noexcept;
 
@@ -137,6 +137,7 @@ private:
     const uint32_t listenThreadNum_{ 1 };
     const uint32_t threadNum_{ 0 };
     const std::uint16_t port_{ 0 };
+    const std::string host_ { 0 };
     const std::string localSocketPath_{};
     const ServerProcFn process_{ nullptr };
     int listenSocket_{ -1 };

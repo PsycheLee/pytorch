@@ -34,8 +34,9 @@ class Proxy;
 using CallBackFn = std::function<StoreMessage(const int &, const StoreMessage &)>;
 class ParallelStoreServer {
 public:
-    explicit ParallelStoreServer(std::string initKey, uint16_t port, c10::optional<std::size_t> numWorkers) noexcept;
     explicit ParallelStoreServer(const std::string localSocketPath, CallBackFn callback) noexcept;
+    explicit ParallelStoreServer(std::string initKey, const std::string host, uint16_t port,
+        c10::optional<std::size_t> numWorkers) noexcept;
     virtual ~ParallelStoreServer() noexcept;
     void WaitWorkers(const std::chrono::milliseconds &timeout) noexcept;
 
@@ -93,8 +94,8 @@ public:
 private:
     int64_t IncreaseKey(const std::string &key, int64_t value);
     void DoWait(const torch_npu::StoreMessage &req, torch_npu::StoreMessage &res);
-    static std::shared_ptr<torch_npu::ParallelStoreServer> GetSharedServer(const std::string &initKey, uint16_t port,
-        c10::optional<std::size_t> numWorkers);
+    static std::shared_ptr<torch_npu::ParallelStoreServer> GetSharedServer(const std::string &initKey,
+        const std::string host, uint16_t port, c10::optional<std::size_t> numWorkers);
 
 private:
     std::unique_ptr<torch_npu::Client> client_;

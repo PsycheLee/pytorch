@@ -773,8 +773,14 @@ void abortCommsFromMap(
         // their responsibility to destroy the process group and recreate
         // it to recover from errors.
 
-        LOG(INFO) << "[Rank " << rank << "] Destroyed " << hcclComms.size()
+        if (abortReason.has_value()) {
+            LOG(INFO) << "[Rank " << rank << "] Destroyed " << hcclComms.size()
+                << "communicators on ASCEND device " << devName
+                << " for reason: " << *abortReason;
+        } else {
+            LOG(INFO) << "[Rank " << rank << "] Destroyed " << hcclComms.size()
                 << "communicators on ASCEND device " << devName;
+        }
     }
 }
 
@@ -783,6 +789,31 @@ void ProcessGroupHCCL::abort(c10::optional<std::string> abortReason)
 {
     std::lock_guard<std::mutex> lock(mutex_);
     abortCommsFromMap(devHCCLCommMap_, rank_, abortReason);
+}
+
+void ProcessGroupHCCL::deleteTCPStoreKey()
+{
+    try {
+        for (const auto &key : TCPStoreKeyList_) {
+            store_->deleteKey(key);
+        }
+    } catch(...) {
+        // different ranks may delete at the same time, which could cause exception
+        TCPStoreKeyList_.clear();
+        return;
+    }
+    
+    TCPStoreKeyList_.clear();
+}
+
+void ProcessGroupHCCL::abortAndClearHcclComm(c10::optional<std::string> abortReason)
+{
+    std::lock_guard<std::mutex> lock(mutex_);
+    abortCommsFromMap(devHCCLCommMap_, rank_, abortReason);
+    devHCCLCommMap_.clear();
+    devHCCLCommNameMap_.clear();
+    hcclCommCounter_ = 0;
+    return;
 }
 
 ProcessGroupHCCL::~ProcessGroupHCCL()
@@ -1018,10 +1049,12 @@ void ProcessGroupHCCL::broadcastMasterID(
             reinterpret_cast<uint8_t*>(hcclID), reinterpret_cast<uint8_t*>(hcclID) + HCCL_ROOT_INFO_BYTES);
         store_->set(storeKey, vec);
         store_->set(ver_key, ver_list);
+        TCPStoreKeyList_.emplace(storeKey);
     } else {
         try {
             auto vec = store_->get(storeKey);
             TORCH_CHECK(vec.size() == HCCL_ROOT_INFO_BYTES, DIST_ERROR(ErrCode::PARAM));
+            TCPStoreKeyList_.emplace(storeKey);
             std::memcpy(hcclID, vec.data(), vec.size());
         } catch (const std::exception& e) {
             std::string exceptionMsg = c10::str(
@@ -1174,7 +1207,12 @@ void ProcessGroupHCCL::createHCCLComm(
                     checkHcclCommConfigValid(commConfig);
                     hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, commConfig);
                 } else {
-                    hcclComms[i] = HCCLComm::create(numRanks, rank, hcclID);
+                    if (!options_->hccl_config.empty()) {
+                        config = createHcclCommConfigWithOptions();
+                        hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
+                    } else {
+                        hcclComms[i] = HCCLComm::create(numRanks, rank, hcclID);
+                    }
                 }
                 break;
             case HcclCommType::P2P: // P2P not support set hcclCommName
@@ -1225,7 +1263,7 @@ bool ProcessGroupHCCL::createHCCLCommEx(
             npuGuard.set_index(devices[i].index());
             HcclCommConfig config;
             if (commConfig == nullptr) {
-                getHcclCommConfig(&config);
+                config = createHcclCommConfigWithOptions();
                 commConfig = &config;
             }
             auto comm = HCCLComm::createGlobalHcclComm(rankTableFile.c_str(), rank, commConfig);
@@ -1273,7 +1311,7 @@ bool ProcessGroupHCCL::createHCCLCommEx(
         npuGuard.set_index(devices[i].index());
         HcclCommConfig config;
         if (commConfig == nullptr) {
-            getHcclCommConfig(&config);
+            config = createHcclCommConfigWithOptions();
             if (commType == HcclCommType::P2P) {
                 numRanks = 2;
                 rank = p2pRank;
@@ -1694,8 +1732,7 @@ std::string ProcessGroupHCCL::getHcclCommName(int rankid, bool init_comm)
         hcclCommName = devHCCLCommNameMap_[key];
     }
     if (!hcclCommName.empty()) {
-        HcclCommConfig config;
-        HcclCommConfigInit(&config);
+        HcclCommConfig config = createHcclCommConfigWithOptions();
         torch_npu::toolkit::profiler::Utils::safe_strcpy_s(config.hcclCommName, hcclCommName.c_str(),
                                                            COMM_NAME_MAX_LENGTH);
         hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
@@ -1798,10 +1835,23 @@ void ProcessGroupHCCL::silenceCheck(at::Tensor &input, c10d::OpType opType)
 HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
 {
     HcclCommConfig config;
-    HcclCommConfigInit(&config);
+    getHcclCommConfig(&config);
+
     if (options_->hccl_config.find("hccl_buffer_size") != options_->hccl_config.end()) {
-        config.hcclBufferSize = options_->hccl_config["hccl_buffer_size"];
+        config.hcclBufferSize = std::get<uint32_t>(options_->hccl_config["hccl_buffer_size"]);
     }
+
+    if (options_->hccl_config.find("group_name") != options_->hccl_config.end()) {
+        auto groupName = std::get<std::string>(options_->hccl_config["group_name"]);
+        uint32_t udiLength = groupName.length();
+        if (groupName.length() >= UDI_MAX_LENGTH) {
+            udiLength = UDI_MAX_LENGTH - 1;
+            TORCH_NPU_WARN("The length of group_name has exceeded the limit UDI_MAX_LENGTH which will be truncated to UDI_MAX_LENGTH - 1.");
+        }
+        strncpy(config.hcclUdi, groupName.c_str(), udiLength);
+        config.hcclUdi[udiLength] = '\0';
+    }
+
     return config;
 }
 
@@ -2383,7 +2433,6 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
         },
         c10d::OpType::ALLREDUCE);
 }
-
 
 c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
     std::vector<std::string>& op_type,
