@@ -410,11 +410,12 @@ struct ExpandableSegment {
 
     void setHcclComm(std::shared_ptr<c10d_npu::HCCLComm> hcclComm)
     {
+        TORCH_INTERNAL_ASSERT(hcclComm, "hcclComm is null.", PTA_ERROR(ErrCode::INTERNAL));
         hcclComm_ = hcclComm;
-        HCCL_CHECK_ERROR(at_npu::hccl::HcclCommReserveIpcMemoryFace(getHcclComm(), ptr_,
+        HCCL_CHECK_ERROR(at_npu::hccl::HcclCommReserveIpcMemoryFace(hcclComm_->getHcclComm(), ptr_,
                                                                     segment_size_ * max_handles_, 0, nullptr, 1));
         for (int i = 0; i < handles_.size(); ++i) {
-            HCCL_CHECK_ERROR(at_npu::hccl::HcclValidIpcMemoryFace(getHcclComm(),
+            HCCL_CHECK_ERROR(at_npu::hccl::HcclValidIpcMemoryFace(hcclComm_->getHcclComm(),
                                                                   (char*)ptr_ + i * segment_size_,
                                                                   segment_size_,
                                                                   0,
@@ -1381,6 +1382,7 @@ class DeviceCachingAllocator {
         std::unique_lock<std::recursive_mutex> lock(mutex);
         TORCH_INTERNAL_ASSERT(!hcclComm_, "Build HCCL server group redundancy.", PTA_ERROR(ErrCode::INTERNAL));
         hcclComm_ = hcclComm;
+        ASCEND_LOGE("XXX buildServerMemMapForHccl hcclComm_: %p, hcclComm: %p", hcclComm_->getHcclComm(),hcclComm->getHcclComm());
         for (auto &expandable_segments: expandable_segments_) {
             expandable_segments->setHcclComm(hcclComm);
         }
@@ -1588,7 +1590,10 @@ class DeviceCachingAllocator {
     }
     auto segment_size = pool->is_small ? kSmallBuffer : kLargeBuffer;
     auto segment = new ExpandableSegment(device, stream, segment_size);
-    segment->setHcclComm(hcclComm_);
+    if (hcclComm_) {
+        ASCEND_LOGE("XXX new ExpandableSegment hcclComm_: %p", hcclComm_->getHcclComm());
+        segment->setHcclComm(hcclComm_);
+    }
     expandable_segments_.emplace_back(segment);
 
     ExpandableSegment* es = expandable_segments_.back();
