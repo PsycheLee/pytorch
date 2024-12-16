@@ -5,10 +5,11 @@ import time
 import json
 import struct
 import multiprocessing
-
-from ._dynamic_profiler_utils import logger, logger_monitor, init_logger, _get_rank_id
+from torch_npu._C._profiler import PyDynamicMonitorProxy
 from ._dynamic_profiler_config_context import ConfigContext
 from ._dynamic_profiler_monitor_shm import DynamicProfilerShareMemory
+from ._dynamic_profiler_utils import (logger, logger_monitor, init_logger,
+                                      _get_rank_id, _dyno_str_to_json, LoggerEnum, print_log)
 
 
 class DynamicProfilerMonitor:
@@ -16,33 +17,37 @@ class DynamicProfilerMonitor:
             self,
             path: str,
             buffer_size: int = 1024,
-            poll_interval: int = 2
+            poll_interval: int = 2,
+            is_dyno: bool = False
     ):
         self._path = path
         self._rank_id = _get_rank_id()
         self._buffer_size = buffer_size
+        self._is_dyno = is_dyno
+        self._logger = logger if not is_dyno else None
         self._monitor_process = None
         self.prof_cfg_context = None
         self._shared_loop_flag = multiprocessing.Value('b', True)
         self._step_time = multiprocessing.Value('i', poll_interval)
-        self._config_path = os.path.join(self._path, 'profiler_config.json')
+        self._config_path = os.path.join(self._path, 'profiler_config.json') if not is_dyno else self._path
         self._shm_obj = DynamicProfilerShareMemory(
             self._path,
             self._config_path,
             self._rank_id,
-            self._buffer_size)
+            self._buffer_size,
+            self._is_dyno)
         self._cur_time = int(time.time())
         self._create_process()
 
     def shm_to_prof_conf_context(self):
         if self._shm_obj is None:
-            logger.warning('Rank %d shared memory is None !', self._rank_id)
+            print_log('Rank {} shared memory is None !'.format(self._rank_id), LoggerEnum.WARNING, self._logger)
             return None
         try:
             time_bytes_data = self._shm_obj.read_bytes(read_time=True)
             shm_cfg_change_time = struct.unpack("<I", time_bytes_data)[0]
         except Exception as ex:
-            logger.error("Share memory read error: %s", ex)
+            print_log("Share memory read error: {}".format(ex), LoggerEnum.WARNING, self._logger)
             return None
 
         if shm_cfg_change_time <= self._cur_time:
@@ -51,10 +56,10 @@ class DynamicProfilerMonitor:
         try:
             json_data = ConfigContext.bytes_to_profiler_cfg_json(self._shm_obj.read_bytes())
         except Exception as ex:
-            logger.error("Share memory bytes to json error: %s", ex)
+            print_log("Share memory bytes to json error: {}".format(ex), LoggerEnum.ERROR, self._logger)
             return None
 
-        self.prof_cfg_context = ConfigContext(json_data)
+        self.prof_cfg_context = ConfigContext(json_data, is_dyno=self._is_dyno)
         if not self.prof_cfg_context.valid():
             return None
         return self.prof_cfg_context
@@ -67,7 +72,8 @@ class DynamicProfilerMonitor:
 
     def modify_step_time(self, poll_interval_time: int):
         self._step_time.value = poll_interval_time
-        logger.info("Dynamic profiling monitor process query cfg file interval time change to %ds", poll_interval_time)
+        print_log("Dynamic profiling monitor process query cfg file interval time change to {}s".format(
+            poll_interval_time), LoggerEnum.INFO, self._logger)
 
     def _monitor_process_params(self):
         shm = None if self._shm_obj.is_mmap else self._shm_obj
@@ -80,7 +86,8 @@ class DynamicProfilerMonitor:
             "max_size": self._buffer_size,
             "file_stat_time": self._shm_obj.cur_mtime,
             "mmap_path": mmap_path,
-            "is_mmap": self._shm_obj.is_mmap
+            "is_mmap": self._shm_obj.is_mmap,
+            "rank_id": self._rank_id
         }
         return params
 
@@ -90,14 +97,14 @@ class DynamicProfilerMonitor:
             process_params = self._monitor_process_params()
             # daemon need to be set to True, otherwise the process will not be killed when the main process exits.
             self._process = multiprocessing.Process(
-                target=worker_func, daemon=True,
+                target=worker_func if not self._is_dyno else worker_dyno_func, daemon=True,
                 args=(process_params, ))
             self._process.start()
-            logger.info("Config monitor process has been created by rank %d.",
-                        self._rank_id)
+            print_log("Dynamic monitor process has been created by rank {}.".format(
+                self._rank_id), LoggerEnum.INFO, self._logger)
         else:
             self._process = None
-            logger.info("Rank %d no need to create process.", self._rank_id)
+            print_log("Rank {} no need to create process.".format(self._rank_id), LoggerEnum.INFO, self._logger)
 
 
 def worker_func(params_dict):
@@ -156,3 +163,40 @@ def worker_func(params_dict):
             logger_monitor.error("Dynamic profiler cfg json not exists")
         time.sleep(poll_interval.value)
     logger_monitor.info("Dynamic profiler process done")
+
+
+def worker_dyno_func(params_dict):
+    """ Json monitor process worker function python version >= 3.8"""
+    loop_flag = params_dict.get("loop_flag")
+    poll_interval = params_dict.get("poll_interval")
+    shm = params_dict.get("shm")
+    rank_id = params_dict.get("rank_id")
+    max_size = params_dict.get("max_size")
+
+    py_dyno_monitor = PyDynamicMonitorProxy()
+    ret = py_dyno_monitor.init_dyno(rank_id)
+    if not ret:
+        print_log("Init dynolog failed !", LoggerEnum.ERROR)
+        return 
+    print_log("Init dynolog success !", LoggerEnum.INFO)
+    while loop_flag.value:
+        time.sleep(poll_interval.value)
+        res = py_dyno_monitor.poll_dyno()
+        data = _dyno_str_to_json(res)
+        if data:
+            data['is_valid'] = True
+            print_log("Dynolog profiler process load json success", LoggerEnum.INFO)
+        else:
+            continue
+        time_bytes = struct.pack("<I", int(time.time()))
+        prof_cfg_bytes = time_bytes + ConfigContext.profiler_cfg_json_to_bytes(data)
+        if len(prof_cfg_bytes) > max_size:
+            print_log("Dynamic profiler process load json failed, "
+                                   "because cfg bytes size over {} bytes".format(max_size), LoggerEnum.WARNING)
+            continue
+        try:
+            if shm is not None:
+                shm.write_bytes_over_py38(prof_cfg_bytes)
+        except Exception as ex:
+            print_log("Dynamic profiler cfg bytes write failed, {} has occur!".format(str(ex)), LoggerEnum.ERROR)
+    print_log("Dynolog profiler process done", LoggerEnum.INFO)

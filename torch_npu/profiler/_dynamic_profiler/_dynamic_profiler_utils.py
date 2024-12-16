@@ -3,7 +3,11 @@ import socket
 import logging
 from logging.handlers import RotatingFileHandler
 import torch
+
 from ...utils._path_manager import PathManager
+from ..analysis.prof_common_func._constant import print_info_msg
+from ..analysis.prof_common_func._constant import print_warn_msg
+from ..analysis.prof_common_func._constant import print_error_msg
 
 logger = logging.getLogger("DynamicProfiler")
 logger_monitor = logging.getLogger("DynamicProfilerMonitor")
@@ -27,6 +31,28 @@ def init_logger(logger_: logging.Logger, path: str, is_monitor_process: bool = F
     logger_.addHandler(handler)
 
 
+class LoggerEnum:
+    INFO = "INFO"
+    WARNING = "WARNING"
+    ERROR = "ERROR"
+
+
+def print_log(message: str, model: str = LoggerEnum.INFO, print_logger: logging.Logger = None):
+    if print_logger is not None:
+        if model == LoggerEnum.WARNING:
+            print_logger.warning(message)
+        elif model == LoggerEnum.ERROR:
+            print_logger.error(message)
+        print_logger.info(message)
+        return
+    if model == LoggerEnum.WARNING:
+        print_warn_msg(message)
+    elif model == LoggerEnum.ERROR:
+        print_error_msg(message)
+    else:
+        print_info_msg(message)
+
+
 def _get_rank_id() -> int:
     try:
         rank_id = os.environ.get('RANK')
@@ -35,7 +61,7 @@ def _get_rank_id() -> int:
         if not isinstance(rank_id, int):
             rank_id = int(rank_id)
     except Exception as ex:
-        logger.warning("Get rank id  %s, rank_id will be set to -1 !", str(ex))
+        print_warn_msg(f"Get rank id  {str(ex)}, rank_id will be set to -1 !")
         rank_id = -1
 
     return rank_id
@@ -47,7 +73,19 @@ def _get_device_id() -> int:
         if not isinstance(device_id, int):
             device_id = int(device_id)
     except Exception as ex:
-        logger.warning("Get device id  %s, device_id will be set to -1 !", str(ex))
+        print_warn_msg(f"Get device id  {str(ex)}, device_id will be set to -1 !")
         device_id = -1
 
     return device_id
+
+
+def _dyno_str_to_json(res: str):
+    res_dict = {}
+    pairs = str(res).split("\n")
+    char_equal = '='
+    for pair in pairs:
+        str_split = pair.split(char_equal)
+        if len(str_split) == 2:
+            res_dict[str_split[0]] = str_split[1]
+
+    return res_dict
