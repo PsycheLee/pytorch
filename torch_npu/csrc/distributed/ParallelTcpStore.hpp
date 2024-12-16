@@ -93,7 +93,7 @@ public:
 
 private:
     int64_t IncreaseKey(const std::string &key, int64_t value);
-    void DoWait(const pta::StoreMessage &req, pta::StoreMessage &res);
+    void DoWait(const torch_npu::StoreMessage &req, torch_npu::StoreMessage &res);
     static std::shared_ptr<torch_npu::ParallelStoreServer> GetSharedServer(const std::string &initKey,
        const std::string host, uint16_t port, c10::optional<std::size_t> numWorkers);
 
