@@ -2,7 +2,6 @@
 #include "utils.h"
 namespace torch_npu {
 namespace profiler {
-namespace dyno {
 bool DynoLogNpuMonitor::Init()
 {
     if (isInitialized_) {
@@ -26,6 +25,5 @@ std::string DynoLogNpuMonitor::Poll()
     ASCEND_LOGI("Received NPU configuration successfully");
     return res;
 }
-} // namespace dyno
 } // namespace profiler
 } // namespace torch_npu

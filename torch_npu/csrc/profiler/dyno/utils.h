@@ -14,8 +14,6 @@
 #include "torch_npu/csrc/core/npu/npu_log.h"
 namespace torch_npu {
 namespace profiler {
-namespace dyno {
-
 inline int32_t GetProcessId()
 {
     int32_t pid = 0;
@@ -97,6 +95,5 @@ inline std::string GenerateUuidV4()
     }
     return stringStream.str();
 }
-} // namespace dyno
 } // namespace profiler
 } // namespace torch_npu

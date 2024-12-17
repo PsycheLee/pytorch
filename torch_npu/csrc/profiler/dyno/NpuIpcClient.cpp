@@ -2,8 +2,7 @@
 
 namespace torch_npu {
 namespace profiler {
-namespace dyno {
-bool torch_npu::profiler::dyno::IpcClient::RegisterInstance(int32_t id)
+bool torch_npu::profiler::IpcClient::RegisterInstance(int32_t id)
 {
     NpuContext context{
         .npu = id,
@@ -23,7 +22,6 @@ bool torch_npu::profiler::dyno::IpcClient::RegisterInstance(int32_t id)
     ASCEND_LOGI("Resigter pid %d for dynolog success !", context.pid);
     return true;
 }
-
 std::string IpcClient::IpcClientNpuConfig()
 {
     int size = pids_.size();
@@ -50,7 +48,6 @@ std::string IpcClient::IpcClientNpuConfig()
     std::string res = std::string((char *)message->buf.get(), message->metadata.size);
     return res;
 }
-
 std::unique_ptr<Message> IpcClient::ReceiveMessage()
 {
     std::lock_guard<std::mutex> wguard(dequeLock_);
@@ -61,7 +58,6 @@ std::unique_ptr<Message> IpcClient::ReceiveMessage()
     msgDynoDeque_.pop_front();
     return message;
 }
-
 bool IpcClient::SyncSendMessage(const Message &message, const std::string &destName, int numRetry, int seepTimeUs)
 {
     if (destName.empty()) {
@@ -84,7 +80,6 @@ bool IpcClient::SyncSendMessage(const Message &message, const std::string &destN
     }
     return i < numRetry;
 }
-
 bool IpcClient::Recv()
 {
     try {
@@ -125,7 +120,6 @@ bool IpcClient::Recv()
     }
     return false;
 }
-
 std::unique_ptr<Message> IpcClient::PollRecvMessage(int maxRetry, int sleeTimeUs)
 {
     for (int i = 0; i < maxRetry; i++) {
@@ -136,6 +130,5 @@ std::unique_ptr<Message> IpcClient::PollRecvMessage(int maxRetry, int sleeTimeUs
     }
     return nullptr;
 }
-} // namespace dyno
 } // namespace profiler
 } // namespace torch_npu

@@ -15,11 +15,9 @@
 #include "utils.h"
 namespace torch_npu {
 namespace profiler {
-namespace dyno {
 using fileDesT = int;
 constexpr const char STR_END_CHAR = '\0';
 constexpr int SOCKET_FD_CHMOD = 0666;
-// Define dyno work process terminate function and message
 struct NpuPayLoad {
     size_t size;
     void *data;
@@ -34,10 +32,8 @@ template <size_t MaxNumFileDes = 0> struct NpuIpcEndPointCtxt {
     char ancillaryBuf[CMSG_SPACE(MaxNumFileDes * sizeof(fileDesT))];
     explicit NpuIpcEndPointCtxt(size_t num) : iov(std::vector<struct iovec>(num)){};
 };
-
 template <size_t MaxNumFileDes = 0> class NpuIpcEndPoint final {
     using Ctxt = NpuIpcEndPointCtxt<MaxNumFileDes>;
-
 public:
     constexpr static size_t addressMaxLen = 108 - 2; // Max unix socket path length
     explicit NpuIpcEndPoint(const std::string &addressName)
@@ -59,12 +55,10 @@ public:
             chmod(address.sun_path, SOCKET_FD_CHMOD);
         }
     }
-
     ~NpuIpcEndPoint()
     {
         close(socketFd);
     }
-
     [[nodiscard]] auto BuildSendNpuCtxt(const std::string &desAddrName, const std::vector<NpuPayLoad> &npuPayLoad,
         const std::vector<fileDesT> &fileDes)
     {
@@ -84,7 +78,6 @@ public:
         }
         return ctxt;
     }
-
     [[nodiscard]] bool TrySendMessage(Ctxt const & ctxt, bool retryOnConnRefused = true)
     {
         ssize_t retCode = sendmsg(socketFd, &ctxt.msghdr, MSG_DONTWAIT);
@@ -99,12 +92,10 @@ public:
         }
         throw std::runtime_error("TrySendMessage occur " + std::string(std::strerror(errno)));
     }
-
     [[nodiscard]] auto BuildNpuRcvCtxt(const std::vector<NpuPayLoad> &npuPayLoad)
     {
         return BuildNpuCtxt_(npuPayLoad, MaxNumFileDes);
     }
-
     [[nodiscard]] bool TryRcvMessage(Ctxt &ctxt) noexcept
     {
         size_t retCode = recvmsg(socketFd, &ctxt.msghdr, MSG_DONTWAIT);
@@ -119,7 +110,6 @@ public:
         }
         throw std::runtime_error("TryRcvMessage occur " + std::string(std::strerror(errno)));
     }
-
     [[nodiscard]] bool TryPeekMessage(Ctxt &ctxt)
     {
         ssize_t ret = recvmsg(socketFd, &ctxt.msghdr, MSG_DONTWAIT | MSG_PEEK);
@@ -134,7 +124,6 @@ public:
         }
         throw std::runtime_error("TryPeekMessage occur " + std::string(std::strerror(errno)));
     }
-
     const char *GetName(Ctxt const & ctxt) const noexcept
     {
         if (ctxt.messageName.sun_path[0] != STR_END_CHAR) {
@@ -143,14 +132,12 @@ public:
         }
         return ctxt.messageName.sun_path + 1;
     }
-
     std::vector<fileDesT> GetFileDes(const Ctxt &ctxt) const
     {
         struct cmsghdr *cmg = CMSG_FIRSTHDR(&ctxt.msghdl);
         unsigned numFileDes = (cmg->cmsg_len - sizeof(struct cmsghdr)) / sizeof(fileDesT);
         return { ctxt.fileDesPtr, ctxt.fileDesPtr + numFileDes };
     }
-
 protected:
     fileDesT socketFd;
     size_t SetSocketAdress(const std::string &srcSocket, struct sockaddr_un &destSocket)
@@ -167,7 +154,6 @@ protected:
         destSocket.sun_path[srcSocket.size() + 1] = STR_END_CHAR;
         return sizeof(sa_family_t) + srcSocket.size() + 2;
     }
-
     auto BuildNpuCtxt_(const std::vector<NpuPayLoad> &npuPayLoad, unsigned numFileDes)
     {
         auto ctxt = std::make_unique<Ctxt>(npuPayLoad.size());
@@ -195,6 +181,5 @@ protected:
         return ctxt;
     }
 };
-} // namespace dyno
 } // namespace profiler
 } // namespace torch_npu
