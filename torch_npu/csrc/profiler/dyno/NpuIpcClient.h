@@ -11,7 +11,6 @@
 #include "utils.h"
 namespace torch_npu {
 namespace profiler {
-namespace dyno {
 constexpr int TYPE_SIZE = 32;
 constexpr int JOB_ID = 0;
 constexpr const char *DYNO_IPC_NAME = "dynolog";
@@ -82,7 +81,6 @@ public:
     IpcClient() = default;
     bool RegisterInstance(int32_t npu);
     std::string IpcClientNpuConfig();
-
 private:
     std::vector<int32_t> pids_ = GetPids();
     NpuIpcEndPoint<0> ep_{ "dynoconfigclient" + GenerateUuidV4() };
@@ -94,6 +92,5 @@ private:
     bool Recv();
     std::unique_ptr<Message> PollRecvMessage(int maxRetry, int sleeTimeUs);
 };
-} // namespace dyno
 } // namespace profiler
 } // namespace torch_npu
