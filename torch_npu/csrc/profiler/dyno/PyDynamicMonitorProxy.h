@@ -9,7 +9,7 @@ public:
     bool InitDyno(int npuId)
     {
         try {
-            monitor_ = dyno::DynoLogNpuMonitor::GetInstance();
+            monitor_ = DynoLogNpuMonitor::GetInstance();
             monitor_->SetNpuId(npuId);
             bool res = monitor_->Init();
             return res;
@@ -18,14 +18,13 @@ public:
             return false;
         }
     }
-
     std::string PollDyno()
     {
         return monitor_->Poll();
     };
 
 private:
-    dyno::MonitorBase *monitor_ = nullptr;
+    MonitorBase *monitor_ = nullptr;
 };
 } // namespace profiler
 } // namespace torch_npu
