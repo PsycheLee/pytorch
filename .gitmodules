@@ -1,6 +1,6 @@
 [submodule "third_party/op-plugin"]
 	path = third_party/op-plugin
-	url = https://gitee.com/ascend/op-plugin.git
+	url = https://gitee.com/wei-peng-1991/op-plugin.git
 	ignore = dirty
     branch = 6.0.rc3
 [submodule "third_party/googletest"]

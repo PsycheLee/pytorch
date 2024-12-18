@@ -166,6 +166,7 @@ typedef struct aclrtPhysicalMemProp {
 
 typedef enum aclrtCmoType {
     ACL_RT_CMO_TYPE_PREFETCH = 0,
+    ACL_RT_CMO_TYPE_INVALID = 1,
 } aclrtCmoType;
 
 typedef enum aclrtLastErrLevel {
