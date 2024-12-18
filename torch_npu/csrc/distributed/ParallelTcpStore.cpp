@@ -299,11 +299,15 @@ ParallelTcpStore::ParallelTcpStore(const std::string &host, const bool &agentRun
     : Store(opts.timeout)
 {
     if (opts.isServer) {
+        auto start_server = std::chrono::high_resolution_clock::now();
         if (opts.multiTenant) {
             server_ = GetSharedServer(initKey_, host, opts.port, opts.numWorkers);
         } else {
             server_ = std::make_shared<torch_npu::ParallelStoreServer>(initKey_, host, opts.port, opts.numWorkers);
         }
+        auto end_server = std::chrono::high_resolution_clock::now();
+        auto cost_server = std::chrono::duration_cast<std::chrono::microseconds>(end_server - start_server).count();
+        ASCEND_LOGI("Create server store success, cost: %d microseconds.", cost_server);
     }
     if (!enableTiered) {
         client_= std::make_unique<torch_npu::Client>(host, opts.port, timeout_);
