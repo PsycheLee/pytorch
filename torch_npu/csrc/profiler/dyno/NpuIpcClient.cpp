@@ -98,8 +98,7 @@ bool IpcClient::Recv()
             npuMessage->metadata = recvMetadata;
             npuMessage->buf = std::unique_ptr<unsigned char[]>(new unsigned char[recvMetadata.size]);
             npuMessage->src = std::string(ep_.GetName(*peekCtxt));
-            std::vector<NpuPayLoad> npuPayLoad{
-                NpuPayLoad(sizeof(struct Metadata), (void *)&npuMessage->metadata),
+            std::vector<NpuPayLoad> npuPayLoad{ NpuPayLoad(sizeof(struct Metadata), (void *)&npuMessage->metadata),
                 NpuPayLoad(recvMetadata.size, npuMessage->buf.get()) };
             auto recvCtxt = ep_.BuildNpuRcvCtxt(npuPayLoad);
             try {

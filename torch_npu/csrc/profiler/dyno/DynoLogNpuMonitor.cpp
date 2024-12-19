@@ -15,6 +15,7 @@ bool DynoLogNpuMonitor::Init()
     }
     return res;
 }
+
 std::string DynoLogNpuMonitor::Poll()
 {
     std::string res = ipcClient_.IpcClientNpuConfig();
