@@ -18,6 +18,7 @@ public:
             return false;
         }
     }
+
     std::string PollDyno()
     {
         return monitor_->Poll();
