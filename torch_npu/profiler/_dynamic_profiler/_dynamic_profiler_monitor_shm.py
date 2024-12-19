@@ -134,6 +134,8 @@ class DynamicProfilerShareMemory:
                 DynamicProfilerUtils.out_log("Rank {} shared memory is connected.".format(
                     self._rank_id), DynamicProfilerUtils.LoggerLevelEnum.INFO)
                 break
+            except ValueError:
+                time.sleep(0.02)
             except FileNotFoundError:
                 try:
                     # Step 2: only one process can create shm successfully.
