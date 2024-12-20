@@ -1,5 +1,6 @@
 #include <ATen/ATen.h>
 #include <ATen/NamedTensorUtils.h>
+#include <ATen/native/ResizeCommon.h>
 
 #include "torch_npu/csrc/aten/common/ResizeNpu.h"
 #include "torch_npu/csrc/framework/FormatHelper.h"
@@ -48,7 +49,12 @@ const at::Tensor& NPUNativeFunctions::resize_(
         NPUNativeFunctions::npu_format_cast_(temp_self, FormatHelper::GetBaseFormat(self));
     }
     auto* self_ = self.unsafeGetTensorImpl();
+    int64_t old_storage_nbytes = self_->unsafe_storage() ? self_->unsafe_storage().nbytes() : 0;
     resize_impl_npu_(self_, size, c10::nullopt);
+    // See Note [Enabling Deterministic Operations]
+    if (C10_UNLIKELY(at::globalContext().deterministicAlgorithms())) {
+        at::native::fill_resize_deterministic_(self, old_storage_nbytes);
+    }
     return self;
 }
 
