@@ -126,16 +126,17 @@ at::Tensor NPUNativeFunctions::to(
     bool non_blocking,
     bool copy,
     c10::optional<c10::MemoryFormat> optional_memory_format) {
-  if (self.dtype() == dtype) {
-    return self;
-  }
   if (at::ScalarType::Double == dtype) {
       TORCH_NPU_WARN_ONCE(
           "Warning: Device do not support double dtype now, "
           "dtype cast repalce with float.");
   }
   dtype = (at::ScalarType::Double == dtype) ? at::ScalarType::Float : dtype;
-  return custom_ops::npu_dtype_cast(self, dtype);
+  return to_impl_npu(
+      self,
+      self.options().dtype(dtype).memory_format(optional_memory_format),
+      non_blocking,
+      copy);
 }
 
 at::Tensor NPUNativeFunctions::to(
