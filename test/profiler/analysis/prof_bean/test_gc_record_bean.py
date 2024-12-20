@@ -1,7 +1,7 @@
 import random
 import struct
 from torch_npu.profiler.analysis.prof_bean._gc_record_bean import GCRecordBean
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 
 
 class TestGCRecordBean(TestCase):

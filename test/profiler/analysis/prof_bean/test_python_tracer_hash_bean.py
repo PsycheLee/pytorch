@@ -3,7 +3,7 @@ import struct
 import string
 from torch_npu.profiler.analysis.prof_bean._python_tracer_hash_bean import PythonTracerHashBean
 from torch_npu.profiler.analysis.prof_common_func._constant import Constant
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 
 
 class TestPythonTracerHashBean(TestCase):

@@ -3,7 +3,7 @@ import random
 
 from torch_npu.profiler.analysis.prof_bean._op_mark_bean import OpMarkBean
 from torch_npu.profiler.analysis.prof_common_func._constant import Constant
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 
 
 class TestOpMarkBean(TestCase):

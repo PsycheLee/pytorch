@@ -10,8 +10,8 @@ from typing import Any
 from torch.testing._internal import common_utils, common_device_type
 from torch.testing._internal.opinfo.core import OpInfo
 from torch.testing._internal.common_utils import remove_device_and_dtype_suffixes, TEST_WITH_SLOW, \
-        IS_SANDCASTLE, TEST_SKIP_FAST, RERUN_DISABLED_TESTS, DISABLED_TESTS_FILE, SLOW_TESTS_FILE, maybe_load_json, \
-        TEST_MPS, IS_FBCODE
+    IS_SANDCASTLE, TEST_SKIP_FAST, RERUN_DISABLED_TESTS, DISABLED_TESTS_FILE, SLOW_TESTS_FILE, maybe_load_json, \
+    TEST_MPS, IS_FBCODE
 from torch.testing._internal.common_device_type import device_type_test_bases, MPSTestBase, \
     filter_desired_device_types, LazyTestBase, PYTORCH_TESTING_DEVICE_ONLY_FOR_KEY, \
     PYTORCH_TESTING_DEVICE_EXCEPT_FOR_KEY
@@ -22,11 +22,10 @@ __all__ = []
 
 
 def _get_tests_dict():
-
     def _filter_json(data):
         if _is_910A():
-            return {key: val for key, val in data.items() if len(val) > 1 and not(val[1] and "A2" in val[1])}
-        return {key: val for key, val in data.items() if len(val) > 1 and not(val[1] and "910A" in val[1])}
+            return {key: val for key, val in data.items() if len(val) > 1 and not (val[1] and "A2" in val[1])}
+        return {key: val for key, val in data.items() if len(val) > 1 and not (val[1] and "910A" in val[1])}
 
     def _is_910A():
         device_name = torch_npu.npu.get_device_name(0)
@@ -95,7 +94,7 @@ def _check_if_enable_npu(test: unittest.TestCase):
         # test method name AND allow non-parametrized suite names to disable
         # parametrized ones (TestSuite disables TestSuiteCPU)
         return classname.startswith(target_classname) \
-                and (target_testname in (test._testMethodName, sanitized_testname, testname_device_replace))
+               and (target_testname in (test._testMethodName, sanitized_testname, testname_device_replace))
 
     if any(matches_test(x) for x in slow_tests_dict.keys()):
         getattr(test, test._testMethodName).__dict__['slow_test'] = True
@@ -118,15 +117,17 @@ def _check_if_enable_npu(test: unittest.TestCase):
 
         if not should_skip and RERUN_DISABLED_TESTS:
             skip_msg = "Test is enabled but --rerun-disabled-tests verification mode is set, so only" \
-                " disabled tests are run"
+                       " disabled tests are run"
             raise unittest.SkipTest(skip_msg)
 
     if TEST_SKIP_FAST:
-        if hasattr(test, test._testMethodName) and not getattr(test, test._testMethodName).__dict__.get('slow_test', False):
+        if hasattr(test, test._testMethodName) and not getattr(test, test._testMethodName).__dict__.get('slow_test',
+                                                                                                        False):
             raise unittest.SkipTest("test is fast; we disabled it with PYTORCH_TEST_SKIP_FAST")
 
 
-def _instantiate_device_type_tests(generic_test_class, scope, except_for=None, only_for=None, include_lazy=False, allow_mps=False):
+def _instantiate_device_type_tests(generic_test_class, scope, except_for=None, only_for=None, include_lazy=False,
+                                   allow_mps=False):
     # Removes the generic test class from its enclosing scope so its tests
     # are not discoverable.
     del scope[generic_test_class.__name__]
@@ -221,6 +222,6 @@ def _apply_test_patchs():
     common_utils.check_if_enable = _check_if_enable_npu
 
 
-#apply test_ops related patch
+# apply test_ops related patch
 _apply_test_patchs()
 _test_for_npu()

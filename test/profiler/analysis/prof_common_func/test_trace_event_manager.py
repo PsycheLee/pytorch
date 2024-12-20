@@ -1,8 +1,8 @@
 import random
-from unittest.mock import patch, Mock, MagicMock
+from unittest.mock import MagicMock
 from torch_npu.profiler.analysis.prof_common_func._constant import Constant, convert_ns2us_str, convert_ns2us_float
 from torch_npu.profiler.analysis.prof_common_func._trace_event_manager import TraceEventManager
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 
 
 class TestTraceEventManager(TestCase):

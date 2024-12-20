@@ -3,8 +3,7 @@ import threading
 import torch
 from torch.testing._internal.common_utils import TestCase, run_tests
 
-import torch_npu
-from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
+from torch_npu.testing._internal.common_distributed import skipIfUnsupportMultiNPU
 
 
 class TestPinMemory(TestCase):

@@ -1,10 +1,9 @@
 import os
 import torch
 import numpy as np
-import torch_npu
 
-from torch_npu.testing.testcase import TestCase, run_tests
-from torch_npu.testing.common_utils import create_common_tensor, check_operators_in_prof
+from torch_npu.testing._internal.testcase import TestCase, run_tests
+from torch_npu.testing._internal.common_utils import create_common_tensor, check_operators_in_prof
 
 os.environ["COMBINED_ENABLE"] = "1"  # Open combined-view cases optimization
 

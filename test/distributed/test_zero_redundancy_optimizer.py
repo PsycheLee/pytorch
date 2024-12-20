@@ -1,7 +1,5 @@
 import copy
 import os
-import sys
-import unittest
 from contextlib import nullcontext
 from typing import Any, cast, List
 
@@ -23,11 +21,8 @@ from torch.optim import AdamW, SGD
 from torch.testing._internal import common_distributed
 from torch.testing._internal.common_utils import (
     instantiate_parametrized_tests,
-    IS_WINDOWS,
     parametrize,
     run_tests,
-    TEST_WITH_ASAN,
-    TEST_WITH_DEV_DBG_ASAN,
 )
 
 try:
@@ -37,8 +32,7 @@ try:
 except ImportError:
     HAS_TORCHVISION = False
 
-import torch_npu
-from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
+from torch_npu.testing._internal.common_distributed import skipIfUnsupportMultiNPU
 
 
 def _get_backend_for_tests():

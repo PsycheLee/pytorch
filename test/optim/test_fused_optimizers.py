@@ -1,5 +1,4 @@
 from copy import deepcopy
-import unittest
 
 import torch
 from torch.optim import SGD, Adam, AdamW, Adadelta, RMSprop
@@ -10,7 +9,7 @@ from torch_npu.optim import (
     NpuFusedRMSprop, NpuFusedRMSpropTF
 )
 
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 
 
 class TestFusedOptim(TestCase):

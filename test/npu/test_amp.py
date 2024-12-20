@@ -1,12 +1,10 @@
-import unittest
 from itertools import chain
 
 import torch
 
-import torch_npu
-from torch_npu.npu.amp import GradScaler, autocast
-from torch_npu.testing.common_utils import SupportedDevices
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.npu.amp import GradScaler
+from torch_npu.testing._internal.common_utils import SupportedDevices
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 
 
 def make_device_overflow_1():

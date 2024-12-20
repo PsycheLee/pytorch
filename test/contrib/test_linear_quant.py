@@ -1,7 +1,7 @@
 import unittest
 import torch
 import torch_npu
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 from torch_npu.contrib.module import LinearQuant
 
 DEVICE_NAME = torch_npu.npu.get_device_name(0)[:10]
