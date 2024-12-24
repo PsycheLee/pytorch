@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 from torch_npu.profiler._profiler_action_controller import ProfActionController
 from torch_npu.profiler.profiler_interface import _ProfInterface
 from torch_npu.profiler import ProfilerAction
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 
 
 class TestActionController(TestCase):

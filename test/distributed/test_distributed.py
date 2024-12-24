@@ -10,9 +10,8 @@ import logging
 import traceback
 from contextlib import contextmanager
 from datetime import timedelta
-from functools import reduce, wraps
+from functools import wraps
 import types
-from collections import namedtuple
 from multiprocessing import Manager
 
 import torch
@@ -22,10 +21,9 @@ import torch.nn.functional as F
 from torch.testing._internal.common_utils import TestCase, run_tests
 from torch._utils_internal import TEST_MASTER_ADDR as MASTER_ADDR
 from torch._utils_internal import TEST_MASTER_PORT as MASTER_PORT
-
 import torch_npu
 from torch_npu.utils._path_manager import PathManager
-from torch_npu.testing.common_distributed import TEST_SKIPS, skipIfUnsupportMultiNPU
+from torch_npu.testing._internal.common_distributed import skipIfUnsupportMultiNPU
 
 try:
     import torchvision

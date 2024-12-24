@@ -1,7 +1,4 @@
 # Owner(s): ["module: dynamo"]
-import functools
-import unittest
-from unittest.mock import patch
 import torch
 # for some reason importing functional collectives after dynamo breaks collectives handling!
 import torch.distributed._functional_collectives as _functional_collectives
@@ -14,7 +11,7 @@ from torch.testing._internal.common_distributed import (
 )
 import torch._dynamo.logging
 import torch_npu
-from torch_npu.testing.common_distributed import (
+from torch_npu.testing._internal.common_distributed import (
     skipIfUnsupportMultiNPU,
     _dynamo_dist_per_rank_init,
 )

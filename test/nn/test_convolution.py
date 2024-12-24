@@ -7,7 +7,6 @@ from itertools import product
 
 import torch
 
-import torch.autograd.forward_ad as fwAD
 import torch.backends.cudnn as cudnn
 import torch.nn as nn
 import torch.nn.functional as F
@@ -16,26 +15,22 @@ import torch_npu.testing
 from torch.testing._internal.common_dtype import floating_types_and, floating_and_complex_types_and
 from torch.testing._internal.common_utils import run_tests, \
     skipIfRocmVersionLessThan, skipIfNotMiopenSuggestNHWC, TEST_SCIPY, TEST_WITH_ROCM, \
-    download_file, parametrize as parametrize_test, subtest, \
-    instantiate_parametrized_tests, set_default_dtype, TEST_PRIVATEUSE1, \
-    custom_device_mod
-from torch.testing._internal.common_cuda import TEST_CUDA, TEST_CUDNN
+    download_file, parametrize as parametrize_test, instantiate_parametrized_tests, set_default_dtype, TEST_PRIVATEUSE1
+from torch.testing._internal.common_cuda import TEST_CUDA
 from torch.testing._internal.common_nn import NNTestCase, _test_module_empty_input
 from torch.testing._internal.common_device_type import instantiate_device_type_tests, dtypes, \
     dtypesIfPRIVATEUSE1, precisionOverride, skipCUDAIfNoCudnn, skipCUDAIfCudnnVersionLessThan, onlyPRIVATEUSE1, onlyCPU, \
     skipCUDAIfRocm, skipCUDAIfRocmVersionLessThan, skipCUDAIfNotMiopenSuggestNHWC, \
-    onlyNativeDeviceTypes, largeTensorTest, skipMeta, \
-    disableMkldnn, skipCPUIfNoMkldnn, disablecuDNN, skipCUDAIfMiopen, skipCUDAIfNoMiopen
+    largeTensorTest
 
 from torch.testing import make_tensor
-from torch.testing._internal.common_utils import gradcheck, gradgradcheck, \
-    GRADCHECK_NONDET_TOL
+from torch.testing._internal.common_utils import gradcheck, gradgradcheck
 from torch.testing._internal.common_utils import dtype2prec_DONTUSE
 from torch.testing._internal.common_cuda import tf32_on_and_off, tf32_is_not_fp32
 
 from url import get_url
 
-from torch_npu.testing.common_utils import SupportedDevices
+from torch_npu.testing._internal.common_utils import SupportedDevices
 
 AMPERE_OR_ROCM = TEST_WITH_ROCM or tf32_is_not_fp32()
 

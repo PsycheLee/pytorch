@@ -3,7 +3,6 @@ import functools
 
 import torch
 import torch._dynamo
-import torch.distributed as dist
 import torch.nn as nn
 from torch.distributed._tensor import (
     DeviceMesh,
@@ -23,7 +22,6 @@ from torch.distributed.tensor.parallel import (
     PrepareModuleInput,
     RowwiseParallel,
 )
-from torch.testing._internal.common_distributed import skip_if_lt_x_gpu
 from torch.testing._internal.common_utils import (
     instantiate_parametrized_tests,
     parametrize,
@@ -33,13 +31,11 @@ from torch.testing._internal.distributed._tensor.common_dtensor import (
     DTensorTestBase,
     MLPModule,
 )
-from torch.testing._internal.distributed.fake_pg import FakeStore
 from torch.utils.checkpoint import checkpoint
 from functorch.compile import min_cut_rematerialization_partition
 from torch._dynamo.backends.common import aot_autograd
-
 import torch_npu
-from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
+from torch_npu.testing._internal.common_distributed import with_comms, skipIfUnsupportMultiNPU
 
 
 class SimpleModel(nn.Module):

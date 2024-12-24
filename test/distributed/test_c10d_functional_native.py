@@ -25,9 +25,8 @@ from torch.testing._internal.common_distributed import (
 from torch.testing._internal.common_utils import (  # type: ignore[attr-defined]
     run_tests,
 )
-from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
+from torch_npu.testing._internal.common_distributed import skipIfUnsupportMultiNPU
 import torch_npu
-
 
 def load_test_module(name):
     testdir = Path(__file__).absolute().parent.parent

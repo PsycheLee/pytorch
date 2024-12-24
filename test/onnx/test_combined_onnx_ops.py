@@ -1,5 +1,4 @@
 import os
-import shutil
 import math
 
 import torch
@@ -7,7 +6,7 @@ from torch.nn.parameter import Parameter
 from torch.nn import init
 
 import torch_npu
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 import torch_npu.onnx
 from torch_npu.utils._path_manager import PathManager
 
