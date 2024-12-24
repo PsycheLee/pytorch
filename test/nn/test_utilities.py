@@ -4,8 +4,7 @@ import torch
 import torch.nn as nn
 from torch.nn.utils import prune
 import torch_npu
-
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 
 
 class TestUtilities(TestCase):

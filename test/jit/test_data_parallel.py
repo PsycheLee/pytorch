@@ -2,7 +2,6 @@
 
 import os
 import sys
-import unittest
 
 import torch
 import torch.nn as nn
@@ -12,7 +11,7 @@ import torch.nn.parallel as dp
 pytorch_test_dir = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
 sys.path.append(pytorch_test_dir)
 from torch.testing._internal.jit_utils import JitTestCase
-from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
+from torch_npu.testing._internal.common_distributed import skipIfUnsupportMultiNPU
 
 
 if __name__ == '__main__':

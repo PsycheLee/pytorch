@@ -11,10 +11,9 @@ from torch.distributed._tensor.ops.common_rules import (
 from torch.distributed._tensor.placement_types import DTensorSpec
 from torch.fx.passes.shape_prop import _extract_tensor_metadata
 from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
-
 import torch_npu
-from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
-from torch_npu.testing.testcase import run_tests
+from torch_npu.testing._internal.common_distributed import with_comms, skipIfUnsupportMultiNPU
+from torch_npu.testing._internal.testcase import run_tests
 
 
 class CommonRulesTest(DTensorTestBase):

@@ -2,18 +2,16 @@ import os
 import time
 import warnings
 import torch
-import torch.distributed as dist
 import torch.distributed.autograd as dist_autograd
 import torch.distributed.rpc as rpc
 from torch import multiprocessing as mp
-from torch import nn, Tensor
+from torch import nn
 from torch.distributed.nn.api.remote_module import RemoteModule
-from torch.distributed.rpc import WorkerInfo, PyRRef
-
+from torch.distributed.rpc import WorkerInfo
 import torch_npu
 from torch_npu.distributed.rpc.options import NPUTensorPipeRpcBackendOptions
-from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.common_distributed import skipIfUnsupportMultiNPU
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 
 
 class TestRpc(TestCase):

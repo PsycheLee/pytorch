@@ -1,13 +1,9 @@
-import unittest
 import os
-import json
-
-import torch
 
 import torch_npu
 from torch_npu.profiler._profiler_path_creator import ProfPathCreator
 from torch_npu.utils._path_manager import PathManager
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 
 
 class TestPathCreator(TestCase):

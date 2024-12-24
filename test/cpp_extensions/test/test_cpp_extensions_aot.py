@@ -2,16 +2,15 @@ import os
 import stat
 import pathlib
 import subprocess
-import unittest
 import numpy as np
 
 import torch
 import torch.distributed as dist
 import torch.multiprocessing as mp
 import torch_npu
-from torch_npu.testing.testcase import TestCase, run_tests
-from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
-from torch_npu.testing.common_utils import create_common_tensor
+from torch_npu.testing._internal.testcase import TestCase, run_tests
+from torch_npu.testing._internal.common_distributed import skipIfUnsupportMultiNPU
+from torch_npu.testing._internal.common_utils import create_common_tensor
 
 try:
     import torch_test_cpp_extension.npu as npu_extension

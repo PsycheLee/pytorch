@@ -1,11 +1,9 @@
-import unittest
 import numpy as np
 import torch
 import torch.nn.functional as F
-
 import torch_npu
-from torch_npu.testing.testcase import TestCase, run_tests
-from torch_npu.testing.common_utils import create_common_tensor
+from torch_npu.testing._internal.testcase import TestCase, run_tests
+from torch_npu.testing._internal.common_utils import create_common_tensor
 from torch_npu.contrib.module import Mish, SiLU
 
 

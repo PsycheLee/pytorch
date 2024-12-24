@@ -7,7 +7,7 @@ import torch.nn as nn
 import torch.optim as optim
 
 import torch_npu
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 from torch_npu.utils._path_manager import PathManager
 
 
