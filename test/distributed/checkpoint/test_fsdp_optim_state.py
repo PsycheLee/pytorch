@@ -1,7 +1,6 @@
 import torch
 
 import torch.distributed.checkpoint as dist_cp
-import torch.distributed as dist
 
 from torch.distributed.fsdp import FullyShardedDataParallel as FSDP
 from torch.distributed.fsdp.fully_sharded_data_parallel import StateDictType
@@ -15,9 +14,8 @@ from torch.testing._internal.distributed._tensor.common_dtensor import (
 )
 from torch.testing._internal.distributed.checkpoint_utils import with_temp_dir
 
-import torch_npu
-from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
-from torch_npu.testing.testcase import run_tests
+from torch_npu.testing._internal.common_distributed import with_comms, skipIfUnsupportMultiNPU
+from torch_npu.testing._internal.testcase import run_tests
 
 
 class FsdpOptimStateCheckpoint(DTensorTestBase):

@@ -1,5 +1,5 @@
 import itertools
-from typing import cast, List, Optional
+from typing import cast
 
 import torch
 from torch.distributed._tensor import DeviceMesh, distribute_tensor
@@ -8,8 +8,8 @@ from torch.distributed._tensor.placement_types import Replicate, Shard
 from torch.testing._internal.distributed._tensor.common_dtensor import DTensorTestBase
 
 import torch_npu
-from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
-from torch_npu.testing.testcase import run_tests
+from torch_npu.testing._internal.common_distributed import with_comms, skipIfUnsupportMultiNPU
+from torch_npu.testing._internal.testcase import run_tests
 
 
 class TestDTensorCustomOps(DTensorTestBase):

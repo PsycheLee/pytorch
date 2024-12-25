@@ -1,8 +1,7 @@
 import random
 import struct
 from torch_npu.profiler.analysis.prof_bean._python_tracer_func_bean import PythonTracerFuncBean
-from torch_npu.profiler.analysis.prof_common_func._constant import Constant
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 
 
 class TestPythonTracerFuncBean(TestCase):
