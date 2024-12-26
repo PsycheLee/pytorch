@@ -113,9 +113,12 @@ void ProfilerMgr::Start(const NpuTraceConfig &npu_config, bool cpu_trace)
                 ASCEND_LOGW("not support to set config for sys-hardware-mem.");
             }
         }
+        ASCEND_LOGE("Before op_attr check.");
         if (npu_config.op_attr) {
+            ASCEND_LOGE("in op_attr check.");
             datatype_config |= ACL_PROF_OP_ATTR;
         }
+        ASCEND_LOGE("after op_attr check.");
         datatype_config = CheckFeatureConfig(datatype_config);
         int32_t deviceId = 0;
         auto ret = c10_npu::GetDevice(&deviceId);
