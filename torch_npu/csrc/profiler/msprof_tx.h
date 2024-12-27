@@ -21,6 +21,9 @@ void profMark(const char *message, aclrtStream stream)
 
 void Mark(const char *message)
 {
+    if (!mstxEnable()) {
+        return;
+    }
     RECORD_FUNCTION("mark_op", std::vector<c10::IValue>({}));
     c10::DeviceIndex device_id = -1;
     aclrtStream stream = c10_npu::getCurrentNPUStreamNoWait(device_id);
