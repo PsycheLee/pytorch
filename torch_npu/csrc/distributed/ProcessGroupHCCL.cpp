@@ -205,6 +205,11 @@ std::string getExceptionMsgFromExceptionPtr(const std::exception_ptr& exceptionP
     }
 }
 
+void getHcclCommConfig(HcclCommConfig* config)
+{
+    HcclCommConfigInit(config);
+}
+
 void getP2PHcclCommCofig(HcclCommConfig* config)
 {
     HcclCommConfigInit(config);
@@ -609,7 +614,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     c10::intrusive_ptr<Options> options)
     : c10d::Backend(rank, size),
     store_(store),
-    options_(options),
+    options_(c10::make_intrusive<Options>(*options.get())),
     hcclCommCounter_(0),
     traceKeyStart_("HCCL_" + std::to_string(rank) + "_trace_start"),
     traceKeyEnd_("HCCL_" + std::to_string(rank) + "_trace_end"),
@@ -1107,12 +1112,32 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
     return createHCCLComm(devicesKey, devices, commType, commConfig);
 }
 
+HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
+{
+    HcclCommConfig config;
+    getHcclCommConfig(&config);
+
+    if (options_->hccl_config.find("hccl_buffer_size") != options_->hccl_config.end()) {
+        config.hcclBufferSize = std::get<uint32_t>(options_->hccl_config["hccl_buffer_size"]);
+        ASCEND_LOGI("Set hccl_buffer_size %u.", config.hcclBufferSize);
+    }
+
+    config.hcclAivMode = 0;
+    if (options_->hccl_config.find("hccl_aiv_mode") != options_->hccl_config.end()) {
+        config.hcclAivMode = std::get<uint32_t>(options_->hccl_config["hccl_aiv_mode"]);
+        ASCEND_LOGI("Set hccl_aiv_mode %u.", config.hcclAivMode);
+    }
+
+    return config;
+}
+
 void ProcessGroupHCCL::createHCCLComm(const std::vector<at::Device>& devices,
     HcclCommType commType,
     HcclCommConfig* commConfig,
     std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
     std::vector<c10_npu::NPUStream> &streamVal)
 {
+    ASCEND_LOGI("Entering createHCCLComm.");
     HcclRootInfo hcclID;
     if (rank_ == 0) {
         HCCL_CHECK_ERROR(HcclGetRootInfo(&hcclID));
@@ -1128,10 +1153,18 @@ void ProcessGroupHCCL::createHCCLComm(const std::vector<at::Device>& devices,
         switch (commType) {
             case HcclCommType::DEFAULT:
                 if (commConfig != nullptr) {
+                    ASCEND_LOGI("Entering commConfig not null.");
                     checkHcclCommConfigValid(commConfig);
                     hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, commConfig);
                 } else {
-                    hcclComms[i] = HCCLComm::create(numRanks, rank, hcclID);
+                    if (!options_->hccl_config.empty()) {
+                        ASCEND_LOGI("Entering hccl_config not null.");
+                        HcclCommConfig config = createHcclCommConfigWithOptions();
+                        hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
+                    } else {
+                        ASCEND_LOGI("Entering hccl_config is null.");
+                        hcclComms[i] = HCCLComm::create(numRanks, rank, hcclID);
+                    }
                 }
                 break;
             case HcclCommType::P2P: // P2P not support set hcclCommName

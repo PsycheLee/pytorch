@@ -3,6 +3,7 @@
 #include <mutex>
 #include <thread>
 #include <unordered_map>
+#include <variant>
 #include <c10d/ProcessGroup.hpp>
 #include <c10d/Store.hpp>
 #include <c10d/Utils.hpp>
@@ -255,6 +256,8 @@ public:
             std::chrono::milliseconds timeout = kNoTimeout) {
             return c10::make_intrusive<Options>(is_high_priority_stream);
         }
+
+        std::unordered_map<std::string, std::variant<uint32_t, std::string>> hccl_config;
 
         std::chrono::milliseconds opTimeout;
         // Schedule HCCL operations on high priority CUDA streams
@@ -669,6 +672,8 @@ private:
     void logWorkEnd(WorkHCCL& work);
 
     void silenceCheck(at::Tensor &input, c10d::OpType opType);
+
+    HcclCommConfig createHcclCommConfigWithOptions();
 
     static std::string getMstxHcclMsg(const std::string &opName,
                                       uint64_t dataCnt,
