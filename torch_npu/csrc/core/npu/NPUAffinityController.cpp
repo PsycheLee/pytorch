@@ -310,21 +310,31 @@ namespace c10_npu {
 
     void SetAffinityForRemainingTasks(coreIdRange core_range)
     {
-         // Run pstree to get child processes and threads
-        std::string pstreeCommand = "pstree -p " + std::to_string(parentPid) + " -t";
-        std::string pstreeOutput = executeCommand(pstreeCommand);
+         // Check if the platform is Linux
+        #ifdef __linux__
+            // Check if pstree command exists
+            if (access("/usr/bin/pstree", F_OK) == 0) {
+                // Run pstree to get child processes and threads
+                std::string pstreeCommand = "pstree -p " + std::to_string(parentPid) + " -t";
+                std::string pstreeOutput = executeCommand(pstreeCommand);
 
-        // Parse PIDs/TIDs from the pstree output
-        std::vector<pid_t> pids = parsePIDsFromPstree(pstreeOutput);
-        ASCEND_LOGD("Parse %d PIDs/TIDs from the pstree output of parentPid %d", pids.size(), parentPid);
+                // Parse PIDs/TIDs from the pstree output
+                std::vector<pid_t> pids = parsePIDsFromPstree(pstreeOutput);
+                ASCEND_LOGD("Parse %d PIDs/TIDs from the pstree output of parentPid %d", pids.size(), parentPid);
 
-        // Bind each PID/TID to the core range
-        for (pid_t pid : pids) {
-            ThreadType type = getThreadType(pid);
-            if (type == ThreadType::unknownThread && pid != parentPid) {
-                bindToCoreRange(pid, core_range);
+                // Bind each PID/TID to the core range
+                for (pid_t pid : pids) {
+                    ThreadType type = getThreadType(pid);
+                    if (type == ThreadType::unknownThread && pid != parentPid) {
+                        bindToCoreRange(pid, core_range);
+                    }
+                }
+            } else {
+                ASCEND_LOGW("pstree command not found. Please install pstree or check your PATH.");
             }
-        }
+        #else
+            ASCEND_LOGW("This function is only supported on Linux platforms.");
+        #endif
     }
 
     aclError SetThreadAffinity(c10::DeviceIndex device_id, ThreadType current_thread_type)
