@@ -147,13 +147,12 @@ namespace c10_npu {
         return oss.str();
     }
 
-    std::unordered_map<ThreadType, coreIdRange> GetCpuAffinityMap(c10::DeviceIndex device_id)
+    std::unordered_map<ThreadType, coreIdRange> GetCpuAffinityMap(c10::DeviceIndex device_id, coreIdRange current_core_range)
     {
         std::unordered_map<ThreadType, coreIdRange> threadToCoreidMap;
         std::initializer_list<ThreadType> thread_types = {unknownThread, mainThread, backwardThread, aclThread,
                                                           releaseThread, hcclCommWatchdogThread};
 
-        coreIdRange current_core_range = GetCPUDefaultRange(device_id);
         coreId offset = current_core_range.start;
 
         // calculate env2 default map
@@ -358,7 +357,7 @@ namespace c10_npu {
                 return SetThreadAffinity(ranges[device_id], pthread_self());
             }
         } else if (bind_conf == 2) {
-            auto thread_core_map = GetCpuAffinityMap(device_id);
+            auto thread_core_map = GetCpuAffinityMap(device_id, ranges[device_id]);
             // When the PTA_init function runs on device 0, the main thread is initially assigned to this device 0.
             // However, when the acl_thread is initialized, the target device ID(maybe 0-7) is determined.
             // Therefore, the main thread should be rescheduled to the target device.
