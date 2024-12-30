@@ -94,7 +94,7 @@ int Proxy::LoopProcessData() noexcept
         while (!StoreMessagePacker::Full(responseBuf)) {
             auto ret = read(tcpClient_->GetSocketFd(), buffer, READ_BUF_SZ);
             if (ret < 0) {
-                if (ret == EINTR) { // interrupted by signal
+                if (errno == EINTR) { // interrupted by signal
                     continue;
                 }
                 if (running_) {
@@ -118,8 +118,8 @@ int Proxy::LoopProcessData() noexcept
             continue;
         }
         if (response.fd < 0) {
-            proxyMsg_ = response;
             std::unique_lock<std::mutex> lockGuard{ localMutex_ };
+            proxyMsg_ = response;
             localWaitCond_.notify_all();
         } else {
             WriteData(response.fd, responseBuf, unpackRet);
