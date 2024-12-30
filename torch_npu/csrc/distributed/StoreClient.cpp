@@ -190,21 +190,21 @@ int Client::SyncCall(const StoreMessage &request, StoreMessage &response) noexce
             responseBuf.insert(responseBuf.end(), buffer, buffer + ret);
         } while (!StoreMessagePacker::Full(responseBuf));
 
-        auto unpackRet = StoreMessagePacker::Unpack(responseBuf, response);
-        if (unpackRet < 0L) {
-            LOG(ERROR) << "unpack response data from server(" << host_ << ":" << port_ << ") failed " << unpackRet;
-            finished = true;
-            result = -1;
-            continue;
+        while (!responseBuf.empty()) {
+            auto unpackRet = StoreMessagePacker::Unpack(responseBuf, response);
+            if (unpackRet < 0L) {
+                LOG(ERROR) << "unpack response data from server(" << host_ << ":" << port_ << ") failed " << unpackRet;
+                finished = true;
+                result = -1;
+                break;
+            }
+            responseBuf.erase(responseBuf.begin(), responseBuf.begin() + unpackRet);
+            if (response.mt == request.mt) {
+                finished = true;
+                result = 0;
+                break;
+            }
         }
-
-        if (response.mt == request.mt) {
-            finished = true;
-            result = 0;
-            continue;
-        }
-
-        responseBuf.erase(responseBuf.begin(), responseBuf.begin() + unpackRet);
     }
 
     return result;

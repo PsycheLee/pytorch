@@ -335,7 +335,7 @@ ParallelTcpStore::ParallelTcpStore(const std::string &host, const bool &agentRun
         }
     }
 
-    if (opts.waitWorkers) {
+    if (opts.waitWorkers && agentRun) {
         IncreaseKey(initKey_, 1);
         if (opts.isServer) {
             server_->WaitWorkers(timeout_);
