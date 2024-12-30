@@ -365,8 +365,10 @@ namespace c10_npu {
                 SetThreadAffinity(thread_core_map.at(ThreadType::mainThread), mainthread_tid);
             // In addition to data-loading processes, users often have other hot threads and processes.
             // To isolate interference, all such processes must be confined to separate regions before the dispatch phase.
-            if (current_thread_type == ThreadType::backwardThread || current_thread_type == ThreadType::unknownThread)
+            if (current_thread_type == ThreadType::backwardThread || current_thread_type == ThreadType::unknownThread) {
+                SetThreadAffinity(thread_core_map.at(ThreadType::mainThread), mainthread_tid);
                 SetAffinityForRemainingTasks(thread_core_map.at(ThreadType::unknownThread));
+            }
             return SetThreadAffinity(thread_core_map.at(current_thread_type), pthread_self());
         } else {
             ASCEND_LOGI("[affinity] Thread affinity setting is disabled.");
