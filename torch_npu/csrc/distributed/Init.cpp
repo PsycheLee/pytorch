@@ -496,10 +496,10 @@ Example::
            py::arg("host") = "127.0.0.1",
            py::arg("port") = 29500,
            py::arg("world_size") = -1,
-           py::arg("agentRun") = false,
-           py::arg("agentPid") = -1,
+           py::arg("agent_run") = false,
+           py::arg("agent_pid") = -1,
            py::arg("is_server") = false,
-           py::arg("enableTiered") = false,
+           py::arg("enable_tiered") = false,
            py::arg("timeout") = std::chrono::milliseconds(300000),
            py::arg("wait_workers") = true,
            py::arg("multi_tenant") = false);
