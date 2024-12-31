@@ -206,6 +206,11 @@ inline void HcclCommConfigInit(HcclCommConfig *config)
 */
 extern uint32_t HcclGetCommConfigCapability();
 
+extern HcclResult HcclCommReserveIpcMemory(HcclComm comm, void *virPtr, size_t size, size_t alignment, uint64_t flags);
+extern HcclResult HcclCommReleaseIpcdMemory(HcclComm comm, void *virPtr);
+extern HcclResult HcclValidIpcMemory(HcclComm comm, void *virPtr, size_t size, size_t offset, aclrtDrvMemHandle handle, uint64_t flags);
+extern HcclResult HcclInvalidIpcMemory(HcclComm comm, void *virPtr);
+
 #ifdef __cplusplus
 }
 #endif // __cplusplus
