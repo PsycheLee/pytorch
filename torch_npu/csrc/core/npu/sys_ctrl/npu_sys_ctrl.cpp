@@ -228,7 +228,7 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
         ASCEND_LOGW("Npu device %d has been set before global init.", device_id_);
     }
 
-    RecordMainThreadTid();
+    GetAffinityInfo();
 
     if (c10_npu::option::OptionsManager::CheckAclDumpDateEnable()) {
         const char *aclConfigPath = "acl.json";

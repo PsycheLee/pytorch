@@ -22,6 +22,7 @@ namespace c10_npu {
 
     static pthread_t mainthread_tid;
     static pid_t parentPid;
+    static coreIdRange originalRange;
 
     const std::unordered_map<ThreadType, std::string> threadTypeToNameMap = {
         {releaseThread, "release_thread"},
@@ -37,10 +38,52 @@ namespace c10_npu {
         {"hcclComm_watchd", hcclCommWatchdogThread},
         {"backward_thread", backwardThread}};
 
-    void RecordMainThreadTid()
+    coreIdRange FindLongestCoreAffinityRange(pthread_t thread)
+    {
+        cpu_set_t mask;
+        CPU_ZERO(&mask);
+
+        coreIdRange range = {-1, -1};
+        int max_length = 0;
+        int current_start = -1;
+        int current_length = 0;
+
+        if (pthread_getaffinity_np(thread, sizeof(mask), &mask) == 0) {
+            for (int i = 0; i < CPU_SETSIZE; i++) {
+                if (CPU_ISSET(i, &mask)) {
+                    if (current_start == -1) {
+                        current_start = i;
+                    }
+                    current_length++;
+                } else {
+                    if (current_length > max_length) {
+                        max_length = current_length;
+                        range.start = current_start;
+                        range.end = i - 1;
+                    }
+                    current_start = -1;
+                    current_length = 0;
+                }
+            }
+
+            if (current_length > max_length) {
+                max_length = current_length;
+                range.start = current_start;
+                range.end = CPU_SETSIZE - 1;
+            }
+        } else {
+            ASCEND_LOGW("[affinity] Failed to get thread affinity");
+        }
+
+        return range;
+    }
+
+    void GetAffinityInfo()
     {
         mainthread_tid = pthread_self();
         parentPid = getpid();
+        originalRange = FindLongestCoreAffinityRange(mainthread_tid);
+        ASCEND_LOGI("[affinity] Original Affinity is %d-%d", originalRange.start, originalRange.end);
     }
 
     ThreadType getCurrentThreadType()
@@ -70,7 +113,7 @@ namespace c10_npu {
             std::string name(thread_name);
             auto it = threadNameToTypeMap.find(name);
             if (it != threadNameToTypeMap.end()) {
-                return it->second;
+                return std::get<1>(*it);
             }
         }
 
@@ -112,25 +155,12 @@ namespace c10_npu {
 
     coreIdRange GetCPUDefaultRange(c10::DeviceIndex device_id)
     {
-        int core_nums = sysconf(_SC_NPROCESSORS_ONLN);
+        int offset = originalRange.start;
+        int core_nums = originalRange.end - originalRange.start + 1;
         int device_nums = device_count_ensure_non_zero();
         int block_size = (core_nums > 0 && device_nums > 0) ? (core_nums + device_nums - 1) / device_nums : 0;
-        return coreIdRange{static_cast<unsigned int>(device_id * block_size),
-                           static_cast<coreId>(std::min((device_id + 1) * block_size, core_nums) - 1)};
-    }
-
-    inline bool has_set_pthread_affinity()
-    {
-        unsigned int core_nums = static_cast<unsigned int>(sysconf(_SC_NPROCESSORS_ONLN));
-
-        cpu_set_t mask;
-        pthread_getaffinity_np(pthread_self(), sizeof(mask), &mask);
-        for (unsigned int i = 0; i < core_nums; i++) {
-            if (!CPU_ISSET(i, &mask)) {
-                return true;
-            }
-        }
-        return false;
+        return coreIdRange{offset + static_cast<unsigned int>(device_id * block_size),
+                           offset + static_cast<coreId>(std::min((device_id + 1) * block_size, core_nums) - 1)};
     }
 
     std::string GetAffinityMapAsString(const std::unordered_map<ThreadType, coreIdRange> &threadToCoreidMap, c10::DeviceIndex device_id)
@@ -286,13 +316,13 @@ namespace c10_npu {
     }
 
     // Function to execute a shell command and capture its output
-    std::string executeCommand(const std::string &command)
+    std::string executeCommand(const std::string &exe)
     {
         std::array<char, 128> buffer;
         std::string result;
-        std::shared_ptr<FILE> pipe(popen(command.c_str(), "r"), pclose);
+        std::shared_ptr<FILE> pipe(popen(exe.c_str(), "r"), pclose);
         if (!pipe) {
-            ASCEND_LOGE("[affinity] Failed to execute %s.", command.c_str());
+            ASCEND_LOGE("[affinity] %s failed.", exe.c_str());
         }
         while (fgets(buffer.data(), buffer.size(), pipe.get()) != nullptr) {
             result += buffer.data();
@@ -352,10 +382,7 @@ namespace c10_npu {
 
         // bind_conf=1, bind cores averagely based on device_id
         if (bind_conf == 1) {
-            static const bool set_pthread_affinity = has_set_pthread_affinity();
-            if (!set_pthread_affinity) {
-                return SetThreadAffinity(ranges[device_id], pthread_self());
-            }
+            return SetThreadAffinity(ranges[device_id], pthread_self());
         } else if (bind_conf == 2) {
             auto thread_core_map = GetCpuAffinityMap(device_id, ranges[device_id]);
             // When the PTA_init function runs on device 0, the main thread is initially assigned to this device 0.
@@ -363,7 +390,6 @@ namespace c10_npu {
             // Therefore, the main thread should be rescheduled to the target device.
             if (current_thread_type == ThreadType::aclThread)
                 SetThreadAffinity(thread_core_map.at(ThreadType::mainThread), mainthread_tid);
-            // In addition to data-loading processes, users often have other hot threads and processes.
             // To isolate interference, all such processes must be confined to separate regions before the dispatch phase.
             if (current_thread_type == ThreadType::backwardThread || current_thread_type == ThreadType::unknownThread) {
                 SetThreadAffinity(thread_core_map.at(ThreadType::mainThread), mainthread_tid);
