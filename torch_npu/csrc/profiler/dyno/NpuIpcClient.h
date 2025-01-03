@@ -9,8 +9,10 @@
 #include <sstream>
 #include "NpuIpcEndPoint.h"
 #include "utils.h"
+
 namespace torch_npu {
 namespace profiler {
+
 constexpr int TYPE_SIZE = 32;
 constexpr int JOB_ID = 0;
 constexpr const char *DYNO_IPC_NAME = "dynolog";
@@ -93,5 +95,6 @@ private:
     bool Recv();
     std::unique_ptr<Message> PollRecvMessage(int maxRetry, int sleeTimeUs);
 };
+
 } // namespace profiler
 } // namespace torch_npu
