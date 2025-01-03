@@ -1,11 +1,11 @@
 #include "utils.h"
+
 namespace torch_npu {
 namespace profiler {
+
 int32_t GetProcessId()
 {
-    int32_t pid = 0;
-    pid = static_cast<int32_t>(getpid());
-    return pid;
+    return static_cast<int32_t>(getpid());
 }
 
 std::pair<int32_t, std::string> GetParentPidAndCommand(int32_t pid)
@@ -19,9 +19,11 @@ std::pair<int32_t, std::string> GetParentPidAndCommand(int32_t pid)
     std::string command;
     std::string line;
     if (std::getline(statFile, line)) {
-        sscanf(line.c_str(), "%*d (%[^)]) %*c %d", command.data(), &parentPid);
-        ASCEND_LOGI("Success to get parent pid %d", parentPid);
-        return std::make_pair(parentPid, command);
+        int ret = sscanf(line.c_str(), "%*d (%[^)]) %*c %d", command.data(), &parentPid);
+        if (ret == 2) {
+            ASCEND_LOGI("Success to get parent pid %d", parentPid);
+            return std::make_pair(parentPid, command);
+        }
     }
     ASCEND_LOGW("Failed to parse /proc/%d/stat", pid);
     return std::make_pair(0, "");
@@ -81,5 +83,6 @@ std::string GenerateUuidV4()
     }
     return stringStream.str();
 }
+
 } // namespace profiler
 } // namespace torch_npu
