@@ -1,5 +1,5 @@
 from torch_npu.profiler.analysis.prof_bean._event_bean import EventBean
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 
 
 class TestEventBean(TestCase):

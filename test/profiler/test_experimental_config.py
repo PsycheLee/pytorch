@@ -6,7 +6,7 @@ from torch_npu.profiler.experimental_config import supported_profiler_level
 from torch_npu.profiler.experimental_config import supported_export_type
 from torch_npu.profiler.experimental_config import _ExperimentalConfig
 from torch_npu._C._profiler import _ExperimentalConfig as Cpp_ExperimentalConfig
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 
 
 class TestExperimentalConfig(TestCase):

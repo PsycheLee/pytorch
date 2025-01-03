@@ -1,7 +1,7 @@
 from collections import OrderedDict
 
 from torch_npu.profiler.analysis.prof_bean._ai_cpu_bean import AiCpuBean
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 
 
 class TestAiCPUBean(TestCase):

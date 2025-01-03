@@ -5,8 +5,6 @@ import types
 
 import torch
 import torch_npu
-
-
 import torch.distributed as dist
 from torch.distributed._shard.sharded_tensor import ShardedTensor
 from torch.distributed.fsdp import (
@@ -14,8 +12,8 @@ from torch.distributed.fsdp import (
     StateDictType,
 )
 
-from torch_npu.testing.testcase import TestCase, run_tests
-from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
+from torch_npu.testing._internal.testcase import TestCase, run_tests
+from torch_npu.testing._internal.common_distributed import skipIfUnsupportMultiNPU
 
 
 class MyModule(torch.nn.Module):

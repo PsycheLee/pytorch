@@ -1,12 +1,8 @@
-import expecttest
-
 import torch
+import torch_npu.npu.utils as utils
 import torch_npu
 import torch_npu._C
-
-import torch_npu.npu.utils as utils
-
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 
 
 class TestSocVersion(TestCase):

@@ -2,11 +2,10 @@ import os
 import stat
 import pathlib
 import subprocess
-import unittest
 
 import torch
 import torch_npu
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 
 try:
     import torch_test_cpp_extension.npu as npu_extension

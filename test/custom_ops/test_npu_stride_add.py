@@ -1,8 +1,7 @@
 import torch
-import numpy as np
 import torch_npu
-from torch_npu.testing.testcase import TestCase, run_tests
-from torch_npu.testing.decorator import Dtypes, instantiate_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
+from torch_npu.testing._internal.decorator import instantiate_tests
 
 
 @instantiate_tests
