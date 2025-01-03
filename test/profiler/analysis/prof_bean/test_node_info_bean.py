@@ -3,7 +3,7 @@ from collections import namedtuple
 
 from torch_npu.profiler.analysis.prof_bean._node_info_bean import NodeInfoBean
 from torch_npu.profiler.analysis.prof_common_func._constant import convert_us2ns
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 
 
 class TestNodeInfoBean(TestCase):

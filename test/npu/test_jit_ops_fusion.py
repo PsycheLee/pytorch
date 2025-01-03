@@ -1,9 +1,8 @@
 import os
-import shutil
 
 import torch
 import torch_npu.jit
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 from torch_npu.utils._path_manager import PathManager
 
 

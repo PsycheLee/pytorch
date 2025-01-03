@@ -40,10 +40,9 @@ from torch.distributed._shard.sharding_spec import ChunkShardingSpec
 from torch.testing._internal.distributed._shard.sharded_tensor import (
     ShardedTensorTestBase,
 )
-
 import torch_npu
-from torch_npu.testing.common_distributed import with_comms, skipIfUnsupportMultiNPU
-from torch_npu.testing.testcase import run_tests
+from torch_npu.testing._internal.common_distributed import with_comms, skipIfUnsupportMultiNPU
+from torch_npu.testing._internal.testcase import run_tests
 
 
 class TestModule(torch.nn.Module):

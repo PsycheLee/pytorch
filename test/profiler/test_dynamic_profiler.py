@@ -8,7 +8,7 @@ import torch
 from torch_npu.utils._path_manager import PathManager
 from torch_npu.profiler.profiler import tensorboard_trace_handler, profile
 from torch_npu.profiler.scheduler import Schedule as schedule
-from torch_npu.testing.testcase import TestCase, run_tests
+from torch_npu.testing._internal.testcase import TestCase, run_tests
 from torch_npu.profiler._dynamic_profiler._dynamic_profiler_config_context import ConfigContext
 from torch_npu.profiler._dynamic_profiler._dynamic_profiler_monitor_shm import DynamicProfilerShareMemory
 import torch_npu.profiler.dynamic_profile as dp
