@@ -10,8 +10,10 @@
 #include <memory>
 #include <vector>
 #include "utils.h"
+
 namespace torch_npu {
 namespace profiler {
+
 using fileDesT = int;
 constexpr const char STR_END_CHAR = '\0';
 constexpr int SOCKET_FD_CHMOD = 0666;
@@ -194,5 +196,6 @@ protected:
         return ctxt;
     }
 };
+
 } // namespace profiler
 } // namespace torch_npu

@@ -1,7 +1,7 @@
 #include "NpuIpcClient.h"
-
 namespace torch_npu {
 namespace profiler {
+
 bool torch_npu::profiler::IpcClient::RegisterInstance(int32_t id)
 {
     NpuContext context{
@@ -129,5 +129,6 @@ std::unique_ptr<Message> IpcClient::PollRecvMessage(int maxRetry, int sleeTimeUs
     }
     return nullptr;
 }
+
 } // namespace profiler
 } // namespace torch_npu
