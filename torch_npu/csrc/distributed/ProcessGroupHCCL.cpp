@@ -3433,6 +3433,69 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
             }
         }
 
+        if (c10_npu::option::OptionsManager::AllgatherWithoutPadding()) {
+            std::vector<at::Tensor> byte_alignment_inputTensors_ = {inputTensors_[0]};
+            std::vector<at::Tensor> byte_alignment_outputTensors_;
+            for (unsigned int i = 0; i < outputTensors[0].size(); i++) {
+                byte_alignment_outputTensors_.push_back(outputTensors[0][i]);
+            }
+            std::vector<std::vector<at::Tensor>> byte_alignment_outputTensors;
+            byte_alignment_outputTensors.push_back(byte_alignment_outputTensors_);
+            auto outputFlattened =
+                flatten_for_scatter_gather(byte_alignment_outputTensors, byte_alignment_inputTensors_, size_);
+            check_npu_tensors_different_devices(outputFlattened);
+
+            return collective(
+                byte_alignment_inputTensors_,
+                outputFlattened,
+                [&](at::Tensor& input, at::Tensor& output, HcclComm comm, c10_npu::NPUStream& stream, std::shared_ptr<bool> is_dispatched) {
+                    RECORD_FUNCTION("HcclAllgather", std::vector<c10::IValue>({input}));
+
+                    if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() != c10_npu::option::AVOID_RECORD_STREAM) {
+                        c10_npu::NPUCachingAllocator::recordStream(output.storage().data_ptr(), stream);
+                    }
+                    auto inputDataPtr = input.data_ptr();
+                    auto outputDataPtr = output.data_ptr();
+                    auto numel = getNumelForHCCL(input);
+                    auto hcclType = getHcclDataType(input.scalar_type());
+                    auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched]() -> int {
+                        torch_npu::profiler::MstxRange range(
+                            getMstxHcclMsg("HcclAllGather", numel, hcclType, comm), stream.stream(false));
+                        auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
+                        *is_dispatched = true;
+                        return hccl_result;
+                    };
+                    at_npu::native::OpCommand::RunOpApi("HcclAllgather", hccl_call);
+
+                    return HCCL_SUCCESS;
+                },
+                [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
+                [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>& work) {
+                    work->lazyDestroy(byte_alignment_inputTensors_);
+                    work->lazyDestroy(outputFlattened);
+                    // Copy the flattened output tensors to the outputs.
+                    for (const auto i : c10::irange(outputTensors.size())) {
+                        c10_npu::NPUStreamGuard guard(hcclStreams[i]);
+                        for (const auto j : c10::irange(outputTensors[0].size())) {
+                            // See [Sync Streams].
+                            if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::AVOID_RECORD_STREAM) {
+                                work->stashed_for_allocator_safety_.push_back(outputTensors[i][j]);
+                            } else {
+                                c10_npu::NPUCachingAllocator::recordStream(
+                                    outputTensors[i][j].storage().data_ptr(), hcclStreams[i]);
+
+                                if (c10_npu::option::OptionsManager::GetMultiStreamMemoryReuse() == c10_npu::option::ERASE_RECORD_STREAM) {
+                                    work->recorded_outputs_.push_back(
+                                        std::make_pair(outputTensors[i][j].storage().getWeakStorageImpl(), hcclStreams[i]));
+                                }
+                            }
+                            outputTensors[i][j].copy_(outputFlattened[i][j], true);
+                        }
+                    }
+                },
+                c10d::OpType::ALLGATHER);
+        }
+
         std::vector<at::Tensor> byte_alignment_inputTensors_ = {byte_alignment(inputTensors_[0])};
         std::vector<at::Tensor> byte_alignment_outputTensors_;
         for (unsigned int i = 0; i < outputTensors[0].size(); i++) {

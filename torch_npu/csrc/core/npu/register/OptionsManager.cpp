@@ -492,6 +492,15 @@ bool OptionsManager::ShouldPrintWarning()
     return should_print;
 }
 
+bool OptionsManager::AllgatherWithoutPadding()
+{
+    static bool without_padding = []() {
+        bool disabled_padding = OptionsManager::GetBoolTypeOption("ALLGATHER_WITHOUT_PADDING");
+        return disabled_padding;
+    }();
+    return without_padding;
+}
+
 #ifndef BUILD_LIBTORCH
 void oom_observer(int64_t device, int64_t allocated, int64_t device_total, int64_t device_free)
 {
