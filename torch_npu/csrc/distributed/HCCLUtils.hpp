@@ -3,6 +3,7 @@
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/distributed/CommonUtils.hpp"
 #include <map>
 #include <memory>
 #include <string>
@@ -58,10 +59,6 @@ extern HcclResult hcclCreateSubCommConfig(HcclComm *comm, uint32_t rankNum, uint
 std::string getHcclErrorDetailStr(
     HcclResult error,
     c10::optional<std::string> processGroupFailureReason = c10::nullopt);
-
-HcclDataType getHcclDataType(at::ScalarType type);
-
-std::string getHcclDataTypeSerialString(HcclDataType type);
 
 bool isFileExists(const std::string& path);
 

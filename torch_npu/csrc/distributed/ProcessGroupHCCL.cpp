@@ -34,6 +34,7 @@
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
 #include "torch_npu/csrc/core/npu/interface/OpInterface.h"
+#include "torch_npu/csrc/distributed/CommonUtils.hpp"
 #include "torch_npu/csrc/distributed/HCCLUtils.hpp"
 #include "torch_npu/csrc/distributed/HcclCompile.h"
 #include "torch_npu/csrc/distributed/TraceUtils.h"
@@ -60,21 +61,6 @@ using hcclUs = std::chrono::steady_clock::time_point;
 
 #define MAX_GROUP_NAME_LEN 128
 
-// HCCL ReduceOp mapping
-std::map<c10d::ReduceOp, HcclReduceOp> hcclOp = {
-    {c10d::ReduceOp::MIN, HCCL_REDUCE_MIN},
-    {c10d::ReduceOp::MAX, HCCL_REDUCE_MAX},
-    {c10d::ReduceOp::SUM, HCCL_REDUCE_SUM},
-    {c10d::ReduceOp::PRODUCT, HCCL_REDUCE_PROD},
-};
-
-std::map<c10d::ReduceOp, std::string> unsupportedOp = {
-    {c10d::ReduceOp::AVG, "AVG"},
-    {c10d::ReduceOp::BAND, "BAND"},
-    {c10d::ReduceOp::BOR, "BOR"},
-    {c10d::ReduceOp::BXOR, "BXOR"}
-};
-
 bool nslb_is_end = false;
 bool uce_error_flag = false;
 bool force_stop_error_flag = false;
@@ -91,96 +77,9 @@ inline c10_npu::NPUStream getNPUStreamByCurrentType(c10::DeviceIndex device = -1
     return c10_npu::getNPUStreamFromSyncLaunchPool(device);
 }
 
-int64_t physical_numel(const at::Tensor& self)
-{
-    auto sizes = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_.storage_sizes_;
-    int64_t n = 1;
-    for (auto s : sizes) {
-        n *= s;
-    }
-    return n;
-}
-
-// use tensor numel when the format is ACL_FORMAT_ND or ACL_FORMAT_NCHW
-uint64_t getNumelForHCCL(const at::Tensor& self)
-{
-    aclFormat format = torch_npu::NPUBridge::GetNpuStorageImpl(self)->npu_desc_.npu_format_;
-    if (!at_npu::native::FormatHelper::IsBaseFormatType(format)) {
-        if (self.storage().data_ptr().get() != self.data_ptr()) {
-            TORCH_NPU_WARN_ONCE(
-                "The storage data_ptr is different from tensor data_ptr."
-                "Maybe this tensor is not suitable for HCCL.");
-        }
-        return physical_numel(self);
-    } else {
-        return self.numel();
-    }
-}
-
-HcclReduceOp getHcclReduceOp(const c10d::ReduceOp reduceOp, at::Tensor& input)
-{
-    if (reduceOp == c10d::ReduceOp::SUM && input.scalar_type() == at::kBool) {
-        // For bool tensors, map sum to max, which both represent a bitwise or.
-        // This is to prevent overflow issues with sum, since we use uint8 to
-        // represent a bool (see hcclDataType mapping).
-        return HCCL_REDUCE_MAX;
-    }
-    
-    if (unsupportedOp.find(reduceOp) != unsupportedOp.end()) {
-        TORCH_CHECK(false,
-            "Cannot use ReduceOp." + unsupportedOp[reduceOp] + " with HCCL",
-            DIST_ERROR(ErrCode::NOT_SUPPORT));
-    } else if (hcclOp.find(reduceOp) == hcclOp.end()) {
-        TORCH_CHECK(false, "Unhandled ReduceOp", DIST_ERROR(ErrCode::NOT_FOUND));
-    }
-    return hcclOp[reduceOp];
-}
-
-// AllGather & Broadcast support all data type, no need do more check.
-void checkSupportedDataType(HcclDataType type, std::string functionName)
-{
-    static std::set<HcclDataType> supportedDataTypes = {
-        HCCL_DATA_TYPE_INT8,
-        HCCL_DATA_TYPE_INT16,
-        HCCL_DATA_TYPE_INT32,
-        HCCL_DATA_TYPE_FP16,
-        HCCL_DATA_TYPE_FP32,
-        HCCL_DATA_TYPE_BFP16,
-        HCCL_DATA_TYPE_INT64};
-    TORCH_CHECK(
-        supportedDataTypes.count(type) != 0,
-        "HCCL "+functionName+": Unsupported data type ",
-        getHcclDataTypeSerialString(type), DIST_ERROR(ErrCode::NOT_SUPPORT));
-}
-
-// Get the deviceList String from the list of devices
-std::string getKeyFromDevices(const std::vector<at::Device>& devices)
-{
-    std::string deviceList;
-    for (auto& device : devices) {
-        if (deviceList.empty()) {
-            deviceList = std::to_string(device.index());
-        } else {
-            deviceList += "," + std::to_string(device.index());
-        }
-    }
-    return deviceList;
-}
-
 std::string getKeyFromDevice(const std::vector<at::Device>& devices)
 {
     return std::to_string(devices[0].index());
-}
-
-// Get the list of devices from list of tensors
-std::vector<at::Device> getDeviceList(const std::vector<at::Tensor>& tensors)
-{
-    std::vector<at::Device> res;
-    res.reserve(tensors.size());
-    for (auto& tensor : tensors) {
-        res.push_back(tensor.device());
-    }
-    return res;
 }
 
 std::vector<at::Device> getDevice(const std::vector<at::Tensor>& tensors)
@@ -2153,45 +2052,6 @@ int64_t ProcessGroupHCCL::getStreamId(bool p2p, int peer)
 
 namespace {
 
-// Check that all `tensors' have the same type and shape and are distributed
-// across distinct NPUs.
-void check_npu_tensors_different_devices(const std::vector<at::Tensor>& tensors)
-{
-    if (tensors.size() == 0) {
-        TORCH_CHECK(false, "Tensor list must be nonempty", DIST_ERROR(ErrCode::PARAM));
-    }
-    // HCCL support one NPU per process only
-    if (tensors.size() != 1) {
-        TORCH_CHECK(false, "Tensor list mustn't be larger than the number of available NPUs", DIST_ERROR(ErrCode::VALUE));
-    }
-    const auto& first = tensors.front();
-    // Set for ensuring that tensors are on separate devices.
-    std::unordered_set<decltype(first.get_device())> usedDevices;
-    usedDevices.reserve(tensors.size());
-
-    for (const auto& t : tensors) {
-        if (!torch_npu::utils::is_npu(t) || t.is_sparse()) {
-            TORCH_CHECK(false, "Tensors must be NPU and dense", DIST_ERROR(ErrCode::TYPE));
-        }
-        if (t.scalar_type() != first.scalar_type()) {
-            TORCH_CHECK(false, "Tensors must have identical type", DIST_ERROR(ErrCode::TYPE));
-        }
-        if (t.sizes() != first.sizes()) {
-            TORCH_CHECK(false, "Tensors must have identical size", DIST_ERROR(ErrCode::TYPE));
-        }
-        if (t.strides() != first.strides()) {
-            TORCH_CHECK(false, "Tensors must have identical strides", DIST_ERROR(ErrCode::TYPE));
-        }
-        if (!t.is_contiguous(t.suggest_memory_format())) {
-            TORCH_CHECK(false, "Tensors must be contiguous", DIST_ERROR(ErrCode::TYPE));
-        }
-        const auto inserted = usedDevices.insert(t.get_device()).second;
-        if (!inserted) {
-            TORCH_CHECK(false, "Tensors must be on distinct NPU devices", DIST_ERROR(ErrCode::TYPE));
-        }
-    }
-}
-
 // Check that all `tensors' have the same type and shape and reside on the same NPU.
 void check_npu_tensors_same_device(const std::vector<at::Tensor>& tensors)
 {
@@ -2234,33 +2094,6 @@ void check_npu_single_tensor(const at::Tensor& tensor)
     }
 }
 
-bool check_same_size(const std::vector<at::Tensor>& input_tensors)
-{
-    for (const auto& input_tensor : input_tensors) {
-        if (!input_tensors[0].is_same_size(input_tensor)) {
-            return false;
-        }
-    }
-    return true;
-}
-
-std::vector<at::Tensor> cast_to_origin_format(const std::vector<at::Tensor>& inputTensors)
-{
-    std::vector<at::Tensor> inputTensors_;
-    inputTensors_.resize(inputTensors.size());
-    size_t index = 0;
-    for (auto& tensor : inputTensors) {
-        if (at_npu::native::FormatHelper::IsBaseFormatType(tensor)) {
-            inputTensors_[index] = tensor;
-        } else {
-            auto origin_format = torch_npu::NPUBridge::GetNpuStorageImpl(tensor)->npu_desc_.origin_format_;
-            inputTensors_[index] = at_npu::native::custom_ops::npu_format_cast(tensor, origin_format);
-        }
-        index++;
-    }
-    return inputTensors_;
-}
-
 std::vector<at::Tensor> create_base_format_tensors(const std::vector<at::Tensor>& inputTensors)
 {
     std::vector<at::Tensor> inputTensors_;
@@ -2280,49 +2113,6 @@ std::vector<at::Tensor> create_base_format_tensors(const std::vector<at::Tensor>
         }
     }
     return inputTensors_;
-}
-
-// Flatten each list in `tensor_lists' for a gather or scatter operation, and
-// ensure compatibility with the corresponding tensor in `other'.
-std::vector<at::Tensor> flatten_for_scatter_gather(
-    std::vector<std::vector<at::Tensor>>& tensor_lists,
-    std::vector<at::Tensor>& other,
-    size_t world_size)
-{
-    if (tensor_lists.size() != other.size()) {
-        TORCH_CHECK(false, "Tensor list operands to scatter/gather must have the same length", DIST_ERROR(ErrCode::VALUE));
-    }
-    const auto num_devices = tensor_lists.size();
-
-    std::vector<at::Tensor> flattened;
-    flattened.resize(num_devices);
-
-    for (auto i = size_t{}; i < num_devices; ++i) {
-        if (tensor_lists[i].size() != world_size * num_devices) {
-            TORCH_CHECK(
-                false,
-                "Tensor list input to scatter/gather must match number of collective"
-                " participants", DIST_ERROR(ErrCode::PARAM));
-        }
-
-        // Only check device match for the first tensor in the list; the call to
-        // newLikeFlat() below will check the rest.
-        if (tensor_lists[i].front().get_device() != other[i].get_device()) {
-            TORCH_CHECK(
-                false,
-                "Corresponding input/output tensors to scatter/gather must all reside"
-                " on the same device", DIST_ERROR(ErrCode::PARAM));
-        }
-
-        for (const auto& t : tensor_lists[i]) {
-            if (t.numel() != other[i].numel()) {
-                TORCH_CHECK(false, "All tensor operands to scatter/gather must have the same size", DIST_ERROR(ErrCode::PARAM));
-            }
-        }
-        // Flatten the tensors (from all ranks) into a single big tensor.
-        flattened[i] = c10d::newLikeFlat(tensor_lists, i);
-    }
-    return flattened;
 }
 
 void nslb_record_end()
@@ -4120,7 +3910,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base(
             auto inputDataPtr = input.data_ptr();
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(output);
-            auto hcclReduceOp = hcclOp[opts.reduceOp];
+            auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclReduceScatter", numel, hcclType, comm), stream.stream(false));
@@ -4157,7 +3947,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter_tensor_coalesced
             auto inputDataPtr = input.data_ptr();
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(output);
-            auto hcclReduceOp = hcclOp[opts.reduceOp];
+            auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
             auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclReduceScatter", numel, hcclType, comm), stream.stream(false));
