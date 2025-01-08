@@ -73,6 +73,7 @@ temp_filter = {
     "torch_npu.npu_masked_softmax_with_rel_pos_bias",
     "torch_npu.npu_moe_compute_expert_tokens",
     "torch_npu.npu_moe_finalize_routing",
+    "torch_npu.npu_moe_finalize_routing_v2",
     "torch_npu.npu_quantize",
     "torch_npu.npu_stride_copy",
     "torch_npu.fast_gelu",

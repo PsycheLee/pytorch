@@ -1864,6 +1864,27 @@ class TestMoeFinalizeRouting(TestCase):
             self.assertTrue(result.shape == skip1.shape)
             self.assertTrue(result.dtype == skip1.dtype)
 
+class TestMoeFinalizeRoutingV2(TestCase):
+    def test_npu_moe_finalize_routing_v2_meta(self):
+        with FakeTensorMode():
+            num_rows = 50
+            top_k = 4
+            token_len = 10
+            expert_num = 16
+            expanded_permuted_rows = torch.randn(num_rows * top_k, token_len).to(torch.float32)
+            skip1 = torch.randn(num_rows, token_len).to(torch.float32)
+            skip2_optional = torch.randn(num_rows, token_len).to(torch.float32)
+            bias = torch.randn(num_rows, top_k).to(torch.float32)
+            scales = torch.randn(num_rows, top_k).to(torch.float32)
+            expanded_src_to_dst_row = torch.arange(num_rows * top_k).to(torch.int32)
+            expert_for_source_row = torch.randint(low = 0, high = expert_num, size = (num_rows, top_k)).to(torch.int32)
+
+            result = torch_npu.npu_moe_finalize_routing(expanded_permuted_rows, skip1, skip2_optional, bias, scales,
+                                                        expanded_src_to_dst_row, expert_for_source_row, 0)
+
+            self.assertTrue(result.shape == skip1.shape)
+            self.assertTrue(result.dtype == skip1.dtype)
+
 
 class TestNpuPrefetch(TestCase):
     def test_npu_prefetch(self):
