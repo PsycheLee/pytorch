@@ -3314,6 +3314,9 @@
   "func: npu_moe_finalize_routing": {
     "signature": "(Tensor expanded_permuted_rows, Tensor? skip1, Tensor? skip2, Tensor? bias, Tensor? scales, Tensor expanded_src_to_dst_row, Tensor? export_for_source_row, int? drop_pad_mode=0) -> Tensor"
   },
+  "func: npu_moe_finalize_routing_v2": {
+    "signature": "(Tensor expanded_permuted_rows, Tensor expanded_src_to_dst_row, Tensor? skip1, Tensor? skip2, Tensor? bias, Tensor? scales, Tensor? export_for_source_row, int? drop_pad_mode=0) -> Tensor"
+  },
   "func: matmul_double_backward": {
     "signature": "(Tensor? grad_self, Tensor? grad_other, Tensor grad_out, Tensor self, Tensor other, bool[3] mask) -> (Tensor, Tensor, Tensor)"
   },

@@ -30922,6 +30922,7 @@
   "test_wrapper_npu_dynamic_quant_with_group_index (__main__.TestOnnxOps)": ["", ["A2"]],
   "test_wrapper_npu_dynamic_quant_asymmetric (__main__.TestOnnxOps)": ["", ["A2"]],
   "test_wrapper_npu_moe_finalize_routing (__main__.TestOnnxOps)": ["", ["A2"]],
+  "test_wrapper_npu_moe_finalize_routing_v2 (__main__.TestOnnxOps)": ["", ["A2"]],
   "test_wrapper_npu_moe_gating_top_k_softmax (__main__.TestOnnxOps)": ["", ["A2"]],
   "test_wrapper_npu_rms_norm (__main__.TestOnnxOps)": ["", ["A2"]],
   "test_wrapper_npu_scatter (__main__.TestOnnxOps)": ["", ["A2"]],

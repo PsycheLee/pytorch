@@ -901,6 +901,16 @@ def npu_moe_finalize_routing_meta(expanded_permuted_rows, skip1, skip2_optional,
     return expanded_permuted_rows.new_empty((dimm, dimn))
 
 
+@impl(m, "npu_moe_finalize_routing_v2")
+def npu_moe_finalize_routing_v2_meta(expanded_permuted_rows, expanded_src_to_dst_row, skip1, skip2_optional, bias, scales,
+                                  expert_for_source_row):
+    dimm = expanded_src_to_dst_row.size(0)
+    if scales is not None:
+        dimm = scales.size(0)
+    dimn = expanded_permuted_rows.size(-1)
+    return expanded_permuted_rows.new_empty((dimm, dimn))
+
+
 has_side_effect(torch.ops.npu.npu_prefetch.default)
 
 
