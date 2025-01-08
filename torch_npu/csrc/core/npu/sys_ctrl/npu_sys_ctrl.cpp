@@ -228,6 +228,7 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
         ASCEND_LOGW("Npu device %d has been set before global init.", device_id_);
     }
 
+    GetAffinityInfo();
 
     if (c10_npu::option::OptionsManager::CheckAclDumpDateEnable()) {
         const char *aclConfigPath = "acl.json";
@@ -274,8 +275,6 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
     
     lazy_fn_.clear();
 
-    SetThreadAffinity(device_id_);
-    RecordMainThreadTid();
 
     init_flag_ = true;
     ASCEND_LOGD("Npu sys ctrl initialize successfully.");
