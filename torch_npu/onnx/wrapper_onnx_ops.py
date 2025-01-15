@@ -964,8 +964,8 @@ class _NPUMoeFinalizeRoutingOP(torch.autograd.Function):
                  scales: Tensor, expanded_src_to_dst_row: Tensor, export_for_source_row: Tensor):
         if skip2 is None:
             skip2 = g.op("Constant", value_t=torch.tensor([]).to(torch.float))
-        return g.op("npu::NPUMoeFinalizeRouting", expanded_permuted_rows, expanded_src_to_dst_row, skip1, skip2, bias,
-                    scales, export_for_source_row)
+        return g.op("npu::NPUMoeFinalizeRouting", expanded_permuted_rows, skip1, skip2, bias,
+                    scales, expanded_src_to_dst_row, export_for_source_row)
 
 
 class _NPUMoeFinalizeRoutingV2OP(torch.autograd.Function):
