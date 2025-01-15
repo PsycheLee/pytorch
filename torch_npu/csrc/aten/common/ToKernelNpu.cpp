@@ -65,8 +65,8 @@ at::Tensor NPUNativeFunctions::_to_copy(
     c10::optional<c10::Device> device,
     c10::optional<bool> pin_memory,
     bool non_blocking,
-    c10::optional<c10::MemoryFormat> optional_memory_format) {
-
+    c10::optional<c10::MemoryFormat> optional_memory_format)
+{
     c10::TensorOptions options = c10::TensorOptions();
     if (dtype.has_value()) {
         options = options.dtype(dtype.value());
@@ -128,7 +128,8 @@ at::Tensor NPUNativeFunctions::to(
     at::ScalarType dtype,
     bool non_blocking,
     bool copy,
-    c10::optional<c10::MemoryFormat> optional_memory_format) {
+    c10::optional<c10::MemoryFormat> optional_memory_format)
+{
   device = ensure_has_index(device);
   return to_impl_npu(
       self,
