@@ -1,6 +1,7 @@
 # Owner(s): ["oncall: profiler"]
 import functools
 import gc
+import os
 import itertools as it
 import textwrap
 from typing import Callable, Dict, Iterator, List, Optional, Tuple
