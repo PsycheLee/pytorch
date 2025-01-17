@@ -224,7 +224,6 @@ def compute_register_impl(f: NativeFunction):
 
 
 def gen_custom_trace(fm: FileManager, custom_trace_functions: Sequence[NativeFunction]):
-
     fm.write_with_template(f'CustomRegisterSchema.cpp', 'CustomRegisterSchema.cpp', lambda: {
         'custom_op_definitions': list(concatMap(
             lambda f: compute_op_definition(f),
@@ -242,11 +241,27 @@ def gen_custom_trace(fm: FileManager, custom_trace_functions: Sequence[NativeFun
 
 
 def gen_custom_ops_patch(fm: FileManager, custom_trace_functions: Sequence[NativeFunction]):
-
     valid_native_functions = list(filter(should_generate_ops_patch, custom_trace_functions))
+
+    op_funcs = {}
+    op_patchs = set()
+
+    for f in valid_native_functions:
+        arguments = f.func.arguments
+        name = f.func.name.name
+        if arguments.self_arg is not None:
+            agrs = f"{', '.join(pre_self_arg.name for pre_self_arg in arguments.pre_self_positional)}, input" \
+                if arguments.pre_self_positional else "input"
+            op_funcs[name] = agrs
+        if name in op_funcs:
+            op_patchs.add((name, f"{name}"))
+        else:
+            op_patchs.add((name, f"torch.ops.npu.{name}"))
+
     fm.write_with_template(f'custom_ops.py', 'custom_ops.py', lambda: {
-        'custom_ops': [f'torch_npu.{ops} = torch.ops.npu.{ops}'
-                       for ops in set([f.func.name.name for f in valid_native_functions])],
+        'custom_ops_func': [f'def {name}({args}, *arg, **kargs): return torch.ops.npu.{name}({args}, *arg, **kargs)' for
+                            name, args in op_funcs.items()],
+        'custom_ops_patch': [f'torch_npu.{op_patch[0]} = {op_patch[1]}' for op_patch in op_patchs],
     })
 
 
