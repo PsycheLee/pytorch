@@ -58,6 +58,7 @@ const char *AclGetErrMsg();
 aclError AclrtCreateEventWithFlag(aclrtEvent *event, uint32_t flag);
 
 aclError AclProfilingInit(const char *profilerResultPath, size_t length);
+aclError AclProfilingPrepare(const aclprofConfig *profilerConfig);
 aclError AclProfilingStart(const aclprofConfig *profilerConfig);
 aclError AclProfilingStop(const aclprofConfig *profilerConfig);
 aclError AclProfilingFinalize();
