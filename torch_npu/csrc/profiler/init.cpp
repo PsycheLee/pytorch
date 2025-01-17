@@ -77,6 +77,7 @@ PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused) {
         return activities;
     });
     m.def("_init_profiler", initNpuProfiler);
+    m.def("_prepare_profiler", &prepareNpuProfiler, py::arg("config"), py::arg("activities"));
     m.def("_start_profiler",
         &startNpuProfiler,
         py::arg("config"),
