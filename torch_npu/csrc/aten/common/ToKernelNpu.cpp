@@ -67,12 +67,10 @@ at::Tensor NPUNativeFunctions::_to_copy(
     bool non_blocking,
     c10::optional<c10::MemoryFormat> optional_memory_format)
 {
-
     c10::TensorOptions options_ = c10::TensorOptions()
         .dtype(dtype)
         .layout(layout)
         .device(device);
-    // .pinned_memory(pin_memory);
 
     auto options = self.options().merge_in(options_);
 
@@ -110,7 +108,6 @@ at::Tensor NPUNativeFunctions::_to_copy(
                     (options.layout() == c10::kStrided);
 
     c10::MemoryFormat memory_format = options.memory_format_opt().value_or(c10::MemoryFormat::Contiguous);
-    
     if (memory_format == c10::MemoryFormat::Preserve) {
         if (self.is_non_overlapping_and_dense()) {
             // Copy all strides
