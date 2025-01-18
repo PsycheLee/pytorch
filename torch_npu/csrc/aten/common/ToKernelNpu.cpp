@@ -65,7 +65,8 @@ at::Tensor _to_copy(
     std::optional<c10::Device> device,
     std::optional<bool> pin_memory,
     bool non_blocking,
-    std::optional<c10::MemoryFormat> optional_memory_format) {
+    std::optional<c10::MemoryFormat> optional_memory_format)
+{
     
     if (optional_memory_format.has_value()) {
  
@@ -80,27 +81,6 @@ at::Tensor _to_copy(
         .layout(layout)
         .device(device)
         .pinned_memory(pin_memory);
-
-    // TORCH_CHECK(
-    //     !(options_.has_memory_format() && optional_memory_format.has_value()),
-    //     "Cannot set memory_format both in c10::TensorOptions and explicit argument; please delete "
-    //     "the redundant setter.", OPS_ERROR(ErrCode::PARAM));
-    // auto options =
-    //     options_.merge_in(c10::TensorOptions().memory_format(optional_memory_format));
-
-    // TORCH_CHECK(
-    //     options.requires_grad_opt() == c10::nullopt,
-    //     "to(options) expects unset requires_grad flag, but got "
-    //     "options.requires_grad set as ",
-    //     options.requires_grad(), OPS_ERROR(ErrCode::PARAM));
-
-    // TORCH_CHECK(
-    //     !options.has_layout() || self.layout() == options.layout(),
-    //     "to(options) doesn't support converting to a different layout, "
-    //     "but got self.layout being ",
-    //     self.layout(),
-    //     " and options.layout set as ",
-    //     options.layout(), OPS_ERROR(ErrCode::NOT_SUPPORT));
 
     if (options.has_device()) {
         options = options.device(ensure_has_index(options.device()));
@@ -135,7 +115,7 @@ at::Tensor _to_copy(
         self.sizes(), specified_options.memory_format(memory_format).pinned_memory(pin_out), c10::nullopt);
     r.copy_(self, non_blocking);
     return r;
-    }
+}
 
 at::Tensor NPUNativeFunctions::to(
     const at::Tensor& self,
