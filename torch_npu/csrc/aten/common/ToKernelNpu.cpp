@@ -75,7 +75,6 @@ at::Tensor NPUNativeFunctions::_to_copy(
     auto options = self.options().merge_in(options_);
 
     if (layout.has_value()) {
-        // options = options.layout(layout.value());
         TORCH_CHECK(
             self.layout() == layout.value(),
             "to(options) doesn't support converting to a different layout, "
