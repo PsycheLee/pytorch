@@ -1,3 +1,4 @@
+import logging
 import collections
 import contextlib
 import warnings
@@ -14,6 +15,8 @@ from torch_npu.utils._error_code import ErrCode, pta_error
 from . import is_initialized, _get_device_index, _lazy_init
 from .utils import _dummy_type
 from ._memory_viz import memory as _memory, segments as _segments
+
+logger = logging.getLogger("torch_npu.memory")
 
 __all__ = [
     "caching_allocator_alloc",
@@ -550,6 +553,7 @@ def memory_summary(device=None, abbreviated=False):
     fmt_dict = {"_": "", "device": device}
     for k, v in stats.items():
         fmt_dict[k.replace(".", "-")] = v
+    logger.info("|" + "|\n|".join(lines).format(**fmt_dict) + "|\n")
     return "|" + "|\n|".join(lines).format(**fmt_dict) + "|\n"
 
 

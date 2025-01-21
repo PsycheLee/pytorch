@@ -5,6 +5,7 @@ import atexit
 import traceback
 import ctypes
 import warnings
+import logging
 
 from functools import wraps
 
@@ -57,6 +58,7 @@ from torch_npu.distributed.checkpoint.checkpoint import _apply_dcp_patch
 from torch_npu.npu._stream_check import apply_sanitizer_patch
 from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.asd.asd import _asd_patch
+from torch_npu._logging._internal import _logging_patch, _add_logging_module
 from torch_npu._C._distributed_c10d import ParallelStore
 from .version import __version__ as __version__
 from .meta import _meta_registrations
@@ -173,6 +175,11 @@ _apply_class_patches()
 _asd_patch()
 _except_handler.patch_excepthook()
 
+# init logging
+torch_npu._C._logging_init()
+_logging_patch()
+_add_logging_module()
+
 _warn_msg = {
     "DropoutWithByteMask" : "torch.nn.DropoutWithByteMask is deprecated and will be removed in future version. Use torch_npu.contrib.module.DropoutWithByteMask instead.",
     "dropout_with_byte_mask" : "torch.nn.functional.dropout_with_byte_mask is deprecated and will be removed in future version. Use torch_npu.contrib.function.dropout_with_byte_mask instead.",
@@ -201,6 +208,10 @@ def _new_process_group_hccl_helper(dist_backend_opts, pg_options):
     pg_options._timeout = dist_backend_opts.timeout
     pg_options.global_ranks_in_group = dist_backend_opts.global_ranks_in_group
     pg_options.group_id = dist_backend_opts.group_id
+    logger = logging.getLogger("torch.distributed")
+    logger.info("_new_process_group_hccl_helper, group_id is {}, group_rank is {}, group_size is {}".format(
+        pg_options.group_id, group_rank, group_size))
+    logger.debug(f"_new_process_group_hccl_helper, global_ranks_in_group is {pg_options.global_ranks_in_group}")
     return torch_npu._C._distributed_c10d.ProcessGroupHCCL(store, group_rank, group_size, pg_options)
 
 
