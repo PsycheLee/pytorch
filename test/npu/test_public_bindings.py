@@ -18,14 +18,6 @@ from torch.testing._internal.common_utils import TestCase, run_tests, IS_JETSON,
 from torch._utils_internal import get_file_path_2
 
 tempFilter = {
-    "torch_npu.contrib.FastBatchNorm1d",
-    "torch_npu.contrib.FastBatchNorm2d",
-    "torch_npu.contrib.FastBatchNorm3d",
-    "torch_npu.contrib.FastSyncBatchNorm",
-    "torch_npu.contrib.module.FastBatchNorm1d",
-    "torch_npu.contrib.module.FastBatchNorm2d",
-    "torch_npu.contrib.module.FastBatchNorm3d",
-    "torch_npu.contrib.module.FastSyncBatchNorm",
     "torch_npu.npu.amp.autocast_mode.Any",
     "torch_npu.npu.amp.autocast_mode.ErrCode",
     "torch_npu.npu.amp.autocast_mode.pta_error",
@@ -536,6 +528,9 @@ class TestPublicBindings(TestCase):
             "torch_npu.dynamo.torchair._ge_concrete_graph.ge_converter.experimental.hcom_allreduce",
             "torch_npu.dynamo.torchair._ge_concrete_graph.ge_converter.experimental.hcom_alltoall",
             "torch_npu.dynamo.torchair._ge_concrete_graph.ge_converter.experimental.hcom_broadcast",
+            "torch_npu.dynamo.torchair._ge_concrete_graph.ge_converter.experimental.hcom_reducescatter",
+            "torch_npu.dynamo.torchair.ge_concrete_graph.ge_converter.experimental.patch_for_hcom_allreduce",
+            "torch_npu.dynamo.torchair.ge_concrete_graph.ge_converter.experimental.hcom_allgather",
             "torch_npu.dynamo.torchair._ge_concrete_graph.ge_converter.custom.npu_selu_backward",
             "torch_npu.utils.collect_hccl_info",
         }

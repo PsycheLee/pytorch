@@ -30,7 +30,7 @@ from .analysis.prof_common_func._constant import print_warn_msg
 from .analysis.prof_common_func._file_manager import FileManager
 from .analysis.prof_common_func._utils import collect_env_vars, no_exception_func
 from .analysis.prof_common_func._path_manager import ProfilerPathManager
-from ..utils.path_manager import PathManager
+from ..utils._path_manager import PathManager
 from .analysis.prof_common_func._cann_package_manager import CannPackageManager
 
 __all__ = ['supported_activities']
@@ -178,7 +178,7 @@ class _ProfInterface:
             print_warn_msg("Experimental config will not be uesd while ProfilerActivity.NPU is not set.")
 
         if ProfilerActivity.NPU in self.activities and self.experimental_config.export_type == Constant.Db:
-            if not CannPackageManager.cann_package_support_export_db():
+            if not CannPackageManager.SUPPORT_EXPORT_DB:
                 raise RuntimeError("Current cann package does not support export db. "
                                    "If you want to export db, you can install supported CANN package version.")
 

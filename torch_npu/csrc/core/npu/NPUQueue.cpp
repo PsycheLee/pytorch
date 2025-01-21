@@ -308,7 +308,8 @@ bool Repository::WriteQueue(void* cur_paras) {
     if (GetStatus() == RepoStatus::STOP_EXIT) {
         auto queueParam = static_cast<c10_npu::queue::QueueParas *>(cur_paras);
         auto type = queueParam->paramType;
-        if (type == c10_npu::queue::LAZY_DESTROY_EVENT) {
+        // The RECORD_EVENT in the destructor process should not throw an exception.
+        if (type == c10_npu::queue::LAZY_DESTROY_EVENT || type == c10_npu::queue::RECORD_EVENT) {
             return true;
         } else {
             ASCEND_LOGE("getRepoStopFlag in WriteQueue, throw FORCE STOP.");
@@ -363,10 +364,14 @@ bool Repository::ReadQueue()
             manager().Release(datas, read_idx.idx, releaseQueue);
             read_idx.idx = (read_idx.idx + 1) & (kQueueCapacity - 1);
         }
-        if (ret == ACL_ERROR_RT_DEVICE_MEM_ERROR && checkUceErrAndRepair()) {
+        std::string err_msg;
+        if (ret == ACL_ERROR_RT_DEVICE_MEM_ERROR && checkUceErrAndRepair(false, err_msg)) {
             SetStatus(UCE_EXIT);
         } else if (GetStatus() != STOP_EXIT) {
             SetStatus(ERROR_EXIT);
+        }
+        if (!err_msg.empty()) {
+            repo_error = repo_error + ". Other error information exists:" + err_msg;
         }
         ClearQueue();
         c10_npu::NPUEventManager::GetInstance().ClearUnrecordedCount();
@@ -388,13 +393,21 @@ void Repository::Enqueue(void* cur_paras) {
   }
 
     if (GetStatus() == RepoStatus::UCE_EXIT) {
+        auto queueParam = static_cast<c10_npu::queue::QueueParas *>(cur_paras);
+        auto type = queueParam->paramType;
+        // The RECORD_EVENT in the destructor process should not throw an exception.
+        if (type == c10_npu::queue::LAZY_DESTROY_EVENT || type == c10_npu::queue::RECORD_EVENT) {
+            return;
+        }
+        ASCEND_LOGE("getUceErrorFlag in Enqueue, throw UCE ERROR.");
         throw std::runtime_error("UCE ERROR" + PTA_ERROR(ErrCode::ACL));
     }
 
     if (GetStatus() == RepoStatus::STOP_EXIT) {
         auto queueParam = static_cast<c10_npu::queue::QueueParas *>(cur_paras);
         auto type = queueParam->paramType;
-        if (type == c10_npu::queue::LAZY_DESTROY_EVENT) {
+        // The RECORD_EVENT in the destructor process should not throw an exception.
+        if (type == c10_npu::queue::LAZY_DESTROY_EVENT || type == c10_npu::queue::RECORD_EVENT) {
             return;
         }
         ASCEND_LOGE("getRepoStopFlag in Enqueue, throw FORCE STOP.");
@@ -499,7 +512,7 @@ void Repository::Dequeue() {
 
   SetReadWorking(true);
   while (ret == false && GetStatus() != RepoStatus::CAN_EXIT) {
-    if (GetStatus() == RepoStatus::STOP_EXIT) {
+    if (GetStatus() == RepoStatus::STOP_EXIT || GetStatus() == RepoStatus::UCE_EXIT) {
         ClearQueue();
         c10_npu::NPUEventManager::GetInstance().ClearUnrecordedCount();
         std::this_thread::sleep_for(std::chrono::microseconds(1000));
@@ -515,6 +528,10 @@ void Repository::Dequeue() {
       if (GetStatus() == RepoStatus::ERROR_EXIT) {
         break;
       }
+
+        if (GetStatus() == RepoStatus::STOP_EXIT) {
+            continue;
+        }
 
       SetReadWorking(false);
       __sync_synchronize();

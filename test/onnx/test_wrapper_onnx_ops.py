@@ -1,6 +1,7 @@
 import os
 import shutil
 import unittest
+import numpy as np
 
 import torch
 
@@ -8,7 +9,7 @@ import torch_npu
 import torch_npu.onnx
 from torch_npu.testing.testcase import TestCase, run_tests
 from torch_npu.testing.common_utils import SupportedDevices
-from torch_npu.utils.path_manager import PathManager
+from torch_npu.utils._path_manager import PathManager
 
 # acl format
 FORMAT_ND = 2
@@ -1263,7 +1264,7 @@ class TestOnnxOps(TestCase):
         def export_onnx(onnx_model_name):
             x1 = torch.rand(10, 1024).uniform_(-3, 3).npu().half()
             x2 = torch.rand(10, 1024).uniform_(-3, 3).npu().half()
-            gamma = torch.rand(10).uniform_(-3, 3).npu().half()
+            gamma = torch.rand(1024).uniform_(-3, 3).npu().half()
             model = Model().to("npu")
             model(x1, x2, gamma)
             self.onnx_export(model, (x1, x2, gamma), onnx_model_name)
@@ -1507,7 +1508,7 @@ class TestOnnxOps(TestCase):
             skip1 = torch.randn(num_rows, token_len).to(torch.float32).npu()
             skip2_optional = torch.randn(num_rows, token_len).to(torch.float32).npu()
             bias = torch.randn(expert_num, token_len).to(torch.float32).npu()
-            scales = torch.randn(expert_num, token_len).to(torch.float32).npu()
+            scales = torch.randn(num_rows, top_k).to(torch.float32).npu()
             expanded_src_to_dst_row = torch.arange(num_rows * top_k).to(torch.int32).npu()
             expert_for_source_row = torch.randint(low=0, high=expert_num, size=(num_rows, top_k)).to(torch.int32).npu()
             model = Model().to("npu")
@@ -1515,6 +1516,40 @@ class TestOnnxOps(TestCase):
             self.onnx_export(model, (expanded_permuted_rows, skip1, skip2_optional, bias, scales, expanded_src_to_dst_row, expert_for_source_row), onnx_model_name)
 
         onnx_model_name = "model_npu_moe_finalize_routing.onnx"
+        export_onnx(onnx_model_name)
+        assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
+                                            onnx_model_name)))
+
+    @SupportedDevices(['Ascend910B'])
+    def test_wrapper_npu_moe_finalize_routing_v2(self):            
+        class Model(torch.nn.Module):
+            def __init__(self):
+                super().__init__()
+
+            def forward(self, expanded_permuted_rows, skip1, skip2_optional, bias, scales,
+                        expanded_src_to_dst_row, expert_for_source_row):
+                return torch_npu.npu_moe_finalize_routing(expanded_permuted_rows, skip1, skip2_optional,
+                                                          bias, scales, expanded_src_to_dst_row, 
+                                                          expert_for_source_row, drop_pad_mode=1)
+
+        def export_onnx(onnx_model_name):
+            expert_num = 16
+            token_len = 10
+            top_k = 4
+            num_rows = 50
+            c = 20
+            expanded_permuted_rows = torch.randn(expert_num, c, token_len).to(torch.float32).npu()
+            skip1 = torch.randn(num_rows, token_len).to(torch.float32).npu()
+            skip2_optional = torch.randn(num_rows, token_len).to(torch.float32).npu()
+            bias = torch.randn(expert_num, token_len).to(torch.float32).npu()
+            scales = torch.randn(num_rows, top_k).to(torch.float32).npu()
+            expanded_src_to_dst_row = torch.arange(num_rows * top_k).to(torch.int32).npu()
+            expert_for_source_row = torch.randint(low=0, high=expert_num, size=(num_rows, top_k)).to(torch.int32).npu()
+            model = Model().to("npu")
+            model(expanded_permuted_rows, skip1, skip2_optional, bias, scales, expanded_src_to_dst_row, expert_for_source_row)
+            self.onnx_export(model, (expanded_permuted_rows, skip1, skip2_optional, bias, scales, expanded_src_to_dst_row, expert_for_source_row), onnx_model_name)
+
+        onnx_model_name = "model_npu_moe_finalize_routing_v2.onnx"
         export_onnx(onnx_model_name)
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
                                             onnx_model_name)))

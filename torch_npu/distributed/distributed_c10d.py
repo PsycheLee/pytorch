@@ -6,15 +6,15 @@ import torch.distributed as dist
 import torch.distributed.distributed_c10d as dist_c10d
 from torch.distributed.distributed_c10d import _get_default_group, get_group_rank, _check_single_tensor, \
     _check_tensor_list, _coalescing_manager, _ensure_all_tensors_same_dtype, get_rank, _rank_not_in_group, \
-    _warn_not_in_group, GatherOptions, _validate_output_list_for_rank, GroupMember, _get_group_size,\
-    _get_pg_default_device, _object_to_tensor, get_world_size, _tensor_to_object, all_gather, Backend,\
-    get_backend, GatherOptions, _update_default_pg, _world, _unregister_all_process_groups, _pg_map,\
-    ProcessGroup, default_pg_timeout, _unregister_process_group
+    _warn_not_in_group, GatherOptions, _validate_output_list_for_rank, GroupMember, _get_group_size, \
+    _get_pg_default_device, _object_to_tensor, get_world_size, _tensor_to_object, all_gather, Backend, \
+    get_backend, GatherOptions, _update_default_pg, _world, _unregister_all_process_groups, _pg_map, \
+    ProcessGroup, default_pg_timeout, ReduceScatterOptions, _unregister_process_group
 
-__all__ = ["batch_isend_irecv", "gather", "gather_object", "is_hccl_available", "reinit_process_group"]
+__all__ = ["is_hccl_available", "reinit_process_group"]
 
 
-def batch_isend_irecv(p2p_op_list):
+def _batch_isend_irecv(p2p_op_list):
     group = p2p_op_list[0].group
     device = p2p_op_list[0].tensor.device
     is_multi_pg = True
@@ -47,7 +47,7 @@ def batch_isend_irecv(p2p_op_list):
     return reqs
 
 
-def gather(tensor, gather_list=None, dst=0, group=None, async_op=False):
+def _gather(tensor, gather_list=None, dst=0, group=None, async_op=False):
     """
     Gathers a list of tensors in a single process.
 
@@ -130,7 +130,7 @@ def gather(tensor, gather_list=None, dst=0, group=None, async_op=False):
         return None
 
 
-def gather_object(obj, object_gather_list=None, dst=0, group=None):
+def _gather_object(obj, object_gather_list=None, dst=0, group=None):
     """
     Note:
     Avoid gather_object to use gather func defined in origin distributed_c10d.
@@ -172,7 +172,7 @@ def gather_object(obj, object_gather_list=None, dst=0, group=None):
             for i in range(group_size)
         ]
     # All ranks call gather with equal-sized tensors.
-    gather(
+    _gather(
         input_tensor,
         gather_list=output_tensors if my_rank == dst else None,  # type: ignore[possibly-undefined]
         dst=dst,
@@ -210,65 +210,73 @@ def _clear_pg_cache_in_torch(group: ProcessGroup):
     _unregister_process_group(group.group_name)
 
 
-def _reinit_process_group(group: ProcessGroup):
-    # Prepare parameters
-    backend = dist_c10d.Backend(_world.pg_map[group][0])
-    init_method = dist_c10d._default_pg_init_method if dist_c10d._default_pg_init_method else "env://"
-    rank = group.rank()
-    world_size = dist_c10d._get_group_size(group)
-    device_id = None
-    pg_options = None
-    pg_tag = None
-    timeout = default_pg_timeout
-    group_name = _world.pg_names[group]
-    # clear processgroup and map cache
-    _world.default_pg = None
-    _clear_pg_cache_in_torch(group)
-    group._get_backend(torch.device('npu')).abort_hccl_comm("reinit")
-    group = None
-    # init store
-    rendezvous_iterator = dist_c10d.rendezvous(
-        init_method, rank, world_size, timeout=timeout
-    )
-    store, rank, world_size = next(rendezvous_iterator)
-    store.set_timeout(timeout)
-    store = dist_c10d.PrefixStore("default_pg", store)
-    if store.num_keys() > 0:
-        # "0" is a key for hccl masterID.
-        # We need to refresh this value in reinit process.
-        store.delete_key("0")
-    # new group
-    default_pg, _ = dist_c10d._new_process_group_helper(
-        world_size,
-        rank,
-        [],
-        backend,
-        store,
-        group_name,
-        pg_options,
-        timeout,
-        pg_tag,
-        device_id
-    )
-    # update info
-    dist_c10d._update_default_pg(default_pg)
-    _world.pg_group_ranks[dist_c10d.GroupMember.WORLD] = {i: i for i in range(dist_c10d.GroupMember.WORLD.size())}
-    dist_c10d._backend = _world.pg_map[dist_c10d.GroupMember.WORLD][0]
-    dist_c10d._default_pg_init_method = init_method
-    _world.pg_default_device[default_pg] = torch.device('npu')
-    group = default_pg
-
-
 def reinit_process_group(group=None, rebuild_link=True):
+    if group is None:
+        group = _world.default_pg
     if not rebuild_link:
         device_id = torch.npu.current_device()
         npu_device = torch.device('npu')
         for pg in _pg_map:
             if (npu_device in pg._device_types):
                 pg._get_backend(npu_device).resume_hccl_comm(device_id)
+        return None
     else:
-        group = _world.default_pg
-        _reinit_process_group(group)
+        backend = dist_c10d.Backend(_world.pg_map[group][0])
+        if 'hccl' in backend:
+            group._get_backend(torch.device('npu'))._delete_tcpstore_key()
+            group._get_backend(torch.device('npu')).abort_hccl_comm("reinit")
+        return group
+
+
+
+def _reduce_scatter_tensor_uneven(output, input, input_split_sizes=None, op=dist.ReduceOp.SUM, group=None, async_op=False):
+    if _rank_not_in_group(group):
+        _warn_not_in_group("reduce_scatter_tensor_uneven")
+        return None
+
+    if output.device.type != 'npu' or input.device.type != 'npu': 
+        warnings.warn("Support for Tensors is limited to those of type npu") 
+        return None
+
+    if group is None or group is GroupMember.WORLD:
+        group = _get_default_group()
+    group = group._get_backend(torch.device("npu"))
+
+    opts = ReduceScatterOptions()
+    opts.reduceOp = op
+    input_split_sizes = [] if input_split_sizes is None else input_split_sizes
+    
+    work = group.reduce_scatter_tensor_uneven(output, input, input_split_sizes, opts)
+
+    if async_op:
+        return work
+    else:
+        work.wait()
+        return None
+
+
+def _all_gather_into_tensor_uneven(output, input, output_split_sizes=None, group=None, async_op=False):
+    if _rank_not_in_group(group):
+        _warn_not_in_group("all_gather_into_tensor_uneven")
+        return None
+    
+    if output.device.type != 'npu' or input.device.type != 'npu':
+        warnings.warn("Support for Tensors is limited to those of type npu") 
+        return None
+    
+    if group is None or group is GroupMember.WORLD:
+        group = _get_default_group()
+    group = group._get_backend(torch.device("npu"))
+
+    output_split_sizes = [] if output_split_sizes is None else output_split_sizes
+
+    work = group.all_gather_into_tensor_uneven(output, input, output_split_sizes)
+
+    if async_op:
+        return work
+    else:
+        work.wait()
+        return None
 
 
 def _destructor_process_group():

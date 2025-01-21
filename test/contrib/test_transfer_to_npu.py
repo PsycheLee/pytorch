@@ -1,4 +1,5 @@
 import torch
+from torch.nn.parameter import UninitializedTensorMixin
 from torch.utils.data import TensorDataset
 import torch_npu
 
@@ -80,13 +81,17 @@ class TestTransferToNpu(TestCase):
         labels = torch.arange(10 * 5, dtype=torch.float32).view(10, 5)
         dataset = TensorDataset(images, labels)
         data_loader = torch.utils.data.DataLoader(
-            dataset, num_workers=2, pin_memory=True)
+            dataset, num_workers=2, pin_memory=True, pin_memory_device='cuda')
 
         data_iter = iter(data_loader)
         images0, _ = next(data_iter)
         self.assertTrue(images0.is_pinned())
 
-
+    def test_replace_to_method_in_allowed_methods(self):
+        for method in UninitializedTensorMixin._allowed_methods:
+            if method.__name__ == "to":
+                self.assertFalse(hasattr(method, "__self__"))   # 替换后torch.Tensor.to变成普通函数，而不是原来的绑定方法
+                break
 
 
 if __name__ == "__main__":

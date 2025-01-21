@@ -2,7 +2,7 @@
 #include "torch_npu/csrc/core/npu/NPUQueue.h"
 #include <ATen/record_function.h>
 
-#include "torch_npu/csrc/core/npu/THNPUCachingHostAllocator.h"
+#include "torch_npu/csrc/core/npu/CachingHostAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUEventManager.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
 #include "torch_npu/csrc/framework/aoe/AoeUtils.h"
@@ -409,6 +409,12 @@ int ExecFuncOpApi(c10_npu::queue::QueueParas *in, aclrtStream stream)
     aclError ret;
 
     ASCEND_LOGD("Exec Op %s with custom handle", cur_paras->opType);
+
+    if (cur_paras->customHandler == nullptr) {
+        ASCEND_LOGW("Custom hand is nullptr! name=%s", cur_paras->opType);
+        return ACL_ERROR_NONE;
+    }
+
     try {
         ret = cur_paras->customHandler();
     } catch (std::exception &e) {
@@ -452,6 +458,7 @@ int MemcopyAsyncFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 int RecordEventFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
 {
     auto cur_paras = static_cast<c10_npu::queue::EventParas *>(in->paramVal);
+
     aclError ret = aclrtRecordEvent(cur_paras->event, stream);
     if (ret != ACL_ERROR_NONE) {
         auto ret_temp = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);

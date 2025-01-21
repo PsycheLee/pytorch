@@ -9,7 +9,7 @@ from .prof_common_func._task_manager import ConcurrentTasksManager
 from .prof_config._parser_config import ParserConfig
 from .prof_parse._cann_file_parser import CANNFileParser
 from ._profiler_config import ProfilerConfig
-from ...utils.path_manager import PathManager
+from ...utils._path_manager import PathManager
 
 __all__ = []
 
@@ -68,7 +68,7 @@ class ProfilingParser:
             return
         if not ProfilerPathManager.get_cann_path(self._profiler_path):
             return
-        if not CannPackageManager.cann_package_support_export_db():
+        if not CannPackageManager.SUPPORT_EXPORT_DB:
             raise RuntimeError("Current CANN package version does not support export db. "
                                "If you want to export db, you can install supported CANN package version.")
 

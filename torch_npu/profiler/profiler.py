@@ -18,7 +18,7 @@ from .analysis.prof_common_func._constant import print_warn_msg
 from .analysis.prof_common_func._utils import no_exception_func
 from .analysis._npu_profiler import NpuProfiler
 from .analysis.prof_common_func._path_manager import ProfilerPathManager
-from ..utils.path_manager import PathManager
+from ..utils._path_manager import PathManager
 
 __all__ = [
     'supported_activities',
@@ -164,15 +164,19 @@ class _KinetoProfile:
 
 
 @no_exception_func()
-def tensorboard_trace_handler(dir_name: str = None, worker_name: str = None, analyse_flag: bool = True):
+def tensorboard_trace_handler(dir_name: str = None, worker_name: str = None,
+                              analyse_flag: bool = True, async_mode: bool = False):
     ProfPathCreator().init(worker_name=worker_name, dir_name=dir_name)
     if not isinstance(analyse_flag, bool):
         print_warn_msg("analyse_flag is not bool, set by default.")
         analyse_flag = True
+    if not isinstance(async_mode, bool):
+        print_warn_msg("async_mode is not bool, set by default.")
+        async_mode = False
 
     def handler_fn(prof_inst) -> None:
         if analyse_flag:
-            prof_inst.prof_if.analyse()
+            prof_inst.prof_if.analyse(async_mode=async_mode)
 
     return handler_fn
 

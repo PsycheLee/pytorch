@@ -2,7 +2,7 @@ import os
 import re
 
 from torch_npu.utils._error_code import ErrCode, prof_error
-from ....utils.path_manager import PathManager
+from ....utils._path_manager import PathManager
 from ._constant import Constant
 
 __all__ = []
@@ -171,6 +171,7 @@ class ProfilerPathManager:
 
     @classmethod
     def get_realpath(cls, path: str) -> str:
+        path = os.path.expanduser(path)
         if os.path.islink(path):
             msg = f"Invalid input path is a soft chain: {path}" + prof_error(ErrCode.UNAVAIL)
             raise RuntimeError(msg)
