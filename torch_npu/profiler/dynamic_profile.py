@@ -8,7 +8,7 @@ import socket
 
 from torch import distributed as dist
 from torch_npu._C._profiler import ProfilerActivity
-from .profiler import tensorboard_trace_handler, profile, self_tensorboard_trace_handler
+from .profiler import tensorboard_trace_handler, profile
 from .experimental_config import _ExperimentalConfig, ProfilerLevel, AiCMetrics
 from .scheduler import Schedule as schedule
 from .analysis.prof_common_func.singleton import Singleton
@@ -228,8 +228,7 @@ class _DynamicProfile():
         self.prof = profile(
             activities=self.cfg_ctx.activities(),
             schedule=schedule(wait=0, warmup=0, active=self.cfg_ctx.active, repeat=1, skip_first=0),
-            on_trace_ready=self_tensorboard_trace_handler(self.cfg_ctx.prof_path, os.getenv('DP_DATA_DIR', './dp_data'),
-                                                          analyse_flag=self.cfg_ctx.analyse),
+            on_trace_ready=tensorboard_trace_handler(self.cfg_ctx.prof_path, analyse_flag=self.cfg_ctx.analyse),
             record_shapes=self.cfg_ctx.record_shapes,
             profile_memory=self.cfg_ctx.profile_memory,
             with_stack=self.cfg_ctx.with_stack,

@@ -1,7 +1,6 @@
 import os.path
 import json
 import os
-import shutil
 from sys import getsizeof
 from typing import Optional, Iterable, Callable, Any
 
@@ -138,38 +137,6 @@ class _KinetoProfile:
 
     def _support_export_stacks_metrics(self):
         return [Constant.METRIC_CPU_TIME, Constant.METRIC_NPU_TIME]
-
-
-@_no_exception_func()
-def move_file_to_self_path(file_path, self_input_path):
-    try:
-        print(f'Move Path from {file_path} to {self_input_path}')
-        if os.path.exists(self_input_path):
-            return False
-        shutil.move(file_path, self_input_path)
-        return True
-    except Exception as e:
-        print(str(e))
-        return False
-
-
-@_no_exception_func()
-def self_tensorboard_trace_handler(ori_path, dst_path, dir_name:str = None,
-                                   worker_name: str = None, analyse_flag: bool = True):
-    ProfPathCreator().init(worker_name=worker_name, dir_name=dir_name)
-
-    def handler_fn(prof_inst) -> None:
-        if analyse_flag:
-            prof_inst.analyse()
-
-        result = move_file_to_self_path(prof_inst.prof_path,
-                                        os.path.join(dst_path, os.path.basename(prof_inst.prof_path)))
-        if result == True:
-            print(f"The file has beed successfully moved to the path: {dst_path}")
-        else:
-            print(f"moving file error:{result}")
-
-    return handler_fn
 
 
 @_no_exception_func()
