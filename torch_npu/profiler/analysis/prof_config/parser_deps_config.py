@@ -60,12 +60,12 @@ class ParserDepsConfig:
         Constant.MEMORY_DB_PARSER: {Constant.MODE: ConcurrentMode.PTHREAD,
                                     Constant.DEPS: [Constant.DB_PARSER, Constant.MEMORY_PREPARE, Constant.FWK_API_DB_PARSER]},
         Constant.STEP_INFO_DB_PARSER: {Constant.MODE: ConcurrentMode.PTHREAD,
-                                       Constant.DEPS: [Constant.DB_PARSER, Constant.TREE_BUILD_PARSER]},
+                                       Constant.DEPS: [Constant.DB_PARSER, Constant.TREE_BUILD_PARSER, Constant.MEMORY_DB_PARSER]},
         Constant.COMMUNICATION_DB_PARSER: {Constant.MODE: ConcurrentMode.PTHREAD,
                                            Constant.DEPS: [Constant.DB_PARSER, Constant.CANN_ANALYZE_PARSER,
                                                            Constant.STEP_INFO_DB_PARSER]},
         Constant.TRACE_STEP_TIME_DB_PARSER: {Constant.MODE: ConcurrentMode.PTHREAD,
-                                             Constant.DEPS: [Constant.DB_PARSER, Constant.STEP_INFO_DB_PARSER]}
+                                             Constant.DEPS: [Constant.DB_PARSER, Constant.STEP_INFO_DB_PARSER, Constant.COMMUNICATION_DB_PARSER]}
     }
 
     ONLY_FWK_CONFIG = {
