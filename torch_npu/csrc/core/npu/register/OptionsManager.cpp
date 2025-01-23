@@ -136,14 +136,32 @@ uint32_t OptionsManager::GetHCCLConnectTimeout()
 uint32_t OptionsManager::GetHCCLExecTimeout()
 {
     char* env_val = std::getenv("HCCL_EXEC_TIMEOUT");
-    int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 0;
+    int64_t envFlag;
+    if (env_val != nullptr) {
+        envFlag = strtol(env_val, nullptr, 10);
+        if (envFlag < 0) {
+            envFlag = -1;
+            TORCH_NPU_WARN_ONCE("The set HCCL_EXEC_TIMEOUT is less than 0, set HCCL_EXEC_TIMEOUT to default value.");
+        }
+    } else {
+        envFlag = -1;
+    }
     return static_cast<uint32_t>(envFlag);
 }
 
 uint32_t OptionsManager::GetHCCLEventTimeout()
 {
     char* env_val = std::getenv("HCCL_EVENT_TIMEOUT");
-    int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 0;
+    int64_t envFlag;
+    if (env_val != nullptr) {
+        envFlag = strtol(env_val, nullptr, 10);
+        if (envFlag < 0) {
+            envFlag = -1;
+            TORCH_NPU_WARN_ONCE("The set HCCL_EVENT_TIMEOUT is less than 0, set HCCL_EVENT_TIMEOUT to default value.");
+        }
+    } else {
+        envFlag = -1;
+    }
     return static_cast<uint32_t>(envFlag);
 }
 
