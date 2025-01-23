@@ -719,19 +719,34 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     uint32_t hccl_event_timeout = c10_npu::option::OptionsManager::GetHCCLEventTimeout();
     uint32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
     if (hccl_event_timeout > 0) {
-        kOpWaitTimeout = hccl_event_timeout;
-        ASCEND_LOGI("Set op wait timeout to %u.", hccl_event_timeout);
-    } else {
-        // When no env, the default value is 0
-        if (hccl_exec_timeout > 0) {
-            kOpWaitTimeout = hccl_exec_timeout + kOpWaitTimeoutOffset;
-            if (kOpWaitTimeout <= hccl_exec_timeout) {
-                kOpWaitTimeout = UINT_MAX;
+        if (hccl_exec_timeout < 0) {
+            if (hccl_event_timeout < kOpWaitTimeout) {
+                TORCH_NPU_WARN_ONCE("The set HCCL_EVENT_TIMEOUT is less than the default HCCL_EXEC_TIMEOUT.");
+            }
+            kOpWaitTimeout = hccl_event_timeout;
+        } else if (hccl_exec_timeout == 0) {
+            kOpWaitTimeout = 0;
+            TORCH_NPU_WARN_ONCE("The set HCCL_EVENT_TIMEOUT is less than the set HCCL_EXEC_TIMEOUT.");
+        } else {
+            kOpWaitTimeout = hccl_event_timeout;
+            if (hccl_event_timeout < hccl_exec_timeout) {
+                TORCH_NPU_WARN_ONCE("The set HCCL_EVENT_TIMEOUT is less than the set HCCL_EXEC_TIMEOUT.");
             }
         }
-        ASCEND_LOGI(
-            "Get env HCCL_EXEC_TIMEOUT value %u, and set op wait timeout to %u.", hccl_exec_timeout, kOpWaitTimeout);
     }
+    if (hccl_event_timeout == 0) {
+        kOpWaitTimeout = 0;
+    }
+    if (hccl_event_timeout < 0) {
+        if (hccl_exec_timeout == 0) {
+            kOpWaitTimeout = 0;
+            TORCH_NPU_WARN_ONCE("The default HCCL_EVENT_TIMEOUT is less than the set HCCL_EXEC_TIMEOUT.");
+        }
+        if (hccl_exec_timeout > 0 && hccl_exec_timeout > kOpWaitTimeout) {
+            TORCH_NPU_WARN_ONCE("The default HCCL_EVENT_TIMEOUT is less than the set HCCL_EXEC_TIMEOUT.");
+        }
+    }
+    ASCEND_LOGI("Set op wait timeout to %u.", kOpWaitTimeout);
     NPU_CHECK_SUPPORTED_OR_ERROR(c10_npu::acl::AclrtSetOpWaitTimeout(kOpWaitTimeout));
     char* blockingWait = getenv(HCCL_BLOCKING_WAIT);
     try {
