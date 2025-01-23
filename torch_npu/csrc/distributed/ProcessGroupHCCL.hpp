@@ -629,5 +629,11 @@ private:
 
     // Desync debug helper
     void logWorkEnd(WorkHCCL& work);
+
+    static std::string getMstxHcclMsg(const std::string &opName,
+                                      HcclReduceOp opType,
+                                      uint64_t dataCnt,
+                                      HcclDataType dataType,
+                                      HcclComm comm);
 };
 } // namespace c10d_npu

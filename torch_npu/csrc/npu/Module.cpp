@@ -255,6 +255,32 @@ PyObject* THNPModule_msTxMark(PyObject* self, PyObject* args)
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPMOdule_mstxMarkWithStream(PyObject* self, PyObject* args)
+{
+    HANDLE_TH_ERRORS
+    const char *message;
+    PyObject* stream_o = nullptr;
+    if (!PyArg_ParseTuple(args, "sO", &message, &stream_o)) {
+        return nullptr;
+    }
+    aclrtStream stream = static_cast<aclrtStream>(PyLong_AsVoidPtr(stream_o));
+    torch_npu::profiler::MarkWithStream(message, stream);
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPMOdule_mstxMarkOnHost(PyObject* self, PyObject* args)
+{
+    HANDLE_TH_ERRORS
+    const char *message;
+    if (!PyArg_ParseTuple(args, "s", &message)) {
+        return nullptr;
+    }
+    torch_npu::profiler::MarkOnHost(message);
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
 static PyObject* THNPModule_initExtension(PyObject* self, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
@@ -1135,6 +1161,8 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_tensor_construct_from_storage", (PyCFunction)THNPModule_tensor_construct_from_storage, METH_VARARGS, nullptr},
     {"_tensor_storage_resize", (PyCFunction)THNPModule_tensor_storage_resize, METH_VARARGS, nullptr},
     {"_mark", (PyCFunction)THNPModule_msTxMark, METH_VARARGS, nullptr},
+    {"_mark_with_stream", (PyCFunction)THNPMOdule_mstxMarkWithStream, METH_VARARGS, nullptr},
+    {"_mark_on_host", (PyCFunction)THNPMOdule_mstxMarkOnHost, METH_VARARGS, nullptr},
     {nullptr}};
 
 TORCH_NPU_API PyMethodDef* THNPModule_get_methods() {

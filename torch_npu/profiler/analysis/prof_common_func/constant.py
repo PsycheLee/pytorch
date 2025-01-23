@@ -279,8 +279,8 @@ class DbConstant():
     TABLE_CANN_API = "CANN_API"
     # task table name
     TABLE_TASK = "TASK"
-    # communicate op table name
-    TABLE_COMMUNICATE_OP = "COMMUNICATE_OP"
+    # communication op table name
+    TABLE_COMMUNICATION_OP = "COMMUNICATION_OP"
     # compute task table name
     TABLE_COMPUTE_TASK_INFO = "COMPUTE_TASK_INFO"
     # communication task table name
@@ -427,7 +427,7 @@ class TableColumnsManager():
             ("preparing", Constant.SQL_NUMERIC_TYPE)
         ],
         DbConstant.TABLE_HOST_INFO : [
-            ('hostUid', Constant.SQL_INTEGER_TYPE),
+            ('hostUid', Constant.SQL_TEXT_TYPE),
             ('hostName', Constant.SQL_TEXT_TYPE)
         ],
         DbConstant.TABLE_STEP_TIME : [
