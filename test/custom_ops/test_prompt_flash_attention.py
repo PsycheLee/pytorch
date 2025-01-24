@@ -19,7 +19,7 @@ class TestPromptFlashAttention(TestCase):
         return attn_output1
 
     def custom_op_exec(self, query, key, value, head_dim):
-        scale = 1 / math.sqrt(head_dim)
+        scale = 1.0 / math.sqrt(head_dim)
         return torch_npu.npu_prompt_flash_attention(
             query, key, value, num_heads=32, input_layout="BNSD", scale_value=scale, pre_tokens=65535, next_tokens=65535, sparse_mode=0)
 
