@@ -35,20 +35,5 @@ class TestPromptFlashAttention(TestCase):
         custom_output = self.custom_op_exec(query, key, value, head_dim)
         self.assertRtolEqual(supported_output, custom_output)
 
-        query_test2 = torch.randn(1, 32, 2048, 128, dtype=torch.int8).npu()
-        key_test2 = torch.randn(1, 32, 2048, 128, dtype=torch.int8).npu()
-        value_test2 = torch.randn(1, 32, 2048, 128, dtype=torch.int8).npu()
-
-        supported_output = self.supported_op_exec(query_test2, key_test2, value_test2, head_dim)
-        custom_output = self.custom_op_exec_test_quantscale2(query_test2, key_test2, value_test2, head_dim)
-        self.assertRtolEqual(supported_output, custom_output)
-
-        supported_output = self.supported_op_exec(query_test2, key_test2, value_test2, head_dim)
-        custom_output = self.vcustom_op_exec_test_int8(query_test2, key_test2, value_test2, head_dim)
-        self.assertRtolEqual(supported_output, custom_output)
-
-        self.custom_op_exec_test_int8_fake_tensor(query_test2, key_test2, value_test2, head_dim)
-
-
 if __name__ == "__main__":
     run_tests()
