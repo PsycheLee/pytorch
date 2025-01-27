@@ -22,7 +22,8 @@ bool StorageDescHelper::IsSameDesc(const torch_npu::NPUStorageDesc &a, const tor
             return false;
         }
     }
-    return (a.base_sizes_ == b.base_sizes_) && (a.base_strides_ == b.base_strides_) && (a.storage_sizes_ == b.storage_sizes_);
+    return (a.base_sizes_ == b.base_sizes_) && (a.base_strides_ == b.base_strides_) && (a.storage_sizes_ == b.storage_sizes_) &&
+           (a.data_type_ == b.data_type_);
 }
 
 bool StorageDescHelper::IsSameDesc(const at::Tensor &a, const at::Tensor &b)
