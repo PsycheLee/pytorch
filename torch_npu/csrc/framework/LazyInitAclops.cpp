@@ -176,11 +176,32 @@ void LazyInitAclopsCore()
 
 void LazyInitAclops()
 {
+    static int acl_op_init_mode = c10_npu::option::OptionsManager::GetAclOpInitMode();
+    if (acl_op_init_mode == 0) {
+        return;
+    }
+    NPU_CHECK_ERROR(acl_op_init_mode != 2, "Acl op is disabled! Please check the environment variable ACL_OP_INIT_MODE.");
+
     if (!encounteredAclops.exchange(true) && c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
         RECORD_FUNCTION("LazyInitAclops", std::vector<c10::IValue>({}));
         LazyInitAclopsCore();
         ASCEND_LOGI("Lazy init for aclops finished.")
     }
+}
+
+void InitAclopsCore()
+{
+    SetPrecisionMode();
+    MakeCompileCacheDirAndSetOption();
+    GetAndSetDefaultJitCompileByAcl();
+    SetHF32DefaultValue();
+}
+
+void InitAclops()
+{
+    RECORD_FUNCTION("InitAclops", std::vector<c10::IValue>({}));
+    InitAclopsCore();
+    ASCEND_LOGI("Init for aclops finished.")
 }
 
 }  // namespace aclops
