@@ -38,6 +38,29 @@ def npu_prompt_flash_attention_forward(query, key, value, *, padding_mask=None, 
     else:
         return torch.empty_like(query, dtype=query.dtype)
 
+@impl(m, "npu_mla_prolog")
+def npu_mla_prolog_forward(token_x, weight_dq, weight_uq_qr, weight_uk, weight_dkv_kr, rmsnorm_gamma_cq, rmsnorm_gamma_ckv, 
+                   rope_sin, rope_cos, cache_index, kv_cache, kr_cache, *, dequant_scale_cq=None, 
+                   dequant_scale_qc_qr=None, dequant_scale_ckv_kr=None, quant_scale_cq=None, 
+                   rmsnorm_epsilon_cq=1e-5, rmsnorm_epsilon_ckv=1e-5, cache_mode="BNSD"):
+    query_shape = []
+    query_shape.append(token_x.size(0))
+    query_shape.append(token_x.size(1))
+    query_shape.append(weight_uk.size(0))
+    query_shape.append(weight_uk.size(2))
+
+    query_rope_shape = []
+    query_rope_shape.append(token_x.size(0))
+    query_rope_shape.append(token_x.size(1))
+    query_rope_shape.append(weight_uk.size(0))
+    query_rope_shape.append(rope_sin.size(2))
+
+    query = torch.empty(query_shape, dtype=token_x.dtype, device='meta')
+    query_rope = torch.empty(query_rope_shape, dtype=token_x.dtype, device='meta')
+    kv_cache_out = torch.empty_like(kv_cache, dtype=kv_cache.dtype, device='meta')
+    kr_cache_out = torch.empty_like(kr_cache, dtype=kr_cache.dtype, device='meta')
+
+    return (query, query_rope, kv_cache_out, kr_cache_out)
 
 @impl(m, "npu_fusion_attention")
 def npu_fusion_attention_forward(query, key, value, head_num, input_layout, pse=None, padding_mask=None,
