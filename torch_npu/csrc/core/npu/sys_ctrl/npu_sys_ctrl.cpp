@@ -164,7 +164,13 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
         c10_npu::acl::AclrtSetDeviceSatMode(aclrtFloatOverflowMode::ACL_RT_OVERFLOW_MODE_SATURATION);
     }
 
-    at_npu::aclops::InitializeJitCompilationMode();
+    int acl_op_init_mode = c10_npu::option::OptionsManager::GetAclOpInitMode();
+    if (acl_op_init_mode == 0) {
+        at_npu::aclops::InitAclops();
+    } else {
+        at_npu::aclops::InitializeJitCompilationMode();
+    }
+
     // set default allow_internal_format value
     if (c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend910_9391) {
         SetDefaultAllowInternalFromatDisable();
