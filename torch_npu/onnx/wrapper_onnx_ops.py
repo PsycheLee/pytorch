@@ -732,7 +732,7 @@ class _NPUMaskedSoftmaxWithRelPosBiasOP(torch.autograd.Function):
 
     @staticmethod
     def forward(ctx, *args, **kwargs):
-        return torch.ops.npu.npu_masked_softmax_with_rel_pos_bias(*args, **kwargs)
+        return torch.ops.npu.npu_masked_softmax_with_rel_pos_bias(*args, **kwargs) 
 
     @staticmethod
     def symbolic(g, x: Tensor, atten_mask: Optional[Tensor], relative_pos_bias: Tensor, scale_value: float = 1.0,
