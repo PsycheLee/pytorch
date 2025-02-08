@@ -7,7 +7,8 @@ import torch
 import torch.nn as nn
 from torch.testing._internal.common_utils import (TestCase, run_tests)
 
-RUN_NPU = torch.npu.is_available()
+AUTO_LOAD = hasattr(torch, "_is_device_backend_autoload_enabled") and torch._is_device_backend_autoload_enabled()
+RUN_NPU = AUTO_LOAD and torch.npu.is_available()
 
 
 class AutoloadTest(TestCase):
