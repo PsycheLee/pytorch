@@ -17,14 +17,16 @@ from test_reduce_scatter import HcclReduceScatterTestBase
 class HcclReduceScatterBaseTest(HcclReduceScatterTestBase):
 
     @classmethod
-    def _test_reduce_scatter_base(cls, rank, input_list, world_size, init_pg, c2p):
+    # pylint:disable=huawei-too-many-arguments
+    def _test_reduce_scatter_base(cls, rank, input_list, world_size, init_pg, c2p, p2c, reduce_op=dist.ReduceOp.SUM):
         pg = init_pg(rank, world_size)
         input_list_npu = [input.npu() for input in input_list]
         input_tensor = torch.cat(input_list_npu)
         output = torch.empty_like(input_list_npu[rank])
-        pg._reduce_scatter_base(output, input_tensor)
+        pg._reduce_scatter_base(output, input_tensor, reduce_op)
         c2p.put((rank, output.cpu()))
         pg.barrier()
+        p2c.get()
 
     @skipIfUnsupportMultiNPU(2)
     def test_reduce_scatter_base(self):
