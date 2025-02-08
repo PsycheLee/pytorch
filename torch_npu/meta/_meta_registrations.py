@@ -54,7 +54,7 @@ def npu_fused_infer_attention_score_forward(query, key, value, *, pse_shift=None
                                       quant_offset2=None, antiquant_scale=None, antiquant_offset=None, block_table=None,
                                       query_padding_size=None, kv_padding_size=None, key_antiquant_scale=None, key_antiquant_offset=None,
                                       value_antiquant_scale=None, value_antiquant_offset=None, key_shared_prefix=None, value_shared_prefix=None,
-                                      actual_shared_prefix_len=None, num_heads=1, scale=1.0, pre_tokens=2147483647, next_tokens=2147483647,
+                                      actual_shared_prefix_len=None, query_rope=None, key_rope=None, num_heads=1, scale=1.0, pre_tokens=2147483647, next_tokens=2147483647,
                                       input_layout="BSH", num_key_value_heads=0, sparse_mode=0, inner_precise=0, block_size=0, antiquant_mode=0,
                                       softmax_lse_flag=False, key_antiquant_mode=0, value_antiquant_mode=0):
     tmp_out = torch.empty_like(query, dtype=query.dtype, device='meta')
@@ -308,6 +308,62 @@ def npu_masked_softmax_with_rel_pos_bias_meta(x, atten_mask, relative_pos_bias, 
     return torch.empty_like(x, dtype=x.dtype)
 
 
+@impl(m, "npu_moe_distribute_dispatch")
+def npu_moe_distribute_dispatch_meta(x, expert_ids, group_ep, group_tp, ep_world_size, tp_world_size, ep_rank_id, tp_rank_id, expert_shard_type,
+                                   shared_expert_rank_num, moe_expert_num, scales=None, quant_mode=0, global_bs=0):
+    n = x.size(0)
+    h = x.size(1)
+    k = expert_ids.size(1)
+
+    shared_front = 0
+    outDtype = x.dtype
+    if expert_shard_type == 0:
+        shared_front = 1
+
+    local_moe_expert_num = 0
+    global_bs_real = 0
+    if global_bs == 0:
+        global_bs_real = n * ep_world_size
+    else:
+        global_bs_real = global_bs
+    a = 0
+    if shared_front == 1:
+        if ep_rank_id < shared_expert_rank_num:
+            local_moe_expert_num = 1
+            a = global_bs_real // shared_expert_rank_num
+        else:
+            local_moe_expert_num = moe_expert_num // (ep_world_size - shared_expert_rank_num)
+            a = global_bs_real * local_moe_expert_num
+    else:
+        if ep_rank_id >= ep_world_size - shared_expert_rank_num:
+            local_moe_expert_num = 1
+            a = global_bs_real // shared_expert_rank_num
+        else:
+            local_moe_expert_num = moe_expert_num // (ep_world_size - shared_expert_rank_num)
+            a = global_bs_real * local_moe_expert_num
+
+    if scales is not None or quant_mode != 0:
+        outDtype = torch.int8
+    local_moe_expert_num = int(local_moe_expert_num)
+    expand_x = x.new_empty(tuple([a * tp_world_size, h]), dtype=outDtype)
+    dynamic_scales = x.new_empty(tuple([a * tp_world_size]), dtype=torch.float32)
+    expand_idx = x.new_empty(tuple([n * k]), dtype=torch.int32)
+    expert_token_nums = x.new_empty(tuple([local_moe_expert_num]), dtype=torch.int64)
+    ep_recv_counts = x.new_empty(tuple([moe_expert_num + shared_expert_rank_num]), dtype=torch.int32)
+    tp_recv_counts = x.new_empty(tuple([tp_world_size]), dtype=torch.int32)
+    return (expand_x, dynamic_scales, expand_idx, expert_token_nums, ep_recv_counts, tp_recv_counts)
+
+
+@impl(m, "npu_moe_distribute_combine")
+def npu_moe_distribute_combine_meta(expand_x, expert_ids, expand_idx, ep_send_counts, tp_send_counts, expert_scales, group_ep, group_tp, ep_world_size, tp_world_size, ep_rank_id, tp_rank_id, expert_shard_type,
+                                   shared_expert_rank_num, moe_expert_num, global_bs=0):
+    dim_list = []
+    dim_list.append(expert_ids.size(0))
+    dim_list.append(expand_x.size(1))
+
+    return expand_x.new_empty(tuple(dim_list), dtype=expand_x.dtype)
+
+
 @impl(m, "npu_ffn")
 def npu_ffn_meta(x, weight1, weight2, activation, *, expert_tokens=None, expert_tokens_index=None, bias1=None,
                  bias2=None, scale=None, offset=None, deq_scale1=None, deq_scale2=None, antiquant_scale1=None,
@@ -327,29 +383,37 @@ def npu_ffn_meta(x, weight1, weight2, activation, *, expert_tokens=None, expert_
 
 
 @impl(m, "npu_grouped_matmul")
+@impl(m, "npu_grouped_matmul.List")
 def npu_grouped_matmul_meta(x, weight, *, bias=None, scale=None, offset=None, antiquant_scale=None,
                             antiquant_offset=None, per_token_scale=None, group_list=None, 
                             activation_input=None, activation_quant_scale=None, activation_quant_offset=None,
                             split_item=0, group_type=-1, group_list_type=0, act_type=0, output_dtype=None):
     y = []
     num_x = len(x)
+    singleWeight = len(weight) == 1 and len(weight[0].shape) == 3
+    n = weight[0].shape[2] if singleWeight else weight[0].shape[1]
     if num_x > 0 and output_dtype is None:
         output_dtype = x[0].dtype
     if split_item == 0:
         for i in range(num_x):
-            y.append(x[i].new_empty((*x[i].shape[:-1], weight[i].shape[1]), dtype=output_dtype))
+            ni = n if singleWeight else weight[i].shape[1]
+            y.append(x[i].new_empty((*x[i].shape[:-1], ni), dtype=output_dtype))
     elif split_item == 1:
-        num_group_list = len(group_list)
-        y.append(x[0].new_empty((group_list[0], weight[0].shape[1]), dtype=output_dtype))
+        num_group_list = group_list.shape[0] if isinstance(group_list, torch.Tensor) else len(group_list)
+        pre_offset = group_list[0]
+        y.append(x[0].new_empty((pre_offset, n), dtype=output_dtype))
         for i in range(1, num_group_list):
-            y.append(x[0].new_empty((group_list[i] - group_list[i - 1], weight[i].shape[1]), dtype=output_dtype))
+            ni = n if singleWeight else weight[i].shape[1]
+            cur_offset = group_list[i]
+            y.append(x[0].new_empty((cur_offset - pre_offset, ni), dtype=output_dtype))
+            pre_offset = cur_offset
     elif split_item == 2:
         dim_m = 0
         for i in range(num_x):
             dim_m += x[i].shape[0]
-        y.append(x[0].new_empty((dim_m, weight[0].shape[1]), dtype=output_dtype))
+        y.append(x[0].new_empty((dim_m, n), dtype=output_dtype))
     elif split_item == 3:
-        y.append(x[0].new_empty((x[0].shape[0], weight[0].shape[1]), dtype=output_dtype))
+        y.append(x[0].new_empty((x[0].shape[0], n), dtype=output_dtype))
 
     return y
 
