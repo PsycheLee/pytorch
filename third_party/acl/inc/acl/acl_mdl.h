@@ -165,6 +165,18 @@ typedef struct aclAippInfo {
     aclAippExtendInfo *aippExtend; /**< reserved parameters, current version needs to be null */
 } aclAippInfo;
 
+typedef enum {
+    ACL_MODEL_CAPTURE_MODE_GLOBAL = 0,
+    ACL_MODEL_CAPTURE_MODE_THREAD_LOCAL,
+    ACL_MODEL_CAPTURE_MODE_RELAXED,
+} aclmdlCaptureMode;
+
+typedef enum {
+    ACL_MODEL_CAPTURE_STATUS_NONE = 0,
+    ACL_MODEL_CAPTURE_STATUS_ACTIVE,
+    ACL_MODEL_CAPTURE_STATUS_INVALIDATED,
+} aclmdlCaptureStatus;
+
 /**
  * @ingroup AscendCL
  * @brief Create data of type aclmdlDesc
@@ -1248,6 +1260,56 @@ ACL_FUNC_VISIBILITY aclError aclmdlSetConfigOpt(aclmdlConfigHandle *handle, aclm
  * @retval Failure return NULL
  */
 ACL_FUNC_VISIBILITY const char *aclmdlGetTensorRealName(const aclmdlDesc *modelDesc, const char *name);
+
+/**
+ * @ingroup AscendCL
+ * @brief begin capture
+ * @param stream [IN] set the stream to be captured
+ * @param mode [IN] reserved. Not used currently. Compatible with CUDA
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclmdlBeginCapture(aclrtStream stream, const aclmdlCaptureMode mode);
+
+/**
+ * @ingroup AscendCL
+ * @brief obtain the capture information of a stream
+ * @param stream [IN] stream to be queried
+ * @param status [OUT] return the stream status
+ * @param modelId [OUT] return the model id
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclmdlGetCaptureInfo(aclrtStream stream, aclmdlCaptureStatus *status, uint32_t *modelId);
+
+/**
+ * @ingroup AscendCL
+ * @brief end the stream capture and obtain the corresponding model
+ * @param stream [IN] stream to be ended
+ * @param modelId [OUT] return the model id
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclmdlEndCapture(aclrtStream stream, uint32_t *modelId);
+
+/**
+ * @ingroup AscendCL
+ * @brief obtain the number of nodes in the corresponding model
+ * @param modelId [IN] model to be queried
+ * @param num [OUT] mumber of returned model nodes
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclmdlGetNodes(uint32_t modelId, uint32_t *num);
+
+/**
+ * @ingroup AscendCL
+ * @brief print model information
+ * @param modelId [IN] model information needs to be printed
+ * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval OtherValues Failure
+ */
+ACL_FUNC_VISIBILITY aclError aclmdlDebugPrint(uint32_t modelId);
 
 #ifdef __cplusplus
 }
