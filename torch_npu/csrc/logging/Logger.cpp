@@ -23,12 +23,12 @@ void Logger::setAllowLevel(LoggingLevel level)
     allow_level_ = level;
 }
 
-void Logger::setModule(const std::string& module);
+void Logger::setModule(const std::string& module)
 {
     module_ = module;
 }
 
-std::string Logger::getModule();
+std::string Logger::getModule()
 {
     return module_;
 }
