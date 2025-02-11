@@ -130,6 +130,14 @@ from .backends import *  # noqa: F403
 from ._backends import *  # noqa: F403
 from .deterministic import enable_deterministic_with_backward, disable_deterministic_with_backward # noqa: F403
 
+from .graphs import (
+    NPUGraph,
+    graph,
+    graph_pool_handle,
+    is_current_stream_capturing,
+    make_graphed_callables,
+)
+
 # init profiler
 if not torch_npu._C._profiler_init():
     raise RuntimeError("proflier initialization failed" + prof_error(ErrCode.UNAVAIL))

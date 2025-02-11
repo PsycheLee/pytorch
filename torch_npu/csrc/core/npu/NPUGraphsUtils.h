@@ -79,8 +79,7 @@ inline CaptureStatus currentStreamCaptureStatusMayInitCtx() {
 // Use this version where you don't want to create a CUDA context if none exists.
 inline CaptureStatus currentStreamCaptureStatus() {
   // don't create a context if we don't have to
-  // TODO: don't set device
-  if (current_device()) {
+  if (current_device() >= 0) {
     return currentStreamCaptureStatusMayInitCtx();
   } else {
     return CaptureStatus::None;
