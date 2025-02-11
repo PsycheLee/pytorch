@@ -45,7 +45,8 @@ def _update_log_state_from_env():
         log_names = list(filter(lambda log_name:
             torch._logging._internal._is_valid_module(get_name_level_pair(log_name)[0]), log_names))
         log_setting = ",".join(log_names)
-        os.environ["TORCH_LOGS"] = log_setting
-        torch._logging._internal._update_log_state_from_env()
+        if log_setting != "":
+            os.environ["TORCH_LOGS"] = log_setting
+            torch._logging._internal._update_log_state_from_env()
 
 _update_log_state_from_env()
