@@ -21,6 +21,8 @@ public:
     ~Logger() = default;
 
     void setAllowLevel(LoggingLevel level);
+    void setModule(const std::string& module);
+    std::string getModule();
     void debug(const char* format, ...);
     void info(const char* format, ...);
     void warn(const char* format, ...);
@@ -32,6 +34,7 @@ private:
 
     LoggingLevel allow_level_ = LoggingLevel::WARNING;
     std::string name_;
+    std::string module_;
 };
 
 }

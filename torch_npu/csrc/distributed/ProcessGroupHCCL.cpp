@@ -328,7 +328,7 @@ int ProcessGroupHCCL::deviceId_ = -1;
 int ProcessGroupHCCL::numRanks_ = -1;
 std::string ProcessGroupHCCL::exceptionMessage_ = "";
 std::atomic<bool> ProcessGroupHCCL::shouldDump_(false);
-npu_logging::Logger logger = npu_logging::logging().getLogger("torch_npu.distributed");
+std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.distributed");
 
 std::string dump_hccl_trace(
     bool includeCollectives,
@@ -870,7 +870,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
         global_ = this;
     }
     ASCEND_LOGI("process group created, group id is %s.", options_->group_id.c_str());
-    logger.info("process group created, group id is %s.", options_->group_id.c_str());
+    logger->info("process group created, group id is %s.", options_->group_id.c_str());
 }
 
 void ProcessGroupHCCL::setSequenceNumberForGroup() {}
@@ -1052,7 +1052,7 @@ ProcessGroupHCCL::~ProcessGroupHCCL()
         devHCCLCommMap_.clear();
     }
     ASCEND_LOGI("process group destroyed, group id is %s.", options_->group_id.c_str());
-    logger.info("process group destroyed, group id is %s.", options_->group_id.c_str());
+    logger->info("process group destroyed, group id is %s.", options_->group_id.c_str());
 }
 
 std::future<bool> ProcessGroupHCCL::launchAsyncPythonTracebackDump()

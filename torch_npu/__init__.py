@@ -41,6 +41,7 @@ import torch_npu.npu.aclnn
 import torch_npu.optim
 import torch_npu.dynamo
 import torch_npu._C
+import torch_npu._logging
 from torch_npu import profiler
 from torch_npu.npu.amp.sharded_grad_scaler import _ShardedGradScaler
 from torch_npu.contrib.function import npu_functional
@@ -58,7 +59,6 @@ from torch_npu.distributed.checkpoint.checkpoint import _apply_dcp_patch
 from torch_npu.npu._stream_check import apply_sanitizer_patch
 from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.asd.asd import _asd_patch
-from torch_npu._logging._internal import _logging_patch, _add_logging_module
 from torch_npu._C._distributed_c10d import ParallelStore
 from .version import __version__ as __version__
 from .meta import _meta_registrations
@@ -175,10 +175,6 @@ _apply_class_patches()
 _asd_patch()
 _except_handler.patch_excepthook()
 
-# init logging
-torch_npu._C._logging_init()
-_logging_patch()
-_add_logging_module()
 
 _warn_msg = {
     "DropoutWithByteMask" : "torch.nn.DropoutWithByteMask is deprecated and will be removed in future version. Use torch_npu.contrib.module.DropoutWithByteMask instead.",

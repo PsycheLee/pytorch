@@ -23,6 +23,16 @@ void Logger::setAllowLevel(LoggingLevel level)
     allow_level_ = level;
 }
 
+void Logger::setModule(const std::string& module);
+{
+    module_ = module;
+}
+
+std::string Logger::getModule();
+{
+    return module_;
+}
+
 void Logger::log(LoggingLevel level, const char* format, ...)
 {
     va_list args;
