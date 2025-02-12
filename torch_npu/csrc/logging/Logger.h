@@ -22,7 +22,6 @@ public:
 
     void setAllowLevel(LoggingLevel level);
     void setModuleAlias(const std::string& alias);
-    std::string getName();
     std::string getModuleAlias();
     void debug(const char* format, ...);
     void info(const char* format, ...);

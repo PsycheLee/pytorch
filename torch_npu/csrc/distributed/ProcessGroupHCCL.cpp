@@ -328,7 +328,7 @@ int ProcessGroupHCCL::deviceId_ = -1;
 int ProcessGroupHCCL::numRanks_ = -1;
 std::string ProcessGroupHCCL::exceptionMessage_ = "";
 std::atomic<bool> ProcessGroupHCCL::shouldDump_(false);
-std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch_npu.distributed");
+std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch.distributed");
 
 std::string dump_hccl_trace(
     bool includeCollectives,

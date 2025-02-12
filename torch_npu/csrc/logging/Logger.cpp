@@ -32,11 +32,6 @@ std::string Logger::getModuleAlias()
 {
     return alias_;
 }
-std::string Logger::getName()
-{
-    return name_;
-}
-
 
 void Logger::log(LoggingLevel level, const char* format, ...)
 {
@@ -90,7 +85,7 @@ void Logger::info(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::DEBUG, format, args);
+    log(LoggingLevel::INFO, format, args);
     va_end(args);
 }
 
@@ -101,7 +96,7 @@ void Logger::warn(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::DEBUG, format, args);
+    log(LoggingLevel::WARNING, format, args);
     va_end(args);
 }
 
@@ -112,7 +107,7 @@ void Logger::error(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::DEBUG, format, args);
+    log(LoggingLevel::ERROR, format, args);
     va_end(args);
 }
 
@@ -123,7 +118,7 @@ void Logger::critical(const char* format, ...)
     }
     va_list args;
     va_start(args, format);
-    log(LoggingLevel::DEBUG, format, args);
+    log(LoggingLevel::CRITICAL, format, args);
     va_end(args);
 }
 
