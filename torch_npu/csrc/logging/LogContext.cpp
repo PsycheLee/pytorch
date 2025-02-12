@@ -16,6 +16,10 @@ void LogContext::setLogs(const std::unordered_map<std::string, int>& aliasLevels
     auto iter = aliasLevels_.find("torch");
     if (iter != aliasLevels_.end()) {
         allLevel_ = static_cast<LoggingLevel>(iter->second);
+        std::cout << "loggingTest setLogs allLevel_ is " << iter->second << std::endl;
+    }
+    for (auto iter = aliasLevels_.begin(); iter != aliasLevels_.end(); iter++) {
+        std::cout << "loggingTest setLogs aliasLevels_ alias is " << iter->first << ", level is " << iter->second << std::endl;
     }
     for (auto iter = loggers_.begin(); iter != loggers_.end(); iter++) {
         LoggingLevel level = allLevel_;
