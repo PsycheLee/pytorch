@@ -5,6 +5,7 @@ import atexit
 import traceback
 import ctypes
 import warnings
+import logging
 
 from functools import wraps
 
@@ -40,6 +41,7 @@ import torch_npu.npu.aclnn
 import torch_npu.optim
 import torch_npu.dynamo
 import torch_npu._C
+import torch_npu._logging
 from torch_npu import profiler
 from torch_npu.npu.amp.sharded_grad_scaler import _ShardedGradScaler
 from torch_npu.contrib.function import npu_functional
@@ -173,6 +175,7 @@ _apply_class_patches()
 _asd_patch()
 _except_handler.patch_excepthook()
 
+
 _warn_msg = {
     "DropoutWithByteMask" : "torch.nn.DropoutWithByteMask is deprecated and will be removed in future version. Use torch_npu.contrib.module.DropoutWithByteMask instead.",
     "dropout_with_byte_mask" : "torch.nn.functional.dropout_with_byte_mask is deprecated and will be removed in future version. Use torch_npu.contrib.function.dropout_with_byte_mask instead.",
@@ -201,6 +204,10 @@ def _new_process_group_hccl_helper(dist_backend_opts, pg_options):
     pg_options._timeout = dist_backend_opts.timeout
     pg_options.global_ranks_in_group = dist_backend_opts.global_ranks_in_group
     pg_options.group_id = dist_backend_opts.group_id
+    logger = logging.getLogger("torch.distributed")
+    logger.info("_new_process_group_hccl_helper, group_id is {}, group_rank is {}, group_size is {}".format(
+        pg_options.group_id, group_rank, group_size))
+    logger.debug(f"_new_process_group_hccl_helper, global_ranks_in_group is {pg_options.global_ranks_in_group}")
     return torch_npu._C._distributed_c10d.ProcessGroupHCCL(store, group_rank, group_size, pg_options)
 
 
