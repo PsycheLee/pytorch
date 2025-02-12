@@ -24,7 +24,7 @@ void LogContext::setLogs(const std::unordered_map<std::string, int>& aliasLevels
             level = static_cast<LoggingLevel>(iterLevel->second);
         }
         iter->second->setAllowLevel(level);
-        std::cout << "loggingTest setLogs nameKey is " << iter->second->getModuleAlias() << ", search level, second is" << iterLevel->second << std::endl;
+        std::cout << "loggingTest setLogs nameKey is " << iter->second->getModuleAlias() << ", search level, second is " << static_cast<int>(level) << std::endl;
     }
 }
 
@@ -43,7 +43,7 @@ std::shared_ptr<Logger> LogContext::getLogger(const std::string& name)
         if (iterLevel != aliasLevels_.end()) {
             level = static_cast<LoggingLevel>(iterLevel->second);
             alias = iterLevel->first;
-            std::cout << "loggingTest getLogger nameKey is " << name << ", search level, second is" << iterLevel->second << std::endl;
+            std::cout << "loggingTest getLogger nameKey is " << name << ", alias is" << alias << ", search level, second is " << iterLevel->second << std::endl;
             break;
         }
         auto pos = nameKey.rfind('.');
@@ -56,7 +56,7 @@ std::shared_ptr<Logger> LogContext::getLogger(const std::string& name)
     logger->setAllowLevel(level);
     logger->setModuleAlias(alias);
     loggers_[name] = logger;
-    std::cout << "loggingTest getLogger name is " << name << ", level is " << static_cast<int>(level) << std::endl;
+    std::cout << "loggingTest getLogger name is " << name << ", alias is" << alias << ", level is " << static_cast<int>(level) << std::endl;
     return logger;
 }
 
