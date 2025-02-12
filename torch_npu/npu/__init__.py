@@ -15,6 +15,7 @@ __all__ = [
     "device",
     "device_of",
     "stream",
+    "StreamContext",
     "set_stream",
     "current_stream",
     "default_stream",
