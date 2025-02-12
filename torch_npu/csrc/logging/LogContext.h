@@ -21,6 +21,8 @@ public:
     void setLogs(const std::unordered_map<std::string, int>& aliasLevels);
 
 private:
+    void GetAliasAndLevelByName(const std::string& name, std::string& alias, LoggingLevel& level);
+
     std::mutex mutex_;
     std::unordered_map<std::string, int> aliasLevels_;
     LoggingLevel allLevel_ = LoggingLevel::WARNING;

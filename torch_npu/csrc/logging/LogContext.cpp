@@ -9,6 +9,28 @@ LogContext &LogContext::GetInstance()
     return instance;
 }
 
+// Locked from the Outside
+void LogContext::GetAliasAndLevelByName(const std::string& name, std::string& alias, LoggingLevel& level)
+{
+    std::string nameKey = name;
+    level = allLevel_;
+    alias = "";
+    do {
+        auto iterLevel = aliasLevels_.find(nameKey);
+        if (iterLevel != aliasLevels_.end()) {
+            level = static_cast<LoggingLevel>(iterLevel->second);
+            alias = iterLevel->first;
+            std::cout << "loggingTest getLogger nameKey is " << name << ", alias is" << alias << ", search level, second is " << iterLevel->second << std::endl;
+            break;
+        }
+        auto pos = nameKey.rfind('.');
+        if (pos == std::string::npos) {
+            break;
+        }
+        nameKey = nameKey.substr(0, pos);
+    } while (true);
+}
+
 void LogContext::setLogs(const std::unordered_map<std::string, int>& aliasLevels)
 {
     std::lock_guard<std::mutex> lock(mutex_);
@@ -23,6 +45,10 @@ void LogContext::setLogs(const std::unordered_map<std::string, int>& aliasLevels
     }
     for (auto iter = loggers_.begin(); iter != loggers_.end(); iter++) {
         LoggingLevel level = allLevel_;
+        std::string alias = iter->second->getModuleAlias();
+        if (alias.empty()) {
+            GetAliasAndLevelByName(iter->second->getName(), alias, level);
+        }
         auto iterLevel = aliasLevels_.find(iter->second->getModuleAlias());
         if (iterLevel != aliasLevels_.end()) {
             level = static_cast<LoggingLevel>(iterLevel->second);
@@ -39,23 +65,9 @@ std::shared_ptr<Logger> LogContext::getLogger(const std::string& name)
     if (iter != loggers_.end()) {
         return iter->second;
     }
-    std::string nameKey = name;
     std::string alias;
     LoggingLevel level = allLevel_;
-    do {
-        auto iterLevel = aliasLevels_.find(nameKey);
-        if (iterLevel != aliasLevels_.end()) {
-            level = static_cast<LoggingLevel>(iterLevel->second);
-            alias = iterLevel->first;
-            std::cout << "loggingTest getLogger nameKey is " << name << ", alias is" << alias << ", search level, second is " << iterLevel->second << std::endl;
-            break;
-        }
-        auto pos = nameKey.rfind('.');
-        if (pos == std::string::npos) {
-            break;
-        }
-        nameKey = nameKey.substr(0, pos);
-    } while (true);
+    GetAliasAndLevelByName(name, alias, level);
     std::shared_ptr<Logger> logger = std::make_shared<Logger>(name);
     logger->setAllowLevel(level);
     logger->setModuleAlias(alias);

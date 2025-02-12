@@ -32,6 +32,11 @@ std::string Logger::getModuleAlias()
 {
     return alias_;
 }
+std::string Logger::getName()
+{
+    return name_;
+}
+
 
 void Logger::log(LoggingLevel level, const char* format, ...)
 {
