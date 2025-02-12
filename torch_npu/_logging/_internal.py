@@ -4,25 +4,17 @@ import torch._logging._internal
 from torch_npu import _C
 
 
-def _set_logs(**kwargs):
+def _set_logs():
     if os.environ.get('TORCH_LOGS', None) is not None:
         return
-    moduleLevels = {}
-    allLevel = logging.WARN
-    for key, value in kwargs.items():
-        if key == "distributed":
-            moduleLevels["distributed"] = value
-        elif key == "modules":
-            moduleLevels.update(value)
-        elif key == "all":
-            allLevel = value
-    _C._logging._LogContext.GetInstance().setLogs(allLevel, moduleLevels)
+
+    _C._logging._LogContext.GetInstance().setLogs(torch._logging._internal.log_state.log_qname_to_level)
 
 
 def _trigger_set_logs_decorator(func):
     def wrapper(*args, **kwargs):
         result = func(*args, **kwargs)
-        _set_logs(**kwargs)
+        _set_logs()
         return result
     return wrapper
 

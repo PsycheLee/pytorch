@@ -29,7 +29,6 @@ PyObject* logging_init(PyObject* _unused, PyObject* noargs)
 
     shared_ptr_class_<npu_logging::LogContext>(module, "_LogContext")
         .def_static("GetInstance", &npu_logging::LogContext::GetInstance, py::return_value_policy::reference)
-        .def("addLoggerName", &npu_logging::LogContext::addLoggerName)
         .def("setLogs", &npu_logging::LogContext::setLogs);
     Py_RETURN_TRUE;
 }
