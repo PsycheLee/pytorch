@@ -24,6 +24,7 @@ void LogContext::setLogs(const std::unordered_map<std::string, int>& aliasLevels
             level = static_cast<LoggingLevel>(iterLevel->second);
         }
         iter->second->setAllowLevel(level);
+        std::cout << "loggingTest setLogs nameKey is " << iter->second->getModuleAlias() << ", search level, second is" << iterLevel->second << std::endl;
     }
 }
 
@@ -38,7 +39,7 @@ std::shared_ptr<Logger> LogContext::getLogger(const std::string& name)
     std::string alias;
     LoggingLevel level = allLevel_;
     do {
-        auto iterLevel = aliasLevels_.find(module);
+        auto iterLevel = aliasLevels_.find(nameKey);
         if (iterLevel != aliasLevels_.end()) {
             level = static_cast<LoggingLevel>(iterLevel->second);
             alias = iterLevel->first;
