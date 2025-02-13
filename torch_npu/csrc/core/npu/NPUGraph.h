@@ -33,7 +33,7 @@ struct TORCH_NPU_API NPUGraph {
   void debug_dump(const std::string& debug_path);
 
  protected:
-  uint32_t model_id_;
+  uint32_t model_id_ = -1;
 
   static std::atomic<int> pending_event_queries;
 

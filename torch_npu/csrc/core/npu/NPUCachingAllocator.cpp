@@ -2780,6 +2780,27 @@ class NpuCachingAllocator : public NPUAllocator {
     return result;
   }
 
+  // CUDAGraph interactions
+  void beginAllocateToPool(
+      c10::DeviceIndex device,
+      MempoolId_t mempool_id,
+      std::function<bool(aclrtStream)> filter) override {
+    assertValidDevice(device);
+    device_allocator[device]->beginAllocateToPool(
+        std::move(mempool_id), std::move(filter));
+  }
+
+  void endAllocateToPool(c10::DeviceIndex device, MempoolId_t mempool_id)
+      override {
+    assertValidDevice(device);
+    device_allocator[device]->endAllocateToPool(mempool_id);
+  }
+
+  void releasePool(c10::DeviceIndex device, MempoolId_t mempool_id) override {
+    assertValidDevice(device);
+    device_allocator[device]->releasePool(std::move(mempool_id));
+  }
+
   c10::DataPtr allocate(size_t size) const override
   {
       constexpr size_t one_exa_bytes = 1152921504606846976ULL;

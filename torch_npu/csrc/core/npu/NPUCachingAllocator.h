@@ -191,6 +191,16 @@ public:
     virtual void resetAccumulatedStats(int device) = 0;
     virtual void resetPeakStats(int device) = 0;
     virtual SnapshotInfo snapshot() = 0;
+
+    // CUDAGraph interactions
+    virtual void beginAllocateToPool(
+        c10::DeviceIndex device,
+        MempoolId_t mempool_id,
+        std::function<bool(aclrtStream)> filter) = 0;
+    virtual void endAllocateToPool(
+        c10::DeviceIndex device,
+        MempoolId_t mempool_id) = 0;
+    virtual void releasePool(c10::DeviceIndex device, MempoolId_t mempool_id) = 0;
     virtual void FreeDeviceCachedMemory(int device) = 0;
     virtual std::string name() = 0;
     virtual bool isHistoryEnabled()
@@ -296,6 +306,22 @@ inline void resetPeakStats(int device)
 inline SnapshotInfo snapshot()
 {
     return get()->snapshot();
+}
+
+// CUDAGraph interactions
+inline void beginAllocateToPool(
+    c10::DeviceIndex device,
+    MempoolId_t mempool_id,
+    std::function<bool(aclrtStream)> filter) {
+  get()->beginAllocateToPool(device, mempool_id, std::move(filter));
+}
+
+inline void endAllocateToPool(c10::DeviceIndex device, MempoolId_t mempool_id) {
+  get()->endAllocateToPool(device, mempool_id);
+}
+
+inline void releasePool(c10::DeviceIndex device, MempoolId_t mempool_id) {
+  return get()->releasePool(device, mempool_id);
 }
 
 inline void FreeDeviceCachedMemory(int device)
