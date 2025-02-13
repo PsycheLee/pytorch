@@ -2,7 +2,7 @@
 	path = third_party/op-plugin
 	url = https://gitee.com/caoqiku/op-plugin.git
 	branch = feature_dispatch_combine3
-	ignore = dirty
+	# ignore = dirty
 [submodule "third_party/googletest"]
 	path = third_party/googletest
 	url = https://gitee.com/mirrors/googletest.git
