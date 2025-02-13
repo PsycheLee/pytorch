@@ -25,6 +25,9 @@ from setuptools.command.build_clib import build_clib
 from setuptools.command.egg_info import egg_info
 from wheel.bdist_wheel import bdist_wheel
 
+# Disable autoloading before running 'import torch' to avoid circular dependencies
+os.environ["TORCH_DEVICE_BACKEND_AUTOLOAD"] = "0"
+
 from codegen.utils import PathManager
 
 BASE_DIR = os.path.dirname(os.path.realpath(__file__))
@@ -491,7 +494,7 @@ class BdistWheelBuild(bdist_wheel):
         torch_dependencies = ["libc10.so", "libtorch.so", "libtorch_cpu.so", "libtorch_python.so"]
         cann_dependencies = ["libhccl.so", "libascendcl.so", "libacl_op_compiler.so", "libge_runner.so",
                              "libgraph.so", "libacl_tdt_channel.so", "libfmk_parser.so", "libascend_protobuf.so"]
-        other_dependencies = ["libtorch_npu.so", "libnpu_profiler.so", "libgomp.so.1"]
+        other_dependencies = ["libtorch_npu.so", "libnpu_profiler.so", "libgomp.so.1", "libatb.so"]
 
         dependencies = torch_dependencies + cann_dependencies + other_dependencies
 
@@ -647,4 +650,8 @@ setup(
         'console_scripts': [
             'torch_npu_run = torch_npu.distributed.run:_main',
         ],
-    })
+        'torch.backends': [
+            'torch_npu = torch_npu:_autoload',
+        ],
+    }
+)
