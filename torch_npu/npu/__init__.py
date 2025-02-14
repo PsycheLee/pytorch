@@ -100,7 +100,12 @@ __all__ = [
     "enable_deterministic_with_backward",
     "disable_deterministic_with_backward",
     "mstx",
-    "SyncLaunchStream"
+    "SyncLaunchStream",
+    "NPUGraph",
+    "graph",
+    "graph_pool_handle",
+    "is_current_stream_capturing",
+    "make_graphed_callables"
 ]
 
 from typing import Tuple, Union
