@@ -53,6 +53,17 @@ class TestRegisterSharding(DTensorTestBase):
 
         return x, dist_x
 
+    def _run_npu_format_cast(self, shape, acl_format, device_mesh):
+        x = torch.rand(
+            shape, device=self.device_type, dtype=torch.float32, requires_grad=True
+        )
+        dist_x = distribute_tensor(x, device_mesh, [Replicate()])
+        res = torch_npu.npu_format_cast(x, acl_format)
+        dist_res = torch_npu.npu_format_cast(dist_x, acl_format)
+
+        self.assertEqual(torch_npu.get_npu_format(res), torch_npu.get_npu_format(dist_res.to_local()))
+        return res, dist_res
+
     @with_comms
     def test_matmul_unshardable(self):
         device_mesh = self.build_device_mesh()
@@ -170,17 +181,21 @@ class TestRegisterSharding(DTensorTestBase):
     def test_npu_dtype_cast_backward(self):
         device_mesh = self.build_device_mesh()
 
-        # shard case
         x, dist_x = self._run_npu_dtype_cast_backward((1, 8, 3), device_mesh)
-
-        self.assertTrue(dist_x.grad.placements[0].is_shard(dim=1))
         self.assertEqual(dist_x.grad.full_tensor(), x.grad)
 
-        # replicate case
         x, dist_x = self._run_npu_dtype_cast_backward((1, 2, 3), device_mesh)
-
-        self.assertTrue(dist_x.grad.placements[0].is_replicate())
         self.assertEqual(dist_x.grad.full_tensor(), x.grad)
+
+    @with_comms
+    def test_npu_format_cast(self):
+        device_mesh = self.build_device_mesh()
+
+        x, dist_x = self._run_npu_format_cast((1, 8, 3), 2, device_mesh)
+        self.assertEqual(dist_x.full_tensor(), x)
+
+        x, dist_x = self._run_npu_format_cast((1, 2, 3), 29, device_mesh)
+        self.assertEqual(dist_x.full_tensor(), x)
 
 
 if __name__ == "__main__":

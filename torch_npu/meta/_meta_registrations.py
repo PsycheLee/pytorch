@@ -140,6 +140,11 @@ def npu_dtype_cast_backward_meta(self, dtype):
     return torch.empty_like(self, dtype=dtype)
 
 
+@impl(m, "npu_format_cast")
+def npu_format_cast_meta(self, dst):
+    return torch.empty_like(self)
+
+
 @impl(m, "npu_bmmV2")
 def npu_bmmV2_meta(self, mat2, output_sizes):
     dim1 = self.size(0)
