@@ -632,10 +632,10 @@ struct PrivatePool {
   PrivatePool& operator=(const PrivatePool&) = delete;
   // Number of live graphs using this pool
   int use_count{1};
-  // Number of unfreed cudaMallocs made for this pool. When use_count and
-  // cudaMalloc_count drop to zero, we can delete this PrivatePool from
+  // Number of unfreed npuMallocs made for this pool. When use_count and
+  // npuMalloc_count drop to zero, we can delete this PrivatePool from
   // graph_pools.
-  int cudaMalloc_count{0};
+  int npuMalloc_count{0};
   // Instead of maintaining private BlockPools here, I could stuff all blocks
   // (private or no) into the top-level large_blocks and small_blocks, and
   // distinguish private blocks by adding a "pool id" check above the stream
@@ -956,6 +956,9 @@ class DeviceCachingAllocator {
   ska::flat_hash_map<MempoolId_t, PrivatePool*, MempoolIdHash>
       graph_pools_freeable;
 
+  // mapping from block to a stream_set, containing streams on which the block
+  // was used while npugraph capturing
+  std::unordered_map<Block*, stream_set> block_to_npugraph_stream_uses;
  public:
 
   DeviceCachingAllocator() :
@@ -1069,10 +1072,21 @@ class DeviceCachingAllocator {
         NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
     }
 
-    // process outstanding npuEvents
-    process_events(context);
+    if (C10_LIKELY(captures_underway.empty())) {
+      // Processes end-of-life events for outstanding allocations used on
+      // multiple streams (checks if their NPU-side uses are complete and
+      // recycles their memory if so)
+      //
+      // Q. Why skip process_events if a capture might be underway?
+      // A. process_events involves npuEventQueries, illegal during NPU graph
+      //    capture.
+      //    Dumb simple solution: defer reclaiming these allocations until after
+      //    capture. Cross-stream memory use is uncommon, so the deferral's
+      //    effect on memory use during capture should be small.
+      process_events(context);
+    }
     auto size = round_size(orig_size);
-    auto& pool = get_pool(size);
+    auto& pool = get_pool(size, stream);
 
     const size_t alloc_size = get_allocation_size(size);
     AllocParams params(device, size, stream, &pool, alloc_size, stats);
@@ -1096,7 +1110,11 @@ class DeviceCachingAllocator {
           // Free enough available cached blocks to satisfy alloc and retry
           // alloc.
           (release_available_cached_blocks(params, context) &&
-              alloc_block(params, false, context, lock));
+              alloc_block(params, false, context, lock))
+          // Free all non-split cached blocks and retry alloc.
+          || (C10_LIKELY(captures_underway.empty()) &&
+              release_cached_blocks(true, context) &&
+              alloc_block(params, true, context, lock));
     }
 
     if (!block_found) {
@@ -1363,7 +1381,15 @@ class DeviceCachingAllocator {
       update_stat(stats.oversize_allocations, -1);
 
     if (!block->stream_uses.empty() && c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
-      insert_events(block);
+      if (C10_UNLIKELY(!captures_underway.empty())) {
+        // It's forbidden to npuEventQuery an event recorded during NPU graph
+        // capture. We conservatively defer recording end-of-life events until
+        // the next call to process_events() (which won't happen until no
+        // captures are underway)
+        needs_events_deferred_until_no_capture.push_back(block);
+      } else {
+        insert_events(block);
+      }
     } else {
       free_block(block, context, allocator_type);
     }
@@ -1407,7 +1433,15 @@ class DeviceCachingAllocator {
 
   void recordStream(Block* block, c10_npu::NPUStream stream) {
     std::lock_guard<std::recursive_mutex> lock(mutex);
+    if (stream.stream() == block->stream) {
+      // ignore uses on the allocation stream, since those don't require any
+      // special synchronization
+      return;
+    }
     block->stream_uses.insert(stream);
+    if (C10_UNLIKELY(!captures_underway.empty())) {
+      block_to_npugraph_stream_uses[block].insert(stream);
+    }
   }
 
   void eraseStream(Block* block, c10_npu::NPUStream stream) {
@@ -1481,6 +1515,10 @@ class DeviceCachingAllocator {
     std::lock_guard<std::recursive_mutex> lock(mutex);
     cache_info_aux(large_blocks, total, largest);
     cache_info_aux(small_blocks, total, largest);
+    for (const auto& gp : graph_pools) {
+      cache_info_aux(gp.second->large_blocks, total, largest);
+      cache_info_aux(gp.second->small_blocks, total, largest);
+    }
   }
 
   /** Returns a copy of the memory allocator stats **/
@@ -1656,21 +1694,21 @@ class DeviceCachingAllocator {
   // Called by NPUGraph::reset
   void releasePool(MempoolId_t mempool_id) {
     std::lock_guard<std::recursive_mutex> lock(mutex);
-    // The instantiated cudaGraphExec_t has been destroyed. We can't blindly
-    // delete and cudaFree the mempool its capture used, because
+    // The instantiated npugraphExec_t has been destroyed. We can't blindly
+    // delete and npuFree the mempool its capture used, because
     //  1. other graph(s) might share the same pool
     //  2. the user might still hold references to output tensors allocated
     //  during capture.
     // To handle 1 and 2, we track the number of graphs using this particular
     // mempool. When the count reaches 0, we tell free_cached_blocks it may now
-    // cudaFree blocks from this graph's pool when it discovers they're unused
+    // npuFree blocks from this graph's pool when it discovers they're unused
     // (unsplit).
     auto it = graph_pools.find(mempool_id);
     TORCH_INTERNAL_ASSERT(it != graph_pools.end());
     auto uc = --(it->second->use_count);
     TORCH_INTERNAL_ASSERT(uc >= 0);
     if (uc == 0) {
-      // Allows free_cached_blocks to begin cudaFreeing this pool's memory,
+      // Allows free_cached_blocks to begin npuFreeing this pool's memory,
       // and makes sure this pool wasn't somehow made freeable already.
       // NOLINTNEXTLINE(clang-analyzer-deadcode.DeadStores)
       bool inserted =
@@ -1687,6 +1725,16 @@ class DeviceCachingAllocator {
     std::vector<const Block*> blocks;
     blocks.insert(blocks.end(), small_blocks.blocks.begin(), small_blocks.blocks.end());
     blocks.insert(blocks.end(), large_blocks.blocks.begin(), large_blocks.blocks.end());
+    for (const auto& gp : graph_pools) {
+      blocks.insert(
+          blocks.end(),
+          gp.second->small_blocks.blocks.begin(),
+          gp.second->small_blocks.blocks.end());
+      blocks.insert(
+          blocks.end(),
+          gp.second->large_blocks.blocks.begin(),
+          gp.second->large_blocks.blocks.end());
+    }
     blocks.insert(blocks.end(), active_blocks.begin(), active_blocks.end());
     return blocks;
   }
@@ -1950,7 +1998,24 @@ class DeviceCachingAllocator {
     return subsumed_size;
   }
 
-  BlockPool& get_pool(size_t size) {
+  BlockPool& get_pool(size_t size, aclrtStream stream) {
+    // captures_underway is a conservative guess that the current stream may be
+    // capturing. It's only non-empty if some thread has begun and not yet ended
+    // a capture, so it's usually 0, and we can short-circuit
+    // npuStreamCaptureStatus (which does a TLS lookup).
+    if (C10_UNLIKELY(!captures_underway.empty())) {
+      for (auto& entry : captures_underway) {
+        if (entry.second(stream)) {
+          auto it1 = graph_pools.find(entry.first);
+          TORCH_INTERNAL_ASSERT(it1 != graph_pools.end());
+          if (size <= kSmallSize) {
+            return it1->second->small_blocks;
+          } else {
+            return it1->second->large_blocks;
+          }
+        }
+      }
+    }
     if (size <= kSmallSize) {
       return small_blocks;
     } else {
@@ -2167,7 +2232,7 @@ class DeviceCachingAllocator {
         update_stat(stats.oversize_segments, 1);
     ASCEND_LOGD("pta_memory acl_malloc: malloc = %zu, ret = %d", size, p.err);
 
-    // p.block came from new, not cudaMalloc. It should not be nullptr here.
+    // p.block came from new, not npuMalloc. It should not be nullptr here.
     TORCH_INTERNAL_ASSERT(p.block != nullptr && p.block->ptr != nullptr);
     record_trace(
         TraceEntry::SEGMENT_ALLOC,
@@ -2236,6 +2301,21 @@ class DeviceCachingAllocator {
       // Free all non-split cached blocks
       release_blocks(large_blocks, context);
       release_blocks(small_blocks, context);
+
+      for (auto it = graph_pools_freeable.begin();
+          it != graph_pools_freeable.end();) {
+        // See notifyCaptureDestroy for the strategy here.
+        TORCH_INTERNAL_ASSERT(it->second->use_count == 0);
+        release_blocks(it->second->small_blocks, context);
+        release_blocks(it->second->large_blocks, context);
+        if (it->second->npuMalloc_count == 0) {
+          auto erase_count = graph_pools.erase(it->first);
+          TORCH_INTERNAL_ASSERT(erase_count == 1);
+          it = graph_pools_freeable.erase(it);
+        } else {
+          ++it;
+        }
+      }
 
       return true;
   }
@@ -2389,6 +2469,11 @@ class DeviceCachingAllocator {
 
   void synchronize_and_free_events(bool check_error, const std::shared_ptr<c10::GatheredContext>& context)
   {
+    // This function syncs, so capture should not be underway. Might as well
+    // make sure capture-deferred end of life events get processed too.
+    TORCH_INTERNAL_ASSERT(captures_underway.empty());
+    insert_events_deferred_until_no_capture(context);
+
     // Synchronize on outstanding events and then free associated blocks.
     for (auto& st : npu_events) {
       for (auto& e : st.second) {
@@ -2417,6 +2502,24 @@ class DeviceCachingAllocator {
     npu_events.clear();
   }
 
+  void remove_npugraph_stream_uses(Block* block) {
+    // remove stream uses added during npugraph capture
+    // (i.e., block->stream_uses - block->npugraph_stream_uses)
+    if (C10_UNLIKELY(
+            block_to_npugraph_stream_uses.find(block) !=
+            block_to_npugraph_stream_uses.end())) {
+      stream_set streams(std::move(block->stream_uses));
+      AT_ASSERT(block->stream_uses.empty());
+      for (auto& stream : streams) {
+        if (block_to_npugraph_stream_uses[block].find(stream) ==
+            block_to_npugraph_stream_uses[block].end()) {
+          block->stream_uses.insert(stream);
+        }
+      }
+      block_to_npugraph_stream_uses.erase(block);
+    }
+  }
+
   void insert_events(Block* block) {
     aclrtContext compiler_ctx = aclrtContext();
     aclError ret_ctx = aclrtGetCurrentContext(&compiler_ctx);
@@ -2436,6 +2539,25 @@ class DeviceCachingAllocator {
     }
     if (ret_ctx == ACL_ERROR_NONE) {
       NPU_CHECK_ERROR(aclrtSetCurrentContext(compiler_ctx));
+    }
+  }
+
+  void insert_events_deferred_until_no_capture(
+      const std::shared_ptr<c10::GatheredContext>& context) {
+    if (C10_UNLIKELY(!needs_events_deferred_until_no_capture.empty())) {
+      for (auto* block : needs_events_deferred_until_no_capture) {
+        TORCH_INTERNAL_ASSERT(!block->stream_uses.empty());
+        // only streams recorded before npugraph will be used to insert events
+        // since we know all streams recorded during npugraph must have
+        // completed (refer to Section 3.2.8.7.3.1 Cross-stream Dependencies and
+        // Events in CUDA Programming Guide).
+        remove_npugraph_stream_uses(block);
+        insert_events(block);
+        if (block->event_count == 0) {
+          free_block(block, context);
+        }
+      }
+      needs_events_deferred_until_no_capture.clear();
     }
   }
 
@@ -2982,7 +3104,7 @@ std::mutex* getFreeMutex() {
 namespace c10_npu {
 
 // uid_ is incremented when a user creates a MemPool,
-// for example: using graph_pool_handle() or c10::cuda::MemPool().
+// for example: using graph_pool_handle() or c10_npu::MemPool().
 //
 // uuid_ is incremented when NPUGraph creates a MemPool
 // as a result of a user not providing a pool.
