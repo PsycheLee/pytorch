@@ -1,3 +1,18 @@
+import functools
+
+
+@functools.lru_cache(None)
+def _is_triton_available() -> bool:
+    try:
+        from triton.compiler.compiler import triton_key
+        return triton_key is not None
+    except ImportError:
+        return False
+
+
+from torch._inductor.runtime import hints
+hints._is_triton_available = _is_triton_available
+
 from torch._inductor.codegen.common import DeviceOpOverrides, register_device_op_overrides
 
 
