@@ -127,6 +127,31 @@ inline bool mstxEnable()
     return MstxMgr::GetInstance()->isMstxEnable();
 }
 
+inline bool hcclMstxOk(int type, HcclComm comm)
+{
+    static auto instance = MstxMgr::GetInstance();
+    return instance->isMstxEnable() && !(instance->HcclReachMaxCnt(type, comm));
+}
+
+#define MSTX_START(id, dataType, dataCnt, comm, stream, type)                                             \
+    do {                                                                                  \
+        if (torch_npu::profiler::hcclMstxOk(type, comm)) {                                      \
+            auto msg = torch_npu::profiler::MstxMgr::GetInstance()->getMstxHcclMsg(dataCnt,       \
+                                                                                   dataType,         \
+                                                                                   comm,         \
+                                                                                   type);               \
+            id = torch_npu::profiler::MstxMgr::GetInstance()->getRangeId();               \
+            at_npu::native::MstxRangeStartA(msg.c_str(), (stream), (id));            \
+        }                                                                                 \
+    } while (0);
+
+#define MSTX_END(id)                                        \
+    do {                                                    \
+        if ((id) != 0) {                                      \
+            at_npu::native::MstxRangeEnd(id);          \
+        }                                                   \
+    } while (0);
+
 struct MstxRange {
     int rangeId{0};
     MstxRange(const std::string &message, aclrtStream stream)

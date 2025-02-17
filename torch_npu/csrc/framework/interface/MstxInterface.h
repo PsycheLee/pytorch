@@ -1,10 +1,12 @@
 #ifndef __TORCH_NPU_MSTXINTERFACE__
 #define __TORCH_NPU_MSTXINTERFACE__
 
-#include <third_party/mstx/ms_tools_ext.h>
+#include "acl/acl_base.h"
 
 namespace at_npu {
 namespace native {
+
+typedef uint64_t mstxRangeId;
 
 bool IsSupportMstxFunc();
 
