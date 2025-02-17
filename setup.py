@@ -47,6 +47,10 @@ if os.environ.get("ENABLE_LTO") is not None:
 PGO_MODE = 0
 if os.environ.get("PGO_MODE") is not None:
     PGO_MODE = int(os.environ.get("PGO_MODE"))
+USE_CXX11_ABI = False
+if os.environ.get("_GLIBCXX_USE_CXX11_ABI") is not None and os.environ.get("_GLIBCXX_USE_CXX11_ABI") == "1":
+    USE_CXX11_ABI = True
+    VERSION += "+cxx11-abi"
 
 
 def get_submodule_folders():
@@ -112,7 +116,10 @@ def generate_torch_npu_version():
     sha = get_sha(torch_npu_root)
     if os.getenv("BUILD_WITHOUT_SHA") is None:
         global VERSION
-        VERSION += "+git" + sha[:7]
+        if USE_CXX11_ABI:
+            VERSION += ".git" + sha[:7]
+        else:
+            VERSION += "+git" + sha[:7]
     with os.fdopen(os.open(version_path, flags, modes), 'w') as f:
         f.write("__version__ = '{version}'\n".format(version=VERSION))
         f.write("git_version = {}\n".format(repr(sha)))
@@ -348,6 +355,12 @@ class CPPLibBuild(build_clib, object):
             cmake_args.append('-DENABLE_LTO=on')
         if PGO_MODE != 0:
             cmake_args.append('-DPGO_MODE=' + str(PGO_MODE))
+        
+        if USE_CXX11_ABI:
+            cmake_args.append('-DGLIBCXX_USE_CXX11_ABI=1')
+        
+        if os.getenv('_ABI_VERSION') is not None:
+            cmake_args.append('-DABI_VERSION=' + os.getenv('_ABI_VERSION'))
 
         build_args = ['-j', str(multiprocessing.cpu_count())]
 
@@ -389,6 +402,21 @@ def add_ops_files(base_dir, file_list):
     return
 
 
+def add_ops_python_files(ret_list):
+    # add ops python files
+    opplugin_path = os.path.join(BASE_DIR, 'third_party/op-plugin/op_plugin/python')
+
+    if os.path.exists(opplugin_path):
+        ops_python_files = glob.glob(os.path.join(opplugin_path, '**/*.py'), recursive=True)  
+        for src in ops_python_files:
+            dst = os.path.join(
+                os.path.join(BASE_DIR, "build/packages/torch_npu/op_plugin"),
+                os.path.relpath(src, opplugin_path))
+            os.makedirs(os.path.dirname(dst), exist_ok=True) 
+            ret_list.append((src, dst))
+    return
+
+
 def get_src_py_and_dst():
     ret = []
     generated_python_files = glob.glob(
@@ -407,13 +435,17 @@ def get_src_py_and_dst():
         os.makedirs(os.path.dirname(dst), exist_ok=True)
         ret.append((src, dst))
 
+    add_ops_python_files(ret)
+
     header_files = [
         "torch_npu/csrc/*.h",
         "torch_npu/csrc/*/*.h",
+        "torch_npu/csrc/*/*.hpp",
         "torch_npu/csrc/*/*/*.h",
         "torch_npu/csrc/*/*/*/*.h",
         "torch_npu/csrc/*/*/*/*/*.h",
         "third_party/acl/inc/*/*.h",
+        "third_party/hccl/inc/*/*.h",
         "third_party/acl/inc/*/*/*.h"
     ]
     add_ops_files(BASE_DIR, header_files)
@@ -476,7 +508,7 @@ class BdistWheelBuild(bdist_wheel):
         torch_dependencies = ["libc10.so", "libtorch.so", "libtorch_cpu.so", "libtorch_python.so"]
         cann_dependencies = ["libhccl.so", "libascendcl.so", "libacl_op_compiler.so", "libge_runner.so",
                              "libgraph.so", "libacl_tdt_channel.so", "libfmk_parser.so", "libascend_protobuf.so"]
-        other_dependencies = ["libtorch_npu.so", "libnpu_profiler.so", "libgomp.so.1"]
+        other_dependencies = ["libtorch_npu.so", "libnpu_profiler.so", "libgomp.so.1", "libatb.so"]
 
         dependencies = torch_dependencies + cann_dependencies + other_dependencies
 
@@ -586,6 +618,8 @@ classifiers = [
 ]
 
 requirements = ['torch==2.3.1+cpu' if platform.machine() == 'x86_64' else 'torch==2.3.1']
+if USE_CXX11_ABI:
+    requirements = ['torch==2.3.1+cpu.cxx11.abi'] if platform.machine() == 'x86_64' else []
 
 setup(
     name=os.environ.get('TORCH_NPU_PACKAGE_NAME', 'torch_npu'),
@@ -607,7 +641,7 @@ setup(
                 extra_compile_args=extra_compile_args + ['-fstack-protector-all'] + ['-D__FILENAME__=\"InitNpuBindings.cpp\"'],
                 library_dirs=["lib"],
                 extra_link_args=extra_link_args + ['-Wl,-rpath,$ORIGIN/lib'],
-                define_macros=[('_GLIBCXX_USE_CXX11_ABI', '0'), ('GLIBCXX_USE_CXX11_ABI', '0')]
+                define_macros=[('_GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0'), ('GLIBCXX_USE_CXX11_ABI', '1' if USE_CXX11_ABI else '0')]
             ),
     ],
     install_requires=requirements,

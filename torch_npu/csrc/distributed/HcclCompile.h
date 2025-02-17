@@ -1,6 +1,7 @@
 #include <c10/util/CallOnce.h>
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
+#include "torch_npu/csrc/core/npu/NpuVariables.h"
 
 namespace c10d_npu {
 #undef LOAD_FUNCTION
@@ -29,18 +30,18 @@ extern HcclResult hcclAlltoAllV(const void *sendBuf, const void *sendCounts, con
     HcclDataType sendType, const void *recvBuf, const void *recvCounts, const void *rdispls,
     HcclDataType recvType, HcclComm comm, aclrtStream stream)
 {
-  typedef HcclResult(*HcclAlltoAllVFunc)(
-      const void *, const void *, const void *, HcclDataType,
-      const void *, const void *, const void *, HcclDataType,
-      HcclComm, aclrtStream);
-  static HcclAlltoAllVFunc func = nullptr;
-  if (func == nullptr) {
-    func = (HcclAlltoAllVFunc)GET_FUNC(HcclAlltoAllV);
-  }
-  TORCH_CHECK(func, "Failed to find function ", "HcclAlltoAllV", DIST_ERROR(ErrCode::NOT_FOUND));
-  auto ret = func(sendBuf, sendCounts, sdispls, sendType,
-      recvBuf, recvCounts, rdispls, recvType, comm, stream);
-  return ret;
+    typedef HcclResult(*HcclAlltoAllVFunc)(
+        const void *, const void *, const void *, HcclDataType,
+        const void *, const void *, const void *, HcclDataType,
+        HcclComm, aclrtStream);
+    static HcclAlltoAllVFunc func = nullptr;
+    if (func == nullptr) {
+        func = (HcclAlltoAllVFunc)GET_FUNC(HcclAlltoAllV);
+    }
+    TORCH_CHECK(func, "Failed to find function ", "HcclAlltoAllV", DIST_ERROR(ErrCode::NOT_FOUND));
+    auto ret = func(sendBuf, sendCounts, sdispls, sendType,
+        recvBuf, recvCounts, rdispls, recvType, comm, stream);
+    return ret;
 }
 
 extern HcclResult hcclAllGatherV(const void *sendBuf, uint64_t sendCount,
@@ -80,15 +81,15 @@ extern HcclResult hcclReduceScatterV(const void *sendBuf, const void *sendCounts
 extern HcclResult hcclReduce(void *sendBuf, void *recvBuf, uint64_t count, HcclDataType sendType,
     HcclReduceOp op, uint32_t root, HcclComm comm, aclrtStream stream)
 {
-  typedef HcclResult(*HcclReduceVFunc)(
-      void *, void *, uint64_t, HcclDataType, HcclReduceOp, uint32_t, HcclComm, aclrtStream);
-  static HcclReduceVFunc func = nullptr;
-  if (func == nullptr) {
-    func = (HcclReduceVFunc)GET_FUNC(HcclReduce);
-  }
-  TORCH_CHECK(func, "Failed to find function ", "HcclReduce", DIST_ERROR(ErrCode::NOT_FOUND));
-  auto ret = func(sendBuf, recvBuf, count, sendType, op, root, comm, stream);
-  return ret;
+    typedef HcclResult(*HcclReduceVFunc)(
+        void *, void *, uint64_t, HcclDataType, HcclReduceOp, uint32_t, HcclComm, aclrtStream);
+    static HcclReduceVFunc func = nullptr;
+    if (func == nullptr) {
+        func = (HcclReduceVFunc)GET_FUNC(HcclReduce);
+    }
+    TORCH_CHECK(func, "Failed to find function ", "HcclReduce", DIST_ERROR(ErrCode::NOT_FOUND));
+    auto ret = func(sendBuf, recvBuf, count, sendType, op, root, comm, stream);
+    return ret;
 }
 
 HcclResult hcclGetCommAsyncError(HcclComm comm, HcclResult* asyncError)
@@ -154,6 +155,36 @@ bool hcclCommInitRootInfoConfigExist()
     c10::call_once(flag, [&]() {
         auto func = GET_FUNC(HcclCommInitRootInfoConfig)
         if (func != nullptr) {
+            exist = true;
+        }
+    });
+    return exist;
+}
+
+bool hcclAllGatherVExist()
+{
+    static c10::once_flag flag;
+    static bool exist = false;
+    c10::call_once(flag, [&]() {
+        auto func = GET_FUNC(HcclAllGatherV)
+        if (func != nullptr &&
+            c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend310P1 &&
+            c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend310B1) {
+            exist = true;
+        }
+    });
+    return exist;
+}
+
+bool hcclReduceScatterVExist()
+{
+    static c10::once_flag flag;
+    static bool exist = false;
+    c10::call_once(flag, [&]() {
+        auto func = GET_FUNC(HcclReduceScatterV)
+        if (func != nullptr &&
+            c10_npu::GetSocVersion() >= c10_npu::SocVersion::Ascend310P1 &&
+            c10_npu::GetSocVersion() < c10_npu::SocVersion::Ascend310B1) {
             exist = true;
         }
     });

@@ -4,6 +4,7 @@ import functools
 from typing import Optional, Iterable, Callable, Dict
 
 import torch
+from torch.distributed.distributed_c10d import _world as distributed_world
 from torch_npu._C._profiler import (
     ProfilerActivity,
     NpuProfilerConfig,
@@ -19,6 +20,7 @@ from torch_npu._C._profiler import (
 )
 from torch_npu.npu import _lazy_init
 from torch_npu.npu import Event
+from torch_npu.utils.collect_env import get_torch_npu_version, get_cann_version
 
 from ._profiler_path_creator import ProfPathCreator
 from ._profiler_gc_detect import ProfGCDetector
@@ -63,6 +65,8 @@ def _disable_event_record():
 
 
 class _ProfInterface:
+    PARALLEL_GROUP_KEY = "parallel_group_info"
+
     def __init__(
         self,
         activities: Optional[Iterable[ProfilerActivity]] = None,
@@ -177,8 +181,8 @@ class _ProfInterface:
         if ProfilerActivity.NPU not in self.activities and self.experimental_config is not None:
             print_warn_msg("Experimental config will not be uesd while ProfilerActivity.NPU is not set.")
 
-        if ProfilerActivity.NPU in self.activities and self.experimental_config.export_type == Constant.Db:
-            if not CannPackageManager.cann_package_support_export_db():
+        if ProfilerActivity.NPU in self.activities and Constant.Db in self.experimental_config.export_type:
+            if not CannPackageManager.SUPPORT_EXPORT_DB:
                 raise RuntimeError("Current cann package does not support export db. "
                                    "If you want to export db, you can install supported CANN package version.")
 
@@ -214,7 +218,9 @@ class _ProfInterface:
         total_info = {
             Constant.CONFIG: config,
             Constant.START_INFO: start_info,
-            Constant.END_INFO: end_info}
+            Constant.END_INFO: end_info,
+            Constant.TORCH_NPU_VERSION: get_torch_npu_version().replace("'", "").replace(" ", ""),
+            Constant.CANN_VERSION: get_cann_version()}
         rank_id = os.environ.get('RANK')
         if rank_id is None and torch.distributed.is_available() and torch.distributed.is_initialized():
             rank_id = torch.distributed.get_rank()
@@ -226,16 +232,47 @@ class _ProfInterface:
         FileManager.create_json_file_by_path(path, total_info, indent=4)
 
     def _dump_metadata(self):
-        if self.experimental_config.export_type == Constant.Text:
+        if Constant.Text in self.experimental_config.export_type:
             self.metadata.update(collect_env_vars())
+        self._add_group_info_to_metadata()
         if not self.metadata:
             return
         if not ProfPathCreator().is_prof_inited:
             print_warn_msg("Profiler is not initialized. Skip this metadata.")
             return
         metadata_path = os.path.join(self.prof_path, Constant.PROFILER_META_DATA)
-        FileManager.create_json_file_by_path(metadata_path, self.metadata, indent=4)
+        FileManager.create_json_file_by_path(metadata_path, self.metadata)
         self.metadata.clear()
+
+    def _add_group_info_to_metadata(self):
+        try:
+            if torch.distributed.is_available() and torch.distributed.is_initialized():
+                group_info = {}
+                global_rank = torch.distributed.get_rank()
+                for group, group_config in distributed_world.pg_map.items():
+                    backend = str(group_config[0]).lower()
+                    if backend != "hccl":
+                        continue
+                    hccl_group = group._get_backend(torch.device("npu"))
+                    comm_name = hccl_group.get_hccl_comm_name(global_rank, init_comm=False)
+                    if comm_name:
+                        group_info[comm_name] = {
+                            "group_name": hccl_group.options.hccl_config.get("group_name", ""),
+                            "group_rank": torch.distributed.get_group_rank(group, global_rank),
+                            "global_ranks": torch.distributed.get_process_group_ranks(group)
+                        }
+                default_group = torch.distributed.distributed_c10d._get_default_group()
+                comm_name = default_group._get_backend(torch.device("npu")).get_hccl_comm_name(global_rank, init_comm=False)
+                if comm_name:
+                    group_info[comm_name] = {
+                        "group_name": "default_group",
+                        "group_rank": torch.distributed.get_group_rank(default_group, global_rank),
+                        "global_ranks": torch.distributed.get_process_group_ranks(default_group)
+                    }
+                if group_info:
+                    self.metadata.update({self.PARALLEL_GROUP_KEY: group_info})
+        except Exception as err:
+            print_warn_msg(f"Failed to get parallel group info, Exception: {str(err)}.")
 
 
 @no_exception_func(set())

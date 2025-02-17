@@ -263,6 +263,62 @@ def npu_masked_softmax_with_rel_pos_bias_meta(x, atten_mask, relative_pos_bias, 
     return torch.empty_like(x, dtype=x.dtype)
 
 
+@impl(m, "npu_moe_distribute_dispatch")
+def npu_moe_distribute_dispatch_meta(x, expert_ids, group_ep, ep_world_size, ep_rank_id, moe_expert_num, scales=None, group_tp="", tp_world_size=0,
+                                     tp_rank_id=0, expert_shard_type=0, shared_expert_rank_num=0, quant_mode=0, global_bs=0):
+    n = x.size(0)
+    h = x.size(1)
+    k = expert_ids.size(1)
+
+    shared_front = 0
+    outDtype = x.dtype
+    if expert_shard_type == 0:
+        shared_front = 1
+
+    local_moe_expert_num = 0
+    global_bs_real = 0
+    if global_bs == 0:
+        global_bs_real = n * ep_world_size
+    else:
+        global_bs_real = global_bs
+    a = 0
+    if shared_front == 1:
+        if ep_rank_id < shared_expert_rank_num:
+            local_moe_expert_num = 1
+            a = global_bs_real // shared_expert_rank_num
+        else:
+            local_moe_expert_num = moe_expert_num // (ep_world_size - shared_expert_rank_num)
+            a = global_bs_real * local_moe_expert_num
+    else:
+        if ep_rank_id >= ep_world_size - shared_expert_rank_num:
+            local_moe_expert_num = 1
+            a = global_bs_real // shared_expert_rank_num
+        else:
+            local_moe_expert_num = moe_expert_num // (ep_world_size - shared_expert_rank_num)
+            a = global_bs_real * local_moe_expert_num
+
+    if scales is not None or quant_mode != 0:
+        outDtype = torch.int8
+    local_moe_expert_num = int(local_moe_expert_num)
+    expand_x = x.new_empty(tuple([a * tp_world_size, h]), dtype=outDtype)
+    dynamic_scales = x.new_empty(tuple([a * tp_world_size]), dtype=torch.float32)
+    expand_idx = x.new_empty(tuple([n * k]), dtype=torch.int32)
+    expert_token_nums = x.new_empty(tuple([local_moe_expert_num]), dtype=torch.int64)
+    ep_recv_counts = x.new_empty(tuple([moe_expert_num + shared_expert_rank_num]), dtype=torch.int32)
+    tp_recv_counts = x.new_empty(tuple([tp_world_size]), dtype=torch.int32)
+    return (expand_x, dynamic_scales, expand_idx, expert_token_nums, ep_recv_counts, tp_recv_counts)
+
+
+@impl(m, "npu_moe_distribute_combine")
+def npu_moe_distribute_combine_meta(expand_x, expert_ids, expand_idx, ep_send_counts, expert_scales, group_ep, ep_world_size, ep_rank_id, moe_expert_num,
+                                    tp_send_counts=None, group_tp="", tp_world_size=0, tp_rank_id=0, expert_shard_type=0, shared_expert_rank_num=0, global_bs=0):
+    dim_list = []
+    dim_list.append(expert_ids.size(0))
+    dim_list.append(expand_x.size(1))
+
+    return expand_x.new_empty(tuple(dim_list), dtype=expand_x.dtype)
+
+
 @impl(m, "npu_ffn")
 def npu_ffn_meta(x, weight1, weight2, activation, *, expert_tokens=None, expert_tokens_index=None, bias1=None,
                  bias2=None, scale=None, offset=None, deq_scale1=None, deq_scale2=None, antiquant_scale1=None,
@@ -282,27 +338,37 @@ def npu_ffn_meta(x, weight1, weight2, activation, *, expert_tokens=None, expert_
 
 
 @impl(m, "npu_grouped_matmul")
+@impl(m, "npu_grouped_matmul.List")
 def npu_grouped_matmul_meta(x, weight, *, bias=None, scale=None, offset=None, antiquant_scale=None,
-                            antiquant_offset=None, group_list=None, split_item=0, output_dtype=None):
+                            antiquant_offset=None, per_token_scale=None, group_list=None, 
+                            activation_input=None, activation_quant_scale=None, activation_quant_offset=None,
+                            split_item=0, group_type=-1, group_list_type=0, act_type=0, output_dtype=None):
     y = []
     num_x = len(x)
+    singleWeight = len(weight) == 1 and len(weight[0].shape) == 3
+    n = weight[0].shape[2] if singleWeight else weight[0].shape[1]
     if num_x > 0 and output_dtype is None:
         output_dtype = x[0].dtype
     if split_item == 0:
         for i in range(num_x):
-            y.append(x[i].new_empty((*x[i].shape[:-1], weight[i].shape[1]), dtype=output_dtype))
+            ni = n if singleWeight else weight[i].shape[1]
+            y.append(x[i].new_empty((*x[i].shape[:-1], ni), dtype=output_dtype))
     elif split_item == 1:
-        num_group_list = len(group_list)
-        y.append(x[0].new_empty((group_list[0], weight[0].shape[1]), dtype=output_dtype))
+        num_group_list = group_list.shape[0] if isinstance(group_list, torch.Tensor) else len(group_list)
+        pre_offset = group_list[0]
+        y.append(x[0].new_empty((pre_offset, n), dtype=output_dtype))
         for i in range(1, num_group_list):
-            y.append(x[0].new_empty((group_list[i] - group_list[i - 1], weight[i].shape[1]), dtype=output_dtype))
+            ni = n if singleWeight else weight[i].shape[1]
+            cur_offset = group_list[i]
+            y.append(x[0].new_empty((cur_offset - pre_offset, ni), dtype=output_dtype))
+            pre_offset = cur_offset
     elif split_item == 2:
         dim_m = 0
         for i in range(num_x):
             dim_m += x[i].shape[0]
-        y.append(x[0].new_empty((dim_m, weight[0].shape[1]), dtype=output_dtype))
+        y.append(x[0].new_empty((dim_m, n), dtype=output_dtype))
     elif split_item == 3:
-        y.append(x[0].new_empty((x[0].shape[0], weight[0].shape[1]), dtype=output_dtype))
+        y.append(x[0].new_empty((x[0].shape[0], n), dtype=output_dtype))
 
     return y
 
@@ -923,4 +989,58 @@ def npu_swiglu_meta(x, dim=-1):
 @impl(m, "npu_swiglu_backward")
 def npu_swiglugrad_meta(y, x, dim=-1):
     return torch.empty_like(x)
-    
+
+
+def rope_quant_kvcache(x, cos, k_cache, v_cache, size_splits, kv_output=False):
+    torch._check(
+        x.dim() == 3 or x.dim() == 2,
+        lambda: f"The x's dim should be 2 or 3, but got {x.dim()}.",
+        )
+    torch._check(
+        k_cache.dim() == 4,
+        lambda: f"The k_cache's dim should be 4, but got {k_cache.dim()}.",
+        )
+    num_size_splits = len(size_splits)
+    torch._check(
+        num_size_splits == 3,
+        lambda: f"The size_splits should be 3, but got {num_size_splits}.",
+        )
+    torch._check(
+        size_splits[0] >= 0,
+        lambda: f"size_splits[0] should not less than 0, but got {size_splits[0]}.",
+        )
+    batch = x.size(0)
+    seqlen = x.size(1)
+    k_headdim = k_cache.size(2)
+    hidden_size = k_cache.size(3)
+    q_headdim = 0
+    if hidden_size != 0:
+        q_headdim = size_splits[0] // hidden_size
+    out_q_size = [batch, seqlen, q_headdim, hidden_size] if x.dim() == 3 else [batch, q_headdim, hidden_size]
+    out_k_size = [0]
+    out_v_size = [0]
+    if kv_output:
+        out_k_size = [batch, seqlen, k_headdim, hidden_size] if x.dim() == 3 else [batch, k_headdim, hidden_size]
+        out_v_size = [batch, seqlen, k_headdim, hidden_size] if x.dim() == 3 else [batch, k_headdim, hidden_size]
+    return (torch.empty(out_q_size, dtype=cos.dtype, device=x.device),
+            torch.empty(out_k_size, dtype=cos.dtype, device=x.device),
+            torch.empty(out_v_size, dtype=cos.dtype, device=x.device),
+            k_cache, v_cache)
+
+
+@impl(m, "npu_dequant_rope_quant_kvcache")
+def npu_dequant_rope_quant_kvcache_meta(x, cos, sin, k_cache, v_cache, indices, scale_k, scale_v, size_splits, *,
+                                        offset_k=None, offset_v=None, weight_scale=None, activation_scale=None, 
+                                        bias=None, quant_mode=0, input_layout="BSND", kv_output=False, 
+                                        cache_mode="contiguous"):
+    torch._check(
+        x.dtype == torch.int32,
+        lambda: f"The x's dtype should be Int32, but got {x.dtype}.",
+        )
+    return rope_quant_kvcache(x, cos, k_cache, v_cache, size_splits, kv_output=kv_output)
+
+
+@impl(m, "npu_rope_quant_kvcache")
+def npu_rope_quant_kvcache_meta(x, cos, sin, k_cache, v_cache, indices, scale_k, scale_v, size_splits, *, offset_k=None,
+                                offset_v=None, quant_mode=0, input_layout="BSND", kv_output=False, cache_mode="contiguous"):
+    return rope_quant_kvcache(x, cos, k_cache, v_cache, size_splits, kv_output=kv_output)
