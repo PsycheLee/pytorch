@@ -20,6 +20,7 @@ LOAD_FUNCTION(aclprofCreateStepInfo)
 LOAD_FUNCTION(aclprofGetStepTimestamp)
 LOAD_FUNCTION(aclprofDestroyStepInfo)
 LOAD_FUNCTION(aclprofInit)
+LOAD_FUNCTION(aclprofPrepare)
 LOAD_FUNCTION(aclprofStart)
 LOAD_FUNCTION(aclprofStop)
 LOAD_FUNCTION(aclprofFinalize)
@@ -110,6 +111,16 @@ aclError AclProfilingStart(const aclprofConfig *profilerConfig) {
     func = (AclProfStartFunc)GET_FUNC(aclprofStart);
   }
   TORCH_CHECK(func, "Failed to find function ", "aclprofStart", PROF_ERROR(ErrCode::NOT_FOUND));
+  return func(profilerConfig);
+}
+
+aclError AclProfilingPrepare(const aclprofConfig *profilerConfig) {
+  typedef aclError (*AclProfPrepareFunc) (const aclprofConfig*);
+  static AclProfPrepareFunc func = nullptr;
+  if (func == nullptr) {
+    func = (AclProfPrepareFunc)GET_FUNC(aclprofPrepare);
+  }
+  TORCH_CHECK(func, "Failed to find function ", "aclprofPrepare", PROF_ERROR(ErrCode::NOT_FOUND));
   return func(profilerConfig);
 }
 

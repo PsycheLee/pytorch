@@ -72,7 +72,22 @@ void ProfilerMgr::Init(const std::string &path, bool npu_trace) {
   path_ = path;
 }
 
+void ProfilerMgr::PrepareMsProfiler(uint32_t *deviceIdList, uint32_t deviceNum, aclprofAicoreMetrics aicMetrics, uint64_t dataTypeConfig) {
+  profConfig_ = at_npu::native::AclProfilingCreateConfig(deviceIdList, deviceNum, aicMetrics, nullptr, dataTypeConfig);
+  if (profConfig_ == nullptr) {
+    ASCEND_LOGE("Create Prof Config failed.");
+    return;
+  }
+  auto ret = at_npu::native::AclProfilingPrepare(profConfig_);
+  if (ret != ACL_ERROR_NONE) {
+    ASCEND_LOGE("Profiling prepare failed.");
+    return;
+  }
+  ASCEND_LOGE("AclProfilingPrepare success.")
+}
+
 void ProfilerMgr::EnableMsProfiler(uint32_t *deviceIdList, uint32_t deviceNum, aclprofAicoreMetrics aicMetrics, uint64_t dataTypeConfig) {
+  ASCEND_LOGE("EnableMsProfiler called start")
   profConfig_ = at_npu::native::AclProfilingCreateConfig(deviceIdList, deviceNum, aicMetrics, nullptr, dataTypeConfig);
   if (profConfig_ == nullptr) {
     ASCEND_LOGE("Create Prof Config failed.");
@@ -83,11 +98,57 @@ void ProfilerMgr::EnableMsProfiler(uint32_t *deviceIdList, uint32_t deviceNum, a
     ASCEND_LOGE("Profiling start failed.");
     return;
   }
+  ASCEND_LOGE("EnableMsProfiler success.")
+}
+
+void ProfilerMgr::Prepare(const NpuTraceConfig &npu_config)
+{
+    if (npu_trace_.load() == true) {
+        aclprofAicoreMetrics aic_metrics = ACL_AICORE_NONE;
+        int8_t level_int = trace_level_to_int_.find(npu_config.trace_level) != trace_level_to_int_.end() ?
+            trace_level_to_int_[npu_config.trace_level] : -1;
+        auto level_iter = trace_level_map_.find(npu_config.trace_level);
+        uint64_t datatype_config = (level_iter == trace_level_map_.end()) ? Level0 : trace_level_map_[npu_config.trace_level];
+        auto metrics_iter = npu_metrics_map_.find(npu_config.metrics);
+        if (metrics_iter != npu_metrics_map_.end() && npu_config.metrics.compare("ACL_AICORE_NONE") != 0) {
+            datatype_config |= ACL_PROF_AICORE_METRICS;
+            aic_metrics = CheckAicMetricsFeature(npu_metrics_map_[npu_config.metrics], level_int);
+        }
+        if (npu_config.l2_cache) {
+            datatype_config |= ACL_PROF_L2CACHE;
+        }
+        if (npu_config.msprof_tx) {
+            datatype_config |= ACL_PROF_MSPROFTX;
+        }
+        if (npu_config.npu_memory) {
+            datatype_config |= ACL_PROF_TASK_MEMORY;
+            const std::string freq = "50";
+            auto prof_ret = at_npu::native::AclprofSetConfig(ACL_PROF_SYS_HARDWARE_MEM_FREQ, freq.c_str(), freq.size());
+            if (prof_ret == ACL_ERROR_PROF_MODULES_UNSUPPORTED) {
+                ASCEND_LOGW("not support to set config for sys-hardware-mem.");
+            }
+        }
+        if (npu_config.op_attr) {
+            datatype_config |= ACL_PROF_OP_ATTR;
+        }
+        datatype_config = CheckFeatureConfig(datatype_config);
+        int32_t deviceId = 0;
+        auto ret = c10_npu::GetDevice(&deviceId);
+        if (ret != ACL_ERROR_NONE) {
+            ASCEND_LOGE("Get Device ID failed.");
+            return;
+        }
+        const uint32_t deviceNum = 1;
+        uint32_t deviceIdList[deviceNum] = {deviceId};
+        PrepareMsProfiler(deviceIdList, deviceNum, aic_metrics, datatype_config);
+        trace_level_.store(level_int);
+    }
 }
 
 void ProfilerMgr::Start(const NpuTraceConfig &npu_config, bool cpu_trace)
 {
     if (npu_trace_.load() == true) {
+        ASCEND_LOGE("ProfilerMgr::Start inner called start")
         aclprofAicoreMetrics aic_metrics = ACL_AICORE_NONE;
         int8_t level_int = trace_level_to_int_.find(npu_config.trace_level) != trace_level_to_int_.end() ?
             trace_level_to_int_[npu_config.trace_level] : -1;
@@ -145,6 +206,7 @@ void ProfilerMgr::Start(const NpuTraceConfig &npu_config, bool cpu_trace)
                                          "_op_args";
         at_npu::native::AclopStartDumpArgs(ACL_OP_DUMP_OP_AICORE_ARGS, op_dump_path.c_str());
     }
+    ASCEND_LOGE("ProfilerMgr::Start outer called done")
 }
 
 void ProfilerMgr::Stop() {

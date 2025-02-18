@@ -302,6 +302,22 @@ static void registerCallback(const std::unordered_set<at::RecordScope> &scopes)
     registeration_state_ptr->setCallbackHandle(handle);
 }
 
+void prepareNpuProfiler(const NpuProfilerConfig &config,
+    const std::set<NpuActivityType> &activities)
+{
+    // auto state = std::make_shared<NpuProfilerThreadLocalState>(config, activities);
+    // if (c10::ThreadLocalDebugInfo::get(c10::DebugInfoKind::PROFILER_STATE) != nullptr) {
+    //     ASCEND_LOGE("Profiler is already enabled.");
+    //     return;
+    // }
+    // c10::ThreadLocalDebugInfo::_push(c10::DebugInfoKind::PROFILER_STATE, state);
+    ExperimentalConfig experimental_config = config.experimental_config;
+    NpuTraceConfig npu_config = {experimental_config.trace_level, experimental_config.metrics,
+        config.profile_memory, experimental_config.l2_cache, experimental_config.record_op_args,
+        experimental_config.msprof_tx, experimental_config.op_attr};
+    ProfilerMgr::GetInstance()->Prepare(npu_config);
+}
+
 void startNpuProfiler(const NpuProfilerConfig &config,
     const std::set<NpuActivityType> &activities,
     const std::unordered_set<at::RecordScope> &scopes)

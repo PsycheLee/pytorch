@@ -10,6 +10,7 @@ from torch_npu._C._profiler import (
     NpuProfilerConfig,
     _supported_npu_activities,
     _init_profiler,
+    _prepare_profiler,
     _start_profiler,
     _stop_profiler,
     _finalize_profiler,
@@ -63,6 +64,14 @@ def _disable_event_record():
     Event.elapsed_time = getattr(Event.elapsed_time, "origin_func", Event.elapsed_time)
     Event.synchronize = getattr(Event.synchronize, "origin_func", Event.synchronize)
 
+def timedecorator(func):
+    def wrapper(*args, **kwargs):
+        start_time = time.time()
+        result = func(*args, **kwargs)
+        end_time = time.time()
+        print(f"{func.__name__} took {end_time - start_time} seconds")
+        return result
+    return wrapper
 
 class _ProfInterface:
     PARALLEL_GROUP_KEY = "parallel_group_info"
@@ -99,11 +108,20 @@ class _ProfInterface:
         self._check_params()
         _lazy_init()
 
+    @timedecorator
     def init_trace(self):
         ProfPathCreator().create_prof_dir()
         self.prof_path = ProfPathCreator().get_prof_dir()
         _init_profiler(self.prof_path, self.activities)
 
+    @timedecorator
+    def prepare_trace(self):
+        prof_config = [self.prof_path, self.record_shapes, self.profile_memory,
+                       self.with_stack, self.with_flops, self.with_modules, self.experimental_config()]
+        npu_prof_config = NpuProfilerConfig(*tuple(prof_config))
+        _prepare_profiler(npu_prof_config, self.activities)
+
+    @timedecorator
     def start_trace(self):
         prof_config = [self.prof_path, self.record_shapes, self.profile_memory,
                        self.with_stack, self.with_flops, self.with_modules, self.experimental_config()]
@@ -117,11 +135,13 @@ class _ProfInterface:
         _start_profiler(npu_prof_config, self.activities)
         self.start_gc_detect()
 
+    @timedecorator
     def stop_trace(self):
         _stop_profiler()
         self.stop_gc_detect()
         _disable_event_record()
 
+    @timedecorator
     def finalize_trace(self):
         _finalize_profiler()
         self._dump_profiler_info()

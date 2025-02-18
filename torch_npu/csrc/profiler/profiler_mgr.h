@@ -31,6 +31,7 @@ C10_NPU_API int8_t GetTraceLevel();
 class ProfilerMgr {
 public:
     void Init(const std::string &path, bool npu_trace);
+    void Prepare(const NpuTraceConfig &npu_config);
     void Start(const NpuTraceConfig &npu_config, bool cpu_trace);
     void Stop();
     void Finalize();
@@ -68,6 +69,7 @@ private:
     explicit ProfilerMgr(ProfilerMgr &&obj) = delete;
     ProfilerMgr& operator=(ProfilerMgr &&obj) = delete;
     void EnableMsProfiler(uint32_t *deviceIdList, uint32_t deviceNum, aclprofAicoreMetrics aicMetrics, uint64_t dataTypeConfig);
+    void PrepareMsProfiler(uint32_t *deviceIdList, uint32_t deviceNum, aclprofAicoreMetrics aicMetrics, uint64_t dataTypeConfig);
     uint64_t CheckFeatureConfig(uint64_t datatype_config);
     void StartDataReceiver(const std::string &fwk_path);
     void StopDataReceiver();
