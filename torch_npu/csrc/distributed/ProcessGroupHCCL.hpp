@@ -145,7 +145,7 @@ public:
         std::vector<at::Tensor> result() override;
 
         // Extend tensors lifecycle to work.synchronize, the tensors is local
-        // variable and recordStream.  
+        // variable and recordStream.
         void lazyDestroy(std::vector<at::Tensor> tensors);
 
         // Helper function that sets an exception_ptr on the WorkHCCL object.
@@ -650,7 +650,7 @@ protected:
     std::exception_ptr watchDogException_ = nullptr;
 
     struct StatusStruct {
-        int seq = 0;
+        uint64_t seq = 0;
         std::string pgId;
         std::string opType;
         std::string commIds;
@@ -726,6 +726,10 @@ private:
         std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
         std::vector<c10_npu::NPUStream> &streamVal,
         int p2pRank);
+
+    void createHCCLCommForZeroCopy(
+        std::vector<std::shared_ptr<HCCLComm>> &hcclComms,
+        std::unordered_map<std::string, std::string> &envMap);
 
     // Helper that encapsulates work shared across point-to-point communication
     // primitives. It is the same structure as the helper used for collective

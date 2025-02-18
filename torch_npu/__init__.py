@@ -40,6 +40,7 @@ import torch_npu.npu.aclnn
 import torch_npu.optim
 import torch_npu.dynamo
 import torch_npu._C
+import torch_npu._logging
 from torch_npu import profiler
 from torch_npu.npu.amp.sharded_grad_scaler import _ShardedGradScaler
 from torch_npu.contrib.function import npu_functional
@@ -51,6 +52,7 @@ from torch_npu.utils import _apply_module_patch, _add_tensor_methods, _add_colle
 from torch_npu.npu._stream_check import apply_sanitizer_patch
 import torch_npu.utils.custom_ops
 import torch_npu.distributed.rpc
+import torch_npu.op_plugin
 from torch_npu.distributed.rpc.backend_registry import _rpc_backend_registry
 from torch_npu.utils import _cann_package_check, _add_intercept_methods
 from torch_npu.utils import _register_ops_under_dtensor_rules

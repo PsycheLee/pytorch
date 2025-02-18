@@ -207,8 +207,7 @@ aclError OpCommandImpl::InnerRun(
                 at_npu::native::aoe::aoe_manager().GetDumpGraphPath().c_str(),
                 nullptr);
             if (ret != ACL_ERROR_NONE) {
-                CHECK_AND_THROW_FORCE_STOP(ret);
-                CHECK_AND_THROW_UCE_ERROR(ret);
+                CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(ret);
                 C10_NPU_SHOW_ERR_MSG();
                 TORCH_CHECK(false, "In aoe mode, AclGenGraphAndDumpForOp failed!", PTA_ERROR(ErrCode::ACL));
             }
@@ -330,17 +329,18 @@ int ExecFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
             ret = cur_paras->customHandler();
         } catch (std::exception &e) {
             if (std::string(e.what()).find(DEVICE_TASK_ABORT) != std::string::npos ||
-                std::string(e.what()).find(DEVICE_MEM_ERROR) != std::string::npos) {
-                ret =c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+                std::string(e.what()).find(DEVICE_MEM_ERROR) != std::string::npos ||
+                std::string(e.what()).find(DEVICE_HBM_ECC_ERROR) != std::string::npos) {
+                ret = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
             } else {
                 ret = ACL_ERROR_INVALID_PARAM;
                 LOG(ERROR) << e.what();
             }
             ASCEND_LOGE("Custom hand error:%s", e.what());
         }
-        if (ret != ACL_ERROR_NONE && ret != ACL_ERROR_RT_DEVICE_TASK_ABORT && ret != ACL_ERROR_RT_DEVICE_MEM_ERROR) {
+        if (ret != ACL_ERROR_NONE && ret != ACL_ERROR_RT_DEVICE_TASK_ABORT && ret != ACL_ERROR_RT_DEVICE_MEM_ERROR &&
+            ret != ACL_ERROR_RT_HBM_MULTI_BIT_ECC_ERROR) {
             ASCEND_LOGE("Custom hand fail! name=%s, ret=0x%#x", cur_paras->opType, ret);
-            C10_NPU_SHOW_ERR_MSG();
         }
         return ret;
     }
@@ -369,7 +369,6 @@ int ExecFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
                 ret = ret_temp;
             }
             ASCEND_LOGE("In aoe mode, AclGenGraphAndDumpForOp failed!");
-            C10_NPU_SHOW_ERR_MSG();
             return ret;
         }
     }
@@ -396,7 +395,6 @@ int ExecFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
             ret = ret_temp;
         }
         printErrorLog(cur_paras);
-        C10_NPU_SHOW_ERR_MSG();
     }
 
     return ret;
@@ -419,17 +417,18 @@ int ExecFuncOpApi(c10_npu::queue::QueueParas *in, aclrtStream stream)
         ret = cur_paras->customHandler();
     } catch (std::exception &e) {
         if (std::string(e.what()).find(DEVICE_TASK_ABORT) != std::string::npos ||
-            std::string(e.what()).find(DEVICE_MEM_ERROR) != std::string::npos) {
-            ret =c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
+            std::string(e.what()).find(DEVICE_MEM_ERROR) != std::string::npos ||
+            std::string(e.what()).find(DEVICE_HBM_ECC_ERROR) != std::string::npos) {
+            ret = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
         } else {
             ret = ACL_ERROR_INVALID_PARAM;
             LOG(ERROR) << e.what();
         }
         ASCEND_LOGE("Custom hand error:%s", e.what());
     }
-    if (ret != ACL_ERROR_NONE && ret != ACL_ERROR_RT_DEVICE_TASK_ABORT && ret != ACL_ERROR_RT_DEVICE_MEM_ERROR) {
+    if (ret != ACL_ERROR_NONE && ret != ACL_ERROR_RT_DEVICE_TASK_ABORT && ret != ACL_ERROR_RT_DEVICE_MEM_ERROR &&
+        ret != ACL_ERROR_RT_HBM_MULTI_BIT_ECC_ERROR) {
         ASCEND_LOGE("Custom hand fail! name=%s, ret=0x%#x", cur_paras->opType, ret);
-        C10_NPU_SHOW_ERR_MSG();
     }
     return ret;
 }
@@ -450,7 +449,6 @@ int MemcopyAsyncFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
             cur_paras->dstLen,
             cur_paras->srcLen,
             cur_paras->kind);
-        C10_NPU_SHOW_ERR_MSG();
     }
     return ret;
 }
@@ -466,7 +464,6 @@ int RecordEventFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
             ret = ret_temp;
         }
         ASCEND_LOGE("aclrtRecordEvent error! ret = %d, eventAllocatorType = %d", ret, cur_paras->eventAllocatorType);
-        C10_NPU_SHOW_ERR_MSG();
     }
     c10_npu::NPUEventManager::GetInstance().DecreaseUnrecordedCount(cur_paras->event);
     ASCEND_LOGI(
@@ -490,7 +487,6 @@ int WaitEventFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
             "aclrtStreamWaitEvent error! ret = %d, eventAllocatorType = %d",
             ret,
             cur_paras->eventAllocatorType);
-        C10_NPU_SHOW_ERR_MSG();
     }
     ASCEND_LOGI(
         "Event: aclrtStreamWaitEvent dequeue is successfully executed, stream=%p, event=%p",
@@ -509,7 +505,6 @@ int LazyDestroyEventFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
             ret = ret_temp;
         }
         ASCEND_LOGE("LazyDestroy error! ret = %d, eventAllocatorType = %d", ret, cur_paras->eventAllocatorType);
-        C10_NPU_SHOW_ERR_MSG();
     }
     ASCEND_LOGI("Event: LazyDestroyEventFunc dequeue is successfully executed, event=%p", cur_paras->event);
     return ret;
@@ -534,7 +529,7 @@ void CopyFunc(void *dst, void *src)
     dstPtr->correlation_id = srcPtr->correlation_id;
     if (dstPtr->paramType == c10_npu::queue::EXECUTE_OPAPI) {
         new (dstPtr->paramVal) ExecuteParasOpApi();
-        (static_cast<ExecuteParasOpApi *>(dstPtr->paramVal))->Copy(*(static_cast<ExecuteParasOpApi *>(srcPtr->paramVal)));
+        (static_cast<ExecuteParasOpApi*>(dstPtr->paramVal))->Copy(*(static_cast<ExecuteParasOpApi*>(srcPtr->paramVal)));
     } else if (srcPtr->paramType == c10_npu::queue::COMPILE_AND_EXECUTE) {
         new (dstPtr->paramVal) ExecuteParas();
         (static_cast<ExecuteParas *>(dstPtr->paramVal))->Copy(*(static_cast<ExecuteParas *>(srcPtr->paramVal)));

@@ -20,6 +20,15 @@ namespace option {
 
 using namespace std;
 
+bool OptionsManager::IsHcclZeroCopyEnable()
+{
+    const static bool isHcclZeroCopyEnable = []() -> bool {
+        int32_t enable = OptionsManager::GetBoolTypeOption("TORCH_HCCL_ZERO_COPY", 0);
+        return enable != 0;
+    }();
+    return isHcclZeroCopyEnable;
+}
+
 bool OptionsManager::IsResumeModeEnable()
 {
     const static bool isResumeModeEnable = []() -> bool {
@@ -57,6 +66,7 @@ bool OptionsManager::CheckInfNanModeEnable()
 {
     const static bool checkInfNanModeEnable = []() -> bool {
         int32_t enable = OptionsManager::GetBoolTypeOption("INF_NAN_MODE_ENABLE", 1);
+        std::unordered_map<int32_t, std::string> infNanMode = getInfNanMode();
         if (infNanMode.find(enable) == infNanMode.end()) {
             TORCH_CHECK(false, "INF_NAN_MODE_ENABLE should be 0 or 1.", PTA_ERROR(ErrCode::VALUE));
         }
@@ -69,6 +79,7 @@ bool OptionsManager::CheckInfNanModeForceDisable()
 {
     const static bool checkInfNanModeForceDisable = []() -> bool {
         int32_t disable = OptionsManager::GetBoolTypeOption("INF_NAN_MODE_FORCE_DISABLE", 0);
+        std::unordered_map<int32_t, std::string> disableInfNanMode = getDisableInfNanMode();
         if (disableInfNanMode.find(disable) == disableInfNanMode.end()) {
             TORCH_CHECK(false, "INF_NAN_MODE_FORCE_DISABLE should be 0 or 1.", PTA_ERROR(ErrCode::VALUE));
         }
@@ -81,6 +92,7 @@ bool OptionsManager::CheckBlockingEnable()
 {
     const static bool checkBlockingEnable = []() -> bool {
         int32_t blocking_enable = OptionsManager::GetBoolTypeOption("ASCEND_LAUNCH_BLOCKING", 0);
+        std::unordered_map<int32_t, std::string> launchBlockingMode = getLaunchBlockingMode();
         if (launchBlockingMode.find(blocking_enable) == launchBlockingMode.end()) {
             TORCH_CHECK(false, "ASCEND_LAUNCH_BLOCKING should be 0 or 1.", PTA_ERROR(ErrCode::VALUE));
         }
@@ -93,6 +105,7 @@ bool OptionsManager::CheckCombinedOptimizerEnable()
 {
     const static bool checkCombinedOptimizerEnable = []() -> bool {
         int32_t combined_optimize = OptionsManager::GetBoolTypeOption("COMBINED_ENABLE");
+        std::unordered_map<int32_t, std::string> combinedEnableMode = getCombinedEnableMode();
         if (combinedEnableMode.find(combined_optimize) == combinedEnableMode.end()) {
             TORCH_CHECK(false, "COMBINED_ENABLE should be 0 or 1.", PTA_ERROR(ErrCode::VALUE));
         }
@@ -129,18 +142,36 @@ uint32_t OptionsManager::GetHCCLConnectTimeout()
     return static_cast<uint32_t>(envFlag);
 }
 
-uint32_t OptionsManager::GetHCCLExecTimeout()
+int32_t OptionsManager::GetHCCLExecTimeout()
 {
     char* env_val = std::getenv("HCCL_EXEC_TIMEOUT");
-    int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 0;
-    return static_cast<uint32_t>(envFlag);
+    int64_t envFlag;
+    if (env_val != nullptr) {
+        envFlag = strtol(env_val, nullptr, 10);
+        if (envFlag < 0) {
+            envFlag = -1;
+            TORCH_NPU_WARN_ONCE("Get env HCCL_EXEC_TIMEOUT less than 0, so reset it to the default value.");
+        }
+    } else {
+        envFlag = -1;
+    }
+    return static_cast<int32_t>(envFlag);
 }
 
-uint32_t OptionsManager::GetHCCLEventTimeout()
+int32_t OptionsManager::GetHCCLEventTimeout()
 {
     char* env_val = std::getenv("HCCL_EVENT_TIMEOUT");
-    int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 0;
-    return static_cast<uint32_t>(envFlag);
+    int64_t envFlag;
+    if (env_val != nullptr) {
+        envFlag = strtol(env_val, nullptr, 10);
+        if (envFlag < 0) {
+            envFlag = -1;
+            TORCH_NPU_WARN_ONCE("Get env HCCL_EVENT_TIMEOUT less than 0, so reset it to the default value.");
+        }
+    } else {
+        envFlag = -1;
+    }
+    return static_cast<int32_t>(envFlag);
 }
 
 int32_t OptionsManager::GetACLExecTimeout()
@@ -168,6 +199,7 @@ uint32_t OptionsManager::CheckUseHcclAsyncErrorHandleEnable()
     char* asyncErrorHandling_val = std::getenv("HCCL_ASYNC_ERROR_HANDLING");
     int64_t asyncErrorHandlingFlag =
         (asyncErrorHandling_val != nullptr) ? strtol(asyncErrorHandling_val, nullptr, 10) : 1;
+    std::unordered_map<int32_t, std::string> asyncErrorHandlingMode = getAsyncErrorHandlingMode();
     if (asyncErrorHandlingMode.find(asyncErrorHandlingFlag) == asyncErrorHandlingMode.end()) {
         TORCH_CHECK(false, "HCCL_ASYNC_ERROR_HANDLING should be 0 or 1.", PTA_ERROR(ErrCode::VALUE));
     }
@@ -178,6 +210,7 @@ uint32_t OptionsManager::CheckUseDesyncDebugEnable()
 {
     char* desyncDebug_val = std::getenv("HCCL_DESYNC_DEBUG");
     int64_t desyncDebugFlag = (desyncDebug_val != nullptr) ? strtol(desyncDebug_val, nullptr, 10) : 0;
+    std::unordered_map<int32_t, std::string> desyncDebugMode = getDesyncDebugMode();
     if (desyncDebugMode.find(desyncDebugFlag) == desyncDebugMode.end()) {
         TORCH_CHECK(false, "HCCL_DESYNC_DEBUG should be 0 or 1.", PTA_ERROR(ErrCode::VALUE));
     }
@@ -189,6 +222,7 @@ bool OptionsManager::isACLGlobalLogOn(aclLogLevel level)
     const static int getACLGlobalLogLevel = []() -> int {
         char* env_val = std::getenv("ASCEND_GLOBAL_LOG_LEVEL");
         int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : ACL_ERROR;
+        std::unordered_map<int32_t, std::string> logLevelMode = getLogLevelMode();
         if (logLevelMode.find(envFlag) == logLevelMode.end()) {
             TORCH_CHECK(false, "ASCEND_GLOBAL_LOG_LEVEL should be 0, 1, 2, 3 or 4.", PTA_ERROR(ErrCode::VALUE));
         }
@@ -212,7 +246,7 @@ char *OptionsManager::GetNslbPath()
 bool OptionsManager::CheckStatusSaveEnable()
 {
     const static bool CheckStatusSaveEnable = []() -> bool {
-        int32_t status_save_enable = OptionsManager::GetBoolTypeOption("TORCH_HCCL_STATUS_SAVE_ENALBLE");
+        int32_t status_save_enable = OptionsManager::GetBoolTypeOption("TORCH_HCCL_STATUS_SAVE_ENABLE");
         return status_save_enable != 0;
     }();
     return CheckStatusSaveEnable;
@@ -445,6 +479,7 @@ uint32_t OptionsManager::GetTaskQueueEnable()
     const static uint32_t task_queue_enable = []() -> uint32_t {
         char* env_val = std::getenv("TASK_QUEUE_ENABLE");
         int64_t task_queue_enable = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 1;
+        std::unordered_map<int32_t, std::string> taskQueueEnableMode = getTaskQueueEnableMode();
         if (taskQueueEnableMode.find(task_queue_enable) == taskQueueEnableMode.end()) {
             TORCH_CHECK(false, "TASK_QUEUE_ENABLE should be 0, 1 or 2", PTA_ERROR(ErrCode::VALUE));
         }
@@ -457,6 +492,7 @@ bool OptionsManager::CheckForceUncached()
 {
     const static bool force_uncached = []() -> bool {
         bool force_uncached = OptionsManager::GetBoolTypeOption("PYTORCH_NO_NPU_MEMORY_CACHING");
+        std::unordered_map<int32_t, std::string> memoryCacheMode = getMemoryCacheMode();
         if (memoryCacheMode.find(force_uncached) == memoryCacheMode.end()) {
             TORCH_CHECK(false, "PYTORCH_NO_NPU_MEMORY_CACHING should be 0 or 1.", PTA_ERROR(ErrCode::VALUE));
         }
