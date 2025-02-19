@@ -867,6 +867,7 @@ class _NPUQuantizeOP(torch.autograd.Function):
             acl_dtype = 3
         else:
             raise ValueError("The argument 'dtype' must be torch.quint8, torch.qint8 or torch.qint32")
+
         return g.op("npu::NPUQuantize", inputs, scales, zero_points, dtype_i=acl_dtype, axis_i=axis, div_mode_i=div_mode)
 
 

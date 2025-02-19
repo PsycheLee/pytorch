@@ -45,6 +45,7 @@ def npu_prompt_flash_attention_forward(query, key, value, *, padding_mask=None, 
         return torch.empty_like(query, dtype=query.dtype)
 
 
+
 @impl(m, "npu_fusion_attention")
 def npu_fusion_attention_forward(query, key, value, head_num, input_layout, pse=None, padding_mask=None,
                                 atten_mask=None, scale=1.0, keep_prob=1.0, pre_tockens=2147483647, next_tockens=2147483647,
