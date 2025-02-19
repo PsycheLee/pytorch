@@ -108,6 +108,10 @@ def fast_gelu_meta(self):
 def npu_fast_gelu_backward_meta(grad, self):
     return torch.empty_like(self)
 
+@impl(m, "npu_format_cast")
+def npu_format_cast_meta(self, dst):
+    return torch.empty_like(self)
+
 
 @impl(m, "npu_fast_gelu")
 def npu_fast_gelu_meta(self):

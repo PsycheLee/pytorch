@@ -29,7 +29,8 @@ def _register_ops_under_dtensor_rules():
         npu.npu_layer_norm_eval.default,
         # backward point-wise ops
         # please keep the entries below alphabetically sorted
-        npu.npu_fast_gelu_backward.default
+        npu.npu_fast_gelu_backward.default,
+        npu.npu_format_cast.default
     ]
 
     matrix_ops = [
