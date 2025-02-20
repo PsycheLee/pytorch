@@ -182,7 +182,7 @@ class ConfigContext:
         gc_detect_threshold = json_data.get('PROFILE_GC_DETECT_THRESHOLD', None)
         data_simplification = json_data.get('PROFILE_DATA_SIMPLIFICATION', 'true')
         data_simplification = self.BOOL_MAP.get(data_simplification.lower(), True)
-        record_op_args = json_data.get('PROFILE_REPORT_INPUT_SHAPES', 'false')
+        record_op_args = json_data.get('PROFILE_RECORD_SHAPES', 'false')
         record_op_args = self.BOOL_MAP.get(record_op_args.lower(), False)
         export_type = json_data.get('PROFILE_EXPORT_TYPE', 'text').lower()
         msprof_tx = False
