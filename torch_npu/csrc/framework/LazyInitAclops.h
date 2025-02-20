@@ -5,7 +5,6 @@ namespace at_npu {
 namespace aclops {
 
 void InitAclops();
-void LazyInitAclops();
 void InitializeJitCompilationMode();
 
 }  // namespace aclops

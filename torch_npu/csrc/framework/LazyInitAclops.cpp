@@ -155,42 +155,6 @@ void SetPrecisionMode()
     NPU_CHECK_ERROR(at_npu::native::AclSetCompileopt(aclCompileOpt::ACL_PRECISION_MODE, precision_mode));
 }
 
-void LazyInitAclopsCore()
-{
-#ifndef BUILD_LIBTORCH
-    PyThreadState *gilState = nullptr;
-    if (PyGILState_Check()) {
-        gilState = PyEval_SaveThread();
-    }
-#endif
-    SetPrecisionMode();
-    SetHF32DefaultValue();
-    MakeCompileCacheDirAndSetOption();
-    GetAndSetDefaultJitCompileByAcl();
-#ifndef BUILD_LIBTORCH
-    if (gilState) {
-        PyEval_RestoreThread(gilState);
-    }
-#endif
-}
-
-void LazyInitAclops()
-{
-    static int acl_op_init_mode = c10_npu::option::OptionsManager::GetAclOpInitMode();
-    if (acl_op_init_mode == 0) {
-        return;
-    }
-    TORCH_CHECK(acl_op_init_mode != 2,
-                "Acl op is disabled! Please check the environment variable ACL_OP_INIT_MODE.",
-                PTA_ERROR(ErrCode::NOT_SUPPORT));
-
-    if (!encounteredAclops.exchange(true) && c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
-        RECORD_FUNCTION("LazyInitAclops", std::vector<c10::IValue>({}));
-        LazyInitAclopsCore();
-        ASCEND_LOGI("Lazy init for aclops finished.")
-    }
-}
-
 void InitAclopsCore()
 {
     SetPrecisionMode();
