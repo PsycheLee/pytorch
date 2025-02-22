@@ -44,7 +44,7 @@ class PerfDumpState:
 
 perf_dump_state = PerfDumpState()
 perf_dump_enable = False
-IS_IN_BACKWARD = 0
+IS_IN_BACKWARD = False
 
 
 def input_hook(idx, asd_flag, first_module_id, first_module_name, module_name):
@@ -52,29 +52,30 @@ def input_hook(idx, asd_flag, first_module_id, first_module_name, module_name):
         global IS_IN_BACKWARD
 
         if idx != "":
-            IS_IN_BACKWARD = IS_IN_BACKWARD & 1  # 011 & 001 = 001
+            # only silent check
             _silent_fault_detector_v2.silent_fault_check(idx, asd_flag, grad)
         else:
-            IS_IN_BACKWARD = IS_IN_BACKWARD & 2  # 011 & 010 = 010
+            IS_IN_BACKWARD = False
+            torch_npu._C._npu_set_call_state("forward")
 
         rankprefix = ""
         if torch.distributed.is_available() and torch.distributed.is_initialized():
             rankprefix = f"[rank{torch.distributed.get_rank()}]"
         if rankprefix == "[rank0]":
-            print(f"{rankprefix} SilentCheckv2: input_hook, IS_IN_BACKWARD is {IS_IN_BACKWARD}, first_module_id is {first_module_id}, first_module_name is {first_module_name}, module_name is {module_name}")
-        if not IS_IN_BACKWARD:
-            torch_npu._C._npu_set_call_state("forward")
+            print(f"{rankprefix} SilentCheckv2: input_hook, idx is {idx} IS_IN_BACKWARD is {IS_IN_BACKWARD}, first_module_id is {first_module_id}, first_module_name is {first_module_name}, module_name is {module_name}")
         return
     return hook
 
 
 def output_hook(first_module_id, first_module_name, module_name):
     def hook1(grad):
-        global IS_IN_BACKWARD
-        IS_IN_BACKWARD = 3  # 011
         rankprefix = ""
         if torch.distributed.is_available() and torch.distributed.is_initialized():
             rankprefix = f"[rank{torch.distributed.get_rank()}]"
+        global IS_IN_BACKWARD
+        if IS_IN_BACKWARD:
+            print(f"{rankprefix} SilentCheckv2: output_hook, exception scene. IS_IN_BACKWARD is {IS_IN_BACKWARD} before set. first_module_id is {first_module_id}, first_module_name is {first_module_name}, module_name is {module_name}")
+        IS_IN_BACKWARD = True
         if rankprefix == "[rank0]":
             print(f"{rankprefix} SilentCheckv2: output_hook, IS_IN_BACKWARD is {IS_IN_BACKWARD}, first_module_id is {first_module_id}, first_module_name is {first_module_name}, module_name is {module_name}")
         torch_npu._C._npu_set_call_state("backward")
@@ -175,16 +176,23 @@ class SilentCheckState:
         if self.is_training:
             # Otherwise, there is only one weight in the outer module
             if self.first_tensor_id != self.last_tensor_id:
-                if self.last_tensor is not None:
-                    self.last_tensor.register_hook(output_hook(self.first_module_id, self.first_module_name, module._get_name()))
-                if self.last_weight_hook_handles.get(self.first_module_id, None) is None:
-                    if self.last_weight is not None:
+                if self.last_weight is not None and self.first_weight is not None:
+                    if not self.input_hook_flag:
+                        rankprefix = ""
+                        if torch.distributed.is_available() and torch.distributed.is_initialized():
+                            rankprefix = f"[rank{torch.distributed.get_rank()}]"
+                        print(f"{rankprefix} SilentCheckv2: init_all_hook, not find input hook. first_module_id is {self.first_module_id}, first_module_name is {self.first_module_name}, is_training is {self.is_training}, module_name is {module._get_name()}")
+                    if self.last_weight_hook_handles.get(self.first_module_id, None) is None:
                         last_weight_handle = self.last_weight.register_hook(output_hook(self.first_module_id, self.first_module_name, module._get_name()))
                         self.last_weight_hook_handles[self.first_module_id] = last_weight_handle
-                if self.weight_hook_handles.get(self.first_module_id, None) is None:
-                    if self.first_weight is not None:
+                    if self.weight_hook_handles.get(self.first_module_id, None) is None:
                         first_weight_handle = self.first_weight.register_hook(input_hook("", asd_flag, self.first_module_id, self.first_module_name, module._get_name()))
                         self.weight_hook_handles[self.first_module_id] = first_weight_handle
+                elif self.last_weight is not None or self.first_weight is not None:
+                    rankprefix = ""
+                    if torch.distributed.is_available() and torch.distributed.is_initialized():
+                        rankprefix = f"[rank{torch.distributed.get_rank()}]"
+                    print(f"{rankprefix} SilentCheckv2: init_all_hook, weight or last weight is None. first_module_id is {self.first_module_id}, first_module_name is {self.first_module_name}, is_training is {self.is_training}, module_name is {module._get_name()}")
             self.init_marks[self.first_module_id] = True
 
 
