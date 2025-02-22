@@ -974,7 +974,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     if (options_->global_ranks_in_group.empty()) {
         global_ = this;
         if (c10_npu::option::OptionsManager::IsHcclZeroCopyEnable() && c10_npu::NPUCachingAllocator::checkConfigExpandableSegments()) {
-            ASCEND_LOGI("Set the HCCL_ZERO_COPY environment variable in ExpandableSegments. Try to enable the HCCL_ZERO_COPY feature.");
+            ASCEND_LOGI("Set1 the HCCL_ZERO_COPY environment variable in ExpandableSegments. Try to enable the HCCL_ZERO_COPY feature.");
             std::unordered_map<std::string, std::string> envMap = checkEnvVarOrLogWarning();
             if (envMap["enable"] == "true") {
                 auto local_rank = std::stoi(envMap["local_rank"]);
