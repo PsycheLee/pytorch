@@ -854,7 +854,9 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     collectiveDebugInfoMode_(false),
     uid_(process_group_id++)
 {
-    this->setGroupName(options_->group_id);
+    std::string groupName = "group_name:" + options->group_id;
+    this->setGroupName(groupName);
+    this->setHcclCommName(groupName);
     int32_t hccl_event_timeout = c10_npu::option::OptionsManager::GetHCCLEventTimeout();
     int32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
     if (hccl_event_timeout > 0) {
@@ -2101,7 +2103,22 @@ void ProcessGroupHCCL::createHCCLComm(
                         config = createHcclCommConfigWithOptions();
                         hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
                     } else {
-                        hcclComms[i] = HCCLComm::create(numRanks, rank, hcclID);
+                        if (isHcclFeatureSupported(HcclCommConfigCapability::HCCL_COMM_CONFIG_COMM_NAME)) {
+                            getHcclCommConfig(&config);
+                            std::string hcclCommName = "";
+                            {
+                                std::lock_guard <std::mutex> lock(mutex_);
+                                hcclCommName = devHCCLCommNameMap_[devicesKey];
+                            }
+                            if (!hcclCommName.empty()) {
+                                torch_npu::toolkit::profiler::Utils::safe_strcpy_s(config.hcclCommName, hcclCommName.c_str(),
+                                                                                   COMM_NAME_MAX_LENGTH);
+                            }
+
+                            hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
+                        } else {
+                            hcclComms[i] = HCCLComm::create(numRanks, rank, hcclID);
+                        }
                     }
                 }
                 break;
@@ -2862,6 +2879,22 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
 {
     HcclCommConfig config;
     getHcclCommConfig(&config);
+
+    if (isHcclFeatureSupported(HcclCommConfigCapability::HCCL_COMM_CONFIG_COMM_NAME)) {
+        c10::DeviceIndex indexFromCurDevice = c10_npu::current_device();
+        at::Device device = at::Device(c10::DeviceType::PrivateUse1, indexFromCurDevice);
+        std::vector<at::Device> devices = {device};
+        const auto key = getKeyFromDevices(devices);
+        std::string hcclCommName = "";
+        {
+            std::lock_guard <std::mutex> lock(mutex_);
+            hcclCommName = devHCCLCommNameMap_[key];
+        }
+        if (!hcclCommName.empty()) {
+            torch_npu::toolkit::profiler::Utils::safe_strcpy_s(config.hcclCommName, hcclCommName.c_str(),
+                                                               COMM_NAME_MAX_LENGTH);
+        }
+    }
 
     if (options_->hccl_config.find("hccl_buffer_size") != options_->hccl_config.end()) {
         if (std::holds_alternative<uint32_t>(options_->hccl_config["hccl_buffer_size"])) {

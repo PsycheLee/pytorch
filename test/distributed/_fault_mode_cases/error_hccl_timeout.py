@@ -1,4 +1,5 @@
 import os
+import time
 import torch
 import torch.distributed as dist
 import torch_npu
@@ -16,6 +17,8 @@ def hccl_timeout():
     tensor = torch.randn(10, 10, dtype=torch.float16).npu()
     zeros = torch.zeros(10, 10, dtype=torch.float16).npu()
     out = zeros if rank > 0 else tensor
+    if rank == 1:
+        time.sleep(200)
     dist.all_reduce(out)
     if rank == 1:
         exit()
