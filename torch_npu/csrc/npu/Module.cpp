@@ -245,6 +245,27 @@ void RegisterNpuPluggableAllocator(PyObject* module)
         return torch::npu::NPUPluggableAllocator::createCustomAllocator(
             malloc_fn, free_fn);
     });
+    m.def(
+      "_npu_beginAllocateCurrentStreamToPool",
+      [](c10::DeviceIndex device, c10_npu::MempoolId_t mempool_id) {
+        auto stream = c10_npu::getCurrentNPUStream(device);
+        TORCH_CHECK(stream, "Expected stream capture to be under way");
+        c10_npu::NPUCachingAllocator::beginAllocateToPool(
+            device, mempool_id, [stream](aclrtStream target) {
+              return target == stream;
+            });
+      });
+    m.def(
+        "_npu_beginAllocateToPool",
+        [](c10::DeviceIndex device, c10_npu::MempoolId_t mempool_id) {
+          c10_npu::NPUCachingAllocator::beginAllocateToPool(
+              device, mempool_id, [](aclrtStream) { return true; });
+        });
+    m.def(
+        "_npu_endAllocateCurrentStreamToPool",
+        [](c10::DeviceIndex device, c10_npu::MempoolId_t mempool_id) {
+          c10_npu::NPUCachingAllocator::endAllocateToPool(device, mempool_id);
+        });
 }
 
 PyObject* THNPModule_msTxMark(PyObject* self, PyObject* args)
