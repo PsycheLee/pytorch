@@ -2108,6 +2108,7 @@ void ProcessGroupHCCL::createHCCLComm(
             case HcclCommType::P2P: // P2P not support set hcclCommName
                 numRanks = 2;
                 rank = p2pRank;
+                
                 getP2PHcclCommCofig(&config);
                 hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
                 break;
