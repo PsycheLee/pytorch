@@ -24,7 +24,8 @@ def _custom_dataloader_iter(self):
 
     def dataloader_wrapper(func):
         def wrapper(*args, **kwargs):
-            mstx_state.dataloader_range_id = torch_npu.npu.mstx.range_start("dataloader")
+            stream = torch_npu.npu.current_stream()
+            mstx_state.dataloader_range_id = torch_npu.npu.mstx.range_start("dataloader", stream)
             out = func(*args, **kwargs)
             if mstx_state.dataloader_range_id is not None:
                 torch_npu.npu.mstx.range_end(mstx_state.dataloader_range_id)
@@ -46,7 +47,8 @@ def _custom_save(func):
 
     @functools.wraps(func)
     def save_wrapper(*args, **kwargs):
-        mstx_state.save_range_id = torch_npu.npu.mstx.range_start("save_checkpoint")
+        stream = torch_npu.npu.current_stream()
+        mstx_state.save_range_id = torch_npu.npu.mstx.range_start("save_checkpoint", stream)
         out = func(*args, **kwargs)
         if mstx_state.save_range_id is not None:
             torch_npu.npu.mstx.range_end(mstx_state.save_range_id)
