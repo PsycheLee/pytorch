@@ -2862,17 +2862,9 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
     HcclCommConfig config;
     getHcclCommConfig(&config);
 
-    // update group name in hccl comm config
+    // update group name to hccl comm config
     std::string groupName = getGroupName();
-    uint32_t groupNameLength = groupName.length();
-    if (groupNameLength >= COMM_NAME_MAX_LENGTH) {
-        groupNameLength = COMM_NAME_MAX_LENGTH - 1;
-        TORCH_NPU_WARN("The length of group_name has exceeded the limit COMM_NAME_MAX_LENGTH, "
-                       "so the group name will be truncated to COMM_NAME_MAX_LENGTH - 1.");
-    }
-    torch_npu::toolkit::profiler::Utils::safe_strcpy_s(config.hcclCommName, groupName.c_str(),
-                                                       groupNameLength);
-    config.hcclCommName[groupNameLength] = '\0';
+    torch_npu::toolkit::profiler::Utils::safe_strcpy_s(config.hcclCommName, groupName.c_str(), COMM_NAME_MAX_LENGTH);
 
     if (options_->hccl_config.empty()) {
         return config;
