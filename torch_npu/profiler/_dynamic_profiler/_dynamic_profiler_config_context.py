@@ -28,25 +28,28 @@ class ConfigContext:
         self._meta_data = {}
         self._async_mode = False
         self._is_dyno = DynamicProfilerUtils.is_dyno_model()
+        self._is_dyno_monitor = False
         self._rank_id = DynamicProfilerUtils.get_rank_id()
         self.parse(json_data)
 
     def parse(self, json_data: dict):
         self.is_valid = json_data.get("is_valid", False)
-        self._parse_activity(json_data)
-        self._parse_prof_dir(json_data)
-        self._meta_data = json_data.get('metadata', {})
-        self._parse_analysis(json_data)
-        self._async_mode = json_data.get('async_mode', False)
-        self._parse_report_shape(json_data)
-        self._parse_profiler_memory(json_data)
-        self._parse_with_flops(json_data)
-        self._parse_with_stack(json_data)
-        self._parse_with_modules(json_data)
-        self._parse_active(json_data)
-        self._parse_start_step(json_data)
-        self._parse_exp_cfg(json_data)
-        self._parse_ranks(json_data)
+        self._is_dyno_monitor = "NPU_MONITOR_START" in json_data
+        if self._is_dyno_monitor == False:
+            self._parse_activity(json_data)
+            self._parse_prof_dir(json_data)
+            self._meta_data = json_data.get('metadata', {})
+            self._parse_analysis(json_data)
+            self._async_mode = json_data.get('async_mode', False)
+            self._parse_report_shape(json_data)
+            self._parse_profiler_memory(json_data)
+            self._parse_with_flops(json_data)
+            self._parse_with_stack(json_data)
+            self._parse_with_modules(json_data)
+            self._parse_active(json_data)
+            self._parse_start_step(json_data)
+            self._parse_exp_cfg(json_data)
+            self._parse_ranks(json_data)
 
     def _parse_start_step(self, json_data: dict):
         if not self._is_dyno:
@@ -296,6 +299,9 @@ class ConfigContext:
 
     def experimental_config(self) -> _ExperimentalConfig:
         return self.experimental_config
+
+    def is_dyno_monitor(self) -> bool:
+        return self._is_dyno_monitor
 
     @staticmethod
     def profiler_cfg_json_to_bytes(json_dict: dict) -> bytes:
