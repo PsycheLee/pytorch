@@ -2510,6 +2510,7 @@
     "npu_apply_adam",
     "npu_bert_apply_adam",
     "npu_clear_float_status",
+    "npu_cross_entropy_loss",
     "npu_format_cast_",
     "npu_fusion_attention",
     "npu_get_float_status",
@@ -2540,7 +2541,8 @@
     "npu_quant_scatter_",
     "npu_trans_quant_param",
     "scatter_update",
-    "scatter_update_"
+    "scatter_update_",
+    "npu_group_norm_swish"
   ],
   "torch_npu.contrib": [
     "npu_fused_attention_with_layernorm",

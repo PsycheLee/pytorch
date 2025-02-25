@@ -12,14 +12,13 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
-import os
 from enum import Enum
 from .._base_parser import BaseParser
-from ...prof_common_func._constant import Constant, print_error_msg, print_warn_msg
+from ...prof_common_func._constant import Constant, print_warn_msg
 from ...prof_common_func._constant import DbConstant, TableColumnsManager
 from ...prof_common_func._db_manager import AnalysisDb, TorchDb
 from ...prof_common_func._constant import convert_ns2us_float
+from ...prof_common_func._log import ProfilerLogger
 from ...prof_common_func._time_range_calculator import CommunicationTimeRange, RangeCaculator
 from ...prof_parse._fwk_file_parser import FwkFileParser
 
@@ -40,6 +39,8 @@ class TraceStepTimeDbParser(BaseParser):
         self.string_id_map = {}
         self.compute_task_info = {}
         self.communication_op_info = []
+        ProfilerLogger.init(self._profiler_path, "TraceStepTimeDbParser")
+        self.logger = ProfilerLogger.get_instance()
 
     @staticmethod
     def get_e2e_time(task_time_list):
@@ -74,7 +75,7 @@ class TraceStepTimeDbParser(BaseParser):
             self._init_task_info_from_db()
             self.generate_view()
         except Exception as error:
-            print_error_msg(f"Failed to generate step_trace_time table. Error: {error}")
+            self.logger.error("Failed to generate step_trace_time table, error: %s", str(error), exc_info=True)
             return Constant.FAIL, None
         return Constant.SUCCESS, None
 

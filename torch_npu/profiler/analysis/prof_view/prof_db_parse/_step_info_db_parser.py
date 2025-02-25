@@ -12,11 +12,11 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
 from .._base_parser import BaseParser
 from ...prof_bean._torch_op_node import TorchOpNode
-from ...prof_common_func._constant import DbConstant, Constant, TableColumnsManager, print_error_msg, print_warn_msg
+from ...prof_common_func._constant import DbConstant, Constant, TableColumnsManager, print_warn_msg
 from ...prof_common_func._db_manager import TorchDb
+from ...prof_common_func._log import ProfilerLogger
 
 __all__ = []
 
@@ -27,13 +27,15 @@ class StepInfoDbParser(BaseParser):
 
     def __init__(self, name: str, param_dict: dict):
         super().__init__(name, param_dict)
+        ProfilerLogger.init(self._profiler_path, "StepInfoDbParser")
+        self.logger = ProfilerLogger.get_instance()
 
     def run(self, deps_data: dict):
         try:
             torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
             step_range = self.get_step_range(torch_op_node[0] if torch_op_node else None)
         except Exception as error:
-            print_error_msg(f"Failed to get step info from db. Error: {error}")
+            self.logger.error("Failed to get step info from db, error: %s", str(error), exc_info=True)
             return Constant.FAIL, []
         return Constant.SUCCESS, step_range
 

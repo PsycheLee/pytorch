@@ -3,10 +3,11 @@ import re
 import shutil
 import json
 
+from ...prof_common_func._log import ProfilerLogger
 from ...prof_common_func._utils import collect_env_vars
 from ...prof_common_func._path_manager import ProfilerPathManager
 from ...prof_common_func._file_manager import FileManager
-from ...prof_common_func._constant import Constant, DbConstant, TableColumnsManager, print_error_msg, print_warn_msg
+from ...prof_common_func._constant import Constant, DbConstant, TableColumnsManager, print_error_msg
 from ...prof_common_func._db_manager import TorchDb
 from ...prof_common_func._host_info import get_host_info
 from .._base_parser import BaseParser
@@ -19,6 +20,8 @@ class BasicDbParser(BaseParser):
     def __init__(self, name: str, param_dict: dict):
         super().__init__(name, param_dict)
         self._cann_path = ProfilerPathManager.get_cann_path(self._profiler_path)
+        ProfilerLogger.init(self._profiler_path, "BasicDbParser")
+        self.logger = ProfilerLogger.get_instance()
 
     def run(self, deps_data: dict):
         try:
@@ -45,7 +48,7 @@ class BasicDbParser(BaseParser):
                 try:
                     FileManager.check_db_file_vaild(file_path)
                 except RuntimeError:
-                    print_warn_msg(f"Invalid cann db file. file name is: {cann_file}")
+                    self.logger.warning("Invalid cann db file. file name is: %s", cann_file)
                     continue
                 return file_path
         return ""
@@ -86,7 +89,7 @@ class BasicDbParser(BaseParser):
         try:
             profiler_metadata = json.loads(profiler_metadata)
         except json.JSONDecodeError as e:
-            print_warn_msg(f"profiler_metadata.json parse failed. {e}")
+            self.logger.warning("profiler_metadata.json parse failed, error is: %s", str(e))
             return
         data = [
             [str(key), json.dumps(value)] for key, value in profiler_metadata.items()

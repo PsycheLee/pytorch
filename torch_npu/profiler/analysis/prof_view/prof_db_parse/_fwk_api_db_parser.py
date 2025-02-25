@@ -1,10 +1,9 @@
-import os
-
 from enum import Enum
 from ...prof_common_func._db_manager import TorchDb
 from ...prof_common_func._id_manager import Str2IdManager, ConnectionIdManager, CallChainIdManager
-from ...prof_common_func._constant import Constant, DbConstant, TableColumnsManager, print_error_msg
+from ...prof_common_func._constant import Constant, DbConstant, TableColumnsManager
 from .._base_parser import BaseParser
+from ...prof_common_func._log import ProfilerLogger
 from ...prof_parse._fwk_file_parser import FwkFileParser
 
 __all__ = []
@@ -58,6 +57,8 @@ class FwkApiDbParser(BaseParser):
         super().__init__(name, param_dict)
         self._max_cann_connection_id = 0
         self._fwk_apis = []
+        ProfilerLogger.init(self._profiler_path, "FwkApiDbParser")
+        self.logger = ProfilerLogger.get_instance()
 
     def run(self, deps_data: dict):
         try:
@@ -68,7 +69,7 @@ class FwkApiDbParser(BaseParser):
             self.get_api_data_for_db(fwk_api_data)
             self.save_api_data_to_db()
         except Exception as error:
-            print_error_msg(f"Failed to generate framework api table. Error: {error}")
+            self.logger.error("Failed to generate framework api table, error: %s", str(error), exc_info=True)
             return Constant.FAIL, None
         return Constant.SUCCESS, None
 

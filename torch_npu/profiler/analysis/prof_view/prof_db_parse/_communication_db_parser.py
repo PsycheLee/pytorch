@@ -13,13 +13,14 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import os
 from enum import Enum
 
 from ...prof_parse._cann_file_parser import CANNDataEnum, CANNFileParser
 from ...prof_common_func._constant import Constant, DbConstant, TableColumnsManager
-from ...prof_common_func._constant import convert_us2ns, print_error_msg, print_warn_msg
-from ...prof_common_func._db_manager import DbManager, AnalysisDb
+from ...prof_common_func._db_manager import AnalysisDb
+from ...prof_common_func._constant import convert_us2ns
+from ...prof_common_func._db_manager import DbManager
+from ...prof_common_func._log import ProfilerLogger
 from ...prof_view._communication_parser import CommunicationParser
 
 __all__ = []
@@ -72,13 +73,15 @@ class CommunicationDbParser(CommunicationParser):
         super().__init__(name, param_dict)
         self.cann_comm_db_conn = None
         self.cann_comm_db_curs = None
+        ProfilerLogger.init(self._profiler_path, "CommunicationDbParser")
+        self.logger = ProfilerLogger.get_instance()
 
     def run(self, deps_data: dict):
         try:
             self._init_step_list(deps_data)
             self.generate_view()
         except Exception as error:
-            print_error_msg(f"Failed to generate communication table. Error: {error}")
+            self.logger.error("Failed to generate communication table, error: %s", str(error), exc_info=True)
             DbManager.destroy_db_connect(self.cann_comm_db_conn, self.cann_comm_db_curs)
             return Constant.FAIL, None
         return Constant.SUCCESS, None
@@ -108,7 +111,7 @@ class CommunicationDbParser(CommunicationParser):
         band_width_data, matrix_data, time_data = [], [], []
         conn, curs = DbManager.create_connect_db(db_path)
         if not (conn and curs):
-            print_warn_msg(f"Failed to connect to db file: {db_path}")
+            self.logger.warning("Failed to connect to db file: %s", db_path)
             return band_width_data, matrix_data, time_data
         self.cann_comm_db_conn = conn
         self.cann_comm_db_curs = curs
@@ -213,9 +216,9 @@ class CommunicationDbParser(CommunicationParser):
             reformat_data += extract_data_from_dict(step, self.COLLECTIVE, collective_dict)
         return reformat_data
 
-    def save_communication_db_data(self, band_width_data, matrix_data, time_data, output_path):
+    def save_communication_db_data(self, band_width_data, matrix_data, time_data):
         if not AnalysisDb().create_connect_db():
-            print_warn_msg(f"Failed to connect to db file: {AnalysisDb().get_db_path()}")
+            self.logger.warning("Failed to connect to db file: %s", AnalysisDb().get_db_path())
             return
         AnalysisDb().create_table_with_headers(DbConstant.TABLE_ANALYZER_BANDWIDTH,
                                                TableColumnsManager.TableColumns.get(DbConstant.TABLE_ANALYZER_BANDWIDTH))

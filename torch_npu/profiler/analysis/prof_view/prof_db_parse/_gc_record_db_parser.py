@@ -12,9 +12,9 @@
 # WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 # See the License for the specific language governing permissions and
 # limitations under the License.
-
+from ...prof_common_func._log import ProfilerLogger
 from ...prof_common_func._db_manager import TorchDb
-from ...prof_common_func._constant import Constant, DbConstant, TableColumnsManager, print_error_msg
+from ...prof_common_func._constant import Constant, DbConstant, TableColumnsManager
 from ...prof_parse._fwk_file_parser import FwkFileParser
 from .._base_parser import BaseParser
 
@@ -26,6 +26,8 @@ class GCRecordDbParser(BaseParser):
     def __init__(self, name: str, param_dict: dict):
         super().__init__(name, param_dict)
         self._gc_record_data = []
+        ProfilerLogger.init(self._profiler_path, "GCRecordDbParser")
+        self.logger = ProfilerLogger.get_instance()
 
     def run(self, deps_data: dict):
         try:
@@ -33,7 +35,7 @@ class GCRecordDbParser(BaseParser):
             self._gc_record_data = FwkFileParser(self._profiler_path).get_gc_record_db_data()
             self.save_gc_record_data_to_db()
         except Exception as error:
-            print_error_msg(f"Failed to generate gc record table. Error: {error}")
+            self.logger.error("Failed to generate gc record table, error: %s", str(error), exc_info=True)
             return Constant.FAIL, None
         return Constant.SUCCESS, None
 
