@@ -19,7 +19,7 @@ def hccl_timeout():
     out = zeros if rank > 0 else tensor
     dist.all_reduce(out)
     if rank == 1:
-        time.sleep(200)
+        exit()
     dist.all_reduce(out)
 
 
