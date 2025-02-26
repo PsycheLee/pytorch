@@ -24,10 +24,12 @@ def _register_ops_under_dtensor_rules():
         # custom ops
         npu.fast_gelu.default,
         npu.npu_dtype_cast.default,
+        npu.npu_format_cast.default,
         npu.npu_fast_gelu.default,
         npu.npu_layer_norm_eval.default,
         # backward point-wise ops
         # please keep the entries below alphabetically sorted
+        npu.npu_dtype_cast_backward.default,
         npu.npu_fast_gelu_backward.default
     ]
 
