@@ -651,6 +651,22 @@ struct MempoolIdHash {
   }
 };
 
+aclError npuMallocMaybeCapturing(void** p, size_t size) {
+  if (c10_npu::currentStreamCaptureStatusMayInitCtx() == 
+  c10_npu::CaptureStatus::None) {
+  return c10_npu::acl::AclrtMallocAlign32(
+    p, size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST);
+  } else {
+    // It's ok to capture cudaMallocs, as long as we never cudaFree those
+    // addresses before replay.
+    // Capturing cudaMalloc behaves nicely: it gives the graph new VA,
+    // but is ignored (won't leakily allocate new memory) in replays.
+    c10_npu::NPUStreamCaptureModeGuard g{ACL_MODEL_CAPTURE_MODE_RELAXED};
+    return c10_npu::acl::AclrtMallocAlign32(
+      p, size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST);
+  }
+}
+
 } // namespace
 
 class CachingAllocatorConfig {
@@ -1593,7 +1609,10 @@ class DeviceCachingAllocator {
           segment_info.is_expandable = head_block->expandable_segment_;
           segment_info.context_when_allocated =
               head_block->context_when_segment_allocated;
-
+          auto mempool_id = pool_to_id.find(head_block->pool->owner_PrivatePool);
+          if (mempool_id != pool_to_id.end()) {
+            segment_info.owner_private_pool_id = mempool_id->second;
+          }
           const Block* block = head_block;
           while (block != nullptr && block->mapped) {
               segment_info.blocks.emplace_back();
@@ -2203,24 +2222,40 @@ class DeviceCachingAllocator {
     if (set_fraction && total_allocated_memory + size > allowed_memory_maximum) {
       p.err = ACL_ERROR_RT_MEMORY_ALLOCATION;
     } else if (
-        CachingAllocatorConfig::expandable_segments()) {
+        CachingAllocatorConfig::expandable_segments() &&
+        !p.pool->owner_PrivatePool) {
       p.block = try_allocate_expandable_block(
           p.device(), p.stream(), p.pool, p.size(), ctx);
       if (p.block) {
         p.err = ACL_ERROR_NONE;
+        if (p.pool->owner_PrivatePool) {
+          // The block is for a NPU graph's PrivatePool.
+          p.pool->owner_PrivatePool->npuMalloc_count++;
+        }
       } else {
         p.err = ACL_ERROR_RT_MEMORY_ALLOCATION;
       }
       return bool(p.block);
     } else {
-      p.err = c10_npu::acl::AclrtMallocAlign32(
-          &ptr, size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST);
+      auto active_pool = MemPoolContext::getActiveMemPool();
+      if (active_pool && active_pool->allocator() &&
+          p.pool->owner_PrivatePool) {
+        ptr = active_pool->allocator()->raw_alloc(size);
+        p.err = ptr ? ACL_ERROR_NONE : ACL_ERROR_RT_MEMORY_ALLOCATION;
+      } else {
+        p.err = npuMallocMaybeCapturing(&ptr, size);
+      }
+      if (p.err != ACL_ERROR_NONE) {
+        return false;
+      }
     }
 
-    if (p.err != ACL_ERROR_NONE) {
-      return false;
-    }
     ASCEND_LOGD("NPUCachingAllocator malloc by AclrtMallocAlign32: size=%zu", size);
+
+    if (p.pool->owner_PrivatePool) {
+      // The block is for a NPU graph's PrivatePool.
+      p.pool->owner_PrivatePool->npuMalloc_count++;
+    }
 
     total_allocated_memory += size;
     p.block = new Block(p.device(), p.stream(), size, p.pool, (char*)ptr);
@@ -2357,6 +2392,11 @@ class DeviceCachingAllocator {
     total_allocated_memory -= block->size;
 
     auto* pool = block->pool;
+    if (pool->owner_PrivatePool) {
+      // The npuFreed block belonged to a NPU graph's PrivatePool.
+      TORCH_INTERNAL_ASSERT(pool->owner_PrivatePool->npuMalloc_count > 0);
+      pool->owner_PrivatePool->npuMalloc_count--;
+    }
 
     StatTypes stat_types = get_stat_types_for_pool(*pool);
     for_each_selected_stat_type(stat_types, [&](size_t stat_type) {
@@ -2424,6 +2464,13 @@ class DeviceCachingAllocator {
     for_each_selected_stat_type(stat_types, [&](size_t stat_type) {
       update_stat(stats.reserved_bytes[stat_type], -unmapped.size);
     });
+
+    if (block->pool->owner_PrivatePool) {
+      // The npuFreed block belonged to a NPU graph's PrivatePool.
+      TORCH_INTERNAL_ASSERT(
+          block->pool->owner_PrivatePool->npuMalloc_count > 0);
+      block->pool->owner_PrivatePool->npuMalloc_count--;
+    }
 
     record_trace(
         TraceEntry::SEGMENT_UNMAP,
