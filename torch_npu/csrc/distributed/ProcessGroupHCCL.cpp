@@ -50,6 +50,25 @@ using namespace py::literals;
 
 namespace c10d_npu {
 namespace {
+
+bool getDeterministicState() {
+  static bool cachedDeterministicState = []() {
+      // The env variable has a higher priority.
+      const char* envValue = std::getenv("HCCL_DETERMINISTIC");
+      if (envValue != nullptr) {
+        std::string valueStr(envValue);
+        std::transform(valueStr.begin(), valueStr.end(), valueStr.begin(), ::tolower);
+        if (valueStr == "true"){
+          return true;
+        }
+      }
+
+      return at::globalContext().deterministicAlgorithms();
+  }();
+
+  return cachedDeterministicState;
+}
+
 static constexpr uint32_t kOpWaitTimeoutOffset = 30U; // second
 static uint32_t kOpWaitTimeout = 1868U; // second
 constexpr const char* P2P_DEVICE_KEY = "_p2p";
