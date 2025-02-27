@@ -30,19 +30,14 @@ struct TORCH_NPU_API NPUGraph {
   void reset();
   MempoolId_t pool();
   void enable_debug_mode();
-  void debug_dump(const std::string& debug_path);
+  void debug_dump();
 
  protected:
   uint32_t model_id_ = -1;
 
   static std::atomic<int> pending_event_queries;
 
-  // internal states so reset() can do its best cleaning up
-  // Set to true in capture_end if cudaStreamEndCapture succeeded
-  // Set back to false soon after, when graph_ is consumed by cudaGraphInstantiate
-  // to create graph_exec_, then graph_ is deleted
-  bool has_graph_ = false;
-  // Set to true in capture_end if cudaGraphInstantiate succeeded
+  // Set to true in capture_end if NPU graph is captured succeeded
   bool has_graph_exec_ = false;
 
   // the ID assigned by cuda during graph capture,

@@ -102,6 +102,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
         r"""Enable debugging mode for NPUGraph.debug_dump."""
         return super().enable_debug_mode()
 
+    # Unused parameters on NPU graph.
     def debug_dump(self, debug_path):
         r"""
         Arguments:
@@ -110,7 +111,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
         Calls a debugging function to dump the graph if the debugging is
         enabled via NPUGraph.enable_debug_mode()
         """
-        return super().debug_dump(debug_path)
+        return super().debug_dump()
 
 
 class graph:

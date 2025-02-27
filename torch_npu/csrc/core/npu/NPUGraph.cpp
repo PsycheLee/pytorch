@@ -104,7 +104,7 @@ void NPUGraph::capture_begin(MempoolId_t pool/*=0*/, aclmdlCaptureMode capture_m
   c10_npu::NPUCachingAllocator::beginAllocateToPool(capture_dev_, mempool_id_, [this](aclrtStream stream) {
       aclmdlCaptureStatus status;
       uint32_t model_id;
-      NPU_CHECK_ERROR(aclmdlGetCaptureInfo(stream, &status, &model_id));
+      NPU_CHECK_ERROR(c10_npu::acl::AclmdlGetCaptureInfo(stream, &status, &model_id));
       return status == aclmdlCaptureStatus::ACL_MODEL_CAPTURE_STATUS_ACTIVE && model_id == model_id_;
   });
 
@@ -120,10 +120,10 @@ void NPUGraph::capture_begin(MempoolId_t pool/*=0*/, aclmdlCaptureMode capture_m
   // cudaStreamCaptureModeGlobal is the most conservative option to
   // prevent potentially unsafe CUDA API calls during capture.  See
   // https://docs.nvidia.com/cuda/cuda-runtime-api/group__CUDART__STREAM.html#group__CUDART__STREAM_1g9d0535d93a214cbf126835257b16ba85
-  NPU_CHECK_ERROR(aclmdlBeginCapture(capture_stream_, capture_mode));
+  NPU_CHECK_ERROR(c10_npu::acl::AclmdlBeginCapture(capture_stream_, capture_mode));
 
   aclmdlCaptureStatus status;
-  NPU_CHECK_ERROR(aclmdlGetCaptureInfo(stream, &status, &model_id_));
+  NPU_CHECK_ERROR(c10_npu::acl::AclmdlGetCaptureInfo(stream, &status, &model_id_));
   TORCH_INTERNAL_ASSERT(status == aclmdlCaptureStatus::ACL_MODEL_CAPTURE_STATUS_ACTIVE);
 
 }
@@ -135,7 +135,7 @@ void NPUGraph::capture_end() {
               "Capture must end on the same stream it began on.");
 
   uint32_t model_id;
-  NPU_CHECK_ERROR(aclmdlEndCapture(capture_stream_, &model_id));
+  NPU_CHECK_ERROR(c10_npu::acl::AclmdlEndCapture(capture_stream_, &model_id));
 
   c10_npu::NPUCachingAllocator::endAllocateToPool(capture_dev_, mempool_id_);
 
@@ -155,13 +155,12 @@ void NPUGraph::capture_end() {
   has_graph_exec_ = true;
 
   uint32_t num_graph_nodes = 0;
-  NPU_CHECK_ERROR(aclmdlGetNodes(model_id_, &num_graph_nodes));
-  if (num_graph_nodes == 0) {
-      TORCH_WARN("The NPU Graph is empty. This usually means that the graph was ",
-                 "attempted to be captured on wrong device or stream.");
-  }
-
-  // check if debug path is set
+  // // Just for debug check. It is not supported currently.
+  // NPU_CHECK_ERROR(aclmdlGetNodes(model_id_, &num_graph_nodes));
+  // if (num_graph_nodes == 0) {
+  //     TORCH_WARN("The NPU Graph is empty. This usually means that the graph was ",
+  //                "attempted to be captured on wrong device or stream.");
+  // }
 }
 
 void NPUGraph::replay() {
@@ -171,31 +170,21 @@ void NPUGraph::replay() {
   c10::OptionalDeviceGuard device_guard{capture_stream_.device()};
 
 
-  // graph_exec_ may be replayed in any stream.
+  // model_id_ may be replayed in any stream.
   aclmdlDataset *inputs = aclmdlCreateDataset();
   aclmdlDataset *outputs = aclmdlCreateDataset();
-  NPU_CHECK_ERROR(aclmdlExecuteAsync(model_id_, inputs, outputs, c10_npu::getCurrentNPUStream()));
-
-  //  int version;
-  //  AT_CUDA_CHECK(cudaDriverGetVersion(&version));
-  //  if (version < 11040) {
-  //    // Workaround for bug in libcuda.so that causes replayed graphs with
-  //    // certain topologies to be corrupted (kernels elided, internal syncs
-  //    // ignored) when replayed back to back without a sync in between.
-  //    // The bug is fixed in CUDA 11.4+.
-  //    AT_CUDA_CHECK(cudaDeviceSynchronize());
-  //  }
+  NPU_CHECK_ERROR(c10_npu::acl::AclmdlExecuteAsync(model_id_, inputs, outputs, c10_npu::getCurrentNPUStream()));
 }
 
 void NPUGraph::enable_debug_mode() {
   _npu_graphs_debug = true;
 }
 
-void NPUGraph::debug_dump(const std::string& debug_path) {
+void NPUGraph::debug_dump() {
   if (_npu_graphs_debug) {
     if (has_graph_exec_) {
       TORCH_WARN("DEBUG: calling NPUGraph::debug_dump() for model id ", model_id_);
-      NPU_CHECK_ERROR(aclmdlDebugPrint(model_id_));
+      NPU_CHECK_ERROR(c10_npu::acl::AclmdlDebugPrint(model_id_));
     }
   } else {
     TORCH_WARN("NPU Graphs debug not enabled, set with NPUGraph::enable_debug_mode().");
@@ -225,7 +214,7 @@ void NPUGraph::reset() {
   if (has_graph_exec_) {
     // notifyCaptureDestroy may throw. How should we handle this?
     c10_npu::NPUCachingAllocator::releasePool(capture_dev_, mempool_id_);
-    NPU_CHECK_ERROR(aclmdlUnload(model_id_));
+    NPU_CHECK_ERROR(c10_npu::acl::AclmdlUnload(model_id_));
     has_graph_exec_ = false;
   }
 }

@@ -12,7 +12,7 @@ namespace c10_npu {
 
 using CaptureId_t = unsigned long long;
 
-// first is set if the instance is created by ACLGraph::capture_begin.
+// first is set if the instance is created by NPUGraph::capture_begin.
 // second is set if the instance is created by at::cuda::graph_pool_handle.
 using MempoolId_t = std::pair<CaptureId_t, CaptureId_t>;
 
@@ -21,9 +21,11 @@ using MempoolId_t = std::pair<CaptureId_t, CaptureId_t>;
 struct C10_NPU_API NPUStreamCaptureModeGuard {
   NPUStreamCaptureModeGuard(aclmdlCaptureMode desired)
       : strictness_(desired) {
+    // [TODO] Support this API in the next PR.
     // NPU_CHECK_ERROR(cudaThreadExchangeStreamCaptureMode(&strictness_));
   }
   ~NPUStreamCaptureModeGuard() {
+    // [TODO] Support this API in the next PR.
     // NPU_CHECK_ERROR(cudaThreadExchangeStreamCaptureMode(&strictness_));
   }
 
@@ -62,7 +64,7 @@ inline std::ostream& operator<<(std::ostream& os, CaptureStatus status) {
       break;
     default:
       TORCH_INTERNAL_ASSERT(
-          false, "Unknown ACL graph CaptureStatus", int(status));
+          false, "Unknown NPU graph CaptureStatus", int(status));
   }
   return os;
 }
@@ -72,7 +74,7 @@ inline CaptureStatus currentStreamCaptureStatusMayInitCtx() {
   aclmdlCaptureStatus is_capturing{ACL_MODEL_CAPTURE_STATUS_NONE};
   uint32_t modelId;
   NPU_CHECK_ERROR(
-      aclmdlGetCaptureInfo(c10_npu::getCurrentNPUStream(), &is_capturing, &modelId));
+      c10_npu::acl::AclmdlGetCaptureInfo(c10_npu::getCurrentNPUStream(), &is_capturing, &modelId));
   return CaptureStatus(is_capturing);
 }
 
@@ -90,7 +92,7 @@ inline void assertNotCapturing(const std::string& attempt) {
   auto status = currentStreamCaptureStatus();
   TORCH_CHECK(status == CaptureStatus::None,
               attempt,
-              " during ACL graph capture. If you need this call to be captured, "
+              " during NPU graph capture. If you need this call to be captured, "
               "please file an issue. "
               "Current npuStreamCaptureStatus: ",
               status);
