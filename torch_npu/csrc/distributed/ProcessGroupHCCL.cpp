@@ -2805,29 +2805,25 @@ std::string ProcessGroupHCCL::getMstxHcclMsg(
     if (!torch_npu::profiler::mstxEnable()) {
         return "";
     }
-    std::unordered_map<std::string, std::string> msgDict;
-    msgDict["opName"] = opName;
-    std::string hccl_message_str = "comm:" + opName + "-";
+    std::string hccl_message_str = "comm:" + opName + ",";
     auto nameIter = commNames.find(comm);
     if (nameIter == commNames.end()) {
         char commName[MAX_GROUP_NAME_LEN];
         HCCL_CHECK_ERROR(at_npu::hccl::HcclGetCommNameFace(comm, commName));
         std::string name(commName);
         commNames.insert({comm, name});
-        msgDict["commName"] = name;
+        hccl_message_str += name;
     } else {
-        msgDict["commName"] = nameIter->second;
+        hccl_message_str += nameIter->second;
     }
-    hccl_message_str += "-";
+    hccl_message_str += ",";
     std::string data_type_str = "na";
     auto iter = dataTypes.find(dataType);
     if (iter != dataTypes.end()) {
         data_type_str = iter->second;
     }
-    msgDict["dataType"] = data_type_str;
-    msgDict["dataCnt"] = std::to_string(dataCnt);
-    msgDict["streamId"] = std::to_string(streamId);
-    return mapToJson(msgDict);
+    hccl_message_str = hccl_message_str + data_type_str + "," + std::to_string(dataCnt);
+    return hccl_message_str;
 }
 
 void ProcessGroupHCCL::silenceCheck(at::Tensor &input, c10d::OpType opType)
@@ -3510,7 +3506,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
     if (C10_UNLIKELY(at_npu::native::env::CheckOpHookEnable())) {
         at_npu::native::OpHook::GetInstance().PreHook("batch_isend_irecv", tensors);
     }
-
+    ASCEND_LOGE("========================= batch_isend_irecv =========================");
     std::vector<at::Tensor> tensors_tmp = {tensors[0]};
     auto streamId = getStreamId(false, -1);
     return collective(
@@ -3545,9 +3541,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
 			                                           remote_rank_list[i]
 			                                           };
 			    }
-                torch_npu::profiler::MstxRange range(
-                    getMstxHcclMsg("HcclBatchSendRecv", sendRecvInfo[0].count, sendRecvInfo[0].dataType, comm, streamId),
-                    stream.stream(false));
+                torch_npu::profiler::MstxRange range(getMstxHcclMsg("HcclBatchSendRecv", sendRecvInfo[0].count,
+                                                                    sendRecvInfo[0].dataType, comm, streamId),
+                                                     stream.stream(false),
+                                                     torch_npu::profiler::DOMAIN_COMMUNICATION);
 			    auto hccl_result = hcclBatchIsendIrecv(sendRecvInfo, itemNum, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
