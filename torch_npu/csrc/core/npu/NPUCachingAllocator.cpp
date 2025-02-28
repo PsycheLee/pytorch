@@ -1590,6 +1590,15 @@ class DeviceCachingAllocator {
   {
       std::lock_guard<std::recursive_mutex> lock(mutex);
 
+      std::unordered_map<PrivatePool*, MempoolId_t> pool_to_id;
+      pool_to_id.reserve(graph_pools.size() + graph_pools_freeable.size());
+      for (const auto& pair : graph_pools) {
+        pool_to_id[pair.second.get()] = pair.first;
+      }
+      for (const auto& pair : graph_pools_freeable) {
+        pool_to_id[pair.second] = pair.first;
+      }
+
       size_t total_active = 0;
       std::vector<SegmentInfo> result;
       const auto all_blocks = get_all_blocks();
