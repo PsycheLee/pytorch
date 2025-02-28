@@ -1,4 +1,5 @@
 import os
+import time
 import torch
 import torch.distributed as dist
 import torch_npu
@@ -8,7 +9,7 @@ def hccl_timeout():
     os.environ["MASTER_ADDR"] = "127.0.0.1"
     os.environ["MASTER_PORT"] = "29500"
     os.environ["HCCL_WHITELIST_DISABLE"] = "1"
-    os.environ["HCCL_EXEC_TIMEOUT"] = "180"
+    os.environ["HCCL_EXEC_TIMEOUT"] = "100"
     backend = "hccl"
     dist.init_process_group(backend)
     rank = dist.get_rank()
@@ -18,7 +19,7 @@ def hccl_timeout():
     out = zeros if rank > 0 else tensor
     dist.all_reduce(out)
     if rank == 1:
-        exit()
+        time.sleep(200)
     dist.all_reduce(out)
 
 
