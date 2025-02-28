@@ -1,7 +1,7 @@
 /**
 * @file acl_rt.h
 *
-* Copyright (c) Huawei Technologies Co., Ltd. 2019-2020. All rights reserved.
+* Copyright (C) Huawei Technologies Co., Ltd. 2019-2020. All Rights Reserved.
 *
 * This program is distributed in the hope that it will be useful,
 * but WITHOUT ANY WARRANTY; without even the implied warranty of
@@ -58,7 +58,7 @@ typedef enum aclrtEventRecordedStatus {
 typedef enum aclrtEventWaitStatus {
     ACL_EVENT_WAIT_STATUS_COMPLETE  = 0,
     ACL_EVENT_WAIT_STATUS_NOT_READY = 1,
-    ACL_EVENT_WAIT_STATUS_RESERVED  = 0xFFFF,
+    ACL_EVENT_WAIT_STATUS_RESERVED  = 0xffff,
 } aclrtEventWaitStatus;
 
 typedef enum aclrtStreamStatus {
@@ -77,7 +77,6 @@ typedef enum aclrtMemcpyKind {
     ACL_MEMCPY_HOST_TO_DEVICE,
     ACL_MEMCPY_DEVICE_TO_HOST,
     ACL_MEMCPY_DEVICE_TO_DEVICE,
-    ACL_MEMCPY_DEFAULT,
 } aclrtMemcpyKind;
 
 typedef enum aclrtMemMallocPolicy {
@@ -119,20 +118,6 @@ typedef enum aclrtFloatOverflowMode {
     ACL_RT_OVERFLOW_MODE_UNDEF,
 } aclrtFloatOverflowMode;
 
-typedef enum {
-    ACL_RT_STREAM_WORK_ADDR_PTR = 0, /**< pointer to model work addr */
-    ACL_RT_STREAM_WORK_SIZE, /**< pointer to model work size */
-    ACL_RT_STREAM_FLAG,
-    ACL_RT_STREAM_PRIORITY,
-} aclrtStreamConfigAttr;
-
-typedef struct aclrtStreamConfigHandle {
-    void* workptr;
-    size_t workSize;
-    size_t flag;
-    uint32_t priority;
-} aclrtStreamConfigHandle;
-
 typedef struct aclrtUtilizationExtendInfo aclrtUtilizationExtendInfo;
 
 typedef struct aclrtUtilizationInfo {
@@ -157,6 +142,12 @@ typedef struct aclrtMemLocation {
     aclrtMemLocationType type;
 } aclrtMemLocation;
 
+typedef struct aclrtMemUceInfo {
+    void* addr;
+    size_t len;
+    size_t reserved[14];
+} aclrtMemUceInfo;
+
 typedef enum aclrtMemAllocationType {
     ACL_MEM_ALLOCATION_TYPE_PINNED = 0,
 } aclrtMemAllocationType;
@@ -173,37 +164,6 @@ typedef struct aclrtPhysicalMemProp {
     uint64_t reserve;
 } aclrtPhysicalMemProp;
 
-typedef enum aclrtMemGranularityOptions {
-    ACL_RT_MEM_ALLOC_GRANULARITY_MINIMUM,
-    ACL_RT_MEM_ALLOC_GRANULARITY_RECOMMENDED,
-    ACL_RT_MEM_ALLOC_GRANULARITY_UNDEF = 0xFFFF,
-} aclrtMemGranularityOptions;
-
-typedef void* aclrtDrvMemHandle;
-
-typedef void (*aclrtCallback)(void *userData);
-
-typedef void (*aclrtExceptionInfoCallback)(aclrtExceptionInfo *exceptionInfo);
-
-typedef enum aclrtDeviceStatus {
-    ACL_RT_DEVICE_STATUS_NORMAL = 0,
-    ACL_RT_DEVICE_STATUS_ABNORMAL,
-    ACL_RT_DEVICE_STATUS_END = 0xFFFF,
-} aclrtDeviceStatus;
-
-typedef void* aclrtBinary;
-typedef void* aclrtBinHandle;
-typedef void* aclrtFuncHandle;
-
-#define MAX_MEM_UCE_INFO_ARRAY_SIZE 128
-#define UCE_INFO_RESERVED_SIZE 14
-
-typedef struct aclrtMemUceInfo {
-    void* addr;
-    size_t len;
-    size_t reserved[UCE_INFO_RESERVED_SIZE];
-} aclrtMemUceInfo;
-
 typedef enum aclrtCmoType {
     ACL_RT_CMO_TYPE_PREFETCH = 0,
 } aclrtCmoType;
@@ -212,26 +172,11 @@ typedef enum aclrtLastErrLevel {
     ACL_RT_THREAD_LEVEL = 0,
 } aclrtLastErrLevel;
 
-/**
- * @ingroup AscendCL
- * @brief peek at last error by level
- *
- * @param level [IN] error level
- *
- * @retval Runtime error code
- */
-ACL_FUNC_VISIBILITY aclError aclrtPeekAtLastError(aclrtLastErrLevel level);
+typedef void* aclrtDrvMemHandle;
 
-/**
- * @ingroup AscendCL
- * @brief get last error by level
- *
- * @param level [IN] error level
- *
- * @retval Runtime error code
- */
-ACL_FUNC_VISIBILITY aclError aclrtGetLastError(aclrtLastErrLevel level);
+typedef void (*aclrtCallback)(void *userData);
 
+typedef void (*aclrtExceptionInfoCallback)(aclrtExceptionInfo *exceptionInfo);
 
 /**
  * @ingroup AscendCL
@@ -459,17 +404,6 @@ ACL_FUNC_VISIBILITY aclError aclrtGetCurrentContext(aclrtContext *context);
 
 /**
  * @ingroup AscendCL
- * @brief get system param option value in current context
- *
- * @param opt[IN] system option
- * @param value[OUT] value of system option
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
-*/
-ACL_FUNC_VISIBILITY aclError aclrtCtxGetSysParamOpt(aclSysParamOpt opt, int64_t *value);
-
-/**
- * @ingroup AscendCL
  * @brief set system param option value in current context
  *
  * @param opt[IN] system option
@@ -558,37 +492,6 @@ ACL_FUNC_VISIBILITY aclError aclrtResetDevice(int32_t deviceId);
 
 /**
  * @ingroup AscendCL
- * @brief Reset the current operating Device and free resources on the device by FORCE,
- * including the default context, the default stream,
- * and all streams created under the default context,
- * and synchronizes the interface.
- * If the task under the default context or stream has not been completed,
- * the system will wait for the task to complete before releasing it.
- * No matter how many times you call aclrtSetDevice for the same device id,
- * you only need to call aclrtResetDeviceForce once for resetting.
- *
- * @par Restriction
- * @li The Context, Stream, and Event that are explicitly created
- * on the device to be reset. Before resetting,
- * it is recommended to follow the following interface calling sequence,
- * otherwise business abnormalities may be caused.
- * @li Interface calling sequence:
- * call aclrtDestroyEvent interface to release Event or
- * call aclrtDestroyStream interface to release explicitly created Stream->
- * call aclrtDestroyContext to release explicitly created Context->
- * call aclrtResetDeviceForce interface
- *
- * @param  deviceId [IN]   the device id
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- * 
- * @see aclrtResetDevice
- */
-ACL_FUNC_VISIBILITY aclError aclrtResetDeviceForce(int32_t deviceId);
-
-/**
- * @ingroup AscendCL
  * @brief get target device of current thread
  *
  * @param deviceId [OUT]  the device id
@@ -632,15 +535,6 @@ ACL_FUNC_VISIBILITY aclError aclrtSynchronizeDevice(void);
 
 /**
  * @ingroup AscendCL
- * @brief Wait for compute device to finish and set timeout
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtSynchronizeDeviceWithTimeout(int32_t timeout);
-
-/**
- * @ingroup AscendCL
  * @brief Set Scheduling TS
  *
  * @param tsId [IN]   the ts id
@@ -649,17 +543,6 @@ ACL_FUNC_VISIBILITY aclError aclrtSynchronizeDeviceWithTimeout(int32_t timeout);
  * @retval OtherValues Failure
  */
 ACL_FUNC_VISIBILITY aclError aclrtSetTsDevice(aclrtTsId tsId);
-
-/**
- * @ingroup AscendCL
- * @brief Query the comprehensive usage rate of device
- * @param deviceId [IN] the need query's deviceId
- * @param utilizationInfo [OUT] the usage rate of device
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *utilizationInfo);
 
 /**
  * @ingroup AscendCL
@@ -755,16 +638,16 @@ ACL_FUNC_VISIBILITY aclError aclrtRecordEvent(aclrtEvent event, aclrtStream stre
  */
 ACL_FUNC_VISIBILITY aclError aclrtResetEvent(aclrtEvent event, aclrtStream stream);
 
- /**
- * @ingroup AscendCL
- * @brief Queries an event's status
- *
- * @param  event [IN]    event to query
- * @param  status [OUT]  event status
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
+/**
+* @ingroup AscendCL
+* @brief Queries an event's status
+*
+* @param  event [IN]    event to query
+* @param  status [OUT]  event status
+*
+* @retval ACL_SUCCESS The function is successfully executed.
+* @retval OtherValues Failure
+*/
 ACL_DEPRECATED_MESSAGE("aclrtQueryEvent is deprecated, use aclrtQueryEventStatus instead")
 ACL_FUNC_VISIBILITY aclError aclrtQueryEvent(aclrtEvent event, aclrtEventStatus *status);
 
@@ -805,19 +688,6 @@ ACL_FUNC_VISIBILITY aclError aclrtSynchronizeEvent(aclrtEvent event);
 
 /**
  * @ingroup AscendCL
- * @brief Block Host Running, wait event to be complete
- *
- * @param  event [IN]   event to wait
- * @param  timeout [IN]  timeout value,the unit is milliseconds
- * -1 means waiting indefinitely, 0 means check whether synchronization is immediately completed
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtSynchronizeEventWithTimeout(aclrtEvent event, int32_t timeout);
-
-/**
- * @ingroup AscendCL
  * @brief computes the elapsed time between events.
  *
  * @param ms [OUT]     time between start and end in ms
@@ -830,20 +700,6 @@ ACL_FUNC_VISIBILITY aclError aclrtSynchronizeEventWithTimeout(aclrtEvent event, 
  * @see aclrtCreateEvent | aclrtRecordEvent | aclrtSynchronizeStream
  */
 ACL_FUNC_VISIBILITY aclError aclrtEventElapsedTime(float *ms, aclrtEvent startEvent, aclrtEvent endEvent);
-
-/**
- * @ingroup AscendCL
- * @brief get syscnt when event recorded.
- *
- * @param event [IN]          event to be record
- * @param timestamp [OUT]     syscnt
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- *
- * @see aclrtCreateEvent | aclrtRecordEvent | aclrtSynchronizeStream
- */
-ACL_FUNC_VISIBILITY aclError aclrtEventGetTimestamp(aclrtEvent event, uint64_t *timestamp);
 
 /**
  * @ingroup AscendCL
@@ -1071,39 +927,6 @@ ACL_FUNC_VISIBILITY aclError aclrtMemcpyAsync(void *dst,
 
 /**
  * @ingroup AscendCL
- * @brief  Asynchronous memory replication between Host and Device, would
- *         be synchronous if memory is not allocated via calling acl or rts api.
- *
- * @par Function
- *  After calling this interface and memory is allocated via calling acl or rts api,
- *  be sure to call the aclrtSynchronizeStream interface to ensure that
- *  the task of memory replication has been completed
- *
- * @par Restriction
- * @li For on-chip Device-to-Device memory copy,
- *     both the source and destination addresses must be 64-byte aligned
- *
- * @param dst [IN]     destination address pointer
- * @param destMax [IN] Max length of destination address memory
- * @param src [IN]     source address pointer
- * @param count [IN]   the number of byte to copy
- * @param kind [IN]    memcpy type
- * @param stream [IN]  asynchronized task stream
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- *
- * @see aclrtSynchronizeStream
- */
-ACL_FUNC_VISIBILITY aclError aclrtMemcpyAsyncWithCondition(void *dst,
-                                                           size_t destMax,
-                                                           const void *src,
-                                                           size_t count,
-                                                           aclrtMemcpyKind kind,
-                                                           aclrtStream stream);
-
-/**
- * @ingroup AscendCL
  * @brief synchronous memory replication of two-dimensional matrix between host and device
  *
  * @param dst [IN]       destination address pointer
@@ -1282,40 +1105,6 @@ ACL_FUNC_VISIBILITY aclError aclrtUnmapMem(void *virPtr);
 
 /**
  * @ingroup AscendCL
- * @brief Create config handle of stream
- *
- * @retval the aclrtStreamConfigHandle pointer
- */
-ACL_FUNC_VISIBILITY aclrtStreamConfigHandle *aclrtCreateStreamConfigHandle(void);
-
-/**
- * @ingroup AscendCL
- * @brief Destroy config handle of model execute
- *
- * @param  handle [IN]  Pointer to aclrtStreamConfigHandle to be destroyed
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtDestroyStreamConfigHandle(aclrtStreamConfigHandle *handle);
-
-/**
- * @ingroup AscendCL
- * @brief set config for stream
- *
- * @param handle [OUT]    pointer to stream config handle
- * @param attr [IN]       config attr in stream config handle to be set
- * @param attrValue [IN]  pointer to stream config value
- * @param valueSize [IN]  memory size of attrValue
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtSetStreamConfigOpt(aclrtStreamConfigHandle *handle, aclrtStreamConfigAttr attr,
-    const void *attrValue, size_t valueSize);
-
-/**
- * @ingroup AscendCL
  * @brief  create stream instance
  *
  * @param  stream [OUT]   the created stream
@@ -1327,24 +1116,13 @@ ACL_FUNC_VISIBILITY aclError aclrtCreateStream(aclrtStream *stream);
 
 /**
  * @ingroup AscendCL
- * @brief  create stream instance
- *
- * @param  stream [OUT]   the created stream
- * @param  handle [IN]   the config of stream
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtCreateStreamV2(aclrtStream *stream, const aclrtStreamConfigHandle *handle);
-
-/**
- * @ingroup AscendCL
  * @brief  create stream instance with param
  *
  * @par Function
  * Can create fast streams through the aclrtCreateStreamWithConfig interface
  *
  * @param  stream [OUT]   the created stream
- * @param  priority [IN]   the priority of stream, value range:0~7
+ * @param  priority [IN]   the priority of stream, reserved param, must be 0
  * @param  flag [IN]   indicate the function for stream
  *
  * @retval ACL_SUCCESS The function is successfully executed.
@@ -1403,21 +1181,22 @@ ACL_FUNC_VISIBILITY aclError aclrtSynchronizeStream(aclrtStream stream);
 
 /**
  * @ingroup AscendCL
- * @brief block the host until all tasks
+ * @brief block the host until all tasks. Support timeout setting by users.
  * in the specified stream have completed
  *
  * @param  stream [IN]   the stream to wait
- * @param  timeout [IN]  timeout value,the unit is milliseconds
- * -1 means waiting indefinitely, 0 means check whether synchronization is complete immediately
+ * @param  timeout [IN]   timeout threshold. allow users to set through environment variable.
+ *                       default setting is -1.
  *
- * @retval ACL_SUCCESS The function is successfully executed.
+ * @retval ACL_SUCCESS   function is successfully executed.
  * @retval OtherValues Failure
  */
 ACL_FUNC_VISIBILITY aclError aclrtSynchronizeStreamWithTimeout(aclrtStream stream, int32_t timeout);
 
 /**
  * @ingroup AscendCL
- * @brief Query a stream for completion status.
+ * @brief block the host until all tasks
+ * in the specified stream have completed
  *
  * @param  stream [IN]   the stream to query
  * @param  status [OUT]  stream status
@@ -1602,25 +1381,24 @@ ACL_FUNC_VISIBILITY aclError aclrtSetOpWaitTimeout(uint32_t timeout);
 
 /**
  * @ingroup AscendCL
- * @brief Set the timeout interval for op executing
- *
- * @param timeout [IN]   op execute timeout, the unit is seconds
+ * @brief set saturation mode
+ * @param mode [IN]   target saturation mode
  *
  * @retval ACL_SUCCESS The function is successfully executed.
  * @retval OtherValues Failure
  */
-ACL_FUNC_VISIBILITY aclError aclrtSetOpExecuteTimeOut(uint32_t timeout);
+ACL_FUNC_VISIBILITY aclError aclrtSetDeviceSatMode(aclrtFloatOverflowMode mode);
 
 /**
  * @ingroup AscendCL
  * @brief Set the timeout interval for op executing
  *
- * @param timeout [IN]   op execute timeout, the unit is milliseconds
+ * @param timeout [IN]   op execute timeout
  *
  * @retval ACL_SUCCESS The function is successfully executed.
  * @retval OtherValues Failure
  */
-ACL_FUNC_VISIBILITY aclError aclrtSetOpExecuteTimeOutWithMs(uint32_t timeout);
+ACL_FUNC_VISIBILITY aclError aclrtSetOpExecuteTimeOut(uint32_t timeout);
 
 /**
  * @ingroup AscendCL
@@ -1646,23 +1424,15 @@ ACL_FUNC_VISIBILITY aclError aclrtGetStreamOverflowSwitch(aclrtStream stream, ui
 
 /**
  * @ingroup AscendCL
- * @brief set saturation mode
- * @param mode [IN]   target saturation mode
+ * @brief Query the comprehensive usage rate of device
+ * @param deviceId [IN] the need query's deviceId
+ * @param utilizationInfo [IN] the need query's device unit switch
+ * @param utilizationInfo [OUT] the usage rate of device
  *
  * @retval ACL_SUCCESS The function is successfully executed.
  * @retval OtherValues Failure
  */
-ACL_FUNC_VISIBILITY aclError aclrtSetDeviceSatMode(aclrtFloatOverflowMode mode);
-
-/**
- * @ingroup AscendCL
- * @brief get saturation mode
- * @param mode [OUT]   get saturation mode
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtGetDeviceSatMode(aclrtFloatOverflowMode *mode);
+ACL_FUNC_VISIBILITY aclError aclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *utilizationInfo);
 
 /**
  * @ingroup AscendCL
@@ -1697,214 +1467,19 @@ ACL_FUNC_VISIBILITY aclError aclrtGetOverflowStatus(void *outputAddr, size_t out
 ACL_FUNC_VISIBILITY aclError aclrtResetOverflowStatus(aclrtStream stream);
 
 /**
- * @ingroup AscendCL
- * @brief The thread that handles the hostFunc function on the Stream
- *
- * @param hostFuncThreadId [IN] thread ID
- * @param exeStream        [IN] stream handle
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtSubscribeHostFunc(uint64_t hostFuncThreadId, aclrtStream exeStream);
-
-/**
- * @ingroup AscendCL
- * @brief After waiting for a specified time, trigger hostFunc callback function processing
- *
- * @par Function
- *  The thread processing callback specified by the aclrtSubscribeHostFunc interface
- *
- * @param timeout [IN]   timeout value
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- *
- * @see aclrtSubscribeHostFunc
- */
-ACL_FUNC_VISIBILITY aclError aclrtProcessHostFunc(int32_t timeout);
-
-/**
- * @ingroup AscendCL
- * @brief Cancel thread registration,
- *        the hostFunc function on the specified Stream
- *        is no longer processed by the specified thread
- *
- * @param hostFuncThreadId [IN]   thread ID
- * @param exeStream        [IN]   stream handle
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtUnSubscribeHostFunc(uint64_t hostFuncThreadId, aclrtStream exeStream);
-
-/**
- * @ingroup AscendCL
- * @brief Get device status
- *
- * @param deviceId       [IN]   device ID
- * @param deviceStatus   [OUT]  device status
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtQueryDeviceStatus(int32_t deviceId, aclrtDeviceStatus *deviceStatus);
-
-/**
- * @ingroup AscendCL
- * @brief Create data of type aclrtBinary
- *
- * @param [in] data   binary data
- * @param [in] dataLen   binary length
- *
- * @retval the aclrtBinary
- */
-ACL_FUNC_VISIBILITY aclrtBinary aclrtCreateBinary(const void *data, size_t dataLen);
-
-/**
- * @ingroup AscendCL
- * @brief Destroy data of type aclrtBinary
- *
- * @param modelDesc [IN]   aclrtBinary to be destroyed
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtDestroyBinary(aclrtBinary binary);
-
-
-/**
- * @ingroup AscendCL
- * @brief Registers and parses the bin file and loads it to the device.
- *
- * @param [in] binary   device binary description
- * @param [out] binHandle   device binary handle
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtBinaryLoad(const aclrtBinary binary, aclrtBinHandle *binHandle);
-
-
-/**
- * @ingroup AscendCL
- * @brief UnLoad binary
- *
- * @param [in] binHandle  binary handle
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtBinaryUnLoad(aclrtBinHandle binHandle);
-
-/**
- * @ingroup AscendCL
- * @brief Find funcHandle based on binHandle and kernel name
- *
- * @param [in] binHandle  binHandle
- * @param [in] kernelName   kernel name
- * @param [out] funcHandle   funcHandle
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtBinaryGetFunction(const aclrtBinHandle binHandle, const char *kernelName,
-                                                    aclrtFuncHandle *funcHandle);
-
-/**
- * @ingroup AscendCL
- * @brief Kernel Launch to device
- * @param [in] funcHandle  function handle
- * @param [in] blockDim  block dimentions
- * @param [in] argsData  args data
- * @param [in] argsSize  args size
- * @param [in] stream   stream handle
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtLaunchKernel(aclrtFuncHandle funcHandle, uint32_t blockDim,
-                                               const void *argsData, size_t argsSize, aclrtStream stream);
-
-/**
- * @ingroup AscendCL
- * @brief share the handle that created by the process itself to other process
- * @param [in] handle   mem handle created by aclrtMallocPhysical
- * @param [in] handleType  reserved param, must be MEM_HANDLE_TYPE_NONE
- * @param [in] flags  reserved param, must be 0
- * @param [out] shareableHandle  shareable Handle
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtMemExportToShareableHandle(aclrtDrvMemHandle handle,
-                                                             aclrtMemHandleType handleType, uint64_t flags,
-                                                             uint64_t *shareableHandle);
-
-/**
- * @ingroup AscendCL
- * @brief import a mem allocation from a shareable Handle
- * @param [in] shareableHandle  shareable Handle
- * @param [in] deviceId  used to generate the handle in the specified Device Id
- * @param [out] handle handle in the process
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtMemImportFromShareableHandle(uint64_t shareableHandle,
-                                                               int32_t deviceId, aclrtDrvMemHandle *handle);
-
-/**
- * @ingroup AscendCL
- * @brief set the process whitelist, only the process configured in the whitelist can use this shareableHandle
- * @param [in] shareableHandle  shareable Handle
- * @param [in] deviceId  used to generate the handle in the specified Device Id
- * @param [out] handle handle in the process
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtMemSetPidToShareableHandle(uint64_t shareableHandle,
-                                                             int32_t *pid, size_t pidNum);
-
-/**`
- * @ingroup AscendCL
- * @brief get the mem allocation granularity by the option
- * @param [in] prop  aclrtPhysicalMemProp
- * @param [in] option  mem granularity option
- * @param [out] granularity granularity
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtMemGetAllocationGranularity(aclrtPhysicalMemProp *prop,
-                                                              aclrtMemGranularityOptions option,
-                                                              size_t *granularity);
-
-/**
- * @ingroup AscendCL
- * @brief Get the pid for the current process on the physical device
- * @param [out] pid value of pid
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
-ACL_FUNC_VISIBILITY aclError aclrtDeviceGetBareTgid(int32_t *pid);
-
-/**
- * @ingroup AscendCL
- * @brief cache manager operation
- * @param [in] src  device memory address
- * @param [in] size  memory size
- * @param [in] cmoType  type of operation, currently, only ACL_RT_CMO_TYPE_PREFETCH is supported
- * @param [in] stream   stream handle
- *
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
- */
+* @ingroup AscendCL
+* @brief cache manager operation
+* @param [in] src  device memory address
+* @param [in] size  memory size
+* @param [in] cmoType  type of operation, currently, only ACL_RT_CMO_TYPE_PREFETCH is supported
+* @param [in] stream   stream handle
+*
+* @retval ACL_SUCCESS The function is successfully executed.
+* @retval OtherValues Failure
+*/
 ACL_FUNC_VISIBILITY aclError aclrtCmoAsync(void *src, size_t size, aclrtCmoType cmoType, aclrtStream stream);
 
-/**`
+/**
  * @ingroup AscendCL
  * @brief get the mem uce info
  * @param [in] deviceId
@@ -1914,10 +1489,9 @@ ACL_FUNC_VISIBILITY aclError aclrtCmoAsync(void *src, size_t size, aclrtCmoType 
  * @retval ACL_SUCCESS The function is successfully executed.
  * @retval OtherValues Failure
  */
-ACL_FUNC_VISIBILITY aclError aclrtGetMemUceInfo(int32_t deviceId, aclrtMemUceInfo *memUceInfoArray,
-                                                size_t arraySize, size_t *retSize);
+ACL_FUNC_VISIBILITY aclError aclrtGetMemUceInfo(int32_t deviceId, aclrtMemUceInfo *memUceInfoArray, size_t arraySize, size_t *retSize);
 
-/**`
+/**
  * @ingroup AscendCL
  * @brief stop the task on specified device
  * @param [in] deviceId
@@ -1927,7 +1501,7 @@ ACL_FUNC_VISIBILITY aclError aclrtGetMemUceInfo(int32_t deviceId, aclrtMemUceInf
  */
 ACL_FUNC_VISIBILITY aclError aclrtDeviceTaskAbort(int32_t deviceId, uint32_t timeout);
 
-/**`
+/**
  * @ingroup AscendCL
  * @brief repair the mem uce
  * @param [in] deviceId
@@ -1938,14 +1512,25 @@ ACL_FUNC_VISIBILITY aclError aclrtDeviceTaskAbort(int32_t deviceId, uint32_t tim
  */
 ACL_FUNC_VISIBILITY aclError aclrtMemUceRepair(int32_t deviceId, aclrtMemUceInfo *memUceInfoArray, size_t arraySize);
 
-/**`
+/**
  * @ingroup AscendCL
- * @brief abort unexecuted tasks and pause executing tasks on the stream
- * @param [in] stream  stream to be aborted, cannot be null
- * @retval ACL_SUCCESS The function is successfully executed.
- * @retval OtherValues Failure
+ * @brief peek at last error by level
+ *
+ * @param level [IN] error level
+ *
+ * @retval Runtime error code
  */
-ACL_FUNC_VISIBILITY aclError aclrtStreamAbort(aclrtStream stream);
+ACL_FUNC_VISIBILITY aclError aclrtPeekAtLastError(aclrtLastErrLevel level);
+
+/**
+ * @ingroup AscendCL
+ * @brief get last error by level
+ *
+ * @param level [IN] error level
+ *
+ * @retval Runtime error code
+ */
+ACL_FUNC_VISIBILITY aclError aclrtGetLastError(aclrtLastErrLevel level);
 
 #ifdef __cplusplus
 }
