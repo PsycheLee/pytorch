@@ -96,11 +96,12 @@ void OpCommandImpl::SetEnginePriority()
     }
 }
 
-inline void SetDeterministicOption(bool deterministicAlgorithmsStatus)
+inline void SetDeterministicOption(bool deterministicAlgorithmsStatus, bool isOpapi)
 {
     if (deterministicaclnn_oldstatus != deterministicAlgorithmsStatus) {
-        NPU_CHECK_ERROR(
-            AclSetCompileopt(aclCompileOpt::ACL_OP_DETERMINISTIC, deterministicAlgorithmsStatus ? "1" : "0"));
+        if (!isOpapi) {
+            NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_DETERMINISTIC, deterministicAlgorithmsStatus ? "1" : "0"));
+        }
         NPU_CHECK_ERROR(
             AclrtCtxSetSysParamOpt(aclSysParamOpt::ACL_OPT_DETERMINISTIC, deterministicAlgorithmsStatus ? 1 : 0));
         NPU_CHECK_ERROR(
@@ -111,15 +112,15 @@ inline void SetDeterministicOption(bool deterministicAlgorithmsStatus)
     }
 }
 
-void SetDeterministic()
+void SetDeterministic(bool isOpapi)
 {
     auto deterministicAlgorithmsStatus = at::globalContext().deterministicAlgorithms();
-    SetDeterministicOption(deterministicAlgorithmsStatus);
+    SetDeterministicOption(deterministicAlgorithmsStatus, isOpapi);
 }
 
 void SetDeterministicOps(bool deterministicAlgorithmsStatus)
 {
-    SetDeterministicOption(deterministicAlgorithmsStatus);
+    SetDeterministicOption(deterministicAlgorithmsStatus, true);
 }
 
 void OpCommandImpl::Run(
@@ -177,7 +178,7 @@ aclError OpCommandImpl::InnerRun(
     auto inputSize = params.inBuffer.size();
     auto outputSize = params.outBuffer.size();
     // open the deterministicAlgorithms config
-    SetDeterministic();
+    SetDeterministic(false);
     bool reset_flag = false;
     if (ForceJitCompileList::GetInstance().Inlist(name) && env::CheckJitDisable()) {
         NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "enable"));
@@ -207,8 +208,7 @@ aclError OpCommandImpl::InnerRun(
                 at_npu::native::aoe::aoe_manager().GetDumpGraphPath().c_str(),
                 nullptr);
             if (ret != ACL_ERROR_NONE) {
-                CHECK_AND_THROW_FORCE_STOP(ret);
-                CHECK_AND_THROW_UCE_ERROR(ret);
+                CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(ret);
                 C10_NPU_SHOW_ERR_MSG();
                 TORCH_CHECK(false, "In aoe mode, AclGenGraphAndDumpForOp failed!", OPS_ERROR(ErrCode::ACL));
             }
@@ -271,20 +271,12 @@ aclError OpCommandImpl::InnerRunOpApi(const string &op_name, PROC_FUNC func)
     }
     // open the deterministicAlgorithms config
     SetDeterministic();
-    bool reset_flag = false;
-    if (ForceJitCompileList::GetInstance().Inlist(op_name) && env::CheckJitDisable()) {
-        NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "enable"));
-        reset_flag = true;
-    }
     int index = 0;
     do {
         ret = func();
         OPS_CHECK_ERROR(ret, op_name.c_str());
         index++;
     } while (NpuUtils::IsOomError(ret, index) && (index < NPU_MAX_OP_EXEC_TRY_NUM));
-    if (reset_flag) {
-        NPU_CHECK_ERROR(AclSetCompileopt(aclCompileOpt::ACL_OP_JIT_COMPILE, "disable"));
-    }
     return ret;
 }
 
@@ -323,14 +315,15 @@ int ExecFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
     ASCEND_LOGD("Op %s Run.", cur_paras->opType);
     aclError ret;
     // open the deterministicAlgorithms config
-    SetDeterministic();
+    SetDeterministic(false);
     if (cur_paras->customHandler) {
         ASCEND_LOGD("Exec Op %s with custom handle", cur_paras->opType);
         try {
             ret = cur_paras->customHandler();
         } catch (std::exception &e) {
             if (std::string(e.what()).find(DEVICE_TASK_ABORT) != std::string::npos ||
-                std::string(e.what()).find(DEVICE_MEM_ERROR) != std::string::npos) {
+                std::string(e.what()).find(DEVICE_MEM_ERROR) != std::string::npos ||
+                std::string(e.what()).find(DEVICE_HBM_ECC_ERROR) != std::string::npos) {
                 ret = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
             } else {
                 ret = ACL_ERROR_INVALID_PARAM;
@@ -338,7 +331,8 @@ int ExecFunc(c10_npu::queue::QueueParas *in, aclrtStream stream)
             }
             ASCEND_LOGE("Custom hand error:%s", e.what());
         }
-        if (ret != ACL_ERROR_NONE && ret != ACL_ERROR_RT_DEVICE_TASK_ABORT && ret != ACL_ERROR_RT_DEVICE_MEM_ERROR) {
+        if (ret != ACL_ERROR_NONE && ret != ACL_ERROR_RT_DEVICE_TASK_ABORT && ret != ACL_ERROR_RT_DEVICE_MEM_ERROR &&
+            ret != ACL_ERROR_RT_HBM_MULTI_BIT_ECC_ERROR) {
             ASCEND_LOGE("Custom hand fail! name=%s, ret=0x%#x", cur_paras->opType, ret);
         }
         return ret;
@@ -415,7 +409,8 @@ int ExecFuncOpApi(c10_npu::queue::QueueParas *in, aclrtStream stream)
         ret = cur_paras->customHandler();
     } catch (std::exception &e) {
         if (std::string(e.what()).find(DEVICE_TASK_ABORT) != std::string::npos ||
-            std::string(e.what()).find(DEVICE_MEM_ERROR) != std::string::npos) {
+            std::string(e.what()).find(DEVICE_MEM_ERROR) != std::string::npos ||
+            std::string(e.what()).find(DEVICE_HBM_ECC_ERROR) != std::string::npos) {
             ret = c10_npu::acl::AclrtPeekAtLastError(ACL_RT_THREAD_LEVEL);
         } else {
             ret = ACL_ERROR_INVALID_PARAM;
@@ -423,7 +418,8 @@ int ExecFuncOpApi(c10_npu::queue::QueueParas *in, aclrtStream stream)
         }
         ASCEND_LOGE("Custom hand error:%s", e.what());
     }
-    if (ret != ACL_ERROR_NONE && ret != ACL_ERROR_RT_DEVICE_TASK_ABORT && ret != ACL_ERROR_RT_DEVICE_MEM_ERROR) {
+    if (ret != ACL_ERROR_NONE && ret != ACL_ERROR_RT_DEVICE_TASK_ABORT && ret != ACL_ERROR_RT_DEVICE_MEM_ERROR &&
+        ret != ACL_ERROR_RT_HBM_MULTI_BIT_ECC_ERROR) {
         ASCEND_LOGE("Custom hand fail! name=%s, ret=0x%#x", cur_paras->opType, ret);
     }
     return ret;

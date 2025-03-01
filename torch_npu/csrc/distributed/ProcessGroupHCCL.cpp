@@ -33,6 +33,7 @@
 #include "torch_npu/csrc/core/npu/NPUAffinityController.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/interface/OpInterface.h"
 #include "torch_npu/csrc/distributed/HCCLUtils.hpp"
 #include "torch_npu/csrc/distributed/HcclCompile.h"
@@ -44,6 +45,7 @@
 #include "torch_npu/csrc/framework/FormatHelper.h"
 #include "torch_npu/csrc/framework/utils/OpPreparation.h"
 #include "torch_npu/csrc/profiler/npu_profiler.h"
+#include "torch_npu/csrc/logging/LogContext.h"
 
 namespace py = pybind11;
 using namespace py::literals;
@@ -71,6 +73,7 @@ bool getDeterministicState() {
 
 static constexpr uint32_t kOpWaitTimeoutOffset = 30U; // second
 static uint32_t kOpWaitTimeout = 1868U; // second
+static int32_t defaultExecTimeout = 1800;
 constexpr const char* P2P_DEVICE_KEY = "_p2p";
 
 using hcclUs = std::chrono::steady_clock::time_point;
@@ -88,7 +91,6 @@ std::map<c10d::ReduceOp, HcclReduceOp> hcclOp = {
 };
 
 std::map<c10d::ReduceOp, std::string> unsupportedOp = {
-    {c10d::ReduceOp::AVG, "AVG"},
     {c10d::ReduceOp::BAND, "BAND"},
     {c10d::ReduceOp::BOR, "BOR"},
     {c10d::ReduceOp::BXOR, "BXOR"}
@@ -138,6 +140,12 @@ uint64_t getNumelForHCCL(const at::Tensor& self)
 
 HcclReduceOp getHcclReduceOp(const c10d::ReduceOp reduceOp, at::Tensor& input)
 {
+    if (reduceOp == c10d::ReduceOp::AVG) {
+        // HCCL does not support ReduceOp::AVG yet
+        // PTA supports it by summing first, then dividing
+        return HCCL_REDUCE_SUM;
+    }
+
     if (reduceOp == c10d::ReduceOp::SUM && input.scalar_type() == at::kBool) {
         // For bool tensors, map sum to max, which both represent a bitwise or.
         // This is to prevent overflow issues with sum, since we use uint8 to
@@ -269,16 +277,37 @@ std::string getExceptionMsgFromExceptionPtr(const std::exception_ptr& exceptionP
     }
 }
 
-void getHcclCommConfig(HcclCommConfig* config)
+bool getDeterministicState()
 {
-    HcclCommConfigInit(config);
-    config->hcclBufferSize = c10_npu::option::OptionsManager::GetHcclBufferSize();
+    static bool cachedDeterministicState = []() {
+        // The env variable has a higher priority.
+        const char* envValue = std::getenv("HCCL_DETERMINISTIC");
+        if (envValue != nullptr) {
+            std::string valueStr(envValue);
+            std::transform(valueStr.begin(), valueStr.end(), valueStr.begin(), ::tolower);
+            if (valueStr == "true") {
+                return true;
+            }
+        }
+
+        return at::globalContext().deterministicAlgorithms();
+    }();
+
+    return cachedDeterministicState;
 }
 
-void getP2PHcclCommCofig(HcclCommConfig* config)
+void getHcclCommConfig(HcclCommConfig* config, bool isP2P = false)
 {
     HcclCommConfigInit(config);
-    config->hcclBufferSize = c10_npu::option::OptionsManager::GetP2PBufferSize();
+    if (!isP2P) {
+        config->hcclBufferSize = c10_npu::option::OptionsManager::GetHcclBufferSize();
+    } else {
+        config->hcclBufferSize = c10_npu::option::OptionsManager::GetP2PBufferSize();
+    }
+
+    // Temporarily adding this logic to set deterministic states to avoid a known issues within HCCL.
+    config->hcclDeterministic = getDeterministicState() ? 1 : 0;
+
     // Compatible with the size check of the old version of HCCL, forcibly convert
     // the config object to a size_t=32 object, and retain the N ± 2 version
     if (!isHcclFeatureSupported(HcclCommConfigCapability::HCCL_COMM_CONFIG_COMM_NAME)) {
@@ -402,6 +431,7 @@ int ProcessGroupHCCL::deviceId_ = -1;
 int ProcessGroupHCCL::numRanks_ = -1;
 std::string ProcessGroupHCCL::exceptionMessage_ = "";
 std::atomic<bool> ProcessGroupHCCL::shouldDump_(false);
+std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch.distributed");
 
 std::string dump_hccl_trace(
     bool includeCollectives,
@@ -501,6 +531,7 @@ ProcessGroupHCCL::WorkHCCL::WorkHCCL(const WorkHCCL& w)
     store_(w.store_),
     is_dispatched(w.is_dispatched),
     is_reported(w.is_reported),
+    is_dumped(w.is_dumped),
     trace_id_(w.trace_id_)
 {
     exception_ = w.exception_;
@@ -649,7 +680,7 @@ std::chrono::milliseconds GetDispatchTimeout()
     uint32_t dispatchoffset = 30U;
     uint32_t mindispatchTimeout_ = 120U;
 
-    uint32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
+    int32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
     if (hccl_exec_timeout > 0) {
         if (hccl_exec_timeout < dispatchTimeout_ + dispatchoffset && hccl_exec_timeout > mindispatchTimeout_ + dispatchoffset) {
             dispatchTimeout_ = hccl_exec_timeout - dispatchoffset;
@@ -675,6 +706,27 @@ void ProcessGroupHCCL::WorkHCCL::checkDispatch()
         ASCEND_LOGE("Process group work %s, seq_num %u dispatch sucess. This error log can be ignored.", opTypeToString(opType_).c_str(), seq_);
         is_reported = false;
     }
+}
+
+bool ProcessGroupHCCL::WorkHCCL::checkExec()
+{
+    if (is_dumped) {
+        return false;
+    }
+
+    static int32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
+    if (hccl_exec_timeout <= 0) {
+        hccl_exec_timeout = 1800;
+    }
+    int32_t timeout = std::max(60, hccl_exec_timeout - 60);
+    auto currentTimepoint = std::chrono::steady_clock::now();
+    auto timeElapsed = std::chrono::duration_cast<std::chrono::milliseconds>(currentTimepoint - workStartTime_);
+
+    if (timeElapsed > std::chrono::milliseconds(timeout * 1000)) {
+        is_dumped = true;
+        return true;
+    }
+    return false;
 }
 
 void ProcessGroupHCCL::WorkHCCL::synchronize() {
@@ -842,23 +894,41 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     collectiveDebugInfoMode_(false),
     uid_(process_group_id++)
 {
-    this->setGroupName(options_->group_id);
-    uint32_t hccl_event_timeout = c10_npu::option::OptionsManager::GetHCCLEventTimeout();
-    uint32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
+    std::string groupName = "group_name_" + options->group_id;
+    this->setGroupName(groupName);
+    int32_t hccl_event_timeout = c10_npu::option::OptionsManager::GetHCCLEventTimeout();
+    int32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
     if (hccl_event_timeout > 0) {
-        kOpWaitTimeout = hccl_event_timeout;
-        ASCEND_LOGI("Set op wait timeout to %u.", hccl_event_timeout);
-    } else {
-        // When no env, the default value is 0
-        if (hccl_exec_timeout > 0) {
+        if (hccl_exec_timeout < 0) {
+            if (hccl_event_timeout < defaultExecTimeout) {
+                TORCH_NPU_WARN_ONCE("The value of HCCL_EVENT_TIMEOUT:", hccl_event_timeout, " is less than the default value of HCCL_EXEC_TIMEOUT:", defaultExecTimeout, ".");
+            }
+            kOpWaitTimeout = hccl_event_timeout;
+        } else if (hccl_exec_timeout == 0) {
+            kOpWaitTimeout = 0;
+            TORCH_NPU_WARN_ONCE("The value of HCCL_EVENT_TIMEOUT:", hccl_event_timeout, " is less than the value of HCCL_EXEC_TIMEOUT:", hccl_exec_timeout, ", so set op wait timeout to never timeout.");
+        } else {
+            kOpWaitTimeout = hccl_event_timeout;
+            if (hccl_event_timeout < hccl_exec_timeout) {
+                TORCH_NPU_WARN_ONCE("The value of HCCL_EVENT_TIMEOUT:", hccl_event_timeout, " is less than the value of HCCL_EXEC_TIMEOUT:", hccl_exec_timeout, ".");
+            }
+        }
+    }
+    if (hccl_event_timeout == 0) {
+        kOpWaitTimeout = 0;
+    }
+    if (hccl_event_timeout < 0) {
+        if (hccl_exec_timeout == 0) {
+            kOpWaitTimeout = 0;
+        }
+        if (hccl_exec_timeout > 0 && hccl_exec_timeout > kOpWaitTimeout) {
             kOpWaitTimeout = hccl_exec_timeout + kOpWaitTimeoutOffset;
             if (kOpWaitTimeout <= hccl_exec_timeout) {
                 kOpWaitTimeout = UINT_MAX;
             }
         }
-        ASCEND_LOGI(
-            "Get env HCCL_EXEC_TIMEOUT value %u, and set op wait timeout to %u.", hccl_exec_timeout, kOpWaitTimeout);
     }
+    ASCEND_LOGI("Set op wait timeout to %d.", kOpWaitTimeout);
     NPU_CHECK_SUPPORTED_OR_ERROR(c10_npu::acl::AclrtSetOpWaitTimeout(kOpWaitTimeout));
     logPrefix_ = createLogPrefix();
     if (options_->global_ranks_in_group.empty()) {
@@ -925,6 +995,9 @@ ProcessGroupHCCL::ProcessGroupHCCL(
                 TORCH_NPU_WARN("The HCCL execution timeout ", hccl_exec_timeout * 1000, "ms is bigger than watchdog timeout ",
                     (options_->timeout).count(), "ms which is set by init_process_group! The plog may not be recorded.");
             }
+        } else if (hccl_exec_timeout == 0) {
+            TORCH_NPU_WARN("The HCCL execution timeout was set to never timeout, so it is bigger than watchdog timeout ",
+                (options_->timeout).count(), "ms which is set by init_process_group! The plog may not be recorded. You can disable watchdog by 'export HCCL_ASYNC_ERROR_HANDLING=0'.");
         } else {
             if ((options_->timeout).count() == DEFAULT_TIMEOUT) {
                 // Only when the timeout is default, we will change it.
@@ -945,8 +1018,18 @@ ProcessGroupHCCL::ProcessGroupHCCL(
             ASCEND_LOGI("Set the HCCL_ZERO_COPY environment variable in ExpandableSegments. Try to enable the HCCL_ZERO_COPY feature.");
             std::unordered_map<std::string, std::string> envMap = checkEnvVarOrLogWarning();
             if (envMap["enable"] == "true") {
+                auto local_rank = std::stoi(envMap["local_rank"]);
+                if (!c10_npu::NpuSysCtrl::GetInstance().GetInitFlag()) {
+                    ASCEND_LOGW("Device is not initialized, init device %d by rank config.", local_rank);
+                    c10_npu::NpuSysCtrl::SysStatus status = c10_npu::NpuSysCtrl::GetInstance().Initialize(local_rank);
+                }
                 int32_t device_id = -1;
                 NPU_CHECK_ERROR(c10_npu::GetDevice(&device_id));
+                if (device_id != local_rank) {
+                    ASCEND_LOGW("Device is %d, set device %d by rank config.", device_id, local_rank);
+                    NPU_CHECK_ERROR(c10_npu::SetDevice(local_rank));
+                    device_id = local_rank;
+                }
                 std::vector<std::shared_ptr<HCCLComm>> hcclComms(1);
                 createHCCLCommForZeroCopy(hcclComms, envMap);
                 c10_npu::NPUCachingAllocator::buildServerMemMapForHccl(device_id, hcclComms[0]);
@@ -959,6 +1042,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
         }
     }
     ASCEND_LOGI("process group created, group id is %s.", options_->group_id.c_str());
+    logger->info("process group created, group id is %s.", options_->group_id.c_str());
 }
 
 void ProcessGroupHCCL::setSequenceNumberForGroup() {}
@@ -1140,6 +1224,7 @@ ProcessGroupHCCL::~ProcessGroupHCCL()
         devHCCLCommMap_.clear();
     }
     ASCEND_LOGI("process group destroyed, group id is %s.", options_->group_id.c_str());
+    logger->info("process group destroyed, group id is %s.", options_->group_id.c_str());
 }
 
 std::future<bool> ProcessGroupHCCL::launchAsyncPythonTracebackDump()
@@ -1646,6 +1731,14 @@ void ProcessGroupHCCL::workCleanupLoop()
             }
             work.checkAndSetException();
             work.checkDispatch();
+            bool exec_timeout = work.checkExec();
+            if (exec_timeout) {
+                if (!shouldDump_.load()) {
+                    LOG(ERROR) << logPrefix()
+                        << "First watchdog exec timeout to set the dump signal.";
+                }
+                shouldDump_.store(true);
+            }
             bool timedOut = work.checkTimeout();
 
             // If work hits an exception (either an error or timeout)
@@ -1919,7 +2012,7 @@ bool ProcessGroupHCCL::recordHcclStatus(const std::string path, bool end, bool e
         }
         int global_rank = rank_;
         if (!options_->global_ranks_in_group.empty()) {
-            global_rank = options_->global_ranks_in_group[rank_];
+            global_rank = static_cast<int>(options_->global_ranks_in_group[rank_]);
         }
         fileName << "torch_hccl_status-" << std::to_string(global_rank) << "_" << master_addr << "_" << std::to_string(deviceId_) << "_";
         fileName << std::to_string(numRanks_) << "_" << std::to_string(pid) << "_" << std::to_string(duration) << ".log";
@@ -2045,18 +2138,14 @@ void ProcessGroupHCCL::createHCCLComm(
                     checkHcclCommConfigValid(commConfig);
                     hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, commConfig);
                 } else {
-                    if (!options_->hccl_config.empty()) {
-                        config = createHcclCommConfigWithOptions();
-                        hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
-                    } else {
-                        hcclComms[i] = HCCLComm::create(numRanks, rank, hcclID);
-                    }
+                    config = createHcclCommConfigWithOptions();
+                    hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
                 }
                 break;
             case HcclCommType::P2P: // P2P not support set hcclCommName
                 numRanks = 2;
                 rank = p2pRank;
-                getP2PHcclCommCofig(&config);
+                getHcclCommConfig(&config, true);
                 hcclComms[i] = HCCLComm::create_config(numRanks, rank, hcclID, &config);
                 break;
             default:
@@ -2222,6 +2311,9 @@ void ProcessGroupHCCL::createHCCLCommForZeroCopy(
                 DIST_ERROR(ErrCode::INTERNAL));
         }
     }
+
+    // This HCCL comm is only created for zero copy and will not be used for HCCL operators.
+    // So there is no need to pass HCCL comm config and specify HCCL comm name.
     hcclComms[0] = HCCLComm::create(std::stoi(envMap["local_world_size"]), std::stoi(envMap["local_rank"]), hcclID);
     return;
 }
@@ -2372,6 +2464,16 @@ bool check_same_size(const std::vector<at::Tensor>& input_tensors)
         }
     }
     return true;
+}
+
+bool has_empty_tensor(const std::vector<at::Tensor>& tensors)
+{
+    for (const auto& tensor : tensors) {
+        if (tensor.data_ptr() == nullptr) {
+            return true;
+        }
+    }
+    return false;
 }
 
 std::vector<at::Tensor> cast_to_origin_format(const std::vector<at::Tensor>& inputTensors)
@@ -2652,20 +2754,20 @@ std::string ProcessGroupHCCL::getHcclCommName(int rankid, bool init_comm)
             return "";
         }
     }
+
+    HcclCommConfig config = createHcclCommConfigWithOptions();
     std::string hcclCommName = "";
-    std::vector <std::shared_ptr<HCCLComm>> hcclComms;
     {
         std::lock_guard <std::mutex> lock(mutex_);
         hcclCommName = devHCCLCommNameMap_[key];
     }
     if (!hcclCommName.empty()) {
-        HcclCommConfig config = createHcclCommConfigWithOptions();
         torch_npu::toolkit::profiler::Utils::safe_strcpy_s(config.hcclCommName, hcclCommName.c_str(),
                                                            COMM_NAME_MAX_LENGTH);
-        hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
-    } else {
-        hcclComms = getHCCLComm(key, devices);
     }
+
+    std::vector <std::shared_ptr<HCCLComm>> hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
+
     TORCH_CHECK(hcclComms.size() == 1, "expect hcclComms.size() = 1, but hcclComms.size() = ",
         hcclComms.size(), DIST_ERROR(ErrCode::VALUE));
     HcclComm hcom = hcclComms[0]->getHcclComm();
@@ -2685,8 +2787,24 @@ std::string ProcessGroupHCCL::getHcclCommNameWithoutInit(int rankid, std::vector
     return name_str;
 }
 
+std::string mapToJson(const std::unordered_map<std::string, std::string>& map)
+{
+    std::stringstream ss;
+    ss << "{";
+    bool first = true;
+    for (const auto& pair : map) {
+        if (!first) {
+            ss << ",";
+        }
+        ss << "\"" << pair.first << "\"" << ": " << "\"" << pair.second << "\"";
+        first = false;
+    }
+    ss << "}";
+    return ss.str();
+}
+
 std::string ProcessGroupHCCL::getMstxHcclMsg(
-    const std::string &opName, uint64_t dataCnt, HcclDataType dataType, HcclComm comm)
+    const std::string &opName, uint64_t dataCnt, HcclDataType dataType, HcclComm comm, int64_t streamId)
 {
     const static std::map<HcclDataType, std::string> dataTypes = {
         {HCCL_DATA_TYPE_INT8, "int8"},
@@ -2706,25 +2824,27 @@ std::string ProcessGroupHCCL::getMstxHcclMsg(
     if (!torch_npu::profiler::mstxEnable()) {
         return "";
     }
-    std::string hccl_message_str = "comm:" + opName + ",";
+    std::unordered_map<std::string, std::string> msgDict;
+    msgDict["opName"] = opName;
     auto nameIter = commNames.find(comm);
     if (nameIter == commNames.end()) {
         char commName[MAX_GROUP_NAME_LEN];
         HCCL_CHECK_ERROR(at_npu::hccl::HcclGetCommNameFace(comm, commName));
         std::string name(commName);
         commNames.insert({comm, name});
-        hccl_message_str += name;
+        msgDict["groupName"] = name;
     } else {
-        hccl_message_str += nameIter->second;
+        msgDict["groupName"] = nameIter->second;
     }
-    hccl_message_str += ",";
     std::string data_type_str = "na";
     auto iter = dataTypes.find(dataType);
     if (iter != dataTypes.end()) {
         data_type_str = iter->second;
     }
-    hccl_message_str = hccl_message_str + data_type_str + "," + std::to_string(dataCnt);
-    return hccl_message_str;
+    msgDict["dataType"] = data_type_str;
+    msgDict["count"] = std::to_string(dataCnt);
+    msgDict["streamId"] = std::to_string(streamId);
+    return mapToJson(msgDict);
 }
 
 void ProcessGroupHCCL::silenceCheck(at::Tensor &input, c10d::OpType opType)
@@ -2781,6 +2901,14 @@ HcclCommConfig ProcessGroupHCCL::createHcclCommConfigWithOptions()
     HcclCommConfig config;
     getHcclCommConfig(&config);
 
+    // update group name in hccl comm config
+    std::string groupName = getGroupName();
+    torch_npu::toolkit::profiler::Utils::safe_strcpy_s(config.hcclCommName, groupName.c_str(), COMM_NAME_MAX_LENGTH);
+
+    if (options_->hccl_config.empty()) {
+        return config;
+    }
+
     if (options_->hccl_config.find("hccl_buffer_size") != options_->hccl_config.end()) {
         if (std::holds_alternative<uint32_t>(options_->hccl_config["hccl_buffer_size"])) {
             config.hcclBufferSize = std::get<uint32_t>(options_->hccl_config["hccl_buffer_size"]);
@@ -2822,13 +2950,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collective(
 
     const auto devices = getDeviceList(inputs);
     auto key = getKeyFromDevices(devices);
-    std::vector<std::shared_ptr<HCCLComm>> hcclComms;
-    if (!options_->hccl_config.empty()) {
-        HcclCommConfig config = createHcclCommConfigWithOptions();
-        hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
-    } else {
-        hcclComms = getHCCLComm(key, devices);
-    }
+    HcclCommConfig config = createHcclCommConfigWithOptions();
+    std::vector<std::shared_ptr<HCCLComm>> hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
 
     // Used many times below, so we stash the unordered_map lookup
     auto& hcclStreams = hcclStreams_[key];
@@ -2988,13 +3111,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::collectiveCoalesced(
 
     const auto devices = getDevice(inputs);
     auto key = getKeyFromDevice(devices);
-    std::vector<std::shared_ptr<HCCLComm>> hcclComms;
-    if (!options_->hccl_config.empty()) {
-        HcclCommConfig config = createHcclCommConfigWithOptions();
-        hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
-    } else {
-        hcclComms = getHCCLComm(key, devices);
-    }
+    HcclCommConfig config = createHcclCommConfigWithOptions();
+    std::vector<std::shared_ptr<HCCLComm>> hcclComms = getHCCLComm(key, devices, HcclCommType::DEFAULT, &config);
 
     // Used many times below, so we stash the unordered_map lookup
     auto& hcclStreams = hcclStreams_[key];
@@ -3353,6 +3471,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
 
     std::vector<at::Tensor> tensors_cp = {tensors[0]};
     std::string functionName = __FUNCTION__;
+    auto streamId = getStreamId(false, -1);
     return collective(
         tensors_cp,
         tensors_cp,
@@ -3365,9 +3484,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(input);
             auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
-            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
+            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched, streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
-                    getMstxHcclMsg("HcclAllreduce", numel, hcclType, comm), stream.stream(false));
+                    getMstxHcclMsg("HcclAllreduce", numel, hcclType, comm, streamId), stream.stream(false),
+                    torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = HcclAllReduce(
                     inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -3384,6 +3504,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
             }
         },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
+            if (opts.reduceOp == c10d::ReduceOp::AVG) {
+                c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+                for (auto& tensor : tensors_cp) {
+                    tensor.div_(getSize());
+                }
+            }
             if (tensors_cp[0].scalar_type() != tensors[0].scalar_type()) {
                 c10_npu::NPUStreamGuard guard(hcclStreams[0]);
                 c10_npu::NPUCachingAllocator::recordStream(tensors_cp[0].storage().data_ptr(), hcclStreams[0]);
@@ -3403,6 +3529,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
     }
 
     std::vector<at::Tensor> tensors_tmp = {tensors[0]};
+    auto streamId = getStreamId(false, -1);
     return collective(
         tensors_tmp,
         tensors_tmp,
@@ -3417,7 +3544,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
 			    numel_list.push_back(getNumelForHCCL(tensors[i]));
 			    type_list.push_back(getHcclDataType(tensors[i].scalar_type()));
 			}
-			auto hccl_call = [tensor_ptr_list, numel_list, type_list, remote_rank_list, op_type, itemNum, comm, stream, is_dispatched]() -> int {
+			auto hccl_call = [tensor_ptr_list, numel_list, type_list, remote_rank_list, op_type, itemNum, comm, stream, is_dispatched, streamId]() -> int {
 				HcclSendRecvItem sendRecvInfo[itemNum];
 			    HcclSendRecvType currType;
 			    for (size_t i = 0; i < op_type.size(); ++i) {
@@ -3436,8 +3563,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
 			                                           };
 			    }
                 torch_npu::profiler::MstxRange range(
-                    getMstxHcclMsg("HcclBatchSendRecv", sendRecvInfo[0].count, sendRecvInfo[0].dataType, comm),
-                    stream.stream(false));
+                    getMstxHcclMsg("HcclBatchSendRecv", sendRecvInfo[0].count,
+                                   sendRecvInfo[0].dataType, comm, streamId),
+                    stream.stream(false),
+                    torch_npu::profiler::DOMAIN_COMMUNICATION);
 			    auto hccl_result = hcclBatchIsendIrecv(sendRecvInfo, itemNum, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -3471,7 +3600,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::broadcast(
     if (C10_UNLIKELY(at_npu::native::env::CheckOpHookEnable())) {
         at_npu::native::OpHook::GetInstance().PreHook("broadcast", tensors);
     }
-
+    auto streamId = getStreamId(false, -1);
     return collective(
         tensors,
         tensors,
@@ -3482,9 +3611,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::broadcast(
             auto inputDataPtr = input.data_ptr();
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
-            auto hccl_call = [inputDataPtr, numel, hcclType, root, comm, stream, is_dispatched]() -> int {
+            auto hccl_call = [inputDataPtr, numel, hcclType, root, comm, stream, is_dispatched, streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
-                    getMstxHcclMsg("HcclBroadcast", numel, hcclType, comm), stream.stream(false));
+                    getMstxHcclMsg("HcclBroadcast", numel, hcclType, comm, streamId), stream.stream(false),
+                    torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = HcclBroadcast(inputDataPtr, numel, hcclType, root, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -3517,6 +3647,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce_coalesced(
     check_npu_tensors_same_device(tensors);
     std::vector<at::Tensor> tensors_cp = tensors;
     std::string functionName = __FUNCTION__;
+    auto streamId = getStreamId(false, -1);
     return collectiveCoalesced(
         tensors_cp,
         tensors_cp,
@@ -3529,9 +3660,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce_coalesced(
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(input);
             auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
-            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
+            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched, streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
-                    getMstxHcclMsg("HcclAllreduce", numel, hcclType, comm), stream.stream(false));
+                    getMstxHcclMsg("HcclAllreduce", numel, hcclType, comm, streamId), stream.stream(false),
+                    torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = HcclAllReduce(
                     inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -3553,6 +3685,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce_coalesced(
             }
         },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
+            if (opts.reduceOp == c10d::ReduceOp::AVG) {
+                c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+                for (auto& tensor : tensors_cp) {
+                    tensor.div_(getSize());
+                }
+            }
             for (const auto i : c10::irange(tensors.size())) {
                 if (tensors_cp[i].scalar_type() != tensors[i].scalar_type()) {
                     c10_npu::NPUStreamGuard guard(hcclStreams[0]);
@@ -3577,6 +3715,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce(
     std::string functionName = __FUNCTION__;
     uint64_t rank = opts.rootRank;
     std::vector<at::Tensor> tensors_cp = {tensors[0]};
+    auto streamId = getStreamId(false, -1);
     return collective(
         tensors_cp,
         tensors_cp,
@@ -3589,9 +3728,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce(
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(input);
             auto reduceOp = getHcclReduceOp(opts.reduceOp, input);
-            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, reduceOp, rank, comm, stream, is_dispatched]() -> int {
+            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, reduceOp, rank, comm, stream, is_dispatched, streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
-                    getMstxHcclMsg("HcclReduce", numel, hcclType, comm), stream.stream(false));
+                    getMstxHcclMsg("HcclReduce", numel, hcclType, comm, streamId), stream.stream(false),
+                    torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = hcclReduce(
                     inputDataPtr, outputDataPtr, numel, hcclType, reduceOp, rank, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -3608,6 +3748,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce(
             }
         },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
+            if (opts.reduceOp == c10d::ReduceOp::AVG) {
+                c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+                for (auto& tensor : tensors_cp) {
+                    tensor.div_(getSize());
+                }
+            }
             if (tensors_cp[0].scalar_type() != tensors[0].scalar_type()) {
                 c10_npu::NPUStreamGuard guard(hcclStreams[0]);
                 c10_npu::NPUCachingAllocator::recordStream(tensors_cp[0].storage().data_ptr(), hcclStreams[0]);
@@ -3629,6 +3775,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_oop(
     std::vector<at::Tensor> inputTensors = {inputTensor};
     std::vector<at::Tensor> outputTensors = {outputTensor};
     std::string functionName = __FUNCTION__;
+    auto streamId = getStreamId(false, -1);
     return collective(
         inputTensors,
         outputTensors,
@@ -3641,9 +3788,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_oop(
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(input);
             auto reduceOp = getHcclReduceOp(opts.reduceOp, input);
-            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, reduceOp, rank, comm, stream, is_dispatched]() -> int {
+            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, reduceOp, rank, comm, stream, is_dispatched, streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
-                    getMstxHcclMsg("HcclReduce", numel, hcclType, comm), stream.stream(false));
+                    getMstxHcclMsg("HcclReduce", numel, hcclType, comm, streamId), stream.stream(false),
+                    torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = hcclReduce(
                     inputDataPtr, outputDataPtr, numel, hcclType, reduceOp, rank, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -3664,6 +3812,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_oop(
             }
         },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
+            if (opts.reduceOp == c10d::ReduceOp::AVG) {
+                c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+                for (auto& tensor : outputTensors) {
+                    tensor.div_(getSize());
+                }
+            }
             if (outputTensors[0].scalar_type() != outputTensor.scalar_type()) {
                 c10_npu::NPUStreamGuard guard(hcclStreams[0]);
                 c10_npu::NPUCachingAllocator::recordStream(outputTensors[0].storage().data_ptr(), hcclStreams[0]);
@@ -3733,7 +3887,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base_uneven(
 
     auto inputTensors_ = cast_to_origin_format(inputTensors);
     auto outputTensors_ = cast_to_origin_format(outputTensors);
-
+    auto streamId = getStreamId(false, -1);
     return collective(
         inputTensors_,
         outputTensors_,
@@ -3756,10 +3910,11 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base_uneven(
                 numel,
                 comm,
                 stream,
-                is_dispatched]() -> int {
+                is_dispatched,
+                streamId]() -> int {
                     torch_npu::profiler::MstxRange range(
-                        getMstxHcclMsg("HcclReduceScatterV", numel, hcclType, comm),
-                        stream.stream(false));
+                        getMstxHcclMsg("HcclReduceScatterV", numel, hcclType, comm, streamId),
+                        stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
                     auto hccl_result = hcclReduceScatterV(
                         inputDataPtr,
                         inputCounts.data(),
@@ -3778,7 +3933,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base_uneven(
             return HCCL_SUCCESS;
         },
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
-        [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
+        [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
+            if (opts.reduceOp == c10d::ReduceOp::AVG) {
+                c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+                for (auto& tensor : outputTensors_) {
+                    tensor.div_(getSize());
+                }
+            }
+        },
         c10d::OpType::REDUCE_SCATTER);
 }
 
@@ -3813,7 +3975,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
 
     auto inputTensors_ = cast_to_origin_format(inputTensors);
     auto outputTensors_ = cast_to_origin_format(outputTensors);
-
+    auto streamId = getStreamId(false, -1);
     return collective(
         inputTensors_,
         outputTensors_,
@@ -3834,10 +3996,11 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
                 numel,
                 comm,
                 stream,
-                is_dispatched]() -> int {
+                is_dispatched,
+                streamId]() -> int {
                     torch_npu::profiler::MstxRange range(
-                        getMstxHcclMsg("HcclAllGatherV", numel, hcclType, comm),
-                        stream.stream(false));
+                        getMstxHcclMsg("HcclAllGatherV", numel, hcclType, comm, streamId),
+                        stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
                     auto hccl_result = hcclAllGatherV(
                         inputDataPtr,
                         inputCount,
@@ -3891,7 +4054,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
         auto outputFlattened =
             flatten_for_scatter_gather(byte_alignment_outputTensors, byte_alignment_inputTensors_, size_);
         check_npu_tensors_different_devices(outputFlattened);
-
+        auto streamId = getStreamId(false, -1);
         return collective(
             byte_alignment_inputTensors_,
             outputFlattened,
@@ -3905,9 +4068,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                 auto outputDataPtr = output.data_ptr();
                 auto numel = getNumelForHCCL(input);
                 auto hcclType = getHcclDataType(input.scalar_type());
-                auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched]() -> int {
+                auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched, streamId]() -> int {
                     torch_npu::profiler::MstxRange range(
-                        getMstxHcclMsg("HcclAllGather", numel, hcclType, comm), stream.stream(false));
+                        getMstxHcclMsg("HcclAllGather", numel, hcclType, comm, streamId), stream.stream(false),
+                        torch_npu::profiler::DOMAIN_COMMUNICATION);
                     auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                     *is_dispatched = true;
                     return hccl_result;
@@ -3943,12 +4107,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                 }
             },
             c10d::OpType::ALLGATHER);
-    } else if (hcclAllGatherVExist()) {
+    } else if (hcclAllGatherVExist() && !has_empty_tensor(outputTensors.back())) {
         std::vector<at::Tensor> lastOutputTensors = outputTensors.back();
         std::vector<uint64_t> outputCounts;
         std::vector<uint64_t> outputSpl;
         outputSpl.push_back(0);
-        for (int i = 0; i < lastOutputTensors.size(); i++) {
+        for (size_t i = 0; i < lastOutputTensors.size(); i++) {
             outputCounts.push_back(lastOutputTensors[i].numel());
             if (i > 0) {
                 outputSpl.push_back(outputSpl[i - 1] + outputCounts[i - 1]);
@@ -3961,6 +4125,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
         }
         std::vector<at::Tensor> inputFlattened = {at::flatten(inputTensors[0])};
         std::vector<at::Tensor> outputFlattened = {at::cat(flattenedOutputTensors, 0)};
+        auto streamId = getStreamId(false, -1);
         return collective(
             inputFlattened,
             outputFlattened,
@@ -3981,10 +4146,11 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                     numel,
                     comm,
                     stream,
-                    is_dispatched]() -> int {
+                    is_dispatched,
+                    streamId]() -> int {
                         torch_npu::profiler::MstxRange range(
-                            getMstxHcclMsg("HcclAllGatherV", numel, hcclType, comm),
-                            stream.stream(false));
+                            getMstxHcclMsg("HcclAllGatherV", numel, hcclType, comm, streamId),
+                            stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
                         auto hccl_result = hcclAllGatherV(
                             inputDataPtr,
                             inputCount,
@@ -4034,6 +4200,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
         const auto num_devices = outputTensors.size();
         const auto num_reduces = outputTensors[0].size();
         std::vector<c10::intrusive_ptr<c10d::Work>> works;
+        auto streamId = getStreamId(false, -1);
         // Need to add a method like startCoalescing();
         for (const auto i : c10::irange(num_reduces)) {
             std::vector<at::Tensor> inputs_multi_dev(num_devices);
@@ -4045,12 +4212,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                     outputs_multi_dev[j].copy_(inputTensors[j]);
                 }
             }
-
             auto broadcastOpts = c10d::BroadcastOptions{
                 static_cast<int64_t>(i / num_devices),
                 static_cast<int64_t>(i % num_devices),
                 opts.timeout};
-            
             auto work = collective(
                 outputs_multi_dev,
                 outputs_multi_dev,
@@ -4062,7 +4227,8 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                 auto numel = getNumelForHCCL(input);
                 auto hcclType = getHcclDataType(input.scalar_type());
                 torch_npu::profiler::MstxRange range(
-                    getMstxHcclMsg("HcclBroadcast", numel, hcclType, comm), stream.stream(false));
+                    getMstxHcclMsg("HcclBroadcast", numel, hcclType, comm, streamId), stream.stream(false),
+                    torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = HcclBroadcast(inputDataPtr, numel, hcclType, root, comm, stream.stream());
                 *is_dispatched = true;
                 return hccl_result;
@@ -4086,6 +4252,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_into_tensor_coalesced
     const c10d::AllgatherOptions& opts)
 {
     auto inputTensors_ = cast_to_origin_format(inputs);
+    auto streamId = getStreamId(false, -1);
     return collectiveCoalesced(
         inputTensors_,
         outputs,
@@ -4098,9 +4265,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_into_tensor_coalesced
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
-            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched]() -> int {
+            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched, streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
-                    getMstxHcclMsg("HcclAllGather", numel, hcclType, comm), stream.stream(false));
+                    getMstxHcclMsg("HcclAllGather", numel, hcclType, comm, streamId), stream.stream(false),
+                    torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -4130,7 +4298,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_togather(
     }
 
     auto inputTensors_ = cast_to_origin_format(inputTensors);
-
+    auto streamId = getStreamId(false, -1);
     return collective(
         inputTensors_,
         outputTensors,
@@ -4143,9 +4311,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_togather(
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
-            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched]() -> int {
+            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched, streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
-                    getMstxHcclMsg("HcclAllGather", numel, hcclType, comm), stream.stream(false));
+                    getMstxHcclMsg("HcclAllGather", numel, hcclType, comm, streamId), stream.stream(false),
+                    torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -4180,7 +4349,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base(
     }
 
     auto inputTensors_ = cast_to_origin_format(inputTensors);
-
+    auto streamId = getStreamId(false, -1);
     return collective(
         inputTensors_,
         outputTensors,
@@ -4193,9 +4362,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base(
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
-            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched]() -> int {
+            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, comm, stream, is_dispatched, streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
-                    getMstxHcclMsg("HcclAllGather", numel, hcclType, comm), stream.stream(false));
+                    getMstxHcclMsg("HcclAllGather", numel, hcclType, comm, streamId), stream.stream(false),
+                    torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = HcclAllGather(inputDataPtr, outputDataPtr, numel, hcclType, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -4219,7 +4389,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
     if (C10_UNLIKELY(at_npu::native::env::CheckOpHookEnable())) {
         at_npu::native::OpHook::GetInstance().PreHook("reduce_scatter", outputTensors, inputTensors);
     }
-
+    auto streamId = getStreamId(false, -1);
     bool same_size = check_same_size(inputTensors.back());
     if (same_size) {
         auto inputFlattened = flatten_for_scatter_gather(inputTensors, outputTensors, size_);
@@ -4239,9 +4409,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(output);
             auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
-            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
+            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched, streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
-                    getMstxHcclMsg("HcclReduceScatter", numel, hcclType, comm), stream.stream(false));
+                    getMstxHcclMsg("HcclReduceScatter", numel, hcclType, comm, streamId), stream.stream(false),
+                    torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = HcclReduceScatter(
                     inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -4271,14 +4442,21 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                 }
             }
         },
-        [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
+        [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
+            if (opts.reduceOp == c10d::ReduceOp::AVG) {
+                c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+                for (auto& tensor : outputTensors) {
+                    tensor.div_(getSize());
+                }
+            }
+        },
         c10d::OpType::REDUCE_SCATTER);
     } else if (hcclReduceScatterVExist()) {
         std::vector<uint64_t> inputCounts;
         std::vector<uint64_t> inputSpl;
         std::vector<at::Tensor> lastInputTensors = inputTensors.back();
         inputSpl.push_back(0);
-        for (int i = 0; i < lastInputTensors.size(); i++) {
+        for (size_t i = 0; i < lastInputTensors.size(); i++) {
             inputCounts.push_back(lastInputTensors[i].numel());
             if (i > 0) {
                 inputSpl.push_back(inputSpl[i - 1] + inputCounts[i - 1]);
@@ -4313,10 +4491,11 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                     numel,
                     comm,
                     stream,
-                    is_dispatched]() -> int {
+                    is_dispatched,
+                    streamId]() -> int {
                         torch_npu::profiler::MstxRange range(
-                            getMstxHcclMsg("HcclReduceScatterV", numel, hcclType, comm),
-                            stream.stream(false));
+                            getMstxHcclMsg("HcclReduceScatterV", numel, hcclType, comm, streamId),
+                            stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
                         auto hccl_result = hcclReduceScatterV(
                             inputDataPtr,
                             inputCounts.data(),
@@ -4404,7 +4583,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base(
     if (C10_UNLIKELY(at_npu::native::env::CheckOpHookEnable())) {
         at_npu::native::OpHook::GetInstance().PreHook("_reduce_scatter_base", outputs, inputs);
     }
-
+    auto streamId = getStreamId(false, -1);
     std::string functionName = __FUNCTION__;
     return collective(
         inputs,
@@ -4419,10 +4598,11 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base(
             auto inputDataPtr = input.data_ptr();
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(output);
-            auto hcclReduceOp = hcclOp[opts.reduceOp];
-            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
+            auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
+            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched, streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
-                    getMstxHcclMsg("HcclReduceScatter", numel, hcclType, comm), stream.stream(false));
+                    getMstxHcclMsg("HcclReduceScatter", numel, hcclType, comm, streamId), stream.stream(false),
+                    torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = HcclReduceScatter(
                     inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -4433,7 +4613,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base(
             return HCCL_SUCCESS;
         },
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
-        [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
+        [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
+            if (opts.reduceOp == c10d::ReduceOp::AVG) {
+                c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+                for (auto& tensor : outputs) {
+                    tensor.div_(getSize());
+                }
+            }
+        },
         c10d::OpType::REDUCE_SCATTER);
 }
 
@@ -4443,6 +4630,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter_tensor_coalesced
     const c10d::ReduceScatterOptions& opts)
 {
     std::string functionName = __FUNCTION__;
+    auto streamId = getStreamId(false, -1);
     return collectiveCoalesced(
         inputTensors,
         outputTensors,
@@ -4456,10 +4644,11 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter_tensor_coalesced
             auto inputDataPtr = input.data_ptr();
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(output);
-            auto hcclReduceOp = hcclOp[opts.reduceOp];
-            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched]() -> int {
+            auto hcclReduceOp = getHcclReduceOp(opts.reduceOp, input);
+            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream, is_dispatched, streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
-                    getMstxHcclMsg("HcclReduceScatter", numel, hcclType, comm), stream.stream(false));
+                    getMstxHcclMsg("HcclReduceScatter", numel, hcclType, comm, streamId), stream.stream(false),
+                    torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = HcclReduceScatter(
                     inputDataPtr, outputDataPtr, numel, hcclType, hcclReduceOp, comm, stream.stream(false));
                 *is_dispatched = true;
@@ -4473,7 +4662,14 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter_tensor_coalesced
             return HCCL_SUCCESS;
         },
         [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
-        [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
+        [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
+            if (opts.reduceOp == c10d::ReduceOp::AVG) {
+                c10_npu::NPUStreamGuard guard(hcclStreams[0]);
+                for (auto& tensor : outputTensors) {
+                    tensor.div_(getSize());
+                }
+            }
+        },
         c10d::OpType::REDUCE_SCATTER);
 }
 
@@ -4566,7 +4762,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
     } else {
         inputFlattened.push_back(at::empty(0).to(outputTensors[0]));
     }
-
+    auto streamId = getStreamId(false, -1);
     return collective(
         inputFlattened,
         outputTensors,
@@ -4580,9 +4776,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(output);
             auto hcclType = getHcclDataType(input.scalar_type());
-            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, root, comm, stream, is_dispatched]() -> int {
+            auto hccl_call = [inputDataPtr, outputDataPtr, numel, hcclType, root, comm, stream, is_dispatched, streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
-                    getMstxHcclMsg("HcclScatter", numel, hcclType, comm), stream.stream(false));
+                    getMstxHcclMsg("HcclScatter", numel, hcclType, comm, streamId), stream.stream(false),
+                    torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = hcclScatter(inputDataPtr, outputDataPtr, numel, hcclType, root, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -4622,7 +4819,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::send(std::vector<at::Tensor>& t
     if (C10_UNLIKELY(at_npu::native::env::CheckOpHookEnable())) {
         at_npu::native::OpHook::GetInstance().PreHook("send", tensors);
     }
-
+    auto streamId = getStreamId(true, dstRank);
     auto tensors_ = cast_to_origin_format(tensors);
     auto ret = pointToPoint(
         tensors_,
@@ -4631,9 +4828,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::send(std::vector<at::Tensor>& t
             auto inputDataPtr = input.data_ptr();
             auto numel = getNumelForHCCL(input);
             auto hcclType = getHcclDataType(input.scalar_type());
-            auto hccl_call = [inputDataPtr, numel, hcclType, dst_rank, comm, stream, is_dispatched]() -> int {
+            auto hccl_call = [inputDataPtr, numel, hcclType, dst_rank, comm, stream, is_dispatched, streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
-                    getMstxHcclMsg("HcclSend", numel, hcclType, comm), stream.stream(false));
+                    getMstxHcclMsg("HcclSend", numel, hcclType, comm, streamId), stream.stream(false),
+                    torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = HcclSend(inputDataPtr, numel, hcclType, dst_rank, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -4653,7 +4851,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::recv(std::vector<at::Tensor>& t
     if (C10_UNLIKELY(at_npu::native::env::CheckOpHookEnable())) {
         at_npu::native::OpHook::GetInstance().PreHook("recv", tensors);
     }
-
+    auto streamId = getStreamId(true, srcRank);
     auto tensors_ = create_base_format_tensors(tensors);
     auto ret = pointToPoint(
         tensors_,
@@ -4665,9 +4863,10 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::recv(std::vector<at::Tensor>& t
             auto outputDataPtr = output.data_ptr();
             auto numel = getNumelForHCCL(output);
             auto hcclType = getHcclDataType(output.scalar_type());
-            auto hccl_call = [outputDataPtr, numel, hcclType, src_rank, comm, stream, is_dispatched]() -> int {
+            auto hccl_call = [outputDataPtr, numel, hcclType, src_rank, comm, stream, is_dispatched, streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
-                    getMstxHcclMsg("HcclRecv", numel, hcclType, comm), stream.stream(false));
+                    getMstxHcclMsg("HcclRecv", numel, hcclType, comm, streamId), stream.stream(false),
+                    torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = HcclRecv(outputDataPtr, numel, hcclType, src_rank, comm, stream.stream(false));
                 *is_dispatched = true;
                 return hccl_result;
@@ -4738,7 +4937,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
             DIST_ERROR(ErrCode::PARAM));
         uint64_t output_counts = static_cast<uint64_t>(outputTensor.numel() / ranks);
         uint64_t input_counts =  static_cast<uint64_t>(inputTensor.numel() / ranks);
-
+        auto streamId = getStreamId(false, -1);
         check_npu_tensors_different_devices(inputTensors);
         check_npu_tensors_different_devices(outputTensors);
         return collective(
@@ -4761,10 +4960,11 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                                   outputhcclDataType,
                                   comm,
                                   stream,
-                                  is_dispatched]() -> int {
+                                  is_dispatched,
+                                  streamId]() -> int {
                         torch_npu::profiler::MstxRange range(
-                            getMstxHcclMsg("HcclAlltoAll", input_counts, inputhcclDataType, comm),
-                            stream.stream(false));
+                            getMstxHcclMsg("HcclAlltoAll", input_counts, inputhcclDataType, comm, streamId),
+                            stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
                         auto hccl_result = hcclAlltoAll(
                             inputDataPtr,
                             input_counts,
@@ -4837,7 +5037,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                 inputSpl.push_back(inputSpl[i - 1] + inputCounts[i - 1]);
             }
         }
-
+        auto streamId = getStreamId(false, -1);
         check_npu_tensors_different_devices(inputTensors);
         check_npu_tensors_different_devices(outputTensors);
         return collective(
@@ -4859,11 +5059,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                                   outputhcclDataType,
                                   comm,
                                   stream,
-                                  is_dispatched]() -> int {
+                                  is_dispatched,
+                                  streamId]() -> int {
                     torch_npu::profiler::MstxRange range(
                         getMstxHcclMsg("HcclAlltoAllV", static_cast<uint64_t>(inputCounts.size()),
-                                       inputhcclDataType, comm),
-                        stream.stream(false));
+                                       inputhcclDataType, comm, streamId),
+                        stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
                     auto hccl_result = hcclAlltoAllV(
                         inputDataPtr,
                         inputCounts.data(),
@@ -4965,7 +5166,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
 
     check_npu_tensors_different_devices(in_tensors);
     check_npu_tensors_different_devices(out_tensors);
-
+    auto streamId = getStreamId(false, -1);
     return collective(
         input_tensors_,
         output_tensors_,
@@ -4985,11 +5186,12 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
                               outputhcclDataType,
                               comm,
                               stream,
-                              is_dispatched]() -> int {
+                              is_dispatched,
+                              streamId]() -> int {
                 torch_npu::profiler::MstxRange range(
                     getMstxHcclMsg("HcclAlltoAllV", static_cast<uint64_t>(input_counts.size()),
-                                   inputhcclDataType, comm),
-                    stream.stream(false));
+                                   inputhcclDataType, comm, streamId),
+                    stream.stream(false), torch_npu::profiler::DOMAIN_COMMUNICATION);
                 auto hccl_result = hcclAlltoAllV(
                     inputDataPtr,
                     input_counts.data(),
