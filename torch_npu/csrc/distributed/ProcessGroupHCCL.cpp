@@ -2777,10 +2777,8 @@ std::string mapToJson(const std::unordered_map<std::string, std::string>& map)
         if (!first) {
             ss << ",";
         }
-        std::apply([&first, &ss](const auto& key, const auto& value) {
-            ss << "\\\"" << key << "\\\"" << ": " << "\\\"" << value << "\\\"";
-            first = false;
-        }, pair);
+        ss << "\\\"" << pair.first << "\\\"" << ": " << "\\\"" << pair.second << "\\\"";
+        first = false;
     }
     ss << "}";
     return ss.str();
