@@ -473,7 +473,7 @@ bool npuSynchronizeDevice(bool check_error)
 bool npuSynchronizeUsedDevices(bool check_error)
 {
     if (c10_npu::option::OptionsManager::GetTaskQueueEnable()) {
-        NPUStatus ret = c10_npu::emptyAllNPUStream();
+        NPUStatus ret = c10_npu::emptyAllNPUStream(check_error);
         if (ret != SUCCESS) {
             ASCEND_LOGE("MakeSureQueueEmpty fail, ret: %s", ret.c_str());
         }
@@ -510,6 +510,8 @@ void setCurrentNPUStream(NPUStream stream)
     initNPUStreamsOnce();
     auto ptr = NPUStream_internals(stream);
     AT_ASSERT(ptr, PTA_ERROR(ErrCode::PTR));
+    ASCEND_LOGI("Exchange NPU current stream from stream = %p to stream = %p",
+        current_streams[ptr->device_index]->stream, ptr->stream);
     current_streams[ptr->device_index] = ptr;
 }
 

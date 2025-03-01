@@ -142,18 +142,36 @@ uint32_t OptionsManager::GetHCCLConnectTimeout()
     return static_cast<uint32_t>(envFlag);
 }
 
-uint32_t OptionsManager::GetHCCLExecTimeout()
+int32_t OptionsManager::GetHCCLExecTimeout()
 {
     char* env_val = std::getenv("HCCL_EXEC_TIMEOUT");
-    int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 0;
-    return static_cast<uint32_t>(envFlag);
+    int64_t envFlag;
+    if (env_val != nullptr) {
+        envFlag = strtol(env_val, nullptr, 10);
+        if (envFlag < 0) {
+            envFlag = -1;
+            TORCH_NPU_WARN_ONCE("Get env HCCL_EXEC_TIMEOUT less than 0, so reset it to the default value.");
+        }
+    } else {
+        envFlag = -1;
+    }
+    return static_cast<int32_t>(envFlag);
 }
 
-uint32_t OptionsManager::GetHCCLEventTimeout()
+int32_t OptionsManager::GetHCCLEventTimeout()
 {
     char* env_val = std::getenv("HCCL_EVENT_TIMEOUT");
-    int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 0;
-    return static_cast<uint32_t>(envFlag);
+    int64_t envFlag;
+    if (env_val != nullptr) {
+        envFlag = strtol(env_val, nullptr, 10);
+        if (envFlag < 0) {
+            envFlag = -1;
+            TORCH_NPU_WARN_ONCE("Get env HCCL_EVENT_TIMEOUT less than 0, so reset it to the default value.");
+        }
+    } else {
+        envFlag = -1;
+    }
+    return static_cast<int32_t>(envFlag);
 }
 
 int32_t OptionsManager::GetACLExecTimeout()
@@ -245,7 +263,14 @@ uint32_t OptionsManager::GetStatusSaveInterval()
 {
     const static uint32_t status_save_interval = []() -> uint32_t {
         char* env_val = std::getenv("TORCH_HCCL_STATUS_SAVE_INTERVAL");
-        int64_t envFlag = (env_val != nullptr) ? strtol(env_val, nullptr, 10) : 30;
+        int64_t envFlag = 30;
+        if (env_val != nullptr) {
+            envFlag = strtol(env_val, nullptr, 10);
+            if (envFlag <= 0) {
+                envFlag = 30;
+                TORCH_NPU_WARN_ONCE("Get env TORCH_HCCL_STATUS_SAVE_INTERVAL less than or equal to 0, so reset it to the default value.");
+            }
+        }
         return static_cast<uint32_t>(envFlag);
     }();
     return status_save_interval;
@@ -446,6 +471,17 @@ uint32_t OptionsManager::GetP2PBufferSize()
         return static_cast<uint32_t>(buf_size);
     }();
     return buf_size;
+}
+
+uint32_t OptionsManager::GetAclOpInitMode()
+{
+    const static uint32_t acl_op_init_mode = []() -> uint32_t {
+        char* buf_val = std::getenv("ACL_OP_INIT_MODE");
+        // Default 0
+        int64_t acl_op_init_mode = (buf_val != nullptr) ? strtol(buf_val, nullptr, 10) : 0;
+        return static_cast<uint32_t>(acl_op_init_mode);
+    }();
+    return acl_op_init_mode;
 }
 
 char* OptionsManager::GetCpuAffinityConf()

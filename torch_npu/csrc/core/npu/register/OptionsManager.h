@@ -77,6 +77,11 @@ static std::unordered_map<int32_t, std::string> getTaskQueueEnableMode()
     return taskQueueEnableMode;
 }
 
+static std::unordered_map<int32_t, std::string> getAclOpInitMode()
+{
+    std::unordered_map<int32_t, std::string> aclOpInitMode = {{0, "aclops init"}, {1, "aclops lazy init"}, {2, "aclops disabled"}};
+    return aclOpInitMode;
+}
 
 class OptionsManager {
 public:
@@ -90,8 +95,8 @@ public:
     static bool CheckTriCombinedOptimizerEnable();
     static bool CheckAclDumpDateEnable();
     static uint32_t GetHCCLConnectTimeout();
-    static uint32_t GetHCCLExecTimeout();
-    static uint32_t GetHCCLEventTimeout();
+    static int32_t GetHCCLExecTimeout();
+    static int32_t GetHCCLEventTimeout();
     static std::string CheckDisableDynamicPath();
     static int32_t GetACLExecTimeout();
     static int32_t GetACLDeviceSyncTimeout();
@@ -114,6 +119,7 @@ public:
     static uint32_t GetHcclBufferSize();
     static uint32_t GetP2PBufferSize();
     static uint32_t GetTaskQueueEnable();
+    static uint32_t GetAclOpInitMode();
     static char* GetCpuAffinityConf();
     static bool CheckForceUncached();
     static std::string GetOomSnapshotDumpPath();
