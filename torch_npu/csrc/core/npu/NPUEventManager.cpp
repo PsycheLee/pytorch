@@ -1,6 +1,7 @@
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/core/npu/NPUEventManager.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+#include "torch_npu/csrc/core/npu/NPUGraphsUtils.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
@@ -36,6 +37,10 @@ aclError NPUEventManager::QueryAndDestroyEvent()
 {
     std::lock_guard<std::mutex> guard(event_queue_mutex_);
     while (!npu_events_.empty()) {
+        auto captureStatus = currentStreamCaptureStatus();
+        if (captureStatus != CaptureStatus::None) {
+            break;
+        }
         aclrtEvent event = npu_events_.front();
         acl::aclrtEventRecordedStatus recordStatus = acl::ACL_EVENT_RECORDED_STATUS_NOT_READY;
         NPU_CHECK_ERROR(acl::AclQueryEventRecordedStatus(event, &recordStatus));
