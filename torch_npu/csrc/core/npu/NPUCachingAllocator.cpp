@@ -361,10 +361,12 @@ struct ExpandableSegment {
         prop.reserve = 0;
         auto status =
             c10_npu::acl::AclrtMallocPhysical(&handle, segment_size_, &prop, 0);
+        ASCEND_LOGE("NPUCachingAllocator map-MallocPhysical: begin=%zu end=%zu i=%zu handle=%p, size=%zu", bigin, end, i, handle, segment_size_);
         if (status == ACL_ERROR_RT_MEMORY_ALLOCATION) {
             for (auto j : c10::irange(begin, i)) {
                 auto h = handles_.at(j).value();
                 handles_.at(j) = c10::nullopt;
+                ASCEND_LOGE("NPUCachingAllocator map-free: handle=%p j=%zu", h, j);
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h));
             }
             trimHandles();
@@ -374,6 +376,7 @@ struct ExpandableSegment {
         handles_.at(i) = handle;
     }
     for (auto i : c10::irange(begin, end)) {
+      ASCEND_LOGE("NPUCachingAllocator map-mapmem: begin=%zu end=%zu i=%zu virPtr_start=%p virPtr_end=%p handle=%p", begin, end, i, (char*)ptr_ + i * segment_size_, (char*)ptr_ + (i+1) * segment_size_, handles_.at(i).value());
       NPU_CHECK_ERROR(c10_npu::acl::AclrtMapMem(
           (char*)ptr_ + i * segment_size_,
           segment_size_,
@@ -434,6 +437,7 @@ struct ExpandableSegment {
     for (auto i : c10::irange(begin, end)) {
       aclrtDrvMemHandle h = handles_.at(i).value();
       handles_.at(i) = c10::nullopt;
+      ASCEND_LOGE("NPUCachingAllocator unmapHandles: begin=%zu end=%zu i=%zu  unmapmem_start=%p unmapeme_end=%p", begin, end, i, (char*)ptr_ + segment_size_ * i, (char*)ptr_ + segment_size_ * (i+1));
       NPU_CHECK_ERROR(c10_npu::acl::AclrtUnmapMem((char*)ptr_ + segment_size_ * i));
       NPU_CHECK_ERROR(c10_npu::acl::AclrtFreePhysical(h));
     }
@@ -1568,6 +1572,7 @@ class DeviceCachingAllocator {
       size_t size,
       const std::shared_ptr<c10::GatheredContext>& ctx)
   {
+    ASCEND_LOGE("NPUCachingAllocator map_block: to_map=%p size=%zu", to_map, size);
     TORCH_INTERNAL_ASSERT(!to_map->mapped && size <= to_map->size, PTA_ERROR(ErrCode::INTERNAL));
     TORCH_INTERNAL_ASSERT(
         !to_map->context_when_allocated); // unmapped blocks should not keep
@@ -1638,7 +1643,7 @@ class DeviceCachingAllocator {
     // unmapped -> null
     // unmapped -> free -> *
     // free -> unmapped -> *
-
+    ASCEND_LOGE("NPUCachingAllocator try_allocate_expandable_block-1: candidate->mapped=%zu candidate->size=%zu size=%zu", candidate->mapped, candidate->size, size);
     if (!candidate->mapped &&
         !map_block(candidate, std::min(candidate->size, size), ctx)) {
       return nullptr;
@@ -1650,6 +1655,7 @@ class DeviceCachingAllocator {
       // map_block will map some of unmapped and merge with free
       auto remaining = size - candidate->size;
       auto new_candidate = candidate->next;
+      ASCEND_LOGE("NPUCachingAllocator try_allocate_expandable_block-2: remaining=%zu candidate->next->size=%zu size=%zu", remaining, candidate->next->size, size);
       if (!map_block(new_candidate, std::min(remaining, candidate->next->size), ctx)) {
         return nullptr;
       }
