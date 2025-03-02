@@ -361,7 +361,7 @@ struct ExpandableSegment {
         prop.reserve = 0;
         auto status =
             c10_npu::acl::AclrtMallocPhysical(&handle, segment_size_, &prop, 0);
-        ASCEND_LOGE("NPUCachingAllocator map-MallocPhysical: begin=%zu end=%zu i=%zu handle=%p, size=%zu", bigin, end, i, handle, segment_size_);
+        ASCEND_LOGE("NPUCachingAllocator map-MallocPhysical: begin=%zu end=%zu i=%zu handle=%p, size=%zu", begin, end, i, handle, segment_size_);
         if (status == ACL_ERROR_RT_MEMORY_ALLOCATION) {
             for (auto j : c10::irange(begin, i)) {
                 auto h = handles_.at(j).value();
