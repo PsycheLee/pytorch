@@ -51,7 +51,6 @@ constexpr const char* P2P_DEVICE_KEY = "_p2p";
 using hcclUs = std::chrono::steady_clock::time_point;
 #define DURATION_US(x) (std::chrono::duration_cast<std::chrono::microseconds>(x))
 #define TIME_NOW() ({ std::chrono::steady_clock::now(); })
-
 #define MAX_GROUP_NAME_LEN 128
 
 // HCCL ReduceOp mapping
