@@ -184,7 +184,7 @@ c10::intrusive_ptr<c10::TensorImpl> NPUGeneratorImpl::get_state() const {
     if (ret != EOF) {
         AT_ERROR("call 'memcpy_s' fail");
     }
-    auto ret = memcpy_s(rng_state + seed_size, &offset, offset_size);
+    ret = memcpy_s(rng_state + seed_size, &offset, offset_size);
     if (ret != EOF) {
         AT_ERROR("call 'memcpy_s' fail");
     }
