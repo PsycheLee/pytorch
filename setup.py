@@ -363,8 +363,6 @@ class CPPLibBuild(build_clib, object):
         if os.getenv('_ABI_VERSION') is not None:
             cmake_args.append('-DABI_VERSION=' + os.getenv('_ABI_VERSION'))
 
-        # Allow the user to set parallelism explicitly. If unset,
-        # we'll try to figure it out.
         max_jobs = os.getenv("MAX_JOBS", str(multiprocessing.cpu_count()))
         build_args = ['-j', max_jobs]
 
