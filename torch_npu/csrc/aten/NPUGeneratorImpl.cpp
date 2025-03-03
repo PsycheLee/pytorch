@@ -178,9 +178,16 @@ c10::intrusive_ptr<c10::TensorImpl> NPUGeneratorImpl::get_state() const {
     // since curandStateMTGP is not used anymore, fill gen_states of THCGenerator with deterministic garbage value of -1
     // gen_states in THCGenerator struct was an array of curandStateMtgp32s.
     auto current_seed = this->current_seed();
-    auto offset = static_cast<int64_t>(this->philox_offset_per_thread()); // Note that old THCGeneratorState had offset as std::atomic<int64_t>
-    memcpy(rng_state, &current_seed, seed_size);
-    memcpy(rng_state + seed_size, &offset, offset_size);
+    // Note that old THCGeneratorState had offset as std::atomic<int64_t>
+    auto offset = static_cast<int64_t>(this->philox_offset_per_thread());
+    auto ret = memcpy_s(rng_state, &current_seed, seed_size);
+    if (ret != EOF) {
+        AT_ERROR("call 'memcpy_s' fail");
+    }
+    ret = memcpy_s(rng_state + seed_size, &offset, offset_size);
+    if (ret != EOF) {
+        AT_ERROR("call 'memcpy_s' fail");
+    }
 
     return state_tensor.getIntrusivePtr();
 }
@@ -208,11 +215,11 @@ void NPUGeneratorImpl::set_state(const c10::TensorImpl& new_state) {
 
     uint64_t input_seed;
     auto new_rng_state = new_state.data_dtype_initialized<uint8_t>();
-    memcpy(&input_seed, new_rng_state, seed_size);
+    memcpy_s(&input_seed, new_rng_state, seed_size);
     this->set_current_seed(input_seed);
     int64_t philox_offset = 0;
     if (!no_philox_seed) {
-        memcpy(&philox_offset, new_rng_state + seed_size, offset_size);
+        memcpy_s(&philox_offset, new_rng_state + seed_size, offset_size);
     }
     this->set_philox_offset_per_thread(static_cast<uint64_t>(philox_offset));
 }
