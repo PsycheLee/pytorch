@@ -27,14 +27,13 @@ class ElasticLaunchTest(TestCase):
             if error is None:
                 raise RuntimeError("Test case fail")
 
-
     @skipIfUnsupportMultiNPU(2)
     def test_npu_watchdog_quick_exit(self):
         start_time = time.time()
         try:
             launch.main(
                 [
-                    "--nproc-per-node=2",
+                    "--nproc-per-node=2",  
                     path("watchdog/watchdog_quick_exit.py"),
                 ]
             )
