@@ -82,7 +82,7 @@ inline CaptureStatus currentStreamCaptureStatusMayInitCtx()
 inline CaptureStatus currentStreamCaptureStatus()
 {
     // don't create a context if we don't have to
-    if (current_device() >= 0) {
+    if (c10_npu::IsContextInitialized()) {
         return currentStreamCaptureStatusMayInitCtx();
     } else {
         return CaptureStatus::None;
@@ -98,20 +98,6 @@ inline void assertNotCapturing(const std::string &attempt)
                 "please file an issue. "
                 "Current npuStreamCaptureStatus: ",
                 status);
-}
-
-inline void errorIfCapturingCudnnBenchmark(const std::string &version_specific)
-{
-    auto status = currentStreamCaptureStatus();
-    TORCH_CHECK(status == CaptureStatus::None,
-                "Current npuStreamCaptureStatus: ",
-                status,
-                "\nCapturing ",
-                version_specific,
-                "is prohibited. Possible causes of this error:\n"
-                "1. No warmup iterations occurred before capture.\n"
-                "2. The convolutions you're trying to capture use dynamic shapes, "
-                "in which case capturing them is generally prohibited.");
 }
 
 } // namespace c10_npu

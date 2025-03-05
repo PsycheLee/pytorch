@@ -101,21 +101,6 @@ class NPUGraph(torch_npu._C._NPUGraph):
         """
         return super().pool()
 
-    def enable_debug_mode(self):
-        r"""Enable debugging mode for NPUGraph.debug_dump."""
-        return super().enable_debug_mode()
-
-    # Unused parameters on NPU graph.
-    def debug_dump(self, debug_path):
-        r"""
-        Arguments:
-            debug_path (required): Path to dump the graph to.
-
-        Calls a debugging function to dump the graph if the debugging is
-        enabled via NPUGraph.enable_debug_mode()
-        """
-        return super().debug_dump()
-
 
 class graph:
     r"""Context-manager that captures NPU work into a :class:`torch.npu.NPUGraph` object for later replay.

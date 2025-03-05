@@ -652,22 +652,6 @@ struct MempoolIdHash {
     }
 };
 
-aclError npuMallocMaybeCapturing(void** p, size_t size)
-{
-    if (c10_npu::currentStreamCaptureStatusMayInitCtx() == c10_npu::CaptureStatus::None) {
-        return c10_npu::acl::AclrtMallocAlign32(
-            p, size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST);
-    } else {
-        // It's ok to capture cudaMallocs, as long as we never cudaFree those
-        // addresses before replay.
-        // Capturing cudaMalloc behaves nicely: it gives the graph new VA,
-        // but is ignored (won't leakily allocate new memory) in replays.
-        c10_npu::NPUStreamCaptureModeGuard g{ACL_MODEL_CAPTURE_MODE_RELAXED};
-        return c10_npu::acl::AclrtMallocAlign32(
-            p, size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST);
-    }
-}
-
 } // namespace
 
 class CachingAllocatorConfig {
@@ -1127,16 +1111,13 @@ class DeviceCachingAllocator {
           // Free enough available cached blocks to satisfy alloc and retry
           // alloc.
           (release_available_cached_blocks(params, context) &&
-              alloc_block(params, false, context, lock))
-          // Free all non-split cached blocks and retry alloc.
-          || (C10_LIKELY(captures_underway.empty()) &&
-              release_cached_blocks(true, context) &&
-              alloc_block(params, true, context, lock));
+              alloc_block(params, false, context, lock));
     }
 
-    if (!block_found) {
-        ASCEND_LOGE("Get a block from the existing pool failed. %s",
-            "Try to free cached blocks and reallocate. This error log can be ignored.");
+    if (!block_found && C10_LIKELY(captures_underway.empty())) {
+        ASCEND_LOGE(
+            "Get a block from the existing pool failed. Try to free cached blocks and reallocate. This error log "
+            "can be ignored.");
         // Free all non-split cached blocks and retry alloc.
         c10_npu::NPUWorkspaceAllocator::emptyCache(device, true, true);
         block_found = (release_cached_blocks(true, context) && alloc_block(params, true, context, lock));
@@ -2243,11 +2224,8 @@ class DeviceCachingAllocator {
         if (set_fraction && total_allocated_memory + size > allowed_memory_maximum) {
             p.err = ACL_ERROR_RT_MEMORY_ALLOCATION;
             return false;
-        } else if (
-            CachingAllocatorConfig::expandable_segments() &&
-            !p.pool->owner_PrivatePool) {
-            p.block = try_allocate_expandable_block(
-                p.device(), p.stream(), p.pool, p.size(), ctx);
+        } else if (CachingAllocatorConfig::expandable_segments()) {
+            p.block = try_allocate_expandable_block(p.device(), p.stream(), p.pool, p.size(), ctx);
             if (p.block) {
                 p.err = ACL_ERROR_NONE;
                 if (p.pool->owner_PrivatePool) {
@@ -2265,7 +2243,8 @@ class DeviceCachingAllocator {
                 ptr = active_pool->allocator()->raw_alloc(size);
                 p.err = ptr ? ACL_ERROR_NONE : ACL_ERROR_RT_MEMORY_ALLOCATION;
             } else {
-                p.err = npuMallocMaybeCapturing(&ptr, size);
+                p.err = c10_npu::acl::AclrtMallocAlign32(
+                    &ptr, size, aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST);
             }
             if (p.err != ACL_ERROR_NONE) {
                 return false;

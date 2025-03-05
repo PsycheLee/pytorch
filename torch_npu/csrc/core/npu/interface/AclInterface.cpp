@@ -756,8 +756,7 @@ aclError AclmdlDebugPrint(uint32_t modelId)
     return func(modelId);
 }
 
-aclError AclmdlExecuteAsync(uint32_t modelId, const aclmdlDataset *input,
-                            aclmdlDataset *output, aclrtStream stream)
+aclError AclmdlExecuteAsync(uint32_t modelId, aclrtStream stream)
 {
     typedef aclError (*AclmdlExecuteAsync)(uint32_t, const aclmdlDataset *, aclmdlDataset *, aclrtStream);
     static AclmdlExecuteAsync func = nullptr;
@@ -766,7 +765,10 @@ aclError AclmdlExecuteAsync(uint32_t modelId, const aclmdlDataset *input,
     }
 
     TORCH_CHECK(func, "Failed to find function aclmdlExecuteAsync", PTA_ERROR(ErrCode::NOT_FOUND));
-    return func(modelId, input, output, stream);
+
+    static aclmdlDataset *inputs = aclmdlCreateDataset();
+    static aclmdlDataset *outputs = aclmdlCreateDataset();
+    return func(modelId, inputs, outputs, stream);
 }
 
 aclError AclmdlUnload(uint32_t modelId)

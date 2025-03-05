@@ -168,9 +168,7 @@ void NPUGraph::replay()
     c10::OptionalDeviceGuard device_guard{capture_stream_.device()};
 
     // model_id_ may be replayed in any stream.
-    aclmdlDataset *inputs = aclmdlCreateDataset();
-    aclmdlDataset *outputs = aclmdlCreateDataset();
-    NPU_CHECK_ERROR(c10_npu::acl::AclmdlExecuteAsync(model_id_, inputs, outputs, c10_npu::getCurrentNPUStream()));
+    NPU_CHECK_ERROR(c10_npu::acl::AclmdlExecuteAsync(model_id_, c10_npu::getCurrentNPUStream()));
 }
 
 void NPUGraph::enable_debug_mode()

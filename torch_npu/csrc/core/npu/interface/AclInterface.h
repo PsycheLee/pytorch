@@ -190,8 +190,7 @@ aclError AclmdlEndCapture(aclrtStream stream, uint32_t *modelId);
 
 aclError AclmdlDebugPrint(uint32_t modelId);
 
-aclError AclmdlExecuteAsync(uint32_t modelId, const aclmdlDataset *input,
-                            aclmdlDataset *output, aclrtStream stream);
+aclError AclmdlExecuteAsync(uint32_t modelId, aclrtStream stream);
 
 aclError AclmdlUnload(uint32_t modelId);
 
