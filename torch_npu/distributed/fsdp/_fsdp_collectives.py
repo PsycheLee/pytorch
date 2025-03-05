@@ -13,6 +13,8 @@ def chunk_cat(
     num_chunks: int,
     out: torch.Tensor,
 ) -> None:
+    tensors = [tensor.contiguous() for tensor in tensors]
+    out = out.contiguous()
     torch._chunk_cat(tensors, dim, num_chunks, out=out)
 
 
