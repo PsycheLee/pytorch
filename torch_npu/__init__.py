@@ -213,6 +213,13 @@ torch.distributed.Backend.register_backend("hccl", lambda dist_backend_opts, pg_
     _new_process_group_hccl_helper(dist_backend_opts, pg_options), extended_api=True, devices=["npu"])
 
 
+def _new_process_group_lccl_helper(dist_backend_opts, pg_options):
+    store = dist_backend_opts.store
+    group_rank = dist_backend_opts.group_rank
+    group_size = dist_backend_opts.group_size
+    return torch_npu._C._distributed_c10d.ProcessGroupLCCL(store, group_rank, group_size)
+
+
 # set default device type for gradient checkpointing
 DefaultDeviceType.set_device_type("npu")
 del DefaultDeviceType

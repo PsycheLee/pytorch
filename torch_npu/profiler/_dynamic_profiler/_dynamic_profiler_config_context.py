@@ -7,6 +7,7 @@ from ._dynamic_profiler_utils import DynamicProfilerUtils
 class ConfigContext:
     DEFAULT_ACTIVE_NUM = 1
     DEFAULT_START_STEP = 0
+    DEFAULT_WARMUP = 0
     DEADLINE_PROF_DIR = "./"
     BOOL_MAP = {'true': True, 'false': False}
 
@@ -24,15 +25,20 @@ class ConfigContext:
         self.experimental_config = None
         self._active = 1
         self._start_step = 0
+        self._warmup = 0
         self.is_valid = False
         self._meta_data = {}
         self._async_mode = False
         self._is_dyno = DynamicProfilerUtils.is_dyno_model()
+        self._is_dyno_monitor = False
         self._rank_id = DynamicProfilerUtils.get_rank_id()
         self.parse(json_data)
 
     def parse(self, json_data: dict):
         self.is_valid = json_data.get("is_valid", False)
+        self._is_dyno_monitor = "NPU_MONITOR_START" in json_data
+        if self._is_dyno_monitor:
+            return
         self._parse_activity(json_data)
         self._parse_prof_dir(json_data)
         self._meta_data = json_data.get('metadata', {})
@@ -44,6 +50,7 @@ class ConfigContext:
         self._parse_with_stack(json_data)
         self._parse_with_modules(json_data)
         self._parse_active(json_data)
+        self._parse_warmup(json_data)
         self._parse_start_step(json_data)
         self._parse_exp_cfg(json_data)
         self._parse_ranks(json_data)
@@ -81,6 +88,16 @@ class ConfigContext:
             except ValueError:
                 self._active = self.DEFAULT_ACTIVE_NUM
 
+    def _parse_warmup(self, json_data: dict):
+        if not self._is_dyno:
+            self._warmup = json_data.get("warmup", self.DEFAULT_WARMUP)
+        else:
+            warmup = json_data.get("WARMUP_ITERATIONS", self.DEFAULT_WARMUP)
+            try:
+                self._warmup = int(warmup)
+            except ValueError:
+                self._warmup = self.DEFAULT_WARMUP
+
     def _parse_with_stack(self, json_data: dict):
         if not self._is_dyno:
             self.with_stack = json_data.get('with_stack', False)
@@ -95,7 +112,7 @@ class ConfigContext:
         if not self._is_dyno:
             self.record_shapes = json_data.get('record_shapes', False)
         else:
-            record_shapes = json_data.get("PROFILE_REPORT_INPUT_SHAPES")
+            record_shapes = json_data.get("PROFILE_RECORD_SHAPES")
             if isinstance(record_shapes, str):
                 self.record_shapes = self.BOOL_MAP.get(record_shapes.lower(), False)
             else:
@@ -180,12 +197,14 @@ class ConfigContext:
         op_attr = json_data.get('PROFILE_OP_ATTR', 'false')
         op_attr = self.BOOL_MAP.get(op_attr.lower(), False)
         gc_detect_threshold = json_data.get('PROFILE_GC_DETECT_THRESHOLD', None)
+        if gc_detect_threshold is not None:
+            gc_detect_threshold = float(gc_detect_threshold)
         data_simplification = json_data.get('PROFILE_DATA_SIMPLIFICATION', 'true')
         data_simplification = self.BOOL_MAP.get(data_simplification.lower(), True)
-        record_op_args = json_data.get('PROFILE_RECORD_SHAPES', 'false')
-        record_op_args = self.BOOL_MAP.get(record_op_args.lower(), False)
+        record_op_args = False
         export_type = json_data.get('PROFILE_EXPORT_TYPE', 'text').lower()
-        msprof_tx = False
+        msprof_tx = json_data.get('PROFILE_MSPROF_TX', 'false')
+        msprof_tx = self.BOOL_MAP.get(msprof_tx.lower(), False)
         
         self.experimental_config = _ExperimentalConfig(
             profiler_level=profiler_level,
@@ -291,11 +310,21 @@ class ConfigContext:
             return self.DEFAULT_ACTIVE_NUM
         return self._active
 
+    def warmup(self) -> int:
+        if not isinstance(self._warmup, int) or self._warmup <= 0:
+            DynamicProfilerUtils.out_log("Invalid parameter warmup, reset it to 0.",
+                                         DynamicProfilerUtils.LoggerLevelEnum.WARNING)
+            return self.DEFAULT_WARMUP
+        return self._warmup
+
     def start_step(self) -> int:
         return self._start_step
 
     def experimental_config(self) -> _ExperimentalConfig:
         return self.experimental_config
+
+    def is_dyno_monitor(self) -> bool:
+        return self._is_dyno_monitor
 
     @staticmethod
     def profiler_cfg_json_to_bytes(json_dict: dict) -> bytes:

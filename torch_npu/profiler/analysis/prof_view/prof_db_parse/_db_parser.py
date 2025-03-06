@@ -45,7 +45,7 @@ class DbParser(BaseParser):
         AnalysisDb().init(os.path.join(self._output_path, DbConstant.DB_ANALYSIS))
 
         if ProfilerPathManager.get_cann_path(self._profiler_path) and ProfilerConfig().get_level() != "Level_none":
-            self.PYTORCH_DB_MAP = self.PYTORCH_DB_MAP | self.ANALYSIS_DB_MAP
+            self.PYTORCH_DB_MAP = {**self.PYTORCH_DB_MAP, **self.ANALYSIS_DB_MAP}
         try:
             for name, parser in self.PYTORCH_DB_MAP.items():
                 parser_obj = parser(name, self._param_dict)
