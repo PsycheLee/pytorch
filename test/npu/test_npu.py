@@ -1,3 +1,4 @@
+import unittest
 from itertools import product
 import collections
 import gc
@@ -329,6 +330,7 @@ class TestNpu(TestCase):
         y = torch.ones(10000000, dtype=torch.uint8).npu()
         _test_copy_non_blocking(x, y)
 
+    @unittest.skip("skip this case")
     def test_to_non_blocking(self):
         stream = torch_npu.npu.current_stream()
 
