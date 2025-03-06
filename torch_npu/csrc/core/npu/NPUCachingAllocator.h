@@ -202,6 +202,16 @@ public:
         c10::DeviceIndex device,
         MempoolId_t mempool_id) = 0;
     virtual void releasePool(c10::DeviceIndex device, MempoolId_t mempool_id) = 0;
+    virtual bool checkPoolLiveAllocations(
+        c10::DeviceIndex device,
+        MempoolId_t mempool_id,
+        const std::unordered_set<void*>& expected_live_allocations) {
+        TORCH_CHECK(
+            false,
+            name(),
+            " does not yet support checkPoolLiveAllocations. "
+            "If you need it, please file an issue describing your use case.");
+  }
     virtual void FreeDeviceCachedMemory(int device) = 0;
     virtual std::string name() = 0;
     virtual bool isHistoryEnabled()
@@ -348,6 +358,14 @@ inline void recordHistory(bool enabled, CreateContextFn context_recorder,
 inline bool isHistoryEnabled()
 {
     return get()->isHistoryEnabled();
+}
+
+inline bool checkPoolLiveAllocations(
+    c10::DeviceIndex device,
+    MempoolId_t mempool_id,
+    const std::unordered_set<void*>& expected_live_allocations) {
+    return get()->checkPoolLiveAllocations(
+        device, mempool_id, expected_live_allocations);
 }
 
 inline void attachOutOfMemoryObserver(OutOfMemoryObserver observer)

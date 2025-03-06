@@ -985,6 +985,35 @@ class DeviceCachingAllocator {
 
   bool isHistoryEnabled() { return record_history; }
 
+  bool checkPoolLiveAllocations(
+      MempoolId_t mempool_id,
+      const std::unordered_set<void*>& expected_live_allocations) {
+      std::unique_lock<std::recursive_mutex> lock(mutex);
+
+      PrivatePool* pool = nullptr;
+      auto pool_it = graph_pools.find(mempool_id);
+      TORCH_CHECK(pool_it != graph_pools.end(), "Could not find pool of id");
+      pool = pool_it->second.get();
+
+      TORCH_INTERNAL_ASSERT(pool != nullptr);
+
+      size_t allocated_pool_blocks = 0;
+
+      for (Block* b : active_blocks) {
+        TORCH_INTERNAL_ASSERT(b != nullptr);
+        TORCH_INTERNAL_ASSERT(b->pool != nullptr);
+        if (b->allocated && b->pool->owner_PrivatePool == pool) {
+          if (!expected_live_allocations.count(b->ptr)) {
+            return false;
+          }
+
+          allocated_pool_blocks += 1;
+        }
+      }
+
+      return allocated_pool_blocks == expected_live_allocations.size();
+  }
+
   void attachOutOfMemoryObserver(OutOfMemoryObserver observer)
   {
       oom_observers_.emplace_back(std::move(observer));
@@ -2829,6 +2858,14 @@ class NpuCachingAllocator : public NPUAllocator {
       int device = 0;
       NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
       return device_allocator[device]->isHistoryEnabled();
+  }
+
+  bool checkPoolLiveAllocations(
+      c10::DeviceIndex device,
+      MempoolId_t mempool_id,
+      const std::unordered_set<void*>& expected_live_allocations) override {
+      return device_allocator[device]->checkPoolLiveAllocations(
+          mempool_id, expected_live_allocations);
   }
 
   void attachOutOfMemoryObserver(OutOfMemoryObserver observer) override
