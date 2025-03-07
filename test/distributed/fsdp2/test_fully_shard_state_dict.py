@@ -22,6 +22,7 @@ from torch.testing._internal.distributed._tensor.common_dtensor import (
 )
 
 import torch_npu
+from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 from torch_npu.testing._internal.common_fsdp import FSDPNPUTest
 
 
@@ -230,6 +231,7 @@ class TestFullyShardStateDictMultiProcess(FSDPNPUTest):
         fully_shard(model, mesh=dp_mesh)
         self._test_state_dict_save_load(model)
 
+    @skipIfUnsupportMultiNPU(4)
     def test_hsdp_tp_state_dict_save_load(self):
         global_mesh = init_device_mesh(
             "npu",
