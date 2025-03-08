@@ -262,6 +262,11 @@ class TestFullyShardAllGatherExtensionsMultiThread(
     def device(self) -> torch.device:
         return torch.device("npu:0")
 
+    def perThreadSetUp(self):
+        super().perThreadSetUp()
+        torch.npu.set_device(0)
+
+    @SupportedDevices(['Ascend910B'])
     def test_all_gather_extensions_end_to_end(self):
         with self._patch_two_tensor_fsdp_all_gather(pre_all_gather_version=1):
             self.run_subtests(
@@ -399,6 +404,7 @@ class TestFullyShardAllGatherExtensionsMultiThread(
         optim.step()
         optim.zero_grad()
 
+    @SupportedDevices(['Ascend910B'])
     def test_all_gather_extension_hsdp_mesh(self):
         tls = threading.local()
         replicate_size = 2
