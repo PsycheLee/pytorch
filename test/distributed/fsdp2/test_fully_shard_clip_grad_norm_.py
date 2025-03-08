@@ -16,6 +16,7 @@ from torch.testing._internal.distributed._tensor.common_dtensor import (
     TransformerBlock,
 )
 import torch_npu
+from torch_npu.testing.common_distributed import skipIfUnsupportMultiNPU
 from torch_npu.testing._internal.common_fsdp import FSDPNPUTest
 
 
@@ -92,6 +93,7 @@ class TestClipGradNormWorldSize2(_TestClipGradNormBase):
     def world_size(self) -> int:
         return min(torch.npu.device_count(), 2)
 
+    @skipIfUnsupportMultiNPU(2)
     def test_clip_grad_norm_1d(self):
         for norm_type in (2, 1, float("inf")):
             torch.manual_seed(42)
@@ -115,6 +117,7 @@ class TestClipGradNormWorldSize4(_TestClipGradNormBase):
     def world_size(self) -> int:
         return min(torch.npu.device_count(), 4)
 
+    @skipIfUnsupportMultiNPU(4)
     def test_clip_grad_norm_2d(self):
         for norm_type in (2, 1, 3, float("inf")):
             dp_size = 2

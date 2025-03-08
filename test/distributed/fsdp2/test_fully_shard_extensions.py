@@ -22,6 +22,7 @@ from torch.testing._internal.common_utils import run_tests
 from torch.testing._internal.two_tensor import TwoTensor
 
 import torch_npu
+from torch_npu.testing.common_utils import SupportedDevices
 from torch_npu.testing._internal.common_fsdp import FSDPNPUTest
 
 
@@ -204,6 +205,7 @@ class TestFullyShardAllGatherExtensionsCommon:
 class TestFullyShardAllGatherExtensionsMultiProcess(
     TestFullyShardAllGatherExtensionsCommon, FSDPNPUTest
 ):
+    @SupportedDevices(['Ascend910B'])
     def test_all_gather_extensions_train_parity(self):
         with self._patch_two_tensor_fsdp_all_gather(pre_all_gather_version=1):
             self.run_subtests(
@@ -299,6 +301,7 @@ class TestFullyShardAllGatherExtensionsMultiThread(
             optim.step()
             optim.zero_grad()
 
+    @SupportedDevices(['Ascend910B'])
     def test_all_gather_extensions_monkey_patch(self):
         tls = threading.local()
         tls.ran_pre_all_gather = False
@@ -370,6 +373,7 @@ class TestFullyShardAllGatherExtensionsMultiThread(
             optim.zero_grad()
         assert tls.ran_pre_all_gather
 
+    @SupportedDevices(['Ascend910B'])
     def test_all_gather_extension_outer_size_stride(self):
         """
         NOTE: We cannot easily test the incorrect case where the user-defined
