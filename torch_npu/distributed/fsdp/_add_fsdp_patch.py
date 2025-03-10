@@ -22,5 +22,6 @@ def _patched_finalize_backward(self):
         self._all_gather_result = None
     self._post_forward_indices.clear()
 
+
 def _apply_fsdp_patch():
     FSDPParamGroup.finalize_backward = _patched_finalize_backward
