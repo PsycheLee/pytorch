@@ -13,6 +13,7 @@
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUStream.h"
+#include "torch_npu/csrc/core/npu/NPUAffinityController.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
 #include "torch_npu/csrc/core/npu/register/OptionRegister.h"
 #include "torch_npu/csrc/core/npu/register/OptionsManager.h"
@@ -223,6 +224,7 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
         ASCEND_LOGW("Npu device %d has been set before global init.", device_id_);
     }
 
+    GetAffinityInfo();
 
     if (c10_npu::option::OptionsManager::CheckAclDumpDateEnable()) {
         const char *aclConfigPath = "acl.json";
@@ -266,7 +268,9 @@ NpuSysCtrl::SysStatus NpuSysCtrl::Initialize(int device_id)
         const auto& in = iter.second;
         call_(in);
     }
+    
     lazy_fn_.clear();
+
 
     init_flag_ = true;
     ASCEND_LOGD("Npu sys ctrl initialize successfully.");
