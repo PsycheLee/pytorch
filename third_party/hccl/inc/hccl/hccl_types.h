@@ -122,6 +122,7 @@ union  HcclConfigValue {
 typedef struct HcclCommConfigDef {
     char reserved[HCCL_COMM_CONFIG_INFO_BYTES];
     uint32_t hcclBufferSize;
+    uint32_t hcclAivMode;
     uint32_t hcclDeterministic;
     char hcclCommName[COMM_NAME_MAX_LENGTH];
 } HcclCommConfig;
