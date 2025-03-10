@@ -16,6 +16,7 @@
 #include "torch_npu/csrc/profiler/profiler_python.h"
 #include "torch_npu/csrc/profiler/npu_profiler.h"
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
+#include "torch_npu/csrc/toolkit/profiler/inc/mspti_adapter.h"
 #include "torch_npu/csrc/framework/interface/LibAscendHal.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
 
@@ -85,6 +86,10 @@ PyObject* profiler_initExtension(PyObject* _unused, PyObject *unused) {
     m.def("_get_syscnt", torch_npu::toolkit::profiler::Utils::getClockSyscnt);
     m.def("_get_monotonic", torch_npu::toolkit::profiler::Utils::GetClockMonotonicRawNs);
     m.def("_get_host_uid", torch_npu::toolkit::profiler::Utils::GetHostUid);
+
+     // mspti
+    m.def("_mspti_enable", torch_npu::toolkit::profiler::MsptiEnable);
+    m.def("_mspti_disable", torch_npu::toolkit::profiler::MsptiDisable);
 
     torch_npu::profiler::python_tracer::init();
     Py_RETURN_TRUE;
