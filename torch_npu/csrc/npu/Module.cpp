@@ -5,6 +5,7 @@
 #include <unordered_map>
 
 #include <ATen/ATen.h>
+#include <ATen/CachedTensorUtils.h>
 #include <torch/csrc/autograd/utils/wrap_outputs.h>
 #include <torch/csrc/autograd/generated/VariableType.h>
 #include <torch/csrc/autograd/generated/variable_factories.h>
@@ -242,6 +243,43 @@ void RegisterNpuPluggableAllocator(PyObject* module)
         [](c10::DeviceIndex device, c10_npu::MempoolId_t mempool_id) {
             c10_npu::NPUCachingAllocator::endAllocateToPool(device, mempool_id);
         });
+    m.def("_add_cached_tensor", [](const at::Tensor& t) {
+        at::caching::add_cached_tensor(t);
+    });
+    m.def("_remove_cached_tensor", [](const at::Tensor& t) {
+        at::caching::remove_cached_tensor(t);
+    });
+    m.def(
+        "_construct_NPU_Tensor_From_Storage_And_Metadata",
+        [](py::dict& metadata, c10::Storage s) {
+            auto dtype_arg = metadata["dtype"].ptr();
+            auto meta = scalarTypeToTypeMeta(toScalarType(dtype_arg));
+
+            constexpr c10::DispatchKeySet npu_dks(c10::DispatchKey::PrivateUse1);
+            at::Tensor tensor = at::detail::make_tensor_base<c10::TensorImpl>(
+                std::move(s), npu_dks, meta);
+
+            tensor.unsafeGetTensorImpl()->set_sizes_and_strides(
+                metadata["size"].cast<std::vector<int64_t>>(),
+                metadata["stride"].cast<std::vector<int64_t>>());
+            tensor.unsafeGetTensorImpl()->set_storage_offset(
+                metadata["storage_offset"].cast<int64_t>());
+            return tensor;
+        });
+    m.def(
+      "_npu_checkPoolLiveAllocations",
+      [](c10::DeviceIndex device,
+         c10_npu::MempoolId_t mempool_id,
+         const py::set& expected_live_allocations) {
+        std::unordered_set<void*> allocations;
+        allocations.reserve(expected_live_allocations.size());
+        for (auto& elem : expected_live_allocations) {
+          // NOLINTNEXTLINE(performance-no-int-to-ptr)
+          allocations.insert(reinterpret_cast<void*>(py::cast<size_t>(elem)));
+        }
+        return c10_npu::NPUCachingAllocator::checkPoolLiveAllocations(
+            device, mempool_id, allocations);
+      });
 }
 
 PyObject* THNPModule_msTxMark(PyObject* self, PyObject* args)
