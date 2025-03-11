@@ -27,6 +27,7 @@ from torch_npu.testing._internal.common_fsdp import FSDPNPUTest
 
 torch.use_deterministic_algorithms(True)
 
+
 class TestFullyShardAutograd(FSDPNPUTest):
     @property
     def world_size(self) -> int:
@@ -43,8 +44,7 @@ class TestFullyShardAutograd(FSDPNPUTest):
     def test_unused_forward_output(self):
         """
         Tests that gradients propagate when running a backward where some
-        forward output is not used to compute the loss, motivated by:
-        https://github.com/pytorch/pytorch/pull/83195
+        forward output is not used to compute the loss.
         """
         self.run_subtests(
             {"reshard_after_forward": [True, False, 2]},
@@ -68,7 +68,7 @@ class TestFullyShardAutograd(FSDPNPUTest):
             # of the iterations and only the 1st forward output for the rest
             global_inp = torch.rand((global_batch_size, dim), device="npu")
             local_inp = global_inp[
-                self.rank * local_batch_size : (self.rank + 1) * local_batch_size
+                self.rank * local_batch_size:(self.rank + 1) * local_batch_size
             ].detach()
             out1, out2 = model(local_inp)
             loss = (out1 * out2).sum() if iter_idx < 3 else out1.sum()
@@ -88,8 +88,7 @@ class TestFullyShardAutograd(FSDPNPUTest):
     def test_unused_forward_module(self):
         """
         Tests that gradients propagate when running a backward where some
-        forward module is not used to compute the loss, motivated by:
-        https://github.com/pytorch/pytorch/pull/80245
+        forward module is not used to compute the loss.
         """
         self.run_subtests(
             {"reshard_after_forward": [True, False, 2]},
