@@ -67,9 +67,7 @@ class TestFullyShardAutograd(FSDPNPUTest):
             # Use all forward outputs in the loss/backward for the first half
             # of the iterations and only the 1st forward output for the rest
             global_inp = torch.rand((global_batch_size, dim), device="npu")
-            local_inp = global_inp[
-                self.rank * local_batch_size:(self.rank + 1) * local_batch_size
-            ].detach()
+            local_inp = global_inp[self.rank * local_batch_size:(self.rank + 1) * local_batch_size].detach()
             out1, out2 = model(local_inp)
             loss = (out1 * out2).sum() if iter_idx < 3 else out1.sum()
             loss.backward()

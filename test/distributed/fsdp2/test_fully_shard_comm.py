@@ -979,7 +979,7 @@ class TestFullyShardPrefetch(FSDPNPUTest):
                 self._training_state == TrainingState.FORWARD
                 and not self._reshard_after_forward
             ):  # skip no-ops
-                return
+                return None
             events.append(("reshard", self._module_fqn, self._training_state))
             return orig_reshard(self, *args, **kwargs)
 
