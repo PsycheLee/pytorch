@@ -250,36 +250,18 @@ std::string getExceptionMsgFromExceptionPtr(const std::exception_ptr& exceptionP
     }
 }
 
-bool getDeterministicState()
-{
-    static bool cachedDeterministicState = []() {
-        // The env variable has a higher priority.
-        const char* envValue = std::getenv("HCCL_DETERMINISTIC");
-        if (envValue != nullptr) {
-            std::string valueStr(envValue);
-            std::transform(valueStr.begin(), valueStr.end(), valueStr.begin(), ::tolower);
-            if (valueStr == "true") {
-                return true;
-            }
-        }
-
-        return at::globalContext().deterministicAlgorithms();
-    }();
-
-    return cachedDeterministicState;
-}
-
 void getHcclCommConfig(HcclCommConfig* config, bool isP2P = false)
 {
     HcclCommConfigInit(config);
+    if (isHcclFeatureSupported(HcclCommConfigCapability::HCCL_COMM_CONFIG_SUPPORT_INIT_BY_ENV)) {
+        config->hcclBufferSize = HCCL_COMM_BUFFERSIZE_CONFIG_NOT_SET;
+        config->hcclDeterministic = HCCL_COMM_DETERMINISTIC_CONFIG_NOT_SET;
+    }
     if (!isP2P) {
         config->hcclBufferSize = c10_npu::option::OptionsManager::GetHcclBufferSize();
     } else {
         config->hcclBufferSize = c10_npu::option::OptionsManager::GetP2PBufferSize();
     }
-
-    // Temporarily adding this logic to set deterministic states to avoid a known issues within HCCL.
-    config->hcclDeterministic = getDeterministicState() ? 1 : 0;
 
     // Compatible with the size check of the old version of HCCL, forcibly convert
     // the config object to a size_t=32 object, and retain the N ± 2 version
