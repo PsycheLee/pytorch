@@ -108,9 +108,7 @@ class TestFullyShardAutograd(FSDPNPUTest):
         torch.manual_seed(1)  # same on all ranks
         for iter_idx in range(10):
             global_inp = torch.rand((global_batch_size, dim), device="npu")
-            local_inp = global_inp[
-                self.rank * local_batch_size : (self.rank + 1) * local_batch_size
-            ].detach()
+            local_inp = global_inp[self.rank * local_batch_size:(self.rank + 1) * local_batch_size].detach()
             losses: List[torch.Tensor] = []
             for _model, inp in ((ref_model, global_inp), (model, local_inp)):
                 losses.append(_model(inp).sum())
@@ -217,9 +215,7 @@ class TestFullyShardAutograd(FSDPNPUTest):
         torch.manual_seed(1)  # same on all ranks
         for iter_idx in range(10):
             global_inp = torch.rand((global_batch_size, dim), device="npu")
-            local_inp = global_inp[
-                self.rank * local_batch_size : (self.rank + 1) * local_batch_size
-            ].detach()
+            local_inp = global_inp[self.rank * local_batch_size:(self.rank + 1) * local_batch_size].detach()
             losses: List[torch.Tensor] = []
             for _model, inp in ((ref_model, global_inp), (model, local_inp)):
                 losses.append(_model(inp).sum())
