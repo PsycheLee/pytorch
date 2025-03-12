@@ -51,6 +51,7 @@ from torch.testing._internal.distributed._tensor.common_dtensor import (
 )
 
 import torch_npu
+from torch_npu.testing.common_utils import SupportedDevices
 from torch_npu.testing._internal.common_fsdp import FSDPNPUTest
 
 
@@ -115,6 +116,7 @@ class TestFullyShardCollectiveOps(FSDPTestMultiThread):
         fsdp_param_group.lazy_init()
         return fsdp_param_group
 
+    @SupportedDevices(['Ascend910B'])
     def test_all_gather_fp32(self):
         param_sizes = self._get_param_sizes()
         default_stream = torch.npu.current_stream()
@@ -200,6 +202,7 @@ class TestFullyShardCollectiveOps(FSDPTestMultiThread):
         )
         check_all_gathered_params(orig_params, module)
 
+    @SupportedDevices(['Ascend910B'])
     def test_reduce_scatter_fp32(self):
         param_sizes = self._get_param_sizes()
         default_stream = torch.npu.current_stream()
@@ -211,6 +214,7 @@ class TestFullyShardCollectiveOps(FSDPTestMultiThread):
                 reduce_scatter_dtype=torch.float32,
             )
 
+    @SupportedDevices(['Ascend910B'])
     def test_reduce_scatter_fp16(self):
         param_sizes = self._get_param_sizes()
         default_stream = torch.npu.current_stream()
@@ -292,6 +296,7 @@ class TestFullyShardCommunication(FSDPNPUTest):
     def world_size(self) -> int:
         return min(4, torch.npu.device_count())
 
+    @SupportedDevices(['Ascend910B'])
     def test_fully_shard_communication_count(self):
         """
         Tests that FSDP issues the expected number of all-gathers and
@@ -340,6 +345,7 @@ class TestFullyShardCommunication(FSDPNPUTest):
             bwd_comm_counts[c10d_ops._reduce_scatter_base_], num_blocks + 1
         )
 
+    @SupportedDevices(['Ascend910B'])
     def test_manual_reshard_with_reshard_after_forward_false(self):
         """
         Tests that we can manually call ``reshard`` on FSDP modules that were
@@ -383,6 +389,7 @@ class TestFullyShardPrefetch(FSDPNPUTest):
     def world_size(self) -> int:
         return min(4, torch.npu.device_count())
 
+    @SupportedDevices(['Ascend910B'])
     def test_fully_shard_backward_prefetch(self):
         # Activation checkpointing should not affect the expected FSDP events
         self.run_subtests(
@@ -583,6 +590,7 @@ class TestFullyShardPrefetch(FSDPNPUTest):
             self.assertEqual(events, expected_events)
             events.clear()
 
+    @SupportedDevices(['Ascend910B'])
     def test_set_modules_to_forward_prefetch(self):
         n_layers = 4
         reshard_after_forward = True
@@ -672,6 +680,7 @@ class TestFullyShardPrefetch(FSDPNPUTest):
             self.assertEqual(events, expected_backward_events)
             events.clear()
 
+    @SupportedDevices(['Ascend910B'])
     def test_set_modules_to_backward_prefetch(self):
         n_layers = 4
         reshard_after_forward = True
@@ -768,6 +777,7 @@ class TestFullyShardPrefetch(FSDPNPUTest):
             self.assertEqual(events, expected_backward_events)
             events.clear()
 
+    @SupportedDevices(['Ascend910B'])
     def test_fully_shard_multi_module_backward_prefetch(self):
         n_layers = 5
         model_args = ModelArgs(n_layers=n_layers, checkpoint_activations=True)
@@ -844,6 +854,7 @@ class TestFullyShardPrefetch(FSDPNPUTest):
                 optim.step()
                 optim.zero_grad()
 
+    @SupportedDevices(['Ascend910B'])
     def test_fully_shard_multi_module_unused_module(self):
         class ModuleWithUnusedLinear(nn.Module):
             def __init__(self) -> None:
@@ -1086,6 +1097,7 @@ class TestFullyShardUnshardMultiThread(FSDPTestMultiThread):
     def world_size(self) -> int:
         return 2
 
+    @SupportedDevices(['Ascend910B'])
     def test_unshard_no_param_group(self):
         # Check that we can call `unshard()` on a module with no parameter
         # group / no managed parameters without erroring
@@ -1096,6 +1108,7 @@ class TestFullyShardUnshardMultiThread(FSDPTestMultiThread):
         handle = model.unshard(async_op=True)
         handle.wait()
 
+    @SupportedDevices(['Ascend910B'])
     def test_unshard_without_lazy_init(self):
         torch.manual_seed(42)
         model = MLP(4)

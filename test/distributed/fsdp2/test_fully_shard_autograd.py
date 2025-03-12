@@ -23,6 +23,7 @@ from torch.testing._internal.distributed._tensor.common_dtensor import (
 )
 
 import torch_npu
+from torch_npu.testing.common_utils import SupportedDevices
 from torch_npu.testing._internal.common_fsdp import FSDPNPUTest
 
 torch.use_deterministic_algorithms(True)
@@ -234,6 +235,7 @@ class TestFullyShardPostAccGradHookMultiThread(FSDPTestMultiThread):
     def world_size(self) -> int:
         return 2
 
+    @SupportedDevices(['Ascend910B'])
     def test_post_acc_grad_hook_runs(self):
         param_name_to_hook_count = collections.defaultdict(int)
 
@@ -261,6 +263,7 @@ class TestFullyShardPostAccGradHookMultiProcess(FSDPNPUTest):
     def world_size(self) -> int:
         return min(torch.npu.device_count(), 2)
 
+    @SupportedDevices(['Ascend910B'])
     def test_post_acc_grad_hook_optim_parity(self):
         """
         Tests parity of running the optimizer via the post-accumulate-grad
