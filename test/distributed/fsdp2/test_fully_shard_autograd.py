@@ -235,6 +235,10 @@ class TestFullyShardPostAccGradHookMultiThread(FSDPTestMultiThread):
     def world_size(self) -> int:
         return 2
 
+    def perThreadSetUp(self):
+        super().perThreadSetUp()
+        torch.npu.set_device(0)
+
     @SupportedDevices(['Ascend910B'])
     def test_post_acc_grad_hook_runs(self):
         param_name_to_hook_count = collections.defaultdict(int)

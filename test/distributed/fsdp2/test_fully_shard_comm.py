@@ -66,6 +66,10 @@ class TestFullyShardCollectiveOps(FSDPTestMultiThread):
     def world_size(self) -> int:
         return 128
 
+    def perThreadSetUp(self):
+        super().perThreadSetUp()
+        torch.npu.set_device(0)
+
     @property
     def device(self) -> torch.device:
         return torch.device("npu:0")
@@ -1096,6 +1100,10 @@ class TestFullyShardUnshardMultiThread(FSDPTestMultiThread):
     @property
     def world_size(self) -> int:
         return 2
+
+    def perThreadSetUp(self):
+        super().perThreadSetUp()
+        torch.npu.set_device(0)
 
     @SupportedDevices(['Ascend910B'])
     def test_unshard_no_param_group(self):
