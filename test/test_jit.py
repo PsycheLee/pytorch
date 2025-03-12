@@ -165,7 +165,6 @@ def doAutodiffCheck(testname):
     if GRAPH_EXECUTOR == ProfilingMode.LEGACY:
         return True
 
-
     # these tests are disabled because BailOut nodes
     # inserted by ProfilingExecutor interfere with
     # subgraph slicing of Differentiable Graphs
@@ -16213,6 +16212,7 @@ for test in module_tests + new_module_tests + additional_module_tests:
 for test in criterion_tests:
     test['no_grad'] = True
     add_nn_module_test(**test)
+
 
 if __name__ == '__main__':
     TestCase._default_dtype_check_enabled = True
