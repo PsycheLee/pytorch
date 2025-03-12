@@ -112,6 +112,7 @@ __all__ = [
     "map_to_ref",
     "NPUWarmupNode",
     "OutputAliasInfo",
+    "AliasesNewOutput",
     "AliasesPriorGraphOutput",
     "NPUGraphNode",
     "get_npugraph_segments",
