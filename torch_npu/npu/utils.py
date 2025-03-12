@@ -1,5 +1,5 @@
 import os
-from typing import Any
+from typing import Any, Optional
 from functools import lru_cache
 import warnings
 import contextlib
@@ -180,6 +180,62 @@ class device_of(device):
     def __init__(self, obj):
         idx = obj.get_device() if obj.is_npu else -1
         super(device_of, self).__init__(idx)
+
+
+class StreamContext:
+    r"""Context-manager that selects a given stream.
+
+    All NPU kernels queued within its context will be enqueued on a selected
+    stream.
+
+    Args:
+        Stream (Stream): selected stream. This manager is a no-op if it's
+            ``None``.
+    .. note:: Streams are per-device.
+    """
+    cur_stream: Optional["torch.npu.Stream"]
+
+    def __init__(self, stream: Optional["torch.npu.Stream"]):
+        self.stream = stream
+        self.idx = _get_device_index(None, True)
+        if not torch.jit.is_scripting():
+            if self.idx is None:
+                self.idx = -1
+
+        self.src_prev_stream = (
+            None if not torch.jit.is_scripting() else torch.npu.default_stream(None)
+        )
+        self.dst_prev_stream = (
+            None if not torch.jit.is_scripting() else torch.npu.default_stream(None)
+        )
+
+    def __enter__(self):
+        # Local cur_stream variable for type refinement
+        cur_stream = self.stream
+        # Return if stream is None or CUDA device not available
+        if cur_stream is None or self.idx == -1:
+            return
+        self.src_prev_stream = torch.npu.current_stream(None)
+
+        # If the stream is not on the current device, then
+        # set the current stream on the device
+        if self.src_prev_stream.device != cur_stream.device:
+            with device(cur_stream.device):
+                self.dst_prev_stream = torch.npu.current_stream(cur_stream.device)
+        torch.npu.set_stream(cur_stream)
+
+    def __exit__(self, type: Any, value: Any, traceback: Any):
+        # Local cur_stream variable for type refinement
+        cur_stream = self.stream
+        # If stream is None or no CUDA device available, return
+        if cur_stream is None or self.idx == -1:
+            return
+
+        # Reset the stream on the original device
+        # and destination device
+        if self.src_prev_stream.device != cur_stream.device:  # type: ignore[union-attr]
+            torch.npu.set_stream(self.dst_prev_stream)  # type: ignore[arg-type]
+        torch.npu.set_stream(self.src_prev_stream)  # type: ignore[arg-type]
 
 
 @contextlib.contextmanager
