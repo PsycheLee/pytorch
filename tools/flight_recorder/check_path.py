@@ -31,7 +31,7 @@ def get_valid_path(path):
         raise ValueError("Input path contains invalid characters.")  # Not printing out the path value for invalid char
     path = os.path.expanduser(path)  # Convert paths starting with "~" to absolute paths
     if os.path.islink(os.path.abspath(path)):  # when checking link, get rid of the "/" at the path tail if any
-        raise ValueError("The value of the path cannot be soft link: {}.".format(path))
+        raise ValueError("The value of the path cannot be a symbolic link: {}.".format(path))
 
     real_path = os.path.realpath(path)
 
