@@ -197,10 +197,10 @@ class StreamContext:
 
     def __init__(self, stream: Optional["torch.npu.Stream"]):
         self.stream = stream
-        self.idx = _get_device_index(None, True)
+        self.device_idx = _get_device_index(None, True)
         if not torch.jit.is_scripting():
-            if self.idx is None:
-                self.idx = -1
+            if self.device_idx is None:
+                self.device_idx = -1
 
         self.src_prev_stream = (
             None if not torch.jit.is_scripting() else torch.npu.default_stream(None)
@@ -213,7 +213,7 @@ class StreamContext:
         # Local cur_stream variable for type refinement
         cur_stream = self.stream
         # Return if stream is None or CUDA device not available
-        if cur_stream is None or self.idx == -1:
+        if cur_stream is None or self.device_idx == -1:
             return
         self.src_prev_stream = torch.npu.current_stream(None)
 
@@ -224,11 +224,11 @@ class StreamContext:
                 self.dst_prev_stream = torch.npu.current_stream(cur_stream.device)
         torch.npu.set_stream(cur_stream)
 
-    def __exit__(self, type: Any, value: Any, traceback: Any):
+    def __exit__(self, exc_type: Any, exc_value: Any, exc_traceback: Any):
         # Local cur_stream variable for type refinement
         cur_stream = self.stream
         # If stream is None or no CUDA device available, return
-        if cur_stream is None or self.idx == -1:
+        if cur_stream is None or self.device_idx == -1:
             return
 
         # Reset the stream on the original device
