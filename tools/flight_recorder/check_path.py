@@ -1,4 +1,3 @@
-import re
 import os
 import sys
 import stat
@@ -29,7 +28,7 @@ def get_valid_path(path):
         raise ValueError("The value of the path cannot be empty.")
     if PATH_WHITE_LIST_REGEX.search(path):  # Check special char
         raise ValueError("Input path contains invalid characters.")  # Not printing out the path value for invalid char
-    path = os.path.expanduser(path)  # Convert paths starting with "~" to absolute paths
+    path = os.path.expanduser(path)
     if os.path.islink(os.path.abspath(path)):  # when checking link, get rid of the "/" at the path tail if any
         raise ValueError("The value of the path cannot be a symbolic link: {}.".format(path))
 
