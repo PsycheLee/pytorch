@@ -1824,6 +1824,22 @@ class TestGroupedMatmul(TestCase):
             self.assertTrue(w[0].shape[2] == res[0].shape[1])
 
 
+class TestBatchGatherMatmul(TestCase):
+    def test_npu_batch_gather_matmul_meta_1(self):
+        with FakeTensorMode():
+            y_npu = torch.randn((10, 1024)).npu().to(torch.float16)
+            x_npu = torch.randn((10, 1024)).npu().to(torch.float16)
+            weightA = torch.randn((4, 1, 16, 1024)).npu().to(torch.float16)
+            weightB = torch.randn((4, 1, 1024, 16)).npu().to(torch.float16)
+            indices = torch.randint(0, 4, (10,)).npu().to(torch.int32)
+
+            result = torch_npu.npu_batch_gather_matmul(y_npu, x_npu, weightB, indices, weightA, layer_idx=0, scale=2, y_offset=0, y_slice_size=-1)
+
+            self.assertEqual(result.dtype, y_npu.dtype)
+            self.assertEqual(result.shape, y_npu.shape)
+            self.assertEqual(result.device, y_npu.device)
+
+
 class TestQuantMatmul(TestCase):
     def test_npu_quant_matmul_meta(self):
         with FakeTensorMode():
