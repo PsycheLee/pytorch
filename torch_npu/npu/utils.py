@@ -195,8 +195,8 @@ class StreamContext:
     """
     cur_stream: Optional["torch.npu.Stream"]
 
-    def __init__(self, stream: Optional["torch.npu.Stream"]):
-        self.stream = stream
+    def __init__(self, npu_stream: Optional["torch.npu.Stream"]):
+        self.stream = npu_stream
         self.device_idx = _get_device_index(None, True)
         if not torch.jit.is_scripting():
             if self.device_idx is None:
