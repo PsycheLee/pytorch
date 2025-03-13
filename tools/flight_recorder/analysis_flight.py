@@ -6,6 +6,8 @@ import argparse
 
 from check_path import get_valid_read_path
 
+__all__ = []
+
 
 logging.basicConfig(
     level=logging.INFO,  # 设置日志级别为 INFO
@@ -104,15 +106,6 @@ def analyze_pg_groups(hccl_dict):
 
         else:
             logging.info(f"The situation cannot be recognized!")
-
-
-def get_int_arg(args, idx, default):
-    if len(args) > idx:
-        try:
-            return int(args[idx])
-        except ValueError:
-            logging.warning(f"Invalid input {args[idx]}, using default: {default}")
-    return default
 
 
 def main():
