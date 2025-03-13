@@ -1030,9 +1030,8 @@ ProcessGroupHCCL::~ProcessGroupHCCL()
 
 void ProcessGroupHCCL::hcclCommWatchdog()
 {
+    c10_npu::SetThreadType(c10_npu::ThreadType::WATCHDOG_THREAD);
     try {
-        c10_npu::SetThreadName(c10_npu::ThreadType::hcclCommWatchdogThread);
-
         VLOG(2) << "[Rank " << rank_ << "] HCCL watchdog thread started!";
         workCleanupLoop();
         VLOG(2) << "[Rank " << rank_
