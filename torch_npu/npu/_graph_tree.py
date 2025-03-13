@@ -1058,9 +1058,11 @@ class NPUGraphNode:
             )
 
             def _check_elem(idxs, elem):
-                return if isinstance(elem, torch.Tensor) \
-                    and idxs not in self.wrapped_function.static_input_idxs \
+                return (
+                    isinstance(elem, torch.Tensor)
+                    and idxs not in self.wrapped_function.static_input_idxs
                     and elem.untyped_storage().data_ptr() != 0
+                    )
 
             memory += [
                 StorageWeakRefWrapper(elem)
