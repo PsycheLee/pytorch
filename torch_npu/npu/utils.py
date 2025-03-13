@@ -212,7 +212,7 @@ class StreamContext:
     def __enter__(self):
         # Local cur_stream variable for type refinement
         cur_stream = self.stream
-        # Return if stream is None or CUDA device not available
+        # Return if stream is None or NPU device not available
         if cur_stream is None or self.device_idx == -1:
             return
         self.src_prev_stream = torch.npu.current_stream(None)
@@ -227,7 +227,7 @@ class StreamContext:
     def __exit__(self, exc_type: Any, exc_value: Any, exc_traceback: Any):
         # Local cur_stream variable for type refinement
         cur_stream = self.stream
-        # If stream is None or no CUDA device available, return
+        # If stream is None or no NPU device available, return
         if cur_stream is None or self.device_idx == -1:
             return
 
