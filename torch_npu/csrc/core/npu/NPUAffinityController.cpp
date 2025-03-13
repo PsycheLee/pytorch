@@ -85,9 +85,9 @@ namespace c10_npu {
     {
         int core_nums = sysconf(_SC_NPROCESSORS_ONLN);
         int device_nums = device_count_ensure_non_zero();
-        int block_size = (core_nums > 0 && device_nums > 0) ? (core_nums + device_nums - 1) / device_nums : 0;
-        return coreIdRange{static_cast<unsigned int>(device_id * block_size),
-                           static_cast<coreId>(std::min((device_id + 1) * block_size, core_nums) - 1)};
+        int block_size = (core_nums > 0 && device_nums > 0) ? core_nums / device_nums : 0;
+        return coreIdRange{static_cast<coreId>(device_id * block_size),
+                           static_cast<coreId>((device_id + 1) * block_size - 1)};
     }
 
 
