@@ -105,13 +105,13 @@ namespace c10_npu {
         return oss.str();
     }
 
-    std::unordered_map<ThreadType, coreIdRange> GetCpuAffinityMap(c10::DeviceIndex device_id)
+    std::unordered_map<ThreadType, coreIdRange> GetCpuAffinityMap(std::vector<coreIdRange> &ranges, c10::DeviceIndex device_id)
     {
         std::unordered_map<ThreadType, coreIdRange> threadToCoreidMap;
         std::initializer_list<ThreadType> thread_types = {unknownThread, mainThread, backwardThread, aclThread,
                                                           releaseThread, hcclCommWatchdogThread};
 
-        coreIdRange current_core_range = GetCPUDefaultRange(device_id);
+        coreIdRange current_core_range = ranges[device_id];
         coreId offset = current_core_range.start;
 
         // calculate env2 default map
@@ -259,7 +259,7 @@ namespace c10_npu {
         if (bind_conf == 1) {
             return SetThreadAffinity(ranges[device_id], pthread_self());
         } else if (bind_conf == 2) {
-            auto thread_core_map = GetCpuAffinityMap(device_id);
+            auto thread_core_map = GetCpuAffinityMap(ranges, device_id);
             // Bind the main thread only when the dispatch phase begins (i.e., when ThreadType::backwardThread is set)
             if (current_thread_type == ThreadType::backwardThread)
                 SetThreadAffinity(thread_core_map.at(ThreadType::mainThread), mainthread_tid);
