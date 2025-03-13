@@ -45,6 +45,17 @@ class _DynamicProfile:
         self._dynamic_monitor = DynamicProfilerMonitor()
         self.repeat_init = True
         atexit.register(self._clean_resource)
+        atexit.register(self._stop_dynolog)
+
+    def _stop_dynolog(self):
+        try:
+            from IPCMonitor import PyDynamicMonitorProxy
+        except Exception as e:
+            dynamic_profiler_utils.stdout_log(f"Import IPCMonitro module failed :{e}!",
+                                             dynamic_profiler_utils.LoggerLevelEnum.WARNING)
+            return
+        py = PyDynamicMonitorProxy()
+        py.stop_dyno()
 
     def _clean_resource(self):
         if self.prof is not None:
