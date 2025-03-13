@@ -1,8 +1,8 @@
 import os
 import pickle
-import sys
 import logging
 from collections import defaultdict
+import argparse
 
 from check_path import get_valid_read_path
 
@@ -120,17 +120,20 @@ def main():
     default_path = os.getenv("TORCH_HCCL_DEBUG_INFO_TEMP_FILE")
     default_world_size = 8
 
-    # 获取命令行参数，如果未提供则使用默认值
-    path = sys.argv[1] if len(sys.argv) > 1 else default_path
-    world_size = get_int_arg(sys.argv, 2, default_world_size)
+    # 使用 argparse 解析命令行参数
+    parser = argparse.ArgumentParser(description="Process HCCL debug info.")
+    parser.add_argument('--path', type=str, default=default_path, help='Path to the recorder data file')
+    parser.add_argument('--world-size', type=int, default=default_world_size, help='World size for the operation')
+    
+    args = parser.parse_args()
 
-    if not path:
+    if not args.path:
         raise ValueError("Path is required and cannot be empty.")
 
-    logging.info(f"Path: {path}")
-    logging.info(f"World Size: {world_size}")
+    logging.info(f"Path: {args.path}")
+    logging.info(f"World Size: {args.world_size}")
 
-    recorder_dict = load_recorder_data(path, world_size)
+    recorder_dict = load_recorder_data(args.path, args.world_size)
     if not recorder_dict:
         logging.error("No valid recorder data found.")
         return
@@ -140,7 +143,6 @@ def main():
 
     # 分析 HCCL 数据
     analyze_pg_groups(hccl_dict)
-
 
 if __name__ == "__main__":
     main()

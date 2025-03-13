@@ -27,10 +27,10 @@ export TORCH_HCCL_DEBUG_INFO_TEMP_FILE=/tmp/  #保存诊断信息的文件路径
 ### 2 工具使用方法
 
 ```
-python analysis_flight.py path world_size
+python analysis_flight.py --path /tmp/ --world_size 8
 ```
 
-脚本从命令行参数获取 `path` 和 `world_size` 的值，并记录日志。如果未提供命令行参数，则使用默认值。
+脚本从命令行参数传入 `path` 和 `world_size` 的值，并记录日志。如果未提供命令行参数，则使用默认值。
 
 * `path`：从命令行第一个参数获取，如果未提供则使用 `default_path`, default_path从TORCH_HCCL_DEBUG_INFO_TEMP_FILE获取。
 * `world_size`：从命令行第二个参数获取，如果未提供则使用 `default_world_size`，默认为8。
