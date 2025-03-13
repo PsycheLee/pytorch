@@ -1,4 +1,5 @@
 import os
+import re
 import sys
 import stat
 
@@ -14,7 +15,7 @@ READ_FILE_NOT_PERMITTED_STAT = stat.S_IWGRP | stat.S_IWOTH
 
 
 def type_to_str(value_type):
-    return ' or '.join([ii.__name__ for ii in value_type]) if isinstance(value_type, tuple) else value_type.__name__
+    return ' or '.join(ii.__name__ for ii in value_type) if isinstance(value_type, tuple) else value_type.__name__
 
 
 def check_type(value, value_type, param_name="value"):

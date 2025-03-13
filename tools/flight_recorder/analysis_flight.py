@@ -120,11 +120,8 @@ def main():
     
     args = parser.parse_args()
 
-    if not args.path:
-        raise ValueError("Path is required and cannot be empty.")
-
-    logging.info(f"Path: {args.path}")
-    logging.info(f"World Size: {args.world_size}")
+    logging.info("Path: %r", args.path)
+    logging.info("World Size: %r", args.world_size)
 
     recorder_dict = load_recorder_data(args.path, args.world_size)
     if not recorder_dict:
@@ -136,6 +133,7 @@ def main():
 
     # 分析 HCCL 数据
     analyze_pg_groups(hccl_dict)
+
 
 if __name__ == "__main__":
     main()
