@@ -1056,10 +1056,18 @@ class NPUGraphNode:
             memory = (
                 [] if self.parent is None else list(self.parent.path_live_weakrefs())
             )
-            for i, elem in enumerate(inputs):
-                if isinstance(elem, torch.Tensor) and i not in self.wrapped_function.static_input_idxs \
-                    and elem.untyped_storage().data_ptr() != 0:
-                    memory.append(StorageWeakRefWrapper(elem))
+
+            def _check_elem(idxs, elem):
+                return if isinstance(elem, torch.Tensor) \
+                    and idxs not in self.wrapped_function.static_input_idxs \
+                    and elem.untyped_storage().data_ptr() != 0
+
+            memory += [
+                StorageWeakRefWrapper(elem)
+                for i, elem in enumerate(inputs)
+                if _check_elem(i, elem)
+            ]
+
             check_memory_pool(self.device, self.npu_graphs_pool, memory)
 
         with preserve_rng_state(), torch.npu.device(
