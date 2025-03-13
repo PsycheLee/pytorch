@@ -23,6 +23,12 @@ enum SilenceCheckMode {
     PRINT_ALL_LOG = 3,
 };
 
+static std::unordered_map<int32_t, std::string> getHcclZeroCopyMode()
+{
+    std::unordered_map<int32_t, std::string> hcclZeroCopyMode = {{0, "close"}, {1, "open"}};
+    return hcclZeroCopyMode;
+}
+
 static std::unordered_map<int32_t, std::string> getInfNanMode()
 {
     std::unordered_map<int32_t, std::string> infNanMode = {{0, "max"}, {1, "inf_nan"}};
@@ -83,6 +89,7 @@ static std::unordered_map<int32_t, std::string> getAclOpInitMode()
     return aclOpInitMode;
 }
 
+
 class OptionsManager {
 public:
     static bool IsHcclZeroCopyEnable();
@@ -123,7 +130,7 @@ public:
     static char* GetCpuAffinityConf();
     static bool CheckForceUncached();
     static std::string GetOomSnapshotDumpPath();
-    static void IsOomSnapshotEnable();
+    static bool IsOomSnapshotEnable();
     static bool ShouldPrintWarning();
 
 private:
@@ -133,6 +140,8 @@ private:
     static std::pair<double, double> GetSilenceThresh(const std::string& env_str,
         std::pair<double, double> defaultThresh);
 };
+
+void oom_observer(int64_t device = 0, int64_t allocated = 0, int64_t device_total = 0, int64_t device_free = 0);
 
 } // namespace option
 } // namespace c10_npu

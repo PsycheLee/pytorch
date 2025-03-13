@@ -69,6 +69,17 @@ struct NPUPluggableAllocator
     void resetAccumulatedStats(int device) override;
     void resetPeakStats(int device) override;
     c10_npu::NPUCachingAllocator::SnapshotInfo snapshot() override;
+
+    // CUDAGraph interactions
+    void beginAllocateToPool(
+        c10::DeviceIndex device,
+        c10_npu::MempoolId_t mempool_id,
+        std::function<bool(aclrtStream)>) override;
+    void endAllocateToPool(
+        c10::DeviceIndex device,
+        c10_npu::MempoolId_t mempool_id) override;
+    void releasePool(c10::DeviceIndex device, c10_npu::MempoolId_t mempool_id) override;
+
     void FreeDeviceCachedMemory(int device) override;
     std::string name() override;
     void recordHistory(
@@ -82,6 +93,12 @@ struct NPUPluggableAllocator
     void markAllBlockUnsafe(int device) override;
     void updateBlockToSafe(const c10::DataPtr &ptr) override;
     void cleanEvent() override;
+    std::shared_ptr<c10_npu::NPUCachingAllocator::AllocatorState> getCheckpointState(
+        c10::DeviceIndex device,
+        c10_npu::MempoolId_t id) override;
+    c10_npu::NPUCachingAllocator::CheckpointDelta setCheckpointPoolState(
+        c10::DeviceIndex device,
+        std::shared_ptr<c10_npu::NPUCachingAllocator::AllocatorState> pps) override;
 
 protected:
     std::function<void*(size_t, int, aclrtStream)> alloc_fn_;
