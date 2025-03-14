@@ -11,7 +11,6 @@ import torch_npu
 import torch_npu.testing
 from torch.testing._internal.common_utils import run_tests, set_default_dtype, skipIfTorchDynamo, \
     instantiate_parametrized_tests, parametrize as parametrize_test, _assertGradAndGradgradChecks, IS_JETSON
-from torch.testing._internal.common_cuda import TEST_CUDA
 from torch.testing._internal.common_nn import NNTestCase
 from torch.testing._internal.common_device_type import dtypes as mdtype
 from torch.testing._internal.common_device_type import onlyNativeDeviceTypes, dtypes, \
