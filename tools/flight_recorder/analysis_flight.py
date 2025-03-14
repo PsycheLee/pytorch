@@ -6,8 +6,6 @@ import argparse
 
 from check_path import get_valid_read_path
 
-__all__ = []
-
 
 logging.basicConfig(
     level=logging.INFO,  # 设置日志级别为 INFO
@@ -137,3 +135,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+    __all__ = []
