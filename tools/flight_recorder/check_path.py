@@ -3,6 +3,8 @@ import re
 import sys
 import stat
 
+__all__ = []
+
 
 PATH_WHITE_LIST_REGEX = re.compile(r"[^_A-Za-z0-9/.-]")
 MAX_READ_FILE_SIZE_4G = 4294967296  # 4G, 4 * 1024 * 1024 * 1024
@@ -64,6 +66,3 @@ def get_valid_read_path(path, size_max=MAX_READ_FILE_SIZE_4G, check_user_stat=Tr
     if not is_dir and size_max > 0 and file_stat.st_size > size_max:
         raise ValueError("The file {} exceeds size limitation of {}.".format(path, size_max))
     return real_path
-
-
-__all__ = [get_valid_read_path]
