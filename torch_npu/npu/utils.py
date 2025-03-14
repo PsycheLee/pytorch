@@ -19,7 +19,32 @@ __all__ = ["synchronize", "device_count", "can_device_access_peer", "set_device"
            "stream", "set_stream", "current_stream", "default_stream", "set_sync_debug_mode", "get_sync_debug_mode",
            "init_dump", "set_dump", "finalize_dump", "is_support_inf_nan", "is_bf16_supported",
            "get_npu_overflow_flag", "npu_check_overflow", "clear_npu_overflow_flag", "current_blas_handle",
-           "check_uce_in_memory", "stress_detect"]
+           "check_uce_in_memory", "stress_detect", "get_cann_version"]
+
+
+def get_cann_version(mode="CANN"):
+    r"""
+    Args:
+        mode: can be selected from [\"CANN\", \"RUNTIME\", \"COMPILE\", \"HCCL\", \"TOOLKIT\", \"OPP\", \"OPP_KERNEL\", \"DRIVER\"]
+
+    Returns: current version.
+
+    """
+    return torch_npu._C._get_cann_version(mode)
+
+
+def _current_version_not_less(boundary_version, mode="CANN"):
+    r"""
+    compare current cann_version and boundary_version.
+    Args:
+        boundary_version: the features are supported or not from which cann version.
+        mode: can be selected from [\"CANN\", \"RUNTIME\", \"COMPILE\", \"HCCL\", \"TOOLKIT\", \"OPP\", \"OPP_KERNEL\", \"DRIVER\"]
+
+    Returns: If current_version >= boundary_version, return True, else return False.
+
+    """
+    result = torch_npu._C._current_version_not_less(boundary_version, mode)
+    return True if result else False
 
 
 def synchronize(device=None):
