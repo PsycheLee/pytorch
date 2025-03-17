@@ -1,4 +1,5 @@
 import os
+import re
 import pickle
 import logging
 from collections import defaultdict
@@ -7,6 +8,7 @@ import argparse
 from check_path import get_valid_read_path
 
 __all__ = []
+exp = re.compile(r"([\w\-\_]*?)(\d+)$")
 
 
 logging.basicConfig(
@@ -30,19 +32,51 @@ class SafeUnpickler(pickle.Unpickler):
         raise pickle.UnpicklingError(f"Forbidden class: {module}.{name}")
 
 
-def load_recorder_data(path, world_size):
+def determine_prefix(files):
+    """如果用户未指定prefix，推断出prefix。如果无法确定，则要求用户手动指定。"""
+    possible_prefixes: defaultdict[str, set[int]] = defaultdict(set)
+    for f in files:
+        m = exp.search(f)
+        if m:
+            p, r = m.groups()
+            possible_prefixes[p].add(int(r))
+    if len(possible_prefixes) == 1:
+        prefix = next(iter(possible_prefixes))
+        logging.debug("Inferred common prefix %s", prefix)
+        return prefix
+    else:
+        raise ValueError(
+            "Unable to automatically determine the common prefix for the trace file names. "
+            "Please specify --prefix argument manually"
+        )
+
+
+def load_recorder_data(path, prefix):
     """加载所有 rank 的 recorder 数据"""
-    recorder_dict = {}
-    for rank in range(world_size):
-        file_path = os.path.join(path, str(rank)) if not path.endswith("/") else path + str(rank)
-        file_path = get_valid_read_path(file_path)
-        try:
-            with open(file_path, "rb") as f:
-                res = SafeUnpickler(f).load()
-                recorder_dict[str(rank)] = res
-        except Exception as e:
-            logging.error(f"Failed to load data from {file_path}: {e}")
-    return recorder_dict
+    details = {}
+    for root, _, files in os.walk(path):
+        if prefix is None:
+            prefix = determine_prefix(files)
+        for f in files:
+            if "py_traceback" in f:
+                continue
+            if f.find(prefix) != 0:
+                continue
+            rank, dump = read_dump(prefix, os.path.join(root, f))
+            details[rank] = dump
+    return details
+
+
+def read_dump(prefix, filename):
+    basename = os.path.basename(filename)
+    rank = int(basename[len(prefix) :])
+    filename = get_valid_read_path(filename)
+    try:
+        with open(filename, "rb") as infile:
+            dump = SafeUnpickler(infile).load()
+    except Exception as e:
+        logging.error(f"Failed to load data from {filename}: {e}")
+    return rank, dump
 
 
 def extract_hccl_info(recorder_dict):
@@ -77,15 +111,15 @@ def analyze_pg_groups(hccl_dict):
         if len(scheduled_ops) == len(group):
             record_id = scheduled_ops[0]["record_id"]
             name = scheduled_ops[0]["name"]
-            all_same = all(op["record_id"] == record_id and op["name"] == name for op in scheduled_ops)
-            if all_same:
+            if all(op["record_id"] == record_id and op["name"] == name for op in scheduled_ops):
                 logging.info(
-                    f"The pg_id {pg_id}'s Communication Operator {name}"
-                    " executed too slowly, causing the HCCL to time out."
+                    f"The pg_id {pg_id}'s Communication Operator {name} "
+                    "executed too slowly, causing the HCCL to time out."
                 )
+                continue
 
-        # 情况 2: 存在 completed 算子且 该算子的record_id 比其他 scheduled 算子少 1
-        elif completed_ops and scheduled_ops:
+        # 情况 2: 存在 completed 算子且该算子的 record_id 比其他 scheduled 算子少 1
+        if completed_ops and scheduled_ops:
             completed_op = completed_ops[0]
             scheduled_record_id = scheduled_ops[0]["record_id"]
             if completed_op["record_id"] == scheduled_record_id - 1:
@@ -94,36 +128,44 @@ def analyze_pg_groups(hccl_dict):
                     "Computational task took too long, causing the other ranks' "
                     "HCCL task to time out."
                 )
+                continue
 
         # 情况 3: 所有算子均为 completed
-        elif not scheduled_ops and completed_ops:
+        if not scheduled_ops and completed_ops:
             latest_op = max(completed_ops, key=lambda x: x["time_discovered_completed_ns"] or 0)
             logging.info(
                 f"The computational task of the pg_id {pg_id} "
-                f"after the communication operator {latest_op['name']} " 
+                f"after the communication operator {latest_op['name']} "
                 "took too long."
             )
+            continue
 
-        else:
-            logging.info(f"The situation cannot be recognized!")
+        # 无法识别的情况
+        logging.info(f"The situation for pg_id {pg_id} cannot be recognized!")
 
 
 def main():
-    # 设置默认值
-    default_path = os.getenv("TORCH_HCCL_DEBUG_INFO_TEMP_FILE")
-    default_world_size = 8
-
     # 使用 argparse 解析命令行参数
-    parser = argparse.ArgumentParser(description="Process HCCL debug info.")
-    parser.add_argument('--path', type=str, default=default_path, help='Path to the recorder data file')
-    parser.add_argument('--world-size', type=int, default=default_world_size, help='World size for the operation')
-    
+    parser = argparse.ArgumentParser(description="PyTorch Flight recorder analyzing script.")
+    parser.add_argument(
+        "trace_dir",
+        type=str,
+        help="Directory containing one trace file per rank, named with <prefix>_<rank>.",
+    )
+    parser.add_argument(
+        "-p",
+        "--prefix",
+        help=(
+            "Common filename prefix to strip such that rank can be extracted. "
+            "If not specified, will attempt to infer a common prefix."
+        ),
+        default=None,
+    )
     args = parser.parse_args()
 
-    logging.info("Path: %r", args.path)
-    logging.info("World Size: %r", args.world_size)
+    path = get_valid_read_path(args.trace_dir, is_dir=True)
 
-    recorder_dict = load_recorder_data(args.path, args.world_size)
+    recorder_dict = load_recorder_data(path, args.prefix)
     if not recorder_dict:
         logging.error("No valid recorder data found.")
         return
