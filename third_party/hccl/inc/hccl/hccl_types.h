@@ -20,6 +20,8 @@ const uint32_t HCCL_COMM_DEFAULT_BUFFSIZE = 200;                // 200MB buffer 
 const uint32_t HCCL_COMM_DEFAULT_DETERMINISTIC = 0;             // Disable deterministic calculations
 const uint32_t COMM_NAME_MAX_LENGTH = 128;
 const uint32_t UDI_MAX_LENGTH = 128;
+const uint32_t HCCL_COMM_BUFFERSIZE_CONFIG_NOT_SET = 0xffffffff;
+const uint32_t HCCL_COMM_DETERMINISTIC_CONFIG_NOT_SET = 0xffffffff;
 const uint32_t HCCL_COMM_TRAFFIC_CLASS_CONFIG_NOT_SET = 0xffffffff;
 const uint32_t HCCL_COMM_SERVICE_LEVEL_CONFIG_NOT_SET = 0xffffffff;
 const uint32_t HCCL_COMM_DEFAULT_OP_EXPANSION_MODE = 0;
@@ -139,6 +141,7 @@ typedef enum {
     HCCL_COMM_CONFIG_DETERMINISTIC = 1,
     HCCL_COMM_CONFIG_COMM_NAME = 2,
     HCCL_COMM_CONFIG_OP_EXPANSION_MODE = 3,
+    HCCL_COMM_CONFIG_SUPPORT_INIT_BY_ENV = 4,
     HCCL_COMM_CONFIG_RESERVED,
 } HcclCommConfigCapability;
 #ifdef __cplusplus
