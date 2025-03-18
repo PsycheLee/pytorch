@@ -199,7 +199,5 @@ aclError AclmdlUnload(uint32_t modelId);
 
 bool IsCaptureSupported();
 
-aclError AclsysGetCANNVersion(aclCANNPackageName name, aclCANNPackageVersion *version);
-
 } // namespace acl
 } // namespace c10_npu

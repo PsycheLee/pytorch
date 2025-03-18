@@ -75,7 +75,6 @@ LOAD_FUNCTION(aclmdlCaptureEnd)
 LOAD_FUNCTION(aclmdlDebugPrint)
 LOAD_FUNCTION(aclmdlExecuteAsync)
 LOAD_FUNCTION(aclmdlUnload)
-LOAD_FUNCTION(aclsysGetCANNVersion)
 
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -527,13 +526,12 @@ aclError AclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t size, const aclrt
                             "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:1g configuration "
                             "is enabled, but the pre-allocated number of 1G large pages is insufficient "
                             "or 1G large-page memory pre-allocation is not enabled.");
-        aclrtPhysicalMemProp prop_update = {};
-        prop_update.handleType = prop->handleType;
-        prop_update.allocationType = prop->allocationType;
-        prop_update.memAttr = ACL_HBM_MEM_HUGE;
-        prop_update.location.type = prop->location.type;
-        prop_update.location.id = prop->location.id;
-        prop_update.reserve = prop->reserve;
+        aclrtPhysicalMemProp prop_update = {prop->handleType,
+                                            prop->allocationType,
+                                            ACL_HBM_MEM_HUGE,
+                                            {prop->location.type,
+                                             prop->location.id},
+                                            prop->reserve};
         ret = func(handle, size, &prop_update, flags);
     }
     return ret;
@@ -849,18 +847,5 @@ bool IsCaptureSupported()
     return is_support;
 }
 
-aclError AclsysGetCANNVersion(aclCANNPackageName name, aclCANNPackageVersion *version)
-{
-    typedef aclError(*AclsysGetCANNVersionFunc)(aclCANNPackageName, aclCANNPackageVersion*);
-    static AclsysGetCANNVersionFunc func = nullptr;
-    if (func == nullptr) {
-        func = (AclsysGetCANNVersionFunc)GET_FUNC(aclsysGetCANNVersion);
-        if (func == nullptr) {
-            return ACL_ERROR_FEATURE_UNSUPPORTED;
-        }
-    }
-    TORCH_CHECK(func, "Failed to find function ", "aclsysGetCANNVersion", PTA_ERROR(ErrCode::NOT_FOUND));
-    return func(name, version);
-}
 } // namespace acl
 } // namespace c10
