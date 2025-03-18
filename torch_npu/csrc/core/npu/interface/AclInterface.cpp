@@ -75,6 +75,7 @@ LOAD_FUNCTION(aclmdlCaptureEnd)
 LOAD_FUNCTION(aclmdlDebugPrint)
 LOAD_FUNCTION(aclmdlExecuteAsync)
 LOAD_FUNCTION(aclmdlUnload)
+LOAD_FUNCTION(aclsysGetCANNVersion)
 
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -529,8 +530,8 @@ aclError AclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t size, const aclrt
         aclrtPhysicalMemProp prop_update = {prop->handleType,
                                             prop->allocationType,
                                             ACL_HBM_MEM_HUGE,
-                                            {prop->location.type,
-                                             prop->location.id},
+                                            {prop->location.id,
+                                             prop->location.type},
                                             prop->reserve};
         ret = func(handle, size, &prop_update, flags);
     }
