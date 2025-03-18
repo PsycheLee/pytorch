@@ -83,10 +83,17 @@ int MstxMgr::getRangeId()
 {
     return ptRangeId_++;
 }
-
-mstxDomainHandle_t MstxMgr::createDomain(const char* name)
+mstxDomainHandle_t MstxMgr::createProfDomain(const char *name)
 {
-    if (!isMsleaksEnable() && !isMstxEnable()) {
+    if (!isMstxEnable())
+    {
+        return nullptr;
+    }
+    return at_npu::native::MstxDomainCreateA(name);
+}
+mstxDomainHandle_t MstxMgr::createLeaksDomain(const char *name)
+{
+    if (!isMsleaksEnable()) {
         return nullptr;
     }
     return at_npu::native::MstxDomainCreateA(name);
