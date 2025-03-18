@@ -8,33 +8,34 @@ import argparse
 from check_path import get_valid_read_path
 
 __all__ = []
-exp = re.compile(r"([\w\-\_]*?)(\d+)$")
+exp = re.compile(r"^([a-zA-Z0-9_]{0,100}?)(\d+)$")
 MAX_DEPTH = 3
 
 
 logging.basicConfig(
-    level=logging.INFO,  # 设置日志级别为 INFO
-    format="%(asctime)s - %(levelname)s - %(message)s",  # 设置日志格式
-    handlers=[logging.StreamHandler()],  # 输出到控制台
+    level=logging.INFO,  # Set the log level to INFO
+    format="%(asctime)s - %(levelname)s - %(message)s",  # Set format
+    handlers=[logging.StreamHandler()],  # Output to console
 )
 
 
 SAFE_CLASSES = {
-    # 内置安全类型
+    # Built-in security type
     "builtins": {"str", "int", "float", "list", "dict", "tuple"},
 }
 
 
 class SafeUnpickler(pickle.Unpickler):
     def find_class(self, module, name):
-        # 检查模块和类是否在白名单中
+        # Check if the module and class are in the whitelist
         if module in SAFE_CLASSES and name in SAFE_CLASSES[module]:
             return super().find_class(module, name)
         raise pickle.UnpicklingError(f"Forbidden class: {module}.{name}")
 
 
 def determine_prefix(files):
-    """如果用户未指定prefix，推断出prefix。如果无法确定，则要求用户手动指定。"""
+    """If the user does not specify a prefix, the prefix is ​​inferred.
+    If it cannot be determined, the user is asked to specify it manually."""
     possible_prefixes: defaultdict[str, set[int]] = defaultdict(set)
     for f in files:
         m = exp.search(f)
@@ -43,7 +44,6 @@ def determine_prefix(files):
             possible_prefixes[p].add(int(r))
     if len(possible_prefixes) == 1:
         prefix = next(iter(possible_prefixes))
-        logging.debug("Inferred common prefix %r", prefix)
         return prefix
     else:
         raise ValueError(
@@ -53,7 +53,7 @@ def determine_prefix(files):
 
 
 def load_recorder_data(path, prefix):
-    """加载所有 rank 的 recorder 数据"""
+    """Load recorder data for all ranks"""
     details = {}
     for root, _, files in os.walk(path):
         current_depth = root.count(os.sep) - path.count(os.sep)
@@ -75,7 +75,7 @@ def load_recorder_data(path, prefix):
 def read_dump(prefix, filename):
     basename = os.path.basename(filename)
     try:
-        rank = int(basename[len(prefix):])
+        rank = int(basename[len(prefix) :])
     except ValueError as e:
         raise ValueError(f"Cannot extract rank from '{basename}' with prefix '{prefix}'.") from e
     filename = get_valid_read_path(filename)
@@ -88,7 +88,7 @@ def read_dump(prefix, filename):
 
 
 def extract_hccl_info(recorder_dict):
-    """从 recorder 数据中提取 HCCL 相关信息"""
+    """Extract HCCL related information from recorder data"""
     hccl_dict = {}
     for rank, recorder in recorder_dict.items():
         entries = recorder.get("entries", [])
@@ -106,7 +106,7 @@ def extract_hccl_info(recorder_dict):
 
 
 def analyze_pg_groups(hccl_dict):
-    """分析 HCCL 数据，按 pg_id 分组并检查问题"""
+    """Analyze HCCL data, group by pg_id and check for problems"""
     pg_groups = defaultdict(list)
     for _, op in hccl_dict.items():
         pg_groups[op["pg_id"]].append(op)
@@ -114,7 +114,7 @@ def analyze_pg_groups(hccl_dict):
     for pg_id, group in pg_groups.items():
         scheduled_ops = [op for op in group if op["state"] == "scheduled"]
         completed_ops = [op for op in group if op["state"] == "completed"]
-        # 情况 1: 所有卡都是 scheduled，且 record_id 和 name 相同
+        # Case 1: All NPUs are scheduled and have the same record_id and name
         if len(scheduled_ops) == len(group):
             record_id = scheduled_ops[0]["record_id"]
             name = scheduled_ops[0]["name"]
@@ -125,7 +125,7 @@ def analyze_pg_groups(hccl_dict):
                 )
                 continue
 
-        # 情况 2: 存在 completed 算子且该算子的 record_id 比其他 scheduled 算子少 1
+        # Case 2: There is a completed operator and its record_id is 1 less than other scheduled operators
         if completed_ops and scheduled_ops:
             completed_op = completed_ops[0]
             scheduled_record_id = scheduled_ops[0]["record_id"]
@@ -137,7 +137,7 @@ def analyze_pg_groups(hccl_dict):
                 )
                 continue
 
-        # 情况 3: 所有算子均为 completed
+        # Case 3: All operators are completed
         if not scheduled_ops and completed_ops:
             latest_op = max(completed_ops, key=lambda x: x["time_discovered_completed_ns"] or 0)
             logging.info(
@@ -147,12 +147,12 @@ def analyze_pg_groups(hccl_dict):
             )
             continue
 
-        # 无法识别的情况
+        # Unrecognized cases
         logging.info(f"The situation for pg_id {pg_id} cannot be recognized!")
 
 
 def main():
-    # 使用 argparse 解析命令行参数
+    # Parsing command line arguments with argparse
     parser = argparse.ArgumentParser(description="PyTorch Flight recorder analyzing script.")
     parser.add_argument(
         "trace_dir",
@@ -178,10 +178,10 @@ def main():
         logging.error("No valid recorder data found.")
         return
 
-    # 提取 HCCL 信息
+    # Extract HCCL information
     hccl_dict = extract_hccl_info(recorder_dict)
 
-    # 分析 HCCL 数据
+    # Analyzing HCCL data
     analyze_pg_groups(hccl_dict)
 
 
