@@ -24,10 +24,10 @@
 #include "torch_npu/csrc/core/npu/sys_ctrl/npu_sys_ctrl.h"
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
 #include "torch_npu/csrc/profiler/npu_profiler.h"
+#include "torch_npu/csrc/npu/GetCANNInfo.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
-#include "torch_npu/npu/GetCANNInfo.h"
 
 std::string format_size(uint64_t size)
 {
@@ -97,8 +97,10 @@ constexpr size_t kRoundLarge = 2097152; // round up large allocs to 2 MiB
 constexpr size_t kAlignRoundLarge = 16384; // round up large allocs to 16 KB
 constexpr size_t kSmallPoolVirAddrSize = 2147483648; // 2 GB
 constexpr size_t kLargePoolVirAddrSize = 10737418240; // 10 GB
-const string kMinCannVersion = "8.1.RC1"; // minimum cann version which supports 1g mem 8.1.RC1
-const string kMinDriverVersion = "25.0.RC1"; // minimum driver version which supports 1g mem 25.0.RC1
+const std::string kMinCannVersion = "8.1.RC1"; // minimum cann version which supports 1g mem 8.1.RC1
+const std::string kMinDriverVersion = "25.0.RC1"; // minimum driver version which supports 1g mem 25.0.RC1
+const std::string kCannModule = "CANN"; // cann module name
+const std::string kDriverModule = "DRIVER"; // driver module name
 
 using StatTypes = std::array<bool, static_cast<size_t>(StatType::NUM_TYPES)>;
 
@@ -141,31 +143,35 @@ void update_stat_array(
       });
 }
 
+inline bool IsCANNSupported()
+{
+    if (!IsGteCANNVersion(kMinCannVersion, kCannModule)) {
+        TORCH_NPU_WARN_ONCE("The application for 1G large-page physical memory failed. "
+        "Using the HUGE_MEM memory page allocation method may result in performance degradation. "
+        "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:1g configuration is enabled, "
+        "but the current driver version does not support this feature. "
+        "Please upgrade the CANN package version.");
+        return false;
+    }
+
+    if (!IsGteCANNVersion(kMinDriverVersion, kDriverModule)) {
+        TORCH_NPU_WARN_ONCE("The application for 1G large-page physical memory failed. "
+        "Using the HUGE_MEM memory page allocation method may result in performance degradation. "
+        "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:1g configuration is enabled, "
+        "but the current driver version does not support this feature. "
+        "Please upgrade the CANN package version 1-2.");
+        return false;
+    }
+    return true;
+}
+
 bool IsMallocPage1GMem(bool is_small_pool)
 {
     static bool is_support_page_size_1g = []() {
         if (!c10_npu::NPUCachingAllocator::isConfig1GPageSizeEnable()) {
             return false;
         }
-
-        if (!IsGteCANNVersion("8.1.RC1", "CANN")) {
-            TORCH_NPU_WARN_ONCE("The application for 1G large-page physical memory failed. "
-            "Using the HUGE_MEM memory page allocation method may result in performance degradation. "
-            "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:1g configuration is enabled, "
-            "but the current driver version does not support this feature. "
-            "Please upgrade the CANN package version.");
-            return false;
-        }
-
-        if (!IsGteCANNVersion("25.0.RC1", "DRIVER")) {
-            TORCH_NPU_WARN_ONCE("The application for 1G large-page physical memory failed. "
-            "Using the HUGE_MEM memory page allocation method may result in performance degradation. "
-            "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:1g configuration is enabled, "
-            "but the current driver version does not support this feature. "
-            "Please upgrade the CANN package version 1-2.");
-            return false;
-        }
-        return true;
+        return IsCANNSupported();
     }();
 
     return !is_small_pool && is_support_page_size_1g;
