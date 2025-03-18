@@ -27,7 +27,7 @@ export TORCH_HCCL_DEBUG_INFO_TEMP_FILE=/tmp/  #保存诊断信息的文件路径
 ### 2 工具使用方法
 
 ```
-python fr_trace.py <dump dir containing trace files>
+python fr_trace.py <dump dir containing trace files> <--prefix prefix for files>
 ```
 
 脚本从命令行参数传入 `dump dir` 的值，为必选值。
@@ -36,13 +36,12 @@ python fr_trace.py <dump dir containing trace files>
 
 | 参数名| 含义 | 使用限制 |
 | --- | --- | --- | 
-| path | 飞行记录器的日志 | 可选。数据类型：string 默认为环境变量中的TORCH_HCCL_DEBUG_INFO_TEMP_FILE,若设置日志格式指定有前缀，则需要在路径中加入前缀 | 
-| world_size | 同一个通信域中的卡数 | 可选。数据类型：int 默认为8 |
+| dump dir | 飞行记录器的分析路径 | 必选。数据类型：string 待分析的飞行记录器的日志路径 | 
+| -p, --prefix | 文件路径前缀 | 可选。数据类型：str 日志文件共同前缀，如果不指定将自动判断生成 | 
+
 
 ### 3 输出示例
 
 ```
-2025-02-19 08:10:07,160 - INFO - Path: /tmp/
-2025-02-19 08:10:07,160 - INFO - World Size: 8
 2025-02-19 08:10:07,162 - INFO - The pg_id 0's rank 0's Computational task took too long, causing the other ranks' HCCL task to time out.
 ```

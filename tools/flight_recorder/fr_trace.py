@@ -9,6 +9,7 @@ from check_path import get_valid_read_path
 
 __all__ = []
 exp = re.compile(r"([\w\-\_]*?)(\d+)$")
+MAX_DEPTH = 3
 
 
 logging.basicConfig(
@@ -42,7 +43,7 @@ def determine_prefix(files):
             possible_prefixes[p].add(int(r))
     if len(possible_prefixes) == 1:
         prefix = next(iter(possible_prefixes))
-        logging.debug("Inferred common prefix %s", prefix)
+        logging.debug("Inferred common prefix %r", prefix)
         return prefix
     else:
         raise ValueError(
@@ -55,6 +56,12 @@ def load_recorder_data(path, prefix):
     """加载所有 rank 的 recorder 数据"""
     details = {}
     for root, _, files in os.walk(path):
+        current_depth = root.count(os.sep) - path.count(os.sep)
+        if current_depth > MAX_DEPTH:
+                logging.error(
+                    "The current file depth has exceeded the maximum depth limit, "
+                    f"which is set to {MAX_DEPTH}.")
+                break
         if prefix is None:
             prefix = determine_prefix(files)
         for f in files:
@@ -69,7 +76,10 @@ def load_recorder_data(path, prefix):
 
 def read_dump(prefix, filename):
     basename = os.path.basename(filename)
-    rank = int(basename[len(prefix) :])
+    try:
+        rank = int(basename[len(prefix):])
+    except ValueError:
+        raise ValueError(f"Cannot extract rank from '{basename}' with prefix '{prefix}'.")    
     filename = get_valid_read_path(filename)
     try:
         with open(filename, "rb") as infile:
@@ -106,7 +116,6 @@ def analyze_pg_groups(hccl_dict):
     for pg_id, group in pg_groups.items():
         scheduled_ops = [op for op in group if op["state"] == "scheduled"]
         completed_ops = [op for op in group if op["state"] == "completed"]
-
         # 情况 1: 所有卡都是 scheduled，且 record_id 和 name 相同
         if len(scheduled_ops) == len(group):
             record_id = scheduled_ops[0]["record_id"]
