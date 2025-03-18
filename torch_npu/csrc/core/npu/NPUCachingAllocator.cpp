@@ -16,7 +16,6 @@
 #include "third_party/acl/inc/acl/acl_base.h"
 #include "third_party/acl/inc/acl/acl_rt.h"
 #include "torch_npu/csrc/core/npu/interface/AsyncTaskQueueInterface.h"
-#include "torch_npu/csrc/core/npu/interface/AclInterface.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
 #include "torch_npu/csrc/core/npu/NPURecovery.h"
@@ -28,7 +27,7 @@
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/sanitizer/NPUTrace.h"
 #endif
-#include "torch_npu/csrc/utils/CannVersion.h"
+#include "torch_npu/npu/GetCANNInfo.h"
 
 std::string format_size(uint64_t size)
 {
@@ -98,11 +97,8 @@ constexpr size_t kRoundLarge = 2097152; // round up large allocs to 2 MiB
 constexpr size_t kAlignRoundLarge = 16384; // round up large allocs to 16 KB
 constexpr size_t kSmallPoolVirAddrSize = 2147483648; // 2 GB
 constexpr size_t kLargePoolVirAddrSize = 10737418240; // 10 GB
-constexpr size_t kCannMajor = 8; // minimum cann version which supports 1g mem 8.1
-constexpr size_t kCannMinor = 1; // minimum cann version which supports 1g mem 8.1
-constexpr size_t kDriverMajor = 25; // minimum driver version which supports 1g mem 25.0
-constexpr size_t kDriverMinor = 0; // minimum driver version which supports 1g mem 25.0
-
+const string kMinCannVersion = "8.1.RC1"; // minimum cann version which supports 1g mem 8.1.RC1
+const string kMinDriverVersion = "25.0.RC1"; // minimum driver version which supports 1g mem 25.0.RC1
 
 using StatTypes = std::array<bool, static_cast<size_t>(StatType::NUM_TYPES)>;
 
@@ -152,13 +148,7 @@ bool IsMallocPage1GMem(bool is_small_pool)
             return false;
         }
 
-        aclCANNPackageVersion cann_version;
-        aclError cann_version_ret = c10_npu::acl::AclsysGetCANNVersion(ACL_PKG_NAME_CANN, &cann_version);
-        if (cann_version_ret != ACL_SUCCESS) {
-            return false;
-        }
-
-        if (!torch_npu::utils::IsCannVersionSufficient(cann_version.version, kCannMajor, kCannMinor)) {
+        if (!IsGteCANNVersion("8.1.RC1", "CANN")) {
             TORCH_NPU_WARN_ONCE("The application for 1G large-page physical memory failed. "
             "Using the HUGE_MEM memory page allocation method may result in performance degradation. "
             "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:1g configuration is enabled, "
@@ -167,13 +157,7 @@ bool IsMallocPage1GMem(bool is_small_pool)
             return false;
         }
 
-        aclCANNPackageVersion driver_version;
-        aclError driver_version_ret = c10_npu::acl::AclsysGetCANNVersion(ACL_PKG_NAME_DRIVER, &driver_version);
-        if (driver_version_ret != ACL_SUCCESS) {
-            return false;
-        }
-
-        if (!torch_npu::utils::IsCannVersionSufficient(driver_version.version, kDriverMajor, kDriverMinor)) {
+        if (!IsGteCANNVersion("25.0.RC1", "DRIVER")) {
             TORCH_NPU_WARN_ONCE("The application for 1G large-page physical memory failed. "
             "Using the HUGE_MEM memory page allocation method may result in performance degradation. "
             "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:1g configuration is enabled, "
