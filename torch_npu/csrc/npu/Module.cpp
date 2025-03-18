@@ -494,7 +494,7 @@ PyObject* THNPModule_msTxMark(PyObject* self, PyObject* args)
     HANDLE_TH_ERRORS
     const char *input_string;
     if (!PyArg_ParseTuple(args, "s", &input_string)) {
-        return NULL;
+        return nullptr;
     }
     torch_npu::profiler::Mark(input_string);
 
@@ -713,7 +713,7 @@ PyObject* THNPModule_getDeviceUtilizationRate_wrap(PyObject* self, PyObject* dev
     } else if (cube != DEVICE_UTILIZATION_NOT_SUPPORT && vector != DEVICE_UTILIZATION_NOT_SUPPORT) {
         util_rate = (cube + vector) / 2;
     }
-    THPUtils_assert(util_rate <=100 && util_rate >= 0, "invalid result to util_rate", PTA_ERROR(ErrCode::VALUE));
+    THPUtils_assert(util_rate <= 100 && util_rate >= 0, "invalid result to util_rate", PTA_ERROR(ErrCode::VALUE));
     return PyLong_FromLong(util_rate);
     END_HANDLE_TH_ERRORS
 }
@@ -1073,7 +1073,7 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
                 to_gather_dest.emplace_back(trace_entry);
             }
             trace_entry[action_s] = action_to_str(te.action_);
-            trace_entry[TraceEntry::OOM == te.action_ ? device_free_s : addr_s] = te.addr_;
+            trace_entry[te.action_ == TraceEntry::OOM ? device_free_s : addr_s] = te.addr_;
             trace_entry[size_s] = te.size_;
             trace_entry[stream_s] = int64_t(te.stream_);
             trace.append(trace_entry);
@@ -1395,8 +1395,8 @@ PyObject* THNPModule_tensor_construct_from_storage(PyObject* self, PyObject* arg
     HANDLE_TH_ERRORS
     static torch::PythonArgParser parser(
         {"set_storage_with_format_(Storage source)", },
-        /* traceable= */ false
-        );
+        /* traceable= */
+        false);
 
     torch::ParsedArgs<1> parsed_args;
     auto _r = parser.parse(args, nullptr, parsed_args);
@@ -1549,64 +1549,65 @@ PyObject* THNPModule_npu_clear_fft_plan_cache(PyObject* self, PyObject* noargs)
 }
 
 static struct PyMethodDef THNPModule_methods[] = {
-    {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
-    {"_npu_set_run_yet_variable_to_false", (PyCFunction)THNPModule_set_run_yet_variable_to_false_wrap, METH_NOARGS, nullptr},
-    {"_npu_synchronize", (PyCFunction)THNPModule_npuSynchronize, METH_NOARGS, nullptr},
-    {"_npu_setDevice", (PyCFunction)THNPModule_setDevice_wrap, METH_O, nullptr},
-    {"_npu_getDevice", (PyCFunction)THNPModule_getDevice_wrap, METH_NOARGS, nullptr},
-    {"_npu_stopDevice", (PyCFunction)THNPModule_stopDevice_wrap, METH_O, nullptr},
-    {"_npu_restart_device", (PyCFunction)THNPModule_restart_device_wrap, METH_O, nullptr},
-    {"_npu_check_uce_in_memory", (PyCFunction)THNPModule_check_uce_in_memory_wrap, METH_O, nullptr},
-    {"_npu_stress_detect", (PyCFunction)THNPModule_stressDetect_wrap, METH_NOARGS, nullptr},
-    {"_npu_getLocalDevice", (PyCFunction)THNPModule_getLocalDevice_wrap, METH_NOARGS, nullptr},
-    {"_npu_getDeviceCount", (PyCFunction)THNPModule_getDeviceCount_wrap, METH_NOARGS, nullptr},
-    {"_npu_canDeviceAccessPeer", (PyCFunction)THNPModule_npuCanDeviceAccessPeer_wrap, METH_VARARGS, nullptr},
-    {"_npu_getDeviceUtilizationRate", (PyCFunction)THNPModule_getDeviceUtilizationRate_wrap, METH_O, nullptr},
-    {"_npu_getCurrentStream", (PyCFunction)THNPModule_getCurrentStream_wrap, METH_O, nullptr},
-    {"_npu_getDefaultStream", (PyCFunction)THNPModule_getDefaultStream_wrap, METH_O, nullptr},
+    {"_npu_init", static_cast<PyCFunction>(THNPModule_initExtension), METH_NOARGS, nullptr},
+    {"_npu_set_run_yet_variable_to_false", static_cast<PyCFunction>(THNPModule_set_run_yet_variable_to_false_wrap), METH_NOARGS, nullptr},
+    {"_npu_synchronize", static_cast<PyCFunction>(THNPModule_npuSynchronize), METH_NOARGS, nullptr},
+    {"_npu_setDevice", static_cast<PyCFunction>(THNPModule_setDevice_wrap), METH_O, nullptr},
+    {"_npu_getDevice", static_cast<PyCFunction>(THNPModule_getDevice_wrap), METH_NOARGS, nullptr},
+    {"_npu_stopDevice", static_cast<PyCFunction>(THNPModule_stopDevice_wrap), METH_O, nullptr},
+    {"_npu_restart_device", static_cast<PyCFunction>(THNPModule_restart_device_wrap), METH_O, nullptr},
+    {"_npu_check_uce_in_memory", static_cast<PyCFunction>(THNPModule_check_uce_in_memory_wrap), METH_O, nullptr},
+    {"_npu_stress_detect", static_cast<PyCFunction>(THNPModule_stressDetect_wrap), METH_NOARGS, nullptr},
+    {"_npu_getLocalDevice", static_cast<PyCFunction>(THNPModule_getLocalDevice_wrap), METH_NOARGS, nullptr},
+    {"_npu_getDeviceCount", static_cast<PyCFunction>(THNPModule_getDeviceCount_wrap), METH_NOARGS, nullptr},
+    {"_npu_canDeviceAccessPeer", static_cast<PyCFunction>(THNPModule_npuCanDeviceAccessPeer_wrap), METH_VARARGS, nullptr},
+    {"_npu_getDeviceUtilizationRate", static_cast<PyCFunction>(THNPModule_getDeviceUtilizationRate_wrap), METH_O, nullptr},
+    {"_npu_getCurrentStream", static_cast<PyCFunction>(THNPModule_getCurrentStream_wrap), METH_O, nullptr},
+    {"_npu_getDefaultStream", static_cast<PyCFunction>(THNPModule_getDefaultStream_wrap), METH_O, nullptr},
     {"_npu_setStream", (PyCFunction)THNPModule_setStream_wrap,  METH_VARARGS | METH_KEYWORDS, nullptr},
-    {"_npu_isCurrentStreamCapturing", (PyCFunction)THNPModule_isCurrentStreamCapturing_wrap, METH_NOARGS, nullptr},
-    {"_npu_is_jit_compile_false", (PyCFunction)THNPModule_is_jit_compile_false_wrap, METH_NOARGS, nullptr},
-    {"_npu_setMemoryFraction", (PyCFunction) THNPModule_setMemoryFraction, METH_VARARGS, nullptr},
-    {"_npu_emptyCache", (PyCFunction) THNPModule_emptyCache, METH_NOARGS, nullptr},
-    {"_npu_memoryStats", (PyCFunction) THNPModule_memoryStats, METH_O, nullptr},
-    {"_npu_resetAccumulatedMemoryStats", (PyCFunction) THNPModule_resetAccumulatedMemoryStats, METH_O, nullptr},
-    {"_npu_resetPeakMemoryStats", (PyCFunction) THNPModule_resetPeakMemoryStats, METH_O,  nullptr},
-    {"_npu_memorySnapshot", (PyCFunction) THNPModule_memorySnapshot, METH_NOARGS, nullptr},
+    {"_npu_isCurrentStreamCapturing", static_cast<PyCFunction>(THNPModule_isCurrentStreamCapturing_wrap), METH_NOARGS, nullptr},
+    {"_npu_is_jit_compile_false", static_cast<PyCFunction>(THNPModule_is_jit_compile_false_wrap), METH_NOARGS, nullptr},
+    {"_npu_setMemoryFraction", static_cast<PyCFunction>(THNPModule_setMemoryFraction), METH_VARARGS, nullptr},
+    {"_npu_emptyCache", static_cast<PyCFunction>(THNPModule_emptyCache), METH_NOARGS, nullptr},
+    {"_npu_memoryStats", static_cast<PyCFunction>(THNPModule_memoryStats), METH_O, nullptr},
+    {"_npu_resetAccumulatedMemoryStats", static_cast<PyCFunction>(THNPModule_resetAccumulatedMemoryStats), METH_O, nullptr},
+    {"_npu_resetPeakMemoryStats", static_cast<PyCFunction>(THNPModule_resetPeakMemoryStats), METH_O,  nullptr},
+    {"_npu_memorySnapshot", static_cast<PyCFunction>(THNPModule_memorySnapshot), METH_NOARGS, nullptr},
     {"_npu_attach_out_of_memory_observer", THNPModule_attachOutOfMemoryObserver, METH_O, nullptr},
-    {"_npu_npuCachingAllocator_raw_alloc", (PyCFunction)THNPModule_npuCachingAllocator_raw_alloc, METH_VARARGS, nullptr},
-    {"_npu_npuCachingAllocator_raw_delete", (PyCFunction)THNPModule_npuCachingAllocator_raw_delete, METH_O, nullptr},
-    {"_npu_getAllocatorBackend", (PyCFunction)THNPModule_getAllocatorBackend, METH_NOARGS, nullptr},
-    {"_npu_lock_mutex",   (PyCFunction)THNPModule_npuLockMutex,   METH_NOARGS,  nullptr},
-    {"_npu_unlock_mutex", (PyCFunction)THNPModule_npuUnlockMutex, METH_NOARGS,  nullptr},
-    {"_npu_initDump", (PyCFunction)THNPModule_initDump, METH_NOARGS, nullptr},
-    {"_npu_setDump", (PyCFunction)THNPModule_setDump, METH_O, nullptr},
-    {"_npu_finalizeDump", (PyCFunction)THNPModule_finalizeDump, METH_NOARGS, nullptr},
-    {"_npu_setOption", (PyCFunction)THNPModule_setOption_wrap, METH_O, nullptr},
-    {"_npu_get_soc_version", (PyCFunction)THNPModule_npu_get_soc_version, METH_NOARGS, nullptr},
-    {"_enable_overflow_npu", (PyCFunction)THNPModule_enable_overflow_npu, METH_NOARGS, nullptr},
-    {"_npu_is_support_inf_nan", (PyCFunction)THNPModule_npu_is_support_inf_nan, METH_NOARGS, nullptr},
-    {"_npu_is_bf16_supported", (PyCFunction)THNPModule_npu_is_bf16_supported, METH_NOARGS, nullptr},
-    {"_check_overflow_npu", (PyCFunction)THNPModule_check_overflow_npu, METH_NOARGS, nullptr},
-    {"_clear_overflow_npu", (PyCFunction)THNPModule_clear_overflow_npu, METH_NOARGS, nullptr},
-    {"_npu_getOption", (PyCFunction)THNPModule_getOption_wrap, METH_O, nullptr},
-    {"_npu_set_sync_debug_mode", (PyCFunction)THNPModule_npu_set_sync_debug_mode, METH_O, nullptr},
-    {"_npu_get_sync_debug_mode", (PyCFunction)THNPModule_npu_get_sync_debug_mode, METH_NOARGS, nullptr},
-    {"_tensor_construct_from_storage", (PyCFunction)THNPModule_tensor_construct_from_storage, METH_VARARGS, nullptr},
-    {"_tensor_storage_resize", (PyCFunction)THNPModule_tensor_storage_resize, METH_VARARGS, nullptr},
-    {"_mark", (PyCFunction)THNPModule_msTxMark, METH_VARARGS, nullptr},
-    {"_npu_set_call_state", (PyCFunction)THNPModule_npu_set_call_state, METH_O, nullptr},
-    {"_npu_set_module_train_state", (PyCFunction)THNPModule_npu_set_module_train_state, METH_O, nullptr},
-    {"_get_silent_check_version", (PyCFunction)THNPModule_npu_get_silent_check_version, METH_NOARGS, nullptr},
-    {"_npu_set_threads_affinity", (PyCFunction)THNPModule_npu_set_thread_affinity, METH_NOARGS, nullptr},
-    {"_npu_reset_threads_affinity", (PyCFunction)THNPModule_npu_reset_thread_affinity, METH_NOARGS, nullptr},
-    {"_npu_set_fft_plan_cache_max_size", (PyCFunction)THNPModule_npu_set_fft_plan_cache_max_size, METH_VARARGS, nullptr},
-    {"_npu_get_fft_plan_cache_max_size", (PyCFunction)THNPModule_npu_get_fft_plan_cache_max_size, METH_NOARGS, nullptr},
-    {"_npu_get_fft_plan_cache_size", (PyCFunction)THNPModule_npu_get_fft_plan_cache_size, METH_NOARGS, nullptr},
-    {"_npu_clear_fft_plan_cache", (PyCFunction)THNPModule_npu_clear_fft_plan_cache, METH_NOARGS, nullptr},
+    {"_npu_npuCachingAllocator_raw_alloc", static_cast<PyCFunction>(THNPModule_npuCachingAllocator_raw_alloc), METH_VARARGS, nullptr},
+    {"_npu_npuCachingAllocator_raw_delete", static_cast<PyCFunction>(THNPModule_npuCachingAllocator_raw_delete), METH_O, nullptr},
+    {"_npu_getAllocatorBackend", static_cast<PyCFunction>(THNPModule_getAllocatorBackend), METH_NOARGS, nullptr},
+    {"_npu_lock_mutex",   static_cast<PyCFunction>(THNPModule_npuLockMutex),   METH_NOARGS,  nullptr},
+    {"_npu_unlock_mutex", static_cast<PyCFunction>(THNPModule_npuUnlockMutex), METH_NOARGS,  nullptr},
+    {"_npu_initDump", static_cast<PyCFunction>(THNPModule_initDump), METH_NOARGS, nullptr},
+    {"_npu_setDump", static_cast<PyCFunction>(THNPModule_setDump), METH_O, nullptr},
+    {"_npu_finalizeDump", static_cast<PyCFunction>(THNPModule_finalizeDump), METH_NOARGS, nullptr},
+    {"_npu_setOption", static_cast<PyCFunction>(THNPModule_setOption_wrap), METH_O, nullptr},
+    {"_npu_get_soc_version", static_cast<PyCFunction>(THNPModule_npu_get_soc_version), METH_NOARGS, nullptr},
+    {"_enable_overflow_npu", static_cast<PyCFunction>(THNPModule_enable_overflow_npu), METH_NOARGS, nullptr},
+    {"_npu_is_support_inf_nan", static_cast<PyCFunction>(THNPModule_npu_is_support_inf_nan), METH_NOARGS, nullptr},
+    {"_npu_is_bf16_supported", static_cast<PyCFunction>(THNPModule_npu_is_bf16_supported), METH_NOARGS, nullptr},
+    {"_check_overflow_npu", static_cast<PyCFunction>(THNPModule_check_overflow_npu), METH_NOARGS, nullptr},
+    {"_clear_overflow_npu", static_cast<PyCFunction>(THNPModule_clear_overflow_npu), METH_NOARGS, nullptr},
+    {"_npu_getOption", static_cast<PyCFunction>(THNPModule_getOption_wrap), METH_O, nullptr},
+    {"_npu_set_sync_debug_mode", static_cast<PyCFunction>(THNPModule_npu_set_sync_debug_mode), METH_O, nullptr},
+    {"_npu_get_sync_debug_mode", static_cast<PyCFunction>(THNPModule_npu_get_sync_debug_mode), METH_NOARGS, nullptr},
+    {"_tensor_construct_from_storage", static_cast<PyCFunction>(THNPModule_tensor_construct_from_storage), METH_VARARGS, nullptr},
+    {"_tensor_storage_resize", static_cast<PyCFunction>(THNPModule_tensor_storage_resize), METH_VARARGS, nullptr},
+    {"_mark", static_cast<PyCFunction>(THNPModule_msTxMark), METH_VARARGS, nullptr},
+    {"_npu_set_call_state", static_cast<PyCFunction>(THNPModule_npu_set_call_state), METH_O, nullptr},
+    {"_npu_set_module_train_state", static_cast<PyCFunction>(THNPModule_npu_set_module_train_state), METH_O, nullptr},
+    {"_get_silent_check_version", static_cast<PyCFunction>(THNPModule_npu_get_silent_check_version), METH_NOARGS, nullptr},
+    {"_npu_set_threads_affinity", static_cast<PyCFunction>(THNPModule_npu_set_thread_affinity), METH_NOARGS, nullptr},
+    {"_npu_reset_threads_affinity", static_cast<PyCFunction>(THNPModule_npu_reset_thread_affinity), METH_NOARGS, nullptr},
+    {"_npu_set_fft_plan_cache_max_size", static_cast<PyCFunction>(THNPModule_npu_set_fft_plan_cache_max_size), METH_VARARGS, nullptr},
+    {"_npu_get_fft_plan_cache_max_size", static_cast<PyCFunction>(THNPModule_npu_get_fft_plan_cache_max_size), METH_NOARGS, nullptr},
+    {"_npu_get_fft_plan_cache_size", static_cast<PyCFunction>(THNPModule_npu_get_fft_plan_cache_size), METH_NOARGS, nullptr},
+    {"_npu_clear_fft_plan_cache", static_cast<PyCFunction>(THNPModule_npu_clear_fft_plan_cache), METH_NOARGS, nullptr},
     {nullptr}};
 
-TORCH_NPU_API PyMethodDef* THNPModule_get_methods() {
+TORCH_NPU_API PyMethodDef* THNPModule_get_methods()
+{
     return THNPModule_methods;
 }
 
