@@ -58,10 +58,8 @@ def load_recorder_data(path, prefix):
     for root, _, files in os.walk(path):
         current_depth = root.count(os.sep) - path.count(os.sep)
         if current_depth > MAX_DEPTH:
-                logging.error(
-                    "The current file depth has exceeded the maximum depth limit, "
-                    f"which is set to {MAX_DEPTH}.")
-                break
+            logging.error("The current file depth has exceeded the maximum depth limit, which is set to {MAX_DEPTH}.")
+            break
         if prefix is None:
             prefix = determine_prefix(files)
         for f in files:
@@ -77,9 +75,9 @@ def load_recorder_data(path, prefix):
 def read_dump(prefix, filename):
     basename = os.path.basename(filename)
     try:
-        rank = int(basename[len(prefix):])
-    except ValueError:
-        raise ValueError(f"Cannot extract rank from '{basename}' with prefix '{prefix}'.")    
+        rank = int(basename[len(prefix) :])
+    except ValueError as e:
+        raise ValueError(f"Cannot extract rank from '{basename}' with prefix '{prefix}'.") from e
     filename = get_valid_read_path(filename)
     try:
         with open(filename, "rb") as infile:
@@ -164,6 +162,7 @@ def main():
     parser.add_argument(
         "-p",
         "--prefix",
+        type=str,
         help=(
             "Common filename prefix to strip such that rank can be extracted. "
             "If not specified, will attempt to infer a common prefix."
