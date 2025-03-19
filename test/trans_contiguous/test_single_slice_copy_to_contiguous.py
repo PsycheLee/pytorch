@@ -4,7 +4,7 @@ import numpy as np
 import torch_npu
 
 from torch_npu.testing.testcase import TestCase, run_tests
-from torch_npu.testing.common_utils import create_common_tensor, check_operators_in_prof
+from torch_npu.testing.common_utils import create_common_tensor, check_operators_in_prof, SupportedDevices
 
 os.environ["COMBINED_ENABLE"] = "1"  # Open combined-view cases optimization
 
@@ -12,6 +12,7 @@ os.environ["COMBINED_ENABLE"] = "1"  # Open combined-view cases optimization
 
 
 class SingleViewCopyToContiguous(TestCase):
+    @SupportedDevices(['Ascend910A', 'Ascend910P'])
     def test_narrow_copy_contiguous(self, device="npu"):
         # AssertionError: required dtype in [np.bool, np.int32, np.float16, np.float32, np.int8, np.uint8, np.int64]
         # However, considering the dtypes that Transdata supports, only np.float16, np.float32 are tested.
@@ -56,6 +57,7 @@ class SingleViewCopyToContiguous(TestCase):
             self.assertRtolEqual(npu_out2.to("cpu").numpy(), cpu_out2.numpy())
             self.assertRtolEqual(npu_out3.to("cpu").numpy(), cpu_out3.numpy())
 
+    @SupportedDevices(['Ascend910A', 'Ascend910P'])
     def test_strideslice_copy_contiguous(self, device="npu"):
         dtype_list2 = [np.float16, np.float32, np.int8, np.int32, np.uint8, np.bool_]
         format_list2 = [-1]
@@ -107,6 +109,7 @@ class SingleViewCopyToContiguous(TestCase):
                 npu_out6 = npu_input[:, :, :, :, 1:7:3].contiguous()
                 self.assertRtolEqual(npu_out6.to("cpu").numpy(), cpu_out6.numpy())
 
+    @SupportedDevices(['Ascend910A', 'Ascend910P'])
     def test_select_copy_contiguous(self, device="npu"):
         dtype_list = [np.float16, np.float32]
         format_list = [-1]
@@ -125,6 +128,7 @@ class SingleViewCopyToContiguous(TestCase):
                 cpu_out = cpu_input.select(dim, 1).contiguous()
                 self.assertRtolEqual(npu_out.to("cpu").numpy(), cpu_out.numpy())
 
+    @SupportedDevices(['Ascend910A', 'Ascend910P'])
     def test_span_axis_strideslice_contiguous(self, device="npu"):
         dtype_list = [np.float16, np.float32]
         format_list = [-1]
