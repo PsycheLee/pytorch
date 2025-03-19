@@ -138,13 +138,16 @@ static PyMethodDef TorchSanitizerMethods[] = {
 
 void THNPStream_init(PyObject *module);
 void THNPEvent_init(PyObject *module);
+void THNPGraph_init(PyObject *module);
+void THNPMemPool_init(PyObject* module);
 PyMethodDef* THNPModule_get_methods();
 
 static std::vector<PyMethodDef> methods;
 
 extern "C"
 
-PyObject* initModule() {
+PyObject* initModule()
+{
     at::internal::lazy_init_num_threads();
 
     AddPyMethodDefs(methods, TorchNpuMethods);
@@ -173,6 +176,8 @@ PyObject* initModule() {
     // C, so these lines have to execute first)..
     THNPStream_init(module);
     THNPEvent_init(module);
+    THNPGraph_init(module);
+    THNPMemPool_init(module);
 
     RegisterNPUDeviceProperties(module);
     BindGetDeviceProperties(module);
@@ -188,6 +193,7 @@ PyObject* initModule() {
     return module;
 }
 
-PyMODINIT_FUNC PyInit__C(void) {
+PyMODINIT_FUNC PyInit__C(void)
+{
     return initModule();
 }
