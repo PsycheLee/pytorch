@@ -18,13 +18,13 @@ READ_FILE_NOT_PERMITTED_STAT = stat.S_IWGRP | stat.S_IWOTH
 
 
 def type_to_str(value_type):
-    return ' or '.join(ii.__name__ for ii in value_type) if isinstance(value_type, tuple) else value_type.__name__
+    return " or ".join(ii.__name__ for ii in value_type) if isinstance(value_type, tuple) else value_type.__name__
 
 
 def check_type(value, value_type, param_name="value"):
     if not isinstance(value, value_type):
-        raise TypeError('{} must be {}, not {}.'.format(param_name, type_to_str(value_type), type(value).__name__))
-    
+        raise TypeError("{} must be {}, not {}.".format(param_name, type_to_str(value_type), type(value).__name__))
+
 
 def get_valid_path(path):
     check_type(path, str, "path")
@@ -53,8 +53,10 @@ def is_belong_to_user_or_group(file_stat):
 
 def get_valid_read_path(path, size_max=MAX_READ_FILE_SIZE_4G, check_user_stat=True, is_dir=False):
     real_path = get_valid_path(path)
-    if not os.path.isfile(real_path):
+    if not is_dir and not os.path.isfile(real_path):
         raise ValueError("The path {} doesn't exists or not a file.".format(path))
+    if is_dir and not os.path.isdir(real_path):
+        raise ValueError("The path {} doesn't exists or not a directory.".format(path))
 
     file_stat = os.stat(real_path)
     if check_user_stat and not sys.platform.startswith("win") and not is_belong_to_user_or_group(file_stat):
