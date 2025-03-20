@@ -186,8 +186,9 @@ class TestOnnxOps(TestCase):
         assert (os.path.isfile(os.path.join(TestOnnxOps.test_onnx_path,
                                             onnx_model_name)))
 
-    @unittest.skip("Case Failures not caused by pr, skip first")
     def test_wrapper_npu_conv3d(self):
+        torch.npu.config.allow_internal_format = True
+        torch.npu.set_compile_mode(jit_compile=True)
         class Model(torch.nn.Module):
             def __init__(self):
                 super(Model, self).__init__()
