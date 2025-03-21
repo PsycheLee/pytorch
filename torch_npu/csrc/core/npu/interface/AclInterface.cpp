@@ -1,6 +1,5 @@
 #include "AclInterface.h"
 #include <dlfcn.h>
-#include "third_party/acl/inc/acl/acl_rt.h"
 #include "third_party/op-plugin/op_plugin/utils/op_api_common.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 #include "torch_npu/csrc/core/npu/NpuVariables.h"
@@ -70,6 +69,13 @@ LOAD_FUNCTION(aclrtPeekAtLastError)
 LOAD_FUNCTION(aclrtSynchronizeDevice)
 LOAD_FUNCTION(aclrtSynchronizeDeviceWithTimeout)
 LOAD_FUNCTION(aclrtEventGetTimestamp)
+LOAD_FUNCTION(aclsysGetCANNVersion)
+LOAD_FUNCTION(aclmdlCaptureBegin)
+LOAD_FUNCTION(aclmdlCaptureGetInfo)
+LOAD_FUNCTION(aclmdlCaptureEnd)
+LOAD_FUNCTION(aclmdlDebugPrint)
+LOAD_FUNCTION(aclmdlExecuteAsync)
+LOAD_FUNCTION(aclmdlUnload)
 
 aclprofStepInfoPtr init_stepinfo() {
     typedef aclprofStepInfoPtr(*npdInitFunc)();
@@ -421,11 +427,29 @@ aclError AclrtGetDeviceUtilizationRate(int32_t deviceId, aclrtUtilizationInfo *u
 aclError AclrtMallocAlign32(void **devPtr, size_t size, aclrtMemMallocPolicy policy) {
     typedef aclError (*AclrtMallocAlign32)(void**, size_t, aclrtMemMallocPolicy);
     static AclrtMallocAlign32 func = (AclrtMallocAlign32)GET_FUNC(aclrtMallocAlign32);
+    aclError ret;
     if (func != nullptr) {
-        return func(devPtr, size, policy);
+        ret = func(devPtr, size, policy);
+    } else {
+        TORCH_NPU_WARN_ONCE(func, "Failed to find function ", "aclrtMallocAlign32");
+        ret = aclrtMalloc(devPtr, size, policy);
     }
-    TORCH_NPU_WARN_ONCE(func, "Failed to find function ", "aclrtMallocAlign32");
-    return aclrtMalloc(devPtr, size, policy);
+
+    if (ret != ACL_RT_SUCCESS && (policy == aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE1G_ONLY)) {
+        TORCH_NPU_WARN_ONCE("The malloc 1G large-page physical memory failed, so malloc 2M page memory."
+                            "Using the 2M memory page may result in performance degradation. "
+                            "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:1g configuration is "
+                            "enabled, but the pre-allocated number of 1G large pages is insufficient or 1G large-page "
+                            "memory pre-allocation is not enabled.");
+        policy = aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST;
+        if (func != nullptr) {
+            ret = func(devPtr, size, policy);
+        } else {
+            TORCH_NPU_WARN_ONCE(func, "Failed to find function ", "aclrtMallocAlign32");
+            ret = aclrtMalloc(devPtr, size, policy);
+        }
+    }
+    return ret;
 }
 
 aclError AclrtStreamQuery(aclrtStream stream, aclrtStreamStatus *status) {
@@ -496,7 +520,22 @@ aclError AclrtMallocPhysical(aclrtDrvMemHandle *handle, size_t size, const aclrt
         func = (AclrtMallocPhysical)GET_FUNC(aclrtMallocPhysical);
     }
     TORCH_CHECK(func, "Failed to find function ", "aclrtMallocPhysical", PROF_ERROR(ErrCode::NOT_FOUND));
-    return func(handle, size, prop, flags);
+    aclError ret = func(handle, size, prop, flags);
+    if (ret != ACL_RT_SUCCESS && (prop->memAttr == ACL_HBM_MEM_HUGE1G)) {
+        TORCH_NPU_WARN_ONCE("The malloc 1G large-page physical memory failed, so malloc 2M page memory."
+                            "Using the 2M memory page may result in performance degradation. "
+                            "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:1g configuration "
+                            "is enabled, but the pre-allocated number of 1G large pages is insufficient "
+                            "or 1G large-page memory pre-allocation is not enabled.");
+        aclrtPhysicalMemProp prop_update = {prop->handleType,
+                                            prop->allocationType,
+                                            ACL_HBM_MEM_HUGE,
+                                            {prop->location.id,
+                                             prop->location.type},
+                                            prop->reserve};
+        ret = func(handle, size, &prop_update, flags);
+    }
+    return ret;
 }
 
 aclError AclrtFreePhysical(aclrtDrvMemHandle handle) {
@@ -671,6 +710,20 @@ aclError AclStressDetect(int32_t deviceId, void *workspace, size_t workspaceSize
     return func(deviceId, workspace, workspaceSize);
 }
 
+aclError AclsysGetCANNVersion(aclCANNPackageName name, aclCANNPackageVersion *version)
+{
+    using aclsysGetCANNVersionFunc = aclError(*)(aclCANNPackageName, aclCANNPackageVersion *);
+    static aclsysGetCANNVersionFunc func = nullptr;
+    if (func == nullptr) {
+        func = (aclsysGetCANNVersionFunc)GET_FUNC(aclsysGetCANNVersion);
+        if (func == nullptr) {
+        return ACL_ERROR_RT_FEATURE_NOT_SUPPORT;
+        }
+    }
+
+    return func(name, version);
+}
+
 aclError AclrtSynchronizeDeviceWithTimeout(void)
 {
     typedef aclError (*AclrtSynchronizeDeviceWithTimeout)(int32_t);
@@ -701,6 +754,98 @@ aclError AclrtEventGetTimestamp(aclrtEvent event, uint64_t *timestamp)
     }
     TORCH_CHECK(func, "Failed to find function ", "aclrtEventGetTimestamp", PTA_ERROR(ErrCode::NOT_FOUND));
     return func(event, timestamp);
+}
+
+aclError AclmdlCaptureBegin(aclrtStream stream, aclmdlCaptureMode mode)
+{
+    typedef aclError (*AclmdlCaptureBegin)(aclrtStream, aclmdlCaptureMode);
+    static AclmdlCaptureBegin func = nullptr;
+    if (func == nullptr) {
+        func = (AclmdlCaptureBegin) GET_FUNC(aclmdlCaptureBegin);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclmdlCaptureBegin", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(stream, mode);
+}
+
+aclError AclmdlCaptureGetInfo(aclrtStream stream, aclmdlCaptureStatus *status, uint32_t *modelId)
+{
+    typedef aclError (*AclmdlCaptureGetInfo)(aclrtStream, aclmdlCaptureStatus *, uint32_t *);
+    static AclmdlCaptureGetInfo func = nullptr;
+    if (func == nullptr) {
+        func = (AclmdlCaptureGetInfo) GET_FUNC(aclmdlCaptureGetInfo);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclmdlCaptureGetInfo", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(stream, status, modelId);
+}
+
+aclError AclmdlCaptureEnd(aclrtStream stream, uint32_t *modelId)
+{
+    typedef aclError (*AclmdlCaptureEnd)(aclrtStream, uint32_t *);
+    static AclmdlCaptureEnd func = nullptr;
+    if (func == nullptr) {
+        func = (AclmdlCaptureEnd) GET_FUNC(aclmdlCaptureEnd);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclmdlCaptureEnd", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(stream, modelId);
+}
+
+aclError AclmdlDebugPrint(uint32_t modelId)
+{
+    typedef aclError (*AclmdlDebugPrint)(uint32_t);
+    static AclmdlDebugPrint func = nullptr;
+    if (func == nullptr) {
+        func = (AclmdlDebugPrint) GET_FUNC(aclmdlDebugPrint);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclmdlDebugPrint", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(modelId);
+}
+
+aclError AclmdlExecuteAsync(uint32_t modelId, aclrtStream stream)
+{
+    typedef aclError (*AclmdlExecuteAsync)(uint32_t, const aclmdlDataset *, aclmdlDataset *, aclrtStream);
+    static AclmdlExecuteAsync func = nullptr;
+    if (func == nullptr) {
+        func = (AclmdlExecuteAsync) GET_FUNC(aclmdlExecuteAsync);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclmdlExecuteAsync", PTA_ERROR(ErrCode::NOT_FOUND));
+
+    static aclmdlDataset *inputs = aclmdlCreateDataset();
+    static aclmdlDataset *outputs = aclmdlCreateDataset();
+    return func(modelId, inputs, outputs, stream);
+}
+
+aclError AclmdlUnload(uint32_t modelId)
+{
+    typedef aclError (*AclmdlUnload)(uint32_t);
+    static AclmdlUnload func = nullptr;
+    if (func == nullptr) {
+        func = (AclmdlUnload) GET_FUNC(aclmdlUnload);
+    }
+
+    TORCH_CHECK(func, "Failed to find function aclmdlUnload", PTA_ERROR(ErrCode::NOT_FOUND));
+    return func(modelId);
+}
+
+bool IsCaptureSupported()
+{
+    static bool is_support = false;
+    static bool have_load_func = false;
+    static bool default_support_capture = ((GetSocVersion() >= SocVersion::Ascend910B1) &&
+        (GetSocVersion() < SocVersion::Ascend310B1)) ||
+        (GetSocVersion() >= SocVersion::Ascend910_9391);
+    if (default_support_capture && !have_load_func) {
+        have_load_func = true;
+        typedef aclError (*AclmdlCaptureGetInfo)(aclrtStream, aclmdlCaptureStatus *, uint32_t *);
+        static AclmdlCaptureGetInfo func = (AclmdlCaptureGetInfo) GET_FUNC(aclmdlCaptureGetInfo);
+        is_support = (func != nullptr);
+    }
+
+    return is_support;
 }
 
 } // namespace acl

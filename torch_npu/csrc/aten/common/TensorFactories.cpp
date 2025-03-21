@@ -79,24 +79,6 @@ size_t computeStorageNbytes(
 
 } // namespace
 
-at::Tensor NPUNativeFunctions::scalar_tensor(
-    const c10::Scalar& s,
-    c10::optional<at::ScalarType> dtype,
-    c10::optional<at::Layout> layout,
-    c10::optional<at::Device> device,
-    c10::optional<bool> pin_memory)
-{
-    at::tracer::impl::NoTracerDispatchMode tracer_guard;
-    at::AutoDispatchBelowAutograd mode;
-    auto result = at::native::empty_cpu({}, dtype, layout, c10::make_optional(c10::Device(at::kCPU)), pin_memory);
-    at::native::fill_(result, s);
-    if (device.has_value()) {
-        AT_ASSERT(device.value().type() == c10::DeviceType::PrivateUse1, OPS_ERROR(ErrCode::TYPE));
-        return result.to(device.value());
-    }
-    return result.to(at::device(c10::DeviceType::PrivateUse1));
-}
-
 // ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~ empty ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 at::Tensor NPUNativeFunctions::empty(
     c10::IntArrayRef size,
@@ -299,7 +281,7 @@ at::Tensor NPUNativeFunctions::empty_with_format(
     c10_npu::NPUGuard guard_(device_);
     c10::Allocator *allocator = c10_npu::NPUCachingAllocator::get();
     // when the shape and format are not match, fix format here.
-    aclFormat format = InferFormat::GuessStorageFormat(size, (aclFormat)dst_format);
+    aclFormat format = InferFormat::GuessStorageFormat(size, static_cast<aclFormat>(dst_format));
     auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
     int64_t nelements = StorageDescHelper::GetMemorySize(size, format, dtype);
     int64_t size_bytes = nelements * dtype.itemsize();
@@ -490,7 +472,7 @@ at::Tensor NPUNativeFunctions::bartlett_window(
         window_length += 1;
     }
     auto window = at::arange(window_length, options).mul_(2. / static_cast<double>(window_length - 1));
-    const int64_t first_half_size = ((uint64_t)(window_length - 1) >> 1) + 1;
+    const int64_t first_half_size = (static_cast<uint64_t>(window_length - 1) >> 1) + 1;
     window.narrow(0, first_half_size, window_length - first_half_size).mul_(-1).add_(2);
     return periodic ? window.narrow(0, 0, window_length - 1) : window;
 }

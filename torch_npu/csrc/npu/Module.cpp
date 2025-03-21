@@ -43,6 +43,7 @@
 #include "torch_npu/csrc/profiler/msprof_tx.h"
 #include "torch_npu/csrc/npu/memory_snapshot.h"
 #include "torch_npu/csrc/core/npu/interface/OpInterface.h"
+#include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 #include "op_plugin/utils/custom_functions/opapi/FFTCommonOpApi.h"
 
 struct NPUDeviceProp {
@@ -234,6 +235,27 @@ void RegisterNpuPluggableAllocator(PyObject* module)
         return torch::npu::NPUPluggableAllocator::createCustomAllocator(
             malloc_fn, free_fn);
     });
+    m.def(
+        "_npu_beginAllocateCurrentStreamToPool",
+        [](c10::DeviceIndex device, c10_npu::MempoolId_t mempool_id) {
+            auto stream = c10_npu::getCurrentNPUStream(device);
+            TORCH_CHECK(stream, "Expected stream capture to be under way");
+            c10_npu::NPUCachingAllocator::beginAllocateToPool(
+                device, mempool_id, [stream](aclrtStream target) {
+                return target == stream;
+            });
+        });
+    m.def(
+        "_npu_beginAllocateToPool",
+        [](c10::DeviceIndex device, c10_npu::MempoolId_t mempool_id) {
+            c10_npu::NPUCachingAllocator::beginAllocateToPool(
+                device, mempool_id, [](aclrtStream) { return true; });
+        });
+    m.def(
+        "_npu_endAllocateCurrentStreamToPool",
+        [](c10::DeviceIndex device, c10_npu::MempoolId_t mempool_id) {
+            c10_npu::NPUCachingAllocator::endAllocateToPool(device, mempool_id);
+        });
 }
 
 PyObject* THNPModule_msTxMark(PyObject* self, PyObject* args)
@@ -458,7 +480,7 @@ PyObject* THNPModule_getDeviceUtilizationRate_wrap(PyObject* self, PyObject* dev
     } else if (cube != DEVICE_UTILIZATION_NOT_SUPPORT && vector != DEVICE_UTILIZATION_NOT_SUPPORT) {
         util_rate = (cube + vector) / 2;
     }
-    TORCH_CHECK(util_rate <=100 && util_rate >= 0, "invalid result to util_rate", PTA_ERROR(ErrCode::VALUE));
+    TORCH_CHECK(util_rate <= 100 && util_rate >= 0, "invalid result to util_rate", PTA_ERROR(ErrCode::VALUE));
     return PyLong_FromLong(util_rate);
     END_HANDLE_TH_ERRORS
 }
@@ -552,6 +574,21 @@ PyObject* THNPModule_setStream_wrap(
     }
     c10_npu::setCurrentNPUStream(stream);
     Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
+PyObject* THNPModule_isCurrentStreamCapturing_wrap(
+    PyObject* self,
+    PyObject* noargs)
+{
+    HANDLE_TH_ERRORS
+    // If there's no npu context, c10_npu::currentStreamCaptureStatus returns
+    // CaptureStatus::None without initializing a context.
+    if (c10_npu::currentStreamCaptureStatus() == c10_npu::CaptureStatus::None) {
+        Py_RETURN_FALSE;
+    } else {
+        Py_RETURN_TRUE;
+    }
     END_HANDLE_TH_ERRORS
 }
 
@@ -815,7 +852,7 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
                 to_gather_dest.emplace_back(trace_entry);
             }
             trace_entry[action_s] = action_to_str(te.action_);
-            trace_entry[TraceEntry::OOM == te.action_ ? device_free_s : addr_s] = te.addr_;
+            trace_entry[te.action_ == TraceEntry::OOM ? device_free_s : addr_s] = te.addr_;
             trace_entry[size_s] = te.size_;
             trace_entry[stream_s] = int64_t(te.stream_);
             trace.append(trace_entry);
@@ -1134,8 +1171,8 @@ PyObject* THNPModule_tensor_construct_from_storage(PyObject* self, PyObject* arg
     HANDLE_TH_ERRORS
     static torch::PythonArgParser parser(
         {"set_storage_with_format_(Storage source)", },
-        /* traceable= */ false
-        );
+        /* traceable= */
+        false);
 
     torch::ParsedArgs<1> parsed_args;
     auto _r = parser.parse(args, nullptr, parsed_args);
@@ -1270,6 +1307,32 @@ PyObject* THNPModule_npu_clear_fft_plan_cache(PyObject* self, PyObject* noargs)
     END_HANDLE_TH_ERRORS
 }
 
+static PyObject* THNPModule_get_cann_version(PyObject* self, PyObject *args)
+{
+    HANDLE_TH_ERRORS
+    TORCH_CHECK(THPUtils_checkString(args), "invalid value of module, module must be string", PTA_ERROR(ErrCode::PARAM));
+    std::string module = THPUtils_unpackString(args);
+    std::string version = GetCANNVersion(module);
+    return THPUtils_packString(version);
+    END_HANDLE_TH_ERRORS
+}
+
+static PyObject* THNPModule_is_gte_cann_version(PyObject* self, PyObject *args)
+{
+    HANDLE_TH_ERRORS
+    static torch::PythonArgParser parser(
+        {"_is_gte_cann_version(std::string version, std::string module)", },
+        false);
+    torch::ParsedArgs<2> parsed_args;
+    auto _r = parser.parse(args, nullptr, parsed_args);
+    string version = _r.string(0);
+    string module = _r.string(1);
+
+    bool compareResult = IsGteCANNVersion(version, module);
+    return Py_BuildValue("i", int(compareResult));
+    END_HANDLE_TH_ERRORS
+}
+
 static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
     {"_npu_set_run_yet_variable_to_false", (PyCFunction)THNPModule_set_run_yet_variable_to_false_wrap, METH_NOARGS, nullptr},
@@ -1288,6 +1351,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_getCurrentRawStream", (PyCFunction)THNPModule_getCurrentStream_raw, METH_O, nullptr},
     {"_npu_getDefaultStream", (PyCFunction)THNPModule_getDefaultStream_wrap, METH_O, nullptr},
     {"_npu_setStream", (PyCFunction)THNPModule_setStream_wrap,  METH_VARARGS | METH_KEYWORDS, nullptr},
+    {"_npu_isCurrentStreamCapturing", (PyCFunction)THNPModule_isCurrentStreamCapturing_wrap, METH_NOARGS, nullptr},
     {"_npu_is_jit_compile_false", (PyCFunction)THNPModule_is_jit_compile_false_wrap, METH_NOARGS, nullptr},
     {"_npu_setMemoryFraction", (PyCFunction) THNPModule_setMemoryFraction, METH_VARARGS, nullptr},
     {"_npu_emptyCache", (PyCFunction) THNPModule_emptyCache, METH_NOARGS, nullptr},
@@ -1325,6 +1389,8 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_get_fft_plan_cache_max_size", (PyCFunction)THNPModule_npu_get_fft_plan_cache_max_size, METH_NOARGS, nullptr},
     {"_npu_get_fft_plan_cache_size", (PyCFunction)THNPModule_npu_get_fft_plan_cache_size, METH_NOARGS, nullptr},
     {"_npu_clear_fft_plan_cache", (PyCFunction)THNPModule_npu_clear_fft_plan_cache, METH_NOARGS, nullptr},
+    {"_get_cann_version", (PyCFunction)THNPModule_get_cann_version, METH_O, nullptr},
+    {"_is_gte_cann_version", (PyCFunction)THNPModule_is_gte_cann_version, METH_VARARGS, nullptr},
     {nullptr}};
 
 TORCH_NPU_API PyMethodDef* THNPModule_get_methods()
