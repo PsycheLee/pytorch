@@ -2,10 +2,10 @@
 #include <unordered_map>
 #include <utility>
 
-#include "torch_npu/csrc/npu/NPUPluggableAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
+#include "torch_npu/csrc/npu/NPUPluggableAllocator.h"
 
 namespace torch::npu::NPUPluggableAllocator {
 
