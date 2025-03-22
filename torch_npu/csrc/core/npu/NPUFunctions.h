@@ -35,6 +35,8 @@ C10_NPU_API c10::DeviceIndex device_count_ensure_non_zero();
  */
 C10_NPU_API aclError GetDevice(int32_t *device);
 
+aclError GetDeviceWithNoSet(int32_t *device);
+
 /**
  * @ingroup torch_npu
  * @brief set device id by ACL interface: aclrtSetDevice,
