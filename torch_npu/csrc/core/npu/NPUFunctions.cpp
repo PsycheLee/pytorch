@@ -64,6 +64,25 @@ aclError GetDevice(int32_t *device)
     return err;
 }
 
+aclError GetDeviceWithNoSet(int32_t *device)
+{
+    if (local_device >= 0) {
+        *device = local_device;
+        return ACL_ERROR_NONE;
+    }
+    aclError err =  aclrtGetDevice(device);
+    if (err != ACL_ERROR_NONE) {
+        CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
+    }
+    if (err == ACL_ERROR_NONE) {
+        local_device = *device;
+    } else if (err == ACL_ERROR_RT_CONTEXT_NULL) {
+        *device = -1;
+        return ACL_ERROR_NONE;
+    }
+    return err;
+}
+
 aclError SetDevice(c10::DeviceIndex device)
 {
     TORCH_CHECK(device >= 0, "device id must be positive!", PTA_ERROR(ErrCode::VALUE));
