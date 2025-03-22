@@ -415,6 +415,15 @@ PyObject* THNPModule_getDevice_wrap(PyObject* self, PyObject* noargs)
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_getDeviceWithNoSet_wrap(PyObject* self, PyObject* noargs)
+{
+    HANDLE_TH_ERRORS
+    int device;
+    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::GetDeviceWithNoSet(&device));
+    return PyLong_FromLong(device);
+    END_HANDLE_TH_ERRORS
+}
+
 PyObject* THNPModule_stressDetect_wrap(PyObject* self, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
@@ -1339,6 +1348,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_synchronize", (PyCFunction)THNPModule_npuSynchronize, METH_NOARGS, nullptr},
     {"_npu_setDevice", (PyCFunction)THNPModule_setDevice_wrap, METH_O, nullptr},
     {"_npu_getDevice", (PyCFunction)THNPModule_getDevice_wrap, METH_NOARGS, nullptr},
+    {"_npu_getDeviceWithNoSet", (PyCFunction)THNPModule_getDeviceWithNoSet_wrap, METH_NOARGS, nullptr},
     {"_npu_stopDevice", (PyCFunction)THNPModule_stopDevice_wrap, METH_O, nullptr},
     {"_npu_restart_device", (PyCFunction)THNPModule_restart_device_wrap, METH_O, nullptr},
     {"_npu_check_uce_in_memory", (PyCFunction)THNPModule_check_uce_in_memory_wrap, METH_O, nullptr},
