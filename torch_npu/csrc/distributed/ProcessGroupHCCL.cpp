@@ -1718,12 +1718,23 @@ void ProcessGroupHCCL::workCleanupLoop()
             work.checkAndSetException();
             work.checkDispatch();
             bool exec_timeout = work.checkExec();
-            if (exec_timeout) {
-                if (!shouldDump_.load()) {
+            if (dumpOnException_ && exec_timeout) {
+                try {
+                    auto rank = globalRank();
+                    auto vec = std::vector<uint8_t>(
+                        reinterpret_cast<uint8_t *>(&rank),
+                        reinterpret_cast<uint8_t *>(&rank) + sizeof(rank));
+                    globalStore_->set(std::string(EXCEPTION_DUMP), vec);
+                    if (!shouldDump_.load()) {
+                        LOG(ERROR) << logPrefix()
+                            << "First watchdog exec timeout to set the dump signal.";
+                    }
+                    shouldDump_.store(true);
+                } catch (const std::exception &e) {
                     LOG(ERROR) << logPrefix()
-                        << "First watchdog exec timeout to set the dump signal.";
+                               << "Failed to set exec timeout dump signal in tcpstore. "
+                               << "Error: " << e.what();
                 }
-                shouldDump_.store(true);
             }
             bool timedOut = work.checkTimeout();
 
