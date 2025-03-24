@@ -263,7 +263,7 @@ PyObject* THNPModule_msTxMark(PyObject* self, PyObject* args)
     HANDLE_TH_ERRORS
     const char *input_string;
     if (!PyArg_ParseTuple(args, "s", &input_string)) {
-        return NULL;
+        return nullptr;
     }
     torch_npu::profiler::Mark(input_string);
 
