@@ -21,7 +21,7 @@ void ValidPathCheck(const std::string& file_path)
     }
 }
 
-REGISTER_OPTION_HOOK(autotune, [](const std::string& val){
+REGISTER_OPTION_HOOK(autotune, [](const std::string& val) {
   if (val == "enable") {
     at_npu::native::aoe::aoe_manager().EnableAoe();
   }

@@ -44,7 +44,7 @@ const Variable& checked_cast_variable(const Tensor& t, const char* name, int pos
 {
     if (!t.defined()) {
         AT_ERROR("Expected a proper Tensor but got None (or an undefined Tensor in C++) ",
-             "for argument #", pos, " '", name, "'");
+                 "for argument #", pos, " '", name, "'");
     }
     return t;
 }
@@ -53,7 +53,7 @@ Variable& checked_cast_variable(Tensor& t, const char* name, int pos)
 {
     if (!t.defined()) {
         AT_ERROR("Expected a proper Tensor but got None (or an undefined Tensor in C++) ",
-             "for argument #", pos, " '", name, "'");
+                 "for argument #", pos, " '", name, "'");
     }
     return t;
 }

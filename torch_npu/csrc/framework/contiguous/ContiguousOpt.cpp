@@ -86,8 +86,7 @@ bool TransContiguous::contiguous_optimize_with_anyformat_(
         return false;
     }
     for (auto &opt_case : src_desc.opt_cases_) {
-        bool res = register_opt::CopyOptRegister::GetInstance()->Run(opt_case, self,
-                                                                 src, src_desc);
+        bool res = register_opt::CopyOptRegister::GetInstance()->Run(opt_case, self, src, src_desc);
     if (res) {
         return true;
     }
