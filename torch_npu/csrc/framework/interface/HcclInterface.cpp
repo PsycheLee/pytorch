@@ -17,14 +17,15 @@ LOAD_FUNCTION(HcclSetConfig)
 
 
 extern HcclResult HcclSetConfig(HcclConfig config, HcclConfigValue configValue) {
-    typedef HcclResult (*HcclSetConfigFunc)(HcclConfig config, HcclConfigValue configValue);
+    using HcclResult (*HcclSetConfigFunc)(HcclConfig config, HcclConfigValue configValue);
     static HcclSetConfigFunc func = nullptr;
     if (func == nullptr)
     {
         func = (HcclSetConfigFunc)GET_FUNC(HcclSetConfig);
     }
     if (func == nullptr) {
-        TORCH_NPU_WARN("Failed to find this HcclSetConfig function, get real hccl config, need to upgrade hccl version!");
+        TORCH_NPU_WARN(
+            "Failed to find this HcclSetConfig function, get real hccl config, need to upgrade hccl version!");
         return HcclResult::HCCL_SUCCESS;
     }
     return func(config, configValue);
