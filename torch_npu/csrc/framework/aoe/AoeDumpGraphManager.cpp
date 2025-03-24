@@ -39,8 +39,7 @@ bool AoeDumpGraphManager::IsAoeEnabled() const
 
 bool AoeDumpGraphManager::IsInWhitelist(const std::string &opName) const
 {
-    if (white_list_.find(opName) != white_list_.end())
-    {
+    if (white_list_.find(opName) != white_list_.end()) {
         return true;
     }
     return false;
