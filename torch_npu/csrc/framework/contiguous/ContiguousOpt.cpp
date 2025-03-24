@@ -21,7 +21,7 @@ ContiguousTensorDesc TransContiguous::GetTensorDescInfo(
         src_size_inferred = {1};
         src_stride_inferred = {1};
         if (src_storage_size_inferred.size() == 0) {
-          src_storage_size_inferred = {1};
+            src_storage_size_inferred = {1};
         }
     } else {
         src_size_inferred = CalcuOpUtil::ConvertIntArrayRefToSmallVector(src.sizes());

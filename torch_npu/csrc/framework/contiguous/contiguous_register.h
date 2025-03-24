@@ -21,7 +21,8 @@ public:
     virtual ~ContiguousOpt() = default;
     virtual bool Optimizer(at::Tensor &self, const at::Tensor &src,
                          const ContiguousTensorDesc &src_desc) = 0;
-    virtual bool CanOptimizer(const ContiguousTensorDesc &src_desc) {
+    virtual bool CanOptimizer(const ContiguousTensorDesc &src_desc)
+    {
         return false;
     }
     virtual bool CachedOptimizer(at::Tensor &self, const at::Tensor &src,
