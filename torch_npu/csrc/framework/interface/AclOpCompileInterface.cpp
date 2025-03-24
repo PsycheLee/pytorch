@@ -34,7 +34,7 @@ aclError AclSetCompileopt(aclCompileOpt opt, const char *value)
     if (ge_init_disable) {
         return ACL_ERROR_NONE;
     }
-    using aclError (*aclSetCompileoptFunc)(aclCompileOpt opt, const char *value);
+    typedef aclError (*aclSetCompileoptFunc)(aclCompileOpt opt, const char *value);
     static aclSetCompileoptFunc func = nullptr;
     if (func == nullptr) {
         func = (aclSetCompileoptFunc)GET_FUNC(aclSetCompileopt);
@@ -46,7 +46,7 @@ aclError AclSetCompileopt(aclCompileOpt opt, const char *value)
 
 c10::optional<size_t> AclGetCompileoptSize(aclCompileOpt opt)
 {
-    using aclError (*aclGetCompileoptSizeFunc)(aclCompileOpt opt);
+    typedef aclError (*aclGetCompileoptSizeFunc)(aclCompileOpt opt);
     static aclGetCompileoptSizeFunc func = nullptr;
     if (func == nullptr) {
         func = (aclGetCompileoptSizeFunc)GET_FUNC(aclGetCompileoptSize);
@@ -60,7 +60,7 @@ c10::optional<size_t> AclGetCompileoptSize(aclCompileOpt opt)
 
 aclError AclGetCompileopt(aclCompileOpt opt, char *value, size_t length)
 {
-    using aclError (*aclGetCompileoptFunc)(aclCompileOpt opt, char *value, size_t length);
+    typedef aclError (*aclGetCompileoptFunc)(aclCompileOpt opt, char *value, size_t length);
     static aclGetCompileoptFunc func = nullptr;
     if (func == nullptr) {
         func = (aclGetCompileoptFunc)GET_FUNC(aclGetCompileopt);
@@ -78,7 +78,7 @@ aclError AclGenGraphAndDumpForOp(const char *opType,
     const aclopAttr *attr, aclopEngineType engineType, const char *graphDumpPath,
     aclGraphDumpOption* graphdumpOpt)
 {
-    using aclError(*AclGenGraphAndDumpForOpFunc)(const char *, int,
+    typedef aclError(*AclGenGraphAndDumpForOpFunc)(const char *, int,
         const aclTensorDesc *const [], const aclDataBuffer *const [],
         int, const aclTensorDesc *const [], aclDataBuffer *const [],
         const aclopAttr *, aclopEngineType, const char *, aclGraphDumpOption*);
@@ -94,7 +94,7 @@ aclError AclGenGraphAndDumpForOp(const char *opType,
 
 aclGraphDumpOption* AclCreateGraphDumpOpt()
 {
-    using aclGraphDumpOption*(*AclCreateGraphDumpOptFunc)();
+    typedef aclGraphDumpOption*(*AclCreateGraphDumpOptFunc)();
     static AclCreateGraphDumpOptFunc func = nullptr;
     if (func == nullptr) {
         func = (AclCreateGraphDumpOptFunc)GET_FUNC(aclCreateGraphDumpOpt);
@@ -105,7 +105,7 @@ aclGraphDumpOption* AclCreateGraphDumpOpt()
 
 aclError AclDestroyGraphDumpOpt(aclGraphDumpOption* aclGraphDumpOpt)
 {
-    using aclError(*AclDestroyGraphDumpOptFunc)(aclGraphDumpOption*);
+    typedef aclError(*AclDestroyGraphDumpOptFunc)(aclGraphDumpOption*);
     static AclDestroyGraphDumpOptFunc func = nullptr;
     if (func == nullptr) {
         func = (AclDestroyGraphDumpOptFunc)GET_FUNC(aclDestroyGraphDumpOpt);
@@ -120,7 +120,7 @@ aclError AclopCompileAndExecuteV2(const char *opType,
     aclopAttr *attr, aclopEngineType engineType, aclopCompileType compileFlag,
     const char *opPath, aclrtStream stream)
 {
-    using aclError(*AclopCompileAndExecuteV2Func)(const char *,
+    typedef aclError(*AclopCompileAndExecuteV2Func)(const char *,
         int, aclTensorDesc * [], aclDataBuffer * [],
         int, aclTensorDesc * [], aclDataBuffer * [],
         aclopAttr *, aclopEngineType, aclopCompileType,
@@ -137,7 +137,7 @@ aclError AclopCompileAndExecuteV2(const char *opType,
 
 aclError AclrtCtxSetSysParamOpt(aclSysParamOpt opt, int64_t value)
 {
-    using aclError (*AclrtCtxSetSysParamOptFunc)(aclSysParamOpt opt, int64_t value);
+    typedef aclError (*AclrtCtxSetSysParamOptFunc)(aclSysParamOpt opt, int64_t value);
     static AclrtCtxSetSysParamOptFunc func = nullptr;
     if (func == nullptr) {
         func = (AclrtCtxSetSysParamOptFunc)GET_FUNC(aclrtCtxSetSysParamOpt);
@@ -152,7 +152,7 @@ aclError AclrtCtxSetSysParamOpt(aclSysParamOpt opt, int64_t value)
 
 aclError AclrtSetSysParamOpt(aclSysParamOpt opt, int64_t value)
 {
-    using aclError (*AclrtSetSysParamOptFunc)(aclSysParamOpt opt, int64_t value);
+    typedef aclError (*AclrtSetSysParamOptFunc)(aclSysParamOpt opt, int64_t value);
     static AclrtSetSysParamOptFunc func = nullptr;
     if (func == nullptr) {
         func = (AclrtSetSysParamOptFunc)GET_FUNC(aclrtSetSysParamOpt);
