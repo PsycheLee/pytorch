@@ -1,5 +1,5 @@
-#include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/framework/interface/MstxInterface.h"
+#include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/npu/register/FunctionLoader.h"
 #include "torch_npu/csrc/core/npu/npu_log.h"
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
@@ -38,7 +38,7 @@ static std::mutex g_mutex;
 static bool IsSupportMstxFuncImpl()
 {
     bool isSupport = false;
-    char* path = std::getenv("ASCEND_HOME_PATH");
+    std::string path = std::getenv("ASCEND_HOME_PATH");
     if (path != nullptr) {
         std::string soPath = std::string(path) + "/lib64/libms_tools_ext.so";
         soPath = torch_npu::toolkit::profiler::Utils::RealPath(soPath);
