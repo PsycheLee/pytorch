@@ -24,9 +24,9 @@ struct IndexRangeGenerator {
     i += range_size;
     return {i - range_size, i};
   }
-  size_t size() { return i; }
+  size_t size() const { return i; }
   private:
-    size_t i = 0;
+      size_t i = 0;
 };
 
 Tensor toNonOptFwGrad(const c10::optional<Tensor>& t);
