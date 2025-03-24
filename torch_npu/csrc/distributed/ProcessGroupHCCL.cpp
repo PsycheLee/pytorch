@@ -1408,7 +1408,7 @@ void ProcessGroupHCCL::heartbeatMonitor()
             // we haven't polled for `heartbeat_timeout` seconds and there haven't
             // any work added or removed for `watchdog_timeout` seconds.
             if (computeDeltaMS(lastWorkListUpdateTime_, currentTime) >= kWatchdogThreadSleepMillis &&
-                computeDeltaMS(lastTimePollStore, currentTime) >= coordCheckIntervalMilSec_) {
+                computeDeltaMS(lastTimePollStore, currentTime) >= coordCheckIntervalMilSec_ && !hasGlobalDumped) {
                 lastTimePollStore = currentTime;
                 // Wrap globalStore_->check() in a try-catch block to avoid crashing if
                 // the store is not available.
@@ -1464,6 +1464,7 @@ void ProcessGroupHCCL::heartbeatMonitor()
                         "bugs in the communications library (e.g. HCCL), etc. We tried our best to ",
                         "dump the debug info into the storage to help you debug the issue.");
                     dumpTraceAndResetStatus();
+                    hasGlobalDumped = true;
                 }
             }
         }
