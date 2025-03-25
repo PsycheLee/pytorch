@@ -32,7 +32,7 @@ void AoeDumpGraphManager::EnableAoe()
     aoe_enable = true;
 }
 
-bool AoeDumpGraphManager::IsAoeEnabled() const ]
+bool AoeDumpGraphManager::IsAoeEnabled() const 
 {
     return aoe_enable;
 }
