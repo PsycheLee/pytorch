@@ -79,7 +79,7 @@ bool check_reshape_match(const ContiguousTensorDesc &tensor_desc)
     return true;
 }
 
-bool CanUseMemcpyForOtherFormat(const at::Tensor &)
+bool CanUseMemcpyForOtherFormat(const at::Tensor &tensor)
 {
     ContiguousTensorDesc tensor_desc = TransContiguous::GetTensorDescInfo(tensor);
     return can_use_memcpy_for_other_format(tensor_desc);
