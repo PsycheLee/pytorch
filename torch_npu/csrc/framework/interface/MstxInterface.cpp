@@ -38,7 +38,7 @@ static std::mutex g_mutex;
 static bool IsSupportMstxFuncImpl()
 {
     bool isSupport = false;
-    std::string path = std::getenv("ASCEND_HOME_PATH");
+    char* path = std::getenv("ASCEND_HOME_PATH");
     if (path != nullptr) {
         std::string soPath = std::string(path) + "/lib64/libms_tools_ext.so";
         soPath = torch_npu::toolkit::profiler::Utils::RealPath(soPath);
