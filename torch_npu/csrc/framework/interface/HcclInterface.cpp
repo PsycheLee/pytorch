@@ -17,7 +17,7 @@ LOAD_FUNCTION(HcclSetConfig)
 
 
 extern HcclResult HcclSetConfig(HcclConfig config, HcclConfigValue configValue) {
-    using HcclResult (*HcclSetConfigFunc)(HcclConfig config, HcclConfigValue configValue);
+    typedef HcclResult (*HcclSetConfigFunc)(HcclConfig config, HcclConfigValue configValue);
     static HcclSetConfigFunc func = nullptr;
     if (func == nullptr)
     {

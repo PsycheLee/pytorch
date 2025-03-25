@@ -22,7 +22,7 @@ LOAD_FUNCTION(aclprofMarkEx)
 
 aclError AclProfilingWarmup(const aclprofConfig *profilerConfig)
 {
-    using aclError (*AclProfWarmupFunc)(const aclprofConfig *);
+    typedef aclError (*AclProfWarmupFunc)(const aclprofConfig *);
     static AclProfWarmupFunc func = nullptr;
     if (func == nullptr) {
         func = (AclProfWarmupFunc)GET_FUNC(aclprofWarmup);
@@ -35,7 +35,7 @@ aclError AclProfilingWarmup(const aclprofConfig *profilerConfig)
 }
 
 aclError AclprofSetConfig(aclprofConfigType configType, const char* config, size_t configLength) {
-    using aclError(*AclprofSetConfigFunc)(aclprofConfigType, const char *, size_t);
+    typedef aclError(*AclprofSetConfigFunc)(aclprofConfigType, const char *, size_t);
     static AclprofSetConfigFunc func = nullptr;
     if (func == nullptr) {
         func = (AclprofSetConfigFunc)GET_FUNC(aclprofSetConfig);
@@ -49,7 +49,7 @@ aclError AclprofSetConfig(aclprofConfigType configType, const char* config, size
 
 aclError AclprofGetSupportedFeatures(size_t* featuresSize, void** featuresData)
 {
-    using aclError(*AclprofGetSupportedFeaturesFunc)(size_t*, void**);
+    typedef aclError(*AclprofGetSupportedFeaturesFunc)(size_t*, void**);
     static AclprofGetSupportedFeaturesFunc func = nullptr;
     if (func == nullptr) {
         func = (AclprofGetSupportedFeaturesFunc)GET_FUNC(aclprofGetSupportedFeatures);
@@ -62,7 +62,7 @@ aclError AclprofGetSupportedFeatures(size_t* featuresSize, void** featuresData)
 
 aclError AclProfilingMarkEx(const char *msg, size_t msgLen, aclrtStream stream)
 {
-    using aclError (*aclprofMarkExFunc) (const char *, size_t, aclrtStream);
+    typedef aclError (*aclprofMarkExFunc) (const char *, size_t, aclrtStream);
     static aclprofMarkExFunc func = nullptr;
     if (func == nullptr) {
         func = (aclprofMarkExFunc)GET_FUNC(aclprofMarkEx);
