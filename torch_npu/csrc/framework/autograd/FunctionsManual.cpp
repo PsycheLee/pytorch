@@ -19,7 +19,7 @@ using at::IntArrayRef;
 using at::TensorList;
 using at::areAnyTensorSubclassLike;
 
-Tensor apply_loss_reduction(const Tensor& unreduced, int64_t reduction) 
+Tensor apply_loss_reduction(const Tensor& unreduced, int64_t reduction)
 {
     if (reduction == at::Reduction::Mean) {
         return unreduced.mean();

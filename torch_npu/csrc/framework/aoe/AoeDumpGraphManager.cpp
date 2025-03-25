@@ -5,39 +5,39 @@ namespace at_npu {
 namespace native {
 namespace aoe {
 
-void AoeDumpGraphManager::SetDumpGraphPath(const std::string& dump_path) 
+void AoeDumpGraphManager::SetDumpGraphPath(const std::string& dump_path)
 {
     autotune_graphdumppath = dump_path;
 }
 
-std::string AoeDumpGraphManager::GetDumpGraphPath() const 
+std::string AoeDumpGraphManager::GetDumpGraphPath() const
 {
     return autotune_graphdumppath;
 }
 
-aclGraphDumpOption* AoeDumpGraphManager::CreateGraphDumpOption() 
+aclGraphDumpOption* AoeDumpGraphManager::CreateGraphDumpOption()
 {
     AclGraphDumpOption = AclCreateGraphDumpOpt();
     return AclGraphDumpOption;
 }
 
-void AoeDumpGraphManager::DestropyGraphDumpOption() 
+void AoeDumpGraphManager::DestropyGraphDumpOption()
 {
     AclDestroyGraphDumpOpt(AclGraphDumpOption);
     AclGraphDumpOption = nullptr;
 }
 
-void AoeDumpGraphManager::EnableAoe() 
+void AoeDumpGraphManager::EnableAoe()
 {
     aoe_enable = true;
 }
 
-bool AoeDumpGraphManager::IsAoeEnabled() const 
+bool AoeDumpGraphManager::IsAoeEnabled() const ]
 {
     return aoe_enable;
 }
 
-bool AoeDumpGraphManager::IsInWhitelist(const std::string &opName) const 
+bool AoeDumpGraphManager::IsInWhitelist(const std::string &opName) const
 {
     if (white_list_.find(opName) != white_list_.end()) {
         return true;
@@ -45,7 +45,7 @@ bool AoeDumpGraphManager::IsInWhitelist(const std::string &opName) const
     return false;
 }
 
-AoeDumpGraphManager& aoe_manager() 
+AoeDumpGraphManager& aoe_manager()
 {
     static AoeDumpGraphManager instance;
     return instance;
