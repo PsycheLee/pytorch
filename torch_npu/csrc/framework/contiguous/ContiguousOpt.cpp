@@ -54,8 +54,7 @@ bool TransContiguous::CheckClone(const at::Tensor &src, at::Tensor &self)
 
 bool TransContiguous::can_optimize_(ContiguousTensorDesc &tensor_desc)
 {
-    for (auto opt_case : tensor_desc.opt_cases_)
-    {
+    for (auto opt_case : tensor_desc.opt_cases_) {
         bool res = register_opt::CopyOptRegister::GetInstance()->CanOptimize(
             opt_case, tensor_desc);
         if (res) {
