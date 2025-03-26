@@ -589,7 +589,7 @@ namespace c10d_npu {
                 if (includeStacktraces) {
                     auto &tb = stracebacks.tracebacks.at(i);
                     auto frames = new_list();
-                    for (int64_t frame : tb) {
+                    for (uint64_t frame : tb) {
                         frames.push_back(all_frames.at(frame));
                     }
                     dict.insert(frames_key, frames);
