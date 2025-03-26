@@ -665,8 +665,8 @@ std::chrono::milliseconds GetDispatchTimeout()
 
     int32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
     if (hccl_exec_timeout > 0) {
-        if (hccl_exec_timeout < dispatchTimeout_ + dispatchoffset && hccl_exec_timeout > mindispatchTimeout_ + dispatchoffset) {
-            dispatchTimeout_ = hccl_exec_timeout - dispatchoffset;
+        if (static_cast<uint32_t>(hccl_exec_timeout) < dispatchTimeout_ + dispatchoffset && static_cast<uint32_t>(hccl_exec_timeout) > mindispatchTimeout_ + dispatchoffset) {
+            dispatchTimeout_ = static_cast<uint32_t>(hccl_exec_timeout) - dispatchoffset;
         };
     };
     ASCEND_LOGI("set dispatchTimeout_ %u s.", dispatchTimeout_);
@@ -887,12 +887,12 @@ ProcessGroupHCCL::ProcessGroupHCCL(
             if (hccl_event_timeout < defaultExecTimeout) {
                 TORCH_NPU_WARN_ONCE("The value of HCCL_EVENT_TIMEOUT:", hccl_event_timeout, " is less than the default value of HCCL_EXEC_TIMEOUT:", defaultExecTimeout, ".");
             }
-            kOpWaitTimeout = hccl_event_timeout;
+            kOpWaitTimeout = static_cast<unsigned>(hccl_event_timeout);
         } else if (hccl_exec_timeout == 0) {
             kOpWaitTimeout = 0;
             TORCH_NPU_WARN_ONCE("The value of HCCL_EVENT_TIMEOUT:", hccl_event_timeout, " is less than the value of HCCL_EXEC_TIMEOUT:", hccl_exec_timeout, ", so set op wait timeout to never timeout.");
         } else {
-            kOpWaitTimeout = hccl_event_timeout;
+            kOpWaitTimeout = static_cast<unsigned>(hccl_event_timeout);
             if (hccl_event_timeout < hccl_exec_timeout) {
                 TORCH_NPU_WARN_ONCE("The value of HCCL_EVENT_TIMEOUT:", hccl_event_timeout, " is less than the value of HCCL_EXEC_TIMEOUT:", hccl_exec_timeout, ".");
             }
@@ -905,14 +905,14 @@ ProcessGroupHCCL::ProcessGroupHCCL(
         if (hccl_exec_timeout == 0) {
             kOpWaitTimeout = 0;
         }
-        if (hccl_exec_timeout > 0 && hccl_exec_timeout > kOpWaitTimeout) {
-            kOpWaitTimeout = hccl_exec_timeout + kOpWaitTimeoutOffset;
-            if (kOpWaitTimeout <= hccl_exec_timeout) {
+        if (hccl_exec_timeout > 0 && static_cast<unsigned>(hccl_exec_timeout) > kOpWaitTimeout) {
+            kOpWaitTimeout = static_cast<unsigned>(hccl_exec_timeout) + static_cast<unsigned>(kOpWaitTimeoutOffset);
+            if (kOpWaitTimeout <= static_cast<unsigned>(hccl_exec_timeout)) {
                 kOpWaitTimeout = UINT_MAX;
             }
         }
     }
-    ASCEND_LOGI("Set op wait timeout to %d.", kOpWaitTimeout);
+    ASCEND_LOGI("Set op wait timeout to %u.", kOpWaitTimeout);
     NPU_CHECK_SUPPORTED_OR_ERROR(c10_npu::acl::AclrtSetOpWaitTimeout(kOpWaitTimeout));
     logPrefix_ = createLogPrefix();
     if (options_->global_ranks_in_group.empty()) {
