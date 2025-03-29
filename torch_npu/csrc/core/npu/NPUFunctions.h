@@ -71,6 +71,10 @@ C10_NPU_API void device_synchronize();
 
 C10_NPU_API int ExchangeDevice(int device);
 
+int MaybeExchangeDevice(int to_device);
+
+void SetTargetDevice();
+
 int GetLocalDevice();
 
 enum class SyncDebugMode { L_DISABLED = 0, L_WARN, L_ERROR };
