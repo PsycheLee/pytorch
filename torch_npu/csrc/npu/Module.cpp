@@ -424,6 +424,15 @@ PyObject* THNPModule_getDeviceWithNoSet_wrap(PyObject* self, PyObject* noargs)
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_maybeExchangeDevice_wrap(PyObject* self, PyObject* arg)
+{
+    HANDLE_TH_ERRORS
+    int64_t device = THPUtils_unpackLong(arg);
+    int current_device = c10_npu::MaybeExchangeDevice(device);
+    return PyLong_FromLong(current_device);
+    END_HANDLE_TH_ERRORS
+}
+
 PyObject* THNPModule_stressDetect_wrap(PyObject* self, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
@@ -1349,6 +1358,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_setDevice", (PyCFunction)THNPModule_setDevice_wrap, METH_O, nullptr},
     {"_npu_getDevice", (PyCFunction)THNPModule_getDevice_wrap, METH_NOARGS, nullptr},
     {"_npu_getDeviceWithNoSet", (PyCFunction)THNPModule_getDeviceWithNoSet_wrap, METH_NOARGS, nullptr},
+    {"_npu_maybeExchangeDevice", (PyCFunction)THNPModule_maybeExchangeDevice_wrap, METH_O, nullptr},
     {"_npu_stopDevice", (PyCFunction)THNPModule_stopDevice_wrap, METH_O, nullptr},
     {"_npu_restart_device", (PyCFunction)THNPModule_restart_device_wrap, METH_O, nullptr},
     {"_npu_check_uce_in_memory", (PyCFunction)THNPModule_check_uce_in_memory_wrap, METH_O, nullptr},

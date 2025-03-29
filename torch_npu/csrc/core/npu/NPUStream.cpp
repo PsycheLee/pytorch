@@ -193,6 +193,7 @@ static void initGlobalStreamState()
     if (ret != ACL_ERROR_NONE) {
         ASCEND_LOGE("Device has not been set");
     }
+    c10_npu::SetTargetDevice();
     // Initializes default streams
     default_streams[device_id].device_index = device_id;
     npu_counters[device_id] = 0;
