@@ -131,6 +131,7 @@ class device(object):
 
     def __exit__(self, *args):
         if self.prev_idx == -1:
+            torch_npu._C._npu_maybeExchangeDevice(0)
             return False
         if self.prev_idx != self.idx:
             torch_npu._C._npu_setDevice(self.prev_idx)
