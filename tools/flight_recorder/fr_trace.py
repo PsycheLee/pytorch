@@ -34,7 +34,7 @@ class SafeUnpickler(pickle.Unpickler):
 
 
 def determine_prefix(files):
-    bubupossible_prefixes: defaultdict[str, set[int]] = defaultdict(set)
+    possible_prefixes: defaultdict[str, set[int]] = defaultdict(set)
     for f in files:
         m = exp.search(f)
         if m:
