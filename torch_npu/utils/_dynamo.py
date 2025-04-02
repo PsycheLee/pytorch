@@ -1,6 +1,16 @@
 import inspect
-from typing import Dict, List, Any
+import functools
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    List,
+    Optional,
+    Sequence,
+    Tuple,
+)
 from functools import lru_cache
+
 import torch
 from torch._dynamo.utils import tensortype_to_dtype, proxy_args_kwargs
 from torch._dynamo.variables.torch import TorchCtxManagerClassVariable, TorchInGraphFunctionVariable
@@ -106,6 +116,87 @@ def TensorVariable_call_method(self, tx, name, args, kwargs):
         return TensorVariable.call_method_raw(self, tx, name, args, kwargs)
 
 
+def patch_check_multiple_devices_or_any_cpu_nodes():
+    from torch._inductor.cudagraph_utils import get_use_stack_trace, \
+                                                format_default_skip_message
+
+    def new_func(
+        device_node_mapping: Dict[torch.device, torch.fx.Node]
+    ) -> Optional[str]:
+        if cpu_node := device_node_mapping.get(torch.device("cpu")):
+            if stack_trace := get_use_stack_trace(cpu_node):
+                return format_default_skip_message(
+                    f"cpu device. Found from : \n {stack_trace}"
+                )
+
+            return format_default_skip_message("cpu device")
+
+        if (
+            len(device_node_mapping) == 1
+            and next(iter(device_node_mapping.keys())).type in ["cuda", "npu"]
+        ):
+            return None
+
+        keys_repr = (repr(key) for key in device_node_mapping.keys())
+        return format_default_skip_message(f"multiple devices: {', '.join(keys_repr)}")
+
+    torch._inductor.cudagraph_utils.check_multiple_devices_or_any_cpu_nodes = new_func
+
+
+def patch_cudagraphify():
+    from torch._inductor import config
+    from torch._dynamo import utils as dynamo_utils
+    from torch._inductor.compile_fx import cudagraphify_impl
+    from torch._subclasses.fake_tensor import FakeTensor
+
+    @dynamo_utils.dynamo_timed
+    def new_cudagraphify(
+        model: torch.fx.GraphModule,
+        inputs: List[torch.Tensor],
+        static_input_idxs: Sequence[int] = (),
+        *,
+        device_index: int,
+        stack_traces: List[Optional[str]],
+        is_backward: bool,
+        is_inference: bool,
+        constants: Tuple[torch.Tensor, ...] = (),
+    ):
+        from torch_npu.npu._graph_tree import npugraphify_impl
+        cudagraphify_fn: Callable[..., Any]
+        if config.triton.cudagraph_trees:
+            cudagraphify_fn = functools.partial(
+                npugraphify_impl,
+                device_index=device_index,
+                stack_traces=stack_traces,
+                is_backward=is_backward,
+                is_inference=is_inference,
+                constants=constants,
+            )
+        else:
+            cudagraphify_fn = cudagraphify_impl
+
+        # if using fake tensors, defer cudagraphs until we get real inputs at runtime
+        if not any(isinstance(inp, FakeTensor) for inp in inputs):
+            return cudagraphify_fn(model, inputs, static_input_idxs)
+
+        compiled_fn = None
+
+        def run(new_inputs):
+            nonlocal compiled_fn
+            if compiled_fn is None:
+                with dynamo_utils.preserve_rng_state():
+                    compiled_fn = cudagraphify_fn(model, new_inputs, static_input_idxs)
+            return compiled_fn(new_inputs)
+
+        return run
+    torch._inductor.compile_fx.cudagraphify = new_cudagraphify
+
+
+def _apply_graph_tree_methods():
+    patch_check_multiple_devices_or_any_cpu_nodes()
+    patch_cudagraphify()
+
+
 def patch_dynamo_optimize():
     src_optimize = optimize
 
@@ -125,6 +216,7 @@ def patch_dynamo_optimize():
         if backend_name == 'npu':
             # Init torchair ahead of running model.
             _get_global_npu_backend()
+        _apply_graph_tree_methods()
         return src_optimize(*args, **kwargs)
     torch._dynamo.optimize = npu_optimize
 
