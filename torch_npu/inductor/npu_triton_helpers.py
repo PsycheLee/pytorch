@@ -1,11 +1,12 @@
 import triton
 import triton.language as tl
-
 import triton.language.extra.ascend.libdevice as libdevice
+
+from torch._inductor import triton_helpers
+
 libdevice = tl.extra.ascend.libdevice
 math = tl.math
 
-from torch._inductor import triton_helpers
 @triton.jit
 def maximum(a, b):
     return tl.maximum(a, b)

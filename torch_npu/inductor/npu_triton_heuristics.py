@@ -2,7 +2,6 @@
 import os
 import functools
 import copy
-import pdb
 from typing import Any, Callable, List, Optional
 from .config import log
 import logging
@@ -64,7 +63,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         custom_kernel=False,  # whether the kernel is inductor-generated or custom
     ):
         super().__init__(fn, triton_meta, configs, save_cache_hook, mutated_arg_names, heuristic_type, size_hints, inductor_meta, custom_kernel)
-        self.gpu_device.get_raw_stream=get_current_raw_stream
+        self.gpu_device.get_raw_stream = get_current_raw_stream
         self.exceptions = []
 
 
@@ -140,7 +139,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         """Ahead of time compile a given autotuner config."""
         compile_meta = copy.deepcopy(self.triton_meta)
         for k, v in cfg.kwargs.items():
-            if k not in self.fn.arg_names :
+            if k not in self.fn.arg_names:
                 continue
             index = self.fn.arg_names.index(k)
             compile_meta["constants"][self.fn.arg_names[index]] = v
@@ -511,7 +510,7 @@ def grid(*numels):
     def grid_fn(meta):
         split_axis_order = meta["split_axis_order"]
 
-        if split_axis_order is not None and  split_axis_order < len(numels) :
+        if split_axis_order is not None and split_axis_order < len(numels):
             numel = numels[split_axis_order] if split_axis_order is not None else 1
             xblock = meta["XBLOCK"]
             NBLOCKS, _ = SplitTiling.get_nblocks_before_launch(numel, xblock)
@@ -532,8 +531,8 @@ def triton_config_npu_index(
     size_hints,
     inductor_meta,
     triton_meta=None,
-    reduction = False,
-    persistent_reduction = False,
+    reduction=False,
+    persistent_reduction=False,
 
 ) -> List[Config]:
     num_warps = 1
@@ -564,8 +563,8 @@ def triton_config_npu_index(
         # xblock is a range, don't auto_tune
         xnumel = split if split_axis_order == axis1_order else size_hints[axis1_order]
         rblock = 1
-        if axis2_order is not None :
-            rblock =  split if split_axis_order == axis2_order else size_hints[axis2_order]
+        if axis2_order is not None:
+            rblock = split if split_axis_order == axis2_order else size_hints[axis2_order]
 
         xblock_sub = xnumel
         cfg = {"NBLOCKS": nblocks, "XBLOCK": split, "XBLOCK_SUB": xblock_sub}
@@ -575,18 +574,17 @@ def triton_config_npu_index(
         cfg["is_low_dim"] = is_low_dim
         cfg["min_aligned_numel"] = min_aligned_numel
         is_1d_reduction = reduction and axis2_order is None
-        #import pdb;pdb.set_trace()
-        if persistent_reduction :
+        if persistent_reduction:
             numof_reduction_axis = inductor_meta["numof_reduction_axis"]
-            if numof_reduction_axis > 1 :
+            if numof_reduction_axis > 1:
                 del cfg["XBLOCK_SUB"]
                 configs.append(Config(cfg, num_warps=1, num_stages=1))
-            elif axis2_order is None :
+            elif axis2_order is None:
                 del cfg["XBLOCK"]
                 del cfg["XBLOCK_SUB"]
                 cfg["NBLOCKS"] = 1
                 configs.append(Config(cfg, num_warps=1, num_stages=1))
-            else :
+            else:
                 TileGenerator.descend_xblock(rnumel = rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
         elif is_1d_reduction:
             cfg["NBLOCKS"] = 1
@@ -594,7 +592,7 @@ def triton_config_npu_index(
             cfg["XBLOCK_SUB"] = split_numel
             TileGenerator.descend_xblock(rnumel = rblock, xblock=split_numel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
         # both of the two axis are low dims
-        elif axis1_order in low_dims and axis2_order in low_dims :
+        elif axis1_order in low_dims and axis2_order in low_dims:
             cfg["RBLOCK"] = rblock
             TileGenerator.descend_xblock_rblock(rnumel = rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
         elif axis2_order is None and axis1_order is not None:
@@ -619,7 +617,7 @@ def triton_config_npu_index(
             tmp = Config(cfg, num_warps=num_warps, num_stages=num_stages)
             configs.append(tmp)
 
-    for cfg in configs :
+    for cfg in configs:
         log.debug("generated tiling configs %s", cfg.kwargs)
 
     return configs

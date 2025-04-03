@@ -128,16 +128,10 @@ class NPUTritonScheduling(TritonScheduling):
                 if (var in kernel.range_tree_nodes):
                     root = kernel.range_tree_nodes[var].parent
                     root.remove_entry(var)
-            # select split and tiling axis
 
+            # select split and tiling axis
             split_tiling = SplitTiling(kernel)
             split_tiling.select_tiling_axis()
-            # debug print index transforms
-            # for node in node_schedule:
-            #   if node in (EnableReduction, DisableReduction):
-            #       continue
-            #   for x,y in zip( node._body.indexing_exprs.values(), node._body.indexing.values()) :
-            #       print(f"index transform:{x}->{y}")
 
     def additional_nodes_to_be_subs(self, kernel, node_to_be_substituted):
         for node in kernel.range_tree_nodes.values():

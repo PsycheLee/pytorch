@@ -16,7 +16,7 @@ class TileGenerator:
 
     @staticmethod
     def get_byte_per_numel(dtype):
-        if dtype is None :
+        if dtype is None:
             return 1
         return byte_per_numel[dtype]
 
@@ -77,7 +77,7 @@ class TileGenerator:
                 break
 
     @staticmethod
-    def descend_xblock_rblock(rnumel, xblock, configs, cfg, align_numel, aggresive = True) :
+    def descend_xblock_rblock(rnumel, xblock, configs, cfg, align_numel, aggresive = True):
         bytes = align_numel
         start_numel = 4096 // bytes if aggresive else 1024 // bytes
         
@@ -94,7 +94,7 @@ class TileGenerator:
 
         rblock_is_biggerr = rblock > xblock_sub
 
-        if xblock_sub * rblock <= start_numel :
+        if xblock_sub * rblock <= start_numel:
             newcfg = copy.deepcopy(cfg)
             newcfg["XBLOCK_SUB"] = xblock_sub
             newcfg["RBLOCK"] = rblock
@@ -109,7 +109,7 @@ class TileGenerator:
                 if TileGenerator.valid_config(newcfg, align_numel):
                     configs.append(Config(newcfg, num_warps=1, num_stages=1))
                 rblock = rblock // 2
-        else :
+        else:
             while rblock < xblock_sub and xblock_sub * rblock > start_numel:
                 newcfg = copy.deepcopy(cfg)
                 newcfg["XBLOCK_SUB"] = xblock_sub
@@ -117,7 +117,7 @@ class TileGenerator:
                     configs.append(Config(newcfg, num_warps=1, num_stages=1))
                 xblock_sub = xblock_sub // 2
 
-        while xblock_sub * rblock > start_numel :
+        while xblock_sub * rblock > start_numel:
             newcfg = copy.deepcopy(cfg)
             newcfg["XBLOCK_SUB"] = xblock_sub
             newcfg["RBLOCK"] = rblock

@@ -1,12 +1,14 @@
 
 import torch
 from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
-from . import config as npu_config
+from torch._dynamo.device_interface import register_interface_for_device, get_interface_for_device
+from torch._inductor import lowering as inductor_lowering
+
 from torch_npu.utils._inductor import NPUDeviceOpOverrides
 from torch_npu.utils._dynamo_device import NpuInterface
 from torch_npu.npu.utils import device_count
-from torch._dynamo.device_interface import register_interface_for_device, get_interface_for_device
-from torch._inductor import lowering as inductor_lowering
+
+from . import config as npu_config
 from .lowering import _register_npu_inductor_fallbacks, make_reduction
 from .decomposition import _register_npu_inductor_decompositons
 from .utils import get_current_raw_stream

@@ -24,14 +24,14 @@ def num_splits(
 
 def detect_flattened_dims(kernel, index):
     new_vars = {}
-    if not isinstance(index, (sympy.core.add.Add, ModularIndexing, FloorDiv)) :
+    if not isinstance(index, (sympy.core.add.Add, ModularIndexing, FloorDiv)):
         return new_vars
     
     def detect_flattened_axis(expr):
         def init_new_vars(var, length):
             if var not in new_vars:
                 new_vars[var] = {length:[None,None]}
-            if length not in new_vars[var] :
+            if length not in new_vars[var]:
                 new_vars[var][length] = [None,None]
         if isinstance(expr, ModularIndexing):
             var, divisor, length = expr.args
@@ -55,12 +55,12 @@ def detect_flattened_dims(kernel, index):
                 detect_flattened_axis(x)
 
     # add
-    if isinstance(index, sympy.core.add.Add) :
+    if isinstance(index, sympy.core.add.Add):
         for x in index.args:
             detect_flattened_axis(x)
     elif isinstance(index, (ModularIndexing, FloorDiv)):
         detect_flattened_axis(index)
-    else :
+    else:
         pass
 
     # make sure FloorDiv, MouldarIndexing must be in-pair
@@ -70,24 +70,24 @@ def detect_flattened_dims(kernel, index):
         else:
             parent_axis = kernel.range_tree_nodes_removed[var]
         for divisor, pair in divisors.items():
-            if not pair[0] and not pair[1] :
+            if not pair[0] and not pair[1]:
                 pass
             #FloorDiv not inplace
-            elif not pair[0] :
+            elif not pair[0]:
                 _, _, length = pair[1]
                 expr = FloorDiv(var, length)
                 new_vars[var][divisor][0] = (expr, length, parent_axis.length //length )
             #ModularIndexing not inplace
-            elif not pair[1] :
+            elif not pair[1]:
                 expr = ModularIndexing(var, 1, divisor)
                 new_vars[var][divisor][1] = (expr, 1, divisor)
-            else :
+            else:
                 pass
 
     return new_vars
 
-def rebuild_flattened_dims(indexing) :
-    def rebuild_flattened_dim(key, index,  old_node, flatten_dim) :
+def rebuild_flattened_dims(indexing):
+    def rebuild_flattened_dim(key, index,  old_node, flatten_dim):
         for _, pair in flatten_dim.items():
             new_var_expr = sympy.Integer(0)
             origin_axis_length = 0
@@ -105,11 +105,11 @@ def rebuild_flattened_dims(indexing) :
                     new_var_expr = new_var_expr + new_node.symbol()
                 V.kernel.expr_substituted[expr] = new_node.symbol()
 
-            if var not in  V.kernel.range_tree_nodes_substituted :
+            if var not in  V.kernel.range_tree_nodes_substituted:
                 V.kernel.range_tree_nodes_substituted[var] = []
             V.kernel.range_tree_nodes_substituted[var].append((origin_axis_length,new_var_expr))
 
-    def find_index_in_substitute(index, kernel) :
+    def find_index_in_substitute(index, kernel):
         return any([index.find(key) for key in kernel.expr_substituted.keys()])
 
     kernel = V.kernel
@@ -129,7 +129,7 @@ def rebuild_flattened_dims(indexing) :
 
             rebuild_flattened_dim(key, index, old_node, flatten_dim)
 
-def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substituted) :
+def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substituted):
     substituted = False
     for var, candidates in range_tree_nodes_substituted.items():
         assert len(candidates) > 0, candidates
@@ -150,8 +150,8 @@ def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substi
 
     return substituted
 
-def transform_dims_in_indexing(self, indices) :
-    if self.indexing is None :
+def transform_dims_in_indexing(self, indices):
+    if self.indexing is None:
         index = list(itertools.chain.from_iterable(indices))
         assert len(index) == len(self.var_ranges), (index, self.var_ranges)
         assert all(v not in self.var_ranges for v in index)

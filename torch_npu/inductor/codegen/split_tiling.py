@@ -10,18 +10,18 @@ from torch._inductor.utils import  next_power_of_2
 from .triton_utils import get_aligned_numel
 
 # split and tiling axis selector
-class SplitTiling :
-    def __init__(self, kernel : TritonKernel) :
+class SplitTiling:
+    def __init__(self, kernel: TritonKernel):
         self.kernel = kernel
         self.indexing = []
-        def key(x) :
+        def key(x):
             # to be higher than x and y
             if x.name[0] == 'w' or x.name[0] == 'v' or x.name[0] == 'p' or x.name[0] == 't':
                 return "z" + x.name
             # to be lower than floor_dir
             elif isinstance(x.expr, ModularIndexing):
                 return x.name[0] + "0" + x.name[1:]
-            else :
+            else:
                 return x.name
             
         kernel.sorted_axis = [x for x in kernel.range_tree_nodes.values()]
@@ -49,10 +49,10 @@ class SplitTiling :
                     longest_dim = x
                     longest = x.length
             return longest_dim
-        # point-wise : all dims , reduction: outer_reduction dim or non-reduction dims
-        is_reduction = lambda x : x.prefix == 'r'
+        # point-wise: all dims , reduction: outer_reduction dim or non-reduction dims
+        is_reduction = lambda x: x.prefix == 'r'
         candidates = [x for x in self.kernel.sorted_axis if not is_reduction(x) or self.should_outer_reduce_me(x) ]
-        if self.should_outer_reduce :
+        if self.should_outer_reduce:
             return self.kernel.split_axis
 
         # 0307 patch 5lines
@@ -68,7 +68,7 @@ class SplitTiling :
         # longest and can be low dims
         if longest_dim is None or SplitTiling.less_than(longest_dim.length , int(num_vector_core * 0.8)):
             longest_dim = select_longest_dim( can_be_low_dim = True )
-        if longest_dim is not None :
+        if longest_dim is not None:
             self.kernel.split_axis = longest_dim
             self.kernel.split_axis.is_split_axis = True
         elif len(self.kernel.sorted_axis) > 0:
@@ -87,17 +87,17 @@ class SplitTiling :
 
     # fixme, two tiling axis might be insufficient when there're 3 or more low-dims in indexing
     def select_tiling_axis(self ):
-        # True :self.kernel.axis2 is Not None and all reduction axis selected, False : other cases
-        def axis2_selection_done(axis) :
-            if self.kernel.total_numels <= 1  :
+        # True:self.kernel.axis2 is Not None and all reduction axis selected, False: other cases
+        def axis2_selection_done(axis):
+            if self.kernel.total_numels <= 1:
                 return True
-            elif self.kernel.axis2 is not None :
+            elif self.kernel.axis2 is not None:
                 is_reduction = axis.prefix == "r"
-                if not is_reduction :
+                if not is_reduction:
                     return True
                 reduction_axis = self.kernel.numof_reduction_axis()
                 return True if reduction_axis <= 1 else len(self.kernel.axis2_list) == reduction_axis
-            else :
+            else:
                 return False
     
         if self.kernel.axis2 is not None or self.kernel.axis1 is not None:
@@ -107,18 +107,18 @@ class SplitTiling :
             self.kernel.persistent_reduction = True
         biggest = -1
         dims = self.kernel.sorted_axis
-        if self.kernel.split_axis is None :
+        if self.kernel.split_axis is None:
             self.select_split_axis()
         
-        if self.kernel.split_axis is None :
+        if self.kernel.split_axis is None:
             return
         # select tiling_axis2 then tiling_axis1, for reduction, all reduction axis will be selected as tiling_axis2
-        for i in range(len(dims)-1, -1, -1) :
+        for i in range(len(dims)-1, -1, -1):
             axis = dims[i]
             numel = axis.length
-            if isinstance(numel, (sympy.Symbol, sympy.Expr)) and  not isinstance(numel, sympy.Integer) :
+            if isinstance(numel, (sympy.Symbol, sympy.Expr)) and  not isinstance(numel, sympy.Integer):
                   numel = numel.subs(V.graph.sizevars.var_to_val)
-            if axis.is_split_axis :
+            if axis.is_split_axis:
                 dtype = self.kernel.get_axis_dtype(axis)
 
                 min_aligned_numel = get_aligned_numel(dtype)
@@ -128,29 +128,29 @@ class SplitTiling :
             if not axis2_selection_done(axis):
                 axis.is_tiling_axis2 =True if SplitTiling.great_than(numel,1) else False
                 # axis2 must be the reduction axis in case inside_reduction
-                if axis.prefix == "r" :
+                if axis.prefix == "r":
                     axis.is_tiling_axis2 =True
-                if axis.is_tiling_axis2 and  self.kernel.axis2 is None :
+                if axis.is_tiling_axis2 and  self.kernel.axis2 is None:
                     self.kernel.axis2 = axis.symbol()
-                if self.kernel.numof_reduction_axis() > 1 :
+                if self.kernel.numof_reduction_axis() > 1:
                     self.kernel.axis2_list.append(axis.symbol())
                     self.kernel.axis2 = axis.symbol() if isinstance(axis.expr, ModularIndexing) else self.kernel.axis2
-            else :
+            else:
                 # for _higher_order_reduction, axis1 must be  the lowest dimension
-                if self.kernel.inside_reduction and self.kernel.is_higher_order_reduction() :
+                if self.kernel.inside_reduction and self.kernel.is_higher_order_reduction():
                     self.kernel.axis1 = axis.symbol()
                     break
 
                 # low-dim should be selected as another tiling axis
-                if self.is_lowest_dimension(axis) :
+                if self.is_lowest_dimension(axis):
                     self.kernel.axis1 = axis.symbol()
                     break
                 # select the longest in other cases
-                if numel > biggest :
+                if numel > biggest:
                     self.kernel.axis1 = axis.symbol()
                     biggest = numel
                 
-        if self.kernel.axis1 is not None :
+        if self.kernel.axis1 is not None:
             axis = self.kernel.range_tree_nodes[self.kernel.axis1 ]
             axis.is_tiling_axis1 = True
 
@@ -164,7 +164,7 @@ class SplitTiling :
     # fixme the below logic doesn't work when there're two reduction axis, but only one need outer reduction
     def should_outer_reduce_me(self, x):
         should_outer = self.kernel.is_higher_order_reduction(True) and SplitTiling.great_than(x.length, 32768 ) and x.is_loop
-        if should_outer :
+        if should_outer:
             self.should_outer_reduce = True
             self.kernel.split_axis = x
             self.kernel.split_axis.is_split_axis = True
@@ -176,11 +176,11 @@ class SplitTiling :
         min_xblock = min_aligned_numel if no_axis2 else 1
 
         # need to keep linearity for low_dims
-        if xblock is None :
+        if xblock is None:
             xblock = ( numel + num_vector_core -1 ) // num_vector_core if numel > num_vector_core else min_xblock
         
         # fixme, aligning is wasting cores .
-        #if (not no_axis2 and  is_low_dim) or same_axis1 :
+        #if (not no_axis2 and  is_low_dim) or same_axis1:
         xblock = next_power_of_2(xblock)
 
         nblocks = (numel + xblock -1 ) // xblock
@@ -210,7 +210,7 @@ class SplitTiling :
         return x.sorted_order in self.kernel.low_dims
 
     def find_lowest_dimension(self):
-        def construct_low_dim() :
+        def construct_low_dim():
             for index in self.indexing:
                 coefficients_dict = index.as_coefficients_dict()
                 for key, value in coefficients_dict.items():
@@ -244,7 +244,7 @@ class SplitTiling :
             for key, index in node._body.indexing.items():
                 if key in names and index not in self.indexing:
                     self.indexing.append(index)
-        if self.kernel.inside_reduction :
+        if self.kernel.inside_reduction:
             construct_low_dim()
             return
         # for non-reduction, write index should be considered

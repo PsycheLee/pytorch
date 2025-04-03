@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 # Copyright (c) Huawei Technologies Co., Ltd. 2023-2023. All rights reserved.
 import sympy
-import torch
-import torch_npu
 import functools
+
+import torch
 import torch.nn.functional as F
 from torch.autograd import Function
 from torch.library import Library, impl
+import torch_npu
+
 
 npu_def = Library("npu_graph", "DEF")
 npu_lib = Library("npu_graph", "IMPL", "PrivateUse1")
@@ -123,7 +125,6 @@ class NpuGraphAttentionFunction(Function):
 def npu_fusion_attention_graph(query, key, value, head_num, input_layout, pse=None, padding_mask=None,
                             atten_mask=None, scale=1.0, keep_prob=1.0, pre_tockens=2147483647, next_tockens=2147483647,
                             inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False):
-    #import pdb;pdb.set_trace()
     return NpuGraphAttentionFunction.apply(query, key, value, head_num, input_layout, pse, padding_mask,
                             atten_mask, scale, keep_prob, pre_tockens, next_tockens,
                             inner_precise, prefix, actual_seq_qlen, actual_seq_kvlen, sparse_mode, gen_mask_parallel, sync)
@@ -156,9 +157,9 @@ def register_fx_pass():
             head_num,
             input_layout,
             None,
-            atten_mask = None,
-            scale = inv_scale_factor,
-            keep_prob = 1.0 - dropout_p,
+            atten_mask=None,
+            scale=inv_scale_factor,
+            keep_prob=1.0 - dropout_p,
         )[0]
 
     def _get_sfdp_patterns():
