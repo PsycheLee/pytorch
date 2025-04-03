@@ -21,7 +21,7 @@ class TileGenerator:
         return byte_per_numel[dtype]
 
     @staticmethod
-    def valid_config(config, align_numel, rnumel = 1):
+    def valid_config(config, align_numel, rnumel=1):
         
         bytes = align_numel
         max_numel = 16384 * 4 // bytes
@@ -35,7 +35,7 @@ class TileGenerator:
 
     # when rblock is low dim, need to maximize rblock
     @staticmethod
-    def descend_xblock(rnumel, xblock, configs, cfg, align_numel, aggresive = True ):
+    def descend_xblock(rnumel, xblock, configs, cfg, align_numel, aggresive=True ):
         
         bytes = align_numel
         start_numel = 2048 // bytes if aggresive else 1024 // bytes
@@ -60,7 +60,7 @@ class TileGenerator:
                break
 
     @staticmethod
-    def descend_rblock(rnumel, xblock, configs, cfg, align_numel,  aggresive = True):
+    def descend_rblock(rnumel, xblock, configs, cfg, align_numel, aggresive=True):
         bytes = align_numel
         start_numel = 4096 // bytes if aggresive else 1024 // bytes
 
@@ -77,7 +77,7 @@ class TileGenerator:
                 break
 
     @staticmethod
-    def descend_xblock_rblock(rnumel, xblock, configs, cfg, align_numel, aggresive = True):
+    def descend_xblock_rblock(rnumel, xblock, configs, cfg, align_numel, aggresive=True):
         bytes = align_numel
         start_numel = 4096 // bytes if aggresive else 1024 // bytes
         

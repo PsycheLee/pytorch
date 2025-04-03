@@ -41,7 +41,7 @@ class SplitTiling:
     # 原语做规约。
     # Split  原则5 ：根据算子逻辑，优先选择一维发射。
     def select_split_axis(self):
-        def select_longest_dim(can_be_low_dim = True):
+        def select_longest_dim(can_be_low_dim=True):
             longest = -1
             longest_dim = None
             for x in candidates:
@@ -63,11 +63,11 @@ class SplitTiling:
             return longest_dim
 
         #longest and not low dims
-        longest_dim = select_longest_dim( can_be_low_dim = False )
+        longest_dim = select_longest_dim(can_be_low_dim=False)
 
         # longest and can be low dims
         if longest_dim is None or SplitTiling.less_than(longest_dim.length , int(num_vector_core * 0.8)):
-            longest_dim = select_longest_dim( can_be_low_dim = True )
+            longest_dim = select_longest_dim(can_be_low_dim=True)
         if longest_dim is not None:
             self.kernel.split_axis = longest_dim
             self.kernel.split_axis.is_split_axis = True
@@ -171,7 +171,7 @@ class SplitTiling:
         return should_outer
     
     @staticmethod
-    def decide_nblocks_xblock(numel, no_axis2, min_aligned_numel, xblock = None):
+    def decide_nblocks_xblock(numel, no_axis2, min_aligned_numel, xblock=None):
         #no_axis2 mean there's only on dims
         min_xblock = min_aligned_numel if no_axis2 else 1
 

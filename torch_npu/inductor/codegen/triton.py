@@ -727,7 +727,7 @@ class NPUIndexTritonKernel(TritonKernel):
         def is_1d_reduction():
             return self.numels[-1] > 1 and self.axis2 is None
         def codegen_range(index):
-            def loop_body(index, indexing_code, is_last_axis, do_indent = True ):
+            def loop_body(index, indexing_code, is_last_axis, do_indent=True):
                 if do_indent:
                     self.body.do_indent()
                 if indexing_code:
@@ -780,7 +780,7 @@ class NPUIndexTritonKernel(TritonKernel):
                     self.prefix.clear()    
                     self.body.do_unindent()
                 
-                loop_body(index, indexing_code, is_last_axis, do_indent = do_indent)
+                loop_body(index, indexing_code, is_last_axis, do_indent=do_indent)
                 
                 # for 1D reduction, need to add in suffix for persist_reduction or second node of 1d reduction
                 if is_1d_reduction() or self.persistent_reduction:
@@ -1002,7 +1002,7 @@ class NPUIndexTritonKernel(TritonKernel):
 
         return sizes
 
-    def dense_size_str(self, is_permute = False):
+    def dense_size_str(self, is_permute=False):
         sizes = self.dense_size_list(is_permute)
         if self.numof_reduction_axis() > 1:
             return f"[{'* '.join(sizes)}]"
@@ -1029,7 +1029,7 @@ class NPUIndexTritonKernel(TritonKernel):
         else:
             return f"{value}.reshape(XBLOCK_SUB{expand_str})"
 
-    def get_axis_direction(self, is_axis1, reversed = False ):
+    def get_axis_direction(self, is_axis1, reversed=False):
       
         if self.check_all_index_is_1d_for_dual_reduction():
             result = AxisDirection.Flat
@@ -1047,7 +1047,7 @@ class NPUIndexTritonKernel(TritonKernel):
         result =  reverse_direction(result) if reversed else result
         return result
 
-    def is_higher_order_reduction(self, check_prev_node = False ):
+    def is_higher_order_reduction(self, check_prev_node=False):
         if self.numof_reduction_axis() > 1:
             return False
         assert self.inside_reduction
@@ -1391,7 +1391,7 @@ class NPUIndexTritonKernel(TritonKernel):
             sizes = reversed(sizes)
         return f"[{', '.join(sizes)}]"
 
-    def get_reshape_str(self, tiling_axis, check_prev_node = True):
+    def get_reshape_str(self, tiling_axis, check_prev_node=True):
         # there must be one tiling asis missing
         assert tiling_axis[1] or tiling_axis[0]
         sizes = ["XBLOCK_SUB", "RBLOCK"]
@@ -1404,7 +1404,7 @@ class NPUIndexTritonKernel(TritonKernel):
 
         return f"[{', '.join(sizes)}]"
 
-    def get_broadcast_dense_str(self, tiling_axis, check_prev_node = True):
+    def get_broadcast_dense_str(self, tiling_axis, check_prev_node=True):
         # there must be one tiling asis missing
         assert tiling_axis[1] or tiling_axis[0]
         sizes = ["XBLOCK_SUB", "RBLOCK"]

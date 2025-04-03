@@ -637,7 +637,7 @@ def pointwise_npu_index(
     )
     return cached_autotune(
         size_hints,
-        triton_config_with_settings(size_hints, inductor_meta = inductor_meta),
+        triton_config_with_settings(size_hints, inductor_meta=inductor_meta),
         triton_meta=triton_meta,
         inductor_meta=inductor_meta,
         heuristic_type=HeuristicType.POINTWISE,
