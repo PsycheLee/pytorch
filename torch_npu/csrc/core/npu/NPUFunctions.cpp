@@ -14,6 +14,7 @@ static uint32_t dev_count = 0;
 static thread_local int local_device = -1;
 static std::unordered_map<int8_t, aclrtContext> used_devices;
 std::recursive_mutex mtx;
+static uint32_t npu_dev_count = 0;
 
 c10::DeviceIndex device_count() noexcept
 {
