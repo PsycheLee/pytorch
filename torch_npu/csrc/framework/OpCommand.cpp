@@ -122,7 +122,7 @@ OpCommand& OpCommand::Output(at::Tensor &output, const string &descName,
 
 void OpCommand::Run() {
     // Check for npu graph
-    if (aclCmd->CheckCustomHandlerNull()) {
+    if (c10_npu::is_stream_capturing.load() && aclCmd->CheckCustomHandlerNull()) {
         c10_npu::assertNotCapturing("Cannot run aclop operators");
     }
 
