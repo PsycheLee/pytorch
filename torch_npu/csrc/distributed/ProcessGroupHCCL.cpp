@@ -74,6 +74,18 @@ const char* nslb_path = c10_npu::option::OptionsManager::GetNslbPath();
 bool status_save_enable = c10_npu::option::OptionsManager::CheckStatusSaveEnable();
 std::string status_save_path = c10_npu::option::OptionsManager::GetStatusSavePath();
 
+enum class NICDeployment {
+    NIC_DEPLOYMENT_HOST = 0,
+    NIC_DEPLOYMENT_DEVICE,
+    NIC_DEPLOYMENT_RESERVED
+};
+using HcclRootHandle = struct HcclRootHandleDef {
+    char ip[64]; // 64 for ip length
+    uint32_t port;
+    NICDeployment nicDeploy;
+    char identifier[128]; // 128 for identifier length
+};
+
 inline c10_npu::NPUStream getNPUStreamByCurrentType(c10::DeviceIndex device = -1)
 {
     auto current_Stream = c10_npu::getCurrentNPUStream(device);
@@ -1510,6 +1522,11 @@ void ProcessGroupHCCL::createHCCLComm(
         HCCL_CHECK_ERROR(HcclGetRootInfo(&hcclID));
     }
     broadcastMasterID(&hcclID, isSingleP2POp, devicesKey, p2pRank);
+    HcclRootHandle* hcclRootHandle = reinterpret_cast<HcclRootHandle*>(&hcclID);
+    logger->info("HcclGetRootInfo and broadcast success, group id is %s, identifier is %s.",
+        options_->group_id.c_str(), hcclRootHandle->identifier);
+    ASCEND_LOGI("HcclGetRootInfo and broadcast success, group id is %s, identifier is %s.",
+        options_->group_id.c_str(), hcclRootHandle->identifier);
 
     c10_npu::OptionalNPUGuard npuGuard;
     auto startTime = std::chrono::steady_clock::now();
