@@ -101,4 +101,17 @@ inline void assertNotCapturing(const std::string &attempt)
                 status);
 }
 
+inline void assertNotCapturingAclop(const std::string &opName)
+{
+    auto status = currentStreamCaptureStatus();
+    TORCH_CHECK(status == CaptureStatus::None,
+                "Cannot run aclop operators during NPU graph capture. Current working aclop is ",
+                opName,
+                ". If you need this call to be captured, "
+                "If still fail, the operator needs aclnn implementation and please file an issue. "
+                "If still fail, please file an issue. "
+                "Current npuStreamCaptureStatus: ",
+                status);
+}
+
 } // namespace c10_npu
