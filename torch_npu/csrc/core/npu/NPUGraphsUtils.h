@@ -108,8 +108,8 @@ inline void assertNotCapturingAclop(const std::string &opName)
                 "Cannot run aclop operators during NPU graph capture. Current working aclop is ",
                 opName,
                 ". If you need this call to be captured, "
+                "please try to set torch.npu.config.allow_internal_format = False. "
                 "If still fail, the operator needs aclnn implementation and please file an issue. "
-                "If still fail, please file an issue. "
                 "Current npuStreamCaptureStatus: ",
                 status);
 }
