@@ -98,7 +98,8 @@ inline void assertNotCapturing(const std::string &attempt)
                 " during NPU graph capture. If you need this call to be captured, "
                 "please file an issue. "
                 "Current npuStreamCaptureStatus: ",
-                status);
+                status,
+                PTA_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 inline void assertNotCapturingAclop(const std::string &opName)
@@ -111,7 +112,8 @@ inline void assertNotCapturingAclop(const std::string &opName)
                 "please try to set torch.npu.config.allow_internal_format = False. "
                 "If still fail, the operator needs aclnn implementation and please file an issue. "
                 "Current npuStreamCaptureStatus: ",
-                status);
+                status,
+                PTA_ERROR(ErrCode::NOT_SUPPORT));
 }
 
 } // namespace c10_npu
