@@ -2774,9 +2774,6 @@
   "torch_npu.dynamo.torchair.scope.super_kernel": {
     "signature": "(scope: str, options: str = '')"
   },
-  "torch_npu.dynamo.torchair.scope.limit_core_num": {
-    "signature": "(op_aicore_num: int, op_vectorcore_num: int)"
-  },
   "torch_npu.distributed.run.parse_args": {
     "signature": "(args)"
   },
