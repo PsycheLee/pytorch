@@ -99,7 +99,6 @@ constexpr size_t kLargePoolVirAddrSize = 10737418240; // 10 GB
 const std::string kMinCannVersion = "8.1.RC1";        // minimum cann version which supports 1g mem 8.1.RC1
 const std::string kMinDriverVersion = "25.0.RC1";     // minimum driver version which supports 1g mem 25.0.RC1
 const std::string kCannModule = "CANN";               // cann module name
-const std::string kDriverModule = "DRIVER";           // driver module name
 
 using StatTypes = std::array<bool, static_cast<size_t>(StatType::NUM_TYPES)>;
 
@@ -157,12 +156,12 @@ bool IsMallocPage1GMem(bool is_small_pool)
             return false;
         }
 
-        if (!IsGteCANNVersion(kMinDriverVersion, kDriverModule)) {
+        if (!IsGteDriverVersion(kMinDriverVersion)) {
             TORCH_NPU_WARN_ONCE("The application for 1G large-page physical memory failed. "
                 "Using the HUGE_MEM memory page allocation method may result in performance degradation. "
                 "This warning occurs because the PYTORCH_NPU_ALLOC_CONF = page_size:1g configuration is enabled, "
                 "but the current driver version does not support this feature. "
-                "Please upgrade the CANN package version 1-2.");
+                "Please upgrade the HDK(driver) package version.");
             return false;
         }
         return true;
@@ -410,7 +409,7 @@ struct ExpandableSegment {
             prop.allocationType = ACL_MEM_ALLOCATION_TYPE_PINNED;
             prop.memAttr = (segment_size_ == kExtraLargeBuffer) ? ACL_HBM_MEM_HUGE1G : ACL_HBM_MEM_HUGE;
             prop.location.type = ACL_MEM_LOCATION_TYPE_DEVICE;
-            prop.location.id = device_;
+            prop.location.id = static_cast<unsigned>(device_);
             prop.reserve = 0;
             auto status = c10_npu::acl::AclrtMallocPhysical(&handle, segment_size_, &prop, 0);
             if (status == ACL_ERROR_RT_MEMORY_ALLOCATION) {
@@ -512,7 +511,7 @@ private:
 
     void forEachAllocatedRange(std::function<void(size_t, size_t)> fn)
     {
-        auto start = 0;
+        size_t start = 0;
         for (auto i : c10::irange(handles_.size())) {
             if (handles_.at(i) && (i == 0 || !handles_.at(i - 1))) {
                 start = i;
@@ -531,7 +530,7 @@ private:
     size_t segmentLeft(char *p)
     {
         auto size = p - ptr();
-        return size / segment_size_;
+        return static_cast<size_t>(size) / segment_size_;
     }
 
     size_t segmentRight(char *p)
@@ -988,6 +987,28 @@ bool isConfig1GPageSizeEnable()
     return CachingAllocatorConfig::page_size_1g_enable();
 }
 
+// To prevent the deadlock situation, temporarily release the lock.
+//
+// Deadlock Scenario Description:
+//
+// 1. Main Thread:
+//    - Acquires the lock and performs sync to clear the taskqueue.
+//    - taskqueue wait a empty signal from the sub-thread.
+//
+// 2. Sub-thread:
+//    - Python function (tbe op compile) called in CANN may trigger GC that introduces a resource release operation.
+//    - The release operation (`free`) cannot acquire the same lock holded in main thread.
+//    - Unable to send a signal to the main thread.
+class UnlockGuard {
+public:
+    explicit UnlockGuard(std::unique_lock<std::recursive_mutex>& lock) : lock_(lock) { lock_.unlock(); }
+
+    ~UnlockGuard() { lock_.lock(); }
+
+private:
+    std::unique_lock<std::recursive_mutex>& lock_;
+};
+
 class DeviceCachingAllocator {
 private:
     // lock around all operations
@@ -1120,7 +1141,7 @@ public:
         aclrtMemUceInfo temp_info[memUceInfo_.retSize];
         size_t temp_retsize = 0;
 
-        for (int i = 0; i < memUceInfo_.retSize; ++i) {
+        for (size_t i = 0; i < memUceInfo_.retSize; ++i) {
             void *addr = info[i].addr;
             size_t length = info[i].len;
             bool found = false;
@@ -1228,13 +1249,13 @@ public:
         if (!block_found) {
             // Do garbage collection if the flag is set.
             if (C10_UNLIKELY(set_fraction && CachingAllocatorConfig::garbage_collection_threshold() > 0.0)) {
-                garbage_collect_cached_blocks(context);
+                garbage_collect_cached_blocks(context, lock);
             }
             // Attempt allocate
             block_found = alloc_block(params, false, context, lock) ||
                 // Free enough available cached blocks to satisfy alloc and retry
                 // alloc.
-                (release_available_cached_blocks(params, context) && alloc_block(params, false, context, lock));
+                (release_available_cached_blocks(params, context, lock) && alloc_block(params, false, context, lock));
         }
 
         if (!block_found && C10_LIKELY(captures_underway.empty())) {
@@ -1242,6 +1263,11 @@ public:
                 "Get a block from the existing pool failed. Try to free cached blocks and reallocate. This error log "
                 "can be ignored.");
             // Free all non-split cached blocks and retry alloc.
+            {
+                UnlockGuard guard(lock);
+                // Make sure taskqueue is empty, then execute release_cached_blocks
+                c10_npu::npuSynchronizeDevice(true);
+            }
             c10_npu::NPUWorkspaceAllocator::emptyCache(device, true, true);
             block_found = (release_cached_blocks(true, context) && alloc_block(params, true, context, lock));
         }
@@ -1559,6 +1585,8 @@ public:
     void emptyCache(int device, bool check_error)
     {
         std::shared_ptr<c10::GatheredContext> context = maybeGatherContext(RecordContext::ALL);
+        // Make sure event deque from taskqueue, then synchronize Event
+        c10_npu::npuSynchronizeDevice(check_error);
         std::lock_guard<std::recursive_mutex> lock(mutex);
         c10_npu::NPUWorkspaceAllocator::emptyCache(device, true, check_error);
         release_cached_blocks(check_error, context);
@@ -1900,7 +1928,7 @@ public:
             pool_to_id[pair.second] = pair.first;
         }
 
-        size_t total_active = 0;
+        uint64_t total_active = 0;
         std::vector<SegmentInfo> result;
         const auto all_blocks = get_all_blocks();
 
@@ -2418,7 +2446,8 @@ private:
         return freed_memory;
     }
 
-    void garbage_collect_cached_blocks(const std::shared_ptr<c10::GatheredContext> &ctx)
+    void garbage_collect_cached_blocks(const std::shared_ptr<c10::GatheredContext>& ctx,
+                                       std::unique_lock<std::recursive_mutex>& lock)
     {
         // Free unused cached blocks to reclaim NPU memory.
         // Unlike release_cached_blocks(), this does not enforce synchronization and
@@ -2448,7 +2477,10 @@ private:
             return;
         }
 
-        c10_npu::npuSynchronizeDevice(true);
+        {
+            UnlockGuard guard(lock);
+            c10_npu::npuSynchronizeDevice(true);
+        }
 
         // Repeat GC until we reach reclaim > target size.
         bool block_freed = true;
@@ -2547,7 +2579,8 @@ private:
     }
 
     /* * Free one or more oversize blocks to the system allocator.  But only enough to satisfy the target size * */
-    bool release_available_cached_blocks(const AllocParams &p, const std::shared_ptr<c10::GatheredContext> &ctx)
+    bool release_available_cached_blocks(const AllocParams& p, const std::shared_ptr<c10::GatheredContext>& ctx,
+                                         std::unique_lock<std::recursive_mutex>& lock)
     {
         if (CachingAllocatorConfig::max_split_size() == std::numeric_limits<size_t>::max()) {
             return false;
@@ -2558,7 +2591,10 @@ private:
             (key.size < CachingAllocatorConfig::max_split_size()) ? CachingAllocatorConfig::max_split_size() : key.size;
         auto it = pool.blocks.lower_bound(&key);
 
-        c10_npu::npuSynchronizeDevice(true);
+        {
+            UnlockGuard guard(lock);
+            c10_npu::npuSynchronizeDevice(true);
+        }
 
         if (it == pool.blocks.end() || (*it)->stream != p.stream()) {
             // No single block is large enough; free multiple oversize blocks, starting with the largest
@@ -2589,11 +2625,9 @@ private:
         return true;
     }
 
+    // npuSynchronizeDevice must be executed before this function can be called
     bool release_cached_blocks(bool check_error, const std::shared_ptr<c10::GatheredContext> &context)
     {
-        // Make sure event deque from taskqueue, then synchronize Event
-        c10_npu::npuSynchronizeDevice(check_error);
-
         // First ensure that all blocks that can't currently be allocated due to
         // outstanding events are returned to the pool.
         synchronize_and_free_events(check_error, context);
