@@ -124,7 +124,7 @@ class device(object):
     def __enter__(self):
         if self.idx == -1:
             return
-        self.prev_idx = torch_npu._C._npu_getDeviceWithNoSet()
+        self.prev_idx = torch_npu._C._npu_getDeviceWithoutSet()
         if self.prev_idx != self.idx:
             torch_npu._C._npu_setDevice(self.idx)
         torch_npu.npu._lazy_init()
