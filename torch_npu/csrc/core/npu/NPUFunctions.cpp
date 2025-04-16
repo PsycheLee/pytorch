@@ -45,6 +45,7 @@ aclError GetDevice(int32_t *device)
 {
     if (targetDeviceIndex >= 0) {
         *device = targetDeviceIndex;
+        NPU_CHECK_ERROR_WITHOUT_UCE(SetDevice(targetDeviceIndex));
         return ACL_ERROR_NONE;
     }
 
@@ -70,8 +71,13 @@ aclError GetDevice(int32_t *device)
     return err;
 }
 
-aclError GetDeviceWithNoSet(int32_t *device)
+aclError GetDeviceWithoutSet(int32_t *device)
 {
+    if (targetDeviceIndex >= 0) {
+        *device = targetDeviceIndex;
+        return ACL_ERROR_NONE;
+    }
+
     if (local_device >= 0) {
         *device = local_device;
         return ACL_ERROR_NONE;
@@ -234,13 +240,12 @@ bool IsContextInitialized()
 int MaybeExchangeDevice(int to_device)
 {
     int cur_device = -1;
-    NPU_CHECK_ERROR_WITHOUT_UCE(GetDeviceWithNoSet(&cur_device));
+    NPU_CHECK_ERROR_WITHOUT_UCE(GetDeviceWithoutSet(&cur_device));
     if (to_device == cur_device) {
         return cur_device;
     }
     if (isDeviceCtxActive(to_device)) {
         NPU_CHECK_ERROR_WITHOUT_UCE(SetDevice(to_device));
-        targetDeviceIndex = to_device;
     } else {
         targetDeviceIndex = to_device;
     }
