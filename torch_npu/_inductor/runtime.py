@@ -23,7 +23,7 @@ class NPUDeviceProperties(DeviceProperties):
         props = device_interface.get_device_properties(device)
 
         try:
-            multi_processor_count = num_vector_core #props.multi_processor_count
+            multi_processor_count = num_vector_core
         except AttributeError:
             if device_type == "xpu":
                 multi_processor_count = props.gpu_subslice_count

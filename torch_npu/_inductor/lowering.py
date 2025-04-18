@@ -13,41 +13,6 @@ from torch._prims_common import (
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
 import torch._ops
 
-
-def make_reduction(reduction_type: str, override_return_dtype=None):
-    def inner(x, axis=None, keepdims=False, *, dtype=None):
-        kwargs = _make_reduction_inner(
-            x,
-            axis=axis,
-            keepdims=keepdims,
-            dtype=dtype,
-            override_return_dtype=override_return_dtype,
-        )
-        result = Reduction.create(reduction_type=reduction_type, input_node=x, **kwargs)
-        if isinstance(
-                result.data.data, Reduction
-        ):  #Only realize if reduction isn't unrolled
-            size = x.get_size()
-            axis = set(_validate_reduction_axis(x, axis))
-            kept_idx = []
-            reduced_idx = []
-            for i in range(len(size)):
-                if i in axis:
-                    reduced_idx.append(i)
-                else:
-                    kept_idx.append(i)
-    
-            object.__setattr__(result.data.data, "kept_idx", kept_idx)
-            object.__setattr__(result.data.data, "reduced_idx", reduced_idx)
-
-            result.realize()
-        return result
-
-    return inner
-
-
-lowering.make_reduction = make_reduction
-
 from torch._inductor.lowering import (
     lowerings,
     make_fallback,
@@ -69,14 +34,49 @@ from torch._inductor.lowering import (
     _make_reduction_inner,
     _validate_reduction_axis,
 )
+import torch_npu
+from torch_npu import  npu_dtype_cast
+
+
+def make_reduction(reduction_type: str, override_return_dtype=None):
+    def inner(x, axis=None, keepdims=False, *, dtype=None):
+        kwargs = _make_reduction_inner(
+            x,
+            axis=axis,
+            keepdims=keepdims,
+            dtype=dtype,
+            override_return_dtype=override_return_dtype,
+        )
+        result = Reduction.create(reduction_type=reduction_type, input_node=x, **kwargs)
+        if isinstance(
+                result.data.data, Reduction
+        ):
+            #Only realize if reduction isn't unrolled
+            size = x.get_size()
+            axis = set(_validate_reduction_axis(x, axis))
+            kept_idx = []
+            reduced_idx = []
+            for i in range(len(size)):
+                if i in axis:
+                    reduced_idx.append(i)
+                else:
+                    kept_idx.append(i)
+    
+            object.__setattr__(result.data.data, "kept_idx", kept_idx)
+            object.__setattr__(result.data.data, "reduced_idx", reduced_idx)
+
+            result.realize()
+        return result
+
+    return inner
+
+
+lowering.make_reduction = make_reduction
+
 
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
-
-import torch_npu
-
-from torch_npu import  npu_dtype_cast
 
 
 def _init_set(input_list, output_set):
@@ -174,7 +174,6 @@ LOWERING_OVERLOAD_OP = [
     aten.var_mean,
     aten.var,
 
-    # todo: work round for electraModel
     aten.embedding,
     aten.split,
     aten.split_with_sizes,
@@ -225,33 +224,18 @@ def _register_npu_inductor_fallbacks():
         denom = ir.IndexingConstant(index=denom, dtype=x.get_dtype(), device=x.get_device())
         denom = ExpandView.create(denom, list(sum_result.get_size()))
         return to_dtype(div(sum_result, denom), output_dtype)
-    
-    # @register_lowering(aten.mean)
-    # def mean(x, axis=None, keepdim=False, *, dtype=None):
-    #     size = x.get_size()
-    #     if dtype is not None:
-    #         x = to_dtype(x, dtype)
-    #         size = x.get_size()
-    #     axis = _validate_reduction_axis(x, axis)
 
-    #     # compute in higher-precision until end of mean lowering
-    #     output_dtype = x.get_dtype()
-    #     if output_dtype in (torch.bfloat16,):
-    #         x = to_dtype(x, torch.float)
-    #     sum_result = sum_(x, axis, keepdim)
-    #     denom = sympy_product(size[i] for i in axis)
-    #     denom = ir.IndexingConstant(denom, x.get_dtype(), x.get_device())
-    #     denom = ExpandView.create(denom, list(sum_result.get_size()))
-    #     return to_dtype(div(sum_result, denom), output_dtype)
 
     @register_lowering(aten.cumsum)
     def cumsum(x, axis=None, dtype=None):
         if (
                 is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())
         ) and dtype is None:
-            dtype = torch.int32 # torch.int64->torch.int32
+            # torch.int64->torch.int32
+            dtype = torch.int32
         if len(x.get_size()) == 0:
-            assert axis in [0, -1]
+            if axis not in [0, -1]:
+                raise ValueError("axis must be 0 or -1")
             dtype = dtype or x.get_dtype()
             return to_dtype(x, dtype, copy=True)
         return fallback_cumsum(x, dim=axis, dtype=dtype)
@@ -299,9 +283,6 @@ def _register_npu_inductor_fallbacks():
         )
         output = (
             var_mean_sum_(**kwargs)
-            #todo: The welford reduction branch is annotated
-            # if use_two_step_variance(x,axis=axis,keepdim=keepdim)
-            # else var_mean_welford_(**kwargs)
         )
         output = tuple(to_dtype(x, out_dtype, copy=False) for x in output)
         return output[0] if not return_mean else output
@@ -325,7 +306,6 @@ def _register_npu_inductor_fallbacks():
 
     @register_lowering(aten.cat)
     def cat(inputs, dim=0):
-        # todo:work round for electraModel backward
         return fallback_handler(aten.cat.default)(inputs, dim)
 
     make_fallback(aten._log_softmax)

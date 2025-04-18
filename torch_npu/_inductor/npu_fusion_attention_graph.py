@@ -28,7 +28,6 @@ def npu_fa(*args, **kwargs):
         except IndexError:
             args[8] = 1.0 / (args[8] + 1e-6)
             print("args[8]: zero can not be divided")
-    # kwargs['scale'] = 1 / kwargs['scale']
     r1, r2, r3, r4, seed, offset, numel = torch_npu.npu_fusion_attention(*args, **kwargs)
     r2.requires_grad = False
     r3.requires_grad = False
@@ -70,9 +69,9 @@ def npu_fa(query, key, value, head_num, input_layout, pse=None, padding_mask=Non
             torch.empty_like(softmax_max),
             torch.empty_like(softmax_sum),
             torch.empty_like(softmax_out),
-            torch.tensor([0],device='meta',requires_grad=False),
-            torch.tensor([0],device='meta',requires_grad=False),
-            torch.tensor([0],device='meta',requires_grad=False))
+            torch.tensor([0], device='meta',requires_grad=False),
+            torch.tensor([0], device='meta',requires_grad=False),
+            torch.tensor([0], device='meta',requires_grad=False))
 
 
 @impl(meta_lib, "npu_fa_backward")
@@ -129,7 +128,6 @@ class NpuGraphAttentionFunction(Function):
 def npu_fusion_attention_graph(query, key, value, head_num, input_layout, pse=None, padding_mask=None,
                             atten_mask=None, scale=1.0, keep_prob=1.0, pre_tockens=2147483647, next_tockens=2147483647,
                             inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False):
-    #import pdb;pdb.set_trace()
     return NpuGraphAttentionFunction.apply(query, key, value, head_num, input_layout, pse, padding_mask,
                             atten_mask, scale, keep_prob, pre_tockens, next_tockens,
                             inner_precise, prefix, actual_seq_qlen, actual_seq_kvlen, sparse_mode, gen_mask_parallel, sync)
@@ -142,6 +140,7 @@ def register_fx_pass():
     from torch._inductor.fx_passes.joint_graph import patterns
     from torch._dynamo.utils import counters
     from torch._inductor.fx_passes.fuse_attention import partialize_and_update_signature
+
     def _npu_fusion_attention_graph_pattern_1(query, key, value, inv_scale_factor, dropout_p):
         q = query.permute(0, 2, 1, 3)
         k = key.permute(0, 2, 1, 3)
@@ -163,9 +162,9 @@ def register_fx_pass():
             head_num,
             input_layout,
             None,
-            atten_mask = None,
-            scale = inv_scale_factor,
-            keep_prob = 1.0 - dropout_p,
+            atten_mask=None,
+            scale=inv_scale_factor,
+            keep_prob=1.0 - dropout_p,
         )[0]
 
     def _get_sfdp_patterns():
@@ -187,9 +186,9 @@ def register_fx_pass():
             ))
 
             for pattern, replacement, args, workaround in candidates:
-                # XXX: when adding a new pattern, re-run `gen_attention_patterns` so the pattern
                 # gets serialized to a python file and does not require tracing at runtime.
-                assert isinstance(workaround, dict)
+                if not isinstance(workaround, dict):
+                    raise ValueError("workaround not dict")
                 name = pattern.__name__
 
                 if dtype != torch.float:
@@ -209,7 +208,8 @@ def register_fx_pass():
                 }
 
                 if workaround:
-                    assert len(workaround) == 1 and "dropout_p" in workaround
+                    if not (len(workaround) == 1 and "dropout_p" in workaround):
+                        raise ValueError("not (len(workaround) == 1 and dropout_p in workaround)")
                     # functools.partial insufficient because we look at signature downstream
                     pattern = partialize_and_update_signature(pattern, dropout_p=0.0)
                     replacement = partialize_and_update_signature(
@@ -227,7 +227,7 @@ def register_fx_pass():
                     "scalar_workaround": workaround,
                 }
 
-    for key, register_replacement_kwargs in _get_sfdp_patterns():
+    for _, register_replacement_kwargs in _get_sfdp_patterns():
         register_replacement(
             **register_replacement_kwargs,
         )

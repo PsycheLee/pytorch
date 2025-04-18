@@ -29,7 +29,6 @@ def _register_npu_inductor_decompositons():
     @register_decomposition([aten.scatter.src])
     @pw_cast_for_opmath
     def scatter_src(self, input_tensor, dim, index_tensor, source_tensor):
-        assert self.device.type == "npu" and dim == 1
         (XNUMEL, YS) = input_tensor.shape
         index_rblock = torch.arange(YS).npu().reshape((1, YS)).repeat((XNUMEL, 1))
 

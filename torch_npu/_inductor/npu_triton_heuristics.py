@@ -6,6 +6,7 @@ from typing import Any, Callable, List, Optional
 import logging
 import re
 import hashlib
+import json
 
 import torch
 from torch._inductor import config
@@ -21,7 +22,6 @@ from torch._inductor.runtime.triton_heuristics import (
     get_first_attr,
     collected_calls,
 )
-import json
 from torch._inductor.runtime.benchmarking import benchmarker
 from torch._inductor.runtime.autotune_cache import AutotuneCache
 
@@ -51,6 +51,7 @@ from .codegen.triton_utils import get_aligned_numel
 from .config import aggresive_autotune
 from .config import log
 
+
 # torch-261
 class NPUCachingAutotuner(CachingAutotuner):
     def __init__(
@@ -74,7 +75,6 @@ class NPUCachingAutotuner(CachingAutotuner):
         self.exceptions = []
 
     def precompile(self, warm_cache_only=False):
-        # FIXME
         # xpu_graph changed TORCHINDUCTOR_CACHE_DIR.
         # When TORCHINDUCTOR_COMPILE_THREADS > 1, multiprocessing's fork method
         # does not propagate TORCHINDUCTOR_CACHE_DIR into the child threads.
@@ -84,7 +84,6 @@ class NPUCachingAutotuner(CachingAutotuner):
         # compile all kernels one by one.
         # So we directly replace TORCHINDUCTOR_CACHE_DIR with the standard cache dir.
         if ("xpu_graph" in os.getenv("TORCHINDUCTOR_CACHE_DIR", "")):
-            import re
             import getpass
             import tempfile
             sanitized_username = re.sub(r'[\\/:*?"<>|]', "_", getpass.getuser())
@@ -110,7 +109,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                     log.debug(f"[thread {os.getpid()}][InductorNPU.precompile] Exception = {e}, kernel = {self.fn.__name__} config = {c}")
                     # Skip the config if the compilation fails
                     continue
-                if launcher is not None :  
+                if launcher is not None:
                     self.launchers.append(launcher)
                     compiled_binaries.append(compiled_binary)
 
@@ -128,7 +127,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         compile_meta = copy.deepcopy(self.triton_meta)
 
         for k, v in cfg.kwargs.items():
-            if k not in self.fn.arg_names :
+            if k not in self.fn.arg_names:
                 continue
             compile_meta["constants"][k] = v
 
@@ -150,7 +149,6 @@ class NPUCachingAutotuner(CachingAutotuner):
                     self.fn,
                     compile_meta["signature"],
                     compile_meta["constants"],
-                    #compile_meta["configs"][0],
                 ),
             )
 
@@ -225,15 +223,6 @@ class NPUCachingAutotuner(CachingAutotuner):
                     compile_meta,
                 )
                 return None, None
-                #raise
-
-            # except Exception as e:
-            #     self.exceptions.append(e)
-            #     # compile failed don't need raise error for npu
-            #     return None, None
-
-
-            
 
         call_args = [
             arg
@@ -274,6 +263,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         )
 
         scope["function"] = get_first_attr(binary, "function", "cu_function")
+
         def get_launch_args_without_kernel_launch_metadata(
             grid,
             grid_0,
@@ -594,7 +584,8 @@ def cached_autotune(
         if "XBLOCK" not in inspect.signature(fn.fn).parameters:
             for tconfig in configs:
                 if "XBLOCK" in tconfig.kwargs:
-                    assert tconfig.kwargs["XBLOCK"] == 1
+                    if tconfig.kwargs["XBLOCK"] != 1:
+                        raise ValueError("tconfig.kwargs[XBLOCK] != 1")
                     tconfig.kwargs.pop("XBLOCK")
 
         if inductor_meta.get("profile_bandwidth"):
@@ -645,7 +636,7 @@ def grid(*numels):
     def grid_fn(meta):
         split_axis_order = meta["split_axis_order"]
 
-        if split_axis_order is not None and  split_axis_order < len(numels) :
+        if split_axis_order is not None and split_axis_order < len(numels):
             numel = numels[split_axis_order] if split_axis_order is not None else 1
             xblock = meta["XBLOCK"]
             NBLOCKS, _ = SplitTiling.get_nblocks_before_launch(numel, xblock)
@@ -660,6 +651,7 @@ def grid(*numels):
         )
 
     return grid_fn
+
 
 # split:sizeof split, xblock:axis1 length, rblock:axis2 length
 def triton_config_npu_index(
@@ -743,11 +735,11 @@ def triton_config_npu_index(
         elif len(low_dims) == 0:
             cfg["RBLOCK"] = rblock
             if (axis1_order is not None) and (axis2_order is not None):
-                TileGenerator.descend_xblock_rblock(rnumel=rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel, aggresive = False )
+                TileGenerator.descend_xblock_rblock(rnumel=rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel, aggresive=False)
             elif axis1_order is not None:
-                TileGenerator.descend_xblock(rnumel=0, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel,aggresive = False )
+                TileGenerator.descend_xblock(rnumel=0, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel, aggresive=False)
             else:
-                TileGenerator.descend_rblock(rnumel=rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel,aggresive = False )
+                TileGenerator.descend_rblock(rnumel=rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel, aggresive=False)
         else:
             cfg["RBLOCK"] = rblock
             tmp = Config(cfg, num_warps=num_warps, num_stages=num_stages)
@@ -880,13 +872,10 @@ def benchmark_all_configs(self, *args, grid, **kwargs):
         
         def delete_file(base_path):
             import shutil
-            import os
             if os.path.exists(base_path):
                 shutil.rmtree(base_path)
         
-        import torch
         import torch_npu
-        import hashlib
         from datetime import datetime
         
         stream = torch.npu.current_stream()
@@ -938,7 +927,8 @@ def benchmark_all_configs(self, *args, grid, **kwargs):
 
     try:
         timinglist = do_batch_benchmark(tilling_kernel_list)
-        assert len(timinglist) == len(self.launchers)
+        if not len(timinglist) == len(self.launchers):
+            raise RuntimeError("not len(timinglist) == len(self.launchers)")
         timings = {launcher: timing for launcher, timing in zip(self.launchers, timinglist)}
     except Exception as e:
         print("some cases in batch benchmark has error! Logging Exception as:")

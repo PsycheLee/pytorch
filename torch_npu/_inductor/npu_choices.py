@@ -24,7 +24,7 @@ def should_use_persistent_reduction(
         return False
     threshold = {
         ReductionHint.INNER: 1024,
-        ReductionHint.DEFAULT : 1024
+        ReductionHint.DEFAULT: 1024
     }.get(features.get_reduction_hint(), 64)
     if cooperative_reduction:
         # The RSPLIT of cooperative reductions means each thread block is operating on fewer elements

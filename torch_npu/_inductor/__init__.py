@@ -16,7 +16,10 @@ from .config import log as npulog
 from .config import aggresive_autotune, num_vector_core
 from .npu_choices import should_use_persistent_reduction
 from . import config as npu_config
-
+#register fx_pass should be put behind of _register_npu_inductor_decompositons
+from . import codegen
+from . import npu_fusion_attention_graph
+from . import dynamo_patch3
 
 npulog.info("perform torch_npu._inductor patch")
 
@@ -28,16 +31,19 @@ def _inductor_register_backend_for_device():
 
 _inductor_register_backend_for_device()
 
-## Override original inductor device overrides in torch_npu
 
+## Override original inductor device overrides in torch_npu
 class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
     def import_get_raw_stream_as(self, name):
         return f"from torch_npu._inductor import get_current_raw_stream as {name}"
+
+
 
 def _inductor_register_device_op_overrides():
     register_device_op_overrides('npu', NewNPUDeviceOpOverrides())
 
 _inductor_register_device_op_overrides()
+
 
 ## Override original dynamo device interface in torch_npu
 class NewNpuInterface(NpuInterface):
@@ -47,45 +53,36 @@ class NewNpuInterface(NpuInterface):
         return device_count() > 0
 
     @staticmethod
-    def get_compute_capability(device=None):
+    def get_compute_capability(mydevice=None):
         # npu has no concept of cc. triton-npu compiler depends on subarch instead
-        return torch.npu.get_device_name(device)
+        return torch.npu.get_device_name(mydevice)
     
     @staticmethod
-    def exchange_device(device: int) -> int:
+    def exchange_device(device_id: int) -> int:
         curr_device = current_device()
-        set_device(device) 
+        set_device(device_id)
         return curr_device
     
     @staticmethod
-    def maybe_exchange_device(device: int) -> int:
-        return device 
-    
-    # @staticmethod
-    # def get_device_properties(device=None):
-    #     props = NpuInterface.get_device_properties(device)
-    #     setattr(props, "multi_processor_count", num_vector_core )
-    #     return props 
+    def maybe_exchange_device(device_id: int) -> int:
+        return device_id
+
 
 register_interface_for_device("npu", NewNpuInterface)
 register_interface_for_device("npu:0", NewNpuInterface)
 device = get_interface_for_device("npu")
 
-from . import codegen
+
 
 inductor_lowering.make_reduction = make_reduction
 _register_npu_inductor_fallbacks()
 _register_npu_inductor_decompositons()
 
-#register fx_pass should be put behind of _register_npu_inductor_decompositons
-#from .npu_indexing import fx_pass
-from . import npu_fusion_attention_graph
-from . import dynamo_patch3
-
 def _replace_benchmark_all_configs():
     from torch._inductor.triton_heuristics import CachingAutotuner
     from .npu_triton_heuristics import benchmark_all_configs
     CachingAutotuner.benchmark_all_configs = benchmark_all_configs
+
 
 if (aggresive_autotune):
     _replace_benchmark_all_configs()
