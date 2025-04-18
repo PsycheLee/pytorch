@@ -1,12 +1,14 @@
 # -*- coding: utf-8 -*-
 # Copyright (c) Huawei Technologies Co., Ltd. 2023-2023. All rights reserved.
+import functools
 import sympy
 import torch
-import torch_npu
-import functools
-import torch.nn.functional as F
 from torch.autograd import Function
 from torch.library import Library, impl
+import torch.nn.functional as F
+import torch_npu
+
+
 
 npu_def = Library("npu_graph", "DEF")
 npu_lib = Library("npu_graph", "IMPL", "PrivateUse1")
@@ -14,6 +16,7 @@ meta_lib = Library("npu_graph", "IMPL", "Meta")
 
 npu_def.define("npu_fa(Tensor query, Tensor key, Tensor value, int head_num, str input_layout, Tensor? pse=None, Tensor? padding_mask=None, Tensor? atten_mask=None, float scale=1., float keep_prob=1., int pre_tockens=2147483647, int next_tockens=2147483647, int inner_precise=0, int[]? prefix=None, int[]? actual_seq_qlen=None, int[]? actual_seq_kvlen=None, int sparse_mode=0, bool gen_mask_parallel=True, bool sync=False) -> (Tensor, Tensor, Tensor, Tensor, Tensor, Tensor, Tensor)")
 npu_def.define("npu_fa_backward(Tensor query, Tensor key, Tensor value, Tensor dy, int head_num, str input_layout, *, Tensor? pse=None, Tensor? padding_mask=None, Tensor? atten_mask=None, Tensor? softmax_max=None, Tensor? softmax_sum=None, Tensor? softmax_in=None, Tensor? attention_in=None, float scale_value=1., float keep_prob=1., int pre_tockens=2147483647, int next_tockens=2147483647, int inner_precise=0, Tensor? seed=None, Tensor? offset=None, Tensor? numels=None, int[]? prefix=None, int[]? actual_seq_qlen=None, int[]? actual_seq_kvlen=None, int sparse_mode=0, bool gen_mask_parallel=True, bool sync=False) -> (Tensor, Tensor, Tensor, Tensor)")
+
 
 @impl(npu_lib, "npu_fa")
 def npu_fa(*args, **kwargs):
@@ -71,6 +74,7 @@ def npu_fa(query, key, value, head_num, input_layout, pse=None, padding_mask=Non
             torch.tensor([0],device='meta',requires_grad=False),
             torch.tensor([0],device='meta',requires_grad=False))
 
+
 @impl(meta_lib, "npu_fa_backward")
 def npu_fa_backward(query, key, value, dy, head_num, input_layout, *, pse=None, padding_mask=None, atten_mask=None,
                                 softmax_max=None, softmax_sum=None, softmax_in=None, attention_in=None, scale_value=1.0,
@@ -82,6 +86,7 @@ def npu_fa_backward(query, key, value, dy, head_num, input_layout, *, pse=None, 
     dv = torch.empty_like(value, dtype=query.dtype, device='meta').contiguous()
     dpse = torch.empty([0], dtype=query.dtype, device='meta').contiguous()
     return (torch.empty_like(dq), torch.empty_like(dk), torch.empty_like(dv), torch.empty_like(dpse) if pse else None)
+
 
 class NpuGraphAttentionFunction(Function):
     @staticmethod
@@ -120,6 +125,7 @@ class NpuGraphAttentionFunction(Function):
         )
         return (grad_query, grad_key, grad_value, None, None, grad_pse, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None)
 
+
 def npu_fusion_attention_graph(query, key, value, head_num, input_layout, pse=None, padding_mask=None,
                             atten_mask=None, scale=1.0, keep_prob=1.0, pre_tockens=2147483647, next_tockens=2147483647,
                             inner_precise=0, prefix=None, actual_seq_qlen=None, actual_seq_kvlen=None, sparse_mode=0, gen_mask_parallel=True, sync=False):
@@ -128,6 +134,7 @@ def npu_fusion_attention_graph(query, key, value, head_num, input_layout, pse=No
                             atten_mask, scale, keep_prob, pre_tockens, next_tockens,
                             inner_precise, prefix, actual_seq_qlen, actual_seq_kvlen, sparse_mode, gen_mask_parallel, sync)
 torch_npu.npu_fusion_attention_graph = npu_fusion_attention_graph
+
 
 def register_fx_pass():
     TOKEN_MAX = 2147483647

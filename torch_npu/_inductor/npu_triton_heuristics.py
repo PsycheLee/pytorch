@@ -2,19 +2,13 @@
 import os
 import functools
 import copy
-import pdb
 from typing import Any, Callable, List, Optional
-from .config import log
 import logging
-from .config import aggresive_autotune
+import re
+import hashlib
 
 import torch
-import re
-
 from torch._inductor import config
-import hashlib
-from .codegen.tile_generator import TileGenerator
-from .codegen.triton_utils import get_aligned_numel
 
 from torch._inductor.runtime.triton_heuristics import (
     CachingAutotuner,
@@ -37,7 +31,7 @@ from torch._inductor.runtime.runtime_utils import (
     get_num_bytes,
 
 )
-from .codegen.split_tiling import SplitTiling
+
 import triton
 from triton.compiler import CompiledKernel
 
@@ -50,8 +44,12 @@ except ImportError:
     OutOfResources = None
     autograd_profiler = None
 
+from .codegen.split_tiling import SplitTiling
 from .utils import get_current_raw_stream
-
+from .codegen.tile_generator import TileGenerator
+from .codegen.triton_utils import get_aligned_numel
+from .config import aggresive_autotune
+from .config import log
 
 # torch-261
 class NPUCachingAutotuner(CachingAutotuner):

@@ -4,9 +4,7 @@ from typing import Any, Dict, List, Type, TYPE_CHECKING
 import sympy
 
 from torch._inductor import config
-
-from torch._inductor.runtime.hints import  ReductionHint
-
+from torch._inductor.runtime.hints import ReductionHint
 from torch._inductor.virtualized import V
 from torch._inductor.codegen.simd_kernel_features import SIMDKernelFeatures
 from torch._inductor.codegen.triton import TritonKernel

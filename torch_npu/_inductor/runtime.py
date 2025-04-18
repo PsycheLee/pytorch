@@ -1,24 +1,11 @@
-from torch._inductor.runtime.hints import DeviceProperties
 from typing import Optional
 import functools
+
+from torch._inductor.runtime.hints import DeviceProperties
 from .config import num_vector_core
 
+
 class NPUDeviceProperties(DeviceProperties):
-
-    # @classmethod
-    # @functools.lru_cache(None)
-    # def create(cls, device) -> DeviceProperties:
-    #     import torch
-    #     from torch._dynamo.device_interface import get_interface_for_device
-
-    #     device_type = device.type if torch.version.hip is None else "hip"
-    #     device_interface = get_interface_for_device(device)
-
-    #     return cls(
-    #         type=device_type,
-    #         index=device.index,
-    #         cc=device_interface.get_compute_capability(device),
-    #     )
 
 
     @classmethod

@@ -3,6 +3,7 @@ from torch._inductor.decomposition import register_decomposition
 import torch._ops
 from .lowering import _init_set
 
+
 aten = torch.ops.aten
 
 DECOMPOSITION_OVERLOAD_OP = [
@@ -14,6 +15,7 @@ DECOMPOSITION_OVERLOAD_OP = [
     aten._log_softmax_backward_data,
     aten.embedding_dense_backward
 ]
+
 
 def _register_npu_inductor_decompositons():
 
