@@ -301,7 +301,6 @@ class NPUCachingAutotuner(CachingAutotuner):
         # `bin.launch_metadata` is relatively expensive, and returns None unless a
         # `launch_enter_hook` is installed.  So if we don't have that hook installed,
         # we want to burn None in to the launch args with zero overhead.
-        # See https://github.com/pytorch/pytorch/issues/123597
         if binary.launch_enter_hook:
 
             def get_launch_args_with_kernel_launch_metadata(
@@ -322,7 +321,6 @@ class NPUCachingAutotuner(CachingAutotuner):
             ):
                 """
                 Construct launch args after CompiledKernel.launch_metadata is added
-                by https://github.com/openai/triton/pull/3492 .
                 """
                 return (
                     grid_0,
@@ -356,7 +354,6 @@ class NPUCachingAutotuner(CachingAutotuner):
             ):
                 """
                 Construct launch args after CompiledKernel.launch_metadata is added
-                by https://github.com/openai/triton/pull/3492 .
                 """
                 return (
                     grid_0,
