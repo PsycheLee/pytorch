@@ -1,7 +1,8 @@
 
 from typing import List, Tuple, Dict, Any, Optional
-import sympy
 import itertools
+import sympy
+
 
 from torch._inductor.virtualized import V
 from torch._inductor.ir import (ReductionHint, IRNode, ModularIndexing, FloorDiv)
@@ -9,6 +10,7 @@ from torch._inductor.utils import sympy_subs, sympy_index_symbol
 from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
 
 from ..config import log
+
 
 # NPU doesn't need to support ReductionHint.OUTER, and persistent reduction
 def num_splits(
@@ -81,32 +83,32 @@ def detect_flattened_dims(kernel, index):
                 expr = FloorDiv(var, length)
                 new_vars[var][divisor][0] = (expr, length, parent_axis.length // length)
             #ModularIndexing not inplace
-            elif not pair[1] :
+            elif not pair[1]:
                 expr = ModularIndexing(var, 1, divisor)
                 new_vars[var][divisor][1] = (expr, 1, divisor)
-            else :
+            else:
                 pass
 
     return new_vars
 
-def rebuild_flattened_dims(indexing) :
-    def rebuild_flattened_dim(key, index,  old_node, flatten_dim) :
+
+def rebuild_flattened_dims(indexing):
+    def rebuild_flattened_dim(key, index, old_node, flatten_dim):
         for _, pair in flatten_dim.items():
             new_var_expr = sympy.Integer(0)
             origin_axis_length = 0
             pair_is_valid = True 
             # don't create duplicated axis, e.g. y1:1024, y1 % 1024 is duplicated
             expr, divisor, length = pair[1]
-            if not old_node.parent.duplicated_check(divisor, length) :
-                 V.kernel.expr_substituted[expr] = old_node.symbol() 
-                 break   
+            if not old_node.parent.duplicated_check(divisor, length):
+                V.kernel.expr_substituted[expr] = old_node.symbol()
+                break
        
             for axis in pair:
                 expr, divisor, length = axis
                 # 3. try to rebuild the axis in kernel
                 new_node = old_node.parent.lookup(divisor, length)
-                # new_node = old_node 
-                
+
                 # 4. substitute div/mod expression in indexing
                 index = index.subs(expr, new_node.symbol())
                 indexing[key] = index
@@ -117,11 +119,11 @@ def rebuild_flattened_dims(indexing) :
                     new_var_expr = new_var_expr + new_node.symbol()
                 V.kernel.expr_substituted[expr] = new_node.symbol()
   
-            if var not in  V.kernel.range_tree_nodes_substituted :
+            if var not in V.kernel.range_tree_nodes_substituted:
                 V.kernel.range_tree_nodes_substituted[var] = []
-            V.kernel.range_tree_nodes_substituted[var].append((origin_axis_length,new_var_expr))
+            V.kernel.range_tree_nodes_substituted[var].append((origin_axis_length, new_var_expr))
 
-    def find_index_in_substitute(index, kernel) :
+    def find_index_in_substitute(index, kernel):
         return any([index.find(key) for key in kernel.expr_substituted.keys()])
 
     kernel = V.kernel
@@ -167,19 +169,18 @@ def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substi
 
 def generate_body_indexing(body, indices):
     index = list(itertools.chain.from_iterable(indices))
-    assert len(index) == len(body.var_ranges), (index, body.var_ranges)
-    assert all(v not in body.var_ranges for v in index)
+    if not (len(index) == len(body.var_ranges)):
+        raise RuntimeError("assert len(index) == len(body.var_ranges), (index, body.var_ranges)")
+    if not (all(v not in body.var_ranges for v in index)):
+        raise RuntimeError("assert all(v not in body.var_ranges for v in index)")
+
     replacements = dict(zip(body.var_ranges.keys(), index))
-    indexing_map = dict(zip( index, body.var_ranges.keys()))
+    indexing_map = dict(zip(index, body.var_ranges.keys()))
     setattr(body, 'indexing_map', indexing_map)
     body.indexing = {
         name: sympy_subs(expr, replacements)
         for name, expr in body.indexing_exprs.items()
     }
-    # body.indexing = {
-    #     name: sympy_subs(expr, V.graph.sizevars.var_to_val)
-    #     for name, expr in body.indexing.items()
-    # }
 
 
 def transform_dims_in_indexing(self, indices) :

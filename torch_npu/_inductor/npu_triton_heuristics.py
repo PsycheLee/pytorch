@@ -10,7 +10,7 @@ import json
 
 import torch
 from torch._inductor import config
-
+from torch._dynamo.utils import dynamo_timed
 from torch._inductor.runtime.triton_heuristics import (
     CachingAutotuner,
     HeuristicType,
@@ -403,7 +403,6 @@ class NPUCachingAutotuner(CachingAutotuner):
         launcher.n_regs = getattr(binary, "n_regs", None)
         launcher.n_spills = getattr(binary, "n_spills", None)
         launcher.shared = binary_shared
-        # launcher.store_cubin = self.inductor_meta.get("store_cubin", False)
         launcher.store_cubin = True
         # store this global variable to avoid the high overhead of reading it when calling run
         if launcher.store_cubin:
@@ -412,48 +411,46 @@ class NPUCachingAutotuner(CachingAutotuner):
 
         return binary, launcher
 
-    def save_gpu_kernel(self, grid, stream, launcher):
-        self.save_npu_kernel(grid, stream, launcher)
+    def save_gpu_kernel(self, input_grid, input_stream, input_launcher):
+        self.save_npu_kernel(input_grid, input_stream, input_launcher)
     
-    def save_npu_kernel(self, grid, stream, launcher):
-        if callable(grid):
-            grid_x, grid_y, grid_z = grid(launcher.config.kwargs)
+    def save_npu_kernel(self, input_grid, input_stream, input_launcher):
+        if callable(input_grid):
+            grid_x, grid_y, grid_z = input_grid(input_launcher.config.kwargs)
         else:
-            grid_x, grid_y, grid_z = grid
+            grid_x, grid_y, grid_z = input_grid
 
         key = self.inductor_meta.get("kernel_name", None)  # unique kernel name
-        assert key is not None, "kernel_name can not be None"
+
+        if key is None:
+            raise RuntimeError("assert key is not None, kernel_name can not be None")
         params = {
             "mangled_name": (
-                launcher.bin.metadata.name
-                if hasattr(launcher.bin.metadata, "name")
-                else launcher.bin.metadata["name"]
+                input_launcher.bin.metadata.name
+                if hasattr(input_launcher.bin.metadata, "name")
+                else input_launcher.bin.metadata["name"]
             ),
             "grid_x": grid_x,
             "grid_y": grid_y,
             "grid_z": grid_z,
-            # "x_block": launcher.config.kwargs.get("XBLOCK", 1),
-            # "y_block": launcher.config.kwargs.get("YBLOCK", None),
-            # "z_block": launcher.config.kwargs.get("ZBLOCK", None),
-            # "r_block": launcher.config.kwargs.get("RBLOCK", None),
             "num_warps": (
-                launcher.bin.num_warps
-                if hasattr(launcher.bin, "num_warps")
-                else launcher.bin.metadata.num_warps
+                input_launcher.bin.num_warps
+                if hasattr(input_launcher.bin, "num_warps")
+                else input_launcher.bin.metadata.num_warps
             ),
             "shared_mem": (
-                launcher.bin.shared
-                if hasattr(launcher.bin, "shared")
-                else launcher.bin.metadata.shared
+                input_launcher.bin.shared
+                if hasattr(input_launcher.bin, "shared")
+                else input_launcher.bin.metadata.shared
             ),
-            "stream": stream,
+            "stream": input_stream,
             # User defined triton kernels will have arbitrary kwarg names
-            "meta": launcher.config.kwargs,
+            "meta": input_launcher.config.kwargs,
         }
         from torch._inductor.codecache import CudaKernelParamCache
 
         bin_type = "npubin"
-        binary = launcher.bin.asm[bin_type] # npubin type = npubin
+        binary = input_launcher.bin.asm[bin_type] # npubin type = npubin
         CudaKernelParamCache.set(key, params, binary, bin_type='cubin') # CudaKernelParam
 
         self.cuda_kernel_saved = True
@@ -745,10 +742,11 @@ def triton_config_npu_index(
             tmp = Config(cfg, num_warps=num_warps, num_stages=num_stages)
             configs.append(tmp)
 
-    for cfg in configs :
+    for cfg in configs:
         log.debug("generated tiling configs %s", cfg.kwargs)
 
     return configs
+
 
 def pointwise_npu_index(
     size_hints,
@@ -765,12 +763,13 @@ def pointwise_npu_index(
     )
     return cached_autotune(
         size_hints,
-        triton_config_with_settings(size_hints, inductor_meta = inductor_meta),
+        triton_config_with_settings(size_hints, inductor_meta=inductor_meta),
         triton_meta=triton_meta,
         inductor_meta=inductor_meta,
         heuristic_type=HeuristicType.POINTWISE,
         filename=filename,
     )
+
 
 def reduction_npu_index(
     size_hints,
@@ -783,8 +782,10 @@ def reduction_npu_index(
     """args to @triton.heuristics()"""
     inductor_meta = {} if inductor_meta is None else inductor_meta
     inductor_meta["reduction_hint"] = reduction_hint
-    assert triton_meta is not None
-    contiguous_config = triton_config_npu_index(size_hints, inductor_meta = inductor_meta, reduction = True)
+    if triton_meta is None:
+        raise RuntimeError("assert triton_meta is not None")
+
+    contiguous_config = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, reduction=True)
     return cached_autotune(
         size_hints,
         [
@@ -796,6 +797,7 @@ def reduction_npu_index(
         heuristic_type=HeuristicType.REDUCTION,
     )
 
+
 def persistent_reduction_npu_index(
     size_hints,
     reduction_hint=False,
@@ -805,8 +807,8 @@ def persistent_reduction_npu_index(
 ):
     inductor_meta = {} if inductor_meta is None else inductor_meta
     inductor_meta["reduction_hint"] = reduction_hint
-    configs = triton_config_npu_index(size_hints, inductor_meta = inductor_meta, reduction=True,
-                                      persistent_reduction = True )
+    configs = triton_config_npu_index(size_hints, inductor_meta=inductor_meta, reduction=True,
+                                      persistent_reduction=True)
 
 
     return cached_autotune(
@@ -818,7 +820,7 @@ def persistent_reduction_npu_index(
         heuristic_type=HeuristicType.PERSISTENT_REDUCTION,
     )
 
-# fixme , need to add npu_indexing tiling
+
 def foreach(triton_meta, num_warps, filename=None, inductor_meta=None):
     """
     Compile a triton foreach kernel
@@ -832,9 +834,9 @@ def foreach(triton_meta, num_warps, filename=None, inductor_meta=None):
         filename=filename,
     )
 
-from torch._dynamo.utils import dynamo_timed
+
 @dynamo_timed
-def benchmark_all_configs(self, *args, grid, **kwargs):
+def benchmark_all_configs(self, *args, input_grid, **kwargs):
     print(f"candidate launcher count = {len(self.launchers)}")
     
     tilling_kernel_list = []
@@ -849,7 +851,7 @@ def benchmark_all_configs(self, *args, grid, **kwargs):
             launcher(
                 *cloned_args,
                 **cloned_kwargs,
-                grid=grid,
+                grid=input_grid,
                 stream=stream,
             )
         return call_kernel
@@ -886,11 +888,12 @@ def benchmark_all_configs(self, *args, grid, **kwargs):
             data_simplification=False
         )
         
-        md5_hash = hashlib.md5()
+        # md5_hash = hashlib.md5()
         md5_hash = hashlib.md5(datetime.now().strftime('%Y-%m-%d').encode('utf-8')).hexdigest()
-        
-        torch_path="./profile_result/"+md5_hash
-        rep=1
+
+
+        torch_path= "./profile_result/" + md5_hash
+        rep = 1
         with torch_npu.profiler.profile(
             activities=[
                 torch_npu.profiler.ProfilerActivity.NPU
@@ -904,14 +907,14 @@ def benchmark_all_configs(self, *args, grid, **kwargs):
             with_modules=False,
             experimental_config=experimental_config) as prof:
             stream.synchronize()
-            for i in range(rep+3):
+            for _ in range(rep + 3):
                 for fn in tilling_kernel_list:
                     fn()
                 prof.step()
             stream.synchronize()
 
         import pandas as pd
-        for root, dirs, files in os.walk(torch_path):
+        for root, _, files in os.walk(torch_path):
             for file in files:
                 if file != 'kernel_details.csv':
                     continue

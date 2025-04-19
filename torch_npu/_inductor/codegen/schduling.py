@@ -1,18 +1,19 @@
 import itertools
 import contextlib
-import sympy
 from typing import Union, Iterable
 from typing import Dict, Sequence, List, Iterable
+import sympy
+
 
 from torch.fx.immutable_collections import immutable_dict
 from torch._inductor.codegen.triton import (TritonScheduling, log, config)
-from torch._inductor.codegen.simd import  DisableReduction, EnableReduction,SIMDKernelFeatures, SIMDKernel
+from torch._inductor.codegen.simd import DisableReduction, EnableReduction, SIMDKernelFeatures, SIMDKernel
 from torch._inductor.codegen.simd import schedule_log, scheduler 
 from torch._inductor.codegen.multi_kernel import MultiKernel
 from torch._inductor.virtualized import (V,)
 from torch._inductor.codecache import code_hash
 from torch._dynamo.utils import counters
-from torch._inductor.utils import sympy_index_symbol,ModularIndexing,FloorDiv
+from torch._inductor.utils import sympy_index_symbol, ModularIndexing, FloorDiv
 
 from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel, flatten
 from .split_tiling import SplitTiling
@@ -23,11 +24,12 @@ def flatten_groups(nums):
     res = []
     for i in nums:
         if isinstance(i, Iterable):
-            for x in i :
+            for x in i:
                 res.append(x)
         else:
             res.append(i)
     return res
+
 
 @classmethod
 def create_tiling(
@@ -38,7 +40,7 @@ def create_tiling(
     """
     
     pw_tiling = flatten_groups(pw_tiling)
-    pw_prefixes = ["w", "v", "t", "z", "y", "x"][-len(pw_tiling) :]
+    pw_prefixes = ["w", "v", "t", "z", "y", "x"][-len(pw_tiling): ]
     reduction_tiling = flatten_groups(reduction_tiling)
     reduction_tiling = [NumelList(reduction_tiling).numels()]
     reduction_prefixes = ["r"][: len(reduction_tiling)]
@@ -50,8 +52,8 @@ def create_tiling(
 
 
 class NPUTritonScheduling(TritonScheduling):
-    def __init__(self, scheduler):
-        super().__init__(scheduler)
+    def __init__(self, input_scheduler):
+        super().__init__(input_scheduler)
         self.kernel_type = NPUIndexTritonKernel
 
     def create_kernel_choices(
@@ -76,7 +78,7 @@ class NPUTritonScheduling(TritonScheduling):
             kernel_features, [tiling], {"features": kernel_features}
         )
         kernel = kernels[0]
-        setattr(kernel, "node_schedule", node_schedule )
+        setattr(kernel, "node_schedule", node_schedule)
         self.decide_codegen_dims_in_kernel(node_schedule, kernel)
 
         for kernel in kernels:
@@ -124,7 +126,9 @@ class NPUTritonScheduling(TritonScheduling):
                 name = node.get_name()
                 if name not in live_outs:
                     continue
-                assert node.node is not None
+                if node.node is None:
+                    raise RuntimeError("assert node.node is not None")
+
                 origin_node = node.node.get_origin_node()
                 if origin_node is not None:
                     counters["inductor"]["intermediate_hooks"] += 1
@@ -158,20 +162,19 @@ class NPUTritonScheduling(TritonScheduling):
         with kernel:
             # 1. transform dims: create new dims to substitute floor_divide and modular expression
             stack = contextlib.ExitStack()
-            for  i, node in enumerate(node_schedule):
+            for _, node in enumerate(node_schedule):
                 if node is DisableReduction:
                     stack.enter_context(kernel.disable_reduction())
                 elif node is EnableReduction:
                     stack.close()
-                    # kernel.set_last_usage(current_reduction_nodes(node_schedule[i:]))
                 else:
                     index_vars = kernel.split_and_set_ranges(node.get_ranges())
                     node._body.transform_dims_in_indexing(index_vars)
             # 2. go through range_tree_nodes to findout, to find one axis could be substituted by others
             self.additional_nodes_to_be_subs(kernel, kernel.range_tree_nodes_substituted)
             # 3.do the substitution on all indexing
-            for  node in node_schedule:
-                if node  in (EnableReduction, DisableReduction):
+            for node in node_schedule:
+                if node in (EnableReduction, DisableReduction):
                     continue
                 indexing = node._body.indexing
                 node._body.substituted_dims_in_indexing(indexing, kernel, kernel.range_tree_nodes_substituted)
@@ -188,7 +191,7 @@ class NPUTritonScheduling(TritonScheduling):
             for node in node_schedule:
                 if node in (EnableReduction, DisableReduction):
                     continue
-                for x,y in zip( node._body.indexing_exprs.values(), node._body.indexing.values()) :
+                for x, y in zip(node._body.indexing_exprs.values(), node._body.indexing.values()):
                     print(f"index transform:{x}->{y}")
 
     def additional_nodes_to_be_subs(self, kernel, node_to_be_substituted):
