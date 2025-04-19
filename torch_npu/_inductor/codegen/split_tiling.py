@@ -13,6 +13,7 @@ from ..config import num_vector_core, log
 
 # split and tiling axis selector
 class SplitTiling:
+
     def __init__(self, kernel: TritonKernel):
         self.kernel = kernel
         self.indexing = []
@@ -67,7 +68,7 @@ class SplitTiling:
             return longest_dim
 
         #longest and not low dims
-        longest_dim = select_longest_dim( can_be_low_dim=False)
+        longest_dim = select_longest_dim(can_be_low_dim=False)
 
         # longest and can be low dims
         if longest_dim is None or SplitTiling.less_than(longest_dim.length, int(num_vector_core * 0.8)):
@@ -89,8 +90,8 @@ class SplitTiling:
     # Tiling 原则3: 如果tiling轴是低维，在该轴上的切分的尺寸要与SIMD的BlockSize 对齐（32bytes）
     # Tiling 原则4: 低维轴的tile size 越大，性能越好。这个其实autotune 的原则，放在这里只是为了更好解释用例中使用的数值 。
 
-    # fixme, two tiling axis might be insufficient when there're 3 or more low-dims in indexing
-    def select_tiling_axis(self ):
+    def select_tiling_axis(self):
+
         # True :self.kernel.axis2 is Not None and all reduction axis selected, False : other cases
         def axis2_selection_done(axis):
             if self.kernel.total_numels <= 1:
@@ -180,16 +181,16 @@ class SplitTiling:
 
         # need to keep linearity for low_dims
         if xblock is None:
-            xblock = (numel + num_vector_core -1 ) // num_vector_core if numel > num_vector_core else min_xblock
+            xblock = (numel + num_vector_core - 1) // num_vector_core if numel > num_vector_core else min_xblock
         
         xblock = next_power_of_2(xblock)
 
-        nblocks = (numel + xblock -1) // xblock
+        nblocks = (numel + xblock - 1) // xblock
         return nblocks, xblock
     
     @staticmethod
     def get_nblocks_before_launch(numel, xblock):
-        nblocks = (numel + xblock -1 ) // xblock
+        nblocks = (numel + xblock -1) // xblock
         return nblocks, xblock
 
     @staticmethod
@@ -197,12 +198,12 @@ class SplitTiling:
         ret = []
         XBLOCK = numel
         NBLOCKS = 1
-        ret.append((NBLOCKS,XBLOCK))
+        ret.append((NBLOCKS, XBLOCK))
         while NBLOCKS <= num_vector_core and XBLOCK > 1:
             XBLOCK -= 1
             NBLOCKS = (numel + XBLOCK - 1) // XBLOCK
             XBLOCK = (numel + NBLOCKS - 1) // NBLOCKS
-            ret.append((NBLOCKS,XBLOCK))
+            ret.append((NBLOCKS, XBLOCK))
 
         return ret
 
@@ -226,15 +227,13 @@ class SplitTiling:
                         self.kernel.low_dims.add(axis.sorted_order)
         
         # all read index should be considered
-        buf_names = [node.node.name for node in self.kernel.node_schedule if
-                     node not in (EnableReduction, DisableReduction)]
+        buf_names = [node.node.name for node in self.kernel.node_schedule if node not in (EnableReduction, DisableReduction)]
         for node in self.kernel.node_schedule:
             if node in (EnableReduction, DisableReduction):
                 continue
             names = []
 
             for read in node._body.memory_usage[MemoryUsageType.LOAD]:
-                #name = node._body.indexing_exprs_name[read]
                 name = read.index_name
                 arg = read.buffer_name
                 read_is_inptr = False if arg[:3] != 'arg' and arg in buf_names else True

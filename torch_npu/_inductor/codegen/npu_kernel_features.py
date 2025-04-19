@@ -1,8 +1,7 @@
-import sympy
 import functools
-
 from typing import Tuple, List
 from typing import Iterable
+import sympy
 
 import torch
 from torch._inductor.codegen.simd_kernel_features import SIMDKernelFeatures, NodeScheduleEntry

@@ -77,7 +77,7 @@ class TileGenerator:
                 break
 
     @staticmethod
-    def descend_xblock_rblock(rnumel, xblock, configs, cfg, align_numel, aggresive = True) :
+    def descend_xblock_rblock(rnumel, xblock, configs, cfg, align_numel, aggresive=True) :
         count_bytes = align_numel
         start_numel = 4096 // count_bytes if aggresive else 1024 // count_bytes
         
@@ -89,12 +89,12 @@ class TileGenerator:
         xblock = next_power_of_2(xblock)
         rnumel = next_power_of_2(rnumel)
 
-        xblock_sub = xblock  if xblock > start_numel else xblock
+        xblock_sub = xblock if xblock > start_numel else xblock
         rblock = start_numel if rnumel > start_numel else rnumel
 
         rblock_is_biggerr = rblock > xblock_sub
 
-        if xblock_sub * rblock <= start_numel :
+        if xblock_sub * rblock <= start_numel:
             newcfg = copy.deepcopy(cfg)
             newcfg["XBLOCK_SUB"] = xblock_sub
             newcfg["RBLOCK"] = rblock
@@ -117,7 +117,7 @@ class TileGenerator:
                     configs.append(Config(newcfg, num_warps=1, num_stages=1))
                 xblock_sub = xblock_sub // 2
 
-        while xblock_sub * rblock > start_numel :
+        while xblock_sub * rblock > start_numel:
             newcfg = copy.deepcopy(cfg)
             newcfg["XBLOCK_SUB"] = xblock_sub
             newcfg["RBLOCK"] = rblock

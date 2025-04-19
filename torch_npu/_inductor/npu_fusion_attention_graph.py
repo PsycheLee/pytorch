@@ -69,9 +69,9 @@ def npu_fa(query, key, value, head_num, input_layout, pse=None, padding_mask=Non
             torch.empty_like(softmax_max),
             torch.empty_like(softmax_sum),
             torch.empty_like(softmax_out),
-            torch.tensor([0], device='meta',requires_grad=False),
-            torch.tensor([0], device='meta',requires_grad=False),
-            torch.tensor([0], device='meta',requires_grad=False))
+            torch.tensor([0], device='meta', requires_grad=False),
+            torch.tensor([0], device='meta', requires_grad=False),
+            torch.tensor([0], device='meta', requires_grad=False))
 
 
 @impl(meta_lib, "npu_fa_backward")

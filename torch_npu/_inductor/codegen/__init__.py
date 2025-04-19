@@ -18,9 +18,7 @@ from torch_npu._inductor.codegen.schduling import create_tiling
 
 from ..config import log as npulog
 npulog.info("perform npu_indexing patch")
-#from ..npu_indexing.graph import run_node
 #graph
-#GraphLowering.run_node = run_node
 #common
 #ir
 

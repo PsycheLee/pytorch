@@ -455,7 +455,7 @@ class NPUCachingAutotuner(CachingAutotuner):
 
         self.cuda_kernel_saved = True
 
-    def bench(self, launcher, *args, grid, with_profiler=False, **kwargs):
+    def bench(self, launcher, *args, input_grid, with_profiler=False, **kwargs):
         """Measure the performance of a given launcher"""        
 
         if not self.custom_kernel and launcher.n_spills > self.inductor_meta.get(
@@ -476,7 +476,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             launcher(
                 *cloned_args,
                 **cloned_kwargs,
-                grid=grid,
+                grid=input_grid,
                 stream=stream,
             )
 
@@ -495,16 +495,16 @@ class NPUDebugAutotuner(NPUCachingAutotuner):
         super().__init__(*args, **kwargs)
         self.cached = None
 
-    def run(self, *args, grid, stream):
+    def run(self, *args, input_grid, stream):
         possible_names = _find_names(self)
         kernel_name = f"{max(possible_names, key=len)}"
         if not re.match(self.regex_filter, kernel_name):
             return
-        super().run(*args, grid=grid, stream=stream)
+        super().run(*args, grid=input_grid, stream=stream)
         (launcher,) = self.launchers
 
         if self.cached is None:
-            ms = self.bench(launcher, *args, grid=grid)
+            ms = self.bench(launcher, *args, input_grid=input_grid)
             num_in_out_ptrs = len(
                 [
                     arg_name
@@ -522,7 +522,7 @@ class NPUDebugAutotuner(NPUCachingAutotuner):
             create_bandwidth_info_str(ms, num_gb, gb_per_s, suffix=f" \t {kernel_name}")
         )
 
-#torch-260
+
 def cached_autotune(
     size_hints: Optional[List[int]],
     configs: List[Config],
@@ -537,7 +537,9 @@ def cached_autotune(
     has additional debugging, error handling, and on-disk caching.
     """
     configs = unique_configs(configs)
-    assert len(configs) == 1 or filename
+    if not (len(configs) == 1 or filename):
+        raise RuntimeError("assert len(configs) == 1 or filename")
+
     inductor_meta = {} if inductor_meta is None else inductor_meta
 
     disabled = inductor_meta.get("force_disable_caches", False)
@@ -655,8 +657,8 @@ def triton_config_npu_index(
     size_hints,
     inductor_meta,
     triton_meta=None,
-    reduction = False,
-    persistent_reduction = False,
+    reduction=False,
+    persistent_reduction=False,
 
 ) -> List[Config]:
     num_warps = 1
@@ -688,7 +690,7 @@ def triton_config_npu_index(
         # xblock is a range, don't auto_tune
         xnumel = split if split_axis_order == axis1_order else size_hints[axis1_order]
         rblock = 1
-        if axis2_order is not None :
+        if axis2_order is not None:
             rblock =  split if split_axis_order == axis2_order else size_hints[axis2_order]
 
         xblock_sub = xnumel

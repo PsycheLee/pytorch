@@ -35,7 +35,7 @@ from torch._inductor.lowering import (
     _validate_reduction_axis,
 )
 import torch_npu
-from torch_npu import  npu_dtype_cast
+from torch_npu import npu_dtype_cast
 
 
 def make_reduction(reduction_type: str, override_return_dtype=None):
