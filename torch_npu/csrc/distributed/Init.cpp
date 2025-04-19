@@ -454,7 +454,8 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
     auto processGroupLCCL = intrusive_ptr_no_gil_destructor_class_<::c10d_npu::ProcessGroupLCCL>(
         module, "ProcessGroupLCCL", dist.attr("Backend"))
         .def(py::init<const c10::intrusive_ptr<::c10d::Store>&, int, int>(),
-            py::call_guard<py::gil_scoped_release>());
+            py::call_guard<py::gil_scoped_release>())
+        .def("get_lccl_comm_args", &::c10d_npu::ProcessGroupLCCL::getLCCLCommArgs);
 
     auto cDist = py::module_::import("torch._C._distributed_c10d");
     auto parallelStore = intrusive_ptr_no_gil_destructor_class_<::c10d::ParallelTcpStore>(

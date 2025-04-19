@@ -208,6 +208,80 @@ std::vector<at_npu::lccl::LcclComm> &ProcessGroupLCCL::getLCCLComm(
     return devLCCLCommMap_[devicesKey];
 }
 
+
+uintptr_t ProcessGroupLCCL::getLCCLCommArgs(
+    const std::string &devicesKey,
+    const std::vector<at::Device> &devices)
+{
+    // Sanity check
+    if (devicesKey.empty()) {
+        throw std::runtime_error("Not able to create/get the lccll Communicator since "
+                                 "the NPU devices are not known" +
+                                 DIST_ERROR(ErrCode::PARAM));
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (devLCCLCommMap_.find(devicesKey) != devLCCLCommMap_.end()) {
+            // Reuse the cached communicator if there is one.
+            Lcal::LcalComm* object = reinterpret_cast<Lcal::LcalComm *>(devLCCLCommMap_[devicesKey][0]);
+            auto commargs = object->GetCommArgsPtr();
+            return reinterpret_cast<uintptr_t>(devLCCLCommMap_[devicesKey][0]);
+        }
+    }
+
+    std::vector<at_npu::lccl::LcclComm> lcclComms;
+    lcclComms.resize(devices.size());
+
+    c10_npu::OptionalNPUGuard npuGuard;
+    std::vector<c10_npu::NPUStream> streamVal;
+    streamVal.reserve(devices.size());
+
+    for (size_t i = 0; i < devices.size(); ++i) {
+        npuGuard.set_index(devices[i].index());
+        auto ret = at_npu::lccl::LcclCommInitRankLocal(size_, rank_, &lcclComms[i]);
+        TORCH_CHECK(ret == 0, "init lccl comm failed, error code:", ret, PTA_ERROR(ErrCode::INTERNAL));
+
+        // Creates the LCCL streams
+        streamVal.push_back(c10_npu::getNPUStreamFromPool(devices[i].index()));
+    }
+
+    lcclStreams_.emplace(devicesKey, std::move(streamVal));
+
+    // Note: these events are created with the (default) cudaEventDisableTiming
+    // flag This flag provides the best performance when used with
+    // StreamWaitEvent() and EventQuery(). Since we here don't measure the
+    // performance using npuEvent, this should be set.
+    lcclEvents_.emplace(std::piecewise_construct, std::make_tuple(devicesKey), std::make_tuple(devices.size()));
+
+    // Hold the lock before modifying the cache.
+    std::lock_guard<std::mutex> lock(mutex_);
+    devLCCLCommMap_.emplace(devicesKey, std::move(lcclComms));
+    Lcal::LcalComm* object = reinterpret_cast<Lcal::LcalComm *>(devLCCLCommMap_[devicesKey][0]);
+    for (size_t i = 0; i < devLCCLCommMap_.size(); ++i) {
+        std::cout<<"devLCCLCommMap_[devicesKey]"<<devLCCLCommMap_[devicesKey][i]<<std::endl;
+    }
+    // TORCH_CHECK(object == nullptr, "object is null");
+    // Lcal::LcalComm comm(0, 2);
+    // comm.Init();
+    // TORCH_CHECK(comm == nullptr, "comm is null");
+    // auto commargs = comm.GetCommArgsPtr();
+    // object->Init();
+    
+    auto commargs = object->GetCommArgsPtr(); 
+    
+    
+    // TORCH_CHECK(commargs != nullptr, "commargs is null");
+    // auto commargs = object->commArgsPtr_;
+    std::cout<<"commargs"<<(void*)commargs<<std::endl;
+    std::cout<<"object"<<(void*)object<<std::endl;
+    auto ptr = reinterpret_cast<uintptr_t>(devLCCLCommMap_[devicesKey][0]);
+    std::cout<<"reinterpret_cast<uintptr_t>(devLCCLCommMap_[devicesKey][0])"<<reinterpret_cast<uintptr_t>(devLCCLCommMap_[devicesKey][0])<<std::endl;
+    std::cout<<"reinterpret_cast<uintptr_t>(ptr)"<<reinterpret_cast<void *>(ptr)<<std::endl;
+    // return object;
+    return reinterpret_cast<uintptr_t>(devLCCLCommMap_[devicesKey][0]);
+}
+
 template<typename Fn, typename PreProcess, typename PostProcess>
 c10::intrusive_ptr<c10d::Work> ProcessGroupLCCL::collective(std::vector<at::Tensor> &inputs,
                                                             std::vector<at::Tensor> &outputs, Fn fn, PreProcess pre,

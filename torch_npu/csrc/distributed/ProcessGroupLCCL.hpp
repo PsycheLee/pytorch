@@ -130,6 +130,10 @@ public:
 
     static const int64_t kProcessGroupLCCLOpTimeoutMillis;
 
+    uintptr_t ProcessGroupLCCL::getLCCLCommArgs(
+        const std::string &devicesKey,
+        const std::vector<at::Device> &devices);
+
 protected:
     // Helper that either looks up the cached LCCL communicators or creates
     // a new set of LCCL communicators as a cache entry
