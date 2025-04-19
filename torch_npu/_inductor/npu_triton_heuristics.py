@@ -265,14 +265,14 @@ class NPUCachingAutotuner(CachingAutotuner):
         scope["function"] = get_first_attr(binary, "function", "cu_function")
 
         def get_launch_args_without_kernel_launch_metadata(
-            grid,
+            input_grid,
             grid_0,
             grid_1,
             grid_2,
             stream,
             function,
             metadata,
-            bin,
+            input_bin,
             launch_enter_hook,
             launch_exit_hook,
             num_warps,
@@ -305,14 +305,14 @@ class NPUCachingAutotuner(CachingAutotuner):
         if binary.launch_enter_hook:
 
             def get_launch_args_with_kernel_launch_metadata(
-                grid,
+                input_grid,
                 grid_0,
                 grid_1,
                 grid_2,
                 stream,
                 function,
                 metadata,
-                bin,
+                input_bin,
                 launch_enter_hook,
                 launch_exit_hook,
                 num_warps,
@@ -331,7 +331,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                     stream,
                     function,
                     metadata,
-                    bin.launch_metadata(grid, stream, *args),
+                    input_bin.launch_metadata(input_grid, stream, *args),
                     launch_enter_hook,
                     launch_exit_hook,
                 )
@@ -339,14 +339,14 @@ class NPUCachingAutotuner(CachingAutotuner):
         else:
 
             def get_launch_args_with_kernel_launch_metadata(
-                grid,
+                input_grid,
                 grid_0,
                 grid_1,
                 grid_2,
                 stream,
                 function,
                 metadata,
-                bin,
+                input_bin,
                 launch_enter_hook,
                 launch_exit_hook,
                 num_warps,
@@ -692,7 +692,7 @@ def triton_config_npu_index(
         xnumel = split if split_axis_order == axis1_order else size_hints[axis1_order]
         rblock = 1
         if axis2_order is not None:
-            rblock =  split if split_axis_order == axis2_order else size_hints[axis2_order]
+            rblock = split if split_axis_order == axis2_order else size_hints[axis2_order]
 
         xblock_sub = xnumel
         cfg = {"NBLOCKS": nblocks, "XBLOCK": split, "XBLOCK_SUB": xblock_sub}
@@ -702,9 +702,9 @@ def triton_config_npu_index(
         cfg["is_low_dim"] = is_low_dim
         cfg["min_aligned_numel"] = min_aligned_numel
         is_1d_reduction = reduction and axis2_order is None
-        if persistent_reduction :
+        if persistent_reduction:
             numof_reduction_axis = inductor_meta["numof_reduction_axis"]
-            if numof_reduction_axis > 1 :
+            if numof_reduction_axis > 1:
                 del cfg["XBLOCK_SUB"]
                 configs.append(Config(cfg, num_warps=1, num_stages=1))
             elif axis2_order is None :
@@ -712,23 +712,23 @@ def triton_config_npu_index(
                 del cfg["XBLOCK_SUB"]
                 cfg["NBLOCKS"] = 1
                 configs.append(Config(cfg, num_warps=1, num_stages=1))
-            else :
-                TileGenerator.descend_xblock(rnumel = rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
+            else:
+                TileGenerator.descend_xblock(rnumel=rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
         elif is_1d_reduction:
             cfg["NBLOCKS"] = 1
             cfg["XBLOCK"] = split_numel
             cfg["XBLOCK_SUB"] = split_numel
-            TileGenerator.descend_xblock(rnumel = rblock, xblock=split_numel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
+            TileGenerator.descend_xblock(rnumel=rblock, xblock=split_numel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
         # both of the two axis are low dims
         elif axis1_order in low_dims and axis2_order in low_dims :
             cfg["RBLOCK"] = rblock
-            TileGenerator.descend_xblock_rblock(rnumel = rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
+            TileGenerator.descend_xblock_rblock(rnumel=rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
         elif axis2_order is None and axis1_order is not None:
             TileGenerator.descend_xblock(rnumel=0, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
         # need to maximize xblock_sub
         elif axis1_order in low_dims:
             cfg["RBLOCK"] = rblock
-            TileGenerator.descend_rblock(rnumel = rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
+            TileGenerator.descend_rblock(rnumel=rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
         elif axis2_order in low_dims:
             cfg["RBLOCK"] = rblock
             TileGenerator.descend_xblock(rnumel=rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
@@ -894,8 +894,7 @@ def benchmark_all_configs(self, *args, input_grid, **kwargs):
         # md5_hash = hashlib.md5()
         md5_hash = hashlib.md5(datetime.now().strftime('%Y-%m-%d').encode('utf-8')).hexdigest()
 
-
-        torch_path= "./profile_result/" + md5_hash
+        torch_path = "./profile_result/" + md5_hash
         rep = 1
         with torch_npu.profiler.profile(
             activities=[

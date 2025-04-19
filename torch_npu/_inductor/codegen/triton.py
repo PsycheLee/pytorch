@@ -1286,7 +1286,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 )
                 final_argreduce(self.post_loop_store, result_var, accumulator, accumulator_index)
             elif is_welford_reduction(reduction_type):
-                assert False, "welford_reduction is not supported now.."
+                raise RuntimeError("assert False, welford_reduction and is not supported now..")
             else:
                 combine_fn = ir.get_reduction_combine_fn(reduction_type, src_dtype)
                 updated = combine_fn(accumulator, value)
@@ -1347,7 +1347,7 @@ class NPUIndexTritonKernel(TritonKernel):
         #implict broadcast
         result = (self.numof_tiling_axis() > 1 and not self.persistent_reduction) and (tiling_axis[1] ^ tiling_axis[0])
         result = result and self.find_axis2_in_indexing()
-        return  result, tiling_axis
+        return result, tiling_axis
 
     def current_node_has_permute(self):
         if not self.current_node:
@@ -1602,7 +1602,6 @@ class NPUIndexTritonKernel(TritonKernel):
                     replacements = {a: V.graph.sizevars.lookup_precomputed_size(a)}
                     index = sympy_subs(index, replacements)
 
-        #index = self.simplify_indexing(index)
         index_vars = index.free_symbols
         has_rindex = False
 
@@ -1701,7 +1700,7 @@ class NPUIndexTritonKernel(TritonKernel):
             return getter
 
         def size_hints(group):
-            if isinstance(group, (list,tuple)):
+            if isinstance(group, (list, tuple)):
                 return sv.size_hint(NumelList(group).numels())
             return sv.size_hint(group)
 
