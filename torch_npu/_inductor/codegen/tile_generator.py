@@ -38,7 +38,7 @@ class TileGenerator:
     def descend_xblock(rnumel, xblock, configs, cfg, align_numel, aggresive=True):
         
         count_bytes = align_numel
-        start_numel = 2048 // bytes if aggresive else 1024 // count_bytes
+        start_numel = 2048 // count_bytes if aggresive else 1024 // count_bytes
         # include rblock is too big, need to decend rblock first
         rblock = rnumel if rnumel > 0 else 1
         while (rblock > start_numel):
@@ -62,7 +62,7 @@ class TileGenerator:
     @staticmethod
     def descend_rblock(rnumel, xblock, configs, cfg, align_numel, aggresive=True):
         count_bytes = align_numel
-        start_numel = 4096 // bytes if aggresive else 1024 // count_bytes
+        start_numel = 4096 // count_bytes if aggresive else 1024 // count_bytes
 
         xblock_sub = start_numel if xblock > start_numel else xblock
         cfg["XBLOCK_SUB"] = xblock_sub
@@ -79,7 +79,7 @@ class TileGenerator:
     @staticmethod
     def descend_xblock_rblock(rnumel, xblock, configs, cfg, align_numel, aggresive = True) :
         count_bytes = align_numel
-        start_numel = 4096 // bytes if aggresive else 1024 // count_bytes
+        start_numel = 4096 // count_bytes if aggresive else 1024 // count_bytes
         
         # Depending on the number of bytes available to the hardware UB,
         # 4096 bytes is an appropriate empirical value for an intra-core split.
