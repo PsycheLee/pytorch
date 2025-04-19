@@ -1,21 +1,23 @@
-import pdb
+import sympy as sympy
 
 from torch._inductor.codegen.triton import TritonKernel
-from torch._inductor.utils import ModularIndexing,sympy_subs
-import sympy as sympy
-from ..config import num_vector_core, log
+from torch._inductor.utils import ModularIndexing, sympy_subs
 from torch._inductor.virtualized import V
-from torch._inductor.codegen.simd import (  EnableReduction, DisableReduction)
-from torch._inductor.runtime.runtime_utils import  next_power_of_2
-from .triton_utils import get_aligned_numel
+from torch._inductor.codegen.simd import (EnableReduction, DisableReduction)
+from torch._inductor.runtime.runtime_utils import next_power_of_2
 from torch._inductor.loop_body import MemoryUsageType
 
+from .triton_utils import get_aligned_numel
+from ..config import num_vector_core, log
+
+
 # split and tiling axis selector
-class SplitTiling :
-    def __init__(self, kernel : TritonKernel) :
+class SplitTiling:
+    def __init__(self, kernel: TritonKernel) :
         self.kernel = kernel
         self.indexing = []
-        def key(x) :
+
+        def key(x):
             # to be higher than x and y
             if x.name[0] == 'w' or x.name[0] == 'v' or x.name[0] == 'p' or x.name[0] == 't':
                 return "z" + x.name
@@ -41,19 +43,21 @@ class SplitTiling :
     # Split 原则4: 如果高维规约类融合算子，而且高维尺寸非常大（ >= 64KB），低维度尺寸比较小（ <= 32B）, 可以选择对规约轴切分，然后在核间用atomic
     # 原语做规约。
     # Split  原则5 ：根据算子逻辑，优先选择一维发射。
+
     def select_split_axis(self):
-        def select_longest_dim(can_be_low_dim = True):
+
+        def select_longest_dim(can_be_low_dim=True):
             longest = -1
             longest_dim = None
             for x in candidates:
-                if SplitTiling.great_than(x.length,longest) and (can_be_low_dim or not self.is_lowest_dimension(x)):
+                if SplitTiling.great_than(x.length, longest) and (can_be_low_dim or not self.is_lowest_dimension(x)):
                     longest_dim = x
                     longest = x.length
             return longest_dim
         # point-wise : all dims , reduction: outer_reduction dim or non-reduction dims
-        is_reduction = lambda x : x.prefix == 'r'
-        candidates = [x for x in self.kernel.sorted_axis if not is_reduction(x) or self.should_outer_reduce_me(x) ]
-        if self.should_outer_reduce :
+        is_reduction = lambda x: x.prefix == 'r'
+        candidates = [x for x in self.kernel.sorted_axis if not is_reduction(x) or self.should_outer_reduce_me(x)]
+        if self.should_outer_reduce:
             return self.kernel.split_axis
 
         # 0307 patch 5lines
@@ -98,7 +102,7 @@ class SplitTiling :
                     return True
                 reduction_axis = self.kernel.numof_reduction_axis()
                 return True if reduction_axis <= 1 else len(self.kernel.axis2_list) == reduction_axis
-            else :
+            else:
                 return False
     
         if self.kernel.axis2 is not None or self.kernel.axis1 is not None:
@@ -114,10 +118,10 @@ class SplitTiling :
         if self.kernel.split_axis is None :
             return
         # select tiling_axis2 then tiling_axis1, for reduction, all reduction axis will be selected as tiling_axis2
-        for i in range(len(dims)-1, -1, -1) :
+        for i in range(len(dims)-1, -1, -1):
             axis = dims[i]
             numel = axis.length
-            if isinstance(numel, (sympy.Symbol, sympy.Expr)) and  not isinstance(numel, sympy.Integer) :
+            if isinstance(numel, (sympy.Symbol, sympy.Expr)) and not isinstance(numel, sympy.Integer):
                   numel = numel.subs(V.graph.sizevars.var_to_val)
             if axis.is_split_axis :
                 dtype = self.kernel.get_axis_dtype(axis)
@@ -161,7 +165,7 @@ class SplitTiling :
 
 
 
-    # fixme the below logic doesn't work when there're two reduction axis, but only one need outer reduction
+
     def should_outer_reduce_me(self, x):
         should_outer = self.kernel.is_higher_order_reduction(True) and SplitTiling.great_than(x.length, 32768 ) and x.is_loop
         if should_outer :
@@ -179,8 +183,6 @@ class SplitTiling :
         if xblock is None :
             xblock = ( numel + num_vector_core -1 ) // num_vector_core if numel > num_vector_core else min_xblock
         
-        # fixme, aligning is wasting cores .
-        #if (not no_axis2 and  is_low_dim) or same_axis1 :
         xblock = next_power_of_2(xblock)
 
         nblocks = (numel + xblock -1 ) // xblock
@@ -273,10 +275,10 @@ class SplitTiling :
         if isinstance(ynumel, (sympy.Symbol, sympy.Expr)) and not isinstance(ynumel, sympy.Integer):
             ynumel = ynumel.subs(V.graph.sizevars.var_to_val)
 
-        if isinstance(xnumel, sympy.Integer) and  isinstance(ynumel, int):
+        if isinstance(xnumel, sympy.Integer) and isinstance(ynumel, int):
             ynumel = sympy.Integer(ynumel)
         
-        if isinstance(ynumel, sympy.Integer) and   isinstance(xnumel, int):
+        if isinstance(ynumel, sympy.Integer) and  isinstance(xnumel, int):
             xnumel = sympy.Integer(xnumel)
 
         return (xnumel, ynumel)

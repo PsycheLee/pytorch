@@ -1,12 +1,14 @@
-from ..config import log
+
 from typing import List, Tuple, Dict, Any, Optional
-from torch._inductor.virtualized import V
-from torch._inductor.ir import ( ReductionHint, IRNode, ModularIndexing, FloorDiv)
-from torch._inductor.utils import sympy_subs,sympy_index_symbol
-from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
 import sympy
 import itertools
 
+from torch._inductor.virtualized import V
+from torch._inductor.ir import (ReductionHint, IRNode, ModularIndexing, FloorDiv)
+from torch._inductor.utils import sympy_subs, sympy_index_symbol
+from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel
+
+from ..config import log
 
 # NPU doesn't need to support ReductionHint.OUTER, and persistent reduction
 def num_splits(
@@ -22,17 +24,18 @@ def num_splits(
     ):
     return ReductionHint.DEFAULT, 1
 
+
 def detect_flattened_dims(kernel, index):
     new_vars = {}
-    if not isinstance(index, (sympy.core.add.Add, ModularIndexing, FloorDiv)) :
+    if not isinstance(index, (sympy.core.add.Add, ModularIndexing, FloorDiv)):
         return new_vars
     
     def detect_flattened_axis(expr):
         def init_new_vars(var, length):
             if var not in new_vars:
-                new_vars[var] = {length:[None,None]}
-            if length not in new_vars[var] :
-                new_vars[var][length] = [None,None]
+                new_vars[var] = {length: [None, None]}
+            if length not in new_vars[var]:
+                new_vars[var][length] = [None, None]
         if isinstance(expr, ModularIndexing):
             var, divisor, length = expr.args
             init_new_vars(var, length)
@@ -55,12 +58,12 @@ def detect_flattened_dims(kernel, index):
                 detect_flattened_axis(x)
 
     # add
-    if isinstance(index, sympy.core.add.Add) :
+    if isinstance(index, sympy.core.add.Add):
         for x in index.args:
             detect_flattened_axis(x)
     elif isinstance(index, (ModularIndexing, FloorDiv)):
         detect_flattened_axis(index)
-    else :
+    else:
         pass
 
     # make sure FloorDiv, MouldarIndexing must be in-pair
@@ -70,13 +73,13 @@ def detect_flattened_dims(kernel, index):
         else:
             parent_axis = kernel.range_tree_nodes_removed[var]
         for divisor, pair in divisors.items():
-            if not pair[0] and not pair[1] :
+            if not pair[0] and not pair[1]:
                 pass
             #FloorDiv not inplace
-            elif not pair[0] :
+            elif not pair[0]:
                 _, _, length = pair[1]
                 expr = FloorDiv(var, length)
-                new_vars[var][divisor][0] = (expr, length, parent_axis.length //length )
+                new_vars[var][divisor][0] = (expr, length, parent_axis.length // length)
             #ModularIndexing not inplace
             elif not pair[1] :
                 expr = ModularIndexing(var, 1, divisor)
@@ -138,10 +141,12 @@ def rebuild_flattened_dims(indexing) :
             new_index = sympy_subs(index, kernel.expr_substituted)
             indexing[key] = new_index
 
-def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substituted) :
+
+def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substituted):
     substituted = False
     for var, candidates in range_tree_nodes_substituted.items():
-        assert len(candidates) > 0, candidates
+        if not (len(candidates) > 0):
+            raise RuntimeError("assert len(candidates) > 0, candidates")
         exprs = sorted(candidates, reverse=True, key=lambda x: x[0])
         # the best candidate is with the longest numel
         numel = exprs[0][0]
@@ -159,7 +164,8 @@ def substituted_dims_in_indexing(self, indexing, kernel, range_tree_nodes_substi
 
     return substituted
 
-def generate_body_indexing(body, indices) :
+
+def generate_body_indexing(body, indices):
     index = list(itertools.chain.from_iterable(indices))
     assert len(index) == len(body.var_ranges), (index, body.var_ranges)
     assert all(v not in body.var_ranges for v in index)
@@ -175,12 +181,14 @@ def generate_body_indexing(body, indices) :
     #     for name, expr in body.indexing.items()
     # }
 
+
 def transform_dims_in_indexing(self, indices) :
-    if self.indexing is None :
+    if self.indexing is None:
         generate_body_indexing(self, indices)
 
     if V.kernel is not None and isinstance(V.kernel, NPUIndexTritonKernel):
         rebuild_flattened_dims(self.indexing)
+
 
 # select tiling axis, recover missing dimensions,
 def loopbody__call__(self, *indices):

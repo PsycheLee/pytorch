@@ -1,23 +1,24 @@
-import pdb
+import itertools
+import contextlib
+import sympy
+from typing import Union, Iterable
+from typing import Dict, Sequence, List, Iterable
 
-from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel, flatten
-from torch._inductor.codegen.triton import ( TritonScheduling, log, config)
+from torch.fx.immutable_collections import immutable_dict
+from torch._inductor.codegen.triton import (TritonScheduling, log, config)
 from torch._inductor.codegen.simd import  DisableReduction, EnableReduction,SIMDKernelFeatures, SIMDKernel
 from torch._inductor.codegen.simd import schedule_log, scheduler 
 from torch._inductor.codegen.multi_kernel import MultiKernel
-from typing import Union, Iterable
-from torch._inductor.virtualized import (
-    V,
-)
+from torch._inductor.virtualized import (V,)
 from torch._inductor.codecache import code_hash
 from torch._dynamo.utils import counters
-import itertools, contextlib
 from torch._inductor.utils import sympy_index_symbol,ModularIndexing,FloorDiv
-import sympy
+
+from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel, flatten
 from .split_tiling import SplitTiling
-from torch.fx.immutable_collections import immutable_dict
-from typing import Dict, Sequence, List, Iterable
 from .npu_kernel_features import NumelList, NPUKernelFeatures
+
+
 def flatten_groups(nums):
     res = []
     for i in nums:
@@ -185,10 +186,10 @@ class NPUTritonScheduling(TritonScheduling):
             split_tiling.select_tiling_axis()
             # debug print index transforms
             for node in node_schedule:
-              if node in (EnableReduction, DisableReduction):
-                  continue
-              for x,y in zip( node._body.indexing_exprs.values(), node._body.indexing.values()) :
-                  print(f"index transform:{x}->{y}")
+                if node in (EnableReduction, DisableReduction):
+                    continue
+                for x,y in zip( node._body.indexing_exprs.values(), node._body.indexing.values()) :
+                    print(f"index transform:{x}->{y}")
 
     def additional_nodes_to_be_subs(self, kernel, node_to_be_substituted):
         for node in kernel.range_tree_nodes.values():
@@ -204,10 +205,6 @@ class NPUTritonScheduling(TritonScheduling):
                 numel = numel * s
                 sub_node = kernel.range_tree_nodes[k]
                 new_var_expr = new_var_expr + sub_node.symbol() * sub_node.divisor
-                # if isinstance(sub_node.expr, FloorDiv):
-                #     new_var_expr = new_var_expr + sub_node.symbol() * sub_node.divisor
-                # elif isinstance(sub_node.expr, ModularIndexing):
-                #     new_var_expr = new_var_expr + sub_node.symbol()
 
             if numel == node.length:
                 node_to_be_substituted[node.symbol()] = [(node.length, new_var_expr)]

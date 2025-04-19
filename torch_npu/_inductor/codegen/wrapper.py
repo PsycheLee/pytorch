@@ -1,10 +1,11 @@
-from torch._inductor.codegen.wrapper import PythonWrapperCodegen, SymbolicCallArg,SubgraphPythonWrapperCodegen
+from torch._inductor.codegen.wrapper import PythonWrapperCodegen, SymbolicCallArg, SubgraphPythonWrapperCodegen
 from torch._inductor.virtualized import V
 from torch._inductor.utils import (
     cache_on_self,
 )
 from torch._inductor.runtime import triton_heuristics
 from torch._inductor import config
+
 
 class NPUWrapperCodeGen(PythonWrapperCodegen):
     def __init__(self):
@@ -43,19 +44,6 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
                 V.graph.device_ops.import_get_raw_stream_as("get_raw_stream")
             )
 
-    # @cache_on_self
-    # def write_triton_header_once(self) -> None:
-    #     import_str = f"""
-    #             import triton
-    #             import triton.language as tl
-    #             from {triton_heuristics.__name__} import grid, split_scan_grid, grid_combo_kernels, start_graph, end_graph
-    #             from torch_npu._inductor.npu_triton_heuristics import grid
-    #             """
-    #     self.imports.splice(import_str, strip=True)
-    #     if config.triton.autotune_at_compile_time:
-    #         self.kernel_autotune_calls.splice(import_str)
-    #     self.write_get_raw_stream_header_once()
-
     #generate numel expr for range_tree_node
     def generate_node_numel_expr(self, kernel_name: str, node, numel_expr):
         expr = f"{kernel_name}_{node.name}_numel"
@@ -78,7 +66,6 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
 
     # don't free anything
     def make_buffer_free(self, buffer):
-        #return f"del {buffer.get_name()}"
         return ""
 
     # don't assert

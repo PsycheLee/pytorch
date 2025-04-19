@@ -20,7 +20,7 @@ byte_per_numel = {
 }
 
 
-def get_aligned_numel( dtype):
+def get_aligned_numel(dtype):
     if dtype in byte_per_numel:
         return 32 // byte_per_numel[dtype]
     else:
