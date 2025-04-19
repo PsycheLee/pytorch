@@ -78,6 +78,7 @@ inductor_lowering.make_reduction = make_reduction
 _register_npu_inductor_fallbacks()
 _register_npu_inductor_decompositons()
 
+
 def _replace_benchmark_all_configs():
     from torch._inductor.triton_heuristics import CachingAutotuner
     from .npu_triton_heuristics import benchmark_all_configs

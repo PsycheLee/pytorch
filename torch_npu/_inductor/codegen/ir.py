@@ -183,7 +183,7 @@ def generate_body_indexing(body, indices):
     }
 
 
-def transform_dims_in_indexing(self, indices) :
+def transform_dims_in_indexing(self, indices):
     if self.indexing is None:
         generate_body_indexing(self, indices)
 

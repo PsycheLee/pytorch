@@ -971,8 +971,7 @@ class NPUIndexTritonKernel(TritonKernel):
             if not all_index_is_1d:
                 break 
         return all_index_is_1d
-                    
-            
+
     # to generate the shape of the accumulator of RBLOCK loop
     def dense_size_list(self, is_permute) -> List[str]:
 
@@ -1010,7 +1009,6 @@ class NPUIndexTritonKernel(TritonKernel):
             if len(self.axis2_list) > 1 and not node.is_tiling_axis2:
                 mask_vars.discard(f"{node.name}_mask")
 
-
     # and add to shape to value
     def reduction_resize(self, value):
         ndims = self.triton_tensor_ndim()
@@ -1029,7 +1027,7 @@ class NPUIndexTritonKernel(TritonKernel):
         if self.check_all_index_is_1d_for_dual_reduction():
             result = AxisDirection.Flat
         elif not self.inside_reduction:
-            if self.numof_tiling_axis() > 1 :
+            if self.numof_tiling_axis() > 1:
                 result = AxisDirection.Vertical if is_axis1 else AxisDirection.Horizontal
             else:
                 result = AxisDirection.Flat
@@ -1056,7 +1054,7 @@ class NPUIndexTritonKernel(TritonKernel):
             return False
 
         reduction = node.node.data
-        while check_prev_node and reduction is not None and  not isinstance(reduction, ir.Reduction):
+        while check_prev_node and reduction is not None and not isinstance(reduction, ir.Reduction):
             node = self.get_prev_scheduler_node(node)
             if node is None:
                 reduction = None
@@ -1092,7 +1090,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 if node in (EnableReduction, DisableReduction):
                     continue
                 for key, _ in node._body.indexing_map.items():
-                    if key  in self.range_tree_nodes:
+                    if key in self.range_tree_nodes:
                         dim = self.range_tree_nodes[key]
                     else:
                         dim = self.range_tree_nodes_removed[key]
@@ -1182,8 +1180,7 @@ class NPUIndexTritonKernel(TritonKernel):
             # use tl
             # use tl.max
             if reduction_type in {"max", "min"}:
-                    return self.reduction_resize(f"{module}.{reduction_type}({value}, {dim})"
-                )
+                return self.reduction_resize(f"{module}.{reduction_type}({value}, {dim})")
             return self.reduction_resize(f"{module}.{reduction_type}({value}, {dim})")
 
         def final_argreduce(buffer, result_var, value, index):
@@ -1225,7 +1222,7 @@ class NPUIndexTritonKernel(TritonKernel):
                     masked_value = [_mask_value(v, d) for v, d in zip(value, default)]
                 else:
                     masked_value = _mask_value(value, default)
-            else :
+            else:
                 masked_value = value
 
             if reduction_type in {"argmax", "argmin", "max", "min"}:
@@ -1253,11 +1250,10 @@ class NPUIndexTritonKernel(TritonKernel):
                     result_var = self.cse.generate(
                         self.compute, final_reduction(masked_value), dtype=masked_value.dtype,
                 )
-                    
             elif reduction_type == "welford_reduce":
-                assert False, "welford_reduction is not supported now.."
+                raise RuntimeError("assert False, welford_reduction and is not supported now..")
             elif reduction_type == "welford_combine":
-                assert False, "welford_combine is not supported now.."
+                raise RuntimeError("assert False, welford_combine and is not supported now..")
             else:
                 result_var = self.cse.generate(
                     self.compute, final_reduction(masked_value), dtype=masked_value.dtype,
@@ -1317,6 +1313,7 @@ class NPUIndexTritonKernel(TritonKernel):
             self.outside_loop_vars.add(result_var)
 
         return result_var
+
     #XBLICK:split size, XBLOCK_SUB : tile1 size, RBLOCK:tile2 size
     def add_autotune_args(self, argdefs):
         # no tiling in this case
@@ -1330,7 +1327,9 @@ class NPUIndexTritonKernel(TritonKernel):
 
     def _get_heuristic(self):
         if self.persistent_reduction:
-            assert self.inside_reduction
+            if not (self.inside_reduction):
+                raise RuntimeError(" assert self.inside_reduction")
+
             return "persistent_reduction_npu_index"
         elif self.inside_reduction:
             return "reduction_npu_index"
@@ -1426,8 +1425,6 @@ class NPUIndexTritonKernel(TritonKernel):
         if self.inside_reduction and self.is_higher_order_reduction(check_prev_node):
             sizes = reversed(sizes)
         return f"[{', '.join(sizes)}]"
-
-
 
     #broadcast, permute handling
     def load(self, name: str, index: sympy.Expr):
@@ -1559,7 +1556,6 @@ class NPUIndexTritonKernel(TritonKernel):
                     replacements = {a: V.graph.sizevars.lookup_precomputed_size(a)}
                     index = sympy_subs(index, replacements)
 
-        #simp_index = self.simplify_indexing(index)
         simp_index = index
 
         # Now that we are done simplifying we can unwrap Identity so that downstream handling
@@ -1591,7 +1587,6 @@ class NPUIndexTritonKernel(TritonKernel):
         index = self.prepare_indexing(index)
         index_vars = index.free_symbols
         has_rindex = False
-        #index = self.simplify_indexing(index)
         index = sympy_subs(index, V.graph.sizevars.precomputed_replacements)
         # if simple replacements didn't get rid of floor/ceil, try full subs
         if len(index.atoms(sympy.floor)) or len(index.atoms(sympy.ceiling)):
@@ -1764,9 +1759,7 @@ class NPUIndexTritonKernel(TritonKernel):
             raise RuntimeError("assert all(V.graph.sizevars.size_hint(s) == 1 for s in remaining)")
 
         return new_ranges, return_getters_groups
-    
-    
-    
+
     # torch260 done
     # just to override load method of CSEProxy, however, CSEProxy is an inner which can not be monkey patched,
     # we need to override the whole inner class

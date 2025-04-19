@@ -455,7 +455,8 @@ class NPUCachingAutotuner(CachingAutotuner):
 
         self.cuda_kernel_saved = True
 
-    def bench(self, launcher, *args, input_grid, with_profiler=False, **kwargs):
+    # bench method is called by torch, grid can not be modified
+    def bench(self, launcher, *args, grid, with_profiler=False, **kwargs):
         """Measure the performance of a given launcher"""        
 
         if not self.custom_kernel and launcher.n_spills > self.inductor_meta.get(
@@ -476,7 +477,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             launcher(
                 *cloned_args,
                 **cloned_kwargs,
-                grid=input_grid,
+                grid=grid,
                 stream=stream,
             )
 

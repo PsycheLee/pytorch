@@ -40,7 +40,7 @@ def create_tiling(
     """
     
     pw_tiling = flatten_groups(pw_tiling)
-    pw_prefixes = ["w", "v", "t", "z", "y", "x"][-len(pw_tiling): ]
+    pw_prefixes = ["w", "v", "t", "z", "y", "x"][-len(pw_tiling):]
     reduction_tiling = flatten_groups(reduction_tiling)
     reduction_tiling = [NumelList(reduction_tiling).numels()]
     reduction_prefixes = ["r"][: len(reduction_tiling)]

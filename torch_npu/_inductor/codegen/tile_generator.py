@@ -77,7 +77,7 @@ class TileGenerator:
                 break
 
     @staticmethod
-    def descend_xblock_rblock(rnumel, xblock, configs, cfg, align_numel, aggresive=True) :
+    def descend_xblock_rblock(rnumel, xblock, configs, cfg, align_numel, aggresive=True):
         count_bytes = align_numel
         start_numel = 4096 // count_bytes if aggresive else 1024 // count_bytes
         

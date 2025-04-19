@@ -36,7 +36,6 @@ class SplitTiling:
         self.find_lowest_dimension()
         self.should_outer_reduce = False
 
-
     # Split 原则1 ：先做维度合并，再切分 。通过维度合并降维降低，split和tiling轴选择策略的复杂性 。
     # Split 原则2: 切分的数量要和AIcore的数量对齐（相同或是倍数）。每个核要分配的split的量一致。每个split形状要一致（包括维度和尺寸）。
     # Split  原则3: 对于规约类融合算子, 从非规约选择切分轴。对于非规约类融合算子, 从所有轴中选切分轴。
@@ -131,7 +130,7 @@ class SplitTiling:
             
             # choose reduction axis or low-dim as axis2
             if not axis2_selection_done(axis):
-                axis.is_tiling_axis2 = True if SplitTiling.great_than(numel,1) else False
+                axis.is_tiling_axis2 = True if SplitTiling.great_than(numel, 1) else False
                 # axis2 must be the reduction axis in case inside_reduction
                 if axis.prefix == "r":
                     axis.is_tiling_axis2 = True
@@ -190,7 +189,7 @@ class SplitTiling:
     
     @staticmethod
     def get_nblocks_before_launch(numel, xblock):
-        nblocks = (numel + xblock -1) // xblock
+        nblocks = (numel + xblock - 1) // xblock
         return nblocks, xblock
 
     @staticmethod
@@ -276,7 +275,7 @@ class SplitTiling:
         if isinstance(xnumel, sympy.Integer) and isinstance(ynumel, int):
             ynumel = sympy.Integer(ynumel)
         
-        if isinstance(ynumel, sympy.Integer) and  isinstance(xnumel, int):
+        if isinstance(ynumel, sympy.Integer) and isinstance(xnumel, int):
             xnumel = sympy.Integer(xnumel)
 
         return (xnumel, ynumel)
