@@ -257,28 +257,6 @@ uintptr_t ProcessGroupLCCL::getLCCLCommArgs(
     // Hold the lock before modifying the cache.
     std::lock_guard<std::mutex> lock(mutex_);
     devLCCLCommMap_.emplace(devicesKey, std::move(lcclComms));
-    Lcal::LcalComm* object = reinterpret_cast<Lcal::LcalComm *>(devLCCLCommMap_[devicesKey][0]);
-    for (size_t i = 0; i < devLCCLCommMap_.size(); ++i) {
-        std::cout<<"devLCCLCommMap_[devicesKey]"<<devLCCLCommMap_[devicesKey][i]<<std::endl;
-    }
-    // TORCH_CHECK(object == nullptr, "object is null");
-    // Lcal::LcalComm comm(0, 2);
-    // comm.Init();
-    // TORCH_CHECK(comm == nullptr, "comm is null");
-    // auto commargs = comm.GetCommArgsPtr();
-    // object->Init();
-    
-    auto commargs = object->GetCommArgsPtr(); 
-    
-    
-    // TORCH_CHECK(commargs != nullptr, "commargs is null");
-    // auto commargs = object->commArgsPtr_;
-    std::cout<<"commargs"<<(void*)commargs<<std::endl;
-    std::cout<<"object"<<(void*)object<<std::endl;
-    auto ptr = reinterpret_cast<uintptr_t>(devLCCLCommMap_[devicesKey][0]);
-    std::cout<<"reinterpret_cast<uintptr_t>(devLCCLCommMap_[devicesKey][0])"<<reinterpret_cast<uintptr_t>(devLCCLCommMap_[devicesKey][0])<<std::endl;
-    std::cout<<"reinterpret_cast<uintptr_t>(ptr)"<<reinterpret_cast<void *>(ptr)<<std::endl;
-    // return object;
     return reinterpret_cast<uintptr_t>(devLCCLCommMap_[devicesKey][0]);
 }
 
