@@ -42,3 +42,5 @@ logging.basicConfig(
 log = logging.getLogger(__name__)
 
 aggresive_autotune = os.getenv("INDUCTOR_ASCEND_AGGRESSIVE_AUTOTUNE", '0').lower() in ('1', 'true')
+
+profile_path = "./profile_result/"

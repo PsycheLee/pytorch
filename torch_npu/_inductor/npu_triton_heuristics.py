@@ -707,7 +707,7 @@ def triton_config_npu_index(
             if numof_reduction_axis > 1:
                 del cfg["XBLOCK_SUB"]
                 configs.append(Config(cfg, num_warps=1, num_stages=1))
-            elif axis2_order is None :
+            elif axis2_order is None:
                 del cfg["XBLOCK"]
                 del cfg["XBLOCK_SUB"]
                 cfg["NBLOCKS"] = 1
@@ -720,7 +720,7 @@ def triton_config_npu_index(
             cfg["XBLOCK_SUB"] = split_numel
             TileGenerator.descend_xblock(rnumel=rblock, xblock=split_numel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
         # both of the two axis are low dims
-        elif axis1_order in low_dims and axis2_order in low_dims :
+        elif axis1_order in low_dims and axis2_order in low_dims:
             cfg["RBLOCK"] = rblock
             TileGenerator.descend_xblock_rblock(rnumel=rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
         elif axis2_order is None and axis1_order is not None:
@@ -881,8 +881,7 @@ def benchmark_all_configs(self, *args, input_grid, **kwargs):
                 shutil.rmtree(base_path)
         
         import torch_npu
-        from datetime import datetime
-        
+
         stream = torch.npu.current_stream()
         experimental_config = torch_npu.profiler._ExperimentalConfig(
             aic_metrics=torch_npu.profiler.AiCMetrics.PipeUtilization,
@@ -890,11 +889,14 @@ def benchmark_all_configs(self, *args, input_grid, **kwargs):
             l2_cache=False,
             data_simplification=False
         )
-        
-        # md5_hash = hashlib.md5()
-        md5_hash = hashlib.md5(datetime.now().strftime('%Y-%m-%d').encode('utf-8')).hexdigest()
 
-        torch_path = "./profile_result/" + md5_hash
+        import uuid
+        random_uuid = uuid.uuid4().hex
+        md5_hash = hashlib.md5(random_uuid.encode()).hexdigest()
+
+        from torch_npu._inductor.config import profile_path
+
+        torch_path = profile_path + md5_hash
         rep = 1
         with torch_npu.profiler.profile(
             activities=[
