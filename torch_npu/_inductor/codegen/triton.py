@@ -1983,6 +1983,7 @@ class NPUIndexTritonKernel(TritonKernel):
                 if name not in V.graph.removed_buffers:
                     return self.store_reduction(name, index, value)
                 raise RuntimeError("store_reduction")
+
             @staticmethod
             def reduction(
                 dtype: torch.dtype,
