@@ -231,6 +231,8 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
             if direction != AxisDirection.Flat:
                 index += ("[:, None]" if direction == AxisDirection.Vertical else "[None, :]")
             return index
+        else:
+            raise RuntimeError("codegen_index")
 
     def codegen_header(self, code):
         # generate offset index loop
@@ -1980,7 +1982,7 @@ class NPUIndexTritonKernel(TritonKernel):
 
                 if name not in V.graph.removed_buffers:
                     return self.store_reduction(name, index, value)
-
+                raise RuntimeError("store_reduction")
             @staticmethod
             def reduction(
                 dtype: torch.dtype,
