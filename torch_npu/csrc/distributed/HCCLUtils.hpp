@@ -46,11 +46,16 @@
     } while (0)
 
 namespace c10d_npu {
+extern HcclResult hcclCommDestroy(HcclComm comm);
+extern HcclResult hcclBroadcast(void *buf, uint64_t count, HcclDataType dataType, uint32_t root, HcclComm comm,
+    aclrtStream stream);
 extern HcclResult hcclGetCommAsyncError(HcclComm comm, HcclResult* asyncError);
+extern HcclResult hcclCommInitRootInfo(uint32_t nRanks, const HcclRootInfo *rootInfo, uint32_t rank, HcclComm *comm);
 extern HcclResult hcclCommInitRootInfoConfig(uint32_t nRanks, const HcclRootInfo *rootInfo, uint32_t rank, HcclCommConfig* config, HcclComm *comm);
 extern HcclResult hcclCommInitClusterInfoConfig(const char *clusterInfo, uint32_t rank, HcclCommConfig *config, HcclComm *comm);
 extern HcclResult hcclCreateSubCommConfig(HcclComm *comm, uint32_t rankNum, uint32_t *rankIds, uint64_t subCommId, uint32_t subCommRankId,
     HcclCommConfig* config, HcclComm *subComm);
+extern HcclResult hcclCommInitAll(uint32_t ndev, int32_t *devices, HcclComm *comms);
 
 // Provides additional detail into HCCL error codes based on when these are
 // thrown in the HCCL codebase.
@@ -86,7 +91,7 @@ public:
         HcclRootInfo& rootInfo)
     {
         auto comm = std::make_shared<HCCLComm>();
-        HCCL_CHECK_ERROR(HcclCommInitRootInfo(numRanks, &rootInfo, rank, &(comm->hcclComm_)));
+        HCCL_CHECK_ERROR(hcclCommInitRootInfo(numRanks, &rootInfo, rank, &(comm->hcclComm_)));
         c10_npu::NpuSysCtrl::GetInstance().RegisterReleaseFn([=]() ->void {comm->destroyHcclComm();},
                                                              c10_npu::ReleasePriority::PriorityMiddle);
         return comm;
@@ -165,7 +170,7 @@ public:
     {
         std::unique_lock<std::mutex> lock(mutex_);
         if (hcclComm_) {
-            HcclCommDestroy(hcclComm_);
+            hcclCommDestroy(hcclComm_);
             hcclComm_ = nullptr;
         }
     }
