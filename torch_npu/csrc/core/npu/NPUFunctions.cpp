@@ -171,7 +171,7 @@ aclrtContext GetDeviceContext(int32_t device)
 {
     std::lock_guard<std::recursive_mutex> lock(mtx);
     if (used_devices.find(device) == used_devices.end()) {
-        ASCEND_LOGE("NPU device %d has been initialized! Can not get context", device);
+        ASCEND_LOGE("NPU device %d has not been initialized! Can not get context", device);
         return nullptr;
     }
     return used_devices[device];
@@ -216,6 +216,7 @@ int MaybeExchangeDevice(int to_device)
     }
     std::lock_guard<std::recursive_mutex> lock(mtx);
     if (used_devices.find(to_device) == used_devices.end()) {
+        ASCEND_LOGI("NPU device %d has not been initialized! We will set targetDeviceIndex.", to_device);
         targetDeviceIndex = to_device;
     } else {
         NPU_CHECK_ERROR_WITHOUT_UCE(SetDevice(to_device));
