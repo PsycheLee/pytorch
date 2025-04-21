@@ -132,6 +132,19 @@ def utilization(device=None):
     return torch_npu._C._npu_getDeviceUtilizationRate(device_id)
 
 
+class _DeviceGuard():
+    def __init__(self, index: int):
+        self.idx = index
+        self.prev_idx = -1
+
+    def __enter__(self):
+        self.prev_idx = torch_npu._C._exchangeDevice(self.idx)
+
+    def __exit__(self, type: Any, value: Any, traceback: Any):
+        self.idx = torch_npu._C._exchangeDevice(self.prev_idx)
+        return False
+
+
 class device(object):
     r"""Context-manager that changes the selected device.
 

@@ -46,7 +46,7 @@ aclError GetDevice(int32_t *device)
         *device = local_device;
         return ACL_ERROR_NONE;
     }
-    aclError err =  aclrtGetDevice(device);
+    aclError err = aclrtGetDevice(device);
     if (err != ACL_ERROR_NONE) {
         CHECK_AND_THROW_ERROR_WITH_SPECIFIC_MESSAGE(err);
     }
@@ -180,9 +180,13 @@ void device_synchronize()
 
 int ExchangeDevice(int device)
 {
+    int32_t cur_device = 0;
+    NPU_CHECK_ERROR_WITHOUT_UCE(GetDevice(&cur_device));
+    if (device == cur_device) {
+        return cur_device;
+    }
     NPU_CHECK_ERROR_WITHOUT_UCE(SetDevice(device));
-
-    return device;
+    return cur_device;
 }
 
 bool IsContextInitialized()

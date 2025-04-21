@@ -38,13 +38,10 @@ struct NPUGuardImpl final : public c10::impl::DeviceGuardImplInterface {
     }
     c10::Device exchangeDevice(c10::Device d) const override
     {
-        TORCH_INTERNAL_ASSERT(d.type() == c10::DeviceType::PrivateUse1,
+        TORCH_INTERNAL_ASSERT(d.is_privateuseone(),
                               "DeviceType must be NPU. Actual DeviceType is: ", d.type(), PTA_ERROR(ErrCode::PARAM));
-        c10::Device old_device = getDevice();
-        if (old_device.index() != d.index()) {
-            NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::SetDevice(d.index()));
-        }
-        return old_device;
+        auto old_device_index = c10_npu::ExchangeDevice(d.index());
+        return c10::Device(c10::DeviceType::PrivateUse1, old_device_index);
     }
     c10::Device getDevice() const override
     {
