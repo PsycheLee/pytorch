@@ -20,6 +20,8 @@
 #include <c10d/TraceUtils.h>
 #include <c10d/Utils.hpp>
 
+#include <arpa/inet.h>
+
 #include "op_plugin/OpInterface.h"
 #include "third_party/acl/inc/acl/acl.h"
 #include "third_party/acl/inc/acl/acl_base.h"
@@ -2108,6 +2110,41 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
     return createHCCLComm(devicesKey, devices, commType, commConfig, p2pRank);
 }
 
+void setGlobalCommInfoToHccl()
+{
+    std::string envPtr = getenv("MASTER_ADDR");
+    if (envPtr == nullptr) {
+        return;
+    }
+    struct sockaddr_in sa;
+    inet_pton(AF_INET, std::string(envPtr).c_str(), &(sa.sin_addr));
+    uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
+    envPtr = getenv("MASTER_PORT");
+    if (envPtr == nullptr) {
+        return;
+    }
+    uint32_t masterPort = std::stoi(std::string(envPtr));
+    envPtr = getenv("WORLD_SIZE");
+    if (envPtr == nullptr) {
+        return;
+    }
+    uint32_t totalRankSize = std::stoi(std::string(envPtr));
+    envPtr = getenv("GROUP_RANK");
+    if (envPtr == nullptr) {
+        return;
+    }
+    uint32_t nodeID = std::stoi(std::string(envPtr));
+    envPtr = getenv("LOCAL_WORLD_SIZE");
+    if (envPtr == nullptr) {
+        return;
+    }
+    uint32_t localRankSize = std::stoi(std::string(envPtr));
+    auto info = hcclSetGlobalCommInfo(masterIp, masterPort, totalRankSize, nodeID, localRankSize);
+    if (info != 0) {
+        ASCEND_LOGI("Failed to set global HCCL communication information.");
+    }
+}
+
 void ProcessGroupHCCL::createHCCLComm(
     const std::string& devicesKey,
     const std::vector<at::Device>& devices,
@@ -2131,6 +2168,10 @@ void ProcessGroupHCCL::createHCCLComm(
         int rank = getRank() * static_cast<int>(devices.size()) + static_cast<int>(i);
 
         HcclCommConfig config;
+
+        if (options_->global_ranks_in_group.empty()) {
+            setGlobalCommInfoToHccl();
+        }
 
         npuGuard.set_index(devices[i].index());
         switch (commType) {
