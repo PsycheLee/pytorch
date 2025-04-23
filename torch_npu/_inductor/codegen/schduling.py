@@ -20,6 +20,43 @@ from .split_tiling import SplitTiling
 from .npu_kernel_features import NumelList, NPUKernelFeatures
 
 
+import os
+from typing import List, Union, Any
+import collections
+
+from .triton import NPUIndexTritonKernel
+from .. import config as npu_config
+from torch._inductor.codegen.triton import ( 
+    TritonScheduling, 
+    log, 
+    config, 
+    schedule_log,
+    get_fused_kernel_name,
+    get_kernel_category_by_source_code,
+    Placeholder,
+    get_kernel_metadata,
+    get_path,
+    IndentedBuffer
+    )
+from torch._inductor.codegen.simd import  DisableReduction, EnableReduction
+from torch._inductor import scheduler, metrics
+from torch._inductor.virtualized import (
+    V,
+)
+from torch._inductor.codecache import code_hash
+from torch._dynamo.utils import counters
+import itertools, contextlib
+from torch._inductor.utils import sympy_index_symbol
+import sympy
+from .split_tiling import SplitTiling
+from ..lowering_fx import (
+    create_fx_from_snodes_by_traced_graph, 
+    create_compile_kwargs,
+    generate_fx_graph_code,
+    dump_fx_graph_code
+    )
+
+
 def flatten_groups(nums):
     res = []
     for i in nums:
@@ -68,7 +105,7 @@ class NPUTritonScheduling(TritonScheduling):
         ]    
 
     # transform indexing before call codegen_node_schedule_with_kernel
-    def codegen_node_schedule(self, kernel_features: SIMDKernelFeatures):
+    def codegen_node_schedule(self, kernel_features: SIMDKernelFeatures, nodes):
         node_schedule = kernel_features.node_schedule
         tiling = self.select_tiling(
             node_schedule, kernel_features.numel, kernel_features.reduction_numel
@@ -88,7 +125,20 @@ class NPUTritonScheduling(TritonScheduling):
         for kernel in kernels:
             with V.set_kernel_handler(kernel):
                 src_code = kernel.codegen_kernel()
-            kernel_name = self.define_kernel(src_code, node_schedule, kernel)
+
+            V.graph.removed_buffers |= kernel.removed_buffers
+            V.graph.inplaced_to_remove |= kernel.inplaced_to_remove
+
+            if npu_config.check_accuracy:
+                if not npu_config.traced_fx_graph_cache:
+                    npu_config.traced_fx_graph_cache = os.path.join(os.getenv("TORCHINDUCTOR_CACHE_DIR"), 'traced_fx_graph_cache')
+                os.makedirs(npu_config.traced_fx_graph_cache, exist_ok=True)
+                traced_graph, fx_call_args, fx_args, compile_kwargs = create_fx_from_snodes_by_traced_graph(nodes)
+                traced_graph_hash = code_hash(traced_graph.print_readable(print_output=False))
+                
+            kernel_name, src_code = self.define_kernel(src_code, node_schedule, kernel, traced_graph_hash \
+                                                    if npu_config.check_accuracy else None)
+
             log.debug("Generating kernel code with kernel_name: %s", kernel_name)
             kernel.kernel_name = kernel_name
             kernel.code_hash = code_hash(src_code)
@@ -107,13 +157,19 @@ class NPUTritonScheduling(TritonScheduling):
         self.codegen_comment(node_schedule)
         final_kernel.call_kernel(final_kernel.kernel_name)
 
+        if npu_config.check_accuracy:
+            compile_kwargs |= create_compile_kwargs(final_kernel, fx_call_args, fx_args)
+            fx_dump_path = os.path.join(npu_config.traced_fx_graph_cache, traced_graph_hash)
+            os.makedirs(fx_dump_path, exist_ok=True)
+            fx_code = generate_fx_graph_code(traced_graph.code, src_code, kernel_name, compile_kwargs)
+            dump_fx_graph_code(fx_code, fx_dump_path, traced_graph_hash)
+            os.environ[traced_graph_hash] = fx_dump_path
+
         if config.nan_asserts:
             final_kernel.codegen_nan_check()
         if config.warn_mix_layout:
             final_kernel.warn_mix_layout(kernels[0].kernel_name)
 
-        V.graph.removed_buffers |= final_kernel.removed_buffers
-        V.graph.inplaced_to_remove |= final_kernel.inplaced_to_remove
 
         if (
             V.graph.wrapper_code.supports_intermediate_hooks
@@ -138,6 +194,67 @@ class NPUTritonScheduling(TritonScheduling):
 
         self.scheduler.free_buffers()
         
+
+    def define_kernel(self, src_code, node_schedule, kernel, traced_graph_hash: str):
+        wrapper = V.graph.wrapper_code
+        if (src_code, traced_graph_hash) in wrapper.src_to_kernel:
+            kernel_name = wrapper.src_to_kernel[(src_code, traced_graph_hash)]
+            if npu_config.check_accuracy:
+                src_code = src_code.replace(str(Placeholder.DESCRIPTIVE_NAME), kernel_name)
+                subs_name = kernel_name if config.triton.unique_kernel_names else "triton_"
+                src_code = src_code.replace(str(Placeholder.KERNEL_NAME), subs_name)
+                if traced_graph_hash:
+                    src_code = src_code.replace('TRACED_GRAPH_HASH', traced_graph_hash)
+        else:
+            fused_name = (
+                get_fused_kernel_name(node_schedule, config.triton.descriptive_names)
+                if config.triton.descriptive_names
+                else ""
+            )
+            kernel_category = get_kernel_category_by_source_code(src_code)[:3]
+            kernel_name = "_".join(
+                ["triton", kernel_category, fused_name, wrapper.next_kernel_suffix()]
+            )
+            # use the original src_code as the key
+            wrapper.src_to_kernel[(src_code, traced_graph_hash)] = kernel_name
+            subs_name = kernel_name if config.triton.unique_kernel_names else "triton_"
+
+            # DESCRIPTIVE_NAME is used for profiling purposes; it shows the full kernel name
+            # even when unique_kernel_names is turned off. Meanwhile, KERNEL_NAME is sometimes set
+            # to "triton_" to maximize caching opportunities (when unique_kernel_names = False).
+            src_code = src_code.replace(str(Placeholder.DESCRIPTIVE_NAME), kernel_name)
+            src_code = src_code.replace(str(Placeholder.KERNEL_NAME), subs_name)
+            if traced_graph_hash:
+                src_code = src_code.replace('TRACED_GRAPH_HASH', traced_graph_hash)
+
+            # TODO(voz): Ostensibly, we should not need this. But there are cases where C++ codegen does
+            # not use BracesBuffer, so we have no good indicator of a C++ buffer atm.
+            src_code = src_code.replace("#pragma CMT", "#")
+
+            basename, _, kernel_path = get_path(code_hash(src_code.strip()), "py")
+
+            compile_wrapper = IndentedBuffer()
+            compile_wrapper.writeline(f"async_compile.triton({subs_name!r}, '''")
+            compile_wrapper.splice(src_code, strip=True)
+            current_device = V.graph.get_current_device_or_throw()
+            compile_wrapper.writeline(f"''', device_str='{current_device.type}')")
+
+            metadata_comment = f"# kernel path: {kernel_path}"
+            origins, detailed_origins = get_kernel_metadata(node_schedule, wrapper)
+            metadata_comment += "\n" + origins + "\n" + detailed_origins
+            wrapper.define_kernel(
+                kernel_name, compile_wrapper.getvalue(), metadata_comment
+            )
+
+            # log kernel metadata for offline analysis.
+            # E.g. one can find all unaligned inner reduction and check if
+            # padding helps with the perf kernel by kernel.
+            if metrics.is_metric_table_enabled("kernel_metadata"):
+                metrics.log_kernel_metadata(kernel_name, kernel_path, src_code)
+
+        return kernel_name, src_code
+    
+
     def codegen_node(
         self, node: Union[scheduler.FusedSchedulerNode, scheduler.SchedulerNode]
     ):
@@ -152,8 +269,9 @@ class NPUTritonScheduling(TritonScheduling):
         schedule_log.debug("Schedule:\n %s", node_schedule)
         
         return self.codegen_node_schedule(
-            NPUKernelFeatures(node_schedule, numel, rnumel)
+            NPUKernelFeatures(node_schedule, numel, rnumel), nodes
         )
+    
     
     def decide_codegen_dims_in_kernel(self, node_schedule, kernel):
         def current_reduction_nodes(nodes):
@@ -194,6 +312,7 @@ class NPUTritonScheduling(TritonScheduling):
                 for x, y in zip(node._body.indexing_exprs.values(), node._body.indexing.values()):
                     print(f"index transform:{x}->{y}")
 
+
     def additional_nodes_to_be_subs(self, kernel, node_to_be_substituted):
         for node in kernel.range_tree_nodes.values():
             if node.expr != sympy_index_symbol(f"{node.parent.prefix}index") \
@@ -214,8 +333,3 @@ class NPUTritonScheduling(TritonScheduling):
             else:
                 log.warning("sub nodes (expr%s, numel:%d) can not make up parent node(%s:%d)",
                                 new_var_expr, numel, node.symbol(), node.length)
-
-
-
-
-

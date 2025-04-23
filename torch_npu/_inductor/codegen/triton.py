@@ -1132,7 +1132,8 @@ class NPUIndexTritonKernel(TritonKernel):
             "axis2_order": axis2_order,
             "low_dims": self.low_dims,
             "numof_reduction_axis": self.numof_reduction_axis(),
-            "split_axis_dtype": split_axis_dtype
+            "split_axis_dtype": split_axis_dtype,
+            "traced_graph_hash": "TRACED_GRAPH_HASH"
         }
         return inductor_meta
 

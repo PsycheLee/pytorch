@@ -1,7 +1,10 @@
 # This file is based on triton_heuristics with heuristics designed for NPU
 import os
+import sys
 import functools
+import time
 import copy
+import importlib
 from typing import Any, Callable, List, Optional
 import logging
 import re
@@ -21,6 +24,7 @@ from torch._inductor.runtime.triton_heuristics import (
     _find_names,
     get_first_attr,
     collected_calls,
+    _dump_launch_params,
 )
 from torch._inductor.runtime.benchmarking import benchmarker
 from torch._inductor.runtime.autotune_cache import AutotuneCache
@@ -31,6 +35,8 @@ from torch._inductor.runtime.runtime_utils import (
     get_num_bytes,
 
 )
+
+from torch._inductor.compile_fx import clone_preserve_strides
 
 import triton
 from triton.compiler import CompiledKernel
@@ -50,6 +56,7 @@ from .codegen.tile_generator import TileGenerator
 from .codegen.triton_utils import get_aligned_numel
 from .config import aggresive_autotune
 from .config import log
+from . import config as npu_config
 
 
 # torch-261
@@ -119,7 +126,6 @@ class NPUCachingAutotuner(CachingAutotuner):
                 )
 
             self.configs = None
-
 
  
     def _precompile_config(self, cfg: Config, warm_cache_only: bool):
@@ -484,7 +490,171 @@ class NPUCachingAutotuner(CachingAutotuner):
             return do_bench_using_profiling(kernel_call, warmup=10, rep=40)
         # remove fast_flush=True for high version triton
         return benchmarker.benchmark_gpu(kernel_call, rep=40)
+    
 
+    def get_fx_graph_call(self, auto_fallback=False):
+        kernel_name = self.inductor_meta.get("kernel_name", "triton_")
+        traced_graph_hash = self.inductor_meta.get("traced_graph_hash")
+        dump_path = os.getenv(traced_graph_hash, None)
+        if not dump_path:
+            raise RuntimeError(f"Can not find DUMP PATH of traced fx graph. kernel_name is {kernel_name}.")
+        sys.path.append(dump_path)
+        fx_module = importlib.import_module(traced_graph_hash)
+        sys.path.remove(dump_path)
+
+        model = fx_module.model
+        num_inputs = fx_module.num_inputs
+        num_outputs = fx_module.num_outputs
+        non_contiguous_indices = fx_module.non_contiguous_indices
+        mismatch_indices_shapes = fx_module.mismatch_indices_shapes
+                
+        def fx_graph_call(*fx_args):
+            fx_inputs = [fx_args[idx].contiguous() if idx in non_contiguous_indices['inputs'] else \
+                         fx_args[idx] for idx in range(num_inputs)]
+            if len(mismatch_indices_shapes):
+                for ind, shape in mismatch_indices_shapes.items():
+                    if ind >= num_inputs:
+                        break
+                    fx_inputs[ind] = fx_inputs[ind].reshape(shape)
+            model_outputs = model.forward(*fx_inputs)
+            for idx, (out1, out2) in enumerate(zip(model_outputs, fx_args[num_inputs:(num_inputs + num_outputs)])):
+                out1 = out1.reshape(out2.shape)
+                if idx in non_contiguous_indices['outputs']:
+                    out2.copy_(out1)
+                else: 
+                    out2.data = out1.data
+            
+        def fallback_call(*args):
+            fx_args = [args[idx] for idx in fx_module.call_args_mapping] 
+            return fx_graph_call(*fx_args)
+        if auto_fallback:
+            return fallback_call, kernel_name
+        return fx_graph_call, kernel_name, dump_path, fx_module
+    
+    def data_dump(self, *args, dump_path=None):
+        data_dump_path = os.path.join(dump_path, 'data.pth')
+        torch.save(args, data_dump_path)
+
+    def check_accuracy(self, *args, launcher, grid, stream, **kwargs):
+
+        fx_graph_call, kernel_name, dump_path, fx_module = self.get_fx_graph_call()
+        call_outputs_indices = fx_module.call_args_mapping[fx_module.num_inputs:]
+        self.data_dump(*args, dump_path=dump_path)
+
+        fx_args = [] 
+        for idx in fx_module.call_args_mapping:
+            arg = args[idx]
+            if isinstance(arg, torch.Tensor):
+                fx_arg = clone_preserve_strides(arg).float() if arg.dtype == torch.bfloat16 else clone_preserve_strides(arg)
+                fx_args.append(fx_arg)
+
+        fx_graph_call(*fx_args)
+    
+        ret = launcher(
+            *args,
+            **kwargs,
+            grid=grid,
+            stream=stream,
+        )
+        for actual, expected in zip([args[i] for i in call_outputs_indices], fx_args[fx_module.num_inputs:]):
+            if actual.dtype != expected.dtype:
+                expected = expected.to(actual.dtype)
+            acc_comp_tol = npu_config.acc_comp_tol.get(actual.dtype, npu_config.acc_comp_tol['default'])
+            rtol = acc_comp_tol['rtol']
+            atol = acc_comp_tol['atol']
+
+            matches = torch.isclose(
+                actual, expected, rtol=rtol, atol=atol, equal_nan=False
+            )
+            if not matches.all():
+                abs_diff = torch.abs(actual - expected)
+                rel_diff = abs_diff / torch.abs(expected)
+                rel_diff.masked_fill_(matches, 0)
+                print(f"CHECK ACCURACY FAILED! Greatest Relative Difference: {rel_diff.max().item()}, " f"Kernel Name: {kernel_name}", flush=True)
+                print(f"kernel {kernel_name} Dump Path: {dump_path}")
+                actual.copy_(expected)
+            del matches
+        for arg in fx_args:
+            del arg
+        return ret
+    
+
+    def run(
+        self, *args, grid, stream, benchmark_run=False, **kwargs
+    ):  # type:ignore[override]
+        if self.triton_interpret:
+            return self.fn[grid](
+                *args,
+                **kwargs,
+                **self.configs[0].kwargs,
+            )
+
+        if hasattr(self.launchers[0], "fallback"):
+            return self.launchers[0](
+                *args,
+                **kwargs,
+            )
+
+        if len(self.launchers) != 1:
+            if len(self.launchers) == 0:
+                start_time = time.time_ns()
+                self.precompile()
+                self.precompile_time_taken_ns = time.time_ns() - start_time
+            if len(self.launchers) > 1:
+                self.autotune_to_one_config(*args, grid=grid, **kwargs)
+
+        if not getattr(
+            self.launchers[0].config, "found_by_coordesc", False
+        ) and self.inductor_meta.get("coordinate_descent_tuning", False):
+            self.launchers = [
+                self.coordinate_descent_tuning(
+                    self.launchers[0], *args, grid=grid, **kwargs
+                )
+            ]
+
+        (launcher,) = self.launchers
+        if launcher.store_cubin and (not benchmark_run or not self.cuda_kernel_saved):
+            self.save_gpu_kernel(grid, stream, launcher)
+
+        if self.dump_launch_params:
+            _dump_launch_params(args, kwargs, launcher, self.fn.__name__)
+
+        if npu_config.check_accuracy:
+            return self.check_accuracy(*args, launcher=launcher, grid=grid, stream=stream, **kwargs)
+
+        # it is faster than entering and exiting a context manager, even if the context
+        # manager is a nullcontext.
+        if autograd_profiler._is_profiler_enabled:
+            # grid can be a tuple of ints or a string.
+            if isinstance(grid, tuple):
+                grid_info = str(grid)
+            else:
+                grid_info = getattr(grid, "grid_fn_str", "")
+
+            with torch._C._profiler._RecordFunctionFast(
+                self.inductor_meta.get("kernel_name", "triton kernel"),
+                args,
+                {
+                    "kernel_file": (self.filename or ""),
+                    "kernel_hash": self.kernel_hash,
+                    "kernel_backend": "triton",
+                    "grid": grid_info,
+                    "stream": stream,
+                },
+            ):
+                return launcher(
+                    *args,
+                    **kwargs,
+                    grid=grid,
+                    stream=stream,
+                )
+        else:
+            return launcher(
+                *args,
+                **kwargs,
+                grid=grid,
+                stream=stream,
+            )
 
     
 class NPUDebugAutotuner(NPUCachingAutotuner):
