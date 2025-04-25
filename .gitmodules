@@ -1,15 +1,15 @@
 [submodule "third_party/op-plugin"]
 	path = third_party/op-plugin
-	url = https://gitee.com/ascend/op-plugin.git
-	ignore = dirty
-	branch = 6.0.0
+	url = https://gitee.com/caoqiku/op-plugin.git
+	branch = feature_dispatch_combine3
+	# ignore = dirty
 [submodule "third_party/googletest"]
 	path = third_party/googletest
 	url = https://gitee.com/mirrors/googletest.git
 [submodule "third_party/torchair/torchair"]
 	path = third_party/torchair/torchair
-	url = https://gitee.com/ascend/torchair.git
-	branch = 6.0.0
+	url = https://gitee.com/caoqiku/torchair.git
+	branch = feature_dispatch_combine2
 [submodule "third_party/Tensorpipe"]
 	path = third_party/Tensorpipe
 	url = https://gitee.com/ascend/Tensorpipe.git
