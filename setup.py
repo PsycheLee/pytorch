@@ -602,8 +602,7 @@ setup(
                 include_dirs=include_directories,
                 extra_compile_args=extra_compile_args + ['-fstack-protector-all'] + ['-D__FILENAME__=\"InitNpuBindings.cpp\"'],
                 library_dirs=["lib"],
-                extra_link_args=extra_link_args + ['-Wl,-rpath,$ORIGIN/lib'],
-                define_macros=[('_GLIBCXX_USE_CXX11_ABI', '0'), ('GLIBCXX_USE_CXX11_ABI', '0')]
+                extra_link_args=extra_link_args + ['-Wl,-rpath,$ORIGIN/lib']
             ),
     ],
     install_requires=requirements,
