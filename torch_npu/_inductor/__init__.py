@@ -19,7 +19,7 @@ from . import config as npu_config
 #register fx_pass should be put behind of _register_npu_inductor_decompositons
 from . import codegen
 from . import npu_fusion_attention_graph
-from . import dynamo_patch3
+from . import dynamo_embedding_backward_dispatch
 
 npulog.info("perform torch_npu._inductor patch")
 
