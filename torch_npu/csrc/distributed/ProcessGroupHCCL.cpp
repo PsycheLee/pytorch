@@ -2110,32 +2110,36 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
     return createHCCLComm(devicesKey, devices, commType, commConfig, p2pRank);
 }
 
-void setGlobalCommInfoToHccl()
+void setGlobalCommInfoToHccl(std::string master_addr, uint32_t master_port)
 {
-    std::string envPtr = getenv("MASTER_ADDR");
-    if (envPtr == nullptr) {
+    const char* envPtr;
+    if (master_addr.empty()) {
+        ASCEND_LOGI("Failed to get TCP info hcclSetGlobalCommInfo.");
         return;
     }
     struct sockaddr_in sa;
-    inet_pton(AF_INET, std::string(envPtr).c_str(), &(sa.sin_addr));
+    inet_pton(AF_INET, std::string(master_addr).c_str(), &(sa.sin_addr));
     uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
-    envPtr = getenv("MASTER_PORT");
-    if (envPtr == nullptr) {
+    if (!master_port) {
+        ASCEND_LOGI("Failed to get TCP info hcclSetGlobalCommInfo.");
         return;
     }
-    uint32_t masterPort = std::stoi(std::string(envPtr));
-    envPtr = getenv("WORLD_SIZE");
+    uint32_t masterPort = master_port;
+    envPtr = std::getenv("WORLD_SIZE");
     if (envPtr == nullptr) {
+        ASCEND_LOGI("Failed to get env info hcclSetGlobalCommInfo.");
         return;
     }
     uint32_t totalRankSize = std::stoi(std::string(envPtr));
-    envPtr = getenv("GROUP_RANK");
+    envPtr = std::getenv("GROUP_RANK");
     if (envPtr == nullptr) {
+        ASCEND_LOGI("Failed to get env info hcclSetGlobalCommInfo.");
         return;
     }
     uint32_t nodeID = std::stoi(std::string(envPtr));
-    envPtr = getenv("LOCAL_WORLD_SIZE");
+    envPtr = std::getenv("LOCAL_WORLD_SIZE");
     if (envPtr == nullptr) {
+        ASCEND_LOGI("Failed to get env info hcclSetGlobalCommInfo.");
         return;
     }
     uint32_t localRankSize = std::stoi(std::string(envPtr));
@@ -2170,7 +2174,7 @@ void ProcessGroupHCCL::createHCCLComm(
         HcclCommConfig config;
 
         if (options_->global_ranks_in_group.empty()) {
-            setGlobalCommInfoToHccl();
+            setGlobalCommInfoToHccl(options_->master_addr, options_->master_port);
         }
 
         npuGuard.set_index(devices[i].index());
