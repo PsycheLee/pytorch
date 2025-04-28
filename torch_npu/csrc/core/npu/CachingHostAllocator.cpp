@@ -308,9 +308,9 @@ private:
 
 static HostAllocator& getHostAllocator()
 {
-    // leak and don't worry about shutdown
-    static auto* r = new HostAllocator();
-    return *r;
+    // Construct allocator inside a function to prevent initialization when import
+    static HostAllocator allocator;
+    return allocator;
 }
 
 aclError CachingHostAllocator_recordEvent(
