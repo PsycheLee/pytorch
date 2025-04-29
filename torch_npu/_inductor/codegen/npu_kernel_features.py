@@ -9,7 +9,7 @@ from torch._inductor.utils import cache_on_self
 from torch.utils._ordered_set import OrderedSet
 from torch._inductor.virtualized import V
 from torch._inductor.codegen.simd import SIMDScheduling
-
+from typing import Iterable
 
 class NumelList(Tuple):
 

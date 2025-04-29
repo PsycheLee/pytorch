@@ -5,7 +5,7 @@ from torch._inductor.utils import (
 )
 from torch._inductor.runtime import triton_heuristics
 from torch._inductor import config
-
+import copy
 
 class NPUWrapperCodeGen(PythonWrapperCodegen):
     def __init__(self):
@@ -18,6 +18,15 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
         if is_subgraph:
             return SubgraphPythonWrapperCodegen(subgraph_name, parent_wrapper)
         return NPUWrapperCodeGen()
+        
+    def write_header(self) -> None:
+        super().write_header()
+        self.imports.splice(
+            f"""
+                import torch_npu
+            """,
+            strip=True,
+        )
         
     @cache_on_self
     def write_triton_header_once(self) -> None:
@@ -32,6 +41,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
                 cooperative_reduction_grid,
             )
             from torch_npu._inductor.npu_triton_heuristics import grid
+            import torch_npu
             """
         if config.triton.autotune_at_compile_time:
             self.kernel_autotune_calls.splice(import_str)
@@ -71,3 +81,7 @@ class NPUWrapperCodeGen(PythonWrapperCodegen):
     # don't assert
     def codegen_input_size_asserts(self) -> None:
         pass
+
+    def get_next_kernel_suffix(self) -> str:
+        iter = copy.copy(self._names_iter)
+        return f"{next(iter)}"

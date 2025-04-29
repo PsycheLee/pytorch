@@ -5,13 +5,17 @@ import torch_npu
 import torch_npu._inductor
 
 import pytest
-#from testutils import OperatorType, TestUtils
+#from .testutils import OperatorType, TestUtils
 import torch.nn as nn
 
 class TestSub():
 
-    def op_calc(self):
+    def op_calc(self, input):
         embedding = nn.Embedding(16, 128).npu()
+        output = embedding(input)
+        return output
+
+    def test_pointwise_cases(self):
 
         input = torch.tensor([[14, 1, 2, 10,  0, 10, 0],
                         [ 9, 13, 13,  4,  7, 15, 14],
@@ -27,16 +31,10 @@ class TestSub():
                         [ 3,  9,  8,  4, 13,  8,  3],
                         [ 4, 10,  8, 13,  6,  8,  3]], device='npu:0')
 
-        output = embedding(input.npu())
-        return output
-
-    def test_pointwise_cases(self):
-        torch_npu._inductor.config.enable_npu_indexing = True
-
-        std_sub = self.op_calc()
+        std_sub = self.op_calc(input)
 
         compiled_op_calc = torch.compile(self.op_calc, backend="inductor")
-        inductor_sum = compiled_op_calc()
+        inductor_sum = compiled_op_calc(input)
         #torch.testing.assert_close(std_sub, inductor_sum)
 
 
