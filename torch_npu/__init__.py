@@ -198,11 +198,8 @@ torch_npu._C._initExtension()
 def _new_process_group_hccl_helper(dist_backend_opts, pg_options):
     store = dist_backend_opts.store
     store_tcp = store
-    max_get_tcp_count = 5
-    count = 0
-    while count < max_get_tcp_count and not hasattr(store_tcp, 'host'):
+    while hasattr(store_tcp, 'underlying_store') and not hasattr(store_tcp, 'host'):
         store_tcp = store_tcp.underlying_store
-        count += 1
     group_rank = dist_backend_opts.group_rank
     group_size = dist_backend_opts.group_size
     if pg_options is None or not isinstance(pg_options, torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options):

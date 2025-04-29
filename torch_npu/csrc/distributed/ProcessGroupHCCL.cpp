@@ -2144,7 +2144,9 @@ void setGlobalCommInfoToHccl(std::string master_addr, uint32_t master_port)
     }
     uint32_t localRankSize = std::stoi(std::string(envPtr));
     auto info = hcclSetGlobalCommInfo(masterIp, masterPort, totalRankSize, nodeID, localRankSize);
-    if (info != 0) {
+    if (info == HCCL_SUCCESS) {
+        ASCEND_LOGI("Succeed to set global HCCL communication information.");
+    } else {
         ASCEND_LOGI("Failed to set global HCCL communication information.");
     }
 }
@@ -2174,7 +2176,11 @@ void ProcessGroupHCCL::createHCCLComm(
         HcclCommConfig config;
 
         if (options_->global_ranks_in_group.empty()) {
-            setGlobalCommInfoToHccl(options_->master_addr, options_->master_port);
+            if (!hcclSetGlobalCommInfoExist()) {
+                ASCEND_LOGI("The hcclSetGlobalCommInfo does not exist. Skip it.");
+            } else {
+                setGlobalCommInfoToHccl(options_->master_addr, options_->master_port);
+            }
         }
 
         npuGuard.set_index(devices[i].index());

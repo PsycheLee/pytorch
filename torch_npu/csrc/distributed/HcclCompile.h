@@ -260,6 +260,15 @@ HcclResult hcclCreateSubCommConfig(HcclComm *comm, uint32_t rankNum, uint32_t *r
     return ret;
 }
 
+bool hcclSetGlobalCommInfoExist()
+{
+    const static bool isSetGlobalCommInfoExist = []() -> bool {
+        auto func = GET_FUNC(HcclSetGlobalCommInfo)
+        return func != nullptr;
+    }();
+    return isSetGlobalCommInfoExist;
+}
+
 HcclResult hcclSetGlobalCommInfo(uint32_t masterIp, uint32_t masterPort, uint32_t totalRankSize, uint32_t nodeID, uint32_t localRankSize)
 {
     typedef HcclResult(*HcclSetGlobalCommInfoFunc)(uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
