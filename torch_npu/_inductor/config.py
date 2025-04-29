@@ -1,5 +1,5 @@
 import os  # noqa: C101
-import sys
+import torch
 import logging
 from typing import Any, Callable, Dict, Optional, TYPE_CHECKING
 from triton.runtime.driver import driver
@@ -22,6 +22,18 @@ num_vector_core = prop["num_aicore"]
 
 # unit byte
 npu_block = 32
+
+traced_fx_graph_cache = os.environ.get("INDUCTOR_ASCEND_FX_GRAPH_CACHE", None)
+check_accuracy = os.environ.get("INDUCTOR_ASCEND_CHECK_ACCURACY", False)
+auto_fallback = os.environ.get("INDUCTOR_ASCEND_AUTO_FALLBACK", True)
+fallback_warning = os.environ.get("INDUCTOR_ASCEND_FALLBACK_WARNING", False)
+
+acc_comp_tol = {
+    torch.float32: {'rtol': 1.3e-6, 'atol': 1e-5},
+    torch.float16: {'rtol': 1e-3, 'atol': 1e-5},
+    torch.bfloat16: {'rtol': 1.6e-2, 'atol': 1e-5},
+    "default": {'rtol': 1.3e-6, 'atol': 1e-5},
+}
 
 if ("Ascend910B" in target.arch):
     num_vector_core = num_cube_core * 2

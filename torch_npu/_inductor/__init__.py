@@ -72,9 +72,18 @@ register_interface_for_device("npu", NewNpuInterface)
 register_interface_for_device("npu:0", NewNpuInterface)
 device = get_interface_for_device("npu")
 
-
-
 inductor_lowering.make_reduction = make_reduction
+
+
+if npu_config.check_accuracy:
+    from .codegen.ir_fx import _patch_npu_inductor_ir
+    _patch_npu_inductor_ir()
+
+if npu_config.check_accuracy:
+    from .lowering_fx import _register_npu_inductor_fallbacks
+else:
+    from .lowering import _register_npu_inductor_fallbacks
+    
 _register_npu_inductor_fallbacks()
 _register_npu_inductor_decompositons()
 
