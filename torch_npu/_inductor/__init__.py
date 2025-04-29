@@ -1,4 +1,3 @@
-
 import torch
 from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
 from torch._dynamo.device_interface import register_interface_for_device, get_interface_for_device
@@ -9,17 +8,14 @@ from torch_npu.utils._inductor import NPUDeviceOpOverrides
 from torch_npu.utils._dynamo_device import NpuInterface, current_device, set_device
 from torch_npu.npu.utils import device_count
 
-from .lowering import _register_npu_inductor_fallbacks, make_reduction
+from .lowering import make_reduction
 from .decomposition import _register_npu_inductor_decompositons
 from .utils import get_current_raw_stream
 from .config import log as npulog
 from .config import aggresive_autotune, num_vector_core
 from .npu_choices import should_use_persistent_reduction
 from . import config as npu_config
-#register fx_pass should be put behind of _register_npu_inductor_decompositons
-from . import codegen
-from . import npu_fusion_attention_graph
-from . import dynamo_embedding_backward_dispatch
+
 from .runtime import _load_cached_autotuning
 
 
@@ -79,6 +75,8 @@ for i in range(16) :
     register_interface_for_device(f"npu:{i}", NewNpuInterface)
 device = get_interface_for_device("npu")
 
+from . import codegen
+
 inductor_lowering.make_reduction = make_reduction
 
 
@@ -94,6 +92,10 @@ else:
 _register_npu_inductor_fallbacks()
 _register_npu_inductor_decompositons()
 
+#register fx_pass should be put behind of _register_npu_inductor_decompositons
+
+from . import npu_fusion_attention_graph
+from . import dynamo_embedding_backward_dispatch
 
 def _replace_benchmark_all_configs():
     from torch._inductor.triton_heuristics import CachingAutotuner
