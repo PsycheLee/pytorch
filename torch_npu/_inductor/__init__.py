@@ -4,7 +4,7 @@ from torch._inductor.codegen.common import register_backend_for_device, register
 from torch._dynamo.device_interface import register_interface_for_device, get_interface_for_device
 from torch._inductor import lowering as inductor_lowering
 from torch._inductor.choices import InductorChoices
-
+from torch._inductor.runtime import autotune_cache
 from torch_npu.utils._inductor import NPUDeviceOpOverrides
 from torch_npu.utils._dynamo_device import NpuInterface, current_device, set_device
 from torch_npu.npu.utils import device_count
@@ -20,6 +20,8 @@ from . import config as npu_config
 from . import codegen
 from . import npu_fusion_attention_graph
 from . import dynamo_embedding_backward_dispatch
+from .runtime import _load_cached_autotuning
+
 
 npulog.info("perform torch_npu._inductor patch")
 
@@ -67,9 +69,14 @@ class NewNpuInterface(NpuInterface):
     def maybe_exchange_device(device_id: int) -> int:
         return device_id
 
+    @staticmethod
+    def is_bf16_supported(including_emulation: bool = False):
+        return True 
+    
 
 register_interface_for_device("npu", NewNpuInterface)
-register_interface_for_device("npu:0", NewNpuInterface)
+for i in range(16) :
+    register_interface_for_device(f"npu:{i}", NewNpuInterface)
 device = get_interface_for_device("npu")
 
 inductor_lowering.make_reduction = make_reduction
@@ -100,3 +107,4 @@ if (aggresive_autotune):
     os.environ["TRITON_BENCH_METHOD"] = "npu"
 
 InductorChoices.should_use_persistent_reduction = should_use_persistent_reduction
+autotune_cache._load_cached_autotuning = _load_cached_autotuning

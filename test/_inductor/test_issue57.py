@@ -5,7 +5,6 @@ import torch
 import torch_npu
 import torch_npu._inductor
 import pytest
-from test2.npu_indexing.utils import benchmark_test
 
 
 class Test_issue57():
@@ -39,8 +38,6 @@ class Test_issue57():
         torch.testing.assert_close(ref, calc, rtol=1e-3, atol=1e-3)
 
         print("valid ok")
-        benchmark_test(test.op_sum, func, args=(view_12, embedding_1, primals_221),
-                       name="issue57", times=10, repeat=10, profile=False)
 
 
 if __name__ == "__main__":

@@ -17,6 +17,7 @@ from torch._inductor.utils import sympy_index_symbol, ModularIndexing, FloorDiv
 
 from torch_npu._inductor.codegen.triton import NPUIndexTritonKernel, flatten
 from .split_tiling import SplitTiling
+from torch.fx.immutable_collections import immutable_dict
 from .npu_kernel_features import NumelList, NPUKernelFeatures
 
 
@@ -55,7 +56,7 @@ from ..lowering_fx import (
     generate_fx_graph_code,
     dump_fx_graph_code
     )
-
+from .kernel_analysis import ReductionAnalysis
 
 def flatten_groups(nums):
     res = []
@@ -172,6 +173,8 @@ class NPUTritonScheduling(TritonScheduling):
         if config.warn_mix_layout:
             final_kernel.warn_mix_layout(kernels[0].kernel_name)
 
+        V.graph.removed_buffers |= final_kernel.removed_buffers
+        V.graph.inplaced_to_remove |= final_kernel.inplaced_to_remove
 
         if (
             V.graph.wrapper_code.supports_intermediate_hooks
@@ -306,15 +309,18 @@ class NPUTritonScheduling(TritonScheduling):
                     root.remove_entry(var)
             # select split and tiling axis
             split_tiling = SplitTiling(kernel)
-            split_tiling.select_tiling_axis()
+            split_tiling.select_split_tiling_axis()
+            kernel.load_store_indexing = split_tiling.indexing
             # debug print index transforms
             for node in node_schedule:
                 if node in (EnableReduction, DisableReduction):
                     continue
                 for x, y in zip(node._body.indexing_exprs.values(), node._body.indexing.values()):
                     print(f"index transform:{x}->{y}")
-
-
+            # ReductionAnalysis depends on kernel.load_store_indexing 
+            if kernel.inside_reduction :
+                kernel.reduce_analysis = ReductionAnalysis(kernel)  
+  
     def additional_nodes_to_be_subs(self, kernel, node_to_be_substituted):
         for node in kernel.range_tree_nodes.values():
             if node.expr != sympy_index_symbol(f"{node.parent.prefix}index") \

@@ -25,6 +25,7 @@ from torch._inductor.runtime.triton_heuristics import (
     get_first_attr,
     collected_calls,
     _dump_launch_params,
+    builtins
 )
 from torch._inductor.runtime.benchmarking import benchmarker
 from torch._inductor.runtime.autotune_cache import AutotuneCache
@@ -109,6 +110,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 raise RuntimeError("No triton configs are available")
             for c in self.configs:
                 try:
+                    print(f"start compile kernel {self.inductor_meta['kernel_name']} config:{c.kwargs}", flush=True)
                     compiled_binary, launcher = self._precompile_config(
                         c, warm_cache_only
                     )
@@ -228,7 +230,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                     self.fn.src,
                     compile_meta,
                 )
-                return None, None
+                raise
 
         call_args = [
             arg
@@ -486,11 +488,28 @@ class NPUCachingAutotuner(CachingAutotuner):
 
         if with_profiler:
             from torch._inductor.utils import do_bench_using_profiling
+            ret = do_bench_using_profiling(kernel_call, warmup=10, rep=1)
+            
 
-            return do_bench_using_profiling(kernel_call, warmup=10, rep=40)
+        print(f"start bench for kernel {self.inductor_meta['kernel_name']} config:{launcher.config}", flush=True)
         # remove fast_flush=True for high version triton
-        return benchmarker.benchmark_gpu(kernel_call, rep=40)
+        ret = benchmarker.benchmark_gpu(kernel_call, rep=1)
+        print(f"do bench ret = {ret} ",flush=True)
+        return ret 
     
+    def autotune_to_one_config(self, *args, **kwargs):
+        """Do the actual autotuning"""
+        start_time = time.time_ns()
+        timings = self.benchmark_all_configs(*args, **kwargs)
+        benchmark_time_taken_ns = time.time_ns() - start_time
+        self.launchers = [builtins.min(timings, key=timings.get)]
+        self.autotune_time_taken_ns = (
+            self.precompile_time_taken_ns + benchmark_time_taken_ns
+        )
+        if self.save_cache_hook:
+            self.save_cache_hook(self.launchers[0].config, self.autotune_time_taken_ns)
+            print(f"saved best_config:{self.launchers[0].config.kwargs}", flush=True)
+
 
     def get_fx_graph_call(self, auto_fallback=False):
         kernel_name = self.inductor_meta.get("kernel_name", "triton_")
@@ -659,7 +678,7 @@ class NPUCachingAutotuner(CachingAutotuner):
                 stream=stream,
             )
 
-    
+
 class NPUDebugAutotuner(NPUCachingAutotuner):
     def __init__(self, *args, regex_filter="", **kwargs):
         self.regex_filter = regex_filter
@@ -729,7 +748,7 @@ def cached_autotune(
         if autotune_cache:
             if best_config := autotune_cache.read_best(inductor_meta, configs):
                 configs = [best_config]
-
+                print(f"loaded best_config: {best_config.kwargs}", flush=True)
     else:
         if disabled:
             log.debug("autotune caching is disabled by config.force_disable_caches")
@@ -745,18 +764,6 @@ def cached_autotune(
         reset_to_zero_arg_names.extend(triton_meta.pop("reset_to_zero"))
 
     def decorator(fn):
-        # Remove XBLOCK from config if it's not a function argument.
-        # This way, coordinate descent tuning will not try to tune it.
-        #
-        # Context: When TritonKernel.no_x_dim is True, we hardcode XBLOCK to 1.
-        import inspect
-
-        if "XBLOCK" not in inspect.signature(fn.fn).parameters:
-            for tconfig in configs:
-                if "XBLOCK" in tconfig.kwargs:
-                    if tconfig.kwargs["XBLOCK"] != 1:
-                        raise ValueError("tconfig.kwargs[XBLOCK] != 1")
-                    tconfig.kwargs.pop("XBLOCK")
 
         if inductor_meta.get("profile_bandwidth"):
             return NPUDebugAutotuner(
@@ -804,21 +811,20 @@ def cached_autotune(
 
 def grid(*numels):
     def grid_fn(meta):
-        split_axis_order = meta["split_axis_order"]
+        split_axis = meta["split_axis"]
+        split_blocks = meta["split_blocks"]
+        programs = [ ]
+        for i, order in enumerate(split_axis) :
+            if not numels :
+                continue 
+            numel = numels[order]
+            block = split_blocks[i]
+            programs.append((numel + block -1) // block)
 
-        if split_axis_order is not None and split_axis_order < len(numels):
-            numel = numels[split_axis_order] if split_axis_order is not None else 1
-            xblock = meta["XBLOCK"]
-            NBLOCKS, _ = SplitTiling.get_nblocks_before_launch(numel, xblock)
-        else:
-            NBLOCKS = 1
-
-        log.debug("launch grid(%s), NBLOCKS:%d, meta:%s", numels, NBLOCKS, meta)
-        return (
-            NBLOCKS,
-            1,
-            1,
-        )
+        for _ in range(3 - len(programs)) :
+            programs.append(1)
+        #log.debug("launch grid(numels:%s), programs:%s, meta:%s", numels, programs, meta)
+        return tuple(programs)
 
     return grid_fn
 
@@ -836,87 +842,38 @@ def triton_config_npu_index(
     num_stages = 1
     configs = []
     log.info("[InductorNPU] processing kernel %s", inductor_meta['kernel_name'])
-    split_axis_order = inductor_meta["split_axis_order"]
-    axis1_order = inductor_meta["axis1_order"]
-    axis2_order = inductor_meta["axis2_order"]
+    split_axis = inductor_meta["split_axis"]
+    tiling_axis = inductor_meta["tiling_axis"]
     low_dims = inductor_meta["low_dims"]
     split_axis_dtype = inductor_meta["split_axis_dtype"]
-    split_numel = size_hints[split_axis_order] if split_axis_order is not None else 1
-    is_low_dim = True if split_axis_order is not None and split_axis_order in low_dims else False
+    axis_names = inductor_meta["axis_names"]
+    dual_reduction = inductor_meta["dual_reduction"]
 
-    min_aligned_numel = get_aligned_numel(split_axis_dtype)
+    tile_generator = TileGenerator(size_hints, axis_names, tiling_axis, split_axis, low_dims,
+                                    persistent_reduction = persistent_reduction, configs=configs, 
+                                    dtype = split_axis_dtype, dual_reduction=dual_reduction )
 
-    grid_list = []
-    if (aggresive_autotune):
-        grid_list = SplitTiling.get_nblocks_xblock_list(split_numel)
-    else:
-        nblocks, split = SplitTiling.decide_nblocks_xblock(split_numel, axis2_order is None, min_aligned_numel)
-        grid_list.append((nblocks, split))
+    tile_generator.descend_split_tiling()
+    
+    if not configs :
+        cfg = {}
+        for x in split_axis :
+            cfg[f"{axis_names[x].upper()}BLOCK"] = size_hints[x]
+        if not cfg :
+            cfg["dummy"] = 1
+        tmp = Config(cfg, num_warps=num_warps, num_stages=num_stages)
+        configs.append(tmp)
+    
+    for cfg in configs :
+        split_blocks = [None for x in split_axis]
+        for i,axis in enumerate(split_axis) :
+            name = axis_names[axis]
+            block_name = f"{name.upper()}BLOCK"
+            split_blocks[i] = cfg.kwargs[block_name]
+        cfg.kwargs["split_axis"] = tuple(split_axis)
+        cfg.kwargs["split_blocks"] = tuple(split_blocks)
+        #log.info("generated tiling configs %s", cfg.kwargs)
 
-    for nblocks, split in grid_list:
-        log.debug("generating tiling : size_hints:%s split_axis_order:%s, axis1_order:%s, axis2_order:%s, "
-                    "low_dims:%s  nblocks %s, split:%s persistent_reduction:%s split_axis_dtype:%s", size_hints,
-                    split_axis_order, axis1_order, axis2_order, low_dims, nblocks, split,
-                    persistent_reduction, split_axis_dtype)
-        # xblock is a range, don't auto_tune
-        xnumel = split if split_axis_order == axis1_order else size_hints[axis1_order]
-        rblock = 1
-        if axis2_order is not None:
-            rblock = split if split_axis_order == axis2_order else size_hints[axis2_order]
-
-        xblock_sub = xnumel
-        cfg = {"NBLOCKS": nblocks, "XBLOCK": split, "XBLOCK_SUB": xblock_sub}
-        # forward to grid()
-        cfg["split_axis_order"] = split_axis_order
-        cfg["axis2_order"] = axis2_order if not(axis2_order is None) else -1 
-        cfg["is_low_dim"] = is_low_dim
-        cfg["min_aligned_numel"] = min_aligned_numel
-        is_1d_reduction = reduction and axis2_order is None
-        if persistent_reduction:
-            numof_reduction_axis = inductor_meta["numof_reduction_axis"]
-            if numof_reduction_axis > 1:
-                del cfg["XBLOCK_SUB"]
-                configs.append(Config(cfg, num_warps=1, num_stages=1))
-            elif axis2_order is None:
-                del cfg["XBLOCK"]
-                del cfg["XBLOCK_SUB"]
-                cfg["NBLOCKS"] = 1
-                configs.append(Config(cfg, num_warps=1, num_stages=1))
-            else:
-                TileGenerator.descend_xblock(rnumel=rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
-        elif is_1d_reduction:
-            cfg["NBLOCKS"] = 1
-            cfg["XBLOCK"] = split_numel
-            cfg["XBLOCK_SUB"] = split_numel
-            TileGenerator.descend_xblock(rnumel=rblock, xblock=split_numel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
-        # both of the two axis are low dims
-        elif axis1_order in low_dims and axis2_order in low_dims:
-            cfg["RBLOCK"] = rblock
-            TileGenerator.descend_xblock_rblock(rnumel=rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
-        elif axis2_order is None and axis1_order is not None:
-            TileGenerator.descend_xblock(rnumel=0, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
-        # need to maximize xblock_sub
-        elif axis1_order in low_dims:
-            cfg["RBLOCK"] = rblock
-            TileGenerator.descend_rblock(rnumel=rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
-        elif axis2_order in low_dims:
-            cfg["RBLOCK"] = rblock
-            TileGenerator.descend_xblock(rnumel=rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel)
-        elif len(low_dims) == 0:
-            cfg["RBLOCK"] = rblock
-            if (axis1_order is not None) and (axis2_order is not None):
-                TileGenerator.descend_xblock_rblock(rnumel=rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel, aggresive=False)
-            elif axis1_order is not None:
-                TileGenerator.descend_xblock(rnumel=0, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel, aggresive=False)
-            else:
-                TileGenerator.descend_rblock(rnumel=rblock, xblock=xnumel, configs=configs, cfg=cfg, align_numel=min_aligned_numel, aggresive=False)
-        else:
-            cfg["RBLOCK"] = rblock
-            tmp = Config(cfg, num_warps=num_warps, num_stages=num_stages)
-            configs.append(tmp)
-
-    for cfg in configs:
-        log.debug("generated tiling configs %s", cfg.kwargs)
 
     return configs
 

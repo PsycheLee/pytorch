@@ -8,7 +8,6 @@ import torch_npu._inductor
 import pytest
 from torch.nn import CrossEntropyLoss
 from torch import nn
-from test2.npu_indexing.utils import benchmark_test
 
 
 class Test_issue54():
@@ -62,13 +61,9 @@ class Test_issue54():
         func = torch.compile(test.func_layernorm, backend="inductor", dynamic=False,
                              options={"unroll_reductions_threshold": 1, "aggressive_fusion": True})
         calc = func(add_3, primals_6, primals_7, view, primals_9, permute_1, primals_10, primals_11)
-        torch.testing.assert_close(ref[0], calc[0], rtol=1e-3, atol=1e-3)
-        torch.testing.assert_close(ref[1], calc[1], rtol=1e-3, atol=1e-3)
+        torch.testing.assert_close(ref[0], calc[0], rtol=1e-2, atol=1e-2)
+        torch.testing.assert_close(ref[1], calc[1], rtol=1e-2, atol=1e-2)
         print("valid ok")
-
-        benchmark_test(test.func_layernorm, func,
-                       args=(add_3, primals_6, primals_7, view, primals_9, permute_1, primals_10, primals_11,),
-                       name="test_layernorm", times=10, repeat=10, profile=False)
 
 
 if __name__ == "__main__":

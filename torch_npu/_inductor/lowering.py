@@ -13,30 +13,6 @@ from torch._prims_common import (
 from torch._inductor.decomposition import decompositions, pw_cast_for_opmath
 import torch._ops
 
-from torch._inductor.lowering import (
-    lowerings,
-    make_fallback,
-    register_lowering,
-    to_dtype,
-    # make_reduction,
-    # reduce_amax,
-    # reduce_amin,
-    fallback_cumsum,
-    _validate_reduction_axis,
-    div,
-    squeeze,
-    square,
-    sub,
-    fallback_handler,
-    is_boolean_type,
-    logical_and,
-    make_pointwise,
-    _make_reduction_inner,
-    _validate_reduction_axis,
-)
-import torch_npu
-from torch_npu import npu_dtype_cast
-
 
 def make_reduction(reduction_type: str, override_return_dtype=None):
     def inner(x, axis=None, keepdims=False, *, dtype=None):
@@ -50,8 +26,7 @@ def make_reduction(reduction_type: str, override_return_dtype=None):
         result = Reduction.create(reduction_type=reduction_type, input_node=x, **kwargs)
         if isinstance(
                 result.data.data, Reduction
-        ):
-            #Only realize if reduction isn't unrolled
+        ):  #Only realize if reduction isn't unrolled
             size = x.get_size()
             axis = set(_validate_reduction_axis(x, axis))
             kept_idx = []
@@ -73,10 +48,35 @@ def make_reduction(reduction_type: str, override_return_dtype=None):
 
 lowering.make_reduction = make_reduction
 
+from torch._inductor.lowering import (
+    lowerings,
+    make_fallback,
+    register_lowering,
+    to_dtype,
+    # make_reduction,
+    # reduce_amax,
+    # reduce_amin,
+    fallback_cumsum,
+    _validate_reduction_axis,
+    div,
+    squeeze,
+    square,
+    sub,
+    fallback_handler,
+    is_boolean_type,
+    logical_and,
+    make_pointwise,
+    _make_reduction_inner,
+    _validate_reduction_axis,
+)
 
 aten = torch.ops.aten
 tr_c10d = torch.ops.tr_c10d
 prims = torch.ops.prims
+
+import torch_npu
+
+from torch_npu import  npu_dtype_cast
 
 
 def _init_set(input_list, output_set):
@@ -99,7 +99,7 @@ GENERATE_LIST = [
     aten.select,
     aten.unsqueeze,
     aten.repeat,
-    #aten.clone,
+    aten.clone,  #remove this, case permute_reshape will fail
     aten.reshape,
     aten.where,
     aten.lt,
@@ -168,9 +168,14 @@ FALLBACK_LIST = []
 LOWERING_OVERLOAD_OP = [
     aten.cumsum,
     aten.mean,
-    # aten.max,
-    # aten.min,
-    # aten.mul,
+    aten.max,
+    aten.min,
+    aten.amin,
+    aten.amax,
+    aten.argmax,
+    aten.argmin,
+    aten.sum,
+
     aten.var_mean,
     aten.var,
 
@@ -180,7 +185,7 @@ LOWERING_OVERLOAD_OP = [
     aten.nll_loss_forward,
     aten.gather,
     aten.cat,
-    aten.clone
+    #aten.clone, cast permute_reshape will fail if enable this 
 ]
 
 
@@ -208,6 +213,48 @@ def _register_npu_inductor_fallbacks():
     for op in overload_op_set:
         if op in lowerings:
             del lowerings[op]
+
+    # register the reductions useing custom make_reduction
+    reduce_amax = register_lowering(aten.amax)(make_reduction("max"))
+    reduce_amin = register_lowering(aten.amin)(make_reduction("min"))
+    reduce_argmax = register_lowering(aten.argmax)(
+        make_reduction("argmax", override_return_dtype=torch.int64)
+    )
+    reduce_argmin = register_lowering(aten.argmin)(
+        make_reduction("argmin", override_return_dtype=torch.int64)
+    )
+    @register_lowering([aten.sum, prims.sum])
+    def sum_(x, axis=None, keepdims=False, *, dtype=None):
+        if (
+            is_integer_dtype(x.get_dtype()) or is_boolean_dtype(x.get_dtype())
+        ) and dtype is None:
+            dtype = torch.int64
+    
+        fn = make_reduction("sum", override_return_dtype=dtype)
+        return fn(x, axis, keepdims, dtype=dtype)
+    
+    
+    @register_lowering(aten.max, type_promotion_kind=None)
+    def reduce_max(x, dim=None, keepdim=False):
+        if dim is not None:
+            return (
+                reduce_amax(x, axis=dim, keepdims=keepdim),
+                reduce_argmax(x, axis=dim, keepdims=keepdim),
+            )
+    
+        return reduce_amax(x, axis=None, keepdims=keepdim)
+    
+    
+    @register_lowering(aten.min, type_promotion_kind=None)
+    def reduce_min(x, dim=None, keepdim=False):
+        if dim is not None:
+            return (
+                reduce_amin(x, axis=dim, keepdims=keepdim),
+                reduce_argmin(x, axis=dim, keepdims=keepdim),
+            )
+    
+        return reduce_amin(x, axis=None, keepdims=keepdim)
+
 
     @register_lowering(aten.mean)
     def mean(x, axis=None, keepdim=False, *, dtype=None):

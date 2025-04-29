@@ -4,7 +4,6 @@ import torch
 import torch_npu
 import torch_npu._inductor
 import pytest
-from test2.npu_indexing.utils import benchmark_test
 
 
 class Test_issue59():
@@ -38,8 +37,6 @@ class Test_issue59():
         torch.testing.assert_close(mean_2, mean_2_t, rtol=1e-3, atol=1e-3)
 
         print("valid ok")
-        benchmark_test(test.layernorm_backward, func, args=(x, y, z),
-                       name="issue59", times=10, repeat=10, profile=False)
 
 
 if __name__ == "__main__":
