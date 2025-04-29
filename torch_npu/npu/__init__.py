@@ -333,98 +333,55 @@ def _parse_visible_devices() -> Union[List[int], List[str]]:
     if var is None:
         return list(range(64))
 
-    def _strtoul(s: str) -> int:
-        """Return -1 or positive integer sequence string starts with."""
-        if not s:
-            return -1
-        for idx, c in enumerate(s):
-            # if not (c.isdigit() or (idx == 0 and c in "+-")):
-            #     break
-            if not c.isdigit():
-                break
-            if idx + 1 == len(s):
-                idx += 1
-        return int(s[:idx]) if idx > 0 else -1
-
-    def parse_list_with_prefix(lst: str, prefix: str) -> List[str]:
-        rcs: List[str] = []
-        for elem in lst.split(","):
-            # Repeated id results in empty set
-            if elem in rcs:
-                return cast(List[str], [])
-            # Anything other but prefix is ignored
-            if not elem.startswith(prefix):
-                break
-            rcs.append(elem)
-        return rcs
-
-    # if var.startswith("GPU-"):
-    #     return parse_list_with_prefix(var, "GPU-")
-    # if var.startswith("MIG-"):
-    #     return parse_list_with_prefix(var, "MIG-")
-    # CUDA_VISIBLE_DEVICES uses something like strtoul
-    # which makes `1gpu2,2ampere` is equivalent to `1,2`
     rc: List[int] = []
-    # for elem in var.split(","):
-    #     x = _strtoul(elem)
-    #     # Repeated ordinal results in empty set
-    #     if x in rc:
-    #         return cast(List[int], [])
-    #     # Negative value aborts the sequence
-    #     if x < 0:
-    #         break
-    #     rc.append(x)
+
+    if not var:
+        return rc
+
+    # Multiple Device IDs are separated by ',' and cannot contain any other characters. 
+    # If any other characters are included, only the Device IDs before them will be read
     for idx, c in enumerate(var):
         if not (c.isdigit() or c == ","):
             break
         if idx + 1 == len(var):
             idx += 1
+
     for elem in var[:idx].split(","):
+        if not elem:
+            return rc
         x = int(elem)
+        # Repeated ordinal results in empty set
         if x in rc:
             return cast[List[int], []]
         rc.append(x)
+
     return rc
 
 
 def _raw_device_count_ascend_hal() -> int:
-    r"""Return number of devices as reported by NVML or negative value if NVML discovery/initialization failed."""
+    r"""Return number of devices as reported by ascend_hal or negative value if ascend_hal discovery/initialization failed."""
     from ctypes import byref, c_int, CDLL
 
-    nvml_h = CDLL("libascend_hal.so")
-    # rc = nvml_h.dcmi_init()
-    # if rc != 0:
-    #     warnings.warn("Can't initialize NVML")
-    #     return -1
+    ascend_hal_h = CDLL("libascend_hal.so")
+
     dev_count = c_int(-1)
-    rc = nvml_h.drvGetDevNum(byref(dev_count))
+    rc = ascend_hal_h.drvGetDevNum(byref(dev_count))
     if rc != 0:
-        warnings.warn("Can't get nvml device count")
+        warnings.warn("Can't get ascend_hal device count")
         return -1
-    del nvml_h
+    del ascend_hal_h
     return dev_count.value
 
 
 def _device_count_ascend_hal() -> int:
-    r"""Return number of devices as reported by NVML taking CUDA_VISIBLE_DEVICES into account.
+    r"""Return number of devices as reported by ascend_hal taking ASCEND_RT_VISIBLE_DEVICES into account.
 
-    Negative value is returned if NVML discovery or initialization has failed.
+    Negative value is returned if ascend_hal discovery or initialization has failed.
     """
     visible_devices = _parse_visible_devices()
     if not visible_devices:
         return 0
     try:
-        # if type(visible_devices[0]) is str:
-        #     # Skip MIG parsing
-        #     if visible_devices[0].startswith("MIG-"):
-        #         return -1
-        #     uuids = _raw_device_uuid_nvml()
-        #     if uuids is None:
-        #         return -1
-        #     visible_devices = _transform_uuid_to_ordinals(
-        #         cast(List[str], visible_devices), uuids
-        #     )
-        # else:
         raw_cnt = _raw_device_count_ascend_hal()
         if raw_cnt <= 0:
             return raw_cnt
@@ -441,13 +398,9 @@ def _device_count_ascend_hal() -> int:
 
 # @lru_cache(maxsize=1)
 def device_count1() -> int:
-    r"""Return the number of GPUs available."""
-    # if not _is_compiled():
-    #     return 0
-    # bypass _device_count_nvml() if rocm (not supported)
-    # nvml_count = -1 if torch.version.hip else _device_count_nvml()
-    nvml_count = _device_count_ascend_hal()
-    return torch._C._cuda_getDeviceCount() if nvml_count < 0 else nvml_count
+    r"""Return the number of NPUs available."""
+    ascend_hal_count = _device_count_ascend_hal()
+    return torch_npu._C._npu_getDeviceCount() if ascend_hal_count < 0 else ascend_hal_count
 
 
 from .random import *  # noqa: F403
