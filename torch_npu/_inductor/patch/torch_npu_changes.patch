@@ -1,0 +1,14 @@
+diff --git a/utils/_inductor.py b/utils/_inductor.py
+index 9a36ddb..5a3c874 100755
+--- a/utils/_inductor.py
++++ b/utils/_inductor.py
+@@ -1,5 +1,9 @@
++import os
+ from torch._inductor.codegen.common import DeviceOpOverrides, register_device_op_overrides
+ 
++_HERE = os.path.abspath(__file__)
++_TORCH_NPU_PATH = os.path.dirname(os.path.dirname(_HERE))
++TORCH_NPU_LIB_PATH = "/host/zcl/pta_v2.6/libtorch_npu/lib"
+ 
+ class NPUDeviceOpOverrides(DeviceOpOverrides):
+     def import_get_raw_stream_as(self, name):
