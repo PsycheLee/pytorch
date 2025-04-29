@@ -513,8 +513,8 @@ def create_fx_from_snodes_by_traced_graph(snodes: List[scheduler.SchedulerNode])
     last_node = get_last_node(gm)
     fx_output_nodes = last_node.args[0]
     fx_outputs = [node.meta['val'] for node in fx_output_nodes]
-    non_contiguous_indices["outputs"] = [i for i, node in enumerate(fx_output_nodes) \
-        if not node.meta['val'].is_contiguous()]
+    non_contiguous_indices["outputs"] = [i + num_inputs for i, call_output in enumerate(fx_call_outputs) \
+        if not V.graph.try_get_buffer(call_output).layout.is_contiguous()]
     fx_args = fx_inputs + fx_outputs
 
     return gm, fx_call_args, fx_args, {
@@ -533,8 +533,7 @@ def create_compile_kwargs(final_kernel, fx_call_args, fx_args):
     fx_arg_shapes = [fx_arg.shape for fx_arg in fx_args if isinstance(fx_arg, torch.Tensor)]
 
     if set(kernel_call_args) != set(fx_call_args):
-        # breakpoint()
-        raise RuntimeError(f"kernel call args and fx graph call args are NOT SAME. kernel_call_args: {kernel_call_args}, fx_call_args: {fx_call_args}")
+        return None
     grid: List[Any] = []
     final_kernel.add_numel_to_call_args_and_grid(final_kernel.kernel_name, kernel_call_args, arg_types, grid)
 

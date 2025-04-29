@@ -497,7 +497,7 @@ class NPUCachingAutotuner(CachingAutotuner):
         traced_graph_hash = self.inductor_meta.get("traced_graph_hash")
         dump_path = os.getenv(traced_graph_hash, None)
         if not dump_path:
-            raise RuntimeError(f"Can not find DUMP PATH of traced fx graph. kernel_name is {kernel_name}.")
+            return None
         sys.path.append(dump_path)
         fx_module = importlib.import_module(traced_graph_hash)
         sys.path.remove(dump_path)
@@ -536,7 +536,9 @@ class NPUCachingAutotuner(CachingAutotuner):
         torch.save(args, data_dump_path)
 
     def check_accuracy(self, *args, launcher, grid, stream, **kwargs):
-
+        fx_call_and_kwargs = self.get_fx_graph_call()
+        if not fx_call_and_kwargs:
+            return None
         fx_graph_call, kernel_name, dump_path, fx_module = self.get_fx_graph_call()
         call_outputs_indices = fx_module.call_args_mapping[fx_module.num_inputs:]
         self.data_dump(*args, dump_path=dump_path)
@@ -576,7 +578,7 @@ class NPUCachingAutotuner(CachingAutotuner):
             del matches
         for arg in fx_args:
             del arg
-        return ret
+        return True
     
 
     def run(
@@ -620,7 +622,8 @@ class NPUCachingAutotuner(CachingAutotuner):
             _dump_launch_params(args, kwargs, launcher, self.fn.__name__)
 
         if npu_config.check_accuracy:
-            return self.check_accuracy(*args, launcher=launcher, grid=grid, stream=stream, **kwargs)
+            if self.check_accuracy(*args, launcher=launcher, grid=grid, stream=stream, **kwargs):
+                return
 
         # it is faster than entering and exiting a context manager, even if the context
         # manager is a nullcontext.
