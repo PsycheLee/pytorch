@@ -328,7 +328,7 @@ def is_available():
 
 
 def _parse_visible_devices() -> Union[List[int], List[str]]:
-    r"""Parse CUDA_VISIBLE_DEVICES environment variable."""
+    r"""Parse ASCEND_RT_VISIBLE_DEVICES environment variable."""
     var = os.getenv("ASCEND_RT_VISIBLE_DEVICES")
     if var is None:
         return list(range(64))
@@ -365,29 +365,39 @@ def _parse_visible_devices() -> Union[List[int], List[str]]:
     # CUDA_VISIBLE_DEVICES uses something like strtoul
     # which makes `1gpu2,2ampere` is equivalent to `1,2`
     rc: List[int] = []
-    for elem in var.split(","):
-        x = _strtoul(elem)
-        # Repeated ordinal results in empty set
-        if x in rc:
-            return cast(List[int], [])
-        # Negative value aborts the sequence
-        if x < 0:
+    # for elem in var.split(","):
+    #     x = _strtoul(elem)
+    #     # Repeated ordinal results in empty set
+    #     if x in rc:
+    #         return cast(List[int], [])
+    #     # Negative value aborts the sequence
+    #     if x < 0:
+    #         break
+    #     rc.append(x)
+    for idx, c in enumerate(var):
+        if not (c.isdigit() or c == ","):
             break
+        if idx + 1 == len(var):
+            idx += 1
+    for elem in var[:idx].split(","):
+        x = int(elem)
+        if x in rc:
+            return cast[List[int], []]
         rc.append(x)
     return rc
 
 
-def _raw_device_count_nvml() -> int:
+def _raw_device_count_ascend_hal() -> int:
     r"""Return number of devices as reported by NVML or negative value if NVML discovery/initialization failed."""
     from ctypes import byref, c_int, CDLL
 
-    nvml_h = CDLL("libdcmi.so")
-    rc = nvml_h.dcmi_init()
-    if rc != 0:
-        warnings.warn("Can't initialize NVML")
-        return -1
+    nvml_h = CDLL("libascend_hal.so")
+    # rc = nvml_h.dcmi_init()
+    # if rc != 0:
+    #     warnings.warn("Can't initialize NVML")
+    #     return -1
     dev_count = c_int(-1)
-    rc = nvml_h.dcmi_get_all_device_count(byref(dev_count))
+    rc = nvml_h.drvGetDevNum(byref(dev_count))
     if rc != 0:
         warnings.warn("Can't get nvml device count")
         return -1
@@ -395,7 +405,7 @@ def _raw_device_count_nvml() -> int:
     return dev_count.value
 
 
-def _device_count_nvml() -> int:
+def _device_count_ascend_hal() -> int:
     r"""Return number of devices as reported by NVML taking CUDA_VISIBLE_DEVICES into account.
 
     Negative value is returned if NVML discovery or initialization has failed.
@@ -415,7 +425,7 @@ def _device_count_nvml() -> int:
         #         cast(List[str], visible_devices), uuids
         #     )
         # else:
-        raw_cnt = _raw_device_count_nvml()
+        raw_cnt = _raw_device_count_ascend_hal()
         if raw_cnt <= 0:
             return raw_cnt
         # Trim the list up to a maximum available device
@@ -436,7 +446,7 @@ def device_count1() -> int:
     #     return 0
     # bypass _device_count_nvml() if rocm (not supported)
     # nvml_count = -1 if torch.version.hip else _device_count_nvml()
-    nvml_count = _device_count_nvml()
+    nvml_count = _device_count_ascend_hal()
     return torch._C._cuda_getDeviceCount() if nvml_count < 0 else nvml_count
 
 
