@@ -3,6 +3,7 @@ from torch._inductor.codegen.common import register_backend_for_device, register
 from torch._dynamo.device_interface import register_interface_for_device, get_interface_for_device
 from torch._inductor import lowering as inductor_lowering
 from torch._inductor.choices import InductorChoices
+from .npu_device import NewNPUDeviceOpOverrides, NewNpuInterface
 from torch._inductor.runtime import autotune_cache
 from torch_npu.utils._inductor import NPUDeviceOpOverrides
 from torch_npu.utils._dynamo_device import NpuInterface, current_device, set_device
@@ -18,58 +19,24 @@ from . import config as npu_config
 
 from .runtime import _load_cached_autotuning
 
-
 npulog.info("perform torch_npu._inductor patch")
-
+import torch
+from torch_npu.utils._inductor import NPUDeviceOpOverrides
+from torch_npu.utils._dynamo_device import NpuInterface, current_device, set_device
+from torch_npu.npu.utils import device_count
 
 def _inductor_register_backend_for_device():
     from .codegen.schduling import NPUTritonScheduling
     from .codegen.wrapper import NPUWrapperCodeGen
-    register_backend_for_device('npu', NPUTritonScheduling, NPUWrapperCodeGen)
+    from .codegen.cppwrapper import CppWrapperNpu
+    register_backend_for_device('npu', NPUTritonScheduling, NPUWrapperCodeGen, CppWrapperNpu)
 
 _inductor_register_backend_for_device()
-
-
-## Override original inductor device overrides in torch_npu
-class NewNPUDeviceOpOverrides(NPUDeviceOpOverrides):
-    def import_get_raw_stream_as(self, name):
-        return f"from torch_npu._inductor import get_current_raw_stream as {name}"
-
-
 
 def _inductor_register_device_op_overrides():
     register_device_op_overrides('npu', NewNPUDeviceOpOverrides())
 
 _inductor_register_device_op_overrides()
-
-
-## Override original dynamo device interface in torch_npu
-class NewNpuInterface(NpuInterface):
-
-    @staticmethod
-    def is_available() -> bool:
-        return device_count() > 0
-
-    @staticmethod
-    def get_compute_capability(mydevice=None):
-        # npu has no concept of cc. triton-npu compiler depends on subarch instead
-        return torch.npu.get_device_name(mydevice)
-    
-    @staticmethod
-    def exchange_device(device_id: int) -> int:
-        curr_device = current_device()
-        set_device(device_id)
-        return curr_device
-    
-    @staticmethod
-    def maybe_exchange_device(device_id: int) -> int:
-        return device_id
-
-    @staticmethod
-    def is_bf16_supported(including_emulation: bool = False):
-        return True 
-    
-
 register_interface_for_device("npu", NewNpuInterface)
 for i in range(16) :
     register_interface_for_device(f"npu:{i}", NewNpuInterface)
