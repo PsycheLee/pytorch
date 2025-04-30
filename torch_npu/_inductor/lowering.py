@@ -89,6 +89,8 @@ def _init_set(input_list, output_set):
 
 
 GENERATE_LIST = [
+    prims.iota,
+    aten.full,
     aten.mul,
     aten.add,
     aten.sub,

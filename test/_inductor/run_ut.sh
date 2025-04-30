@@ -11,6 +11,9 @@ mkdir -p ${WORKSPACE}TritonNpu
 cd ${WORKSPACE}TritonNpu
 git clone https://gitee.com/ascend/triton-ascend.git -b master
 
+# clear inductor cache
+rm -rf /tmp/torchinductor_*
+
 if [ -d ${WORKSPACE}TritonNpu/triton-ascend/triton ];then
   rm -rf ${WORKSPACE}TritonNpu/triton-ascend/triton
 fi
@@ -37,6 +40,7 @@ LLVM_INCLUDE_DIRS=$LLVM_SYSPATH/include \
 LLVM_LIBRARY_DIR=$LLVM_SYSPATH/lib \
 LLVM_SYSPATH=$LLVM_SYSPATH  \
 TRITON_BUILD_WITH_CLANG_LLD=true \
+TRITON_BUILD_PROTON=OFF \
 pip install -e ${WORKSPACE}TritonNpu/triton-ascend/triton/python --no-build-isolation -vvv
 
 pip list
