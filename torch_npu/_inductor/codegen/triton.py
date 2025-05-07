@@ -157,8 +157,10 @@ class IterationRangesEntryNPUIndex(IterationRangesEntry):
         self.codegen = self._codegen
     # axis mask
     def _codegen_mask(self):
+
         if self.is_tiling_axis :
-            upper = f"{self.name}_numel"
+            BLOCK_NAME = f"{self.name.upper()}BLOCK"
+            upper = f"min({BLOCK_NAME}+{self.symbol()}_offset, {self.name}_numel)" if self.is_split_axis else f"{self.name}_numel"
             line = f"{self.name}_mask = {self.name} < {upper}"
             self.writeline(line)
             for var in self.var_directions.keys():
