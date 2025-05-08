@@ -315,6 +315,7 @@ def _parse_perf_config():
 
 
 def add_perf_dump_patch():
+    # see https://github.com/pytorch/pytorch/issues/92814
     global perf_dump_enable
     global asd_enable
 
