@@ -1970,7 +1970,7 @@ class ReproTests(torch._dynamo.test_case.TestCase):
         self.assertEqual(f(), torch._dynamo.optimize("eager")(f)())
 
     def test_out_none(self):
-        # see pytorch/issues/92814
+        # see https://github.com/pytorch/pytorch/issues/92814
         def fn(input1):
             return torch.nn.functional.normalize(input1, dim=0, out=None)
 
