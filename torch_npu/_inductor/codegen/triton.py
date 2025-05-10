@@ -837,7 +837,7 @@ class NPUIndexTritonKernel(TritonKernel):
             reduction_1d = is_1d_reduction()
             do_indent = False
             # do nothing except for writing porintwise
-            if  len(self.loads._lines) == 0:
+            if  len(self.loads._lines) == 0 and len(self.stores._lines) == 0:
                 do_indent = False
                 indexing_code = None
                 #loop_body(index, indexing_code, is_last_axis, do_indent = do_indent)
@@ -859,7 +859,7 @@ class NPUIndexTritonKernel(TritonKernel):
             # tiling axis and but not last tiling
             elif range.is_tiling_axis :
                 do_indent = False 
-                if  len(self.loads._lines) == 0:
+                if  len(self.loads._lines) == 0 and len(self.stores._lines) == 0:
                     do_indent = False
                     indexing_code = None
                 if self.numof_reduction_axis() <= 1  :
