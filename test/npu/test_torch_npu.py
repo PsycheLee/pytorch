@@ -280,7 +280,7 @@ class TorchNPUApiTestCase(TestCase):
 
     @skipIfUnsupportMultiNPU(2)
     def test_npu_device_count(self):
-        for var in ['', ',', ' ,', ', ', '0,', ',0', '0, ', '0, 1', '0 ,1', '0,1', '0,32,1', '0,0','npu0', '1,0']:
+        for var in ['', ',', ' ,', ', ', '0,', ',0', '0, ', '0, 1', '0 ,1', '0,1', '0,32,1', '0,0', 'npu0', '1,0']:
             test_script = f"import os; import torch; import torch_npu; os.environ['ASCEND_RT_VISIBLE_DEVICES'] = '{var}'; \
             count1 = torch.npu.device_count(); count2 = torch_npu._C._npu_getDeviceCount(); print(count1 == count2)"
             rc = check_output([sys.executable, '-c', test_script]).decode("ascii").strip()
