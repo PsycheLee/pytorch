@@ -117,6 +117,7 @@ __all__ = [
 ]
 
 from typing import Tuple, Union, List, cast
+from functools import lru_cache
 from multiprocessing.util import register_after_fork as _register_after_fork
 import traceback
 import threading
@@ -128,11 +129,10 @@ from torch_npu.utils import _should_print_warning
 
 import torch_npu
 from torch_npu.utils._error_code import ErrCode, pta_error, prof_error
-from .utils import (synchronize, device_count, can_device_access_peer, set_device, current_device, get_device_name,
-                    get_device_properties, get_device_capability, _get_device_index, 
+from .utils import (synchronize, set_device, current_device, _get_device_index,
                     device, device_of, stream, set_stream, current_stream, default_stream, set_sync_debug_mode,
                     get_sync_debug_mode, init_dump, current_blas_handle, is_bf16_supported,
-                    utilization, finalize_dump, set_dump, get_npu_overflow_flag, clear_npu_overflow_flag, mem_get_info,
+                    finalize_dump, set_dump, get_npu_overflow_flag, clear_npu_overflow_flag,
                     check_uce_in_memory, stress_detect)
 from ._recovery import restart_device, stop_device
 from .streams import Stream, Event, SyncLaunchStream, ExternalEvent
@@ -396,11 +396,67 @@ def _device_count_ascend_hal() -> int:
     return len(visible_devices)
 
 
-# @lru_cache(maxsize=1)
-def device_count1() -> int:
+@lru_cache(maxsize=1)
+def device_count() -> int:
     r"""Return the number of NPUs available."""
     ascend_hal_count = _device_count_ascend_hal()
     return torch_npu._C._npu_getDeviceCount() if ascend_hal_count < 0 else ascend_hal_count
+
+
+def can_device_access_peer(device_id, peer_device_id):
+    r"""Checks if peer access between two devices is possible.
+    """
+    device_id = _get_device_index(device_id, optional=True)
+    peer_device_id = _get_device_index(peer_device_id, optional=True)
+    if device_id < 0 or device_id >= device_count():
+        raise AssertionError("Invalid devide id" + pta_error(ErrCode.VALUE))
+    if peer_device_id < 0 or peer_device_id >= device_count():
+        raise AssertionError("Invalid peer devide id" + pta_error(ErrCode.VALUE))
+    return torch_npu._C._npu_canDeviceAccessPeer(device_id, peer_device_id)
+
+
+def get_device_name(device_name=None):
+    device_id = _get_device_index(device_name, optional=True)
+    if device_id < 0 or device_id >= device_count():
+        raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
+    return torch_npu._C._npu_getDeviceName()
+
+
+def get_device_properties(device_name=None):
+    device_id = _get_device_index(device_name, optional=True)
+    if device_id < 0 or device_id >= device_count():
+        raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
+    torch_npu.npu._lazy_init()
+    return torch_npu._C._npu_getDeviceProperties(device_id)
+
+
+def mem_get_info(device=None):
+    if device is None:
+        device = torch_npu.npu.current_device()
+    device_id = _get_device_index(device)
+    if device_id < 0 or device_id >= device_count():
+        raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
+    torch_npu.npu._lazy_init()
+    device_prop = torch_npu._C._npu_getDeviceMemories(device_id)
+    return device_prop.free_memory, device_prop.total_memory
+
+
+def get_device_capability(device=None):
+    r"""Query the minor and major data of device. Cann does not
+    have a corresponding concept and is not supported. By default, it returns None
+    """
+    warnings.warn("torch.npu.get_device_capability isn't implemented!")
+    return None
+
+
+def utilization(device=None):
+    r"""Query the comprehensive utilization rate of device
+    """
+    device_id = _get_device_index(device, optional=True)
+    if device_id < 0 or device_id >= device_count():
+        raise AssertionError("Invalid device id" + pta_error(ErrCode.VALUE))
+    torch_npu.npu._lazy_init()
+    return torch_npu._C._npu_getDeviceUtilizationRate(device_id)
 
 
 from .random import *  # noqa: F403
