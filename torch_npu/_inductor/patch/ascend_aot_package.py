@@ -4,7 +4,7 @@ import torch_npu
 import os
 import re
 import sys
-import inductor_npu
+import torch_npu._inductor
 from torch_npu.contrib import transfer_to_npu
 import torch._inductor.package as pkg
 
@@ -36,7 +36,7 @@ from xpu_graph.passes.patterns.targets.npu.triton_kernel.fused_brc_permute_sum i
 from xpu_graph.passes.patterns.targets.npu.triton_kernel.fused_div_mul_sum import fused_div_mul_sum
 
 import os
-import inductor_npu
+import torch_npu._inductor
 from torch_npu.contrib import transfer_to_npu\n\n
 """
     return header + modified_code
@@ -124,7 +124,7 @@ class OpCodeGenerator(ABC):
 
 class LibraryOpGenerator(OpCodeGenerator):
     def generate(self, node_id, opname, arglist, outbuf):
-        NewLines = []
+        NewLines = ["    // PATCHED_CODE :"]
         # 生成输入Tensor变量声明
         new_input_argnames = []
         for i, arg in enumerate(arglist):
@@ -237,6 +237,7 @@ class CodeManager:
     OP_REGISTRY = {
         "aten::addmm": {"revertlines": 2, "generator": LibraryOpGenerator()},
         "aten::gather": {"revertlines": 2, "generator": LibraryOpGenerator()},
+        "aten::gelu": {"revertlines": 2, "generator": LibraryOpGenerator()},
         "torch_npu_triton::fused_div_mul_sum": {
             "revertlines": 2,
             "generator": CustomOpGenerator(
@@ -360,7 +361,7 @@ class CodeManager:
                 revertlines = CodeManager.OP_REGISTRY[target]["revertlines"]
                 generator = CodeManager.OP_REGISTRY[target]["generator"]
                 self.pop_lines(revertlines)
-
+                print(f"[DEBUG] Trigger patch at proxy node {node_id}, opname = {target}")
                 new_lines = generator.generate(node_id, target.split("::")[-1], arglist, outbuf)
                 self.append_lines(new_lines)
 
@@ -467,6 +468,7 @@ class AOTIPkgManager:
         return compile_list, link_list
 
     def recompile(self, compile_cmd, link_cmd):
+        
         try:
             subprocess.run(compile_cmd, check=True)
         except Exception as e:
@@ -511,7 +513,18 @@ class AOTIPkgManager:
 
 
 if __name__ == "__main__":
+    # aoti_manager =  AOTIPkgManager(
+    #     pt2_path = "/host/zcl/workspace/aoti_modules/tutorial/model_0510.pt2",
+    #     weight_path = "/host/aoti_weights/weight.o",
+    #     new_name_prefix = f"tutorial_patched"
+    # )
+
+    # aoti_manager.make_new_pt2()
+
+    # exit()
+
     batch_size_list = [1, 2, 4, 8, 12, 16, 20, 24, 28, 32]
+    # batch_size_list = [12]
     for batch_size in batch_size_list:
         decorated_path = process_and_run_model(
             f"/host/zcl/deberta_pkgs/fx_graph_readable_{batch_size}.py",
@@ -530,4 +543,4 @@ if __name__ == "__main__":
             f"/host/aoti_weights/args_map_{batch_size}.json"
         )
 
-        print("[INFO] ---------- DONE BATCH {batch_size} ----------")
+        print(f"[INFO] ---------- DONE BATCH {batch_size} ----------")
