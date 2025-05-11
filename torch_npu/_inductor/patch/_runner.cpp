@@ -12,6 +12,7 @@
 #include <fstream>
 #include <string>
 #include <cctype>
+#include <time.h>
 
 void removeWhitespace(std::string& str) {
     std::string result;
@@ -55,6 +56,7 @@ void loadDebertaWeights(std::vector<torch::Tensor> &inputs, std::string weightAr
     if(inputs.size()==num)return;
     inputs.reserve(num);
     torch::jit::script::Module weightTensors = torch::jit::load(weightArgPath);
+    //FIXME
     for(int i=0;i<num;i++){
         std::string argName = "arg_" + std::to_string(i);
         inputs.push_back(weightTensors.attr(argName).toTensor());
@@ -82,19 +84,27 @@ std::vector<torch::Tensor> runDebertaModelInference(
     const std::string pt2Path = paths.at("pt2Path");
     const std::string weightArgPath = paths.at("weightArgPath");
     const std::string argMapPath = paths.at("argMapPath");
+    
+    std::cerr<<"pt path : "<<pt2Path<<std::endl;
+    std::cerr<<"weightArgPath : "<<weightArgPath<<std::endl;
+    std::cerr<<"argMapPath : "<<argMapPath<<std::endl;
 
     std::string json_str = parseArgMapJson(argMapPath);
 
     std::vector<torch::Tensor> inputs;
-    loadDebertaWeights(inputs, weightArgPath, extractValue(json_str, "input_arg_length"));
 
+    loadDebertaWeights(inputs, weightArgPath, extractValue(json_str, "input_arg_length"));
+    //FIXME
     inputs[extractValue(json_str, "input_ids")] = userInputs.at("input_ids");
     inputs[extractValue(json_str, "segment_ids")] = userInputs.at("segment_ids");
     inputs[extractValue(json_str, "input_mask")] = userInputs.at("input_mask");
 
+    
+
     torch::inductor::AOTIModelPackageLoader loader(pt2Path);
     torch::inductor::AOTIModelContainerRunner* runner = loader.get_runner();
     std::vector<torch::Tensor> outputs = runner->run(inputs);
+
 
     return outputs;
 }
@@ -105,7 +115,7 @@ int main() {
 
     // Status QSEngineInterfaceInherit::Infer(QSIOTensor& in, QSIOTensor& out, void* stream)
     //QSIOTensor -> userInputs
-    torch::jit::script::Module tensors = torch::jit::load("/host/zcl/deberta_aoti/deberta_inputs.pth");
+    torch::jit::script::Module tensors = torch::jit::load("/host/deberta_files/inputs/deberta_inputs_32.pth");
 
     // tensors.to(at::kPrivateUse1);
     torch::Tensor input_ids = tensors.attr("input_ids").toTensor().to(at::kPrivateUse1);
