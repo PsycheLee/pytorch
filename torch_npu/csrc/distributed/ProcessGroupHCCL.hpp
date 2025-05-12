@@ -177,7 +177,7 @@ enum class WatchdogStatus {
 //
 //   // Now continue on other work in the current stream.
 
-class C10_NPU_API ProcessGroupHCCL : public c10d::Backend {
+class ProcessGroupHCCL : public c10d::Backend {
 public:
     class WorkHCCL : public c10d::Work, public std::enable_shared_from_this<WorkHCCL> {
     public:
@@ -1051,6 +1051,12 @@ private:
 
     static ProcessGroupHCCL* global_;
 };
+
+C10_NPU_API c10::intrusive_ptr<c10d::Backend> make_hccl_backend_impl(
+    const c10::intrusive_ptr<c10d::Store>& store,
+    int rank,
+    int size,
+    c10::intrusive_ptr<Options> options = Options::create());
 
 // Dumps the HCCL comm traces and additional information about the Process
 // Group.

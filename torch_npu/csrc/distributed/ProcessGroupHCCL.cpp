@@ -414,6 +414,17 @@ std::string ProcessGroupHCCL::exceptionMessage_ = "";
 std::atomic<bool> ProcessGroupHCCL::shouldDump_(false);
 std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch.distributed");
 
+c10::intrusive_ptr<c10d::Backend> make_hccl_backend_impl(
+    const c10::intrusive_ptr<c10d::Store>& store,
+    int rank,
+    int size,
+    c10::intrusive_ptr<Options> options)
+{
+    c10::intrusive_ptr<c10d::Backend> hccl_backend_impl = c10::make_intrusive<ProcessGroupHCCL>(
+        store, rank, size, options);
+    return hccl_backend_impl;
+}
+
 std::string dump_hccl_trace(
     bool includeCollectives,
     bool includeStackTraces,
