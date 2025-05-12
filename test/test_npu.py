@@ -3317,7 +3317,7 @@ exit(2)
                 with self.assertRaisesRegex(RuntimeError, "Expected all tensors to be on the same device"):
                     torch.addmm(s, m1, m2)
 
-    @unittest.skipIf(not TEST_MULTINPU, "Testing on one NPU is sufficient")
+    @unittest.skipIf(TEST_MULTINPU, "Testing on one NPU is sufficient")
     def test_lazy_init(self):
         """ Validate that no NPU calls are made during `import torch_npu` call"""
         from subprocess import check_output
