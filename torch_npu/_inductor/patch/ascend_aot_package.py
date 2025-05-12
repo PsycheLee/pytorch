@@ -18,6 +18,13 @@ import subprocess
 
 from abc import ABC, abstractmethod
 
+
+def MakePath(directory, name):
+    return os.path.abspath(os.path.join(directory, name))
+
+DEPLOY_KERNEL_PATH = "/host/deberta_files"
+
+
 def modify_class_name(module_code: str) -> str:
     """ replace '<lambda>' with 'testModule' """
     modified_code = re.sub(
@@ -125,7 +132,7 @@ class OpCodeGenerator(ABC):
 class LibraryOpGenerator(OpCodeGenerator):
     def generate(self, node_id, opname, arglist, outbuf):
         NewLines = ["    // PATCHED_CODE :"]
-        # 生成输入Tensor变量声明
+        # generate input declare
         new_input_argnames = []
         for i, arg in enumerate(arglist):
             if isinstance(arg, str):
@@ -137,12 +144,12 @@ class LibraryOpGenerator(OpCodeGenerator):
             else :
                 raise TypeError(f"can not generate unsupport argtype: {type(arg).__name__}")
 
-        # 生成函数调用
+        # generate func call
         func_arg_str = ", ".join(new_input_argnames)
 
         output_argname = f"{outbuf}_tensor"
         NewLines.append(f"    auto {output_argname} = at::{opname}({func_arg_str});")
-        # 生成输出句柄
+        # generate output tensor
         NewLines.append(f"    RAIIAtenTensorHandle {outbuf}(reinterpret_cast<AtenTensorHandle>(new at::Tensor({output_argname})));")
 
         return NewLines
@@ -208,10 +215,6 @@ class CustomOpGenerator(OpCodeGenerator):
         code.append("}")
         return code
 
-
-def MakePath(directory, name):
-    return os.path.abspath(os.path.join(directory, name))
-
 class FallbackData:
     def __init__(self, json_path: str):
         with open(json_path, 'r') as f:
@@ -248,9 +251,10 @@ class CodeManager:
         },
     }
 
-    def __init__(self, directory, cpp_name, json_name):
+    def __init__(self, directory, cpp_name, json_name, batch_size):
         self.code_list = []
         self.cpp_path = MakePath(directory, cpp_name)
+        self.batch_name = f"batch_{batch_size}"
         self.proxy_data = FallbackData(MakePath(directory, json_name))
 
     def clear(self):
@@ -323,6 +327,8 @@ class CodeManager:
             r'loadKernel\(\"(.*/)([^/]+\.cubin)\"'
         )
 
+        kernelPathPattern = r'/tmp/torchinductor_root/[^/]+'
+
         with open(self.cpp_path, 'r', encoding='utf-8') as f:
             for line in f:
                 # 保留原始行
@@ -336,11 +342,16 @@ class CodeManager:
                     linkCmd = line.replace("// ", "", 1)
                     continue
                 
-                # if loadKernelPattern.search(line):
-                #     self.pop_lines(1)
-                #     modified_line = re.sub(loadKernelPattern, r'loadKernel("\2"', line)
-                #     self.code_list.append(modified_line)
-                #     continue
+                if loadKernelPattern.search(line):
+                    self.pop_lines(1)
+                    modified_line = re.sub(
+                        kernelPathPattern,
+                        MakePath(DEPLOY_KERNEL_PATH, f"{self.batch_name}/data/aotinductor/model"),
+                        line
+                    )
+                    self.code_list.append(modified_line)
+                    print(f"[INFO] patched loadKernel line : {modified_line}")
+                    continue
 
                 # 检查是否匹配代理函数调用
                 match = fallbackOpPrefixPattern.search(line)
@@ -369,21 +380,28 @@ class CodeManager:
 
 
 class AOTIPkgManager:
-    def __init__(self,pt2_path, weight_path, new_name_prefix):
+    def __init__(self,pt2_path, weight_path, new_name_prefix, batch):
         self.binfiles = []           # .cubin 
         self.wrapper_name = None     # xxx.cpp 
         self.proxy_json_name = None  # xxx.json 
         self.metadata_json_name = None  # xxx_metadata.json 
         self.weight_name = None      # .o 
-        self.weight_path = weight_path
         self.shared_library_name = None  # .so
-        self.extract_dir = self.extract_pt2(pt2_path)
+
+        self.weight_path = weight_path
+        self.batch_size = batch
         self.new_name_prefix = new_name_prefix
+
+        self.extract_dir = self.extract_pt2(pt2_path)
         self.classify_files(self.extract_dir)
+        self.new_cpp_path = MakePath(self.extract_dir, self.new_name_prefix+".cpp")
+        self.new_so_path = MakePath(self.extract_dir, self.new_name_prefix+".so")
+
         self.code_manager = CodeManager(
             self.extract_dir,
             self.wrapper_name,
-            self.proxy_json_name
+            self.proxy_json_name,
+            self.batch_size,
         )
 
     def classify_files(self, directory):
@@ -441,10 +459,6 @@ class AOTIPkgManager:
         return os.path.join(extract_dir,"data/aotinductor/model")
 
     def rewrite_cpp_wrapper(self):
-        self.new_cpp_path = MakePath(self.extract_dir, self.new_name_prefix+".cpp")
-        # self.weight_path = MakePath(self.extract_dir, self.weight_name)
-        self.new_so_path = MakePath(self.extract_dir, self.new_name_prefix+".so")
-
         old_compile_cmd, old_link_cmd = self.code_manager.process_cpp_file()
         self.code_manager.save_new_file(self.new_cpp_path)
 
@@ -479,7 +493,7 @@ class AOTIPkgManager:
         except Exception as e:
             raise e
 
-    def repackage(self, input_arg_map_path, args_aoti_path):
+    def repackage(self, input_arg_map_path, args_aoti_path, const_S_path):
         new_proxy_json_path = MakePath(self.extract_dir, self.new_name_prefix + ".json")
         new_metadata_json_path = MakePath(self.extract_dir, self.new_name_prefix + "_metadata.json")
 
@@ -498,6 +512,9 @@ class AOTIPkgManager:
 
         if len(args_aoti_path)>3:
             file_list.append(args_aoti_path)
+        
+        if len(const_S_path)>3:
+            file_list.append(const_S_path)
 
         for filename in self.binfiles:
             file_list.append(MakePath(self.extract_dir, filename))
@@ -506,10 +523,10 @@ class AOTIPkgManager:
         pkg.package_aoti(new_pkg_path, file_list)
         print(f"[INFO] OUTPUT NEW AOTI PACKAGE TO: {new_pkg_path}")
 
-    def make_new_pt2(self, input_arg_map_path="", args_aoti_path=""):
+    def make_new_pt2(self, input_arg_map_path="", args_aoti_path="", const_S_path=""):
         compile_cmd, link_cmd = self.rewrite_cpp_wrapper()
         self.recompile(compile_cmd, link_cmd)
-        return self.repackage(input_arg_map_path, args_aoti_path)
+        return self.repackage(input_arg_map_path, args_aoti_path, const_S_path)
 
 
 if __name__ == "__main__":
@@ -524,7 +541,7 @@ if __name__ == "__main__":
     # exit()
 
     batch_size_list = [1, 2, 4, 8, 12, 16, 20, 24, 28, 32]
-    # batch_size_list = [12]
+    # batch_size_list = [32]
     for batch_size in batch_size_list:
         decorated_path = process_and_run_model(
             f"/host/zcl/deberta_pkgs/fx_graph_readable_{batch_size}.py",
@@ -533,14 +550,16 @@ if __name__ == "__main__":
         print(f"finished run outputcode, dump into {decorated_path}")
 
         aoti_manager =  AOTIPkgManager(
-        pt2_path = decorated_path,
-        weight_path = "/host/aoti_weights/weight.o",
-        new_name_prefix = f"deberta_{batch_size}"
+            pt2_path = decorated_path,
+            weight_path = "/host/aoti_weights/weight.o",
+            new_name_prefix = f"deberta_{batch_size}",
+            batch=batch_size
         )
 
         aoti_manager.make_new_pt2(
             f"/host/aoti_weights/weight_args_{batch_size}.pt",
-            f"/host/aoti_weights/args_map_{batch_size}.json"
+            f"/host/aoti_weights/args_map_{batch_size}.json",
+            f"/host/aoti_weights/consts.S"
         )
 
         print(f"[INFO] ---------- DONE BATCH {batch_size} ----------")
