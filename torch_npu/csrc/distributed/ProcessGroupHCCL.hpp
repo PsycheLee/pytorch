@@ -1056,7 +1056,7 @@ C10_NPU_API c10::intrusive_ptr<c10d::Backend> make_hccl_backend_impl(
     const c10::intrusive_ptr<c10d::Store>& store,
     int rank,
     int size,
-    c10::intrusive_ptr<Options> options = Options::create());
+    c10::intrusive_ptr<ProcessGroupHCCL::Options> options = ProcessGroupHCCL::Options::create());
 
 // Dumps the HCCL comm traces and additional information about the Process
 // Group.
