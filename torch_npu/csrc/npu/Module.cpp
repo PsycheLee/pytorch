@@ -45,6 +45,8 @@
 #include "torch_npu/csrc/core/npu/interface/OpInterface.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
 #include "op_plugin/utils/custom_functions/opapi/FFTCommonOpApi.h"
+#include "torch_npu/csrc/core/npu/GetAffinityCPUInfo.h"
+
 
 struct NPUDeviceProp {
     std::string name;
@@ -1579,6 +1581,17 @@ static PyObject* THNPModule_is_gte_cann_version(PyObject* self, PyObject *args)
     END_HANDLE_TH_ERRORS
 }
 
+static PyObject* THNPModule_get_affinity_cpu(PyObject* self, PyObject *args)
+{
+    HANDLE_TH_ERRORS
+    int card_id = 0;
+    int device_id = 0;
+    int length;
+    string affinity_cpu = GetAffinityCPU(card_id, device_id, &length);
+    return THPUtils_packString(affinity_cpu);
+    END_HANDLE_TH_ERRORS
+}
+
 
 static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_init", (PyCFunction)THNPModule_initExtension, METH_NOARGS, nullptr},
@@ -1639,6 +1652,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_clear_fft_plan_cache", (PyCFunction)THNPModule_npu_clear_fft_plan_cache, METH_NOARGS, nullptr},
     {"_get_cann_version", (PyCFunction)THNPModule_get_cann_version, METH_O, nullptr},
     {"_is_gte_cann_version", (PyCFunction)THNPModule_is_gte_cann_version, METH_VARARGS, nullptr},
+    {"_get_affinity_cpu", (PyCFunction)THNPModule_get_affinity_cpu, METH_NOARGS, nullptr},
     {nullptr}};
 
 TORCH_NPU_API PyMethodDef* THNPModule_get_methods()
