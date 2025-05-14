@@ -338,7 +338,12 @@ public:
         friend class ProcessGroupHCCL;
     };
     struct Options : c10d::Backend::Options {
-        explicit Options(bool is_high_priority_stream = false);
+        explicit Options(bool is_high_priority_stream = false) :
+            c10d::Backend::Options(HCCL_BACKEND_NAME),
+            opTimeout(kProcessGroupHCCLOpTimeoutMillis),
+            is_high_priority_stream(is_high_priority_stream)
+        {
+        }
 
         // return intrusive_ptr of the object
         static c10::intrusive_ptr<Options> create(
@@ -544,7 +549,7 @@ public:
         std::vector<at::Tensor>& input_tensors,
         const c10d::AllToAllOptions& opts = c10d::AllToAllOptions()) override;
 
-    static const int64_t kProcessGroupHCCLOpTimeoutMillis;
+    static const int64_t kProcessGroupHCCLOpTimeoutMillis = 10 * 1000;
 
     // Agrees on an initial sequence number for the whole group by having rank 0
     // create it and broadcast it to other ranks using the store.

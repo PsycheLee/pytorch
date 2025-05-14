@@ -402,7 +402,6 @@ void createFile(const char* path)
 
 constexpr int64_t kSynchronizeBusyWaitMillis = 10;
 constexpr int64_t maxOpNumPerSyncPoint = 2;
-const int64_t ProcessGroupHCCL::kProcessGroupHCCLOpTimeoutMillis = 10 * 1000;
 thread_local uint64_t ProcessGroupHCCL::hcclActiveGroupCounter_ = 0;
 const int64_t ProcessGroupHCCL::kWatchdogThreadSleepMillis = 1000;
 std::string ProcessGroupHCCL::perfdumppath = "";
@@ -2668,13 +2667,6 @@ void ProcessGroupHCCL::workEnqueue(c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL
         // get deadlock. Here we enqueue work without outputs_.
         workMetaList_.emplace_back(*work);
     }
-}
-
-ProcessGroupHCCL::Options::Options(bool is_high_priority_stream)
-    : c10d::Backend::Options(HCCL_BACKEND_NAME),
-      opTimeout(kProcessGroupHCCLOpTimeoutMillis),
-      is_high_priority_stream(is_high_priority_stream)
-{
 }
 
 std::shared_ptr<HCCLComm> ProcessGroupHCCL::getHcclCommByDevices(const std::vector<at::Device>& devices)
