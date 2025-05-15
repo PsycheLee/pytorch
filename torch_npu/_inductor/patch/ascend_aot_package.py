@@ -6,7 +6,7 @@ import re
 import sys
 import torch_npu._inductor
 from torch_npu.contrib import transfer_to_npu
-import torch._inductor.package as pkg
+import torch._inductor.package as inductor_package
 
 from typing import Dict, Any
 
@@ -15,15 +15,16 @@ import json
 import shutil
 import shlex
 import subprocess
+import logging
 
 from abc import ABC, abstractmethod
 
+DEBUG_MODE = os.getenv("DEBUG", 0)
 
 def MakePath(directory, name):
     return os.path.abspath(os.path.join(directory, name))
 
 DEPLOY_KERNEL_PATH = "/host/deberta_files"
-
 
 def modify_class_name(module_code: str) -> str:
     """ replace '<lambda>' with 'testModule' """
@@ -120,7 +121,7 @@ def process_and_run_model(input_path: str, do_aoti = False):
                 package_path=os.path.join(os.path.dirname(input_path),"origin.pt2"),
             )
         else:
-            print(model(*(fake_inputs.values())))
+            logging.info(model(*(fake_inputs.values())))
 
     return output_path
 
@@ -241,14 +242,6 @@ class CodeManager:
         "aten::addmm": {"revertlines": 2, "generator": LibraryOpGenerator()},
         "aten::gather": {"revertlines": 2, "generator": LibraryOpGenerator()},
         "aten::gelu": {"revertlines": 2, "generator": LibraryOpGenerator()},
-        "torch_npu_triton::fused_div_mul_sum": {
-            "revertlines": 2,
-            "generator": CustomOpGenerator(
-                kernel_path="/path/to/custom_op.cubin",
-                kernel_name="custom_op_name",
-                grid_size=(),
-            )
-        },
     }
 
     def __init__(self, directory, cpp_name, json_name, batch_size):
@@ -327,13 +320,29 @@ class CodeManager:
             r'loadKernel\(\"(.*/)([^/]+\.cubin)\"'
         )
 
-        kernelPathPattern = r'/tmp/torchinductor_root/[^/]+'
+        kernelPathPattern = r'/tmp/(?:.*/)*([^/]+\.cubin)'
+
+        launchKernelPattern = re.compile(
+            r'launchKernel\(\"'
+        )
+        launch_cnt=0
 
         with open(self.cpp_path, 'r', encoding='utf-8') as f:
             for line in f:
                 # 保留原始行
                 self.code_list.append(line.rstrip('\n'))
                 
+                if launchKernelPattern.search(line) and DEBUG_MODE:
+                    self.code_list.append("        {")
+                    self.code_list.append("            aclError error_flag = c10_npu::npuSynchronizeDevice();")
+                    self.code_list.append("            if(error_flag!=ACL_SUCCESS){")
+                    self.code_list.append(f"            std::cerr<<\"[DEBUG] failed to synchronize TT_kernel {launch_cnt}\"<<std::endl;")
+                    self.code_list.append("            throw std::runtime_error(std::to_string(error_flag));\n            }")
+                    self.code_list.append(f"            std::cerr<<\"[DEBUG] synchronized launch TT_kernel {launch_cnt}\"<<std::endl;")
+                    self.code_list.append("        }")
+                    launch_cnt+=1
+                    continue
+
                 if compileCmdPattern.search(line):
                     originCmd = line.replace("// ", "", 1)
                     continue
@@ -346,11 +355,11 @@ class CodeManager:
                     self.pop_lines(1)
                     modified_line = re.sub(
                         kernelPathPattern,
-                        MakePath(DEPLOY_KERNEL_PATH, f"{self.batch_name}/data/aotinductor/model"),
+                        rf'{MakePath(DEPLOY_KERNEL_PATH, f"{self.batch_name}/data/aotinductor/model")}/\1',
                         line
                     )
                     self.code_list.append(modified_line)
-                    print(f"[INFO] patched loadKernel line : {modified_line}")
+                    logging.info(f" patched loadKernel line : {modified_line}")
                     continue
 
                 # 检查是否匹配代理函数调用
@@ -372,14 +381,15 @@ class CodeManager:
                 revertlines = CodeManager.OP_REGISTRY[target]["revertlines"]
                 generator = CodeManager.OP_REGISTRY[target]["generator"]
                 self.pop_lines(revertlines)
-                print(f"[DEBUG] Trigger patch at proxy node {node_id}, opname = {target}")
+                logging.info(f" Trigger patch at proxy node {node_id}, opname = {target}")
                 new_lines = generator.generate(node_id, target.split("::")[-1], arglist, outbuf)
                 self.append_lines(new_lines)
+                
 
         return originCmd, linkCmd
 
 
-class AOTIPkgManager:
+class AOTIPkgManagerNpu:
     def __init__(self,pt2_path, weight_path, new_name_prefix, batch):
         self.binfiles = []           # .cubin 
         self.wrapper_name = None     # xxx.cpp 
@@ -423,12 +433,12 @@ class AOTIPkgManager:
                 self.weight_name = file.name
             elif file.suffix == ".so":
                 self.shared_library_name = file.name
-        print(f"[INFO] binfiles: cnt={len(self.binfiles)}, {self.binfiles}")
-        print(f"[INFO] wrapper_name = {self.wrapper_name}")
-        print(f"[INFO] metadata_json_name = {self.metadata_json_name}")
-        print(f"[INFO] proxy_json_name = {self.proxy_json_name}")
-        print(f"[INFO] weight_name = {self.weight_name}")
-        print(f"[INFO] shared_library_name = {self.shared_library_name}")
+        logging.info(f" binfiles: cnt={len(self.binfiles)}, {self.binfiles}")
+        logging.info(f" wrapper_name = {self.wrapper_name}")
+        logging.info(f" metadata_json_name = {self.metadata_json_name}")
+        logging.info(f" proxy_json_name = {self.proxy_json_name}")
+        logging.info(f" weight_name = {self.weight_name}")
+        logging.info(f" shared_library_name = {self.shared_library_name}")
         
     
     def extract_pt2(self, pt2_path: str) -> None:
@@ -474,10 +484,10 @@ class AOTIPkgManager:
             link_list[2] = self.weight_path
         link_list[-1] = self.new_so_path
 
-        print("[INFO] after rewrite_cpp_wrapper:")
-        print(f"[INFO] new_cpp_path = {self.new_cpp_path}")
-        print(f"[INFO] compile_list = {compile_list}")
-        print(f"[INFO] link_list = {link_list}")
+        logging.info(" after rewrite_cpp_wrapper:")
+        logging.info(f" new_cpp_path = {self.new_cpp_path}")
+        logging.info(f" compile_list = {compile_list}")
+        logging.info(f" link_list = {link_list}")
 
         return compile_list, link_list
 
@@ -493,7 +503,8 @@ class AOTIPkgManager:
         except Exception as e:
             raise e
 
-    def repackage(self, input_arg_map_path, args_aoti_path, const_S_path):
+
+    def repackage(self, new_pt2_directory, extra_files):
         new_proxy_json_path = MakePath(self.extract_dir, self.new_name_prefix + ".json")
         new_metadata_json_path = MakePath(self.extract_dir, self.new_name_prefix + "_metadata.json")
 
@@ -507,59 +518,31 @@ class AOTIPkgManager:
             new_metadata_json_path,
         ]
 
-        if len(input_arg_map_path)>3:
-            file_list.append(input_arg_map_path)
-
-        if len(args_aoti_path)>3:
-            file_list.append(args_aoti_path)
-        
-        if len(const_S_path)>3:
-            file_list.append(const_S_path)
-
         for filename in self.binfiles:
             file_list.append(MakePath(self.extract_dir, filename))
-        
-        new_pkg_path = MakePath(self.pt2_dir, self.new_name_prefix + ".pt2")
-        pkg.package_aoti(new_pkg_path, file_list)
-        print(f"[INFO] OUTPUT NEW AOTI PACKAGE TO: {new_pkg_path}")
 
-    def make_new_pt2(self, input_arg_map_path="", args_aoti_path="", const_S_path=""):
+        from pathlib import Path
+        for extra_file in extra_files:
+            try:
+                Path(extra_file).resolve(strict=True)
+            except Exception as e:
+                raise e
+            file_list.append(extra_file)
+
+        if len(new_pt2_directory)==0:
+            new_pkg_path = MakePath(self.pt2_dir, self.new_name_prefix + ".pt2")
+        else:
+            new_pkg_path = MakePath(new_pt2_directory, self.new_name_prefix + ".pt2")
+
+        inductor_package.package_aoti(new_pkg_path, file_list)
+        logging.info(f" OUTPUT NEW AOTI PACKAGE TO: {new_pkg_path}")
+
+        return new_pkg_path
+
+
+    def make_new_pt2(self, new_pt2_directory="", extra_files = []):
         compile_cmd, link_cmd = self.rewrite_cpp_wrapper()
         self.recompile(compile_cmd, link_cmd)
-        return self.repackage(input_arg_map_path, args_aoti_path, const_S_path)
-
-
-if __name__ == "__main__":
-    # aoti_manager =  AOTIPkgManager(
-    #     pt2_path = "/host/zcl/workspace/aoti_modules/tutorial/model_0510.pt2",
-    #     weight_path = "/host/aoti_weights/weight.o",
-    #     new_name_prefix = f"tutorial_patched"
-    # )
-
-    # aoti_manager.make_new_pt2()
-
-    # exit()
-
-    batch_size_list = [1, 2, 4, 8, 12, 16, 20, 24, 28, 32]
-    # batch_size_list = [32]
-    for batch_size in batch_size_list:
-        decorated_path = process_and_run_model(
-            f"/host/zcl/deberta_pkgs/fx_graph_readable_{batch_size}.py",
-            do_aoti=True
-        )
-        print(f"finished run outputcode, dump into {decorated_path}")
-
-        aoti_manager =  AOTIPkgManager(
-            pt2_path = decorated_path,
-            weight_path = "/host/aoti_weights/weight.o",
-            new_name_prefix = f"deberta_{batch_size}",
-            batch=batch_size
-        )
-
-        aoti_manager.make_new_pt2(
-            f"/host/aoti_weights/weight_args_{batch_size}.pt",
-            f"/host/aoti_weights/args_map_{batch_size}.json",
-            f"/host/aoti_weights/consts.S"
-        )
-
-        print(f"[INFO] ---------- DONE BATCH {batch_size} ----------")
+        new_pkg_path =  self.repackage(new_pt2_directory, extra_files)
+        logging.info(f" ---------- SUCCESS MAKE NEW PT2 BATCH {self.batch_size} ----------")
+        return new_pkg_path
