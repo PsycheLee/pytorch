@@ -6,13 +6,17 @@
 #include <torch/torch.h>
 #include <torch/csrc/inductor/aoti_runner/model_container_runner_npu.h>
 #include <torch/csrc/inductor/aoti_package/model_package_loader.h>
+
+#include "torch_npu/csrc/core/npu/register/OptionRegister.h"
+#include "torch_npu/csrc/core/npu/register/OptionsManager.h"
+
 #include <torch_npu/torch_npu.h>
 #include <acl/acl.h>
 
 #include <fstream>
 #include <string>
 #include <cctype>
-#include <time.h>
+#include <chrono>
 
 void removeWhitespace(std::string& str) {
     std::string result;
@@ -89,21 +93,31 @@ std::vector<torch::Tensor> runDebertaModelInference(
     std::cerr<<"weightArgPath : "<<weightArgPath<<std::endl;
     std::cerr<<"argMapPath : "<<argMapPath<<std::endl;
 
-    std::string json_str = parseArgMapJson(argMapPath);
+    // std::string json_str = parseArgMapJson(argMapPath);
 
-    std::vector<torch::Tensor> inputs;
+    std::vector<torch::Tensor> inputs(4);
 
-    loadDebertaWeights(inputs, weightArgPath, extractValue(json_str, "input_arg_length"));
+    // loadDebertaWeights(inputs, weightArgPath, extractValue(json_str, "input_arg_length"));
     //FIXME
-    inputs[extractValue(json_str, "input_ids")] = userInputs.at("input_ids");
-    inputs[extractValue(json_str, "segment_ids")] = userInputs.at("segment_ids");
-    inputs[extractValue(json_str, "input_mask")] = userInputs.at("input_mask");
+    // inputs[extractValue(json_str, "input_ids")] = userInputs.at("input_ids");
+    // inputs[extractValue(json_str, "segment_ids")] = userInputs.at("segment_ids");
+    // inputs[extractValue(json_str, "input_mask")] = userInputs.at("input_mask");
 
-    
+    inputs[0] = userInputs.at("input_ids");
+    inputs[1] = userInputs.at("segment_ids");
+    inputs[2] = userInputs.at("input_mask");
+    inputs[3] = userInputs.at("batching_index");
 
     torch::inductor::AOTIModelPackageLoader loader(pt2Path);
     torch::inductor::AOTIModelContainerRunner* runner = loader.get_runner();
     std::vector<torch::Tensor> outputs = runner->run(inputs);
+    
+
+    // aclError error_flag = c10_npu::npuSynchronizeDevice();
+    // if(error_flag!=ACL_SUCCESS){
+    //     std::cout<<"fxxk 0"<<std::endl;
+    //     throw std::runtime_error(std::to_string(error_flag));
+    // }
 
 
     return outputs;
@@ -115,21 +129,37 @@ int main() {
 
     // Status QSEngineInterfaceInherit::Infer(QSIOTensor& in, QSIOTensor& out, void* stream)
     //QSIOTensor -> userInputs
-    torch::jit::script::Module tensors = torch::jit::load("/host/deberta_files/inputs/deberta_inputs_32.pth");
+    c10_npu::option::SetOption("ALLOW_INTERNAL_FORMAT","disable");
+
+    torch::jit::script::Module tensors = torch::jit::load("/host/deberta_files/inputs/deberta_inputs_1.pth");
 
     // tensors.to(at::kPrivateUse1);
     torch::Tensor input_ids = tensors.attr("input_ids").toTensor().to(at::kPrivateUse1);
     torch::Tensor segment_ids = tensors.attr("segment_ids").toTensor().to(at::kPrivateUse1);
     torch::Tensor input_mask = tensors.attr("input_mask").toTensor().to(at::kPrivateUse1);
+    torch::Tensor batching_index = tensors.attr("batching_index").toTensor().to(at::kPrivateUse1);
+
+    // std::cout<<input_ids<<std::endl;
+    // std::cout<<segment_ids<<std::endl;
+    // std::cout<<input_mask<<std::endl;
+    // std::cout<<batching_index<<std::endl;
+
     int batchSize = input_ids.size(0) - 1;
 
     std::map<std::string,torch::Tensor> userInputs={
         {"input_ids", input_ids},
         {"segment_ids", segment_ids},
-        {"input_mask", input_mask}
+        {"input_mask", input_mask},
+        {"batching_index", batching_index}
     };
 
     std::vector<torch::Tensor> outputs = runDebertaModelInference(userInputs, batchSize);
+
+    // aclError error_flag = c10_npu::npuSynchronizeDevice();
+    // if(error_flag!=ACL_SUCCESS){
+    //     std::cout<<"fxxk"<<std::endl;
+    //     throw std::runtime_error(std::to_string(error_flag));
+    // }
 
     for(auto &out: outputs)out = out.to(torch::kCPU);
     torch_npu::finalize_npu();
