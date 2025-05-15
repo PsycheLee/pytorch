@@ -413,15 +413,25 @@ std::string ProcessGroupHCCL::exceptionMessage_ = "";
 std::atomic<bool> ProcessGroupHCCL::shouldDump_(false);
 std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch.distributed");
 
-c10::intrusive_ptr<c10d::Backend> make_hccl_backend_impl(
+c10::intrusive_ptr<c10d::Backend> make_process_group_hccl(
     const c10::intrusive_ptr<c10d::Store>& store,
     int rank,
     int size,
     c10::intrusive_ptr<ProcessGroupHCCL::Options> options)
 {
-    c10::intrusive_ptr<c10d::Backend> hccl_backend_impl = c10::make_intrusive<ProcessGroupHCCL>(
+    c10::intrusive_ptr<c10d::Backend> process_group_hccl = c10::make_intrusive<ProcessGroupHCCL>(
         store, rank, size, options);
-    return hccl_backend_impl;
+    return process_group_hccl;
+}
+
+c10::intrusive_ptr<c10d::Work> hccl_batch_isend_irecv(
+    const c10::intrusive_ptr<c10d::Backend> &process_group,
+    std::vector<std::string>& op_type,
+    std::vector<at::Tensor>& tensors,
+    std::vector<uint32_t> remote_rank_list)
+{
+    auto process_group_hccl = static_cast<ProcessGroupHCCL *>(process_group.get());
+    return process_group_hccl->batch_isend_irecv(op_type, tensors, remote_rank_list);
 }
 
 std::string dump_hccl_trace(

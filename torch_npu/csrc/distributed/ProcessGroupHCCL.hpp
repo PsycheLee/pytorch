@@ -1063,6 +1063,18 @@ C10_NPU_API c10::intrusive_ptr<c10d::Backend> make_hccl_backend_impl(
     int size,
     c10::intrusive_ptr<ProcessGroupHCCL::Options> options = ProcessGroupHCCL::Options::create());
 
+C10_NPU_API c10::intrusive_ptr<c10d::Backend> make_process_group_hccl(
+    const c10::intrusive_ptr<c10d::Store>& store,
+    int rank,
+    int size,
+    c10::intrusive_ptr<ProcessGroupHCCL::Options> options = ProcessGroupHCCL::Options::create());
+
+C10_NPU_API c10::intrusive_ptr<c10d::Work> hccl_batch_isend_irecv(
+    const c10::intrusive_ptr<c10d::Backend>& process_group,
+    std::vector<std::string>& op_type,
+    std::vector<at::Tensor>& tensors,
+    std::vector<uint32_t> remote_rank_list);
+
 // Dumps the HCCL comm traces and additional information about the Process
 // Group.
 TORCH_API std::string dump_hccl_trace(
