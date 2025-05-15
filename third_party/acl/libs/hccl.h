@@ -107,5 +107,6 @@ hcclResult_t HcclScatter(void *sendBuf, void *recvBuf, u64 count, HcclDataType d
     aclrtStream stream);
 hcclResult_t HcclBatchSendRecv(HcclSendRecvItemDef* sendRecvInfo, u32 itemNum, hcclComm_t comm, aclrtStream stream);
 hcclResult_t HcclCommInitAll(u32 ndev, s32 *devices, hcclComm_t *comms);
+hcclResult_t HcclCommSwitchNic(HcclComm comm, u32 nRanks, u32 *ranks, bool *useBackup);
 hcclResult_t HcclCommResume(hcclComm_t comm);
 }

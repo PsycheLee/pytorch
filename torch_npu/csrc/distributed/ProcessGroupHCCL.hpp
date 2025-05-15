@@ -563,6 +563,8 @@ public:
 
     void resumeHcclComm(int device_id);
 
+    void getSwitchNicComm(int nRanks, std::vector<uint32_t>& ranks, std::vector<bool>& useBackup);
+
     void setWatchdogStatus(int status);
 
     void clearWorkMetaList();

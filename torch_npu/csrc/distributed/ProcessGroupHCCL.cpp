@@ -2708,6 +2708,84 @@ void ProcessGroupHCCL::resumeHcclComm(int device_id)
     ASCEND_LOGI("resumeHcclComm success, group id is %s.", options_->group_id.c_str());
 }
 
+void ProcessGroupHCCL::getSwitchNicComm(int nranks, std::vector<uint32_t>& ranks, std::vector<bool>& useBackup)
+{
+    if (!hcclCommSwitchNicExist()) {
+        ASCEND_LOGI("The hcclgetSwitchNicComm does not exist. Skip it.");
+        return;
+    }
+    std::vector<HcclComm> sendComm;
+    std::vector<std::vector<uint32_t>> sendRanks;
+    std::vector<uint32_t> sendnRank;
+    std::vector<std::vector<bool>> sendUseBackup;
+    uint32_t num = 0;
+    {
+        std::lock_guard<std::mutex> lock(mutex_);
+        for (int i = 0; i < nranks; i++) {
+            at::Device device = getDeviceForRank(ranks[i]);
+            std::vector<at::Device> devices = {device};
+            auto key = getKeyFromDevices(devices);
+            HcclComm comm;
+            if (devHCCLCommMap_.find(key) != devHCCLCommMap_.end()) {
+                auto& hcclComms = devHCCLCommMap_[key];
+                for (const auto& hcclComm : hcclComms) {
+                    comm = hcclComm->getHcclComm();
+                }
+                bool ifGot = 0;
+                for(int j = 0; j < num; j++) {
+                    if(sendComm[j] == comm) {
+                        ifGot = 1;
+                        break;
+                    }
+                }
+                if(ifGot){
+                    continue;
+                }
+                uint32_t localrank = 0;
+                for (uint32_t val : options_->global_ranks_in_group) {
+                    bool ifFind = false;
+                    int grank = i;
+                    for( int j = 0; j < nranks; j++) {
+                        if(ranks[j] == val) {
+                            ifFind = true;
+                            grank = j;
+                            break;
+                        }
+                    }
+                    if(!ifFind) {
+                        localrank++;
+                        continue;
+                    }
+                    bool found = false;
+                    for(int j = 0; j < num; j++) {
+                        if(sendComm[j] == comm) {
+                            found = true;
+                            sendnRank[j]+=1;
+                            sendRanks[j].push_back(localrank);
+                            sendUseBackup[j].push_back(useBackup[grank]);
+                            break;
+                        }
+                    }
+                    if(!found) {
+                        num+=1;
+                        sendComm.push_back(comm);
+                        sendnRank.push_back(1);
+                        sendRanks.push_back({localrank});
+                        sendUseBackup.push_back({useBackup[grank]});
+                    }
+                    localrank++;
+                }
+            }
+        }
+        for(int i = 0; i < num; i++) {
+            bool useBackupArr[sendUseBackup[i].size()];
+            for(size_t j = 0; j < sendUseBackup[i].size(); j++) {
+                useBackupArr[j] = sendUseBackup[i][j];
+            }
+            hcclCommSwitchNic(sendComm[i], sendnRank[i], sendRanks[i].data(), useBackupArr);
+        }
+    }
+}
 
 void ProcessGroupHCCL::clearWorkMetaList()
 {

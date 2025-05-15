@@ -26,6 +26,7 @@ LOAD_FUNCTION(HcclCommInitRootInfoConfig)
 LOAD_FUNCTION(HcclGetCommConfigCapability)
 LOAD_FUNCTION(HcclCommInitClusterInfoConfig)
 LOAD_FUNCTION(HcclCreateSubCommConfig)
+LOAD_FUNCTION(HcclCommSwitchNic)
 
 
 extern HcclResult hcclAlltoAllV(const void *sendBuf, const void *sendCounts, const void *sdispls,
@@ -256,6 +257,27 @@ HcclResult hcclCreateSubCommConfig(HcclComm *comm, uint32_t rankNum, uint32_t *r
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclCreateSubCommConfig", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(comm, rankNum, rankIds, subCommId, subCommRankId, config, subComm);
+    return ret;
+}
+
+bool hcclCommSwitchNicExist()
+{
+    const static bool isHcclCommSwitchNicExist = []() -> bool {
+        auto func = GET_FUNC(HcclCommSwitchNic)
+        return func != nullptr;
+    }();
+    return isHcclCommSwitchNicExist;
+}
+
+HcclResult hcclCommSwitchNic(HcclComm comm, uint32_t nRanks, uint32_t *ranks, bool *useBackup)
+{
+    using HcclCommSwitchNicFunc = HcclResult(*)(HcclComm, uint32_t, uint32_t *, bool *);
+    static HcclCommSwitchNicFunc func = nullptr;
+    if (func == nullptr) {
+        func = (HcclCommSwitchNicFunc)GET_FUNC(HcclCommSwitchNic)
+    }
+    TORCH_CHECK(func, "Failed to find function ", "HcclCommSwitchNic", DIST_ERROR(ErrCode::NOT_FOUND));
+    auto ret = func(comm, nRanks, ranks, useBackup);
     return ret;
 }
 } // namespace c10d_npu
