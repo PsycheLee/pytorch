@@ -130,6 +130,20 @@ uint64_t ProfilerMgr::PrepareProfilerConfig(const NpuTraceConfig &npu_config)
             ASCEND_LOGW("not support to set config for sys-hardware-mem.");
         }
     }
+    if (!npu_config.host_sys.empty()) {
+        std::string hostSysStr;
+        for (size_t i = 0; i < npu_config.host_sys.size(); ++i) {
+            if (i > 0) {
+                hostSysStr += ",";
+            }
+            hostSysStr += npu_config.host_sys[i];
+        }
+        aclError hostSysRet = at_npu::native::AclprofSetConfig(ACL_PROF_HOST_SYS, hostSysStr.c_str(), hostSysStr.c_str());
+        if (hostSysRet != ACL_SUCCESS) {
+            ASCEND_LOGE("Failed call aclprofSetConfig to ACL_PROF_HOST_SYS. error_code: %s",
+            static_cast<int>(hostSysRet));
+        }
+    }
     if (npu_config.op_attr) {
         datatype_config |= ACL_PROF_OP_ATTR;
     }

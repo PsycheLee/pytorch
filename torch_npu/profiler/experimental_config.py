@@ -54,6 +54,14 @@ class ExportType:
     Text = Constant.Text
 
 
+class HostSystem:
+    CPU = Constant.CPU
+    MEM = Constant.MEM
+    DISK = Constant.DISK
+    NET_WORK = Constant.NET_WORK
+    OSRT = Constant.OSRT
+
+
 class _ExperimentalConfig:
     def __init__(self,
                  profiler_level: int = Constant.LEVEL0,
@@ -65,6 +73,7 @@ class _ExperimentalConfig:
                  op_attr: bool = False,
                  gc_detect_threshold: float = None,
                  export_type: Union[str, list] = None,
+                 host_sys: Union[str, list] = None,
                  mstx_domain_include: list = None,
                  mstx_domain_exclude: list = None):
         self._profiler_level = profiler_level
@@ -77,6 +86,7 @@ class _ExperimentalConfig:
         self._data_simplification = data_simplification
         self.record_op_args = record_op_args
         self._export_type = self._conver_export_type_to_list(export_type)
+        self._host_sys = self._conver_host_sys_to_list(host_sys)
         self._op_attr = op_attr
         self._gc_detect_threshold = gc_detect_threshold
         self._mstx_domain_include = mstx_domain_include if mstx_domain_include else []
@@ -91,6 +101,7 @@ class _ExperimentalConfig:
                                                           record_op_args=self.record_op_args,
                                                           msprof_tx=self._msprof_tx,
                                                           op_attr=self._op_attr,
+                                                          host_sys=self._host_sys,
                                                           mstx_domain_include=self._mstx_domain_include,
                                                           mstx_domain_exclude=self._mstx_domain_exclude)
 
@@ -121,6 +132,21 @@ class _ExperimentalConfig:
         else:
             print_warn_msg(f"Invalid parameter export_type: {export_type}, reset it to text.")
             return [ExportType.Text]
+
+    def _conver_host_sys_to_list(self, host_sys: Union[str, list]) -> list:
+        if not host_sys:
+            return []
+        if isinstance(host_sys, str):
+            return [host_sys]
+        elif isinstance(host_sys, list):
+            try:
+                return list(set(host_sys))
+            except Exception as error:
+                print_warn_msg(f"Invalid parameter host_sys: {host_sys}, reset it to empty. Error is {error}")
+                return []
+        else:
+            print_warn_msg(f"Invalid parameter host_sys: {host_sys}, reset it to empty.")
+            return []
 
     def _check_params(self):
         if (self._profiler_level == Constant.LEVEL0 or self._profiler_level == Constant.LEVEL_NONE) and \
@@ -158,6 +184,10 @@ class _ExperimentalConfig:
         if not all(export_type in [ExportType.Text, ExportType.Db] for export_type in self._export_type):
             print_warn_msg("Invalid parameter export_type, reset it to text.")
             self._export_type = [ExportType.Text]
+        if not all(host_sys in [HostSystem.CPU, HostSystem.MEM, HostSystem.DISK, HostSystem.NET_WORK, HostSystem.OSRT]
+                   for host_sys in self._host_sys):
+            print_warn_msg("Invalid parameter host_sys, reset it to empty.")
+            self._host_sys = []
         if self._op_attr and ExportType.Db not in self._export_type:
             print_warn_msg("op_attr switch is invalid with export type set as text.")
             self._op_attr = False
