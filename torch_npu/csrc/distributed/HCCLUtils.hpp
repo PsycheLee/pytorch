@@ -168,7 +168,7 @@ inline bool getCvarBool(const std::vector<std::string> &env, bool def)
 }
 
 // RAII wrapper for HCCL communicator
-class C10_NPU_API HCCLComm {
+class HCCLComm {
 public:
     explicit HCCLComm(HcclComm hcclComm);
     HCCLComm() : HCCLComm(nullptr) {}

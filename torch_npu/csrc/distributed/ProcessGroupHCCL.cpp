@@ -402,7 +402,6 @@ void createFile(const char* path)
 
 constexpr int64_t kSynchronizeBusyWaitMillis = 10;
 constexpr int64_t maxOpNumPerSyncPoint = 2;
-const int64_t ProcessGroupHCCL::kProcessGroupHCCLOpTimeoutMillis = 10 * 1000;
 thread_local uint64_t ProcessGroupHCCL::hcclActiveGroupCounter_ = 0;
 const int64_t ProcessGroupHCCL::kWatchdogThreadSleepMillis = 1000;
 std::string ProcessGroupHCCL::perfdumppath = "";
@@ -413,6 +412,27 @@ int ProcessGroupHCCL::numRanks_ = -1;
 std::string ProcessGroupHCCL::exceptionMessage_ = "";
 std::atomic<bool> ProcessGroupHCCL::shouldDump_(false);
 std::shared_ptr<npu_logging::Logger> logger = npu_logging::logging().getLogger("torch.distributed");
+
+c10::intrusive_ptr<c10d::Backend> make_process_group_hccl(
+    const c10::intrusive_ptr<c10d::Store>& store,
+    int rank,
+    int size,
+    c10::intrusive_ptr<ProcessGroupHCCL::Options> options)
+{
+    c10::intrusive_ptr<c10d::Backend> process_group_hccl = c10::make_intrusive<ProcessGroupHCCL>(
+        store, rank, size, options);
+    return process_group_hccl;
+}
+
+c10::intrusive_ptr<c10d::Work> hccl_batch_isend_irecv(
+    const c10::intrusive_ptr<c10d::Backend> &process_group,
+    std::vector<std::string>& op_type,
+    std::vector<at::Tensor>& tensors,
+    std::vector<uint32_t> remote_rank_list)
+{
+    auto process_group_hccl = static_cast<ProcessGroupHCCL *>(process_group.get());
+    return process_group_hccl->batch_isend_irecv(op_type, tensors, remote_rank_list);
+}
 
 std::string dump_hccl_trace(
     bool includeCollectives,
@@ -2657,13 +2677,6 @@ void ProcessGroupHCCL::workEnqueue(c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL
         // get deadlock. Here we enqueue work without outputs_.
         workMetaList_.emplace_back(*work);
     }
-}
-
-ProcessGroupHCCL::Options::Options(bool is_high_priority_stream)
-    : c10d::Backend::Options(HCCL_BACKEND_NAME),
-      opTimeout(kProcessGroupHCCLOpTimeoutMillis),
-      is_high_priority_stream(is_high_priority_stream)
-{
 }
 
 std::shared_ptr<HCCLComm> ProcessGroupHCCL::getHcclCommByDevices(const std::vector<at::Device>& devices)

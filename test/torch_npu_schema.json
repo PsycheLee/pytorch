@@ -3282,5 +3282,13 @@
   "torch_c_func: npu_dropout_gen_mask": {
     "signature": "(const at::Tensor &self, at::IntArrayRef size, double p, int64_t seed, int64_t offset, c10::optional<bool> parallel, c10::optional<bool> sync) -> at::Tensor",
     "file": "third_party/op-plugin/op_plugin/include/ops.h"
+  },
+  "torch_c_func: make_process_group_hccl": {
+    "signature": "(const c10::intrusive_ptr<c10d::Store>& store, int rank, int size, c10::intrusive_ptr<ProcessGroupHCCL::Options> options = ProcessGroupHCCL::Options::create()) -> c10::intrusive_ptr<c10d::Backend>",
+    "file": "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
+  },
+  "torch_c_func: hccl_batch_isend_irecv": {
+    "signature": "(const c10::intrusive_ptr<c10d::Backend>& process_group, std::vector<std::string>& op_type, std::vector<at::Tensor>& tensors, std::vector<uint32_t> remote_rank_list) -> c10::intrusive_ptr<c10d::Work>",
+    "file": "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
   }
 }
