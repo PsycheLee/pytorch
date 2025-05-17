@@ -590,6 +590,8 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     terminateProcessGroup_(false),
     uid_(process_group_id++)
 {
+    std::string groupName = "group_name_" + options->group_id;
+    this->setGroupName(groupName);
     uint32_t hccl_event_timeout = c10_npu::option::OptionsManager::GetHCCLEventTimeout();
     uint32_t hccl_exec_timeout = c10_npu::option::OptionsManager::GetHCCLExecTimeout();
     if (hccl_event_timeout > 0) {

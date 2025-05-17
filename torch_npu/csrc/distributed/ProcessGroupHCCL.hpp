@@ -441,6 +441,12 @@ protected:
         int rank,
         c10d::OpType opType);
 
+    // Do not call this directly, use ProcessGroup::setGroupName instead.
+    void setGroupName(const std::string& name)
+    {
+        pg_name_ = name;
+    }
+
     static const int64_t kWatchdogThreadSleepMillis;
 
     // The store is used to broadcast the HCCL Master ID of rank 0.
@@ -581,6 +587,7 @@ protected:
     // Counting for the sequential number of HCCL collective call.
     uint64_t seq_{0};
 
+    std::string pg_name_;
 
     std::exception_ptr watchDogException_ = nullptr;
 
