@@ -401,7 +401,9 @@ public:
 
     int64_t getHcclComm(int rankid);
 
-    std::string getHcclCommName(int rankid);
+    void setHcclCommName(const std::string& hccl_comm_name);
+
+    std::string getHcclCommName(int rankid, bool init_comm = true);
 
     // Provides an API to abort the ProcessGroup (similar to hcclCommAbort)
     // instead of relying on ProcessGroupHCCL destructor.
@@ -422,7 +424,8 @@ protected:
     std::vector<std::shared_ptr<HCCLComm>>& getHCCLComm(
         const std::string& devicesKey,
         const std::vector<at::Device>& devices,
-        HcclCommType commType = HcclCommType::DEFAULT);
+        HcclCommType commType = HcclCommType::DEFAULT,
+        HcclCommConfig* commConfig = nullptr);
 
     // Get the data vol for HCCL operators.
     void recordDataVol(std::string opName, const std::string dataVol, const int currRank,
@@ -440,6 +443,12 @@ protected:
         std::vector<at::Device> devices,
         int rank,
         c10d::OpType opType);
+
+    // Do not call this directly, use ProcessGroup::setGroupName instead.
+    void setGroupName(const std::string& name)
+    {
+        pg_name_ = name;
+    }
 
     static const int64_t kWatchdogThreadSleepMillis;
 
@@ -481,6 +490,8 @@ protected:
     //
     //      Note that the order of the device for the tensor list matters.
     std::unordered_map<std::string, std::vector<std::shared_ptr<HCCLComm>>> devHCCLCommMap_;
+
+    std::unordered_map<std::string, std::string> devHCCLCommNameMap_;
 
     // Mutex to guard maps like devHCCLCommMap_.
     std::mutex mutex_;
@@ -581,6 +592,7 @@ protected:
     // Counting for the sequential number of HCCL collective call.
     uint64_t seq_{0};
 
+    std::string pg_name_;
 
     std::exception_ptr watchDogException_ = nullptr;
 
