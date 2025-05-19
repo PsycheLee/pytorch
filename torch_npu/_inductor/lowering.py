@@ -141,7 +141,6 @@ GENERATE_LIST = [
     # npu.npu_dtype_cast
     npu_dtype_cast,
     aten.select_scatter,
-    aten.slice_scatter,
     prims.broadcast_in_dim,
     prims.maximum,
     aten.ne,
@@ -187,6 +186,7 @@ LOWERING_OVERLOAD_OP = [
     aten.nll_loss_forward,
     aten.gather,
     aten.cat,
+    aten.slice_scatter,
     #aten.clone, cast permute_reshape will fail if enable this 
 ]
 
