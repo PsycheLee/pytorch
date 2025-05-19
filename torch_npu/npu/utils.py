@@ -83,9 +83,6 @@ def _parse_visible_devices() -> Union[List[int], List[str]]:
         if not elem:
             return rc
         x = int(elem)
-        # Repeated ordinal results in empty set
-        if x in rc:
-            return cast[List[int], []]
         rc.append(x)
 
     return rc
@@ -122,6 +119,9 @@ def _device_count_ascend_hal() -> int:
             return raw_cnt
         # Trim the list up to a maximum available device
         for idx, val in enumerate(visible_devices):
+            # `rts` need ascending order
+            if idx > 0 and val <= visible_devices[idx - 1]:
+                return 0
             if cast(int, val) >= raw_cnt:
                 return idx
     except OSError:
