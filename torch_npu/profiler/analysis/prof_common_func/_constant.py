@@ -122,6 +122,11 @@ class Constant(object):
     AicMetricsNone = "ACL_AICORE_NONE"
     Db = "db"
     Text = "text"
+    CPU = "cpu"
+    MEM = "mem"
+    DISK = "disk"
+    NET_WORK = "net_work"
+    OSRT = "osrt"
 
     # profiler end info
     END_INFO = "end_info"
