@@ -73,7 +73,7 @@ def graph_task_update_end(stream):
 
 
 @dataclass
-class GraphDispatchRecord:
+class _GraphDispatchRecord:
     """存储单次操作的完整记录"""
     event: Any = None
     handle: Any = None
@@ -82,7 +82,7 @@ class GraphDispatchRecord:
     op_cache_entry: Any = None
 
 
-class GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
+class _GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
     tensor_schema_name = {}
     update_stream = None
 
@@ -129,7 +129,7 @@ class GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
                 kwargs_ref[key] = TensorWeakRef(vaule)
             else:
                 kwargs_ref[key] = deepcopy(vaule)
-        return GraphDispatchRecord(event=event, handle=handle, kwargs=kwargs_ref, args=tuple(args_ref), op_cache_entry=func)
+        return _GraphDispatchRecord(event=event, handle=handle, kwargs=kwargs_ref, args=tuple(args_ref), op_cache_entry=func)
 
     def __torch_dispatch__(self, func, types, args=(), kwargs=None):
         if func.__name__ == "npu_fused_infer_attention_score":
@@ -164,7 +164,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
         return super().__new__(cls)
     
     def __init__(self):
-        self.graph_dispatch_mode = GraphDispatchMode()
+        self.graph_dispatch_mode = _GraphDispatchMode()
         self.auto_dispatch_capture = False
         return super().__init__()
 
