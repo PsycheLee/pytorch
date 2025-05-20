@@ -6,6 +6,7 @@ import torch
 import torch_npu
 from torch_npu.testing.testcase import TestCase, run_tests
 
+
 class TestAclgraphUpdate(TestCase):
 
     def test_ifa_update(self):
@@ -84,7 +85,7 @@ class TestAclgraphUpdate(TestCase):
                 query, key, value, num_heads=32, input_layout="BNSD", scale=scale, pre_tokens=65535, workspace=workspace,
                 next_tokens=65535, softmax_lse_flag=False, actual_seq_lengths=length, out=[output, softmax_lse])
 
-        g.update(cpu_update_input=[{"actual_seq_lengths":length_new}])
+        g.update(cpu_update_input=[{"actual_seq_lengths": length_new,}])
         g.replay()
         self.assertEqual(output.cpu(), res_src[0].cpu())
         self.assertEqual(softmax_lse.cpu(), res_src[1].cpu())
