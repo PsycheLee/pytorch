@@ -158,8 +158,6 @@ void SetPrecisionMode()
 
 void LazyInitAclopsCore()
 {
-    c10_npu::SetThreadAffinity(c10_npu::ThreadType::OTHER_THREAD);
-
 #ifndef BUILD_LIBTORCH
     PyThreadState *gilState = nullptr;
     if (PyGILState_Check()) {
@@ -175,8 +173,6 @@ void LazyInitAclopsCore()
         PyEval_RestoreThread(gilState);
     }
 #endif
-
-    c10_npu::SetThreadAffinity(c10_npu::ThreadType::MAIN_THREAD);
 }
 
 void LazyInitAclops()
@@ -198,14 +194,10 @@ void LazyInitAclops()
 
 void InitAclopsCore()
 {
-    SetThreadAffinity(c10_npu::ThreadType::OTHER_THREAD);
-
     SetPrecisionMode();
     MakeCompileCacheDirAndSetOption();
     GetAndSetDefaultJitCompileByAcl();
     SetHF32DefaultValue();
-
-    SetThreadAffinity(c10_npu::ThreadType::MAIN_THREAD);
 }
 
 void InitAclops()
