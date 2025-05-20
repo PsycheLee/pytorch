@@ -6,10 +6,11 @@ from dataclasses import dataclass, field
 from typing import List, Dict, Any, Optional, Tuple
 
 import torch
-from torch_npu._C import _weak_ref_tensor as TensorWeakRef
 import torch_npu._C
+from torch_npu._C import _weak_ref_tensor as TensorWeakRef
+from torch_npu.utils._error_code import ErrCode, pta_error
 from .utils import _dummy_type
-from .utils._error_code import ErrCode, pta_error
+
 
 
 if not hasattr(torch_npu._C, "_NPUStreamBase"):
@@ -74,7 +75,7 @@ def graph_task_update_end(stream):
 @dataclass
 class GraphDispatchRecord:
     """存储单次操作的完整记录"""
-    event: torch.npu.Event = None
+    event: Any = None
     handle: Any = None
     kwargs: Dict[str, Any] = field(default_factory=dict)
     args: Tuple[Any, ...] = field(default_factory=tuple)
@@ -83,10 +84,12 @@ class GraphDispatchRecord:
 
 class GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
     tensor_schema_name = {}
-    update_stream = torch.npu.Stream()
+    update_stream = None
 
     def __init__(self):
         self.graph_dispatch_records = []
+        if not self.update_stream:
+            self.update_stream = torch_npu.npu.Stream()
 
     @classmethod
     def update_schema(cls, name, schame):
@@ -107,7 +110,7 @@ class GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
                 graph_task_update_begin(self.update_stream, graph_dispatch_record.handle)
                 for key in update_input:
                     graph_dispatch_record.kwargs[key] = update_input[key]
-                graph_dispatch_record.func(*graph_dispatch_record.args, **graph_dispatch_record.kwargs)
+                graph_dispatch_record.op_cache_entry(*graph_dispatch_record.args, **graph_dispatch_record.kwargs)
                 graph_task_update_end(self.update_stream)
                 graph_dispatch_record.event.record(self.update_stream)
 
@@ -119,7 +122,7 @@ class GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
             else:
                 args_ref.append(deepcopy(element))
         kwargs_ref = {}
-        for key, vaule in kwargs.item():
+        for key, vaule in kwargs.items():
             if key == "out":
                 kwargs_ref[key] = [TensorWeakRef(vaule[0]), TensorWeakRef(vaule[1])]
             elif key in self.tensor_schema_name[str(func.__name__)]:
@@ -132,7 +135,7 @@ class GraphDispatchMode(torch.utils._python_dispatch.TorchDispatchMode):
         if func.__name__ == "npu_fused_infer_attention_score":
             raise RuntimeError("Only support npu_fused_infer_attention_score.out", pta_error(ErrCode.NOT_SUPPORT))
         elif func.__name__ == "npu_fused_infer_attention_score.out":
-            self._update_schema(str(func.__name__), str(func._schema))
+            self.update_schema(str(func.__name__), str(func._schema))
             stream = torch_npu.npu.current_stream()
             event = torch.npu.ExternalEvent()
             event.wait(stream)
@@ -163,7 +166,7 @@ class NPUGraph(torch_npu._C._NPUGraph):
     def __init__(self):
         self.graph_dispatch_mode = GraphDispatchMode()
         self.auto_dispatch_capture = False
-        return super.__init__()
+        return super().__init__()
 
     def capture_begin(self, pool=None, capture_error_mode="global"):
         r"""Begin capturing NPU work on the current stream.
