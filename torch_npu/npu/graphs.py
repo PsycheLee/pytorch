@@ -15,6 +15,11 @@ from torch.utils._pytree import (
 )
 
 
+__all__ = ["is_current_stream_capturing", "graph_pool_handle", "graph_task_group_begin",
+           "graph_task_group_end", "graph_task_update_begin", "graph_task_update_end",
+           "NPUGraph", "graph", "make_graphed_callables"]
+
+
 if not hasattr(torch_npu._C, "_NPUStreamBase"):
     # Define dummy base classes
     torch_npu._C.__dict__["_NPUGraph"] = _dummy_type("_NPUGraph")
@@ -36,10 +41,6 @@ from torch_npu._C import (  # noqa: F401
     _graph_task_update_begin,
     _graph_task_update_end,
 )
-
-
-__all__ = ["is_current_stream_capturing", "graph_pool_handle", "graph_task_group_begin", "graph_task_group_end",
-           "graph_task_update_begin", "graph_task_update_end", "NPUGraph", "graph", "make_graphed_callables"]
 
 
 def is_current_stream_capturing():
