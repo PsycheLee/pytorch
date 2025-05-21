@@ -279,6 +279,8 @@ HcclResult hcclCommSwitchNic(HcclComm comm, uint32_t nRanks, uint32_t *ranks, bo
     }
     TORCH_CHECK(func, "Failed to find function ", "HcclCommSwitchNic", DIST_ERROR(ErrCode::NOT_FOUND));
     auto ret = func(comm, nRanks, ranks, useBackup);
+}
+
 bool hcclSetGlobalCommInfoExist()
 {
     const static bool isSetGlobalCommInfoExist = []() -> bool {
