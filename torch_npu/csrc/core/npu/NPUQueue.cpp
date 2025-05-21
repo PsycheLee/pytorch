@@ -698,7 +698,9 @@ bool Repository::CheckInit() const
 
 void StartConsume(Repository *repo, c10::DeviceIndex device_id)
 {
-    SetThreadType(ThreadType::ACL_THREAD);
+    SetThreadName(ThreadType::aclThread);
+    SetThreadAffinity(device_id);
+
     aclError ret = c10_npu::SetDevice(device_id);
     if (ret != 0) {
         C10_NPU_SHOW_ERR_MSG();
@@ -810,7 +812,7 @@ void ReleaseQueue::PopFromReleaseQueue()
 
 void StartRelease(ReleaseQueue *releaseQue)
 {
-    SetThreadType(ThreadType::RELEASE_THREAD);
+    SetThreadName(ThreadType::releaseThread);
     SetThreadAffinity(releaseQue->GetDeviceID());
 
     while (releaseQue->GetStatus() != RepoStatus::CAN_EXIT) {
