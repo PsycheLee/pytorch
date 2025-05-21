@@ -1,3 +1,7 @@
+__all__ = ["is_current_stream_capturing", "graph_pool_handle", "graph_task_group_begin",
+           "graph_task_group_end", "graph_task_update_begin", "graph_task_update_end",
+           "NPUGraph", "graph", "make_graphed_callables"]
+
 import gc
 import re
 import typing
@@ -10,11 +14,6 @@ import torch_npu._C
 from torch_npu._C import _weak_ref_tensor as TensorWeakRef
 from torch_npu.utils._error_code import ErrCode, pta_error
 from .utils import _dummy_type
-
-
-__all__ = ["is_current_stream_capturing", "graph_pool_handle", "graph_task_group_begin",
-           "graph_task_group_end", "graph_task_update_begin", "graph_task_update_end",
-           "NPUGraph", "graph", "make_graphed_callables"]
 
 
 if not hasattr(torch_npu._C, "_NPUStreamBase"):
