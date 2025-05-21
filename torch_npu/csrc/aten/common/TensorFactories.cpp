@@ -16,7 +16,7 @@
 #include <ATen/record_function.h>
 
 #include "torch_npu/csrc/core/npu/NPUCachingAllocator.h"
-#include "torch_npu/csrc/core/npu/NPUSwapMemoryAllocator.h"
+#include "torch_npu/csrc/core/npu/NPUSwappedMemoryAllocator.h"
 #include "torch_npu/csrc/core/npu/NPUGuard.h"
 #include "torch_npu/csrc/aten/common/ResizeNpu.h"
 #include "torch_npu/csrc/framework/StorageDescHelper.h"
@@ -30,6 +30,7 @@
 #include "torch_npu/csrc/core/npu/NPUException.h"
 #include "torch_npu/csrc/core/NPUBridge.h"
 #include "torch_npu/csrc/core/NPUStorageImpl.h"
+#include "torch_npu/csrc/core/npu/NPUFunctions.h"
 #ifndef BUILD_LIBTORCH
 #include "torch_npu/csrc/profiler/utils.h"
 #endif
@@ -319,6 +320,8 @@ at::Tensor NPUNativeFunctions::unsafe_empty_with_format(
     // the specified internal format is preserved.
     if ((!keep_format) && at_npu::native::env::CheckForbidInternalFormat()) {
         dst_format = static_cast<int64_t>(FormatHelper::GetBaseFormat(static_cast<aclFormat>(dst_format)));
+        TORCH_WARN_ONCE("Cannot create tensor with interal format while allow_internel_format=False, "
+                        "tensor will be created with base format.");
     }
 
     return NPUNativeFunctions::empty_with_format(size, dtype_opt, layout_opt, device_opt, pin_memory_opt, dst_format);
@@ -409,7 +412,7 @@ at::Tensor &empty_out_npu(
     return result;
 }
 
-at::Tensor NPUNativeFunctions::empty_with_swap_memory(
+at::Tensor NPUNativeFunctions::empty_with_swapped_memory(
     c10::IntArrayRef size,
     c10::optional<at::ScalarType> dtype_opt,
     c10::optional<c10::Device> device_opt)
@@ -417,9 +420,8 @@ at::Tensor NPUNativeFunctions::empty_with_swap_memory(
 #ifndef BUILD_LIBTORCH
     torch_npu::profiler::NPURecordFunction profiler_guard;
 #endif
-    RECORD_FUNCTION("empty_with_swap_memory", std::vector<c10::IValue>({}));
-    // swap_memory is in CPU, so it doesn't need initialize_npu and NPUGuard
-    auto device_ = c10::device_or_default(device_opt);
+    RECORD_FUNCTION("empty_with_swapped_memory", std::vector<c10::IValue>({}));
+    auto device_ = device_opt.value_or(at::Device(c10::DeviceType::PrivateUse1, c10_npu::current_device()));
     torch_npu::utils::torch_check_npu(device_);
     torch_npu::utils::maybe_initialize_npu(device_);
     TORCH_CHECK(!(at::isComplexType(dtype_or_default(dtype_opt)) && !at_npu::native::env::CheckJitDisable()),
@@ -427,7 +429,7 @@ at::Tensor NPUNativeFunctions::empty_with_swap_memory(
                 PTA_ERROR(ErrCode::NOT_SUPPORT));
     check_size_nonnegative(size);
     c10_npu::NPUGuard guard_(device_);
-    c10::Allocator *allocator = c10_npu::NPUSwapMemoryAllocator::get();
+    c10::Allocator *allocator = c10_npu::NPUSwappedMemoryAllocator::get();
     int64_t nelements = c10::multiply_integers(size);
     auto dtype = c10::scalarTypeToTypeMeta(dtype_or_default(dtype_opt));
     int64_t size_bytes = nelements * dtype.itemsize();

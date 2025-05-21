@@ -10,6 +10,7 @@
 #include "torch_npu/csrc/toolkit/profiler/inc/data_reporter.h"
 #include "torch_npu/csrc/profiler/profiler_mgr.h"
 #include "torch_npu/csrc/profiler/mstx_mgr.h"
+#include "torch_npu/csrc/framework/interface/MsProfilerInterface.h"
 
 namespace torch_npu {
 namespace profiler {
@@ -54,13 +55,20 @@ struct MemoryUsage {
 struct ExperimentalConfig {
     ExperimentalConfig(std::string level = "Level0", std::string metrics = "ACL_AICORE_NONE",
                        bool l2_cache = false, bool record_op_args = false, bool msprof_tx = false,
-                       bool op_attr = false)
+                       bool op_attr = false, std::vector<std::string> host_sys = {}, std::vector<std::string> mstx_domain_include = {},
+                       std::vector<std::string> mstx_domain_exclude = {}, bool sys_io = false,
+                       bool sys_interconnection = false)
         : trace_level(level),
           metrics(metrics),
           l2_cache(l2_cache),
           record_op_args(record_op_args),
           msprof_tx(msprof_tx),
-          op_attr(op_attr) {}
+          op_attr(op_attr),
+          host_sys(host_sys),
+          mstx_domain_include(mstx_domain_include),
+          mstx_domain_exclude(mstx_domain_exclude),
+          sys_io(sys_io),
+          sys_interconnection(sys_interconnection) {}
     ~ExperimentalConfig() = default;
 
     std::string trace_level;
@@ -69,6 +77,11 @@ struct ExperimentalConfig {
     bool record_op_args;
     bool msprof_tx;
     bool op_attr;
+    std::vector<std::string> host_sys;
+    std::vector<std::string> mstx_domain_include;
+    std::vector<std::string> mstx_domain_exclude;
+    bool sys_io;
+    bool sys_interconnection;
 };
 
 struct NpuProfilerConfig {
@@ -114,14 +127,23 @@ void reportMarkDataToNpuProfiler(uint32_t category, const std::string &msg, uint
 
 void reportMemoryDataToNpuProfiler(const MemoryUsage& data);
 
-inline int mstxRangeStart(const char* message, const aclrtStream stream)
+inline void mstxMark(const char* message, const aclrtStream stream, const char* domain)
 {
-    return MstxMgr::GetInstance()->rangeStart(message, stream);
+    if (at_npu::native::IsSupportMstxFunc()) {
+        MstxMgr::GetInstance()->mark(message, stream, domain);
+    } else {
+        (void)at_npu::native::AclProfilingMarkEx(message, strlen(message), stream);
+    }
 }
 
-inline void mstxRangeEnd(int id)
+inline int mstxRangeStart(const char* message, const aclrtStream stream, const char* domain)
 {
-    MstxMgr::GetInstance()->rangeEnd(id);
+    return MstxMgr::GetInstance()->rangeStart(message, stream, domain);
+}
+
+inline void mstxRangeEnd(int id, const char* domain)
+{
+    MstxMgr::GetInstance()->rangeEnd(id, domain);
 }
 
 inline bool mstxEnable()
@@ -139,8 +161,10 @@ struct MstxRange {
         }
         rangeId = MstxMgr::GetInstance()->getRangeId();
         if (at_npu::native::IsSupportMstxDomainFunc()) {
-            domainHandle = MstxMgr::GetInstance()->createProfDomain(domainName.c_str());
-            at_npu::native::MstxDomainRangeStartA(domainHandle, message.c_str(), stream, rangeId);
+            if (MstxMgr::GetInstance()->isMstxTxDomainEnable(domainName)) {
+                domainHandle = MstxMgr::GetInstance()->createProfDomain(domainName);
+                at_npu::native::MstxDomainRangeStartA(domainHandle, message.c_str(), stream, rangeId);
+            }
         } else {
             at_npu::native::MstxRangeStartA(message.c_str(), stream, rangeId);
         }
@@ -152,7 +176,9 @@ struct MstxRange {
             return;
         }
         if (at_npu::native::IsSupportMstxDomainFunc()) {
-            at_npu::native::MstxDomainRangeEnd(domainHandle, rangeId);
+            if (domainHandle != nullptr) {
+                at_npu::native::MstxDomainRangeEnd(domainHandle, rangeId);
+            }
         } else {
             at_npu::native::MstxRangeEnd(rangeId);
         }

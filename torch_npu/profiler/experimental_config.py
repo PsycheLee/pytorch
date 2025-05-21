@@ -12,7 +12,8 @@ __all__ = [
     "supported_export_type",
     "ProfilerLevel",
     "AiCMetrics",
-    "ExportType"
+    "ExportType",
+    "HostSystem"
 ]
 
 
@@ -54,6 +55,14 @@ class ExportType:
     Text = Constant.Text
 
 
+class HostSystem:
+    CPU = Constant.CPU
+    MEM = Constant.MEM
+    DISK = Constant.DISK
+    NETWORK = Constant.NETWORK
+    OSRT = Constant.OSRT
+
+
 class _ExperimentalConfig:
     def __init__(self,
                  profiler_level: int = Constant.LEVEL0,
@@ -64,7 +73,12 @@ class _ExperimentalConfig:
                  record_op_args: bool = False,
                  op_attr: bool = False,
                  gc_detect_threshold: float = None,
-                 export_type: Union[str, list] = None):
+                 export_type: Union[str, list] = None,
+                 host_sys: list = None,
+                 mstx_domain_include: list = None,
+                 mstx_domain_exclude: list = None,
+                 sys_io: bool = False,
+                 sys_interconnection: bool = False):
         self._profiler_level = profiler_level
         self._aic_metrics = aic_metrics
         if self._profiler_level != Constant.LEVEL_NONE:
@@ -75,9 +89,16 @@ class _ExperimentalConfig:
         self._data_simplification = data_simplification
         self.record_op_args = record_op_args
         self._export_type = self._conver_export_type_to_list(export_type)
+        self._host_sys = host_sys if host_sys else []
         self._op_attr = op_attr
         self._gc_detect_threshold = gc_detect_threshold
+        self._mstx_domain_include = mstx_domain_include if mstx_domain_include else []
+        self._mstx_domain_exclude = mstx_domain_exclude if mstx_domain_exclude else []
+        self._sys_io = sys_io
+        self._sys_interconnection = sys_interconnection
         self._check_params()
+        self._check_mstx_domain_params()
+        self._check_host_sys_params()
 
     def __call__(self) -> torch_npu._C._profiler._ExperimentalConfig:
         return torch_npu._C._profiler._ExperimentalConfig(trace_level=self._profiler_level,
@@ -85,7 +106,12 @@ class _ExperimentalConfig:
                                                           l2_cache=self._l2_cache,
                                                           record_op_args=self.record_op_args,
                                                           msprof_tx=self._msprof_tx,
-                                                          op_attr=self._op_attr)
+                                                          op_attr=self._op_attr,
+                                                          host_sys=self._host_sys,
+                                                          mstx_domain_include=self._mstx_domain_include,
+                                                          mstx_domain_exclude=self._mstx_domain_exclude,
+                                                          sys_io=self._sys_io,
+                                                          sys_interconnection=self._sys_interconnection)
 
     @property
     def export_type(self):
@@ -163,3 +189,53 @@ class _ExperimentalConfig:
                 self._gc_detect_threshold = None
             elif self._gc_detect_threshold == 0.0:
                 print_info_msg("Parameter gc_detect_threshold is set to 0, it will collect all gc events.")
+        if not isinstance(self._sys_io, bool):
+            print_warn_msg("Invalid parameter sys_io, which must be of boolean type, reset it to False.")
+            self._sys_io = False
+        if not isinstance(self._sys_interconnection, bool):
+            print_warn_msg("Invalid parameter sys_interconnection, which must be of boolean type, reset it to False.")
+            self._sys_interconnection = False
+
+    def _check_mstx_domain_params(self):
+        if not self._msprof_tx:
+            if self._mstx_domain_include or self._mstx_domain_exclude:
+                print_warn_msg("mstx_domain_include and mstx_domain_exclude are only valid when msprof_tx is True.")
+            self._mstx_domain_include = []
+            self._mstx_domain_exclude = []
+            return
+        if self._mstx_domain_include:
+            if not isinstance(self._mstx_domain_include, list):
+                print_warn_msg("Invalid parameter mstx_domain_include, which must be of list type, " \
+                               "reset it to default.")
+                self._mstx_domain_include = []
+            if any(not isinstance(domain, str) for domain in self._mstx_domain_include):
+                print_warn_msg("Invalid parameter mstx_domain_include, which contents must be of str type, " \
+                               "reset it to default.")
+                self._mstx_domain_include = []
+            else:
+                self._mstx_domain_include = list(set(self._mstx_domain_include))
+        if self._mstx_domain_exclude:
+            if not isinstance(self._mstx_domain_exclude, list):
+                print_warn_msg("Invalid parameter mstx_domain_exclude, which must be of list type, " \
+                               "reset it to default.")
+                self._mstx_domain_exclude = []
+            if any(not isinstance(domain, str) for domain in self._mstx_domain_exclude):
+                print_warn_msg("Invalid parameter _mstx_domain_exclude, which contents must be of str type, " \
+                               "reset it to default.")
+                self._mstx_domain_exclude = []
+            else:
+                self._mstx_domain_exclude = list(set(self._mstx_domain_exclude))
+        if self._mstx_domain_include and self._mstx_domain_exclude:
+            print_warn_msg("Parameter mstx_domain_include and mstx_domain_exclude can not be both set, " \
+                           "only mstx_domain_include will work.")
+            self._mstx_domain_exclude = []
+
+    def _check_host_sys_params(self):
+        if not isinstance(self._host_sys, list):
+            print_warn_msg("Invalid parameter host_sys, which must be of list type, reset it to empty.")
+            self._host_sys = []
+        if not all(host_sys in [HostSystem.CPU, HostSystem.MEM, HostSystem.DISK, HostSystem.NETWORK, HostSystem.OSRT]
+                   for host_sys in self._host_sys):
+            print_warn_msg("Invalid parameter host_sys, reset it to empty.")
+            self._host_sys = []
+        self._host_sys = list(set(str(item) for item in self._host_sys))

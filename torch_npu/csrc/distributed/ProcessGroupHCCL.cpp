@@ -20,6 +20,8 @@
 #include <c10d/TraceUtils.h>
 #include <c10d/Utils.hpp>
 
+#include <arpa/inet.h>
+
 #include "op_plugin/OpInterface.h"
 #include "third_party/acl/inc/acl/acl.h"
 #include "third_party/acl/inc/acl/acl_base.h"
@@ -1572,9 +1574,8 @@ void ProcessGroupHCCL::heartbeatMonitor()
 
 void ProcessGroupHCCL::hcclCommWatchdog()
 {
+    c10_npu::SetThreadType(c10_npu::ThreadType::WATCHDOG_THREAD);
     try {
-        c10_npu::SetThreadName(c10_npu::ThreadType::hcclCommWatchdogThread);
-
         VLOG(2) << "[Rank " << rank_ << "] HCCL watchdog thread started!";
         if (monitorThreadEnabled_.load()) {
             hcclHeartbeatMonitorThread_ = std::thread(&ProcessGroupHCCL::heartbeatMonitor, this);
@@ -1700,7 +1701,6 @@ void ProcessGroupHCCL::workCleanupLoop()
             try {
                 if (needSetDevice) {
                     c10::DeviceIndex device = static_cast<int>(work.devices_[0].index());
-                    c10_npu::SetThreadAffinity(device);
                     NPU_CHECK_ERROR(c10_npu::SetDevice(device));
                     deviceId_ = static_cast<int>(work.devices_[0].index());
                     needSetDevice = false;
@@ -2033,7 +2033,7 @@ bool ProcessGroupHCCL::recordHcclStatus(const std::string path, bool end, bool e
                 outfile << ", {";
             }
             outfile << "\"seq\":" << info->second.seq << ", \"op_type\":\"" << info->second.opType;
-            outfile << "\", \"pg_id\":" << info->second.pgId << ", \"comm_ids\":\"" << info->second.commIds;
+            outfile << "\", \"pg_id\":\"" << info->second.pgId << "\", \"comm_ids\":\"" << info->second.commIds;
             outfile << "\", \"status\":\""<< info->second.status << "\"}";
             first_op = false;
         }
@@ -2108,6 +2108,47 @@ std::vector<std::shared_ptr<HCCLComm>>& ProcessGroupHCCL::getHCCLComm(
     return createHCCLComm(devicesKey, devices, commType, commConfig, p2pRank);
 }
 
+void setGlobalCommInfoToHccl(std::string master_addr, uint32_t master_port)
+{
+    const char* envPtr;
+    if (master_addr.empty()) {
+        ASCEND_LOGI("Failed to get TCP info for hcclSetGlobalCommInfo.");
+        return;
+    }
+    struct sockaddr_in sa;
+    inet_pton(AF_INET, std::string(master_addr).c_str(), &(sa.sin_addr));
+    uint32_t masterIp = ntohl(sa.sin_addr.s_addr);
+    if (!master_port) {
+        ASCEND_LOGI("Failed to get TCP info for hcclSetGlobalCommInfo.");
+        return;
+    }
+    uint32_t masterPort = master_port;
+    envPtr = std::getenv("WORLD_SIZE");
+    if (envPtr == nullptr) {
+        ASCEND_LOGI("Failed to get env info for hcclSetGlobalCommInfo.");
+        return;
+    }
+    uint32_t totalRankSize = std::stoi(std::string(envPtr));
+    envPtr = std::getenv("GROUP_RANK");
+    if (envPtr == nullptr) {
+        ASCEND_LOGI("Failed to get env info for hcclSetGlobalCommInfo.");
+        return;
+    }
+    uint32_t nodeID = std::stoi(std::string(envPtr));
+    envPtr = std::getenv("LOCAL_WORLD_SIZE");
+    if (envPtr == nullptr) {
+        ASCEND_LOGI("Failed to get env info for hcclSetGlobalCommInfo.");
+        return;
+    }
+    uint32_t localRankSize = std::stoi(std::string(envPtr));
+    auto info = hcclSetGlobalCommInfo(masterIp, masterPort, totalRankSize, nodeID, localRankSize);
+    if (info == HCCL_SUCCESS) {
+        ASCEND_LOGI("Succeeded to set global HCCL communication information.");
+    } else {
+        ASCEND_LOGI("Failed to set global HCCL communication information.");
+    }
+}
+
 void ProcessGroupHCCL::createHCCLComm(
     const std::string& devicesKey,
     const std::vector<at::Device>& devices,
@@ -2131,6 +2172,14 @@ void ProcessGroupHCCL::createHCCLComm(
         int rank = getRank() * static_cast<int>(devices.size()) + static_cast<int>(i);
 
         HcclCommConfig config;
+
+        if (options_->global_ranks_in_group.empty()) {
+            if (!hcclSetGlobalCommInfoExist()) {
+                ASCEND_LOGI("The hcclSetGlobalCommInfo does not exist. Skip it.");
+            } else {
+                setGlobalCommInfoToHccl(options_->master_addr, options_->master_port);
+            }
+        }
 
         npuGuard.set_index(devices[i].index());
         switch (commType) {
@@ -3627,7 +3676,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allreduce(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApi("HcclAllreduce", hccl_call);
+            at_npu::native::OpCommand::RunOpApiV2("HcclAllreduce", hccl_call);
 
             return HCCL_SUCCESS;
         },
@@ -3703,7 +3752,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::batch_isend_irecv(
                 *is_dispatched = true;
                 return hccl_result;
 			};
-            at_npu::native::OpCommand::RunOpApi("HcclBatchSendRecv", hccl_call);
+            at_npu::native::OpCommand::RunOpApiV2("HcclBatchSendRecv", hccl_call);
             return HCCL_SUCCESS;
         },
         [&](std::vector<c10_npu::NPUStream>& hcclStreams, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {
@@ -3751,7 +3800,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::broadcast(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApi("HcclBroadcast", hccl_call);
+            at_npu::native::OpCommand::RunOpApiV2("HcclBroadcast", hccl_call);
 
             return HCCL_SUCCESS;
         },
@@ -3869,7 +3918,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApi("HcclReduce", hccl_call);
+            at_npu::native::OpCommand::RunOpApiV2("HcclReduce", hccl_call);
 
             return HCCL_SUCCESS;
         },
@@ -3929,7 +3978,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_oop(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApi("HcclReduce", hccl_call);
+            at_npu::native::OpCommand::RunOpApiV2("HcclReduce", hccl_call);
 
             return HCCL_SUCCESS;
         },
@@ -4060,7 +4109,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base_uneven(
                     *is_dispatched = true;
                     return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApi("HcclReduceScatterV", hccl_call);
+            at_npu::native::OpCommand::RunOpApiV2("HcclReduceScatterV", hccl_call);
 
             return HCCL_SUCCESS;
         },
@@ -4145,7 +4194,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base_uneven(
                     *is_dispatched = true;
                     return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApi("HcclAllGatherV", hccl_call);
+            at_npu::native::OpCommand::RunOpApiV2("HcclAllGatherV", hccl_call);
 
             return HCCL_SUCCESS;
         },
@@ -4208,7 +4257,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                     *is_dispatched = true;
                     return hccl_result;
                 };
-                at_npu::native::OpCommand::RunOpApi("HcclAllgather", hccl_call);
+                at_npu::native::OpCommand::RunOpApiV2("HcclAllgather", hccl_call);
 
                 return HCCL_SUCCESS;
             },
@@ -4295,7 +4344,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather(
                         *is_dispatched = true;
                         return hccl_result;
                 };
-                at_npu::native::OpCommand::RunOpApi("HcclAllGatherV", hccl_call);
+                at_npu::native::OpCommand::RunOpApiV2("HcclAllGatherV", hccl_call);
 
                 return HCCL_SUCCESS;
             },
@@ -4451,7 +4500,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::allgather_togather(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApi("HcclAllGather", hccl_call);
+            at_npu::native::OpCommand::RunOpApiV2("HcclAllGather", hccl_call);
 
             return HCCL_SUCCESS;
         },
@@ -4502,7 +4551,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_allgather_base(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApi("HcclAllGather", hccl_call);
+            at_npu::native::OpCommand::RunOpApiV2("HcclAllGather", hccl_call);
 
             return HCCL_SUCCESS;
         },
@@ -4550,7 +4599,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApi("HcclReduceScatter", hccl_call);
+            at_npu::native::OpCommand::RunOpApiV2("HcclReduceScatter", hccl_call);
 
             return HCCL_SUCCESS;
         },
@@ -4641,7 +4690,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::reduce_scatter(
                         *is_dispatched = true;
                         return hccl_result;
                 };
-                at_npu::native::OpCommand::RunOpApi("HcclReduceScatterV", hccl_call);
+                at_npu::native::OpCommand::RunOpApiV2("HcclReduceScatterV", hccl_call);
 
                 return HCCL_SUCCESS;
             },
@@ -4746,7 +4795,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::_reduce_scatter_base(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApi("HcclReduceScatter", hccl_call);
+            at_npu::native::OpCommand::RunOpApiV2("HcclReduceScatter", hccl_call);
 
             return HCCL_SUCCESS;
         },
@@ -4922,7 +4971,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::scatter(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApi("HcclScatter", hccl_call);
+            at_npu::native::OpCommand::RunOpApiV2("HcclScatter", hccl_call);
 
             return HCCL_SUCCESS;
         },
@@ -4974,7 +5023,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::send(std::vector<at::Tensor>& t
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApi("HcclSend", hccl_call);
+            at_npu::native::OpCommand::RunOpApiV2("HcclSend", hccl_call);
 
             return HCCL_SUCCESS;
         },
@@ -5009,7 +5058,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::recv(std::vector<at::Tensor>& t
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApi("HcclRecv", hccl_call);
+            at_npu::native::OpCommand::RunOpApiV2("HcclRecv", hccl_call);
 
             return HCCL_SUCCESS;
         },
@@ -5115,7 +5164,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                         *is_dispatched = true;
                         return hccl_result;
                     };
-                    at_npu::native::OpCommand::RunOpApi("HcclAlltoAll", hccl_call);
+                    at_npu::native::OpCommand::RunOpApiV2("HcclAlltoAll", hccl_call);
                     return HCCL_SUCCESS;
                 },
             [&](std::vector<c10_npu::NPUStream>&, c10::intrusive_ptr<ProcessGroupHCCL::WorkHCCL>&) {},
@@ -5217,7 +5266,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall_base(
                     *is_dispatched = true;
                     return hccl_result;
                 };
-                at_npu::native::OpCommand::RunOpApi("HcclAlltoAllV", hccl_call);
+                at_npu::native::OpCommand::RunOpApiV2("HcclAlltoAllV", hccl_call);
 
                 return HCCL_SUCCESS;
             },
@@ -5344,7 +5393,7 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::alltoall(
                 *is_dispatched = true;
                 return hccl_result;
             };
-            at_npu::native::OpCommand::RunOpApi("HcclAlltoAllV", hccl_call);
+            at_npu::native::OpCommand::RunOpApiV2("HcclAlltoAllV", hccl_call);
 
             return HCCL_SUCCESS;
         },

@@ -42,9 +42,9 @@
 #include "torch_npu/csrc/utils/LazyInit.h"
 #include "third_party/acl/inc/acl/acl.h"
 #include "torch_npu/csrc/profiler/python/combined_traceback.h"
-#include "torch_npu/csrc/profiler/msprof_tx.h"
 #include "torch_npu/csrc/core/npu/interface/OpInterface.h"
 #include "torch_npu/csrc/core/npu/GetCANNInfo.h"
+#include "torch_npu/csrc/core/npu/NPUWorkspaceAllocator.h"
 #include "op_plugin/utils/custom_functions/opapi/FFTCommonOpApi.h"
 
 struct NPUDeviceProp {
@@ -490,19 +490,6 @@ void RegisterNpuPluggableAllocator(PyObject* module)
             });
 }
 
-PyObject* THNPModule_msTxMark(PyObject* self, PyObject* args)
-{
-    HANDLE_TH_ERRORS
-    const char *input_string;
-    if (!PyArg_ParseTuple(args, "s", &input_string)) {
-        return nullptr;
-    }
-    torch_npu::profiler::Mark(input_string);
-
-    Py_RETURN_NONE;
-    END_HANDLE_TH_ERRORS
-}
-
 static PyObject* THNPModule_initExtension(PyObject* self, PyObject* noargs)
 {
     HANDLE_TH_ERRORS
@@ -817,6 +804,40 @@ PyObject* THNPModule_setStream_wrap(
     END_HANDLE_TH_ERRORS
 }
 
+PyObject* THNPModule_npu_eraseStream_wrap(PyObject* self, PyObject* args, PyObject* kwargs)
+{
+    HANDLE_TH_ERRORS
+    PyObject *tensor_obj = nullptr;
+    int64_t stream_id = 0;
+    int64_t device_index = 0;
+    int64_t device_type = 0;
+
+    constexpr const char* kwlist[] = {
+        "tensor", "stream_id", "device_index", "device_type", nullptr};
+    if (!PyArg_ParseTupleAndKeywords(
+        args,
+        kwargs,
+        "OLLL",
+        const_cast<char**>(kwlist),
+        &tensor_obj,
+        &stream_id,
+        &device_index,
+        &device_type)) {
+    }
+
+    if (!THPVariable_Check(tensor_obj)) {
+        TORCH_CHECK(false, "tensor is not torch.Tensor.", PTA_ERROR(ErrCode::TYPE));
+    }
+
+    // 获取 at::Tensor
+    at::Tensor tensor = THPVariable_Unpack(tensor_obj);
+    auto stream = c10_npu::NPUStream::unpack3(
+        stream_id, device_index, static_cast<c10::DeviceType>(device_type));
+    c10_npu::NPUCachingAllocator::eraseStream(tensor.storage().data_ptr(), stream);
+    Py_RETURN_NONE;
+    END_HANDLE_TH_ERRORS
+}
+
 PyObject* THNPModule_isCurrentStreamCapturing_wrap(
     PyObject* self,
     PyObject* noargs)
@@ -1039,6 +1060,16 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
         segments.append(segmentInfoToDict(segmentInfo));
     }
 
+    auto workspace_snapshot = c10_npu::NPUWorkspaceAllocator::snapshot();
+    for (int i = 0; i < workspace_snapshot.segments.size(); i++) {
+        segments.append(segmentInfoToDict(workspace_snapshot.segments[i]));
+    }
+
+    for (int i = 0; i < workspace_snapshot.device_traces.size(); i++) {
+        snapshot.device_traces[i].insert(snapshot.device_traces[i].begin(), workspace_snapshot.device_traces[i].begin(),
+                                         workspace_snapshot.device_traces[i].end());
+    }
+
     py::list traces;
     py::str action_s = "action";
     py::str alloc_s = "alloc";
@@ -1050,6 +1081,7 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
     py::str segment_unmap_s = "segment_unmap";
 
     py::str snapshot_s = "snapshot";
+    py::str workspace_snapshot_s = "workspace_snapshot";
     py::str oom_s = "oom";
     py::str device_free_s = "device_free";
 
@@ -1071,6 +1103,8 @@ PyObject* THNPModule_memorySnapshot(PyObject* _unused, PyObject* noargs)
                 return oom_s;
             case TraceEntry::SNAPSHOT:
                 return snapshot_s;
+            case TraceEntry::WORKSPACE_SNAPSHOT:
+                return workspace_snapshot_s;
             case TraceEntry::SEGMENT_UNMAP:
                 return segment_unmap_s;
             case TraceEntry::SEGMENT_MAP:
@@ -1502,24 +1536,20 @@ PyObject* THNPModule_npu_get_silent_check_version(PyObject* self, PyObject* noar
     END_HANDLE_TH_ERRORS
 }
 
-PyObject* THNPModule_npu_set_thread_affinity(PyObject* self, PyObject* noargs)
+PyObject* THNPModule_npu_set_thread_affinity(PyObject* self, PyObject* args)
 {
     HANDLE_TH_ERRORS
-    int device_index;
-    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::GetDevice(&device_index));
-    c10::DeviceIndex device = static_cast<c10::DeviceIndex>(device_index);
-    c10_npu::SetThreadAffinity(device, c10_npu::ThreadType::mainThread);
-    Py_RETURN_NONE;
-    END_HANDLE_TH_ERRORS
-}
+    int core_start;
+    int core_end;
+    if (!PyArg_ParseTuple(args, "ii", &core_start, &core_end)) {
+        throw torch::TypeError("Pybind failed to parse parameters." + PTA_ERROR(ErrCode::TYPE));
+    }
 
-PyObject* THNPModule_npu_reset_thread_affinity(PyObject* self, PyObject* noargs)
-{
-    HANDLE_TH_ERRORS
-    int device_index;
-    NPU_CHECK_ERROR_WITHOUT_UCE(c10_npu::GetDevice(&device_index));
-    c10::DeviceIndex device = static_cast<c10::DeviceIndex>(device_index);
-    c10_npu::SetThreadAffinity(device, c10_npu::ThreadType::unknownThread);
+    if (core_start == -1) {
+        c10_npu::SetThreadAffinity(c10_npu::ThreadType::OTHER_THREAD);
+    } else {
+        c10_npu::SetThreadAffinity(core_start, core_end);
+    }
     Py_RETURN_NONE;
     END_HANDLE_TH_ERRORS
 }
@@ -1613,6 +1643,7 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_getCurrentStream", (PyCFunction)THNPModule_getCurrentStream_wrap, METH_O, nullptr},
     {"_npu_getDefaultStream", (PyCFunction)THNPModule_getDefaultStream_wrap, METH_O, nullptr},
     {"_npu_setStream", (PyCFunction)THNPModule_setStream_wrap,  METH_VARARGS | METH_KEYWORDS, nullptr},
+    {"_npu_eraseStream", (PyCFunction)THNPModule_npu_eraseStream_wrap, METH_VARARGS | METH_KEYWORDS, nullptr},
     {"_npu_isCurrentStreamCapturing", (PyCFunction)THNPModule_isCurrentStreamCapturing_wrap, METH_NOARGS, nullptr},
     {"_npu_is_jit_compile_false", (PyCFunction)THNPModule_is_jit_compile_false_wrap, METH_NOARGS, nullptr},
     {"_npu_setMemoryFraction", (PyCFunction) THNPModule_setMemoryFraction, METH_VARARGS, nullptr},
@@ -1642,12 +1673,10 @@ static struct PyMethodDef THNPModule_methods[] = {
     {"_npu_get_sync_debug_mode", (PyCFunction)THNPModule_npu_get_sync_debug_mode, METH_NOARGS, nullptr},
     {"_tensor_construct_from_storage", (PyCFunction)THNPModule_tensor_construct_from_storage, METH_VARARGS, nullptr},
     {"_tensor_storage_resize", (PyCFunction)THNPModule_tensor_storage_resize, METH_VARARGS, nullptr},
-    {"_mark", (PyCFunction)THNPModule_msTxMark, METH_VARARGS, nullptr},
     {"_npu_set_call_state", (PyCFunction)THNPModule_npu_set_call_state, METH_O, nullptr},
     {"_npu_set_module_train_state", (PyCFunction)THNPModule_npu_set_module_train_state, METH_O, nullptr},
     {"_get_silent_check_version", (PyCFunction)THNPModule_npu_get_silent_check_version, METH_NOARGS, nullptr},
-    {"_npu_set_threads_affinity", (PyCFunction)THNPModule_npu_set_thread_affinity, METH_NOARGS, nullptr},
-    {"_npu_reset_threads_affinity", (PyCFunction)THNPModule_npu_reset_thread_affinity, METH_NOARGS, nullptr},
+    {"_npu_set_thread_affinity", (PyCFunction)THNPModule_npu_set_thread_affinity, METH_VARARGS, nullptr},
     {"_npu_set_fft_plan_cache_max_size", (PyCFunction)THNPModule_npu_set_fft_plan_cache_max_size, METH_VARARGS, nullptr},
     {"_npu_get_fft_plan_cache_max_size", (PyCFunction)THNPModule_npu_get_fft_plan_cache_max_size, METH_NOARGS, nullptr},
     {"_npu_get_fft_plan_cache_size", (PyCFunction)THNPModule_npu_get_fft_plan_cache_size, METH_NOARGS, nullptr},

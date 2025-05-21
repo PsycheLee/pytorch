@@ -130,6 +130,8 @@ uint64_t ProfilerMgr::PrepareProfilerConfig(const NpuTraceConfig &npu_config)
             ASCEND_LOGW("not support to set config for sys-hardware-mem.");
         }
     }
+    PrepareProfilerHostSysConfig(npu_config.host_sys);
+    PrepareProfilerDeviceSysConfig(npu_config);
     if (npu_config.op_attr) {
         datatype_config |= ACL_PROF_OP_ATTR;
     }
@@ -137,6 +139,44 @@ uint64_t ProfilerMgr::PrepareProfilerConfig(const NpuTraceConfig &npu_config)
     return datatype_config;
 }
 
+void ProfilerMgr::PrepareProfilerHostSysConfig(const std::vector<std::string> &host_sys)
+{
+    if (!host_sys.empty()) {
+        std::string hostSysStr;
+        for (size_t i = 0; i < host_sys.size(); ++i) {
+            if (i > 0) {
+                hostSysStr += ",";
+            }
+            hostSysStr += host_sys[i];
+        }
+        aclError hostSysRet = at_npu::native::AclprofSetConfig(ACL_PROF_HOST_SYS, hostSysStr.c_str(), hostSysStr.size());
+        if (hostSysRet != ACL_SUCCESS) {
+            ASCEND_LOGE("Failed call aclprofSetConfig to ACL_PROF_HOST_SYS. error_code: %d",
+                static_cast<int>(hostSysRet));
+        }
+    }
+}
+
+void ProfilerMgr::PrepareProfilerDeviceSysConfig(const NpuTraceConfig &npu_config)
+{
+    if (npu_config.sys_io) {
+        const std::string sysIoFreq = "100";
+        aclError sysIoRet = at_npu::native::AclprofSetConfig(ACL_PROF_SYS_IO_FREQ, sysIoFreq.c_str(), sysIoFreq.size());
+        if (sysIoRet != ACL_SUCCESS) {
+            ASCEND_LOGW("Failed call aclprofSetConfig to ACL_PROF_SYS_IO_FREQ. error_code : %d",
+                        static_cast<int>(sysIoRet));
+        }
+    }
+    if (npu_config.sys_interconnection) {
+        const std::string sysInterconnectionFreq  = "50";
+        aclError sysInterconnectionRet =
+          at_npu::native::AclprofSetConfig(ACL_PROF_SYS_INTERCONNECTION_FREQ, sysInterconnectionFreq.c_str(), sysInterconnectionFreq.size());
+        if (sysInterconnectionRet != ACL_SUCCESS) {
+            ASCEND_LOGW("Failed call aclprofSetConfig to ACL_PROF_SYS_INTERCONNECTION_FREQ. error_code : %d",
+                        static_cast<int>(sysInterconnectionRet));
+        }
+    }
+}
 
 aclprofAicoreMetrics ProfilerMgr::PrepareProfilerAicMetrics(const NpuTraceConfig &npu_config)
 {
@@ -211,6 +251,8 @@ void ProfilerMgr::Start(const NpuTraceConfig &npu_config, bool cpu_trace)
     }
     enable_warmup_.store(false);
     msprof_tx_.store(npu_config.msprof_tx);
+    mstx_domain_include_ = npu_config.mstx_domain_include;
+    mstx_domain_exclude_ = npu_config.mstx_domain_exclude;
     if (npu_config.record_op_args) {
         record_op_args_.store(true);
         const std::string op_dump_path = std::string(path_.begin(), path_.begin() + path_.find_last_not_of("/") + 1) +
@@ -236,6 +278,8 @@ void ProfilerMgr::Stop()
         profConfig_ = nullptr;
     }
     msprof_tx_.store(false);
+    mstx_domain_include_.clear();
+    mstx_domain_exclude_.clear();
     report_enable_.store(false);
     enable_warmup_.store(false);
     if (record_op_args_.load()) {
@@ -333,6 +377,23 @@ int8_t ProfilerMgr::GetTraceLevel()
 int8_t GetTraceLevel()
 {
     return ProfilerMgr::GetInstance()->GetTraceLevel();
+}
+
+bool ProfilerMgr::IsMstxDomainEnabled(const std::string &domainName)
+{
+    if (mstx_domain_include_.empty() && mstx_domain_exclude_.empty()) {
+        return true;
+    }
+    if (!mstx_domain_include_.empty()) {
+        return std::find(mstx_domain_include_.begin(), mstx_domain_include_.end(), domainName) !=
+            mstx_domain_include_.end();
+    }
+    if (!mstx_domain_exclude_.empty()) {
+        return std::find(mstx_domain_exclude_.begin(), mstx_domain_exclude_.end(), domainName) ==
+            mstx_domain_exclude_.end();
+    }
+    // both not empty, enable all domains
+    return true;
 }
 } // profiler
 } // torch_npu

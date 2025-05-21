@@ -1,3 +1,5 @@
+__all__ = ["erase_stream"]
+
 import os
 import sys
 import types
@@ -58,6 +60,7 @@ from torch_npu.utils import _register_ops_under_dtensor_rules
 from torch_npu.utils.exposed_api import public_npu_functions
 from torch_npu.distributed.checkpoint.checkpoint import _apply_dcp_patch
 from torch_npu.npu._stream_check import apply_sanitizer_patch
+from torch_npu.npu.utils import _erase_stream as erase_stream
 from torch_npu.utils._error_code import ErrCode, pta_error, _except_handler
 from torch_npu.asd.asd import _asd_patch
 from torch_npu._C._distributed_c10d import ParallelStore
@@ -68,9 +71,6 @@ del _op_plugin_docs
 
 
 _cann_package_check()
-
-
-__all__ = []
 
 
 def _wrap_torch_error_func(func):
@@ -162,6 +162,8 @@ def _apply_distributed_methods_patch():
     torch.distributed.distributed_c10d.gather_object = torch_npu.distributed.distributed_c10d._gather_object
     torch.distributed.is_hccl_available = torch_npu.distributed.is_hccl_available
     torch.distributed.reinit_process_group = torch_npu.distributed.reinit_process_group
+    torch.distributed.distributed_c10d.rendezvous = torch_npu.distributed.distributed_c10d._trigger_rendezvous_decorator(torch.distributed.distributed_c10d.rendezvous)    
+    torch.distributed.launcher.api._get_addr_and_port = torch_npu.distributed.distributed_c10d._trigger__get_addr_and_port_decorator(torch.distributed.launcher.api._get_addr_and_port)
 
 
 torch.utils.rename_privateuse1_backend("npu")
@@ -197,6 +199,9 @@ torch_npu._C._initExtension()
 
 def _new_process_group_hccl_helper(dist_backend_opts, pg_options):
     store = dist_backend_opts.store
+    store_tcp = store
+    while hasattr(store_tcp, 'underlying_store') and not hasattr(store_tcp, 'host'):
+        store_tcp = store_tcp.underlying_store
     group_rank = dist_backend_opts.group_rank
     group_size = dist_backend_opts.group_size
     if pg_options is None or not isinstance(pg_options, torch_npu._C._distributed_c10d.ProcessGroupHCCL.Options):
@@ -205,6 +210,9 @@ def _new_process_group_hccl_helper(dist_backend_opts, pg_options):
     pg_options._timeout = dist_backend_opts.timeout
     pg_options.global_ranks_in_group = dist_backend_opts.global_ranks_in_group
     pg_options.group_id = dist_backend_opts.group_id
+    if (hasattr(store_tcp, 'host') and hasattr(store_tcp, 'port')):
+        pg_options.master_addr = store_tcp.host
+        pg_options.master_port = store_tcp.port
     return torch_npu._C._distributed_c10d.ProcessGroupHCCL(store, group_rank, group_size, pg_options)
 
 
