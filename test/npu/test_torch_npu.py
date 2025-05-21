@@ -305,7 +305,6 @@ class TorchNPUApiTestCase(TestCase):
         rc = check_output([sys.executable, '-c', test_script]).decode("ascii").strip()
         self.assertEqual(rc, "True")
 
-    @skipIfUnsupportMultiNPU(2)
     def test_npu_device_count_with_visible_devices(self):
         for var in ['', ',', ' ,', ', ', '0,', ',0', '0, ', '0, 1', '0 ,1', '0,1', '0,32,1', '0,32,0', '0,0', '0,1,1', 'npu0', '1,0']:
             test_script = f"import os; import torch; import torch_npu; os.environ['ASCEND_RT_VISIBLE_DEVICES'] = '{var}'; \
