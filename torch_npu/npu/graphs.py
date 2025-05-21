@@ -1,3 +1,7 @@
+__all__ = ["is_current_stream_capturing", "graph_pool_handle", "graph_task_group_begin",
+           "graph_task_group_end", "graph_task_update_begin", "graph_task_update_end",
+           "NPUGraph", "graph", "make_graphed_callables"]
+
 import gc
 import re
 import typing
@@ -13,11 +17,6 @@ from .utils import _dummy_type
 from torch.utils._pytree import (
     tree_flatten as _tree_flatten,
 )
-
-
-__all__ = ["is_current_stream_capturing", "graph_pool_handle", "graph_task_group_begin",
-           "graph_task_group_end", "graph_task_update_begin", "graph_task_update_end",
-           "NPUGraph", "graph", "make_graphed_callables"]
 
 
 if not hasattr(torch_npu._C, "_NPUStreamBase"):
