@@ -1,5 +1,8 @@
+import os
 import unittest
 from itertools import chain
+
+os.environ["ASCEND_LAUNCH_BLOCKING"] = "0"
 
 import torch
 
