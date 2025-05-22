@@ -2645,6 +2645,9 @@
   "torch_npu.npu_sign_bits_unpack": {
     "signature": "(inputs, size, dtype)"
   },
+  "torch_npu.npu_fused_matmul": {
+    "signature": "(*args, **kwargs)"
+  },
   "torch_npu.npu_slice": {
     "signature": "(self, offsets, size)"
   },
