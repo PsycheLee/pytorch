@@ -10,7 +10,6 @@ from torch_npu.testing.testcase import TestCase, run_tests
 
 class TestAclgraphUpdate(TestCase):
 
-    @unittest.skip("skip test_ifa_update now")
     @SupportedDevices(['Ascend910B'])
     def test_ifa_update(self):
         torch.npu.set_device(0)
@@ -60,7 +59,6 @@ class TestAclgraphUpdate(TestCase):
         self.assertEqual(output.cpu(), res_src[0].cpu())
         self.assertEqual(softmax_lse.cpu(), res_src[1].cpu())
 
-    @unittest.skip("skip test_ifa_update_with_auto_dispatch_capture now")
     @SupportedDevices(['Ascend910B'])
     def test_ifa_update_with_auto_dispatch_capture(self):
         torch.npu.set_device(0)
