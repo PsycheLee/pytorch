@@ -2639,6 +2639,9 @@
   "torch_npu.npu_moe_compute_expert_tokens": {
     "signature": "(sorted_experts, num_experts=1)"
   },
+  "torch_npu.npu_fused_matmul": {
+    "signature": "(*args, **kwargs)"
+  },
   "torch_npu.npu_moe_finalize_routing": {
     "signature": "(expanded_permuted_rows, skip1, skip2, bias, scales, expanded_src_to_dst_row, export_for_source_row)"
   },
