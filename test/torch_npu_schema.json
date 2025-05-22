@@ -2636,6 +2636,9 @@
   "torch_npu.npu_trans_quant_param": {
     "signature": "(*args, **kwargs)"
   },
+  "torch_npu.npu_fused_matmul": {
+    "signature": "(*args, **kwargs)"
+  },
   "torch_npu.npu_transpose": {
     "signature": "(self, perm, require_contiguous=True, out=None)"
   },
