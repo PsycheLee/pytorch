@@ -2,10 +2,9 @@ import os
 import unittest
 from itertools import chain
 
-os.environ["ASCEND_LAUNCH_BLOCKING"] = "0"
-
 import torch
 
+os.environ["ASCEND_LAUNCH_BLOCKING"] = "0"
 import torch_npu
 from torch_npu.testing.common_utils import SupportedDevices
 from torch_npu.testing.testcase import TestCase, run_tests
