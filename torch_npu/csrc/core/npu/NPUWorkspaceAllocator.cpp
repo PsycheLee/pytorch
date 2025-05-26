@@ -109,9 +109,9 @@ public:
                     static_cast<uint8_t>(torch_npu::profiler::MemoryAllocatorType::ALLOCATOR_INNER),
                     reinterpret_cast<int64_t>(block->data_ptr),
                     -block->size,
-                    get_mem_size(),
-                    0, // reserved_bytes not used
-                    0, // active_bytes not used
+                    stats.allocated_bytes.current,
+                    stats.reserved_bytes.current,
+                    stats.allocated_bytes.current,
                     reinterpret_cast<int64_t>(stream)}
                 );
 #endif
@@ -148,9 +148,9 @@ public:
                 static_cast<uint8_t>(torch_npu::profiler::MemoryAllocatorType::ALLOCATOR_INNER),
                 reinterpret_cast<int64_t>(block->data_ptr),
                 block->size,
-                get_mem_size(),
-                0, // reserved_bytes not used
-                0, // active_bytes not used
+                stats.allocated_bytes.current,
+                stats.reserved_bytes.current,
+                stats.allocated_bytes.current,
                 reinterpret_cast<int64_t>(stream)}
             );
             const c10_npu::impl::PyCallbackTrigger* trigger = c10_npu::impl::NPUTrace::getTrace();
@@ -211,9 +211,9 @@ public:
                     static_cast<uint8_t>(torch_npu::profiler::MemoryAllocatorType::ALLOCATOR_INNER),
                     reinterpret_cast<int64_t>(block_pair.second->data_ptr),
                     -block_pair.second->size,
-                    get_mem_size(),
-                    0, // reserved_bytes not used
-                    0, // active_bytes not used
+                    stats.allocated_bytes.current,
+                    stats.reserved_bytes.current,
+                    stats.allocated_bytes.current,
                     reinterpret_cast<int64_t>(block_pair.first)}
                 );
 #endif
