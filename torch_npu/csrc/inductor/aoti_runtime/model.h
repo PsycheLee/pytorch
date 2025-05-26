@@ -34,7 +34,6 @@
 // symbol and link it into the final .so.
 // For information on the binary format, see `man objcopy`, under
 // the "binary-architecture" flag:
-// https://man7.org/linux/man-pages/man1/objcopy.1.html
 // todo: use #embed in C++ 23 once available
 // The constants are NOT readonly because they may be mutated.
 // NOLINTNEXTLINE(*array*)
@@ -108,9 +107,9 @@ inline void parse_device_str(
   } else {
     AOTI_RUNTIME_CHECK(false, "Invalid device: " + device_str);
   }
-
-  if (sm[3].matched) {
-    device_idx = stoi(sm[3].str());
+  int64_t device_sub = 3;
+  if (sm[device_sub].matched) {
+    device_idx = stoi(sm[device_sub].str());
   } else {
     device_idx = -1;
   }
@@ -245,8 +244,6 @@ class AOTInductorModelBase {
 #ifdef USE_CUDA
     AOTI_RUNTIME_DEVICE_CHECK(cudaEventRecord(*run_finished_, stream));
 #elif defined(USE_XPU)
-    // sycl::queue* queue_ptr = nullptr;
-    // aoti_torch_get_current_sycl_queue((void**)&queue_ptr);
     run_finished_ = std::make_optional<sycl::event*>(new sycl::event(
         static_cast<sycl::queue*>(stream)->ext_oneapi_submit_barrier()));
 

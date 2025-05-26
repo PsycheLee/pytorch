@@ -23,7 +23,7 @@
 #define AOTI_VECTOR_SIZE_CHECK(actual_size, expected_size, name)  \
   do {                                                            \
     AOTI_RUNTIME_CHECK(                                           \
-        actual_size == expected_size,                             \
+        ((actual_size) == (expected_size)),                             \
         "expected " + std::string(name) + " vector size to be " + \
             std::to_string(expected_size) + ", but got " +        \
             std::to_string(actual_size));                         \
