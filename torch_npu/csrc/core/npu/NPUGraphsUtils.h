@@ -67,18 +67,7 @@ inline std::ostream &operator<<(std::ostream &os, CaptureStatus status)
 }
 
 // Use this version where you're sure a CUDA context exists already.
-inline CaptureStatus currentStreamCaptureStatusMayInitCtx()
-{
-    if (!c10_npu::acl::IsCaptureSupported()) {
-        return CaptureStatus::None;
-    }
-
-    aclmdlCaptureStatus is_capturing{ACL_MODEL_CAPTURE_STATUS_NONE};
-    uint32_t modelId;
-    NPU_CHECK_ERROR(
-        c10_npu::acl::AclmdlCaptureGetInfo(c10_npu::getCurrentNPUStream(), &is_capturing, &modelId));
-    return CaptureStatus(is_capturing);
-}
+C10_NPU_API CaptureStatus currentStreamCaptureStatusMayInitCtx();
 
 // Use this version where you don't want to create a CUDA context if none exists.
 inline CaptureStatus currentStreamCaptureStatus()
