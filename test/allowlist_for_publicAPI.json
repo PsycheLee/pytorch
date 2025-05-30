@@ -2839,7 +2839,8 @@
     "npu_grouped_matmul_finalize_routing",
     "npu_alltoallv_gmm",
     "npu_gmm_alltoallv",
-    "npu_transpose_batchmatmul"
+    "npu_transpose_batchmatmul",
+    "npu_moe_distribute_combine_add_rms_norm"
   ],
   "torch_npu.contrib": [
     "npu_fused_attention_with_layernorm",
