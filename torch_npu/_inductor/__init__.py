@@ -14,7 +14,7 @@ from . import npu_fusion_attention_graph
 from .config import aggresive_autotune, num_vector_core
 from .config import log as npulog
 from .decomposition import _register_npu_inductor_decompositons
-from .lowering import make_reduction
+from .lowering import make_reduction, npu_make_fallback
 from .npu_choices import should_use_persistent_reduction
 from .npu_device import NewNPUDeviceOpOverrides, NewNpuInterface
 from .runtime import _load_cached_autotuning
@@ -42,6 +42,7 @@ for i in range(16):
 device = get_interface_for_device("npu")
 
 inductor_lowering.make_reduction = make_reduction
+inductor_lowering.make_fallback = npu_make_fallback
 
 if npu_config.check_accuracy:
     from .codegen.ir_fx import _patch_npu_inductor_ir
