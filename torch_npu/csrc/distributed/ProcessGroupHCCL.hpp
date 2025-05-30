@@ -623,17 +623,6 @@ protected:
         const std::vector<at::Tensor>& inputs = {},
         const std::vector<at::Tensor>& outputs = {},
         bool record = false);
-    
-    // Do not call this directly, use ProcessGroup::setGroupName instead.
-    void setGroupName(const std::string& name)
-    {
-        pg_name_ = name;
-    }
-
-    const std::string& getGroupName() const
-    {
-        return pg_name_;
-    }
 
     void setGroupDesc(const std::string& desc)
     {
@@ -932,10 +921,7 @@ protected:
 
     std::string logPrefix_;
 
-    std::string pg_name_;
     std::string pg_desc_;
-
-    std::exception_ptr watchDogException_ = nullptr;
 
     ProcessGroupStatus pgStatus_;
 

@@ -19,6 +19,7 @@
 #include <c10d/ParamCommsUtils.hpp>
 #include <c10d/TraceUtils.h>
 #include <c10d/Utils.hpp>
+#include <torch/csrc/distributed/c10d/PrefixStore.hpp>
 
 #include <arpa/inet.h>
 
@@ -42,8 +43,6 @@
 #include "torch_npu/csrc/distributed/HCCLUtils.hpp"
 #include "torch_npu/csrc/distributed/HcclCompile.h"
 #include "torch_npu/csrc/distributed/TraceUtils.h"
-#include "torch_npu/csrc/distributed/PrefixStore.hpp"
-#include "torch_npu/csrc/distributed/ProcessGroupHCCL.hpp"
 #include "torch_npu/csrc/toolkit/profiler/common/utils.h"
 #include "torch_npu/csrc/framework/OpHook.h"
 #include "torch_npu/csrc/framework/FormatHelper.h"
@@ -895,7 +894,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
         }
     }
     ASCEND_LOGI("Set op wait timeout to %u.", kOpWaitTimeout);
-    NPU_CHECK_SUPPORTED_OR_ERROR(c10_npu::acl::AclrtSetOpWaitTimeout(kOpWaitTimeout));
+    NPU_CHECK_ERROR(c10_npu::acl::AclrtSetOpWaitTimeout(kOpWaitTimeout));
     const char* blockingWait = getenv(HCCL_BLOCKING_WAIT);
 
     logPrefix_ = createLogPrefix();
@@ -911,7 +910,7 @@ ProcessGroupHCCL::ProcessGroupHCCL(
     // across different ProcessGroupNCCL(PG) instances. We need to get the
     // underlying non-PrefixStore for sharing global information shared across
     // different PGs.
-    PrefixStore *prefixStore = dynamic_cast<PrefixStore *>(store_.get());
+    c10d::PrefixStore *prefixStore = dynamic_cast<c10d::PrefixStore *>(store_.get());
     globalStore_ = prefixStore ? prefixStore->getUnderlyingNonPrefixStore() : store_;
 
     try {
@@ -1760,9 +1759,9 @@ void ProcessGroupHCCL::workCleanupLoop()
                 if (status_save_enable) {
                     refreshStatusInfo(work, "end"); // Update Statusinfo，but not write into the map
                 }
-                c10_npu::NPUGraph::dec_pending_event_queries();
                 HCCLTraceBuffer::get()->retire_id(work.trace_id_, true);
                 it = workMetaList_.erase(it);
+                c10_npu::NPUGraph::dec_pending_event_queries();
             } else {
                 if (status_save_enable && work.isStarted()) {
                     refreshStatusInfo(work, "start"); // Update Statusinfo，but not write into the map
@@ -3346,15 +3345,13 @@ c10::intrusive_ptr<c10d::Work> ProcessGroupHCCL::pointToPoint(
 
     // Bump the logical operation counter regardless of whether this op is
     // coalesced or individual
-
-    op_id_++;
     seqP2P_++;
-
+    op_id_++;
 
     // First let HCCL streams wait for input tensors allocation streams
     syncStreams(devices, hcclEvents_[key], hcclStreams_[key]);
 
-    // Work itself will create the CUDA events on all GPUs of tensors
+    // Work itself will create the CUDA events on all NPUs of tensors
     auto work = initWork(devices, rank_, opType, "", tensors, tensors, true);
     // This bypasses something in Work() that crashes if {tensor} is given as
     // output, not sure what

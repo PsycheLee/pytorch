@@ -7,7 +7,7 @@
 #include <torch/csrc/distributed/c10d/Types.hpp>
 #include <torch/csrc/distributed/c10d/Utils.hpp>
 #include <torch/csrc/jit/serialization/pickler.h>
-#include "torch_npu/csrc/profiler/python/combined_traceback.h"
+#include <torch/csrc/profiler/combined_traceback.h>
 
 #include "torch_npu/csrc/core/npu/NPUEvent.h"
 #include "torch_npu/csrc/distributed/HCCLUtils.hpp"
@@ -275,9 +275,9 @@ namespace c10d_npu {
         // warn: might be slow in getting cpp traces
         // because of slow/broken addr2line
         // in different system libs
-        std::shared_ptr<torch_npu::CapturedTraceback> tb =
-            torch_npu::CapturedTraceback::gather(true, true, false);
-        torch_npu::SymbolizedTracebacks s_tbs = torch_npu::symbolize({tb.get()});
+        std::shared_ptr<torch::CapturedTraceback> tb =
+            torch::CapturedTraceback::gather(true, true, false);
+        torch::SymbolizedTracebacks s_tbs = torch::symbolize({tb.get()});
         const auto &s_tb = s_tbs.tracebacks.at(0);
         std::stringstream oss;
         LOG(ERROR) << "get traceback size:" << s_tb.size();
@@ -348,7 +348,7 @@ namespace c10d_npu {
             size_t op_id_;
             std::string profiling_name_;
 
-            std::shared_ptr<torch_npu::CapturedTraceback> traceback_;
+            std::shared_ptr<torch::CapturedTraceback> traceback_;
             // we borrow pointers to start_ and end_ so we can query the state
             // on reporting. However, once the event is completed, the call
             // to `complete` will clear these.
@@ -411,7 +411,7 @@ namespace c10d_npu {
                 return c10::nullopt;
             }
             auto traceback =
-                torch_npu::CapturedTraceback::gather(true, true, capture_cpp_stack_);
+                torch::CapturedTraceback::gather(true, true, capture_cpp_stack_);
             std::lock_guard<std::mutex> guard(mutex_);
 
             auto te = Entry{
@@ -562,14 +562,14 @@ namespace c10d_npu {
         {
             auto entries = new_list();
             auto result = dump_entries();
-            std::vector<torch_npu::CapturedTraceback *> tracebacks;
-            torch_npu::SymbolizedTracebacks stracebacks;
+            std::vector<torch::CapturedTraceback *> tracebacks;
+            torch::SymbolizedTracebacks stracebacks;
             std::vector<c10::IValue> all_frames;
             if (includeStacktraces) {
                 for (auto &e : result) {
                     tracebacks.push_back(e.traceback_.get());
                 }
-                stracebacks = torch_npu::symbolize(tracebacks);
+                stracebacks = torch::symbolize(tracebacks);
                 for (const auto &f : stracebacks.all_frames) {
                     auto d = new_dict();
                     d.insert(name_key, f.funcname);
