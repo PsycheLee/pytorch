@@ -160,7 +160,8 @@ def npugraphify_impl(
             for idx in copy_indices:
                 expanded_dims = inps_expanded_dims[idx]
                 src = new_inputs[idx]
-                assert isinstance(src, torch.Tensor)
+                if not isinstance(src, torch.Tensor):
+                    raise RuntimeError("check isinstance(src, torch.Tensor) fail")
                 index_expanded_dims_and_copy_(static_inputs[idx], src, expanded_dims)
             new_inputs.clear()
             graph.replay()
