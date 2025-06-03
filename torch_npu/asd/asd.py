@@ -16,6 +16,8 @@ from ._silent_fault_data import SilentFaultData, SilentFaultDataV2
 __all__ = []
 
 
+original_matmul = torch.matmul
+original_tensor_matmul = torch.Tensor.matmul
 loggerSilent = logging.getLogger("torch_npu.silent_check")
 
 
@@ -306,6 +308,9 @@ class _MatmulSilentCheck:
         self.statistic_value = None
         self.is_outer_call = True
         # link to checksum
+        self.matmul_trigger = False
+        self.checksum_enable = False
+        self.checksum_result = None
         self.checksum_state = None
         self.checksum_state_thread_running = False
         self.checksum_state_thread = threading.Thread(
@@ -365,20 +370,38 @@ class _MatmulSilentCheck:
     def set_cooldown(self, cooldown):
         self.cooldown = cooldown
 
+    def get_cooldown(self):
+        return self.cooldown
+
     def set_strikes_num(self, strikes_num):
         self.strikes_num = strikes_num
+
+    def get_strikes_num(self):
+        return self.strikes_num
 
     def set_strikes_window(self, strikes_window):
         self.strikes_window = strikes_window
 
+    def get_strikes_window(self):
+        return self.strikes_window
+
     def set_checksum_cooldown(self, checksum_cooldown):
         self.checksum_cooldown = checksum_cooldown
+
+    def get_checksum_cooldown(self):
+        return self.checksum_cooldown
 
     def set_upper_thresh1(self, upper_thresh1):
         self.upper_thresh1 = upper_thresh1
 
+    def get_upper_thresh1(self):
+        return self.upper_thresh1
+
     def set_upper_thresh2(self, upper_thresh2):
         self.upper_thresh2 = upper_thresh2
+
+    def get_upper_thresh2(self):
+        return self.upper_thresh2
     
     def init_stream(self):
         if self.check_stream is None:
@@ -572,7 +595,7 @@ class _MatmulSilentCheck:
             self.store.set(f"rank_{self.rank}_info_log", current_log + "\n" + info_str if current_log != "" else info_str)
 
     def _generate_warning_log(self, counting_abnormal_pos, new_abnormal):
-        warning_str = f"[Warning][{new_abnormal['time_str']}] [Rank {new_abnormal['rank']}]: Training instability happens! Warning code is 507018, msg: convergence sensitivity feature abnormal."
+        warning_str = f"[Warning][{new_abnormal['time_str']}] [Rank {new_abnormal['rank']}]: Training instability happens, feature detection detects abnormal results!"
         index = 0
         for pos in reversed(counting_abnormal_pos):
             warning_str = warning_str + "\n" + f"Grad-norm spike: index {index}, time {self.history_abnormal_list[pos]['time_str']}, param name {self.history_abnormal_list[pos]['name']}, abnormal value {self.history_abnormal_list[pos]['val']}, previous value {self.history_abnormal_list[pos]['pre_val']}, "
@@ -584,7 +607,14 @@ class _MatmulSilentCheck:
         if self.store is not None and self.rank is not None and self.rank != 0:
             current_log = self.store.get(f"rank_{self.rank}_warn_log").decode()
             self.store.set(f"rank_{self.rank}_warn_log", current_log + "\n" + warning_str if current_log != "" else warning_str)
-    
+
+    def _generate_silent_log(self):
+        warning_str = f"[Warning][Rank {torch.distributed.get_rank()}]: The result of Matmul checksum is abnormal!"
+        loggerSilent.warning(warning_str)
+        if self.store is not None and self.rank is not None and self.rank != 0:
+            current_log = self.store.get(f"rank_{self.rank}_warn_log").decode()
+            self.store.set(f"rank_{self.rank}_warn_log", current_log + "\n" + warning_str if current_log != "" else warning_str)
+
     def _tcp_comm_checksum_state(self):
         while True:
             if hasattr(torch, "npu") and torch.npu.is_initialized() and torch.distributed.is_initialized() and self.store is not None:
@@ -629,8 +659,17 @@ class _MatmulSilentCheck:
                 if last_checksum_time is None or abs(now_time - last_checksum_time) > self.checksum_cooldown * 60:
                     loggerSilent.info(f'[Info] Rank {self.rank}: Training instability happened, checksum is on.')
                     last_checksum_time = now_time
+                    if self.checksum_result is None:
+                        self.checksum_result = torch.tensor(False, dtype=torch.bool, device='npu')
+                    else:
+                        self.checksum_result.fill_(False)
+                    self.checksum_enable = True
+                    time.sleep(self.cooldown * 60)
+                    if self.checksum_result:
+                        self._generate_silent_log()
+                    self.checksum_enable = False
+                    loggerSilent.info(f'[Info] Rank {self.rank}: checksum is off')
                 self.checksum_state = 0
-                loggerSilent.info(f'[Info] Rank {self.rank}: checksum is off')
             self.store.add('counter2', 1)
 
             while int(self.store.get('counter2').decode()) < world_size:
@@ -644,6 +683,30 @@ class _MatmulSilentCheck:
 
 
 matmul_check = _MatmulSilentCheck()
+
+
+def _trigger_matmul_decorator(func):
+    @wraps(func)
+    def wrapper(a, b, *args, **kwargs):
+        global matmul_check
+        result = func(a, b, *args, **kwargs)
+        if matmul_check.checksum_enable:
+            checksum = torch_npu.matmul_checksum(a, b, result)
+            matmul_check.checksum_result.logical_or_(checksum)
+        return result
+    return wrapper
+
+
+def _trigger_tensor_matmul_decorator(func):
+    @wraps(func)
+    def wrapper(self, other):
+        global matmul_check
+        result = func(self, other)
+        if matmul_check.checksum_enable:
+            checksum = torch_npu.matmul_checksum(self, other, result)
+            matmul_check.checksum_result.logical_or_(checksum)
+        return result
+    return wrapper
 
 
 def _matmul_silent_check_decorator(func):
@@ -667,6 +730,11 @@ def _matmul_silent_check_decorator(func):
             if not matmul_check.checksum_state_thread_running:
                 matmul_check.checksum_state_thread.start()
                 matmul_check.checksum_state_thread_running = True
+            if matmul_check.with_checksum and not matmul_check.matmul_trigger:
+                torch_npu.asd.checksum.matmul = original_matmul
+                torch.matmul = _trigger_matmul_decorator(original_matmul)
+                torch.Tensor.matmul = _trigger_tensor_matmul_decorator(original_tensor_matmul)
+                matmul_check.matmul_trigger = True
 
             if matmul_check.is_training and not matmul_check.init_marks.get(matmul_check.first_module_id, False):
                 for name, module in self.named_modules():
@@ -674,24 +742,19 @@ def _matmul_silent_check_decorator(func):
                         break
                     if len(module._modules) == 0 and name not in matmul_check.registered_modules:
                         for _, param in module.named_parameters():
-                            if param.dim() < 2:
+                            if not isinstance(param, torch.Tensor) or param.dim() < 2:
                                 continue
                             if matmul_check.parameter_filtering():
                                 matmul_check.register_module_hook(module, name)
                             # check dtype
-                            grad_dtype = None
-                            if param.grad is not None:
-                                grad_dtype = param.grad.dtype
-                            elif hasattr(param, 'main_grad') and param.main_grad is not None:
-                                grad_dtype = param.main_grad.dtype
-                            if grad_dtype == torch.float16:
+                            if param.dtype == torch.float16:
                                 for value in self.hook_dict.values():
                                     if value is not None:
                                         value.remove()
-                                self.set_matmul_hook_enable(0)
+                                matmul_check.set_matmul_hook_enable(0)
                                 break
-                            if grad_dtype == torch.bfloat16:
-                                self.matmul_with_bf16 = True
+                            if param.dtype == torch.bfloat16:
+                                matmul_check.matmul_with_bf16 = True
 
                 matmul_check.init_marks[matmul_check.first_module_id] = True
 
