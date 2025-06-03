@@ -257,7 +257,9 @@ def add_perf_dump_patch():
             _prase_asd_config(asd_config_dict)
             asd_enable = 1
             matmul_check.set_matmul_hook_enable(asd_enable)
-            loggerSilent.info(f"Silent check 3.0 version will be enabled. The checksum enable is {matmul_check.get_with_checksum()}")
+            loggerSilent.info(f"Silent check 3.0 version will be enabled. The checksum enable is {matmul_check.get_with_checksum()}, "
+                              f"cooldown is {matmul_check.get_cooldown()}, strikes_num is {matmul_check.get_strikes_num()}, strikes_window is {matmul_check.get_strikes_window()}, "
+                              f"checksum_cooldown is {matmul_check.get_checksum_cooldown()}, upper_thresh1 is {matmul_check.get_upper_thresh1()}, upper_thresh2 is {matmul_check.get_upper_thresh2()}.")
     else:
         asd_value = os.getenv("NPU_ASD_ENABLE", "0")
         if torch_npu._C._get_silent_check_version() == 1:
