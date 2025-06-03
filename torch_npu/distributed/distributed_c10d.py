@@ -241,10 +241,14 @@ def reinit_process_group(group=None, rebuild_link=True):
 
 def _comm_switch_nic(ranks, useBackup):
     nRanks = len(ranks)
-    group = _world.default_pg
     npu_device = torch.device('npu')
     for pg in _pg_map:
-        pg._get_backend(npu_device)._get_switch_nic_comm(nRanks, ranks, useBackup)
+        if (npu_device in pg._device_types):
+            result = pg._get_backend(npu_device)._get_switch_nic_comm(nRanks, ranks, useBackup)
+    if not result:
+        return False
+    else:
+        return True
 
 
 def _reduce_scatter_tensor_uneven(output, input, input_split_sizes=None, op=dist.ReduceOp.SUM, group=None, async_op=False):
