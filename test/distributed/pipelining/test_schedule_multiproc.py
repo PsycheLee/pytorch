@@ -52,7 +52,7 @@ torch.manual_seed(0)
 class ScheduleTest(MultiProcContinousTest):
     @classmethod
     def backend_str(cls) -> str:
-        # Testing with NCCL backend
+        # Testing with HCCL backend
         return "hccl"
 
     @classmethod
@@ -92,7 +92,7 @@ class ScheduleTest(MultiProcContinousTest):
         )
 
         # Attach to a schedule
-        schedule = ScheduleClass(stage, num_microbatches)
+        schedule = ScheduleClass(stage, num_microbatches, scale_grads=False)
 
         # Run
         num_iters = 20
@@ -139,7 +139,7 @@ class ScheduleTest(MultiProcContinousTest):
         )
 
         # Attach to a schedule
-        schedule = ScheduleClass(stage, chunks, loss_fn=loss_fn)
+        schedule = ScheduleClass(stage, chunks, loss_fn=loss_fn, scale_grads=False)
 
         # Run
         for _ in range(20):
@@ -147,7 +147,7 @@ class ScheduleTest(MultiProcContinousTest):
                 schedule.step(x)
             elif self.rank == self.world_size - 1:
                 losses = []
-                out = schedule.step(target=target, losses=losses)
+                schedule.step(target=target, losses=losses)
             else:
                 schedule.step()
 
@@ -177,7 +177,7 @@ class ScheduleTest(MultiProcContinousTest):
         )
 
         # Attach to a schedule
-        schedule = ScheduleClass(stage, chunks, loss_fn=loss_fn)
+        schedule = ScheduleClass(stage, chunks, loss_fn=loss_fn, scale_grads=False)
 
         # Run
         if self.rank == 0:
@@ -236,7 +236,7 @@ class ScheduleTest(MultiProcContinousTest):
         )
 
         # Attach to a schedule
-        schedule = ScheduleClass(stage, chunks, loss_fn=loss_fn)
+        schedule = ScheduleClass(stage, chunks, loss_fn=loss_fn, scale_grads=False)
 
         # Run
         stage_module = pipe.get_stage_module(self.rank)
@@ -318,7 +318,7 @@ class ScheduleTest(MultiProcContinousTest):
         )
 
         # Attach to a schedule
-        schedule = ScheduleClass(stage, chunks, loss_fn=loss_fn)
+        schedule = ScheduleClass(stage, chunks, loss_fn=loss_fn, scale_grads=False)
 
         # Run
         for _ in range(2):
@@ -386,17 +386,22 @@ class ScheduleTest(MultiProcContinousTest):
             ref_loss.backward()
 
         # Get a submodule, e.g. `layers.0` or `layers.1`
-        stage_indices = [self.rank + i * self.world_size for i in range(stages_per_rank)]
+        stage_indices = [
+            self.rank + i * self.world_size
+            for i in range(stages_per_rank)
+        ]
         print(f"Rank {self.rank} stages: {stage_indices}")
         submod_names = [f"layers.{i}" for i in stage_indices]
-        stage_modules = [full_mod.get_submodule(submod_name) for submod_name in submod_names]
+        stage_modules = [
+            full_mod.get_submodule(submod_name)
+            for submod_name in submod_names
+        ]
         # Create a pipeline stage to wrap that submodule
         num_microbatches = (
             ScheduleClass.num_microbatches
             if hasattr(ScheduleClass, "num_microbatches")
             else 8
         )
-        input_args = x.chunk(num_microbatches)[0]
         stages = [
             PipelineStage(
                 stage_module,
@@ -408,14 +413,16 @@ class ScheduleTest(MultiProcContinousTest):
         ]
 
         # Attach to a schedule
-        schedule = ScheduleClass(stages, num_microbatches, loss_fn=loss_fn)
+        schedule = ScheduleClass(
+            stages, num_microbatches, loss_fn=loss_fn, scale_grads=False
+        )
         if use_new_runtime:
             old_schedule = schedule
             tmp_schedule = _PipelineScheduleRuntime(
                 stages,
                 num_microbatches,
                 loss_fn=loss_fn,
-                stage_index_to_group_rank=old_schedule.stage_index_to_group_rank,
+                scale_grads=False,
             )
             tmp_schedule._load_actions(old_schedule.pipeline_order)
             # test that csv round-trip works for compute_comms schedule
@@ -423,7 +430,7 @@ class ScheduleTest(MultiProcContinousTest):
                 stages,
                 num_microbatches,
                 loss_fn=loss_fn,
-                stage_index_to_group_rank=old_schedule.stage_index_to_group_rank,
+                scale_grads=False,
             )
             with tempfile.NamedTemporaryFile() as f:
                 tmp_schedule._dump_csv(f.name)
@@ -433,7 +440,7 @@ class ScheduleTest(MultiProcContinousTest):
                 stages,
                 num_microbatches,
                 loss_fn=loss_fn,
-                stage_index_to_group_rank=old_schedule.stage_index_to_group_rank,
+                scale_grads=False,
             )
             one_more_schedule._load_actions(
                 schedule.pipeline_order_with_comms, format="compute_comms"
@@ -529,11 +536,13 @@ class ScheduleTest(MultiProcContinousTest):
         loss_fn = torch.nn.MSELoss(reduction="sum")
 
         # Create a pipeline stage to wrap that submodule
-        input_args = x.chunk(num_microbatches)[0]
         stage_indices = rank_stages.get(self.rank)
         print(f"Rank {self.rank} stages: {stage_indices}")
         submod_names = [f"layers.{i}" for i in stage_indices]
-        stage_modules = [full_mod.get_submodule(submod_name) for submod_name in submod_names]
+        stage_modules = [
+            full_mod.get_submodule(submod_name)
+            for submod_name in submod_names
+        ]
         stages = [
             PipelineStage(
                 stage_module,
@@ -544,7 +553,12 @@ class ScheduleTest(MultiProcContinousTest):
             for stage_module, stage_idx in zip(stage_modules, rank_stages.get(self.rank))
         ]
 
-        schedule = ScheduleClass(stages, num_microbatches, loss_fn=loss_fn)
+        # We set scale_grads=False since we use a loss function that sums instead of mean-reduces
+        # (note: normally we recommend using mean-reduce loss functions, but we preserve at least one test case
+        #        using sum scaling for completeness)
+        schedule = ScheduleClass(
+            stages, num_microbatches, loss_fn=loss_fn, scale_grads=False
+        )
 
         # Run reference
         ref_x = x.detach().clone().requires_grad_(x.requires_grad)
@@ -561,7 +575,7 @@ class ScheduleTest(MultiProcContinousTest):
                     schedule.step(x)
                 elif self.rank == self.world_size - 1:
                     losses = []
-                    out = schedule.step(target=target, losses=losses)
+                    schedule.step(target=target, losses=losses)
                 else:
                     schedule.step()
         self.assertEqual(
@@ -615,10 +629,16 @@ class ScheduleTest(MultiProcContinousTest):
             ref_loss.backward()
 
         # Get a submodule, e.g. `layers.0` or `layers.1`
-        stage_indices = [self.rank + i * self.world_size for i in range(stages_per_rank)]
+        stage_indices = [
+            self.rank + i * self.world_size
+            for i in range(stages_per_rank)
+        ]
         print(f"Rank {self.rank} stages: {stage_indices}")
         submod_names = [f"layers.{i}" for i in stage_indices]
-        stage_modules = [full_mod.get_submodule(submod_name) for submod_name in submod_names]
+        stage_modules = [
+            full_mod.get_submodule(submod_name)
+            for submod_name in submod_names
+        ]
         # Create a pipeline stage to wrap that submodule
         num_microbatches = (
             ScheduleClass.num_microbatches
@@ -636,7 +656,9 @@ class ScheduleTest(MultiProcContinousTest):
         ]
 
         # Attach to a schedule
-        schedule = ScheduleClass(stages, num_microbatches, loss_fn=loss_fn)
+        schedule = ScheduleClass(
+            stages, num_microbatches, loss_fn=loss_fn, scale_grads=False
+        )
         assert isinstance(schedule, _PipelineScheduleRuntime)
 
         # Run
@@ -720,7 +742,10 @@ class ScheduleTest(MultiProcContinousTest):
         stage_indices = rank_stages.get(self.rank)
         print(f"Rank {self.rank} stages: {stage_indices}")
         submod_names = [f"layers.{i}" for i in stage_indices]
-        stage_modules = [full_mod.get_submodule(submod_name) for submod_name in submod_names]
+        stage_modules = [
+            full_mod.get_submodule(submod_name)
+            for submod_name in submod_names
+        ]
         stages = [
             PipelineStage(
                 stage_module,
@@ -731,26 +756,18 @@ class ScheduleTest(MultiProcContinousTest):
             for stage_module, stage_idx in zip(stage_modules, rank_stages.get(self.rank))
         ]
 
-        # Attach to a schedule
-        stage_index_to_group_rank = {
-            value: key
-            for key, values in rank_stages.items()
-            for value in values
-        }
         schedule = schedule_class(
             stages,
             num_microbatches,
-            stage_index_to_group_rank=stage_index_to_group_rank,
             loss_fn=loss_fn,
+            scale_grads=False,
         )
-
         if use_new_runtime:
             old_schedule = schedule
             schedule = _PipelineScheduleRuntime(
                 stages,
                 num_microbatches,
                 loss_fn=loss_fn,
-                stage_index_to_group_rank=old_schedule.stage_index_to_group_rank,
             )
             schedule._load_actions(old_schedule.pipeline_order)
 
@@ -810,13 +827,22 @@ class ScheduleTest(MultiProcContinousTest):
         full_mod.toggle()
 
         # Get a submodule, e.g. `layers.0` or `layers.1`
-        stage_indices = [self.rank + i * self.world_size for i in range(stages_per_rank)]
+        stage_indices = [
+            self.rank + i * self.world_size
+            for i in range(stages_per_rank)
+        ]
         submod_names = [f"layers.{i}" for i in stage_indices]
-        stage_modules = [full_mod.get_submodule(submod_name) for submod_name in submod_names]
+        stage_modules = [
+            full_mod.get_submodule(submod_name)
+            for submod_name in submod_names
+        ]
 
         # Run reference
         for _ in range(2):
-            ref_stage_modules = [ref_mod.get_submodule(submod_name) for submod_name in submod_names]
+            ref_stage_modules = [
+                ref_mod.get_submodule(submod_name)
+                for submod_name in submod_names
+            ]
             for stage_module in ref_stage_modules:
                 stage_module.zero_grad()
 
@@ -849,7 +875,6 @@ class ScheduleTest(MultiProcContinousTest):
 
         # Create a pipeline stage to wrap that submodule
         chunks = 2
-        input_args = x.chunk(chunks)[0]
         stages = [
             PipelineStage(
                 stage_module,
@@ -862,7 +887,9 @@ class ScheduleTest(MultiProcContinousTest):
         ]
 
         # Attach to a schedule
-        schedule = ScheduleClass(stages, chunks, loss_fn=full_loss_fn)
+        schedule = ScheduleClass(
+            stages, chunks, loss_fn=full_loss_fn, scale_grads=False
+        )
 
         for _ in range(2):
             # Zero gradients
@@ -909,7 +936,7 @@ if __name__ == "__main__":
         and torch.npu.device_count() > 1
     ):
         print(
-            "c10d HCCL not available or not enough GPUs, skipping tests",
+            "c10d HCCL not available or not enough NPUs, skipping tests",
             file=sys.stderr,
         )
         sys.exit(0)
