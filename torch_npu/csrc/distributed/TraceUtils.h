@@ -227,7 +227,7 @@ namespace c10d_npu {
     DebugInfoWriter &DebugInfoWriter::getWriter(int rank)
     {
         if (writer_ == nullptr) {
-            std::string fileNamePrefix = getCvarString(
+            std::string fileNamePrefix = c10d::getCvarString(
                 {"TORCH_HCCL_DEBUG_INFO_TEMP_FILE"}, "/tmp/hccl_trace_rank_");
             // Using std::unique_ptr here to auto-delete the writer object
             // when the pointer itself is destroyed.
@@ -324,8 +324,8 @@ namespace c10d_npu {
         }
         HCCLTraceBuffer()
         {
-            max_entries_ = getCvarInt({"TORCH_HCCL_TRACE_BUFFER_SIZE"}, 0);
-            capture_cpp_stack_ = getCvarBool({"TORCH_HCCL_TRACE_CPP_STACK"}, false);
+            max_entries_ = c10d::getCvarInt({"TORCH_HCCL_TRACE_BUFFER_SIZE"}, 0);
+            capture_cpp_stack_ = c10d::getCvarBool({"TORCH_HCCL_TRACE_CPP_STACK"}, false);
             enabled_ = max_entries_ > 0;
         }
         using Event = c10_npu::NPUEvent;
