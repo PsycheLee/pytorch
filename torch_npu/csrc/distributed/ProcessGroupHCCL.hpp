@@ -72,8 +72,8 @@ static std::vector<std::string> TORCH_HCCL_COORD_CHECK_MILSEC = {
 struct DumpPipe {
     DumpPipe(int rank)
     {
-        std::string fileStem = getCvarString({"TORCH_HCCL_DEBUG_INFO_PIPE_FILE"}, "");
-        if (fileStem.empty() || getCvarInt({"TORCH_HCCL_TRACE_BUFFER_SIZE"}, 0) <= 0) {
+        std::string fileStem = c10d::getCvarString({"TORCH_HCCL_DEBUG_INFO_PIPE_FILE"}, "");
+        if (fileStem.empty() || c10d::getCvarInt({"TORCH_HCCL_TRACE_BUFFER_SIZE"}, 0) <= 0) {
             return;
         }
         TORCH_CHECK(!fileStem.empty(), "TORCH_HCCL_DEBUG_INFO_TEMP_FILE is empty");
