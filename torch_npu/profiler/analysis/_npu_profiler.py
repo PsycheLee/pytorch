@@ -34,7 +34,9 @@ class NpuProfiler:
         MultiProcessPool().init_pool(process_number)
 
         for profiler_path in profiler_path_list:
+            logger.info("check_directory_path_writeable")
             PathManager.check_directory_path_writeable(profiler_path)
+            logger.info("ProfilingParser")
             profiling_parser = ProfilingParser(profiler_path, analysis_type, output_path, kwargs)
             MultiProcessPool().submit_task(profiling_parser.analyse_profiling_data)
         if not kwargs.get("async_mode", False):
