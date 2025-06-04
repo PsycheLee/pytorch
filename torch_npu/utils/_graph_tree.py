@@ -33,7 +33,7 @@ from torch._inductor.utils import (
 
 
 def npugraph_mark_step_begin():
-    from torch_npu.npu import mark_step_begin
+    from torch_npu.npu._graph_tree import mark_step_begin
     mark_step_begin()
 
 
