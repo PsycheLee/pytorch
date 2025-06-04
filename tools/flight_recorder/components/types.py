@@ -227,14 +227,14 @@ class EntryState:
 
     def to_collective(
         self,
-        id: int,
+        collective_id: int,
         errors: Optional[set[tuple[int, MatchInfo]]] = None,
         idx_map: Optional[dict[int, int]] = None,
         all_entries: Optional[dict[int, list[dict[str, Any]]]] = None,
     ) -> Collective:
         if not errors:
             return Collective(
-                id=id,
+                id=collective_id,
                 group_id=self.pg_name,
                 record_id=self.record_id,
                 pg_desc=self.pg_desc,
@@ -261,7 +261,7 @@ class EntryState:
                 desc = entry["process_group"][1]
                 pg_name = entry["process_group"][0]
                 mismatch_collectives[rank] = Collective(
-                    id=id,
+                    id=collective_id,
                     group_id=entry["process_group"][0],
                     record_id=entry["record_id"],
                     pg_desc=f"{pg_name}:{desc}" if desc != "undefined" else pg_name,
@@ -277,7 +277,7 @@ class EntryState:
                     type_of_mismatch=error,
                 )
             return Collective(
-                id=id,
+                id=collective_id,
                 group_id=self.pg_name,
                 record_id=self.record_id,
                 pg_desc=self.pg_desc,
@@ -331,14 +331,12 @@ class Op:
     """
 
     def __init__(self, event: dict[Any, Any], memberships: dict[str, set[Any]], pg_name: str):
-
         self.profiling_name = event["frames"][0]["name"]
         parts = self.profiling_name.split(":")
-        type = parts[0]
+        self.type = parts[0]
         meta = parts[1] if len(parts) == 2 else None
         self.state = event["state"]
         self.pg_name, self.pg_desc = event["process_group"]
-        self.type = type
         if type == "send":
             s, d = meta.split("->")
             self._src, self._dst = int(s), int(d)
@@ -432,7 +430,6 @@ class Op:
                     f"Expected collective type: '{self.type}' does not match found collective type: '{other.type}'",
                 )
             if self.state != other.state:
-                # MatchState()
                 return MatchInfo(
                     MatchState.COLLECTIVE_STATE_MISMATCH,
                     f"Expected state: '{self.state}' does not match found state: '{other.state}'",

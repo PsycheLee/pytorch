@@ -311,8 +311,8 @@ def get_version_detail(version_str: str) -> tuple[int, int]:
 
     try:
         major, minor = int(parts[0]), int(parts[1])
-    except ValueError:
-        raise ValueError(f"Version components must be integers: '{version_str}'")
+    except ValueError as e:
+        raise ValueError(f"Version components must be integers: '{version_str}'") from e
 
     return major, minor
 

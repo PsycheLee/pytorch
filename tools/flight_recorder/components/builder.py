@@ -282,7 +282,7 @@ def build_db(details: dict[str, dict[str, Any]], args: argparse.Namespace, versi
 
     if args.just_print_entries:
         just_print_entries(entries, _groups, _memberships, _pg_guids, args)
-        return
+        return None
 
     tracebacks, collectives, nccl_calls = build_collectives(entries, _groups, _memberships, _pg_guids, version)
     logger.debug("built collectives, nccl_calls")
