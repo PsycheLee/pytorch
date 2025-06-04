@@ -1,7 +1,7 @@
 import math
 import os
 from enum import auto, Enum
-from typing import (  # type: ignore[attr-defined]
+from typing import (
     _eval_type,
     Any,
     Generic,
@@ -77,7 +77,6 @@ class MatchInfo:
         return self._state
 
 
-
 class Group(NamedTuple):
     id: str
     desc: str
@@ -133,30 +132,13 @@ class Database(NamedTuple):
     ncclcalls: list[NCCLCall]
 
 
-# TODO: We need to add a schema for the following
 types = [
     TypeInfo.from_type(t)  # type: ignore[type-var]
     for t in globals().values()
-    if (
-        isinstance(t, type)
-        and issubclass(t, tuple)
-        and hasattr(t, "_fields")
-        and t is not TypeInfo
-    )
+    if (isinstance(t, type) and issubclass(t, tuple) and hasattr(t, "_fields") and t is not TypeInfo)
 ]
 
-"""
-Stacktrace cache
-TODO
-"""
 
-
-"""
-Collective Matching logic
-
-NOTE: For now, these collectives need to be supported by NCCL,
-https://docs.nvidia.com/deeplearning/nccl/user-guide/docs/overview.html.
-"""
 COLLECTIVES = {
     "broadcast",
     "_broadcast_oop",
@@ -193,9 +175,7 @@ class EntryState:
     def __init__(self, entry: dict[str, Any], expected_ranks: set[int]) -> None:
         self.pg_name = entry["process_group"][0]
         self.desc = entry["process_group"][1]
-        self.pg_desc = (
-            f"{self.pg_name}:{self.desc}" if self.desc != "undefined" else self.pg_name
-        )
+        self.pg_desc = f"{self.pg_name}:{self.desc}" if self.desc != "undefined" else self.pg_name
         self.profiling_name = entry["profiling_name"]
         self.collective_seq_id = entry["collective_seq_id"]
         self.p2p_seq_id = entry["p2p_seq_id"]
@@ -241,13 +221,9 @@ class EntryState:
         logger.info("collective state: %s", self.collective_state)
         if errors:
             self.errors = errors
-            error_msg = ", ".join(
-                f"Culprit rank {error[0]}; {str(error[1])}" for error in errors
-            )
+            error_msg = ", ".join(f"Culprit rank {error[0]}; {str(error[1])}" for error in errors)
             logger.info("error msg: %s", error_msg)
-        logger.info(
-            "collective stack trace: \n %s", frame_formatter(self.collective_frames)
-        )
+        logger.info("collective stack trace: \n %s", frame_formatter(self.collective_frames))
 
     def to_collective(
         self,
@@ -274,8 +250,10 @@ class EntryState:
                 missing_ranks=getattr(self, "missing_ranks", None),
             )
         else:
-            assert idx_map is not None, "idx_map is None"
-            assert all_entries is not None, "all_entries is None"
+            if idx_map is None:
+                raise ValueError("idx_map cannot be None")
+            if all_entries is None:
+                raise ValueError("all_entries cannot be None")
             mismatch_collectives = {}
             for rank, error in errors:
                 idx = idx_map[rank]
@@ -313,12 +291,8 @@ class EntryState:
                 collective_state=self.collective_state,
                 collective_frames=self.collective_frames,
                 input_numel=self.input_numel if hasattr(self, "input_numel") else None,
-                output_numel=self.output_numel
-                if hasattr(self, "output_numel")
-                else None,
-                missing_ranks=self.missing_ranks
-                if hasattr(self, "missing_ranks")
-                else None,
+                output_numel=self.output_numel if hasattr(self, "output_numel") else None,
+                missing_ranks=self.missing_ranks if hasattr(self, "missing_ranks") else None,
                 mismatch_collectives=mismatch_collectives,
             )
 
@@ -356,31 +330,19 @@ class Op:
         nccl:recv 3<-0
     """
 
-    def __init__(
-        self, event: dict[Any, Any], memberships: dict[str, set[Any]], pg_name: str
-    ):  
+    def __init__(self, event: dict[Any, Any], memberships: dict[str, set[Any]], pg_name: str):
 
-        self.profiling_name = event['frames'][0]['name']
-        #breakpoint()
+        self.profiling_name = event["frames"][0]["name"]
         parts = self.profiling_name.split(":")
-        #nccl = parts[0] if len(parts) > 0 else "unknown"
-        #name = parts[1] if len(parts) > 1 else "unknown"
-        #assert nccl == "nccl", f"name formatting error? {nccl} != 'nccl'"
-        #parts = self.profiling_name
         type = parts[0]
         meta = parts[1] if len(parts) == 2 else None
         self.state = event["state"]
         self.pg_name, self.pg_desc = event["process_group"]
-        assert type in COLLECTIVES | P2P | {"coalesced"}, (
-            f"{type} is not a supported operation"
-        )
         self.type = type
         if type == "send":
-            assert isinstance(meta, str)
             s, d = meta.split("->")
             self._src, self._dst = int(s), int(d)
         elif type == "recv":
-            assert isinstance(meta, str)
             d, s = meta.split("<-")
             self._dst, self._src = int(d), int(s)
         else:
@@ -407,12 +369,14 @@ class Op:
 
     @property
     def src(self) -> int:
-        assert self.type in P2P, "can't get src of non-p2p op"
+        if self.type not in P2P:
+            raise ValueError(f"Can't get src of non-p2p op (type: {self.type})")
         return self._src
 
     @property
     def dst(self) -> int:
-        assert self.type in P2P, "can't get dst of non-p2p op"
+        if self.type not in P2P:
+            raise ValueError(f"Can't get dst of non-p2p op (type: {self.type})")
         return self._dst
 
     def __repr__(self) -> str:
@@ -427,8 +391,7 @@ class Op:
                 f"output_sizes={self.output_sizes}",
                 f"input_dtypes={self.input_dtypes}",
                 f"output_dtypes={self.output_dtypes}",
-                "collective_seq_id | p2p_seq_id="
-                f"{self.p2p_seq_id if self.type in P2P else self.collective_seq_id}",
+                "collective_seq_id | p2p_seq_id=" f"{self.p2p_seq_id if self.type in P2P else self.collective_seq_id}",
                 f"pg_name={self.pg_name}",
                 f"pg_description={self.pg_desc}",
                 f"pg_size={self.pg_size}",
@@ -440,13 +403,7 @@ class Op:
         )
 
     def match(self, other: "Op") -> MatchInfo:
-        # TODO: I think this can validly not match,
-        # e.g. if one PG was used for p2p ops between only some of the peers?
-        # if self.seq_id != other.seq_id:
-        # return False
-
         if self.type == "send":
-            # TODO: We need more states for p2p ops.
             return (
                 MatchInfo(MatchState.FULLY_MATCHED)
                 if (
@@ -481,20 +438,10 @@ class Op:
                     f"Expected state: '{self.state}' does not match found state: '{other.state}'",
                 )
             if (
-                (
-                    set(self.input_dtypes) != set(self.output_dtypes)
-                    and self.input_sizes[0]
-                    and self.output_sizes[0]
-                )
+                (set(self.input_dtypes) != set(self.output_dtypes) and self.input_sizes[0] and self.output_sizes[0])
+                or (set(self.input_dtypes) != set(other.input_dtypes) and self.input_sizes[0] and other.input_sizes[0])
                 or (
-                    set(self.input_dtypes) != set(other.input_dtypes)
-                    and self.input_sizes[0]
-                    and other.input_sizes[0]
-                )
-                or (
-                    set(self.input_dtypes) != set(other.output_dtypes)
-                    and self.input_sizes[0]
-                    and other.output_sizes[0]
+                    set(self.input_dtypes) != set(other.output_dtypes) and self.input_sizes[0] and other.output_sizes[0]
                 )
             ):
                 return MatchInfo(
@@ -517,10 +464,7 @@ class Op:
                     f"Expected output sizes: '{self.output_sizes}' does not match found output sizes: "
                     f"'{other.output_sizes}'",
                 )
-            if (
-                self.type in ["all_reduce", "allreduce_coalesced"]
-                and self.input_sizes != other.output_sizes
-            ):
+            if self.type in ["all_reduce", "allreduce_coalesced"] and self.input_sizes != other.output_sizes:
                 return MatchInfo(
                     MatchState.SIZE_OR_SYNTAX_MISMATCH,
                     f"Expected input sizes: '{self.input_sizes}' does not match found output sizes: '{other.output_sizes}'",
@@ -529,10 +473,7 @@ class Op:
                 "all_gather",
                 "all_gather_base",
                 "all_gather_into_tensor_coalesced",
-            ] and not (
-                math.prod(other.output_sizes[0])
-                == math.prod(self.input_sizes[0]) * self.pg_size
-            ):
+            ] and not (math.prod(other.output_sizes[0]) == math.prod(self.input_sizes[0]) * self.pg_size):
                 return MatchInfo(
                     MatchState.SIZE_OR_SYNTAX_MISMATCH,
                     f"Found input numel '{math.prod(other.input_sizes[0])} * pg size {self.pg_size}' "
@@ -542,10 +483,7 @@ class Op:
                 "reduce_scatter",
                 "_reduce_scatter_base",
                 "reduce_scatter_tensor_coalesced",
-            ] and not (
-                math.prod(other.input_sizes[0])
-                == math.prod(self.output_sizes[0]) * self.pg_size
-            ):
+            ] and not (math.prod(other.input_sizes[0]) == math.prod(self.output_sizes[0]) * self.pg_size):
                 return MatchInfo(
                     MatchState.SIZE_OR_SYNTAX_MISMATCH,
                     f"Found input numel '{math.prod(other.input_sizes[0])}' does not match output numel "
@@ -586,9 +524,7 @@ class MatchStateRecord:
         self.errors = errors
         self.has_undecided_case = False
 
-    def reset_for_coalesced(
-        self, entry_state: EntryState, candidate_ranks: set[int]
-    ) -> None:
+    def reset_for_coalesced(self, entry_state: EntryState, candidate_ranks: set[int]) -> None:
         self.entry_state = entry_state
         self.candidate_ranks = candidate_ranks
         self.candidate_idx = {}

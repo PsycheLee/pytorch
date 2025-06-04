@@ -15,9 +15,7 @@ class JobConfig:
     """
 
     def __init__(self: "JobConfig"):
-        self.parser = argparse.ArgumentParser(
-            description="PyTorch Flight recorder analyzing script."
-        )
+        self.parser = argparse.ArgumentParser(description="PyTorch Flight recorder analyzing script.")
         self.parser.add_argument(
             "trace_dir",
             nargs="?",
@@ -62,18 +60,12 @@ class JobConfig:
         self.parser.add_argument("-j", "--just_print_entries", action="store_true")
         self.parser.add_argument("-v", "--verbose", action="store_true")
 
-    def parse_args(
-        self: "JobConfig", args: Optional[Sequence[str]]
-    ) -> argparse.Namespace:
+    def parse_args(self: "JobConfig", args: Optional[Sequence[str]]) -> argparse.Namespace:
         args = self.parser.parse_args(args)
-        if args.selected_ranks is not None:
-            assert args.just_print_entries, (
-                "Not support selecting ranks without printing entries"
-            )
-        if args.pg_filters is not None:
-            assert args.just_print_entries, (
-                "Not support selecting pg filters without printing entries"
-            )
+        if args.selected_ranks is not None and not args.just_print_entries:
+            raise ValueError("Cannot use --selected-ranks without --just-print-entries")
+        if args.pg_filters is not None and not args.just_print_entries:
+            raise ValueError("Cannot use --pg-filters without --just-print-entries")
         if args.verbose:
             logger.set_log_level(logging.DEBUG)
         return args

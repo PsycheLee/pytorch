@@ -5,7 +5,7 @@ import os
 import re
 import sys
 import stat
-from collections import defaultdict
+
 from tools.flight_recorder.components.fr_logger import FlightRecorderLogger
 from tools.flight_recorder.components.types import (
     Group,
@@ -131,38 +131,28 @@ def check_current_entry_match(
     mismatch: dict[str, int],
     match_record: MatchStateRecord,
 ) -> None:
-    pg_name, desc = pg_info[0], pg_info[1]
-    for o in match_record.expected_ranks.intersection(set(match_record.other_ranks)):
-        for i, e in enumerate(all_entries[o]):  # type: ignore[index]
+    pg_name = pg_info[0]
+    for rank in match_record.expected_ranks.intersection(set(match_record.other_ranks)):
+        for entry_idx, entry in enumerate(all_entries[rank]):
             # step over ops from other PGs
             # only check match state when seq_id matches
             if (
-                _pg_guids[(e["process_group"][0], o)] == pg_name
-                and e["process_group"][1] == desc
-                and e["collective_seq_id"] == match_record.entry_state.collective_seq_id
+                _pg_guids[(entry["process_group"][0], rank)] == pg_name
+                and entry["collective_seq_id"] == match_record.entry_state.collective_seq_id
             ):
-                match_info = match_one_event(current_entry, e, _memberships, pg_name)
-                if (
-                    match_info.state in [MatchState.FULLY_MATCHED, MatchState.UNDECIDED]
-                    and mismatch[pg_name] == 0
-                ):
-                    match_record.found_ranks.add(o)
-                    match_record.found_idx[o] = i
-                    match_record.has_undecided_case = (
-                        match_info.state == MatchState.UNDECIDED
-                    )
+                match_info = match_one_event(current_entry, entry, _memberships, pg_name)
+                if match_info.state in [MatchState.FULLY_MATCHED, MatchState.UNDECIDED] and mismatch[pg_name] == 0:
+                    match_record.found_ranks.add(rank)
+                    match_record.found_idx[rank] = entry_idx
+                    match_record.has_undecided_case = match_info.state == MatchState.UNDECIDED
                 else:
-                    match_record.candidate_ranks.add(o)
-                    match_record.candidate_idx[o] = i
+                    match_record.candidate_ranks.add(rank)
+                    match_record.candidate_idx[rank] = entry_idx
                     if match_info.state not in [
                         MatchState.FULLY_MATCHED,
                         MatchState.UNDECIDED,
                     ]:
-                        # Here we assume the current rank is not the source of the error.
-                        # But it's possible that the current rank is the culprit, then users will
-                        # see lots of normal ranks reported as culprit.
-                        # TODO: we need to figure out a better way to handle the case mentioned above.
-                        match_record.errors.add((o, match_info))
+                        match_record.errors.add((rank, match_info))
                 break
 
 
@@ -185,29 +175,19 @@ def error_analysis(
     ) <= dumps_ranks:
         mismatch[pg_name] += 1
         logger_msg = "Not all ranks joining collective, sequence number: %s"
-        missing_ranks = match_record.expected_ranks - (
-            match_record.candidate_ranks | match_record.found_ranks
-        )
-        match_record.entry_state.log(
-            logger, logger_msg, format_frames, missing_ranks=missing_ranks
-        )
+        missing_ranks = match_record.expected_ranks - (match_record.candidate_ranks | match_record.found_ranks)
+        match_record.entry_state.log(logger, logger_msg, format_frames, missing_ranks=missing_ranks)
         match_record.candidate_ranks.update(match_record.found_ranks)
         match_record.candidate_idx.update(match_record.found_idx)
         match_record.found_idx.clear()
         match_record.found_ranks.clear()
-    elif (
-        len(match_record.candidate_ranks) == 1
-        and dumps_ranks == match_record.expected_ranks
-    ):
+    elif len(match_record.candidate_ranks) == 1 and dumps_ranks == match_record.expected_ranks:
         # case two: alltoall or alltoall_base case.
         if match_record.has_undecided_case:
             alltoall_cases = [current_entry] + [
-                all_entries[o][match_record.found_idx[o]]
-                for o in match_record.found_ranks
+                all_entries[rank][match_record.found_idx[rank]] for rank in match_record.found_ranks
             ]
-            fail_check, total_input_numel, total_output_numel = check_size_alltoall(
-                alltoall_cases
-            )
+            fail_check, total_input_numel, total_output_numel = check_size_alltoall(alltoall_cases)
             if major_v <= 2 and minor_v <= 3:
                 # We don't log the input/output sizes for alltoall before v2.4,
                 # so we don't consider the size mismatch as an error for now.
@@ -215,9 +195,7 @@ def error_analysis(
             if fail_check:
                 # When we see errors in all_to_all, it's hard to tell which rank is the source of the error.
                 mismatch[pg_name] += 1
-                logger_msg = (
-                    "Input/output mismatch in the collective sequence number: %s"
-                )
+                logger_msg = "Input/output mismatch in the collective sequence number: %s"
                 match_record.entry_state.log(
                     logger,
                     logger_msg,
@@ -228,9 +206,7 @@ def error_analysis(
                 match_record.candidate_idx.update(match_record.found_idx)
                 match_record.found_idx.clear()
                 match_record.found_ranks.clear()
-                match_record.errors.add(
-                    (first_rank, MatchInfo(MatchState.SIZE_OR_SYNTAX_MISMATCH))
-                )
+                match_record.errors.add((first_rank, MatchInfo(MatchState.SIZE_OR_SYNTAX_MISMATCH)))
             else:
                 match_record.found_ranks.update(match_record.candidate_ranks)
                 match_record.found_idx.update(match_record.candidate_idx)
@@ -246,9 +222,7 @@ def error_analysis(
     elif len(match_record.errors) > 0:
         mismatch[pg_name] += 1
         logger_msg = "Collective sequence number: %s has errors"
-        match_record.entry_state.log(
-            logger, logger_msg, format_frames, errors=match_record.errors
-        )
+        match_record.entry_state.log(logger, logger_msg, format_frames, errors=match_record.errors)
         match_record.candidate_ranks.update(match_record.found_ranks)
         match_record.candidate_idx.update(match_record.found_idx)
         match_record.found_idx.clear()
@@ -283,11 +257,7 @@ def just_print_entries(
 ) -> None:
     rows = []
     ranks = sorted(all_entries.keys())
-    headers = [
-        f"Rank {rank}"
-        for rank in ranks
-        if args.selected_ranks is None or rank in args.selected_ranks
-    ]
+    headers = [f"Rank {rank}" for rank in ranks if args.selected_ranks is None or rank in args.selected_ranks]
     progress = True
     while progress:
         progress = False
@@ -315,29 +285,35 @@ def just_print_entries(
     logger.info(tabulate(rows, headers=headers))
 
 
-def check_no_missing_dump_files(
-    entries: dict[int, Any], memberships: list[Membership]
-) -> None:
-    all_ranks = set()
-    for membership in memberships:
-        all_ranks.add(int(membership.global_rank))
+def check_no_missing_dump_files(entries: dict[int, Any], memberships: list[Membership]) -> None:
+    all_ranks = {int(m.global_rank) for m in memberships}
+
     dumps_ranks = {int(key) for key in entries.keys()}
-    assert dumps_ranks == all_ranks, (
-        f"Missing dump files from ranks {all_ranks - dumps_ranks}"
-    )
-
-
-def check_version(version_by_ranks: dict[str, str], version: str) -> None:
-    for rank, v in version_by_ranks.items():
-        assert v == version, (
-            f"Rank {rank} has different version {v} from the given version {version}"
+    missing_ranks = all_ranks - dumps_ranks
+    if missing_ranks:
+        raise ValueError(
+            f"Missing dump files for {len(missing_ranks)} ranks: {sorted(missing_ranks)}\n"
+            f"Expected ranks: {sorted(all_ranks)}\n"
+            f"Found dumps for: {sorted(dumps_ranks)}"
         )
 
 
-def get_version_detail(version: str) -> tuple[int, int]:
-    version = version.split(".")
-    assert len(version) == 2, f"Invalid version {version}"
-    major, minor = map(int, version)
+def check_version(version_by_ranks: dict[str, str], expected_version: str) -> None:
+    for rank, actual_version in version_by_ranks.items():
+        if actual_version != expected_version:
+            raise ValueError(f"Version mismatch at rank {rank}: " f"expected {expected_version}, got {actual_version}")
+
+
+def get_version_detail(version_str: str) -> tuple[int, int]:
+    parts = version_str.split(".")
+    if len(parts) != 2:
+        raise ValueError(f"Invalid version format: expected 'X.Y', got '{version_str}'")
+
+    try:
+        major, minor = int(parts[0]), int(parts[1])
+    except ValueError:
+        raise ValueError(f"Version components must be integers: '{version_str}'")
+
     return major, minor
 
 
@@ -375,87 +351,6 @@ def align_trace_from_beginning(
         maximum_starting_record_id = max(maximum_starting_record_id, first_record_id)
 
     for rank in entries:
-        entries[rank] = [
-            entry
-            for entry in entries[rank]
-            if entry["record_id"] >= maximum_starting_record_id
-        ]
+        entries[rank] = [entry for entry in entries[rank] if entry["record_id"] >= maximum_starting_record_id]
 
     return entries
-
-def extract_hccl_info(recorder_dict):
-    """Extract HCCL related information from recorder data"""
-    hccl_dict = {}
-    for rank, recorder in recorder_dict.items():
-        entries = recorder.get("entries", [])
-        if not entries:
-            continue
-        last_entry = entries[-1]
-        frames = last_entry.get("frames", [{}])
-        if not frames:
-            frames = [{}]
-        hccl_dict[rank] = {
-            "state": last_entry.get("state", None),
-            "record_id": last_entry.get("record_id", None),
-            "pg_id": last_entry.get("pg_id", None),
-            "time_discovered_completed_ns": last_entry.get("time_discovered_completed_ns", None),
-            "name": frames[0].get("name", None),
-        }
-    return hccl_dict
-
-
-def analyze_pg_groups(hccl_dict):
-    """Analyze HCCL data, group by pg_id and check for problems"""
-    pg_groups = defaultdict(list)
-    for _, op in hccl_dict.items():
-        pg_groups[op["pg_id"]].append(op)
-
-    for pg_id, group in pg_groups.items():
-        scheduled_ops = [op for op in group if op.get("state") == "scheduled"]
-        completed_ops = [op for op in group if op.get("state") == "completed"]
-
-        # Case 1: All NPUs are scheduled and have the same record_id and name
-        if len(scheduled_ops) == len(group) and scheduled_ops:
-            record_id = scheduled_ops[0].get("record_id")
-            name = scheduled_ops[0].get("name")
-            if all(
-                op.get("record_id") == record_id and op.get("name") == name
-                for op in scheduled_ops
-            ):
-                logger.info(
-                    f"The pg_id {pg_id}'s Communication Operator {name} "
-                    "executed too slowly, causing the HCCL to time out."
-                )
-                continue
-
-        # Case 2: Completed operator's record_id is 1 less than scheduled operators
-        if completed_ops and scheduled_ops:
-            completed_op = completed_ops[0]
-            scheduled_record_id = scheduled_ops[0].get("record_id")
-            if (
-                completed_op.get("record_id") is not None
-                and scheduled_record_id is not None
-                and completed_op.get("record_id") == scheduled_record_id - 1
-            ):
-                logger.info(
-                    f"The pg_id {pg_id}'s rank {completed_op.get('pg_id')}'s "
-                    "Computational task took too long, causing the other ranks' "
-                    "HCCL task to time out."
-                )
-                continue
-
-        # Case 3: All operators are completed
-        if not scheduled_ops and completed_ops:
-            latest_op = max(
-                completed_ops,
-                key=lambda x: x.get("time_discovered_completed_ns", 0) or 0
-            )
-            logger.info(
-                f"The computational task of the pg_id {pg_id} "
-                f"after the communication operator {latest_op.get('name', 'unknown')} "
-                "took too long."
-            )
-            continue
-
-        # Unrecognized cases
-        logger.info(f"The situation for pg_id {pg_id} cannot be recognized!")

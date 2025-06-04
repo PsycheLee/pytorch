@@ -1,8 +1,7 @@
 import argparse
 import ast
 import os
-import sys
-from typing import Any  # type: ignore[attr-defined]
+from typing import Any
 
 from tools.flight_recorder.components.fr_logger import FlightRecorderLogger
 from tools.flight_recorder.components.types import (
@@ -106,12 +105,18 @@ def build_groups_memberships(
                 _memberships[pg_guid] = set(ranks)
             else:
                 # validation across ranks
-                assert _groups[pg_guid].desc == desc, (
-                    f"mismatch in desc {_groups[pg_guid].desc} vs {desc} for group {pg_guid}"
-                )
-                assert _memberships[pg_guid] == set(ranks), (
-                    f"mismatch in membership for group {pg_guid} {_memberships[pg_guid]} vs {set(ranks)}"
-                )
+                if _groups[pg_guid].desc != desc:
+                    raise ValueError(
+                        f"Description mismatch for group {pg_guid}: "
+                        f"expected '{desc}', got '{_groups[pg_guid].desc}'"
+                    )
+
+                if _memberships[pg_guid] != set(ranks):
+                    raise ValueError(
+                        f"Membership mismatch for group {pg_guid}: "
+                        f"expected {set(ranks)}, got {_memberships[pg_guid]}"
+                    )
+
     return groups, _groups, memberships, _memberships, _pg_guids
 
 
@@ -183,7 +188,7 @@ def build_collectives(
         # collective is also the first one on those ranks within that group
         entries = all_entries[first_rank]
         current_entry = entries[0]
-        desc =current_entry["process_group"][1] if current_entry["process_group"][1] else 'default_pg'
+        desc = current_entry["process_group"][1] if current_entry["process_group"][1] else "default_pg"
         # For db build and logs printing, we want to use the original pg_name, not the hash one.
         original_pg_name = current_entry["process_group"][0]
         pg_name = _pg_guids[(original_pg_name, first_rank)]
@@ -225,29 +230,17 @@ def build_collectives(
         # 1. we found a match on all the ranks that are members of the group
         #  -> we create a Collective and remove the individual entries from their original lists
         if match_record.found_ranks == expected_ranks and mismatch[pg_name] == 0:
-            collectives.append(
-                match_record.entry_state.to_collective(len(collectives))
-            )
-            idx_map = {
-                r: match_record.found_idx[r] if r != first_rank else 0
-                for r in match_record.found_ranks
-            }
+            collectives.append(match_record.entry_state.to_collective(len(collectives)))
+            idx_map = {r: match_record.found_idx[r] if r != first_rank else 0 for r in match_record.found_ranks}
             nccl_calls.extend(
-                match_record.entry_state.to_nccl_call(
-                    all_entries, idx_map, len(nccl_calls), collectives[-1].id
-                )
+                match_record.entry_state.to_nccl_call(all_entries, idx_map, len(nccl_calls), collectives[-1].id)
             )
 
         # 2. we found a partial match but some ranks are missing
         # 3. we found no match
-        #  -> since its not a complete collective, no entry goes into collectives but we still record a nccl call
-        #     TODO should there be a way to mark 'mismatches'?
         else:
             logger.debug("appending a non-matching collective")
-            idx_map = {
-                r: match_record.candidate_idx[r] if r != first_rank else 0
-                for r in match_record.candidate_ranks
-            }
+            idx_map = {r: match_record.candidate_idx[r] if r != first_rank else 0 for r in match_record.candidate_ranks}
             collectives.append(
                 match_record.entry_state.to_collective(
                     len(collectives),
@@ -256,23 +249,15 @@ def build_collectives(
                     all_entries=all_entries,
                 )
             )
-            nccl_calls.extend(
-                match_record.entry_state.to_nccl_call(
-                    all_entries, idx_map, len(nccl_calls), None
-                )
-            )
+            nccl_calls.extend(match_record.entry_state.to_nccl_call(all_entries, idx_map, len(nccl_calls), None))
 
         if mismatch[pg_name] > MISMATCH_TAIL:
-            logger.error(
-                "Too many mismatches for process_group %s: %s aborting", pg_name, desc
-            )
+            logger.error("Too many mismatches for process_group %s: %s aborting", pg_name, desc)
             break
     return tracebacks, collectives, nccl_calls
 
 
-def build_db(
-    details: dict[str, dict[str, Any]], args: argparse.Namespace, version: str
-) -> Database:
+def build_db(details: dict[str, dict[str, Any]], args: argparse.Namespace, version: str) -> Database:
     if args.verbose:
         os.environ["FR_TRACE_VERBOSE_OUTPUT"] = "1"
     # temporary state used for building database
@@ -289,9 +274,7 @@ def build_db(
     entries = align_trace_from_beginning(entries)
 
     # flattened database
-    groups, _groups, memberships, _memberships, _pg_guids = build_groups_memberships(
-        pg_config
-    )
+    groups, _groups, memberships, _memberships, _pg_guids = build_groups_memberships(pg_config)
     logger.debug("built groups, memberships")
 
     if not args.allow_incomplete_ranks:
@@ -299,11 +282,9 @@ def build_db(
 
     if args.just_print_entries:
         just_print_entries(entries, _groups, _memberships, _pg_guids, args)
-        sys.exit(0)
-    
-    tracebacks, collectives, nccl_calls = build_collectives(
-        entries, _groups, _memberships, _pg_guids, version
-    )
+        return
+
+    tracebacks, collectives, nccl_calls = build_collectives(entries, _groups, _memberships, _pg_guids, version)
     logger.debug("built collectives, nccl_calls")
     if args.verbose:
         logger.debug("Groups")
