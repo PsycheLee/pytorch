@@ -1,3 +1,5 @@
+__all__ = []
+
 import argparse
 import math
 from typing import Any
@@ -16,7 +18,6 @@ from tools.flight_recorder.components.types import (
     Op,
 )
 
-__all__ = []
 logger: FlightRecorderLogger = FlightRecorderLogger()
 
 try:
