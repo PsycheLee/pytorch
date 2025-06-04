@@ -114,7 +114,8 @@ __all__ = [
     "graph_task_group_begin",
     "graph_task_group_end",
     "graph_task_update_begin",
-    "graph_task_update_end"
+    "graph_task_update_end",
+    "mark_step_begin",
 ]
 
 from typing import Tuple, Union, List, cast, Optional
@@ -134,6 +135,7 @@ from .utils import (synchronize, set_device, current_device, _get_device_index,
                     get_sync_debug_mode, init_dump, current_blas_handle, is_bf16_supported,
                     finalize_dump, set_dump, get_npu_overflow_flag, clear_npu_overflow_flag,
                     check_uce_in_memory, stress_detect)
+from ._graph_tree import mark_step_begin
 from ._recovery import restart_device, stop_device
 from .streams import Stream, Event, SyncLaunchStream, ExternalEvent
 from .mstx import mstx

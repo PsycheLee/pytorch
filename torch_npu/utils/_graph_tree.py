@@ -32,6 +32,11 @@ from torch._inductor.utils import (
 )
 
 
+def npugraph_mark_step_begin():
+    from torch_npu.npu import mark_step_begin
+    mark_step_begin()
+
+
 def check_multiple_devices_or_any_cpu_nodes(
     device_node_mapping: Dict[torch.device, torch.fx.Node]
 ) -> Optional[str]:
@@ -199,3 +204,4 @@ def npugraphify_impl(
 def _apply_npugraph_tree_methods():
     torch._inductor.compile_fx.cudagraphify = npugraphify
     torch._inductor.cudagraph_utils.check_multiple_devices_or_any_cpu_nodes = check_multiple_devices_or_any_cpu_nodes
+    torch.compiler.npugraph_mark_step_begin = npugraph_mark_step_begin
