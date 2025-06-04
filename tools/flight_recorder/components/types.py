@@ -190,40 +190,6 @@ class EntryState:
         self.output_numel: int
         self.errors: set[tuple[int, MatchInfo]]
 
-    def log(
-        self,
-        logger: FlightRecorderLogger,
-        logger_msg: str,
-        frame_formatter: Any,
-        total_numel: Optional[tuple[int, int]] = None,
-        errors: Optional[set[tuple[int, MatchInfo]]] = None,
-        missing_ranks: Optional[set[int]] = None,
-    ) -> None:
-        logger.info(
-            logger_msg,
-            self.collective_seq_id,
-        )
-        logger.info("internal record id: %s", self.record_id)
-        logger.info("group info: %s", self.pg_desc)
-        logger.info("collective: %s", self.profiling_name)
-        if missing_ranks:
-            self.missing_ranks = missing_ranks
-            logger.info("missing ranks: %s", missing_ranks)
-        if total_numel:
-            self.input_numel = total_numel[0]
-            self.output_numel = total_numel[1]
-            logger.info("total input numel: %d", total_numel[0])
-            logger.info("total output numel: %d", total_numel[1])
-        logger.info("input sizes: %s", self.input_sizes)
-        logger.info("output sizes: %s", self.output_sizes)
-        logger.info("world size: %d", len(self.expected_ranks))
-        logger.info("expected ranks: %s", str(self.expected_ranks))
-        logger.info("collective state: %s", self.collective_state)
-        if errors:
-            self.errors = errors
-            error_msg = ", ".join(f"Culprit rank {error[0]}; {str(error[1])}" for error in errors)
-            logger.info("error msg: %s", error_msg)
-        logger.info("collective stack trace: \n %s", frame_formatter(self.collective_frames))
 
     def log(
         self,
@@ -263,14 +229,14 @@ class EntryState:
 
     def to_collective(
         self,
-        id: int,
+        collective_id: int,
         errors: Optional[set[tuple[int, MatchInfo]]] = None,
         idx_map: Optional[dict[int, int]] = None,
         all_entries: Optional[dict[int, list[dict[str, Any]]]] = None,
     ) -> Collective:
         if not errors:
             return Collective(
-                id=id,
+                id=collective_id,
                 group_id=self.pg_name,
                 record_id=self.record_id,
                 pg_desc=self.pg_desc,
@@ -297,7 +263,7 @@ class EntryState:
                 desc = entry["process_group"][1]
                 pg_name = entry["process_group"][0]
                 mismatch_collectives[rank] = Collective(
-                    id=id,
+                    id=collective_id,
                     group_id=entry["process_group"][0],
                     record_id=entry["record_id"],
                     pg_desc=f"{pg_name}:{desc}" if desc != "undefined" else pg_name,
@@ -313,7 +279,7 @@ class EntryState:
                     type_of_mismatch=error,
                 )
             return Collective(
-                id=id,
+                id=collective_id,
                 group_id=self.pg_name,
                 record_id=self.record_id,
                 pg_desc=self.pg_desc,
