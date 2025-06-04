@@ -1,6 +1,8 @@
 #include <filesystem>
 #include <fstream>
 
+#include <torch/csrc/distributed/c10d/Utils.hpp>
+
 #include "torch_npu/csrc/core/npu/interface/HcclInterface.h"
 #include "torch_npu/csrc/distributed/HCCLUtils.hpp"
 
@@ -242,7 +244,7 @@ void DebugInfoWriter::write(const std::string &hcclTrace)
 DebugInfoWriter &DebugInfoWriter::getWriter(int rank)
 {
     if (writer_ == nullptr) {
-        std::string fileNamePrefix = getCvarString(
+        std::string fileNamePrefix = c10d::getCvarString(
             {"TORCH_HCCL_DEBUG_INFO_TEMP_FILE"}, "/tmp/hccl_trace_rank_");
         // Using std::unique_ptr here to auto-delete the writer object
         // when the pointer itself is destroyed.
