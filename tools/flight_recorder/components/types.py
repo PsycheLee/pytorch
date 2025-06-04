@@ -114,7 +114,7 @@ class Collective(NamedTuple):
     type_of_mismatch: Optional[MatchInfo] = None
 
 
-class NCCLCall(NamedTuple):
+class HCCLCall(NamedTuple):
     id: int
     collective_id: Ref[Collective]
     group_id: str
@@ -129,7 +129,7 @@ class Database(NamedTuple):
     memberships: list[Membership]
     tracebacks: list[Traceback]
     collectives: list[Collective]
-    ncclcalls: list[NCCLCall]
+    hcclcalls: list[HCCLCall]
 
 
 types = [
@@ -298,19 +298,19 @@ class EntryState:
                 mismatch_collectives=mismatch_collectives,
             )
 
-    def to_nccl_call(
+    def to_hccl_call(
         self,
         all_entries: dict[int, list[dict[str, Any]]],
         idx_map: dict[int, int],
-        nccl_call_id: int,
+        hccl_call_id: int,
         collective_id: Any,
-    ) -> list[NCCLCall]:
+    ) -> list[HCCLCall]:
         result = []
         for i, k in idx_map.items():
             all_entries[i].pop(k)
             result.append(
-                NCCLCall(
-                    id=nccl_call_id,
+                HCCLCall(
+                    id=hccl_call_id,
                     collective_id=collective_id,
                     group_id=self.pg_name,  # type: ignore[arg-type]
                     global_rank=i,
@@ -319,7 +319,7 @@ class EntryState:
                     sizes=self.input_sizes,
                 )
             )
-            nccl_call_id += 1
+            hccl_call_id += 1
         return result
 
 
@@ -327,19 +327,30 @@ class Op:
     """Parses relevant info about operation out of 'event' dict
 
     examples of supported `profiling_name`s:
-        nccl:broadcast
-        nccl:send 1->2
-        nccl:recv 3<-0
+        hccl:broadcast
+        hccl:send 1->2
+        hccl:recv 3<-0
     """
+    MISSING_FRAMES_ERR = "Event missing 'frames' field or empty frames array"
+    INVALID_FRAME_ERR = "Frame[0] missing 'name' field"
+
 
     def __init__(self, event: dict[Any, Any], memberships: dict[str, set[Any]], pg_name: str):
 
-        self.profiling_name = event["frames"][0]["name"]
+        frames = event.get("frames")
+        if not frames: 
+            raise ValueError(self.MISSING_FRAMES_ERR)
+        first_frame = frames[0] if len(frames) > 0 else None
+        if not first_frame:
+            raise ValueError(self.MISSING_FRAMES_ERR)
+        self.profiling_name = first_frame.get("name")
+        if self.profiling_name is None:
+            raise ValueError(self.INVALID_FRAME_ERR)
         parts = self.profiling_name.split(":")
         self.type = parts[0]
         meta = parts[1] if len(parts) == 2 else None
-        self.state = event["state"]
-        self.pg_name, self.pg_desc = event["process_group"]
+        self.state = event.get("state")
+        self.pg_name, self.pg_desc = event.get("process_group")
         if type == "send":
             s, d = meta.split("->")
             self._src, self._dst = int(s), int(d)
@@ -351,15 +362,15 @@ class Op:
         self._init_global_src_dst(memberships[pg_name])
         self.pg_size = len(memberships[pg_name])
         if type in P2P | COLLECTIVES:
-            self.input_sizes = event["input_sizes"]
-            self.output_sizes = event["output_sizes"]
+            self.input_sizes = event.get("input_sizes")
+            self.output_sizes = event.get("output_sizes")
         else:
             self.input_sizes, self.output_sizes = None, None
-        self.collective_seq_id = event["collective_seq_id"]
-        self.p2p_seq_id = event["p2p_seq_id"]
-        self.input_dtypes = event["input_dtypes"]
-        self.output_dtypes = event["output_dtypes"]
-        self.time_created_ns = event["time_created_ns"]
+        self.collective_seq_id = event.get("collective_seq_id")
+        self.p2p_seq_id = event.get("p2p_seq_id")
+        self.input_dtypes = event.get("input_dtypes")
+        self.output_dtypes = event.get("output_dtypes")
+        self.time_created_ns = event.get("time_created_ns")
         self.collective_frames = event.get("frames", [])
         self.is_verbose = os.getenv("FR_TRACE_VERBOSE_OUTPUT", "0") == "1"
 

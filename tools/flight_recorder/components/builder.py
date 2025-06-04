@@ -11,7 +11,7 @@ from tools.flight_recorder.components.types import (
     Group,
     MatchStateRecord,
     Membership,
-    NCCLCall,
+    HCCLCall,
     Op,
     Traceback,
 )
@@ -68,7 +68,7 @@ def build_groups_memberships(
     `desc` is provided by the user (optionally) and should be 'meaningful' (e.g. TP/PP/DP group)
     `ranks` is a list of the 'global ranks' that are members of the PG.
 
-    (pg_guid, desc, ranks) tuples are appended lazily to the flight buffer when `getNCCLComm` is called on a PG and
+    (pg_guid, desc, ranks) tuples are appended lazily to the flight buffer when `getHCCLComm` is called on a PG and
     the `enabled_` flag is true for that PG.
         - the order of calling (init_process_group, new_group, etc) does not affect the order of the tuples in the list
 
@@ -97,8 +97,7 @@ def build_groups_memberships(
             pg_guid = pg_uid + str(hash(frozenset(ranks)))
             _pg_guids[(pg_uid, global_rank)] = pg_guid
             if isinstance(ranks, str):
-                ranks = eval(ranks)
-
+                ranks = ast.literal_eval(ranks)
             if pg_guid not in _groups:
                 groups.append(Group(id=pg_guid, desc=desc, size=len(ranks)))
                 for rank in ranks:
@@ -128,7 +127,7 @@ def build_collectives(
     _memberships: dict[str, set[Any]],
     _pg_guids: dict[tuple[str, int], str],
     version: str,
-) -> tuple[list[Traceback], list[Collective], list[NCCLCall]]:
+) -> tuple[list[Traceback], list[Collective], list[HCCLCall]]:
     """
     groups, memberships are the non-flat dicts that are indexable
     all_entries is a raw dict from the original dumps:
@@ -137,7 +136,7 @@ def build_collectives(
         global_rank: [
             {
                 record_id: ordered id of the event in the trace buffer
-                pg_id: ProcessGroupNCCL::uid_
+                pg_id: ProcessGroupHCCL::uid_
                     *note: `pg_id` corresponds to nothing in groups table
                 process_group: (pg_name, desc)
                     *note: `pg_name`, `desc` corresponds to `pg_id`, `desc` in groups table
@@ -160,17 +159,22 @@ def build_collectives(
     tracebacks: list[Traceback] = []
 
     collectives: list[Collective] = []
-    nccl_calls: list[NCCLCall] = []
+    hccl_calls: list[HCCLCall] = []
 
     # once we find one mismatch, we stop pairing up collectives since the pairing is possibly incorrect
-    # instead, just record the remaining ops as NCCLCalls
+    # instead, just record the remaining ops as HCCLCalls
     mismatch = {_groups[g].id: 0 for g in _groups}
     MISMATCH_TAIL = 10
 
     # For best effort partial analysis.
-    dumps_ranks = {int(key) for key in all_entries.keys()}
+    dumps_ranks = set()
+    for key in all_entries.keys():
+        try:
+            dumps_ranks.add(int(key))
+        except ValueError as e:
+            raise ValueError(f"Cannot extract rank from '{key}") from e
     """
-    - it doesn't matter what order I put collectives/ncclops into their table. we can later on re-sort it by start time
+    - it doesn't matter what order I put collectives/hcclops into their table. we can later on re-sort it by start time
     - there could be multiple options for the "first" collective to pair up (rank 0,1 might do a bcast while rank 2,3 do a bcast)
     - within a group, the first collective must be the same on all ranks in the group, then it can be marked as a
     collective and removed
@@ -190,6 +194,7 @@ def build_collectives(
         # collective is also the first one on those ranks within that group
         entries = all_entries[first_rank]
         current_entry = entries[0]
+
         desc = current_entry["process_group"][1] if current_entry["process_group"][1] else "default_pg"
         # For db build and logs printing, we want to use the original pg_name, not the hash one.
         original_pg_name = current_entry["process_group"][0]
@@ -229,8 +234,8 @@ def build_collectives(
         if match_record.found_ranks == expected_ranks and mismatch[pg_name] == 0:
             collectives.append(match_record.entry_state.to_collective(len(collectives)))
             idx_map = {r: match_record.found_idx[r] if r != first_rank else 0 for r in match_record.found_ranks}
-            nccl_calls.extend(
-                match_record.entry_state.to_nccl_call(all_entries, idx_map, len(nccl_calls), collectives[-1].id)
+            hccl_calls.extend(
+                match_record.entry_state.to_hccl_call(all_entries, idx_map, len(hccl_calls), collectives[-1].id)
             )
 
         # 2. we found a partial match but some ranks are missing
@@ -246,12 +251,12 @@ def build_collectives(
                     all_entries=all_entries,
                 )
             )
-            nccl_calls.extend(match_record.entry_state.to_nccl_call(all_entries, idx_map, len(nccl_calls), None))
+            hccl_calls.extend(match_record.entry_state.to_hccl_call(all_entries, idx_map, len(hccl_calls), None))
 
         if mismatch[pg_name] > MISMATCH_TAIL:
             logger.error("Too many mismatches for process_group %s: %s aborting", pg_name, desc)
             break
-    return tracebacks, collectives, nccl_calls
+    return tracebacks, collectives, hccl_calls
 
 
 def build_db(details: dict[str, dict[str, Any]], args: argparse.Namespace, version: str) -> Database:
@@ -281,8 +286,8 @@ def build_db(details: dict[str, dict[str, Any]], args: argparse.Namespace, versi
         just_print_entries(entries, _groups, _memberships, _pg_guids, args)
         return None
 
-    tracebacks, collectives, nccl_calls = build_collectives(entries, _groups, _memberships, _pg_guids, version)
-    logger.debug("built collectives, nccl_calls")
+    tracebacks, collectives, hccl_calls = build_collectives(entries, _groups, _memberships, _pg_guids, version)
+    logger.debug("built collectives, hccl_calls")
     if args.verbose:
         logger.debug("Groups")
         logger.debug(tabulate(groups, headers=Group._fields))
@@ -290,12 +295,12 @@ def build_db(details: dict[str, dict[str, Any]], args: argparse.Namespace, versi
         logger.debug(tabulate(memberships, headers=Membership._fields))
         logger.debug("Collectives")
         logger.debug(tabulate(collectives, headers=Collective._fields))
-        logger.debug("NCCLCalls")
-        logger.debug(tabulate(nccl_calls, headers=NCCLCall._fields))
+        logger.debug("HCCLCalls")
+        logger.debug(tabulate(hccl_calls, headers=HCCLCall._fields))
     db = Database(
         tracebacks=tracebacks,
         collectives=collectives,
-        ncclcalls=nccl_calls,
+        hcclcalls=hccl_calls,
         groups=groups,
         memberships=memberships,
     )

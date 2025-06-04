@@ -15,7 +15,7 @@ SAFE_CLASSES = {
     "builtins": {"str", "int", "float", "list", "dict", "tuple"},
 }
 
-exp = re.compile(r"([\w\-\_]*?)(\d+)$")
+exp = re.compile(r"^([a-zA-Z0-9_]{0,100}?)(\d+)$")
 
 
 class SafeUnpickler(pickle.Unpickler):
@@ -29,7 +29,7 @@ class SafeUnpickler(pickle.Unpickler):
 def read_dump(prefix, filename):
     basename = os.path.basename(filename)
     try:
-        rank = int(basename[len(prefix):])
+        rank = int(basename[len(prefix) :])
     except ValueError as e:
         raise ValueError(f"Cannot extract rank from '{basename}' with prefix '{prefix}'.") from e
     filename = get_valid_read_path(filename)

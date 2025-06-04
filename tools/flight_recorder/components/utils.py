@@ -88,6 +88,37 @@ def get_valid_read_path(path, size_max=MAX_READ_FILE_SIZE_4G, check_user_stat=Tr
     return real_path
 
 
+def check_write_directory(dir_name, check_user_stat=True):
+    real_dir_name = get_valid_path(dir_name)
+    if not os.path.isdir(real_dir_name):
+        raise ValueError("The file writen directory {} doesn't exists.".format(dir_name))
+
+    file_stat = os.stat(real_dir_name)
+    if check_user_stat and not sys.platform.startswith("win") and not is_belong_to_user_or_group(file_stat):
+        raise ValueError("The file writen directory {} doesn't belong to the current user or group.".format(dir_name))
+    if not os.access(real_dir_name, os.W_OK):
+        raise ValueError("Current user doesn't have writen permission to file writen directory {}.".format(dir_name))
+
+
+def get_valid_write_path(path, check_user_stat=True, is_dir=False, warn_exists=True):
+    real_path = get_valid_path(path)
+    real_path_dir = real_path if is_dir else os.path.dirname(real_path)
+    check_write_directory(real_path_dir, check_user_stat=check_user_stat)
+
+    if not is_dir and os.path.exists(real_path):
+        if os.path.isdir(real_path):
+            raise ValueError("The file {} exist and is a directory.".format(path))
+        if check_user_stat and os.stat(real_path).st_uid != os.getuid():  # Has to be exactly belonging to current user
+            raise ValueError("The file {} doesn't belong to the current user.".format(path))
+        if check_user_stat and os.stat(real_path).st_mode & WRITE_FILE_NOT_PERMITTED_STAT > 0:
+            raise ValueError("The file {} permission for others is not 0, or is group writable.".format(path))
+        if not os.access(real_path, os.W_OK):
+            raise ValueError("The file {} exist and not writable.".format(path))
+        if warn_exists:
+            logger.warning("%s already exist. The original file will be overwritten.", path)
+    return real_path
+
+
 def format_frame(frame: dict[str, str]) -> str:
     name = frame["name"]
     filename = frame["filename"]
