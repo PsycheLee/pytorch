@@ -5,6 +5,7 @@ from .prof_common_func._path_manager import ProfilerPathManager
 from .prof_common_func._multi_process_pool import MultiProcessPool
 from ._profiling_parser import ProfilingParser
 from ...utils._path_manager import PathManager
+from .prof_common_func._log import ProfilerLogger
 
 __all__ = []
 
@@ -14,6 +15,7 @@ class NpuProfiler:
     @classmethod
     def analyse(cls, input_path: str, analysis_type: str = Constant.TENSORBOARD_TRACE_HANDLER, output_path: str = None,
                 **kwargs):
+        logger = ProfilerLogger.get_instance()
         input_path = ProfilerPathManager.get_realpath(input_path)
         cls._check_input_path(input_path)
         profiler_path_list = ProfilerPathManager.get_profiler_path_list(input_path)
@@ -35,6 +37,7 @@ class NpuProfiler:
 
         for profiler_path in profiler_path_list:
             PathManager.check_directory_path_writeable(profiler_path)
+            logger.info("ProfilingParser")
             profiling_parser = ProfilingParser(profiler_path, analysis_type, output_path, kwargs)
             MultiProcessPool().submit_task(profiling_parser.analyse_profiling_data)
         if not kwargs.get("async_mode", False):
