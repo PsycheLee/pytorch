@@ -14,9 +14,7 @@ class FlightRecorderLogger:
             cls._instance = super().__new__(cls)
             cls._instance.logger = logging.getLogger("Flight Recorder")
             cls._instance.logger.setLevel(logging.INFO)
-            formatter = logging.Formatter("%(message)s")
             ch = logging.StreamHandler()
-            ch.setFormatter(formatter)
             cls._instance.logger.addHandler(ch)
         return cls._instance
 

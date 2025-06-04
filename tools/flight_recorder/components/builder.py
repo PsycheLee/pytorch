@@ -16,10 +16,12 @@ from tools.flight_recorder.components.types import (
     Traceback,
 )
 from tools.flight_recorder.components.utils import (
+    ProcessGroupData,
     align_trace_from_beginning,
     check_current_entry_match,
     check_no_missing_dump_files,
     check_version,
+    EntryContext,
     error_analysis,
     get_version_detail,
     just_print_entries,
@@ -206,25 +208,20 @@ def build_collectives(
         )
 
         check_current_entry_match(
-            all_entries,
-            _pg_guids,
-            (pg_name, desc),
-            current_entry,
-            _memberships,
-            mismatch,
-            match_record,
+            all_entries=all_entries,
+            current_entry=current_entry,
+            _memberships=_memberships,
+            pg_data=ProcessGroupData(pg_guids=_pg_guids, pg_name=pg_name, desc=desc, mismatch=mismatch),
+            match_record=match_record,
         )
 
         # Use heuristics to decide what type of errors and error messages we should print.
         error_analysis(
-            all_entries,
-            match_record,
-            dumps_ranks,
-            first_rank,
-            current_entry,
-            mismatch,
-            get_version_detail(version),
-            pg_name,
+            entry_context=EntryContext(all_entries, current_entry, dumps_ranks, first_rank),
+            match_record=match_record,
+            mismatch=mismatch,
+            version=get_version_detail(version),
+            pg_name=pg_name,
         )
         # at this point there are 3 possibilities
         # 1. we found a match on all the ranks that are members of the group

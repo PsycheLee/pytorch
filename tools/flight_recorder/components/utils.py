@@ -122,22 +122,25 @@ def check_size_alltoall(alltoall_cases: list[dict[str, Any]]) -> tuple[bool, int
     return input_numel != output_numel, input_numel, output_numel
 
 
+class ProcessGroupData:
+    def __init__(self, pg_guids: dict[tuple[str, int], str], pg_name: str, desc: str, mismatch: dict[str, int]):
+        self.pg_guids, self.pg_name, self.desc, self.mismatch = pg_guids, pg_name, desc, mismatch
+
+
 def check_current_entry_match(
     all_entries: dict[int, list[dict[str, Any]]],
-    _pg_guids: dict[tuple[str, int], str],
-    pg_info: tuple[str, str],
     current_entry: dict[str, Any],
     _memberships: dict[str, set[Any]],
-    mismatch: dict[str, int],
+    pg_data: ProcessGroupData,
     match_record: MatchStateRecord,
 ) -> None:
-    pg_name = pg_info[0]
+    pg_guids, pg_name, mismatch, desc = pg_data.pg_guids, pg_data.pg_name, pg_data.mismatch, pg_data.desc
     for rank in match_record.expected_ranks.intersection(set(match_record.other_ranks)):
         for entry_idx, entry in enumerate(all_entries[rank]):
             # step over ops from other PGs
             # only check match state when seq_id matches
             if (
-                _pg_guids[(entry["process_group"][0], rank)] == pg_name
+                pg_guids[(entry["process_group"][0], rank)] == pg_name
                 and entry["collective_seq_id"] == match_record.entry_state.collective_seq_id
             ):
                 match_info = match_one_event(current_entry, entry, _memberships, pg_name)
@@ -156,16 +159,25 @@ def check_current_entry_match(
                 break
 
 
+class EntryContext:
+    def __init__(self, all_entries, current_entry, dumps_ranks, first_rank):
+        self.all_entries = all_entries
+        self.current_entry = current_entry
+        self.dumps_ranks = dumps_ranks
+        self.first_rank = first_rank
+
+
 def error_analysis(
-    all_entries: dict[int, list[dict[str, Any]]],
-    match_record: MatchStateRecord,
-    dumps_ranks: set[int],
-    first_rank: int,
-    current_entry: dict[str, Any],
-    mismatch: dict[str, int],
-    version: tuple[int, int],
-    pg_name: str,
+    entry_context: EntryContext,
+    match_record: MatchStateRecord, # all
+    mismatch: dict[str, int],  # all
+    version: tuple[int, int],  # 2
+    pg_name: str,  # all, mismatch
 ) -> None:
+    all_entries = entry_context.all_entries
+    current_entry = entry_context.current_entry
+    dumps_ranks = entry_context.dumps_ranks
+    first_rank = entry_context.first_rank
     major_v, minor_v = version[0], version[1]
     # case one: not every rank join the collective or in the flight recorder.
     if (
@@ -176,7 +188,9 @@ def error_analysis(
         mismatch[pg_name] += 1
         logger_msg = "Not all ranks joining collective, sequence number: %s"
         missing_ranks = match_record.expected_ranks - (match_record.candidate_ranks | match_record.found_ranks)
-        match_record.entry_state.log(logger, logger_msg, format_frames, missing_ranks=missing_ranks)
+        match_record.entry_state.log(
+            logger, logger_msg, format_frames, additional_info={"missing_ranks": missing_ranks}
+        )
         match_record.candidate_ranks.update(match_record.found_ranks)
         match_record.candidate_idx.update(match_record.found_idx)
         match_record.found_idx.clear()
@@ -200,7 +214,7 @@ def error_analysis(
                     logger,
                     logger_msg,
                     format_frames,
-                    total_numel=(total_input_numel, total_output_numel),
+                    additional_info={"total_numel": (total_input_numel, total_output_numel)},
                 )
                 match_record.candidate_ranks.update(match_record.found_ranks)
                 match_record.candidate_idx.update(match_record.found_idx)

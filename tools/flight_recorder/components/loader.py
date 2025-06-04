@@ -29,7 +29,7 @@ class SafeUnpickler(pickle.Unpickler):
 def read_dump(prefix, filename):
     basename = os.path.basename(filename)
     try:
-        rank = int(basename[len(prefix):])
+        rank = int(basename[len(prefix) :])
     except ValueError as e:
         raise ValueError(f"Cannot extract rank from '{basename}' with prefix '{prefix}'.") from e
     filename = get_valid_read_path(filename)
