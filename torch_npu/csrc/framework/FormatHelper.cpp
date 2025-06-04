@@ -131,7 +131,7 @@ FormatShape FormatHelper::GetStorageSizes(const torch_npu::NPUStorageDesc &desc)
 
 bool FormatHelper::IsOpInputBaseFormat(const at::Tensor &tensor)
 {
-    if (!torch_npu::utils::is_npu(tensor)) {
+    if ((!torch_npu::utils::is_npu(tensor)) || (!dynamic_cast<torch_npu::NPUStorageImpl *>(tensor.storage().unsafeGetStorageImpl()))) {
         return true;
     }
     const auto format = torch_npu::NPUBridge::GetNpuStorageImplDesc(tensor).npu_format_;
