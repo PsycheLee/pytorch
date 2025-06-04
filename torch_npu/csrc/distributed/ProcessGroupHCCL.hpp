@@ -939,8 +939,6 @@ protected:
 
     std::string pg_desc_;
 
-    ProcessGroupStatus pgStatus_;
-
 private:
     // Helper that encapsulates work shared across all collective communication
     // primitives.
