@@ -97,9 +97,12 @@ class CANNTimelineParser(BaseParser):
     def __init__(self, name: str, param_dict: dict):
         super().__init__(name, param_dict)
         self._cann_path = ProfilerPathManager.get_cann_path(self._profiler_path)
+        ProfilerLogger.init(self._profiler_path, "CANNTimelineParser")
+        self.logger = ProfilerLogger.get_instance()
 
     def run(self, deps_data: dict):
         if not os.path.isdir(self._cann_path):
+            self.logger.info("CANN profiling data is not exist.")
             return Constant.SUCCESS, None
         ProfilerConfig().load_info(self._profiler_path)
         if Constant.Text in self._export_type:
@@ -108,18 +111,22 @@ class CANNTimelineParser(BaseParser):
                 if os.path.exists(output_path):
                     for file_name in os.listdir(output_path):
                         if file_name.endswith('.csv'):
+                            self.logger.info("CANN timeline data parsed successfully11.")
                             return Constant.SUCCESS, None
                 try:
                     time.sleep(Constant.SLEEP_TIME)
                 except InterruptedError:
+                    self.logger.info("Failed to parse CANN timeline data.")
                     return Constant.FAIL, None
         else:
             patten = r'^msprof_\d+\.db$'
             while True:
                 for file in os.listdir(self._cann_path):
                     if re.match(patten, file) and os.path.isfile(os.path.join(self._cann_path, file)):
+                        self.logger.info("CANN timeline data parsed successfully.")
                         return Constant.SUCCESS, None
                 try:
                     time.sleep(Constant.SLEEP_TIME)
                 except InterruptedError:
+                    self.logger.info("Failed to parse CANN timeline data11.")
                     return Constant.FAIL, None

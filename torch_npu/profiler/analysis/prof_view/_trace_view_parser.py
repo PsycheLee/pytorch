@@ -29,6 +29,7 @@ class TraceViewParser(BaseParser):
         self._root_node = None
         ProfilerLogger.init(self._profiler_path, "TraceViewParser")
         self.logger = ProfilerLogger.get_instance()
+        self.logger.info("TraceViewParser init success")
 
     @staticmethod
     def _prune_trace_by_level(json_data: list) -> list:
@@ -48,8 +49,10 @@ class TraceViewParser(BaseParser):
 
     def run(self, deps_data: dict):
         try:
+            self.logger.info("TraceViewParser run success")
             ProfilerConfig().load_info(self._profiler_path)
             torch_op_node = deps_data.get(Constant.TREE_BUILD_PARSER, [])
+            self.logger.info("TraceViewParser torch_op_node success")
             if torch_op_node:
                 self._root_node = torch_op_node[0]
                 self._torch_op_node = torch_op_node[1:]
@@ -60,9 +63,11 @@ class TraceViewParser(BaseParser):
         return Constant.SUCCESS, None
 
     def generate_view(self) -> None:
+        self.logger.info("TraceViewParser generate_view start")
         if not ProfilerPathManager.get_cann_path(self._profiler_path):
             self._trace_data = FwkFileParser(self._profiler_path).get_fwk_trace_data()
         else:
+            self.logger.info("TraceViewParser CANNFileParser start")
             msprof_timeline_data = CANNFileParser(self._profiler_path).get_timeline_all_data()
             self._trace_data.extend(
                 self._prune_trace_by_level(msprof_timeline_data))
