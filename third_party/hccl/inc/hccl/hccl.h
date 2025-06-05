@@ -181,7 +181,7 @@ extern HcclResult HcclAlltoAll(const void *sendBuf, uint64_t sendCount, HcclData
 
 extern HcclResult HcclCommInitAll(uint32_t ndev, int32_t *devices, HcclComm *comms);
 
-extern HcclResult HcclCommSwitchNic(HcclComm comm, uint32_t nRanks, uint32_t *ranks, bool *useBackup);
+extern HcclResult HcclCommWorkingDevNicSet(HcclComm comm, uint32_t *ranks, bool *useBackup, uint32_t nRanks);
 
 extern HcclResult HcclCommResume(HcclComm comm);
 

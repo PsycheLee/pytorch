@@ -398,6 +398,7 @@ PyObject* c10d_npu_init(PyObject* _unused, PyObject* noargs)
         .def("resume_hccl_comm", &::c10d_npu::ProcessGroupHCCL::resumeHcclComm)
         .def("_get_switch_nic_comm",
             &::c10d_npu::ProcessGroupHCCL::getSwitchNicComm,
+             py::arg("rankid"),
              py::arg("nRanks"),
              py::arg("ranks") = std::vector<uint32_t>{},
              py::arg("useBackup") = std::vector<bool>{})

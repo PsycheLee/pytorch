@@ -26,7 +26,7 @@ LOAD_FUNCTION(HcclCommInitRootInfoConfig)
 LOAD_FUNCTION(HcclGetCommConfigCapability)
 LOAD_FUNCTION(HcclCommInitClusterInfoConfig)
 LOAD_FUNCTION(HcclCreateSubCommConfig)
-LOAD_FUNCTION(HcclCommSwitchNic)
+LOAD_FUNCTION(HcclCommWorkingDevNicSet)
 LOAD_FUNCTION(HcclSetGlobalCommInfo)
 
 
@@ -261,24 +261,24 @@ HcclResult hcclCreateSubCommConfig(HcclComm *comm, uint32_t rankNum, uint32_t *r
     return ret;
 }
 
-bool hcclCommSwitchNicExist()
+bool hcclCommWorkingDevNicSetExist()
 {
-    const static bool isHcclCommSwitchNicExist = []() -> bool {
-        auto func = GET_FUNC(HcclCommSwitchNic)
+    const static bool isHcclCommWorkingDevNicSetExist = []() -> bool {
+        auto func = GET_FUNC(HcclCommWorkingDevNicSet)
         return func != nullptr;
     }();
-    return isHcclCommSwitchNicExist;
+    return isHcclCommWorkingDevNicSetExist;
 }
 
-HcclResult hcclCommSwitchNic(HcclComm comm, uint32_t nRanks, uint32_t *ranks, bool *useBackup)
+HcclResult hcclCommWorkingDevNicSet(HcclComm comm, uint32_t *ranks, bool *useBackup, uint32_t nRanks)
 {
-    using HcclCommSwitchNicFunc = HcclResult(*)(HcclComm, uint32_t, uint32_t *, bool *);
-    static HcclCommSwitchNicFunc func = nullptr;
+    using HcclCommWorkingDevNicSetFunc = HcclResult(*)(HcclComm, uint32_t *, bool *, uint32_t);
+    static HcclCommWorkingDevNicSetFunc func = nullptr;
     if (func == nullptr) {
-        func = (HcclCommSwitchNicFunc)GET_FUNC(HcclCommSwitchNic)
+        func = (HcclCommWorkingDevNicSetFunc)GET_FUNC(HcclCommWorkingDevNicSet)
     }
-    TORCH_CHECK(func, "Failed to find function ", "HcclCommSwitchNic", DIST_ERROR(ErrCode::NOT_FOUND));
-    auto ret = func(comm, nRanks, ranks, useBackup);
+    TORCH_CHECK(func, "Failed to find function ", "HcclCommWorkingDevNicSet", DIST_ERROR(ErrCode::NOT_FOUND));
+    auto ret = func(comm, ranks, useBackup, nRanks);
     return ret;
 }
 
