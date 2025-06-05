@@ -1,7 +1,6 @@
 #include <unordered_map>
 #include "torch_npu/csrc/core/npu/interface/DcmiInterface.h"
 #include "torch_npu/csrc/core/npu/NPUException.h"
-#include "torch_npu/csrc/core/npu/NPUAffinityController.h"
 
 constexpr int NPU_OK = 0;
 
