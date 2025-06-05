@@ -889,7 +889,7 @@ size_t CachingAllocatorConfig::parseExpandableSegments(const std::vector<std::st
             if (status == ACL_ERROR_NONE) {
                 NPU_CHECK_ERROR(c10_npu::acl::AclrtReleaseMemAddress(ptr));
             } else {
-                NPU_CHECK_SUPPORTED_OR_ERROR(status, "aclrtReserveMemAddress");
+                NPU_CHECK_ERROR(status, "aclrtReserveMemAddress");
                 TORCH_NPU_WARN_ONCE("expandable_segments setting failure, now change to `False`.");
                 m_expandable_segments = false;
             }
@@ -1456,7 +1456,8 @@ public:
             torch_npu::profiler::MstxMgr::GetInstance()->memRegionsRegister(msleaksDomain, &regionDesc);
         }
         torch_npu::profiler::reportMemoryDataToNpuProfiler({ static_cast<int8_t>(c10::DeviceType::PrivateUse1),
-            block->device, static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_MALLOC), allocator_type,
+            block->device, static_cast<uint8_t>(torch_npu::profiler::MemoryComponentType::CACHING_ALLOCATOR),
+            static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_MALLOC), allocator_type,
             reinterpret_cast<int64_t>(block->ptr), block->size,
             stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
             stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
@@ -1520,7 +1521,8 @@ public:
             torch_npu::profiler::MstxMgr::GetInstance()->memRegionsUnregister(msleaksDomain, orig_block_ptr);
         }
         torch_npu::profiler::reportMemoryDataToNpuProfiler({ static_cast<int8_t>(c10::DeviceType::PrivateUse1),
-            block->device, static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_FREE), allocator_type,
+            block->device, static_cast<uint8_t>(torch_npu::profiler::MemoryComponentType::CACHING_ALLOCATOR),
+            static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_FREE), allocator_type,
             reinterpret_cast<int64_t>(orig_block_ptr), -orig_block_size,
             stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
             stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
@@ -2297,7 +2299,8 @@ private:
         });
 #ifndef BUILD_LIBTORCH
         torch_npu::profiler::reportMemoryDataToNpuProfiler({ static_cast<int8_t>(c10::DeviceType::PrivateUse1),
-            block->device, static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_BLOCK_FREE), allocator_type,
+            block->device, static_cast<uint8_t>(torch_npu::profiler::MemoryComponentType::CACHING_ALLOCATOR),
+            static_cast<uint8_t>(torch_npu::profiler::MemoryDataType::MEMORY_BLOCK_FREE), allocator_type,
             reinterpret_cast<int64_t>(orig_block_ptr), -original_block_size,
             stats.allocated_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
             stats.reserved_bytes[static_cast<size_t>(StatType::AGGREGATE)].current,
@@ -3326,6 +3329,35 @@ public:
             }
         }
         return { devPtr, devPtr, deleteFunc, c10::Device(c10::DeviceType::PrivateUse1, device) };
+    }
+
+    c10::DataPtr allocate_with_aligned(size_t size, size_t base_addr_aligned_kb) const override
+    {
+        constexpr size_t one_exa_bytes = 1152921504606846976ULL;
+        if (C10_UNLIKELY(size >= one_exa_bytes)) {
+            AT_ERROR("NPU out of memory. Tried to allocate more than 1EB memory.");
+        }
+        int device = 0;
+        NPU_CHECK_ERROR(c10_npu::GetDevice(&device));
+        void *realPtr = nullptr;
+        void (*deleteFunc)(void *) = &local_raw_delete;
+
+        size_t aligned = base_addr_aligned_kb * 1024;
+        if (size != 0) {
+            if (c10_npu::option::OptionsManager::CheckForceUncached()) {
+                deleteFunc = &uncached_delete;
+                size_t alloc_size = size + 32 + aligned;
+                NPU_CHECK_ERROR(c10_npu::acl::AclrtMallocAlign32(&realPtr, alloc_size,
+                                                                 aclrtMemMallocPolicy::ACL_MEM_MALLOC_HUGE_FIRST));
+                ASCEND_LOGD("Without NPUCachingAllocator, malloc by "
+                            "AclrtMallocAlign32: size=%zu", alloc_size);
+            } else {
+                const_cast<NpuCachingAllocator *>(this)->malloc(&realPtr, device, size + aligned,
+                                                                c10_npu::getCurrentNPUStreamNoWait(device));
+            }
+        }
+        void *devPtr = reinterpret_cast<void*>(aligned * ((reinterpret_cast<uintptr_t>(realPtr) + aligned - 1) / aligned));
+        return { devPtr, realPtr, deleteFunc, c10::Device(c10::DeviceType::PrivateUse1, device) };
     }
 
     c10::DeleterFnPtr raw_deleter() const override

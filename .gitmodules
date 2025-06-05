@@ -11,3 +11,9 @@
 [submodule "third_party/Tensorpipe"]
 	path = third_party/Tensorpipe
 	url = https://gitee.com/ascend/Tensorpipe.git
+[submodule "third_party/fmt"]
+	path = third_party/fmt
+	url = https://gitee.com/mirrors/fmt.git
+[submodule "third_party/nlohmann"]
+	path = third_party/nlohmann
+	url = https://gitee.com/mirrors/nlohmann-json.git

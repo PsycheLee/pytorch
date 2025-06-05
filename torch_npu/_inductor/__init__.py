@@ -1,20 +1,22 @@
+import os
+
 import torch
 from torch._dynamo.device_interface import register_interface_for_device, get_interface_for_device
 from torch._inductor import lowering as inductor_lowering
 from torch._inductor.choices import InductorChoices
 from torch._inductor.codegen.common import register_backend_for_device, register_device_op_overrides
 from torch._inductor.runtime import autotune_cache
-from torch_npu.npu.utils import device_count
+from torch_npu.npu import device_count
 from torch_npu.utils._dynamo_device import NpuInterface, current_device, set_device
 from torch_npu.utils._inductor import NPUDeviceOpOverrides
 
 from . import config as npu_config
 from . import codegen
-from . import npu_fusion_attention_graph
+from .npu_fusion_attention_graph import register_fa_pass
 from .config import aggresive_autotune, num_vector_core
 from .config import log as npulog
 from .decomposition import _register_npu_inductor_decompositons
-from .lowering import make_reduction
+from .lowering import make_reduction, npu_make_fallback
 from .npu_choices import should_use_persistent_reduction
 from .npu_device import NewNPUDeviceOpOverrides, NewNpuInterface
 from .runtime import _load_cached_autotuning
@@ -42,6 +44,29 @@ for i in range(16):
 device = get_interface_for_device("npu")
 
 inductor_lowering.make_reduction = make_reduction
+inductor_lowering.make_fallback = npu_make_fallback
+
+
+def patch_torch_for_aoti():
+    from .graph import patch_codegen_with_cpp_wrapper
+    from .cpp_builder import patch_get_cpp_torch_device_options
+    from .codegen.cpp_utils import patch_device_to_aten
+    from .utils import patch_is_same_tensor
+    from .fx_passes.joint_graph import patch_constant_fold_uniform_value
+    from .ir import patch_fallback_kernel_codegen
+    from .codecache import patch_aot_code_compiler_compile
+    patch_codegen_with_cpp_wrapper()
+    patch_get_cpp_torch_device_options()
+    patch_device_to_aten()
+    patch_is_same_tensor()
+    patch_constant_fold_uniform_value()
+    patch_fallback_kernel_codegen()
+    patch_aot_code_compiler_compile()    
+
+
+if os.environ.get("DISABLE_AOTI_PATCH", "0") != "1":
+    patch_torch_for_aoti()
+
 
 if npu_config.check_accuracy:
     from .codegen.ir_fx import _patch_npu_inductor_ir
@@ -72,3 +97,5 @@ if (aggresive_autotune):
 
 InductorChoices.should_use_persistent_reduction = should_use_persistent_reduction
 autotune_cache._load_cached_autotuning = _load_cached_autotuning
+
+register_fa_pass()
