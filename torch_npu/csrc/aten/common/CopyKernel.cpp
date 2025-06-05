@@ -76,7 +76,7 @@ void copy_d2d_dtype_format(at::Tensor& self, const at::Tensor& src, bool non_blo
         at::Tensor src_4D = FormatCastHelper::ApplyBaseFormatTensorBy(src);
         at::Tensor dst_4D = FormatCastHelper::ApplyBaseFormatTensorBy(self);
         copy_d2d_dtype_baseformat(dst_4D, src_4D, non_blocking);
-        NPUNativeFunctions::npu_format_cast_(self, dst_4D);
+        NPUNativeFunctions::npu_format_cast_(self, dst_4D, c10::nullopt);
         return;
     }
     copy_d2d_dtype_baseformat(self, src, non_blocking);
@@ -213,7 +213,7 @@ void copy_h2d(at::Tensor& self, const at::Tensor& src, bool non_blocking)
     if (!FormatHelper::IsBaseFormatType(self)) {
         at::Tensor dst = OpPreparation::ApplyTensorWithSizes(self.sizes(), self.options());
         copy_h2d_baseformat(dst, src, non_blocking, true);
-        NPUNativeFunctions::npu_format_cast_(self, dst);
+        NPUNativeFunctions::npu_format_cast_(self, dst, c10::nullopt);
         return;
     }
     copy_h2d_baseformat(self, src, non_blocking);
@@ -326,7 +326,7 @@ void copy_d2d_dtype(at::Tensor& self, const at::Tensor& src, bool non_blocking)
         }
         at::Tensor dst_4D = FormatCastHelper::ApplyBaseFormatTensorBy(self);
         copy_d2d_dtype_baseformat(dst_4D, src_4D, non_blocking);
-        NPUNativeFunctions::npu_format_cast_(self, dst_4D);
+        NPUNativeFunctions::npu_format_cast_(self, dst_4D, c10::nullopt);
         return;
     }
     copy_d2d_dtype_format(self, src, non_blocking);

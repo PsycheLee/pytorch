@@ -32,7 +32,7 @@ void npu_fast_reshape_(at::Tensor& tensor)
     // refresh matadata to input tensor
     StorageDescHelper::ReflushDescBySelf(tensor);
     auto base_format = InferFormat::GuessBaseFormat(tensor.sizes());
-    NPUNativeFunctions::npu_format_cast_(tensor, base_format);
+    NPUNativeFunctions::npu_format_cast_(tensor, base_format, c10::nullopt);
 }
 
 } // namespace native

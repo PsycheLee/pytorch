@@ -7,7 +7,8 @@ namespace native {
 at::Tensor NPUNativeFunctions::flatten_dense_tensors(at::TensorList tensors)
 {
     static auto cast_back_to_ori_format = [](const at::Tensor& t) {
-        return custom_ops::npu_format_cast(t, torch_npu::NPUBridge::GetNpuStorageImpl(t)->npu_desc_.origin_format_);
+        return custom_ops::npu_format_cast(t, torch_npu::NPUBridge::GetNpuStorageImpl(t)->npu_desc_.origin_format_,
+            c10::nullopt);
     };
     static auto flatten = [](const at::Tensor& t) {
         return cast_back_to_ori_format(t).contiguous().view({-1});

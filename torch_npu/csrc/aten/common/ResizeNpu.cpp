@@ -46,7 +46,7 @@ const at::Tensor& NPUNativeFunctions::resize_(
     // no need to reflush NpuStorageDesc here.
     at::Tensor temp_self = self;
     if (!FormatHelper::IsBaseFormatType(self)) {
-        NPUNativeFunctions::npu_format_cast_(temp_self, FormatHelper::GetBaseFormat(self));
+        NPUNativeFunctions::npu_format_cast_(temp_self, FormatHelper::GetBaseFormat(self), c10::nullopt);
     }
     auto* self_ = self.unsafeGetTensorImpl();
     resize_impl_npu_(self_, size, c10::nullopt);

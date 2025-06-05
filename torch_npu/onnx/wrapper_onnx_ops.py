@@ -244,8 +244,8 @@ class _NPUFormatCastOP(torch.autograd.Function):
         return torch.ops.npu.npu_format_cast(*args, **kwargs)
 
     @staticmethod
-    def symbolic(g, self: Tensor, acl_format: int):
-        return g.op("npu::NPUFormatCast", self, acl_format_i=acl_format)
+    def symbolic(g, self: Tensor, acl_format: int, customize_dtype: int = None):
+        return g.op("npu::NPUFormatCast", self, acl_format_i=acl_format, customize_dtype_i=customize_dtype)
 
 
 class _NPUSoftmaxCrossEntropyWithLogitsOP(torch.autograd.Function):
@@ -730,6 +730,45 @@ class _NPUFusedInferAttentionScoreOP(torch.autograd.Function):
                     key_antiquant_mode, value_antiquant_mode)
 
 
+class _NPUFusedInferAttentionScoreOP(torch.autograd.Function):
+
+    @staticmethod
+    def forward(ctx, *args, **kwargs):
+        return torch.ops.npu.fused_infer_attention_score(*args, **kwargs)
+
+    @staticmethod
+    def symbolic(g, query: torch.Tensor, key: torch.Tensor, value: torch.Tensor,
+                 pse_shift: Optional[Tensor], atten_mask: Optional[Tensor],
+                 actual_seq_lengths: Optional[Tensor],
+                 actual_seq_lengths_kv: Optional[Tensor],
+                 dequant_scale1: Optional[Tensor], quant_scale1: Optional[Tensor],
+                 dequant_scale2: Optional[Tensor], quant_scale2: Optional[Tensor],
+                 quant_offset2: Optional[Tensor], antiquant_scale: Optional[Tensor],
+                 antiquant_offset: Optional[Tensor], block_table: Optional[Tensor],
+                 query_padding_size: Optional[Tensor], kv_padding_size: Optional[Tensor],
+                 key_antiquant_scale: Optional[Tensor], key_antiquant_offset: Optional[Tensor],
+                 value_antiquant_scale: Optional[Tensor], value_antiquant_offset: Optional[Tensor],
+                 key_shared_prefix: Optional[Tensor], value_shared_prefix: Optional[Tensor],
+                 actual_shared_prefix_len: Optional[Tensor],
+                 query_rope: Optional[Tensor],
+                 key_rope: Optional[Tensor],
+                 num_heads: int = 1, scale: float = 1.0,
+                 pre_tokens: int = 2147483647, next_tokens: int = 2147483647,
+                 input_layout: str = "BSH", num_key_value_heads: int = 0,
+                 sparse_mode: int = 0, inner_precise: int = 0, block_size: int = 0,
+                 antiquant_mode: int = 0, softmax_lse_flag: bool = False,
+                 key_antiquant_mode: int = 0, value_antiquant_mode: int = 0):
+        return g.op("npu::NPUFusedInferAttentionScoreOP", self, query, key, value,
+                    pse_shift, atten_mask, actual_seq_lengths, actual_seq_lengths_kv,
+                    dequant_scale1, quant_scale1, dequant_scale2, quant_scale2, quant_offset2,
+                    antiquant_scale, antiquant_offset, block_table, query_padding_size, kv_padding_size,
+                    key_antiquant_scale, key_antiquant_offset, value_antiquant_scale, value_antiquant_offset,
+                    key_shared_prefix, value_shared_prefix, actual_shared_prefix_len, query_rope, key_rope,
+                    num_heads, scale, pre_tokens, next_tokens, input_layout, num_key_value_heads,
+                    sparse_mode, inner_precise, block_size, antiquant_mode, softmax_lse_flag,
+                    key_antiquant_mode, value_antiquant_mode)
+
+
 class _NPUMaskedSoftmaxWithRelPosBiasOP(torch.autograd.Function):
 
     @staticmethod
@@ -1097,8 +1136,8 @@ def _wrapper_npu_deformable_conv2d(inputs, weight, offset, bias, kernel_size, st
                                        padding, dilation, groups, deformable_groups, modulated)
 
 
-def _wrapper_npu_format_cast(self, acl_format):
-    return _NPUFormatCastOP.apply(self, acl_format)
+def _wrapper_npu_format_cast(self, acl_format, customize_dtype=None):
+    return _NPUFormatCastOP.apply(self, acl_format, customize_dtype)
 
 
 def _wrapper_npu_softmax_cross_entropy_with_logits(self, labels):
@@ -1300,6 +1339,29 @@ def _wrapper_npu_fused_infer_attention_score(self, query, key, value, pse_shift,
                                             num_heads, scale, pre_tokens, next_tokens, input_layout,
                                             key_antiquant_scale, key_antiquant_offset, value_antiquant_scale, value_antiquant_offset,
                                             key_shared_prefix, value_shared_prefix, actual_shared_prefix_len, query_rope, key_rope, 
+                                            num_key_value_heads,
+                                            sparse_mode, inner_precise, block_size, antiquant_mode, softmax_lse_flag,
+                                            key_antiquant_mode, value_antiquant_mode):
+    return _NPUFusedInferAttentionScoreOP.apply(self, query, key, value, pse_shift, atten_mask, actual_seq_lengths,
+                                               actual_seq_lengths_kv,
+                                               dequant_scale1, quant_scale1, dequant_scale2, quant_scale2,
+                                               quant_offset2, antiquant_scale,
+                                               antiquant_offset, block_table, query_padding_size, kv_padding_size,
+                                               key_antiquant_scale, key_antiquant_offset, value_antiquant_scale, value_antiquant_offset,
+                                               key_shared_prefix, value_shared_prefix, actual_shared_prefix_len, query_rope, key_rope,
+                                               num_heads, scale, pre_tokens, next_tokens, input_layout,
+                                               num_key_value_heads,
+                                               sparse_mode, inner_precise, block_size, antiquant_mode, softmax_lse_flag,
+                                               key_antiquant_mode, value_antiquant_mode)
+
+
+def _wrapper_npu_fused_infer_attention_score(self, query, key, value, pse_shift, atten_mask, actual_seq_lengths, actual_seq_lengths_kv,
+                                            dequant_scale1, quant_scale1, dequant_scale2, quant_scale2, quant_offset2,
+                                            antiquant_scale,
+                                            antiquant_offset, block_table, query_padding_size, kv_padding_size,
+                                            num_heads, scale, pre_tokens, next_tokens, input_layout,
+                                            key_antiquant_scale, key_antiquant_offset, value_antiquant_scale, value_antiquant_offset,
+                                            key_shared_prefix, value_shared_prefix, actual_shared_prefix_len, query_rope, key_rope,
                                             num_key_value_heads,
                                             sparse_mode, inner_precise, block_size, antiquant_mode, softmax_lse_flag,
                                             key_antiquant_mode, value_antiquant_mode):

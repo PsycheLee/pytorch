@@ -71,13 +71,13 @@ bool FormatCastHelper::format_cast_between_group(
 at::Tensor FormatCastHelper::ApplyBaseFormatTensorBy(const at::Tensor& src)
 {
     auto format = FormatHelper::GetBaseFormat(src);
-    return custom_ops::npu_format_cast(src, format);
+    return custom_ops::npu_format_cast(src, format, c10::nullopt);
 }
 
 at::Tensor& FormatCastHelper::CovertSelfToBaseFormat(at::Tensor& src)
 {
     auto format = FormatHelper::GetBaseFormat(src);
-    return NPUNativeFunctions::npu_format_cast_(src, format);
+    return NPUNativeFunctions::npu_format_cast_(src, format, c10::nullopt);
 }
 
 } // namespace native

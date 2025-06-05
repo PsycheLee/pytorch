@@ -108,10 +108,10 @@ class QuantConv2d(nn.Module):
         self.output_dtype = output_dtype
 
         self.weight = \
-            Parameter(torch.empty((self.out_channels, self.in_channels, *self.kernel_size), dtype=torch.int8), False)
+            Parameter(torch.empty((self.out_channels, self.in_channels // self.groups, *self.kernel_size)), False)
         self.scale = Parameter(torch.empty(self.out_channels, dtype=torch.int64), False)
         if bias:
-            self.bias = Parameter(torch.empty(self.out_channels, dtype=torch.int32), False)
+            self.bias = Parameter(torch.empty(self.out_channels), False)
         else:
             self.register_parameter('bias', None)
         if offset:

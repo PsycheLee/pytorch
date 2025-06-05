@@ -37,7 +37,7 @@ std::vector<int64_t> get_npu_storage_sizes(const at::Tensor& self)
 
 at::Tensor npu_format_cast(const at::Tensor& self, int64_t acl_format)
 {
-    return NPUNativeFunctions::npu_format_cast(self, acl_format);
+    return NPUNativeFunctions::npu_format_cast(self, acl_format, c10::nullopt);
 }
 
 at::Tensor empty_with_format(c10::IntArrayRef sizes, const c10::TensorOptions& options,
